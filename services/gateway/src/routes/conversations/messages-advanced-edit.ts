@@ -55,8 +55,8 @@ import type {
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { sendSuccess, sendBadRequest, sendForbidden, sendNotFound, sendInternalError, sendError } from '../../utils/response';
 import { refuserCommeIntrouvable } from './utils/access-control';
-import { servedQuotedMessage, withSealedQuote } from '../../services/messaging/servedQuotedMessage';
-import { loadSealedQuoteAudience } from '../../socketio/quotedEphemeralAudience';
+import { servedQuotedMessage } from '../../services/messaging/servedQuotedMessage';
+import { loadSealedQuoteAudience, sealedQuoteVariant } from '../../socketio/quotedEphemeralAudience';
 import { z } from 'zod';
 import { CommonSchemas } from '@meeshy/shared/utils/validation';
 import { discoverConversationIdsByMessageIds, withOrphanedSenderRepair } from '../../services/messaging/withOrphanedSenderRepair';
@@ -551,8 +551,7 @@ export function registerEditMessagePutRoute(
 
       // #8562 — la citation d'un éphémère déjà échu pour un lecteur lui part
       // scellée ; l'éditeur, lecteur du message cité comme les autres, aussi.
-      const sealedQuoteAudience = await loadSealedQuoteAudience(prisma, updatedMessage.replyTo);
-      const editorSealedAt = sealedQuoteAudience.get(userId);
+      const sealedQuoteAudience = await loadSealedQuoteAudience(prisma, updatedMessage.replyTo, { keys: [updatedMessage.senderId, updatedMessage.sender?.userId] });
 
       // Diffuser la mise à jour via Socket.IO (room + aperçu de liste + file
       // de livraison hors ligne — voir broadcastMessageMutation)
@@ -589,7 +588,7 @@ export function registerEditMessagePutRoute(
       // ne le porte pas — un lecteur tiers n'a rien à faire d'une mention non
       // résolue, et la diffuser la lui apprendrait.
       return sendSuccess(reply, {
-        ...(editorSealedAt ? withSealedQuote(messageResponse, editorSealedAt) : messageResponse),
+        ...sealedQuoteVariant(sealedQuoteAudience, userId, messageResponse),
         ...mentionsResolutionField(editedMentions),
       });
 
@@ -927,9 +926,12 @@ export function registerEditMessagePatchRoute(
         )
       };
 
+      const sealedQuoteAudience = await loadSealedQuoteAudience(prisma, { id: updatedMessage.replyToId }, { keys: [updatedMessage.senderId, updatedMessage.sender?.userId] });
+
       // Diffuser la mise à jour via Socket.IO (parité avec le sibling PUT :
       // room + aperçu de liste + file de livraison hors ligne)
       await broadcastMessageMutation({
+        sealedQuoteAudience,
         prisma,
         manager: socketIOHandler?.getManager(),
         conversationId: message.conversationId,
@@ -956,7 +958,7 @@ export function registerEditMessagePatchRoute(
       // C'est le transport qu'ANDROID emprunte (`@PATCH("messages/{id}")`) :
       // sans cette ligne, l'éditeur Android resterait le seul des trois à ne
       // jamais savoir que son `@Alice` n'a atteint personne.
-      return sendSuccess(reply, { ...messageResponse, ...mentionsResolutionField(editedMentions) });
+      return sendSuccess(reply, { ...sealedQuoteVariant(sealedQuoteAudience, userId, messageResponse), ...mentionsResolutionField(editedMentions) });
 
     } catch (error) {
       // P2025 = la garde `deletedAt: null` de l'écriture a mordu : le message a

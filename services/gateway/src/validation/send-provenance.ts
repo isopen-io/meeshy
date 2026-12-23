@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { BringSendLink } from '@meeshy/shared/types/bring';
 import { forwardReferencesOf } from './forwarded-attachments.js';
 
 /**
@@ -12,18 +13,23 @@ import { forwardReferencesOf } from './forwarded-attachments.js';
  */
 export const SEND_ORIGIN_SHAPE = {
   origin: z.unknown().optional(),
+  // #26050 — le Bring que le message porte (`BringSendLink`), jugé à l'écriture (`services/bring/bringSendLink.ts`).
+  bringSent: z.unknown().optional(),
+  bringReplyTo: z.unknown().optional(),
 };
 
 /**
- * La provenance d'un envoi socket validé — références de transfert et origine
- * déclarée — recopiée en BLOC par les deux chemins socket.
+ * La provenance d'un envoi socket validé — références de transfert, origine
+ * déclarée et Bring nommé — recopiée en BLOC par les deux chemins socket.
  */
 export const sendProvenanceOf = (validated: {
   readonly forwardedFromId?: string;
   readonly forwardedFromConversationId?: string;
   readonly forwardedAttachmentIds?: readonly string[];
   readonly origin?: unknown;
-}) => ({
+} & BringSendLink) => ({
   ...forwardReferencesOf(validated),
   origin: validated.origin,
+  ...(validated.bringSent === undefined ? {} : { bringSent: validated.bringSent }),
+  ...(validated.bringReplyTo === undefined ? {} : { bringReplyTo: validated.bringReplyTo }),
 });

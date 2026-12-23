@@ -154,6 +154,8 @@ describe('#14441 — le Bring sous concurrence et en panne', () => {
       expect(pushes.length).toBeGreaterThan(0);
       expect([...cache.store.entries()]).toEqual([
         [expect.stringMatching(/^bring:phase:/), 'stoppe-tu'],
+        // #26050 — on répond encore à un Bring arrêté : ce lien survit à l'arrêt.
+        [expect.stringMatching(/^bring:linkable:[0-9a-f]{24}$/), expect.stringContaining(`"fromUserId":"${MOI}","toUserId":"${AUTRE}"`)],
         [expect.stringMatching(/^bring:silence:[0-9a-f]{24}$/), JSON.stringify({ fromUserId: MOI, toUserId: AUTRE, rang: true })],
         [`bring:silence:pair:${MOI}:${AUTRE}`, expect.stringContaining(`"fromUserId":"${MOI}","toUserId":"${AUTRE}"`)],
       ]);

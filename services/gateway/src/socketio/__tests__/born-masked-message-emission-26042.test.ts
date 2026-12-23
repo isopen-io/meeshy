@@ -61,8 +61,13 @@ describe('#26042 — la ligne née masquée, par la diffusion ordinaire', () => 
   });
   afterEach(() => { (ioState.to as any).mockReturnValue(ioState.toChain); });
 
-  const play = async (transport: 'rest' | 'socket', row: unknown): Promise<Emission[]> => {
+  /** La ligne telle que l'envoi la remet à la diffusion : `senderId` y est le COMPTE, le participant est à côté. */
+  const sentRow = (row: unknown) => (jest.requireActual('../../services/messaging/MessagingService') as any).MessagingService.prototype.createSuccessResponse.call({}, row).data;
+
+  const play = async (transport: 'rest' | 'socket', line: unknown): Promise<Emission[]> => {
     emissions.length = 0;
+    const row = sentRow(line);
+    expect(row).toMatchObject({ senderId: 'sender-userId', senderParticipantId: 'sender-participantId' });
     if (transport === 'rest') await manager.broadcastMessage(row, CONVERSATION_ID);
     else await manager.messageHandler.broadcastNewMessage(row, CONVERSATION_ID);
     await new Promise((resolve) => setImmediate(resolve));
@@ -95,6 +100,68 @@ describe('#26042 — la ligne née masquée, par la diffusion ordinaire', () => 
     expect(toPeer[0].payload).toMatchObject({ content: 'tu l’as vu ?' });
     expect(JSON.stringify(toPeer[0].payload)).not.toMatch(/masked-1|besoin/);
     expect(JSON.stringify(news.find((e) => e.rooms.includes(ME))?.payload)).toContain('besoin');
+  });
+
+  it.each([
+    ['rest', 'soi-même', 'sender-participantId', false],
+    ['socket', 'soi-même', 'sender-participantId', false],
+    ['rest', 'un auteur inconnu', null, false],
+    ['rest', 'l’autre', 'peer-participantId', true],
+    ['socket', 'l’autre', 'peer-participantId', true],
+  ] as const)('#26082 — %s, masques illisibles, en citant %s : la citation de %s part à l’autre : %s', async (transport, _who, senderId, quoted) => {
+    prisma.userMessageDeletion.findMany.mockRejectedValue(new Error('db'));
+    const all = await play(transport, message({
+      content: 'tu l’as vu ?', replyToId: 'quoted-1', userDeletions: [],
+      replyTo: { id: 'quoted-1', senderId, content: 'J’ai besoin d’aide', originalLanguage: 'fr', messageType: 'text', createdAt: new Date(), attachments: [], sender: null },
+    }));
+    const news = all.filter((e) => e.event === SERVER_EVENTS.MESSAGE_NEW);
+    const toPeer = news.filter((e) => reaches(e, PEER));
+    expect(toPeer).toHaveLength(1);
+    expect(JSON.stringify(toPeer[0].payload)).toContain('tu l’as vu');
+    expect(/quoted-1|besoin/.test(JSON.stringify(toPeer[0].payload))).toBe(quoted);
+    expect(JSON.stringify(news.find((e) => reaches(e, 'sender-userId'))?.payload)).toContain('besoin');
+  });
+
+  const selfQuote = () => message({
+    content: 'tu l’as vu ?', replyToId: 'quoted-1', userDeletions: [],
+    replyTo: { id: 'quoted-1', senderId: 'sender-participantId', content: 'J’ai besoin d’aide', originalLanguage: 'fr', messageType: 'text', createdAt: new Date(), attachments: [], sender: null },
+  });
+  const queued = () => {
+    const enqueue = jest.fn(async (..._args: unknown[]) => true);
+    for (const owner of [manager, manager.messageHandler]) Object.assign(owner, { deliveryQueue: { enqueue } });
+    return () => JSON.stringify(enqueue.mock.calls);
+  };
+
+  it.each(['rest', 'socket'] as const)('#26082 — %s, masques ET participants illisibles : la citation de soi-même ne part qu’à son auteur', async (transport) => {
+    prisma.userMessageDeletion.findMany.mockRejectedValue(new Error('db'));
+    prisma.participant.findMany.mockRejectedValue(new Error('db'));
+    const news = (await play(transport, selfQuote())).filter((e) => e.event === SERVER_EVENTS.MESSAGE_NEW);
+    const toOthers = news.filter((e) => e.rooms.includes(THREAD));
+    expect(toOthers.length).toBeGreaterThan(0);
+    expect(JSON.stringify(toOthers)).toContain('tu l’as vu');
+    expect(JSON.stringify(toOthers)).not.toMatch(/quoted-1|besoin/);
+    expect(JSON.stringify(news.find((e) => e.rooms.includes(ME))?.payload)).toContain('besoin');
+  });
+
+  it.each(['rest', 'socket'] as const)('#26082 — %s, masques illisibles : la file hors ligne ne garde pas la citation', async (transport) => {
+    const written = queued();
+    prisma.userMessageDeletion.findMany.mockRejectedValue(new Error('db'));
+    await play(transport, selfQuote());
+    expect(written()).toContain('tu l’as vu');
+    expect(written()).not.toMatch(/quoted-1|besoin/);
+  });
+
+  it.each(['rest', 'socket'] as const)('#26082 — %s, masques illisibles : l’éphémère cité, déjà échu pour l’autre, garde son échéance', async (transport) => {
+    const consumed = new Date(Date.now() - 60_000);
+    prisma.userMessageDeletion.findMany.mockRejectedValue(new Error('db'));
+    prisma.message = { ...prisma.message, findMany: jest.fn(async (args: any) => args?.where?.id?.in?.includes('quoted-1')
+      ? [{ id: 'quoted-1', replyToId: null, senderId: 'sender-participantId', ephemeralDuration: 30, effectFlags: 0, expiresAt: null }] : []) };
+    prisma.messageStatusEntry = { ...prisma.messageStatusEntry, findMany: jest.fn(async () =>
+      [{ messageId: 'quoted-1', participantId: 'peer-participantId', ephemeralExpiresAt: consumed, participant: { id: 'peer-participantId', userId: PEER } }]) };
+    const toPeer = (await play(transport, selfQuote())).filter((e) => e.event === SERVER_EVENTS.MESSAGE_NEW && reaches(e, PEER));
+    expect(toPeer).toHaveLength(1);
+    expect(toPeer[0].payload).toMatchObject({ content: '', expiresAt: consumed });
+    expect(JSON.stringify(toPeer[0].payload)).not.toMatch(/quoted-1|besoin|tu l’as vu/);
   });
 });
 

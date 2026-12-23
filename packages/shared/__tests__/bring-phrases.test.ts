@@ -20,22 +20,24 @@ const at = '2026-12-23T10:00:00.000Z';
 describe('#26042 — les identifiants et leurs phrases', () => {
   it('sont ceux du contrat', () => {
     expect(BRING_MESSAGES).toEqual(['call_me', 'need_help', 'where_are_you']);
-    expect(BRING_STOP_REPLIES).toEqual(['ok', 'available', 'coming', 'operational', 'yo_bro', 'yo_sis', 'yep']);
+    expect(BRING_STOP_REPLIES).toEqual(['ok', 'available', 'coming', 'operational', 'yo_bro', 'yo_sis', 'yep', 'call_you_back', 'five_minutes', 'not_now', 'call_me', 'where_are_you']);
   });
 
   it('se lisent en français comme le porteur les a écrites', () => {
     expect(BRING_MESSAGES.map((id) => bringMessagePhrase('fr', id))).toEqual(['Rappelle-moi', 'J’ai besoin d’aide', 'Où es-tu ?']);
     expect(BRING_STOP_REPLIES.map((id) => bringReplyPhrase('fr', id))).toEqual([
       'Je vais bien', 'Je suis disponible', 'J’arrive', 'Je suis OP', 'Yo Bro', 'Yo Sis', 'Yep',
+      'Je te rappelle', 'Donne-moi 5 minutes', 'Pas maintenant', 'Appelle-moi', 'Où es-tu ?',
     ]);
   });
 
-  it.each(NOTIFICATION_LANGUAGES.map((l) => [l]))('existent toutes en %s, distinctes, et trois ne se traduisent pas', (language) => {
+  it.each(NOTIFICATION_LANGUAGES.map((l) => [l]))('existent toutes en %s, distinctes dans leur liste, et trois ne se traduisent pas', (language) => {
     const messages = BRING_MESSAGES.map((id) => bringMessagePhrase(language, id));
     const replies = BRING_STOP_REPLIES.map((id) => bringReplyPhrase(language, id));
-    expect(new Set([...messages, ...replies]).size).toBe(10);
+    expect([new Set(messages).size, new Set(replies).size]).toEqual([3, 12]);
+    expect(bringReplyPhrase(language, 'where_are_you')).toBe(bringMessagePhrase(language, 'where_are_you'));
     [...messages, ...replies].forEach((phrase) => expect(phrase.length).toBeGreaterThan(0));
-    expect(replies.slice(4)).toEqual(['Yo Bro', 'Yo Sis', 'Yep']);
+    expect(replies.slice(4, 7)).toEqual(['Yo Bro', 'Yo Sis', 'Yep']);
     expect(replies[0]).toBe(notificationString(language, 'check.actionFine'));
   });
 

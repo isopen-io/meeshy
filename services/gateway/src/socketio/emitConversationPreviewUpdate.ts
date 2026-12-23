@@ -482,7 +482,7 @@ export async function emitConversationPreviewUpdate(
     );
     const quotedDeaths = new Map(
       await Promise.all(
-        [...quoting].map(async ([messageId, replyToId]) => [messageId, await loadSealedQuoteAudience(prisma, { id: replyToId })] as const),
+        [...quoting].map(async ([messageId, replyToId]) => [messageId, await loadSealedQuoteAudience(prisma, { id: replyToId }, null)] as const),
       ),
     );
 

@@ -8,8 +8,8 @@ messages sont insérés dans la conversation privée avec l'indicateur bring et 
 atterrit dans une conversation directe est encrypted, surtout si la conversation est en E2EE ».
 
 **Décision** :
-1. **Des identifiants, jamais un texte libre.** Trois messages (`BRING_MESSAGES`), sept réponses
-   (`BRING_STOP_REPLIES`), une seule table de phrases (`packages/shared/utils/notification-string-templates-bring.ts`).
+1. **Des identifiants, jamais un texte libre.** Trois messages (`BRING_MESSAGES`), douze réponses
+   (`BRING_STOP_REPLIES`, sept à l'origine, cinq de plus par #26050), une seule table de phrases (`packages/shared/utils/notification-string-templates-bring.ts`).
 2. **Un corps ne refuse jamais le geste.** Une valeur inconnue sonne, ou arrête, sans phrase. La réponse HTTP rend
    `message` ou `reply` seulement s'il a été retenu. (Un corps qui n'est pas du JSON était déjà refusé avant ce lot.)
 3. **Arrêter sans réponse n'annonce rien**, anciens clients compris : seul `bring:stopped` part. Une réponse donne UNE

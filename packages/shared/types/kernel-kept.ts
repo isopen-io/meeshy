@@ -3,6 +3,9 @@
  * chiffré sur l'appareil : son corps est dans le manifeste, ses fichiers sont
  * bout à bout dans le contenu, suivis de zéros jusqu'à un palier.
  *
+ * Une publication ou une communauté (#26059) n'est PAS une copie : son corps est
+ * un lien et une date de garde. Tout autre champ se jette à la lecture.
+ *
  * Le serveur ne lit JAMAIS cette forme : il ne voit que le dossier `KEPT`, un
  * manifeste scellé et des parts scellées. Ce module est le contrat des clients
  * (Swift, Kotlin) et la loi des bornes que la passerelle applique.
@@ -14,7 +17,8 @@
  * `v` et `kind` se lisent AVANT le corps. `role`, `messageType` et `quote.kind`
  * restent des textes bruts : une valeur inconnue ne rend rien illisible.
  *
- * Miroirs : Swift et Kotlin rejouent `fixtures/kernel-kept.vectors.json`.
+ * Miroirs : Swift et Kotlin rejouent `fixtures/kernel-kept.vectors.json`, et
+ * `fixtures/kernel-kept-links.vectors.json` pour les signets.
  *
  * @see docs/superpowers/specs/2026-12-23-kernel-messages-conversations-design.md § 3
  */
@@ -148,22 +152,35 @@ const messageBodySchema = z.object({
   ref: z.object({ conversationId: z.string(), messageId: z.string(), conversationTitle: text, conversationType: text, wasE2EE: z.boolean() }),
 });
 
+const identifier = z.string().check(z.minLength(1));
+
+/** `type` se lit brut : un genre de publication futur ne rend pas le lien illisible. */
+const postLinkSchema = z.object({ keptAt: instant, ref: z.object({ postId: identifier, type: identifier }) });
+const communityLinkSchema = z.object({ keptAt: instant, ref: z.object({ communityId: identifier }) });
+
+export type KernelKeptPostLink = z.infer<typeof postLinkSchema>;
+export type KernelKeptCommunityLink = z.infer<typeof communityLinkSchema>;
+
 type ParsedBody = z.infer<typeof messageBodySchema>;
 export type KernelKeptPiece = z.infer<typeof pieceSchema>;
 export type KernelKeptSticker = { readonly ref?: StickerRef; readonly emoji?: string; readonly alt?: string };
 export type KernelKeptMessageBody = Omit<ParsedBody, 'sticker'> & { readonly sticker?: KernelKeptSticker };
 
 const headerSchema = z.object({ kept: z.object({ v: z.int().check(z.minimum(1)), kind: z.string() }) });
-const manifestSchema = z.object({
+const envelope = {
   name: z.string(),
   mimeType: z.string(),
   plainSize: z.int().check(z.minimum(1), z.maximum(KERNEL_LIMITS.maxPlainSize)),
   addedAt: z.number(),
-  kept: z.object({ body: messageBodySchema }),
-});
+};
+const messageManifestSchema = z.object({ ...envelope, kept: z.object({ body: messageBodySchema }) });
+const postManifestSchema = z.object({ ...envelope, kept: z.object({ body: postLinkSchema }) });
+const communityManifestSchema = z.object({ ...envelope, kept: z.object({ body: communityLinkSchema }) });
 
 export type KernelKeptReading =
   | { readonly state: 'ok'; readonly kind: 'message'; readonly plainSize: number; readonly body: KernelKeptMessageBody }
+  | { readonly state: 'ok'; readonly kind: 'post'; readonly plainSize: number; readonly body: KernelKeptPostLink }
+  | { readonly state: 'ok'; readonly kind: 'community'; readonly plainSize: number; readonly body: KernelKeptCommunityLink }
   | { readonly state: 'newer' }
   | { readonly state: 'unreadable' };
 
@@ -193,19 +210,39 @@ const readSticker = (sticker: NonNullable<ParsedBody['sticker']>): KernelKeptSti
   return ref === null ? rest : { ref, ...rest };
 };
 
+const readMessage = (input: unknown, partCount: number): KernelKeptReading => {
+  const manifest = messageManifestSchema.safeParse(input);
+  if (!manifest.success) return UNREADABLE;
+  const { plainSize, kept } = manifest.data;
+  if (partCount !== kernelPartCount(plainSize) || !piecesHold(kept.body.pieces, plainSize)) return UNREADABLE;
+
+  const { sticker, ...body } = kept.body;
+  return { state: 'ok', kind: 'message', plainSize, body: sticker === undefined ? body : { ...body, sticker: readSticker(sticker) } };
+};
+
+const readPostLink = (input: unknown, partCount: number): KernelKeptReading => {
+  const manifest = postManifestSchema.safeParse(input);
+  if (!manifest.success || partCount !== kernelPartCount(manifest.data.plainSize)) return UNREADABLE;
+  return { state: 'ok', kind: 'post', plainSize: manifest.data.plainSize, body: manifest.data.kept.body };
+};
+
+const readCommunityLink = (input: unknown, partCount: number): KernelKeptReading => {
+  const manifest = communityManifestSchema.safeParse(input);
+  if (!manifest.success || partCount !== kernelPartCount(manifest.data.plainSize)) return UNREADABLE;
+  return { state: 'ok', kind: 'community', plainSize: manifest.data.plainSize, body: manifest.data.kept.body };
+};
+
 /** Lit le JSON d'un manifeste déchiffré. `partCount` : celui que la passerelle sert ; incohérent avec `plainSize`, l'élément est illisible. */
 export function readKernelKept(json: string, partCount: number): KernelKeptReading {
   const input = parseJson(json);
   const header = headerSchema.safeParse(input);
   if (!header.success) return UNREADABLE;
   const { v, kind } = header.data.kept;
-  if (v > KERNEL_KEPT_VERSION || kind !== 'message') return { state: 'newer' };
-
-  const manifest = manifestSchema.safeParse(input);
-  if (!manifest.success) return UNREADABLE;
-  const { plainSize, kept } = manifest.data;
-  if (partCount !== kernelPartCount(plainSize) || !piecesHold(kept.body.pieces, plainSize)) return UNREADABLE;
-
-  const { sticker, ...body } = kept.body;
-  return { state: 'ok', kind, plainSize, body: sticker === undefined ? body : { ...body, sticker: readSticker(sticker) } };
+  if (v > KERNEL_KEPT_VERSION) return { state: 'newer' };
+  switch (kind) {
+    case 'message': return readMessage(input, partCount);
+    case 'post': return readPostLink(input, partCount);
+    case 'community': return readCommunityLink(input, partCount);
+    default: return { state: 'newer' };
+  }
 }

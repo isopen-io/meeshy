@@ -211,3 +211,11 @@ export function attachmentSendRefusal(params: {
   }
   return mimeTypes.some((mimeType) => senderRights[attachmentSendRightForMimeType(mimeType)] === false) ? RIGHT_REFUSAL : null;
 }
+
+/**
+ * #14107 (audit B5) — un compte dont un droit de média est explicitement FERMÉ
+ * (l'expéditeur d'une demande non acceptée, à tout âge) voit ses transferts et diffusions
+ * gardés comme ses rattachements : sinon un transfert recopie l'image fermée.
+ */
+export const closesSomeMedia = (rights: { readonly [K: string]: boolean | null | undefined } | null): boolean =>
+  rights !== null && ['canSendFiles', 'canSendImages', 'canSendVideos', 'canSendAudios'].some((right) => rights[right] === false);

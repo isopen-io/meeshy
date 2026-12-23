@@ -52,6 +52,16 @@ export async function advanceOwnClock(
   }
 }
 
+/** Recule l'horloge de `userId` à sa dernière ligne restante, si elle existe. */
+export async function rewindOwnLine(prisma: ClockPrisma, { userId, conversationId, lineAt }: Pick<OwnClock, 'conversationId' | 'lineAt'> & { readonly userId: string | null }): Promise<void> {
+  if (!userId) return;
+  try {
+    await prisma.ownConversationClock.updateMany({ where: { id: clockId(userId, conversationId) }, data: { lineAt } });
+  } catch (error) {
+    logger.warn('own clock not rewound', { conversationId, error });
+  }
+}
+
 /** La réaction retirée ne se lit plus chez elle, comme `forgetLastReaction` pour la ligne partagée. */
 export async function forgetOwnReaction(prisma: ClockPrisma, { userId, conversationId, reactionId }: { readonly userId: string | null | undefined; readonly conversationId: string; readonly reactionId: string }): Promise<void> {
   if (!userId) return;

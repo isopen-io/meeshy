@@ -210,7 +210,8 @@ export function emitEditedToReaders<P extends ServerEventPayload<typeof SERVER_E
    * `to()`, parce que Socket.IO ne dédoublonne que par émission.
    */
   readonly audienceRooms: string | readonly string[];
-  readonly sealed: ReadonlyMap<string, Date>;
+  /** Les clés que la room ne sert pas ; `payload` est ce qu'elle sert aux autres. */
+  readonly sealed: Pick<ReadonlySet<string>, 'size' | 'keys'>;
   readonly blocked: ReadonlySet<string>;
   /** La variante d'un lecteur dont la citation est échue (#8562). */
   readonly sealedVariant: (payload: P, key: string) => P;
