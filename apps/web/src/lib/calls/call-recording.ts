@@ -164,7 +164,7 @@ export function createCallRecording(deps: CallRecordingDeps) {
 
   /** La demande partie et pas encore acquittée : annulée avant l'accusé, elle s'arrête dès qu'on connaît son identifiant. */
   let asking: { cancelled: boolean } | null = null;
-  /** La dernière demande retirée avant son accusé : ses diffusions, qui peuvent croiser son arrêt, ne la rallument pas. */
+  /** La dernière demande retirée par son auteur, avant ou après son accusé : ses diffusions ne la rallument pas, elles renvoient son arrêt. */
   let withdrawn: string | null = null;
 
   const request = async (recordingKind: CallRecordingKind = 'audio'): Promise<void> => {
@@ -233,6 +233,7 @@ export function createCallRecording(deps: CallRecordingDeps) {
       return;
     }
     if (view.kind !== 'pending' && view.kind !== 'recording') return;
+    if (view.kind === 'pending' && view.mine) withdrawn = view.recordingId;
     set({ view: { kind: 'idle' }, notice: { kind: 'stopped', reason: 'stopped', wasRecording: view.kind === 'recording' } });
     await emitStop(view.callId, view.recordingId);
   };
