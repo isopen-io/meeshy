@@ -11,7 +11,6 @@ import {
   bringPushDataSchema,
   bringRingEventSchema,
   bringSentSchema,
-  bringStopBodySchema,
   bringStoppedEventSchema,
   bringStoppedPushDataSchema,
   relationPersonSettingsUpdateSchema,
@@ -91,12 +90,6 @@ describe('le contrat du Bring', () => {
     expect(bringStoppedEventSchema.parse({ bringId: 'b', fromUserId: 'f', toUserId: 'u', reason: 'recipient', stoppedAt: at, ...extra })).not.toHaveProperty('futur');
   });
 
-  it('#26024 — l’arrêt accepte `reply: "ok"`, optionnel, et rien d’autre', () => {
-    expect(bringStopBodySchema.parse({})).toEqual({});
-    expect(bringStopBodySchema.parse({ reply: 'ok' })).toEqual({ reply: 'ok' });
-    ['later', '', null, 1].forEach((reply) => expect(bringStopBodySchema.safeParse({ reply }).success).toBe(false));
-  });
-
   it('#26024 — l’événement et le push portent la réponse ; absente ou inconnue, l’arrêt se lit quand même', () => {
     const event = { bringId: 'b', fromUserId: 'f', toUserId: 'u', reason: 'recipient', stoppedAt: '2026-12-23T10:00:00.000Z' };
     const push = { type: 'bring_stopped', bringId: 'b', reason: 'recipient' };
@@ -111,7 +104,7 @@ describe('le contrat du Bring', () => {
 
   it('la charge push porte des chaînes seulement — aucun audio, aucune position', () => {
     const keys = Object.keys(bringPushDataSchema.shape).sort();
-    expect(keys).toEqual(['body', 'bringId', 'expiresAt', 'fromAvatar', 'fromName', 'fromUserId', 'sentAt', 'stopLabel', 'title', 'type']);
+    expect(keys).toEqual(['body', 'bringId', 'expiresAt', 'fromAvatar', 'fromName', 'fromUserId', 'message', 'sentAt', 'stopLabel', 'title', 'type']);
   });
 
   it('le réglage par personne refuse un réglage qu’il ne sait pas tenir', () => {

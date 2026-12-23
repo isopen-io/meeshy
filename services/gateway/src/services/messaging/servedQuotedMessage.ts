@@ -10,6 +10,7 @@ import {
   type MessageTranslationJSON,
 } from '../../utils/translation-transformer';
 import type { AttachmentReplyTo } from './attachmentReplySnapshot';
+import { bringMarkOf } from '@meeshy/shared/utils/bring-message';
 import { quotableNoticeKind } from '@meeshy/shared/utils/quotable-notice';
 import { withoutCallSummaryParticipants } from '@meeshy/shared/utils/call-summary';
 import { CAPTURE_NOTICE_KIND, captureNoticeQuotedText } from '@meeshy/shared/utils/capture-notice';
@@ -330,6 +331,8 @@ export function servedQuotedMessage(
   // client le DISE dans la langue de son lecteur (le `content` stocké n'est
   // qu'un repli français). Toujours POSÉE : un autre message n'en porte pas.
   served['notice'] = quotableNoticeKind(quoted) === null ? undefined : withoutCallSummaryParticipants(quoted.metadata);
+  // #26042 — un message de Bring cité se DIT dans la langue de son lecteur. Toujours POSÉE, tue sous protection.
+  served['bring'] = isProtected ? undefined : bringMarkOf(quoted.metadata) ?? undefined;
   // #18242 — une citation ne compose pas les noms des participants d'un résumé
   // d'appel : la forme stockée `{ userId }` n'en sort pas (POSÉE seulement là).
   if (withoutCallSummaryParticipants(quoted.metadata) !== quoted.metadata) served['metadata'] = withoutCallSummaryParticipants(quoted.metadata);
@@ -393,6 +396,7 @@ function servedDeletedQuote(deletedAt: Date | string): Record<string, unknown> {
     thirdPartyEditorId: undefined,
     thirdPartyEditorRole: undefined,
     notice: undefined,
+    bring: undefined,
   };
 }
 

@@ -2,6 +2,7 @@ import { resolveLastMessageSummaryKind } from '@meeshy/shared/utils/last-message
 import { hasPerReaderEphemeralDeadline } from '@meeshy/shared/utils/ephemeral-countdown';
 import { parseJoinNotice, type JoinNoticeMetadata } from '@meeshy/shared/utils/join-notice';
 import { arrivalsNoticeLine, parseArrivalsNotice } from '@meeshy/shared/utils/arrivals-notice';
+import { bringMarkOf, type BringMessageMark } from '@meeshy/shared/utils/bring-message';
 import { parseConversationNotice, type ConversationNotice } from '@meeshy/shared/utils/conversation-notice';
 import type {
   LastMessageAttachmentSummary,
@@ -250,6 +251,8 @@ export interface LastMessageNature {
   readonly isForwarded: boolean;
   readonly systemEvent: LastMessageSystemEvent | null;
   readonly callSummary: LastMessageCallSummary | null;
+  /** #26042 — la phrase d'un Bring ou sa réponse, que le client dit dans la langue de son lecteur. */
+  readonly bring: BringMessageMark | null;
 }
 
 /**
@@ -263,5 +266,6 @@ export function resolveLastMessageNature(message: NatureSource): LastMessageNatu
     isForwarded: message.forwardedFromId != null,
     systemEvent: systemEventFromMessage(message),
     callSummary: callSummaryFromMetadata(message.metadata),
+    bring: bringMarkOf(message.metadata),
   };
 }

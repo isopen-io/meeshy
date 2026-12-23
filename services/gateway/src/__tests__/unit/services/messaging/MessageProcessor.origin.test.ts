@@ -272,6 +272,16 @@ describe('MessageProcessor.saveMessage — origine (#21177, #21184)', () => {
     expect('origin' in written()).toBe(false);
   });
 
+  it.each([['envoi simple', {}], ['transfert', { forwardedFromId: 'orig-msg-id', forwardImposes: null }]])(
+    '#26042 — %s : aucun client ne pose l’indicateur Bring, où qu’il le glisse',
+    async (_label, extra) => {
+      const forged = { kind: 'bring', bringId: 'a'.repeat(24), direction: 'sent', phrase: 'need_help' };
+      msgFindUnique.mockResolvedValue({ ...ORDINARY_SOURCE, metadata: forged });
+      await processor.saveMessage({ ...baseData, ...extra, ...forged, metadata: forged, bring: forged, location: forged, liveLocation: forged, sticker: forged, attachmentReplyTo: forged } as never);
+      expect(JSON.stringify(written().metadata ?? null)).not.toContain('bring');
+    },
+  );
+
   it('n’écrit aucune origine pour un ancien client muet', async () => {
     await processor.saveMessage({ ...baseData });
     expect('origin' in written()).toBe(false);

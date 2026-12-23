@@ -1,3 +1,4 @@
+import type { BringMessageMark } from '@meeshy/shared/utils/bring-message';
 import { hasPerReaderEphemeralDeadline, inheritedEphemeralExpiresAt } from '@meeshy/shared/utils/ephemeral-countdown';
 import type {
   LastMessageAttachmentSummary,
@@ -51,6 +52,7 @@ export interface LastMessageNatureFields {
   readonly lastMessageIsForwarded: boolean;
   readonly lastMessageSystemEvent: LastMessageSystemEvent | null;
   readonly lastMessageCallSummary: LastMessageCallSummary | null;
+  readonly lastMessageBring: BringMessageMark | null;
   readonly lastMessageAttachmentSummary: LastMessageAttachmentSummary | null;
 }
 
@@ -152,6 +154,7 @@ export function resolveLastMessagePreviewGroup(
     lastMessageIsForwarded: nature?.isForwarded ?? false,
     lastMessageSystemEvent: nature?.systemEvent ?? null,
     lastMessageCallSummary: nature?.callSummary ?? null,
+    lastMessageBring: nature?.bring ?? null,
     lastMessageAttachmentSummary: servedAttachmentSummary(message?.attachments ?? [], message?._count?.attachments, protection),
     lastMessageSticker: previewStickerOf(message?.metadata, {
       messageWithheld: withheld,

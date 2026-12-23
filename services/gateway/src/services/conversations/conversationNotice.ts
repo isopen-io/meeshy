@@ -9,6 +9,7 @@ import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { stripClientMessageId } from '../../socketio/utils/message-ack-shaping';
 import { LIVE_MESSAGE_MARK } from '../messaging/liveMessage';
 import { enhancedLogger } from '../../utils/logger-enhanced';
+import { transformTranslationsToArray, type MessageTranslationJSON } from '../../utils/translation-transformer';
 import { sealMessageIfConversationObsoleted } from './obsoleteMessageSeal';
 
 const logger = enhancedLogger.child({ module: 'ConversationNotice' });
@@ -53,6 +54,15 @@ export type SystemNoticeInput = {
    * `user`), pas un avis — la réaction d'appel (#24124). Absent : un avis système.
    */
   readonly authoredBy?: 'system' | 'member';
+  /** Clé d'unicité dans la conversation (#26042) : une seconde écriture rend `already-written`, sans rien diffuser. */
+  readonly clientMessageId?: string;
+  /** Les traductions déjà connues de `content` : la ligne naît traduite, aucun traducteur n'est appelé. */
+  readonly translations?: Readonly<Record<string, MessageTranslationJSON>>;
+  /**
+   * La ligne n'existe que pour son auteur (#26042) : `hiddenFromUserId` naît avec elle, comme un « supprimer pour
+   * moi » de l'autre, et la remise ne va qu'à l'auteur.
+   */
+  readonly onlyFor?: { readonly author: NoticeRecipient; readonly hiddenFromUserId: string };
 };
 
 export type SocketNoticeGateway = {
@@ -91,8 +101,9 @@ export function noticeDelivery(gateway: SocketNoticeGateway): Pick<SystemNoticeD
       const io = gateway?.getManager()?.getIO?.();
       if (!io) return;
       const notice = message as Message;
+      const translations = transformTranslationsToArray(notice.id, (message as { translations?: Record<string, MessageTranslationJSON> | null }).translations);
       const payload = stripClientMessageId({
-        ...buildMessageNewPayload(notice, { conversationId, translations: [], attachments: [], replyTo: undefined }),
+        ...buildMessageNewPayload(notice, { conversationId, translations, attachments: [], replyTo: undefined }),
         originalContent: notice.content,
         metadata: notice.metadata || undefined,
       });
@@ -146,6 +157,8 @@ function messageCreatedAt(message: unknown): Date {
 export type SystemNoticeOutcome =
   | { readonly kind: 'written'; readonly message: unknown }
   | { readonly kind: 'not-persisted' }
+  /** Sa `clientMessageId` est déjà prise dans la conversation : rien n'est écrit ni diffusé. */
+  | { readonly kind: 'already-written' }
   | { readonly kind: 'sealed' };
 
 /**
@@ -174,10 +187,14 @@ export async function postSystemNoticeWithOutcome(deps: SystemNoticeDeps, input:
         ...(input.authoredBy === 'member' ? MEMBER_LINE : SYSTEM_LINE),
         metadata: input.metadata,
         ...(input.expiresAt ? { expiresAt: input.expiresAt } : {}),
+        ...(input.clientMessageId ? { clientMessageId: input.clientMessageId } : {}),
+        ...(input.translations ? { translations: input.translations } : {}),
+        ...(input.onlyFor ? { userDeletions: { create: { userId: input.onlyFor.hiddenFromUserId } } } : {}),
         ...LIVE_MESSAGE_MARK,
       },
     } as never);
   } catch (error) {
+    if (input.clientMessageId && isUniqueConflict(error)) return { kind: 'already-written' };
     logger.warn('system notice not written', {
       conversationId: input.conversationId,
       kind: input.metadata.kind,
@@ -188,7 +205,9 @@ export async function postSystemNoticeWithOutcome(deps: SystemNoticeDeps, input:
 
   if (await sealedByObsolescence(deps, message, input.conversationId)) return { kind: 'sealed' };
 
-  if (input.advanceConversationClock === false) return servedOutcome(await deliver(deps, message, input.conversationId));
+  const only = input.onlyFor?.author;
+  if (input.advanceConversationClock === false) return servedOutcome(await deliver(deps, message, input.conversationId, only));
+  if (input.authoredBy === 'member' && !only) await startConversation(deps, input.conversationId);
 
   try {
     await deps.prisma.conversation.update({
@@ -202,7 +221,22 @@ export async function postSystemNoticeWithOutcome(deps: SystemNoticeDeps, input:
     });
   }
 
-  return servedOutcome(await deliver(deps, message, input.conversationId));
+  return servedOutcome(await deliver(deps, message, input.conversationId, only));
+}
+
+const isUniqueConflict = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'P2002';
+
+/** Un message de membre qui avance l'horloge OUVRE le fil resté silencieux, comme un message envoyé ; l'autre le voit. */
+async function startConversation(deps: SystemNoticeDeps, conversationId: string): Promise<void> {
+  try {
+    await deps.prisma.conversation.updateMany({ where: { id: conversationId, firstMessageSentAt: null }, data: { firstMessageSentAt: new Date() } });
+  } catch (error) {
+    logger.warn('member line written but conversation not started', {
+      conversationId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
 }
 
 /**
@@ -253,11 +287,11 @@ async function noticeAudience(prisma: SystemNoticeDeps['prisma'], conversationId
   return creators.length === 0 ? { kind: 'room' } : { kind: 'named', recipients: creators };
 }
 
-async function deliver(deps: SystemNoticeDeps, message: unknown, conversationId: string): Promise<unknown> {
+async function deliver(deps: SystemNoticeDeps, message: unknown, conversationId: string, only?: NoticeRecipient): Promise<unknown> {
   if (!deps.broadcast && !deps.deliverTo) return message;
   let audience: NoticeAudience;
   try {
-    audience = await noticeAudience(deps.prisma, conversationId);
+    audience = only ? { kind: 'named', recipients: [only] } : await noticeAudience(deps.prisma, conversationId);
   } catch (error) {
     logger.warn('system notice written but audience unknown — not broadcast', {
       conversationId,

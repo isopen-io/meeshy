@@ -11,7 +11,6 @@ import { describe, it, expect } from '@jest/globals';
 import { RELATION_CHECK_ERROR_CODES, RELATION_CHECK_TTL_SECONDS, RELATION_CHECK_WINDOW_MINUTES } from '@meeshy/shared/types/relation-check';
 import { BLOOD_BUNDLE_VERSION } from '@meeshy/shared/utils/blood-bundle';
 import {
-  announceFineAfterBringStop,
   answerRelationCheck,
   relationCheckWindowKey,
   requestRelationCheck,
@@ -337,30 +336,5 @@ describe('relation check — la réponse', () => {
     await answerRelationCheck(m.deps, { answererId: MINA, askId, body: { answer: 'fine' } });
 
     expect(m.notices.filter((n) => n.kind === 'answer')).toEqual([]);
-  });
-});
-
-describe('relation check — un Bring arrêté dit « Je vais bien »', () => {
-  it('annonce la réponse à celui qui a sonné, par le Bring', async () => {
-    const m = monde();
-    await announceFineAfterBringStop(m.deps, { fromUserId: AMI, toUserId: MINA });
-
-    expect(m.notices).toEqual([{ kind: 'answer', check: 'wellbeing', recipientId: AMI, answererId: MINA, answer: 'fine', via: 'bring' }]);
-  });
-
-  it('#26024 — la réponse donnée en arrêtant voyage avec l’annonce, qui reste unique', async () => {
-    const m = monde();
-    await announceFineAfterBringStop(m.deps, { fromUserId: AMI, toUserId: MINA, reply: 'ok' });
-
-    expect(m.notices).toEqual([{ kind: 'answer', check: 'wellbeing', recipientId: AMI, answererId: MINA, answer: 'fine', via: 'bring', bringReply: 'ok' }]);
-  });
-
-  it('un échec de notification est rapporté, jamais levé', async () => {
-    const failure = new Error('push');
-    const reports: unknown[] = [];
-    await expect(
-      announceFineAfterBringStop({ notify: () => Promise.reject(failure), report: (e) => reports.push(e) }, { fromUserId: AMI, toUserId: MINA }),
-    ).resolves.toBeUndefined();
-    expect(reports).toEqual([failure]);
   });
 });

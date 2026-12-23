@@ -1,7 +1,7 @@
 /**
  * #26024 — `DELETE /bring/:bringId` accepte `{ "reply": "ok" }`, optionnel. Un ancien client n'envoie
- * aucun corps et arrête comme avant ; une valeur inconnue est refusée en 400, quel que soit l'état du
- * Bring, qui reste arrêtable.
+ * aucun corps et arrête comme avant ; #26042 : une valeur inconnue arrête aussi, sans réponse. L'envoi suit la même
+ * règle avec `{ "message": id }`.
  *
  * @jest-environment node
  */
@@ -44,7 +44,7 @@ describe('#26024 — le corps de l’arrêt', () => {
     const res = await stop({ reply: 'ok' });
     await close();
 
-    expect(res).toMatchObject({ status: 200, body: { success: true, data: { bringId, stopped: true } } });
+    expect(res).toMatchObject({ status: 200, body: { success: true, data: { bringId, stopped: true, reply: 'ok' } } });
     expect(stops()).toHaveLength(2);
     stops().forEach((payload) => expect(payload).toMatchObject({ reason: 'recipient', reply: 'ok' }));
   });
@@ -62,27 +62,19 @@ describe('#26024 — le corps de l’arrêt', () => {
     },
   );
 
-  it.each([['later'], [''], [null], [1], [{ value: 'ok' }]])('réponse inconnue (%j) : 400, rien n’est annoncé, et l’arrêt simple marche encore', async (reply) => {
-    const { stop, stops, close } = await ringing();
-    const refused = await stop({ reply });
-    const announced = stops().length;
-    const plain = await stop();
-    await close();
+  it.each([[{ reply: 'later' }], [{ reply: '' }], [{ reply: null }], [{ reply: 1 }], [{ reply: { value: 'ok' } }], [{ reply: ['ok'] }], ['ok'], [[]], [null], [7]])(
+    '#26042 — %j : l’arrêt aboutit, sans réponse',
+    async (body) => {
+      const { stop, stops, close } = await ringing();
+      const res = await stop(body);
+      await close();
 
-    expect(refused.status).toBe(400);
-    expect(announced).toBe(0);
-    expect(plain.status).toBe(200);
-    expect(stops()).toHaveLength(2);
-  });
-
-  it('une réponse inconnue est refusée de même sur un Bring qui n’existe pas : le refus ne dit rien de l’état', async () => {
-    const { stop, close } = await ringing();
-    const known = await stop({ reply: 'later' });
-    const unknown = await stop({ reply: 'later' }, AUTRE, 'f'.repeat(24));
-    await close();
-
-    expect(unknown).toEqual(known);
-  });
+      expect(res).toMatchObject({ status: 200, body: { data: { stopped: true } } });
+      expect(res.body.data).not.toHaveProperty('reply');
+      expect(stops()).toHaveLength(2);
+      stops().forEach((payload) => expect(payload).not.toHaveProperty('reply'));
+    },
+  );
 
   it('`reply` de l’expéditeur : une annulation ordinaire', async () => {
     const { stop, stops, close } = await ringing();
@@ -91,5 +83,31 @@ describe('#26024 — le corps de l’arrêt', () => {
 
     expect(res.status).toBe(200);
     stops().forEach((payload) => { expect(payload.reason).toBe('sender'); expect(payload).not.toHaveProperty('reply'); });
+  });
+});
+
+describe('#26042 — le corps de l’envoi', () => {
+  const send = async (body?: unknown) => {
+    const app = await buildBringApp(async (a) => { await a.register(bringRoutes, { prefix: '/api/v1/bring' }); }, { liens: [lien('CLOSE', 'CLOSE')] });
+    const res = await app.call('POST', `/api/v1/bring/${AUTRE}`, body);
+    const again = await app.call('POST', `/api/v1/bring/${AUTRE}`, { message: 'where_are_you' });
+    await app.close();
+    return { res, again, rings: app.emissions.filter((e) => e.event === 'bring:ring').map((e) => e.payload) };
+  };
+
+  it('un message connu sonne, est rendu, et un second appui rend le même Bring avec le message d’origine', async () => {
+    const { res, again, rings } = await send({ message: 'need_help' });
+    expect(res).toMatchObject({ status: 201, body: { data: { message: 'need_help' } } });
+    expect(again).toMatchObject({ status: 200, body: { data: { bringId: res.body.data.bringId, message: 'need_help' } } });
+    expect(rings).toHaveLength(1);
+    expect(rings[0]).toMatchObject({ message: 'need_help' });
+  });
+
+  it.each([[undefined], [{}], [null], [{ message: 'dance' }], [{ message: 4 }], [{ message: ['need_help'] }], ['need_help'], [[]]])('%j sonne sans message', async (body) => {
+    const { res, rings } = await send(body);
+    expect(res.status).toBe(201);
+    expect(res.body.data).not.toHaveProperty('message');
+    expect(rings).toHaveLength(1);
+    expect(rings[0]).not.toHaveProperty('message');
   });
 });
