@@ -5,8 +5,8 @@ import kotlin.math.min
 
 /**
  * #17343 — what the pill carries as TEXT above its base row. The captions and the journal live INSIDE its glass, on a
- * duo as on a group; the journal opens in place of the captions; (…) stows them both and closing the actions gives them
- * back; a touch that stows the pill tightens the same glass around the captions (law 11 of
+ * duo as on a group; the journal opens in place of the captions; the open (…) keeps the captions (#24207), an option
+ * drawn in the pill replaces them; a touch that stows the pill tightens the same glass around the captions (law 11 of
  * `docs/product/appels-vue-finale.md`). Mirrors iOS `CallPillText`.
  */
 enum class CallPillText {
@@ -51,12 +51,18 @@ enum class CallPillText {
         /**
          * [isCaptionsEnabled]: the « Captions » setting of the user. The journal keeps the whole call, captions on or
          * off (#17342), so it opens without them. A mode (Effects, Montage) has its own band.
+         * [hasCaptionLines] (#24207): the bar hidden, the zone only stays on screen once somebody has spoken.
          */
-        fun resolve(isCaptionsEnabled: Boolean, layer: CallScreenLayer, isChromeRevealed: Boolean): CallPillText = when {
+        fun resolve(
+            isCaptionsEnabled: Boolean,
+            layer: CallScreenLayer,
+            isChromeRevealed: Boolean,
+            hasCaptionLines: Boolean = true,
+        ): CallPillText = when {
             layer.freesTheScreen -> None
-            !isChromeRevealed -> if (isCaptionsEnabled) CaptionsAlone else None
+            !isChromeRevealed -> if (isCaptionsEnabled && hasCaptionLines) CaptionsAlone else None
             layer.pillPanel == CallScreenPanel.Journal -> Journal
-            isCaptionsEnabled && layer == CallScreenLayer.Idle -> Captions
+            isCaptionsEnabled && layer.keepsCaptionsInThePill -> Captions
             else -> None
         }
     }
@@ -91,6 +97,15 @@ object CallJournalSizing {
     const val MAXIMUM_DP: Float = 440f
 
     fun heightDp(windowHeightDp: Float): Float = min(max(windowHeightDp * SHARE, MINIMUM_DP), MAXIMUM_DP)
+}
+
+/**
+ * #24207 — the visible « Journal » disc, two fifths shorter than its touch target, which keeps the 48 dp of Material by
+ * an invisible margin. Mirrors iOS `CallJournalButtonMetrics` (26 pt drawn, 44 pt touched).
+ */
+object CallJournalButtonMetrics {
+    const val TARGET_DP: Float = 48f
+    const val VISUAL_HEIGHT_DP: Float = 28f
 }
 
 /**

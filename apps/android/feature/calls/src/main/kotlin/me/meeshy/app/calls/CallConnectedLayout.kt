@@ -255,7 +255,10 @@ internal fun CallConnectedColumn(
             isCaptionsEnabled = state.captions.mode != CaptionsMode.Off,
             layer = chromeState.layer,
             isChromeRevealed = controlsVisible,
+            hasCaptionLines = state.captions.hasLines,
         )
+        var captionsHeightPx by remember { mutableIntStateOf(0) }
+        val captionsHeight = if (pillText.showsCaptionsBand) with(LocalDensity.current) { captionsHeightPx.toDp() } else 0.dp
         // #17327 : à deux le (…) fait sortir deux rails sur les bords, à plusieurs il déplie des rangées dans la pilule.
         val disposition = CallControlsDisposition.resolve(CallControlsDisposition.MAX_PARTICIPANTS_ON_RAILS, showsGroupGrid = groupStage != null)
         val stageMaxHeight = maxHeight
@@ -330,8 +333,15 @@ internal fun CallConnectedColumn(
                     onBackToMenu = chrome::backToMenu,
                     onClosePanel = chrome::close,
                     pillText = pillText,
-                    rowsMaxHeight = callPillRowsMaxHeight(stageMaxHeight, hasGrid = groupStage != null),
-                    captions = { CallCaptionsBandHost(state = state, hasOwnGlass = false, showsFooter = shownPlaque == null) },
+                    rowsMaxHeight = callPillRowsMaxHeight(stageMaxHeight, hasGrid = groupStage != null, captionsHeight = captionsHeight),
+                    captions = {
+                        CallCaptionsBandHost(
+                            state = state,
+                            hasOwnGlass = false,
+                            modifier = Modifier.onSizeChanged { captionsHeightPx = it.height },
+                            showsFooter = shownPlaque == null,
+                        )
+                    },
                     plaque = shownPlaque,
                     plaqueRow = { plaque ->
                         CallPlaqueRow(

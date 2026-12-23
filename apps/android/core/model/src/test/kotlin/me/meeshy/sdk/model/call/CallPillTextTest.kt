@@ -5,7 +5,7 @@ import org.junit.Test
 
 /**
  * #17343 — the captions and the journal live INSIDE the pill, above its base row, in the same glass, on a duo as on a
- * group. (…) stows them, closing the actions gives them back, and a stowed pill leaves the captions in a glass without
+ * group. The open (…) keeps the captions (#24207), an option drawn in the pill replaces them, and a stowed pill leaves the captions in a glass without
  * its base row (law 11 of `docs/product/appels-vue-finale.md`). Mirrors iOS `CallPillText`.
  */
 class CallPillTextTest {
@@ -27,11 +27,51 @@ class CallPillTextTest {
         assertThat(text(captions = false)).isEqualTo(CallPillText.None)
     }
 
+    /** #24207 — the Captions button lives in the (…): turning it on shows the zone in the same touch, menu still open. */
     @Test
-    fun `the open menu stows the captions and closing it gives them back`() {
-        assertThat(text(layer = CallScreenLayer.Menu)).isEqualTo(CallPillText.None)
-        assertThat(text(layer = CallScreenLayer.MenuOverJournal)).isEqualTo(CallPillText.None)
+    fun `#24207 the open menu keeps the captions in the pill, over a stowed journal too`() {
+        assertThat(text(layer = CallScreenLayer.Menu)).isEqualTo(CallPillText.Captions)
+        assertThat(text(layer = CallScreenLayer.MenuOverJournal)).isEqualTo(CallPillText.Captions)
         assertThat(text(layer = CallScreenLayer.Menu.togglingMenu())).isEqualTo(CallPillText.Captions)
+    }
+
+    @Test
+    fun `#24207 an open menu with my captions off carries no text`() {
+        assertThat(text(captions = false, layer = CallScreenLayer.Menu)).isEqualTo(CallPillText.None)
+    }
+
+    @Test
+    fun `#24207 the layers that keep the captions are the rest, the menu and the menu over the journal`() {
+        val layers = listOf(
+            CallScreenLayer.Idle to true,
+            CallScreenLayer.Menu to true,
+            CallScreenLayer.MenuOverJournal to true,
+            CallScreenLayer.Panel(CallScreenPanel.React) to false,
+            CallScreenLayer.Panel(CallScreenPanel.Record) to false,
+            CallScreenLayer.Panel(CallScreenPanel.People) to false,
+            journal to false,
+            CallScreenLayer.Mode(CallScreenMode.Effects) to false,
+            CallScreenLayer.Mode(CallScreenMode.Montage) to false,
+        )
+        layers.forEach { (layer, keeps) -> assertThat(layer.keepsCaptionsInThePill).isEqualTo(keeps) }
+    }
+
+    /** #24207 — bar hidden and nobody has spoken yet: the waiting sentence does not stay alone on screen. */
+    @Test
+    fun `#24207 a stowed pill with no caption yet leaves nothing, a revealed one says it is waiting`() {
+        fun quiet(revealed: Boolean) = CallPillText.resolve(
+            isCaptionsEnabled = true, layer = CallScreenLayer.Idle, isChromeRevealed = revealed, hasCaptionLines = false,
+        )
+        assertThat(quiet(revealed = false)).isEqualTo(CallPillText.None)
+        assertThat(quiet(revealed = true)).isEqualTo(CallPillText.Captions)
+    }
+
+    /** #24207 — « Journal » loses two fifths of its visible height and keeps its 48 dp target. */
+    @Test
+    fun `#24207 the Journal disc is at most three fifths of its 48 dp target and stays readable`() {
+        assertThat(CallJournalButtonMetrics.TARGET_DP).isEqualTo(48f)
+        assertThat(CallJournalButtonMetrics.VISUAL_HEIGHT_DP).isAtMost(CallJournalButtonMetrics.TARGET_DP * 3f / 5f)
+        assertThat(CallJournalButtonMetrics.VISUAL_HEIGHT_DP).isAtLeast(24f)
     }
 
     @Test
@@ -53,7 +93,8 @@ class CallPillTextTest {
     @Test
     fun `a stowed journal comes back when the menu closes`() {
         val stowed = journal.togglingMenu()
-        assertThat(text(layer = stowed)).isEqualTo(CallPillText.None)
+        assertThat(text(layer = stowed)).isEqualTo(CallPillText.Captions)
+        assertThat(text(captions = false, layer = stowed)).isEqualTo(CallPillText.None)
         assertThat(text(layer = stowed.togglingMenu())).isEqualTo(CallPillText.Journal)
     }
 
