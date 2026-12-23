@@ -72,7 +72,7 @@ final class CircleNotifySettingsViewModel: ObservableObject {
         let previous = preferences[key]
         guard choice != previous else { return }
         guard networkMonitor.isOnline else {
-            onRefusal(String(localized: "circleNotify.offline", defaultValue: "Hors ligne : réessayez une fois connecté.", bundle: .main))
+            onRefusal(String(localized: "circleNotify.offline", defaultValue: "Hors ligne : réessaie une fois connecté.", bundle: .main))
             return
         }
         preferences = preferences.setting(choice, for: key)

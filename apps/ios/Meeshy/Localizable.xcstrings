@@ -21855,7 +21855,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sa voix ne sortira plus directement chez vous : elle arrivera en message vocal. Cette personne n’en est pas prévenue."
+            "value": "Sa voix ne sortira plus directement chez toi : elle arrivera en message vocal. Cette personne n’en est pas prévenue."
           }
         },
         "it": {
@@ -22137,7 +22137,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cette personne voit que vous écoutez de la musique ; le titre, seulement si vous le lui avez accordé au rituel du Sang."
+            "value": "Cette personne voit que tu écoutes de la musique ; le titre, seulement si tu le lui as accordé au rituel du Sang."
           }
         },
         "it": {
@@ -37060,7 +37060,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vos liens, de Sang à Connaissance, et les communautés que vous partagez."
+            "value": "Tes liens, de Sang à Connaissance, et les communautés que tu partages."
           }
         },
         "it": {
@@ -37107,7 +37107,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Personne de votre entourage n’est prévenu."
+            "value": "Personne de ton entourage n’est prévenu."
           }
         },
         "it": {
@@ -37342,7 +37342,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pour chaque action, choisissez le cercle de votre entourage prévenu."
+            "value": "Pour chaque action, choisis le cercle de ton entourage prévenu."
           }
         },
         "it": {
@@ -37436,7 +37436,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hors ligne : réessayez une fois connecté."
+            "value": "Hors ligne : réessaie une fois connecté."
           }
         },
         "it": {
@@ -360844,7 +360844,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ses Bring n’arriveront plus chez vous. Cette personne n’en est pas prévenue."
+            "value": "Ses Bring n’arriveront plus chez toi. Cette personne n’en est pas prévenue."
           }
         },
         "en": {
@@ -362419,7 +362419,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ passera de %2$@ à %3$@. Vous perdrez ce que %2$@ partage. %1$@ n'en sera pas averti(e) et ne pourra pas vous redemander de remonter avant 30 jours."
+            "value": "%1$@ passera de %2$@ à %3$@. Tu perdras ce que %2$@ partage. %1$@ n'en sera pas averti(e) et ne pourra pas te redemander de remonter avant 30 jours."
           }
         },
         "it": {
@@ -362513,7 +362513,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vous ne serez plus liés : plus aucun cercle commun. %@ n'en sera pas averti(e) et ne pourra pas vous redemander de lien avant 30 jours."
+            "value": "Vous ne serez plus liés : plus aucun cercle commun. %@ n'en sera pas averti(e) et ne pourra pas te redemander de lien avant 30 jours."
           }
         },
         "it": {
@@ -363594,7 +363594,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le Bring est réservé aux urgences extrêmes. Il sonne jusqu’à ce que %@ l’arrête, deux minutes au plus. Meeshy n’est pas un service d’urgence : en cas de danger, appelez les secours."
+            "value": "Le Bring est réservé aux urgences extrêmes. Il sonne jusqu’à ce que %@ l’arrête, deux minutes au plus. Meeshy n’est pas un service d’urgence : en cas de danger, appelle les secours."
           }
         },
         "it": {
@@ -363735,7 +363735,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le Bring n’est pas parti, réessayez"
+            "value": "Le Bring n’est pas parti, réessaie"
           }
         },
         "it": {
