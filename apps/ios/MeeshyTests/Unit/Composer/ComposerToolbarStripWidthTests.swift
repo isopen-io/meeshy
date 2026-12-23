@@ -330,7 +330,8 @@ final class ComposerLanguagePillReachTests: XCTestCase {
         screens.append(screen)
         XCTAssertNotNil(posed(Self.cameraLabel, in: screen), "La caméra reste à côté du champ — libellés : \(screen.labels)")
         XCTAssertFalse(screen.labels.contains(Self.photosLabel), "Plus de porte Photos — libellés : \(screen.labels)")
-        XCTAssertTrue(screen.labels.contains(Self.stickerLabel), "Le sticker flotte au repos — libellés : \(screen.labels)")
+        XCTAssertTrue(screen.labels.contains { $0 == Self.stickerLabel || $0.hasPrefix(Self.suggestedStickerPrefix) },
+                      "Le sticker flotte au repos — libellés : \(screen.labels)")
     }
 
     /// #22113, revue du lot : une porte ne disparaît parce qu'un AUTRE chemin

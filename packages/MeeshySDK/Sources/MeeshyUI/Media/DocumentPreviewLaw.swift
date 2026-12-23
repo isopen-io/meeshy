@@ -37,7 +37,7 @@ nonisolated enum DocumentPreviewLaw {
     }
 
     static func isActive(_ attachment: MeeshyMessageAttachment) -> Bool {
-        let address = URL(string: attachment.fileUrl)?.path ?? attachment.fileUrl
+        let address = URLComponents(string: attachment.fileUrl)?.path ?? attachment.fileUrl
         return isActiveType(attachment.mimeType)
             || [attachment.originalName, attachment.fileName, address].contains { activeExtensions.contains(fileExtension(of: $0)) }
     }

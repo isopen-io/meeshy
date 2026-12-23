@@ -93,7 +93,7 @@ final class ComposerMediaStripTests: XCTestCase {
             // fournie, la vignette la peint et la touche demande confirmation avant de retirer.
             rail.contains("letonDelete:((Int)->Void)?")
                 && (rail.contains("ifletonDelete,") || rail.contains("ifonDelete!=nil,"))
-                && rail.contains("Button{deletion=deletion.asking(index:index)}")
+                && rail.contains("MeeshyDeleteDot(label:ComposerSlideRailCopy.delete(index:index+1)){deletion=deletion.asking(index:index)}")
                 && rail.contains("onDelete?(cible)"),
             "Chaque vignette doit pouvoir se RETIRER — la croix que le constat porteur du "
                 + "2026-09-06 a fait rétablir après qu'un lot l'eut perdue."

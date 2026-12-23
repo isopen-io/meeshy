@@ -238,6 +238,8 @@ private struct PlaybackHoldSurface: UIViewRepresentable {
 
         init(surface: PlaybackHoldSurface) { self.surface = surface }
 
+        nonisolated deinit {}
+
         @objc func tapped() { surface.onTap() }
 
         /// Mesuré dans la FENÊTRE : la liste des messages est retournée, le

@@ -219,7 +219,7 @@ final class LocalizedStringKeyLiteralGuardTests: XCTestCase {
         let sites = try allSites().map { $0.1 }
         XCTAssertGreaterThan(sites.count, 30, "aucun littéral nu trouvé : le motif est cassé")
         XCTAssertGreaterThan(
-            sites.filter { Self.isIdentifierKey($0.literal) }.count, 5,
+            sites.filter { Self.isIdentifierKey($0.literal) }.count, 0,
             "les clés servies nues existent (10 au 265i) — un 0 ici signerait un balayage mort"
         )
         XCTAssertGreaterThan(

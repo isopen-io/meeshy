@@ -4,6 +4,7 @@ import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-even
 import { isAwaitingTranslation, TRANSLATION_WAIT_MS } from './call-captions';
 import { CHANNEL_PING_MS, createCaptions, type SpeechResult, type SpeechSource } from './call-captions-controller';
 import { createCallStore, type ActiveCall, type CallMember } from './call-store';
+import { browserTranscriptionConsent, transcriptionConsentKey, withdrawTranscriptionConsent } from './call-transcription-permission';
 
 /**
  * LES SOUS-TITRES D'UN APPEL, VIVANTS (#8048) — le contrôleur contre un vrai
@@ -55,7 +56,7 @@ const channel = (): FakeChannel => {
   return self;
 };
 
-function harness(options: { readonly speech?: 'supported' | 'unsupported' | 'denied'; readonly regime?: () => 'clear' | 'sealed' } = {}) {
+function harness(options: { readonly speech?: 'supported' | 'unsupported' | 'denied'; readonly regime?: () => 'clear' | 'sealed'; readonly consent?: ReturnType<typeof browserTranscriptionConsent> } = {}) {
   const regime = options.regime ?? (() => 'clear');
   const store = createCallStore();
   store.setState({ call: activeCall() });
@@ -66,6 +67,9 @@ function harness(options: { readonly speech?: 'supported' | 'unsupported' | 'den
   let elapsed = 3_000;
   let shown = 0;
   const byes: string[] = [];
+  const asks: Array<(accepted: boolean) => void> = [];
+  const consent = options.consent;
+  let cancelled = 0;
   let ids = 0;
   const speech: SpeechSource | null =
     options.speech === 'unsupported'
@@ -98,7 +102,9 @@ function harness(options: { readonly speech?: 'supported' | 'unsupported' | 'den
       shown: () => void (shown += 1),
       bye: (userId) => void byes.push(userId),
     },
-    { speech, language: () => 'fr', prism: () => ['fr'], viewerName: () => 'Moi Même', newId: () => `w-${++ids}`, elapsed: () => elapsed, serverMayHearCaptions: (conversationId) => conversationId === 'c-1' && regime() === 'clear' },
+    { speech, language: () => 'fr', prism: () => ['fr'], viewerName: () => 'Moi Même', newId: () => `w-${++ids}`, elapsed: () => elapsed, serverMayHearCaptions: (conversationId) => conversationId === 'c-1' && regime() === 'clear',
+      ...(consent === undefined ? {} : { permission: consent.read, requestPermission: consent.request, watchWithdrawal: consent.watch, ask: (answer: (accepted: boolean) => void) => void asks.push(answer), cancelAsk: () => void (cancelled += 1) }),
+    },
   );
   return {
     port,
@@ -115,6 +121,9 @@ function harness(options: { readonly speech?: 'supported' | 'unsupported' | 'den
     jumpWall: (ms: number) => void (clock += ms),
     shown: () => shown,
     byes: () => [...byes],
+    asks,
+    cancelled: () => cancelled,
+    settle: () => new Promise<void>((resolve) => setTimeout(resolve, 0)),
     say: (text: string, isFinal: boolean, confidence = 0.9) => captures.at(-1)?.onResult({ text, isFinal, confidence }),
     events: (name: string) => emitted.filter(([event]) => event === name).map(([, payload]) => payload),
   };
@@ -445,5 +454,128 @@ describe('l’échéance de l’attente ne dépend d’aucune horloge murale (#2
     peer.onmessage?.({ data: JSON.stringify(p2p(0)) });
     expect(h.call()?.captions[0]).toMatchObject({ original: 'Hello everyone', at: 10_000 });
     expect(h.call()?.captions[0]?.origin?.awaitingUntil).toBe(3_000 + TRANSLATION_WAIT_MS);
+  });
+});
+
+describe('retirer l’accord de transcrire ma voix pendant un appel l’arrête aussitôt (#26037, D-270)', () => {
+  const appareil = () => {
+    const map = new Map<string, string>();
+    return { getItem: (key: string) => map.get(key) ?? null, setItem: (key: string, value: string) => void map.set(key, value), removeItem: (key: string) => void map.delete(key) };
+  };
+
+  async function enAppel(options: { readonly panneau: boolean; readonly pair: boolean }) {
+    const storage = appareil();
+    const events = new EventTarget();
+    const consent = browserTranscriptionConsent({ storage, scope: ME, events });
+    await consent.request();
+    const h = harness({ consent });
+    const lire = (active: boolean) => h.port.receive(SERVER_EVENTS.CALL_TRANSCRIPTION_ACTIVE, { callId: 'call-1', speakerId: PEER, active });
+    if (options.pair) lire(true);
+    if (options.panneau) h.port.toggle();
+    const lien = channel();
+    h.port.attach(PEER, lien as unknown as RTCDataChannel);
+    const retirer = () => withdrawTranscriptionConsent({ storage, scope: ME });
+    const segments = () => h.events(CLIENT_EVENTS.CALL_TRANSCRIPTION_SEGMENT).length;
+    return { h, storage, events, consent, lien, lire, retirer, segments };
+  }
+
+  test('retrait : la capture s’arrête sur-le-champ, plus aucun segment ne part, ni socket ni P2P', async () => {
+    const appel = await enAppel({ panneau: false, pair: true });
+    appel.h.say('avant', true);
+    expect(appel.segments()).toBe(1);
+    expect(appel.lien.sent).toHaveLength(1);
+
+    appel.retirer();
+
+    expect(appel.h.captures.map((capture) => capture.stopped)).toEqual([true]);
+    appel.h.say('après', true);
+    expect(appel.segments()).toBe(1);
+    expect(appel.lien.sent).toHaveLength(1);
+    expect(appel.h.call()?.transcription).toBe('idle');
+  });
+
+  test('l’autre lit encore : la plaque se repose, et « Transcrire » seul relance', async () => {
+    const appel = await enAppel({ panneau: false, pair: true });
+    appel.retirer();
+    expect(appel.h.asks).toHaveLength(1);
+    appel.h.asks[0]?.(true);
+    await appel.h.settle();
+    appel.h.say('de nouveau', true);
+    expect(appel.segments()).toBe(1);
+  });
+
+  test('mon panneau ouvert : le retrait n’est pas repris d’office comme un accord, ni par le micro ni par le mode suivant', async () => {
+    const appel = await enAppel({ panneau: true, pair: true });
+    appel.retirer();
+    await appel.h.settle();
+    appel.h.store.setState({ call: { ...appel.h.call()!, micMuted: true } });
+    appel.h.port.micChanged();
+    appel.h.store.setState({ call: { ...appel.h.call()!, micMuted: false } });
+    appel.h.port.micChanged();
+    appel.h.port.toggle();
+    await appel.h.settle();
+
+    expect(appel.consent.read()).toBe('notDetermined');
+    expect(appel.h.captures.map((capture) => capture.stopped)).toEqual([true]);
+  });
+
+  test('seul mon panneau est ouvert : ni plaque « l’autre lit », ni capture', async () => {
+    const appel = await enAppel({ panneau: true, pair: false });
+    appel.retirer();
+    await appel.h.settle();
+    expect(appel.h.asks).toHaveLength(0);
+    expect(appel.h.captures.map((capture) => capture.stopped)).toEqual([true]);
+  });
+
+  test('rouvrir MES sous-titres après le retrait est un nouveau geste : il vaut accord', async () => {
+    const appel = await enAppel({ panneau: true, pair: false });
+    appel.retirer();
+    appel.h.port.toggle();
+    appel.h.port.toggle();
+    appel.h.port.toggle();
+    await appel.h.settle();
+    expect(appel.consent.read()).toBe('authorized');
+    expect(appel.h.captures.map((capture) => capture.stopped)).toEqual([true, false]);
+  });
+
+  test('« Pas maintenant » à la plaque reposée : rien ne repart', async () => {
+    const appel = await enAppel({ panneau: true, pair: true });
+    appel.retirer();
+    appel.h.asks[0]?.(false);
+    await appel.h.settle();
+    expect(appel.consent.read()).toBe('notDetermined');
+    expect(appel.h.captures.map((capture) => capture.stopped)).toEqual([true]);
+  });
+
+  test('retrait depuis un AUTRE onglet : l’événement de stockage arrête la capture', async () => {
+    const appel = await enAppel({ panneau: false, pair: true });
+    const key = transcriptionConsentKey(ME);
+    appel.storage.removeItem(key);
+    appel.events.dispatchEvent(Object.assign(new Event('storage'), { key, newValue: null }));
+    expect(appel.h.captures.map((capture) => capture.stopped)).toEqual([true]);
+  });
+
+  test('la clé disparue sans aucun signal : la phrase suivante ne part pas', async () => {
+    const appel = await enAppel({ panneau: false, pair: true });
+    appel.storage.removeItem(transcriptionConsentKey(ME));
+    appel.h.say('après', true);
+    expect(appel.segments()).toBe(0);
+    expect(appel.lien.sent).toHaveLength(0);
+    expect(appel.h.captures.map((capture) => capture.stopped)).toEqual([true]);
+  });
+
+  test('le retrait d’un autre compte de l’appareil ne touche pas mon appel', async () => {
+    const appel = await enAppel({ panneau: false, pair: true });
+    withdrawTranscriptionConsent({ storage: appel.storage, scope: 'u-autre' });
+    appel.h.say('toujours là', true);
+    expect(appel.segments()).toBe(1);
+  });
+
+  test('après raccroché, un retrait ne réveille rien', async () => {
+    const appel = await enAppel({ panneau: false, pair: true });
+    appel.h.port.stop(false);
+    appel.retirer();
+    expect(appel.h.asks).toHaveLength(0);
+    expect(appel.h.captures).toHaveLength(1);
   });
 });
