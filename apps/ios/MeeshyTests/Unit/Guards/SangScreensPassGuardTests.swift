@@ -36,6 +36,8 @@ final class SangScreensPassGuardTests: XCTestCase {
         "Bring/BringRingView.swift",
         "Bring/BringBackdrop.swift",
         "Bring/ProfileBringRow.swift",
+        "Bring/BringReplyPanel.swift",
+        "Bring/BringSendSheet.swift",
         "River/View/RiverTimeHandle.swift",
         "River/View/RiverStreamHost.swift",
         "Kernel/KernelPinPad.swift",
@@ -105,14 +107,28 @@ final class SangScreensPassGuardTests: XCTestCase {
         XCTAssertNotEqual(share, skip, "la case change ce que fait le bouton, donc ce qu'il dit")
     }
 
-    /// #26023 — un seul geste, le bouton du kit, et l'urgence bat sur la boucle courte du kit (#25880).
-    func test_bringRing_offersOneGesture_andBeatsOnTheShortLoop() {
+    /// #26042 — « Arrêter » est le disque vert de `BringStopControl`, l'invite à répondre est au kit, et l'urgence bat sur
+    /// la boucle courte du kit (#25880).
+    func test_bringRing_stopsWithTheGreenDisc_andBeatsOnTheShortLoop() {
         let source = Self.source("Bring/BringRingView.swift")
-        XCTAssertEqual(source.components(separatedBy: "MeeshyButton(").count, 2, "un seul bouton sur l'écran de sonnerie")
+        XCTAssertEqual(source.components(separatedBy: "BringStopControl(").count, 2, "un seul bouton arrête")
+        XCTAssertEqual(source.components(separatedBy: "MeeshyButton(").count, 2, "un bouton du kit : répondre")
+        let stop = Self.source("Bring/BringStopControl.swift")
+        XCTAssertTrue(stop.contains("Circle().fill(MeeshyColors.successInk)"), "le vert de « Je vais bien », où le blanc tient 4,5:1")
+        XCTAssertTrue(stop.contains("if !reduceMotion { progress("), "l'anneau disparaît sous « Réduire les animations »")
         XCTAssertFalse(source.contains("Button(action:"))
         XCTAssertTrue(source.contains("MeeshyMotion.loopAnimation(.pulse"))
         XCTAssertFalse(source.contains("MeeshyMotion.loopAnimation(.float"), "neuf secondes par demi-cycle ne disent aucune urgence")
         XCTAssertLessThanOrEqual(BringWaves.beat, 0.8, "une onde part au moins toutes les 0,8 s")
+    }
+
+    /// #26042 — une seule confirmation pour toutes les entrées du Bring, jamais une boîte de dialogue à côté.
+    func test_everyBringEntry_opensTheSameConfirmation() {
+        for path in ["Bring/ProfileBringRow.swift", "Main/Views/ConversationLayers/ConversationHeaderBringButton.swift"] {
+            let source = Self.source(path)
+            XCTAssertTrue(source.contains("BringSendConfirmation("), path)
+            XCTAssertFalse(source.contains(".confirmationDialog("), path)
+        }
     }
 
     func test_kernelDestroy_andDelete_sayTheyAreFinal() {

@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 import SwiftUI
 import UIKit
@@ -103,11 +104,11 @@ final class SangScreensPhotoTests: XCTestCase {
 
     /// Un Bring qui sonne : `images` rend ce que chaque adresse charge, et rien d'autre (une adresse absente échoue).
     private func bringRing(id: String = "bring", name: String = "Awa Diallo", images: [String: UIImage] = [:],
-                           banner: String? = nil, photo: String? = nil) -> some View {
-        let ring = BringRing(bringId: id, fromUserId: "awa", toUserId: "moi", sentAt: "", expiresAt: "")
+                           banner: String? = nil, photo: String? = nil, message: BringMessage? = nil, isChoosing: Bool = false) -> some View {
+        let ring = BringRing(bringId: id, fromUserId: "awa", toUserId: "moi", sentAt: "", expiresAt: "", message: message)
         return BringRingView(incoming: BringIncoming(ring: ring, name: name, avatarURL: photo, bannerURL: banner,
                                                      deadline: Date().addingTimeInterval(120)),
-                             onImOk: {}, loadImage: { images[$0] })
+                             isChoosing: isChoosing, onStop: {}, onReply: { _ in }, loadImage: { images[$0] })
     }
 
     /// Une image inventée : un ciel, un soleil et des collines — claire comme la neige, ou sombre comme la nuit.
@@ -264,18 +265,222 @@ final class SangScreensPhotoTests: XCTestCase {
         try photograph(bringRing().environment(\.layoutDirection, .rightToLeft), named: "sang-sonnerie-droite-a-gauche", style: .light)
     }
 
-    /// VoiceOver nomme les deux gestes, et chacun ne fait que le sien.
-    func test_sonnerie_laQuestionEtSaReponse_sAnnoncent() {
-        var played: [String] = []
+    func test_sonnerie_avecUnMessage() throws {
+        let images = ["claire": Self.landscape(bright: true)]
+        try photograph(bringRing(message: .needHelp), named: "sang-sonnerie-message-clair", style: .light)
+        try photograph(bringRing(message: .callMe), named: "sang-sonnerie-message-sombre", style: .dark)
+        try photograph(bringRing(images: images, banner: "claire", message: .whereAreYou), named: "sang-sonnerie-message-banniere", style: .light)
+        try photograph(bringRing(message: .needHelp).environment(\.dynamicTypeSize, .accessibility5),
+                       named: "sang-sonnerie-message-texte-geant", style: .light, size: Self.small)
+    }
+
+    func test_sonnerie_menuOuvert() throws {
+        let images = ["claire": Self.landscape(bright: true)]
+        try photograph(bringRing(message: .needHelp, isChoosing: true), named: "sang-sonnerie-menu-clair", style: .light)
+        try photograph(bringRing(isChoosing: true), named: "sang-sonnerie-menu-sombre", style: .dark)
+        try photograph(bringRing(images: images, banner: "claire", isChoosing: true), named: "sang-sonnerie-menu-banniere", style: .light, size: Self.large)
+        try photograph(bringRing(name: "Marie-Antoinette de la Rochefoucauld", isChoosing: true),
+                       named: "sang-sonnerie-menu-petit", style: .light, size: Self.small)
+        try photograph(bringRing(isChoosing: true).environment(\.dynamicTypeSize, .accessibility5),
+                       named: "sang-sonnerie-menu-texte-geant", style: .dark, size: Self.small)
+        try photograph(bringRing(isChoosing: true).environment(\.layoutDirection, .rightToLeft),
+                       named: "sang-sonnerie-menu-droite-a-gauche", style: .light)
+    }
+
+    private func bringSend() -> some View {
+        BringSendSheet(userId: "awa", name: "Awa Diallo", onSend: { _ in }, onClose: {})
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(uiColor: .systemBackground))
+    }
+
+    /// La confirmation à la hauteur où sa feuille s'ouvre.
+    private func bringSendOpened(height: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            Color(uiColor: .secondarySystemBackground)
+            bringSend().frame(height: height)
+        }
+        .ignoresSafeArea(edges: .top)
+    }
+
+    func test_bring_confirmationDEnvoi() throws {
+        try photograph(bringSendOpened(height: BringSendSheet.height), named: "sang-bring-envoi-clair", style: .light)
+        try photograph(bringSendOpened(height: BringSendSheet.height), named: "sang-bring-envoi-sombre", style: .dark)
+        try photograph(bringSendOpened(height: BringSendSheet.height), named: "sang-bring-envoi-petit", style: .light, size: Self.small)
+        try photograph(bringSend().environment(\.dynamicTypeSize, .accessibility5), named: "sang-bring-envoi-texte-geant", style: .light)
+    }
+
+    private func ringingScreen(isChoosing: Bool, played: @escaping (String) -> Void) -> RenderedScreen {
         let ring = BringRing(bringId: "bring", fromUserId: "awa", toUserId: "moi", sentAt: "", expiresAt: "")
-        let screen = RenderedScreen(BringRingView(
+        return RenderedScreen(BringRingView(
             incoming: BringIncoming(ring: ring, name: "Awa", avatarURL: nil, deadline: Date().addingTimeInterval(120)),
-            onImOk: { played.append("ok") }, loadImage: { _ in nil }))
+            isChoosing: isChoosing, onStop: { played("arrêt") }, onReply: { played($0.rawValue) }, loadImage: { _ in nil }))
+    }
+
+    func test_sonnerie_toucherArreter_neRepondRien() {
+        var played: [String] = []
+        let screen = ringingScreen(isChoosing: false) { played.append($0) }
         defer { screen.dismount() }
 
-        XCTAssertTrue(screen.says(BringRingWording.question), "VoiceOver lit la question à laquelle le bouton répond")
-        XCTAssertTrue(screen.activate(labeled: BringRingWording.stopImOk))
-        XCTAssertEqual(played, ["ok"])
+        XCTAssertTrue(screen.says(BringRingWording.question), "VoiceOver lit la question")
+        XCTAssertTrue(screen.activate(labeled: BringRingWording.stop))
+        XCTAssertEqual(played, ["arrêt"])
+    }
+
+    /// Ouvrir puis refermer les réponses n'arrête rien et ne répond rien.
+    func test_sonnerie_ouvrirPuisFermerLesReponses_neFaitRien() {
+        var played: [String] = []
+        let screen = ringingScreen(isChoosing: false) { played.append($0) }
+        defer { screen.dismount() }
+
+        XCTAssertTrue(screen.perform(action: BringRingWording.reply, on: BringRingWording.stop))
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        XCTAssertTrue(screen.says(BringPhrases.text(.coming)))
+        XCTAssertTrue(screen.activate(labeled: BringRingWording.closeReplies))
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+
+        XCTAssertTrue(played.isEmpty)
+    }
+
+    /// VoiceOver lit un seul « Arrêter », et l'invite à maintenir ne se dit pas.
+    func test_sonnerie_unSeulBoutonPourVoiceOver() {
+        let screen = ringingScreen(isChoosing: false) { _ in }
+        defer { screen.dismount() }
+        XCTAssertEqual(screen.labels.filter { $0 == BringRingWording.stop }.count, 1)
+        XCTAssertFalse(screen.says(BringRingWording.holdToReply))
+    }
+
+    /// Le portrait reste, sur le plus petit iPhone et avec un nom long, réponses ouvertes comprises.
+    func test_sonnerie_lePortraitResteDansTousLesCas() {
+        for isChoosing in [false, true] {
+            for size in [Self.small, Self.screen, Self.large] {
+                let steps = BringRingLayout.ladder(isChoosing: isChoosing, height: size.height)
+                XCTAssertTrue(steps.allSatisfy { ($0.avatar ?? 0) >= 44 })
+                XCTAssertEqual(steps.map(\.titleSize), steps.map(\.titleSize).sorted(by: >), "du plus ample au plus serré")
+            }
+        }
+        XCTAssertEqual(BringRingLayout.stopDiameter(isChoosing: false, height: Self.small.height), 80)
+        XCTAssertEqual(BringRingLayout.stopDiameter(isChoosing: false, height: Self.screen.height), 96)
+    }
+
+    // MARK: - L'envoi
+
+    private func sendFlow(_ outcome: BringSendOutcome, closed: @escaping () -> Void) async -> (RenderedScreen, MockBringService) {
+        let service = MockBringService()
+        service.availabilityResult = .success(BringAvailability(userId: "awa", available: true, perDay: 3, remainingToday: 3))
+        service.sendOutcome = outcome
+        let center = BringCenter(service: service, people: FakeCirclePeople(), ringer: FakeBringRinger(),
+                                 ringEvents: Empty().eraseToAnyPublisher(), stoppedEvents: Empty().eraseToAnyPublisher())
+        let bring = ProfileBringViewModel(userId: "awa", service: service, center: center)
+        await bring.load()
+        return (RenderedScreen(BringSendFlow(bring: bring, name: "Awa", onClose: closed)), service)
+    }
+
+    func test_bring_doubleToucher_nEnvoieQuUnBring() async throws {
+        var closes = 0
+        let sent = BringSent(bringId: "b1", toUserId: "awa", sentAt: "",
+                             expiresAt: ISO8601DateFormatter().string(from: Date().addingTimeInterval(120)), perDay: 3, remainingToday: 2)
+        let (screen, service) = await sendFlow(.sent(sent)) { closes += 1 }
+        defer { screen.dismount() }
+
+        screen.activate(labeled: BringPhrases.text(.callMe))
+        screen.activate(labeled: BringPhrases.text(.callMe), borne: 0.2)
+        try await Task.sleep(nanoseconds: 300_000_000)
+        screen.activate(labeled: BringPhrases.text(.needHelp), borne: 0.2)
+        try await Task.sleep(nanoseconds: 300_000_000)
+
+        XCTAssertEqual(service.sentMessages, [.callMe])
+        XCTAssertEqual(closes, 1)
+    }
+
+    func test_bring_envoiRate_leDitDansLaFeuille_quiResteOuverte_etSeReessaie() async throws {
+        var closes = 0
+        let (screen, service) = await sendFlow(.failed) { closes += 1 }
+        defer { screen.dismount() }
+
+        screen.activate(labeled: BringPhrases.text(.needHelp))
+        try await Task.sleep(nanoseconds: 500_000_000)
+        XCTAssertEqual(closes, 0)
+        XCTAssertTrue(screen.identifiers.contains("bring.confirm.failure"))
+        attach(try XCTUnwrap(screen.snapshotPNG().flatMap(UIImage.init(data:))), named: "sang-bring-envoi-echec")
+
+        screen.activate(labeled: ProfileBringWording.confirmSend)
+        try await Task.sleep(nanoseconds: 500_000_000)
+        XCTAssertEqual(service.sentMessages, [.needHelp, nil])
+    }
+
+    func test_sonnerie_chaqueReponse_envoieLaSienne() {
+        for reply in BringStopReply.allCases {
+            var played: [String] = []
+            let screen = ringingScreen(isChoosing: true) { played.append($0) }
+            XCTAssertTrue(screen.activate(labeled: BringPhrases.spoken(reply)), reply.rawValue)
+            XCTAssertEqual(played, [reply.rawValue])
+            screen.dismount()
+        }
+    }
+
+    func test_bring_confirmation_chaqueToucherEnvoieSonMessage() {
+        var sent: [BringMessage?] = []
+        for label in [ProfileBringWording.confirmSend] + BringMessage.allCases.map({ BringPhrases.text($0) }) {
+            let screen = RenderedScreen(BringSendSheet(userId: "awa", name: "Awa", onSend: { sent.append($0) }, onClose: {}))
+            XCTAssertTrue(screen.activate(labeled: label), label)
+            screen.dismount()
+        }
+        XCTAssertEqual(sent, [nil] + BringMessage.allCases)
+    }
+
+    // MARK: - Tout se lit, tout s'atteint
+
+    /// Descend au bout du défilement, photographie, et rend le cadre qui défile.
+    private func scrollToEnd(_ screen: RenderedScreen, photo name: String) throws -> CGRect {
+        func scrolls(in view: UIView) -> [UIScrollView] { ([view as? UIScrollView].compactMap { $0 }) + view.subviews.flatMap(scrolls) }
+        let scroll = try XCTUnwrap(scrolls(in: screen.root).first { $0.contentSize.height > $0.bounds.height + 1 }, "rien ne défile sur \(name)")
+        scroll.setContentOffset(CGPoint(x: 0, y: scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height), animated: false)
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        attach(try XCTUnwrap(screen.snapshotPNG().flatMap(UIImage.init(data:))), named: name)
+        return scroll.convert(scroll.bounds, to: nil)
+    }
+
+    private func assertReached(_ label: String, in viewport: CGRect, above button: String, on screen: RenderedScreen) throws {
+        let frame = try XCTUnwrap(screen.frame(labeledPrefix: label), label)
+        let stop = try XCTUnwrap(screen.frame(labeled: button), button)
+        XCTAssertTrue(viewport.insetBy(dx: -1, dy: -1).contains(frame), "« \(label) » \(frame) dépasse \(viewport)")
+        XCTAssertLessThanOrEqual(frame.maxY, stop.minY)
+        XCTAssertLessThanOrEqual(stop.maxY, screen.root.bounds.height, "« \(button) » reste à l'écran")
+    }
+
+    func test_texteGeant_laDerniereReponseSAtteint_etArreterReste() throws {
+        let screen = RenderedScreen(bringRing(isChoosing: true).environment(\.dynamicTypeSize, .accessibility5)
+            .environment(\.scenePhase, .active), size: Self.small)
+        defer { screen.dismount() }
+        XCTAssertNotNil(screen.frame(labeledPrefix: BringRingWording.stop), "« Arrêter » est visible avant tout défilement")
+        let viewport = try scrollToEnd(screen, photo: "sang-sonnerie-menu-texte-geant-defile")
+        try assertReached(BringPhrases.text(.yep), in: viewport, above: BringRingWording.stop, on: screen)
+    }
+
+    func test_texteGeant_leDernierMessagePretSAtteint() throws {
+        let screen = RenderedScreen(bringSend().environment(\.dynamicTypeSize, .accessibility5)
+            .environment(\.scenePhase, .active), size: Self.small)
+        defer { screen.dismount() }
+        let viewport = try scrollToEnd(screen, photo: "sang-bring-envoi-texte-geant-defile")
+        try assertReached(BringPhrases.text(.whereAreYou), in: viewport, above: ProfileBringWording.confirmSend, on: screen)
+    }
+
+    func test_petitIphone_lesMessagesSeVoientSansDefiler_aLaMemeHauteur() throws {
+        let screen = RenderedScreen(bringSend(), size: CGSize(width: Self.small.width, height: BringSendSheet.height))
+        defer { screen.dismount() }
+        let frames = try BringMessage.allCases.map { try XCTUnwrap(screen.frame(labeledPrefix: BringPhrases.text($0))) }
+        let send = try XCTUnwrap(screen.frame(labeled: ProfileBringWording.confirmSend))
+        XCTAssertTrue(frames.allSatisfy { $0.maxY <= send.minY }, "\(frames) sous \(send)")
+        XCTAssertEqual(Set(frames.map { $0.height.rounded() }).count, 1, "\(frames)")
+    }
+
+    func test_reponses_ontToutesLaMemeHauteur() throws {
+        for size in [Self.small, Self.screen, Self.large] {
+            let screen = RenderedScreen(bringRing(isChoosing: true), size: size)
+            let heights = try BringStopReply.allCases.map { try XCTUnwrap(screen.frame(labeledPrefix: BringPhrases.spoken($0))).height.rounded() }
+            XCTAssertEqual(Set(heights).count, 1, "\(heights) sur \(size)")
+            screen.dismount()
+        }
     }
 
     func test_kernel_typeDeCode() throws {

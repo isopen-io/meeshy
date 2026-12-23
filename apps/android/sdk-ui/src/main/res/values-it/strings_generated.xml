@@ -80,7 +80,7 @@
     <string name="brand_signature_accessibilityLabel">Meeshy versione %1$s, build %2$s.</string>
     <string name="bring_action">Bring</string>
     <string name="bring_cancel">Annulla il Bring</string>
-    <string name="bring_confirm_body">Il Bring è solo per le emergenze estreme. Squilla finché %1$s non lo ferma, al massimo due minuti. Meeshy non è un servizio di emergenza: in caso di pericolo, chiama i soccorsi.</string>
+    <string name="bring_confirm_body">Il suo telefono squilla finché %1$s non lo ferma, al massimo due minuti.</string>
     <string name="bring_confirm_send">Fai squillare</string>
     <string name="bring_confirm_title">Far squillare il telefono di %1$s?</string>
     <string name="bring_failed">Il Bring non è partito, riprova</string>

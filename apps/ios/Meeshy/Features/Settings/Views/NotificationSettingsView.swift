@@ -93,7 +93,7 @@ struct NotificationSettingsView: View {
                 notifToggle(icon: "bell.and.waves.left.and.right.fill", title: String(localized: "settings.notifications.bring", defaultValue: "Bring", bundle: .main), color: MeeshyColors.warningHex,
                             keyPath: \.receivesBrings)
                 MeeshyInfoNoted(note: SettingsInfoNotes.bringOff, openNoteID: $openNoteID, tint: theme.textSecondary) {
-                    SettingsSentence(text: String(localized: "settings.notifications.bring.summary", defaultValue: "Un son forcé pour l’urgence extrême, même en silencieux.", bundle: .main))
+                    SettingsSentence(text: String(localized: "settings.notifications.bring.summary", defaultValue: "Un son forcé, même en silencieux.", bundle: .main))
                 }
                     .padding(.horizontal, MeeshySpacing.sm)
                     .padding(.bottom, MeeshySpacing.sm + 2)

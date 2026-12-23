@@ -3,12 +3,14 @@ import MeeshySDK
 import MeeshyUI
 
 /// L'écran d'un Bring qui sonne chez moi (#26023) : la personne occupe l'écran — sa bannière, sa photo, ou un fond
-/// signature de l'app — et un seul geste coupe la sonnerie et le lui dit : « Arrêter, je vais bien ».
+/// signature de l'app. Toucher « Arrêter » coupe la sonnerie sans rien répondre ; le maintenir ouvre sept réponses
+/// prêtes, et en choisir une coupe la sonnerie et l'envoie (#26042).
 /// Il se monte par-dessus toute l'app (`bringRingOverlay()`), comme l'écran de refus d'âge : rien d'autre n'est
 /// atteignable tant qu'il sonne, et VoiceOver le lit comme une alerte modale.
 struct BringRingView: View {
     let incoming: BringIncoming
-    let onImOk: () -> Void
+    let onStop: () -> Void
+    let onReply: (BringStopReply) -> Void
     private let loadImage: @MainActor (String) async -> UIImage?
     private let design: AppearanceDesign?
 
@@ -17,12 +19,18 @@ struct BringRingView: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     @State private var shown: BringBackdropShown?
+    @State private var isChoosing: Bool
 
+    /// `isChoosing` fige le panneau ouvert, pour une photo.
     init(incoming: BringIncoming,
-         onImOk: @escaping () -> Void,
+         isChoosing: Bool = false,
+         onStop: @escaping () -> Void,
+         onReply: @escaping (BringStopReply) -> Void,
          loadImage: @escaping @MainActor (String) async -> UIImage? = BringBackdrop.load) {
         self.incoming = incoming
-        self.onImOk = onImOk
+        self.onStop = onStop
+        self.onReply = onReply
+        _isChoosing = State(initialValue: isChoosing)
         self.loadImage = loadImage
         design = BringBackdrop.signature(for: incoming.id)
         _shown = State(initialValue: BringBackdrop.resident(Self.candidates(incoming)))
@@ -49,16 +57,23 @@ struct BringRingView: View {
 
     var body: some View {
         GeometryReader { geo in
-            VStack(spacing: MeeshySpacing.xl) {
-                ViewThatFits(in: .vertical) {
-                    announcement(avatar: min(geo.size.height * 0.3, 256))
-                    announcement(avatar: 104)
-                    announcement(avatar: 104, titleSize: 32)
-                    announcement(avatar: nil)
-                    ScrollView { announcement(avatar: nil) }
+            VStack(spacing: isChoosing ? MeeshySpacing.md : MeeshySpacing.xl) {
+                if !(isChoosing && typeSize.isAccessibilitySize) {
+                    ViewThatFits(in: .vertical) {
+                        ForEach(BringRingLayout.ladder(isChoosing: isChoosing, height: geo.size.height), id: \.self) { step in
+                            announcement(step)
+                        }
+                        ScrollView { announcement(.wordsOnly(isChoosing: isChoosing)) }
+                    }
+                    .frame(maxHeight: .infinity)
                 }
-                .frame(maxHeight: .infinity)
-                stopButton
+                if isChoosing {
+                    BringReplyPanel(name: name, isDark: isDark,
+                                    onReply: onReply, onClose: { choose(false) })
+                        .padding(.horizontal, -MeeshySpacing.sm)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+                gestures(height: geo.size.height)
             }
             .padding(.horizontal, MeeshySpacing.xxl)
             .padding(.bottom, MeeshySpacing.xl)
@@ -78,19 +93,19 @@ struct BringRingView: View {
 
     // MARK: - Qui sonne
 
-    /// Sans la place du portrait (très grands textes, petit écran), les mots passent d'abord.
-    private func announcement(avatar: CGFloat?, titleSize: CGFloat = 42) -> some View {
-        VStack(spacing: MeeshySpacing.lg) {
-            Spacer(minLength: MeeshySpacing.lg)
-            if let avatar { person(size: avatar).padding(.bottom, MeeshySpacing.xxxl) }
+    /// Le portrait rétrécit avant de disparaître ; il ne s'efface qu'en très grand texte, où les mots passent d'abord.
+    private func announcement(_ step: BringRingLayout) -> some View {
+        VStack(spacing: step.spacing) {
+            Spacer(minLength: step.spacing)
+            if let avatar = step.avatar { person(size: avatar).padding(.bottom, avatar * 0.16) }
             question
             Text(BringRingWording.title(name: name))
-                .font(MeeshyFont.relative(titleSize, weight: .heavy, design: .rounded))
+                .font(MeeshyFont.relative(step.titleSize, weight: .heavy, design: .rounded))
                 .foregroundStyle(ink)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: MeeshySpacing.lg)
+            Spacer(minLength: step.spacing)
         }
         .frame(maxWidth: .infinity)
     }
@@ -116,9 +131,12 @@ struct BringRingView: View {
         .accessibilityHidden(true)
     }
 
+    /// Ce que la personne dit en faisant sonner ; sans message, « Comment ça va ? ».
+    private var words: String { incoming.ring.message.map { BringPhrases.text($0) } ?? BringRingWording.question }
+
     private var question: some View {
-        Label(BringRingWording.question, systemImage: "bell.and.waves.left.and.right.fill")
-            .font(.title3.weight(.bold))
+        Label(words, systemImage: "bell.and.waves.left.and.right.fill")
+            .font((incoming.ring.message == nil ? Font.title3 : .title2).weight(.bold))
             .foregroundStyle(MeeshyColors.onMedia)
             .lineLimit(1)
             .minimumScaleFactor(0.5)
@@ -128,16 +146,57 @@ struct BringRingView: View {
             .background(Capsule().fill(MeeshyColors.errorInk))
     }
 
-    // MARK: - Un geste
+    // MARK: - Un toucher, ou un appui long
 
-    /// Un seul bouton, d'un bord à l'autre : il coupe la sonnerie et répond à la question. Son texte part plus grand que
-    /// celui d'un bouton ordinaire et passe sur deux lignes plutôt que d'être coupé.
-    private var stopButton: some View {
-        MeeshyButton(BringRingWording.stopImOk, systemImage: "checkmark", kind: .accent, size: .s56, width: .fill,
-                     tint: MeeshyColors.successInk, action: onImOk)
-            .dynamicTypeSize(DynamicTypeSize.xxxLarge...DynamicTypeSize.accessibility2)
-            .accessibilityHint(BringRingWording.stopImOkHint(name: name))
-            .accessibilityIdentifier("bring.incoming.stopImOk")
+
+    private func choose(_ opens: Bool) {
+        guard isChoosing != opens else { return }
+        if opens { HapticFeedback.medium() }
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { isChoosing = opens }
+    }
+
+    /// L'appui long remplace le bouton par un autre, à la même place : le doigt qui se relève ne l'a pas touché, donc il
+    /// n'arrête rien.
+    private func gestures(height: CGFloat) -> some View {
+        VStack(spacing: MeeshySpacing.xs) {
+            BringStopControl(diameter: BringRingLayout.stopDiameter(isChoosing: isChoosing, height: height), ink: ink,
+                             reduceMotion: reduceMotion, onStop: onStop, onHold: { choose(true) })
+                .keyboardShortcut(.defaultAction)
+                .id(isChoosing)
+                .transition(.identity)
+            if !isChoosing {
+                MeeshyButton(BringRingWording.holdToReply, kind: .text, size: .s36, tint: ink) { choose(true) }
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                    .keyboardShortcut(.downArrow, modifiers: [])
+                    .accessibilityHidden(true)
+                    .accessibilityIdentifier("bring.incoming.reply")
+            }
+        }
+    }
+}
+
+/// Les tailles de l'annonce, de la plus ample à la plus serrée : la première qui tient l'emporte.
+nonisolated struct BringRingLayout: Hashable {
+    let avatar: CGFloat?
+    let titleSize: CGFloat
+    let spacing: CGFloat
+
+    /// Le repli sans portrait, qui défile : très grand texte seulement.
+    static func wordsOnly(isChoosing: Bool) -> BringRingLayout {
+        BringRingLayout(avatar: nil, titleSize: isChoosing ? 17 : 42, spacing: isChoosing ? 4 : 16)
+    }
+
+    static func ladder(isChoosing: Bool, height: CGFloat) -> [BringRingLayout] {
+        let steps: [(CGFloat, CGFloat, CGFloat)] = isChoosing
+            ? [(96, 28, 12), (72, 24, 8), (56, 20, 6), (44, 17, 4)]
+            : [(min(height * 0.28, 240), 42, 16), (160, 42, 12), (120, 36, 12), (96, 30, 8), (72, 24, 8), (56, 20, 6)]
+        return steps.map { BringRingLayout(avatar: $0.0, titleSize: $0.1, spacing: $0.2) }
+    }
+
+    /// 96 points ; 80 sur un petit écran ; moins quand les sept réponses sont ouvertes.
+    static func stopDiameter(isChoosing: Bool, height: CGFloat) -> CGFloat {
+        guard !isChoosing else { return 56 }
+        return height < 700 ? 80 : 96
     }
 }
 
@@ -182,7 +241,7 @@ struct BringWaves: View {
     }
 }
 
-/// Les mots de l'écran de sonnerie : une question, une réponse.
+/// Les mots de l'écran de sonnerie.
 nonisolated enum BringRingWording {
     static func title(name: String) -> String {
         String(format: String(localized: "bring.incoming.title", defaultValue: "%@ te fait sonner", bundle: .main), name)
@@ -192,22 +251,39 @@ nonisolated enum BringRingWording {
         String(localized: "bring.incoming.question", defaultValue: "Comment ça va ?", bundle: .main)
     }
 
-    /// Le même texte sur l'écran et sur l'action de la bannière.
-    static var stopImOk: String { stopImOk(bundle: .main) }
+    /// Le même mot sur l'écran, sur l'action de la bannière et sur l'alarme système.
+    static var stop: String { stop(bundle: .main) }
 
-    static func stopImOk(bundle: Bundle) -> String {
-        String(localized: "bring.incoming.stopImOk", defaultValue: "Arrêter, je vais bien", bundle: bundle)
+    static func stop(bundle: Bundle) -> String {
+        String(localized: "bring.alarm.stop", defaultValue: "Arrêter", bundle: bundle)
     }
 
-    static func stopImOkHint(name: String) -> String {
-        String(format: String(localized: "bring.incoming.ok.hint", defaultValue: "Coupe la sonnerie et le dit à %@", bundle: .main), name)
+    static var stopHint: String {
+        String(localized: "bring.incoming.stop.hint", defaultValue: "Coupe la sonnerie sans répondre", bundle: .main)
     }
 
-    static func okNotSent(name: String?) -> String {
-        guard let name, !name.isEmpty else {
-            return String(localized: "bring.reply.notSentUnnamed", defaultValue: "« Je vais bien » n’est pas parti", bundle: .main)
-        }
-        return String(format: String(localized: "bring.reply.notSent", defaultValue: "%@ ne sait pas encore que tu vas bien", bundle: .main), name)
+    static var holdToReply: String {
+        String(localized: "bring.incoming.hold", defaultValue: "Maintiens pour répondre", bundle: .main)
+    }
+
+    static var reply: String {
+        String(localized: "bring.incoming.reply", defaultValue: "Répondre", bundle: .main)
+    }
+
+    static func replyTitle(name: String) -> String {
+        String(format: String(localized: "bring.incoming.replyTitle", defaultValue: "Répondre à %@", bundle: .main), name)
+    }
+
+    static var yourReply: String {
+        String(localized: "bring.incoming.yourReply", defaultValue: "Ta réponse", bundle: .main)
+    }
+
+    static var closeReplies: String {
+        String(localized: "common.close", defaultValue: "Fermer", bundle: .main)
+    }
+
+    static func notSent(_ reply: BringStopReply) -> String {
+        String(format: String(localized: "bring.reply.failed", defaultValue: "« %@ » n’est pas parti", bundle: .main), BringPhrases.text(reply))
     }
 
     static var retry: String {
@@ -223,7 +299,8 @@ private struct BringRingOverlay: ViewModifier {
     func body(content: Content) -> some View {
         content.overlay {
             if let incoming = center.incoming {
-                BringRingView(incoming: incoming, onImOk: { center.answerImOk() })
+                BringRingView(incoming: incoming, onStop: { center.stop(bringId: incoming.id) },
+                              onReply: { center.answer($0, to: incoming.id) })
                     .transition(.opacity)
                     .id(incoming.id)
             }

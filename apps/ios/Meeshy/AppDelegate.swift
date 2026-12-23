@@ -585,9 +585,9 @@ extension AppDelegate: @preconcurrency UNUserNotificationCenterDelegate {
         let actionIdentifier = response.actionIdentifier
         let replyText = (response as? UNTextInputNotificationResponse)?.userText
         logger.info("Notification response: action=\(actionIdentifier)")
-        // « Arrêter, je vais bien » ne refait pas sonner le Bring qu'il arrête : le routage de la sonnerie est sauté.
+        // Arrêter un Bring, avec ou sans réponse, ne le refait pas sonner : le routage de la sonnerie est sauté.
         if actionIdentifier != UNNotificationDismissActionIdentifier,
-           actionIdentifier != MeeshyNotificationAction.stopBring.rawValue {
+           !BringNotificationReply.stopsTheBring(actionIdentifier) {
             _ = routeBringPush(userInfo)
             _ = routeTalkieWake(userInfo)
         }

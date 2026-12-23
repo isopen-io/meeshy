@@ -53,13 +53,14 @@ final class ProfileBringViewModel: ObservableObject {
         availability = served
     }
 
-    /// Après la confirmation : envoyer, puis dire ce que la passerelle a répondu.
+    /// Après la confirmation : envoyer — avec un message prêt, ou sans —, puis dire ce que la passerelle a répondu.
     @discardableResult
-    func send(name: String) async -> BringSendOutcome? {
+    func send(name: String, message: BringMessage? = nil) async -> BringSendOutcome? {
         guard !isSending, let current = availability, current.available, !current.isExhausted else { return nil }
         isSending = true
+        notice = nil
         defer { isSending = false }
-        let outcome = await service.send(userId: userId)
+        let outcome = await service.send(userId: userId, message: message)
         switch outcome {
         case .sent(let sent):
             center.didSend(sent)
@@ -91,7 +92,7 @@ final class ProfileBringViewModel: ObservableObject {
 /// Les phrases du Bring, une clé par sens (sept langues dans `Localizable.xcstrings`).
 enum ProfileBringWording {
     static var explain: String {
-        String(localized: "bring.explain", defaultValue: "Pour une urgence extrême : son téléphone sonne, même verrouillé.", bundle: .main)
+        String(localized: "bring.explain", defaultValue: "Son téléphone sonne, même verrouillé.", bundle: .main)
     }
 
     /// Le détail secondaire (#18088) : la phrase d'orientation reste au repos, le cas du mode silencieux passe derrière un (i).
@@ -150,7 +151,11 @@ enum ProfileBringWording {
     }
 
     static func confirmBody(name: String) -> String {
-        String(format: String(localized: "bring.confirm.body", defaultValue: "Le Bring est réservé aux urgences extrêmes. Il sonne jusqu’à ce que %@ l’arrête, deux minutes au plus. Meeshy n’est pas un service d’urgence : en cas de danger, appelle les secours.", bundle: .main), name)
+        String(format: String(localized: "bring.confirm.body", defaultValue: "Son téléphone sonne jusqu’à ce que %@ l’arrête, deux minutes au plus.", bundle: .main), name)
+    }
+
+    static var confirmDanger: String {
+        String(localized: "bring.confirm.danger", defaultValue: "En cas de danger, appelle les secours.", bundle: .main)
     }
 
     static var confirmSend: String { String(localized: "bring.confirm.send", defaultValue: "Faire sonner", bundle: .main) }
