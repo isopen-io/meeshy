@@ -41,6 +41,16 @@ object CallEdgePill {
     fun becomesPill(overshoot: Float, predictedOvershoot: Float): Boolean =
         overshoot >= PUSH_COURSE_DP || predictedOvershoot >= FLICK_COURSE_DP
 
+    /**
+     * Le bord où la vignette se range au lâcher, ou `null` : le bord qu'elle dépasse, sinon celui vers lequel elle est
+     * jetée ([predicted], là où l'élan l'emmènerait). Un jet vers l'autre bord ne compte pas pour celui qu'elle dépasse.
+     */
+    fun entry(now: Overshoot, predicted: Overshoot): Edge? {
+        val side = if (now.amount > 0f) now.edge else predicted.edge
+        val flicked = if (predicted.edge == side) predicted.amount else 0f
+        return side.takeIf { becomesPill(now.amount, flicked) }
+    }
+
     /** La pilule collée à son bord, centrée sur [centerY], sans quitter la zone sûre. */
     fun frame(
         edge: Edge,

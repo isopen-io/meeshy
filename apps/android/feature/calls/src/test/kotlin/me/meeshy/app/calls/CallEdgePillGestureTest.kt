@@ -3,8 +3,10 @@ package me.meeshy.app.calls
 import android.content.Context
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.TouchInjectionScope
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -69,6 +71,22 @@ class CallEdgePillGestureTest {
         up()
     }
 
+    /** Un jet : quelques pas rapprochés et le lâcher sans pause, la vitesse du lâcher est celle des pas. */
+    private fun TouchInjectionScope.quickFlick(dx: Float) {
+        down(center)
+        repeat(FLICK_STEPS) {
+            advanceEventTime(5)
+            moveBy(Offset(dx / FLICK_STEPS, 0f))
+        }
+        up()
+    }
+
+    private fun flick(node: androidx.compose.ui.test.SemanticsNodeInteraction, dxDp: Float) {
+        val dx = with(rule.density) { dxDp.dp.toPx() }
+        node.performTouchInput { quickFlick(dx) }
+        rule.waitForIdle()
+    }
+
     private fun drag(node: androidx.compose.ui.test.SemanticsNodeInteraction, dxDp: Float, dyDp: Float) {
         val (dx, dy) = with(rule.density) { dxDp.dp.toPx() to dyDp.dp.toPx() }
         node.performTouchInput { slowDrag(dx, dy) }
@@ -109,6 +127,30 @@ class CallEdgePillGestureTest {
     }
 
     @Test
+    fun `flicked at a side edge, the vignette becomes the pill without being forced past it`() {
+        show()
+
+        flick(vignette(), 40f)
+
+        pill().assertExists()
+        assertThat(placed.last().onEdge).isTrue()
+        assertThat(placed.last().trailing).isTrue()
+    }
+
+    @Test
+    fun `slid along its edge as far as the finger goes, the pill stays inside the safe zone`() {
+        show(CallVignettePlacement(onEdge = true))
+        val root = rule.onRoot().getUnclippedBoundsInRoot()
+
+        drag(pill(), 0f, -900f)
+        assertThat(pill().getUnclippedBoundsInRoot().top.value).isAtLeast(root.top.value)
+
+        drag(pill(), 0f, 1_800f)
+        assertThat(pill().getUnclippedBoundsInRoot().bottom.value).isAtMost(root.bottom.value)
+        pill().assertExists()
+    }
+
+    @Test
     fun `the pill slides along its edge and stays a pill`() {
         show(CallVignettePlacement(onEdge = true))
 
@@ -127,6 +169,16 @@ class CallEdgePillGestureTest {
 
         vignette().assertExists()
         pill().assertDoesNotExist()
+        assertThat(placed.last().onEdge).isFalse()
+    }
+
+    @Test
+    fun `flicked inward, the pill is the vignette again without being pulled 72 off its edge`() {
+        show(CallVignettePlacement(onEdge = true))
+
+        flick(pill(), -30f)
+
+        vignette().assertExists()
         assertThat(placed.last().onEdge).isFalse()
     }
 
@@ -151,5 +203,6 @@ class CallEdgePillGestureTest {
 
     private companion object {
         const val STEPS = 10
+        const val FLICK_STEPS = 4
     }
 }

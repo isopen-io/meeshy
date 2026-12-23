@@ -93,7 +93,7 @@ private val VIGNETTE_MARGIN = CallVignetteSize.EDGE_MARGIN_DP.dp
  * #24160 — poussée contre le bord haut, elle devient le bandeau sous le doigt ([onDock], seuils forcés de #24365), et
  * TalkBack a la même chose en action ; sa place ([placement]) survit d'une réduction à l'autre.
  * #24349 — poussée contre un bord gauche ou droit (ou jetée vers lui), elle devient la pilule de bord ([CallEdgePillTab]),
- * qui glisse le long du bord ; tirée hors du bord, elle redevient la vignette ([CallEdgePill]).
+ * qui glisse le long du bord ; tirée hors du bord, elle redevient la vignette ([CallVignetteEdge]).
  * #24472 — le pincement la règle sur trois tailles ([CallVignetteSize]) et TalkBack propose « Agrandir » / « Réduire ».
  * La taille choisie appartient à l'hôte ([sizeTier]), qui la garde pendant tout l'appel comme iOS `CallManager.bubbleSizeTier` :
  * la vignette quitte la composition à chaque réouverture. Montée par l'hôte en DERNIER calque de l'app, elle reste
@@ -142,11 +142,8 @@ fun CallVignetteLayer(
         val dock = remember { Animatable(0f) }
         var finger by remember { mutableStateOf(Offset.Zero) }
         var start by remember { mutableStateOf(Offset.Zero) }
-        var onEdge by remember { mutableStateOf(placement.onEdge) }
-        var edge by remember {
-            mutableStateOf(if (placement.trailing) CallEdgePill.Edge.TRAILING else CallEdgePill.Edge.LEADING)
-        }
-        val morph = remember { Animatable(if (placement.onEdge) 1f else 0f) }
+        val edgePill = remember { CallVignetteEdge(placement) }
+        val morph = edgePill.morph
         val haptics = LocalHapticFeedback.current
         val dockAllowed = onDock != null && farewell == null
         val scope = rememberCoroutineScope()
@@ -170,42 +167,30 @@ fun CallVignetteLayer(
         fun morphTo(value: Float, spring: AnimationSpec<Float>) {
             scope.launch { if (reduceMotion) morph.snapTo(value) else morph.animateTo(value, spring) }
         }
-        fun edgeX(side: CallEdgePill.Edge) = if (side == CallEdgePill.Edge.TRAILING) bounds.maxX else bounds.minX
-        fun heldY(y: Float) = y.coerceIn(bounds.minY, maxOf(bounds.minY, bounds.maxY))
-        fun placedOn(side: CallEdgePill.Edge, y: Float, pinnedToEdge: Boolean) = onPlaced(
-            CallVignettePlacement(side == CallEdgePill.Edge.TRAILING, y / constraints.maxHeight, pinnedToEdge),
-        )
+        /** Le doigt et son élan au lâcher, en dp le long de l'axe horizontal : là où le jet emmènerait la forme. */
+        fun projectedDp(fromPx: Float, velocity: Offset) = with(density) {
+            fromPx.toDp().value + velocity.x.toDp().value * CallInAppBannerRule.FLICK_HORIZON_SECONDS
+        }
+        /** La forme se pose contre son bord à la hauteur du doigt, rangée en pilule ou non, et l'hôte garde la place. */
+        fun restOnSide(pinnedToEdge: Boolean) {
+            val y = finger.y.coerceIn(bounds.minY, maxOf(bounds.minY, bounds.maxY))
+            onPlaced(CallVignettePlacement(edgePill.isTrailing, y / constraints.maxHeight, pinnedToEdge))
+            move(Offset(if (edgePill.isTrailing) bounds.maxX else bounds.minX, y))
+        }
         /** La pilule glisse le long de son bord ; tirée assez loin hors du bord, elle redevient la vignette. */
         fun releasePill(velocity: Offset) {
-            val side = edge
-            val leaves = with(density) {
-                val travelled = (finger.x - start.x).toDp().value
-                val projected = travelled + velocity.x.toDp().value * CallInAppBannerRule.FLICK_HORIZON_SECONDS
-                CallEdgePill.leavesEdge(CallEdgePill.away(travelled, side), CallEdgePill.away(projected, side))
-            }
-            val y = heldY(finger.y)
-            onEdge = !leaves
-            placedOn(side, y, !leaves)
+            val travelled = with(density) { (finger.x - start.x).toDp().value }
+            val leaves = edgePill.leaves(travelled, projectedDp(finger.x - start.x, velocity))
             if (leaves) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            move(Offset(edgeX(side), y))
+            restOnSide(pinnedToEdge = !leaves)
             morphTo(if (leaves) 0f else 1f, MeeshyMotion.callUndock())
         }
         /** Forcée au-delà d'un bord, ou jetée vers lui, la vignette finit de devenir la pilule collée à ce bord. */
         fun enterEdgeIfPushed(velocity: Offset): Boolean {
-            val (now, predicted) = with(density) {
-                val left = finger.x.toDp().value
-                val projected = left + velocity.x.toDp().value * CallInAppBannerRule.FLICK_HORIZON_SECONDS
-                CallEdgePill.overshoot(left, dims.width, maxWidth.value) to
-                    CallEdgePill.overshoot(projected, dims.width, maxWidth.value)
-            }
-            val side = if (now.amount > 0f) now.edge else predicted.edge
-            if (!CallEdgePill.becomesPill(now.amount, if (predicted.edge == side) predicted.amount else 0f)) return false
-            val y = heldY(finger.y)
-            edge = side
-            onEdge = true
-            placedOn(side, y, true)
+            val left = with(density) { finger.x.toDp().value }
+            if (!edgePill.enters(left, projectedDp(finger.x, velocity), dims.width, maxWidth.value)) return false
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            move(Offset(edgeX(side), y))
+            restOnSide(pinnedToEdge = true)
             morphTo(1f, MeeshyMotion.callDock())
             return true
         }
@@ -221,10 +206,10 @@ fun CallVignetteLayer(
         val drag by rememberUpdatedState<(Offset) -> Unit> { amount ->
             finger += amount
             val pointer = finger
-            if (onEdge) {
-                val away = with(density) { CallEdgePill.away((pointer.x - start.x).toDp().value, edge) }
+            if (edgePill.onEdge) {
+                val pulled = with(density) { edgePill.pulled((pointer.x - start.x).toDp().value) }
                 scope.launch {
-                    morph.snapTo(1f - CallEdgePill.pullOffProgress(away))
+                    morph.snapTo(pulled)
                     position.snapTo(pointer)
                 }
             } else {
@@ -233,9 +218,9 @@ fun CallVignetteLayer(
                 }
                 if ((push.dockProgress >= 1f) != (dock.value >= 1f)) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 val shown = Offset(pointer.x, with(density) { push.shownTopDp.dp.toPx() })
-                val over = with(density) { CallEdgePill.overshoot(pointer.x.toDp().value, dims.width, maxWidth.value) }
-                if (over.amount > 0f) edge = over.edge
-                val sideways = if (push.dockProgress > 0f) 0f else CallEdgePill.pushProgress(over.amount)
+                val sideways = with(density) {
+                    edgePill.pushed(pointer.x.toDp().value, dims.width, maxWidth.value, isDocking = push.dockProgress > 0f)
+                }
                 scope.launch {
                     dock.snapTo(push.dockProgress)
                     morph.snapTo(sideways)
@@ -244,7 +229,7 @@ fun CallVignetteLayer(
             }
         }
         val release by rememberUpdatedState<(Offset, Float, Boolean) -> Unit> { velocity, pinchVelocity, pinched ->
-            if (onEdge) {
+            if (edgePill.onEdge) {
                 pinchProgress = null
                 releasePill(velocity)
                 return@rememberUpdatedState
@@ -271,13 +256,13 @@ fun CallVignetteLayer(
             }
         }
         // Lu seulement à l'adieu : un glissé ne recompose pas la vignette à chaque image.
-        val onTrailingSide = farewell != null && if (onEdge) {
-            edge == CallEdgePill.Edge.TRAILING
+        val onTrailingSide = farewell != null && if (edgePill.onEdge) {
+            edgePill.isTrailing
         } else {
             position.value.x + with(density) { dims.width.dp.toPx() } / 2f > constraints.maxWidth / 2f
         }
         val docking = dock.value.coerceIn(0f, 1f)
-        val sideways = morph.value.coerceIn(0f, 1f)
+        val sideways = edgePill.progress
         // La place n'est lue que pendant la poussée vers le bandeau : un glissé ordinaire ne recompose pas à chaque image.
         val frame = if (docking > 0f) {
             with(density) {
@@ -293,19 +278,17 @@ fun CallVignetteLayer(
         LaunchedEffect(Unit) { appear.animateTo(1f, tween(CallReducedEnding.exitMillis(reduceMotion))) }
         val vignetteSize = DockRect(0f, 0f, dims.width, dims.height)
         val shown = CallEdgePill.pose(vignetteSize, DockRect(0f, 0f, CallEdgePill.WIDTH_DP, CallEdgePill.HEIGHT_DP), sideways)
-        val corners = CallEdgePill.corners(edge, CallVignetteSize.CORNER_RADIUS_DP, sideways)
+        val corners = CallEdgePill.corners(edgePill.edge, CallVignetteSize.CORNER_RADIUS_DP, sideways)
         Box(
             modifier = Modifier
                 .align(AbsoluteAlignment.TopLeft)
                 // Physique et non « début » : la place suit le doigt aussi de droite à gauche.
                 .absoluteOffset {
-                    val progress = morph.value.coerceIn(0f, 1f)
                     val x = frame?.x?.dp?.toPx() ?: position.value.x
                     val y = frame?.y?.dp?.toPx() ?: position.value.y
-                    if (progress > 0f) {
+                    if (edgePill.progress > 0f) {
                         val vignette = DockRect(x.toDp().value, y.toDp().value, dims.width, dims.height)
-                        val pill = CallEdgePill.frame(edge, vignette.y + dims.height / 2f, maxWidth.value, maxHeight.value)
-                        val posed = CallEdgePill.pose(vignette, pill, progress)
+                        val posed = edgePill.pose(vignette, maxWidth.value, maxHeight.value)
                         IntOffset(posed.x.dp.roundToPx(), posed.y.dp.roundToPx())
                     } else {
                         IntOffset(x.roundToInt(), y.roundToInt())
@@ -331,7 +314,7 @@ fun CallVignetteLayer(
                                     }
                                 },
                                 onPan = { amount -> drag(amount) },
-                                onPinch = { scale -> if (!onEdge) pinchTo(scale) },
+                                onPinch = { scale -> if (!edgePill.onEdge) pinchTo(scale) },
                                 onEnd = { velocity, pinchVelocity, pinched -> release(velocity, pinchVelocity, pinched) },
                             )
                         }

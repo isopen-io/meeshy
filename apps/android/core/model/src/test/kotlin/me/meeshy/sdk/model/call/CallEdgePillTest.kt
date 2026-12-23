@@ -48,6 +48,35 @@ class CallEdgePillTest {
     }
 
     @Test
+    fun `at release, the side passed is the pill's edge, else the side it is flicked at`() {
+        val pushed = CallEdgePill.Overshoot(Edge.TRAILING, 30f)
+        assertThat(CallEdgePill.entry(now = pushed, predicted = pushed)).isEqualTo(Edge.TRAILING)
+        val flickedLeft = CallEdgePill.entry(
+            now = CallEdgePill.Overshoot(Edge.TRAILING, 0f),
+            predicted = CallEdgePill.Overshoot(Edge.LEADING, 200f),
+        )
+        assertThat(flickedLeft).isEqualTo(Edge.LEADING)
+    }
+
+    @Test
+    fun `a flick the other way does not carry a vignette already past an edge`() {
+        val entry = CallEdgePill.entry(
+            now = CallEdgePill.Overshoot(Edge.TRAILING, 10f),
+            predicted = CallEdgePill.Overshoot(Edge.LEADING, 300f),
+        )
+        assertThat(entry).isNull()
+    }
+
+    @Test
+    fun `a soft release short of both courses keeps the vignette`() {
+        val entry = CallEdgePill.entry(
+            now = CallEdgePill.Overshoot(Edge.TRAILING, 10f),
+            predicted = CallEdgePill.Overshoot(Edge.TRAILING, 120f),
+        )
+        assertThat(entry).isNull()
+    }
+
+    @Test
     fun `the pill sticks to its edge, centred on the finger, and stays in the safe zone`() {
         val right = CallEdgePill.frame(Edge.TRAILING, centerY = 400f, containerWidth = width, containerHeight = 874f, safeTop = 62f, safeBottom = 34f)
         assertThat(right).isEqualTo(DockRect(width - 104f, 382f, 104f, 36f))
