@@ -16,6 +16,8 @@ import MeeshyUI
 struct ConversationListInsets {
     let bottom: CGFloat
     let bottomTransition: ListInsetTransition?
+    /// Ce que le clavier couvre du fil, qui passe derrière lui (#26168).
+    let keyboard: CGFloat
     let top: CGFloat
     let headerBand: CGFloat
 }
@@ -83,7 +85,7 @@ struct ConversationMessageListLayer: View {
             // qu'il traverse s'ajoute à la réserve du composeur pour que
             // le repos du fil ne bouge pas d'un point.
             bottomInset: insets.bottom,
-            bottomInsetTransition: insets.bottomTransition,
+            bottomInsetTransition: insets.bottomTransition, keyboardCover: insets.keyboard,
             // 0 en preview : `.sheet` à détentes, déjà sous la status bar. La
             // bande est réservée partout — l'aperçu porte l'en-tête (#8822).
             topInset: insets.top,
@@ -337,8 +339,8 @@ struct ConversationMessageListLayer: View {
         // l'écran par le bord, exactement comme en haut. La réserve du
         // composeur est portée par `bottomInset` (le contrôleur la
         // compose dans `contentInset.top`), compensée de
-        // `safeAreaBottom` au site d'appel — le repos est inchangé.
-        .ignoresSafeArea(.container, edges: [.top, .bottom])
+        // `safeAreaBottom` au site d'appel. Le fil court aussi DERRIÈRE le clavier (#26168, `keyboardCover`).
+        .ignoresSafeArea(.container, edges: .top).ignoresSafeArea(.all, edges: .bottom)
     }
 
     /// Anneau story d'un avatar de bulle (conversations de groupe) → story de

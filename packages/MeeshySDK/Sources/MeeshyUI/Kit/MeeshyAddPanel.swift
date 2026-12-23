@@ -131,6 +131,7 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
                 filterRow
                     .zIndex(1)
                 pager
+                    .mask { pageFade }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             tabRow
@@ -228,8 +229,18 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
                 .id(tab)
                 .padding(.vertical, MeeshySpacing.xs)
                 .frame(maxWidth: .infinity)
-                .background { Rectangle().fill(.ultraThinMaterial).opacity(MeeshyOpacity.heavy) }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bandHeight = $0 }
+        }
+    }
+
+    /// Un seul fond, celui de l'hôte, porte le titre, les filtres et les pages (#26168) : une page qui passe
+    /// sous les filtres s'efface au lieu de rencontrer une seconde matière.
+    private var pageFade: some View {
+        let filtered = current.map(servesFilters) ?? false
+        return VStack(spacing: 0) {
+            LinearGradient(colors: [.black.opacity(filtered ? 0 : 1), .black], startPoint: .top, endPoint: .bottom)
+                .frame(height: MeeshyAddPanelRule.pageTopInset(hasFilters: true, bandHeight: bandHeight))
+            Color.black
         }
     }
 

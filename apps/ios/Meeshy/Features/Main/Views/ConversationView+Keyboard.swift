@@ -2,6 +2,7 @@
 
 import SwiftUI
 import UIKit
+import MeeshyUI
 
 // MARK: - Ce que la conversation sait du clavier
 
@@ -9,9 +10,7 @@ extension ConversationView {
 
     /// Hauteur du clavier présenté, 0 quand il est absent.
     ///
-    /// Elle ne sert qu'à GELER la mesure du composeur (voir
-    /// `resolvedComposerHeight`) : le fil, lui, ne réserve jamais la place du
-    /// clavier — SwiftUI remonte déjà tout le conteneur par son évitement natif.
+    /// Elle GÈLE la mesure du composeur (voir `resolvedComposerHeight`).
     var keyboardHeight: CGFloat { keyboardTransition?.height ?? 0 }
 
     /// La courbe sur laquelle la réserve basse du fil rejoint sa nouvelle
@@ -60,7 +59,8 @@ struct KeyboardTransitionObserver: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { notification in
-                guard let next = KeyboardTransition(userInfo: notification.userInfo, isPresenting: true) else { return }
+                guard let next = KeyboardTransition(userInfo: notification.userInfo, isPresenting: true,
+                                                    window: WindowMetrics.activeWindowFrameInScreen) else { return }
                 transition = next
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { notification in

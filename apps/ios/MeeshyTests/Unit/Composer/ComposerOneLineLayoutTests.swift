@@ -15,6 +15,16 @@ final class ComposerOneLineLayoutTests: XCTestCase {
                                   audioAttached: audioAttached, hasText: hasText ?? focused, editing: editing, aboveAddRoom: room, offer: offer))
     }
 
+    /// #26168 — un seul fond sous le titre, les filtres et les images : plus clair en haut, jamais opaque.
+    func test_plateVeil_panelOpen_thickensDownwardAndNeverTurnsOpaque() {
+        let open = ComposerPlateLaw.veil(panelOpen: true).map(\.opacity)
+        XCTAssertGreaterThan(open.first ?? 0, 0)
+        XCTAssertEqual(open, open.sorted())
+        XCTAssertLessThan(open.first ?? 1, open.last ?? 0)
+        XCTAssertLessThan(open.last ?? 1, 1)
+        XCTAssertTrue(ComposerPlateLaw.veil(panelOpen: false).allSatisfy { $0.opacity == 0 })
+    }
+
     // MARK: - A. La ligne au repos
 
     func test_placement_atRest_everyIconSitsInTheField() {
@@ -449,6 +459,18 @@ final class ComposerOneLineLayoutTests: XCTestCase {
         XCTAssertFalse(context.contains("isFocused"))
         XCTAssertFalse(context.contains("hasText"))
         XCTAssertFalse(context.contains("hasContent"))
+    }
+
+    /// #26168 : la barre et le panneau reposent sur UN fond, celui de la plaque ; ils se voient et s'effacent ensemble.
+    func test_plate_panelAndBarShareOneGround_andFadeTogether() throws {
+        let attachments = try source("UniversalComposerBar+Attachments.swift")
+        let start = try XCTUnwrap(attachments.range(of: "var attachmentCarouselPanel: some View {"))
+        let end = try XCTUnwrap(attachments.range(of: "func addPanelWiring(", range: start.upperBound..<attachments.endIndex))
+        let panel = attachments[start.upperBound..<end.lowerBound]
+        XCTAssertFalse(panel.contains(".background("), "un fond à lui dessine une couture sous la zone de saisie")
+        XCTAssertTrue(panel.contains(".opacity(panelFades ? 0 : 1)"))
+        XCTAssertTrue(try source("UniversalComposerBar+OneLine.swift").contains("panelOpen: showAttachOptions && !panelFades, quoted:"))
+        XCTAssertTrue(try source("UniversalComposerBar+Layout.swift").contains("horizontalInset(panelOpen: showAttachOptions && !panelFades,"))
     }
 
     /// #25553 : (+), micro, champ, caméra, sticker ; le champ prend toute la largeur restante, au repos comme au focus.

@@ -29,6 +29,80 @@ final class KeyboardTransitionTests: XCTestCase {
         return info
     }
 
+    // MARK: - #26168 : ce que le clavier couvre
+
+    private let window = CGRect(x: 0, y: 0, width: 393, height: 836)
+
+    func test_cover_dockedKeyboard_isWhatItHidesOfTheWindow() throws {
+        let docked = try XCTUnwrap(KeyboardTransition(userInfo: userInfo(frame: keyboardFrame), isPresenting: true, window: window))
+        XCTAssertEqual(docked.cover, 336)
+    }
+
+    func test_cover_floatingKeyboard_hidesNothing() throws {
+        let frame = CGRect(x: 40, y: 200, width: 320, height: 250)
+        let floating = try XCTUnwrap(KeyboardTransition(userInfo: userInfo(frame: frame), isPresenting: true, window: window))
+        XCTAssertEqual(floating.cover, 0)
+        XCTAssertEqual(floating.height, 250)
+    }
+
+    /// Une fenêtre qui ne part pas du haut de l'écran : la frame annoncée est dans le repère de l'écran.
+    func test_cover_windowLowerOnTheScreen_countsOnlyWhatItLoses() throws {
+        let lower = CGRect(x: 0, y: 100, width: 393, height: 736)
+        let docked = try XCTUnwrap(KeyboardTransition(userInfo: userInfo(frame: keyboardFrame), isPresenting: true, window: lower))
+        XCTAssertEqual(docked.cover, 336)
+    }
+
+    func test_cover_hidingKeyboard_isZero() throws {
+        let hiding = try XCTUnwrap(KeyboardTransition(userInfo: userInfo(frame: keyboardFrame), isPresenting: false, window: window))
+        XCTAssertEqual(hiding.cover, 0)
+    }
+
+    // MARK: - #26168 : la réserve basse du fil
+
+    private func reserve(composer: CGFloat = 100, keyboard: CGFloat, previousKeyboard: CGFloat = 0,
+                         previousInset: CGFloat = 100, offsetY: CGFloat, isScrolling: Bool = false) -> MessageListBottomReserve {
+        MessageListBottomReserve(composer: composer, keyboard: keyboard, previousKeyboard: previousKeyboard,
+                                 previousInset: previousInset, offsetY: offsetY, isScrolling: isScrolling)
+    }
+
+    func test_reserve_keyboardRises_threadAtRest_staysOnItsLastMessage() {
+        let up = reserve(composer: 80, keyboard: 336, offsetY: -100)
+        XCTAssertEqual(up.inset, 416)
+        XCTAssertEqual(up.offsetY, -416)
+    }
+
+    func test_reserve_keyboardRises_midThread_whatWasReadRisesWithIt() {
+        XCTAssertEqual(reserve(keyboard: 336, offsetY: 900).offsetY, 564)
+    }
+
+    func test_reserve_keyboardLeaves_midThread_comesBackExactly() {
+        XCTAssertEqual(reserve(keyboard: 0, previousKeyboard: 336, previousInset: 436, offsetY: 564).offsetY, 900)
+    }
+
+    func test_reserve_underTheFinger_onlyTheReserveChanges() {
+        let flicked = reserve(keyboard: 0, previousKeyboard: 336, previousInset: 436, offsetY: 564, isScrolling: true)
+        XCTAssertEqual(flicked.inset, 100)
+        XCTAssertNil(flicked.offsetY)
+    }
+
+    func test_reserve_composerGrowsAlone_positionIsUntouched() {
+        XCTAssertNil(reserve(composer: 160, keyboard: 336, previousKeyboard: 336, previousInset: 436, offsetY: 564).offsetY)
+    }
+
+    func test_reserve_hidesOnlyARowEntirelyUnderIt() {
+        XCTAssertTrue(MessageListBottomReserve.hides(rowMaxY: 700, offsetY: 300, inset: 436))
+        XCTAssertFalse(MessageListBottomReserve.hides(rowMaxY: 737, offsetY: 300, inset: 436))
+        XCTAssertFalse(MessageListBottomReserve.hides(rowMaxY: 40, offsetY: -436, inset: 436), "au repos, le dernier message se voit")
+    }
+
+    /// Le fil court DERRIÈRE le clavier : borné à son ras, rien ne s'y devine.
+    func test_messageList_runsBehindTheKeyboard() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Features/Main/Views/ConversationView+MessageListLayer.swift")
+        XCTAssertTrue(try String(contentsOf: url, encoding: .utf8).contains(".ignoresSafeArea(.all, edges: .bottom)"))
+    }
+
     // MARK: - Présentation
 
     func test_init_presenting_readsHeightDurationAndCurve() throws {
@@ -265,7 +339,7 @@ final class KeyboardTransitionWiringGuardTests: XCTestCase {
             "`MessageListView` ne transporte plus la transition d'inset."
         )
         XCTAssertTrue(
-            listView.contains("vc.applyBottomInset(bottomInset, transition: bottomInsetTransition)"),
+            listView.contains("vc.applyBottomInset(bottomInset, keyboard: keyboardCover, transition: bottomInsetTransition)"),
             "`updateUIViewController` repose l'inset à sec : le fil se téléporterait pendant que le clavier glisse."
         )
     }
@@ -279,7 +353,7 @@ final class KeyboardTransitionWiringGuardTests: XCTestCase {
         let mountBody = String(listView[make.lowerBound..<update.lowerBound])
 
         XCTAssertTrue(
-            mountBody.contains("vc.applyBottomInset(bottomInset)"),
+            mountBody.contains("vc.applyBottomInset(bottomInset, keyboard: keyboardCover, transition: nil)"),
             "Le montage doit poser l'inset sans transition."
         )
         XCTAssertFalse(

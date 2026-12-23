@@ -51,6 +51,17 @@ public struct SeenMessageAccumulator: Sendable {
         if now - since >= dwellMs { acquire(messageId) }
     }
 
+    /// La bulle est montée mais entièrement recouverte (clavier, panneau) : sa présence ne compte pas.
+    public mutating func covered(_ messageId: String) {
+        visibleSince.removeValue(forKey: messageId)
+    }
+
+    /// La bulle est à découvert ; déjà suivie ou acquise, rien ne repart de zéro.
+    public mutating func uncovered(_ messageId: String, at now: Int) {
+        guard visibleSince[messageId] == nil, !acquired.contains(messageId) else { return }
+        appeared(messageId, at: now)
+    }
+
     /// `true` si assez d'identifiants sont acquis pour qu'un envoi vaille le coup.
     public mutating func isBatchReady(at now: Int) -> Bool {
         promoteVisible(at: now, minimumDwell: dwellMs)

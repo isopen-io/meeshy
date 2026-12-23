@@ -85,6 +85,7 @@ extension MessageListViewController {
     /// lectures si le lecteur avait depuis basculé vers la Rivière ou le
     /// Résumé, exactement l'instant où ce site est appelé au démontage.
     func flushSeenMessages() {
+        syncHiddenRows(at: Self.nowMs())
         let seen = seenAccumulator.drain(at: Self.nowMs())
         guard !seen.isEmpty else { return }
         onMessagesSeen?(stickerFusions.seen(seen, prep: lastSnapshotPrep), visibleServerMessageIds())
@@ -114,6 +115,7 @@ extension MessageListViewController {
     private func drainSeenNow() -> Bool {
         let now = Self.nowMs()
         lastSeenActivityMs = now
+        syncHiddenRows(at: now)
         let seen = seenAccumulator.promoteAndDrain(at: now)
         guard !seen.isEmpty else { return false }
         onMessagesSeen?(stickerFusions.seen(seen, prep: lastSnapshotPrep), visibleServerMessageIds())
@@ -123,7 +125,13 @@ extension MessageListViewController {
     /// Ce que la liste MONTRE, servi à chaque drain en regard du lot (#3902).
     func visibleServerMessageIds() -> [String] {
         guard isViewLoaded, dataSource != nil else { return [] }
-        return stickerFusions.seen(collectionView.indexPathsForVisibleItems.compactMap(serverMessageId(at:)), prep: lastSnapshotPrep)
+        return stickerFusions.seen(collectionView.indexPathsForVisibleItems.filter(MessageListHiddenRows(list: collectionView).shows).compactMap(serverMessageId(at:)), prep: lastSnapshotPrep)
+    }
+
+    /// Ce que le clavier, le panneau ou la barre cache n'est pas lu (`MessageListHiddenRows`, #26168).
+    private func syncHiddenRows(at now: Int) {
+        guard isViewLoaded, dataSource != nil, rendersThread else { return }
+        MessageListHiddenRows(list: collectionView).sync(&seenAccumulator, at: now, serverId: serverMessageId(at:))
     }
 
     static func nowMs() -> Int {
@@ -156,6 +164,7 @@ extension MessageListViewController {
                     self.timestampReveal.note(.tick(at: Double(Self.nowMs())))
                 }
                 self.mediaDurationScroll.note(.tick(at: Double(Self.nowMs())))
+                self.syncHiddenRows(at: Self.nowMs())
                 if self.wantsImmediateSeenFlush {
                     self.wantsImmediateSeenFlush = false
                     _ = self.drainSeenNow()
