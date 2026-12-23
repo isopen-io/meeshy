@@ -796,20 +796,28 @@ actor MockKernelService: KernelServiceProviding {
     /// Les essais menés jusqu'au bout, avec leur session.
     private(set) var finishes: [(session: String?, isCancelled: Bool)] = []
     func rejectNextUnlock(with failure: KernelUnlockFailure) { unlockRejection = failure }
-    func setupStart(registrationRequest: String) async throws -> String { "reg-response" }
+    /// Une époque par début de création ; `nil` : une passerelle qui ne la dit pas encore.
+    private var setupEpochs: [Int?] = []
+    private(set) var finishedEpochs: [Int?] = []
+    func serveSetupEpochs(_ epochs: [Int?]) { setupEpochs = epochs }
+    func setupStart(registrationRequest: String) async throws -> KernelSetupStarted {
+        KernelSetupStarted(registrationResponse: "reg-response", epoch: setupEpochs.isEmpty ? nil : setupEpochs.removeFirst())
+    }
     /// Les origines jointes aux requêtes qui font diffuser `kernel:state`.
     private(set) var origins: [String?] = []
     private var setupFinishError: Error?
     private var failingCodeTargets: Set<String> = []
     private var categoryGrant: KernelSessionGrant?
 
-    func failSetupFinish(with error: Error) { setupFinishError = error }
+    func failSetupFinish(with error: Error?) { setupFinishError = error }
     func failCodeFinish(for target: String) { failingCodeTargets.insert(target) }
     /// La réponse d'une ouverture de CATÉGORIE (avec session) : sa clé enveloppée sous son propre code.
     func serveCategoryGrant(_ grant: KernelSessionGrant) { categoryGrant = grant }
 
-    func setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: [KernelService.WrappedCategory], origin: String?) async throws -> KernelSessionGrant {
+    func setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: [KernelService.WrappedCategory], origin: String?,
+                     epoch: Int?) async throws -> KernelSessionGrant {
         origins.append(origin)
+        finishedEpochs.append(epoch)
         await pass(.setupFinish)
         if let setupFinishError { throw setupFinishError }
         guard let grant else { throw KernelServiceError.server(status: 500) }

@@ -2,7 +2,7 @@ import MeeshySDK
 import MeeshyUI
 import SwiftUI
 
-/// Le dossier « Conversations » du Kernel (#26055) : auteur, extrait, date, nature. Ce qui ne se lit pas se montre et le dit ;
+/// Le dossier « Conversations » du Kernel (#26055), rangé par conversation d'origine (#26081) : auteur, extrait, date, nature. Ce qui ne se lit pas se montre et le dit ;
 /// aucune ligne ne disparaît en silence.
 struct KernelKeptList: View {
     @ObservedObject var model: KernelVaultModel
@@ -51,16 +51,22 @@ struct KernelKeptList: View {
 
     private func rows(_ entries: [KernelKeptEntry]) -> some View {
         List {
-            ForEach(entries) { entry in
-                KernelKeptRowView(entry: entry, onOpen: { reading = entry })
-                    .listRowInsets(EdgeInsets())
+            ForEach(KernelKeptGroup.arrange(entries)) { group in
+                Section {
+                    ForEach(group.entries) { row($0) }
+                } header: {
+                    MeeshySectionHeader(title: KernelKeptCopy.title(of: group), size: .sheet)
+                        .listRowInsets(EdgeInsets(top: 0, leading: MeeshySpacing.lg, bottom: 0, trailing: MeeshySpacing.lg))
+                }
+            }
+            // La suite se lit quand on arrive en bas : le dernier message lu n'est plus forcément la dernière ligne.
+            if let cursor = shelf.cursor, !shelf.hasFailed {
+                Color.clear.frame(height: 1)
+                    .id(cursor)
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
-                    .swipeActions(allowsFullSwipe: false) {
-                        Button(role: .destructive) { pendingDelete = entry } label: { Label(KernelHomeCopy.delete, systemImage: "trash") }
-                    }
-                    .accessibilityAction(named: KernelHomeCopy.delete) { pendingDelete = entry }
-                    .onAppear { if entry.id == entries.last?.id { Task { await model.readShelf(fromStart: false) } } }
+                    .accessibilityHidden(true)
+                    .onAppear { Task { await model.readShelf(fromStart: false) } }
             }
             if shelf.hasFailed {
                 MeeshyButton(KernelKeepCopy.retry, kind: .text, size: .s44, width: .fill) { Task { await model.readShelf(fromStart: false) } }
@@ -71,6 +77,17 @@ struct KernelKeptList: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
     }
+
+    private func row(_ entry: KernelKeptEntry) -> some View {
+        KernelKeptRowView(entry: entry, onOpen: { reading = entry })
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            .swipeActions(allowsFullSwipe: false) {
+                Button(role: .destructive) { pendingDelete = entry } label: { Label(KernelHomeCopy.delete, systemImage: "trash") }
+            }
+            .accessibilityAction(named: KernelHomeCopy.delete) { pendingDelete = entry }
+    }
 }
 
 /// Une ligne : qui, quoi, quand. Une ligne qui ne s'ouvre pas n'est pas un bouton.
@@ -80,10 +97,11 @@ struct KernelKeptRowView: View {
 
     var body: some View {
         switch entry.summary {
-        case .message(let author, _, let messageType, let excerpt, _):
+        case .message(let author, _, let messageType, let excerpt, _, _, _):
             let line = excerpt ?? KernelKeptCopy.kind(messageType)
             row(title: author, subtitle: line, symbol: KernelKeptCopy.symbol(messageType), outfit: .normal, onPress: onOpen)
-        case .newer:
+        // Un signet ne se lit pas encore dans cette version (#26059).
+        case .newer, .link:
             row(title: KernelKeptCopy.newer, subtitle: nil, symbol: "arrow.down.circle", outfit: .muted, onPress: nil)
         case .unreadable:
             row(title: KernelKeptCopy.unreadable, subtitle: nil, symbol: "exclamationmark.triangle",

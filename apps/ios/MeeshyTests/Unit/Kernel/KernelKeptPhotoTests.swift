@@ -108,14 +108,15 @@ final class KernelKeptPhotoTests: XCTestCase {
         func entry(_ id: String, _ summary: KernelKeptEntry.Summary) -> KernelKeptEntry {
             KernelKeptEntry(id: id, createdAt: day, summary: summary, clientItemId: "c-\(id)")
         }
-        func message(_ author: String, _ type: String, _ excerpt: String?) -> KernelKeptEntry.Summary {
-            .message(author: author, sentAt: "2026-12-22T09:30:00.000Z", messageType: type, excerpt: excerpt, pieceCount: 0)
+        func message(_ author: String, _ type: String, _ excerpt: String?, in title: String? = nil) -> KernelKeptEntry.Summary {
+            .message(author: author, sentAt: "2026-12-22T09:30:00.000Z", messageType: type, excerpt: excerpt, pieceCount: 0,
+                     conversationId: title ?? "directe", conversationTitle: title)
         }
         model.keptShelf.entries = [
-            entry("1", message("Awa Mensah", "text", "On se retrouve à la gare à 18 h, quai 4. Prends ton manteau.")),
-            entry("2", message("Minjun", "image", nil)), entry("3", message("Kofi Agbeko", "audio", "Je te rappelle ce soir")),
+            entry("1", message("Awa Mensah", "text", "On se retrouve à la gare à 18 h, quai 4. Prends ton manteau.", in: "Famille")),
+            entry("2", message("Minjun", "image", nil, in: "Groupe Randonnée")), entry("3", message("Kofi Agbeko", "audio", "Je te rappelle ce soir", in: "Famille")),
             entry("4", message("Lucía", "location", nil)), entry("5", .newer), entry("6", .unreadable),
-            entry("7", message("Groupe Randonnée", "poll", "Où va-t-on dimanche ?"))
+            entry("7", message("Minjun", "poll", "Où va-t-on dimanche ?", in: "Groupe Randonnée"))
         ]
         try await photographAll("kernel-message-dossier-rempli") { folder(model) }
     }

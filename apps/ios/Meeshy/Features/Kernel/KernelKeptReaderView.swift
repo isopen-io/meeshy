@@ -47,7 +47,7 @@ struct KernelKeptReaderView: View {
                                       languages: KernelVaultModel.readerLanguages)
                     .padding(MeeshySpacing.lg)
             }
-        case .newer:
+        case .newer, .link:
             MeeshyStateBlock(kind: .empty, title: KernelKeptCopy.newer, primary: close, art: .none)
         case .unreadable:
             MeeshyStateBlock(kind: .error, title: KernelKeptCopy.unreadable, primary: close, art: .none)

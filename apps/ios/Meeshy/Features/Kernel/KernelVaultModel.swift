@@ -225,8 +225,8 @@ final class KernelVaultModel: ObservableObject {
         var origin: String?
         do {
             let reg = try await opaque.startRegistration(code: code)
-            let response = try await service.setupStart(registrationRequest: reg.request)
-            let fin = try await opaque.finishRegistration(code: code, state: reg.state, response: response)
+            let started = try await service.setupStart(registrationRequest: reg.request)
+            let fin = try await opaque.finishRegistration(code: code, state: reg.state, response: started.registrationResponse)
             guard let exportKey = Data(base64URLKernel: fin.exportKey) else { return .failed }
             let mk = KernelCrypto.randomKey()
             let wrappedMk = try KernelCrypto.wrapMasterKey(mk, kek: KernelCrypto.kek(exportKey: exportKey, target: "VAULT"))
@@ -240,7 +240,8 @@ final class KernelVaultModel: ObservableObject {
             let echo = expectOwnEcho("created")
             origin = echo
             finishSent = true
-            let grant = try await service.setupFinish(registrationRecord: fin.record, wrappedMasterKey: wrappedMk, categories: wrapped, origin: echo)
+            let grant = try await service.setupFinish(registrationRecord: fin.record, wrappedMasterKey: wrappedMk, categories: wrapped, origin: echo,
+                                                      epoch: started.epoch)
             guard epoch == startedAt else {
                 await revoke(grant.sessionToken).value
                 createdWhileLeaving = true

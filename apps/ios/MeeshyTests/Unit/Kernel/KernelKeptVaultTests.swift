@@ -475,6 +475,25 @@ final class KernelKeptVaultTests: XCTestCase {
         return (file, home)
     }
 
+    // MARK: - Ranger par conversation (#26081)
+
+    func test_arrange_groupsByConversation_mostRecentFirst_theRestLast() {
+        func entry(_ id: String, _ conversation: String?, title: String? = nil) -> KernelKeptEntry {
+            KernelKeptEntry(id: id, createdAt: Date(), summary: conversation.map {
+                .message(author: "Awa", sentAt: "", messageType: "text", excerpt: id, pieceCount: 0, conversationId: $0, conversationTitle: title)
+            } ?? .newer, clientItemId: "c-\(id)")
+        }
+        let link = KernelKeptEntry(id: "7", createdAt: Date(), summary: .link(KernelKeptLink(.community(id: "x"), keptAt: "")), clientItemId: "c-7")
+
+        let groups = KernelKeptGroup.arrange([entry("1", nil), entry("2", "b"), entry("3", "a", title: "Randonnée"), entry("4", "b", title: "Famille"),
+                                              entry("5", "b", title: "Ancien nom"), link])
+
+        XCTAssertEqual(groups.map(\.id), [.conversation("b"), .conversation("a"), .other])
+        XCTAssertEqual(groups.map { $0.entries.map(\.id) }, [["2", "4", "5"], ["3"], ["1", "7"]])
+        XCTAssertEqual(groups.map(\.title), ["Famille", "Randonnée", nil], "le nom le plus récent connu")
+        XCTAssertTrue(KernelKeptGroup.arrange([]).isEmpty)
+    }
+
     // MARK: - Lister
 
     /// « Pas de clé » n'est pas « vide » : un autre appareil a gardé un message depuis l'ouverture.

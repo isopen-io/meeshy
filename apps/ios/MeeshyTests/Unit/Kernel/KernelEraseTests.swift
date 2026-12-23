@@ -58,6 +58,29 @@ final class KernelEraseTests: XCTestCase {
                           KernelVaultModel.message(for: KernelServiceError.unavailable))
     }
 
+    // MARK: - Recréer après un effacement (#26093)
+
+    /// L'époque lue au début repart telle quelle : un Kernel effacé entre-temps fait refuser la création, et la suivante
+    /// repart d'une époque neuve.
+    func test_create_sendsBackTheEpochItStartedWith_andAFreshOneAfterARefusal() async throws {
+        let service = MockKernelService(status: try KernelVaultModelTests.status(failures: 0, before: 3),
+                                        grant: try KernelVaultModelTests.grant(exportKey: Data(count: 64), masterKey: KernelCrypto.randomKey()))
+        let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(exportKey: Data(count: 64).base64URLEncodedKernel()),
+                                     backgroundTasks: RecordingBackgroundTasks())
+        await service.serveSetupEpochs([4, 5, nil])
+        await service.failSetupFinish(with: KernelServiceError.invalid(code: "KERNEL_INVALID_INPUT"))
+
+        let refused = await model.create(code: "code-du-kernel-1")
+        await service.failSetupFinish(with: nil)
+        let created = await model.create(code: "code-du-kernel-1")
+        _ = await model.create(code: "code-du-kernel-1")
+
+        XCTAssertEqual(refused, .failed)
+        XCTAssertEqual(created, .created)
+        let epochs = await service.finishedEpochs
+        XCTAssertEqual(epochs, [4, 5, nil])
+    }
+
     // MARK: - L'écran
 
     /// Le mot ET le mot de passe : tant qu'il en manque un, le bouton ne fait rien.

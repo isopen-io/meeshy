@@ -23,6 +23,38 @@ struct KernelKeptShelf: Equatable {
     }
 }
 
+/// Les messages gardés d'une même conversation, sous le nom qu'elle portait en dernier.
+struct KernelKeptGroup: Identifiable, Equatable {
+    enum ID: Hashable {
+        case conversation(String)
+        /// Ce qui n'est pas un message lisible : une version plus récente, un élément illisible.
+        case other
+    }
+
+    let id: ID
+    var title: String?
+    var entries: [KernelKeptEntry]
+
+    /// La conversation gardée le plus récemment d'abord, l'ordre servi dans chacune, et le reste à la fin.
+    static func arrange(_ entries: [KernelKeptEntry]) -> [KernelKeptGroup] {
+        var groups: [KernelKeptGroup] = []
+        var other = KernelKeptGroup(id: .other, title: nil, entries: [])
+        for entry in entries {
+            guard case .message(_, _, _, _, _, let conversation, let title) = entry.summary else {
+                other.entries.append(entry)
+                continue
+            }
+            if let index = groups.firstIndex(where: { $0.id == .conversation(conversation) }) {
+                groups[index].entries.append(entry)
+                groups[index].title = groups[index].title ?? title
+            } else {
+                groups.append(KernelKeptGroup(id: .conversation(conversation), title: title, entries: [entry]))
+            }
+        }
+        return groups + (other.entries.isEmpty ? [] : [other])
+    }
+}
+
 extension Notification.Name {
     /// Le Kernel vient d'être verrouillé à la main sur cet appareil : un message en attente d'un nouvel essai s'oublie.
     static let kernelLockedHere = Notification.Name("me.meeshy.kernel.lockedHere")

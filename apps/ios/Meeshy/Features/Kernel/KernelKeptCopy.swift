@@ -53,6 +53,14 @@ enum KernelKeptCopy {
 
     // MARK: Lister
 
+    /// Une conversation sans nom au moment de la garde (un échange à deux) le dit simplement.
+    static func title(of group: KernelKeptGroup) -> String {
+        switch group.id {
+        case .conversation: group.title ?? String(localized: "kernel.kept.group.untitled", defaultValue: "Conversation")
+        case .other: String(localized: "kernel.kept.group.other", defaultValue: "Autres")
+        }
+    }
+
     static var empty: String { String(localized: "kernel.kept.empty", defaultValue: "Appuie longuement sur un message pour le garder ici") }
     static var listFailed: String { String(localized: "kernel.kept.list.failed", defaultValue: "Tes messages gardés ne se chargent pas") }
     static var newer: String { String(localized: "kernel.kept.newer", defaultValue: "Mets Meeshy à jour pour le lire") }
