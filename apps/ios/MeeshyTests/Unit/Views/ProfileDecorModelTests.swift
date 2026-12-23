@@ -400,4 +400,27 @@ final class ProfileDecorModelTests: XCTestCase {
         XCTAssertEqual(user.droppingDataURIImages().profileDecor, decor)
         XCTAssertEqual(user.withProfileChanges(displayName: "A").profileDecor, decor)
     }
+
+    // MARK: - La zone de trois rangées (#25988)
+
+    func test_decorZone_columns_followTheWidth() {
+        XCTAssertEqual(DecorZoneLayout.columns(width: 330, minimumTile: 84, spacing: 12), 3)
+        XCTAssertEqual(DecorZoneLayout.columns(width: 330, minimumTile: 140, spacing: 12), 2)
+        XCTAssertEqual(DecorZoneLayout.columns(width: 0, minimumTile: 84, spacing: 12), 1, "avant la mesure")
+    }
+
+    func test_decorZone_rows_countThePartialRow() {
+        XCTAssertEqual(DecorZoneLayout.rows(itemCount: 9, columns: 3), 3)
+        XCTAssertEqual(DecorZoneLayout.rows(itemCount: 10, columns: 3), 4)
+    }
+
+    func test_decorZone_beyondThreeRows_showsExactlyThree() {
+        let tenRows: CGFloat = 10 * 100 + 9 * 12
+        XCTAssertEqual(DecorZoneLayout.visibleHeight(contentHeight: tenRows, rows: 10, spacing: 12), 3 * 100 + 2 * 12, accuracy: 0.01)
+    }
+
+    func test_decorZone_upToThreeRows_keepsItsOwnHeight() {
+        XCTAssertEqual(DecorZoneLayout.visibleHeight(contentHeight: 212, rows: 2, spacing: 12), 212)
+        XCTAssertEqual(DecorZoneLayout.visibleHeight(contentHeight: 324, rows: 3, spacing: 12), 324)
+    }
 }

@@ -1,0 +1,106 @@
+import Foundation
+
+/// **La copie locale suit la pièce quand son adresse change** (#9839, #25229).
+///
+/// Une pièce que j'ai envoyée change d'adresse deux fois : du fichier local à
+/// la clé que rend le téléversement, puis à la clé que la passerelle lui donne
+/// en scellant le fichier. L'identité du cache (`MediaCacheIdentity`) absorbe
+/// l'heure de la signature, pas ces deux changements : ici, la copie est
+/// reportée sous la nouvelle adresse AVANT que la ligne ne la montre.
+struct SentMediaCopyCarry: Sendable {
+
+    /// Le rayon du cache où la surface qui affiche la pièce la cherche.
+    enum Shelf: Equatable, Sendable {
+        case audio, image, video
+    }
+
+    struct Move: Equatable, Sendable {
+        let shelf: Shelf
+        let from: String
+        let to: String
+    }
+
+    let moves: [Move]
+
+    init(from previous: [MeeshyMessageAttachment], to served: [MeeshyMessageAttachment], messageFlags: UInt32) {
+        moves = served.compactMap { piece in
+            guard !piece.fileUrl.isEmpty, !piece.fileUrl.hasPrefix("file://"), !piece.isEncrypted,
+                  MediaCopyRetention.keepsCopy(of: piece, messageFlags: messageFlags),
+                  let source = Self.counterpart(of: piece, in: previous, served: served), !source.fileUrl.isEmpty,
+                  MediaCopyRetention.keepsCopy(of: source, messageFlags: messageFlags),
+                  let shelf = Self.shelf(for: piece.type),
+                  !MediaCacheIdentity.sameFile(source.fileUrl, piece.fileUrl) else { return nil }
+            return Move(shelf: shelf, from: source.fileUrl, to: piece.fileUrl)
+        }
+    }
+
+    init(previousJson: Data, servedJson: Data, messageFlags: UInt32) {
+        let decoder = JSONDecoder()
+        self.init(
+            from: decoder.decodeOrLog([MeeshyMessageAttachment].self, from: previousJson, field: "attachmentsJson(old)") ?? [],
+            to: decoder.decodeOrLog([MeeshyMessageAttachment].self, from: servedJson, field: "attachmentsJson(new)") ?? [],
+            messageFlags: messageFlags
+        )
+    }
+
+    /// La pièce d'avant qui est la même que `piece` : par identifiant, puis par
+    /// nom et type, puis par type quand il est seul. Un doute ne se tranche pas
+    /// par la position : deux photos téléversées en parallèle peuvent revenir
+    /// dans l'autre ordre, et l'une prendrait l'image de l'autre.
+    static func counterpart(
+        of piece: MeeshyMessageAttachment,
+        in previous: [MeeshyMessageAttachment],
+        served: [MeeshyMessageAttachment]
+    ) -> MeeshyMessageAttachment? {
+        if let same = previous.first(where: { $0.id == piece.id }) { return same }
+        let servedIds = Set(served.map(\.id))
+        let candidates = previous.filter { $0.type == piece.type && !servedIds.contains($0.id) }
+        let named = candidates.filter { $0.originalName == piece.originalName && $0.mimeType == piece.mimeType }
+        if named.count == 1 { return named[0] }
+        let weighed = named.filter { $0.fileSize == piece.fileSize }
+        if weighed.count == 1 { return weighed[0] }
+        guard candidates.count == 1, served.filter({ $0.type == piece.type }).count == 1 else { return nil }
+        return candidates[0]
+    }
+
+    /// Copie, jamais un déplacement : la bulle affichée et la file d'envoi
+    /// lisent encore la source, et une copie APFS ne coûte pas d'octets.
+    func perform() async {
+        for move in moves {
+            let store = Self.store(for: move.shelf)
+            let (from, to) = (Self.cacheKey(move.from), Self.cacheKey(move.to))
+            if let source = Self.localCopy(of: move.from, in: store, key: from) {
+                await store.seed(copyingLocalFile: source, for: to)
+            }
+            if move.shelf == .image, let shown = DiskCacheStore.cachedImage(for: from) {
+                DiskCacheStore.cacheImageForPreview(shown, key: to)
+            }
+        }
+    }
+
+    private static func cacheKey(_ address: String) -> String {
+        MeeshyConfig.resolveMediaURL(address)?.absoluteString ?? address
+    }
+
+    private static func localCopy(of address: String, in store: DiskCacheStore, key: String) -> URL? {
+        if let file = URL(string: address), file.isFileURL, FileManager.default.fileExists(atPath: file.path) { return file }
+        return store.cachedFileURL(for: key)
+    }
+
+    private static func shelf(for type: MeeshyMessageAttachment.AttachmentType) -> Shelf? {
+        switch type {
+        case .audio: .audio
+        case .image: .image
+        case .video: .video
+        case .file, .location: nil
+        }
+    }
+
+    private static func store(for shelf: Shelf) -> DiskCacheStore {
+        switch shelf {
+        case .audio: CacheCoordinator.shared.audio
+        case .image: CacheCoordinator.shared.images
+        case .video: CacheCoordinator.shared.video
+        }
+    }
+}

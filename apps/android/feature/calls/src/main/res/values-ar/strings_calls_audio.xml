@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_audio_earpiece">سماعة الأذن</string>
+    <string name="call_audio_bluetooth">Bluetooth</string>
+    <string name="call_audio_wired">سماعات الرأس</string>
+    <string name="call_audio_usb">صوت USB</string>
+    <string name="call_audio_hearing_aid">سماعة طبية</string>
+    <string name="call_audio_car">السيارة</string>
+    <string name="call_audio_other">مخرج آخر</string>
+    <string name="call_audio_selected">محدّد</string>
+    <string name="call_audio_bluetooth_permission">اسمح بالوصول إلى Bluetooth لعرض أجهزة Bluetooth</string>
+    <string name="call_audio_bluetooth_allow">سماح</string>
+    <string name="call_audio_select_failed">تعذّر تغيير مخرج الصوت</string>
+</resources>

@@ -5,16 +5,22 @@
       "resDir": "feature/calls/src/main/res",
       "entries": [
         {
+          "catalog": "app",
+          "iosKey": "call.a11y.connected",
           "androidName": "call_a11y_connected",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
+          "catalog": "app",
+          "iosKey": "call.a11y.connecting",
           "androidName": "call_a11y_connecting",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
+          "catalog": "app",
+          "iosKey": "call.a11y.ended",
           "androidName": "call_a11y_ended",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
           "androidName": "call_a11y_reconnecting",
@@ -25,12 +31,16 @@
           "status": "android-only"
         },
         {
+          "catalog": "app",
+          "iosKey": "call.pill.status.connecting",
           "androidName": "call_connecting_label",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
+          "catalog": "app",
+          "iosKey": "call.duration.a11y.label",
           "androidName": "call_duration_a11y",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
           "androidName": "call_ended_local",
@@ -45,16 +55,22 @@
           "status": "android-only"
         },
         {
+          "catalog": "app",
+          "iosKey": "call.incoming.answer",
           "androidName": "call_incoming_accept",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
+          "catalog": "app",
+          "iosKey": "call.incoming.accept.hint",
           "androidName": "call_incoming_accept_hint",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
+          "catalog": "app",
+          "iosKey": "call.incoming.audio",
           "androidName": "call_incoming_audio",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
           "androidName": "call_incoming_badge_audio",
@@ -65,36 +81,50 @@
           "status": "android-only"
         },
         {
+          "catalog": "app",
+          "iosKey": "call.incoming.decline",
           "androidName": "call_incoming_decline",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
+          "catalog": "app",
+          "iosKey": "call.incoming.decline.hint",
           "androidName": "call_incoming_decline_hint",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
+          "catalog": "app",
+          "iosKey": "call.incoming.video",
           "androidName": "call_incoming_video",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
+          "catalog": "app",
+          "iosKey": "call.outgoing.ringing",
           "androidName": "call_outgoing_ringing",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
+          "catalog": "app",
+          "iosKey": "call.outgoing.waiting",
           "androidName": "call_outgoing_waiting",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
           "androidName": "call_outgoing_waiting_hint",
           "status": "android-only"
         },
         {
+          "catalog": "app",
+          "iosKey": "call.type.audio",
           "androidName": "call_type_audio",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
+          "catalog": "app",
+          "iosKey": "call.type.video",
           "androidName": "call_type_video",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
           "catalog": "app",

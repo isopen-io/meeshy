@@ -2,4 +2,11 @@
 <resources>
     <!-- A1.11, #12028 : ma propre ligne du journal (et ma plaque) dit « Vous » dans ma langue, comme iOS call.transcript.you. -->
     <string name="call_avatar_you">Tu</string>
+    <string name="call_outgoing_waiting_hint">L\'altra persona non ha ancora risposto.</string>
+    <string name="call_incoming_badge_audio">Audio</string>
+    <string name="call_incoming_badge_video">Video</string>
+    <string name="call_incoming_a11y">%1$s, %2$s</string>
+    <string name="call_ended_local">Chiamata terminata</string>
+    <string name="call_ended_remote">Il tuo contatto ha terminato la chiamata</string>
+    <string name="call_a11y_reconnecting">Riconnessione in corso</string>
 </resources>

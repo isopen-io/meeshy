@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_control_more_caption">Mehr</string>
+    <string name="call_control_expanded">Erweitert</string>
+    <string name="call_control_collapsed">Eingeklappt</string>
+    <string name="call_control_output_hint">Legt fest, wo der Anrufton wiedergegeben wird</string>
+    <string name="call_control_video_paused">Video pausiert (schwache Verbindung)</string>
+    <string name="call_control_video_paused_caption">Pausiert</string>
+    <string name="call_control_video_paused_hint">Tippen, um die Kamera auszuschalten. Das Video wird automatisch fortgesetzt, sobald sich die Verbindung verbessert.</string>
+    <string name="call_panel_close">Schließen</string>
+</resources>
