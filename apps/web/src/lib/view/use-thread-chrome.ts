@@ -5,7 +5,7 @@ import type { ConversationReadingMode } from '@meeshy/shared/types/reading-modes
 import * as sceneActivity from '@/lib/scene/activity';
 import type { SceneActivityState, SceneEvent } from '@/lib/scene/activity';
 
-import { chromeMayCollapse, dismissesKeyboard } from './keyboard-first';
+import { chromeMayCollapse, dismissesKeyboard, recentSamples, velocityTowardOlder, type ScrollSample } from './keyboard-first';
 import { chromeHiding, type ChromeHiding } from './thread-chrome';
 
 /**
@@ -273,13 +273,13 @@ export function createScrollerGestureSubscriber(
      */
     let lastIndirectActivityAt: number | null = null;
     /**
-     * LE CLAVIER PART D'ABORD (#8000) — le clavier virtuel n'existe que sous
-     * le DOIGT : l'état du clavier au `touchstart` est retenu pour tout le
-     * geste (`chromeMayCollapse`), et le `scrollTop` de départ dit si le
-     * doigt tire vers les messages anciens (`scrollTop` qui DÉCROÎT).
+     * LE CLAVIER NE PART QUE SUR UN LANCÉ FORT (#26167) — le clavier virtuel
+     * n'existe que sous le DOIGT : l'état du clavier au `touchstart` est retenu
+     * pour tout le geste (`chromeMayCollapse`), et les derniers `scrollTop`
+     * donnent la vitesse, jugée une fois, au lâcher.
      */
     let keyboardOpenAtGestureStart = false;
-    let gestureStartTop = element.scrollTop;
+    let samples: readonly ScrollSample[] = [];
     const keyboardOpen = (): boolean => state.origin === 'touch' && keyboard.isOpen();
 
     const stopTickTimer = () => {
@@ -333,27 +333,31 @@ export function createScrollerGestureSubscriber(
 
     const onGrab = () => {
       keyboardOpenAtGestureStart = keyboard.isOpen();
-      gestureStartTop = element.scrollTop;
+      samples = [{ at: now(), top: element.scrollTop }];
       dispatch({ type: 'grab', at: now() });
     };
-    const onRelease = () => dispatch({ type: 'release', at: now() });
+    const onRelease = () => {
+      samples = [];
+      dispatch({ type: 'release', at: now() });
+    };
+    const onLift = () => {
+      if (dismissesKeyboard({ keyboardOpen: keyboardOpen(), velocityTowardOlder: velocityTowardOlder(samples, now()) })) {
+        keyboard.dismiss();
+      }
+      onRelease();
+    };
     const onIndirectIntent = () => {
       lastIndirectActivityAt = now();
       dispatch({ type: 'intent', at: now(), origin: 'indirect' });
     };
     const onScroll = () => {
       if (state.origin === 'indirect') lastIndirectActivityAt = now();
-      if (
-        state.touching &&
-        dismissesKeyboard({ keyboardOpen: keyboardOpen(), towardOlder: element.scrollTop < gestureStartTop })
-      ) {
-        keyboard.dismiss();
-      }
+      if (state.touching) samples = [...recentSamples(samples, now()), { at: now(), top: element.scrollTop }];
       dispatch({ type: 'scrolled', at: now(), y: element.scrollTop });
     };
 
     element.addEventListener('touchstart', onGrab, { passive: true });
-    element.addEventListener('touchend', onRelease, { passive: true });
+    element.addEventListener('touchend', onLift, { passive: true });
     element.addEventListener('touchcancel', onRelease, { passive: true });
     element.addEventListener('wheel', onIndirectIntent, { passive: true });
     element.addEventListener('keydown', onIndirectIntent, { passive: true });
@@ -361,7 +365,7 @@ export function createScrollerGestureSubscriber(
 
     return () => {
       element.removeEventListener('touchstart', onGrab);
-      element.removeEventListener('touchend', onRelease);
+      element.removeEventListener('touchend', onLift);
       element.removeEventListener('touchcancel', onRelease);
       element.removeEventListener('wheel', onIndirectIntent);
       element.removeEventListener('keydown', onIndirectIntent);

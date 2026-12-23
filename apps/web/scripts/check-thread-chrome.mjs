@@ -48,11 +48,11 @@
  *    geste tenu qui escamote en-tête et composeur, remonté loin du bas, le
  *    bouton reste à `opacity: 1` et reçoit le doigt.
  *
- * 7. LE CLAVIER PART D'ABORD (#8000). Champ du composeur focalisé (le
- *    clavier virtuel est levé), un geste tactile vers les messages ANCIENS
- *    retire le focus du champ et ne replie RIEN d'autre : ni
- *    `data-chrome-header` ni `data-chrome-composer` pendant ce geste. Le
- *    geste SUIVANT, clavier fermé, replie comme en 1.
+ * 7. LE CLAVIER NE PART QUE SUR UN LANCÉ FORT (#26167). Champ du composeur
+ *    focalisé (le clavier virtuel est levé) : un geste tactile lent vers les
+ *    messages ANCIENS garde le focus, un lancé fort le retire au LÂCHER, et
+ *    aucun des deux ne replie `data-chrome-header` ni `data-chrome-composer`.
+ *    Le geste SUIVANT, clavier fermé, replie comme en 1.
  *
  * CE QU'IL NE MESURE PAS, ET POURQUOI
  *
@@ -133,6 +133,25 @@ const touch = (page, kind, dy = 0) =>
     },
     { kind, dy },
   );
+
+/** Un glissé cadencé par les images du navigateur, LÂCHÉ dans la page : la vitesse se juge sans l'aller-retour du pilote. */
+const flick = (page, perFrame) =>
+  page.evaluate(async (perFrame) => {
+    const el = document.querySelector('main');
+    const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    const t = new Touch({ identifier: 1, target: el, clientX: 100, clientY: 300 });
+    const fire = (type, touches) => el.dispatchEvent(new TouchEvent(type, { bubbles: true, touches, targetTouches: touches, changedTouches: [t] }));
+    fire('touchstart', [t]);
+    for (let i = 0; i < 6; i += 1) {
+      el.scrollTop -= perFrame;
+      await nextFrame();
+    }
+    const host = document.querySelector('header.thread-header')?.parentElement;
+    const during = document.activeElement?.tagName ?? null;
+    const folded = host?.dataset.chromeHeader !== undefined || host?.dataset.chromeComposer !== undefined;
+    fire('touchend', []);
+    return { during, folded, after: document.activeElement?.tagName ?? null };
+  }, perFrame);
 
 const chromeState = (page) =>
   page.evaluate(() => {
@@ -326,22 +345,21 @@ for (const scheme of ['light', 'dark']) {
     const focusedBefore = await page.evaluate(() => document.activeElement?.tagName ?? null);
     expect(focusedBefore === 'TEXTAREA', `${scheme} · le champ du composeur a le focus — le clavier est levé (${focusedBefore})`);
 
-    await touch(page, 'start');
-    for (let i = 0; i < 6; i += 1) {
-      await touch(page, 'move', 60);
-      await page.waitForTimeout(30);
-    }
-    const keyboardClosed = await page
-      .waitForFunction(() => document.activeElement?.tagName !== 'TEXTAREA', null, { timeout: 3000 })
-      .then(() => true, () => false);
-    expect(keyboardClosed, `${scheme} · le défilement vers les anciens FERME le clavier (le champ perd le focus)`);
+    const slow = await flick(page, 5);
+    expect(slow.after === 'TEXTAREA', `${scheme} · défiler lentement vers les anciens LAISSE le clavier (${JSON.stringify(slow)})`);
+    await toBottom();
+
+    const strong = await flick(page, 120);
+    expect(
+      strong.during === 'TEXTAREA' && strong.after !== 'TEXTAREA',
+      `${scheme} · un lancé fort vers les anciens FERME le clavier, au lâcher seulement (${JSON.stringify(strong)})`,
+    );
     const first = await chromeState(page);
     expect(
-      first.dataHeader === null && first.dataComposer === null && first.header.opacity === '1',
-      `${scheme} · ce premier geste ne replie RIEN d'autre (${JSON.stringify([first.dataHeader, first.dataComposer, first.header.opacity])})`,
+      !slow.folded && !strong.folded && first.dataHeader === null && first.dataComposer === null && first.header.opacity === '1',
+      `${scheme} · ces deux gestes ne replient RIEN d'autre (${JSON.stringify([slow.folded, strong.folded, first.dataHeader, first.dataComposer, first.header.opacity])})`,
     );
     await page.screenshot({ path: join(CAPTURES, `thread-keyboard-first.${scheme}.png`) });
-    await touch(page, 'end');
     await toBottom();
 
     await touch(page, 'start');
