@@ -177,6 +177,24 @@ describe('le micro repris par le système met l’appel en attente (#18397)', ()
     expect(videoToggles(h)).toEqual([false, true]);
   });
 
+  test('l’appelé qui DÉCROCHE micro déjà repris : « En attente » dès la connexion, la vidéo suspendue (#26039)', async () => {
+    const mic = systemTrack('audio');
+    mic.silence();
+    const camera = track('video');
+    const h = harness({ acquireMedia: async () => stream([mic, camera]) });
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, { callId: 'call-9', conversationId: 'c-1', mode: 'p2p', type: 'video', initiator: { userId: PEER, username: PEER, displayName: PEER, avatar: null }, participants: [] });
+    await flush();
+    await h.engine.accept();
+    expect(h.call()?.onHold ?? false).toBe(false);
+    h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { callId: 'call-9', participant: { id: 'p-0', userId: PEER, username: PEER, displayName: PEER } });
+    h.linkState(h.links[0] as FakeLink, 'connected');
+    await flush();
+    expect(h.call()?.phase.kind).toBe('connected');
+    expect(h.call()?.onHold).toBe(true);
+    expect(camera.enabled).toBe(false);
+    expect(videoToggles(h)).toEqual([false]);
+  });
+
   test('un micro rendu avant la connexion ne met rien en attente (#26039)', async () => {
     const { h, mic } = await startedOnTakenMic('video');
     mic.resume();

@@ -11,6 +11,7 @@ import * as opaque from '@serenity-kit/opaque';
 import { KernelVaultService, KERNEL_CATEGORIES, KernelServiceError, type KernelAlertRequest, type KernelSideEffects } from '../KernelVaultService';
 import { serenityKernelOpaqueServer, KERNEL_OPAQUE_SERVER_IDENTIFIER } from '../KernelOpaqueServer';
 import { fakeKernelPrisma } from './kernel-fake-prisma';
+import { sealedKey } from './kernel-sealed-fixtures';
 
 jest.setTimeout(120_000);
 
@@ -49,8 +50,8 @@ function harness() {
     });
     const grant = await service.finishSetup(USER, {
       registrationRecord: finish.registrationRecord,
-      wrappedMasterKey: 'wrapped-mk',
-      categories: KERNEL_CATEGORIES.map((category) => ({ category, wrappedKey: `wrapped-${category}` })),
+      wrappedMasterKey: sealedKey('wrapped-mk'),
+      categories: KERNEL_CATEGORIES.map((category) => ({ category, wrappedKey: sealedKey(`wrapped-${category}`) })),
     });
     return { exportKey: finish.exportKey, grant };
   }
@@ -80,8 +81,8 @@ describe('KernelVaultService — création et ouverture', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.exportKey).toBe(exportKey);
-    expect(r.grant.wrappedMasterKey).toBe('wrapped-mk');
-    expect(r.grant.categories.map((c) => c.wrappedKey)).toEqual(KERNEL_CATEGORIES.map((c) => `wrapped-${c}`));
+    expect(r.grant.wrappedMasterKey).toBe(sealedKey('wrapped-mk'));
+    expect(r.grant.categories.map((c) => c.wrappedKey)).toEqual(KERNEL_CATEGORIES.map((c) => sealedKey(`wrapped-${c}`)));
   });
 
   it('refuse un mauvais code, compte l’échec, et ne livre aucune clé', async () => {
@@ -206,15 +207,15 @@ describe('KernelVaultService — un essai à la fois, aucun essai gratuit', () =
     });
     const input = (mk: string) => ({
       registrationRecord: finish.registrationRecord,
-      wrappedMasterKey: mk,
-      categories: KERNEL_CATEGORIES.map((category) => ({ category, wrappedKey: `${mk}-${category}` })),
+      wrappedMasterKey: sealedKey(mk),
+      categories: KERNEL_CATEGORIES.map((category) => ({ category, wrappedKey: sealedKey(`${mk}-${category}`) })),
     });
 
     const both = await Promise.allSettled([h.service.finishSetup(USER, input('mk-A')), h.service.finishSetup(USER, input('mk-B'))]);
 
     expect(both.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
-    const winner = h.prisma.kernelVault.rows[0].wrappedMasterKey;
-    expect(h.prisma.kernelCategoryKey.rows.map((k) => k.wrappedKey).every((key: string) => key.startsWith(winner))).toBe(true);
+    const winner = ['mk-A', 'mk-B'].find((mk) => sealedKey(mk) === h.prisma.kernelVault.rows[0].wrappedMasterKey);
+    expect(h.prisma.kernelCategoryKey.rows.map((k) => k.wrappedKey)).toEqual(KERNEL_CATEGORIES.map((category) => sealedKey(`${winner}-${category}`)));
   });
 
   it('un essai abandonné sans réponse compte comme un échec après son délai', async () => {
@@ -251,7 +252,7 @@ describe('KernelVaultService — catégories à code propre', () => {
     const reg = opaque.client.startRegistration({ password: 'photos-42' });
     const { registrationResponse } = await h.service.startCodeChange(USER, session, 'IMAGE', reg.registrationRequest);
     const fin = opaque.client.finishRegistration({ password: 'photos-42', registrationResponse, clientRegistrationState: reg.clientRegistrationState, identifiers, keyStretching: 'memory-constrained' });
-    await h.service.finishCodeChange(USER, session, { target: 'IMAGE', mode: 'OWN_CODE', registrationRecord: fin.registrationRecord, wrappedKey: 'wrapped-IMAGE-own' });
+    await h.service.finishCodeChange(USER, session, { target: 'IMAGE', mode: 'OWN_CODE', registrationRecord: fin.registrationRecord, wrappedKey: sealedKey('wrapped-IMAGE-own') });
 
     const reopened = await h.attempt('483920');
     if (!reopened.ok) throw new Error('vault should open');
@@ -267,7 +268,7 @@ describe('KernelVaultService — catégories à code propre', () => {
     expect(status.state === 'ACTIVE' && status.consecutiveFailures).toBe(1);
 
     const cat = await h.attempt('photos-42', 'IMAGE', reopened.grant.sessionToken);
-    expect(cat.ok && cat.grant.categories).toEqual([{ category: 'IMAGE', mode: 'OWN_CODE', wrappedKey: 'wrapped-IMAGE-own' }]);
+    expect(cat.ok && cat.grant.categories).toEqual([{ category: 'IMAGE', mode: 'OWN_CODE', wrappedKey: sealedKey('wrapped-IMAGE-own') }]);
     await expect(h.service.listItems(USER, reopened.grant.sessionToken, 'IMAGE', null, 10)).resolves.toMatchObject({ items: [] });
   });
 });
@@ -279,11 +280,11 @@ describe('KernelVaultService — éléments et destruction', () => {
     const opened = await h.attempt('483920');
     if (!opened.ok) throw new Error('open');
     const s = opened.grant.sessionToken;
-    const input = { clientItemId: 'c1', category: 'DOCUMENT', encryptedManifest: 'm', wrappedDek: 'd', cipherSize: 70_000, partCount: 2 };
+    const input = { clientItemId: 'c1', category: 'DOCUMENT', encryptedManifest: 'm', wrappedDek: sealedKey('d'), cipherSize: 7_500_000, partCount: 2 };
     const a = await h.service.createItem(USER, s, input);
     const b = await h.service.createItem(USER, s, input);
     expect(b.id).toBe(a.id);
-    expect(a.cipherSize).toBe(128 * 1024);
+    expect(a.cipherSize).toBe(8 * 1024 * 1024);
     await expect(h.service.commitItem(USER, s, a.id, async () => false)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
     await h.service.commitItem(USER, s, a.id, async () => true);
     const page = await h.service.listItems(USER, s, 'DOCUMENT', null, 10);
@@ -302,14 +303,14 @@ describe('KernelVaultService — éléments et destruction', () => {
     const opened = await h.attempt('483920');
     if (!opened.ok) throw new Error('open');
     const s = opened.grant.sessionToken;
-    const first = { clientItemId: 'c-stable', category: 'IMAGE', encryptedManifest: 'm1', wrappedDek: 'd1', cipherSize: 1_000, partCount: 1 };
+    const first = { clientItemId: 'c-stable', category: 'IMAGE', encryptedManifest: 'm1', wrappedDek: sealedKey('d1'), cipherSize: 1_000, partCount: 1 };
     const created = await h.service.createItem(USER, s, first);
     await h.service.commitItem(USER, s, created.id, async () => true);
 
-    const retry = await h.service.createItem(USER, s, { ...first, encryptedManifest: 'm2', wrappedDek: 'd2' });
+    const retry = await h.service.createItem(USER, s, { ...first, encryptedManifest: 'm2', wrappedDek: sealedKey('d2') });
     expect(retry.id).toBe(created.id);
     expect(retry.state).toBe('COMMITTED');
-    expect(retry.wrappedDek).toBe('d1');
+    expect(retry.wrappedDek).toBe(sealedKey('d1'));
     expect(h.prisma.kernelItem.rows).toHaveLength(1);
   });
 
@@ -350,8 +351,8 @@ describe('KernelVaultService — l’origine de l’écho kernel:state (#22450)'
     });
     await h.service.finishSetup(USER, {
       registrationRecord: finish.registrationRecord,
-      wrappedMasterKey: 'wrapped-mk',
-      categories: KERNEL_CATEGORIES.map((category) => ({ category, wrappedKey: `wrapped-${category}` })),
+      wrappedMasterKey: sealedKey('wrapped-mk'),
+      categories: KERNEL_CATEGORIES.map((category) => ({ category, wrappedKey: sealedKey(`wrapped-${category}`) })),
       origin: ORIGIN,
     });
     expect(h.states.at(-1)).toBe('created');
@@ -367,7 +368,7 @@ describe('KernelVaultService — l’origine de l’écho kernel:state (#22450)'
     const reg = opaque.client.startRegistration({ password: 'photos-42' });
     const { registrationResponse } = await h.service.startCodeChange(USER, opened.grant.sessionToken, 'IMAGE', reg.registrationRequest);
     const fin = opaque.client.finishRegistration({ password: 'photos-42', registrationResponse, clientRegistrationState: reg.clientRegistrationState, identifiers, keyStretching: 'memory-constrained' });
-    await h.service.finishCodeChange(USER, opened.grant.sessionToken, { target: 'IMAGE', mode: 'OWN_CODE', registrationRecord: fin.registrationRecord, wrappedKey: 'w', origin: ORIGIN });
+    await h.service.finishCodeChange(USER, opened.grant.sessionToken, { target: 'IMAGE', mode: 'OWN_CODE', registrationRecord: fin.registrationRecord, wrappedKey: sealedKey('w'), origin: ORIGIN });
     expect(h.states.at(-1)).toBe('category-code-changed');
     expect(h.origins.at(-1)).toBe(ORIGIN);
   });
@@ -381,8 +382,8 @@ describe('KernelVaultService — l’origine de l’écho kernel:state (#22450)'
     });
     await h.service.finishSetup(USER, {
       registrationRecord: finish.registrationRecord,
-      wrappedMasterKey: 'wrapped-mk',
-      categories: KERNEL_CATEGORIES.map((category) => ({ category, wrappedKey: `wrapped-${category}` })),
+      wrappedMasterKey: sealedKey('wrapped-mk'),
+      categories: KERNEL_CATEGORIES.map((category) => ({ category, wrappedKey: sealedKey(`wrapped-${category}`) })),
       origin: '<script>' + 'x'.repeat(200),
     });
     expect(h.origins.at(-1)).toBeUndefined();

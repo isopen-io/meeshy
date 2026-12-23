@@ -53,7 +53,7 @@ const frCall = {
   'settings.privacy.hide_ip.info': 'Vos appels passent par un relais Meeshy : votre correspondant ne voit pas votre adresse IP. La connexion peut être un peu plus lente. Ce réglage vaut pour cet appareil.',
   'settings.privacy.hide_ip.question': 'Que fait « Masquer mon adresse IP » ?',
   'settings.privacy.transcription_consent': 'Transcrire ma voix en appel',
-  'settings.privacy.transcription_consent.info': 'Vous avez autorisé la transcription de votre voix pour que votre correspondant lise les sous-titres. La retirer l’arrête aussitôt, même pendant un appel, et l’accord vous sera redemandé. Ce réglage vaut pour cet appareil.',
+  'settings.privacy.transcription_consent.info': 'Vous avez autorisé la transcription de votre voix pour que votre correspondant lise les sous-titres. Retirer cet accord l’arrête aussitôt, même pendant un appel, et il vous sera redemandé. Ce réglage vaut pour cet appareil.',
   'settings.privacy.transcription_consent.question': 'Que fait « Transcrire ma voix en appel » ?',
   'settings.privacy.transcription_consent.withdraw': 'Retirer',
   'call.ended.permission': 'Autorisez le micro pour appeler',
