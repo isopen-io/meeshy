@@ -61,6 +61,15 @@ const INITIATOR_ROLE = 'initiator';
 
 const hasAnswered = (line: CallRosterLine): boolean => line.answeredAt instanceof Date;
 
+/**
+ * UNE ligne a pris part : celle de l'initiateur, ou une ligne répondue. Les
+ * replis qui portent sur l'appel entier (duo, appel non suivi) restent à
+ * `answeredCallRoster`. Lue seule, elle juge aussi un appel VIVANT : un membre
+ * de groupe dont l'appareil sonne encore tient une ligne vivante dans un appel
+ * déjà `active`, et n'est jamais dit « en reconnexion » (#26036).
+ */
+export const tookPart = (line: CallRosterLine): boolean => hasAnswered(line) || line.role === INITIATOR_ROLE;
+
 export const isDuoCall = (call: DuoShape): boolean =>
   call.conversation?.type === 'direct' && (call.invitedUserIds ?? []).length === 0;
 
@@ -70,7 +79,7 @@ export function answeredCallRoster<T extends CallRosterLine>(
 ): ReadonlyArray<T> {
   if (!(call.answeredAt instanceof Date)) return [];
   if (call.duo || !call.tracksAnswers) return lines;
-  return lines.filter((line) => hasAnswered(line) || line.role === INITIATOR_ROLE);
+  return lines.filter(tookPart);
 }
 
 /** Ce qui manque aux marques d'un appel suivi et décroché — une écriture perdue, un chemin de réponse oublié, une ligne d'avant le champ. */

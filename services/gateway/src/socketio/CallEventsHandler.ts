@@ -3993,7 +3993,7 @@ export class CallEventsHandler {
               ? DISCONNECT_GRACE_MS
               : CallEventsHandler.PRE_ANSWER_GRACE_MS
           );
-          if (isAnswered) this.peerReconnection.socketDropped(io, { callId, participantId: participation.participantId, userId });
+          if (isAnswered) this.peerReconnection.socketDropped(io, { callId, participantId: participation.participantId, userId }, participation);
         }
       } catch (error) {
         logger.error('❌ Socket: Error handling disconnect for calls', error);
