@@ -28,6 +28,9 @@ public enum LoginOutcome: Equatable, Sendable {
     case authenticated
     case twoFactorRequired
     case verificationRequired(PendingEmailVerification)
+    /// Le compte est verrouillé ou n'a pas de mot de passe (#25978, #25979) :
+    /// l'écran compose son propre texte, `errorMessage` reste vide.
+    case refused(LoginRefusal)
     case failed
 }
 

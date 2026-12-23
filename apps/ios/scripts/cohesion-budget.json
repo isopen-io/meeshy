@@ -275,7 +275,7 @@
     "Meeshy::StoryViewerView": 2003,
     "Meeshy::UniversalComposerBar": 1929,
     "Meeshy::View": 1629,
-    "MeeshySDK::AuthManager": 1879,
+    "MeeshySDK::AuthManager": 1878,
     "MeeshySDK::ConversationSyncEngine": 2848,
     "MeeshySDK::MessagePersistenceActor": 2281,
     "MeeshySDK::MessageSocketManager": 1868,

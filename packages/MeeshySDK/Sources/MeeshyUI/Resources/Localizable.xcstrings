@@ -13864,6 +13864,100 @@
         }
       }
     },
+    "auth.login.error.lockedUntil": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هذا الحساب مقفل مؤقتًا. أعد المحاولة بعد %@."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Konto ist vorübergehend gesperrt. Versuche es ab %@ erneut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This account is temporarily locked. Try again after %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta cuenta está bloqueada temporalmente. Vuelve a intentarlo a partir de %@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce compte est temporairement verrouillé. Réessayez à partir de %@."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questo account è temporaneamente bloccato. Riprova dopo %@."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta conta está temporariamente bloqueada. Tente novamente a partir de %@."
+          }
+        }
+      }
+    },
+    "auth.login.error.passwordNotSet": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا توجد كلمة مرور لهذا الحساب بعد. أدخل بريدك الإلكتروني لتلقي رابط تسجيل الدخول."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Konto hat noch kein Passwort. Gib deine E-Mail-Adresse ein, um einen Anmeldelink zu erhalten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This account doesn’t have a password yet. Enter your email to get a sign-in link."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta cuenta aún no tiene contraseña. Introduce tu correo para recibir un enlace de acceso."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce compte n’a pas encore de mot de passe. Saisissez votre e-mail pour recevoir un lien de connexion."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questo account non ha ancora una password. Inserisci la tua e-mail per ricevere un link di accesso."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta conta ainda não tem senha. Digite seu e-mail para receber um link de acesso."
+          }
+        }
+      }
+    },
     "auth.forgotPassword.error.offline": {
       "extractionState": "manual",
       "localizations": {
