@@ -117,7 +117,7 @@ final class ImagerAccessTests: XCTestCase {
         let message = MeeshyMessage(id: "m1", conversationId: "c1", senderId: "u-giulia", content: "Ciao a tutti", originalLanguage: "it", senderName: "Giulia", senderUsername: "giulia.r")
         let request = try XCTUnwrap(MessageCardExportMenu.request(
             message: message, translations: [], servedText: "Salut tout le monde", viewer: viewer(), handle: "moi",
-            quotedMessage: nil, conversationTitle: nil, accentColor: "#6366F1", quick: false
+            quotedMessage: nil, conversationTitle: nil, accentColor: "#6366F1", quick: false, isEndToEndEncrypted: false
         ))
         let vedette = MessageCardTemplates.featured[3]
         let input = ComposerCardSeed(request: request, template: vedette).input(media: [])
@@ -129,7 +129,7 @@ final class ImagerAccessTests: XCTestCase {
         let message = MeeshyMessage(id: "m1", conversationId: "c1", senderId: "u-giulia", content: "On se voit demain ?", originalLanguage: "fr", senderName: "Giulia", senderUsername: "giulia.r")
         let request = try XCTUnwrap(MessageCardExportMenu.request(
             message: message, translations: [], servedText: nil, viewer: viewer(), handle: "moi",
-            quotedMessage: nil, conversationTitle: nil, accentColor: "#6366F1", quick: false
+            quotedMessage: nil, conversationTitle: nil, accentColor: "#6366F1", quick: false, isEndToEndEncrypted: false
         ))
         let graine = await ComposerCardSeeding.seed(for: ComposerCardSeed(request: request))
         guard case .foregroundImage(let bitmap, let fichier, let objectId)? = graine?.payload else {
@@ -153,7 +153,7 @@ final class ImagerAccessTests: XCTestCase {
         let francais = MessageTranslation(id: "t1", messageId: "m1", sourceLanguage: "it", targetLanguage: "FR", translatedContent: "Salut tout le monde", translationModel: nil, confidenceScore: nil)
         let request = try XCTUnwrap(MessageCardExportMenu.request(
             message: message, translations: [francais], servedText: "Salut tout le monde", viewer: viewer(), handle: "moi",
-            quotedMessage: nil, conversationTitle: "Pizza Night 🍕", accentColor: "#6366F1", quick: false
+            quotedMessage: nil, conversationTitle: "Pizza Night 🍕", accentColor: "#6366F1", quick: false, isEndToEndEncrypted: false
         ))
         XCTAssertEqual(request.subject.reply.text, "Salut tout le monde")
         XCTAssertEqual(request.languages.first, "it")
@@ -176,7 +176,7 @@ final class ImagerAccessTests: XCTestCase {
                                     attachments: [voice], senderName: "Awa")
         let request = try XCTUnwrap(MessageCardExportMenu.request(
             message: message, translations: [], servedText: nil, viewer: viewer(), handle: "moi",
-            quotedMessage: nil, conversationTitle: nil, accentColor: "#6366F1", quick: false,
+            quotedMessage: nil, conversationTitle: nil, accentColor: "#6366F1", quick: false, isEndToEndEncrypted: false,
             audioPrism: ["en", "fr"]
         ))
         XCTAssertEqual(request.subject.media.first?.fileURL, "https://x/en.m4a", "le Prisme du lecteur sert la piste anglaise")
@@ -186,7 +186,7 @@ final class ImagerAccessTests: XCTestCase {
 
         let flipped = try XCTUnwrap(MessageCardExportMenu.request(
             message: message, translations: [], servedText: nil, viewer: viewer(), handle: nil,
-            quotedMessage: nil, conversationTitle: nil, accentColor: "#6366F1", quick: false,
+            quotedMessage: nil, conversationTitle: nil, accentColor: "#6366F1", quick: false, isEndToEndEncrypted: false,
             audioPrism: ["en", "fr"], audioOverride: "fr"
         ))
         XCTAssertEqual(flipped.subject.media.first?.fileURL, "https://x/fr.m4a", "la bascule du drapeau vers l'original est respectée")
@@ -222,7 +222,7 @@ final class ImagerAccessTests: XCTestCase {
     func test_message_aTextReplyToAVoice_theCardAndTheVideoCarryTheServedTrack() throws {
         let request = try XCTUnwrap(MessageCardExportMenu.request(
             message: textReplyToAVoice(), translations: [], servedText: nil, viewer: viewer(), handle: "moi",
-            quotedMessage: quotedVoiceMessage(), conversationTitle: nil, accentColor: "#6366F1", quick: false,
+            quotedMessage: quotedVoiceMessage(), conversationTitle: nil, accentColor: "#6366F1", quick: false, isEndToEndEncrypted: false,
             audioPrism: ["en", "fr"]
         ))
         let sound = try XCTUnwrap(request.subject.media.first { $0.media.kind == .audio })
@@ -239,7 +239,7 @@ final class ImagerAccessTests: XCTestCase {
 
         let flipped = try XCTUnwrap(MessageCardExportMenu.request(
             message: textReplyToAVoice(), translations: [], servedText: nil, viewer: viewer(), handle: "moi",
-            quotedMessage: quotedVoiceMessage(), conversationTitle: nil, accentColor: "#6366F1", quick: false,
+            quotedMessage: quotedVoiceMessage(), conversationTitle: nil, accentColor: "#6366F1", quick: false, isEndToEndEncrypted: false,
             audioPrism: ["en", "fr"], quotedAudioOverride: "fr"
         ))
         XCTAssertEqual(flipped.subject.media.first?.fileURL, "https://x/q-fr.m4a", "la bascule du drapeau du vocal cité est respectée")
@@ -248,7 +248,7 @@ final class ImagerAccessTests: XCTestCase {
     func test_message_aTextReplyToAVoiceOutOfTheWindow_servesTheTrackTheQuoteCarries() throws {
         let request = try XCTUnwrap(MessageCardExportMenu.request(
             message: textReplyToAVoice(), translations: [], servedText: nil, viewer: viewer(), handle: "moi",
-            quotedMessage: nil, conversationTitle: nil, accentColor: "#6366F1", quick: false,
+            quotedMessage: nil, conversationTitle: nil, accentColor: "#6366F1", quick: false, isEndToEndEncrypted: false,
             audioPrism: ["en", "fr"]
         ))
         XCTAssertEqual(request.subject.media.first?.fileURL, "https://x/q-en.m4a")
@@ -259,7 +259,7 @@ final class ImagerAccessTests: XCTestCase {
         let vide = MeeshyMessage(id: "m2", conversationId: "c1", senderId: "u-x", content: "", originalLanguage: "fr")
         XCTAssertNil(MessageCardExportMenu.request(
             message: vide, translations: [], servedText: nil, viewer: viewer(), handle: nil,
-            quotedMessage: nil, conversationTitle: nil, accentColor: "#6366F1", quick: false
+            quotedMessage: nil, conversationTitle: nil, accentColor: "#6366F1", quick: false, isEndToEndEncrypted: false
         ))
     }
 

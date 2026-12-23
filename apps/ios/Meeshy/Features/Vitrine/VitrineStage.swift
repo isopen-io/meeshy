@@ -201,6 +201,7 @@ enum VitrineStage {
                   conversationTitle: conversation.title,
                   accentColor: conversation.accentColor,
                   quick: false,
+                  isEndToEndEncrypted: MessageCardExportMenu.isEndToEndEncrypted(vue),
                   audioPrism: vue.preferredLanguages,
                   audioOverride: vue.bubbleLanguageSelections[messageId]?.activeDisplayLangCode
               ) else {

@@ -14,7 +14,7 @@ public enum ImagerSection: String, CaseIterable, Codable, Sendable {
 
 public enum ImagerFacet: String, CaseIterable, Codable, Sendable {
     case models, palette, backdrop, typeface, connector, decor
-    case compose, parts, names, signature, language
+    case compose, kind, parts, names, quotedName, signature, language
     case mediaPlace, arrangement, pick, framing, sound, clip
     case linkForm, linkPlace
     case aspect, header, tilt, scroll
@@ -24,7 +24,7 @@ public enum ImagerFacet: String, CaseIterable, Codable, Sendable {
     public var section: ImagerSection {
         switch self {
         case .models, .palette, .backdrop, .typeface, .connector, .decor: return .style
-        case .compose, .parts, .names, .signature, .language: return .content
+        case .compose, .kind, .parts, .names, .quotedName, .signature, .language: return .content
         case .mediaPlace, .arrangement, .pick, .framing, .sound, .clip: return .media
         case .linkForm, .linkPlace: return .link
         case .aspect, .header, .tilt, .scroll: return .format
@@ -34,11 +34,12 @@ public enum ImagerFacet: String, CaseIterable, Codable, Sendable {
     public func isOffered(for facts: ImagerFacts) -> Bool {
         switch self {
         case .models, .palette, .backdrop, .typeface, .decor, .parts, .names, .aspect, .tilt: return true
-        case .connector: return facts.quote
+        case .connector, .quotedName: return facts.quote
         case .compose: return facts.composes
+        case .kind: return facts.publication
         case .signature: return facts.names
         case .language: return facts.languages > 1
-        case .mediaPlace: return facts.visuals > 0
+        case .mediaPlace: return facts.visuals + facts.audio > 0
         case .arrangement: return facts.visuals > 1 && facts.mediaPlace != .backdrop
         case .pick: return facts.visuals + facts.withdrawn > 1
         case .framing: return facts.framable > 0
@@ -66,6 +67,8 @@ public enum ImagerFacet: String, CaseIterable, Codable, Sendable {
 
 public struct ImagerFacts: Equatable, Sendable {
     public var composes: Bool
+    /// La carte montre une publication ou un commentaire : elle a un type à dire.
+    public var publication: Bool
     public var quote: Bool
     /// Un titre ou une date est peint.
     public var header: Bool
@@ -87,13 +90,14 @@ public struct ImagerFacts: Equatable, Sendable {
     public var arrangement: MessageCardMediaArrangement
     public var linkForm: ImagerLinkForm
 
-    public init(composes: Bool = false, quote: Bool = false, header: Bool = false, names: Bool = true,
+    public init(composes: Bool = false, publication: Bool = false, quote: Bool = false, header: Bool = false, names: Bool = true,
                 visuals: Int = 0, withdrawn: Int = 0, framable: Int = 0, audio: Int = 0, languages: Int = 1,
                 moving: Bool = false, scrolls: Bool = false, link: Bool = false,
                 mediaPlace: MessageCardMediaLayout = .above,
                 arrangement: MessageCardMediaArrangement = .single,
                 linkForm: ImagerLinkForm = .default) {
         self.composes = composes
+        self.publication = publication
         self.quote = quote
         self.header = header
         self.names = names
@@ -132,7 +136,7 @@ public struct ImagerSectionOffer: Equatable, Sendable {
 /// Les parties de la carte qu'un toucher désigne. `connector` est la liaison
 /// entre la citation et la réponse ; `link`, l'adresse peinte à part.
 public enum ImagerTouch: String, CaseIterable, Sendable {
-    case background, header, quote, connector, reply, replies, media, transcript, link
+    case background, header, quote, connector, reply, replies, media, transcript, link, kind, author, quotedAuthor
 
     func wanted(_ facts: ImagerFacts) -> ImagerFacet {
         switch self {
@@ -143,6 +147,9 @@ public enum ImagerTouch: String, CaseIterable, Sendable {
         case .media: return facts.framable > 0 ? .framing : facts.visuals > 0 ? .mediaPlace : .sound
         case .transcript: return .sound
         case .link: return .linkForm
+        case .kind: return .kind
+        case .author: return .names
+        case .quotedAuthor: return .quotedName
         }
     }
 }

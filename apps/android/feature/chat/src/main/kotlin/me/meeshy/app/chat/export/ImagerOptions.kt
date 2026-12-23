@@ -15,10 +15,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import me.meeshy.feature.chat.R
+import me.meeshy.sdk.model.imagine.CardKindBadge
 import me.meeshy.sdk.model.imagine.CardLinkPlace
 import me.meeshy.sdk.model.imagine.CardMediaArrangement
 import me.meeshy.sdk.model.imagine.CardMediaPlace
 import me.meeshy.sdk.model.imagine.ImagerFacet
+import me.meeshy.sdk.model.imagine.ImagerIdentity
 import me.meeshy.sdk.model.imagine.ImagerParts
 import me.meeshy.ui.component.MeeshyInfoNote
 import me.meeshy.ui.component.MeeshyInfoNoteButton
@@ -40,7 +42,7 @@ import me.meeshy.ui.theme.MeeshyTheme
  * s'offre se décide dans `ImagerFacets` ; ici se dessine la facette ouverte, et ne s'écrit que ce qui change la carte montrée.
  */
 @Composable
-internal fun ImagerOptions(facet: ImagerFacet, state: CardExportState, card: ImagerCard, modelThumbs: CardModelThumbSource) {
+internal fun ImagerOptions(facet: ImagerFacet, state: CardExportState, card: ImagerCard, modelThumbs: CardModelThumbSource, preview: CardPreviewPlayer) {
     val format = state.format
     val label = CardLabels.facet(facet)
     when (facet) {
@@ -50,14 +52,18 @@ internal fun ImagerOptions(facet: ImagerFacet, state: CardExportState, card: Ima
         ImagerFacet.TYPEFACE -> TypefaceOptions(state)
         ImagerFacet.CONNECTOR -> ConnectorOptions(state)
         ImagerFacet.DECOR -> DecorOptions(state, label)
+        ImagerFacet.KIND -> ImagerStrip(
+            oneOf(label, CardKindBadge.entries, format.kindBadge, { CardLabels.kindBadge(it) }) { state.format = format.copy(kindBadge = it) },
+        )
         ImagerFacet.PARTS -> PartOptions(state, card, label)
-        ImagerFacet.NAMES -> ImagerStrip(toggles(state, format.nameToggles(card.subject.quoted != null, card.subject.hasHandles), label))
+        ImagerFacet.NAMES -> IdentityOptions(state, card, label, quoted = false)
+        ImagerFacet.QUOTED_NAME -> IdentityOptions(state, card, label, quoted = true)
         ImagerFacet.SIGNATURE -> ImagerStrip(
             oneOf(label, CardAuthorPlacement.entries, format.authorPlacement, { CardLabels.placement(it) }) { state.format = format.copy(authorPlacement = it) },
         )
         ImagerFacet.LANGUAGE -> LanguageOptions(state, label)
         ImagerFacet.MEDIA_PLACE -> ImagerStrip(
-            oneOf(label, CardMediaPlace.entries, format.mediaPlace, { CardLabels.mediaPlace(it) }) { state.format = format.copy(mediaPlace = it) },
+            oneOf(label, placesOf(card), placeShown(card, format.mediaPlace), { CardLabels.mediaPlace(it) }) { state.format = format.copy(mediaPlace = it) },
         )
         ImagerFacet.ARRANGEMENT -> ImagerStrip(
             oneOf(label, CardMediaArrangement.entries, format.mediaArrangement, { CardLabels.arrangement(it) }) { state.format = format.copy(mediaArrangement = it) },
@@ -76,18 +82,37 @@ internal fun ImagerOptions(facet: ImagerFacet, state: CardExportState, card: Ima
         )
         ImagerFacet.TILT -> ImagerStrip(oneOf(label, CardTilt.entries, format.tilt, { CardLabels.tilt(it) }) { state.format = format.copy(tilt = it) })
         ImagerFacet.SCROLL -> ScrollOptions(state)
-        // La carte d'un commentaire arrive composée, et aucune sortie Android ne joue un média : la loi ne les offre pas ici.
-        ImagerFacet.COMPOSE, ImagerFacet.SOUND, ImagerFacet.CLIP -> Unit
+        ImagerFacet.SOUND -> SoundOptions(state, card, label)
+        ImagerFacet.CLIP -> ClipOptions(state, card, preview)
+        // La carte d'un commentaire arrive composée : la loi n'offre pas de la recomposer ici.
+        ImagerFacet.COMPOSE -> Unit
     }
+}
+
+/** Un son seul n'a pas de colonne : au-dessus, en dessous ou en fond. */
+private fun placesOf(card: ImagerCard): List<CardMediaPlace> =
+    if (card.subject.media.isEmpty()) CardMediaPlace.entries.filterNot { it.isBeside } else CardMediaPlace.entries
+
+private fun placeShown(card: ImagerCard, place: CardMediaPlace): CardMediaPlace = if (place in placesOf(card)) place else CardMediaPlace.ABOVE
+
+/** Comment se nomme l'auteur de ce bloc ; avec lui, « Auteur du média » quand la carte en connaît un. */
+@Composable
+private fun IdentityOptions(state: CardExportState, card: ImagerCard, label: String, quoted: Boolean) {
+    val format = state.format
+    val offered = ImagerIdentity.offered(card.subject.handleOf(quoted))
+    ImagerStrip(
+        oneOf(label, offered, format.identityOf(quoted), { CardLabels.identity(it) }) { state.format = format.withIdentity(quoted, it) },
+        toggles(state, if (quoted) emptyList() else format.nameToggles(card.subject.hasMediaAuthors), label),
+    )
 }
 
 /** Un choix parmi plusieurs : une puce par valeur, la courante allumée. */
 @Composable
-private fun <T> oneOf(label: String, values: List<T>, current: T, name: @Composable (T) -> String, onPick: (T) -> Unit): ChipGroup<T> =
+internal fun <T> oneOf(label: String, values: List<T>, current: T, name: @Composable (T) -> String, onPick: (T) -> Unit): ChipGroup<T> =
     ChipGroup(label, values.map { MeeshyChip(it, name(it)) }, setOf(current), onTap = onPick)
 
 @Composable
-private fun toggles(state: CardExportState, offered: List<CardToggle>, label: String): ChipGroup<CardToggle> = ChipGroup(
+internal fun toggles(state: CardExportState, offered: List<CardToggle>, label: String): ChipGroup<CardToggle> = ChipGroup(
     label = label,
     chips = offered.map { MeeshyChip(it, CardLabels.toggle(it)) },
     selection = offered.filter { state.format[it] }.toSet(),

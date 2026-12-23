@@ -133,11 +133,7 @@ class AndroidCallRecordingConsentPoster @Inject constructor(
     override fun post(recordingId: String, requesterName: String, kind: CallRecordingKind) {
         if (!mayNotify()) return
         ensureChannel()
-        val who = requesterName.ifBlank { context.getString(R.string.call_recording_someone) }
-        val body = context.getString(
-            if (kind == CallRecordingKind.VIDEO) R.string.call_recording_ask_video else R.string.call_recording_ask,
-            who,
-        )
+        val body = context.callRecordingWords(requesterName, kind).ask
         val notification = NotificationCompat.Builder(context, CallRecordingConsentNotification.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.sym_action_call)
             .setContentTitle(context.getString(R.string.call_recording_start))

@@ -31,7 +31,9 @@ enum ImagerWords {
         case .decor: return text("export.card.facet.decor", "Décor")
         case .compose: return text("export.card.facet.compose", "Composition")
         case .parts: return text("export.card.facet.parts", "Éléments")
-        case .names: return text("export.card.facet.names", "Noms")
+        case .names: return text("export.card.facet.names", "Auteur")
+        case .kind: return text("export.card.facet.kind", "Type")
+        case .quotedName: return text("export.card.facet.quotedName", "Auteur cité")
         case .signature: return text("export.card.facet.signature", "Signature")
         case .language: return text("export.card.facet.language", "Langue")
         case .mediaPlace, .linkPlace: return text("export.card.facet.place", "Place")
@@ -59,11 +61,45 @@ enum ImagerWords {
 
     static func linkForm(_ form: ImagerLinkForm) -> String {
         switch form {
+        case .content: return text("export.card.linkForm.content", "Contenu")
         case .text: return text("export.card.linkForm.text", "Dans le texte")
         case .chip: return text("export.card.linkForm.chip", "Pastille")
         case .card: return text("export.card.linkForm.card", "Carte")
         case .banner: return text("export.card.linkForm.banner", "Bannière")
         case .backdrop: return text("export.card.linkForm.backdrop", "En fond")
+        }
+    }
+
+    /// Comment un bloc nomme son auteur, ou le tait (#26087).
+    static func identity(_ identity: ImagerIdentity) -> String {
+        switch identity {
+        case .name: return text("export.card.identity.name", "Nom")
+        case .handle: return text("export.card.identity.handle", "Pseudo")
+        case .anonymous: return text("export.card.anonymous", "Anonyme")
+        case .blur: return text("export.card.identity.blur", "Flouté")
+        case .strike: return text("export.card.identity.strike", "Barré")
+        case .particles: return text("export.card.identity.particles", "Particules")
+        case .hidden: return text("export.card.identity.hidden", "Sans auteur")
+        }
+    }
+
+    static func kindBadge(_ badge: ImagerKindBadge) -> String {
+        switch badge {
+        case .none: return text("export.card.badge.none", "Aucun")
+        case .label: return text("export.card.badge.label", "Mot")
+        case .icon: return text("export.card.badge.icon", "Icône")
+        case .full: return text("export.card.badge.full", "Icône et mot")
+        }
+    }
+
+    /// Le type du contenu, dans les mots de la carte de contenu.
+    static func kind(_ kind: ImagerKind) -> String {
+        switch kind {
+        case .post: return ContentLinkCardCopy.kind(.post)
+        case .reel: return ContentLinkCardCopy.kind(.reel)
+        case .story: return ContentLinkCardCopy.kind(.story)
+        case .mood: return ContentLinkCardCopy.kind(.status)
+        case .comment: return text("export.card.kind.comment", "Commentaire")
         }
     }
 
@@ -98,6 +134,7 @@ enum ImagerSymbols {
 
     static func linkForm(_ form: ImagerLinkForm) -> String {
         switch form {
+        case .content: return "rectangle.portrait.on.rectangle.portrait"
         case .text: return "text.alignleft"
         case .chip: return "capsule"
         case .card: return "rectangle.lefthalf.inset.filled"

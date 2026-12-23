@@ -15,13 +15,15 @@ export type ImagerSection = 'style' | 'content' | 'media' | 'link' | 'format';
 
 export type ImagerFacet =
   | 'models' | 'palette' | 'backdrop' | 'typeface' | 'connector' | 'decor'
-  | 'compose' | 'parts' | 'names' | 'signature' | 'language'
+  | 'compose' | 'kind' | 'parts' | 'names' | 'quotedName' | 'signature' | 'language'
   | 'mediaPlace' | 'arrangement' | 'pick' | 'framing' | 'sound' | 'clip'
   | 'linkForm' | 'linkPlace'
   | 'aspect' | 'header' | 'tilt' | 'scroll';
 
 export type ImagerFacts = {
   readonly composes: boolean;
+  /** La carte montre une publication ou un commentaire : elle a un type à dire. */
+  readonly publication: boolean;
   readonly quote: boolean;
   /** Un titre ou une date est peint. */
   readonly header: boolean;
@@ -58,11 +60,13 @@ const RULES: readonly Rule[] = [
   { section: 'style', facet: 'connector', offered: (facts) => facts.quote },
   { section: 'style', facet: 'decor', offered: always },
   { section: 'content', facet: 'compose', offered: (facts) => facts.composes },
+  { section: 'content', facet: 'kind', offered: (facts) => facts.publication },
   { section: 'content', facet: 'parts', offered: always },
   { section: 'content', facet: 'names', offered: always },
+  { section: 'content', facet: 'quotedName', offered: (facts) => facts.quote },
   { section: 'content', facet: 'signature', offered: (facts) => facts.names },
   { section: 'content', facet: 'language', offered: (facts) => facts.languages > 1 },
-  { section: 'media', facet: 'mediaPlace', offered: (facts) => facts.visuals > 0 },
+  { section: 'media', facet: 'mediaPlace', offered: (facts) => facts.visuals + facts.audio > 0 },
   { section: 'media', facet: 'arrangement', offered: (facts) => facts.visuals > 1 && facts.mediaPlace !== 'backdrop' },
   { section: 'media', facet: 'pick', offered: (facts) => facts.visuals + facts.withdrawn > 1 },
   { section: 'media', facet: 'framing', offered: (facts) => facts.framable > 0 },
@@ -97,7 +101,7 @@ export function settledFacet(current: ImagerFacet, facts: ImagerFacts): ImagerFa
 }
 
 /** Les parties de la carte qu'un toucher désigne. */
-export type ImagerTouch = 'background' | 'header' | 'quote' | 'connector' | 'reply' | 'replies' | 'media' | 'transcript' | 'link';
+export type ImagerTouch = 'background' | 'header' | 'quote' | 'connector' | 'reply' | 'replies' | 'media' | 'transcript' | 'link' | 'kind' | 'author' | 'quotedAuthor';
 
 const wantedBy = (part: ImagerTouch, facts: ImagerFacts): ImagerFacet => {
   switch (part) {
@@ -117,6 +121,12 @@ const wantedBy = (part: ImagerTouch, facts: ImagerFacts): ImagerFacet => {
       return 'sound';
     case 'link':
       return 'linkForm';
+    case 'kind':
+      return 'kind';
+    case 'author':
+      return 'names';
+    case 'quotedAuthor':
+      return 'quotedName';
   }
 };
 

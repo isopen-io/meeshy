@@ -26,12 +26,14 @@ enum MessageCardTrayOffer {
 
     /// La place des noms ne se règle que si une ligne de nom (ou d'heure) est peinte.
     static func placements(_ format: MessageCardFormat) -> [MessageCardAuthorPlacement] {
-        format.showAuthors || format.showTimes ? MessageCardAuthorPlacement.allCases : []
+        format.replyIdentity != .hidden || format.quotedIdentity != .hidden || format.showTimes ? MessageCardAuthorPlacement.allCases : []
     }
 
-    /// OÙ se posent les médias : au-dessus, en dessous, à gauche, à droite, en fond — rien sans image.
+    /// OÙ se posent les médias : au-dessus, en dessous, à gauche, à droite, en fond —
+    /// un son seul n'a pas de côté (#26087).
     static func mediaLayouts(_ kinds: [MessageCardMediaKind]) -> [MessageCardMediaLayout] {
-        kinds.contains(where: \.isVisual) ? MessageCardMediaLayout.allCases : []
+        if kinds.contains(where: \.isVisual) { return MessageCardMediaLayout.allCases }
+        return kinds.contains(.audio) ? [.above, .below, .backdrop] : []
     }
 
     /// COMMENT ils s'agencent : dès deux visuels, et jamais en fond — le fond n'en montre qu'un (#9235).
@@ -68,68 +70,6 @@ enum MessageCardTrayOffer {
     /// ne se choisit que pour une transcription montrée.
     static func transcriptTypefaces(_ format: MessageCardFormat, media: [MessageCardMedia]) -> [MessageCardTypefaceID] {
         offersTranscript(media) && format.disposition.showsTranscript ? MessageCardTypefaceID.allCases : []
-    }
-
-    /// Les durées d'une VIDÉO tirée d'un son — celles que le son offre ; rien
-    /// pour une image fixe, rien quand une vidéo jointe fixe elle-même la durée,
-    /// rien au-delà d'une minute : les quarts les remplacent (#14332).
-    static func clipLengths(output: MessageCardOutput, media: [MessageCardMedia]) -> [MessageCardClipLength] {
-        guard output == .video, !media.contains(where: { $0.kind == .video }), let sound = sound(media),
-              clipQuarters(output: output, media: media).isEmpty else { return [] }
-        return MessageCardClipLength.offered(forSoundDuration: sound.duration)
-    }
-
-    /// Au-delà d'une minute, la vidéo rend 1/4 · 2/4 · 3/4 · 4/4 de son média
-    /// depuis le début, comme la vue Imager d'une œuvre (#14332, #13871).
-    static func clipQuarters(output: MessageCardOutput, media: [MessageCardMedia]) -> [ImagerLengthChoice] {
-        MessageCardMotionPlan.quarters(output, media: media)
-    }
-
-    /// Le passage à exporter se choisit quand la carte s'anime et que son média
-    /// dure PLUS que l'extrait — sinon il part en entier, sans rien à choisir ;
-    /// une part en quarts part du début, sans passage à glisser.
-    static func excerpt(plan: MessageCardMotionPlan?, media: [MessageCardMedia]) -> MessageCardExcerpt? {
-        guard let plan, clipQuarters(output: plan.output, media: media).isEmpty,
-              let source = media.first(where: { $0.kind == .video }) ?? sound(media),
-              let total = source.duration, total > plan.duration + 0.25 else { return nil }
-        return MessageCardExcerpt(total: total, window: plan.clip, sound: source.kind == .audio ? source : nil)
-    }
-}
-
-/// Le passage d'un son ou d'une vidéo que la carte animée emporte — ce que la bande d'extrait montre.
-struct MessageCardExcerpt: Equatable {
-    let total: Double
-    let window: MessageCardClip
-    /// Le son dont la bande montre l'onde — `nil` pour une vidéo, qui montre une règle.
-    let sound: MessageCardMedia?
-
-    /// Les hauteurs de la bande : l'onde du son entier (la même que la carte
-    /// tant qu'il n'a pas été lu), une règle égale pour une vidéo.
-    func levels(_ count: Int) -> [Double] {
-        guard let sound else { return Array(repeating: 0.3, count: count) }
-        return sound.samples.isEmpty
-            ? MessageCardMedia.syntheticSamples(seed: sound.id, count: count)
-            : MessageCardMedia.resample(sound.samples, count: count)
-    }
-}
-
-/// Ce qu'une facette règle dans la vidéo d'un son ou d'une autre vidéo (#25966).
-struct ImagerClipOffer: Equatable {
-    let quarters: [ImagerLengthChoice]
-    let lengths: [MessageCardClipLength]
-    let excerpt: MessageCardExcerpt?
-    let soundDuration: Double?
-
-    static let none = ImagerClipOffer(quarters: [], lengths: [], excerpt: nil, soundDuration: nil)
-
-    /// « Extrait » n'a d'effet que s'il reste une durée ou un passage à choisir.
-    var isEmpty: Bool { quarters.isEmpty && lengths.isEmpty && excerpt == nil }
-
-    static func of(output: MessageCardOutput, media: [MessageCardMedia], plan: MessageCardMotionPlan?) -> ImagerClipOffer {
-        ImagerClipOffer(quarters: MessageCardTrayOffer.clipQuarters(output: output, media: media),
-                        lengths: MessageCardTrayOffer.clipLengths(output: output, media: media),
-                        excerpt: MessageCardTrayOffer.excerpt(plan: plan, media: media),
-                        soundDuration: MessageCardTrayOffer.sound(media)?.duration)
     }
 }
 
@@ -225,47 +165,38 @@ extension MessageCardExportTray {
         .accessibilityLabel(MessageCardExportText.text("export.card.media.transcriptFont", "Police de la transcription"))
     }
 
-    /// Au-delà d'une minute, la part rendue depuis le début (#14332) ; sinon la
-    /// durée, et le passage qu'on glisse sur l'onde. Le passage reste HORS du
-    /// défilement : deux glissements horizontaux se voleraient le doigt.
-    @ViewBuilder
+    /// Écouter et tirer les bords d'abord, puis les durées, « Tout » en tête. La
+    /// bande reste HORS du défilement : deux glissements horizontaux se
+    /// voleraient le doigt.
     var clipRow: some View {
-        if !clip.quarters.isEmpty {
-            row {
-                ForEach(clip.quarters, id: \.quarter) { choice in
-                    pill(ImagerLengthLabel.label(for: choice), selected: choice.quarter == clipQuarter) {
-                        clipQuarter = choice.quarter
-                    }
+        VStack(spacing: MeeshySpacing.xs) {
+            HStack(alignment: .top, spacing: MeeshySpacing.md) {
+                ImagerListenButton(player: clipPlayer, isEnabled: !clipLoading, listen: onListen)
+                if let law = clip.law, let total = clip.total {
+                    MessageCardExcerptStrip(clip: clip, law: law, total: total,
+                                            onSlide: { clipChoice.slide(to: $0) }, onTrim: { clipChoice.trim(to: $0) })
+                } else if clipLoading {
+                    ProgressView().frame(minHeight: MeeshyControlSize.tapTarget)
                 }
             }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(String(localized: "export.imager.length.title", defaultValue: "Quelle durée imager ?", bundle: .main))
-        } else {
-            HStack(spacing: 0) {
-                if !clip.lengths.isEmpty {
-                    clipLengths.frame(maxWidth: clip.excerpt == nil ? .infinity : Self.clipLengthsWidth)
-                }
-                if let excerpt = clip.excerpt {
-                    MessageCardExcerptStrip(excerpt: excerpt, onMove: onExcerptStart)
-                        .padding(.horizontal, MeeshySpacing.lg)
-                }
-            }
+            .padding(.horizontal, MeeshySpacing.lg)
+            if clip.lengths.count > 1 { clipLengths }
         }
     }
 
-    private static let clipLengthsWidth: CGFloat = 168
-
     private var clipLengths: some View {
-        let selected = format.disposition.clipLength.selected(among: clip.lengths, soundDuration: clip.soundDuration)
-        return row {
+        row {
             ForEach(clip.lengths, id: \.self) { length in
-                pill(MessageCardExportText.clipLabel(length), selected: length == selected) {
-                    format.disposition.clipLength = length
+                pill(clip.label(length), selected: length == clip.length) {
+                    clipChoice.pickLength(from: clip.window)
+                    format.disposition.clip = length
                 }
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(MessageCardExportText.text("export.card.clip.label", "Durée de la vidéo"))
+        .accessibilityLabel(clip.law?.isGIF == true
+            ? String(localized: "export.imager.length.title", defaultValue: "Quelle durée imager ?", bundle: .main)
+            : MessageCardExportText.text("export.card.clip.label", "Durée de la vidéo"))
     }
 
     var linkFormRow: some View {

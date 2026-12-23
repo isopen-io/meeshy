@@ -77,4 +77,19 @@ class CallPlaqueQueueTest {
         assertThat(waiting("w").autoDismissAfterMillis).isNull()
         assertThat(waiting("w").isRequest).isTrue()
     }
+
+    /**
+     * #24230 — une question qui attend DERRIÈRE la plaque montrée (une annonce qui ne part qu'une fois dessinée) se lit
+     * quand même : c'est elle qui garde la pilule et qui se montre au-dessus d'un mode, sans quoi l'annonce, jamais
+     * dessinée, ne partirait jamais et la question resterait cachée.
+     */
+    @Test
+    fun `the question waiting behind the shown plaque is found, a wait or an announcement is not one`() {
+        val behind = queue(announcement("a"), waiting("w"), request("r"))
+
+        assertThat(behind.current?.id).isEqualTo("a")
+        assertThat(behind.question?.id).isEqualTo("r")
+        assertThat(queue(announcement("a"), waiting("w")).question).isNull()
+        assertThat(CallPlaqueQueue().question).isNull()
+    }
 }

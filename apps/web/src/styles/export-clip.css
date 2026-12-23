@@ -1,0 +1,100 @@
+/* LA BANDE D'UN EXTRAIT (#26086) — deux curseurs natifs superposés sur la même
+   bande : seule leur poignée prend le doigt, la bande laisse passer. Les règles
+   WebKit et Firefox restent séparées : un sélecteur inconnu annule sa liste. */
+@layer components {
+  .export-clip {
+    position: relative;
+    flex-shrink: 0;
+    inline-size: clamp(168px, 48vw, 320px);
+    block-size: 64px;
+    margin-inline: 10px;
+    touch-action: pan-y;
+  }
+
+  .export-clip__band {
+    position: absolute;
+    inset: 0 0 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    overflow: hidden;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--color-ios-ink) 12%, transparent);
+  }
+
+  .export-clip__band > span:not(.export-clip__kept) {
+    inline-size: 3px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--color-ios-ink) 45%, transparent);
+  }
+
+  .export-clip__kept {
+    position: absolute;
+    inset-block: 0;
+    box-sizing: border-box;
+    border-block: 3px solid var(--color-ios-ink);
+    background: color-mix(in srgb, var(--color-ios-ink) 16%, transparent);
+  }
+
+  .export-clip__handle {
+    position: absolute;
+    inset: 0 -14px auto;
+    inline-size: calc(100% + 28px);
+    block-size: 44px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    appearance: none;
+    background: transparent;
+    pointer-events: none;
+  }
+
+  .export-clip__handle::-webkit-slider-runnable-track {
+    block-size: 44px;
+    background: transparent;
+  }
+
+  .export-clip__handle::-moz-range-track {
+    block-size: 44px;
+    background: transparent;
+  }
+
+  .export-clip__handle::-webkit-slider-thumb {
+    appearance: none;
+    inline-size: 28px;
+    block-size: 44px;
+    border: 0;
+    border-radius: 8px;
+    background: linear-gradient(var(--color-ios-ink), var(--color-ios-ink)) center / 6px 100% no-repeat;
+    pointer-events: auto;
+    touch-action: none;
+    cursor: ew-resize;
+  }
+
+  .export-clip__handle::-moz-range-thumb {
+    inline-size: 28px;
+    block-size: 44px;
+    border: 0;
+    border-radius: 8px;
+    background: linear-gradient(var(--color-ios-ink), var(--color-ios-ink)) center / 6px 100% no-repeat;
+    pointer-events: auto;
+    touch-action: none;
+    cursor: ew-resize;
+  }
+
+  .export-clip__handle:focus-visible {
+    outline: 2px solid var(--color-ios-ink);
+    outline-offset: 2px;
+    border-radius: 10px;
+  }
+
+  .export-clip__times {
+    position: absolute;
+    inset: auto 0 0;
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--color-ios-ink);
+  }
+}

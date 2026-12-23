@@ -313,7 +313,9 @@ describe('ROUTE_TABLE (#4278)', () => {
     // 112 : #24660 ajoute `e2ee-live-location` — le relais sans stockage des points de position scellés
     // (`POST /api/v1/e2ee/conversations/:conversationId/live-location/points`) et la sonde de capacité
     // (`GET /api/v1/e2ee/relay-features`). Aucun alias, aucune route retirée ni renommée.
-    expect(ROUTE_TABLE.length).toBe(112);
+    // 113 : #25968 ajoute `link-preview` — l'aperçu Open Graph d'un site externe
+    // (`GET /api/v1/link-preview`). Aucun alias, aucune route retirée ni renommée.
+    expect(ROUTE_TABLE.length).toBe(113);
   });
 });
 

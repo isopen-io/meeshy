@@ -167,7 +167,8 @@ const LONG_TASK_BUDGET_MS = 50;
 export async function encodeGif(
   width: number,
   height: number,
-  frames: readonly GifFrame[],
+  /** Écrites une à une : un générateur n'en garde jamais deux. */
+  frames: Iterable<GifFrame> | AsyncIterable<GifFrame>,
   { pause = yieldToMain, now = () => performance.now(), transparent = false }: GifEncodeScheduling = {},
 ): Promise<Uint8Array<ArrayBuffer>> {
   let deadline = now() + LONG_TASK_BUDGET_MS;
@@ -180,7 +181,7 @@ export async function encodeGif(
   sink.push(0x21, 0xff, 0x0b);
   sink.bytes(Array.from('NETSCAPE2.0', (c) => c.charCodeAt(0)));
   sink.push(0x03, 0x01, 0x00, 0x00, 0x00);
-  for (const frame of frames) {
+  for await (const frame of frames) {
     sink.push(0x21, 0xf9, 0x04, transparent ? 0x09 : 0x00);
     sink.word(Math.max(2, Math.round(frame.delayMs / 10)));
     sink.push(transparent ? GIF_TRANSPARENT_INDEX : 0x00, 0x00);

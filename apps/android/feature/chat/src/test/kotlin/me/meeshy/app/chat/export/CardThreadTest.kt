@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.card.PostCommentCardPart
 import me.meeshy.sdk.model.card.PostCommentCardSubject
 import me.meeshy.sdk.model.card.PostCommentCardThreadLine
+import me.meeshy.sdk.model.imagine.CardIdentity
 import org.junit.Test
 
 /**
@@ -112,19 +113,23 @@ class CardThreadTest {
         val composed = PostCommentCardSubject(
             quoted = PostCommentCardPart("Awa", "Coucher de soleil", "awa"),
             reply = PostCommentCardPart("Fil de commentaires", "Bob : Magnifique\nCleo : Tu étais où ?", null),
-            thread = listOf(PostCommentCardThreadLine("Bob : Magnifique", 0), PostCommentCardThreadLine("Cleo : Tu étais où ?", 1)),
+            thread = listOf(
+                PostCommentCardThreadLine("Magnifique", 0, "Bob", "bob"),
+                PostCommentCardThreadLine("3 réponses", 1),
+                PostCommentCardThreadLine("Tu étais où ?", 1, "Cleo", null),
+            ),
             sentAtMillis = 2_000L,
             quotedAtMillis = 1_000L,
             media = emptyList(),
         )
-        val expected = listOf(CardThreadLine("Bob : Magnifique", 0), CardThreadLine("Cleo : Tu étais où ?", 1))
         val subject = CardSubjects.of(composed)
         val input = CardInput.of(
-            subject, CardFormat.initial.copy(useHandles = true), handle = "moi", conversationTitle = null, anonymousLabel = "Anonyme",
+            subject, CardFormat.initial.copy(replyIdentity = CardIdentity.HANDLE, quotedIdentity = CardIdentity.HANDLE), handle = "moi", conversationTitle = null, anonymousLabel = "Anonyme",
             formatDate = { "D" },
         )
 
-        assertThat(subject.reply.thread).isEqualTo(expected)
-        assertThat(input.reply.thread).isEqualTo(expected)
+        assertThat(subject.reply.thread.map { it.text to it.level }).containsExactly("Bob : Magnifique" to 0, "3 réponses" to 1, "Cleo : Tu étais où ?" to 1).inOrder()
+        assertThat(subject.reply.thread.map { it.quoted }).containsExactly(true, true, false).inOrder()
+        assertThat(input.reply.thread.map { it.text }).containsExactly("@bob : Magnifique", "3 réponses", "Cleo : Tu étais où ?").inOrder()
     }
 }

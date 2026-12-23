@@ -23,7 +23,7 @@ import me.meeshy.sdk.model.imagine.CardPixels
 /** La peinture d'une tuile de média : l'image sous son cadrage, ou l'attente ; le triangle d'une vidéo ; « +n » des visuels cachés. */
 internal object CardPicturePainter {
 
-    fun paint(canvas: Canvas, op: CardOp.Picture, bitmap: Bitmap?, palette: CardPalette, fonts: CardRenderer.Fonts) {
+    fun paint(canvas: Canvas, op: CardOp.Picture, bitmap: Bitmap?, palette: CardPalette, fonts: CardRenderer.Fonts, playing: Boolean = false) {
         val frame = RectF(op.x.toFloat(), op.y.toFloat(), (op.x + op.width).toFloat(), (op.y + op.height).toFloat())
         canvas.save()
         canvas.clipPath(CardRenderer.roundedPath(frame, op.radius, op.corners))
@@ -31,7 +31,7 @@ internal object CardPicturePainter {
         bitmap?.let { canvas.drawBitmap(it, null, box(op, it), Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)) }
         if (op.overflow > 0) paintOverflow(canvas, frame, op.overflow, fonts)
         canvas.restore()
-        if (op.media.kind == CardMediaKind.VIDEO && op.overflow == 0) paintPlay(canvas, frame)
+        if (op.media.kind == CardMediaKind.VIDEO && op.overflow == 0 && !playing) paintPlay(canvas, frame)
     }
 
     /** Où se peint TOUTE l'image pour que son cadrage remplisse la tuile sans la déformer ; ce qui dépasse est rogné. */

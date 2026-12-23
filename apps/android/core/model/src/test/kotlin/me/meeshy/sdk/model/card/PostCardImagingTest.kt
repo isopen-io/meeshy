@@ -72,6 +72,13 @@ class PostCardImagingTest {
     }
 
     @Test
+    fun `a publication card says what it shows`() {
+        assertThat(card(post(text = "x", type = "REEL"))?.content).isEqualTo(PostCommentCardContent("REEL", supportPainted = true, comment = false))
+        assertThat(card(post(text = "x", type = null))?.content?.support).isEqualTo("POST")
+        assertThat(PostCardImaging.sceneCardOf(author, "", createdAtMillis = 0L, type = "STORY").content.support).isEqualTo("STORY")
+    }
+
+    @Test
     fun `a post with nothing to show images nothing`() {
         assertThat(card(post(text = "   "))).isNull()
     }
@@ -87,7 +94,7 @@ class PostCardImagingTest {
 
     @Test
     fun `a composed work becomes a card of its served text, its render to come as the media`() {
-        val subject = PostCardImaging.sceneCardOf(author, "  Bonjour  ", createdAtMillis = 42L)
+        val subject = PostCardImaging.sceneCardOf(author, "  Bonjour  ", createdAtMillis = 42L, type = "STORY")
 
         assertThat(subject.reply).isEqualTo(PostCommentCardPart("Awa Diop", "Bonjour", "awa"))
         assertThat(subject.quoted).isNull()
@@ -97,6 +104,6 @@ class PostCardImagingTest {
 
     @Test
     fun `a composed work without text still images, its render carries it`() {
-        assertThat(PostCardImaging.sceneCardOf(author, "", createdAtMillis = 0L).reply.text).isEmpty()
+        assertThat(PostCardImaging.sceneCardOf(author, "", createdAtMillis = 0L, type = "STORY").reply.text).isEmpty()
     }
 }

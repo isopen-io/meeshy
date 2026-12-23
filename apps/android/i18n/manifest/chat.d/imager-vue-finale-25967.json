@@ -319,6 +319,118 @@
         {
           "androidName": "imager_visual_item",
           "status": "android-only"
+        },
+        {
+          "androidName": "imager_facet_kind",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_facet_quoted_name",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_name_name",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_name_handle",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_name_anonymous",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_name_blur",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_name_strike",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_name_particles",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_name_hidden",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_kind_none",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_kind_label",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_kind_icon",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_kind_full",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_kind_comment",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_clip_all",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_clip_start",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_clip_end",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_link_form_content",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_media_author",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_sound_wave",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_sound_spectrum",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_sound_pill",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_sound_ticket",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_sound_transcript",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_sound_timer",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_sound_font",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_output_gif",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_motion_cancel",
+          "status": "android-only"
         }
       ]
     }
