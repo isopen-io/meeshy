@@ -1,22 +1,12 @@
 /**
- * #25850 — la socket d'un participant répondu tombe : les autres lisent
- * call:peer-reconnecting, son retour dans la grâce leur dit call:peer-reconnected.
+ * #25850 — la socket d'un participant d'un appel RÉPONDU tombe (son réseau est
+ * tombé avec elle) : aucun `call:reconnecting` ne part de son client, donc c'est
+ * la passerelle qui dit `call:peer-reconnecting` à ceux qui restent, dès que la
+ * grâce s'arme, et `call:peer-reconnected` quand son `call:join` revient dans la
+ * fenêtre. Rien quand une autre socket du compte tient encore la room de l'appel.
  *
- * (en-tête hérité) CallEventsHandler — restart / transient-disconnect resilience
- *
- * A voice/video call's MEDIA is a direct peer-to-peer RTCPeerConnection
- * (DTLS-SRTP) the gateway never carries. A transient loss of the signaling
- * socket — a network blip, or the gateway restarting (deploy) — does NOT sever
- * the media. Previously the per-socket `disconnect` handler treated ANY socket
- * drop as a hangup (`leaveCall` → `call:ended`), so a gateway restart cut every
- * in-progress call even though the P2P media was still alive.
- *
- * These tests pin the two resilience mechanisms:
- *   1. `prepareForShutdown()` — during a graceful shutdown the disconnect storm
- *      leaves active calls untouched (no leaveCall, no call:ended).
- *   2. reconnect grace window — an involuntary disconnect of an ANSWERED call
- *      arms a timer instead of ending immediately; a re-join cancels it, expiry
- *      ends it. Pre-answer (ringing) disconnects still end immediately.
+ * Témoins sur le handler réel (`setupCallEvents`), sauf l'oubli des annonces
+ * anciennes, qui porte sur l'horloge du registre.
  */
 
 import { jest, describe, it, expect, beforeEach, afterEach } from '@jest/globals';
@@ -29,6 +19,8 @@ const mockLeaveCall = jest.fn<any>();
 const mockCreateCallSummaryMessage = jest.fn<any>();
 const mockJoinCall = jest.fn<any>();
 const mockGenerateIceServers = jest.fn<any>();
+const mockGetCallSession = jest.fn<any>();
+const mockUpdateCallStatus = jest.fn<any>();
 
 jest.mock('../../../services/CallService', () => {
   class CallAlreadyEndedError extends Error {
@@ -51,7 +43,8 @@ jest.mock('../../../services/CallService', () => {
       clearRingingTimeout: jest.fn<any>(),
       initiateCall: jest.fn<any>(),
       endCall: jest.fn<any>(),
-      getCallSession: jest.fn<any>(),
+      getCallSession: mockGetCallSession,
+      updateCallStatus: mockUpdateCallStatus,
       listHistory: jest.fn<any>(),
     })),
     CallAlreadyEndedError,
@@ -99,18 +92,16 @@ jest.mock('../../../utils/logger', () => ({
 // ---------------------------------------------------------------------------
 
 import { CallEventsHandler } from '../../../socketio/CallEventsHandler';
-import { PeerReconnectionLedger, announcePeerDropped } from '../../../socketio/call-peer-reconnection';
+import { PeerReconnectionAnnouncer } from '../../../socketio/call-peer-reconnection';
 import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import { validateSocketEvent, type SocketValidationResult } from '../../../middleware/validation';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import { CallEndReason } from '@meeshy/shared/prisma/client';
 import { CALL_REJOIN_GRACE_MS } from '@meeshy/shared/types/call-rules';
+import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
-
-import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 
 const USER_ID = 'user-abc';
 const CALL_ID = '507f1f77bcf86cd799439011';
@@ -126,7 +117,9 @@ const participation = (status: string) => ({
   callSession: { mode: 'p2p', conversationId: CONV_ID, status },
 });
 
-function setup(status: string) {
+type Setup = { readonly status: string; readonly accountStillInCallRoom?: boolean };
+
+function setup({ status, accountStillInCallRoom = false }: Setup) {
   const prisma = {
     callParticipant: {
       findMany: jest.fn<any>().mockResolvedValue([participation(status)]),
@@ -144,7 +137,7 @@ function setup(status: string) {
   const emissions: Array<{ room: string; event: string; payload: any }> = [];
   const io = {
     to: jest.fn((room: string) => ({ emit: jest.fn((event: string, payload: unknown) => { emissions.push({ room, event, payload }); }) })),
-    in: jest.fn(() => ({ fetchSockets: jest.fn<any>().mockResolvedValue([]) })),
+    in: jest.fn(() => ({ fetchSockets: jest.fn<any>().mockResolvedValue(accountStillInCallRoom ? [{ id: 'socket-autre-appareil' }] : []) })),
   };
   const handlers: Record<string, (...args: any[]) => any> = {};
   const socketRoomEmissions: Array<{ room: string; event: string; payload: any }> = [];
@@ -160,9 +153,19 @@ function setup(status: string) {
   };
   new CallEventsHandler(prisma).setupCallEvents(socket as any, io as any, () => USER_ID);
   const dropped = () => emissions.filter((e) => e.event === SERVER_EVENTS.CALL_PEER_RECONNECTING);
+  const relayedReconnecting = () => socketRoomEmissions.filter((e) => e.event === SERVER_EVENTS.CALL_PEER_RECONNECTING);
   const back = () => socketRoomEmissions.filter((e) => e.event === SERVER_EVENTS.CALL_PEER_RECONNECTED);
-  return { handlers, dropped, back };
+  return { handlers, dropped, relayedReconnecting, back };
 }
+
+const liveParticipant = (userId: string, participantId: string) => ({ id: `row-${userId}`, participantId, leftAt: null, participant: { userId } });
+
+const sessionOf = (status: string, participants: ReadonlyArray<ReturnType<typeof liveParticipant>>) => ({ id: CALL_ID, status, participants });
+
+const clientSaysReconnecting = (participants: ReadonlyArray<ReturnType<typeof liveParticipant>>) => {
+  mockGetCallSession.mockResolvedValue(sessionOf('active', participants));
+  mockUpdateCallStatus.mockResolvedValue(sessionOf('reconnecting', participants));
+};
 
 const successfulJoin = () => {
   mockJoinCall.mockResolvedValue({
@@ -187,7 +190,7 @@ describe('#25850 — la chute de socket est dite à ceux qui restent', () => {
   afterEach(() => jest.useRealTimers());
 
   it.each(['active', 'reconnecting'])('appel %s : la room de l\'appel lit peer-reconnecting une fois, identité estampillée', async (status) => {
-    const { handlers, dropped } = setup(status);
+    const { handlers, dropped } = setup({ status });
 
     await handlers['disconnect']();
 
@@ -197,7 +200,7 @@ describe('#25850 — la chute de socket est dite à ceux qui restent', () => {
   });
 
   it('appel en sonnerie : rien ne part', async () => {
-    const { handlers, dropped } = setup('ringing');
+    const { handlers, dropped } = setup({ status: 'ringing' });
 
     await handlers['disconnect']();
 
@@ -205,7 +208,7 @@ describe('#25850 — la chute de socket est dite à ceux qui restent', () => {
   });
 
   it('un second disconnect pour le même participant ne double pas l\'annonce', async () => {
-    const { handlers, dropped } = setup('active');
+    const { handlers, dropped } = setup({ status: 'active' });
 
     await handlers['disconnect']();
     await handlers['disconnect']();
@@ -214,7 +217,7 @@ describe('#25850 — la chute de socket est dite à ceux qui restent', () => {
   });
 
   it('retour dans la grâce : call:join dit peer-reconnected à la room, émetteur exclu', async () => {
-    const { handlers, back } = setup('active');
+    const { handlers, back } = setup({ status: 'active' });
     successfulJoin();
 
     await handlers['disconnect']();
@@ -226,7 +229,7 @@ describe('#25850 — la chute de socket est dite à ceux qui restent', () => {
   });
 
   it('un join sans chute préalable ne dit rien', async () => {
-    const { handlers, back } = setup('active');
+    const { handlers, back } = setup({ status: 'active' });
     successfulJoin();
 
     await handlers[CALL_EVENTS.JOIN]({ callId: CALL_ID, settings: {} }, jest.fn());
@@ -235,7 +238,7 @@ describe('#25850 — la chute de socket est dite à ceux qui restent', () => {
   });
 
   it('expiration sans retour : aucun peer-reconnected, la fin de l\'appel parle', async () => {
-    const { handlers, back } = setup('active');
+    const { handlers, back } = setup({ status: 'active' });
 
     await handlers['disconnect']();
     await jest.advanceTimersByTimeAsync(CALL_REJOIN_GRACE_MS + 1_000);
@@ -243,23 +246,51 @@ describe('#25850 — la chute de socket est dite à ceux qui restent', () => {
     expect(back()).toEqual([]);
   });
 
-  it('le client l\'avait déjà dit (call:reconnecting) : la chute ne double pas', () => {
-    const ledger = new PeerReconnectionLedger();
-    const sent: string[] = [];
-    const io = { to: () => ({ emit: (event: string) => { sent.push(event); } }) };
-    ledger.note(CALL_ID, USER_ID);
+  it('une autre socket du compte tient encore la room de l\'appel : rien ne part', async () => {
+    const { handlers, dropped } = setup({ status: 'active', accountStillInCallRoom: true });
 
-    announcePeerDropped(io as any, ledger, { callId: CALL_ID, participantId: PARTICIPANT_ID, userId: USER_ID, answered: true });
+    await handlers['disconnect']();
 
-    expect(sent).toEqual([]);
+    expect(dropped()).toEqual([]);
   });
 
-  it('une annonce vieille d\'une heure est oubliée', () => {
-    let now = 0;
-    const ledger = new PeerReconnectionLedger(() => now);
-    ledger.note(CALL_ID, USER_ID);
-    now = 61 * 60 * 1000;
+  it('le client l\'avait déjà dit (call:reconnecting) avant de perdre sa socket : la room ne le lit qu\'une fois', async () => {
+    const { handlers, dropped, relayedReconnecting } = setup({ status: 'active' });
+    clientSaysReconnecting([liveParticipant(USER_ID, PARTICIPANT_ID), liveParticipant('user-reste', 'participant-reste')]);
 
-    expect(ledger.note(CALL_ID, USER_ID)).toBe(true);
+    await handlers[CALL_EVENTS.RECONNECTING]({ callId: CALL_ID, participantId: PARTICIPANT_ID, attempt: 1 });
+    await handlers['disconnect']();
+
+    expect(relayedReconnecting()).toHaveLength(1);
+    expect(dropped()).toEqual([]);
+  });
+
+  it('appel à trois : le call:reconnecting du client ne se relaie pas, la chute de sa socket se dit', async () => {
+    const { handlers, dropped, relayedReconnecting } = setup({ status: 'active' });
+    clientSaysReconnecting([
+      liveParticipant(USER_ID, PARTICIPANT_ID),
+      liveParticipant('user-deux', 'participant-deux'),
+      liveParticipant('user-trois', 'participant-trois'),
+    ]);
+
+    await handlers[CALL_EVENTS.RECONNECTING]({ callId: CALL_ID, participantId: PARTICIPANT_ID, attempt: 1 });
+    await handlers['disconnect']();
+
+    expect(relayedReconnecting()).toEqual([]);
+    expect(dropped()).toHaveLength(1);
+  });
+
+  it('une annonce vieille d\'une heure est oubliée : une nouvelle chute se dit', () => {
+    let now = 0;
+    const announcer = new PeerReconnectionAnnouncer(() => now);
+    const sent: string[] = [];
+    const io = { to: () => ({ emit: (event: string) => { sent.push(event); } }) };
+    const peer = { callId: CALL_ID, participantId: PARTICIPANT_ID, userId: USER_ID };
+
+    announcer.socketDropped(io as never, peer);
+    now = 61 * 60 * 1000;
+    announcer.socketDropped(io as never, peer);
+
+    expect(sent).toEqual([SERVER_EVENTS.CALL_PEER_RECONNECTING, SERVER_EVENTS.CALL_PEER_RECONNECTING]);
   });
 });

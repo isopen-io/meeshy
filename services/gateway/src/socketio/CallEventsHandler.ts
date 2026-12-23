@@ -44,7 +44,7 @@ import { DISCONNECT_GRACE_MS, GRACE_EXTENSION_MS, MAX_GRACE_EXTENSIONS, alreadyA
 import { forceLeaveSparesLiveCall } from './call-force-leave-scope';
 import { departedMemberParticipantWhere, participantKeyWhere } from './departed-member-participant-where';
 import { registerCallControlEvents } from './call-controls';
-import { PeerReconnectionLedger, announcePeerBack, announcePeerDropped, relayPeerReconnected, relayPeerReconnecting } from './call-peer-reconnection';
+import { PeerReconnectionAnnouncer } from './call-peer-reconnection';
 import type { ReactionMutationManager } from './broadcastReactionMutation';
 import { CallRecordingService } from '../services/calls/callRecording';
 import { notifyMissedCallAfterEnd, notifyMissedCallAfterEndDetached } from '../services/calls/missedCallAfterEnd';
@@ -261,7 +261,7 @@ export class CallEventsHandler {
    */
   private isShuttingDown = false;
   private disconnectGraceTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  private readonly peerReconnection = new PeerReconnectionLedger();
+  private readonly peerReconnection = new PeerReconnectionAnnouncer();
   // Pre-answer disconnects: long enough to absorb a socket churn / transport
   // blip of the caller mid-ring, short enough that a real crash still resolves
   // the ring quickly (the 60s ringing timeout remains the hard cap).
@@ -694,7 +694,7 @@ export class CallEventsHandler {
       }
 
       logger.info('📞 Reconnect grace expired without re-join — ending call', { callId, userId });
-      this.peerReconnection.settle(callId, userId);
+      this.peerReconnection.forget(callId, userId);
       await this.leaveParticipationAndBroadcast({ io, participation, userId });
     } catch (error) {
       logger.error('📞 Error handling disconnect grace expiry', { callId, error });
@@ -2151,10 +2151,7 @@ export class CallEventsHandler {
         // Join call room
         await socket.join(ROOMS.call(data.callId));
 
-        // #25850 — la grâce armée à la chute de la socket a dit « se reconnecte »
-        // à la salle ; le retour dans la fenêtre le dit à son tour.
-        announcePeerBack(socket, this.peerReconnection, { callId: data.callId, participantId: joinParticipantId, userId });
-
+        this.peerReconnection.rejoined(socket, { callId: data.callId, participantId: joinParticipantId, userId });
         // C8 — evict our own stale sockets; the remaining room feeds the broadcast below (#9087).
         const roomAfterEviction = calleeStillRinging
           ? null
@@ -3649,16 +3646,9 @@ export class CallEventsHandler {
 
         // #24471 — relayé seulement si le serveur a ADMIS la transition : un appel
         // qui sonne encore ou déjà terminé ne se dit pas « en reconnexion ».
-        if (settled?.status === CallStatus.reconnecting) {
-          relayPeerReconnecting(socket, { callId: data.callId, participantId: membership, userId }, data.attempt);
-          this.peerReconnection.note(data.callId, userId);
-        }
+        if (settled?.status === CallStatus.reconnecting) this.peerReconnection.clientReconnecting(socket, { callId: data.callId, participantId: membership, userId }, data.attempt, settled);
 
-        logger.info('Call reconnecting', {
-          callId: data.callId,
-          participantId: data.participantId,
-          attempt: data.attempt
-        });
+        logger.info('Call reconnecting', { callId: data.callId, participantId: data.participantId, attempt: data.attempt });
       } catch (error) {
         logger.error('Error handling reconnecting', { error });
       }
@@ -3705,15 +3695,9 @@ export class CallEventsHandler {
 
         const reopened = await this.callService.updateCallStatus(data.callId, CallStatus.active).catch((err) => { logger.warn('call:status update failed (active on reconnect)', { callId: data.callId, err }); return null; });
 
-        if (reopened?.status === CallStatus.active) {
-          this.peerReconnection.settle(data.callId, userId);
-          relayPeerReconnected(socket, { callId: data.callId, participantId: membership, userId });
-        }
+        if (reopened?.status === CallStatus.active) this.peerReconnection.clientReconnected(socket, { callId: data.callId, participantId: membership, userId }, reopened);
 
-        logger.info('Call reconnected', {
-          callId: data.callId,
-          participantId: data.participantId
-        });
+        logger.info('Call reconnected', { callId: data.callId, participantId: data.participantId });
       } catch (error) {
         logger.error('Error handling reconnected', { error });
       }
@@ -4009,15 +3993,7 @@ export class CallEventsHandler {
               ? DISCONNECT_GRACE_MS
               : CallEventsHandler.PRE_ANSWER_GRACE_MS
           );
-
-          // #25850 — le réseau tombé a emporté la socket : rien ne part du
-          // client, le serveur le dit à ceux qui restent (appel répondu seulement).
-          announcePeerDropped(io, this.peerReconnection, {
-            callId,
-            participantId: participation.participantId,
-            userId,
-            answered: isAnswered
-          });
+          if (isAnswered) this.peerReconnection.socketDropped(io, { callId, participantId: participation.participantId, userId });
         }
       } catch (error) {
         logger.error('❌ Socket: Error handling disconnect for calls', error);
