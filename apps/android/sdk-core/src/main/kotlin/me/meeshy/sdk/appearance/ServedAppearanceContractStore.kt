@@ -23,6 +23,8 @@ import me.meeshy.sdk.model.appearance.InstalledPackSummary
 import me.meeshy.sdk.model.appearance.ServedAppearanceContract
 import me.meeshy.sdk.model.appearance.ServedAppearanceContracts
 import me.meeshy.sdk.model.appearance.ServedAppearancePack
+import me.meeshy.sdk.model.pack.PackAssetRef
+import me.meeshy.sdk.model.pack.PackStringKey
 import me.meeshy.sdk.session.PerAccountCache
 
 /** Ce qui va chercher les octets d'un contrat (`GET /api/v1/pack-assets/<sha16>.json`). */
@@ -84,17 +86,62 @@ class ServedAppearanceContractStore(
     suspend fun sync(domain: AppearancePackDomain, installed: List<InstalledPackSummary>?) {
         if (installed == null) return
         val previous = state.value.packs[domain].orEmpty().associateBy { it.slug }
-        val packs = installed.filter { it.isServed }.mapNotNull { summary ->
+        val served = installed.filter { it.isServed }
+        val packs = served.mapNotNull { summary ->
             val ref = summary.contract ?: return@mapNotNull null
             val names = summary.localizedNames
+            val itemNames = previous[summary.slug]?.itemNames.orEmpty()
             when {
-                contract(ref.src, ref.sha256) != null -> ServedAppearancePack(summary.slug, ref.src, names)
+                contract(ref.src, ref.sha256) != null -> ServedAppearancePack(summary.slug, ref.src, names, itemNames)
                 else -> previous[summary.slug]?.copy(names = names)
             }
         }
         publish { current -> current.copy(packs = current.packs + (domain to packs)) }
         writeIndex()
+        nameItems(domain, served.filter { summary -> packs.any { it.slug == summary.slug } })
     }
+
+    /**
+     * Les noms des modèles (#26048), APRÈS la publication des packs : un pack se peint sans attendre ses noms. Chaque
+     * langue servie se lit au disque vérifié, sinon au réseau vérifié ; une langue qui échoue garde ses derniers noms.
+     */
+    private suspend fun nameItems(domain: AppearancePackDomain, summaries: List<InstalledPackSummary>) {
+        val known = state.value.packs[domain].orEmpty().associateBy { it.slug }
+        val named = summaries.associate { summary ->
+            val previous = known[summary.slug]?.itemNames.orEmpty()
+            summary.slug to summary.strings.mapNotNull { (language, ref) ->
+                (itemNames(ref) ?: previous[language])?.let { language to it }
+            }.toMap()
+        }
+        if (named.all { (slug, names) -> known[slug]?.itemNames == names }) return
+        publish { current ->
+            val renamed = current.packs[domain].orEmpty().map { pack -> named[pack.slug]?.let { pack.copy(itemNames = it) } ?: pack }
+            current.copy(packs = current.packs + (domain to renamed))
+        }
+        writeIndex()
+    }
+
+    /** Clé du modèle → nom, depuis le fichier adressé [ref] ; `null` : absent, altéré, illisible ou en attente de reprise. */
+    private suspend fun itemNames(ref: PackAssetRef): Map<String, String>? {
+        if (!ServedAppearanceContract.isAddress(ref.src)) return null
+        val onDisk = withContext(io) { runCatching { File(directory, ref.src).readBytes() }.getOrNull() }
+        if (onDisk != null && ServedAppearanceContract.verifies(ref.src, onDisk, ref.sha256)) return parseItemNames(onDisk)
+        val waiting = lock.withLock { failedAt[ref.src]?.let { clock.nowMillis() - it < RETRY_AFTER_MS } == true }
+        if (waiting) return null
+        val bytes = try {
+            fetcher.fetch(ref.src).takeIf { it.size <= MAX_NAMES_BYTES && ServedAppearanceContract.verifies(ref.src, it, ref.sha256) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+        lock.withLock { if (bytes == null) failedAt[ref.src] = clock.nowMillis() else failedAt.remove(ref.src) }
+        bytes ?: return null
+        write(ref.src, bytes)
+        return parseItemNames(bytes)
+    }
+
+    private fun parseItemNames(bytes: ByteArray): Map<String, String> = PackStringKey.parseStrings(bytes.toString(Charsets.UTF_8))
 
     /** Le décor d'autrui demande [src] : chargé en tâche de fond, sans bloquer le rendu ; un échec récent attend sa reprise. */
     fun request(src: String) {
@@ -193,10 +240,15 @@ class ServedAppearanceContractStore(
     }
 
     @Serializable
-    private data class IndexEntry(val slug: String, val src: String, val names: Map<String, String> = emptyMap()) {
-        constructor(pack: ServedAppearancePack) : this(pack.slug, pack.src, pack.names)
+    private data class IndexEntry(
+        val slug: String,
+        val src: String,
+        val names: Map<String, String> = emptyMap(),
+        val itemNames: Map<String, Map<String, String>> = emptyMap(),
+    ) {
+        constructor(pack: ServedAppearancePack) : this(pack.slug, pack.src, pack.names, pack.itemNames)
 
-        fun toPack() = ServedAppearancePack(slug, src, names)
+        fun toPack() = ServedAppearancePack(slug, src, names, itemNames)
     }
 
     companion object {
@@ -206,6 +258,9 @@ class ServedAppearanceContractStore(
 
         /** Un contrat de pack est un JSON de quelques dizaines de Ko ; au-delà, il est refusé sans être lu. */
         private const val MAX_BYTES = 2 * 1024 * 1024
+
+        /** Les noms des modèles d'un pack tiennent en quelques Ko ; au-delà, le fichier est refusé sans être lu. */
+        private const val MAX_NAMES_BYTES = 256 * 1024
 
         /** Un contrat introuvable ne se redemande pas à chaque image : une minute entre deux essais. */
         const val RETRY_AFTER_MS = 60_000L

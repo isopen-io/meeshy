@@ -53,6 +53,7 @@ export function SettingsNotificationsVolet({ language }: { readonly language: In
             view={preferences.view}
             disabled={!preferences.online}
             onToggle={preferences.toggle}
+            onEdit={preferences.edit}
             onRetry={preferences.refetch}
           />
           <CircleNotifySection language={language} enabled={preferences.enabled} online={preferences.online} onOutcome={preferences.reportOutcome} />

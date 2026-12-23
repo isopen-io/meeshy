@@ -142,7 +142,7 @@ function isEligible(params: {
   );
 }
 
-const served = (candidate: DailyCandidate, reasons: readonly FriendSuggestionReason[]): FriendSuggestion => ({
+const served = (candidate: DailyCandidate, reasons: readonly FriendSuggestionReason[], suggestedOn: string): FriendSuggestion => ({
   id: candidate.id,
   username: candidate.username,
   displayName: candidate.displayName || candidate.username,
@@ -153,15 +153,15 @@ const served = (candidate: DailyCandidate, reasons: readonly FriendSuggestionRea
   bannerUrl: candidate.look?.bannerUrl ?? null,
   accentColor: candidate.look?.accentColor ?? null,
   profileDecor: candidate.look?.profileDecor ?? EMPTY_FRIEND_SUGGESTION_DECOR,
+  suggestedOn,
 });
 
 /**
  * Les personnes à proposer aujourd'hui, de la plus liée à la moins liée. Une
  * autre classe d'âge ne passe que par `mayCrossAgeClass` ; `excludedIds` porte
  * ce que la base a déjà tranché (amis, demandes, blocages, personnes écartées).
- * `deferredIds` porte les personnes déjà proposées pendant le délai de retour :
- * elles passent après toute personne jamais proposée, et ne reviennent que
- * pour compléter le quota — le lecteur garde ses propositions du jour.
+ * `deferredIds` porte les personnes déjà proposées puis sorties de la file des
+ * cent dernières : elles passent après toute personne jamais proposée.
  * `randomIds` porte les personnes tirées au hasard, sans lien : elles ne
  * prennent que leurs `randomSlots` places, en fin de liste, et laissent
  * toujours une place à une personne liée.
@@ -200,21 +200,21 @@ export function selectDailySuggestions(params: {
     .sort((left, right) => left.tieBreak.localeCompare(right.tieBreak));
   const randomTaken = Math.min(params.randomSlots ?? 0, random.length, Math.max(0, quota - Math.min(1, linked.length)));
   return [...linked.slice(0, quota - randomTaken), ...random.slice(0, randomTaken)].map(({ candidate, reasons }) =>
-    served(candidate, reasons),
+    served(candidate, reasons, day),
   );
 }
 
 /**
- * La relecture du journal du jour : l'ordre et les raisons sont ceux qui ont
+ * La relecture du journal : l'ordre, le jour et les raisons sont ceux qui ont
  * été écrits, et seul ce qui est encore éligible MAINTENANT est servi.
  */
 export function keepStillEligible(params: {
   viewer: DailyViewer;
-  journal: readonly { readonly candidate: DailyCandidate; readonly reasons: readonly FriendSuggestionReason[] }[];
+  journal: readonly { readonly candidate: DailyCandidate; readonly reasons: readonly FriendSuggestionReason[]; readonly day: string }[];
   excludedIds: ReadonlySet<string>;
 }): FriendSuggestion[] {
   const { viewer, journal, excludedIds } = params;
   return journal
     .filter(({ candidate, reasons }) => isEligible({ viewer, candidate, reasons, excludedIds }))
-    .map(({ candidate, reasons }) => served(candidate, reasons));
+    .map(({ candidate, reasons, day }) => served(candidate, reasons, day));
 }

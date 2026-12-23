@@ -246,10 +246,9 @@ extension MessageListViewController {
 
     // MARK: - Métadonnées par message
 
-    /// Diffe un dictionnaire `[messageId: Value]` publié et queue un reconfigure ciblé pour chaque clé dont la
-    /// valeur a changé ou disparu : UN diff pour tous les flux par message (traductions, transcriptions, état de la
-    /// visite, clair E2EE, couche hybride, stickers scellés). Le snapshot précédent vit dans la closure (capture
-    /// `var`), le sink s'exécute sur le main via `receive(on:)`.
+    /// Diffe un dictionnaire `[messageId: Value]` publié et queue un reconfigure ciblé pour chaque clé changée ou
+    /// disparue : UN diff pour tous les flux par message (traductions, visite, clair E2EE, stickers et pièces
+    /// scellés). Le snapshot précédent vit dans la closure, le sink s'exécute sur le main via `receive(on:)`.
     func observePerMessageDictionary<Value: Equatable>(
         _ publisher: Published<[String: Value]>.Publisher,
         initial: [String: Value]
@@ -278,5 +277,6 @@ extension MessageListViewController {
         observePerMessageDictionary(vm.startupDependencies.endToEndClear.$adopted, initial: vm.startupDependencies.endToEndClear.adopted)
         observePerMessageDictionary(vm.startupDependencies.endToEndClear.hybrid.$layers, initial: vm.startupDependencies.endToEndClear.hybrid.layers)
         observePerMessageDictionary(vm.startupDependencies.endToEndClear.stickers.$verdicts, initial: vm.startupDependencies.endToEndClear.stickers.verdicts)
+        observePerMessageDictionary(vm.startupDependencies.endToEndClear.$materialized, initial: vm.startupDependencies.endToEndClear.materialized)
     }
 }

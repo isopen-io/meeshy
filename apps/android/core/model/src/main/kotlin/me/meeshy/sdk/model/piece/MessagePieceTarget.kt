@@ -47,7 +47,7 @@ object MessagePieceTarget {
         isProtectedPiece(piece) || messageIsProtected(message)
 
     private fun isProtectedPiece(piece: ApiMessageAttachment): Boolean =
-        piece.isViewOnce == true || piece.isBlurred == true || PieceSealing.isSealed(piece) ||
+        piece.isViewOnce == true || piece.isBlurred == true || PieceSealing.isSealed(piece) || piece.openedOnDevice ||
             ((piece.effectFlags ?: 0L) != 0L)
 
     fun index(attachmentId: String, message: ApiMessage): Int? =

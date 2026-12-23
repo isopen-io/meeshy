@@ -28,6 +28,9 @@ import me.meeshy.sdk.model.EndToEndSeal
  * La projection ne dit jamais quoi EFFACER (#24341) : l'état d'une ligne (échue, vue une fois) vient de la passerelle.
  * Une vue unique que la ligne dit ouverte par ce lecteur ne reçoit plus rien du coffre, même s'il tient encore son clair :
  * une annonce de la passerelle la masque sans le vider.
+ *
+ * Un message ouvert ne montre que les pièces et le lieu de son contenu CHIFFRÉ ([EndToEndPiecesProjection], #13047) : ce que
+ * la ligne servie rattache d'autre n'a aucun auteur authentifié, il ne se rend pas.
  */
 public object EndToEndPlaintextOverlay {
 
@@ -44,14 +47,18 @@ public object EndToEndPlaintextOverlay {
         entries: Map<String, E2eePlaintextEntry>,
         conversationId: String,
         readerUserId: String,
+        pieces: EndToEndPieceAddresses? = null,
     ): ApiMessage {
         if (!isCandidate(message) || message.deletedAt != null || message.isViewOnceOpenedByMe) return message
         val entry = keysOf(message, readerUserId).firstNotNullOfOrNull { entries[it] }
         val readable = entry as? E2eePlaintextEntry.Readable ?: return withSealReason(message, entry, conversationId, readerUserId)
         if (!isInPlace(readable.content, readable.senderUserId, message, conversationId)) return message
-        val text = readable.content.text ?: return message
+        val opened = EndToEndPiecesProjection.of(readable.content, message.attachments, pieces)
+        val text = opened.text ?: return message
         return message.copy(
             content = text,
+            attachments = opened.attachments,
+            location = opened.place,
             originalLanguage = readable.content.language ?: message.originalLanguage,
             isEncrypted = false,
             encryptionMode = E2eeWire.MODE,

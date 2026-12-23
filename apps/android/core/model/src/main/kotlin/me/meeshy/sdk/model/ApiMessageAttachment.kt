@@ -2,6 +2,7 @@ package me.meeshy.sdk.model
 
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -146,6 +147,13 @@ data class ApiMessageAttachment(
     val viewedCount: Int? = null,
     val downloadedCount: Int? = null,
     val consumedCount: Int? = null,
+
+    /**
+     * Pièce chiffrée de bout en bout que CET appareil sait rouvrir (#13047) : posé en mémoire par la projection du coffre,
+     * jamais décodé du fil ni écrit au cache. Elle se montre dans Meeshy et n'en sort pas (`PieceSealing.withholds`).
+     */
+    @Transient
+    val openedOnDevice: Boolean = false,
 )
 
 internal object TolerantAttachmentTranscriptionSerializer :

@@ -267,6 +267,27 @@ class SuggestionsRepositoryTest {
         assertThat(errors.single()).hasMessageThat().isEqualTo("offline")
     }
 
+    @Test
+    fun `opening the friends view clears the new suggestions, and the seen day never goes back`() = runTest {
+        val queue = listOf(
+            user("gil").copy(suggestedOn = "2026-12-23"),
+            user("hana").copy(suggestedOn = "2026-12-23"),
+            user("ines").copy(suggestedOn = "2026-12-22"),
+        )
+        seedCache(queue, syncedAt = 5_000L)
+        coEvery { friendRepository.suggestions() } returns served(queue)
+        val repository = repository()
+
+        assertThat(repository.newSuggestionCount().first { it > 0 }).isEqualTo(2)
+
+        repository.markSeen(queue)
+        repository.markSeen(listOf(user("ines").copy(suggestedOn = "2026-12-22")))
+
+        assertThat(db.syncMetaDao().lastSyncedAt(SuggestionsRepository.SEEN_DAY_KEY))
+            .isEqualTo(java.time.LocalDate.of(2026, 12, 23).toEpochDay())
+        assertThat(repository.newSuggestionCount().first()).isEqualTo(0)
+    }
+
     private suspend fun seedCache(users: List<FriendSuggestion>, syncedAt: Long) {
         db.suggestionDao().upsertAll(
             users.mapIndexed { index, u ->

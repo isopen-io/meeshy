@@ -49,7 +49,7 @@ import { PeerReconnectionAnnouncer } from './call-peer-reconnection';
 import type { ReactionMutationManager } from './broadcastReactionMutation';
 import { CallRecordingService } from '../services/calls/callRecording';
 import { notifyMissedCallAfterEnd, notifyMissedCallAfterEndDetached } from '../services/calls/missedCallAfterEnd';
-import { callRosterFrom, prismaCallRecordingRepository } from '../services/calls/callRecordingRepository';
+import { callRosterFrom, conversationIsEndToEnd, prismaCallRecordingRepository } from '../services/calls/callRecordingRepository';
 import { prismaCallCaptureJournal } from '../services/calls/callCaptureJournal';
 import { callActionNotifier, noticingCaptureJournal, type NoticingCallCaptureJournal } from '../services/calls/callActionNotice';
 import { buildCallInitiatedEvent, pushIncomingCall, ringCalleeSockets, ringConversationFields } from './call-ring';
@@ -322,7 +322,7 @@ export class CallEventsHandler {
     this.callService = callService ?? new CallService(prisma);
     this.callInvitations = createCallInvitationLifecycle({ prisma, pushService: () => this.pushService, notificationService: () => this.notificationService });
     this.captureJournal = noticingCaptureJournal(prismaCallCaptureJournal(prisma), callActionNotifier({ prisma, broadcast: () => this.messageBroadcaster }));
-    this.callRecording = new CallRecordingService({ repository: prismaCallRecordingRepository(prisma), roster: callRosterFrom(this.callService), now: () => new Date() });
+    this.callRecording = new CallRecordingService({ repository: prismaCallRecordingRepository(prisma), roster: callRosterFrom(this.callService), isEndToEnd: (id) => conversationIsEndToEnd(prisma, id), now: () => new Date() });
     // Defensive TTL sweep: runs every 60s to evict stale offer entries whose
     // call ended via a path that skipped clearBufferedOffer (error branches,
     // GC teardown). Complements the inline sweep in bufferOffer which only

@@ -62,3 +62,37 @@ describe('un pack de fonds possédé et installé, non embarqué, se peint depui
     expect(withServedNames(base, [en], 'en').packs['exemple-prestige']?.name).toBe('Example · Prestige');
   });
 });
+
+describe('les modèles d’un pack servi portent leur nom traduit, pas leur clé (#26048)', () => {
+  const FR = 'bbbbbbbbbbbbbbbb.json';
+  const EN = 'cccccccccccccccc.json';
+  const ref = (src: string) => ({ src, bytes: 10, sha256: src.slice(0, 16).padEnd(64, '0') });
+  const nousDeux = summary({ slug: 'nous-deux', strings: { fr: ref(FR), en: ref(EN) } });
+  const files = new Map<string, unknown>([
+    [FR, { 'nous-deux-lune': 'Clair de lune' }],
+    [EN, { 'nous-deux-lune': 'Moonlight' }],
+  ]);
+  const base = { packs: {}, designs: { [design.key]: 'Nom embarqué' }, gamut: {} };
+
+  test('« Clair de lune » en français, « Moonlight » en anglais', () => {
+    expect(withServedNames(base, [nousDeux], 'fr', files).designs['nous-deux-lune']).toBe('Clair de lune');
+    expect(withServedNames(base, [nousDeux], 'en', files).designs['nous-deux-lune']).toBe('Moonlight');
+  });
+
+  test('le fichier de noms de la langue est demandé avec le contrat, une fois', () => {
+    expect(missingWallpaperContracts([nousDeux], new Map(), 'en')).toEqual([SRC, EN]);
+    expect(missingWallpaperContracts([nousDeux], files, 'en')).toEqual([SRC]);
+  });
+
+  test('fichier absent ou illisible : la clé, et le nom embarqué garde sa place', () => {
+    expect(withServedNames(base, [nousDeux], 'de', files).designs['nous-deux-lune']).toBeUndefined();
+    expect(withServedNames(base, [nousDeux], 'fr', new Map([[FR, ['pas', 'une', 'carte']]])).designs['nous-deux-lune']).toBeUndefined();
+    expect(withServedNames(base, [nousDeux], 'fr', new Map([[FR, { [design.key]: 'Usurpé', ok: 3 }]])).designs[design.key]).toBe('Nom embarqué');
+  });
+
+  test('le résumé décode les adresses de noms, une langue illisible tombe seule', () => {
+    const decoded = summary({ strings: { fr: ref(FR), xx: ref(EN), en: { src: 'nope' } } });
+    expect(Object.keys(decoded.strings)).toEqual(['fr']);
+    expect(summary().strings).toEqual({});
+  });
+});

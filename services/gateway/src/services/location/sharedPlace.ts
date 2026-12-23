@@ -21,9 +21,9 @@
  * passe. Rejeter l'envoi entier casserait les clients iOS antérieurs qui
  * joignent encore le lieu en clair à côté du chiffré (rétrocompatibilité,
  * #9223) ; le retrait se journalise sous `E2EE_PLAINTEXT_LOCATION_WITHHELD`
- * pour mesurer cet usage jusqu'à zéro. Les clients actuels ne l'envoient
- * plus : iOS retire la tuile « Lieu » et refuse l'envoi avant tout octet
- * (`EndToEndSendGate.carriesUnsealableContent`).
+ * pour mesurer cet usage jusqu'à zéro. Les clients actuels scellent le lieu
+ * fixe DANS le contenu chiffré (`E2EEContent.location`,
+ * `packages/shared/types/e2ee-sealed-place.ts`) : il n'arrive jamais ici.
  *
  * Miroir de `postReplySnapshot.ts` pour la relecture.
  */

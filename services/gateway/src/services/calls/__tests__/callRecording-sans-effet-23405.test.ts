@@ -78,7 +78,7 @@ const makeWorld = (): World => ({
 });
 
 const serviceFor = (world: World) =>
-  new CallRecordingService({ repository: fakeRepository(world), roster: async () => world.roster, now: () => world.clock });
+  new CallRecordingService({ repository: fakeRepository(world), roster: async () => world.roster, isEndToEnd: async () => false, now: () => world.clock });
 
 const demande = async (world: World): Promise<string> => {
   const outcome = await serviceFor(world).request('alice', { callId: 'call' });

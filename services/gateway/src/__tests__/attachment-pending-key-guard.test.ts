@@ -20,7 +20,7 @@ describe('tout créateur de MessageAttachment pose la clé `messageId` (#19801)'
    * passerait la règle au vert pour la pire des raisons — c'est la forme que le
    * cliquet du budget de taille a payée (#4531), et elle se dit d'abord.
    */
-  it('voit les CINQ créateurs, nommément', () => {
+  it('voit les SIX créateurs, nommément', () => {
     const { sites } = sweepAttachmentPendingKey(SRC);
 
     // Une borne EXACTE, pas un plancher. L'audit du cycle 183 a mesuré qu'un
@@ -32,6 +32,7 @@ describe('tout créateur de MessageAttachment pose la clé `messageId` (#19801)'
       'routes/uploads/tus-handler.ts',
       'services/attachments/UploadProcessor.ts',
       'services/attachments/UploadProcessor.ts',
+      'services/attachments/endToEndBlobUpload.ts',
       'services/messaging/MessageProcessor.ts',
       'services/messaging/copyAttachments.ts',
     ]);

@@ -1,0 +1,472 @@
+{
+  "_doc": "Les pièces jointes scellées dans le contenu chiffré, E2EEContent v1 + `attachments` / `caption` (#10789). Voir README.md.",
+  "contract": "meeshy-e2ee-content-attachments",
+  "version": 1,
+  "cases": [
+    {
+      "name": "file-without-caption",
+      "description": "Une pièce seule : `text` dit à un lecteur antérieur ce qu’il ne montre pas, et aucune légende ne s’écrit.",
+      "object": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "Pièce jointe chiffrée : mettez Meeshy à jour pour l’ouvrir.",
+        "attachments": [
+          {
+            "id": "64f0c0ffee00000000000a01",
+            "scheme": "client-v1",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+Pw==",
+            "digest": "//////////////////////////////////////////8=",
+            "size": 0,
+            "contentType": "application/pdf",
+            "kind": "file"
+          }
+        ]
+      },
+      "canonicalJson": "{\"attachments\":[{\"contentType\":\"application/pdf\",\"digest\":\"//////////////////////////////////////////8=\",\"id\":\"64f0c0ffee00000000000a01\",\"key\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+Pw==\",\"kind\":\"file\",\"scheme\":\"client-v1\",\"size\":0}],\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"sentAt\":1790000000000,\"text\":\"Pièce jointe chiffrée : mettez Meeshy à jour pour l’ouvrir.\",\"v\":1}",
+      "canonicalBase64": "eyJhdHRhY2htZW50cyI6W3siY29udGVudFR5cGUiOiJhcHBsaWNhdGlvbi9wZGYiLCJkaWdlc3QiOiIvLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy84PSIsImlkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDAwYTAxIiwia2V5IjoiQUFFQ0F3UUZCZ2NJQ1FvTERBME9EeEFSRWhNVUZSWVhHQmthR3h3ZEhoOGdJU0lqSkNVbUp5Z3BLaXNzTFM0dk1ERXlNelExTmpjNE9UbzdQRDArUHc9PSIsImtpbmQiOiJmaWxlIiwic2NoZW1lIjoiY2xpZW50LXYxIiwic2l6ZSI6MH1dLCJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInRleHQiOiJQacOoY2Ugam9pbnRlIGNoaWZmcsOpZSA6IG1ldHRleiBNZWVzaHkgw6Agam91ciBwb3VyIGzigJlvdXZyaXIuIiwidiI6MX0=",
+      "canonicalLength": 488,
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "padded": {
+        "recipients": 1,
+        "length": 1024,
+        "base64": "eyJhdHRhY2htZW50cyI6W3siY29udGVudFR5cGUiOiJhcHBsaWNhdGlvbi9wZGYiLCJkaWdlc3QiOiIvLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy84PSIsImlkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDAwYTAxIiwia2V5IjoiQUFFQ0F3UUZCZ2NJQ1FvTERBME9EeEFSRWhNVUZSWVhHQmthR3h3ZEhoOGdJU0lqSkNVbUp5Z3BLaXNzTFM0dk1ERXlNelExTmpjNE9UbzdQRDArUHc9PSIsImtpbmQiOiJmaWxlIiwic2NoZW1lIjoiY2xpZW50LXYxIiwic2l6ZSI6MH1dLCJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInRleHQiOiJQacOoY2Ugam9pbnRlIGNoaWZmcsOpZSA6IG1ldHRleiBNZWVzaHkgw6Agam91ciBwb3VyIGzigJlvdXZyaXIuIiwidiI6MX0gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA=="
+      },
+      "legacyExpected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "Pièce jointe chiffrée : mettez Meeshy à jour pour l’ouvrir."
+      }
+    },
+    {
+      "name": "video-with-poster-and-caption",
+      "description": "Une vidéo, son affiche chiffrée à part sous sa propre clé, et la légende de l’auteur dans `caption`.",
+      "object": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "clientMessageId": "cid_6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+        "language": "fr",
+        "text": "La mer\nPièce jointe chiffrée : mettez Meeshy à jour pour l’ouvrir.",
+        "caption": "La mer",
+        "attachments": [
+          {
+            "id": "64f0c0ffee00000000000a01",
+            "scheme": "client-v1",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+Pw==",
+            "digest": "//////////////////////////////////////////8=",
+            "size": 5242880,
+            "contentType": "video/mp4",
+            "fileName": "été/mer.mp4",
+            "kind": "video",
+            "width": 1080,
+            "height": 1920,
+            "durationMs": 12500,
+            "thumbHash": "k0oGLQaSVsN0BVhn2oq2Z5SQUQcZ",
+            "thumbnail": {
+              "id": "64f0c0ffee00000000000a02",
+              "key": "KioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKg==",
+              "digest": "+/v7+/v7+/v7+/v7+/v7+/v7+/v7+/v7+/v7+/v7+/s=",
+              "size": 20480,
+              "contentType": "image/jpeg"
+            }
+          }
+        ]
+      },
+      "canonicalJson": "{\"attachments\":[{\"contentType\":\"video/mp4\",\"digest\":\"//////////////////////////////////////////8=\",\"durationMs\":12500,\"fileName\":\"été/mer.mp4\",\"height\":1920,\"id\":\"64f0c0ffee00000000000a01\",\"key\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+Pw==\",\"kind\":\"video\",\"scheme\":\"client-v1\",\"size\":5242880,\"thumbHash\":\"k0oGLQaSVsN0BVhn2oq2Z5SQUQcZ\",\"thumbnail\":{\"contentType\":\"image/jpeg\",\"digest\":\"+/v7+/v7+/v7+/v7+/v7+/v7+/v7+/v7+/v7+/v7+/s=\",\"id\":\"64f0c0ffee00000000000a02\",\"key\":\"KioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKg==\",\"size\":20480},\"width\":1080}],\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"caption\":\"La mer\",\"clientMessageId\":\"cid_6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"language\":\"fr\",\"sentAt\":1790000000000,\"text\":\"La mer\\nPièce jointe chiffrée : mettez Meeshy à jour pour l’ouvrir.\",\"v\":1}",
+      "canonicalBase64": "eyJhdHRhY2htZW50cyI6W3siY29udGVudFR5cGUiOiJ2aWRlby9tcDQiLCJkaWdlc3QiOiIvLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy84PSIsImR1cmF0aW9uTXMiOjEyNTAwLCJmaWxlTmFtZSI6IsOpdMOpL21lci5tcDQiLCJoZWlnaHQiOjE5MjAsImlkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDAwYTAxIiwia2V5IjoiQUFFQ0F3UUZCZ2NJQ1FvTERBME9EeEFSRWhNVUZSWVhHQmthR3h3ZEhoOGdJU0lqSkNVbUp5Z3BLaXNzTFM0dk1ERXlNelExTmpjNE9UbzdQRDArUHc9PSIsImtpbmQiOiJ2aWRlbyIsInNjaGVtZSI6ImNsaWVudC12MSIsInNpemUiOjUyNDI4ODAsInRodW1iSGFzaCI6Imswb0dMUWFTVnNOMEJWaG4yb3EyWjVTUVVRY1oiLCJ0aHVtYm5haWwiOnsiY29udGVudFR5cGUiOiJpbWFnZS9qcGVnIiwiZGlnZXN0IjoiKy92NysvdjcrL3Y3Ky92NysvdjcrL3Y3Ky92NysvdjcrL3Y3Ky92Nysvcz0iLCJpZCI6IjY0ZjBjMGZmZWUwMDAwMDAwMDAwMGEwMiIsImtleSI6Iktpb3FLaW9xS2lvcUtpb3FLaW9xS2lvcUtpb3FLaW9xS2lvcUtpb3FLaW9xS2lvcUtpb3FLaW9xS2lvcUtpb3FLaW9xS2lvcUtpb3FLaW9xS2lvcUtnPT0iLCJzaXplIjoyMDQ4MH0sIndpZHRoIjoxMDgwfV0sImF1dGhvckRldmljZUlkIjozLCJhdXRob3JVc2VySWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMGFhYWEiLCJjYXB0aW9uIjoiTGEgbWVyIiwiY2xpZW50TWVzc2FnZUlkIjoiY2lkXzZmMWMyYTNiLTRkNWUtNGY2MC04YTdiLTljMGQxZTJmM2E0YiIsImNvbnZlcnNhdGlvbklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDAwYzAxIiwibGFuZ3VhZ2UiOiJmciIsInNlbnRBdCI6MTc5MDAwMDAwMDAwMCwidGV4dCI6IkxhIG1lclxuUGnDqGNlIGpvaW50ZSBjaGlmZnLDqWUgOiBtZXR0ZXogTWVlc2h5IMOgIGpvdXIgcG91ciBs4oCZb3V2cmlyLiIsInYiOjF9",
+      "canonicalLength": 948,
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "padded": {
+        "recipients": 2,
+        "length": 1024,
+        "base64": "eyJhdHRhY2htZW50cyI6W3siY29udGVudFR5cGUiOiJ2aWRlby9tcDQiLCJkaWdlc3QiOiIvLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy84PSIsImR1cmF0aW9uTXMiOjEyNTAwLCJmaWxlTmFtZSI6IsOpdMOpL21lci5tcDQiLCJoZWlnaHQiOjE5MjAsImlkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDAwYTAxIiwia2V5IjoiQUFFQ0F3UUZCZ2NJQ1FvTERBME9EeEFSRWhNVUZSWVhHQmthR3h3ZEhoOGdJU0lqSkNVbUp5Z3BLaXNzTFM0dk1ERXlNelExTmpjNE9UbzdQRDArUHc9PSIsImtpbmQiOiJ2aWRlbyIsInNjaGVtZSI6ImNsaWVudC12MSIsInNpemUiOjUyNDI4ODAsInRodW1iSGFzaCI6Imswb0dMUWFTVnNOMEJWaG4yb3EyWjVTUVVRY1oiLCJ0aHVtYm5haWwiOnsiY29udGVudFR5cGUiOiJpbWFnZS9qcGVnIiwiZGlnZXN0IjoiKy92NysvdjcrL3Y3Ky92NysvdjcrL3Y3Ky92NysvdjcrL3Y3Ky92Nysvcz0iLCJpZCI6IjY0ZjBjMGZmZWUwMDAwMDAwMDAwMGEwMiIsImtleSI6Iktpb3FLaW9xS2lvcUtpb3FLaW9xS2lvcUtpb3FLaW9xS2lvcUtpb3FLaW9xS2lvcUtpb3FLaW9xS2lvcUtpb3FLaW9xS2lvcUtpb3FLaW9xS2lvcUtnPT0iLCJzaXplIjoyMDQ4MH0sIndpZHRoIjoxMDgwfV0sImF1dGhvckRldmljZUlkIjozLCJhdXRob3JVc2VySWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMGFhYWEiLCJjYXB0aW9uIjoiTGEgbWVyIiwiY2xpZW50TWVzc2FnZUlkIjoiY2lkXzZmMWMyYTNiLTRkNWUtNGY2MC04YTdiLTljMGQxZTJmM2E0YiIsImNvbnZlcnNhdGlvbklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDAwYzAxIiwibGFuZ3VhZ2UiOiJmciIsInNlbnRBdCI6MTc5MDAwMDAwMDAwMCwidGV4dCI6IkxhIG1lclxuUGnDqGNlIGpvaW50ZSBjaGlmZnLDqWUgOiBtZXR0ZXogTWVlc2h5IMOgIGpvdXIgcG91ciBs4oCZb3V2cmlyLiIsInYiOjF9ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA=="
+      },
+      "legacyExpected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "clientMessageId": "cid_6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+        "language": "fr",
+        "text": "La mer\nPièce jointe chiffrée : mettez Meeshy à jour pour l’ouvrir."
+      }
+    },
+    {
+      "name": "voice-with-transcript",
+      "description": "Un vocal : sa transcription, faite sur l’appareil, voyage dans son pointeur.",
+      "object": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "Pièce jointe chiffrée : mettez Meeshy à jour pour l’ouvrir.",
+        "attachments": [
+          {
+            "id": "64f0c0ffee00000000000a01",
+            "scheme": "client-v1",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+Pw==",
+            "digest": "//////////////////////////////////////////8=",
+            "size": 48000,
+            "contentType": "audio/mp4",
+            "kind": "audio",
+            "durationMs": 3000,
+            "transcript": {
+              "text": "On se voit à 18 h ?",
+              "language": "fr"
+            }
+          }
+        ]
+      },
+      "canonicalJson": "{\"attachments\":[{\"contentType\":\"audio/mp4\",\"digest\":\"//////////////////////////////////////////8=\",\"durationMs\":3000,\"id\":\"64f0c0ffee00000000000a01\",\"key\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+Pw==\",\"kind\":\"audio\",\"scheme\":\"client-v1\",\"size\":48000,\"transcript\":{\"language\":\"fr\",\"text\":\"On se voit à 18 h ?\"}}],\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"sentAt\":1790000000000,\"text\":\"Pièce jointe chiffrée : mettez Meeshy à jour pour l’ouvrir.\",\"v\":1}",
+      "canonicalBase64": "eyJhdHRhY2htZW50cyI6W3siY29udGVudFR5cGUiOiJhdWRpby9tcDQiLCJkaWdlc3QiOiIvLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy84PSIsImR1cmF0aW9uTXMiOjMwMDAsImlkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDAwYTAxIiwia2V5IjoiQUFFQ0F3UUZCZ2NJQ1FvTERBME9EeEFSRWhNVUZSWVhHQmthR3h3ZEhoOGdJU0lqSkNVbUp5Z3BLaXNzTFM0dk1ERXlNelExTmpjNE9UbzdQRDArUHc9PSIsImtpbmQiOiJhdWRpbyIsInNjaGVtZSI6ImNsaWVudC12MSIsInNpemUiOjQ4MDAwLCJ0cmFuc2NyaXB0Ijp7Imxhbmd1YWdlIjoiZnIiLCJ0ZXh0IjoiT24gc2Ugdm9pdCDDoCAxOCBoID8ifX1dLCJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInRleHQiOiJQacOoY2Ugam9pbnRlIGNoaWZmcsOpZSA6IG1ldHRleiBNZWVzaHkgw6Agam91ciBwb3VyIGzigJlvdXZyaXIuIiwidiI6MX0=",
+      "canonicalLength": 566,
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "padded": {
+        "recipients": 3,
+        "length": 1024,
+        "base64": "eyJhdHRhY2htZW50cyI6W3siY29udGVudFR5cGUiOiJhdWRpby9tcDQiLCJkaWdlc3QiOiIvLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy84PSIsImR1cmF0aW9uTXMiOjMwMDAsImlkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDAwYTAxIiwia2V5IjoiQUFFQ0F3UUZCZ2NJQ1FvTERBME9EeEFSRWhNVUZSWVhHQmthR3h3ZEhoOGdJU0lqSkNVbUp5Z3BLaXNzTFM0dk1ERXlNelExTmpjNE9UbzdQRDArUHc9PSIsImtpbmQiOiJhdWRpbyIsInNjaGVtZSI6ImNsaWVudC12MSIsInNpemUiOjQ4MDAwLCJ0cmFuc2NyaXB0Ijp7Imxhbmd1YWdlIjoiZnIiLCJ0ZXh0IjoiT24gc2Ugdm9pdCDDoCAxOCBoID8ifX1dLCJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInRleHQiOiJQacOoY2Ugam9pbnRlIGNoaWZmcsOpZSA6IG1ldHRleiBNZWVzaHkgw6Agam91ciBwb3VyIGzigJlvdXZyaXIuIiwidiI6MX0gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA=="
+      },
+      "legacyExpected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "Pièce jointe chiffrée : mettez Meeshy à jour pour l’ouvrir."
+      }
+    },
+    {
+      "name": "two-pieces-in-order",
+      "description": "L’ordre des pièces est celui de l’auteur ; un format inconnu reste dans la liste, illisible, jamais deviné.",
+      "object": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "Pièce jointe chiffrée : mettez Meeshy à jour pour l’ouvrir.",
+        "attachments": [
+          {
+            "id": "64f0c0ffee00000000000a01",
+            "scheme": "client-v1",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+Pw==",
+            "digest": "//////////////////////////////////////////8=",
+            "size": 48000,
+            "contentType": "audio/mp4",
+            "kind": "audio",
+            "durationMs": 3000,
+            "transcript": {
+              "text": "On se voit à 18 h ?",
+              "language": "fr"
+            }
+          },
+          {
+            "id": "64f0c0ffee00000000000a01",
+            "scheme": "client-v9",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+Pw==",
+            "digest": "//////////////////////////////////////////8=",
+            "size": 0,
+            "contentType": "application/pdf",
+            "kind": "file"
+          }
+        ]
+      },
+      "canonicalJson": "{\"attachments\":[{\"contentType\":\"audio/mp4\",\"digest\":\"//////////////////////////////////////////8=\",\"durationMs\":3000,\"id\":\"64f0c0ffee00000000000a01\",\"key\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+Pw==\",\"kind\":\"audio\",\"scheme\":\"client-v1\",\"size\":48000,\"transcript\":{\"language\":\"fr\",\"text\":\"On se voit à 18 h ?\"}},{\"contentType\":\"application/pdf\",\"digest\":\"//////////////////////////////////////////8=\",\"id\":\"64f0c0ffee00000000000a01\",\"key\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+Pw==\",\"kind\":\"file\",\"scheme\":\"client-v9\",\"size\":0}],\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"sentAt\":1790000000000,\"text\":\"Pièce jointe chiffrée : mettez Meeshy à jour pour l’ouvrir.\",\"v\":1}",
+      "canonicalBase64": "eyJhdHRhY2htZW50cyI6W3siY29udGVudFR5cGUiOiJhdWRpby9tcDQiLCJkaWdlc3QiOiIvLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy84PSIsImR1cmF0aW9uTXMiOjMwMDAsImlkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDAwYTAxIiwia2V5IjoiQUFFQ0F3UUZCZ2NJQ1FvTERBME9EeEFSRWhNVUZSWVhHQmthR3h3ZEhoOGdJU0lqSkNVbUp5Z3BLaXNzTFM0dk1ERXlNelExTmpjNE9UbzdQRDArUHc9PSIsImtpbmQiOiJhdWRpbyIsInNjaGVtZSI6ImNsaWVudC12MSIsInNpemUiOjQ4MDAwLCJ0cmFuc2NyaXB0Ijp7Imxhbmd1YWdlIjoiZnIiLCJ0ZXh0IjoiT24gc2Ugdm9pdCDDoCAxOCBoID8ifX0seyJjb250ZW50VHlwZSI6ImFwcGxpY2F0aW9uL3BkZiIsImRpZ2VzdCI6Ii8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLzg9IiwiaWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBhMDEiLCJrZXkiOiJBQUVDQXdRRkJnY0lDUW9MREEwT0R4QVJFaE1VRlJZWEdCa2FHeHdkSGg4Z0lTSWpKQ1VtSnlncEtpc3NMUzR2TURFeU16UTFOamM0T1RvN1BEMCtQdz09Iiwia2luZCI6ImZpbGUiLCJzY2hlbWUiOiJjbGllbnQtdjkiLCJzaXplIjowfV0sImF1dGhvckRldmljZUlkIjozLCJhdXRob3JVc2VySWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMGFhYWEiLCJjb252ZXJzYXRpb25JZCI6IjY0ZjBjMGZmZWUwMDAwMDAwMDAwMGMwMSIsInNlbnRBdCI6MTc5MDAwMDAwMDAwMCwidGV4dCI6IlBpw6hjZSBqb2ludGUgY2hpZmZyw6llIDogbWV0dGV6IE1lZXNoeSDDoCBqb3VyIHBvdXIgbOKAmW91dnJpci4iLCJ2IjoxfQ==",
+      "canonicalLength": 829,
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "padded": {
+        "recipients": 1,
+        "length": 1024,
+        "base64": "eyJhdHRhY2htZW50cyI6W3siY29udGVudFR5cGUiOiJhdWRpby9tcDQiLCJkaWdlc3QiOiIvLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy84PSIsImR1cmF0aW9uTXMiOjMwMDAsImlkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDAwYTAxIiwia2V5IjoiQUFFQ0F3UUZCZ2NJQ1FvTERBME9EeEFSRWhNVUZSWVhHQmthR3h3ZEhoOGdJU0lqSkNVbUp5Z3BLaXNzTFM0dk1ERXlNelExTmpjNE9UbzdQRDArUHc9PSIsImtpbmQiOiJhdWRpbyIsInNjaGVtZSI6ImNsaWVudC12MSIsInNpemUiOjQ4MDAwLCJ0cmFuc2NyaXB0Ijp7Imxhbmd1YWdlIjoiZnIiLCJ0ZXh0IjoiT24gc2Ugdm9pdCDDoCAxOCBoID8ifX0seyJjb250ZW50VHlwZSI6ImFwcGxpY2F0aW9uL3BkZiIsImRpZ2VzdCI6Ii8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLzg9IiwiaWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBhMDEiLCJrZXkiOiJBQUVDQXdRRkJnY0lDUW9MREEwT0R4QVJFaE1VRlJZWEdCa2FHeHdkSGg4Z0lTSWpKQ1VtSnlncEtpc3NMUzR2TURFeU16UTFOamM0T1RvN1BEMCtQdz09Iiwia2luZCI6ImZpbGUiLCJzY2hlbWUiOiJjbGllbnQtdjkiLCJzaXplIjowfV0sImF1dGhvckRldmljZUlkIjozLCJhdXRob3JVc2VySWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMGFhYWEiLCJjb252ZXJzYXRpb25JZCI6IjY0ZjBjMGZmZWUwMDAwMDAwMDAwMGMwMSIsInNlbnRBdCI6MTc5MDAwMDAwMDAwMCwidGV4dCI6IlBpw6hjZSBqb2ludGUgY2hpZmZyw6llIDogbWV0dGV6IE1lZXNoeSDDoCBqb3VyIHBvdXIgbOKAmW91dnJpci4iLCJ2IjoxfSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA=="
+      },
+      "legacyExpected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "Pièce jointe chiffrée : mettez Meeshy à jour pour l’ouvrir."
+      }
+    }
+  ],
+  "readings": [
+    {
+      "name": "unknown-kind-is-a-file",
+      "description": "Une nature d’une version ultérieure se lit `file`.",
+      "plaintextBase64": "eyJhdHRhY2htZW50cyI6W3siY29udGVudFR5cGUiOiJhcHBsaWNhdGlvbi9wZGYiLCJkaWdlc3QiOiIvLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy84PSIsImlkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDAwYTAxIiwia2V5IjoiQUFFQ0F3UUZCZ2NJQ1FvTERBME9EeEFSRWhNVUZSWVhHQmthR3h3ZEhoOGdJU0lqSkNVbUp5Z3BLaXNzTFM0dk1ERXlNelExTmpjNE9UbzdQRDArUHc9PSIsImtpbmQiOiJob2xvZ3JhbSIsInNjaGVtZSI6ImNsaWVudC12MSIsInNpemUiOjB9XSwiYXV0aG9yRGV2aWNlSWQiOjMsImF1dGhvclVzZXJJZCI6IjY0ZjBjMGZmZWUwMDAwMDAwMDAwYWFhYSIsImNvbnZlcnNhdGlvbklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDAwYzAxIiwic2VudEF0IjoxNzkwMDAwMDAwMDAwLCJ0ZXh0IjoiUGnDqGNlIGpvaW50ZSBjaGlmZnLDqWUgOiBtZXR0ZXogTWVlc2h5IMOgIGpvdXIgcG91ciBs4oCZb3V2cmlyLiIsInYiOjF9ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==",
+      "plaintextJson": "{\"attachments\":[{\"contentType\":\"application/pdf\",\"digest\":\"//////////////////////////////////////////8=\",\"id\":\"64f0c0ffee00000000000a01\",\"key\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+Pw==\",\"kind\":\"hologram\",\"scheme\":\"client-v1\",\"size\":0}],\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"sentAt\":1790000000000,\"text\":\"Pièce jointe chiffrée : mettez Meeshy à jour pour l’ouvrir.\",\"v\":1}",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "payload": "message",
+      "verdict": "admitted",
+      "expected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "Pièce jointe chiffrée : mettez Meeshy à jour pour l’ouvrir.",
+        "attachments": [
+          {
+            "id": "64f0c0ffee00000000000a01",
+            "scheme": "client-v1",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+Pw==",
+            "digest": "//////////////////////////////////////////8=",
+            "size": 0,
+            "contentType": "application/pdf",
+            "kind": "file"
+          }
+        ]
+      }
+    },
+    {
+      "name": "null-is-absent",
+      "description": "Une clé facultative à null se lit absente.",
+      "plaintextBase64": "eyJhdHRhY2htZW50cyI6W3siY29udGVudFR5cGUiOiJhcHBsaWNhdGlvbi9wZGYiLCJkaWdlc3QiOiIvLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy84PSIsImlkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDAwYTAxIiwia2V5IjoiQUFFQ0F3UUZCZ2NJQ1FvTERBME9EeEFSRWhNVUZSWVhHQmthR3h3ZEhoOGdJU0lqSkNVbUp5Z3BLaXNzTFM0dk1ERXlNelExTmpjNE9UbzdQRDArUHc9PSIsImZpbGVOYW1lIjpudWxsLCJraW5kIjoiZmlsZSIsInRodW1ibmFpbCI6bnVsbCwic2NoZW1lIjoiY2xpZW50LXYxIiwic2l6ZSI6MH1dLCJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInRleHQiOiJQacOoY2Ugam9pbnRlIGNoaWZmcsOpZSA6IG1ldHRleiBNZWVzaHkgw6Agam91ciBwb3VyIGzigJlvdXZyaXIuIiwidiI6MX0gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==",
+      "plaintextJson": "{\"attachments\":[{\"contentType\":\"application/pdf\",\"digest\":\"//////////////////////////////////////////8=\",\"id\":\"64f0c0ffee00000000000a01\",\"key\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+Pw==\",\"fileName\":null,\"kind\":\"file\",\"thumbnail\":null,\"scheme\":\"client-v1\",\"size\":0}],\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"sentAt\":1790000000000,\"text\":\"Pièce jointe chiffrée : mettez Meeshy à jour pour l’ouvrir.\",\"v\":1}",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "payload": "message",
+      "verdict": "admitted",
+      "expected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "Pièce jointe chiffrée : mettez Meeshy à jour pour l’ouvrir.",
+        "attachments": [
+          {
+            "id": "64f0c0ffee00000000000a01",
+            "scheme": "client-v1",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+Pw==",
+            "digest": "//////////////////////////////////////////8=",
+            "size": 0,
+            "contentType": "application/pdf",
+            "kind": "file"
+          }
+        ]
+      }
+    },
+    {
+      "name": "foreign-key-is-not-copied",
+      "description": "Une clé étrangère d’un pointeur (une URL) n’est jamais recopiée.",
+      "plaintextBase64": "eyJhdHRhY2htZW50cyI6W3siY29udGVudFR5cGUiOiJhcHBsaWNhdGlvbi9wZGYiLCJkaWdlc3QiOiIvLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy84PSIsImlkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDAwYTAxIiwia2V5IjoiQUFFQ0F3UUZCZ2NJQ1FvTERBME9EeEFSRWhNVUZSWVhHQmthR3h3ZEhoOGdJU0lqSkNVbUp5Z3BLaXNzTFM0dk1ERXlNelExTmpjNE9UbzdQRDArUHc9PSIsImtpbmQiOiJmaWxlIiwic2NoZW1lIjoiY2xpZW50LXYxIiwic2l6ZSI6MCwidXJsIjoiaHR0cHM6Ly9ldmlsLmV4YW1wbGUveCJ9XSwiYXV0aG9yRGV2aWNlSWQiOjMsImF1dGhvclVzZXJJZCI6IjY0ZjBjMGZmZWUwMDAwMDAwMDAwYWFhYSIsImNvbnZlcnNhdGlvbklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDAwYzAxIiwic2VudEF0IjoxNzkwMDAwMDAwMDAwLCJ0ZXh0IjoiUGnDqGNlIGpvaW50ZSBjaGlmZnLDqWUgOiBtZXR0ZXogTWVlc2h5IMOgIGpvdXIgcG91ciBs4oCZb3V2cmlyLiIsInYiOjF9ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==",
+      "plaintextJson": "{\"attachments\":[{\"contentType\":\"application/pdf\",\"digest\":\"//////////////////////////////////////////8=\",\"id\":\"64f0c0ffee00000000000a01\",\"key\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+Pw==\",\"kind\":\"file\",\"scheme\":\"client-v1\",\"size\":0,\"url\":\"https://evil.example/x\"}],\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"sentAt\":1790000000000,\"text\":\"Pièce jointe chiffrée : mettez Meeshy à jour pour l’ouvrir.\",\"v\":1}",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "payload": "message",
+      "verdict": "admitted",
+      "expected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "Pièce jointe chiffrée : mettez Meeshy à jour pour l’ouvrir.",
+        "attachments": [
+          {
+            "id": "64f0c0ffee00000000000a01",
+            "scheme": "client-v1",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+Pw==",
+            "digest": "//////////////////////////////////////////8=",
+            "size": 0,
+            "contentType": "application/pdf",
+            "kind": "file"
+          }
+        ]
+      }
+    },
+    {
+      "name": "malformed-pointer-drops-them-all",
+      "description": "Un pointeur sans clé : aucune pièce, jamais une liste amputée en silence ; le repli s’affiche, et la légende tombe avec elles.",
+      "plaintextBase64": "eyJhdHRhY2htZW50cyI6W3siY29udGVudFR5cGUiOiJhcHBsaWNhdGlvbi9wZGYiLCJkaWdlc3QiOiIvLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy8vLy84PSIsImlkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDAwYTAxIiwia2V5IjoiQUFFQ0F3UUZCZ2NJQ1FvTERBME9EeEFSRWhNVUZSWVhHQmthR3h3ZEhoOGdJU0lqSkNVbUp5Z3BLaXNzTFM0dk1ERXlNelExTmpjNE9UbzdQRDArUHc9PSIsImtpbmQiOiJmaWxlIiwic2NoZW1lIjoiY2xpZW50LXYxIiwic2l6ZSI6MH0seyJpZCI6IjY0ZjBjMGZmZWUwMDAwMDAwMDAwMGEwMiJ9XSwiYXV0aG9yRGV2aWNlSWQiOjMsImF1dGhvclVzZXJJZCI6IjY0ZjBjMGZmZWUwMDAwMDAwMDAwYWFhYSIsImNvbnZlcnNhdGlvbklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDAwYzAxIiwiY2FwdGlvbiI6IkxhIG1lciIsInNlbnRBdCI6MTc5MDAwMDAwMDAwMCwidGV4dCI6IlBpw6hjZSBqb2ludGUgY2hpZmZyw6llIDogbWV0dGV6IE1lZXNoeSDDoCBqb3VyIHBvdXIgbOKAmW91dnJpci4iLCJ2IjoxfSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==",
+      "plaintextJson": "{\"attachments\":[{\"contentType\":\"application/pdf\",\"digest\":\"//////////////////////////////////////////8=\",\"id\":\"64f0c0ffee00000000000a01\",\"key\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+Pw==\",\"kind\":\"file\",\"scheme\":\"client-v1\",\"size\":0},{\"id\":\"64f0c0ffee00000000000a02\"}],\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"caption\":\"La mer\",\"sentAt\":1790000000000,\"text\":\"Pièce jointe chiffrée : mettez Meeshy à jour pour l’ouvrir.\",\"v\":1}",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "payload": "message",
+      "verdict": "admitted",
+      "expected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "Pièce jointe chiffrée : mettez Meeshy à jour pour l’ouvrir."
+      }
+    },
+    {
+      "name": "empty-list-is-absent",
+      "description": "Une liste vide est une absence.",
+      "plaintextBase64": "eyJhdHRhY2htZW50cyI6W10sImF1dGhvckRldmljZUlkIjozLCJhdXRob3JVc2VySWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMGFhYWEiLCJjb252ZXJzYXRpb25JZCI6IjY0ZjBjMGZmZWUwMDAwMDAwMDAwMGMwMSIsInNlbnRBdCI6MTc5MDAwMDAwMDAwMCwidGV4dCI6IlBpw6hjZSBqb2ludGUgY2hpZmZyw6llIDogbWV0dGV6IE1lZXNoeSDDoCBqb3VyIHBvdXIgbOKAmW91dnJpci4iLCJ2IjoxfSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==",
+      "plaintextJson": "{\"attachments\":[],\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"sentAt\":1790000000000,\"text\":\"Pièce jointe chiffrée : mettez Meeshy à jour pour l’ouvrir.\",\"v\":1}",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "payload": "message",
+      "verdict": "admitted",
+      "expected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "Pièce jointe chiffrée : mettez Meeshy à jour pour l’ouvrir."
+      }
+    },
+    {
+      "name": "not-a-list",
+      "description": "Pas une liste : le message reste lisible.",
+      "plaintextBase64": "eyJhdHRhY2htZW50cyI6IngiLCJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInRleHQiOiJQacOoY2Ugam9pbnRlIGNoaWZmcsOpZSA6IG1ldHRleiBNZWVzaHkgw6Agam91ciBwb3VyIGzigJlvdXZyaXIuIiwidiI6MX0gICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==",
+      "plaintextJson": "{\"attachments\":\"x\",\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"sentAt\":1790000000000,\"text\":\"Pièce jointe chiffrée : mettez Meeshy à jour pour l’ouvrir.\",\"v\":1}",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "payload": "message",
+      "verdict": "admitted",
+      "expected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "Pièce jointe chiffrée : mettez Meeshy à jour pour l’ouvrir."
+      }
+    }
+  ],
+  "refusals": [
+    {
+      "name": "without-fallback-text",
+      "object": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "attachments": [
+          {
+            "id": "64f0c0ffee00000000000a01",
+            "scheme": "client-v1",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+Pw==",
+            "digest": "//////////////////////////////////////////8=",
+            "size": 0,
+            "contentType": "application/pdf",
+            "kind": "file"
+          }
+        ]
+      }
+    },
+    {
+      "name": "with-blank-fallback-text",
+      "object": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": " ",
+        "attachments": [
+          {
+            "id": "64f0c0ffee00000000000a01",
+            "scheme": "client-v1",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+Pw==",
+            "digest": "//////////////////////////////////////////8=",
+            "size": 0,
+            "contentType": "application/pdf",
+            "kind": "file"
+          }
+        ]
+      }
+    },
+    {
+      "name": "empty-list",
+      "object": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "x",
+        "attachments": []
+      }
+    },
+    {
+      "name": "foreign-key-in-pointer",
+      "object": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "x",
+        "attachments": [
+          {
+            "id": "64f0c0ffee00000000000a01",
+            "scheme": "client-v1",
+            "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+Pw==",
+            "digest": "//////////////////////////////////////////8=",
+            "size": 0,
+            "contentType": "application/pdf",
+            "kind": "file",
+            "url": "https://evil.example/x"
+          }
+        ]
+      }
+    },
+    {
+      "name": "caption-alone",
+      "object": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "x",
+        "caption": "x"
+      }
+    }
+  ]
+}

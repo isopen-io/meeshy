@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import {
-  FRIEND_SUGGESTIONS_DAILY_MAX,
+  FRIEND_SUGGESTIONS_POOL_MAX,
   FRIEND_SUGGESTION_REASON_KINDS,
   FriendSuggestionsResponseSchema,
 } from '@meeshy/shared/types/friend-suggestions';
@@ -33,6 +33,19 @@ const reasonSchema = {
   },
 } as const;
 
+const decorItemSchema = {
+  type: 'object',
+  nullable: true,
+  additionalProperties: false,
+  required: ['pack', 'item', 'origin', 'contract'],
+  properties: {
+    pack: { type: 'string' },
+    item: { type: 'string' },
+    origin: { type: 'string', enum: ['builtin', 'official', 'community'] },
+    contract: { type: 'string', nullable: true },
+  },
+} as const;
+
 const suggestionSchema = {
   type: 'object',
   additionalProperties: false,
@@ -43,6 +56,16 @@ const suggestionSchema = {
     displayName: { type: 'string' },
     avatarUrl: { type: 'string', nullable: true },
     reasons: { type: 'array', items: reasonSchema },
+    languages: { type: 'array', items: { type: 'string' } },
+    countryCode: { type: 'string', nullable: true, description: 'Only when it differs from the caller’s country' },
+    bannerUrl: { type: 'string', nullable: true },
+    accentColor: { type: 'string', nullable: true },
+    profileDecor: {
+      type: 'object',
+      additionalProperties: false,
+      properties: { avatarRing: decorItemSchema, banner: decorItemSchema, bannerFrame: decorItemSchema },
+    },
+    suggestedOn: { type: 'string', nullable: true, description: 'UTC day the person was suggested, YYYY-MM-DD' },
   },
 } as const;
 
@@ -54,7 +77,7 @@ const selectionSchema = {
     day: { type: 'string', description: 'UTC day of the selection, YYYY-MM-DD' },
     dailyLimit: { type: 'integer' },
     refreshesAt: { type: 'string', format: 'date-time' },
-    suggestions: { type: 'array', maxItems: FRIEND_SUGGESTIONS_DAILY_MAX, items: suggestionSchema },
+    suggestions: { type: 'array', maxItems: FRIEND_SUGGESTIONS_POOL_MAX, items: suggestionSchema },
   },
 } as const;
 
@@ -67,8 +90,9 @@ const errors = {
 } as const;
 
 /**
- * Les suggestions d'amis du jour (#21314) : de 1 à 10 personnes par jour UTC,
- * chacune avec ce qui la relie au lecteur. La charge est le contrat partagé
+ * Les suggestions d'amis (#21314) : de 1 à 10 personnes de plus par jour UTC,
+ * ajoutées aux précédentes encore disponibles jusqu'à cent (#26118), chacune
+ * avec ce qui la relie au lecteur. La charge est le contrat partagé
  * (`FriendSuggestionsResponseSchema`), validé avant l'envoi : aucun champ de
  * présence ni voisin ne peut partir.
  */
@@ -87,9 +111,9 @@ export async function directorySuggestionsRoutes(fastify: FastifyInstance) {
     onRequest: [fastify.authenticate],
     preHandler: [reads.middleware()],
     schema: {
-      description: 'The people suggested to the caller today (UTC), each with what links them. Stable for the whole day.',
+      description: 'The latest 100 people suggested to the caller and still available, newest first, each with what links them. New people join once per UTC day; a person leaves on a friend request, an acquaintance link, a direct message or a dismissal.',
       tags: ['directory'],
-      summary: 'Read today’s friend suggestions',
+      summary: 'Read the friend suggestions',
       response: {
         200: {
           type: 'object',
@@ -119,7 +143,7 @@ export async function directorySuggestionsRoutes(fastify: FastifyInstance) {
     onRequest: [fastify.authenticate],
     preHandler: [writes.middleware()],
     schema: {
-      description: 'Dismiss a suggested person: they leave today’s selection and do not come back before the cooldown. Idempotent.',
+      description: 'Dismiss a suggested person: they leave the list and do not come back before the cooldown. Idempotent.',
       tags: ['directory'],
       summary: 'Dismiss a friend suggestion',
       params: {

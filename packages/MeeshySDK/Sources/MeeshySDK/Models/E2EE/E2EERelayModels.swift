@@ -29,6 +29,8 @@ public enum E2EEErrorCode {
     public static let deviceNotBound = "E2EE_DEVICE_NOT_BOUND"
     public static let deviceLimitReached = "E2EE_DEVICE_LIMIT_REACHED"
     public static let envelopesInvalid = "E2EE_ENVELOPES_INVALID"
+    /// Un blob joint n'est pas (ou plus) à l'expéditeur, ou n'est pas opaque (#10789).
+    public static let attachmentInvalid = "E2EE_ATTACHMENT_INVALID"
     public static let regimeChanged = "E2EE_REGIME_CHANGED"
     /// Le bout en bout ne se désactive pas (#12949).
     public static let irreversible = "E2EE_IRREVERSIBLE"

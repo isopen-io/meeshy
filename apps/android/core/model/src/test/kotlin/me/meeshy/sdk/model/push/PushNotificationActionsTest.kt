@@ -96,4 +96,72 @@ class PushNotificationActionsTest {
         assertThat(PushNotificationActions.threadedParentCommentId("post_comment", null)).isNull()
         assertThat(PushNotificationActions.threadedParentCommentId("post_comment", " ")).isNull()
     }
+
+    private val conversationId = "6501a1b2c3d4e5f607182930"
+
+    private fun missed(
+        type: String = "missed_call",
+        conversationId: String? = this.conversationId,
+        isVideo: Boolean? = false,
+        conversationType: String? = "direct",
+        conversationTitle: String? = null,
+        senderDisplayName: String? = "Awa",
+        senderUsername: String? = "awa_b",
+    ) = PushPayload(
+        type = type,
+        conversationId = conversationId,
+        isVideo = isVideo,
+        conversationType = conversationType,
+        conversationTitle = conversationTitle,
+        senderDisplayName = senderDisplayName,
+        senderUsername = senderUsername,
+        senderId = "u1",
+    )
+
+    @Test
+    fun `un appel manque offre rappeler avec le media et l appelant`() {
+        listOf("missed_call", "CALL_MISSED", "call_declined").forEach { type ->
+            assertThat(PushNotificationActions.offer(missed(type = type, isVideo = true)))
+                .isEqualTo(
+                    PushActionOffer(
+                        reply = false,
+                        markRead = false,
+                        callBack = PushCallBack(conversationId = conversationId, isVideo = true, name = "Awa", isGroup = false),
+                    ),
+                )
+        }
+    }
+
+    @Test
+    fun `un media absent de la charge rappelle en audio, un nom absent passe au pseudo puis a rien`() {
+        assertThat(PushNotificationActions.offer(missed(isVideo = null)).callBack?.isVideo).isFalse()
+        assertThat(PushNotificationActions.offer(missed(senderDisplayName = null)).callBack?.name).isEqualTo("awa_b")
+        assertThat(PushNotificationActions.offer(missed(senderDisplayName = null, senderUsername = null)).callBack?.name).isNull()
+    }
+
+    @Test
+    fun `un appel manque de groupe rappelle la conversation sous son titre, comme iOS`() {
+        val offer = PushNotificationActions.offer(missed(conversationType = "group", conversationTitle = "Les amis"))
+
+        assertThat(offer.callBack)
+            .isEqualTo(PushCallBack(conversationId = conversationId, isVideo = false, name = "Les amis", isGroup = true))
+    }
+
+    @Test
+    fun `un appel manque sans conversation lisible n offre rien`() {
+        assertThat(PushNotificationActions.offer(missed(conversationId = null))).isEqualTo(PushActionOffer.NONE)
+        assertThat(PushNotificationActions.offer(missed(conversationId = "../etc"))).isEqualTo(PushActionOffer.NONE)
+    }
+
+    @Test
+    fun `une conversation verrouillee par code n offre pas de rappel`() {
+        assertThat(PushNotificationActions.offer(missed(), conversationLocked = true)).isEqualTo(PushActionOffer.NONE)
+    }
+
+    @Test
+    fun `seuls les appels sans reponse offrent le rappel`() {
+        listOf("incoming_call", "call_ended", "call_recording_ready", "new_message").forEach {
+            assertThat(PushNotificationActions.offer(missed(type = it)).callBack).isNull()
+        }
+    }
 }

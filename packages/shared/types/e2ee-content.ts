@@ -41,6 +41,8 @@ import {
   sealedLiveLocationOf,
   type SealedLiveLocationFields,
 } from './e2ee-live-location-card.js';
+import { e2eeAttachmentPointerSchema, sealedAttachmentsOf, type SealedAttachmentFields } from './e2ee-attachment-pointer.js';
+import { e2eeSealedPlaceSchema, sealedPlaceOf, type SealedPlaceFields } from './e2ee-sealed-place.js';
 import { readStickerRef, type EmojiStickerRef, type PackStickerRef, type ProviderMediaRef } from './sticker-ref.js';
 
 /** La version du contenu d'un message (clé `v`). */
@@ -117,12 +119,24 @@ type SealedStickerFields = {
 };
 
 /**
+ * Ce que l'auteur a ÉCRIT, quand le contenu porte des pièces jointes (#10789) ou
+ * un lieu (#12526) : `text` y est le repli d'un lecteur antérieur, qui doit dire
+ * ce que celui-ci ne montre pas. Sans légende, la clé est absente.
+ */
+type SealedCaptionField = { readonly caption?: string };
+
+/**
  * Le contenu d'un message. `sticker` et `stickerRevision` se lisent hors du schéma
  * Zod, TOLÉRANTS : un sticker illisible, d'un genre inconnu ou non scellable tombe
  * et le message reste lisible par son `text` — un genre futur ne rend pas le
  * message illisible, acquitté, perdu.
  */
-export type E2EEContentV1 = Readonly<z.infer<typeof e2eeContentV1Schema>> & SealedStickerFields & SealedLiveLocationFields;
+export type E2EEContentV1 = Readonly<z.infer<typeof e2eeContentV1Schema>> &
+  SealedStickerFields &
+  SealedLiveLocationFields &
+  SealedAttachmentFields &
+  SealedPlaceFields &
+  SealedCaptionField;
 
 const isSealableSticker = (ref: ReturnType<typeof readStickerRef>): ref is E2EESealedSticker =>
   ref !== null && (E2EE_SEALABLE_STICKER_KINDS as readonly string[]).includes(ref.kind);
@@ -134,6 +148,20 @@ const sealedStickerOf = (sticker: unknown, revision: unknown): SealedStickerFiel
   if (ref.kind !== 'pack') return { sticker: ref };
   return typeof revision === 'string' && E2EE_STICKER_REVISION_PATTERN.test(revision) ? { sticker: ref, stickerRevision: revision } : {};
 };
+
+/** Ce qu'un lecteur antérieur ne montre pas, et la légende qui l'accompagne : sans l'un ni l'autre, `caption` tombe. */
+const sealedExtrasOf = (record: Readonly<Record<string, unknown>>): SealedAttachmentFields & SealedPlaceFields & SealedCaptionField => {
+  const extras = { ...sealedAttachmentsOf(record.attachments), ...sealedPlaceOf(record.location) };
+  const carried = extras.attachments !== undefined || extras.location !== undefined;
+  return carried && typeof record.caption === 'string' ? { ...extras, caption: record.caption } : extras;
+};
+
+/**
+ * Le texte à AFFICHER : la légende d'un contenu dont ce lecteur montre les pièces
+ * ou le lieu, sinon le `text` — le repli compris, quand rien d'autre n'a pu se lire.
+ */
+export const e2eeDisplayText = (content: E2EEContentV1): string | undefined =>
+  content.attachments !== undefined || content.location !== undefined ? content.caption : content.text;
 
 /** Ce que tout signal porte, quelle que soit son action (`E2EESignal.swift:103-110`). */
 const signalHeader = {
@@ -382,6 +410,7 @@ const readContent = (parsed: Parsed): E2EEContentReading => {
       ...result.data,
       ...sealedStickerOf(object.record.sticker, object.record.stickerRevision),
       ...sealedLiveLocationOf(object.record.liveLocation, result.data.sentAt),
+      ...sealedExtrasOf(object.record),
     },
   };
 };
@@ -544,6 +573,26 @@ const writableLiveLocation = ({ liveLocation }: SealedLiveLocationFields, sentAt
   return { liveLocation: card.data };
 };
 
+/** Les pièces, le lieu et la légende tels qu'ils s'écrivent, ou une levée : jamais ce qu'un lecteur ferait tomber. */
+const writableExtras = (content: E2EEContentV1): SealedAttachmentFields & SealedPlaceFields & SealedCaptionField => {
+  const { attachments, location, caption } = content;
+  if (attachments === undefined && location === undefined) {
+    if (caption !== undefined) throw new TypeError('e2ee content: a caption accompanies attachments or a place');
+    return {};
+  }
+  const pointers = attachments === undefined ? undefined : z.array(e2eeAttachmentPointerSchema).min(1).safeParse(attachments);
+  const place = location === undefined ? undefined : e2eeSealedPlaceSchema.safeParse(location);
+  const faithful =
+    (pointers === undefined || (pointers.success && canonicalValue(pointers.data) === canonicalValue(attachments))) &&
+    (place === undefined || (place.success && canonicalValue(place.data) === canonicalValue(location)));
+  if (!faithful) throw new TypeError('e2ee content: attachments or place outside the sealed contract');
+  return {
+    ...(pointers?.success ? { attachments: pointers.data } : {}),
+    ...(place?.success ? { location: place.data } : {}),
+    ...(caption === undefined ? {} : { caption }),
+  };
+};
+
 /**
  * Le JSON canonique d'un contenu (`E2EEContent.encoded`). Lève sur un contenu hors contrat ; une clé inconnue
  * n'est jamais écrite. Un sticker scellé exige son `text` de repli : un lecteur antérieur, qui ignore
@@ -559,7 +608,11 @@ export function encodeE2EEContent(content: E2EEContentV1): string {
   if (live.liveLocation !== undefined && (fields.text ?? '').trim() === '') {
     throw new TypeError('e2ee content: a live location card carries its fallback text for older readers');
   }
-  return canonicalJson({ ...fields, ...sticker, ...live });
+  const extras = writableExtras(content);
+  if ((extras.attachments !== undefined || extras.location !== undefined) && (fields.text ?? '').trim() === '') {
+    throw new TypeError('e2ee content: attachments and places carry a fallback text for older readers');
+  }
+  return canonicalJson({ ...fields, ...sticker, ...live, ...extras });
 }
 
 /** Le JSON canonique d'un signal (`E2EESignal.encoded`). Lève sur un signal hors contrat. */

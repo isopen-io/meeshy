@@ -3,14 +3,14 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
-import { resetFixtureFriendSuggestionsForTests } from '@/lib/api/fixtures-friend-suggestions';
+import { fixtureFriendSuggestions, resetFixtureFriendSuggestionsForTests } from '@/lib/api/fixtures-friend-suggestions';
 import { resetFixtureFriendsForTests } from '@/lib/api/fixtures-friends';
 import { FRIENDS_QUERY_PREFIX } from '@/lib/api/friend-requests';
 import { FRIEND_SUGGESTIONS_QUERY_KEY, type FriendSuggestionsResponse } from '@/lib/api/friend-suggestions';
 import { appQueryClient } from '@/lib/api/query-client';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 
-import FriendSuggestionsBand from './friend-suggestions-band';
+import FriendSuggestionsBand, { BAND_CARDS_MAX } from './friend-suggestions-band';
 
 /**
  * LA BANDE CÂBLÉE (#21316) — sur le port de recette : les suggestions servies
@@ -70,6 +70,18 @@ const cartes = () => [...container.querySelectorAll('[data-suggestion]')].map((e
 const carte = (id: string) => container.querySelector(`[data-suggestion="${id}"]`);
 
 describe('la bande des suggestions, sur le port', () => {
+  test('une file de cent personnes : la bande montre les premières, « Voir tout » ouvre le reste (#26118)', async () => {
+    const served = fixtureFriendSuggestions();
+    const [modele] = served.suggestions;
+    const cent = Array.from({ length: 100 }, (_, i) => ({ ...(modele as (typeof served.suggestions)[number]), id: `u-${i}`, username: `u${i}` }));
+    appQueryClient.setQueryData<FriendSuggestionsResponse>(FRIEND_SUGGESTIONS_QUERY_KEY, { ...served, suggestions: cent });
+    monter();
+    await attendre(() => cartes().length > 0);
+
+    expect(cartes()).toEqual(cent.slice(0, BAND_CARDS_MAX).map((person) => person.id));
+    expect(container.querySelector('[data-suggestions-see-all]')).not.toBeNull();
+  });
+
   test('les suggestions servies se peignent, chacune avec sa raison la plus forte', async () => {
     monter();
     await attendre(() => cartes().length > 0);

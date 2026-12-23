@@ -19,6 +19,14 @@ enum NSEPreferencesGate {
     /// `data.type` du push qui fait sonner un Bring (`BRING_PUSH_TYPES.RING`).
     static let bringRingType = "bring"
 
+    /// Les pushes qui SONNENT quoi qu'il arrive : le Bring et le SOS (`isBringPushDataType`, côté serveur).
+    static let ringingTypes: Set<String> = [bringRingType, "sos_alert", "sos_ended", "sos_ack", "sos_emergency_number"]
+
+    /// Les alertes de sécurité que le serveur a DÉJÀ jugées (push coupé, « Ne pas déranger », urgence, #26126) : arrivée
+    /// ici, l'alerte devait passer. Le client ne connaît pas l'urgence ; la rejuger tairait une chute détectée. Le son,
+    /// la pastille et le regroupement restent ceux de la personne.
+    static let serverJudgedTypes: Set<String> = ["safety_alert", "safety_alert_cleared", "circle_signal", "circle_signal_cleared"]
+
     /// Miroir absent (première installation, jamais de sync) → `nil` ; les
     /// appelants retombent sur `.defaults` (tout activé = comportement
     /// historique).
@@ -50,10 +58,10 @@ enum NSEPreferencesGate {
         rawType: String?,
         now: Date = Date()
     ) {
-        // #13936 — le Bring est une catégorie de livraison À PART, comme la sonnerie d'appel (décision D-3) : il
+        // #13936 — le Bring (et le SOS, #26126) est une catégorie de livraison À PART, comme la sonnerie d'appel (décision D-3) : il
         // PASSE Ne pas déranger, le push coupé et les sons coupés. Le serveur l'a déjà jugé (niveau, quota, blocage,
         // interrupteur `notification.bringEnabled`) ; l'abaisser ici en `passive` taierait une urgence.
-        if rawType == Self.bringRingType { return }
+        if let rawType, Self.ringingTypes.contains(rawType) { return }
         if !preferences.soundEnabled {
             content.sound = nil
         }
@@ -68,6 +76,8 @@ enum NSEPreferencesGate {
             // effectif même quand le serveur a laissé passer un threadId.
             content.threadIdentifier = ""
         }
+
+        if let rawType, Self.serverJudgedTypes.contains(rawType) { return }
 
         // Même coercition que le décodage SDK : type inconnu → `.system`.
         let type = rawType.flatMap(MeeshyNotificationType.init(rawValue:)) ?? .system

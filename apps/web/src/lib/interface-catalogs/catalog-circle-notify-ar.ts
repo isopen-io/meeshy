@@ -43,7 +43,7 @@ const ar = {
   'settings.notif.feed': 'التغذية الاجتماعية',
   'settings.notif.new_message': 'رسائل جديدة',
   'settings.notif.missed_call': 'مكالمات فائتة',
-  'settings.notif.conversation': 'المحادثات',
+  'settings.notif.conversation': 'الإضافة والإزالة',
   'settings.notif.reply': 'الردود',
   'settings.notif.mention': 'الإشارات',
   'settings.notif.reaction': 'التفاعلات',
@@ -87,6 +87,17 @@ const ar = {
   'settings.sync_pill.outbox': 'الإرسال الجاري',
   'settings.sync_pill.close_ones': 'إشعارات المقربين مني',
   'settings.sync_pill.game': 'فصل اللعبة',
+  'settings.notif.incoming_calls': 'المكالمات الواردة',
+  'settings.notif.system': 'النظام',
+  'settings.notif.display': 'العرض',
+  'settings.notif.preview': 'معاينة',
+  'settings.notif.sender_name': 'اسم المُرسل',
+  'settings.notif.group_by_conversation': 'التجميع حسب المحادثة',
+  'settings.notif.dnd': 'عدم الإزعاج',
+  'settings.notif.dnd.start': 'البدء',
+  'settings.notif.dnd.end': 'الانتهاء',
+  'settings.notif.dnd.days': 'الأيام',
+  'settings.notif.dnd.every_day': 'كل يوم',
 } as const satisfies CircleNotifyCatalog;
 
 export default ar;

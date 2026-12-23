@@ -1,10 +1,13 @@
 package me.meeshy.app.calls
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.call.CallEdgePill
 import me.meeshy.sdk.model.call.CallVignettePlacement
 import me.meeshy.sdk.model.call.DockRect
@@ -12,8 +15,8 @@ import me.meeshy.sdk.model.call.DockRect
 /**
  * #24349 — la vignette rangée en pilule de bord : rangée ou non ([onEdge]), contre quel bord ([edge]), et le morphe de la
  * vignette (0) à la pilule (1) ([morph]) que le doigt porte et que le ressort du lâcher finit (iOS `isOnEdge` et
- * `edgeTravel` de `CallBubbleView`). Les décisions sont celles de [CallEdgePill], en dp ; l'hôte ne fait que convertir
- * ses pixels, animer et dire la place.
+ * `edgeTravel` de `CallBubbleView`). Les décisions sont celles de [CallEdgePill], en dp ; [CallVignetteArbiter] ne fait que convertir
+ * ses pixels et dire la place.
  */
 @Stable
 internal class CallVignetteEdge(placement: CallVignettePlacement) {
@@ -27,6 +30,11 @@ internal class CallVignetteEdge(placement: CallVignettePlacement) {
     val progress: Float get() = morph.value.coerceIn(0f, 1f)
 
     val isTrailing: Boolean get() = edge == CallEdgePill.Edge.TRAILING
+
+    /** Le morphe finit sa course au ressort du lâcher, ou se pose d'un coup avec les animations réduites. */
+    fun morphTo(scope: CoroutineScope, value: Float, spring: AnimationSpec<Float>, reduceMotion: Boolean) {
+        scope.launch { if (reduceMotion) morph.snapTo(value) else morph.animateTo(value, spring) }
+    }
 
     /** La vignette poussée sous le doigt : le bord qu'elle dépasse devient le sien, et le doigt porte la moitié du morphe. */
     fun pushed(leftDp: Float, widthDp: Float, containerWidthDp: Float, isDocking: Boolean): Float {

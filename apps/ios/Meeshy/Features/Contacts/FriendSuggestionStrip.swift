@@ -2,12 +2,15 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-/// La bande des suggestions d'amis du jour (#21315), posée sous les actions de démarrage de la liste de
+/// La bande des suggestions d'amis (#21315), posée sous les actions de démarrage de la liste de
 /// conversations : une carte par personne, puis « Voir tout » qui mène à la vue Amis.
 ///
 /// Cache d'abord : la bande se peint depuis le cache et se revalide en silence, sans aucun indicateur de
 /// chargement. Sans suggestion, elle n'occupe aucune place.
 struct FriendSuggestionStrip: View {
+    /// La file porte jusqu'à cent personnes (#26118) : la bande en montre les premières, « Voir tout » le reste.
+    static let maxCards = 12
+
     @ObservedObject var viewModel: FriendSuggestionsViewModel
     let isDark: Bool
     /// La marge de l'hôte que la bande traverse pour défiler d'un bord à l'autre.
@@ -32,7 +35,7 @@ struct FriendSuggestionStrip: View {
     private var cards: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: MeeshySpacing.sm) {
-                ForEach(viewModel.suggestions) { suggestion in
+                ForEach(viewModel.suggestions.prefix(Self.maxCards)) { suggestion in
                     FriendSuggestionCard(
                         suggestion: suggestion,
                         isDark: isDark,

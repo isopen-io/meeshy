@@ -381,7 +381,6 @@
     <string name="encryption_fact_no_offline_sending">Sin conexión, el mensaje no queda en espera.</string>
     <string name="encryption_fact_no_search">La búsqueda del servidor no encuentra estos mensajes.</string>
     <string name="encryption_fact_no_server_transcription">El servidor no transcribe los mensajes de voz.</string>
-    <string name="encryption_fact_not_yet_attachments">Aún sin fotos, vídeos, archivos, audios, ubicaciones ni stickers.</string>
     <string name="encryption_fact_not_yet_groups">Aún sin cifrado de extremo a extremo para los grupos.</string>
     <string name="encryption_fact_not_yet_safety_numbers">La verificación de los números de seguridad aún no está disponible.</string>
     <string name="encryption_fact_one_key_per_device">Cada dispositivo tiene su propia clave, que nunca sale de él.</string>

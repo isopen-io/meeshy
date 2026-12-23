@@ -87,6 +87,11 @@ const preferencesOf = (overrides: Partial<AppPreferences> = {}): AppPreferences 
   commentReplyEnabled: true,
   commentLikeEnabled: true,
   friendContentEnabled: true,
+  callsEnabled: true,
+  systemEnabled: true,
+  showPreview: true,
+  showSenderName: true,
+  groupNotifications: true,
   saveMediaToGallery: false,
   ...overrides,
 });
@@ -668,9 +673,9 @@ describe('les notifications', () => {
   });
 
   /* #21180 — la porte de la notification d'un message laissé après un appel manqué (défaut : reçue). */
-  const VOICEMAIL = 'Messagerie';
+  const VOICEMAIL = 'Messagerie vocale';
 
-  test('« Messagerie » se bascule et écrit SA clé, dans chaque langue du catalogue', async () => {
+  test('« Messagerie vocale » se bascule et écrit SA clé, dans chaque langue du catalogue', async () => {
     const host = dom(<NotificationsSection language="fr" view={ready({ voicemailEnabled: false })} disabled={false} onToggle={noop} onRetry={noop} />);
     const toggle = switchNamed(host, VOICEMAIL);
     expect(toggle?.getAttribute('aria-checked')).toBe('false');

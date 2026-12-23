@@ -141,6 +141,8 @@ on:
       # rejoue ses vecteurs — une PR TypeScript seule qui les change doit rejouer
       # le miroir Swift.
       - 'packages/shared/fixtures/e2ee-content/**'
+      # Le format des pièces chiffrées sur l'appareil (#10789) : E2EEAttachmentCipherTests rejoue ses vecteurs.
+      - 'packages/shared/fixtures/e2ee-attachment/**'
       - 'packages/shared/fixtures/e2ee-signal/**'
       - 'packages/shared/fixtures/e2ee-safety-number/**'
       - 'packages/shared/types/e2ee-content.ts'
@@ -257,6 +259,8 @@ on:
       - 'packages/shared/fixtures/lens-v1/**'
       - 'packages/shared/fixtures/libsignal/**'
       - 'packages/shared/fixtures/e2ee-content/**'
+      # Le format des pièces chiffrées sur l'appareil (#10789) : E2EEAttachmentCipherTests rejoue ses vecteurs.
+      - 'packages/shared/fixtures/e2ee-attachment/**'
       - 'packages/shared/fixtures/e2ee-signal/**'
       - 'packages/shared/fixtures/e2ee-safety-number/**'
       - 'packages/shared/types/e2ee-content.ts'

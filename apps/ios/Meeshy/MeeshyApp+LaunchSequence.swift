@@ -233,6 +233,8 @@ extension MeeshyApp {
         Task(priority: .utility) { await Self.buildStickerRevisionsOffMain() }
         Task(priority: .utility) { await Self.buildStoryRenderingOffMain() }
         _ = await CacheCoordinator.shared.conversations.load(for: "list")
+        await ConversationListVMOwner.launchListIsPainted()
+        await offerLastScreen()
         // #19365 — le miroir mémoire du fil (`FeedPostIndex`) se remplit en tâche de fond : un post vu dans le fil
         // montre sa carte dès la première image, même si l'onglet du fil n'a pas encore été ouvert.
         Task(priority: .utility) { _ = await SharedFeedCache().load(for: "main-feed") }
@@ -244,6 +246,20 @@ extension MeeshyApp {
             await NotificationToastManager.shared.refreshUnreadCount()
             await NotificationCoordinator.shared.syncNow()
         }
+    }
+
+    /// Le dernier écran se pose SOUS le splash (#26156). Voile déjà tombé — au plafond —, l'utilisateur a la main :
+    /// on ne le déplace plus. Un lien ou une notification qui a ouvert l'app l'emporte.
+    private func offerLastScreen() async {
+        guard !VitrineLaunch.isActive,
+              deepLinkRouter.pendingDeepLink == nil,
+              PushNotificationManager.shared.pendingNotificationPayload == nil else { return }
+        let known = await CacheCoordinator.shared.conversations.loadIgnoringExpiry(for: "list")?.items ?? []
+        guard launchSplash.phase == .covering else { return }
+        LastScreenKeeper.shared.offer(
+            conversations: known,
+            isInBackground: UIApplication.shared.applicationState == .background
+        )
     }
 
     /// Hors du fil principal (`nonisolated async`) : la première conversation ouverte construisait ce magasin

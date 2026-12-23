@@ -17,6 +17,8 @@ export const CALL_RECORDING_ERROR_CODES = [
   'CALL_NOT_ACTIVE',
   'NO_PEER_TO_CONSENT',
   'RECORDING_ALREADY_PENDING',
+  /** Conversation chiffrée de bout en bout : l'enregistrement monterait en clair (#10789). */
+  'RECORDING_END_TO_END',
   'RECORDING_NOT_FOUND',
   'RECORDING_NOT_PENDING',
   'RECORDING_EXPIRED',

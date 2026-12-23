@@ -4,7 +4,7 @@ import { Glyph } from '@/components/glyph';
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
 import { GroupedSection, RowIcon, SECTION_BRAND_INK, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
 import { InfoNoted } from '@/components/info-hint';
-import type { AppPreferences } from '@/lib/api/app-preferences';
+import type { AppPreferences, PreferencesPatch } from '@/lib/api/app-preferences';
 import { translate } from '@/lib/i18n-catalog';
 import { translateCircleNotify, type CircleNotifyCatalogKey } from '@/lib/i18n-circle-notify-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -16,6 +16,7 @@ import { loadE2eeDevicesPanel } from '@/routes/settings-panel-modules';
 import { Chevron, IconOf, ROW_LINK, RowText, SECTION_ICON, SettingsRowsSkeleton, rowNote, type IconSpec, type RowNoteKeys, type SettingsKey } from '@/routes/settings-row-parts';
 import { CallAddressRow } from '@/routes/settings-call-address';
 import { CallTranscriptionConsentRow } from '@/routes/settings-call-transcription';
+import { DoNotDisturbSection } from '@/routes/settings-do-not-disturb';
 import { SettingsSwitch } from '@/routes/settings-switch';
 import { impact, success } from '@/lib/view/haptics';
 import { layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
@@ -25,7 +26,7 @@ export type PreferencesView =
   | { readonly kind: 'loading' }
   | { readonly kind: 'error' };
 
-export type BooleanPreference = Exclude<keyof AppPreferences, 'theme'>;
+export type BooleanPreference = Exclude<keyof AppPreferences, 'theme' | 'dndStartTime' | 'dndEndTime' | 'dndDays' | 'dndUtcOffsetMinutes'>;
 
 type ToggleSpec = ({ readonly label: SettingsKey } | { readonly circleLabel: CircleNotifyCatalogKey }) & {
   readonly key: BooleanPreference;
@@ -206,6 +207,7 @@ const NOTIFICATION_GENERAL_TOGGLES = [
 
 const NOTIFICATION_MESSAGE_TOGGLES = [
   { key: 'newMessageEnabled', circleLabel: 'settings.notif.new_message', icon: { set: 'ecran', name: 'chatText' }, tint: 'var(--color-ios-brand)' },
+  { key: 'callsEnabled', circleLabel: 'settings.notif.incoming_calls', icon: { set: 'socle', name: 'phone' }, tint: 'var(--color-success)' },
   { key: 'missedCallEnabled', circleLabel: 'settings.notif.missed_call', icon: { set: 'socle', name: 'phone' }, tint: 'var(--color-error)' },
   {
     key: 'bringEnabled',
@@ -232,6 +234,7 @@ const NOTIFICATION_MESSAGE_TOGGLES = [
     icon: { set: 'socle', name: 'microphone' },
     tint: 'var(--color-ios-brand)',
   },
+  { key: 'systemEnabled', circleLabel: 'settings.notif.system', icon: { set: 'ecran', name: 'shieldCheck' }, tint: 'var(--ios-indigo-400)' },
 ] as const satisfies readonly ToggleSpec[];
 
 const NOTIFICATION_CONVERSATION_TOGGLES = [
@@ -260,6 +263,12 @@ const NOTIFICATION_FEED_TOGGLES = [
   { key: 'commentReplyEnabled', circleLabel: 'settings.notif.comment_reply', icon: { set: 'ecran', name: 'arrowBendUpLeft' }, tint: 'var(--ios-indigo-500)' },
   { key: 'commentLikeEnabled', circleLabel: 'settings.notif.comment_like', icon: { set: 'ecran', name: 'thumbsUp' }, tint: 'var(--color-error)' },
   { key: 'friendContentEnabled', circleLabel: 'settings.notif.friend_content', icon: { set: 'socle', name: 'users' }, tint: 'var(--color-success)' },
+] as const satisfies readonly ToggleSpec[];
+
+const NOTIFICATION_DISPLAY_TOGGLES = [
+  { key: 'showPreview', circleLabel: 'settings.notif.preview', icon: { set: 'ecran', name: 'chatText' }, tint: 'var(--ios-indigo-400)' },
+  { key: 'showSenderName', circleLabel: 'settings.notif.sender_name', icon: { set: 'socle', name: 'users' }, tint: 'var(--ios-indigo-300)' },
+  { key: 'groupNotifications', circleLabel: 'settings.notif.group_by_conversation', icon: { set: 'ecran', name: 'chats' }, tint: 'var(--color-ios-brand)' },
 ] as const satisfies readonly ToggleSpec[];
 
 type PreferenceSectionProps = {
@@ -385,9 +394,10 @@ export function NotificationsSection({
   disabled,
   onToggle,
   onRetry,
+  onEdit,
   device = null,
   email = null,
-}: PreferenceSectionProps & { readonly device?: DevicePushRow | null; readonly email?: EmailToggle | null }) {
+}: PreferenceSectionProps & { readonly onEdit?: (patch: PreferencesPatch) => void; readonly device?: DevicePushRow | null; readonly email?: EmailToggle | null }) {
   const toggles = { language, view, disabled, onToggle, onRetry };
   return (
     <>
@@ -418,6 +428,10 @@ export function NotificationsSection({
           <GroupedSection id="settings-notifications-feed" title={sectionTitle(language, translateCircleNotify(language, 'settings.notif.feed'))} icon={SECTION_ICON({ set: 'ecran', name: 'heart' })}>
             <Toggles {...toggles} specs={NOTIFICATION_FEED_TOGGLES} />
           </GroupedSection>
+          <GroupedSection id="settings-notifications-display" title={sectionTitle(language, translateCircleNotify(language, 'settings.notif.display'))} icon={SECTION_ICON({ set: 'socle', name: 'bell' })}>
+            <Toggles {...toggles} specs={NOTIFICATION_DISPLAY_TOGGLES} />
+          </GroupedSection>
+          {view.kind === 'ready' && onEdit !== undefined ? <DoNotDisturbSection language={language} preferences={view.preferences} disabled={disabled} onEdit={onEdit} /> : null}
         </>
       )}
     </>

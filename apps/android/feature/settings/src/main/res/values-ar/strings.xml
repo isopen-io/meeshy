@@ -20,7 +20,7 @@
     <string name="settings_notification_types_search">البحث عن أنواع الإشعارات</string>
     <string name="settings_notification_types_empty">لا يوجد نوع إشعار يطابق بحثك</string>
     <string name="settings_notif_cat_groups">المجموعات وجهات الاتصال</string>
-    <string name="settings_notif_type_conversation">تحديثات المحادثات</string>
+    <string name="settings_notif_type_conversation">الإضافة والإزالة</string>
     <string name="settings_notif_type_voicemail">البريد الصوتي</string>
     <string name="settings_notif_type_friend_content">نشاط الأصدقاء</string>
     <string name="settings_notif_type_group_invite">دعوات المجموعات</string>

@@ -8,6 +8,7 @@ import dagger.multibindings.IntoSet
 import dagger.multibindings.Multibinds
 import me.meeshy.app.push.pipeline.AndroidPushEnvironment
 import me.meeshy.app.push.pipeline.BigTextEnricher
+import me.meeshy.app.push.pipeline.CallBackActionEnricher
 import me.meeshy.app.push.pipeline.EphemeralExpirationEnricher
 import me.meeshy.app.push.pipeline.GroupAndBadgeEnricher
 import me.meeshy.app.push.pipeline.MessageActionsEnricher
@@ -61,6 +62,10 @@ interface PushModule {
     @Binds
     @IntoSet
     fun messageActionsEnricher(impl: MessageActionsEnricher): NotificationEnricher
+
+    @Binds
+    @IntoSet
+    fun callBackActionEnricher(impl: CallBackActionEnricher): NotificationEnricher
 
     @Binds
     fun unsentCommentNotice(impl: UnsentCommentNotifier): me.meeshy.sdk.outbox.UnsentCommentNotice

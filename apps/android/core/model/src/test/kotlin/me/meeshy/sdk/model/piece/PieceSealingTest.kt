@@ -57,4 +57,14 @@ class PieceSealingTest {
     fun `hors conversation chiffree une piece sans porteur connu n'est pas retenue par ce seul motif`() {
         assertThat(PieceSealing.withholds(piece(), null, conversationIsEncrypted = false)).isFalse()
     }
+
+    /** #13047 — ouverte sur l'appareil, une pièce e2ee se rend (non scellée) mais ne sort jamais et reste protégée. */
+    @Test
+    fun `une piece e2ee ouverte se montre et reste retenue`() {
+        val opened = piece().copy(openedOnDevice = true)
+        val m = message(opened)
+        assertThat(PieceSealing.isSealed(opened)).isFalse()
+        assertThat(PieceSealing.withholds(opened, m, conversationIsEncrypted = false)).isTrue()
+        assertThat(MessagePieceTarget.isProtected(opened, m)).isTrue()
+    }
 }

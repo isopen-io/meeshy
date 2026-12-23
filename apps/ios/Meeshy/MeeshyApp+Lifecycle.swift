@@ -72,6 +72,7 @@ extension MeeshyApp {
             // a VoIP push (CallKit) — a suspended socket can't ring.
             MessageSocketManager.shared.emitAppForeground(false)
             ConversationViewingReporter.shared.setForeground(false)
+            LastScreenKeeper.shared.markProven()
             // Delegate the whole background entry to a single
             // coordinator guarded by a beginBackgroundTask. The
             // coordinator owns the order (stop players → flush
@@ -168,6 +169,8 @@ extension MeeshyApp {
         case .clearComposerRecents:
             ComposerRecentsUsage.purgeAll()
             RecentUsageLedger.shared.purgeAll()
+        case .clearLastScreen:
+            LastScreenKeeper.shared.clear()
         case .clearStickerReads:
             Task { await UserStickerStore.shared.purge() }
             Task { await KlipyRefResolver.shared.purge() }
@@ -176,6 +179,8 @@ extension MeeshyApp {
             Task { await SessionManager.shared.clearSessions() }
         case .stopEndToEnd:
             EndToEndSessionBridge.shared.stop()
+            // #10789 — le clair des pièces chiffrées de bout en bout ne survit pas à la session.
+            Task { await EndToEndAttachmentVault.shared.wipe() }
         case .unbindCache:
             CacheAccountBinder.shared.bind(nil)
             Task { await CacheCoordinator.shared.stop() }
