@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,7 +64,8 @@ class CallVoicemailViewModel @Inject constructor(
 @Composable
 internal fun rememberCallVoicemailOffer(state: CallUiState, viewModel: CallViewModel, config: CallConfig): CallVoicemailOffer? {
     val call = viewModel.activeConfig.takeUnless { it == CallConfig.EMPTY } ?: config
-    return remember(state.isEnded, state.endReason, state.durationLabel, viewModel.activeCallId) {
+    val reading by viewModel.voicemailSeal.reading.collectAsState()
+    return remember(state.isEnded, state.endReason, state.durationLabel, viewModel.activeCallId, reading) {
         endedVoicemailOffer(state, viewModel, call)
     }
 }
@@ -78,6 +80,7 @@ private fun endedVoicemailOffer(state: CallUiState, viewModel: CallViewModel, ca
             wasConnected = state.durationLabel != null,
             conversationId = call.conversationId,
             callId = viewModel.activeCallId,
+            isSealed = viewModel.voicemailSeal.reading.value.sealedIn(call.conversationId),
         ),
     )
 }
