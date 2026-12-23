@@ -72,3 +72,42 @@ export function fallbackBand(viewport: { readonly width: number; readonly height
   const width = Math.min(usable.width, viewport.width - 2 * BAND.margin);
   return { left: (viewport.width - width) / 2, top: BAND.top, width, height: usable.height };
 }
+
+type Measure = { readonly width: number; readonly height: number };
+
+let measuredBand: Measure | null = null;
+
+/** Le bandeau publie sa vraie taille (`CallBandGeometry`) : la vignette poussée vers le haut la vise. */
+export const rememberBand = (size: Measure): void => {
+  if (size.width > 0 && size.height > 0) measuredBand = size;
+};
+
+export const lastBand = (): Measure | null => measuredBand;
+
+export type ReducedShape = 'pill' | 'bubble';
+
+/** Un cadre que personne n'a repris au bout de ce délai ne fait partir aucune forme d'un geste oublié. */
+const LEFT_FRAME_MS = 2000;
+
+let leftFrom: { readonly to: ReducedShape; readonly frame: Frame; readonly at: number } | null = null;
+
+/** La forme qui part laisse son cadre à celle qui arrive : elle en partira au ressort. */
+export const leaveForm = (to: ReducedShape, frame: Frame, at: number = Date.now()): void => {
+  leftFrom = { to, frame, at };
+};
+
+/** Le cadre laissé pour CETTE forme, une fois. */
+export function takeForm(to: ReducedShape, now: number = Date.now()): Frame | null {
+  if (leftFrom === null || leftFrom.to !== to) return null;
+  const { frame, at } = leftFrom;
+  leftFrom = null;
+  return now - at > LEFT_FRAME_MS ? null : frame;
+}
+
+/** Du cadre quitté à sa place, par la transformation seule ; « Réduire les animations » : un fondu. */
+export function arrivalKeyframes(from: Frame, to: Frame, reduced: boolean): Keyframe[] {
+  if (reduced || to.width <= 0 || to.height <= 0) return [{ opacity: 0 }, { opacity: 1 }];
+  const x = from.left + from.width / 2 - (to.left + to.width / 2);
+  const y = from.top + from.height / 2 - (to.top + to.height / 2);
+  return [{ transform: `translate(${x}px, ${y}px) scale(${from.width / to.width}, ${from.height / to.height})` }, { transform: 'translate(0px, 0px) scale(1, 1)' }];
+}

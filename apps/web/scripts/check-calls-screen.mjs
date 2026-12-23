@@ -198,8 +198,10 @@ try {
         check((await page.$('[data-call-screen]')) === null, `${label} : réduit, l'écran d'appel a quitté le plein écran`);
         await capture(page, `glisse-reduit-${slug}`);
         if (reduced) {
-          await page.click('[data-call-pill-bar] button[aria-label="Revenir à l’appel"]');
-          check(await appears(page, '[data-call-screen="connected"]'), `${label} : la pastille rend l'écran d'appel`);
+          /* #24161 — vocal réduit DANS sa conversation : ni bandeau visible ni vignette, le compteur de l'en-tête y ramène. */
+          check(await page.$eval('[data-call-pill-bar]', (el) => getComputedStyle(el).opacity === '0' && el.inert).catch(() => false), `${label} : dans la conversation de l'appel vocal, le bandeau s'efface`);
+          await page.click('[data-thread-call="return"]');
+          check(await appears(page, '[data-call-screen="connected"]'), `${label} : le compteur de l'en-tête rend l'écran d'appel`);
         }
 
         // ------------------------------------------------ 2. le bouton
@@ -265,8 +267,8 @@ try {
         const banner = await page.$eval('[data-call-screen-banner]', (el) => el.textContent ?? '').catch(() => '');
         check(banner === `Écran de ${PEER_NAME}`, `${label} : la bannière nomme celui qui partage (« ${banner} »)`);
         await capture(page, `partage-recu-${slug}`);
+        /* #24161 — l'écran du pair est à regarder : réduire rend la vignette, sans passer par le bandeau. */
         await page.click('[data-call-screen] button[aria-label="Réduire"]');
-        await page.click('[data-call-pill-collapse]');
         const bubbleFit = await page.waitForSelector('[data-call-bubble] video', { timeout: 5000 }).then((video) => video.evaluate((el) => getComputedStyle(el).objectFit), () => null);
         check(bubbleFit === 'contain', `${label} : réduit en bulle, l'écran partagé reste ENTIER (object-fit ${bubbleFit})`);
         await capture(page, `partage-recu-bulle-${slug}`);

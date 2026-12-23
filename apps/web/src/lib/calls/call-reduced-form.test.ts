@@ -5,6 +5,9 @@ import {
   FLICK_COURSE,
   UNDOCKED_FRACTION,
   UNDOCK_COURSE,
+  arrivalKeyframes,
+  leaveForm,
+  takeForm,
   bandFaceOpacity,
   dockFrame,
   dockProgress,
@@ -119,5 +122,24 @@ describe('la forme entre les deux', () => {
     expect(rubberBand(10000, 80)).toBeLessThan(80);
     expect(rubberBand(-3, 80)).toBe(0);
     expect(predictedOffset(20, 0.5)).toBe(145);
+  });
+});
+
+describe('la forme qui part laisse son cadre à celle qui arrive', () => {
+  const frame = { left: 10, top: 20, width: 100, height: 50 };
+
+  test('repris une fois, par la forme visée seulement, et pas des secondes plus tard', () => {
+    leaveForm('pill', frame, 1000);
+    expect(takeForm('bubble', 1000)).toBeNull();
+    expect(takeForm('pill', 1100)).toEqual(frame);
+    expect(takeForm('pill', 1100)).toBeNull();
+    leaveForm('bubble', frame, 1000);
+    expect(takeForm('bubble', 9000)).toBeNull();
+  });
+
+  test('l’arrivée part du cadre quitté, et n’est qu’un fondu sous « Réduire les animations »', () => {
+    const to = { left: 0, top: 0, width: 200, height: 50 };
+    expect(arrivalKeyframes(frame, to, false)[0]).toEqual({ transform: 'translate(-40px, 20px) scale(0.5, 1)' });
+    expect(arrivalKeyframes(frame, to, true)).toEqual([{ opacity: 0 }, { opacity: 1 }]);
   });
 });
