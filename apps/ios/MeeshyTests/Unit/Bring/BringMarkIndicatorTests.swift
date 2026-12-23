@@ -27,6 +27,7 @@ final class BringMarkIndicatorTests: XCTestCase {
 
     private func conversation(mark: BringMark?) -> Conversation {
         var conversation = Conversation(identifier: Self.conversationId, title: "Mina", lastMessagePreview: "J’arrive")
+        (conversation.lastMessageSenderName, conversation.lastMessageSenderUserId) = ("Mina", "mina")
         conversation.lastMessageOriginalLanguage = "fr"
         conversation.lastMessageNature = LastMessageNature(messageType: "text", bring: mark)
         return conversation
@@ -35,7 +36,7 @@ final class BringMarkIndicatorTests: XCTestCase {
     // MARK: - La bulle
 
     func test_ringAndAnswer_carryTheMark_andKeepTheirText() {
-        XCTAssertTrue(content(message("Appelle-moi", mark: ring)).isBring)
+        XCTAssertTrue(content(message("Rappelle-moi", mark: ring)).isBring)
         let reply = content(message("J’arrive", mark: answer))
         XCTAssertTrue(reply.isBring)
         XCTAssertEqual(reply.text?.raw, "J’arrive")
@@ -78,7 +79,7 @@ final class BringMarkIndicatorTests: XCTestCase {
     // MARK: - La citation
 
     func test_optimisticQuote_carriesTheMark() {
-        let quoted = message("Appelle-moi", mark: ring)
+        let quoted = message("Rappelle-moi", mark: ring)
         XCTAssertEqual(QuotedReferenceFactory.reference(quoting: quoted, citing: nil, servedText: { nil }).quotedBring, ring)
     }
 
@@ -90,7 +91,7 @@ final class BringMarkIndicatorTests: XCTestCase {
     }
 
     private func thread(sentByMe: Bool, isDark: Bool) -> some View {
-        let first = message("Appelle-moi", mark: ring, isMe: sentByMe)
+        let first = message("Rappelle-moi", mark: ring, isMe: sentByMe)
         let second = message("J’arrive", mark: answer, isMe: !sentByMe)
         let quote = QuotedReferenceFactory.reference(quoting: second, citing: nil, servedText: { nil })
         return VStack(spacing: MeeshySpacing.md) {
