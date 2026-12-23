@@ -114,6 +114,7 @@ function makePreValidationAuth(authenticated: boolean) {
 
 function makePrisma(overrides: Record<string, any> = {}) {
   return {
+    userMessageDeletion: { findMany: async () => [] },
     message: {
       findFirst: jest.fn<any>().mockResolvedValue(mockParentMessage),
       findMany: jest.fn<any>().mockResolvedValue([]),

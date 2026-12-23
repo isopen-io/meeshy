@@ -133,6 +133,8 @@ public struct LastMessageNature: Codable, Sendable, Hashable {
     public let attachmentSummary: LastMessageAttachmentSummary?
     /// Le message EST un sticker (#10752) : un sticker part en `messageType: "image"` avec sa PNG jointe, seule cette présence le distingue d'une photo.
     public let sticker: ConversationPreviewSticker?
+    /// Indicateur Bring d'un texte ordinaire (#26042) — lu par `MeeshyConversation.lastMessageBring`.
+    public let bring: BringMark?
 
     public init(
         messageType: String? = nil,
@@ -143,7 +145,8 @@ public struct LastMessageNature: Codable, Sendable, Hashable {
         systemEvent: LastMessageSystemEvent? = nil,
         callSummary: LastMessageCallSummary? = nil,
         attachmentSummary: LastMessageAttachmentSummary? = nil,
-        sticker: ConversationPreviewSticker? = nil
+        sticker: ConversationPreviewSticker? = nil,
+        bring: BringMark? = nil
     ) {
         self.messageType = messageType
         self.effectFlags = effectFlags
@@ -154,6 +157,7 @@ public struct LastMessageNature: Codable, Sendable, Hashable {
         self.callSummary = callSummary
         self.attachmentSummary = attachmentSummary
         self.sticker = sticker
+        self.bring = bring
     }
 
     /// La même nature, son événement système remplacé — un avis complété sur
@@ -162,7 +166,7 @@ public struct LastMessageNature: Codable, Sendable, Hashable {
         LastMessageNature(
             messageType: messageType, effectFlags: effectFlags, ephemeralDuration: ephemeralDuration,
             isEncrypted: isEncrypted, isForwarded: isForwarded, systemEvent: event,
-            callSummary: callSummary, attachmentSummary: attachmentSummary, sticker: sticker
+            callSummary: callSummary, attachmentSummary: attachmentSummary, sticker: sticker, bring: bring
         )
     }
 
@@ -171,19 +175,29 @@ public struct LastMessageNature: Codable, Sendable, Hashable {
         LastMessageNature(
             messageType: messageType, effectFlags: effectFlags, ephemeralDuration: ephemeralDuration,
             isEncrypted: isEncrypted, isForwarded: isForwarded, systemEvent: systemEvent,
-            callSummary: callSummary, attachmentSummary: summary, sticker: sticker
+            callSummary: callSummary, attachmentSummary: summary, sticker: sticker, bring: bring
+        )
+    }
+
+    /// La même nature sans indicateur Bring — le texte du message vient d'être modifié.
+    public var withoutBring: LastMessageNature {
+        LastMessageNature(
+            messageType: messageType, effectFlags: effectFlags, ephemeralDuration: ephemeralDuration,
+            isEncrypted: isEncrypted, isForwarded: isForwarded, systemEvent: systemEvent,
+            callSummary: callSummary, attachmentSummary: attachmentSummary, sticker: sticker
         )
     }
 
     /// La même nature, déclarée chiffrée de bout en bout (#12999). Un sticker
     /// scellé est un clair (#23431) : la nature n'en garde ni le résumé, ni le
-    /// type `sticker`, que la passerelle ne voit d'ailleurs jamais.
+    /// type `sticker`, que la passerelle ne voit d'ailleurs jamais. Un Bring y
+    /// garde son indicateur, sans sa phrase (#26050).
     public var sealedEndToEnd: LastMessageNature {
         LastMessageNature(
             messageType: messageType == MeeshyMessage.MessageType.sticker.rawValue ? MeeshyMessage.MessageType.text.rawValue : messageType,
             effectFlags: effectFlags, ephemeralDuration: ephemeralDuration,
             isEncrypted: true, isForwarded: isForwarded, systemEvent: systemEvent,
-            callSummary: callSummary, attachmentSummary: attachmentSummary, sticker: nil
+            callSummary: callSummary, attachmentSummary: attachmentSummary, sticker: nil, bring: bring?.withoutPhrase
         )
     }
 
@@ -193,7 +207,7 @@ public struct LastMessageNature: Codable, Sendable, Hashable {
     public var isEmpty: Bool {
         messageType == nil && effectFlags == nil && ephemeralDuration == nil
             && !isEncrypted && !isForwarded
-            && systemEvent == nil && callSummary == nil && attachmentSummary == nil && sticker == nil
+            && systemEvent == nil && callSummary == nil && attachmentSummary == nil && sticker == nil && bring == nil
     }
 }
 
@@ -313,7 +327,8 @@ public extension LastMessageNature {
             attachmentSummary: LastMessageAttachmentSummary(attachments: message.attachments),
             sticker: message.sticker.map {
                 ConversationPreviewSticker(templateId: $0.templateId, emoji: $0.emoji, alt: $0.ref?.emojiAlt)
-            }
+            },
+            bring: message.bringMark
         )
     }
 }
@@ -358,5 +373,12 @@ public extension MeeshyConversation {
         let served = listRankAt.map { max(lastMessageAt, $0) } ?? lastMessageAt
         guard lastReactionTargetsReader, let reaction = lastReaction else { return served }
         return max(served, reaction.createdAt)
+    }
+
+    /// Le texte du dernier message vient d'être modifié : ses traductions et la phrase d'un Bring (#26042) disaient
+    /// l'ancien. Le prochain `conversation:updated` reposera les deux.
+    internal mutating func dropWhatDoubledTheReplacedText() {
+        lastMessageTranslations = nil
+        lastMessageNature = lastMessageNature?.withoutBring
     }
 }

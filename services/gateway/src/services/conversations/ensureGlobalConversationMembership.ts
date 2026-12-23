@@ -32,7 +32,7 @@ export type GlobalMembershipSocketManager = {
 };
 
 export type GlobalMembershipDeps = {
-  readonly prisma: Pick<PrismaClient, 'conversation' | 'participant' | 'message' | 'user'>;
+  readonly prisma: Pick<PrismaClient, 'conversation' | 'participant' | 'ownConversationClock' | 'message' | 'user'>;
   /** Résolu à l'appel — jamais capturé à la construction. Absent = pas de socket. */
   readonly resolveSocketManager?: () => GlobalMembershipSocketManager | null | undefined;
   /**

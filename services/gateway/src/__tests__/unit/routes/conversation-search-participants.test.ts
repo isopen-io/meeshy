@@ -79,6 +79,8 @@ const MOCK_FOREIGN_PUBLIC_CONVERSATION = {
 
 function makePrisma(opts: { conversations?: unknown[]; memberships?: unknown[] } = {}) {
   return {
+    ownConversationClock: { findMany: async () => [] },
+    userMessageDeletion: { findMany: jest.fn<any>().mockResolvedValue([]) },
     user: { findMany: jest.fn<any>().mockResolvedValue([]) },
     conversation: {
       findMany: jest.fn<any>().mockResolvedValue(opts.conversations ?? [MOCK_DIRECT_CONVERSATION]),

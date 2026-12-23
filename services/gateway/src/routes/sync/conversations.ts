@@ -11,6 +11,8 @@ import { participantProfileDecor } from '../../services/appearance/profileDecor'
 import { startupPackIndex } from '../../services/packs/PackIndex';
 import { participantProfileDecorSchema } from '@meeshy/shared/types/api-schemas';
 import { EXTERNAL_CONVERSATION_TYPE } from '@meeshy/shared/types/external-conversation';
+import { emptyDirectVisibility } from '../conversations/utils/list-viewer-scope';
+import { byUpdate, changedSince, loadOwnClocks, readPageWithOwnClocks } from '../../services/conversations/ownClock';
 
 /**
  * Collection `conversations` de `/sync` (issue #4171, critère 1) — même forme
@@ -309,21 +311,23 @@ export async function syncConversations(opts: {
   }
   const { conversationIds } = membership;
 
-  const changedRowsRaw = await prisma.conversation.findMany({
+  const clocks = await loadOwnClocks(prisma, identity.kind === 'user' ? identity.userId : null);
+  const changedRowsRaw = await readPageWithOwnClocks({
+    clocks,
     where: {
       id: { in: [...conversationIds] },
       ...(opts.servesExternal ? {} : { type: { not: EXTERNAL_CONVERSATION_TYPE } }),
-      ...(cursor?.c
-        ? {
-            OR: [
-              { updatedAt: { gt: new Date(cursor.c.u) } },
-              { updatedAt: new Date(cursor.c.u), id: { gt: cursor.c.i } },
-            ],
-          }
-        : { updatedAt: { gt: sinceDate } }),
+      // #26042 — une conversation silencieuse n'existe que chez qui l'a créée, comme dans la liste.
+      ...(identity.kind === 'user' ? { AND: [{ OR: emptyDirectVisibility(identity.userId, [...clocks.keys()]) }] } : {}),
+      ...changedSince(clocks, cursor?.c ? { at: new Date(cursor.c.u), id: cursor.c.i } : { at: sinceDate }),
     },
-    select: selectForFields(syncConversationPlan, fields),
-    orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
+    read: (where, { take }) => prisma.conversation.findMany({
+      where,
+      select: selectForFields(syncConversationPlan, fields),
+      orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
+      take,
+    }),
+    compare: byUpdate,
     take: cap + 1,
   });
   // `participants` ci-dessus tourne pour CHAQUE ligne (Prisma ne conditionne

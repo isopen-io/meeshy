@@ -1,6 +1,10 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { withSealedQuote } from '../services/messaging/servedQuotedMessage';
 import { loadQuoteCascadeAudience } from '../services/messaging/quoteCascade';
+import { enhancedLogger } from '../utils/logger-enhanced';
+import { BORN_MASKED_AT, isBornMaskedAt } from './maskedReaders';
+
+const logger = enhancedLogger.child({ module: 'QuotedEphemeralAudience' });
 
 export type QuotedEphemeralSubject = {
   readonly id?: string | null;
@@ -29,19 +33,45 @@ export type QuotedEphemeralSubject = {
  * Une lecture qui échoue rend une audience VIDE — la même règle que la liste
  * (`loadEphemeralReaderDeadlines`) : sans échéance connue, la citation est
  * servie comme au lecteur dont le décompte n'a pas démarré.
+ *
+ * #26042 — y figure aussi, sous l'échéance `BORN_MASKED_AT`, qui a le message cité masqué DEPUIS SA NAISSANCE : la
+ * réponse n'est pas morte pour lui, elle lui part SANS citation ({@link sealedQuoteVariant}). Rien ne lui dit qu'une
+ * ligne existe.
  */
 export async function loadSealedQuoteAudience(
-  prisma: Pick<PrismaClient, 'message' | 'messageStatusEntry'>,
+  prisma: Pick<PrismaClient, 'message' | 'messageStatusEntry' | 'userMessageDeletion'>,
   quoted: QuotedEphemeralSubject | null | undefined,
   now: Date = new Date(),
 ): Promise<ReadonlyMap<string, Date>> {
-  return loadQuoteCascadeAudience(prisma, quoted?.id, now);
+  if (!quoted?.id) return new Map();
+  const [deaths, masked] = await Promise.all([loadQuoteCascadeAudience(prisma, quoted.id, now), bornMaskedReaders(prisma, quoted.id)]);
+  return masked.length === 0 ? deaths : new Map([...deaths, ...masked.map((userId) => [userId, BORN_MASKED_AT] as const)]);
 }
 
-/** La charge que reçoit la room personnelle `key` : scellée — réponse morte — si le lecteur est échu. */
+async function bornMaskedReaders(prisma: Pick<PrismaClient, 'userMessageDeletion'>, messageId: string): Promise<readonly string[]> {
+  try {
+    const rows = await prisma.userMessageDeletion.findMany({ where: { messageId, deletedAt: BORN_MASKED_AT }, select: { userId: true } });
+    return rows.map(({ userId }) => userId);
+  } catch (error) {
+    logger.warn('born-masked quote readers unreadable', { messageId, error });
+    return [];
+  }
+}
+
+const withoutQuote = <T extends object>(payload: T): T => ({ ...payload, replyToId: undefined, replyTo: undefined });
+
+/** La charge que reçoit la room personnelle `key` : scellée — réponse morte — si le lecteur est échu ; sans citation si le cité lui est masqué. */
 export function sealedQuoteVariant<T extends object>(audience: ReadonlyMap<string, Date>, key: string, payload: T): T {
   const sealedAt = audience.get(key);
-  return sealedAt ? withSealedQuote(payload, sealedAt) : payload;
+  if (!sealedAt) return payload;
+  return isBornMaskedAt(sealedAt) ? withoutQuote(payload) : withSealedQuote(payload, sealedAt);
+}
+
+/** La charge unique d'une diffusion qui ne sait plus distinguer ses lecteurs : la plus stricte de leurs variantes. */
+export function sealedForEveryone<T extends object>(audience: ReadonlyMap<string, Date>, payload: T): T {
+  const deaths = [...audience.values()].filter((at) => !isBornMaskedAt(at)).map((at) => at.getTime());
+  const unquoted = deaths.length === audience.size ? payload : withoutQuote(payload);
+  return deaths.length === 0 ? unquoted : withSealedQuote(unquoted, new Date(Math.min(...deaths)));
 }
 
 /**
@@ -53,5 +83,6 @@ export function quotedDeathFor(
   audience: ReadonlyMap<string, Date> | undefined,
   participant: { readonly id: string; readonly userId?: string | null },
 ): Date | null {
-  return audience?.get(participant.userId ?? participant.id) ?? null;
+  const at = audience?.get(participant.userId ?? participant.id);
+  return at && !isBornMaskedAt(at) ? at : null;
 }

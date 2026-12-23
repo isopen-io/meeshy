@@ -124,6 +124,13 @@ struct RootNotificationNavigator {
         return true
     }
 
+    /// La réponse à mon Bring (#26042) : la conversation où elle s'est inscrite.
+    private func openBringReply(_ ctx: NotificationNavContext) -> Bool {
+        guard let conversationId = ctx.bringReplyConversationId else { return false }
+        conversationOpener.navigateToConversationById(conversationId)
+        return true
+    }
+
     private func openPersonNotification(_ ctx: NotificationNavContext) {
         if let ask = ctx.batteryAsk { openBatteryAsk(ask) } else if let senderId = ctx.senderId {
             router.presentProfileSheet(ProfileSheetUser(userId: senderId, username: ctx.senderUsername ?? senderId))
@@ -131,7 +138,7 @@ struct RootNotificationNavigator {
     }
 
     func navigateFromNotification(_ ctx: NotificationNavContext) {
-        if openPositionRequest(ctx) { return }
+        if openPositionRequest(ctx) || openBringReply(ctx) { return }
         switch ctx.type {
         case .newMessage, .legacyNewMessage, .voicemail, .messageReply, .reply, .legacyStoryReply,
              .messageReaction, .reaction, .legacyMessageReaction,

@@ -56,6 +56,7 @@ import { offlineSignedEdit, queueSigningFields } from '../editedOfflineSigning';
 import { emitUnreadCountsToRecipients } from '../emitUnreadCountsToRecipients';
 import { ConversationBridgeService } from '../../services/ConversationBridgeService';
 import { participantUserRoomTargets } from '../emitToConversationParticipants';
+import { maskedReadersOf } from '../maskedReaders';
 import { autoDeliverToOnlineRecipients } from '../autoDeliveryReceipt';
 import { fetchParticipantSuperset } from '../participant-superset';
 import { toIsoOrNull } from '../utils/lastMessagePreviewPrism';
@@ -99,7 +100,8 @@ import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 import { conversationStatsService } from '../../services/ConversationStatsService';
 import { resolveMentionedUsers, resolveUsernamesToIds } from '../../services/MentionService';
 import { reconcileEditedMentions, type MentionResolver } from '../../services/messaging/messageMentions';
-import { mergeTrackingLinksIntoMetadata, type LinkReconciler } from '../../services/messaging/messageLinks';
+import { editedMessageMetadata } from '../../services/messaging/editedMessageMetadata';
+import type { LinkReconciler } from '../../services/messaging/messageLinks';
 import { editedLinksFor, editSealsAtRest } from '../../services/messaging/atRestEdit';
 import {
   admitMessageEdit,
@@ -811,9 +813,7 @@ export class MessageHandler {
       // Écrit seulement si la réconciliation a ÉTABLI quelque chose — y compris
       // l'ensemble vide, qui dit « ce texte ne porte plus d'URL ». Sur panne, la
       // base garde le mapping qu'elle avait.
-      const nextMetadata = editedLinks.reconciled
-        ? { metadata: mergeTrackingLinksIntoMetadata(message.metadata, editedLinks.trackingLinks) }
-        : {};
+      const nextMetadata = editedMessageMetadata(message.metadata, editedLinks);
 
       const { written, editedAt, editedBy } = await writeGuardedMessageEdit({
         prisma: this.prisma,
@@ -982,7 +982,8 @@ export class MessageHandler {
       // only reaches the conversation room. Mirrors broadcastNewMessage.
       await emitConversationPreviewUpdate(
         this.prisma, this.io, message.conversationId, userId,
-        (err) => handlerLogger.warn('conversation preview fanout (edit) failed', { error: err })
+        (err) => handlerLogger.warn('conversation preview fanout (edit) failed', { error: err }),
+        { about: message.id }
       );
 
       // Skip the EDITOR, not the author. Depuis que `admitMessageEdit` admet un
@@ -1191,7 +1192,8 @@ export class MessageHandler {
       // helper, consistent with the lastMessageAt recompute above.
       await emitConversationPreviewUpdate(
         this.prisma, this.io, message.conversationId, userId,
-        (err) => handlerLogger.warn('conversation preview fanout (delete) failed', { error: err })
+        (err) => handlerLogger.warn('conversation preview fanout (delete) failed', { error: err }),
+        { about: message.id }
       );
 
       // Le badge de non-lus doit ce retrait aux mêmes destinataires.
@@ -1208,7 +1210,7 @@ export class MessageHandler {
       // modérateur qui supprime le message d'un autre est, lui, un destinataire
       // à rafraîchir. C'est exactement le contrat de l'unité partagée avec les
       // trois transports d'envoi.
-      await this._updateUnreadCounts(message.senderId, message.conversationId);
+      await this._updateUnreadCounts(message.senderId, message.conversationId, undefined, message.id);
 
       // Skip the DELETER, not the author. A moderator/admin may delete another
       // user's message (`message.senderId` is the author's participant id, not
@@ -1371,7 +1373,7 @@ export class MessageHandler {
       // la diffusion : la réciprocité des sources de transfert a besoin des
       // lecteurs du salon pour décider qui a droit à la provenance — une
       // liste, un lecteur.
-      const sharedParticipants = await fetchParticipantSuperset(this.prisma, normalizedId, 'socket');
+      const sharedParticipants = await fetchParticipantSuperset(this.prisma, normalizedId, 'socket', { without: maskedReadersOf(message) });
 
       const room = ROOMS.conversation(normalizedId);
 
@@ -1459,6 +1461,7 @@ export class MessageHandler {
         senderParticipantId: message.senderId,
         senderSocket,
         hiddenKeys,
+        withheldKeys: maskedReadersOf(message),
         payloadForKey,
         emitByLanguage: process.env.SOCKET_LANG_FILTER === 'true'
           ? (payload, exclusion) => this._emitMessageNewByLanguage(room, payload, exclusion, onLiveEmissionError)
@@ -1962,7 +1965,8 @@ export class MessageHandler {
   private async _updateUnreadCounts(
     senderId: string,
     conversationId: string,
-    preloadedParticipants?: { id: string; userId: string | null; joinedAt: Date }[]
+    preloadedParticipants?: { id: string; userId: string | null; joinedAt: Date }[],
+    about?: string
   ): Promise<void> {
     await emitUnreadCountsToRecipients({
       io: this.io,
@@ -1970,7 +1974,7 @@ export class MessageHandler {
       readStatusService: this.readStatusService,
       bridgeService: this.bridgeService,
       conversationId,
-      senderId,
+      senderId, about,
       participants: preloadedParticipants,
       onError: (error) => handlerLogger.warn('unread count update failed', { error }),
     });

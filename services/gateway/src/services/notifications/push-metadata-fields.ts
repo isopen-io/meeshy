@@ -79,7 +79,7 @@ const RELATION_CHECK_TYPES: ReadonlySet<string> = new Set(['wellbeing_ask', 'wel
  * demande seulement), `userId` nomme l'autre personne — « Appeler » l'appelle, le toucher ouvre sa
  * carte —, `checkKind` dit ce qui est demandé. Des identités et des mots du contrat : ils voyagent hors
  * de `showPreview`, sans quoi une notification en mode privé n'aurait plus de boutons. La RÉPONSE
- * (`checkAnswer`) est un contenu — « je vais bien », « pas maintenant » — et suit `showPreview`.
+ * (`checkAnswer`, et `bringReply` pour un Bring, #26042) est un contenu — « je vais bien », « pas maintenant » — et suit `showPreview`.
  */
 export function relationCheckPushFields(params: { readonly type: string; readonly metadata: unknown; readonly showPreview: boolean }): Record<string, string> {
   if (!RELATION_CHECK_TYPES.has(params.type)) return {};
@@ -89,6 +89,7 @@ export function relationCheckPushFields(params: { readonly type: string; readonl
     userId: pickMetadataString(params.metadata, 'userId'),
     checkKind: pickMetadataString(params.metadata, 'kind'),
     checkAnswer: isAsk || !params.showPreview ? '' : pickMetadataString(params.metadata, 'answer'),
+    bringReply: isAsk || !params.showPreview ? '' : pickMetadataString(params.metadata, 'reply'),
     checkVia: isAsk ? '' : pickMetadataString(params.metadata, 'via'),
   };
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== ''));

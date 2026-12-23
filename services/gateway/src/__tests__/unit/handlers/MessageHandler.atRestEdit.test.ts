@@ -194,6 +194,7 @@ function setup(conversationMode: string) {
       updateMany: jest.fn(async () => ({ count: 1 })),
       findUnique: jest.fn(async () => null),
     },
+    userMessageDeletion: { findMany: jest.fn(async () => []) },
     participant: { findFirst: jest.fn(async () => ({ id: AUTHOR.participantId, user: { role: 'USER' } })), findMany: jest.fn(async () => []) },
     user: { findUnique: jest.fn(async () => ({ role: 'USER' })), findMany: jest.fn(async () => []), findFirst: jest.fn(async () => null) },
     conversation: { findUnique: jest.fn(async () => null) },

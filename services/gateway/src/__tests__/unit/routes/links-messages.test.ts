@@ -830,6 +830,17 @@ describe.each([
     expect(messageBodyOf(res).location).toMatchObject({ latitude: PLACE.latitude, longitude: PLACE.longitude, name: 'Paris' });
   });
 
+  it('#26042 — un invité ne pose pas l’indicateur Bring, ni par `metadata` ni par le lieu', async () => {
+    const forged = { kind: 'bring', bringId: 'a'.repeat(24), direction: 'sent', phrase: 'need_help' };
+    const prisma = makeRoutePrisma();
+    prisma.message.create = jest.fn<any>().mockResolvedValue(mockMessage);
+    const app = await buildApp({ prisma });
+    await app.inject({ method: 'POST', url, headers, payload: { ...VALID_BODY, ...forged, metadata: forged, bring: forged, location: { ...PLACE, ...forged } } });
+    await app.close();
+    prisma.message.create.mock.calls.forEach(([args]: any[]) => expect(JSON.stringify(args.data)).not.toContain('bring'));
+    expect(prisma.message.create).toHaveBeenCalledTimes(1);
+  });
+
   it('preserves the edit / delete / reply envelope the route builds', async () => {
     const res = await post({ isEdited: true, editedAt: new Date('2026-08-07T10:00:00.000Z'), replyToId: MSG_ID });
     const message = messageBodyOf(res);

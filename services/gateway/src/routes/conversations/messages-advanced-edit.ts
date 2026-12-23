@@ -21,7 +21,7 @@ import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { editedMessageResponseSchema, patchedMessageResponseSchema } from './messages-advanced-shared';
 import { mentionsResolutionField } from '../../services/messaging/mentionsResolutionField';
 import { reconcileEditedMentions } from '../../services/messaging/messageMentions';
-import { mergeTrackingLinksIntoMetadata } from '../../services/messaging/messageLinks';
+import { editedMessageMetadata } from '../../services/messaging/editedMessageMetadata';
 import { editedLinksFor, editSealsAtRest, gatewayEditCrypto, prepareEditedText, servedEditedRow } from '../../services/messaging/atRestEdit';
 import {
   admitMessageEdit,
@@ -312,9 +312,7 @@ export function registerEditMessagePutRoute(
       // affectation. Et il n'est réécrit que si la réconciliation a établi
       // quelque chose — y compris l'ensemble vide, qui dit « ce texte ne porte
       // plus d'URL ». Sur panne, la base garde le mapping qu'elle avait.
-      const nextMetadata = editedLinks.reconciled
-        ? { metadata: mergeTrackingLinksIntoMetadata(existingMessage.metadata, editedLinks.trackingLinks) }
-        : {};
+      const nextMetadata = editedMessageMetadata(existingMessage.metadata, editedLinks);
 
       // Mettre à jour le message avec le contenu traité.
       // Garde de concurrence optimiste, jumelle de celle que portent déjà les
@@ -799,9 +797,7 @@ export function registerEditMessagePatchRoute(
       // Décision 2026-11-01 — le texte modifié au repos se scelle AVANT l'écriture (`atRestEdit`).
       const editCrypto = gatewayEditCrypto(prisma);
       const preparedText = await prepareEditedText({ crypto: editCrypto, row: message, text: processedContent });
-      const patchedMetadata = patchedLinks.reconciled
-        ? { metadata: mergeTrackingLinksIntoMetadata(message.metadata, patchedLinks.trackingLinks) }
-        : {};
+      const patchedMetadata = editedMessageMetadata(message.metadata, patchedLinks);
 
       // Mettre à jour le contenu du message (invalide aussi les traductions existantes :
       // la retraduction ci-dessous les recalcule, parité avec PUT /conversations/:id/messages/:messageId)

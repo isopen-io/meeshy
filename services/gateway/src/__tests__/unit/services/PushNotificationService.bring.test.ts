@@ -88,15 +88,16 @@ jest.mock('../../../utils/logger-enhanced', () => {
 });
 
 import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+import type { BringMessage } from '@meeshy/shared/types/bring';
 import { buildBringRingPushes, buildBringStoppedPushes } from '../../../services/bring/bringPush';
 
 const originalEnv = { ...process.env };
 const SENT = new Date('2026-11-02T03:00:00Z');
 const EXPIRES = new Date(SENT.getTime() + 120_000);
 
-const ringPushes = (criticalAlerts = false) => buildBringRingPushes({
+const ringPushes = (criticalAlerts = false, message: BringMessage | null = null, language = 'fr') => buildBringRingPushes({
   bringId: 'b'.repeat(24), toUserId: 'u-to', fromUserId: 'u-from', fromName: 'Awa', fromAvatar: null,
-  sentAt: SENT, expiresAt: EXPIRES, language: 'fr', criticalAlerts,
+  sentAt: SENT, expiresAt: EXPIRES, language, criticalAlerts, message,
 });
 
 async function service() {
@@ -254,5 +255,20 @@ describe('PushNotificationService — le Bring (#13936)', () => {
 
     expect(results).toEqual([]);
     expect(mockApnsSend).not.toHaveBeenCalled();
+  });
+});
+
+describe('#26042 — le message prêt dans le push', () => {
+  it('le corps est la phrase, dans la langue du destinataire, et `message` voyage', () => {
+    const pushes = ringPushes(false, 'need_help', 'en');
+    expect(pushes.length).toBeGreaterThan(0);
+    pushes.forEach(({ payload }) => expect(payload.data).toMatchObject({ body: 'I need help', message: 'need_help' }));
+  });
+
+  it('sans message : le corps d’avant, et la clé est absente', () => {
+    ringPushes().forEach(({ payload }) => {
+      expect(payload.data).not.toHaveProperty('message');
+      expect(payload.data?.body).not.toBe('J’ai besoin d’aide');
+    });
   });
 });

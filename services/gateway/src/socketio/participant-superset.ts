@@ -54,8 +54,11 @@ export async function fetchParticipantSuperset(
   prisma: PrismaClient,
   conversationId: string,
   transport: string,
-  /** Le plafond, pour qu'un témoin puisse l'ATTEINDRE. La production ne le passe jamais. */
-  options?: Pick<ParticipantScanOptions, 'cap'>
+  /**
+   * `without` : qui a la ligne MASQUÉE (#26042) — ni file, ni ligne de liste, ni pastille.
+   * `cap` : le plafond, pour qu'un témoin puisse l'ATTEINDRE. La production ne le passe jamais.
+   */
+  options?: Pick<ParticipantScanOptions, 'cap'> & { readonly without?: ReadonlySet<string> }
 ): Promise<ParticipantSuperset | undefined> {
   let failed: unknown;
   const scan = await scanLiveParticipants<PreviewPrismParticipant & { joinedAt: Date }>(
@@ -82,5 +85,5 @@ export async function fetchParticipantSuperset(
   // que le consommateur destructif, lui, ne fait qu'une différence : liste, ou
   // pas de liste.
   if (!scan.complete) return undefined;
-  return [...scan.rows] as ParticipantSuperset;
+  return scan.rows.filter(({ userId }) => !userId || !options?.without?.has(userId)) as ParticipantSuperset;
 }

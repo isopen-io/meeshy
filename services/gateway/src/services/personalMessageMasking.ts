@@ -18,22 +18,11 @@
  * ## Ce que la sonde rend, et pourquoi elle ne DÉCIDE pas
  *
  * `{ hiddenFor, complete }` : les comptes pour qui le message est masqué, et si
- * la mesure a bien eu lieu. **La sonde ne choisit pas l'arbitrage d'une lecture
- * tombée**, parce que ses deux consommateurs ne l'arbitrent pas pareil, et
- * qu'aucun des deux n'a tort :
- *
- * - l'aperçu poussé dégrade en OUVERT (`resolvePersonalPreviewOverrides` :
- *   « faire disparaître la ligne de liste de toute une conversation parce
- *   qu'une table de préférences est illisible serait un dégât bien plus grand
- *   que l'aperçu qu'on rate ») ;
- * - l'extrait d'une réaction dégrade en FERMÉ : ce qu'il met sur le fil est le
- *   TEXTE d'un message que ce lecteur a peut-être retiré de sa vue, et ce qu'on
- *   perd en se taisant n'est qu'une ligne « Alice a réagi ❤️ ». Les deux
- *   plateaux n'ont pas le même poids.
- *
- * Un booléen « masqué ou non » aurait forcé la sonde à trancher pour les deux,
- * et elle aurait tranché faux pour l'un (leçon : un troisième état se DÉCLARE,
- * il ne se glisse pas dans une valeur qui a déjà un sens).
+ * la mesure a bien eu lieu. Un troisième état se DÉCLARE, il ne se glisse pas
+ * dans une valeur qui a déjà un sens : c'est l'appelant qui décide ce que vaut
+ * une lecture tombée. Ses deux consommateurs se taisent alors (#26042) — le
+ * texte, comme le seul rang, dirait peut-être l'existence d'une ligne que ce
+ * lecteur ne doit pas connaître.
  *
  * ## Deux lectures, une seule DIRECTION de comparaison
  *
@@ -73,6 +62,8 @@ export interface PersonalMaskingByUserPrisma {
  */
 export interface MessageMaskingScan {
   readonly hiddenFor: ReadonlySet<string>;
+  /** Ceux qui ont ce message en `UserMessageDeletion`, sans ceux qui ont seulement effacé leur historique (#26042). */
+  readonly deletedFor: ReadonlySet<string>;
   readonly complete: boolean;
   readonly cause?: unknown;
 }
@@ -104,7 +95,7 @@ export async function scanMessageMasking(
   },
 ): Promise<MessageMaskingScan> {
   const { conversationId, message, userIds } = params;
-  if (userIds.length === 0) return { hiddenFor: EMPTY, complete: true };
+  if (userIds.length === 0) return { hiddenFor: EMPTY, deletedFor: EMPTY, complete: true };
   try {
     const [deletions, cutoffs] = await Promise.all([
       prisma.userMessageDeletion.findMany({
@@ -116,9 +107,9 @@ export async function scanMessageMasking(
         select: { userId: true },
       }),
     ]);
-    return { hiddenFor: new Set([...deletions, ...cutoffs].map((row) => row.userId)), complete: true };
+    return { hiddenFor: new Set([...deletions, ...cutoffs].map((row) => row.userId)), deletedFor: new Set(deletions.map((row) => row.userId)), complete: true };
   } catch (cause) {
-    return { hiddenFor: EMPTY, complete: false, cause };
+    return { hiddenFor: EMPTY, deletedFor: EMPTY, complete: false, cause };
   }
 }
 

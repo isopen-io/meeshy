@@ -5,7 +5,7 @@
  *   « Pas maintenant ») : « Awa te demande si tu vas bien ». Les métadonnées portent `askId` (la
  *   cible des boutons) et `userId`, le demandeur — « Appeler » l'appelle. La ligne expire avec la
  *   demande (1 h).
- * - `answer` → `wellbeing_answered` (« Mina va bien », la demande ou le Bring arrêté) ou
+ * - `answer` → `wellbeing_answered` (« Mina va bien ») ou
  *   `call_ask_answered` (« Mina est dispo pour un appel » · « … n'est pas dispo pour le moment »).
  *
  * Titre et corps CADRÉS dans la langue du destinataire.
@@ -13,7 +13,6 @@
 import {
   RELATION_CHECK_NOTIFICATION_TYPES,
   RELATION_CHECK_TTL_SECONDS,
-  type RelationCheckAnswer,
   type RelationCheckKind,
 } from '@meeshy/shared/types/relation-check';
 import type { RelationCheckNotificationMetadata } from '@meeshy/shared/types/notification';
@@ -22,6 +21,7 @@ import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../../utils/recipient-
 import type { BatteryNotifier, BatteryPushDb } from '../battery/batteryPush';
 import type { RelationCheckNotice } from './relationCheck';
 
+type AnswerNotice = Extract<RelationCheckNotice, { readonly kind: 'answer' }>;
 type Person = { readonly id: string; readonly username: string; readonly displayName: string | null; readonly avatar: string | null };
 
 const PERSON_SELECT = { id: true, username: true, displayName: true, avatar: true } as const;
@@ -33,9 +33,9 @@ const ASK_KEYS: Record<RelationCheckKind, { readonly action: NotificationStringK
   call: { action: 'check.callAskAction', body: 'check.callAskBody' },
 };
 
-function answerKeys(answer: RelationCheckAnswer, via: 'ask' | 'bring'): { readonly action: NotificationStringKey; readonly body: NotificationStringKey } {
-  if (answer === 'fine') return { action: 'check.fineAction', body: via === 'bring' ? 'check.fineBringBody' : 'check.fineAskBody' };
-  if (answer === 'available') return { action: 'check.availableAction', body: 'check.availableBody' };
+function answerKeys(notice: AnswerNotice): { readonly action: NotificationStringKey; readonly body: NotificationStringKey } {
+  if (notice.answer === 'fine') return { action: 'check.fineAction', body: 'check.fineAskBody' };
+  if (notice.answer === 'available') return { action: 'check.availableAction', body: 'check.availableBody' };
   return { action: 'check.notNowAction', body: 'check.notNowBody' };
 }
 
@@ -77,7 +77,7 @@ export function relationCheckNotifierOf(params: {
       return;
     }
 
-    const keys = answerKeys(notice.answer, notice.via);
+    const keys = answerKeys(notice);
     const metadata: RelationCheckNotificationMetadata = { action: 'view_profile', userId: actor.id, kind: notice.check, answer: notice.answer, via: notice.via };
     await params.notifications.createNotification({
       userId: notice.recipientId,

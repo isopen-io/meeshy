@@ -177,7 +177,7 @@ public struct ConversationUpdatedEvent: Decodable, Sendable {
         case lastMessageIsBlurred, lastMessageIsViewOnce, lastMessageExpiresAt
         case lastMessageType, lastMessageEffectFlags, lastMessageEphemeralDuration
         case lastMessageIsEncrypted, lastMessageIsForwarded
-        case lastMessageSystemEvent, lastMessageCallSummary, lastMessageAttachmentSummary, lastMessageSticker
+        case lastMessageSystemEvent, lastMessageCallSummary, lastMessageAttachmentSummary, lastMessageSticker, lastMessageBring
         case lastReaction, activeCall, listRankAt
     }
 
@@ -245,7 +245,8 @@ public struct ConversationUpdatedEvent: Decodable, Sendable {
             systemEvent: try? container.decodeIfPresent(LastMessageSystemEvent.self, forKey: .lastMessageSystemEvent),
             callSummary: try? container.decodeIfPresent(LastMessageCallSummary.self, forKey: .lastMessageCallSummary),
             attachmentSummary: try? container.decodeIfPresent(LastMessageAttachmentSummary.self, forKey: .lastMessageAttachmentSummary),
-            sticker: try? container.decodeIfPresent(ConversationPreviewSticker.self, forKey: .lastMessageSticker)
+            sticker: try? container.decodeIfPresent(ConversationPreviewSticker.self, forKey: .lastMessageSticker),
+            bring: try container.decodeIfPresent(BringMark.self, forKey: .lastMessageBring)
         )
         lastMessageNature = nature.isEmpty ? nil : nature
         lastReaction = container.contains(.lastReaction)

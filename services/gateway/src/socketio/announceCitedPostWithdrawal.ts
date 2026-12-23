@@ -77,7 +77,7 @@ const logger = enhancedLogger.child({ module: 'announceCitedPostWithdrawal' });
  */
 export const CITED_WITHDRAWAL_SCAN_CAP = 200;
 
-export type CitedPostWithdrawalPrisma = Pick<PrismaClient, 'message' | 'participant'>;
+export type CitedPostWithdrawalPrisma = Pick<PrismaClient, 'message' | 'participant' | 'userMessageDeletion'>;
 
 export type RemovedCitedPost = CitedPostLiveness & { readonly id: string };
 
@@ -128,6 +128,7 @@ export async function announceCitedPostWithdrawal(params: {
   // comportement d'avant ce lot.
   for (const conversationId of conversationIds) {
     const audience = await loadLiveAudience(prisma, conversationId, {
+      about: null,
       onError: (error) =>
         logger.warn('cited-post withdrawal audience lookup failed — conversation room only', {
           conversationId,

@@ -13,7 +13,7 @@ import { emitMentionCreated } from '../socketio/emitMentionCreated';
 import { messageReadership } from '../socketio/editedAudience';
 import { reconcileEditedMentions } from '../services/messaging/messageMentions';
 import { mentionsResolutionField } from '../services/messaging/mentionsResolutionField';
-import { mergeTrackingLinksIntoMetadata } from '../services/messaging/messageLinks';
+import { editedMessageMetadata } from '../services/messaging/editedMessageMetadata';
 import {
   admitMessageEdit,
   isEditRefused,
@@ -295,9 +295,7 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
       // Le mapping des URLs BRUTES n'était recomposé par aucun transport
       // d'édition : il n'existait qu'à la création. Écrit seulement s'il a été
       // ÉTABLI — sur panne, la base garde celui qu'elle avait.
-      const nextMetadata = reconciledLinks.reconciled
-        ? { metadata: mergeTrackingLinksIntoMetadata(message.metadata, reconciledLinks.trackingLinks) }
-        : {};
+      const nextMetadata = editedMessageMetadata(message.metadata, reconciledLinks);
 
       // Mettre à jour le message — garde de concurrence optimiste : n'écrire
       // que si le message est toujours non supprimé. Un `DELETE` concurrent

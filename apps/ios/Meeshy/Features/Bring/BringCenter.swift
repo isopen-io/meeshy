@@ -17,9 +17,32 @@ struct BringIncoming: Equatable, Identifiable {
     let ring: BringRing
     var name: String?
     var avatarURL: String?
+    var bannerURL: String?
     let deadline: Date
 
     var id: String { ring.bringId }
+}
+
+/// Ce qui habille l'écran de sonnerie : le nom et les deux images de la personne.
+nonisolated struct BringPortrait: Equatable, Sendable {
+    let name: String?
+    let avatarURL: String?
+    let bannerURL: String?
+}
+
+/// Où se lit le portrait : les caches d'abord, le réseau ensuite.
+@MainActor
+protocol BringPortraitResolving {
+    func known(_ userId: String) async -> BringPortrait?
+    func fetch(_ userId: String) async -> BringPortrait?
+}
+
+/// Ce que le Bring dit APRÈS coup, hors de l'écran de sonnerie. La réponse de l'autre n'est pas ici : une notification
+/// la dit déjà à la personne qui a fait sonner, app ouverte ou fermée, une seule fois.
+@MainActor
+protocol BringNoticing {
+    /// Ma réponse n'est pas partie ; `retry` la renvoie.
+    func replyNotSent(_ reply: BringStopReply, retry: @escaping () -> Void)
 }
 
 /// LE BRING SUR iOS (#13936, sous-lot `proche-bring@ios`, iso du web #16589) — l'état des Brings en vol, des deux
@@ -27,7 +50,8 @@ struct BringIncoming: Equatable, Identifiable {
 ///
 /// - **Recevoir** : `bring:ring` (socket) et le push `bring` au premier plan arrivent ICI, dédoublonnés par
 ///   `bringId` ; l'écran de sonnerie se monte par-dessus l'app, la sonnerie d'appel joue (elle ignore le
-///   silencieux), et UN geste l'arrête chez tous les appareils (`DELETE`, optimiste).
+///   silencieux). « Arrêter » la coupe sur tous mes appareils (`DELETE`, optimiste) et ne répond RIEN ; une réponse
+///   choisie la coupe aussi et part avec l'arrêt (#26042). L'échéance et l'annulation ne répondent jamais à ma place.
 /// - **Cesser** : `bring:stopped` (les deux côtés), ou `expiresAt` — aucun événement n'annonce l'expiration.
 /// - **Envoyer** : `outgoing` garde, par destinataire, le Bring qui sonne chez lui, pour « Ça sonne chez X · Annuler ».
 /// - Un Bring déjà arrêté ou expiré ne resonne JAMAIS, même si son push arrive après son arrêt.
@@ -42,6 +66,8 @@ final class BringCenter: ObservableObject {
 
     private let service: BringProviding
     private let people: CirclePeopleResolving
+    private let portraits: BringPortraitResolving?
+    private let notices: BringNoticing?
     private let ringer: BringRinging
     private let now: () -> Date
     private let alarms: BringAlarmCoordinator
@@ -55,6 +81,8 @@ final class BringCenter: ObservableObject {
     init(
         service: BringProviding,
         people: CirclePeopleResolving,
+        portraits: BringPortraitResolving? = nil,
+        notices: BringNoticing? = nil,
         ringer: BringRinging,
         ringEvents: AnyPublisher<BringRing, Never> = BringEvents.ring,
         stoppedEvents: AnyPublisher<BringStopped, Never> = BringEvents.stopped,
@@ -64,6 +92,8 @@ final class BringCenter: ObservableObject {
     ) {
         self.service = service
         self.people = people
+        self.portraits = portraits
+        self.notices = notices
         self.ringer = ringer
         self.now = now
         self.alarms = alarms
@@ -93,30 +123,44 @@ final class BringCenter: ObservableObject {
         schedule(ring.bringId, at: deadline)
         manageAlarm(for: ring, name: incoming?.name, deadline: deadline)
         if incoming?.name == nil { Task { await self.hydrate(ring) } }
+        Task { await self.dress(ring) }
     }
 
-    /// « Arrêter » : un geste, optimiste — le son cesse ici avant que le réseau réponde, et l'arrêt se propage à mes
-    /// autres appareils et à l'expéditeur.
-    func stopIncoming() {
-        guard let current = incoming else { return }
-        end(current.id)
-        let service = self.service
-        Task { try? await service.stop(bringId: current.id) }
-    }
-
-    /// Le même geste, depuis le bouton « Arrêter » de l'alarme système (AlarmKit) : l'alarme se tait d'elle-même, le
-    /// Bring s'arrête partout.
+    /// « Arrêter », sur l'écran comme sur l'alarme système : le son cesse avant que le réseau réponde, l'arrêt se propage
+    /// à mes autres appareils, et rien n'est répondu.
     func stop(bringId: String) {
         end(bringId)
         let service = self.service
         Task { try? await service.stop(bringId: bringId) }
     }
 
-    /// Le même arrêt, attendu : l'action « Arrêter » d'une bannière s'exécute en arrière-plan, et le système ne la
-    /// laisse vivre que le temps de sa réponse.
-    func stopAndWait(bringId: String) async {
+    /// Une réponse choisie sur l'écran : elle coupe la sonnerie et part avec l'arrêt. Un envoi raté se dit après coup,
+    /// avec de quoi le reprendre ; il ne refait rien sonner. Un Bring déjà terminé ne se répond plus : ni un second
+    /// toucher, ni un menu resté ouvert après l'échéance n'envoient rien.
+    func answer(_ reply: BringStopReply, to bringId: String) {
+        guard incoming?.id == bringId else { return }
         end(bringId)
-        try? await service.stop(bringId: bringId)
+        send(reply, bringId: bringId)
+    }
+
+    /// Les mêmes gestes sur la bannière, attendus : l'action s'exécute en arrière-plan, et le système ne la laisse vivre
+    /// que le temps de sa réponse. `nil` : « Arrêter ».
+    func stopAndWait(bringId: String, reply: BringStopReply?) async {
+        end(bringId)
+        await deliver(reply, bringId: bringId)
+    }
+
+    private func send(_ reply: BringStopReply, bringId: String) {
+        Task { await self.deliver(reply, bringId: bringId) }
+    }
+
+    private func deliver(_ reply: BringStopReply?, bringId: String) async {
+        do {
+            try await service.stop(bringId: bringId, reply: reply)
+        } catch {
+            guard let reply else { return }
+            notices?.replyNotSent(reply) { [weak self] in self?.send(reply, bringId: bringId) }
+        }
     }
 
     // MARK: - Envoyer
@@ -213,6 +257,25 @@ final class BringCenter: ObservableObject {
         guard let person = known[ring.fromUserId], incoming?.id == ring.bringId, var current = incoming else { return }
         current.name = person.name
         current.avatarURL = current.avatarURL ?? person.avatarURL
+        incoming = current
+    }
+
+    /// La bannière et la photo qui font le fond : ce que les caches savent tout de suite, puis le profil si la bannière
+    /// leur manque. L'écran n'attend ni l'un ni l'autre.
+    private func dress(_ ring: BringRing) async {
+        guard let portraits else { return }
+        let known = await portraits.known(ring.fromUserId)
+        if let known { wear(known, for: ring) }
+        guard known?.bannerURL?.isEmpty != false, incoming?.id == ring.bringId else { return }
+        if let fetched = await portraits.fetch(ring.fromUserId) { wear(fetched, for: ring) }
+    }
+
+    private func wear(_ portrait: BringPortrait, for ring: BringRing) {
+        guard incoming?.id == ring.bringId, var current = incoming else { return }
+        current.name = current.name ?? portrait.name
+        current.avatarURL = current.avatarURL ?? portrait.avatarURL
+        current.bannerURL = portrait.bannerURL ?? current.bannerURL
+        guard current != incoming else { return }
         incoming = current
     }
 }

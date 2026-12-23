@@ -141,6 +141,9 @@ public struct OfflineQueueItem: Codable, Identifiable, Sendable {
     public let ephemeralDuration: Int?
     public let createdAt: Date
     public var origin: String?
+    /// Le Bring que ce message porte (#26050), rejoué sous la même clé que l'envoi direct. `nil` pour les lignes écrites
+    /// avant ce champ.
+    public var bringLink: BringLink?
     /// Comment chaque fichier de la ligne est né et ce qu'est un audio (#21179), aligné par index sur
     /// `localMediaPaths` ou `localAudioPaths` : le rejeu le redéclare au téléversement.
     public var mediaProvenances: [UploadProvenance]?
@@ -303,6 +306,7 @@ public struct OfflineQueueItem: Codable, Identifiable, Sendable {
         case ephemeralDuration
         case createdAt
         case origin
+        case bringSent, bringReplyTo
         case mediaProvenances
     }
 
@@ -336,6 +340,10 @@ public struct OfflineQueueItem: Codable, Identifiable, Sendable {
         self.ephemeralDuration = try c.decodeIfPresent(Int.self, forKey: .ephemeralDuration)
         self.createdAt = try c.decode(Date.self, forKey: .createdAt)
         self.origin = try c.decodeIfPresent(String.self, forKey: .origin)
+        self.bringLink = BringLink(
+            sent: try c.decodeIfPresent(String.self, forKey: .bringSent),
+            replyTo: try c.decodeIfPresent(String.self, forKey: .bringReplyTo)
+        )
         self.mediaProvenances = (try? c.decodeIfPresent([UploadProvenance].self, forKey: .mediaProvenances)) ?? nil
     }
 
@@ -366,6 +374,8 @@ public struct OfflineQueueItem: Codable, Identifiable, Sendable {
         try c.encodeIfPresent(ephemeralDuration, forKey: .ephemeralDuration)
         try c.encode(createdAt, forKey: .createdAt)
         try c.encodeIfPresent(origin, forKey: .origin)
+        try c.encodeIfPresent(bringLink?.sent, forKey: .bringSent)
+        try c.encodeIfPresent(bringLink?.replyTo, forKey: .bringReplyTo)
         try c.encodeIfPresent(mediaProvenances, forKey: .mediaProvenances)
     }
 }
@@ -375,5 +385,13 @@ extension MessageProtectionIntent {
     /// forme des lignes écrites avant la protection (#8303, #8350).
     var persistedFlags: UInt32? {
         isEmpty ? nil : lifecycleFlags.rawValue
+    }
+}
+
+extension OfflineQueueItem {
+    func carrying(_ link: BringLink?) -> OfflineQueueItem {
+        var item = self
+        item.bringLink = link
+        return item
     }
 }

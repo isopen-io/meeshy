@@ -121,6 +121,14 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
     /// (`CallActionNoticeText`), `content` n'en est que le repli français.
     public var callActionNotice: CallActionNoticeMetadata?
 
+    /// Indicateur Bring d'un texte ordinaire (`metadata.kind == "bring"`, #26042) : l'app affiche sa phrase dans la
+    /// langue du lecteur. Un message modifié ou supprimé n'en porte plus, y compris quand il l'est en mémoire.
+    public var bringMark: BringMark? {
+        get { isEdited || deletedAt != nil ? nil : servedBringMark }
+        set { servedBringMark = newValue }
+    }
+    private var servedBringMark: BringMark?
+
     /// Lieu partagé, restitué depuis la colonne `locationJson` du cache GRDB
     /// (`APIMessage.location` hissé côté serveur). `nil` pour un message sans
     /// position.
@@ -275,7 +283,7 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
                 encryptionSwitchNotice: EncryptionSwitchNoticeMetadata? = nil, callActionNotice: CallActionNoticeMetadata? = nil,
                 location: SharedPlace? = nil,
                 sticker: MessageSticker? = nil,
-                trackedLinkMap: [String: String] = [:], origin: ContentOrigin? = nil) {
+                trackedLinkMap: [String: String] = [:], origin: ContentOrigin? = nil, bringMark: BringMark? = nil) {
         self.id = id; self.clientMessageId = clientMessageId
         self.conversationId = conversationId; self.senderId = senderId
         self.content = content
@@ -305,7 +313,7 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
         self.encryptionSwitchNotice = encryptionSwitchNotice; self.callActionNotice = callActionNotice
         self.location = location
         self.sticker = sticker
-        self.trackedLinkMap = trackedLinkMap; self.origin = origin
+        self.trackedLinkMap = trackedLinkMap; self.origin = origin; servedBringMark = bringMark
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -325,7 +333,7 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
         case captureNotice
         case arrivalsNotice
         case encryptionSwitchNotice
-        case callActionNotice
+        case callActionNotice, bringMark
         case location
         case sticker
         case trackedLinkMap
@@ -394,7 +402,7 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
         // système générique (icône téléphone) avec le repli français.
         joinNotice = try? c.decodeIfPresent(JoinNoticeMetadata.self, forKey: .joinNotice)
         captureNotice = try? c.decodeIfPresent(CaptureNoticeMetadata.self, forKey: .captureNotice); callActionNotice = try? c.decodeIfPresent(CallActionNoticeMetadata.self, forKey: .callActionNotice)
-        arrivalsNotice = try? c.decodeIfPresent(ArrivalsNoticeMetadata.self, forKey: .arrivalsNotice); encryptionSwitchNotice = try? c.decodeIfPresent(EncryptionSwitchNoticeMetadata.self, forKey: .encryptionSwitchNotice)
+        arrivalsNotice = try? c.decodeIfPresent(ArrivalsNoticeMetadata.self, forKey: .arrivalsNotice); encryptionSwitchNotice = try? c.decodeIfPresent(EncryptionSwitchNoticeMetadata.self, forKey: .encryptionSwitchNotice); servedBringMark = try c.decodeIfPresent(BringMark.self, forKey: .bringMark)
         // Same tolerance as callSummary: a malformed location blob must not fail the decode.
         location = try? c.decodeIfPresent(SharedPlace.self, forKey: .location)
         // Même tolérance — et la règle « non rendable ⇒ absent » appliquée dès
@@ -470,6 +478,7 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
         try c.encodeIfPresent(arrivalsNotice, forKey: .arrivalsNotice)
         try c.encodeIfPresent(encryptionSwitchNotice, forKey: .encryptionSwitchNotice)
         try c.encodeIfPresent(callActionNotice, forKey: .callActionNotice)
+        try c.encodeIfPresent(bringMark, forKey: .bringMark)
         try c.encodeIfPresent(location, forKey: .location)
         try c.encodeIfPresent(EndToEndDiskPlaintextLaw.persistableSticker(of: self), forKey: .sticker)
         if !trackedLinkMap.isEmpty {

@@ -11,7 +11,7 @@ type ViewOnceFact =
   | { eventType: 'view-once-purged'; payload: QueuedPayloadFor<'view-once-purged'> };
 
 export type ViewOnceFactParams = ViewOnceFact & {
-  prisma: Pick<PrismaClient, 'participant'>;
+  prisma: Pick<PrismaClient, 'participant' | 'message' | 'userMessageDeletion'>;
   manager: Pick<MessageMutationManager, 'getIO' | 'enqueueOfflineMessageMutation'> | null | undefined;
   conversationId: string;
   messageId: string;
@@ -131,7 +131,7 @@ export async function broadcastViewOnceFact(params: ViewOnceFactParams): Promise
 
   // #20007 — le plafond TRONQUE au lieu de JETER : au-delà de 2 000 vivants, un
   // fait de vue unique n'est plus perdu pour qui est resté sur la liste.
-  const audience = await loadLiveAudience(prisma, conversationId, { onError });
+  const audience = await loadLiveAudience(prisma, conversationId, { about: fact.payload.messageId, onError });
   try {
     const io = manager.getIO();
     if (fact.eventType === 'consumed') {

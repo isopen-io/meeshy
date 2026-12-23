@@ -586,7 +586,7 @@ describe('#13936 — arrêter, et que l’arrêt atteigne tous les appareils', (
     expect(tiers).toEqual(inconnu);
   });
 
-  it('arrêter deux fois : la seconde rend 404, rien n’est réémis', async () => {
+  it('arrêter deux fois : la seconde rend le même succès (réponse HTTP perdue, #26042), rien n’est réémis', async () => {
     const app = await appli(niveau('CLOSE'));
     const envoi = await sonner(app);
     await arreter(app, envoi.body.data.bringId);
@@ -594,7 +594,7 @@ describe('#13936 — arrêter, et que l’arrêt atteigne tous les appareils', (
     const encore = await arreter(app, envoi.body.data.bringId);
     await app.close();
 
-    expect(encore.status).toBe(404);
+    expect(encore).toMatchObject({ status: 200, body: { data: { bringId: envoi.body.data.bringId, stopped: true } } });
     expect(app.emissions.length).toBe(avant);
   });
 
