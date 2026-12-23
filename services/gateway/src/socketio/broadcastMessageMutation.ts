@@ -20,7 +20,7 @@ import {
   type MessageReadership,
 } from './editedAudience';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import { commonQuoteVariant, NO_SEALED_QUOTE, sealedForEveryone, sealedQuoteReaders, sealedQuoteVariant, type SealedQuoteAudience } from './quotedEphemeralAudience';
+import { commonQuoteVariant, NO_SEALED_QUOTE, sealedForEveryone, sealedQuoteReaders, sealedQuoteVariant, UNRESOLVED_QUOTE, type SealedQuoteAudience } from './quotedEphemeralAudience';
 import { readerSignedPlanForMessageIdBestEffort } from './readerSignedDelivery';
 import { offlineSignedPayload } from './offlineSignedPayload';
 import type { LiveAudienceAddress } from './offlineParticipantQueue';
@@ -228,6 +228,7 @@ export type MessageMutationParams =
        * #8562 — les lecteurs pour qui le message CITÉ par ce message est un
        * éphémère déjà échu, avec leur échéance (`loadSealedQuoteAudience`).
        * Ils reçoivent la citation SCELLÉE, et la room ne la leur sert pas.
+       * Absente, la charge part sans citation, `replyToId` compris (#26082).
        */
       sealedQuoteAudience?: SealedQuoteAudience;
       /** #12822 — le message est chiffré au repos : sa nouvelle version part scellée dans la file hors ligne. */
@@ -418,7 +419,7 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
   const { manager, conversationId, actorUserId, eventType, messageId, onError } = params;
   if (!manager) return;
 
-  const quote = (params.eventType === 'edited' ? params.sealedQuoteAudience : undefined) ?? NO_SEALED_QUOTE;
+  const quote = params.eventType === 'edited' ? params.sealedQuoteAudience ?? UNRESOLVED_QUOTE : NO_SEALED_QUOTE;
   const sealed = sealedQuoteReaders(quote);
   // Le texte d'une édition ne part qu'à ceux qui ont le droit de LIRE le
   // message — voir `readableByBestEffort`. Résolu AVANT le `try` d'émission, et
@@ -617,7 +618,7 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
       ? offlineSignedPayload({
           plan,
           base: (queueKey) => sealedQuoteVariant(quote, queueKey, params.payload) as Record<string, unknown>,
-          basePerReader: sealed.size > 0 || quote.authorOnly !== null,
+          basePerReader: sealed.size > 0,
         })
       : null;
   try {
@@ -635,7 +636,7 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
         // Le couple part CORRÉLÉ (cycle 106) : le destructurer le rendrait à
         // deux unions indépendantes, et la file cesserait d'être gardée à
         // l'étage même où elle vient de l'être.
-        ...queuedVariant(params),
+        ...queuedVariant(params.eventType === 'edited' ? { ...params, payload: commonQuoteVariant(quote, params.payload) } : params),
         ...(signed === null
           ? {}
           : queueSigningFields(signed)),

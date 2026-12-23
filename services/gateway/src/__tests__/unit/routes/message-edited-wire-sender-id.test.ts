@@ -185,6 +185,7 @@ jest.mock('../../../services/TrackingLinkService', () => ({
 // ─── Import after mocks ───────────────────────────────────────────────────────
 
 import messageRoutes from '../../../routes/messages';
+import { NO_SEALED_QUOTE, sealedQuoteVariant } from '../../../socketio/quotedEphemeralAudience';
 import { registerMessagesAdvancedRoutes } from '../../../routes/conversations/messages-advanced';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -193,6 +194,7 @@ const USER_ID = '507f1f77bcf86cd799439011';
 const PART_ID = '507f1f77bcf86cd799439033';
 const MSG_ID = '507f1f77bcf86cd799439044';
 const CONV_ID = '507f1f77bcf86cd799439022';
+const QUOTED_ID = '507f1f77bcf86cd799439055';
 
 const authContext = {
   type: 'registered' as const,
@@ -218,7 +220,7 @@ const ANONYMOUS_SENDER: SenderShape = { userId: null, user: null };
 
 // ─── Fake Prisma ──────────────────────────────────────────────────────────────
 
-function buildPrisma(senderShape: SenderShape) {
+function buildPrisma(senderShape: SenderShape, columns: Record<string, unknown> = {}) {
   const row: Record<string, unknown> = {
     id: MSG_ID,
     conversationId: CONV_ID,
@@ -233,6 +235,7 @@ function buildPrisma(senderShape: SenderShape) {
     translations: null,
     metadata: null,
     validatedMentions: [],
+    ...columns,
   };
 
   const sender = {
@@ -248,6 +251,7 @@ function buildPrisma(senderShape: SenderShape) {
 
   return {
     message: {
+      findMany: jest.fn<any>(async () => []),
       findFirst: jest.fn<any>(async () => ({
         ...row,
         sender,
@@ -281,17 +285,18 @@ function buildPrisma(senderShape: SenderShape) {
       findUnique: jest.fn<any>().mockResolvedValue(null),
     },
     trackingLink: { updateMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
+    userMessageDeletion: { findMany: jest.fn<any>(async () => []) },
   } as any;
 }
 
 let lastPrisma: any;
 
-async function buildApp(senderShape: SenderShape = REGISTERED_SENDER) {
+async function buildApp(senderShape: SenderShape = REGISTERED_SENDER, columns: Record<string, unknown> = {}) {
   mockAuthMiddleware.mockImplementation(async (req: any) => {
     req.authContext = authContext;
   });
 
-  const prisma = buildPrisma(senderShape);
+  const prisma = buildPrisma(senderShape, columns);
   lastPrisma = prisma;
   // Les options AJV de la PRODUCTION (`server.ts`), copiées et non composées :
   // c'est `useDefaults` — actif par défaut chez Fastify et jamais désactivé
@@ -383,6 +388,26 @@ describe('`message:edited` — le `senderId` du fil est un `User.id`, sur les TR
         await transport.inject(app);
 
         expect(editedPayload().senderId).toBe(PART_ID);
+        await app.close();
+      });
+
+      it.each([['lus', false], ['illisibles', true]] as const)('#26082 — masques %s : l’identifiant d’une ligne née masquée ne part pas à qui elle est masquée', async (_state, failing) => {
+        const app = await buildApp(REGISTERED_SENDER, {
+          replyToId: QUOTED_ID, replyTo: { id: QUOTED_ID, senderId: PART_ID, content: 'secret', attachments: [], sender: null },
+        });
+        lastPrisma.userMessageDeletion.findMany.mockImplementation(async (args: any) => {
+          if (failing) throw new Error('db');
+          return args?.where?.messageId === QUOTED_ID ? [{ userId: 'peer-user' }] : [];
+        });
+
+        const res = await transport.inject(app);
+
+        const { sealedQuoteAudience, payload } = mockBroadcastMessageMutation.mock.calls.map((call) => call[0] as any).find((p) => p.eventType === 'edited');
+        const servedTo = (key: string) => JSON.stringify(sealedQuoteVariant(sealedQuoteAudience ?? NO_SEALED_QUOTE, key, payload));
+        expect(servedTo('peer-user')).toContain('le texte APRÈS');
+        expect(servedTo('peer-user')).not.toMatch(new RegExp(`${QUOTED_ID}|secret`));
+        expect(servedTo(USER_ID)).toContain(QUOTED_ID);
+        expect(res.body).toContain(QUOTED_ID);
         await app.close();
       });
 

@@ -9,11 +9,15 @@ const logger = enhancedLogger.child({ module: 'QuotedEphemeralAudience' });
 export type QuotedEphemeralSubject = {
   readonly id?: string | null;
   readonly senderId?: string | null;
+  readonly sender?: { readonly userId?: string | null } | null;
   readonly ephemeralDuration?: number | null;
   readonly effectFlags?: number | null;
 };
 
-/** L'auteur de la réponse, par son participant et par son compte. */
+/**
+ * L'auteur de la réponse, par son PARTICIPANT et par son COMPTE : il faut les deux. Une ligne qui sort d'un envoi porte
+ * le compte dans `senderId` et le participant dans `senderParticipantId`, alors que le cité garde son participant.
+ */
 export type QuotingAuthor = { readonly keys: ReadonlyArray<string | null | undefined> };
 
 /**
@@ -28,6 +32,9 @@ export type SealedQuoteAudience = {
 };
 
 export const NO_SEALED_QUOTE: SealedQuoteAudience = { deaths: new Map(), masked: new Set(), authorOnly: null };
+
+/** L'appelant n'a pas résolu l'audience : la citation ne part à personne. */
+export const UNRESOLVED_QUOTE: SealedQuoteAudience = { ...NO_SEALED_QUOTE, authorOnly: new Set() };
 
 /**
  * #8562 — les lecteurs pour qui le message CITÉ par une diffusion est déjà
@@ -64,23 +71,27 @@ export async function loadSealedQuoteAudience(
   if (!quoted?.id) return NO_SEALED_QUOTE;
   const [deaths, masks] = await Promise.all([
     loadQuoteCascadeAudience(prisma, quoted.id, now),
-    quoting ? bornMasks(prisma, { id: quoted.id, senderId: quoted.senderId }, quoting) : NO_SEALED_QUOTE,
+    quoting ? bornMasks(prisma, quoted.id, [quoted.senderId, quoted.sender?.userId], quoting) : NO_SEALED_QUOTE,
   ]);
   return { deaths, masked: masks.masked, authorOnly: masks.authorOnly };
 }
 
+const known = (keys: ReadonlyArray<string | null | undefined>): string[] => keys.filter((key): key is string => Boolean(key));
+
 async function bornMasks(
   prisma: Pick<PrismaClient, 'userMessageDeletion'>,
-  quoted: { readonly id: string; readonly senderId?: string | null },
+  messageId: string,
+  quotedAuthor: ReadonlyArray<string | null | undefined>,
   quoting: QuotingAuthor,
 ): Promise<Pick<SealedQuoteAudience, 'masked' | 'authorOnly'>> {
   try {
-    const rows = await prisma.userMessageDeletion.findMany({ where: { messageId: quoted.id, deletedAt: BORN_MASKED_AT }, select: { userId: true } });
+    const rows = await prisma.userMessageDeletion.findMany({ where: { messageId, deletedAt: BORN_MASKED_AT }, select: { userId: true } });
     return { masked: new Set(rows.map(({ userId }) => userId)), authorOnly: null };
   } catch (error) {
-    logger.warn('born-masked quote readers unreadable', { messageId: quoted.id, error });
-    const author = new Set(quoting.keys.filter((key): key is string => Boolean(key)));
-    return { masked: new Set(), authorOnly: !quoted.senderId || author.has(quoted.senderId) ? author : null };
+    logger.warn('born-masked quote readers unreadable', { messageId, error });
+    const author = new Set(known(quoting.keys));
+    const cited = known(quotedAuthor);
+    return { masked: new Set(), authorOnly: cited.length === 0 || cited.some((key) => author.has(key)) ? author : null };
   }
 }
 

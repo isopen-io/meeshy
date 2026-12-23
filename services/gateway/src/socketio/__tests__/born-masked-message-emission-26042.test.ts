@@ -61,8 +61,13 @@ describe('#26042 — la ligne née masquée, par la diffusion ordinaire', () => 
   });
   afterEach(() => { (ioState.to as any).mockReturnValue(ioState.toChain); });
 
-  const play = async (transport: 'rest' | 'socket', row: unknown): Promise<Emission[]> => {
+  /** La ligne telle que l'envoi la remet à la diffusion : `senderId` y est le COMPTE, le participant est à côté. */
+  const sentRow = (row: unknown) => (jest.requireActual('../../services/messaging/MessagingService') as any).MessagingService.prototype.createSuccessResponse.call({}, row).data;
+
+  const play = async (transport: 'rest' | 'socket', line: unknown): Promise<Emission[]> => {
     emissions.length = 0;
+    const row = sentRow(line);
+    expect(row).toMatchObject({ senderId: 'sender-userId', senderParticipantId: 'sender-participantId' });
     if (transport === 'rest') await manager.broadcastMessage(row, CONVERSATION_ID);
     else await manager.messageHandler.broadcastNewMessage(row, CONVERSATION_ID);
     await new Promise((resolve) => setImmediate(resolve));
