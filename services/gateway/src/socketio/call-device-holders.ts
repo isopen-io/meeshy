@@ -176,6 +176,7 @@ export function createCallDeviceHolders(
   /** `undefined` : le magasin ne répond pas. */
   const read = async (claim: Pick<CallDeviceClaim, 'callId' | 'userId'>): Promise<Stored | null | undefined> => {
     const key = keyOf(claim);
+    const before = known.get(key);
     try {
       const raw = await store.getStrict(key);
       const unwritten = unsynced.has(key) ? known.get(key) : undefined;
@@ -184,7 +185,8 @@ export function createCallDeviceHolders(
         : toStored(raw);
       unsynced.delete(key);
       if (!stored) {
-        known.delete(key);
+        // Ce nœud a désigné pendant la lecture : l'absence lue est plus ancienne que sa décision.
+        if (known.get(key) === before) known.delete(key);
         return null;
       }
       keep(key, stored.hold, stored.raw);
