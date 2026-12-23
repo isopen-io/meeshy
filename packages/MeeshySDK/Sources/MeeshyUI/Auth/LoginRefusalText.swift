@@ -21,7 +21,7 @@ public enum LoginRefusalText {
         case .passwordNotSet:
             return String(
                 localized: "auth.login.error.passwordNotSet",
-                defaultValue: "Ce compte n’a pas encore de mot de passe. Saisissez votre e-mail pour recevoir un lien de connexion.",
+                defaultValue: "Ce compte n’a pas encore de mot de passe. Recevez un lien par e-mail.",
                 bundle: .module
             )
         case .locked(let until):
