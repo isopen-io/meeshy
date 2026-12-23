@@ -16,6 +16,7 @@ import { ROUTES } from '@/routes/route-table';
 
 import type { PostMenuHost } from '@/components/feed-post-menu';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { loadSceneExportCatalog } from '@/lib/i18n-scene-export-catalog';
 
 import { ReelsBackButton, ReelsEmpty, ReelsFailure, ReelsFrame, ReelsMoreMenu, ReelsSkeleton } from './reels';
 
@@ -868,6 +869,18 @@ describe('Réels — le menu « … » de la barre haute (#11156)', () => {
     act(() => window.document.querySelector<HTMLButtonElement>('[data-content-removal="confirm"]')?.click());
     expect(journal).toEqual([`remove:${REEL_SUNSET_EN.id}:Contenu violent`]);
     view.unmount();
+  });
+
+  test('le rail porte la baguette : le « … » n’offre pas « Imager » une seconde fois (#21864)', async () => {
+    await Promise.all([import('@/lib/export/publication-image'), loadSceneExportCatalog('fr')]);
+    const view = mountBar(hostOf([]));
+    const entries = await open(view.container);
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    const ids = [...window.document.querySelectorAll<HTMLButtonElement>('[data-feed-post-action]')].map((entry) => entry.dataset.feedPostAction);
+    view.unmount();
+    expect(entries.length).toBeGreaterThan(0);
+    expect(ids).toContain('copyText');
+    expect(ids).not.toContain('imager');
   });
 
   test('sans le rôle, aucun « Retirer » ; sur son propre réel, « Supprimer »', async () => {

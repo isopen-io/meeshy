@@ -82,8 +82,8 @@ final class ImagerWandPlacementTests: XCTestCase {
     }
 
     /// #16676 — la carte d'un réel dans le fil porte la baguette, comme celle
-    /// d'un post : dernière action de la rangée, après « Enregistrer », et la
-    /// même action que l'entrée « Imager » de son menu.
+    /// d'un post : dernière action de la rangée, après « Enregistrer », et le
+    /// seul chemin d'« Imager » : le ⋯ ne la redit pas (#21864).
     func test_reelFeedCardRow_endsWithTheWand_afterSave() throws {
         let card = try source("Meeshy/Features/Main/Views/ReelFeedCard.swift")
         let row = try XCTUnwrap(card.range(of: "private var actionsRow: some View"))
