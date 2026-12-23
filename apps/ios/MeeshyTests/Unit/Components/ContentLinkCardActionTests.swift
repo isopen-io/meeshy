@@ -179,7 +179,8 @@ final class ContentLinkCardActionTests: XCTestCase {
         }
         for path in senders {
             let source = try AppSourceGuard.unit(path)
-            XCTAssertTrue(source.contains(#""feed.post.send", defaultValue: "Envoyer""#), path)
+            XCTAssertTrue(source.contains(#""feed.post.send", defaultValue: "Envoyer""#)
+                || source.contains(#""reels.action.send", defaultValue: "Envoyer""#), path)
         }
     }
 

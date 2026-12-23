@@ -282,7 +282,7 @@ struct UnifiedMapSelfHandlers {
     let onEnableLocation: () -> Void
     /// Le fantôme : masquer ma position à tous, Sang compris, ou la rendre (#24113). Rend `false` quand la passerelle
     /// refuse : la fiche le dit au-dessus du disque (#25808).
-    let onGhost: () async -> Bool
+    let onGhost: @MainActor () async -> Bool
     /// Quitter la carte pour écrire à quelqu'un de neuf, ou publier une story (#24113).
     let onNewConversation: (() -> Void)?
     let onNewStory: (() -> Void)?

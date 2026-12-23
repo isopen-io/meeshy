@@ -368,7 +368,7 @@ final class SettingsKitPassTests: XCTestCase {
 
     func test_copyKey_hasAnExtendedTouch_andTheCheckStaysOnTheButton() throws {
         let view = try code(Self.views + "TwoFactorSetupView.swift")
-        XCTAssertTrue(view.contains(".contentShape(Rectangle().inset(by: -MeeshyTapTarget.inset(forVisualSide: MeeshyControlSize.compact)))"))
+        XCTAssertTrue(view.contains(".meeshyTapTarget()"))
         XCTAssertTrue(view.contains("copiedKey ? \"checkmark\" : \"doc.on.doc\""))
     }
 
