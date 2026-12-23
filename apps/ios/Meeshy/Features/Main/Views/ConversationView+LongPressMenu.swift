@@ -155,7 +155,7 @@ extension ConversationView {
         case .saveMedia:
             if MessageExitTransport.save(message, piece: piece.id, through: mediaSaveCoordinator) { HapticFeedback.light() }
         case .keepInKernel:
-            if MessageExitTransport.keepInKernel(message, piece: piece.id, through: mediaSaveCoordinator) { HapticFeedback.light() }
+            MessageExitTransport.keepInKernel(message, piece: piece.id, through: mediaSaveCoordinator)
         case .deletePiece:
             deleteMedia(targeted: piece.id, of: message)
         case .forwardPiece:

@@ -85,7 +85,7 @@ struct ConversationMessageSheets: ViewModifier {
                     onToggleStickerFavorite: { if MessageStickerFavorite.toggle(of: msg) { HapticFeedback.light() } },
                     onDeleteMessage: { actions.requestDelete(msg.id) },
                     onEdit: { actions.beginEdit(msg) },
-                    onKeepInKernel: { if MessageExitTransport.keepInKernel(msg, in: viewModel, through: mediaSaveCoordinator) { HapticFeedback.light() } },
+                    onKeepInKernel: { MessageExitTransport.keepInKernel(msg, in: viewModel, through: mediaSaveCoordinator) },
                     onCopy: { MessageExitTransport.copyFromMenu(msg, in: viewModel) { HapticFeedback.success() } },
                     onImagine: { actions.export(msg, false) },
                     onReact: { emoji in viewModel.toggleReaction(messageId: msg.id, emoji: emoji) },
