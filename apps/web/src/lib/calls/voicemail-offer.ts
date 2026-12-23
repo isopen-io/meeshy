@@ -22,12 +22,19 @@ const UNANSWERED: ReadonlySet<CallEndReason> = new Set<CallEndReason>(['missed',
 
 export type VoicemailOffer = { readonly callId: string; readonly conversationId: string };
 
+/**
+ * iOS `CallEndedVoicemail.unlessSealed` : le web ne scelle pas (#12975), l'offre
+ * n'existe donc pas vers une conversation dont le clair est retenu. Le moteur la
+ * lit UNE fois, à la fin, et la pose sur l'appel (`ActiveCall.voicemail`) ; la
+ * tenue, l'écran de fin et l'appel réduit lisent ce champ (#26110).
+ */
 export function voicemailOfferOf(
   call: Pick<ActiveCall, 'callId' | 'conversationId' | 'direction' | 'isGroup' | 'connectedAt' | 'phase'>,
+  servesPlaintext: (conversationId: string) => boolean,
 ): VoicemailOffer | null {
   if (call.phase.kind !== 'ended' || !UNANSWERED.has(call.phase.reason)) return null;
   if (call.direction !== 'outgoing' || call.isGroup || call.connectedAt !== null) return null;
-  if (call.callId === null || call.conversationId === '') return null;
+  if (call.callId === null || call.conversationId === '' || !servesPlaintext(call.conversationId)) return null;
   return { callId: call.callId, conversationId: call.conversationId };
 }
 

@@ -6,6 +6,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -92,6 +93,14 @@ class GamePhotoInvitationSlotComposeTest {
         }
     }
 
+    /** La feuille vit dans sa propre fenêtre, composée après le clic : on l'attend au lieu de la supposer là. */
+    private fun openSheet() {
+        compose.onNodeWithTag(PHOTO_ALERT_OPEN_TAG).performClick()
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithTag(PHOTO_ALERT_SHEET_TAG).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
     @Test
     fun `sur un ecran libre la banniere parait et l'etape s'accuse une fois`() {
         val sut = pending()
@@ -138,7 +147,7 @@ class GamePhotoInvitationSlotComposeTest {
         val sut = pending()
         show(sut)
 
-        compose.onNodeWithTag(PHOTO_ALERT_OPEN_TAG).performClick()
+        openSheet()
 
         compose.onNodeWithTag(PHOTO_ALERT_SHEET_TAG).assertExists()
         compose.onNodeWithTag(PHOTO_ALERT_START_TAG).assertHasClickAction()
@@ -155,7 +164,7 @@ class GamePhotoInvitationSlotComposeTest {
         var settings = 0
         show(sut, onOpenSettings = { settings++ })
 
-        compose.onNodeWithTag(PHOTO_ALERT_OPEN_TAG).performClick()
+        openSheet()
         compose.onNodeWithTag(PHOTO_ALERT_NEVER_TAG).performSemanticsAction(SemanticsActions.OnClick)
 
         compose.waitUntil(5_000) { settings == 1 && sut.invitations.pending.value == null }

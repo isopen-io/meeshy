@@ -15,18 +15,11 @@ class CallRecordingPresenterTest {
     }
 
     @Test
-    fun `asking and pending show the waiting pill with a cancel`() {
-        val asking = CallRecordingPresenter.status(CallRecordingPhase.Asking("c"))!!
-        assertThat(asking.textRes).isEqualTo(R.string.call_recording_waiting)
-        assertThat(asking.stopLabelRes).isEqualTo(R.string.call_recording_cancel)
-        assertThat(asking.stopWordRes).isEqualTo(R.string.call_recording_cancel)
-        assertThat(CallRecordingPresenter.status(pending(mustAnswer = false))).isEqualTo(asking)
-    }
-
-    @Test
-    fun `a participant who must answer sees the card, not the pill`() {
-        assertThat(CallRecordingPresenter.asksConsent(pending(mustAnswer = true))).isTrue()
+    fun `the question and the wait live in the plaque, never in a top pill`() {
+        assertThat(CallRecordingPresenter.status(CallRecordingPhase.Asking("c"))).isNull()
+        assertThat(CallRecordingPresenter.status(pending(mustAnswer = false))).isNull()
         assertThat(CallRecordingPresenter.status(pending(mustAnswer = true))).isNull()
+        assertThat(CallRecordingPresenter.asksConsent(pending(mustAnswer = true))).isTrue()
     }
 
     @Test

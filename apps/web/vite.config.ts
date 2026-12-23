@@ -18,6 +18,7 @@ import { withRuntimeConfigPrefetch } from './src/lib/api/runtime-config.js';
 import { adminReach } from './vite/admin-reach.js';
 import { buildOutcome } from './vite/build-outcome.js';
 import { assetFileNames, CHUNK_FILE_NAMES, chunkManifest } from './vite/chunk-manifest.js';
+import { isSmallLaw } from './vite/small-laws.js';
 import { dropServiceWorkerScripts, meeshyPwa } from './vite/pwa.js';
 
 /**
@@ -879,6 +880,13 @@ export default defineConfig({
              la famille : 89,02 → 88,99 Ko à la première peinture. `imager-door.ts` n'en est PAS : un groupe nommé entraîne
              ses dépendances, et le coordinateur des lecteurs y entrerait (mesuré : 92,55 Ko). */
           if (/\/components\/glyphs-(content|export)-card\.tsx?$|\/lib\/export\/imager-kind\.ts$/.test(id)) return 'card-glyphs';
+          /**
+           * LES LOIS MINUSCULES (#26091) — des modules purs, sans import, de moins de 200 octets chacun, lus par les écrans
+           * (`vite/small-laws.ts`). Rolldown en faisait autant de morceaux, donc autant de noms dans la table de
+           * préchargement que porte l'entrée : à 88,99 Ko pour un plafond de 89, un seul morceau partagé de plus faisait
+           * rougir la garde (mesuré en CI : 89,03 Ko).
+           */
+          if (isSmallLaw(id)) return 'small-laws';
           return undefined;
         },
       },
