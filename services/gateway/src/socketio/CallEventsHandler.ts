@@ -38,7 +38,8 @@ import { ROOMS, CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socket
 import { resolveCallEndedRooms } from '../utils/callEndedFanout';
 import { handleMediaToggle as handleMediaToggleBody, mapMediaToggleError, registerMediaToggleListeners } from './call-media-toggle';
 import { announceRecordingArrival, registerCallRecordingEvents } from './call-recording-events';
-import { createCallDeviceHolders, evictStaleSameUserSockets, mirrorAnsweredElsewhere } from './call-room-eviction';
+import { evictStaleSameUserSockets } from './call-room-eviction';
+import { createCallDeviceHolders, mirrorAnsweredElsewhere } from './call-device-holders';
 import { CallSignalReplay } from './call-signal-replay';
 import { DISCONNECT_GRACE_MS, GRACE_EXTENSION_MS, MAX_GRACE_EXTENSIONS, alreadyActiveCallDetails, isCallRevenant } from './call-rejoin';
 import { forceLeaveSparesLiveCall } from './call-force-leave-scope';
@@ -1156,6 +1157,7 @@ export class CallEventsHandler {
       }
     }
     this.signalReplay.clearCall(callId);
+    this.callHolders.forgetCall(callId);
   }
 
   /**
