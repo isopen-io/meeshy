@@ -151,8 +151,8 @@ describe('le régime ne se relit pas', () => {
     expect(messages.size).toBe(1);
   });
 
-  it('deux lectures perdues : rien n’est gardé, et l’envoi est REJOUABLE, jamais un succès', async () => {
-    const { processor, messages } = world({ flipsOn: 'never', rereadFails: 2 });
+  it('trois lectures perdues : rien n’est gardé, et l’envoi est REJOUABLE, jamais un succès', async () => {
+    const { processor, messages } = world({ flipsOn: 'never', rereadFails: 3 });
     const error = await processor.saveMessage(send).catch((e: unknown) => e);
     expect(isRetryableMessageWrite(error)).toBe(true);
     expect(messages.size).toBe(0);
@@ -164,7 +164,7 @@ describe('le régime ne se relit pas', () => {
     prisma.conversation.findUnique = jest.fn<any>().mockResolvedValue({ encryptionMode: 'E2EE', deletedAt: null });
     prisma.message.delete = jest.fn<any>().mockRejectedValue(new Error('down'));
     expect(await settleWrittenMessage(prisma, { conversationId: CONV, messageId: MSG, sealedByDevice: false })).toBe('end-to-end');
-    expect(messages.get(MSG)).toMatchObject({ content: '', deletedAt: expect.any(Date) });
+    expect(messages.get(MSG)).toMatchObject({ content: '', clientMessageId: null, deletedAt: expect.any(Date) });
   });
 });
 

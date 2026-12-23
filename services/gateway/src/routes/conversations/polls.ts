@@ -19,6 +19,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { ErrorCode } from '@meeshy/shared/types';
+import { ErrorMessages } from '@meeshy/shared/types/errors';
 import {
   pollCreateRequestSchema,
   pollResultsForViewer,
@@ -30,7 +31,8 @@ import {
 import type { UnifiedAuthContext, UnifiedAuthRequest } from '../../middleware/auth';
 import type { MessagingService } from '../../services/messaging/MessagingService';
 import { isE2eePlaintextRefusal, isEndToEndMode } from '../../services/messaging/e2eePlaintextAdmission';
-import { refusalAfterWrite } from '../../services/messaging/writtenRegimeSettlement';
+import { eraseWrittenMessage, refusalAfterWrite, type SettlementPrisma } from '../../services/messaging/writtenRegimeSettlement';
+import { isRetryableMessageWrite } from '../../services/messaging/retryableWrite';
 import { GLOBAL_ADULTS_ONLY_CODE } from '../../services/messaging/conversationWriteAdmission';
 import {
   castPollVote,
@@ -258,6 +260,9 @@ export function registerPollRoutes(
     } catch (error) {
       if (error instanceof PollClosesAtPastError) return sendClosesAtPast(reply);
       if (isE2eePlaintextRefusal(error)) return sendE2eeRefusal(reply);
+      if (isRetryableMessageWrite(error)) {
+        return sendMessageRefusal(reply, { error: ErrorMessages[ErrorCode.MESSAGE_SEND_RETRYABLE].fr, code: ErrorCode.MESSAGE_SEND_RETRYABLE });
+      }
       logger.error('Error creating poll', error);
       return sendInternalError(reply, 'Erreur interne lors de la création du sondage');
     }
@@ -297,7 +302,10 @@ export function registerPollRoutes(
         const winner = await loadPoll(pollDeps.prisma, { conversationId: admitted.conversationId, messageId });
         if (winner) return { poll: winner, won: false };
       }
-      if (!isDuplicate) {
+      // La question est du CLAIR, et une panne rejouable doit rendre sa clé d'idempotence : la ligne entière s'efface.
+      if (!isDuplicate && (isE2eePlaintextRefusal(error) || isRetryableMessageWrite(error))) {
+        await eraseWrittenMessage(prisma as unknown as SettlementPrisma, { conversationId: admitted.conversationId, messageId }, 'kept');
+      } else if (!isDuplicate) {
         await prisma.message.update({ where: { id: messageId }, data: { deletedAt: new Date() } }).catch((withdrawError: unknown) => {
           logger.error('poll message withdrawal failed', withdrawError);
         });

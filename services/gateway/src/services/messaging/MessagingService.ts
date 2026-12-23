@@ -68,6 +68,7 @@ import { confirmSalonEntry } from '../conversations/salonEntryConfirmation';
 import { legacyMemberRole } from './legacyMemberRole';
 import { newMemberRefusal } from '../conversations/newMemberAdmission';
 import { cutClearTalkieOnEndToEndReturn, pairsSealedBeforeReturn } from '../conversations/endToEndReturnTalkieCut';
+import { settleReplayedRow } from './writtenRegimeSettlement';
 import { isRetryableMessageWrite, MESSAGE_SEND_RETRY_AFTER_SECONDS } from './retryableWrite';
 
 const logger = enhancedLogger.child({ module: 'MessagingService' });
@@ -244,6 +245,7 @@ export class MessagingService {
           corr
         );
         if (earlyHit) {
+          const settled = await settleReplayedRow(this.prisma, earlyHit); // #26064 — avant d'acquitter, avant de retraduire
           // #11381 — la ligne relue est servie (et retraduite) en CLAIR, comme les deux autres chemins de dédup.
           const openedHit = await this.processor.revealStored(earlyHit);
           // Flag the in-process dedup marker so the caller (MessageHandler)
@@ -253,7 +255,7 @@ export class MessagingService {
           // mirrors the P2002 concurrent-retry path in MessageProcessor.saveMessage.
           (openedHit as { isDuplicate?: boolean }).isDuplicate = true;
           const translations = (openedHit as { translations?: unknown }).translations;
-          if (this.isTranslationsEmpty(translations)) {
+          if (settled === 'stands' && this.isTranslationsEmpty(translations)) {
             void this.queueTranslation(openedHit, openedHit.originalLanguage ?? 'fr').catch((err) =>
               logger.error('background re-translation failed on early dedup', err as Error)
             );

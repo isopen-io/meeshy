@@ -13,9 +13,14 @@
  * `e2ee`, et la ligne est effacée ; soit elle ne le voit pas, et la ligne était
  * validée avant l'activation — un clair d'AVANT, comme tout l'historique.
  *
- * Fail-closed : une relecture qui échoue deux fois ne prouve rien. La ligne est
- * effacée et l'envoi rendu REJOUABLE (`WrittenRegimeUnreadableError`) : l'auteur
- * garde son message, le serveur ne garde rien.
+ * Fail-closed : une relecture qui échoue trois fois ne prouve rien. La ligne est
+ * effacée et l'envoi rendu REJOUABLE (`WrittenRegimeUnreadableError`). Les
+ * fichiers téléversés restent, eux : le rejeu les nomme, et la conversation est
+ * peut-être en clair. Ils ne partent que lorsque le bout en bout est PROUVÉ ;
+ * abandonnés, le ménage des pièces orphelines les emporte.
+ *
+ * Une ligne que même l'effacement n'atteint pas est RETENUE
+ * (`unsettledWrites.ts`) : son rejeu n'est jamais acquitté comme un doublon.
  *
  * La même lecture porte `deletedAt` (#14643) : l'envoi ne paie aucune requête
  * de plus que la relecture d'obsolescence qu'il faisait déjà.
@@ -24,7 +29,8 @@ import type { Message, Prisma, PrismaClient } from '@meeshy/shared/prisma/client
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { unsetOrNull } from '../../utils/prisma-unset';
 import { deleteMessageScopedRows, type MessageScopedPrisma } from './messageScopedRows';
-import { E2eePlaintextRefusedError, isEndToEndMode } from './e2eePlaintextAdmission';
+import { E2eePlaintextRefusedError, isEndToEndMode, messageRowSealedFromServer } from './e2eePlaintextAdmission';
+import { holdUnsettledWrite, wasUnsettledWrite } from './unsettledWrites';
 
 const logger = enhancedLogger.child({ module: 'writtenRegimeSettlement' });
 
@@ -57,14 +63,22 @@ export type SettlementPrisma = MessageScopedPrisma & RegimePrisma & {
 
 type WrittenState = { readonly encryptionMode?: string | null; readonly deletedAt?: Date | null } | null;
 
-/** La conversation telle qu'elle est APRÈS l'écriture ; deux lectures au plus, puis `'unreadable'`. */
+/** Les attentes entre deux relectures : assez pour une coupure brève, sans retenir l'accusé d'envoi. */
+const REREAD_DELAYS_MS = [50, 250] as const;
+
+const pause = (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+/** La conversation telle qu'elle est APRÈS l'écriture ; trois lectures au plus, puis `'unreadable'`. */
 async function readWrittenState(prisma: RegimePrisma, conversationId: string): Promise<WrittenState | 'unreadable'> {
   const read = async () => prisma.conversation.findUnique({
     where: { id: conversationId },
     select: { deletedAt: true, encryptionMode: true },
   });
   try {
-    return await read().catch(read);
+    return await REREAD_DELAYS_MS.reduce<Promise<WrittenState>>(
+      (previous, delay) => previous.catch(() => pause(delay).then(read)),
+      read(),
+    );
   } catch (error) {
     logger.error('conversation regime not re-read after a write', error as Error, { conversationId });
     return 'unreadable';
@@ -95,6 +109,11 @@ export type SettledMessage = {
   readonly traces?: WrittenTraces;
 };
 
+type ErasedMessage = Pick<SettledMessage, 'conversationId' | 'messageId' | 'traces'>;
+
+/** Les fichiers déjà téléversés : effacés sur une activation PROUVÉE, gardés pour le rejeu sinon. */
+type UploadedFiles = 'erased' | 'kept';
+
 const REWRITTEN_TOKEN = /m\+([a-zA-Z0-9_-]{2,50})/gi;
 
 export const linkTokensOf = (traces: Pick<WrittenTraces, 'processedContent' | 'trackingLinks'>): readonly string[] => [
@@ -114,7 +133,7 @@ async function quietly(step: string, messageId: string, run: () => Promise<unkno
   }
 }
 
-async function eraseTraces(prisma: SettlementPrisma, message: SettledMessage, traces: WrittenTraces): Promise<void> {
+async function eraseTraces(prisma: SettlementPrisma, message: ErasedMessage, traces: WrittenTraces, files: UploadedFiles): Promise<void> {
   const tokens = linkTokensOf(traces);
   if (tokens.length > 0) {
     // Un lien est PARTAGÉ par adresse : seuls partent ceux que CET envoi vient de créer.
@@ -123,7 +142,7 @@ async function eraseTraces(prisma: SettlementPrisma, message: SettledMessage, tr
     }));
   }
   const attachments = traces.attachments;
-  if (!attachments || attachments.ids.length === 0) return;
+  if (files === 'kept' || !attachments || attachments.ids.length === 0) return;
   await quietly('attachment', message.messageId, async () => {
     // Les fichiers de l'expéditeur, que nul message ne porte : jamais ceux qu'un client nommerait chez autrui.
     const free = await prisma.messageAttachment.findMany({
@@ -134,20 +153,34 @@ async function eraseTraces(prisma: SettlementPrisma, message: SettledMessage, tr
   });
 }
 
-/** Efface la ligne, ce qui pend à elle, et ce que l'envoi a rangé à côté. Ne rejette jamais. */
-async function eraseWrittenMessage(prisma: SettlementPrisma, message: SettledMessage): Promise<void> {
+/** Prisma P2025 : la ligne n'est plus là, ce que l'effacement voulait. */
+const alreadyGone = (error: unknown): void => {
+  if ((error as { code?: unknown } | null)?.code !== 'P2025') throw error;
+};
+
+/**
+ * Efface la ligne, ce qui pend à elle, et ce que l'envoi a rangé à côté.
+ * `false` : le clair est encore en base. À défaut de suppression, la ligne se
+ * vide et REND sa clé d'idempotence, sans quoi le rejeu la prendrait pour lui.
+ */
+async function tryEraseWrittenMessage(prisma: SettlementPrisma, message: ErasedMessage, files: UploadedFiles): Promise<boolean> {
   await deleteMessageScopedRows(prisma, {
     messageId: message.messageId,
     onError: (model, error) => logger.error('row of a refused message not erased', error as Error, { model, messageId: message.messageId }),
   });
-  const deleted = await quietly('message', message.messageId, () => prisma.message.delete({ where: { id: message.messageId } }));
-  if (!deleted) {
-    await quietly('message-content', message.messageId, () => prisma.message.updateMany({
+  const erased = await quietly('message', message.messageId, () => prisma.message.delete({ where: { id: message.messageId } }).catch(alreadyGone))
+    || await quietly('message-content', message.messageId, () => prisma.message.updateMany({
       where: { id: message.messageId },
-      data: { content: '', encryptedContent: null, encryptionMetadata: null, metadata: null, deletedAt: new Date() },
+      data: { content: '', encryptedContent: null, encryptionMetadata: null, metadata: null, translations: null, clientMessageId: null, deletedAt: new Date() },
     }));
-  }
-  if (message.traces) await eraseTraces(prisma, message, message.traces);
+  if (message.traces) await eraseTraces(prisma, message, message.traces, files);
+  return erased;
+}
+
+/** Efface, ou RETIENT la ligne jusqu'à ce que l'effacement aboutisse. Ne rejette jamais. */
+export async function eraseWrittenMessage(prisma: SettlementPrisma, message: ErasedMessage, files: UploadedFiles): Promise<void> {
+  const erase = () => tryEraseWrittenMessage(prisma, message, files);
+  if (!(await erase())) holdUnsettledWrite(message.messageId, erase);
 }
 
 /**
@@ -156,14 +189,15 @@ async function eraseWrittenMessage(prisma: SettlementPrisma, message: SettledMes
  * est née effacée (#14643). Dans les deux cas, rien ne part.
  */
 export async function settleWrittenMessage(prisma: SettlementPrisma, message: SettledMessage): Promise<WrittenMessageSettlement> {
+  if (message.replayed && await wasUnsettledWrite(message.messageId)) throw new WrittenRegimeUnreadableError();
   const state = await readWrittenState(prisma, message.conversationId);
   if (state === 'unreadable') {
     if (message.sealedByDevice) return 'stands';
-    if (!message.replayed) await eraseWrittenMessage(prisma, message);
+    if (!message.replayed) await eraseWrittenMessage(prisma, message, 'kept');
     throw new WrittenRegimeUnreadableError();
   }
   if (!message.sealedByDevice && isEndToEndMode(state?.encryptionMode)) {
-    if (!message.replayed) await eraseWrittenMessage(prisma, message);
+    if (!message.replayed) await eraseWrittenMessage(prisma, message, 'erased');
     logger.info('plaintext refused: conversation became end-to-end while writing', { conversationId: message.conversationId, messageId: message.messageId });
     return 'end-to-end';
   }
@@ -183,6 +217,34 @@ export async function refusalAfterWrite(prisma: RegimePrisma, conversationId: st
   const state = await readWrittenState(prisma, conversationId);
   if (state === 'unreadable') return new WrittenRegimeUnreadableError();
   return isEndToEndMode(state?.encryptionMode) ? new E2eePlaintextRefusedError() : null;
+}
+
+/** Au-delà, l'écrivain d'une ligne l'a réglée ou s'est arrêté : elle appartient à l'histoire d'avant l'activation. */
+const SETTLEMENT_WINDOW_MS = 60_000;
+
+export type ReplayedRow = {
+  readonly id: string;
+  readonly conversationId: string;
+  readonly createdAt: Date;
+  readonly isEncrypted?: boolean | null;
+  readonly encryptionMode?: string | null;
+};
+
+/**
+ * Un renvoi retrouve une ligne déjà écrite, AVANT l'admission du régime. Une
+ * ligne RÉCENTE peut être celle que son écrivain règle encore : le régime se
+ * relit, et un bout en bout refuse le renvoi (elle va s'effacer) avant tout
+ * accusé et toute retraduction. Une ligne ANCIENNE est partie depuis longtemps :
+ * la refuser marquerait « échoué » un message reçu. Elle est acquittée, et
+ * `'read-by-device'` dit que le serveur ne la retraduit plus.
+ */
+export async function settleReplayedRow(prisma: RegimePrisma, row: ReplayedRow): Promise<'stands' | 'read-by-device'> {
+  if (await wasUnsettledWrite(row.id)) throw new WrittenRegimeUnreadableError();
+  if (messageRowSealedFromServer({ isEncrypted: row.isEncrypted ?? false, encryptionMode: row.encryptionMode ?? null })) return 'stands';
+  const refusal = await refusalAfterWrite(prisma, row.conversationId);
+  if (refusal === null) return 'stands';
+  if (Date.now() - row.createdAt.getTime() < SETTLEMENT_WINDOW_MS) throw refusal;
+  return 'read-by-device';
 }
 
 /** Les colonnes qu'une édition remplace, telles qu'elles étaient ; ce que l'appelant n'a pas lu se VIDE. */

@@ -33,7 +33,7 @@ jest.mock('../../TrackingLinkService', () => ({
   })),
 }));
 jest.mock('../../MessageReadStatusService', () => ({
-  MessageReadStatusService: jest.fn().mockImplementation(() => ({ markMessagesAsRead: jest.fn(), getUnreadCount: jest.fn() })),
+  MessageReadStatusService: jest.fn().mockImplementation(() => ({ markMessagesAsRead: jest.fn(async () => undefined), getUnreadCount: jest.fn() })),
 }));
 jest.mock('../messageNotificationFanOut', () => ({ notifyMessageRecipients: jest.fn(async () => undefined) }));
 

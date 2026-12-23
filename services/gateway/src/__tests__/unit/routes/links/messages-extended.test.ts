@@ -120,6 +120,8 @@ async function buildApp(): Promise<FastifyInstance> {
         return mockShareLink;
       }),
     },
+    // #26064 — le régime se relit après l'écriture.
+    conversation: { findUnique: jest.fn<any>().mockResolvedValue({ encryptionMode: null, deletedAt: null }) },
     participant: {
       findFirst: jest.fn().mockResolvedValue(mockAnonParticipant),
     },

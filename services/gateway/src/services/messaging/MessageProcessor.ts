@@ -14,7 +14,7 @@ import type { ForwardImposition } from './forwardAdmission';
 import { declaredReplyProtection } from './replyProtectionContagion';
 import { assertPlaintextAdmitted, E2EE_CONTENT_PLACEHOLDER, E2eePlaintextRefusedError, type EncryptionRegime } from './e2eePlaintextAdmission';
 import { admitSendUnderRegime } from './e2eeSendAdmission';
-import { settleWrittenMessage, uploaderIdsOf, type SavedMessage } from './writtenRegimeSettlement';
+import { settleReplayedRow, settleWrittenMessage, uploaderIdsOf, type SavedMessage } from './writtenRegimeSettlement';
 import { createMessageWithEnvelopes } from './e2eeEnvelopePersistence';
 import { E2EE_ROW_ORIGINAL_LANGUAGE } from './e2eeRelayPayload';
 import { atRestModeOf, sealsAtRest, sealTextAtRest } from './atRestWrite';
@@ -481,6 +481,7 @@ export class MessageProcessor {
     });
 
     if (alreadySent) {
+      await settleReplayedRow(this.prisma, alreadySent); // #26064 — ligne récente par construction : le bout en bout refuse
       const servedDuplicate = await this.revealStored(alreadySent);
       return { ...servedDuplicate, isDuplicate: true, timestamp: alreadySent.createdAt } as Message;
     }

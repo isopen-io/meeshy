@@ -186,8 +186,10 @@ function withoutSealedCitation<T extends Record<string, unknown>>(row: T): T {
 export function servePostReplyCitation<T>(source: T, withdrawn: WithdrawnCitations): T {
   if (!isRecord(source)) return source;
   const row = withoutSealedCitation(source) as T & Record<string, unknown>;
-  if (withdrawn.size === 0 || citationIsSealed(row)) return row;
+  if (withdrawn.size === 0) return row;
+  // Le message chiffré ne sert aucune citation ; celui qu'il CITE peut être d'avant le bout en bout.
   const served = withNestedServed(row, withdrawn);
+  if (citationIsSealed(row)) return served;
   const id = citedPostIdOf(served);
   const withdrawal = id ? withdrawn.get(id) : undefined;
   if (!id || !withdrawal) return served as T;
