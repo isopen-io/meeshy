@@ -173,6 +173,19 @@ describe('renoncer avant que la passerelle ait répondu (#24229, « Annuler » s
     expect(h.view().kind).toBe('idle');
     expect(h.recorders).toEqual([]);
   });
+
+  test('une diffusion de la demande retirée qui croise son arrêt, APRÈS l’accusé, ne la rallume pas non plus', async () => {
+    const h = harness();
+    const asked = h.recording.request('audio');
+    await h.recording.stop();
+    await asked;
+    h.recording.receive(SERVER_EVENTS.CALL_RECORDING_STARTED, started(ME));
+    h.recording.receive(SERVER_EVENTS.CALL_RECORDING_STOPPED, stopped('stopped', true));
+    await flush();
+    expect(h.view().kind).toBe('idle');
+    expect(h.notice()).toBeNull();
+    expect(h.recorders).toEqual([]);
+  });
 });
 
 describe('ce qu’on enregistre — l’audio seul, ou la vidéo avec son audio (#8437)', () => {

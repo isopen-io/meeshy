@@ -109,7 +109,7 @@ export function createCallRecording(deps: CallRecordingDeps) {
     const recordingId = text(payload, 'recordingId');
     const requesterId = text(payload, 'requesterId');
     const required = payload.requiredUserIds;
-    if (recordingId === null || requesterId === null || !Array.isArray(required) || cancelled(requesterId)) return;
+    if (recordingId === null || requesterId === null || !Array.isArray(required) || retracted(recordingId, requesterId)) return;
     const viewer = deps.viewerId();
     set({
       view: {
@@ -128,7 +128,7 @@ export function createCallRecording(deps: CallRecordingDeps) {
   const onStarted = (payload: Payload): void => {
     const recordingId = text(payload, 'recordingId');
     const recorderId = text(payload, 'recorderId');
-    if (recordingId === null || recorderId === null || cancelled(recorderId)) return;
+    if (recordingId === null || recorderId === null || retracted(recordingId, recorderId)) return;
     set({
       view: { kind: 'recording', callId: String(payload.callId), recordingKind: callRecordingKindOf(text(payload, 'kind')), recordingId, recorderId, mine: recorderId === deps.viewerId() },
       notice: null,
@@ -151,6 +151,8 @@ export function createCallRecording(deps: CallRecordingDeps) {
 
   /** La demande partie et pas encore acquittée : annulée avant l'accusé, elle s'arrête dès qu'on connaît son identifiant. */
   let asking: { cancelled: boolean } | null = null;
+  /** La dernière demande retirée avant son accusé : ses diffusions, qui peuvent croiser son arrêt, ne la rallument pas. */
+  let withdrawn: string | null = null;
 
   const request = async (recordingKind: CallRecordingKind = 'audio'): Promise<void> => {
     const callId = liveCallId();
@@ -162,7 +164,9 @@ export function createCallRecording(deps: CallRecordingDeps) {
     const ack = ackOf(await transport.request(CALL_RECORDING_CLIENT_EVENTS.CALL_RECORDING_REQUEST, { callId, kind: recordingKind }, ACK_TIMEOUT_MS).catch(() => null));
     if (asking === flight) asking = null;
     if (flight.cancelled) {
-      if (ack.ok) await emitStop(callId, ack.recordingId);
+      if (!ack.ok) return;
+      withdrawn = ack.recordingId;
+      await emitStop(callId, ack.recordingId);
       return;
     }
     const view = store.getState().view;
@@ -192,7 +196,8 @@ export function createCallRecording(deps: CallRecordingDeps) {
       .catch(() => null);
   };
 
-  const cancelled = (requesterId: string): boolean => asking?.cancelled === true && requesterId === deps.viewerId();
+  const retracted = (recordingId: string, requesterId: string): boolean =>
+    recordingId === withdrawn || (asking?.cancelled === true && requesterId === deps.viewerId());
 
   const stop = async (): Promise<void> => {
     const view = store.getState().view;
