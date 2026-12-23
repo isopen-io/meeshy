@@ -205,6 +205,19 @@ Dériver la clé de l'élément du média aurait évité l'attente, mais deux ap
 - **Courriel E5** : « Des conversations restent cachées. Reprends-les avec le mot de passe de ton compte. » Ni nom, ni nombre.
 - **E2EE** : le serveur rend les enveloppes, pas ce que l'appareil avait déchiffré. Cet historique peut être **perdu**. La confirmation du déplacement le dit avant.
 
+**La règle, en clair** (choix par défaut du 2026-12-23, soumis au porteur ; rien ne se code avant l'audit de cette règle) :
+
+1. Une conversation déplacée porte l'époque du Kernel qui l'a cachée.
+2. Kernel détruit, elle reste cachée. Un `PUT` ou un `DELETE` venu d'un Kernel plus récent répond comme à un non-membre et n'écrit rien.
+3. Seule la reprise la libère : mot de passe du compte, sur un appareil connecté depuis 72 h au moins.
+4. La reprise attend 3 jours. Elle s'annonce sur tous les appareils et s'annule d'un toucher.
+5. Après un changement de mot de passe, de courriel ou de numéro, la demande est refusée 7 jours, soit 10 jours en tout.
+6. À l'échéance, les conversations vont dans le nouveau Kernel ou dans les Chats, au choix. `PUT` et `DELETE` remarchent alors.
+
+Écartés : ne jamais rien rendre (plus sûr, mais la perte est définitive) ; rendre aussitôt (le mot de passe du compte remplacerait le code).
+
+**Changer une durée ne demande aucune migration.** Les trois durées (72 h, 7 jours, 3 jours) sont des constantes du serveur, déclarées en un seul endroit. La base garde des **faits**, jamais une durée ni un délai restant : l'instant de la demande, l'instant du dernier changement de mot de passe ou de contact, et la dernière date annoncée à la personne. L'échéance se calcule à chaque lecture : la plus tardive de « demande + attente en vigueur » et de « dernière date annoncée ». Raccourcir l'attente n'avance donc jamais une date déjà annoncée ; l'allonger vaut aussi pour une demande en cours, et une nouvelle alerte donne la nouvelle date. Les apps affichent la date reçue et n'en calculent aucune.
+
 **Reprise après destruction.** Le mot de passe seul contournerait le code : il se réinitialise par courriel ou par téléphone. La reprise est donc lente et bruyante.
 
 1. Demande : mot de passe du compte, depuis une session ouverte depuis 72 h au moins (même seuil que `services/auth/device-seniority-gate.ts`).
@@ -254,7 +267,7 @@ Préalable du lot 4d : une seule fonction écrit la date du dernier changement d
 |---|---|
 | Mon œuvre (post, réel, story) | texte, traductions, date, médias, scène |
 | Publication simple d'autrui, que l'app laisse sortir | texte, traductions, auteur, date, médias |
-| Publication d'autrui avec une scène ou des effets | texte affiché, auteur, date, lien. **Ni la scène, ni les fichiers** : la scène ne fait que borner un recadrage, et la source entière montrerait ce que l'auteur a masqué (`KernelKeepPublication.swift:35-41`) |
+| Publication d'autrui avec une scène ou des effets | texte affiché, auteur, date, lien ; l'app le dit **avant** de garder. **Ni la scène, ni les fichiers** : la scène ne fait que borner un recadrage, et la source entière montrerait ce que l'auteur a masqué (`KernelKeepPublication.swift:35-41`) |
 | Story ou humeur d'autrui | auteur, date, lien. Son contenu devait disparaître |
 | Repartage | l'auteur de l'œuvre décide, par `kernelWorkAuthorId` (`:104`) |
 
@@ -349,7 +362,8 @@ model KernelReclaim {
   id          String    @id @default(auto()) @map("_id") @db.ObjectId
   userId      String    @unique @db.ObjectId
   requestedAt DateTime  @default(now())
-  availableAt DateTime
+  /// La dernière date dite à la personne. L'échéance se calcule (D6) ; aucune durée n'est stockée.
+  announcedFor DateTime
   cancelTokenHash String
 }
 ```
@@ -364,7 +378,7 @@ Toutes les routes exigent le compte ; **S** = session Kernel en plus. Erreurs au
 
 | Route | Effet |
 |---|---|
-| `GET /me/kernel` | inchangé, plus `supportedFolders: ["KEPT"]` dans les trois états, et, Kernel actif, `folders: [{ folder: "KEPT", ready, itemCount }]` et `heldConversations: n` si le coffre a été détruit. `itemCount` : une ligne par élément gardé |
+| `GET /me/kernel` | inchangé, plus `supportedFolders: ["KEPT"]` dans les trois états, et, Kernel actif, `folders: [{ folder: "KEPT", ready, itemCount }]` et `holdsConversations: true` si le coffre a été détruit et que des conversations attendent leur reprise ; jamais leur nombre, qui n'apparaît qu'à l'échéance (D6). `itemCount` : une ligne par élément gardé |
 | `POST /me/kernel/setup/finish` | accepte `folders?` ; les quatre catégories restent seules obligatoires |
 | `POST /me/kernel/unlock/finish` | plus `folders: [{ folder, wrappedKey }]` ; `categories` inchangé |
 | `POST /me/kernel/folders` **S** | `{ folder, wrappedKey }`, crée si absent, rend **toujours** la clé en place. `wrappedKey` : 80 caractères base64url exactement. Sans clé `KEPT`, un dépôt dans `KEPT` est refusé |
@@ -373,7 +387,7 @@ Toutes les routes exigent le compte ; **S** = session Kernel en plus. Erreurs au
 | `PUT /me/kernel/conversations/:id` **S** | déplace ; idempotent dans la même époque ; marqueur d'une autre époque : réponse du non-membre ; exige d'en être membre ; `409 KERNEL_E2EE_NOT_YET` avant le lot 5 |
 | `DELETE /me/kernel/conversations/:id` **S** | rend aux Chats ; même refus sur une autre époque |
 | `GET /me/kernel/conversations` **S** | la liste, même forme que `GET /conversations` |
-| `POST /me/kernel/conversations/reclaim` | ouvre la demande : mot de passe, conditions de D6 ; `{ availableAt }` ou `403` avec la date ; mêmes limites d'essais que la connexion |
+| `POST /me/kernel/conversations/reclaim` | ouvre la demande : mot de passe, conditions de D6 ; `{ availableAt }`, calculé à la lecture (D6), ou `403` avec la date ; mêmes limites d'essais que la connexion |
 | `DELETE /me/kernel/conversations/reclaim` | annule ; compte connecté, ou jeton du courriel ; aucun mot de passe |
 | `POST /me/kernel/conversations/reclaim/finish` | à l'échéance : mot de passe ; `{ to: "kernel"\|"chats" }` ; `kernel` exige **S** |
 | lectures et écritures existantes d'une conversation | avec `X-Kernel-Session` valide : servies ; sinon, la réponse que cette route donne à un non-membre |
