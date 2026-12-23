@@ -1,6 +1,6 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { withSealedQuote } from '../services/messaging/servedQuotedMessage';
-import { readQuoteCascadeAudience } from '../services/messaging/quoteCascade';
+import { readQuoteCascadeAudience, type QuoteCascadePrisma } from '../services/messaging/quoteCascade';
 import { enhancedLogger } from '../utils/logger-enhanced';
 import { BORN_MASKED_AT } from './maskedReaders';
 
@@ -103,6 +103,21 @@ async function bornMasks(
  */
 export const deadReplyReaders = ({ deaths, deathsComplete }: Pick<SealedQuoteAudience, 'deaths' | 'deathsComplete'>): ReadonlySet<string> | null =>
   deathsComplete ? new Set(deaths.keys()) : null;
+
+/**
+ * Les lecteurs déjà écartés d'une traduction ou d'une transcription, plus ceux pour qui la réponse est morte. LÈVE quand
+ * la lecture est impossible : les appelants tiennent déjà une audience illisible pour « rien ne part ».
+ */
+export async function withDeadReplyReaders(
+  prisma: QuoteCascadePrisma,
+  replyToId: string | null | undefined,
+  excluded: ReadonlySet<string>,
+  now: Date = new Date(),
+): Promise<ReadonlySet<string>> {
+  const { deaths, complete } = await readQuoteCascadeAudience(prisma, replyToId, now);
+  if (!complete) throw new Error('quoted message deadlines unreadable');
+  return deaths.size === 0 ? excluded : new Set([...excluded, ...deaths.keys()]);
+}
 
 const withoutQuote = <T extends object>(payload: T): T => ({ ...payload, replyToId: undefined, replyTo: undefined });
 

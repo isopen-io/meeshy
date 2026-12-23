@@ -11,6 +11,7 @@ import type { OfflineParticipantQueueParams } from './offlineParticipantQueue';
 import { safeBroadcast, type ServerEmitTarget } from './serverEmit';
 import { MASKED_READERS_SELECT, maskedReadersOf } from './maskedReaders';
 import { translationReaders, type TranslationReaders } from './translationReaders';
+import { withDeadReplyReaders } from './quotedEphemeralAudience';
 import type { MeeshyIOServer } from './typed-socket';
 
 const logger = enhancedLogger.child({ module: 'TextTranslationDelivery' });
@@ -195,6 +196,7 @@ export async function deliverTextTranslation(
     let messageCreatedAt: Date | null = null;
     // #26042 — qui a masqué ce message n'en reçoit pas la traduction.
     let maskedReaders: ReadonlySet<string> = new Set();
+    let replyToId: string | null = null;
     // #12822 — une traduction d'une conversation chiffrée au repos ne se range
     // pas en clair dans la file hors ligne (Redis) : elle y part scellée.
     let atRest = false;
@@ -212,13 +214,14 @@ export async function deliverTextTranslation(
           // Trois colonnes de plus sur une lecture DÉJÀ payée — « avant de
           // conclure qu'une garde coûterait une requête, regarder ce que le
           // site lit déjà » (§ Une garde d'admission se pose sur CHAQUE chemin).
-          isViewOnce: true, isBlurred: true, expiresAt: true,
+          isViewOnce: true, isBlurred: true, expiresAt: true, replyToId: true,
           ...MASKED_READERS_SELECT,
         }
       });
       conversationIdForBroadcast = msg?.conversationId || null;
       messageCreatedAt = msg?.createdAt ?? null;
       maskedReaders = maskedReadersOf(msg);
+      replyToId = msg?.replyToId ?? null;
       senderIdForPreview = msg?.senderId ?? '';
       atRest = isServerAtRestMode(msg?.encryptionMode);
       protection = msg
@@ -280,7 +283,7 @@ export async function deliverTextTranslation(
       //
       // La durabilité, dans ce fichier, c'est le `try` autour de l'émission
       // vivante ci-dessous — pas celui-ci.
-      const readers = await translationReadersOrUnknown(deps, conversationIdForBroadcast, messageCreatedAt, maskedReaders, result.messageId);
+      const readers = await translationReadersOrUnknown(deps, conversationIdForBroadcast, messageCreatedAt, { maskedReaders, replyToId }, result.messageId);
       if (readers.kind === 'unknown') return;
 
       // #20846 — L'AUDIENCE DE LA BRANCHE NOMINALE, et c'est le cas ORDINAIRE.
@@ -538,10 +541,11 @@ async function translationReadersOrUnknown(
   deps: Pick<TextTranslationDeliveryDeps, 'prisma'>,
   conversationId: string,
   messageCreatedAt: Date | null | undefined,
-  maskedReaders: ReadonlySet<string>,
+  excluded: { readonly maskedReaders: ReadonlySet<string>; readonly replyToId: string | null },
   messageId: string,
 ): Promise<TranslationReaders | { readonly kind: 'unknown' }> {
   try {
+    const maskedReaders = await withDeadReplyReaders(deps.prisma, excluded.replyToId, excluded.maskedReaders);
     return await translationReaders(deps.prisma, conversationId, messageCreatedAt, new Date(), { maskedReaders });
   } catch (error) {
     logger.warn('translation audience unresolvable — translation withheld on both channels', {
