@@ -14,9 +14,9 @@ import kotlinx.coroutines.test.runTest
 import me.meeshy.feature.calls.R
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.call.CallCaptionsGate
-import me.meeshy.sdk.model.call.CallLiveJournal
-import me.meeshy.sdk.model.call.CallJournalSegment
 import me.meeshy.sdk.model.call.CallCaptionsState
+import me.meeshy.sdk.model.call.CallJournalSegment
+import me.meeshy.sdk.model.call.CallLiveJournal
 import me.meeshy.sdk.model.call.CallEndReason
 import me.meeshy.sdk.model.call.CallEvent
 import me.meeshy.sdk.model.call.CallParticipantLeftPayload

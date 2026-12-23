@@ -119,7 +119,7 @@ private fun CallPlaqueChip(title: String, accepts: Boolean, onClick: () -> Unit)
                 color = if (accepts) MeeshyPalette.Indigo950 else Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.align(Alignment.Center).padding(horizontal = MeeshySpacing.sm),
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = MeeshySpacing.md),
             )
         }
     }

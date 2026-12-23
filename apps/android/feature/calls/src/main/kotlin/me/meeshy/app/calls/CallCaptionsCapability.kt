@@ -396,7 +396,7 @@ data class CallCaptionsChip(
             invitesToOpen = state.invitesToOpen,
             gate = state.gate,
             ownSpeech = state.ownSpeech,
-            hasLines = state.journal.segments.isNotEmpty(),
+            hasLines = !state.journal.isEmpty,
         )
     }
 }
