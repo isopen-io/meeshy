@@ -5074,7 +5074,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Appuie longuement sur une photo, une vidéo, un son ou un fichier, puis choisis « %@ »."
+            "value": "Appui long sur une photo, une vidéo, un son ou un fichier, puis « %@ »."
           }
         },
         "it": {
@@ -5168,7 +5168,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tout est chiffré sur ton téléphone. Ton code n'est jamais envoyé, et personne ne peut le retrouver, pas même Meeshy."
+            "value": "Tout est chiffré sur ton téléphone. Meeshy ne reçoit ni ne retrouve ton code."
           }
         },
         "it": {
@@ -5262,7 +5262,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "À chaque palier d'erreurs, il se met en pause et un mail t'alerte. À %lld erreurs de suite, tout est effacé."
+            "value": "Chaque palier d'erreurs : pause et mail d'alerte. À %lld erreurs, tout s'efface."
           }
         },
         "it": {
@@ -5309,7 +5309,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "À chaque palier d'erreurs, il se met en pause. À %lld erreurs de suite, tout est effacé."
+            "value": "À chaque palier d'erreurs, pause. À %lld erreurs de suite, tout est effacé."
           }
         },
         "it": {
@@ -5732,7 +5732,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rien n'a été créé, et ton code n'est enregistré nulle part. Vérifie ta connexion, puis réessaie."
+            "value": "Rien n'a été créé ni enregistré. Vérifie ta connexion, puis réessaie."
           }
         },
         "it": {

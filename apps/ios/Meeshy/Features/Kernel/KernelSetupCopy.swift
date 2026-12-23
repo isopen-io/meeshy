@@ -84,7 +84,7 @@ enum KernelSetupCopy {
     static var readyCode: String { String(localized: "kernel.setup.ready.code", defaultValue: "Code enregistré sans être envoyé") }
     static var openKernel: String { String(localized: "kernel.setup.ready.open", defaultValue: "Ouvrir mon Kernel") }
     static var interruptedTitle: String { String(localized: "kernel.setup.interrupted.stopped", defaultValue: "Création interrompue") }
-    static var interruptedBody: String { String(localized: "kernel.setup.interrupted.check", defaultValue: "Rien n'a été créé, et ton code n'est enregistré nulle part. Vérifie ta connexion, puis réessaie.") }
+    static var interruptedBody: String { String(localized: "kernel.setup.interrupted.check", defaultValue: "Rien n'a été créé ni enregistré. Vérifie ta connexion, puis réessaie.") }
     static var retry: String { String(localized: "kernel.setup.retry", defaultValue: "Réessayer") }
     static var resumeLater: String { String(localized: "kernel.setup.resumeLater", defaultValue: "Reprendre plus tard") }
 

@@ -114,13 +114,13 @@ enum KernelIntroCopy {
         switch page {
         case .purpose: return KernelSetupCopy.welcomeBody
         case .adding:
-            return String(localized: "kernel.intro.adding.body", defaultValue: "Appuie longuement sur une photo, une vidéo, un son ou un fichier, puis choisis « \(MessageActionVerb.keepInKernel.label) ».")
+            return String(localized: "kernel.intro.adding.body", defaultValue: "Appui long sur une photo, une vidéo, un son ou un fichier, puis « \(MessageActionVerb.keepInKernel.label) ».")
         case .privacy:
-            return String(localized: "kernel.intro.privacy.body", defaultValue: "Tout est chiffré sur ton téléphone. Ton code n'est jamais envoyé, et personne ne peut le retrouver, pas même Meeshy.")
+            return String(localized: "kernel.intro.privacy.body", defaultValue: "Tout est chiffré sur ton téléphone. Meeshy ne reçoit ni ne retrouve ton code.")
         case .defense:
             return alertsByMail
-                ? String(localized: "kernel.intro.defense.body.mail", defaultValue: "À chaque palier d'erreurs, il se met en pause et un mail t'alerte. À \(attempts) erreurs de suite, tout est effacé.")
-                : String(localized: "kernel.intro.defense.body", defaultValue: "À chaque palier d'erreurs, il se met en pause. À \(attempts) erreurs de suite, tout est effacé.")
+                ? String(localized: "kernel.intro.defense.body.mail", defaultValue: "Chaque palier d'erreurs : pause et mail d'alerte. À \(attempts) erreurs, tout s'efface.")
+                : String(localized: "kernel.intro.defense.body", defaultValue: "À chaque palier d'erreurs, pause. À \(attempts) erreurs de suite, tout est effacé.")
         }
     }
 
