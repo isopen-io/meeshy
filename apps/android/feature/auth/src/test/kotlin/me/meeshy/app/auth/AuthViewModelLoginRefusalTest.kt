@@ -58,7 +58,7 @@ class AuthViewModelLoginRefusalTest {
             InMemoryServerEnvironmentStore(),
         )
 
-    private suspend fun AuthViewModel.signIn(identifier: String) {
+    private fun AuthViewModel.signIn(identifier: String) {
         onUsernameChange(identifier)
         onPasswordChange("motdepasse1")
         continueLogin()
