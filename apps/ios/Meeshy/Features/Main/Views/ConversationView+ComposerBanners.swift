@@ -86,7 +86,7 @@ extension ConversationView {
                         ComposerQuotedFlow(
                             title: QuotedReplyPresentation.title(author: composerReplyTitle(reply)),
                             titleColor: authorTint,
-                            preview: reply.previewText,
+                            preview: reply.previewText, bring: reply.quotedBring,
                             previewColor: theme.textSecondary)
                     }
                 }
@@ -426,6 +426,7 @@ private struct ComposerQuotedFlow: View {
     let title: String
     let titleColor: Color
     let preview: String
+    let bring: BringMark?
     let previewColor: Color
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -435,10 +436,10 @@ private struct ComposerQuotedFlow: View {
             .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
             .foregroundColor(titleColor)
          + Text(" ")
-         + Text(QuotedReplyPresentation.wordTruncated(
+         + (BringMarkPresentation.lead(for: bring) + Text(QuotedReplyPresentation.wordTruncated(
                 preview,
                 maxCharacters: QuotedReplyPresentation.previewCharacterBudget(
-                    for: .composer, dynamicTypeSize: dynamicTypeSize)))
+                    for: .composer, dynamicTypeSize: dynamicTypeSize))))
             .font(MeeshyFont.relative(MeeshyFont.smallSize))
             .foregroundColor(previewColor))
         .lineLimit(QuotedReplyPresentation.previewLineLimit(for: .composer))

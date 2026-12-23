@@ -130,6 +130,7 @@ struct BubbleQuotedReply: View, Equatable {
             authorColor: reply.authorColor,
             authorAvatarUrl: reply.authorAvatarUrl,
             previewText: reply.previewText,
+            quotedBring: reply.quotedBring,
             isMe: reply.isMe,
             attachmentType: reply.attachmentType,
             attachmentThumbnailUrl: reply.attachmentThumbnailUrl,
@@ -164,6 +165,7 @@ struct BubbleQuotedReply: View, Equatable {
         /// resterait figee sur ses initiales pour toujours.
         let authorAvatarUrl: String?
         let previewText: String
+        let quotedBring: BringMark?
         let isMe: Bool
         let attachmentType: String?
         let attachmentThumbnailUrl: String?
@@ -549,6 +551,7 @@ struct BubbleQuotedReply: View, Equatable {
             .font(.caption.weight(.bold))
             .foregroundColor(nameColor)
             + Text(" ")
+            + BringMarkPresentation.lead(for: reply.quotedBring).font(.caption)
             + MessageTextRenderer.render(
                 coupe,
                 fontSize: 12, color: previewColor,
@@ -634,7 +637,7 @@ struct BubbleQuotedReply: View, Equatable {
                         } else {
                             quotedFlow(previewColor: previewColor, nameColor: nameColor)
                                 .lineLimit(QuotedReplyPresentation.previewLineLimit(for: skin))
-                                .tint(previewColor)
+                                .foregroundStyle(previewColor).tint(previewColor)
                         }
 
                         moodDateLabel(previewColor: previewColor)

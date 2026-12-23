@@ -54,6 +54,8 @@ struct RiverBubbleContent: Equatable {
     /// pour la bulle et la rangée plate ; ce ne sont pas deux résolutions mais
     /// deux projections d'une règle qui vit chez `ForwardBadgePolicy`.
     let forwardAttribution: ForwardAttribution?
+    /// Le message vient d'un Bring (#26042).
+    let isBring: Bool
 
     /// **La story citée, quand elle QUITTE la bulle** — vue `3h` (#5059).
     ///
@@ -128,6 +130,7 @@ struct RiverBubbleContent: Equatable {
         // Posés AVANT `identity` : ils décrivent le MESSAGE, là où `identity`
         // décrit sa VOIX. L'ordre d'un init se lit, et grouper les faits d'un
         // même sujet évite qu'un appelant en oublie un au milieu de l'autre.
+        isBring: Bool = false,
         forwardAttribution: ForwardAttribution? = nil,
         storyCitation: ReplyReference? = nil,
         protection: MessageProtectionDescriptor = .unprotected,
@@ -154,6 +157,7 @@ struct RiverBubbleContent: Equatable {
         self.systemNotice = systemNotice
         self.groupPosition = groupPosition
         self.identity = identity
+        self.isBring = isBring
         self.forwardAttribution = forwardAttribution
         self.storyCitation = storyCitation
         self.protection = protection

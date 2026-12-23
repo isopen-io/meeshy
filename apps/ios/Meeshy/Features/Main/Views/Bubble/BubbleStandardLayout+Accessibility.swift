@@ -21,7 +21,7 @@ extension BubbleStandardLayout {
             parts.append(replyLabel)
         }
         if let raw = content.text?.raw, !raw.isEmpty, !content.isBlurred {
-            parts.append(raw)
+            parts.append(BringMarkPresentation.phrase(raw, isBring: content.isBring))
         }
         if !visualAttachments.isEmpty {
             let imageCount = visualAttachments.filter { $0.type == .image }.count
@@ -47,6 +47,7 @@ extension BubbleStandardLayout {
         if content.editedAt != nil {
             parts.append(BubbleEditMark.accessibilityLabel(byModerator: content.editedByModerator))
         }
+        if content.isBring { parts.append(BringMarkPresentation.word) }
         if content.isPinned {
             parts.append(String(localized: "a11y.message.pinned", bundle: .main))
         }

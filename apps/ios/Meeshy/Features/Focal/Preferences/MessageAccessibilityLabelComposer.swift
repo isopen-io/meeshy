@@ -58,7 +58,7 @@ enum MessageAccessibilityLabelComposer {
         }
 
         if let raw = content.text?.raw, !raw.isEmpty, !content.isBlurred {
-            parts.append(raw)
+            parts.append(BringMarkPresentation.phrase(raw, isBring: content.isBring))
         }
 
         let visual = visualAttachments(content.attachments)
@@ -91,6 +91,7 @@ enum MessageAccessibilityLabelComposer {
         if content.editedAt != nil {
             parts.append(BubbleEditMark.accessibilityLabel(byModerator: content.editedByModerator))
         }
+        if content.isBring { parts.append(BringMarkPresentation.word) }
         if content.isPinned {
             parts.append(String(localized: "a11y.message.pinned", bundle: .main))
         }

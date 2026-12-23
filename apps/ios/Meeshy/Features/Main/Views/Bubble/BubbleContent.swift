@@ -183,6 +183,7 @@ nonisolated struct BubbleContent: Equatable {
         private static func sameIdentity(_ lhs: Reply, _ rhs: Reply) -> Bool {
             lhs.reference.messageId == rhs.reference.messageId
                 && lhs.reference.previewText == rhs.reference.previewText
+                && lhs.reference.quotedBring == rhs.reference.quotedBring
                 // L'avatar de l'auteur cite est une ZONE TACTILE de la citation
                 // (porte vers le profil) : il influence le rendu. Arrivant apres
                 // coup (refresh serveur, hydratation du cache), son absence de
@@ -482,6 +483,8 @@ nonisolated struct BubbleContent: Equatable {
     /// qui ne la nomment pas.
     var editedByModerator: Bool = false
     var isExternal: Bool = false
+    /// Le message vient d'un Bring (#26042) : la cloche et le mot au-dessus de la bulle.
+    var isBring: Bool = false
     let isEditSaving: Bool
     let hasEditHistory: Bool
     let reactions: [MeeshyReactionSummary]
@@ -606,6 +609,7 @@ nonisolated struct BubbleContent: Equatable {
             && lhs.editedAt == rhs.editedAt
             && lhs.editedByModerator == rhs.editedByModerator
             && lhs.isExternal == rhs.isExternal
+            && lhs.isBring == rhs.isBring
             && lhs.isEditSaving == rhs.isEditSaving
             && lhs.hasEditHistory == rhs.hasEditHistory
             && lhs.reactions.map(\.emoji) == rhs.reactions.map(\.emoji)
