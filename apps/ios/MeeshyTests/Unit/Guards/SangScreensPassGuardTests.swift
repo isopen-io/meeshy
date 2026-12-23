@@ -105,11 +105,11 @@ final class SangScreensPassGuardTests: XCTestCase {
         XCTAssertNotEqual(share, skip, "la case change ce que fait le bouton, donc ce qu'il dit")
     }
 
-    /// #26023 — deux gestes, dits en deux mots, et l'urgence bat sur la boucle courte du kit (#25880).
-    func test_bringRing_offersTwoGestures_andBeatsOnTheShortLoop() {
+    /// #26023 — un seul geste, le bouton du kit, et l'urgence bat sur la boucle courte du kit (#25880).
+    func test_bringRing_offersOneGesture_andBeatsOnTheShortLoop() {
         let source = Self.source("Bring/BringRingView.swift")
-        XCTAssertFalse(source.contains("\"bring.incoming.stopRinging\""))
-        XCTAssertNotEqual(BringRingWording.stop, BringRingWording.imOk)
+        XCTAssertEqual(source.components(separatedBy: "MeeshyButton(").count, 2, "un seul bouton sur l'écran de sonnerie")
+        XCTAssertFalse(source.contains("Button(action:"))
         XCTAssertTrue(source.contains("MeeshyMotion.loopAnimation(.pulse"))
         XCTAssertFalse(source.contains("MeeshyMotion.loopAnimation(.float"), "neuf secondes par demi-cycle ne disent aucune urgence")
         XCTAssertLessThanOrEqual(BringWaves.beat, 0.8, "une onde part au moins toutes les 0,8 s")

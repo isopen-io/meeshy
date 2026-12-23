@@ -162,13 +162,13 @@ extension AppDelegate {
         ] + NotificationDetailCategories.categories(reply: replyAction, markRead: markReadAction, bundle: bundle) + [bringNotificationCategory(bundle: bundle), WellnessCheckNotificationCategory.category(bundle: bundle), BatteryAskNotificationCategory.category(bundle: bundle), LocationAskNotificationCategory.category(bundle: bundle), CallRecordingConsentNotification.category(bundle: bundle), SafetyAlertNotificationCategory.category(bundle: bundle), CircleSignalNotificationCategory.category(bundle: bundle), CallAvailabilityNotificationCategory.category(bundle: bundle)] + RelationCheckNotificationCategory.categories(bundle: bundle)))
     }
 
-    /// #17442 — la bannière d'un Bring (catégorie posée par la passerelle, `BRING_PUSH_CATEGORY`) : « Arrêter » l'éteint
-    /// chez tous les appareils sans ouvrir l'app.
+    /// #17442 — la bannière d'un Bring (catégorie posée par la passerelle, `BRING_PUSH_CATEGORY`) : « Arrêter, je
+    /// vais bien » l'éteint chez tous les appareils et le dit à la personne qui sonne, sans ouvrir l'app.
     private static func bringNotificationCategory(bundle: Bundle) -> UNNotificationCategory {
         let stop = UNNotificationAction(
             identifier: MeeshyNotificationAction.stopBring.rawValue,
-            title: String(localized: "notifications.action.stopBring", defaultValue: "Arrêter", bundle: bundle),
-            options: [.destructive]
+            title: BringRingWording.stopImOk(bundle: bundle),
+            options: []
         )
         return UNNotificationCategory(
             identifier: MeeshyNotificationCategory.bring.rawValue,

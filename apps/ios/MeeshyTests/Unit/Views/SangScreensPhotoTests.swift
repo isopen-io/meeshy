@@ -97,7 +97,7 @@ final class SangScreensPhotoTests: XCTestCase {
         let ring = BringRing(bringId: id, fromUserId: "awa", toUserId: "moi", sentAt: "", expiresAt: "")
         return BringRingView(incoming: BringIncoming(ring: ring, name: name, avatarURL: photo, bannerURL: banner,
                                                      deadline: Date().addingTimeInterval(120)),
-                             onStop: {}, onImOk: {}, loadImage: { images[$0] })
+                             onImOk: {}, loadImage: { images[$0] })
     }
 
     /// Une image inventée : un ciel, un soleil et des collines — claire comme la neige, ou sombre comme la nuit.
@@ -218,17 +218,17 @@ final class SangScreensPhotoTests: XCTestCase {
     }
 
     /// VoiceOver nomme les deux gestes, et chacun ne fait que le sien.
-    func test_sonnerie_lesDeuxGestes_sAnnoncentEtSeDistinguent() {
+    func test_sonnerie_laQuestionEtSaReponse_sAnnoncent() {
         var played: [String] = []
         let ring = BringRing(bringId: "bring", fromUserId: "awa", toUserId: "moi", sentAt: "", expiresAt: "")
         let screen = RenderedScreen(BringRingView(
             incoming: BringIncoming(ring: ring, name: "Awa", avatarURL: nil, deadline: Date().addingTimeInterval(120)),
-            onStop: { played.append("stop") }, onImOk: { played.append("ok") }, loadImage: { _ in nil }))
+            onImOk: { played.append("ok") }, loadImage: { _ in nil }))
         defer { screen.dismount() }
 
-        XCTAssertTrue(screen.activate(labeled: BringRingWording.stop))
-        XCTAssertTrue(screen.activate(labeled: BringRingWording.imOk))
-        XCTAssertEqual(played, ["stop", "ok"])
+        XCTAssertTrue(screen.says(BringRingWording.question), "VoiceOver lit la question à laquelle le bouton répond")
+        XCTAssertTrue(screen.activate(labeled: BringRingWording.stopImOk))
+        XCTAssertEqual(played, ["ok"])
     }
 
     func test_kernel_typeDeCode() throws {
