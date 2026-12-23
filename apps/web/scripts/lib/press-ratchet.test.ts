@@ -141,8 +141,10 @@ const sourcesOfTree = () =>
  * l'arbre fusionné avec dev (dda7a4c841c).
  * Les montées @fastify/rate-limit et @capacitor/core (#26011) trouvent dev à 488 et 10 sans que le plafond ait
  * suivi : 488 et 10 sur l'arbre fusionné avec dev (b9c8a26e4be).
+ * La carte d'accord et l'avis d'enregistrement d'appel passent par la plaque de la barre du bas (#24229) :
+ * 486 et 10.
  */
-const PLAFOND = { mute: 488, durations: 10 } as const;
+const PLAFOND = { mute: 486, durations: 10 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

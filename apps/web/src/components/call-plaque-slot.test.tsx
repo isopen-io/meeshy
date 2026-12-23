@@ -215,3 +215,21 @@ describe('la plaque dans la pilule', () => {
     view.done();
   });
 });
+
+describe('le siège de la plaque (#24229) : la pilule dit qu’elle porte la file, la feuille hors pilule lit ce siège', () => {
+  test('montrée, la place tient un siège ; rangée autour des sous-titres, puis partie, elle le rend', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    expect(callPlaqueStore.getState().seats).toBe(0);
+    await act(async () => root.render(<CallPlaqueSlot language="fr" />));
+    expect(callPlaqueStore.getState().seats).toBe(1);
+    await act(async () => root.render(<CallPlaqueSlot language="fr" shown={false} />));
+    expect(callPlaqueStore.getState().seats).toBe(0);
+    await act(async () => root.render(<CallPlaqueSlot language="fr" />));
+    expect(callPlaqueStore.getState().seats).toBe(1);
+    act(() => root.unmount());
+    host.remove();
+    expect(callPlaqueStore.getState().seats).toBe(0);
+  });
+});

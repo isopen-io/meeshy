@@ -1,4 +1,5 @@
 import { act } from 'react';
+import { clearPlaques, postPlaque } from '@/lib/calls/call-plaque-store';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
@@ -176,6 +177,16 @@ describe('les sous-titres, dans le verre de la pilule (P3.1)', () => {
     await view.settle();
     expect(inPill(view, '[data-call-captions-footer]')?.textContent).toContain('EN → FR · toucher = original');
     expect(inPill(view, '[data-call-captions-journal]')?.textContent).toBe('Journal');
+    view.done();
+  });
+
+  test('une plaque prend la ligne secondaire : la note et « Journal » s’effacent tant qu’elle est là (#24262)', async () => {
+    const view = mount();
+    await view.settle();
+    act(() => postPlaque({ id: 'recording.waiting', text: 'En attente', what: { kind: 'waiting', cancel: 'Annuler' } }));
+    expect(inPill(view, '[data-call-captions-footer]')).toBeNull();
+    act(() => clearPlaques());
+    expect(inPill(view, '[data-call-captions-footer]')).not.toBeNull();
     view.done();
   });
 });
