@@ -123,7 +123,7 @@ describe('le journal en colonne de verre (W1, W2)', () => {
     ['en duo (W1)', {}],
     ['en groupe (W2)', group],
   ] as const) {
-    test(`${shape}, « Journal » ouvre la colonne à droite ; la pilule ne grandit pas, (…) range les sous-titres et les rend (#17343)`, async () => {
+    test(`${shape}, « Journal » ouvre la colonne à droite ; la pilule ne grandit pas, (…) ouvert garde les sous-titres (#17343, #24206)`, async () => {
       const view = mount(overrides, true);
       await openJournal(view);
       const column = view.find(COLUMN);
@@ -135,6 +135,7 @@ describe('le journal en colonne de verre (W1, W2)', () => {
       expect(view.find(JOURNAL)?.getAttribute('aria-pressed')).toBe('true');
       view.press('[data-call-more]');
       expect(view.find('[data-call-control-pill] [data-call-captions-panel]')).not.toBeNull();
+      expect(view.find('[data-call-control-pill] [data-call-captions-panel]')?.closest('[data-leaving]')).toBeNull();
       expect(view.find(COLUMN)).not.toBeNull();
       expect(view.find('[data-call-control="journal"]')).toBeNull();
       view.press('[data-call-more]');
