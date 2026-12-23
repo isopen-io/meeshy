@@ -3,7 +3,6 @@ package me.meeshy.app.push
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import io.mockk.every
@@ -95,6 +94,7 @@ class MissedCallBackTest {
         assertThat(request?.isVideo).isTrue()
         assertThat(request?.isGroup).isFalse()
         assertThat(request?.accountId).isEqualTo("me")
+        assertThat(request?.notificationId).isEqualTo("n1")
         assertThat(request?.bannerId).isEqualTo(manager.activeNotifications.single { it.notification.actions != null }.id)
         assertThat(intent.action).isNull()
         assertThat(intent.hasExtra(MissedCallBackIntent.EXTRA_CONVERSATION_ID)).isFalse()
@@ -106,6 +106,8 @@ class MissedCallBackTest {
 
         assertThat(request?.isGroup).isTrue()
         assertThat(request?.name).isEqualTo("Les amis")
+        assertThat(request?.launch("Quelqu'un", "me")?.route)
+            .isEqualTo(CallRoute.path(conversationId, "Les amis", isVideo = true, isGroupConversation = true))
     }
 
     @Test
@@ -120,31 +122,31 @@ class MissedCallBackTest {
         val unproven = dialIntent().apply { removeExtra(LaunchIntentProof.EXTRA_MISSED_CALL_BACK_PROOF) }
         val forged = dialIntent().apply { putExtra(MissedCallBackIntent.EXTRA_CONVERSATION_ID, "6501a1b2c3d4e5f607182999") }
         val replayed = dialIntent().apply { addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) }
+        val otherNotification = dialIntent().apply { putExtra(MissedCallBackIntent.EXTRA_NOTIFICATION_ID, "n2") }
 
         assertThat(take(unproven)).isNull()
         assertThat(take(forged)).isNull()
         assertThat(take(replayed)).isNull()
+        assertThat(take(otherNotification)).isNull()
     }
 
     @Test
-    fun `la route compose dans le meme media, et jamais pour un autre compte`() = runTest {
+    fun `rappeler compose un appel sortant ordinaire dans le meme media, et jamais pour un autre compte`() = runTest {
         val request = checkNotNull(take(dialIntent()))
 
-        assertThat(request.route("Quelqu'un", activeUserId = "me"))
-            .isEqualTo(CallRoute.callBack(conversationId, "Awa", isVideo = true))
-        assertThat(request.route("Quelqu'un", activeUserId = "other")).isNull()
-        assertThat(request.route("Quelqu'un", activeUserId = null)).isNull()
-        assertThat(request.copy(name = null).route("Quelqu'un", "me"))
-            .isEqualTo(CallRoute.callBack(conversationId, "Quelqu'un", isVideo = true))
+        assertThat(request.launch("Quelqu'un", activeUserId = "me"))
+            .isEqualTo(MissedCallBackLaunch(CallRoute.path(conversationId, "Awa", isVideo = true), consumedNotificationId = "n1"))
+        assertThat(request.launch("Quelqu'un", activeUserId = "other")).isNull()
+        assertThat(request.launch("Quelqu'un", activeUserId = null)).isNull()
+        assertThat(request.copy(name = null).launch("Quelqu'un", "me")?.route)
+            .isEqualTo(CallRoute.path(conversationId, "Quelqu'un", isVideo = true))
     }
 
     @Test
-    fun `la route de rappel est un appel sortant qui ouvrira la conversation si le micro est refuse`() {
-        val route = Uri.parse(CallRoute.callBack(conversationId, "Awa", isVideo = false))
+    fun `comme iOS, rappeler consomme la notification de l appel manque`() = runTest {
+        val request = checkNotNull(take(dialIntent()))
 
-        assertThat(route.getQueryParameter(CallRoute.CHAT_ON_DENIAL_ARG)).isEqualTo("true")
-        assertThat(route.getQueryParameter(CallRoute.INCOMING_ARG)).isNull()
-        assertThat(route.getQueryParameter(CallRoute.CONVERSATION_ID_ARG)).isEqualTo(conversationId)
-        assertThat(CallRoute.PATTERN).contains("{${CallRoute.CHAT_ON_DENIAL_ARG}}")
+        assertThat(request.launch("Quelqu'un", "me")?.consumedNotificationId).isEqualTo("n1")
+        assertThat(request.copy(notificationId = null).launch("Quelqu'un", "me")?.consumedNotificationId).isNull()
     }
 }
