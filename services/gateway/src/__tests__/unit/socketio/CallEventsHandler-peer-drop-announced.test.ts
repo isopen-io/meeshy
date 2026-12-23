@@ -4,6 +4,9 @@
  * la passerelle qui dit `call:peer-reconnecting` à ceux qui restent, dès que la
  * grâce s'arme, et `call:peer-reconnected` quand son `call:join` revient dans la
  * fenêtre. Rien quand une autre socket du compte tient encore la room de l'appel.
+ * #26036 — et rien pour qui n'a pas décroché : seule une ligne répondue, ou celle
+ * de l'initiateur, s'annonce ; un membre de groupe qui sonne encore n'est jamais
+ * « en reconnexion ».
  *
  * Témoins sur le handler réel (`setupCallEvents`), sauf l'oubli des annonces
  * anciennes, qui porte sur l'horloge du registre.
@@ -110,19 +113,24 @@ const PARTICIPANT_ID = 'conv-participant-abc';
 const PARTICIPANT_DBID = 'call-participant-row-abc';
 const CALL_ROOM = `call:${CALL_ID}`;
 
-const participation = (status: string) => ({
+type Line = { readonly role: string; readonly answeredAt?: Date | null; readonly ringJoinedAt?: Date | null };
+
+const ANSWERED_LINE: Line = { role: 'participant', answeredAt: new Date('2026-12-18T10:00:00Z') };
+
+const participation = (status: string, line: Line) => ({
+  ...line,
   id: PARTICIPANT_DBID,
   participantId: PARTICIPANT_ID,
   callSessionId: CALL_ID,
   callSession: { mode: 'p2p', conversationId: CONV_ID, status },
 });
 
-type Setup = { readonly status: string; readonly accountStillInCallRoom?: boolean };
+type Setup = { readonly status: string; readonly line?: Line; readonly accountStillInCallRoom?: boolean };
 
-function setup({ status, accountStillInCallRoom = false }: Setup) {
+function setup({ status, line = ANSWERED_LINE, accountStillInCallRoom = false }: Setup) {
   const prisma = {
     callParticipant: {
-      findMany: jest.fn<any>().mockResolvedValue([participation(status)]),
+      findMany: jest.fn<any>().mockResolvedValue([participation(status, line)]),
       findUnique: jest.fn<any>().mockResolvedValue({ leftAt: null, callSession: { status: 'active' } }),
       update: jest.fn<any>(),
       count: jest.fn<any>().mockResolvedValue(0),
@@ -205,6 +213,35 @@ describe('#25850 — la chute de socket est dite à ceux qui restent', () => {
     await handlers['disconnect']();
 
     expect(dropped()).toEqual([]);
+  });
+
+  it.each<[string, Line]>([
+    ['en sonnerie seule', { role: 'participant', answeredAt: null, ringJoinedAt: new Date('2026-12-18T10:00:00Z') }],
+    ['jointe sans réponse (client sans marqueur de sonnerie)', { role: 'participant', answeredAt: null, ringJoinedAt: null }],
+  ])('appel de groupe actif, ligne %s : sa socket tombe, rien ne part à la room', async (_label, line) => {
+    const { handlers, dropped } = setup({ status: 'active', line });
+
+    await handlers['disconnect']();
+
+    expect(dropped()).toEqual([]);
+  });
+
+  it('un membre en sonnerie qui revient n\'est pas dit reconnecté', async () => {
+    const { handlers, back } = setup({ status: 'active', line: { role: 'participant', answeredAt: null } });
+    successfulJoin();
+
+    await handlers['disconnect']();
+    await handlers[CALL_EVENTS.JOIN]({ callId: CALL_ID, settings: {} }, jest.fn());
+
+    expect(back()).toEqual([]);
+  });
+
+  it('la ligne de l\'initiateur, jamais marquée répondue, s\'annonce', async () => {
+    const { handlers, dropped } = setup({ status: 'active', line: { role: 'initiator', answeredAt: null } });
+
+    await handlers['disconnect']();
+
+    expect(dropped()).toHaveLength(1);
   });
 
   it('un second disconnect pour le même participant ne double pas l\'annonce', async () => {
