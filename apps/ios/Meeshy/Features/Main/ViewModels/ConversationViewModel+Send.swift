@@ -342,7 +342,7 @@ extension ConversationViewModel {
 
     var endToEndSealer: EndToEndSendSealer { EndToEndSendSealer(self) }
     var endToEndPieceRefusal: EndToEndSendRefusal? { endToEndSealer.pieceRefusal }
-    func optimisticRowPointsToLocalFile(tempId: String) -> Bool { OptimisticRowLocality.pointsToLocalFile(tempId, in: messages) }
+    func optimisticRowPointsToLocalFile(tempId: String) -> Bool { OptimisticRowLocality.pointsToLocalFile(tempId, serverId: pendingServerIds[tempId], in: messages) }
 
     // MARK: Transport
 
@@ -380,6 +380,7 @@ extension ConversationViewModel {
 
     private func finalizeAcknowledged(_ receipt: SentMessageReceipt, outgoing: OutgoingMessage, context: SendAttemptContext) async {
         guard case .acknowledged(let serverId, let at, let via) = receipt.delivery else { return }
+        await sendCoordinator.settleAttachments(localId: receipt.clientMessageId.rawValue, uploaded: outgoing.attachments.previews ?? [])
         await finalizeSuccessfulSend(
             tempId: receipt.clientMessageId.rawValue,
             serverId: serverId.rawValue,

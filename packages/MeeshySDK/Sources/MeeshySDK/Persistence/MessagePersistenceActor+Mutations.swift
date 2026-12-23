@@ -346,12 +346,16 @@ extension MessagePersistenceActor {
     /// Overwrite the attachments blob for an already-persisted message.
     /// Used when the server echoes back an existing message with enriched
     /// attachment data (e.g. processed media URLs).
-    public func updateAttachmentsJson(localId: String, attachmentsJson: Data?) throws {
-        var affectedConversationId: String?
-        try dbWriter.write { db in
-            affectedConversationId = try MessageRecord
+    public func updateAttachmentsJson(localId: String, attachmentsJson: Data?) async throws {
+        let existing = try await dbWriter.read { db in
+            try MessageRecord
                 .filter(Column("localId") == localId || Column("serverId") == localId)
-                .fetchOne(db)?.conversationId
+                .fetchOne(db)
+        }
+        if let previousJson = existing?.attachmentsJson, let attachmentsJson {
+            await SentMediaCopyCarry(previousJson: previousJson, servedJson: attachmentsJson, messageFlags: existing?.effectFlags ?? 0).perform()
+        }
+        try await dbWriter.write { db in
             try db.execute(
                 sql: """
                     UPDATE messages SET attachmentsJson = ?,
@@ -361,7 +365,7 @@ extension MessagePersistenceActor {
                 arguments: [attachmentsJson, Date(), localId, localId]
             )
         }
-        if let convId = affectedConversationId {
+        if let convId = existing?.conversationId {
             postMessageStoreRefresh(conversationIds: [convId])
         }
     }

@@ -35,7 +35,7 @@ public final class CachePurgeViewModel: ObservableObject {
 
     private func bind() {
         // Un `debounce` court absorbe les rafales (apparition de la vue +
-        // retour de purge) : la mesure balaie les quatre stores disque et la
+        // retour de purge) : la mesure balaie tous les stores disque et la
         // base, ce n'est pas gratuit.
         refreshSubject
             .debounce(for: .milliseconds(120), scheduler: DispatchQueue.main)
@@ -445,12 +445,6 @@ public struct SelectiveCachePurgeView: View {
 
     static func explanation(for limitation: CachePurgeLimitation) -> String {
         switch limitation {
-        case .noDedicatedStore:
-            return String(
-                localized: "settings.cache.limitation.noStore",
-                defaultValue: "Les documents ne sont pas conservés en cache : il n'y a rien à libérer.",
-                bundle: .module
-            )
         case .embeddedInPayload:
             return String(
                 localized: "settings.cache.limitation.embedded",

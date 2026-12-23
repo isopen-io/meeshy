@@ -11,7 +11,7 @@ struct SentMediaCopyCarry: Sendable {
 
     /// Le rayon du cache où la surface qui affiche la pièce la cherche.
     enum Shelf: Equatable, Sendable {
-        case audio, image, video
+        case audio, image, video, document
     }
 
     struct Move: Equatable, Sendable {
@@ -23,15 +23,25 @@ struct SentMediaCopyCarry: Sendable {
     let moves: [Move]
 
     init(from previous: [MeeshyMessageAttachment], to served: [MeeshyMessageAttachment], messageFlags: UInt32) {
-        moves = served.compactMap { piece in
-            guard !piece.fileUrl.isEmpty, !piece.fileUrl.hasPrefix("file://"), !piece.isEncrypted,
-                  MediaCopyRetention.keepsCopy(of: piece, messageFlags: messageFlags),
-                  let source = Self.counterpart(of: piece, in: previous, served: served), !source.fileUrl.isEmpty,
-                  MediaCopyRetention.keepsCopy(of: source, messageFlags: messageFlags),
-                  let shelf = Self.shelf(for: piece.type),
-                  !MediaCacheIdentity.sameFile(source.fileUrl, piece.fileUrl) else { return nil }
-            return Move(shelf: shelf, from: source.fileUrl, to: piece.fileUrl)
-        }
+        self.init(pairs: served.compactMap { piece in
+            Self.counterpart(of: piece, in: previous, served: served).map { ($0, piece) }
+        }, messageFlags: messageFlags)
+    }
+
+    private static func moves(
+        from source: MeeshyMessageAttachment, to piece: MeeshyMessageAttachment, messageFlags: UInt32
+    ) -> [Move] {
+        guard !piece.fileUrl.isEmpty, !piece.fileUrl.hasPrefix("file://"), !piece.isEncrypted, !source.fileUrl.isEmpty,
+              MediaCopyRetention.keepsCopy(of: piece, messageFlags: messageFlags),
+              MediaCopyRetention.keepsCopy(of: source, messageFlags: messageFlags),
+              let shelf = shelf(for: piece.type),
+              !MediaCacheIdentity.sameFile(source.fileUrl, piece.fileUrl) else { return [] }
+        return [Move(shelf: shelf, from: source.fileUrl, to: piece.fileUrl)]
+    }
+
+    /// Les pièces dont la correspondance est déjà connue.
+    init(pairs: [(previous: MeeshyMessageAttachment, served: MeeshyMessageAttachment)], messageFlags: UInt32) {
+        moves = pairs.flatMap { Self.moves(from: $0.previous, to: $0.served, messageFlags: messageFlags) }
     }
 
     init(previousJson: Data, servedJson: Data, messageFlags: UInt32) {
@@ -92,7 +102,8 @@ struct SentMediaCopyCarry: Sendable {
         case .audio: .audio
         case .image: .image
         case .video: .video
-        case .file, .location: nil
+        case .file: .document
+        case .location: nil
         }
     }
 
@@ -101,6 +112,7 @@ struct SentMediaCopyCarry: Sendable {
         case .audio: CacheCoordinator.shared.audio
         case .image: CacheCoordinator.shared.images
         case .video: CacheCoordinator.shared.video
+        case .document: CacheCoordinator.shared.documents
         }
     }
 }

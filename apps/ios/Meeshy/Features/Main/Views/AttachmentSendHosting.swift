@@ -13,14 +13,15 @@ protocol AttachmentSendHosting: AnyObject {
     var endToEndPieceRefusal: EndToEndSendRefusal? { get }
     /// La ligne optimiste `tempId` pointe encore un fichier `file://` : tant que c'est vrai, le fichier
     /// ne se supprime pas (la bulle le relit pour son aperçu et son lecteur). Une ligne absente
-    /// (réconciliée sous l'identifiant serveur) ou pointant l'URL serveur rend `false`.
+    /// ou pointant l'URL serveur rend `false`.
     func optimisticRowPointsToLocalFile(tempId: String) -> Bool
 }
 
 enum OptimisticRowLocality {
-    static func pointsToLocalFile(_ tempId: String, in messages: [Message]) -> Bool {
+    /// `serverId` : la ligne prend l'identifiant serveur dès l'accusé, et montre encore le fichier local.
+    static func pointsToLocalFile(_ tempId: String, serverId: String? = nil, in messages: [Message]) -> Bool {
         messages.contains { message in
-            (message.id == tempId || message.clientMessageId == tempId)
+            (message.id == tempId || message.clientMessageId == tempId || message.id == serverId)
                 && message.attachments.contains { $0.fileUrl.hasPrefix("file://") }
         }
     }

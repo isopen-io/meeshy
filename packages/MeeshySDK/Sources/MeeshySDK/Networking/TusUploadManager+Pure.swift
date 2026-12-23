@@ -14,7 +14,7 @@ extension TusUploadManager {
     /// de fichier (un clone sur APFS), jamais une relecture des octets en mémoire.
     static func seedMediaCache(localFile: URL, result: TusUploadResult) async {
         let mime = result.mimeType
-        let store: DiskCacheStore?
+        let store: DiskCacheStore
         if mime.hasPrefix("image/") {
             store = CacheCoordinator.shared.images
         } else if mime.hasPrefix("video/") {
@@ -22,9 +22,8 @@ extension TusUploadManager {
         } else if mime.hasPrefix("audio/") {
             store = CacheCoordinator.shared.audio
         } else {
-            store = nil
+            store = CacheCoordinator.shared.documents
         }
-        guard let store else { return }
         await store.seed(copyingLocalFile: localFile, for: renderCacheKey(forFileUrl: result.fileUrl))
     }
 
