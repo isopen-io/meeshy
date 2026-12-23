@@ -1,4 +1,4 @@
-import { createDecipheriv } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -15,6 +15,15 @@ type Sealed = {
   readonly text: string;
   readonly pieces: readonly string[];
 };
+
+type TwoParts = Omit<Sealed, 'parts' | 'text' | 'pieces'> & {
+  readonly pieceSizes: readonly number[];
+  readonly segments: readonly (readonly string[])[];
+  readonly partHashes: readonly string[];
+};
+
+const SEGMENT = 1_048_576;
+const SEGMENTS_PER_PART = 7;
 
 const open = (key: Buffer, sealed: string, aad: string): Buffer => {
   const bytes = Buffer.from(sealed, 'base64url');
@@ -37,5 +46,35 @@ describe('un message gardé scellé par un client s’ouvre selon le contrat par
     expect(content.length).toBe(reading.plainSize);
     expect(reading.body.text?.content).toBe(sealed.text);
     expect(reading.body.pieces.map(({ offset, size }) => content.subarray(offset, offset + size).toString('base64url'))).toEqual(sealed.pieces);
+  });
+
+  /**
+   * Un contenu de DEUX parts pèse plus de 7 Mio : le fixture n'en garde que l'aléa et l'étiquette de chaque segment, et
+   * l'empreinte de chaque part. Le clair suit une règle connue, le chiffré se recompose donc à l'octet près.
+   */
+  it.each(['swift', 'kotlin'])('%s, en deux parts, dans leur ordre et jusqu’à leur fin', (client) => {
+    const sealed: TwoParts = JSON.parse(readFileSync(new URL(`../fixtures/kernel-kept-sealed/${client}-two-parts.json`, import.meta.url), 'utf8'));
+    const folderKey = open(Buffer.from(sealed.masterKeyHex, 'hex'), sealed.wrappedFolderKey, 'ck:KEPT:v1');
+    const dek = open(folderKey, sealed.wrappedDek, `dek:${sealed.clientItemId}:v1`);
+    const reading = readKernelKept(open(dek, sealed.encryptedManifest, 'manifest:v1').toString('utf8'), sealed.partCount);
+    if (reading.state !== 'ok') throw new Error(reading.state);
+    const { plainSize } = reading;
+    expect(sealed.partCount).toBe(2);
+    expect(reading.body.pieces.map(({ size }) => size)).toEqual(sealed.pieceSizes);
+
+    const pieces = sealed.pieceSizes.map((size, rank) => Buffer.from(Uint8Array.from({ length: size }, (_, i) => i * 31 + Math.floor(i / 251) + rank)));
+    const plain = Buffer.concat(pieces, plainSize);
+    const total = sealed.segments.flat().length;
+    const parts = sealed.segments.map((seals, part) => Buffer.concat(seals.map((hex, slot) => {
+      const rank = part * SEGMENTS_PER_PART + slot;
+      const seal = Buffer.from(hex, 'hex');
+      const clear = plain.subarray(rank * SEGMENT, (rank + 1) * SEGMENT);
+      const bytes = Buffer.concat([seal.subarray(0, 12), createCipheriv('aes-256-gcm', dek, seal.subarray(0, 12)).update(clear), seal.subarray(12)]);
+      const last = rank === total - 1;
+      expect(open(dek, bytes.toString('base64url'), `seg:${rank}:${last ? 1 : 0}:v1`).equals(clear)).toBe(true);
+      expect(() => open(dek, bytes.toString('base64url'), `seg:${rank}:${last ? 0 : 1}:v1`)).toThrow();
+      return bytes;
+    })));
+    expect(parts.map((part) => createHash('sha256').update(part).digest('hex'))).toEqual(sealed.partHashes);
   });
 });

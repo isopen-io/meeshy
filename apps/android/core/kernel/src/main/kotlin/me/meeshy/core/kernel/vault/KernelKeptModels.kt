@@ -41,13 +41,13 @@ public data class KernelKeptState(
 public sealed interface KernelKeepOutcome {
     public data class Kept(val id: String) : KernelKeepOutcome
 
-    /** Le portillon a refusé ; rien ne reste sur la passerelle, sauf un dépôt non validé qu'elle efface sous 24 h. */
+    /** Le portillon a refusé ; le message n'est pas gardé. Un dépôt non validé peut rester scellé sur la passerelle (#21490). */
     public data class Refused(val refusal: KernelKeptRefusal) : KernelKeepOutcome
 
-    /** On a renoncé ([KernelKeptShelf.abandon]) : rien n'est gardé, le dépôt est retiré ou expire sous 24 h. */
+    /** On a renoncé ([KernelKeptShelf.abandon]) : rien n'est gardé. Un dépôt non validé peut rester scellé sur la passerelle (#21490). */
     public data object Abandoned : KernelKeepOutcome
 
-    /** Le même brouillon peut repartir ; il n'a pas été validé, ou sa validation n'a pas été confirmée. */
+    /** Le même brouillon peut repartir ; il n'a pas été validé, ou sa validation n'a pas été confirmée. Kernel fermé entre-temps : il se recompose. */
     public data class Failed(val problem: KernelProblem) : KernelKeepOutcome
 }
 
@@ -86,6 +86,9 @@ internal data class KernelKeptSpan(val parts: IntRange, val start: Long, val end
         }
     }
 }
+
+/** La passerelle rend le curseur qu'on vient de lui donner : la suite de la liste ne se lira pas. */
+internal class KernelKeptCursorRepeated : IllegalStateException()
 
 internal object KernelKeptKeys {
     /** La clé du dossier que l'accord enveloppe. Illisible, elle ne ferme pas le reste du coffre. */

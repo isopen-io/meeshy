@@ -18,21 +18,24 @@ public enum class KernelKeptRefusal {
     UNKNOWN_TYPE,
 }
 
-/** Ce que l'app sait du message, lu dans son état LOCAL : demander ce message au serveur dirait lequel on garde. */
+/**
+ * Ce que l'app sait du message, lu dans son état LOCAL : demander ce message au serveur dirait lequel on garde.
+ * Aucun fait n'a de valeur par défaut : celui que l'app oublie empêche de compiler, il ne laisse rien passer.
+ */
 public data class KernelKeptFacts(
     val messageType: String,
     val messageSource: String,
-    val isDeleted: Boolean = false,
-    val hasExpired: Boolean = false,
-    val hasAccess: Boolean = true,
-    val isEphemeral: Boolean = false,
-    val isViewOnce: Boolean = false,
-    val isBlurred: Boolean = false,
+    val isDeleted: Boolean,
+    val hasExpired: Boolean,
+    val hasAccess: Boolean,
+    val isEphemeral: Boolean,
+    val isViewOnce: Boolean,
+    val isBlurred: Boolean,
     /** Une des pièces est à vue unique, floutée ou éphémère. */
-    val hasProtectedPiece: Boolean = false,
-    val hasLivePlace: Boolean = false,
-    val isSent: Boolean = true,
-    val isDecrypted: Boolean = true,
+    val hasProtectedPiece: Boolean,
+    val hasLivePlace: Boolean,
+    val isSent: Boolean,
+    val isDecrypted: Boolean,
 )
 
 /** Le portillon d'une garde, lu DEUX fois : au geste, puis juste avant la validation. Fermé dans le doute. */

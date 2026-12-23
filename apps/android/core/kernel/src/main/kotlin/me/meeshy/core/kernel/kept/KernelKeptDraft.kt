@@ -48,8 +48,20 @@ public sealed interface KernelKeptComposition {
  * Un message FIGÉ, prêt à être gardé. Son identifiant et sa clé naissent avec lui : un nouvel essai réutilise CETTE
  * instance et renvoie donc exactement le même corps. Rien d'arrivé après n'y entre.
  */
-public class KernelKeptDraft private constructor(internal val manifestJson: String, internal val content: KernelPlainSource) {
+public class KernelKeptDraft private constructor(
+    manifestJson: String,
+    content: KernelPlainSource,
+    /** Le compte qui l'a préparé, le seul pour qui il se garde. */
+    internal val account: String,
+) {
     public val clientItemId: String = UUID.randomUUID().toString().uppercase()
+    internal class Body(val manifestJson: String, val content: KernelPlainSource)
+
+    /** Le clair figé ; `null` une fois le brouillon gardé, refusé, abandonné, ou le Kernel fermé après un échec. */
+    internal var body: Body? = Body(manifestJson, content)
+        @Synchronized get
+        private set
+
     internal val itemKey: KernelItemKey = KernelItemKey()
 
     /** Une seule garde à la fois : la suivante attend, et trouve l'issue de la première. */
@@ -87,28 +99,44 @@ public class KernelKeptDraft private constructor(internal val manifestJson: Stri
     @Synchronized
     internal fun refuse() {
         isAbandoned = true
-        itemKey.release()
+        forget()
     }
 
     /** La passerelle a confirmé. `false` si l'on y a renoncé entre-temps : l'élément est alors à retirer. */
     @Synchronized
     internal fun kept(id: String): Boolean {
+        isValidated = true
         if (isAbandoned) return false
-        keptId = id
-        depositId = null
-        itemKey.release()
+        stays(id)
         return true
     }
 
+    /** Validé puis abandonné : seul un retrait réussi permet de dire que rien n'est gardé. */
+    @get:Synchronized
+    @set:Synchronized
+    internal var isValidated: Boolean = false
+
+    @Synchronized
+    internal fun stays(id: String) {
+        keptId = id
+        depositId = null
+        forget()
+    }
+
+    private fun forget() {
+        body = null
+        itemKey.release()
+    }
+
     /**
-     * Renonce : la clé s'efface, la garde en cours s'arrête et retire son dépôt elle-même. Rend le dépôt que PERSONNE ne
-     * retirera, laissé par un essai échoué. Sans effet sur un message déjà gardé.
+     * Renonce : la clé et le texte s'effacent, la garde en cours s'arrête et retire son dépôt elle-même. Rend le
+     * dépôt que PERSONNE ne retirera, laissé par un essai échoué. Sans effet sur un message déjà gardé.
      */
     @Synchronized
     internal fun abandon(): String? {
         if (keptId != null || isAbandoned) return null
         isAbandoned = true
-        itemKey.release()
+        forget()
         val running = keeping ?: return depositId
         running.cancel()
         return null
@@ -121,10 +149,11 @@ public class KernelKeptDraft private constructor(internal val manifestJson: Stri
 
         /**
          * Fige [message]. [files] porte le contenu de chaque pièce, au même rang que `message.pieces` ; `offset` et `size`
-         * se calculent d'après eux. Quatre vignettes au plus ; elles partent toutes avant qu'un texte trop long soit refusé.
+         * se calculent d'après eux. [account] : le compte connecté. Une citation retenue ne garde que son
+         * genre. Quatre vignettes au plus ; elles partent toutes avant qu'un texte trop long soit refusé.
          */
-        public fun compose(message: KernelKeptMessage, files: List<KernelPlainSource>, addedAtEpochMillis: Long): KernelKeptComposition {
-            if (message.pieces.size != files.size || files.any { it.size < 1 }) return KernelKeptComposition.Invalid
+        public fun compose(message: KernelKeptMessage, files: List<KernelPlainSource>, account: String, addedAtEpochMillis: Long): KernelKeptComposition {
+            if (account.isBlank() || message.pieces.size != files.size || files.any { it.size < 1 }) return KernelKeptComposition.Invalid
             if (files.any { it.size > KernelCrypto.MAX_PLAIN_SIZE }) return KernelKeptComposition.TooLarge
             val plainSize = KernelKept.paddedContentSize(files.sumOf { it.size }) ?: return KernelKeptComposition.TooLarge
             val placed = placed(message, files)
@@ -132,14 +161,17 @@ public class KernelKeptDraft private constructor(internal val manifestJson: Stri
                 ?: manifest(placed.withPreviews(0), plainSize, addedAtEpochMillis)
                 ?: return KernelKeptComposition.TooLarge
             if (KernelKept.read(json, KernelCrypto.partCount(plainSize)) !is KernelKeptReading.Message) return KernelKeptComposition.Invalid
-            return KernelKeptComposition.Ready(KernelKeptDraft(json, KernelKeptContent(files.toList(), plainSize)))
+            return KernelKeptComposition.Ready(KernelKeptDraft(json, KernelKeptContent(files.toList(), plainSize), account))
         }
 
         private fun placed(message: KernelKeptMessage, files: List<KernelPlainSource>): KernelKeptMessage {
             val offsets = files.runningFold(0L) { offset, file -> offset + file.size }
             return message.copy(pieces = message.pieces.mapIndexed { i, piece -> piece.copy(offset = offsets[i], size = files[i].size) })
-                .withPreviews(MAX_PREVIEWS)
+                .withPreviews(MAX_PREVIEWS).withoutWithheldQuote()
         }
+
+        private fun KernelKeptMessage.withoutWithheldQuote(): KernelKeptMessage =
+            if (quote?.withheld != true) this else copy(quote = KernelKeptQuote(quote.kind, withheld = true))
 
         private fun KernelKeptMessage.withPreviews(limit: Int): KernelKeptMessage {
             var left = limit

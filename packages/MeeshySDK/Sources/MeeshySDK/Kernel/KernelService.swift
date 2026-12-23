@@ -185,6 +185,7 @@ public final class KernelService: KernelServiceProviding {
     public static let shared = KernelService()
 
     private let api: APIClient
+    let network: URLSession
     private let capabilities: GatewayCapabilityMemory
     // Construits à l'usage : JSONEncoder / JSONDecoder ne sont pas Sendable.
     private var encoder: JSONEncoder { MeeshyCoders.encoder(.api) }
@@ -192,7 +193,16 @@ public final class KernelService: KernelServiceProviding {
 
     public init(api: APIClient = .shared, capabilities: GatewayCapabilityMemory = .shared) {
         self.api = api
+        network = Self.uncached(api.urlSession)
         self.capabilities = capabilities
+    }
+
+    /// La session de l'app, sans son cache : ni l'état du Kernel, ni un manifeste ou une part, même scellés, ne s'écrivent sur
+    /// le disque. Même délégué, donc même épinglage de certificat.
+    private static func uncached(_ session: URLSession) -> URLSession {
+        let configuration = session.configuration
+        configuration.urlCache = nil
+        return URLSession(configuration: configuration, delegate: session.delegate, delegateQueue: nil)
     }
 
     private struct Envelope<T: Decodable>: Decodable {
@@ -244,7 +254,7 @@ public final class KernelService: KernelServiceProviding {
         if let session { request.setValue(session, forHTTPHeaderField: "X-Kernel-Session") }
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
 
-        let (data, response) = try await api.urlSession.data(for: request)
+        let (data, response) = try await network.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if let capability = GatewayCapability.of(path: url.path) {
             capabilities.observe(capability, origin: GatewayCapabilityMemory.origin(ofAPIBaseURL: apiBaseURL), status: status, body: data)

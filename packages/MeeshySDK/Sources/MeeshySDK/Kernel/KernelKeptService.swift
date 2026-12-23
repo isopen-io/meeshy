@@ -3,6 +3,7 @@ import Foundation
 /// Les appels du dossier `KEPT`, à part de `KernelServiceProviding` : ses parts, sa validation et sa suppression passent
 /// par les routes communes. La passerelle ne voit qu'un manifeste et un contenu scellés, jamais que c'est un message.
 public protocol KernelKeptServiceProviding: Sendable {
+    func status() async throws -> KernelStatus
     /// Pose la clé du dossier s'il n'en a pas. Rend la clé EN PLACE, qui peut être celle d'un autre appareil.
     func ensureKeptFolder(wrappedKey: String, session: String) async throws -> String
     func createKeptItem(_ item: KernelKeptDeposit, session: String) async throws -> KernelKeptCreated

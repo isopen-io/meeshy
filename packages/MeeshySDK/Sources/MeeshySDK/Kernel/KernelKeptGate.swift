@@ -23,21 +23,33 @@ public enum KernelKeptRefusal: Equatable, Sendable, CaseIterable {
 public struct KernelKeptFacts: Equatable, Sendable {
     public var messageType: String
     public var messageSource: String
-    public var isDeleted = false
-    public var hasExpired = false
-    public var hasAccess = true
-    public var isEphemeral = false
-    public var isViewOnce = false
-    public var isBlurred = false
+    public var isDeleted: Bool
+    public var hasExpired: Bool
+    public var hasAccess: Bool
+    public var isEphemeral: Bool
+    public var isViewOnce: Bool
+    public var isBlurred: Bool
     /// Une des pièces est à vue unique, floutée ou éphémère.
-    public var hasProtectedPiece = false
-    public var hasLivePlace = false
-    public var isSent = true
-    public var isDecrypted = true
+    public var hasProtectedPiece: Bool
+    public var hasLivePlace: Bool
+    public var isSent: Bool
+    public var isDecrypted: Bool
 
-    public init(messageType: String, messageSource: String) {
+    /// Aucun fait n'a de valeur par défaut : celui que l'app oublie empêche de compiler, il ne laisse rien passer.
+    public init(messageType: String, messageSource: String, isDeleted: Bool, hasExpired: Bool, hasAccess: Bool, isEphemeral: Bool,
+                isViewOnce: Bool, isBlurred: Bool, hasProtectedPiece: Bool, hasLivePlace: Bool, isSent: Bool, isDecrypted: Bool) {
         self.messageType = messageType
         self.messageSource = messageSource
+        self.isDeleted = isDeleted
+        self.hasExpired = hasExpired
+        self.hasAccess = hasAccess
+        self.isEphemeral = isEphemeral
+        self.isViewOnce = isViewOnce
+        self.isBlurred = isBlurred
+        self.hasProtectedPiece = hasProtectedPiece
+        self.hasLivePlace = hasLivePlace
+        self.isSent = isSent
+        self.isDecrypted = isDecrypted
     }
 }
 

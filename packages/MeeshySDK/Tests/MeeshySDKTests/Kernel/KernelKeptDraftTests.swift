@@ -17,14 +17,15 @@ enum KeptSample {
     }
 
     static func draft(_ message: KernelKeptMessage = message(), files: [Data] = []) throws -> KernelKeptDraft {
-        guard case .ready(let draft) = KernelKeptDraft.compose(message, files: files.map(KernelDataSource.init)) else {
+        guard case .ready(let draft) = KernelKeptDraft.compose(message, files: files.map(KernelDataSource.init), account: "me") else {
             throw KernelCrypto.Failure.malformed
         }
         return draft
     }
 
     static func reread(_ draft: KernelKeptDraft) throws -> KernelKeptMessage {
-        guard case .message(let message, _) = KernelKept.read(draft.manifestJSON, partCount: KernelCrypto.partCount(plainSize: draft.content.size)) else {
+        let body = try #require(draft.body)
+        guard case .message(let message, _) = KernelKept.read(body.manifestJSON, partCount: KernelCrypto.partCount(plainSize: body.content.size)) else {
             throw KernelCrypto.Failure.malformed
         }
         return message
@@ -41,8 +42,8 @@ struct KernelKeptDraftTests {
     func textOnly() throws {
         let message = KeptSample.message("Rendez-vous à 8 h / « demain » 👋🏽")
         let draft = try KeptSample.draft(message)
-        #expect(draft.manifestJSON.count == 4_096)
-        #expect(draft.content.size == 4_096)
+        #expect(draft.body?.manifestJSON.count == 4_096)
+        #expect(draft.body?.content.size == 4_096)
         #expect(try KeptSample.reread(draft) == message)
     }
 
@@ -68,8 +69,8 @@ struct KernelKeptDraftTests {
 
     @Test("un message ou des fichiers trop lourds se refusent, jamais tronqués")
     func tooLarge() {
-        guard case .tooLarge = KernelKeptDraft.compose(KeptSample.message(String(repeating: "é", count: 600_000)), files: []) else { Issue.record("texte"); return }
-        guard case .tooLarge = KernelKeptDraft.compose(KeptSample.message(pieces: [KeptSample.piece("v")]), files: [Huge()]) else { Issue.record("fichier"); return }
+        guard case .tooLarge = KernelKeptDraft.compose(KeptSample.message(String(repeating: "é", count: 600_000)), files: [], account: "me") else { Issue.record("texte"); return }
+        guard case .tooLarge = KernelKeptDraft.compose(KeptSample.message(pieces: [KeptSample.piece("v")]), files: [Huge()], account: "me") else { Issue.record("fichier"); return }
     }
 
     @Test("ce qui ne se relirait pas ne part pas")
@@ -85,15 +86,40 @@ struct KernelKeptDraftTests {
             (KeptSample.message(pieces: [KeptSample.piece("a")]), [KernelDataSource(Data())]),
         ]
         for (message, files) in cases {
-            guard case .invalid = KernelKeptDraft.compose(message, files: files) else { Issue.record("\(files.count)"); return }
+            guard case .invalid = KernelKeptDraft.compose(message, files: files, account: "me") else { Issue.record("\(files.count)"); return }
         }
+    }
+
+    @Test("sans compte, rien ne se prépare")
+    func noAccount() {
+        guard case .invalid = KernelKeptDraft.compose(KeptSample.message(), files: [], account: " ") else { Issue.record("prêt"); return }
+    }
+
+    @Test("une citation retenue ne garde que son genre")
+    func withheldQuote() throws {
+        var message = KeptSample.message()
+        message.quote = KernelKeptQuote(kind: KernelKeptQuote.story, author: "AUTEUR", sentAt: "2026-12-22T09:30:00.000Z", text: "TEXTE", withheld: true, emoji: "🙂")
+        #expect(try KeptSample.reread(KeptSample.draft(message)).quote == KernelKeptQuote(kind: KernelKeptQuote.story, withheld: true))
+
+        let shown = KernelKeptQuote(kind: KernelKeptQuote.message, author: "AUTEUR", text: "TEXTE")
+        message.quote = shown
+        #expect(try KeptSample.reread(KeptSample.draft(message)).quote == shown)
+    }
+
+    @Test("un brouillon jeté ne garde ni texte ni clé")
+    func discarded() throws {
+        let draft = try KeptSample.draft()
+        draft.discard()
+        #expect(draft.body == nil)
     }
 
     @Test("rien du message ne sort par une description ni par un miroir")
     func silent() throws {
         let message = KeptSample.message("SECRET", pieces: [KeptSample.piece("SECRET.pdf")])
         let draft = try KeptSample.draft(message, files: [Data("SECRET".utf8)])
-        for value in [message, message.author, message.text as Any, message.pieces, draft, KernelKeptReading.message(message, plainSize: 1)] as [Any] {
+        let summary = KernelKeptEntry.Summary.message(author: "Awa", sentAt: "", messageType: "text", excerpt: "SECRET", pieceCount: 1)
+        let folder = KernelKeptFolder(account: "SECRET", key: KernelCrypto.randomKey(), session: "SECRET") { true }
+        for value in [summary, folder, message, message.author, message.text as Any, message.pieces, draft, KernelKeptReading.message(message, plainSize: 1)] as [Any] {
             var dumped = ""
             dump(value, to: &dumped)
             for text in [dumped, String(describing: value), String(reflecting: value)] {
@@ -107,7 +133,9 @@ struct KernelKeptGateTests {
     @Test("seul un message d'une personne, envoyé, lisible et sans protection se garde")
     func gate() {
         func refusal(_ type: String = "text", _ source: String = "user", _ change: (inout KernelKeptFacts) -> Void = { _ in }) -> KernelKeptRefusal? {
-            var facts = KernelKeptFacts(messageType: type, messageSource: source)
+            var facts = KernelKeptFacts(
+                messageType: type, messageSource: source, isDeleted: false, hasExpired: false, hasAccess: true, isEphemeral: false,
+                isViewOnce: false, isBlurred: false, hasProtectedPiece: false, hasLivePlace: false, isSent: true, isDecrypted: true)
             change(&facts)
             return KernelKeptGate.refusal(facts)
         }

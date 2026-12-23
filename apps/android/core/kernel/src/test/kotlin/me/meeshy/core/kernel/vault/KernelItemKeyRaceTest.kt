@@ -40,7 +40,7 @@ class KernelItemKeyRaceTest {
         val sealing = SealingDispatcher(UnconfinedTestDispatcher(scope.testScheduler))
         val vault = KernelVault(gateway, FakeOpaque(), scope = scope as CoroutineScope, clock = { 1_800_000_000_000L }, crypto = sealing)
 
-        suspend fun keep(draft: KernelKeptDraft) = vault.kept.keep(draft) { null }
+        suspend fun keep(draft: KernelKeptDraft) = vault.kept.keep(draft, "me") { null }
 
         fun everyDepositHasItsOwnKey() {
             val erased = ByteArray(32)
@@ -61,7 +61,7 @@ class KernelItemKeyRaceTest {
 
     private fun draft() = (
         KernelKeptDraft.compose(
-            keptMessage(pieces = listOf(keptPiece("a"))), listOf(KernelPlainSource.of(byteArrayOf(4, 5))), 1_800_000_000_000L,
+            keptMessage(pieces = listOf(keptPiece("a"))), listOf(KernelPlainSource.of(byteArrayOf(4, 5))), "me", 1_800_000_000_000L,
         ) as KernelKeptComposition.Ready
     ).draft
 

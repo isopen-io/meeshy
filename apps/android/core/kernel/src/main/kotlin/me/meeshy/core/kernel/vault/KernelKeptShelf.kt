@@ -1,5 +1,7 @@
 package me.meeshy.core.kernel.vault
 
+import java.util.Collections
+import java.util.IdentityHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
@@ -47,6 +49,9 @@ public class KernelKeptShelf internal constructor(
     private val founding = Mutex()
     private var cursor: String? = null
 
+    /** Les brouillons échoués, qui peuvent repartir tant que le Kernel reste ouvert. */
+    private val waiting: MutableSet<KernelKeptDraft> = Collections.synchronizedSet(Collections.newSetFromMap(IdentityHashMap()))
+
     /** Cette passerelle sait garder un message, que le Kernel existe ou non. `false` : l'entrée « Ajouter au Kernel » est ABSENTE. */
     public val isAvailable: Boolean get() = keptService != null && vault.state.value.status?.supportedFolders?.contains(KernelKept.FOLDER) == true
 
@@ -87,13 +92,25 @@ public class KernelKeptShelf internal constructor(
 
     /**
      * Garde [draft]. [recheck] relit le portillon ([me.meeshy.core.kernel.kept.KernelKeptGate]) sur l'état LOCAL juste
-     * avant la validation : un message supprimé pendant l'envoi n'est pas gardé, et son dépôt est retiré. Un échec se
-     * rejoue avec le MÊME brouillon ; sinon, [abandon]. Deux gardes du même brouillon n'en font qu'une.
+     * avant la validation, et de même à la reprise d'une validation restée sans réponse : un message supprimé entre-temps
+     * n'est pas gardé. Un échec se rejoue avec le MÊME brouillon tant que le Kernel reste ouvert ; sinon, [abandon]. Deux
+     * gardes du même brouillon n'en font qu'une. [account] : le compte connecté ; un brouillon d'un autre compte se refuse.
+     * Annuler l'appelant retire le dépôt.
      */
-    public suspend fun keep(draft: KernelKeptDraft, progress: (Double) -> Unit = {}, recheck: suspend () -> KernelKeptRefusal?): KernelKeepOutcome =
+    public suspend fun keep(
+        draft: KernelKeptDraft,
+        account: String,
+        progress: (Double) -> Unit = {},
+        recheck: suspend () -> KernelKeptRefusal?,
+    ): KernelKeepOutcome =
         vault.working {
             val startedAt = vault.epoch
+            if (draft.account != account) {
+                draft.abandon()
+                return@working KernelKeepOutcome.Refused(KernelKeptRefusal.GONE)
+            }
             draft.turn.withLock {
+                waiting -= draft
                 draft.keptId?.let { return@working KernelKeepOutcome.Kept(it) }
                 var token: String? = null
                 try {
@@ -104,16 +121,17 @@ public class KernelKeptShelf internal constructor(
                     draft.end()
                     outcome
                 } catch (cancelled: CancellationException) {
-                    if (!draft.end()) throw cancelled
-                    withContext(NonCancellable) { withdraw(draft, token) }
-                    currentCoroutineContext().ensureActive()
-                    KernelKeepOutcome.Abandoned
+                    if (!draft.end()) {
+                        if (draft.keptId == null) withContext(NonCancellable) { withdraw(draft, token) }
+                        hold(draft, startedAt)
+                        throw cancelled
+                    }
+                    withContext(NonCancellable) { renounced(draft, token) }.also { currentCoroutineContext().ensureActive() }
                 } catch (error: Exception) {
                     if (draft.end()) {
-                        withdraw(draft, token)
-                        KernelKeepOutcome.Abandoned
+                        renounced(draft, token)
                     } else {
-                        KernelKeepOutcome.Failed(failed(error, startedAt))
+                        KernelKeepOutcome.Failed(failed(error, startedAt)).also { hold(draft, startedAt) }
                     }
                 } finally {
                     draft.end()
@@ -126,6 +144,19 @@ public class KernelKeptShelf internal constructor(
             }
         }
 
+    /** Un brouillon échoué attend une reprise SI le Kernel est resté ouvert ; sinon il quitte la mémoire. */
+    private fun hold(draft: KernelKeptDraft, startedAt: Int) {
+        if (draft.keptId == null && !vault.publishIfInside(startedAt) { waiting += draft }) draft.abandon()
+    }
+
+    /** Rien n'est gardé, sauf si le message était déjà validé et que la passerelle ne l'a pas retiré : il se dit alors gardé. */
+    private suspend fun renounced(draft: KernelKeptDraft, token: String?): KernelKeepOutcome {
+        val id = draft.depositId
+        if (withdraw(draft, token) || id == null || !draft.isValidated) return KernelKeepOutcome.Abandoned
+        draft.stays(id)
+        return KernelKeepOutcome.Kept(id)
+    }
+
     /** Dépose, envoie, relit le portillon, valide. Renoncer annule ce travail ; l'appelant retire alors le dépôt. */
     private suspend fun send(
         draft: KernelKeptDraft,
@@ -134,28 +165,29 @@ public class KernelKeptShelf internal constructor(
         progress: (Double) -> Unit,
         recheck: suspend () -> KernelKeptRefusal?,
     ): KernelKeepOutcome {
-        val created = deposit(draft, startedAt, token)
-        if (!created.isCommitted) {
-            sendParts(draft, created, startedAt, token, progress)
-            val refusal = recheck()
-            stillInside(startedAt)
-            currentCoroutineContext().ensureActive()
-            if (refusal != null) {
-                draft.refuse()
-                withContext(NonCancellable) { withdraw(draft, token) }
-                return KernelKeepOutcome.Refused(refusal)
-            }
-            withContext(NonCancellable) { service.commitItem(created.id, token) }
+        val body = draft.body ?: throw CancellationException()
+        val created = deposit(draft, body, startedAt, token)
+        if (!created.isCommitted) sendParts(draft, body, created, startedAt, token, progress)
+        val refusal = recheck()
+        stillInside(startedAt)
+        currentCoroutineContext().ensureActive()
+        if (refusal != null) {
+            withContext(NonCancellable) { if (created.isCommitted) remove(created.id, token) else withdraw(draft, token) }
+            draft.refuse()
+            return KernelKeepOutcome.Refused(refusal)
         }
+        if (!created.isCommitted) withContext(NonCancellable) { service.commitItem(created.id, token) }
         if (!draft.kept(created.id)) throw CancellationException()
         return KernelKeepOutcome.Kept(created.id)
     }
 
     /**
-     * Renonce à [draft], garde en cours comprise : sa clé s'efface et son dépôt se retire, ou expire sous 24 heures si le
-     * Kernel est fermé. Un message DÉJÀ gardé reste : seul [delete] en efface un.
+     * Renonce à [draft], garde en cours comprise : sa clé et son texte quittent la mémoire, et son dépôt se retire si le
+     * Kernel est ouvert. À appeler quand l'écran se ferme sans avoir gardé. Un message DÉJÀ gardé reste : seul [delete] en efface
+     * un.
      */
     public fun abandon(draft: KernelKeptDraft) {
+        waiting -= draft
         draft.abandon() ?: return
         val token = vault.ring.session(vault.now())
         vault.launch { withdraw(draft, token) }
@@ -165,36 +197,48 @@ public class KernelKeptShelf internal constructor(
      * Le résumé ET l'enveloppe sous UNE copie privée de la clé, qu'un renoncement ne peut pas effacer en cours de route.
      * Un dépôt parti va au bout, pour connaître l'élément à retirer si l'on a renoncé entre-temps.
      */
-    private suspend fun deposit(draft: KernelKeptDraft, startedAt: Int, token: String): KernelKeptCreated {
+    private suspend fun deposit(draft: KernelKeptDraft, body: KernelKeptDraft.Body, startedAt: Int, token: String): KernelKeptCreated {
         val remote = keptService ?: throw KernelServiceError.Unavailable
         val sealed = folderKey(startedAt, token).use { key ->
             (draft.itemKey.copy() ?: throw CancellationException()).use { dek ->
                 withContext(crypto) {
                     KernelKeptDeposit(
                         clientItemId = draft.clientItemId,
-                        encryptedManifest = KernelCrypto.sealManifestJson(draft.manifestJson, dek),
+                        encryptedManifest = KernelCrypto.sealManifestJson(body.manifestJson, dek),
                         wrappedDek = KernelCrypto.wrapItemKey(dek, key, draft.clientItemId),
-                        cipherSize = KernelCrypto.cipherSize(draft.content.size),
-                        partCount = KernelCrypto.partCount(draft.content.size),
+                        cipherSize = KernelCrypto.cipherSize(body.content.size),
+                        partCount = KernelCrypto.partCount(body.content.size),
                     )
                 }
             }
         }
         stillInside(startedAt)
         currentCoroutineContext().ensureActive()
-        val created = withContext(NonCancellable) { remote.createKeptItem(sealed, token).also { draft.depositId = it.id } }
+        val created = withContext(NonCancellable) {
+            remote.createKeptItem(sealed, token).also {
+                draft.depositId = it.id
+                draft.isValidated = it.isCommitted
+            }
+        }
         currentCoroutineContext().ensureActive()
         return created
     }
 
     /** Les parts se scellent sous la clé que la passerelle TIENT pour cet élément, relue dans l'enveloppe qu'elle rend. */
-    private suspend fun sendParts(draft: KernelKeptDraft, created: KernelKeptCreated, startedAt: Int, token: String, progress: (Double) -> Unit) {
+    private suspend fun sendParts(
+        draft: KernelKeptDraft,
+        body: KernelKeptDraft.Body,
+        created: KernelKeptCreated,
+        startedAt: Int,
+        token: String,
+        progress: (Double) -> Unit,
+    ) {
         val dek = folderKey(startedAt, token).use { KernelCrypto.unwrapItemKey(created.wrappedDek, it, draft.clientItemId) }
         dek.use {
-            val count = KernelCrypto.partCount(draft.content.size)
+            val count = KernelCrypto.partCount(body.content.size)
             for (index in 0 until count) {
                 stillInside(startedAt)
-                val part = withContext(crypto) { KernelCrypto.sealPart(draft.content, index, dek) }
+                val part = withContext(crypto) { KernelCrypto.sealPart(body.content, index, dek) }
                 stillInside(startedAt)
                 service.uploadPart(created.id, index, part, token)
                 progress((index + 1).toDouble() / count)
@@ -203,16 +247,29 @@ public class KernelKeptShelf internal constructor(
         stillInside(startedAt)
     }
 
-    /** Un dépôt jamais validé que la passerelle ne retire pas ici, elle le balaie d'elle-même sous 24 heures. */
-    private suspend fun withdraw(draft: KernelKeptDraft, token: String?) {
-        val itemId = draft.depositId ?: return
-        try {
-            service.deleteItem(itemId, token ?: return)
+    /**
+     * Retire le dépôt. `false` : la passerelle ne l'a pas fait, il y reste, scellé et absent de la liste ; aucun balayage ne
+     * l'efface encore (#21490).
+     */
+    private suspend fun withdraw(draft: KernelKeptDraft, token: String?): Boolean {
+        val itemId = draft.depositId ?: return true
+        return try {
+            remove(itemId, token ?: return false)
             draft.depositId = null
+            true
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            return
+            false
+        }
+    }
+
+    /** Un élément déjà absent de la passerelle est retiré. */
+    private suspend fun remove(itemId: String, token: String) {
+        try {
+            service.deleteItem(itemId, token)
+        } catch (error: KernelServiceError.Invalid) {
+            if (error.reason != "not-found") throw error
         }
     }
 
@@ -233,7 +290,7 @@ public class KernelKeptShelf internal constructor(
         if (!fromStart && state.value.isComplete) return@withLock
         if (!vault.publishIfInside(startedAt) { mutable.update { it.copy(isLoading = true, problem = null) } }) return@withLock
         try {
-            if (folder()?.ready != true && vault.ring.keptKey() == null) {
+            if (!hasFolder()) {
                 vault.publishIfInside(startedAt) { mutable.value = KernelKeptState(isComplete = true) }
                 return@withLock
             }
@@ -241,6 +298,7 @@ public class KernelKeptShelf internal constructor(
             val token = vault.session()
             val asked = if (fromStart) null else cursor
             val page = remote.keptItems(asked, token)
+            if (asked != null && page.nextCursor == asked) throw KernelKeptCursorRepeated()
             val read = folderKey(startedAt, token).use { key -> withContext(crypto) { page.items.map { entry(it, key, preferredLanguages) } } }
             vault.publishIfInside(startedAt) {
                 cursor = page.nextCursor
@@ -248,7 +306,7 @@ public class KernelKeptShelf internal constructor(
                 val known = before.mapTo(HashSet()) { it.id }
                 mutable.value = KernelKeptState(
                     entries = before + read.filter { known.add(it.id) },
-                    isComplete = page.nextCursor == null || page.nextCursor == asked,
+                    isComplete = page.nextCursor == null,
                 )
             }
         } catch (cancelled: CancellationException) {
@@ -260,6 +318,11 @@ public class KernelKeptShelf internal constructor(
             vault.publishIfInside(startedAt) { mutable.update { it.copy(isLoading = false) } }
         }
     }
+
+    /** Le dossier existe-t-il ? Dans le doute, l'état se relit : un autre appareil a pu le créer depuis. */
+    private suspend fun hasFolder(): Boolean =
+        folder()?.ready == true || vault.ring.keptKey()?.use { true } == true ||
+            service.status().folders?.firstOrNull { it.folder == KernelKept.FOLDER }?.ready == true
 
     private fun entry(row: KernelKeptRow, key: ByteArray, preferredLanguages: List<String>): KernelKeptEntry {
         val summary = when (val reading = reading(row, key)) {
@@ -347,11 +410,7 @@ public class KernelKeptShelf internal constructor(
     public suspend fun delete(entry: KernelKeptEntry): Boolean = vault.working {
         val startedAt = vault.epoch
         try {
-            try {
-                service.deleteItem(entry.id, vault.session())
-            } catch (error: KernelServiceError.Invalid) {
-                if (error.reason != "not-found") throw error
-            }
+            remove(entry.id, vault.session())
             vault.publishIfInside(startedAt) { mutable.update { s -> s.copy(entries = s.entries.filter { it.id != entry.id }) } }
             vault.refresh()
             true
@@ -365,7 +424,9 @@ public class KernelKeptShelf internal constructor(
 
     // Mémoire
 
+    /** Le Kernel se ferme : la liste, et les brouillons échoués, quittent la mémoire. */
     internal fun forget() {
+        synchronized(waiting) { waiting.toList().also { waiting.clear() } }.forEach { it.abandon() }
         cursor = null
         mutable.value = KernelKeptState()
     }

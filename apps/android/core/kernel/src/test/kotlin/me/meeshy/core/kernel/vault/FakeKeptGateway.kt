@@ -25,6 +25,9 @@ internal class FakeKeptGateway(val base: FakeGateway = FakeGateway(), private va
     var onCreate: suspend () -> Unit = {}
     var onList: suspend () -> Unit = {}
     var onEnsureFolder: suspend () -> Unit = {}
+    var onCommit: suspend () -> Unit = {}
+    var nextCursor: (String?) -> String? = { it }
+    var failDeletes = 0
     var loseCommitAnswer = false
     var served: (KernelKeptRow) -> KernelKeptRow = { it }
 
@@ -64,6 +67,7 @@ internal class FakeKeptGateway(val base: FakeGateway = FakeGateway(), private va
 
     override suspend fun commitItem(itemId: String, session: String) {
         committed += itemId
+        onCommit()
         if (loseCommitAnswer) {
             loseCommitAnswer = false
             throw java.io.IOException("réponse perdue")
@@ -74,7 +78,7 @@ internal class FakeKeptGateway(val base: FakeGateway = FakeGateway(), private va
         onList()
         val from = cursor?.toInt() ?: 0
         val all = shown()
-        return KernelKeptPage(all.drop(from).take(pageSize).map(served), (from + pageSize).takeIf { it < all.size }?.toString())
+        return KernelKeptPage(all.drop(from).take(pageSize).map(served), (from + pageSize).takeIf { it < all.size }?.toString().let(nextCursor))
     }
 
     override suspend fun keptItem(itemId: String, session: String): KernelKeptRow = served(rows.first { it.id == itemId })
@@ -85,6 +89,10 @@ internal class FakeKeptGateway(val base: FakeGateway = FakeGateway(), private va
     }
 
     override suspend fun deleteItem(itemId: String, session: String) {
+        if (failDeletes > 0) {
+            failDeletes -= 1
+            throw java.io.IOException("coupure")
+        }
         if (!rows.removeAll { it.id == itemId }) throw KernelServiceError.Invalid("KERNEL_INVALID_INPUT", "not-found")
     }
 }
