@@ -67,6 +67,8 @@ public struct MessageCardInput: Equatable, Sendable {
     public var backdrop: MessageCardBackdrop?
     /// Le cadrage choisi de chaque photo recadrée, par identifiant de média (#18805) — absente : centrée.
     public var framings: [String: MessageCardFraming] = [:]
+    /// Le lien de la réponse, peint à part et déjà retiré de son texte (#25964) — `nil` : aucun.
+    public var webLink: MessageCardWebLink?
 
     public init(quoted: MessageCardPart?, reply: MessageCardPart, template: MessageCardTemplateID, handle: String?,
                 title: String? = nil, date: String? = nil, showAuthors: Bool = true,
@@ -115,6 +117,7 @@ public struct MessageCardInput: Equatable, Sendable {
         copy.unbounded = unbounded
         copy.backdrop = backdrop
         copy.framings = framings
+        copy.webLink = webLink
         return copy
     }
 }
@@ -135,6 +138,26 @@ public struct MessageCardTextOp: Equatable, Sendable {
     public let direction: MessageCardTextDirection
     /// En radians : −π/2 se lit en montant, +π/2 en descendant.
     public var rotation: Double = 0
+    /// Le texte garde sa place dans une maquette centrée : celui d'un lien peint à part (#25964).
+    public var pinned = false
+}
+
+/// Les coins d'un cadre que son arrondi touche — un visuel posé contre le bord
+/// d'un panneau garde droits ceux qui tombent au milieu de lui (#25964).
+public struct MessageCardCorners: OptionSet, Hashable, Sendable {
+    public let rawValue: Int
+
+    public init(rawValue: Int) { self.rawValue = rawValue }
+
+    public static let topLeft = MessageCardCorners(rawValue: 1 << 0)
+    public static let topRight = MessageCardCorners(rawValue: 1 << 1)
+    public static let bottomLeft = MessageCardCorners(rawValue: 1 << 2)
+    public static let bottomRight = MessageCardCorners(rawValue: 1 << 3)
+
+    public static let all: MessageCardCorners = [.topLeft, .topRight, .bottomLeft, .bottomRight]
+    public static let top: MessageCardCorners = [.topLeft, .topRight]
+    public static let left: MessageCardCorners = [.topLeft, .bottomLeft]
+    public static let right: MessageCardCorners = [.topRight, .bottomRight]
 }
 
 public struct MessageCardRectOp: Equatable, Sendable {
@@ -144,6 +167,7 @@ public struct MessageCardRectOp: Equatable, Sendable {
     public let height: Double
     public let radius: Double
     public let color: MessageCardColor
+    public var corners: MessageCardCorners = .all
 }
 
 /// Un trait horizontal — interrompu par un cercle au milieu quand `radius` > 0.
@@ -181,13 +205,16 @@ public struct MessageCardMediaOp: Equatable, Sendable {
     public var fit: MessageCardMediaFit = .cover
     /// La partie de la photo montrée dans le cadre (#18805) — sans effet sur un `contain`.
     public var framing: MessageCardFraming = .centered
+    public var corners: MessageCardCorners = .all
+    /// Faux pour un visuel recadré qu'on ne règle pas : le carré d'une carte de lien (#25964).
+    public var framable = true
 }
 
 public enum MessageCardGlyph: String, Sendable {
-    case play, note
+    case play, note, chain
 }
 
-/// Un pictogramme dessiné (lecture, note) — centré sur (x, y), inscrit dans `size`.
+/// Un pictogramme dessiné (lecture, note, chaîne d'un lien) — centré sur (x, y), inscrit dans `size`.
 public struct MessageCardGlyphOp: Equatable, Sendable {
     public let glyph: MessageCardGlyph
     public let x: Double
@@ -219,10 +246,11 @@ public enum MessageCardOp: Equatable, Sendable {
 
 /// Les PARTIES d'une carte qu'un geste peut désigner sur l'aperçu : l'en-tête,
 /// la citation, la liaison, la réponse, ses médias, la transcription d'un
-/// vocal (#8979) — et le fond, partout ailleurs. Le filigrane n'en est pas
-/// une : il signe toujours la carte.
+/// vocal (#8979), le lien peint à part (`webLink`, #25964 — `link` est la
+/// liaison) — et le fond, partout ailleurs. Le filigrane n'en est pas une : il
+/// signe toujours la carte.
 public enum MessageCardPartID: String, CaseIterable, Sendable {
-    case header, quote, link, reply, media, transcript, background
+    case header, quote, link, reply, media, transcript, webLink, background
 }
 
 /// La zone d'une partie, en pixels de la carte.
@@ -232,6 +260,20 @@ public struct MessageCardRegion: Equatable, Sendable {
     public let y: Double
     public let width: Double
     public let height: Double
+
+    public init(part: MessageCardPartID, x: Double, y: Double, width: Double, height: Double) {
+        self.part = part
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+    }
+}
+
+extension MessageCardRegion {
+    init(part: MessageCardPartID, frame: MessageCardFrame) {
+        self.init(part: part, x: frame.x, y: frame.y, width: frame.width, height: frame.height)
+    }
 }
 
 public struct MessageCardLayout: Equatable, Sendable {

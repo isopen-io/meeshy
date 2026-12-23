@@ -162,10 +162,14 @@ final class ImagerWandPlacementTests: XCTestCase {
         XCTAssertNil(MessageCardMediaLoader.localURL("https://staging.meeshy.me/a.mp4"))
     }
 
-    func test_contentTab_comesFirst_onlyWhenThereIsAChoice() {
-        let offered = MessageCardExportTab.offered(hasMedia: true, languageCount: 1, offersContent: true)
-        XCTAssertEqual(offered.first, .content)
-        XCTAssertFalse(MessageCardExportTab.offered(hasMedia: true, languageCount: 1).contains(.content))
+    func test_composeFacet_opensTheContentSection_onlyWhenThereIsAChoice() {
+        func content(_ facts: ImagerFacts) -> [ImagerFacet] {
+            ImagerSectionOffer.offered(for: facts).first { $0.section == .content }?.facets ?? []
+        }
+        var composed = ImagerFacts()
+        composed.composes = true
+        XCTAssertEqual(content(composed).first, .compose)
+        XCTAssertFalse(content(ImagerFacts()).contains(.compose))
     }
 
     func test_contentChoices_liveInTheTray_neverAboveThePreview() throws {
@@ -173,6 +177,6 @@ final class ImagerWandPlacementTests: XCTestCase {
         XCTAssertFalse(sheet.contains("compositionBar"), "plus aucun contrôle isolé au-dessus de l'aperçu")
         XCTAssertTrue(sheet.contains("contentPanel: contentPanel"))
         let tray = try source("Meeshy/Features/Export/MessageCardExportTray.swift")
-        XCTAssertTrue(tray.contains("case .content:"))
+        XCTAssertTrue(tray.contains("case .compose: contentPanel"))
     }
 }

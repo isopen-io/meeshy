@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { afterAll, describe, expect, test } from 'bun:test';
 
 import { QueryClient } from '@tanstack/react-query';
 
@@ -13,6 +13,9 @@ import { fakeIndexedDb } from '@/lib/share-incoming/idb-double';
 import { bindDeliveredPieces, DELIVERED_DB_NAME, deliveredPieces } from './delivered-pieces';
 import { savePiece } from './save-piece';
 import type { SaveAgainPlace } from './save-again-copy';
+
+const sessionBefore = sessionStore.getState().session;
+afterAll(() => sessionStore.setState({ session: sessionBefore }));
 
 /**
  * CE QU'UN COMPTE A ENREGISTRÉ NE REGARDE QUE LUI (#25951) — sur un navigateur

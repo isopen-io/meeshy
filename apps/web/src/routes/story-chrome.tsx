@@ -2,6 +2,7 @@ import { lazy, Suspense, useLayoutEffect, useRef, useState, type CSSProperties, 
 
 import type { ContentTrackingLink } from '@meeshy/shared/types/post';
 
+import { preloadImager } from '@/components/imager-wand';
 import { CHROME_ACTION_HIT_CLASS } from '@/components/chrome-action';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { GLYPHS } from '@/components/glyphs';
@@ -262,7 +263,10 @@ export function StoryTopBar({
           <ViewerMenu
             label={translate(language, 'feed.post.more_options')}
             probe={{ 'data-story-options': '' }}
-            onOpenChange={onOptionsOpenChange}
+            onOpenChange={(open) => {
+              if (open && onImager !== undefined) preloadImager();
+              onOptionsOpenChange?.(open);
+            }}
             items={[
               {
                 key: 'fullscreen',

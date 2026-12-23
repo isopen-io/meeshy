@@ -66,6 +66,7 @@ const spanOf = (op: CardOp): readonly [number, number] | null => {
     case 'dot':
       return [op.y - op.radius, op.y + op.radius];
     case 'play':
+    case 'chain':
       return [op.y - op.size, op.y + op.size];
   }
 };

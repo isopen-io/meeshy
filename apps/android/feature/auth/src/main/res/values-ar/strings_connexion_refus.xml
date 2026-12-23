@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Refus de connexion qui aident (#25978, #25979) : mêmes phrases que le web (login.error.*) et iOS. -->
-<resources>
-    <string name="login_error_locked">هذا الحساب مقفل مؤقتًا. تواصل مع الدعم.</string>
-    <string name="login_error_locked_until">هذا الحساب مقفل مؤقتًا. أعد المحاولة بعد %1$s.</string>
-    <string name="login_error_password_not_set">لا توجد كلمة مرور لهذا الحساب بعد. احصل على رابط تسجيل الدخول عبر البريد الإلكتروني.</string>
-</resources>

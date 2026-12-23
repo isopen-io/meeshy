@@ -78,6 +78,10 @@ class CardBackdrop(val media: CardMedia, veil: Double = DEFAULT_VEIL) {
         const val MEDIA_ID = "meeshy.backdrop"
         const val DEFAULT_VEIL = 0.55
         const val MAX_VEIL = 0.9
+
+        /** Le voile d'un visuel posé en fond, ou de l'image d'un lien, selon le ton de la palette : il ne se règle pas. */
+        const val DARK_VEIL = 0.6
+        const val LIGHT_VEIL = 0.72
     }
 }
 
@@ -97,5 +101,6 @@ internal fun CardOp.verticalSpan(): ClosedFloatingPointRange<Double>? = when (th
     is CardOp.Separator -> (y - radius - lineWidth)..(y + radius + lineWidth)
     is CardOp.Dot -> (y - radius)..(y + radius)
     is CardOp.Picture -> y..(y + maxOf(0.0, height))
+    is CardOp.Chain -> (y - size)..(y + size)
     is CardOp.Group -> null
 }

@@ -1,6 +1,10 @@
 package me.meeshy.app.chat.export
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.imagine.CardLinkForm
+import me.meeshy.sdk.model.imagine.CardLinkPlace
+import me.meeshy.sdk.model.imagine.CardMediaArrangement
+import me.meeshy.sdk.model.imagine.CardMediaPlace
 import org.junit.Test
 
 class CardFormatTest {
@@ -26,6 +30,8 @@ class CardFormatTest {
             template = CardTemplateId(CardPaletteId.PECHE, CardTypefaceId.PLUME, CardLinkId.FIL),
             showConversationTitle = true, showDate = true, anonymizeQuoted = true, showTimes = true, useHandles = true,
             aspect = CardAspect.PORTRAIT, authorPlacement = CardAuthorPlacement.AFTER, tilt = CardTilt.RIGHT,
+            headerOrientation = CardHeaderOrientation.STACKED, mediaPlace = CardMediaPlace.LEFT, mediaArrangement = CardMediaArrangement.WAVE,
+            linkForm = CardLinkForm.BANNER, linkPlace = CardLinkPlace.ABOVE,
         )
         assertThat(CardFormat.parse(format.serialized)).isEqualTo(format)
     }
@@ -49,6 +55,31 @@ class CardFormatTest {
     }
 
     @Test
+    fun `a format saved before the workshop knew media and links reads with their defaults`() {
+        val parsed = requireNotNull(
+            CardFormat.parse(
+                """{"template":"lagon.futur.filet","showConversationTitle":true,"showAuthors":true,"showDate":false,"anonymizeQuoted":false,"anonymizeReply":false,"aspect":"square"}""",
+            ),
+        )
+        assertThat(parsed.headerOrientation).isEqualTo(CardHeaderOrientation.HORIZONTAL)
+        assertThat(parsed.mediaPlace).isEqualTo(CardMediaPlace.ABOVE)
+        assertThat(parsed.mediaArrangement).isEqualTo(CardMediaArrangement.MOSAIC)
+        assertThat(parsed.linkForm).isEqualTo(CardLinkForm.CARD)
+        assertThat(parsed.linkPlace).isEqualTo(CardLinkPlace.BELOW)
+    }
+
+    @Test
+    fun `the media and link choices use the keys of iOS and the web, and an unknown one falls back`() {
+        val saved = CardFormat.initial.copy(mediaPlace = CardMediaPlace.RIGHT, mediaArrangement = CardMediaArrangement.SINE, linkForm = CardLinkForm.CHIP, linkPlace = CardLinkPlace.ABOVE)
+        listOf(""""mediaLayout":"right"""", """"mediaArrangement":"sine"""", """"linkForm":"chip"""", """"linkPlace":"above"""", """"headerOrientation":"horizontal"""")
+            .forEach { assertThat(saved.serialized).contains(it) }
+
+        val foreign = requireNotNull(CardFormat.parse(saved.serialized.replace("\"right\"", "\"mosaic\"").replace("\"chip\"", "\"poster\"")))
+        assertThat(foreign.mediaPlace).isEqualTo(CardMediaPlace.ABOVE)
+        assertThat(foreign.linkForm).isEqualTo(CardLinkForm.CARD)
+    }
+
+    @Test
     fun `the default format is written to and read from the store`() {
         val store = MemoryStore()
         assertThat(CardFormat.readDefault(store)).isNull()
@@ -59,27 +90,50 @@ class CardFormatTest {
     }
 
     @Test
-    fun `the details tab offers the title only when the conversation has one and anonymity only for a painted name`() {
+    fun `the elements offer the title only when the conversation has one, then the date and the times`() {
         val format = CardFormat.initial
-        assertThat(format.offeredToggles(hasConversationTitle = false, hasQuote = false))
-            .containsExactly(CardToggle.SHOW_AUTHORS, CardToggle.ANONYMIZE_REPLY).inOrder()
-        assertThat(format.offeredToggles(hasConversationTitle = true, hasQuote = true))
-            .containsExactly(
-                CardToggle.SHOW_CONVERSATION_TITLE, CardToggle.SHOW_AUTHORS,
-                CardToggle.ANONYMIZE_QUOTED, CardToggle.ANONYMIZE_REPLY,
-            ).inOrder()
-        assertThat(format.copy(showAuthors = false).offeredToggles(hasConversationTitle = true, hasQuote = true))
-            .containsExactly(CardToggle.SHOW_CONVERSATION_TITLE, CardToggle.SHOW_AUTHORS).inOrder()
+        assertThat(format.elementToggles(hasConversationTitle = false)).containsExactly(CardToggle.SHOW_DATE, CardToggle.SHOW_TIMES).inOrder()
+        assertThat(format.elementToggles(hasConversationTitle = true))
+            .containsExactly(CardToggle.SHOW_CONVERSATION_TITLE, CardToggle.SHOW_DATE, CardToggle.SHOW_TIMES).inOrder()
     }
 
     @Test
-    fun `the frame tab offers date and times, and handles only for painted names with known handles`() {
+    fun `the names offer anonymity only for a painted name, and handles only when they are known`() {
         val format = CardFormat.initial
-        assertThat(format.frameToggles(hasHandles = false)).containsExactly(CardToggle.SHOW_DATE, CardToggle.SHOW_TIMES).inOrder()
-        assertThat(format.frameToggles(hasHandles = true))
-            .containsExactly(CardToggle.SHOW_DATE, CardToggle.SHOW_TIMES, CardToggle.USE_HANDLES).inOrder()
-        assertThat(format.copy(showAuthors = false).frameToggles(hasHandles = true))
-            .containsExactly(CardToggle.SHOW_DATE, CardToggle.SHOW_TIMES).inOrder()
+        assertThat(format.nameToggles(hasQuote = false, hasHandles = false))
+            .containsExactly(CardToggle.SHOW_AUTHORS, CardToggle.ANONYMIZE_REPLY).inOrder()
+        assertThat(format.nameToggles(hasQuote = true, hasHandles = true))
+            .containsExactly(CardToggle.SHOW_AUTHORS, CardToggle.USE_HANDLES, CardToggle.ANONYMIZE_QUOTED, CardToggle.ANONYMIZE_REPLY).inOrder()
+        assertThat(format.copy(showAuthors = false).nameToggles(hasQuote = true, hasHandles = true)).containsExactly(CardToggle.SHOW_AUTHORS)
+    }
+
+    @Test
+    fun `every toggle keeps a place in the workshop`() {
+        val offered = CardFormat.initial.elementToggles(hasConversationTitle = true) + CardFormat.initial.nameToggles(hasQuote = true, hasHandles = true)
+        assertThat(offered).containsExactlyElementsIn(CardToggle.entries)
+    }
+
+    @Test
+    fun `a template whose connector the model does not offer leaves the model`() {
+        val bubbles = CardModels.builtIn.first { it.offeredLinks.size < CardLinkId.entries.size }
+        val dressed = bubbles.applied(CardFormat.initial)
+        val inside = dressed.template.with(link = bubbles.offeredLinks.last())
+        val outside = dressed.template.with(link = CardLinkId.entries.first { it !in bubbles.offeredLinks })
+
+        assertThat(dressed.dressed(inside).model).isEqualTo(bubbles.id)
+        assertThat(dressed.dressed(outside).model).isNull()
+        assertThat(dressed.dressed(outside).template).isEqualTo(outside)
+    }
+
+    @Test
+    fun `a random draw keeps the connector of the chosen model`() {
+        val model = CardModels.builtIn.first { it.offeredLinks.size < CardLinkId.entries.size }
+        val drawn = CardTemplateId(CardPaletteId.CITRON, CardTypefaceId.MACHINE, CardLinkId.entries.first { it != model.link })
+        val shuffled = model.applied(CardFormat.initial).shuffled(drawn)
+
+        assertThat(shuffled.model).isEqualTo(model.id)
+        assertThat(shuffled.template).isEqualTo(drawn.with(link = model.link))
+        assertThat(CardFormat.initial.copy(model = null).shuffled(drawn).template).isEqualTo(drawn)
     }
 
     @Test

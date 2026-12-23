@@ -89,12 +89,18 @@ const mountSheet = async (request: PublicationImageRequest, render: (signal: Abo
 };
 
 describe('PublicationImageSheet — « Imager » une publication dans l’atelier de carte (#16393)', () => {
-  test('une œuvre composée ouvre l’atelier TOUT DE SUITE, en préparation : rien ne part avant son rendu', async () => {
+  test('une œuvre composée ouvre l’atelier TOUT DE SUITE, en préparation : un envoi est retenu et part avec son rendu', async () => {
     const pending = deferred<RenderedSceneFile | null>();
-    const { painted } = await mountSheet(requestOf(SCENE), () => pending.promise);
+    const { painted, delivered } = await mountSheet(requestOf(SCENE), () => pending.promise);
     expect(painted.at(-1)?.reply.text).toBe('Mon réel');
     expect(document.body.textContent).toContain('Chargement des médias');
-    expect(document.querySelector<HTMLButtonElement>('[data-export-save]')?.getAttribute('aria-disabled')).toBe('true');
+    await mounter.click(document.querySelector('[data-export-save]'));
+    await mounter.settle();
+    expect(delivered.length).toBe(0);
+    pending.resolve({ blob: new Blob(['v'], { type: 'video/webm' }), mimeType: 'video/webm' });
+    for (let turn = 0; turn < 6; turn += 1) await mounter.settle();
+    expect(painted.at(-1)?.media?.length).toBe(1);
+    expect(delivered.length).toBe(1);
   });
 
   test('une œuvre composée arrive avec son RENDU comme média de la carte, en tête', async () => {

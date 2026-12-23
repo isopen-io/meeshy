@@ -7,8 +7,8 @@ import type { TemplateUsage } from '@/lib/export/message-card-usage';
 import { translateExportCard, type ExportCardCatalogKey } from '@/lib/i18n-export-card-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 
+import { CONNECTOR_LABEL, TYPEFACE_LABEL, templateLabel } from './thread-export-labels';
 import { CardThumb, type ThumbSource } from './thread-export-thumb';
-import { LINK_LABEL, TYPEFACE_LABEL, templateLabel } from './thread-export-tray';
 
 /**
  * **LA GALERIE DES STYLES** — toutes les cartes, peintes sur le message de
@@ -28,7 +28,7 @@ const TONE_LABEL = { all: 'export.card.tone.all', dark: 'export.card.tone.dark',
 
 export const vocabularyOf = (language: InterfaceLanguage): TemplateVocabulary => ({
   typeface: Object.fromEntries(CARD_TYPEFACE_IDS.map((id) => [id, translateExportCard(language, TYPEFACE_LABEL[id])])) as TemplateVocabulary['typeface'],
-  link: Object.fromEntries(CARD_LINKS.map((id) => [id, translateExportCard(language, LINK_LABEL[id])])) as TemplateVocabulary['link'],
+  link: Object.fromEntries(CARD_LINKS.map((id) => [id, translateExportCard(language, CONNECTOR_LABEL[id])])) as TemplateVocabulary['link'],
   tone: { dark: translateExportCard(language, 'export.card.tone.dark'), light: translateExportCard(language, 'export.card.tone.light') },
 });
 
@@ -100,7 +100,7 @@ export function ExportGallery({
           </button>
         </div>
 
-        <div role="group" aria-label={translateExportCard(language, 'export.card.tab.palette')} className="flex gap-1 rounded-full p-1" style={{ backgroundColor: 'color-mix(in srgb, var(--color-ios-ink) 7%, transparent)' }}>
+        <div role="group" aria-label={translateExportCard(language, 'export.card.facet.palette')} className="flex gap-1 rounded-full p-1" style={{ backgroundColor: 'color-mix(in srgb, var(--color-ios-ink) 7%, transparent)' }}>
           {TONES.map((value) => (
             <button
               key={value ?? 'all'}

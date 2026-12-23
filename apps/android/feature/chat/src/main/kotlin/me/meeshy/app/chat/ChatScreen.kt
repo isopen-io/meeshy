@@ -1,6 +1,7 @@
 package me.meeshy.app.chat
 
 import java.io.File
+import me.meeshy.app.chat.export.LocalLinkPreviews
 import me.meeshy.ui.component.bubble.LocalUploadProgress
 import me.meeshy.sdk.media.MediaUploadSource
 import me.meeshy.sdk.media.MediaIntake
@@ -30,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -216,7 +218,11 @@ fun ChatScreen(
         threadShowsEndToEnd = isEndToEnd,
         sealsSignals = state.endToEndTextOpen,
     )
+    // Async OpenGraph link previews: the store dies with the screen — nothing leaks to the next user.
+    val linkPreviewScope = rememberCoroutineScope()
+    val linkPreviews = remember { LinkPreviewStore(linkPreviewScope) }
     CompositionLocalProvider(
+        LocalLinkPreviews provides linkPreviews,
         LocalBubbleContactCardAccounts provides contactCards,
         LocalUploadProgress provides uploadProgress,
         LocalChatContactCardScope provides contactCards::underConversation,

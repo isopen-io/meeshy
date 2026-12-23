@@ -1,6 +1,7 @@
 package me.meeshy.app.chat
 
 import androidx.activity.compose.BackHandler
+import me.meeshy.app.chat.export.LocalLinkPreviews
 import me.meeshy.sdk.model.media.MediaPresentation
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -125,10 +126,9 @@ internal fun ChatListHost(
     val flatRows = ThreadRowMux.rendering(host.readingMode?.state?.mode) == ThreadRowRendering.Flat
     val threadSettle = remember(listState) { ThreadSettleState(listState) }
     val scope = rememberCoroutineScope()
-    // Async OpenGraph link previews: one screen-scoped store dedupes fetches across bubbles and
-    // dies with the screen (its cache is discarded on logout/leave — nothing leaks to the next
-    // user). Each bubble projects a pure outcome from this collected cache.
-    val linkPreviewStore = remember { LinkPreviewStore(scope) }
+    // One screen-scoped store (see ChatScreen) dedupes fetches across bubbles and the card workshop.
+    // Each bubble projects a pure outcome from this collected cache.
+    val linkPreviewStore = LocalLinkPreviews.current ?: remember { LinkPreviewStore(scope) }
     val audioPlayer = LocalChatVoicePlayback.current
     androidx.compose.runtime.SideEffect {
         audioPlayer?.bind(ChatVoiceThread(state.conversationId, state.conversationTitle.orEmpty(), host.header.avatarUrl, accentColor.voiceHex(), state.messages))
