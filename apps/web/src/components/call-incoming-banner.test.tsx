@@ -148,6 +148,15 @@ describe('ce que la bannière dit et porte', () => {
   });
 });
 
+describe('le micro coupé sur la pastille de la sonnerie rangée (#25889)', () => {
+  test('la bannière rouverte l’affiche coupé et répond muet, sans que le toucher du micro soit nécessaire', () => {
+    mount(ringing({ micMuted: true }));
+    expect(control('microphone').getAttribute('aria-pressed')).toBe('true');
+    act(() => control('answer').click());
+    expect(said[0]?.args[0]).toMatchObject({ micMuted: true });
+  });
+});
+
 describe('répondre depuis la bannière réduit l’appel', () => {
   test('audio ⇒ bandeau', () => {
     mount(ringing());

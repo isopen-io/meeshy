@@ -220,7 +220,7 @@ export default function CallIncomingBanner({ call, screenCovered }: { readonly c
   const language = currentInterfaceLanguage();
   const video = call.media === 'video';
   const [choice, setChoice] = useState<IncomingChoice>({
-    micOn: true,
+    micOn: !call.micMuted,
     cameraOn: video,
   });
   const [tray, setTray] = useState<Tray>(null);

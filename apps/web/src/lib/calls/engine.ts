@@ -895,6 +895,8 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     const call = read();
     if (call === null || !isCallLive(call)) return;
     const muted = !call.micMuted;
+    /* Une sonnerie n'a rejoint personne : couper le micro n'y est qu'un CHOIX, que le décroché applique (#25889). */
+    if (call.phase.kind === 'incoming') return update((current) => ({ ...current, micMuted: muted }));
     for (const track of localStream?.getAudioTracks() ?? []) track.enabled = !muted;
     update((current) => ({ ...current, micMuted: muted }));
     if (call.phase.kind === 'outgoing') session.mutedWhileRinging = muted;

@@ -116,9 +116,11 @@ function PillControls({ call, sharing, language }: { readonly call: ActiveCall; 
       >
         {call.micMuted ? <GlyphSvg glyph={CALL_SCREEN_GLYPHS.microphoneSlash} size={20} /> : <Glyph name="microphone" size={20} />}
       </button>
-      <button type="button" onClick={callActions.collapse} aria-label={translate(language, 'call.bubble.collapse')} className="grid size-11 place-items-center rounded-full" data-call-pill-collapse="">
-        <GlyphSvg glyph={CALL_DEVICES_GLYPHS.arrowDownRight} size={20} />
-      </button>
+      {call.phase.kind === 'incoming' ? null : (
+        <button type="button" onClick={callActions.collapse} aria-label={translate(language, 'call.bubble.collapse')} className="grid size-11 place-items-center rounded-full" data-call-pill-collapse="">
+          <GlyphSvg glyph={CALL_DEVICES_GLYPHS.arrowDownRight} size={20} />
+        </button>
+      )}
       <button type="button" onClick={callActions.hangup} aria-label={translate(language, 'call.hangup')} className="grid size-11 place-items-center rounded-full" style={{ background: HANGUP }}>
         <GlyphSvg glyph={CALL_SCREEN_GLYPHS.phoneDisconnect} size={20} />
       </button>
@@ -126,8 +128,8 @@ function PillControls({ call, sharing, language }: { readonly call: ActiveCall; 
   );
 }
 
-/** Le glissé horizontal replie la capsule en bulle, hors partage (P18.10) ; il n'est jamais le toucher qui rouvre l'appel. */
-function usePillSwipe(sharing: boolean) {
+/** Le glissé horizontal replie la capsule en bulle, hors partage (P18.10) et hors sonnerie (#25889 : aucune bulle ne sonne) ; il n'est jamais le toucher qui rouvre l'appel. */
+function usePillSwipe(stays: boolean) {
   const swipeFrom = useRef<number | null>(null);
   const swiped = useRef(false);
   return {
@@ -138,7 +140,7 @@ function usePillSwipe(sharing: boolean) {
     onPointerUp: (event: PointerEvent<HTMLDivElement>) => {
       const from = swipeFrom.current;
       swipeFrom.current = null;
-      const outcome = from === null ? 'tap' : pillSwipeOutcome({ travelled: event.clientX - from, sharing });
+      const outcome = from === null ? 'tap' : pillSwipeOutcome({ travelled: event.clientX - from, sharing: stays });
       if (outcome === 'tap') return;
       swiped.current = true;
       if (outcome === 'collapse') callActions.collapse();
@@ -163,7 +165,7 @@ export function CallPillBar({ call, away, motion }: { readonly call: ActiveCall;
   const bar = useRef<HTMLDivElement>(null);
   useViewMotion(bar, motion);
   useFormSwap(bar, sharing);
-  const { expand, ...swipe } = usePillSwipe(sharing);
+  const { expand, ...swipe } = usePillSwipe(sharing || call.phase.kind === 'incoming');
   return (
     <div
       ref={bar}
