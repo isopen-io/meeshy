@@ -110,7 +110,7 @@ class KernelKeptShelfTest {
 
         val contents = (vault.kept.open(vault.kept.state.value.entries.single()) as KernelKeptOpening.Opened).content
         assertThat(vault.bytes(contents, contents.message.pieces.single())).isEqualTo(byteArrayOf(4, 5))
-        assertThat(draft.isReleased).isTrue()
+        assertThat(draft.itemKey.isReleased).isTrue()
     }
 
     @Test

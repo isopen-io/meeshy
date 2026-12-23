@@ -44,6 +44,9 @@ public sealed interface KernelKeepOutcome {
     /** Le portillon a refusé ; rien ne reste sur la passerelle, sauf un dépôt non validé qu'elle efface sous 24 h. */
     public data class Refused(val refusal: KernelKeptRefusal) : KernelKeepOutcome
 
+    /** On a renoncé ([KernelKeptShelf.abandon]) : rien n'est gardé, le dépôt est retiré ou expire sous 24 h. */
+    public data object Abandoned : KernelKeepOutcome
+
     /** Le même brouillon peut repartir ; il n'a pas été validé, ou sa validation n'a pas été confirmée. */
     public data class Failed(val problem: KernelProblem) : KernelKeepOutcome
 }

@@ -2,10 +2,15 @@ package me.meeshy.core.kernel.vault
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -83,59 +88,103 @@ public class KernelKeptShelf internal constructor(
     /**
      * Garde [draft]. [recheck] relit le portillon ([me.meeshy.core.kernel.kept.KernelKeptGate]) sur l'état LOCAL juste
      * avant la validation : un message supprimé pendant l'envoi n'est pas gardé, et son dépôt est retiré. Un échec se
-     * rejoue avec le MÊME brouillon ; sinon, [abandon].
+     * rejoue avec le MÊME brouillon ; sinon, [abandon]. Deux gardes du même brouillon n'en font qu'une.
      */
     public suspend fun keep(draft: KernelKeptDraft, progress: (Double) -> Unit = {}, recheck: suspend () -> KernelKeptRefusal?): KernelKeepOutcome =
         vault.working {
             val startedAt = vault.epoch
-            try {
-                check(!draft.isReleased)
-                val token = vault.session()
-                val created = deposit(draft, startedAt, token)
-                if (!created.isCommitted) {
-                    sendParts(draft, created, startedAt, token, progress)
-                    val refusal = recheck()
-                    stillInside(startedAt)
-                    if (refusal != null) {
-                        withdraw(created.id, token)
-                        draft.release()
-                        return@working KernelKeepOutcome.Refused(refusal)
+            draft.turn.withLock {
+                draft.keptId?.let { return@working KernelKeepOutcome.Kept(it) }
+                var token: String? = null
+                try {
+                    val outcome = coroutineScope {
+                        if (!draft.begin(currentCoroutineContext().job)) return@coroutineScope KernelKeepOutcome.Abandoned
+                        send(draft, startedAt, vault.session().also { token = it }, progress, recheck)
                     }
-                    service.commitItem(created.id, token)
+                    draft.end()
+                    outcome
+                } catch (cancelled: CancellationException) {
+                    if (!draft.end()) throw cancelled
+                    withContext(NonCancellable) { withdraw(draft, token) }
+                    currentCoroutineContext().ensureActive()
+                    KernelKeepOutcome.Abandoned
+                } catch (error: Exception) {
+                    if (draft.end()) {
+                        withdraw(draft, token)
+                        KernelKeepOutcome.Abandoned
+                    } else {
+                        KernelKeepOutcome.Failed(failed(error, startedAt))
+                    }
+                } finally {
+                    draft.end()
                 }
-                draft.release()
-                if (vault.epoch == startedAt) {
+            }.also {
+                if (it is KernelKeepOutcome.Kept && vault.epoch == startedAt) {
                     reload()
                     vault.refresh()
                 }
-                KernelKeepOutcome.Kept(created.id)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                KernelKeepOutcome.Failed(failed(error, startedAt))
             }
         }
 
-    /** Renonce à un brouillon dont l'envoi a échoué : sa clé s'efface, son dépôt non validé expire sur la passerelle. */
-    public fun abandon(draft: KernelKeptDraft) {
-        draft.release()
+    /** Dépose, envoie, relit le portillon, valide. Renoncer annule ce travail ; l'appelant retire alors le dépôt. */
+    private suspend fun send(
+        draft: KernelKeptDraft,
+        startedAt: Int,
+        token: String,
+        progress: (Double) -> Unit,
+        recheck: suspend () -> KernelKeptRefusal?,
+    ): KernelKeepOutcome {
+        val created = deposit(draft, startedAt, token)
+        if (!created.isCommitted) {
+            sendParts(draft, created, startedAt, token, progress)
+            val refusal = recheck()
+            stillInside(startedAt)
+            currentCoroutineContext().ensureActive()
+            if (refusal != null) {
+                draft.refuse()
+                withContext(NonCancellable) { withdraw(draft, token) }
+                return KernelKeepOutcome.Refused(refusal)
+            }
+            withContext(NonCancellable) { service.commitItem(created.id, token) }
+        }
+        if (!draft.kept(created.id)) throw CancellationException()
+        return KernelKeepOutcome.Kept(created.id)
     }
 
+    /**
+     * Renonce à [draft], garde en cours comprise : sa clé s'efface et son dépôt se retire, ou expire sous 24 heures si le
+     * Kernel est fermé. Un message DÉJÀ gardé reste : seul [delete] en efface un.
+     */
+    public fun abandon(draft: KernelKeptDraft) {
+        draft.abandon() ?: return
+        val token = vault.ring.session(vault.now())
+        vault.launch { withdraw(draft, token) }
+    }
+
+    /**
+     * Le résumé ET l'enveloppe sous UNE copie privée de la clé, qu'un renoncement ne peut pas effacer en cours de route.
+     * Un dépôt parti va au bout, pour connaître l'élément à retirer si l'on a renoncé entre-temps.
+     */
     private suspend fun deposit(draft: KernelKeptDraft, startedAt: Int, token: String): KernelKeptCreated {
         val remote = keptService ?: throw KernelServiceError.Unavailable
         val sealed = folderKey(startedAt, token).use { key ->
-            withContext(crypto) {
-                KernelKeptDeposit(
-                    clientItemId = draft.clientItemId,
-                    encryptedManifest = KernelCrypto.sealManifestJson(draft.manifestJson, draft.itemKey),
-                    wrappedDek = KernelCrypto.wrapItemKey(draft.itemKey, key, draft.clientItemId),
-                    cipherSize = KernelCrypto.cipherSize(draft.content.size),
-                    partCount = KernelCrypto.partCount(draft.content.size),
-                )
+            (draft.itemKey.copy() ?: throw CancellationException()).use { dek ->
+                withContext(crypto) {
+                    KernelKeptDeposit(
+                        clientItemId = draft.clientItemId,
+                        encryptedManifest = KernelCrypto.sealManifestJson(draft.manifestJson, dek),
+                        wrappedDek = KernelCrypto.wrapItemKey(dek, key, draft.clientItemId),
+                        cipherSize = KernelCrypto.cipherSize(draft.content.size),
+                        partCount = KernelCrypto.partCount(draft.content.size),
+                    )
+                }
             }
         }
         stillInside(startedAt)
-        return remote.createKeptItem(sealed, token)
+        currentCoroutineContext().ensureActive()
+        val created = withContext(NonCancellable) { remote.createKeptItem(sealed, token).also { draft.depositId = it.id } }
+        currentCoroutineContext().ensureActive()
+        return created
     }
 
     /** Les parts se scellent sous la clé que la passerelle TIENT pour cet élément, relue dans l'enveloppe qu'elle rend. */
@@ -155,9 +204,11 @@ public class KernelKeptShelf internal constructor(
     }
 
     /** Un dépôt jamais validé que la passerelle ne retire pas ici, elle le balaie d'elle-même sous 24 heures. */
-    private suspend fun withdraw(itemId: String, token: String) {
+    private suspend fun withdraw(draft: KernelKeptDraft, token: String?) {
+        val itemId = draft.depositId ?: return
         try {
-            service.deleteItem(itemId, token)
+            service.deleteItem(itemId, token ?: return)
+            draft.depositId = null
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
