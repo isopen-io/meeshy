@@ -18,7 +18,9 @@
  *     choix est un radio de 44 de haut, le focus entre dans la feuille,
  *     Échap la ferme SANS réduire l'appel, et le choix est RETENU sur
  *     l'appareil (`meeshy.call.devices.v1`) ;
- *  3. réduire → la pastille ; « Réduire en bulle » → la bulle, qui porte le
+ *  3. réduire une vidéo → la vignette ; forcée contre le bord haut elle
+ *     devient le bandeau, tiré avec force il redevient la vignette, image par
+ *     image (#24161) ; la bulle, qui porte le
  *     portrait de l'autre (il n'envoie pas d'image : jamais ma caméra, P18.3),
  *     son liseré, « nom · état », et trois commandes de 44 ;
  *  4. on revient à la liste, on ouvre une AUTRE conversation : la bulle
@@ -61,6 +63,8 @@ const check = (ok, what) => {
 };
 
 const TAP_FLOOR = 44;
+/* Un geste suit le doigt à l'image : au-delà, l'œil voit le saut. Large pour un navigateur sans affichage sur une machine chargée. */
+const FRAME_BUDGET_MS = 100;
 const DEVICES_KEY = 'meeshy.call.devices.v1';
 const BUBBLE_KEY = 'meeshy.call.bubble.v1';
 const SENT = 'Je t’écris pendant l’appel';
@@ -149,14 +153,11 @@ try {
       const closed = await page.waitForSelector('[data-call-devices]', { state: 'detached', timeout: 3000 }).then(() => true, () => false);
       check(closed && (await page.$('[data-call-screen]')) !== null, `${label} : Échap ferme la feuille sans réduire l'appel`);
 
-      // ------------------------------------------------ 3. pastille puis bulle
+      // ------------------------------------------------ 3. réduire une vidéo rend la vignette (#24161)
       await page.click('[data-call-screen] button[aria-label="Réduire"]');
-      check(await appears(page, '[data-call-pill-bar]'), `${label} : réduire l'appel rend la pastille`);
+      check(await appears(page, '[data-call-bubble]'), `${label} : réduire un appel vidéo rend la vignette, pas le bandeau`);
+      check((await page.$('[data-call-pill-bar]')) === null, `${label} : une seule forme réduite à la fois`);
       check(await swapped(page), `${label} : l'échange se termine — la vue qui repart est démontée, aucun mouvement fini ne court encore`);
-      const pillH = await heights(page, '[data-call-pill-bar] button');
-      check(pillH.every((h) => h >= TAP_FLOOR), `${label} : les commandes de la pastille font au moins ${TAP_FLOOR} (${JSON.stringify(pillH)})`);
-      await page.click('[data-call-pill-collapse]');
-      check(await appears(page, '[data-call-bubble]'), `${label} : « Réduire en bulle » rend la bulle`);
       /* P18.3 (#17756), #24128 (directive porteur du 2026-12-16) : l'appel sonne, l'autre n'envoie aucune image — la
          bulle porte SON portrait et son liseré, MA caméra (allumée) en incrustation seulement, et ni nom ni durée. La
          vidéo de l'autre, quand il en envoie, est le témoin `call-bubble.test.tsx` (« sa caméra allumée : sa vidéo »). */
@@ -168,6 +169,64 @@ try {
       }));
       check(!bubbleShows.video && bubbleShows.inset && bubbleShows.ring && !bubbleShows.caption, `${label} : l'autre n'envoie pas d'image — la bulle porte son portrait et son liseré, ma caméra en incrustation, ni nom ni durée (${JSON.stringify(bubbleShows)})`);
       check((await page.$('[data-call-bubble] [data-call-bubble-control]')) === null, `${label} : #19696 — la bulle ne porte aucun bouton d'appel`);
+
+      // ------------------------------------------------ 3 bis. de la vignette au bandeau et retour, image par image (#24161, #24367)
+      /* Relevé à CHAQUE image pendant les gestes : jamais deux formes réduites visibles, et aucune image tenue plus de `FRAME_BUDGET_MS`. */
+      await page.evaluate(() => {
+        const seen = { both: 0, worst: 0, frames: 0, on: true };
+        let last = performance.now();
+        const visible = (selector) => [...document.querySelectorAll(selector)].some((el) => Number(getComputedStyle(el).opacity) > 0.01);
+        const tick = (now) => {
+          seen.worst = Math.max(seen.worst, now - last);
+          last = now;
+          seen.frames += 1;
+          if (visible('[data-call-bubble]') && visible('[data-call-pill-bar]')) seen.both += 1;
+          if (seen.on) requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+        window.__callForms = seen;
+      });
+      const rect = (selector) => page.$eval(selector, (el) => { const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, top: r.top }; });
+      const from = await rect('[data-call-bubble-body]');
+      const bubbleTop = (await rect('[data-call-bubble]')).top;
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(from.x, from.y - bubbleTop, { steps: 20 });
+      check((await page.$('[data-call-bubble-docking]')) === null, `${label} : amenée contre le bord sans forcer, la vignette reste vignette`);
+      await page.mouse.move(from.x, from.y - bubbleTop - 30, { steps: 10 });
+      const halfway = Number(await page.getAttribute('[data-call-bubble-docking]', 'data-call-bubble-docking').catch(() => 'NaN'));
+      check(halfway > 0 && halfway < 1, `${label} : la poussée forcée fait le morphe sous le doigt (${halfway})`);
+      await page.mouse.move(from.x, from.y - bubbleTop - 90, { steps: 10 });
+      await page.mouse.up();
+      check(await appears(page, '[data-call-pill-bar]'), `${label} : poussée contre le bord haut, la vignette devient le bandeau`);
+      await swapped(page);
+      check((await page.$('[data-call-bubble]')) === null, `${label} : la vignette est partie`);
+      check((await page.$('[data-call-pill-bar] [data-call-peer-image]')) !== null, `${label} : le bandeau montre l'autre à la place d'un point`);
+      const pillH = await heights(page, '[data-call-pill-bar] button');
+      check(pillH.every((h) => h >= TAP_FLOOR), `${label} : les commandes du bandeau font au moins ${TAP_FLOOR} (${JSON.stringify(pillH)})`);
+      await capture(page, `bandeau-${slug}`);
+      const bar = await rect('[data-call-pill-expand]');
+      await page.mouse.move(bar.x, bar.y);
+      await page.mouse.down();
+      await page.mouse.move(bar.x, bar.y + 40, { steps: 8 });
+      await page.waitForTimeout(160);
+      await page.mouse.up();
+      check((await page.$('[data-call-pill-bar]')) !== null && (await page.$('[data-call-bubble]')) === null && (await page.$('[data-call-screen]')) === null, `${label} : un tirage léger se relâche, sans rouvrir l'appel`);
+      await page.mouse.move(bar.x, bar.y);
+      await page.mouse.down();
+      await page.mouse.move(bar.x, bar.y + 260, { steps: 20 });
+      check((await page.$('[data-call-pill-pull]')) !== null, `${label} : tiré, le bandeau prend la forme de la vignette sous le doigt`);
+      await page.mouse.up();
+      check(await appears(page, '[data-call-bubble]'), `${label} : tiré avec force, le bandeau redevient la vignette`);
+      const forms = await page.evaluate(() => { window.__callForms.on = false; return window.__callForms; });
+      check(forms.both === 0, `${label} : aucune image ne montre le bandeau ET la vignette (${forms.both}/${forms.frames})`);
+      check(forms.worst <= FRAME_BUDGET_MS, `${label} : aucune image tenue plus de ${FRAME_BUDGET_MS} ms pendant les gestes (${Math.round(forms.worst)} ms sur ${forms.frames} images)`);
+      /* Le clavier : tout en haut, flèche haut range en bandeau ; « Réduire en bulle » ramène la vignette. */
+      await page.focus('[data-call-bubble-body]');
+      for (let step = 0; step < 3; step += 1) await page.keyboard.press('ArrowUp');
+      check(await appears(page, '[data-call-pill-bar]'), `${label} : au clavier, flèche haut depuis le haut rend le bandeau`);
+      await page.click('[data-call-pill-collapse]');
+      check(await appears(page, '[data-call-bubble]'), `${label} : « Réduire en bulle » rend la bulle`);
 
       // ------------------------------------------------ 4. naviguer et écrire sous la bulle
       await page.goBack();
@@ -233,7 +292,9 @@ try {
           ['haut', 'ArrowUp'],
           ['bas', 'ArrowDown'],
         ]) {
-          for (let step = 0; step < 10; step += 1) await page.keyboard.press(key);
+          /* En haut, on s'arrête AU bord : une flèche de plus rangerait la vignette en bandeau (#24161). */
+          const atTop = () => page.evaluate(() => JSON.parse(localStorage.getItem('meeshy.call.bubble.v1') ?? '{}').fraction === 0);
+          for (let step = 0; step < 10 && !(key === 'ArrowUp' && (await atTop())); step += 1) await page.keyboard.press(key);
           await settle();
           const room = await clearance();
           check(room !== null && room.header >= 0 && room.composer >= 0 && room.inside, `${label} : bulle ${at}, en ${end} — ni sur l'en-tête ni sur le champ d'écriture, entière (${JSON.stringify(room)})`);

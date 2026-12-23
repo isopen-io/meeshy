@@ -37,8 +37,24 @@ describe('citer sa propre ligne masquée', () => {
     expect(await withoutBornMaskedQuotes(world([mask('phantom', HOUR(9))]), READER, quoting)).toEqual(quoting);
   });
 
-  it('masques illisibles : la page se sert, sans aucune citation', async () => {
-    const down = { userMessageDeletion: { findMany: async () => { throw new Error('db'); } } } as never;
+  const down = { userMessageDeletion: { findMany: async () => { throw new Error('db'); } } } as never;
+  const quote = (from: string, of: string | null) => ({ id: `${from}>${of}`, senderId: `p-${from}`, sender: { id: `p-${from}`, userId: from }, replyToId: `q-${from}-${of}`, replyTo: { id: `q-${from}-${of}`, senderId: of && `p-${of}` } });
+
+  it('masques illisibles : seul se tait ce qu’une ligne masquée pourrait être, quelqu’un d’autre qui se cite lui-même', async () => {
+    const page = [quote(AUTHOR, READER), quote(READER, AUTHOR), quote(READER, READER), quote(AUTHOR, AUTHOR), quote(AUTHOR, null)];
+    const served = await withoutBornMaskedQuotes(down, READER, page);
+    expect(served.map(({ replyTo }) => replyTo !== null)).toEqual([true, true, true, false, false]);
+    expect(served.map(({ replyToId }) => replyToId !== null)).toEqual([true, true, true, false, false]);
+  });
+
+  it('masques illisibles, une page qui ne porte que l’identifiant cité (synchro, recherche) : l’auteur cité se relit', async () => {
+    const authors = findManyIn([{ id: 'mine', senderId: `p-${READER}` }, { id: 'phantom', senderId: `p-${AUTHOR}` }]).findMany;
+    const page = ['mine', 'phantom', 'gone'].map((replyToId) => ({ id: `r-${replyToId}`, senderId: `p-${AUTHOR}`, sender: { userId: AUTHOR }, replyToId }));
+    const served = await withoutBornMaskedQuotes({ ...(down as object), message: { findMany: authors } } as never, READER, page);
+    expect(served.map(({ replyToId }) => replyToId)).toEqual(['mine', null, null]);
+  });
+
+  it('masques illisibles, auteurs inconnus : la page se sert, sans ces citations', async () => {
     const plain = { id: 's', replyToId: null, replyTo: null, content: 'Bonjour' };
     expect(await withoutBornMaskedQuotes(down, READER, [...quoting, plain])).toEqual([{ id: 'r', replyToId: null, replyTo: null }, plain]);
   });
@@ -52,6 +68,12 @@ describe('les curseurs exacts', () => {
     userMessageDeletion: { findMany: findManyIn(masked).findMany },
   } as never) as unknown as Record<string, (params: object) => Promise<string | null>>;
   const params = { participantId: 'p-reader', conversationId: CONV, since: null };
+
+  it.each(['_computeExactReadCursorTarget', '_computeExactDeliveredCursorTarget'])('%s avance encore quand les masques sont illisibles, sans franchir ce qu’il n’a pas prouvé', async (target) => {
+    const broken = service([]);
+    (broken as unknown as { prisma: { userMessageDeletion: object } }).prisma.userMessageDeletion = { findMany: async () => { throw new Error('db'); } };
+    expect(await broken[target](params)).toBe('a');
+  });
 
   it.each(['_computeExactReadCursorTarget', '_computeExactDeliveredCursorTarget'])('%s passe une ligne que le lecteur a masquée', async (target) => {
     expect(await service([mask('phantom', BORN_MASKED_AT)])[target](params)).toBe('b');

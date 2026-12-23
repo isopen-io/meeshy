@@ -192,6 +192,9 @@ async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
 
   app.decorate('prisma', {
+    userMessageDeletion: {
+      findMany: jest.fn().mockResolvedValue([]),
+    },
     message: {
       findFirst: jest.fn().mockResolvedValue(mockMessage),
       update: jest.fn().mockResolvedValue({ ...mockMessage, isEdited: true }),
@@ -627,7 +630,9 @@ describe('DELETE /messages/:messageId', () => {
     expect(res.statusCode).toBe(200);
     expect(emitUnread).toHaveBeenCalledWith({
       conversationId: CONV_ID,
+      about: MSG_ID,
       senderId: PART_ID,
+      about: MSG_ID,
     });
 
     (app as any).socketIOHandler.getManager = () => null;

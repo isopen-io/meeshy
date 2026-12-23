@@ -411,8 +411,8 @@ try {
       check((await page.$('[data-call-screen="connected"]')) !== null, `${label} : sans réduire l'appel`);
 
       await page.click('[data-call-screen] button[aria-label="Réduire"]');
-      check(await appears(page, '[data-call-pill-bar]'), `${label} : l'appel se réduit`);
-      await page.click('[data-call-pill-bar] button >> nth=0');
+      check(await appears(page, '[data-call-bubble]'), `${label} : l'appel vidéo se réduit en vignette (#24161)`);
+      await page.click('[data-call-bubble-body]');
       check(await appears(page, '[data-call-screen="connected"]'), `${label} : l'appel revient`);
       check(await openJournal(), `${label} : le journal s'ouvre, l'appel revenu`);
       check(JSON.stringify(await journalEntries()) === JSON.stringify(expected), `${label} : il a gardé tout l'appel, réduit puis rouvert (${JSON.stringify(await journalEntries())})`);

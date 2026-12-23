@@ -353,7 +353,9 @@ describe('registerMessagesAdvancedRoutes', () => {
 
       expect(emitUnread).toHaveBeenCalledWith({
         conversationId: CONV_ID,
+        about: MSG_ID,
         senderId: PART_ID,
+        about: MSG_ID,
       });
     });
 

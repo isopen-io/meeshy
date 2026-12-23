@@ -71,12 +71,11 @@ class CallEdgePillGestureTest {
         up()
     }
 
-    /** Un jet : quelques pas rapprochés et le lâcher sans pause, la vitesse du lâcher est celle des pas. */
+    /** Un jet : des pas de 5 ms (`moveBy` en compte 16 par défaut) et le lâcher sans pause, à la vitesse des pas. */
     private fun TouchInjectionScope.quickFlick(dx: Float) {
         down(center)
         repeat(FLICK_STEPS) {
-            advanceEventTime(5)
-            moveBy(Offset(dx / FLICK_STEPS, 0f))
+            moveBy(Offset(dx / FLICK_STEPS, 0f), delayMillis = FLICK_STEP_MILLIS)
         }
         up()
     }
@@ -109,10 +108,27 @@ class CallEdgePillGestureTest {
     fun `pushed across to the other side, the pill sticks to the leading edge`() {
         show()
 
-        drag(vignette(), -260f, 0f)
+        drag(vignette(), -250f, 0f)
 
         pill().assertExists()
         assertThat(placed.last().trailing).isFalse()
+    }
+
+    @Test
+    fun `carried at a steady pace, the vignette stays under the finger`() {
+        show()
+        val before = vignette().getUnclippedBoundsInRoot()
+        val step = with(rule.density) { 10.dp.toPx() }
+
+        vignette().performTouchInput {
+            down(center)
+            repeat(STEPS) { moveBy(Offset(-step, 0f)) }
+        }
+        rule.waitForIdle()
+
+        val carried = before.left - vignette().getUnclippedBoundsInRoot().left
+        vignette().performTouchInput { up() }
+        assertThat(carried.value).isWithin(12f).of(100f)
     }
 
     @Test
@@ -203,6 +219,7 @@ class CallEdgePillGestureTest {
 
     private companion object {
         const val STEPS = 10
-        const val FLICK_STEPS = 4
+        const val FLICK_STEPS = 6
+        const val FLICK_STEP_MILLIS = 5L
     }
 }

@@ -62,6 +62,18 @@ class KernelScreenLawsTest {
     }
 
     @Test
+    fun `une touche frappée s'allume et lance un anneau qui s'efface, sans anneau quand les animations sont supprimées`() {
+        assertThat(KernelPinPadLook.keyGlow(pressed = true)).isGreaterThan(0.2f)
+        assertThat(KernelPinPadLook.keyGlow(pressed = false)).isEqualTo(0f)
+        assertThat(KernelPinPadLook.haloAlpha(0f)).isGreaterThan(0.5f)
+        assertThat(KernelPinPadLook.haloAlpha(1f)).isEqualTo(0f)
+        assertThat(KernelPinPadLook.haloScale(1f)).isGreaterThan(KernelPinPadLook.haloScale(0f))
+        assertThat(KernelPinPadLook.showsHalo(taps = 0, reduceMotion = false)).isFalse()
+        assertThat(KernelPinPadLook.showsHalo(taps = 1, reduceMotion = false)).isTrue()
+        assertThat(KernelPinPadLook.showsHalo(taps = 1, reduceMotion = true)).isFalse()
+    }
+
+    @Test
     fun `les points pleins grossissent, et ondulent l'un après l'autre seulement pendant la vérification`() {
         assertThat(KernelPinPadLook.dotScale(filled = true)).isEqualTo(1.35f)
         assertThat(KernelPinPadLook.dotScale(filled = false)).isEqualTo(1f)

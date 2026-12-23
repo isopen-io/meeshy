@@ -60,14 +60,7 @@ struct KernelPinPad: View {
         VStack(spacing: 14) {
             header
             if alphanumeric { alphanumericField } else { dots }
-            if let warning {
-                Text(warning)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(MeeshyColors.error)
-                    .multilineTextAlignment(.center)
-                    .accessibilityAddTraits(.isStaticText)
-                    .meeshyPopTransition()
-            }
+            warningLine
             if alphanumeric { submitButton } else { pad }
             if allowsAlphanumeric { typeSwitch }
         }
@@ -81,6 +74,21 @@ struct KernelPinPad: View {
             meeshyWithMotion(.morph, reduceMotion: false) { shake += 1 }
         }
         .disabled(holdsSubmittedCode)
+    }
+
+    /// Sa ligne est réservée avant le refus : les touches ne descendent pas sous le doigt au moment de retaper.
+    private var warningLine: some View {
+        ZStack {
+            Text(verbatim: " ").hidden().accessibilityHidden(true)
+            if let warning {
+                Text(warning)
+                    .foregroundStyle(MeeshyColors.error)
+                    .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isStaticText)
+                    .meeshyPopTransition()
+            }
+        }
+        .font(.footnote.weight(.semibold))
     }
 
     private var typeSwitch: some View {
@@ -155,13 +163,14 @@ struct KernelPinPad: View {
                 if key.isEmpty {
                     Color.clear.frame(width: side, height: side)
                 } else {
-                    Button { tap(key) } label: {
+                    KernelPinKey(accent: KernelPinPadLook.accent(host: hostTint), reduceMotion: reduceMotion, isGlass: key != "⌫") {
+                        tap(key)
+                    } label: {
                         Text(key).font(digit)
                             .lineLimit(1).minimumScaleFactor(0.6)
                             .frame(width: side, height: side)
                             .contentShape(Circle())
                     }
-                    .buttonStyle(KernelPinKeyStyle(reduceMotion: reduceMotion, isGlass: key != "⌫"))
                     .accessibilityLabel(key == "⌫"
                         ? String(localized: "kernel.pin.delete", defaultValue: "Effacer")
                         : key)
@@ -222,6 +231,16 @@ struct KernelPinPad: View {
 nonisolated enum KernelPinPadLook {
     static let pressedKeyScale: CGFloat = 0.86
     static let filledDotScale: CGFloat = 1.35
+    /// Une frappe franche garde la touche enfoncée et allumée ce temps de plus : dans un pavé qui défile, l'appui
+    /// d'un toucher bref ne dure qu'une image ou deux, et le rebond ne se voyait pas.
+    static let tapHold: Duration = .milliseconds(110)
+    /// La lueur d'accent d'une touche enfoncée, sous le chiffre : il reste lisible.
+    static let litOpacity: Double = 0.38
+    /// L'anneau qui s'échappe de la touche frappée : jusqu'où il grandit.
+    static let haloScale: CGFloat = 1.42
+    static let haloOpacity: Double = 0.75
+    /// Ce que l'anneau vit après le relâché : le temps de s'effacer.
+    static let haloLife: Duration = .milliseconds(500)
     /// Le temps de voir le dernier point se remplir avant que le code parte.
     static let lastDotBeat: Duration = .milliseconds(220)
     /// L'onde : un tour par période, chaque point en retard sur le précédent.
@@ -286,23 +305,104 @@ nonisolated enum KernelPinPadLook {
     static func keyMotion(pressed: Bool, reduceMotion: Bool) -> Animation? {
         reduceMotion ? nil : ElasticPressLaw.settle(pressed: pressed)
     }
+
+    /// La touche s'allume à la frappe. C'est un changement d'état, pas un mouvement : « Réduire les animations » le garde.
+    static func keyGlow(pressed: Bool) -> Double { pressed ? litOpacity : 0 }
+
+    /// Un anneau par frappe, jamais sous « Réduire les animations ».
+    static func showsHalo(taps: Int, reduceMotion: Bool) -> Bool { taps > 0 && !reduceMotion }
 }
 
-/// Une touche du pavé, en verre liquide du kit (#25157), s'enfonce sous le doigt et rebondit en le quittant.
-/// La touche d'effacement reste nue, comme sur le verrouillage du système.
-private struct KernelPinKeyStyle: ButtonStyle {
+/// Une touche du pavé, vivante à CHAQUE frappe (#23088) : elle s'enfonce et s'allume à l'accent de l'hôte, un anneau
+/// s'en échappe, puis elle rebondit. La frappe compte autant que l'appui : un toucher bref se voit en entier.
+private struct KernelPinKey<Label: View>: View {
+    let accent: Color
     let reduceMotion: Bool
     let isGlass: Bool
+    let action: () -> Void
+    @ViewBuilder let label: () -> Label
+
+    @State private var taps = 0
+    @State private var isHeld = false
+    /// L'anneau quitte la vue une fois effacé : resté là, invisible, il élargissait la touche pour VoiceOver.
+    @State private var isRinging = false
+    @State private var hold: Task<Void, Never>?
+
+    var body: some View {
+        Button {
+            strike()
+            action()
+        } label: {
+            label()
+        }
+        .buttonStyle(KernelPinKeyStyle(accent: accent, reduceMotion: reduceMotion, isGlass: isGlass, isHeld: isHeld,
+                                       isRinging: isRinging, taps: taps))
+        .onDisappear { hold?.cancel() }
+    }
+
+    private func strike() {
+        hold?.cancel()
+        taps += 1
+        isHeld = true
+        isRinging = true
+        hold = Task { @MainActor in
+            do {
+                try await Task.sleep(for: KernelPinPadLook.tapHold)
+                isHeld = false
+                try await Task.sleep(for: KernelPinPadLook.haloLife)
+                isRinging = false
+            } catch {
+                return
+            }
+        }
+    }
+}
+
+/// Le verre liquide du kit (#25157), la lueur et l'anneau d'une touche. La touche d'effacement n'a pas de verre, comme
+/// sur le verrouillage du système ; elle s'allume et rebondit comme les autres.
+private struct KernelPinKeyStyle: ButtonStyle {
+    let accent: Color
+    let reduceMotion: Bool
+    let isGlass: Bool
+    let isHeld: Bool
+    let isRinging: Bool
+    let taps: Int
 
     func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed || isHeld
         configuration.label
             .background {
+                Circle().fill(accent).opacity(KernelPinPadLook.keyGlow(pressed: pressed))
+            }
+            .background {
                 if isGlass {
-                    Color.clear.meeshyGlass(in: Circle(), tone: .theme, isInteractive: true, isPressed: configuration.isPressed)
+                    Color.clear.meeshyGlass(in: Circle(), tone: .theme, isInteractive: true, isPressed: pressed)
                 }
             }
-            .scaleEffect(KernelPinPadLook.keyScale(pressed: configuration.isPressed, reduceMotion: reduceMotion))
-            .animation(KernelPinPadLook.keyMotion(pressed: configuration.isPressed, reduceMotion: reduceMotion), value: configuration.isPressed)
+            .scaleEffect(KernelPinPadLook.keyScale(pressed: pressed, reduceMotion: reduceMotion))
+            .background {
+                if isRinging, KernelPinPadLook.showsHalo(taps: taps, reduceMotion: reduceMotion) {
+                    KernelKeyHalo(accent: accent).id(taps)
+                }
+            }
+            .animation(KernelPinPadLook.keyMotion(pressed: pressed, reduceMotion: reduceMotion), value: pressed)
+    }
+}
+
+/// L'anneau d'une frappe : il naît au bord de la touche, grandit et s'efface. Une frappe neuve, un anneau neuf.
+private struct KernelKeyHalo: View {
+    let accent: Color
+    @State private var spread = false
+
+    var body: some View {
+        Circle()
+            .strokeBorder(accent, lineWidth: 2.5)
+            .scaleEffect(spread ? KernelPinPadLook.haloScale : 0.9)
+            .opacity(spread ? 0 : KernelPinPadLook.haloOpacity)
+            .meeshyAnimation(MeeshyMotion.animation(.rise, reduce: false), reduced: nil, value: spread)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .onAppear { spread = true }
     }
 }
 

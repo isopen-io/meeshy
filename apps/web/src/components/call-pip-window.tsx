@@ -8,7 +8,7 @@ import { StreamVideo } from '@/components/call-media-elements';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { CALL_SCREEN_GLYPHS } from '@/components/glyphs-call-screen';
 import { callActions } from '@/lib/calls/call-actions';
-import { armAutoPip, browserPipSupport, pipSource, pipOpenStore, registerPipCloser, registerPipOpener, shellPipStore, shouldOfferPip, type AutoPipSession } from '@/lib/calls/call-pip';
+import { armAutoPip, browserPipSupport, pipSource, pipOpenStore, registerPipCloser, registerPipOpener, shellPipStore, shouldArmAutoPip, shouldOfferPip, type AutoPipSession } from '@/lib/calls/call-pip';
 import { peerColor } from '@/lib/calls/call-speaker-color';
 import { callStore, elapsedSeconds, formatCallClock, type ActiveCall } from '@/lib/calls/call-store';
 import { translate } from '@/lib/i18n-catalog';
@@ -149,14 +149,15 @@ function CallPip({ call }: { readonly call: ActiveCall }) {
   const source = pipSource(call);
   const hidden = useRef<HTMLVideoElement | null>(null);
 
+  const armed = shouldArmAutoPip(call, support);
   useEffect(() => {
-    if (!offered) return undefined;
+    if (!armed) return undefined;
     /* `lib.dom` ne connaît pas encore l'action `enterpictureinpicture`
        (Chromium 120+) : la session est vue par la seule méthode qu'on lui
        demande, et un navigateur qui ignore l'action lève — `armAutoPip` l'avale. */
     const session = typeof navigator === 'undefined' || navigator.mediaSession === undefined ? undefined : (navigator.mediaSession as unknown as AutoPipSession);
     return armAutoPip(session, () => void openCallPip());
-  }, [offered]);
+  }, [armed]);
 
   useEffect(() => {
     if (!live) closeCallPip();

@@ -34,6 +34,8 @@ actor FakeOfflineMessageQueue: OfflineMessageQueueing {
         var originalNames: [String?]? = nil
         /// Provenance de chaque fichier, alignée par index (#21179).
         var provenances: [UploadProvenance]? = nil
+        /// Le Bring auquel ces fichiers répondent (#26050).
+        var bringLink: BringLink? = nil
     }
 
     // MARK: - Stubbing
@@ -119,7 +121,8 @@ actor FakeOfflineMessageQueue: OfflineMessageQueueing {
         createdAt: Date?,
         protection: MessageProtectionIntent,
         originalNames: [String?]?,
-        provenances: [UploadProvenance]?
+        provenances: [UploadProvenance]?,
+        bringLink: BringLink?
     ) async throws -> OfflineQueue.EnqueueMediaResult {
         if let delay { try? await Task.sleep(for: delay) }
         if shouldFailNow() { throw errorToThrow }
@@ -130,7 +133,7 @@ actor FakeOfflineMessageQueue: OfflineMessageQueueing {
             copyAttachmentsFromClientMessageId: copyAttachmentsFromClientMessageId,
             sticker: sticker,
             deletesSourceFiles: deletesSourceFiles, createdAt: createdAt,
-            originalNames: originalNames, provenances: provenances))
+            originalNames: originalNames, provenances: provenances, bringLink: bringLink))
         return OfflineQueue.EnqueueMediaResult(
             outboxId: "ofq_fake_\(clientMessageId)",
             localMediaPaths: sourceMediaURLs.indices.map {
