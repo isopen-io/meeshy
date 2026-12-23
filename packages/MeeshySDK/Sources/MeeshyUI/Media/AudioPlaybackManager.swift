@@ -20,6 +20,9 @@ public class AudioPlaybackManager: NSObject, ObservableObject {
     @Published public var currentTime: TimeInterval = 0
     @Published public var duration: TimeInterval = 0
     @Published public var speed: PlaybackSpeed = .x1_0
+    /// Le volume de l'écoute en cours, 0…1 (1 = niveau normal, #25948). Un autre
+    /// vocal repart à 1 : un son baissé une fois ne rend pas muets les suivants.
+    @Published public private(set) var volume: Double = 1
     @Published public var isLoading = false
     /// Le niveau du son JOUÉ, 0…1, lissé (`MeeshyVoiceLevelLaw`) — publié à
     /// chaque tic tant que `meteringEnabled` (#21889, onde vive du talkie).
@@ -332,6 +335,7 @@ public class AudioPlaybackManager: NSObject, ObservableObject {
             ready.delegate = self
             ready.isMeteringEnabled = meteringEnabled
             ready.rate = Float(speed.rawValue)
+            ready.volume = Float(volume)
             duration = ready.duration
             applyResumePositionIfAvailable()
             ready.play()
@@ -351,6 +355,7 @@ public class AudioPlaybackManager: NSObject, ObservableObject {
         // remettre.
         if isLoading { isLoading = false }
         if loadFailed { loadFailed = false }
+        if volume != 1 { volume = 1 }
         timer?.invalidate()
         timer = nil
         if isPlaying { isPlaying = false }
@@ -470,6 +475,11 @@ public class AudioPlaybackManager: NSObject, ObservableObject {
     public func setSpeed(_ newSpeed: PlaybackSpeed) {
         speed = newSpeed
         player?.rate = Float(speed.rawValue)
+    }
+
+    public func setVolume(_ newVolume: Double) {
+        volume = min(max(newVolume, 0), 1)
+        player?.volume = Float(volume)
     }
 
     public func cycleSpeed() {

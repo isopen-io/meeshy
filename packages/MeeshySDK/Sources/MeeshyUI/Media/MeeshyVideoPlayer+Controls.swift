@@ -68,7 +68,7 @@ internal struct _InlineOverlayControls: View {
         // Signale le scrub en cours à l'hôte (voir MediaScrubbingPreferenceKey) :
         // le conteneur de swipe de la bulle désengage reply/forward tant que le
         // doigt manipule la seek bar.
-        .preference(key: MediaScrubbingPreferenceKey.self, value: isSeeking)
+        .transformPreference(MediaScrubbingPreferenceKey.self) { $0 = $0 || isSeeking }
     }
 
     // MARK: - Scrim
@@ -264,6 +264,7 @@ internal struct _InlineOverlayControls: View {
         .accessibilityLabel(manager.isPlaying
             ? String(localized: "media.video.pause", defaultValue: "Pause", bundle: .module)
             : String(localized: "media.video.play", defaultValue: "Lire la vidéo", bundle: .module))
+        .playbackHoldAdjust(manager.playbackAdjustment, onTap: { manager.togglePlayPause() })
         .mediaPlayControlAnchor(attachmentId: attachmentId)
     }
 
