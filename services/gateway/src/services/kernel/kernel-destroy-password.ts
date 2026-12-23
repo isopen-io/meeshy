@@ -25,6 +25,8 @@ export type KernelDestroyRefusal = {
   readonly error: string;
   /** Secondes avant le prochain essai (429). */
   readonly retryAfter?: number;
+  /** Ce mot de passe faux était le dernier essai de la fenêtre : à journaliser, une seule fois. */
+  readonly attemptsExhausted?: boolean;
 };
 
 export type KernelDestroyAccount = { readonly password: string | null };
@@ -54,7 +56,7 @@ export async function kernelDestroyRefusal(
     return { status: 429, code: 'RATE_LIMIT_EXCEEDED', error: 'Too many password attempts', retryAfter: Math.max(1, place.retryAfter) };
   }
   if (!(await verifyPassword(password, account.password))) {
-    return { status: 400, code: 'INVALID_PASSWORD', error: 'Invalid password' };
+    return { status: 400, code: 'INVALID_PASSWORD', error: 'Invalid password', attemptsExhausted: place?.remaining === 0 };
   }
   await attempts.refund(userId);
   return null;
