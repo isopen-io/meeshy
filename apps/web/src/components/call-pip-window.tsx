@@ -8,9 +8,11 @@ import { StreamVideo } from '@/components/call-media-elements';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { CALL_SCREEN_GLYPHS } from '@/components/glyphs-call-screen';
 import { callActions } from '@/lib/calls/call-actions';
+import { bindCallSystemControls, callSystemActions, reflectCallDevices, type CallMediaSessionPort, type CallSystemAction } from '@/lib/calls/call-media-session';
 import { armAutoPip, browserPipSupport, pipSource, pipOpenStore, registerPipCloser, registerPipOpener, shellPipStore, shouldArmAutoPip, shouldOfferPip, type AutoPipSession } from '@/lib/calls/call-pip';
 import { peerColor } from '@/lib/calls/call-speaker-color';
 import { callStore, elapsedSeconds, formatCallClock, type ActiveCall } from '@/lib/calls/call-store';
+import { selfCameraShown } from '@/lib/calls/call-view';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { initialsOf } from '@/lib/view/conversation';
@@ -27,6 +29,9 @@ import { initialsOf } from '@/lib/view/conversation';
  * Dans la coque Android, c'est l'activité entière qui flotte (#8144) : la
  * page couvre alors l'écran d'appel de l'image et du nom, sans boutons — une
  * fenêtre PiP d'Android ne transmet aucun toucher à la page.
+ *
+ * La vidéo seule n'a pas non plus de boutons à nous : les commandes d'appel de
+ * Media Session (`call-media-session.ts`, #26111) les lui donnent.
  */
 
 type DocumentPip = { readonly requestWindow: (options: { readonly width: number; readonly height: number }) => Promise<Window>; readonly window: Window | null };
@@ -135,6 +140,29 @@ function CallPipView({ call }: { readonly call: ActiveCall }) {
   );
 }
 
+const mediaSessionPort = (): CallMediaSessionPort | undefined =>
+  typeof navigator === 'undefined' || navigator.mediaSession === undefined ? undefined : (navigator.mediaSession as unknown as CallMediaSessionPort);
+
+/* Les MÊMES actions que la barre, lues au geste. */
+const SYSTEM_HANDLERS: Readonly<Record<CallSystemAction, () => void>> = {
+  hangup: () => callActions.hangup(),
+  togglemicrophone: () => callActions.toggleMic(),
+  togglecamera: () => callActions.toggleCamera(),
+};
+
+/** Raccrocher, micro et caméra depuis le système et l'image dans l'image (#26111), le temps de l'appel actif. */
+function useCallSystemControls(call: ActiveCall): void {
+  const offered = callSystemActions(call).join(' ');
+  useEffect(() => bindCallSystemControls(mediaSessionPort(), offered === '' ? [] : (offered.split(' ') as CallSystemAction[]), SYSTEM_HANDLERS), [offered]);
+  const active = offered !== '';
+  const micActive = active && !call.micMuted;
+  const cameraActive = active && selfCameraShown(call);
+  useEffect(() => {
+    reflectCallDevices(mediaSessionPort(), { micActive, cameraActive });
+  }, [micActive, cameraActive]);
+  useEffect(() => () => reflectCallDevices(mediaSessionPort(), { micActive: false, cameraActive: false }), []);
+}
+
 /**
  * Monté par la couche d'appel tant qu'un appel existe : le portail vers la
  * fenêtre PiP, la `<video>` que la PiP simple emprunte, et la bascule
@@ -148,6 +176,7 @@ function CallPip({ call }: { readonly call: ActiveCall }) {
   const live = call.phase.kind !== 'ended';
   const source = pipSource(call);
   const hidden = useRef<HTMLVideoElement | null>(null);
+  useCallSystemControls(call);
 
   const armed = shouldArmAutoPip(call, support);
   useEffect(() => {
@@ -155,8 +184,7 @@ function CallPip({ call }: { readonly call: ActiveCall }) {
     /* `lib.dom` ne connaît pas encore l'action `enterpictureinpicture`
        (Chromium 120+) : la session est vue par la seule méthode qu'on lui
        demande, et un navigateur qui ignore l'action lève — `armAutoPip` l'avale. */
-    const session = typeof navigator === 'undefined' || navigator.mediaSession === undefined ? undefined : (navigator.mediaSession as unknown as AutoPipSession);
-    return armAutoPip(session, () => void openCallPip());
+    return armAutoPip(mediaSessionPort() as AutoPipSession | undefined, () => void openCallPip());
   }, [armed]);
 
   useEffect(() => {
