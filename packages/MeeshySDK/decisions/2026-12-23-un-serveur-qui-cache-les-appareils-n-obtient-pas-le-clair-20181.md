@@ -1,13 +1,13 @@
-# 2026-12-23 : Un serveur qui cache les appareils d'un contact n'obtient pas le clair (#20181, #26121, #26120)
+## 2026-12-23 : Un serveur qui cache les appareils d'un contact n'obtient pas le clair (#20181, #26121, #26120)
 
 **Statut** : accepté. Décision du porteur sur #20181 : « Resserrer ».
 
-## Modèle de menace
+### Modèle de menace
 
 Serveur compromis ACTIF : il choisit ce que l'annuaire liste, et il peut faire vider le coffre d'un appareil
 (`E2EE_DEVICE_NOT_BOUND`, puis `E2EE_IDENTITY_REVOKED`, puis `reset()`).
 
-## Décision
+### Décision
 
 1. **« Déjà connu » ferme la redirection automatique.** Un contact est connu si l'annuaire liste un appareil, si le
    coffre tient une session ou une identité, ou si le registre durable le retient. L'envoi est alors refusé
@@ -21,7 +21,7 @@ Serveur compromis ACTIF : il choisit ce que l'annuaire liste, et il peut faire v
 4. **La story à laquelle on répond voyage dans `E2EEContent.storyReplyTo`**, plus en clair. `SendMessageRequest.libsignal`
    n'accepte plus de cible de story. Champ additif, `v` reste 1 : un ancien lecteur l'ignore et lit le `text`.
 
-## Conséquences
+### Conséquences
 
 - Un contact qui a réellement retiré tous ses appareils ne reçoit plus de repli silencieux : l'auteur choisit.
 - Le serveur ne sert plus l'aperçu de la story citée (`postReplyTo`) sur un message chiffré : la citation s'ouvre par son
