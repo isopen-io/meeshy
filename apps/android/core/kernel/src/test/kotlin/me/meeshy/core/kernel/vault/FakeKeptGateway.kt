@@ -31,8 +31,10 @@ internal class FakeKeptGateway(val base: FakeGateway = FakeGateway(), private va
     /** Le retrait n'atteint pas la passerelle. */
     var failDeletes = 0
 
-    /** La passerelle refuse le retrait : session révoquée. */
+    /** La passerelle répond [refusal] au retrait, sans l'exécuter. */
     var refuseDeletes = 0
+    var refusal: KernelServiceError = KernelServiceError.SessionRequired
+    var onDelete: suspend () -> Unit = {}
 
     /** Le retrait est fait, sa réponse se perd. */
     var loseDeleteAnswers = 0
@@ -99,9 +101,10 @@ internal class FakeKeptGateway(val base: FakeGateway = FakeGateway(), private va
     }
 
     override suspend fun deleteItem(itemId: String, session: String) {
+        onDelete()
         if (refuseDeletes > 0) {
             refuseDeletes -= 1
-            throw KernelServiceError.SessionRequired
+            throw refusal
         }
         if (failDeletes > 0) {
             failDeletes -= 1

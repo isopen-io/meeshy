@@ -155,6 +155,7 @@ public class KernelKeptShelf internal constructor(
      * l'a dit validé et qu'aucun retrait n'a pu l'atteindre. Dans tout autre cas, on ne sait pas.
      */
     private suspend fun renounced(draft: KernelKeptDraft, token: String?): KernelKeepOutcome {
+        draft.keptId?.let { return KernelKeepOutcome.Kept(it) }
         val id = draft.depositId
         if (withdraw(draft, token) || id == null) return KernelKeepOutcome.Abandoned
         if (!draft.isValidated || draft.isWithdrawalUnsure) return known(draft)

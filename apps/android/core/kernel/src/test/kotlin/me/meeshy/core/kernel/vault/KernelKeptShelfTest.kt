@@ -21,6 +21,7 @@ import me.meeshy.core.kernel.kept.KernelKeptRefusal
 import me.meeshy.core.kernel.kept.keptMessage
 import me.meeshy.core.kernel.kept.keptPiece
 import me.meeshy.core.kernel.service.KernelCategory
+import me.meeshy.core.kernel.service.KernelServiceError
 import me.meeshy.core.kernel.service.KernelStatus
 import org.junit.Test
 
@@ -508,6 +509,50 @@ class KernelKeptShelfTest {
 
         assertThat(draft.mayBeKept).isFalse()
         assertThat(draft.isWithdrawalUnsure).isFalse()
+    }
+
+    @Test
+    fun `renoncer encore pendant le retrait rend la meme issue`() = runTest {
+        val gateway = FakeKeptGateway()
+        val vault = opened(gateway)
+        val draft = draft()
+        var again: Deferred<KernelKeepOutcome>? = null
+        gateway.onCommit = { vault.kept.abandon(draft) }
+        gateway.onDelete = { again = again ?: vault.kept.abandon(draft) }
+        gateway.refuseDeletes = 1
+
+        assertThat(vault.keep(draft)).isEqualTo(KernelKeepOutcome.Kept("k0"))
+        assertThat(again?.await()).isEqualTo(KernelKeepOutcome.Kept("k0"))
+        assertThat(gateway.rows).hasSize(1)
+    }
+
+    @Test
+    fun `seule une session refusee prouve que le message est reste`() = runTest {
+        val outcomes = mapOf(
+            KernelServiceError.SessionRequired to KernelKeepOutcome.Kept("k0"),
+            KernelServiceError.AccountSessionExpired to KernelKeepOutcome.Kept("k0"),
+            KernelServiceError.Server(500) to KernelKeepOutcome.Unconfirmed,
+            KernelServiceError.Unavailable to KernelKeepOutcome.Unconfirmed,
+        )
+        for ((refusal, outcome) in outcomes) {
+            val gateway = FakeKeptGateway()
+            val vault = opened(gateway)
+            val draft = draft()
+            gateway.onCommit = { vault.kept.abandon(draft) }
+            gateway.refuseDeletes = 1
+            gateway.refusal = refusal
+
+            assertThat(vault.keep(draft)).isEqualTo(outcome)
+        }
+    }
+
+    @Test
+    fun `un element dit valide et non retire est peut-etre garde`() {
+        val draft = draft()
+        draft.depositId = "k0"
+        draft.isValidated = true
+
+        assertThat(draft.mayBeKept).isTrue()
     }
 
     @Test
