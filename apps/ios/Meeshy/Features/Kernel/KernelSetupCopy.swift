@@ -14,33 +14,20 @@ enum KernelSetupCopy {
     static var welcomeBody: String { String(localized: "kernel.setup.welcome.body", defaultValue: "Garde tes images, vidéos, documents et musiques sans les publier.") }
     static var kindTitle: String { String(localized: "kernel.setup.kind.title", defaultValue: "Quel type de code ?") }
     static var alphanumeric: String { String(localized: "kernel.setup.kind.alphanumeric", defaultValue: "Code alphanumérique") }
-    static var alphanumericDetail: String { String(localized: "kernel.setup.kind.alphanumeric.detail", defaultValue: "Lettres et chiffres, 8 caractères ou plus.") }
+    static var alphanumericDetail: String { String(localized: "kernel.setup.kind.alphanumeric.detail", defaultValue: "Bien plus difficile à trouver.") }
     static var digits: String { String(localized: "kernel.setup.kind.digits", defaultValue: "Code à 6 chiffres") }
-    static var digitsDetail: String { String(localized: "kernel.setup.kind.digits.detail", defaultValue: "Plus rapide à taper, moins robuste.") }
+    static var digitsDetail: String { String(localized: "kernel.setup.kind.digits.detail", defaultValue: "Plus rapide à taper, plus facile à trouver.") }
     static var kindSentence: String { String(localized: "kernel.setup.kind.sentence", defaultValue: "Tu pourras en changer plus tard.") }
 
     static func kindName(_ kind: KernelCodeKind) -> String { kind == .alphanumeric ? alphanumeric : digits }
 
     static func kindDetail(_ kind: KernelCodeKind) -> String { kind == .alphanumeric ? alphanumericDetail : digitsDetail }
 
-    /// Sous le nombre compté : un minimum pour l'alphanumérique (il peut être plus long), un plafond pour les chiffres.
-    static func kindCombinations(_ kind: KernelCodeKind) -> String {
-        kind == .alphanumeric
-            ? String(localized: "kernel.setup.kind.combinations.min", defaultValue: "codes possibles, au minimum")
-            : String(localized: "kernel.setup.kind.combinations.max", defaultValue: "codes possibles, au maximum")
-    }
-
-    static func kindSpeed(_ kind: KernelCodeKind) -> String {
-        kind == .alphanumeric
-            ? String(localized: "kernel.setup.kind.speed.keyboard", defaultValue: "\(kind.minimumLength) touches au moins, au clavier")
-            : String(localized: "kernel.setup.kind.speed.pad", defaultValue: "\(kind.minimumLength) touches, sur un pavé de chiffres")
-    }
-
     /// La carte entière, lue d'un bloc par VoiceOver.
     static func kindSpoken(_ kind: KernelCodeKind) -> String {
         [kindName(kind), kind == .alphanumeric ? recommended : nil, kindDetail(kind),
-         "\(kind.announcedCombinations.formatted()) \(kindCombinations(kind))",
-         "\(strength), \(strengthLabel(kind.sampleStrength))", kindSpeed(kind)]
+         kind == .alphanumeric ? ruleLength : nil,
+         "\(strength), \(strengthLabel(kind.sampleStrength))"]
             .compactMap { $0 }.joined(separator: ". ")
     }
 

@@ -10,11 +10,14 @@ struct KernelSetupPage<Visual: View, Content: View>: View {
     let fillsHeight: Bool
     let primary: String?
     let isPending: Bool
+    /// Rien à valider encore, et l'écran le montre déjà : le bouton se grise sans motif. Sinon, `disabledReason` le dit.
+    let isBlocked: Bool
     let disabledReason: String?
     let onPrimary: () -> Void
     let secondary: String?
     let onSecondary: (() -> Void)?
     let visualShare: CGFloat
+    let visualFloor: CGFloat
     let visual: Visual
     let content: (CGFloat) -> Content
 
@@ -22,18 +25,20 @@ struct KernelSetupPage<Visual: View, Content: View>: View {
     @Environment(\.colorScheme) private var scheme
 
     init(heading: String? = nil, sentence: String? = nil, fillsHeight: Bool = false, primary: String? = nil, isPending: Bool = false,
-         disabledReason: String? = nil, onPrimary: @escaping () -> Void = {}, secondary: String? = nil, onSecondary: (() -> Void)? = nil,
-         visualShare: CGFloat = 0.19, @ViewBuilder visual: () -> Visual, @ViewBuilder content: @escaping (CGFloat) -> Content) {
+         isBlocked: Bool = false, disabledReason: String? = nil, onPrimary: @escaping () -> Void = {}, secondary: String? = nil, onSecondary: (() -> Void)? = nil,
+         visualShare: CGFloat = 0.19, visualFloor: CGFloat = 440, @ViewBuilder visual: () -> Visual, @ViewBuilder content: @escaping (CGFloat) -> Content) {
         self.heading = heading
         self.sentence = sentence
         self.fillsHeight = fillsHeight
         self.primary = primary
         self.isPending = isPending
+        self.isBlocked = isBlocked
         self.disabledReason = disabledReason
         self.onPrimary = onPrimary
         self.secondary = secondary
         self.onSecondary = onSecondary
         self.visualShare = visualShare
+        self.visualFloor = visualFloor
         self.visual = visual()
         self.content = content
     }
@@ -52,6 +57,7 @@ struct KernelSetupPage<Visual: View, Content: View>: View {
             }
             if let primary {
                 MeeshyButton(primary, width: .fill, isPending: isPending, disabledReason: disabledReason, action: onPrimary)
+                    .disabled(isBlocked || disabledReason != nil)
                     .padding(.horizontal, MeeshySpacing.lg)
             }
             if let secondary, let onSecondary {
@@ -75,9 +81,9 @@ struct KernelSetupPage<Visual: View, Content: View>: View {
         }
     }
 
-    /// Le visuel cède sa place au champ et à sa règle : panneau bas, clavier levé, très grand texte.
+    /// Le visuel cède sa place à ce qui se décide sous `visualFloor` : petit iPhone, panneau bas, clavier levé, très grand texte.
     private func showsVisual(in height: CGFloat) -> Bool {
-        Visual.self != EmptyView.self && height >= 440 && !typeSize.isAccessibilitySize
+        Visual.self != EmptyView.self && height >= visualFloor && !typeSize.isAccessibilitySize
     }
 
     private var titles: some View {
@@ -102,10 +108,10 @@ struct KernelSetupPage<Visual: View, Content: View>: View {
 
 extension KernelSetupPage where Visual == EmptyView {
     init(heading: String? = nil, sentence: String? = nil, fillsHeight: Bool = false, primary: String? = nil, isPending: Bool = false,
-         disabledReason: String? = nil, onPrimary: @escaping () -> Void = {}, secondary: String? = nil, onSecondary: (() -> Void)? = nil,
+         isBlocked: Bool = false, disabledReason: String? = nil, onPrimary: @escaping () -> Void = {}, secondary: String? = nil, onSecondary: (() -> Void)? = nil,
          @ViewBuilder content: @escaping (CGFloat) -> Content) {
-        self.init(heading: heading, sentence: sentence, fillsHeight: fillsHeight, primary: primary, isPending: isPending, disabledReason: disabledReason,
-                  onPrimary: onPrimary, secondary: secondary, onSecondary: onSecondary, visual: { EmptyView() }, content: content)
+        self.init(heading: heading, sentence: sentence, fillsHeight: fillsHeight, primary: primary, isPending: isPending,
+                  isBlocked: isBlocked, disabledReason: disabledReason, onPrimary: onPrimary, secondary: secondary, onSecondary: onSecondary, visual: { EmptyView() }, content: content)
     }
 }
 

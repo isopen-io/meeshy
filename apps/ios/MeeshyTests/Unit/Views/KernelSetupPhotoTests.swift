@@ -28,14 +28,15 @@ final class KernelSetupPhotoTests: XCTestCase {
         theme.mode = style == .dark ? .dark : .light
         defer { theme.mode = before }
         let window = UIWindow(windowScene: scene)
-        // Un panneau vit en bas de l'écran : aucune barre d'état au-dessus de lui.
-        let isPanel = size.height < Self.small.height
-        window.frame = CGRect(origin: CGPoint(x: 0, y: isPanel ? scene.screen.bounds.height - size.height : 0), size: size)
+        // Le simulateur a une encoche. Un panneau n'a rien au-dessus de lui ; un petit iPhone, 20 points de barre d'état.
+        let topInset: CGFloat? = size.height < Self.small.height ? MeeshySpacing.sm : (size == Self.small ? 20 : nil)
+        window.frame = CGRect(origin: .zero, size: size)
         window.overrideUserInterfaceStyle = style
         let host = UIHostingController(rootView: content
-            .padding(.top, isPanel ? MeeshySpacing.sm : 0)
+            .padding(.top, topInset ?? 0)
             .background(MeeshyColors.backgroundPrimary(isDark: style == .dark))
             .environment(\.scenePhase, .active))
+        if topInset != nil, #available(iOS 16.4, *) { host.safeAreaRegions = [] }
         host.view.frame = window.bounds
         window.rootViewController = host
         window.isHidden = false
