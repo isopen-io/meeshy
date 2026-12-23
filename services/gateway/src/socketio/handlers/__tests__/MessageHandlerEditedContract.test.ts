@@ -558,6 +558,47 @@ describe('message:edited — le transport socket respecte le PLANCHER D\'HISTORI
       expect(queued.resolvePayloadForReader(other, 'p-other-reader')).toMatchObject({ content: 'SECRET APRÈS ÉDITION' });
     });
 
+    it('#26098 — la citation voyage avec l’édition, vidée pour qui le cité est échu, en direct comme dans la file', async () => {
+      const enqueue = citer({ dead: 'peer-user' });
+      (deps.prisma.message.findUnique as jest.Mock<any>).mockImplementation(async (args: any) => args?.where?.id === QUOTED_ID
+        ? { id: QUOTED_ID, conversationId: VALID_CONV_ID, senderId: 'p-other', content: 'le texte cité', createdAt: CREATED_AT, sender: { id: 'p-other', displayName: 'Bob' }, attachments: [] }
+        : { createdAt: CREATED_AT });
+
+      await editer();
+
+      const expected = { replyToId: QUOTED_ID, replyTo: { id: QUOTED_ID, content: 'le texte cité', sender: { displayName: 'Bob' } } };
+      expect(editedFor(USER_ID)[0]).toMatchObject(expected);
+      const { resolvePayloadForReader } = enqueue.mock.calls[0]![0];
+      expect(resolvePayloadForReader(USER_ID, PARTICIPANT_ID)).toMatchObject(expected);
+      for (const served of [editedFor('peer-user')[0], resolvePayloadForReader('peer-user', 'p-peer')]) {
+        expect(served).toMatchObject({ content: '', replyTo: { id: QUOTED_ID, content: '', deletedAt: DIED_AT } });
+        expect(JSON.stringify(served)).not.toContain('le texte cité');
+      }
+    });
+
+    it('#26098 — une pièce citée scellée au repos part signée pour chacun, et la file scelle sa charge', async () => {
+      process.env.ATTACHMENT_URL_SIGNING_KEY = Buffer.alloc(32, 9).toString('base64');
+      try {
+        const enqueue = citer({});
+        const file = '2026/11/6987351d1bfc89fdaac7aa3a/49a295770bef21e4920ffe72eb50da35.webp';
+        (deps.prisma.message.findUnique as jest.Mock<any>).mockImplementation(async (args: any) => args?.where?.id === QUOTED_ID
+          ? { id: QUOTED_ID, conversationId: VALID_CONV_ID, senderId: 'p-other', content: 'ouvert', encryptionMode: 'server', isEncrypted: false, createdAt: CREATED_AT, attachments: [{ id: 'a1b2c3d4e5f6a1b2c3d4e5aa', mimeType: 'image/webp', fileUrl: file, thumbnailUrl: null }] }
+          : { createdAt: CREATED_AT });
+
+        await editer();
+
+        const { resolvePayloadForReader, atRest } = enqueue.mock.calls[0]![0];
+        const live = [USER_ID, 'peer-user'].map((key) => editedFor(key));
+        expect(live.map((sent) => sent.length)).toEqual([1, 1]);
+        const urls = [...live.map(([served]) => served), resolvePayloadForReader('peer-user', 'p-peer')].map((served: any) => served.replyTo.attachments[0].fileUrl);
+        for (const url of urls) expect(url).toMatch(/^\/api\/v1\/attachments\/signed\//);
+        expect(urls[0]).not.toBe(urls[1]);
+        expect(atRest).toBe(true);
+      } finally {
+        delete process.env.ATTACHMENT_URL_SIGNING_KEY;
+      }
+    });
+
     it('masqué à un pair : l’édition lui part sans l’identifiant de la ligne masquée', async () => {
       const enqueue = citer({ masked: 'peer-user' });
 

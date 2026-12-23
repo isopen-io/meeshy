@@ -75,7 +75,8 @@ import { resolvePeerBroadcastSplit } from '../peerBroadcastSplit.js';
 import { safeBroadcast } from '../serverEmit';
 import { emitMessageNewBestEffort, messageNewLiveAudience } from '../messageNewEmission';
 import { emitMessageNewByLanguage } from '../messageNewByLanguage';
-import { readerSignedPlanBestEffort, readerSignedPlanForMessageIdBestEffort } from '../readerSignedDelivery';
+import { readerSignedPlanBestEffort } from '../readerSignedDelivery';
+import { loadEditedQuote, planEditedDelivery, withEditedQuote } from '../editedQuote';
 import { messageReadership, blockedReaderKeys, emitEditedToReaders } from '../editedAudience';
 import { commonQuoteVariant, loadSealedQuoteAudience, sealedForEveryone, sealedQuoteReaders, sealedQuoteVariant } from '../quotedEphemeralAudience';
 import { buildMessageAckData, buildMessageFailureAck, messageRateLimitRefusal, messageRefusalEvent, stripClientMessageId, type MessageAckSource } from '../utils/message-ack-shaping.js';
@@ -935,29 +936,33 @@ export class MessageHandler {
       // payload l'effacement que l'unité vient d'empêcher en base : les clients
       // écrasent leur message caché avec `{ ...cached, ...editedPayload }`, et
       // un `[]` venu d'une panne transitoire effacerait un surlignage vivant.
-      const editedPayload = {
+      // #7028 — sérialisé DIRECTEMENT (type Prisma exact du `select`
+      // ci-dessus), jamais via `serializeMessageAttachmentsForSocket`, dont
+      // le paramètre `unknown` érode vers `any` et rendrait un
+      // `attachmentMediaSelect` nu invisible (TS2345). Le cliquet de type
+      // est ici la seule garde — ce chemin ne passe par aucune source qui le
+      // pose en amont, contrairement à `_buildMessagePayload` (#7070).
+      const attachments = message.attachments.map((att) => serializeAttachmentForSocket(att));
+      // Plan signé par destinataire, plancher d'historique, et enrobage
+      // best-effort : les trois raisons vivent à leur site, `editedAudience.ts`.
+      const { plan: editPlan, quote: editedQuote } = await planEditedDelivery(
+        this.prisma,
+        {
+          conversationId: message.conversationId, messageId: validated.messageId, attachments,
+          quote: await loadEditedQuote({ prisma: this.prisma, message, audience: quote, keyring: gatewayKeyring(this.prisma) }),
+        },
+        (error) => handlerLogger.error('reader-signed plan failed (socket edit) — no live per-reader delivery', { conversationId: message.conversationId, messageId: validated.messageId, error }),
+      );
+      const editedPayload = withEditedQuote({
         ...updatedMessage,
         conversationId: message.conversationId,
         translations: [],
         ...(editedMentions.reconciled ? { validatedMentions: [...editedMentions.validatedUsernames] } : {}),
-        // #7028 — sérialisé DIRECTEMENT (type Prisma exact du `select`
-        // ci-dessus), jamais via `serializeMessageAttachmentsForSocket`, dont
-        // le paramètre `unknown` érode vers `any` et rendrait un
-        // `attachmentMediaSelect` nu invisible (TS2345). Le cliquet de type
-        // est ici la seule garde — ce chemin ne passe par aucune source qui le
-        // pose en amont, contrairement à `_buildMessagePayload` (#7070).
-        attachments: message.attachments.map((att) => serializeAttachmentForSocket(att)),
+        attachments,
         ...(message.replyToId ? { replyToId: message.replyToId } : {}),
-      };
+      }, editedQuote);
       const commonPayload = commonQuoteVariant(quote, editedPayload);
 
-      // Plan signé par destinataire, plancher d'historique, et enrobage
-      // best-effort : les trois raisons vivent à leur site, `editedAudience.ts`.
-      const editPlan = await readerSignedPlanForMessageIdBestEffort(
-        this.prisma,
-        { conversationId: message.conversationId, messageId: validated.messageId, attachments: editedPayload.attachments },
-        (error) => handlerLogger.error('reader-signed plan failed (socket edit) — no live per-reader delivery', { conversationId: message.conversationId, messageId: validated.messageId, error }),
-      );
       // L'audience ADMISE rend AUSSI l'ensemble à taire, que la file lit (#20855).
       const editAudience = editReaders.kind === 'unknown'
         ? null
@@ -1017,7 +1022,7 @@ export class MessageHandler {
           eventType: 'edited',
           messageId: validated.messageId,
           payload: commonPayload,
-          atRest: queuedEventSealsAtRest(message),
+          atRest: queuedEventSealsAtRest(message) || editedQuote?.atRest === true,
           ...(editBlocked.size > 0 ? { excludedQueueKeys: editBlocked } : {}),
           ...queueSigningFields(signedEdit),
           // #23892 — `readershipAudienceRooms` porte les rooms personnelles : tout pair CONNECTÉ est servi en direct.

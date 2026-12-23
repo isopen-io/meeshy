@@ -445,6 +445,49 @@ describe('`message:edited` — le `senderId` du fil est un `User.id`, sur les TR
         await app.close();
       });
 
+      it('#26098 — la diffusion et la réponse HTTP portent la citation', async () => {
+        const quoted = {
+          id: QUOTED_ID, conversationId: CONV_ID, senderId: 'another-participant', content: 'le texte cité', originalLanguage: 'fr',
+          messageType: 'text', createdAt: new Date('2026-01-01T00:00:00Z'), attachments: [],
+          sender: { id: 'another-participant', userId: 'peer-user', displayName: 'Bob', avatar: null, type: 'user', user: { username: 'bob' } },
+        };
+        const app = await buildApp(REGISTERED_SENDER, { replyToId: QUOTED_ID, ...(transport.loadsQuote ? { replyTo: quoted } : {}) });
+        lastPrisma.message.findUnique = jest.fn<any>(async (args: any) => (args?.where?.id === QUOTED_ID ? quoted : null));
+
+        const res = await transport.inject(app);
+
+        const { payload, editedQuote } = mockBroadcastMessageMutation.mock.calls.map((call) => call[0] as any).find((p) => p.eventType === 'edited');
+        const expected = { id: QUOTED_ID, content: 'le texte cité', sender: { displayName: 'Bob' } };
+        expect(editedQuote?.replyTo ?? payload.replyTo).toMatchObject(expected);
+        expect(JSON.parse(res.body).data).toMatchObject({ replyToId: QUOTED_ID, replyTo: expected });
+        await app.close();
+      });
+
+      if (!transport.loadsQuote) {
+        it.each([['l’auteur présent : adresse signée', true], ['l’auteur parti ou banni : aucune citation', false]] as const)('#26098 — une pièce citée scellée, en réponse à %s', async (_who, served) => {
+          process.env.ATTACHMENT_URL_SIGNING_KEY = Buffer.alloc(32, 9).toString('base64');
+          try {
+            const sealedFile = '2026/11/6987351d1bfc89fdaac7aa3a/49a295770bef21e4920ffe72eb50da35.webp';
+            const app = await buildApp(REGISTERED_SENDER, { replyToId: QUOTED_ID });
+            if (!served) lastPrisma.participant.findFirst.mockResolvedValue(null);
+            lastPrisma.message.findUnique = jest.fn<any>(async () => ({
+              id: QUOTED_ID, conversationId: CONV_ID, senderId: PART_ID, content: '', createdAt: new Date('2026-01-01T00:00:00Z'),
+              isViewOnce: false, isBlurred: false, effectFlags: 0, ephemeralDuration: null, expiresAt: null,
+              attachments: [{ id: '507f1f77bcf86cd799439066', mimeType: 'image/webp', fileUrl: sealedFile, thumbnailUrl: null, isViewOnce: false, isBlurred: false, effectFlags: 0 }],
+            }));
+
+            const { data } = JSON.parse((await transport.inject(app)).body);
+
+            expect(data.replyToId).toBe(QUOTED_ID);
+            expect(data.replyTo?.attachments?.[0]?.fileUrl?.startsWith('/api/v1/attachments/signed/') ?? false).toBe(served);
+            expect(Boolean(data.replyTo)).toBe(served);
+            await app.close();
+          } finally {
+            delete process.env.ATTACHMENT_URL_SIGNING_KEY;
+          }
+        });
+      }
+
       it('ne perd RIEN de ce que la charge portait déjà', async () => {
         const app = await buildApp();
 
