@@ -59,31 +59,37 @@ public struct AudioProgressCapsule: View {
     let isDark: Bool
     let isRightToLeft: Bool
     var height: CGFloat = AudioProgressCapsuleGeometry.height
+    /// La part déjà écoutée un jour, à l'accent atténué sous la part lue (#25948).
+    var heardFraction: Double = 0
 
     public init(width: CGFloat, fraction: Double, playedColor: Color, isDark: Bool, isRightToLeft: Bool,
-                height: CGFloat = AudioProgressCapsuleGeometry.height) {
+                height: CGFloat = AudioProgressCapsuleGeometry.height, heardFraction: Double = 0) {
         self.width = width
         self.fraction = fraction
         self.playedColor = playedColor
         self.isDark = isDark
         self.isRightToLeft = isRightToLeft
         self.height = height
+        self.heardFraction = heardFraction
     }
 
     public var body: some View {
         let shape = Capsule(style: .continuous)
-        let fill = AudioProgressCapsuleGeometry.fillWidth(fraction: fraction, width: width)
         ZStack(alignment: .topLeading) {
             shape.fill(MeeshyColors.textSecondary(isDark: isDark).opacity(0.22))
-            Rectangle()
-                .fill(playedColor)
-                .frame(width: fill, height: height)
-                .offset(x: AudioProgressCapsuleGeometry.fillOriginX(fraction: fraction, width: width,
-                                                                     isRightToLeft: isRightToLeft))
+            fill(heardFraction).foregroundStyle(playedColor.opacity(AudioProgressRingRecipe.restingTintOpacity))
+            fill(fraction).foregroundStyle(playedColor)
         }
         .frame(width: width, height: height, alignment: .topLeading)
         .clipShape(shape)
         .environment(\.layoutDirection, .leftToRight)
         .accessibilityHidden(true)
+    }
+
+    private func fill(_ fraction: Double) -> some View {
+        Rectangle()
+            .frame(width: AudioProgressCapsuleGeometry.fillWidth(fraction: fraction, width: width), height: height)
+            .offset(x: AudioProgressCapsuleGeometry.fillOriginX(fraction: fraction, width: width,
+                                                                 isRightToLeft: isRightToLeft))
     }
 }

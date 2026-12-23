@@ -186,6 +186,12 @@ final class EmojiReactionPickerChromeTests: XCTestCase {
         XCTAssertLessThan(ReactionStripWave.delay(rank: 1), ReactionStripWave.delay(rank: 2))
     }
 
+    /// À 45 ms par tuile sans plafond, la quinzième partait à 0,63 s (#25984).
+    func test_waveDelay_isCapped_soALongStripOpensAtOnce() {
+        XCTAssertLessThanOrEqual(ReactionStripWave.delay(rank: 14), 0.1)
+        XCTAssertEqual(ReactionStripWave.delay(rank: 14), ReactionStripWave.delay(rank: 40))
+    }
+
     // MARK: - La tuile supplémentaire de l'hôte, à droite du « + » (#16162)
 
     /// Le composant reste agnostique : il rend un glyphe et appelle une action

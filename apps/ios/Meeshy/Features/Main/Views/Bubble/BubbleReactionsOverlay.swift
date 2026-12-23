@@ -130,25 +130,31 @@ struct BubbleReactionsOverlay: View, Equatable {
             .contentShape(Circle())
             .meeshyTapTarget()
             .padding(-MeeshyTapTarget.inset(forVisualSide: Self.hitDiameter))
+            // Répond DÈS LE CONTACT (#25984) : le geste d'appui est simultané,
+            // il ne retient ni le toucher, ni l'appui long, ni le défilement.
+            .modifier(ElasticPress())
             .onTapGesture {
                 onAddReaction?(messageId)
             }
-            .onLongPressGesture(minimumDuration: 0.4) {
-                HapticFeedback.medium()
-                onOpenReactPicker?(messageId)
+            .onLongPressGesture(minimumDuration: MessagePressClaim.pieceMinimumDuration) {
+                claimHold { onOpenReactPicker?(messageId) }
             }
-            // Layout height pinned to 22pt — la meme que les pills de
-            // reaction — pour que le cadre de hit-area 40pt ci-dessus ne
-            // gonfle PAS la HStack des reactions. La bande est ancree en
-            // bas en overlay sur la bulle ; une bande plus haute remonte
-            // et pousse le smiley DANS la bulle sur le dernier message
-            // recu. Le cercle de hit 40pt deborde toujours de +/-9pt et
-            // reste entierement tappable (l'overlay de bulle n'est pas clippe).
+            // Hauteur de mise en page des pills : la cible de 40 pt déborde
+            // sans gonfler la bande, qui pousserait le smiley dans la bulle.
             .frame(height: 22)
             .accessibilityLabel(String(localized: "bubble.reactions.add", defaultValue: "Ajouter une réaction", bundle: .main))
             .accessibilityHint(String(localized: "bubble.reactions.add.hint", defaultValue: "Appuyer pour réagir rapidement, maintenir pour choisir un emoji", bundle: .main))
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { onAddReaction?(messageId) }
+    }
+
+    /// L'appui long de la bande appartient à la bande (#25984) : celui de la
+    /// rangée, simultané (0,35 s), ouvrait AUSSI le menu du message par-dessus.
+    /// Plus court que lui, il réclame la pression comme une tuile.
+    private func claimHold(_ open: () -> Void) {
+        MessagePressClaim.claim()
+        HapticFeedback.medium()
+        open()
     }
 
     // MARK: - Overflow pill (was: overflowPill)
@@ -210,12 +216,12 @@ struct BubbleReactionsOverlay: View, Equatable {
                 }
             }
             .modifier(CometPillModifier(impact: impact))
+            .modifier(ElasticPress())
             .onTapGesture {
                 onToggleReaction?(reaction.emoji)
             }
-            .onLongPressGesture(minimumDuration: 0.4) {
-                HapticFeedback.medium()
-                onShowReactions?(messageId)
+            .onLongPressGesture(minimumDuration: MessagePressClaim.pieceMinimumDuration) {
+                claimHold { onShowReactions?(messageId) }
             }
             .accessibilityLabel(Self.pillAccessibilityLabel(reaction))
             .accessibilityHint(String(localized: "bubble.reactions.toggle.hint", defaultValue: "Appuyer pour basculer la réaction, maintenir pour voir toutes les réactions", bundle: .main))

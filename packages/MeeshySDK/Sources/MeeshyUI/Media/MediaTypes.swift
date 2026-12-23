@@ -163,33 +163,37 @@ public nonisolated struct AttachmentStatusBody: Encodable, Sendable {
 
 // MARK: - Playback Speed
 
-public enum PlaybackSpeed: Double, CaseIterable {
-    case x0_8  = 0.8
-    case x0_9  = 0.9
-    case x1_0  = 1.0
-    case x1_25 = 1.25
-    case x1_5  = 1.5
-    case x1_75 = 1.75
-    case x2_0  = 2.0
-    case x2_25 = 2.25
+/// Une vitesse de lecture. Une VALEUR libre (#25948) : le geste règle par pas de
+/// 0,1 ; `allCases` garde les paliers que la puce parcourt au toucher.
+public nonisolated struct PlaybackSpeed: RawRepresentable, Hashable, Sendable {
+    public let rawValue: Double
 
+    public init(rawValue: Double) { self.rawValue = rawValue }
+
+    public static let x0_8 = PlaybackSpeed(rawValue: 0.8)
+    public static let x0_9 = PlaybackSpeed(rawValue: 0.9)
+    public static let x1_0 = PlaybackSpeed(rawValue: 1.0)
+    public static let x1_25 = PlaybackSpeed(rawValue: 1.25)
+    public static let x1_5 = PlaybackSpeed(rawValue: 1.5)
+    public static let x1_75 = PlaybackSpeed(rawValue: 1.75)
+    public static let x2_0 = PlaybackSpeed(rawValue: 2.0)
+    public static let x2_25 = PlaybackSpeed(rawValue: 2.25)
+
+    public static let allCases: [PlaybackSpeed] = [.x0_8, .x0_9, .x1_0, .x1_25, .x1_5, .x1_75, .x2_0, .x2_25]
+
+    /// « 1× », « 1.3× », « 1.25× » : au plus deux décimales, sans zéro inutile.
     public var label: String {
-        switch self {
-        case .x0_8:  return "0.8\u{00D7}"
-        case .x0_9:  return "0.9\u{00D7}"
-        case .x1_0:  return "1\u{00D7}"
-        case .x1_25: return "1.25\u{00D7}"
-        case .x1_5:  return "1.5\u{00D7}"
-        case .x1_75: return "1.75\u{00D7}"
-        case .x2_0:  return "2\u{00D7}"
-        case .x2_25: return "2.25\u{00D7}"
-        }
+        let hundredths = Int((rawValue * 100).rounded())
+        let whole = hundredths / 100
+        let rest = hundredths % 100
+        if rest == 0 { return "\(whole)\u{00D7}" }
+        if rest % 10 == 0 { return "\(whole).\(rest / 10)\u{00D7}" }
+        return "\(whole).\(rest < 10 ? "0" : "")\(rest)\u{00D7}"
     }
 
+    /// Le palier suivant ; entre deux paliers, le premier au-dessus.
     public func next() -> PlaybackSpeed {
-        let all = PlaybackSpeed.allCases
-        guard let idx = all.firstIndex(of: self) else { return .x1_0 }
-        return all[(idx + 1) % all.count]
+        Self.allCases.first { $0.rawValue > rawValue } ?? .x0_8
     }
 }
 
