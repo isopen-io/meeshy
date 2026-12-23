@@ -87,7 +87,7 @@ final class MoodReplySender: MoodReplySending, StoryReplySending {
     /// **Le chiffrement suit le RÉGIME de la conversation, jamais
     /// l'opportunité** (#3707) — la MÊME règle que le composer. Dans une directe
     /// chiffrée, la réponse part sous libsignal, pour chaque appareil, l'humeur
-    /// citée DANS le chiffré (#26120), et
+    /// citée DANS le chiffré (#26120) et en clair le temps de la transition, et
     /// n'entre jamais dans la file (qui rejoue en clair). Ailleurs elle part en
     /// clair, même vers un pair qui a des clés : la passerelle y refuse un chiffré.
     private func sendSealed(_ text: String, language: String, storyId: String, to peerUserId: String, conversationId: String) async throws {
@@ -105,7 +105,7 @@ final class MoodReplySender: MoodReplySending, StoryReplySending {
         let sent = try await endToEnd.deliver(content, from: senderUserId, to: peerUserId) { sealed in
             do {
                 return try await messages.send(conversationId: conversationId, request: .libsignal(
-                    clientMessageId: clientMessageId, senderDeviceId: sealed.senderDeviceId,
+                    clientMessageId: clientMessageId, storyReplyToId: storyId, senderDeviceId: sealed.senderDeviceId,
                     envelopes: sealed.envelopes, unapprovedOwnDevices: sealed.unapprovedOwnDevices
                 ))
             } catch let error as MeeshyError {

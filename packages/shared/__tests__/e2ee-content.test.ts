@@ -239,6 +239,11 @@ describe('l’ouverture rend le verdict d’iOS, et une version future ne se per
     expect(opening).toEqual({ payload: 'message', verdict: 'future-version', version: 2, json });
   });
 
+  it('la story citée ne s’écrit que si elle est une chaîne (#26120)', () => {
+    const vector = content.cases.find((c) => c.name === 'story-reply')!;
+    expect(() => encodeE2EEContent({ ...vector.object, storyReplyTo: { id: 3 } as unknown as string })).toThrow(TypeError);
+  });
+
   it('le clair se lit aussi bien en octets qu’en texte déjà décodé', () => {
     const vector = content.cases[0]!;
     const fromText = openE2EEPlaintext(vector.canonicalJson, vector.envelope);

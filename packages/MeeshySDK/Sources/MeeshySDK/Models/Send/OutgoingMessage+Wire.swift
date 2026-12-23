@@ -40,10 +40,12 @@ extension OutgoingMessage {
 
     /// Le corps REST d'un envoi libsignal (#3707, spec § 4.3). Le texte, la
     /// langue détectée et le lieu ne voyagent QUE dans les enveloppes : ni
-    /// `content`, ni `originalLanguage`, ni pièce, ni sticker, ni la story à
-    /// laquelle il répond (#26120, `E2EEContent.storyReplyTo`) n'y figurent. Les
-    /// métadonnées que le serveur applique sans lire le contenu (message cité,
+    /// `content`, ni `originalLanguage`, ni pièce, ni sticker n'y figurent. Les
+    /// métadonnées que le serveur applique sans lire le contenu (réponse à,
     /// éphémère, vue unique, flou, effets, Bring porté) restent sur le fil.
+    /// La story citée y reste aussi, À CÔTÉ de sa forme scellée
+    /// (`E2EEContent.storyReplyTo`, #26120) : les lecteurs déjà livrés ne
+    /// connaissent que ce champ. Elle le quittera quand tous liront l'autre.
     public func libsignalWireRequest(
         context: SendAttemptContext,
         wireEffectFlags: UInt32?,
@@ -55,6 +57,7 @@ extension OutgoingMessage {
         var request = SendMessageRequest.libsignal(
             clientMessageId: context.clientMessageId.rawValue,
             replyToId: relation.replyToId,
+            storyReplyToId: relation.storyReplyToId,
             senderDeviceId: senderDeviceId,
             envelopes: envelopes,
             unapprovedOwnDevices: unapprovedOwnDevices,

@@ -50,7 +50,7 @@ public struct E2EEContent: Codable, Equatable, Sendable {
     public let stickerRevision: String?
     /// La carte d'un partage de position en direct, scellée ; jamais une coordonnée.
     public let liveLocation: E2EELiveLocationCard?
-    /// La story ou l'humeur à laquelle ce message répond ; le serveur n'en apprend rien.
+    /// La story ou l'humeur à laquelle ce message répond (vecteur `story-reply`).
     public let storyReplyTo: String?
 
     public init(

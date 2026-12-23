@@ -749,8 +749,7 @@ class ConversationViewModel: ObservableObject, AttachmentSendHosting, Transcript
     private func sendReadReceipt(messageIds: [String]?, caughtUpId: String?) {
         // Résolu ICI, pas au moment de l'envoi : la file d'attente peut partir
         // longtemps après, et une traduction arrivée entre-temps ne change pas
-        // ce que le lecteur avait sous les yeux. Chiffrée de bout en bout, elle
-        // ne se dit pas : le serveur apprendrait la langue de ce qu'il ne lit pas (#26121).
+        // ce que le lecteur avait sous les yeux. En bout en bout, elle ne se dit pas (#26121).
         let languages = endToEndSealer.requiresSeal ? nil : messageIds.map { splitConsumedLanguages(for: $0) }
         collaborators.readReceipts.send(
             conversationId: conversationId, messageIds: messageIds, caughtUpId: caughtUpId, languages: languages

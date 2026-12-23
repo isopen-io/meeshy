@@ -24,6 +24,7 @@ const M1 = '64f0c0ffee00000000000f01';
 const M2 = '64f0c0ffee00000000000f02';
 const ATT = '64f0c0ffee00000000000a01';
 const CID = 'cid_6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b';
+const STORY = '64f0c0ffee00000000000e01';
 const T = 1790000000000;
 const FROM_ALICE = { conversationId: CONV, senderUserId: ALICE, senderDeviceId: 3 };
 
@@ -177,10 +178,27 @@ const contentCases = [
     envelope: FROM_ALICE,
     recipients: 2,
   },
+  {
+    name: 'story-reply',
+    description: 'La réponse à une story ou à une humeur (#26120) : la cible voyage DANS le chiffré, sous `storyReplyTo`, distincte du message cité (`replyTo`).',
+    object: { v: 1, text: 'Superbe !', language: 'fr', conversationId: CONV, clientMessageId: CID, sentAt: T, storyReplyTo: STORY, authorUserId: ALICE, authorDeviceId: 3 },
+    canonicalJson: `{${AUTHOR},"clientMessageId":"${CID}","conversationId":"${CONV}","language":"fr","sentAt":${T},"storyReplyTo":"${STORY}","text":"Superbe !","v":1}`,
+    envelope: FROM_ALICE,
+    recipients: 2,
+  },
 ];
 
 // --- contenu : verdicts (lecture seule) ---
 const contentVerdicts = [
+  {
+    name: 'story-target-of-another-type',
+    description: 'La cible d’une story se lit TOLÉRANTE (#26120) : une valeur qui n’est pas une chaîne tombe, le texte reste lisible.',
+    plaintext: { text: `{${AUTHOR},"conversationId":"${CONV}","sentAt":${T},"storyReplyTo":{"id":3},"text":"x","v":1}` },
+    envelope: FROM_ALICE,
+    payload: 'message',
+    verdict: 'admitted',
+    expected: { v: 1, text: 'x', conversationId: CONV, sentAt: T, authorUserId: ALICE, authorDeviceId: 3 },
+  },
   {
     name: 'future-version-same-shape',
     description: 'Une version que cet appareil ne lit pas : verdict « version future », jamais « illisible » — le clair se garde pour être relu après la mise à jour (#9223).',

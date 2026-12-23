@@ -123,17 +123,19 @@ public struct SendMessageRequest: Encodable, Sendable {
 
 public extension SendMessageRequest {
     /// Le corps d'un envoi libsignal (#3707, spec § 4.3) : aucun `content`,
-    /// aucune langue, aucune story citée (#26120) — ils ne voyagent que dans les enveloppes.
+    /// aucune langue — le texte ne voyage que dans les enveloppes. La story citée voyage
+    /// scellée (#26120) ET en clair, le temps que tous les lecteurs lisent la forme scellée (#9223).
     static func libsignal(
         clientMessageId: String,
         replyToId: String? = nil,
+        storyReplyToId: String? = nil,
         senderDeviceId: UInt32,
         envelopes: [E2EEOutgoingEnvelope],
         unapprovedOwnDevices: [UInt32],
         regimeEpoch: Int? = nil
     ) -> SendMessageRequest {
         var request = SendMessageRequest(
-            content: nil, replyToId: replyToId,
+            content: nil, replyToId: replyToId, storyReplyToId: storyReplyToId,
             isEncrypted: true, encryptionMode: E2EEWire.mode, clientMessageId: clientMessageId
         )
         request.encryptionProtocol = E2EEWire.libsignalProtocol

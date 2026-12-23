@@ -116,13 +116,24 @@ type SealedStickerFields = {
   readonly stickerRevision?: string;
 };
 
+type SealedStoryTargetFields = {
+  /** La story ou l'humeur à laquelle ce message répond (#26120), hors schéma comme le sticker : un lecteur antérieur l'ignore. */
+  readonly storyReplyTo?: string;
+};
+
 /**
  * Le contenu d'un message. `sticker` et `stickerRevision` se lisent hors du schéma
  * Zod, TOLÉRANTS : un sticker illisible, d'un genre inconnu ou non scellable tombe
  * et le message reste lisible par son `text` — un genre futur ne rend pas le
  * message illisible, acquitté, perdu.
  */
-export type E2EEContentV1 = Readonly<z.infer<typeof e2eeContentV1Schema>> & SealedStickerFields & SealedLiveLocationFields;
+export type E2EEContentV1 = Readonly<z.infer<typeof e2eeContentV1Schema>> &
+  SealedStickerFields &
+  SealedLiveLocationFields &
+  SealedStoryTargetFields;
+
+/** La lecture tolérante de la story citée : une valeur d'un autre type tombe, le texte reste. */
+const sealedStoryTargetOf = (storyReplyTo: unknown): SealedStoryTargetFields => (typeof storyReplyTo === 'string' ? { storyReplyTo } : {});
 
 const isSealableSticker = (ref: ReturnType<typeof readStickerRef>): ref is E2EESealedSticker =>
   ref !== null && (E2EE_SEALABLE_STICKER_KINDS as readonly string[]).includes(ref.kind);
@@ -382,6 +393,7 @@ const readContent = (parsed: Parsed): E2EEContentReading => {
       ...result.data,
       ...sealedStickerOf(object.record.sticker, object.record.stickerRevision),
       ...sealedLiveLocationOf(object.record.liveLocation, result.data.sentAt),
+      ...sealedStoryTargetOf(object.record.storyReplyTo),
     },
   };
 };
@@ -559,7 +571,9 @@ export function encodeE2EEContent(content: E2EEContentV1): string {
   if (live.liveLocation !== undefined && (fields.text ?? '').trim() === '') {
     throw new TypeError('e2ee content: a live location card carries its fallback text for older readers');
   }
-  return canonicalJson({ ...fields, ...sticker, ...live });
+  const story = sealedStoryTargetOf(content.storyReplyTo);
+  if (content.storyReplyTo !== undefined && story.storyReplyTo === undefined) throw new TypeError('e2ee content: story target outside the sealed contract');
+  return canonicalJson({ ...fields, ...sticker, ...live, ...story });
 }
 
 /** Le JSON canonique d'un signal (`E2EESignal.encoded`). Lève sur un signal hors contrat. */

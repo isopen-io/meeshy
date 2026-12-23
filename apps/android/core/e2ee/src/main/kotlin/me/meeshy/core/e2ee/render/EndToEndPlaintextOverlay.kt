@@ -25,6 +25,9 @@ import me.meeshy.sdk.model.EndToEndSeal
  * ou écrit sur un autre de mes appareils. Un message que son auteur authentifié a supprimé pour tous (#18981) se rend
  * supprimé, sans plus aucun clair au coffre.
  *
+ * **La story à laquelle un message répond (#26120) vient du chiffré** : elle l'emporte sur celle que le serveur annonce,
+ * dont l'aperçu ne reste que s'il décrit la MÊME story. Un contenu sans cible scellée (client antérieur) ne change rien.
+ *
  * La projection ne dit jamais quoi EFFACER (#24341) : l'état d'une ligne (échue, vue une fois) vient de la passerelle.
  * Une vue unique que la ligne dit ouverte par ce lecteur ne reçoit plus rien du coffre, même s'il tient encore son clair :
  * une annonce de la passerelle la masque sans le vider.
@@ -50,9 +53,12 @@ public object EndToEndPlaintextOverlay {
         val readable = entry as? E2eePlaintextEntry.Readable ?: return withSealReason(message, entry, conversationId, readerUserId)
         if (!isInPlace(readable.content, readable.senderUserId, message, conversationId)) return message
         val text = readable.content.text ?: return message
+        val story = cited(readable.content.storyReplyTo)
         return message.copy(
             content = text,
             originalLanguage = readable.content.language ?: message.originalLanguage,
+            storyReplyToId = story ?: message.storyReplyToId,
+            postReplyTo = message.postReplyTo.takeIf { story == null || it?.id == story },
             isEncrypted = false,
             encryptionMode = E2eeWire.MODE,
         )

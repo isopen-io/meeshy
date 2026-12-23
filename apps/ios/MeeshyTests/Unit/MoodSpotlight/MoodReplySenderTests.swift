@@ -115,7 +115,7 @@ final class MoodReplySenderTests: XCTestCase {
 
         let request = try XCTUnwrap(messages.lastSendRequest)
         XCTAssertEqual(request.encryptionProtocol, "libsignal-v1")
-        XCTAssertNil(request.storyReplyToId, "#26120 — l'humeur citée ne se dit pas au serveur")
+        XCTAssertEqual(request.storyReplyToId, "mood-1", "#26120 — un lecteur déjà livré ne connaît que ce champ")
         XCTAssertEqual(e2ee.deliveredContents.first?.storyReplyTo, "mood-1")
         XCTAssertNil(request.content)
         XCTAssertEqual(e2ee.deliveredContents.first?.text, "Salut")
