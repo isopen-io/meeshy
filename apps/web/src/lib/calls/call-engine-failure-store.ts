@@ -13,3 +13,8 @@ export const callEngineFailureStore = createStore<CallEngineFailureState>(() => 
 export function forgetCallEngineFailure(): void {
   if (callEngineFailureStore.getState().retry !== null) callEngineFailureStore.setState({ retry: null });
 }
+
+/** Retire l'échec dit par CE `retry` seulement : celui d'un autre geste, dit entre-temps, reste. */
+export function withdrawCallEngineFailure(retry: () => void): void {
+  if (callEngineFailureStore.getState().retry === retry) forgetCallEngineFailure();
+}

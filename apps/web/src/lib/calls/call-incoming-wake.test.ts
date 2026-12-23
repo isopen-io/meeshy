@@ -2,12 +2,16 @@ import { afterEach, describe, expect, test } from 'bun:test';
 
 import { CALL_RING_TIMEOUT_MS } from '@meeshy/shared/types/call-rules';
 
+import { callEngineFailureStore, forgetCallEngineFailure, withdrawCallEngineFailure } from './call-engine-failure-store';
 import { createIncomingWake } from './call-incoming-wake';
 import { bindCallTransport, listenCallEvents, pendingCallMayRing, resetCallTransportForTests, setCallEngineWake } from './call-transport';
 
-afterEach(() => resetCallTransportForTests());
+afterEach(() => {
+  resetCallTransportForTests();
+  forgetCallEngineFailure();
+});
 
-type Verdict = 'fail' | 'ok';
+type Verdict = 'fail' | 'ok' | 'hang';
 
 const harness = (options: { readonly loads: ReadonlyArray<Verdict>; readonly mayRing?: () => boolean; readonly onLoaded?: () => void }) => {
   const clock = { now: 0 };
@@ -19,6 +23,7 @@ const harness = (options: { readonly loads: ReadonlyArray<Verdict>; readonly may
       const verdict = options.loads[Math.min(log.loads, options.loads.length - 1)];
       log.loads += 1;
       if (verdict === 'fail') return Promise.reject(new Error('chunk'));
+      if (verdict === 'hang') return new Promise(() => undefined);
       options.onLoaded?.();
       return Promise.resolve();
     },
@@ -26,8 +31,13 @@ const harness = (options: { readonly loads: ReadonlyArray<Verdict>; readonly may
     fail: (retry) => {
       log.failed += 1;
       log.retry = retry;
+      callEngineFailureStore.setState({ retry });
     },
-    recovered: () => (log.recovered += 1),
+    recovered: () => {
+      log.recovered += 1;
+      forgetCallEngineFailure();
+    },
+    withdraw: withdrawCallEngineFailure,
     expire: () => (log.expired += 1),
     now: () => clock.now,
     later: (run, ms) => void timers.push({ at: clock.now + ms, run }),
@@ -173,5 +183,89 @@ describe('le port d’appel et sa retente', () => {
     expect(seen).toEqual([]);
     await advance(1_000);
     expect(seen).toEqual(['call:initiated']);
+  });
+});
+
+/* #26038 — le toast ne survit pas à la sonnerie : « Réessayer » rechargerait le moteur d'un appel qui n'existe plus. */
+describe('le toast d’un appel entrant sans moteur se retire quand la sonnerie est finie', () => {
+  const toast = () => callEngineFailureStore.getState().retry;
+
+  const ringWithoutEngine = async () => {
+    const h = harness({ loads: ['fail'], mayRing: pendingCallMayRing });
+    setCallEngineWake(h.wake);
+    const binding = bindCallTransport({ connected: () => true, emit: () => undefined, request: async () => null });
+    binding.dispatch('call:initiated', { callId: 'a' });
+    await h.settle();
+    await h.advance(4_000);
+    expect(toast()).not.toBeNull();
+    return { ...h, binding };
+  };
+
+  for (const [name, event] of [
+    ['fin', 'call:ended'],
+    ['manqué', 'call:missed'],
+    ['décroché ailleurs', 'call:already-answered'],
+  ] as const) {
+    test(`${name} : le toast se retire aussitôt, et plus rien n’est retenté`, async () => {
+      const { binding, log, settle, advance, onlineListeners } = await ringWithoutEngine();
+      binding.dispatch(event, { callId: 'a' });
+      await settle();
+      expect(toast()).toBeNull();
+      expect(onlineListeners.size).toBe(0);
+      const loads = log.loads;
+      await advance(CALL_RING_TIMEOUT_MS);
+      expect(log.loads).toBe(loads);
+    });
+  }
+
+  test('fenêtre de sonnerie expirée : le toast se retire', async () => {
+    const { advance } = await ringWithoutEngine();
+    await advance(CALL_RING_TIMEOUT_MS);
+    expect(toast()).toBeNull();
+  });
+
+  test('un autre appel en file sonne encore : le toast reste, et part avec le dernier', async () => {
+    const { binding, settle } = await ringWithoutEngine();
+    binding.dispatch('call:initiated', { callId: 'b' });
+    binding.dispatch('call:ended', { callId: 'a' });
+    await settle();
+    expect(toast()).not.toBeNull();
+    binding.dispatch('call:missed', { callId: 'b' });
+    await settle();
+    expect(toast()).toBeNull();
+  });
+
+  test('fin pendant un chargement en vol : le toast n’attend pas la réponse du chargement', async () => {
+    const h = harness({ loads: ['fail', 'fail', 'fail', 'hang'], mayRing: pendingCallMayRing });
+    setCallEngineWake(h.wake);
+    const binding = bindCallTransport({ connected: () => true, emit: () => undefined, request: async () => null });
+    binding.dispatch('call:initiated', { callId: 'a' });
+    await h.settle();
+    await h.advance(9_000);
+    expect(h.log.loads).toBe(4);
+    expect(toast()).not.toBeNull();
+    binding.dispatch('call:ended', { callId: 'a' });
+    expect(toast()).toBeNull();
+  });
+
+  test('la fin que seule la retente voit retire aussi le toast', async () => {
+    const ringing = { now: true };
+    const { wake, settle, advance } = harness({ loads: ['fail'], mayRing: () => ringing.now });
+    wake();
+    await settle();
+    await advance(4_000);
+    ringing.now = false;
+    await advance(5_000);
+    expect(toast()).toBeNull();
+  });
+
+  test('l’échec d’un GESTE, dit entre-temps, n’est pas retiré par la fin de la sonnerie', async () => {
+    const { binding, settle, advance } = await ringWithoutEngine();
+    const gesture = () => undefined;
+    callEngineFailureStore.setState({ retry: gesture });
+    binding.dispatch('call:ended', { callId: 'a' });
+    await settle();
+    await advance(CALL_RING_TIMEOUT_MS);
+    expect(toast()).toBe(gesture);
   });
 });
