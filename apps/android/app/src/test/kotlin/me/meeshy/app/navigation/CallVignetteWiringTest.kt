@@ -14,6 +14,8 @@ class CallVignetteWiringTest {
     private fun source(path: String): String = File(path).readText()
     private val app = source("src/main/kotlin/me/meeshy/app/navigation/MeeshyApp.kt")
     private val vignette = source("../feature/calls/src/main/kotlin/me/meeshy/app/calls/CallVignette.kt")
+    private val place = source("../feature/calls/src/main/kotlin/me/meeshy/app/calls/CallVignettePlace.kt")
+    private val pinch = source("../feature/calls/src/main/kotlin/me/meeshy/app/calls/CallVignettePinch.kt")
 
     @Test
     fun `one reduced form at a time, decided by the pure presence law (#24160)`() {
@@ -69,7 +71,7 @@ class CallVignetteWiringTest {
         assertWithMessage("ni nom ni durée écrits").that(vignette).doesNotContain("pillStatusLine(")
         assertWithMessage("ni nom ni durée écrits").that(vignette).doesNotContain("CallReducedCaption.caption(")
         assertThat(vignette).contains("CallReducedFrame.resolve(")
-        assertThat(vignette).contains("CallVignetteGlide.landing(")
+        assertThat(place).contains("CallVignetteGlide.landing(")
     }
 
     @Test
@@ -101,7 +103,7 @@ class CallVignetteWiringTest {
         val gestures = source("../feature/calls/src/main/kotlin/me/meeshy/app/calls/CallVignetteGestures.kt")
         val sizeUi = source("../feature/calls/src/main/kotlin/me/meeshy/app/calls/CallVignetteSizeUi.kt")
         assertThat(gestures).contains("calculateZoom()")
-        assertThat(vignette).contains("CallVignetteSize.nextTier(")
+        assertThat(pinch).contains("CallVignetteSize.nextTier(")
         assertThat(vignette).contains("customActions = sizeActions")
         assertThat(sizeUi).contains("CustomAccessibilityAction(")
         assertThat(vignette).doesNotContain("VIGNETTE_WIDTH")
