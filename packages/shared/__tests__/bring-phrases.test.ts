@@ -26,7 +26,7 @@ describe('#26042 — les identifiants et leurs phrases', () => {
   it('se lisent en français comme le porteur les a écrites', () => {
     expect(BRING_MESSAGES.map((id) => bringMessagePhrase('fr', id))).toEqual(['Rappelle-moi', 'J’ai besoin d’aide', 'Où es-tu ?']);
     expect(BRING_STOP_REPLIES.map((id) => bringReplyPhrase('fr', id))).toEqual([
-      'Je vais bien', 'Je suis disponible', 'J’arrive', 'Je suis opérationnel', 'Yo Bro', 'Yo Sis', 'Yep',
+      'Je vais bien', 'Je suis disponible', 'J’arrive', 'Je suis OP', 'Yo Bro', 'Yo Sis', 'Yep',
     ]);
   });
 
