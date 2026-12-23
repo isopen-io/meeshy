@@ -113,15 +113,61 @@ extension SharedAVPlayerManager {
 
 extension View {
     /// Tenir puis glisser règle `adjustment` ; un toucher simple joue `onTap`.
-    /// `nil` ⇒ la vue est rendue telle quelle.
+    /// `nil` ⇒ la vue est rendue telle quelle. `showsSpeed` est faux quand l'hôte
+    /// écrit déjà la vitesse (#26102) : une valeur ne se lit pas deux fois. Avec
+    /// `onReadout`, l'hôte dessine lui-même la valeur réglée.
     @ViewBuilder
     public func playbackHoldAdjust(_ adjustment: PlaybackAdjustment?, isDark: Bool = true,
-                                   showsReadout: Bool = true, onTap: @escaping () -> Void) -> some View {
+                                   showsSpeed: Bool = true,
+                                   onReadout: ((PlaybackReadout?) -> Void)? = nil,
+                                   onTap: @escaping () -> Void) -> some View {
         if let adjustment {
-            modifier(PlaybackHoldAdjust(adjustment: adjustment, isDark: isDark, showsReadout: showsReadout, onTap: onTap))
+            modifier(PlaybackHoldAdjust(adjustment: adjustment, isDark: isDark, showsSpeed: showsSpeed,
+                                        onReadout: onReadout, onTap: onTap))
         } else {
             self
         }
+    }
+}
+
+/// La valeur qu'un geste est en train de régler. Le volume porte son glyphe : il
+/// s'écrit en pourcentage, là où se lit celui de l'avancement.
+public nonisolated struct PlaybackReadout: Sendable, Equatable {
+    let text: String
+    let symbol: String?
+
+    static func speed(_ speed: PlaybackSpeed) -> PlaybackReadout {
+        PlaybackReadout(text: speed.label, symbol: nil)
+    }
+
+    static func volume(_ volume: Double) -> PlaybackReadout {
+        PlaybackReadout(text: AudioWaveformChipLaw.percentText(AudioWaveformChipLaw.percentage(volume)),
+                        symbol: volume > 0 ? "speaker.wave.2.fill" : "speaker.slash.fill")
+    }
+
+    /// Ce qui s'écrit au-dessus du bouton : jamais une vitesse que l'hôte montre déjà.
+    static func shown(_ readout: PlaybackReadout?, axis: PlaybackAdjustLaw.Axis?, showsSpeed: Bool) -> PlaybackReadout? {
+        axis == .speed && !showsSpeed ? nil : readout
+    }
+}
+
+struct PlaybackReadoutLabel: View {
+    let readout: PlaybackReadout
+    let size: CGFloat
+    let isDark: Bool
+
+    var body: some View {
+        HStack(spacing: MeeshySpacing.xxs) {
+            if let symbol = readout.symbol {
+                Image(systemName: symbol)
+                    .font(MeeshyFont.relative(size, weight: .bold))
+                    .foregroundStyle(AudioOutlineRule.ink(isDark: isDark))
+            }
+            AudioOutlinedText(text: readout.text, size: size, isDark: isDark)
+        }
+        .fixedSize()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -131,14 +177,15 @@ extension View {
 struct PlaybackHoldAdjust: ViewModifier {
     let adjustment: PlaybackAdjustment
     let isDark: Bool
-    let showsReadout: Bool
+    let showsSpeed: Bool
+    let onReadout: ((PlaybackReadout?) -> Void)?
     let onTap: () -> Void
 
     private struct Session: Equatable {
         let speed: PlaybackSpeed
         let volume: Double
         var axis: PlaybackAdjustLaw.Axis?
-        var readout: String?
+        var readout: PlaybackReadout?
     }
 
     @State private var session: Session?
@@ -147,21 +194,26 @@ struct PlaybackHoldAdjust: ViewModifier {
         content
             .accessibilityAdjustableAction(adjustSpeed)
             .overlay {
-                PlaybackHoldSurface(onTap: onTap, onBegin: begin, onMove: move, onEnd: { session = nil })
+                PlaybackHoldSurface(onTap: onTap, onBegin: begin, onMove: move, onEnd: end)
                     .accessibilityHidden(true)
             }
             .overlay(alignment: .top) { readout }
             .preference(key: MediaScrubbingPreferenceKey.self, value: session != nil)
+            .onDisappear { if session != nil { end() } }
     }
 
     @ViewBuilder
     private var readout: some View {
-        if showsReadout, let text = session?.readout {
-            AudioOutlinedText(text: text, size: MeeshyFont.captionSize, isDark: isDark)
+        if onReadout == nil,
+           let shown = PlaybackReadout.shown(session?.readout, axis: session?.axis, showsSpeed: showsSpeed) {
+            PlaybackReadoutLabel(readout: shown, size: MeeshyFont.captionSize, isDark: isDark)
                 .offset(y: -MeeshySpacing.lg)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
         }
+    }
+
+    private func end() {
+        session = nil
+        onReadout?(nil)
     }
 
     private func begin() {
@@ -179,16 +231,17 @@ struct PlaybackHoldAdjust: ViewModifier {
         case .speed:
             let speed = PlaybackAdjustLaw.speed(from: current.speed, travel: travel.width)
             apply = { adjustment.onSpeed(speed) }
-            current.readout = speed.label
+            current.readout = .speed(speed)
         case .volume:
             let volume = PlaybackAdjustLaw.volume(from: current.volume, travel: travel.height)
             apply = { adjustment.onVolume?(volume) }
-            current.readout = AudioWaveformChipLaw.percentText(AudioWaveformChipLaw.percentage(volume))
+            current.readout = .volume(volume)
         }
         guard current != session else { return }
         apply()
         if session?.readout != nil { HapticFeedback.light() }
         session = current
+        onReadout?(PlaybackReadout.shown(current.readout, axis: axis, showsSpeed: showsSpeed))
     }
 
     /// L'équivalent VoiceOver : un balayage vertical, un pas de vitesse.

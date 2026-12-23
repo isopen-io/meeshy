@@ -47,11 +47,11 @@ final class MediaPlayControlAnchorTests: XCTestCase {
         XCTAssertEqual(occurrences(of: ".mediaPlayControlAnchor(", in: source), 0,
                        "Une seule ancre : le bouton, jamais `mainPlayer` ni ses emplacements.")
         XCTAssertTrue(controlBody.contains("disc\n            .mediaPlayControlAnchor(attachmentId: anchorAttachmentId)"),
-                      "L'ancre est le DISQUE : le pourcentage et la taille posés dessous (#21749) n'entrent pas dans le trou du masque.")
+                      "L'ancre est le DISQUE : le pourcentage posé dessus et la taille dessous (#21749, #26102) n'entrent pas dans le trou du masque.")
         XCTAssertLessThan(
             try XCTUnwrap(controlBody.range(of: ".mediaPlayControlAnchor(")).lowerBound,
-            try XCTUnwrap(controlBody.range(of: ".overlay(alignment: .top) { underRing }")).lowerBound,
-            "L'ancre se pose sur le disque AVANT le texte posé dessous (#21889) : il reste hors du trou.")
+            try XCTUnwrap(controlBody.range(of: ".overlay(alignment: .top) { overRing }")).lowerBound,
+            "L'ancre se pose sur le disque AVANT les textes posés autour (#21889) : il reste hors du trou.")
         XCTAssertEqual(occurrences(of: ".mediaPlayControlAnchor(", in: control), 1)
     }
 

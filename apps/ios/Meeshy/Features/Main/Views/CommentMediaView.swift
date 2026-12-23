@@ -328,8 +328,8 @@ struct CommentMediaView: View {
                 )
             }
         }
+        // Aucune découpe (#26102) : la carte du lecteur est déjà arrondie.
         .frame(maxWidth: 320)
-        .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.md))
         .modifier(MediaZoomSource(id: MediaZoomLaw.id(.audio, attachment.id), cornerRadius: MeeshyRadius.md))
     }
 
