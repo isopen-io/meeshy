@@ -1,6 +1,7 @@
 import { contentLinkTarget } from '@meeshy/shared/utils/content-link';
 
 import type { FeedPost } from '@/lib/api/feed-pages';
+import { loadLinkPreview } from '@/lib/api/link-preview';
 import type { ContentCardModel } from '@/lib/feed/content-card';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 
@@ -159,7 +160,7 @@ async function browserDeps(): Promise<LinkPreviewDeps> {
 }
 
 async function readExternal(url: string): Promise<ExternalPreview | null> {
-  const [{ apiDeps }, { loadLinkPreview }] = await Promise.all([import('@/lib/api/deps'), import('@/lib/api/link-preview')]);
+  const { apiDeps } = await import('@/lib/api/deps');
   return loadLinkPreview(apiDeps, url);
 }
 
