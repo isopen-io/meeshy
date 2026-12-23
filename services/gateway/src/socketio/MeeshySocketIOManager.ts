@@ -3104,7 +3104,7 @@ export class MeeshySocketIOManager {
             newlyMentionedUserIds: await resolveUsernamesToIds(this.prisma, mentionUsernames),
             messageId: message.id,
             conversationId: normalizedId,
-            editorUserId: resolvedSenderId ?? null,
+            editorUserId: resolvedSenderId ?? null, quote: sealedQuote,
             content: message.content,
             timestamp: new Date(),
             onError: (error) => logger.warn(`⚠️ [MENTION] mention:created fanout (send) failed: ${error}`),

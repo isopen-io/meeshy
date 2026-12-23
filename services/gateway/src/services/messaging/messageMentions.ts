@@ -4,6 +4,7 @@ import { participationEstVivante } from '../../routes/conversations/utils/access
 import { MAX_MENTIONS_PER_MESSAGE } from '../../validation/mention-list.js';
 import { protectedPreview } from '../notifications/notification-preview';
 import { messageReadership, blockedReaderKeys } from '../../socketio/editedAudience';
+import { deadReplyReaders, type SealedQuoteAudience } from '../../socketio/quotedEphemeralAudience';
 import { MENTION_RECIPIENT_SELECT, withheldMentionRecipients } from './mentionRecipients';
 import { departedAccountUserIds } from './departedAccounts';
 import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
@@ -448,6 +449,9 @@ async function notifyNewlyMentioned(
 ): Promise<void> {
   const { prisma, notificationService, message, content, editorUserId, onError } = params;
   if (newlyMentionedUserIds.length === 0 || !notificationService) return;
+  // #26183 — morte pour ce nommé, ou audience illisible : la bannière porte le texte, elle ne part pas.
+  const dead = deadReplyReaders(params.quote);
+  if (dead === null) return;
 
   try {
     const [sender, conversation] = await Promise.all([
@@ -581,7 +585,7 @@ async function notifyNewlyMentioned(
     const liveMembers = new Set(memberUserIds);
 
     const admitted = newlyMentionedUserIds.filter(
-      (userId) => liveMembers.has(userId) && !blocked.has(userId) && !withheld.has(userId) && !departed.has(userId)
+      (userId) => liveMembers.has(userId) && !blocked.has(userId) && !dead.has(userId) && !withheld.has(userId) && !departed.has(userId)
     );
     if (admitted.length === 0) return;
 
@@ -637,6 +641,12 @@ interface MentionResolutionParams {
 }
 
 export interface EditedMentionParams extends MentionResolutionParams {
+  /**
+   * L'audience de ce que le message CITE (#26183), chargée AVANT cet appel : la
+   * bannière d'un ENTRANT porte le texte modifié. Requis ; `NO_SEALED_QUOTE`
+   * pour un message qui ne cite rien.
+   */
+  quote: SealedQuoteAudience;
   /** La liste des membres à notifier se lit sur la conversation. */
   prisma: MentionPrisma & Pick<PrismaClient, 'conversation'>;
   notificationService: MentionNotifier | null | undefined;

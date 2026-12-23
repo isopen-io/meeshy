@@ -41,6 +41,7 @@
  * @jest-environment node
  */
 import { NotificationService } from '../../../../services/notifications/NotificationService';
+import { NO_SEALED_QUOTE } from '../../../../socketio/quotedEphemeralAudience';
 import { reproduceEditedMessageNotifications } from '../../../../services/messaging/reproduceEditedMessageNotifications';
 import { reconcileEditedMentions } from '../../../../services/messaging/messageMentions';
 import { matchesMongoWhere, type MongoDocument } from '../../../helpers/mongo-where';
@@ -182,6 +183,7 @@ describe('notifyNewlyMentioned — un ENTRANT nommé par édition ne reçoit pas
     const createMentionNotificationsBatch = jest.fn().mockResolvedValue(1);
 
     await reconcileEditedMentions({
+      quote: NO_SEALED_QUOTE,
       prisma: makeMentionPrisma(),
       mentionService: {
         extractMentionsWithParticipants: jest.fn().mockReturnValue([]),
@@ -276,6 +278,7 @@ describe('notifyNewlyMentioned — le PLANCHER D’HISTORIQUE écarte un nommé 
   const runEdit = async (tardif: boolean) => {
     const createMentionNotificationsBatch = jest.fn().mockResolvedValue(1);
     await reconcileEditedMentions({
+      quote: NO_SEALED_QUOTE,
       prisma: prismaAvecPlancher(tardif),
       mentionService: {
         extractMentionsWithParticipants: jest.fn().mockReturnValue([]),
@@ -325,6 +328,7 @@ describe('notifyNewlyMentioned — le PLANCHER D’HISTORIQUE écarte un nommé 
     });
 
     await reconcileEditedMentions({
+      quote: NO_SEALED_QUOTE,
       prisma,
       mentionService: {
         extractMentionsWithParticipants: jest.fn().mockReturnValue([]),

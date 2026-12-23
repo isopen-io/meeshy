@@ -137,7 +137,7 @@ const postFindUnique = jest.fn() as jest.Mock<any>;
 
 const prisma: PrismaClient = {
   conversation: { findUnique: convFindUnique },
-  message: { create: msgCreate, findFirst: msgFindFirst, findUnique: msgFindUnique, update: msgUpdate, delete: msgDelete },
+  message: { create: msgCreate, findFirst: msgFindFirst, findUnique: msgFindUnique, findMany: async () => [], update: msgUpdate, delete: msgDelete },
   messageAttachment: { findMany: attFindMany, create: attCreate, updateMany: attUpdateMany },
   participant: { findUnique: partFindUnique, findFirst: partFindFirst, findMany: partFindMany },
   trackingLink: { updateMany: tlUpdateMany },

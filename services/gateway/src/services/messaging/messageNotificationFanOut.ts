@@ -22,7 +22,7 @@ import {
   retractMessageNotifications,
   type RetractedNotificationAnnouncer,
 } from './retractMessageNotifications';
-import { loadQuoteCascadeAudience } from './quoteCascade';
+import { readQuoteCascadeAudience } from './quoteCascade';
 import { settleWithConcurrency } from '../../utils/settle-with-concurrency';
 // La borne — et la mesure qui la justifie — vit avec le COÛT qu'elle borne
 // (`createNotification`), pas avec l'éventail qui l'a mesurée la première
@@ -369,7 +369,12 @@ export async function notifyMessageRecipients(params: {
     // #8630 — une réponse à ce qui est déjà MORT pour un membre (flamme-œil
     // consommée, éphémère échu, transitivement) est morte pour lui dès sa
     // naissance : aucune bannière ne lui annonce son texte.
-    const deadFor = await loadQuoteCascadeAudience(prisma, message.replyToId);
+    // #26183 — lecture impossible : on ne sait pas pour qui, donc aucune ne part.
+    const { deaths: deadFor, complete } = await readQuoteCascadeAudience(prisma, message.replyToId);
+    if (!complete) {
+      onError?.(new Error('Notification fan-out withheld: quoted message deadlines unreadable'));
+      return;
+    }
 
     const conversation = await prisma.conversation.findUnique({
       where: { id: conversationId },

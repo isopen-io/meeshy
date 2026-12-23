@@ -19,6 +19,7 @@
  * @jest-environment node
  */
 import { describe, it, expect, jest } from '@jest/globals';
+import { NO_SEALED_QUOTE } from '../../../../socketio/quotedEphemeralAudience';
 
 import { reconcileEditedMentions } from '../../../../services/messaging/messageMentions';
 
@@ -115,6 +116,7 @@ const harness = async (links: ReadonlyArray<{ id: string; expiresAt: Date | null
   };
 
   await reconcileEditedMentions({
+    quote: NO_SEALED_QUOTE,
     prisma: prisma as never,
     mentionService: {
       extractMentions: () => [LIE, MEMBRE],

@@ -23,6 +23,7 @@
  * @jest-environment node
  */
 import { describe, it, expect, jest } from '@jest/globals';
+import { NO_SEALED_QUOTE } from '../../../socketio/quotedEphemeralAudience';
 import { notifyMessageRecipients } from '../../../services/messaging/messageNotificationFanOut';
 import { announceStartedGroup } from '../../../services/conversations/announceStartedGroup';
 import { reconcileEditedMentions } from '../../../services/messaging/messageMentions';
@@ -223,6 +224,7 @@ describe("une édition qui ajoute une mention n'admet pas un membre banni", () =
     };
 
     await reconcileEditedMentions({
+      quote: NO_SEALED_QUOTE,
       prisma: prisma as never,
       mentionService: {
         extractMentions: () => [BANNI, MEMBRE],
