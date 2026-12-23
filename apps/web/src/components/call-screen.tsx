@@ -99,8 +99,8 @@ import '@/styles/call-motion.css';
  *
  * LE TEXTE VIT DANS LA PILULE (#17343, `call-pill-text.ts`) : les sous-titres
  * au repos dans son verre, au-dessus de sa rangée de base, avec « Journal » à
- * leur pied (#17346) ; le journal s'ouvre à leur place ; `(…)` les range tous
- * deux et refermer les actions les rend ; la pilule rangée d'un toucher laisse
+ * leur pied (#17346) ; le journal s'ouvre à leur place ; `(…)` ouvert les garde
+ * (#24206) et range le journal ; la pilule rangée d'un toucher laisse
  * les sous-titres dans un verre à eux. Sur grand écran, la colonne du journal
  * (W1) reste ouverte quand `(…)` s'ouvre (porteur, 2026-11-10).
  */
