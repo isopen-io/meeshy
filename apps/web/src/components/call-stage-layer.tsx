@@ -39,7 +39,8 @@ const callOverlay = retryableView(() =>
    pas en partager les modules sans l'importer statiquement (budgets.json ›
    dynamic_only). Chargés d'ici, leurs modules communs (éléments média,
    glyphes) forment un chunk partagé. */
-const CallBubbleLayer = lazy(() => import('./call-bubble'));
+/* La vignette arrive avec ses mots : la pilule de bord lit le catalogue des contrôles d'appel (#24348). */
+const CallBubbleLayer = lazy(() => Promise.all([import('./call-bubble'), loadCallControlsCatalog()]).then(([module]) => module));
 const CallPipLayer = lazy(() => import('./call-pip-window'));
 /**
  * **LA GRANDE BANNIÈRE D'UN APPEL ENTRANT AU PREMIER PLAN** (#23184, `CallInAppBannerView.swift`) — elle aussi une SŒUR
