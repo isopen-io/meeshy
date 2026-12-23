@@ -12,7 +12,8 @@ public protocol BringProviding: Sendable {
     /// `POST /bring/:userId` — fait sonner l'autre.
     func send(userId: String) async -> BringSendOutcome
     /// `DELETE /bring/:bringId` — arrêt, par le destinataire (un geste) ou l'expéditeur (annulation).
-    func stop(bringId: String) async throws
+    /// `reply` (#26023) part dans le corps, `{ "reply": "ok" }` ; `nil` n'envoie aucun corps.
+    func stop(bringId: String, reply: BringStopReply?) async throws
     /// `GET /relations/:userId/settings`.
     func personSettings(userId: String) async throws -> RelationPersonSettings
     /// `PUT /relations/:userId/settings { bringBlocked | talkieBlocked }` — corps strict, un seul réglage.
@@ -24,6 +25,11 @@ public protocol BringProviding: Sendable {
 }
 
 public extension BringProviding {
+    /// Arrêt sans réponse.
+    func stop(bringId: String) async throws {
+        try await stop(bringId: bringId, reply: nil)
+    }
+
     /// `PUT /relations/:userId/settings { bringBlocked }`.
     func setBringBlocked(userId: String, blocked: Bool) async throws -> RelationPersonSettings {
         try await setReceptionBlocked(.bring, userId: userId, blocked: blocked)
@@ -54,10 +60,13 @@ public final class BringService: BringProviding, Sendable {
         }
     }
 
-    public func stop(bringId: String) async throws {
-        let _: APIResponse<StopAck> = try await api.request(
-            BringEndpoint.byBringId(bringId: bringId), method: "DELETE", body: nil, queryItems: nil
-        )
+    public func stop(bringId: String, reply: BringStopReply?) async throws {
+        let endpoint = BringEndpoint.byBringId(bringId: bringId)
+        guard let reply else {
+            let _: APIResponse<StopAck> = try await api.request(endpoint, method: "DELETE", body: nil, queryItems: nil)
+            return
+        }
+        let _: APIResponse<StopAck> = try await api.delete(endpoint, body: ["reply": reply.rawValue])
     }
 
     public func personSettings(userId: String) async throws -> RelationPersonSettings {
