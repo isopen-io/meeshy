@@ -56,7 +56,8 @@ Convention : **[lu]** = constaté dans le code, avec fichier:ligne ; **[supposé
 | Cas | Ce qui se passe |
 |---|---|
 | Ancien client, nouveau serveur | `categories` garde exactement ses quatre valeurs. Le dossier est servi dans un champ neuf, `folders`, que l'ancien client ignore. `KEPT` ne sort que si on le demande. |
-| Nouveau client, ancien serveur | Pas de champ `folders` : l'entrée « Ajouter au Kernel » d'un message est absente. |
+| Nouveau client, ancien serveur | Pas de champ `supportedFolders` : l'entrée « Ajouter au Kernel » d'un message est absente. |
+| Pas de Kernel, ou Kernel détruit | `supportedFolders: ["KEPT"]` est servi quand même : l'entrée est proposée, et garder mène d'abord à la création du Kernel. C'est une constante du serveur, la même pour tous. `folders` reste absent : il dit l'état d'un dossier, et il n'y en a pas. Un `folders` vide aurait mélangé les deux, sans nommer le dossier connu. |
 | Coffre créé avant | Pas de clé `KEPT`. Le nouveau client la crée au premier message gardé, coffre ouvert, scellée sous MK. |
 | Deux appareils la créent ensemble | L'unicité `[vaultId, category]` tranche ; le perdant reçoit la clé du gagnant et l'ouvre avec MK. **Une clé existante ne s'écrase jamais** : ce serait perdre tout le dossier. |
 | Ancien client qui change le code | Il ne ré-enveloppe que MK (`KernelVaultService.ts:661-666`) : `KEPT` reste lisible. |
@@ -363,7 +364,7 @@ Toutes les routes exigent le compte ; **S** = session Kernel en plus. Erreurs au
 
 | Route | Effet |
 |---|---|
-| `GET /me/kernel` | inchangé, plus `folders: [{ folder: "KEPT", ready, itemCount }]` et `heldConversations: n` si le coffre a été détruit. `itemCount` : une ligne par élément gardé |
+| `GET /me/kernel` | inchangé, plus `supportedFolders: ["KEPT"]` dans les trois états, et, Kernel actif, `folders: [{ folder: "KEPT", ready, itemCount }]` et `heldConversations: n` si le coffre a été détruit. `itemCount` : une ligne par élément gardé |
 | `POST /me/kernel/setup/finish` | accepte `folders?` ; les quatre catégories restent seules obligatoires |
 | `POST /me/kernel/unlock/finish` | plus `folders: [{ folder, wrappedKey }]` ; `categories` inchangé |
 | `POST /me/kernel/folders` **S** | `{ folder, wrappedKey }`, crée si absent, rend **toujours** la clé en place. `wrappedKey` : 80 caractères base64url exactement. Sans clé `KEPT`, un dépôt dans `KEPT` est refusé |

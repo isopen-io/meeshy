@@ -1,0 +1,223 @@
+import CryptoKit
+import Foundation
+import os
+
+/// Un contenu EN CLAIR lu par fenêtres : un fichier de plusieurs Gio se scelle part après part sans tenir en mémoire.
+public protocol KernelPlainSource: Sendable {
+    var size: Int { get }
+    /// Exactement `length` octets à partir de `offset`.
+    func read(offset: Int, length: Int) throws -> Data
+}
+
+/// Des octets en mémoire, ou projetés depuis un fichier (`Data(contentsOf:options: .mappedIfSafe)`).
+public struct KernelDataSource: KernelPlainSource {
+    private let data: Data
+
+    public init(_ data: Data) { self.data = data }
+
+    public var size: Int { data.count }
+
+    public func read(offset: Int, length: Int) throws -> Data {
+        guard offset >= 0, length >= 0, offset + length <= data.count else { throw KernelCrypto.Failure.malformed }
+        return data.subdata(in: data.startIndex + offset..<data.startIndex + offset + length)
+    }
+}
+
+/// Les pièces bout à bout, puis des zéros jusqu'à `size` : aucun clair n'est assemblé sur le disque.
+struct KernelKeptContent: KernelPlainSource {
+    let files: [any KernelPlainSource]
+    let size: Int
+
+    func read(offset: Int, length: Int) throws -> Data {
+        var window = Data(count: length)
+        let end = offset + length
+        var start = 0
+        for file in files {
+            let from = max(offset, start), until = min(end, start + file.size)
+            if from < until {
+                let bytes = try file.read(offset: from - start, length: until - from)
+                guard bytes.count == until - from else { throw KernelCrypto.Failure.malformed }
+                window.replaceSubrange((from - offset)..<(until - offset), with: bytes)
+            }
+            start += file.size
+            if start >= end { break }
+        }
+        return window
+    }
+}
+
+/// L'issue d'une composition. Rien n'est encore parti.
+public enum KernelKeptComposition: Sendable {
+    case ready(KernelKeptDraft)
+    /// Plus d'1 Mio de texte, ou plus de 3,5 Gio de fichiers : la garde se refuse, rien ne se tronque.
+    case tooLarge
+    /// Ce que l'app a donné ne se relirait pas.
+    case invalid
+}
+
+/// Un message FIGÉ, prêt à être gardé pour UN compte. Son identifiant et sa clé naissent avec lui : un nouvel essai réutilise
+/// CET objet et renvoie donc exactement le même corps. Rien d'arrivé après n'y entre.
+///
+/// Son texte et sa clé restent en mémoire tant qu'il peut repartir. Gardé, refusé ou coupé par la sortie du Kernel, il les
+/// perd de lui-même ; sinon l'app l'abandonne (`KernelKeptFolder.abandon`), ou le jette au verrouillage et à la déconnexion.
+public final class KernelKeptDraft: Sendable, KernelKeptPrivate {
+    struct Body: Sendable {
+        let itemKey: SymmetricKey
+        let manifestJSON: Data
+        let content: KernelKeptContent
+    }
+
+    private struct State {
+        var body: Body?
+        var depositId: String?
+        var keptId: String?
+        /// La passerelle a dit cet élément validé : seul un retrait réussi permet alors de dire que rien n'est gardé.
+        var isValidated = false
+        var isAbandoned = false
+        var isBusy = false
+        var waiting: [CheckedContinuation<Void, Never>] = []
+
+        mutating func stays(_ id: String) {
+            keptId = id
+            depositId = nil
+            body = nil
+        }
+    }
+
+    private static let maxPreviews = 4
+
+    public let clientItemId = UUID().uuidString
+    /// Le compte qui l'a préparé, le seul pour qui il se garde. Il ne part jamais.
+    let account: String
+    private let state: OSAllocatedUnfairLock<State>
+
+    private init(body: Body, account: String) {
+        self.account = account
+        state = OSAllocatedUnfairLock(initialState: State(body: body))
+    }
+
+    /// Le clair figé ; `nil` une fois le brouillon gardé, refusé, abandonné ou jeté.
+    var body: Body? { state.withLock { $0.body } }
+    var keptId: String? { state.withLock { $0.keptId } }
+    var isAbandoned: Bool { state.withLock { $0.isAbandoned } }
+    var isValidated: Bool { state.withLock { $0.isValidated } }
+    var depositId: String? { state.withLock { $0.depositId } }
+
+    func deposited(_ id: String, isValidated: Bool) {
+        state.withLock {
+            $0.depositId = id
+            $0.isValidated = isValidated
+        }
+    }
+
+    func withdrawn() { state.withLock { $0.depositId = nil } }
+
+    /// Jette le texte et la clé, tout de suite et sans réseau ; une garde en cours s'arrête et retire son dépôt. À appeler au
+    /// verrouillage et à la déconnexion. Un message déjà gardé le reste.
+    public func discard() {
+        state.withLock {
+            guard $0.keptId == nil else { return }
+            $0.isAbandoned = true
+            $0.body = nil
+        }
+    }
+
+    /// La passerelle a validé. `false` si l'on y a renoncé entre-temps : l'élément est alors à retirer.
+    func kept(_ id: String) -> Bool {
+        state.withLock {
+            $0.isValidated = true
+            guard !$0.isAbandoned else { return false }
+            $0.stays(id)
+            return true
+        }
+    }
+
+    /// Validé, abandonné, puis non retiré par la passerelle : il est gardé.
+    func stays(_ id: String) { state.withLock { $0.stays(id) } }
+
+    /// Une seule garde à la fois : la suivante attend, puis lit ce que la première a laissé.
+    func takeTurn() async {
+        await withCheckedContinuation { turn in
+            let isMine = state.withLock { state in
+                if state.isBusy { state.waiting.append(turn) }
+                defer { state.isBusy = true }
+                return !state.isBusy
+            }
+            if isMine { turn.resume() }
+        }
+    }
+
+    func endTurn() {
+        state.withLock { state -> CheckedContinuation<Void, Never>? in
+            guard !state.waiting.isEmpty else {
+                state.isBusy = false
+                return nil
+            }
+            return state.waiting.removeFirst()
+        }?.resume()
+    }
+
+    /// Fige `message`. `files` porte le contenu de chaque pièce, au même rang que `message.pieces` ; `offset` et `size` se
+    /// calculent d'après eux. `account` : le compte connecté. Une citation retenue ne garde que son genre. Quatre vignettes au plus ; elles partent toutes avant qu'un texte trop long soit refusé.
+    public static func compose(_ message: KernelKeptMessage, files: [any KernelPlainSource], account: String,
+                               addedAt: Date = Date()) -> KernelKeptComposition {
+        guard !account.allSatisfy(\.isWhitespace), message.pieces.count == files.count, files.allSatisfy({ $0.size >= 1 }) else { return .invalid }
+        guard files.allSatisfy({ $0.size <= KernelCrypto.maxPlainSize }),
+              let plainSize = KernelKept.paddedContentSize(files.reduce(0) { $0 + $1.size }) else { return .tooLarge }
+        var placed = message
+        if let quote = message.quote, quote.withheld == true { placed.quote = KernelKeptQuote(kind: quote.kind, withheld: true) }
+        var offset = 0
+        for (rank, file) in files.enumerated() {
+            placed.pieces[rank].offset = offset
+            placed.pieces[rank].size = file.size
+            offset += file.size
+        }
+        do {
+            let json = try manifest(keeping(maxPreviews, previewsOf: placed), plainSize: plainSize, addedAt: addedAt)
+                ?? manifest(keeping(0, previewsOf: placed), plainSize: plainSize, addedAt: addedAt)
+            guard let json else { return .tooLarge }
+            guard case .message = KernelKept.read(json, partCount: KernelCrypto.partCount(plainSize: plainSize)) else { return .invalid }
+            return .ready(KernelKeptDraft(body: Body(itemKey: KernelCrypto.randomKey(), manifestJSON: json,
+                                                     content: KernelKeptContent(files: files, size: plainSize)), account: account))
+        } catch {
+            return .invalid
+        }
+    }
+
+    private static func keeping(_ limit: Int, previewsOf message: KernelKeptMessage) -> KernelKeptMessage {
+        var kept = message
+        var left = limit
+        for rank in kept.pieces.indices where kept.pieces[rank].preview != nil {
+            if left > 0 { left -= 1 } else { kept.pieces[rank].preview = nil }
+        }
+        return kept
+    }
+
+    private struct Manifest: Encodable {
+        struct Kept: Encodable {
+            let v = KernelKept.version
+            let kind = KernelKept.kindMessage
+            let body: KernelKeptMessage
+        }
+
+        let name = KernelKept.name
+        let mimeType = KernelKept.mimeType
+        let plainSize: Int
+        /// En secondes depuis 2001, comme `KernelManifest`.
+        let addedAt: Date
+        let kept: Kept
+        let pad: String
+    }
+
+    /// Le JSON bourré à son palier ; `nil` au-delà de la borne.
+    private static func manifest(_ message: KernelKeptMessage, plainSize: Int, addedAt: Date) throws -> Data? {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        func json(pad: String) throws -> Data {
+            try encoder.encode(Manifest(plainSize: plainSize, addedAt: addedAt, kept: .init(body: message), pad: pad))
+        }
+        let bare = try json(pad: "").count
+        guard let padded = KernelKept.paddedManifestSize(bare) else { return nil }
+        return try json(pad: String(repeating: " ", count: padded - bare))
+    }
+}

@@ -21,6 +21,7 @@ import me.meeshy.core.kernel.opaque.KernelOpaqueClient
 import me.meeshy.core.kernel.service.KernelAttemptRow
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelCategoryMode
+import me.meeshy.core.kernel.service.KernelKeptServiceProviding
 import me.meeshy.core.kernel.service.KernelServiceError
 import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.service.KernelSessionGrant
@@ -53,6 +54,7 @@ public class KernelVault(
     private val scope: CoroutineScope,
     private val clock: () -> Long = System::currentTimeMillis,
     private val crypto: CoroutineDispatcher = Dispatchers.Default,
+    keptService: KernelKeptServiceProviding? = service as? KernelKeptServiceProviding,
 ) {
     private val mutable = MutableStateFlow(KernelVaultState())
     public val state: StateFlow<KernelVaultState> = mutable.asStateFlow()
@@ -67,6 +69,9 @@ public class KernelVault(
     private var isAway = false
 
     public val library: KernelLibrary = KernelLibrary(this, service, crypto)
+
+    /** Les messages gardés (#26055). */
+    public val kept: KernelKeptShelf = KernelKeptShelf(this, service, keptService, crypto)
 
     public val isAvailable: Boolean get() = opaque != null
     public val isOpen: Boolean get() = state.value.phase == KernelPhase.Open
@@ -273,8 +278,12 @@ public class KernelVault(
             return added
         }
         val wrappedMasterKey = grant.wrappedMasterKey ?: return false
-        val (masterKey, keys) = handOver(crypto, ::erase) { unwrapAll(exportKey, wrappedMasterKey, grant) }
-        return adopt(startedAt, grant, masterKey, keys, announces)
+        val (opened, keptKey) = handOver<Pair<Pair<ByteArray, Map<KernelCategory, ByteArray>>, ByteArray?>>(
+            crypto, { (keys, kept) -> erase(keys); kept?.fill(0) },
+        ) {
+            unwrapAll(exportKey, wrappedMasterKey, grant).let { it to KernelKeptKeys.opened(grant, it.first) }
+        }
+        return adopt(startedAt, grant, opened.first, opened.second, announces, keptKey)
     }
 
     private fun erase(opened: Pair<ByteArray, Map<KernelCategory, ByteArray>>) {
@@ -302,12 +311,13 @@ public class KernelVault(
      * Adopte la session et ses clés si l'époque n'a pas bougé ; efface les clés reçues dans tous les cas.
      * `announces = false` garde la phase : l'appelant dit le coffre ouvert une fois son préchargement fait.
      */
-    private fun adopt(startedAt: Int, grant: KernelSessionGrant, masterKey: ByteArray, keys: Map<KernelCategory, ByteArray>, announces: Boolean = true): Boolean {
+    private fun adopt(startedAt: Int, grant: KernelSessionGrant, masterKey: ByteArray, keys: Map<KernelCategory, ByteArray>, announces: Boolean = true, keptKey: ByteArray? = null): Boolean {
         val adoption = try {
-            ring.adopt(startedAt, grant.sessionToken, KernelPhases.epochMs(grant.expiresAt), masterKey, keys)
+            ring.adopt(startedAt, grant.sessionToken, KernelPhases.epochMs(grant.expiresAt), masterKey, keys, keptKey)
         } finally {
             masterKey.fill(0)
             keys.values.forEach { it.fill(0) }
+            keptKey?.fill(0)
         }
         if (adoption !is KernelAdoption.Adopted) return false
         adoption.previous?.let(::revoke)
@@ -339,7 +349,7 @@ public class KernelVault(
 
     /** Efface toute clé et tout manifeste déchiffré de la mémoire ; rend le jeton à révoquer. */
     public fun forgetKeys(): String? {
-        val token = synchronized(ring) { ring.forget().also { library.forget() } }
+        val token = synchronized(ring) { ring.forget().also { library.forget(); kept.forget() } }
         grace.reset()
         mutable.update {
             it.copy(
@@ -409,11 +419,15 @@ public class KernelVault(
         mutable.update { it.copy(openedCategories = ring.openedCategories()) }
     }
 
-    /** Moindre privilège : une garde sans écran ne tient que les clés des dossiers qu'elle remplit. */
-    public fun narrowKeys(to: Set<KernelCategory>) {
+    /**
+     * Moindre privilège : une garde sans écran ne tient que les clés des dossiers qu'elle remplit. [keepsKept] garde celle
+     * des messages gardés ; elle doit déjà exister ([KernelKeptShelf.prepare]), la clé maîtresse s'efface ici.
+     */
+    public fun narrowKeys(to: Set<KernelCategory>, keepsKept: Boolean = false) {
         synchronized(ring) {
-            ring.narrow(to)
+            ring.narrow(to, keepsKept)
             library.drop(KernelCategory.entries.toSet() - to)
+            if (!keepsKept) kept.forget()
         }
         mutable.update { it.copy(openedCategories = ring.openedCategories()) }
     }

@@ -39,7 +39,15 @@ public data class KernelStatus(
     val categories: List<Category>? = null,
     val destroyedAt: String? = null,
     val reason: String? = null,
+    /** L'état des dossiers hors des quatre catégories, Kernel actif seulement. */
+    val folders: List<Folder>? = null,
+    /** Ce que la passerelle sait garder hors des quatre catégories, dans tous les états. Absent : une passerelle plus ancienne. */
+    val supportedFolders: List<String>? = null,
 ) {
+    /** [folder] reste un texte brut : un dossier d'une version plus récente ne rend pas l'état illisible. */
+    @Serializable
+    public data class Folder(val folder: String, val ready: Boolean, val itemCount: Int)
+
     @Serializable
     public enum class State {
         @SerialName("NONE") NO_VAULT,
@@ -59,7 +67,11 @@ public data class KernelSessionGrant(
     val target: String? = null,
     val wrappedMasterKey: String? = null,
     val categories: List<CategoryKey>? = null,
+    val folders: List<FolderKey>? = null,
 ) {
+    @Serializable
+    public data class FolderKey(val folder: String, val wrappedKey: String? = null)
+
     @Serializable
     public data class CategoryKey(val category: KernelCategory, val mode: KernelCategoryMode, val wrappedKey: String? = null)
 
@@ -115,7 +127,7 @@ public sealed class KernelServiceError : Exception() {
     public data class WrongCode(val failure: KernelUnlockFailure) : KernelServiceError()
     public data object SessionRequired : KernelServiceError()
     public data object InvalidPassword : KernelServiceError()
-    public data class Invalid(val code: String?) : KernelServiceError()
+    public data class Invalid(val code: String?, val reason: String? = null) : KernelServiceError()
     public data class Server(val status: Int) : KernelServiceError()
     public data object AccountSessionExpired : KernelServiceError()
 }

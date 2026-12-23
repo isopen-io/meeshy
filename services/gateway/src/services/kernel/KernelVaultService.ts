@@ -159,7 +159,16 @@ export interface KernelSideEffects {
   removeBlobs(keys: readonly string[]): Promise<void>;
 }
 
-export type KernelStatus =
+/**
+ * Ce que CETTE passerelle sait garder hors des quatre catégories (#26055). Constant, servi dans les trois états : on
+ * apprend qu'on pourrait garder un message avant d'avoir un Kernel, et rien sur l'état d'un dossier, que `folders` seul dit.
+ * Absent chez une passerelle plus ancienne.
+ */
+const SUPPORTED_FOLDERS: readonly KernelKeptFolder[] = [KERNEL_KEPT_FOLDER];
+
+export type KernelStatus = KernelVaultStatus & { readonly supportedFolders: readonly KernelKeptFolder[] };
+
+type KernelVaultStatus =
   | { readonly state: 'NONE' }
   | { readonly state: 'DESTROYED'; readonly destroyedAt: string | null; readonly reason: string | null; readonly epoch: number }
   | {
@@ -281,6 +290,10 @@ export class KernelVaultService {
   // ── Lecture ────────────────────────────────────────────────────────────────
 
   async status(userId: string): Promise<KernelStatus> {
+    return { ...(await this.vaultStatus(userId)), supportedFolders: SUPPORTED_FOLDERS };
+  }
+
+  private async vaultStatus(userId: string): Promise<KernelVaultStatus> {
     const vault = await this.prisma.kernelVault.findUnique({ where: { userId } });
     if (!vault) return { state: 'NONE' };
     if (vault.state !== 'ACTIVE') {
@@ -288,7 +301,7 @@ export class KernelVaultService {
     }
     await this.settleExpiredAttempt(vault.id, userId, null);
     const fresh = await this.prisma.kernelVault.findUnique({ where: { userId } });
-    if (!fresh || fresh.state !== 'ACTIVE') return this.status(userId);
+    if (!fresh || fresh.state !== 'ACTIVE') return this.vaultStatus(userId);
     const ledger = await this.ledgerFor(fresh.id);
     const now = this.now();
     const lockedUntil = ledger.lockedUntil && ledger.lockedUntil > now ? ledger.lockedUntil : null;

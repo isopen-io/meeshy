@@ -107,4 +107,15 @@ struct KernelCryptoTests {
         #expect(KernelCrypto.partCount(plainSize: KernelCrypto.maxPlainSize) == KernelCrypto.maxParts)
         #expect(KernelCrypto.partCount(plainSize: KernelCrypto.maxPlainSize + 1) == KernelCrypto.maxParts + 1)
     }
+
+    /// Une clé déjà effacée ne scelle rien et ne s'enveloppe pas ; mêmes octets qu'avant pour toute autre clé.
+    @Test func anErasedKey_sealsNothing_andIsNeverWrapped() throws {
+        let key = KernelCrypto.randomKey()
+        let erased = SymmetricKey(data: Data(count: 32))
+        #expect(throws: KernelCrypto.Failure.malformed) { try KernelCrypto.sealPart(Data([1]), part: 0, dek: erased) }
+        #expect(throws: KernelCrypto.Failure.malformed) { try KernelCrypto.wrapItemKey(erased, categoryKey: key, clientItemId: "a") }
+        #expect(throws: KernelCrypto.Failure.malformed) { try KernelCrypto.wrapItemKey(key, categoryKey: erased, clientItemId: "a") }
+        #expect(throws: KernelCrypto.Failure.malformed) { try KernelCrypto.wrapCategoryKey(erased, with: key, category: "IMAGE") }
+        #expect(throws: KernelCrypto.Failure.malformed) { try KernelCrypto.wrapMasterKey(erased, kek: key) }
+    }
 }
