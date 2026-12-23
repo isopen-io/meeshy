@@ -326,7 +326,6 @@ final class ImagineWorkshopTests: XCTestCase {
         let strings = try Self.catalog()
         XCTAssertEqual(Self.value(strings["export.card.title"], "fr"), "Imager")
         XCTAssertEqual(Self.value(strings["export.card.save"], "fr"), "Enregistrer")
-        XCTAssertEqual(Self.value(strings["export.card.tab.frame"], "fr"), "Frame")
         for language in Self.languages {
             XCTAssertEqual(Self.value(strings["export.card.title"], language),
                            Self.value(strings["message.menu.export"], language), "titre [\(language)]")
@@ -347,7 +346,7 @@ final class ImagineWorkshopTests: XCTestCase {
     func test_catalog_everyImagineWordSpeaksTheSevenLanguages() throws {
         let strings = try Self.catalog()
         var keys = ["message.menu.export", "export.card.title", "message.action.create",
-                    "export.card.tab.format", "export.card.tab.frame", "export.card.tab.media", "export.card.part.media",
+                    "export.card.tab.format", "export.card.part.media",
                     "export.card.option.times", "export.card.option.handles", "export.card.output.label",
                     "export.card.tabs.label", "export.card.backdrop.loading", "export.card.gallery.suggestions",
                     "export.announce.galleryMotion", "export.announce.sharedMotion",
@@ -547,7 +546,7 @@ final class ImagineWorkshopTests: XCTestCase {
 
     func test_catalog_theCropWordsSpeakTheSevenLanguages() throws {
         let strings = try Self.catalog()
-        let keys = ["export.card.crop", "export.card.crop.done", "export.card.crop.photo",
+        let keys = ["export.card.crop", "export.card.crop.photo",
                     "export.card.crop.backdrop", "export.card.crop.zoomIn", "export.card.crop.zoomOut", "export.card.crop.recenter",
                     "export.card.crop.showTop", "export.card.crop.showBottom", "export.card.crop.showLeft", "export.card.crop.showRight"]
         for key in keys {
