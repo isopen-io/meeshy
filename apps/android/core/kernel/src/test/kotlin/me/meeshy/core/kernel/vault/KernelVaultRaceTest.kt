@@ -58,6 +58,24 @@ class KernelVaultRaceTest {
     }
 
     @Test
+    fun `restreindre les clés PENDANT le déchiffrement d'une clé de dossier à code propre ne la garde pas`() = runTest {
+        val gateway = FakeGateway()
+        val crypto = HookDispatcher(StandardTestDispatcher(testScheduler))
+        val vault = vault(gateway, crypto)
+        vault.create("1234")
+        vault.setOwnCode("5678", KernelCategory.VIDEO)
+        vault.leave().join()
+        vault.unlock("1234")
+
+        crypto.hook = { vault.narrowKeys(setOf(KernelCategory.IMAGE)) }
+        vault.unlock("5678", KernelCategory.VIDEO)
+        testScheduler.advanceUntilIdle()
+
+        assertThat(vault.isReadable(KernelCategory.VIDEO)).isFalse()
+        assertThat(vault.isReadable(KernelCategory.IMAGE)).isTrue()
+    }
+
+    @Test
     fun `sortir PENDANT le déchiffrement d'une clé de dossier à code propre ne la garde pas`() = runTest {
         val gateway = FakeGateway()
         val crypto = HookDispatcher(StandardTestDispatcher(testScheduler))

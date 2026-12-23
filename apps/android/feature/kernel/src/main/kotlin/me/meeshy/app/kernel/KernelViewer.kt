@@ -54,7 +54,7 @@ private sealed interface Viewing {
 
 /**
  * La visionneuse du Kernel (N10), miroir resserré de `KernelViewerView` d'iOS : l'élément se lit et se déchiffre EN
- * MÉMOIRE, sa progression s'affiche, puis une image se montre ; les autres types disent qu'ils n'ont pas d'aperçu
+ * MÉMOIRE, sa progression s'affiche, puis une image se montre ; les autres types ne se lisent pas et disent qu'ils n'ont pas d'aperçu
  * (la lecture vidéo, audio et document suit, #23850). Le clair s'efface dès que la visionneuse se ferme.
  */
 @Composable
@@ -68,13 +68,13 @@ internal fun KernelViewer(id: String, name: String, mimeType: String, read: susp
     BackHandler(onBack = onClose)
     val holder = remember(id) { KernelPlainHolder() }
     DisposableEffect(id) { onDispose { holder.wipe() } }
-    val viewing by produceState<Viewing>(Viewing.Reading(0.0), id) {
+    val viewing by produceState<Viewing>(if (kernelShowsPicture(mimeType)) Viewing.Reading(0.0) else Viewing.NoPreview, id) {
+        if (!kernelShowsPicture(mimeType)) return@produceState
         value = try {
             val plain = read { value = Viewing.Reading(it) }
             when {
                 plain == null -> Viewing.Failed
                 !holder.keep(plain) -> Viewing.Failed
-                !kernelShowsPicture(mimeType) -> Viewing.NoPreview.also { holder.wipePlain() }
                 else -> {
                     val image = decodeErasingOnCancel(plain, MAX_VIEWER_EDGE)
                     holder.wipePlain()

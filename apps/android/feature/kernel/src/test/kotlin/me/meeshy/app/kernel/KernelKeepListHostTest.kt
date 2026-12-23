@@ -29,7 +29,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import me.meeshy.core.kernel.KernelPlainSource
 import me.meeshy.core.kernel.keep.KernelKeepIncoming
+import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
 import me.meeshy.core.kernel.vault.KernelIncoming
@@ -231,12 +233,18 @@ class KernelKeepListHostTest {
     }
 
     @Test
-    fun `a file without a preview says so`() {
-        sheet(keptMedia("notes.pdf", mimeType = "application/pdf"))
+    fun `a file without a preview says so, without copying its bytes`() {
+        val reads = AtomicInteger()
+        val source = object : KernelPlainSource {
+            override val size = 32L
+            override fun read(offset: Long, length: Int) = ByteArray(length).also { reads.incrementAndGet() }
+        }
+        sheet(KernelIncoming(source, "notes.pdf", "application/pdf", KernelCategory.DOCUMENT))
 
         row("notes.pdf").performTouchInput { longClick() }
 
         settle { shows("Preview unavailable for this file type") }
+        assertThat(reads.get()).isEqualTo(0)
     }
 
     @Test

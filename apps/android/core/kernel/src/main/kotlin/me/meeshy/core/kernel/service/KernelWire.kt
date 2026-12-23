@@ -134,7 +134,8 @@ public sealed class KernelServiceError : Exception() {
     public data object AlreadyExists : KernelServiceError()
     public data object Destroyed : KernelServiceError()
     public data class Locked(val until: String?, val failures: Int) : KernelServiceError()
-    public data object AttemptInProgress : KernelServiceError()
+    /** [interrupted] : une pause après des ouvertures interrompues ; sinon, une autre ouverture est en cours. */
+    public data class AttemptInProgress(val interrupted: Boolean) : KernelServiceError()
     public data class WrongCode(val failure: KernelUnlockFailure) : KernelServiceError()
     public data object SessionRequired : KernelServiceError()
     public data object InvalidPassword : KernelServiceError()

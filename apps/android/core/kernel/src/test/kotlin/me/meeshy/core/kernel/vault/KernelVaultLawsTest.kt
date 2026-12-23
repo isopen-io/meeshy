@@ -44,7 +44,19 @@ class KernelVaultLawsTest {
         assertThat(KernelPhases.phase(interrupted, isOpen = false, now = now)).isEqualTo(KernelPhase.PausedUntil(until, 1, interrupted = true))
         assertThat(KernelPhases.phase(interrupted, isOpen = true, now = now)).isEqualTo(KernelPhase.Open)
         assertThat(KernelPhases.phase(interrupted, isOpen = false, now = until)).isInstanceOf(KernelPhase.Locked::class.java)
-        assertThat(KernelPhases.problem(KernelServiceError.AttemptInProgress)).isEqualTo(KernelProblem.INTERRUPTED)
+    }
+
+    @Test
+    fun `une pause pour codes faux prime sur une pause d'interruption`() {
+        val both = KernelStatus(KernelStatus.State.ACTIVE, ready = true, lockedUntil = "2027-01-15T09:00:00Z", unlockRetryAt = "2027-01-15T12:00:00Z", consecutiveFailures = 3)
+        val until = java.time.Instant.parse("2027-01-15T09:00:00Z").toEpochMilli()
+        assertThat(KernelPhases.phase(both, isOpen = false, now = now)).isEqualTo(KernelPhase.PausedUntil(until, 3))
+    }
+
+    @Test
+    fun `une ouverture en cours ailleurs ne se dit pas interrompue`() {
+        assertThat(KernelPhases.problem(KernelServiceError.AttemptInProgress(interrupted = true))).isEqualTo(KernelProblem.INTERRUPTED)
+        assertThat(KernelPhases.problem(KernelServiceError.AttemptInProgress(interrupted = false))).isEqualTo(KernelProblem.OPENING_IN_PROGRESS)
     }
 
     @Test

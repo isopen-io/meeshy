@@ -13,4 +13,5 @@
     <string name="kernel_attempt_interrupted">Öffnen unterbrochen</string>
     <string name="kernel_pause_interrupted">Das Öffnen wurde mehrmals unterbrochen. Deine verbleibenden Versuche ändern sich nicht.</string>
     <string name="kernel_error_interrupted">Das Öffnen wurde unterbrochen. Versuche es etwas später erneut.</string>
+    <string name="kernel_error_in_progress">Es läuft bereits ein anderer Öffnungsvorgang. Versuche es etwas später erneut.</string>
 </resources>

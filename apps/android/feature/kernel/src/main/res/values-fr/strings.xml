@@ -13,4 +13,5 @@
     <string name="kernel_attempt_interrupted">Ouverture interrompue</string>
     <string name="kernel_pause_interrupted">Plusieurs ouvertures ont été interrompues. Tes essais restants ne changent pas.</string>
     <string name="kernel_error_interrupted">Une ouverture a été interrompue. Réessaie un peu plus tard.</string>
+    <string name="kernel_error_in_progress">Une autre ouverture est déjà en cours. Réessaie un peu plus tard.</string>
 </resources>

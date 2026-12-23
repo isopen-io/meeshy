@@ -9,6 +9,10 @@
           "status": "android-only"
         },
         {
+          "androidName": "kernel_error_in_progress",
+          "status": "android-only"
+        },
+        {
           "androidName": "kernel_error_interrupted",
           "status": "android-only"
         },

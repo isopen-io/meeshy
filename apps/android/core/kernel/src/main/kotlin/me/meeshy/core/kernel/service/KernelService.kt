@@ -179,7 +179,7 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
             code == "KERNEL_VAULT_EXISTS" -> KernelServiceError.AlreadyExists
             code == "KERNEL_VAULT_DESTROYED" || status == 410 -> KernelServiceError.Destroyed
             code == "KERNEL_LOCKED" || status == 423 -> KernelServiceError.Locked(err?.lockedUntil, err?.consecutiveFailures ?: 0)
-            code == "KERNEL_ATTEMPT_IN_PROGRESS" -> KernelServiceError.AttemptInProgress
+            code == "KERNEL_ATTEMPT_IN_PROGRESS" -> KernelServiceError.AttemptInProgress(interrupted = err?.reason == "interrupted")
             code == "KERNEL_SESSION_REQUIRED" -> KernelServiceError.SessionRequired
             code == "INVALID_PASSWORD" || code == "PASSWORD_REQUIRED" -> KernelServiceError.InvalidPassword
             code == "PASSWORD_NOT_SET" -> KernelServiceError.PasswordNotSet
