@@ -38,8 +38,9 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * #25581 — un autre appareil du compte a refusé l'appel (push `call_cancel`, `reason=declined_elsewhere`) : la sonnerie
- * tenue ici s'éteint en refus, jamais en manqué, et rien ne part sur le réseau.
+ * #25581, #26188 — un autre appareil du compte a refusé l'appel (push `call_cancel` `reason=declined_elsewhere`, ou
+ * `call:ended` `rejected` par la socket, quelle que soit la première arrivée) : la sonnerie tenue ici s'éteint en refus,
+ * jamais en manqué, et rien ne part sur le réseau.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CallViewModelDeclinedElsewhereTest {
@@ -146,6 +147,18 @@ class CallViewModelDeclinedElsewhereTest {
 
     private fun declinedElsewhere(id: String) = CallEndedSignal(id, CallEvent.Reject, declinedElsewhere = true)
 
+    private fun rejectedBySocket(id: String) = CallEndedSignal(id, CallEvent.RemoteReject)
+
+    private fun assertEndedAsRejectedOnce(vm: CallViewModel) {
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.ENDED)
+        assertThat(vm.state.value.endReason).isEqualTo(CallEndReason.Rejected)
+        val disconnects = telecomReports.filter { it.state == TelecomConnectionState.Disconnected }
+        assertThat(disconnects).containsExactly(
+            TelecomConnectionUpdate(TelecomConnectionState.Disconnected, TelecomDisconnectCause.Rejected),
+        )
+        verifyNothingOnTheWire()
+    }
+
     private fun verifyNothingOnTheWire() {
         verify(exactly = 0) { signalManager.emitEnd(any(), any()) }
         verify(exactly = 0) { signalManager.emitEndAcked(any(), any(), any()) }
@@ -164,6 +177,46 @@ class CallViewModelDeclinedElsewhereTest {
         assertThat(telecomReports.last())
             .isEqualTo(TelecomConnectionUpdate(TelecomConnectionState.Disconnected, TelecomDisconnectCause.Rejected))
         verifyNothingOnTheWire()
+    }
+
+    @Test
+    fun `the socket frame arriving alone ends an incoming ring as rejected and says nothing`() = runTest {
+        val vm = vm().also { it.start(incoming) }
+
+        endedCalls.emit(rejectedBySocket("in-1"))
+
+        assertEndedAsRejectedOnce(vm)
+    }
+
+    @Test
+    fun `the socket frame first and the push after end the ring as rejected once`() = runTest {
+        val vm = vm().also { it.start(incoming) }
+
+        endedCalls.emit(rejectedBySocket("in-1"))
+        endedCalls.emit(declinedElsewhere("in-1"))
+
+        assertEndedAsRejectedOnce(vm)
+    }
+
+    @Test
+    fun `the push first and the socket frame after end the ring as rejected once`() = runTest {
+        val vm = vm().also { it.start(incoming) }
+
+        endedCalls.emit(declinedElsewhere("in-1"))
+        endedCalls.emit(rejectedBySocket("in-1"))
+
+        assertEndedAsRejectedOnce(vm)
+    }
+
+    @Test
+    fun `a rejected frame on a call already answered here stays a remote hang-up`() = runTest {
+        val vm = vm().also { it.start(incoming) }
+        vm.accept()
+
+        endedCalls.emit(rejectedBySocket("in-1"))
+
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.ENDED)
+        assertThat(vm.state.value.endReason).isEqualTo(CallEndReason.Remote)
     }
 
     @Test
