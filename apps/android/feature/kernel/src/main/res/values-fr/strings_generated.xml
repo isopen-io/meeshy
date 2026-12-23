@@ -117,7 +117,7 @@
     <string name="kernel_setup_retry">Réessayer</string>
     <string name="kernel_setup_welcome_body">Garde tes images, vidéos, documents et musiques sans les publier.</string>
     <string name="kernel_setup_welcome_title">Un coffre que toi seul peux ouvrir</string>
-    <string name="kernel_title">My Kernel</string>
+    <string name="kernel_title">Kernel</string>
     <string name="kernel_unavailable">My Kernel n\'est pas encore disponible sur cet appareil.</string>
     <string name="kernel_unlock_beforeDestroy">Encore %1$d essai(s) avant la destruction du Kernel.</string>
     <string name="kernel_unlock_beforePause">Encore %1$d essai(s) avant une pause de %2$s.</string>

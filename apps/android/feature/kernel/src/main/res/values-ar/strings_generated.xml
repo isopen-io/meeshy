@@ -123,7 +123,7 @@
     <string name="kernel_setup_retry">إعادة المحاولة</string>
     <string name="kernel_setup_welcome_body">احتفظ بصورك وفيديوهاتك ومستنداتك وموسيقاك دون نشرها.</string>
     <string name="kernel_setup_welcome_title">خزانة لا يفتحها أحد سواك</string>
-    <string name="kernel_title">My Kernel</string>
+    <string name="kernel_title">Kernel</string>
     <string name="kernel_unavailable">My Kernel غير متاح بعد على هذا الجهاز.</string>
     <string name="kernel_unlock_beforeDestroy">تبقّى %1$d محاولة قبل تدمير الـ Kernel.</string>
     <string name="kernel_unlock_beforePause">تبقّى %1$d محاولة قبل توقف لمدة %2$s.</string>
