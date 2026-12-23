@@ -634,17 +634,18 @@ internal fun ChatComposer(
                 ComposerAttachmentTray(
                     tabs = drawerTabs,
                     offer = attachmentOffer,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().pullsComposerPanel(panelSize, onClose = dock::closePanels),
                     tint = accentColor,
                     recentMedia = recentStrip,
                     emoji = { ComposerEmojiPanel(accentColor = accentColor, onSelect = { interact(); insertEmoji(it) }) },
                     cover = panelSize::cover,
-                    handle = { tab, tabTitle ->
+                    handle = { tab, tabTitle, filters ->
                         ComposerPanelHandle(
                             size = panelSize,
                             tabTitle = tabTitle,
                             onClose = { dock.closePanels() },
                             onOpenLibrary = { interact(); openPhotos() }.takeIf { ComposerDrawerTabs.opensLibraryAtTop(tab, attachmentOffer) },
+                            filters = filters,
                         )
                     },
                     onDoor = { kind ->

@@ -22,9 +22,18 @@ enum class ComposerPanelDetent {
     WHOLE,
 }
 
+/** Le changement de forme du panneau (#26178) : lancé, il va toujours au bout. */
+enum class ComposerPanelMorph {
+    /** L'onglet prend toute la fenêtre. */
+    WHOLE,
+
+    /** Le panneau reprend la forme d'attachement, sous la barre de saisie. */
+    ATTACHED,
+}
+
 /**
  * Les bornes du panneau dans son hôte et la loi du doigt, en dp (#26155) : le panneau suit le doigt point pour point et
- * reste à la hauteur du relâcher — ni cran, ni élan. La loi ne connaît aucun onglet. Un déplacement négatif monte.
+ * reste à la hauteur du relâcher — ni cran, ni élan — tant qu'il ne change pas de forme ([carried], [dropped]). La loi ne connaît aucun onglet. Un déplacement négatif monte.
  *
  * [whole] vaut `null` pour un hôte qui ne peut pas céder toute la fenêtre : le panneau s'arrête sous la barre.
  */
@@ -33,6 +42,9 @@ data class ComposerPanelDetents(
     private val medium: Float,
     private val large: Float,
     private val whole: Float? = null,
+    /** La fenêtre de l'hôte et la barre au-dessus du panneau : les mesures du changement de forme. */
+    private val window: Float = 0f,
+    private val chrome: Float = 0f,
 ) {
     /** Le plus haut que le doigt porte le panneau. */
     val top: Float get() = whole ?: large
@@ -65,6 +77,34 @@ data class ComposerPanelDetents(
 
     /** Le relâcher : la hauteur telle quelle, ou `null` quand le panneau se ferme. */
     fun released(height: Float): Float? = height.takeIf { it >= minimum }
+
+    /**
+     * Sous le doigt, parti d'un panneau posé à [from] : la forme que lance l'arrivée à [height], ou `null`. Vers le bas depuis
+     * toute la fenêtre, un dixième de fenêtre ; vers le haut, un dixième de fenêtre au-delà du seuil.
+     */
+    fun carried(from: Float, height: Float, up: Boolean): ComposerPanelMorph? = when {
+        whole == null -> null
+        isTop(from) -> ComposerPanelMorph.ATTACHED.takeIf { !up && height <= fallsAt }
+        else -> ComposerPanelMorph.WHOLE.takeIf { up && height >= risesAt(from) }
+    }
+
+    /**
+     * Le relâcher à [height] : la forme à rejoindre, ou `null` quand le panneau reste où est le doigt. Rien ne se pose à
+     * mi-chemin, même après un geste qui a repris un changement de forme en route.
+     */
+    fun dropped(from: Float, height: Float): ComposerPanelMorph? = when {
+        whole == null || (isTop(from) && isTop(height)) -> null
+        isTop(from) -> if (height <= fallsAt) ComposerPanelMorph.ATTACHED else ComposerPanelMorph.WHOLE
+        else -> ComposerPanelMorph.ATTACHED.takeIf { height >= risesAt(from) }
+    }
+
+    private val fallsAt: Float get() = top - window * MORPH_RATIO
+
+    private fun risesAt(from: Float): Float {
+        val start = max(window * RISE_START_RATIO - chrome, from)
+        val at = start + window * MORPH_RATIO
+        return if (at <= top) at else min(start + FIRST_STEP_DP, top)
+    }
 
     /** Une hauteur choisie ailleurs (autre orientation, clavier), ramenée dans les bornes de cette fenêtre. */
     fun kept(height: Float): Float = height.coerceIn(minimum, top)
@@ -105,6 +145,15 @@ data class ComposerPanelDetents(
         const val MEDIUM_RATIO: Float = 0.5f
         const val LARGE_ZONE_RATIO: Float = 0.9f
 
+        /** Ce que le doigt parcourt avant que le panneau change de forme, en part de la fenêtre (iOS, #26178). */
+        const val MORPH_RATIO: Float = 0.1f
+
+        /** En montant, la course se compte à partir de là, panneau et barre ensemble (iOS `startRatio`). */
+        const val RISE_START_RATIO: Float = 0.75f
+
+        /** Sans la place d'un dixième de fenêtre au-dessus, le premier pas franc suffit. */
+        const val FIRST_STEP_DP: Float = 8f
+
         /**
          * Les bornes sous une barre de [chromeDp], dans un hôte de [hostDp] : [restingDp] est la hauteur du clavier
          * ([ComposerPanelHeightLaw.restingHeight]). La grande ne passe jamais la barre sous [safeTopDp].
@@ -123,6 +172,8 @@ data class ComposerPanelDetents(
                 medium = round(hostDp * MEDIUM_RATIO).coerceIn(compact, large),
                 large = large,
                 whole = if (offersWhole) max(large, hostDp - safeTopDp) else null,
+                window = hostDp,
+                chrome = chromeDp,
             )
         }
     }
