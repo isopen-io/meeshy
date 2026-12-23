@@ -5,7 +5,7 @@ import org.junit.Test
 
 /**
  * Behavioural coverage for [LiveLocationDuration] — port of iOS `LiveLocationDuration`
- * (`LocationModels.swift`). The five fixed windows (15 min → 8 h), their millisecond
+ * (`LocationModels.swift`). The six fixed windows (8 min → 8 h), their millisecond
  * offset, the default selection, and the minute → case lookup (with the unmatched fall
  * through to `null`).
  */
@@ -14,7 +14,7 @@ class LiveLocationDurationTest {
     @Test
     fun minutes_matchTheIosRawValues() {
         assertThat(LiveLocationDuration.entries.map { it.minutes })
-            .containsExactly(15, 30, 60, 120, 480)
+            .containsExactly(8, 15, 30, 60, 240, 480)
             .inOrder()
     }
 
@@ -26,13 +26,18 @@ class LiveLocationDurationTest {
     }
 
     @Test
-    fun default_isTheShortestWindow() {
+    fun default_isFifteenMinutes() {
         assertThat(LiveLocationDuration.DEFAULT).isEqualTo(LiveLocationDuration.FIFTEEN_MINUTES)
     }
 
     @Test
+    fun fromMinutes_twoHoursIsNoLongerOffered() {
+        assertThat(LiveLocationDuration.fromMinutes(120)).isNull()
+    }
+
+    @Test
     fun fromMinutes_resolvesAKnownWindow() {
-        assertThat(LiveLocationDuration.fromMinutes(120)).isEqualTo(LiveLocationDuration.TWO_HOURS)
+        assertThat(LiveLocationDuration.fromMinutes(240)).isEqualTo(LiveLocationDuration.FOUR_HOURS)
     }
 
     @Test
