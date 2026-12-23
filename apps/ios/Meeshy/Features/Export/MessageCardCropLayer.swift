@@ -7,8 +7,8 @@ import MeeshyUI
 /// offre, décidé sans vue : quelles photos se recadrent, et ce que chaque
 /// action du lecteur d'écran fait du cadrage.
 ///
-/// Pincer une zone de l'aperçu règle l'ÉCHELLE de sa partie ; le recadrage est
-/// un MODE explicite, pour que les deux gestes ne se volent jamais l'un l'autre.
+/// Pincer une zone de l'aperçu règle l'ÉCHELLE de sa partie ; le cadrage est la
+/// facette « Cadrage », pour que les deux gestes ne se volent jamais l'un l'autre.
 enum MessageCardCropRule {
 
     /// Le côté de la photo qu'une action du lecteur d'écran fait apparaître.
@@ -48,6 +48,17 @@ enum MessageCardCropRule {
         return framing.panned(dx: shift.x, dy: shift.y, pixelWidth: pixelWidth, pixelHeight: pixelHeight, in: media.frame)
     }
 
+    /// La partie sous le doigt pendant un cadrage : la plus petite zone touchée,
+    /// hors des médias et du fond, qui se cadrent.
+    static func part(under point: CGPoint, scale: CGFloat, regions: [MessageCardRegion]) -> MessageCardPartID? {
+        guard scale > 0 else { return nil }
+        let x = Double(point.x / scale), y = Double(point.y / scale)
+        return regions
+            .filter { $0.part != .media && $0.part != .background }
+            .filter { x >= $0.x && x <= $0.x + $0.width && y >= $0.y && y <= $0.y + $0.height }
+            .min { $0.width * $0.height < $1.width * $1.height }?.part
+    }
+
     /// Ce qui distingue les cadrages dans une clé de peinture : changer de cadrage repeint la carte.
     static func key(_ framings: [String: MessageCardFraming]) -> String {
         framings.filter { !$0.value.isCentered }.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value.key)" }.joined(separator: ",")
@@ -72,29 +83,46 @@ private struct MessageCardLiveFraming: Equatable {
 /// glisse (la photo suit le doigt dans son cadre), se pince (zoom et dézoom),
 /// se recentre par un double toucher. Pendant le geste, la photo se peint ici,
 /// sous le doigt, sans attendre la carte ; elle reste peinte jusqu'à ce que la
-/// carte repeinte soit là. Toucher hors des photos referme le mode.
+/// carte repeinte soit là. Un simple toucher dit OÙ il tombe : l'hôte décide.
 struct MessageCardCropLayer: View {
     let targets: [MessageCardCropTarget]
     let framings: [String: MessageCardFraming]
     let scale: CGFloat
     /// La carte affichée porte déjà les derniers cadrages.
     let settled: Bool
+    /// Le visuel que règle aussi le curseur : sa photo vive se montre jusqu'à la carte repeinte.
+    let selectedID: String?
     let commit: (String, MessageCardFraming) -> Void
-    let finish: () -> Void
+    /// Un toucher, en points de l'aperçu, et le visuel qu'il touche.
+    let onTap: (CGPoint, MessageCardFramedMedia?) -> Void
 
     @State private var live: MessageCardLiveFraming?
-    @State private var lastEdited: String?
+
+    private static let space = "imager.card"
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color.white.opacity(0.001)
                 .contentShape(Rectangle())
-                .onTapGesture(perform: finish)
+                .gesture(tap(on: nil))
                 .accessibilityHidden(true)
             ForEach(targets, id: \.media.mediaID) { target in
                 zone(target)
             }
         }
+        .coordinateSpace(name: Self.space)
+    }
+
+    private func tap(on target: MessageCardFramedMedia?) -> some Gesture {
+        SpatialTapGesture(count: 1, coordinateSpace: .named(Self.space)).onEnded { onTap($0.location, target) }
+    }
+
+    private static func shape(of media: MessageCardFramedMedia, scale: CGFloat) -> UnevenRoundedRectangle {
+        let radius = CGFloat(media.radius) * scale
+        func corner(_ corner: MessageCardCorners) -> CGFloat { media.corners.contains(corner) ? radius : 0 }
+        return UnevenRoundedRectangle(topLeadingRadius: corner(.topLeft), bottomLeadingRadius: corner(.bottomLeft),
+                                      bottomTrailingRadius: corner(.bottomRight), topTrailingRadius: corner(.topRight),
+                                      style: .continuous)
     }
 
     private func framing(of id: String) -> MessageCardFraming {
@@ -107,20 +135,21 @@ struct MessageCardCropLayer: View {
         let id = media.mediaID
         let width = CGFloat(media.frame.width) * scale
         let height = CGFloat(media.frame.height) * scale
-        let corner = CGFloat(media.radius) * scale
-        let showsLive = live?.mediaID == id || (!settled && lastEdited == id)
+        let shape = Self.shape(of: media, scale: scale)
+        let showsLive = live?.mediaID == id || (!settled && selectedID == id)
         return ZStack(alignment: .topLeading) {
             if showsLive {
                 livePicture(target, framing: framing(of: id))
             }
-            RoundedRectangle(cornerRadius: corner, style: .continuous)
+            shape
                 .strokeBorder(Color.white.opacity(0.9), style: StrokeStyle(lineWidth: MeeshyBorder.strong, dash: [6, 4]))
         }
         .frame(width: max(width, 1), height: max(height, 1), alignment: .topLeading)
-        .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+        .clipShape(shape)
         .contentShape(Rectangle())
         .gesture(cropGesture(target))
         .onTapGesture(count: 2) { recenter(target) }
+        .simultaneousGesture(tap(on: media))
         .rotationEffect(.radians(media.rotation), anchor: Self.pivot(of: media))
         .offset(x: CGFloat(media.frame.x) * scale, y: CGFloat(media.frame.y) * scale)
         .modifier(MessageCardCropAccessibility(
@@ -178,13 +207,11 @@ struct MessageCardCropLayer: View {
 
     private func conclude() {
         guard let live else { return }
-        lastEdited = live.mediaID
         commit(live.mediaID, live.framing)
         self.live = nil
     }
 
     private func recenter(_ target: MessageCardCropTarget) {
-        lastEdited = target.media.mediaID
         commit(target.media.mediaID, .centered)
     }
 
@@ -205,12 +232,11 @@ struct MessageCardCropLayer: View {
             move = MessageCardCropRule.revealed(side, from: current, media: target.media, pixelWidth: pixels.width, pixelHeight: pixels.height)
         }
         if move.hitEdge { HapticFeedback.soft() }
-        lastEdited = id
         commit(id, move.framing)
     }
 }
 
-/// Ce que le lecteur d'écran peut faire d'une photo en mode recadrage.
+/// Ce que le lecteur d'écran peut faire d'une photo qu'on cadre.
 enum MessageCardCropAction {
     case zoomIn, zoomOut, recenter
     case reveal(MessageCardCropRule.Side)
@@ -241,7 +267,7 @@ private struct MessageCardCropAccessibility: ViewModifier {
     }
 }
 
-// MARK: - La feuille : le mode « Recadrer »
+// MARK: - La feuille : la facette « Cadrage »
 
 extension MessageCardExportSheet {
 
@@ -253,54 +279,127 @@ extension MessageCardExportSheet {
         }
     }
 
-    /// « Recadrer » s'offre dès que la carte a de quoi recadrer, sans toucher la photo d'abord (#18810).
-    func offersCrop(_ rendered: Rendered) -> Bool {
-        MessageCardCropRule.offers(framed: rendered.framedMedia, pictured: Set(paintedPictures.images.keys))
+    /// Ce que l'aperçu cadre : rien hors de la facette « Cadrage ».
+    var framingTargets: [MessageCardCropTarget] {
+        guard facet == .framing, let rendered else { return [] }
+        return cropTargets(rendered)
     }
 
-    func cropLayer(_ rendered: Rendered, scale: CGFloat) -> MessageCardCropLayer {
+    /// Le visuel que règle le curseur : le dernier touché, sinon le premier.
+    func framedTarget(among targets: [MessageCardCropTarget]) -> MessageCardCropTarget? {
+        targets.first { $0.media.mediaID == framedID } ?? targets.first
+    }
+
+    func cropLayer(_ targets: [MessageCardCropTarget], rendered: Rendered, scale: CGFloat) -> MessageCardCropLayer {
         MessageCardCropLayer(
-            targets: cropTargets(rendered),
+            targets: targets,
             framings: framings,
             scale: scale,
             settled: ready,
-            commit: { id, framing in framings[id] = framing.isCentered ? nil : framing },
-            finish: endCrop
+            selectedID: framedTarget(among: targets)?.media.mediaID,
+            commit: frame,
+            onTap: { point, target in tapWhileFraming(point, target: target, rendered: rendered, scale: scale) }
         )
     }
 
-    func endCrop() {
-        withAnimation(MeeshyAnimation.springDefault) { cropping = false }
+    func frame(_ id: String, _ framing: MessageCardFraming) {
+        framedID = id
+        framings[id] = framing.isCentered ? nil : framing
     }
 
-    /// Le bouton du mode : « Recadrer » dès qu'une photo se recadre, « OK » pendant le recadrage.
-    @ViewBuilder
-    func cropControl(_ rendered: Rendered) -> some View {
-        if cropping {
-            cropButton(MessageCardExportText.text("export.card.crop.done", "OK"), systemImage: "checkmark", action: endCrop)
-                .accessibilityIdentifier("export.card.crop.done")
-        } else if offersCrop(rendered) && pinch == nil {
-            cropButton(MessageCardExportText.text("export.card.crop", "Recadrer"), systemImage: "crop", action: beginCrop)
-                .accessibilityIdentifier("export.card.crop")
+    /// Cadrer n'enferme pas : toucher un autre visuel le désigne, toucher une
+    /// autre partie de la carte ouvre sa facette.
+    private func tapWhileFraming(_ point: CGPoint, target: MessageCardFramedMedia?, rendered: Rendered, scale: CGFloat) {
+        let part = target.map(\.isBackdrop) == false ? nil : MessageCardCropRule.part(under: point, scale: scale, regions: rendered.regions)
+        if let part {
+            pick(part)
+        } else if let target {
+            framedID = target.mediaID
+        } else {
+            pick(.background)
         }
     }
 
-    func beginCrop() {
-        withAnimation(MeeshyAnimation.springDefault) {
-            touched = true
-            cropping = true
+    var framingRow: ImagerFramingRow {
+        ImagerFramingRow(targets: framingTargets, selectedID: framedTarget(among: framingTargets)?.media.mediaID,
+                         framings: framings, onSelect: { framedID = $0 }, onFrame: frame)
+    }
+}
+
+/// **LES RÉGLAGES DU CADRAGE** (#25966) — quel visuel, son zoom, et le retour
+/// au centre. Le curseur dit au lecteur d'écran ce que le pincement fait au doigt.
+struct ImagerFramingRow: View {
+    let targets: [MessageCardCropTarget]
+    let selectedID: String?
+    let framings: [String: MessageCardFraming]
+    let onSelect: (String) -> Void
+    let onFrame: (String, MessageCardFraming) -> Void
+
+    private static let thumb = MeeshyControlSize.tapTarget
+    private static let shownThumbs: CGFloat = 2.5
+
+    var body: some View {
+        if let target = targets.first(where: { $0.media.mediaID == selectedID }) ?? targets.first {
+            let framing = framings[target.media.mediaID] ?? .centered
+            HStack(spacing: MeeshySpacing.smPlus) {
+                if targets.count > 1 {
+                    thumbs(selected: target.media.mediaID)
+                }
+                MeeshyLabeledSlider(
+                    ImagerWords.zoom,
+                    value: Binding(get: { framing.zoom }, set: { zoom(target, from: framing, to: $0) }),
+                    in: MessageCardFraming.zoomRange,
+                    step: 0.1,
+                    valueText: ImagerWords.zoomValue(framing.zoom)
+                )
+                Button {
+                    onFrame(target.media.mediaID, .centered)
+                } label: {
+                    Image(systemName: "dot.viewfinder")
+                        .font(.title3)
+                        .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(MessageCardPressStyle())
+                .foregroundStyle(.primary)
+                .disabled(framing.isCentered)
+                .opacity(framing.isCentered ? MeeshyOpacity.medium : 1)
+                .accessibilityLabel(ImagerWords.recenter)
+                .accessibilityIdentifier("imager.framing.recenter")
+            }
+            .padding(.horizontal, MeeshySpacing.lg)
+            .meeshyGlassTone(.theme)
         }
     }
 
-    private func cropButton(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: systemImage)
-                .font(.footnote.weight(.semibold))
-                .padding(.horizontal, MeeshySpacing.mdPlus)
-                .frame(minHeight: 44)
-                .meeshyGlass(in: Capsule(), tone: .theme, isInteractive: true)
+    private func zoom(_ target: MessageCardCropTarget, from framing: MessageCardFraming, to zoom: Double) {
+        guard abs(zoom - framing.zoom) > 0.001 else { return }
+        onFrame(target.media.mediaID, framing.zoomed(
+            by: zoom / framing.zoom, pixelWidth: Double(target.picture.width), pixelHeight: Double(target.picture.height),
+            in: target.media.frame
+        ).framing)
+    }
+
+    private func thumbs(selected: String) -> some View {
+        MeeshyFadingScrollView {
+            HStack(spacing: MeeshySpacing.xs) {
+                ForEach(Array(targets.enumerated()), id: \.element.media.mediaID) { index, target in
+                    let isSelected = target.media.mediaID == selected
+                    Button {
+                        onSelect(target.media.mediaID)
+                    } label: {
+                        MessageCardFeaturedThumb(picture: target.picture, kind: target.media.kind)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: MeeshyRadius.smPlus, style: .continuous)
+                                    .strokeBorder(isSelected ? Color.primary : Color.clear, lineWidth: MeeshyBorder.strong)
+                            )
+                    }
+                    .buttonStyle(MessageCardPressStyle())
+                    .accessibilityLabel(MessageCardExportText.featuredLabel(target.media.kind, position: index + 1, count: targets.count))
+                    .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+                }
+            }
         }
-        .buttonStyle(MeeshyGlassPressStyle())
-        .padding(MeeshySpacing.sm)
+        .frame(width: Self.thumb * min(CGFloat(targets.count), Self.shownThumbs) + MeeshySpacing.xs)
     }
 }

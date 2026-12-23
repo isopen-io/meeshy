@@ -10,7 +10,9 @@ extension MessageCardExportSheet {
     /// Les sorties que le contenu OFFRE : une vidéo s'anime en GIF comme en
     /// vidéo, un son en vidéo seulement, le reste en image fixe.
     var offeredOutputs: [MessageCardOutput] {
-        MessageCardOutput.offered(for: paintedMedia.map(\.kind), backdrop: chosenBackdrop?.media.kind, scrolls: textScrolls)
+        // La nature d'une œuvre qui se rend n'est pas encore connue.
+        let known = paintedMedia.filter { !leadPending || $0.id != request.lead?.id }
+        return MessageCardOutput.offered(for: known.map(\.kind), backdrop: chosenBackdrop?.media.kind, scrolls: textScrolls)
     }
 
     /// Le choix se fait AVANT d'enregistrer ou de partager — il n'existe que
@@ -31,11 +33,7 @@ extension MessageCardExportSheet {
                 },
                 tone: .theme
             )
-            .disabled(busy)
-        }
-        if let plan = scrollPlan {
-            MessageCardScrollSpeedRow(speed: $scrollSpeed, duration: plan.duration)
-                .disabled(busy)
+            .disabled(isLeaving)
         }
     }
 
@@ -49,7 +47,7 @@ extension MessageCardExportSheet {
             actionButton(.share, title: MessageCardExportText.text("export.card.share", "Partager"),
                          systemImage: "square.and.arrow.up", kind: .glass) { share() }
         }
-        .disabled(!canSave || busy)
+        .disabled(!canSave || isLeaving)
     }
 
     private func actionButton(_ destination: Destination, title: String, systemImage: String,
@@ -57,7 +55,7 @@ extension MessageCardExportSheet {
         let progress = Self.progress(on: destination, running: motion.value, launchedTo: motion.destination)
         return MeeshyButton(title, systemImage: systemImage, kind: kind, width: .fill,
                             tint: kind == .accent ? accent : nil, action: perform) {
-            if let progress {
+            if progress != nil || pendingExport == destination {
                 MeeshyProgressRing(progress: progress, label: nil, diameter: MeeshyIconSize.xl, showsPercent: false)
             }
         }
@@ -73,14 +71,54 @@ extension MessageCardExportSheet {
 
     /// La carte est peinte — et, pour une vidéo, sa voix est là : jamais une vidéo muette (revue #8979).
     var canSave: Bool {
-        ready && (output != .video || scrollPlan != nil || loadedMedia.hearsThePaintedSound(of: subject.media))
+        ready && !leadPending && (output != .video || scrollPlan != nil || loadedMedia.hearsThePaintedSound(of: subject.media))
     }
 
     enum Destination { case gallery, share }
 
     enum Outcome { case gallery, shared, cancelled, denied, failed }
 
-    func save() {
+    /// Un export est parti, ou attend l'aperçu du lien.
+    var isLeaving: Bool { busy || pendingExport != nil }
+
+    func save() { leave(to: .gallery) }
+
+    func share() { leave(to: .share) }
+
+    /// La carte part telle qu'on la voit : si l'aperçu de son lien est encore en
+    /// chemin, l'export l'attend — deux secondes au plus.
+    private func leave(to destination: Destination) {
+        guard canSave, !isLeaving else { return }
+        guard linkHeld else { return produce(for: destination) }
+        notice = nil
+        pendingExport = destination
+    }
+
+    /// L'aperçu est là et peint, ou l'attente est finie — ou la peinture a échoué, et rien ne part.
+    var exportMayLeave: Bool { pendingExport != nil && (failed || (!linkHeld && canSave)) }
+
+    func releasePendingExport() {
+        guard let destination = pendingExport else { return }
+        pendingExport = nil
+        guard !failed else { return }
+        produce(for: destination)
+    }
+
+    func waitForTheLink() async {
+        guard pendingExport != nil else { return }
+        try? await Task.sleep(for: ImagerLinkGate.patience)
+        guard !Task.isCancelled else { return }
+        linkWaived = true
+    }
+
+    private func produce(for destination: Destination) {
+        switch destination {
+        case .gallery: saveToGallery()
+        case .share: presentShare()
+        }
+    }
+
+    private func saveToGallery() {
         guard ready, !busy, let rendered else { return }
         guard output == .image else { return animate(to: .gallery) }
         busy = true
@@ -92,7 +130,7 @@ extension MessageCardExportSheet {
         }
     }
 
-    func share() {
+    private func presentShare() {
         guard ready, !busy, let rendered else { return }
         guard output == .image else { return animate(to: .share) }
         notice = nil
@@ -115,7 +153,7 @@ extension MessageCardExportSheet {
         motion.value = 0
         motion.destination = destination
         let input = input(for: format)
-        let pictures = loadedMedia.pictures
+        let pictures = paintedPictures
         let audioFile = loadedMedia.soundFile(of: subject.media)
         let shownVideo = paintedMedia.first { $0.kind == .video }?.id
         let video = subject.media.first { $0.media.id == shownVideo }

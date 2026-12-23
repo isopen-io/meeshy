@@ -1,71 +1,6 @@
 import Foundation
 import MeeshySDK
 
-/// Les onglets du plateau de l'atelier « Imagine » — un seul panneau à la fois.
-/// Miroir de `ExportTab` (`apps/web/src/routes/thread-export-tray.tsx`).
-///
-/// L'ORDRE est celui du porteur (#8692) : le format de l'image se choisit en
-/// tête des réglages, et « Frame » — la disposition — vient AVANT « Fond ».
-enum MessageCardExportTab: String, CaseIterable, Identifiable {
-    case content, styles, format, frame, palette, typeface, link, media, details, language
-
-    var id: String { rawValue }
-
-    var systemImage: String {
-        switch self {
-        case .content: return "square.stack.3d.up"
-        case .styles: return "square.grid.2x2"
-        case .format: return "aspectratio"
-        case .frame: return "rectangle.dashed"
-        case .palette: return "paintpalette"
-        case .typeface: return "textformat"
-        case .link: return "arrow.turn.down.right"
-        case .media: return "photo.on.rectangle"
-        case .details: return "slider.horizontal.3"
-        case .language: return "globe"
-        }
-    }
-
-    var label: String {
-        switch self {
-        case .content: return MessageCardExportText.text("export.card.tab.content", "Contenu")
-        case .styles: return MessageCardExportText.text("export.card.tab.styles", "Styles")
-        case .format: return MessageCardExportText.text("export.card.tab.format", "Format")
-        case .frame: return MessageCardExportText.text("export.card.tab.frame", "Frame")
-        case .palette: return MessageCardExportText.text("export.card.tab.palette", "Fond")
-        case .typeface: return MessageCardExportText.text("export.card.tab.typeface", "Police")
-        case .link: return MessageCardExportText.text("export.card.tab.link", "Liaison")
-        case .media: return MessageCardExportText.text("export.card.tab.media", "Médias")
-        case .details: return MessageCardExportText.text("export.card.tab.details", "Détails")
-        case .language: return MessageCardExportText.text("export.card.tab.language", "Langue")
-        }
-    }
-
-    /// L'onglet qui règle la partie touchée sur l'aperçu.
-    static func of(_ part: MessageCardPartID) -> MessageCardExportTab {
-        switch part {
-        case .background: return .palette
-        case .header: return .frame
-        case .quote, .reply: return .typeface
-        case .link, .webLink: return .link
-        case .media, .transcript: return .media
-        }
-    }
-
-    /// Les onglets qu'un contenu OFFRE : « Médias » n'existe qu'avec un média,
-    /// « Langue » qu'avec une seconde langue.
-    static func offered(hasMedia: Bool, languageCount: Int, offersContent: Bool = false) -> [MessageCardExportTab] {
-        allCases.filter { tab in
-            switch tab {
-            case .content: return offersContent
-            case .media: return hasMedia
-            case .language: return languageCount > 1
-            default: return true
-            }
-        }
-    }
-}
-
 /// Les libellés de l'atelier « Imagine » — les MÊMES clés que le catalogue web
 /// `catalog-export-card-<langue>.ts`, servies par `Localizable.xcstrings`.
 enum MessageCardExportText {
@@ -89,7 +24,7 @@ enum MessageCardExportText {
         case .reply: return text("export.card.part.reply", "Réponse")
         case .media: return text("export.card.part.media", "Médias")
         case .transcript: return text("export.card.part.transcript", "Transcription")
-        case .webLink: return text("export.card.part.webLink", "Lien")
+        case .webLink: return ImagerWords.section(.link)
         case .background: return text("export.card.part.background", "Fond")
         }
     }

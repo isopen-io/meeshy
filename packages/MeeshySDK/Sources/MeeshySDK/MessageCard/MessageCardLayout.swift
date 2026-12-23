@@ -260,6 +260,14 @@ public struct MessageCardRegion: Equatable, Sendable {
     public let y: Double
     public let width: Double
     public let height: Double
+
+    public init(part: MessageCardPartID, x: Double, y: Double, width: Double, height: Double) {
+        self.part = part
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+    }
 }
 
 extension MessageCardRegion {
