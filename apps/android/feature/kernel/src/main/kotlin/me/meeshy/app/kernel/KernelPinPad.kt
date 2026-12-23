@@ -1,8 +1,9 @@
 package me.meeshy.app.kernel
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
-
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -35,8 +37,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -275,20 +279,53 @@ private fun PinKeys(enabled: Boolean, reduceMotion: Boolean, onKey: (String) -> 
     }
 }
 
+/**
+ * Une touche vivante à CHAQUE frappe (#23090, iOS `KernelPinKey`) : elle s'enfonce et s'allume, un anneau s'en échappe,
+ * puis elle rebondit. Le pavé défile : l'appui d'un toucher bref ne dure qu'une image, la frappe le prolonge.
+ */
 @Composable
 private fun PinKey(key: String, enabled: Boolean, reduceMotion: Boolean, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(KernelPinPadLook.keyScale(pressed, reduceMotion), label = "kernel-key")
+    val touched by interaction.collectIsPressedAsState()
+    var taps by remember { mutableIntStateOf(0) }
+    var held by remember { mutableStateOf(false) }
+    val halo = remember { Animatable(1f) }
+    val pressed = touched || held
+    val scale by animateFloatAsState(
+        KernelPinPadLook.keyScale(pressed, reduceMotion),
+        if (pressed) MeeshyMotion.springFor(response = 0.18f, dampingFraction = 0.8f) else MeeshyMotion.springFor(response = 0.34f, dampingFraction = 0.5f),
+        label = "kernel-key",
+    )
+    val glow by animateFloatAsState(KernelPinPadLook.keyGlow(pressed), label = "kernel-key-glow")
+    LaunchedEffect(taps) {
+        if (taps == 0) return@LaunchedEffect
+        delay(KernelPinPadLook.TAP_HOLD_MS)
+        held = false
+    }
+    LaunchedEffect(taps) {
+        if (!KernelPinPadLook.showsHalo(taps, reduceMotion)) return@LaunchedEffect
+        halo.snapTo(0f)
+        halo.animateTo(1f, tween(KernelPinPadLook.HALO_MS, easing = LinearOutSlowInEasing))
+    }
+    val accent = MeeshyPalette.Indigo500
     val isDelete = key == KernelPinEntry.DELETE
     val label = if (isDelete) stringResource(R.string.kernel_pin_delete) else key
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(KEY_SIZE)
+            .drawBehind {
+                val alpha = KernelPinPadLook.haloAlpha(halo.value)
+                if (alpha > 0f) drawCircle(accent, size.minDimension / 2 * KernelPinPadLook.haloScale(halo.value), alpha = alpha, style = Stroke(2.5.dp.toPx()))
+            }
             .scale(scale)
             .background(MeeshyTheme.tokens.surfaceFill, CircleShape)
-            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
+            .drawBehind { drawCircle(accent, alpha = glow.coerceIn(0f, 1f)) }
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled) {
+                taps += 1
+                held = true
+                onClick()
+            }
             .semantics { contentDescription = label },
     ) {
         if (isDelete) {
