@@ -12,7 +12,7 @@ import {
   NOTIFICATION_PREFERENCE_DEFAULTS,
   type NotificationPreference as NotifPrefs,
 } from '@meeshy/shared/types/preferences';
-import { isWithinDnd } from '@meeshy/shared/utils/notification-dnd';
+import { isInDndNow } from './notifications/dndClock';
 import { isBadgeSyncPush } from './notifications/badgeSyncPush';
 import { isNotificationRevocationPush } from './notifications/notificationRevocationPush';
 import { LOCATION_SHARE_ENDED_PUSH_TYPE } from '@meeshy/shared/types/shared-location-live-activity';
@@ -82,7 +82,11 @@ async function loadNotifPrefs(prisma: PrismaClient, userId: string): Promise<Not
 /**
  * Vérifie si les push sont autorisés selon UserPreferences.notification
  */
-function isPushAllowed(prefs: NotifPrefs, bypassDnd = false, isCallPush = false): boolean {
+async function isPushAllowed(
+  inDndNow: () => Promise<boolean>,
+  prefs: NotifPrefs,
+  { bypassDnd = false, isCallPush = false }: { readonly bypassDnd?: boolean; readonly isCallPush?: boolean },
+): Promise<boolean> {
   // GW6 — call pushes are a dedicated category: only `callsEnabled`
   // governs them. Neither pushEnabled:false nor the DND window applies
   // (calls ring through DND — producers also set bypassDnd:true).
@@ -90,11 +94,9 @@ function isPushAllowed(prefs: NotifPrefs, bypassDnd = false, isCallPush = false)
 
   if (!prefs.pushEnabled) return false;
 
-  // Vérifier DND — GW7 : helper PARTAGÉ tz-aware `isWithinDnd`
-  // (packages/shared), même implémentation que
-  // NotificationService.isDNDActive. La fenêtre est évaluée dans l'heure
-  // locale utilisateur (dndUtcOffsetMinutes, 0 = UTC historique).
-  if (!bypassDnd && isWithinDnd(prefs)) return false;
+  // Vérifier DND — la règle même de NotificationService (`isInDndNow`), dans
+  // l'heure locale que l'appareil rapporte (#26131).
+  if (!bypassDnd && (await inDndNow())) return false;
 
   return true;
 }
@@ -145,12 +147,13 @@ export async function applyUserPreferences(
     // #18910 — une pastille ne montre rien : Ne pas déranger ne la concerne pas. `pushEnabled` et
     // `notificationBadgeEnabled` restent les deux interrupteurs de qui ne veut pas de pastille.
     const prefs = await loadNotifPrefs(prisma, userId);
-    return isPushAllowed(prefs, true) && prefs.notificationBadgeEnabled !== false ? payload : null;
+    return prefs.pushEnabled && prefs.notificationBadgeEnabled !== false ? payload : null;
   }
 
   const isCallPush = isCallRelatedPush(options);
   const notifPrefs = await loadNotifPrefs(prisma, userId);
-  if (!isPushAllowed(notifPrefs, bypassDnd, isCallPush)) return null;
+  const inDndNow = () => isInDndNow(prisma, userId, notifPrefs);
+  if (!(await isPushAllowed(inDndNow, notifPrefs, { bypassDnd, isCallPush }))) return null;
 
   return isCallPush ? payload : applyDeliveryPreferences(payload, notifPrefs);
 }

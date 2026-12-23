@@ -192,6 +192,19 @@ describe('#13935 — repli en message vocal', () => {
   });
 });
 
+describe('#26131 — « Ne pas déranger » du destinataire, à l’heure de son appareil', () => {
+  const NIGHT = { dndEnabled: true, dndStartTime: '22:00', dndEndTime: '08:00', dndDays: [], dndUtcOffsetMinutes: 0 };
+  const zoneAt = (hour: number): string => {
+    const offset = (hour - NOW.getUTCHours() + 36) % 24 - 12;
+    return offset === 0 ? 'Etc/GMT' : `Etc/GMT${offset > 0 ? '-' : '+'}${Math.abs(offset)}`;
+  };
+
+  it.each([[23, false], [15, true]])('il est %i h chez lui ⇒ ouverture permise : %s', async (hour, ok) => {
+    const { verdict } = await juger({ level: 'CLOSE', notification: NIGHT, recipient: { deviceTimeZone: zoneAt(hour) } });
+    expect(verdict.ok).toBe(ok);
+  });
+});
+
 describe('#17094 — l’ouverture ne fait pas attendre ce qui peut se lire ensemble', () => {
   it('le chiffrement de la paire et la présence servie se lisent EN MÊME TEMPS, une fois la loi passée', async () => {
     const prisma = db({ level: 'CLOSE' });
