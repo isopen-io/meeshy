@@ -46,6 +46,23 @@ final class RootMenuLadderEntryTests: XCTestCase {
         XCTAssertTrue(source.contains("RootMenuLadderEntry.ladder(gameHidden:"))
     }
 
+    // MARK: - Les actes du jour entourent le barreau du jeu (#25931)
+
+    func test_actsRing_isWornByTheGameRungAlone() {
+        let ring = GameActsRing(done: 2, total: 3)
+        XCTAssertEqual(RootMenuLadderEntry.game.actsRing(ring), ring)
+        XCTAssertNil(RootMenuLadderEntry.game.actsRing(nil))
+        for entry in RootMenuLadderEntry.allCases where entry != .game {
+            XCTAssertNil(entry.actsRing(ring), "\(entry)")
+        }
+    }
+
+    func test_menuDisc_noLongerDrawsTheRing() throws {
+        let chrome = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/RootFloatingChrome.swift"))
+        XCTAssertFalse(chrome.contains("MenuActsRingView("))
+        XCTAssertTrue(chrome.contains("ring: entry.actsRing(actsRing)"))
+    }
+
     func test_allCases_lastRungIsSettings() {
         XCTAssertEqual(RootMenuLadderEntry.allCases.last, .settings)
     }

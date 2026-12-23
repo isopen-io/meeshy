@@ -11,6 +11,8 @@ const enPublicEntry = {
   'login.offline': 'Offline — signing in isn’t possible right now.',
   'login.title': 'Sign in',
   'login.error.offline': 'No connection. Check your network and try again.',
+  'login.error.locked': 'This account is temporarily locked. Contact support.',
+  'login.error.passwordNotSet': 'This account doesn’t have a password yet. Enter your email to get a sign-in link.',
   'login.error.rateLimited': 'Too many sign-in attempts. Try again in a few minutes.',
   'login.error.invalidCredentials': 'Invalid credentials.',
   'login.error.generic': 'Sign-in failed — try again in a moment. ({code})',

@@ -247,13 +247,17 @@ function fieldMessage(field: SignupField, failure: ApiFailure, language: Interfa
 export type LoginFeedback = { readonly message: string };
 
 /**
- * Trois textes DISTINCTS, composés — jamais `failure.error` brut. Un 423
- * se dit comme un 429 : un texte de verrou confirmerait qu'un compte existe
- * (#25365, #25369). Sur la
+ * Des textes DISTINCTS, composés — jamais `failure.error` brut. Sur la
  * passerelle réelle, ce champ porte un nom de classe humanisé pour un 423
  * (`typedErrorResponse`, « User Locked Error ») ou un jeton machine pour un
  * 429 (`RATE_LIMIT_EXCEEDED`, `rate-limiter.ts:307`), jamais une phrase
  * destinée à un lecteur.
+ *
+ * 401 et 429 restent neutres. Un compte VERROUILLÉ (423, #4138) et un compte
+ * SANS MOT DE PASSE (`PASSWORD_NOT_SET`, #6424) disent, eux, ce qui arrive et
+ * quoi faire, comme iOS : la révélation est assumée pour aider la personne
+ * légitime (décision porteur #25369, #25972). Le texte du verrou est celui
+ * d'iOS (`auth.forgotPassword.error.locked`).
  *
  * LES TEXTES SUIVENT LA LANGUE D'INTERFACE (101w) — l'écran de connexion est
  * entièrement traduit (`login.*`), mais ce bandeau rendait sa prose en
@@ -264,9 +268,9 @@ export type LoginFeedback = { readonly message: string };
  */
 export function placeLoginFailure(failure: ApiFailure, language: InterfaceLanguage): LoginFeedback {
   if (failure.status === 0) return { message: translate(language, 'login.error.offline') };
-  if (failure.code === 'USER_LOCKED' || failure.status === 423 || failure.status === 429) {
-    return { message: translate(language, 'login.error.rateLimited') };
-  }
+  if (failure.code === 'USER_LOCKED' || failure.status === 423) return { message: translate(language, 'login.error.locked') };
+  if (failure.status === 429) return { message: translate(language, 'login.error.rateLimited') };
+  if (failure.code === 'PASSWORD_NOT_SET') return { message: translate(language, 'login.error.passwordNotSet') };
   if (failure.code === 'INVALID_CREDENTIALS' || failure.status === 401) {
     return { message: translate(language, 'login.error.invalidCredentials') };
   }

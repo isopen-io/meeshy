@@ -292,16 +292,8 @@ struct ReelPageView: View {
             if !callActive { startActiveAudioIfNeeded() }
         }
         .audioFullscreenCover($audioFullscreen, accentColor: reel.authorColor)
-        .fullScreenCover(item: $reelFullscreenPlace) { item in
-            LocationPlaceMapScreen(
-                latitude: item.place.latitude,
-                longitude: item.place.longitude,
-                placeName: item.place.name,
-                address: item.place.address,
-                accentColor: reel.authorColor,
-                senderName: reel.author
-            ).closesForConversationOpening(.place)
-        }
+        .modifier(PlaceZoomCover(item: $reelFullscreenPlace, accentColor: reel.authorColor, senderName: reel.author))
+        .modifier(MediaZoomScope())
         // Site UNIQUE de la composition (`socialMediaGallery`) : la sélection des
         // médias, l'auteur servi à chaque page et la LÉGENDE sont les mêmes que
         // sur les trois autres surfaces sociales, parce qu'elles viennent du même

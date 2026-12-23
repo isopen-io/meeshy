@@ -7,7 +7,7 @@ class CommentQuickReactionsTest {
 
     @Test
     fun `les quatre reactions d'un commentaire sont celles d'iOS, coeur en tete`() {
-        assertThat(CommentQuickReactions.ALL).containsExactly("❤️", "\uD83E\uDD23", "\uD83D\uDC4D", "\uD83D\uDC4E").inOrder()
+        assertThat(CommentQuickReactions.ALL).containsExactly("❤️", "\uD83E\uDD23", "\uD83D\uDC4D", "\uD83D\uDE10").inOrder()
         assertThat(CommentQuickReactions.ALL.first()).isEqualTo(STORY_COMMENT_HEART)
     }
 
@@ -17,6 +17,12 @@ class CommentQuickReactionsTest {
         assertThat(CommentQuickReactions.glyphOf("\uD83E\uDD23")).isEqualTo(CommentReactionGlyph.LAUGH)
         assertThat(CommentQuickReactions.glyphOf("\uD83D\uDC4D")).isEqualTo(CommentReactionGlyph.THUMB_UP)
         assertThat(CommentQuickReactions.glyphOf("\uD83D\uDC4E")).isEqualTo(CommentReactionGlyph.THUMB_DOWN)
+    }
+
+    @Test
+    fun `le pouce baisse n'est plus offert mais garde son glyphe`() {
+        assertThat(CommentQuickReactions.glyphOf("\uD83D\uDE10")).isEqualTo(CommentReactionGlyph.MEH)
+        assertThat(CommentQuickReactions.ALL).doesNotContain(CommentReactionGlyph.THUMB_DOWN.emoji)
     }
 
     @Test
@@ -32,6 +38,6 @@ class CommentQuickReactionsTest {
 
     @Test
     fun `le glyphe rend l'emoji qui voyage`() {
-        assertThat(CommentReactionGlyph.entries.map { it.emoji }).containsExactlyElementsIn(CommentQuickReactions.ALL).inOrder()
+        assertThat(CommentReactionGlyph.offered.map { it.emoji }).containsExactlyElementsIn(CommentQuickReactions.ALL).inOrder()
     }
 }

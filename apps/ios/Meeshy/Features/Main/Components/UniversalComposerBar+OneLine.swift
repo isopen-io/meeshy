@@ -15,10 +15,13 @@ extension UniversalComposerBar {
 
     var linePlacement: ComposerOneLineLayout.Placement {
         ComposerOneLineLayout.placement(.init(
-            stage: oneLine.stage, fieldFocused: oneLine.menuFocus.engaged(fieldFocused: isFocused), wordCount: ComposerOneLineLayout.wordCount(text),
+            stage: oneLine.stage, fieldFocused: lineFocused, wordCount: ComposerOneLineLayout.wordCount(text),
             recording: effectiveIsRecording, audioAttached: hostHoldsVoice || allAttachments.contains { $0.type == .voice },
             hasText: hasText, editing: isEditMode, aboveAddRoom: oneLine.aboveAddRoom, offer: lineOffer))
     }
+
+    var lineFocused: Bool { oneLine.menuFocus.engaged(fieldFocused: isFocused) } // un menu de la ligne garde le focus (#24546)
+    var focusLift: CGFloat { ComposerBarMetrics.controlLift(focused: lineFocused) } // les contrôles restent centrés (#25933)
 
     /// Le rail des durées se montre tant que l'éphémère armé depuis la baguette le reste (#24574) : désarmé
     /// (« Désactivé » ou la baguette), il se retire, et ne revient qu'au prochain armement par la baguette.
@@ -80,7 +83,7 @@ extension UniversalComposerBar {
         } catch {} }
     }
 
-    /// La fin du champ : la langue avec le focus (A3), rien au-delà (A4, B3). La caméra est à côté (#25386).
+    /// La fin du champ : la langue dès la première frappe (A3, #25933), rien au-delà (A4, B3). La caméra est à côté (#25386).
     @ViewBuilder
     var fieldEnd: some View {
         if linePlacement.fieldEnd == .language { languageSelectorPill(onPresentationChange: lineMenuPresented) }

@@ -48,6 +48,7 @@ struct ReelsPlayerView: View {
     var quoteHost: QuoteComposerHost? = nil
 
     @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.mediaZoomFocus) private var zoomFocus
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
@@ -143,14 +144,14 @@ struct ReelsPlayerView: View {
         // est fait dans le `.onDisappear` plus bas (combiné avec la finalisation
         // d'engagement).
         .onAppear {
-            if let id = viewModel.currentId { SocialSocketManager.shared.joinPostRoom(postId: id) }
+            if let id = viewModel.currentId { SocialSocketManager.shared.joinPostRoom(postId: id); noteDisplayed(id) }
         }
         .adaptiveOnChange(of: viewModel.currentId) { old, newId in
             // Never carry immersive-hidden chrome into the next reel — the scrub
             // bar / action rail / info must reappear when you page.
             if chromeHidden { chromeHidden = false }
             elect(trigger: "settled") { $0.settled(newId) }
-            if let newId { ReelSwitchSignpost.settled(newId) }
+            if let newId { ReelSwitchSignpost.settled(newId); noteDisplayed(newId) }
             // Consommation des notifications du réel affiché (voir .task) —
             // fermeture conditionnelle à l'identité puis ouverture du suivant.
             if let old { NotificationToastManager.shared.onPostClosed(old) }
@@ -455,8 +456,7 @@ struct ReelsPlayerView: View {
                         onEdit: { editingReel = reel },
                         onOpenDetail: onOpenDetail.map { handler in { handler(reel.id) } },
                         canSaveMedia: PostSaveAction.route(for: reel, coordinator: mediaSaveCoordinator) != .unavailable,
-                        onSaveMedia: { requestSaveMedia(reel) },
-                        onImager: PostSaveAction.imagerAction(for: reel, coordinator: mediaSaveCoordinator)
+                        onSaveMedia: { requestSaveMedia(reel) }
                     )
                 }
             }
@@ -467,6 +467,14 @@ struct ReelsPlayerView: View {
             .fullscreenChromeVisibility(!chromeHidden)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+private extension ReelsPlayerView {
+    /// Dit à ce qui a ouvert le lecteur vers quelle carte se refermer (#25934).
+    func noteDisplayed(_ reelId: String) {
+        ReelsPresenter.shared.noteDisplayed(reelId)
+        zoomFocus?.show(reelId)
     }
 }
 

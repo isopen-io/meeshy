@@ -406,6 +406,16 @@ extension EnvironmentValues {
         get { self[CommentMediaGalleryKey.self] }
         set { self[CommentMediaGalleryKey.self] = newValue }
     }
+
+    /// L'espace de noms des médias d'un fil : la galerie les feuillette tous, donc se referme sur chacun (#25934).
+    var commentMediaZoomSpace: Namespace.ID? {
+        get { self[CommentMediaZoomSpaceKey.self] }
+        set { self[CommentMediaZoomSpaceKey.self] = newValue }
+    }
+}
+
+private struct CommentMediaZoomSpaceKey: EnvironmentKey {
+    static let defaultValue: Namespace.ID? = nil
 }
 
 private struct CommentMediaGalleryModifier: ViewModifier {
@@ -414,10 +424,12 @@ private struct CommentMediaGalleryModifier: ViewModifier {
     let post: FeedPost?
     let postId: String?
     @StateObject private var context = CommentMediaGalleryContext()
+    @Namespace private var zoomSpace
 
     func body(content: Content) -> some View {
         content
             .environment(\.commentMediaGallery, context)
+            .environment(\.commentMediaZoomSpace, zoomSpace)
             .adaptiveOnChange(
                 of: CommentMediaGallery.signature(topLevel: topLevel, replies: replies),
                 initial: true
