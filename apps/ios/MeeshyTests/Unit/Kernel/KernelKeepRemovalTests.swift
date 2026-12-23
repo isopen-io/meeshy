@@ -128,6 +128,19 @@ final class KernelKeepRemovalTests: XCTestCase {
         scene.screen.dismount()
     }
 
+    /// La feuille se ferme pendant que le dernier point se remplit : le code ne part pas, aucun essai ne se compte.
+    func test_close_whileTheLastDotFills_sendsNoCode() async throws {
+        let scene = try await scene(photos(1))
+        for digit in ["0", "1", "4", "7", "2", "8"] { XCTAssertTrue(scene.screen.activate(labeled: digit)) }
+        XCTAssertTrue(remove(0, in: scene))
+        try await settle()
+
+        XCTAssertEqual(scene.closings.count, 1)
+        let finishes = await scene.service.finishes.count
+        XCTAssertEqual(finishes, 0)
+        scene.screen.dismount()
+    }
+
     // MARK: - L'aperçu
 
     func test_preview_aMediaIsShownFromTheDevice_andTheSheetStays() async throws {
@@ -165,6 +178,45 @@ final class KernelKeepRemovalTests: XCTestCase {
         XCTAssertFalse(scene.screen.says(KernelKeptCopy.sentOn(KernelKeptCopy.day(reading.message.sentAt))))
         XCTAssertEqual(file.reads, 0)
         scene.screen.dismount()
+    }
+
+    /// Supprimé ou protégé pendant que l'aperçu est ouvert : son contenu disparaît, et l'aperçu dit pourquoi.
+    func test_preview_aMessageGoneMeanwhile_hidesWhatItShowed() async throws {
+        for refusal in [KernelKeptRefusal.gone, .protected] {
+            let gate = Gate()
+            let message = try parcel("Le code du portail", recheck: { gate.refusal })
+            let scene = try await scene([], message: message)
+            XCTAssertTrue(scene.screen.perform(action: KernelKeepCopy.preview, on: KernelKeepLine(message).spoken))
+            try await settle()
+            let sent = KernelKeptCopy.sentOn(KernelKeptCopy.day(try XCTUnwrap(message.reading).message.sentAt))
+            XCTAssertTrue(scene.screen.says(sent))
+
+            gate.refusal = refusal
+            try await Task.sleep(for: .milliseconds(1_800))
+
+            XCTAssertFalse(scene.screen.says(sent))
+            XCTAssertTrue(scene.screen.says(KernelKeptCopy.refusal(refusal)))
+            scene.screen.dismount()
+        }
+    }
+
+    /// Deux vocaux identiques, chacun avec sa piste traduite : la lecture demande la piste du sien.
+    func test_voice_twoThatLookTheSame_eachPlaysItsOwnTrack() async throws {
+        let voice = KernelKeptPiece(mimeType: "audio/mp4", language: "fr",
+                                    transcript: KernelKeptCaption(text: "Bonjour", language: "fr", translations: [.init(language: "en", text: "Hello")]))
+        let tracks = [0, 1].map { KernelKeptPiece(role: KernelKeptPiece.translatedAudio, of: $0, mimeType: "audio/mpeg", language: "en") }
+        for (rank, languages, wanted) in [(0, ["en"], 2), (1, ["en"], 3), (0, [], 0), (1, [], 1)] {
+            let asked = Asked()
+            let screen = RenderedScreen(KernelKeptVoiceView(pieces: [voice, voice] + tracks, bytes: { rank, _ in
+                asked.ranks.append(rank)
+                throw KernelCrypto.Failure.malformed
+            }, rank: rank, languages: languages), size: CGSize(width: 402, height: 400))
+            let play = MeeshyWavePlayerWords.toggleLabel(label: KernelKeptCopy.kind("audio"), isPlaying: false, locale: .current)
+            XCTAssertTrue(screen.activate(labeled: play))
+            try await Task.sleep(for: .milliseconds(200))
+            XCTAssertEqual(asked.ranks, [wanted], "vocal \(rank), langues \(languages)")
+            screen.dismount()
+        }
     }
 
     /// Un média à vue unique ou flouté n'arrive jamais jusqu'à la feuille : le portillon de sortie refuse avant.
@@ -238,6 +290,18 @@ final class KernelKeepRemovalTests: XCTestCase {
         let closings: Closings
         let items: [KernelIncoming]
         let message: KernelKeptParcel?
+    }
+
+    @MainActor
+    private final class Gate {
+        nonisolated deinit {}
+        var refusal: KernelKeptRefusal?
+    }
+
+    @MainActor
+    private final class Asked {
+        nonisolated deinit {}
+        var ranks: [Int] = []
     }
 
     @MainActor

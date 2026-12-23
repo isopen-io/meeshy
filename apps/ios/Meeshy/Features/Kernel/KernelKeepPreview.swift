@@ -52,7 +52,8 @@ struct KernelKeepPreview: View {
     }
 }
 
-/// Le portillon du message se relit d'abord : devenu à vue unique, flouté ou éphémère, il dit pourquoi et ne montre rien.
+/// Le portillon du message se relit d'abord, puis tant que l'aperçu est ouvert : supprimé, ou devenu à vue unique, flouté ou
+/// éphémère, il dit pourquoi et ne montre plus rien.
 private struct KernelKeepMessagePreview: View {
     let parcel: KernelKeptParcel
     let reading: KernelKeptReading
@@ -60,6 +61,9 @@ private struct KernelKeepMessagePreview: View {
     @Environment(\.dismiss) private var dismiss
 
     private enum Verdict { case shows, refuses(KernelKeptRefusal) }
+
+    /// Le fil se relit sur l'appareil, sans réseau.
+    private static let betweenReadings: Duration = .seconds(1)
 
     var body: some View {
         Group {
@@ -79,7 +83,15 @@ private struct KernelKeepMessagePreview: View {
                 Color.clear
             }
         }
-        .task { verdict = await parcel.recheck().map(Verdict.refuses) ?? .shows }
+        .task { await watch() }
+    }
+
+    private func watch() async {
+        while !Task.isCancelled {
+            if let refusal = await parcel.recheck() { return verdict = .refuses(refusal) }
+            if verdict == nil { verdict = .shows }
+            do { try await Task.sleep(for: Self.betweenReadings) } catch { return }
+        }
     }
 }
 

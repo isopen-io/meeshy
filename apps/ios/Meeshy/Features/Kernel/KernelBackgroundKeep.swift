@@ -60,6 +60,7 @@ final class KernelBackgroundKeep {
     private let retry: @MainActor ([KernelIncoming]) -> Void
     private let retryMessage: @MainActor (KernelKeptParcel) -> Void
     private let owner: @MainActor () -> String?
+    private let revocations: KernelRevocations
     private var runs: [ObjectIdentifier: Run] = [:]
     private weak var waiting: Waiting?
     /// Les messages dont la validation est partie sans réponse. Le toast disparu, ils restent tenus jusqu'à la sortie :
@@ -74,11 +75,13 @@ final class KernelBackgroundKeep {
          owner: @escaping @MainActor () -> String? = { AuthManager.shared.activeAccountId },
          accounts: AnyPublisher<String?, Never>? = nil,
          sessionEnding: SessionEndingHooks? = .shared,
+         revocations: KernelRevocations = .shared,
          retryMessage: @escaping @MainActor (KernelKeptParcel) -> Void = { KernelKeepRetryPresenter.shared.present($0) }) {
         self.announcer = announcer
         self.retry = retry
         self.retryMessage = retryMessage
         self.owner = owner
+        self.revocations = revocations
         observers = [
             center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.leaveAll() }
@@ -175,7 +178,9 @@ final class KernelBackgroundKeep {
     /// La déconnexion attend ce crochet AVANT d'effacer le jeton : la révocation part sous le compte qui sort.
     func endBeforeSignOut() async {
         forgetWaiting(saysDoubts: false)
-        let revocations = Array(runs.keys).compactMap { stopSilently($0) }
+        for key in Array(runs.keys) { stopSilently(key) }
+        // Celles des gardes, et celles des Kernels déjà quittés dont un essai retenait encore la session.
+        let revocations = revocations.hurry()
         // Le délai de `SessionEndingHooks` annule ce crochet : l'annulation coupe aussi les révocations en vol,
         // sans quoi un réseau bloqué retiendrait la sortie jusqu'au délai de la requête.
         await withTaskCancellationHandler {

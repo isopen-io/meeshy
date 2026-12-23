@@ -187,6 +187,8 @@ struct KernelKeepSheet: View {
     @State private var handedOff = false
     /// Le message a déjà été oublié ou rendu : la fermeture n'y revient pas.
     @State private var isSettled = false
+    /// La feuille s'en va : un code tenu par le pavé ne part plus.
+    @State private var isClosing = false
     /// La hauteur que le coffre, le code et la liste se partagent.
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var available: CGSize = .zero
@@ -236,6 +238,7 @@ struct KernelKeepSheet: View {
                     }
                 }
                 .environment(\.kernelUnlockIsForKeeping, true)
+                .environment(\.kernelUnlockIsAbandoned) { isClosing }
                 .environment(\.kernelUnlockChromeMeasured) { padChrome = $0 }
                 // La place restante au pavé, le coffre fermé au-dessus ; la liste reste juste dessous.
                 .frame(maxWidth: .infinity, maxHeight: tallestStage)
@@ -355,6 +358,7 @@ struct KernelKeepSheet: View {
     }
 
     private func close() {
+        isClosing = true
         if let onClose { onClose() } else { dismiss() }
     }
 }

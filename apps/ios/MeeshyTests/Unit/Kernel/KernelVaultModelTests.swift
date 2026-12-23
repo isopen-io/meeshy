@@ -1,3 +1,4 @@
+import Combine
 import CryptoKit
 import XCTest
 @testable import Meeshy
@@ -158,6 +159,81 @@ final class KernelVaultModelTests: XCTestCase {
             XCTAssertTrue(model.openedCategories.isEmpty)
             XCTAssertThrowsError(try model.session())
         }
+    }
+
+    /// Un autre appareil verrouille pendant la vérification d'un dossier : la session de l'essai se révoque, code juste ou non.
+    func test_unlock_lockedElsewhereMeanwhile_revokesTheSessionItUsed() async throws {
+        for isRight in [true, false] {
+            let (model, service, _) = try await openedModel()
+            if !isRight {
+                await service.rejectNextUnlock(with: try MeeshyCoders.decoder(.api).decode(KernelUnlockFailure.self, from: Data("""
+                {"consecutiveFailures":1,"destroyed":false,"attemptsBeforeNextConsequence":2,"nextFailureDestroys":false}
+                """.utf8)))
+            }
+            await service.hold(.unlockFinish)
+            let unlocking = Task { await model.unlock(code: "code-du-dossier-1", category: .image) }
+            await service.untilWaiting(at: .unlockFinish)
+
+            _ = model.stateChanged(KernelStateEvent(reason: "locked", epoch: 2, at: Date(), origin: "autre-appareil"))
+            await service.release(.unlockFinish)
+            _ = await unlocking.value
+
+            let revoked = await service.lockedSessions
+            XCTAssertEqual(revoked, ["session-1"], "code juste : \(isRight)")
+            XCTAssertFalse(model.isOpen)
+            XCTAssertTrue(model.openedCategories.isEmpty)
+        }
+    }
+
+    /// Renoncer à un message laisse aussi finir l'essai en vol avant de révoquer sa session.
+    func test_leaveAbandoning_revokesTheSessionAfterTheCheckThatUsesIt() async throws {
+        let (model, service) = try await modelChecking(KernelRevocations())
+
+        let leaving = model.leave(abandoning: try KernelKeptVaultTests.parcel())
+        try await Task.sleep(for: .milliseconds(100))
+        let early = await service.lockedSessions
+        XCTAssertEqual(early, [])
+        await service.release(.unlockFinish)
+        await leaving.value
+
+        let revoked = await service.lockedSessions
+        XCTAssertEqual(revoked, ["session-1"])
+    }
+
+    /// Quitter pendant un essai lent, puis se déconnecter : la révocation part avant que le jeton du compte ne s'efface.
+    func test_signOut_afterLeavingDuringASlowCheck_revokesWithoutWaitingForIt() async throws {
+        for abandons in [false, true] {
+            let revocations = KernelRevocations()
+            let (model, service) = try await modelChecking(revocations)
+            let keeper = KernelBackgroundKeep(center: NotificationCenter(), owner: { "compte-a" },
+                                              accounts: Empty(completeImmediately: false).eraseToAnyPublisher(),
+                                              sessionEnding: nil, revocations: revocations)
+            if abandons { model.leave(abandoning: try KernelKeptVaultTests.parcel()) } else { model.leave() }
+            await Task.yield()
+
+            let ending = Task { await keeper.endBeforeSignOut() }
+            for _ in 0..<40 where await service.lockedSessions.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+
+            let revoked = await service.lockedSessions
+            XCTAssertEqual(revoked, ["session-1"], "message abandonné : \(abandons)")
+            await service.release(.unlockFinish)
+            await ending.value
+        }
+    }
+
+    /// Un coffre ouvert dont le code d'un dossier attend encore sa réponse.
+    private func modelChecking(_ revocations: KernelRevocations) async throws -> (KernelVaultModel, MockKernelService) {
+        let exportKey = Data((0..<64).map { UInt8($0) })
+        let service = MockKernelService(status: try Self.status(failures: 0, before: 3),
+                                        grant: try Self.grant(exportKey: exportKey, masterKey: KernelCrypto.randomKey()))
+        let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(exportKey: exportKey.base64URLEncodedKernel()),
+                                     thumbnails: KernelThumbnailCache(), backgroundTasks: RecordingBackgroundTasks(),
+                                     revocations: revocations, account: { "compte-a" })
+        _ = await model.unlock(code: "code-du-kernel-1")
+        await service.hold(.unlockFinish)
+        Task { _ = await model.unlock(code: "code-du-dossier-1", category: .image) }
+        await service.untilWaiting(at: .unlockFinish)
+        return (model, service)
     }
 
     /// Le compte a déjà changé : la révocation n'attend personne.

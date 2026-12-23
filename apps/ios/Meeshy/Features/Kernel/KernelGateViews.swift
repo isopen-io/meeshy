@@ -21,6 +21,7 @@ struct KernelUnlockView: View {
     @Environment(\.composerPanelNeeds) private var panelNeeds
     @Environment(\.kernelUnlockIsForKeeping) private var forKeeping
     @Environment(\.kernelUnlockChromeMeasured) private var chromeMeasured
+    @Environment(\.kernelUnlockIsAbandoned) private var isAbandoned
     @Environment(\.dynamicTypeSize) private var typeSize
     /// La place du coffre et du pavé ensemble : le coffre prend ce que le pavé laisse (#26080).
     @State private var available: CGSize = .zero
@@ -143,6 +144,8 @@ struct KernelUnlockView: View {
     private static let largestTextAboveTheList = DynamicTypeSize.accessibility2
 
     private func submit(_ code: String) {
+        // Fermée pendant le battement du dernier point : le code ne part pas, aucun essai ne se compte.
+        guard isAbandoned?() != true else { return }
         submitting = true
         Task {
             defer { submitting = false }
@@ -282,6 +285,10 @@ private struct KernelUnlockChromeMeasuredKey: EnvironmentKey {
     static let defaultValue: (@MainActor @Sendable (CGFloat) -> Void)? = nil
 }
 
+private struct KernelUnlockIsAbandonedKey: EnvironmentKey {
+    static let defaultValue: (@MainActor @Sendable () -> Bool)? = nil
+}
+
 private struct KernelUnlockIsForKeepingKey: EnvironmentKey {
     static let defaultValue = false
 }
@@ -291,6 +298,12 @@ extension EnvironmentValues {
     var kernelUnlockIsForKeeping: Bool {
         get { self[KernelUnlockIsForKeepingKey.self] }
         set { self[KernelUnlockIsForKeepingKey.self] = newValue }
+    }
+
+    /// La feuille qui montre le pavé se ferme : lu à l'instant où le code partirait.
+    var kernelUnlockIsAbandoned: (@MainActor @Sendable () -> Bool)? {
+        get { self[KernelUnlockIsAbandonedKey.self] }
+        set { self[KernelUnlockIsAbandonedKey.self] = newValue }
     }
 
     /// Le pavé dit à la feuille « Ajouter au Kernel » ce qu'il prend hors de ses touches.

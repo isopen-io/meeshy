@@ -133,6 +133,9 @@ final class KernelVaultModel: ObservableObject {
     /// Les `kernel:state` que cet appareil vient de provoquer.
     var ownEchoes = KernelOwnEchoes()
     private let backgroundTasks: any BackgroundTaskScheduling
+    private let revocations: KernelRevocations
+    /// Les sessions dont la révocation est partie ou attend son tour.
+    private var revoking: Set<String> = []
 
     init(service: any KernelServiceProviding = KernelService.shared,
          opaque: (any KernelOpaqueClient)? = KernelOpaqueProvider.current,
@@ -140,6 +143,7 @@ final class KernelVaultModel: ObservableObject {
          backgroundTasks: any BackgroundTaskScheduling = UIApplicationBackgroundTaskScheduler(),
          keptService: any KernelKeptServiceProviding = KernelService.shared,
          keptAvailability: KernelKeptAvailability = .shared,
+         revocations: KernelRevocations = .shared,
          account: @escaping @MainActor () -> String? = { AuthManager.shared.activeAccountId }) {
         self.service = service
         self.opaque = opaque
@@ -147,6 +151,7 @@ final class KernelVaultModel: ObservableObject {
         self.backgroundTasks = backgroundTasks
         self.keptService = keptService
         self.keptAvailability = keptAvailability
+        self.revocations = revocations
         self.account = account
     }
 
@@ -313,7 +318,7 @@ final class KernelVaultModel: ObservableObject {
         do {
             let (grant, opened) = try await verify(code, target: category?.rawValue ?? "VAULT", session: session, with: opaque)
             guard epoch == startedAt, !isAway else {
-                if grant.sessionToken != session { await revoke(grant.sessionToken).value }
+                await revokeLeftBehind(grant.sessionToken)
                 await refresh()
                 return .error(Self.message(for: KernelServiceError.sessionRequired))
             }
@@ -335,11 +340,18 @@ final class KernelVaultModel: ObservableObject {
             if masterKey != nil, case .locked = phase { phase = .open }
             isOpened = holdsTheKey && masterKey != nil
             return .opened
-        } catch let error as KernelServiceError {
-            return await outcome(of: error)
         } catch {
-            return .error(Self.message(for: error))
+            if epoch != startedAt, let session { await revokeLeftBehind(session) }
+            guard let error = error as? KernelServiceError else { return .error(Self.message(for: error)) }
+            return await outcome(of: error)
         }
+    }
+
+    /// Le Kernel s'est refermé pendant l'essai : la session dont il se servait ne reste ouverte nulle part. Celle que
+    /// `leave()` révoque déjà ne se révoque pas deux fois ; un verrou venu d'ailleurs, lui, n'a révoqué personne.
+    private func revokeLeftBehind(_ token: String) async {
+        guard token != sessionToken, !revoking.contains(token) else { return }
+        await revoke(token).value
     }
 
     /// Un code envoyé se vérifie jusqu'au bout, écran fermé ou app en arrière-plan : un essai sans fin compte comme
@@ -452,33 +464,34 @@ final class KernelVaultModel: ObservableObject {
         let known = parcel.draft.discard()
         let folder = try? heldKeptFolder()
         let token = sessionToken
+        let verification = verificationToAwait
         forgetKeys()
         guard let token else {
             saying(known)
             return Task {}
         }
-        let lease = BackgroundTaskLease(scheduler: backgroundTasks, name: "kernel.kept.abandon")
-        let verification = verificationToAwait
-        return Task {
-            saying(await folder?.abandon(parcel.draft) ?? known)
-            await revoke(token, after: verification).value
-            lease.end()
-        }
+        return revoke(token, after: verification) { saying(await folder?.abandon(parcel.draft) ?? known) }
     }
 
     /// L'essai que la révocation laisse finir ; aucun quand le compte a déjà changé.
     private var verificationToAwait: Task<Void, Never>? { sessionAccount == account() ? verification : nil }
 
     /// Révoque une session serveur sous une tâche d'arrière-plan bornée, une fois fini l'essai qui s'en sert.
-    private func revoke(_ token: String, after verification: Task<Void, Never>? = nil) -> Task<Void, Never> {
-        let service = service
-        let patience = verificationPatience
+    /// `last` : ce qui se fait encore sous cette session. La déconnexion écourte l'attente (`KernelRevocations`).
+    private func revoke(_ token: String, after verification: Task<Void, Never>? = nil,
+                        last: (@MainActor () async -> Void)? = nil) -> Task<Void, Never> {
+        let service = service, limit = verificationPatience, patience = KernelPatience()
         let lease = BackgroundTaskLease(scheduler: backgroundTasks, name: "kernel.lock")
-        return Task {
-            if let verification { await KernelPatience.wait(for: verification, atMost: patience) }
+        revoking.insert(token)
+        let revocation = Task {
+            await last?()
+            if let verification { await patience.wait(for: verification, atMost: limit) }
             await service.lock(session: token)
+            revoking.remove(token)
             lease.end()
         }
+        revocations.follow(revocation, waitingWith: patience)
+        return revocation
     }
 
     /// Un code va se saisir : la porte ouverte par l'essai précédent (celui du coffre, avant celui d'un dossier) se referme.
@@ -602,30 +615,63 @@ final class KernelVaultModel: ObservableObject {
     }
 }
 
-/// Attendre une tâche, mais pas plus que le temps donné. La tâche, elle, continue.
+/// Attendre une tâche, mais pas plus que le temps donné, ni après une annulation. La tâche, elle, continue.
 @MainActor
-private final class KernelPatience {
+final class KernelPatience {
     nonisolated deinit {}
     private var waiting: CheckedContinuation<Void, Never>?
+    private var isOver = false
 
-    static func wait(for task: Task<Void, Never>, atMost limit: Duration) async {
-        let patience = KernelPatience()
-        await withCheckedContinuation { continuation in
-            patience.waiting = continuation
-            let limitReached = Task { @MainActor in
-                do { try await Task.sleep(for: limit) } catch { return }
-                patience.end()
+    func wait(for task: Task<Void, Never>, atMost limit: Duration) async {
+        let limitReached = Task { @MainActor in
+            do { try await Task.sleep(for: limit) } catch { return }
+            end()
+        }
+        Task { @MainActor in
+            await task.value
+            limitReached.cancel()
+            end()
+        }
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                guard !isOver else { return continuation.resume() }
+                waiting = continuation
             }
-            Task { @MainActor in
-                await task.value
-                limitReached.cancel()
-                patience.end()
-            }
+        } onCancel: {
+            Task { @MainActor in self.end() }
+        }
+        limitReached.cancel()
+    }
+
+    /// Plus d'attente, celle en cours comme celle qui allait commencer.
+    func end() {
+        isOver = true
+        waiting?.resume()
+        waiting = nil
+    }
+}
+
+/// Les révocations encore en route, de tout Kernel quitté : la déconnexion les fait partir sans plus attendre, sous le compte
+/// qui sort. Laissées à leur patience, elles partiraient après l'effacement de son jeton, et la session resterait ouverte.
+@MainActor
+final class KernelRevocations {
+    nonisolated deinit {}
+    static let shared = KernelRevocations()
+    private var underWay: [UUID: (revocation: Task<Void, Never>, patience: KernelPatience)] = [:]
+
+    func follow(_ revocation: Task<Void, Never>, waitingWith patience: KernelPatience) {
+        let id = UUID()
+        underWay[id] = (revocation, patience)
+        Task { @MainActor in
+            await revocation.value
+            underWay[id] = nil
         }
     }
 
-    private func end() {
-        waiting?.resume()
-        waiting = nil
+    func hurry() -> [Task<Void, Never>] {
+        underWay.values.map { entry in
+            entry.patience.end()
+            return entry.revocation
+        }
     }
 }
