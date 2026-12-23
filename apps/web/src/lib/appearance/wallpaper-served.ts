@@ -18,9 +18,14 @@ const SERVED_ORDER_BASE = 1000;
 const servedPacks = (installed: readonly DesignPackSummary[]): readonly DesignPackSummary[] =>
   installed.filter((pack) => pack.origin !== 'builtin' && pack.installed && pack.owned !== false && pack.contract !== null);
 
-/** Les adresses de contrat que ces packs demandent et que le magasin n'a pas encore. */
-export const missingWallpaperContracts = (installed: readonly DesignPackSummary[], loaded: WallpaperContracts): readonly string[] =>
-  servedPacks(installed).flatMap((pack) => (pack.contract === null || loaded.has(pack.contract.src) ? [] : [pack.contract.src]));
+const namesFileOf = (pack: DesignPackSummary, language: string): string | undefined =>
+  (pack.strings as Readonly<Record<string, { readonly src: string } | undefined>>)[language]?.src;
+
+/** Les adresses que ces packs demandent et que le magasin n'a pas encore : le contrat, puis le fichier de noms de la langue (#26048). */
+export const missingWallpaperContracts = (installed: readonly DesignPackSummary[], loaded: WallpaperContracts, language?: string): readonly string[] =>
+  servedPacks(installed).flatMap((pack) =>
+    [pack.contract?.src, language === undefined ? undefined : namesFileOf(pack, language)].filter((src): src is string => src !== undefined && !loaded.has(src)),
+  );
 
 export function servedWallpaperPacks(installed: readonly DesignPackSummary[], contracts: WallpaperContracts): readonly WallpaperPack[] {
   return servedPacks(installed).flatMap((pack, index) => {
@@ -30,15 +35,26 @@ export function servedWallpaperPacks(installed: readonly DesignPackSummary[], co
   });
 }
 
-/** Les noms du pack servi dans la langue du lecteur (repli : le nom français du résumé) ; ceux des modèles retombent sur leur clé. */
-export function withServedNames(names: WallpaperNames, installed: readonly DesignPackSummary[], language: string): WallpaperNames {
+const servedDesignNames = (file: unknown): Readonly<Record<string, string>> =>
+  typeof file === 'object' && file !== null && !Array.isArray(file)
+    ? Object.fromEntries(Object.entries(file).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
+    : {};
+
+/**
+ * Les noms du pack servi dans la langue du lecteur (repli : le nom français du
+ * résumé), et ceux de ses modèles lus dans le fichier de noms de cette langue
+ * (#26048) ; sans fichier, un modèle retombe sur sa clé. Un nom embarqué n'est
+ * jamais remplacé par un nom servi.
+ */
+export function withServedNames(names: WallpaperNames, installed: readonly DesignPackSummary[], language: string, files: WallpaperContracts = new Map()): WallpaperNames {
+  const designs = Object.assign({}, ...servedPacks(installed).map((pack) => servedDesignNames(files.get(namesFileOf(pack, language) ?? '')))) as Record<string, string>;
   const served = Object.fromEntries(
     servedPacks(installed).map((pack) => {
       const own = (pack.names as Readonly<Record<string, { readonly name: string; readonly description: string } | undefined>>)[language];
       return [pack.slug, own ?? { name: pack.name, description: pack.description }] as const;
     }),
   );
-  return { ...names, packs: { ...served, ...names.packs } };
+  return { ...names, packs: { ...served, ...names.packs }, designs: { ...designs, ...names.designs } };
 }
 
 export function findServedDesign(params: {

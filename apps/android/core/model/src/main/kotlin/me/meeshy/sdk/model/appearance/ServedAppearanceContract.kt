@@ -74,11 +74,15 @@ private val ServedAppearanceContract.keys: List<String>
         is ServedAppearanceContract.Frames -> frames.map { it.key }
     }
 
-/** Un pack servi que le lecteur a installé : son slug, l'adresse de son contrat et ses noms (langue → nom). */
+/**
+ * Un pack servi que le lecteur a installé : son slug, l'adresse de son contrat, ses noms (langue → nom) et ceux de ses
+ * modèles (langue → clé du modèle → nom, #26048), lus dans les fichiers `strings` que `/installed` sert.
+ */
 data class ServedAppearancePack(
     val slug: String,
     val src: String,
     val names: Map<String, String> = emptyMap(),
+    val itemNames: Map<String, Map<String, String>> = emptyMap(),
 )
 
 /**

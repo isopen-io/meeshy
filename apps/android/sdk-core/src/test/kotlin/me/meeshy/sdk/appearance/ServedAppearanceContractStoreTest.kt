@@ -267,6 +267,60 @@ class ServedAppearanceContractStoreTest {
         assertThat(restored.contracts.value.packs).isEmpty()
     }
 
+    private val moonFr = "{\n \"nous-deux-lune\": \"Clair de lune\"\n}"
+    private val moonEn = "{\n \"nous-deux-lune\": \"Moonlight\"\n}"
+
+    private fun namedSummary(text: String, strings: Map<String, String>) =
+        summary("nous-deux", text).copy(strings = strings.mapValues { (_, names) -> ref(names) })
+
+    @Test
+    fun `les noms des modeles d un pack servi se chargent, se verifient et nomment ses modeles`() = runTest {
+        val sink = Sink()
+        val fetcher = FakeFetcher(
+            mapOf(src(wallpaperText) to wallpaperText.toByteArray(), src(moonFr) to moonFr.toByteArray(), src(moonEn) to moonEn.toByteArray()),
+        )
+
+        store(fetcher, sink).sync(AppearancePackDomain.WALLPAPER, listOf(namedSummary(wallpaperText, mapOf("fr" to moonFr, "en" to moonEn))))
+
+        val merged = catalog.withServed(sink.received.last())
+        assertThat(merged.designName("nous-deux-lune", "fr")).isEqualTo("Clair de lune")
+        assertThat(merged.designName("nous-deux-lune", "en", pack = "nous-deux")).isEqualTo("Moonlight")
+        assertThat(File(directory, src(moonFr)).readText()).isEqualTo(moonFr)
+    }
+
+    @Test
+    fun `un fichier de noms altere en route ne nomme rien et ne s ecrit pas`() = runTest {
+        val sink = Sink()
+        val fetcher = FakeFetcher(mapOf(src(wallpaperText) to wallpaperText.toByteArray(), src(moonFr) to "{\"nous-deux-lune\":\"Piege\"}".toByteArray()))
+
+        store(fetcher, sink).sync(AppearancePackDomain.WALLPAPER, listOf(namedSummary(wallpaperText, mapOf("fr" to moonFr))))
+
+        assertThat(catalog.withServed(sink.received.last()).designName("nous-deux-lune", "fr")).isNull()
+        assertThat(File(directory, src(moonFr)).exists()).isFalse()
+    }
+
+    @Test
+    fun `les noms survivent hors ligne et une panne garde les derniers noms connus`() = runTest {
+        val online = FakeFetcher(
+            mapOf(src(wallpaperText) to wallpaperText.toByteArray(), src(moonFr) to moonFr.toByteArray(), src(moonEn) to moonEn.toByteArray()),
+        )
+        val first = store(online)
+        first.sync(AppearancePackDomain.WALLPAPER, listOf(namedSummary(wallpaperText, mapOf("fr" to moonFr, "en" to moonEn))))
+        File(directory, src(moonEn)).delete()
+        online.files = mapOf(src(wallpaperText) to wallpaperText.toByteArray())
+
+        first.sync(AppearancePackDomain.WALLPAPER, listOf(namedSummary(wallpaperText, mapOf("fr" to moonFr, "en" to moonEn))))
+        assertThat(catalog.withServed(first.contracts.value).designName("nous-deux-lune", "en")).isEqualTo("Moonlight")
+
+        val sink = Sink()
+        val offline = FakeFetcher(emptyMap())
+        store(offline, sink).restore()
+        val restored = catalog.withServed(sink.received.last())
+        assertThat(restored.designName("nous-deux-lune", "fr")).isEqualTo("Clair de lune")
+        assertThat(restored.designName("nous-deux-lune", "en")).isEqualTo("Moonlight")
+        assertThat(offline.calls.get()).isEqualTo(0)
+    }
+
     @Test
     fun `le decor d autrui demande son contrat, et le catalogue servi le peint`() = runTest {
         val fetcher = FakeFetcher(mapOf(src(ringText) to ringText.toByteArray()))
