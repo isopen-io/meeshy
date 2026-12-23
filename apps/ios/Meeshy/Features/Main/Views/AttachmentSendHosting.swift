@@ -38,6 +38,12 @@ extension AttachmentSendHosting {
     func optimisticRowPointsToLocalFile(tempId: String) -> Bool { false }
 }
 
+/// Le fil répond par son scelleur : c'est lui qui connaît le régime et le pair.
+extension AttachmentSendHosting where Self: ConversationViewModel {
+    var endToEndSealsPieces: Bool { endToEndSealer.requiresSeal }
+    var endToEndRecipientRefusal: EndToEndSendRefusal? { endToEndSealer.recipientRefusal }
+}
+
 enum LocalTranscriptionPlacement {
 
     /// Pose les transcriptions locales sur la bulle `tempId`, par pièce ET par message

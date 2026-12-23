@@ -129,10 +129,10 @@ describe('tus-handler — blob chiffré de bout en bout (#10789)', () => {
     else process.env.UPLOAD_PATH = ORIGINAL_UPLOAD_PATH;
   });
 
-  async function server(prisma = buildFakePrisma()) {
+  async function server(prisma = buildFakePrisma(), opts: Record<string, unknown> = {}) {
     jest.resetModules();
     const { registerTusRoutes } = await import('../tus-handler');
-    await registerTusRoutes({ prisma, addContentTypeParser: jest.fn(), route: jest.fn() } as any);
+    await registerTusRoutes({ prisma, addContentTypeParser: jest.fn(), route: jest.fn() } as any, opts as never);
     if (!captured) throw new Error('options TUS non capturées');
     return { tus: captured, prisma };
   }
@@ -189,6 +189,24 @@ describe('tus-handler — blob chiffré de bout en bout (#10789)', () => {
     const stored = await fs.readFile(path.join(uploadDir, String(data.filePath)));
     expect(Buffer.compare(stored, Buffer.from(sealed.blob))).toBe(0);
     expect([mockExtractMetadata, mockProbe, mockStrip, mockRenditions].every((mock) => mock.mock.calls.length === 0)).toBe(true);
+  });
+
+  it('un blob compte dans le quota de dépôt du jour, jugé avant le premier octet', async () => {
+    const digest = sha256(Buffer.from('blob'));
+    const uploadQuota = {
+      check: jest.fn<any>().mockResolvedValue({ allowed: false, usedBytes: 10, quotaBytes: 10, retryAfterSeconds: 60 }),
+      record: jest.fn<any>().mockResolvedValue(undefined),
+    };
+    const { tus } = await server(buildFakePrisma(), { uploadQuota });
+
+    const refused = await tus.onUploadCreate({ headers: registered() }, { metadata: blobMetadata(digest), size: 1024 }).then(
+      () => null,
+      (thrown: { status_code?: number }) => thrown,
+    );
+
+    expect(refused?.status_code).toBe(429);
+    expect(uploadQuota.check).toHaveBeenCalledWith(expect.objectContaining({ userId: USER_ID, incomingBytes: 1024 }));
+    expect(uploadQuota.record).not.toHaveBeenCalled();
   });
 
   it('ne laisse aucune variante ni aucun octet clair sur le disque', async () => {
