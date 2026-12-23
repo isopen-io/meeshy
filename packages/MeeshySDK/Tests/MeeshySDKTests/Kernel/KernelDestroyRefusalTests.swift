@@ -20,7 +20,10 @@ struct KernelDestroyRefusalTests {
 
     @Test("la confirmation par e-mail porte le mot de passe, et rend les mêmes refus")
     func confirmation() {
-        #expect(KernelService.destroyConfirmation("t", "p") == ["token": "t", "password": "p"])
+        let sent = KernelService.destroyConfirmation("t", "p")
+        #expect(sent.body == ["token": "t", "password": "p"])
+        // Une autre adresse effacerait sans vérifier le jeton.
+        guard case .kernelDestroyConfirm = sent.endpoint else { Issue.record("adresse \(sent.endpoint)"); return }
         #expect(refusal(400, #"{"code":"PASSWORD_REQUIRED"}"#, from: .kernelDestroyConfirm) == .invalidPassword)
         #expect(refusal(409, #"{"code":"PASSWORD_NOT_SET"}"#, from: .kernelDestroyConfirm) == .passwordNotSet)
         #expect(refusal(429, #"{"code":"RATE_LIMIT_EXCEEDED","retryAfter":90}"#, from: .kernelDestroyConfirm) == .tooManyPasswordAttempts(retryAfter: 90))

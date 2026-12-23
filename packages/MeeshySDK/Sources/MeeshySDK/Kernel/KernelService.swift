@@ -156,15 +156,28 @@ public enum KernelServiceError: Error, Equatable, Sendable {
     case accountSessionExpired
 }
 
+/// Le début d'une création. `epoch` se renvoie telle quelle à la fin ; `nil` : cette passerelle ne la dit pas encore.
+public struct KernelSetupStarted: Decodable, Sendable, Equatable {
+    public let registrationResponse: String
+    public let epoch: Int?
+
+    public init(registrationResponse: String, epoch: Int? = nil) {
+        self.registrationResponse = registrationResponse
+        self.epoch = epoch
+    }
+}
+
 // MARK: - Contrat du service
 
 /// Les appels du Kernel dont l'orchestration de l'app a besoin. `KernelService`
 /// en est l'implémentation ; les témoins de l'app en injectent une doublure.
 public protocol KernelServiceProviding: Sendable {
     func status() async throws -> KernelStatus
-    func setupStart(registrationRequest: String) async throws -> String
+    func setupStart(registrationRequest: String) async throws -> KernelSetupStarted
     /// `origin` : le jeton aléatoire de cette action, que la passerelle rend dans `kernel:state` (écho reconnu).
-    func setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: [KernelService.WrappedCategory], origin: String?) async throws -> KernelSessionGrant
+    /// `epoch` : celle que `setupStart` a rendue, telle quelle. Un Kernel effacé ou recréé entre-temps refuse alors la création.
+    func setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: [KernelService.WrappedCategory], origin: String?,
+                     epoch: Int?) async throws -> KernelSessionGrant
     func unlockStart(target: String, startLoginRequest: String, session: String?) async throws -> KernelService.UnlockStarted
     func unlockFinish(loginId: String, finishLoginRequest: String, session: String?) async throws -> KernelSessionGrant
     func unlockAbort(loginId: String) async -> KernelServiceError
@@ -326,10 +339,9 @@ public final class KernelService: KernelServiceProviding {
         try decode(KernelStatus.self, try await send(MeEndpoint.kernel, method: "GET"))
     }
 
-    public func setupStart(registrationRequest: String) async throws -> String {
-        struct Out: Decodable { let registrationResponse: String }
+    public func setupStart(registrationRequest: String) async throws -> KernelSetupStarted {
         let data = try await send(MeEndpoint.kernelSetupStart, method: "POST", json: ["registrationRequest": registrationRequest])
-        return try decode(Out.self, data).registrationResponse
+        return try decode(KernelSetupStarted.self, data)
     }
 
     public struct WrappedCategory: Encodable, Sendable {
@@ -348,10 +360,13 @@ public final class KernelService: KernelServiceProviding {
         let wrappedMasterKey: String
         let categories: [WrappedCategory]
         let origin: String?
+        /// Absent quand la passerelle n'en a pas rendu : `null` serait refusé.
+        let epoch: Int?
     }
 
-    public func setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: [WrappedCategory], origin: String?) async throws -> KernelSessionGrant {
-        let body = SetupFinishBody(registrationRecord: registrationRecord, wrappedMasterKey: wrappedMasterKey, categories: categories, origin: origin)
+    public func setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: [WrappedCategory], origin: String?,
+                            epoch: Int?) async throws -> KernelSessionGrant {
+        let body = SetupFinishBody(registrationRecord: registrationRecord, wrappedMasterKey: wrappedMasterKey, categories: categories, origin: origin, epoch: epoch)
         let data = try await send(MeEndpoint.kernelSetupFinish, method: "POST", json: body)
         return try decode(KernelSessionGrant.self, data)
     }
@@ -488,11 +503,12 @@ public final class KernelService: KernelServiceProviding {
 
     /// Le lien reçu par e-mail ne suffit pas : la passerelle demande aussi le mot de passe du compte.
     public func confirmDestroy(emailToken: String, accountPassword: String) async throws {
-        _ = try await send(MeEndpoint.kernelDestroyConfirm, method: "POST", json: Self.destroyConfirmation(emailToken, accountPassword))
+        let (endpoint, body) = Self.destroyConfirmation(emailToken, accountPassword)
+        _ = try await send(endpoint, method: "POST", json: body)
     }
 
-    static func destroyConfirmation(_ emailToken: String, _ accountPassword: String) -> [String: String] {
-        ["token": emailToken, "password": accountPassword]
+    static func destroyConfirmation(_ emailToken: String, _ accountPassword: String) -> (endpoint: MeEndpoint, body: [String: String]) {
+        (MeEndpoint.kernelDestroyConfirm, ["token": emailToken, "password": accountPassword])
     }
 
     // MARK: Source « Scènes »
