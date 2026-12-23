@@ -308,8 +308,10 @@ T = { text, language?, translations?: [{ language, text }] }
 - **Paliers.** 4 Kio sans pièce. Avec pièces : le plus petit nombre de la forme 2^n × (4, 5, 6 ou 7) / 4, à partir de 64 Kio, qui contient tout. Surcoût maximal 25 %. Le plafond actuel, 3,5 Gio, est lui-même un palier. `plainSize`, `partCount` et `cipherSize` se calculent tous sur la taille bourrée.
 - **`keptAt`, `sentAt`, `editedAt`** : ISO 8601 UTC, en millisecondes. `addedAt` garde sa forme, parce que les types livrés sur iOS et Android l'exigent (`KernelCrypto.swift:237`, `KernelManifest.kt:43`).
 - **`name`** : le nom d'origine du fichier (`originalName`), sans chemin, 255 caractères au plus ; sert à l'affichage et au partage, jamais à composer un chemin sur le disque.
+- **`quote.author`, `forward.author`** : le nom affiché, un texte. **`quote.text`** : le texte que la personne voyait.
 - **`avatar`, `preview`** : JPEG en base64 **STANDARD** (RFC 4648 § 4, avec bourrage), comme `thumbnail` aujourd'hui, et non base64url, 96 et 256 px au plus. Quatre `preview` au plus ; au-delà, la pièce se dessine à l'ouverture.
 - **Borne** : 1 Mio de JSON bourré, soit 1 398 139 octets pour la chaîne `encryptedManifest` reçue. Le serveur borne **cette chaîne, en octets**. Au-delà, l'app refuse la garde avant tout envoi et le dit. Un message porte jusqu'à 199 pièces (`types/attachment.ts:530`), chacune avec ses légendes, transcriptions et traductions : la borne peut être atteinte sans long vocal. L'app retire d'abord les `preview`, puis refuse ; elle ne tronque jamais un texte.
+- `post` et `community` n'entrent dans le contrat partagé qu'au lot 3 ; jusque-là, un client du lot 1 répond « version plus récente ».
 - `post` : mêmes `text`, `author`, `sentAt`, `pieces`, plus `scene?` (la mienne seulement) et `ref: { postId, type }`. `community` : `name`, `description?`, `avatar?`, `ref: { communityId }`.
 
 **Lire une version qu'on ne connaît pas.** `v`, `kind`, `role`, `messageType`, `quote.kind` et `sticker.ref.kind` se décodent en **valeurs brutes**, jamais en énumération stricte. L'app lit d'abord `{ v, kind }`, puis le corps.
@@ -364,8 +366,8 @@ Toutes les routes exigent le compte ; **S** = session Kernel en plus. Erreurs au
 | `GET /me/kernel` | inchangé, plus `folders: [{ folder: "KEPT", ready, itemCount }]` et `heldConversations: n` si le coffre a été détruit. `itemCount` : une ligne par élément gardé |
 | `POST /me/kernel/setup/finish` | accepte `folders?` ; les quatre catégories restent seules obligatoires |
 | `POST /me/kernel/unlock/finish` | plus `folders: [{ folder, wrappedKey }]` ; `categories` inchangé |
-| `POST /me/kernel/folders` **S** | `{ folder, wrappedKey }`, crée si absent, rend **toujours** la clé en place |
-| `POST` et `GET /me/kernel/items` **S** | acceptent `category: "KEPT"` ; manifeste borné à 1 Mio de JSON scellé ; `413 KERNEL_QUOTA_EXCEEDED` avec #21490. `POST` rend en plus `wrappedDek`, jamais le manifeste (1,4 Mo pour rien). Un `clientItemId` déjà pris dans un autre dossier est refusé, sans rien dire de l'élément. Une page s'arrête aussi à 2 Mio de manifestes, une ligne au moins |
+| `POST /me/kernel/folders` **S** | `{ folder, wrappedKey }`, crée si absent, rend **toujours** la clé en place. `wrappedKey` : 80 caractères base64url exactement. Sans clé `KEPT`, un dépôt dans `KEPT` est refusé |
+| `POST` et `GET /me/kernel/items` **S** | acceptent `category: "KEPT"` ; manifeste borné à 1 Mio de JSON scellé ; `413 KERNEL_QUOTA_EXCEEDED` avec #21490. `POST` rend en plus `wrappedDek`, jamais le manifeste (1,4 Mo pour rien). Un `clientItemId` déjà pris dans un autre dossier est refusé, sans rien dire de l'élément. Une page `KEPT` s'arrête aussi à 2 Mio de manifestes, une ligne au moins (16 Mio pour les quatre catégories, que les vignettes livrées n'atteignent pas) : le poids de chaque manifeste est stocké (`manifestBytes`), rien n'est lu pour être jeté |
 | `GET /me/kernel/items/:id` **S** | une ligne, même forme que la liste |
 | `PUT /me/kernel/conversations/:id` **S** | déplace ; idempotent dans la même époque ; marqueur d'une autre époque : réponse du non-membre ; exige d'en être membre ; `409 KERNEL_E2EE_NOT_YET` avant le lot 5 |
 | `DELETE /me/kernel/conversations/:id` **S** | rend aux Chats ; même refus sur une autre époque |
