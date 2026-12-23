@@ -48,7 +48,7 @@ final class EpureReglagesReperesTests: XCTestCase {
     private static let otherLanguages = ["en", "es", "pt-BR", "de", "it", "ar"]
 
     private static let french: [String: String] = [
-        "settings.notifications.bring.summary": "Un son forcé pour l’urgence extrême, même en silencieux.",
+        "settings.notifications.bring.summary": "Un son forcé, même en silencieux.",
         "settings.notifications.bring.question": "Que se passe-t-il si je le coupe ?",
         "settings.notifications.bring.note": "Coupé, personne ne peut plus faire sonner votre téléphone.",
         "settings.security.2fa.backup_codes.summary": "Pour entrer sans votre téléphone ; de nouveaux codes annulent les anciens.",
