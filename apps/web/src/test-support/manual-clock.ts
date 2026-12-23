@@ -6,9 +6,10 @@ import type { VisitSchedule } from '@/lib/view/player-banner-visit';
  * suite web entière, lancée d'une traite, faisait tomber le rappel avant sa lecture. Ici le temps ne passe que par
  * `advance`, échéance par échéance, dans l'ordre de leurs dates.
  *
- * Pourquoi pas `jest.useFakeTimers()` : sous bun (1.3.14 comme 1.4.4), une minuterie RÉELLE qui échoit pendant que
- * l'horloge simulée est posée fige toutes les minuteries réelles qui suivent, et la suite entière partage un seul
- * process — un témoin d'un autre fichier suffit à la laisser en vol.
+ * Pourquoi pas `jest.useFakeTimers()` : sous bun (1.3.14 comme 1.4.4), l'horloge simulée fige aussi `Date.now`,
+ * `performance.now` et le délai des témoins, pour tout le processus tant qu'elle est posée. Une horloge injectée ne
+ * touche qu'à ce qu'on lui confie. (Le gel des minuteries réelles d'abord soupçonné en #25833 n'existe pas : sa
+ * reproduction bouclait sur `performance.now()` figé — `fake-clock-isolation.ts`.)
  */
 export type ManualClock = {
   readonly schedule: VisitSchedule;
