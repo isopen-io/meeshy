@@ -22,6 +22,9 @@ internal class FakeKeptGateway(val base: FakeGateway = FakeGateway(), private va
     val committed = mutableSetOf<String>()
     val downloads = mutableListOf<Int>()
     var onUpload: suspend () -> Unit = {}
+    var onCreate: suspend () -> Unit = {}
+    var onList: suspend () -> Unit = {}
+    var onEnsureFolder: suspend () -> Unit = {}
     var loseCommitAnswer = false
     var served: (KernelKeptRow) -> KernelKeptRow = { it }
 
@@ -41,6 +44,7 @@ internal class FakeKeptGateway(val base: FakeGateway = FakeGateway(), private va
 
     override suspend fun ensureKeptFolder(wrappedKey: String, session: String): String {
         foundings += 1
+        onEnsureFolder()
         return folderKey ?: wrappedKey.also { folderKey = it }
     }
 
@@ -49,6 +53,7 @@ internal class FakeKeptGateway(val base: FakeGateway = FakeGateway(), private va
         val row = rows.firstOrNull { it.clientItemId == item.clientItemId }
             ?: KernelKeptRow("k${rows.size}", item.clientItemId, item.partCount, item.encryptedManifest, item.wrappedDek, "2026-12-23T10:%02d:00.000Z".format(rows.size))
                 .also { rows += it }
+        onCreate()
         return KernelKeptCreated(row.id, row.id in committed, row.wrappedDek)
     }
 
@@ -66,6 +71,7 @@ internal class FakeKeptGateway(val base: FakeGateway = FakeGateway(), private va
     }
 
     override suspend fun keptItems(cursor: String?, session: String): KernelKeptPage {
+        onList()
         val from = cursor?.toInt() ?: 0
         val all = shown()
         return KernelKeptPage(all.drop(from).take(pageSize).map(served), (from + pageSize).takeIf { it < all.size }?.toString())

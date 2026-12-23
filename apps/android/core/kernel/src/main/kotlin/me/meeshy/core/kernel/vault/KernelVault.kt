@@ -268,8 +268,8 @@ public class KernelVault(
         if (category != null) {
             val wrapped = grant.categories?.firstOrNull { it.category == category }?.wrappedKey ?: return false
             val masterKey = ring.masterKey() ?: return false
-            val key = withContext(crypto) {
-                masterKey.use { mk ->
+            val key = masterKey.use { mk ->
+                handOver<ByteArray>(crypto, { it.fill(0) }) {
                     KernelCrypto.ownCategoryWrappingKey(mk, exportKey, category.name).use { KernelCrypto.unwrapCategoryKey(wrapped, it, category.name) }
                 }
             }
@@ -278,9 +278,17 @@ public class KernelVault(
             return added
         }
         val wrappedMasterKey = grant.wrappedMasterKey ?: return false
-        val (masterKey, keys) = withContext(crypto) { unwrapAll(exportKey, wrappedMasterKey, grant) }
-        val keptKey = withContext(crypto) { KernelKeptKeys.opened(grant, masterKey) }
-        return adopt(startedAt, grant, masterKey, keys, announces, keptKey)
+        val (opened, keptKey) = handOver<Pair<Pair<ByteArray, Map<KernelCategory, ByteArray>>, ByteArray?>>(
+            crypto, { (keys, kept) -> erase(keys); kept?.fill(0) },
+        ) {
+            unwrapAll(exportKey, wrappedMasterKey, grant).let { it to KernelKeptKeys.opened(grant, it.first) }
+        }
+        return adopt(startedAt, grant, opened.first, opened.second, announces, keptKey)
+    }
+
+    private fun erase(opened: Pair<ByteArray, Map<KernelCategory, ByteArray>>) {
+        opened.first.fill(0)
+        opened.second.values.forEach { it.fill(0) }
     }
 
     /** La clé maîtresse puis chaque dossier qui hérite ; un échec efface ce qui a déjà été déchiffré. */

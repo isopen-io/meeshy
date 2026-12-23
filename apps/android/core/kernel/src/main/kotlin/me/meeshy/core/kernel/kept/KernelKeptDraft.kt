@@ -1,10 +1,13 @@
 package me.meeshy.core.kernel.kept
 
 import java.util.UUID
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import me.meeshy.core.kernel.KernelCrypto
 import me.meeshy.core.kernel.KernelCryptoException
+import me.meeshy.core.kernel.KernelItemKey
 import me.meeshy.core.kernel.KernelPlainSource
 
 /** Les pièces bout à bout, puis des zéros jusqu'à [size], lues par fenêtres : aucun clair n'est assemblé sur le disque. */
@@ -47,14 +50,69 @@ public sealed interface KernelKeptComposition {
  */
 public class KernelKeptDraft private constructor(internal val manifestJson: String, internal val content: KernelPlainSource) {
     public val clientItemId: String = UUID.randomUUID().toString().uppercase()
-    internal val itemKey: ByteArray = KernelCrypto.randomKey()
+    internal val itemKey: KernelItemKey = KernelItemKey()
 
-    /** La clé quitte la mémoire une fois l'élément validé, ou la garde abandonnée. Cette instance ne sert plus ensuite. */
-    internal fun release() {
-        itemKey.fill(0)
+    /** Une seule garde à la fois : la suivante attend, et trouve l'issue de la première. */
+    internal val turn: Mutex = Mutex()
+
+    private var keeping: Job? = null
+    private var isAbandoned = false
+
+    /** Le dépôt que la passerelle tient pour ce brouillon, tant qu'il n'est pas validé. */
+    internal var depositId: String? = null
+        @Synchronized get
+        @Synchronized set
+
+    /** L'élément gardé ; `null` tant que la passerelle n'a pas confirmé. */
+    internal var keptId: String? = null
+        @Synchronized get
+        private set
+
+    /** Confie la garde [job] au brouillon ; `false` si l'on y a déjà renoncé. */
+    @Synchronized
+    internal fun begin(job: Job): Boolean {
+        if (isAbandoned) return false
+        keeping = job
+        return true
     }
 
-    internal val isReleased: Boolean get() = itemKey.all { it == 0.toByte() }
+    /** La garde en cours est finie. `true` si l'on y a renoncé : c'est à elle de retirer le dépôt. */
+    @Synchronized
+    internal fun end(): Boolean {
+        keeping = null
+        return isAbandoned
+    }
+
+    /** Le portillon a refusé : ce brouillon ne sert plus. */
+    @Synchronized
+    internal fun refuse() {
+        isAbandoned = true
+        itemKey.release()
+    }
+
+    /** La passerelle a confirmé. `false` si l'on y a renoncé entre-temps : l'élément est alors à retirer. */
+    @Synchronized
+    internal fun kept(id: String): Boolean {
+        if (isAbandoned) return false
+        keptId = id
+        depositId = null
+        itemKey.release()
+        return true
+    }
+
+    /**
+     * Renonce : la clé s'efface, la garde en cours s'arrête et retire son dépôt elle-même. Rend le dépôt que PERSONNE ne
+     * retirera, laissé par un essai échoué. Sans effet sur un message déjà gardé.
+     */
+    @Synchronized
+    internal fun abandon(): String? {
+        if (keptId != null || isAbandoned) return null
+        isAbandoned = true
+        itemKey.release()
+        val running = keeping ?: return depositId
+        running.cancel()
+        return null
+    }
 
     override fun toString(): String = "KernelKeptDraft"
 

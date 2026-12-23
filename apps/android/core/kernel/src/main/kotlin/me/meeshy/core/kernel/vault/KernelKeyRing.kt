@@ -45,10 +45,13 @@ internal class KernelKeyRing {
         return true
     }
 
-    /** Ajoute la clé des éléments gardés SI aucune sortie n'a eu lieu depuis [at] et qu'une session tient encore. */
+    /**
+     * Ajoute la clé des éléments gardés SI aucune sortie n'a eu lieu depuis [at] et que la clé maîtresse est encore là :
+     * une pose en vol pendant [narrow] ne rend pas une clé que l'on vient de retirer.
+     */
     @Synchronized
     fun addKept(at: Int, key: ByteArray): Boolean {
-        if (epoch != at || token == null) return false
+        if (epoch != at || token == null || masterKey == null) return false
         keptKey?.fill(0)
         keptKey = key.copyOf()
         return true

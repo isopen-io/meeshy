@@ -59,18 +59,18 @@ public object KernelCrypto {
     // Scellement de clés
 
     public fun wrapMasterKey(masterKey: ByteArray, kek: ByteArray): String =
-        KernelBase64Url.encode(seal(masterKey, kek, "mk:v$VERSION"))
+        KernelBase64Url.encode(seal(live(masterKey), kek, "mk:v$VERSION"))
 
     public fun unwrapMasterKey(wrapped: String, kek: ByteArray): ByteArray = open(decode(wrapped), kek, "mk:v$VERSION")
 
     public fun wrapCategoryKey(categoryKey: ByteArray, key: ByteArray, category: String): String =
-        KernelBase64Url.encode(seal(categoryKey, key, "ck:$category:v$VERSION"))
+        KernelBase64Url.encode(seal(live(categoryKey), key, "ck:$category:v$VERSION"))
 
     public fun unwrapCategoryKey(wrapped: String, key: ByteArray, category: String): ByteArray =
         open(decode(wrapped), key, "ck:$category:v$VERSION")
 
     public fun wrapItemKey(dek: ByteArray, categoryKey: ByteArray, clientItemId: String): String =
-        KernelBase64Url.encode(seal(dek, categoryKey, "dek:$clientItemId:v$VERSION"))
+        KernelBase64Url.encode(seal(live(dek), categoryKey, "dek:$clientItemId:v$VERSION"))
 
     public fun unwrapItemKey(wrapped: String, categoryKey: ByteArray, clientItemId: String): ByteArray =
         open(decode(wrapped), categoryKey, "dek:$clientItemId:v$VERSION")
@@ -181,7 +181,13 @@ public object KernelCrypto {
 
     private fun seal(plain: ByteArray, key: ByteArray, aad: String): ByteArray {
         if (key.size != KEY_SIZE) throw KernelCryptoException(KernelCryptoException.Failure.MALFORMED)
-        return aes.seal(key, plain, aad.encodeToByteArray())
+        return aes.seal(live(key), plain, aad.encodeToByteArray())
+    }
+
+    /** Une clé déjà effacée ne scelle rien et ne s'enveloppe pas. */
+    private fun live(key: ByteArray): ByteArray {
+        if (key.all { it == 0.toByte() }) throw KernelCryptoException(KernelCryptoException.Failure.MALFORMED)
+        return key
     }
 
     private fun open(sealed: ByteArray, key: ByteArray, aad: String): ByteArray {

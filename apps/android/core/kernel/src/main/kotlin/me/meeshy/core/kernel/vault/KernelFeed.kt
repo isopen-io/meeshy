@@ -1,7 +1,7 @@
 package me.meeshy.core.kernel.vault
 
 import java.util.UUID
-import me.meeshy.core.kernel.KernelCrypto
+import me.meeshy.core.kernel.KernelItemKey
 import me.meeshy.core.kernel.KernelManifest
 import me.meeshy.core.kernel.KernelPlainSource
 import me.meeshy.core.kernel.service.KernelCategory
@@ -35,17 +35,15 @@ public class KernelIncoming(
      * identifiant repris sous une clé neuve rendrait un élément à jamais illisible (audit #23850).
      */
     public val clientItemId: String = UUID.randomUUID().toString().uppercase()
-    internal val itemKey: ByteArray = KernelCrypto.randomKey()
+    internal val itemKey: KernelItemKey = KernelItemKey()
 
     /**
      * La clé quitte la mémoire une fois l'élément CONFIRMÉ déposé, par celui qui DÉTIENT l'instance (#24445) — jamais à la
-     * fin d'un `add` : un second `add` de la même instance (reprise) en serait scellé sous une clé nulle.
+     * fin d'un `add` : une reprise en a encore besoin. Une instance relâchée ne se range plus.
      */
-    internal fun release() {
-        itemKey.fill(0)
-    }
+    internal fun release(): Unit = itemKey.release()
 
-    internal val isReleased: Boolean get() = itemKey.all { it == 0.toByte() }
+    internal val isReleased: Boolean get() = itemKey.isReleased
 
     override fun toString(): String = "KernelIncoming($mimeType, ${source.size} o)"
 }

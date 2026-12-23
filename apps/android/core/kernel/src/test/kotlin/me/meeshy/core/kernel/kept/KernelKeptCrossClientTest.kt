@@ -39,10 +39,10 @@ class KernelKeptCrossClientTest {
             masterKeyHex = masterKey.hex(),
             wrappedFolderKey = KernelCrypto.wrapCategoryKey(folderKey, masterKey, KernelKept.FOLDER),
             clientItemId = draft.clientItemId,
-            wrappedDek = KernelCrypto.wrapItemKey(draft.itemKey, folderKey, draft.clientItemId),
-            encryptedManifest = KernelCrypto.sealManifestJson(draft.manifestJson, draft.itemKey),
+            wrappedDek = KernelCrypto.wrapItemKey(checkNotNull(draft.itemKey.copy()), folderKey, draft.clientItemId),
+            encryptedManifest = KernelCrypto.sealManifestJson(draft.manifestJson, checkNotNull(draft.itemKey.copy())),
             partCount = count,
-            parts = (0 until count).map { KernelBase64Url.encode(KernelCrypto.sealPart(draft.content, it, draft.itemKey)) },
+            parts = (0 until count).map { KernelBase64Url.encode(KernelCrypto.sealPart(draft.content, it, checkNotNull(draft.itemKey.copy()))) },
             text = text,
             pieces = files.map(KernelBase64Url::encode),
         )
