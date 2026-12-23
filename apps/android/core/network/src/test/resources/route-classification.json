@@ -471,6 +471,13 @@
    ]
   },
   {
+   "status": "hors-perimetre-mobile",
+   "reason": "L'aperçu Open Graph d'un site externe lu par la passerelle (#25968) : écrit pour le navigateur, que CORS empêche de lire une page d'une autre origine. Une application native lit la page elle-même.",
+   "routes": [
+    "GET /api/v1/link-preview"
+   ]
+  },
+  {
    "status": "a-porter",
    "reason": "Recherche de GIF KLIPY (#22999, #22989) : la passerelle sert, en plus de son relais déprécié /gifs, la clé KLIPY par plateforme (GET /integrations) — KLIPY_ANDROID_API_KEY est déjà provisionnée côté serveur. Android portera son propre sélecteur de GIF (à porter avec le panneau d'ajout).",
    "routes": [
