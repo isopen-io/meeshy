@@ -55,6 +55,10 @@ internal fun rememberReducedCall(
     var chosen by rememberSaveable { mutableStateOf<CallReducedShape?>(null) }
     var trailing by rememberSaveable { mutableStateOf(true) }
     var fraction by rememberSaveable { mutableFloatStateOf(0f) }
+    var onEdge by rememberSaveable { mutableStateOf(false) }
+    // #24349 — la pilule de bord revient à la vignette quand l'appel rouvre ou se règle ; elle dit encore la fin.
+    val ended = callStatus == CallStatus.ENDED
+    LaunchedEffect(isReduced, ended) { if (!isReduced && !ended) onEdge = false }
     val live = CallPillPresenter.isMinimizable(callStatus)
     LaunchedEffect(isReduced, live) {
         if (!isReduced) chosen = null else if (chosen == null && live) chosen = CallReducedForm.reducedMode(isVideo)
@@ -71,11 +75,12 @@ internal fun rememberReducedCall(
             isInCallConversation = live && CallReducedPresence.isInCallConversation(visibleConversation, identity.conversationId),
             isVideo = isVideo,
         ),
-        placement = CallVignettePlacement(trailing, fraction),
+        placement = CallVignettePlacement(trailing, fraction, onEdge),
         choose = { chosen = it },
         place = {
             trailing = it.trailing
             fraction = it.verticalFraction
+            onEdge = it.onEdge
         },
     )
 }

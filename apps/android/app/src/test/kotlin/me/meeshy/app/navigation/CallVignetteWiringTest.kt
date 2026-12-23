@@ -36,6 +36,15 @@ class CallVignetteWiringTest {
     }
 
     @Test
+    fun `the edge pill holds across the reduced call and returns to the vignette on reopen (#24349)`() {
+        val reduced = source("src/main/kotlin/me/meeshy/app/navigation/ReducedCall.kt")
+        assertThat(reduced).contains("onEdge = it.onEdge")
+        assertThat(reduced).contains("CallVignettePlacement(trailing, fraction, onEdge)")
+        assertWithMessage("la fin la dit encore sur la pilule").that(reduced)
+            .contains("if (!isReduced && !ended) onEdge = false")
+    }
+
+    @Test
     fun `the system picture in picture covers the app outside the video call screen (#24156)`() {
         val pipAt = app.indexOf("CallSystemPipHost(callViewModel, onCallScreen)")
         assertThat(pipAt).isGreaterThan(-1)

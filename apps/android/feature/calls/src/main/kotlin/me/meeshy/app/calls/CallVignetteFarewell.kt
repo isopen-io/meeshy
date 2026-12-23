@@ -59,7 +59,13 @@ internal fun Modifier.callVignetteResorbs(leaving: Boolean, onTrailingSide: Bool
 
 /** « Appel terminé » et la durée, sur le verre de la vignette : le même visage que la carte de fin (iOS `CallReducedFarewellFace`). */
 @Composable
-internal fun CallVignetteFarewellFace(title: String, duration: String?, shape: Shape, modifier: Modifier = Modifier) {
+internal fun CallVignetteFarewellFace(
+    title: String,
+    duration: String?,
+    shape: Shape,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
     val appeared = remember { MutableTransitionState(false).apply { targetState = true } }
     val fade = CallReducedEnding.exitMillis(LocalReduceMotion.current)
     AnimatedVisibility(visibleState = appeared, enter = fadeIn(tween(fade)), modifier = modifier) {
@@ -68,9 +74,9 @@ internal fun CallVignetteFarewellFace(title: String, duration: String?, shape: S
                 .fillMaxSize()
                 .clip(shape)
                 .background(MeeshyTheme.tokens.backgroundSecondary.copy(alpha = FACE_ALPHA))
-                .padding(4.dp)
+                .padding(if (compact) 0.dp else 4.dp)
                 .clearAndSetSemantics { },
-            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 2.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
@@ -79,7 +85,7 @@ internal fun CallVignetteFarewellFace(title: String, duration: String?, shape: S
                 fontWeight = FontWeight.SemiBold,
                 color = MeeshyTheme.tokens.textPrimary,
                 textAlign = TextAlign.Center,
-                maxLines = 3,
+                maxLines = if (compact) 1 else 3,
                 overflow = TextOverflow.Ellipsis,
             )
             duration?.let {
