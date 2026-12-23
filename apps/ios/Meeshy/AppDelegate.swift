@@ -495,9 +495,8 @@ extension AppDelegate: @preconcurrency UNUserNotificationCenterDelegate {
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
         let userInfo = notification.request.content.userInfo
-        if BringCenter.ringsAnotherAccount(userInfo, activeUserId: PushTapAddressee.currentUserId()) { return completionHandler([.banner, .list, .sound]) }
         if BatteryCenter.routesForegroundPush(notification.request.content) || PhoneReachabilityCenter.routesForegroundPush(notification.request.content) || FallDetectionCenter.routesForegroundPush(userInfo) || UnwellCenter.routesForegroundPush(notification.request.content) || CallAvailabilityCenter.routesForegroundPush(notification.request.content) || routeBringPush(userInfo) { return completionHandler([]) }
-        if routeTalkieWake(userInfo) { return completionHandler([]) }
+        if let options = ownPresentation(of: userInfo) { return completionHandler(options) }
         let convId = userInfo["conversationId"] as? String
         let messageId = userInfo["messageId"] as? String
 
@@ -613,6 +612,14 @@ extension AppDelegate: @preconcurrency UNUserNotificationCenterDelegate {
 
 
 extension AppDelegate {
+    /// Un Bring d'un autre compte du téléphone reste une bannière ; le réveil d'un talkie n'en montre aucune. `nil` : ni
+    /// l'un ni l'autre.
+    fileprivate func ownPresentation(of userInfo: [AnyHashable: Any]) -> UNNotificationPresentationOptions? {
+        if BringCenter.ringsAnotherAccount(userInfo, activeUserId: PushTapAddressee.currentUserId()) { return [.banner, .list, .sound] }
+        guard routeTalkieWake(userInfo) else { return nil }
+        return []
+    }
+
     /// #13936 — le push `bring` / `bring_stopped` va au centre du Bring, jamais en bannière : au premier plan il ne
     /// fait pas DEUX sonneries (dédoublonné avec `bring:ring`), et toucher sa bannière ouvre l'écran d'où UN geste
     /// l'arrête partout. Rend `false` pour tout autre push. Les valeurs sont ramenées `Sendable` avant le saut.
