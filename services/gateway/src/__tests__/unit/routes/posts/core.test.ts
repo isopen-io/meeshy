@@ -16,6 +16,8 @@ const mockGetPostById = jest.fn<any>().mockResolvedValue({ id: 'post-001', conte
 const mockUpdatePost = jest.fn<any>().mockResolvedValue({ id: 'post-001', content: 'Updated', type: 'POST' });
 const mockDeletePost = jest.fn<any>().mockResolvedValue({ type: 'POST', visibility: 'PUBLIC' });
 
+jest.mock('../../../../services/posts/deletedForReader', () => ({ wasDeletedForReader: async () => false }));
+
 jest.mock('../../../../services/PostService', () => ({
   PostService: jest.fn().mockImplementation(() => ({
     createPost: (...args: any[]) => mockCreatePost(...args),
