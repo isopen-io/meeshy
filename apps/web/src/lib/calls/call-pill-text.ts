@@ -4,9 +4,11 @@ import type { CallScreenLayer } from './call-screen-layer';
  * **CE QUE LA PILULE PORTE DE TEXTE** (#17343, #17479) — miroir de `CallPillText`
  * d'iOS. Les sous-titres et le journal vivent DANS le verre de la pilule, au-dessus
  * de sa rangée de base, en duo comme en groupe ; le journal s'ouvre à la place des
- * sous-titres ; `(…)` les range tous deux et refermer les actions les rend ; un
- * toucher qui range la pilule laisse les sous-titres dans un verre sans rangée de
- * base (loi 11 de `docs/product/appels-vue-finale.md`).
+ * sous-titres ; `(…)` ouvert les GARDE (#24206, `keepsCaptionsInThePill` d'iOS) —
+ * le bouton Sous-titres y vit, l'allumer les montre dans le même toucher — ; une
+ * option dessinée dans la pilule les remplace ; un toucher qui range la pilule
+ * laisse les sous-titres dans un verre sans rangée de base (loi 11 de
+ * `docs/product/appels-vue-finale.md`), seulement si quelqu'un a parlé.
  *
  * - `none` : rien au-dessus de la rangée de base ;
  * - `captions` : les deux dernières lignes, dans le verre de la pilule ;
@@ -36,13 +38,18 @@ export type CallPillTextInput = {
   readonly layer: CallScreenLayer;
   /** Les commandes sont visibles : un toucher sur la scène les a rangées, ou non. */
   readonly chromeShown: boolean;
+  /** Quelqu'un a parlé : barre masquée, sans phrase, aucun verre ne reste avec la seule attente. */
+  readonly hasCaptionLines: boolean;
 };
 
-export function callPillText({ captionsOn, layer, chromeShown }: CallPillTextInput): CallPillText {
-  const alone: CallPillText = captionsOn ? 'captionsAlone' : 'none';
-  if (layer.kind === 'mode' || !chromeShown) return alone;
+/** Au repos comme `(…)` ouvert, même par-dessus un journal rangé, la pilule garde la zone des sous-titres. */
+const keepsCaptionsInThePill = (layer: CallScreenLayer): boolean => layer.kind === 'idle' || layer.kind === 'menu';
+
+export function callPillText({ captionsOn, layer, chromeShown, hasCaptionLines }: CallPillTextInput): CallPillText {
+  if (layer.kind === 'mode') return captionsOn ? 'captionsAlone' : 'none';
+  if (!chromeShown) return captionsOn && hasCaptionLines ? 'captionsAlone' : 'none';
   if (layer.kind === 'panel' && layer.panel === 'journal') return 'journal';
-  return captionsOn && layer.kind === 'idle' ? 'captions' : 'none';
+  return captionsOn && keepsCaptionsInThePill(layer) ? 'captions' : 'none';
 }
 
 /** UNE largeur pour le verre qui porte du texte et pour les sous-titres rangés : l'œil ne balaie pas tout l'écran, quelle que soit la fenêtre (P3.10). */
