@@ -36,13 +36,18 @@ object CallStateIcons {
         CallStateIcon.SIGNALING_DEGRADED.takeIf { isSignalingDegraded },
     )
 
-    /** Un seul état à la fois, le plus grave d'abord : une coupure du lien prime sur le micro de l'autre. */
+    /**
+     * Un seul état à la fois, le plus grave d'abord : le réseau perdu prime sur la reprise (même priorité que [stage], #25891),
+     * une coupure du lien sur le micro de l'autre.
+     */
     fun mostSerious(
         isReconnecting: Boolean,
         isSignalingDegraded: Boolean,
         isPeerMuted: Boolean,
         isPeerReconnecting: Boolean = false,
+        isNetworkLost: Boolean = false,
     ): CallStateIcon? = when {
+        isNetworkLost -> CallStateIcon.NETWORK_LOST
         isReconnecting -> CallStateIcon.RECONNECTING
         isSignalingDegraded -> CallStateIcon.SIGNALING_DEGRADED
         isPeerReconnecting -> CallStateIcon.PEER_RECONNECTING

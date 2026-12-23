@@ -20,6 +20,7 @@ class CallReducedFrameTest {
         isReconnecting: Boolean = false,
         isSignalingDegraded: Boolean = false,
         isPeerMuted: Boolean = false,
+        isNetworkLost: Boolean = false,
     ) = CallReducedFrame.resolve(
         CallReducedFrame.Input(
             isVideoCall = isVideoCall,
@@ -32,6 +33,7 @@ class CallReducedFrameTest {
             isReconnecting = isReconnecting,
             isSignalingDegraded = isSignalingDegraded,
             isPeerMuted = isPeerMuted,
+            isNetworkLost = isNetworkLost,
         ),
     )
 
@@ -69,6 +71,14 @@ class CallReducedFrameTest {
         assertThat(sharing.showsShareBadge).isTrue()
         assertThat(sharing.showsSelfInset).isTrue()
         assertThat(frame().showsShareBadge).isFalse()
+    }
+
+    @Test
+    fun `a lost network is the badge, ahead of every other state and of the reconnection it replaces`() {
+        assertThat(frame(isNetworkLost = true).abnormal).isEqualTo(CallStateIcon.NETWORK_LOST)
+        assertThat(frame(isNetworkLost = true, isReconnecting = true).abnormal).isEqualTo(CallStateIcon.NETWORK_LOST)
+        assertThat(frame(isNetworkLost = true, isSignalingDegraded = true, isPeerMuted = true).abnormal).isEqualTo(CallStateIcon.NETWORK_LOST)
+        assertThat(frame(isNetworkLost = false, isSignalingDegraded = true).abnormal).isEqualTo(CallStateIcon.SIGNALING_DEGRADED)
     }
 
     @Test

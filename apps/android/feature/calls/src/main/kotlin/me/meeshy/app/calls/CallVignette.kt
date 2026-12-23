@@ -97,6 +97,7 @@ fun CallVignetteLayer(
     isSharingScreen: Boolean = false,
     onStopScreenShare: () -> Unit = {},
     signalingDegraded: Boolean = false,
+    networkLost: Boolean = false,
     farewell: CallVignetteFarewell? = null,
 ) {
     BoxWithConstraints(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -159,6 +160,7 @@ fun CallVignetteLayer(
             isSharingScreen = isSharingScreen,
             onStopScreenShare = onStopScreenShare,
             signalingDegraded = signalingDegraded,
+            networkLost = networkLost,
             width = dims.width.dp,
             height = dims.height.dp,
             sizeLabel = stringResource(callVignetteTierLabel(sizeTier)),
@@ -206,6 +208,7 @@ fun CallVignette(
     isSharingScreen: Boolean = false,
     onStopScreenShare: () -> Unit = {},
     signalingDegraded: Boolean = false,
+    networkLost: Boolean = false,
     width: Dp = 90.dp,
     height: Dp = 160.dp,
     sizeLabel: String? = null,
@@ -225,6 +228,7 @@ fun CallVignette(
             isSignalingDegraded = signalingDegraded,
             isPeerMuted = state.isPeerMuted,
             isPeerReconnecting = state.isPeerReconnecting,
+            isNetworkLost = networkLost,
         ),
     )
     val title = CallReducedCaption.title(names.givenName, names.groupName, displayName = state.peerName)

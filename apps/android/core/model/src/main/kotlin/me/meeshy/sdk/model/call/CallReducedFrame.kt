@@ -27,6 +27,8 @@ data class CallReducedFrame(
         val isSignalingDegraded: Boolean,
         val isPeerMuted: Boolean,
         val isPeerReconnecting: Boolean = false,
+        /** #25891 — le réseau de l'appareil est absent : la vignette le dit comme le plein écran. */
+        val isNetworkLost: Boolean = false,
     )
 
     companion object {
@@ -34,7 +36,7 @@ data class CallReducedFrame(
             showsPeerVideo = input.isVideoCall && (!input.isPeerCameraOff || input.isPeerScreenSharing),
             showsSelfInset = input.isVideoCall && input.isLocalVideoEnabled && input.hasLocalVideoTrack && !input.isLocalVideoSuspended,
             showsShareBadge = input.isSharingScreen,
-            abnormal = CallStateIcons.mostSerious(input.isReconnecting, input.isSignalingDegraded, input.isPeerMuted, input.isPeerReconnecting),
+            abnormal = CallStateIcons.mostSerious(input.isReconnecting, input.isSignalingDegraded, input.isPeerMuted, input.isPeerReconnecting, input.isNetworkLost),
         )
     }
 }
