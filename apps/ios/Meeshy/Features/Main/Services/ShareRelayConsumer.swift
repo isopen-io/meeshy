@@ -30,6 +30,12 @@ final class ShareRelayConsumer: ObservableObject {
 
     @Published private(set) var pending: PendingRelay?
 
+    /// « Ajouter au Kernel » d'un partage relayé (#26192). Tenu ICI et non par la racine : un iPhone Max qui pivote
+    /// ou un Split View change de racine, et la feuille doit s'y retrouver.
+    let kernelKeep = MediaSaveCoordinator(exitGate: .open)
+    /// Le partage que la feuille du Kernel montre — le seul que sa fermeture solde.
+    private var kernelShareId: String?
+
     private let directory: () -> URL?
     private let mediaRoot: () -> URL?
     private let pendingSends: () -> URL?
@@ -73,6 +79,8 @@ final class ShareRelayConsumer: ObservableObject {
     /// La déconnexion : rien de ce qui a été servi ne survit en mémoire.
     func forget() {
         pending = nil
+        kernelShareId = nil
+        kernelKeep.kernelBatch = nil
         presentedShareId = nil
     }
 
@@ -103,6 +111,31 @@ final class ShareRelayConsumer: ObservableObject {
         consumeNext()
     }
 
+    /// Un partage destiné au Kernel ouvre sa feuille. Un refus est dit par son toast et solde la fiche, qui ne se
+    /// représente pas à chaque réveil ; une feuille encore occupée la laisse attendre (`kernelClosed`).
+    ///
+    /// La fiche se solde quand la feuille se ferme : la garde tient alors les médias en mémoire, comme toute garde de
+    /// l'app — coupée, elle le dit et propose de réessayer.
+    func openInKernel(_ relay: PendingRelay) async {
+        guard kernelKeep.kernelBatch == nil, !kernelKeep.isProcessing else {
+            presentedShareId = nil
+            return
+        }
+        await kernelKeep.keepInKernel(shared: relay.incoming)
+        guard pending?.shareId == relay.shareId else {
+            kernelKeep.kernelBatch = nil
+            return
+        }
+        guard kernelKeep.kernelBatch != nil else { return settle(relay.shareId) }
+        kernelShareId = relay.shareId
+    }
+
+    func kernelClosed() {
+        guard let shown = kernelShareId else { return }
+        kernelShareId = nil
+        settle(shown)
+    }
+
     /// La fiche que l'écran de partage montre en ce moment.
     private(set) var presentedShareId: String?
 
@@ -118,14 +151,14 @@ final class ShareRelayConsumer: ObservableObject {
 extension View {
     /// Un partage relayé par l'extension ouvre l'écran de partage de la racine.
     func shareRelayPresenter(consumer: ShareRelayConsumer, router: Router) -> some View {
-        modifier(ShareRelayPresenter(consumer: consumer, router: router))
+        modifier(ShareRelayPresenter(consumer: consumer, kernelKeep: consumer.kernelKeep, router: router))
     }
 }
 
 private struct ShareRelayPresenter: ViewModifier {
     @ObservedObject var consumer: ShareRelayConsumer
+    @ObservedObject var kernelKeep: MediaSaveCoordinator
     @ObservedObject var router: Router
-    @StateObject private var kernelKeep = MediaSaveCoordinator(exitGate: .open)
 
     func body(content: Content) -> some View {
         content
@@ -136,7 +169,11 @@ private struct ShareRelayPresenter: ViewModifier {
                 consumer.settle(shown)
             }
             .mediaSaveFlow(kernelKeep)
-            .adaptiveOnChange(of: kernelKeep.kernelBatch == nil) { _, closed in if closed { settleKernel() } }
+            .adaptiveOnChange(of: kernelKeep.kernelBatch == nil) { _, closed in
+                guard closed else { return }
+                consumer.kernelClosed()
+                present(consumer.pending)
+            }
             .onAppear { present(consumer.pending) }
     }
 
@@ -145,15 +182,6 @@ private struct ShareRelayPresenter: ViewModifier {
               let relay = consumer.presentable() else { return }
         consumer.markPresented(relay.shareId)
         guard relay.destination == .kernel else { return router.pendingShareContent = relay.subject }
-        Task {
-            await kernelKeep.keepInKernel(shared: relay.incoming)
-            // Un refus est dit par son toast : la fiche ne se représente pas à chaque réveil.
-            if kernelKeep.kernelBatch == nil { settleKernel() }
-        }
-    }
-
-    private func settleKernel() {
-        guard consumer.pending?.destination == .kernel, let shown = consumer.presentedShareId else { return }
-        consumer.settle(shown)
+        Task { await consumer.openInKernel(relay) }
     }
 }

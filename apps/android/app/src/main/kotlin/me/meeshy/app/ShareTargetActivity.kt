@@ -11,9 +11,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
@@ -109,9 +106,8 @@ class ShareTargetActivity : ComponentActivity() {
         }
         val kernelOffered by kernelKeep.isAvailable.collectAsStateWithLifecycle()
         val preparing by kernelKeep.isPreparing.collectAsStateWithLifecycle()
-        var keeping by rememberSaveable { mutableStateOf(false) }
         LaunchedEffect(Unit) { kernelKeep.refresh() }
-        if (keeping) {
+        if (intake.keptInKernel) {
             // Lu en mémoire (ou refusé, l'application le dit) : le code du Kernel se saisit dans Meeshy, et les copies s'effacent.
             LaunchedEffect(preparing) { if (!preparing) openApp() }
             KernelKeepPreparingIndicator(preparing)
@@ -125,7 +121,7 @@ class ShareTargetActivity : ComponentActivity() {
             onOpenConversation = ::openConversation,
             onEditInStudio = { openInStudio(ShareIntakeReader(inboundIntake::admitsSource).read(intent).admitted, intent?.type) }.takeIf { canEditInStudio(ready.items) && ready.guestRefusals.isEmpty() },
             onSendAttempted = intake::onSendAttempted,
-            onKeepInKernel = { text: String?, items: List<MediaUploadItem> -> keeping = kernelKeep.keepShared(sharedFiles(items), text) }
+            onKeepInKernel = { text: String?, items: List<MediaUploadItem> -> intake.keptInKernel = kernelKeep.keepShared(sharedFiles(items), text) }
                 .takeIf { kernelOffered && ready.guestRefusals.isEmpty() },
         )
     }
