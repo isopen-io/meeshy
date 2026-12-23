@@ -31,6 +31,7 @@ final class SangScreensPassGuardTests: XCTestCase {
         "Sleep/SleepSettingsSections.swift",
         "Motion/MotionSettingsSections.swift",
         "Battery/BatteryAskSheet.swift",
+        "Battery/BatteryAskOwnLevel.swift",
         "Battery/ProfileBatteryRow.swift",
         "Battery/BatteryPullRequestsCard.swift",
         "Bring/BringRingView.swift",

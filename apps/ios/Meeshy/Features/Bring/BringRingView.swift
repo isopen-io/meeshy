@@ -97,7 +97,7 @@ struct BringRingView: View {
     private func announcement(_ step: BringRingLayout) -> some View {
         VStack(spacing: step.spacing) {
             Spacer(minLength: step.spacing)
-            if let avatar = step.avatar { person(size: avatar).padding(.bottom, avatar * 0.16) }
+            if let avatar = step.avatar { person(size: avatar).padding(.bottom, step.waveRoom) }
             question
             Text(BringRingWording.title(name: name))
                 .font(MeeshyFont.relative(step.titleSize, weight: .heavy, design: .rounded))
@@ -180,6 +180,19 @@ nonisolated struct BringRingLayout: Hashable {
     let avatar: CGFloat?
     let titleSize: CGFloat
     let spacing: CGFloat
+
+    /// La place des ondes sous le portrait : elles débordent d'autant plus qu'il est grand.
+    var waveRoom: CGFloat {
+        switch avatar ?? 0 {
+        case 180...: MeeshySpacing.xxxl
+        case 140...: MeeshySpacing.xxl
+        case 110...: MeeshySpacing.xl
+        case 90...: MeeshySpacing.lg
+        case 70...: MeeshySpacing.md
+        case 50...: MeeshySpacing.sm
+        default: MeeshySpacing.xsPlus
+        }
+    }
 
     /// Le repli sans portrait, qui défile : très grand texte seulement.
     static func wordsOnly(isChoosing: Bool) -> BringRingLayout {
