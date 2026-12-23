@@ -5,9 +5,11 @@ import Foundation
 /// conversation, les noms des auteurs (ou leur anonymat), la date. Miroir de
 /// `apps/web/src/lib/export/message-card-format.ts`.
 ///
-/// L'ANONYMAT se choisit par bloc — l'auteur du message cité, celui de la
-/// réponse — et ne touche jamais au filigrane, qui signe toujours la carte du
-/// pseudo de qui l'exporte.
+/// LE NOM SE TRAITE PAR BLOC (#26087) — l'auteur de la réponse, celui du message
+/// cité (`ImagerIdentity`) — et ne touche jamais au filigrane, qui signe
+/// toujours la carte du pseudo de qui l'exporte. Les quatre booléens d'avant
+/// (`showAuthors`, `anonymizeQuoted`, `anonymizeReply`, `useHandles`) se LISENT
+/// sur ces deux traitements.
 ///
 /// UN FORMAT PAR DÉFAUT, ENREGISTRÉ SUR L'APPAREIL, sert l'« Export rapide ».
 /// Relu et VALIDÉ à chaque lecture : une valeur abîmée ou d'une version
@@ -15,14 +17,15 @@ import Foundation
 public struct MessageCardFormat: Equatable, Sendable {
     public var template: MessageCardTemplateID
     public var showConversationTitle: Bool
-    public var showAuthors: Bool
     public var showDate: Bool
-    public var anonymizeQuoted: Bool
-    public var anonymizeReply: Bool
+    /// Comment l'auteur de la réponse se nomme, ou se tait.
+    public var replyIdentity: ImagerIdentity
+    /// Le même choix pour l'auteur cité.
+    public var quotedIdentity: ImagerIdentity
+    /// La pastille du type — un choix sans effet sur un message.
+    public var kindBadge: ImagerKindBadge
     /// L'heure de chaque message, sur la ligne de son nom (onglet « Frame », #8692).
     public var showTimes: Bool
-    /// Le pseudo au lieu du nom affiché — une anonymisation plus douce (#8692).
-    public var useHandles: Bool
     /// Le format de l'image, l'en-tête, la place des noms, l'inclinaison, les médias (#8692).
     public var disposition: MessageCardDisposition
     /// La maquette dont le format est parti (#18673) — `nil` : un format d'avant les maquettes.
@@ -31,17 +34,46 @@ public struct MessageCardFormat: Equatable, Sendable {
     public init(template: MessageCardTemplateID, showConversationTitle: Bool = false, showAuthors: Bool = true,
                 showDate: Bool = false, anonymizeQuoted: Bool = false, anonymizeReply: Bool = false,
                 showTimes: Bool = false, useHandles: Bool = false, disposition: MessageCardDisposition = .standard,
-                model: String? = nil) {
+                model: String? = nil, replyIdentity: ImagerIdentity? = nil, quotedIdentity: ImagerIdentity? = nil,
+                kindBadge: ImagerKindBadge = .default) {
         self.template = template
         self.showConversationTitle = showConversationTitle
-        self.showAuthors = showAuthors
         self.showDate = showDate
-        self.anonymizeQuoted = anonymizeQuoted
-        self.anonymizeReply = anonymizeReply
+        self.replyIdentity = replyIdentity
+            ?? .legacy(showAuthors: showAuthors, anonymized: anonymizeReply, usePseudonyms: useHandles)
+        self.quotedIdentity = quotedIdentity
+            ?? .legacy(showAuthors: showAuthors, anonymized: anonymizeQuoted, usePseudonyms: useHandles)
+        self.kindBadge = kindBadge
         self.showTimes = showTimes
-        self.useHandles = useHandles
         self.disposition = disposition
         self.model = model
+    }
+
+    public var showAuthors: Bool {
+        get { replyIdentity != .hidden || quotedIdentity != .hidden }
+        set {
+            replyIdentity = replyIdentity.shown(newValue)
+            quotedIdentity = quotedIdentity.shown(newValue)
+        }
+    }
+
+    public var anonymizeQuoted: Bool {
+        get { quotedIdentity.isAnonymized }
+        set { quotedIdentity = quotedIdentity.anonymized(newValue) }
+    }
+
+    public var anonymizeReply: Bool {
+        get { replyIdentity.isAnonymized }
+        set { replyIdentity = replyIdentity.anonymized(newValue) }
+    }
+
+    /// Le pseudo au lieu du nom affiché — une anonymisation plus douce (#8692).
+    public var useHandles: Bool {
+        get { replyIdentity == .handle || quotedIdentity == .handle }
+        set {
+            replyIdentity = replyIdentity.handled(newValue)
+            quotedIdentity = quotedIdentity.handled(newValue)
+        }
     }
 
     public static let initial = MessageCardFormat(template: MessageCardTemplates.defaultID)
@@ -128,6 +160,10 @@ public struct MessageCardFormat: Equatable, Sendable {
         let ornament: String?
         let linkForm: String?
         let linkPlace: String?
+        let replyIdentity: String?
+        let quotedIdentity: String?
+        let kindBadge: String?
+        let clip: String?
     }
 
     public static func parse(_ raw: String?) -> MessageCardFormat? {
@@ -159,7 +195,7 @@ public struct MessageCardFormat: Equatable, Sendable {
                 showsTranscript: stored.showsTranscript ?? standard.showsTranscript,
                 showsTimer: stored.showsTimer ?? standard.showsTimer,
                 transcriptTypeface: stored.transcriptTypeface.flatMap(MessageCardTypefaceID.init(rawValue:)),
-                clipLength: stored.clipLength.flatMap(MessageCardClipLength.init(rawValue:)) ?? standard.clipLength,
+                clip: stored.clip.flatMap(ImagerClipLength.init(rawValue:)) ?? .legacy(seconds: stored.clipLength),
                 scales: MessageCardScales(stored: stored.scales),
                 decor: MessageCardDecor(
                     alignment: stored.alignment.flatMap(MessageCardDecor.Alignment.init(rawValue:)) ?? .start,
@@ -169,7 +205,10 @@ public struct MessageCardFormat: Equatable, Sendable {
                 linkForm: stored.linkForm.flatMap(ImagerLinkForm.init(rawValue:)) ?? standard.linkForm,
                 linkPlace: stored.linkPlace.flatMap(ImagerLinkPlace.init(rawValue:)) ?? standard.linkPlace
             ),
-            model: stored.model.flatMap { MessageCardModels.isValidID($0) ? $0 : nil }
+            model: stored.model.flatMap { MessageCardModels.isValidID($0) ? $0 : nil },
+            replyIdentity: stored.replyIdentity.flatMap(ImagerIdentity.init(rawValue:)),
+            quotedIdentity: stored.quotedIdentity.flatMap(ImagerIdentity.init(rawValue:)),
+            kindBadge: stored.kindBadge.flatMap(ImagerKindBadge.init(rawValue:)) ?? .default
         )
     }
 
@@ -177,7 +216,7 @@ public struct MessageCardFormat: Equatable, Sendable {
         let stored = Stored(
             template: template.rawValue,
             showConversationTitle: showConversationTitle,
-            showAuthors: showAuthors,
+            showAuthors: replyIdentity != .hidden && quotedIdentity != .hidden,
             showDate: showDate,
             anonymizeQuoted: anonymizeQuoted,
             anonymizeReply: anonymizeReply,
@@ -194,14 +233,18 @@ public struct MessageCardFormat: Equatable, Sendable {
             showsTranscript: disposition.showsTranscript,
             showsTimer: disposition.showsTimer,
             transcriptTypeface: disposition.transcriptTypeface?.rawValue,
-            clipLength: disposition.clipLength.rawValue,
+            clipLength: nil,
             scales: disposition.scales.isIdentity ? nil : disposition.scales.stored,
             model: model,
             alignment: disposition.decor.isNone ? nil : disposition.decor.alignment.rawValue,
             frame: disposition.decor.isNone ? nil : disposition.decor.frame.rawValue,
             ornament: disposition.decor.isNone ? nil : disposition.decor.ornament.rawValue,
             linkForm: disposition.linkForm.rawValue,
-            linkPlace: disposition.linkPlace.rawValue
+            linkPlace: disposition.linkPlace.rawValue,
+            replyIdentity: replyIdentity.rawValue,
+            quotedIdentity: quotedIdentity.rawValue,
+            kindBadge: kindBadge.rawValue,
+            clip: disposition.clip.rawValue
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys

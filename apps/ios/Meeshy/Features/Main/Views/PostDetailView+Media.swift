@@ -176,7 +176,6 @@ extension PostDetailView {
                     )
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
             .modifier(MediaZoomSource(id: MediaZoomLaw.id(.audio, audioAttachment.id), cornerRadius: MeeshyRadius.smPlus))
         case .document:
             HStack(spacing: MeeshySpacing.mdPlus) {

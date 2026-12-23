@@ -6,8 +6,6 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeLeft
-import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.LayoutDirection
 import org.junit.Rule
 import org.junit.Test
@@ -37,7 +35,7 @@ class ConversationSwipeRtlTest {
     fun `in right-to-left the leading actions are revealed by a swipe to the left`() {
         show(LayoutDirection.Rtl)
 
-        compose.onAllNodesWithTag(ROW_TEST_TAG)[0].performTouchInput { swipeLeft() }
+        compose.onAllNodesWithTag(ROW_TEST_TAG)[0].performTouchInput { openTowardsLeft() }
         compose.waitForIdle()
 
         compose.onNodeWithText("Pin").assertExists()
@@ -47,7 +45,7 @@ class ConversationSwipeRtlTest {
     fun `in right-to-left the trailing actions are revealed by a swipe to the right`() {
         show(LayoutDirection.Rtl)
 
-        compose.onAllNodesWithTag(ROW_TEST_TAG)[0].performTouchInput { swipeRight() }
+        compose.onAllNodesWithTag(ROW_TEST_TAG)[0].performTouchInput { openTowardsRight() }
         compose.waitForIdle()
 
         compose.onNodeWithText("Read").assertExists()
@@ -57,7 +55,7 @@ class ConversationSwipeRtlTest {
     fun `in left-to-right the trailing actions are revealed by a swipe to the left`() {
         show(LayoutDirection.Ltr)
 
-        compose.onAllNodesWithTag(ROW_TEST_TAG)[0].performTouchInput { swipeLeft() }
+        compose.onAllNodesWithTag(ROW_TEST_TAG)[0].performTouchInput { openTowardsLeft() }
         compose.waitForIdle()
 
         compose.onNodeWithText("Archive").assertExists()

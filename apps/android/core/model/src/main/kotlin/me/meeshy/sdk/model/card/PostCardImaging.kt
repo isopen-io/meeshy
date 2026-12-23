@@ -19,10 +19,11 @@ public object PostCardImaging {
             sentAtMillis = post.createdAtMillis,
             quotedAtMillis = null,
             media = post.media.take(PostCommentCardLimits.MAX_MEDIA).map { PostCommentCardPlacedMedia(it, signature, hero = false) },
+            content = PostCommentCardContent(post.type ?: PostCommentCardContent.POST, supportPainted = true),
         )
     }
 
-    public fun sceneCardOf(author: PostCommentCardAuthor, text: String, createdAtMillis: Long): PostCommentCardSubject =
+    public fun sceneCardOf(author: PostCommentCardAuthor, text: String, createdAtMillis: Long, type: String): PostCommentCardSubject =
         PostCommentCardSubject(
             quoted = null,
             reply = PostCommentCardPart(nameOf(author), text.trim(), handleOf(author)),
@@ -30,6 +31,7 @@ public object PostCardImaging {
             sentAtMillis = createdAtMillis,
             quotedAtMillis = null,
             media = emptyList(),
+            content = PostCommentCardContent(type, supportPainted = true),
         )
 
     private val PostCommentCardPost.disappears: Boolean

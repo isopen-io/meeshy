@@ -35,30 +35,30 @@ struct AudioPlayerUnframedPlanTests {
 @Suite("AudioProgressRingRecipe — rangée compacte")
 struct AudioPercentRowReserveTests {
 
-    @Test("le pourcentage descend sous le disque de sa cible puis de sa ligne")
+    @Test("le texte s'écarte du disque de sa cible puis de sa ligne")
     func test_percentDepth_coversInsetAndLine() {
         let recipe = AudioProgressRingRecipe.resolve(discDiameter: 40)
-        #expect(recipe.percentDepth(lines: 1) > recipe.percentTouchTopInset)
+        #expect(recipe.percentDepth(lines: 1) > recipe.percentTouchReach)
         #expect(recipe.percentDepth(lines: 2) > recipe.percentDepth(lines: 1))
     }
 
     @Test("la rangée ne réserve que ce que ses marges ne couvrent pas")
-    func test_rowBottomReserve_isWhatClearanceLacks() {
+    func test_rowReserve_isWhatClearanceLacks() {
         let recipe = AudioProgressRingRecipe.resolve(discDiameter: 40)
-        #expect(recipe.rowBottomReserve(lines: 1, clearance: 100) == 0)
-        #expect(recipe.rowBottomReserve(lines: 1, clearance: 0) == recipe.percentDepth(lines: 1))
-        #expect(recipe.rowBottomReserve(lines: 1, clearance: 5) == recipe.percentDepth(lines: 1) - 5)
+        #expect(recipe.rowReserve(lines: 1, clearance: 100) == 0)
+        #expect(recipe.rowReserve(lines: 1, clearance: 0) == recipe.percentDepth(lines: 1))
+        #expect(recipe.rowReserve(lines: 1, clearance: 5) == recipe.percentDepth(lines: 1) - 5)
     }
 
-    @Test("une carte suivie d'une transcription (12 + 6 pt) ne s'allonge que de quelques points")
+    @Test("une carte (12 pt de marge) ne s'allonge que de quelques points")
     func test_cardRow_reservesAFewPointsAtMost() {
         let recipe = AudioProgressRingRecipe.resolve(discDiameter: 40)
-        #expect(recipe.rowBottomReserve(lines: 1, clearance: 18) < 6)
+        #expect(recipe.rowReserve(lines: 1, clearance: 12) < 6)
     }
 
-    @Test("une ligne sous l'anneau compte ses glyphes contourés : une fois et demie la police")
+    @Test("une ligne contre l'anneau compte ses glyphes contourés : une fois et demie la police")
     func test_lineHeight_coversOutlinedGlyphs() {
-        #expect(AudioProgressRingRecipe.underRingLineHeight >= Double(AudioProgressRingRecipe.percentFontSize) * 1.5)
+        #expect(AudioProgressRingRecipe.ringLineHeight >= Double(AudioProgressRingRecipe.percentFontSize) * 1.5)
     }
 }
 
@@ -130,11 +130,12 @@ struct AudioPlayerCompactUnframedLiveSourceGuardTests {
         return try String(contentsOf: url.appendingPathComponent(path), encoding: .utf8)
     }
 
-    @Test("le pourcentage se pose sous le disque sans allonger la colonne")
+    @Test("le pourcentage se pose au-dessus du disque sans allonger la colonne")
     func test_playControl_overlaysPercentAndReservesOnlyTheLack() throws {
         let control = try source("Sources/MeeshyUI/Media/AudioPlayerPlayControl.swift")
+        #expect(control.contains(".overlay(alignment: .top) { overRing }"))
         #expect(control.contains(".overlay(alignment: .top) { underRing }"))
-        #expect(control.contains("recipe.rowBottomReserve("))
+        #expect(control.contains("recipe.rowReserve("))
         #expect(!control.contains("VStack(spacing: 0) {\n            disc"))
     }
 
@@ -142,6 +143,7 @@ struct AudioPlayerCompactUnframedLiveSourceGuardTests {
     func test_player_wiring() throws {
         let player = try source("Sources/MeeshyUI/Media/AudioPlayerView.swift")
         #expect(player.contains("belowClearance:"))
+        #expect(player.contains("aboveClearance: chromePlan.rowPadding("))
         #expect(player.contains("if chromePlan.drawsFrame"))
         #expect(player.contains("framed: Bool = true"))
         #expect(player.contains("animatesWaveWithLevel: Bool = false"))

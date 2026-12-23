@@ -24,7 +24,7 @@ internal struct _InlineRenderer: View {
     /// seconde, y compris celles qui n'affichent qu'une vignette. Le
     /// `.equatable()` du parent n'y pouvait rien — l'invalidation naissait ICI.
     ///
-    /// Les quatre champs réellement lus sont MIROITÉS ci-dessous, chacun par
+    /// Les champs réellement lus sont MIROITÉS ci-dessous, chacun par
     /// son `.onReceive`. Même discipline que `ReelFeedVideoSurface`, écrite
     /// pour la même raison (#6226).
     ///
@@ -36,6 +36,8 @@ internal struct _InlineRenderer: View {
     @State private var enginePlayer: AVPlayer? = SharedAVPlayerManager.shared.player
     @State private var engineDuration: Double = SharedAVPlayerManager.shared.duration
     @State private var engineIsMuted: Bool = SharedAVPlayerManager.shared.isMuted
+    @State private var engineIsPlaying: Bool = SharedAVPlayerManager.shared.isPlaying
+    @Environment(\.mediaDurationReveal) private var durationReveal
     @State private var engineIsPipActive: Bool = SharedAVPlayerManager.shared.isPipActive
 
     /// Aspect ratio DISPLAY (post-rotation) résolu async depuis le
@@ -108,9 +110,7 @@ internal struct _InlineRenderer: View {
                     enablesPip: MeeshyVideoPlayer.surfaceEnablesPip(style: .inline, controls: player.controls)
                 )
                     .meeshyNamedTapAction(String(localized: "media.controls.toggle.a11y", bundle: .module)) { handleSurfaceTap() }
-                if isLoadingAsset {
-                    loadingIndicator
-                }
+                if isLoadingAsset { loadingIndicator }
                 if showControls {
                     _InlineOverlayControls(
                         manager: manager,
@@ -120,6 +120,7 @@ internal struct _InlineRenderer: View {
                     )
                     .transition(.opacity)
                 }
+                playingDuration
             } else {
                 MeeshyVideoThumbnail(
                     attachment: player.attachment,
@@ -135,6 +136,7 @@ internal struct _InlineRenderer: View {
         .onReceive(manager.$activeURL) { activeURL = $0 }
         .onReceive(manager.$player) { enginePlayer = $0 }
         .onReceive(manager.$duration) { engineDuration = $0 }
+        .onReceive(manager.$isPlaying) { engineIsPlaying = $0 }
         .onReceive(manager.$isMuted) { engineIsMuted = $0 }
         .onReceive(manager.$isPipActive) { engineIsPipActive = $0 }
         .applyVideoFrame(player.frame)
@@ -253,6 +255,7 @@ internal struct _InlineRenderer: View {
             .shadow(color: Color(hex: player.accentColor).opacity(0.45), radius: 12, y: 4)
         }
         .accessibilityLabel(playButtonAccessibilityLabel)
+        .accessibilityValue(durationText ?? "")
         .disabled(isDownloading)
         .mediaPlayControlAnchor(attachmentId: player.attachment.id)
     }
@@ -437,6 +440,20 @@ internal struct _InlineRenderer: View {
     /// LECTURE de la barre du bas, que le jeu `.inlineMinimal` tait (#8231).
     nonisolated static func showsRestingDuration(controls: MeeshyVideoPlayer.ControlSet) -> Bool {
         !controls.isDisjoint(with: [.playPause, .duration])
+    }
+
+    private var durationText: String? {
+        player.attachment.duration.map { MediaFormat.duration($0 / 1000) }
+    }
+
+    /// Dans un fil, la durée suit la vidéo pendant sa lecture ; un jeu qui a sa
+    /// barre de temps l'écrit déjà.
+    @ViewBuilder
+    private var playingDuration: some View {
+        if durationReveal != nil, !player.controls.contains(.duration),
+           Self.showsRestingDuration(controls: player.controls), let durationText {
+            MediaDurationBadge(text: durationText, isPlaying: engineIsPlaying)
+        }
     }
 
     private var surfaceTapAction: SurfaceTapAction {

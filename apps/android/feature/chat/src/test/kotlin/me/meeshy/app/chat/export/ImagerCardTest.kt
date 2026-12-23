@@ -1,7 +1,10 @@
 package me.meeshy.app.chat.export
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.card.PostCommentCardContent
 import me.meeshy.sdk.model.imagine.CardFraming
+import me.meeshy.sdk.model.imagine.CardIdentity
+import me.meeshy.sdk.model.imagine.CardKind
 import me.meeshy.sdk.model.imagine.CardLinkForm
 import me.meeshy.sdk.model.imagine.CardMediaArrangement
 import me.meeshy.sdk.model.imagine.CardMediaPlace
@@ -85,7 +88,7 @@ class ImagerCardTest {
 
     @Test
     fun `in a thread the address read is that of the targeted reply, the last one`() {
-        val thread = listOf(CardThreadLine("Awa : voir https://exemple.fr", 0), CardThreadLine("Koffi : $address", 1))
+        val thread = listOf(CardThreadLine("voir https://exemple.fr", 0, "Awa", quoted = true), CardThreadLine(address, 1, "Koffi"))
         val card = card(subject(text = "fil", thread = thread, media = emptyList()))
 
         assertThat(card.link?.link?.host).isEqualTo("lemonde.fr")
@@ -151,13 +154,43 @@ class ImagerCardTest {
 
     @Test
     fun `the facts say what the card paints, not what the content holds`() {
-        val bare = CardFormat.initial.copy(showAuthors = false, showDate = false, showConversationTitle = true, showTimes = false)
+        val bare = CardFormat.initial.copy(replyIdentity = CardIdentity.HIDDEN, quotedIdentity = CardIdentity.HIDDEN, showDate = false, showConversationTitle = true, showTimes = false)
 
         assertThat(facts(card(format = bare), bare, title = null).header).isFalse()
         assertThat(facts(card(format = bare), bare, title = "Famille").header).isTrue()
         assertThat(facts(card(format = bare), bare).names).isFalse()
         assertThat(facts(card(choices = ImagerChoices(hidden = listOf(ImagerPart.QUOTE)))).quote).isFalse()
         assertThat(facts(card()).quote).isTrue()
+    }
+
+    @Test
+    fun `a published content has a type, a message has none, and the hidden quote takes its support away`() {
+        val comment = subject().copy(content = PostCommentCardContent("REEL", supportPainted = true, comment = true))
+
+        assertThat(card().kind).isNull()
+        assertThat(facts(card()).publication).isFalse()
+        assertThat(card(comment).kind).isEqualTo(CardKind.REEL)
+        assertThat(card(comment, ImagerChoices(hidden = listOf(ImagerPart.QUOTE))).kind).isEqualTo(CardKind.COMMENT)
+        assertThat(facts(card(comment)).publication).isTrue()
+    }
+
+    @Test
+    fun `a sound is a media the card shows, hides and says to the workshop`() {
+        val sound = CardSound("s", "https://cdn.test/s.m4a", durationSeconds = 12.0)
+        val alone = subject(text = "", media = emptyList(), quote = null).copy(sound = sound)
+
+        assertThat(card(alone).present).containsExactly(ImagerPart.MEDIA)
+        assertThat(facts(card(alone)).audio).isEqualTo(1)
+        assertThat(card(subject().copy(sound = sound), ImagerChoices(hidden = listOf(ImagerPart.MEDIA))).subject.sound).isNull()
+    }
+
+    @Test
+    fun `a Meeshy content is offered only when the address is one`() {
+        assertThat(card().link?.forms).doesNotContain(CardLinkForm.CONTENT)
+        val content = ImagerCards.of(subject(), ImagerChoices(), CardFormat.initial, linkImage = true, backdrop = false, linkContent = true)
+
+        assertThat(content.link?.form).isEqualTo(CardLinkForm.CONTENT)
+        assertThat(content.framable).contains(CardWebLink.MEDIA_ID)
     }
 
     @Test

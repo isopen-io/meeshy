@@ -61,6 +61,9 @@ public struct ContentCard: Equatable, Sendable {
     /// Les médias en plus de celui que montre le bloc (« +N »).
     public let extraMediaCount: Int
     public let stats: Stats
+    /// L'audience du contenu LIÉ (`PostVisibility`), telle que servie — `nil` : inconnue. Celle de l'original
+    /// qu'il republie l'emporte quand elle est plus étroite.
+    public let visibility: String?
     public let isBookmarkedByMe: Bool
     /// Le j'aime du lecteur sur le contenu LIÉ — la face le cerne d'un liseré à l'accent (#21165).
     public let isLikedByMe: Bool
@@ -76,6 +79,11 @@ public struct ContentCard: Equatable, Sendable {
     public let visual: Visual
     /// La scène composée à dessiner, quand le contenu en porte une.
     public let scene: Scene?
+
+    static func audience(own: String?, original: String?) -> String? {
+        guard let original, !PostCommentCardComposition.isPublicAudience(original) else { return own }
+        return original
+    }
 
     /// Le portrait d'un réel ou d'une story : la scène, lue dans sa loi (`SceneShape.aspect`).
     public static let portraitAspectRatio = Double(SceneShape.aspect)
@@ -102,6 +110,7 @@ public struct ContentCard: Equatable, Sendable {
         extraMediaCount = firstVisual == nil ? 0 : max(0, shown.media.count - 1)
         stats = Stats(views: post.viewCount ?? 0, likes: post.likeCount ?? 0,
                       comments: post.commentCount ?? 0, bookmarks: post.bookmarkCount ?? 0)
+        visibility = Self.audience(own: post.visibility, original: post.repostOf?.visibility)
         isBookmarkedByMe = post.isBookmarkedByMe ?? false
         isLikedByMe = post.isLikedByMe ?? false
         isViewedByMe = post.isViewedByMe

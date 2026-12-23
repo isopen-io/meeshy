@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.ui.component.swipe.SwipeRowCoordinator
@@ -26,7 +27,7 @@ class ConversationSwipeActionsTest {
     val compose = createComposeRule()
 
     private fun swipeFirstRowOpen() {
-        compose.onAllNodesWithTag(ROW_TEST_TAG)[0].performTouchInput { swipeRight() }
+        compose.onAllNodesWithTag(ROW_TEST_TAG)[0].performTouchInput { openTowardsRight() }
         compose.waitForIdle()
     }
 
@@ -76,10 +77,65 @@ class ConversationSwipeActionsTest {
         swipeFirstRowOpen()
         compose.onAllNodesWithText("Pin").assertCountEquals(1)
 
-        compose.onAllNodesWithTag(ROW_TEST_TAG)[1].performTouchInput { swipeRight() }
+        compose.onAllNodesWithTag(ROW_TEST_TAG)[1].performTouchInput { openTowardsRight() }
         compose.waitForIdle()
 
         compose.onAllNodesWithText("Pin").assertCountEquals(1)
         assertThat(coordinator.hasOpenRow).isTrue()
+    }
+
+    @Test
+    fun `forcing the swipe to the left archives on release and closes the row`() {
+        val ran = mutableListOf<String>()
+        val coordinator = SwipeRowCoordinator()
+        compose.setContent {
+            SwipeTestHost(
+                rows = listOf(
+                    swipeTestConversation("a") to ConversationRowActions(
+                        onTogglePin = { ran += "pin" },
+                        onToggleArchive = { ran += "archive" },
+                    ),
+                ),
+                coordinator = coordinator,
+            )
+        }
+
+        compose.onAllNodesWithTag(ROW_TEST_TAG)[0].performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+
+        assertThat(ran).containsExactly("archive")
+        assertThat(coordinator.hasOpenRow).isFalse()
+        compose.onAllNodesWithText("Archive").assertCountEquals(0)
+    }
+
+    @Test
+    fun `forcing the swipe to the right pins on release`() {
+        val ran = mutableListOf<String>()
+        compose.setContent {
+            SwipeTestHost(
+                rows = listOf(swipeTestConversation("a") to ConversationRowActions(onTogglePin = { ran += "pin" })),
+            )
+        }
+
+        compose.onAllNodesWithTag(ROW_TEST_TAG)[0].performTouchInput { swipeRight() }
+        compose.waitForIdle()
+
+        assertThat(ran).containsExactly("pin")
+    }
+
+    @Test
+    fun `a short swipe opens the panel without running anything`() {
+        val ran = mutableListOf<String>()
+        compose.setContent {
+            SwipeTestHost(
+                rows = listOf(swipeTestConversation("a") to ConversationRowActions(onToggleArchive = { ran += "archive" })),
+            )
+        }
+
+        compose.onAllNodesWithTag(ROW_TEST_TAG)[0].performTouchInput { openTowardsLeft() }
+        compose.waitForIdle()
+
+        assertThat(ran).isEmpty()
+        compose.onNodeWithText("Archive").assertExists()
     }
 }

@@ -75,13 +75,13 @@ describe('l’atelier « Imagine » — un seul réglage à la fois (#25965)', (
   });
 
   test('la zone des réglages garde sa hauteur : une section à une seule facette rend la place de ses puces', async () => {
-    const { host } = await mountSheet({ subject: { ...subject, media: [{ id: 'a', card: { kind: 'audio', durationMs: 8000, name: 'note.m4a', peaks: [1] }, url: '/a.m4a', mimeType: 'audio/mp4', posterUrl: null }] } });
+    const { host } = await mountSheet({ subject: { ...subject, reply: { ...subject.reply, text: 'Lis https://example.org/article' } }, storage: storedFormat({ linkForm: 'text' }) });
     const zone = () => parseInt((host.querySelector('[data-export-open-facet]') as HTMLElement).style.height, 10);
     const chips = () => (host.querySelector('[data-export-facet]') === null ? 0 : 48);
     const before = zone() + chips();
-    await openSection(host, 'media');
+    await openSection(host, 'link');
     expect(facetsOf(host)).toEqual([]);
-    expect(openedFacet(host)).toBe('sound');
+    expect(openedFacet(host)).toBe('linkForm');
     expect(zone() + chips()).toBe(before);
   });
 
@@ -145,7 +145,7 @@ describe('la barre : au hasard, et le menu « ⋯ »', () => {
   });
 
   test('la feuille s’ouvre dans le format par défaut enregistré', async () => {
-    const { harness } = await mountSheet({ storage: storedFormat({ template: 'manuscrit.plume.fil', showConversationTitle: true, anonymizeReply: true }) });
+    const { harness } = await mountSheet({ storage: storedFormat({ template: 'manuscrit.plume.fil', showConversationTitle: true, replyIdentity: 'anonymous' }) });
     expect(harness.painted[0]?.template).toBe('manuscrit.plume.fil');
     expect(harness.painted[0]?.title).toBe('Soirée de lancement');
     expect(harness.painted[0]?.reply.author).toBe('Anonyme');

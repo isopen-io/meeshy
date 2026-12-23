@@ -53,8 +53,11 @@ enum MessageCardDiscussion {
     static func subject(of messages: [Message], servedText: (Message) -> String?, viewer: MessageCardSubject.Viewer,
                         title: String?) -> MessageCardSubject? {
         guard let last = messages.last else { return nil }
+        // Chaque ligne garde SON auteur : un nom masqué se tait dans tout le fil (#26087).
         let lines = messages.map { message in
-            "\(author(of: message, viewer: viewer)) : \(said(by: message, servedText: servedText(message)))"
+            let author = mediaAuthor(of: message, viewer: viewer)
+            return MessageCardThreadLine(author: author.name, words: said(by: message, servedText: servedText(message)), level: 0,
+                                         handle: author.handle, isReply: true)
         }
         // Chaque média garde l'auteur de SON message — la discussion en mêle plusieurs (#9235).
         let media = messages.flatMap { message in
@@ -62,7 +65,8 @@ enum MessageCardDiscussion {
         }.suffix(maxMedia)
         return MessageCardSubject(
             quoted: nil,
-            reply: MessageCardPart(author: nonBlank(title) ?? defaultTitle, text: lines.joined(separator: "\n")),
+            reply: MessageCardPart(author: nonBlank(title) ?? defaultTitle, text: lines.map(\.text).joined(separator: "\n"),
+                                   thread: lines, heading: true),
             sentAt: last.createdAt,
             media: Array(media)
         )
@@ -71,7 +75,7 @@ enum MessageCardDiscussion {
     /// La requête de l'atelier, depuis la discussion chargée — `nil` quand rien ne s'image.
     static func request(messages: [Message], endingAt messageId: String, servedText: (Message) -> String?,
                         viewer: MessageCardSubject.Viewer, handle: String?, conversationTitle: String?,
-                        accentColor: String, now: Date = Date()) -> MessageCardExportRequest? {
+                        accentColor: String, isEndToEndEncrypted: Bool, now: Date = Date()) -> MessageCardExportRequest? {
         let window = window(of: messages, endingAt: messageId, now: now)
         guard let subject = subject(of: window, servedText: servedText, viewer: viewer, title: conversationTitle) else { return nil }
         return MessageCardExportRequest(
@@ -81,7 +85,8 @@ enum MessageCardDiscussion {
             handle: handle,
             conversationTitle: conversationTitle,
             accentColor: accentColor,
-            quick: false
+            quick: false,
+            isEndToEndEncrypted: isEndToEndEncrypted || window.contains { DeviceTranslationEligibility.isEndToEnd($0, conversationEncryptionMode: nil) }
         )
     }
 

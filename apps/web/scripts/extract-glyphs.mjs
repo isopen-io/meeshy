@@ -1295,10 +1295,10 @@ emit({
  * `check` et `x` restent au socle, où ils vivent déjà.
  */
 emit({
-  ids: ['palette', 'list-checks', 'images', 'frame-corners', 'shuffle', 'squares-four', 'bookmark-simple', 'export', 'arrow-up', 'arrow-down', 'arrow-left', 'arrow-right'],
+  ids: ['palette', 'list-checks', 'images', 'frame-corners', 'shuffle', 'squares-four', 'bookmark-simple', 'export', 'arrow-up', 'arrow-down', 'arrow-left', 'arrow-right', 'chat-circle'],
   output: join(HERE, '../src/components/glyphs-export-card.ts'),
   constant: 'EXPORT_CARD_GLYPHS',
-  role: "LE JEU DE L'ATELIER « IMAGER » (#8667, #25965) : les sections, le menu, le partage et les directions du cadrage, charge avec la feuille d'export.",
+  role: "LE JEU DE L'ATELIER « IMAGER » (#8667, #25965) : les sections, le menu, le partage, les directions du cadrage et le type d'un commentaire, charge avec la feuille d'export.",
 });
 
 emit({

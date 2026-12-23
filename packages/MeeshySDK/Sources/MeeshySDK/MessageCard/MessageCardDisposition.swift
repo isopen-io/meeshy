@@ -116,40 +116,6 @@ public enum MessageCardAudioStyle: String, CaseIterable, Sendable {
     case ticket
 }
 
-/// La durée d'une vidéo tirée d'un son (#8979) — 15 s, 30 s ou une minute,
-/// toujours bornée par le son lui-même.
-public enum MessageCardClipLength: Int, CaseIterable, Sendable {
-    case fifteenSeconds = 15
-    case thirtySeconds = 30
-    case oneMinute = 60
-
-    public var seconds: Double { Double(rawValue) }
-
-    /// La durée qu'elle donne à un son de `soundDuration` secondes — `nil` : son de durée inconnue.
-    public func bounded(by soundDuration: Double?) -> Double {
-        guard let soundDuration, soundDuration.isFinite, soundDuration > 0 else { return seconds }
-        return min(seconds, soundDuration)
-    }
-
-    /// Les durées qu'un son OFFRE — loi 4, un choix n'existe que s'il change la
-    /// vidéo : celles qui coupent le son, puis la première qui le prend en
-    /// entier. Un son plus court que 15 s n'offre rien : il part en entier.
-    public static func offered(forSoundDuration soundDuration: Double?) -> [MessageCardClipLength] {
-        guard let soundDuration, soundDuration.isFinite, soundDuration > 0 else { return allCases }
-        let cutting = allCases.filter { $0.seconds < soundDuration }
-        let whole = allCases.first { $0.seconds >= soundDuration }
-        let offered = cutting + (whole.map { [$0] } ?? [])
-        return offered.count > 1 ? offered : []
-    }
-
-    /// La durée qu'un choix désigne PARMI celles offertes — un choix enregistré
-    /// plus long que le son se lit sur celle qui le prend en entier.
-    public func selected(among offered: [MessageCardClipLength], soundDuration: Double?) -> MessageCardClipLength? {
-        let effective = bounded(by: soundDuration)
-        return offered.first { $0.bounded(by: soundDuration) == effective }
-    }
-}
-
 /// **L'ÉCHELLE DE CHAQUE PARTIE** (#8979) — un pincement sur l'aperçu agrandit
 /// ou réduit la partie qu'il touche : l'en-tête, la citation, la réponse (et la
 /// ligne de son nom), les médias, la transcription. Bornée de moitié au double ;
@@ -234,8 +200,8 @@ public struct MessageCardDisposition: Equatable, Sendable {
     public var showsTimer: Bool
     /// La police de la transcription — `nil` : celle du template.
     public var transcriptTypeface: MessageCardTypefaceID?
-    /// La durée d'une vidéo tirée d'un son (#8979).
-    public var clipLength: MessageCardClipLength
+    /// La durée de l'extrait d'un son ou d'une vidéo (`ImagerClipLaw`).
+    public var clip: ImagerClipLength
     /// L'échelle de chaque partie, réglée au pincement (#8979).
     public var scales: MessageCardScales
     /// Le décor de la maquette : alignement, cadre, ornement (#18673).
@@ -258,7 +224,7 @@ public struct MessageCardDisposition: Equatable, Sendable {
         showsTranscript: Bool = true,
         showsTimer: Bool = true,
         transcriptTypeface: MessageCardTypefaceID? = nil,
-        clipLength: MessageCardClipLength = .oneMinute,
+        clip: ImagerClipLength = .default,
         scales: MessageCardScales = .identity,
         decor: MessageCardDecor = .none,
         linkForm: ImagerLinkForm = .default,
@@ -277,7 +243,7 @@ public struct MessageCardDisposition: Equatable, Sendable {
         self.showsTranscript = showsTranscript
         self.showsTimer = showsTimer
         self.transcriptTypeface = transcriptTypeface
-        self.clipLength = clipLength
+        self.clip = clip
         self.scales = scales
         self.decor = decor
         self.linkForm = linkForm
@@ -322,8 +288,12 @@ public extension MessageCardDisposition {
         paintedVisuals(of: media) + (media.first { $0.kind == .audio }.map { [$0] } ?? [])
     }
 
-    /// La position qui s'applique vraiment : sans visuel, ni fond ni colonne —
-    /// le son se pose au-dessus de la réponse, comme avant #9235.
+    /// Le son couvre la carte : placé en fond, sans visuel pour prendre cette place (#26087).
+    func soundIsBehind(_ media: [MessageCardMedia]) -> Bool {
+        mediaLayout == .backdrop && bodyVisuals(of: media).isEmpty && media.contains { $0.kind == .audio }
+    }
+
+    /// La position qui s'applique au bloc de médias : sans visuel, ni fond ni colonne.
     func effectiveMediaLayout(hasVisuals: Bool) -> MessageCardMediaLayout {
         guard !hasVisuals else { return mediaLayout }
         return mediaLayout == .below ? .below : .above

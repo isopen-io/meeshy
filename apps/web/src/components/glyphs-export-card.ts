@@ -1,7 +1,7 @@
 /* GENERE par scripts/extract-glyphs.mjs depuis @phosphor-icons/core.
  * Ne pas editer a la main : relancer `node scripts/extract-glyphs.mjs`.
  * La liste des glyphes employes vit dans ce script, pas ici.
- * LE JEU DE L'ATELIER « IMAGER » (#8667, #25965) : les sections, le menu, le partage et les directions du cadrage, charge avec la feuille d'export. */
+ * LE JEU DE L'ATELIER « IMAGER » (#8667, #25965) : les sections, le menu, le partage, les directions du cadrage et le type d'un commentaire, charge avec la feuille d'export. */
 
 export const EXPORT_CARD_GLYPHS = {
   palette: { viewBox: "0 0 256 256", body: "<path d=\"M200.77,53.89A103.27,103.27,0,0,0,128,24h-1.07A104,104,0,0,0,24,128c0,43,26.58,79.06,69.36,94.17A32,32,0,0,0,136,192a16,16,0,0,1,16-16h46.21a31.81,31.81,0,0,0,31.2-24.88,104.43,104.43,0,0,0,2.59-24A103.28,103.28,0,0,0,200.77,53.89Zm13,93.71A15.89,15.89,0,0,1,198.21,160H152a32,32,0,0,0-32,32,16,16,0,0,1-21.31,15.07C62.49,194.3,40,164,40,128a88,88,0,0,1,87.09-88h.9a88.35,88.35,0,0,1,88,87.25A88.86,88.86,0,0,1,213.81,147.6ZM140,76a12,12,0,1,1-12-12A12,12,0,0,1,140,76ZM96,100A12,12,0,1,1,84,88,12,12,0,0,1,96,100Zm0,56a12,12,0,1,1-12-12A12,12,0,0,1,96,156Zm88-56a12,12,0,1,1-12-12A12,12,0,0,1,184,100Z\"/>" },
@@ -16,4 +16,5 @@ export const EXPORT_CARD_GLYPHS = {
   arrowDown: { viewBox: "0 0 256 256", body: "<path d=\"M205.66,149.66l-72,72a8,8,0,0,1-11.32,0l-72-72a8,8,0,0,1,11.32-11.32L120,196.69V40a8,8,0,0,1,16,0V196.69l58.34-58.35a8,8,0,0,1,11.32,11.32Z\"/>" },
   arrowLeft: { viewBox: "0 0 256 256", body: "<path d=\"M224,128a8,8,0,0,1-8,8H59.31l58.35,58.34a8,8,0,0,1-11.32,11.32l-72-72a8,8,0,0,1,0-11.32l72-72a8,8,0,0,1,11.32,11.32L59.31,120H216A8,8,0,0,1,224,128Z\"/>" },
   arrowRight: { viewBox: "0 0 256 256", body: "<path d=\"M221.66,133.66l-72,72a8,8,0,0,1-11.32-11.32L196.69,136H40a8,8,0,0,1,0-16H196.69L138.34,61.66a8,8,0,0,1,11.32-11.32l72,72A8,8,0,0,1,221.66,133.66Z\"/>" },
+  chatCircle: { viewBox: "0 0 256 256", body: "<path d=\"M128,24A104,104,0,0,0,36.18,176.88L24.83,210.93a16,16,0,0,0,20.24,20.24l34.05-11.35A104,104,0,1,0,128,24Zm0,192a87.87,87.87,0,0,1-44.06-11.81,8,8,0,0,0-6.54-.67L40,216,52.47,178.6a8,8,0,0,0-.66-6.54A88,88,0,1,1,128,216Z\"/>" },
 } as const;

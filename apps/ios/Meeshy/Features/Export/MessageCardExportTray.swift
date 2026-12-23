@@ -23,15 +23,17 @@ struct MessageCardExportTray: View {
     /// Les liaisons que la maquette offre.
     let links: [MessageCardLinkID]
     let hasTitle: Bool
-    /// Le pseudo des auteurs est connu : « pseudo au lieu du nom » s'offre.
-    let hasHandles: Bool
     /// Un visuel au moins dit qui l'a posté : « Auteur du média » s'offre (#9235).
     let hasMediaAuthors: Bool
     /// Les médias peints, et la nature de TOUS ceux du contenu, retirés compris.
     let media: [MessageCardMedia]
     let kinds: [String: MessageCardMediaKind]
     let clip: ImagerClipOffer
-    @Binding var clipQuarter: ImagerQuarter
+    @Binding var clipChoice: ImagerClipChoice
+    let clipPlayer: ImagerClipPlayer
+    /// La vidéo se lit encore : sa durée n'est pas sûre.
+    let clipLoading: Bool
+    let onListen: () -> Void
     let languages: [String]
     @Binding var exportLanguage: String?
     let thumbs: MessageCardThumbSource
@@ -41,8 +43,6 @@ struct MessageCardExportTray: View {
     let scrollRow: MessageCardScrollSpeedRow?
     let onFacet: (ImagerFacet) -> Void
     let onSection: (ImagerSection) -> Void
-    /// Le passage glissé sur l'onde : son nouveau point de départ, en secondes.
-    let onExcerptStart: (Double) -> Void
 
     @ScaledMetric(relativeTo: .caption2) private var settingsHeight: CGFloat = 108
     @ScaledMetric(relativeTo: .subheadline) private var facetsHeight: CGFloat = 44
@@ -95,7 +95,7 @@ struct MessageCardExportTray: View {
     private var settings: some View {
         switch facet {
         case .models, .palette, .backdrop, .typeface, .connector, .decor: styleSettings
-        case .compose, .parts, .names, .signature, .language: contentSettings
+        case .compose, .kind, .parts, .names, .quotedName, .signature, .language: contentSettings
         case .mediaPlace: mediaPlaceRow
         case .arrangement: arrangementRow
         case .pick: pickRow
@@ -127,7 +127,9 @@ struct MessageCardExportTray: View {
     private var contentSettings: some View {
         switch facet {
         case .compose: contentPanel
+        case .kind: kindRow
         case .names: namesRow
+        case .quotedName: quotedNameRow
         case .signature: signatureRow
         case .language: languageRow
         default: partsRow
@@ -222,18 +224,45 @@ struct MessageCardExportTray: View {
         }
     }
 
+    /// Dire ou non ce que la carte montre : une publication, un réel, un commentaire…
+    private var kindRow: some View {
+        row {
+            ForEach(ImagerKindBadge.allCases, id: \.self) { badge in
+                pill(ImagerWords.kindBadge(badge), selected: badge == format.kindBadge) { format.kindBadge = badge }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(ImagerWords.facet(.kind))
+    }
+
     private var namesRow: some View {
-        let offered = format.offeredToggles(hasConversationTitle: false, hasQuote: card.subject.quoted != nil)
-        return row {
-            ForEach(offered.filter { $0 == .showAuthors }, id: \.self) { toggle($0) }
-            ForEach(format.frameToggles(hasHandles: hasHandles).filter { $0 == .useHandles }, id: \.self) { toggle($0) }
-            ForEach(offered.filter { $0 != .showAuthors }, id: \.self) { toggle($0) }
+        row {
+            identities(handle: card.subject.replyHandle, current: format.replyIdentity) { format.replyIdentity = $0 }
             if MessageCardTrayOffer.offersMediaAuthor(format, hasMediaAuthors: hasMediaAuthors) {
                 rule
                 pill(MessageCardExportText.text("export.card.media.author", "Auteur du média"), selected: format.disposition.showsMediaAuthor) {
                     format.disposition.showsMediaAuthor.toggle()
                 }
             }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(ImagerWords.facet(.names))
+    }
+
+    private var quotedNameRow: some View {
+        row {
+            identities(handle: card.subject.quotedHandle, current: format.quotedIdentity) { format.quotedIdentity = $0 }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(ImagerWords.facet(.quotedName))
+    }
+
+    /// Les sept façons de nommer l'auteur d'un bloc — « Pseudo » seulement s'il en a un.
+    private func identities(handle: String?, current: ImagerIdentity, pick: @escaping (ImagerIdentity) -> Void) -> some View {
+        let offered = ImagerIdentity.offered(handle: handle)
+        let lit = offered.contains(current) ? current : .name
+        return ForEach(offered, id: \.self) { identity in
+            pill(ImagerWords.identity(identity), selected: identity == lit) { pick(identity) }
         }
     }
 

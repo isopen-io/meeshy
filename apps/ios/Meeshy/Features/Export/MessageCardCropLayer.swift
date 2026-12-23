@@ -310,7 +310,7 @@ extension MessageCardExportSheet {
     /// Cadrer n'enferme pas : toucher un autre visuel le désigne, toucher une
     /// autre partie de la carte ouvre sa facette.
     private func tapWhileFraming(_ point: CGPoint, target: MessageCardFramedMedia?, rendered: Rendered, scale: CGFloat) {
-        let part = target.map(\.isBackdrop) == false ? nil : MessageCardCropRule.part(under: point, scale: scale, regions: rendered.regions)
+        let part = target.map(\.isBackdrop) == false ? nil : MessageCardCropRule.part(under: point, scale: scale, regions: rendered.regions + rendered.nameRegions)
         if let part {
             pick(part)
         } else if let target {

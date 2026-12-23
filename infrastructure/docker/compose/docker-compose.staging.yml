@@ -620,6 +620,14 @@ services:
       - "traefik.http.routers.gateway-staging-signed-files.tls.certresolver=letsencrypt"
       - "traefik.http.routers.gateway-staging-signed-files.service=gateway-staging"
       - "traefik.http.routers.gateway-staging-signed-files.observability.accessLogs=false"
+      # #25968 — l'aperçu d'un site externe porte l'adresse lue par quelqu'un dans sa
+      # chaîne de requête : son routeur propre ne l'écrit pas au journal d'accès.
+      - "traefik.http.routers.gateway-staging-link-preview.rule=Host(`gate.staging.${DOMAIN:-meeshy.me}`) && PathPrefix(`/api/v1/link-preview`)"
+      - "traefik.http.routers.gateway-staging-link-preview.middlewares=rate-limit@file,compress@file"
+      - "traefik.http.routers.gateway-staging-link-preview.entrypoints=websecure"
+      - "traefik.http.routers.gateway-staging-link-preview.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.gateway-staging-link-preview.service=gateway-staging"
+      - "traefik.http.routers.gateway-staging-link-preview.observability.accessLogs=false"
       # #9712 — les ROBOTS d'aperçu (WhatsApp, iMessage, Telegram, Messenger, Slack,
       # X…) qui déplient /chat/<lien> reçoivent la page d'aperçu de la passerelle
       # (GET /api/v1/links/<lien>/og) : la coquille de l'application ne porte aucune

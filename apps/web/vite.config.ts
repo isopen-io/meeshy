@@ -874,6 +874,11 @@ export default defineConfig({
            */
           if (/\/src\/lib\/(view\/conversation|api\/preferences)\.ts$/.test(id)) return 'core';
           if (/\/utils\/game\/(levels|level-steps|level-wire|mint|rarity|boosts|personal-mission|photo-moments|photo-catch-up|attention)\.[jt]s$/.test(id)) return 'game-law';
+          /* LES PETITES LOIS ET LES GLYPHES D'IMAGER (#26086) — lus par l'atelier, le peintre et la face d'une carte de
+             contenu, donc trois morceaux à part et autant de noms dans la table de préchargement de l'entrée. Un nom pour
+             la famille : 89,02 → 88,99 Ko à la première peinture. `imager-door.ts` n'en est PAS : un groupe nommé entraîne
+             ses dépendances, et le coordinateur des lecteurs y entrerait (mesuré : 92,55 Ko). */
+          if (/\/components\/glyphs-(content|export)-card\.tsx?$|\/lib\/export\/imager-kind\.ts$/.test(id)) return 'card-glyphs';
           return undefined;
         },
       },

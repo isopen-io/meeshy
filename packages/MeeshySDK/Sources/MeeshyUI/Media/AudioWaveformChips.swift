@@ -6,7 +6,7 @@ import MeeshySDK
 /// Ce que dit le compteur posé au centre de la forme d'onde : au repos la durée
 /// totale, en heures au-delà d'une heure (#21179) ; une fois la lecture partie,
 /// cette durée DÉCOMPTE. Aucun compteur de temps lu (#18421). Le pourcentage a
-/// quitté ce texte : il se lit sous l'anneau de la commande (#21526, #21749), par
+/// quitté ce texte : il se lit au-dessus du bouton de la commande (#21526, #21749), par
 /// la même loi (`AudioProgressRingRule.swift`). Une loi pure : la vue ne compose
 /// aucun texte elle-même.
 nonisolated public enum AudioWaveformChipLaw {
@@ -18,7 +18,7 @@ nonisolated public enum AudioWaveformChipLaw {
     }
 
     /// Le temps qui RESTE, en horloge. Le pourcentage n'y est plus : il n'est
-    /// écrit qu'une fois, sous l'anneau.
+    /// écrit qu'une fois, au-dessus du bouton.
     public static func countdownLabel(total: TimeInterval, elapsed: TimeInterval, locale: Locale = .current) -> String {
         MediaFormat.duration(remaining(total: total, elapsed: elapsed), style: .clockPromotingHours, locale: locale)
     }
@@ -173,10 +173,10 @@ struct AudioWaveformTotalDuration: View, Equatable {
     }
 }
 
-// MARK: - Le pourcentage sous l'anneau
+// MARK: - Le pourcentage au-dessus du bouton
 
-/// Le pourcentage d'avancement, écrit en petit sous l'anneau de la commande,
-/// hors de son cercle (#21526, #21749). Avec un hôte qui ouvre le plein écran,
+/// Le pourcentage d'avancement, écrit en petit au-dessus du bouton de la
+/// commande (#21526, #26102). Avec un hôte qui ouvre le plein écran,
 /// et hors plein écran, c'est un bouton nommé ; sinon une VALEUR que les
 /// touchers traversent (« Lecture, 37 % ») — en plein écran, jamais un bouton
 /// (`percentIsInteractive`, #21831). Ses
@@ -185,14 +185,14 @@ struct AudioWaveformTotalDuration: View, Equatable {
 /// `percent` est ce qui est ÉCRIT (ce que dit l'anneau : la lecture, ou un
 /// transfert en cours) ; `playbackPercent` ce que le bouton DIT, toujours la
 /// lecture. Petit à l'œil, large au doigt : la cible prend la largeur d'une
-/// cible de toucher et remonte de `topInset` au-dessus des glyphes, dans le
-/// débord de l'anneau (`AudioProgressRingRecipe.percentTouchTopInset`), sans
+/// cible de toucher et descend de `bottomInset` sous les glyphes, dans le
+/// débord de l'anneau (`AudioProgressRingRecipe.percentTouchReach`), sans
 /// jamais entrer dans le cadre du disque.
 struct AudioProgressPercentBadge: View, Equatable {
     let percent: Int
     let playbackPercent: Int
     let isDark: Bool
-    let topInset: CGFloat
+    let bottomInset: CGFloat
     /// Le contrôle est posé dans la vue plein écran : le pourcentage n'y est
     /// qu'une valeur affichée, jamais un bouton (#21831).
     let inFullscreen: Bool
@@ -200,19 +200,19 @@ struct AudioProgressPercentBadge: View, Equatable {
 
     @Environment(\.locale) private var locale
 
-    init(percent: Int, playbackPercent: Int? = nil, isDark: Bool, topInset: CGFloat = 0,
+    init(percent: Int, playbackPercent: Int? = nil, isDark: Bool, bottomInset: CGFloat = 0,
          inFullscreen: Bool = false, onOpenFullscreen: (() -> Void)?) {
         self.percent = percent
         self.playbackPercent = playbackPercent ?? percent
         self.isDark = isDark
-        self.topInset = topInset
+        self.bottomInset = bottomInset
         self.inFullscreen = inFullscreen
         self.onOpenFullscreen = onOpenFullscreen
     }
 
     static func == (lhs: AudioProgressPercentBadge, rhs: AudioProgressPercentBadge) -> Bool {
         lhs.percent == rhs.percent && lhs.playbackPercent == rhs.playbackPercent && lhs.isDark == rhs.isDark
-            && lhs.topInset == rhs.topInset && lhs.inFullscreen == rhs.inFullscreen
+            && lhs.bottomInset == rhs.bottomInset && lhs.inFullscreen == rhs.inFullscreen
             && (lhs.onOpenFullscreen == nil) == (rhs.onOpenFullscreen == nil)
     }
 
@@ -222,7 +222,7 @@ struct AudioProgressPercentBadge: View, Equatable {
             Button(action: onOpenFullscreen) {
                 glyphs
                     .padding(.horizontal, AudioProgressRingRecipe.percentTouchInset)
-                    .padding(.top, topInset)
+                    .padding(.bottom, bottomInset)
                     .frame(minWidth: AudioProgressRingRecipe.percentTouchMinWidth)
                     .contentShape(Rectangle())
             }
@@ -235,7 +235,7 @@ struct AudioProgressPercentBadge: View, Equatable {
                                       bundle: .module))
         } else {
             glyphs
-                .padding(.top, topInset)
+                .padding(.bottom, bottomInset)
                 .allowsHitTesting(false)
                 .accessibilityLabel(String(localized: "media.audio.playback", defaultValue: "Lecture", bundle: .module))
                 .accessibilityValue(AudioWaveformChipLaw.percentText(percent, locale: locale))

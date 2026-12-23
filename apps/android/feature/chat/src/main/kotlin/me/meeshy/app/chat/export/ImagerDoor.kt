@@ -11,8 +11,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import me.meeshy.app.chat.LinkPreviewStore
+import me.meeshy.app.chat.linkExposure
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.card.PostCommentCardSubject
+import me.meeshy.sdk.model.link.MessageLinkExposure
 import me.meeshy.ui.component.LocalMediaBaseUrl
 import me.meeshy.ui.component.bubble.BubbleContent
 import me.meeshy.ui.component.export.ImagerPresenceEffect
@@ -25,11 +27,12 @@ internal val LocalLinkPreviews: ProvidableCompositionLocal<LinkPreviewStore?> = 
 internal fun CardExportSheet(
     bubble: BubbleContent,
     conversationTitle: String?,
+    encrypted: Boolean,
     onDismiss: () -> Unit,
     viewModel: CardExportViewModel = hiltViewModel(),
 ) {
     val viewer = viewModel.viewer
-    val source = remember(bubble) { BubbleCardSource(bubble, viewer, System.currentTimeMillis()) }
+    val source = remember(bubble, encrypted) { BubbleCardSource(bubble, viewer, System.currentTimeMillis(), encrypted) }
     ImagerDoor(source, conversationTitle, onDismiss, viewModel)
 }
 
@@ -45,7 +48,7 @@ fun CommentCardExportSheet(
     viewModel: CardExportViewModel = hiltViewModel(),
 ) {
     val mediaBaseUrl = LocalMediaBaseUrl.current
-    val source = remember(key, card, mediaBaseUrl) { ComposedCardSource(key, CardSubjects.of(card, mediaBaseUrl)) }
+    val source = remember(key, card, mediaBaseUrl) { ComposedCardSource(key, CardSubjects.of(card, mediaBaseUrl), sealed = false) }
     ImagerDoor(source, conversationTitle = null, onDismiss = onDismiss, viewModel = viewModel)
 }
 
@@ -70,14 +73,17 @@ internal fun DiscussionCardExportSheet(
     messages: List<BubbleContent>,
     endingAt: String,
     conversationTitle: String?,
+    encrypted: Boolean,
     onDismiss: () -> Unit,
     viewModel: CardExportViewModel = hiltViewModel(),
 ) {
     val defaultTitle = stringResource(R.string.export_discussion_title)
     val viewer = viewModel.viewer
-    val source = remember(endingAt) {
+    val source = remember(endingAt, encrypted) {
         val window = CardDiscussion.window(messages, endingAt, System.currentTimeMillis())
-        CardDiscussion.subject(window, viewer, conversationTitle, defaultTitle)?.let { ComposedCardSource("discussion:$endingAt", it) }
+        CardDiscussion.subject(window, viewer, conversationTitle, defaultTitle)?.let {
+            ComposedCardSource("discussion:$endingAt", it, sealed = encrypted || window.any { bubble -> bubble.linkExposure() != MessageLinkExposure.OPEN })
+        }
     }
     if (source == null) {
         LaunchedEffect(Unit) { onDismiss() }
@@ -104,5 +110,5 @@ private fun ImagerDoor(source: CardSource, conversationTitle: String?, onDismiss
     }
     val scope = rememberCoroutineScope()
     val previews = LocalLinkPreviews.current ?: remember { LinkPreviewStore(scope) }
-    CardExportSheet(source, viewModel.viewer, conversationTitle, previews, onDismiss)
+    ImagerWorkshop(source, viewModel.viewer, conversationTitle, previews, viewModel.tools, onDismiss)
 }

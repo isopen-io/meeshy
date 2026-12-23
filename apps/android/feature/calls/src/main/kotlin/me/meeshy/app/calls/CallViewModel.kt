@@ -978,13 +978,14 @@ class CallViewModel @Inject constructor(
 
     /**
      * A call ended remotely (`call:ended` / `call:missed` / `call:force-leave`), or was taken by another device of the
-     * account (`call:already-answered`, [onAnsweredElsewhere]), gated on identity: the
+     * account or refused there ([yieldElsewhere]), gated on identity: the
      * **active** call's id reduces the FSM; the **waiting** call's id is
      * [waiting]'s to dismiss (the gateway fans every teardown out to every member
      * room); any other id is inert.
      */
     private fun onRemoteEnded(signal: CallEndedSignal) {
-        if (signal.answeredElsewhere) return onAnsweredElsewhere(signal.callId)
+        if (signal.answeredElsewhere) return yieldElsewhere(signal, CallResumePolicy::yieldsToAnotherDevice)
+        if (signal.declinedElsewhere) return yieldElsewhere(signal, CallResumePolicy::yieldsToADeclineElsewhere)
         if (callId.isNotBlank() && signal.callId == callId) {
             extensions.controllers.notifyRemoteEvent(signal.event, session())
             dispatch(signal.event)
@@ -995,19 +996,19 @@ class CallViewModel @Inject constructor(
     }
 
     /**
-     * `call:already-answered` (#25700, iOS `observeAnsweredElsewhere`): another device took [answeredId]. Only the call
-     * this device rings or connects yields — silently, nothing goes on the wire, not even `call:analytics`; the waiting
-     * call's banner is dismissed without an `emitEnd`; the active call (or any other id) is untouched.
+     * Another device of the account took the call (`call:already-answered`, #25700) or refused it (#25581). Only a call
+     * [yields] accepts gives way — silently, nothing goes on the wire, not even `call:analytics`; the waiting call's
+     * banner is dismissed without an `emitEnd`; the active call (or any other id) is untouched.
      */
-    private fun onAnsweredElsewhere(answeredId: String) {
-        if (callId.isBlank() || answeredId != callId) {
-            waiting.onRemotelyEnded(answeredId)
+    private fun yieldElsewhere(signal: CallEndedSignal, yields: (CallState) -> Boolean) {
+        if (callId.isBlank() || signal.callId != callId) {
+            waiting.onRemotelyEnded(signal.callId)
             return
         }
-        if (!CallResumePolicy.yieldsToAnotherDevice(callState)) return
+        if (!yields(callState)) return
         analytics.forgo()
-        extensions.controllers.notifyRemoteEvent(CallEvent.RemoteHangUp, session())
-        dispatch(CallEvent.RemoteHangUp)
+        extensions.controllers.notifyRemoteEvent(signal.event, session())
+        dispatch(signal.event)
         releaseMedia()
     }
 

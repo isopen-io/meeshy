@@ -72,10 +72,10 @@ final class FeedbackToastManager: ObservableObject {
     }
 
     /// Un AVERTISSEMENT bref — une limite atteinte n'est pas une erreur : la
-    /// vibration d'avertissement, un toast d'information, l'annonce VoiceOver.
+    /// vibration d'avertissement, la pilule ORANGE (#26115), l'annonce VoiceOver.
     func showNotice(_ message: String) {
         HapticFeedback.warning()
-        present(FeedbackToast(message: message, type: .info))
+        present(FeedbackToast(message: message, type: .warning))
     }
 
     func showSuccess(_ message: String) {
