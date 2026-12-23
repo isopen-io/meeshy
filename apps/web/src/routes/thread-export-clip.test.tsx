@@ -57,7 +57,7 @@ describe('l’extrait', () => {
     expect(facetsOf(host)).not.toContain('clip');
     await tap(host, '[data-export-output="video"]');
     expect(openedFacet(host)).toBe('clip');
-    expect(valuesOf(host, 'clip-length')).toEqual(['s5', 's15', 's30', 's60', 'q1', 'q2', 'q3', 'all']);
+    expect(valuesOf(host, 'clip-length')).toEqual(['all', 's5', 's15', 's30', 's60', 'q1', 'q2', 'q3']);
     expect(isChecked(host, 'clip-length', 'all')).toBe(true);
     await tap(host, '[data-export-output="image"]');
     expect(facetsOf(host)).not.toContain('clip');

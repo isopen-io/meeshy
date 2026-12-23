@@ -255,7 +255,8 @@ export function ClipOptions({ language, desk, peaks }: { readonly language: Inte
     );
   }
   const { total } = desk;
-  const lengths = clipLengths(desk.output, total);
+  /* « Tout » d'abord : le choix par défaut se voit à côté de la bande, sans défiler. */
+  const lengths = [...clipLengths(desk.output, total)].sort((a, b) => Number(b === 'all') - Number(a === 'all'));
   const listen: OptionGroup = {
     id: 'clip-listen',
     label: translateExportCard(language, 'export.card.clip.listen'),
@@ -287,6 +288,7 @@ export function ClipOptions({ language, desk, peaks }: { readonly language: Inte
   return (
     <OptionStrip
       name="clip"
+      fromStart
       items={[chipsItem(listen), ...(total === null ? [] : [{ id: 'band', node: <ClipBand language={language} desk={desk} total={total} peaks={peaks} /> }, chipsItem(pick)])]}
     />
   );

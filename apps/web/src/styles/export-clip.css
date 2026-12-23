@@ -5,7 +5,7 @@
   .export-clip {
     position: relative;
     flex-shrink: 0;
-    inline-size: 240px;
+    inline-size: clamp(168px, 48vw, 320px);
     block-size: 64px;
     margin-inline: 10px;
     touch-action: pan-y;
