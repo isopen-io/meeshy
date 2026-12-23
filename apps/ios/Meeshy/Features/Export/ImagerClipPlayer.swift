@@ -41,6 +41,7 @@ final class ImagerClipPlayer: ImagerClipPlaying {
         isPlaying = true
         MediaSessionCoordinator.shared.activatePlaybackSync(options: [])
         let item = AVPlayerItem(url: file)
+        MediaPolicyMonitor.shared.adopt(item, role: .watched)
         item.forwardPlaybackEndTime = CMTime(seconds: scene.window.end, preferredTimescale: 600)
         let player = AVPlayer(playerItem: item)
         self.player = player
