@@ -639,7 +639,7 @@ function MotionNote({ language, busy, onCancel }: { readonly language: Interface
       <span role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={busy.percent} className="tabular-nums" data-export-motion-progress="">
         {label} {new Intl.NumberFormat(language, { style: 'percent' }).format(busy.percent / 100)}
       </span>
-      <button type="button" data-export-motion-cancel="" onClick={onCancel} className="min-h-11 rounded-full px-4 font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2">
+      <button type="button" data-export-motion-cancel="" onClick={onCancel} className="min-h-11 rounded-full px-4 font-semibold transition-transform active:scale-95 motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2">
         {translateExportCard(language, 'export.card.motion.cancel')}
       </button>
     </div>

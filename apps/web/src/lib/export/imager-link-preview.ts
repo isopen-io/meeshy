@@ -160,8 +160,7 @@ async function browserDeps(): Promise<LinkPreviewDeps> {
 
 async function readExternal(url: string): Promise<ExternalPreview | null> {
   const [{ apiDeps }, { loadLinkPreview }] = await Promise.all([import('@/lib/api/deps'), import('@/lib/api/link-preview')]);
-  const result = await loadLinkPreview(apiDeps, url);
-  return result.ok ? result.data : null;
+  return loadLinkPreview(apiDeps, url);
 }
 
 /** `null` : rien à montrer de plus que l'adresse. */
