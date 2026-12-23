@@ -3,7 +3,7 @@ import Foundation
 
 /// Une ligne du dossier : jamais le corps entier, qui se relit à l'ouverture. Aucune ligne n'est écartée en silence.
 public struct KernelKeptEntry: Equatable, Identifiable, Sendable, KernelKeptPrivate {
-    public enum Summary: Equatable, Sendable {
+    public enum Summary: Equatable, Sendable, KernelKeptPrivate {
         /// `excerpt` : le début du texte dans la langue du lecteur ; `nil` pour un message sans texte.
         case message(author: String, sentAt: String, messageType: String, excerpt: String?, pieceCount: Int)
         /// « Élément d'une version plus récente, mets Meeshy à jour ».
@@ -58,8 +58,12 @@ public struct KernelKeptContents: Sendable, Identifiable, KernelKeptPrivate {
 
 public enum KernelKeptOutcome: Equatable, Sendable {
     case kept(id: String)
-    /// Le portillon a refusé juste avant la validation : rien n'est gardé.
+    /// Le portillon a refusé, ou le brouillon est d'un autre compte : le message n'est pas gardé. Un dépôt non validé peut
+    /// rester scellé sur la passerelle (#21490).
     case refused(KernelKeptRefusal)
+    /// L'app y a renoncé, ou ce brouillon ne porte plus rien : rien n'est gardé. Un dépôt non validé peut rester scellé sur la
+    /// passerelle (#21490).
+    case abandoned
 }
 
 /// Le dossier des messages gardés, OUVERT : sa clé et une session du coffre, tenues par l'app et rendues ici. Aucune
@@ -67,19 +71,25 @@ public enum KernelKeptOutcome: Equatable, Sendable {
 /// chaque part et avant la validation, et sa réponse `false` lève `KernelKeptFolder.Left`.
 ///
 /// Rien ne s'efface sur la parole de la passerelle : une ligne illisible se montre, seul `delete` en retire une.
-public struct KernelKeptFolder: Sendable {
+public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
     /// Le Kernel a été quitté pendant l'opération : ce qu'elle rapporte est jeté.
     public struct Left: Error, Equatable {}
 
+    /// La passerelle rend le curseur qu'on vient de lui donner : la suite de la liste ne se lira pas.
+    public struct CursorRepeated: Error, Equatable {}
+
     private static let excerptLength = 200
 
+    private let account: String
     private let key: SymmetricKey
     private let session: String
     private let service: any KernelKeptServiceProviding
     private let isInside: @Sendable () async -> Bool
 
-    public init(key: SymmetricKey, session: String, service: any KernelKeptServiceProviding = KernelService.shared,
+    /// `account` : le compte connecté ; un brouillon préparé pour un autre se refuse.
+    public init(account: String, key: SymmetricKey, session: String, service: any KernelKeptServiceProviding = KernelService.shared,
                 isInside: @escaping @Sendable () async -> Bool) {
+        self.account = account
         self.key = key
         self.session = session
         self.service = service
@@ -98,52 +108,144 @@ public struct KernelKeptFolder: Sendable {
     /// La clé du dossier, posée s'il n'en a pas : au premier message gardé, tant que la clé maîtresse est en mémoire. La
     /// passerelle rend celle qui est EN PLACE, et c'est elle qui sert : un autre appareil a pu la poser le premier.
     public static func ensureKey(masterKey: SymmetricKey, session: String,
-                                 service: any KernelKeptServiceProviding = KernelService.shared) async throws -> SymmetricKey {
+                                 service: any KernelKeptServiceProviding = KernelService.shared,
+                                 isInside: @Sendable () async -> Bool) async throws -> SymmetricKey {
         let wrapped = try KernelCrypto.wrapCategoryKey(KernelCrypto.randomKey(), with: masterKey, category: KernelKept.folder)
         let held = try await service.ensureKeptFolder(wrappedKey: wrapped, session: session)
+        guard await isInside() else { throw Left() }
         return try KernelCrypto.unwrapCategoryKey(held, with: masterKey, category: KernelKept.folder)
+    }
+
+    /// La clé d'un dossier que l'accord d'ouverture ne portait pas : un autre appareil a pu le créer depuis. `nil` : le dossier
+    /// n'existe pas, rien n'est créé. À appeler avant de dire la liste vide.
+    public static func existingKey(masterKey: SymmetricKey, session: String,
+                                   service: any KernelKeptServiceProviding = KernelService.shared,
+                                   isInside: @Sendable () async -> Bool) async throws -> SymmetricKey? {
+        guard try await service.status().keptFolder?.ready == true else { return nil }
+        return try await ensureKey(masterKey: masterKey, session: session, service: service, isInside: isInside)
     }
 
     // MARK: Garder
 
-    /// Garde `draft`. `recheck` relit `KernelKeptGate` sur l'état LOCAL juste avant la validation : un message supprimé
-    /// pendant l'envoi n'est pas gardé, et son dépôt est retiré. Un échec se rejoue avec le MÊME brouillon.
+    /// Garde `draft`. `recheck` relit `KernelKeptGate` sur l'état LOCAL juste avant la validation, et de même à la reprise
+    /// d'une validation restée sans réponse : un message supprimé entre-temps n'est pas gardé.
+    ///
+    /// Un échec se rejoue avec le MÊME brouillon tant que le Kernel reste ouvert ; sinon, `abandon`. Deux gardes du même
+    /// brouillon n'en font qu'une. Annuler l'appelant retire le dépôt et lève `CancellationError` ; une fois la validation
+    /// partie, elle va à son terme et le message se dit gardé.
     public func keep(_ draft: KernelKeptDraft, progress: @Sendable (Double) -> Void = { _ in },
                      recheck: @Sendable () async -> KernelKeptRefusal?) async throws -> KernelKeptOutcome {
-        let plainSize = draft.content.size
+        guard draft.account == account else {
+            draft.discard()
+            return .refused(.gone)
+        }
+        await draft.takeTurn()
+        defer { draft.endTurn() }
+        if let id = draft.keptId { return .kept(id: id) }
+        guard let body = draft.body else { return .abandoned }
+        do {
+            return try await deposit(draft, body, progress: progress, recheck: recheck)
+        } catch {
+            if draft.isAbandoned { return await renounced(draft) }
+            if error is Left { draft.discard() }
+            guard Task.isCancelled || error is CancellationError else { throw error }
+            await withdraw(draft)
+            if await !isInside() { draft.discard() }
+            throw CancellationError()
+        }
+    }
+
+    /// Renonce à `draft`, garde en cours comprise : son texte et sa clé quittent la mémoire, et son dépôt se retire. À appeler
+    /// quand l'écran se ferme sans avoir gardé. Un message déjà gardé le reste : seul `delete` le retire.
+    public func abandon(_ draft: KernelKeptDraft) async {
+        draft.discard()
+        await draft.takeTurn()
+        defer { draft.endTurn() }
+        if draft.keptId == nil { await withdraw(draft) }
+    }
+
+    /// Dépose, envoie, relit le portillon, valide.
+    private func deposit(_ draft: KernelKeptDraft, _ body: KernelKeptDraft.Body, progress: @Sendable (Double) -> Void,
+                         recheck: @Sendable () async -> KernelKeptRefusal?) async throws -> KernelKeptOutcome {
+        let plainSize = body.content.size
         let deposit = KernelKeptDeposit(
             clientItemId: draft.clientItemId,
-            encryptedManifest: try KernelCrypto.sealManifestJSON(draft.manifestJSON, dek: draft.itemKey),
-            wrappedDek: try KernelCrypto.wrapItemKey(draft.itemKey, categoryKey: key, clientItemId: draft.clientItemId),
+            encryptedManifest: try KernelCrypto.sealManifestJSON(body.manifestJSON, dek: body.itemKey),
+            wrappedDek: try KernelCrypto.wrapItemKey(body.itemKey, categoryKey: key, clientItemId: draft.clientItemId),
             cipherSize: KernelCrypto.cipherSize(plainSize: plainSize),
             partCount: KernelCrypto.partCount(plainSize: plainSize)
         )
-        try await stayInside()
-        let created = try await service.createKeptItem(deposit, session: session)
-        guard !created.isCommitted else { return .kept(id: created.id) }
-        try await send(draft, as: created, progress: progress)
+        try await goOn(draft)
+        // Hors d'atteinte de l'annulation : un dépôt créé sans réponse lue ne pourrait plus être retiré.
+        let created = try await Task { [service, session] in try await service.createKeptItem(deposit, session: session) }.value
+        draft.deposited(created.id, isValidated: created.isCommitted)
+        if !created.isCommitted { try await send(draft, body, as: created, progress: progress) }
         let refusal = await recheck()
-        try await stayInside()
+        try await goOn(draft)
         if let refusal {
-            // Un dépôt jamais validé que la passerelle ne retire pas ici, elle le balaie d'elle-même sous 24 heures.
-            try? await service.deleteItem(itemId: created.id, session: session)
+            if created.isCommitted { try await remove(created.id) } else { await withdraw(draft) }
+            draft.discard()
             return .refused(refusal)
         }
-        try await service.commitItem(itemId: created.id, session: session)
-        return .kept(id: created.id)
+        if !created.isCommitted {
+            try await Task { [service, session] in try await service.commitItem(itemId: created.id, session: session) }.value
+        }
+        return draft.kept(created.id) ? .kept(id: created.id) : await renounced(draft)
     }
 
     /// Les parts se scellent sous la clé que la passerelle TIENT pour cet élément, relue dans l'enveloppe qu'elle rend.
-    private func send(_ draft: KernelKeptDraft, as created: KernelKeptCreated, progress: @Sendable (Double) -> Void) async throws {
+    private func send(_ draft: KernelKeptDraft, _ body: KernelKeptDraft.Body, as created: KernelKeptCreated,
+                      progress: @Sendable (Double) -> Void) async throws {
         let dek = try KernelCrypto.unwrapItemKey(created.wrappedDek, categoryKey: key, clientItemId: draft.clientItemId)
-        let count = KernelCrypto.partCount(plainSize: draft.content.size)
+        let count = KernelCrypto.partCount(plainSize: body.content.size)
         for part in 0..<count {
-            try Task.checkCancellation()
-            let sealed = try KernelCrypto.sealPart(from: draft.content, part: part, dek: dek)
-            try await stayInside()
+            try await goOn(draft)
+            let sealed = try KernelCrypto.sealPart(from: body.content, part: part, dek: dek)
+            try await goOn(draft)
             try await service.uploadPart(itemId: created.id, index: part, bytes: sealed, session: session)
             progress(Double(part + 1) / Double(count))
         }
+    }
+
+    /// Toujours dans le Kernel, ni annulé ni abandonné.
+    private func goOn(_ draft: KernelKeptDraft) async throws {
+        try await stayInside()
+        try Task.checkCancellation()
+        if draft.isAbandoned { throw CancellationError() }
+    }
+
+    /// Rien n'est gardé, sauf si le message était déjà validé et que la passerelle ne l'a pas retiré : il se dit alors gardé.
+    private func renounced(_ draft: KernelKeptDraft) async -> KernelKeptOutcome {
+        let id = draft.depositId
+        if await withdraw(draft) { return .abandoned }
+        guard let id, draft.isValidated else { return .abandoned }
+        draft.stays(id)
+        return .kept(id: id)
+    }
+
+    /// Retire le dépôt. `false` : la passerelle ne l'a pas fait, il y reste, scellé et absent de la liste ; aucun balayage ne
+    /// l'efface encore (#21490).
+    @discardableResult
+    private func withdraw(_ draft: KernelKeptDraft) async -> Bool {
+        guard let id = draft.depositId else { return true }
+        do {
+            try await remove(id)
+            draft.withdrawn()
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// Hors d'atteinte de l'annulation. Un élément déjà absent de la passerelle est retiré.
+    private func remove(_ id: String) async throws {
+        try await Task { [service, session] in
+            do {
+                try await service.deleteItem(itemId: id, session: session)
+            } catch KernelServiceError.itemNotFound {
+                return
+            }
+        }.value
     }
 
     // MARK: Lister, ouvrir
@@ -156,7 +258,8 @@ public struct KernelKeptFolder: Sendable {
                             summary: Self.summary(of: reading(row), preferredLanguages), clientItemId: row.clientItemId)
         }
         try await stayInside()
-        return KernelKeptPage(entries: entries, nextCursor: rows.nextCursor == cursor ? nil : rows.nextCursor)
+        if let cursor, rows.nextCursor == cursor { throw CursorRepeated() }
+        return KernelKeptPage(entries: entries, nextCursor: rows.nextCursor)
     }
 
     private static func summary(of reading: KernelKeptReading, _ preferredLanguages: [String]) -> KernelKeptEntry.Summary {
@@ -219,11 +322,7 @@ public struct KernelKeptFolder: Sendable {
 
     /// Le seul geste qui efface un message gardé. Un élément déjà absent de la passerelle est supprimé.
     public func delete(_ entry: KernelKeptEntry) async throws {
-        do {
-            try await service.deleteItem(itemId: entry.id, session: session)
-        } catch KernelServiceError.itemNotFound {
-            return
-        }
+        try await remove(entry.id)
     }
 
     private func stayInside() async throws {

@@ -4,7 +4,10 @@ import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
 
 class KernelKeptGateTest {
-    private val plain = KernelKeptFacts(messageType = "text", messageSource = "user")
+    private val plain = KernelKeptFacts(
+        messageType = "text", messageSource = "user", isDeleted = false, hasExpired = false, hasAccess = true, isEphemeral = false,
+        isViewOnce = false, isBlurred = false, hasProtectedPiece = false, hasLivePlace = false, isSent = true, isDecrypted = true,
+    )
 
     @Test
     fun `seul un message d'une personne, envoye, lisible et sans protection se garde`() {

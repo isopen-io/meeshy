@@ -8,18 +8,18 @@ import org.junit.Test
 class KernelKeptDraftTest {
 
     private fun ready(message: KernelKeptMessage, files: List<ByteArray> = emptyList()): KernelKeptDraft =
-        (KernelKeptDraft.compose(message, files.map(KernelPlainSource::of), addedAtEpochMillis = 1_800_000_000_000L) as KernelKeptComposition.Ready).draft
+        (KernelKeptDraft.compose(message, files.map(KernelPlainSource::of), "me", addedAtEpochMillis = 1_800_000_000_000L) as KernelKeptComposition.Ready).draft
 
     private fun reread(draft: KernelKeptDraft) =
-        KernelKept.read(draft.manifestJson, KernelCrypto.partCount(draft.content.size)) as KernelKeptReading.Message
+        KernelKept.read(draft.body!!.manifestJson, KernelCrypto.partCount(draft.body!!.content.size)) as KernelKeptReading.Message
 
     @Test
     fun `un texte seul se relit tel quel, dans un manifeste et un contenu bourres`() {
         val message = keptMessage(content = "Rendez-vous à 8 h 👋🏽 « demain »")
         val draft = ready(message)
 
-        assertThat(draft.manifestJson.encodeToByteArray().size).isEqualTo(4_096)
-        assertThat(draft.content.size).isEqualTo(4_096L)
+        assertThat(draft.body!!.manifestJson.encodeToByteArray().size).isEqualTo(4_096)
+        assertThat(draft.body!!.content.size).isEqualTo(4_096L)
         assertThat(reread(draft).message).isEqualTo(message)
     }
 
@@ -35,7 +35,7 @@ class KernelKeptDraftTest {
     fun `deux messages de tailles voisines ont la meme taille scellee`() {
         val short = ready(keptMessage(content = "oui"), emptyList())
         val longer = ready(keptMessage(content = "oui, je serai là vers vingt heures"), emptyList())
-        assertThat(short.manifestJson.encodeToByteArray().size).isEqualTo(longer.manifestJson.encodeToByteArray().size)
+        assertThat(short.body!!.manifestJson.encodeToByteArray().size).isEqualTo(longer.body!!.manifestJson.encodeToByteArray().size)
     }
 
     @Test
@@ -54,7 +54,7 @@ class KernelKeptDraftTest {
 
     @Test
     fun `un message trop long se refuse, jamais tronque`() {
-        assertThat(KernelKeptDraft.compose(keptMessage(content = "é".repeat(600_000)), emptyList(), 0L)).isEqualTo(KernelKeptComposition.TooLarge)
+        assertThat(KernelKeptDraft.compose(keptMessage(content = "é".repeat(600_000)), emptyList(), "me", 0L)).isEqualTo(KernelKeptComposition.TooLarge)
     }
 
     @Test
@@ -63,17 +63,32 @@ class KernelKeptDraftTest {
             override val size = KernelCrypto.MAX_PLAIN_SIZE + 1
             override fun read(offset: Long, length: Int): ByteArray = throw AssertionError("jamais lu")
         }
-        assertThat(KernelKeptDraft.compose(keptMessage(pieces = listOf(keptPiece("v.mp4"))), listOf(huge), 0L)).isEqualTo(KernelKeptComposition.TooLarge)
+        assertThat(KernelKeptDraft.compose(keptMessage(pieces = listOf(keptPiece("v.mp4"))), listOf(huge), "me", 0L)).isEqualTo(KernelKeptComposition.TooLarge)
     }
 
     @Test
     fun `ce qui ne se relirait pas ne part pas`() {
         val badDate = keptMessage().copy(sentAt = "hier")
         val orphan = keptMessage(pieces = listOf(keptPiece("fr.m4a").copy(role = KernelKeptPiece.TRANSLATED_AUDIO, of = 0)))
-        assertThat(KernelKeptDraft.compose(badDate, emptyList(), 0L)).isEqualTo(KernelKeptComposition.Invalid)
-        assertThat(KernelKeptDraft.compose(orphan, listOf(KernelPlainSource.of(byteArrayOf(1))), 0L)).isEqualTo(KernelKeptComposition.Invalid)
-        assertThat(KernelKeptDraft.compose(keptMessage(pieces = listOf(keptPiece("a"))), emptyList(), 0L)).isEqualTo(KernelKeptComposition.Invalid)
-        assertThat(KernelKeptDraft.compose(keptMessage(pieces = listOf(keptPiece("a"))), listOf(KernelPlainSource.of(ByteArray(0))), 0L)).isEqualTo(KernelKeptComposition.Invalid)
+        assertThat(KernelKeptDraft.compose(badDate, emptyList(), "me", 0L)).isEqualTo(KernelKeptComposition.Invalid)
+        assertThat(KernelKeptDraft.compose(orphan, listOf(KernelPlainSource.of(byteArrayOf(1))), "me", 0L)).isEqualTo(KernelKeptComposition.Invalid)
+        assertThat(KernelKeptDraft.compose(keptMessage(pieces = listOf(keptPiece("a"))), emptyList(), "me", 0L)).isEqualTo(KernelKeptComposition.Invalid)
+        assertThat(KernelKeptDraft.compose(keptMessage(pieces = listOf(keptPiece("a"))), listOf(KernelPlainSource.of(ByteArray(0))), "me", 0L)).isEqualTo(KernelKeptComposition.Invalid)
+    }
+
+    @Test
+    fun `une citation retenue ne garde que son genre`() {
+        val quote = KernelKeptQuote(KernelKeptQuote.STORY, "AUTEUR", "2026-12-22T09:30:00.000Z", "TEXTE", withheld = true, emoji = "🙂")
+        val kept = ready(keptMessage().copy(quote = quote))
+        assertThat(reread(kept).message.quote).isEqualTo(KernelKeptQuote(KernelKeptQuote.STORY, withheld = true))
+
+        val shown = quote.copy(withheld = null)
+        assertThat(reread(ready(keptMessage().copy(quote = shown))).message.quote).isEqualTo(shown)
+    }
+
+    @Test
+    fun `sans compte, rien ne se prepare`() {
+        assertThat(KernelKeptDraft.compose(keptMessage(), emptyList(), " ", 0L)).isEqualTo(KernelKeptComposition.Invalid)
     }
 
     @Test
