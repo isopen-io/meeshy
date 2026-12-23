@@ -19,6 +19,7 @@ extension AttachmentSendRunner {
         let sealer = refusal == nil ? endToEndPieces() : nil
         var anySuccess = false
         var failed: EndToEndSendRefusal?
+        var sent: Set<String> = []
         for send in batch.mediaGroupSends {
             guard let sealer else {
                 failed = refusal ?? .pieceUploadFailed
@@ -26,7 +27,9 @@ extension AttachmentSendRunner {
                 continue
             }
             switch await sendSealedGroup(send, in: batch, sealer: sealer) {
-            case .sent: anySuccess = true
+            case .sent:
+                anySuccess = true
+                sent.insert(send.tempId)
             case .refusedBySend: break
             case .notSealed:
                 failed = .pieceUploadFailed
@@ -35,10 +38,10 @@ extension AttachmentSendRunner {
         }
         if let failed { feedback.showError(failed.userMessage) }
         if await sendTrailing(batch) { anySuccess = true }
-        // Aucun clair n'amorce les caches média en E2EE : la bulle optimiste lit
-        // ses fichiers locaux jusqu'à l'écho, qui pose les pointeurs (#10789).
-        let urls = batch.cleanupURLs()
-        removeAfterRetention(urls.visual + urls.audio)
+        // Aucun clair n'amorce les caches média en E2EE : la bulle lit ses
+        // fichiers locaux jusqu'au scellement, puis le coffre (#10789). Ceux
+        // d'un groupe en échec RESTENT : « Réessayer » les rechiffre.
+        removeAfterRetention(batch.sealedCleanupURLs(sent: sent))
         anySuccess ? feedback.sendSucceeded() : feedback.sendFailed()
     }
 
@@ -78,6 +81,25 @@ extension AttachmentSendRunner {
 /// nom, dimensions, durée, ThumbHash, affiche en JPEG, transcription faite sur
 /// l'appareil. Une pièce sans fichier n'est pas une source (le groupe échoue entier).
 enum EndToEndPieceSources {
+    /// Les mêmes sources, relues sur la bulle en échec : ses fichiers locaux, ou
+    /// ceux du coffre si elle avait été scellée. Une pièce sans fichier manque.
+    static func make(replaying failed: Message, transcriptions: [String: MessageTranscription]) -> [EndToEndPieceSource] {
+        failed.attachments.compactMap { piece in
+            guard let file = URL(string: piece.fileUrl), file.isFileURL, FileManager.default.fileExists(atPath: file.path) else { return nil }
+            let kind = EndToEndPieceSource.kind(of: piece)
+            let poster = piece.thumbnailUrl.flatMap { URL(string: $0) }.flatMap { $0.isFileURL && $0 != file ? $0 : nil }
+            let transcript = transcriptions[piece.id].map { E2EEAttachmentPointer.Transcript(text: $0.text, language: $0.language) }
+                ?? piece.transcription.map { E2EEAttachmentPointer.Transcript(text: $0.text, language: $0.language) }
+            return EndToEndPieceSource(
+                localId: piece.id, fileURL: file,
+                contentType: kind == .audio ? "audio/mp4" : piece.mimeType,
+                fileName: piece.originalName.isEmpty ? nil : piece.originalName, kind: kind,
+                width: piece.width, height: piece.height, durationMs: piece.duration,
+                thumbHash: piece.thumbHash, thumbnailJPEG: poster.flatMap { try? Data(contentsOf: $0) }, transcript: transcript
+            )
+        }
+    }
+
     @MainActor
     static func make(
         for send: OutgoingMediaGroup,

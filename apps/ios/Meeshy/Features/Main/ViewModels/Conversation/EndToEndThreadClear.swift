@@ -40,16 +40,57 @@ final class EndToEndThreadClear {
     private var loads: [String: Task<Void, Never>] = [:]
     private var deadlines: [String: (at: Date, task: Task<Void, Never>)] = [:]
     private let media: any EndToEndAttachmentMaterializing
+    /// Ce qui chiffre une pièce que « Réessayer » renvoie ; `nil` sans session.
+    let pieces: @MainActor () -> (any EndToEndPieceSealing)?
+    private var stagings: [String: Task<Void, Never>] = [:]
+    private var lastStaging: Task<Void, Never>?
 
     init(
         stickers: SealedStickerProofs = SealedStickerProofs(),
-        media: any EndToEndAttachmentMaterializing = EndToEndAttachmentVault.shared
+        media: any EndToEndAttachmentMaterializing = EndToEndAttachmentVault.shared,
+        pieces: @escaping @MainActor () -> (any EndToEndPieceSealing)? = { EndToEndPieceSealer.live() }
     ) {
         self.stickers = stickers
         self.media = media
+        self.pieces = pieces
     }
 
     var mediaPaths: EndToEndMediaPaths { media.paths }
+    /// Les fichiers clairs des envois pas encore partis.
+    var pendingPieces: EndToEndPendingPieces { EndToEndPendingPieces(paths: media.paths) }
+
+    /// Pose la bulle d'un média. Dans une conversation chiffrée, le clair se
+    /// range d'abord au coffre, la ligne (le littéral) ensuite : la bulle montre
+    /// sa légende dès sa pose, et la base ne la voit jamais.
+    func pose(_ draft: OptimisticMediaDraft, in thread: ConversationViewModel) {
+        let author = thread.optimisticAuthor, stager = thread.collaborators.stager, sealer = thread.endToEndSealer
+        guard author.writesEndToEnd else {
+            stager.stageMedia(draft, author: author)
+            return
+        }
+        stage(draft.tempId) {
+            _ = await sealer.keep(draft)
+            await stager.stageMedia(draft, author: author).value
+        }
+    }
+
+    /// La pose d'une bulle de pièce chiffrée attend le coffre (sa légende s'y
+    /// range d'abord) : l'une après l'autre, dans l'ordre du tap.
+    private func stage(_ tempId: String, _ pose: @escaping @MainActor () async -> Void) {
+        let previous = lastStaging
+        let task = Task { @MainActor in
+            await previous?.value
+            await pose()
+        }
+        stagings[tempId] = task
+        lastStaging = task
+    }
+
+    /// Rend la main une fois la bulle posée : un échec ou un scellement qui la
+    /// précéderait n'écrirait sur aucune ligne.
+    func staged(_ tempId: String) async {
+        await stagings.removeValue(forKey: tempId)?.value
+    }
 
     // Isolé au MainActor : une deinit isolée tue xctest au démontage hors
     // d'une tâche (iOS 18.4+/26, Swift #85663).
@@ -166,7 +207,7 @@ final class EndToEndThreadClear {
             message = readable
             stickers.annotate(&message, entry: entry)
         case nil:
-            message.content = EndToEndWithheldNotice.of(message, entry: nil).text
+            message.content = EndToEndAttachmentOverlay.awaitsSealing(message) ? "" : EndToEndWithheldNotice.of(message, entry: nil).text
         }
     }
 }

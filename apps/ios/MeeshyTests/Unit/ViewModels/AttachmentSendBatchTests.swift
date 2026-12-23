@@ -82,6 +82,26 @@ final class AttachmentSendBatchTests: XCTestCase {
         XCTAssertEqual(urls.visual, [photoURL])
     }
 
+    /// Un groupe en échec garde ses fichiers : « Réessayer » les rechiffre (#10789).
+    func test_sealedCleanupURLs_effaceLesOriginauxEtLesGroupesPartis_jamaisCeuxDUnEchec() {
+        let (gone, failed) = (attachment("gone"), attachment("failed"))
+        let url = { (name: String) in URL(fileURLWithPath: "/tmp/\(name).jpg") }
+        let groups = [gone, failed].map { piece in
+            OutgoingMediaGroup(
+                tempId: "cid_\(piece.id)", group: Planned(kind: .visual, attachments: [piece], text: nil, carriesReply: false), locals: []
+            )
+        }
+        let batch = AttachmentSendBatch(
+            plan: groups.map(\.group), mediaGroupSends: groups,
+            mediaFiles: ["gone": url("pending-gone"), "failed": url("failed")], thumbnails: [:],
+            textGroup: nil, textTempId: nil, place: nil, relation: .none, replyToId: nil,
+            protection: MessageProtectionIntent(), language: "fr", currentUserId: "me", guestAllowedKinds: nil,
+            originals: [url("gone"), url("failed")]
+        )
+
+        XCTAssertEqual(Set(batch.sealedCleanupURLs(sent: ["cid_gone"])), [url("pending-gone"), url("gone")])
+    }
+
     // MARK: - MediaGroupUploadItem.items
 
     func test_items_audioGroup_forcesAudioMp4() {

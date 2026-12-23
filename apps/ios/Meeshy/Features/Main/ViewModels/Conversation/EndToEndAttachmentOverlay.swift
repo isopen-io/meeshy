@@ -62,6 +62,30 @@ nonisolated enum EndToEndAttachmentOverlay {
         return pointers.filter { $0.isReadable && Set($0.blobIds).isSubset(of: served) }
     }
 
+    /// Mes pièces POSÉES, pas encore scellées (#10789) : la ligne
+    /// n'est pas acquittée et désigne encore mes fichiers locaux. Le serveur ne
+    /// peut pas fabriquer une telle ligne : une ligne servie est acquittée.
+    static func awaitsSealing(_ message: MeeshyMessage) -> Bool {
+        guard message.isMe, !message.attachments.isEmpty else { return false }
+        switch message.deliveryStatus {
+        case .sending, .invisible, .clock, .slow, .failed: break
+        case .sent, .delivered, .read: return false
+        }
+        return message.attachments.allSatisfy { $0.encryptionMode != E2EEWire.mode && $0.fileUrl.hasPrefix("file:") }
+    }
+
+    /// Ce que ma ligne porte une fois ses pièces scellées : ses blobs, opaques,
+    /// sous les identifiants des pointeurs que le coffre garde. La bulle lit
+    /// alors le coffre, sans attendre ni l'accusé ni l'écho.
+    static func rowPieces(for pointers: [E2EEAttachmentPointer], messageId: String, uploadedBy: String, createdAt: Date) -> [MeeshyMessageAttachment] {
+        pointers.flatMap(\.blobIds).map { blobId in
+            MeeshyMessageAttachment(
+                id: blobId, messageId: messageId, mimeType: "application/octet-stream",
+                uploadedBy: uploadedBy, createdAt: createdAt, isEncrypted: true, encryptionMode: E2EEWire.mode
+            )
+        }
+    }
+
     /// Une vue unique déjà ouverte, un éphémère échu : ses pièces ne se remontrent pas.
     static func isSpent(_ message: MeeshyMessage, now: Date = Date()) -> Bool {
         message.viewOnceOpenedAt != nil || message.expiresAt.map { $0 <= now } == true
@@ -70,7 +94,15 @@ nonisolated enum EndToEndAttachmentOverlay {
     /// Le type du message, lu sur ses pièces : le serveur, qui ne voit que des
     /// blobs, le sert toujours en « fichier ».
     static func messageType(of pointers: [E2EEAttachmentPointer]) -> MeeshyMessage.MessageType {
-        let kinds = Set(pointers.map(\.kind))
+        messageType(ofKinds: pointers.map(\.kind))
+    }
+
+    static func messageType(ofLocal pieces: [MeeshyMessageAttachment]) -> MeeshyMessage.MessageType {
+        messageType(ofKinds: pieces.map(EndToEndPieceSource.kind))
+    }
+
+    private static func messageType(ofKinds all: [E2EEAttachmentPointer.Kind]) -> MeeshyMessage.MessageType {
+        let kinds = Set(all)
         guard kinds.count == 1, let kind = kinds.first else { return .file }
         switch kind {
         case .image: return .image
@@ -85,8 +117,8 @@ nonisolated enum EndToEndAttachmentOverlay {
     /// serveur sert — ni nom, ni type, ni taille exacte, ni durée, ni adresse du
     /// clair. Ses réactions, publiques sur le serveur, restent. Les écritures de
     /// `attachmentsJson` que le fil fait APRÈS l'adoption (réactions, retrait
-    /// d'une pièce) passent par ici ; la bulle optimiste de l'expéditeur, écrite
-    /// avant, relève de #12952.
+    /// d'une pièce, écho) passent par ici ; la base elle-même le refait pour toute
+    /// ligne chiffrée (`EndToEndDiskPlaintextLaw.sealedAttachments`).
     static func sealedForStorage(_ attachments: [MeeshyMessageAttachment]) -> [MeeshyMessageAttachment] {
         attachments.map(EndToEndDiskPlaintextLaw.opaque)
     }

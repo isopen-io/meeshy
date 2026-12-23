@@ -26,7 +26,7 @@ struct OutgoingMediaGroup {
         currentUserId: String,
         senderColor: String,
         kernelPieceIds: Set<String> = [],
-        seedsPreviewCache: Bool = true
+        pending: EndToEndPendingPieces? = nil
     ) -> [OutgoingMediaGroup] {
         plan.filter { $0.kind != .text }.compactMap { group in
             let locals: [MeeshyMessageAttachment] = group.attachments.compactMap { att in
@@ -34,7 +34,7 @@ struct OutgoingMediaGroup {
                 let isImage = att.mimeType.hasPrefix("image/")
                 // #10789 — en E2EE, aucun clair ne gagne le cache d'images : la bulle
                 // optimiste lit son fichier local (`file://`) directement.
-                if isImage, seedsPreviewCache {
+                if isImage, pending == nil {
                     // Seed in-memory NSCache + on-disk image cache so the
                     // optimistic bubble keeps the picture across navigation
                     // until the server `message:new` reconciliation lands.
@@ -60,7 +60,7 @@ struct OutgoingMediaGroup {
                 let optimisticThumbHash = att.thumbHash ?? (isImage ? nil : thumbnails[att.id]?.toThumbHash())
                 let optimisticThumbnailUrl = isImage
                     ? fileURL.absoluteString
-                    : thumbnails[att.id].flatMap { OptimisticVideoThumbnail.writeFile($0, attachmentId: att.id) }
+                    : thumbnails[att.id].flatMap { OptimisticVideoThumbnail.writeFile($0, attachmentId: att.id, pending: pending) }
                 return MeeshyMessageAttachment(
                     id: att.id,
                     // Le NOM et le POIDS voyagent avec la bulle optimiste. Sans
@@ -98,12 +98,20 @@ struct OutgoingMediaGroup {
 
 /// La vignette d'une vidéo qui part : un petit JPEG sous `tmp`, adressé `file://`, que la bulle
 /// optimiste lit comme `thumbnailUrl` jusqu'à l'écho. Le cache décodé est amorcé sous la même
-/// clé, de sorte que le premier rendu n'attend aucune lecture disque.
+/// clé, de sorte que le premier rendu n'attend aucune lecture disque. Dans une conversation
+/// chiffrée de bout en bout (`pending`), il attend dans le dossier protégé des pièces, et part
+/// avec elles.
 enum OptimisticVideoThumbnail {
-    static func writeFile(_ image: UIImage, attachmentId: String) -> String? {
+    static func writeFile(_ image: UIImage, attachmentId: String, pending: EndToEndPendingPieces? = nil) -> String? {
         guard let data = image.jpegData(compressionQuality: 0.8) else { return nil }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("optimistic-thumb-\(attachmentId).jpg")
-        do { try data.write(to: url, options: .atomic) } catch { return nil }
+        let url: URL
+        if let pending {
+            guard let held = pending.hold(data, extension: "jpg") else { return nil }
+            url = held
+        } else {
+            url = FileManager.default.temporaryDirectory.appendingPathComponent("optimistic-thumb-\(attachmentId).jpg")
+            do { try data.write(to: url, options: .atomic) } catch { return nil }
+        }
         let key = url.absoluteString
         DiskCacheStore.cacheImageForPreview(image, key: key)
         return key

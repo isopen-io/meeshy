@@ -171,11 +171,11 @@ extension ConversationView {
         clearComposerForSend()
         let currentUser = AuthManager.shared.currentUser
         let thumbnails = composerState.pendingThumbnails
+        let staged = StagedMediaFiles(intent.mediaFiles, in: viewModel)
         let mediaGroupSends = OutgoingMediaGroup.sendable(
-            plan: intent.plan, mediaFiles: intent.mediaFiles, thumbnails: thumbnails,
-            currentUserId: currentUser?.id ?? "",
-            senderColor: DynamicColorGenerator.colorForName(currentUser?.displayName ?? "?"),
-            kernelPieceIds: composerState.kernelPieceIds, seedsPreviewCache: !viewModel.endToEndSealsPieces
+            plan: intent.plan, mediaFiles: staged.files, thumbnails: thumbnails,
+            currentUserId: currentUser?.id ?? "", senderColor: DynamicColorGenerator.colorForName(currentUser?.displayName ?? "?"),
+            kernelPieceIds: composerState.kernelPieceIds, pending: staged.pending
         )
         viewModel.collaborators.uploadProgress.begin(mediaGroupSends.map(\.tempId))
         insertOptimisticMediaBubbles(mediaGroupSends, intent: intent)
@@ -185,11 +185,11 @@ extension ConversationView {
         composerState.pendingAttachments.removeAll()
         composerState.pendingThumbnails.removeAll()
         return AttachmentSendBatch(
-            plan: intent.plan, mediaGroupSends: mediaGroupSends, mediaFiles: intent.mediaFiles,
+            plan: intent.plan, mediaGroupSends: mediaGroupSends, mediaFiles: staged.files,
             thumbnails: thumbnails, textGroup: textGroup, textTempId: textTempId, place: intent.place,
             relation: intent.relation, replyToId: intent.route.replyToId, protection: intent.protection,
             language: intent.language, currentUserId: currentUser?.id ?? "",
-            guestAllowedKinds: anonymousSession?.allowedAttachmentKinds, textOrigin: intent.textOrigin
+            guestAllowedKinds: anonymousSession?.allowedAttachmentKinds, textOrigin: intent.textOrigin, originals: staged.originals
         )
     }
 

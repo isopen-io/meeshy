@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import MeeshyE2EE
 import MeeshySDK
@@ -59,7 +60,9 @@ nonisolated protocol EndToEndPieceSealing: Sendable {
 /// chiffrée à part, sous sa propre clé. Le clair reste sur cet appareil, dans
 /// le dossier protégé (`EndToEndAttachmentVault.adopt`) : la bulle de
 /// l'expéditeur ne retélécharge rien. Une erreur à n'importe quelle étape
-/// arrête tout : aucun pointeur partiel, rien en clair.
+/// arrête tout : aucun pointeur partiel, rien en clair. Le lieu de la prise est
+/// retiré AVANT le chiffrement (`EndToEndPiecePrivacy`) : la passerelle, qui le
+/// retire d'une pièce en clair, ne peut pas le faire d'un blob.
 ///
 /// `@concurrent` : le chiffrement d'une vidéo dure ; il ne tourne jamais sur le
 /// fil principal.
@@ -67,6 +70,8 @@ nonisolated struct EndToEndPieceSealer: EndToEndPieceSealing {
     let uploader: any EndToEndBlobUploading
     let vault: any EndToEndAttachmentMaterializing
     var temporaryDirectory: URL = FileManager.default.temporaryDirectory
+    /// Réglages › Médias « Conserver le lieu des photos envoyées », comme une photo en clair.
+    var keepsImageLocation: @Sendable () -> Bool = { OutgoingImageLocationSetting.stored() }
 
     @concurrent
     func seal(_ sources: [EndToEndPieceSource]) async throws -> [E2EEAttachmentPointer] {
@@ -78,13 +83,17 @@ nonisolated struct EndToEndPieceSealer: EndToEndPieceSealing {
     }
 
     private func seal(_ source: EndToEndPieceSource) async throws -> E2EEAttachmentPointer {
+        let file = try await EndToEndPiecePrivacy.fileToSeal(source, in: temporaryDirectory, keepsImageLocation: keepsImageLocation())
         let blob = temporaryDirectory.appendingPathComponent("e2ee-out-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: blob) }
-        let secret = try E2EEAttachmentCipher.seal(fileAt: source.fileURL, to: blob)
+        defer {
+            try? FileManager.default.removeItem(at: blob)
+            if file != source.fileURL { try? FileManager.default.removeItem(at: file) }
+        }
+        let secret = try E2EEAttachmentCipher.seal(fileAt: file, to: blob)
         let blobId = try await uploader.upload(blobAt: blob)
         var thumbnail: E2EEAttachmentPointer.Thumbnail?
         if let jpeg = source.thumbnailJPEG { thumbnail = try await sealThumbnail(jpeg) }
-        await vault.adopt(localFile: source.fileURL, secret: secret, contentType: source.contentType)
+        await vault.adopt(localFile: file, secret: secret, contentType: source.contentType)
         return E2EEAttachmentPointer(
             id: blobId, key: secret.key, digest: secret.digest, size: secret.size,
             contentType: source.contentType, fileName: source.fileName, kind: source.kind,
@@ -116,5 +125,98 @@ nonisolated struct EndToEndPieceSealer: EndToEndPieceSealing {
             uploader: TusEndToEndBlobUploader(uploader: TusUploadManager(baseURL: baseURL), credential: credential),
             vault: EndToEndAttachmentVault.shared
         )
+    }
+}
+
+/// **Le lieu de la prise ne part pas dans une pièce chiffrée** (#10789). Une photo ou une vidéo venue de Fichiers arrive telle quelle au
+/// scelleur ; en clair, la passerelle retire ses métadonnées, sur un blob elle ne
+/// peut rien. L'appareil le fait donc, sur une COPIE de travail : l'image perd
+/// son lieu sans perdre un pixel, la vidéo ISO (MP4, QuickTime) se remultiplexe
+/// sans se ré-encoder avec ses seules pistes d'image et de son. Un lieu qui ne
+/// se retire pas arrête l'envoi (fail-closed). Un conteneur qu'iOS n'ouvre pas
+/// (WebM, Matroska) part tel quel : aucune API du système ne le réécrit.
+nonisolated enum EndToEndPiecePrivacy {
+    enum Refusal: Error, Equatable { case locationKept, unreadableVideo }
+
+    /// Le fichier à chiffrer : l'original s'il n'a rien à perdre, sinon une copie nettoyée que l'appelant efface.
+    static func fileToSeal(_ source: EndToEndPieceSource, in directory: URL, keepsImageLocation: Bool) async throws -> URL {
+        switch source.kind {
+        case .image:
+            guard !keepsImageLocation else { return source.fileURL }
+            return try imageWithoutLocation(source.fileURL, in: directory)
+        case .video:
+            guard isISOMedia(source.fileURL) else { return source.fileURL }
+            return try await videoWithoutMetadata(source, in: directory)
+        case .audio, .file:
+            return source.fileURL
+        }
+    }
+
+    private static func workingCopy(in directory: URL, extension ext: String) -> URL {
+        let name = "e2ee-clean-\(UUID().uuidString)"
+        return directory.appendingPathComponent(ext.isEmpty ? name : "\(name).\(ext)")
+    }
+
+    private static func imageWithoutLocation(_ original: URL, in directory: URL) throws -> URL {
+        let copy = workingCopy(in: directory, extension: original.pathExtension)
+        try FileManager.default.copyItem(at: original, to: copy)
+        try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUnlessOpen], ofItemAtPath: copy.path)
+        guard OutgoingImageLocationRemoval.removeLocation(fromFileAt: copy) != .failed else {
+            try? FileManager.default.removeItem(at: copy)
+            throw Refusal.locationKept
+        }
+        return copy
+    }
+
+    /// La famille ISO-BMFF : une boîte connue dès le cinquième octet.
+    private static func isISOMedia(_ file: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return false }
+        defer { try? handle.close() }
+        guard let head = try? handle.read(upToCount: 8), head.count == 8 else { return false }
+        return ["ftyp", "moov", "mdat", "wide", "free", "skip"].contains(String(decoding: head.suffix(4), as: UTF8.self))
+    }
+
+    private static func videoWithoutMetadata(_ source: EndToEndPieceSource, in directory: URL) async throws -> URL {
+        let asset = AVURLAsset(url: source.fileURL)
+        let composition = AVMutableComposition()
+        for type in [AVMediaType.video, .audio] {
+            for track in try await asset.loadTracks(withMediaType: type) {
+                let range = try await track.load(.timeRange)
+                guard let copy = composition.addMutableTrack(withMediaType: type, preferredTrackID: kCMPersistentTrackID_Invalid) else {
+                    throw Refusal.unreadableVideo
+                }
+                try copy.insertTimeRange(range, of: track, at: range.start)
+                if type == .video { copy.preferredTransform = try await track.load(.preferredTransform) }
+            }
+        }
+        guard !composition.tracks(withMediaType: .video).isEmpty,
+              let session = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetPassthrough) else {
+            throw Refusal.unreadableVideo
+        }
+        let isQuickTime = source.contentType.lowercased() == "video/quicktime"
+        let output = workingCopy(in: directory, extension: isQuickTime ? "mov" : "mp4")
+        session.outputURL = output
+        session.outputFileType = isQuickTime ? .mov : .mp4
+        session.metadataItemFilter = .forSharing()
+        session.shouldOptimizeForNetworkUse = true
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            session.exportAsynchronously { continuation.resume() }
+        }
+        guard session.status == .completed, try await !carriesLocation(output) else {
+            try? FileManager.default.removeItem(at: output)
+            throw Refusal.locationKept
+        }
+        try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUnlessOpen], ofItemAtPath: output.path)
+        return output
+    }
+
+    private static func carriesLocation(_ file: URL) async throws -> Bool {
+        let identifiers: Set<AVMetadataIdentifier> = [
+            .commonIdentifierLocation, .quickTimeMetadataLocationISO6709,
+            .quickTimeUserDataLocationISO6709, .identifier3GPUserDataLocation,
+        ]
+        return try await AVURLAsset(url: file).load(.metadata).contains { item in
+            item.commonKey == .commonKeyLocation || item.identifier.map(identifiers.contains) == true
+        }
     }
 }

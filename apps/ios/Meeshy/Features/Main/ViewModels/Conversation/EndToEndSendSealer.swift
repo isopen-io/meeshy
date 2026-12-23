@@ -133,6 +133,29 @@ struct EndToEndSendSealer {
         await endToEnd.remember(content(of: outgoing, context: context), from: senderUserId, as: [context.clientMessageId.rawValue])
     }
 
+    /// La légende (ou le texte, ou le lieu) d'une bulle POSÉE avant que ses
+    /// pièces ne soient scellées : l'envoi réécrira ce clair avec ses pointeurs.
+    func keep(_ draft: OptimisticMediaDraft) async -> Bool {
+        let outgoing = OutgoingMessage(
+            conversationId: ConversationID(conversationId), content: draft.content,
+            relation: .legacy(
+                replyToId: draft.replyToId, storyReplyToId: draft.storyReplyToId, storyReference: nil,
+                forwardedFromId: nil, forwardedFromConversationId: nil, attachmentReplyTo: nil
+            ),
+            attachments: .none, protection: draft.protection, originalLanguage: draft.originalLanguage, location: draft.location
+        )
+        return await keep(outgoing, context: SendAttemptContext(
+            clientMessageId: MessageID(draft.tempId), startedAt: Date(), intent: draft.protection,
+            language: draft.originalLanguage, reusesExistingRow: false
+        ))
+    }
+
+    /// Les pointeurs que le coffre garde pour cet envoi ; `[]` s'il n'a pas scellé ses pièces.
+    func keptPointers(of messageId: String) async -> [E2EEAttachmentPointer] {
+        guard case .readable(let kept, _)? = await endToEnd.plaintexts(for: [messageId], as: senderUserId)[messageId] else { return [] }
+        return kept.attachments ?? []
+    }
+
     /// Avant la ligne optimiste d'une conversation chiffrée : le clair au coffre,
     /// ou l'échec lisible s'il n'a pas pu y être rangé (rien ne part, aucune bulle).
     func keepBeforeStaging(
@@ -261,6 +284,9 @@ struct EndToEndSendSealer {
             switch meeshy.e2eeCode {
             case E2EEErrorCode.deviceNotBound: return .refused(.sessionUnavailable)
             case E2EEErrorCode.regimeChanged: return .refused(.regimeChanged)
+            // La passerelle ne reconnaît pas un blob joint (jamais arrivé, balayé, d'un autre) :
+            // le même envoi serait refusé à chaque fois.
+            case E2EEErrorCode.attachmentInvalid: return .refused(.pieceUploadFailed)
             case E2EEErrorCode.clientOutdated, E2EEErrorCode.envelopesInvalid:
                 return .refused(.envelopeRefusedByServer)
             default: return .transportFailed(meeshy)

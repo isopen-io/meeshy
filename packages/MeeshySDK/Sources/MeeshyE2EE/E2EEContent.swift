@@ -235,9 +235,10 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         self.liveLocation = card.flatMap { $0.fits(sentAt: sentAt) ? $0 : nil }
         let pointers = (try? fields.decodeIfPresent([E2EEAttachmentPointer].self, forKey: .attachments)) ?? []
         let place = try? fields.decodeIfPresent(E2EESealedPlace.self, forKey: .location)
+        let sealedPlace = place.flatMap { $0.fits ? $0 : nil }
         self.attachments = pointers.isEmpty ? nil : pointers
-        self.location = place.flatMap { $0.fits ? $0 : nil }
-        let carriesPieces = attachments != nil || location != nil
+        self.location = sealedPlace
+        let carriesPieces = !pointers.isEmpty || sealedPlace != nil
         self.text = carriesPieces ? (try? fields.decodeIfPresent(String.self, forKey: .caption)) : written
         self.fallbackText = carriesPieces ? written : nil
     }

@@ -165,6 +165,7 @@ actor EndToEndAttachmentVault: EndToEndAttachmentMaterializing {
         sweptLeftovers = true
         let leftovers = (try? FileManager.default.contentsOfDirectory(at: paths.directory, includingPropertiesForKeys: nil)) ?? []
         leftovers.filter { $0.pathExtension == "partial" }.forEach { try? FileManager.default.removeItem(at: $0) }
+        EndToEndPendingPieces(paths: paths).sweep(leftovers)
     }
 
     func discard(_ pointers: [E2EEAttachmentPointer]) async {
@@ -188,7 +189,7 @@ actor EndToEndAttachmentVault: EndToEndAttachmentMaterializing {
         try? FileManager.default.removeItem(at: paths.directory)
     }
 
-    nonisolated private static func prepare(_ paths: EndToEndMediaPaths) throws {
+    nonisolated static func prepare(_ paths: EndToEndMediaPaths) throws {
         try FileManager.default.createDirectory(
             at: paths.directory, withIntermediateDirectories: true,
             attributes: [.protectionKey: protection]
@@ -196,11 +197,74 @@ actor EndToEndAttachmentVault: EndToEndAttachmentMaterializing {
         try excludeFromBackup(paths.directory)
     }
 
-    nonisolated private static func excludeFromBackup(_ url: URL) throws {
+    nonisolated static func excludeFromBackup(_ url: URL) throws {
         var mutable = url
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try mutable.setResourceValues(values)
+    }
+}
+
+/// **Les fichiers CLAIRS d'un envoi chiffré pas encore parti** (#10789). Une bulle en cours ou en échec relit ses pièces locales, et
+/// « Réessayer » les rechiffre : elles attendent donc dans le dossier du coffre
+/// — protection `completeUnlessOpen`, hors sauvegarde, vidé à la fermeture de
+/// session — et jamais sous `tmp`, lisible après le premier déverrouillage et
+/// purgé par le système. Un groupe parti efface les siennes ; un envoi oublié en
+/// échec les perd après `retention`.
+nonisolated struct EndToEndPendingPieces: Sendable {
+    static let retention: TimeInterval = 7 * 86_400
+    private static let prefix = "pending-"
+    let paths: EndToEndMediaPaths
+
+    /// Une copie protégée de chaque fichier (un clone sur le même volume). Une
+    /// copie impossible laisse l'original : la pièce part quand même.
+    func hold(_ files: [String: URL]) -> [String: URL] {
+        files.mapValues { original in
+            place(extension: original.pathExtension) { try FileManager.default.copyItem(at: original, to: $0) } ?? original
+        }
+    }
+
+    func hold(_ data: Data, extension ext: String) -> URL? {
+        place(extension: ext) { try data.write(to: $0, options: .completeFileProtectionUnlessOpen) }
+    }
+
+    func release(_ urls: [URL]) {
+        urls.filter(isPending).forEach { try? FileManager.default.removeItem(at: $0) }
+    }
+
+    func release(of attachments: [MeeshyMessageAttachment]) {
+        release(attachments.flatMap { [$0.fileUrl, $0.thumbnailUrl].compactMap { $0 } }.compactMap { URL(string: $0) })
+    }
+
+    func sweep(_ files: [URL], now: Date = Date()) {
+        release(files.filter { file in
+            let written = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
+            return written.map { now.timeIntervalSince($0) > Self.retention } ?? false
+        })
+    }
+
+    private func isPending(_ url: URL) -> Bool {
+        url.isFileURL && url.lastPathComponent.hasPrefix(Self.prefix)
+            && url.deletingLastPathComponent().standardizedFileURL.path == paths.directory.standardizedFileURL.path
+    }
+
+    private func place(extension ext: String, _ write: (URL) throws -> Void) -> URL? {
+        let name = Self.prefix + UUID().uuidString
+        let target = paths.directory.appendingPathComponent(ext.isEmpty ? name : "\(name).\(ext)")
+        do {
+            try EndToEndAttachmentVault.prepare(paths)
+            try write(target)
+            // Un clone garde les dates de l'original : l'âge de l'ATTENTE se compte d'ici.
+            try FileManager.default.setAttributes(
+                [.protectionKey: EndToEndAttachmentVault.protection, .modificationDate: Date()], ofItemAtPath: target.path
+            )
+            try EndToEndAttachmentVault.excludeFromBackup(target)
+            return target
+        } catch {
+            try? FileManager.default.removeItem(at: target)
+            Logger.e2ee.warning("e2ee pending piece not held: \(String(describing: type(of: error)), privacy: .public)")
+            return nil
+        }
     }
 }
 

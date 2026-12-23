@@ -81,6 +81,13 @@ nonisolated enum EndToEndThreadPlaintexts {
         var readable = message
         readable.adoptDecryptedContent(content.text ?? "")
         if let language = content.language, !language.isEmpty { readable.originalLanguage = language }
+        // Mon envoi en cours : ses pièces ne sont pas encore scellées, la bulle garde ses fichiers locaux.
+        guard !EndToEndAttachmentOverlay.awaitsSealing(message) else {
+            readable.sticker = nil
+            readable.location = content.location?.place
+            readable.messageType = EndToEndAttachmentOverlay.messageType(ofLocal: message.attachments)
+            return readable
+        }
         let proven = SealedStickerProofs.claim(of: content).flatMap { stickers[$0]?.provenReference }
         readable.sticker = proven.map(MessageSticker.byReference)
         // Les pièces d'un message chiffré sont CELLES DU CONTENU authentifié, et
