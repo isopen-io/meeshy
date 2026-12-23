@@ -145,13 +145,25 @@ struct TusMediaGroupUploader: MediaGroupUploading {
         if let ratio = VideoDisplayAspectCache.memorized(for: item.fileURL.absoluteString) {
             VideoDisplayAspectCache.memorize(ratio, for: result.fileUrl)
         }
-        guard !item.isAudio,
-              let thumbUrl = result.thumbnailUrl,
-              let thumbImage = thumbnails[item.attachmentId],
-              let thumbData = await ImageCompressor.jpegOffMain(thumbImage, quality: 0.8) else { return }
-        let thumbKey = MeeshyConfig.resolveMediaURL(thumbUrl)?.absoluteString ?? thumbUrl
-        await CacheCoordinator.shared.thumbnails.store(thumbData, for: thumbKey)
-        DiskCacheStore.cacheImageForPreview(thumbImage, key: thumbKey)
+        guard !item.isAudio, let poster = thumbnails[item.attachmentId] else { return }
+        let videoUrl = item.mimeType.hasPrefix("video/") ? result.fileUrl : nil
+        await SentPosterCache.seed(poster, videoUrl: videoUrl, servedThumbnailUrl: result.thumbnailUrl, keepsCopy: keepsLocalCopies)
+    }
+}
+
+/// **L'affiche d'une pièce envoyée reste sur l'appareil** (#25459) : sous l'adresse de la vidéo,
+/// que le serveur ait fabriqué une vignette ou non, et sous celle de la vignette servie,
+/// dans le rayon que la bulle lit.
+enum SentPosterCache {
+    static func seed(_ poster: UIImage, videoUrl: String?, servedThumbnailUrl: String?, keepsCopy: Bool) async {
+        let ownKey = videoUrl.map { "thumb:" + TusUploadManager.renderCacheKey(forFileUrl: $0) }
+        let servedKey = servedThumbnailUrl.map { TusUploadManager.renderCacheKey(forFileUrl: $0) }
+        for key in [ownKey, servedKey].compactMap({ $0 }) {
+            DiskCacheStore.cacheImageForPreview(poster, key: key)
+        }
+        guard keepsCopy, let data = await ImageCompressor.jpegOffMain(poster, quality: 0.8) else { return }
+        if let ownKey { await CacheCoordinator.shared.thumbnails.store(data, for: ownKey) }
+        if let servedKey { await CacheCoordinator.shared.images.store(data, for: servedKey) }
     }
 }
 

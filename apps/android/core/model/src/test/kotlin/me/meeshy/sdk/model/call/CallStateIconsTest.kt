@@ -24,13 +24,6 @@ class CallStateIconsTest {
     }
 
     @Test
-    fun `the reduced frame keeps only the most serious state`() {
-        assertThat(CallStateIcons.mostSerious(isReconnecting = false, isSignalingDegraded = false, isPeerMuted = false)).isNull()
-        assertThat(CallStateIcons.mostSerious(isReconnecting = false, isSignalingDegraded = true, isPeerMuted = true))
-            .isEqualTo(CallStateIcon.SIGNALING_DEGRADED)
-    }
-
-    @Test
     fun `an absent network shows the lost-network icon, not the reconnection one`() {
         assertThat(CallStateIcons.stage(isReconnecting = true, isPeerMuted = false, isSignalingDegraded = false, isNetworkLost = true))
             .containsExactly(CallStateIcon.NETWORK_LOST)

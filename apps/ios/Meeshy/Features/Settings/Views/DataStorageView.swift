@@ -66,10 +66,6 @@ struct DataStorageView: View {
     // MARK: - Actions
 
     private func loadCacheSize() async {
-        let imageSize = await CacheCoordinator.shared.images.estimatedDiskBytes()
-        let audioSize = await CacheCoordinator.shared.audio.estimatedDiskBytes()
-        let videoSize = await CacheCoordinator.shared.video.estimatedDiskBytes()
-        let thumbnailSize = await CacheCoordinator.shared.thumbnails.estimatedDiskBytes()
-        cacheSize = imageSize + audioSize + videoSize + thumbnailSize
+        cacheSize = await CacheCoordinator.shared.mediaDiskBytes()
     }
 }

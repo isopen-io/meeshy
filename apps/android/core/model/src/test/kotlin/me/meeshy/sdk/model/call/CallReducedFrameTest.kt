@@ -5,7 +5,7 @@ import org.junit.Test
 
 /**
  * #24128 — l'appel réduit ne montre que l'image de l'autre (sa vidéo, ou son avatar) et la MIENNE quand ma caméra tourne ;
- * l'icône de partage quand je partage mon écran ; un seul badge d'état anormal. Aucun texte.
+ * l'icône de partage quand je partage mon écran ; le micro coupé de l'autre, et aucun état du lien (#24308). Aucun texte.
  */
 class CallReducedFrameTest {
 
@@ -17,8 +17,6 @@ class CallReducedFrameTest {
         hasLocalVideoTrack: Boolean = true,
         isLocalVideoSuspended: Boolean = false,
         isSharingScreen: Boolean = false,
-        isReconnecting: Boolean = false,
-        isSignalingDegraded: Boolean = false,
         isPeerMuted: Boolean = false,
     ) = CallReducedFrame.resolve(
         CallReducedFrame.Input(
@@ -29,8 +27,6 @@ class CallReducedFrameTest {
             hasLocalVideoTrack = hasLocalVideoTrack,
             isLocalVideoSuspended = isLocalVideoSuspended,
             isSharingScreen = isSharingScreen,
-            isReconnecting = isReconnecting,
-            isSignalingDegraded = isSignalingDegraded,
             isPeerMuted = isPeerMuted,
         ),
     )
@@ -72,9 +68,8 @@ class CallReducedFrameTest {
     }
 
     @Test
-    fun `one abnormal badge at a time, the most serious first`() {
-        assertThat(frame(isReconnecting = true, isSignalingDegraded = true, isPeerMuted = true).abnormal).isEqualTo(CallStateIcon.RECONNECTING)
-        assertThat(frame(isSignalingDegraded = true, isPeerMuted = true).abnormal).isEqualTo(CallStateIcon.SIGNALING_DEGRADED)
+    fun `the only state icon is the correspondent's muted mic, never a link state (#24308, #25891)`() {
         assertThat(frame(isPeerMuted = true).abnormal).isEqualTo(CallStateIcon.PEER_MUTED)
+        assertThat(frame(isPeerMuted = false).abnormal).isNull()
     }
 }

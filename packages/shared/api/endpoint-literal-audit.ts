@@ -159,6 +159,16 @@ export function unmatchedEndpointLiterals(
         })
     );
   };
+  // Un littéral fini par `/` est un DÉBUT de route, cherché dans une adresse ou
+  // complété ailleurs : il ne compte que si une route plus longue commence par
+  // lui, segment pour segment. Un `:param` ne le couvre pas.
+  const opensServedRoute = (candidate: string): boolean => {
+    const wanted = candidate.replace(/\/+$/, '').split('/');
+    return served.some(
+      ({ segments }) =>
+        segments.length > wanted.length && wanted.every((segment, index) => segment === segments[index])
+    );
+  };
   const published = publishedFiles.map((path) => path.split('/'));
   const isPublished = (candidate: string): boolean => {
     const wanted = candidate.split('/');
@@ -176,6 +186,7 @@ export function unmatchedEndpointLiterals(
     if (site.literal === apiPrefix) return false;
     const suffix = canonicalSwiftLiteral(site.literal);
     const prefixed = suffix.startsWith('/api') ? suffix : `${apiPrefix}${suffix}`;
+    if (site.literal.endsWith('/') && (opensServedRoute(prefixed) || opensServedRoute(suffix))) return false;
     return !matches(prefixed) && !matches(suffix) && !isPublished(suffix);
   });
 }

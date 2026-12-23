@@ -108,6 +108,7 @@ const APPELS_POST_ECRITURE_DECLARES: Readonly<Record<string, { readonly verdict:
     verdict: 'levee-non-classee',
     raison: "son objet MÊME est de convertir toute levée de `getCallSession` en un message qui n'est le préfixe d'aucun code connu (#23458)",
   },
+  'this.peerReconnection.rejoined': { verdict: 'levee-non-classee', raison: "aucun `throw` dans `socketio/call-peer-reconnection.ts` (mesuré) ; seule une erreur d'adaptateur Socket.IO à l'émission pourrait sortir, et son message n'est le préfixe d'aucun code connu" },
   'this.activeCallClaim.notifyChanged': { verdict: 'aucune-levee', raison: 'son corps entier est dans un `try/catch` qui journalise et avale (mesuré)' },
 };
 
