@@ -386,7 +386,8 @@ export class MessageProcessor {
     // null et la citation perd contenu + emoji mood + date + compteurs +
     // vignette. Le snapshot est rangé dans `metadata.postReplyTo` — réutilise
     // le champ `metadata Json?` existant (pas de colonne dédiée).
-    const postReplyTo = data.storyReplyToId
+    // #26120 — jamais en bout en bout : l'instantané d'une story est son CONTENU, et il voyage dans le chiffré.
+    const postReplyTo = data.storyReplyToId && !endToEnd
       ? await capturePostReplyTo(this.prisma, data.storyReplyToId)
       : null;
 
