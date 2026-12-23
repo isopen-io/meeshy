@@ -62,7 +62,7 @@ class CallStateMachineTest {
     }
 
     @Test
-    fun `outgoing ringing the peer hangs up on ends remote`() {
+    fun `an outgoing call the peer hangs up on while ringing ends remote`() {
         assertThat(reduce(CallState.Ringing(isOutgoing = true), CallEvent.RemoteHangUp))
             .isEqualTo(CallState.Ended(CallEndReason.Remote))
     }

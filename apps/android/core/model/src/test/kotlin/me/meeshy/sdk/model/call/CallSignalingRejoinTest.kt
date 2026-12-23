@@ -89,4 +89,14 @@ class CallSignalingRejoinTest {
             .containsExactly(CallRejoinStep.End(CallEvent.ConnectionFailed("connectionLost")))
         assertThat(CallSignalingRejoinLaw.plan(hungUp, speaking)).containsExactly(CallRejoinStep.End(CallEvent.RemoteHangUp))
     }
+
+    @Test
+    fun `an outgoing call the callee declined while the socket was down settles as refused (#26112)`() {
+        val declined = CallJoinResult.Failure("ended", code = CallSignalingRejoinLaw.CALL_ENDED, endReason = "rejected")
+
+        val step = CallSignalingRejoinLaw.plan(declined, speaking).single() as CallRejoinStep.End
+
+        assertThat(CallStateMachine.reduce(CallState.Ringing(isOutgoing = true), step.event))
+            .isEqualTo(CallState.Ended(CallEndReason.Rejected))
+    }
 }

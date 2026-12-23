@@ -242,6 +242,12 @@ class CallSignalMapperTest {
     }
 
     @Test
+    fun `endedSignal keeps a declined_elsewhere ended frame a RemoteHangUp, the other device's refusal is not the peer's`() {
+        assertThat(CallSignalMapper.endedSignal("call:ended", """{"callId":"c7","reason":"declined_elsewhere"}"""))
+            .isEqualTo(CallEndedSignal("c7", CallEvent.RemoteHangUp))
+    }
+
+    @Test
     fun `endedSignal decodes an ended frame with no reason as a RemoteHangUp`() {
         assertThat(CallSignalMapper.endedSignal("call:ended", """{"callId":"c7"}"""))
             .isEqualTo(CallEndedSignal("c7", CallEvent.RemoteHangUp))
