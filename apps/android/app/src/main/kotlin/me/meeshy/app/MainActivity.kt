@@ -566,10 +566,15 @@ class MainActivity : ComponentActivity() {
         return route
     }
 
-    /** « Rappeler » (#12273) : la bannière se retire et la route d'appel attend la session, comme tout lancement. */
+    /**
+     * « Rappeler » (#12273) : la bannière se retire, la route d'appel attend la session comme tout lancement, et la
+     * notification de l'appel manqué se consomme une fois la route suivie (iOS `consumeTapped`).
+     */
     private fun dialMissedCall(request: MissedCallBackRequest): String? {
         NotificationManagerCompat.from(this).cancel(request.bannerId)
-        return request.route(getString(R.string.push_someone), authRepository.activeUserId)
+        val launch = request.launch(getString(R.string.push_someone), authRepository.activeUserId) ?: return null
+        pendingTapNotificationId = launch.consumedNotificationId
+        return launch.route
     }
 
     /** La bannière se retire, « Oui, dispo » part, puis l'appel s'ouvre sur le direct du demandeur (sinon son profil). */

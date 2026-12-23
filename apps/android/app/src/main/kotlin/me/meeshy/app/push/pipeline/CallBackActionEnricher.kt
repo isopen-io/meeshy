@@ -35,14 +35,18 @@ class CallBackActionEnricher @Inject constructor(
         val locked = payload.conversationId?.let(lockStore::isLocked) ?: false
         val callBack = PushNotificationActions.offer(payload, conversationLocked = locked).callBack ?: return
         builder.addAction(
-            NotificationCompat.Action.Builder(0, context.getString(R.string.push_action_call_back), dial(callBack, request.notificationId))
+            NotificationCompat.Action.Builder(
+                0,
+                context.getString(R.string.push_action_call_back),
+                dial(callBack, request.notificationId, payload.notificationId),
+            )
                 .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_CALL)
                 .setShowsUserInterface(true)
                 .build(),
         )
     }
 
-    private fun dial(callBack: PushCallBack, bannerId: Int): PendingIntent {
+    private fun dial(callBack: PushCallBack, bannerId: Int, notificationId: String?): PendingIntent {
         val intent = Intent(context, MainActivity::class.java)
             .setAction(MissedCallBackIntent.ACTION)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -51,6 +55,7 @@ class CallBackActionEnricher @Inject constructor(
             .putExtra(MissedCallBackIntent.EXTRA_GROUP, callBack.isGroup)
             .putExtra(MissedCallBackIntent.EXTRA_BANNER_ID, bannerId)
         callBack.name?.let { intent.putExtra(MissedCallBackIntent.EXTRA_NAME, it) }
+        notificationId?.let { intent.putExtra(MissedCallBackIntent.EXTRA_NOTIFICATION_ID, it) }
         (session.currentUserId ?: tokenStore.userId)?.let { intent.putExtra(MissedCallBackIntent.EXTRA_ACCOUNT_ID, it) }
         proof.stampMissedCallBack(intent)
         return PendingIntent.getActivity(context, bannerId, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

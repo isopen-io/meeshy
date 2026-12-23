@@ -57,7 +57,7 @@ class LaunchIntentProof @Inject constructor(@ApplicationContext private val cont
         return MessageDigest.isEqual(presented.toByteArray(Charsets.US_ASCII), expected.toByteArray(Charsets.US_ASCII))
     }
 
-    /** « Rappeler » sous un appel manqué (#12273) : la conversation, le nom, le média, le compte et la bannière, sous leur domaine. */
+    /** « Rappeler » sous un appel manqué (#12273) : conversation, nom, média, compte, bannière et notification, sous leur domaine. */
     fun stampMissedCallBack(intent: Intent): Intent =
         intent.putExtra(EXTRA_MISSED_CALL_BACK_PROOF, sign(missedCallBackCanonical(intent)))
 
@@ -76,6 +76,7 @@ class LaunchIntentProof @Inject constructor(@ApplicationContext private val cont
         intent.getBooleanExtra(MissedCallBackIntent.EXTRA_GROUP, false).toString(),
         intent.getStringExtra(MissedCallBackIntent.EXTRA_ACCOUNT_ID).field(),
         intent.getIntExtra(MissedCallBackIntent.EXTRA_BANNER_ID, 0).toString(),
+        intent.getStringExtra(MissedCallBackIntent.EXTRA_NOTIFICATION_ID).field(),
     ).joinToString(separator = FIELD_SEPARATOR)
 
     private fun relationCheckCallBackCanonical(intent: Intent): String = listOf(

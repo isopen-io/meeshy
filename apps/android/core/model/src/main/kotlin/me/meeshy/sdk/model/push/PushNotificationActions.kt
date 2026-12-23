@@ -77,12 +77,14 @@ public object PushNotificationActions {
      * `LockedConversationNotificationCategory`) — « Répondre » écrirait dans le coffre et « Marquer comme lu » le lirait,
      * depuis l'écran verrouillé, sans le code. Toucher la bannière ouvre la conversation, que la porte du routeur garde.
      */
-    public fun offer(payload: PushPayload, conversationLocked: Boolean = false): PushActionOffer = when {
-        !conversationLocked && callBackOf(payload) != null ->
-            PushActionOffer(reply = false, markRead = false, callBack = callBackOf(payload))
-        isMessage(payload) && payload.mediaMayTravel && !conversationLocked -> PushActionOffer(reply = true, markRead = true)
-        isCommentable(payload) -> PushActionOffer(reply = false, markRead = false, comment = true)
-        else -> PushActionOffer.NONE
+    public fun offer(payload: PushPayload, conversationLocked: Boolean = false): PushActionOffer {
+        val callBack = callBackOf(payload).takeUnless { conversationLocked }
+        return when {
+            callBack != null -> PushActionOffer(reply = false, markRead = false, callBack = callBack)
+            isMessage(payload) && payload.mediaMayTravel && !conversationLocked -> PushActionOffer(reply = true, markRead = true)
+            isCommentable(payload) -> PushActionOffer(reply = false, markRead = false, comment = true)
+            else -> PushActionOffer.NONE
+        }
     }
 
     /**

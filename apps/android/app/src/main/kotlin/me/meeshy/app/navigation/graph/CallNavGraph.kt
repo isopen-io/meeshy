@@ -76,16 +76,6 @@ internal fun NavGraphBuilder.callNavGraph(
                 }
             },
             onClose = { navController.popFrom(entry) },
-            onMicrophoneDenied = {
-                if (args?.getBoolean(CallRoute.CHAT_ON_DENIAL_ARG) == true) {
-                    navController.pushFrom(entry, CallRoute.openConversation(CallRoute.config(args).conversationId)) {
-                        popUpTo(CallRoute.PATTERN) { inclusive = true }
-                        launchSingleTop = true
-                    }
-                } else {
-                    navController.popFrom(entry)
-                }
-            },
         )
     }
 }
