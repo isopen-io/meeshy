@@ -6,7 +6,7 @@ import { bubbleOwnsEnd, ENDING_EXIT_SCALE, ENDING_HOLD_MS, endingExit, endingFar
 import { ENDED_SCREEN_MS } from './engine';
 import type { ActiveCall } from './call-store';
 
-type Shape = Pick<ActiveCall, 'phase' | 'display' | 'endedDurationSec' | 'media' | 'callId' | 'direction' | 'conversationId' | 'isGroup' | 'connectedAt'>;
+type Shape = Pick<ActiveCall, 'phase' | 'display' | 'endedDurationSec' | 'media' | 'callId' | 'direction' | 'conversationId' | 'isGroup' | 'connectedAt' | 'voicemail'>;
 
 const ended = (overrides: Partial<Shape> = {}): Shape => ({
   phase: { kind: 'ended', reason: 'remote', detail: null },
@@ -45,11 +45,17 @@ describe('la loi de tenue de la fin d’un appel réduit (#24394, miroir de Call
   });
 
   test('une fin qui PROPOSE quelque chose (« Réessayer », « Laisser un message ») garde l’écran de fin : la vignette ne la tait pas', () => {
+    const offer = { callId: 'c1', conversationId: 'conv-1' };
     expect(bubbleOwnsEnd(ended({ phase: { kind: 'ended', reason: 'connectionLost', detail: null } }))).toBe(false);
     expect(bubbleOwnsEnd(ended({ phase: { kind: 'ended', reason: 'failed', detail: 'NO_ACK' } }))).toBe(false);
-    expect(bubbleOwnsEnd(ended({ phase: { kind: 'ended', reason: 'missed', detail: null }, connectedAt: null }))).toBe(false);
+    expect(bubbleOwnsEnd(ended({ phase: { kind: 'ended', reason: 'missed', detail: null }, connectedAt: null, voicemail: offer }))).toBe(false);
     expect(bubbleOwnsEnd(ended({ phase: { kind: 'ended', reason: 'connectionLost', detail: null }, direction: 'incoming' }))).toBe(true);
     expect(bubbleOwnsEnd(ended({ phase: { kind: 'ended', reason: 'missed', detail: null }, connectedAt: null, isGroup: true }))).toBe(true);
+  });
+
+  test('une fin scellée (aucune offre posée sur l’appel) finit sur la vignette (#26110)', () => {
+    expect(bubbleOwnsEnd(ended({ phase: { kind: 'ended', reason: 'missed', detail: null }, connectedAt: null, voicemail: null }))).toBe(true);
+    expect(bubbleOwnsEnd(ended({ phase: { kind: 'ended', reason: 'rejected', detail: null }, connectedAt: null }))).toBe(true);
   });
 
   test('« Appel terminé » et la durée, le vocabulaire de la carte de fin', () => {
