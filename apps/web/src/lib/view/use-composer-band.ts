@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 
 import { bandOccupant, type BandOccupant } from '@/lib/send/composer-field-band';
 
+import { onComposerPanelCloseRequest } from './composer-panel-close';
 import type { ComposerWand } from './use-composer-wand';
 
 /**
@@ -51,6 +52,13 @@ export function useComposerBand({
   const [menuHoldsFocus, setMenuHoldsFocus] = useState(false);
   const wandDoor = () => root.current?.querySelector<HTMLButtonElement>('[data-composer-door="wand"]') ?? null;
   const returnFocusTo = (): HTMLElement | null => (menuHoldsFocus ? field.current : wandDoor());
+
+  /* Le fil demande la fermeture du panneau sur un lancé fort (#26167). */
+  useEffect(() => {
+    const element = root.current;
+    if (!panelOpen || element === null) return undefined;
+    return onComposerPanelCloseRequest(element, () => setPanelOpen(false));
+  }, [panelOpen, setPanelOpen, root]);
 
   const wasOpen = useRef(false);
   useEffect(() => {
