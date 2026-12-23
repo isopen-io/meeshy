@@ -30,7 +30,7 @@ class CallRecordingViewModel @Inject constructor(
         .map { CallRecordingUiState(it.phase) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CallRecordingUiState())
 
-    /** R1.5 — un bandeau d'enregistrement est dans la pile (carte, capsule, avis) : ma vignette lui fait place. */
+    /** R1.5 — la capsule d'enregistrement est dans la pile : ma vignette lui fait place. */
     val isBannerShown: StateFlow<Boolean> = recording.state
         .map { it.isBannerShown }
         .distinctUntilChanged()

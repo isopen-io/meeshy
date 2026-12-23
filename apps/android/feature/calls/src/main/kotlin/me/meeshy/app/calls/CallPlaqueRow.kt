@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +37,7 @@ import me.meeshy.sdk.model.call.CallButtonRole
 import me.meeshy.sdk.model.call.CallJournalButtonMetrics
 import me.meeshy.sdk.model.call.CallPlaque
 import me.meeshy.sdk.model.call.CallPlaqueKind
+import me.meeshy.sdk.model.call.CallPlaqueSymbol
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
@@ -71,6 +73,9 @@ internal fun CallPlaqueRow(
             .padding(start = MeeshySpacing.mdPlus, end = MeeshySpacing.sm, top = MeeshySpacing.xsPlus, bottom = MeeshySpacing.xsPlus),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
+            if (plaque.symbol == CallPlaqueSymbol.Record) {
+                Icon(MeeshyIcons.Record, contentDescription = null, tint = Color.White, modifier = Modifier.size(SYMBOL_SIZE))
+            }
             Text(
                 text = plaque.text,
                 style = MaterialTheme.typography.labelLarge,
@@ -97,13 +102,19 @@ internal fun CallPlaqueRow(
 
 /** #24255 — une action de la plaque : une puce de verre à la taille de « Journal » ([CallJournalButton]), l'accord en actif. */
 @Composable
-private fun CallPlaqueChip(title: String, accepts: Boolean, onClick: () -> Unit) {
+internal fun CallPlaqueChip(
+    title: String,
+    accepts: Boolean,
+    modifier: Modifier = Modifier,
+    onClickLabel: String? = null,
+    onClick: () -> Unit,
+) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     Box(
-        modifier = Modifier
+        modifier = modifier
             .defaultMinSize(minHeight = PLAQUE_TARGET, minWidth = PLAQUE_TARGET)
-            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick),
+            .clickable(interactionSource = source, indication = null, onClickLabel = onClickLabel, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         CallGlassButtonSurface(
@@ -139,4 +150,5 @@ private fun CallPlaqueClose(onClick: () -> Unit) {
 }
 
 private val PLAQUE_TARGET = 48.dp
+private val SYMBOL_SIZE = 16.dp
 private val PLAQUE_DISC_HEIGHT = CallJournalButtonMetrics.VISUAL_HEIGHT_DP.dp
