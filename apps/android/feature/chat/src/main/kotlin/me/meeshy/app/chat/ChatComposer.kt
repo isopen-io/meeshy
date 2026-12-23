@@ -640,7 +640,14 @@ internal fun ChatComposer(
                     recentMedia = recentStrip,
                     emoji = { ComposerEmojiPanel(accentColor = accentColor, onSelect = { interact(); insertEmoji(it) }) },
                     isWhole = panelSize.detent == ComposerPanelDetent.WHOLE,
-                    handle = { tabTitle -> ComposerPanelHandle(size = panelSize, tabTitle = tabTitle, onClose = { dock.closePanels() }) },
+                    handle = { tab, tabTitle ->
+                        ComposerPanelHandle(
+                            size = panelSize,
+                            tabTitle = tabTitle,
+                            onClose = { dock.closePanels() },
+                            onOpenLibrary = { interact(); openPhotos() }.takeIf { ComposerDrawerTabs.opensLibraryAtTop(tab, attachmentOffer) },
+                        )
+                    },
                     onDoor = { kind ->
                         interact()
                         when (kind) {

@@ -74,6 +74,10 @@ internal class ComposerPanelSizeState(initial: ComposerPanelDetent = ComposerPan
     private var live by mutableStateOf<Float?>(null)
     private var motion: Job? = null
 
+    /** La photothèque du système s'ouvre par-dessus l'onglet entier, qui attend d'être caché pour redescendre. */
+    var handedOver = false
+        private set
+
     val isMoving: Boolean get() = live != null
 
     fun heightDp(served: ComposerPanelDetents): Float = live ?: served.height(detent)
@@ -86,6 +90,7 @@ internal class ComposerPanelSizeState(initial: ComposerPanelDetent = ComposerPan
     fun grab() {
         motion?.cancel()
         motion = null
+        handedOver = false
     }
 
     fun drag(deltaDp: Float) {
@@ -93,8 +98,16 @@ internal class ComposerPanelSizeState(initial: ComposerPanelDetent = ComposerPan
         live = served.dragged(heightDp(served), deltaDp)
     }
 
-    /** Rend `true` quand le geste referme le panneau, qui part alors de la hauteur où le doigt l'a laissé. */
-    suspend fun release(velocityDpPerSecond: Float, spec: AnimationSpec<Float>?, onDetentChange: () -> Unit): Boolean {
+    /**
+     * Rend `true` quand le geste referme le panneau, qui part alors de la hauteur où le doigt l'a laissé. [openLibrary] :
+     * ce qu'ouvre la montée vers le cran le plus haut ; `null`, l'onglet grandit seulement.
+     */
+    suspend fun release(
+        velocityDpPerSecond: Float,
+        spec: AnimationSpec<Float>?,
+        openLibrary: (() -> Unit)? = null,
+        onDetentChange: () -> Unit,
+    ): Boolean {
         val served = detents ?: return false
         val translation = served.height(detent) - heightDp(served)
         val predicted = translation + velocityDpPerSecond * PROJECTION_SECONDS
@@ -102,30 +115,49 @@ internal class ComposerPanelSizeState(initial: ComposerPanelDetent = ComposerPan
             ComposerPanelSettle.Close -> true
             is ComposerPanelSettle.Detent -> {
                 if (settled.detent != detent) onDetentChange()
-                rest(settled.detent, -velocityDpPerSecond, spec)
+                rest(settled.detent, -velocityDpPerSecond, spec, openLibrary)
                 false
             }
         }
     }
 
-    suspend fun step(up: Boolean, spec: AnimationSpec<Float>?) {
+    suspend fun step(up: Boolean, spec: AnimationSpec<Float>?, openLibrary: (() -> Unit)? = null) {
         val served = detents ?: return
-        rest(served.step(detent, up), 0f, spec)
+        rest(served.step(detent, up), 0f, spec, openLibrary)
+    }
+
+    /** Caché sous la photothèque, l'onglet entier reprend la grande hauteur : il ne redescend jamais sous les yeux. */
+    fun foldUnderLibrary() {
+        if (!handedOver) return
+        grab()
+        live = null
+        if (detent == ComposerPanelDetent.WHOLE) detent = ComposerPanelDetent.LARGE
     }
 
     /** Le panneau fermé se rouvre à la hauteur du clavier. */
     fun reset() {
+        handedOver = false
         live = null
         detent = ComposerPanelDetent.COMPACT
     }
 
-    private suspend fun rest(next: ComposerPanelDetent, velocity: Float, spec: AnimationSpec<Float>?) {
+    private suspend fun rest(
+        next: ComposerPanelDetent,
+        velocity: Float,
+        spec: AnimationSpec<Float>?,
+        openLibrary: (() -> Unit)?,
+    ) {
         val served = detents ?: return
         grab()
         motion = currentCoroutineContext()[Job]
         val from = heightDp(served)
+        val opensLibrary = openLibrary != null && served.reachesTop(detent, next)
         live = from
         detent = next
+        if (opensLibrary) {
+            handedOver = true
+            openLibrary?.invoke()
+        }
         if (spec != null) {
             animate(from, served.height(next), velocity, spec) { value, _ -> live = value.coerceIn(served.floor, served.reach) }
         }

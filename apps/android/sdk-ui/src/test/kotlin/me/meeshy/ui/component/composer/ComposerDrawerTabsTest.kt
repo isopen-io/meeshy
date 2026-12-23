@@ -154,6 +154,17 @@ class ComposerDrawerTabsTest {
     }
 
     @Test
+    fun `seule la Galerie, photothèque câblée, passe le relais tout en haut (#26142)`() {
+        val wired = ComposerAttachmentOffer(recentMediaStrip = true)
+
+        assertThat(ComposerDrawerTab.entries.filter { ComposerDrawerTabs.opensLibraryAtTop(it, wired) })
+            .containsExactly(ComposerDrawerTab.Gallery)
+        assertThat(ComposerDrawerTabs.opensLibraryAtTop(ComposerDrawerTab.Gallery, ComposerAttachmentOffer(photoLibrary = true))).isTrue()
+        assertThat(ComposerDrawerTabs.opensLibraryAtTop(ComposerDrawerTab.Gallery, ComposerAttachmentOffer(camera = true))).isFalse()
+        assertThat(ComposerDrawerTabs.opensLibraryAtTop(null, wired)).isFalse()
+    }
+
+    @Test
     fun `le (+) porte le nombre de pièces jointes, jamais négatif (#22110)`() {
         assertThat(ComposerPlusBadge.count(pending = 0)).isEqualTo(0)
         assertThat(ComposerPlusBadge.count(pending = 3)).isEqualTo(3)

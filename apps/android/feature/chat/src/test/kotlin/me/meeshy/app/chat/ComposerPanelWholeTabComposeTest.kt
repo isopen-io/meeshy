@@ -3,6 +3,11 @@ package me.meeshy.app.chat
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,7 +44,10 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityOptionsCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.feature.chat.R
@@ -61,7 +69,8 @@ import org.robolectric.annotation.Config
 
 /**
  * La poignée du panneau d'ajout agrandit l'onglet OUVERT (#26142) : jusqu'à toute la fenêtre, sans changer d'onglet, sans
- * refaire sa page et sans ouvrir les photos du téléphone ; vers le bas, elle rend la hauteur précédente, puis ferme.
+ * refaire sa page ; vers le bas, elle rend la hauteur précédente, puis ferme. Sur la Galerie seule, le cran le plus haut passe
+ * le relais à la photothèque du système.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp")
@@ -97,6 +106,37 @@ class ComposerPanelWholeTabComposeTest {
             onPollRequest = {}, panelLink = link,
         )
     }
+
+    /** L'écran, son sélecteur photo et son cycle de vie sous la main du témoin. */
+    private inner class PhotoHost : ActivityResultRegistryOwner, LifecycleOwner {
+        val launched = mutableListOf<Any?>()
+        val link = ComposerPanelHostLink()
+        override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+        override val activityResultRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
+                launched += input
+            }
+        }
+
+        fun show(content: @Composable () -> Unit = { Composer(link) }) {
+            compose.setContent {
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides this, LocalLifecycleOwner provides this) {
+                    Screen { content() }
+                }
+            }
+            compose.onNodeWithContentDescription(string(R.string.chat_attach_open), substring = true).performClick()
+            compose.waitForIdle()
+        }
+
+        fun goes(state: Lifecycle.State) {
+            compose.runOnUiThread { lifecycle.currentState = state }
+            compose.waitForIdle()
+        }
+    }
+
+    private fun spokenSize(): String = handle().fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+
+    private fun gallerySize(id: Int): String = "${string(UiR.string.composer_drawer_tab_gallery)}, ${string(id)}"
 
     private val isTab = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
 
@@ -223,7 +263,70 @@ class ComposerPanelWholeTabComposeTest {
     }
 
     @Test
-    fun `TalkBack agrandit et réduit l'onglet qu'il nomme, et la poignée ne parle plus de photothèque`() {
+    fun `sur la Galerie, monter tout en haut ouvre une fois la photothèque, et le panneau ne redescend que caché`() {
+        val host = PhotoHost()
+        host.show()
+        drag((-800).dp)
+
+        assertThat(host.launched).hasSize(1)
+        assertThat(host.launched.single()).isInstanceOf(PickVisualMediaRequest::class.java)
+        assertThat(spokenSize()).isEqualTo(gallerySize(R.string.composer_panel_size_whole))
+
+        host.goes(Lifecycle.State.CREATED)
+        assertThat(spokenSize()).isEqualTo(gallerySize(R.string.composer_panel_size_large))
+        host.goes(Lifecycle.State.RESUMED)
+        assertThat(spokenSize()).isEqualTo(gallerySize(R.string.composer_panel_size_large))
+        assertThat(host.launched).hasSize(1)
+
+        drag(150.dp)
+        assertThat(host.launched).hasSize(1)
+    }
+
+    @Test
+    fun `une photothèque qui n'a pas caché l'écran rend la grande hauteur au retour`() {
+        val host = PhotoHost()
+        host.show()
+        drag((-800).dp)
+        host.goes(Lifecycle.State.STARTED)
+        assertThat(spokenSize()).isEqualTo(gallerySize(R.string.composer_panel_size_whole))
+        host.goes(Lifecycle.State.RESUMED)
+
+        assertThat(spokenSize()).isEqualTo(gallerySize(R.string.composer_panel_size_large))
+    }
+
+    @Test
+    fun `un cran intermédiaire de la Galerie n'ouvre rien, et TalkBack annonce la photothèque au dernier`() {
+        val host = PhotoHost()
+        host.show()
+        val grow = string(R.string.composer_panel_handle_grow, string(UiR.string.composer_drawer_tab_gallery))
+        val library = string(R.string.composer_panel_handle_open_library)
+
+        assertThat(handleActions()).contains(grow)
+        act(grow)
+        act(grow)
+        assertThat(host.launched).isEmpty()
+        assertThat(handleActions()).contains(library)
+        assertThat(handleActions()).doesNotContain(grow)
+        act(library)
+        assertThat(host.launched).hasSize(1)
+    }
+
+    @Test
+    fun `un autre onglet monte tout en haut sans ouvrir la photothèque, même au retour dans l'écran`() {
+        val host = PhotoHost()
+        host.show()
+        compose.onNode(hasContentDescription(string(UiR.string.poll_tile)) and isTab).performClick()
+        compose.waitForIdle()
+        drag((-800).dp)
+        host.goes(Lifecycle.State.CREATED)
+        host.goes(Lifecycle.State.RESUMED)
+
+        assertThat(host.launched).isEmpty()
+        assertThat(host.link.whole).isTrue()
+    }
+
+    @Test
+    fun `TalkBack agrandit et réduit l'onglet qu'il nomme, et la poignée n'y parle pas de photothèque`() {
         val link = ComposerPanelHostLink()
         compose.setContent { Screen(still = true) { Composer(link) } }
         openPollTab()
@@ -275,7 +378,7 @@ class ComposerPanelWholeTabComposeTest {
                             Column { BasicTextField(typed, { typed = it }, Modifier.testTag("kernel-field")) }
                         },
                         isWhole = size.detent == ComposerPanelDetent.WHOLE,
-                        handle = { title -> ComposerPanelHandle(size, title, onClose = {}) },
+                        handle = { _, title -> ComposerPanelHandle(size, title, onClose = {}) },
                     )
                 }) { Text("barre") }
             }

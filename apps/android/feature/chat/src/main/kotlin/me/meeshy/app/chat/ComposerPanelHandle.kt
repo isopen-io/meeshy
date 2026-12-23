@@ -39,6 +39,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.launch
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.composer.ComposerPanelDetent
@@ -54,7 +56,8 @@ internal fun composerPanelSpring(): AnimationSpec<Float>? =
 
 /**
  * La poignée du panneau d'ajout (#26142, iOS `ComposerPanelGrabHandle`) : l'onglet OUVERT suit le doigt et se pose sur une
- * hauteur ; tout en bas, le panneau se referme. Elle ne change jamais d'onglet et n'ouvre aucun sélecteur. TalkBack, qui
+ * hauteur ; tout en bas, le panneau se referme. Elle ne change jamais d'onglet. [onOpenLibrary], servi à la Galerie seule :
+ * la montée vers le cran le plus haut ouvre la photothèque du système, qui prolonge le geste. TalkBack, qui
  * ne peut pas glisser, reçoit « Agrandir » et « Réduire » avec le nom de l'onglet ([tabTitle]), que la poignée affiche quand
  * il prend toute la fenêtre. La cible tactile fait au moins 48 dp.
  */
@@ -64,6 +67,7 @@ internal fun ComposerPanelHandle(
     tabTitle: String,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenLibrary: (() -> Unit)? = null,
 ) {
     val haptics = rememberMeeshyHaptics()
     val density = LocalDensity.current.density
@@ -71,6 +75,8 @@ internal fun ComposerPanelHandle(
     val springNow by rememberUpdatedState(spring)
     val scope = rememberCoroutineScope()
     val close by rememberUpdatedState(onClose)
+    val library by rememberUpdatedState(onOpenLibrary)
+    ComposerPanelLibraryFold(size)
     val label = stringResource(R.string.composer_panel_handle_label)
     val growLabel = stringResource(R.string.composer_panel_handle_grow, tabTitle)
     val shrinkLabel = stringResource(R.string.composer_panel_handle_shrink, tabTitle)
@@ -78,8 +84,11 @@ internal fun ComposerPanelHandle(
     val detent = size.detent
     val sizeLabel = stringResource(detent.labelRes())
     val served = size.detents
+    val above = served?.step(detent, up = true) ?: detent
+    val climbsToLibrary = onOpenLibrary != null && served?.reachesTop(detent, above) == true
+    val libraryLabel = stringResource(R.string.composer_panel_handle_open_library)
     fun stepTo(up: Boolean): Boolean {
-        scope.launch { size.step(up, spring) }
+        scope.launch { size.step(up, spring, library) }
         return true
     }
     Column(
@@ -90,8 +99,8 @@ internal fun ComposerPanelHandle(
                 contentDescription = label
                 stateDescription = "$tabTitle, $sizeLabel"
                 customActions = listOfNotNull(
-                    CustomAccessibilityAction(growLabel) { stepTo(up = true) }
-                        .takeIf { served != null && served.step(detent, up = true) != detent },
+                    CustomAccessibilityAction(if (climbsToLibrary) libraryLabel else growLabel) { stepTo(up = true) }
+                        .takeIf { above != detent },
                     CustomAccessibilityAction(shrinkLabel) { stepTo(up = false) }
                         .takeIf { served != null && served.step(detent, up = false) != detent },
                     CustomAccessibilityAction(closeLabel) { close(); true },
@@ -102,7 +111,7 @@ internal fun ComposerPanelHandle(
                 onDrag = { delta -> size.drag(delta / density) },
                 onRelease = { velocity ->
                     scope.launch {
-                        if (size.release(velocity / density, springNow, onDetentChange = haptics::light)) {
+                        if (size.release(velocity / density, springNow, library, onDetentChange = haptics::light)) {
                             haptics.light()
                             close()
                         }
@@ -129,6 +138,16 @@ internal fun ComposerPanelHandle(
             )
         }
     }
+}
+
+/**
+ * L'écran passe derrière la photothèque : l'onglet entier s'y replie. Si elle ne l'a jamais caché tout à fait, il redescend
+ * au retour.
+ */
+@Composable
+private fun ComposerPanelLibraryFold(size: ComposerPanelSizeState) {
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { size.foldUnderLibrary() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { size.foldUnderLibrary() }
 }
 
 /**

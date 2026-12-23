@@ -88,6 +88,9 @@ data class ComposerPanelDetents(
         return offered[(if (up) index + 1 else index - 1).coerceIn(offered.indices)]
     }
 
+    /** Seule la MONTÉE vers le cran le plus haut : déjà en haut, ou en redescendant, rien n'est atteint. */
+    fun reachesTop(from: ComposerPanelDetent, to: ComposerPanelDetent): Boolean = to > from && to == offered.last()
+
     private fun nearest(target: Float): ComposerPanelDetent = offered.minBy { abs(height(it) - target) }
 
     companion object {

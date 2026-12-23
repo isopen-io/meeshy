@@ -83,6 +83,17 @@ class ComposerPanelDetentsTest {
     }
 
     @Test
+    fun `le cran le plus haut n'est atteint qu'en montant`() {
+        assertThat(bar().reachesTop(LARGE, WHOLE)).isTrue()
+        assertThat(bar().reachesTop(MEDIUM, WHOLE)).isTrue()
+        assertThat(bar().reachesTop(WHOLE, WHOLE)).isFalse()
+        assertThat(bar().reachesTop(WHOLE, LARGE)).isFalse()
+        assertThat(bar().reachesTop(MEDIUM, LARGE)).isFalse()
+        assertThat(bar(whole = false).reachesTop(MEDIUM, LARGE)).isTrue()
+        assertThat(bar(host = 400f, top = 0f, resting = 220f).reachesTop(COMPACT, COMPACT)).isFalse()
+    }
+
+    @Test
     fun `le cran voisin s'arrête aux bouts de l'échelle`() {
         assertThat(bar().step(LARGE, up = true)).isEqualTo(WHOLE)
         assertThat(bar().step(WHOLE, up = true)).isEqualTo(WHOLE)

@@ -193,6 +193,13 @@ public object ComposerDrawerTabs {
         else -> null
     }
 
+    /**
+     * Tout en haut, la Galerie passe le relais à la photothèque du système (décision porteur, #26142, iOS
+     * `ComposerGrownTab`) ; les autres onglets grandissent, et la Galerie aussi quand l'hôte n'a pas de photothèque.
+     */
+    public fun opensLibraryAtTop(tab: ComposerDrawerTab?, offer: ComposerAttachmentOffer): Boolean =
+        tab == ComposerDrawerTab.Gallery && galleryDoor(offer) == AttachmentTileKind.Photo
+
     private fun isServed(tab: ComposerDrawerTab, offer: ComposerAttachmentOffer): Boolean = when (tab) {
         ComposerDrawerTab.Recents -> offer.recentMediaStrip
         ComposerDrawerTab.Gallery -> offer.photoLibrary || offer.recentMediaStrip || offer.camera

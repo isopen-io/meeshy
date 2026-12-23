@@ -64,7 +64,7 @@ import me.meeshy.ui.theme.hexColor
  * [ComposerDrawerTabs], l'offre de [ComposerAttachmentOffer], la loi de K56.
  *
  * [isWhole] : l'onglet ouvert prend toute la fenêtre (#26142) — ni rangée d'onglets, ni puce de la Galerie ; aucune page
- * n'est refaite. [handle] reçoit le nom de l'onglet ouvert, celui que la poignée agrandit.
+ * n'est refaite. [handle] reçoit l'onglet ouvert et son nom, celui que la poignée agrandit.
  *
  * Le tiroir du studio (#23034) garde la grille des tuiles ([ComposerAttachmentTileGrid]) jusqu'au lot qui le porte sur K56.
  */
@@ -79,7 +79,7 @@ public fun ComposerAttachmentTray(
     emoji: (@Composable () -> Unit)? = null,
     kernel: (@Composable () -> Unit)? = null,
     isWhole: Boolean = false,
-    handle: (@Composable (tabTitle: String) -> Unit)? = null,
+    handle: (@Composable (tab: ComposerDrawerTab, tabTitle: String) -> Unit)? = null,
 ) {
     if (tabs.isEmpty()) return
     var remembered by rememberSaveable { mutableStateOf<ComposerDrawerTab?>(null) }
@@ -117,7 +117,7 @@ public fun ComposerAttachmentTray(
         tint = tint,
         filters = if (isWhole) filters - ComposerDrawerTab.Gallery else filters,
         onSelectionChange = { remembered = it },
-        header = handle?.let { grip -> { grip(shownTitle) } },
+        header = handle?.let { grip -> { shown?.let { grip(it, shownTitle) } } },
     ) { tab ->
         when (tab) {
             ComposerDrawerTab.Recents -> recentMedia?.invoke()
