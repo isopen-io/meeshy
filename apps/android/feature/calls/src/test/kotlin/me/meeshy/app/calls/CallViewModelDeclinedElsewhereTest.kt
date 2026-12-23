@@ -1,0 +1,188 @@
+package me.meeshy.app.calls
+
+import com.google.common.truth.Truth.assertThat
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import me.meeshy.sdk.call.RingIceServers
+import me.meeshy.sdk.model.call.CallCue
+import me.meeshy.sdk.model.call.CallEndReason
+import me.meeshy.sdk.model.call.CallEndedSignal
+import me.meeshy.sdk.model.call.CallEvent
+import me.meeshy.sdk.model.call.CallInitiateAck
+import me.meeshy.sdk.model.call.CallInitiateResult
+import me.meeshy.sdk.model.call.CallJoinResult
+import me.meeshy.sdk.model.call.CallQualitySample
+import me.meeshy.sdk.model.call.CallSound
+import me.meeshy.sdk.model.call.SocketIceServer
+import me.meeshy.sdk.model.call.TelecomConnectionUpdate
+import me.meeshy.sdk.model.call.WaitingCall
+import me.meeshy.sdk.session.SessionRepository
+import me.meeshy.sdk.socket.AppStatePresenceReporter
+import me.meeshy.sdk.socket.CallSignalManager
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+
+/**
+ * #25581 — un autre appareil du compte a refusé l'appel (push `call_cancel`, `reason=declined_elsewhere`) : la sonnerie
+ * tenue ici s'éteint en refus, jamais en manqué, et rien ne part sur le réseau.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class CallViewModelDeclinedElsewhereTest {
+
+    private val dispatcher = UnconfinedTestDispatcher()
+    private val signalManager: CallSignalManager = mockk(relaxed = true)
+    private val coordinator: WebRtcCallCoordinator = mockk(relaxed = true)
+    private val sessionRepository: SessionRepository = mockk(relaxed = true)
+    private val timer = ManualTurnTimer()
+    private val ringIce = RingIceServers()
+    private val events = MutableSharedFlow<CallEvent>(extraBufferCapacity = 16)
+    private val endedCalls = MutableSharedFlow<CallEndedSignal>(extraBufferCapacity = 16)
+    private val incomingOffers = MutableSharedFlow<WaitingCall>(extraBufferCapacity = 16)
+    private val ringAcks = ArrayDeque<CompletableDeferred<CallJoinResult>>()
+    private val answerAcks = ArrayDeque<CompletableDeferred<CallJoinResult>>()
+    private val appStatePresence: AppStatePresenceReporter = mockk {
+        every { foreground } returns MutableStateFlow<Boolean?>(null)
+    }
+    private val silentTimer = object : CallWaitingTimer, CallQualityResetTimer, CallReconnectBudget, CallConnectingWatchdog {
+        override fun countdown(): Flow<Unit> = emptyFlow()
+    }
+    private val clock = object : CallClock {
+        override fun nowMs(): Long = 0L
+    }
+    private val tones = object : CallToneController {
+        override fun setLoop(sound: CallSound) = Unit
+        override fun playCue(cue: CallCue) = Unit
+        override fun release() = Unit
+    }
+    private val ringRelay = listOf(SocketIceServer(urls = listOf("turn:ring"), username = "u", credential = "p"))
+    private val ackRelay = listOf(SocketIceServer(urls = listOf("turn:ack"), username = "u2", credential = "p2"))
+    private val incoming = CallConfig(
+        peerId = "ada", peerName = "Ada", isVideo = true, isOutgoing = false, conversationId = "conv-1", callId = "in-1",
+    )
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(dispatcher)
+        every { signalManager.events } returns events
+        every { signalManager.incomingOffers } returns incomingOffers
+        every { signalManager.endedCalls } returns endedCalls
+        every { signalManager.iceServersRefreshed } returns MutableSharedFlow()
+        every { signalManager.callErrors } returns MutableSharedFlow<me.meeshy.sdk.model.call.CallErrorSignal>()
+        every { signalManager.qualityAlerts } returns MutableSharedFlow()
+        every { signalManager.screenCaptureAlerts } returns MutableSharedFlow()
+        every { signalManager.translatedSegments } returns MutableSharedFlow()
+        every { signalManager.mediaToggles } returns MutableSharedFlow()
+        every { signalManager.participantArrivals } returns MutableSharedFlow()
+        every { signalManager.participantLeft } returns MutableSharedFlow()
+        every { signalManager.socketConnected } returns MutableStateFlow(true)
+        every { signalManager.isSocketConnected } returns true
+        every { sessionRepository.currentUser } returns MutableStateFlow(mockk { every { id } returns "me" })
+        every { coordinator.warmIncoming(any(), any(), any(), any(), any()) } returns true
+        every { coordinator.hasWarmPair(any()) } returns true
+        coEvery { signalManager.emitRingJoinAwaitingAck(any()) } coAnswers {
+            CompletableDeferred<CallJoinResult>().also(ringAcks::addLast).await()
+        }
+        coEvery { signalManager.emitJoinAwaitingAck(any()) } coAnswers {
+            CompletableDeferred<CallJoinResult>().also(answerAcks::addLast).await()
+        }
+        coEvery { signalManager.emitInitiate(any(), any()) } returns
+            CallInitiateResult.Success(CallInitiateAck(callId = "out-1"))
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private fun vm() = CallViewModel(
+        signalManager, coordinator, sessionRepository,
+        object : CallSecondsTicker { override val seconds: Flow<Unit> = emptyFlow() },
+        tones,
+        object : TelecomCallReporter {
+            override fun report(update: TelecomConnectionUpdate) = Unit
+            override fun release() = Unit
+        },
+        object : CallQualitySampler { override val samples: Flow<CallQualitySample> = emptyFlow() },
+        appStatePresence,
+        CallPeerIndicatorsController(signalManager, silentTimer, object : ScreenRecordingDetector {
+            override val states: Flow<Boolean> = emptyFlow()
+        }),
+        CallWaitingController(signalManager, silentTimer, mockk(relaxed = true)),
+        CallWatchdogsController(signalManager, object : CallHeartbeatTicker { override val beats: Flow<Unit> = emptyFlow() }, silentTimer, silentTimer),
+        CallAnalyticsController(signalManager, clock, InMemoryCallQualitySummaryStore(), silentAnalyticsSnapshots),
+        CallExtensionPoints(
+            controllers = CallFeatureControllerRegistry(emptySet()),
+            overlays = CallOverlayRegistry(emptySet()),
+            actions = CallActionDispatcher(emptyMap()),
+            toasts = CallToastBus(clock),
+            videoHealth = NoopCallVideoHealth(),
+        ),
+        mockk(relaxed = true),
+        CallPeerVisualSource { emptyFlow() },
+        recordingCallPreview(),
+        CallTurnCredentialsController(signalManager, timer),
+        testGroupTitleWording,
+        CallEndReconciler(signalManager),
+        CallTeardownController(emptySet()),
+        ringIceServers = ringIce,
+        ringWarmup = CallRingWarmupController(signalManager, ringIce),
+    )
+
+    private fun declinedElsewhere(id: String) = CallEndedSignal(id, CallEvent.Reject, declinedElsewhere = true)
+
+    private fun verifyNothingOnTheWire() {
+        verify(exactly = 0) { signalManager.emitEnd(any(), any()) }
+        verify(exactly = 0) { signalManager.emitEndAcked(any(), any(), any()) }
+        verify(exactly = 0) { signalManager.emitLeave(any()) }
+        verify(exactly = 0) { signalManager.emitAnalytics(any(), any()) }
+    }
+
+    @Test
+    fun `an incoming ring declined elsewhere ends as rejected, never missed, and says nothing`() = runTest {
+        val vm = vm().also { it.start(incoming) }
+
+        endedCalls.emit(declinedElsewhere("in-1"))
+
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.ENDED)
+        assertThat(vm.state.value.endReason).isEqualTo(CallEndReason.Rejected)
+        verifyNothingOnTheWire()
+    }
+
+    @Test
+    fun `a call already answered here is not taken back by a decline made elsewhere`() = runTest {
+        val vm = vm().also { it.start(incoming) }
+        vm.accept()
+
+        endedCalls.emit(declinedElsewhere("in-1"))
+
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.CONNECTING)
+    }
+
+    @Test
+    fun `a decline made elsewhere retires the waiting banner without ending it`() = runTest {
+        val vm = vm().also { it.start(incoming) }
+        incomingOffers.emit(
+            WaitingCall(callId = "call-77", callerId = "bob", callerName = "Bob", isVideo = false, conversationId = "conv-2"),
+        )
+
+        endedCalls.emit(declinedElsewhere("call-77"))
+
+        assertThat(vm.state.value.waitingBanner).isNull()
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.INCOMING)
+        verifyNothingOnTheWire()
+    }
+}

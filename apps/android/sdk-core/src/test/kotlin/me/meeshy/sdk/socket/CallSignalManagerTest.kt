@@ -264,6 +264,27 @@ class CallSignalManagerTest {
     }
 
     @Test
+    fun `a decline made elsewhere is published on endedCalls as a rejection`() = runTest {
+        val (managerAndSocket, _) = managerWithHandlers()
+        managerAndSocket.first.endedCalls.test {
+            managerAndSocket.first.noteDeclinedElsewhere("c1")
+            assertThat(awaitItem()).isEqualTo(CallEndedSignal("c1", CallEvent.Reject, declinedElsewhere = true))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `a call declined elsewhere is not offered again`() = runTest {
+        val (managerAndSocket, handlers) = managerWithHandlers()
+        managerAndSocket.first.noteDeclinedElsewhere("c1")
+        managerAndSocket.first.incomingOffers.test {
+            deliver(handlers, "call:initiated", """{"callId":"c1","type":"video","initiator":{"userId":"u1"}}""")
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `a malformed initiated frame missing callId is ignored`() = runTest {
         val (managerAndSocket, handlers) = managerWithHandlers()
         managerAndSocket.first.events.test {

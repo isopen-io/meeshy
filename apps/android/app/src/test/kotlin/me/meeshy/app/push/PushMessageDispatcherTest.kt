@@ -31,6 +31,7 @@ class PushMessageDispatcherTest {
             firstArg<Map<String, String>>()["type"] == NotificationRevocationParser.TYPE
         } }
         val messagePresenter: MessageNotificationPresenter = mockk(relaxed = true)
+        val callSignals: me.meeshy.sdk.socket.CallSignalManager = mockk(relaxed = true)
         val ringer = RecordingRinger()
         val waker = RecordingWaker()
         val ringIceServers = me.meeshy.sdk.call.RingIceServers()
@@ -67,6 +68,7 @@ class PushMessageDispatcherTest {
             callAvailabilityHandler = me.meeshy.app.callavailability.CallAvailabilityPushHandler({ callAvailabilityCleared += it }, {}) { false },
             messagePresenter = messagePresenter,
             freshness = freshness,
+            callSignals = callSignals,
             observers = observers,
             savedAccounts = InMemorySavedAccountsStore(saved),
             ringIceServers = ringIceServers,
@@ -260,6 +262,28 @@ class PushMessageDispatcherTest {
 
         verify(exactly = 1) { fixture.callPresenter.cancel(match<CallStopPush> { it.callId == "call-1" }) }
         verify(exactly = 0) { fixture.messagePresenter.present(any()) }
+    }
+
+    @Test
+    fun `un refus donne ailleurs coupe la sonnerie, le dit a l'appel et ne fait aucune banniere`() {
+        val fixture = Fixture()
+
+        fixture.dispatcher.dispatch(push("type" to "call_cancel", "callId" to "call-1", "reason" to "declined_elsewhere"), nowMillis = 100)
+
+        verify(exactly = 1) { fixture.callPresenter.cancel(match<CallStopPush> { it.callId == "call-1" }) }
+        verify(exactly = 1) { fixture.callSignals.noteDeclinedElsewhere("call-1") }
+        verify(exactly = 0) { fixture.messagePresenter.present(any()) }
+        verify(exactly = 0) { fixture.callPresenter.show(any()) }
+    }
+
+    @Test
+    fun `un call_cancel sans raison ne fait que couper la sonnerie`() {
+        val fixture = Fixture()
+
+        fixture.dispatcher.dispatch(push("type" to "call_cancel", "callId" to "call-1"), nowMillis = 100)
+
+        verify(exactly = 1) { fixture.callPresenter.cancel(any()) }
+        verify(exactly = 0) { fixture.callSignals.noteDeclinedElsewhere(any()) }
     }
 
     @Test
