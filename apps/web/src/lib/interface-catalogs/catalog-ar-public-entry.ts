@@ -11,6 +11,8 @@ const arPublicEntry = {
   'login.offline': 'غير متصل — لا يمكن تسجيل الدخول حاليًا.',
   'login.title': 'تسجيل الدخول',
   'login.error.offline': 'لا يوجد اتصال. تحقّق من شبكتك وأعد المحاولة.',
+  'login.error.locked': 'هذا الحساب مقفل مؤقتًا. تواصل مع الدعم.',
+  'login.error.passwordNotSet': 'لا توجد كلمة مرور لهذا الحساب بعد. أدخل بريدك الإلكتروني لتلقي رابط تسجيل الدخول.',
   'login.error.rateLimited': 'محاولات تسجيل دخول كثيرة جدًا. أعد المحاولة بعد بضع دقائق.',
   'login.error.invalidCredentials': 'بيانات اعتماد غير صالحة.',
   'login.error.generic': 'فشل تسجيل الدخول — أعد المحاولة بعد لحظة. ({code})',

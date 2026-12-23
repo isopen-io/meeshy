@@ -226,31 +226,34 @@ describe('placeSignupFailure — les textes suivent la langue d’interface (102
   });
 });
 
-describe('placeLoginFailure — trois textes DISTINCTS, jamais vides, aucun ne confirme un compte', () => {
+describe('placeLoginFailure — cinq textes DISTINCTS, jamais vides', () => {
   const invalid = placeLoginFailure(failure({ status: 401, code: 'INVALID_CREDENTIALS', error: 'Identifiants invalides' }), 'fr');
   const locked = placeLoginFailure(failure({ status: 423, code: 'USER_LOCKED', error: 'User Locked Error' }), 'fr');
+  const passwordNotSet = placeLoginFailure(failure({ status: 401, code: 'PASSWORD_NOT_SET', error: 'Password Not Set Error' }), 'fr');
   const throttled = placeLoginFailure(failure({ status: 429, error: 'RATE_LIMIT_EXCEEDED' }), 'fr');
   const offline = placeLoginFailure(failure({ status: 0, error: 'Failed to fetch' }), 'fr');
 
   test('aucun message n’est vide', () => {
-    for (const m of [invalid.message, locked.message, throttled.message, offline.message]) {
+    for (const m of [invalid.message, locked.message, passwordNotSet.message, throttled.message, offline.message]) {
       expect(m.length).toBeGreaterThan(0);
     }
   });
 
-  test('un compte verrouillé se dit comme un excès de tentatives : trois messages distincts', () => {
-    expect(locked.message).toBe(throttled.message);
-    const set = new Set([invalid.message, throttled.message, offline.message]);
-    expect(set.size).toBe(3);
+  test('un compte verrouillé ou sans mot de passe a son propre texte, distinct de l’excès de tentatives : cinq messages distincts (#25972, #25369)', () => {
+    expect(locked.message).not.toBe(throttled.message);
+    expect(passwordNotSet.message).not.toBe(invalid.message);
+    const set = new Set([invalid.message, locked.message, passwordNotSet.message, throttled.message, offline.message]);
+    expect(set.size).toBe(5);
   });
 
   test('aucun ne reproduit le texte technique brut du serveur', () => {
     expect(locked.message).not.toContain('User Locked Error');
+    expect(passwordNotSet.message).not.toContain('Password Not Set Error');
     expect(throttled.message).not.toContain('RATE_LIMIT_EXCEEDED');
   });
 });
 
-describe('placeLoginFailure — aucun refus ne révèle qu’un compte existe', () => {
+describe('placeLoginFailure — 401 et 429 restent neutres, 423 et le compte sans mot de passe aident (#25972, décision #25369)', () => {
   const languages = ['fr', 'en', 'es', 'de', 'it', 'pt', 'ar'] as const;
   const accountWords = /compte|account|cuenta|konto|conta|حساب/i;
 
@@ -259,15 +262,30 @@ describe('placeLoginFailure — aucun refus ne révèle qu’un compte existe', 
   });
 
   for (const language of languages) {
-    test(`« ${language} » : 401, 423 et 429 ne nomment aucun compte`, () => {
+    test(`« ${language} » : 401 et 429 ne nomment aucun compte`, () => {
       const statuses = [
         failure({ status: 401, code: 'INVALID_CREDENTIALS', error: 'x' }),
-        failure({ status: 423, code: 'USER_LOCKED', error: 'User Locked Error' }),
+        failure({ status: 401, error: 'x' }),
         failure({ status: 429, error: 'RATE_LIMIT_EXCEEDED' }),
       ];
       for (const f of statuses) {
         expect(placeLoginFailure(f, language).message).not.toMatch(accountWords);
       }
+    });
+
+    test(`« ${language} » : 423 dit que le compte est verrouillé, avec le texte d’iOS`, () => {
+      const viaStatus = placeLoginFailure(failure({ status: 423, error: 'User Locked Error' }), language).message;
+      const viaCode = placeLoginFailure(failure({ status: 400, code: 'USER_LOCKED', error: 'x' }), language).message;
+      expect(viaStatus).toBe(translate(language, 'login.error.locked'));
+      expect(viaCode).toBe(viaStatus);
+      expect(viaStatus).toMatch(accountWords);
+      expect(viaStatus).not.toBe(translate(language, 'login.error.rateLimited'));
+    });
+
+    test(`« ${language} » : un compte sans mot de passe est dirigé vers le lien par e-mail (#6424)`, () => {
+      const message = placeLoginFailure(failure({ status: 401, code: 'PASSWORD_NOT_SET', error: 'x' }), language).message;
+      expect(message).toBe(translate(language, 'login.error.passwordNotSet'));
+      expect(message).not.toBe(translate(language, 'login.error.invalidCredentials'));
     });
 
     test(`« ${language} » : un numéro déjà pris ne nomme aucun compte`, () => {
@@ -288,6 +306,7 @@ describe('placeLoginFailure — les textes suivent la langue d’interface (101w
   const cases: ReadonlyArray<{ readonly label: string; readonly failure: ApiFailure }> = [
     { label: 'identifiants', failure: failure({ status: 401, code: 'INVALID_CREDENTIALS', error: 'x' }) },
     { label: 'verrouillé', failure: failure({ status: 423, code: 'USER_LOCKED', error: 'User Locked Error' }) },
+    { label: 'sans mot de passe', failure: failure({ status: 401, code: 'PASSWORD_NOT_SET', error: 'x' }) },
     { label: 'débit', failure: failure({ status: 429, error: 'RATE_LIMIT_EXCEEDED' }) },
     { label: 'hors ligne', failure: failure({ status: 0, error: 'Failed to fetch' }) },
     { label: 'générique', failure: failure({ status: 500, code: 'OOPS', error: 'boom' }) },

@@ -374,11 +374,12 @@ const imagerHandlersOf = (hosts: CardHosts, model: FeedCardModel): { readonly on
   hosts.menu !== undefined && publicationImageable(model) ? { onImager: () => void imagerReel(model), onImagerQuick: () => void imagerReel(model, { quick: true }) } : {};
 
 /** LE « ⋯ » D'UNE CARTE (#7533) — la MÊME pose pour les deux natures, seul le
- * fond change (`tone`). `null` sans hôte de menu. */
+ * fond change (`tone`). `null` sans hôte de menu. La baguette de la rangée
+ * retire « Imager » du ⋯ (#21864). */
 function CardMenu({ model, isDetail, tone, hosts }: { readonly model: FeedCardModel; readonly isDetail: boolean; readonly tone: 'card' | 'overlay'; readonly hosts: CardHosts }) {
   if (hosts.menu === undefined) return null;
   return (
-    <ModelPostMenu model={model} isDetail={isDetail} tone={tone} menu={hosts.menu} onShare={hosts.onShare} onGesture={hosts.onGesture} />
+    <ModelPostMenu model={model} isDetail={isDetail} tone={tone} menu={hosts.menu} onShare={hosts.onShare} onGesture={hosts.onGesture} imagerInRail={imagerHandlersOf(hosts, model).onImager !== undefined} />
   );
 }
 
