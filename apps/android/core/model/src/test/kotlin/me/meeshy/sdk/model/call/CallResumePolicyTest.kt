@@ -120,4 +120,13 @@ class CallResumePolicyTest {
         assertThat(CallResumePolicy.yieldsToAnotherDevice(CallState.Reconnecting(attempt = 1))).isFalse()
         assertThat(CallResumePolicy.yieldsToAnotherDevice(CallState.Idle)).isFalse()
     }
+
+    @Test
+    fun `un rejet recu pendant une sonnerie entrante est le refus d'un autre appareil du compte (#26188)`() {
+        assertThat(CallResumePolicy.isDeclineFromMyAccount(CallEvent.RemoteReject, CallState.Ringing(isOutgoing = false))).isTrue()
+        assertThat(CallResumePolicy.isDeclineFromMyAccount(CallEvent.RemoteReject, CallState.Ringing(isOutgoing = true))).isFalse()
+        assertThat(CallResumePolicy.isDeclineFromMyAccount(CallEvent.RemoteReject, CallState.Connecting)).isFalse()
+        assertThat(CallResumePolicy.isDeclineFromMyAccount(CallEvent.RemoteReject, CallState.Connected)).isFalse()
+        assertThat(CallResumePolicy.isDeclineFromMyAccount(CallEvent.RemoteHangUp, CallState.Ringing(isOutgoing = false))).isFalse()
+    }
 }
