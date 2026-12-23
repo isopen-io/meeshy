@@ -402,6 +402,7 @@ export function CallBubble({ call, away = false, held = false }: { readonly call
       if (move === 'stow') return toPill(origin.top + size.height / 2, placement.edge);
       if (pill === null) return;
       if (move === 'leave') return toVignette(pill);
+      setMorphFrom(current());
       return setPill(pillCentre(pill + (move === 'up' ? -PILL_STEP : PILL_STEP) * viewport.height));
     }
     if (onEdge) return;

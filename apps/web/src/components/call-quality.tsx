@@ -1,8 +1,8 @@
-import type { ConnectionQualityLevel } from '@meeshy/shared/types/video-call';
 import { lazy, Suspense, useState } from 'react';
 
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { CALL_SCREEN_GLYPHS } from '@/components/glyphs-call-screen';
+import { CallSignalGlyph } from '@/components/call-signal-glyph';
 import type { CallHeaderCapsule } from '@/lib/calls/call-header';
 import type { CallMember, CallQuality } from '@/lib/calls/call-store';
 import { useGlassToneRef } from '@/lib/calls/use-pill-motion';
@@ -23,27 +23,12 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 
 const CallQualityDetail = lazy(() => import('./call-quality-detail').then((module) => ({ default: module.CallQualityDetail })));
 
-const TONE: Readonly<Record<ConnectionQualityLevel, string>> = { excellent: 'var(--ios-success)', good: 'var(--ios-success)', fair: 'var(--ios-warning)', poor: 'var(--ios-error)' };
-const LIT: Readonly<Record<ConnectionQualityLevel, number>> = { excellent: 4, good: 3, fair: 2, poor: 1 };
-
 /** Le « · » entre le nom, le nombre et la durée (iOS `chipSeparator`, Android `MetaSeparator`) : dessiné, jamais lu — le nom accessible le porte déjà. */
 function Separator() {
   return (
     <span className="shrink-0 opacity-70" aria-hidden="true" data-call-chip-sep="">
       ·
     </span>
-  );
-}
-
-function SignalBars({ level }: { readonly level: ConnectionQualityLevel }) {
-  return (
-    <svg width="22" height="18" viewBox="0 0 22 18" aria-hidden="true" data-call-signal="">
-      {[0, 1, 2, 3].map((index) => {
-        const lit = index < LIT[level];
-        const height = 5 + index * 4;
-        return <rect key={index} x={index * 6} y={18 - height} width="4" height={height} rx="1" fill={lit ? TONE[level] : 'var(--color-media-hairline)'} data-bar={lit ? 'on' : 'off'} />;
-      })}
-    </svg>
   );
 }
 
@@ -106,7 +91,7 @@ export function CallQualityChip({ capsule, clock, reconnecting, quality, languag
         </span>
       ) : null}
       {identity.flatMap((part, index) => (index === 0 ? [part] : [<Separator key={`sep-${part.key}`} />, part]))}
-      {capsule.network && quality !== null ? <SignalBars level={quality.level} /> : null}
+      {capsule.network && quality !== null ? <CallSignalGlyph signal={quality.level} /> : null}
     </>
   );
   if (quality === null) {

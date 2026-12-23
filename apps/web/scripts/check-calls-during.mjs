@@ -370,7 +370,7 @@ try {
       await rest();
       const pill = await formBox();
       check(pill.width === 104 && pill.height === 36 && pill.right === 0, `${label} : la pilule fait 104 × 36, collée au bord (${JSON.stringify(pill)})`);
-      const face = await page.$eval('[data-call-bubble]', (el) => ({ signal: el.querySelector('[data-call-edge-signal]') !== null, clock: el.querySelector('[data-call-edge-clock]')?.textContent ?? '', radius: getComputedStyle(el).borderTopRightRadius, inner: getComputedStyle(el).borderTopLeftRadius }));
+      const face = await page.$eval('[data-call-bubble]', (el) => ({ signal: el.querySelector('[data-call-signal]') !== null, clock: el.querySelector('[data-call-edge-clock]')?.textContent ?? '', radius: getComputedStyle(el).borderTopRightRadius, inner: getComputedStyle(el).borderTopLeftRadius }));
       check(face.signal && /^\d+:\d\d$/.test(face.clock) && face.radius === '0px' && face.inner === '18px', `${label} : le réseau et la durée, angle droit côté bord (${JSON.stringify(face)})`);
       check(await hitsItself(page, '[data-call-bubble-body]'), `${label} : la pilule reçoit le toucher`);
       await capture(page, `pilule-${slug}`);

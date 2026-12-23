@@ -105,7 +105,7 @@ describe('la vignette poussée contre un bord devient la pilule', () => {
     expect(form().style.width).toBe('104px');
     expect(form().style.height).toBe('36px');
     expect(host.querySelector('[data-call-edge-clock]')?.textContent).toBe('1:28');
-    expect(host.querySelector('[data-call-edge-signal]')?.getAttribute('data-call-edge-signal')).toBe('good');
+    expect(host.querySelector('[data-call-signal]')?.getAttribute('data-call-signal')).toBe('good');
     expect(cues).toEqual(['success']);
     const described = (body().getAttribute('aria-describedby') ?? '').split(' ').map((id) => host.ownerDocument.getElementById(id)?.textContent ?? '');
     expect(described.join(' ')).toContain('Connexion bonne, 1:28');
@@ -137,7 +137,7 @@ describe('la vignette poussée contre un bord devient la pilule', () => {
     const { host, render, drag } = mount();
     drag(80);
     render({ ...call, phase: { kind: 'reconnecting' } });
-    expect(host.querySelector('[data-call-edge-signal]')?.getAttribute('data-call-edge-signal')).toBe('lost');
+    expect(host.querySelector('[data-call-signal]')?.getAttribute('data-call-signal')).toBe('lost');
   });
 
   test('tirée hors du bord de 72, elle redevient la vignette ; glissée le long, elle reste', async () => {
@@ -177,6 +177,32 @@ describe('la vignette poussée contre un bord devient la pilule', () => {
     expect(form().style.width).toBe('104px');
     press('ArrowLeft');
     expect(form().getAttribute('data-call-edge-pill')).toBeNull();
+  });
+
+  test('au clavier, haut et bas la font GLISSER le long du bord, comme le doigt : elle ne saute pas', () => {
+    const { form, press } = mount();
+    press('ArrowRight');
+    const moves: Keyframe[][] = [];
+    form().animate = (keyframes) => {
+      moves.push(Array.isArray(keyframes) ? keyframes : []);
+      return new Animation();
+    };
+    press('ArrowDown');
+    expect(moves.length).toBe(1);
+  });
+
+  test('rangée au clavier, un seul toucher la rouvre', () => {
+    const original = callActions.expand;
+    const expands: number[] = [];
+    callActions.expand = () => void expands.push(1);
+    try {
+      const { body, press } = mount();
+      press('ArrowRight');
+      act(() => body().click());
+      expect(expands).toEqual([1]);
+    } finally {
+      callActions.expand = original;
+    }
   });
 
   test('rouverte puis réduite de nouveau, c’est la vignette', () => {
