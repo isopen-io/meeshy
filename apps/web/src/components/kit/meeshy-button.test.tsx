@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { installHapticsDriver } from '@/lib/view/haptics';
 import { kitMount, spokenText } from '@/test-support/kit-mount';
 
+import { MeeshyGlassScope } from './meeshy-glass-tone';
 import { MeeshyButton, MeeshyButtonPair, meeshyButtonHold, meeshyButtonRecipe, meeshyButtonStyle, type MeeshyButtonKind, type MeeshyButtonSize } from './meeshy-button';
 
 const { mount, render, act } = kitMount();
@@ -128,6 +129,12 @@ describe('MeeshyButton — la teinte', () => {
 });
 
 describe('MeeshyButton — le composant', () => {
+  test('dans une portée de thème, le verre nu porte l’encre du thème, jamais le blanc des médias (#25965)', () => {
+    const inkIn = (tone: 'theme' | 'deep') =>
+      button(mount(<MeeshyGlassScope tone={tone}><MeeshyButton kind="glass" title="Partager" onPress={() => {}} /></MeeshyGlassScope>)).style.getPropertyValue('--kit-button-ink');
+    expect([inkIn('theme'), inkIn('deep')]).toEqual(['var(--color-ios-ink)', 'var(--color-on-media)']);
+  });
+
   test('un nom accessible plus complet que le titre visible se donne sans réécrire le bouton', () => {
     const named = mount(<MeeshyButton title="Changer" accessibilityLabel="Changer l’acte Écrire pour 1 Meesh" />);
     expect(button(named).getAttribute('aria-label')).toBe('Changer l’acte Écrire pour 1 Meesh');

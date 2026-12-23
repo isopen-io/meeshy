@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
@@ -18,7 +19,11 @@ class CardImage(
     val layoutHeight: Double,
     val regions: List<CardRegion>,
     val truncated: Boolean,
+    val scene: CardScene? = null,
 )
+
+/** De quoi repeindre une carte déjà mise en page sans la remesurer : un cadrage la suit au doigt. */
+class CardScene(val layout: CardLayout, val input: CardInput, val fonts: CardRenderer.Fonts)
 
 /**
  * LA PEINTURE D'UNE CARTE — la moitié impure de la mise en page (miroir de `MessageCardRenderer`).
@@ -86,7 +91,7 @@ object CardRenderer {
         val fonts = Fonts()
         val layout = layout(input, fonts)
         val scale = targetWidth?.let { it / layout.width } ?: 1.0
-        return CardImage(draw(layout, input, scale, fonts, pictures), layout.width, layout.height, layout.regions, layout.truncated)
+        return CardImage(draw(layout, input, scale, fonts, pictures), layout.width, layout.height, layout.regions, layout.truncated, CardScene(layout, input, fonts))
     }
 
     /** La VIGNETTE d'un template : la même carte, peinte à [width] pixels, traits portés à une épaisseur lisible. */
@@ -128,6 +133,12 @@ object CardRenderer {
         canvas.translate(0f, -offset.toFloat())
         layout.opsBetween(offset, offset + window.height).forEach { painter.paint(canvas, it) }
         canvas.restore()
+    }
+
+    /** Quelques opérations hors d'une carte : le dessin d'une liaison sur sa tuile. */
+    internal fun paintOps(canvas: Canvas, ops: List<CardOp>, palette: CardPalette, fonts: Fonts) {
+        val painter = OpPainter(fonts, palette, emptyMap())
+        ops.forEach { painter.paint(canvas, it) }
     }
 
     private fun paintBackground(canvas: Canvas, layout: CardLayout, palette: CardPalette) {
@@ -179,8 +190,9 @@ object CardRenderer {
         fun paint(canvas: Canvas, op: CardOp) {
             when (op) {
                 is CardOp.Text -> paintText(canvas, op, fonts)
-                is CardOp.Bar -> roundRect(canvas, op.x, op.y, op.width, op.height, op.radius, op.color)
-                is CardOp.Panel -> roundRect(canvas, op.x, op.y, op.width, op.height, op.radius, op.color)
+                is CardOp.Bar -> roundRect(canvas, op.x, op.y, op.width, op.height, op.radius, null, op.color)
+                is CardOp.Panel -> roundRect(canvas, op.x, op.y, op.width, op.height, op.radius, op.corners, op.color)
+                is CardOp.Chain -> paintChain(canvas, op)
                 is CardOp.Dot -> canvas.drawCircle(
                     op.x.toFloat(), op.y.toFloat(), op.radius.toFloat(),
                     Paint(Paint.ANTI_ALIAS_FLAG).apply { color = op.color.toArgb() },
@@ -208,12 +220,37 @@ object CardRenderer {
         canvas.drawText(op.text, op.x.toFloat() + offset, op.y.toFloat(), paint)
     }
 
-    private fun roundRect(canvas: Canvas, x: Double, y: Double, w: Double, h: Double, radius: Double, color: CardColor) {
-        val r = minOf(radius, w / 2, h / 2).coerceAtLeast(0.0).toFloat()
-        canvas.drawRoundRect(
-            RectF(x.toFloat(), y.toFloat(), (x + w).toFloat(), (y + h).toFloat()), r, r,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color.toArgb() },
-        )
+    private fun roundRect(canvas: Canvas, x: Double, y: Double, w: Double, h: Double, radius: Double, corners: CardCorners?, color: CardColor) {
+        val frame = RectF(x.toFloat(), y.toFloat(), (x + w).toFloat(), (y + h).toFloat())
+        canvas.drawPath(roundedPath(frame, radius, corners), Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color.toArgb() })
+    }
+
+    /** Un cadre arrondi : un rayon pour tous ses coins, ou un par coin ; jamais plus que la moitié de son petit côté. */
+    internal fun roundedPath(frame: RectF, radius: Double, corners: CardCorners?): Path {
+        val most = (minOf(frame.width(), frame.height()) / 2).coerceAtLeast(0f)
+        val each = corners ?: CardCorners(radius, radius, radius, radius)
+        val radii = listOf(each.topLeft, each.topRight, each.bottomRight, each.bottomLeft)
+            .flatMap { value -> value.toFloat().coerceIn(0f, most).let { listOf(it, it) } }.toFloatArray()
+        return Path().apply { addRoundRect(frame, radii, Path.Direction.CW) }
+    }
+
+    /** Deux maillons, couchés en diagonale. */
+    private fun paintChain(canvas: Canvas, op: CardOp.Chain) {
+        val size = op.size.toFloat()
+        val width = size * 0.6f
+        val height = size * 0.36f
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = op.color.toArgb()
+            style = Paint.Style.STROKE
+            strokeWidth = size * 0.12f
+        }
+        canvas.save()
+        canvas.translate(op.x.toFloat(), op.y.toFloat())
+        canvas.rotate(-45f)
+        listOf(-size * 0.56f, size * 0.56f - width).forEach { x ->
+            canvas.drawRoundRect(RectF(x, -height / 2, x + width, height / 2), height / 2, height / 2, paint)
+        }
+        canvas.restore()
     }
 
     private fun paintSeparator(canvas: Canvas, op: CardOp.Separator) {

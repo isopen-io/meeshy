@@ -111,7 +111,7 @@ struct PendingAudioTile: View {
 /// La commande de lecture d'un vocal en attente (#7171) : l'atome de lecture
 /// du kit (#21831), le même que la bulle, posé sur la tuile en sœur du toucher
 /// qui édite. Second observateur du lecteur avec la tuile — il dit « lecture »
-/// ou « pause » pour CE vocal, et son anneau dit l'avancement depuis midi
+/// ou « pause » pour CE vocal, et son anneau dit l'avancement depuis six heures
 /// (#21526). Sans pourcentage : la tuile carrée de 56 pt n'a pas la place de
 /// l'écrire sous l'anneau, et toucher la tuile ouvre déjà l'éditeur.
 struct PendingAudioPlayControl: View {

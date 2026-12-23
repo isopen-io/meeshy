@@ -152,6 +152,10 @@ enum APIFailureVerdict {
         if let refusal = communityAdditionCeilingRefusal(statusCode: statusCode, data: data, message: message, decoder: decoder) {
             return .thrown(.rejected(refusal))
         }
+        if authKind == .credentials,
+           let refusal = credentialRefusal(statusCode: statusCode, data: data, message: message, decoder: decoder) {
+            return .thrown(.rejected(refusal))
+        }
         if rejectionPolicy == .structured, (400...499).contains(statusCode), ![401, 403, 429].contains(statusCode) {
             return .thrown(structuredRejection(statusCode: statusCode, data: data, message: message, decoder: decoder))
         }
@@ -201,6 +205,24 @@ enum APIFailureVerdict {
               let envelope = try? decoder.decode(APIRejectionEnvelope.self, from: data),
               envelope.code == CommunityAdditionBudget.tooManyCode else { return nil }
         return envelope.rejection(statusCode: 409, fallbackMessage: message ?? "Erreur inconnue")
+    }
+
+    /// #25978, #25979 — sur une route d'identification, le compte VERROUILLÉ
+    /// (423 `USER_LOCKED`, avec sa date de fin) et le compte SANS MOT DE PASSE
+    /// (401 `PASSWORD_NOT_SET`) gardent leur code : l'écran dit quand
+    /// réessayer, ou offre le lien de connexion, au lieu de la phrase brute de
+    /// la passerelle. Tout autre 401 reste « identifiants invalides ».
+    private static func credentialRefusal(
+        statusCode: Int, data: Data, message: String?, decoder: JSONDecoder
+    ) -> APIRejection? {
+        let envelope = try? decoder.decode(APIRejectionEnvelope.self, from: data)
+        let code = envelope?.code
+        guard statusCode == 423 || code == LoginRefusal.lockedCode || code == LoginRefusal.passwordNotSetCode else {
+            return nil
+        }
+        let fallback = message ?? "Connexion refusee"
+        return envelope?.rejection(statusCode: statusCode, fallbackMessage: fallback)
+            ?? APIRejection(statusCode: statusCode, code: LoginRefusal.lockedCode, message: fallback)
     }
 
     private static func structuredRejection(

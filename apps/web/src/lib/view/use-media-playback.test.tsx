@@ -55,6 +55,7 @@ afterEach(() => {
 
 type HarnessReport = {
   readonly kind: 'listened' | 'watched';
+  readonly attachmentId?: string;
   readonly durationMs?: number;
   readonly resume?: { readonly positionMs: number | null; readonly complete: boolean };
   readonly language?: string;
@@ -910,6 +911,25 @@ describe('useMediaPlayback — reprise au montage (#7225)', () => {
 });
 
 describe('useMediaPlayback — rapport au serveur, throttlé (#7225)', () => {
+  test('le lecteur garde son identité d’avant l’écho, le rapport nomme la pièce servie (#25951)', async () => {
+    const { deps, calls } = fakeReportDeps();
+    let playback!: MediaPlayback;
+    const el = mount({
+      onReady: (p) => (playback = p),
+      attachmentId: 'pending-1',
+      coordinator: createMediaCoordinator(),
+      report: { kind: 'watched', attachmentId: 'att-1', durationMs: 12_000, deps },
+    });
+    const media = mediaOf(el);
+    stubMedia(media);
+    await act(async () => playback.toggle());
+    setMediaTime(media, { currentTime: 3, duration: 12 });
+    await act(async () => playback.toggle());
+
+    expect(calls.map((call) => call.url).filter((url) => url.includes('att-1'))).toHaveLength(1);
+    expect(calls.some((call) => call.url.includes('pending-1'))).toBe(false);
+  });
+
   test('pause après lecture : un rapport « listened », position/durée/segment cohérents', async () => {
     const coordinator = createMediaCoordinator();
     const { deps, calls } = fakeReportDeps();

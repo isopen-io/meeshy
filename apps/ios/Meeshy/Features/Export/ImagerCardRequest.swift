@@ -28,7 +28,7 @@ enum ImagerCardRequest {
                      preferredLanguages: [String]? = nil,
                      service: StoryPhotoSaveService = .shared) -> MessageCardExportRequest? {
         let viewer = viewer ?? currentViewer
-        let lead = isComposed(post) ? MessageCardLead(id: "scene:\(post.id)") { await service.renderSceneFile(of: post) } : nil
+        let lead = isComposed(post) ? MessageCardLead(id: "scene:\(post.id)", posterURL: MessageCardLead.poster(of: post.media.first)) { await service.renderSceneFile(of: post) } : nil
         var painted = post
         if lead != nil { painted.media = [] }
         let audio = MessageCardExportMenu.servedAudioLanguages(
@@ -45,13 +45,13 @@ enum ImagerCardRequest {
 
     static func story(_ story: StoryItem, author: StoryExportAuthor?, accentColor: String, quick: Bool = false,
                       service: StoryPhotoSaveService = .shared) -> MessageCardExportRequest {
-        let lead = MessageCardLead(id: "story:\(story.id)") { await service.renderStoryWorkFile(of: story, author: author) }
+        let lead = MessageCardLead(id: "story:\(story.id)", posterURL: MessageCardLead.poster(of: story.media.first)) { await service.renderStoryWorkFile(of: story, author: author) }
         return work(lead: lead, authorName: author?.name, sentAt: story.createdAt, accentColor: accentColor, quick: quick)
     }
 
     static func scene(_ scene: GallerySceneItem, accentColor: String, quick: Bool = false,
                       service: StoryPhotoSaveService = .shared) -> MessageCardExportRequest {
-        let lead = MessageCardLead(id: scene.id) { await service.renderSceneFile(of: scene) }
+        let lead = MessageCardLead(id: scene.id, posterURL: scene.thumbnailURL) { await service.renderSceneFile(of: scene) }
         return work(lead: lead, authorName: scene.authorUsername, sentAt: scene.carrier.createdAt,
                     accentColor: accentColor, quick: quick)
     }

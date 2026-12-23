@@ -48,6 +48,15 @@ struct MessageCardMediaBlock {
     var mediaHeight: Double { transcript == nil ? height : audioTop + audioHeight }
 }
 
+/// La place où le bloc de médias se pose.
+struct MessageCardMediaSpace {
+    let columnWidth: Double
+    let canvasWidth: Double
+    let budget: Double
+    /// Ce que le bloc ne dépasse pas quand un lien partage la carte (#25964) — sans lien, infini.
+    let ceiling: Double
+}
+
 /// **OÙ VONT LES MÉDIAS** (#8692, #9235) — au-dessus ou au-dessous de la
 /// réponse, dans une colonne à sa gauche ou à sa droite, ou un visuel en fond ;
 /// et, à leur place, un seul, la grille ou une disposition de post. À l'échelle
@@ -63,6 +72,10 @@ struct MessageCardMediaPlan {
     let backdrop: MessageCardMedia?
 
     static let visualShare: Double = 0.42
+    /// La hauteur que des visuels gardent, même dans une carte serrée.
+    static let floor: Double = 160
+    /// Celle qu'ils gardent quand un son partage leur bloc avec un lien (#25964).
+    static let sharedFloor: Double = 96
     /// À côté de la réponse, la colonne ne s'ADDITIONNE pas au texte : elle peut monter plus haut.
     static let besideVisualShare: Double = 0.62
     static let gap: Double = 16
@@ -165,22 +178,24 @@ extension MessageCardLayoutEngine {
     /// Le plan des médias de la carte, à l'échelle `scale` et avec au plus
     /// `transcriptLines` lignes de transcription (0 : masquée) — le moteur
     /// règle les deux pour que la carte tienne (revue #8979).
-    func mediaPlan(columnWidth width: Double, canvasWidth: Double, budget: Double, scale: Double, transcriptLines: Int) -> MessageCardMediaPlan {
+    func mediaPlan(in space: MessageCardMediaSpace, scale: Double, transcriptLines: Int) -> MessageCardMediaPlan {
+        let width = space.columnWidth
         let disposition = input.disposition
         let painted = disposition.bodyVisuals(of: input.media)
         let heroID = disposition.heroVisual(of: input.media)?.id
         let total = input.media.filter { $0.kind.isVisual && $0.id != heroID }.count
         let audio = input.media.first { $0.kind == .audio }
-        let cap = max(160, budget * MessageCardMediaPlan.visualShare) * scale
+        let share = max(MessageCardMediaPlan.floor, space.budget * MessageCardMediaPlan.visualShare) * scale
+        let cap = min(share, visualCeiling(space.ceiling, visuals: painted, audio: audio, scale: scale))
         let placement = disposition.effectiveMediaLayout(hasVisuals: !painted.isEmpty)
         if placement.isBeside {
-            let cap = max(160, budget * MessageCardMediaPlan.besideVisualShare) * scale
+            let cap = max(MessageCardMediaPlan.floor, space.budget * MessageCardMediaPlan.besideVisualShare) * scale
             let side = MessageCardMediaPlan.besideWidth(textWidth: width, scale: scale)
             let slots = MessageCardMediaPlan.arranged(painted, total: total, arrangement: disposition.mediaArrangement, width: side, cap: cap, column: true)
             let block = mediaBlock(slots: slots, audio: audio, x: 0, width: side, columnWidth: side, scale: scale, transcriptLines: transcriptLines)
             return MessageCardMediaPlan(above: nil, below: nil, beside: block, besideIsLeft: placement == .left, backdrop: nil)
         }
-        let blockWidth = min(canvasWidth - 2 * MessageCardMediaPlan.bleed, (width * scale).rounded())
+        let blockWidth = min(space.canvasWidth - 2 * MessageCardMediaPlan.bleed, (width * scale).rounded())
         let offset = ((width - blockWidth) / 2).rounded()
         let block: ([MessageCardMediaSlot]) -> MessageCardMediaBlock? = { slots in
             mediaBlock(slots: slots, audio: audio, x: offset, width: blockWidth, columnWidth: width, scale: scale, transcriptLines: transcriptLines)
@@ -196,11 +211,24 @@ extension MessageCardLayoutEngine {
         )
     }
 
+    /// Ce qui reste aux visuels sous `ceiling`, une fois le son et la ligne du crédit servis.
+    private func visualCeiling(_ ceiling: Double, visuals: [MessageCardMedia], audio: MessageCardMedia?, scale: Double) -> Double {
+        guard ceiling.isFinite else { return ceiling }
+        let credit = creditText(of: visuals) == nil ? 0 : creditLine(scale) + MessageCardMediaPlan.gap
+        guard audio != nil else { return max(MessageCardMediaPlan.sharedFloor, ceiling - credit) }
+        let sound = MessageCardMediaPlan.audioHeight(input.disposition.audioStyle, timer: input.disposition.showsTimer) * scale
+        return max(MessageCardMediaPlan.sharedFloor, ceiling - credit - sound.rounded() - MessageCardMediaPlan.gap * 1.5)
+    }
+
+    private func creditLine(_ scale: Double) -> Double {
+        ((MessageCardMetrics.authorLine + MessageCardMetrics.authorGap) * scale).rounded()
+    }
+
     /// Les noms de qui a posté les visuels peints, dans leur ordre, sans redite.
-    private func creditText(of slots: [MessageCardMediaSlot]) -> String? {
+    private func creditText(of visuals: [MessageCardMedia]) -> String? {
         guard input.disposition.showsMediaAuthor else { return nil }
         var seen = Set<String>()
-        let names = slots.compactMap(\.media.credit).filter { seen.insert($0).inserted }
+        let names = visuals.compactMap(\.credit).filter { seen.insert($0).inserted }
         return names.isEmpty ? nil : names.joined(separator: " · ")
     }
 
@@ -209,8 +237,8 @@ extension MessageCardLayoutEngine {
         guard !slots.isEmpty || audio != nil else { return nil }
         let style = input.disposition.audioStyle
         let placement = input.disposition.authorPlacement
-        let creditLine = ((MessageCardMetrics.authorLine + MessageCardMetrics.authorGap) * scale).rounded()
-        let creditName = creditText(of: slots)
+        let creditLine = creditLine(scale)
+        let creditName = creditText(of: slots.map(\.media))
         let lead = creditName != nil && placement == .above ? creditLine : 0
         let placed = slots.map { $0.shifted(by: lead) }
         let pictures = placed.map { $0.y + $0.height }.max() ?? 0
@@ -355,12 +383,12 @@ extension MessageCardLayoutEngine {
     }
 
     /// Ce qui se peint SOUS le filigrane : le fond CHOISI s'il y en a un (#18672),
-    /// sinon le média du message posé en fond.
+    /// sinon le média du message posé en fond, sinon l'image d'un lien « en fond » (#25964).
     func paintedBackdrop(_ media: MessageCardMediaPlan, width: Double, height: Double) -> [MessageCardOp] {
         if let chosen = input.backdrop {
             return backdropOps(chosen.media, width: width, height: height, veilAlpha: chosen.veil)
         }
-        return media.backdrop.map { backdropOps($0, width: width, height: height) } ?? []
+        return (media.backdrop ?? input.webLink?.backdrop).map { backdropOps($0, width: width, height: height) } ?? []
     }
 
     /// Le visuel peint EN FOND, sous un voile de la couleur de la palette :

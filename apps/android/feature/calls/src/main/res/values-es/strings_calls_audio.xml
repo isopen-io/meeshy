@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="call_audio_sheet_title">Salida de audio</string>
-    <string name="call_audio_button">Salida</string>
     <string name="call_audio_earpiece">Auricular</string>
-    <string name="call_audio_speaker">Altavoz</string>
     <string name="call_audio_bluetooth">Bluetooth</string>
     <string name="call_audio_wired">Auriculares</string>
     <string name="call_audio_usb">Audio USB</string>

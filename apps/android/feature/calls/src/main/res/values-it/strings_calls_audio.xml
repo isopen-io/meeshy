@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_audio_earpiece">Auricolare</string>
+    <string name="call_audio_bluetooth">Bluetooth</string>
+    <string name="call_audio_wired">Cuffie</string>
+    <string name="call_audio_usb">Audio USB</string>
+    <string name="call_audio_hearing_aid">Apparecchio acustico</string>
+    <string name="call_audio_car">Auto</string>
+    <string name="call_audio_other">Altra uscita</string>
+    <string name="call_audio_selected">Selezionato</string>
+    <string name="call_audio_bluetooth_permission">Consenti l\'accesso al Bluetooth per vedere i dispositivi Bluetooth</string>
+    <string name="call_audio_bluetooth_allow">Consenti</string>
+    <string name="call_audio_select_failed">Impossibile cambiare l\'uscita audio</string>
+</resources>

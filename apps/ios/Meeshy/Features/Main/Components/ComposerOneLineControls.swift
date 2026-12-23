@@ -95,6 +95,7 @@ struct ComposerHoldButton<Content: View>: View {
     let holdName: String?
     let onTap: () -> Void
     let onHold: (() -> Void)?
+    var minimumDuration: Double = ComposerCameraPress.longPressDuration
     @ViewBuilder let content: Content
 
     @State private var hold = ComposerHoldLatch()
@@ -103,7 +104,7 @@ struct ComposerHoldButton<Content: View>: View {
         Button(action: tap) { content }
             .buttonStyle(.plain)
             .simultaneousGesture(
-                LongPressGesture(minimumDuration: ComposerCameraPress.longPressDuration,
+                LongPressGesture(minimumDuration: minimumDuration,
                                  maximumDistance: ComposerCameraPress.longPressMaxMovement)
                     .onChanged { _ in hold.pressBegan() }
                     .onEnded { _ in fireHold() })

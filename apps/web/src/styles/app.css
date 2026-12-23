@@ -356,6 +356,11 @@
   --safe-top: calc(env(safe-area-inset-top, 0px) + var(--top-band, 0px));
 }
 
+/* Une feuille modale montée DANS la coquille recouvre le bandeau : elle ne lui garde pas de place (#25965). */
+[data-top-band-host] dialog:modal {
+  --safe-top: env(safe-area-inset-top, 0px);
+}
+
 @utility pt-safe {
   padding-top: var(--safe-top);
 }

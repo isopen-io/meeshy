@@ -282,3 +282,45 @@ describe('POST /magic-link/validate — second facteur (#4534)', () => {
     });
   });
 });
+
+describe('POST /magic-link/validate — la décoration équipée revient avec la session (#25992)', () => {
+  const monter = async () => {
+    const findUnique = jest.fn(async (_args: unknown) => ({
+      equippedAvatarRing: 'contours-essentiels/filet', equippedBanner: null, equippedBannerFrame: null,
+    }));
+    const app = Fastify({ logger: false, ajv: { customOptions: { strict: false, keywords: ['example'] } } });
+    (app as any).decorate('prisma', { user: { findUnique } });
+    await app.register(magicLinkRoutes, { prefix: '' });
+    await app.ready();
+    return { app, findUnique };
+  };
+  const decorReads = (findUnique: jest.Mock<any>) =>
+    findUnique.mock.calls.filter(([args]: any[]) => args?.select && 'equippedAvatarRing' in args.select);
+
+  beforeEach(() => {
+    mockGetRequestContext.mockResolvedValue({ ip: '203.0.113.7', userAgent: 'TestAgent/1.0', geoData: null, deviceInfo: null });
+  });
+
+  it('session ouverte : le contour équipé est servi', async () => {
+    mockValidateMagicLink.mockResolvedValue(makeFullResult());
+    const { app } = await monter();
+
+    const res = await validate(app);
+    await app.close();
+
+    expect(res.json().data.user.profileDecor.avatarRing).toEqual({
+      pack: 'contours-essentiels', item: 'filet', origin: 'builtin', contract: null,
+    });
+  });
+
+  it('second facteur attendu : la décoration n\'est ni lue ni servie', async () => {
+    mockValidateMagicLink.mockResolvedValue(makePendingResult());
+    const { app, findUnique } = await monter();
+
+    const res = await validate(app);
+    await app.close();
+
+    expect(res.body).not.toContain('profileDecor');
+    expect(decorReads(findUnique)).toEqual([]);
+  });
+});

@@ -1478,7 +1478,34 @@ défaut qu'on ne trouve pas en cherchant « qui applique la règle ? ».
 
 **Preuve.** `CallInAppBannerRuleTest`, `CallInAppBannerSemanticsTest` (le toucher appelle `onExpand`, jamais `onOpen` ni `onAnswer`) ; compilation jugée par `android.yml` en `workflow_dispatch`.
 
-## ADR-049 — La profondeur d'un fond se lit tolérante, se resserre à sa surface, et se peint sous une tuile devenue transparente (2026-12-22, #25918, parent #25915, contrat `packages/shared/types/appearance-design.ts`)
+---
+
+## ADR-049 — L'atelier « Imager » offre ses réglages par une loi, et une seule porte l'ouvre (2026-12-23, #25967, ensemble #25964)
+
+**Contexte.** Huit onglets montraient des réglages sans effet sur la carte affichée, et chaque point d'entrée ouvrait la feuille
+à sa façon, le son du fil jouant encore dessous. Le contrat commun aux trois clients est `docs/product/imager-vue-finale.md`,
+ses vecteurs `packages/shared/fixtures/imager/`.
+
+**Décision.**
+- `ImagerFacets`, `ImagerParts`, `ImagerLink` et `CardFraming` (`:core:model`, purs) décident seuls de ce qui s'offre, de ce qui
+  reste visible, de l'adresse et du cadrage. L'écran dessine la facette ouverte et ne décide rien.
+- Le FORMAT (style, place, agencement, forme du lien) se garde d'une carte à l'autre. Les choix tenant au contenu (éléments
+  masqués, visuels retirés, cadrages) vivent dans `ImagerChoices` et ne s'enregistrent jamais.
+- `ImagerCard` est l'unique passage du contenu à l'entrée du peintre : aperçu, vignettes, galerie, image et vidéo la partagent.
+- `ImagerDoor` est l'unique porte. Elle appelle `PlaybackCoordinator.stopAll()` ; les surfaces de scène, de réel et de story, qui
+  ne sont pas inscrites à ce registre, se mettent en pause par `LocalImagerPresence` et reprennent à la fermeture.
+- La première peinture part de la mémoire. Un export attend l'aperçu d'une adresse deux secondes au plus.
+
+**Écarté.** Inscrire les lecteurs de scène au registre : `stopAll()` y serait sans reprise, et une story couverte doit reprendre.
+
+**Conséquences.** Un réglage nouveau s'ajoute dans la loi, avec son vecteur, avant l'écran. Android n'offre ni « Son » ni
+« Extrait » : sa carte ne peint aucun son et ne sort pas de vidéo jouée.
+
+**Preuve.** `ImagerVectorsTest`, `CardExportStateTest`, `CardExportStageTest`, `ImagerPresenceTest`, `CardExportViewModelTest`.
+
+---
+
+## ADR-050 — La profondeur d'un fond se lit tolérante, se resserre à sa surface, et se peint sous une tuile devenue transparente (2026-12-22, #25918, parent #25915, contrat `packages/shared/types/appearance-design.ts`)
 
 **Contexte.** Le contrat d'apparence gagne un bloc FACULTATIF `depth` : un dégradé de fond (`backdrop`) et jusqu'à deux couches de tuiles, chacune avec sa dérive dans `[0 ; 0,5]`. Le rendu de référence (`designToSvg`) peint : sous un motif ou une scène, le `backdrop` à la place de l'aplat, puis les couches de la plus lente à la plus rapide, puis la forme ; sous un dégradé, le dégradé puis les couches. Android rendait chaque tuile sur un aplat OPAQUE de la palette : rien de ce qui est dessous ne pouvait se voir.
 

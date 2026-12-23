@@ -5,10 +5,23 @@ import Foundation
 public struct MessageCardThreadLine: Equatable, Sendable {
     public let text: String
     public let level: Int
+    /// Qui parle et ce qu'il dit, quand la ligne les connaît — `nil` : un pli (« +N réponses »).
+    public let author: String?
+    public let words: String
 
     public init(text: String, level: Int) {
-        self.text = text
+        self.init(author: nil, words: text, level: level)
+    }
+
+    public init(author: String?, words: String, level: Int) {
+        self.author = author
+        self.words = words
+        self.text = author.map { words.isEmpty ? $0 : "\($0) : \(words)" } ?? words
         self.level = min(MessageCardThread.maxLevel, max(0, level))
+    }
+
+    func saying(_ words: String) -> MessageCardThreadLine {
+        MessageCardThreadLine(author: author, words: words, level: level)
     }
 }
 

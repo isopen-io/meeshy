@@ -34,7 +34,7 @@ function contentBounds(regions: readonly CardRegion[]): Bounds | null {
   };
 }
 
-const startsTheLine = (op: CardTextOp): boolean => op.rotate === undefined && ((op.align === 'left' && op.direction === 'ltr') || (op.align === 'right' && op.direction === 'rtl'));
+const startsTheLine = (op: CardTextOp): boolean => op.rotate === undefined && op.pinned !== true && ((op.align === 'left' && op.direction === 'ltr') || (op.align === 'right' && op.direction === 'rtl'));
 
 const isQuoteBar = (op: CardOp, quote: CardRegion | undefined): boolean =>
   op.kind === 'bar' && quote !== undefined && op.width === QUOTE_BAR_WIDTH && (Math.abs(op.x - quote.x) < 1 || Math.abs(op.x + op.width - (quote.x + quote.width)) < 1);

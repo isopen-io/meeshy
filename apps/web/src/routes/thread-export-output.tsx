@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { MeeshySegmented } from '@/components/kit/meeshy-segmented';
 import type { LoadedCardSources } from '@/lib/export/message-card-media-load';
 import type { MessageCardInput } from '@/lib/export/message-card-layout';
 import { motionDurationOf, type CardOutput } from '@/lib/export/message-card-output';
 import type { CardSource } from '@/lib/export/message-card-paint';
 import type { MessageCardMediaItem } from '@/lib/export/message-card-subject';
-import { translateExportCard, type ExportCardCatalogKey } from '@/lib/i18n-export-card-catalog';
+import { translateExportCard } from '@/lib/i18n-export-card-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 
-import { Pill } from './thread-export-controls';
+import { OUTPUT_LABEL } from './thread-export-labels';
 
 /**
  * **LES PIXELS DES MÉDIAS ET L'EXPORT ANIMÉ D'« IMAGINE »** (#8693).
@@ -116,25 +117,23 @@ export function MediaFailure({ language, count, onRetry }: { readonly language: 
   );
 }
 
-const OUTPUT_LABEL = {
-  image: 'export.card.output.image',
-  gif: 'export.card.output.gif',
-  video: 'export.card.output.video',
-} as const satisfies Readonly<Record<CardOutput, ExportCardCatalogKey>>;
+const isOutput = (id: string, outputs: readonly CardOutput[]): CardOutput | undefined => outputs.find((candidate) => candidate === id);
 
+/** Image · GIF · Vidéo — seulement quand il y a un choix à faire. */
 export function OutputPicker({ language, outputs, output, onOutput }: { readonly language: InterfaceLanguage; readonly outputs: readonly CardOutput[]; readonly output: CardOutput; readonly onOutput: (output: CardOutput) => void }) {
   if (outputs.length < 2) return null;
-  const label = translateExportCard(language, 'export.card.output');
   return (
-    <div role="radiogroup" aria-label={label} data-export-outputs="" className="relative flex items-center justify-center gap-2 px-3 pt-2">
-      <span aria-hidden="true" className="text-caption font-semibold" style={{ color: 'var(--color-ios-ink-2)' }}>
-        {label}
-      </span>
-      {outputs.map((candidate) => (
-        <Pill key={candidate} role="radio" pressed={candidate === output} onClick={() => onOutput(candidate)} data={{ 'data-export-output': candidate }}>
-          {translateExportCard(language, OUTPUT_LABEL[candidate])}
-        </Pill>
-      ))}
+    <div data-export-outputs="" className="min-w-0 flex-1">
+      <MeeshySegmented
+        label={translateExportCard(language, 'export.card.output')}
+        value={output}
+        tone="theme"
+        options={outputs.map((candidate) => ({ id: candidate, title: translateExportCard(language, OUTPUT_LABEL[candidate]), marker: { name: 'data-export-output', value: candidate } }))}
+        onChange={(id) => {
+          const next = isOutput(id, outputs);
+          if (next !== undefined) onOutput(next);
+        }}
+      />
     </div>
   );
 }

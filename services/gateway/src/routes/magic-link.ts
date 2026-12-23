@@ -7,6 +7,7 @@ import { EmailService } from '../services/EmailService';
 import { GeoIPService, getRequestContext } from '../services/GeoIPService';
 import { initSessionService, markSessionTrusted } from '../services/SessionService';
 import { rememberPendingDeviceTrust } from './auth/pending-device-trust';
+import { loadOwnProfileDecor, ownProfileDecorJsonSchemaProperties } from './me/own-profile-decor';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 import { sendSuccess, sendBadRequest, sendError, sendInternalError } from '../utils/response.js';
 import {
@@ -251,7 +252,7 @@ export async function magicLinkRoutes(fastify: FastifyInstance) {
               type: 'object',
               properties: {
                 // Même défaut, même correctif (voir la route ci-dessus).
-                user: userSchema,
+                user: { ...userSchema, properties: { ...userSchema.properties, ...ownProfileDecorJsonSchemaProperties } },
                 token: { type: 'string' },
                 sessionToken: { type: 'string' },
                 session: sessionSchema,
@@ -387,7 +388,7 @@ export async function magicLinkRoutes(fastify: FastifyInstance) {
 
       // Return success with user data
       return sendSuccess(reply, {
-        user: result.user,
+        user: result.user && { ...result.user, ...(await loadOwnProfileDecor(fastify.prisma, result.user.id)) },
         token: result.token,
         sessionToken: result.sessionToken,
         session: { ...servedSession(result.session ?? {}), isTrusted: rememberDevice },

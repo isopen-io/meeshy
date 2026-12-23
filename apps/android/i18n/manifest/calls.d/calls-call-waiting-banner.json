@@ -5,12 +5,16 @@
       "resDir": "feature/calls/src/main/res",
       "entries": [
         {
+          "catalog": "app",
+          "iosKey": "call.incoming.decline",
           "androidName": "call_waiting_reject",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
+          "catalog": "app",
+          "iosKey": "call.waiting.answer",
           "androidName": "call_waiting_answer",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
           "androidName": "call_waiting_reject_hint",

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { preloadImager } from '@/components/imager-wand';
 import { recordEmojiUsage, topEmojis } from '@/lib/emoji-usage';
 import { appQueryClient } from '@/lib/api/query-client';
 import { translate } from '@/lib/i18n-catalog';
@@ -149,7 +150,10 @@ function FoldedMenu({
   return (
     <ViewerMenu
       label={videoMenu?.label ?? translate(language, 'feed.post.more_options')}
-      onOpenChange={onOverlayChange}
+      onOpenChange={(open) => {
+        if (open && page.imager !== undefined) preloadImager();
+        onOverlayChange?.(open);
+      }}
       busy={compose.busy || save.busy}
       {...(inColumn ? { placement: 'beside' as const, probe: { 'data-viewer-action': 'more' }, badge: videoMenu?.badge ?? null } : {})}
       items={[

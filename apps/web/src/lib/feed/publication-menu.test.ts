@@ -107,6 +107,16 @@ describe('« Imager » ne dépend plus d’une scène (#16166)', () => {
   });
 });
 
+describe('« Partager » n’est offert qu’une fois (#25982)', () => {
+  test('une carte dont la rangée porte « Partager » ne le redit pas dans son ⋯', () => {
+    expect(postMenuEntries({ ...base, shareInRail: true })).toEqual(['open', 'copyText', 'save', 'report']);
+  });
+
+  test('la rangée qui porte « Partager », le signet et la baguette laisse au ⋯ ce qu’elle ne porte pas', () => {
+    expect(postMenuEntries({ ...base, canImage: true, shareInRail: true, bookmarkInRail: true, imagerInRail: true })).toEqual(['open', 'copyText', 'report']);
+  });
+});
+
 /**
  * « DÉSACTIVER / RÉACTIVER LES COMMENTAIRES » (#16541) — à l'AUTEUR, et à la
  * modération de plateforme (MODERATOR/ADMIN/BIGBOSS) sur la publication d'un
