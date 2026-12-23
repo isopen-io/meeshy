@@ -11,12 +11,16 @@ data class EndedCallFacts(
     val wasConnected: Boolean,
     val conversationId: String,
     val callId: String,
+    /** La conversation est-elle chiffrée de bout en bout ? `null` : pas (encore) connu, donc traité comme scellé. */
+    val isSealed: Boolean?,
 )
 
 /**
  * La loi de l'offre de messagerie (planche origine et audios § 5) : seul l'APPELANT d'un appel 1:1 qui n'a jamais été
  * décroché — manqué, refusé ou injoignable — se voit proposer « Laisser un message », pendant [OFFER_MILLIS]. Un appel
  * raccroché par l'un ou l'autre, coupé en route ou de groupe n'en propose pas ; sans conversation ni appel connus, rien.
+ * Vers une conversation chiffrée de bout en bout, qui ne reçoit pas de pièce jointe, rien non plus — à la SOURCE, avant la
+ * tenue et les choix (#24756, iOS `CallEndedVoicemail.unlessSealed`) ; un régime inconnu vaut scellé.
  * La passerelle rejuge la demande à la liaison : cette loi ne décide que de ce que l'écran montre.
  */
 object CallVoicemailOfferLaw {
@@ -27,6 +31,7 @@ object CallVoicemailOfferLaw {
 
     fun offer(facts: EndedCallFacts): CallVoicemailOffer? {
         if (!facts.isOutgoing || facts.isGroupCall || facts.wasConnected || !unanswered(facts.reason)) return null
+        if (facts.isSealed != false) return null
         val conversationId = facts.conversationId.trim()
         val callId = facts.callId.trim()
         if (conversationId.isEmpty() || callId.isEmpty()) return null

@@ -101,6 +101,7 @@ class CallViewModel @Inject constructor(
     private val ringIceServers: RingIceServers = RingIceServers(),
     private val ringWarmup: CallRingWarming = CallRingWarming.Inert,
     private val resumeLedger: CallResumeLedger = CallResumeLedger(),
+    internal val voicemailSeal: CallVoicemailSeal = CallVoicemailSeal(),
 ) : ViewModel() {
 
     /** Appel établi, socket de signalisation tombée : la bannière « Signalisation interrompue » (le média tient). */
@@ -607,6 +608,7 @@ class CallViewModel @Inject constructor(
      */
     private fun startOutgoing(config: CallConfig) {
         dispatch(CallEvent.StartOutgoing)
+        voicemailSeal.watch(viewModelScope, config.conversationId)
         val generation = startGeneration
         viewModelScope.launch {
             val signals = signalManager
@@ -1053,6 +1055,7 @@ class CallViewModel @Inject constructor(
         reliability.onTransition(callState)
         ringGuard.onTransition(callState)
         ringWarmup.onTransition(callState)
+        voicemailSeal.onTransition(callState)
         peers.onTransition(callState)
         if (callState != previous) extensions.controllers.notifyTransition(previous, callState, session())
         publish()
