@@ -254,8 +254,7 @@ export class MessagingService {
           // clientMessageId re-broadcasts the bubble to every recipient. This
           // mirrors the P2002 concurrent-retry path in MessageProcessor.saveMessage.
           (openedHit as { isDuplicate?: boolean }).isDuplicate = true;
-          const translations = (openedHit as { translations?: unknown }).translations;
-          if (settled === 'stands' && this.isTranslationsEmpty(translations)) {
+          if (settled === 'stands' && this.isTranslationsEmpty((openedHit as { translations?: unknown }).translations)) {
             void this.queueTranslation(openedHit, openedHit.originalLanguage ?? 'fr').catch((err) =>
               logger.error('background re-translation failed on early dedup', err as Error)
             );

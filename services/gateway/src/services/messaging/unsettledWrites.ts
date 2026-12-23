@@ -13,6 +13,11 @@
  * peut s'écrire. Un redémarrage avant l'effacement, ou un rejeu servi par une
  * autre passerelle dans l'intervalle, sortent de cette garantie.
  */
+import { enhancedLogger } from '../../utils/logger-enhanced';
+import { guardedTimeout } from '../../utils/guarded-timer';
+
+const logger = enhancedLogger.child({ module: 'unsettledWrites' });
+
 export type Erasure = () => Promise<boolean>;
 
 const RETRY_DELAYS_MS = [1_000, 5_000, 30_000, 60_000] as const;
@@ -28,10 +33,14 @@ async function eraseHeld(messageId: string): Promise<boolean> {
 }
 
 function retryLater(messageId: string, attempt: number): void {
-  const delay = RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)];
-  setTimeout(() => {
-    void eraseHeld(messageId).then((erased) => { if (!erased) retryLater(messageId, attempt + 1); });
-  }, delay).unref();
+  guardedTimeout({
+    name: 'unsettled-write-erasure',
+    run: async () => {
+      if (!(await eraseHeld(messageId))) retryLater(messageId, attempt + 1);
+    },
+    afterMs: RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)],
+    logger,
+  }).unref();
 }
 
 /** Retient une ligne dont l'effacement vient d'échouer, et le retente jusqu'à ce qu'il aboutisse. */

@@ -30,6 +30,7 @@ import { enhancedLogger } from '../../utils/logger-enhanced';
 import { unsetOrNull } from '../../utils/prisma-unset';
 import { deleteMessageScopedRows, type MessageScopedPrisma } from './messageScopedRows';
 import { E2eePlaintextRefusedError, isEndToEndMode, messageRowSealedFromServer } from './e2eePlaintextAdmission';
+import { eraseSharedTranslations, type SharedTranslationErasureClient } from './sharedTranslationErasure';
 import { holdUnsettledWrite, wasUnsettledWrite } from './unsettledWrites';
 
 const logger = enhancedLogger.child({ module: 'writtenRegimeSettlement' });
@@ -55,7 +56,7 @@ export const isWrittenRegimeUnreadable = (error: unknown): boolean => error inst
 
 type RegimePrisma = { readonly conversation: Pick<PrismaClient['conversation'], 'findUnique'> };
 
-export type SettlementPrisma = MessageScopedPrisma & RegimePrisma & {
+export type SettlementPrisma = MessageScopedPrisma & SharedTranslationErasureClient & RegimePrisma & {
   readonly message: Pick<PrismaClient['message'], 'delete' | 'updateMany'>;
   readonly trackingLink: Pick<PrismaClient['trackingLink'], 'deleteMany'>;
   readonly messageAttachment: Pick<PrismaClient['messageAttachment'], 'findMany'>;
@@ -168,6 +169,7 @@ async function tryEraseWrittenMessage(prisma: SettlementPrisma, message: ErasedM
     messageId: message.messageId,
     onError: (model, error) => logger.error('row of a refused message not erased', error as Error, { model, messageId: message.messageId }),
   });
+  await quietly('sharedTranslation', message.messageId, () => eraseSharedTranslations(prisma, { messageIds: [message.messageId] }));
   const erased = await quietly('message', message.messageId, () => prisma.message.delete({ where: { id: message.messageId } }).catch(alreadyGone))
     || await quietly('message-content', message.messageId, () => prisma.message.updateMany({
       where: { id: message.messageId },
