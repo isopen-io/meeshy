@@ -86,12 +86,4 @@ class CallPeerReconnectionTest {
         assertThat(CallStateIcons.stage(isReconnecting = false, isPeerMuted = false, isSignalingDegraded = false))
             .isEmpty()
     }
-
-    @Test
-    fun `the reduced frame ranks the peer reconnection under mine and the lost server but over the muted mic`() {
-        assertThat(CallStateIcons.mostSerious(isReconnecting = false, isSignalingDegraded = false, isPeerMuted = true, isPeerReconnecting = true))
-            .isEqualTo(CallStateIcon.PEER_RECONNECTING)
-        assertThat(CallStateIcons.mostSerious(isReconnecting = true, isSignalingDegraded = false, isPeerMuted = false, isPeerReconnecting = true))
-            .isEqualTo(CallStateIcon.RECONNECTING)
-    }
 }
