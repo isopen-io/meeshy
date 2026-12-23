@@ -1,3 +1,5 @@
+import type { CardNameMask } from './imager-identity';
+import type { CardKind } from './imager-kind';
 import type { CardFraming } from './message-card-framing';
 
 /**
@@ -7,6 +9,16 @@ import type { CardFraming } from './message-card-framing';
  * opération est une donnée : la loi la calcule sans canvas, le peintre la
  * rend sans rien décider.
  */
+
+/** Un nom masqué dans une ligne : ses caractères `from` à `to` — « Anonyme », jamais le vrai nom. */
+export type CardTextMask = { readonly kind: CardNameMask; readonly from: number; readonly to: number };
+
+/** Les masques d'une ligne une fois celle-ci coupée ou précédée de quelque chose. */
+export const movedMasks = (masks: readonly CardTextMask[], shift: number, length: number): readonly CardTextMask[] =>
+  masks.flatMap((mask) => {
+    const [from, to] = [mask.from + shift, Math.min(length, mask.to + shift)];
+    return from < to ? [{ ...mask, from, to }] : [];
+  });
 
 export type CardTextOp = {
   readonly kind: 'text';
@@ -22,6 +34,8 @@ export type CardTextOp = {
   readonly rotate?: number;
   /** Une ligne qui appartient à un bloc (un lien) : une maquette centrée ne la déplace pas. */
   readonly pinned?: true;
+  /** Les noms masqués de la ligne — absent : tout se lit. */
+  readonly masks?: readonly CardTextMask[];
 };
 
 /** Le rayon de chaque coin — haut gauche, haut droit, bas droit, bas gauche. */
@@ -84,6 +98,22 @@ export type CardPlayOp = {
 /** Le glyphe d'un lien : deux maillons, centrés sur (`x`, `y`). */
 export type CardChainOp = { readonly kind: 'chain'; readonly x: number; readonly y: number; readonly size: number; readonly color: string };
 
+/** Un glyphe du kit, centré sur (`x`, `y`) : le type d'un contenu, ou l'un de ses compteurs. */
+export type CardGlyphId = CardKind | 'likes' | 'favorites';
+export type CardGlyphOp = { readonly kind: 'glyph'; readonly glyph: CardGlyphId; readonly x: number; readonly y: number; readonly size: number; readonly color: string };
+
+/** Un voile qui s'efface de haut en bas, de `from` à `to`. */
+export type CardFadeOp = {
+  readonly kind: 'fade';
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly corners: CardCorners;
+  readonly from: string;
+  readonly to: string;
+};
+
 /**
  * UNE PIÈCE VISUELLE — l'image, ou la PREMIÈRE image d'une vidéo, posée en
  * « cover » dans son cadre. `index` désigne la pièce dans `MessageCardInput.media` :
@@ -122,4 +152,4 @@ export type CardWaveOp = {
   readonly dim: string;
 };
 
-export type CardOp = CardTextOp | CardBarOp | CardSeparatorOp | CardPanelOp | CardDotOp | CardPlayOp | CardChainOp | CardMediaOp | CardWaveOp;
+export type CardOp = CardTextOp | CardBarOp | CardSeparatorOp | CardPanelOp | CardDotOp | CardPlayOp | CardChainOp | CardGlyphOp | CardFadeOp | CardMediaOp | CardWaveOp;

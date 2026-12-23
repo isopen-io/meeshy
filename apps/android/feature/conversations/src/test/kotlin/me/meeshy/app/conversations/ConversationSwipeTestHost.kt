@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.TouchInjectionScope
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.LayoutDirection
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.MeeshyUser
@@ -39,6 +42,11 @@ internal fun swipeTestModel(conversation: ApiConversation) = ConversationRowMode
     isLocked = false,
     nowMillis = 0L,
 )
+
+/** Balayer assez pour ouvrir le panneau, pas assez pour déclencher l'action du bord (#26085). */
+internal fun TouchInjectionScope.openTowardsRight() = swipeRight(startX = left + 1f, endX = left + width * 0.4f)
+
+internal fun TouchInjectionScope.openTowardsLeft() = swipeLeft(startX = right - 1f, endX = right - width * 0.4f)
 
 /** Des rangées dans une colonne, sous un même coordinateur de glissement et sans animation. */
 @Composable

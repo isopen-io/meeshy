@@ -27,6 +27,7 @@ internal fun BubbleDeliveryCheck(
     sendStartedAtIso: String?,
     uploadPieces: List<BubbleSendProgress.Piece> = emptyList(),
     onShowReadStatus: (() -> Unit)? = null,
+    onFill: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val inFlight = (state == DeliveryGlyphState.Sending || state == DeliveryGlyphState.Slow) && !isOffline
@@ -42,6 +43,7 @@ internal fun BubbleDeliveryCheck(
             glyph = DeliveryGlyphs.resolve(state, isOffline, sendingRevealed = revealed),
             metaColor = metaColor,
             readTint = readTint,
+            onFill = onFill,
         )
     }
     Box(tap) {

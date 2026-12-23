@@ -13,6 +13,7 @@ import {
   type Measure,
   type MessageCardInput,
 } from './message-card-layout';
+import type { CardRegion } from './message-card-layout';
 import { CARD_LINKS, CARD_TYPEFACE_IDS, templateIdOf } from './message-card-templates';
 
 /** Une règle fixe : chaque caractère mesure la moitié de la taille de police. */
@@ -187,7 +188,7 @@ describe('layoutMessageCard — citation réduite en haut, séparateur, réponse
   });
 
   test('sans les auteurs, aucun nom n’est peint', () => {
-    const { ops } = layoutMessageCard(cardInput({ showAuthors: false }), measure);
+    const { ops } = layoutMessageCard(cardInput({ quoted: { author: '', text: 'On se retrouve où ce soir ?' }, reply: { author: '', text: 'Chez Lina, à 20 h !' } }), measure);
     expect(opWithText(ops, 'Awa')).toBeUndefined();
     expect(opWithText(ops, 'Jacques')).toBeUndefined();
     expect(opWithText(ops, 'Chez Lina, à 20 h !') !== undefined).toBe(true);
@@ -288,18 +289,33 @@ describe('les liaisons — des façons variées de mener la question à la répo
   });
 });
 
+/** Les blocs de la carte — le nom d'un auteur est une zone POSÉE SUR le sien, il ne s'y ajoute pas. */
+const blocksOf = (layout: { readonly regions: readonly CardRegion[] }) => layout.regions.filter((region) => region.part !== 'author' && region.part !== 'quotedAuthor');
+
 describe('les zones touchables d’une carte', () => {
+  test('le nom de chaque auteur est une zone, dans son bloc et peinte après lui', () => {
+    const { regions } = layoutMessageCard(cardInput(), measure);
+    for (const [name, block] of [['author', 'reply'], ['quotedAuthor', 'quote']] as const) {
+      const inner = regions.findIndex((region) => region.part === name);
+      const outer = regions.findIndex((region) => region.part === block);
+      expect(inner).toBeGreaterThan(outer);
+      expect(regions[inner]!.y).toBeGreaterThanOrEqual(regions[outer]!.y);
+      expect(regions[inner]!.y + regions[inner]!.height).toBeLessThanOrEqual(regions[outer]!.y + regions[outer]!.height);
+    }
+  });
+
   test('une réponse citée se lit de haut en bas : citation, liaison, réponse — sans en-tête non demandé', () => {
     const layout = layoutMessageCard(cardInput(), measure);
-    expect(layout.regions.map((r) => r.part)).toEqual(['quote', 'link', 'reply']);
-    const [quote, link, reply] = layout.regions;
+    const blocks = blocksOf(layout);
+    expect(blocks.map((r) => r.part)).toEqual(['quote', 'link', 'reply']);
+    const [quote, link, reply] = blocks;
     expect(quote!.y + quote!.height).toBeLessThanOrEqual(link!.y);
     expect(link!.y + link!.height).toBeLessThanOrEqual(reply!.y);
   });
 
   test('le titre ou la date ouvrent une zone d’en-tête ; un message isolé n’a ni citation ni liaison', () => {
     const layout = layoutMessageCard(cardInput({ quoted: null, title: 'Soirée', date: '28 septembre 2026' }), measure);
-    expect(layout.regions.map((r) => r.part)).toEqual(['header', 'reply']);
+    expect(blocksOf(layout).map((r) => r.part)).toEqual(['header', 'reply']);
   });
 
   test('chaque zone contient le texte qu’elle nomme', () => {
@@ -312,12 +328,13 @@ describe('les zones touchables d’une carte', () => {
 
   test('les zones ne se chevauchent pas et restent dans la carte', () => {
     const layout = layoutMessageCard(cardInput({ title: 'Soirée', date: '28 septembre 2026' }), measure);
-    expect(layout.regions.map((r) => r.part)).toEqual(['header', 'quote', 'link', 'reply']);
-    for (const [i, zone] of layout.regions.entries()) {
+    const blocks = blocksOf(layout);
+    expect(blocks.map((r) => r.part)).toEqual(['header', 'quote', 'link', 'reply']);
+    for (const [i, zone] of blocks.entries()) {
       expect(zone.x).toBeGreaterThanOrEqual(0);
       expect(zone.x + zone.width).toBeLessThanOrEqual(CARD_WIDTH);
       expect(zone.y + zone.height).toBeLessThanOrEqual(layout.height);
-      const next = layout.regions[i + 1];
+      const next = blocks[i + 1];
       if (next !== undefined) expect(zone.y + zone.height).toBeLessThanOrEqual(next.y);
     }
   });
@@ -359,7 +376,7 @@ describe('les RÉPONSES d’un commentaire, sous lui (#8734)', () => {
     const alone = layoutMessageCard({ ...withReplies, reply: long, followUps: [] }, perChar(40));
     const both = layoutMessageCard({ ...withReplies, reply: long }, perChar(40));
     expect(alone.regions.some((region) => region.part === 'replies')).toBe(false);
-    expect(both.regions.map((region) => region.part)).toEqual(['reply', 'replies']);
+    expect(blocksOf(both).map((region) => region.part)).toEqual(['reply', 'replies']);
     expect(both.height).toBeGreaterThan(alone.height);
   });
 

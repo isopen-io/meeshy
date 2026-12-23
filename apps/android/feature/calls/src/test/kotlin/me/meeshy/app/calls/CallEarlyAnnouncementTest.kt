@@ -5,6 +5,9 @@ import com.google.common.truth.Truth.assertThat
 import io.mockk.every
 import io.mockk.mockk
 import java.io.File
+import me.meeshy.sdk.model.call.CallPlaque
+import me.meeshy.sdk.model.call.CallPlaqueKind
+import me.meeshy.sdk.model.call.CallPlaqueQueue
 import me.meeshy.sdk.model.call.CallState
 import me.meeshy.sdk.model.call.CallVideoFallback
 import org.junit.Test
@@ -84,5 +87,32 @@ class CallEarlyAnnouncementTest {
 
         assertThat(host).contains("CallControlsGlass(")
         assertThat(host).doesNotContain("Color.Black")
+    }
+
+    /**
+     * #24230 — au-dessus d'un mode (Effets, Montage), sans pilule, la question d'accord se montre en haut même quand une
+     * annonce la précède dans la file : l'annonce, jamais dessinée, ne partirait jamais, et la question resterait cachée.
+     */
+    @Test
+    fun `over a mode the question behind an announcement shows, the announcement does not`() {
+        val question = CallPlaque("recording.consent", "Karim wants to record the call", CallPlaqueKind.Request("Accept", "Decline"))
+        val behind = CallPlaqueQueue().enqueuing(CallPlaque("a", "Mic muted")).enqueuing(question)
+
+        assertThat(earlyAnnouncementPlaque(behind, onlyQuestions = true)).isEqualTo(question)
+        assertThat(earlyAnnouncementPlaque(behind, onlyQuestions = false)?.id).isEqualTo("a")
+        assertThat(earlyAnnouncementPlaque(CallPlaqueQueue().enqueuing(CallPlaque("a", "Mic muted")), onlyQuestions = true)).isNull()
+    }
+
+    /** La pilule rangée revient pour une question qui attend, montrée ou derrière une annonce ; jamais en PiP ni sous un mode. */
+    @Test
+    fun `a waiting question brings the pill back, even behind an announcement, never in PiP or over a mode`() {
+        val question = CallPlaque("recording.consent", "Karim wants to record the call", CallPlaqueKind.Request("Accept", "Decline"))
+        val behind = CallPlaqueQueue().enqueuing(CallPlaque("a", "Mic muted")).enqueuing(question)
+
+        assertThat(questionHoldsThePill(behind, inPip = false, freesTheScreen = false)).isTrue()
+        assertThat(questionHoldsThePill(behind, inPip = true, freesTheScreen = false)).isFalse()
+        assertThat(questionHoldsThePill(behind, inPip = false, freesTheScreen = true)).isFalse()
+        val waitOnly = CallPlaqueQueue().enqueuing(CallPlaque("w", "Waiting", CallPlaqueKind.Waiting("Cancel")))
+        assertThat(questionHoldsThePill(waitOnly, inPip = false, freesTheScreen = false)).isFalse()
     }
 }

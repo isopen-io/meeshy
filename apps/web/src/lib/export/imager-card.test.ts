@@ -27,7 +27,7 @@ const cardOf = (subject: MessageCardSubject, choices: Partial<ImagerChoices> = {
   imagerCardOf({ subject, choices: { ...UNTOUCHED, ...choices }, format: { ...INITIAL_MESSAGE_CARD_FORMAT, ...format }, ...sources });
 
 const factsOf = (card: ReturnType<typeof cardOf>, format: Partial<MessageCardFormat> = {}) =>
-  imagerFactsOf({ card, format: { ...INITIAL_MESSAGE_CARD_FORMAT, ...format }, title: null, composes: false, languages: 1, scrolls: false });
+  imagerFactsOf({ card, format: { ...INITIAL_MESSAGE_CARD_FORMAT, ...format }, title: null, composes: false, languages: 1, moving: false, scrolls: false });
 
 const inputOf = (card: ReturnType<typeof cardOf>, extra: Partial<Parameters<typeof imagerInputOf>[0]> = {}) =>
   imagerInputOf({ card, format: INITIAL_MESSAGE_CARD_FORMAT, framings: {}, preview: null, backdrop: null, handle: 'grace', conversationTitle: null, anonymousLabel: 'Anonyme', formatDate: () => '', ...extra });

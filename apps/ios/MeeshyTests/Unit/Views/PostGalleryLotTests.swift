@@ -526,7 +526,7 @@ final class PostGalleryLotTests: XCTestCase {
         let seconde = try XCTUnwrap(lotScenes.attachments.dropFirst().first?.id)
         let carteScene = try XCTUnwrap(lotScenes.imagerRequest(for: seconde, in: scenes, accentColor: "6366F1"),
                                        "la page d'une scène doit offrir la baguette")
-        XCTAssertEqual(carteScene.subject.heroID, seconde, "la carte porte la scène affichée")
+        XCTAssertEqual(carteScene.subject.media.map(\.media.id), [seconde], "la carte porte la scène affichée")
 
         let photos = post(media: [media("a"), media("b")], content: "Deux photos")
         let lot = compose(photos, comments: [comment("c1", media: [media("x")])])

@@ -115,13 +115,17 @@ object CardRenderer {
     /**
      * Une image de la carte : le fond, le fond choisi et le cadre restent sous la fenêtre ; le filigrane passe au-dessus
      * d'eux ; le contenu, décalé de [offset] quand la carte défile (#18671), ne peint que ce que la fenêtre montre.
-     * [offset] `null` : la carte entière.
+     * [offset] `null` : la carte entière. [moment] : l'instant du son qui joue ; [playing] : les vidéos
+     * qui jouent, dont [pictures] porte alors l'image du moment.
      */
-    internal fun paint(canvas: Canvas, layout: CardLayout, input: CardInput, fonts: Fonts, pictures: Map<String, Bitmap>, offset: Double?) {
+    internal fun paint(
+        canvas: Canvas, layout: CardLayout, input: CardInput, fonts: Fonts, pictures: Map<String, Bitmap>, offset: Double?, moment: CardMoment? = null,
+        playing: Set<String> = emptySet(),
+    ) {
         val palette = input.template.palette.palette
         val window = if (offset == null) layout else layout.copy(height = layout.viewportHeight ?: layout.height)
         paintBackground(canvas, window, palette)
-        val painter = OpPainter(fonts, palette, pictures)
+        val painter = OpPainter(fonts, palette, pictures, moment, playing)
         layout.backdrop.forEach { painter.paint(canvas, it) }
         paintWatermark(canvas, window, palette, fonts)
         if (offset == null) {
@@ -186,10 +190,16 @@ object CardRenderer {
         canvas.restore()
     }
 
-    private class OpPainter(val fonts: Fonts, val palette: CardPalette, val pictures: Map<String, Bitmap>) {
+    private class OpPainter(
+        val fonts: Fonts,
+        val palette: CardPalette,
+        val pictures: Map<String, Bitmap>,
+        val moment: CardMoment? = null,
+        val playing: Set<String> = emptySet(),
+    ) {
         fun paint(canvas: Canvas, op: CardOp) {
             when (op) {
-                is CardOp.Text -> paintText(canvas, op, fonts)
+                is CardOp.Text -> CardTextPainter.paint(canvas, op, fonts)
                 is CardOp.Bar -> roundRect(canvas, op.x, op.y, op.width, op.height, op.radius, null, op.color)
                 is CardOp.Panel -> roundRect(canvas, op.x, op.y, op.width, op.height, op.radius, op.corners, op.color)
                 is CardOp.Chain -> paintChain(canvas, op)
@@ -198,7 +208,10 @@ object CardRenderer {
                     Paint(Paint.ANTI_ALIAS_FLAG).apply { color = op.color.toArgb() },
                 )
                 is CardOp.Separator -> paintSeparator(canvas, op)
-                is CardOp.Picture -> CardPicturePainter.paint(canvas, op, pictures[op.media.id], palette, fonts)
+                is CardOp.Picture -> CardPicturePainter.paint(canvas, op, pictures[op.media.id], palette, fonts, playing = op.media.id in playing)
+                is CardOp.Fade -> paintFade(canvas, op)
+                is CardOp.Glyph -> paintGlyph(canvas, op)
+                is CardOp.Live -> op.at(moment).forEach { paint(canvas, it) }
                 is CardOp.Group -> {
                     canvas.save()
                     canvas.rotate(Math.toDegrees(op.rotation).toFloat(), op.cx.toFloat(), op.cy.toFloat())
@@ -209,20 +222,27 @@ object CardRenderer {
         }
     }
 
-    private fun paintText(canvas: Canvas, op: CardOp.Text, fonts: Fonts) {
-        val paint = Paint(fonts.paint(op.font)).apply { color = op.color.toArgb() }
-        val width = paint.measureText(op.text)
-        val offset = when (op.align) {
-            CardAlignment.LEFT -> 0f
-            CardAlignment.RIGHT -> -width
-            CardAlignment.CENTER -> -width / 2
-        }
-        canvas.drawText(op.text, op.x.toFloat() + offset, op.y.toFloat(), paint)
-    }
-
     private fun roundRect(canvas: Canvas, x: Double, y: Double, w: Double, h: Double, radius: Double, corners: CardCorners?, color: CardColor) {
         val frame = RectF(x.toFloat(), y.toFloat(), (x + w).toFloat(), (y + h).toFloat())
         canvas.drawPath(roundedPath(frame, radius, corners), Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color.toArgb() })
+    }
+
+    private fun paintFade(canvas: Canvas, op: CardOp.Fade) {
+        val frame = RectF(op.x.toFloat(), op.y.toFloat(), (op.x + op.width).toFloat(), (op.y + op.height).toFloat())
+        val veil = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(0f, frame.top, 0f, frame.bottom, op.from.toArgb(), op.to.toArgb(), Shader.TileMode.CLAMP)
+        }
+        canvas.drawPath(roundedPath(frame, 0.0, op.corners), veil)
+    }
+
+    private fun paintGlyph(canvas: Canvas, op: CardOp.Glyph) {
+        val drawn = CardGlyphPaths.of(op.glyph)
+        val scale = op.size.toFloat() / drawn.side
+        canvas.save()
+        canvas.translate((op.x - op.size / 2).toFloat(), (op.y - op.size / 2).toFloat())
+        canvas.scale(scale, scale)
+        canvas.drawPath(drawn.path, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = op.color.toArgb() })
+        canvas.restore()
     }
 
     /** Un cadre arrondi : un rayon pour tous ses coins, ou un par coin ; jamais plus que la moitié de son petit côté. */

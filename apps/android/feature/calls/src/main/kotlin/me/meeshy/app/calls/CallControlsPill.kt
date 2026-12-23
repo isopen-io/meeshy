@@ -211,7 +211,7 @@ private fun ColumnScope.CaptionsBand(pillText: CallPillText, millis: Int, follow
  * `CallView+Pill`). Elle naît par un fondu et un agrandissement depuis le bas ; la suivante de la file prend sa place de
  * même, le verre grandissant par morphe ; « Réduire les animations » ne garde que le fondu (loi 17.10). Le conteneur, qui
  * reste, est une région vivante : TalkBack lit la plaque qui paraît sans prendre le focus, en alerte pour l'échec de mon
- * geste.
+ * geste et pour une question qui attend ma réponse.
  */
 @Composable
 private fun ColumnScope.PlaqueBand(plaque: CallPlaque?, millis: Int, scales: Boolean, follow: CallGlassFollow, row: @Composable (CallPlaque) -> Unit) {
@@ -221,7 +221,7 @@ private fun ColumnScope.PlaqueBand(plaque: CallPlaque?, millis: Int, scales: Boo
         targetState = plaque,
         modifier = Modifier
             .fillMaxWidth()
-            .semantics { liveRegion = if (plaque?.urgent == true) LiveRegionMode.Assertive else LiveRegionMode.Polite },
+            .semantics { liveRegion = if (plaque?.urgent == true || plaque?.holdsThePill == true) LiveRegionMode.Assertive else LiveRegionMode.Polite },
         // Loi 17.2 : aucune taille animée ; la mise en page prend sa forme d'un coup et c'est le verre qui morphe.
         transitionSpec = { (fadeIn(tween(millis)) + grow) togetherWith (fadeOut(tween(millis)) + shrink) using null },
         contentKey = { it?.id },

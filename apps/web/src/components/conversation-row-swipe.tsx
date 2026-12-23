@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Pointer
 
 import {
   ROW_SWIPE_CELL,
+  rowSwipeArmed,
   rowSwipeEngages,
   rowSwipeOffset,
   rowSwipePaint,
@@ -35,6 +36,9 @@ import '@/styles/conversation-row-swipe.css';
  * connaît que le BORD montré et la PHASE, qui ne changent qu'à l'engagement,
  * au changement de bord et au relâcher.
  *
+ * **FORCER DÉCLENCHE** (#26085) — au-delà des boutons, l'action du bord
+ * s'étire ; au seuil elle prend toute la place, et le lâcher l'exécute.
+ *
  * **LE DÉFILEMENT GARDE LA MAIN** — `touch-action: pan-y` sur la ligne, et un
  * geste n'engage que s'il est franchement horizontal.
  *
@@ -51,7 +55,12 @@ const VELOCITY_WINDOW_MS = 100;
 
 type RowSwipePhase = 'dragging' | 'open' | 'closing';
 
-export type RowSwipeShown = { readonly edge: RowSwipeEdge; readonly phase: RowSwipePhase };
+export type RowSwipeShown = {
+  readonly edge: RowSwipeEdge;
+  readonly phase: RowSwipePhase;
+  /** Le seuil du balayage complet est franchi : lâcher exécute l'action du bord. */
+  readonly armed: boolean;
+};
 
 type Sample = { readonly dx: number; readonly at: number };
 
@@ -62,6 +71,9 @@ type Gesture = {
   readonly direction: 'ltr' | 'rtl';
   readonly base: number;
   readonly widths: RowSwipeWidths;
+  /** Mesurée à l'engagement, jamais à chaque toucher de la liste. */
+  readonly rowWidth: number;
+  readonly armed: RowSwipeEdge | null;
   readonly engaged: boolean;
   readonly samples: readonly Sample[];
 };
@@ -87,11 +99,12 @@ const inActions = (target: EventTarget | null): boolean =>
 
 type Swallowable = { readonly target: EventTarget | null; preventDefault: () => void; stopPropagation: () => void };
 
-export function useConversationRowSwipe(sidesOf: () => RowSwipeSides) {
+export function useConversationRowSwipe(sidesOf: () => RowSwipeSides, onAction: (id: RowActionId) => void) {
   const [shown, setShown] = useState<RowSwipeShown | null>(null);
   const [held, setHeld] = useState(false);
   const rowRef = useRef<HTMLLIElement | null>(null);
   const sidesRef = useRef(sidesOf);
+  const onActionRef = useRef(onAction);
   const gesture = useRef<Gesture | null>(null);
   const offset = useRef(0);
   const sign = useRef<1 | -1>(1);
@@ -101,6 +114,7 @@ export function useConversationRowSwipe(sidesOf: () => RowSwipeSides) {
 
   useEffect(() => {
     sidesRef.current = sidesOf;
+    onActionRef.current = onAction;
   });
 
   const paint = useCallback((next: number) => {
@@ -135,14 +149,14 @@ export function useConversationRowSwipe(sidesOf: () => RowSwipeSides) {
       cancelSettle();
       paint(target);
       if (target !== 0) {
-        setShown({ edge: target > 0 ? 'leading' : 'trailing', phase: 'open' });
+        setShown({ edge: target > 0 ? 'leading' : 'trailing', phase: 'open', armed: false });
         setHeld(true);
         return;
       }
       setHeld(false);
       if (rowRef.current !== null) releaseOpenRowSwipe(rowRef.current);
       if (reducedMotion()) return rest();
-      setShown((current) => (current === null ? null : { edge: current.edge, phase: 'closing' }));
+      setShown((current) => (current === null ? null : { ...current, phase: 'closing' }));
       settleTimer.current = setTimeout(rest, ROW_SWIPE_SETTLE_MS);
     },
     [cancelSettle, paint, rest],
@@ -171,6 +185,8 @@ export function useConversationRowSwipe(sidesOf: () => RowSwipeSides) {
       direction: directionOf(event.currentTarget),
       base: offset.current,
       widths: rowSwipeWidths(sidesRef.current()),
+      rowWidth: 0,
+      armed: null,
       engaged: false,
       samples: [],
     };
@@ -190,8 +206,13 @@ export function useConversationRowSwipe(sidesOf: () => RowSwipeSides) {
         claimOpenRowSwipe({ element: event.currentTarget, close });
       }
       const sample = { dx, at: event.timeStamp };
+      const rowWidth = current.engaged ? current.rowWidth : event.currentTarget.clientWidth;
+      const armed = rowSwipeArmed({ base: current.base, dx, widths: current.widths, rowWidth });
+      if (armed !== null && armed !== current.armed) impact('medium');
       gesture.current = {
         ...current,
+        rowWidth,
+        armed,
         engaged: true,
         samples: [...current.samples.filter((older) => sample.at - older.at <= VELOCITY_WINDOW_MS), sample],
       };
@@ -199,7 +220,9 @@ export function useConversationRowSwipe(sidesOf: () => RowSwipeSides) {
       paint(next);
       setShown((previous) => {
         const edge: RowSwipeEdge = next > 0 ? 'leading' : next < 0 ? 'trailing' : (previous?.edge ?? (dx > 0 ? 'leading' : 'trailing'));
-        return previous !== null && previous.edge === edge && previous.phase === 'dragging' ? previous : { edge, phase: 'dragging' };
+        return previous !== null && previous.edge === edge && previous.phase === 'dragging' && previous.armed === (armed !== null)
+          ? previous
+          : { edge, phase: 'dragging', armed: armed !== null };
       });
     },
     [cancelSettle, close, paint],
@@ -213,6 +236,12 @@ export function useConversationRowSwipe(sidesOf: () => RowSwipeSides) {
       if (!current.engaged) return;
       swallowClickUntil.current = Date.now() + SWALLOW_CLICK_MS;
       const dx = readingDelta(event.clientX - current.x, current.direction);
+      const forced = current.armed === null ? undefined : sidesRef.current()[current.armed][0];
+      if (forced !== undefined) {
+        onActionRef.current(forced.id);
+        settle(0);
+        return;
+      }
       const target = rowSwipeSettle({ base: current.base, dx, velocity: velocityOf(current.samples), widths: current.widths });
       if (target !== current.base) impact('light');
       settle(target);
@@ -289,8 +318,8 @@ export function ConversationRowSwipeActions({
     <>
       {held ? <RowSwipeBackDismiss onClose={onClose} /> : null}
       {items.length === 0 ? null : (
-        <div role="group" aria-label={label} data-row-swipe-actions={shown.edge} className="row-swipe-actions">
-          <div className="row-swipe-track" style={{ ['--row-swipe-zone' as string]: `${items.length * ROW_SWIPE_CELL}px` }}>
+        <div role="group" aria-label={label} data-row-swipe-actions={shown.edge} {...(shown.armed ? { 'data-row-swipe-armed': '' } : {})} className="row-swipe-actions">
+          <div className="row-swipe-track" style={{ ['--row-swipe-zone' as string]: `${items.length * ROW_SWIPE_CELL}px`, ['--row-swipe-cell' as string]: `${ROW_SWIPE_CELL}px` }}>
             {items.map((item) => (
               <button
                 key={item.id}

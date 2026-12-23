@@ -61,6 +61,13 @@ class DeliveryGlyphTest {
         assertThat(DeliveryGlyphs.readShade(isDark = false, onOverlay = false)).isEqualTo(ReadShade.Indigo600)
     }
 
+    @Test fun `seule la coche lue prend la pastille et seulement sur un aplat`() {
+        DeliveryGlyphState.values().forEach {
+            assertThat(DeliveryGlyphs.showsReadBadge(glyph(it), onFill = true)).isEqualTo(it == DeliveryGlyphState.Read)
+            assertThat(DeliveryGlyphs.showsReadBadge(glyph(it), onFill = false)).isFalse()
+        }
+    }
+
     @Test fun `le bouton renvoyer se tait quand la bande est affichee`() {
         assertThat(DeliveryGlyphs.footerShowsRetry(isFailed = true, retryBandShown = false)).isTrue()
         assertThat(DeliveryGlyphs.footerShowsRetry(isFailed = true, retryBandShown = true)).isFalse()

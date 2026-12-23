@@ -97,6 +97,15 @@ final class MessageCardDiscussionTests: XCTestCase {
         XCTAssertTrue(subject.reply.text.contains("Awa :"), "un message sans texte garde sa ligne")
     }
 
+    /// Un nom tu l'est sur chaque ligne du fil (#26087).
+    func test_subject_everyLineCarriesItsOwnAuthor_soAMaskReachesThemAll() throws {
+        let messages = [Self.message("a", "Hello", at: 0), Self.message("b", "Je suis là", from: "u-me", name: "Moi", at: 1)]
+        let subject = try XCTUnwrap(MessageCardDiscussion.subject(of: messages, servedText: { _ in nil }, viewer: Self.viewer, title: "Équipe"))
+
+        XCTAssertEqual(subject.reply.thread.map(\.author), ["Awa", "Moi"])
+        XCTAssertTrue(subject.reply.thread.allSatisfy(\.isReply), "chaque ligne suit le traitement de la réponse")
+    }
+
     func test_subject_ofNothing_isNil() {
         XCTAssertNil(MessageCardDiscussion.subject(of: [], servedText: { _ in nil }, viewer: Self.viewer, title: nil))
     }

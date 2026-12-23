@@ -3,24 +3,27 @@ import Foundation
 /// **UN LIEN S'IMAGE** (#25964) — LOI PURE à trois miroirs, vecteurs
 /// `packages/shared/fixtures/imager/link.vectors.json`.
 ///
-/// Le premier lien d'un texte se peint à part — pastille, carte, bannière,
-/// fond — ou reste écrit dans le texte. Peint à part, il QUITTE le texte : la
-/// même adresse ne s'affiche jamais deux fois. La bannière et le fond demandent
-/// une image d'aperçu ; sans elle, la carte prend le relais.
+/// Le premier lien d'un texte se peint à part — contenu Meeshy, pastille,
+/// carte, bannière, fond — ou reste écrit dans le texte. Peint à part, il
+/// QUITTE le texte : la même adresse ne s'affiche jamais deux fois. La bannière
+/// et le fond demandent une image d'aperçu, le contenu une publication Meeshy
+/// lue ; à défaut, la carte prend le relais.
 ///
 /// « Lien » est ici une ADRESSE. Le trait entre la citation et la réponse est
 /// la « liaison » (`MessageCardLinkID`).
 public enum ImagerLinkForm: String, CaseIterable, Codable, Sendable {
-    case text, chip, card, banner, backdrop
+    case content, text, chip, card, banner, backdrop
 
-    public static let `default`: ImagerLinkForm = .card
+    public static let `default`: ImagerLinkForm = .content
 
     /// - Parameters:
     ///   - image: l'aperçu a une image.
     ///   - backdropTaken: un autre fond couvre déjà la carte.
-    public static func offered(image: Bool, backdropTaken: Bool) -> [ImagerLinkForm] {
+    ///   - content: le lien désigne une publication Meeshy que l'on a pu lire.
+    public static func offered(image: Bool, backdropTaken: Bool, content: Bool = false) -> [ImagerLinkForm] {
         allCases.filter { form in
             switch form {
+            case .content: return content
             case .text, .chip, .card: return true
             case .banner: return image
             case .backdrop: return image && !backdropTaken
@@ -29,8 +32,8 @@ public enum ImagerLinkForm: String, CaseIterable, Codable, Sendable {
     }
 
     /// La forme qui se peint : celle voulue, sinon la carte.
-    public func painted(image: Bool, backdropTaken: Bool) -> ImagerLinkForm {
-        Self.offered(image: image, backdropTaken: backdropTaken).contains(self) ? self : .card
+    public func painted(image: Bool, backdropTaken: Bool, content: Bool = false) -> ImagerLinkForm {
+        Self.offered(image: image, backdropTaken: backdropTaken, content: content).contains(self) ? self : .card
     }
 }
 

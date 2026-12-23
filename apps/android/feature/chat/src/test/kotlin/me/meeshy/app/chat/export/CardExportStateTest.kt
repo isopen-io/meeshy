@@ -3,11 +3,14 @@ package me.meeshy.app.chat.export
 import android.graphics.Bitmap
 import android.os.Looper
 import com.google.common.truth.Truth.assertThat
+import java.io.File
 import java.text.DateFormat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
+import me.meeshy.sdk.model.imagine.CardClipLength
+import me.meeshy.sdk.model.imagine.CardClipWindow
 import me.meeshy.sdk.model.imagine.CardFraming
 import me.meeshy.sdk.model.imagine.CardFramingMove
 import me.meeshy.sdk.model.imagine.CardMediaArrangement
@@ -41,8 +44,8 @@ class CardExportStateTest {
     private fun photo(id: String) = CardMedia(id, CardMediaKind.IMAGE, "https://cdn.test/$id.jpg", aspect = 1.0)
     private val pixels: Bitmap get() = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
 
-    private fun state(text: String = "Bonjour", media: List<CardMedia> = emptyList()) = CardExportState(
-        ComposedCardSource("m1", CardSubject(quoted = null, reply = CardPart(author = "Awa", text = text), sentAtMillis = 0L, media = media)),
+    private fun state(text: String = "Bonjour", media: List<CardMedia> = emptyList(), sound: CardSound? = null) = CardExportState(
+        ComposedCardSource("m1", CardSubject(quoted = null, reply = CardPart(author = "Awa", text = text), sentAtMillis = 0L, media = media, sound = sound), sealed = false),
         CardViewer("me", "Moi", "moi"), conversationTitle = null, store = MemoryStore(),
         dateFormat = DateFormat.getDateInstance(), timeFormat = DateFormat.getTimeInstance(), initialFormat = CardFormat.initial,
     )
@@ -178,5 +181,94 @@ class CardExportStateTest {
 
         state.removeBackdrop()
         assertThat(state.painted).isEmpty()
+    }
+
+    private val film = CardMedia("v1", CardMediaKind.VIDEO, "https://cdn.test/v1.mp4", aspect = 1.0, durationSeconds = 40.0)
+    private val voice = CardSound("a1", "https://cdn.test/a1.m4a", durationSeconds = 90.0)
+    private val local = CardLocalMedia(File("/tmp/a1.m4a"), seconds = 60.0)
+
+    @Test
+    fun `asking for a moving output opens its excerpt, all of it to begin with`() {
+        val state = state(media = listOf(film))
+        state.chooseOutput(CardOutputKind.VIDEO, state.card())
+
+        assertThat(state.shown()).isEqualTo(ImagerFacet.CLIP)
+        assertThat(state.movingOf(state.card()).excerpt?.length).isEqualTo(CardClipLength.ALL)
+
+        state.chooseOutput(CardOutputKind.GIF, state.card())
+        assertThat(state.movingOf(state.card()).excerpt?.window).isEqualTo(CardClipWindow(0.0, 6.0))
+    }
+
+    @Test
+    fun `each output keeps the excerpt chosen for it`() {
+        val state = state(sound = voice)
+        state.chooseOutput(CardOutputKind.VIDEO, state.card())
+        val moving = state.movingOf(state.card())
+        state.motion.choose(moving, CardClipChoice(length = CardClipLength.S15))
+
+        state.chooseOutput(CardOutputKind.IMAGE, state.card())
+        assertThat(state.movingOf(state.card()).animates).isFalse()
+        state.chooseOutput(CardOutputKind.VIDEO, state.card())
+        assertThat(state.movingOf(state.card()).excerpt?.window).isEqualTo(CardClipWindow(0.0, 15.0))
+    }
+
+    @Test
+    fun `an output the card no longer offers falls back to the image`() {
+        val state = state(media = listOf(film, photo("p1")))
+        state.chooseOutput(CardOutputKind.GIF, state.card())
+        state.tapVisual(state.card(), "v1")
+        assertThat(state.movingOf(state.card()).output).isEqualTo(CardOutputKind.IMAGE)
+    }
+
+    @Test
+    fun `a moving card leaves once its file has arrived, and the file says how long it lasts`() = runTest {
+        val state = state(sound = voice)
+        state.load()
+        state.chooseOutput(CardOutputKind.VIDEO, state.card())
+        state.renderPreview()
+        assertThat(state.ready).isFalse()
+
+        state.motion.hold(checkNotNull(voice.url), local)
+        state.renderPreview()
+        assertThat(state.ready).isTrue()
+
+        val asked = mutableListOf<CardClipWindow>()
+        val job = checkNotNull(state.motionJob { media, window -> asked += window; media.file })
+        assertThat(asked).containsExactly(CardClipWindow(0.0, 60.0))
+        assertThat(job.plan.duration).isEqualTo(60.0)
+        assertThat(job.input.clip).isEqualTo(CardClipWindow(0.0, 60.0))
+        assertThat(job.audio).isEqualTo(local.file)
+    }
+
+    @Test
+    fun `a sound over a chosen video plays its excerpt while the backdrop loops`() = runTest {
+        val state = state(sound = voice)
+        state.dressBackdrop(CardMedia(CardBackdrop.MEDIA_ID, CardMediaKind.VIDEO, "content://film/1"), pixels)
+        state.chooseOutput(CardOutputKind.VIDEO, state.card())
+        assertThat(state.shown()).isEqualTo(ImagerFacet.CLIP)
+        assertThat(state.movingOf(state.card()).needed.map { it.id }).containsExactly("a1", CardBackdrop.MEDIA_ID)
+
+        state.motion.hold(checkNotNull(voice.url), local)
+        state.motion.hold("content://film/1", CardLocalMedia(File("/tmp/film.mp4"), seconds = 4.0))
+        val job = checkNotNull(state.motionJob { media, _ -> media.file })
+        assertThat(job.plan.duration).isEqualTo(60.0)
+        assertThat(job.video).isNull()
+        assertThat(job.backdrop?.id).isEqualTo(CardBackdrop.MEDIA_ID)
+        assertThat(job.audio).isEqualTo(local.file)
+    }
+
+    @Test
+    fun `a file that cannot be read makes no video, and a silent film makes one without sound`() = runTest {
+        val sounded = state(sound = voice)
+        sounded.chooseOutput(CardOutputKind.VIDEO, sounded.card())
+        sounded.motion.hold(checkNotNull(voice.url), null)
+        assertThat(sounded.motionJob { media, _ -> media.file }).isNull()
+
+        val filmed = state(media = listOf(film))
+        filmed.chooseOutput(CardOutputKind.VIDEO, filmed.card())
+        filmed.motion.hold(film.url, local)
+        val job = checkNotNull(filmed.motionJob { _, _ -> null })
+        assertThat(job.video?.id).isEqualTo("v1")
+        assertThat(job.audio).isNull()
     }
 }

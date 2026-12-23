@@ -28,6 +28,14 @@ export const ROW_SWIPE_RUBBER_BAND = 0.18;
 export const ROW_SWIPE_SNAP_FRACTION = 0.35;
 /** En px/s, dans le sens de lecture. */
 export const ROW_SWIPE_SNAP_VELOCITY = 450;
+/**
+ * LE BALAYAGE COMPLET (#26085) — forcer au-delà des boutons étire l'action du
+ * bord et la déclenche au lâcher. Mêmes valeurs que `SwipeRowRules` (iOS) et
+ * `SwipeRowLaw` (Android).
+ */
+export const ROW_SWIPE_FULL_MARGIN = 56;
+export const ROW_SWIPE_FULL_FRACTION = 0.5;
+export const ROW_SWIPE_FULL_CAP = 280;
 const FLICK_OPEN_DISTANCE = 20;
 const FLICK_CLOSE_DISTANCE = 10;
 
@@ -81,17 +89,33 @@ export function rowSwipeEngages(dx: number, dy: number): boolean {
   return swipeEngages(dx, dy, 'normal');
 }
 
-const banded = (distance: number, zone: number): number =>
-  distance <= zone ? distance : zone + (distance - zone) * ROW_SWIPE_RUBBER_BAND;
-
-/** Le décalage à peindre : 1:1 dans la zone d'actions, élastique au-delà. */
+/** Le décalage à peindre : la ligne suit le doigt, au-delà de la zone comprise (#26085) ; un côté sans action résiste. */
 export function rowSwipeOffset(params: { readonly base: number; readonly dx: number; readonly widths: RowSwipeWidths }): number {
   const { base, dx, widths } = params;
   const raw = base + dx;
   if (raw === 0) return 0;
   const zone = raw > 0 ? widths.leading : widths.trailing;
   if (zone === 0) return dx * ROW_SWIPE_RUBBER_BAND;
-  return Math.sign(raw) * banded(Math.abs(raw), zone);
+  return raw;
+}
+
+/** La distance qui arme l'action du bord : la moitié de la ligne, plafonnée, et toujours nettement au-delà des boutons. */
+export function rowSwipeFullDistance({ zone, rowWidth }: { readonly zone: number; readonly rowWidth: number }): number {
+  return Math.max(zone + ROW_SWIPE_FULL_MARGIN, Math.min(rowWidth * ROW_SWIPE_FULL_FRACTION, ROW_SWIPE_FULL_CAP));
+}
+
+/** Le bord dont l'action partirait si le doigt se levait ici. Seule la DISTANCE arme : un coup sec ne déclenche jamais. */
+export function rowSwipeArmed(params: {
+  readonly base: number;
+  readonly dx: number;
+  readonly widths: RowSwipeWidths;
+  readonly rowWidth: number;
+}): RowSwipeEdge | null {
+  const raw = params.base + params.dx;
+  const edge: RowSwipeEdge = raw > 0 ? 'leading' : 'trailing';
+  const zone = params.widths[edge];
+  if (zone === 0) return null;
+  return Math.abs(raw) >= rowSwipeFullDistance({ zone, rowWidth: params.rowWidth }) ? edge : null;
 }
 
 /**

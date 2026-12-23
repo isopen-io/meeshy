@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react';
 
 import type { MessageCardDelivery } from '@/lib/export/deliver-message-card';
+import type { CardClipWindow } from '@/lib/export/imager-clip';
 import type { ImagerFacet, ImagerSection } from '@/lib/export/imager-facets';
 import { sectionOf } from '@/lib/export/imager-facets';
 import { INITIAL_MESSAGE_CARD_FORMAT, MESSAGE_CARD_FORMAT_KEY } from '@/lib/export/message-card-format';
@@ -56,7 +57,7 @@ export const memoryStorage = (initial: Record<string, string> = {}): SafeStorage
 
 export const storedFormat = (format: object) => memoryStorage({ [MESSAGE_CARD_FORMAT_KEY]: JSON.stringify({ ...INITIAL_MESSAGE_CARD_FORMAT, ...format }) });
 
-export type SheetOptions = Partial<Pick<Ports, 'loadSources' | 'recordMotion' | 'loadLinkPreview' | 'random' | 'content' | 'preparing' | 'exportLanguages' | 'storage' | 'quick' | 'subject'>> & {
+export type SheetOptions = Partial<Pick<Ports, 'loadSources' | 'recordMotion' | 'loadClip' | 'playClip' | 'sealed' | 'loadLinkPreview' | 'random' | 'content' | 'preparing' | 'exportLanguages' | 'storage' | 'quick' | 'subject'>> & {
   readonly delivery?: MessageCardDelivery;
   readonly paintFails?: boolean;
   readonly title?: string | null;
@@ -72,16 +73,18 @@ export type SheetHarness = {
   readonly intents: string[];
   readonly announced: string[];
   readonly thumbnails: string[];
-  readonly living: { readonly durationMs: number; readonly scrollDuration: number | null; readonly backdropVideoUrl: string | null }[];
+  /** Les exports animés demandés au moteur. */
+  readonly films: { readonly output: string; readonly item: string | null; readonly window: CardClipWindow | null; readonly durationMs: number; readonly scrollDuration: number | null; readonly backdropVideoUrl: string | null }[];
   readonly closed: { count: number };
 };
 
 export function imagerSheetBench(mounter: Mounter) {
   const mountSheet = async (options: SheetOptions = {}) => {
-    const harness: SheetHarness = { painted: [], paintedSources: [], live: [], delivered: [], intents: [], announced: [], thumbnails: [], living: [], closed: { count: 0 } };
-    const { delivery, paintFails, title, visuals, scrollHeights, subject, loadSources, storage, random, loadLinkPreview, ...ports } = options;
+    const harness: SheetHarness = { painted: [], paintedSources: [], live: [], delivered: [], intents: [], announced: [], thumbnails: [], films: [], closed: { count: 0 } };
+    const { delivery, paintFails, title, visuals, scrollHeights, subject, loadSources, storage, random, loadLinkPreview, recordMotion, loadClip, playClip, ...ports } = options;
     const host = await mounter.mount(
       <MessageExportSheet
+        sealed={false}
         {...ports}
         subject={subject ?? messageSubject}
         handle="jacques"
@@ -92,9 +95,12 @@ export function imagerSheetBench(mounter: Mounter) {
         loadLinkPreview={loadLinkPreview ?? (async () => null)}
         measureScroll={async () => scrollHeights ?? null}
         loadBackdrop={async () => ({ width: 1200, height: 800 }) as unknown as CardSource}
-        recordLiving={async ({ durationMs, plan, backdropVideoUrl }) => {
-          harness.living.push({ durationMs, scrollDuration: plan?.scrollDuration ?? null, backdropVideoUrl });
-          return new Blob(['film'], { type: 'video/mp4' });
+        loadClip={loadClip ?? (async () => ({ url: 'blob:clip', durationS: null, dispose: () => undefined }))}
+        playClip={playClip ?? (async () => true)}
+        recordMotion={async (film) => {
+          const { output, clip, durationMs, plan, backdropVideoUrl } = film;
+          harness.films.push({ output, item: clip?.item.id ?? null, window: clip?.window ?? null, durationMs, scrollDuration: plan?.scrollDuration ?? null, backdropVideoUrl });
+          return recordMotion === undefined ? new Blob(['film'], { type: output === 'gif' ? 'image/gif' : 'video/mp4' }) : recordMotion(film);
         }}
         announce={(message) => harness.announced.push(message)}
         onClose={() => {
