@@ -14,6 +14,7 @@ import me.meeshy.core.kernel.service.KernelService
 import me.meeshy.core.kernel.service.KernelServiceError
 import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.service.KernelSessionGrant
+import me.meeshy.core.kernel.service.KernelSetupStarted
 import me.meeshy.core.kernel.service.KernelStatus
 import me.meeshy.core.kernel.service.KernelUnlockFailure
 import me.meeshy.core.kernel.service.KernelUnlockStarted
@@ -51,6 +52,8 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
     var failUploads = 0
     val aborted = mutableListOf<String>()
     val origins = mutableListOf<String?>()
+    /** L'époque que la création a nommée. */
+    var createdEpoch: Int? = null
     var attemptRows: List<KernelAttemptRow> = emptyList()
     val attemptSessions = mutableListOf<String>()
     var onUnlockFinish: suspend () -> Unit = {}
@@ -88,9 +91,10 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
             },
         )
 
-    override suspend fun setupStart(registrationRequest: String) = "setup-response"
+    override suspend fun setupStart(registrationRequest: String) = KernelSetupStarted("setup-response", epoch = 4)
 
-    override suspend fun setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: List<KernelWrappedCategory>, origin: String?): KernelSessionGrant {
+    override suspend fun setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: List<KernelWrappedCategory>, origin: String?, epoch: Int?): KernelSessionGrant {
+        createdEpoch = epoch
         if (hasVault) throw KernelServiceError.AlreadyExists
         hasVault = true
         origins += origin

@@ -113,6 +113,10 @@ public data class KernelAttemptRow(
 @Serializable
 public data class KernelWrappedCategory(val category: KernelCategory, val wrappedKey: String)
 
+/** `epoch` : celle du coffre que l'enregistrement crée, à renvoyer à la fin ; `null` sur une passerelle qui ne la sert pas. */
+@Serializable
+public data class KernelSetupStarted(val registrationResponse: String, val epoch: Int? = null)
+
 @Serializable
 public data class KernelUnlockStarted(val loginId: String, val loginResponse: String, val expiresAt: String)
 

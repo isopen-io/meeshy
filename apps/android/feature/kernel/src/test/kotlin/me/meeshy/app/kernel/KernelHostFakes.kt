@@ -17,6 +17,7 @@ import me.meeshy.core.kernel.service.KernelService
 import me.meeshy.core.kernel.service.KernelServiceError
 import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.service.KernelSessionGrant
+import me.meeshy.core.kernel.service.KernelSetupStarted
 import me.meeshy.core.kernel.service.KernelStatus
 import me.meeshy.core.kernel.service.KernelUnlockStarted
 import me.meeshy.core.kernel.service.KernelWrappedCategory
@@ -84,9 +85,9 @@ internal class HostGateway : KernelServiceProviding {
         }
     }
 
-    override suspend fun setupStart(registrationRequest: String) = "setup-response"
+    override suspend fun setupStart(registrationRequest: String) = KernelSetupStarted("setup-response")
 
-    override suspend fun setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: List<KernelWrappedCategory>, origin: String?): KernelSessionGrant {
+    override suspend fun setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: List<KernelWrappedCategory>, origin: String?, epoch: Int?): KernelSessionGrant {
         hasVault = true
         record = registrationRecord
         this.wrappedMasterKey = wrappedMasterKey

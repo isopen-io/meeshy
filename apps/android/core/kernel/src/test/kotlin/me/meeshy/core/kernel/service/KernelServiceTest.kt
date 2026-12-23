@@ -51,6 +51,22 @@ class KernelServiceTest {
     }
 
     @Test
+    fun `la creation renvoie l'epoque servie, et n'en invente pas`() = runTest {
+        suspend fun bodyFor(served: String) = FakeTransport { request ->
+            if (request.path.endsWith("start")) ok("""{"success":true,"data":{"registrationResponse":"r"$served}}""")
+            else ok("""{"success":true,"data":{"sessionToken":"ks","expiresAt":"2026-12-13T10:00:00.000Z","epoch":2}}""")
+        }.let { transport ->
+            val service = KernelService(transport)
+            val started = service.setupStart("q")
+            service.setupFinish("rec", "w", emptyList(), origin = null, epoch = started.epoch)
+            Json.parseToJsonElement(transport.requests.last().json!!).jsonObject
+        }
+
+        assertThat(bodyFor(""","epoch":2""").getValue("epoch").jsonPrimitive.content).isEqualTo("2")
+        assertThat(bodyFor("").containsKey("epoch")).isFalse()
+    }
+
+    @Test
     fun `une part part en octets bruts sous son rang`() = runTest {
         val transport = FakeTransport { ok("""{"success":true,"data":{}}""") }
         KernelService(transport).uploadPart(itemId = "it", index = 3, bytes = byteArrayOf(1, 2), session = "ks")
@@ -104,7 +120,11 @@ class KernelServiceTest {
         assertThat(refusalOf(403, """{"code":"INVALID_PASSWORD"}""")).isEqualTo(KernelServiceError.InvalidPassword)
         assertThat(refusalOf(400, """{"code":"PASSWORD_REQUIRED"}""")).isEqualTo(KernelServiceError.InvalidPassword)
         assertThat(refusalOf(409, """{"code":"PASSWORD_NOT_SET"}""")).isEqualTo(KernelServiceError.PasswordNotSet)
-        assertThat(refusalOf(429, """{"code":"RATE_LIMIT_EXCEEDED","retryAfter":1200}""")).isEqualTo(KernelServiceError.TooManyAttempts)
+        val limited = """{"code":"RATE_LIMIT_EXCEEDED","retryAfter":1200}"""
+        assertThat(refusalOf(429, limited)).isEqualTo(KernelServiceError.Server(429))
+        val erasing = KernelService(FakeTransport { refusal(429, limited) })
+        assertThat(runCatching { erasing.destroy("p") }.exceptionOrNull()).isEqualTo(KernelServiceError.TooManyAttempts)
+        assertThat(runCatching { erasing.confirmDestroy("t", "p") }.exceptionOrNull()).isEqualTo(KernelServiceError.TooManyAttempts)
         assertThat(refusalOf(503, """{"code":"KERNEL_DESTROY_UNAVAILABLE"}""")).isEqualTo(KernelServiceError.Server(503))
         assertThat(refusalOf(400, """{"code":"BAD"}""")).isEqualTo(KernelServiceError.Invalid("BAD"))
         assertThat(refusalOf(500, "pas du json")).isEqualTo(KernelServiceError.Server(500))

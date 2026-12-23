@@ -35,6 +35,7 @@ class KernelVaultTest {
         assertThat(vault.state.value.phase).isEqualTo(KernelPhase.Open)
         KernelCategory.entries.forEach { assertThat(vault.isReadable(it)).isTrue() }
         assertThat(gateway.origins.single()).isNotNull()
+        assertThat(gateway.createdEpoch).isEqualTo(4)
     }
 
     @Test

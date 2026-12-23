@@ -139,8 +139,8 @@ public class KernelVault(
             val keys = KernelCategory.entries.associateWith { KernelCrypto.randomKey() }
             try {
                 val registration = opaque.startRegistration(code)
-                val response = service.setupStart(registration.request)
-                val finished = opaque.finishRegistration(code, registration.state, response)
+                val started = service.setupStart(registration.request)
+                val finished = opaque.finishRegistration(code, registration.state, started.registrationResponse)
                 val exportKey = KernelBase64Url.decode(finished.exportKey) ?: return@working KernelCreateOutcome.FAILED
                 val (wrappedMasterKey, wrapped) = exportKey.use { export ->
                     withContext(crypto) {
@@ -151,7 +151,7 @@ public class KernelVault(
                 }
                 origin = expectOwnEcho("created")
                 finishSent = true
-                val granted = service.setupFinish(finished.record, wrappedMasterKey, wrapped, origin).also { grant = it }
+                val granted = service.setupFinish(finished.record, wrappedMasterKey, wrapped, origin, started.epoch).also { grant = it }
                 adopted = adopt(startedAt, granted, masterKey, keys)
                 if (!adopted) {
                     revoke(granted.sessionToken).join()

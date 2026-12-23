@@ -19,8 +19,8 @@ import me.meeshy.core.kernel.scenes.ScenePage
 /** Les appels du Kernel dont l'orchestration de l'app a besoin ; ses témoins en injectent une doublure. */
 public interface KernelServiceProviding {
     public suspend fun status(): KernelStatus
-    public suspend fun setupStart(registrationRequest: String): String
-    public suspend fun setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: List<KernelWrappedCategory>, origin: String?): KernelSessionGrant
+    public suspend fun setupStart(registrationRequest: String): KernelSetupStarted
+    public suspend fun setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: List<KernelWrappedCategory>, origin: String?, epoch: Int?): KernelSessionGrant
     public suspend fun unlockStart(target: String, startLoginRequest: String, session: String?): KernelUnlockStarted
     public suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?): KernelSessionGrant
     public suspend fun unlockAbort(loginId: String): KernelServiceError
@@ -50,11 +50,11 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
 
     override suspend fun status(): KernelStatus = data(KernelStatus.serializer(), send("GET", KernelRoute.STATUS.path()))
 
-    override suspend fun setupStart(registrationRequest: String): String =
-        data(RegistrationResponse.serializer(), send("POST", KernelRoute.SETUP_START.path(), json = obj("registrationRequest" to registrationRequest))).registrationResponse
+    override suspend fun setupStart(registrationRequest: String): KernelSetupStarted =
+        data(KernelSetupStarted.serializer(), send("POST", KernelRoute.SETUP_START.path(), json = obj("registrationRequest" to registrationRequest)))
 
-    override suspend fun setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: List<KernelWrappedCategory>, origin: String?): KernelSessionGrant {
-        val body = json.encodeToString(SetupFinishBody.serializer(), SetupFinishBody(registrationRecord, wrappedMasterKey, categories, origin))
+    override suspend fun setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: List<KernelWrappedCategory>, origin: String?, epoch: Int?): KernelSessionGrant {
+        val body = json.encodeToString(SetupFinishBody.serializer(), SetupFinishBody(registrationRecord, wrappedMasterKey, categories, origin, epoch))
         return data(KernelSessionGrant.serializer(), send("POST", KernelRoute.SETUP_FINISH.path(), json = body))
     }
 
@@ -164,11 +164,11 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
     ): ByteArray {
         val response = transport.send(KernelRequest(method, path, query, json, raw, session))
         if (isRouteAbsent(response)) throw KernelServiceError.Unavailable
-        if (response.status !in 200..299) throw refusal(response.status, response.body)
+        if (response.status !in 200..299) throw refusal(response.status, response.body, path)
         return response.body
     }
 
-    private fun refusal(status: Int, body: ByteArray): KernelServiceError {
+    private fun refusal(status: Int, body: ByteArray, path: String): KernelServiceError {
         val err = runCatching { json.decodeFromString(ErrorBody.serializer(), body.decodeToString()) }.getOrNull()
         val code = err?.code
         return when {
@@ -183,7 +183,7 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
             code == "KERNEL_SESSION_REQUIRED" -> KernelServiceError.SessionRequired
             code == "INVALID_PASSWORD" || code == "PASSWORD_REQUIRED" -> KernelServiceError.InvalidPassword
             code == "PASSWORD_NOT_SET" -> KernelServiceError.PasswordNotSet
-            status == 429 -> KernelServiceError.TooManyAttempts
+            status == 429 && path in ERASING -> KernelServiceError.TooManyAttempts
             code == "KERNEL_WRONG_CODE" -> KernelServiceError.WrongCode(
                 KernelUnlockFailure(
                     consecutiveFailures = err.consecutiveFailures ?: 0,
@@ -243,7 +243,7 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
 
     /** `origin` : le jeton aléatoire de l'action, que la passerelle rend dans `kernel:state` (écho reconnu). */
     @Serializable
-    private data class SetupFinishBody(val registrationRecord: String, val wrappedMasterKey: String, val categories: List<KernelWrappedCategory>, val origin: String?)
+    private data class SetupFinishBody(val registrationRecord: String, val wrappedMasterKey: String, val categories: List<KernelWrappedCategory>, val origin: String?, val epoch: Int?)
 
     @Serializable
     private data class CodeFinishBody(val target: String, val mode: String, val registrationRecord: String?, val wrappedKey: String, val origin: String?)
@@ -252,6 +252,9 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
     private data class CreateItemBody(val clientItemId: String, val category: KernelCategory, val encryptedManifest: String, val wrappedDek: String, val cipherSize: Long, val partCount: Int)
 
     private companion object {
+        /** Un 429 n'y parle que des mots de passe essayés ; ailleurs, c'est la limite commune, d'une minute. */
+        val ERASING = setOf(KernelRoute.DESTROY.path(), KernelRoute.DESTROY_CONFIRM.path())
+
         const val PAGE_SIZE = 60
         val json = Json {
             ignoreUnknownKeys = true
