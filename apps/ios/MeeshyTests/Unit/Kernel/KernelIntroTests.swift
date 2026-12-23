@@ -121,11 +121,26 @@ final class KernelIntroTests: XCTestCase {
 
     // MARK: - Le type de code
 
-    func test_codeKinds_areComparedByCountingTheirCodes() {
-        XCTAssertEqual(KernelCodeKind.digits.combinations, 1_000_000)
-        XCTAssertEqual(KernelCodeKind.alphanumeric.combinations, 2_612_182_842_880)
-        XCTAssertEqual(KernelCodeKind.alphanumeric.announcedCombinations, 2_600_000_000_000)
-        XCTAssertEqual(KernelCodeKind.digits.announcedCombinations, 1_000_000)
+    /// On dit lequel est le plus difficile à trouver, sans aligner de grands nombres (demande du porteur).
+    func test_codeKinds_saySimplyWhichIsHarderToFind() {
+        let strong = KernelSetupCopy.kindSpoken(.alphanumeric)
+        XCTAssertTrue(strong.contains(KernelSetupCopy.alphanumericDetail))
+        XCTAssertTrue(strong.contains(KernelSetupCopy.ruleLength), "la longueur minimale reste dite")
+        XCTAssertTrue(KernelSetupCopy.kindSpoken(.digits).contains(KernelSetupCopy.digitsDetail))
+        XCTAssertGreaterThan(KernelCodeKind.alphanumeric.sampleStrength, KernelCodeKind.digits.sampleStrength)
+    }
+
+    /// Les deux choix se voient d'un coup d'œil, petit iPhone compris.
+    func test_bothCodeKinds_fitAboveTheButton() throws {
+        for size in [CGSize(width: 402, height: 874), CGSize(width: 375, height: 667)] {
+            let screen = RenderedScreen(KernelSetupKindChoice(kind: .alphanumeric, choose: { _ in }, onContinue: {})
+                .environment(\.kernelSceneBeat, KernelCodeKind.alphanumeric.minimumLength)
+                .padding(.top, 96), size: size, hostSafeArea: size.height > 700)
+            defer { screen.dismount() }
+            let digits = try XCTUnwrap(screen.frame(labeledPrefix: KernelSetupCopy.kindName(.digits)))
+            let button = try XCTUnwrap(screen.frame(labeledPrefix: KernelSetupCopy.continueLabel))
+            XCTAssertLessThanOrEqual(digits.maxY, button.minY, "\(size)")
+        }
     }
 
     func test_theSampleCodes_obeyTheRulesTheyIllustrate() {
@@ -155,6 +170,22 @@ final class KernelIntroTests: XCTestCase {
         let words = CGRect(x: row.minX + 72, y: row.minY, width: 110, height: row.height)
             .applying(CGAffineTransform(scaleX: scale, y: scale))
         XCTAssertGreaterThan(Self.darkPixels(of: try XCTUnwrap(image.cropping(to: words))), 100)
+    }
+
+    // MARK: - L'accord ferme la porte
+
+    /// Sans la case, « Continuer » ne répond pas, et l'écran dit pourquoi.
+    func test_consent_continueAnswers_onlyOnceTheBoxIsChecked() throws {
+        var bottoms: [Bool: CGFloat] = [:]
+        for accepted in [false, true] {
+            var continued = 0
+            let screen = RenderedScreen(KernelSetupConsent(accepted: .constant(accepted), address: nil, onContinue: { continued += 1 }))
+            _ = screen.activate(labeled: KernelSetupCopy.continueLabel, borne: 1)
+            XCTAssertEqual(continued, accepted ? 1 : 0)
+            bottoms[accepted] = try XCTUnwrap(screen.frame(labeledPrefix: KernelSetupCopy.continueLabel)).maxY
+            screen.dismount()
+        }
+        XCTAssertLessThan(try XCTUnwrap(bottoms[false]), try XCTUnwrap(bottoms[true]), "le motif s'écrit sous le bouton")
     }
 
     private static func darkPixels(of image: CGImage) -> Int {
