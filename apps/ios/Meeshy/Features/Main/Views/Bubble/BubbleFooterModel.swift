@@ -79,6 +79,12 @@ struct BubbleFooterModel: Equatable, Sendable {
         }
     }
 
+    /// #10794 — la coche « lu » prend sa pastille là où elle repose sur un aplat :
+    /// la bulle envoyée et le voile d'un média. Hors bulle (`.compact`), l'indigo reste nu.
+    func readsOnBadge(in style: BubbleFooterStyle) -> Bool {
+        isMe && style != .compact
+    }
+
     /// A send the outbox gave up on.
     var isFailed: Bool { delivery == .failed }
 

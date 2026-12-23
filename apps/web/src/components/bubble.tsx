@@ -738,6 +738,7 @@ export function Bubble({
                     <Check
                       status={checkStatus}
                       isMine={isMine}
+                      onFill
                       {...(sendStartedAt === undefined ? {} : { sendStartedAt })}
                       {...(sendProgressKey === undefined ? {} : { progressKey: sendProgressKey })}
                       {...(openDetail === undefined ? {} : { onOpen: openDetail })}

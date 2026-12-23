@@ -35,6 +35,12 @@ struct BubbleDeliveryCheck: View, Equatable {
     /// `status == .sending`. Drives the reveal debounce in `SendingClockGlyph`
     /// so a send that round-trips in under 200ms never flashes a clock icon.
     var sendStartedAt: Date? = nil
+    /// #10794 — sur un aplat (bulle envoyée, voile d'un média), l'indigo ne se lit pas : 1,41:1 sur
+    /// l'indigo 500 de marque. La coche « lu » se pose alors sur une pastille claire, sans graisse.
+    var readOnBadge: Bool = false
+
+    static let readBadgeTint = MeeshyColors.indigo600
+    static let readBadgeFill = Color.white
 
     private var isInFlight: Bool {
         switch status {
@@ -91,13 +97,25 @@ struct BubbleDeliveryCheck: View, Equatable {
             doubleCheck(weight: .regular, size: 10, color: tint, width: 16)
                 .accessibilityLabel(Self.label(.delivered))
         case .read:
-            doubleCheck(weight: .regular, size: 11, color: readTint, width: 17)
+            readGlyph
                 .accessibilityLabel(Self.label(.read))
         case .failed:
             Image(systemName: "exclamationmark.circle.fill")
                 .font(MeeshyFont.relative(MeeshyIconSize.xxs, weight: .bold))
                 .foregroundStyle(MeeshyColors.stateFailed)
                 .accessibilityLabel(Self.label(.failed))
+        }
+    }
+
+    @ViewBuilder
+    private var readGlyph: some View {
+        if readOnBadge {
+            doubleCheck(weight: .regular, size: 11, color: Self.readBadgeTint, width: 17)
+                .padding(.horizontal, MeeshySpacing.xs)
+                .padding(.vertical, MeeshySpacing.xxs)
+                .background(Capsule().fill(Self.readBadgeFill))
+        } else {
+            doubleCheck(weight: .regular, size: 11, color: readTint, width: 17)
         }
     }
 
