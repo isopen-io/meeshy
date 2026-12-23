@@ -50,6 +50,11 @@ final class BringReplyModel: ObservableObject {
         composerFollow = outcome.sink { [weak self] notice in self?.settle(notice) }
     }
 
+    /// Quelque chose est commencé, ou en route : un texte, une pièce, un sticker qui n'est pas parti.
+    var hasDraft: Bool {
+        !composer.text.isEmpty || !composer.pieces.isEmpty || composer.isSending || pendingSticker != nil
+    }
+
     func send(text: String) async {
         failure = nil
         await composer.send(text: text)

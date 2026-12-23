@@ -127,7 +127,16 @@ struct QuickComposerBar: View {
 extension ProfileQuickPiece {
     /// La pièce telle que la barre la compte : son identifiant reste le sien, pour ne rien redessiner à chaque rendu.
     var composerAttachment: ComposerAttachment {
-        ComposerAttachment(id: id, type: composerType, name: name, url: fileURL, size: bytes)
+        ComposerAttachment(id: id, type: composerType, name: shownName, url: fileURL, size: bytes)
+    }
+
+    /// Une photo et une vidéo se reconnaissent à leur vignette : leur nom de fichier n'apprend rien.
+    private var shownName: String {
+        switch composerType {
+        case .image: MediaKindLabel.name(.photo)
+        case .video: MediaKindLabel.name(.video)
+        default: name
+        }
     }
 
     private var composerType: ComposerAttachmentType {
@@ -156,14 +165,14 @@ nonisolated enum ProfileQuickPieceImport {
             try? FileManager.default.removeItem(at: url)
             return nil
         }
-        return make(target, type: UTType(filenameExtension: target.pathExtension) ?? .movie, name: target.lastPathComponent)
+        return make(target, type: UTType(filenameExtension: target.pathExtension) ?? .movie, name: "video.\(target.pathExtension)")
     }
 
     static func piece(data: Data, type: UTType) -> ProfileQuickPiece? {
-        let name = "\(UUID().uuidString).\(type.preferredFilenameExtension ?? "jpg")"
-        let destination = folder().appendingPathComponent(name)
+        let fileExtension = type.preferredFilenameExtension ?? "jpg"
+        let destination = folder().appendingPathComponent("\(UUID().uuidString).\(fileExtension)")
         guard (try? data.write(to: destination, options: .atomic)) != nil else { return nil }
-        return make(destination, type: type, name: name)
+        return make(destination, type: type, name: "photo.\(fileExtension)")
     }
 
     private static func make(_ url: URL, type: UTType, name: String) -> ProfileQuickPiece {

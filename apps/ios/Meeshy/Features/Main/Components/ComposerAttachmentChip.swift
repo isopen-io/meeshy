@@ -12,13 +12,15 @@ struct ComposerAttachmentChip: View {
     let isDarkStyle: Bool
     let onRemove: () -> Void
 
+    @State private var preview: UIImage?
+
+    static let previewSide: CGFloat = 28
+
     private var theme: ThemeManager { ThemeManager.shared }
 
     var body: some View {
         HStack(spacing: MeeshySpacing.xsPlus) {
-            Image(systemName: attachment.type.glyph)
-                .font(.caption)
-                .foregroundStyle(Color(hex: attachment.thumbnailColor))
+            picture
                 .accessibilityHidden(true)
 
             Text(attachment.name)
@@ -45,6 +47,26 @@ struct ComposerAttachmentChip: View {
                 )
         )
         .foregroundColor(isDarkStyle ? .white : theme.textPrimary)
+        .task(id: attachment.url) {
+            guard attachment.type == .image || attachment.type == .video, let url = attachment.url, url.isFileURL else { return }
+            preview = await ComposerSceneIntakePreview.thumbnail(at: url, maxPixel: Self.previewSide * 3)
+        }
+    }
+
+    /// La vignette d'une photo ou d'une vidéo ; le glyphe de sa nature sinon, et en attendant.
+    @ViewBuilder
+    private var picture: some View {
+        if let preview {
+            Image(uiImage: preview)
+                .resizable()
+                .scaledToFill()
+                .frame(width: Self.previewSide, height: Self.previewSide)
+                .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.xs, style: .continuous))
+        } else {
+            Image(systemName: attachment.type.glyph)
+                .font(.caption)
+                .foregroundStyle(Color(hex: attachment.thumbnailColor))
+        }
     }
 
     private var removeButton: some View {

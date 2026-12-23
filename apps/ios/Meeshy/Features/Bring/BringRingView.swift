@@ -14,6 +14,9 @@ struct BringRingView: View {
     /// La zone libre du panneau ; `nil` : les phrases prêtes seules.
     private let reply: BringReplyModel?
     private let onChoosing: (Bool) -> Void
+    /// L'autre Bring qui sonne pendant qu'on écrit à celui-ci.
+    private let announced: BringIncoming?
+    private let onStopAnnounced: (String) -> Void
     private let loadImage: @MainActor (String) async -> UIImage?
     private let design: AppearanceDesign?
 
@@ -29,8 +32,10 @@ struct BringRingView: View {
     init(incoming: BringIncoming,
          isChoosing: Bool = false,
          isWriting: Bool = false,
+         announced: BringIncoming? = nil,
          reply: BringReplyModel? = nil,
          onChoosing: @escaping (Bool) -> Void = { _ in },
+         onStopAnnounced: @escaping (String) -> Void = { _ in },
          onStop: @escaping () -> Void,
          onReply: @escaping (BringStopReply) -> Void,
          loadImage: @escaping @MainActor (String) async -> UIImage? = BringBackdrop.load) {
@@ -40,6 +45,8 @@ struct BringRingView: View {
         _isWriting = State(initialValue: isWriting)
         self.reply = reply
         self.onChoosing = onChoosing
+        self.announced = announced
+        self.onStopAnnounced = onStopAnnounced
         _isChoosing = State(initialValue: isChoosing)
         self.loadImage = loadImage
         design = BringBackdrop.signature(for: incoming.id)
@@ -52,9 +59,7 @@ struct BringRingView: View {
 
     private var known: KnownPerson? { KnownPeopleCache.shared.person(for: incoming.ring.fromUserId) }
 
-    private var name: String {
-        incoming.name ?? known?.name ?? known?.username ?? String(localized: "bring.incoming.someone", defaultValue: "Quelqu’un", bundle: .main)
-    }
+    private var name: String { BringRingWording.name(of: incoming) }
 
     private static func candidates(_ incoming: BringIncoming) -> [BringBackdropImage] {
         let known = KnownPeopleCache.shared.person(for: incoming.ring.fromUserId)
@@ -69,11 +74,11 @@ struct BringRingView: View {
         GeometryReader { geo in
             VStack(spacing: isChoosing ? MeeshySpacing.md : MeeshySpacing.lg) {
                 if isChoosing {
-                    if !isWriting, !typeSize.isAccessibilitySize {
+                    if showsAnnouncement(height: geo.size.height) {
                         announcement(.choosing(height: geo.size.height))
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    replies
+                    replies(namesPerson: !showsAnnouncement(height: geo.size.height))
                 } else {
                     ViewThatFits(in: .vertical) {
                         ForEach(BringRingLayout.ladder(height: geo.size.height), id: \.self) { step in
@@ -94,6 +99,16 @@ struct BringRingView: View {
             .padding(.bottom, MeeshySpacing.xl)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isChoosing ? .bottom : .center)
         }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let announced {
+                BringAnnouncement(incoming: announced, isDark: isDark) { onStopAnnounced(announced.id) }
+                    .id(announced.id)
+                    .padding(.horizontal, MeeshySpacing.lg)
+                    .padding(.vertical, MeeshySpacing.sm)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(MeeshyMotion.animation(.rise, reduce: reduceMotion), value: announced?.id)
         .background {
             BringBackdropView(design: design, shown: shown, isDark: isDark, isDenseEverywhere: typeSize.isAccessibilitySize)
         }
@@ -172,9 +187,14 @@ struct BringRingView: View {
         meeshyWithMotion(.rise, reduceMotion: reduceMotion) { isChoosing = opens }
     }
 
+    /// Sur un petit écran, un autre Bring qui sonne prend la place de l'annonce : le panneau dit alors à qui l'on répond.
+    private func showsAnnouncement(height: CGFloat) -> Bool {
+        !isWriting && !typeSize.isAccessibilitySize && (announced == nil || height >= 640)
+    }
+
     /// Le panneau prend la place que l'annonce lui laisse ; pendant qu'on écrit, il ne garde que la barre.
-    private var replies: some View {
-        BringReplyPanel(name: name, isDark: isDark, showsPhrases: !isWriting, onReply: onReply, onClose: { choose(false) }) {
+    private func replies(namesPerson: Bool) -> some View {
+        BringReplyPanel(name: name, isDark: isDark, namesPerson: namesPerson, showsPhrases: !isWriting, onReply: onReply, onClose: { choose(false) }) {
             if let reply {
                 BringReplyComposer(model: reply, accentHex: DynamicColorGenerator.colorForName(name), isDark: isDark,
                                    onWriting: { writing in
@@ -297,6 +317,17 @@ struct BringWaves: View {
 
 /// Les mots de l'écran de sonnerie.
 nonisolated enum BringRingWording {
+    /// Le nom servi par le Bring, sinon celui que les caches connaissent, sinon « Quelqu'un ».
+    @MainActor static func name(of incoming: BringIncoming) -> String {
+        let known = KnownPeopleCache.shared.person(for: incoming.ring.fromUserId)
+        return incoming.name ?? known?.name ?? known?.username
+            ?? String(localized: "bring.incoming.someone", defaultValue: "Quelqu’un", bundle: .main)
+    }
+
+    @MainActor static func avatar(of incoming: BringIncoming) -> String? {
+        incoming.avatarURL ?? KnownPeopleCache.shared.person(for: incoming.ring.fromUserId)?.avatarURL
+    }
+
     static func title(name: String) -> String {
         String(format: String(localized: "bring.incoming.title", defaultValue: "%@ te fait sonner", bundle: .main), name)
     }

@@ -68,6 +68,8 @@ final class BringCenter: ObservableObject {
     @Published private(set) var isReplying = false
     /// Le Bring affiché est terminé : ce qui s'écrit encore part comme un message.
     @Published private(set) var isOver = false
+    /// Les Brings qui attendent que l'écran se libère : ce qui s'écrit à l'un ne se perd jamais pour un autre.
+    @Published private(set) var waiting: [BringIncoming] = []
     @Published private(set) var outgoing: [String: BringSent] = [:]
 
     private let service: BringProviding
@@ -84,6 +86,13 @@ final class BringCenter: ObservableObject {
     private var owner: String?
     private let isAppActive: @MainActor () -> Bool
     private var seen: [String] = []
+    /// Les Brings que la personne a fait taire en ouvrant leurs réponses.
+    private var silenced: Set<String> = []
+    private var isSounding = false
+    /// Les Brings terminés dont le brouillon attend encore.
+    private var over: Set<String> = []
+    /// La zone libre de chaque Bring présent : son brouillon survit à l'écran qui le montrait.
+    var drafts: [String: BringReplyModel] = [:]
     private var timers: [String: Task<Void, Never>] = [:]
     private var cancellables = Set<AnyCancellable>()
 
@@ -131,26 +140,36 @@ final class BringCenter: ObservableObject {
     /// les caches nomment la personne. Un Bring qui nomme un autre compte du téléphone ne sonne pas ici : y répondre
     /// écrirait au nom du compte actif.
     func receive(_ ring: BringRing, name: String? = nil, avatarURL: String? = nil) {
-        guard !seen.contains(ring.bringId), incoming?.id != ring.bringId, isForActiveAccount(ring.toUserId) else { return }
+        guard !seen.contains(ring.bringId), !isPresent(ring.bringId), isForActiveAccount(ring.toUserId) else { return }
         let deadline = ring.deadline(now: now())
         guard deadline > now() else { return remember(ring.bringId) }
-        if let previous = incoming { remember(previous.id) }
-        (isReplying, isOver) = (false, false)
         owner = account()
-        incoming = BringIncoming(ring: ring, name: name.flatMap { $0.isEmpty ? nil : $0 }, avatarURL: avatarURL, deadline: deadline)
+        let servedName = name.flatMap { $0.isEmpty ? nil : $0 }
+        let arrived = BringIncoming(ring: ring, name: servedName, avatarURL: avatarURL, deadline: deadline)
+        if isReplying {
+            waiting.append(arrived)
+        } else {
+            if let previous = incoming {
+                if silenced.contains(previous.id) { waiting.append(previous) } else { remember(previous.id) }
+            }
+            incoming = arrived
+        }
+        isSounding = true
         ringer.startRinging()
         HapticFeedback.warning()
         schedule(ring.bringId, at: deadline)
-        manageAlarm(for: ring, name: incoming?.name, deadline: deadline)
-        if incoming?.name == nil { Task { await self.hydrate(ring) } }
+        manageAlarm(for: ring, name: servedName, deadline: deadline)
+        if servedName == nil { Task { await self.hydrate(ring) } }
         Task { await self.dress(ring) }
     }
 
     /// « Arrêter », sur l'écran comme sur l'alarme système : le son cesse avant que le réseau réponde, l'arrêt se propage
-    /// à mes autres appareils, et rien n'est répondu.
+    /// à mes autres appareils, et rien n'est répondu. L'arrêt d'un autre Bring ne ferme pas ce qui s'écrit.
     func stop(bringId: String) {
-        isReplying = false
-        guard !isOver else { return dismiss() }
+        if incoming?.id == bringId {
+            isReplying = false
+            guard !isOver else { return dismiss() }
+        }
         end(bringId)
         let service = self.service
         Task { try? await service.stop(bringId: bringId) }
@@ -164,7 +183,7 @@ final class BringCenter: ObservableObject {
         let wasOver = isOver
         isReplying = false
         end(bringId)
-        dismiss()
+        if incoming?.id == bringId { dismiss() }
         let answer = Answer(reply: reply, bringId: bringId, userId: ring.fromUserId, isOver: wasOver,
                             isMine: !ring.toUserId.isEmpty, author: account())
         Task { await self.deliver(answer) }
@@ -176,34 +195,83 @@ final class BringCenter: ObservableObject {
     func openReplies(to bringId: String) {
         guard incoming?.id == bringId, !isReplying else { return }
         isReplying = true
-        ringer.stopRinging()
+        silenced.insert(bringId)
+        hushIfQuiet()
         let alarms = self.alarms
         Task { await alarms.cancel(bringId: bringId) }
     }
 
-    /// Fermer sans envoyer revient à l'écran, silencieux ; un Bring terminé entre-temps le quitte.
-    func closeReplies() {
+    /// Fermer sans envoyer revient à l'écran, silencieux ; un Bring terminé entre-temps le quitte. Un autre qui sonne
+    /// passe alors devant, et un brouillon commencé reprend l'écran après lui.
+    func closeReplies(to bringId: String) {
+        guard let current = incoming, current.id == bringId else { return }
         isReplying = false
-        if isOver { dismiss() }
+        guard waiting.contains(where: isAudible), !isOver || drafts[bringId]?.hasDraft == true else {
+            if isOver { dismiss() }
+            return
+        }
+        if isOver { over.insert(bringId) }
+        waiting.append(current)
+        dismiss()
+    }
+
+    /// Le message est parti : ce Bring n'a plus rien à dire, qu'il soit à l'écran ou en attente derrière un autre.
+    func didWrite(to bringId: String) {
+        waiting.removeAll { $0.id == bringId }
+        closeReplies(to: bringId)
+        tidy()
+    }
+
+    /// Le Bring qui sonne derrière ce qui s'écrit : il s'annonce, et s'arrête, sans quitter l'écran.
+    var announced: BringIncoming? {
+        isReplying ? waiting.first(where: isAudible) : nil
     }
 
     /// Un message écrit part : la sonnerie s'arrête partout, sans réponse, et l'écran attend que le message soit parti.
     func stopToWrite(to bringId: String) {
-        guard incoming?.id == bringId, isReplying, !isOver else { return }
+        guard isPresent(bringId), !over.contains(bringId), incoming?.id != bringId || !isOver else { return }
         end(bringId)
         let service = self.service
         Task { try? await service.stop(bringId: bringId) }
     }
 
+    /// L'écran se libère : celui qui sonne encore passe d'abord, puis le brouillon laissé de côté, panneau ouvert si son
+    /// Bring est terminé.
     private func dismiss() {
-        (incoming, isOver) = (nil, false)
+        let next = waiting.first(where: isAudible) ?? waiting.first
+        waiting.removeAll { $0.id == next?.id }
+        let isDraftOnly = next.map { over.remove($0.id) != nil } ?? false
+        (isReplying, isOver, incoming) = (isDraftOnly, isDraftOnly, next)
+        tidy()
+    }
+
+    private func isPresent(_ bringId: String) -> Bool {
+        incoming?.id == bringId || waiting.contains { $0.id == bringId }
+    }
+
+    private func isAudible(_ bring: BringIncoming) -> Bool {
+        !silenced.contains(bring.id)
+    }
+
+    /// Le son ne cesse que lorsque plus aucun Bring ne le demande.
+    private func hushIfQuiet() {
+        guard isSounding, incoming.map(isAudible) != true, !waiting.contains(where: isAudible) else { return }
+        isSounding = false
+        ringer.stopRinging()
+    }
+
+    /// Ce qui n'est plus présent ne garde ni silence ni brouillon.
+    private func tidy() {
+        silenced = silenced.filter(isPresent)
+        over = over.filter(isPresent)
+        drafts = drafts.filter { isPresent($0.key) }
     }
 
     /// Les mêmes gestes sur la bannière, attendus : l'action s'exécute en arrière-plan, et le système ne la laisse vivre
     /// que le temps de sa réponse. Un Bring adressé à un autre compte n'est ni arrêté ni répondu sous celui-ci.
     func stopAndWait(_ banner: BringBannerAnswer) async {
         guard isForActiveAccount(banner.toUserId) else { return }
-        isReplying = false
+        if incoming?.id == banner.bringId { isReplying = false }
         end(banner.bringId)
         guard let reply = banner.reply else { return _ = try? await service.stop(bringId: banner.bringId) }
         await deliver(Answer(reply: reply, bringId: banner.bringId, userId: banner.fromUserId, isOver: false,
@@ -297,6 +365,7 @@ final class BringCenter: ObservableObject {
     /// Ce qui a passé son `expiresAt` cesse — le minuteur l'appelle, sans événement du serveur.
     func expireDue() {
         let instant = now()
+        waiting.filter { $0.deadline <= instant }.forEach { end($0.id) }
         if let current = incoming, current.deadline <= instant { end(current.id) }
         outgoing.values
             .filter { (BringInstant.parse($0.expiresAt) ?? .distantPast) <= instant }
@@ -308,6 +377,8 @@ final class BringCenter: ObservableObject {
         guard account != owner else { return }
         notices?.retryWithdrawn()
         isReplying = false
+        drafts = [:]
+        waiting.forEach { end($0.id) }
         if let current = incoming { end(current.id) }
         outgoing.values.map(\.bringId).forEach(end)
         dismiss()
@@ -323,11 +394,21 @@ final class BringCenter: ObservableObject {
         let alarms = self.alarms
         Task { await alarms.cancel(bringId: bringId) }
         timers.removeValue(forKey: bringId)?.cancel()
-        if incoming?.id == bringId {
-            ringer.stopRinging()
-            if isReplying { isOver = true } else { incoming = nil }
+        if waiting.contains(where: { $0.id == bringId }) { endWaiting(bringId) }
+        if incoming?.id == bringId, !isOver {
+            silenced.insert(bringId)
+            hushIfQuiet()
+            if isReplying { isOver = true } else { dismiss() }
         }
         outgoing = outgoing.filter { $0.value.bringId != bringId }
+    }
+
+    /// Terminé en attente : il se tait et s'en va, sauf si un brouillon lui est encore destiné.
+    private func endWaiting(_ bringId: String) {
+        silenced.insert(bringId)
+        hushIfQuiet()
+        if drafts[bringId]?.hasDraft == true { over.insert(bringId) } else { waiting.removeAll { $0.id == bringId } }
+        tidy()
     }
 
     /// AlarmKit sonne là où la sonnerie de l'app ne le peut pas (silencieux, Concentration, app à l'arrière-plan) ; au
@@ -377,10 +458,23 @@ final class BringCenter: ObservableObject {
 
     private func hydrate(_ ring: BringRing) async {
         let known = await people.people(for: [ring.fromUserId])
-        guard let person = known[ring.fromUserId], incoming?.id == ring.bringId, var current = incoming else { return }
-        current.name = person.name
-        current.avatarURL = current.avatarURL ?? person.avatarURL
-        incoming = current
+        guard let person = known[ring.fromUserId] else { return }
+        update(ring.bringId) {
+            $0.name = person.name
+            $0.avatarURL = $0.avatarURL ?? person.avatarURL
+        }
+    }
+
+    /// Complète un Bring là où il est, à l'écran ou en attente.
+    private func update(_ bringId: String, _ complete: (inout BringIncoming) -> Void) {
+        if var current = incoming, current.id == bringId {
+            complete(&current)
+            if current != incoming { incoming = current }
+        } else if let index = waiting.firstIndex(where: { $0.id == bringId }) {
+            var current = waiting[index]
+            complete(&current)
+            if current != waiting[index] { waiting[index] = current }
+        }
     }
 
     /// La bannière et la photo qui font le fond : ce que les caches savent tout de suite, puis le profil si la bannière
@@ -389,17 +483,16 @@ final class BringCenter: ObservableObject {
         guard let portraits else { return }
         let known = await portraits.known(ring.fromUserId)
         if let known { wear(known, for: ring) }
-        guard known?.bannerURL?.isEmpty != false, incoming?.id == ring.bringId else { return }
+        guard known?.bannerURL?.isEmpty != false, isPresent(ring.bringId) else { return }
         if let fetched = await portraits.fetch(ring.fromUserId) { wear(fetched, for: ring) }
     }
 
     private func wear(_ portrait: BringPortrait, for ring: BringRing) {
-        guard incoming?.id == ring.bringId, var current = incoming else { return }
-        current.name = current.name ?? portrait.name
-        current.avatarURL = current.avatarURL ?? portrait.avatarURL
-        current.bannerURL = portrait.bannerURL ?? current.bannerURL
-        guard current != incoming else { return }
-        incoming = current
+        update(ring.bringId) {
+            $0.name = $0.name ?? portrait.name
+            $0.avatarURL = $0.avatarURL ?? portrait.avatarURL
+            $0.bannerURL = portrait.bannerURL ?? $0.bannerURL
+        }
     }
 }
 

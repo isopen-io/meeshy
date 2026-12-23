@@ -510,7 +510,7 @@ final class BringCenterTests: XCTestCase {
 
         rig.sut.openReplies(to: "b1")
         XCTAssertFalse(rig.ringer.isRinging)
-        rig.sut.closeReplies()
+        rig.sut.closeReplies(to: "b1")
         await settle()
 
         XCTAssertEqual(rig.sut.incoming?.id, "b1")
@@ -529,7 +529,7 @@ final class BringCenterTests: XCTestCase {
         XCTAssertEqual(rig.sut.incoming?.id, "b1")
         XCTAssertTrue(rig.sut.isOver)
 
-        rig.sut.closeReplies()
+        rig.sut.closeReplies(to: "b1")
         XCTAssertNil(rig.sut.incoming)
         XCTAssertFalse(rig.sut.isOver)
     }
@@ -750,5 +750,170 @@ final class BringCenterTests: XCTestCase {
         await settle()
 
         XCTAssertTrue(words.sentIfSealed.isEmpty)
+    }
+
+    // MARK: - Un second Bring pendant qu'on écrit au premier
+
+    /// Alice m'a fait sonner, je lui écris ; puis Bob me fait sonner.
+    private func writing(_ text: String = "J’arrive", over: Bool = false) -> Rig {
+        let rig = makeRig(words: FakeBringWords(sealed: false))
+        rig.sut.receive(ring(clock: rig.clock), name: "Alice")
+        rig.sut.openReplies(to: "b1")
+        rig.sut.replyModel(for: ring(clock: rig.clock)).composer.text = text
+        if over { rig.sut.didStop("b1") }
+        rig.sut.receive(ring("b2", from: "bob", clock: rig.clock), name: "Bob")
+        return rig
+    }
+
+    private func draft(_ rig: Rig) -> String {
+        rig.sut.replyModel(for: ring(clock: rig.clock)).composer.text
+    }
+
+    func test_aSecondBringWhileWriting_isAnnouncedAndRings_withoutTakingTheScreen() {
+        let rig = writing()
+
+        XCTAssertEqual(rig.sut.incoming?.id, "b1")
+        XCTAssertTrue(rig.sut.isReplying)
+        XCTAssertEqual(rig.sut.announced?.name, "Bob")
+        XCTAssertTrue(rig.ringer.isRinging)
+        XCTAssertEqual(draft(rig), "J’arrive")
+    }
+
+    func test_theSecondBring_isStoppedAtOnce_withoutTouchingWhatIsWritten() async {
+        let rig = writing()
+
+        rig.sut.stop(bringId: "b2")
+        await settle()
+
+        XCTAssertEqual(rig.service.stopped, ["b2"])
+        XCTAssertNil(rig.sut.announced)
+        XCTAssertFalse(rig.ringer.isRinging)
+        XCTAssertEqual(rig.sut.incoming?.id, "b1")
+        XCTAssertTrue(rig.sut.isReplying)
+        XCTAssertEqual(draft(rig), "J’arrive")
+    }
+
+    func test_theSecondBring_stoppedFromItsBanner_leavesTheReplyOpen() async {
+        let rig = writing()
+
+        await rig.sut.stopAndWait(BringBannerAnswer(bringId: "b2", reply: nil, fromUserId: "bob", toUserId: "me"))
+
+        XCTAssertNil(rig.sut.announced)
+        XCTAssertTrue(rig.sut.isReplying)
+        XCTAssertEqual(rig.sut.incoming?.id, "b1")
+    }
+
+    func test_theSecondBring_opensOnceTheMessageHasLeft_stillRinging() async {
+        let rig = writing()
+
+        await rig.sut.replyModel(for: ring(clock: rig.clock)).send(text: "J’arrive")
+        await settle()
+
+        XCTAssertEqual(rig.sut.incoming?.id, "b2")
+        XCTAssertFalse(rig.sut.isReplying)
+        XCTAssertFalse(rig.sut.isOver)
+        XCTAssertTrue(rig.ringer.isRinging)
+        XCTAssertEqual(rig.service.stopped, ["b1"])
+        XCTAssertTrue(rig.sut.waiting.isEmpty)
+    }
+
+    func test_aReadyReply_opensTheSecondBring() async {
+        let rig = writing("")
+
+        rig.sut.answer(.ok, to: "b1")
+
+        XCTAssertEqual(rig.sut.incoming?.id, "b2")
+        XCTAssertTrue(rig.ringer.isRinging)
+    }
+
+    /// Fermer laisse passer le second ; le brouillon du premier, encore en cours ou terminé, revient ensuite.
+    func test_closing_opensTheSecondBring_thenGivesTheDraftBack() {
+        for over in [false, true] {
+            let rig = writing(over: over)
+
+            rig.sut.closeReplies(to: "b1")
+            XCTAssertEqual(rig.sut.incoming?.id, "b2")
+            XCTAssertFalse(rig.sut.isReplying)
+            XCTAssertTrue(rig.ringer.isRinging)
+
+            rig.sut.stop(bringId: "b2")
+            XCTAssertEqual(rig.sut.incoming?.id, "b1")
+            XCTAssertEqual(rig.sut.isReplying, over, "un Bring terminé ne garde que son brouillon")
+            XCTAssertFalse(rig.ringer.isRinging)
+            XCTAssertEqual(draft(rig), "J’arrive")
+        }
+    }
+
+    /// Le premier se termine pendant que je réponds au second : ce que je lui écrivais m'attend.
+    func test_theDraft_survivesItsBringEndingBehindTheSecond() {
+        let rig = writing()
+        rig.sut.closeReplies(to: "b1")
+
+        rig.sut.didStop("b1")
+        rig.sut.stop(bringId: "b2")
+
+        XCTAssertEqual(rig.sut.incoming?.id, "b1")
+        XCTAssertTrue(rig.sut.isReplying)
+        XCTAssertTrue(rig.sut.isOver)
+        XCTAssertEqual(draft(rig), "J’arrive")
+        rig.sut.closeReplies(to: "b1")
+        XCTAssertNil(rig.sut.incoming)
+    }
+
+    /// Le panneau refermé sur un brouillon, puis un second Bring : il prend l'écran, le brouillon revient après.
+    func test_aDraftBehindClosedReplies_survivesTheSecondBring() {
+        let rig = makeRig(words: FakeBringWords(sealed: false))
+        rig.sut.receive(ring(clock: rig.clock), name: "Alice")
+        rig.sut.openReplies(to: "b1")
+        rig.sut.replyModel(for: ring(clock: rig.clock)).composer.text = "J’arrive"
+        rig.sut.closeReplies(to: "b1")
+
+        rig.sut.receive(ring("b2", from: "bob", clock: rig.clock), name: "Bob")
+        XCTAssertEqual(rig.sut.incoming?.id, "b2")
+        XCTAssertNil(rig.sut.announced)
+
+        rig.sut.stop(bringId: "b2")
+        XCTAssertEqual(rig.sut.incoming?.id, "b1")
+        XCTAssertEqual(draft(rig), "J’arrive")
+    }
+
+    func test_theSecondBring_endsAlone_atItsDeadlineOrByItsSender() {
+        for expires in [true, false] {
+            let rig = writing()
+            if expires {
+                rig.clock.now = rig.clock.now.addingTimeInterval(3600)
+                rig.sut.expireDue()
+            } else {
+                rig.sut.didStop("b2")
+            }
+
+            XCTAssertNil(rig.sut.announced)
+            XCTAssertFalse(rig.ringer.isRinging)
+            XCTAssertEqual(rig.sut.incoming?.id, "b1")
+            XCTAssertTrue(rig.sut.isReplying)
+        }
+    }
+
+    func test_aThirdBring_isAnnouncedAfterTheSecond_andTheSoundGoesOn() {
+        let rig = writing()
+        rig.sut.receive(ring("b3", from: "chloe", clock: rig.clock), name: "Chloé")
+        rig.sut.receive(ring("b2", from: "bob", clock: rig.clock), name: "Bob")
+        XCTAssertEqual(rig.sut.waiting.map(\.id), ["b2", "b3"])
+
+        rig.sut.stop(bringId: "b2")
+
+        XCTAssertEqual(rig.sut.announced?.id, "b3")
+        XCTAssertTrue(rig.ringer.isRinging)
+    }
+
+    func test_accountChanged_clearsWhatWaits_andItsDraft() {
+        let rig = writing()
+
+        rig.session.open("autre")
+
+        XCTAssertNil(rig.sut.incoming)
+        XCTAssertTrue(rig.sut.waiting.isEmpty)
+        XCTAssertTrue(rig.sut.drafts.isEmpty)
+        XCTAssertFalse(rig.ringer.isRinging)
     }
 }

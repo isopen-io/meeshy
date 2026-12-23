@@ -53,7 +53,7 @@ struct BringSendSheet: View {
         }
         .padding(MeeshySpacing.xl)
         .overlay(alignment: .topTrailing) {
-            MeeshyGlassButton(systemImage: "xmark", label: BringRingWording.closeReplies, size: .s36, action: onClose)
+            MeeshyGlassButton(systemImage: "xmark", label: BringRingWording.closeReplies, size: .s36, tone: .theme, action: onClose)
                 .padding(MeeshySpacing.md)
                 .accessibilityIdentifier("bring.confirm.close")
         }

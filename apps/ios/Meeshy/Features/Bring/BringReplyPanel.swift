@@ -90,20 +90,20 @@ struct BringPhraseStyle: ButtonStyle {
 struct BringReplyPanel<Composer: View>: View {
     let name: String
     let isDark: Bool
+    /// L'annonce n'est pas au-dessus : le titre redit à qui l'on répond.
+    let namesPerson: Bool
     /// Pendant qu'on écrit, les phrases prêtes laissent leur place à la barre.
     var showsPhrases = true
     let onReply: (BringStopReply) -> Void
     let onClose: () -> Void
     @ViewBuilder let composer: () -> Composer
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var items: [BringPhraseItem] {
         BringStopReply.allCases.map { BringPhrases.item($0) }
     }
 
-    /// En très grand texte, le panneau remplace l'annonce : il redit alors à qui l'on répond.
     private var title: String {
-        typeSize.isAccessibilitySize ? BringRingWording.replyTitle(name: name) : BringRingWording.yourReply
+        namesPerson ? BringRingWording.replyTitle(name: name) : BringRingWording.yourReply
     }
 
     var body: some View {
@@ -112,11 +112,12 @@ struct BringReplyPanel<Composer: View>: View {
                 Text(title)
                     .font(.headline)
                     .foregroundStyle(MeeshyColors.textPrimary(isDark: isDark))
-                    .lineLimit(2)
+                    .lineLimit(showsPhrases ? 2 : 1)
+                    .minimumScaleFactor(0.5)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                     .accessibilityAddTraits(.isHeader)
-                MeeshyGlassButton(systemImage: "xmark", label: BringRingWording.closeReplies, size: .s36, action: onClose)
+                MeeshyGlassButton(systemImage: "xmark", label: BringRingWording.closeReplies, size: .s36, tone: .theme, action: onClose)
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("bring.incoming.replies.close")
             }
@@ -127,6 +128,7 @@ struct BringReplyPanel<Composer: View>: View {
                 }
             }
             composer()
+                .layoutPriority(1)
         }
         .padding(MeeshySpacing.lg)
         .background {
