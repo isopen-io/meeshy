@@ -1,4 +1,5 @@
 import SwiftUI
+import MeeshySDK
 import MeeshyUI
 
 /// **La poignée du panneau d'ajout** (#21963, #22694) : elle porte le panneau

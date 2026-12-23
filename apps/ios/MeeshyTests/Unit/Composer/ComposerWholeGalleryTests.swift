@@ -3,6 +3,7 @@ import Combine
 @testable import Meeshy
 
 /// **Toute la galerie (G3, G4, #24358)** — les hauteurs vivent dans `ComposerPanelDetentsTests`.
+@MainActor
 final class ComposerWholeGalleryTests: XCTestCase {
 
     private func offer(recents: Bool, library: Bool = true) -> ComposerAttachmentOffer {
