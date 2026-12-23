@@ -16,6 +16,7 @@ import { attachmentFullSelect, MESSAGE_ATTACHMENT_ORDER } from '../services/atta
 import { hoistLocationOnto } from '../services/location/sharedPlace';
 import { hoistStickerOnto } from '../services/stickers/messageSticker';
 import { loadViewOnceReaderStates, projectViewOnceForReader } from '../services/messaging/viewOnceAudience';
+import { withoutQuotesBelowFloor } from '../services/messaging/quoteHistoryFloor';
 import { HISTORY_FLOOR_PARTICIPANT_SELECT, loadHistoryFloor, loadReaderHistoryFloor, historyReaderFromAuthContext, type HistoryFloorJoin } from '../services/historyFloor';
 import { transformTranslationsToArray, type MessageTranslationJSON } from '../utils/translation-transformer';
 import { validatePagination } from '../utils/pagination';
@@ -450,7 +451,8 @@ export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: Messa
 
       // #7950 — la citation d'une story retirée sort expurgée de `metadata`.
       // #11381 — un message `server`/`hybrid` sort en clair, ses traductions comprises.
-      const opened = await revealAtRest(message, lazyKeyring(() => getEncryptionService(prisma)));
+      const [quotable] = await withoutQuotesBelowFloor(prisma, [message], () => historyFloor);
+      const opened = await revealAtRest(quotable ?? message, lazyKeyring(() => getEncryptionService(prisma)));
       const [citedMessage] = await withCallSummaryParticipantNames(prisma, await withNoticeUsernames(prisma, await servePostReplyCitations(prisma, [opened])));
       // #18556 — échu pour ce lecteur, encore dans sa grâce : la bulle seule.
       // L'extension de notification la dépose pour le démarrage à froid ; elle

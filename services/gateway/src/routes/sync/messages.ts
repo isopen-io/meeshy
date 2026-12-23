@@ -37,6 +37,7 @@ import { mapMessageProtectionFields } from '../conversations/messageProtectionPr
 import type { EphemeralReaderResolution } from '../conversations/ephemeralReaderDeadlines';
 import { gatewayKeyring } from '../../services/messaging/atRestTranslationSource';
 import { withoutBornMaskedQuotes } from '../../services/messaging/bornMaskedLines';
+import { withoutQuotesBelowFloor } from '../../services/messaging/quoteHistoryFloor';
 
 /**
  * Collection `messages` de `/sync` — extrait tel quel de `routes/sync.ts`
@@ -681,7 +682,7 @@ export async function syncMessages(opts: {
     visible,
     readerParticipantIdByConversation,
   );
-  const alive = await withoutBornMaskedQuotes(prisma, identity.kind === 'user' ? identity.userId : null, readerPage.alive);
+  const alive = await withoutQuotesBelowFloor(prisma, await withoutBornMaskedQuotes(prisma, identity.kind === 'user' ? identity.userId : null, readerPage.alive), (m) => membership.floors.get(m.conversationId) ?? null);
   // La restriction s'applique APRÈS la sérialisation, et sur la MÊME liste qui
   // a gouverné le `select` : le `select` décide de ce qu'on LIT, celle-ci de ce
   // qu'on SERT. Les deux passes sont nécessaires — une colonne épinglée est lue
