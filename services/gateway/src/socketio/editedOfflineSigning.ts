@@ -1,6 +1,7 @@
 import { offlineSignedPayload, type OfflineSignedDecision } from './offlineSignedPayload';
 import type { ReaderSignedPlan } from './readerSignedDelivery';
 import type { PlanOutcome } from './planOutcome';
+import { sealedQuoteReaders, sealedQuoteVariant, type SealedQuoteAudience } from './quotedEphemeralAudience';
 
 /**
  * **Ce que la FILE fait d'une ÉDITION dont une pièce se lit PAR LECTEUR**
@@ -43,27 +44,22 @@ import type { PlanOutcome } from './planOutcome';
  * pas si elle est protégée. Ce qu'on perd est une REMISE, que la relecture du
  * fil sert de toute façon sous les mêmes lois (`signReaderAttachmentsIn`).
  *
- * ─── Pourquoi la base IGNORE la clé de file ──────────────────────────────────
+ * ─── La citation se retire AVANT la signature (#26094) ───────────────────────
  *
- * `offlineSignedPayload` documente que `base(key)` précède la signature, parce
- * que la base porte le masquage par lecteur. **Ce transport n'en a aucun** :
- * `handleMessageEdit` monte `emitEditedToReaders` avec `NO_SEALED_EDIT` (carte
- * vide) et des variantes identité, et son `select` ne charge pas `replyTo` —
- * aucune citation à sceller, aucune source de transfert à retirer. `base` est
- * donc constante et `basePerReader` n'aurait rien à déclarer.
- *
- * Cette justesse est CIRCONSTANCIELLE, et c'est pourquoi elle est écrite ici :
- * le jour où ce handler chargerait `replyTo` ou recevrait un scellement, une
- * base constante signerait une citation non scellée sans qu'aucun type ne
- * rougisse. Le jumeau REST, lui, a déjà son `sealedQuoteAudience` (#19979).
+ * La base d'un lecteur dépend de sa clé dès que ce que l'édition cite est échu
+ * ou masqué pour lui (`sealedQuoteVariant`) : signer d'abord laisserait une
+ * adresse valide sur ce qu'on vient de retirer. Un résumé d'appel ne cite rien.
  */
 export function offlineSignedEdit(params: {
   readonly plan: PlanOutcome<ReaderSignedPlan>;
   readonly payload: object;
+  readonly quote: SealedQuoteAudience;
 }): OfflineSignedDecision {
+  const { quote } = params;
   return offlineSignedPayload({
     plan: params.plan,
-    base: () => params.payload as Record<string, unknown>,
+    base: (queueKey) => sealedQuoteVariant(quote, queueKey, params.payload) as Record<string, unknown>,
+    basePerReader: sealedQuoteReaders(quote).size > 0,
   });
 }
 

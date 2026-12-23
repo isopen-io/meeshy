@@ -9,6 +9,7 @@ import { serializeMessageAttachmentsForSocket } from './serializeAttachmentForSo
 import { buildMessageEditedCore } from './messageEditedPayload';
 import { readershipAudienceRooms } from './readershipAudienceRooms';
 import { emitEditedToReaders, messageReadership, blockedReaderKeys } from './editedAudience';
+import { NO_SEALED_QUOTE } from './quotedEphemeralAudience';
 import { safeBroadcast } from './serverEmit';
 import { offlineSignedEdit, queueSigningFields } from './editedOfflineSigning';
 import { readerSignedPlanForMessageIdBestEffort } from './readerSignedDelivery';
@@ -135,7 +136,7 @@ export async function deliverCallSummaryEdit(params: {
     onError: (error, label) => logger.error('message:edited (call summary) live emission failed — offline replay unaffected', { conversationId, messageId: message.id, label, error }),
   }), (error, label) => logger.error('message:edited (call summary) live emission failed — offline replay unaffected', { conversationId, messageId: message.id, label, error }));
 
-  const signed = offlineSignedEdit({ plan, payload });
+  const signed = offlineSignedEdit({ plan, payload, quote: NO_SEALED_QUOTE });
   if (signed.kind === 'withhold') return;
 
   await enqueue({
