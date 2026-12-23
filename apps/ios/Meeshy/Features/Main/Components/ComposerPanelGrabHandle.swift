@@ -13,7 +13,7 @@ struct ComposerPanelGrabHandle: View {
     @Binding var detent: ComposerPanelDetent
     let detents: ComposerPanelDetents
     /// L'onglet ouvert : c'est lui que la poignée agrandit, et son nom qu'elle porte alors (#26142).
-    let tabTitle: String
+    let grown: ComposerGrownTab
     let color: Color
     let reduceMotion: Bool
     let onClose: () -> Void
@@ -27,7 +27,7 @@ struct ComposerPanelGrabHandle: View {
             ComposerPanelGrabCapsule(color: color, emphasis: 0.55)
             // L'onglet en entier (G3, #24358, #26142) : la poignée et le nom de l'onglet, rien d'autre.
             if detent == .whole {
-                Text(tabTitle)
+                Text(grown.title)
                     .lineLimit(1)
                     .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
                     .foregroundStyle(color)
@@ -58,7 +58,7 @@ struct ComposerPanelGrabHandle: View {
             .onDisappear { meeshyWithMotion(.rise, reduceMotion: reduceMotion) { hostHeader?.cover.follow(0) } }
             .accessibilityElement()
             .accessibilityLabel(String(localized: "composer.a11y.panelHandle", defaultValue: "Poignée du panneau", bundle: .main))
-            .accessibilityValue(Self.spokenDetent(detent, tabTitle: tabTitle))
+            .accessibilityValue(Self.spokenDetent(detent, tabTitle: grown.title))
             // VoiceOver ne peut pas produire le glissé : il monte et descend d'une détente.
             .accessibilityAdjustableAction { direction in
                 switch direction {
@@ -95,17 +95,29 @@ struct ComposerPanelGrabHandle: View {
         hostHeader?.cover.follow(ComposerPanelHostReach.headerYield(height: drag.track.height(from: detent, in: detents), in: detents))
     }
 
+    /// Le panneau continue de monter, la photothèque prolonge le geste ; caché dessous, il reprend la grande hauteur.
+    private func handToLibrary() {
+        guard let open = grown.openLibrary else { return }
+        open()
+        Task { @MainActor in
+            guard await cancellableSleep(for: .seconds(ComposerGrownTab.coveredDelay)), detent == .whole else { return }
+            detent = .large
+        }
+    }
+
     /// La hauteur sous le doigt et la détente choisie se posent dans UN ressort :
     /// le panneau part de là où le doigt l'a laissé, sans repasser par l'ancienne détente.
     private func settle(_ outcome: ComposerPanelSettle, releasing released: ComposerPanelHandleTrack? = nil) {
         switch outcome {
         case .detent(let next):
             if next != detent { HapticFeedback.light() }
+            let opensLibrary = ComposerGrownTab.reachesTop(from: detent, to: next)
             meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 if let released { drag.track = released }
                 detent = next
                 hostHeader?.cover.follow(ComposerPanelHostReach.headerYield(settled: next))
             }
+            if opensLibrary { handToLibrary() }
         case .close:
             if let released { drag.track = released }
             meeshyWithMotion(.rise, reduceMotion: reduceMotion) { hostHeader?.cover.follow(0) }

@@ -123,10 +123,8 @@ extension UniversalComposerBar {
     var mediaPanelGrabHandle: some View {
         ComposerPanelGrabHandle(
             drag: panelDrag, detent: $panelDetent, detents: attachmentPanelDetents,
-            tabTitle: ComposerWholeGallery.grownTab(chosen: drawerSelection.tab, opening: addPanelSeed.openingTab(
-                among: ComposerDrawerTabs.tabs(offer: drawerOffer)))?.label ?? "",
-            color: mutedColor, reduceMotion: reduceMotion,
-            onClose: { closeAttachMenu() })
+            grown: .of(chosen: drawerSelection.tab, seed: addPanelSeed, offer: drawerOffer, library: openFullPhotoLibraryKeepingRecentSelection),
+            color: mutedColor, reduceMotion: reduceMotion, onClose: { closeAttachMenu() })
     }
 
     /// Le relais de « Toute la photothèque » (porte Galerie) : la photothèque, la sélection en cours des récents comprise.

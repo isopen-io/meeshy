@@ -9,11 +9,6 @@ nonisolated enum ComposerWholeGallery {
         offer.recentMediaStrip && ComposerDrawerTabs.tabs(offer: offer).contains(.gallery)
     }
 
-    /// L'onglet que la poignée agrandit : celui qu'on regarde, sinon celui où le panneau s'est ouvert.
-    static func grownTab(chosen: ComposerDrawerTab?, opening: ComposerDrawerTab?) -> ComposerDrawerTab? {
-        chosen ?? opening
-    }
-
     /// Les filtres d'un panneau entier : la Galerie perd les siens (G3), les autres onglets gardent les leurs.
     static func filters<Served>(_ served: [ComposerDrawerTab: Served], whole: Bool) -> [ComposerDrawerTab: Served] {
         whole ? served.filter { $0.key != .gallery } : served
@@ -22,6 +17,28 @@ nonisolated enum ComposerWholeGallery {
     /// La barre se retire quand l'onglet prend la fenêtre.
     static func hidesBar(panelOpen: Bool, detent: ComposerPanelDetent) -> Bool {
         panelOpen && detent == .whole
+    }
+}
+
+/// **L'onglet que la poignée agrandit** : celui qu'on regarde, sinon celui où le panneau s'est ouvert. Tout en haut,
+/// la Galerie passe le relais à la photothèque d'Apple (#26142) ; les autres grandissent.
+struct ComposerGrownTab {
+    /// Le temps que la feuille d'Apple couvre le panneau : il ne redescend que caché, jamais sous les yeux.
+    static let coveredDelay: TimeInterval = ComposerLibraryHandoff.expandDelay + 0.6
+
+    let title: String
+    /// `nil` : l'onglet reste celui de Meeshy, en entier.
+    let openLibrary: (() -> Void)?
+
+    static func of(chosen: ComposerDrawerTab?, seed: ComposerAddPanelSeed, offer: ComposerAttachmentOffer,
+                   library: @escaping () -> Void) -> Self {
+        let tab = chosen ?? seed.openingTab(among: ComposerDrawerTabs.tabs(offer: offer))
+        return Self(title: tab?.label ?? "", openLibrary: tab == .gallery && offer.photoLibrary ? library : nil)
+    }
+
+    /// Seule la montée ouvre la photothèque : un panneau déjà entier, ou qui redescend, ne la rouvre pas.
+    static func reachesTop(from detent: ComposerPanelDetent, to next: ComposerPanelDetent) -> Bool {
+        detent != .whole && next == .whole
     }
 }
 

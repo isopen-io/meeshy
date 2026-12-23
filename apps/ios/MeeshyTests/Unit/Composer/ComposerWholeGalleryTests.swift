@@ -18,9 +18,32 @@ final class ComposerWholeGalleryTests: XCTestCase {
     /// #26142 : tirer la poignée jusqu'en haut agrandit l'onglet qu'on regarde, jamais un autre.
     func test_grownTab_isTheOneOnScreen_forEveryTab() {
         for tab in [ComposerDrawerTab.gallery, .meeshy, .stickers, .poll, .location, .contact, .kernel] {
-            XCTAssertEqual(ComposerWholeGallery.grownTab(chosen: tab, opening: .gallery), tab)
+            XCTAssertEqual(grown(tab).title, tab.label)
         }
-        XCTAssertEqual(ComposerWholeGallery.grownTab(chosen: nil, opening: .gallery), .gallery, "sans choix, l'onglet d'ouverture")
+        XCTAssertEqual(grown(nil).title, ComposerDrawerTab.gallery.label, "sans choix, l'onglet d'ouverture")
+    }
+
+    /// #26142 : tout en haut, la Galerie ouvre la photothèque d'Apple, et elle seule.
+    func test_grownTab_opensTheAppleLibrary_onlyFromTheGallery() {
+        var opened = 0
+        for tab in [ComposerDrawerTab.meeshy, .stickers, .poll, .location, .contact, .kernel] {
+            XCTAssertNil(grown(tab) { opened += 1 }.openLibrary, "\(tab)")
+        }
+        grown(.gallery) { opened += 1 }.openLibrary?()
+        XCTAssertEqual(opened, 1)
+        XCTAssertNil(grown(.gallery, library: false).openLibrary, "sans photothèque câblée, la grille grandit")
+    }
+
+    func test_reachesTop_onlyOnTheWayUp() {
+        XCTAssertTrue(ComposerGrownTab.reachesTop(from: .large, to: .whole))
+        XCTAssertTrue(ComposerGrownTab.reachesTop(from: .medium, to: .whole))
+        XCTAssertFalse(ComposerGrownTab.reachesTop(from: .whole, to: .whole))
+        XCTAssertFalse(ComposerGrownTab.reachesTop(from: .whole, to: .large))
+        XCTAssertFalse(ComposerGrownTab.reachesTop(from: .medium, to: .large))
+    }
+
+    private func grown(_ tab: ComposerDrawerTab?, library: Bool = true, open: @escaping () -> Void = {}) -> ComposerGrownTab {
+        .of(chosen: tab, seed: .profileQuick, offer: offer(recents: true, library: library), library: open)
     }
 
     func test_handle_speaksTheGrownTab_notTheGallery() {
