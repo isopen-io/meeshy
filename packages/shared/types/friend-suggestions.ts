@@ -102,8 +102,8 @@ export const FriendSuggestionSchema = z
     bannerUrl: z.string().nullable().default(null),
     accentColor: z.string().nullable().default(null),
     profileDecor: FriendSuggestionDecorSchema.default(EMPTY_FRIEND_SUGGESTION_DECOR),
-    /** Le jour UTC où la personne a été proposée ; `null` = un serveur d'avant #26118. */
-    suggestedOn: z.string().regex(DAY).nullable().default(null),
+    /** Le jour UTC où la personne a été proposée ; absent ou `null` = un serveur, ou un cache, d'avant #26118. */
+    suggestedOn: z.string().regex(DAY).nullish(),
   })
   .strict();
 export type FriendSuggestion = z.infer<typeof FriendSuggestionSchema>;

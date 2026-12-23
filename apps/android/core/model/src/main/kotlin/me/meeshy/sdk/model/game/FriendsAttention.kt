@@ -1,10 +1,12 @@
 package me.meeshy.sdk.model.game
 
+import me.meeshy.sdk.model.friend.FriendSuggestion
 import me.meeshy.sdk.model.relation.CircleAttention
 import me.meeshy.sdk.model.relation.CircleSignal
 
 /**
- * **Ce que le bouton Amis porte** (#21586, #21604, #22737) — un chiffre pour ce qui attend une réponse dans la vue Amis,
+ * **Ce que le bouton Amis porte** (#21586, #21604, #22737) — un chiffre pour ce qui attend dans la vue Amis
+ * (demandes, invitation en duo, nouveaux amis suggérés #26118),
  * et, dans la pastille de coin, l'icône de chaque cercle qui m'attend ([circles], du plus élevé au plus bas).
  *
  * Miroir de `friendsAttention` (`packages/shared/utils/friends-attention.ts`) et de `FriendsAttention` iOS
@@ -23,9 +25,11 @@ public data class FriendsAttention(
     val play: Boolean,
     /** Les cercles qui m'attendent ([CircleAttention.signals]) ; vide, la pastille de coin ne porte rien. */
     val circles: List<CircleSignal> = emptyList(),
+    /** Les personnes proposées depuis la dernière ouverture de la vue Amis (#26118). */
+    val newSuggestions: Int = 0,
 ) {
-    /** Le chiffre de la pastille : ce qui attend une réponse. Les cercles ne s'y ajoutent jamais. */
-    val count: Int get() = requests + if (duoInvitation) 1 else 0
+    /** Le chiffre de la pastille : ce qui attend dans la vue Amis. Les cercles ne s'y ajoutent jamais. */
+    val count: Int get() = requests + (if (duoInvitation) 1 else 0) + newSuggestions
 
     /** La phrase dite : [base] nomme le bouton et ses demandes, puis l'invitation en duo, puis les raisons des cercles. */
     public fun spoken(base: String, invited: String, reasons: List<String> = emptyList()): String =
@@ -45,6 +49,22 @@ public data class FriendsAttention(
         public fun of(pendingRequests: Int, duo: GameDuoBlock?, gameHidden: Boolean): FriendsAttention {
             if (gameHidden || duo == null) return None.copy(requests = pendingRequests.coerceAtLeast(0))
             return of(pendingRequests, duo.status, duo.role, duo.progress?.mineDone)
+        }
+
+        /** Le jour (`AAAA-MM-JJ`) de la proposition la plus récente : ce que l'ouverture de la vue Amis retient. */
+        public fun newestSuggestionDay(suggestions: List<FriendSuggestion>): String? =
+            suggestions.mapNotNull { it.suggestedOn }.maxOrNull()
+
+        /**
+         * Combien de personnes ont été proposées depuis [seenDay]. Vue Amis jamais ouverte : seules les plus récentes
+         * comptent, pour qu'une file déjà longue ne s'annonce pas d'un bloc. Une personne sans jour ne s'annonce pas.
+         */
+        public fun newSuggestionCount(suggestions: List<FriendSuggestion>, seenDay: String?): Int {
+            val newest = newestSuggestionDay(suggestions) ?: return 0
+            return suggestions.count { person ->
+                val day = person.suggestedOn
+                day != null && if (seenDay == null) day == newest else day > seenDay
+            }
         }
     }
 }

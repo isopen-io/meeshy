@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   friendsAttention,
   friendsAttentionCount,
-  newSuggestionCount,
+  newestSuggestionDay, newSuggestionCount,
   NO_FRIENDS_ATTENTION,
   type FriendsAttentionDuo,
 } from '../../utils/friends-attention.js';
@@ -84,7 +84,7 @@ describe('friendsAttention — ce que la pastille du bouton Amis porte (#21586)'
 
 describe('newSuggestionCount — les personnes proposées depuis la dernière ouverture (#26118)', () => {
   const suggestions = [{ suggestedOn: '2026-12-23' }, { suggestedOn: '2026-12-23' }, { suggestedOn: '2026-12-22' }, { suggestedOn: '2026-12-20' }, { suggestedOn: null }];
-  const count = (seenDay: string | null) => newSuggestionCount({ day: '2026-12-23', suggestions, seenDay });
+  const count = (seenDay: string | null) => newSuggestionCount({ suggestions, seenDay });
 
   it('compte ce qui est arrivé après le jour vu', () => {
     expect(count('2026-12-20')).toBe(3);
@@ -92,7 +92,13 @@ describe('newSuggestionCount — les personnes proposées depuis la dernière ou
     expect(count('2026-12-23')).toBe(0);
   });
 
-  it('jamais ouverte : seules les personnes du jour', () => {
+  it('jamais ouverte : seules les plus récentes', () => {
     expect(count(null)).toBe(2);
+  });
+
+  it('le jour retenu est celui de la proposition la plus récente ; sans jour servi, aucun', () => {
+    expect(newestSuggestionDay(suggestions)).toBe('2026-12-23');
+    expect(newestSuggestionDay([{ suggestedOn: null }, {}])).toBeNull();
+    expect(newSuggestionCount({ suggestions: [{ suggestedOn: null }, {}], seenDay: null })).toBe(0);
   });
 });

@@ -44,18 +44,21 @@ export function friendsAttention(source: FriendsAttentionSource, options: { read
   return { requests, duoInvitation: awaitsMyAnswer(duo), play: awaitsMyPart(duo), newSuggestions };
 }
 
+type DatedSuggestion = { readonly suggestedOn?: string | null | undefined };
+
+/** Le jour (`AAAA-MM-JJ`) de la proposition la plus récente de la file — ce que l'ouverture de la vue Amis retient. */
+export const newestSuggestionDay = (suggestions: readonly DatedSuggestion[]): string | null =>
+  suggestions.reduce<string | null>((newest, { suggestedOn }) => (typeof suggestedOn === 'string' && (newest === null || suggestedOn > newest) ? suggestedOn : newest), null);
+
 /**
- * Combien de personnes ont été proposées depuis `seenDay`, le jour de la dernière ouverture de la vue Amis sur cet
- * appareil. Jamais ouverte : seules celles du jour servi comptent, pour qu'une file déjà longue ne s'annonce pas d'un
+ * Combien de personnes ont été proposées depuis `seenDay`, le jour retenu à la dernière ouverture de la vue Amis sur cet
+ * appareil. Jamais ouverte : seules les plus récentes comptent, pour qu'une file déjà longue ne s'annonce pas d'un
  * bloc. Une personne sans jour (ancien serveur) ne s'annonce pas.
  */
-export function newSuggestionCount(params: {
-  readonly day: string;
-  readonly suggestions: readonly { readonly suggestedOn: string | null }[];
-  readonly seenDay: string | null;
-}): number {
-  const { day, suggestions, seenDay } = params;
-  return suggestions.filter(({ suggestedOn }) => suggestedOn !== null && (seenDay === null ? suggestedOn === day : suggestedOn > seenDay)).length;
+export function newSuggestionCount(params: { readonly suggestions: readonly DatedSuggestion[]; readonly seenDay: string | null }): number {
+  const { suggestions, seenDay } = params;
+  const newest = newestSuggestionDay(suggestions);
+  return suggestions.filter(({ suggestedOn }) => typeof suggestedOn === 'string' && (seenDay === null ? suggestedOn === newest : suggestedOn > seenDay)).length;
 }
 
 /** Le chiffre de la pastille : ce qui attend dans la vue Amis. La flamme ne s'y ajoute jamais. */

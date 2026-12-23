@@ -165,6 +165,14 @@ describe('le décodeur du web lit ce que le contrat partagé accepte', () => {
     expect(decoded?.suggestions[0]?.reasons).toEqual([{ kind: 'in-your-contacts' }]);
   });
 
+  test('le jour où la personne a été proposée se lit ; un jour illisible se retire seul (#26118)', () => {
+    const person = { id: 'u-1', username: 'a', displayName: 'A', avatarUrl: null, reasons: [{ kind: 'in-your-contacts' }] };
+    const dayOf = (suggestedOn: unknown) => decodeFriendSuggestions(wire({ suggestions: [{ ...person, suggestedOn }] }))?.suggestions[0]?.suggestedOn;
+    expect(dayOf('2026-12-01')).toBe('2026-12-01');
+    expect(dayOf('hier')).toBeUndefined();
+    expect(dayOf(null)).toBeUndefined();
+  });
+
   test('aucune présence n’entre dans la projection, même servie', () => {
     const served = wire({
       suggestions: [{ id: 'u-1', username: 'a', displayName: 'A', avatarUrl: null, isOnline: true, lastActiveAt: '2026-12-02T10:00:00.000Z', reasons: [{ kind: 'in-your-contacts' }] }],

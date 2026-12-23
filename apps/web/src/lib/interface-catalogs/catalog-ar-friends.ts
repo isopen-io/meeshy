@@ -9,6 +9,7 @@ const arFriends = {
   'friends.door.requests.one': 'الأصدقاء، {count} طلب وارد',
   'friends.door.requests.other': 'الأصدقاء، {count} طلبات واردة',
   'friends.door.duo.invited': '، دعوة ثنائية',
+  'friends.door.new': '، اقتراحات جديدة: {count}',
   'friends.door.circles': '، بانتظارك في دوائرك: {levels}',
   'list.header.map': 'خريطة الأصدقاء',
   'feed.header.map': 'خريطة المنشورات',
