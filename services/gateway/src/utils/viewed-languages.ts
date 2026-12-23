@@ -20,6 +20,20 @@
  */
 
 import { normalizeLanguageCode } from '@meeshy/shared/utils/language-normalize';
+import { serverReadsMode } from '../services/conversations/directPair';
+
+/** Ce qu'un accusé lit de la conversation avant de garder ou de servir une langue. */
+export const ACCOUNTABLE_REGIME_SELECT = { conversation: { select: { encryptionMode: true } } } as const;
+
+/**
+ * #26121 — la langue de lecture vient du CLAIR que l'appareil a déchiffré : en
+ * bout en bout, le serveur ne la garde ni ne la sert, quel que soit le client
+ * qui la déclare, et y compris celle rangée avant cette règle. Un mode que le
+ * serveur ne connaît pas se traite comme chiffré.
+ */
+export const languagesAdmittedIn = (
+  row: { readonly conversation?: { readonly encryptionMode?: string | null } | null } | null | undefined,
+): boolean => serverReadsMode(row?.conversation?.encryptionMode);
 
 /**
  * Plafond du nombre de langues retenues par lecteur et par contenu.

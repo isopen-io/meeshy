@@ -211,6 +211,13 @@ Chaque banc lit les fichiers du dépôt par chemin relatif (aucune copie) et rej
 
 Chaque écart qui tombe au rejeu se corrige dans le client, jamais dans le fichier : le fichier est le contrat.
 
+## La story citée (`storyReplyTo`, #26120)
+
+La cible d'une réponse à une story ou à une humeur voyage dans le contenu, sous `storyReplyTo` (cas `story-reply`), distincte
+du message cité (`replyTo`). Sa lecture est TOLÉRANTE : une valeur qui n'est pas une chaîne tombe, le texte reste lisible
+(`story-target-of-another-type`). La cible scellée l'emporte sur le `storyReplyToId` que le serveur annonce ; ce champ en
+clair continue de partir tant que des lecteurs livrés ne connaissent que lui (#9223).
+
 ## Le sticker scellé (`sticker.vectors.json`, #23431)
 
 Un contenu peut porter un sticker par référence : `sticker` (genres `pack`, `emoji`, `provider`) et, pour un pack seulement,

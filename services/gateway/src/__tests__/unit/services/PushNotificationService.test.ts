@@ -9,7 +9,6 @@
  * - sendViaFCM method (private, tested via sendToUser)
  * - sendViaAPNS method (private, tested via sendToUser)
  * - handleFailedToken method for invalid tokens
- * - cleanupInactiveTokens method for cleanup operations
  * - Error handling and edge cases
  *
  * Coverage target: > 65%
@@ -1826,76 +1825,6 @@ describe('PushNotificationService', () => {
 
       expect(result).toHaveLength(1);
       expect(result[0].success).toBe(false);
-    });
-  });
-
-  // ==============================================
-  // CLEANUP INACTIVE TOKENS TESTS
-  // ==============================================
-
-  describe('cleanupInactiveTokens', () => {
-    it('should delete inactive tokens older than specified days', async () => {
-      const { PushNotificationService } = await getServiceWithEnv({});
-      const service = new PushNotificationService(mockPrisma as any);
-
-      mockPrisma.pushToken.deleteMany.mockResolvedValue({ count: 15 });
-
-      const count = await service.cleanupInactiveTokens(90);
-
-      expect(count).toBe(15);
-      expect(mockPrisma.pushToken.deleteMany).toHaveBeenCalledWith({
-        where: {
-          OR: [
-            {
-              isActive: false,
-              updatedAt: { lt: expect.any(Date) },
-            },
-            {
-              lastUsedAt: { lt: expect.any(Date) },
-            },
-            {
-              failedAttempts: { gte: 5 },
-            },
-          ],
-        },
-      });
-      expect(mockLoggerInfo).toHaveBeenCalledWith(
-        'Cleaned up inactive/stale tokens',
-        expect.objectContaining({ count: 15 })
-      );
-    });
-
-    it('should use default 90 days when not specified', async () => {
-      const { PushNotificationService } = await getServiceWithEnv({});
-      const service = new PushNotificationService(mockPrisma as any);
-
-      mockPrisma.pushToken.deleteMany.mockResolvedValue({ count: 5 });
-
-      const count = await service.cleanupInactiveTokens();
-
-      expect(count).toBe(5);
-    });
-
-    it('should handle custom cleanup period', async () => {
-      const { PushNotificationService } = await getServiceWithEnv({});
-      const service = new PushNotificationService(mockPrisma as any);
-
-      mockPrisma.pushToken.deleteMany.mockResolvedValue({ count: 3 });
-
-      const count = await service.cleanupInactiveTokens(30);
-
-      expect(count).toBe(3);
-    });
-
-    it('should return 0 when no tokens to cleanup', async () => {
-      const { PushNotificationService } = await getServiceWithEnv({});
-      const service = new PushNotificationService(mockPrisma as any);
-
-      mockPrisma.pushToken.deleteMany.mockResolvedValue({ count: 0 });
-
-      const count = await service.cleanupInactiveTokens();
-
-      expect(count).toBe(0);
     });
   });
 

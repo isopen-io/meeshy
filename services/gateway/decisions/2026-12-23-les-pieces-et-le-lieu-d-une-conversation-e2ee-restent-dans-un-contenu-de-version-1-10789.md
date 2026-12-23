@@ -26,8 +26,8 @@ modèle : appareil déverrouillé compromis, et ce que le serveur voit encore (v
 - **Un blob compte dans le quota de dépôt du jour** comme tout fichier.
 - **Un message à pièces ou à lieu ne se redirige pas vers le tête-à-tête lisible** : seul son texte y partirait.
 - **Un appel d'une conversation `e2ee` ne s'enregistre pas** : le fichier de l'enregistrement se téléverse en
-  clair vers la bulle de l'appel. La demande est refusée avant toute capture (`RECORDING_END_TO_END`), et la
-  route de rattachement la refuse aussi (`409`), si la conversation est passée au bout en bout entre-temps. Les
+  clair vers la bulle de l'appel. La demande est refusée avant toute capture (`E2EE_RECORDING_REFUSED`), et la
+  route de rattachement la refuse aussi (`403`, le fichier déposé est effacé), si la conversation est passée au bout en bout entre-temps. Les
   clients livrés disent déjà « enregistrement impossible » pour un code inconnu.
 
 **Alternatives rejetées**

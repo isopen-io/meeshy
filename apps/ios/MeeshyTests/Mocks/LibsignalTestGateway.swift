@@ -234,6 +234,7 @@ extension LibsignalDeviceProvisioning {
         return LibsignalDeviceProvisioning(
             directory: gateway.directory(userId: userId),
             secrets: E2EEInMemorySecretStore(),
+            knownPeers: E2EEInMemoryKnownPeers(),
             storage: { _ in (vault, lock) }
         )
     }
@@ -245,8 +246,11 @@ extension LibsignalDeviceProvisioning {
         let vault = try E2EEGRDBRecordVault(writer: try DatabaseQueue(), sealingKey: SymmetricKey(size: .bits256))
         let lock = E2EEProcessLock(path: NSTemporaryDirectory() + "e2ee-\(UUID().uuidString).lock")
         let secrets = E2EEInMemorySecretStore()
+        let knownPeers = E2EEInMemoryKnownPeers()
         return Dictionary(uniqueKeysWithValues: userIds.map { userId in
-            (userId, LibsignalDeviceProvisioning(directory: gateway.directory(userId: userId), secrets: secrets, storage: { _ in (vault, lock) }))
+            (userId, LibsignalDeviceProvisioning(
+                directory: gateway.directory(userId: userId), secrets: secrets, knownPeers: knownPeers, storage: { _ in (vault, lock) }
+            ))
         })
     }
 }

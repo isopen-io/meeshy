@@ -13,6 +13,7 @@ import { BanExpirySweepJob } from './ban-expiry-sweep';
 import { sweepExpiredSessions } from './session-expiry-sweep';
 import { retentionPurgeArmed, sweepRetention } from './retention-sweep';
 import { OBSOLETE_PURGE_EVERY_MS, obsoletePurgeArmed, purgeObsoleteConversations } from './obsolete-conversation-purge';
+import { PUSH_TOKEN_PURGE_EVERY_MS, purgeInactivePushTokens, pushTokenPurgeArmed } from './push-token-purge';
 import { AttachmentService } from '../services/attachments/AttachmentService';
 import { GameLeagueJob } from './game-league';
 import { GameNightlyJob } from './game-nightly';
@@ -82,6 +83,8 @@ export class BackgroundJobsManager {
   private retentionInterval: NodeJS.Timeout | null = null;
   /** #14643 — la purge des conversations obsolètes, toutes les heures ; désarmée sans OBSOLETE_CONVERSATION_PURGE_ENABLED=true. */
   private obsoletePurgeInterval: NodeJS.Timeout | null = null;
+  /** #26132 — la purge quotidienne des jetons push retirés ; désarmée sans PUSH_TOKEN_PURGE_ENABLED=true. */
+  private pushTokenPurgeInterval: NodeJS.Timeout | null = null;
   /** Les enveloppes E2EE jamais accusées s'effacent à 30 jours (#3706) : une requête, sans état. */
   private envelopeSweepInterval: NodeJS.Timeout | null = null;
   /** Les messages de comparaison (#19156) vivent dix minutes : une requête toutes les dix minutes, sans état. */
@@ -286,6 +289,16 @@ export class BackgroundJobsManager {
     this.obsoletePurgeInterval = guardedInterval({ name: 'obsolete-conversation-purge', everyMs: OBSOLETE_PURGE_EVERY_MS, logger, run: purgerLesConversationsObsoletes });
     this.obsoletePurgeInterval.unref();
 
+    const purgerLesJetonsPush = () => {
+      const apply = pushTokenPurgeArmed();
+      purgeInactivePushTokens(this.prismaClient, { apply })
+        .then((report) => logger.info(apply ? 'Push token purge applied' : 'Push token purge (dry run — PUSH_TOKEN_PURGE_ENABLED is not true): would purge', report))
+        .catch((err) => logger.error('Push token purge failed', err));
+    };
+    purgerLesJetonsPush();
+    this.pushTokenPurgeInterval = guardedInterval({ name: 'push-token-purge', everyMs: PUSH_TOKEN_PURGE_EVERY_MS, logger, run: purgerLesJetonsPush });
+    this.pushTokenPurgeInterval.unref();
+
     this.isRunning = true;
     logger.info('All background jobs started successfully');
   }
@@ -352,6 +365,11 @@ export class BackgroundJobsManager {
     if (this.obsoletePurgeInterval) {
       clearInterval(this.obsoletePurgeInterval);
       this.obsoletePurgeInterval = null;
+    }
+
+    if (this.pushTokenPurgeInterval) {
+      clearInterval(this.pushTokenPurgeInterval);
+      this.pushTokenPurgeInterval = null;
     }
 
     this.isRunning = false;

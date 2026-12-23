@@ -12,7 +12,7 @@
  * Fail-closed : une conversation absente, un régime non servi, un mode inconnu
  * ou une lecture qui échoue refusent aussi. Seuls le clair (mode nul ou vide)
  * et les modes que le serveur lit déjà (`server`, `hybrid`) admettent — la même
- * lecture que la traduction partagée (`sharedTranslationServerReadsMessage`),
+ * lecture que la traduction partagée (`callRegimeOf`),
  * jamais une seconde liste.
  *
  * Le refus part par l'ACQUITTEMENT de l'événement, jamais par `call:error` :
@@ -24,8 +24,7 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { AckOf, CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { CALL_ERROR_CODES, CALL_TERMINAL_STATUSES } from '@meeshy/shared/types/video-call';
-import { sharedTranslationServerReadsMessage } from '@meeshy/shared/utils/shared-translation-eligibility';
-import { isEndToEndMode } from '../services/messaging/e2eePlaintextAdmission';
+import { callRegimeOf } from '../services/calls/callRegime';
 import { logger } from '../utils/logger';
 
 export const E2EE_CAPTIONS_REFUSAL_MESSAGE =
@@ -53,13 +52,6 @@ const ADMITTED: CallCaptionsAdmission = { kind: 'admitted' };
 const ENDED: CallCaptionsAdmission = { kind: 'ended' };
 const refused = (reason: CallCaptionsRefusalReason): CallCaptionsAdmission => ({ kind: 'refused', reason });
 
-const serverReadsConversation = (encryptionMode: string | null): boolean =>
-  sharedTranslationServerReadsMessage({
-    conversationEncryptionMode: encryptionMode,
-    messageIsEncrypted: false,
-    messageEncryptionMode: null,
-  });
-
 /**
  * Un appel introuvable ou terminé se tait (`ended`), comme avant ce lot. Un
  * appel vivant n'est admis que si le régime de sa conversation est SERVI et lu
@@ -67,10 +59,9 @@ const serverReadsConversation = (encryptionMode: string | null): boolean =>
  */
 export function callCaptionsAdmissionOf(row: CallCaptionsSessionRow): CallCaptionsAdmission {
   if (row === null || (CALL_TERMINAL_STATUSES as readonly string[]).includes(row.status)) return ENDED;
-  const encryptionMode = row.conversation?.encryptionMode;
-  if (encryptionMode === undefined) return refused('regime-unreadable');
-  if (isEndToEndMode(encryptionMode)) return refused('e2ee');
-  return serverReadsConversation(encryptionMode) ? ADMITTED : refused('regime-unreadable');
+  const regime = callRegimeOf(row.conversation?.encryptionMode);
+  if (regime === 'server-readable') return ADMITTED;
+  return refused(regime === 'e2ee' ? 'e2ee' : 'regime-unreadable');
 }
 
 /** Lit l'appel et le régime ; une lecture qui échoue refuse (fail-closed), elle ne lève jamais. */

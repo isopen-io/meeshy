@@ -57,7 +57,7 @@ class E2eeReplenishmentTest {
     private fun E2eeTestDevice.kyberPreKeys(): Set<String> = vault.read { it.keys(RecordKind.KYBER_PRE_KEY).toSet() }
 
     private suspend fun E2eeTestDevice.prepareWith(directory: E2eeDirectoryClient) =
-        runCatching { E2eeDeviceRegistrar(vault, directory, E2eePlatform.ANDROID, label = "Pixel").ensureEnrolled(alice) }
+        runCatching { E2eeDeviceRegistrar(vault, directory, InMemoryKnownPeers(), E2eePlatform.ANDROID, label = "Pixel").ensureEnrolled(alice) }
 
     /** La passerelle refuse chaque publication avec ce statut, et garde ce qu'on lui a présenté. */
     private class RefusingKeys(private val inner: E2eeDirectoryClient, private val status: Int, private val code: String) : E2eeDirectoryClient by inner {
@@ -78,7 +78,7 @@ class E2eeReplenishmentTest {
     @Test
     fun aRefusedReplenishment_leavesAnEnrolledDeviceReady() = runTest {
         val device = drained(FakeE2eeServer())
-        val registrar = E2eeDeviceRegistrar(device.vault, RefusingKeys(device.session, 429, "HTTP_429"), E2eePlatform.ANDROID, label = "Pixel")
+        val registrar = E2eeDeviceRegistrar(device.vault, RefusingKeys(device.session, 429, "HTTP_429"), InMemoryKnownPeers(), E2eePlatform.ANDROID, label = "Pixel")
 
         val ready = runCatching { registrar.ensureEnrolled(alice) }
 
@@ -90,7 +90,7 @@ class E2eeReplenishmentTest {
     fun anAmbiguousFailure_republishesTheSameBatch_andGrowsNothingOnTheDevice() = runTest {
         val device = drained(FakeE2eeServer())
         val refusing = RefusingKeys(device.session, 503, "HTTP_503")
-        val registrar = E2eeDeviceRegistrar(device.vault, refusing, E2eePlatform.ANDROID, label = "Pixel")
+        val registrar = E2eeDeviceRegistrar(device.vault, refusing, InMemoryKnownPeers(), E2eePlatform.ANDROID, label = "Pixel")
         runCatching { registrar.ensureEnrolled(alice) }
         val afterFirst = device.preKeys()
 
@@ -106,7 +106,7 @@ class E2eeReplenishmentTest {
     fun aDefinitiveRefusal_withdrawsTheBatch_soNoPrivateKeyOutlivesItsRefusal() = runTest {
         val device = drained(FakeE2eeServer())
         val before = device.preKeys()
-        val registrar = E2eeDeviceRegistrar(device.vault, RefusingKeys(device.session, 400, "E2EE_PREKEY_STOCK_FULL"), E2eePlatform.ANDROID, label = "Pixel")
+        val registrar = E2eeDeviceRegistrar(device.vault, RefusingKeys(device.session, 400, "E2EE_PREKEY_STOCK_FULL"), InMemoryKnownPeers(), E2eePlatform.ANDROID, label = "Pixel")
 
         runCatching { registrar.ensureEnrolled(alice) }
 
@@ -118,10 +118,10 @@ class E2eeReplenishmentTest {
         val server = FakeE2eeServer()
         val device = drained(server)
         val flaky = RefusingKeys(device.session, 503, "HTTP_503")
-        runCatching { E2eeDeviceRegistrar(device.vault, flaky, E2eePlatform.ANDROID, label = "Pixel").ensureEnrolled(alice) }
+        runCatching { E2eeDeviceRegistrar(device.vault, flaky, InMemoryKnownPeers(), E2eePlatform.ANDROID, label = "Pixel").ensureEnrolled(alice) }
         val pending = device.preKeys()
 
-        val ready = runCatching { E2eeDeviceRegistrar(device.vault, device.session, E2eePlatform.ANDROID, label = "Pixel").ensureEnrolled(alice) }
+        val ready = runCatching { E2eeDeviceRegistrar(device.vault, device.session, InMemoryKnownPeers(), E2eePlatform.ANDROID, label = "Pixel").ensureEnrolled(alice) }
 
         assertThat(ready.exceptionOrNull()).isNull()
         assertThat(device.preKeys()).isEqualTo(pending)

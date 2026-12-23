@@ -81,6 +81,7 @@ nonisolated enum EndToEndThreadPlaintexts {
         var readable = message
         readable.adoptDecryptedContent(content.text ?? "")
         if let language = content.language, !language.isEmpty { readable.originalLanguage = language }
+        adoptStoryTarget(cited(content.storyReplyTo), on: &readable)
         // Mon envoi en cours : ses pièces ne sont pas encore scellées, la bulle garde ses fichiers locaux.
         guard !EndToEndAttachmentOverlay.awaitsSealing(message) else {
             readable.sticker = nil
@@ -105,6 +106,15 @@ nonisolated enum EndToEndThreadPlaintexts {
         readable.location = EndToEndAttachmentOverlay.isSpent(message) ? nil : content.location?.place
         readable.messageType = pointers.isEmpty ? .text : EndToEndAttachmentOverlay.messageType(of: pointers)
         return readable
+    }
+
+    /// La story citée dans le chiffré (#26120) l'emporte sur celle que le serveur annoncerait. Une citation riche
+    /// de la MÊME story (ma ligne optimiste) reste ; un contenu sans cible scellée (client antérieur) ne change rien.
+    private static func adoptStoryTarget(_ storyId: String?, on message: inout MeeshyMessage) {
+        guard let storyId else { return }
+        message.storyReplyToId = storyId
+        guard message.replyTo?.messageId != storyId else { return }
+        message.replyTo = .sealedStory(storyId: storyId)
     }
 
     /// Les stickers que portent les clairs de ces messages, par identifiant affiché.

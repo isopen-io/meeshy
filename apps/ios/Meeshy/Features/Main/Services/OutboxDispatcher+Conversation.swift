@@ -7,6 +7,19 @@ extension OutboxDispatcher {
 
     // MARK: - Conversation & content mutations
 
+    /// Le corps d'un accusé de lecture. Chiffrée de bout en bout, la conversation
+    /// n'y nomme aucune langue (#26121) : le serveur apprendrait celle d'un texte
+    /// qu'il ne lit pas. Une ligne mise en file par une version antérieure la porte
+    /// encore, d'où le tri au DÉPART et pas seulement à la mise en file.
+    nonisolated static func markAsReadBody(of payload: MarkAsReadPayload, reported: [String], endToEnd: Bool) -> MarkAsReadBody {
+        MarkAsReadBody(
+            messageIds: reported,
+            language: endToEnd ? nil : payload.language,
+            messageLanguages: endToEnd ? nil : MarkAsReadBody.scopedLanguages(payload.messageLanguages, to: reported),
+            caughtUpToMessageId: payload.caughtUpToMessageId
+        )
+    }
+
     /// `POST /conversations/:id/mark-read` — the gateway treats read
     /// receipts as monotonic + idempotent at the storage layer (a higher
     /// cursor wins, a lower one is a no-op), so the route does NOT wrap
@@ -124,18 +137,10 @@ extension OutboxDispatcher {
             // une borne de curseur, pas un identifiant à figer, et la perdre
             // laisserait le badge plein précisément dans le cas — deux cents
             // messages d'un coup — où il gêne le plus.
+            let endToEnd = await EndToEndDestinationGuard.live(payload.conversationId)
             let body = (reported.isEmpty && payload.caughtUpToMessageId == nil)
                 ? nil
-                : try JSONEncoder().encode(
-                    MarkAsReadBody(
-                        messageIds: reported,
-                        language: payload.language,
-                        messageLanguages: MarkAsReadBody.scopedLanguages(
-                            payload.messageLanguages, to: reported
-                        ),
-                        caughtUpToMessageId: payload.caughtUpToMessageId
-                    )
-                )
+                : try JSONEncoder().encode(Self.markAsReadBody(of: payload, reported: reported, endToEnd: endToEnd))
 
             // Decode the envelope loosely as a dictionary (same pattern as
             // `dispatchUpdateProfile` above).

@@ -1,5 +1,6 @@
 import {
   CALL_RECORDING_CONSENT_TIMEOUT_MS,
+  E2EE_RECORDING_REFUSED,
   type CallRecordingAck,
   type CallRecordingConsentEvent,
   type CallRecordingErrorCode,
@@ -18,6 +19,7 @@ import {
   recordingPhase,
   type CallRecordingState,
 } from '@meeshy/shared/utils/call-recording-consent';
+import type { CallRegime } from './callRegime';
 
 /**
  * L'AUTORITÉ du consentement à l'enregistrement d'un appel (#8064).
@@ -29,6 +31,11 @@ import {
  * (`markStarted` / `markStopped` ne gagnent qu'une fois) : deux accords
  * simultanés ne démarrent pas deux fois, un refus et un accord croisés ne
  * laissent jamais un enregistrement démarré après le refus.
+ *
+ * Dans une conversation chiffrée de bout en bout, ou dont le régime ne se lit
+ * pas, rien ne se demande ni ne démarre (#12963) : le fichier partirait en clair
+ * à la passerelle. Le régime est relu au consentement et au démarrage — la
+ * conversation peut devenir `e2ee` pendant l'attente, et la demande s'arrête.
  *
  * Le service ne connaît pas Socket.IO : il rend l'accusé et la liste des
  * diffusions, que `socketio/call-recording-events.ts` émet dans la room.
@@ -78,12 +85,8 @@ export type CallRoster = {
 export type CallRecordingDeps = {
   readonly repository: CallRecordingRepository;
   readonly roster: (callId: string) => Promise<CallRoster | null>;
-  /**
-   * La conversation de l'appel est-elle chiffrée de bout en bout (#10789) ? Le fichier d'un enregistrement se
-   * téléverse EN CLAIR vers la bulle de l'appel : il ne démarre donc pas. Les clients livrés disent déjà
-   * « enregistrement impossible » pour un code qu'ils ne connaissent pas, et rien n'a été capturé.
-   */
-  readonly isEndToEnd: (conversationId: string) => Promise<boolean>;
+  /** Le régime de la conversation de l'appel (`readCallRegime`), qui ne lève jamais. */
+  readonly regime: (callId: string) => Promise<CallRegime>;
   readonly now: () => Date;
 };
 
@@ -146,9 +149,9 @@ export class CallRecordingService {
     const roster = await this.deps.roster(input.callId);
     if (!roster || !roster.activeUserIds.includes(userId)) return refuse('NOT_A_PARTICIPANT');
     if (!RECORDABLE_CALL_STATUSES.includes(roster.status)) return refuse('CALL_NOT_ACTIVE');
+    if (!(await this.serverMayReceive(input.callId))) return refuse(E2EE_RECORDING_REFUSED);
     const requiredUserIds = roster.activeUserIds.filter((id) => id !== userId);
     if (requiredUserIds.length === 0) return refuse('NO_PEER_TO_CONSENT');
-    if (await this.deps.isEndToEnd(roster.conversationId)) return refuse('RECORDING_END_TO_END');
 
     const now = this.deps.now();
     const open = await this.deps.repository.findOpen(input.callId);
@@ -204,6 +207,9 @@ export class CallRecordingService {
         return arret.length === 0 ? accepteSansEffet(row.id) : accept(row.id, arret);
       }
       case 'accepted': {
+        if (!(await this.serverMayReceive(input.callId))) {
+          return refuse(E2EE_RECORDING_REFUSED, await this.stopRow(row, { reason: 'stopped', byUserId: null, at: now }));
+        }
         /* Le discriminant se lit sur la ligne DÉJÀ lue, avant l'écriture
            idempotente : un éventail vide ne distingue pas un premier
            consentement (qui a écrit) d'un consentement répété (qui n'a rien
@@ -243,6 +249,10 @@ export class CallRecordingService {
     return row ? this.clearIfExpired(row, this.deps.now()) : [];
   }
 
+  private async serverMayReceive(callId: string): Promise<boolean> {
+    return (await this.deps.regime(callId)) === 'server-readable';
+  }
+
   private async clearIfExpired(row: CallRecordingRow, now: Date): Promise<readonly RecordingBroadcast[]> {
     if (recordingPhase(toConsentState(row), now.getTime()) !== 'expired') return [];
     return this.stopRow(row, { reason: 'timeout', byUserId: null, at: now });
@@ -265,6 +275,10 @@ export class CallRecordingService {
     );
     if (outsiders.length > 0) {
       return this.stopRow(fresh, { reason: 'participant-joined', byUserId: null, at: now });
+    }
+
+    if (!(await this.serverMayReceive(fresh.callSessionId))) {
+      return this.stopRow(fresh, { reason: 'stopped', byUserId: null, at: now });
     }
 
     const won = await this.deps.repository.markStarted(fresh.id, now);

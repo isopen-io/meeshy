@@ -1,6 +1,7 @@
 import {
   CALL_RECORDING_ERROR_CODES,
   CALL_RECORDING_STOP_REASONS,
+  E2EE_RECORDING_REFUSED,
   callRecordingKindOf,
   type CallRecordingErrorCode,
   type CallRecordingKind,
@@ -68,6 +69,12 @@ export type CallRecordingDeps = {
   readonly viewerId: () => string;
   readonly transport: () => CallTransport | null;
   readonly loadRecorder: () => Promise<CallRecorderStart>;
+  /**
+   * #12963 — le fichier part en clair au serveur : `true` seulement si le régime
+   * de la conversation est CONNU et lisible par lui. Chiffrée de bout en bout,
+   * ou de régime inconnu ⇒ `false` : ni demande, ni accord, ni capture.
+   */
+  readonly serverMayRecord: (conversationId: string) => boolean;
 };
 
 export const CALL_RECORDING_SERVER_EVENT_NAMES: readonly string[] = Object.values(CALL_RECORDING_SERVER_EVENTS);
@@ -104,6 +111,12 @@ export function createCallRecording(deps: CallRecordingDeps) {
     const call = deps.calls.getState().call;
     return call === null || call.phase.kind === 'ended' ? null : call.callId;
   };
+
+  const allowed = (): boolean => {
+    const call = deps.calls.getState().call;
+    return call !== null && deps.serverMayRecord(call.conversationId);
+  };
+  const SEALED: CallRecordingNotice = { kind: 'unavailable', code: E2EE_RECORDING_REFUSED };
 
   const onRequested = (payload: Payload): void => {
     const recordingId = text(payload, 'recordingId');
@@ -158,6 +171,7 @@ export function createCallRecording(deps: CallRecordingDeps) {
     const callId = liveCallId();
     const transport = deps.transport();
     if (callId === null || transport === null || store.getState().view.kind !== 'idle') return;
+    if (!allowed()) return set({ notice: SEALED });
     set({ view: { kind: 'asking', callId, recordingKind }, notice: null });
     const flight = { cancelled: false };
     asking = flight;
@@ -181,9 +195,10 @@ export function createCallRecording(deps: CallRecordingDeps) {
     const view = store.getState().view;
     const transport = deps.transport();
     if (view.kind !== 'pending' || !view.mustAnswer || transport === null) return;
-    set({ view: { ...view, mustAnswer: false } });
+    const consents = accepted && allowed();
+    set({ view: { ...view, mustAnswer: false }, ...(accepted && !consents ? { notice: SEALED } : {}) });
     await transport
-      .request(CALL_RECORDING_CLIENT_EVENTS.CALL_RECORDING_CONSENT, { callId: view.callId, recordingId: view.recordingId, accepted }, ACK_TIMEOUT_MS)
+      .request(CALL_RECORDING_CLIENT_EVENTS.CALL_RECORDING_CONSENT, { callId: view.callId, recordingId: view.recordingId, accepted: consents }, ACK_TIMEOUT_MS)
       .catch(() => null);
   };
 
@@ -242,6 +257,10 @@ export function createCallRecording(deps: CallRecordingDeps) {
       finish(active);
     }
     if (wanted === null || running !== null || view.kind !== 'recording') return;
+    if (!allowed()) {
+      void stop().catch(() => undefined);
+      return set({ notice: SEALED });
+    }
     const target = { callId: view.callId, recordingId: wanted, kind: view.recordingKind };
     running = { recordingId: wanted, handle: deps.loadRecorder().then((start) => start(target)) };
   };
@@ -258,6 +277,8 @@ export function createCallRecording(deps: CallRecordingDeps) {
   const detachCalls = deps.calls.subscribe(followCall);
 
   return {
+    /** L'appel en cours peut-il s'enregistrer ? Lu par le panneau AVANT de proposer Audio | Vidéo. */
+    allowed,
     receive,
     request,
     answer,

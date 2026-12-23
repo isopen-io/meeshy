@@ -48,6 +48,7 @@ afterEach(() => {
   appQueryClient.removeQueries({ queryKey: FRIENDS_QUERY_PREFIX });
   resetFixtureFriendsForTests();
   resetFixtureFriendSuggestionsForTests();
+  suggestionsSeen.forget(VIEWER_ID);
 });
 
 async function attendre(condition: () => boolean): Promise<void> {

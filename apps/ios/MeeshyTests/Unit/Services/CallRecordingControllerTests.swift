@@ -87,6 +87,7 @@ final class CallRecordingControllerTests: XCTestCase {
 
     private final class MockHost: CallRecordingHosting {
         var recordingCallId: String? = "call-1"
+        var conversationId: String? = "conv-1"
     }
 
     private struct SUT {
@@ -97,9 +98,11 @@ final class CallRecordingControllerTests: XCTestCase {
         let uploader: MockUploader
         let remote: MockRemote
         let host: MockHost
+        let gate: MockCallCaptionsGateResolver
     }
 
-    private func makeSUT(viewerId: String = "u-me") -> SUT {
+    private func makeSUT(viewerId: String = "u-me", gate: CallCaptionsGate = .open) -> SUT {
+        let gateResolver = MockCallCaptionsGateResolver(gate: gate)
         let socket = MockSocket()
         let recorder = MockRecorder()
         let videoRecorder = MockRecorder()
@@ -113,13 +116,14 @@ final class CallRecordingControllerTests: XCTestCase {
             videoRecorder: videoRecorder,
             uploader: uploader,
             remote: remote,
+            gateResolver: gateResolver,
             viewerId: { viewerId },
             wait: { _ in },
             fileDirectory: URL(fileURLWithPath: "/tmp"),
             events: Empty().eraseToAnyPublisher()
         )
         sut.host = host
-        return SUT(sut: sut, socket: socket, recorder: recorder, videoRecorder: videoRecorder, uploader: uploader, remote: remote, host: host)
+        return SUT(sut: sut, socket: socket, recorder: recorder, videoRecorder: videoRecorder, uploader: uploader, remote: remote, host: host, gate: gateResolver)
     }
 
     private func requested(callId: String = "call-1", requesterId: String = "u-peer", required: [String] = ["u-me"], kind: CallRecordingKind = .audio) -> CallRecordingSocketEvent {
@@ -200,6 +204,70 @@ final class CallRecordingControllerTests: XCTestCase {
 
         XCTAssertEqual(env.sut.phase, .idle)
         XCTAssertEqual(env.sut.notice, .unavailable(code: "NO_PEER_TO_CONSENT"))
+    }
+
+    // MARK: - Bout en bout (#12963)
+
+    private var sealedNotice: CallRecordingNotice { .unavailable(code: "E2EE_RECORDING_REFUSED") }
+
+    func test_request_endToEndOrUnresolved_asksNothing_andSaysWhy() async {
+        for gate in [CallCaptionsGate.endToEnd, .unresolved] {
+            let env = makeSUT(gate: gate)
+
+            await env.sut.request()?.value
+
+            XCTAssertTrue(env.socket.requests.isEmpty)
+            XCTAssertEqual(env.sut.phase, .idle)
+            XCTAssertEqual(env.sut.notice, sealedNotice)
+            XCTAssertEqual(env.gate.lastConversationId, "conv-1")
+        }
+        XCTAssertEqual(CallRecordingCopy.notice(sealedNotice), CallRecordingCopy.endToEnd)
+        XCTAssertNotEqual(CallRecordingCopy.endToEnd, CallRecordingCopy.notice(.unavailable(code: "X")))
+    }
+
+    func test_answer_accepting_inAnEndToEndConversation_isSentAsARefusal() async {
+        let env = makeSUT(gate: .endToEnd)
+        env.sut.receive(requested())
+
+        await env.sut.answer(accepted: true)?.value
+
+        XCTAssertEqual(env.socket.answers.map(\.accepted), [false])
+        XCTAssertEqual(env.sut.notice, sealedNotice)
+    }
+
+    func test_started_inAConversationKnownEndToEnd_capturesNothing_andStops() async {
+        let env = makeSUT()
+        env.gate.remembersEndToEndResult = true
+
+        env.sut.receive(started())
+        await env.sut.pendingStopEmission?.value
+
+        XCTAssertTrue(env.recorder.startedFiles.isEmpty)
+        XCTAssertEqual(env.socket.stops.map(\.recordingId), ["rec-1"])
+        XCTAssertEqual(env.sut.notice, sealedNotice)
+    }
+
+    func test_conversationSealedDuringTheCall_neverUploadsTheFile() async {
+        let env = makeSUT()
+        env.sut.receive(started())
+        env.gate.gateResult = .endToEnd
+
+        env.sut.callEnded()
+        await env.sut.pendingSave?.value
+
+        XCTAssertTrue(env.uploader.uploads.isEmpty)
+        XCTAssertTrue(env.remote.links.isEmpty)
+        XCTAssertEqual(env.sut.notice, sealedNotice)
+    }
+
+    func test_verifyRegime_tellsThePanelBeforeAnyChoice() async {
+        let sealed = makeSUT(gate: .endToEnd)
+        await sealed.sut.verifyRegime()?.value
+        XCTAssertTrue(sealed.sut.isRegimeRefused)
+
+        let open = makeSUT()
+        await open.sut.verifyRegime()?.value
+        XCTAssertFalse(open.sut.isRegimeRefused)
     }
 
     // MARK: - Capture

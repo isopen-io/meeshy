@@ -92,4 +92,22 @@ describe('POST /links/:id/messages — anonymous: conversation chiffrée de bout
     expect(res.statusCode).toBe(201);
     expect(built.prisma.message.create).toHaveBeenCalledTimes(1);
   });
+
+  it('activée PENDANT l’écriture : refusé, la ligne effacée, rien de diffusé ni de traduit (#26064)', async () => {
+    const built = await appIn({ encryptionMode: null });
+    app = built.app;
+    built.prisma.message.delete = jest.fn<any>().mockResolvedValue({});
+    built.prisma.conversation.findUnique = jest.fn<any>(async () => ({
+      deletedAt: null, encryptionMode: built.prisma.message.create.mock.calls.length > 0 ? 'e2ee' : null,
+    }));
+    const translate = jest.spyOn((app as any).translationService, 'handleNewMessage');
+    const res = await app.inject({
+      method: 'POST', url: `/links/${MSHY_ID}/messages`,
+      headers: ANON_HEADERS, payload: VALID_BODY,
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ success: false, code: E2EE_PLAINTEXT_REFUSED });
+    expect(built.prisma.message.delete).toHaveBeenCalledTimes(1);
+    expect(translate).not.toHaveBeenCalled();
+  });
 });

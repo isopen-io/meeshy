@@ -6,12 +6,14 @@ import {
   type CallRecordingRow,
   type CallRoster,
 } from '../callRecording';
+import type { CallRegime } from '../callRegime';
 
 const T0 = new Date('2026-09-27T10:00:00.000Z');
 
 type World = {
   rows: CallRecordingRow[];
   roster: CallRoster | null;
+  regime?: CallRegime;
   clock: Date;
 };
 
@@ -68,11 +70,10 @@ const makeWorld = (overrides: Partial<World> = {}): World => ({
   ...overrides,
 });
 
-const serviceFor = (world: World, endToEnd = false) =>
+const serviceFor = (world: World) =>
   new CallRecordingService({
     repository: fakeRepository(world),
-    roster: async () => world.roster,
-    isEndToEnd: async (conversationId) => endToEnd && conversationId === 'conv',
+    roster: async () => world.roster, regime: async () => world.regime ?? 'server-readable',
     now: () => world.clock,
   });
 
@@ -113,9 +114,9 @@ describe('CallRecordingService — l’enregistrement ne démarre qu’avec l’
   });
 
   it('un appel d’une conversation chiffrée de bout en bout ne s’enregistre pas : le fichier monterait en clair (#10789)', async () => {
-    const world = makeWorld();
-    const outcome = await serviceFor(world, true).request('alice', { callId: 'call' });
-    expect(outcome).toEqual({ ack: { success: false, code: 'RECORDING_END_TO_END' }, broadcasts: [] });
+    const world = makeWorld({ regime: 'e2ee' });
+    const outcome = await serviceFor(world).request('alice', { callId: 'call' });
+    expect(outcome).toEqual({ ack: { success: false, code: 'E2EE_RECORDING_REFUSED' }, broadcasts: [] });
     expect(world.rows).toEqual([]);
   });
 
@@ -270,5 +271,40 @@ describe('CallRecordingService — le type d’enregistrement voyage avec la dem
     await serviceFor(world).consent('bob', { callId: 'call', recordingId, accepted: true });
     const last = await serviceFor(world).consent('carol', { callId: 'call', recordingId, accepted: true });
     expect(last.broadcasts[0]?.payload).toMatchObject({ recordingId, kind: 'video' });
+  });
+});
+
+describe('CallRecordingService — aucun enregistrement dans une conversation chiffrée (#12963)', () => {
+  it.each(['e2ee', 'unreadable'] as const)('refuse la demande sous le régime « %s », sans rien créer ni diffuser', async (regime) => {
+    const world = makeWorld({ regime });
+    const outcome = await serviceFor(world).request('alice', { callId: 'call' });
+
+    expect(outcome).toEqual({ ack: { success: false, code: 'E2EE_RECORDING_REFUSED' }, broadcasts: [] });
+    expect(world.rows).toEqual([]);
+  });
+
+  it('un non-participant n’apprend pas le régime', async () => {
+    const outcome = await serviceFor(makeWorld({ regime: 'e2ee' })).request('mallory', { callId: 'call' });
+    expect(outcome.ack).toEqual({ success: false, code: 'NOT_A_PARTICIPANT' });
+  });
+
+  it('une conversation devenue chiffrée pendant l’attente ne démarre pas : la demande s’arrête chez tous', async () => {
+    const world = makeWorld({ roster: { status: 'active', conversationId: 'conv', activeUserIds: ['alice', 'bob'] } });
+    const recordingId = await requestAsAlice(world);
+    world.regime = 'e2ee';
+    const outcome = await serviceFor(world).consent('bob', { callId: 'call', recordingId, accepted: true });
+
+    expect(outcome.ack).toEqual({ success: false, code: 'E2EE_RECORDING_REFUSED' });
+    expect(outcome.broadcasts.map((b) => b.event)).toEqual(['stopped']);
+    expect(world.rows[0]).toMatchObject({ startedAt: null, stopReason: 'stopped' });
+  });
+
+  it('un refus de consentir reste possible quand le régime ne se lit plus', async () => {
+    const world = makeWorld();
+    const recordingId = await requestAsAlice(world);
+    world.regime = 'unreadable';
+    const outcome = await serviceFor(world).consent('bob', { callId: 'call', recordingId, accepted: false });
+    expect(outcome.ack.success).toBe(true);
+    expect(world.rows[0]?.stopReason).toBe('refused');
   });
 });

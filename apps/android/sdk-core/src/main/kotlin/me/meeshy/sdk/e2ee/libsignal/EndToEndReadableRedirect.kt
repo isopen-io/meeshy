@@ -9,6 +9,7 @@ import dagger.hilt.components.SingletonComponent
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -16,6 +17,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
+import me.meeshy.core.e2ee.store.E2eeKnownPeers
 import me.meeshy.core.e2ee.wire.E2eeServedIds
 import me.meeshy.sdk.R
 import me.meeshy.sdk.conversation.ConversationRepository
@@ -57,7 +60,17 @@ internal class DirectoryPeerDeviceCounter @Inject constructor(
  * montre un — sauf un pair refusé au scellement, oublié au premier envoi scellé réussi (#20181). Une lecture qui échoue ne change rien : le bandeau ne paraît que sur ce qui est su, jamais sur une supposition.
  */
 @Singleton
-public class EndToEndPeerDeviceReach @Inject constructor(private val counter: EndToEndPeerDeviceCounting) {
+public class EndToEndPeerDeviceReach(
+    /** L'annuaire vient de LISTER un appareil de ce pair : il est connu chiffré, durablement (#20181). */
+    private val onListed: suspend (userId: String) -> Unit = {},
+    private val counter: EndToEndPeerDeviceCounting,
+) {
+    @Inject public constructor(
+        counter: EndToEndPeerDeviceCounting,
+        knownPeers: E2eeKnownPeers,
+        session: SessionRepository,
+    ) : this({ peer -> session.currentUserId?.let { withContext(Dispatchers.IO) { knownPeers.remember(it, peer) } } }, counter)
+
     private val known = MutableStateFlow<Set<String>>(emptySet())
 
     /** Les pairs dont un envoi a été REFUSÉ au scellement (#20181) : une liste qui montre un appareil ne les efface pas. */
@@ -77,7 +90,9 @@ public class EndToEndPeerDeviceReach @Inject constructor(private val counter: En
             Timber.w("e2ee peer devices unread: %s", failure.javaClass.simpleName)
             return
         }
-        if (count == 0) confirmWithoutDevice(userId) else if (userId !in refused.value) known.update { it - userId }
+        if (count == 0) return confirmWithoutDevice(userId)
+        onListed(userId)
+        if (userId !in refused.value) known.update { it - userId }
     }
 
     public fun confirmWithoutDevice(userId: String) {

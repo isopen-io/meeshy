@@ -32,6 +32,17 @@ describe('le jour de la dernière ouverture de la vue Amis', () => {
     expect(told).toBe(1);
   });
 
+  test('oublier un compte rend ses suggestions nouvelles, sans toucher aux autres', () => {
+    const storage = memory();
+    const store = createSuggestionsSeenStore(storage);
+    store.mark('u-1', '2026-12-23');
+    store.mark('u-2', '2026-12-23');
+    store.forget('u-1');
+    expect(store.dayOf('u-1')).toBeNull();
+    expect(createSuggestionsSeenStore(storage).dayOf('u-1')).toBeNull();
+    expect(store.dayOf('u-2')).toBe('2026-12-23');
+  });
+
   test('un stockage qui refuse laisse la porte utilisable', () => {
     const refusing = createSuggestionsSeenStore({
       ...memory(),

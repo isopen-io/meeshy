@@ -13,15 +13,17 @@ final class ConversationViewModelPeekTests: XCTestCase {
     @MainActor
     private final class ReadReceiptSpy: ConversationReadReceiptSenderProviding {
         private(set) var sentBatches: [[String]?] = []
+        private(set) var sentLanguages: [ConsumedLanguages?] = []
 
         func send(conversationId: String, messageIds: [String]?, caughtUpId: String?, languages: ConsumedLanguages?) {
             sentBatches.append(messageIds)
+            sentLanguages.append(languages)
         }
     }
 
     private static let messageId = "aaaaaaaaaaaaaaaaaaaaaaa9"
 
-    private func makeSUT(conversationId: String, peeking: Bool) throws -> (sut: ConversationViewModel, receipts: ReadReceiptSpy) {
+    private func makeSUT(conversationId: String, peeking: Bool, encryptionMode: String? = nil) throws -> (sut: ConversationViewModel, receipts: ReadReceiptSpy) {
         let authManager = MockAuthManager()
         authManager.simulateLoggedIn(user: MeeshyUser(id: "00000000000000000000e0a0", username: "me", displayName: "Me"))
         let pool = try DatabaseQueue()
@@ -36,6 +38,7 @@ final class ConversationViewModelPeekTests: XCTestCase {
         let sut = ConversationViewModel(
             conversationId: conversationId,
             unreadCount: 3,
+            encryptionMode: encryptionMode,
             authManager: authManager,
             messageService: messageService,
             conversationService: MockConversationService(),
@@ -48,6 +51,25 @@ final class ConversationViewModelPeekTests: XCTestCase {
         if peeking { PeekOpeningRequests.request(conversationId) }
         sut.start()
         return (sut, receipts)
+    }
+
+    // MARK: - #26121 — l'accusé d'une conversation chiffrée ne nomme aucune langue
+
+    func test_markAsRead_endToEnd_reportsTheReading_withoutAnyLanguage() throws {
+        let (sut, receipts) = try makeSUT(conversationId: "00000000000000000000e0b1", peeking: false, encryptionMode: "e2ee")
+
+        sut.markAsRead(messageIds: [Self.messageId], visibleIds: [Self.messageId])
+
+        XCTAssertTrue(receipts.sentBatches.contains([Self.messageId]))
+        XCTAssertTrue(receipts.sentLanguages.allSatisfy { $0 == nil })
+    }
+
+    func test_markAsRead_serverReadable_stillReportsItsLanguage() throws {
+        let (sut, receipts) = try makeSUT(conversationId: "00000000000000000000e0b2", peeking: false)
+
+        sut.markAsRead(messageIds: [Self.messageId], visibleIds: [Self.messageId])
+
+        XCTAssertTrue(receipts.sentLanguages.contains { $0 != nil })
     }
 
     // MARK: - En regard, rien n'est lu

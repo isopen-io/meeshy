@@ -5,6 +5,7 @@ import {
   type CallRecordingRow,
   type CallRoster,
 } from '../callRecording';
+import type { CallRegime } from '../callRegime';
 
 /**
  * #23405 — LA MOITIÉ « DISCRIMINANT » du lot : ce que l'autorité DÉCLARE inerte.
@@ -23,7 +24,7 @@ import {
 
 const T0 = new Date('2026-12-12T10:00:00.000Z');
 
-type World = { rows: CallRecordingRow[]; roster: CallRoster | null; clock: Date };
+type World = { rows: CallRecordingRow[]; roster: CallRoster | null; clock: Date; regime?: CallRegime };
 
 const fakeRepository = (world: World): CallRecordingRepository => {
   const replace = (id: string, patch: Partial<CallRecordingRow>) => {
@@ -78,7 +79,7 @@ const makeWorld = (): World => ({
 });
 
 const serviceFor = (world: World) =>
-  new CallRecordingService({ repository: fakeRepository(world), roster: async () => world.roster, isEndToEnd: async () => false, now: () => world.clock });
+  new CallRecordingService({ repository: fakeRepository(world), roster: async () => world.roster, regime: async () => world.regime ?? 'server-readable', now: () => world.clock });
 
 const demande = async (world: World): Promise<string> => {
   const outcome = await serviceFor(world).request('alice', { callId: 'call' });

@@ -123,7 +123,8 @@ public struct SendMessageRequest: Encodable, Sendable {
 
 public extension SendMessageRequest {
     /// Le corps d'un envoi libsignal (#3707, spec § 4.3) : aucun `content`,
-    /// aucune langue — le texte ne voyage que dans les enveloppes.
+    /// aucune langue — le texte ne voyage que dans les enveloppes. La story citée voyage
+    /// scellée (#26120) ET en clair, le temps que tous les lecteurs lisent la forme scellée (#9223).
     static func libsignal(
         clientMessageId: String,
         replyToId: String? = nil,

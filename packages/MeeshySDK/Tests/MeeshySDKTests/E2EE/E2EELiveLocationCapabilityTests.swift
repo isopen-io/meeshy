@@ -20,7 +20,7 @@ final class E2EELiveLocationCapabilityTests: XCTestCase {
         func registrar(_ directory: any E2EEDirectoryClientProviding, capabilities: [String]) -> E2EEDeviceRegistrar {
             E2EEDeviceRegistrar(
                 identities: E2EEIdentityVault(secrets: secrets), vault: vault, lock: lock,
-                directory: directory, platform: .ios, label: "iPhone", capabilities: capabilities
+                directory: directory, knownPeers: E2EEInMemoryKnownPeers(), platform: .ios, label: "iPhone", capabilities: capabilities
             )
         }
     }

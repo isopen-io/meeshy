@@ -84,6 +84,27 @@ struct E2EEContentTests {
         #expect(try E2EEContent.decoded(from: later).text == "x")
     }
 
+    /// #26120 — la story citée voyage dans le chiffré, et survit à la signature du scelleur.
+    @Test func theStoryAnswered_travelsSealed() throws {
+        let reply = E2EEContent(
+            text: "Bravo", language: nil, replyTo: nil, conversationId: "c1", clientMessageId: "cid_1", sentAt: Date(), storyReplyTo: "s1"
+        ).authored(by: "u1", deviceId: 1)
+
+        #expect(try E2EEContent.decoded(from: reply.encoded()).storyReplyTo == "s1")
+    }
+
+    @Test func aContentWithoutStory_saysNothingOfIt() throws {
+        let earlier = Data(#"{"v":1,"text":"x","sentAt":1,"conversationId":"c1"}"#.utf8)
+        #expect(try E2EEContent.decoded(from: earlier).storyReplyTo == nil)
+    }
+
+    @Test func anUnreadableStoryTarget_neverLosesTheText() throws {
+        let malformed = Data(#"{"v":1,"text":"x","sentAt":1,"storyReplyTo":{"id":3}}"#.utf8)
+        let read = try E2EEContent.decoded(from: malformed)
+        #expect(read.text == "x")
+        #expect(read.storyReplyTo == nil)
+    }
+
     @Test func itBelongsOnlyToTheConversationItNames() {
         #expect(content.belongs(to: "c1"))
         #expect(!content.belongs(to: "c2"))

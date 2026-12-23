@@ -58,4 +58,10 @@ describe('les cinq phases d’un enregistrement, et leur plaque', () => {
     });
     expect(recordingNoticePlaque({ notice: null, language: 'fr' })).toBeNull();
   });
+
+  test('un refus dû au bout en bout le dit, il ne se confond pas avec une panne (#12963)', () => {
+    const text = (code: string) => recordingNoticePlaque({ notice: { kind: 'unavailable', code } as never, language: 'fr' })?.text;
+    expect(text('E2EE_RECORDING_REFUSED')).toContain('chiffrement de bout en bout');
+    expect(text('NO_PEER_TO_CONSENT')).toContain('impossible');
+  });
 });

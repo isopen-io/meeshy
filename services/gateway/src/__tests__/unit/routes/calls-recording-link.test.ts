@@ -51,7 +51,7 @@ const CONV = '64b7f0c2a1b2c3d4e5f60705';
 const ALICE = '64b7f0c2a1b2c3d4e5f607a1';
 const BOB = '64b7f0c2a1b2c3d4e5f607b2';
 
-const world = (overrides: { recording?: Row; attachment?: Row; bubble?: boolean; conversation?: Row } = {}) => ({
+const world = (overrides: { recording?: Row; attachment?: Row; bubble?: boolean; conversation?: Row | null } = {}) => ({
   callRecording: table([
     {
       id: REC, callSessionId: CALL, requesterId: ALICE, requiredUserIds: [BOB], consentedUserIds: [BOB],
@@ -60,7 +60,7 @@ const world = (overrides: { recording?: Row; attachment?: Row; bubble?: boolean;
     },
   ]),
   messageAttachment: table([{ id: ATT, uploadedBy: ALICE, messageId: null, mimeType: 'audio/webm', ...overrides.attachment }]),
-  callSession: table([{ id: CALL, conversationId: CONV }]),
+  callSession: table([{ id: CALL, conversationId: CONV, conversation: overrides.conversation === undefined ? { encryptionMode: null } : overrides.conversation }]),
   message: table(overrides.bubble === false ? [] : [{ id: MSG, conversationId: CONV, clientMessageId: callSummaryClientMessageId(CALL) }]),
   user: table([
     { id: ALICE, username: 'alice', displayName: 'Alice', avatar: null, systemLanguage: 'fr' },
@@ -75,7 +75,9 @@ const harness = (prisma: ReturnType<typeof world>) => {
   const fastify = { post: (path: string, _opts: unknown, handler: (req: unknown, reply: unknown) => Promise<unknown>) => { paths.push(path); handlers.push(handler); } };
   const broadcastEdited = jest.fn(async (_message: unknown, _conversationId: string) => undefined);
   const createNotification = jest.fn(async (_input: { userId: string; type: string; content: string }) => ({ id: 'n1' }));
+  const discardUpload = jest.fn(async (_attachmentId: string) => undefined);
   registerCallsRecordingRoutes(fastify as never, {
+    discardUpload,
     prisma: prisma as never,
     callService: {} as never,
     requiredAuth: jest.fn() as never,
@@ -97,7 +99,7 @@ const harness = (prisma: ReturnType<typeof world>) => {
     await new Promise((resolve) => setImmediate(resolve));
     return reply;
   };
-  return { call, paths, broadcastEdited, createNotification };
+  return { call, paths, broadcastEdited, createNotification, discardUpload };
 };
 
 describe('POST /calls/:callId/recordings/:recordingId/attachment — le fichier rejoint la bulle d’appel (#8064)', () => {
@@ -126,8 +128,8 @@ describe('POST /calls/:callId/recordings/:recordingId/attachment — le fichier 
     const prisma = world({ conversation: { encryptionMode: 'e2ee' } });
     const h = harness(prisma);
     const reply = await h.call(ALICE);
-    expect(reply.statusCode).toBe(409);
-    expect(reply.body).toMatchObject({ success: false, code: 'RECORDING_END_TO_END' });
+    expect(reply.statusCode).toBe(403);
+    expect(reply.body).toMatchObject({ success: false, code: 'E2EE_RECORDING_REFUSED' });
     expect(prisma.messageAttachment.state.rows[0]).toMatchObject({ messageId: null });
     expect(prisma.callRecording.state.rows[0]).toMatchObject({ attachmentId: null });
     expect(h.broadcastEdited).not.toHaveBeenCalled();
@@ -229,5 +231,34 @@ describe('le type d’enregistrement gouverne le fichier accepté (#8437)', () =
     const reply = await harness(world({ recording: { kind: 'video' }, attachment: { mimeType: 'image/png' } })).call(ALICE);
     expect(reply.statusCode).toBe(415);
     expect(reply.body).toMatchObject({ code: 'ATTACHMENT_NOT_RECORDING_MEDIA' });
+  });
+
+  it.each([
+    ['e2ee', { encryptionMode: 'e2ee' }],
+    ['E2EE, casse d’un ancien client', { encryptionMode: 'E2EE' }],
+    ['mode inconnu', { encryptionMode: 'quantum' }],
+    ['conversation illisible', null],
+  ])('#12963 — %s : le fichier n’est pas lié, le clair déposé est effacé, rien n’est diffusé', async (_label, conversation) => {
+    const prisma = world({ conversation });
+    const h = harness(prisma);
+    const reply = await h.call(ALICE);
+
+    expect(reply.statusCode).toBe(403);
+    expect(reply.body).toMatchObject({ success: false, code: 'E2EE_RECORDING_REFUSED', error: expect.stringContaining('chiffrée de bout en bout') });
+    expect(h.discardUpload).toHaveBeenCalledWith(ATT);
+    expect(prisma.callRecording.state.rows[0]).toMatchObject({ attachmentId: null });
+    expect(prisma.messageAttachment.state.rows[0]).toMatchObject({ messageId: null });
+    expect(h.broadcastEdited).not.toHaveBeenCalled();
+    expect(h.createNotification).not.toHaveBeenCalled();
+  });
+
+  it('#12963 — le fichier d’un autre n’est jamais effacé par ce refus', async () => {
+    const h = harness(world({ conversation: { encryptionMode: 'e2ee' }, attachment: { uploadedBy: BOB } }));
+    expect((await h.call(ALICE)).statusCode).toBe(404);
+    expect(h.discardUpload).not.toHaveBeenCalled();
+  });
+
+  it.each(['server', 'hybrid'])('#12963 — le mode « %s », que le serveur lit déjà, lie comme avant', async (encryptionMode) => {
+    expect((await harness(world({ conversation: { encryptionMode } })).call(ALICE)).body).toMatchObject({ success: true });
   });
 });

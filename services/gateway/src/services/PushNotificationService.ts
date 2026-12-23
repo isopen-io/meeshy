@@ -22,7 +22,6 @@ import {
 } from './notifications/notificationRevocationPush';
 import { applyUserPreferences, isCallPushDataType } from './push-delivery-preferences';
 import { pushPayloadForToken, pushRoutingClientOf, tokenRendersPushFromData, tokenRoutesPushType } from './push-type-routing';
-import { cleanupInactiveTokens as cleanupInactivePushTokens } from './push-token-cleanup';
 import { apnsThreadIdOf, loggableCollapseId } from './notifications/push-thread';
 import { isBadgeSyncPush } from './notifications/badgeSyncPush';
 import { sendViaPushToTalk, type PushToTalkTransport } from './talkie/pushToTalkApns';
@@ -956,14 +955,6 @@ export class PushNotificationService {
     } finally {
       this.deactivatingTokenIds.delete(tokenId);
     }
-  }
-
-  /**
-   * Clean up old/inactive tokens
-   * Should be run periodically (e.g., daily cron job)
-   */
-  async cleanupInactiveTokens(daysInactive: number = 90): Promise<number> {
-    return cleanupInactivePushTokens(this.prisma, pushLogger, daysInactive);
   }
 
   /**

@@ -288,6 +288,9 @@ services:
       # PRODUCTION : la première passe efface l'arriéré — feu vert du porteur et
       # sauvegarde vérifiée AVANT de poser RETENTION_PURGE_ENABLED=true sur l'hôte.
       - RETENTION_PURGE_ENABLED=${RETENTION_PURGE_ENABLED:-false}
+      # #26132 — la purge quotidienne des jetons push retirés depuis 90 jours. Désarmée : elle
+      # compte et journalise. Feu vert du porteur et sauvegarde vérifiée avant de poser true.
+      - PUSH_TOKEN_PURGE_ENABLED=${PUSH_TOKEN_PURGE_ENABLED:-false}
       # #10175 (L19) — le push d'une étape du jeu franchie app fermée : détection, ligne de
       # base et UNE notification groupée par jour au plus. ARMÉ par la seule valeur exacte on ;
       # toute autre valeur, absence comprise, le laisse éteint (relu à chaque passage du job).
