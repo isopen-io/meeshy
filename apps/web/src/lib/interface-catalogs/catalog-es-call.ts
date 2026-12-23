@@ -53,7 +53,7 @@ const esCall = {
   'settings.privacy.hide_ip.info': 'Tus llamadas pasan por un relé de Meeshy: tu interlocutor no ve tu dirección IP. La conexión puede ser un poco más lenta. Este ajuste se aplica a este dispositivo.',
   'settings.privacy.hide_ip.question': '¿Qué hace «Ocultar mi dirección IP»?',
   'settings.privacy.transcription_consent': 'Transcribir mi voz en las llamadas',
-  'settings.privacy.transcription_consent.info': 'Has permitido transcribir tu voz para que la otra persona lea los subtítulos. Si lo retiras, se te volverá a pedir en la próxima llamada. Este ajuste vale para este dispositivo.',
+  'settings.privacy.transcription_consent.info': 'Has permitido transcribir tu voz para que la otra persona lea los subtítulos. Si lo retiras, se detiene al instante, incluso durante una llamada, y se te volverá a pedir. Este ajuste vale para este dispositivo.',
   'settings.privacy.transcription_consent.question': '¿Qué hace «Transcribir mi voz en las llamadas»?',
   'settings.privacy.transcription_consent.withdraw': 'Retirar',
   'call.ended.permission': 'Permite el micrófono para llamar',
