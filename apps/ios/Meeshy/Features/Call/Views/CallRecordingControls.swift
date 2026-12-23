@@ -54,6 +54,11 @@ enum CallRecordingCopy {
         String(localized: "call.recording.consent", defaultValue: "Tout le monde doit accepter. L’enregistrement s’arrête si quelqu’un rejoint.", bundle: .main)
     }
 
+    /// #12963 — à la place des deux choix quand le serveur ne doit rien entendre de cette conversation.
+    static var endToEnd: String {
+        String(localized: "call.recording.refused.e2ee", defaultValue: "Enregistrement indisponible : cette conversation est chiffrée de bout en bout, ou son chiffrement n’a pas pu être vérifié", bundle: .main)
+    }
+
     static var kindHint: String {
         String(localized: "call.recording.kind.hint", defaultValue: "Choisissez ce qui sera enregistré ; chaque participant doit ensuite accepter", bundle: .main)
     }
@@ -92,6 +97,8 @@ enum CallRecordingCopy {
             default:
                 return String(localized: "call.recording.stopped.other", defaultValue: "Enregistrement arrêté", bundle: .main)
             }
+        case .unavailable(code: CallRecordingRefusal.endToEndCode):
+            return endToEnd
         case .unavailable:
             return String(localized: "call.recording.unavailable", defaultValue: "Enregistrement impossible pour le moment", bundle: .main)
         case .saved:
@@ -133,6 +140,8 @@ struct CallRecordingChoiceChip: View {
 /// G3.2 — l'option Enregistrer, DANS la pilule : le titre centré, la phrase d'accord,
 /// puis deux puces larges Audio | Vidéo qui lancent aussitôt la demande.
 struct CallRecordingPanel: View {
+    let isRefused: Bool
+    let verifyRegime: () -> Task<Void, Never>?
     let onBack: () -> Void
     let onClose: () -> Void
     let onChoose: (CallRecordingKind) -> Void
@@ -148,20 +157,23 @@ struct CallRecordingPanel: View {
     var body: some View {
         VStack(spacing: MeeshySpacing.sm) {
             CallPanelHeader(title: CallRecordingCopy.label(isActive: false), onBack: onBack, onClose: onClose)
-            Text(CallRecordingCopy.consent)
+            Text(isRefused ? CallRecordingCopy.endToEnd : CallRecordingCopy.consent)
                 .font(.footnote)
                 .foregroundStyle(MeeshyColors.mediaChromeSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, MeeshySpacing.lg)
-            AdaptiveGlassContainer(spacing: CallControlGlassMetrics.containerSpacing) {
-                HStack(spacing: MeeshySpacing.sm) {
-                    ForEach(kindChips, content: asyncRenderRowContent)
+            if !isRefused {
+                AdaptiveGlassContainer(spacing: CallControlGlassMetrics.containerSpacing) {
+                    HStack(spacing: MeeshySpacing.sm) {
+                        ForEach(kindChips, content: asyncRenderRowContent)
+                    }
                 }
+                .padding(.horizontal, MeeshySpacing.lg)
+                .padding(.bottom, MeeshySpacing.sm)
             }
-            .padding(.horizontal, MeeshySpacing.lg)
-            .padding(.bottom, MeeshySpacing.sm)
         }
+        .task { await verifyRegime()?.value }
     }
 }
 

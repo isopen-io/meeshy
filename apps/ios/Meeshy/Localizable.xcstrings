@@ -260738,6 +260738,53 @@
         }
       }
     },
+    "call.recording.refused.e2ee": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التسجيل غير متاح: هذه المحادثة مشفرة من طرف إلى طرف، أو تعذّر التحقق من تشفيرها"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufnahme nicht verfügbar: Diese Unterhaltung ist Ende-zu-Ende-verschlüsselt, oder ihre Verschlüsselung konnte nicht geprüft werden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording is unavailable: this conversation is end-to-end encrypted, or its encryption could not be verified"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grabación no disponible: esta conversación está cifrada de extremo a extremo, o no se pudo verificar su cifrado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrement indisponible : cette conversation est chiffrée de bout en bout, ou son chiffrement n’a pas pu être vérifié"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registrazione non disponibile: questa conversazione è crittografata end-to-end, oppure non è stato possibile verificarne la crittografia"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gravação indisponível: esta conversa é criptografada de ponta a ponta, ou não foi possível verificar sua criptografia"
+          }
+        }
+      }
+    },
     "call.recording.saveFailed": {
       "extractionState": "manual",
       "localizations": {
