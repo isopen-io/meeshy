@@ -114,7 +114,7 @@ describe('imager un lien', () => {
     const { host, harness } = await mountSheet({ subject: linked, loadLinkPreview: () => found.promise });
     expect(harness.painted.length).toBe(1);
     expect(harness.painted[0]?.webLink?.preview).toBeNull();
-    found.resolve({ title: 'Une idée', description: 'Le résumé', image: cover, dispose: () => undefined });
+    found.resolve({ title: 'Une idée', description: 'Le résumé', image: cover, content: null, avatar: null, dispose: () => undefined });
     await mounter.settle();
     await mounter.settle();
     expect(harness.painted.at(-1)?.webLink?.preview).toMatchObject({ title: 'Une idée', description: 'Le résumé' });
@@ -142,7 +142,7 @@ describe('imager un lien', () => {
     await tap(host, '[data-export-save]');
     expect(harness.delivered).toEqual([]);
     expect(host.querySelector('[data-export-save]')?.textContent).toContain('Chargement');
-    found.resolve({ title: 'Une idée', description: null, image: null, dispose: () => undefined });
+    found.resolve({ title: 'Une idée', description: null, image: null, content: null, avatar: null, dispose: () => undefined });
     await mounter.settle();
     await mounter.settle();
     await mounter.settle();

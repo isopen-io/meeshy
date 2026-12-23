@@ -1,19 +1,18 @@
+import { paintedName, type CardIdentity } from './imager-identity';
+import { paintedKind, type CardKind } from './imager-kind';
 import type { MessageCardFormat } from './message-card-format';
-import type { MessageCardInput, MessageCardPart } from './message-card-layout';
+import type { MessageCardInput, MessageCardPart, MessageCardThreadLine } from './message-card-layout';
 import type { CardMedia } from './message-card-media';
 import type { CardMediaAuthor, MessageCardSubject, MessageCardSubjectPart } from './message-card-subject';
 
 /**
  * La carte telle que le format la demande — un titre absent ou vide n'est
- * jamais « affiché ». L'auteur d'un bloc est, dans cet ordre : « Anonyme » si
- * on l'a voulu, son PSEUDO (« @awa ») si on le préfère au nom affiché et qu'on
- * le connaît, sinon son nom. Le filigrane, lui, garde toujours le pseudo de qui
- * exporte.
+ * jamais « affiché ». Chaque auteur passe par `paintedName`, sous le traitement
+ * de SON bloc (`imager-identity.ts`) : au-delà d'ici, un nom masqué n'existe
+ * plus. Le filigrane, lui, garde toujours le pseudo de qui exporte.
  *
- * L'AUTEUR D'UN MÉDIA (#9236) se nomme de la même façon quand « Auteur du
- * média » est demandé : anonyme avec son bloc (un média cité avec la citation,
- * les autres avec la réponse), son pseudo au choix. Le média CHOISI voyage par
- * son rang (`featured`, un état de la feuille, jamais du format).
+ * L'AUTEUR D'UN MÉDIA (#9236) suit le bloc auquel le média appartient. Le média
+ * CHOISI voyage par son rang (`featured`, un état de la feuille, jamais du format).
  */
 export function messageCardInputOf(params: {
   readonly subject: MessageCardSubject;
@@ -21,6 +20,8 @@ export function messageCardInputOf(params: {
   readonly handle: string | null;
   readonly conversationTitle: string | null;
   readonly anonymousLabel: string;
+  /** Le mot d'un type de contenu — absent : la pastille n'a que son icône. */
+  readonly kindLabel?: (kind: CardKind) => string;
   readonly formatDate: (date: Date) => string;
   /** L'heure d'un message, rédigée — absente : aucune heure n'est peinte. */
   readonly formatTime?: (date: Date) => string;
@@ -28,41 +29,41 @@ export function messageCardInputOf(params: {
   readonly featured?: string | null;
 }): MessageCardInput {
   const { subject, format } = params;
-  const creditOf = (author: CardMediaAuthor): string => {
-    if (author.quoted ? format.anonymizeQuoted : format.anonymizeReply) return params.anonymousLabel;
-    return format.usePseudonyms && author.handle !== null ? `@${author.handle}` : author.name;
+  const nameOf = (name: string, handle: string | null, identity: CardIdentity) => paintedName({ name, handle }, identity, params.anonymousLabel);
+  const identityOf = (quoted: boolean): CardIdentity => (quoted ? format.quotedIdentity : format.replyIdentity);
+  const credited = (card: CardMedia, author: CardMediaAuthor | null | undefined): CardMedia => {
+    if (!format.showsMediaAuthor || card.kind === 'audio' || author === null || author === undefined) return card;
+    const name = nameOf(author.name, author.handle, identityOf(author.quoted));
+    return name === null ? card : { ...card, credit: name.text, ...(name.mask === null ? {} : { creditMask: name.mask }) };
   };
-  const credited = (card: CardMedia, author: CardMediaAuthor | null | undefined): CardMedia =>
-    !format.showsMediaAuthor || card.kind === 'audio' || author === null || author === undefined ? card : { ...card, credit: creditOf(author) };
   const featured = params.featured === undefined || params.featured === null ? -1 : subject.media.findIndex((item) => item.id === params.featured);
   const heroRank = subject.media.findIndex((item) => item.hero === true);
   const time = (date: Date | null) => (format.showTimes && date !== null && params.formatTime !== undefined ? params.formatTime(date) : null);
-  const nameOf = (author: string, handle: string | null, anonymized: boolean): string =>
-    anonymized ? params.anonymousLabel : format.usePseudonyms && handle !== null ? `@${handle}` : author;
-  const part = (source: MessageCardSubjectPart, anonymized: boolean, at: Date | null): MessageCardPart => ({
-    author: nameOf(source.author, source.handle, anonymized),
-    text: source.text,
-    time: time(at),
-  });
-  /* Le fil d'un commentaire (#13922) : le bloc garde son titre, chaque ligne se nomme sous l'anonymat de son bloc — la réponse visée sous celui de la réponse, les autres sous celui de la citation. */
+  const part = (source: MessageCardSubjectPart, identity: CardIdentity, at: Date | null): MessageCardPart => {
+    const name = nameOf(source.author, source.handle, identity);
+    return { author: name?.text ?? '', ...(name === null || name.mask === null ? {} : { mask: name.mask }), text: source.text, time: time(at) };
+  };
+  /* Le fil d'un commentaire (#13922) : le bloc garde son titre, chaque ligne se nomme sous le traitement de son bloc — la réponse visée sous celui de la réponse, les autres sous celui de la citation. */
   const replyPart = (source: MessageCardSubjectPart): MessageCardPart => {
-    if (source.thread === undefined || source.thread.length === 0) return part(source, format.anonymizeReply, subject.sentAt);
-    const thread = source.thread.map((line) => {
-      if (line.author === null) return { text: line.text, level: line.level };
-      const name = nameOf(line.author, line.handle, line.isReply ? format.anonymizeReply : format.anonymizeQuoted);
+    if (source.thread === undefined || source.thread.length === 0) return part(source, format.replyIdentity, subject.sentAt);
+    const thread = source.thread.map((line): MessageCardThreadLine => {
+      const name = line.author === null ? null : nameOf(line.author, line.handle, identityOf(!line.isReply));
+      if (name === null) return { text: line.text, level: line.level };
       /* Une ligne dont le lien se peint à part peut rester sans mots : son nom la dit encore. */
-      return { text: line.text.trim() === '' ? name : `${name} : ${line.text}`, level: line.level };
+      const text = line.text.trim() === '' ? name.text : `${name.text} : ${line.text}`;
+      return { text, level: line.level, ...(name.mask === null ? {} : { mask: { kind: name.mask, length: name.text.length } }) };
     });
     return { author: source.author, text: thread.map((line) => line.text).join('\n'), time: time(subject.sentAt), thread };
   };
+  const badge = paintedKind(subject.kind ?? null, format.kindBadge);
   return {
-    quoted: subject.quoted === null ? null : part(subject.quoted, format.anonymizeQuoted, subject.quotedAt),
+    quoted: subject.quoted === null ? null : part(subject.quoted, format.quotedIdentity, subject.quotedAt),
     reply: replyPart(subject.reply),
     handle: params.handle,
     template: format.template,
     title: format.showConversationTitle ? params.conversationTitle : null,
     date: format.showDate ? params.formatDate(subject.sentAt) : null,
-    showAuthors: format.showAuthors,
+    ...(badge === null ? {} : { kind: { kind: badge.kind, icon: badge.icon || params.kindLabel === undefined, label: badge.label ? (params.kindLabel?.(badge.kind) ?? null) : null } }),
     aspect: format.aspect,
     frame: { header: format.header, authors: format.authorsAt, tilt: format.tilt },
     media: subject.media.map((item) => (item.hero === true ? item.card : credited(item.card, item.author))),
@@ -72,7 +73,7 @@ export function messageCardInputOf(params: {
     featuredMedia: featured === -1 ? null : featured,
     audioStyle: format.audioStyle,
     decor: format.decor,
-    /* Les réponses jointes (#8734) sont des « autres » : l'anonymat de la citation les couvre. */
-    ...(subject.followUps === undefined ? {} : { followUps: subject.followUps.map((follow) => part(follow, format.anonymizeQuoted, null)) }),
+    /* Les réponses jointes (#8734) sont des « autres » : elles se nomment comme la citation. */
+    ...(subject.followUps === undefined ? {} : { followUps: subject.followUps.map((follow) => part(follow, format.quotedIdentity, null)) }),
   };
 }

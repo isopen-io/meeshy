@@ -39,7 +39,10 @@ nonisolated struct ImagerTrayNavigation: Equatable, Sendable {
         case .mediaPlace, .arrangement, .pick, .clip: wanted = [.media]
         case .sound: wanted = [.media, .transcript]
         case .linkForm, .linkPlace: wanted = [.webLink]
-        case .models, .decor, .compose, .parts, .names, .signature, .language, .framing, .aspect, .tilt, .scroll: wanted = []
+        case .kind: wanted = [.kind]
+        case .names: wanted = [.author]
+        case .quotedName: wanted = [.quotedAuthor]
+        case .models, .decor, .compose, .parts, .signature, .language, .framing, .aspect, .tilt, .scroll: wanted = []
         }
         return wanted.first(where: painted.contains)
     }

@@ -43,7 +43,9 @@ class CardMediaPlacementTest {
     fun `above, the media stand between the link and the reply`() {
         val layout = layout(input())
 
-        assertThat(layout.regions.map { it.part }).containsExactly(CardPartId.QUOTE, CardPartId.LINK, CardPartId.MEDIA, CardPartId.REPLY).inOrder()
+        assertThat(layout.regions.map { it.part }).containsExactly(
+            CardPartId.QUOTE, CardPartId.QUOTED_AUTHOR, CardPartId.LINK, CardPartId.MEDIA, CardPartId.REPLY, CardPartId.AUTHOR,
+        ).inOrder()
         assertThat(layout.region(CardPartId.MEDIA).let { it.y + it.height }).isLessThan(layout.region(CardPartId.REPLY).y)
     }
 

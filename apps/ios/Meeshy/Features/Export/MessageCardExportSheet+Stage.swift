@@ -43,7 +43,9 @@ extension MessageCardExportSheet {
             if !targets.isEmpty {
                 cropLayer(targets, rendered: rendered, scale: scale)
             } else {
-                ForEach(Array(rendered.regions.enumerated()), id: \.offset) { _, region in
+                ImagerClipScreen(player: clipPlayer)
+                    .frame(width: width, height: height)
+                ForEach(Array((rendered.regions + rendered.nameRegions).enumerated()), id: \.offset) { _, region in
                     zone(region, scale: scale)
                 }
                 if let pinch {

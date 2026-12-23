@@ -1,0 +1,187 @@
+{
+  "_law": "Comment un auteur se nomme sur la carte (#25964). Un traitement par bloc : la réponse et la citation ont chacune le leur. Sous un masque, `painted.text` est le mot « Anonyme » du catalogue, JAMAIS le vrai nom ni sa longueur ; `reveals` faux retire aussi l’avatar, le pseudo et l’auteur du média. `legacy` relit un format enregistré avant. `particles` : générateur de Park-Miller, graine 7, tolérance 1e-6. Écrits à la main.",
+  "anonymousLabel": "Anonyme",
+  "offered": [
+    {
+      "_label": "avec un pseudo",
+      "handle": "awa",
+      "expected": [
+        "name",
+        "handle",
+        "anonymous",
+        "blur",
+        "strike",
+        "particles",
+        "hidden"
+      ]
+    },
+    {
+      "_label": "sans pseudo",
+      "handle": null,
+      "expected": [
+        "name",
+        "anonymous",
+        "blur",
+        "strike",
+        "particles",
+        "hidden"
+      ]
+    },
+    {
+      "_label": "un pseudo vide n’en est pas un",
+      "handle": " @ ",
+      "expected": [
+        "name",
+        "anonymous",
+        "blur",
+        "strike",
+        "particles",
+        "hidden"
+      ]
+    }
+  ],
+  "names": [
+    {
+      "_label": "le nom",
+      "name": "Awa Diop",
+      "handle": "awa",
+      "identity": "name",
+      "painted": {
+        "text": "Awa Diop",
+        "mask": null
+      },
+      "reveals": true
+    },
+    {
+      "_label": "le pseudo",
+      "name": "Awa Diop",
+      "handle": "awa",
+      "identity": "handle",
+      "painted": {
+        "text": "@awa",
+        "mask": null
+      },
+      "reveals": true
+    },
+    {
+      "_label": "le pseudo déjà préfixé",
+      "name": "Awa Diop",
+      "handle": "@awa",
+      "identity": "handle",
+      "painted": {
+        "text": "@awa",
+        "mask": null
+      },
+      "reveals": true
+    },
+    {
+      "_label": "le pseudo demandé, absent : le nom",
+      "name": "Awa Diop",
+      "handle": null,
+      "identity": "handle",
+      "painted": {
+        "text": "Awa Diop",
+        "mask": null
+      },
+      "reveals": true
+    },
+    {
+      "_label": "anonyme",
+      "name": "Awa Diop",
+      "handle": "awa",
+      "identity": "anonymous",
+      "painted": {
+        "text": "Anonyme",
+        "mask": null
+      },
+      "reveals": false
+    },
+    {
+      "_label": "flouté : le vrai nom ne passe pas",
+      "name": "Awa Diop",
+      "handle": "awa",
+      "identity": "blur",
+      "painted": {
+        "text": "Anonyme",
+        "mask": "blur"
+      },
+      "reveals": false
+    },
+    {
+      "_label": "barré",
+      "name": "Awa Diop",
+      "handle": "awa",
+      "identity": "strike",
+      "painted": {
+        "text": "Anonyme",
+        "mask": "strike"
+      },
+      "reveals": false
+    },
+    {
+      "_label": "en particules",
+      "name": "Awa Diop",
+      "handle": "awa",
+      "identity": "particles",
+      "painted": {
+        "text": "Anonyme",
+        "mask": "particles"
+      },
+      "reveals": false
+    },
+    {
+      "_label": "sans auteur",
+      "name": "Awa Diop",
+      "handle": "awa",
+      "identity": "hidden",
+      "painted": null,
+      "reveals": false
+    }
+  ],
+  "legacy": [
+    {
+      "_label": "le défaut",
+      "showAuthors": true,
+      "anonymized": false,
+      "usePseudonyms": false,
+      "expected": "name"
+    },
+    {
+      "_label": "les pseudos",
+      "showAuthors": true,
+      "anonymized": false,
+      "usePseudonyms": true,
+      "expected": "handle"
+    },
+    {
+      "_label": "l’anonymat l’emporte sur le pseudo",
+      "showAuthors": true,
+      "anonymized": true,
+      "usePseudonyms": true,
+      "expected": "anonymous"
+    },
+    {
+      "_label": "les noms masqués l’emportent sur tout",
+      "showAuthors": false,
+      "anonymized": true,
+      "usePseudonyms": true,
+      "expected": "hidden"
+    }
+  ],
+  "particles": {
+    "tolerance": 1e-06,
+    "width": 200,
+    "height": 40,
+    "count": 200,
+    "smallest": {
+      "width": 10,
+      "height": 10,
+      "count": 24
+    },
+    "largest": {
+      "width": 1000,
+      "height": 80,
+      "count": 400
+    }
+  }
+}

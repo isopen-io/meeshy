@@ -28,6 +28,7 @@ extension ContentCard {
         media = pages.first
         extraMediaCount = pages.isEmpty ? 0 : max(0, shown.media.count - 1)
         stats = Stats(views: post.viewCount, likes: post.likes, comments: post.commentCount, bookmarks: post.bookmarkCount)
+        visibility = Self.audience(own: post.visibility, original: post.repost?.visibility)
         isBookmarkedByMe = post.isBookmarkedByMe
         isLikedByMe = post.isLiked
         isViewedByMe = nil

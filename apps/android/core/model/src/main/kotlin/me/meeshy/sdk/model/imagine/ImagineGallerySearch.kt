@@ -54,34 +54,3 @@ object ImagineGallerySearch {
         return used + matches.filter { (usage[it] ?: 0) == 0 }
     }
 }
-
-/**
- * **La clé de peinture** : tout ce qui change l'image rendue, et rien d'autre. Une peinture n'est « prête » que si sa clé
- * est celle de l'état courant ; une peinture rendue pour une autre clé est jetée, jamais montrée.
- */
-data class ImaginePaintKey(
-    val format: String,
-    val featuredMedia: String?,
-    val language: String?,
-    val mediaVersion: Int,
-    val clip: ImagineClip?,
-    val composition: String = "",
-) {
-    val value: String
-        get() = listOf(format, featuredMedia.orEmpty(), language.orEmpty(), mediaVersion.toString(), clip?.let { "${it.startSeconds}+${it.durationSeconds}" }.orEmpty(), composition)
-            .joinToString("|")
-
-    /** La peinture [rendered] est-elle celle de cet état ? */
-    fun isReady(rendered: ImaginePaintKey?): Boolean = rendered == this
-
-    companion object {
-        fun of(
-            format: String,
-            featuredMedia: String?,
-            language: String?,
-            mediaVersion: Int,
-            plan: ImagineMotionPlan?,
-            composition: String = "",
-        ): ImaginePaintKey = ImaginePaintKey(format, featuredMedia, language, mediaVersion, plan?.clip, composition)
-    }
-}

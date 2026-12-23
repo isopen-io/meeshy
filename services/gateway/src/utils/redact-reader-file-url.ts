@@ -13,6 +13,12 @@ const SIGNED_ADDRESS_TAIL = /\/attachments\/signed\/[^?#]*(?:[?#].*)?$/;
 const SEARCH_TEXT_PARAM = /([?&](?:q|query|search|term)=)[^&#]*/g;
 
 /**
+ * L'adresse demandée à l'aperçu de lien (#25968) vient d'un MESSAGE : toute la
+ * chaîne de requête de cette route se tait, quel que soit le paramètre.
+ */
+const LINK_PREVIEW_QUERY = /(\/link-preview\/?)\?.*$/s;
+
+/**
  * L'adresse telle qu'un JOURNAL peut l'écrire : tout ce qui suit
  * `/attachments/signed/` — le jeton, la clé de stockage (elle porte le `User.id`
  * de l'auteur) et une éventuelle chaîne de requête — devient `[redacted]`. Le
@@ -22,6 +28,7 @@ const SEARCH_TEXT_PARAM = /([?&](?:q|query|search|term)=)[^&#]*/g;
  */
 export function redactReaderFileUrl(url: string): string {
   return url
+    .replace(LINK_PREVIEW_QUERY, '$1?[redacted]')
     .replace(SIGNED_ADDRESS_TAIL, '/attachments/signed/[redacted]')
     .replace(SEARCH_TEXT_PARAM, '$1[redacted]');
 }

@@ -6,6 +6,7 @@ import type { MessageCardFormat } from './message-card-format';
 import type { CardFraming } from './message-card-framing';
 import { messageCardInputOf } from './message-card-input';
 import type { CardPart, ChosenBackdrop, MessageCardInput } from './message-card-layout';
+import type { CardLinkContent } from './message-card-content-card';
 import type { CardLinkInput } from './message-card-link-block';
 import { isStickerMedia } from './message-card-sticker';
 import type { MessageCardSubject, MessageCardSubjectPart } from './message-card-subject';
@@ -29,9 +30,14 @@ export type ImagerChoices = {
 
 export const UNTOUCHED: ImagerChoices = { hidden: [], pick: { excluded: [], featured: null }, framings: {} };
 
+/** Ce que l'aperçu d'un lien apporte à la carte — `content` : un contenu Meeshy public, lu. */
+export type ImagerPreviewFace = CardLinkPreview & { readonly content?: CardLinkContent | null };
+
 /** Les deux visuels qui ne sont pas des médias du contenu ont chacun leur nom. */
 export const BACKDROP_VISUAL = '#backdrop';
 export const LINK_VISUAL = '#link';
+/** L'avatar de l'auteur du contenu lié : peint avec lui, jamais cadré. */
+export const LINK_AVATAR = '#link-avatar';
 
 export type ImagerCardLink = CardWebLink & {
   /** La forme peinte — celle voulue si elle s'offre, sinon la carte. */
@@ -59,7 +65,7 @@ export type ImagerCard = {
   readonly framable: readonly string[];
 };
 
-type Sources = { readonly linkImage: boolean; readonly backdrop: boolean };
+type Sources = { readonly linkImage: boolean; readonly backdrop: boolean; /** Le lien désigne un contenu Meeshy public, lu. */ readonly linkContent?: boolean; readonly linkAvatar?: boolean };
 
 const isWritten = (text: string): boolean => text.trim() !== '';
 
@@ -99,7 +105,7 @@ export function imagerCardOf(params: { readonly subject: MessageCardSubject; rea
     { layout: format.mediaLayout, arrangement: format.mediaArrangement, featured: featured === -1 ? null : featured, hero: hero === -1 ? null : hero },
   );
 
-  const known = { image: params.linkImage, backdropTaken: params.backdrop || behind };
+  const known = { image: params.linkImage, backdropTaken: params.backdrop || behind, content: params.linkContent === true };
   const link = written === null || !visible.includes('link') ? null : { ...written, form: paintedLinkForm(format.linkForm, known), forms: offeredLinkForms(known) };
   const reply = shownReply(subject.reply, { form: link?.form ?? format.linkForm, textHidden: present.includes('text') && !visible.includes('text'), linkHidden: link === null });
   const pictured = link !== null && link.form !== 'text' && params.linkImage;
@@ -116,8 +122,8 @@ export function imagerCardOf(params: { readonly subject: MessageCardSubject; rea
     visuals,
     exclusive: behind || format.mediaArrangement === 'single',
     featured: media[painted[0] ?? -1]?.id ?? null,
-    slots: [...media.map((item) => item.id), ...(params.backdrop ? [BACKDROP_VISUAL] : []), ...(pictured ? [LINK_VISUAL] : [])],
-    framable: [...cropped, ...(params.backdrop ? [BACKDROP_VISUAL] : []), ...(pictured && (link.form === 'banner' || link.form === 'backdrop') ? [LINK_VISUAL] : [])],
+    slots: [...media.map((item) => item.id), ...(params.backdrop ? [BACKDROP_VISUAL] : []), ...(pictured ? [LINK_VISUAL] : []), ...(link?.form === 'content' && params.linkAvatar === true ? [LINK_AVATAR] : [])],
+    framable: [...cropped, ...(params.backdrop ? [BACKDROP_VISUAL] : []), ...(pictured && (link.form === 'content' || link.form === 'banner' || link.form === 'backdrop') ? [LINK_VISUAL] : [])],
   };
 }
 
@@ -134,21 +140,24 @@ export function imagerFactsOf(params: {
   readonly title: string | null;
   readonly composes: boolean;
   readonly languages: number;
+  /** La sortie choisie s'anime et décode un média de la carte. */
+  readonly moving: boolean;
   readonly scrolls: boolean;
 }): ImagerFacts {
   const { card, format } = params;
+  const quote = card.subject.quoted !== null || (card.subject.followUps?.length ?? 0) > 0;
   return {
     composes: params.composes,
-    quote: card.subject.quoted !== null || (card.subject.followUps?.length ?? 0) > 0,
+    publication: card.subject.kind != null,
+    quote,
     header: (format.showConversationTitle && params.title !== null) || format.showDate,
-    names: format.showAuthors || format.showTimes,
+    names: format.replyIdentity !== 'hidden' || (quote && format.quotedIdentity !== 'hidden') || format.showTimes,
     visuals: card.visuals.filter((visual) => visual.kept).length,
     withdrawn: card.visuals.filter((visual) => !visual.kept).length,
     framable: card.framable.length,
     audio: card.subject.media.filter((item) => item.card.kind === 'audio').length,
     languages: params.languages,
-    /* Le web ne choisit pas encore le passage d'un son ou d'une vidéo : la facette n'aurait rien à régler. */
-    moving: false,
+    moving: params.moving,
     scrolls: params.scrolls,
     link: card.link !== null,
     mediaPlace: format.mediaLayout,
@@ -157,12 +166,22 @@ export function imagerFactsOf(params: {
   };
 }
 
-type Naming = Pick<Parameters<typeof messageCardInputOf>[0], 'handle' | 'conversationTitle' | 'anonymousLabel' | 'formatDate' | 'formatTime'>;
+type Naming = Pick<Parameters<typeof messageCardInputOf>[0], 'handle' | 'conversationTitle' | 'anonymousLabel' | 'kindLabel' | 'formatDate' | 'formatTime'>;
 
-const linkInputOf = (card: ImagerCard, format: MessageCardFormat, preview: CardLinkPreview | null): CardLinkInput | null => {
+const linkInputOf = (card: ImagerCard, format: MessageCardFormat, preview: ImagerPreviewFace | null): CardLinkInput | null => {
   if (card.link === null || card.link.form === 'text') return null;
   const image = card.slots.indexOf(LINK_VISUAL);
-  return { form: card.link.form, place: format.linkPlace, host: card.link.host, address: card.link.address, preview, image: image === -1 ? null : image };
+  const avatar = card.slots.indexOf(LINK_AVATAR);
+  const { content = null, ...face } = preview ?? { title: null, description: null };
+  return {
+    form: card.link.form,
+    place: format.linkPlace,
+    host: card.link.host,
+    address: card.link.address,
+    preview: preview === null ? null : { title: face.title, description: face.description },
+    image: image === -1 ? null : image,
+    ...(card.link.form === 'content' ? { content, avatar: avatar === -1 ? null : avatar } : {}),
+  };
 };
 
 /** L'entrée du peintre : la même pour l'aperçu, une vignette et l'export. */
@@ -171,7 +190,7 @@ export function imagerInputOf(
     readonly card: ImagerCard;
     readonly format: MessageCardFormat;
     readonly framings: Readonly<Record<string, CardFraming>>;
-    readonly preview: CardLinkPreview | null;
+    readonly preview: ImagerPreviewFace | null;
     readonly backdrop: ChosenBackdrop | null;
   },
 ): MessageCardInput {
@@ -195,6 +214,9 @@ const TOUCH_OF_PART: Readonly<Record<CardPart, ImagerTouch>> = {
   replies: 'replies',
   media: 'media',
   webLink: 'link',
+  kind: 'kind',
+  author: 'author',
+  quotedAuthor: 'quotedAuthor',
 };
 
 export const touchOfPart = (part: CardPart): ImagerTouch => TOUCH_OF_PART[part];

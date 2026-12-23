@@ -25,6 +25,9 @@ enum MessageCardExportText {
         case .media: return text("export.card.part.media", "Médias")
         case .transcript: return text("export.card.part.transcript", "Transcription")
         case .webLink: return ImagerWords.section(.link)
+        case .kind: return ImagerWords.facet(.kind)
+        case .author: return ImagerWords.facet(.names)
+        case .quotedAuthor: return ImagerWords.facet(.quotedName)
         case .background: return text("export.card.part.background", "Fond")
         }
     }
@@ -149,12 +152,17 @@ enum MessageCardExportText {
         }
     }
 
-    /// La durée d'une vidéo tirée d'un son (#8979).
-    static func clipLabel(_ length: MessageCardClipLength) -> String {
+    /// La durée d'un extrait (#8979, #26087) ; une part sans durée connue se lit « 2/4 ».
+    static func clipLabel(_ length: ImagerClipLength) -> String {
         switch length {
-        case .fifteenSeconds: return text("export.card.clip.15", "15 s")
-        case .thirtySeconds: return text("export.card.clip.30", "30 s")
-        case .oneMinute: return text("export.card.clip.60", "1 min")
+        case .s3: return text("export.card.clip.3", "3 s")
+        case .s5: return text("export.card.clip.5", "5 s")
+        case .s6: return text("export.card.clip.6", "6 s")
+        case .s15: return text("export.card.clip.15", "15 s")
+        case .s30: return text("export.card.clip.30", "30 s")
+        case .s60: return text("export.card.clip.60", "1 min")
+        case .q1, .q2, .q3: return "\(length.quarters ?? 4)/4"
+        case .all: return text("export.card.clip.all", "Tout")
         }
     }
 
