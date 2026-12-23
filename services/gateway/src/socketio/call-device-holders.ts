@@ -1,3 +1,4 @@
+import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { CALL_BACKGROUND_HEARTBEAT_TIMEOUT_MS, CALL_HEARTBEAT_TIMEOUT_MS } from '@meeshy/shared/types/call-rules';
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { getCacheStore, type CacheStore } from '../services/CacheStore';
@@ -12,6 +13,12 @@ export const LOSING_DEVICE_WINDOW_MS = 30_000;
 /** La tenue vit tant que bat le cœur de l'appel, arrière-plan compris. */
 export const CALL_DEVICE_HOLD_TTL_SECONDS = Math.ceil(CALL_BACKGROUND_HEARTBEAT_TIMEOUT_MS / 1000);
 const BEAT_EVERY_MS = CALL_HEARTBEAT_TIMEOUT_MS / 4;
+/**
+ * #26191 — durée pendant laquelle un « personne ne tient l'appel » lu dispense les
+ * candidats ICE du compte de relire. La réponse traitée par CE nœud l'invalide
+ * aussitôt ; prise sur un autre nœud, elle se voit au plus tard à cette échéance.
+ */
+export const ABSENT_HOLD_KEPT_MS = 2_000;
 
 type CallHold = {
   readonly holder: string;
@@ -21,6 +28,8 @@ type CallHold = {
 };
 
 type Stored = { readonly raw: string; readonly hold: CallHold };
+/** `raw` : la dernière valeur vue dans le magasin, `null` s'il n'en a jamais été vu. */
+type Known = { readonly raw: string | null; readonly hold: CallHold };
 type ListedSocket = { readonly id: string; readonly handshake?: { readonly issued?: number } };
 
 export type CallDeviceStore = Pick<CacheStore, 'getStrict' | 'setnxStrict' | 'advanceStrict' | 'expire' | 'del'>;
@@ -33,6 +42,8 @@ export type CallDeviceClaim = {
   readonly socketId: string;
   /** Jointure de SONNERIE (#24453) : cet appareil n'a pas décroché, quel que soit l'âge de sa socket. */
   readonly onRing?: boolean;
+  /** Candidat ICE : seul signal qui se contente d'une absence de tenue lue à l'instant (#26191). */
+  readonly candidate?: boolean;
 };
 
 export type CallDeviceHolders = {
@@ -44,9 +55,25 @@ export type CallDeviceHolders = {
   readonly refusesJoin: (claim: CallDeviceClaim) => Promise<boolean>;
   /** Le battement de cœur du détenteur repousse l'expiration de sa tenue. */
   readonly beat: (beat: Pick<CallDeviceClaim, 'callId' | 'userId' | 'socketId'>) => Promise<void>;
-  /** L'appel s'est terminé pour tous : sa désignation ne retient plus rien. */
+  /**
+   * L'appel s'est terminé pour tous : ses tenues sont effacées, quel que soit le
+   * nœud qui les a posées. Participants illisibles ou magasin muet : ce qui
+   * reste expire seul en `CALL_DEVICE_HOLD_TTL_SECONDS`.
+   */
   readonly forgetCall: (callId: string) => void;
 };
+
+/** Les comptes d'un appel, tels que les clés de tenue les nomment (le participant pour un anonyme). */
+export async function participantUserIds(
+  prisma: Pick<PrismaClient, 'callParticipant'>,
+  callId: string
+): Promise<ReadonlyArray<string>> {
+  const rows = await prisma.callParticipant.findMany({
+    where: { callSessionId: callId },
+    select: { participantId: true, participant: { select: { userId: true } } },
+  });
+  return rows.map((row) => row.participant?.userId || row.participantId);
+}
 
 const parseHold = (raw: string): CallHold | null => {
   try {
@@ -57,6 +84,11 @@ const parseHold = (raw: string): CallHold | null => {
   } catch {
     return null;
   }
+};
+
+const toStored = (raw: string | null): Stored | null => {
+  const hold = raw === null ? null : parseHold(raw);
+  return raw !== null && hold ? { raw, hold } : null;
 };
 
 const remember = <T>(map: Map<string, T>, key: string, value: T): void => {
@@ -83,18 +115,36 @@ const mark = (set: Set<string>, key: string): void => {
  * comme avant #26106 — un appel se décroche toujours.
  */
 export function createCallDeviceHolders(
-  options: { readonly store?: CallDeviceStore; readonly now?: () => number } = {}
+  options: {
+    readonly store?: CallDeviceStore;
+    readonly now?: () => number;
+    readonly participantsOf?: (callId: string) => Promise<ReadonlyArray<string>>;
+  } = {}
 ): CallDeviceHolders {
-  const { store = getCacheStore(), now = Date.now } = options;
+  const { store = getCacheStore(), now = Date.now, participantsOf } = options;
   /** Ce que ce nœud a lu ou décidé en dernier : fait foi quand le magasin ne répond pas. */
-  const known = new Map<string, CallHold>();
-  /** Désignations décidées en mémoire pendant une coupure : le magasin revenu les reçoit, il ne les efface pas. */
+  const known = new Map<string, Known>();
+  /** Désignations que le magasin n'a pas prises : il les reçoit à son retour, il ne les efface pas. */
   const unsynced = new Set<string>();
+  /** Échéance des absences de tenue lues, et lectures de candidats en vol : une rafale ICE ne lit qu'une fois. */
+  const absent = new Map<string, number>();
+  const lookups = new Map<string, Promise<Stored | null | undefined>>();
   const beats = new Map<string, number>();
   const keyOf = (claim: Pick<CallDeviceClaim, 'callId' | 'userId'>) => `call:device-holder:${claim.callId}:${claim.userId}`;
 
   const warn = (message: string, claim: Pick<CallDeviceClaim, 'callId' | 'userId'>, error: unknown) =>
     logger.warn(message, { callId: claim.callId, userId: claim.userId, error });
+
+  const keep = (key: string, hold: CallHold, raw: string | null): void => {
+    remember(known, key, { raw, hold });
+    absent.delete(key);
+  };
+
+  /** Décidé sans le magasin : retenu ici, à recopier. */
+  const keepUnwritten = (key: string, hold: CallHold, raw: string | null = known.get(key)?.raw ?? null): void => {
+    keep(key, hold, raw);
+    mark(unsynced, key);
+  };
 
   const socketsIn = async (claim: CallDeviceClaim, room: string): Promise<ReadonlyArray<ListedSocket> | null> => {
     try {
@@ -110,16 +160,17 @@ export function createCallDeviceHolders(
     return sockets && sockets.map((s) => s.id).filter((id) => id !== claim.socketId);
   };
 
-  /** Le magasin revenu ne connaît pas la désignation prise pendant sa coupure : elle lui est recopiée, sauf si un autre nœud l'a devancée. */
-  const resync = async (key: string): Promise<Stored | null> => {
-    const hold = known.get(key);
-    unsynced.delete(key);
-    if (!hold) return null;
+  /**
+   * Le magasin revenu reçoit ce qu'il n'a pas pris : la clé vide, ou restée à la
+   * valeur que la mémoire avait remplacée. Toute autre valeur vient d'un autre
+   * nœud et fait foi.
+   */
+  const resync = async (key: string, hold: CallHold, current: string | null): Promise<Stored | null> => {
     const raw = JSON.stringify(hold);
-    if (await store.setnxStrict(key, raw, CALL_DEVICE_HOLD_TTL_SECONDS)) return { raw, hold };
-    const current = await store.getStrict(key);
-    const parsed = current === null ? null : parseHold(current);
-    return current !== null && parsed ? { raw: current, hold: parsed } : null;
+    const written = current === null
+      ? await store.setnxStrict(key, raw, CALL_DEVICE_HOLD_TTL_SECONDS)
+      : await store.advanceStrict(key, current, raw, CALL_DEVICE_HOLD_TTL_SECONDS);
+    return written ? { raw, hold } : toStored(await store.getStrict(key));
   };
 
   /** `undefined` : le magasin ne répond pas. */
@@ -127,14 +178,16 @@ export function createCallDeviceHolders(
     const key = keyOf(claim);
     try {
       const raw = await store.getStrict(key);
-      const parsed = raw === null ? null : parseHold(raw);
-      const stored = raw !== null && parsed ? { raw, hold: parsed } : raw === null && unsynced.has(key) ? await resync(key) : null;
+      const unwritten = unsynced.has(key) ? known.get(key) : undefined;
+      const stored = unwritten && (raw === null || raw === unwritten.raw)
+        ? await resync(key, unwritten.hold, raw)
+        : toStored(raw);
+      unsynced.delete(key);
       if (!stored) {
         known.delete(key);
         return null;
       }
-      unsynced.delete(key);
-      remember(known, key, stored.hold);
+      keep(key, stored.hold, stored.raw);
       return stored;
     } catch (error) {
       warn('📞 #26106 — call device hold unreadable', claim, error);
@@ -142,9 +195,21 @@ export function createCallDeviceHolders(
     }
   };
 
+  const readOnce = (claim: CallDeviceClaim): Promise<Stored | null | undefined> => {
+    const key = keyOf(claim);
+    const pending = lookups.get(key);
+    if (pending) return pending;
+    const lookup = read(claim).finally(() => {
+      if (lookups.get(key) === lookup) lookups.delete(key);
+    });
+    lookups.set(key, lookup);
+    return lookup;
+  };
+
   const replace = async (claim: CallDeviceClaim, from: string, hold: CallHold): Promise<boolean> => {
-    const moved = await store.advanceStrict(keyOf(claim), from, JSON.stringify(hold), CALL_DEVICE_HOLD_TTL_SECONDS);
-    if (moved) remember(known, keyOf(claim), hold);
+    const raw = JSON.stringify(hold);
+    const moved = await store.advanceStrict(keyOf(claim), from, raw, CALL_DEVICE_HOLD_TTL_SECONDS);
+    if (moved) keep(keyOf(claim), hold, raw);
     return moved;
   };
 
@@ -166,7 +231,7 @@ export function createCallDeviceHolders(
 
   /** Ce que ce nœud sait déjà admet sans aller au magasin : les candidats ICE du détenteur n'attendent jamais Redis. */
   const surelyAdmitted = (claim: CallDeviceClaim): boolean => {
-    const hold = known.get(keyOf(claim));
+    const hold = known.get(keyOf(claim))?.hold;
     if (!hold || claim.onRing) return false;
     return now() - hold.claimedAt > LOSING_DEVICE_WINDOW_MS || (hold.losers !== null && !hold.losers.includes(claim.socketId));
   };
@@ -182,19 +247,18 @@ export function createCallDeviceHolders(
   /** Le magasin ne répond pas : ce nœud désigne seul, sur ce qu'il sait, comme avant #26106. */
   const refusesInMemory = async (claim: CallDeviceClaim, room: string, claimIfFree: boolean): Promise<boolean> => {
     const key = keyOf(claim);
-    const hold = known.get(key);
+    const hold = known.get(key)?.hold;
     if (hold) {
       if (await refuses(claim, hold, room)) return true;
-      remember(known, key, { ...hold, holder: claim.socketId });
-      mark(unsynced, key);
+      const latest = known.get(key)?.hold ?? hold;
+      if (latest.holder !== claim.socketId) keepUnwritten(key, { ...latest, holder: claim.socketId });
       return false;
     }
     if (!claimIfFree) return false;
     const claimed: CallHold = { holder: claim.socketId, losers: null, claimedAt: now() };
-    remember(known, key, claimed);
-    mark(unsynced, key);
+    keepUnwritten(key, claimed);
     const losers = await losersOf(claim);
-    if (losers && known.get(key)?.holder === claim.socketId) remember(known, key, { ...claimed, losers });
+    if (losers && known.get(key)?.hold.holder === claim.socketId) keepUnwritten(key, { ...claimed, losers });
     return false;
   };
 
@@ -208,10 +272,13 @@ export function createCallDeviceHolders(
       warn('📞 #26106 — call device hold not claimed', claim, error);
       return 'unavailable';
     }
-    remember(known, key, hold);
+    keep(key, hold, raw);
     const losers = await losersOf(claim);
     if (losers) {
-      await replace(claim, raw, { ...hold, losers }).catch((error) => warn('📞 #26106 — losing devices not listed', claim, error));
+      await replace(claim, raw, { ...hold, losers }).catch((error) => {
+        warn('📞 #26106 — losing devices not listed', claim, error);
+        keepUnwritten(key, { ...hold, losers }, raw);
+      });
     }
     return 'claimed';
   };
@@ -225,7 +292,7 @@ export function createCallDeviceHolders(
       if (await replace(claim, stored.raw, moved)) return true;
     } catch (error) {
       warn('📞 #26106 — call device hold not moved', claim, error);
-      remember(known, keyOf(claim), moved);
+      keepUnwritten(keyOf(claim), moved, stored.raw);
       return true;
     }
     const current = await read(claim);
@@ -237,6 +304,8 @@ export function createCallDeviceHolders(
     refusesAnswer: async (claim) => {
       if (claim.userId === claim.initiatorId) return false;
       const room = ROOMS.user(claim.userId);
+      absent.delete(keyOf(claim));
+      lookups.delete(keyOf(claim));
       if (!claim.alreadyAnswered) {
         const claimed = await claimFirst(claim);
         if (claimed === 'claimed') return false;
@@ -248,8 +317,11 @@ export function createCallDeviceHolders(
     },
     refusesSignal: async (claim) => {
       if (claim.userId === claim.initiatorId || surelyAdmitted(claim)) return false;
-      const stored = await read(claim);
-      const hold = stored === undefined ? known.get(keyOf(claim)) : stored?.hold;
+      const key = keyOf(claim);
+      if (claim.candidate && !known.has(key) && (absent.get(key) ?? 0) > now()) return false;
+      const stored = await (claim.candidate ? readOnce(claim) : read(claim));
+      if (stored === null && !known.has(key)) remember(absent, key, now() + ABSENT_HOLD_KEPT_MS);
+      const hold = stored === undefined ? known.get(key)?.hold : stored?.hold;
       return !!hold && (await losesTo(claim, hold, ROOMS.user(claim.userId)));
     },
     refusesJoin: async (claim) => {
@@ -271,11 +343,19 @@ export function createCallDeviceHolders(
     },
     forgetCall: (callId) => {
       const prefix = `call:device-holder:${callId}:`;
-      [...known.keys()].filter((key) => key.startsWith(prefix)).forEach((key) => {
+      const failed = (error: unknown) => logger.warn('📞 #26106 — call device hold not deleted', { callId, error });
+      const erase = (key: string) => {
         known.delete(key);
         unsynced.delete(key);
-        store.del(key).catch((error) => logger.warn('📞 #26106 — call device hold not deleted', { callId, error }));
-      });
+        absent.delete(key);
+        store.del(key).catch(failed);
+      };
+      [...new Set([...known.keys(), ...unsynced])].filter((key) => key.startsWith(prefix)).forEach(erase);
+      if (!participantsOf) return;
+      Promise.resolve()
+        .then(() => participantsOf(callId))
+        .then((userIds) => userIds.forEach((userId) => erase(`${prefix}${userId}`)))
+        .catch(failed);
     },
   };
 }

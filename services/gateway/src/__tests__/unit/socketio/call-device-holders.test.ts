@@ -288,6 +288,18 @@ describe("createCallDeviceHolders — une tenue déplacée en mémoire après un
     expect(holderIn(shared.values)).toBe('socket-B');
   });
 
+  it('la liste des perdantes refusée par le magasin à la désignation lui est recopiée', async () => {
+    const shared = flakyStore();
+    const holders = createCallDeviceHolders({ store: shared.store });
+    const advance = jest.spyOn(shared.store, 'advanceStrict').mockRejectedValueOnce(new Error('redis timeout'));
+    await holders.refusesAnswer({ ...claim('socket-A'), alreadyAnswered: false });
+
+    await holders.beat({ callId: CALL_ID, userId: USER_ID, socketId: 'socket-A' });
+
+    expect(advance).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(shared.values.get(`call:device-holder:${CALL_ID}:${USER_ID}`)!).losers).toEqual(['socket-B']);
+  });
+
   it('une recopie qui échoue reste à faire', async () => {
     const { shared, nodeA } = await answeredOnA();
     shared.state.writesDown = true;
