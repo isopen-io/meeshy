@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
@@ -46,6 +47,7 @@ import me.meeshy.ui.theme.MeeshyTheme
  *
  * @param tint teinte optionnelle (accent de conversation, passe en parametre par l'appelant).
  * @param liquid ajoute le reflet et le liseré clair de la recette liquid glass.
+ * @param scene le contenu vivant que ce verre laisse deviner, flouté, sous un remplissage plus léger ; `null` : le décor seul.
  */
 @Composable
 fun MeeshyGlassSurface(
@@ -53,6 +55,7 @@ fun MeeshyGlassSurface(
     shape: Shape = RoundedCornerShape(MeeshyRadius.xl),
     tint: Color? = null,
     liquid: Boolean = false,
+    scene: GlassScene? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val dark = MeeshyTheme.isDark
@@ -63,6 +66,8 @@ fun MeeshyGlassSurface(
         hasBackdrop = backdrop != null,
     )
     val base = MeeshyTheme.tokens.backgroundSecondary
+    val seen = scene.takeIf { rendering == GlassRendering.Blurred }
+    WatchGlassScene(seen)
     val fill = when (rendering) {
         GlassRendering.Opaque -> base
         else -> base.copy(alpha = if (dark) GlassSurfaceValues.FILL_ALPHA_DARK else GlassSurfaceValues.FILL_ALPHA_LIGHT)
@@ -90,14 +95,16 @@ fun MeeshyGlassSurface(
                 ) {
                     val radius = GlassSurfaceValues.BLUR_RADIUS_DP.dp.toPx()
                     blurLayer.renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
+                    seen?.trackMotion()
                     blurLayer.record(this, layoutDirection, size.toIntSize()) {
                         translate(left = origin.x - at.x, top = origin.y - at.y) { drawLayer(backdrop.layer) }
+                        if (seen != null) translate(left = seen.origin.x - at.x, top = seen.origin.y - at.y) { drawLayer(seen.layer) }
                     }
                     drawLayer(blurLayer)
                 }
                 drawContent()
             }
-            .background(fill)
+            .then(if (seen != null) Modifier.background(sceneFill(base, dark)) else Modifier.background(fill))
             .then(
                 if (wash != null) {
                     val alpha = if (rendering == GlassRendering.Opaque) {
@@ -110,7 +117,7 @@ fun MeeshyGlassSurface(
                     Modifier
                 },
             )
-            .then(if (liquid) Modifier.background(MeeshyGradients.liquidGlassSheen(dark)) else Modifier)
+            .then(if (liquid && seen == null) Modifier.background(MeeshyGradients.liquidGlassSheen(dark)) else Modifier)
             .border(
                 1.dp,
                 if (liquid) MeeshyGradients.liquidGlassRim(dark, tint != null) else MeeshyGradients.glassBorder(dark),
@@ -120,3 +127,11 @@ fun MeeshyGlassSurface(
         CompositionLocalProvider(LocalMeeshyGlassNested provides true) { content() }
     }
 }
+
+/** Un seul fond de haut en bas : très translucide sous le titre, un peu moins sous les images. */
+private fun sceneFill(base: Color, dark: Boolean): Brush = Brush.verticalGradient(
+    listOf(
+        base.copy(alpha = if (dark) GlassSurfaceValues.SCENE_TOP_ALPHA_DARK else GlassSurfaceValues.SCENE_TOP_ALPHA_LIGHT),
+        base.copy(alpha = if (dark) GlassSurfaceValues.SCENE_BOTTOM_ALPHA_DARK else GlassSurfaceValues.SCENE_BOTTOM_ALPHA_LIGHT),
+    ),
+)
