@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { composerKeyboard, createScrollerGestureSubscriber } from '@/lib/view/use-thread-chrome';
 import { Composer } from './composer';
 
 /**
@@ -96,5 +97,54 @@ describe('Composer — le tiroir du (+) reste ouvert (#21965)', () => {
     expect(el.textContent).toContain('« film.mov » dépasse 50 Mo');
     expect(panelOf(el)).not.toBeNull();
     expect(el.querySelector('[aria-label="Choisir un fichier"]')).not.toBeNull();
+  });
+
+  /** LE FIL DÉFILE SOUS LE TIROIR (#26167) — il tient la place du clavier, il suit sa règle. */
+  const scrollUnder = (el: HTMLElement, velocity: number) => {
+    el.className = 'thread-composer-chrome';
+    const scroller = Object.assign(new EventTarget(), { scrollTop: 5_000 }) as unknown as HTMLElement;
+    const folds: boolean[] = [];
+    const unsubscribe = createScrollerGestureSubscriber(
+      { current: scroller },
+      { keyboard: composerKeyboard({ current: document.body }) },
+    )((held) => folds.push(held));
+    const finger = (type: string, at: number) => {
+      const point = [{ clientY: 200 + (velocity * at) / 1_000 }];
+      const event = new Event(type);
+      Object.defineProperties(event, { timeStamp: { value: at }, touches: { value: type === 'touchend' ? [] : point }, changedTouches: { value: point } });
+      scroller.dispatchEvent(event);
+    };
+    act(() => {
+      finger('touchstart', 0);
+      for (let at = 16; at <= 96; at += 16) {
+        finger('touchmove', at);
+        scroller.scrollTop = 5_000 - (velocity * at) / 1_000;
+        scroller.dispatchEvent(new Event('scroll'));
+      }
+      finger('touchend', 96);
+    });
+    unsubscribe();
+    return folds;
+  };
+
+  for (const { name, velocity } of [
+    { name: 'lent', velocity: 300 },
+    { name: 'normal', velocity: 1_200 },
+    { name: 'fort vers les récents', velocity: -4_000 },
+  ]) {
+    test(`un défilement ${name} laisse le tiroir ouvert et la barre dépliée (#26167)`, async () => {
+      const el = mount();
+      await openDrawer(el);
+      expect(scrollUnder(el, velocity)).toEqual([]);
+      expect(panelOf(el)).not.toBeNull();
+    });
+  }
+
+  test('un lancé fort vers les anciens ferme le tiroir, comme le clavier (#26167)', async () => {
+    const el = mount();
+    await openDrawer(el);
+    expect(scrollUnder(el, 4_000)).toEqual([]);
+    expect(panelOf(el)).toBeNull();
+    expect(el.querySelector('[aria-label="Ouvrir le menu des pièces jointes"]')).not.toBeNull();
   });
 });
