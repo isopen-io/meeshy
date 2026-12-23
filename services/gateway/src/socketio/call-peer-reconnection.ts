@@ -42,3 +42,67 @@ export function relayPeerReconnected(socket: MeeshySocket, sender: PeerReconnect
     userId: sender.userId,
   });
 }
+
+/**
+ * #25850 — la socket d'un participant tombe : son réseau est tombé avec elle,
+ * donc AUCUN `call:reconnecting` ne part du client. C'est le serveur qui le dit
+ * à ceux qui restent, dès que la grâce s'arme, puis `call:peer-reconnected`
+ * quand son `call:join` la désarme. L'expiration ne dit rien : la fin de
+ * l'appel s'en charge.
+ *
+ * Le registre se souvient de ce qui a déjà été annoncé pour (appel, utilisateur)
+ * afin de ne pas doubler un `peer-reconnecting` que le client avait dit lui-même
+ * juste avant de perdre sa socket. Les entrées expirent : un appel qui finit
+ * sans retour ne laisse rien derrière lui.
+ */
+const ANNOUNCEMENT_TTL_MS = 60 * 60 * 1000;
+
+export class PeerReconnectionLedger {
+  private readonly announcedAt = new Map<string, number>();
+
+  constructor(private readonly now: () => number = Date.now) {}
+
+  private key(callId: string, userId: string): string {
+    return `${callId}:${userId}`;
+  }
+
+  private purge(): void {
+    const limit = this.now() - ANNOUNCEMENT_TTL_MS;
+    for (const [key, at] of this.announcedAt) if (at < limit) this.announcedAt.delete(key);
+  }
+
+  /** `true` quand l'annonce est NOUVELLE pour ce participant. */
+  note(callId: string, userId: string): boolean {
+    this.purge();
+    const key = this.key(callId, userId);
+    if (this.announcedAt.has(key)) return false;
+    this.announcedAt.set(key, this.now());
+    return true;
+  }
+
+  /** `true` quand une annonce `peer-reconnecting` était en cours. */
+  settle(callId: string, userId: string): boolean {
+    return this.announcedAt.delete(this.key(callId, userId));
+  }
+}
+
+type RoomEmitter = { to: (room: string) => { emit: (event: string, payload: unknown) => unknown } };
+
+export type DroppedPeer = PeerReconnectionSender & { readonly answered: boolean };
+
+export function announcePeerDropped(io: RoomEmitter, ledger: PeerReconnectionLedger, peer: DroppedPeer): void {
+  if (!peer.answered || !peer.participantId || !peer.userId) return;
+  if (!ledger.note(peer.callId, peer.userId)) return;
+  io.to(ROOMS.call(peer.callId)).emit(SERVER_EVENTS.CALL_PEER_RECONNECTING, {
+    callId: peer.callId,
+    participantId: peer.participantId,
+    userId: peer.userId,
+    attempt: 1,
+  });
+}
+
+export function announcePeerBack(socket: MeeshySocket, ledger: PeerReconnectionLedger, peer: PeerReconnectionSender): void {
+  if (!peer.participantId || !peer.userId) return;
+  if (!ledger.settle(peer.callId, peer.userId)) return;
+  relayPeerReconnected(socket, peer);
+}
