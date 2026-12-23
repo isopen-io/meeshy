@@ -41,7 +41,10 @@ object CallRoute {
     const val GROUP_ARG: String = "group"
     const val GROUP_TITLE_ARG: String = "groupTitle"
 
-    /** The `NavHost` route pattern: a static path with nine optional query placeholders. */
+    /** Micro refusé, la conversation de l'appel s'ouvre au lieu de revenir en arrière (#12273). */
+    const val CHAT_ON_DENIAL_ARG: String = "chatOnDenial"
+
+    /** The `NavHost` route pattern: a static path with ten optional query placeholders. */
     const val PATTERN: String =
         "call?$CONVERSATION_ID_ARG={$CONVERSATION_ID_ARG}" +
             "&$PEER_NAME_ARG={$PEER_NAME_ARG}" +
@@ -51,7 +54,8 @@ object CallRoute {
             "&$ANSWER_ARG={$ANSWER_ARG}" +
             "&$PEER_ID_ARG={$PEER_ID_ARG}" +
             "&$GROUP_ARG={$GROUP_ARG}" +
-            "&$GROUP_TITLE_ARG={$GROUP_TITLE_ARG}"
+            "&$GROUP_TITLE_ARG={$GROUP_TITLE_ARG}" +
+            "&$CHAT_ON_DENIAL_ARG={$CHAT_ON_DENIAL_ARG}"
 
     /**
      * Les arguments de [PATTERN], déclarés une seule fois (#23907) : la destination d'appel et ses témoins de
@@ -67,6 +71,7 @@ object CallRoute {
         navArgument(PEER_ID_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
         navArgument(GROUP_ARG) { type = NavType.BoolType; defaultValue = false },
         navArgument(GROUP_TITLE_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
+        navArgument(CHAT_ON_DENIAL_ARG) { type = NavType.BoolType; defaultValue = false },
     )
 
     /** Une route qui mène à l'écran d'appel, quels que soient ses arguments. */
@@ -91,6 +96,13 @@ object CallRoute {
      */
     private fun groupArgument(isGroupConversation: Boolean): String =
         if (isGroupConversation) "&$GROUP_ARG=true" else ""
+
+    /**
+     * « Rappeler » depuis la notification d'un appel manqué (#12273) : un appel sortant ordinaire, qui part parfois d'une
+     * application fermée et n'a donc rien derrière lui — micro refusé, il mène à la conversation.
+     */
+    fun callBack(conversationId: String, peerName: String, isVideo: Boolean, isGroupConversation: Boolean = false): String =
+        "${path(conversationId, peerName, isVideo, isGroupConversation)}&$CHAT_ON_DENIAL_ARG=true"
 
     /** L'appel lancé depuis le fil (#23632) : sa route porte la conversation de groupe que le fil connaît. */
     fun forChat(conversationId: String, request: ChatCallRequest): String =

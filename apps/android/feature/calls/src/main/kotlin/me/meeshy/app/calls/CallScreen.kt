@@ -63,6 +63,8 @@ fun CallScreen(
     autoAnswer: Boolean = false,
     /** #21180 — « Laisser un message » : la conversation de l'appel s'ouvre sur le dictaphone. */
     onLeaveVoicemail: (conversationId: String) -> Unit = {},
+    /** Appel sortant dont le micro est refusé : par défaut l'écran se ferme (#12273 : un rappel ouvre la conversation). */
+    onMicrophoneDenied: () -> Unit = onClose,
     viewModel: CallViewModel = hiltViewModel(),
 ) {
     // L'écran voit un état à chrono GELÉ : un tic de 1 Hz ne le recompose pas. Le temps vivant
@@ -97,7 +99,7 @@ fun CallScreen(
         if (config.isOutgoing) {
             permissionGate.preflightOutgoing(config.isVideo) { decision ->
                 viewModel.startAfterPreflight(config, decision)
-                if (decision == CallPreflightDecision.MicrophoneDenied) onClose()
+                if (decision == CallPreflightDecision.MicrophoneDenied) onMicrophoneDenied()
             }
         } else {
             viewModel.start(config)

@@ -52,6 +52,7 @@ import me.meeshy.sdk.model.push.PushAccountRoute
 import me.meeshy.app.navigation.WarmDeepLink
 import me.meeshy.app.push.LaunchIntentProof
 import me.meeshy.app.push.MeeshyFcmService
+import me.meeshy.app.push.MissedCallBackRequest
 import me.meeshy.app.push.OtherAccountPushTap
 import me.meeshy.app.push.PendingTapAdoption
 import me.meeshy.app.push.PushTapConsumer
@@ -517,6 +518,9 @@ class MainActivity : ComponentActivity() {
      * que ni une restauration de l'activite ni une relecture ne rejoue un jeton a usage unique.
      */
     private fun launchRouteOf(intent: Intent, acts: Boolean = true): String? {
+        MissedCallBackRequest.take(intent, launchProof::admitsMissedCallBack)?.let { request ->
+            return if (acts) dialMissedCall(request) else null
+        }
         RelationCheckCallBackRequest.take(intent, launchProof::admitsRelationCheckCallBack)?.let { request ->
             if (acts) callBack(request)
             return null
@@ -560,6 +564,12 @@ class MainActivity : ComponentActivity() {
         val route = tapRoute ?: LaunchRouter.routeForDeepLink(intent.dataString)
         if (LaunchRouter.opensWithoutSession(route)) intent.data = null
         return route
+    }
+
+    /** « Rappeler » (#12273) : la bannière se retire et la route d'appel attend la session, comme tout lancement. */
+    private fun dialMissedCall(request: MissedCallBackRequest): String? {
+        NotificationManagerCompat.from(this).cancel(request.bannerId)
+        return request.route(getString(R.string.push_someone), authRepository.activeUserId)
     }
 
     /** La bannière se retire, « Oui, dispo » part, puis l'appel s'ouvre sur le direct du demandeur (sinon son profil). */
