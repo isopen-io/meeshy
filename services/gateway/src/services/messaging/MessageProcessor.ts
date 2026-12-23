@@ -12,9 +12,9 @@ import { resolveUploaderStamp } from '../attachments/uploaderIdentity';
 import { exitProtectedCopy } from './copyExitProtection';
 import type { ForwardImposition } from './forwardAdmission';
 import { declaredReplyProtection } from './replyProtectionContagion';
-import { assertPlaintextAdmitted, E2EE_CONTENT_PLACEHOLDER, E2eePlaintextRefusedError, type EncryptionRegime } from './e2eePlaintextAdmission';
+import { assertPlaintextAdmitted, E2EE_CONTENT_PLACEHOLDER, type EncryptionRegime } from './e2eePlaintextAdmission';
 import { admitSendUnderRegime } from './e2eeSendAdmission';
-import { settleReplayedRow, settleWrittenMessage, uploaderIdsOf, type SavedMessage } from './writtenRegimeSettlement';
+import { settleReplayedRow, settleSavedMessage, type SavedMessage } from './writtenRegimeSettlement';
 import { createMessageWithEnvelopes } from './e2eeEnvelopePersistence';
 import { reserveSealedPieces } from './e2eeSealedPieceReservation';
 import { E2EE_ROW_ORIGINAL_LANGUAGE } from './e2eeRelayPayload';
@@ -386,8 +386,7 @@ export class MessageProcessor {
     // (STATUS 1h / STORY 21h) la résolution live de `storyReplyToId` renvoie
     // null et la citation perd contenu + emoji mood + date + compteurs +
     // vignette. Le snapshot est rangé dans `metadata.postReplyTo` — réutilise
-    // le champ `metadata Json?` existant (pas de colonne dédiée).
-    // #26120 — jamais en bout en bout : l'instantané d'une story est son CONTENU, et il voyage dans le chiffré.
+    // le champ `metadata Json?` existant (pas de colonne dédiée). Jamais en bout en bout (#26120) : son contenu voyage dans le chiffré.
     const postReplyTo = data.storyReplyToId && !endToEnd
       ? await capturePostReplyTo(this.prisma, data.storyReplyToId)
       : null;
@@ -583,15 +582,9 @@ export class MessageProcessor {
     (message as Message & { isDuplicate?: boolean }).isDuplicate = isDuplicate;
 
     // #26064, #14643 — le régime relu APRÈS l'écriture, avant TOUT effet : refus et effacement, ou message né effacé.
-    const settlement = await settleWrittenMessage(this.prisma, {
-      conversationId: data.conversationId, messageId: message.id, sealedByDevice: endToEnd, replayed: isDuplicate,
-      traces: {
-        since, processedContent, trackingLinks,
-        attachments: { ids: data.attachmentIds ?? [], uploadedBy: uploaderIdsOf(message), erase: (id) => this.attachmentService.deleteAttachment(id) },
-      },
-    });
-    if (settlement === 'end-to-end') throw new E2eePlaintextRefusedError();
-    if (settlement === 'obsoleted' && !isDuplicate) return { ...message, conversationObsoleted: true } as SavedMessage;
+    const written = { since, processedContent, trackingLinks, attachmentIds: data.attachmentIds, eraseAttachment: (id: string) => this.attachmentService.deleteAttachment(id) };
+    const settled = await settleSavedMessage(this.prisma, message, { sealedByDevice: endToEnd, replayed: isDuplicate, written });
+    if (settled.conversationObsoleted && !isDuplicate) return settled;
 
     if (isDuplicate) {
       // Skip side-effects on dedup hits: attachments are already linked,

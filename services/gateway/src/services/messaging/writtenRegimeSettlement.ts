@@ -212,6 +212,31 @@ export async function settleWrittenMessage(prisma: SettlementPrisma, message: Se
 }
 
 /**
+ * Le règlement de la ligne que `saveMessage` vient d'écrire : le refus est LEVÉ une
+ * fois la ligne effacée, et un message né effacé (#14643) revient marqué.
+ */
+export async function settleSavedMessage<Row extends Message & { readonly sender?: { readonly userId?: string | null } | null }>(
+  prisma: SettlementPrisma,
+  row: Row,
+  { sealedByDevice, replayed, written }: {
+    readonly sealedByDevice: boolean;
+    readonly replayed: boolean;
+    readonly written: Pick<WrittenTraces, 'since' | 'processedContent' | 'trackingLinks'> & {
+      readonly attachmentIds?: readonly string[];
+      readonly eraseAttachment: (attachmentId: string) => Promise<void>;
+    };
+  },
+): Promise<SavedMessage> {
+  const { attachmentIds = [], eraseAttachment, ...traces } = written;
+  const settlement = await settleWrittenMessage(prisma, {
+    conversationId: row.conversationId, messageId: row.id, sealedByDevice, replayed,
+    traces: { ...traces, attachments: { ids: attachmentIds, uploadedBy: uploaderIdsOf(row), erase: eraseAttachment } },
+  });
+  if (settlement === 'end-to-end') throw new E2eePlaintextRefusedError();
+  return settlement === 'obsoleted' ? { ...row, conversationObsoleted: true } : row;
+}
+
+/**
  * Pour une écriture DANS une ligne ou à côté d'elle (édition, sondage) : le
  * refus à lever une fois l'écriture défaite, ou `null` si elle tient.
  */

@@ -64,8 +64,7 @@ const FROZEN: Readonly<Record<string, readonly KeySpace[]>> = {
   // #26064 — un envoi effacé parce que la conversation vient de passer au bout
   // en bout efface AUSSI les fichiers que son expéditeur avait déposés : son
   // `User.id`, ou son `Participant.id` s'il est invité (`uploaderIdsOf`).
-  'services/messaging/MessageProcessor.ts': ['account'],
-  'services/messaging/writtenRegimeSettlement.ts': ['account', 'account'],
+  'services/messaging/writtenRegimeSettlement.ts': ['account', 'account', 'account'],
   // #20129 — les DEUX sites dont une ligne héritée manquante se VOIT
   // apparient désormais les deux espaces : l'export RGPD (art. 15) et la purge
   // de fin de période de grâce (art. 17). Aucune migration n'a été nécessaire,
