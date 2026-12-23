@@ -1,6 +1,6 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { withSealedQuote } from '../services/messaging/servedQuotedMessage';
-import { loadQuoteCascadeAudience } from '../services/messaging/quoteCascade';
+import { readQuoteCascadeAudience, type QuoteCascadePrisma } from '../services/messaging/quoteCascade';
 import { enhancedLogger } from '../utils/logger-enhanced';
 import { BORN_MASKED_AT } from './maskedReaders';
 
@@ -23,18 +23,20 @@ export type QuotingAuthor = { readonly keys: ReadonlyArray<string | null | undef
 /**
  * Ce qu'une citation retire, par clé de room personnelle. Deux faits distincts, portés à part parce qu'un même lecteur
  * peut relever des deux (#26082) : `deaths`, la réponse est morte pour lui ; `masked`, le cité lui est masqué.
+ * `deathsComplete` à `false` : des morts peuvent manquer, et une sortie qui ne sait pas sceller se tait (#26183).
  * `authorOnly` : masques illisibles, la citation ne va qu'à ces clés, celles de l'auteur. `null` : tous la lisent.
  */
 export type SealedQuoteAudience = {
   readonly deaths: ReadonlyMap<string, Date>;
+  readonly deathsComplete: boolean;
   readonly masked: ReadonlySet<string>;
   readonly authorOnly: ReadonlySet<string> | null;
 };
 
-export const NO_SEALED_QUOTE: SealedQuoteAudience = { deaths: new Map(), masked: new Set(), authorOnly: null };
+export const NO_SEALED_QUOTE: SealedQuoteAudience = { deaths: new Map(), deathsComplete: true, masked: new Set(), authorOnly: null };
 
 /** L'appelant n'a pas résolu l'audience : la citation ne part à personne. */
-export const UNRESOLVED_QUOTE: SealedQuoteAudience = { ...NO_SEALED_QUOTE, authorOnly: new Set() };
+export const UNRESOLVED_QUOTE: SealedQuoteAudience = { ...NO_SEALED_QUOTE, deathsComplete: false, authorOnly: new Set() };
 
 /**
  * #8562 — les lecteurs pour qui le message CITÉ par une diffusion est déjà
@@ -53,7 +55,7 @@ export const UNRESOLVED_QUOTE: SealedQuoteAudience = { ...NO_SEALED_QUOTE, autho
  *
  * L'auteur du message cité n'y figure jamais : sa règle reste la sienne.
  *
- * Une lecture qui échoue rend une audience VIDE — la même règle que la liste
+ * Une lecture qui échoue rend une audience VIDE et `deathsComplete: false` — la même règle que la liste
  * (`loadEphemeralReaderDeadlines`) : sans échéance connue, la citation est
  * servie comme au lecteur dont le décompte n'a pas démarré.
  *
@@ -69,11 +71,11 @@ export async function loadSealedQuoteAudience(
   now: Date = new Date(),
 ): Promise<SealedQuoteAudience> {
   if (!quoted?.id) return NO_SEALED_QUOTE;
-  const [deaths, masks] = await Promise.all([
-    loadQuoteCascadeAudience(prisma, quoted.id, now),
+  const [cascade, masks] = await Promise.all([
+    readQuoteCascadeAudience(prisma, quoted.id, now),
     quoting ? bornMasks(prisma, quoted.id, [quoted.senderId, quoted.sender?.userId], quoting) : NO_SEALED_QUOTE,
   ]);
-  return { deaths, masked: masks.masked, authorOnly: masks.authorOnly };
+  return { deaths: cascade.deaths, deathsComplete: cascade.complete, masked: masks.masked, authorOnly: masks.authorOnly };
 }
 
 const known = (keys: ReadonlyArray<string | null | undefined>): string[] => keys.filter((key): key is string => Boolean(key));
@@ -93,6 +95,28 @@ async function bornMasks(
     const cited = known(quotedAuthor);
     return { masked: new Set(), authorOnly: cited.length === 0 || cited.some((key) => author.has(key)) ? author : null };
   }
+}
+
+/**
+ * Pour qui la réponse est morte, à l'usage des sorties qui portent son texte sans pouvoir le sceller : mention, bannière,
+ * traduction. `null` : lecture impossible, rien ne part (#26183).
+ */
+export const deadReplyReaders = ({ deaths, deathsComplete }: Pick<SealedQuoteAudience, 'deaths' | 'deathsComplete'>): ReadonlySet<string> | null =>
+  deathsComplete ? new Set(deaths.keys()) : null;
+
+/**
+ * Les lecteurs déjà écartés d'une traduction ou d'une transcription, plus ceux pour qui la réponse est morte. LÈVE quand
+ * la lecture est impossible : les appelants tiennent déjà une audience illisible pour « rien ne part ».
+ */
+export async function withDeadReplyReaders(
+  prisma: QuoteCascadePrisma,
+  replyToId: string | null | undefined,
+  excluded: ReadonlySet<string>,
+  now: Date = new Date(),
+): Promise<ReadonlySet<string>> {
+  const { deaths, complete } = await readQuoteCascadeAudience(prisma, replyToId, now);
+  if (!complete) throw new Error('quoted message deadlines unreadable');
+  return deaths.size === 0 ? excluded : new Set([...excluded, ...deaths.keys()]);
 }
 
 const withoutQuote = <T extends object>(payload: T): T => ({ ...payload, replyToId: undefined, replyTo: undefined });

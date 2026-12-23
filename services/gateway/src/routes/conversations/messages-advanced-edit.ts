@@ -417,8 +417,13 @@ export function registerEditMessagePutRoute(
       // déjà nommé. Elle vivait ici, dépliée — donc absente du chemin socket,
       // qui ne réconciliait rien du tout ; elle est désormais soudée à la
       // réconciliation, dont elle consomme le seul produit non consommé.
+      // #8562 — la citation d'un éphémère déjà échu pour un lecteur lui part
+      // scellée ; l'éditeur, lecteur du message cité comme les autres, aussi.
+      // #26183 — chargée AVANT la bannière et la mention des nouveaux nommés, qui portent le texte modifié ; `message:edited` la réutilise.
+      const sealedQuoteAudience = await loadSealedQuoteAudience(prisma, updatedMessage.replyTo, { keys: [updatedMessage.senderId, updatedMessage.sender?.userId] });
       const editedMentions = await reconcileEditedMentions({
         prisma,
+        quote: sealedQuoteAudience,
         mentionService: fastify.mentionService,
         notificationService: fastify.notificationService,
         message: {
@@ -453,6 +458,7 @@ export function registerEditMessagePutRoute(
       // qui est déjà parti. Le coût est une lecture de plus par édition, sur un
       // chemin qui n'est pas chaud ; le cas nominal ne rend rien.
       await emitMentionCreated({
+        quote: sealedQuoteAudience,
         readership: await messageReadership(prisma, conversationId, messageId, (err) =>
           logger.error('Edit - edit readership unresolvable, mention withheld', err as Error),
         ),
@@ -552,10 +558,6 @@ export function registerEditMessagePutRoute(
       };
 
       logger.info(`Edit - Response includes ${(updatedMessage.validatedMentions || []).length} validated mentions`);
-
-      // #8562 — la citation d'un éphémère déjà échu pour un lecteur lui part
-      // scellée ; l'éditeur, lecteur du message cité comme les autres, aussi.
-      const sealedQuoteAudience = await loadSealedQuoteAudience(prisma, updatedMessage.replyTo, { keys: [updatedMessage.senderId, updatedMessage.sender?.userId] });
 
       // Diffuser la mise à jour via Socket.IO (room + aperçu de liste + file
       // de livraison hors ligne — voir broadcastMessageMutation)
@@ -856,8 +858,11 @@ export function registerEditMessagePatchRoute(
       // les ENTRANTS sont notifiés. Ce transport ne touchait aucune mention —
       // éditer « salut @alice » en « salut @bob » depuis le web laissait Alice
       // mentionnée et ne nommait jamais Bob.
+      // #26183 — chargée AVANT la bannière et la mention des nouveaux nommés, qui portent le texte modifié ; `message:edited` la réutilise.
+      const sealedQuoteAudience = await loadSealedQuoteAudience(prisma, { id: updatedMessage.replyToId }, { keys: [updatedMessage.senderId, updatedMessage.sender?.userId] });
       const editedMentions = await reconcileEditedMentions({
         prisma,
+        quote: sealedQuoteAudience,
         mentionService: fastify.mentionService,
         notificationService: fastify.notificationService,
         message: {
@@ -887,6 +892,7 @@ export function registerEditMessagePatchRoute(
       // qui est déjà parti. Le coût est une lecture de plus par édition, sur un
       // chemin qui n'est pas chaud ; le cas nominal ne rend rien.
       await emitMentionCreated({
+        quote: sealedQuoteAudience,
         readership: await messageReadership(prisma, message.conversationId, messageId, (err) =>
           logger.error('Patch edit - edit readership unresolvable, mention withheld', err as Error),
         ),
@@ -932,8 +938,6 @@ export function registerEditMessagePatchRoute(
           (updatedMessage as unknown as { translations?: Record<string, MessageTranslationJSON> | null }).translations
         )
       };
-
-      const sealedQuoteAudience = await loadSealedQuoteAudience(prisma, { id: updatedMessage.replyToId }, { keys: [updatedMessage.senderId, updatedMessage.sender?.userId] });
 
       // Diffuser la mise à jour via Socket.IO (parité avec le sibling PUT :
       // room + aperçu de liste + file de livraison hors ligne)

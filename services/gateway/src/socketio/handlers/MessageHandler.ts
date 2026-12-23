@@ -848,8 +848,10 @@ export class MessageHandler {
       // ne nommait jamais Bob. Même unité que la route REST, aux mêmes
       // conditions : la réconciliation ne détruit rien qu'elle n'ait pu lire,
       // et seuls les ENTRANTS sont notifiés.
+      // #26183 — chargée AVANT la bannière et la mention des nouveaux nommés, qui portent le texte modifié ; `message:edited` la réutilise.
+      const quote = await loadSealedQuoteAudience(this.prisma, { id: message.replyToId }, { keys: [message.senderId, message.sender?.userId] });
       const editedMentions = await reconcileEditedMentions({
-        prisma: this.prisma,
+        prisma: this.prisma, quote,
         mentionService: this.mentionService,
         notificationService: this.notificationService,
         message: {
@@ -911,7 +913,7 @@ export class MessageHandler {
       // s'enroule plus ici (#20897). Ce que ce site seul sait : les `User.id`
       // sont déjà résolus, inutile de repasser par les usernames.
       await emitMentionCreated({
-        readership: editReaders,
+        readership: editReaders, quote,
         io: this.io,
         prisma: this.prisma,
         newlyMentionedUserIds: editedMentions.newlyMentionedUserIds,
@@ -947,7 +949,6 @@ export class MessageHandler {
         attachments: message.attachments.map((att) => serializeAttachmentForSocket(att)),
         ...(message.replyToId ? { replyToId: message.replyToId } : {}),
       };
-      const quote = await loadSealedQuoteAudience(this.prisma, { id: message.replyToId }, { keys: [message.senderId, message.sender?.userId] });
       const commonPayload = commonQuoteVariant(quote, editedPayload);
 
       // Plan signé par destinataire, plancher d'historique, et enrobage
@@ -1422,7 +1423,7 @@ export class MessageHandler {
       // `visible ⇔ auteur ET lecteur`, fail-CLOSED si la liste des lecteurs est
       // inconnue — composée avec le scellement de la citation d'un éphémère
       // déjà échu pour un lecteur (#8562) dans `resolvePeerBroadcastSplit`.
-      const { peerPayload, hiddenKeys, payloadForKey, quotedDeathOf } =
+      const { quote, peerPayload, hiddenKeys, payloadForKey, quotedDeathOf } =
         await resolvePeerBroadcastSplit(this.prisma, {
           senderUserId,
           sharedParticipants,
@@ -1559,6 +1560,7 @@ export class MessageHandler {
           conversationId: normalizedId,
           editorUserId: senderUserId ?? null,
           announcedSenderId: senderUserId ?? message.senderId,
+          quote,
           content: message.content,
           timestamp: new Date(),
           onError: (err) => handlerLogger.warn('mention:created fanout (send) failed', { conversationId: normalizedId, messageId: message.id, error: err }),

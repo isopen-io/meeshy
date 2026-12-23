@@ -11,6 +11,9 @@
  */
 import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals';
 
+const mockEmitMentionCreated = jest.fn<any>(async () => undefined);
+jest.mock('../emitMentionCreated', () => ({ emitMentionCreated: (...args: any[]) => mockEmitMentionCreated(...args) }));
+
 import { getIoState } from './helpers/message-new-parity-mocks';
 import { MeeshySocketIOManager } from '../MeeshySocketIOManager';
 import { makeTranslationService, makePrisma, makeContractMessage, CONVERSATION_ID } from './helpers/message-new-parity-fixtures';
@@ -133,6 +136,19 @@ describe('message:new — la citation d’un éphémère échu POUR UN LECTEUR l
   it('transport socket', async () => {
     await manager.messageHandler.broadcastNewMessage(reply(), CONVERSATION_ID);
     assertSealedFor();
+  });
+
+  it.each([
+    ['REST/ZMQ', (message: unknown) => manager.broadcastMessage(message, CONVERSATION_ID)],
+    ['socket', (message: unknown) => manager.messageHandler.broadcastNewMessage(message, CONVERSATION_ID)],
+  ])('#26183 — transport %s : la mention de l’envoi reçoit la même audience de citation', async (_name, send) => {
+    prisma.user = { ...(prisma.user ?? {}), findMany: jest.fn(async () => [{ id: READER_B.userId, username: 'bob' }]) };
+
+    await send({ ...reply(), validatedMentions: ['bob'] });
+
+    expect(mockEmitMentionCreated).toHaveBeenCalledTimes(1);
+    const { quote } = mockEmitMentionCreated.mock.calls[0]![0] as any;
+    expect([quote.deathsComplete, [...quote.deaths]]).toEqual([true, [[READER_B.userId, CONSUMED]]]);
   });
 
   it('une citation ordinaire ne coûte aucune lecture d’échéance', async () => {

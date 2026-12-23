@@ -371,8 +371,11 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
       // la réconciliation n'a RIEN pu établir, la ligne porte toujours la
       // valeur précédente — qui est la bonne, et qu'un `[]` recopié aurait
       // effacée.
+      // #26183 — chargée AVANT la bannière et la mention des nouveaux nommés, qui portent le texte modifié ; `message:edited` la réutilise.
+      const sealedQuoteAudience = await loadSealedQuoteAudience(prisma, { id: message.replyToId }, { keys: [message.senderId, message.sender?.userId] });
       const editedMentions = await reconcileEditedMentions({
         prisma,
+        quote: sealedQuoteAudience,
         mentionService: fastify.mentionService,
         notificationService: fastify.notificationService,
         message: { id: messageId, conversationId: message.conversationId, senderId: message.senderId },
@@ -393,6 +396,7 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
       // gestionnaire, si bien qu'elle avait son `message:edited` gardé et son
       // `mention:created` nu.
       await emitMentionCreated({
+        quote: sealedQuoteAudience,
         readership: await messageReadership(prisma, message.conversationId, messageId, (err) =>
           logger.error('Edit - edit readership unresolvable, mention withheld', err as Error),
         ),
@@ -472,8 +476,6 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
           (updatedMessage as unknown as { translations?: Record<string, MessageTranslationJSON> | null }).translations
         )
       };
-
-      const sealedQuoteAudience = await loadSealedQuoteAudience(prisma, { id: updatedMessage.replyToId }, { keys: [updatedMessage.senderId, updatedMessage.sender?.userId] });
 
       // Diffuser la mise à jour via Socket.IO (room + aperçu de liste + file
       // de livraison hors ligne — voir broadcastMessageMutation)
