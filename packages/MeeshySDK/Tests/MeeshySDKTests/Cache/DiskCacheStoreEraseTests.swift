@@ -149,6 +149,31 @@ final class DiskCacheStoreEraseTests: XCTestCase {
         }
     }
 
+    /// La déconnexion vide le cache : le compte suivant n'hérite pas du fichier
+    /// que le précédent téléchargeait encore.
+    func test_invalidateAll_transferInFlight_leavesNothingToTheNextAccount() async throws {
+        let store = makeStore(), url = address()
+        EraseStubURLProtocol.set(try picture().data, delay: 0.3, for: url)
+        let transfer = Task { await store.image(for: url) }
+        try await waitForTransfer(of: url)
+
+        await store.invalidateAll()
+        _ = await transfer.value
+
+        let cached = await store.isCached(url)
+        XCTAssertFalse(cached)
+        XCTAssertNil(DiskCacheStore.cachedImage(for: url))
+    }
+
+    func test_invalidateAll_decodedImage_isNoLongerServed() async throws {
+        let store = makeStore(), url = address()
+        DiskCacheStore.cacheImageForPreview(try picture().image, key: url)
+
+        await store.invalidateAll()
+
+        XCTAssertNil(DiskCacheStore.cachedImage(for: url))
+    }
+
     private func waitForTransfer(of url: String) async throws {
         for _ in 0..<500 where !EraseStubURLProtocol.hasStarted(url) { try await Task.sleep(for: .milliseconds(2)) }
         XCTAssertTrue(EraseStubURLProtocol.hasStarted(url))

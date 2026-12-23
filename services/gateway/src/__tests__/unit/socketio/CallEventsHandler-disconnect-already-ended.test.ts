@@ -193,7 +193,8 @@ describe('CallEventsHandler — disconnect-grace leave absorbs CallAlreadyEndedE
     await handlers['disconnect']();
     await jest.advanceTimersByTimeAsync(GRACE_EXPIRY_MS);
 
-    expect(roomEmit).not.toHaveBeenCalled();
+    // #25850 : la chute de socket est dite aux pairs ; rien d'AUTRE ne part.
+    expect(roomEmit.mock.calls.map(([event]) => event)).toEqual(['call:peer-reconnecting']);
   });
 
   it('does NOT re-post the call summary', async () => {

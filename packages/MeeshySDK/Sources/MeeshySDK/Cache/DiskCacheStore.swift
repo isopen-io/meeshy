@@ -180,7 +180,12 @@ public actor DiskCacheStore: ReadableCacheStore {
     }
 
     public func invalidateAll() async {
+        // Un transfert encore en vol réécrirait, dans le cache du compte suivant, un fichier du précédent.
+        inFlightTasks.values.forEach { $0.task.cancel() }
+        inFlightTasks.removeAll()
         heads.removeAll().forEach { $0.response.cancel() }
+        erasures &+= 1
+        DecodedBitmapStore.removeAll()
         memoryCache.removeAllObjects()
         fileTimestamps.removeAll()
         transientKeys.removeAll()
