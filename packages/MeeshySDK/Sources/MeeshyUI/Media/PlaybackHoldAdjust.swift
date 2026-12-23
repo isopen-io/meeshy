@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import UIKit
 import MeeshySDK
@@ -236,6 +237,8 @@ private struct PlaybackHoldSurface: UIViewRepresentable {
         private var origin: CGPoint = .zero
 
         init(surface: PlaybackHoldSurface) { self.surface = surface }
+
+        nonisolated deinit {}
 
         @objc func tapped() { surface.onTap() }
 

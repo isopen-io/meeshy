@@ -103,7 +103,7 @@ describe('/login — un compte sans mot de passe mène au lien de connexion (#25
 
     await submit(el);
 
-    expect(text(el.querySelector('[role="alert"]'))).toBe('Ce compte n’a pas encore de mot de passe. Recevez un lien de connexion par e-mail.');
+    expect(text(el.querySelector('[role="alert"]'))).toBe('Ce compte n’a pas encore de mot de passe. Recevez un lien par e-mail.');
     expect(el.querySelector('#login-password')?.getAttribute('aria-invalid')).not.toBe('true');
     expect(forgotPassword(el)).toBeUndefined();
   });
