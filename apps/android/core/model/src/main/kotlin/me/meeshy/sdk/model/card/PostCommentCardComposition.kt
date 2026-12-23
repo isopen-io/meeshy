@@ -320,7 +320,7 @@ public object PostCommentCardComposition {
         val known = byId(source.thread + source.target)
         val quotes = blocks.size > 1
         val painted = blocks.mapIndexed { index, block ->
-            fun author(part: PostCommentCardPart) = PostCommentCardMediaAuthor(part.author, part.handle, quotes && index == 0)
+            fun author(part: PostCommentCardPart) = PostCommentCardMediaAuthor(part.author, part.handle, quotes && index < blocks.lastIndex)
             when (block) {
                 is PostCommentCardBlock.Post ->
                     listOfNotNull(chosenHeadMedia(source, headMediaIndex)?.let { PostCommentCardPlacedMedia(it, author(block.part), it.kind.isVisual) })

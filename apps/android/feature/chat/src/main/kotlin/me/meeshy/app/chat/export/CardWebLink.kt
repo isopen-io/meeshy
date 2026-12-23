@@ -10,7 +10,13 @@ import me.meeshy.sdk.model.imagine.ImagerLink
 import me.meeshy.sdk.model.imagine.ImagerLinkFace
 
 /** Ce que l'aperçu d'une adresse sait en dire ; [image] porte l'identifiant sous lequel l'écran remet ses pixels. */
-data class CardLinkPreview(val title: String?, val description: String?, val image: CardMedia?)
+data class CardLinkPreview(
+    val title: String?,
+    val description: String?,
+    val image: CardMedia?,
+    /** Le lien désigne un contenu Meeshy public : sa face, telle qu'une conversation la montre. */
+    val content: CardLinkContent? = null,
+)
 
 /** L'adresse que la carte peint À PART du texte (jamais [CardLinkForm.TEXT]) — à ne pas confondre avec la liaison, [CardLinkId]. */
 data class CardWebLink(val form: CardLinkForm, val place: CardLinkPlace, val link: ImagerLink, val preview: CardLinkPreview?) {
@@ -27,10 +33,10 @@ internal class CardWebLinkBlock(val width: Double, val height: Double, val ops: 
 
 /**
  * **LE BLOC D'UN LIEN SUR UNE CARTE** (#25964) — loi pure, contrat `docs/product/imager-vue-finale.md` § 4, miroir de
- * `message-card-link-block.ts` : pastille, carte ou bannière, dans la colonne de la réponse. Le lien « en fond » donne son
+ * `message-card-link-block.ts` : contenu Meeshy, pastille, carte ou bannière, dans la colonne de la réponse. Le lien « en fond » donne son
  * image à toute la carte et laisse sa pastille ici.
  *
- * LE BLOC TIENT DANS LA PLACE QU'ON LUI LAISSE ([room]) : l'image de la bannière rétrécit d'abord, puis la bannière cède à la
+ * LE BLOC TIENT DANS LA PLACE QU'ON LUI LAISSE ([room]) : l'image d'un contenu ou d'une bannière rétrécit d'abord, puis cède à la
  * carte, et la carte à la pastille. Le texte de la réponse n'est jamais poussé hors de la carte.
  */
 internal class CardWebLinkLayout(
@@ -48,9 +54,16 @@ internal class CardWebLinkLayout(
 
     fun block(): CardWebLinkBlock {
         if (link.form == CardLinkForm.CHIP || link.form == CardLinkForm.BACKDROP) return chip()
-        val banner = if (link.form == CardLinkForm.BANNER) banner() else null
-        return banner ?: if (room >= CARD_HEIGHT) card() else chip()
+        val wanted = when (link.form) {
+            CardLinkForm.CONTENT -> content()
+            CardLinkForm.BANNER -> banner()
+            else -> null
+        }
+        return wanted ?: if (room >= CARD_HEIGHT) card() else chip()
     }
+
+    private fun content(): CardWebLinkBlock? =
+        link.preview?.content?.let { CardContentLayout(it, image, width, room, budget, palette, rtl, framing, measure).block() }
 
     private fun chip(): CardWebLinkBlock {
         val font = CardFont(CardFace.system(600), 30.0)

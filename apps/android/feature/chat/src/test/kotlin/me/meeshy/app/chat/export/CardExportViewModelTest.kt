@@ -19,7 +19,7 @@ class CardExportViewModelTest {
         }
         players.forEach(playback::register)
 
-        CardExportViewModel(mockk(), playback).silencePlayback()
+        CardExportViewModel(mockk(), playback, mockk(), mockk(), mockk()).silencePlayback()
 
         assertThat(stopped).containsExactly("voice", "video")
     }
