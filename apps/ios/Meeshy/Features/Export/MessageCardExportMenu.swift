@@ -42,6 +42,7 @@ enum MessageCardExportMenu {
     /// (`audioPrism`, `audioOverride` — la bascule du drapeau), ou celle de la langue d'export.
     /// Le vocal CITÉ suit la même loi, avec la bascule de SON drapeau (`quotedAudioOverride`).
     static func request(message: Message, translations: [MessageTranslation], servedText: String?, viewer: MessageCardSubject.Viewer, handle: String?, quotedMessage: Message?, conversationTitle: String?, accentColor: String, quick: Bool,
+                        isEndToEndEncrypted: Bool,
                         audioPrism: [String] = [], audioOverride: String? = nil, quotedAudioOverride: String? = nil) -> MessageCardExportRequest? {
         let texts = Dictionary(translations.map { ($0.targetLanguage.lowercased(), $0.translatedContent) }, uniquingKeysWith: { first, _ in first })
         let quotedAt = quotedMessage?.createdAt
@@ -71,7 +72,8 @@ enum MessageCardExportMenu {
             handle: handle,
             conversationTitle: conversationTitle,
             accentColor: accentColor,
-            quick: quick
+            quick: quick,
+            isEndToEndEncrypted: isEndToEndEncrypted || DeviceTranslationEligibility.isEndToEnd(message, conversationEncryptionMode: nil)
         )
     }
 
@@ -91,10 +93,17 @@ enum MessageCardExportMenu {
             conversationTitle: conversationTitle,
             accentColor: accentColor,
             quick: quick,
+            isEndToEndEncrypted: isEndToEndEncrypted(viewModel),
             audioPrism: viewModel.preferredLanguages,
             audioOverride: viewModel.bubbleLanguageSelections[message.id]?.activeDisplayLangCode,
             quotedAudioOverride: message.replyTo.flatMap { viewModel.bubbleLanguageSelections[$0.messageId]?.activeDisplayLangCode }
         )
+    }
+
+    /// Le régime que l'appareil retient l'emporte sur celui que le serveur sert (#12949).
+    @MainActor
+    static func isEndToEndEncrypted(_ viewModel: ConversationViewModel) -> Bool {
+        viewModel.startupDependencies.encryptedEra.regime(of: viewModel).isEndToEnd
     }
 
     static func announceFailure() {
@@ -169,7 +178,8 @@ enum MessageCardExportMenu {
             handle: handle,
             conversationTitle: nil,
             accentColor: accentColor,
-            quick: false
+            quick: false,
+            isEndToEndEncrypted: false
         )
     }
 
@@ -202,6 +212,7 @@ enum MessageCardExportMenu {
             conversationTitle: nil,
             accentColor: accentColor,
             quick: false,
+            isEndToEndEncrypted: false,
             composition: composition
         )
     }

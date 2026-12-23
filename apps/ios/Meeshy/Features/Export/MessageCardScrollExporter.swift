@@ -29,6 +29,7 @@ nonisolated enum MessageCardScrollExporter {
         case writer(Error?)
     }
 
+    @concurrent
     static func export(
         input: MessageCardInput,
         pictures: MessageCardPictures,
@@ -43,7 +44,10 @@ nonisolated enum MessageCardScrollExporter {
             throw Failure.nothingToScroll
         }
         let pixels = (width: even(layout.width * plan.pixelScale), height: even(viewport * plan.pixelScale))
-        let clips = await loops(videos, fps: plan.framesPerSecond)
+        let clips = await MessageCardMotionTrack.opened(
+            MessageCardMotionSource(videos: videos.map { .init(id: $0.id, file: $0.file, leads: false) }, sound: nil),
+            start: 0, framesPerSecond: plan.framesPerSecond, maxSize: CGSize(width: 1080, height: 1920)
+        )
         if plan.output == .gif {
             return try await writeGIF(layout: layout, input: input, pictures: pictures, plan: plan, pixels: pixels, clips: clips, progress: progress)
         }
@@ -71,7 +75,7 @@ nonisolated enum MessageCardScrollExporter {
             for index in 0..<plan.frameCount {
                 try Task.checkCancellation()
                 let time = plan.time(ofFrame: index)
-                let painted = await frames(of: clips, at: time, over: pictures)
+                let painted = await MessageCardMotionTrack.pictures(of: clips, at: time, over: pictures)
                 let image = autoreleasepool {
                     MessageCardRenderer.scrollFrame(layout, input: input, pictures: painted, offset: plan.offset(at: time),
                                                     pixelWidth: pixels.width, pixelHeight: pixels.height)
@@ -104,7 +108,7 @@ nonisolated enum MessageCardScrollExporter {
         pictures: MessageCardPictures,
         plan: MessageCardScrollPlan,
         pixels: (width: Int, height: Int),
-        clips: [Loop],
+        clips: [MessageCardMotionTrack],
         progress: @escaping @Sendable (Double) -> Void
     ) async throws -> URL {
         let url = FileManager.default.temporaryDirectory
@@ -120,7 +124,7 @@ nonisolated enum MessageCardScrollExporter {
             for index in 0..<plan.frameCount {
                 try Task.checkCancellation()
                 let time = plan.time(ofFrame: index)
-                let painted = await frames(of: clips, at: time, over: pictures)
+                let painted = await MessageCardMotionTrack.pictures(of: clips, at: time, over: pictures)
                 let image = autoreleasepool {
                     MessageCardRenderer.scrollFrame(layout, input: input, pictures: painted, offset: plan.offset(at: time),
                                                     pixelWidth: pixels.width, pixelHeight: pixels.height)
@@ -138,40 +142,6 @@ nonisolated enum MessageCardScrollExporter {
             throw Failure.writer(nil)
         }
         return url
-    }
-
-    private struct Loop {
-        let id: String
-        let generator: AVAssetImageGenerator
-        let duration: Double
-    }
-
-    private static func loops(_ videos: [MessageCardScrollVideo], fps: Double) async -> [Loop] {
-        var loops: [Loop] = []
-        for video in videos {
-            let asset = AVURLAsset(url: video.file)
-            guard let length = try? await asset.load(.duration), length.seconds.isFinite, length.seconds > 0 else { continue }
-            let generator = AVAssetImageGenerator(asset: asset)
-            generator.appliesPreferredTrackTransform = true
-            generator.maximumSize = CGSize(width: 1080, height: 1920)
-            let tolerance = CMTime(seconds: 0.5 / fps, preferredTimescale: 600)
-            generator.requestedTimeToleranceBefore = tolerance
-            generator.requestedTimeToleranceAfter = tolerance
-            loops.append(Loop(id: video.id, generator: generator, duration: length.seconds))
-        }
-        return loops
-    }
-
-    /// Les images des vidéos à l'instant `time`, chacune bouclée sur sa durée.
-    private static func frames(of loops: [Loop], at time: Double, over pictures: MessageCardPictures) async -> MessageCardPictures {
-        var painted = pictures
-        for loop in loops {
-            let moment = CMTime(seconds: time.truncatingRemainder(dividingBy: loop.duration), preferredTimescale: 600)
-            if let still = await MessageCardMotionExporter.still(from: loop.generator, at: moment) {
-                painted = painted.replacing(loop.id, with: still)
-            }
-        }
-        return painted
     }
 
     private static func even(_ value: Double) -> Int {
