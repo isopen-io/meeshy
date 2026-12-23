@@ -95,7 +95,7 @@
     <string name="delete_account_warning_preferences">Suas preferências e configurações</string>
     <string name="kernel_entry_open">Abrir My Kernel</string>
     <string name="kernel_entry_summary">Um cofre criptografado no seu telefone, aberto pelo seu código. O Meeshy não recebe esse código.</string>
-    <string name="kernel_title">My Kernel</string>
+    <string name="kernel_title">Kernel</string>
     <string name="legal_language_picker_a11y">Idioma do documento</string>
     <string name="licenses_agpl_title">Texto da licença AGPL-3.0</string>
     <string name="licenses_card_label">%1$s de %2$s, licença %3$s</string>

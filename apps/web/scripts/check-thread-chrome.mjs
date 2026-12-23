@@ -49,8 +49,8 @@
  *    bouton reste à `opacity: 1` et reçoit le doigt.
  *
  * 7. LE CLAVIER NE PART QUE SUR UN LANCÉ FORT (#26167). Champ du composeur
- *    focalisé (le clavier virtuel est levé) : un geste tactile lent vers les
- *    messages ANCIENS garde le focus, un lancé fort le retire au LÂCHER, et
+ *    focalisé (le clavier virtuel est levé) : un geste tactile à vitesse normale
+ *    vers les messages ANCIENS garde le focus, un lancé fort le retire au LÂCHER, et
  *    aucun des deux ne replie `data-chrome-header` ni `data-chrome-composer`.
  *    Le geste SUIVANT, clavier fermé, replie comme en 1.
  *
@@ -134,24 +134,40 @@ const touch = (page, kind, dy = 0) =>
     { kind, dy },
   );
 
-/** Un glissé cadencé par les images du navigateur, LÂCHÉ dans la page : la vitesse se juge sans l'aller-retour du pilote. */
-const flick = (page, perFrame) =>
-  page.evaluate(async (perFrame) => {
-    const el = document.querySelector('main');
-    const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-    const t = new Touch({ identifier: 1, target: el, clientX: 100, clientY: 300 });
-    const fire = (type, touches) => el.dispatchEvent(new TouchEvent(type, { bubbles: true, touches, targetTouches: touches, changedTouches: [t] }));
-    fire('touchstart', [t]);
-    for (let i = 0; i < 6; i += 1) {
-      el.scrollTop -= perFrame;
-      await nextFrame();
-    }
-    const host = document.querySelector('header.thread-header')?.parentElement;
-    const during = document.activeElement?.tagName ?? null;
-    const folded = host?.dataset.chromeHeader !== undefined || host?.dataset.chromeComposer !== undefined;
-    fire('touchend', []);
-    return { during, folded, after: document.activeElement?.tagName ?? null };
-  }, perFrame);
+/**
+ * Un lâcher à `velocity` px/s. La page juge la vitesse sur l'horodatage des événements : il est IMPOSÉ ici (un pas
+ * toutes les 16 ms), donc le geste est le même sur une machine lente. Une image passe entre deux pas pour que le fil
+ * défile vraiment sous le doigt.
+ */
+const STEP_MS = 16;
+const flick = (page, velocity) =>
+  page.evaluate(
+    async ({ velocity, STEP_MS }) => {
+      const el = document.querySelector('main');
+      const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      const begun = performance.now();
+      const distance = (velocity * STEP_MS) / 1000;
+      const fire = (type, step) => {
+        const t = new Touch({ identifier: 1, target: el, clientX: 100, clientY: 200 + step * distance });
+        const down = type === 'touchend' ? [] : [t];
+        const event = new TouchEvent(type, { bubbles: true, touches: down, targetTouches: down, changedTouches: [t] });
+        Object.defineProperty(event, 'timeStamp', { value: begun + step * STEP_MS });
+        el.dispatchEvent(event);
+      };
+      fire('touchstart', 0);
+      for (let step = 1; step <= 6; step += 1) {
+        el.scrollTop -= distance;
+        fire('touchmove', step);
+        await nextFrame();
+      }
+      const host = document.querySelector('header.thread-header')?.parentElement;
+      const during = document.activeElement?.tagName ?? null;
+      const folded = host?.dataset.chromeHeader !== undefined || host?.dataset.chromeComposer !== undefined;
+      fire('touchend', 6);
+      return { during, folded, after: document.activeElement?.tagName ?? null };
+    },
+    { velocity, STEP_MS },
+  );
 
 const chromeState = (page) =>
   page.evaluate(() => {
@@ -345,11 +361,11 @@ for (const scheme of ['light', 'dark']) {
     const focusedBefore = await page.evaluate(() => document.activeElement?.tagName ?? null);
     expect(focusedBefore === 'TEXTAREA', `${scheme} · le champ du composeur a le focus — le clavier est levé (${focusedBefore})`);
 
-    const slow = await flick(page, 5);
-    expect(slow.after === 'TEXTAREA', `${scheme} · défiler lentement vers les anciens LAISSE le clavier (${JSON.stringify(slow)})`);
+    const slow = await flick(page, 1200);
+    expect(slow.after === 'TEXTAREA', `${scheme} · défiler à une vitesse normale vers les anciens LAISSE le clavier (${JSON.stringify(slow)})`);
     await toBottom();
 
-    const strong = await flick(page, 120);
+    const strong = await flick(page, 4000);
     expect(
       strong.during === 'TEXTAREA' && strong.after !== 'TEXTAREA',
       `${scheme} · un lancé fort vers les anciens FERME le clavier, au lâcher seulement (${JSON.stringify(strong)})`,

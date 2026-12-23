@@ -26,31 +26,32 @@ export function dismissesKeyboard(input: KeyboardDismissInput): boolean {
   return input.keyboardOpen && input.velocityTowardOlder >= STRONG_FLICK;
 }
 
-export type ScrollSample = { readonly at: number; readonly top: number };
+/** Une position du doigt : `at` est l'horodatage de l'événement, `y` descend avec lui. */
+export type FingerSample = { readonly at: number; readonly y: number };
 
 /** La fin du geste sur laquelle la vitesse se mesure : le début d'un long glissé ne compte pas. */
-const VELOCITY_WINDOW_MS = 100;
-/** Sans mouvement depuis ce délai, le doigt s'est arrêté avant de se lever. */
-const REST_MS = 50;
+const VELOCITY_SPAN_MS = 60;
 
-/** Les relevés encore utiles à la vitesse, à l'instant `at`. */
-export function recentSamples(samples: readonly ScrollSample[], at: number): readonly ScrollSample[] {
-  return samples.filter((sample) => at - sample.at <= VELOCITY_WINDOW_MS);
+/** La trace utile : le dernier relevé vieux d'au moins `VELOCITY_SPAN_MS`, et ceux qui le suivent. */
+export function withFingerSample(samples: readonly FingerSample[], sample: FingerSample): readonly FingerSample[] {
+  const reference = samples.findLastIndex(({ at }) => sample.at - at >= VELOCITY_SPAN_MS);
+  return [...samples.slice(Math.max(reference, 0)), sample];
 }
 
 /**
- * La vitesse du LÂCHER, en px/s, positive vers les messages anciens (`scrollTop`
- * qui décroît). Elle se lit sur le contenu, qui suit le doigt, et non sur les
- * `touchmove` : un navigateur peut les espacer pendant un défilement natif,
- * alors que `scroll` vient à chaque image.
+ * La vitesse du doigt à la fin de la trace, en px/s, positive vers les messages
+ * anciens (le doigt descend). Elle se lit sur l'horodatage des événements, posé
+ * par le système quand le doigt bouge : sur un téléphone lent, la page les
+ * traite en retard et `scroll` ne vient plus qu'à chaque image longue, mais la
+ * vitesse reste celle du geste. Un doigt arrêté avant de se lever a parcouru
+ * zéro pixel depuis la référence, donc sa vitesse est nulle.
  */
-export function velocityTowardOlder(samples: readonly ScrollSample[], releasedAt: number): number {
-  const recent = recentSamples(samples, releasedAt);
-  const first = recent[0];
-  const last = recent[recent.length - 1];
-  if (first === undefined || last === undefined) return 0;
-  if (last.at <= first.at || releasedAt - last.at > REST_MS) return 0;
-  return ((first.top - last.top) * 1_000) / (last.at - first.at);
+export function velocityTowardOlder(samples: readonly FingerSample[]): number {
+  const last = samples[samples.length - 1];
+  if (last === undefined) return 0;
+  const reference = samples.findLast(({ at }) => last.at - at >= VELOCITY_SPAN_MS) ?? samples[0];
+  if (reference === undefined || last.at <= reference.at) return 0;
+  return ((last.y - reference.y) * 1_000) / (last.at - reference.at);
 }
 
 export type ChromeCollapseInput = {
