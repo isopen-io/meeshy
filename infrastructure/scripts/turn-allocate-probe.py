@@ -75,7 +75,7 @@ class Client:
     def permit(self, peer):
         self.send(msg(0x0008, [xor_peer(*peer)] + self.auth(), self.key)); t, a = parse(self.recv())
         print('CreatePermission ->', peer[0], 'OK' if t == 0x0108 else f'ECHEC {code(a)}')
-        return 0 if t == 0x0108 else code(a)
+        return 0 if t == 0x0108 else (code(a) or -1)
     def send_to(self, peer, data):
         self.send(msg(0x0016, [xor_peer(*peer), attr(0x0013, data)]))
     def expect_data(self):
