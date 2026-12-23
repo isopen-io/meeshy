@@ -34,6 +34,7 @@ final class SangScreensPassGuardTests: XCTestCase {
         "Battery/ProfileBatteryRow.swift",
         "Battery/BatteryPullRequestsCard.swift",
         "Bring/BringRingView.swift",
+        "Bring/BringBackdrop.swift",
         "Bring/ProfileBringRow.swift",
         "River/View/RiverTimeHandle.swift",
         "River/View/RiverStreamHost.swift",
@@ -104,12 +105,14 @@ final class SangScreensPassGuardTests: XCTestCase {
         XCTAssertNotEqual(share, skip, "la case change ce que fait le bouton, donc ce qu'il dit")
     }
 
-    func test_bringStop_namesWhatItStops() {
+    /// #26023 — deux gestes, dits en deux mots, et l'urgence bat sur la boucle courte du kit (#25880).
+    func test_bringRing_offersTwoGestures_andBeatsOnTheShortLoop() {
         let source = Self.source("Bring/BringRingView.swift")
-        XCTAssertTrue(source.contains("\"bring.incoming.stopRinging\""))
-        XCTAssertTrue(source.contains("MeeshyButton(BringRingWording.stop, kind: .danger, size: .s56, width: .fill"),
-                      "l'action principale garde ses 56 pt, du kit")
-        XCTAssertTrue(source.contains("MeeshyMotion.loopAnimation(.float"))
+        XCTAssertFalse(source.contains("\"bring.incoming.stopRinging\""))
+        XCTAssertNotEqual(BringRingWording.stop, BringRingWording.imOk)
+        XCTAssertTrue(source.contains("MeeshyMotion.loopAnimation(.pulse"))
+        XCTAssertFalse(source.contains("MeeshyMotion.loopAnimation(.float"), "neuf secondes par demi-cycle ne disent aucune urgence")
+        XCTAssertLessThanOrEqual(BringWaves.beat, 0.8, "une onde part au moins toutes les 0,8 s")
     }
 
     func test_kernelDestroy_andDelete_sayTheyAreFinal() {

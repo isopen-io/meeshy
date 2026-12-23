@@ -5,12 +5,15 @@ import MeeshySDK
 import MeeshyUI
 @testable import Meeshy
 
-/// Les photos des écrans du mode Sang (#25874), sur des personnes inventées et sans réseau. Le fichier ne nomme que ce
-/// qui existe avant comme après la passe : joué sur les deux arbres, il rend les captures avant et après de la PR.
+/// Les photos des écrans du mode Sang (#25874), sur des personnes inventées et sans réseau. Chaque état se lit
+/// en clair et en sombre, puis sur un petit et un grand iPhone, en très grand texte, animations réduites et de droite
+/// à gauche.
 @MainActor
 final class SangScreensPhotoTests: XCTestCase {
 
     private static let screen = CGSize(width: 402, height: 874)
+    private static let small = CGSize(width: 375, height: 667)
+    private static let large = CGSize(width: 440, height: 956)
 
     private func attach(_ image: UIImage, named name: String) {
         let attachment = XCTAttachment(image: image)
@@ -20,7 +23,8 @@ final class SangScreensPhotoTests: XCTestCase {
         XCTAssertGreaterThan(image.size.width * image.size.height, 0)
     }
 
-    private func photograph<Content: View>(_ content: Content, named name: String, style: UIUserInterfaceStyle) throws {
+    private func photograph<Content: View>(_ content: Content, named name: String, style: UIUserInterfaceStyle,
+                                                size: CGSize = screen) throws {
         guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
             throw XCTSkip("aucune scène de fenêtre : la photo \(name) ne peut pas être prise")
         }
@@ -29,9 +33,10 @@ final class SangScreensPhotoTests: XCTestCase {
         theme.mode = style == .dark ? .dark : .light
         defer { theme.mode = before }
         let window = UIWindow(windowScene: scene)
-        window.frame = CGRect(origin: .zero, size: Self.screen)
+        window.frame = CGRect(origin: .zero, size: size)
         window.overrideUserInterfaceStyle = style
-        let host = UIHostingController(rootView: content)
+        // Hors d'une scène SwiftUI, `scenePhase` vaut « arrière-plan » : le bouclier du Kernel floutait toute la photo.
+        let host = UIHostingController(rootView: content.environment(\.scenePhase, .active))
         host.view.frame = window.bounds
         window.rootViewController = host
         window.isHidden = false
@@ -46,7 +51,7 @@ final class SangScreensPhotoTests: XCTestCase {
 
     /// Monte l'écran, touche le contrôle qui annonce `label`, puis photographie ce qui en résulte.
     private func photograph<Content: View>(_ content: Content, afterTapping label: String, named name: String) throws {
-        let screen = RenderedScreen(content)
+        let screen = RenderedScreen(content.environment(\.scenePhase, .active))
         defer { screen.dismount() }
         XCTAssertTrue(screen.activate(labeled: label), "« \(label) » introuvable sur \(name)")
         RunLoop.main.run(until: Date().addingTimeInterval(2))
@@ -86,11 +91,51 @@ final class SangScreensPhotoTests: XCTestCase {
         return page { BatteryPullRequestsCard(inbox: inbox, send: { _ in false }) }
     }
 
-    private func bringRing() -> some View {
-        let ring = BringRing(bringId: "bring", fromUserId: "awa", toUserId: "moi", sentAt: "", expiresAt: "")
-        return BringRingView(incoming: BringIncoming(ring: ring, name: "Awa Diallo", avatarURL: nil,
+    /// Un Bring qui sonne : `images` rend ce que chaque adresse charge, et rien d'autre (une adresse absente échoue).
+    private func bringRing(id: String = "bring", name: String = "Awa Diallo", images: [String: UIImage] = [:],
+                           banner: String? = nil, photo: String? = nil) -> some View {
+        let ring = BringRing(bringId: id, fromUserId: "awa", toUserId: "moi", sentAt: "", expiresAt: "")
+        return BringRingView(incoming: BringIncoming(ring: ring, name: name, avatarURL: photo, bannerURL: banner,
                                                      deadline: Date().addingTimeInterval(120)),
-                             onStop: {})
+                             onStop: {}, onImOk: {}, loadImage: { images[$0] })
+    }
+
+    /// Une image inventée : un ciel, un soleil et des collines — claire comme la neige, ou sombre comme la nuit.
+    private static func landscape(bright: Bool, size: CGSize = CGSize(width: 1500, height: 700)) -> UIImage {
+        UIGraphicsImageRenderer(size: size).image { context in
+            let sky: [UIColor] = bright ? [.white, UIColor(red: 1, green: 0.93, blue: 0.8, alpha: 1)]
+                : [UIColor(red: 0.02, green: 0.03, blue: 0.1, alpha: 1), UIColor(red: 0.1, green: 0.08, blue: 0.25, alpha: 1)]
+            let gradient = CGGradient(colorsSpace: nil, colors: sky.map(\.cgColor) as CFArray, locations: nil)!
+            context.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: size.height), options: [])
+            (bright ? UIColor(red: 1, green: 0.8, blue: 0.35, alpha: 1) : UIColor(white: 0.9, alpha: 1)).setFill()
+            context.cgContext.fillEllipse(in: CGRect(x: size.width * 0.52, y: size.height * 0.14, width: 130, height: 130))
+            for (index, tone) in [0.86, 0.72, 0.58].enumerated() {
+                (bright ? UIColor(red: tone, green: tone + 0.08, blue: tone + 0.12, alpha: 1)
+                    : UIColor(red: tone * 0.1, green: tone * 0.12, blue: tone * 0.3, alpha: 1)).setFill()
+                let hills = UIBezierPath()
+                let base = size.height * (0.5 + 0.14 * CGFloat(index))
+                hills.move(to: CGPoint(x: 0, y: size.height))
+                for x in stride(from: CGFloat(0), through: size.width, by: 10) {
+                    hills.addLine(to: CGPoint(x: x, y: base + 60 * sin(x / 130 + CGFloat(index) * 2)))
+                }
+                hills.addLine(to: CGPoint(x: size.width, y: size.height))
+                hills.fill()
+            }
+        }
+    }
+
+    /// Un portrait inventé, carré comme une photo de profil.
+    private static func portrait() -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 900, height: 900)).image { context in
+            UIColor(red: 0.95, green: 0.72, blue: 0.45, alpha: 1).setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 900, height: 900))
+            UIColor(red: 0.13, green: 0.38, blue: 0.42, alpha: 1).setFill()
+            context.cgContext.fillEllipse(in: CGRect(x: 170, y: 610, width: 560, height: 560))
+            UIColor(red: 0.16, green: 0.1, blue: 0.09, alpha: 1).setFill()
+            context.cgContext.fillEllipse(in: CGRect(x: 270, y: 150, width: 360, height: 400))
+            UIColor(red: 0.5, green: 0.31, blue: 0.22, alpha: 1).setFill()
+            context.cgContext.fillEllipse(in: CGRect(x: 310, y: 240, width: 280, height: 380))
+        }
     }
 
     private func kernelKind() -> some View {
@@ -140,9 +185,50 @@ final class SangScreensPhotoTests: XCTestCase {
         try photograph(fallBanner(), named: "sang-chute-sombre", style: .dark)
     }
 
-    func test_sonnerie() throws {
-        try photograph(bringRing(), named: "sang-sonnerie-clair", style: .light)
-        try photograph(bringRing(), named: "sang-sonnerie-sombre", style: .dark)
+    func test_sonnerie_sansImage() throws {
+        try photograph(bringRing(), named: "sang-sonnerie-sans-image-clair", style: .light)
+        try photograph(bringRing(), named: "sang-sonnerie-sans-image-sombre", style: .dark)
+        try photograph(bringRing(id: "bring-7"), named: "sang-sonnerie-sans-image-autre-bring", style: .light)
+    }
+
+    func test_sonnerie_banniere() throws {
+        let images = ["claire": Self.landscape(bright: true), "sombre": Self.landscape(bright: false), "photo": Self.portrait()]
+        try photograph(bringRing(images: images, banner: "claire", photo: "photo"), named: "sang-sonnerie-banniere-claire", style: .light)
+        try photograph(bringRing(images: images, banner: "sombre", photo: "photo"), named: "sang-sonnerie-banniere-sombre", style: .dark)
+    }
+
+    func test_sonnerie_photoSeule_etBanniereQuiNeChargePas() throws {
+        let images = ["photo": Self.portrait()]
+        try photograph(bringRing(images: images, photo: "photo"), named: "sang-sonnerie-photo-seule", style: .light)
+        try photograph(bringRing(images: images, banner: "absente", photo: "photo"),
+                       named: "sang-sonnerie-banniere-en-echec", style: .dark)
+    }
+
+    func test_sonnerie_surToutAppareil() throws {
+        let images = ["claire": Self.landscape(bright: true)]
+        let long = "Marie-Antoinette de la Rochefoucauld"
+        try photograph(bringRing(name: long), named: "sang-sonnerie-petit-nom-long", style: .light, size: Self.small)
+        try photograph(bringRing(images: images, banner: "claire"), named: "sang-sonnerie-grand", style: .light, size: Self.large)
+        try photograph(bringRing(images: images, banner: "claire").environment(\.dynamicTypeSize, .accessibility5),
+                       named: "sang-sonnerie-texte-geant", style: .light)
+        try photograph(bringRing().environment(\.dynamicTypeSize, .accessibility5),
+                       named: "sang-sonnerie-texte-geant-petit", style: .dark, size: Self.small)
+        try photograph(bringRing().environment(\.meeshyForceReduceMotion, true), named: "sang-sonnerie-animations-reduites", style: .light)
+        try photograph(bringRing().environment(\.layoutDirection, .rightToLeft), named: "sang-sonnerie-droite-a-gauche", style: .light)
+    }
+
+    /// VoiceOver nomme les deux gestes, et chacun ne fait que le sien.
+    func test_sonnerie_lesDeuxGestes_sAnnoncentEtSeDistinguent() {
+        var played: [String] = []
+        let ring = BringRing(bringId: "bring", fromUserId: "awa", toUserId: "moi", sentAt: "", expiresAt: "")
+        let screen = RenderedScreen(BringRingView(
+            incoming: BringIncoming(ring: ring, name: "Awa", avatarURL: nil, deadline: Date().addingTimeInterval(120)),
+            onStop: { played.append("stop") }, onImOk: { played.append("ok") }, loadImage: { _ in nil }))
+        defer { screen.dismount() }
+
+        XCTAssertTrue(screen.activate(labeled: BringRingWording.stop))
+        XCTAssertTrue(screen.activate(labeled: BringRingWording.imOk))
+        XCTAssertEqual(played, ["stop", "ok"])
     }
 
     func test_kernel_typeDeCode() throws {
