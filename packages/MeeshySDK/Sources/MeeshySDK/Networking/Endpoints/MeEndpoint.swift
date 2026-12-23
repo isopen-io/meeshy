@@ -81,6 +81,7 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
     case kernelCodeStart
     case kernelDestroy
     case kernelDestroyConfirm
+    case kernelFolders
     case kernelItems
     case kernelItemsById(id: String)
     case kernelItemsByIdCommit(id: String)
@@ -200,6 +201,7 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
         case .kernelCodeStart: return "/api/v1/me/kernel/code/start"
         case .kernelDestroy: return "/api/v1/me/kernel/destroy"
         case .kernelDestroyConfirm: return "/api/v1/me/kernel/destroy/confirm"
+        case .kernelFolders: return "/api/v1/me/kernel/folders"
         case .kernelItems: return "/api/v1/me/kernel/items"
         case .kernelItemsById(let id): return "/api/v1/me/kernel/items/\(id)"
         case .kernelItemsByIdCommit(let id): return "/api/v1/me/kernel/items/\(id)/commit"
