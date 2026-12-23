@@ -48,6 +48,36 @@ export const track = (kind: 'audio' | 'video'): FakeTrack => {
   return self;
 };
 
+/** Une piste LOCALE que le système peut reprendre (`silence()` : `mute`, appel GSM ou alarme ; `resume()` : `unmute`) — `enabled` n'y touche jamais, comme le vrai. */
+export type SystemTrack = FakeTrack & { muted: boolean; silence: () => void; resume: () => void };
+
+export const systemTrack = (kind: 'audio' | 'video'): SystemTrack => {
+  const listeners: Record<'mute' | 'unmute' | 'ended', Array<() => void>> = { mute: [], unmute: [], ended: [] };
+  const self: SystemTrack = {
+    kind,
+    enabled: true,
+    readyState: 'live',
+    onended: null,
+    muted: false,
+    stop: () => (self.readyState = 'ended'),
+    addEventListener: (type, listener) => void (type === 'mute' || type === 'unmute' || type === 'ended' ? listeners[type].push(listener) : undefined),
+    end: () => {
+      self.readyState = 'ended';
+      self.onended?.();
+      listeners.ended.splice(0).forEach((listener) => listener());
+    },
+    silence: () => {
+      self.muted = true;
+      listeners.mute.forEach((listener) => listener());
+    },
+    resume: () => {
+      self.muted = false;
+      listeners.unmute.forEach((listener) => listener());
+    },
+  };
+  return self;
+};
+
 /** Une piste DISTANTE telle que le navigateur la remet : muette jusqu'à son premier paquet RTP, `unmute` à son arrivée (#12236). */
 export type SilentTrack = FakeTrack & { muted: boolean; addEventListener: (type: string, listener: () => void) => void; receivePacket: () => void };
 

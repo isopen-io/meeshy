@@ -123,6 +123,20 @@ describe("l'appariement dénonce ce qui n'est pas servi, et RIEN d'autre", () =>
     ).toHaveLength(1);
   });
 
+  /**
+   * `MediaCacheIdentity` CHERCHE `/attachments/signed/` dans une adresse que le
+   * serveur a rendue : un littéral fini par `/` désigne un DÉBUT de route.
+   */
+  it('un littéral fini par « / » désigne le début, à l’identique, d’une route plus longue', () => {
+    const servi = ['/api/v1/attachments/signed/:token/*', '/api/v1/users/:id/avatar'];
+    const relevés = (literal: string) => unmatchedEndpointLiterals([{ file: 'X.swift', line: 1, literal }], servi, '/api/v1');
+    expect(relevés('/attachments/signed/')).toEqual([]);
+    expect(relevés('/attachments/signed')).toHaveLength(1);
+    expect(relevés('/attachments/signee/')).toHaveLength(1);
+    expect(relevés('/users/inconnu/')).toHaveLength(1);
+    expect(relevés('/users/\\(id)/')).toEqual([]);
+  });
+
   it("mais un segment interpolé ne fabrique pas une route d'une AUTRE forme", () => {
     const sites: EndpointLiteralSite[] = [
       { file: 'X.swift', line: 1, literal: '/me/preferences/\\(a)/\\(b)' },

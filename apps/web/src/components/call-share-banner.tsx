@@ -116,6 +116,19 @@ export function CallVideoNoticePill({ notice, language }: { readonly notice: Web
 }
 
 /**
+ * « En attente » (E3, #18227, #18397 ; `CallHoldBadge` d'Android) : le système a repris le micro (appel
+ * GSM, alarme), l'appel se tait — c'est elle qui dit pourquoi on n'entend plus rien. Une capsule du verre
+ * partagé, maillon de la pile du haut, annoncée poliment (`role="status"`) ; le même mot qu'Android.
+ */
+export function CallHoldPill({ language }: { readonly language: InterfaceLanguage }) {
+  return (
+    <MeeshyGlass role="status" density="dense" className="flex min-h-11 max-w-full items-center rounded-full px-4 py-1.5 text-center text-body font-semibold text-on-media" data-call-hold="">
+      <span className="line-clamp-2">{translate(language, 'call.hold')}</span>
+    </MeeshyGlass>
+  );
+}
+
+/**
  * La loi des pastilles de service (E3 · E4), lue ici et nulle part ailleurs. L'image dans l'image (fenêtre
  * du navigateur ou de la coque) se lit au rendu : le relevé de qualité, qui seul allume l'avis, rend
  * l'écran à chaque mesure.
@@ -130,15 +143,19 @@ export const servicePresence = (call: ActiveCall, live: boolean): PresentBanners
  * chacune entre par le haut et repart vers le haut (`HeldSwap`, forme `top` ; un fondu seul sous Réduire les
  * animations), toujours montée à son rang pour se retenir le temps de repartir. Toutes deux se rangent au premier
  * toucher avec les autres bannières et reviennent au second (loi 11 ; R1.6, #17963, comme iOS #18364 et
- * Android #18376 ; « Vidéo réduite », comme iOS #18396). « En attente » ne
- * s'allume pas sur le web : son moteur n'expose aucun état d'attente (#18397).
+ * Android #18376 ; « Vidéo réduite », comme iOS #18396). « En attente » s'allume quand le système
+ * reprend le micro (#18397) et se range avec les commandes, comme « Vidéo réduite ».
  */
 export function CallServiceBanners({ call, capturing, hidden, language }: { readonly call: ActiveCall; readonly capturing: boolean; readonly hidden: boolean; readonly language: InterfaceLanguage }) {
-  const notice = pillsOf(call).videoNotice;
+  const pills = pillsOf(call);
+  const notice = pills.videoNotice;
   return (
     <>
       <HeldSwap value={capturing ? call : null} shape="top" className="flex w-full justify-center" data-call-stow="top" aria-hidden={hidden ? true : undefined} data-call-capture-slot="">
         {(held) => <CallCaptureAlerts members={held.members} notes={held.journalNotes ?? []} language={language} />}
+      </HeldSwap>
+      <HeldSwap value={pills.isHoldShown ? true : null} shape="top" className="flex w-full justify-center px-3" data-call-stow="top" aria-hidden={hidden ? true : undefined} data-call-hold-slot="">
+        {() => <CallHoldPill language={language} />}
       </HeldSwap>
       <HeldSwap value={notice === 'none' ? null : notice} shape="top" className="flex w-full justify-center px-3" data-call-stow="top" aria-hidden={hidden ? true : undefined} data-call-video-notice-slot="">
         {(held) => <CallVideoNoticePill notice={held} language={language} />}

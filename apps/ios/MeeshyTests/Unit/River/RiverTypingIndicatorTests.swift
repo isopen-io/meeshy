@@ -249,9 +249,9 @@ final class RiverTypingIndicatorTests: XCTestCase {
         let host = try normalizedSkin("RiverStreamHost.swift")
         let overlay = try Self.block(after: ".overlay(alignment: .bottom) {", in: host)
         XCTAssertTrue(
-            overlay.hasPrefix(" if !typingParticipants.isEmpty {"),
+            overlay.hasPrefix(" ZStack(alignment: .bottom) { if !typingParticipants.isEmpty {"),
             "le montage est GARDÉ sur un roster non vide, et cette garde est la PREMIÈRE chose " +
-            "que fait l'overlay. Corps lu : \(overlay)"
+            "que fait la pile de l'overlay (elle porte le mouvement). Corps lu : \(overlay)"
         )
     }
 
