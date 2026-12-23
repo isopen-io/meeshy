@@ -38,6 +38,8 @@ final class LocalTimeSharingSettingsViewModel: ObservableObject {
 struct LocalTimeSharingSettingsSection: View {
     let accentColor: String
     @StateObject private var viewModel = LocalTimeSharingSettingsViewModel()
+    /// La bascule refusée se dit sous son interrupteur (#25808, règle 4).
+    @State private var saveNote: AnchoredOutcomeNote?
 
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.md) {
@@ -63,12 +65,15 @@ struct LocalTimeSharingSettingsSection: View {
                         .accessibilityIdentifier("localTime.share.global")
                     }
                 }
+                InlineOutcomeNote(note: $saveNote)
+                    .padding(.horizontal, MeeshySpacing.lg)
+                    .padding(.bottom, saveNote == nil ? 0 : MeeshySpacing.md)
             }
         }
         .task { await viewModel.load() }
         .adaptiveOnChange(of: viewModel.notice) { _, new in
             guard let new else { return }
-            FeedbackToastManager.shared.showError(new)
+            saveNote = .failed(new)
             viewModel.notice = nil
         }
     }

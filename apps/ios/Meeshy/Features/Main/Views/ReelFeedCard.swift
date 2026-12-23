@@ -257,16 +257,8 @@ struct ReelFeedCard: View, Equatable {
         .accessibilityLabel(String(localized: "feed.reel.card.a11y", defaultValue: "Réel de \(displayAuthor)", bundle: .main))
         .onReceive(ReelFeedSoundIntent.shared.$audioTrackPresence) { soundTrackPresence = $0 }
         .publicationViewersSheet(isPresented: $showViewersSheet, post: post) { viewer in openViewer(viewer) }
-        .fullScreenCover(item: $reelCardFullscreenPlace) { item in
-            LocationPlaceMapScreen(
-                latitude: item.place.latitude,
-                longitude: item.place.longitude,
-                placeName: item.place.name,
-                address: item.place.address,
-                accentColor: accentHex,
-                senderName: displayAuthor
-            ).closesForConversationOpening(.place)
-        }
+        .modifier(PlaceZoomCover(item: $reelCardFullscreenPlace, accentColor: accentHex, senderName: displayAuthor))
+        .modifier(MediaZoomScope())
         .mediaSaveFlow(mediaSaveCoordinator)
     }
 
@@ -548,7 +540,7 @@ struct ReelFeedCard: View, Equatable {
                        hint: String(localized: "a11y.feed.post.save.hint", defaultValue: "Enregistre la publication dans vos favoris", bundle: .main),
                        participated: isBookmarked) { onBookmark(post.id) }
             // « Imager » en accès direct (#16676), dernière action de la rangée
-            // comme sur la carte d'un post : la même action que l'entrée du menu.
+            // comme sur la carte d'un post — son seul chemin : le ⋯ ne la redit pas (#21864).
             if let imagerAction {
                 Spacer()
                 ImagerWandButton(
@@ -608,7 +600,6 @@ struct ReelFeedCard: View, Equatable {
                 }
             }
             KernelKeepMenuButton(action: PostSaveAction.keepInKernelAction(for: post, coordinator: mediaSaveCoordinator))
-            ImagerMenuButton(action: PostSaveAction.imagerAction(for: post, coordinator: mediaSaveCoordinator))
             if PublicationViewersAccess.mayList(postType: post.type, isAuthor: isAuthor, viewerRole: AuthManager.shared.currentUser?.role) {
                 PublicationViewersMenuButton { showViewersSheet = true }
             }

@@ -40,6 +40,15 @@ enum class PhotoNotice(val good: Boolean) {
     Saved(true),
     SaveFailed(false),
     Shared(true),
+    ;
+
+    companion object {
+        /**
+         * L'avis « plus de place » ne porte AUCUN bouton : il met en avant le « Enregistrer » de la rangée, qui fait déjà
+         * ce geste — deux boutons visibles vers le même enregistrement se redisaient (iOS `PhotoNotice.highlightsSave`, #25750).
+         */
+        fun highlightsSave(notice: PhotoNotice?, showsSave: Boolean): Boolean = showsSave && notice == NoSpace
+    }
 }
 
 /**

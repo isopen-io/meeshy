@@ -82,14 +82,14 @@ final class ComposerRailPlateauOrderTests: XCTestCase {
         XCTAssertFalse(scene.contains("railsLayer"), "les rails du grand écran sont montés dans le calque de la scène")
     }
 
-    /// **Les boutons du repos ont UN gabarit** : 44 pt, verre, voile de 38 %,
+    /// **Les boutons du repos ont UN gabarit** : 44 pt, le disque de verre du kit,
     /// et des marges lues des jetons d'espacement — jamais d'un littéral.
     func test_lesBoutonsDuRepos_partagentUnGabarit() throws {
         XCTAssertEqual(ComposerSceneRoundGlyph.size, 44)
-        XCTAssertEqual(ComposerSceneRoundGlyph.veil, 0.38, accuracy: 0.0001)
         let repos = compact(AppSourceGuard.stripComments(try AppSourceGuard.unit(
             "Meeshy/Features/Composer/ComposerSceneOverlayChrome.swift")))
         XCTAssertTrue(repos.contains(".padding(.horizontal,MeeshySpacing.smPlus)"))
+        XCTAssertTrue(repos.contains("MeeshyGlassButtonFace(systemImage:symbol,size:.s44,tone:.deep,"))
         XCTAssertEqual(repos.components(separatedBy: "ComposerSceneRoundGlyph(symbol:").count - 1, 1,
                        "un seul site de dessin pour les boutons ronds")
     }

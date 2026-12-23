@@ -41,10 +41,7 @@ struct ComposerPendingTakeCover: View {
             guard ouverte, !Task.isCancelled else { return close() }
             UIAccessibility.post(notification: .announcement, argument: ComposerPendingTakeResume.announcement)
         }
-        .adaptiveOnChange(of: session.phase.isEditing) { avant, apres in
-            guard life.abandoned(wasEditing: avant, isEditing: apres) else { return }
-            close()
-        }
+        .adaptiveOnChange(of: session.discardPrompt.abandonedEdits) { _, _ in close() }
         .onDisappear {
             life.detach()
             session.disarm()

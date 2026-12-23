@@ -1,3 +1,4 @@
+import { followDucking } from './interruption-duck';
 import { mediaCoordinator, type MediaCoordinator } from './media-coordinator';
 
 /**
@@ -10,6 +11,9 @@ import { mediaCoordinator, type MediaCoordinator } from './media-coordinator';
  * donc stable d'un rendu à l'autre. Rien à défaire au démontage — un élément
  * retiré du document est mis en pause par le navigateur, et cette pause rend
  * l'exclusivité.
+ *
+ * Tant qu'il JOUE, il suit la baisse d'un appel qui sonne (#25901) ; en pause, il ne la suit plus, et rien ne le
+ * retient au coordinateur.
  */
 const coordinated = new WeakSet<HTMLMediaElement>();
 const nativeKeys = { next: 0 };
@@ -25,8 +29,16 @@ export function coordinateNativeMedia(element: HTMLMediaElement | null, coordina
   nativeKeys.next += 1;
   const key = `native#${nativeKeys.next}`;
   const take = over ? coordinator.claimOver : coordinator.claim;
-  const claim = (): void => take(key, () => element.pause(), () => void (element.isConnected ? element.play().catch(() => undefined) : undefined));
-  const release = (): void => coordinator.release(key);
+  let unduck: (() => void) | null = null;
+  const claim = (): void => {
+    take(key, () => element.pause(), () => void (element.isConnected ? element.play().catch(() => undefined) : undefined));
+    unduck ??= followDucking(element, coordinator);
+  };
+  const release = (): void => {
+    coordinator.release(key);
+    unduck?.();
+    unduck = null;
+  };
   element.addEventListener('play', claim);
   element.addEventListener('enterpictureinpicture', claim);
   element.addEventListener('pause', release);

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_waiting_reject_hint">Lehnt den neuen eingehenden Anruf ab; dein aktueller Anruf wird nicht unterbrochen</string>
+    <string name="call_waiting_answer_hint">Beendet deinen aktuellen Anruf und nimmt den neuen eingehenden Anruf an</string>
+</resources>

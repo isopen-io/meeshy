@@ -154,7 +154,7 @@ export function ReelsBackButton({
  * **LE MENU « … » DU RÉEL REGARDÉ** (#11156) — miroir `ReelMoreOptionsMenu`
  * (`ReelsPlayerView+ActionRail.swift`), monté par la barre haute au bord de
  * FIN : les MÊMES entrées que la carte du fil (`postMenuEntries`, via
- * `ModelPostMenu`) — Ouvrir, Copier, Partager, Enregistrer, puis Épingler ·
+ * `ModelPostMenu`) — Ouvrir, Copier, puis Épingler ·
  * Modifier · Supprimer pour l'auteur, Retirer (modération) · Signaler pour
  * les autres.
  */
@@ -169,7 +169,7 @@ export function ReelsMoreMenu({
   readonly onShare: (postId: string) => void;
   readonly onGesture: (postId: string, kind: PostToggleKind) => void;
 }) {
-  return <ModelPostMenu model={model} isDetail={false} tone="overlay" menu={menu} onShare={onShare} onGesture={onGesture} bookmarkInRail face={REELS_MENU_FACE} />;
+  return <ModelPostMenu model={model} isDetail={false} tone="overlay" menu={menu} onShare={onShare} onGesture={onGesture} shareInRail bookmarkInRail imagerInRail face={REELS_MENU_FACE} />;
 }
 
 /** Le « ⋯ » de la barre a le disque de son voisin « Retour » (#21863, `ReelFeedCard.swift:297`) : même cible, même verre. */

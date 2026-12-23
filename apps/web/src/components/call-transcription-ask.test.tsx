@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import type { CallPlaque } from '@/lib/calls/call-plaque';
-import { askTranscription, callTranscriptionAskStore } from '@/lib/calls/call-transcription-ask';
+import { askTranscription, callTranscriptionAskStore } from '@/lib/calls/call-control-state';
 import { TRANSCRIPTION_PERMISSION_PLAQUE_ID } from '@/lib/calls/call-transcription-permission';
 import { loadCallControlsCatalog, translateCallControls } from '@/lib/i18n-call-controls-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';

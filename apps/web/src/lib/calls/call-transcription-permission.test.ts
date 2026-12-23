@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { browserTranscriptionConsent, transcriptionConsentKey, transcriptionPermissionRoute, type TranscriptionPermission, type TranscriptionPermissionRoute } from './call-transcription-permission';
+import { browserTranscriptionConsent, retainedTranscriptionConsent, transcriptionConsentKey, withdrawTranscriptionConsent, transcriptionPermissionRoute, type TranscriptionPermission, type TranscriptionPermissionRoute } from './call-transcription-permission';
 
 /** `TranscriptionPermissionRoute` d'iOS (#24364), une ligne par route. */
 const route = (permission: TranscriptionPermission, localPanelOpen: boolean, supported = true): TranscriptionPermissionRoute => transcriptionPermissionRoute({ permission, localPanelOpen, supported });
@@ -71,5 +71,40 @@ describe('l’accord de transcrire ma voix, retenu par l’utilisateur (D-270)',
   test('sans stockage : jamais accordée d’avance', async () => {
     const consent = browserTranscriptionConsent({ storage: null, scope: 'u1' });
     expect(consent.read()).toBe('notDetermined');
+  });
+});
+
+describe('retirer l’accord de transcrire ma voix depuis les réglages (#25709, D-270)', () => {
+  const memory = () => {
+    const map = new Map<string, string>();
+    return { map, storage: { getItem: (key: string) => map.get(key) ?? null, setItem: (key: string, value: string) => void map.set(key, value), removeItem: (key: string) => void map.delete(key) } };
+  };
+
+  test('accord donné, retiré : la plaque se repose, seul l’autre lit', async () => {
+    const { storage } = memory();
+    await browserTranscriptionConsent({ storage, scope: 'u1' }).request();
+    expect(retainedTranscriptionConsent({ storage, scope: 'u1' })).toBe(true);
+    withdrawTranscriptionConsent({ storage, scope: 'u1' });
+    expect(retainedTranscriptionConsent({ storage, scope: 'u1' })).toBe(false);
+    const next = browserTranscriptionConsent({ storage, scope: 'u1' });
+    expect(next.read()).toBe('notDetermined');
+    expect(transcriptionPermissionRoute({ permission: next.read(), localPanelOpen: false, supported: true })).toBe('askInPlaque');
+  });
+
+  test('l’accord d’un autre compte de l’appareil reste en place', async () => {
+    const { storage } = memory();
+    await browserTranscriptionConsent({ storage, scope: 'u1' }).request();
+    await browserTranscriptionConsent({ storage, scope: 'u2' }).request();
+    withdrawTranscriptionConsent({ storage, scope: 'u1' });
+    expect(retainedTranscriptionConsent({ storage, scope: 'u2' })).toBe(true);
+  });
+
+  test('sans accord, ou stockage absent ou qui refuse : rien n’est retenu et rien ne casse', () => {
+    expect(retainedTranscriptionConsent({ storage: memory().storage, scope: 'u1' })).toBe(false);
+    expect(retainedTranscriptionConsent({ storage: null, scope: 'u1' })).toBe(false);
+    const refusing = { getItem: () => { throw new Error('x'); }, setItem: () => undefined, removeItem: () => { throw new Error('x'); } };
+    expect(retainedTranscriptionConsent({ storage: refusing, scope: 'u1' })).toBe(false);
+    expect(() => withdrawTranscriptionConsent({ storage: refusing, scope: 'u1' })).not.toThrow();
+    expect(() => withdrawTranscriptionConsent({ storage: null, scope: 'u1' })).not.toThrow();
   });
 });

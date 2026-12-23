@@ -139,9 +139,10 @@ struct UnifiedMapStageView: View {
                     zoneContent
                         .frame(width: CGFloat(UnifiedMapLayout.zonePanelWidth))
                         .background(.regularMaterial)
-                        .transition(.move(edge: .trailing))
+                        .meeshyTransition(.move(edge: .trailing))
                 }
             }
+            .meeshyMotion(.travel, value: model.zone != nil)
             .adaptiveOnChange(of: Double(proxy.size.height), initial: true) { _, height in mapHeight = height }
             .adaptiveOnChange(of: Double(proxy.size.width), initial: true) { _, width in
                 zonePlacement = UnifiedMapLayout.zonePlacement(width: width)
@@ -204,7 +205,7 @@ struct UnifiedMapStageView: View {
                              zonePins: model.zonePins,
                              style: model.style, focus: camera.focus, onViewport: { viewport.publish($0) },
                              onFrameSettled: { frameSettled($0) }, onTouch: { touched($0) },
-                             onMotion: { motion.publish($0) })
+                             onMotion: { motion.publish($0) }, holdsTouches: opening.sharedPlace != nil)
             UnifiedMapKnownPins(holder: viewport, live: SharedLocationsLiveHolder.live(),
                                 people: UnifiedMapConfiguredPeople.live, opacity: mounted.peopleOpacity)
             if let place = opening.sharedPlace {
@@ -380,7 +381,7 @@ struct UnifiedMapStageView: View {
             onSettings: { actions.sheet = .settings },
             onFold: { foldCardRow() },
             onEnableLocation: { enableLocation() },
-            onGhost: { toggleGhost() },
+            onGhost: { await ghost.toggle() },
             onNewConversation: actions.leaving({ NotificationCenter.default.post(name: .meeshyOpenNewConversation, object: nil) }),
             onNewStory: actions.leaving({ NotificationCenter.default.post(name: .openStoryComposer, object: nil) }))
     }
@@ -506,7 +507,7 @@ struct UnifiedMapStageView: View {
             UnifiedMapKnownCard(
                 pin: pin, face: faces[userId] ?? UnifiedMapPersonFace(name: pin.name, avatarURL: pin.avatarURL),
                 canWithdraw: actions.hasSentMine(to: userId),
-                onAsk: { Task { await LocationAskGestures.ask(userId) } },
+                onAsk: { await LocationAskGestures.askedNote(userId) },
                 onWrite: reach.onWrite.map { write in { actions.sheet = nil; write() } },
                 onCall: reach.onCall.map { call in { actions.sheet = nil; call() } },
                 onWithdraw: { actions.sheet = nil; Task { await LocationAskGestures.withdraw(userId) } },
@@ -557,15 +558,6 @@ struct UnifiedMapStageView: View {
             return
         }
         camera.located(me, bottomClearance: selfCardClearance, reduceMotion: reducesMotion, springs: springs)
-    }
-
-    /// Le fantôme, comme dans mon profil : le geste se voit tout de suite, et se défait si la passerelle refuse.
-    private func toggleGhost() {
-        Task {
-            let accepted = await ghost.toggle()
-            guard !accepted else { return }
-            FeedbackToastManager.shared.showError(ProfileActionsCopy.ghostFailed)
-        }
     }
 
     /// « Activer ma position » : l'accès refusé ne se rend que dans les réglages du système ; sinon, la demande.

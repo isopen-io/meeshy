@@ -109,12 +109,11 @@ extension PostDetailView {
                 return CGFloat(w) / CGFloat(h)
             }()
             FeedMediaImage(media: media, contentMode: .fit)
-            .aspectRatio(aspectRatio, contentMode: .fit)
-            .frame(maxWidth: .infinity, maxHeight: 400)
+            .aspectRatio(aspectRatio, contentMode: .fit).frame(maxWidth: .infinity, maxHeight: 400)
             .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
             .modifier(OpensCard { openMediaFullscreen(media) })
-            .accessibilityElement(children: .ignore)
-            .accessibilityAddTraits(.isButton)
+            .modifier(MediaZoomSource(id: MediaZoomLaw.id(.detail, media.id), cornerRadius: MeeshyRadius.smPlus))
+            .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
             .accessibilityLabel(String(localized: "a11y.post.media.image", defaultValue: "Image partagée", bundle: .main))
             .accessibilityHint(String(localized: "a11y.post.media.open.hint", defaultValue: "Ouvrir en plein écran", bundle: .main))
             .accessibilityAction { openMediaFullscreen(media) }
@@ -149,7 +148,7 @@ extension PostDetailView {
                 ) { external, onPlay in
                     AudioPlayerView(
                         attachment: audioAttachment,
-                        context: .feedPost,
+                        context: .feedPost, showsProgressText: false,
                         accentColor: media.thumbnailColor,
                         transcription: media.transcription,
                         translatedAudios: media.translatedAudios,
@@ -178,6 +177,7 @@ extension PostDetailView {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
+            .modifier(MediaZoomSource(id: MediaZoomLaw.id(.audio, audioAttachment.id), cornerRadius: MeeshyRadius.smPlus))
         case .document:
             HStack(spacing: MeeshySpacing.mdPlus) {
                 ZStack {
@@ -286,6 +286,7 @@ extension PostDetailView {
         }
         .contentShape(Rectangle())
         .modifier(OpensCard { openMediaFullscreen(media) })
+        .modifier(MediaZoomSource(id: MediaZoomLaw.id(.detail, media.id), cornerRadius: MeeshyRadius.xs))
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(media.type == .video
@@ -341,5 +342,6 @@ private struct DetailVideoMediaCell: View {
         .frame(maxWidth: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
         .modifier(ElasticPress())
+        .modifier(MediaZoomSource(id: MediaZoomLaw.id(.detail, media.id), cornerRadius: MeeshyRadius.smPlus))
     }
 }

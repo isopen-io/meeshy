@@ -320,11 +320,11 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     write(null);
   };
 
-  /** Un autre appareil du compte a décroché (#25701, iOS `yieldsToAnotherDevice`) : repos EN SILENCE pour le serveur, jointures en vol comprises. */
+  /** Un autre appareil du compte a décroché (#25701, iOS `yieldsToAnotherDevice`) : fin EN SILENCE pour le serveur — ni départ ni `call:analytics` (iOS `reportsAnalytics: false`), jointures en vol comprises ; la PERSONNE voit le panneau « Appel terminé » (#25744). */
   const yieldToOtherDevice = (callId: string): void => {
     joinFlights.renounce(callId);
     generation += 1;
-    resetToIdle();
+    finish('remote', null, null, false);
   };
 
   /**
@@ -349,12 +349,12 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
    * `call:leave` en groupe) n'est pas écrasée — `abandon` ne rend `true` qu'avec une
    * jointure COURANTE.
    */
-  const finish = (reason: CallEndReason, detail: string | null = null, durationSec: number | null = null): void => {
+  const finish = (reason: CallEndReason, detail: string | null = null, durationSec: number | null = null, reported = true): void => {
     const call = read();
     if (call === null || call.phase.kind === 'ended') return;
     joinFlights.abandon(CLIENT_EVENTS.CALL_END);
     const retry = session.retry;
-    if (call.callId !== null) deps.reports.final(session.telemetry, { callId: call.callId, now: deps.now(), isVideo: call.media === 'video', endReason: reason, platform: deps.platform() }, (payload) => emit(CLIENT_EVENTS.CALL_ANALYTICS, payload));
+    if (reported && call.callId !== null) deps.reports.final(session.telemetry, { callId: call.callId, now: deps.now(), isVideo: call.media === 'video', endReason: reason, platform: deps.platform() }, (payload) => emit(CLIENT_EVENTS.CALL_ANALYTICS, payload));
     stopTimers();
     teardownMedia();
     deps.tones.stop();

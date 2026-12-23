@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_control_more_caption">المزيد</string>
+    <string name="call_control_expanded">موسّع</string>
+    <string name="call_control_collapsed">مطوي</string>
+    <string name="call_control_output_hint">يحدد مكان تشغيل صوت المكالمة</string>
+    <string name="call_control_video_paused">الفيديو متوقف (اتصال ضعيف)</string>
+    <string name="call_control_video_paused_caption">متوقف</string>
+    <string name="call_control_video_paused_hint">انقر لإيقاف الكاميرا. يستأنف الفيديو تلقائيًا إذا تحسّن الاتصال.</string>
+    <string name="call_panel_close">إغلاق</string>
+</resources>

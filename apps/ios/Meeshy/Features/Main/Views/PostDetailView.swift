@@ -17,7 +17,7 @@ struct PostDetailView: View {
     /// du parent puis défile jusqu'à ce fil (la réponse y apparaît).
     var targetParentCommentId: String?
 
-    @State var showsReactionPalette = false
+    @State var reactionPalette = ReactionPaletteState()
     @Environment(\.accessibilityReduceMotion) var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) var forcedReduceMotion
     var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
@@ -370,7 +370,7 @@ struct PostDetailView: View {
     }
 
     var body: some View {
-        detailPresentations(heartLiveSync(detailScreen))
+        detailPresentations(heartLiveSync(detailScreen)).modifier(MediaZoomScope())
     }
 
     private var detailScreen: some View {

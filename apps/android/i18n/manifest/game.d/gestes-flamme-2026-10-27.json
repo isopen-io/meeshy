@@ -16,12 +16,12 @@
         },
         {
           "catalog": "app",
-          "iosKey": "game.flame_panel.freezes",
+          "iosKey": "game.flame_panel.freeze_full",
           "status": "adopted"
         },
         {
           "catalog": "app",
-          "iosKey": "game.flame_panel.freeze_buy",
+          "iosKey": "game.flame_panel.freeze_take",
           "status": "adopted"
         },
         {
@@ -31,7 +31,7 @@
         },
         {
           "catalog": "app",
-          "iosKey": "game.flame_panel.relight",
+          "iosKey": "game.flame_panel.relight_go",
           "status": "adopted"
         },
         {

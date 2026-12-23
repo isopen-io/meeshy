@@ -18,6 +18,8 @@ struct BloodLocationSheet: View {
 
     @Environment(\.locale) private var locale
     @State private var confirmsStop = false
+    /// « Ne plus recevoir » refusé : dit sous son bouton (#25808, règle 4).
+    @State private var stopNote: AnchoredOutcomeNote?
 
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.lg) {
@@ -43,12 +45,13 @@ struct BloodLocationSheet: View {
             if model.canStopReceiving {
                 stopReceiving
             }
+            InlineOutcomeNote(note: $stopNote)
         }
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.bottom, MeeshySpacing.xl)
         .adaptiveOnChange(of: model.notice) { _, new in
             guard let new else { return }
-            FeedbackToastManager.shared.showError(new)
+            stopNote = .failed(new)
             model.notice = nil
         }
     }
@@ -308,6 +311,19 @@ struct BloodBatteryRow: View {
     }
 
     var body: some View {
+        readingLine
+            .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg), tone: .theme)
+            .task(id: viewModel.userId) {
+                state = nil
+                for await next in BatteryLiveState.stream(of: viewModel.userId).values {
+                    state = next
+                }
+            }
+            .modifier(PhoneUnreachableLastingReader(userId: viewModel.userId, lasting: $unreachableLasting))
+            .accessibilityIdentifier("bloodLocation.battery")
+    }
+
+    private var readingLine: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             let line = BloodBatteryLine.resolve(state, now: context.date)
             HStack(spacing: 0) {
@@ -322,20 +338,6 @@ struct BloodBatteryRow: View {
                 }
             }
         }
-        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg), tone: .theme)
-        .task(id: viewModel.userId) {
-            state = nil
-            for await next in BatteryLiveState.stream(of: viewModel.userId).values {
-                state = next
-            }
-        }
-        .adaptiveOnChange(of: viewModel.notice) { _, new in
-            guard let new else { return }
-            FeedbackToastManager.shared.showError(new)
-            viewModel.notice = nil
-        }
-        .modifier(PhoneUnreachableLastingReader(userId: viewModel.userId, lasting: $unreachableLasting))
-        .accessibilityIdentifier("bloodLocation.battery")
     }
 
     private var pullButton: some View {
@@ -343,7 +345,7 @@ struct BloodBatteryRow: View {
         return MeeshyButton(requested ? BloodLocationCopy.batteryPulled : BatteryAskWording.action,
                             systemImage: requested ? "checkmark" : "battery.100.bolt", kind: .glass, size: .s44,
                             tint: tint, isPending: viewModel.askState == .sending,
-                            action: { Task { await viewModel.askCharge() } })
+                            action: { Task { if let outcome = await viewModel.askCharge() { GestureOutcomePill.show(outcome) } } })
             .disabled(viewModel.askState != .idle)
             .accessibilityHint(BatteryAskWording.hint(name: displayName))
             .accessibilityIdentifier("battery.ask")

@@ -1,4 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="call_status_connected">Collegati</string>
+    <string name="call_status_reconnecting">Riconnessione in corso (%1$d)…</string>
+    <string name="call_pill_ongoing">Chiamata in corso con %1$s</string>
+    <string name="call_pill_reopen">Torna alla chiamata</string>
+    <string name="call_history_outgoing">Chiamata in uscita</string>
+    <string name="call_quality_excellent">Connessione eccellente</string>
+    <string name="call_quality_fair">Connessione discreta</string>
+    <string name="call_quality_poor">Connessione scarsa</string>
+    <string name="call_waiting_reject_a11y">Rifiuta la chiamata di %1$s</string>
+    <string name="call_waiting_answer_a11y">Termina la chiamata in corso e rispondi a %1$s</string>
+    <string name="call_peer_quality_degraded">La connessione di %1$s è instabile</string>
+    <string name="call_peer_muted">Il microfono di %1$s è spento</string>
+    <string name="call_peer_camera_off">La fotocamera di %1$s è spenta</string>
 </resources>

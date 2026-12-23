@@ -180,6 +180,7 @@ struct ComposerMediaAdjustPanel: View {
     var only: AdjustmentKind?
 
     @State private var comparing = false
+    @MeeshyReduceMotion private var reduceMotion
     @State private var chosen: AdjustmentKind?
 
     /// **Les curseurs qu'un média offre** — ceux qu'il PEINT (#9169) : une
@@ -349,7 +350,7 @@ struct ComposerMediaAdjustPanel: View {
             }
             .adaptiveOnChange(of: actif) { _, nouveau in
                 guard let nouveau else { return }
-                withAnimation(.easeOut(duration: 0.2)) { defilement.scrollTo(nouveau, anchor: .center) }
+                meeshyWithDisplacement(.rise, reduceMotion: reduceMotion) { defilement.scrollTo(nouveau, anchor: .center) }
             }
         }
     }

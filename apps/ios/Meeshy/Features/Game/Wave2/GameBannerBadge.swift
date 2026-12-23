@@ -100,7 +100,7 @@ struct GameBannerBadge: View {
                     .transition(.opacity)
             }
         }
-        .animation(.easeOut(duration: 0.2), value: model)
+        .meeshyMotion(.rise, value: model)
         .task(id: userId) {
             guard !prefs.prefs.hidden else { return }
             if model?.userId != userId {

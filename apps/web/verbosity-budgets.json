@@ -120,6 +120,26 @@
       "total": 253,
       "firstScreen": 79
     },
+    "chats-global-search": {
+      "total": 9,
+      "firstScreen": 9
+    },
+    "chats-global-search-communities": {
+      "total": 10,
+      "firstScreen": 10
+    },
+    "chats-global-search-messages": {
+      "total": 21,
+      "firstScreen": 21
+    },
+    "chats-global-search-people": {
+      "total": 12,
+      "firstScreen": 12
+    },
+    "chats-global-search-posts": {
+      "total": 35,
+      "firstScreen": 35
+    },
     "child-safety": {
       "total": 727,
       "firstScreen": 135
@@ -361,8 +381,8 @@
       "firstScreen": 79
     },
     "signup": {
-      "total": 30,
-      "firstScreen": 30
+      "total": 32,
+      "firstScreen": 32
     },
     "stories": {
       "total": 20,
@@ -433,6 +453,18 @@
     "stories-new": "hors périmètre de l’épure : studio de publication (planche du composer)"
   },
   "releves": {
+    "signup": {
+      "de": {
+        "total": 30,
+        "firstScreen": 30
+      },
+      "a": {
+        "total": 32,
+        "firstScreen": 32
+      },
+      "motif": "Le lien vers l'autre porte se lit en entier : « J'ai déjà un compte » devient « Je me connecte à mon compte » (+2 mots, #25911, mêmes mots sur iOS et Android) : l'action qu'il déclenche est dite, pas un retour du bavardage ; le plafond d'avant l'épure (61) n'est pas approché.",
+      "issue": 25911
+    },
     "communities": {
       "de": {
         "total": 21,

@@ -143,6 +143,7 @@ extension FeedPostCard {
         .clipped()
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
         .modifier(OpensCard { openFullscreen(media) })
+        .modifier(MediaZoomSource(id: MediaZoomLaw.id(.post, media.id), cornerRadius: MeeshyRadius.smPlus))
         .accessibilityAction(named: Text(String(localized: "a11y.post.media.open.hint", bundle: .main))) { openFullscreen(media) }
     }
 
@@ -168,7 +169,7 @@ extension FeedPostCard {
             ) { external, onPlay in
                 AudioPlayerView(
                     attachment: attachment,
-                    context: .feedPost,
+                    context: .feedPost, showsProgressText: false,
                     accentColor: media.thumbnailColor,
                     transcription: media.transcription,
                     translatedAudios: media.translatedAudios,
@@ -195,6 +196,7 @@ extension FeedPostCard {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
+        .modifier(MediaZoomSource(id: MediaZoomLaw.id(.audio, attachment.id), cornerRadius: MeeshyRadius.smPlus))
     }
 
     func documentMediaView(_ media: FeedMedia) -> some View {
@@ -292,6 +294,7 @@ private struct FeedVideoMediaCell: View {
         .fittedMediaHeight(mediaWidth: media.width, mediaHeight: media.height)
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
         .modifier(ElasticPress())
+        .modifier(MediaZoomSource(id: MediaZoomLaw.id(.post, media.id), cornerRadius: MeeshyRadius.smPlus))
     }
 }
 

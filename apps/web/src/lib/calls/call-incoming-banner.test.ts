@@ -55,7 +55,18 @@ describe('ce que fait le lâcher de la poignée', () => {
 
 describe('la forme réduite d’un appel décroché depuis la bannière', () => {
   test('audio ⇒ bandeau, vidéo ⇒ vignette', () => {
-    expect(bannerAnswerLanding(false)).toBe('pill');
-    expect(bannerAnswerLanding(true)).toBe('bubble');
+    expect(bannerAnswerLanding({ isVideo: false, screenCovered: false })).toBe('pill');
+    expect(bannerAnswerLanding({ isVideo: true, screenCovered: false })).toBe('bubble');
+  });
+
+  /**
+   * #25914 — une modale (la recherche globale) couvre l'écran : bandeau et vignette se peindraient SOUS elle, et
+   * l'appel décroché serait vivant sans rien qui le montre. iOS pose alors son point de retour au-dessus de la
+   * couverture (`CallReturnPoint.showsBubble`, `isMainScreenCovered`) ; le web n'a au-dessus d'une modale que
+   * l'écran d'appel lui-même.
+   */
+  test('écran couvert par une modale ⇒ l’appel décroché reste en plein écran, audio comme vidéo', () => {
+    expect(bannerAnswerLanding({ isVideo: false, screenCovered: true })).toBe('full');
+    expect(bannerAnswerLanding({ isVideo: true, screenCovered: true })).toBe('full');
   });
 });

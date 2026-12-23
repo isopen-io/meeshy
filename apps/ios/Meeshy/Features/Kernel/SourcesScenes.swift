@@ -112,12 +112,12 @@ struct SceneSourceView: View {
     }
 
     private var kindPicker: some View {
-        Picker("", selection: $pickedKind) {
-            Text(String(localized: "sources.scenes.stories", defaultValue: "Stories")).tag(KernelService.SceneKind.story)
-            Text(String(localized: "sources.scenes.reels", defaultValue: "Réels")).tag(KernelService.SceneKind.reel)
-            Text(String(localized: "sources.scenes.posts", defaultValue: "Publications")).tag(KernelService.SceneKind.post)
-        }
-        .pickerStyle(.segmented).padding(.horizontal)
+        MeeshySegmented(String(localized: "sources.scenes", defaultValue: "Scènes"), selection: $pickedKind, options: [
+            MeeshySegmentedOption(id: KernelService.SceneKind.story, title: String(localized: "sources.scenes.stories", defaultValue: "Stories")),
+            MeeshySegmentedOption(id: KernelService.SceneKind.reel, title: String(localized: "sources.scenes.reels", defaultValue: "Réels")),
+            MeeshySegmentedOption(id: KernelService.SceneKind.post, title: String(localized: "sources.scenes.posts", defaultValue: "Publications")),
+        ], tone: .theme)
+        .padding(.horizontal)
     }
 
     private var grid: some View {
@@ -196,7 +196,11 @@ struct SceneSourceView: View {
             SceneTile(media: media, aspect: aspect, label: label,
                       number: SourcesTileTap.number(of: key, attached: attached), tint: tint,
                       showsDate: layout == .grid)
-                .overlay { if join.isDownloading(media.id) { SourcesJoinProgress(fraction: join.fraction) } }
+                .overlay {
+                    if let state = join.transferState(of: media.id) {
+                        SourcesJoinControl(state: state) { Task { await touch(media, key: key) } }
+                    }
+                }
         }
         .buttonStyle(.plain)
         .modifier(ElasticPress(isEnabled: tap != .busy))
@@ -287,9 +291,9 @@ struct SceneTile: View {
             }
             .overlay(alignment: .topLeading) {
                 if showsDate {
-                    Text(media.origin.createdAt.formatted(.dateTime.day().month(.abbreviated)))
-                        .font(.caption2.weight(.semibold)).padding(MeeshySpacing.xs)
-                        .background(.ultraThinMaterial, in: Capsule()).padding(MeeshySpacing.xs)
+                    MeeshyBadge(.label(media.origin.createdAt.formatted(.dateTime.day().month(.abbreviated))),
+                                surface: .glass, size: .s18)
+                        .padding(MeeshySpacing.xs)
                 }
             }
             .overlay { ComposerSelectionCircle(number: number, tint: tint ?? MeeshyColors.brandPrimary) }

@@ -480,6 +480,12 @@ jobs:
           # d'identité, donc une session laissée posée est un état permanent.
           node scripts/check-test-singleton-restoration.mjs --self-test
           node scripts/check-test-singleton-restoration.mjs
+          # #25833 — le QUATRIÈME volet : l'horloge simulée de bun fige
+          # `Date.now`, `performance.now` et le délai des témoins. Laissée
+          # posée, elle arrête le run au premier témoin qui attend une
+          # minuterie. Chaque `useFakeTimers()` est couvert par un crochet de
+          # sortie ou un `finally`, et `bunfig.toml` précharge le filet.
+          node scripts/check-test-fake-clock-restoration.mjs
           # #5606 — les actifs DÉRIVÉS de l'icône iOS (icônes PWA, splashs des
           # deux coques) sont commités : sans ce contrôle, une icône iOS
           # retouchée laisserait `public/` et les coques périmés EN SILENCE.
@@ -1095,6 +1101,16 @@ jobs:
         run: |
           cd apps/web
           node scripts/check-floating-clearance.mjs
+
+      # #25904 — la recherche générale couvre le bandeau du joueur, comme le
+      # fullScreenCover d'iOS : au centre de la bannière et de l'écran le doigt
+      # atteint la recherche, le clavier n'atteint pas le bandeau, son en-tête
+      # se pose sous l'encoche nue, et la bannière revient à la fermeture.
+      - name: Gate recherche générale par-dessus le bandeau du haut
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
+        run: |
+          cd apps/web
+          node scripts/check-search-cover.mjs
 
       # #6456 — le disque du Flux bascule Flux ↔ conversations sans saut (nom,
       # adresse et marque suivent la destination), son appui long (souris,

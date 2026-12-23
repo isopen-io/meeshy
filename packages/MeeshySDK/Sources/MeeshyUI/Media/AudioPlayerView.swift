@@ -28,6 +28,11 @@ public struct AudioPlayerView: View {
     /// L'app le décide (un talkie le demande).
     public var animatesWaveWithLevel: Bool = false
 
+    /// #25948 — `false` : ni pourcentage, ni minuteur ; l'anneau et l'onde
+    /// suffisent à dire l'avancement. L'app le décide (hors conversation,
+    /// commentaire et plein écran).
+    public var showsProgressText: Bool = true
+
     public var accentColor: String = MeeshyColors.brandPrimaryHex
     public var transcription: MessageTranscription? = nil
     public var translatedAudios: [MessageTranslatedAudio] = []
@@ -171,6 +176,8 @@ public struct AudioPlayerView: View {
     /// `seekToTime` est muet sans moteur chargé : le toucher lance la lecture
     /// et la position s'applique quand la lecture part.
     @State private var pendingSegmentStart: Double?
+    /// La vitesse réglée avant que le moteur partagé ne joue ce vocal (#25943).
+    @State internal var pendingSpeed: PlaybackSpeed?
     /// Tenue CARTE seule : la transcription longue est-elle dépliée ? Le
     /// chevron la bascule sur place, la bulle ayant la place de s'étendre.
     /// Internal — read by `body` (`.animation(value:)`) here AND by
@@ -241,6 +248,7 @@ public struct AudioPlayerView: View {
         progressOnly: Bool = false,
         framed: Bool = true,
         animatesWaveWithLevel: Bool = false,
+        showsProgressText: Bool = true,
         accentColor: String = MeeshyColors.brandPrimaryHex, transcription: MessageTranscription? = nil,
         translatedAudios: [MessageTranslatedAudio] = [],
         initialTranscriptionLanguage: String? = nil,
@@ -262,6 +270,7 @@ public struct AudioPlayerView: View {
         self.progressOnly = progressOnly
         self.framed = framed
         self.animatesWaveWithLevel = animatesWaveWithLevel
+        self.showsProgressText = showsProgressText
         self.accentColor = accentColor
         self.transcription = transcription; self.translatedAudios = translatedAudios
         self.initialTranscriptionLanguage = initialTranscriptionLanguage
@@ -417,6 +426,10 @@ public struct AudioPlayerView: View {
         guard playing else { return }
         loadWaveformSamples()
         player.meteringEnabled = animatesWaveWithLevel
+        if let speed = pendingSpeed, usesExternalPlayer {
+            pendingSpeed = nil
+            player.setSpeed(speed)
+        }
         if let start = pendingSegmentStart {
             pendingSegmentStart = nil
             player.seekToTime(start)
@@ -490,17 +503,20 @@ public struct AudioPlayerView: View {
             HStack(alignment: .center, spacing: context.isCompact ? 8 : 10) {
                 playButton
                 waveformProgress
-                if kindPresentation.ornaments.showsRemainingClock {
-                    AudioRemainingClock(total: estimatedDuration, elapsed: displayedProgress.elapsed,
+                if showsProgressText, kindPresentation.ornaments.showsRemainingClock {
+                    AudioRemainingClock(total: estimatedDuration, elapsed: displayedProgress.counterElapsed,
                                         isCompact: context.isCompact, isDark: isDark)
                         .equatable()
                 }
                 if chromePlan.showsSpeedChip(forcesSpeed: kindPresentation.forcesSpeed) {
                     speedChip
                 }
-                if chromePlan.showsOnlyProgress, !kindPresentation.ornaments.showsRemainingClock {
+                if showsProgressText, chromePlan.showsOnlyProgress, !kindPresentation.ornaments.showsRemainingClock {
                     AudioWaveformTotalDuration(total: estimatedDuration, isCompact: context.isCompact, isDark: isDark)
                         .equatable()
+                }
+                if !showsProgressText, kindPresentation.track != .progressCapsule, let onFullscreen {
+                    AudioExpandButton(isDark: isDark, action: onFullscreen)
                 }
                 contextActions
             }
@@ -548,7 +564,7 @@ public struct AudioPlayerView: View {
 
     // MARK: - Play Button
     /// La commande du kit (K02 + K09, `AudioPlayerPlayControl`, #18421) : le
-    /// bouton, l'anneau d'avancement autour de lui et son pourcentage à midi
+    /// bouton, l'anneau d'avancement autour de lui et son pourcentage à six heures
     /// (#21526). L'ancre de l'aperçu d'appui long reste le cadre du disque seul
     /// (#11339) : l'anneau et le pourcentage en débordent sans l'agrandir.
     private var playButton: some View {
@@ -562,7 +578,7 @@ public struct AudioPlayerView: View {
             fileSize: attachment.fileSize,
             playbackFraction: displayedProgress.fraction,
             isLive: displayedProgress.isLive,
-            percent: AudioWaveformChipLaw.ringPercent(fraction: displayedProgress.fraction, total: estimatedDuration),
+            percent: ringPercent,
             showsPlaybackRing: kindPresentation.ornaments.showsPlaybackRing,
             anchorAttachmentId: attachment.id,
             onPlay: { handlePlayTap() },
@@ -570,8 +586,15 @@ public struct AudioPlayerView: View {
                 { download() }
             },
             onOpenFullscreen: openFullscreen,
-            belowClearance: belowClearance
+            belowClearance: belowClearance,
+            adjustment: player.playbackAdjustment(for: attachment.id, onSpeed: changeSpeed)
         )
+    }
+
+    /// Le pourcentage de l'anneau, tu là où l'anneau suffit (`showsProgressText`).
+    private var ringPercent: Int? {
+        guard showsProgressText else { return nil }
+        return AudioWaveformChipLaw.ringPercent(fraction: displayedProgress.fraction, total: estimatedDuration)
     }
 
     /// La porte visible vers le plein écran (#21831) : le pourcentage quand il s'écrit, sinon le titre d'un fichier
@@ -579,8 +602,7 @@ public struct AudioPlayerView: View {
     private var fullscreenDoor: AudioFullscreenDoor {
         let written = AudioProgressRingRecipe.writtenPercent(
             availability: availability, isLoading: player.isLoading, isLive: displayedProgress.isLive,
-            percent: AudioWaveformChipLaw.ringPercent(fraction: displayedProgress.fraction, total: estimatedDuration),
-            showsPlaybackRing: kindPresentation.ornaments.showsPlaybackRing)
+            percent: ringPercent, showsPlaybackRing: kindPresentation.ornaments.showsPlaybackRing)
         return AudioProgressRingRecipe.fullscreenDoor(
             titleCanOpen: kindPresentation.ornaments.titleOpensFullscreen, percentIsWritten: written != nil,
             hasFullscreen: onFullscreen != nil, inFullscreen: false)
@@ -705,8 +727,9 @@ public struct AudioPlayerView: View {
         return AudioWaveformTrack(
             track: track,
             heights: waveformHeights,
-            fraction: shown.fraction,
-            playedColor: accent.opacity(AudioProgressRingRecipe.tintOpacity(isLive: shown.isLive)),
+            fraction: shown.isLive ? shown.fraction : 0,
+            heardFraction: max(restingProgress, shown.fraction),
+            playedColor: accent,
             isDark: isDark,
             isRightToLeft: isRightToLeft,
             spectrum: spectrumInput
@@ -745,7 +768,7 @@ public struct AudioPlayerView: View {
         // le conteneur de swipe de la bulle désengage reply/forward tant que le
         // doigt manipule la waveform.
         .preference(key: MediaScrubbingPreferenceKey.self, value: isUserScrubbing)
-        .overlay(alignment: .center) { if kindPresentation.ornaments.showsCenterCounter { waveformCounter } }
+        .overlay(alignment: .center) { if showsProgressText, kindPresentation.ornaments.showsCenterCounter { waveformCounter } }
         .environment(\.layoutDirection, track == .progressCapsule ? .leftToRight : layoutDirection)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(String(localized: "media.audio.position", defaultValue: "Position de lecture", bundle: .module))
@@ -766,8 +789,8 @@ public struct AudioPlayerView: View {
     private var waveformCounter: some View {
         AudioWaveformCounter(
             total: estimatedDuration,
-            elapsed: displayedProgress.elapsed,
-            fraction: displayedProgress.fraction,
+            elapsed: displayedProgress.counterElapsed,
+            fraction: displayedProgress.isLive ? displayedProgress.fraction : 0,
             isCompact: context.isCompact,
             isDark: isDark,
             countsDownOnly: chromePlan.showsOnlyProgress

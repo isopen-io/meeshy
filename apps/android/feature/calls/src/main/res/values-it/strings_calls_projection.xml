@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_projection_channel_name">Acquisizione schermo</string>
+    <string name="call_projection_share_title">Condivisione dello schermo</string>
+    <string name="call_projection_share_text">Il tuo schermo è visibile agli altri partecipanti.</string>
+    <string name="call_projection_recording_title">Registrazione della chiamata</string>
+    <string name="call_projection_recording_text">Il video della chiamata è in registrazione.</string>
+    <string name="call_projection_denied">L\'acquisizione dello schermo non è stata consentita.</string>
+</resources>

@@ -117,7 +117,6 @@ public fun BubbleVoicePlayer(
             onPlayPause = { if (audio.isPlayable) latestCallbacks.onAudioClick?.invoke(audio) },
             onSeek = { fraction -> latestCallbacks.onAudioSeekFraction?.invoke(audio, fraction) },
             onCycleSpeed = { latestCallbacks.onAudioCycleSpeed?.invoke() },
-            onDownload = { if (!offline) availability.onDownload() },
             onRetry = { if (!offline) availability.onDownload() },
             onFullscreen = if (opensFullscreen) ({ latestCallbacks.onAudioFullscreen?.invoke(audio) }) else null,
             onScrubbingChange = { active -> scrubbing = active },

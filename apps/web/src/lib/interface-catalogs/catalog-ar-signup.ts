@@ -49,7 +49,7 @@ const arSignup = {
   'signup.legal': 'بالمتابعة، فإنك توافق على {terms} و{privacy}.',
   'signup.legal.terms': 'شروط الاستخدام',
   'signup.legal.privacy': 'سياسة الخصوصية',
-  'signup.haveAccount': 'لديّ حساب بالفعل',
+  'signup.haveAccount': 'تسجيل الدخول إلى حسابي',
   'signup.country.title': 'البلد',
   'signup.country.search': 'ابحث عن بلد',
   'signup.country.none': 'لا يوجد بلد يطابق «{query}».',

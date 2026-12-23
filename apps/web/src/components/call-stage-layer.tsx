@@ -1,16 +1,17 @@
-import { lazy, useRef, type CSSProperties, type ReactNode } from 'react';
+import { lazy, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from 'zustand/react';
 
 import { OptionalChunk } from '@/components/optional-chunk';
 import { CALL_LAYER_Z } from '@/lib/calls/call-presentation';
 import { callRecordingStore } from '@/lib/calls/call-recording-store';
-import { bannerShown, callStore, incomingFormOf } from '@/lib/calls/call-store';
+import { bannerShown, callStore, incomingFormOf, type ActiveCall, type CallStoreState } from '@/lib/calls/call-store';
 import { useCallPresentation } from '@/lib/calls/use-call-presentation';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+import { createCarrier } from '@/lib/view/top-modal-host';
 
-import { CallOverlayRescue, RetriedChunk, retryableView } from './call-layer';
+import { CallOverlayRescue, RetriedChunk, retryableView, type RetryableView } from './call-layer';
 
 /**
  * **L'ÉTAGE DE L'APPEL, À LA DEMANDE** (#25590) — la coquille (`call-layer.tsx`)
@@ -39,8 +40,34 @@ const callOverlay = retryableView(() =>
    glyphes) forment un chunk partagé. */
 const CallBubbleLayer = lazy(() => import('./call-bubble'));
 const CallPipLayer = lazy(() => import('./call-pip-window'));
-/* La grande bannière d'un appel entrant au premier plan (#23184, `CallInAppBannerView.swift`) : elle aussi une SŒUR de l'écran — un `import()` écrit dans `call-overlay.tsx` allongerait la liste de préchargement de `call_overlay` (`budgets.json`). Son chunk ne se charge que pour une sonnerie reçue onglet visible. */
-const CallIncomingBannerLayer = lazy(() => import('./call-incoming-banner'));
+/**
+ * **LA GRANDE BANNIÈRE D'UN APPEL ENTRANT AU PREMIER PLAN** (#23184, `CallInAppBannerView.swift`) — elle aussi une SŒUR
+ * de l'écran : un `import()` écrit dans `call-overlay.tsx` allongerait la liste de préchargement de `call_overlay`
+ * (`budgets.json`). Onglet visible, elle est la SEULE surface de réponse d'une sonnerie (l'écran se tait, `viewOf`) :
+ * ce n'est pas un chrome optionnel. Son chunk vient donc AVEC le catalogue des contrôles qu'elle lit au premier rendu
+ * (`translateCallControls` lève sans lui), dans une frontière qui se retente avec « Refuser » en secours, comme
+ * l'écran (#25499, #25559) ; et l'étage la précharge dès qu'il est là (`warmIncomingBanner`).
+ */
+type BannerModule = { readonly default: ComponentType<{ readonly call: ActiveCall }> };
+type BannerLoaders = { readonly loadBanner?: () => Promise<BannerModule>; readonly loadCatalog?: () => Promise<unknown> };
+
+const ringingBanner = (state: CallStoreState): ActiveCall | null => (bannerShown(state.call, incomingFormOf(state.call)) ? state.call : null);
+
+export function incomingBannerView({ loadBanner = () => import('./call-incoming-banner'), loadCatalog = loadCallControlsCatalog }: BannerLoaders = {}): RetryableView {
+  return retryableView(() =>
+    Promise.all([loadBanner(), loadCatalog()]).then(([{ default: Banner }]) => ({
+      default: function StagedIncomingBanner() {
+        const call = useStore(callStore, ringingBanner);
+        return call === null ? null : <Banner call={call} />;
+      },
+    })),
+  );
+}
+
+const callIncomingBanner = incomingBannerView();
+
+/** Appelé quand l'étage est chargé (`call-layer.tsx`) : la bannière est là avant la première sonnerie ; un échec s'oublie, la sonnerie retentera. */
+export const warmIncomingBanner = (): Promise<unknown> => callIncomingBanner.preload().catch(() => callIncomingBanner.forget());
 /* La note d'après-appel (#8072) : son chunk, chargé quand une note est
    demandée, avec le catalogue comme la bannière « Reprendre ». */
 const CallFeedbackLayer = lazy(() =>
@@ -81,33 +108,50 @@ const LAYER_STYLE: CSSProperties = {
 
 /* HORS de `#root`, par un portail : la visionneuse de médias et le menu de
    message rendent `#root` INERTE le temps de leur ouverture — un appel monté
-   dedans s'y peignait par-dessus, et aucun de ses boutons ne répondait.
+   dedans s'y peignait par-dessus, et aucun de ses boutons ne répondait. Et
+   dans la modale du dessus quand l'appel est réduit (#25924).
    L'HÔTE DU PLEIN ÉCRAN (U2.9) est le `div` posé dans le `<dialog>` : un `<dialog>` ne peut pas être
    l'élément plein écran (Fullscreen API), et la scène seule laisserait hors de lui la pilule, ses
    sous-titres et la carte d'accord. Il n'a pas de boîte à lui — ses enfants sont `fixed` — et ne prend
    le viewport qu'une fois plein écran. */
+/* Le PORTEUR (#25924) : sur `<body>` d'emblée, pour que l'étage ne naisse jamais hors du document, puis
+   déplacé — lui seul, l'étage n'est jamais remonté — dans la modale du dessus tant que l'appel est réduit. */
+const bodyCarrier = (): HTMLElement | undefined => {
+  if (typeof document === 'undefined') return undefined;
+  const carrier = createCarrier();
+  document.body.appendChild(carrier);
+  return carrier;
+};
+
 function CallStage({ children }: { readonly children: ReactNode }) {
   const layer = useRef<HTMLDialogElement | null>(null);
-  useCallPresentation(layer);
+  const [carrier] = useState(bodyCarrier);
+  useCallPresentation(layer, carrier);
   const stage = (
     <dialog ref={layer} open data-call-stage="" className="backdrop:bg-transparent" style={LAYER_STYLE}>
       <div data-call-fullscreen-host="">{children}</div>
     </dialog>
   );
-  return typeof document === 'undefined' ? stage : createPortal(stage, document.body);
+  return carrier === undefined ? stage : createPortal(stage, carrier);
 }
 
-/** L'étage lit les magasins lui-même : la coquille ne décide que de le monter. */
-export default function CallStageLayer() {
+type StageProps = { readonly screen?: RetryableView; readonly incomingBanner?: RetryableView; readonly bannerLateAfterMs?: number; readonly bannerRetryMs?: number };
+
+/**
+ * L'étage lit les magasins lui-même : la coquille ne décide que de le monter. Tant que la bannière est la surface de
+ * réponse, l'écran se tait (`viewOf`) et son secours aussi (#25902) : la bannière porte déjà les deux gestes, et son
+ * propre secours tient sa place quand elle tarde — deux « Refuser » s'empileraient au même point.
+ */
+export default function CallStageLayer({ screen = callOverlay, incomingBanner = callIncomingBanner, bannerLateAfterMs = 1000, bannerRetryMs }: StageProps = {}) {
   const active = useStore(callStore, (state) => state.call !== null || state.waiting !== null || state.notice !== null);
   const hasCall = useStore(callStore, (state) => state.call !== null);
   const bubble = useStore(callStore, (state) => state.call?.display === 'bubble');
-  const banner = useStore(callStore, (state) => (bannerShown(state.call, incomingFormOf(state.call)) ? state.call : null));
+  const banner = useStore(callStore, (state) => ringingBanner(state) !== null);
   const rating = useStore(callStore, (state) => state.feedback !== null && state.call === null);
   const recording = useStore(callRecordingStore, (state) => state.view.kind !== 'idle' || state.notice !== null);
   return (
     <CallStage>
-      {active ? <RetriedChunk view={callOverlay} lateAfterMs={1000} rescue={<CallOverlayRescue />} /> : null}
+      {active ? <RetriedChunk view={screen} lateAfterMs={1000} rescue={banner ? null : <CallOverlayRescue />} /> : null}
       {recording ? (
         <OptionalChunk>
           <CallRecordingLayer />
@@ -118,11 +162,9 @@ export default function CallStageLayer() {
           <CallFeedbackLayer />
         </OptionalChunk>
       ) : null}
-      {banner === null ? null : (
-        <OptionalChunk>
-          <CallIncomingBannerLayer call={banner} />
-        </OptionalChunk>
-      )}
+      {banner ? (
+        <RetriedChunk view={incomingBanner} lateAfterMs={bannerLateAfterMs} {...(bannerRetryMs === undefined ? {} : { retryMs: bannerRetryMs })} rescue={<CallOverlayRescue />} />
+      ) : null}
       {hasCall ? (
         <OptionalChunk>
           <CallPipLayer />

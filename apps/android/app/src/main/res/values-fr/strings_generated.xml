@@ -18,6 +18,8 @@
     <string name="call_channel_name">Appels</string>
     <string name="call_incoming_audio">Appel entrant</string>
     <string name="call_incoming_video">Appel vidéo entrant</string>
+    <string name="call_join_ended">L\'appel est terminé</string>
+    <string name="call_join_failed">Impossible de rejoindre l\'appel</string>
     <string name="call_link_confirm_audio">Appeler %1$s en audio ?</string>
     <string name="call_link_confirm_call">Appeler</string>
     <string name="call_link_confirm_cancel">Annuler</string>

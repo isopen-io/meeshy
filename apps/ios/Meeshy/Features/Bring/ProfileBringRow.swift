@@ -111,12 +111,9 @@ struct ProfileBringRow: View {
                 .foregroundStyle(theme.textPrimary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.updatesFrequently)
-            Button(ProfileBringWording.cancel) {
+            MeeshyButton(ProfileBringWording.cancel, kind: .text, size: .s36, tint: theme.error) {
                 viewModel.cancel()
             }
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(theme.error)
-            .frame(minHeight: MeeshyControlSize.tapTarget)
             .accessibilityIdentifier("bring.cancel")
         }
     }

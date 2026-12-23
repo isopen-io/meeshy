@@ -35,7 +35,9 @@ struct ProgressionConceptPage: View {
     @StateObject private var viewModel: ProgressionViewModel
     @Environment(\.routerCommands) private var router
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @State private var reveal: ProgressionRevealRequest?
     /// La section demandée a été atteinte : le regard ne se repose pas à chaque relecture.
     @State private var focused = false
@@ -64,7 +66,7 @@ struct ProgressionConceptPage: View {
                     focused = true
                     Task { @MainActor in
                         guard await cancellableSleep(for: .milliseconds(300)) else { return }
-                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) {
+                        withAnimation(reduceMotion ? nil : MeeshyMotion.animation(.travel, reduce: false)) {
                             proxy.scrollTo(section, anchor: GameRulesPage.focusAnchor)
                         }
                     }

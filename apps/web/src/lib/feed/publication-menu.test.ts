@@ -101,6 +101,20 @@ describe('« Imager » ne dépend plus d’une scène (#16166)', () => {
   test('un post simple qui s’image offre « Imager » sans « Sauvegarder »', () => {
     expect(postMenuEntries({ ...base, canImage: true })).toEqual(['open', 'copyText', 'share', 'imager', 'save', 'report']);
   });
+
+  test('une carte dont la rangée porte la baguette n’offre pas « Imager » dans son ⋯ (#21864)', () => {
+    expect(postMenuEntries({ ...base, canImage: true, imagerInRail: true })).toEqual(['open', 'copyText', 'share', 'save', 'report']);
+  });
+});
+
+describe('« Partager » n’est offert qu’une fois (#25982)', () => {
+  test('une carte dont la rangée porte « Partager » ne le redit pas dans son ⋯', () => {
+    expect(postMenuEntries({ ...base, shareInRail: true })).toEqual(['open', 'copyText', 'save', 'report']);
+  });
+
+  test('la rangée qui porte « Partager », le signet et la baguette laisse au ⋯ ce qu’elle ne porte pas', () => {
+    expect(postMenuEntries({ ...base, canImage: true, shareInRail: true, bookmarkInRail: true, imagerInRail: true })).toEqual(['open', 'copyText', 'report']);
+  });
 });
 
 /**

@@ -16,7 +16,15 @@ import type { PostComment } from '@/lib/api/publication-comments';
  * (`FeedComment.reactionCount(of:)`).
  */
 export const COMMENT_HEART = '❤️';
-export const COMMENT_QUICK_REACTIONS: readonly string[] = [COMMENT_HEART, '🤣', '👍', '👎'];
+export const COMMENT_QUICK_REACTIONS: readonly string[] = [COMMENT_HEART, '🤣', '👍', '😐'];
+
+/**
+ * **CE QUE LA RANGÉE N'OFFRE PLUS MAIS MONTRE ENCORE** (#25961) — 😐 « Bof »
+ * a pris la place de 👎. Un 👎 déjà posé, ou envoyé par un client publié, garde
+ * son compte et se retire ; il n'est jamais converti, ce serait changer l'avis
+ * de son auteur.
+ */
+export const COMMENT_RETIRED_REACTIONS: readonly string[] = ['👎'];
 
 export type CommentReactionEntry = { readonly emoji: string; readonly count: number; readonly isMine: boolean };
 
@@ -57,7 +65,9 @@ export function commentReactionsMine(comment: PostComment): readonly string[] {
 
 export function commentReactionTally(comment: PostComment): readonly CommentReactionEntry[] {
   const mine = commentReactionsMine(comment);
-  return COMMENT_QUICK_REACTIONS.map((emoji) => ({ emoji, count: commentReactionCount(comment, emoji), isMine: mine.includes(emoji) }));
+  const entryOf = (emoji: string): CommentReactionEntry => ({ emoji, count: commentReactionCount(comment, emoji), isMine: mine.includes(emoji) });
+  const stillPosted = COMMENT_RETIRED_REACTIONS.map(entryOf).filter((entry) => entry.count > 0 || entry.isMine);
+  return [...COMMENT_QUICK_REACTIONS.map(entryOf), ...stillPosted];
 }
 
 const withMine = (comment: PostComment, emoji: string, on: boolean): Pick<PostComment, 'currentUserReactions' | 'isLikedByMe'> => {

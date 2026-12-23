@@ -33,6 +33,7 @@ struct KernelEntryList: View {
     let selection: KernelSelection
     let onTouch: (KernelEntry) -> Void
     let onHold: (KernelEntry) -> Void
+    @State private var pendingDelete: KernelEntry?
 
     var body: some View {
         List(entries) { entry in
@@ -50,13 +51,22 @@ struct KernelEntryList: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
             .accessibilityAction(named: KernelHomeCopy.select) { onHold(entry) }
-            .swipeActions {
-                Button(role: .destructive) { Task { await model.delete(entry) } } label: {
+            .swipeActions(allowsFullSwipe: false) {
+                Button(role: .destructive) { pendingDelete = entry } label: {
                     Label(KernelHomeCopy.delete, systemImage: "trash")
                 }
             }
         }
         .listStyle(.plain)
+        .alert(KernelHomeCopy.deleteQuestion(1),
+               isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })) {
+            Button(KernelHomeCopy.delete, role: .destructive) {
+                guard let entry = pendingDelete else { return }
+                pendingDelete = nil
+                Task { await model.delete(entry) }
+            }
+            Button(KernelHomeCopy.cancel, role: .cancel) { pendingDelete = nil }
+        }
     }
 }
 
@@ -93,8 +103,8 @@ struct KernelSealedTile: View {
 
     @ViewBuilder private var durationBadge: some View {
         if let ms = entry.manifest.durationMs {
-            Label(MediaFormat.duration(Double(ms) / 1000), systemImage: "play.fill")
-                .labelStyle(KernelDurationLabelStyle())
+            MeeshyBadge(.time(MediaFormat.duration(Double(ms) / 1000)), leading: .systemImage("play.fill"),
+                        surface: .glass, size: .s18)
                 .padding(MeeshySpacing.xs)
         }
     }
@@ -109,20 +119,6 @@ struct KernelSealedTile: View {
 
     @concurrent nonisolated private static func decode(_ data: Data) async -> UIImage? {
         UIImage(data: data)?.preparingForDisplay()
-    }
-}
-
-/// La durée d'une vidéo, posée sur la vignette : un glyphe ▶ et le temps, en blanc sur une capsule sombre.
-struct KernelDurationLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 2) {
-            configuration.icon.font(.caption2.weight(.bold)).imageScale(.small)
-            configuration.title.font(.caption2.monospacedDigit().weight(.semibold))
-        }
-        .foregroundStyle(.white)
-        .padding(.horizontal, MeeshySpacing.xs)
-        .padding(.vertical, MeeshySpacing.xxs)
-        .background(Capsule().fill(.black.opacity(0.55)))
     }
 }
 
@@ -261,7 +257,10 @@ enum KernelHomeCopy {
     static func selected(_ count: Int) -> String {
         String(localized: "kernel.selection.count", defaultValue: "\(count) sélectionnés")
     }
+    /// La suppression est DÉFINITIVE (`deleteItem` efface les parts puis la ligne, aucune corbeille) : la question
+    /// le dit, au singulier comme au pluriel (variantes du catalogue).
     static func deleteQuestion(_ count: Int) -> String {
-        String(localized: "kernel.selection.deleteQuestion", defaultValue: "Supprimer \(count) éléments du Kernel ?")
+        String(localized: "kernel.selection.deleteForever",
+               defaultValue: "Supprimer définitivement \(count) éléments du Kernel ? Sans récupération possible.")
     }
 }

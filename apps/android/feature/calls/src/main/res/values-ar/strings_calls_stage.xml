@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_stage_remote_connecting">جارٍ توصيل الفيديو…</string>
+    <string name="call_stage_peer_reconnecting">%1$s يعيد الاتصال…</string>
+    <string name="call_stage_network_lost">فُقدت الشبكة</string>
+    <string name="call_stage_video_paused">الفيديو متوقف</string>
+    <string name="call_stage_video_paused_hint">الاتصال ضعيف، سيستأنف الفيديو تلقائيًا</string>
+    <string name="call_stage_video_paused_short">استئناف تلقائي</string>
+    <string name="call_stage_tile_larger">تكبير الصورة المصغّرة</string>
+    <string name="call_stage_tile_smaller">تصغير الصورة المصغّرة</string>
+</resources>

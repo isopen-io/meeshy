@@ -141,6 +141,7 @@ struct ComposerObjectEditorView: View {
     /// les deux se disputent le même doigt, et `Plan2DView` documente
     /// explicitement le signal qu'il émet pour l'éviter.
     @State private var planHoldsGesture = false
+    @MeeshyReduceMotion private var reduceMotion
 
     /// **L'objet courant, TOUTES familles** — lu du modèle à chaque
     /// rendu, jamais recopié : le plan 2D permet d'en désigner un autre sans
@@ -287,30 +288,15 @@ struct ComposerObjectEditorView: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, MeeshySpacing.md)
                 .frame(minWidth: 44, minHeight: 40)
-                // **Verre ADAPTATIF, jamais `glassEffect` en direct** :
-                // l'enrobage du SDK rend le vrai Liquid Glass sur iOS 26 et un
-                // matériau translucide en dessous — le plancher du projet est
-                // iOS 16, et un appel direct ne compilerait pas sans une garde
-                // de version que ce site n'a pas à porter.
-                .adaptiveGlass(in: Capsule())
+                .meeshyGlass(in: Capsule(), tone: .deep, isInteractive: true)
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(ComposerSceneObjectCount.spokenLabel(count: objectCount))
             .accessibilityAddTraits(.isButton)
             Spacer()
-            Button(action: onClose) {
-                Text(ComposerObjectEditorCopy.done)
-                    .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                    // Blanc sur la capsule PROÉMINENTE, comme « Publier » : les
-                    // deux sont l'action terminale de leur écran, et le même
-                    // geste doit avoir partout le même relief.
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, MeeshySpacing.lg)
-                    .frame(minHeight: 40)
-                    .adaptiveGlassProminent(in: Capsule(), tint: MeeshyColors.brandPrimary)
-            }
-            .buttonStyle(.plain)
+            // L'action terminale de l'écran, comme « Publier » : même relief.
+            MeeshyButton(ComposerObjectEditorCopy.done, kind: .primary, size: .s44, action: onClose)
         }
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.vertical, 8)
@@ -488,7 +474,7 @@ struct ComposerObjectEditorView: View {
                             yieldKeyboard()
                         }
                         selectedTool = entree
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) {
+                        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                             panel = ComposerObjectEditorRail.panelState(explicitlyCollapsed: range)
                         }
                     } label: {
@@ -607,7 +593,7 @@ struct ComposerObjectEditorView: View {
     /// de la place.
     private func yieldScreenToScene() {
         yieldKeyboard()
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             panel = ComposerObjectEditorRail.panelState(explicitlyCollapsed: true)
         }
     }
@@ -711,8 +697,7 @@ struct ComposerObjectEditorView: View {
         // apparaissent les options des différents outils d'édition, le tout en
         // adaptive glass.
         .padding(.vertical, MeeshySpacing.smPlus)
-        .adaptiveGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xlPlus, style: .continuous),
-                       tint: plateauTint.opacity(0.55))
+        .modifier(ComposerScenePlate(cornerRadius: MeeshyRadius.xlPlus, tint: plateauTint.opacity(0.55)))
         .padding(.horizontal, MeeshySpacing.sm)
         .padding(.bottom, MeeshySpacing.xs)
     }

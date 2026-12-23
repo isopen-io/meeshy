@@ -247,7 +247,7 @@ extension PostDetailView {
                     ) { external, onPlay in
                         AudioPlayerView(
                             attachment: repostAudio,
-                            context: .feedPost,
+                            context: .feedPost, showsProgressText: false,
                             accentColor: repost.authorColor,
                             onFullscreen: { audioFullscreen = .fromRepostAudio(repost, attachmentId: repostAudio.id, audioUrl: audioUrl) },
                             availability: availability,

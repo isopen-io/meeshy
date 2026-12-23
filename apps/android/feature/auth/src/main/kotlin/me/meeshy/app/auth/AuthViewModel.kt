@@ -96,8 +96,16 @@ data class AuthUiState(
     /** « Se connecter » d'un compte enregistré : son mot de passe est la seule saisie, il est donc requis. */
     val canSubmit: Boolean get() = username.isNotBlank() && password.isNotBlank() && !isSubmitting
 
-    /** « Continuer » du formulaire : actif dès que l'identifiant existe, le mot de passe est facultatif ([LoginDoor]). */
-    val canContinue: Boolean get() = LoginDoor.canContinue(username, isSubmitting)
+    /** Le bouton du formulaire : actif quand la saisie ouvre une porte ([LoginDoor]). */
+    val canContinue: Boolean get() = LoginDoor.canContinue(username, password, isSubmitting)
+
+    /** Le bouton dit la porte qu'il ouvre (#25911). */
+    @get:StringRes
+    val continueLabelRes: Int
+        get() = when (LoginDoor.resolve(username, password)) {
+            is LoginDoor.EmailCode -> R.string.login_send_email_link
+            LoginDoor.Password, LoginDoor.NeedsPasswordOrEmail -> R.string.login_continue
+        }
 
     /** « Se connecter » de l'étape 2FA : un code TOTP ou un code de secours complet (iOS `LoginView`, contrat `POST /auth/login/2fa`). */
     val canSubmitTwoFactor: Boolean get() = TwoFactorCodeField.isComplete(twoFactorCode) && !isSubmitting

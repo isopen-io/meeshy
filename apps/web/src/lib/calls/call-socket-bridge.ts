@@ -88,6 +88,8 @@ export function bridgeCallEvents(socket: SocketClient, { loadLiveFrame = () => i
   const appState = import('./call-app-state-live').then(({ attachCallAppState }) => attachCallAppState(socket), () => noDetach);
   /* Fermer ou recharger l'onglet pendant un appel demande confirmation (#25752). */
   const leaveGuard = import('./call-leave-guard').then(({ attachCallLeaveGuard }) => attachCallLeaveGuard(), () => noDetach);
+  /* Un appel prend le son de Meeshy (#25901) — module hors chunk du moteur. */
+  const ringPlayback = import('./call-ring-playback-live').then(({ attachCallRingPlayback }) => attachCallRingPlayback(), () => noDetach);
   const handlers = CALL_SERVER_EVENTS.map((event) => {
     const history = CALL_HISTORY_EVENTS.has(event) ? queryClient : undefined;
     const handler = (payload: unknown): void => {
@@ -136,6 +138,7 @@ export function bridgeCallEvents(socket: SocketClient, { loadLiveFrame = () => i
     void liveFrame?.then((detach) => detach());
     void appState.then((detach) => detach());
     void leaveGuard.then((detach) => detach());
+    void ringPlayback.then((detach) => detach());
     unwatchSignaling();
     binding.detach();
   };

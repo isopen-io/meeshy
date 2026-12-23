@@ -5,6 +5,5 @@
     <string name="call_projection_share_text">Your screen is visible to the other participants.</string>
     <string name="call_projection_recording_title">Recording the call</string>
     <string name="call_projection_recording_text">The call video is being recorded.</string>
-    <string name="call_projection_stop">Stop</string>
     <string name="call_projection_denied">Screen capture was not allowed.</string>
 </resources>

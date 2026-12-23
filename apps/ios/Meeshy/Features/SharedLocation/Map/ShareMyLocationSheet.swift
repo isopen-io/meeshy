@@ -55,6 +55,10 @@ struct ShareMyLocationSheet: View {
     /// Le partage montre un point choisi (#20087) : « Partager » demande avant d'y montrer la position réelle.
     /// La question « Montrer ta position réelle ? » en cours, et le partage qu'elle décrit (#20127).
     @State private var askedReplacement: SharedLocationPointReplacement?
+    /// L'issue d'un partage ou d'un arrêt refusé, feuille ouverte : dite au-dessus de la barre ou sous « Arrêter ».
+    @State private var outcomeNote: AnchoredOutcomeNote?
+    /// La personne dont l'arrêt attend la passerelle : seule sa ligne attend.
+    @State private var stoppingId: String?
     /// Ma position déjà connue, pour la seule pilule « De passage à » (#19560) : jamais un relevé de plus.
     @State private var me: SharedLocationFix?
     /// « Jusqu'à l'arrivée » (#24709) : la destination choisie, qui ne quitte jamais l'appareil.
@@ -111,7 +115,14 @@ struct ShareMyLocationSheet: View {
     var body: some View {
         content
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if layout.pinsActionBar(on: tab) { actionBar }
+                if layout.pinsActionBar(on: tab) {
+                    VStack(spacing: 0) {
+                        InlineOutcomeNote(note: $outcomeNote)
+                            .padding(.horizontal, MeeshySpacing.xl)
+                            .padding(.bottom, outcomeNote == nil ? 0 : MeeshySpacing.sm)
+                        actionBar
+                    }
+                }
             }
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
@@ -165,7 +176,8 @@ struct ShareMyLocationSheet: View {
                     }
                 case .seeing:
                     ShareMySeeingList(rows: seeing, isGhost: isGhost, sharesBattery: center.roster.sharesBattery,
-                                      isBusy: center.isBusy, onStop: { userId in Task { await stop(with: userId) } })
+                                      busyId: stoppingId, note: $outcomeNote,
+                                      onStop: { userId in Task { await stop(with: userId) } })
                 }
             }
         case .form(listsPeople: false):
@@ -337,6 +349,7 @@ struct ShareMyLocationSheet: View {
             MeeshyButton(ShareLocationWording.stop, systemImage: "location.slash", kind: .danger, width: .fill,
                          isDestructive: true, isPending: center.isBusy, action: { Task { await stop() } })
                 .accessibilityLabel(ShareLocationWording.stopAccessibility(name: chosenNames.first ?? ""))
+            InlineOutcomeNote(note: $outcomeNote)
         }
     }
 
@@ -373,7 +386,7 @@ struct ShareMyLocationSheet: View {
                     askedReplacement = question
                     return
                 }
-                FeedbackToastManager.shared.showError(ShareLocationWording.problem(problem))
+                outcomeNote = .failed(ShareLocationWording.problem(problem))
                 return
             }
             sent.append(target)
@@ -447,16 +460,12 @@ struct ShareMyLocationSheet: View {
     }
 
     private func stop(with userId: String) async {
-        let outcome = await center.stopSharing(with: userId)
-        if outcome == nil || outcome == .withdrawalPending { LiveLocationPeopleLinks.shared.stop(for: userId) }
-        switch outcome {
-        case nil:
-            HapticFeedback.success()
-        case .withdrawalPending:
-            FeedbackToastManager.shared.showNotice(ShareLocationWording.problem(.withdrawalPending))
-        case let problem?:
-            FeedbackToastManager.shared.showError(ShareLocationWording.problem(problem))
-        }
+        guard stoppingId == nil else { return }
+        stoppingId = userId
+        let note = await SharedLocationStop.run(userId, center: center)
+        stoppingId = nil
+        if note == nil { HapticFeedback.success() }
+        outcomeNote = note
     }
 }
 

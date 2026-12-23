@@ -124,16 +124,8 @@ struct StoryCommentRowView: View, Equatable {
         .commentSwipeToReply(onReply: onReply)
         .padding(.vertical, MeeshySpacing.xs)
         .padding(.trailing, MeeshySpacing.md)
-        .fullScreenCover(item: $rowFullscreenPlace) { item in
-            LocationPlaceMapScreen(
-                latitude: item.place.latitude,
-                longitude: item.place.longitude,
-                placeName: item.place.name,
-                address: item.place.address,
-                accentColor: comment.authorColor,
-                senderName: comment.author
-            ).closesForConversationOpening(.place)
-        }
+        .modifier(PlaceZoomCover(item: $rowFullscreenPlace, accentColor: comment.authorColor, senderName: comment.author))
+        .modifier(MediaZoomScope())
         .sheet(isPresented: $translationSheetOpen) {
             CommentTranslationSheet(
                 comment: comment, readerLanguages: readerLanguages,
