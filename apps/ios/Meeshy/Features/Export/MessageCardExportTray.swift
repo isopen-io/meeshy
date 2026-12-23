@@ -357,6 +357,17 @@ struct MessageCardExportTray: View {
     }
 }
 
+/// VoiceOver annonce une barre d'onglets là où le système sait le dire (iOS 17).
+private struct ImagerTabBarTrait: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 17.0, *) {
+            content.accessibilityAddTraits(.isTabBar)
+        } else {
+            content
+        }
+    }
+}
+
 /// **LA BARRE DES SECTIONS** — cinq au plus, à largeurs égales, un glyphe et un
 /// mot ; la pastille glisse de l'une à l'autre.
 struct ImagerSectionBar: View {
@@ -375,7 +386,7 @@ struct ImagerSectionBar: View {
         .meeshyMotion(.rise, value: selected)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(MessageCardExportText.text("export.card.tabs.label", "Réglages de la carte"))
-        .accessibilityAddTraits(.isTabBar)
+        .modifier(ImagerTabBarTrait())
     }
 
     private func item(_ section: ImagerSection) -> some View {
