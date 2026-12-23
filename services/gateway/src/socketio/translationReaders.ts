@@ -73,7 +73,11 @@ export type TranslationReadersOptions = {
    * l'ATTEINDRE sans fabriquer 50 001 lignes. La production ne le passe jamais.
    */
   readonly cap?: number;
-  /** Les `User.id` qui ont masqué ce message (#26042) : ils n'en reçoivent rien, quel que soit leur plancher. */
+  /**
+   * Qui n'en reçoit rien, quel que soit son plancher, par clé de room
+   * personnelle (`userId ?? participantId`) : ceux qui ont masqué ce message
+   * (#26042), et ceux pour qui ce qu'il cite est échu (#26183).
+   */
   readonly maskedReaders?: ReadonlySet<string>;
 };
 
@@ -183,7 +187,7 @@ export async function translationReaders(
 
   const admitted = await withoutDeadShareLinks(prisma, admittedScan.rows, now);
   const allowed: readonly ReaderRow[] = admitted.filter(
-    (participant) => !blockedIds.has(participant.id) && !(participant.userId !== null && masked?.has(participant.userId)),
+    (participant) => !blockedIds.has(participant.id) && !masked?.has(queueKeyOf(participant)),
   );
   const allowedIds = new Set(allowed.map((participant) => participant.id));
 
