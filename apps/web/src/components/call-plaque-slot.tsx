@@ -1,8 +1,8 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useLayoutEffect } from 'react';
 import { useStore } from 'zustand/react';
 
 import { plaqueAutoDismissMs } from '@/lib/calls/call-plaque';
-import { answerPlaque, callPlaqueStore, dismissPlaque, shownPlaque, shownPlaquePosted } from '@/lib/calls/call-plaque-store';
+import { answerPlaque, callPlaqueStore, dismissPlaque, holdPlaqueSeat, shownPlaque, shownPlaquePosted } from '@/lib/calls/call-plaque-store';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 
 /**
@@ -24,6 +24,7 @@ type Props = {
 
 export function CallPlaqueSlot({ language, shown = true }: Props) {
   const state = useStore(callPlaqueStore);
+  useLayoutEffect(() => (shown ? holdPlaqueSeat() : undefined), [shown]);
   const plaque = shown ? shownPlaque(state) : null;
   const urgent = plaque?.urgent === true;
   return (

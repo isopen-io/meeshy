@@ -150,6 +150,31 @@ describe('la demande — rien ne s’enregistre sans l’accord de tous', () => 
   });
 });
 
+describe('renoncer avant que la passerelle ait répondu (#24229, « Annuler » sur la plaque d’attente)', () => {
+  test('la demande se retire tout de suite, et s’arrête dès que son identifiant est connu', async () => {
+    const h = harness();
+    const asked = h.recording.request('audio');
+    await h.recording.stop();
+    expect(h.view().kind).toBe('idle');
+    await asked;
+    expect(h.sent.map((sent) => sent.event)).toEqual([CLIENT_EVENTS.CALL_RECORDING_REQUEST, CLIENT_EVENTS.CALL_RECORDING_STOP]);
+    expect(h.sent[1]?.payload).toEqual({ callId: CALL, recordingId: REC });
+    expect(h.view().kind).toBe('idle');
+  });
+
+  test('les diffusions de la demande retirée ne la rallument pas, et rien ne s’enregistre', async () => {
+    const h = harness();
+    const asked = h.recording.request('audio');
+    await h.recording.stop();
+    h.recording.receive(SERVER_EVENTS.CALL_RECORDING_REQUESTED, requested(ME));
+    h.recording.receive(SERVER_EVENTS.CALL_RECORDING_STARTED, started(ME));
+    await asked;
+    await flush();
+    expect(h.view().kind).toBe('idle');
+    expect(h.recorders).toEqual([]);
+  });
+});
+
 describe('ce qu’on enregistre — l’audio seul, ou la vidéo avec son audio (#8437)', () => {
   test('la demande porte son type, et chacun consent en le sachant', async () => {
     const h = harness();

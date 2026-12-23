@@ -5,7 +5,7 @@ import { CALL_REACTION_EMOJIS, type CallReactionEmoji } from '@meeshy/shared/typ
 import type { CallRecordingKind } from '@meeshy/shared/types/call-recording';
 
 import type { CallButton } from '@/components/call-glass-button';
-import { CallPanelFrame, CHIP, chipStyle, PanelRow, type PanelBack } from '@/components/call-panel-frame';
+import { CallPanelFrame, PanelRow, type PanelBack } from '@/components/call-panel-frame';
 import { callActions } from '@/lib/calls/call-actions';
 import { callRecording } from '@/lib/calls/call-recording-live';
 import { onRowKeyDown, onRowWheel } from '@/lib/calls/call-row-keys';
@@ -79,7 +79,7 @@ const CHOICES: readonly { readonly kind: CallRecordingKind; readonly label: 'cal
 
 /**
  * **ENREGISTRER L'APPEL** (G3.2) — le titre, la phrase d'accord (« Tout le monde
- * doit accepter… »), puis DEUX puces larges Audio | Vidéo : toucher l'une lance
+ * doit accepter… »), puis DEUX puces Audio | Vidéo, à la taille de « Journal » (#24262), : toucher l'une lance
  * aussitôt la demande d'accord et referme l'option, il n'y a rien à confirmer.
  */
 export function CallRecordChoice({ request = (kind) => void callRecording.request(kind), videoAvailable = canRecordVideo(), ...base }: PanelBase & { readonly request?: (kind: CallRecordingKind) => void; readonly videoAvailable?: boolean }) {
@@ -89,7 +89,7 @@ export function CallRecordChoice({ request = (kind) => void callRecording.reques
       <p className="px-3 text-center text-mini" style={{ color: 'var(--color-on-media-3)' }} data-call-record-consent="">
         {t(base.language, 'callControls.record.consent')}
       </p>
-      <div role="toolbar" aria-label={title} aria-orientation="horizontal" onKeyDown={onRowKeyDown} className="grid grid-cols-2 gap-2 px-1.5 pb-0.5">
+      <div role="toolbar" aria-label={title} aria-orientation="horizontal" onKeyDown={onRowKeyDown} className="flex justify-center gap-2 px-1.5 pb-0.5">
         {CHOICES.map((choice, index) => (
           <button
             key={choice.kind}
@@ -99,13 +99,12 @@ export function CallRecordChoice({ request = (kind) => void callRecording.reques
               request(choice.kind);
               base.onClose();
             }}
-            className={`${CHIP} justify-center disabled:opacity-40`}
-            style={chipStyle(false)}
+            className="call-button-press inline-flex min-h-11 min-w-11 items-center justify-center disabled:opacity-40"
             data-call-record-kind={choice.kind}
             data-row-item=""
             {...(index === 0 ? { 'data-panel-first': '' } : {})}
           >
-            {t(base.language, choice.label)}
+            <span className="glass-call-disc inline-flex h-[26px] items-center whitespace-nowrap rounded-full px-3 text-check font-semibold text-on-media">{t(base.language, choice.label)}</span>
           </button>
         ))}
       </div>
