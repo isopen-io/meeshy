@@ -8,7 +8,7 @@ import { bindCallTransport, listenCallEvents, pendingCallMayRing, resetCallTrans
 
 afterEach(() => {
   resetCallTransportForTests();
-  forgetCallEngineFailure();
+  callEngineFailureStore.setState({ retry: null });
 });
 
 type Verdict = 'fail' | 'ok' | 'hang';
