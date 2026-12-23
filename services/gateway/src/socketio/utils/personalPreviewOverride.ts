@@ -51,14 +51,11 @@ import { scanMessageMasking } from '../../services/personalMessageMasking';
  * C'est la même économie en deux temps que `resolveVisibleLastMessage` énonce
  * pour la liste REST, restatée par LECTEUR au lieu de par conversation.
  *
- * ## Repli OUVERT
+ * ## Repli FERMÉ
  *
- * Ne lève jamais : une sonde en échec rend une carte vide, donc l'aperçu global
- * pour tout le monde — exactement l'état d'avant ce module. Même arbitrage que
- * `loadPersonalHistoryHiding` (« serving unfiltered »), et il vaut a fortiori
- * ici : l'appelant est lui-même un canal best-effort, et faire disparaître la
- * ligne de liste de toute une conversation parce qu'une table de préférences
- * est illisible serait un dégât bien plus grand que l'aperçu qu'on rate.
+ * Ne lève jamais, et rend `null` quand le masquage n'a pas pu être lu : l'appelant retient alors l'aperçu de tout
+ * lecteur qui a un compte. L'aperçu global est peut-être une ligne que ce lecteur ne doit pas connaître (#26042) ; une
+ * ligne de liste en retard se rattrape à la lecture suivante.
  */
 
 export interface PersonalPreviewOverridePrisma {
@@ -107,7 +104,7 @@ const isString = (value: string | null | undefined): value is string => typeof v
 export async function resolvePersonalPreviewOverrides<M>(
   prisma: PersonalPreviewOverridePrisma,
   params: PersonalPreviewOverrideParams,
-): Promise<Map<string, M | null>> {
+): Promise<Map<string, M | null> | null> {
   const { conversationId, latest, readers, select } = params;
   const overrides = new Map<string, M | null>();
   if (!latest || readers.length === 0) return overrides;
@@ -123,20 +120,14 @@ export async function resolvePersonalPreviewOverrides<M>(
   // ces deux lois. Une loi écrite en ligne chez un consommateur n'est pas une
   // loi du dépôt : c'est une loi de ce consommateur.
   //
-  // L'arbitrage d'une lecture tombée ne change PAS ici, et c'est la raison pour
-  // laquelle la sonde rend un verdict au lieu de décider : ce site dégrade en
-  // OUVERT (carte vide ⇒ aperçu global pour tout le monde, l'état d'avant ce
-  // module), quand l'extrait d'une réaction dégrade en FERMÉ. Faire disparaître
-  // la ligne de liste de toute une conversation parce qu'une table de
-  // préférences est illisible serait un dégât bien plus grand que l'aperçu
-  // qu'on rate ; se taire sur « Alice a réagi ❤️ » ne coûte presque rien.
+  // Une lecture tombée se tait, ici comme pour l'extrait d'une réaction (« Repli FERMÉ » plus haut).
   const scan = await scanMessageMasking(prisma, { conversationId, message: latest, userIds: ids });
   if (!scan.complete) {
-    logger.warn('[personalPreviewOverride] hiding probe failed, pushing the global preview', {
+    logger.warn('[personalPreviewOverride] hiding probe failed, withholding the preview', {
       conversationId,
       error: scan.cause instanceof Error ? scan.cause.message : String(scan.cause),
     });
-    return new Map();
+    return null;
   }
 
   try {
@@ -174,10 +165,10 @@ export async function resolvePersonalPreviewOverrides<M>(
     // Rapporté ICI et pas au `onError` de l'appelant : la diffusion n'a pas
     // échoué, elle a dégradé. La remonter comme un échec ferait consigner une
     // erreur d'aperçu à une édition qui a bel et bien servi le sien.
-    logger.warn('[personalPreviewOverride] hiding probe failed, pushing the global preview', {
+    logger.warn('[personalPreviewOverride] hiding probe failed, withholding the preview', {
       conversationId,
       error: error instanceof Error ? error.message : String(error),
     });
-    return new Map();
+    return null;
   }
 }

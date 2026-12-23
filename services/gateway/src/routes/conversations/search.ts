@@ -31,7 +31,7 @@ import { servedListPreviewAttachment } from './utils/list-last-message-body';
 import { withoutCaptureNotices } from '../../services/messaging/captureNoticeVisibility';
 import { emptyDirectVisibility, externalVisibilityClauses } from './utils/list-viewer-scope';
 import { announcesCapability, appendVary, CLIENT_CAPABILITIES, CLIENT_CAPABILITIES_HEADER } from '../../utils/client-capabilities';
-import { withVisibleRank } from '../../services/messaging/bornMaskedLines';
+import { loadOwnClocks, readPageWithOwnClocks } from '../../services/conversations/ownClock';
 
 const logger = enhancedLogger.child({ module: 'ConversationSearchRoutes' });
 
@@ -137,7 +137,10 @@ export function registerSearchRoutes(
           ]
         : [{ title: { contains: q, mode: 'insensitive' as const } }];
 
-      const conversations = await withVisibleRank(prisma, userId, await prisma.conversation.findMany({
+      const clocks = await loadOwnClocks(prisma, userId);
+      const conversations = await readPageWithOwnClocks({
+        clocks,
+        take: 50,
         where: {
           isActive: true,
           AND: [
@@ -155,9 +158,11 @@ export function registerSearchRoutes(
             // #17117 — un ancien client ne trouve pas de conversation externe (`utils/list-viewer-scope.ts`).
             ...externalVisibilityClauses(servesExternal),
             // #26042 — une conversation silencieuse ne se trouve que chez qui l'a créée, comme dans la liste.
-            { OR: emptyDirectVisibility(userId) },
+            { OR: emptyDirectVisibility(userId, [...clocks.keys()]) },
           ],
         },
+        read: (where, { take }) => prisma.conversation.findMany({
+        where,
         include: {
           _count: { select: { participants: { where: { isActive: true } } } },
           participants: {
@@ -201,8 +206,10 @@ export function registerSearchRoutes(
         // celle où le mot cherché a été écrit le plus récemment. La question ne se
         // repose pas sans une décision produit qui dise l'inverse.
         orderBy: { lastMessageAt: 'desc' },
-        take: 50,
-      }));
+        take,
+        }),
+        compare: (a, b) => b.lastMessageAt.getTime() - a.lastMessageAt.getTime(),
+      });
 
       const conversationIds = conversations.map(c => c.id);
 

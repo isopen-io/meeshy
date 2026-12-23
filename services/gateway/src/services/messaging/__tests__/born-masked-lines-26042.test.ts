@@ -1,8 +1,7 @@
 /**
- * #26042 — ce qu'une ligne née masquée laisse autour d'elle : la citation qu'en fait l'auteur, le rang de la
- * conversation, le curseur de lecture et de remise. Les doubles ÉVALUENT les `where`.
+ * #26042 — ce qu'une ligne née masquée laisse autour d'elle : la citation qu'en fait l'auteur, le curseur de lecture et de remise. Les doubles ÉVALUENT les `where`.
  */
-import { withVisibleRank, withoutBornMaskedQuotes } from '../bornMaskedLines';
+import { withoutBornMaskedQuotes } from '../bornMaskedLines';
 import { MessageReadStatusService } from '../../MessageReadStatusService';
 import { findManyIn, matchesMongoWhere, type MongoDocument } from '../../../__tests__/helpers/mongo-where';
 import { emptyDirectVisibility } from '../../../routes/conversations/utils/list-viewer-scope';
@@ -37,21 +36,11 @@ describe('citer sa propre ligne masquée', () => {
     expect(await withoutBornMaskedQuotes(world([mask('phantom', BORN_MASKED_AT)]), AUTHOR, quoting)).toEqual(quoting);
     expect(await withoutBornMaskedQuotes(world([mask('phantom', HOUR(9))]), READER, quoting)).toEqual(quoting);
   });
-});
 
-describe('le rang servi', () => {
-  const row = { id: CONV, createdAt: HOUR(1), lastMessageAt: HOUR(12) };
-
-  it('ignore la ligne née masquée : dernier message visible, sinon la naissance de la conversation', async () => {
-    const masks = [mask('phantom', BORN_MASKED_AT)];
-    expect(await withVisibleRank(world(masks, [line('seen', 8), born('phantom', 12)]), READER, [row])).toEqual([{ ...row, lastMessageAt: HOUR(8) }]);
-    expect(await withVisibleRank(world(masks, [born('phantom', 12)]), READER, [row])).toEqual([{ ...row, lastMessageAt: HOUR(1) }]);
-  });
-
-  it('un message visible plus récent rend le rang ordinaire ; l’auteur garde le sien', async () => {
-    const masks = [mask('phantom', BORN_MASKED_AT)];
-    expect(await withVisibleRank(world(masks, [born('phantom', 9), line('seen', 12)]), READER, [row])).toEqual([row]);
-    expect(await withVisibleRank(world(masks, [born('phantom', 12)]), AUTHOR, [row])).toEqual([row]);
+  it('masques illisibles : la page se sert, sans aucune citation', async () => {
+    const down = { userMessageDeletion: { findMany: async () => { throw new Error('db'); } } } as never;
+    const plain = { id: 's', replyToId: null, replyTo: null, content: 'Bonjour' };
+    expect(await withoutBornMaskedQuotes(down, READER, [...quoting, plain])).toEqual([{ id: 'r', replyToId: null, replyTo: null }, plain]);
   });
 });
 

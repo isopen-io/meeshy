@@ -2,6 +2,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { emitConversationActivityUpdate, type ActivityPrisma } from '../../socketio/emitConversationActivityUpdate';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
+import { advanceOwnClock } from './ownClock';
 
 const logger = enhancedLogger.child({ module: 'ConversationActivity' });
 
@@ -96,13 +97,18 @@ export async function announceConversationActivity(params: {
   readonly at: Date;
   /** `User.id` de l'acteur — `Participant.id` pour un invité. */
   readonly updatedByUserId: string;
+  /** Le message que l'activité touche ; `bornMasked` : elle n'existe que chez l'acteur (#26042). */
+  readonly about?: { readonly messageId: string; readonly bornMasked: boolean };
 }): Promise<void> {
-  const { prisma, io, conversationId, at, updatedByUserId } = params;
-  await recordConversationActivity({ prisma, conversationId, at });
+  const { prisma, io, conversationId, at, updatedByUserId, about } = params;
+  await (about?.bornMasked
+    ? advanceOwnClock(prisma, { userId: updatedByUserId, conversationId, activityAt: at })
+    : recordConversationActivity({ prisma, conversationId, at }));
   await emitConversationActivityUpdate(prisma, io, {
     conversationId,
     updatedByUserId,
     rank: true,
+    ...(about ? { about: about.messageId } : {}),
     onError: (error) => logger.warn('conversation:updated listRankAt failed', { conversationId, error }),
   });
 }

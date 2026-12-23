@@ -229,6 +229,7 @@ function makePrisma(overrides: Record<string, unknown> = {}): jest.Mocked<Prisma
       updateMany: jest.fn(),
     },
     userMessageDeletion: { findMany: jest.fn(async () => []) },
+    userConversationPreferences: { findMany: async () => [] },
     participant: {
       // `[]` et non `undefined` : le vrai client rend TOUJOURS un tableau, et
       // un double qui rend `undefined` fait lever tout appelant qui en lit la

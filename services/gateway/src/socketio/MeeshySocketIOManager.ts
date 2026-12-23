@@ -1109,6 +1109,7 @@ export class MeeshySocketIOManager {
   async emitUnreadCountsToRecipients(params: {
     conversationId: string;
     senderId: string | null | undefined;
+    about?: string;
   }): Promise<void> {
     await emitUnreadCountsToRecipients({
       io: this.io,
@@ -1117,6 +1118,7 @@ export class MeeshySocketIOManager {
       bridgeService: this.bridgeService,
       conversationId: params.conversationId,
       senderId: params.senderId,
+      about: params.about,
       onError: (error) => logger.warn('unread count update failed (link message)', { error }),
     });
   }

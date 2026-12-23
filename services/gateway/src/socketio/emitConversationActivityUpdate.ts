@@ -16,6 +16,8 @@ import {
 } from '../routes/conversations/utils/last-reaction';
 import { ACTIVE_CALL_SELECT, resolveActiveCall, type ActiveCallRow } from '../routes/conversations/utils/list-activity';
 import type { ServerEmitIO } from './serverEmit';
+import { loadMaskedReaders } from './maskedReaders';
+import { loadClocksOfReaders, withOwnClock, type OwnClock } from '../services/conversations/ownClock';
 
 // #20986 — `userMessageDeletion` et `userConversationPreferences` ont rejoint
 // cette projection avec la garde du masquage personnel, et l'élargir est
@@ -25,7 +27,7 @@ import type { ServerEmitIO } from './serverEmit';
 // `OfflineParticipantQueueDeps.prisma`.
 export type ActivityPrisma = Pick<
   PrismaClient,
-  'conversation' | 'message' | 'reaction' | 'callSession' | 'participant' | 'conversationShareLink' | 'userMessageDeletion' | 'userConversationPreferences'
+  'conversation' | 'message' | 'reaction' | 'callSession' | 'participant' | 'conversationShareLink' | 'userMessageDeletion' | 'userConversationPreferences' | 'ownConversationClock'
 >;
 
 export interface ConversationActivityUpdate {
@@ -45,6 +47,11 @@ export interface ConversationActivityUpdate {
    * une activité hors message vient d'être enregistrée (#9026 : appel, épingle).
    */
   readonly rank?: boolean;
+  /**
+   * Le message que l'activité touche (#26042) : qui l'a masqué ne reçoit rien, ni extrait ni rang. Illisible ⇒ rien ne
+   * part vers un compte. Absent = l'activité ne vise aucun message (un appel).
+   */
+  readonly about?: string;
   readonly onError?: (error: unknown) => void;
 }
 
@@ -85,7 +92,7 @@ export async function emitConversationActivityUpdate(
   try {
     const conversation = await prisma.conversation.findUnique({
       where: { id: conversationId },
-      select: { lastReactionId: true, activeCallId: true, lastMessageAt: true, lastActivityAt: true },
+      select: { lastReactionId: true, lastReactionAt: true, activeCallId: true, lastMessageAt: true, lastActivityAt: true },
     });
     if (!conversation) return;
 
@@ -98,9 +105,14 @@ export async function emitConversationActivityUpdate(
         : null,
       prisma.participant.findMany({ where: { conversationId, ...PARTICIPATION_VIVANTE }, select: PREVIEW_PARTICIPANT_SELECT }),
     ]);
-    // Le rang ne dépend pas du lecteur : un plancher d'historique illisible
-    // retient l'extrait de la réaction, jamais la remontée de la ligne.
-    const listRankAt = sendsRank ? listRankFromColumns(conversation)?.toISOString() ?? null : undefined;
+    // Un plancher d'historique illisible retient l'extrait de la réaction, jamais la remontée de la ligne. Le rang est
+    // celui de tous, sauf chez qui a une horloge à lui (`ownClock.ts`).
+    const userIds = participants.flatMap((p) => (p.userId ? [p.userId] : []));
+    const [clocks, maskedAbout] = await Promise.all([
+      sendsRank ? loadClocksOfReaders(prisma, conversationId, userIds) : new Map<string, OwnClock>(),
+      update.about === undefined ? new Set<string>() : loadMaskedReaders(prisma, update.about).catch((error: unknown) => { onError?.(error); return null; }),
+    ]);
+    const seenBy = (userId: string | null) => withOwnClock(conversation, userId === null ? undefined : clocks.get(userId));
 
     // #20980 — la porte des liens de partage, AVANT le plancher, et l'ordre
     // porte le même sens que chez le jumeau (`emitConversationPreviewUpdate`) :
@@ -154,6 +166,12 @@ export async function emitConversationActivityUpdate(
           userIds: admitted.flatMap((p) => (p.userId ? [p.userId] : [])),
         })
       : { hiddenFor: new Set<string>(), deletedFor: new Set<string>(), complete: true };
+    const ownReactionIds = [...clocks.keys()].flatMap((userId) => {
+      const { lastReactionId } = seenBy(userId);
+      return update.reaction && lastReactionId && lastReactionId !== conversation.lastReactionId ? [lastReactionId] : [];
+    });
+    const ownReactions = new Map(await Promise.all(ownReactionIds.map(async (id) =>
+      [id, await prisma.reaction.findUnique({ where: { id }, select: LAST_REACTION_SELECT }) as LastReactionRow | null] as const)));
     const activeCall: ConversationActiveCall | null = resolveActiveCall(callRow as ActiveCallRow | null);
     const updatedAt = new Date().toISOString();
 
@@ -164,14 +182,18 @@ export async function emitConversationActivityUpdate(
       io,
       participantUserRoomTargets(admitted),
       (participant) => {
-        // #26042 — une réaction à un message qu'il a masqué ne touche pas sa ligne : ni extrait, ni rang.
-        if (participant.userId !== null && masking.deletedFor.has(participant.userId)) return null;
+        // #26042 — une activité sur un message qu'il a masqué ne touche pas sa ligne : ni extrait, ni rang. Un masque
+        // illisible se tait aussi : le rang seul dirait qu'il s'est passé quelque chose.
+        if (participant.userId !== null && (maskedAbout === null || !masking.complete || maskedAbout.has(participant.userId) || masking.deletedFor.has(participant.userId))) return null;
+        const row = seenBy(participant.userId);
+        const listRankAt = sendsRank ? listRankFromColumns(row)?.toISOString() ?? null : undefined;
+        const ownReaction = row.lastReactionId !== conversation.lastReactionId;
         const index = readerIndex.get(participant.id) ?? -1;
         const mayReadReaction = update.reaction === true && !unreadable.has(index);
         if (!mayReadReaction && !update.call && listRankAt === undefined) return null;
         const prefs = participant.user;
         const lastReaction = mayReadReaction
-          ? resolveConversationLastReaction(reacted, {
+          ? resolveConversationLastReaction(ownReaction ? ownReactions.get(row.lastReactionId ?? '') ?? null : reacted, {
               viewerLanguages: prefs
                 ? resolveUserLanguagesOrdered(prefs, { deviceLocale: prefs.deviceLocale ?? undefined })
                 : [],
@@ -179,7 +201,7 @@ export async function emitConversationActivityUpdate(
               // Un lecteur sans compte n'a aucune ligne dans les deux tables de
               // masquage : il ne masque rien, et c'est `visible`, jamais
               // `unknown` — la sonde le dit, ce site ne le devine pas.
-              personalMask: maskVerdictOf(masking, participant.userId !== null && masking.hiddenFor.has(participant.userId)),
+              personalMask: ownReaction ? 'visible' : maskVerdictOf(masking, participant.userId !== null && masking.hiddenFor.has(participant.userId)),
             })
           : undefined;
         return {

@@ -13,6 +13,7 @@ import { servedClearAtRest } from '../messaging/serverAtRest';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { transformTranslationsToArray, type MessageTranslationJSON } from '../../utils/translation-transformer';
 import type { SealedNotice } from './noticeAtRest';
+import { advanceOwnClock } from './ownClock';
 import { sealMessageIfConversationObsoleted } from './obsoleteMessageSeal';
 
 const logger = enhancedLogger.child({ module: 'ConversationNotice' });
@@ -25,7 +26,7 @@ export type SystemNoticeDeps = {
    * `conversation` pour avancer l'horloge du fil : l'avis DEVIENT son dernier message (#5914).
    * `participant` pour nommer le créateur d'un groupe encore silencieux (#14659).
    */
-  readonly prisma: Pick<PrismaClient, 'message' | 'conversation' | 'participant'>;
+  readonly prisma: Pick<PrismaClient, 'message' | 'conversation' | 'participant' | 'ownConversationClock'>;
   /** `MeeshySocketIOManager.broadcastMessage` (`message:new` + `conversation:updated`). Absent = l'avis reste persisté. */
   readonly broadcast?: (message: unknown, conversationId: string) => Promise<void>;
   /**
@@ -63,9 +64,10 @@ export type SystemNoticeInput = {
   readonly translations?: Readonly<Record<string, MessageTranslationJSON>>;
   /**
    * La ligne n'existe que pour son auteur (#26042) : elle naît masquée à cette personne, comme un « supprimer pour moi »
-   * qu'elle aurait fait, et part par la diffusion ORDINAIRE, dont l'audience exclut qui l'a masquée.
+   * qu'elle aurait fait, et part par la diffusion ORDINAIRE, dont l'audience exclut qui l'a masquée. Elle n'écrit rien
+   * sur `Conversation` : elle avance l'horloge de son seul auteur (`ownClock.ts`).
    */
-  readonly hiddenFromUserId?: string;
+  readonly hiddenFrom?: { readonly userId: string; readonly authorUserId: string };
   /** La ligne telle qu'elle se range au repos (`noticeAtRest.ts`) ; `content` et `translations` restent ce qui part. */
   readonly sealed?: SealedNotice;
   /** Relu APRÈS l'écriture, avant toute diffusion : faux, la ligne est retirée et rien ne part. */
@@ -199,10 +201,10 @@ export async function postSystemNoticeWithOutcome(deps: SystemNoticeDeps, input:
         ...(input.clientMessageId ? { clientMessageId: input.clientMessageId } : {}),
         ...(input.translations ? { translations: input.translations } : {}),
         ...(input.sealed ? { isEncrypted: true, ...input.sealed } : {}),
-        ...(input.hiddenFromUserId ? { userDeletions: { create: { userId: input.hiddenFromUserId, deletedAt: BORN_MASKED_AT } } } : {}),
+        ...(input.hiddenFrom ? { userDeletions: { create: { userId: input.hiddenFrom.userId, deletedAt: BORN_MASKED_AT } } } : {}),
         ...LIVE_MESSAGE_MARK,
       },
-      ...(input.hiddenFromUserId ? { include: { userDeletions: MASKED_READERS_SELECT.userDeletions } } : {}),
+      ...(input.hiddenFrom ? { include: { userDeletions: MASKED_READERS_SELECT.userDeletions } } : {}),
     } as never);
   } catch (error) {
     if (input.clientMessageId && isUniqueConflict(error)) return { kind: 'already-written' };
@@ -221,9 +223,13 @@ export async function postSystemNoticeWithOutcome(deps: SystemNoticeDeps, input:
   if (await sealedByObsolescence(deps, message, input.conversationId)) return { kind: 'sealed' };
   if (input.sealed) message = servedClearAtRest(message as Message, input.content, input.translations ?? null);
 
-  const masked = input.hiddenFromUserId !== undefined;
+  const masked = input.hiddenFrom !== undefined;
   if (input.advanceConversationClock === false) return servedOutcome(await deliver(deps, message, input.conversationId, masked));
-  if (input.authoredBy === 'member' && !(masked && (await startedBy(deps, input)))) await startConversation(deps, input.conversationId);
+  if (input.hiddenFrom) {
+    await advanceOwnClock(deps.prisma, { userId: input.hiddenFrom.authorUserId, conversationId: input.conversationId, lineAt: messageCreatedAt(message) });
+    return servedOutcome(await deliver(deps, message, input.conversationId, masked));
+  }
+  if (input.authoredBy === 'member') await startConversation(deps, input.conversationId);
 
   try {
     await deps.prisma.conversation.update({
@@ -251,19 +257,6 @@ async function withdraw(deps: SystemNoticeDeps, message: unknown, conversationId
     if (id !== null) await deps.prisma.message.deleteMany({ where: { id } });
   } catch (error) {
     logger.error('member line written under a stale regime and not withdrawn', { conversationId, messageId: id, error });
-  }
-}
-
-/**
- * L'auteur d'une ligne masquée voit-il déjà la conversation ? Créateur, il la voit silencieuse, et la démarrer la
- * montrerait à l'autre ; sinon c'est l'autre qui l'a créée, et la voit déjà. Illisible ⇒ on ne montre rien.
- */
-async function startedBy(deps: SystemNoticeDeps, { conversationId, senderParticipantId }: SystemNoticeInput): Promise<boolean> {
-  try {
-    const creators = await deps.prisma.participant.findMany({ where: { conversationId, role: 'creator', ...PARTICIPATION_VIVANTE }, select: { id: true }, take: CREATOR_READ_BOUND });
-    return creators.length === 0 || creators.some(({ id }) => id === senderParticipantId);
-  } catch {
-    return true;
   }
 }
 

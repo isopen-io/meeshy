@@ -39,6 +39,7 @@ function monde(opts: Monde = {}) {
   const created: unknown[] = [];
   const clocks: Row[] = [];
   const started: Row[] = [];
+  const own: Row[] = [];
   const readable = opts.conversation === undefined ? { id: CONV, encryptionMode: 'server' } : opts.conversation;
   const deps: BringPhraseDeps = {
     prisma: {
@@ -52,8 +53,8 @@ function monde(opts: Monde = {}) {
           const row = where.AND.length === 4 ? opts.blind : opts.blind ?? readable ?? born[0];
           return row ? { lastMessageAt: T0, lastActivityAt: null, isActive: true, closedAt: null, ...row } : null;
         },
-        findUnique: async () => ({
-          deletedAt: null, encryptionEnabledAt: null, serverEncryptionKeyId: null, ...(readable ?? born[0]),
+        findUnique: async ({ where }: { where: { id: string } }) => ({
+          deletedAt: null, encryptionEnabledAt: null, serverEncryptionKeyId: null, ...(where.id === opts.blind?.id ? opts.blind : readable ?? born[0]),
           ...(rows.length > 0 && opts.modeAfterWrite ? { encryptionMode: opts.modeAfterWrite } : {}),
         }),
         count: async () => 0,
@@ -64,6 +65,7 @@ function monde(opts: Monde = {}) {
         findFirst: async ({ where }: { where: { userId: string } }) => (opts.member === false ? null : { id: `p-${where.userId}`, userId: where.userId }),
         findMany: async () => (opts.creators ?? []).map((id) => ({ id: `p-${id}` })),
       },
+      ownConversationClock: { upsert: async (args: Row) => { own.push(args); return {}; } },
       message: {
         deleteMany: async ({ where }: { where: { id: string } }) => { removed.push(where.id); rows.splice(rows.findIndex((r) => r.id === where.id), 1); return { count: 1 }; },
         create: async ({ data }: { data: Row }) => {
@@ -100,7 +102,7 @@ function monde(opts: Monde = {}) {
     now: () => T0,
     report: (message) => { reports.push(message); },
   };
-  return { deps, removed, rows, broadcasts, delivered, notes, reports, effects, created, clocks, started };
+  return { deps, removed, rows, broadcasts, delivered, notes, reports, effects, created, clocks, started, own };
 }
 
 describe('#26042 — la phrase s’écrit dans la conversation privée', () => {
@@ -160,6 +162,9 @@ describe('#26042 — la phrase s’écrit dans la conversation privée', () => {
     expect(m.created).toEqual([]);
     expect(m.notes).toHaveLength(1);
     expect(m.notes[0].context).toEqual({ conversationId });
+    const lisible = 'conversation' in opts && opts.conversation.encryptionMode === 'server';
+    expect(m.notes[0].content).toBe(lisible ? 'J’arrive' : 'Nouvelle notification');
+    expect('reply' in (m.notes[0].metadata as object)).toBe(lisible);
   });
 
   it('un auteur qui n’est plus membre vivant n’écrit rien', async () => {
@@ -192,7 +197,8 @@ describe('#26042 — une seule notification, qui dit la réponse', () => {
     const lost = monde({ failLookup: true });
     await expect(recordBringPhrase(lost.deps, reply('yep'))).resolves.toBeUndefined();
     expect(lost.reports).toHaveLength(1);
-    expect(lost.notes[0]).toMatchObject({ content: 'Yep', context: {}, metadata: { action: 'view_profile' } });
+    expect(lost.notes[0]).toMatchObject({ content: 'Nouvelle notification', context: {}, metadata: { action: 'view_profile' } });
+    expect(JSON.stringify(lost.notes)).not.toMatch(/yep/i);
 
     const unwritten = monde({ failWrite: new Error('db') });
     await recordBringPhrase(unwritten.deps, reply('yep'));
@@ -214,8 +220,10 @@ describe('#26042 — le silence ne se devine pas', () => {
     const { userDeletions: _masked, ...line } = m.broadcasts[0];
     expect([line]).toEqual(ordinary.broadcasts);
     expect(m.delivered).toEqual([]);
-    expect(m.clocks).toEqual(ordinary.clocks);
-    expect(m.effects).toEqual(ordinary.effects);
+    expect([m.clocks, m.started]).toEqual([[], []]);
+    expect(m.own).toEqual([expect.objectContaining({ where: { id: `${MOI}:${CONV}` }, update: { lineAt: T0 } })]);
+    expect(ordinary.own).toEqual([]);
+    expect(m.effects).toEqual([{ ...ordinary.effects[0], unheard: true }]);
   });
 
   it('`unheard` sans conversation : la même naît, sans démarrer ni prévenir l’autre', async () => {
@@ -226,8 +234,10 @@ describe('#26042 — le silence ne se devine pas', () => {
     expect(m.started).toEqual([]);
   });
 
-  it('`unheard` dans une conversation silencieuse créée par l’autre : elle démarre, l’auteur doit la voir', async () => {
-    expect((await heard(true, { creators: [AUTRE] })).started).toHaveLength(1);
+  it('`unheard` dans une conversation silencieuse créée par l’autre : elle ne démarre pas, l’auteur la tient de son horloge', async () => {
+    const m = await heard(true, { creators: [AUTRE] });
+    expect(m.started).toEqual([]);
+    expect(m.own).toHaveLength(1);
   });
 
   it('renvoyer un Bring après un blocage : même réponse, message compris, et le message n’est dit qu’à soi', async () => {
@@ -358,6 +368,17 @@ describe('#26042 — ce qui se range, et sous quel régime', () => {
     await recordBringPhrase(m.deps, sent());
     expect(m.removed).toEqual(['m-1']);
     expect([...m.rows, ...m.broadcasts, ...m.clocks, ...m.effects]).toEqual([]);
+  });
+
+  it.each([
+    ['après l’écriture', { modeAfterWrite: 'e2ee' }],
+    ['avant l’écriture', { conversation: { id: CONV, encryptionMode: 'e2ee' } }],
+  ])('conversation passée de bout en bout %s : la réponse se notifie sans se dire', async (_label, opts) => {
+    const m = monde(opts);
+    await recordBringPhrase(m.deps, reply('coming'));
+    expect([...m.rows, ...m.broadcasts]).toEqual([]);
+    expect(m.notes).toEqual([expect.objectContaining({ title: 'Mina répond à ton Bring', content: 'Nouvelle notification', context: { conversationId: CONV } })]);
+    expect(JSON.stringify(m.notes)).not.toMatch(/coming|arrive/);
   });
 
   it('message et réponse ensemble, sans conversation : une seule naît', async () => {

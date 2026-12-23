@@ -41,6 +41,7 @@ import {
   recomputeConversationLastMessageAt,
   trackingTokensOfMessage,
 } from '../../../../services/messaging/messageRemovalEffects';
+import { BORN_MASKED_SELECT } from '../../../../socketio/maskedReaders';
 
 const MESSAGE_ID = '507f1f77bcf86cd799439011';
 const CONVERSATION_ID = '507f1f77bcf86cd799439022';
@@ -57,6 +58,7 @@ const notificationFindMany = jest.fn<any>();
 const notificationDeleteMany = jest.fn<any>();
 
 const prisma = {
+  userMessageDeletion: { findMany: async () => [] },
   message: { findRaw: messageFindRaw, findFirst: messageFindFirst },
   conversation: { findUnique: conversationFindUnique, updateMany: conversationUpdateMany },
   trackingLink: { updateMany: trackingLinkUpdateMany },
@@ -311,7 +313,7 @@ describe('applyMessageRemovalEffects — lastMessageAt', () => {
     expect(messageFindFirst).toHaveBeenCalledWith({
       where: expect.objectContaining({ conversationId: CONVERSATION_ID, deletedAt: null }),
       orderBy: { createdAt: 'desc' },
-      select: { createdAt: true },
+      select: { createdAt: true, ...BORN_MASKED_SELECT },
     });
     // #9630 — l'horloge ne se pose jamais sur un avis de capture, et reste sur tout autre message.
     const where = (messageFindFirst.mock.calls[0][0] as { where: Record<string, unknown> }).where;

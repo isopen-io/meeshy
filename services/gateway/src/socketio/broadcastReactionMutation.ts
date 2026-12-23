@@ -116,6 +116,7 @@ export async function broadcastReactionMutation(params: {
     conversationId,
     updatedByUserId: params.updatedByUserId,
     reaction: true,
+    about: params.messageId,
     onError,
   }).catch((error: unknown) => onError?.(error));
 
