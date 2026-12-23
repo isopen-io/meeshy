@@ -90,9 +90,9 @@ const surfaces = (message: Message) => ({
 });
 
 describe('une pièce jointe chiffrée de bout en bout sur le web (#10789)', () => {
-  test('la bulle et la rangée disent qu’une pièce chiffrée s’ouvre dans l’application', () => {
+  test('la bulle et la rangée disent qu’un fichier chiffré se lit dans l’application', () => {
     for (const [surface, html] of Object.entries(surfaces(SEALED))) {
-      expect({ surface, says: html.includes('Pièce jointe chiffrée') }).toEqual({ surface, says: true });
+      expect({ surface, says: html.includes('Fichier') }).toEqual({ surface, says: true });
       expect({ surface, says: html.includes('application Meeshy') }).toEqual({ surface, says: true });
     }
   });
@@ -106,7 +106,7 @@ describe('une pièce jointe chiffrée de bout en bout sur le web (#10789)', () =
 
   test('un message chiffré sans pièce garde sa mention ordinaire', () => {
     const { bubble } = surfaces({ ...SEALED, messageType: 'text', attachments: [] });
-    expect(bubble.includes('Pièce jointe chiffrée')).toBe(false);
+    expect(bubble.includes('Fichier')).toBe(false);
     expect(bubble.includes('Chiffré de bout en bout')).toBe(true);
   });
 });

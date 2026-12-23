@@ -680,11 +680,6 @@ function ProtectedRest({ children }: { readonly children: ReactNode }) {
  * LE TOMBSTONE — deux peaux, les libellés iOS (`FocalSystemRows.swift:32-58`,
  * `BubbleSystemViews.swift:13-85`), jamais le contenu.
  */
-const END_TO_END_ATTACHMENT_LABEL = {
-  label: 'message.endToEnd.attachment',
-  aria: 'message.endToEnd.attachment.a11y',
-} as const satisfies { label: InterfaceCatalogKey; aria: InterfaceCatalogKey };
-
 export function ProtectionNotice({
   kind,
   surface,
@@ -742,15 +737,17 @@ export function ProtectionNotice({
     endToEnd: { label: 'message.endToEnd', aria: 'message.endToEnd.a11y' },
   } as const satisfies Readonly<Record<'deleted' | 'withheld' | 'endToEnd', { label: InterfaceCatalogKey; aria: InterfaceCatalogKey }>>;
   /* UNE PIÈCE CHIFFRÉE DE BOUT EN BOUT (#10789) : le web n'a ni sa clé ni son
-     nom, il dit seulement qu'elle s'ouvre dans l'application. Le blob servi
-     (`application/octet-stream`) ne devient ni un lien ni un fichier. */
+     nom, il dit seulement qu'un fichier se lit dans l'application, sans les
+     compter : une affiche chiffrée est un blob de plus. Le blob servi
+     (`application/octet-stream`) ne devient ni un lien ni un téléchargement. */
   const sealedPieces = kind === 'endToEnd' && (attachments ?? []).some(isEndToEndAttachment);
-  const keys = sealedPieces ? END_TO_END_ATTACHMENT_LABEL : LABELS[kind];
-  const label = translate(language, keys.label);
-  const ariaLabel = translate(language, keys.aria);
+  const label = translate(language, LABELS[kind].label);
+  const ariaLabel = translate(language, LABELS[kind].aria);
   /* Le MÊME vocabulaire que l'oreille — `attachmentSegments` est le site
      unique, importé et jamais recopié (§ `PROTECTED_LABEL`). */
-  const constat = kind === 'withheld' ? attachmentSegments(attachments, language).join(', ') : '';
+  const constat = sealedPieces
+    ? translate(language, 'attachment.kind.file')
+    : kind === 'withheld' ? attachmentSegments(attachments, language).join(', ') : '';
   const media =
     constat === '' ? null : (
       <span data-withheld-media className="not-italic opacity-80">
