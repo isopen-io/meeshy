@@ -19,10 +19,18 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
-/** #13952 — un fond animé du catalogue JOUE sous le fil, se fige sous « Réduire les animations » ou sans animation choisie. */
+/**
+ * #13952 — un fond animé du catalogue JOUE sous le fil, se fige sous « Réduire les animations » ou sans animation choisie.
+ *
+ * Graphisme NATIF : depuis #25918, un fond animé peint aussi ses couches de profondeur, rendues en bitmap
+ * (`AppearanceTileRenderer.layerImage`) ; le graphisme hérité de Robolectric rend `null` à `Bitmap.createBitmap` avec un
+ * espace colorimétrique, ce qu'aucun appareil ne fait.
+ */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34])
 class ConversationBackgroundLottieTest {
     @get:Rule
