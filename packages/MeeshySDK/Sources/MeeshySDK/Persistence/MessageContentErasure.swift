@@ -21,7 +21,21 @@ enum MessageContentErasure {
                 """,
             arguments: [key, key]
         )
+        try eraseBringMark(key, in: db)
         try eraseTranslations(key, in: db)
+    }
+
+    /// L'indicateur Bring dit la phrase du message supprimé (#26042) ; l'avis d'un message système reste.
+    private static func eraseBringMark(_ key: String, in db: Database) throws {
+        let stored = try Data.fetchOne(
+            db, sql: "SELECT joinNoticeJson FROM messages WHERE (localId = ? OR serverId = ?) AND deletedAt IS NOT NULL",
+            arguments: [key, key]
+        )
+        guard stored != nil, SystemNoticeColumn.withoutBring(stored) == nil else { return }
+        try db.execute(
+            sql: "UPDATE messages SET joinNoticeJson = NULL WHERE (localId = ? OR serverId = ?) AND deletedAt IS NOT NULL",
+            arguments: [key, key]
+        )
     }
 
     /// Les traductions d'un message, qu'on le désigne par son id local ou serveur.

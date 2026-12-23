@@ -98,17 +98,21 @@ extension MessagePersistenceActor {
             try db.execute(
                 sql: """
                     UPDATE messages SET \(EndToEndContentSeal.sealedContentAssignment), isEdited = (isEdited OR ?), editedAt = ?,
-                    joinNoticeJson = COALESCE(?, joinNoticeJson),
+                    joinNoticeJson = ?,
                     editedById = CASE WHEN ? THEN ? ELSE editedById END,
                     updatedAt = ?, changeVersion = changeVersion + 1
                     WHERE localId = ? OR serverId = ?
                     """,
-                arguments: [newContent, marksEdited, editedAt, noticeJson,
+                arguments: [newContent, marksEdited, editedAt,
+                            noticeJson ?? SystemNoticeColumn.withoutBring(existing.joinNoticeJson),
                             authorship.servesEditor, authorship.servedEditorId, Date(), localId, localId]
             )
             if !Self.holdsProtectedContent(existing) {
                 try Self.followQuotes(of: existing, in: db) { quote in
-                    quote.followsParentEdits ? quote.withPreviewText(newContent) : nil
+                    guard quote.followsParentEdits else { return nil }
+                    var followed = quote.withPreviewText(newContent)
+                    followed.quotedBring = nil
+                    return followed
                 }
             }
             return (existing.conversationId, editedAt)
