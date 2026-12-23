@@ -79,6 +79,8 @@ import {
   type Store,
 } from './me/starred-messages-harness';
 
+const QUOTED = 'c0c0c0c0c0c0c0c0c0c0c0c0';
+
 describe('POST /conversations/:id/shared-translations', () => {
   describe('le premier partage gagne', () => {
     it('range l’enveloppe, rend 201 avec la traduction partagée et dit qu’elle est créée', async () => {
@@ -247,6 +249,28 @@ describe('POST /conversations/:id/shared-translations', () => {
           payload: res.json().data.sharedTranslation,
         },
       ]);
+    });
+
+    it.each([['lues', false], ['illisibles', true]] as const)('#26183 — échéances du message cité %s : rien ne part à qui il est échu', async (_state, failing) => {
+      const store = scene({ messages: [message({ replyToId: QUOTED })] });
+      const h = await buildApp({
+        store,
+        prismaOverrides: (prisma) => ({
+          ...prisma,
+          message: { ...prisma.message, findMany: async () => [{ id: QUOTED, replyToId: null, senderId: 'p-other', ephemeralDuration: 60, effectFlags: 0, expiresAt: null }] },
+          messageStatusEntry: {
+            findMany: async () => {
+              if (failing) throw new Error('db');
+              return [{ messageId: QUOTED, participantId: 'p-dead', ephemeralExpiresAt: new Date(0), participant: { userId: OTHER_USER_ID } }];
+            },
+          },
+        }),
+      });
+
+      const res = await post(h, shareBody());
+
+      expect(res.statusCode).toBe(201);
+      expect(h.emitted.map(({ room }) => room)).toEqual(failing ? [] : [[ROOMS.user(USER_ID)]]);
     });
 
     // `io.to([])` ne vise PERSONNE de nommé : socket.io lit une liste vide de rooms comme
