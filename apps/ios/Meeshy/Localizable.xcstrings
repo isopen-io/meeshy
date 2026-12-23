@@ -208156,6 +208156,53 @@
         }
       }
     },
+    "settings.notifications.conversation_changes": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الإضافة والإزالة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hinzugefügt oder entfernt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added or removed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Altas y bajas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouts et retraits"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiunte e rimozioni"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entradas e saídas"
+          }
+        }
+      }
+    },
     "settings.notifications.display": {
       "extractionState": "manual",
       "localizations": {
@@ -208679,43 +208726,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "إشعارات المجموعات"
+            "value": "التجميع حسب المحادثة"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gruppenmitteilungen"
+            "value": "Nach Unterhaltung gruppieren"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Group notifications"
+            "value": "Group by conversation"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notificaciones de grupo"
+            "value": "Agrupar por conversación"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notifications de groupe"
+            "value": "Regrouper par conversation"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notifiche di gruppo"
+            "value": "Raggruppa per conversazione"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notificações de grupo"
+            "value": "Agrupar por conversa"
           }
         }
       }
@@ -209690,7 +209737,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Messagerie"
+            "value": "Messagerie vocale"
           }
         },
         "it": {
@@ -323969,43 +324016,43 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jeu : duo, joute, voyage"
+            "value": "Jeu : Alliance, joute, voyage"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Game: duo, joust, journey"
+            "value": "Game: alliance, joust, journey"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Juego: dúo, justa, viaje"
+            "value": "Juego: alianza, justa, viaje"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spiel: Duo, Turnier, Reise"
+            "value": "Spiel: Bündnis, Turnier, Reise"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gioco: duo, torneo, viaggio"
+            "value": "Gioco: alleanza, torneo, viaggio"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jogo: duo, torneio, viagem"
+            "value": "Jogo: aliança, torneio, viagem"
           }
         },
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "اللعبة: ثنائي، مبارزة، رحلة"
+            "value": "اللعبة: تحالف، مبارزة، رحلة"
           }
         }
       }

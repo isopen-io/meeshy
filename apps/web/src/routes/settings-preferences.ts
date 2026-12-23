@@ -53,9 +53,10 @@ export function useSettingsPreferences(language: InterfaceLanguage) {
     if (outcome.status !== 'saved') setNotice(translate(language, notices[outcome.status]));
   };
 
-  const toggle = (key: BooleanPreference, value: boolean) => {
-    void performPreferenceEdit({ patch: togglePatch(key, value), deps: preferenceActionDeps() }).then(reportOutcome);
+  const edit = (patch: PreferencesPatch) => {
+    void performPreferenceEdit({ patch, deps: preferenceActionDeps() }).then(reportOutcome);
   };
+  const toggle = (key: BooleanPreference, value: boolean) => edit(togglePatch(key, value));
 
-  return { online, sessionUser, enabled, view, notice, setNotice, toggle, reportOutcome, refetch: () => void query.refetch() };
+  return { online, sessionUser, enabled, view, notice, setNotice, edit, toggle, reportOutcome, refetch: () => void query.refetch() };
 }
