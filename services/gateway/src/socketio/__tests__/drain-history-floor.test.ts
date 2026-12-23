@@ -658,4 +658,63 @@ describe('drain hors ligne — le plancher d’historique est relu au dernier in
     expect(whereSeen.userId).toBeUndefined();
     expect(emittedWith(SERVER_EVENTS.MESSAGE_NEW)).toEqual([]);
   });
+
+  describe('#26215 — une réponse rejouée ne cite que ce que le plancher du lecteur lui ouvre', () => {
+    const reply = (over: Record<string, unknown> = {}, eventType?: string) => ({
+      ...entry(AFTER_JOIN, CONV, eventType),
+      payload: { id: AFTER_JOIN, content: 'je réponds', conversationId: CONV, replyToId: GRANTED, replyTo: { id: GRANTED, content: 'le texte cité', createdAt: GRANTED_AT.toISOString() }, ...over },
+    });
+
+    it.each([
+      ['new', SERVER_EVENTS.MESSAGE_NEW],
+      ['edited', SERVER_EVENTS.MESSAGE_EDITED],
+    ])('octroi révoqué pendant l’absence : l’entrée %s part, sans sa citation', async (eventType, event) => {
+      seedReader([{ shareLinkId: LINK, historyVisibleFrom: null }]);
+      manager.setDeliveryQueue(queueOf([reply({}, eventType)]));
+
+      await manager._drainPendingMessages('reader', false);
+
+      const [served] = emittedWith(event) as any[];
+      expect(served.content).toBe('je réponds');
+      expect([served.replyToId, served.replyTo]).toEqual([undefined, undefined]);
+    });
+
+    it('la date du cité ne voyage pas dans l’entrée : elle se relit, et introuvable la citation se tait', async () => {
+      seedReader([{ shareLinkId: LINK, historyVisibleFrom: GRANT_FROM }]);
+      const undated = { replyTo: { id: GRANTED, content: 'le texte cité' } };
+      manager.setDeliveryQueue(queueOf([reply(undated)]));
+      await manager._drainPendingMessages('reader', false);
+      expect((emittedWith(SERVER_EVENTS.MESSAGE_NEW) as any[])[0].replyTo.content).toBe('le texte cité');
+
+      ioState.toEmit.mockClear();
+      seedMessageDates([{ id: AFTER_JOIN, createdAt: AFTER_JOIN_AT }]);
+      manager.setDeliveryQueue(queueOf([reply(undated)]));
+      await manager._drainPendingMessages('reader', false);
+      expect((emittedWith(SERVER_EVENTS.MESSAGE_NEW) as any[])[0]).toMatchObject({ content: 'je réponds', replyTo: undefined });
+    });
+
+    it('participation illisible : l’entrée part, sans sa citation', async () => {
+      prisma.participant.findMany = jest.fn(async () => { throw new Error('base indisponible'); }) as any;
+      manager.setDeliveryQueue(queueOf([reply()]));
+
+      await manager._drainPendingMessages('reader', false);
+
+      expect((emittedWith(SERVER_EVENTS.MESSAGE_NEW) as any[])[0]).toMatchObject({ content: 'je réponds', replyTo: undefined });
+    });
+
+    it('un lecteur sans plancher garde la citation, sans lecture de plus', async () => {
+      seedReader([{}]);
+      manager.setDeliveryQueue(queueOf([entry(AFTER_JOIN)]));
+      await manager._drainPendingMessages('reader', false);
+      const plain = messageReads;
+      messageReads = 0;
+      ioState.toEmit.mockClear();
+      manager.setDeliveryQueue(queueOf([reply({ replyTo: { id: GRANTED, content: 'le texte cité' } })]));
+
+      await manager._drainPendingMessages('reader', false);
+
+      expect((emittedWith(SERVER_EVENTS.MESSAGE_NEW) as any[])[0].replyTo.content).toBe('le texte cité');
+      expect(messageReads).toBe(plain);
+    });
+  });
 });
