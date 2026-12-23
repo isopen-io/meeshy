@@ -5373,194 +5373,6 @@
         }
       }
     },
-    "kernel.setup.kind.combinations.min": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "رمزًا ممكنًا على الأقل"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "mögliche Codes, mindestens"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "possible codes, at least"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "códigos posibles, como mínimo"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "codes possibles, au minimum"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "codici possibili, come minimo"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "códigos possíveis, no mínimo"
-          }
-        }
-      }
-    },
-    "kernel.setup.kind.combinations.max": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "رمز ممكن على الأكثر"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "mögliche Codes, höchstens"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "possible codes, at most"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "códigos posibles, como máximo"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "codes possibles, au maximum"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "codici possibili, al massimo"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "códigos possíveis, no máximo"
-          }
-        }
-      }
-    },
-    "kernel.setup.kind.speed.keyboard": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld ضغطات على الأقل، بلوحة المفاتيح"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mindestens %lld Tasten, auf der Tastatur"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "At least %lld taps, on the keyboard"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Al menos %lld toques, en el teclado"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld touches au moins, au clavier"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Almeno %lld tocchi, sulla tastiera"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pelo menos %lld toques, no teclado"
-          }
-        }
-      }
-    },
-    "kernel.setup.kind.speed.pad": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld ضغطات، على لوحة أرقام"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld Tasten, auf einem Ziffernfeld"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld taps, on a number pad"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld toques, en un teclado numérico"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld touches, sur un pavé de chiffres"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld tocchi, su un tastierino numerico"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld toques, em um teclado numérico"
-          }
-        }
-      }
-    },
     "kernel.setup.code.sentence": {
       "extractionState": "manual",
       "localizations": {
@@ -5745,6 +5557,100 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nada foi criado, e seu código não está salvo em lugar nenhum. Verifique sua conexão e tente de novo."
+          }
+        }
+      }
+    },
+    "kernel.setup.kind.alphanumeric.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أصعب بكثير في الاكتشاف."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Viel schwerer herauszufinden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Much harder to guess."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mucho más difícil de adivinar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bien plus difficile à trouver."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Molto più difficile da scoprire."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bem mais difícil de descobrir."
+          }
+        }
+      }
+    },
+    "kernel.setup.kind.digits.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أسرع في الكتابة، وأسهل في الاكتشاف."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schneller zu tippen, leichter herauszufinden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faster to type, easier to guess."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más rápido de escribir, más fácil de adivinar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plus rapide à taper, plus facile à trouver."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Più rapido da digitare, più facile da scoprire."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mais rápido de digitar, mais fácil de descobrir."
           }
         }
       }
@@ -6360,53 +6266,6 @@
         }
       }
     },
-    "kernel.setup.kind.alphanumeric.detail": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "حروف وأرقام، 8 أحرف أو أكثر."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Buchstaben und Ziffern, mindestens 8 Zeichen."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Letters and digits, 8 characters or more."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Letras y números, 8 caracteres o más."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lettres et chiffres, 8 caractères ou plus."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lettere e cifre, 8 caratteri o più."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Letras e números, 8 caracteres ou mais."
-          }
-        }
-      }
-    },
     "kernel.setup.kind.digits": {
       "extractionState": "manual",
       "localizations": {
@@ -6450,53 +6309,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Código de 6 dígitos"
-          }
-        }
-      }
-    },
-    "kernel.setup.kind.digits.detail": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "أسرع في الكتابة، وأقل متانة."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Schneller zu tippen, weniger sicher."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Faster to type, less robust."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Más rápido de escribir, menos robusto."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Plus rapide à taper, moins robuste."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Più rapido da digitare, meno robusto."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mais rápido de digitar, menos robusto."
           }
         }
       }

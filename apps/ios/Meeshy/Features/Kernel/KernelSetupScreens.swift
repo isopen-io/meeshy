@@ -12,7 +12,7 @@ struct KernelSetupCodeField: View {
     var body: some View {
         KernelSetupPage(heading: KernelSetupCopy.createCode, sentence: KernelSetupCopy.codeSentence,
                         primary: KernelSetupCopy.continueLabel,
-                        disabledReason: checklist.passes ? nil : KernelSetupCopy.firstBrokenRule(checklist),
+                        isBlocked: !checklist.passes,
                         onPrimary: onContinue, secondary: KernelSetupCopy.switchToDigits, onSecondary: onSwitch,
                         visual: { KernelVaultVisual(isClosed: checklist.passes) }) { _ in
             VStack(spacing: MeeshySpacing.md) {
@@ -67,7 +67,7 @@ struct KernelSetupConfirmField: View {
     var body: some View {
         KernelSetupPage(heading: KernelSetupCopy.confirmCode, sentence: KernelSetupCopy.confirmHint,
                         primary: KernelSetupCopy.continueLabel,
-                        disabledReason: entry.isEmpty ? KernelSetupCopy.confirmHint : nil,
+                        isBlocked: entry.isEmpty,
                         onPrimary: submit, secondary: KernelSetupCopy.restart, onSecondary: onRestart,
                         visualShare: 0.26, visual: { KernelVaultVisual(symbol: "key.fill") }) { _ in
             VStack(spacing: MeeshySpacing.md) {
@@ -108,7 +108,7 @@ struct KernelSetupConsent: View {
         KernelSetupPage(heading: KernelSetupCopy.forgotTitle, sentence: KernelSetupCopy.forgotDetail,
                         primary: KernelSetupCopy.continueLabel,
                         disabledReason: accepted ? nil : KernelSetupCopy.consentRequired, onPrimary: onContinue,
-                        visual: { KernelVaultVisual(symbol: "key.slash.fill") }) { _ in
+                        visualFloor: 520, visual: { KernelVaultVisual(symbol: "key.slash.fill") }) { _ in
             VStack(spacing: MeeshySpacing.md) {
                 KernelAttemptLadderCard(address: address)
                 MeeshyGroupCard(surface: accepted ? .accent : .raised, layout: .group, tint: MeeshyColors.brandPrimary) {
@@ -200,13 +200,10 @@ struct KernelSetupCategories: View {
 /// La création : le coffre se referme pendant que les clés se fabriquent.
 struct KernelSetupCreating: View {
     var body: some View {
-        KernelSetupPage(heading: KernelSetupCopy.creating, sentence: KernelSetupCopy.creatingSentence, visualShare: 0.3,
-                        visual: {
-                            ZStack {
-                                MeeshyProgressRing(progress: nil, label: nil, diameter: 184, showsPercent: false) { EmptyView() }
-                                KernelVaultArt(side: 112)
-                            }
-                        }) { _ in }
+        KernelSetupPage(heading: KernelSetupCopy.creating, sentence: KernelSetupCopy.creatingSentence, visualShare: 0.3, visualFloor: 240,
+                        visual: { KernelVaultVisual() }) { _ in
+            MeeshyProgressRing(progress: nil, label: nil, tint: .solid(MeeshyColors.brandPrimary), showsPercent: false)
+        }
     }
 }
 
@@ -243,7 +240,7 @@ struct KernelSetupInterrupted: View {
         KernelSetupPage(heading: KernelSetupCopy.interruptedTitle, sentence: KernelSetupCopy.interruptedBody,
                         primary: KernelSetupCopy.retry, onPrimary: onRetry,
                         secondary: KernelSetupCopy.resumeLater, onSecondary: onLater,
-                        visual: { MeeshyMedallion(systemImage: "wifi.exclamationmark", kind: .warn, decor: .dashed, size: .s96) }) { _ in }
+                        visualFloor: 240, visual: { MeeshyMedallion(systemImage: "wifi.exclamationmark", kind: .warn, decor: .dashed, size: .s96) }) { _ in }
     }
 }
 
@@ -272,7 +269,7 @@ struct KernelSetupOwnCodesPending: View {
             KernelSetupPage(heading: KernelSetupCopy.pendingTitle, sentence: KernelSetupCopy.pendingBody(categories),
                             primary: model.isOpen ? KernelSetupCopy.retry : nil, isPending: isApplying, onPrimary: onApply,
                             secondary: KernelSetupCopy.pendingKeep, onSecondary: onKeep,
-                            visual: { MeeshyMedallion(systemImage: "folder.badge.questionmark", kind: .warn, decor: .dashed, size: .s96) }) { _ in }
+                            visualFloor: 240, visual: { MeeshyMedallion(systemImage: "folder.badge.questionmark", kind: .warn, decor: .dashed, size: .s96) }) { _ in }
         }
     }
 }
