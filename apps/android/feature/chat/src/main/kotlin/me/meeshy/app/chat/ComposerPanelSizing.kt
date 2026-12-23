@@ -85,6 +85,9 @@ internal class ComposerPanelSizeState {
     private var motion: Job? = null
     private var origin: Float? = null
 
+    /** La hauteur où le doigt a pris le panneau, le temps du geste. */
+    private var grabbedAt by mutableStateOf<Float?>(null)
+
     /** La hauteur d'où le panneau est monté tout en haut : celle que rend le retour système. */
     private var beforeTop: Float? = null
 
@@ -98,6 +101,13 @@ internal class ComposerPanelSizeState {
 
     /** La hauteur posée : elle ne change pas pendant le geste. */
     fun restingDp(served: ComposerPanelDetents): Float = chosen?.let(served::kept) ?: served.compact
+
+    /** De combien le haut du panneau est descendu depuis que le doigt l'a pris, en px ; nul sans doigt. */
+    fun travelPx(density: Float): Int {
+        val from = grabbedAt ?: return 0
+        val now = detents?.let(::heightDp) ?: return 0
+        return (from * density).roundToInt() - (now * density).roundToInt()
+    }
 
     fun cover(): Float = detents?.let { it.cover(heightDp(it)) } ?: 0f
 
@@ -113,6 +123,7 @@ internal class ComposerPanelSizeState {
         val from = heightDp(served)
         halt()
         origin = from
+        grabbedAt = from
         live = from
     }
 
@@ -126,6 +137,7 @@ internal class ComposerPanelSizeState {
      * qu'ouvre l'arrivée tout en haut ; `null`, l'onglet grandit seulement.
      */
     fun release(openLibrary: (() -> Unit)?): Boolean {
+        grabbedAt = null
         val served = detents ?: return false
         val height = heightDp(served)
         val kept = served.released(height) ?: return true
@@ -189,6 +201,7 @@ internal class ComposerPanelSizeState {
         motion?.cancel()
         motion = null
         origin = null
+        grabbedAt = null
         handedOver = false
     }
 

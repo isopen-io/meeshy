@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,6 +38,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -107,6 +109,7 @@ internal fun ComposerPanelHandle(
                 )
             }
             .followsFinger(
+                travelPx = { size.travelPx(density) },
                 onGrab = { size.grab() },
                 onDrag = { delta -> size.drag(delta / density) },
                 onRelease = {
@@ -148,9 +151,11 @@ private fun ComposerPanelLibraryFold(size: ComposerPanelSizeState) {
 
 /**
  * Le doigt lu dans le repère de la RACINE : la poignée monte avec lui, un déplacement lu dans son propre repère en perdrait
- * la moitié et tremblerait. Un doigt immobile n'écrit rien ; un geste repris par le système se relâche où il en est.
+ * la moitié et tremblerait. Et la zone qui écoute le doigt reste où il l'a prise ([travelPx] la retient) : si elle montait
+ * avec lui, le doigt n'y bougerait plus, Compose tairait l'évènement, et le panneau avancerait par à-coups. Un doigt immobile n'écrit rien ; un geste repris par le système se relâche où il en est.
  */
 private fun Modifier.followsFinger(
+    travelPx: () -> Int,
     onGrab: () -> Unit,
     onDrag: (deltaPx: Float) -> Unit,
     onRelease: () -> Unit,
@@ -161,7 +166,7 @@ private fun Modifier.followsFinger(
     val release by rememberUpdatedState(onRelease)
     fun rootY(change: PointerInputChange): Float? =
         anchor[0]?.takeIf { it.isAttached }?.localToRoot(change.position)?.y
-    onPlaced { anchor[0] = it }.pointerInput(Unit) {
+    offset { IntOffset(0, -travelPx()) }.onPlaced { anchor[0] = it }.pointerInput(Unit) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             val start = awaitVerticalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } ?: return@awaitEachGesture
@@ -181,7 +186,7 @@ private fun Modifier.followsFinger(
                 release()
             }
         }
-    }
+    }.offset { IntOffset(0, travelPx()) }
 }
 
 private fun ComposerPanelDetent.labelRes(): Int = when (this) {
