@@ -349,6 +349,23 @@ final class SangScreensPhotoTests: XCTestCase {
         XCTAssertFalse(screen.says(BringRingWording.holdToReply))
     }
 
+    /// Petit iPhone, nom long, réponses ouvertes : une taille avec portrait tient, donc rien ne défile, et le nom se lit
+    /// en entier au-dessus du panneau.
+    func test_sonnerie_petitIphone_nomLong_seLitEnEntier() throws {
+        func scrolls(in view: UIView) -> Bool {
+            (view as? UIScrollView).map { $0.contentSize.height > $0.bounds.height + 1 } == true || view.subviews.contains(where: scrolls)
+        }
+        let name = "Marie-Antoinette de la Rochefoucauld"
+        for isChoosing in [false, true] {
+            let screen = RenderedScreen(bringRing(name: name, isChoosing: isChoosing).environment(\.scenePhase, .active), size: Self.small)
+            defer { screen.dismount() }
+            let title = try XCTUnwrap(screen.frame(labeled: BringRingWording.title(name: name)))
+            let below = try XCTUnwrap(screen.frame(labeled: isChoosing ? BringRingWording.yourReply : BringPhrases.spoken(.ok)))
+            XCTAssertLessThanOrEqual(title.maxY, below.minY)
+            XCTAssertFalse(scrolls(in: screen.root), "le repli sans portrait a servi, réponses ouvertes : \(isChoosing)")
+        }
+    }
+
     /// Le portrait reste, sur le plus petit iPhone et avec un nom long, réponses ouvertes comprises.
     func test_sonnerie_lePortraitResteDansTousLesCas() {
         for isChoosing in [false, true] {
@@ -358,8 +375,8 @@ final class SangScreensPhotoTests: XCTestCase {
                 XCTAssertEqual(steps.map(\.titleSize), steps.map(\.titleSize).sorted(by: >), "du plus ample au plus serré")
             }
         }
-        XCTAssertEqual(BringRingLayout.stopDiameter(isChoosing: false, height: Self.small.height), 80)
-        XCTAssertEqual(BringRingLayout.stopDiameter(isChoosing: false, height: Self.screen.height), 96)
+        XCTAssertEqual(BringRingLayout.stopDiameter(isChoosing: false, height: Self.small.height), 96)
+        XCTAssertEqual(BringRingLayout.stopDiameter(isChoosing: false, height: Self.screen.height), 120)
     }
 
     // MARK: - L'envoi
@@ -408,14 +425,36 @@ final class SangScreensPhotoTests: XCTestCase {
         XCTAssertEqual(service.sentMessages, [.needHelp, nil])
     }
 
-    func test_sonnerie_chaqueReponse_envoieLaSienne() {
-        for reply in BringStopReply.allCases {
+    /// La rangée sous la main : une réponse est coupée par le bord, donc elle se devine défilante ; la dernière s'atteint,
+    /// et faire défiler n'envoie rien.
+    func test_sonnerie_laRangeeDepasseDuBord_etDefilerNEnvoieRien() throws {
+        for size in [Self.small, Self.screen, Self.large] {
             var played: [String] = []
-            let screen = ringingScreen(isChoosing: true) { played.append($0) }
+            let ring = BringRing(bringId: "bring", fromUserId: "awa", toUserId: "moi", sentAt: "", expiresAt: "", message: nil)
+            let screen = RenderedScreen(BringRingView(
+                incoming: BringIncoming(ring: ring, name: "Awa", avatarURL: nil, bannerURL: nil, deadline: Date().addingTimeInterval(120)),
+                isChoosing: false, onStop: { played.append("stop") }, onReply: { played.append($0.rawValue) }, loadImage: { _ in nil }
+            ).environment(\.scenePhase, .active), size: size)
+            defer { screen.dismount() }
+            func rows(in view: UIView) -> [UIScrollView] { [view as? UIScrollView].compactMap { $0 } + view.subviews.flatMap(rows) }
+            let row = try XCTUnwrap(rows(in: screen.root).first { $0.contentSize.width > $0.bounds.width + 1 }, "rien ne défile")
+            let frames = BringPhrases.quickReplies.compactMap { screen.frame(labeled: BringPhrases.spoken($0)) }
+            XCTAssertTrue(frames.contains { $0.minX < size.width - 12 && $0.maxX > size.width + 12 }, "aucune réponse ne dépasse : \(frames)")
+            row.setContentOffset(CGPoint(x: row.contentSize.width - row.bounds.width, y: 0), animated: false)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+            XCTAssertLessThanOrEqual(try XCTUnwrap(screen.frame(labeled: BringPhrases.spoken(.yep))).maxX, size.width)
+            XCTAssertEqual(played, [])
+        }
+    }
+
+    func test_sonnerie_chaqueReponse_envoieLaSienne_dansLaRangeeCommeDansLePanneau() {
+        for isChoosing in [false, true] { for reply in BringPhrases.quickReplies {
+            var played: [String] = []
+            let screen = ringingScreen(isChoosing: isChoosing) { played.append($0) }
             XCTAssertTrue(screen.activate(labeled: BringPhrases.spoken(reply)), reply.rawValue)
             XCTAssertEqual(played, [reply.rawValue])
             screen.dismount()
-        }
+        } }
     }
 
     func test_bring_confirmation_chaqueToucherEnvoieSonMessage() {
@@ -446,6 +485,15 @@ final class SangScreensPhotoTests: XCTestCase {
         XCTAssertTrue(viewport.insetBy(dx: -1, dy: -1).contains(frame), "« \(label) » \(frame) dépasse \(viewport)")
         XCTAssertLessThanOrEqual(frame.maxY, stop.minY)
         XCTAssertLessThanOrEqual(stop.maxY, screen.root.bounds.height, "« \(button) » reste à l'écran")
+    }
+
+    /// Rien n'élargit l'écran : une ligne trop longue décentrait tout et sortait par le bord.
+    func test_sonnerie_enTresGrandTexte_resteCentree() throws {
+        let screen = RenderedScreen(bringRing().environment(\.dynamicTypeSize, .accessibility5)
+            .environment(\.scenePhase, .active), size: Self.small)
+        defer { screen.dismount() }
+        let stop = try XCTUnwrap(screen.frame(labeled: BringRingWording.stop))
+        XCTAssertEqual(stop.midX, Self.small.width / 2, accuracy: 1, "\(stop)")
     }
 
     func test_texteGeant_laDerniereReponseSAtteint_etArreterReste() throws {

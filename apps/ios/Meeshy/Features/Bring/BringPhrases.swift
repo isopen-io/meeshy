@@ -8,7 +8,7 @@ nonisolated enum BringPhrases {
     static func text(_ message: BringMessage, bundle: Bundle = .main) -> String {
         switch message {
         case .callMe: String(localized: "bring.message.callMe", defaultValue: "Rappelle-moi", bundle: bundle)
-        case .needHelp: String(localized: "bring.message.needHelp", defaultValue: "J’ai besoin d’aide", bundle: bundle)
+        case .needHelp: String(localized: "bring.message.sos", defaultValue: "J’ai besoin d’aide", bundle: bundle)
         case .whereAreYou: String(localized: "bring.message.whereAreYou", defaultValue: "Où es-tu ?", bundle: bundle)
         }
     }
@@ -26,7 +26,14 @@ nonisolated enum BringPhrases {
     }
 }
 
-extension BringPhrases {
+nonisolated extension BringPhrases {
+    /// Les réponses de la rangée sous la main ; le panneau, lui, les a toutes.
+    static let quickReplies: [BringStopReply] = [.ok, .available, .coming, .operational, .yoBro, .yoSis, .yep]
+
+    static func item(_ reply: BringStopReply, spansRow: Bool = false) -> BringPhraseItem {
+        BringPhraseItem(id: reply.rawValue, title: text(reply), spoken: spoken(reply), symbol: symbol(reply), spansRow: spansRow)
+    }
+
     static func symbol(_ message: BringMessage) -> String {
         switch message {
         case .callMe: "phone.fill"

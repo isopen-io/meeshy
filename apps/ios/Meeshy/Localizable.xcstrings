@@ -431853,43 +431853,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "اضغط مطولًا للرد"
+            "value": "اضغط مطوّلاً لمزيد من الردود"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zum Antworten halten"
+            "value": "Halten für mehr Antworten"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hold to reply"
+            "value": "Hold for more replies"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mantén pulsado para responder"
+            "value": "Mantén pulsado para más respuestas"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Maintiens pour répondre"
+            "value": "Maintiens pour plus de réponses"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tieni premuto per rispondere"
+            "value": "Tieni premuto per altre risposte"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Segure para responder"
+            "value": "Segure para mais respostas"
           }
         }
       }
@@ -432035,7 +432035,7 @@
         }
       }
     },
-    "bring.incoming.stop.hint": {
+    "bring.a11y.stopHint": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
@@ -432176,7 +432176,7 @@
         }
       }
     },
-    "bring.message.needHelp": {
+    "bring.message.sos": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
