@@ -23,8 +23,22 @@ import * as opaque from '@serenity-kit/opaque';
 /** L'identité serveur liée à chaque échange : un échange d'un autre service ne se rejoue pas ici. */
 export const KERNEL_OPAQUE_SERVER_IDENTIFIER = 'meeshy-kernel';
 
+/**
+ * La taille en base64url des messages que dépose un client. La suite est
+ * fixée (Ristretto255, TripleDH/SHA-512), donc chacune l'est aussi, quel que
+ * soit le code : le client de la passerelle et le crate `packages/KernelOpaque`
+ * (iOS et Android) sérialisent les mêmes structures d'opaque-ke 4.x.
+ */
+const MESSAGE_LENGTH = { registrationRequest: 43, registrationRecord: 256, startLoginRequest: 128, finishLoginRequest: 86 } as const;
+export type KernelOpaqueMessage = keyof typeof MESSAGE_LENGTH;
+
+export const hasOpaqueShape = (message: KernelOpaqueMessage, value: unknown): value is string =>
+  typeof value === 'string' && value.length === MESSAGE_LENGTH[message] && /^[A-Za-z0-9_-]+$/.test(value);
+
 export interface KernelOpaqueServer {
   createRegistrationResponse(credentialId: string, registrationRequest: string): Promise<string>;
+  /** Un enregistrement illisible rendrait la porte inouvrable, et chaque essai compterait jusqu'à la destruction du coffre. */
+  canReadRecord(registrationRecord: string): Promise<boolean>;
   startLogin(
     credentialId: string,
     registrationRecord: string,
@@ -44,6 +58,16 @@ export function serenityKernelOpaqueServer(serverSetup: string): KernelOpaqueSer
         userIdentifier: credentialId,
         registrationRequest,
       }).registrationResponse;
+    },
+    async canReadRecord(registrationRecord) {
+      await opaque.ready;
+      const { startLoginRequest } = opaque.client.startLogin({ password: '' });
+      try {
+        opaque.server.startLogin({ serverSetup, userIdentifier: KERNEL_OPAQUE_SERVER_IDENTIFIER, registrationRecord, startLoginRequest, identifiers });
+        return true;
+      } catch {
+        return false;
+      }
     },
     async startLogin(credentialId, registrationRecord, startLoginRequest) {
       await opaque.ready;

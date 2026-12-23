@@ -28,6 +28,7 @@ import { startAtRestFileSweep } from './jobs/at-rest-file-sweep';
 import { startBioTranslation } from './services/profile/BioTranslationService';
 import { startFriendRequestMessageTranslation } from './services/friend-requests/FriendRequestMessageTranslationService';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
+import { GATEWAY_PRISMA_OPTIONS, logPrismaErrors } from './utils/prisma-error-log';
 // Extrait dans `./gateway-logger` pour que `route-registration.ts` puisse
 // logger sans importer `server.ts` (effets de bord au chargement du module —
 // voir le commentaire en tête de `route-registration.ts`).
@@ -233,9 +234,7 @@ class MeeshyServer {
     }
 
     const stripDataUri = (v: string | null | undefined) => (v?.startsWith('data:') ? null : v ?? null);
-    this.prisma = new PrismaClient({
-      log: ['warn', 'error'],
-    }).$extends({
+    this.prisma = logPrismaErrors(new PrismaClient(GATEWAY_PRISMA_OPTIONS)).$extends({
       result: {
         user: {
           avatar: { needs: { avatar: true }, compute: (u) => stripDataUri(u.avatar) },
