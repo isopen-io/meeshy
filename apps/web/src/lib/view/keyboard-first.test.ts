@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { STRONG_FLICK, chromeMayCollapse, dismissesKeyboard, velocityTowardOlder } from './keyboard-first';
+import { STRONG_FLICK, chromeMayCollapse, dismissesKeyboard, velocityTowardOlder, withFingerSample, type FingerSample } from './keyboard-first';
 
 describe('keyboardFirst — le clavier ne part que sur un LANCÉ FORT vers les anciens (#26167)', () => {
   test('le seuil est celui d iOS et d Android : 2 500 px par seconde', () => {
@@ -43,25 +43,37 @@ describe('keyboardFirst — le clavier ne part que sur un LANCÉ FORT vers les a
   });
 });
 
-describe('velocityTowardOlder — la vitesse du LÂCHER, positive vers les anciens (#26167)', () => {
-  test('`scrollTop` qui décroît ⇒ positive, qui croît ⇒ négative', () => {
-    expect(velocityTowardOlder([{ at: 0, top: 1_000 }, { at: 50, top: 850 }], 60)).toBe(3_000);
-    expect(velocityTowardOlder([{ at: 0, top: 1_000 }, { at: 50, top: 1_150 }], 60)).toBe(-3_000);
+describe('velocityTowardOlder — la vitesse du doigt au LÂCHER, positive vers les anciens (#26167)', () => {
+  const trace = (...points: ReadonlyArray<readonly [at: number, y: number]>): readonly FingerSample[] =>
+    points.reduce<readonly FingerSample[]>((samples, [at, y]) => withFingerSample(samples, { at, y }), []);
+
+  test('le doigt descend ⇒ positive, il monte ⇒ négative', () => {
+    expect(velocityTowardOlder(trace([0, 200], [60, 380]))).toBe(3_000);
+    expect(velocityTowardOlder(trace([0, 380], [60, 200]))).toBe(-3_000);
   });
 
-  test('seule la fin du geste compte : lancé fort après un long glissé lent, et l inverse', () => {
-    const slow = [0, 100, 200, 300].map((at) => ({ at, top: 1_000 - at / 10 }));
-    expect(velocityTowardOlder([...slow, { at: 316, top: 900 }, { at: 332, top: 830 }], 340)).toBeGreaterThan(STRONG_FLICK / 2);
-    expect(velocityTowardOlder([{ at: 0, top: 1_000 }, { at: 16, top: 800 }, { at: 200, top: 795 }, { at: 260, top: 790 }], 265)).toBeLessThan(200);
+  test('seule la fin du geste compte : un lancé après un long glissé lent, et l inverse', () => {
+    const slowThenFast = trace([0, 200], [100, 210], [200, 220], [216, 270], [232, 330], [248, 390], [264, 450]);
+    expect(velocityTowardOlder(slowThenFast)).toBeGreaterThan(STRONG_FLICK);
+    const fastThenSlow = trace([0, 200], [16, 264], [32, 328], [100, 335], [160, 341], [170, 342]);
+    expect(velocityTowardOlder(fastThenSlow)).toBeLessThan(200);
   });
 
   test('le doigt s arrête avant de se lever ⇒ nulle', () => {
-    expect(velocityTowardOlder([{ at: 0, top: 1_000 }, { at: 50, top: 700 }], 200)).toBe(0);
+    expect(velocityTowardOlder(trace([0, 200], [50, 500], [200, 500]))).toBe(0);
+  });
+
+  test('des `touchmove` espacés ne ratent pas un vrai lancé : relevé d un processeur ralenti 8 fois', () => {
+    expect(velocityTowardOlder(trace([0, 200], [16, 264], [34, 328], [113, 648], [113, 648]))).toBeGreaterThan(STRONG_FLICK);
+  });
+
+  test('un geste sans aucun `touchmove` se juge sur la pose et la levée', () => {
+    expect(velocityTowardOlder(trace([0, 200], [100, 600]))).toBe(4_000);
   });
 
   test('un simple toucher, ou deux relevés au même instant ⇒ nulle', () => {
-    expect(velocityTowardOlder([], 10)).toBe(0);
-    expect(velocityTowardOlder([{ at: 0, top: 1_000 }], 10)).toBe(0);
-    expect(velocityTowardOlder([{ at: 5, top: 1_000 }, { at: 5, top: 900 }], 6)).toBe(0);
+    expect(velocityTowardOlder([])).toBe(0);
+    expect(velocityTowardOlder(trace([0, 200]))).toBe(0);
+    expect(velocityTowardOlder(trace([5, 200], [5, 300]))).toBe(0);
   });
 });
