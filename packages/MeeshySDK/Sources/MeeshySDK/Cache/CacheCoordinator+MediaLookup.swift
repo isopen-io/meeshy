@@ -116,6 +116,14 @@ extension CacheCoordinator {
         shared.images.cachedFileURL(for: urlString)
     }
 
+    /// Efface de cet appareil tout ce que l'adresse servie `address` y a laissé :
+    /// le média, sa vignette et l'affiche rangée sous l'adresse d'une vidéo.
+    public func forgetMedia(at address: String) async {
+        let key = MeeshyConfig.resolveMediaURL(address)?.absoluteString ?? address
+        for store in [images, video, audio, thumbnails] { await store.remove(for: key) }
+        await thumbnails.remove(for: "thumb:\(key)")
+    }
+
     /// Synchronous local file URL for a `thumbnails`-store key — e.g. a story
     /// cover composite rendered at publish (`StoryCoverThumbnail.cacheKey`). Lets
     /// a View (MainActor) read the cover without an actor hop. Mirrors

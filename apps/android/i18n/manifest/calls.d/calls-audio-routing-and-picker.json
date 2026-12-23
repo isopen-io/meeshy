@@ -17,8 +17,10 @@
           "status": "android-only"
         },
         {
+          "catalog": "app",
+          "iosKey": "call.control.output.caption",
           "androidName": "call_audio_button",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
           "androidName": "call_audio_car",
@@ -45,12 +47,16 @@
           "status": "android-only"
         },
         {
+          "catalog": "app",
+          "iosKey": "call.control.output.a11y",
           "androidName": "call_audio_sheet_title",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
+          "catalog": "app",
+          "iosKey": "call.status.speaker",
           "androidName": "call_audio_speaker",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
           "androidName": "call_audio_usb",

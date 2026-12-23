@@ -25,6 +25,17 @@ final class VideoDisplayAspectCacheTests: XCTestCase {
         XCTAssertEqual(result, 0.56)
     }
 
+    /// #25229 — la clé rendue par le téléversement et l'adresse signée du même
+    /// fichier désignent la même vidéo : sa forme ne se remesure pas.
+    func test_memorized_sameFileUnderAnotherAddress_keepsItsRatio() {
+        let key = "2026/10/68c07400/\(UUID().uuidString).mp4"
+        let signed = "/api/v1/attachments/signed/a.b.1760000400.mac/" + key.replacingOccurrences(of: "/", with: "%2F")
+
+        VideoDisplayAspectCache.memorize(0.75, for: key)
+
+        XCTAssertEqual(VideoDisplayAspectCache.memorized(for: signed), 0.75)
+    }
+
     func test_shared_returnsSameInstance() async {
         let a = VideoDisplayAspectCache.shared
         let b = VideoDisplayAspectCache.shared

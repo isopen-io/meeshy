@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_waiting_reject_hint">يرفض المكالمة الواردة الجديدة؛ لا تنقطع مكالمتك الحالية</string>
+    <string name="call_waiting_answer_hint">ينهي مكالمتك الحالية ويرد على المكالمة الواردة الجديدة</string>
+</resources>
