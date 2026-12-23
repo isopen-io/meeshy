@@ -1,5 +1,7 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import type { QuoteCascadePrisma } from '../services/messaging/quoteCascade';
 import { loadMaskedReaders } from './maskedReaders';
+import { withDeadReplyReaders } from './quotedEphemeralAudience';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 
 import { enhancedLogger } from '../utils/logger-enhanced.js';
@@ -117,20 +119,53 @@ export async function messageReadership(
   onError?: (error: unknown) => void,
   now: Date = new Date(),
 ): Promise<MessageReadership> {
+  return resolveReadership(prisma, conversationId, messageId, onError, now, (excluded) => Promise.resolve(excluded));
+}
+
+/**
+ * #26183 — le lectorat d'une sortie qui porte le TEXTE d'une réponse sans savoir
+ * la sceller : transcription, traduction audio, pièce enrichie. Ceux pour qui le
+ * message cité est échu en sont retirés ; citation illisible ⇒ `unknown`.
+ * `message:edited` garde {@link messageReadership} : il leur sert la réponse vide.
+ */
+export async function messageTextReadership(
+  prisma: EditAudiencePrisma & QuoteCascadePrisma,
+  conversationId: string,
+  messageId: string,
+  onError?: (error: unknown) => void,
+  now: Date = new Date(),
+): Promise<MessageReadership> {
+  return resolveReadership(prisma, conversationId, messageId, onError, now, async (excluded, replyToId) => {
+    if (replyToId === undefined) throw new Error('quoted message unreadable');
+    return withDeadReplyReaders(prisma, replyToId, excluded, now);
+  });
+}
+
+async function resolveReadership(
+  prisma: EditAudiencePrisma,
+  conversationId: string,
+  messageId: string,
+  onError: ((error: unknown) => void) | undefined,
+  now: Date,
+  excluding: (masked: ReadonlySet<string>, replyToId: string | null | undefined) => Promise<ReadonlySet<string>>,
+): Promise<MessageReadership> {
   // DEUX gardes par lecture, et aucune ne subsume l'autre (§ Critical Gotchas) :
   // le `try/catch` garde l'APPEL — un double de prisma sans la méthode, un
   // `throw` synchrone — et c'est le cas qui est tombé pendant le lot ; `await`
   // dans le même bloc garde la PROMESSE. Un `.then().catch()` ne voyait que la
   // seconde.
   let createdAt: Date | null = null;
+  // `undefined` : la ligne n'a pas pu se lire, on ne sait pas ce qu'elle cite.
+  let replyToId: string | null | undefined;
   try {
-    const row = await prisma.message.findUnique({ where: { id: messageId }, select: { createdAt: true } });
+    const row = await prisma.message.findUnique({ where: { id: messageId }, select: { createdAt: true, replyToId: true } });
     createdAt = row?.createdAt ?? null;
+    replyToId = row?.replyToId ?? null;
   } catch (error) {
     logger.warn('edit readership: message date unreadable — every floored reader excluded', { conversationId, messageId, error });
   }
   try {
-    return await translationReaders(prisma, conversationId, createdAt, now, { maskedReaders: await loadMaskedReaders(prisma, messageId) });
+    return await translationReaders(prisma, conversationId, createdAt, now, { maskedReaders: await excluding(await loadMaskedReaders(prisma, messageId), replyToId) });
   } catch (error) {
     logger.warn('edit readership unresolvable — no live emission, no queue entry', { conversationId, messageId, error });
     // L'appelant NOMME la panne chez lui : sans cela, une édition
