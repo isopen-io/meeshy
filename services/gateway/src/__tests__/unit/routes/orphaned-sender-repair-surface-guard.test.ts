@@ -334,6 +334,8 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // par héritage : cette lecture ne nomme aucun expéditeur, et ne rend rien à
   // personne.
   // 11 → 8 (#25120, #25121) : la fiche « qui a vu » et les résumés d'accusés sont sortis, ci-dessous.
+  // #26121 — le régime du message consommé (`ACCOUNTABLE_REGIME_SELECT`), pour ne garder aucune langue de lecture en e2ee. Jamais `sender`.
+  'MessageMediaConsumptionService.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'MessageReadStatusService.ts': { kind: 'exempt', reads: 8, why: DOES_NOT_SELECT_SENDER },
   'messaging/messageReadStatusSheet.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'messaging/readStatusSummaries.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
