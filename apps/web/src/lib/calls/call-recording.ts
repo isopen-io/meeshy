@@ -164,9 +164,7 @@ export function createCallRecording(deps: CallRecordingDeps) {
     const ack = ackOf(await transport.request(CALL_RECORDING_CLIENT_EVENTS.CALL_RECORDING_REQUEST, { callId, kind: recordingKind }, ACK_TIMEOUT_MS).catch(() => null));
     if (asking === flight) asking = null;
     if (flight.cancelled) {
-      if (!ack.ok) return;
-      withdrawn = ack.recordingId;
-      await emitStop(callId, ack.recordingId);
+      if (ack.ok) await withdraw(callId, ack.recordingId);
       return;
     }
     const view = store.getState().view;
@@ -196,8 +194,20 @@ export function createCallRecording(deps: CallRecordingDeps) {
       .catch(() => null);
   };
 
-  const retracted = (recordingId: string, requesterId: string): boolean =>
-    recordingId === withdrawn || (asking?.cancelled === true && requesterId === deps.viewerId());
+  /** Retirer une demande UNE fois, dès que son identifiant est connu — par l'accusé ou par sa diffusion, qui suffit quand l'accusé se perd. */
+  const withdraw = async (callId: string, recordingId: string): Promise<void> => {
+    if (withdrawn === recordingId) return;
+    withdrawn = recordingId;
+    await emitStop(callId, recordingId);
+  };
+
+  const retracted = (recordingId: string, requesterId: string): boolean => {
+    if (recordingId === withdrawn) return true;
+    if (asking?.cancelled !== true || requesterId !== deps.viewerId()) return false;
+    const callId = liveCallId();
+    if (callId !== null) void withdraw(callId, recordingId);
+    return true;
+  };
 
   const stop = async (): Promise<void> => {
     const view = store.getState().view;

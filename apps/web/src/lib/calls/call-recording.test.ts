@@ -188,6 +188,32 @@ describe('renoncer avant que la passerelle ait répondu (#24229, « Annuler » s
   });
 });
 
+describe('renoncer avant l’accusé quand l’accusé se perd (#24229, audit)', () => {
+  test('la diffusion de la demande retirée suffit à l’arrêter : un accusé perdu ne laisse pas la passerelle la mener à son terme', async () => {
+    const h = harness({ ack: { success: false } });
+    const asked = h.recording.request('audio');
+    await h.recording.stop();
+    h.recording.receive(SERVER_EVENTS.CALL_RECORDING_REQUESTED, requested(ME));
+    await asked;
+    await flush();
+    expect(h.sent.filter((sent) => sent.event === CLIENT_EVENTS.CALL_RECORDING_STOP).map((sent) => sent.payload)).toEqual([{ callId: CALL, recordingId: REC }]);
+    h.recording.receive(SERVER_EVENTS.CALL_RECORDING_STARTED, started(ME));
+    await flush();
+    expect(h.view().kind).toBe('idle');
+    expect(h.recorders).toEqual([]);
+  });
+
+  test('connue par sa diffusion PUIS par son accusé, la demande retirée ne s’arrête qu’une fois', async () => {
+    const h = harness();
+    const asked = h.recording.request('audio');
+    await h.recording.stop();
+    h.recording.receive(SERVER_EVENTS.CALL_RECORDING_REQUESTED, requested(ME));
+    await asked;
+    await flush();
+    expect(h.sent.filter((sent) => sent.event === CLIENT_EVENTS.CALL_RECORDING_STOP)).toHaveLength(1);
+  });
+});
+
 describe('ce qu’on enregistre — l’audio seul, ou la vidéo avec son audio (#8437)', () => {
   test('la demande porte son type, et chacun consent en le sachant', async () => {
     const h = harness();
