@@ -21,7 +21,7 @@ export const BRING_PHRASE_TEMPLATES: Record<NotificationLanguage, Record<BringPh
     'bring.reply.ok': 'Je vais bien',
     'bring.reply.available': 'Je suis disponible',
     'bring.reply.coming': 'J’arrive',
-    'bring.reply.operational': 'Je suis opérationnel',
+    'bring.reply.operational': 'Je suis OP',
     'bring.replyAction': 'répond à ton Bring',
     'bring.replyOkBody': 'C’est sa réponse à ton Bring',
   },
