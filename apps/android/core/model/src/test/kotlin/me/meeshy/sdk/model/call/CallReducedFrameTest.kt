@@ -72,4 +72,18 @@ class CallReducedFrameTest {
         assertThat(frame(isPeerMuted = true).abnormal).isEqualTo(CallStateIcon.PEER_MUTED)
         assertThat(frame(isPeerMuted = false).abnormal).isNull()
     }
+
+    @Test
+    fun `the peer's video law is one site, read by the vignette, the pill and the system window (#24160)`() {
+        val cases = listOf(true, false).flatMap { video ->
+            listOf(true, false).flatMap { cameraOff -> listOf(true, false).map { sharing -> Triple(video, cameraOff, sharing) } }
+        }
+        cases.forEach { (video, cameraOff, sharing) ->
+            assertThat(CallReducedFrame.showsPeerVideo(video, cameraOff, sharing))
+                .isEqualTo(frame(isVideoCall = video, isPeerCameraOff = cameraOff, isPeerScreenSharing = sharing).showsPeerVideo)
+        }
+        assertThat(CallReducedFrame.showsPeerVideo(isVideoCall = true, isPeerCameraOff = true, isPeerScreenSharing = true)).isTrue()
+        assertThat(CallReducedFrame.showsPeerVideo(isVideoCall = true, isPeerCameraOff = true, isPeerScreenSharing = false)).isFalse()
+        assertThat(CallReducedFrame.showsPeerVideo(isVideoCall = false, isPeerCameraOff = false, isPeerScreenSharing = false)).isFalse()
+    }
 }
