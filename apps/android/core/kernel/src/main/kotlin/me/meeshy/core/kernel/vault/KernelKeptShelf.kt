@@ -360,6 +360,7 @@ public class KernelKeptShelf internal constructor(
     private fun entry(row: KernelKeptRow, key: ByteArray, preferredLanguages: List<String>): KernelKeptEntry {
         val summary = when (val reading = reading(row, key)) {
             is KernelKeptReading.Message -> summary(reading.message, preferredLanguages)
+            is KernelKeptReading.Link -> KernelKeptSummary.Link(reading.link)
             KernelKeptReading.Newer -> KernelKeptSummary.Newer
             KernelKeptReading.Unreadable -> KernelKeptSummary.Unreadable
         }
@@ -372,6 +373,8 @@ public class KernelKeptShelf internal constructor(
         messageType = message.messageType,
         excerpt = message.text?.served(preferredLanguages)?.takeIf { it.isNotBlank() }?.let(::excerpt),
         pieceCount = message.pieces.size,
+        conversationId = message.ref.conversationId,
+        conversationTitle = message.ref.conversationTitle,
     )
 
     /** Sans couper un caractère en deux. */
@@ -400,6 +403,7 @@ public class KernelKeptShelf internal constructor(
             when {
                 row.id != entry.id || row.clientItemId != entry.clientItemId -> KernelKeptOpening.Unreadable
                 reading is KernelKeptReading.Message -> KernelKeptOpening.Opened(KernelKeptContents(reading.message, row, reading.plainSize))
+                reading is KernelKeptReading.Link -> KernelKeptOpening.Link(reading.link)
                 reading is KernelKeptReading.Newer -> KernelKeptOpening.Newer
                 else -> KernelKeptOpening.Unreadable
             }

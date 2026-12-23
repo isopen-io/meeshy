@@ -2,6 +2,7 @@ package me.meeshy.core.kernel.vault
 
 import me.meeshy.core.kernel.KernelCrypto
 import me.meeshy.core.kernel.kept.KernelKept
+import me.meeshy.core.kernel.kept.KernelKeptLink
 import me.meeshy.core.kernel.kept.KernelKeptMessage
 import me.meeshy.core.kernel.kept.KernelKeptPiece
 import me.meeshy.core.kernel.kept.KernelKeptRefusal
@@ -19,9 +20,15 @@ public sealed interface KernelKeptSummary {
         /** Le début du texte, dans la langue du lecteur ; `null` pour un message sans texte. */
         val excerpt: String?,
         val pieceCount: Int,
+        /** D'où il vient, et le nom que la conversation portait quand on l'a gardé. */
+        val conversationId: String,
+        val conversationTitle: String?,
     ) : KernelKeptSummary {
         override fun toString(): String = "Message(messageType=$messageType)"
     }
+
+    /** Un signet : son contenu se lit en direct, jamais ici. */
+    public data class Link(val link: KernelKeptLink) : KernelKeptSummary
 
     /** « Élément d'une version plus récente, mets Meeshy à jour ». */
     public data object Newer : KernelKeptSummary
@@ -59,6 +66,7 @@ public sealed interface KernelKeepOutcome {
 
 public sealed interface KernelKeptOpening {
     public data class Opened(val content: KernelKeptContents) : KernelKeptOpening
+    public data class Link(val link: KernelKeptLink) : KernelKeptOpening
     public data object Newer : KernelKeptOpening
     public data object Unreadable : KernelKeptOpening
     public data class Failed(val problem: KernelProblem) : KernelKeptOpening

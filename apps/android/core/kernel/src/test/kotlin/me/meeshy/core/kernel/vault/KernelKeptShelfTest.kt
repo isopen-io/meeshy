@@ -15,6 +15,7 @@ import me.meeshy.core.kernel.KernelCrypto
 import me.meeshy.core.kernel.KernelPlainSource
 import me.meeshy.core.kernel.kept.KernelKeptComposition
 import me.meeshy.core.kernel.kept.KernelKeptDraft
+import me.meeshy.core.kernel.kept.KernelKeptLink
 import me.meeshy.core.kernel.kept.KernelKeptMessage
 import me.meeshy.core.kernel.kept.KernelKeptPiece
 import me.meeshy.core.kernel.kept.KernelKeptRefusal
@@ -57,11 +58,29 @@ class KernelKeptShelfTest {
         vault.kept.reload(listOf("en"))
 
         val entry = vault.kept.state.value.entries.single()
-        assertThat(entry.summary).isEqualTo(KernelKeptSummary.Message("Awa", KernelPhases.epochMs("2026-12-22T09:30:00Z"), "text", "Hello", 2))
+        assertThat(entry.summary).isEqualTo(KernelKeptSummary.Message("Awa", KernelPhases.epochMs("2026-12-22T09:30:00Z"), "text", "Hello", 2, "c1", null))
         val contents = (vault.kept.open(entry) as KernelKeptOpening.Opened).content
         assertThat(contents.message.text).isEqualTo(message.text)
         assertThat(vault.bytes(contents, contents.message.pieces[0])).isEqualTo(photo)
         assertThat(vault.bytes(contents, contents.message.pieces[1])).isEqualTo(voice)
+    }
+
+    @Test
+    fun `un signet se garde, se liste, s'ouvre et se retire comme un message, et son lien n'atteint pas la passerelle`() = runTest {
+        val gateway = FakeKeptGateway()
+        val vault = opened(gateway)
+        val link = KernelKeptLink(KernelKeptLink.Post("LIEN-DE-LA-PUBLICATION", "GENRE-DE-LA-PUBLICATION"), "2026-12-23T10:00:00.000Z")
+        assertThat(vault.keep((KernelKeptDraft.compose(link, "me", 1_800_000_000_000L) as KernelKeptComposition.Ready).draft)).isEqualTo(KernelKeepOutcome.Kept("k0"))
+
+        val sent = gateway.deposits.single()
+        listOf(sent.encryptedManifest, sent.wrappedDek).forEach {
+            assertThat(Base64.getUrlDecoder().decode(it).toString(Charsets.ISO_8859_1)).doesNotContain("DE-LA-PUBLICATION")
+        }
+        val entry = vault.kept.state.value.entries.single()
+        assertThat(entry.summary).isEqualTo(KernelKeptSummary.Link(link))
+        assertThat(vault.kept.open(entry)).isEqualTo(KernelKeptOpening.Link(link))
+        assertThat(vault.kept.delete(entry)).isTrue()
+        assertThat(gateway.rows).isEmpty()
     }
 
     /**

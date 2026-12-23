@@ -45,7 +45,7 @@ public sealed interface KernelKeptComposition {
 }
 
 /**
- * Un message FIGÉ, prêt à être gardé. Son identifiant et sa clé naissent avec lui : un nouvel essai réutilise CETTE
+ * Un message ou un signet FIGÉ, prêt à être gardé. Son identifiant et sa clé naissent avec lui : un nouvel essai réutilise CETTE
  * instance et renvoie donc exactement le même corps. Rien d'arrivé après n'y entre.
  */
 public class KernelKeptDraft private constructor(
@@ -190,11 +190,20 @@ public class KernelKeptDraft private constructor(
             if (files.any { it.size > KernelCrypto.MAX_PLAIN_SIZE }) return KernelKeptComposition.TooLarge
             val plainSize = KernelKept.paddedContentSize(files.sumOf { it.size }) ?: return KernelKeptComposition.TooLarge
             val placed = placed(message, files)
-            val json = manifest(placed, plainSize, addedAtEpochMillis)
-                ?: manifest(placed.withPreviews(0), plainSize, addedAtEpochMillis)
+            val json = manifest(KernelKept.KIND_MESSAGE, placed.toJson(), plainSize, addedAtEpochMillis)
+                ?: manifest(KernelKept.KIND_MESSAGE, placed.withPreviews(0).toJson(), plainSize, addedAtEpochMillis)
                 ?: return KernelKeptComposition.TooLarge
             if (KernelKept.read(json, KernelCrypto.partCount(plainSize)) !is KernelKeptReading.Message) return KernelKeptComposition.Invalid
             return KernelKeptComposition.Ready(KernelKeptDraft(json, KernelKeptContent(files.toList(), plainSize), account))
+        }
+
+        /** Fige un signet. Son manifeste et son contenu ont la taille de ceux du plus petit message. */
+        public fun compose(link: KernelKeptLink, account: String, addedAtEpochMillis: Long): KernelKeptComposition {
+            val plainSize = KernelKept.paddedContentSize(0)
+            if (account.isBlank() || plainSize == null) return KernelKeptComposition.Invalid
+            val json = manifest(link.kind, link.toJson(), plainSize, addedAtEpochMillis) ?: return KernelKeptComposition.TooLarge
+            if (KernelKept.read(json, KernelCrypto.partCount(plainSize)) != KernelKeptReading.Link(link)) return KernelKeptComposition.Invalid
+            return KernelKeptComposition.Ready(KernelKeptDraft(json, KernelKeptContent(emptyList(), plainSize), account))
         }
 
         private fun placed(message: KernelKeptMessage, files: List<KernelPlainSource>): KernelKeptMessage {
@@ -212,21 +221,21 @@ public class KernelKeptDraft private constructor(
         }
 
         /** Le JSON bourré à son palier ; `null` au-delà de la borne. */
-        private fun manifest(message: KernelKeptMessage, plainSize: Long, addedAtEpochMillis: Long): String? {
-            val bare = json(message, plainSize, addedAtEpochMillis, pad = "")
+        private fun manifest(kind: String, body: JsonObject, plainSize: Long, addedAtEpochMillis: Long): String? {
+            val bare = json(kind, body, plainSize, addedAtEpochMillis, pad = "")
             val bytes = bare.encodeToByteArray().size.toLong()
             val padded = KernelKept.paddedManifestSize(bytes) ?: return null
-            return json(message, plainSize, addedAtEpochMillis, pad = " ".repeat((padded - bytes).toInt()))
+            return json(kind, body, plainSize, addedAtEpochMillis, pad = " ".repeat((padded - bytes).toInt()))
         }
 
-        private fun json(message: KernelKeptMessage, plainSize: Long, addedAtEpochMillis: Long, pad: String): String = JsonObject(
+        private fun json(kind: String, body: JsonObject, plainSize: Long, addedAtEpochMillis: Long, pad: String): String = JsonObject(
             mapOf(
                 "name" to JsonPrimitive(KernelKept.NAME),
                 "mimeType" to JsonPrimitive(KernelKept.MIME_TYPE),
                 "plainSize" to JsonPrimitive(plainSize),
                 "addedAt" to JsonPrimitive(addedAtEpochMillis / 1000.0 - REFERENCE_DATE_EPOCH_SECONDS),
                 "kept" to JsonObject(
-                    mapOf("v" to JsonPrimitive(KernelKept.VERSION), "kind" to JsonPrimitive(KernelKept.KIND_MESSAGE), "body" to message.toJson()),
+                    mapOf("v" to JsonPrimitive(KernelKept.VERSION), "kind" to JsonPrimitive(kind), "body" to body),
                 ),
                 "pad" to JsonPrimitive(pad),
             ),

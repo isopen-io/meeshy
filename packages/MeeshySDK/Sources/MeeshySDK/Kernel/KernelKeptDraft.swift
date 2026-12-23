@@ -55,7 +55,7 @@ public enum KernelKeptComposition: Sendable {
     case invalid
 }
 
-/// Un message FIGÉ, prêt à être gardé pour UN compte. Son identifiant et sa clé naissent avec lui : un nouvel essai réutilise
+/// Un message ou un signet FIGÉ, prêt à être gardé pour UN compte. Son identifiant et sa clé naissent avec lui : un nouvel essai réutilise
 /// CET objet et renvoie donc exactement le même corps. Rien d'arrivé après n'y entre.
 ///
 /// Son texte et sa clé restent en mémoire tant qu'il peut repartir. Gardé, refusé ou coupé par la sortie du Kernel, il les
@@ -207,12 +207,25 @@ public final class KernelKeptDraft: Sendable, KernelKeptPrivate {
             offset += file.size
         }
         do {
-            let json = try manifest(keeping(maxPreviews, previewsOf: placed), plainSize: plainSize, addedAt: addedAt)
-                ?? manifest(keeping(0, previewsOf: placed), plainSize: plainSize, addedAt: addedAt)
+            let json = try manifest(keeping(maxPreviews, previewsOf: placed), kind: KernelKept.kindMessage, plainSize: plainSize, addedAt: addedAt)
+                ?? manifest(keeping(0, previewsOf: placed), kind: KernelKept.kindMessage, plainSize: plainSize, addedAt: addedAt)
             guard let json else { return .tooLarge }
             guard case .message = KernelKept.read(json, partCount: KernelCrypto.partCount(plainSize: plainSize)) else { return .invalid }
             return .ready(KernelKeptDraft(body: Body(itemKey: KernelCrypto.randomKey(), manifestJSON: json,
                                                      content: KernelKeptContent(files: files, size: plainSize)), account: account))
+        } catch {
+            return .invalid
+        }
+    }
+
+    /// Fige un signet. Son manifeste et son contenu ont la taille de ceux du plus petit message.
+    public static func compose(_ link: KernelKeptLink, account: String, addedAt: Date = Date()) -> KernelKeptComposition {
+        guard !account.allSatisfy(\.isWhitespace), let plainSize = KernelKept.paddedContentSize(0) else { return .invalid }
+        do {
+            guard let json = try manifest(link, kind: link.kind, plainSize: plainSize, addedAt: addedAt) else { return .tooLarge }
+            guard case .link(link) = KernelKept.read(json, partCount: KernelCrypto.partCount(plainSize: plainSize)) else { return .invalid }
+            return .ready(KernelKeptDraft(body: Body(itemKey: KernelCrypto.randomKey(), manifestJSON: json,
+                                                     content: KernelKeptContent(files: [], size: plainSize)), account: account))
         } catch {
             return .invalid
         }
@@ -227,11 +240,11 @@ public final class KernelKeptDraft: Sendable, KernelKeptPrivate {
         return kept
     }
 
-    private struct Manifest: Encodable {
+    private struct Manifest<KeptBody: Encodable>: Encodable {
         struct Kept: Encodable {
             let v = KernelKept.version
-            let kind = KernelKept.kindMessage
-            let body: KernelKeptMessage
+            let kind: String
+            let body: KeptBody
         }
 
         let name = KernelKept.name
@@ -244,11 +257,11 @@ public final class KernelKeptDraft: Sendable, KernelKeptPrivate {
     }
 
     /// Le JSON bourré à son palier ; `nil` au-delà de la borne.
-    private static func manifest(_ message: KernelKeptMessage, plainSize: Int, addedAt: Date) throws -> Data? {
+    private static func manifest<KeptBody: Encodable>(_ body: KeptBody, kind: String, plainSize: Int, addedAt: Date) throws -> Data? {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         func json(pad: String) throws -> Data {
-            try encoder.encode(Manifest(plainSize: plainSize, addedAt: addedAt, kept: .init(body: message), pad: pad))
+            try encoder.encode(Manifest(plainSize: plainSize, addedAt: addedAt, kept: .init(kind: kind, body: body), pad: pad))
         }
         let bare = try json(pad: "").count
         guard let padded = KernelKept.paddedManifestSize(bare) else { return nil }

@@ -117,7 +117,7 @@ struct KernelKeptDraftTests {
     func silent() throws {
         let message = KeptSample.message("SECRET", pieces: [KeptSample.piece("SECRET.pdf")])
         let draft = try KeptSample.draft(message, files: [Data("SECRET".utf8)])
-        let summary = KernelKeptEntry.Summary.message(author: "Awa", sentAt: "", messageType: "text", excerpt: "SECRET", pieceCount: 1)
+        let summary = KernelKeptEntry.Summary.message(author: "Awa", sentAt: "", messageType: "text", excerpt: "SECRET", pieceCount: 1, conversationId: "c1", conversationTitle: "SECRET")
         let folder = KernelKeptFolder(account: "SECRET", key: KernelCrypto.randomKey(), session: "SECRET") { true }
         for value in [summary, folder, message, message.author, message.text as Any, message.pieces, draft, KernelKeptReading.message(message, plainSize: 1)] as [Any] {
             var dumped = ""

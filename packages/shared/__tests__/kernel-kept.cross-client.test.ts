@@ -22,6 +22,12 @@ type TwoParts = Omit<Sealed, 'parts' | 'text' | 'pieces'> & {
   readonly partHashes: readonly string[];
 };
 
+type SealedLinks = Pick<Sealed, 'masterKeyHex' | 'wrappedFolderKey'> & {
+  readonly links: readonly (Pick<Sealed, 'clientItemId' | 'wrappedDek' | 'encryptedManifest' | 'partCount'> & {
+    readonly part: string; readonly kind: string; readonly id: string; readonly type?: string; readonly keptAt: string;
+  })[];
+};
+
 const SEGMENT = 1_048_576;
 const SEGMENTS_PER_PART = 7;
 
@@ -51,6 +57,20 @@ describe('un message gardé scellé par un client s’ouvre selon le contrat par
     expect(content.length).toBe(reading.plainSize);
     expect(reading.body.text?.content).toBe(sealed.text);
     expect(reading.body.pieces.map(({ offset, size }) => content.subarray(offset, offset + size).toString('base64url'))).toEqual(sealed.pieces);
+  });
+
+  it.each(['swift', 'kotlin'])('%s, un signet de publication et un de communauté (#26059)', (client) => {
+    const sealed: SealedLinks = JSON.parse(readFileSync(new URL(`../fixtures/kernel-kept-sealed/${client}-links.json`, import.meta.url), 'utf8'));
+    const folderKey = open(Buffer.from(sealed.masterKeyHex, 'hex'), sealed.wrappedFolderKey, 'ck:KEPT:v1');
+    expect(sealed.links.map(({ kind }) => kind)).toEqual(['post', 'community']);
+    sealed.links.forEach((item) => {
+      const dek = open(folderKey, item.wrappedDek, `dek:${item.clientItemId}:v1`);
+      const manifest = open(dek, item.encryptedManifest, 'manifest:v1');
+      expect(manifest.length).toBe(8192);
+      const ref = item.kind === 'post' ? { postId: item.id, type: item.type } : { communityId: item.id };
+      expect(readKernelKept(manifest.toString('utf8'), item.partCount)).toEqual({ state: 'ok', kind: item.kind, plainSize: 4096, body: { keptAt: item.keptAt, ref } });
+      expect(open(dek, item.part, 'seg:0:1:v1').equals(Buffer.alloc(4096))).toBe(true);
+    });
   });
 
   /**

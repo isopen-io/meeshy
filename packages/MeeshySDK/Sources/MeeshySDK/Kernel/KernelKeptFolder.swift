@@ -5,7 +5,11 @@ import Foundation
 public struct KernelKeptEntry: Equatable, Identifiable, Sendable, KernelKeptPrivate {
     public enum Summary: Equatable, Sendable, KernelKeptPrivate {
         /// `excerpt` : le début du texte dans la langue du lecteur ; `nil` pour un message sans texte.
-        case message(author: String, sentAt: String, messageType: String, excerpt: String?, pieceCount: Int)
+        /// `conversationId`, `conversationTitle` : d'où il vient, et le nom qu'elle portait quand on l'a gardé.
+        case message(author: String, sentAt: String, messageType: String, excerpt: String?, pieceCount: Int,
+                     conversationId: String, conversationTitle: String?)
+        /// Un signet : son contenu se lit en direct, jamais ici.
+        case link(KernelKeptLink)
         /// « Élément d'une version plus récente, mets Meeshy à jour ».
         case newer
         /// « Élément illisible ».
@@ -38,6 +42,7 @@ public struct KernelKeptPage: Sendable {
 
 public enum KernelKeptOpening: Sendable {
     case opened(KernelKeptContents)
+    case link(KernelKeptLink)
     case newer
     case unreadable
 }
@@ -293,11 +298,13 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
         switch reading {
         case .newer: return .newer
         case .unreadable: return .unreadable
+        case .link(let link): return .link(link)
         case .message(let message, _):
             let text = message.text?.served(preferredLanguages: preferredLanguages) ?? ""
             let isBlank = text.allSatisfy(\.isWhitespace)
             return .message(author: message.author.displayName, sentAt: message.sentAt, messageType: message.messageType,
-                            excerpt: isBlank ? nil : String(text.prefix(excerptLength)), pieceCount: message.pieces.count)
+                            excerpt: isBlank ? nil : String(text.prefix(excerptLength)), pieceCount: message.pieces.count,
+                            conversationId: message.ref.conversationId, conversationTitle: message.ref.conversationTitle)
         }
     }
 
@@ -317,6 +324,7 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
         switch reading {
         case .newer: return .newer
         case .unreadable: return .unreadable
+        case .link(let link): return .link(link)
         case .message(let message, let plainSize):
             return .opened(KernelKeptContents(message: message, row: row, plainSize: plainSize))
         }
