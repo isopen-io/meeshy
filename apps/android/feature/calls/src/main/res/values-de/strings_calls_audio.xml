@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_audio_earpiece">Hörmuschel</string>
+    <string name="call_audio_bluetooth">Bluetooth</string>
+    <string name="call_audio_wired">Kopfhörer</string>
+    <string name="call_audio_usb">USB-Audio</string>
+    <string name="call_audio_hearing_aid">Hörgerät</string>
+    <string name="call_audio_car">Auto</string>
+    <string name="call_audio_other">Anderer Ausgang</string>
+    <string name="call_audio_selected">Ausgewählt</string>
+    <string name="call_audio_bluetooth_permission">Bluetooth-Zugriff erlauben, um Bluetooth-Geräte zu sehen</string>
+    <string name="call_audio_bluetooth_allow">Erlauben</string>
+    <string name="call_audio_select_failed">Audioausgang konnte nicht gewechselt werden</string>
+</resources>

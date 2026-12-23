@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_projection_channel_name">التقاط الشاشة</string>
+    <string name="call_projection_share_title">جارٍ مشاركة شاشتك</string>
+    <string name="call_projection_share_text">شاشتك ظاهرة للمشاركين الآخرين.</string>
+    <string name="call_projection_recording_title">تسجيل المكالمة</string>
+    <string name="call_projection_recording_text">يجري تسجيل فيديو المكالمة.</string>
+    <string name="call_projection_denied">لم يُسمح بالتقاط الشاشة.</string>
+</resources>
