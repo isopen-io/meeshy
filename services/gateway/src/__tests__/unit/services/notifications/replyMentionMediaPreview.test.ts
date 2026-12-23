@@ -107,6 +107,8 @@ function makeFanOutPrisma(attachments: unknown[]) {
             : { deletedAt: null }
         )
       ),
+      // La chaîne citée : lisible, sans éphémère. Illisible, elle ferait taire l'éventail (#26183).
+      findMany: jest.fn<any>().mockResolvedValue([]),
     },
     notification: {
       findMany: jest.fn<any>().mockResolvedValue([]),

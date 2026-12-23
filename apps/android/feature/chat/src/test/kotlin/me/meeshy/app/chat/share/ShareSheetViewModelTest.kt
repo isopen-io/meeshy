@@ -424,6 +424,19 @@ class ShareSheetViewModelTest {
     }
 
     @Test
+    fun what_the_kernel_receives_is_what_the_sheet_still_shows() = runTest(dispatcher) {
+        val h = harness()
+        h.vm.bindIncoming("regarde", listOf(file("a.png", "image/png"), file("b.pdf", "application/pdf")))
+        advanceUntilIdle()
+        h.vm.removeIncoming("incoming:0")
+        advanceUntilIdle()
+
+        val (text, items) = h.vm.remainingIncoming()
+        assertThat(text).isEqualTo("regarde")
+        assertThat(items.map { it.fileName }).containsExactly("b.pdf")
+    }
+
+    @Test
     fun an_incoming_share_with_nothing_cannot_be_sent() = runTest(dispatcher) {
         val h = harness()
         h.vm.bindIncoming(null, emptyList())

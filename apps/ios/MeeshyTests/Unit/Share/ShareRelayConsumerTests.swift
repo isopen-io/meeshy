@@ -130,6 +130,52 @@ final class ShareRelayConsumerTests: XCTestCase {
         XCTAssertNil(sut.presentedShareId)
     }
 
+    /// « Ajouter au Kernel » depuis une autre app (#26192) : la fiche dit où elle va, et son clair ne reste pas sur le disque.
+    func test_aKernelRelay_keepsItsDestination_thenLeavesNoCopy_unlessASendStillNeedsIt() throws {
+        for sendIsPending in [false, true] {
+            let dir = try directory(), media = try directory(), sends = try directory()
+            let copies = media.appendingPathComponent("cid_k", isDirectory: true)
+            try FileManager.default.createDirectory(at: copies, withIntermediateDirectories: true)
+            if sendIsPending { try Data("{}".utf8).write(to: sends.appendingPathComponent("cid_k.json")) }
+            try ShareRelayHandoff(shareId: "cid_k", createdAt: Date(timeIntervalSince1970: 1_000), text: "x", media: [],
+                                  conversationIds: [], ownerUserId: "alice", destination: .kernel).write(in: dir)
+            let sut = ShareRelayConsumer(directory: { dir }, mediaRoot: { media }, pendingSends: { sends },
+                                         now: { Date(timeIntervalSince1970: 2_000) }, currentUserId: { "alice" })
+            sut.consumeNext()
+            XCTAssertEqual(sut.pending?.destination, .kernel)
+
+            sut.settle("cid_k")
+
+            XCTAssertNil(sut.pending)
+            XCTAssertEqual(FileManager.default.fileExists(atPath: copies.path), sendIsPending)
+        }
+    }
+
+    /// La feuille du Kernel vit avec la fiche, pas avec la racine : sa fermeture solde ; la déconnexion l'oublie sans solder.
+    func test_aKernelRelay_isSettledWhenItsSheetCloses_andKeptOnDiskAtSignOut() async throws {
+        for signsOut in [false, true] {
+            let dir = try directory(), media = try directory()
+            try ShareRelayHandoff(shareId: "cid_k", createdAt: Date(timeIntervalSince1970: 1_000), text: "note", media: [],
+                                  conversationIds: [], ownerUserId: "alice", destination: .kernel).write(in: dir)
+            let sut = ShareRelayConsumer(directory: { dir }, mediaRoot: { media }, pendingSends: { nil },
+                                         now: { Date(timeIntervalSince1970: 2_000) }, currentUserId: { "alice" })
+            sut.consumeNext()
+            let relay = try XCTUnwrap(sut.presentable())
+            sut.markPresented(relay.shareId)
+
+            await sut.openInKernel(relay)
+            XCTAssertEqual(sut.kernelKeep.kernelBatch?.items.map(\.name), ["note.txt"])
+            XCTAssertEqual(ShareRelayConsumer.liveShareIds(in: dir), ["cid_k"], "tant que la feuille est ouverte, rien n'est perdu")
+
+            if signsOut { sut.forget() } else { sut.kernelKeep.kernelBatch = nil }
+            sut.kernelClosed()
+
+            XCTAssertNil(sut.kernelKeep.kernelBatch)
+            XCTAssertNil(sut.pending)
+            XCTAssertEqual(ShareRelayConsumer.liveShareIds(in: dir), signsOut ? ["cid_k"] : [])
+        }
+    }
+
     /// Une fiche écrite avant ce champ se relit sans lui (rétrocompatibilité).
     func test_aFicheWrittenBeforeTheOwnerField_decodesWithoutOwner() throws {
         let json = #"{"version":1,"shareId":"cid_old","createdAt":"1970-01-01T00:16:40Z","text":"x","media":[],"conversationIds":[]}"#
@@ -137,5 +183,6 @@ final class ShareRelayConsumerTests: XCTestCase {
         decoder.dateDecodingStrategy = .iso8601
         let decoded = try decoder.decode(ShareRelayHandoff.self, from: Data(json.utf8))
         XCTAssertNil(decoded.ownerUserId)
+        XCTAssertNil(decoded.destination, "sans destination, l'écran de partage")
     }
 }

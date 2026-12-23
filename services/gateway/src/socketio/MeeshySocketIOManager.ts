@@ -817,7 +817,7 @@ export class MeeshySocketIOManager {
         });
       }
       const authorized = authorization.kept;
-      if (authorized.length === 0) return;
+      if (authorized.length === 0 && undelivered.length === 0) return;
 
       // QUATRIÈME refus, et il vient APRÈS l'autorisation pour deux raisons qui
       // vont dans le même sens : l'autorisation précède le contenu, et le gate
@@ -857,7 +857,7 @@ export class MeeshySocketIOManager {
           eventType: entry.eventType ?? 'new',
         });
       }
-      if (pending.length === 0) return;
+      if (pending.length === 0 && undelivered.length === 0) return;
 
       logger.info(`Delivering ${pending.length} queued messages to ${userId}`);
       // Emit to the user room so EVERY currently-connected device of this user
@@ -3104,7 +3104,7 @@ export class MeeshySocketIOManager {
             newlyMentionedUserIds: await resolveUsernamesToIds(this.prisma, mentionUsernames),
             messageId: message.id,
             conversationId: normalizedId,
-            editorUserId: resolvedSenderId ?? null,
+            editorUserId: resolvedSenderId ?? null, quote: sealedQuote,
             content: message.content,
             timestamp: new Date(),
             onError: (error) => logger.warn(`⚠️ [MENTION] mention:created fanout (send) failed: ${error}`),

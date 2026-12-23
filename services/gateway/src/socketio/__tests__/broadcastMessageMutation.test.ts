@@ -467,7 +467,7 @@ describe('broadcastMessageMutation — message:edited d’une réponse dont la c
       ...base,
       eventType: 'edited',
       payload: payload as any,
-      sealedQuoteAudience: { deaths: sealed, masked: new Set(), authorOnly: new Set(['user-A']) },
+      sealedQuoteAudience: { ...NO_SEALED_QUOTE, deaths: sealed, authorOnly: new Set(['user-A']) },
     });
 
     const edited = emitted.filter((e) => e.event === SERVER_EVENTS.MESSAGE_EDITED);

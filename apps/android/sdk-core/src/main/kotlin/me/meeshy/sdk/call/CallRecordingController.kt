@@ -81,9 +81,7 @@ class CallRecordingController internal constructor(
         scope.launch {
             signals.events.collect { event ->
                 try {
-                    val reduction = CallRecordingRules.onSocketEvent(_state.value, event, host?.recordingCallId, viewer.id())
-                    _state.value = reduction.state
-                    applyEffects(reduction)
+                    reduce { CallRecordingRules.onSocketEvent(it, event, host?.recordingCallId, viewer.id()) }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
@@ -102,6 +100,7 @@ class CallRecordingController internal constructor(
         if (callId == null || !callHost.isEstablished) return null
         val asking = CallRecordingRules.ask(_state.value, callId, kind) ?: return null
         _state.value = asking
+        val ticket = asking.askTicket
         return scope.launch {
             val admission = CallRecordingRules.admission(
                 connected = true,
@@ -109,16 +108,28 @@ class CallRecordingController internal constructor(
                 endToEnd = encryption.isEndToEnd(callHost.conversationId),
             )
             if (admission == CallRecordingAdmission.EndToEnd) {
-                _state.update { CallRecordingRules.refusedEndToEnd(CallRecordingRules.stop(it).state) }
+                _state.update { current ->
+                    if (CallRecordingRules.isAwaiting(current, callId, ticket)) {
+                        CallRecordingRules.refusedEndToEnd(current.copy(phase = CallRecordingPhase.Idle))
+                    } else {
+                        CallRecordingRules.askAbandoned(current, ticket)
+                    }
+                }
                 return@launch
             }
-            val acked = signals.request(callId, kind)
-            _state.update { current ->
-                acked.fold(
-                    onSuccess = { CallRecordingRules.askAccepted(current, callId, it, viewer.id().orEmpty()) },
-                    onFailure = { CallRecordingRules.askRefused(current, callId, (it as? CallRecordingRefusal)?.code ?: "INTERNAL_ERROR") },
-                )
+            if (ticket in _state.value.cancelledAsks) {
+                _state.update { CallRecordingRules.askAbandoned(it, ticket) }
+                return@launch
             }
+            signals.request(callId, kind).fold(
+                onSuccess = { recordingId ->
+                    reduce { CallRecordingRules.askAccepted(it, callId, ticket, recordingId, viewer.id().orEmpty()) }
+                },
+                onFailure = { failure ->
+                    val code = (failure as? CallRecordingRefusal)?.code ?: "INTERNAL_ERROR"
+                    _state.update { CallRecordingRules.askRefused(it, callId, ticket, code) }
+                },
+            )
         }
     }
 
@@ -129,20 +140,26 @@ class CallRecordingController internal constructor(
         return scope.launch { signals.answer(pending.callId, pending.recordingId, accepted) }
     }
 
-    fun stop(): Job? {
-        val reduction = CallRecordingRules.stop(_state.value)
-        _state.value = reduction.state
-        return applyEffects(reduction)
-    }
+    fun stop(): Job? = reduce(CallRecordingRules::stop)
 
     fun dismissNotice() {
         _state.update { CallRecordingRules.withNotice(it, null) }
     }
 
     fun callEnded() {
-        val reduction = CallRecordingRules.callEnded(_state.value)
-        _state.value = reduction.state
-        applyEffects(reduction)
+        reduce(CallRecordingRules::callEnded)
+    }
+
+    /**
+     * Applique une réduction sans écraser une écriture venue d'un autre fil (la diffusion, le
+     * geste et l'accusé se croisent) : une annulation perdue laisserait la demande vivante.
+     */
+    private fun reduce(transform: (CallRecordingState) -> CallRecordingReduction): Job? {
+        while (true) {
+            val current = _state.value
+            val reduction = transform(current)
+            if (_state.compareAndSet(current, reduction.state)) return applyEffects(reduction)
+        }
     }
 
     private fun applyEffects(reduction: CallRecordingReduction): Job? {
@@ -161,9 +178,7 @@ class CallRecordingController internal constructor(
             activeCapture = ActiveCapture(capture.callId, capture.recordingId, file)
             return
         }
-        val failed = CallRecordingRules.captureFailed(_state.value)
-        _state.value = failed.state
-        failed.emitStopFor?.let { (callId, recordingId) -> scope.launch { signals.stop(callId, recordingId) } }
+        reduce(CallRecordingRules::captureFailed)
     }
 
     private fun finishCapture() {

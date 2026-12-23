@@ -5,6 +5,7 @@ import {
 } from '../services/historyFloor';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { carriesMessageText } from './queuedEventContract';
+import type { DrainQuoteReason } from './drainQuotedDeaths';
 import type { QueuedMessageFacts } from './queuedMessageFacts';
 
 /**
@@ -116,8 +117,8 @@ import type { QueuedMessageFacts } from './queuedMessageFacts';
 export type DrainFloorReason = 'below-history-floor' | 'floor-unreadable' | 'message-date-unreadable';
 
 /** Un refus PROUVÉ ne nomme rien ; une IGNORANCE envoie relire. */
-export const floorRefusalIsProven = (reason: DrainFloorReason): boolean =>
-  reason === 'below-history-floor';
+export const floorRefusalIsProven = (reason: DrainFloorReason | DrainQuoteReason): boolean =>
+  reason === 'below-history-floor' || reason === 'quoted-message-died';
 
 export type DrainFloorRefusal = {
   readonly entry: QueuedMessagePayload;

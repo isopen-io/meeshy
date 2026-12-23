@@ -58,6 +58,8 @@ function makePrisma(opts: { attachments?: unknown[]; shareLink?: ShareLinkRow; r
     message: {
       findUnique: jest.fn<any>().mockImplementation((args: any) =>
         Promise.resolve(args.where.id === REPLIED_ID ? { senderId: 'part-of-replied' } : { deletedAt: null })),
+      // La chaîne citée : lisible, sans éphémère. Illisible, elle ferait taire l'éventail (#26183).
+      findMany: jest.fn<any>().mockResolvedValue([]),
     },
     notification: {
       findMany: jest.fn<any>().mockResolvedValue([]),

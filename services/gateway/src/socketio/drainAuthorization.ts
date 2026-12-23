@@ -5,6 +5,7 @@ import {
   type HistoryFloorParticipation,
 } from '../services/historyFloor';
 import { dropQueuedEntriesBelowHistoryFloor, type DrainFloorRefusal } from './drainHistoryFloor';
+import { dropQueuedRepliesDeadForReader, type DrainQuoteRefusal } from './drainQuotedDeaths';
 import { readQueuedMessageFacts, type QueuedMessageFacts } from './queuedMessageFacts';
 
 /**
@@ -85,7 +86,7 @@ export type DrainReader = {
   readonly isAnonymous: boolean;
 };
 
-export type DrainAuthorizationPrisma = Pick<PrismaClient, 'participant' | 'conversationShareLink' | 'message'>;
+export type DrainAuthorizationPrisma = Pick<PrismaClient, 'participant' | 'conversationShareLink' | 'message' | 'messageStatusEntry'>;
 
 export type DrainAuthorization = {
   readonly kept: QueuedMessagePayload[];
@@ -93,7 +94,7 @@ export type DrainAuthorization = {
   readonly endedConversationIds: readonly string[];
   /** Combien d'entrées ce seul gate a retirées — le journal ne le recalcule pas par soustraction. */
   readonly endedEntryCount: number;
-  readonly flooredRefusals: readonly DrainFloorRefusal[];
+  readonly flooredRefusals: readonly (DrainFloorRefusal | DrainQuoteRefusal)[];
   /**
    * Les faits de message lus ici, REMIS à l'appelant : la garde de vivacité les
    * consomme sans relire la ligne. Une lecture partagée, deux postures — c'est
@@ -139,11 +140,13 @@ export async function authorizeDrainedEntries(params: {
     ? { kept: authorized, refused: [] as readonly DrainFloorRefusal[] }
     : await dropQueuedEntriesBelowHistoryFloor({ prisma, participations: live, entries: authorized, facts });
 
+  const quoted = await dropQueuedRepliesDeadForReader({ prisma, reader, entries: floored.kept, facts });
+
   return {
-    kept: floored.kept,
+    kept: quoted.kept,
     endedConversationIds: participations === null ? [] : conversationIds.filter((id) => !liveIds.has(id)),
     endedEntryCount: entries.length - authorized.length,
-    flooredRefusals: floored.refused,
+    flooredRefusals: [...floored.refused, ...quoted.refused],
     facts,
   };
 }

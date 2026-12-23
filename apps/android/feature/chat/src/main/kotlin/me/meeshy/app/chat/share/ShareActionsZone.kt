@@ -51,6 +51,7 @@ import me.meeshy.ui.theme.MeeshyTheme
 
 internal const val SharePublicationChipTestTag = "share-publication-chip"
 internal const val ShareToolChipTestTag = "share-tool-chip"
+internal const val ShareKernelChipTestTag = "share-kernel-chip"
 internal const val ShareDurationChipTestTag = "share-duration-chip"
 internal const val ShareStudioChipTestTag = "share-studio-chip"
 internal const val ShareOutButtonTestTag = "share-out-button"
@@ -68,6 +69,8 @@ internal data class ShareActionsZoneActions(
     val onTogglePublication: (PublicationTarget) -> Unit,
     val onStudio: () -> Unit,
     val onTool: (ShareTool) -> Unit,
+    /** « Ajouter au Kernel » (#26192) ; absent, rien n'est offert. */
+    val onKeepInKernel: (() -> Unit)? = null,
 )
 
 /**
@@ -83,7 +86,7 @@ internal fun ShareActionsZone(
     actions: ShareActionsZoneActions,
     modifier: Modifier = Modifier,
 ) {
-    if (presentation.isEmpty) return
+    if (presentation.isEmpty && actions.onKeepInKernel == null) return
     var pendingCapture by rememberSaveable { mutableStateOf<PublicationTarget?>(null) }
     Column(
         modifier = modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.lg),
@@ -105,7 +108,7 @@ internal fun ShareActionsZone(
         // « Partager » hors de Meeshy, plein et en tête (#21338, iOS #21306) : la seule porte vers la feuille du système.
         if (ShareTool.SHARE_OUT in presentation.tools) ShareOutButton(accentColor) { actions.onTool(ShareTool.SHARE_OUT) }
         val others = presentation.tools - ShareTool.SHARE_OUT
-        if (others.isNotEmpty()) ToolsRow(others, actions.onTool)
+        if (others.isNotEmpty() || actions.onKeepInKernel != null) ToolsRow(others, actions)
         presentation.withheld?.let { WithheldLine(it) }
     }
     pendingCapture?.let { target ->
@@ -196,25 +199,34 @@ private fun ShareOutButton(accent: Color, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ToolsRow(tools: List<ShareTool>, onTool: (ShareTool) -> Unit) {
+private fun ToolsRow(tools: List<ShareTool>, actions: ShareActionsZoneActions) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
-        items(tools, key = { it.name }, contentType = { "tool" }) { tool ->
-            val label = stringResource(toolLabel(tool))
-            Row(
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .clip(CircleShape)
-                    .background(MeeshyTheme.tokens.surfaceFill)
-                    .clickable(role = Role.Button) { onTool(tool) }
-                    .padding(horizontal = MeeshySpacing.md)
-                    .testTag(ShareToolChipTestTag),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
-            ) {
-                Icon(toolIcon(tool), null, tint = MeeshyTheme.tokens.textPrimary, modifier = Modifier.size(18.dp))
-                Text(label, style = MaterialTheme.typography.labelLarge, color = MeeshyTheme.tokens.textPrimary)
+        actions.onKeepInKernel?.let { keep ->
+            item(key = "kernel", contentType = "tool") {
+                ToolChip(stringResource(R.string.chat_action_keep_in_kernel), MeeshyIcons.Lock, ShareKernelChipTestTag, keep)
             }
         }
+        items(tools, key = { it.name }, contentType = { "tool" }) { tool ->
+            ToolChip(stringResource(toolLabel(tool)), toolIcon(tool), ShareToolChipTestTag) { actions.onTool(tool) }
+        }
+    }
+}
+
+@Composable
+private fun ToolChip(label: String, icon: ImageVector, tag: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .clip(CircleShape)
+            .background(MeeshyTheme.tokens.surfaceFill)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = MeeshySpacing.md)
+            .testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
+    ) {
+        Icon(icon, null, tint = MeeshyTheme.tokens.textPrimary, modifier = Modifier.size(18.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge, color = MeeshyTheme.tokens.textPrimary)
     }
 }
 

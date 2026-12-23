@@ -5,6 +5,7 @@ import me.meeshy.core.kernel.keep.KernelKeepAddress
 import me.meeshy.core.kernel.keep.KernelKeepRequest
 import me.meeshy.core.kernel.keep.KernelKeepSource
 import me.meeshy.sdk.model.ApiMessage
+import me.meeshy.sdk.model.MessageMenuEntries
 import me.meeshy.sdk.model.piece.MessagePieceTarget
 import me.meeshy.sdk.model.piece.PieceClearAddress
 import me.meeshy.ui.component.bubble.BubbleAudio
@@ -26,6 +27,30 @@ internal fun BubbleContent.onlyKernelKeepRequest(conversationIsEndToEnd: Boolean
         ?: audios.singleOrNull()?.let(::audioRequest)
     return request?.takeIf { KernelKeepAddress.isFetchable(it.url) }
 }
+
+/**
+ * « Ajouter au Kernel » de la feuille « Envoyer » (#26192, miroir d'iOS) : la pièce choisie seule, sinon la seule pièce du
+ * message, sous la loi ENTIÈRE du menu ([MessageMenuEntries.offers]) — vue unique, flou et flamme du message compris, que
+ * l'adresse d'une pièce ne dit pas. `null` — donc aucun verbe — pour plusieurs messages.
+ */
+internal fun ForwardUiState.kernelKeepRequest(
+    messages: List<BubbleContent>,
+    conversationIsEndToEnd: Boolean,
+    nowMillis: Long,
+): KernelKeepRequest? {
+    if (refusal != null || additionalSourceMessageIds.isNotEmpty()) return null
+    val source = messages.firstOrNull { it.messageId == sourceMessageId } ?: return null
+    val sent = pieceAttachmentId?.let(source::onlyPiece) ?: source
+    val facts = sent.menuEntryFacts(hasThread = false, conversationIsEndToEnd, nowMillis, offersKernel = true)
+    if (MessageMenuEntries.Entry.KEEP_IN_KERNEL !in MessageMenuEntries.offers(facts)) return null
+    return sent.onlyKernelKeepRequest(conversationIsEndToEnd)
+}
+
+private fun BubbleContent.onlyPiece(attachmentId: String): BubbleContent = copy(
+    images = images.filter { it.attachmentId == attachmentId },
+    files = files.filter { it.attachmentId == attachmentId },
+    audios = audios.filter { it.attachmentId == attachmentId },
+)
 
 /**
  * La requête d'une page de l'aperçu d'une pièce, telle que la page la sait ; `null` pour une page protégée, sans adresse

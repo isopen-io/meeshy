@@ -1,5 +1,6 @@
 package me.meeshy.app.chat.share
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -55,5 +56,27 @@ class ShareOutButtonTest {
 
         compose.onNodeWithTag(ShareOutButtonTestTag).performClick()
         assertThat(used).containsExactly(ShareTool.SHARE_OUT)
+    }
+
+    @Test
+    fun `the Kernel is offered even when nothing else is, and only when the host keeps`() {
+        var kept = 0
+        val keep = mutableStateOf<(() -> Unit)?>({ kept++ })
+        compose.setContent {
+            MeeshyTheme(darkTheme = false) {
+                ShareActionsZone(
+                    presentation = ShareActionPresentation(publications = emptyList(), studio = false, tools = emptyList(), withheld = null),
+                    snapshot = ShareActionsZoneSnapshot(),
+                    accentColor = MeeshyPalette.Indigo500,
+                    actions = ShareActionsZoneActions({}, {}, {}, onKeepInKernel = keep.value),
+                )
+            }
+        }
+
+        compose.onNodeWithTag(ShareKernelChipTestTag).performClick()
+        assertThat(kept).isEqualTo(1)
+
+        keep.value = null
+        compose.onNodeWithTag(ShareKernelChipTestTag).assertDoesNotExist()
     }
 }

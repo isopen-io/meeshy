@@ -209,18 +209,19 @@ export function createCallRecording(deps: CallRecordingDeps) {
       .catch(() => null);
   };
 
-  /** Retirer une demande UNE fois, dès que son identifiant est connu — par l'accusé ou par sa diffusion, qui suffit quand l'accusé se perd. */
+  /** Retirer une demande UNE fois par son accusé, sauf si sa diffusion l'a déjà fait — elle suffit quand l'accusé se perd. */
   const withdraw = async (callId: string, recordingId: string): Promise<void> => {
     if (withdrawn === recordingId) return;
     withdrawn = recordingId;
     await emitStop(callId, recordingId);
   };
 
+  /** Une diffusion d'une demande retirée dit que la passerelle la tient peut-être encore ouverte (arrêt perdu) : elle renvoie l'arrêt, sans rien rallumer. */
   const retracted = (recordingId: string, requesterId: string): boolean => {
-    if (recordingId === withdrawn) return true;
-    if (asking?.cancelled !== true || requesterId !== deps.viewerId()) return false;
+    if (recordingId !== withdrawn && (asking?.cancelled !== true || requesterId !== deps.viewerId())) return false;
+    withdrawn = recordingId;
     const callId = liveCallId();
-    if (callId !== null) void withdraw(callId, recordingId);
+    if (callId !== null) void emitStop(callId, recordingId);
     return true;
   };
 

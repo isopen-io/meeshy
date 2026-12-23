@@ -7,6 +7,7 @@
  */
 
 import { describe, it, expect, jest } from '@jest/globals';
+import { NO_SEALED_QUOTE } from '../../../../socketio/quotedEphemeralAudience';
 import { resolveMessageMentions, replaceMessageMentions, reconcileEditedMentions } from '../../../../services/messaging/messageMentions';
 
 const MESSAGE = { id: 'msg-1', conversationId: 'conv-1', senderId: 'part-1' };
@@ -614,6 +615,7 @@ describe('reconcileEditedMentions', () => {
     const notificationService = makeNotifier();
 
     const result = await reconcileEditedMentions({
+      quote: NO_SEALED_QUOTE,
       prisma, mentionService: makeMentionService(), notificationService,
       message: MESSAGE, content: 'salut @alice', editorUserId: 'u-sender',
     });
@@ -683,6 +685,7 @@ describe('reconcileEditedMentions', () => {
     const notificationService = makeNotifier();
 
     const result = await reconcileEditedMentions({
+      quote: NO_SEALED_QUOTE,
       prisma, mentionService: makeMentionService(), notificationService,
       message: MESSAGE, content: 'salut @alice', editorUserId: 'u-sender',
     });
@@ -707,6 +710,7 @@ describe('reconcileEditedMentions', () => {
     const notificationService = makeNotifier();
 
     await reconcileEditedMentions({
+      quote: NO_SEALED_QUOTE,
       prisma, mentionService: makeMentionService(), notificationService,
       message: MESSAGE, content: 'salut @alice', editorUserId: 'u-sender',
     });
@@ -717,6 +721,7 @@ describe('reconcileEditedMentions', () => {
   it("la lecture des participants demande l'état du compte — sans lui, la garde ne peut pas tomber (#18910)", async () => {
     const prisma = makeEditPrisma();
     await reconcileEditedMentions({
+      quote: NO_SEALED_QUOTE,
       prisma, mentionService: makeMentionService(), notificationService: makeNotifier(),
       message: MESSAGE, content: 'salut @alice', editorUserId: 'u-sender',
     });
@@ -728,6 +733,7 @@ describe('reconcileEditedMentions', () => {
   it('la lecture des participants demande bien `messageRequestAt` — sans la colonne, la garde ne peut pas tomber', async () => {
     const prisma = makeEditPrisma();
     await reconcileEditedMentions({
+      quote: NO_SEALED_QUOTE,
       prisma, mentionService: makeMentionService(), notificationService: makeNotifier(),
       message: MESSAGE, content: 'salut @alice', editorUserId: 'u-sender',
     });
@@ -751,6 +757,7 @@ describe('reconcileEditedMentions', () => {
     });
 
     await reconcileEditedMentions({
+      quote: NO_SEALED_QUOTE,
       prisma, mentionService: makeMentionService(), notificationService,
       message: { ...MESSAGE, expiresAt }, content: 'salut @alice', editorUserId: 'u-sender',
     });
@@ -778,6 +785,7 @@ describe('reconcileEditedMentions', () => {
     });
 
     await reconcileEditedMentions({
+      quote: NO_SEALED_QUOTE,
       prisma, mentionService: makeMentionService(), notificationService,
       message: MESSAGE, content: 'salut @alice, le code est 4242', editorUserId: 'u-sender',
     });
@@ -798,6 +806,7 @@ describe('reconcileEditedMentions', () => {
       ]);
       const notificationService = makeNotifier();
       await reconcileEditedMentions({
+        quote: NO_SEALED_QUOTE,
         prisma, mentionService: makeMentionService(), notificationService,
         message: MESSAGE, content: 'salut @alice', editorUserId: 'u-sender',
       });
@@ -811,6 +820,7 @@ describe('reconcileEditedMentions', () => {
     prisma.message.findUnique.mockRejectedValue(new Error('mongo down'));
 
     await reconcileEditedMentions({
+      quote: NO_SEALED_QUOTE,
       prisma, mentionService: makeMentionService(), notificationService,
       message: MESSAGE, content: 'salut @alice, le code est 4242', editorUserId: 'u-sender',
     });
@@ -831,6 +841,7 @@ describe('reconcileEditedMentions', () => {
     const notificationService = makeNotifier();
 
     const result = await reconcileEditedMentions({
+      quote: NO_SEALED_QUOTE,
       prisma, mentionService: makeMentionService(), notificationService,
       message: MESSAGE, content: 'salut @alice corrigé', editorUserId: 'u-sender',
     });
@@ -848,6 +859,7 @@ describe('reconcileEditedMentions', () => {
     const notificationService = makeNotifier();
 
     const result = await reconcileEditedMentions({
+      quote: NO_SEALED_QUOTE,
       prisma, mentionService: null, notificationService,
       message: MESSAGE, content: 'salut @alice', editorUserId: 'u-sender',
     });
@@ -866,6 +878,7 @@ describe('reconcileEditedMentions', () => {
     const onError = jest.fn();
 
     const result = await reconcileEditedMentions({
+      quote: NO_SEALED_QUOTE,
       prisma, mentionService: makeMentionService(), notificationService,
       message: MESSAGE, content: 'salut @alice', editorUserId: 'u-sender', onError,
     });
@@ -880,6 +893,7 @@ describe('reconcileEditedMentions', () => {
     const prisma = makeEditPrisma();
 
     const result = await reconcileEditedMentions({
+      quote: NO_SEALED_QUOTE,
       prisma, mentionService: makeMentionService(), notificationService: null,
       message: MESSAGE, content: 'salut @alice', editorUserId: 'u-sender',
     });

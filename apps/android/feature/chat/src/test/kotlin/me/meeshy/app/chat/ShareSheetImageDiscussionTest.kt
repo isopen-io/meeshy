@@ -31,9 +31,9 @@ class ShareSheetImageDiscussionTest {
         flameMaxDurationSeconds = null, blurInherited = false, encryption = null, limits = ShareLimitsReport(0, 0, 0, 0, 0), canSend = false,
     )
 
-    private fun actions(onImageDiscussion: (() -> Unit)?) = ShareSheetActions(
+    private fun actions(onKeepInKernel: (() -> Unit)? = null, onImageDiscussion: (() -> Unit)? = null) = ShareSheetActions(
         onQueryChange = {}, onToggle = {}, onCaptionChange = {}, onDurationChange = {}, onSend = {}, onDismiss = {},
-        onImageDiscussion = onImageDiscussion,
+        onImageDiscussion = onImageDiscussion, onKeepInKernel = onKeepInKernel,
     )
 
     @Test
@@ -44,6 +44,25 @@ class ShareSheetImageDiscussionTest {
         compose.onNodeWithText("Picture the conversation").assertIsDisplayed().performClick()
 
         assertThat(opened).isEqualTo(1)
+    }
+
+    /** #26192 — « Ajouter au Kernel » dans la feuille « Envoyer ». */
+    @Test
+    fun `the Kernel is offered by the host and the tap keeps what is sent`() {
+        var kept = 0
+        val offered = actions(onKeepInKernel = { kept++ })
+        compose.setContent { MeeshyTheme { ShareSheetBody(ShareSheetModel(plan = plan, sourceMessageCount = 1), Color.Blue, offered) } }
+
+        compose.onNodeWithText("Add to Kernel").assertIsDisplayed().performClick()
+
+        assertThat(kept).isEqualTo(1)
+    }
+
+    @Test
+    fun `without the host's offer there is no Kernel button`() {
+        compose.setContent { MeeshyTheme { ShareSheetBody(ShareSheetModel(plan = plan, sourceMessageCount = 1), Color.Blue, actions {}) } }
+
+        compose.onNodeWithText("Add to Kernel").assertDoesNotExist()
     }
 
     @Test

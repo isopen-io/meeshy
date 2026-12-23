@@ -2,6 +2,7 @@ import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import type { ServerEmitIO } from './serverEmit';
 
 import { blockedReaderKeys, type MessageReadership } from './editedAudience';
+import { deadReplyReaders, type SealedQuoteAudience } from './quotedEphemeralAudience';
 import {
   loadMentionRecipientRows,
   withheldMentionRecipients,
@@ -110,6 +111,14 @@ export interface MentionCreatedParams {
    * commentaire du site contredisait.
    */
   readership?: MessageReadership;
+  /**
+   * L'audience de ce que ce message CITE (#26183). Une réponse à un éphémère
+   * échu pour un nommé est morte pour lui : cette charge porte son texte, donc
+   * rien ne lui part. Lecture impossible ⇒ rien ne part à personne. Requis, pour
+   * que ni l'envoi ni l'édition ne puissent l'oublier ; `NO_SEALED_QUOTE` pour
+   * un message qui ne cite rien.
+   */
+  quote: SealedQuoteAudience;
   onError?: (error: unknown) => void;
 }
 
@@ -202,6 +211,8 @@ export async function emitMentionCreated(params: MentionCreatedParams): Promise<
   // part : c'est le MÊME arbitrage que `message:edited` prend au même instant,
   // depuis la même résolution. Voir `readership`.
   if (params.readership?.kind === 'unknown') return;
+  const dead = deadReplyReaders(params.quote);
+  if (dead === null) return;
   const blocked = params.readership ? blockedReaderKeys(params.readership) : undefined;
 
   // Les gardes qui ne coûtent RIEN d'abord : un éventail dont il ne reste
@@ -215,7 +226,7 @@ export async function emitMentionCreated(params: MentionCreatedParams): Promise<
   // la retirer en silence serait un écart de comportement non déclaré.
   const candidates = newlyMentionedUserIds.filter(
     (mentionedUserId) =>
-      Boolean(mentionedUserId) && mentionedUserId !== editorUserId && !blocked?.has(mentionedUserId),
+      Boolean(mentionedUserId) && mentionedUserId !== editorUserId && !blocked?.has(mentionedUserId) && !dead.has(mentionedUserId),
   );
   if (candidates.length === 0) return;
 
