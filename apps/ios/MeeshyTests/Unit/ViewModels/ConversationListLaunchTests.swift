@@ -86,6 +86,23 @@ final class ConversationListLaunchTests: XCTestCase {
         XCTAssertTrue(owner.viewModel === own, "la liste d'un compte quitté ne s'affiche jamais au suivant")
     }
 
+    func test_launchListIsPainted_waitsForTheRowsNotForTheCacheRead() async {
+        let list = makeList()
+        ConversationListVMOwner.prewarm(userId: "user-a", make: { list })
+        var painted = false
+        let wait = Task { @MainActor in
+            await ConversationListVMOwner.launchListIsPainted()
+            painted = true
+        }
+        await settle()
+        XCTAssertFalse(painted, "liste lue mais pas encore peinte : le splash reste")
+
+        list.loadState = .cachedFresh
+        await wait.value
+
+        XCTAssertTrue(painted)
+    }
+
     // MARK: - La liste en échec se répare au retour du serveur
 
     private func failedList() async -> (LaunchCountingListViewModel, MockConversationSyncEngine) {
