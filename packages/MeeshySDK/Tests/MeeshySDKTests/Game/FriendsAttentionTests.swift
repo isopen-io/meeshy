@@ -76,4 +76,36 @@ struct FriendsAttentionTests {
         #expect(law(-2, duo()).requests == 0)
         #expect(law(-2, nil).requests == 0)
     }
+
+    // MARK: - Les nouveaux amis suggérés (#26118)
+
+    private func proposed(_ days: [String?]) -> [FriendSuggestion] {
+        days.enumerated().map { FriendSuggestion(id: "u\($0.offset)", username: "u\($0.offset)", displayName: "", suggestedOn: $0.element) }
+    }
+
+    private static let queue: [String?] = ["2026-12-23", "2026-12-23", "2026-12-22", "2026-12-20", nil]
+
+    @Test("ce qui a été proposé après le jour vu est nouveau", arguments: [("2026-12-20", 3), ("2026-12-22", 2), ("2026-12-23", 0)])
+    func suggestionsAfterTheSeenDayAreNew(seenDay: String, expected: Int) {
+        #expect(FriendsAttention.newSuggestionCount(proposed(Self.queue), seenDay: seenDay) == expected)
+    }
+
+    @Test("vue jamais ouverte : seules les plus récentes s'annoncent")
+    func neverOpenedCountsTheNewestOnly() {
+        #expect(FriendsAttention.newSuggestionCount(proposed(Self.queue), seenDay: nil) == 2)
+        #expect(FriendsAttention.newestSuggestionDay(proposed(Self.queue)) == "2026-12-23")
+    }
+
+    @Test("un ancien serveur ne sert aucun jour : rien ne s'annonce")
+    func undatedSuggestionsAreNeverNew() {
+        #expect(FriendsAttention.newSuggestionCount(proposed([nil, nil]), seenDay: nil) == 0)
+        #expect(FriendsAttention.newestSuggestionDay(proposed([nil])) == nil)
+    }
+
+    @Test("les nouveaux amis suggérés entrent dans le chiffre, jeu masqué ou non")
+    func newSuggestionsCount() {
+        let shown = FriendsAttention.of(pendingRequests: 1, duo: duo(.invited, role: .invitee), gameHidden: false, newSuggestions: 4)
+        #expect(shown.count == 6)
+        #expect(FriendsAttention.of(pendingRequests: 0, duo: nil, gameHidden: true, newSuggestions: 4).count == 4)
+    }
 }

@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { z } from 'zod';
 import {
+  FRIEND_SUGGESTIONS_POOL_MAX,
   FRIEND_SUGGESTION_COOLDOWN_DAYS,
   FriendSuggestionReasonSchema,
   dailyRandomPickCount,
@@ -15,7 +16,8 @@ import { blockedIdsAroundViewer, contactLookupScope } from '../ContactDirectoryS
 import { servedProfileAccentColor } from '@meeshy/shared/utils/profile-accent';
 import { servedProfileDecor } from '../appearance/profileDecor';
 import { startupPackIndex } from '../packs/PackIndex';
-import { amisAcceptes, amisEnCommunParCompte } from '../friendship';
+import { directlyWrittenAmong } from '../conversations/directExchange';
+import { amisAcceptes, amisEnCommunParCompte, dejaLiesParmi } from '../friendship';
 import { ageClassOf, findGlobalConversationId, recentGlobalRoomSenderIds } from '../onboarding/OnboardingService';
 import { keepDiscoverable } from '../profile-discoverability';
 import {
@@ -34,6 +36,9 @@ import {
  * et le journal `FriendSuggestion` qui tient la sélection stable toute la
  * journée UTC et porte le délai de retour. La sélection elle-même est pure
  * (`dailySelection.ts`).
+ *
+ * Les propositions s'ACCUMULENT (#26118) : la réponse est la file des cent
+ * dernières personnes journalisées encore disponibles, celles du jour en tête.
  *
  * Chaque source est UNE requête plafonnée, quel que soit le nombre de
  * candidats : aucune lecture par candidat.
@@ -132,6 +137,8 @@ type ViewerContext = {
   readonly country: string | null;
 };
 
+const JOURNAL_SELECT = { id: true, suggestedUserId: true, day: true, rank: true, reasons: true, dismissedAt: true } as const;
+
 export type DismissOutcome = 'dismissed' | 'not-found';
 
 const JournaledReasonsSchema = z.array(FriendSuggestionReasonSchema);
@@ -203,27 +210,31 @@ export class FriendSuggestionService {
     if (!context) return null;
 
     const day = friendSuggestionDay(now);
-    const journal = await this.recentJournal(viewerId, now);
-    const todayRows = journal.filter((row) => row.day === day).sort((left, right) => left.rank - right.rank);
-    const suggestions =
-      todayRows.length > 0
-        ? await this.rereadToday(context, todayRows)
-        : await this.selectAndJournal(context, {
-            day,
-            dismissedIds: journal.filter((row) => row.dismissedAt).map((row) => row.suggestedUserId),
-            shownIds: journal.filter((row) => !row.dismissedAt).map((row) => row.suggestedUserId),
-          });
+    const [journal, dismissedIds] = await Promise.all([this.journalByPerson(viewerId), this.recentlyDismissedIds(viewerId, now)]);
+    const dismissed = new Set(dismissedIds);
+    const waiting = await this.stillAvailable(
+      context,
+      journal.filter((row) => !row.dismissedAt && !dismissed.has(row.suggestedUserId)),
+    );
+    const available = waiting.slice(0, FRIEND_SUGGESTIONS_POOL_MAX);
+    const fresh = journal.some((row) => row.day === day)
+      ? []
+      : await this.selectAndJournal(context, {
+          day,
+          leftOutIds: [...dismissedIds, ...available.map((suggestion) => suggestion.id)],
+          deferredIds: waiting.slice(FRIEND_SUGGESTIONS_POOL_MAX).map((suggestion) => suggestion.id),
+        });
 
     return {
       day,
-      dailyLimit: Math.max(context.quota, suggestions.length),
+      dailyLimit: context.quota,
       refreshesAt: nextUtcMidnight(now),
-      suggestions,
+      suggestions: [...fresh, ...available].slice(0, FRIEND_SUGGESTIONS_POOL_MAX),
     };
   }
 
   /**
-   * Écarte une personne proposée : elle sort de la sélection du jour et ne
+   * Écarte une personne proposée : elle sort de la file et ne
    * revient pas avant le délai, compté depuis ce geste. Idempotent.
    */
   async dismiss(viewerId: string, suggestedUserId: string, now: Date = new Date()): Promise<DismissOutcome> {
@@ -258,32 +269,43 @@ export class FriendSuggestionService {
     };
   }
 
-  /** Le journal du jour et celui du délai de retour, en une lecture. */
-  private recentJournal(viewerId: string, now: Date): Promise<JournalRow[]> {
-    const cooldownMs = FRIEND_SUGGESTION_COOLDOWN_DAYS * DAY_MS;
-    return this.prisma.friendSuggestion.findMany({
-      where: {
-        userId: viewerId,
-        OR: [
-          { day: { gte: friendSuggestionDay(new Date(now.getTime() - cooldownMs + DAY_MS)) } },
-          { dismissedAt: { gte: new Date(now.getTime() - cooldownMs) } },
-        ],
-      },
-      select: { id: true, suggestedUserId: true, day: true, rank: true, reasons: true, dismissedAt: true },
+  /**
+   * Le journal, une ligne par personne : la plus récente, qui dit si elle est
+   * écartée. Du jour le plus récent au plus ancien, puis dans l'ordre servi.
+   */
+  private async journalByPerson(viewerId: string): Promise<JournalRow[]> {
+    const rows: JournalRow[] = await this.prisma.friendSuggestion.findMany({
+      where: { userId: viewerId },
+      orderBy: { day: 'desc' },
+      select: JOURNAL_SELECT,
       take: JOURNAL_ROWS_SCAN,
     });
+    const ordered = [...rows].sort((left, right) => right.day.localeCompare(left.day) || left.rank - right.rank);
+    const latest = ordered.reduce(
+      (byPerson, row) => (byPerson.has(row.suggestedUserId) ? byPerson : byPerson.set(row.suggestedUserId, row)),
+      new Map<string, JournalRow>(),
+    );
+    return [...latest.values()];
   }
 
-  private async rereadToday(context: ViewerContext, todayRows: readonly JournalRow[]): Promise<FriendSuggestion[]> {
-    const kept = todayRows.filter((row) => !row.dismissedAt);
-    const signals = new Map(kept.map((row) => [row.suggestedUserId, NO_SIGNAL]));
+  private async recentlyDismissedIds(viewerId: string, now: Date): Promise<string[]> {
+    const rows = await this.prisma.friendSuggestion.findMany({
+      where: { userId: viewerId, dismissedAt: { gte: new Date(now.getTime() - FRIEND_SUGGESTION_COOLDOWN_DAYS * DAY_MS) } },
+      select: { suggestedUserId: true },
+      take: JOURNAL_ROWS_SCAN,
+    });
+    return [...new Set(rows.map((row) => row.suggestedUserId))];
+  }
+
+  private async stillAvailable(context: ViewerContext, rows: readonly JournalRow[]): Promise<FriendSuggestion[]> {
+    const signals = new Map(rows.map((row) => [row.suggestedUserId, NO_SIGNAL]));
     const { candidates, excludedIds } = await this.loadCandidates(context, signals);
     const byId = new Map(candidates.map((candidate) => [candidate.id, candidate]));
     return keepStillEligible({
       viewer: context.viewer,
-      journal: kept.flatMap((row) => {
+      journal: rows.flatMap((row) => {
         const candidate = byId.get(row.suggestedUserId);
-        return candidate ? [{ candidate, reasons: journaledReasons(row.reasons) }] : [];
+        return candidate ? [{ candidate, reasons: journaledReasons(row.reasons), day: row.day }] : [];
       }),
       excludedIds,
     });
@@ -291,13 +313,13 @@ export class FriendSuggestionService {
 
   private async selectAndJournal(
     context: ViewerContext,
-    params: { day: string; dismissedIds: readonly string[]; shownIds: readonly string[] },
+    params: { day: string; leftOutIds: readonly string[]; deferredIds: readonly string[] },
   ): Promise<FriendSuggestion[]> {
     const { viewer } = context;
-    const { day, dismissedIds } = params;
-    const deferredIds = new Set(params.shownIds);
+    const { day, leftOutIds } = params;
+    const deferredIds = new Set(params.deferredIds);
     const signals = await this.candidateSignals(context);
-    const skipped = new Set([viewer.id, ...context.friendIds, ...context.blockedIds, ...dismissedIds]);
+    const skipped = new Set([viewer.id, ...context.friendIds, ...context.blockedIds, ...leftOutIds]);
     const strongest = [...signals]
       .filter(([id]) => !skipped.has(id))
       .map(([id, signal]) => ({
@@ -326,7 +348,7 @@ export class FriendSuggestionService {
         ...strongest.map(({ id, signal }) => [id, signal] as const),
       ]),
     );
-    dismissedIds.forEach((id) => excludedIds.add(id));
+    leftOutIds.forEach((id) => excludedIds.add(id));
     const suggestions = selectDailySuggestions({
       viewer,
       candidates,
@@ -389,8 +411,8 @@ export class FriendSuggestionService {
 
   /**
    * Les profils encore proposables parmi `signals` : comptes actifs, hors
-   * blocage, trouvables ; et ce qui les exclut côté lien (ami, demande
-   * existante quel que soit son statut).
+   * blocage, trouvables ; et ce qui les exclut côté lien (ami, Connaissance,
+   * demande existante quel que soit son statut, message en tête-à-tête).
    */
   private async loadCandidates(
     context: ViewerContext,
@@ -402,7 +424,7 @@ export class FriendSuggestionService {
     const excludedIds = new Set([...context.friendIds, ...context.blockedIds]);
     if (ids.length === 0) return { candidates: [], excludedIds };
 
-    const [rows, requests] = await Promise.all([
+    const [rows, requests, knownIds, writtenIds] = await Promise.all([
       this.prisma.user.findMany({
         where: { ...contactLookupScope({ blockedRelatedIds: [] }), id: { in: ids } },
         select: PROFILE_SELECT,
@@ -416,7 +438,10 @@ export class FriendSuggestionService {
         },
         select: { senderId: true, receiverId: true },
       }),
+      dejaLiesParmi(this.prisma, viewer.id, ids),
+      directlyWrittenAmong(this.prisma, viewer.id, ids),
     ]);
+    [...knownIds, ...writtenIds].forEach((id) => excludedIds.add(id));
     requests.forEach((request) => excludedIds.add(request.senderId === viewer.id ? request.receiverId : request.senderId));
 
     const discoverable: ProfileRow[] = await keepDiscoverable(this.prisma, viewer.id, rows);

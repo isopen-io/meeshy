@@ -29,11 +29,12 @@ class DndWindowLocalOffsetTest {
 
     @Test
     fun `le filtre de jours suit le jour local`() {
-        // 2026-08-16 est un dimanche : 20:00 UTC = 05:00 lundi 17 a Tokyo (jour local = lundi),
-        // 23:00 UTC reste dimanche 23:00 en UTC (dans l'horaire, mais pas un lundi).
+        // 2026-08-16 est un dimanche : 20:00 UTC = 05:00 lundi 17 a Tokyo, la fin de la nuit de DIMANCHE (#26126) ;
+        // 2026-08-17 14:00 UTC = 23:00 lundi a Tokyo ; 2026-08-16 23:00 UTC reste dimanche en UTC.
         val mondayOnly = prefs.copy(dndDays = listOf(DndDay.MON))
 
-        assertThat(DndWindow.isActiveAt(mondayOnly, utc(2026, 8, 16, 20), utcOffsetMinutes = 540)).isTrue()
+        assertThat(DndWindow.isActiveAt(mondayOnly, utc(2026, 8, 16, 20), utcOffsetMinutes = 540)).isFalse()
+        assertThat(DndWindow.isActiveAt(mondayOnly, utc(2026, 8, 17, 14), utcOffsetMinutes = 540)).isTrue()
         assertThat(DndWindow.isActiveAt(mondayOnly, utc(2026, 8, 16, 23), utcOffsetMinutes = 0)).isFalse()
     }
 

@@ -104,7 +104,7 @@ private struct LenientFriendSuggestionReason: Decodable {
 
 // MARK: - Suggestion
 
-/// Une personne proposée aujourd'hui, avec de quoi dessiner sa carte : ce que sa fiche publique montre déjà
+/// Une personne de la file des suggestions (les 100 dernières disponibles, #26118), avec de quoi dessiner sa carte : ce que sa fiche publique montre déjà
 /// (#21354). Aucune présence ne voyage avec elle (#21314).
 public struct FriendSuggestion: Codable, CacheIdentifiable, Identifiable, Sendable, Hashable {
     public let id: String
@@ -122,6 +122,8 @@ public struct FriendSuggestion: Codable, CacheIdentifiable, Identifiable, Sendab
     public let accentColor: String?
     /// Le décor équipé, tel que la fiche publique le sert. Absent ou illisible ⇒ aucun décor.
     public let profileDecor: ServedProfileDecor
+    /// Le jour UTC (`AAAA-MM-JJ`) où la personne a été proposée ; `nil` ⇒ un serveur, ou un cache, d'avant #26118.
+    public let suggestedOn: String?
 
     public init(
         id: String,
@@ -133,7 +135,8 @@ public struct FriendSuggestion: Codable, CacheIdentifiable, Identifiable, Sendab
         countryCode: String? = nil,
         bannerUrl: String? = nil,
         accentColor: String? = nil,
-        profileDecor: ServedProfileDecor = .empty
+        profileDecor: ServedProfileDecor = .empty,
+        suggestedOn: String? = nil
     ) {
         self.id = id
         self.username = username
@@ -145,10 +148,11 @@ public struct FriendSuggestion: Codable, CacheIdentifiable, Identifiable, Sendab
         self.bannerUrl = bannerUrl
         self.accentColor = accentColor
         self.profileDecor = profileDecor
+        self.suggestedOn = suggestedOn
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, username, displayName, avatarUrl, reasons, languages, countryCode, bannerUrl, accentColor, profileDecor
+        case id, username, displayName, avatarUrl, reasons, languages, countryCode, bannerUrl, accentColor, profileDecor, suggestedOn
     }
 
     public init(from decoder: Decoder) throws {
@@ -164,6 +168,7 @@ public struct FriendSuggestion: Codable, CacheIdentifiable, Identifiable, Sendab
         bannerUrl = Self.readableText(in: container, forKey: .bannerUrl)
         accentColor = Self.readableText(in: container, forKey: .accentColor)
         profileDecor = (try? container.decodeIfPresent(ServedProfileDecor.self, forKey: .profileDecor)) ?? .empty
+        suggestedOn = Self.readableText(in: container, forKey: .suggestedOn)
     }
 
     /// Un champ d'habillage absent, nul, vide ou illisible ⇒ `nil` : il n'empêche jamais de lire la personne.

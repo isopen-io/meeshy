@@ -21,3 +21,6 @@ export const FRIENDS_STALE_TIME = 5 * 60_000;
 
 /** « Mes cercles » (#13938, `relations.ts`) — dans la famille : une demande acceptée, refusée ou annulée relit aussi les cercles. */
 export const RELATION_LINKS_QUERY_KEY = [...FRIENDS_QUERY_PREFIX, 'relations'] as const;
+
+/** Les personnes suggérées (`friend-suggestions.ts`) — la porte « Amis », au premier rendu, lit cette entrée sans emporter le port (#26118). */
+export const FRIEND_SUGGESTIONS_QUERY_KEY = [...FRIENDS_QUERY_PREFIX, 'suggestions'] as const;

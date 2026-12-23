@@ -319,7 +319,7 @@ class NotificationBannerViewModelTest {
 
     @Test
     fun aDisabledTypeStaysMute() = runTest(dispatcher.scheduler) {
-        val vm = viewModel()
+        val vm = viewModel(UserNotificationPreferences(memberLeftEnabled = false))
         runCurrent()
 
         received.emit(notification(id = "n1", type = "member_left"))

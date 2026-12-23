@@ -273,7 +273,7 @@
     <string name="settings_notif_cat_messages">Nachrichten</string>
     <string name="settings_notif_cat_social">Sozial</string>
     <string name="settings_notif_cat_system">System</string>
-    <string name="settings_notif_group_notifications">Gruppenmitteilungen</string>
+    <string name="settings_notif_group_notifications">Nach Unterhaltung gruppieren</string>
     <string name="settings_notif_show_sender_name">Absendername</string>
     <string name="settings_notif_sounds">Töne</string>
     <string name="settings_notif_type_comment_like">Kommentar-Likes</string>

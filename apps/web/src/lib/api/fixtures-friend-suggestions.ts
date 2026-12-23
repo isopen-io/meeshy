@@ -10,6 +10,7 @@ import type { ApiResult } from './http';
  * « am », la recherche que `check-list-actions.mjs` tape. `dismissed` mémorise,
  * le temps du processus, ce que la passerelle simulée a écarté.
  */
+const FIXTURE_DAY = '2026-12-02';
 const NO_DECOR: FriendSuggestion['profileDecor'] = { avatarRing: null, banner: null, bannerFrame: null };
 
 /** Une « photo » de recette sans réseau : un dégradé SVG en adresse `data:`. */
@@ -43,6 +44,7 @@ const CORPUS: readonly FriendSuggestion[] = [
       banner: { pack: 'bannieres-essentielles', item: 'aurore', origin: 'builtin', contract: null },
       bannerFrame: null,
     },
+    suggestedOn: FIXTURE_DAY,
   },
   {
     id: 'u-tiago',
@@ -55,6 +57,7 @@ const CORPUS: readonly FriendSuggestion[] = [
     bannerUrl: picture('#0B3D91', '#F97316', '<circle cx="250" cy="34" r="22" fill="#FDE047"/><path d="M0 120 L80 52 L140 96 L200 40 L320 120 Z" fill="#0F172A" opacity=".55"/>'),
     accentColor: null,
     profileDecor: NO_DECOR,
+    suggestedOn: FIXTURE_DAY,
   },
   {
     id: 'u-nora',
@@ -67,6 +70,7 @@ const CORPUS: readonly FriendSuggestion[] = [
     bannerUrl: null,
     accentColor: null,
     profileDecor: NO_DECOR,
+    suggestedOn: '2026-12-01',
   },
 ];
 
@@ -78,7 +82,7 @@ export function resetFixtureFriendSuggestionsForTests(): void {
 
 export function fixtureFriendSuggestions(): FriendSuggestionsResponse {
   return {
-    day: '2026-12-02',
+    day: FIXTURE_DAY,
     dailyLimit: 10,
     refreshesAt: '2026-12-03T00:00:00.000Z',
     suggestions: CORPUS.filter((suggestion) => !dismissed.has(suggestion.id)),

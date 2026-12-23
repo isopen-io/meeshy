@@ -9,6 +9,7 @@ const enFriends = {
   'friends.door.requests.one': 'Friends, {count} request received',
   'friends.door.requests.other': 'Friends, {count} requests received',
   'friends.door.duo.invited': ', a duo invitation',
+  'friends.door.new': ', new friend suggestions: {count}',
   'friends.door.circles': ', waiting in your circles: {levels}',
   'list.header.map': 'Friends map',
   'feed.header.map': 'Publications map',
