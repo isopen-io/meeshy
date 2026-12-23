@@ -1502,3 +1502,38 @@ ses vecteurs `packages/shared/fixtures/imager/`.
 « Extrait » : sa carte ne peint aucun son et ne sort pas de vidéo jouée.
 
 **Preuve.** `ImagerVectorsTest`, `CardExportStateTest`, `CardExportStageTest`, `ImagerPresenceTest`, `CardExportViewModelTest`.
+
+---
+
+## ADR-050 — La vignette d'appel ne dit aucun état du lien, et « réseau perdu » garde son mot et son glyphe Android (2026-12-23, #25891, jumelles iOS #24308 et #26019)
+
+**Contexte.** #25891 relevait qu'un appel réduit sans réseau disait « reconnexion » dans sa vignette pendant que le plein
+écran disait « réseau perdu », et demandait que la vignette dise « réseau perdu » à son tour. La référence iOS tranche
+l'inverse : par décision du porteur (#24308, 2026-12-17), la vignette ne garde que le micro coupé de l'autre et l'icône
+du partage (`apps/ios/Meeshy/Features/Call/Models/CallReducedFrame.swift`, `abnormal: isPeerMuted ? .peerMuted : nil`).
+La qualité et le lien se lisent en plein écran et sur la bannière du haut. Android montrait encore dans sa vignette la
+reprise, le serveur perdu et la reconnexion de l'autre.
+
+**Décision.**
+- **La vignette ne lit aucun état du lien.** `CallReducedFrame.Input` ne reçoit plus que le micro coupé de l'autre, et
+  `abnormal` vaut `PEER_MUTED` ou rien. `CallStateIcons.mostSerious`, qui ne servait qu'à elle, est retiré. Son hôte
+  (`MinimizedCallVignette`) ne lit plus ni `signalingDegraded` ni `networkLost`. L'incohérence de #25891 se résout donc
+  par l'autre bout : l'appel réduit ne dit plus rien du lien, et ne peut plus contredire le plein écran. C'est la première
+  moitié de #24335. La réouverture sans trou reste à #24335.
+- **Le réseau perdu du plein écran garde « Réseau perdu » et `MeeshyIcons.WifiOff`**, au lieu de « Signal très faible » et
+  `wifi.exclamationmark`. Trois raisons :
+  - iOS déclare `networkLost` sans le produire, puisque `CallStateIcon.statusRow` ne le rend jamais. Il n'y a donc pas de
+    comportement iOS à copier, seulement une déclaration.
+  - Le mot qu'iOS lui prête est `call.quality.lost`, le libellé d'un NIVEAU de qualité. Il a été adouci exprès parce qu'un
+    appel seulement dégradé atteint ce niveau (`CallSignalGlyph.swift`, doc de `accessibilityLabel`). Sur un appareil qui
+    n'a plus de réseau, il dirait moins que la vérité.
+  - `wifi.exclamationmark` est déjà, dans la capsule, le glyphe du réseau faible de l'AUTRE (iOS
+    `CallView+Header+Capsule.swift`, Android `MeeshyIcons.WifiProblem` dans `CallHeaderBar.kt`). Le reprendre ferait dire
+    la même image à deux états. `WifiOff` est le pendant de `wifi.slash`, le glyphe hors ligne du SDK iOS.
+- **iOS produira l'état** : #26019. Si iOS y garde son mot et son glyphe en l'écrivant dans `apps/ios/decisions.md`,
+  Android s'aligne sur ce choix.
+
+**Preuve.** `CallReducedFrameTest` (seul le micro de l'autre fait l'icône), `CallVignetteLinkStateTest` (rendu : pendant
+une coupure, la vignette ne dit ni la reconnexion, ni le réseau perdu, ni le serveur perdu, ni la reprise de l'autre, et
+garde le micro coupé) et `CallVignetteWiringTest` (ni l'hôte ni la vignette ne lisent un état du lien). Compilation jugée
+par `android.yml`.

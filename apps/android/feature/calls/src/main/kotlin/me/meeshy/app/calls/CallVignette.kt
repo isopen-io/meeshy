@@ -96,8 +96,6 @@ fun CallVignetteLayer(
     selfVideo: (@Composable (Modifier) -> Unit)? = null,
     isSharingScreen: Boolean = false,
     onStopScreenShare: () -> Unit = {},
-    signalingDegraded: Boolean = false,
-    networkLost: Boolean = false,
     farewell: CallVignetteFarewell? = null,
 ) {
     BoxWithConstraints(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -159,8 +157,6 @@ fun CallVignetteLayer(
             selfVideo = selfVideo,
             isSharingScreen = isSharingScreen,
             onStopScreenShare = onStopScreenShare,
-            signalingDegraded = signalingDegraded,
-            networkLost = networkLost,
             width = dims.width.dp,
             height = dims.height.dp,
             sizeLabel = stringResource(callVignetteTierLabel(sizeTier)),
@@ -189,9 +185,9 @@ fun CallVignetteLayer(
 
 /**
  * La vignette elle-même (#24128) : rien que des IMAGES ([CallReducedFrame]) — l'autre (sa vidéo, sinon son avatar), ma
- * caméra en incrustation quand elle tourne et seulement alors, une icône pour un état anormal, et l'icône de MON partage
- * d'écran, dont le toucher propose « Arrêter le partage ». Ni nom, ni durée ; TalkBack lit la personne, l'état et ce que
- * disent les icônes. Un toucher ailleurs rouvre l'appel.
+ * caméra en incrustation quand elle tourne et seulement alors, le micro coupé de l'autre, et l'icône de MON partage
+ * d'écran, dont le toucher propose « Arrêter le partage ». Ni nom, ni durée, ni état du lien (#24308, #25891) ; TalkBack
+ * lit la personne et ce que disent les icônes. Un toucher ailleurs rouvre l'appel.
  * #24395 — une seule exception, l'adieu ([farewell]) : l'appel terminé, elle dit « Appel terminé » et la durée, ne se
  * rouvre plus et ne se règle plus, puis se résorbe ([callVignetteResorbs]).
  */
@@ -207,8 +203,6 @@ fun CallVignette(
     selfVideo: (@Composable (Modifier) -> Unit)? = null,
     isSharingScreen: Boolean = false,
     onStopScreenShare: () -> Unit = {},
-    signalingDegraded: Boolean = false,
-    networkLost: Boolean = false,
     width: Dp = 90.dp,
     height: Dp = 160.dp,
     sizeLabel: String? = null,
@@ -224,11 +218,7 @@ fun CallVignette(
             hasLocalVideoTrack = selfVideo != null,
             isLocalVideoSuspended = state.isOnHold || state.isVideoAutoPaused,
             isSharingScreen = isSharingScreen,
-            isReconnecting = state.status == CallStatus.RECONNECTING,
-            isSignalingDegraded = signalingDegraded,
             isPeerMuted = state.isPeerMuted,
-            isPeerReconnecting = state.isPeerReconnecting,
-            isNetworkLost = networkLost,
         ),
     )
     val title = CallReducedCaption.title(names.givenName, names.groupName, displayName = state.peerName)
