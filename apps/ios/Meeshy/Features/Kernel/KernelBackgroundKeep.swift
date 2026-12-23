@@ -160,8 +160,9 @@ final class KernelBackgroundKeep {
     }
 
     /// Un autre appareil a verrouillé, détruit ou changé le code : la garde perd ses clés comme l'écran du Kernel.
+    /// L'écho d'une action d'ici ne fait rien oublier.
     func stateChanged(_ event: KernelStateEvent?) {
-        forgetWaiting(saysDoubts: true)
+        if !KernelSentOrigins.shared.contains(event?.origin) { forgetWaiting(saysDoubts: true) }
         for run in runs.values { run.model.stateChanged(event) }
     }
 
@@ -195,7 +196,7 @@ final class KernelBackgroundKeep {
             waiting = nil
             announcer.retryWithdrawn()
         }
-        if saysDoubts { lost.sorted().forEach(announcer.refused) }
+        if saysDoubts, !lost.isEmpty { announcer.refused(lost.sorted().joined(separator: "\n")) }
     }
 
     // MARK: - Un message dont on ignore le sort
@@ -298,8 +299,22 @@ final class KernelKeepToasts: KernelKeepAnnouncing {
     nonisolated deinit {}
     private var offered: UUID?
     /// Dit pendant que l'app n'est pas à l'écran : montré au retour, au même compte.
-    private var unseen: (message: String, account: String?)?
+    private var unseen: (messages: [String], account: String?)?
     private var returning: AnyCancellable?
+    private let isAway: @MainActor () -> Bool
+    private let account: @MainActor () -> String?
+    private let center: NotificationCenter
+    private let show: @MainActor (String) -> Void
+
+    init(isAway: @escaping @MainActor () -> Bool = { UIApplication.shared.applicationState == .background },
+         account: @escaping @MainActor () -> String? = { AuthManager.shared.activeAccountId },
+         center: NotificationCenter = .default,
+         show: @escaping @MainActor (String) -> Void = { FeedbackToastManager.shared.showError($0) }) {
+        self.isAway = isAway
+        self.account = account
+        self.center = center
+        self.show = show
+    }
 
     func kept(_ toast: FeedbackToast) {
         FeedbackToastManager.shared.showSuccess(toast, tapAction: { KernelOpenPresenter.shared.open() })
@@ -318,16 +333,17 @@ final class KernelKeepToasts: KernelKeepAnnouncing {
     }
 
     func refused(_ message: String) {
-        guard UIApplication.shared.applicationState == .background else { return FeedbackToastManager.shared.showError(message) }
-        unseen = (message, AuthManager.shared.activeAccountId)
-        returning = NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification).first()
+        guard isAway() else { return show(message) }
+        let waiting = unseen.flatMap { $0.account == account() ? $0.messages : nil } ?? []
+        unseen = (waiting.contains(message) ? waiting : waiting + [message], account())
+        returning = center.publisher(for: UIApplication.didBecomeActiveNotification).first()
             .sink { [weak self] _ in self?.showUnseen() }
     }
 
     private func showUnseen() {
         defer { unseen = nil }
-        guard let unseen, unseen.account == AuthManager.shared.activeAccountId else { return }
-        FeedbackToastManager.shared.showError(unseen.message)
+        guard let unseen, unseen.account == account() else { return }
+        show(unseen.messages.joined(separator: "\n"))
     }
 }
 

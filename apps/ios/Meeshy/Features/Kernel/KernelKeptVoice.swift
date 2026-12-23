@@ -81,8 +81,8 @@ final class KernelKeptVoice: NSObject, ObservableObject, StoppablePlayer {
 
 /// Le vocal et sa transcription : la langue lue est celle qu'on entend (la piste suit le texte, jamais une descente à part).
 struct KernelKeptVoiceView: View {
-    @ObservedObject var model: KernelVaultModel
-    let contents: KernelKeptContents
+    let pieces: [KernelKeptPiece]
+    let bytes: KernelKeptBytes
     let rank: Int
     let languages: [String]
     @StateObject private var voice = KernelKeptVoice()
@@ -91,10 +91,10 @@ struct KernelKeptVoiceView: View {
 
     private enum Phase { case idle, loading, ready, failed }
 
-    private var original: KernelKeptPiece { contents.message.pieces[rank] }
+    private var original: KernelKeptPiece { pieces[rank] }
     private var transcript: KernelKeptTranscriptChoice { .resolve(original, languages: showsOriginal ? [] : languages) }
     private var track: KernelKeptPiece {
-        KernelKeptTranscriptChoice.track(of: rank, in: contents.message.pieces, language: transcript.language)
+        KernelKeptTranscriptChoice.track(of: rank, in: pieces, language: transcript.language)
     }
 
     var body: some View {
@@ -131,7 +131,7 @@ struct KernelKeptVoiceView: View {
         phase = .loading
         do {
             let wanted = track
-            let data = try await model.bytes(of: wanted, in: contents)
+            let data = try await bytes(wanted) { _ in }
             guard wanted == track, !Task.isCancelled else { return }
             phase = voice.load(data) ? .ready : .failed
             if phase == .ready { voice.play() }

@@ -1,5 +1,7 @@
 import CryptoKit
 import MeeshySDK
+import SwiftUI
+import UIKit
 import XCTest
 @testable import Meeshy
 
@@ -54,6 +56,58 @@ final class KernelEraseTests: XCTestCase {
     func test_erase_unavailable_isNotTheWholeKernel() {
         XCTAssertNotEqual(KernelVaultModel.message(for: KernelServiceError.destroyUnavailable),
                           KernelVaultModel.message(for: KernelServiceError.unavailable))
+    }
+
+    // MARK: - L'écran
+
+    /// Le mot ET le mot de passe : tant qu'il en manque un, le bouton ne fait rien.
+    func test_confirm_withoutTheWordOrThePassword_sendsNothing() async throws {
+        let (model, service) = try await opened()
+        let screen = RenderedScreen(KernelDestroyConfirmView(model: model, accountHasPassword: { true }).environment(\.scenePhase, .active))
+        defer { screen.dismount() }
+        try await Task.sleep(for: .milliseconds(500))
+        let confirm = String(localized: "kernel.destroy.confirm")
+
+        screen.activate(labeled: confirm)
+        try await Task.sleep(for: .milliseconds(300))
+        var sent = await service.erasePasswords
+        XCTAssertEqual(sent, [], "champs vides")
+
+        let password = try XCTUnwrap(Self.fields(in: screen.root.window ?? screen.root).last)
+        password.becomeFirstResponder()
+        password.insertText("mot-de-passe-du-compte")
+        password.resignFirstResponder()
+        try await Task.sleep(for: .milliseconds(300))
+        screen.activate(labeled: confirm)
+        try await Task.sleep(for: .milliseconds(300))
+        sent = await service.erasePasswords
+        XCTAssertEqual(sent, [], "le mot à taper manque")
+    }
+
+    /// Le mot de passe vient d'être créé et la relecture échoue : l'écran le demande, il ne propose pas d'en créer un autre.
+    func test_passwordState_unknownAfterCreatingOne_asksForIt() async throws {
+        let (model, _) = try await opened()
+        var answers: [Bool?] = [false, nil]
+        let view = KernelDestroyConfirmView(model: model, accountHasPassword: { answers.isEmpty ? nil : answers.removeFirst() })
+        let create = String(localized: "kernel.destroy.createPassword"), confirm = String(localized: "kernel.destroy.confirm")
+        let screen = RenderedScreen(view.environment(\.scenePhase, .active))
+        defer { screen.dismount() }
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertTrue(screen.activate(labeled: create))
+        try await Task.sleep(for: .milliseconds(900))
+
+        screen.root.window?.rootViewController?.dismiss(animated: false)
+        try await Task.sleep(for: .milliseconds(900))
+
+        XCTAssertTrue(screen.says(confirm))
+        XCTAssertEqual(Self.fields(in: screen.root.window ?? screen.root).count, 2, "le mot et le mot de passe")
+    }
+
+    /// Les champs, de haut en bas.
+    static func fields(in view: UIView) -> [UITextField] {
+        let own = (view as? UITextField).map { [$0] } ?? []
+        return (own + view.subviews.flatMap { fields(in: $0) })
+            .sorted { $0.convert($0.bounds, to: nil).minY < $1.convert($1.bounds, to: nil).minY }
     }
 
     private func opened() async throws -> (KernelVaultModel, MockKernelService) {

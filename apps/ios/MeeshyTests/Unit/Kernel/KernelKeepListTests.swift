@@ -1,0 +1,270 @@
+import CryptoKit
+import MeeshySDK
+import MeeshyUI
+import SwiftUI
+import UIKit
+import XCTest
+@testable import Meeshy
+
+/// « Ajouter au Kernel » (#26100) : le coffre et le code en haut, ce qu'on ajoute en dessous, dans une liste qui défile
+/// seule et ne prend jamais la place des touches. Les vrais écrans ; seul le serveur est joué.
+@MainActor
+final class KernelKeepListTests: XCTestCase {
+    private struct Look {
+        var suffix = ""
+        var style = UIUserInterfaceStyle.light
+        var size = CGSize(width: 402, height: 874)
+        var type = DynamicTypeSize.large
+
+        /// La feuille est PRÉSENTÉE pour de vrai. Le simulateur garde ses marges d'encoche (62 en haut, 34 en bas) : la
+        /// fenêtre du petit iPhone est plus haute d'autant, pour que la feuille ait la place qu'elle a sur 375 × 667.
+        static let all = [Look(), Look(suffix: "-sombre", style: .dark), Look(suffix: "-petit", size: CGSize(width: 375, height: 733)),
+                          Look(suffix: "-tres-grand", size: CGSize(width: 440, height: 1_040)),
+                          Look(suffix: "-texte-geant", type: .accessibility3)]
+    }
+
+    // MARK: - La place
+
+    private static let chrome: CGFloat = 188
+    private func layout(_ count: Int) -> KernelKeepListLayout {
+        let caption: CGFloat = count > 1 ? 20 : 0
+        return KernelKeepListLayout(caption: caption, row: 48, content: caption + 48 * CGFloat(count))
+    }
+
+    func test_height_twoRowsAtLeast_theLastOneCut_theKeysAndTheVaultStay() {
+        for available in [CGFloat(600), 620, 640, 700, 780, 840, 900] {
+            for count in [1, 5, 20] {
+                let name = "\(available) \(count)"
+                let list = layout(count).height(in: CGSize(width: 335, height: available), chrome: Self.chrome)
+                let rows = (list - (count > 1 ? 20 : 0)) / 48
+                XCTAssertGreaterThanOrEqual(rows, count > 1 ? 1.5 : 1, name)
+                if count == 20 { XCTAssertGreaterThan(rows.truncatingRemainder(dividingBy: 1), 0.3, "\(name) : la dernière rangée se lit entière") }
+                let stage = CGSize(width: 335, height: available - list)
+                XCTAssertNotNil(KernelVaultDoorLayout.side(in: stage, isAccessibilitySize: false, measured: Self.chrome), name)
+            }
+        }
+    }
+
+    func test_height_aShortListTakesOnlyWhatItNeeds() {
+        let sheet = CGSize(width: 335, height: 700)
+        XCTAssertEqual(layout(1).height(in: sheet, chrome: Self.chrome), 48)
+        let banded = KernelKeepListLayout(caption: 0, row: 48, content: 140, showsAll: true)
+        XCTAssertEqual(banded.height(in: sheet, chrome: Self.chrome), 140, "la bande du code propre se lit en entier")
+    }
+
+    func test_side_onlyTheKeepSheetSqueezesThePad() {
+        let tight = CGSize(width: 335, height: 500)
+        XCTAssertNil(KernelVaultDoorLayout.side(in: tight, isAccessibilitySize: false))
+        XCTAssertNotNil(KernelVaultDoorLayout.side(in: tight, isAccessibilitySize: false, measured: Self.chrome))
+        XCTAssertNil(KernelVaultDoorLayout.side(in: tight, isAccessibilitySize: true, measured: Self.chrome))
+    }
+
+    // MARK: - Les lignes
+
+    func test_lines_eachMediaSaysWhereItGoes_aMessageIsOneLine() throws {
+        let items = try Self.items(3)
+        let lines = KernelKeepLine.lines(items: items, message: nil)
+        XCTAssertEqual(lines.map(\.title), items.map(\.name))
+        XCTAssertEqual(lines.map(\.folder), items.map { KernelCategoryLabel.title($0.category) })
+        XCTAssertTrue(lines[0].spoken.contains(KernelKeepCopy.filedIn(items[0].category)))
+
+        let parcel = try KernelKeptVaultTests.parcel()
+        let message = KernelKeepLine.lines(items: [], message: parcel)
+        XCTAssertEqual(message.map(\.folder), [KernelKeptCopy.folder])
+        XCTAssertTrue(message[0].spoken.contains(KernelKeptCopy.goesTo(parcel.shape)))
+    }
+
+    // MARK: - L'écran
+
+    func test_sheet_oneFiveTwenty_theListIsUnderTheKeys_andTheVaultStays() async throws {
+        for look in Look.all {
+            for count in [1, 5, 20] {
+                let screen = mount(sheet(KernelKeepBatch(items: try Self.items(count)), model: try await closed()), look: look)
+                try await settle()
+                try check(screen, "\(count)\(look.suffix)", look: look)
+                XCTAssertEqual(screen.says(KernelKeepCopy.mediaCount(count)), count > 1, "\(count)\(look.suffix)")
+                if count > 1 {
+                    let list = try XCTUnwrap(screen.frame(of: "kernel.keep.list"))
+                    let second = try XCTUnwrap(screen.frame(labeledPrefix: "Arrivée à la gare.mp4"), "\(count)\(look.suffix) : une seule rangée")
+                    XCTAssertGreaterThanOrEqual(list.maxY - second.minY, 20, "\(count)\(look.suffix) : la seconde rangée ne se voit pas")
+                }
+                photograph(screen, "liste-\(count)", look)
+                screen.dismount()
+            }
+        }
+    }
+
+    /// Vingt éléments : le dernier s'atteint au doigt et à VoiceOver, sans que les touches bougent.
+    func test_sheet_twenty_theLastOneIsReached_byFingerAndByVoiceOver() async throws {
+        let items = try Self.items(20)
+        let last = KernelKeepLine(items[19]).spoken
+        for look in Look.all {
+            for byVoiceOver in [false, true] {
+                let name = "\(look.suffix) \(byVoiceOver ? "VoiceOver" : "doigt")"
+                let screen = mount(sheet(KernelKeepBatch(items: items), model: try await closed()), look: look)
+                try await settle()
+                let list = try XCTUnwrap(screen.frame(of: "kernel.keep.list"), name)
+                let key = try XCTUnwrap(screen.frame(labeled: "0"), name)
+                let window = try XCTUnwrap(screen.root.window, name)
+                let scroll = try XCTUnwrap(Self.scrollViews(in: window).first { list.insetBy(dx: -2, dy: -2).contains($0.convert($0.bounds, to: nil)) }, name)
+                XCTAssertTrue(scroll.isScrollEnabled, name)
+                if byVoiceOver {
+                    // De rangée en rangée : la dernière existe déjà, et la liste vient à elle.
+                    let below = try XCTUnwrap(screen.frame(labeled: last), "\(name) : la dernière rangée n'existe pas")
+                    XCTAssertGreaterThan(below.minY, list.maxY, name)
+                    scroll.scrollRectToVisible(scroll.convert(below, from: nil), animated: false)
+                } else {
+                    scroll.setContentOffset(CGPoint(x: 0, y: scroll.contentSize.height - scroll.bounds.height), animated: false)
+                }
+                try await Task.sleep(for: .milliseconds(500))
+                let reached = try XCTUnwrap(screen.frame(labeled: last), "\(name) : le vingtième manque")
+                XCTAssertLessThanOrEqual(reached.maxY, list.maxY + 1, name)
+                XCTAssertGreaterThanOrEqual(reached.minY, list.minY - 1, name)
+                XCTAssertEqual(try XCTUnwrap(screen.frame(labeled: "0"), name).minY, key.minY, accuracy: 1, name)
+                if !byVoiceOver { photograph(screen, "liste-20-au-bout", look) }
+                screen.dismount()
+            }
+        }
+    }
+
+    /// L'aperçu ouvert depuis la liste : une photo, puis un message avec son texte.
+    func test_sheet_previews() async throws {
+        let items = try Self.items(5)
+        let text = KernelKeptVaultTests.message("On se retrouve à la gare ? Je prends le train de 18 h.")
+        var message = try KernelKeptVaultTests.parcel(text)
+        message.reading = KernelKeptReading(message: text, files: [])
+        for look in Look.all {
+            for (name, batch, spoken) in [("photo", KernelKeepBatch(items: items), KernelKeepLine(items[0]).spoken),
+                                          ("message", KernelKeepBatch(items: [], message: message), KernelKeepLine(message).spoken)] {
+                let screen = mount(sheet(batch, model: try await closed()), look: look)
+                try await settle()
+                XCTAssertTrue(screen.perform(action: KernelKeepCopy.preview, on: spoken), "\(name)\(look.suffix)")
+                try await settle()
+                photograph(screen, "apercu-\(name)", look)
+                screen.dismount()
+            }
+        }
+    }
+
+    private static func scrollViews(in view: UIView) -> [UIScrollView] {
+        ((view as? UIScrollView).map { [$0] } ?? []) + view.subviews.flatMap { scrollViews(in: $0) }
+    }
+
+    func test_sheet_aMessage() async throws {
+        let base = try KernelKeptVaultTests.parcel()
+        let photo = KernelKeptParcel(draft: base.draft, messageId: "m1", author: "Awa Mensah", excerpt: "Regarde la vue ce matin !",
+                                     messageType: "image", shape: .photo, thumbnail: try Self.picture(0), categories: [.image], recheck: { nil })
+        for look in Look.all {
+            let screen = mount(sheet(KernelKeepBatch(items: [], message: photo), model: try await closed()), look: look)
+            try await settle()
+            try check(screen, "message\(look.suffix)", look: look)
+            photograph(screen, "message", look)
+            screen.dismount()
+        }
+    }
+
+    /// La bande du code propre reste, dans la zone de la liste.
+    func test_sheet_aMessageWhoseFolderHasItsOwnCode_saysItInTheList() async throws {
+        let base = try KernelKeptVaultTests.parcel()
+        let clip = KernelKeptParcel(draft: base.draft, messageId: "m1", author: "Awa Mensah", excerpt: "La vidéo de samedi", messageType: "video",
+                                    shape: .video, thumbnail: try Self.picture(1), categories: [.video], recheck: { nil })
+        for look in Look.all {
+            let screen = mount(sheet(KernelKeepBatch(items: [], message: clip), model: try await closed()), look: look)
+            try await settle()
+            try check(screen, "code propre\(look.suffix)", look: look)
+            XCTAssertTrue(screen.says(KernelKeptCopy.opensWithKernelCode), look.suffix)
+            photograph(screen, "code-propre", look)
+            screen.dismount()
+        }
+    }
+
+    // MARK: - Ce que la phrase retirée disait se lit dans les conditions
+
+    func test_termsOfService_sayHowTheKernelWorks() {
+        let expected = ["fr": ["chiffré sur votre appareil avant l'envoi", "l'original reste où il était", "Meeshy ne reçoit pas votre code", "Au dixième d'affilée", "Une ouverture interrompue peut compter comme un code faux."],
+                        "en": ["encrypted on your device before it is sent", "the original stays where it was", "Meeshy does not receive your code", "After the tenth in a row", "An interrupted opening may count as a wrong code."]]
+        XCTAssertEqual(Set(TermsOfServiceView.sections.keys), Set(expected.keys))
+        for (language, sections) in TermsOfServiceView.sections {
+            let kernel = sections.filter { $0.title == "My Kernel" }
+            XCTAssertEqual(kernel.count, 1, language)
+            let content = kernel.first?.content ?? ""
+            XCTAssertEqual(content.components(separatedBy: "\n\n").count, 4, language)
+            for words in expected[language] ?? [] {
+                XCTAssertTrue(content.contains(words), "\(language) \(words)")
+            }
+        }
+    }
+
+    // MARK: - Fabriques
+
+    /// Les touches entières au-dessus de la liste, le coffre au texte normal, et la liste lue avant le code.
+    private func check(_ screen: RenderedScreen, _ name: String, look: Look) throws {
+        let list = try XCTUnwrap(screen.frame(of: "kernel.keep.list"), name)
+        XCTAssertLessThanOrEqual(list.maxY, look.size.height + 1, name)
+        if !look.type.isAccessibilitySize {
+            XCTAssertTrue(screen.says(KernelVaultDoor.closed.spoken), "\(name) : le coffre manque")
+            let toggle = try XCTUnwrap(screen.frame(labeled: String(localized: "kernel.pin.useAlphanumeric")), name)
+            XCTAssertLessThanOrEqual(toggle.maxY, list.minY + 1, "\(name) : la liste couvre le pavé")
+            // La marge du pavé, rien de plus.
+            XCTAssertLessThanOrEqual(list.minY - toggle.maxY, 24, "\(name) : un vide sous le pavé")
+            let key = try XCTUnwrap(screen.frame(labeled: "0"), name)
+            XCTAssertGreaterThanOrEqual(key.height, 43.5, name)
+        }
+        let nodes = screen.nodes
+        let row = nodes.firstIndex { ($0.label ?? "").contains(KernelKeepCopy.filedIn(.image)) || ($0.label ?? "").hasPrefix("Awa Mensah") }
+        let digit = nodes.firstIndex { $0.label == "1" }
+        XCTAssertLessThan(try XCTUnwrap(row, name), try XCTUnwrap(digit, name), "\(name) : VoiceOver demande le code avant de dire quoi")
+    }
+
+    private func sheet(_ batch: KernelKeepBatch, model: KernelVaultModel) -> KernelKeepSheet {
+        KernelKeepSheet(batch: batch, model: model, onClose: {})
+    }
+
+    private func closed() async throws -> KernelVaultModel {
+        let model = KernelVaultModel(service: MockKernelService(status: try KernelKeptVaultTests.status()), opaque: MockKernelOpaque(exportKey: ""),
+                                     thumbnails: KernelThumbnailCache(), backgroundTasks: RecordingBackgroundTasks(), keptService: FakeKeptGateway(),
+                                     keptAvailability: KernelKeptVaultTests.availability(), account: { KernelKeptVaultTests.account })
+        await model.refresh()
+        return model
+    }
+
+    private static func items(_ count: Int) throws -> [KernelIncoming] {
+        let kinds: [(String, String, KernelCategory)] = [("Photo du 12 décembre.jpg", "image/jpeg", .image), ("Arrivée à la gare.mp4", "video/mp4", .video),
+                                                         ("Contrat de location signé 2026.pdf", "application/pdf", .document), ("Chanson.m4a", "audio/mp4", .audio)]
+        return try (0..<count).map { rank in
+            let (name, mime, category) = kinds[rank % kinds.count]
+            return KernelIncoming(data: rank % kinds.count < 1 ? try picture(rank) : Data([0]), name: rank < kinds.count ? name : "\(rank + 1) \(name)", mimeType: mime, category: category,
+                                  thumbnail: rank % kinds.count < 2 ? try picture(rank) : nil, source: "camera-roll")
+        }
+    }
+
+    private static func picture(_ rank: Int) throws -> Data {
+        let size = CGSize(width: 120, height: 120)
+        let image = UIGraphicsImageRenderer(size: size).image { context in
+            UIColor(hue: CGFloat(rank % 10) / 10, saturation: 0.6, brightness: 0.9, alpha: 1).setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            UIColor.white.withAlphaComponent(0.5).setFill()
+            context.cgContext.fillEllipse(in: CGRect(x: 60, y: 14, width: 40, height: 40))
+        }
+        return try XCTUnwrap(image.jpegData(compressionQuality: 0.8))
+    }
+
+    private func mount(_ content: some View, look: Look) -> RenderedScreen {
+        RenderedScreen(MeeshyColors.backgroundPrimary(isDark: look.style == .dark).ignoresSafeArea()
+            .sheet(isPresented: .constant(true)) { content.dynamicTypeSize(look.type) }
+            .environment(\.scenePhase, .active)
+            .environment(\.colorScheme, look.style == .dark ? .dark : .light)
+            .preferredColorScheme(look.style == .dark ? .dark : .light)
+            .dynamicTypeSize(look.type), size: look.size)
+    }
+
+    private func settle() async throws { try await Task.sleep(for: .milliseconds(1_200)) }
+
+    private func photograph(_ screen: RenderedScreen, _ name: String, _ look: Look) {
+        guard let image = screen.snapshotPNG().flatMap(UIImage.init(data:)) else { return XCTFail("photo \(name) vide") }
+        let attachment = XCTAttachment(image: image)
+        attachment.name = "kernel-coffre-ajouter-\(name)\(look.suffix)-\(Bundle.main.preferredLocalizations.first ?? "fr")"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

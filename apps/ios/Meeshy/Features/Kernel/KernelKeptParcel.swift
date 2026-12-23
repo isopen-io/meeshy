@@ -26,6 +26,8 @@ struct KernelKeptParcel {
     let categories: Set<KernelCategory>
     /// Le portillon relu sur l'état LOCAL juste avant la validation.
     let recheck: @MainActor () async -> KernelKeptRefusal?
+    /// De quoi montrer le message avant de le garder ; `nil` : aucun aperçu.
+    var reading: KernelKeptReading?
 
     static func shape(of categories: [KernelCategory]) -> Shape {
         guard let first = categories.first else { return .text }
@@ -36,6 +38,36 @@ struct KernelKeptParcel {
         case .audio: return .voice
         case .document: return .file
         }
+    }
+}
+
+/// Le message figé et ses copies privées, lus sur l'appareil : l'aperçu n'attend aucun réseau et n'écrit rien.
+struct KernelKeptReading {
+    /// Au-delà, un fichier ne se charge pas en mémoire pour un aperçu.
+    static let ceiling = 256 << 20
+
+    let message: KernelKeptMessage
+    /// Un fichier par pièce du message, dans le même ordre.
+    let files: [any KernelPlainSource]
+
+    private func file(of piece: KernelKeptPiece) -> (any KernelPlainSource)? {
+        message.pieces.firstIndex(of: piece).flatMap { $0 < files.count ? files[$0] : nil }
+    }
+
+    /// Pourquoi cette pièce ne se montre pas ; `nil` : elle se montre.
+    func reasonHidden(_ piece: KernelKeptPiece) -> String? {
+        (file(of: piece)?.size ?? 0) > Self.ceiling ? KernelKeepCopy.previewTooLarge : nil
+    }
+
+    func bytes(of piece: KernelKeptPiece) async throws -> Data {
+        guard let file = file(of: piece), file.size <= Self.ceiling else {
+            throw KernelCrypto.Failure.malformed
+        }
+        return try await Self.whole(file)
+    }
+
+    @concurrent nonisolated private static func whole(_ file: any KernelPlainSource) async throws -> Data {
+        try file.read(offset: 0, length: file.size)
     }
 }
 
@@ -126,7 +158,7 @@ enum KernelKeptPreparer {
                 draft: draft, messageId: source.message.id, author: message.author.displayName,
                 excerpt: message.text?.served(preferredLanguages: source.preferredLanguages), messageType: message.messageType,
                 shape: KernelKeptParcel.shape(of: originals), thumbnail: message.pieces.lazy.compactMap(\.preview).first,
-                categories: Set(originals), recheck: recheck))
+                categories: Set(originals), recheck: recheck, reading: KernelKeptReading(message: message, files: files)))
         }
     }
 

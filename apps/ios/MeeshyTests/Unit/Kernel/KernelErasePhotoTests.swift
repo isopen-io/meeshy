@@ -53,30 +53,32 @@ final class KernelErasePhotoTests: XCTestCase {
         }
     }
 
-    /// Le mot ET le mot de passe : tant qu'il en manque un, le bouton ne fait rien.
-    func test_confirm_withoutTheWordOrThePassword_sendsNothing() async throws {
-        let service = MockKernelService(status: try KernelVaultModelTests.status(failures: 0, before: 3),
-                                        grant: try KernelVaultModelTests.grant(exportKey: Data(count: 64), masterKey: KernelCrypto.randomKey()))
-        let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(exportKey: ""), backgroundTasks: RecordingBackgroundTasks())
-        let screen = mount(KernelDestroyConfirmView(model: model, accountHasPassword: { true }), look: Look())
-        defer { screen.dismount() }
-        try await settle()
-        let confirm = String(localized: "kernel.destroy.confirm")
+    /// Depuis les réglages, la même fenêtre d'effacement (#26100) : la ligne, puis la fenêtre.
+    func test_settings_theDestroyRowOpensTheSameWindow() async throws {
+        for look in Look.all {
+            let service = MockKernelService(status: try KernelVaultModelTests.status(failures: 0, before: 3),
+                                            grant: try KernelVaultModelTests.grant(exportKey: Data(count: 64), masterKey: KernelCrypto.randomKey()))
+            let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(exportKey: ""), backgroundTasks: RecordingBackgroundTasks())
+            let screen = mount(NavigationStack { KernelSettingsView(model: model, accountHasPassword: { true }) }, look: look)
+            defer { screen.dismount() }
+            try await settle()
+            let window = try XCTUnwrap(screen.root.window)
+            Self.scrolls(in: window).forEach { $0.setContentOffset(CGPoint(x: 0, y: max(0, $0.contentSize.height - $0.bounds.height + $0.adjustedContentInset.bottom)), animated: false) }
+            try await settle()
+            photograph(screen, "reglages-1-ligne", look)
 
-        screen.activate(labeled: confirm)
-        try await settle()
-        var sent = await service.erasePasswords
-        XCTAssertEqual(sent, [], "champs vides")
+            XCTAssertTrue(screen.activate(labeled: String(localized: "kernel.settings.destroyAll")), look.suffix)
+            try await Task.sleep(for: .milliseconds(1_200))
 
-        let password = try XCTUnwrap(Self.fields(in: screen.root.window ?? screen.root).last)
-        password.becomeFirstResponder()
-        password.insertText("mot-de-passe-du-compte")
-        password.resignFirstResponder()
-        try await settle()
-        screen.activate(labeled: confirm)
-        try await settle()
-        sent = await service.erasePasswords
-        XCTAssertEqual(sent, [], "le mot à taper manque")
+            XCTAssertNotNil(screen.root.window?.rootViewController?.presentedViewController, look.suffix)
+            XCTAssertEqual(KernelEraseTests.fields(in: window).count, 2, "\(look.suffix) : le mot et le mot de passe")
+            XCTAssertTrue(screen.says(String(localized: "kernel.destroy.confirm")), look.suffix)
+            photograph(screen, "reglages-2-fenetre", look)
+        }
+    }
+
+    private static func scrolls(in view: UIView) -> [UIScrollView] {
+        ((view as? UIScrollView).map { [$0] } ?? []) + view.subviews.flatMap { scrolls(in: $0) }
     }
 
     private func password(_ name: String, refusal: KernelServiceError?, hasPassword: Bool, look: Look) async throws {
@@ -87,7 +89,7 @@ final class KernelErasePhotoTests: XCTestCase {
         let screen = mount(KernelDestroyConfirmView(model: model, accountHasPassword: { hasPassword }), look: look)
         try await settle()
         if refusal != nil {
-            let fields = Self.fields(in: screen.root.window ?? screen.root)
+            let fields = KernelEraseTests.fields(in: screen.root.window ?? screen.root)
             XCTAssertEqual(fields.count, 2)
             for (field, text) in zip(fields, [String(localized: "kernel.destroy.word"), "un-mot-de-passe-faux"]) {
                 field.becomeFirstResponder()
@@ -102,13 +104,6 @@ final class KernelErasePhotoTests: XCTestCase {
         }
         photograph(screen, name, look)
         screen.dismount()
-    }
-
-    /// Les champs, de haut en bas.
-    private static func fields(in view: UIView) -> [UITextField] {
-        let own = (view as? UITextField).map { [$0] } ?? []
-        return (own + view.subviews.flatMap { fields(in: $0) })
-            .sorted { $0.convert($0.bounds, to: nil).minY < $1.convert($1.bounds, to: nil).minY }
     }
 
     private func pause(failures: Int, look: Look, onDestroy: @escaping () -> Void = {}) -> RenderedScreen {

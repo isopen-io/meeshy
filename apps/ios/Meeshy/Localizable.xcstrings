@@ -5097,43 +5097,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "أنت وحدك تستطيع قراءته"
+            "value": "رمزك يبقى لك"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur du kannst es lesen"
+            "value": "Dein Code bleibt bei dir"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only you can read it"
+            "value": "Your code stays yours"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Solo tú puedes leerlo"
+            "value": "Tu código es solo tuyo"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toi seul peux le lire"
+            "value": "Ton code reste à toi"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Solo tu puoi leggerlo"
+            "value": "Il tuo codice resta tuo"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Só você pode ler"
+            "value": "Seu código é só seu"
           }
         }
       }
@@ -5144,25 +5144,25 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "كل شيء مشفّر على هاتفك. رمزك لا يُرسَل أبدًا، ولا يمكن لأحد استعادته، ولا حتى Meeshy."
+            "value": "كل شيء مشفّر على هاتفك. لا يتلقى Meeshy رمزك ولا يمكنه استعادته."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alles wird auf deinem Telefon verschlüsselt. Dein Code wird nie gesendet, und niemand kann ihn wiederfinden, auch Meeshy nicht."
+            "value": "Alles wird auf deinem Telefon verschlüsselt. Meeshy erhält deinen Code nicht und kann ihn nicht wiederfinden."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Everything is encrypted on your phone. Your code is never sent, and nobody can recover it, not even Meeshy."
+            "value": "Everything is encrypted on your phone. Meeshy neither receives nor recovers your code."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Todo se cifra en tu teléfono. Tu código nunca se envía y nadie puede recuperarlo, ni siquiera Meeshy."
+            "value": "Todo se cifra en tu teléfono. Meeshy no recibe tu código ni puede recuperarlo."
           }
         },
         "fr": {
@@ -5174,13 +5174,13 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tutto è cifrato sul tuo telefono. Il tuo codice non viene mai inviato e nessuno può recuperarlo, nemmeno Meeshy."
+            "value": "Tutto è cifrato sul tuo telefono. Meeshy non riceve il tuo codice e non può recuperarlo."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tudo é criptografado no seu telefone. Seu código nunca é enviado, e ninguém pode recuperá-lo, nem mesmo o Meeshy."
+            "value": "Tudo é criptografado no seu telefone. O Meeshy não recebe seu código nem pode recuperá-lo."
           }
         }
       }
@@ -8387,43 +8387,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "يخزّن Meeshy ملفات غير مقروءة، ولا يطّلع على محتواها أبدًا."
+            "value": "لا يستطيع Meeshy قراءة النسخة المحفوظة هنا. النسخة الأصلية لا تتغير."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Meeshy speichert unlesbare Dateien, nie ihren Inhalt."
+            "value": "Meeshy kann die hier aufbewahrte Kopie nicht lesen. Das Original ändert sich nicht."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Meeshy stores unreadable files, never their content."
+            "value": "Meeshy cannot read the copy kept here. The original does not change."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Meeshy guarda archivos ilegibles, nunca su contenido."
+            "value": "Meeshy no puede leer la copia guardada aquí. El original no cambia."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Meeshy stocke des fichiers illisibles, jamais leur contenu."
+            "value": "Meeshy ne peut pas lire la copie gardée ici. L'original ne change pas."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Meeshy conserva file illeggibili, mai il loro contenuto."
+            "value": "Meeshy non può leggere la copia conservata qui. L'originale non cambia."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O Meeshy guarda arquivos ilegíveis, nunca o conteúdo."
+            "value": "O Meeshy não pode ler a cópia guardada aqui. O original não muda."
           }
         }
       }
@@ -34355,100 +34355,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld mídias guardadas no Kernel"
-          }
-        }
-      }
-    },
-    "kernel.keep.filedByType": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "تُحفظ كل وسيطة حسب نوعها."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jedes Medium wird nach seinem Typ abgelegt."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Each media is filed by its type."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cada medio se guarda según su tipo."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chaque média se range selon son type."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ogni media viene archiviato in base al tipo."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cada mídia é guardada conforme o tipo."
-          }
-        }
-      }
-    },
-    "kernel.keep.footer": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "يُشفَّر على هاتفك قبل الإرسال. يبقى الأصل في المحادثة."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vor dem Hochladen auf deinem Telefon verschlüsselt. Das Original bleibt in der Unterhaltung."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Encrypted on your phone before upload. The original stays in the conversation."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cifrado en tu teléfono antes del envío. El original se queda en la conversación."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chiffré sur ton téléphone avant l'envoi. L'original reste dans la conversation."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cifrato sul tuo telefono prima dell'invio. L'originale resta nella conversazione."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Criptografado no seu celular antes do envio. O original continua na conversa."
           }
         }
       }
@@ -166703,43 +166609,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "خزانة مشفّرة من طرف إلى طرف، تُفتح برمزك. لا أحد غيرك، ولا حتى Meeshy، يرى محتواها."
+            "value": "خزانة مشفّرة على هاتفك، يفتحها رمزك. لا يتلقى Meeshy هذا الرمز."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein Ende-zu-Ende-verschlüsselter Tresor, der mit deinem Code geöffnet wird. Niemand sonst, nicht einmal Meeshy, sieht seinen Inhalt."
+            "value": "Ein auf deinem Telefon verschlüsselter Tresor, den dein Code öffnet. Meeshy erhält diesen Code nicht."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "An end-to-end encrypted vault, opened by your code. No one else, not even Meeshy, sees its content."
+            "value": "A vault encrypted on your phone, opened by your code. Meeshy does not receive that code."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Una caja fuerte cifrada de extremo a extremo, abierta con tu código. Nadie más, ni siquiera Meeshy, ve su contenido."
+            "value": "Una caja fuerte cifrada en tu teléfono, abierta con tu código. Meeshy no recibe ese código."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un coffre chiffré de bout en bout, ouvert par ton code. Personne d'autre, pas même Meeshy, ne voit son contenu."
+            "value": "Un coffre chiffré sur ton téléphone, ouvert par ton code. Meeshy ne reçoit pas ce code."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Una cassaforte crittografata end-to-end, apribile con il tuo codice. Nessun altro, nemmeno Meeshy, vede il suo contenuto."
+            "value": "Una cassaforte cifrata sul tuo telefono, aperta dal tuo codice. Meeshy non riceve quel codice."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Um cofre criptografado de ponta a ponta, aberto pelo seu código. Mais ninguém, nem mesmo o Meeshy, vê o conteúdo."
+            "value": "Um cofre criptografado no seu telefone, aberto pelo seu código. O Meeshy não recebe esse código."
           }
         }
       }
@@ -169993,43 +169899,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "آخر تحديث: 21 ديسمبر 2026"
+            "value": "آخر تحديث: 23 ديسمبر 2026"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zuletzt aktualisiert: 21. Dezember 2026"
+            "value": "Zuletzt aktualisiert: 23. Dezember 2026"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last updated: December 21, 2026"
+            "value": "Last updated: December 23, 2026"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Última actualización: 21 de diciembre de 2026"
+            "value": "Última actualización: 23 de diciembre de 2026"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dernière mise à jour : 21 décembre 2026"
+            "value": "Dernière mise à jour : 23 décembre 2026"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ultimo aggiornamento: 21 dicembre 2026"
+            "value": "Ultimo aggiornamento: 23 dicembre 2026"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Última atualização: 21 de dezembro de 2026"
+            "value": "Última atualização: 23 de dezembro de 2026"
           }
         }
       }
@@ -170040,43 +169946,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "آخر تحديث: 21 ديسمبر 2026"
+            "value": "آخر تحديث: 23 ديسمبر 2026"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zuletzt aktualisiert: 21. Dezember 2026"
+            "value": "Zuletzt aktualisiert: 23. Dezember 2026"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last updated: December 21, 2026"
+            "value": "Last updated: December 23, 2026"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Última actualización: 21 de diciembre de 2026"
+            "value": "Última actualización: 23 de diciembre de 2026"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dernière mise à jour : 21 décembre 2026"
+            "value": "Dernière mise à jour : 23 décembre 2026"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ultimo aggiornamento: 21 dicembre 2026"
+            "value": "Ultimo aggiornamento: 23 dicembre 2026"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Última atualização: 21 de dezembro de 2026"
+            "value": "Última atualização: 23 de dezembro de 2026"
           }
         }
       }
@@ -419190,53 +419096,6 @@
         }
       }
     },
-    "kernel.keep.footer.publication": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "يُشفَّر على هاتفك قبل الإرسال. يبقى الأصل في المنشور."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vor dem Hochladen auf deinem Telefon verschlüsselt. Das Original bleibt im Beitrag."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Encrypted on your phone before upload. The original stays in the post."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cifrado en tu teléfono antes del envío. El original se queda en la publicación."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chiffré sur ton téléphone avant l'envoi. L'original reste dans la publication."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cifrato sul tuo telefono prima dell'invio. L'originale resta nella pubblicazione."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Criptografado no seu celular antes do envio. O original continua na publicação."
-          }
-        }
-      }
-    },
     "kernel.keep.tooLarge": {
       "extractionState": "manual",
       "localizations": {
@@ -419290,43 +419149,90 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "ربما حُفظ هذا الوسيط بالفعل. أعد المحاولة: لن يُحفظ مرتين."
+            "value": "ربما حُفظ هذا الوسيط بالفعل. المس «إعادة المحاولة»: لن يُحفظ مرتين."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dieses Medium ist vielleicht schon aufbewahrt. Versuche es erneut: Es wird nicht doppelt aufbewahrt."
+            "value": "Vielleicht schon aufbewahrt. „Erneut versuchen“ bewahrt nichts doppelt auf."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This item may already be kept. Try again: it won't be kept twice."
+            "value": "This item may already be kept. Tap Try again: it won't be kept twice."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Puede que este archivo ya esté guardado. Inténtalo de nuevo: no se guardará dos veces."
+            "value": "Quizá ya esté guardado. Toca Reintentar: no se guardará dos veces."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ce média est peut-être déjà gardé. Réessaie : il ne sera pas gardé deux fois."
+            "value": "Média peut-être déjà gardé. Touche Réessayer : il ne sera pas gardé deux fois."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Questo contenuto potrebbe essere già conservato. Riprova: non verrà conservato due volte."
+            "value": "Forse è già conservato. Tocca Riprova: non verrà conservato due volte."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esta mídia talvez já esteja guardada. Tente novamente: ela não será guardada duas vezes."
+            "value": "Talvez já esteja guardada. Toque em Tentar novamente: não será duplicada."
+          }
+        }
+      }
+    },
+    "kernel.keep.preview.tooLarge": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "كبير جدًا للمعاينة. سيُحفظ كاملًا."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu groß für eine Vorschau. Die Datei wird vollständig aufbewahrt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too large to preview. It will be kept in full."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demasiado grande para la vista previa. Se guardará completo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trop lourd pour un aperçu. Il sera gardé en entier."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Troppo grande per l’anteprima. Verrà conservato per intero."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grande demais para a prévia. Será guardado por inteiro."
           }
         }
       }
@@ -420130,53 +420036,6 @@
         }
       }
     },
-    "kernel.keep.footer.gallery": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "مشفّر على هاتفك قبل الإرسال. يبقى الأصل في مكتبة صورك."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vor dem Senden auf deinem Telefon verschlüsselt. Das Original bleibt in deiner Fotomediathek."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Encrypted on your phone before upload. The original stays in your photo library."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cifrado en tu teléfono antes del envío. El original se queda en tu fototeca."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chiffré sur ton téléphone avant l'envoi. L'original reste dans ta photothèque."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cifrato sul tuo telefono prima dell'invio. L'originale resta nella tua libreria foto."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Criptografado no seu telefone antes do envio. O original fica na sua fototeca."
-          }
-        }
-      }
-    },
     "composer.recent.keepSelection": {
       "extractionState": "manual",
       "localizations": {
@@ -420361,53 +420220,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Para adicionar: toque e segure uma foto, um arquivo ou uma publicação e escolha “Adicionar ao Kernel”."
-          }
-        }
-      }
-    },
-    "kernel.keep.footer.files": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "مشفّر على هاتفك قبل الإرسال. يبقى الأصل حيث أخذته."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vor dem Senden auf deinem Telefon verschlüsselt. Das Original bleibt, wo du es genommen hast."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Encrypted on your phone before upload. The original stays where you took it from."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cifrado en tu teléfono antes del envío. El original se queda donde lo tomaste."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chiffré sur ton téléphone avant l'envoi. L'original reste là où tu l'as pris."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cifrato sul tuo telefono prima dell'invio. L'originale resta dove l'hai preso."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Criptografado no seu telefone antes do envio. O original fica onde você o pegou."
           }
         }
       }

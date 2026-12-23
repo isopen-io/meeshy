@@ -15,24 +15,6 @@ nonisolated enum KernelKeepSource: String {
     /// Un fichier de l'appareil (#23117) : une pièce de la zone d'envoi (rendue
     /// par l'app Fichiers ou la photothèque) ou un fichier déjà passé par Meeshy.
     case files
-
-    init(incomingSource: String?) {
-        self = incomingSource.flatMap(Self.init(rawValue:)) ?? .conversation
-    }
-
-    /// La note de pied de la feuille : où reste l'original.
-    var footer: String {
-        switch self {
-        case .conversation:
-            String(localized: "kernel.keep.footer", defaultValue: "Chiffré sur ton téléphone avant l'envoi. L'original reste dans la conversation.")
-        case .publication:
-            String(localized: "kernel.keep.footer.publication", defaultValue: "Chiffré sur ton téléphone avant l'envoi. L'original reste dans la publication.")
-        case .gallery:
-            String(localized: "kernel.keep.footer.gallery", defaultValue: "Chiffré sur ton téléphone avant l'envoi. L'original reste dans ta photothèque.")
-        case .files:
-            String(localized: "kernel.keep.footer.files", defaultValue: "Chiffré sur ton téléphone avant l'envoi. L'original reste là où tu l'as pris.")
-        }
-    }
 }
 
 nonisolated extension KernelIncoming {
@@ -192,8 +174,9 @@ nonisolated extension KernelCategory {
 /// toast vert dit où c'est rangé. La fermer avant, c'est SORTIR du Kernel : clés
 /// effacées, session révoquée.
 struct KernelKeepSheet: View {
-    let items: [KernelIncoming]
+    @State private var items: [KernelIncoming]
     let message: KernelKeptParcel?
+    @State private var previewed: KernelKeepPreview.Subject?
     private let isRetry: Bool
     private let accounts: AnyPublisher<String?, Never>
     private let keeper: KernelBackgroundKeep
@@ -204,6 +187,11 @@ struct KernelKeepSheet: View {
     @State private var handedOff = false
     /// Le message a déjà été oublié ou rendu : la fermeture n'y revient pas.
     @State private var isSettled = false
+    /// La hauteur que le coffre, le code et la liste se partagent.
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var available: CGSize = .zero
+    /// Ce que le pavé prend hors de ses touches : la liste commence juste dessous (#26100).
+    @State private var padChrome: CGFloat?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
 
@@ -219,7 +207,7 @@ struct KernelKeepSheet: View {
         isRetry = batch.isRetry
         self.accounts = accounts
         _model = StateObject(wrappedValue: model())
-        items = batch.items
+        _items = State(initialValue: batch.items)
         message = batch.message
         self.onClose = onClose
     }
@@ -235,22 +223,11 @@ struct KernelKeepSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: MeeshySpacing.lg) {
-                if let message {
-                    KernelKeptParcelHeader(parcel: message, ownCode: message.categories.contains { model.mode(of: $0) == .ownCode })
-                        .dynamicTypeSize(...Self.besideTheKeypad)
-                        // Sous le voile du sélecteur d'apps, même les couleurs de la vignette s'effacent.
-                        .opacity(KernelPrivacyShield.blurs(phase: scenePhase, captured: false) ? 0 : 1)
-                } else {
-                    header
-                    Text(items.count == 1 ? KernelKeepCopy.filedIn(items[0].category) : KernelKeepCopy.filedByType)
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
+            VStack(spacing: 0) {
                 Group {
                     switch handedOff ? .keep : stage {
                     case .vault:
                         KernelRootView(model: model, onLeave: { close() }, hostOwnsExit: true)
-                            .environment(\.kernelUnlockIsForKeeping, true)
                     case .categoryCode(let category):
                         KernelUnlockView(model: model, info: model.lockInfo, category: category, onCancel: { close() })
                     case .keep:
@@ -258,15 +235,24 @@ struct KernelKeepSheet: View {
                         KernelVaultDoorView(door: .ajar, side: KernelVaultDoorLayout.largest, holdsConversations: model.servesMessages)
                     }
                 }
-                // Toute la place restante au pavé : le coffre fermé prend la sienne au-dessus.
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                Text(KernelKeepSource(incomingSource: items.first?.source).footer)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                .environment(\.kernelUnlockIsForKeeping, true)
+                .environment(\.kernelUnlockChromeMeasured) { padChrome = $0 }
+                // La place restante au pavé, le coffre fermé au-dessus ; la liste reste juste dessous.
+                .frame(maxWidth: .infinity, maxHeight: tallestStage)
+                // VoiceOver dit ce qui s'ajoute avant de demander le code.
+                KernelKeepList(lines: KernelKeepLine.lines(items: items, message: message),
+                               opensWithKernelCode: message?.categories.contains { model.mode(of: $0) == .ownCode } ?? false,
+                               available: available, chrome: padChrome, isAccessibilitySize: typeSize.isAccessibilitySize,
+                               canRemove: canRemove, onPreview: preview, onRemove: remove)
                     .dynamicTypeSize(...Self.besideTheKeypad)
+                    .accessibilitySortPriority(1)
+                    // Sous le voile du sélecteur d'apps, même les couleurs des vignettes s'effacent.
+                    .opacity(KernelPrivacyShield.blurs(phase: scenePhase, captured: false) ? 0 : 1)
             }
-            .padding(MeeshySpacing.xl)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { available = $0 }
+            .padding(.horizontal, MeeshySpacing.xl)
+            .padding(.bottom, MeeshySpacing.sm)
             .navigationTitle(MessageActionVerb.keepInKernel.label)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -275,6 +261,7 @@ struct KernelKeepSheet: View {
                 }
             }
         }
+        .sheet(item: $previewed) { KernelKeepPreview(subject: $0) }
         .adaptiveOnChange(of: scenePhase) { _, phase in
             guard !keptInBackground else { return }
             let wasOpen = model.isOpen
@@ -321,36 +308,43 @@ struct KernelKeepSheet: View {
         }
     }
 
+    /// Un code en cours de vérification, ou une garde qui commence, fige la liste : ce qui se garde est ce qui se lit, et
+    /// retirer le dernier élément ne coupe pas une ouverture.
+    private var canRemove: Bool { !handedOff && !isSettled && !model.isWorking }
+
+    private func preview(_ line: KernelKeepLine) {
+        if let message {
+            previewed = message.reading.map { .message(message, $0) }
+        } else {
+            previewed = items.first { $0.id.uuidString == line.id }.map { .media($0) }
+        }
+    }
+
+    /// Retirer n'efface jamais l'original. Le dernier retiré, il n'y a plus rien à garder : la feuille se ferme comme par
+    /// « Fermer », sans un mot.
+    private func remove(_ line: KernelKeepLine) {
+        guard canRemove else { return }
+        guard message == nil, items.count > 1 else {
+            leave()
+            return close()
+        }
+        guard let place = items.firstIndex(where: { $0.id.uuidString == line.id }) else { return }
+        // Peut-être déjà gardé par un essai coupé : le retirer ne tait pas ce doute.
+        keeper.gaveUp([items.remove(at: place)])
+        UIAccessibility.post(notification: .announcement, argument: KernelKeepCopy.mediaCount(items.count))
+    }
+
+    private var tallestStage: CGFloat {
+        guard let padChrome, available.width > 0 else { return .infinity }
+        return KernelKeepListLayout.tallestStage(width: available.width, chrome: padChrome, isAccessibilitySize: typeSize.isAccessibilitySize)
+    }
+
     /// Autour du pavé, le texte grandit jusque-là : plus grand, il pousserait les touches hors de l'écran.
     private static let besideTheKeypad = DynamicTypeSize.xxxLarge
 
-    private var header: some View {
-        HStack(spacing: MeeshySpacing.md) {
-            HStack(spacing: -MeeshySpacing.lg) {
-                ForEach(items.prefix(3)) { thumbnail(of: $0) }
-            }
-            .accessibilityHidden(true)
-            Text(items.count == 1 ? (items.first?.name ?? "") : KernelKeepCopy.mediaCount(items.count))
-                .font(.subheadline.weight(.medium)).lineLimit(2)
-        }
-    }
-
-    private func thumbnail(of item: KernelIncoming) -> some View {
-        Group {
-            if let thumb = item.thumbnail.flatMap(UIImage.init(data:)) {
-                Image(uiImage: thumb).resizable().scaledToFill()
-            } else {
-                Image(systemName: KernelCategoryLabel.icon(item.category)).font(.title2).foregroundStyle(MeeshyColors.indigo400)
-            }
-        }
-        .frame(width: 56, height: 56)
-        .background(.thinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.md, style: .continuous))
-    }
-
     /// Le Kernel ouvert et tout lisible : la garde part en arrière-plan avec le modèle, une fois, et la feuille se ferme.
     private func handOffWhenOpen() {
-        guard KernelKeepStage.handsOff(stage, alreadyHandedOff: handedOff) else { return }
+        guard !isSettled, KernelKeepStage.handsOff(stage, alreadyHandedOff: handedOff) else { return }
         handedOff = true
         if let message {
             keeper.keep(message, with: model)

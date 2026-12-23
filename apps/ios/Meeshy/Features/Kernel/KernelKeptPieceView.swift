@@ -6,8 +6,7 @@ import SwiftUI
 /// Une photo, une vidéo ou un fichier d'un message gardé. Une photo se charge seule derrière son aperçu ; une vidéo ou un
 /// fichier attend un toucher.
 struct KernelKeptPieceView: View {
-    @ObservedObject var model: KernelVaultModel
-    let contents: KernelKeptContents
+    let bytes: KernelKeptBytes
     let piece: KernelKeptPiece
     let languages: [String]
     var isSticker = false
@@ -102,7 +101,7 @@ struct KernelKeptPieceView: View {
         phase = .loading
         progress = nil
         do {
-            let read = try await model.bytes(of: piece, in: contents) { progress = $0 }
+            let read = try await bytes(piece) { progress = $0 }
             if isPhoto { picture = await Self.decoded(read) }
             data = read
             phase = .ready

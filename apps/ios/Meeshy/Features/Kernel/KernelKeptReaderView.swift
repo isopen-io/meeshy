@@ -43,7 +43,8 @@ struct KernelKeptReaderView: View {
         switch opening {
         case .opened(let contents):
             ScrollView {
-                KernelKeptMessageView(model: model, contents: contents, languages: KernelVaultModel.readerLanguages)
+                KernelKeptMessageView(message: contents.message, bytes: { try await model.bytes(of: $0, in: contents, progress: $1) },
+                                      languages: KernelVaultModel.readerLanguages)
                     .padding(MeeshySpacing.lg)
             }
         case .newer:
@@ -73,14 +74,19 @@ struct KernelKeptReaderView: View {
     }
 }
 
+/// D'où viennent les octets d'une pièce : le coffre une fois gardée, l'appareil avant. Le second argument suit l'avancée.
+typealias KernelKeptBytes = @MainActor (KernelKeptPiece, @escaping @MainActor (Double) -> Void) async throws -> Data
+
 /// Le corps : qui, à quoi il répondait, ce qu'il disait, ses pièces, puis la date de la copie.
 struct KernelKeptMessageView: View {
-    @ObservedObject var model: KernelVaultModel
-    let contents: KernelKeptContents
+    let message: KernelKeptMessage
+    let bytes: KernelKeptBytes
     let languages: [String]
+    /// Avant la garde, l'aperçu ne dit pas « Gardé le ».
+    var isKept = true
+    /// La raison dite à la place d'une pièce qui ne peut pas se montrer.
+    var reasonHidden: (KernelKeptPiece) -> String? = { _ in nil }
     @State private var showsOriginal = false
-
-    private var message: KernelKeptMessage { contents.message }
 
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.lg) {
@@ -96,7 +102,7 @@ struct KernelKeptMessageView: View {
             if let place = message.place { KernelKeptPlaceView(place: place) }
             VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
                 if let editedAt = message.editedAt { Text(KernelKeptCopy.editedOn(KernelKeptCopy.day(editedAt))) }
-                Text(KernelKeptCopy.keptOn(KernelKeptCopy.day(message.keptAt)))
+                if isKept { Text(KernelKeptCopy.keptOn(KernelKeptCopy.day(message.keptAt))) }
             }
             .font(.footnote).foregroundStyle(.secondary)
         }
@@ -120,10 +126,12 @@ struct KernelKeptMessageView: View {
     @ViewBuilder private var pieces: some View {
         ForEach(Array(message.pieces.enumerated()), id: \.offset) { rank, piece in
             if piece.role != KernelKeptPiece.translatedAudio {
-                if piece.mimeType.hasPrefix("audio/") {
-                    KernelKeptVoiceView(model: model, contents: contents, rank: rank, languages: languages)
+                if let reason = reasonHidden(piece) {
+                    MeeshyNote([piece.name, reason].compactMap { $0 }.joined(separator: "\n"), lead: .systemImage("doc.fill"))
+                } else if piece.mimeType.hasPrefix("audio/") {
+                    KernelKeptVoiceView(pieces: message.pieces, bytes: bytes, rank: rank, languages: languages)
                 } else {
-                    KernelKeptPieceView(model: model, contents: contents, piece: piece, languages: languages,
+                    KernelKeptPieceView(bytes: bytes, piece: piece, languages: languages,
                                         isSticker: message.sticker != nil)
                 }
             }

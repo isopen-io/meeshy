@@ -5,6 +5,7 @@ import SwiftUI
 /// N12 — réglages du Kernel.
 struct KernelSettingsView: View {
     @ObservedObject var model: KernelVaultModel
+    var accountHasPassword: @MainActor () async -> Bool? = { try? await AuthService.shared.hasPassword() }
     @State private var changingCode = false
     @State private var ownCodeFor: KernelCategory?
     @State private var destroying = false
@@ -45,7 +46,7 @@ struct KernelSettingsView: View {
         .sheet(isPresented: $replaying) {
             KernelIntroReplaySheet(alertsByMail: KernelAlertAddress.masked(AuthManager.shared.currentUser?.email) != nil)
         }
-        .sheet(isPresented: $destroying) { KernelDestroyConfirmView(model: model) }
+        .sheet(isPresented: $destroying) { KernelDestroyConfirmView(model: model, accountHasPassword: accountHasPassword) }
     }
 
     private func ownCodeBinding(_ category: KernelCategory) -> Binding<Bool> {
@@ -181,8 +182,7 @@ struct KernelDestroyConfirmView: View {
     }
 
     private func readPassword() async {
-        guard let known = await accountHasPassword() else { return }
-        needsPassword = !known
+        needsPassword = await accountHasPassword() == false
     }
 
     private func erase() {

@@ -126,6 +126,10 @@ final class KernelVaultModel: ObservableObject {
     /// K3 — la minute des dossiers à code propre dont on vient de sortir.
     var categoryGrace = KernelCategoryGrace()
     var graceExpiry: Task<Void, Never>?
+    /// L'essai de code d'un dossier en vol : il se sert de la session du coffre.
+    private var verification: Task<Void, Never>?
+    /// Un essai sans réponse ne retient pas la révocation plus longtemps : elle part dans le temps que l'arrière-plan accorde.
+    var verificationPatience: Duration = .seconds(15)
     /// Les `kernel:state` que cet appareil vient de provoquer.
     var ownEchoes = KernelOwnEchoes()
     private let backgroundTasks: any BackgroundTaskScheduling
@@ -303,21 +307,16 @@ final class KernelVaultModel: ObservableObject {
             isWorking = false
             if !isOpened { door = .closed }
         }
-        let target = category?.rawValue ?? "VAULT"
         let startedAt = epoch
+        let session = category == nil ? nil : sessionToken
         do {
-            let login = try await opaque.startLogin(code: code)
-            let started = try await service.unlockStart(target: target, startLoginRequest: login.request, session: category == nil ? nil : sessionToken)
-            guard let done = try await opaque.finishLogin(code: code, state: login.state, response: started.loginResponse) else {
-                return await outcome(of: await service.unlockAbort(loginId: started.loginId))
-            }
-            let grant = try await service.unlockFinish(loginId: started.loginId, finishLoginRequest: done.finishRequest, session: category == nil ? nil : sessionToken)
+            let (grant, opened) = try await verify(code, target: category?.rawValue ?? "VAULT", session: session, with: opaque)
             guard epoch == startedAt, !isAway else {
-                await revoke(grant.sessionToken).value
+                if grant.sessionToken != session { await revoke(grant.sessionToken).value }
                 await refresh()
                 return .error(Self.message(for: KernelServiceError.sessionRequired))
             }
-            guard let exportKey = Data(base64URLKernel: done.exportKey) else { return .error("") }
+            guard let exportKey = Data(base64URLKernel: opened) else { return .error("") }
             try open(grant: grant, exportKey: exportKey, category: category, announces: !warmsRecents)
             let holdsTheKey = category.map { openedCategories.contains($0) } ?? (masterKey != nil)
             if holdsTheKey { door = .ajar }
@@ -340,6 +339,29 @@ final class KernelVaultModel: ObservableObject {
         } catch {
             return .error(Self.message(for: error))
         }
+    }
+
+    /// Un code envoyé se vérifie jusqu'au bout, écran fermé ou app en arrière-plan : le serveur compte comme faux un
+    /// essai qui n'a pas de fin. L'appelant décide ensuite s'il reste quelque chose à ouvrir.
+    private func verify(_ code: String, target: String, session: String?,
+                        with opaque: KernelOpaqueClient) async throws -> (grant: KernelSessionGrant, exportKey: String) {
+        let service = service
+        let startedAt = epoch
+        let lease = BackgroundTaskLease(scheduler: backgroundTasks, name: "kernel.unlock")
+        let check = Task { () async throws -> (grant: KernelSessionGrant, exportKey: String) in
+            defer { lease.end() }
+            let login = try await opaque.startLogin(code: code)
+            // Rien n'est encore parti : une sortie ici ne coûte aucun essai.
+            guard epoch == startedAt else { throw KernelServiceError.sessionRequired }
+            let started = try await service.unlockStart(target: target, startLoginRequest: login.request, session: session)
+            guard let done = try await opaque.finishLogin(code: code, state: login.state, response: started.loginResponse) else {
+                throw await service.unlockAbort(loginId: started.loginId)
+            }
+            return (try await service.unlockFinish(loginId: started.loginId, finishLoginRequest: done.finishRequest, session: session), done.exportKey)
+        }
+        if session != nil { verification = Task { _ = await check.result } }
+        defer { verification = nil }
+        return try await check.value
     }
 
     private func outcome(of error: KernelServiceError) async -> UnlockOutcome {
@@ -403,7 +425,8 @@ final class KernelVaultModel: ObservableObject {
     // MARK: - Verrouillage
 
     func lock() async {
-        NotificationCenter.default.post(name: .kernelLockedHere, object: nil)
+        // Quitter une page dont le Kernel n'était pas ouvert ne verrouille rien.
+        if sessionToken != nil { NotificationCenter.default.post(name: .kernelLockedHere, object: nil) }
         await leave().value
         await refresh()
     }
@@ -415,9 +438,10 @@ final class KernelVaultModel: ObservableObject {
     @discardableResult
     func leave() -> Task<Void, Never> {
         let token = sessionToken
+        let verification = verificationToAwait
         forgetKeys()
         guard let token else { return Task {} }
-        return revoke(token)
+        return revoke(token, after: verification)
     }
 
     /// Sort du Kernel sans avoir gardé `parcel` : son texte et ses clés s'effacent d'abord, puis le dépôt qu'un essai
@@ -433,18 +457,24 @@ final class KernelVaultModel: ObservableObject {
             return Task {}
         }
         let lease = BackgroundTaskLease(scheduler: backgroundTasks, name: "kernel.kept.abandon")
+        let verification = verificationToAwait
         return Task {
             saying(await folder?.abandon(parcel.draft) ?? known)
-            await revoke(token).value
+            await revoke(token, after: verification).value
             lease.end()
         }
     }
 
-    /// Révoque une session serveur sous une tâche d'arrière-plan bornée.
-    private func revoke(_ token: String) -> Task<Void, Never> {
+    /// L'essai que la révocation laisse finir ; aucun quand le compte a déjà changé.
+    private var verificationToAwait: Task<Void, Never>? { sessionAccount == account() ? verification : nil }
+
+    /// Révoque une session serveur sous une tâche d'arrière-plan bornée, une fois fini l'essai qui s'en sert.
+    private func revoke(_ token: String, after verification: Task<Void, Never>? = nil) -> Task<Void, Never> {
         let service = service
+        let patience = verificationPatience
         let lease = BackgroundTaskLease(scheduler: backgroundTasks, name: "kernel.lock")
         return Task {
+            if let verification { await KernelPatience.wait(for: verification, atMost: patience) }
             await service.lock(session: token)
             lease.end()
         }
@@ -568,5 +598,26 @@ final class KernelVaultModel: ObservableObject {
         default:
             return String(localized: "kernel.error.generic", defaultValue: "Une erreur est survenue. Réessaie.")
         }
+    }
+}
+
+/// Attendre une tâche, mais pas plus que le temps donné. La tâche, elle, continue.
+@MainActor
+private final class KernelPatience {
+    nonisolated deinit {}
+    private var waiting: CheckedContinuation<Void, Never>?
+
+    static func wait(for task: Task<Void, Never>, atMost limit: Duration) async {
+        let patience = KernelPatience()
+        await withCheckedContinuation { continuation in
+            patience.waiting = continuation
+            Task { @MainActor in await task.value; patience.end() }
+            Task { @MainActor in try? await Task.sleep(for: limit); patience.end() }
+        }
+    }
+
+    private func end() {
+        waiting?.resume()
+        waiting = nil
     }
 }

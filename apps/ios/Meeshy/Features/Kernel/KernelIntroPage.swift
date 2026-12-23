@@ -85,7 +85,7 @@ enum KernelIntroCopy {
         switch page {
         case .purpose: KernelSetupCopy.welcomeTitle
         case .adding: String(localized: "kernel.intro.adding.title", defaultValue: "Ranges-y ce que tu veux garder")
-        case .privacy: String(localized: "kernel.intro.privacy.title", defaultValue: "Toi seul peux le lire")
+        case .privacy: String(localized: "kernel.intro.privacy.title", defaultValue: "Ton code reste à toi")
         case .defense: String(localized: "kernel.intro.defense.title", defaultValue: "Il se détruit si on le force")
         }
     }

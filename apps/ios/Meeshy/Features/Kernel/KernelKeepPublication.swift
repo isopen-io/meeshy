@@ -211,7 +211,7 @@ extension KernelKeepCopy {
 
     /// La validation est partie, sa réponse s'est perdue : le même média repart sans se doubler.
     static var maybeKept: String {
-        String(localized: "kernel.keep.maybeKept", defaultValue: "Ce média est peut-être déjà gardé. Réessaie : il ne sera pas gardé deux fois.")
+        String(localized: "kernel.keep.maybeKept", defaultValue: "Média peut-être déjà gardé. Touche Réessayer : il ne sera pas gardé deux fois.")
     }
 
     static var unconfirmed: String {
@@ -220,9 +220,5 @@ extension KernelKeepCopy {
 
     static func reason(lastError: String?) -> String {
         lastError ?? interrupted
-    }
-
-    static var filedByType: String {
-        String(localized: "kernel.keep.filedByType", defaultValue: "Chaque média se range selon son type.")
     }
 }

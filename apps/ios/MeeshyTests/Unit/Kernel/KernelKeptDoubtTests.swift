@@ -106,6 +106,56 @@ final class KernelKeptDoubtTests: XCTestCase {
         }
     }
 
+    /// Quitter une page My Kernel jamais ouverte ne verrouille rien : le doute reste tenu.
+    func test_leavingAKernelNeverOpened_forgetsNothing() async throws {
+        let scene = try await doubted(center: .default)
+        let closed = KernelVaultModel(service: MockKernelService(status: try KernelKeptVaultTests.status()), opaque: MockKernelOpaque(exportKey: ""),
+                                      backgroundTasks: RecordingBackgroundTasks())
+
+        await closed.lock()
+
+        XCTAssertTrue(scene.announcer.refusals.isEmpty)
+        guard case .doubtful = scene.keeper.pending(messageId: "m1") else { return XCTFail("oublié") }
+    }
+
+    func test_lockingAnOpenKernel_forgetsAndSaysIt() async throws {
+        let scene = try await doubted(center: .default)
+
+        await (try await opened(FakeKeptGateway(), KernelCrypto.randomKey())).lock()
+
+        XCTAssertEqual(scene.announcer.refusals, [KernelKeptCopy.unconfirmed])
+    }
+
+    /// Changer son code ICI fait revenir un écho : ce n'est pas un autre appareil.
+    func test_echoOfAnActionDoneHere_forgetsNothing() async throws {
+        let scene = try await doubted()
+        let origin = try await opened(FakeKeptGateway(), KernelCrypto.randomKey()).expectOwnEcho("code-changed")
+
+        scene.keeper.stateChanged(KernelStateEvent(reason: "code-changed", epoch: 2, at: Date(), origin: origin))
+
+        XCTAssertTrue(scene.announcer.refusals.isEmpty)
+        guard case .doubtful = scene.keeper.pending(messageId: "m1") else { return XCTFail("oublié") }
+    }
+
+    /// Deux issues inconnues pendant l'absence : les deux se disent au retour, au même compte.
+    func test_toasts_whileAway_everyOutcomeIsSaidOnReturn() {
+        let center = NotificationCenter()
+        var shown: [String] = [], account = "a", away = true
+        let toasts = KernelKeepToasts(isAway: { away }, account: { account }, center: center, show: { shown.append($0) })
+
+        ["média", "message", "média"].forEach(toasts.refused)
+        XCTAssertTrue(shown.isEmpty)
+        away = false
+        center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        XCTAssertEqual(shown, ["média\nmessage"])
+
+        away = true
+        toasts.refused("du compte a")
+        account = "b"
+        center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        XCTAssertEqual(shown.count, 1)
+    }
+
     /// La feuille du second essai fermée sans code : le brouillon retourne attendre, et l'app le redit.
     func test_retrySheet_closed_givesTheDoubtBack() async throws {
         let scene = try await doubted()
