@@ -19,7 +19,7 @@ describe('My Kernel dans les CGU', () => {
           "My Kernel est votre coffre privé. Ce que vous y ajoutez est chiffré sur votre appareil avant l'envoi. Ajouter un élément y dépose une copie : l'original reste où il était, avec la protection qu'il avait. Si Meeshy pouvait déjà lire l'original, il le peut toujours.",
           "Meeshy ne reçoit pas votre code et ne peut pas vous le rendre. Si vous l'oubliez, vous ne pourrez plus récupérer le contenu du Kernel. Meeshy voit tout de même que vous avez un Kernel, le nombre d'éléments, leur taille, leur date d'ajout et le dossier où ils sont rangés. Il enregistre aussi les ouvertures et les codes faux, avec l'appareil, l'adresse IP et le lieu approximatif qu'elle indique.",
           "Vous pouvez y garder un média ou, selon votre version de l'application, un message envoyé par quelqu'un d'autre. Cette copie reste dans votre Kernel même si l'original est supprimé ensuite.",
-          "Effacer tout le Kernel demande le mot de passe de votre compte et est définitif. Des codes faux répétés mettent le Kernel en pause. Au dixième d'affilée, il est effacé définitivement, sans demander ce mot de passe.",
+          "Effacer tout le Kernel demande le mot de passe de votre compte et est définitif. Des codes faux répétés mettent le Kernel en pause. Au dixième d'affilée, il est effacé définitivement, sans demander ce mot de passe. Une ouverture interrompue peut compter comme un code faux.",
         ],
       },
     ]);
@@ -28,6 +28,20 @@ describe('My Kernel dans les CGU', () => {
   test('la section suit le Cercle de Sang', () => {
     const titles = PAGE_TERMS.sections.map(({ title }) => title);
     expect(titles[titles.indexOf('My Kernel') - 1]).toBe('Cercle de Sang');
+  });
+
+  test('la page d’effacement dit que les originaux ne bougent pas, et ce que coûte un original supprimé', () => {
+    for (const [language, ending] of [
+      ['fr', 'Les originaux ne sont pas touchés. Si tu en as supprimé un, sa copie est perdue aussi.'],
+      ['en', 'The originals are not affected. If you deleted one, its copy is lost too.'],
+      ['es', 'Los originales no se tocan. Si eliminaste alguno, su copia también se pierde.'],
+      ['pt', 'Os originais não são afetados. Se apagou algum, a cópia dele também se perde.'],
+      ['it', 'Gli originali non vengono toccati. Se ne hai eliminato uno, anche la sua copia è persa.'],
+      ['de', 'Die Originale bleiben unberührt. Wenn du eines gelöscht hast, ist auch seine Kopie verloren.'],
+      ['ar', 'لن تُمَسّ النسخ الأصلية. وإذا كنت قد حذفت إحداها، فستُفقد نسختها أيضًا.'],
+    ] as const) {
+      expect(translateKernelDestroy(language, 'kernelDestroy.body').endsWith(` ${ending}`)).toBe(true);
+    }
   });
 
   test('ni les CGU ni la page d’effacement ne disent que personne ne peut plus rien lire', () => {

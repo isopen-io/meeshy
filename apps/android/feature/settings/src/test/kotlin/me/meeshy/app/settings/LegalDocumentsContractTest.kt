@@ -83,10 +83,10 @@ class LegalDocumentsContractTest {
     @Test
     fun `the terms say what My Kernel keeps, what Meeshy still sees and when it is erased, in every written language`() {
         val expected = mapOf(
-            null to listOf("stores a copy", "it still can", "the approximate location it indicates", "sent by someone else", "tenth in a row"),
-            "fr" to listOf("y dépose une copie", "il le peut toujours", "le lieu approximatif qu'elle indique", "envoyé par quelqu'un d'autre", "Au dixième d'affilée"),
-            "es" to listOf("guarda una copia", "sigue pudiendo hacerlo", "la ubicación aproximada que esta indica", "enviado por otra persona", "Al décimo seguido"),
-            "pt" to listOf("guarda uma cópia", "continua a poder", "a localização aproximada que este indica", "enviada por outra pessoa", "Ao décimo seguido"),
+            null to listOf("stores a copy", "it still can", "the approximate location it indicates", "sent by someone else", "tenth in a row", "without asking for that password. An interrupted opening may count as a wrong code."),
+            "fr" to listOf("y dépose une copie", "il le peut toujours", "le lieu approximatif qu'elle indique", "envoyé par quelqu'un d'autre", "Au dixième d'affilée", "sans demander ce mot de passe. Une ouverture interrompue peut compter comme un code faux."),
+            "es" to listOf("guarda una copia", "sigue pudiendo hacerlo", "la ubicación aproximada que esta indica", "enviado por otra persona", "Al décimo seguido", "sin pedir esa contraseña. Una apertura interrumpida puede contar como un código erróneo."),
+            "pt" to listOf("guarda uma cópia", "continua a poder", "a localização aproximada que este indica", "enviada por outra pessoa", "Ao décimo seguido", "sem pedir essa senha. Uma abertura interrompida pode contar como um código errado."),
         )
         assertThat(expected.keys).containsExactlyElementsIn(listOf<String?>(null) + writtenLocales)
         expected.forEach { (locale, phrases) ->
