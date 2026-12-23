@@ -1,0 +1,119 @@
+{
+  "_law": "Le type du contenu sur la carte (#25964) : `kinds` dit ce que la carte montre, `badges` ce que la pastille peint. Un message n’a pas de type. Écrits à la main.",
+  "kinds": [
+    {
+      "_label": "un message",
+      "support": null,
+      "supportPainted": false,
+      "comment": false,
+      "expected": null
+    },
+    {
+      "_label": "un post",
+      "support": "POST",
+      "supportPainted": true,
+      "comment": false,
+      "expected": "post"
+    },
+    {
+      "_label": "un réel",
+      "support": "REEL",
+      "supportPainted": true,
+      "comment": false,
+      "expected": "reel"
+    },
+    {
+      "_label": "une story",
+      "support": "STORY",
+      "supportPainted": true,
+      "comment": false,
+      "expected": "story"
+    },
+    {
+      "_label": "une humeur",
+      "support": "STATUS",
+      "supportPainted": true,
+      "comment": false,
+      "expected": "mood"
+    },
+    {
+      "_label": "un type inconnu se dit post",
+      "support": "NEWS",
+      "supportPainted": true,
+      "comment": false,
+      "expected": "post"
+    },
+    {
+      "_label": "un commentaire sous son post",
+      "support": "POST",
+      "supportPainted": true,
+      "comment": true,
+      "expected": "post"
+    },
+    {
+      "_label": "un commentaire dont le post est retiré",
+      "support": "POST",
+      "supportPainted": false,
+      "comment": true,
+      "expected": "comment"
+    },
+    {
+      "_label": "un commentaire sans support connu",
+      "support": null,
+      "supportPainted": false,
+      "comment": true,
+      "expected": "comment"
+    },
+    {
+      "_label": "la casse ne compte pas",
+      "support": "reel",
+      "supportPainted": true,
+      "comment": false,
+      "expected": "reel"
+    }
+  ],
+  "badges": [
+    {
+      "_label": "rien",
+      "kind": "post",
+      "badge": "none",
+      "expected": null
+    },
+    {
+      "_label": "le mot",
+      "kind": "reel",
+      "badge": "label",
+      "expected": {
+        "kind": "reel",
+        "icon": false,
+        "label": true
+      }
+    },
+    {
+      "_label": "l’icône",
+      "kind": "story",
+      "badge": "icon",
+      "expected": {
+        "kind": "story",
+        "icon": true,
+        "label": false
+      }
+    },
+    {
+      "_label": "l’icône et le mot",
+      "kind": "mood",
+      "badge": "full",
+      "expected": {
+        "kind": "mood",
+        "icon": true,
+        "label": true
+      }
+    },
+    {
+      "_label": "sans type, rien ne se peint",
+      "kind": null,
+      "badge": "full",
+      "expected": null
+    }
+  ]
+}

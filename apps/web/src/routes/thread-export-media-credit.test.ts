@@ -43,12 +43,12 @@ describe('messageCardInputOf — le nom de qui a posté chaque visuel (#9236)', 
 
   test('le nom affiché, puis le pseudo quand on le préfère et qu’on le connaît', () => {
     expect(creditsOf({ showsMediaAuthor: true }).credits).toEqual(['Jacques Martin', 'Awa Diallo', 'audio']);
-    expect(creditsOf({ showsMediaAuthor: true, usePseudonyms: true }).credits).toEqual(['@jacques', 'Awa Diallo', 'audio']);
+    expect(creditsOf({ showsMediaAuthor: true, replyIdentity: 'handle', quotedIdentity: 'handle' }).credits).toEqual(['@jacques', 'Awa Diallo', 'audio']);
   });
 
   test('l’anonymat suit le bloc d’où vient le média', () => {
-    expect(creditsOf({ showsMediaAuthor: true, anonymizeQuoted: true }).credits).toEqual(['Jacques Martin', 'Anonyme', 'audio']);
-    expect(creditsOf({ showsMediaAuthor: true, anonymizeReply: true }).credits).toEqual(['Anonyme', 'Awa Diallo', 'audio']);
+    expect(creditsOf({ showsMediaAuthor: true, quotedIdentity: 'anonymous' }).credits).toEqual(['Jacques Martin', 'Anonyme', 'audio']);
+    expect(creditsOf({ showsMediaAuthor: true, replyIdentity: 'anonymous' }).credits).toEqual(['Anonyme', 'Awa Diallo', 'audio']);
   });
 
   test('le média choisi voyage par son rang ; un choix inconnu ne désigne rien', () => {

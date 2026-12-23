@@ -212,6 +212,6 @@ class ImagineRequestBuilderTest {
     @Test
     fun `the file name is readable and carries the output extension`() {
         assertThat(ImagineRequestBuilder.fileName(0L, 0)).isEqualTo("meeshy-19700101-000000.png")
-        assertThat(ImagineRequestBuilder.fileName(0L, 3600, ImagineOutput.VIDEO)).isEqualTo("meeshy-19700101-010000.mp4")
+        assertThat(ImagineRequestBuilder.fileName(0L, 3600, extension = "mp4")).isEqualTo("meeshy-19700101-010000.mp4")
     }
 }

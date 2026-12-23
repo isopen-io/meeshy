@@ -147,6 +147,7 @@ import { meStickersRoutes } from './me/stickers';
 import { stickersRoutes } from './stickers';
 import { gifsRoutes } from './gifs';
 import { clientIntegrationRoutes } from './integrations';
+import { linkPreviewRoutes } from './link-preview';
 import { whatsappVerificationRoutes } from './whatsapp-verification';
 import { stickerPacksRoutes } from './sticker-packs';
 import { stickerCombinationsRoutes } from './sticker-combinations';
@@ -389,6 +390,9 @@ export const ROUTE_TABLE_BEFORE_ATTACHMENTS: readonly RouteRegistrationEntry[] =
   // La configuration des services tiers que le CLIENT emploie lui-même (#22989) :
   // la passerelle DISTRIBUE une clé par plateforme, elle ne relaie rien.
   { name: 'client-integrations', prefix: API_PREFIX, module: clientIntegrationRoutes },
+  // L'aperçu Open Graph d'un site externe (#25968), lu par la passerelle à la place
+  // du lecteur : `GET /link-preview?url=`, comptes inscrits seulement.
+  { name: 'link-preview', prefix: API_PREFIX, module: linkPreviewRoutes },
   // Vérifier son numéro en écrivant au numéro WhatsApp de Meeshy (#24088) : le
   // défi sous `/auth/phone`, et le webhook de Meta sous `/webhooks/whatsapp`.
   // Montage AUTONOME : le webhook remplace le parseur JSON pour garder le corps

@@ -9,6 +9,7 @@ import { kindOf, waveformOf } from '@/lib/view/message';
 import { quotedPreviewOf } from '@/lib/view/quoted-preview';
 
 import type { MessageCardPart } from './message-card-layout';
+import type { CardKind } from './imager-kind';
 import type { CardMedia } from './message-card-media';
 
 /**
@@ -114,6 +115,8 @@ export const authoredBy = (items: readonly MessageCardMediaItem[], author: CardM
 export const mediaAuthorOf = (part: MessageCardSubjectPart, quoted: boolean): CardMediaAuthor => ({ name: part.author, handle: part.handle, quoted });
 
 export type MessageCardSubject = {
+  /** Ce que la carte montre d'une publication ou d'un commentaire — absent : un message, qui n'a pas de type à dire. */
+  readonly kind?: CardKind | null;
   readonly quoted: MessageCardSubjectPart | null;
   readonly reply: MessageCardSubjectPart;
   /** L'heure d'envoi de la réponse — la date qu'une carte peut afficher. */

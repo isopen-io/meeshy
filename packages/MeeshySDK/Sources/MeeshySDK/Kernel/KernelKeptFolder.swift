@@ -112,7 +112,7 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
     /// passerelle rend celle qui est EN PLACE, et c'est elle qui sert : un autre appareil a pu la poser le premier.
     public static func ensureKey(masterKey: SymmetricKey, session: String,
                                  service: any KernelKeptServiceProviding = KernelService.shared,
-                                 isInside: @Sendable () async -> Bool) async throws -> SymmetricKey {
+                                 isInside: @concurrent @Sendable () async -> Bool) async throws -> SymmetricKey {
         let wrapped = try KernelCrypto.wrapCategoryKey(KernelCrypto.randomKey(), with: masterKey, category: KernelKept.folder)
         let held = try await service.ensureKeptFolder(wrappedKey: wrapped, session: session)
         guard await isInside() else { throw Left() }
@@ -123,7 +123,7 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
     /// n'existe pas, rien n'est créé. À appeler avant de dire la liste vide.
     public static func existingKey(masterKey: SymmetricKey, session: String,
                                    service: any KernelKeptServiceProviding = KernelService.shared,
-                                   isInside: @Sendable () async -> Bool) async throws -> SymmetricKey? {
+                                   isInside: @concurrent @Sendable () async -> Bool) async throws -> SymmetricKey? {
         guard try await service.status().keptFolder?.ready == true else { return nil }
         return try await ensureKey(masterKey: masterKey, session: session, service: service, isInside: isInside)
     }

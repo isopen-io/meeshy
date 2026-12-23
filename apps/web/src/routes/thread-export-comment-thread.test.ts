@@ -53,12 +53,12 @@ describe('messageCardInputOf — le fil d’un commentaire', () => {
   });
 
   test('le pseudo préféré nomme chaque ligne', () => {
-    expect(inputOf({ usePseudonyms: true }).reply.thread?.map((line) => line.text)).toEqual(['@bob : Magnifique', '+2 réponses', '@cleo : Sur la corniche']);
+    expect(inputOf({ replyIdentity: 'handle', quotedIdentity: 'handle' }).reply.thread?.map((line) => line.text)).toEqual(['@bob : Magnifique', '+2 réponses', '@cleo : Sur la corniche']);
   });
 
   test('l’anonymat s’applique ligne à ligne : les autres avec la citation, la réponse visée avec la réponse', () => {
-    expect(inputOf({ anonymizeQuoted: true }).reply.thread?.map((line) => line.text)).toEqual(['Anonyme : Magnifique', '+2 réponses', 'Cleo : Sur la corniche']);
-    expect(inputOf({ anonymizeReply: true }).reply.thread?.map((line) => line.text)).toEqual(['Bob : Magnifique', '+2 réponses', 'Anonyme : Sur la corniche']);
-    expect(inputOf({ anonymizeReply: true }).reply.text).not.toContain('Cleo');
+    expect(inputOf({ quotedIdentity: 'anonymous' }).reply.thread?.map((line) => line.text)).toEqual(['Anonyme : Magnifique', '+2 réponses', 'Cleo : Sur la corniche']);
+    expect(inputOf({ replyIdentity: 'anonymous' }).reply.thread?.map((line) => line.text)).toEqual(['Bob : Magnifique', '+2 réponses', 'Anonyme : Sur la corniche']);
+    expect(inputOf({ replyIdentity: 'anonymous' }).reply.text).not.toContain('Cleo');
   });
 });

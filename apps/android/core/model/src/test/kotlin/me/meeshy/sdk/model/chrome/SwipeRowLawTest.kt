@@ -80,6 +80,35 @@ class SwipeRowLawTest {
     }
 
     @Test
+    fun `le balayage complet s'arme a la moitie de la ligne, jamais trop pres des boutons ni au dela du plafond`() {
+        assertThat(SwipeRowLaw.fullSwipeDistance(2 * w, 440f)).isEqualTo(220f)
+        assertThat(SwipeRowLaw.fullSwipeDistance(2 * w, 320f)).isEqualTo(208f)
+        assertThat(SwipeRowLaw.fullSwipeDistance(w, 1000f)).isEqualTo(280f)
+    }
+
+    @Test
+    fun `le bord balaye s'arme au seuil, se desarme en deca, et un cote sans action jamais`() {
+        assertThat(SwipeRowLaw.armedEdge(-220f, w, 2 * w, 440f)).isEqualTo(SwipeRowEdge.TRAILING)
+        assertThat(SwipeRowLaw.armedEdge(220f, w, 2 * w, 440f)).isEqualTo(SwipeRowEdge.LEADING)
+        assertThat(SwipeRowLaw.armedEdge(-219f, w, 2 * w, 440f)).isNull()
+        assertThat(SwipeRowLaw.armedEdge(900f, 0f, 2 * w, 440f)).isNull()
+    }
+
+    @Test
+    fun `balayage complet permis, la ligne suit le doigt au dela de la zone`() {
+        assertThat(SwipeRowLaw.effectiveOffset(0f, -250f, w, 2 * w, fullSwipe = true)).isEqualTo(-250f)
+        assertThat(SwipeRowLaw.effectiveOffset(0f, 200f, w, 2 * w, fullSwipe = true)).isEqualTo(200f)
+    }
+
+    @Test
+    fun `seule l'action du bord s'etire, et armee elle prend tout`() {
+        assertThat(SwipeRowLaw.cellWidth(0, 2, reveal = 192f, collapse = 0f)).isEqualTo(116f)
+        assertThat(SwipeRowLaw.cellWidth(1, 2, reveal = 192f, collapse = 0f)).isEqualTo(w)
+        assertThat(SwipeRowLaw.cellWidth(0, 2, reveal = 230f, collapse = 1f)).isEqualTo(230f)
+        assertThat(SwipeRowLaw.cellWidth(1, 2, reveal = 230f, collapse = 1f)).isEqualTo(0f)
+    }
+
+    @Test
     fun `un toucher hors du cadre ouvert ferme, dedans non, cadre inconnu ferme`() {
         val frame = SwipeRowFrame(0f, 100f, 400f, 180f)
         assertThat(SwipeRowLaw.closesOpenRow(200f, 140f, frame)).isFalse()

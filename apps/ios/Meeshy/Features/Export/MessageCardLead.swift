@@ -34,6 +34,6 @@ extension MessageCardSubject {
     func replacing(lead: MessageCardSubjectMedia) -> MessageCardSubject {
         MessageCardSubject(quoted: quoted, reply: reply, sentAt: sentAt, quotedAt: quotedAt,
                            media: media.map { $0.media.id == lead.media.id ? lead.by($0.author) : $0 },
-                           heroID: heroID)
+                           heroID: heroID, kind: kind)
     }
 }

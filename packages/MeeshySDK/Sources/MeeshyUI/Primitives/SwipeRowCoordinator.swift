@@ -3,6 +3,10 @@ import UIKit.UIGestureRecognizerSubclass
 
 // MARK: - Rules
 
+public nonisolated enum SwipeRowEdge: Equatable, Sendable {
+    case leading, trailing
+}
+
 public nonisolated enum SwipeRowRules {
     /// Un côté balayé porte au plus trois actions (#10579).
     public static let maxActionsPerSide = 3
@@ -22,6 +26,38 @@ public nonisolated enum SwipeRowRules {
     /// la révélation.
     public static func cellScale(progress: CGFloat, reduceMotion: Bool) -> CGFloat {
         reduceMotion ? 1 : 0.4 + 0.6 * progress
+    }
+
+    // MARK: Balayage complet (#26085)
+
+    public static let fullSwipeMargin: CGFloat = 56
+    public static let fullSwipeFraction: CGFloat = 0.5
+    public static let fullSwipeCap: CGFloat = 280
+
+    /// La distance qui arme l'action du bord : la moitié de la ligne, plafonnée,
+    /// et toujours nettement au-delà des boutons.
+    public static func fullSwipeDistance(zone: CGFloat, rowWidth: CGFloat) -> CGFloat {
+        max(zone + fullSwipeMargin, min(rowWidth * fullSwipeFraction, fullSwipeCap))
+    }
+
+    /// Le bord dont l'action partirait si le doigt se levait à `position`
+    /// (> 0 : début, < 0 : fin). Seule la DISTANCE arme : un coup sec ne
+    /// déclenche jamais, un côté sans action non plus.
+    public static func armedEdge(
+        position: CGFloat, leadingZone: CGFloat, trailingZone: CGFloat, rowWidth: CGFloat
+    ) -> SwipeRowEdge? {
+        let zone = position > 0 ? leadingZone : trailingZone
+        guard zone > 0, abs(position) >= fullSwipeDistance(zone: zone, rowWidth: rowWidth) else { return nil }
+        return position > 0 ? .leading : .trailing
+    }
+
+    /// Largeur de la cellule de rang `index` (0 = au bord). Au-delà de la zone,
+    /// l'action du bord prend SEULE la largeur en plus ; armée, elle prend tout.
+    public static func cellWidth(
+        index: Int, count: Int, reveal: CGFloat, base: CGFloat, isArmed: Bool
+    ) -> CGFloat {
+        guard index == 0 else { return isArmed ? 0 : base }
+        return isArmed ? reveal : base + max(0, reveal - CGFloat(count) * base)
     }
 }
 

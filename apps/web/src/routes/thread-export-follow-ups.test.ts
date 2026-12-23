@@ -30,8 +30,8 @@ describe('messageCardInputOf — les réponses jointes à un commentaire (#8734)
   });
 
   test('elles suivent le pseudo préféré, et l’anonymat des « autres » (celui de la citation)', () => {
-    expect(inputOf({ usePseudonyms: true }).followUps?.[0]?.author).toBe('@kwame');
-    expect(inputOf({ anonymizeQuoted: true }).followUps?.[0]?.author).toBe('Anonyme');
+    expect(inputOf({ replyIdentity: 'handle', quotedIdentity: 'handle' }).followUps?.[0]?.author).toBe('@kwame');
+    expect(inputOf({ quotedIdentity: 'anonymous' }).followUps?.[0]?.author).toBe('Anonyme');
   });
 
   test('sans réponses jointes, la carte n’en porte aucune', () => {

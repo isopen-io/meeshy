@@ -59,6 +59,16 @@ class ContentCardProjectionTest {
     private fun mediaOf(post: ApiPost): ContentCardMedia = checkNotNull(card(post).media) { "la carte devait porter un média" }
 
     @Test
+    fun `a card is public when its post is, and its original too when its audience is known`() {
+        val public = post().copy(visibility = "public")
+        assertThat(card(public).isPublic).isTrue()
+        assertThat(card(post()).isPublic).isFalse()
+        assertThat(card(post().copy(visibility = "FRIENDS")).isPublic).isFalse()
+        assertThat(card(public.copy(repostOf = ApiRepostOf(id = "o1"))).isPublic).isTrue()
+        assertThat(card(public.copy(repostOf = ApiRepostOf(id = "o1", visibility = "FRIENDS"))).isPublic).isFalse()
+    }
+
+    @Test
     fun `the card carries the post identity, its author and every counter, the bookmark filled for its saver`() {
         val card = card(post())
 

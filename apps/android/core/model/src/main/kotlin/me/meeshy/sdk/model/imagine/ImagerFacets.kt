@@ -18,8 +18,10 @@ enum class ImagerFacet(val id: String, val section: ImagerSection) {
     CONNECTOR("connector", ImagerSection.STYLE),
     DECOR("decor", ImagerSection.STYLE),
     COMPOSE("compose", ImagerSection.CONTENT),
+    KIND("kind", ImagerSection.CONTENT),
     PARTS("parts", ImagerSection.CONTENT),
     NAMES("names", ImagerSection.CONTENT),
+    QUOTED_NAME("quotedName", ImagerSection.CONTENT),
     SIGNATURE("signature", ImagerSection.CONTENT),
     LANGUAGE("language", ImagerSection.CONTENT),
     MEDIA_PLACE("mediaPlace", ImagerSection.MEDIA),
@@ -47,6 +49,9 @@ enum class ImagerTouch(val id: String) {
     MEDIA("media"),
     TRANSCRIPT("transcript"),
     LINK("link"),
+    KIND("kind"),
+    AUTHOR("author"),
+    QUOTED_AUTHOR("quotedAuthor"),
 }
 
 /** Où se posent les visuels : au-dessus ou en dessous de la réponse, dans une colonne à côté d'elle, ou derrière la carte. */
@@ -82,6 +87,8 @@ enum class CardMediaArrangement(val id: String) {
 /** Ce que la carte PEINT, éléments masqués déjà retirés. */
 data class ImagerFacts(
     val composes: Boolean = false,
+    /** La carte montre une publication ou un commentaire : elle a un type à dire. */
+    val publication: Boolean = false,
     val quote: Boolean = false,
     /** Un titre ou une date est peint. */
     val header: Boolean = false,
@@ -101,7 +108,7 @@ data class ImagerFacts(
     val link: Boolean = false,
     val mediaPlace: CardMediaPlace = CardMediaPlace.ABOVE,
     val arrangement: CardMediaArrangement = CardMediaArrangement.MOSAIC,
-    val linkForm: CardLinkForm = CardLinkForm.CARD,
+    val linkForm: CardLinkForm = CardLinkForm.DEFAULT,
 )
 
 data class ImagerSectionOffer(val section: ImagerSection, val facets: List<ImagerFacet>)
@@ -132,11 +139,12 @@ object ImagerFacets {
         ImagerFacet.MODELS, ImagerFacet.PALETTE, ImagerFacet.BACKDROP, ImagerFacet.TYPEFACE, ImagerFacet.DECOR,
         ImagerFacet.PARTS, ImagerFacet.NAMES, ImagerFacet.ASPECT, ImagerFacet.TILT,
         -> true
-        ImagerFacet.CONNECTOR -> facts.quote
+        ImagerFacet.CONNECTOR, ImagerFacet.QUOTED_NAME -> facts.quote
         ImagerFacet.COMPOSE -> facts.composes
+        ImagerFacet.KIND -> facts.publication
         ImagerFacet.SIGNATURE -> facts.names
         ImagerFacet.LANGUAGE -> facts.languages > 1
-        ImagerFacet.MEDIA_PLACE -> facts.visuals > 0
+        ImagerFacet.MEDIA_PLACE -> facts.visuals + facts.audio > 0
         ImagerFacet.ARRANGEMENT -> facts.visuals > 1 && facts.mediaPlace != CardMediaPlace.BACKDROP
         ImagerFacet.PICK -> facts.visuals + facts.withdrawn > 1
         ImagerFacet.FRAMING -> facts.framable > 0
@@ -161,5 +169,8 @@ object ImagerFacets {
         }
         ImagerTouch.TRANSCRIPT -> ImagerFacet.SOUND
         ImagerTouch.LINK -> ImagerFacet.LINK_FORM
+        ImagerTouch.KIND -> ImagerFacet.KIND
+        ImagerTouch.AUTHOR -> ImagerFacet.NAMES
+        ImagerTouch.QUOTED_AUTHOR -> ImagerFacet.QUOTED_NAME
     }
 }

@@ -275,7 +275,8 @@ struct BubbleFooter: View, Equatable {
                 isOffline: model.isOffline,
                 tint: tint,
                 readTint: readTint,
-                sendStartedAt: model.sendStartedAt
+                sendStartedAt: model.sendStartedAt,
+                readOnBadge: model.readsOnBadge(in: style)
             )
             if pendingUpload == nil || delivery != .sending, let onShowReadStatus = actions.onShowReadStatus {
                 // Tap sur les coches -> ouvre le sheet detail a l'onglet
@@ -338,7 +339,8 @@ struct BubbleFooter: View, Equatable {
     }
 
     private var readColor: Color {
-        // `.read` is always indigo — never white, never bold. A lighter
+        // Off-fill `.read` is indigo — never white, never bold; on a fill the check
+        // sits on its own badge (`readsOnBadge`, #10794). A lighter
         // indigo reads on dark surfaces, a deeper one on light surfaces.
         isDark ? MeeshyColors.indigo400 : MeeshyColors.indigo600
     }

@@ -128,6 +128,7 @@ public object PostCommentCardComposition {
             sentAtMillis = source.target.createdAtMillis,
             quotedAtMillis = null,
             media = source.target.media.map { PostCommentCardPlacedMedia(it, author, hero = false) },
+            content = PostCommentCardContent(source.post?.servedType, supportPainted = false, comment = true),
         )
     }
 
@@ -155,6 +156,7 @@ public object PostCommentCardComposition {
             sentAtMillis = source.target.createdAtMillis,
             quotedAtMillis = quoted?.let { timeOf(first, source) },
             media = mediaOf(composed, source, choice.headMediaIndex),
+            content = PostCommentCardContent(source.post?.servedType, supportPainted = first is PostCommentCardBlock.Post, comment = true),
         )
     }
 
@@ -179,6 +181,8 @@ public object PostCommentCardComposition {
             is PostCommentCardBlock.Comment -> part
             is PostCommentCardBlock.Folded -> null
         }
+
+    private val PostCommentCardPost.servedType: String get() = type ?: PostCommentCardContent.POST
 
     private fun nonBlank(value: String?): String? = value?.trim()?.takeIf { it.isNotEmpty() }
 
@@ -303,9 +307,11 @@ public object PostCommentCardComposition {
 
     private fun threadLine(block: PostCommentCardBlock, base: Int, labels: PostCommentCardLabels): PostCommentCardThreadLine = when (block) {
         is PostCommentCardBlock.Folded -> PostCommentCardThreadLine(labels.folded(block.count), 1)
-        is PostCommentCardBlock.Comment -> PostCommentCardThreadLine("${block.part.author} : ${block.part.text}", levelOf(block.depth, base))
-        is PostCommentCardBlock.Post -> PostCommentCardThreadLine("${block.part.author} : ${block.part.text}", 0)
+        is PostCommentCardBlock.Comment -> block.part.line(levelOf(block.depth, base))
+        is PostCommentCardBlock.Post -> block.part.line(0)
     }
+
+    private fun PostCommentCardPart.line(level: Int) = PostCommentCardThreadLine(text, level, author, handle)
 
     private fun levelOf(depth: Int, base: Int): Int = (depth - base).coerceIn(0, PostCommentCardLimits.MAX_DEPTH)
 
@@ -314,7 +320,7 @@ public object PostCommentCardComposition {
         val known = byId(source.thread + source.target)
         val quotes = blocks.size > 1
         val painted = blocks.mapIndexed { index, block ->
-            fun author(part: PostCommentCardPart) = PostCommentCardMediaAuthor(part.author, part.handle, quotes && index == 0)
+            fun author(part: PostCommentCardPart) = PostCommentCardMediaAuthor(part.author, part.handle, quotes && index < blocks.lastIndex)
             when (block) {
                 is PostCommentCardBlock.Post ->
                     listOfNotNull(chosenHeadMedia(source, headMediaIndex)?.let { PostCommentCardPlacedMedia(it, author(block.part), it.kind.isVisual) })
