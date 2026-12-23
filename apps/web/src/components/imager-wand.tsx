@@ -9,6 +9,29 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { isContextMenuKey, useLongPress } from '@/lib/view/long-press';
 import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 
+type Loader = () => Promise<unknown>;
+
+/** Ce que l'ouverture attendait : la feuille, son catalogue et son peintre. */
+const loadAtelier: Loader = () =>
+  Promise.all([
+    import('@/routes/thread-export-sheet'),
+    import('@/lib/export/message-card-paint'),
+    import('@/lib/i18n-export-card-catalog').then(async ({ loadExportCardCatalog }) => loadExportCardCatalog((await import('@/lib/interface-language')).currentInterfaceLanguage())),
+  ]);
+
+export function createImagerPreload(load: Loader = loadAtelier): () => void {
+  const state: { asked: Promise<unknown> | null } = { asked: null };
+  return () => {
+    if (state.asked !== null) return;
+    state.asked = load().catch(() => {
+      state.asked = null;
+    });
+  };
+}
+
+/** Au doigt posé ou au survol : l'atelier est là quand le toucher se termine. */
+export const preloadImager = createImagerPreload();
+
 /** Ce que le geste étale sur son bouton — vide quand l'export rapide n'est pas offert. */
 export type ImagerQuickProps = {
   readonly onPointerDown?: (event: PointerEvent<HTMLElement>) => void;
@@ -92,6 +115,7 @@ export function ImagerWand({ ink, onImager, onImagerQuick }: { readonly ink: str
       type="button"
       data-feed-gesture="imager"
       aria-label={translate(currentInterfaceLanguage(), 'media.viewer.imager')}
+      onPointerDownCapture={preloadImager}
       {...quick}
       onClick={onClick}
       className={`${PRESS_FEEDBACK} ms-auto grid place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2`}

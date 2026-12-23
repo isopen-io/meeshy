@@ -260,7 +260,8 @@ public enum PostCommentCardComposition {
             let entries = rest.map { block -> MessageCardThreadLine in
                 guard case .folded(let count) = block else {
                     let level = commentID(of: block).map { depth(of: $0, source: source) - baseline } ?? 0
-                    return MessageCardThreadLine(text: part(of: block).map { "\($0.author) : \($0.text)" } ?? "", level: level)
+                    guard let said = part(of: block) else { return MessageCardThreadLine(text: "", level: level) }
+                    return MessageCardThreadLine(author: said.author, words: said.text, level: level)
                 }
                 return MessageCardThreadLine(text: foldedLabel(count), level: 1)
             }

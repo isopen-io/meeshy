@@ -28,8 +28,12 @@ data class CardDecor(
     }
 }
 
-/** L'en-tête : droit, ou tourné le long du bord. Lu pour rester fidèle à la fiche iOS. */
-enum class CardHeaderOrientation(val key: String) { HORIZONTAL("horizontal"), ROTATED_UP("rotatedUp") }
+/** L'en-tête : en ligne, une lettre sous l'autre, ou couché le long du bord, lu en montant ou en descendant. */
+enum class CardHeaderOrientation(val key: String) {
+    HORIZONTAL("horizontal"), STACKED("stacked"), ROTATED_UP("rotatedUp"), ROTATED_DOWN("rotatedDown");
+
+    val isVertical: Boolean get() = this != HORIZONTAL
+}
 
 /**
  * UNE MAQUETTE D'EXPORT (#18673) — une FICHE DE DONNÉES, jamais du code. Miroir de `MessageCardModel`
@@ -58,7 +62,7 @@ data class CardModel(
         return code?.let { names[it] } ?: names["fr"] ?: names.values.sorted().firstOrNull() ?: id
     }
 
-    /** Les liaisons à proposer dans l'onglet « Liaison ». */
+    /** Les liaisons à proposer dans la facette « Liaison ». */
     val offeredLinks: List<CardLinkId> get() = links.ifEmpty { CardLinkId.entries }
 
     val template: CardTemplateId get() = CardTemplateId(palette, typeface, link)
@@ -71,6 +75,7 @@ data class CardModel(
         template = template,
         model = id,
         aspect = aspect,
+        headerOrientation = headerOrientation,
         authorPlacement = authorPlacement,
         tilt = tilt,
         decor = decor,

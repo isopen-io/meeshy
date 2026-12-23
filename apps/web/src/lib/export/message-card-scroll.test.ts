@@ -93,6 +93,15 @@ describe('la mise en page d’une carte qui défile (#18671)', () => {
     expect(shown).toBeGreaterThan(0);
     expect(shown).toBeLessThan(all);
   });
+
+  test('le glyphe d’une pastille de lien suit la fenêtre comme le reste (#25965)', () => {
+    const webLink = { form: 'chip', place: 'below', host: 'lemonde.fr', address: 'lemonde.fr/a', preview: null, image: null } as const;
+    const scrolling = layoutMessageCard(input({ webLink }), measure);
+    const chain = scrolling.ops.find((op) => op.kind === 'chain')!;
+    const kinds = (top: number, bottom: number) => opsBetween(scrolling, top, bottom).map((op) => op.kind);
+    expect(kinds(chain.y - 100, chain.y + 100)).toContain('chain');
+    expect(kinds(chain.y + 500, chain.y + 600)).not.toContain('chain');
+  });
 });
 
 describe('la photo ou la vidéo choisie en fond (#18672)', () => {
