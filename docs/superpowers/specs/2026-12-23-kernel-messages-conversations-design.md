@@ -1,7 +1,7 @@
 # Le Kernel garde messages, conversations, communautés et publications — conception (#26054)
 
 Date : 2026-12-23. Jalon 392, issues #26054 à #26060. Relevé sur `dev` local `7275a1dc381`, arbre partagé.
-Statut : **révision 2, après un premier audit en échec ; à repasser à `auditeur-adversarial`**. Aucun code écrit, aucun test lancé.
+Statut : **révision 3**. Second audit : lot 1 accepté sous condition, les conditions sont intégrées ici ; les autres lots se réauditent avant leur code.
 Convention : **[lu]** = constaté dans le code, avec fichier:ligne ; **[supposé]** = à vérifier par le lot qui s'en sert.
 
 ## Résumé
@@ -171,11 +171,13 @@ Deux étages, pour tenir « immédiatement » sans attendre #25158 :
 **« Une seule fois ».** `clientItemId = HMAC-SHA256(dedupKey, attachmentId)`, avec `dedupKey = HKDF(MK, info "kernel-dedup")`. Un simple condensat laisserait le serveur relier l'élément au média.
 
 La clé d'un élément reste **aléatoire** ; deux appareils n'ont donc pas la même pour un même média. `KernelFeed.kt:32-36` interdit déjà de reprendre un identifiant sous une clé neuve, et le serveur rend l'élément existant (`KernelVaultService.ts:775`). Règle :
-1. `POST /me/kernel/items` rend en plus `wrappedDek` et `encryptedManifest` de l'élément en place (champs ajoutés).
+1. `POST /me/kernel/items` rend en plus `wrappedDek` de l'élément en place (champ ajouté).
 2. `COMMITTED` : rien à envoyer, la copie du premier appareil est lisible par tous.
 3. `PENDING` et l'enveloppe s'ouvre sur **ma** clé en mémoire : je reprends mon envoi.
 4. `PENDING` sous une autre clé : **je n'écris aucune part**. J'attends ; le balayage libère l'identifiant et je recommence alors. Il compte aujourd'hui 24 h depuis la **création** (`sweep()`) ; le lot 0 le fait compter depuis la dernière part reçue, pour ne pas couper un envoi lent. La vue immédiate sert le média entre-temps.
 5. Serveur qui ne rend pas `wrappedDek` : pas de copie automatique.
+
+**Un média supprimé du Kernel ne revient pas.** L'identifiant étant déterministe, la copie automatique le redéposerait. Supprimer une copie automatique garde donc sa ligne en état `REMOVED`, sans fichier, sans manifeste ni clé : un nouveau dépôt du même identifiant reçoit `REMOVED` et s'arrête. Garder ce média à la main reste possible, sous un identifiant aléatoire. Le serveur sait déjà qu'il y a eu suppression ; il n'apprend rien de plus.
 
 Dériver la clé de l'élément du média aurait évité l'attente, mais deux appareils auraient pu mêler deux encodages du même média sous une même clé. Écarté.
 
@@ -196,6 +198,7 @@ Dériver la clé de l'élément du média aurait évité l'attente, mais deux ap
 **Défaut : la conversation reste cachée, en attente.** La faire réapparaître donnerait à qui tape dix mauvais codes exactement ce qu'il cherche. La supprimer le laisserait détruire des échanges.
 
 - Le marqueur porte l'époque du coffre. Après destruction, aucune session ne correspond : plus rien ne s'ouvre, les notifications restent neutres.
+- **Un marqueur d'une autre époque ne change QUE par `reclaim/finish`.** `PUT` et `DELETE /me/kernel/conversations/:id`, même avec une session valide du **nouveau** coffre, y répondent comme à un non-membre et n'écrivent rien : sans cela, dix codes faux, un coffre neuf et un `PUT` suffiraient à sauter les trois jours. L'écriture porte la condition sur l'époque dans son filtre, pas dans une lecture préalable. Quitter puis rejoindre la conversation n'y change rien. Seule exception, la suppression du compte.
 - **Destruction volontaire, coffre ouvert** : trois choix, sans attente, avec « laisser cachées » par défaut, « remettre dans les Chats », « supprimer pour moi ».
 - **Le lien de courriel** suit le défaut. **Supprimer le compte** efface aussi les marqueurs (`eraseKernelOf.ts`).
 - **Courriel E5** : « Des conversations restent cachées. Reprends-les avec le mot de passe de ton compte. » Ni nom, ni nombre.
@@ -221,6 +224,8 @@ Préalable du lot 4d : une seule fonction écrit la date du dernier changement d
 - **Un dossier à code propre garde sa règle, plus courte.** Sa minute (`KernelPanelLock.swift:9`, `:155-159`) court depuis qu'on l'a quitté et continue hors du Kernel. Il se ferme au **premier** des deux termes : sa minute ou le délai de sortie. Sortir du Kernel vaut quitter le dossier ouvert. Un délai de 5 minutes ne le garde donc jamais 5 minutes, et « Immédiatement » le ferme aussitôt.
 - **Ferme toujours aussitôt** : arrière-plan, écran verrouillé, `kernel:state`, déconnexion, changement de compte, arrêt de l'app.
 - **Réglage** : par appareil, dans le trousseau, modifiable coffre ouvert après saisie du code. Pas synchronisé : un serveur ne doit pas pouvoir l'allonger.
+
+**Un état à créer : « ouvert sans MK ».** Aujourd'hui, « ouvert » se lit `masterKey != nil && sessionToken != nil` (`KernelVaultModel.swift:151`) : dès que MK est effacée, la première relecture d'état afficherait le coffre fermé, avec des clés encore en mémoire. Le lot 2 ajoute un état explicite, `reduced`, qui tient des clés de dossier et une session, permet de lire et de garder dans ces dossiers, et refuse tout ce qui demande MK (réglages, codes, nouveau dossier). Android de même.
 
 **Ce qu'on perd.** À 5 minutes, qui prend le téléphone déverrouillé entre sans code. Cela amende le § 16 de la conception du Kernel, qui avait retiré tout délai.
 
@@ -280,6 +285,7 @@ pad       : espaces, pour que le JSON tombe sur 4, 8, 16 … 1 024 Kio
   text?:   { content, language, translations: [{ language, text }] },
   author:  { displayName, userId?, username?, isGuest?, avatar? },
   pieces:  [{ role: "original" | "translatedAudio", offset, size,
+              of?,                          // obligatoire si role = "translatedAudio"
               mimeType, name?, language?, width?, height?, durationMs?, preview?,
               title?, alt?: T, caption?: T, transcript?: T }],
   sticker?:  { ref?, emoji?, alt? },
@@ -295,11 +301,15 @@ T = { text, language?, translations?: [{ language, text }] }
 
 **Contenu** : octets des pièces dans l'ordre de `pieces`, chacune de `offset` à `offset + size` (**taille réelle**), puis des zéros jusqu'au palier.
 
+- **Pièces bout à bout.** `offset` et `size` sont des entiers ; la première pièce commence à 0, chaque suivante exactement à la fin de la précédente, `size` vaut 1 au moins, l'addition est contrôlée (2^53 − 1 au plus), et la fin de la dernière ne dépasse pas `plainSize`. Trou, chevauchement, valeur négative, dépassement : « Élément illisible », pour l'élément entier. Un fichier vide ne se garde pas.
+- **`of`** : le rang, dans `pieces`, du vocal que cette piste traduit. Obligatoire pour `translatedAudio` ; il désigne une pièce `original`, jamais elle-même. Absent ou faux : « Élément illisible » — associer au hasard ferait parler le mauvais vocal.
+- **`sticker.ref`** est `StickerRef` (`packages/shared/types/sticker-ref.ts`), lue par `readStickerRef` et ses miroirs. Une référence inconnue ou refusée vaut absente ; l'emoji ou le texte reste.
+- **`partCount` servi** doit valoir le nombre de parts que donne `plainSize` (parts de 7 Mio en clair) ; sinon « Élément illisible », avant tout téléchargement.
 - **Paliers.** 4 Kio sans pièce. Avec pièces : le plus petit nombre de la forme 2^n × (4, 5, 6 ou 7) / 4, à partir de 64 Kio, qui contient tout. Surcoût maximal 25 %. Le plafond actuel, 3,5 Gio, est lui-même un palier. `plainSize`, `partCount` et `cipherSize` se calculent tous sur la taille bourrée.
 - **`keptAt`, `sentAt`, `editedAt`** : ISO 8601 UTC, en millisecondes. `addedAt` garde sa forme, parce que les types livrés sur iOS et Android l'exigent (`KernelCrypto.swift:237`, `KernelManifest.kt:43`).
 - **`name`** : le nom d'origine du fichier (`originalName`), sans chemin, 255 caractères au plus ; sert à l'affichage et au partage, jamais à composer un chemin sur le disque.
-- **`avatar`, `preview`** : JPEG en base64, 96 et 256 px au plus. Quatre `preview` au plus ; au-delà, la pièce se dessine à l'ouverture.
-- **Borne** : 1 Mio de JSON. Au-delà, la garde est refusée avant tout envoi. Avec 4 000 caractères par message, seule une très longue transcription peut l'atteindre.
+- **`avatar`, `preview`** : JPEG en base64 **STANDARD** (RFC 4648 § 4, avec bourrage), comme `thumbnail` aujourd'hui, et non base64url, 96 et 256 px au plus. Quatre `preview` au plus ; au-delà, la pièce se dessine à l'ouverture.
+- **Borne** : 1 Mio de JSON bourré, soit 1 398 139 octets pour la chaîne `encryptedManifest` reçue. Le serveur borne **cette chaîne, en octets**. Au-delà, l'app refuse la garde avant tout envoi et le dit. Un message porte jusqu'à 199 pièces (`types/attachment.ts:530`), chacune avec ses légendes, transcriptions et traductions : la borne peut être atteinte sans long vocal. L'app retire d'abord les `preview`, puis refuse ; elle ne tronque jamais un texte.
 - `post` : mêmes `text`, `author`, `sentAt`, `pieces`, plus `scene?` (la mienne seulement) et `ref: { postId, type }`. `community` : `name`, `description?`, `avatar?`, `ref: { communityId }`.
 
 **Lire une version qu'on ne connaît pas.** `v`, `kind`, `role`, `messageType`, `quote.kind` et `sticker.ref.kind` se décodent en **valeurs brutes**, jamais en énumération stricte. L'app lit d'abord `{ v, kind }`, puis le corps.
@@ -310,12 +320,13 @@ T = { text, language?, translations?: [{ language, text }] }
 | Déchiffré, `v` plus grand ou `kind` inconnu | « Élément d'une version plus récente, mets Meeshy à jour » |
 | Déchiffré, `v` connu, corps mal formé | « Élément illisible », et une trace sans contenu |
 | `role` inconnu | la pièce s'affiche comme un fichier |
+| `quote.kind` inconnu | « message cité non gardé » |
 | `messageType` inconnu | le texte et les pièces s'affichent |
 | Champ inconnu | ignoré ; rien n'est perdu, un élément gardé n'est jamais réécrit |
 
 `v` ne monte que si un ancien lecteur se tromperait ; un champ ajouté ne le change pas.
 
-Schéma Zod dans `packages/shared/types/kernel-kept.ts`, vecteurs dans `packages/shared/fixtures/kernel-kept.vectors.json`, rejoués par Swift et Kotlin : un corps par ligne du tableau D2, plus **un `kind` inconnu, un `v: 2`, un champ inconnu, un `role` inconnu, un invité sans `userId`, une part altérée**, et chaque palier à sa borne, un octet avant et un octet après.
+Schéma Zod dans `packages/shared/types/kernel-kept.ts`, vecteurs dans `packages/shared/fixtures/kernel-kept.vectors.json`, rejoués par Swift et Kotlin : un corps par ligne du tableau D2, plus **un `kind` inconnu, un `v: 2`, un champ inconnu, un `role` inconnu, un invité sans `userId`, une part altérée, deux vocaux avec leur piste traduite, un `of` absent ou faux, un trou, un chevauchement, une valeur négative, un dépassement, un `partCount` incohérent**, et chaque palier à sa borne, un octet avant et un octet après.
 
 **Modèles ajoutés** :
 
@@ -354,10 +365,10 @@ Toutes les routes exigent le compte ; **S** = session Kernel en plus. Erreurs au
 | `POST /me/kernel/setup/finish` | accepte `folders?` ; les quatre catégories restent seules obligatoires |
 | `POST /me/kernel/unlock/finish` | plus `folders: [{ folder, wrappedKey }]` ; `categories` inchangé |
 | `POST /me/kernel/folders` **S** | `{ folder, wrappedKey }`, crée si absent, rend **toujours** la clé en place |
-| `POST` et `GET /me/kernel/items` **S** | acceptent `category: "KEPT"` ; manifeste borné à 1 Mio de JSON scellé ; `413 KERNEL_QUOTA_EXCEEDED` avec #21490. `POST` rend en plus `wrappedDek` et `encryptedManifest`. Une page s'arrête aussi à 2 Mio de manifestes, une ligne au moins |
+| `POST` et `GET /me/kernel/items` **S** | acceptent `category: "KEPT"` ; manifeste borné à 1 Mio de JSON scellé ; `413 KERNEL_QUOTA_EXCEEDED` avec #21490. `POST` rend en plus `wrappedDek`, jamais le manifeste (1,4 Mo pour rien). Un `clientItemId` déjà pris dans un autre dossier est refusé, sans rien dire de l'élément. Une page s'arrête aussi à 2 Mio de manifestes, une ligne au moins |
 | `GET /me/kernel/items/:id` **S** | une ligne, même forme que la liste |
-| `PUT /me/kernel/conversations/:id` **S** | déplace ; idempotent ; exige d'en être membre ; `409 KERNEL_E2EE_NOT_YET` avant le lot 5 |
-| `DELETE /me/kernel/conversations/:id` **S** | rend aux Chats |
+| `PUT /me/kernel/conversations/:id` **S** | déplace ; idempotent dans la même époque ; marqueur d'une autre époque : réponse du non-membre ; exige d'en être membre ; `409 KERNEL_E2EE_NOT_YET` avant le lot 5 |
+| `DELETE /me/kernel/conversations/:id` **S** | rend aux Chats ; même refus sur une autre époque |
 | `GET /me/kernel/conversations` **S** | la liste, même forme que `GET /conversations` |
 | `POST /me/kernel/conversations/reclaim` | ouvre la demande : mot de passe, conditions de D6 ; `{ availableAt }` ou `403` avec la date ; mêmes limites d'essais que la connexion |
 | `DELETE /me/kernel/conversations/reclaim` | annule ; compte connecté, ou jeton du courriel ; aucun mot de passe |
@@ -385,6 +396,7 @@ Toutes les routes exigent le compte ; **S** = session Kernel en plus. Erreurs au
 | Détail, messages, fils, sondages, épinglés, accusés, statistiques, **envoi** | réponse du non-membre sans session (D3) | `routes/conversations/utils/access-control.ts` |
 | Recherche de conversations, de messages, de pièces | exclusion | `routes/conversations/search.ts:151`, `routes/search/global-search.ts:86`, `routes/attachments/search.ts:252` |
 | Ouvrir un tête-à-tête | réponse uniforme (D3) | `core-lifecycle.ts:273-293`, `:342-347` |
+| Rejoindre par lien, déjà membre d'une conversation cachée | le serveur répond aujourd'hui « déjà membre » et rend la ligne : c'est un aveu. Même règle uniforme que D3, **pour tout lien**, avant de consommer une place : sans session, si le compte a une conversation déplacée et n'est pas membre visible, « Ouvre ton Kernel pour rejoindre » | `link-admission-registered.ts:69` |
 | Partage, transfert, suggestions, mentions | exclusion serveur, puis magasins locaux | `ShareConversationStore.swift:23-29`, `utils/conversation-partners.ts:18`, `routes/mentions.ts:304` |
 | Fiche d'une personne : médias partagés, « Écrire » | exclusion ; ouverture du Kernel | `services/relations/sharedMedia.ts:232` |
 | Messages étoilés | exclusion ; les copies locales **en clair** sont purgées | `routes/me/starred-messages.ts`, `StarredMessagesStore.swift:12-43` |
@@ -439,12 +451,12 @@ Chaque lot part en TDD et se livre derrière la présence de son champ ou de sa 
 | # | Lot, issue | Fichiers principaux | Témoins | Dépend de |
 |---|---|---|---|---|
 | **1** | **Garder un message**, #26055. 1a serveur, 1b iOS, 1c Android ; le web suit #21489. Audit | 1a : `KernelVaultService.ts`, `routes/me/kernel.ts`, `types/kernel-kept.ts`, vecteurs. 1b : `KernelCrypto.swift` (manifeste), `KernelService.swift`, `KernelVaultModel+Items.swift`, neufs `KernelKeptMessage.swift`, `KernelKeptViews.swift`, `KernelPlainSource.swift` (source composite, comme `KernelCrypto.kt:184`), `MessageMenuContext+Make.swift`. 1c : `core/kernel/.../KernelWire.kt`, `KernelManifest.kt`, `vault/` | décodage par les types **livrés** de la réponse du nouveau serveur ; coffre ancien ; course à la clé ; table D2 type par type ; KLIPY : aucun fichier dans le contenu ; vecteurs du § 3, genre et champ inconnus compris ; tailles stockées toutes sur un palier ; message supprimé, expiré ou flouté pendant l'envoi : rien de validé ; nouvel essai : mêmes octets en clair ; plus de 2 000 messages tous atteints ; part absente ou 404 : rien d'effacé ; copie lisible, source supprimée ; aucun octet clair dans la base, Redis, les journaux ni le stockage ; un message gardé sur iOS se lit sur Android et l'inverse | rien |
-| **2** | **Lien et durée d'accès**, #26056 | `KernelVaultModel.swift`, `KernelPanelLock.swift`, `KernelSettingsView.swift`, `Router.swift` ; miroir Android | horloge avancée ; arrière-plan pendant le délai ; dossier à code propre fermé à sa minute sous un délai de 5 ; MK absente pendant le délai ; valeur inconnue ; source disparue ; saut au message | 1 ; la branche « rester dans le Kernel » s'active au lot 4 |
+| **2** | **Lien et durée d'accès**, #26056 | `KernelVaultModel.swift`, `KernelPanelLock.swift`, `KernelSettingsView.swift`, `Router.swift` ; miroir Android | horloge avancée ; arrière-plan pendant le délai ; dossier à code propre fermé à sa minute sous un délai de 5 ; MK absente pendant le délai, et l'état relu reste « ouvert sans MK » ; valeur inconnue ; source disparue ; saut au message | 1 ; la branche « rester dans le Kernel » s'active au lot 4 |
 | **3** | **Publications et communautés**, #26059 | `KernelKeepPublication.swift`, `KernelKeptMessage.swift` ; miroir Android | table D10 cas par cas ; scène d'autrui jamais copiée ; story d'autrui réduite au lien | 1 ; parallèle à 4 |
 | **0** | **Quota et balayage**, #21490 | `KernelVaultService.ts`, `jobs/index.ts` | refus au quota ; reprise d'un `DESTROYING` ; `PENDING` balayé | rien ; après 1a (même fichier), avant 6 |
-| **4** | **Déplacer une conversation non E2EE**, #26057. 4a marqueur, lecteur unique, cliquet ; 4b lectures et sockets ; 4c notifications et appels ; 4d destruction et reprise ; 4e iOS ; 4f Android. L'entrée n'apparaît qu'une fois 4a à 4d servis. Audit | `schema.prisma`, neuf `services/kernel/kernelConversations.ts`, les sites du § 5, `eraseKernelOf.ts`, `kernel-effects.ts` | cliquet ; deux appareils dont un ancien ; push identique à un message sans aperçu, identifiants en moins ; `notification:new` muet ; réponse à un non-membre identique octet pour octet, en lecture et en écriture ; tête-à-tête caché ou absent : même réponse ; garde de source iOS et Android ; accusés identiques vus par l'autre ; destruction, puis reprise : refus après réinitialisation par chacun des chemins, annulation, échéance ; plantage entre requête et purge ; message en attente non perdu ; fouille du disque après purge | 1, 2 |
+| **4** | **Déplacer une conversation non E2EE**, #26057. 4a marqueur, lecteur unique, cliquet ; 4b lectures et sockets ; 4c notifications et appels ; 4d destruction et reprise ; 4e iOS ; 4f Android. L'entrée n'apparaît qu'une fois 4a à 4d servis. Audit | `schema.prisma`, neuf `services/kernel/kernelConversations.ts`, les sites du § 5, `eraseKernelOf.ts`, `kernel-effects.ts` | cliquet ; deux appareils dont un ancien ; push identique à un message sans aperçu, identifiants en moins ; `notification:new` muet ; réponse à un non-membre identique octet pour octet, en lecture et en écriture ; tête-à-tête caché ou absent : même réponse ; garde de source iOS et Android ; accusés identiques vus par l'autre ; destruction, coffre neuf, puis `PUT` et `DELETE` sur l'ancien marqueur : réponse du non-membre, ligne inchangée ; reprise : refus après réinitialisation par chacun des chemins, annulation, échéance ; plantage entre requête et purge ; message en attente non perdu ; fouille du disque après purge | 1, 2 |
 | **5** | **Déposer sans code**, #25158, puis E2EE déplacée. Audit, puis audit tiers | nouveaux `KernelDeposit.*`, route de dépôt | vecteurs RFC 9180 ; clé remplacée refusée ; dépôt sans lecture ni suppression ; quota | 0 |
-| **6** | **Médias aussitôt rangés**, #26058 | `ReceivedMediaAutoSaver.swift`, `PushedMediaAutoSaveQueue.swift`, dossiers du Kernel | une seule copie avec deux appareils ; dépôt `PENDING` d'un autre appareil jamais touché ; éphémère et vue unique jamais copiés ; rien sur le disque ; reçu verrouillé | 0, 4 ; se ferme avec 5 |
+| **6** | **Médias aussitôt rangés**, #26058 | `ReceivedMediaAutoSaver.swift`, `PushedMediaAutoSaveQueue.swift`, dossiers du Kernel | une seule copie avec deux appareils ; dépôt `PENDING` d'un autre appareil jamais touché ; média supprimé du Kernel jamais redéposé ; éphémère et vue unique jamais copiés ; rien sur le disque ; reçu verrouillé | 0, 4 ; se ferme avec 5 |
 | **7** | **La présentation dit tout**, #26060 | `KernelIntro*.swift`, `kernel.d/` Android, sept langues | chaque promesse liée à la présence de sa fonction | après chaque lot |
 
 Ordre : **1 → 2 → 3 en parallèle de 0 → 4 → 5 → 6**, et 7 au fil de l'eau.
