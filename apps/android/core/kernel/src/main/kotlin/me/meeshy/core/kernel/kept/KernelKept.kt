@@ -16,6 +16,9 @@ import me.meeshy.sdk.model.sticker.ref.StickerRef
 public sealed interface KernelKeptReading {
     public data class Message(val plainSize: Long, val message: KernelKeptMessage) : KernelKeptReading
 
+    /** Une publication ou une communauté : un lien, jamais une copie. */
+    public data class Link(val link: KernelKeptLink) : KernelKeptReading
+
     /** Écrit par une version plus récente : « mets Meeshy à jour ». */
     public data object Newer : KernelKeptReading
 
@@ -35,10 +38,13 @@ public object KernelKept {
     internal const val NAME = "kept"
     internal const val MIME_TYPE = "application/vnd.meeshy.kept"
     internal const val KIND_MESSAGE = "message"
+    internal const val KIND_POST = "post"
+    internal const val KIND_COMMUNITY = "community"
+    private val KINDS = setOf(KIND_MESSAGE, KIND_POST, KIND_COMMUNITY)
 
     private const val TEXT_ONLY_CONTENT_BYTES = 4_096L
     private const val SMALLEST_PIECES_BYTES = 65_536L
-    private const val SMALLEST_MANIFEST_BYTES = 4_096L
+    private const val SMALLEST_MANIFEST_BYTES = 8_192L
 
     /** 4 Kio sans pièce, sinon le plus petit 2^n × (4, 5, 6 ou 7) / 4 dès 64 Kio ; `null` au-delà du plafond. */
     public fun paddedContentSize(contentBytes: Long): Long? {
@@ -66,20 +72,21 @@ public object KernelKept {
         val version = kept.long("v")
         val kind = kept.string("kind")
         require(version >= 1)
-        if (version > VERSION || kind != KIND_MESSAGE) KernelKeptReading.Newer else message(root, kept, partCount)
+        if (version > VERSION || kind !in KINDS) KernelKeptReading.Newer else element(root, kept, kind, partCount)
     } catch (_: SerializationException) {
         KernelKeptReading.Unreadable
     } catch (_: IllegalArgumentException) {
         KernelKeptReading.Unreadable
     }
 
-    private fun message(root: JsonObject, kept: JsonObject, partCount: Int): KernelKeptReading {
+    private fun element(root: JsonObject, kept: JsonObject, kind: String, partCount: Int): KernelKeptReading {
         root.string("name")
         root.string("mimeType")
         root.double("addedAt")
         val plainSize = root.long("plainSize")
         require(plainSize in 1..KernelCrypto.MAX_PLAIN_SIZE)
         require(partCount == KernelCrypto.partCount(plainSize))
+        if (kind != KIND_MESSAGE) return KernelKeptReading.Link(KernelKeptBodyReader.link(kept.child("body"), kind))
         val body = KernelKeptBodyReader.body(kept.child("body"))
         require(piecesHold(body.pieces, plainSize))
         return KernelKeptReading.Message(plainSize, body)
@@ -115,6 +122,13 @@ private object KernelKeptBodyReader {
         forward = json.childOrNull("forward")?.let { KernelKeptForward(it.stringOrNull("author")) },
         ref = origin(json.child("ref")),
     )
+
+    fun link(json: JsonObject, kind: String): KernelKeptLink {
+        val ref = json.child("ref")
+        fun identifier(key: String) = ref.string(key).also { require(it.isNotEmpty()) }
+        val target = if (kind == KernelKept.KIND_POST) KernelKeptLink.Post(identifier("postId"), identifier("type")) else KernelKeptLink.Community(identifier("communityId"))
+        return KernelKeptLink(target, instant(json.string("keptAt")))
+    }
 
     private fun author(json: JsonObject) = KernelKeptAuthor(
         displayName = json.string("displayName"), userId = json.stringOrNull("userId"), username = json.stringOrNull("username"),

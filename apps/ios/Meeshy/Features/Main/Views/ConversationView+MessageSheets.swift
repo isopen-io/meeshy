@@ -49,8 +49,14 @@ struct ConversationMessageSheets: ViewModifier {
 
     @EnvironmentObject private var statusViewModel: StatusViewModel
 
+    private func showThread(of message: Message) {
+        overlayState.replyThreadParentId = message.id
+        overlayState.showReplyThread = true
+    }
+
     func body(content: Content) -> some View {
         content
+            .task { await KernelKeptAvailability.shared.learnIfUnknown(isRegistered: authority.viewer.isRegistered) }
             .sheet(item: $overlayState.detailSheetMessage) { msg in
                 // #11214 — la fabrique unique : les verdicts de la loi partagée, jamais une règle locale.
                 let ctx = MessageMenuContext.make(message: msg, viewModel: viewModel, authority: authority)
@@ -69,10 +75,7 @@ struct ConversationMessageSheets: ViewModifier {
                     // sur #21305), où vit « Partager ». La sélection multiple reste à
                     // « Sélectionner » et au glissé (#4021).
                     onForward: { actions.forward([msg]) },
-                    onThread: {
-                        overlayState.replyThreadParentId = msg.id
-                        overlayState.showReplyThread = true
-                    },
+                    onThread: { showThread(of: msg) },
                     onSaveMedia: { if MessageExitTransport.save(msg, through: mediaSaveCoordinator) { HapticFeedback.light() } },
                     onDeleteMedia: { actions.deleteMedia(msg) },
                     onPin: { Task { await viewModel.togglePin(messageId: msg.id) } },
@@ -82,6 +85,7 @@ struct ConversationMessageSheets: ViewModifier {
                     onToggleStickerFavorite: { if MessageStickerFavorite.toggle(of: msg) { HapticFeedback.light() } },
                     onDeleteMessage: { actions.requestDelete(msg.id) },
                     onEdit: { actions.beginEdit(msg) },
+                    onKeepInKernel: { MessageExitTransport.keepInKernel(msg, in: viewModel, through: mediaSaveCoordinator) },
                     onCopy: { MessageExitTransport.copyFromMenu(msg, in: viewModel) { HapticFeedback.success() } },
                     onImagine: { actions.export(msg, false) },
                     onReact: { emoji in viewModel.toggleReaction(messageId: msg.id, emoji: emoji) },

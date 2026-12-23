@@ -2261,22 +2261,40 @@ jobs:
             zone: toujours
             timeoutMinutes: 20
             testTimeoutMinutes: 15
-          # #22975 — la suite web tournait à 11 min 56 s, 13 min 58 s et
-          # 14 min 35 s sur trois runs de `dev` du même jour, contre un budget
-          # d'étape de 15 : la marge était celle du runner, et un runner lent
-          # rendait « has timed out after 15 minutes » sans qu'aucun témoin
-          # tombe (deux fois sur trois sur la PR #22959, même arbre). Relevé à
-          # 20/25 : c'est le filet, le remède (tranches ou accélération) reste
-          # dans l'issue.
-          # RELEVÉ À 30/35 le 2026-12-23 : 45 115 témoins verts, l'étape à
-          # 19-20 min sur `dev`, coupée à 20 min sans qu'aucun témoin tombe
-          # (run 51376223892). Même filet, même remède restant.
-          - name: web
+          # #22975 — le web en TROIS tranches (`bun test --shard`). En un bloc,
+          # l'étape prenait 890 à 1 171 s sur les onze runs verts de `dev` du
+          # 23 décembre, et le run 51376223892 a passé son budget de
+          # 1 200 s sans un seul test en échec : le rouge ne nommait que la
+          # durée. Trois et non deux : la moitié de la suite resterait au
+          # voisinage de dix minutes sur un runner lent, donc au-dessus de la
+          # moitié du budget. `drapeau` garde UN seul drapeau de couverture,
+          # « web », sous lequel Codecov additionne les tranches.
+          # Changer leur nombre se fait sur TOUTES les entrées à la fois : une
+          # tranche absente ne rougit rien, ses fichiers ne tournent plus.
+          - name: web · tranche 1/3
             path: apps/web
             filter: '@meeshy/web'
             zone: tests_web
-            timeoutMinutes: 35
-            testTimeoutMinutes: 30
+            shard: 1/3
+            drapeau: web
+            timeoutMinutes: 25
+            testTimeoutMinutes: 20
+          - name: web · tranche 2/3
+            path: apps/web
+            filter: '@meeshy/web'
+            zone: tests_web
+            shard: 2/3
+            drapeau: web
+            timeoutMinutes: 25
+            testTimeoutMinutes: 20
+          - name: web · tranche 3/3
+            path: apps/web
+            filter: '@meeshy/web'
+            zone: tests_web
+            shard: 3/3
+            drapeau: web
+            timeoutMinutes: 25
+            testTimeoutMinutes: 20
 
     steps:
       - name: Checkout
@@ -2362,11 +2380,13 @@ jobs:
         if: ${{ env.PACKAGE_MANAGER == 'bun' && (matrix.package.zone == 'toujours' || needs.changes.outputs[matrix.package.zone] == 'true') }}
         timeout-minutes: ${{ matrix.package.testTimeoutMinutes }}
         run: |
-          # Le web lance sa suite depuis son répertoire (`bun test`, happy-dom).
-          if [ "${{ matrix.package.name }}" = "web" ]; then
+          # Le web lance sa suite depuis son répertoire (`bun test`, happy-dom) ;
+          # il se reconnaît à son chemin, son nom portant la tranche. Les options
+          # de couverture de la branche suivante sont celles de Jest.
+          if [ "${{ matrix.package.path }}" = "apps/web" ]; then
             cd ${{ matrix.package.path }}
             echo "Running web tests with bun test..."
-            bun run test:coverage
+            bun run test:coverage --shard=${{ matrix.package.shard }}
           elif [ -n "${{ matrix.package.shard }}" ]; then
             cd ${{ matrix.package.path }}
             bun run test:coverage --shard=${{ matrix.package.shard }} --coverageThreshold='{}' --coverageReporters=json --coverageReporters=text-summary
@@ -2378,7 +2398,10 @@ jobs:
         if: ${{ env.PACKAGE_MANAGER == 'pnpm' && (matrix.package.zone == 'toujours' || needs.changes.outputs[matrix.package.zone] == 'true') }}
         timeout-minutes: ${{ matrix.package.testTimeoutMinutes }}
         run: |
-          if [ -n "${{ matrix.package.shard }}" ]; then
+          if [ "${{ matrix.package.path }}" = "apps/web" ]; then
+            cd ${{ matrix.package.path }}
+            pnpm run test:coverage --shard=${{ matrix.package.shard }}
+          elif [ -n "${{ matrix.package.shard }}" ]; then
             cd ${{ matrix.package.path }}
             pnpm run test:coverage --shard=${{ matrix.package.shard }} --coverageThreshold='{}' --coverageReporters=json --coverageReporters=text-summary
           else
@@ -2400,7 +2423,7 @@ jobs:
         continue-on-error: true
         with:
           file: ./${{ matrix.package.path }}/coverage/lcov.info
-          flags: ${{ matrix.package.name }}
+          flags: ${{ matrix.package.drapeau || matrix.package.name }}
           name: ${{ matrix.package.name }}-coverage
 
   # #12556 — LA COUVERTURE DE LA PASSERELLE, FUSIONNÉE PUIS JUGÉE UNE FOIS.

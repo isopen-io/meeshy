@@ -194,6 +194,7 @@ private fun ChatComposerDock(host: ChatHostContext) {
                 }
             },
             foldable = true,
+            panelLink = host.chrome.composerPanel,
             pendingAttachmentCount = pending.items.size,
             pendingPreparing = pending.hasPreparing,
             clipboardContent = state.clipboardContent,

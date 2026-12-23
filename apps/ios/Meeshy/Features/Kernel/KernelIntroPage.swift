@@ -85,15 +85,18 @@ enum KernelIntroCopy {
         switch page {
         case .purpose: KernelSetupCopy.welcomeTitle
         case .adding: String(localized: "kernel.intro.adding.title", defaultValue: "Ranges-y ce que tu veux garder")
-        case .privacy: String(localized: "kernel.intro.privacy.title", defaultValue: "Toi seul peux le lire")
+        case .privacy: String(localized: "kernel.intro.privacy.title", defaultValue: "Ton code reste à toi")
         case .defense: String(localized: "kernel.intro.defense.title", defaultValue: "Il se détruit si on le force")
         }
     }
 
-    static func body(_ page: KernelIntroPage, alertsByMail: Bool) -> String {
+    static func body(_ page: KernelIntroPage, alertsByMail: Bool,
+                     keepsMessages: Bool = KernelKeptAvailability.shared.verdict() == .served) -> String {
         let attempts = KernelAttemptPolicy.destroyAt
         switch page {
         case .purpose: return KernelSetupCopy.welcomeBody
+        case .adding where keepsMessages:
+            return String(localized: "kernel.intro.adding.body.messages", defaultValue: "Appui long sur un message, un média ou un fichier, puis « \(MessageActionVerb.keepInKernel.label) ».")
         case .adding:
             return String(localized: "kernel.intro.adding.body", defaultValue: "Appui long sur une photo, une vidéo, un son ou un fichier, puis « \(MessageActionVerb.keepInKernel.label) ».")
         case .privacy:

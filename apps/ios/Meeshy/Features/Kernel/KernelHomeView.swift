@@ -27,8 +27,8 @@ struct KernelHomeView: View {
     }
 
     var body: some View {
-        VStack(spacing: MeeshySpacing.sm) {
-            KernelHomeChipsBar(selected: shown, onShow: show, onSettings: { settings = true })
+        VStack(spacing: MeeshySpacing.md) {
+            KernelHomeChipsBar(selected: current, onShow: show, onSettings: { settings = true }, servesMessages: showsMessages)
                 .padding(.top, MeeshySpacing.sm)
             content.frame(maxHeight: .infinity)
             bottomBar
@@ -41,6 +41,10 @@ struct KernelHomeView: View {
         .task(id: decodeKey) { await model.decodeEverything() }
     }
 
+    /// Un message gardé ne s'envoie pas comme une pièce : la puce manque quand on choisit.
+    private var showsMessages: Bool { model.servesMessages && deliver == nil }
+    private var current: KernelHomeChip { shown == .messages && !showsMessages ? .home : shown }
+
     /// Ce qui demande de relire : un compte servi, un dossier qui devient lisible ou change de code.
     private var decodeKey: String {
         KernelCategory.allCases
@@ -49,7 +53,9 @@ struct KernelHomeView: View {
     }
 
     @ViewBuilder private var content: some View {
-        if let folder = shown.folder {
+        if current == .messages {
+            KernelKeptList(model: model)
+        } else if let folder = current.folder {
             KernelCategoryView(model: model, category: folder, selection: selection,
                                onTouch: touch, onHold: hold, onBack: { show(.home) })
                 .id(folder)

@@ -17,7 +17,7 @@ import type { ContentPage } from './type';
 export const PAGE_TERMS: ContentPage = {
   title: "Conditions d'utilisation",
   hero: 'Bienvenue sur Meeshy. En utilisant notre service, vous acceptez les conditions suivantes :',
-  mention: 'Dernière mise à jour : 20 décembre 2026',
+  mention: 'Dernière mise à jour : 23 décembre 2026',
   description: 'Bienvenue sur Meeshy. En utilisant notre service, vous acceptez les conditions suivantes :',
   mee: { sticker: 'meo-ok', caption: 'Meo a tout lu. L’essentiel tient en quelques règles claires, juste en dessous.' },
   sections: [
@@ -165,6 +165,20 @@ export const PAGE_TERMS: ContentPage = {
             "Si vous masquez votre position, elle est coupée pour tout le monde. Une personne de votre cercle de Sang ne continue de la recevoir que si vous avez accepté, pour elle, tout ce que le Sang ouvre.",
             "Si vous ne voulez pas de ce partage avec une personne, ne rejoignez pas de cercle de Sang avec elle, ou faites-la redescendre de cercle, de Sang à Proche par exemple : vos réglages s'appliquent de nouveau à elle. La bloquer ferme tout.",
             "Personne ne doit vous obliger à entrer dans un cercle de Sang ni à y rester. Si quelqu'un vous y pousse, ou se sert de ce partage pour vous surveiller, faites-le redescendre de cercle et signalez-le. Le Sang n'est pas un lien de parenté : Meeshy ne vérifie ni l'identité des personnes ni le lien entre elles.",
+          ],
+        },
+      ],
+    },
+    {
+      title: 'My Kernel',
+      blocks: [
+        {
+          kind: 'paragraphes',
+          body: [
+            "My Kernel est votre coffre privé. Ce que vous y ajoutez est chiffré sur votre appareil avant l'envoi. Ajouter un élément y dépose une copie : l'original reste où il était, avec la protection qu'il avait. Si Meeshy pouvait déjà lire l'original, il le peut toujours.",
+            "Meeshy ne reçoit pas votre code et ne peut pas vous le rendre. Si vous l'oubliez, vous ne pourrez plus récupérer le contenu du Kernel. Meeshy voit tout de même que vous avez un Kernel, le nombre d'éléments, leur taille, leur date d'ajout et le dossier où ils sont rangés. Il enregistre aussi les ouvertures et les codes faux, avec l'appareil, l'adresse IP et le lieu approximatif qu'elle indique.",
+            "Vous pouvez y garder un média ou, selon votre version de l'application, un message envoyé par quelqu'un d'autre. Cette copie reste dans votre Kernel même si l'original est supprimé ensuite.",
+            "Effacer tout le Kernel demande le mot de passe de votre compte et est définitif. Des codes faux répétés mettent le Kernel en pause. Au dixième d'affilée, il est effacé définitivement, sans demander ce mot de passe. Une ouverture interrompue ne compte pas comme un code faux ; des interruptions répétées peuvent imposer une pause.",
           ],
         },
       ],

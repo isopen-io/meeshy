@@ -3,4 +3,7 @@
     <string name="composer_panel_handle_label">Asa del panel de adjuntos</string>
     <string name="composer_panel_handle_open_library">Abrir toda la fototeca</string>
     <string name="composer_panel_handle_close">Cerrar adjuntos</string>
+    <string name="composer_panel_handle_grow">Ampliar %1$s</string>
+    <string name="composer_panel_handle_shrink">Reducir %1$s</string>
+    <string name="composer_panel_size_whole">Pantalla completa</string>
 </resources>

@@ -246,7 +246,7 @@ final class ComposerAttachmentLadderTests: XCTestCase {
     func test_tabs_carryNoFilesTabBesideMeeshy() {
         XCTAssertFalse(ComposerDrawerTab.allCases.map(\.rawValue).contains("files"))
         XCTAssertEqual(ComposerDrawerTab.kernel.label,
-                       String(localized: "composer.drawer.tab.myKernel", defaultValue: "My Kernel", bundle: .main))
+                       String(localized: "composer.drawer.tab.myKernel", defaultValue: "Kernel", bundle: .main))
         XCTAssertEqual(ComposerDrawerTab.meeshy.label,
                        String(localized: "about.app_name", defaultValue: "Meeshy", bundle: .main))
     }

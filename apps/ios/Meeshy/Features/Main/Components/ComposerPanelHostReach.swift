@@ -17,16 +17,11 @@ nonisolated enum ComposerPanelHostReach {
     /// hauteur, puis la course qui reste jusqu'au haut de la fenêtre, 1 pour 1. Sans galerie
     /// entière, la zone s'arrête sous l'en-tête et il ne cède jamais.
     static func headerYield(height: CGFloat, in detents: ComposerPanelDetents) -> CGFloat {
-        guard detents.offered.contains(.gallery) else { return 0 }
+        guard detents.offered.contains(.whole) else { return 0 }
         let large = detents.height(.large)
-        let span = detents.reach(from: .large) - large
+        let span = detents.barReachesTop - large
         guard span > 0 else { return height > large ? 1 : 0 }
         return min(max((height - large) / span, 0), 1)
-    }
-
-    /// Posé sur une détente : seule toute la galerie efface l'en-tête.
-    static func headerYield(settled detent: ComposerPanelDetent) -> CGFloat {
-        detent == .gallery ? 1 : 0
     }
 }
 

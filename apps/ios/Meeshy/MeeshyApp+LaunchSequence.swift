@@ -251,8 +251,10 @@ extension MeeshyApp {
     /// Le dernier écran se pose SOUS le splash (#26156). Voile déjà tombé — au plafond —, l'utilisateur a la main :
     /// on ne le déplace plus. Un lien ou une notification qui a ouvert l'app l'emporte.
     private func offerLastScreen() async {
-        guard !VitrineLaunch.isActive,
-              deepLinkRouter.pendingDeepLink == nil,
+        #if DEBUG
+        guard !VitrineLaunch.isActive else { return }
+        #endif
+        guard deepLinkRouter.pendingDeepLink == nil,
               PushNotificationManager.shared.pendingNotificationPayload == nil else { return }
         let known = await CacheCoordinator.shared.conversations.loadIgnoringExpiry(for: "list")?.items ?? []
         guard launchSplash.phase == .covering else { return }

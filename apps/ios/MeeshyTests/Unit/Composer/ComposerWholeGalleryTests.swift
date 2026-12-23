@@ -3,6 +3,7 @@ import Combine
 @testable import Meeshy
 
 /// **Toute la galerie (G3, G4, #24358)** — les hauteurs vivent dans `ComposerPanelDetentsTests`.
+@MainActor
 final class ComposerWholeGalleryTests: XCTestCase {
 
     private func offer(recents: Bool, library: Bool = true) -> ComposerAttachmentOffer {
@@ -15,22 +16,37 @@ final class ComposerWholeGalleryTests: XCTestCase {
         XCTAssertFalse(ComposerWholeGallery.isOffered(offer(recents: false)), "une porte vers la photothèque n'est pas une grille")
     }
 
-    func test_tabs_wholeGallery_showsTheGalleryAlone_soNoTabRow() {
-        XCTAssertEqual(ComposerWholeGallery.tabs([.gallery, .stickers, .emoji], whole: true), [.gallery])
+    /// #26142 : tirer la poignée jusqu'en haut agrandit l'onglet qu'on regarde, jamais un autre.
+    func test_grownTab_isTheOneOnScreen_forEveryTab() {
+        for tab in [ComposerDrawerTab.gallery, .meeshy, .stickers, .poll, .location, .contact, .kernel] {
+            XCTAssertEqual(grown(tab).title, tab.label)
+        }
+        XCTAssertEqual(grown(nil).title, ComposerDrawerTab.gallery.label, "sans choix, l'onglet d'ouverture")
     }
 
-    func test_tabs_underTheField_keepsEveryServedTab() {
-        XCTAssertEqual(ComposerWholeGallery.tabs([.gallery, .stickers], whole: false), [.gallery, .stickers])
+    /// #26142 : la Galerie devient la photothèque d'Apple, et elle seule ; sans hôte qui la serve, la grille grandit.
+    func test_grownTab_becomesTheAppleLibrary_onlyFromTheGallery() {
+        XCTAssertTrue(grown(.gallery).becomesLibrary)
+        XCTAssertTrue(grown(nil).becomesLibrary)
+        for tab in [ComposerDrawerTab.meeshy, .stickers, .poll, .location, .contact, .kernel] {
+            XCTAssertFalse(grown(tab).becomesLibrary, "\(tab)")
+        }
+        XCTAssertFalse(grown(.gallery, library: false).becomesLibrary, "sans photothèque câblée")
+        XCTAssertFalse(grown(.gallery, served: false).becomesLibrary, "un hôte qui ne reçoit pas le choix")
     }
 
-    func test_tabs_withoutGallery_neverEmpties() {
-        XCTAssertEqual(ComposerWholeGallery.tabs([.stickers], whole: true), [.stickers])
+    private func grown(_ tab: ComposerDrawerTab?, library: Bool = true, served: Bool = true) -> ComposerGrownTab {
+        .of(chosen: tab, seed: .profileQuick, offer: offer(recents: true, library: library), servesLibrary: served)
     }
 
-    func test_hidesBar_onlyWhileTheGalleryFillsTheWindow() {
-        XCTAssertTrue(ComposerWholeGallery.hidesBar(panelOpen: true, detent: .gallery))
-        XCTAssertFalse(ComposerWholeGallery.hidesBar(panelOpen: true, detent: .large))
-        XCTAssertFalse(ComposerWholeGallery.hidesBar(panelOpen: false, detent: .gallery))
+    func test_handle_speaksTheGrownTab_notTheGallery() {
+        XCTAssertEqual(ComposerPanelGrabHandle.spokenDetent(.whole, tabTitle: ComposerDrawerTab.kernel.label), ComposerDrawerTab.kernel.label)
+    }
+
+    func test_filters_whole_onlyTheGalleryLosesItsOwn() {
+        let served: [ComposerDrawerTab: Int] = [.gallery: 1, .meeshy: 2, .stickers: 3]
+        XCTAssertEqual(ComposerWholeGallery.filters(served, whole: true), [.meeshy: 2, .stickers: 3])
+        XCTAssertEqual(ComposerWholeGallery.filters(served, whole: false), served)
     }
 
     // MARK: - La conversation déclare son en-tête à la barre (#24592)

@@ -408,6 +408,7 @@ extension OutboxDispatcher {
             forwardedAttachmentIds: item.forwardedAttachmentIds
         )
         request.origin = item.origin
+        request.bringLink = item.bringLink
         return request
     }
 
@@ -436,6 +437,7 @@ extension OutboxDispatcher {
             sticker: item.sticker
         )
         request.origin = item.origin
+        request.bringLink = item.bringLink
         return request
     }
 
@@ -456,7 +458,8 @@ extension OutboxDispatcher {
             clientMessageId: item.clientMessageId,
             location: item.location,
             sticker: item.sticker,
-            origin: item.origin
+            origin: item.origin,
+            bringLink: item.bringLink
         )
         guard let ack else {
             throw NSError(

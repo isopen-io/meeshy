@@ -1,16 +1,17 @@
 package me.meeshy.app.kernel
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -19,18 +20,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.core.kernel.keep.KernelKeepStage
@@ -41,24 +43,20 @@ import me.meeshy.core.kernel.vault.KernelVault
 import me.meeshy.feature.kernel.R
 import me.meeshy.ui.component.chrome.MeeshyBackground
 import me.meeshy.ui.icons.MeeshyIcons
-import me.meeshy.ui.theme.MeeshyPalette
-import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
-private val HEADER_TILE = 56.dp
-
 /**
  * G6 — la feuille « Ajouter au Kernel » (#24445, miroir de `KernelKeepSheet` d'iOS) : chaque média se range selon son
- * type, sans question (décision 17 du panneau) ; le parcours du coffre si le Kernel est fermé ([KernelVaultFlow], le
+ * type, sans question (décision 17 du panneau), et la liste de ce qu'on ajoute se lit sous le code (#26100) ; le parcours du coffre si le Kernel est fermé ([KernelVaultFlow], le
  * même que My Kernel), le pavé de la catégorie si elle a son propre code (N9). Le code validé, la feuille se FERME et la
  * garde continue en arrière-plan ([KernelBackgroundKeep]) : aucun bouton à attendre, un toast vert dit où c'est rangé.
  * La fermer avant, c'est SORTIR du Kernel.
  */
 @Composable
-fun KernelKeepSheet(onClose: () -> Unit, viewModel: KernelKeepViewModel = hiltViewModel()) {
+fun KernelKeepSheet(onClose: () -> Unit, onCreatePassword: () -> Unit, viewModel: KernelKeepViewModel = hiltViewModel()) {
     KernelSecureWindow()
-    val items = viewModel.items
+    val items by viewModel.items.collectAsStateWithLifecycle()
     if (items.isEmpty()) {
         LaunchedEffect(Unit) { onClose() }
         return
@@ -66,51 +64,87 @@ fun KernelKeepSheet(onClose: () -> Unit, viewModel: KernelKeepViewModel = hiltVi
     var closed by remember { mutableStateOf(false) }
     DisposableEffect(viewModel) { onDispose { if (!closed) viewModel.screenLeft() } }
     val close = {
-        closed = true
-        viewModel.leave()
-        onClose()
+        if (!closed) {
+            closed = true
+            viewModel.leave()
+            onClose()
+        }
     }
+    var previewed by remember { mutableStateOf<KernelIncoming?>(null) }
+    val focus = LocalFocusManager.current
     val host by viewModel.host.collectAsStateWithLifecycle()
     MeeshyBackground {
-        Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+        Column(modifier = Modifier.fillMaxSize().statusBarsPadding().hiddenBehind(previewed != null)) {
             KernelKeepTopBar(onClose = close)
-            KernelKeepHeader(items)
-            Box(modifier = Modifier.weight(1f)) {
+            KernelKeepLayout(
+                items = items,
+                onPreview = {
+                    focus.clearFocus()
+                    previewed = it
+                },
+                onRemove = { if (viewModel.remove(it)) close() },
+            ) {
                 when (val current = host) {
                     KernelHost.Probing -> KernelLoading(stringResource(R.string.kernel_loading))
                     KernelHost.Unavailable -> KernelMessage(stringResource(R.string.kernel_unavailable))
-                    is KernelHost.Ready -> KernelKeepContent(current.vault, viewModel, onKept = { closed = true; onClose() }, leave = close)
+                    is KernelHost.Ready -> KernelKeepContent(
+                        current.vault,
+                        items,
+                        viewModel,
+                        onKept = { closed = true; onClose() },
+                        createPassword = onCreatePassword,
+                        leave = close,
+                    )
                 }
             }
+        }
+        previewed?.let { item ->
+            KernelViewer(item.clientItemId, item.name, item.mimeType, read = { item.readPlain() }, onClose = { previewed = null })
+        }
+    }
+}
+
+/** Sous l'aperçu, la feuille reste composée — le code tapé y attend — mais un lecteur d'écran ne la parcourt plus. */
+private fun Modifier.hiddenBehind(preview: Boolean): Modifier = if (preview) clearAndSetSemantics {} else this
+
+/** Le code d'abord, à la hauteur qu'il lui faut ; la liste juste dessous, avec le reste et jamais moins que [keepListFloor]. */
+@Composable
+private fun KernelKeepLayout(items: List<KernelIncoming>, onPreview: (KernelIncoming) -> Unit, onRemove: (KernelIncoming) -> Unit, code: @Composable () -> Unit) {
+    val floor = keepListFloor(items.size)
+    BoxWithConstraints(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
+        val codeHeight = maxOf(maxHeight - floor, maxHeight / 2)
+        Column {
+            Box(modifier = Modifier.heightIn(max = codeHeight)) { code() }
+            KernelKeepList(items, onPreview, onRemove, modifier = Modifier.weight(1f))
         }
     }
 }
 
 @Composable
-private fun KernelKeepContent(vault: KernelVault, viewModel: KernelKeepViewModel, onKept: () -> Unit, leave: () -> Unit) {
+private fun KernelKeepContent(vault: KernelVault, items: List<KernelIncoming>, viewModel: KernelKeepViewModel, onKept: () -> Unit, createPassword: () -> Unit, leave: () -> Unit) {
     val state by vault.state.collectAsStateWithLifecycle()
     var settingUp by rememberSaveable { mutableStateOf(false) }
-    val stage = KernelKeepStage.resolve(state.phase == KernelPhase.Open, settingUp, viewModel.pending) { it in state.openedCategories }
+    val stage = KernelKeepStage.resolve(state.phase == KernelPhase.Open, settingUp, items.map { it.category }) { it in state.openedCategories }
     LaunchedEffect(stage) {
         if (!KernelKeepStage.handsOff(stage, viewModel.isHandedOff)) return@LaunchedEffect
-        viewModel.handOff()
-        onKept()
+        if (viewModel.handOff()) onKept()
     }
     val flow = remember(viewModel) {
         KernelFlowActions(
             create = viewModel::create,
             unlock = { code -> viewModel.unlock(code, null) },
             destroy = viewModel::destroy,
+            createPassword = createPassword,
             pauseElapsed = viewModel::pauseElapsed,
             retry = viewModel::retry,
             leave = leave,
         )
     }
     when (stage) {
-        KernelKeepStage.Vault -> KernelVaultFlow(vault, state, settingUp, onSettingUp = { settingUp = it }, actions = flow) {
+        KernelKeepStage.Vault -> KernelVaultFlow(vault, state, settingUp, onSettingUp = { settingUp = it }, actions = flow, padModifier = Modifier.fillMaxWidth()) {
             KernelLoading(stringResource(R.string.kernel_loading))
         }
-        is KernelKeepStage.CategoryCode -> KernelUnlockGate(
+        is KernelKeepStage.CategoryCode -> key(stage.category) { KernelUnlockGate(
             info = state.status?.let(KernelPhases::lockInfo) ?: NO_FAILURE,
             statusReads = state.statusReads,
             isWorking = state.isWorking,
@@ -119,7 +153,8 @@ private fun KernelKeepContent(vault: KernelVault, viewModel: KernelKeepViewModel
             onUnlock = { code -> viewModel.unlock(code, stage.category) },
             onCancel = leave,
             category = stage.category,
-        )
+            padModifier = Modifier.fillMaxWidth(),
+        ) }
         KernelKeepStage.Keep -> KernelLoading(stringResource(R.string.kernel_loading))
     }
 }
@@ -141,40 +176,5 @@ private fun KernelKeepTopBar(onClose: () -> Unit) {
         IconButton(onClick = onClose) {
             Icon(MeeshyIcons.Close, contentDescription = stringResource(R.string.kernel_close), tint = MeeshyTheme.tokens.textPrimary)
         }
-    }
-}
-
-/** Ce qu'on garde — le nom d'un média, ou leur nombre — et où il se range : la catégorie se déduit, on ne la demande pas. */
-@Composable
-private fun KernelKeepHeader(items: List<KernelIncoming>) {
-    val single = items.singleOrNull()
-    Column(
-        verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.sm),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(HEADER_TILE)
-                    .background(MeeshyTheme.tokens.surfaceFill, RoundedCornerShape(MeeshyRadius.md)),
-            ) {
-                Icon(categoryIcon(items.first().category), contentDescription = null, tint = MeeshyPalette.Indigo400)
-            }
-            Text(
-                text = single?.name ?: stringResource(R.string.kernel_keep_mediaCount, items.size),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                color = MeeshyTheme.tokens.textPrimary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Text(
-            text = single?.let { stringResource(R.string.kernel_keep_filedIn, categoryTitle(it.category)) }
-                ?: stringResource(R.string.kernel_keep_filedByType),
-            style = MaterialTheme.typography.bodySmall,
-            color = MeeshyTheme.tokens.textSecondary,
-        )
     }
 }

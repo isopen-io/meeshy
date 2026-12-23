@@ -3,6 +3,8 @@ import Foundation
 /// Ce que dit un manifeste déchiffré : trois issues, jamais une perte muette.
 public enum KernelKeptReading: Equatable, Sendable {
     case message(KernelKeptMessage, plainSize: Int)
+    /// Une publication ou une communauté : un lien, jamais une copie.
+    case link(KernelKeptLink)
     /// Écrit par une version plus récente : « mets Meeshy à jour ».
     case newer
     /// Déchiffré, mais mal formé.
@@ -22,7 +24,7 @@ public enum KernelKept {
 
     private static let textOnlyContentBytes = 4_096
     private static let smallestPiecesBytes = 65_536
-    private static let smallestManifestBytes = 4_096
+    private static let smallestManifestBytes = 8_192
 
     /// 4 Kio sans pièce, sinon le plus petit 2^n × (4, 5, 6 ou 7) / 4 dès 64 Kio ; `nil` au-delà du plafond.
     public static func paddedContentSize(_ contentBytes: Int) -> Int? {
@@ -53,12 +55,14 @@ public enum KernelKept {
             let version = try kept.int("v")
             let kind = try kept.string("kind")
             guard version >= 1 else { return .unreadable }
-            guard version <= Self.version, kind == kindMessage else { return .newer }
+            guard version <= Self.version, [kindMessage, KernelKeptLink.kindPost, KernelKeptLink.kindCommunity].contains(kind) else { return .newer }
             _ = try (root.string("name"), root.string("mimeType"), root.double("addedAt"))
             let plainSize = try root.int("plainSize")
             guard (1...KernelCrypto.maxPlainSize).contains(plainSize),
                   partCount == KernelCrypto.partCount(plainSize: plainSize) else { return .unreadable }
-            let message = try KernelKeptMessage(reading: try kept.child("body"))
+            let body = try kept.child("body")
+            if let link = try KernelKeptLink(reading: body, kind: kind) { return .link(link) }
+            let message = try KernelKeptMessage(reading: body)
             return piecesHold(message.pieces, in: plainSize) ? .message(message, plainSize: plainSize) : .unreadable
         } catch {
             return .unreadable

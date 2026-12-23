@@ -1,37 +1,56 @@
 import SwiftUI
 
-/// **Toute la galerie (G3, G4, #24358).** Au plus haut, continuer de glisser la
-/// poignée fait paraître toute la galerie, de façon continue et discrète : ni
-/// onglets, ni puces, ni barre — la poignée et « Galerie ». Redescendre ramène
-/// le panneau sous le champ, sur la Galerie.
+/// **L'onglet ouvert en entier (G3, G4, #24358, #26142).** Au plus haut, continuer de glisser la poignée fait
+/// grandir l'onglet COURANT, de façon continue : ni rangée d'onglets, ni barre — la poignée et le nom de l'onglet.
+/// La poignée ne change JAMAIS d'onglet : le Kernel reste le Kernel, à la montée comme à la descente.
 nonisolated enum ComposerWholeGallery {
     /// La barre ne l'offre que si elle sert la grille des médias sur la Galerie.
     static func isOffered(_ offer: ComposerAttachmentOffer) -> Bool {
         offer.recentMediaStrip && ComposerDrawerTabs.tabs(offer: offer).contains(.gallery)
     }
 
-    /// Les onglets montrés : la Galerie seule quand elle prend toute la fenêtre.
-    static func tabs(_ served: [ComposerDrawerTab], whole: Bool) -> [ComposerDrawerTab] {
-        whole && served.contains(.gallery) ? [.gallery] : served
-    }
-
-    /// La barre se retire quand la galerie prend la fenêtre.
-    static func hidesBar(panelOpen: Bool, detent: ComposerPanelDetent) -> Bool {
-        panelOpen && detent == .gallery
+    /// Les filtres d'un panneau entier : la Galerie perd les siens (G3), les autres onglets gardent les leurs.
+    static func filters<Served>(_ served: [ComposerDrawerTab: Served], whole: Bool) -> [ComposerDrawerTab: Served] {
+        whole ? served.filter { $0.key != .gallery } : served
     }
 }
 
-/// La barre retirée, sans la démonter : sa hauteur mesurée reste celle que les
-/// détentes lisent, et elle revient dans le même ressort que le panneau.
+/// **L'onglet que la poignée agrandit** : celui qu'on regarde, sinon celui où le panneau s'est ouvert. La Galerie
+/// devient la photothèque d'Apple (`ComposerLibraryMorphLaw`, #26142) ; les autres grandissent.
+struct ComposerGrownTab {
+    let title: String
+    let becomesLibrary: Bool
+
+    static func of(chosen: ComposerDrawerTab?, seed: ComposerAddPanelSeed, offer: ComposerAttachmentOffer,
+                   servesLibrary: Bool) -> Self {
+        let tab = chosen ?? seed.openingTab(among: ComposerDrawerTabs.tabs(offer: offer))
+        return Self(title: tab?.label ?? "", becomesLibrary: tab == .gallery && offer.photoLibrary && servesLibrary)
+    }
+}
+
+/// La barre poussée hors de la fenêtre par le panneau qui monte, sans la démonter : sa hauteur mesurée reste celle que
+/// les détentes lisent. Seul ce cadre observe le doigt, la barre ne se réévalue pas.
 struct ComposerWholeGalleryChrome: ViewModifier {
-    let hidden: Bool
+    @ObservedObject private var drag: ComposerPanelDrag
+    private let stage: ComposerPanelStage
+    private let panelOpen: Bool
+    private let measured: CGFloat
+
+    init(stage: ComposerPanelStage, panelOpen: Bool, measured: CGFloat) {
+        drag = stage.drag
+        self.stage = stage
+        self.panelOpen = panelOpen
+        self.measured = measured
+    }
 
     func body(content: Content) -> some View {
+        let yield = panelOpen ? stage.detents.barYield(height: drag.track.height(from: stage.detent, in: stage.detents)) : 0
         content
-            .frame(height: hidden ? 0 : nil, alignment: .top)
-            .clipped()
-            .opacity(hidden ? 0 : 1)
-            .accessibilityHidden(hidden)
-            .allowsHitTesting(!hidden)
+            .fixedSize(horizontal: false, vertical: yield > 0)
+            .frame(height: yield > 0 ? measured * (1 - yield) : nil, alignment: .top)
+            .clipped(antialiased: false)
+            .opacity(1 - yield)
+            .accessibilityHidden(yield >= 1)
+            .allowsHitTesting(yield < 0.5)
     }
 }

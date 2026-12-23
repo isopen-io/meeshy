@@ -33,7 +33,6 @@ struct FeedbackToastRevealTests {
 
     @MainActor
     @Test("green, orange and red each say one thing (#26115)")
-    @MainActor
     func each_outcome_has_its_own_color_and_icon() {
         #expect(FeedbackToastType.success.color == MeeshyColors.success)
         #expect(FeedbackToastType.warning.color == MeeshyColors.orange500)

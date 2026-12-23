@@ -389,11 +389,12 @@ describe('tout ce que le serveur stocke a une borne', () => {
     expect((await h.unlock()).status).toBe(200);
   });
 
-  it('un message de la bonne taille mais invalide compte toujours comme un essai', async () => {
+  it('un message de la bonne taille mais invalide ne vérifie aucun code : il ne compte pas, et la place est rendue (#26124)', async () => {
     const h = await harness();
     await h.opened();
     expect((await h.call('POST', '/kernel/unlock/start', { payload: { startLoginRequest: 'A'.repeat(128) } })).status).toBe(400);
-    expect((await h.call('GET', '/kernel')).body.data.consecutiveFailures).toBe(1);
+    expect((await h.call('GET', '/kernel')).body.data).toMatchObject({ consecutiveFailures: 0, attemptInProgress: false, unlockRetryAt: null });
+    expect((await h.unlock()).status).toBe(200);
   });
 
   it.each([['court', 'invalide'], ['de la bonne taille', 'A'.repeat(256)]])('un enregistrement illisible, %s, est refusé au dépôt : il aurait détruit le coffre au fil des essais', async (_label, registrationRecord) => {

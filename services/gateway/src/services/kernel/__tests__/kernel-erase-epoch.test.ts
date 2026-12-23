@@ -76,7 +76,7 @@ function harness() {
 
   async function login(code: string) {
     const start = opaque.client.startLogin({ password: code });
-    const { loginId, loginResponse } = await service.startUnlock(USER, 'VAULT', start.startLoginRequest, null, null);
+    const { loginId, loginResponse } = await service.startUnlock(USER, 'VAULT', start.startLoginRequest, null);
     const done = opaque.client.finishLogin({ password: code, loginResponse, clientLoginState: start.clientLoginState, identifiers, keyStretching: 'memory-constrained' });
     if (!done) {
       await service.abortUnlock(USER, loginId, null);

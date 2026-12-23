@@ -51,6 +51,22 @@ class KernelServiceTest {
     }
 
     @Test
+    fun `la creation renvoie l'epoque servie, et n'en invente pas`() = runTest {
+        suspend fun bodyFor(served: String) = FakeTransport { request ->
+            if (request.path.endsWith("start")) ok("""{"success":true,"data":{"registrationResponse":"r"$served}}""")
+            else ok("""{"success":true,"data":{"sessionToken":"ks","expiresAt":"2026-12-13T10:00:00.000Z","epoch":2}}""")
+        }.let { transport ->
+            val service = KernelService(transport)
+            val started = service.setupStart("q")
+            service.setupFinish("rec", "w", emptyList(), origin = null, epoch = started.epoch)
+            Json.parseToJsonElement(transport.requests.last().json!!).jsonObject
+        }
+
+        assertThat(bodyFor(""","epoch":2""").getValue("epoch").jsonPrimitive.content).isEqualTo("2")
+        assertThat(bodyFor("").containsKey("epoch")).isFalse()
+    }
+
+    @Test
     fun `une part part en octets bruts sous son rang`() = runTest {
         val transport = FakeTransport { ok("""{"success":true,"data":{}}""") }
         KernelService(transport).uploadPart(itemId = "it", index = 3, bytes = byteArrayOf(1, 2), session = "ks")
@@ -72,6 +88,17 @@ class KernelServiceTest {
         assertThat(page.items.single().clientItemId).isEqualTo("c")
         assertThat(page.nextCursor).isEqualTo("n2")
         assertThat(transport.requests.single().query).containsExactly("category" to "IMAGE", "limit" to "60", "cursor" to "n1").inOrder()
+    }
+
+    @Test
+    fun `le journal demande les ouvertures interrompues et les distingue d'un echec`() = runTest {
+        val transport = FakeTransport {
+            ok("""{"success":true,"data":[{"kind":"KERNEL_UNLOCK_INTERRUPTED","success":false,"at":"2026-12-23T10:00:00.000Z"},{"kind":"KERNEL_UNLOCK_FAILED","success":false,"at":"2026-12-23T09:00:00.000Z"}]}""")
+        }
+        val rows = KernelService(transport).attempts(session = "ks")
+
+        assertThat(rows.map { it.isInterrupted }).containsExactly(true, false).inOrder()
+        assertThat(transport.requests.single().query).containsExactly("interrupted" to "1")
     }
 
     @Test
@@ -99,9 +126,18 @@ class KernelServiceTest {
         assertThat(refusalOf(409, """{"code":"KERNEL_VAULT_EXISTS"}""")).isEqualTo(KernelServiceError.AlreadyExists)
         assertThat(refusalOf(410, "{}")).isEqualTo(KernelServiceError.Destroyed)
         assertThat(refusalOf(423, """{"consecutiveFailures":5}""")).isEqualTo(KernelServiceError.Locked(until = null, failures = 5))
-        assertThat(refusalOf(409, """{"code":"KERNEL_ATTEMPT_IN_PROGRESS"}""")).isEqualTo(KernelServiceError.AttemptInProgress)
+        assertThat(refusalOf(409, """{"code":"KERNEL_ATTEMPT_IN_PROGRESS"}""")).isEqualTo(KernelServiceError.AttemptInProgress(interrupted = false))
+        assertThat(refusalOf(409, """{"code":"KERNEL_ATTEMPT_IN_PROGRESS","reason":"interrupted"}""")).isEqualTo(KernelServiceError.AttemptInProgress(interrupted = true))
         assertThat(refusalOf(403, """{"code":"KERNEL_SESSION_REQUIRED"}""")).isEqualTo(KernelServiceError.SessionRequired)
         assertThat(refusalOf(403, """{"code":"INVALID_PASSWORD"}""")).isEqualTo(KernelServiceError.InvalidPassword)
+        assertThat(refusalOf(400, """{"code":"PASSWORD_REQUIRED"}""")).isEqualTo(KernelServiceError.InvalidPassword)
+        assertThat(refusalOf(409, """{"code":"PASSWORD_NOT_SET"}""")).isEqualTo(KernelServiceError.PasswordNotSet)
+        val limited = """{"code":"RATE_LIMIT_EXCEEDED","retryAfter":1200}"""
+        assertThat(refusalOf(429, limited)).isEqualTo(KernelServiceError.Server(429))
+        val erasing = KernelService(FakeTransport { refusal(429, limited) })
+        assertThat(runCatching { erasing.destroy("p") }.exceptionOrNull()).isEqualTo(KernelServiceError.TooManyAttempts)
+        assertThat(runCatching { erasing.confirmDestroy("t", "p") }.exceptionOrNull()).isEqualTo(KernelServiceError.TooManyAttempts)
+        assertThat(refusalOf(503, """{"code":"KERNEL_DESTROY_UNAVAILABLE"}""")).isEqualTo(KernelServiceError.Server(503))
         assertThat(refusalOf(400, """{"code":"BAD"}""")).isEqualTo(KernelServiceError.Invalid("BAD"))
         assertThat(refusalOf(500, "pas du json")).isEqualTo(KernelServiceError.Server(500))
     }

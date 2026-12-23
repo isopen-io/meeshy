@@ -23,19 +23,24 @@ struct BringPhraseGrid: View {
 
     var body: some View {
         VStack(spacing: MeeshySpacing.sm) {
-            ForEach(rows, id: \.first?.id) { row in
-                HStack(spacing: MeeshySpacing.sm) {
-                    ForEach(row) { item in
-                        Button { onSelect(item.id) } label: { EmptyView() }
-                            .buttonStyle(BringPhraseStyle(item: item, tint: tint))
-                            .accessibilityLabel(item.spoken)
-                    }
-                }
-                .fixedSize(horizontal: false, vertical: true)
-            }
+            ForEach(rows.map { AsyncRenderRow(id: $0.first?.id, content: line($0)) }, content: asyncRenderRowContent)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
+    }
+
+    /// Le panneau mesure cette grille dans un `ViewThatFits` : ses rangées se construisent dans le `body` (#26135).
+    private func line(_ row: [BringPhraseItem]) -> some View {
+        HStack(spacing: MeeshySpacing.sm) {
+            ForEach(row.map { AsyncRenderRow(id: $0.id, content: phrase($0)) }, content: asyncRenderRowContent)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func phrase(_ item: BringPhraseItem) -> some View {
+        Button { onSelect(item.id) } label: { EmptyView() }
+            .buttonStyle(BringPhraseStyle(item: item, tint: tint))
+            .accessibilityLabel(item.spoken)
     }
 
     private var rows: [[BringPhraseItem]] {
@@ -85,22 +90,25 @@ struct BringPhraseStyle: ButtonStyle {
     }
 }
 
-/// Le panneau des sept réponses, ouvert par un appui long sur « Arrêter ». La sonnerie continue tant que rien n'est
-/// choisi ; le refermer n'arrête rien et ne répond rien.
-struct BringReplyPanel: View {
+/// Le panneau des réponses, ouvert par un appui long sur « Arrêter » : les phrases prêtes, puis la zone libre (#26050).
+/// Le refermer n'arrête rien et ne répond rien.
+struct BringReplyPanel<Composer: View>: View {
     let name: String
     let isDark: Bool
+    /// L'annonce n'est pas au-dessus : le titre redit à qui l'on répond.
+    let namesPerson: Bool
+    /// Pendant qu'on écrit, les phrases prêtes laissent leur place à la barre.
+    var showsPhrases = true
     let onReply: (BringStopReply) -> Void
     let onClose: () -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
+    @ViewBuilder let composer: () -> Composer
 
     private var items: [BringPhraseItem] {
-        BringStopReply.allCases.map { BringPhrases.item($0, spansRow: $0 == .yep) }
+        BringStopReply.allCases.map { BringPhrases.item($0) }
     }
 
-    /// En très grand texte, le panneau remplace l'annonce : il redit alors à qui l'on répond.
     private var title: String {
-        typeSize.isAccessibilitySize ? BringRingWording.replyTitle(name: name) : BringRingWording.yourReply
+        namesPerson ? BringRingWording.replyTitle(name: name) : BringRingWording.yourReply
     }
 
     var body: some View {
@@ -109,19 +117,23 @@ struct BringReplyPanel: View {
                 Text(title)
                     .font(.headline)
                     .foregroundStyle(MeeshyColors.textPrimary(isDark: isDark))
-                    .lineLimit(2)
+                    .lineLimit(showsPhrases ? 2 : 1)
+                    .minimumScaleFactor(0.5)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                     .accessibilityAddTraits(.isHeader)
-                MeeshyGlassButton(systemImage: "xmark", label: BringRingWording.closeReplies, size: .s36, action: onClose)
+                MeeshyGlassButton(systemImage: "xmark", label: BringRingWording.closeReplies, size: .s36, tone: .theme, action: onClose)
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("bring.incoming.replies.close")
             }
-            if typeSize.isAccessibilitySize {
-                ScrollView { grid }
-            } else {
-                grid
+            if showsPhrases {
+                ViewThatFits(in: .vertical) {
+                    grid
+                    ScrollView { grid }
+                }
             }
+            composer()
+                .layoutPriority(1)
         }
         .padding(MeeshySpacing.lg)
         .background {

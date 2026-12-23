@@ -65,7 +65,7 @@ internal val NO_FAILURE = KernelLockInfo(
  * La fenêtre est protégée des captures tant qu'il est à l'écran ([KernelSecureWindow]).
  */
 @Composable
-fun KernelScreen(onClose: () -> Unit, viewModel: KernelViewModel = hiltViewModel()) {
+fun KernelScreen(onClose: () -> Unit, onCreatePassword: () -> Unit, viewModel: KernelViewModel = hiltViewModel()) {
     KernelSecureWindow()
     var closed by remember { mutableStateOf(false) }
     DisposableEffect(viewModel) { onDispose { if (!closed) viewModel.screenLeft() } }
@@ -82,7 +82,7 @@ fun KernelScreen(onClose: () -> Unit, viewModel: KernelViewModel = hiltViewModel
                 when (val current = host) {
                     KernelHost.Probing -> KernelLoading(stringResource(R.string.kernel_loading))
                     KernelHost.Unavailable -> KernelMessage(stringResource(R.string.kernel_unavailable))
-                    is KernelHost.Ready -> KernelVaultContent(current.vault, viewModel, leave)
+                    is KernelHost.Ready -> KernelVaultContent(current.vault, viewModel, leave, onCreatePassword)
                 }
             }
         }
@@ -90,7 +90,7 @@ fun KernelScreen(onClose: () -> Unit, viewModel: KernelViewModel = hiltViewModel
 }
 
 @Composable
-private fun KernelVaultContent(vault: KernelVault, viewModel: KernelViewModel, leave: () -> Unit) {
+private fun KernelVaultContent(vault: KernelVault, viewModel: KernelViewModel, leave: () -> Unit, createPassword: () -> Unit) {
     val state by vault.state.collectAsStateWithLifecycle()
     val library by vault.library.state.collectAsStateWithLifecycle()
     var settingUp by rememberSaveable { mutableStateOf(false) }
@@ -109,6 +109,7 @@ private fun KernelVaultContent(vault: KernelVault, viewModel: KernelViewModel, l
             create = viewModel::create,
             unlock = { code -> viewModel.unlock(code, null, KernelUnlockLaw.warmsRecents(null)) },
             destroy = viewModel::destroy,
+            createPassword = createPassword,
             pauseElapsed = viewModel::pauseElapsed,
             retry = viewModel::retry,
             leave = leave,

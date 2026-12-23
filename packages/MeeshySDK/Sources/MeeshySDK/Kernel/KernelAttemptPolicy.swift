@@ -68,6 +68,14 @@ public enum KernelAttemptPolicy {
         failures + 1 >= destroyAt
     }
 
+    /// L'effacement se propose-t-il après `failures` échecs (#26091) ? Miroir de `kernelOffersDestroy` : dès le premier échec dont
+    /// le courriel le propose, puis sans se retirer. Avant, l'app ne montre rien.
+    public static func offersDestroy(failures: Int, destroyAt: Int = destroyAt) -> Bool {
+        let reached = min(failures, destroyAt)
+        guard reached >= 1 else { return false }
+        return (1...reached).contains { [.offerDestroy, .finalWarning].contains(outcome(afterFailures: $0, destroyAt: destroyAt).email) }
+    }
+
     public static func minimumTimeToDestroy(destroyAt: Int = destroyAt) -> TimeInterval {
         (1..<destroyAt).reduce(0) { $0 + outcome(afterFailures: $1, destroyAt: destroyAt).lockFor }
     }

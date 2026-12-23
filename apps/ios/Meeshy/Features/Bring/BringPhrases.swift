@@ -19,6 +19,11 @@ nonisolated enum BringPhrases {
         case .available: String(localized: "bring.reply.available", defaultValue: "Je suis disponible", bundle: bundle)
         case .coming: String(localized: "bring.reply.coming", defaultValue: "J’arrive", bundle: bundle)
         case .operational: String(localized: "bring.reply.operational", defaultValue: "Je suis OP", bundle: bundle)
+        case .callYouBack: String(localized: "bring.reply.callYouBack", defaultValue: "Je te rappelle", bundle: bundle)
+        case .fiveMinutes: String(localized: "bring.reply.fiveMinutes", defaultValue: "Donne-moi 5 minutes", bundle: bundle)
+        case .notNow: String(localized: "bring.reply.notNow", defaultValue: "Pas maintenant", bundle: bundle)
+        case .callMe: String(localized: "bring.reply.callMe", defaultValue: "Appelle-moi", bundle: bundle)
+        case .whereAreYou: String(localized: "bring.message.whereAreYou", defaultValue: "Où es-tu ?", bundle: bundle)
         case .yoBro: "Yo Bro"
         case .yoSis: "Yo Sis"
         case .yep: "Yep"
@@ -48,6 +53,11 @@ nonisolated extension BringPhrases {
         case .available: "bubble.left.fill"
         case .coming: "figure.run"
         case .operational: "bolt.fill"
+        case .callYouBack: "phone.arrow.up.right.fill"
+        case .fiveMinutes: "timer"
+        case .notNow: "moon.fill"
+        case .callMe: "phone.fill"
+        case .whereAreYou: "mappin.and.ellipse"
         case .yoBro, .yoSis: "hand.wave.fill"
         case .yep: "hand.thumbsup.fill"
         }

@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 
+import { apiDeps } from '@/lib/api/deps';
+import type { HttpTransport } from '@/lib/api/http';
 import { translateAdmin } from '@/lib/i18n-admin-catalog';
 import { adminIdentityFixture } from '@/test-support/admin-assertions';
 import { setupAdminKitTests } from '@/test-support/admin-harness';
@@ -14,20 +16,23 @@ import { mountAdminAt, resetAdminRouter } from '@/test-support/admin-router';
  * garde — un MODERATOR qui tape l'adresse lit « réservé aux administrateurs »,
  * pas un 403, et son retour reste dans son espace.
  *
- * Le panneau lit la passerelle : `fetch` répond 503 d'emblée, pour que ce
+ * Le panneau lit la passerelle : le TRANSPORT répond 503 d'emblée, pour que ce
  * témoin ne dépende d'aucun réseau — les lectures et l'édition ont leurs
- * témoins dans `admin-engagement-scale.test.tsx`.
+ * témoins dans `admin-engagement-scale.test.tsx`. Remplacer `globalThis.fetch`
+ * n'y suffisait pas : le transport garde le `fetch` lu au chargement de son
+ * module, et le témoin attendait l'échec d'une vraie requête (#22975).
  */
 const { mounter } = setupAdminKitTests();
 
-const realFetch = globalThis.fetch;
+const transport = apiDeps.transport as { request: HttpTransport['request'] };
+const realRequest = transport.request;
 
 beforeAll(() => {
-  globalThis.fetch = (async () => new Response(JSON.stringify({ success: false, error: 'indisponible' }), { status: 503 })) as typeof fetch;
+  transport.request = (async () => ({ ok: false, status: 503, error: 'indisponible' })) as HttpTransport['request'];
 });
 
 afterAll(() => {
-  globalThis.fetch = realFetch;
+  transport.request = realRequest;
 });
 
 const ADMIN = adminIdentityFixture({ role: 'ADMIN' });

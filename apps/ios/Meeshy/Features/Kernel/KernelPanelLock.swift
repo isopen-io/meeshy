@@ -98,6 +98,16 @@ nonisolated enum KernelPageVisibility {
     }
 }
 
+/// Les dernières actions faites ici, quel que soit l'écran qui les a faites : leur écho n'est pas un autre appareil.
+@MainActor
+final class KernelSentOrigins {
+    nonisolated deinit {}
+    static let shared = KernelSentOrigins()
+    private var origins: [String] = []
+    func add(_ origin: String) { origins = Array((origins + [origin]).suffix(8)) }
+    func contains(_ origin: String?) -> Bool { origin.map(origins.contains) ?? false }
+}
+
 /// Sortir de la page (autre onglet, panneau fermé) : `onLeave`, une fois par sortie.
 struct KernelLeavesWithThePage: ViewModifier {
     let onLeave: () -> Void
@@ -138,6 +148,7 @@ extension KernelVaultModel {
     /// Une action qui fera diffuser `reason` par la passerelle : son origine, à joindre à la requête.
     func expectOwnEcho(_ reason: String) -> String {
         let origin = KernelOwnEchoes.newOrigin()
+        KernelSentOrigins.shared.add(origin)
         ownEchoes.expect(reason, origin: origin, at: Date())
         return origin
     }

@@ -151,7 +151,7 @@ final class ComposerKlipyGifTests: XCTestCase {
     @MainActor
     func test_termsOfService_sayHowSignUpAndSignInWork_inEveryLanguage() {
         for (language, sections) in TermsOfServiceView.sections {
-            XCTAssertEqual(sections.count, 14, language)
+            XCTAssertEqual(sections.count, 15, language)
             let access = sections[1].content
             for figure in ["7 ", "28 ", "365 ", "30 ", "10 "] {
                 XCTAssertTrue(access.contains(figure), "\(language) \(figure)")

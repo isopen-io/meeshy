@@ -486,6 +486,10 @@ struct ConversationHeaderState {
     var bandHeight: CGFloat = 0
     /// Le bas, dans la bande, de ce qui pend sous elle (la flamme, #25194) ; 0 sans rien.
     var hangingBottom: CGFloat = 0
+    /// Moins d'un point n'est pas un mouvement (#26152) : la même mesure rend 71,207 puis 71,430 sans que rien ne bouge,
+    /// et chaque écriture recalcule l'écran, qui remesure. On compare à la valeur ÉCRITE : une dérive lente finit par passer.
+    static func hasMoved(from written: CGFloat, to measured: CGFloat) -> Bool { abs(measured - written) >= 1 }
+
     /// La flamme du jour touchée par le lecteur (#9031) — elle revient au
     /// prochain dépliement ; retenue par `ConversationHeaderMemory`.
     var flameDismissed = false

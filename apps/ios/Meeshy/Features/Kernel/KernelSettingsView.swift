@@ -5,6 +5,7 @@ import SwiftUI
 /// N12 — réglages du Kernel.
 struct KernelSettingsView: View {
     @ObservedObject var model: KernelVaultModel
+    var accountHasPassword: @MainActor () async -> Bool? = { try? await AuthService.shared.hasPassword() }
     @State private var changingCode = false
     @State private var ownCodeFor: KernelCategory?
     @State private var destroying = false
@@ -24,6 +25,7 @@ struct KernelSettingsView: View {
                 Text(String(localized: "kernel.settings.ownCodes", defaultValue: "Code propre par catégorie"))
             } footer: {
                 Text(String(localized: "kernel.settings.ownCodesFooter", defaultValue: "Une catégorie à code propre demande un second code, même identique à celui du Kernel. Les échecs comptent pour tout le Kernel."))
+                if model.servesMessages { Text(KernelKeptCopy.opensWithKernelCode) }
             }
             Section {
                 NavigationLink(String(localized: "kernel.settings.journal", defaultValue: "Journal des tentatives")) { KernelAttemptsView(model: model) }
@@ -44,7 +46,7 @@ struct KernelSettingsView: View {
         .sheet(isPresented: $replaying) {
             KernelIntroReplaySheet(alertsByMail: KernelAlertAddress.masked(AuthManager.shared.currentUser?.email) != nil)
         }
-        .sheet(isPresented: $destroying) { KernelDestroyConfirmView(model: model) }
+        .sheet(isPresented: $destroying) { KernelDestroyConfirmView(model: model, accountHasPassword: accountHasPassword) }
     }
 
     private func ownCodeBinding(_ category: KernelCategory) -> Binding<Bool> {
@@ -112,39 +114,88 @@ struct KernelAttemptsView: View {
 }
 
 /// N14 — destruction volontaire : le mot « SUPPRIMER », puis le mot de passe du compte.
+/// Ce que l'effacement a rendu.
+nonisolated enum KernelEraseOutcome: Equatable, Sendable {
+    case erased
+    /// Le compte n'a pas de mot de passe : il en faut un d'abord.
+    case needsPassword
+    /// Rien n'est effacé ; `lastError` dit pourquoi.
+    case refused
+}
+
+/// Effacer le Kernel : le mot à taper, puis le mot de passe du COMPTE (#26091). Un compte sans mot de passe est mené à
+/// en créer un ; rien ne s'efface sans lui.
 struct KernelDestroyConfirmView: View {
     @ObservedObject var model: KernelVaultModel
+    /// `nil` : inconnu, l'écran demande le mot de passe et le serveur tranche.
+    var accountHasPassword: @MainActor () async -> Bool? = { try? await AuthService.shared.hasPassword() }
     @State private var word = ""
     @State private var password = ""
     @State private var failed = false
+    @State private var needsPassword = false
+    @State private var creatingPassword = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var expected: String { String(localized: "kernel.destroy.word", defaultValue: "SUPPRIMER") }
+    private var isComplete: Bool { word == expected && !password.isEmpty }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    Text(String(localized: "kernel.destroy.body", defaultValue: "Tout le contenu de ton Kernel sera effacé, sans récupération possible."))
-                    TextField(String(localized: "kernel.destroy.type", defaultValue: "Tape \(expected)"), text: $word)
-                        .textInputAutocapitalization(.characters).autocorrectionDisabled()
-                    MeeshyPasswordField(String(localized: "kernel.destroy.password", defaultValue: "Mot de passe du compte"), text: $password, role: .current)
-                }
-                if failed {
-                    Text(model.lastError ?? "").foregroundStyle(MeeshyColors.error)
-                }
-                Section {
-                    MeeshyButton(String(localized: "kernel.destroy.confirm", defaultValue: "Détruire mon Kernel"), kind: .danger, width: .fill,
-                                 isPending: model.isWorking,
-                                 disabledReason: word == expected && !password.isEmpty ? nil : String(localized: "kernel.destroy.incomplete", defaultValue: "Tape le mot et ton mot de passe")) {
-                        Task {
-                            if await model.destroy(accountPassword: password) { dismiss() } else { failed = true }
-                        }
-                    }
-                }
+                if needsPassword { passwordToCreate } else { confirmation }
             }
             .navigationTitle(String(localized: "kernel.destroy.title", defaultValue: "Détruire le Kernel"))
+            // Un grand titre en texte géant se coupe : il passe dans la barre.
+            .navigationBarTitleDisplayMode(typeSize.isAccessibilitySize ? .inline : .automatic)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(String(localized: "kernel.close", defaultValue: "Fermer")) { dismiss() } } }
+        }
+        .task { await readPassword() }
+        .sheet(isPresented: $creatingPassword, onDismiss: { Task { await readPassword() } }) { ChangePasswordView() }
+    }
+
+    @ViewBuilder private var confirmation: some View {
+        Section {
+            Text(String(localized: "kernel.destroy.body", defaultValue: "Tout le contenu de ton Kernel sera effacé, sans récupération possible."))
+            TextField(String(localized: "kernel.destroy.type", defaultValue: "Tape \(expected)"), text: $word)
+                .textInputAutocapitalization(.characters).autocorrectionDisabled()
+            MeeshyPasswordField(String(localized: "kernel.destroy.password", defaultValue: "Mot de passe du compte"), text: $password, role: .current)
+        } footer: {
+            if failed, let reason = model.lastError {
+                Text(reason).font(.footnote.weight(.medium)).foregroundStyle(MeeshyColors.error)
+            }
+        }
+        Section {
+            MeeshyButton(String(localized: "kernel.destroy.confirm", defaultValue: "Détruire mon Kernel"), kind: .danger, width: .fill,
+                         isPending: model.isWorking,
+                         disabledReason: isComplete ? nil : String(localized: "kernel.destroy.incomplete", defaultValue: "Tape le mot et ton mot de passe"),
+                         action: erase)
+                .disabled(!isComplete)
+        }
+    }
+
+    private var passwordToCreate: some View {
+        Section {
+            Text(String(localized: "kernel.destroy.needsPassword", defaultValue: "Effacer ton Kernel demande un mot de passe de compte. Crée d'abord le tien."))
+            MeeshyButton(String(localized: "kernel.destroy.createPassword", defaultValue: "Créer un mot de passe"), width: .fill) { creatingPassword = true }
+        }
+    }
+
+    private func readPassword() async {
+        needsPassword = await accountHasPassword() == false
+    }
+
+    private func erase() {
+        failed = false
+        Task {
+            switch await model.destroy(accountPassword: password) {
+            case .erased: dismiss()
+            case .needsPassword: needsPassword = true
+            case .refused:
+                failed = true
+                password = ""
+                UIAccessibility.post(notification: .announcement, argument: model.lastError ?? "")
+            }
         }
     }
 }

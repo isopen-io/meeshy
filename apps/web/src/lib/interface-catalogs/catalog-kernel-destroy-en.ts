@@ -8,7 +8,7 @@ import type { KernelDestroyCatalog } from '@/lib/i18n-kernel-destroy';
  */
 const enKernelDestroy = {
   'kernelDestroy.title': 'Destroy My Kernel?',
-  'kernelDestroy.body': 'Everything in your vault — images, videos, documents, music — will be erased on all your devices. This can’t be undone: no one, not even Meeshy, can recover anything.',
+  'kernelDestroy.body': 'Every copy kept in your vault — images, videos, documents, music, messages — will be erased on all your devices. This can’t be undone. The originals are not affected. If you deleted one, you will lose its copy too.',
   'kernelDestroy.confirm': 'Destroy my Kernel',
   'kernelDestroy.keep': 'Keep my Kernel',
   'kernelDestroy.password': 'Account password',

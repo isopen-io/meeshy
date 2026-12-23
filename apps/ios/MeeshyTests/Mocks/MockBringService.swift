@@ -8,6 +8,8 @@ final class MockBringService: BringProviding, @unchecked Sendable {
     var availabilityResult: Result<BringAvailability, Error> = .failure(NSError(domain: "MockBringService", code: 0))
     var sendOutcome: BringSendOutcome = .failed
     var stopError: Error?
+    /// Ce qui se passe pendant que l'arrêt voyage.
+    var onStop: (@Sendable () async -> Void)?
     var settingsResult: Result<RelationPersonSettings, Error> = .failure(NSError(domain: "MockBringService", code: 0))
     var setBlockedResult: Result<RelationPersonSettings, Error> = .failure(NSError(domain: "MockBringService", code: 0))
 
@@ -36,6 +38,7 @@ final class MockBringService: BringProviding, @unchecked Sendable {
     func stop(bringId: String, reply: BringStopReply?) async throws {
         stopped.append(bringId)
         replies.append(reply)
+        await onStop?()
         if let stopError { throw stopError }
     }
 
@@ -97,13 +100,16 @@ final class FakeBringPortraits: BringPortraitResolving {
 
 @MainActor
 final class FakeBringNotices: BringNoticing {
-    private(set) var notSent: [BringStopReply] = []
+    private(set) var notSent: [String] = []
     private(set) var retry: (() -> Void)?
+    private(set) var withdrawals = 0
 
     nonisolated deinit {}
 
-    func replyNotSent(_ reply: BringStopReply, retry: @escaping () -> Void) {
-        notSent.append(reply)
+    func retryWithdrawn() { withdrawals += 1 }
+
+    func notSent(_ text: String, retry: @escaping () -> Void) {
+        notSent.append(text)
         self.retry = retry
     }
 }

@@ -76,12 +76,12 @@ object KernelKeepPreparation {
     suspend fun prepare(
         requests: List<KernelKeepRequest>,
         fetch: suspend (KernelKeepRequest) -> KernelKeepFetch,
-        build: (KernelPlainSource, KernelKeepRequest) -> KernelIncoming,
+        build: (KernelPlainSource, KernelKeepRequest, Set<String>) -> KernelIncoming,
     ): Outcome {
         val items = mutableListOf<KernelIncoming>()
         for (request in requests) {
             when (val fetched = fetch(request)) {
-                is KernelKeepFetch.Read -> items += build(fetched.source, request)
+                is KernelKeepFetch.Read -> items += build(fetched.source, request, items.map { it.name }.toSet())
                 is KernelKeepFetch.Refused -> {
                     KernelKeepRun.discard(items)
                     return Outcome.Refused(fetched.reason)
@@ -238,6 +238,6 @@ class KernelKeepCoordinator @Inject constructor(
         KernelKeepRun.discard(dropped?.items.orEmpty())
     }
 
-    private fun incoming(source: KernelPlainSource, request: KernelKeepRequest): KernelIncoming =
-        KernelKeepIncoming.of(source, request, stamp = labels.stamp(clock.now()), untitled = labels::untitled)
+    private fun incoming(source: KernelPlainSource, request: KernelKeepRequest, taken: Set<String>): KernelIncoming =
+        KernelKeepIncoming.of(source, request, stamp = labels.stamp(clock.now()), untitled = labels::untitled, taken = taken)
 }

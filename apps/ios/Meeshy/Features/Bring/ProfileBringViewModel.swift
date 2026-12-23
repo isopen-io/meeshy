@@ -60,10 +60,13 @@ final class ProfileBringViewModel: ObservableObject {
         isSending = true
         notice = nil
         defer { isSending = false }
+        let author = center.account()
         let outcome = await service.send(userId: userId, message: message)
+        guard center.account() == author else { return outcome }
         switch outcome {
         case .sent(let sent):
             center.didSend(sent)
+            if let message { center.inscribe(message, of: sent, by: author) }
             ringing = sent
             availability = current.counted(perDay: sent.perDay, remainingToday: sent.remainingToday)
             HapticFeedback.success()

@@ -33,6 +33,7 @@ struct MessageMoreSheet: View {
     /// (« pour tous » / « pour moi ») de `ConversationView`.
     var onDeleteMessage: (() -> Void)? = nil
     var onEdit: (() -> Void)? = nil
+    var onKeepInKernel: (() -> Void)?
     var onCopy: (() -> Void)? = nil
     /// « Imager » (#8692) — ouvre l'atelier « Imagine » une fois la feuille fermée.
     var onImagine: (() -> Void)? = nil
@@ -291,10 +292,10 @@ struct MessageMoreSheet: View {
         } else if item == .imager {
             opensImager = true
             dismiss()
-        } else if item == .forward {
-            // La feuille d'envoi (#25346) se présente APRÈS la fermeture de
+        } else if item == .forward || item == .keepInKernel {
+            // La feuille d'envoi (#25346) ou celle du Kernel (#26055) se présente APRÈS la fermeture de
             // celle-ci : deux feuilles ne se présentent pas à la fois.
-            let open = onForward
+            let open = item == .forward ? onForward : onKeepInKernel
             dismiss()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { open?() }
         } else if item == .media {
@@ -385,7 +386,7 @@ struct MessageMoreSheet: View {
         // `pinSticker`/`unpinSticker` FONT et ferment, comme leurs voisins :
         // épingler une décoration n'ouvre rien à explorer.
         case .reply, .forward, .thread, .media, .pin, .unpin, .star, .unstar,
-             .pinSticker, .unpinSticker, .delete, .edit, .copy, .imager: return false
+             .pinSticker, .unpinSticker, .delete, .edit, .copy, .imager, .keepInKernel: return false
         case .views, .reactions, .language, .transcription, .sentiment, .history, .report: return true
         }
     }
@@ -405,7 +406,7 @@ struct MessageMoreSheet: View {
         case .delete: return MeeshyColors.error
         case .edit: return MeeshyColors.indigo500
         case .copy: return MeeshyColors.indigo400
-        case .imager: return MeeshyColors.indigo500
+        case .imager, .keepInKernel: return MeeshyColors.indigo500
         case .language: return MeeshyColors.info
         case .views: return MeeshyColors.success
         case .reactions: return MeeshyColors.warning
@@ -480,7 +481,7 @@ struct MessageMoreSheet: View {
         case .report:
             MessageReportDetailView(onReport: { onReport?($0, $1); dismiss() }, onDismiss: { dismiss() })
         case .reply, .forward, .thread, .media, .pin, .unpin, .star, .unstar,
-             .pinSticker, .unpinSticker, .delete, .edit, .copy, .imager:
+             .pinSticker, .unpinSticker, .delete, .edit, .copy, .imager, .keepInKernel:
             EmptyView()
         }
     }

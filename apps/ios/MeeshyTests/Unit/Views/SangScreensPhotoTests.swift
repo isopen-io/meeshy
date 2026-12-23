@@ -349,11 +349,12 @@ final class SangScreensPhotoTests: XCTestCase {
         XCTAssertFalse(screen.says(BringRingWording.holdToReply))
     }
 
-    /// Petit iPhone, nom long, réponses ouvertes : une taille avec portrait tient, donc rien ne défile, et le nom se lit
+    /// Petit iPhone, nom long, réponses ouvertes : l'annonce tient sans défiler, et le nom se lit
     /// en entier au-dessus du panneau.
     func test_sonnerie_petitIphone_nomLong_seLitEnEntier() throws {
-        func scrolls(in view: UIView) -> Bool {
-            (view as? UIScrollView).map { $0.contentSize.height > $0.bounds.height + 1 } == true || view.subviews.contains(where: scrolls)
+        func scrolling(in view: UIView) -> [CGRect] {
+            let own = (view as? UIScrollView).flatMap { $0.contentSize.height > $0.bounds.height + 1 ? $0.convert($0.bounds, to: nil) : nil }
+            return [own].compactMap { $0 } + view.subviews.flatMap(scrolling)
         }
         let name = "Marie-Antoinette de la Rochefoucauld"
         for isChoosing in [false, true] {
@@ -362,18 +363,17 @@ final class SangScreensPhotoTests: XCTestCase {
             let title = try XCTUnwrap(screen.frame(labeled: BringRingWording.title(name: name)))
             let below = try XCTUnwrap(screen.frame(labeled: isChoosing ? BringRingWording.yourReply : BringPhrases.spoken(.ok)))
             XCTAssertLessThanOrEqual(title.maxY, below.minY)
-            XCTAssertFalse(scrolls(in: screen.root), "le repli sans portrait a servi, réponses ouvertes : \(isChoosing)")
+            // Seules les douze réponses du panneau défilent ; l'annonce, jamais.
+            XCTAssertTrue(scrolling(in: screen.root).allSatisfy { isChoosing && $0.minY >= below.maxY }, "l'annonce défile, réponses ouvertes : \(isChoosing)")
         }
     }
 
     /// Le portrait reste, sur le plus petit iPhone et avec un nom long, réponses ouvertes comprises.
     func test_sonnerie_lePortraitResteDansTousLesCas() {
-        for isChoosing in [false, true] {
-            for size in [Self.small, Self.screen, Self.large] {
-                let steps = BringRingLayout.ladder(isChoosing: isChoosing, height: size.height)
-                XCTAssertTrue(steps.allSatisfy { ($0.avatar ?? 0) >= 44 })
-                XCTAssertEqual(steps.map(\.titleSize), steps.map(\.titleSize).sorted(by: >), "du plus ample au plus serré")
-            }
+        for size in [Self.small, Self.screen, Self.large] {
+            let steps = BringRingLayout.ladder(height: size.height)
+            XCTAssertTrue((steps + [.choosing(height: size.height)]).allSatisfy { ($0.avatar ?? 0) >= 44 })
+            XCTAssertEqual(steps.map(\.titleSize), steps.map(\.titleSize).sorted(by: >), "du plus ample au plus serré")
         }
         XCTAssertEqual(BringRingLayout.stopDiameter(isChoosing: false, height: Self.small.height), 96)
         XCTAssertEqual(BringRingLayout.stopDiameter(isChoosing: false, height: Self.screen.height), 120)
@@ -399,8 +399,8 @@ final class SangScreensPhotoTests: XCTestCase {
         let (screen, service) = await sendFlow(.sent(sent)) { closes += 1 }
         defer { screen.dismount() }
 
-        screen.activate(labeled: BringPhrases.text(.callMe))
-        screen.activate(labeled: BringPhrases.text(.callMe), borne: 0.2)
+        screen.activate(labeled: BringPhrases.text(BringMessage.callMe))
+        screen.activate(labeled: BringPhrases.text(BringMessage.callMe), borne: 0.2)
         try await Task.sleep(nanoseconds: 300_000_000)
         screen.activate(labeled: BringPhrases.text(.needHelp), borne: 0.2)
         try await Task.sleep(nanoseconds: 300_000_000)
@@ -494,6 +494,10 @@ final class SangScreensPhotoTests: XCTestCase {
         defer { screen.dismount() }
         let stop = try XCTUnwrap(screen.frame(labeled: BringRingWording.stop))
         XCTAssertEqual(stop.midX, Self.small.width / 2, accuracy: 1, "\(stop)")
+        func scrolls(_ view: UIView) -> Bool {
+            (view as? UIScrollView).map { $0.contentSize.height > $0.bounds.height + 1 } == true || view.subviews.contains(where: scrolls)
+        }
+        XCTAssertFalse(scrolls(screen.root), "la phrase se lit entière, sans défiler")
     }
 
     func test_texteGeant_laDerniereReponseSAtteint_etArreterReste() throws {
@@ -502,7 +506,7 @@ final class SangScreensPhotoTests: XCTestCase {
         defer { screen.dismount() }
         XCTAssertNotNil(screen.frame(labeledPrefix: BringRingWording.stop), "« Arrêter » est visible avant tout défilement")
         let viewport = try scrollToEnd(screen, photo: "sang-sonnerie-menu-texte-geant-defile")
-        try assertReached(BringPhrases.text(.yep), in: viewport, above: BringRingWording.stop, on: screen)
+        try assertReached(BringPhrases.text(try XCTUnwrap(BringStopReply.allCases.last)), in: viewport, above: BringRingWording.stop, on: screen)
     }
 
     func test_texteGeant_leDernierMessagePretSAtteint() throws {
@@ -510,7 +514,7 @@ final class SangScreensPhotoTests: XCTestCase {
             .environment(\.scenePhase, .active), size: Self.small)
         defer { screen.dismount() }
         let viewport = try scrollToEnd(screen, photo: "sang-bring-envoi-texte-geant-defile")
-        try assertReached(BringPhrases.text(.whereAreYou), in: viewport, above: ProfileBringWording.confirmSend, on: screen)
+        try assertReached(BringPhrases.text(BringMessage.whereAreYou), in: viewport, above: ProfileBringWording.confirmSend, on: screen)
     }
 
     func test_petitIphone_lesMessagesSeVoientSansDefiler_aLaMemeHauteur() throws {

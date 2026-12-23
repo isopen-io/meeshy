@@ -3,12 +3,12 @@ import Testing
 @testable import MeeshySDK
 
 enum KeptSample {
-    static func message(_ content: String = "Bonjour", pieces: [KernelKeptPiece] = []) -> KernelKeptMessage {
+    static func message(_ content: String = "Bonjour", pieces: [KernelKeptPiece] = [], conversation: String = "c1", title: String? = nil) -> KernelKeptMessage {
         KernelKeptMessage(
             keptAt: "2026-12-23T10:00:00.000Z", sentAt: "2026-12-22T09:30:00.000Z", messageType: "text",
             text: KernelKeptText(content: content, language: "fr", translations: [.init(language: "en", text: "Hello")]),
             author: KernelKeptAuthor(displayName: "Awa", userId: "65f0c0c0c0c0c0c0c0c0c0c0"), pieces: pieces,
-            ref: KernelKeptOrigin(conversationId: "c1", messageId: "m1", wasE2EE: true)
+            ref: KernelKeptOrigin(conversationId: conversation, messageId: "m1", conversationTitle: title, wasE2EE: true)
         )
     }
 
@@ -42,7 +42,7 @@ struct KernelKeptDraftTests {
     func textOnly() throws {
         let message = KeptSample.message("Rendez-vous à 8 h / « demain » 👋🏽")
         let draft = try KeptSample.draft(message)
-        #expect(draft.body?.manifestJSON.count == 4_096)
+        #expect(draft.body?.manifestJSON.count == 8_192)
         #expect(draft.body?.content.size == 4_096)
         #expect(try KeptSample.reread(draft) == message)
     }
@@ -115,11 +115,11 @@ struct KernelKeptDraftTests {
 
     @Test("rien du message ne sort par une description ni par un miroir")
     func silent() throws {
-        let message = KeptSample.message("SECRET", pieces: [KeptSample.piece("SECRET.pdf")])
+        let message = KeptSample.message("SECRET", pieces: [KeptSample.piece("SECRET.pdf")], conversation: "SECRET", title: "SECRET")
         let draft = try KeptSample.draft(message, files: [Data("SECRET".utf8)])
-        let summary = KernelKeptEntry.Summary.message(author: "Awa", sentAt: "", messageType: "text", excerpt: "SECRET", pieceCount: 1)
+        let summary = KernelKeptEntry.Summary.message(author: "Awa", sentAt: "", messageType: "text", excerpt: "SECRET", pieceCount: 1, conversationId: "SECRET", conversationTitle: "SECRET")
         let folder = KernelKeptFolder(account: "SECRET", key: KernelCrypto.randomKey(), session: "SECRET") { true }
-        for value in [summary, folder, message, message.author, message.text as Any, message.pieces, draft, KernelKeptReading.message(message, plainSize: 1)] as [Any] {
+        for value in [summary, folder, message, message.ref, message.author, message.text as Any, message.pieces, draft, KernelKeptReading.message(message, plainSize: 1)] as [Any] {
             var dumped = ""
             dump(value, to: &dumped)
             for text in [dumped, String(describing: value), String(reflecting: value)] {

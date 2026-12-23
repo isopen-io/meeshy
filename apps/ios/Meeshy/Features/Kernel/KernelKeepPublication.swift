@@ -166,10 +166,19 @@ enum KernelKeepRun {
     }
 }
 
-/// Ce que la feuille G6 reçoit : un ou plusieurs médias, en mémoire.
+/// Ce que la feuille G6 reçoit : un ou plusieurs médias, en mémoire, ou un message entier (#26055).
 struct KernelKeepBatch: Identifiable {
     let id = UUID()
     var items: [KernelIncoming]
+    var message: KernelKeptParcel?
+    /// Un second essai : ce lot a déjà été coupé une fois.
+    var isRetry = false
+
+    init(items: [KernelIncoming], message: KernelKeptParcel? = nil, isRetry: Bool = false) {
+        self.items = KernelIncomingName.distinct(items)
+        self.message = message
+        self.isRetry = isRetry
+    }
 }
 
 extension KernelKeepCopy {
@@ -206,11 +215,16 @@ extension KernelKeepCopy {
         String(localized: "kernel.keep.interrupted", defaultValue: "Garde interrompue : tu es sorti du Kernel.")
     }
 
-    static func reason(lastError: String?) -> String {
-        lastError ?? interrupted
+    /// La validation est partie, sa réponse s'est perdue : le même média repart sans se doubler.
+    static var maybeKept: String {
+        String(localized: "kernel.keep.maybeKept", defaultValue: "Média peut-être déjà gardé. Touche Réessayer : il ne sera pas gardé deux fois.")
     }
 
-    static var filedByType: String {
-        String(localized: "kernel.keep.filedByType", defaultValue: "Chaque média se range selon son type.")
+    static var unconfirmed: String {
+        String(localized: "kernel.keep.unconfirmed", defaultValue: "Impossible de vérifier si le média est gardé. Regarde dans ton Kernel.")
+    }
+
+    static func reason(lastError: String?) -> String {
+        lastError ?? interrupted
     }
 }

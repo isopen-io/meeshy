@@ -3,4 +3,7 @@
     <string name="composer_panel_handle_label">مقبض لوحة المرفقات</string>
     <string name="composer_panel_handle_open_library">فتح مكتبة الصور كاملة</string>
     <string name="composer_panel_handle_close">إغلاق المرفقات</string>
+    <string name="composer_panel_handle_grow">تكبير %1$s</string>
+    <string name="composer_panel_handle_shrink">تصغير %1$s</string>
+    <string name="composer_panel_size_whole">ملء الشاشة</string>
 </resources>

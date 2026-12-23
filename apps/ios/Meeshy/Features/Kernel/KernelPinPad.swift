@@ -20,6 +20,8 @@ struct KernelPinPad: View {
     var isWorking: Bool = false
     /// Incrémenté par l'hôte à chaque refus : déclenche secousse et haptique.
     var rejection: Int = 0
+    /// Ce que le titre, les points et la bascule prennent hors des touches, quand l'hôte l'a mesuré.
+    var chromeHeight: CGFloat = KernelPinPadLook.chromeHeight
     let onSubmit: (String) -> Void
 
     @State private var entry = KernelPinEntry()
@@ -154,7 +156,7 @@ struct KernelPinPad: View {
 
     private var pad: some View {
         let keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫"]
-        let side = viewport.map(KernelPinPadLook.keySide(in:)) ?? KernelPinPadLook.restingKey
+        let side = viewport.map { KernelPinPadLook.keySide(in: $0, chrome: chromeHeight) } ?? KernelPinPadLook.restingKey
         // Le chiffre suit sa touche ET la taille du texte : il se réduit plutôt que de se rogner.
         let digit = MeeshyFont.relative(KernelPinPadLook.digitSize(side: side), weight: .medium, design: .rounded)
         let columns = Array(repeating: GridItem(.fixed(side), spacing: KernelPinPadLook.columnSpacing(side: side)), count: 3)
@@ -266,9 +268,9 @@ nonisolated enum KernelPinPadLook {
     /// par le reste du pavé, trois colonnes dans la largeur, bornées entre la cible tactile et le plafond.
     /// En plein écran les touches grandissent ; dans la petite zone d'attachement elles rapetissent, et le pavé
     /// défile plutôt que de passer sous 44 pt.
-    static func keySide(in available: CGSize) -> CGFloat {
+    static func keySide(in available: CGSize, chrome: CGFloat = chromeHeight) -> CGFloat {
         let byWidth = (available.width - horizontalInset * 2) / 3.6
-        let byHeight = (available.height - chromeHeight) / 4.6
+        let byHeight = (available.height - chrome) / 4.6
         return min(largestKey, max(smallestKey, min(byWidth, byHeight)))
     }
 

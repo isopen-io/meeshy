@@ -4,4 +4,14 @@
     <string name="kernel_attempt_failed">Fallito</string>
     <string name="kernel_journal_loading">Caricamento del registro dei tentativi</string>
     <string name="kernel_keep_device_memory">Questo telefono non ha abbastanza memoria libera per questo file ora.</string>
+    <string name="kernel_error_password_not_set">Il tuo account non ha ancora una password. Creane una per cancellare il tuo Kernel.</string>
+    <string name="kernel_error_too_many_attempts">Troppi tentativi. Riprova tra un’ora.</string>
+    <string name="kernel_destroy_create_password">Crea una password</string>
+    <string name="kernel_keep_line_preview">Anteprima</string>
+    <string name="kernel_keep_line_remove">Rimuovi</string>
+    <string name="kernel_keep_line_removeNamed">Rimuovi %1$s</string>
+    <string name="kernel_attempt_interrupted">Apertura interrotta</string>
+    <string name="kernel_pause_interrupted">Diverse aperture sono state interrotte. I tentativi rimasti non cambiano.</string>
+    <string name="kernel_error_interrupted">Un\'apertura è stata interrotta. Riprova un po\' più tardi.</string>
+    <string name="kernel_error_in_progress">È già in corso un\'altra apertura. Riprova un po\' più tardi.</string>
 </resources>

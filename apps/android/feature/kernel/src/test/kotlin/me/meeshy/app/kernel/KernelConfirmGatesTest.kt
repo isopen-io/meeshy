@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.core.kernel.vault.KernelProblem
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -29,7 +30,7 @@ class KernelConfirmGatesTest {
 
     private fun showDestroy(sent: MutableList<String>) {
         compose.setContent {
-            MeeshyTheme { KernelDestroyConfirm(isWorking = false, problem = null, onDestroy = { sent += it; true }, onClose = {}) }
+            MeeshyTheme { KernelDestroyConfirm(isWorking = false, problem = null, onDestroy = { sent += it; true }, onCreatePassword = {}, onClose = {}) }
         }
     }
 
@@ -71,6 +72,32 @@ class KernelConfirmGatesTest {
         compose.waitForIdle()
 
         assertThat(sent).containsExactly("hunter2")
+    }
+
+    /** #26091 — rien ne s'efface sans mot de passe : l'écran mène à sa création, et ne redemande pas celui qui n'existe pas. */
+    @Test
+    fun `an account without a password is led to create one`() {
+        var asked = 0
+        compose.setContent {
+            MeeshyTheme {
+                KernelDestroyConfirm(
+                    isWorking = false,
+                    problem = KernelProblem.PASSWORD_NOT_SET,
+                    onDestroy = { false },
+                    onCreatePassword = { asked++ },
+                    onClose = {},
+                )
+            }
+        }
+        typeWord("delete")
+        typePassword("anything")
+        compose.onNodeWithText("Destroy my Kernel").performClick()
+        compose.waitForIdle()
+
+        assertThat(compose.onAllNodesWithText("Destroy my Kernel").fetchSemanticsNodes()).isEmpty()
+        compose.onNodeWithText("Create a password").performClick()
+        compose.waitForIdle()
+        assertThat(asked).isEqualTo(1)
     }
 
     @Test

@@ -27,7 +27,18 @@ internal class FakeKeptGateway(val base: FakeGateway = FakeGateway(), private va
     var onEnsureFolder: suspend () -> Unit = {}
     var onCommit: suspend () -> Unit = {}
     var nextCursor: (String?) -> String? = { it }
+
+    /** Le retrait n'atteint pas la passerelle. */
     var failDeletes = 0
+
+    /** La passerelle répond [refusal] au retrait, sans l'exécuter. */
+    var refuseDeletes = 0
+    var refusal: KernelServiceError = KernelServiceError.SessionRequired
+    var onDelete: suspend () -> Unit = {}
+
+    /** Le retrait est fait, sa réponse se perd. */
+    var loseDeleteAnswers = 0
+    var uploads = 0
     var loseCommitAnswer = false
     var served: (KernelKeptRow) -> KernelKeptRow = { it }
 
@@ -62,6 +73,7 @@ internal class FakeKeptGateway(val base: FakeGateway = FakeGateway(), private va
 
     override suspend fun uploadPart(itemId: String, index: Int, bytes: ByteArray, session: String) {
         onUpload()
+        uploads += 1
         base.uploadPart(itemId, index, bytes, session)
     }
 
@@ -89,10 +101,20 @@ internal class FakeKeptGateway(val base: FakeGateway = FakeGateway(), private va
     }
 
     override suspend fun deleteItem(itemId: String, session: String) {
+        onDelete()
+        if (refuseDeletes > 0) {
+            refuseDeletes -= 1
+            throw refusal
+        }
         if (failDeletes > 0) {
             failDeletes -= 1
             throw java.io.IOException("coupure")
         }
         if (!rows.removeAll { it.id == itemId }) throw KernelServiceError.Invalid("KERNEL_INVALID_INPUT", "not-found")
+        committed -= itemId
+        if (loseDeleteAnswers > 0) {
+            loseDeleteAnswers -= 1
+            throw java.io.IOException("réponse perdue")
+        }
     }
 }

@@ -5,6 +5,7 @@ import java.io.ByteArrayOutputStream
 import java.util.Base64
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.test.TestScope
@@ -14,12 +15,15 @@ import me.meeshy.core.kernel.KernelCrypto
 import me.meeshy.core.kernel.KernelPlainSource
 import me.meeshy.core.kernel.kept.KernelKeptComposition
 import me.meeshy.core.kernel.kept.KernelKeptDraft
+import me.meeshy.core.kernel.kept.KernelKeptLink
 import me.meeshy.core.kernel.kept.KernelKeptMessage
+import me.meeshy.core.kernel.kept.KernelKeptOrigin
 import me.meeshy.core.kernel.kept.KernelKeptPiece
 import me.meeshy.core.kernel.kept.KernelKeptRefusal
 import me.meeshy.core.kernel.kept.keptMessage
 import me.meeshy.core.kernel.kept.keptPiece
 import me.meeshy.core.kernel.service.KernelCategory
+import me.meeshy.core.kernel.service.KernelServiceError
 import me.meeshy.core.kernel.service.KernelStatus
 import org.junit.Test
 
@@ -55,11 +59,29 @@ class KernelKeptShelfTest {
         vault.kept.reload(listOf("en"))
 
         val entry = vault.kept.state.value.entries.single()
-        assertThat(entry.summary).isEqualTo(KernelKeptSummary.Message("Awa", KernelPhases.epochMs("2026-12-22T09:30:00Z"), "text", "Hello", 2))
+        assertThat(entry.summary).isEqualTo(KernelKeptSummary.Message("Awa", KernelPhases.epochMs("2026-12-22T09:30:00Z"), "text", "Hello", 2, "c1", null))
         val contents = (vault.kept.open(entry) as KernelKeptOpening.Opened).content
         assertThat(contents.message.text).isEqualTo(message.text)
         assertThat(vault.bytes(contents, contents.message.pieces[0])).isEqualTo(photo)
         assertThat(vault.bytes(contents, contents.message.pieces[1])).isEqualTo(voice)
+    }
+
+    @Test
+    fun `un signet se garde, se liste, s'ouvre et se retire comme un message, et son lien n'atteint pas la passerelle`() = runTest {
+        val gateway = FakeKeptGateway()
+        val vault = opened(gateway)
+        val link = KernelKeptLink(KernelKeptLink.Post("LIEN-DE-LA-PUBLICATION", "GENRE-DE-LA-PUBLICATION"), "2026-12-23T10:00:00.000Z")
+        assertThat(vault.keep((KernelKeptDraft.compose(link, "me", 1_800_000_000_000L) as KernelKeptComposition.Ready).draft)).isEqualTo(KernelKeepOutcome.Kept("k0"))
+
+        val sent = gateway.deposits.single()
+        listOf(sent.encryptedManifest, sent.wrappedDek).forEach {
+            assertThat(Base64.getUrlDecoder().decode(it).toString(Charsets.ISO_8859_1)).doesNotContain("DE-LA-PUBLICATION")
+        }
+        val entry = vault.kept.state.value.entries.single()
+        assertThat(entry.summary).isEqualTo(KernelKeptSummary.Link(link))
+        assertThat(vault.kept.open(entry)).isEqualTo(KernelKeptOpening.Link(link))
+        assertThat(vault.kept.delete(entry)).isTrue()
+        assertThat(gateway.rows).isEmpty()
     }
 
     /**
@@ -70,14 +92,15 @@ class KernelKeptShelfTest {
     fun `rien de clair n'atteint la passerelle`() = runTest {
         val gateway = FakeKeptGateway()
         val file = "CONTENU-DU-FICHIER-SECRET"
-        val draft = draft(keptMessage("TEXTE-DU-MESSAGE-SECRET", listOf(keptPiece("NOM-DU-FICHIER-SECRET.txt"))), listOf(file.encodeToByteArray()))
+        val origin = KernelKeptOrigin("IDENTIFIANT-DE-LA-CONVERSATION", "m1", conversationTitle = "TITRE-DE-LA-CONVERSATION", wasE2EE = true)
+        val draft = draft(keptMessage("TEXTE-DU-MESSAGE-SECRET", listOf(keptPiece("NOM-DU-FICHIER-SECRET.txt"))).copy(ref = origin), listOf(file.encodeToByteArray()))
         val clear = draft.body!!.manifestJson
         opened(gateway).keep(draft)
         val deposit = gateway.deposits.single()
         val fields = listOf(deposit.encryptedManifest, deposit.wrappedDek, checkNotNull(gateway.folderKey))
         val bytes = fields.map { Base64.getUrlDecoder().decode(it) } + gateway.base.parts.values
         val sent = fields.joinToString() + bytes.joinToString { it.toString(Charsets.ISO_8859_1) }
-        listOf("TEXTE-DU-MESSAGE-SECRET", "NOM-DU-FICHIER-SECRET", "65f0c0c0c0c0c0c0c0c0c0c0", "displayName").forEach {
+        listOf("TEXTE-DU-MESSAGE-SECRET", "NOM-DU-FICHIER-SECRET", "65f0c0c0c0c0c0c0c0c0c0c0", "displayName", "IDENTIFIANT-DE-LA-CONVERSATION", "TITRE-DE-LA-CONVERSATION").forEach {
             assertThat(clear).contains(it)
             assertThat(sent.contains(it)).isFalse()
         }
@@ -365,7 +388,7 @@ class KernelKeptShelfTest {
             val vault = opened(gateway)
             val draft = draft()
             gateway.onCommit = { vault.kept.abandon(draft) }
-            if (staysThere) gateway.failDeletes = 1
+            if (staysThere) gateway.refuseDeletes = 1
 
             val outcome = vault.keep(draft)
 
@@ -392,7 +415,7 @@ class KernelKeptShelfTest {
         val vault = opened(gateway)
         val draft = draft()
         vault.keep(draft)
-        gateway.failDeletes = 1
+        gateway.refuseDeletes = 1
 
         val outcome = vault.kept.keep(draft, "me") {
             vault.kept.abandon(draft)
@@ -401,5 +424,184 @@ class KernelKeptShelfTest {
 
         assertThat(outcome).isEqualTo(KernelKeepOutcome.Kept("k0"))
         assertThat(gateway.rows).hasSize(1)
+    }
+
+    @Test
+    fun `renoncer pendant une validation sans reponse se dit incertain tant que le retrait echoue`() = runTest {
+        val gateway = FakeKeptGateway()
+        val vault = opened(gateway)
+        val draft = draft()
+        gateway.loseCommitAnswer = true
+        gateway.failDeletes = 2
+        gateway.onCommit = { vault.kept.abandon(draft) }
+
+        assertThat(vault.keep(draft)).isEqualTo(KernelKeepOutcome.Unconfirmed)
+        assertThat(vault.kept.state.value.entries).hasSize(1)
+        assertThat(draft.body).isNull()
+
+        assertThat(vault.keep(draft)).isEqualTo(KernelKeepOutcome.Unconfirmed)
+        assertThat(vault.keep(draft)).isEqualTo(KernelKeepOutcome.Abandoned)
+        assertThat(gateway.rows).isEmpty()
+    }
+
+    @Test
+    fun `un retrait sans reponse ne se dit jamais garde, qu'il ait eu lieu ou non`() = runTest {
+        for (isDone in listOf(false, true)) {
+            val gateway = FakeKeptGateway()
+            val vault = opened(gateway)
+            val draft = draft()
+            gateway.onCommit = { vault.kept.abandon(draft) }
+            if (isDone) gateway.loseDeleteAnswers = 1 else gateway.failDeletes = 1
+
+            assertThat(vault.keep(draft)).isEqualTo(KernelKeepOutcome.Unconfirmed)
+            assertThat(gateway.rows).hasSize(if (isDone) 0 else 1)
+            assertThat(draft.mayBeKept).isTrue()
+
+            gateway.refuseDeletes = 1
+            assertThat(vault.kept.abandon(draft).await()).isEqualTo(KernelKeepOutcome.Unconfirmed)
+            assertThat(vault.kept.abandon(draft).await()).isEqualTo(KernelKeepOutcome.Abandoned)
+            assertThat(draft.mayBeKept).isFalse()
+        }
+    }
+
+    @Test
+    fun `un retrait sans reponse a la reprise se dit incertain`() = runTest {
+        val gateway = FakeKeptGateway().apply { loseCommitAnswer = true }
+        val vault = opened(gateway)
+        val draft = draft()
+        vault.keep(draft)
+        gateway.loseDeleteAnswers = 1
+
+        val outcome = vault.kept.keep(draft, "me") {
+            vault.kept.abandon(draft)
+            null
+        }
+
+        assertThat(outcome).isEqualTo(KernelKeepOutcome.Unconfirmed)
+        assertThat(gateway.rows).isEmpty()
+    }
+
+    @Test
+    fun `un nouvel essai apres un retrait reste a mi-chemin renvoie tout le message`() = runTest {
+        val gateway = FakeKeptGateway().apply { loseCommitAnswer = true }
+        val vault = opened(gateway)
+        val draft = draft()
+        vault.keep(draft)
+        gateway.failDeletes = 1
+        assertThat(vault.kept.keep(draft, "me") { KernelKeptRefusal.PROTECTED }).isInstanceOf(KernelKeepOutcome.Failed::class.java)
+        val before = gateway.uploads
+
+        assertThat(vault.keep(draft)).isInstanceOf(KernelKeepOutcome.Kept::class.java)
+        assertThat(gateway.uploads).isEqualTo(before * 2)
+        assertThat(gateway.rows).hasSize(1)
+    }
+
+    @Test
+    fun `un refus dont le retrait a reussi n'est plus incertain`() = runTest {
+        val gateway = FakeKeptGateway().apply { loseCommitAnswer = true }
+        val vault = opened(gateway)
+        val draft = draft()
+        vault.keep(draft)
+        assertThat(draft.mayBeKept).isTrue()
+
+        assertThat(vault.kept.keep(draft, "me") { KernelKeptRefusal.PROTECTED }).isEqualTo(KernelKeepOutcome.Refused(KernelKeptRefusal.PROTECTED))
+
+        assertThat(draft.mayBeKept).isFalse()
+        assertThat(vault.kept.abandon(draft).await()).isEqualTo(KernelKeepOutcome.Abandoned)
+    }
+
+    @Test
+    fun `la validation d'un brouillon abandonne ne part pas`() {
+        val draft = draft()
+        draft.abandon()
+
+        assertThat(draft.commitSent()).isFalse()
+        assertThat(draft.mayBeKept).isFalse()
+    }
+
+    @Test
+    fun `un depot neuf ne garde aucun doute de l'element retire`() {
+        val draft = draft()
+        draft.depositId = "k0"
+        assertThat(draft.commitSent()).isTrue()
+        draft.isWithdrawalUnsure = true
+        draft.withdrawn()
+        draft.depositId = "k1"
+
+        assertThat(draft.mayBeKept).isFalse()
+        assertThat(draft.isWithdrawalUnsure).isFalse()
+    }
+
+    @Test
+    fun `renoncer encore pendant le retrait rend la meme issue`() = runTest {
+        val gateway = FakeKeptGateway()
+        val vault = opened(gateway)
+        val draft = draft()
+        var again: Deferred<KernelKeepOutcome>? = null
+        gateway.onCommit = { vault.kept.abandon(draft) }
+        gateway.onDelete = { again = again ?: vault.kept.abandon(draft) }
+        gateway.refuseDeletes = 1
+
+        assertThat(vault.keep(draft)).isEqualTo(KernelKeepOutcome.Kept("k0"))
+        assertThat(again?.await()).isEqualTo(KernelKeepOutcome.Kept("k0"))
+        assertThat(gateway.rows).hasSize(1)
+    }
+
+    @Test
+    fun `seule une session refusee prouve que le message est reste`() = runTest {
+        val outcomes = mapOf(
+            KernelServiceError.SessionRequired to KernelKeepOutcome.Kept("k0"),
+            KernelServiceError.AccountSessionExpired to KernelKeepOutcome.Kept("k0"),
+            KernelServiceError.Server(500) to KernelKeepOutcome.Unconfirmed,
+            KernelServiceError.Unavailable to KernelKeepOutcome.Unconfirmed,
+        )
+        for ((refusal, outcome) in outcomes) {
+            val gateway = FakeKeptGateway()
+            val vault = opened(gateway)
+            val draft = draft()
+            gateway.onCommit = { vault.kept.abandon(draft) }
+            gateway.refuseDeletes = 1
+            gateway.refusal = refusal
+
+            assertThat(vault.keep(draft)).isEqualTo(outcome)
+        }
+    }
+
+    @Test
+    fun `un element dit valide et non retire est peut-etre garde`() {
+        val draft = draft()
+        draft.depositId = "k0"
+        draft.isValidated = true
+
+        assertThat(draft.mayBeKept).isTrue()
+    }
+
+    @Test
+    fun `renoncer pendant une garde rend l'issue de cette garde`() = runTest {
+        val gateway = FakeKeptGateway()
+        val vault = opened(gateway)
+        val draft = draft()
+        var renounced: Deferred<KernelKeepOutcome>? = null
+        gateway.onCommit = { renounced = vault.kept.abandon(draft) }
+        gateway.refuseDeletes = 1
+
+        val outcome = vault.keep(draft)
+
+        assertThat(outcome).isEqualTo(KernelKeepOutcome.Kept("k0"))
+        assertThat(renounced?.await()).isEqualTo(outcome)
+    }
+
+    @Test
+    fun `renoncer apres une validation sans reponse relit la liste si le retrait echoue`() = runTest {
+        val gateway = FakeKeptGateway().apply { loseCommitAnswer = true }
+        val vault = opened(gateway)
+        val draft = draft()
+        assertThat(vault.keep(draft)).isInstanceOf(KernelKeepOutcome.Failed::class.java)
+        gateway.failDeletes = 1
+
+        vault.kept.abandon(draft)
+        testScheduler.advanceUntilIdle()
+
+        assertThat(vault.kept.state.value.entries).hasSize(1)
     }
 }

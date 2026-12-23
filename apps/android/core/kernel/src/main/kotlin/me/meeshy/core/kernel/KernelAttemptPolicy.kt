@@ -29,6 +29,7 @@ public object KernelAttemptPolicy {
         PauseStep(5, 12 * HOUR_MS, AlertEmail.OFFER_DESTROY),
         PauseStep(7, 48 * HOUR_MS, AlertEmail.OFFER_DESTROY),
     )
+    private val offeringEmails = setOf(AlertEmail.OFFER_DESTROY, AlertEmail.FINAL_WARNING)
     private const val LATE_LOCK_MS = 48 * HOUR_MS
     private val none = Outcome(0, null, false)
 
@@ -56,6 +57,13 @@ public object KernelAttemptPolicy {
     }
 
     public fun nextFailureDestroys(failures: Int, destroyAt: Int = DESTROY_AT): Boolean = failures + 1 >= destroyAt
+
+    /**
+     * L'effacement se propose-t-il (#26091) ? Dès le premier échec dont le courriel le propose, puis sans se retirer.
+     * Avant, l'écran ne montre rien.
+     */
+    public fun offersDestroy(failures: Int, destroyAt: Int = DESTROY_AT): Boolean =
+        (1..minOf(failures, destroyAt)).any { outcome(it, destroyAt).email in offeringEmails }
 
     public fun minimumTimeToDestroyMs(destroyAt: Int = DESTROY_AT): Long = (1 until destroyAt).sumOf { outcome(it, destroyAt).lockForMs }
 }

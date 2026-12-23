@@ -494,19 +494,14 @@ describe('createScrollerGestureSubscriber — la levee d un geste indirect (T9, 
 });
 
 /**
- * LE CLAVIER PART D'ABORD (#8000) — `createScrollerGestureSubscriber` reçoit
- * une sonde du clavier (`keyboard`) : un geste tactile commencé clavier
- * ouvert ferme le clavier s'il tire vers les messages ANCIENS, et ne replie
- * RIEN d'autre (aucun `held` n'est émis) ; le geste suivant, clavier fermé,
- * replie comme avant.
+ * LE CLAVIER NE PART QUE SUR UN LANCÉ FORT (#26167) —
+ * `createScrollerGestureSubscriber` reçoit une sonde du clavier (`keyboard`) :
+ * la vitesse se juge UNE fois, au lâcher du doigt. Un geste commencé clavier
+ * ouvert ne replie RIEN d'autre (aucun `held` n'est émis) ; le geste suivant,
+ * clavier fermé, replie comme avant.
  */
-describe('createScrollerGestureSubscriber — le clavier part d abord (#8000)', () => {
-  const makeFakeScroller = (scrollTop: number): HTMLElement & { scrollTop: number } => {
-    class FakeScroller extends EventTarget {
-      scrollTop = scrollTop;
-    }
-    return new FakeScroller() as unknown as HTMLElement & { scrollTop: number };
-  };
+describe('createScrollerGestureSubscriber — le clavier ne part que sur un lancé fort (#26167)', () => {
+  const FRAME_MS = 16;
   const makeKeyboard = (open: boolean) => {
     const keyboard = {
       open,
@@ -519,58 +514,116 @@ describe('createScrollerGestureSubscriber — le clavier part d abord (#8000)', 
     };
     return keyboard;
   };
-  const drag = (scroller: HTMLElement & { scrollTop: number }, deltas: readonly number[]) => {
-    scroller.dispatchEvent(new Event('touchstart'));
-    for (const delta of deltas) {
-      scroller.scrollTop += delta;
-      scroller.dispatchEvent(new Event('scroll'));
+  const setup = (open: boolean) => {
+    class FakeScroller extends EventTarget {
+      scrollTop = 5_000;
     }
+    const scroller = new FakeScroller() as unknown as HTMLElement & { scrollTop: number };
+    const keyboard = makeKeyboard(open);
+    const heldHistory: boolean[] = [];
+    const clock = { at: 0 };
+    const unsubscribe = createScrollerGestureSubscriber({ current: scroller }, { keyboard, now: () => clock.at })((held) => heldHistory.push(held));
+    const fire = (type: string) => scroller.dispatchEvent(new Event(type));
+    /** Le contenu suit le doigt à `velocity` px/s ; négative vers les récents. */
+    const slide = (velocity: number, frames = 6) => {
+      for (let frame = 0; frame < frames; frame += 1) {
+        clock.at += FRAME_MS;
+        scroller.scrollTop -= (velocity * FRAME_MS) / 1_000;
+        fire('scroll');
+      }
+    };
+    const wait = (ms: number) => {
+      clock.at += ms;
+    };
+    return { keyboard, heldHistory, unsubscribe, fire, slide, wait };
   };
 
-  test('clavier ouvert, doigt vers les ANCIENS -> le clavier se ferme UNE fois et rien d autre ne se replie', () => {
-    const scroller = makeFakeScroller(1000);
-    const keyboard = makeKeyboard(true);
-    const heldHistory: boolean[] = [];
-    const unsubscribe = createScrollerGestureSubscriber({ current: scroller }, { keyboard })((held) => heldHistory.push(held));
+  for (const { name, velocity } of [
+    { name: 'lent', velocity: 300 },
+    { name: 'normal', velocity: 1_200 },
+    { name: 'lent vers les récents', velocity: -300 },
+    { name: 'normal vers les récents', velocity: -1_200 },
+    { name: 'FORT vers les récents', velocity: -4_000 },
+  ]) {
+    test(`clavier ouvert, geste ${name} -> le clavier reste, et le chrome aussi`, () => {
+      const { keyboard, heldHistory, unsubscribe, fire, slide } = setup(true);
+      fire('touchstart');
+      slide(velocity);
+      fire('touchend');
+      expect(keyboard.dismissals).toBe(0);
+      expect(heldHistory).toEqual([]);
+      unsubscribe();
+    });
+  }
 
-    drag(scroller, [-40, -40, -40]);
+  test('clavier ouvert, lancé FORT vers les anciens -> fermé au LÂCHER, jamais pendant le glissé, une seule fois', () => {
+    const { keyboard, heldHistory, unsubscribe, fire, slide } = setup(true);
+    fire('touchstart');
+    slide(4_000);
+    expect(keyboard.dismissals).toBe(0);
+    fire('touchend');
+    expect(keyboard.dismissals).toBe(1);
+    slide(4_000);
     expect(keyboard.dismissals).toBe(1);
     expect(heldHistory).toEqual([]);
 
-    scroller.dispatchEvent(new Event('touchend'));
-    expect(heldHistory).toEqual([]);
-
     // Geste SUIVANT, clavier fermé : le repli reprend.
-    drag(scroller, [-40]);
+    fire('touchstart');
+    slide(300);
     expect(heldHistory).toEqual([true]);
-    scroller.dispatchEvent(new Event('touchend'));
+    fire('touchend');
     expect(heldHistory).toEqual([true, false]);
     unsubscribe();
   });
 
-  test('clavier ouvert, doigt vers les RÉCENTS -> le clavier reste et le chrome aussi', () => {
-    const scroller = makeFakeScroller(1000);
-    const keyboard = makeKeyboard(true);
-    const heldHistory: boolean[] = [];
-    const unsubscribe = createScrollerGestureSubscriber({ current: scroller }, { keyboard })((held) => heldHistory.push(held));
-
-    drag(scroller, [40, 40]);
+  test('glissé rapide puis doigt arrêté avant de se lever -> le clavier reste', () => {
+    const { keyboard, unsubscribe, fire, slide, wait } = setup(true);
+    fire('touchstart');
+    slide(4_000);
+    wait(150);
+    fire('touchend');
     expect(keyboard.dismissals).toBe(0);
-    expect(heldHistory).toEqual([]);
-    scroller.dispatchEvent(new Event('touchend'));
+    unsubscribe();
+  });
+
+  test('la vitesse d un geste ne passe pas au suivant : un toucher simple après un lancé ne ferme rien', () => {
+    const { keyboard, unsubscribe, fire, slide } = setup(false);
+    fire('touchstart');
+    slide(4_000);
+    fire('touchend');
+    keyboard.open = true;
+    fire('touchstart');
+    fire('touchend');
+    expect(keyboard.dismissals).toBe(0);
+    unsubscribe();
+  });
+
+  test('geste interrompu par le système (touchcancel) -> le clavier reste', () => {
+    const { keyboard, unsubscribe, fire, slide } = setup(true);
+    fire('touchstart');
+    slide(4_000);
+    fire('touchcancel');
+    expect(keyboard.dismissals).toBe(0);
+    unsubscribe();
+  });
+
+  test('molette ou pavé tactile, même très rapide -> le clavier reste', () => {
+    const { keyboard, unsubscribe, fire, slide } = setup(true);
+    for (let notch = 0; notch < 6; notch += 1) {
+      fire('wheel');
+      slide(8_000, 1);
+    }
+    expect(keyboard.dismissals).toBe(0);
     unsubscribe();
   });
 
   test('clavier fermé -> le geste replie le chrome comme avant, sans rien fermer', () => {
-    const scroller = makeFakeScroller(1000);
-    const keyboard = makeKeyboard(false);
-    const heldHistory: boolean[] = [];
-    const unsubscribe = createScrollerGestureSubscriber({ current: scroller }, { keyboard })((held) => heldHistory.push(held));
-
-    drag(scroller, [-40]);
+    const { keyboard, heldHistory, unsubscribe, fire, slide } = setup(false);
+    fire('touchstart');
+    slide(4_000);
+    fire('touchend');
     expect(keyboard.dismissals).toBe(0);
-    expect(heldHistory).toEqual([true]);
-    scroller.dispatchEvent(new Event('touchend'));
+    expect(heldHistory).toEqual([true, false]);
     unsubscribe();
   });
 });

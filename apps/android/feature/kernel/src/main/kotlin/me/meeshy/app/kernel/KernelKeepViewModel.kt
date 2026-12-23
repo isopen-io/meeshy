@@ -5,10 +5,12 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import me.meeshy.core.kernel.keep.KernelKeepRun
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelServiceProviding
@@ -35,8 +37,13 @@ class KernelKeepViewModel @Inject constructor(
     private val clock: KernelClock,
 ) : ViewModel() {
 
-    /** Le lot de cette feuille, pris UNE fois : une route restaurée sans lot se referme d'elle-même. */
-    val items: List<KernelIncoming> = coordinator.take()?.items.orEmpty()
+    private val mutableItems = MutableStateFlow(coordinator.take()?.items.orEmpty())
+
+    /** Ce que la feuille montre et gardera, pris UNE fois : une route restaurée sans lot se referme d'elle-même. */
+    val items: StateFlow<List<KernelIncoming>> = mutableItems.asStateFlow()
+
+    /** La feuille se ferme : un code qui finit de se vérifier n'y garde plus rien. */
+    private var isLeaving = false
 
     private val mutableHost = MutableStateFlow<KernelHost>(KernelHost.Probing)
     val host: StateFlow<KernelHost> = mutableHost.asStateFlow()
@@ -48,7 +55,7 @@ class KernelKeepViewModel @Inject constructor(
         private set
 
     init {
-        if (items.isNotEmpty()) viewModelScope.launch { start() }
+        if (items.value.isNotEmpty()) viewModelScope.launch { start() }
     }
 
     private suspend fun start() {
@@ -65,19 +72,31 @@ class KernelKeepViewModel @Inject constructor(
 
     private val vault: KernelVault? get() = (host.value as? KernelHost.Ready)?.vault
 
-    /** Les catégories qu'il faut pouvoir lire : celles des médias du lot, dans leur ordre. */
-    val pending: List<KernelCategory> get() = items.map { it.category }
+    /**
+     * Retire [item] de l'ajout (#26100) ; l'original ne bouge pas. Rend `true` pour le DERNIER : la feuille se ferme alors
+     * sans rien garder, et le montre jusqu'à ce qu'elle soit partie.
+     */
+    fun remove(item: KernelIncoming): Boolean {
+        if (isHandedOff || isLeaving) return false
+        val rest = items.value.filterNot { it === item }
+        if (rest.size == items.value.size) return false
+        if (rest.isEmpty()) return true
+        mutableItems.value = rest
+        KernelKeepRun.discard(listOf(item))
+        return false
+    }
 
     /**
      * Le Kernel est lisible pour tout le lot : la garde part en arrière-plan, une seule fois, et la feuille peut se
-     * fermer. « Réessayer » d'une garde arrêtée rouvre une feuille sur ce qui reste, sous les mêmes instances.
+     * fermer (`true`). « Réessayer » d'une garde arrêtée rouvre une feuille sur ce qui reste, sous les mêmes instances.
      */
-    fun handOff() {
-        val vault = vault ?: return
-        if (isHandedOff) return
+    fun handOff(): Boolean {
+        val vault = vault ?: return false
+        if (isHandedOff || isLeaving) return false
         isHandedOff = true
         coordinator.sheetHandedOff()
-        background.keep(items, from = 0, vault = vault, retry = coordinator.resumer)
+        background.keep(items.value, from = 0, vault = vault, retry = coordinator.resumer)
+        return true
     }
 
     fun retry() {
@@ -92,12 +111,17 @@ class KernelKeepViewModel @Inject constructor(
 
     suspend fun create(code: String): KernelCreateOutcome = vault?.create(code) ?: KernelCreateOutcome.FAILED
 
-    /** Ouvrir pour GARDER ne précharge pas les Récents : on ne parcourt rien (`kernelUnlockIsForKeeping` d'iOS). */
-    suspend fun unlock(code: String, category: KernelCategory?): KernelUnlockOutcome? =
+    /**
+     * Ouvrir pour GARDER ne précharge pas les Récents : on ne parcourt rien (`kernelUnlockIsForKeeping` d'iOS). Un code
+     * parti se vérifie jusqu'au bout, même la feuille fermée : laissé en plan, ce serait une ouverture interrompue.
+     */
+    suspend fun unlock(code: String, category: KernelCategory?): KernelUnlockOutcome? = withContext(NonCancellable) {
         vault?.unlock(code, category, warmsRecents = false)
+    }
 
     /** La croix, avant la garde : sortir, les clés s'effacent avant que la feuille ne parte. */
     fun leave() {
+        isLeaving = true
         vault?.takeUnless(background::holds)?.leave()
     }
 
@@ -110,7 +134,7 @@ class KernelKeepViewModel @Inject constructor(
         stopObserving?.invoke()
         stopObserving = null
         vault?.takeUnless(background::holds)?.leave()
-        if (!isHandedOff) KernelKeepRun.discard(items)
+        if (!isHandedOff) KernelKeepRun.discard(items.value)
         coordinator.sheetClosed()
         super.onCleared()
     }

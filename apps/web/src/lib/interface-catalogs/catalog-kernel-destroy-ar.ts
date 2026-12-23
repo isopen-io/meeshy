@@ -8,7 +8,7 @@ import type { KernelDestroyCatalog } from '@/lib/i18n-kernel-destroy';
  */
 const arKernelDestroy = {
   'kernelDestroy.title': 'هل تريد تدمير My Kernel؟',
-  'kernelDestroy.body': 'سيُمحى كل ما في خزنتك — الصور والفيديوهات والمستندات والموسيقى — على جميع أجهزتك. لا يمكن التراجع عن ذلك: لا أحد، ولا حتى Meeshy، يستطيع استعادة أي شيء.',
+  'kernelDestroy.body': 'ستُمحى كل النسخ المحفوظة في خزنتك — الصور والفيديوهات والمستندات والموسيقى والرسائل — من جميع أجهزتك. هذا نهائي. لن تتأثر النسخ الأصلية. وإذا كنت قد حذفت إحداها، فستُفقد نسختها أيضًا.',
   'kernelDestroy.confirm': 'تدمير My Kernel',
   'kernelDestroy.keep': 'الاحتفاظ بـ My Kernel',
   'kernelDestroy.password': 'كلمة مرور الحساب',

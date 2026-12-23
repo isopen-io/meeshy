@@ -1,3 +1,4 @@
+import Combine
 import MeeshySDK
 import MeeshyUI
 import SwiftUI
@@ -14,24 +15,6 @@ nonisolated enum KernelKeepSource: String {
     /// Un fichier de l'appareil (#23117) : une pièce de la zone d'envoi (rendue
     /// par l'app Fichiers ou la photothèque) ou un fichier déjà passé par Meeshy.
     case files
-
-    init(incomingSource: String?) {
-        self = incomingSource.flatMap(Self.init(rawValue:)) ?? .conversation
-    }
-
-    /// La note de pied de la feuille : où reste l'original.
-    var footer: String {
-        switch self {
-        case .conversation:
-            String(localized: "kernel.keep.footer", defaultValue: "Chiffré sur ton téléphone avant l'envoi. L'original reste dans la conversation.")
-        case .publication:
-            String(localized: "kernel.keep.footer.publication", defaultValue: "Chiffré sur ton téléphone avant l'envoi. L'original reste dans la publication.")
-        case .gallery:
-            String(localized: "kernel.keep.footer.gallery", defaultValue: "Chiffré sur ton téléphone avant l'envoi. L'original reste dans ta photothèque.")
-        case .files:
-            String(localized: "kernel.keep.footer.files", defaultValue: "Chiffré sur ton téléphone avant l'envoi. L'original reste là où tu l'as pris.")
-        }
-    }
 }
 
 nonisolated extension KernelIncoming {
@@ -191,24 +174,49 @@ nonisolated extension KernelCategory {
 /// toast vert dit où c'est rangé. La fermer avant, c'est SORTIR du Kernel : clés
 /// effacées, session révoquée.
 struct KernelKeepSheet: View {
-    let items: [KernelIncoming]
-    @StateObject private var model = KernelVaultModel()
+    @State private var items: [KernelIncoming]
+    let message: KernelKeptParcel?
+    @State private var previewed: KernelKeepPreview.Subject?
+    private let isRetry: Bool
+    private let accounts: AnyPublisher<String?, Never>
+    private let keeper: KernelBackgroundKeep
+    /// Le compte pour qui la feuille s'est ouverte.
+    @State private var owner: String?
+    @StateObject private var model: KernelVaultModel
     /// Remis à la garde en arrière-plan : le modèle et ses clés sont à elle, la fermeture ne les touche plus.
     @State private var handedOff = false
+    /// Le message a déjà été oublié ou rendu : la fermeture n'y revient pas.
+    @State private var isSettled = false
+    /// La feuille s'en va : un code tenu par le pavé ne part plus.
+    @State private var isClosing = false
+    /// La hauteur que le coffre, le code et la liste se partagent.
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var available: CGSize = .zero
+    /// Ce que le pavé prend hors de ses touches : la liste commence juste dessous (#26100).
+    @State private var padChrome: CGFloat?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
 
     /// Monté par UIKit (« Réessayer ») : la feuille se ferme par son présentateur, pas par l'environnement.
     private let onClose: (() -> Void)?
 
-    init(batch: KernelKeepBatch, onClose: (() -> Void)? = nil) {
-        items = batch.items
+    init(batch: KernelKeepBatch, model: @escaping @autoclosure () -> KernelVaultModel = KernelVaultModel(),
+         owner: String? = AuthManager.shared.activeAccountId,
+         accounts: AnyPublisher<String?, Never> = KernelBackgroundKeep.activeAccounts(),
+         keeper: KernelBackgroundKeep = .shared, onClose: (() -> Void)? = nil) {
+        self.keeper = keeper
+        _owner = State(initialValue: owner)
+        isRetry = batch.isRetry
+        self.accounts = accounts
+        _model = StateObject(wrappedValue: model())
+        _items = State(initialValue: batch.items)
+        message = batch.message
         self.onClose = onClose
     }
 
     /// La garde en arrière-plan tient-elle ENCORE ce modèle ? Seulement alors ses clés lui appartiennent :
     /// la garde finie, la fermeture et l'arrière-plan sortent de nouveau du Kernel.
-    private var keptInBackground: Bool { KernelBackgroundKeep.shared.holds(model) }
+    private var keptInBackground: Bool { keeper.holds(model) }
 
     private var stage: KernelKeepStage {
         KernelKeepStage.resolve(isOpen: model.isOpen, settingUp: model.setupInProgress,
@@ -217,26 +225,37 @@ struct KernelKeepSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: MeeshySpacing.lg) {
-                header
-                Text(items.count == 1 ? KernelKeepCopy.filedIn(items[0].category) : KernelKeepCopy.filedByType)
-                    .font(.footnote).foregroundStyle(.secondary)
-                switch stage {
-                case .vault:
-                    KernelRootView(model: model, onLeave: { close() }, hostOwnsExit: true)
-                        .environment(\.kernelUnlockIsForKeeping, true)
-                case .categoryCode(let category):
-                    KernelUnlockView(model: model, info: model.lockInfo, category: category, onCancel: { close() })
-                case .keep:
-                    Spacer(minLength: 0)
+            VStack(spacing: 0) {
+                Group {
+                    switch handedOff ? .keep : stage {
+                    case .vault:
+                        KernelRootView(model: model, onLeave: { close() }, hostOwnsExit: true)
+                    case .categoryCode(let category):
+                        KernelUnlockView(model: model, info: model.lockInfo, category: category, onCancel: { close() })
+                    case .keep:
+                        // Le code est accepté et la garde commence : la feuille se ferme sur le coffre entrouvert, sans attendre.
+                        KernelVaultDoorView(door: .ajar, side: KernelVaultDoorLayout.largest, holdsConversations: model.servesMessages)
+                    }
                 }
-                Spacer(minLength: 0)
-                Text(KernelKeepSource(incomingSource: items.first?.source).footer)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                .environment(\.kernelUnlockIsForKeeping, true)
+                .environment(\.kernelUnlockIsAbandoned) { isClosing }
+                .environment(\.kernelUnlockChromeMeasured) { padChrome = $0 }
+                // La place restante au pavé, le coffre fermé au-dessus ; la liste reste juste dessous.
+                .frame(maxWidth: .infinity, maxHeight: tallestStage)
+                // VoiceOver dit ce qui s'ajoute avant de demander le code.
+                KernelKeepList(lines: KernelKeepLine.lines(items: items, message: message),
+                               opensWithKernelCode: message?.categories.contains { model.mode(of: $0) == .ownCode } ?? false,
+                               available: available, chrome: padChrome, isAccessibilitySize: typeSize.isAccessibilitySize,
+                               canRemove: canRemove, onPreview: preview, onRemove: remove)
+                    .dynamicTypeSize(...Self.besideTheKeypad)
+                    .accessibilitySortPriority(1)
+                    // Sous le voile du sélecteur d'apps, même les couleurs des vignettes s'effacent.
+                    .opacity(KernelPrivacyShield.blurs(phase: scenePhase, captured: false) ? 0 : 1)
             }
-            .padding(MeeshySpacing.xl)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { available = $0 }
+            .padding(.horizontal, MeeshySpacing.xl)
+            .padding(.bottom, MeeshySpacing.sm)
             .navigationTitle(MessageActionVerb.keepInKernel.label)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -245,51 +264,101 @@ struct KernelKeepSheet: View {
                 }
             }
         }
+        .sheet(item: $previewed) { KernelKeepPreview(subject: $0) }
         .adaptiveOnChange(of: scenePhase) { _, phase in
             guard !keptInBackground else { return }
+            let wasOpen = model.isOpen
             model.scenePhaseChanged(phase)
+            if phase == .background, KernelKeepStage.closesInBackground(holdsMessage: message != nil, wasOpen: wasOpen, isRetry: isRetry) { forgetAndClose(saysDoubt: true) }
+        }
+        .onReceive(accounts) { account in
+            // Un autre compte, ou plus aucun : ce qu'on gardait n'est pas à lui (#26073).
+            guard account != owner, !handedOff else { return }
+            forgetAndClose(saysDoubt: false)
         }
         .task(id: stage) { handOffWhenOpen() }
         .modifier(KernelPrivacyShield())
         .onDisappear {
             guard !keptInBackground else { return }
+            leave()
+        }
+    }
+
+    /// Remis à la garde, le brouillon est à elle ; sinon la feuille qui se ferme y renonce, sauf s'il est peut-être déjà
+    /// gardé : il retourne attendre, et l'app le redit.
+    private func leave() {
+        if handedOff || isSettled { return _ = model.leave() }
+        isSettled = true
+        guard let message else {
             model.leave()
+            return keeper.giveBack(items)
+        }
+        guard message.draft.mayBeKept else { return _ = model.leave(abandoning: message) }
+        model.leave()
+        keeper.giveBack(message)
+    }
+
+    /// L'app est quittée, ou le compte change : le brouillon s'oublie. Un doute se dit, jamais à un autre compte.
+    private func forgetAndClose(saysDoubt: Bool) {
+        defer { close() }
+        if handedOff || isSettled { return _ = model.leave() }
+        isSettled = true
+        if let message {
+            model.leave(abandoning: message) { [keeper] outcome in if saysDoubt { keeper.gaveUp(outcome) } }
+        } else {
+            model.leave()
+            if saysDoubt { keeper.gaveUp(items) }
         }
     }
 
-    private var header: some View {
-        HStack(spacing: MeeshySpacing.md) {
-            HStack(spacing: -MeeshySpacing.lg) {
-                ForEach(items.prefix(3)) { thumbnail(of: $0) }
-            }
-            .accessibilityHidden(true)
-            Text(items.count == 1 ? (items.first?.name ?? "") : KernelKeepCopy.mediaCount(items.count))
-                .font(.subheadline.weight(.medium)).lineLimit(2)
+    /// Un code en cours de vérification, ou une garde qui commence, fige la liste : ce qui se garde est ce qui se lit, et
+    /// retirer le dernier élément ne coupe pas une ouverture.
+    private var canRemove: Bool { !handedOff && !isSettled && !model.isWorking }
+
+    private func preview(_ line: KernelKeepLine) {
+        if let message {
+            previewed = message.reading.map { .message(message, $0) }
+        } else {
+            previewed = items.first { $0.id.uuidString == line.id }.map { .media($0) }
         }
     }
 
-    private func thumbnail(of item: KernelIncoming) -> some View {
-        Group {
-            if let thumb = item.thumbnail.flatMap(UIImage.init(data:)) {
-                Image(uiImage: thumb).resizable().scaledToFill()
-            } else {
-                Image(systemName: KernelCategoryLabel.icon(item.category)).font(.title2).foregroundStyle(MeeshyColors.indigo400)
-            }
+    /// Retirer n'efface jamais l'original. Le dernier retiré, il n'y a plus rien à garder : la feuille se ferme comme par
+    /// « Fermer », sans un mot.
+    private func remove(_ line: KernelKeepLine) {
+        guard canRemove else { return }
+        guard message == nil, items.count > 1 else {
+            leave()
+            return close()
         }
-        .frame(width: 56, height: 56)
-        .background(.thinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.md, style: .continuous))
+        guard let place = items.firstIndex(where: { $0.id.uuidString == line.id }) else { return }
+        // Peut-être déjà gardé par un essai coupé : le retirer ne tait pas ce doute.
+        keeper.gaveUp([items.remove(at: place)])
+        UIAccessibility.post(notification: .announcement, argument: KernelKeepCopy.mediaCount(items.count))
     }
+
+    private var tallestStage: CGFloat {
+        guard let padChrome, available.width > 0 else { return .infinity }
+        return KernelKeepListLayout.tallestStage(width: available.width, chrome: padChrome, isAccessibilitySize: typeSize.isAccessibilitySize)
+    }
+
+    /// Autour du pavé, le texte grandit jusque-là : plus grand, il pousserait les touches hors de l'écran.
+    private static let besideTheKeypad = DynamicTypeSize.xxxLarge
 
     /// Le Kernel ouvert et tout lisible : la garde part en arrière-plan avec le modèle, une fois, et la feuille se ferme.
     private func handOffWhenOpen() {
-        guard KernelKeepStage.handsOff(stage, alreadyHandedOff: handedOff) else { return }
+        guard !isSettled, KernelKeepStage.handsOff(stage, alreadyHandedOff: handedOff) else { return }
         handedOff = true
-        KernelBackgroundKeep.shared.keep(items, from: 0, with: model)
+        if let message {
+            keeper.keep(message, with: model)
+        } else {
+            keeper.keep(items, from: 0, with: model)
+        }
         close()
     }
 
     private func close() {
+        isClosing = true
         if let onClose { onClose() } else { dismiss() }
     }
 }
@@ -311,6 +380,10 @@ nonisolated enum KernelKeepStage: Hashable {
         guard isOpen, !settingUp else { return .vault }
         return pending.first { !readable($0) }.map(KernelKeepStage.categoryCode) ?? .keep
     }
+
+    /// L'arrière-plan ferme la feuille d'un second essai, et celle d'un message dont il referme le Kernel. Une première
+    /// feuille encore au pavé reste : le Kernel n'y a jamais été ouvert.
+    static func closesInBackground(holdsMessage: Bool, wasOpen: Bool, isRetry: Bool) -> Bool { isRetry || (holdsMessage && wasOpen) }
 
     /// La garde part en arrière-plan quand tout est lisible, et une seule fois : un nouveau rendu ne la double pas.
     static func handsOff(_ stage: KernelKeepStage, alreadyHandedOff: Bool) -> Bool {

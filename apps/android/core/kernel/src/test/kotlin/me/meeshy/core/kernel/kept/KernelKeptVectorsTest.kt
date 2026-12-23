@@ -53,6 +53,7 @@ class KernelKeptVectorsTest {
             val reading = KernelKept.read(vector.text("json"), vector.getValue("partCount").jsonPrimitive.int)
             val state = when (reading) {
                 is KernelKeptReading.Message -> "ok"
+                is KernelKeptReading.Link -> "link"
                 KernelKeptReading.Newer -> "newer"
                 KernelKeptReading.Unreadable -> "unreadable"
             }

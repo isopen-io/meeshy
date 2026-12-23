@@ -1,4 +1,5 @@
 import AVFoundation
+import Combine
 import Foundation
 import MeeshySDK
 
@@ -71,10 +72,22 @@ extension BringPortrait {
 }
 
 /// Ce que le Bring dit après coup, en toast : visible où que soit la personne dans l'app.
-struct BringToasts: BringNoticing {
-    func replyNotSent(_ reply: BringStopReply, retry: @escaping () -> Void) {
-        let toast = FeedbackToast(message: BringRingWording.notSent(reply), type: .error, actionLabel: BringRingWording.retry)
+@MainActor
+final class BringToasts: BringNoticing {
+    private var offered: UUID?
+
+    nonisolated deinit {}
+
+    func notSent(_ text: String, retry: @escaping () -> Void) {
+        let toast = FeedbackToast(message: BringRingWording.notSent(text), type: .error, actionLabel: BringRingWording.retry)
+        offered = toast.id
         FeedbackToastManager.shared.showError(toast, tapAction: retry)
+    }
+
+    /// Seulement le sien : un autre toast affiché depuis reste.
+    func retryWithdrawn() {
+        guard let offered, FeedbackToastManager.shared.currentToast?.id == offered else { return }
+        FeedbackToastManager.shared.dismiss()
     }
 }
 
@@ -85,8 +98,10 @@ extension BringCenter {
         people: CirclePeopleDirectory.shared,
         portraits: BringPortraitDirectory(),
         notices: BringToasts(),
+        words: BringWordsSender(),
         ringer: BringTone(),
-        alarms: .system
+        alarms: .system,
+        accounts: AuthManager.shared.$currentUser.map { $0?.id }.removeDuplicates().eraseToAnyPublisher()
     )
 }
 

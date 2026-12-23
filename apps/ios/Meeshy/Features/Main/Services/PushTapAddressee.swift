@@ -12,6 +12,11 @@ enum PushTapAddressee {
         AuthManager.shared.currentUser?.id ?? AuthManager.shared.persistedActiveUserId
     }
 
+    /// Le compte sous lequel la prochaine requête partirait : celui que le JETON désigne, sinon le compte actif.
+    static func writingAccountId() -> String? {
+        CommentPublisher.currentAccountId() ?? currentUserId()
+    }
+
     /// `nil` sans compte, ou quand la charge nomme un AUTRE destinataire : la même
     /// loi que les actions de bannière, `NotificationReplyFailure.isAddressed`.
     /// Une charge qui ne nomme pas son destinataire (passerelle antérieure à
@@ -126,7 +131,12 @@ struct PushTapAccountSwitch {
                 LoginAccountHandoff.shared.hold(.account(id: id))
                 await AuthManager.shared.suspendActiveSession()
             },
-            publish: { PushNotificationManager.shared.handleNotification(userInfo: $0, addressedTo: $1) }
+            publish: { userInfo, userId in
+                PushNotificationManager.shared.handleNotification(userInfo: userInfo, addressedTo: userId)
+                // Le Bring d'un compte qu'on vient d'ouvrir y retrouve son écran, d'où il s'arrête et se répond.
+                BringCenter.shared.receive(push: BringRing(push: userInfo, to: userId), stopped: nil,
+                                           name: userInfo["fromName"] as? String, avatarURL: userInfo["fromAvatar"] as? String)
+            }
         )
     }
 }

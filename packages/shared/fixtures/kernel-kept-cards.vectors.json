@@ -1,0 +1,29 @@
+{
+  "_doc": "My Kernel — ce que dit la carte d'un signet (#26059). `served` : la publication est servie ; `refused` : la lecture a échoué (`status` nul : aucune réponse). `expected` = shown | opensElsewhere | deleted | unavailable | unreachable | signedOut. Écrit à la main. Rejoué par Swift et Kotlin.",
+  "now": "2026-12-23T10:00:00.000Z",
+  "served": [
+    { "label": "sans échéance", "expiresAt": null, "isMine": false, "referenceAccess": null, "expected": "shown" },
+    { "label": "échéance à venir", "expiresAt": "2026-12-23T10:00:00.001Z", "isMine": false, "referenceAccess": null, "expected": "shown" },
+    { "label": "échéance à venir, droit éteint", "expiresAt": "2026-12-23T10:00:00.001Z", "isMine": false, "referenceAccess": "consumed", "expected": "shown" },
+    { "label": "à l'instant de l'échéance", "expiresAt": "2026-12-23T10:00:00.000Z", "isMine": false, "referenceAccess": null, "expected": "unavailable" },
+    { "label": "échue", "expiresAt": "2026-12-22T10:00:00.000Z", "isMine": false, "referenceAccess": null, "expected": "unavailable" },
+    { "label": "échue, aucun droit", "expiresAt": "2026-12-22T10:00:00.000Z", "isMine": false, "referenceAccess": "none", "expected": "unavailable" },
+    { "label": "échue, droit éteint", "expiresAt": "2026-12-22T10:00:00.000Z", "isMine": false, "referenceAccess": "consumed", "expected": "unavailable" },
+    { "label": "échue, j'y suis nommé", "expiresAt": "2026-12-22T10:00:00.000Z", "isMine": false, "referenceAccess": "granted", "expected": "opensElsewhere" },
+    { "label": "échue, la mienne", "expiresAt": "2026-12-22T10:00:00.000Z", "isMine": true, "referenceAccess": null, "expected": "shown" }
+  ],
+  "refused": [
+    { "label": "supprimée", "status": 404, "code": "POST_DELETED", "expected": "deleted" },
+    { "label": "introuvable", "status": 404, "code": "POST_NOT_FOUND", "expected": "unavailable" },
+    { "label": "404 sans code", "status": 404, "code": null, "expected": "unavailable" },
+    { "label": "interdite", "status": 403, "code": "FORBIDDEN", "expected": "unavailable" },
+    { "label": "« supprimée » hors d'un 404 ne se croit pas", "status": 403, "code": "POST_DELETED", "expected": "unavailable" },
+    { "label": "« supprimée » dans une panne ne se croit pas", "status": 500, "code": "POST_DELETED", "expected": "unreachable" },
+    { "label": "session perdue", "status": 401, "code": null, "expected": "signedOut" },
+    { "label": "aucune réponse", "status": null, "code": null, "expected": "unreachable" },
+    { "label": "trop de demandes", "status": 429, "code": null, "expected": "unreachable" },
+    { "label": "délai dépassé", "status": 408, "code": null, "expected": "unreachable" },
+    { "label": "serveur indisponible", "status": 503, "code": null, "expected": "unreachable" },
+    { "label": "réponse illisible", "status": 200, "code": null, "expected": "unreachable" }
+  ]
+}

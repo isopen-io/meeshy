@@ -138,6 +138,11 @@ public enum BringStopReply: String, Sendable, Equatable, CaseIterable {
     case yoBro = "yo_bro"
     case yoSis = "yo_sis"
     case yep
+    case callYouBack = "call_you_back"
+    case fiveMinutes = "five_minutes"
+    case notNow = "not_now"
+    case callMe = "call_me"
+    case whereAreYou = "where_are_you"
 }
 
 /// `bring:stopped` (socket, chez les DEUX) — ou le push `bring_stopped`.

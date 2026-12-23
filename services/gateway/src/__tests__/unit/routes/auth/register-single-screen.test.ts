@@ -219,6 +219,19 @@ describe('POST /register — trois champs suffisent, le serveur DÉRIVE le reste
     await app.close();
   });
 
+  it.each([
+    ['ne cite aucune version, comme toute app déjà livrée', {}],
+    ['cite une version ANCIENNE', { termsVersion: '2026-12-20' }],
+  ])('inscrit une app qui %s — changer de CGU ne ferme aucune inscription (#26100)', async (_cas, cite) => {
+    const { app, create } = await monter();
+
+    const res = await inscrire(app, { ...CORPS, ...cite });
+
+    expect(res.statusCode).toBe(200);
+    expect(ligne(create).termsVersion).toBe(CURRENT_TERMS_VERSION);
+    await app.close();
+  });
+
   it('indexe le compte à la création — un compte sans jetons est introuvable', async () => {
     const { app, create } = await monter();
 

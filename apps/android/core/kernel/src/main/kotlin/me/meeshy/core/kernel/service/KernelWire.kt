@@ -30,6 +30,8 @@ public data class KernelStatus(
     val ready: Boolean? = null,
     val consecutiveFailures: Int? = null,
     val lockedUntil: String? = null,
+    /** La fin d'une pause due à des ouvertures interrompues (#26124), jamais à des codes faux ; absente d'une passerelle plus ancienne. */
+    val unlockRetryAt: String? = null,
     val attemptInProgress: Boolean? = null,
     val attemptsBeforeNextConsequence: Int? = null,
     val nextConsequence: String? = null,
@@ -108,10 +110,19 @@ public data class KernelAttemptRow(
     val device: String? = null,
     val location: String? = null,
     val ip: String? = null,
-)
+) {
+    /** Une ouverture interrompue (#26124) n'est ni réussie, ni échouée. */
+    public val isInterrupted: Boolean get() = kind == INTERRUPTED_OPENING
+}
+
+private const val INTERRUPTED_OPENING = "KERNEL_UNLOCK_INTERRUPTED"
 
 @Serializable
 public data class KernelWrappedCategory(val category: KernelCategory, val wrappedKey: String)
+
+/** `epoch` : celle du coffre que l'enregistrement crée, à renvoyer à la fin ; `null` sur une passerelle qui ne la sert pas. */
+@Serializable
+public data class KernelSetupStarted(val registrationResponse: String, val epoch: Int? = null)
 
 @Serializable
 public data class KernelUnlockStarted(val loginId: String, val loginResponse: String, val expiresAt: String)
@@ -123,10 +134,14 @@ public sealed class KernelServiceError : Exception() {
     public data object AlreadyExists : KernelServiceError()
     public data object Destroyed : KernelServiceError()
     public data class Locked(val until: String?, val failures: Int) : KernelServiceError()
-    public data object AttemptInProgress : KernelServiceError()
+    /** [interrupted] : une pause après des ouvertures interrompues ; sinon, une autre ouverture est en cours. */
+    public data class AttemptInProgress(val interrupted: Boolean) : KernelServiceError()
     public data class WrongCode(val failure: KernelUnlockFailure) : KernelServiceError()
     public data object SessionRequired : KernelServiceError()
     public data object InvalidPassword : KernelServiceError()
+    /** Le compte n'a pas encore de mot de passe : il faut en créer un avant d'effacer (#26091). */
+    public data object PasswordNotSet : KernelServiceError()
+    public data object TooManyAttempts : KernelServiceError()
     public data class Invalid(val code: String?, val reason: String? = null) : KernelServiceError()
     public data class Server(val status: Int) : KernelServiceError()
     public data object AccountSessionExpired : KernelServiceError()

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:kernel": {
+      "resDir": "feature/kernel/src/main/res",
+      "entries": [
+        {
+          "androidName": "kernel_attempt_interrupted",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kernel_error_in_progress",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kernel_error_interrupted",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kernel_pause_interrupted",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

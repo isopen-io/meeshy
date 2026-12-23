@@ -79,7 +79,7 @@ export const ENUM_FAMILIES = {
   trackingTarget: { POST: N, REEL: N, STORY: N, STATUS: N, CONVERSATION: N, PROFILE: N, EXTERNAL: N },
   redirectStatus: { pending: withExplain(N), confirmed: S, failed: withExplain(D) },
   severity: { LOW: N, MEDIUM: W, HIGH: D, CRITICAL: D },
-  securityStatus: { SUCCESS: S, FAILED: W, BLOCKED: D },
+  securityStatus: { SUCCESS: S, FAILED: W, INTERRUPTED: W, BLOCKED: D },
   serviceStatus: { up: S, down: D, unknown: N },
   circuitState: { CLOSED: withExplain(S), OPEN: withExplain(D), HALF_OPEN: withExplain(W) },
   quality: { excellent: S, good: S, fair: W, poor: D },
@@ -195,6 +195,9 @@ export const interpretTrackingTarget = interpreter('trackingTarget');
 export const interpretRedirectStatus = interpreter('redirectStatus');
 export const interpretSeverity = interpreter('severity');
 export const interpretSecurityStatus = interpreter('securityStatus');
+/** Le journal range une ouverture interrompue de My Kernel sous `FAILED`, faute d'autre valeur ; ce n'est pas un code faux (#26124). */
+export const interpretSecurityEventStatus = (event: { readonly eventType: string; readonly status: string | null }, language: AdminLanguage): Interpreted =>
+  interpretSecurityStatus(event.eventType === 'KERNEL_UNLOCK_INTERRUPTED' ? 'INTERRUPTED' : event.status, language);
 export const interpretServiceStatus = interpreter('serviceStatus');
 export const interpretCircuitState = interpreter('circuitState');
 export const interpretCallQuality = interpreter('quality');

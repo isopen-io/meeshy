@@ -37,7 +37,7 @@ nonisolated struct KernelIncoming: Identifiable {
     let clientItemId = UUID().uuidString
     let itemKey = KernelCrypto.randomKey()
     let data: Data
-    let name: String
+    var name: String
     let mimeType: String
     var category: KernelCategory
     var width: Int?
@@ -45,6 +45,8 @@ nonisolated struct KernelIncoming: Identifiable {
     var durationMs: Int?
     var thumbnail: Data?
     var source: String?
+    /// Un essai précédent l'a peut-être déjà rangé : sa validation est partie, la réponse s'est perdue.
+    var mayBeKept = false
 }
 
 /// Une ligne ouverte hors du fil principal : son manifeste et sa vignette décodée.
@@ -106,7 +108,8 @@ extension KernelVaultModel {
     /// Une fois le code saisi, tout ce qu'il ouvre se déchiffre : chaque dossier lisible dont la liste manque ou
     /// dont le compte servi a changé, TOUS EN MÊME TEMPS. Les clés restent en mémoire, les vignettes dans le
     /// cache borné ; rien de déchiffré n'est écrit sur le disque. Passer d'une puce à l'autre ne relit rien.
-    func decodeEverything(firstPagesOnly: Bool = false) async {
+    /// `progress` : combien de dossiers sont lus, sur combien à lire ; dit à chaque dossier, jamais estimé.
+    func decodeEverything(firstPagesOnly: Bool = false, progress: @MainActor (Int, Int) -> Void = { _, _ in }) async {
         let folders = KernelCategory.allCases.filter {
             isReadable($0) && !listing.contains($0)
                 && KernelFeed.needsListing(listed: entries[$0]?.count, served: servedCount(of: $0))
@@ -115,6 +118,11 @@ extension KernelVaultModel {
         await withTaskGroup(of: Void.self) { group in
             for category in folders {
                 group.addTask { await self.loadEntries(category, pageLimit: pageLimit) }
+            }
+            var done = 0
+            for await _ in group {
+                done += 1
+                progress(done, folders.count)
             }
         }
     }
@@ -159,6 +167,7 @@ extension KernelVaultModel {
             KernelSignpost.end(interval)
         }
         let startedAt = epoch
+        if incoming.mayBeKept { uncertain.insert(incoming.id) }
         do {
             let token = try session()
             let ck = try key(for: incoming.category)
@@ -178,6 +187,8 @@ extension KernelVaultModel {
                 encryptedManifest: try KernelCrypto.sealManifest(manifest, dek: dek),
                 wrappedDek: wrappedDek, cipherSize: KernelCrypto.cipherSize(plainSize: incoming.data.count),
                 partCount: partCount, session: token)
+            // La passerelle vient de dire où en est l'élément : le doute d'un essai précédent est levé.
+            uncertain.remove(incoming.id)
             if !created.isCommitted {
                 try await sendParts(of: incoming, to: created.id, partCount: partCount, dek: dek, token: token, since: startedAt)
             }
@@ -207,7 +218,18 @@ extension KernelVaultModel {
         try stillInside(since: startedAt)
         let commit = KernelSignpost.begin(.commit)
         defer { KernelSignpost.end(commit) }
-        try await service.commitItem(itemId: itemId, session: token)
+        uncertain.insert(incoming.id)
+        do {
+            try await service.commitItem(itemId: itemId, session: token)
+            uncertain.remove(incoming.id)
+        } catch {
+            // Refusée avant d'agir : rien n'a été rangé. Toute autre erreur laisse le doute.
+            switch error as? KernelServiceError {
+            case .sessionRequired, .accountSessionExpired: uncertain.remove(incoming.id)
+            default: break
+            }
+            throw error
+        }
     }
 
     // MARK: - Lire (N10, #23824)

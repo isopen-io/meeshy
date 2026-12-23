@@ -32,6 +32,7 @@ import {
 import { composePasswordResetEmail, type PasswordResetEmailData } from './email/password-reset-email';
 import { composeLoginCodeEmail, codeExpiryText, type LoginCodeEmailData } from './email/login-code-email';
 import { composeKernelAlertEmail, type KernelAlertEmailData } from './email/kernel-alert-email';
+import { composeKernelInterruptedEmail, type KernelInterruptedEmailData } from './email/kernel-interrupted-email';
 import { composeBackupAlertEmail, type BackupAlertEmailData } from './email/backup-alert-email';
 import { isStagingEnvironment, markForEnvironment } from './email/staging-marker';
 import { sendViaBrevo, sendViaMailgun, sendViaSendGrid, type EmailSender } from './email/providers';
@@ -447,6 +448,10 @@ export class EmailService {
 
   async sendKernelAlertEmail(data: KernelAlertEmailData): Promise<EmailResult> {
     return this.sendEmail({ to: data.to, ...composeKernelAlertEmail(data, this.emailShell(data.language ?? 'en')), trackingType: 'security_alert', trackingLang: data.language });
+  }
+
+  async sendKernelInterruptedEmail(data: KernelInterruptedEmailData): Promise<EmailResult> {
+    return this.sendEmail({ to: data.to, ...composeKernelInterruptedEmail(data, this.emailShell(data.language ?? 'en')), trackingType: 'security_alert', trackingLang: data.language });
   }
 
   async sendBackupAlertEmail(data: BackupAlertEmailData): Promise<EmailResult> {

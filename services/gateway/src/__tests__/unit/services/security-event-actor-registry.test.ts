@@ -107,14 +107,14 @@ describe('coffre My Kernel — l’acteur, jamais le sujet', () => {
     },
   );
 
-  it.each(['KERNEL_UNLOCK_FAILED', 'KERNEL_LOCKED', 'KERNEL_DESTROY_PASSWORD_BLOCKED', 'KERNEL_DESTROYED'])(
+  it.each(['KERNEL_UNLOCK_FAILED', 'KERNEL_UNLOCK_INTERRUPTED', 'KERNEL_LOCKED', 'KERNEL_DESTROY_PASSWORD_BLOCKED', 'KERNEL_DESTROYED'])(
     '%s : masqué au titulaire — la trace est celle de qui a essayé',
     (type) => {
       expect(forAccountHolder(event(type))).toMatchObject({ ipAddress: null, userAgent: null, geoLocation: null, deviceFingerprint: null });
     },
   );
 
-  it.each(['KERNEL_UNLOCK_FAILED', 'KERNEL_LOCKED', 'KERNEL_DESTROY_PASSWORD_BLOCKED', 'KERNEL_DESTROYED'])(
+  it.each(['KERNEL_UNLOCK_FAILED', 'KERNEL_UNLOCK_INTERRUPTED', 'KERNEL_LOCKED', 'KERNEL_DESTROY_PASSWORD_BLOCKED', 'KERNEL_DESTROYED'])(
     '%s : servi à l’administration — c’est ce qu’une enquête cherche',
     (type) => {
       expect(forAdministration(event(type))).toMatchObject({ ipAddress: '198.51.100.9' });

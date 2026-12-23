@@ -1,6 +1,6 @@
 # Le Kernel garde messages, conversations, communautés et publications — conception (#26054)
 
-Date : 2026-12-23. Jalon 392, issues #26054 à #26060. Relevé sur `dev` local `7275a1dc381`, arbre partagé.
+Date : 2026-12-23, amendée le même jour par trois décisions du porteur (D3, D9, D10). Jalon 392, issues #26054 à #26060. Relevé sur `dev` local `7275a1dc381`, arbre partagé.
 Statut : **révision 3**. Second audit : lot 1 accepté sous condition, les conditions sont intégrées ici ; les autres lots se réauditent avant leur code.
 Convention : **[lu]** = constaté dans le code, avec fichier:ligne ; **[supposé]** = à vérifier par le lot qui s'en sert.
 
@@ -10,7 +10,9 @@ Convention : **[lu]** = constaté dans le code, avec fichier:ligne ; **[supposé
 
 **Revenir à la conversation.** Le message gardé porte un lien. Si la conversation est elle aussi dans le Kernel, on y reste. Sinon on passe dans les Chats et le Kernel se ferme aussitôt, ou après 1 ou 5 minutes si on l'a réglé ainsi.
 
-**Déplacer une conversation.** Elle disparaît des Chats, de la recherche, du partage, des widgets et de Siri, sur tous les appareils. Ses notifications disent seulement « Nouvelle notification », comme quand on a coupé les aperçus. On la lit dans le Kernel, avec le code.
+**Garder une publication.** C'est un signet privé, pas une copie : le Kernel garde le lien, la carte se lit en direct. Supprimée, elle le dit.
+
+**Verrouiller une conversation** la déplace dans le Kernel. Elle disparaît des Chats, de la recherche, du partage, des widgets et de Siri, sur tous les appareils. Ses notifications disent seulement « Nouvelle notification », comme quand on a coupé les aperçus. On la lit dans le Kernel, avec le code.
 
 **Ce qui n'est pas protégé.** Déplacer *cache*, cela ne *chiffre* pas. Si la conversation n'était pas chiffrée de bout en bout, Meeshy peut toujours lire ses messages, et les autres participants gardent les leurs. Meeshy sait aussi quelles conversations ont été déplacées : c'est nécessaire pour les cacher partout. L'écran le dit.
 
@@ -47,7 +49,7 @@ Convention : **[lu]** = constaté dans le code, avec fichier:ligne ; **[supposé
 
 ### D1. Modèle : un dossier « KEPT » à côté des quatre catégories
 
-**Choix.** `KERNEL_CATEGORIES` ne bouge pas. Une seconde liste, `KERNEL_FOLDERS = [...KERNEL_CATEGORIES, 'KEPT']`, valide les éléments. Messages, publications et références de communauté vivent tous dans `KEPT` ; leur nature est **dans le manifeste chiffré**. Une conversation déplacée n'est pas un élément : c'est un marqueur (D3).
+**Choix.** `KERNEL_CATEGORIES` ne bouge pas. Une seconde liste, `KERNEL_FOLDERS = [...KERNEL_CATEGORIES, 'KEPT']`, valide les éléments. Messages, publications et références de communauté vivent tous dans `KEPT` ; leur nature est **dans le manifeste chiffré**. Seul un message y est une copie ; les deux autres sont des liens (D9, D10). Une conversation déplacée n'est pas un élément : c'est un marqueur (D3).
 
 **Raison.** Le serveur apprend combien d'éléments sont gardés, quand, et un palier de taille ; pas s'il s'agit de messages, de publications ou de communautés. Un genre futur ne demandera ni migration ni changement de serveur.
 
@@ -138,11 +140,36 @@ Convention : **[lu]** = constaté dans le code, avec fichier:ligne ; **[supposé
 **Écrire sans session.** L'accepter aurait fait un détecteur : l'envoi passe, la lecture échoue, donc la conversation est cachée. Une seule exception : pendant 24 h après le déplacement, une session du compte ouverte **avant** lui peut encore vider sa file d'attente (réponse réduite à l'identifiant). Ensuite, l'ancien client reçoit un refus lisible, comme l'exige #9223. Pendant ces 24 h, cet appareil-là peut servir de détecteur.
 
 **Écrire à quelqu'un.** Aujourd'hui, `POST /conversations` rend le tête-à-tête existant, avec son contenu de ligne (`core-lifecycle.ts:273-293`, réponse `:342-347`). Fermer ce seul cas désignerait la personne. Règle uniforme : **si le compte a au moins une conversation déplacée et qu'aucun tête-à-tête visible n'existe avec cette personne, toute ouverture sans session répond la même chose, qu'il y en ait un caché ou non** : « Ouvre ton Kernel pour commencer cette conversation ». Le contrôle se fait avant toute recherche du tête-à-tête, pour que le délai de réponse ne parle pas non plus. Le bouton « Écrire » d'une fiche suit la même règle. Un second tête-à-tête n'est jamais créé.
-**Ce qu'on perd.** Qui a déplacé une conversation doit ouvrir son Kernel pour écrire à quelqu'un de nouveau. Et ce message dit qu'il existe *une* conversation déplacée, sans dire laquelle. Après une destruction, il faut recréer un Kernel pour écrire à quelqu'un de nouveau ; un tête-à-tête caché répond alors « en attente de reprise ». Résidu : qui tient le téléphone déverrouillé peut détruire le Kernel par dix codes faux, en créer un autre, et vérifier ainsi une personne à la fois.
+**Ce qu'on perd.** Qui a déplacé une conversation doit ouvrir son Kernel pour écrire à quelqu'un de nouveau. Et ce message dit qu'il existe *une* conversation déplacée, sans dire laquelle. **Tant qu'une conversation attend sa reprise, aucun nouveau tête-à-tête ne s'ouvre**, même avec un Kernel recréé : la réponse « en attente de reprise » est la même pour toute personne sans tête-à-tête visible, qu'il y en ait un caché ou non. Sans cela, dix codes faux et un Kernel neuf suffiraient à tester chaque contact. Les tête-à-tête visibles et les groupes ne changent pas.
+
+**L'entrée est « Verrouiller ».** Décision du porteur, 2026-12-23 : « pour les conversations c'est une sorte de déplacement la feature lock des conversations les mene dans le kernel ! » Pas de seconde action.
+
+*L'existant [lu].* Le verrou est **local** : le serveur et le web n'en ont pas.
+
+| | Code | Ce qu'il cache | Fin |
+|---|---|---|---|
+| iPhone, `ConversationLockManager.swift` | code maître à 6 chiffres et un code à 4 chiffres par conversation, dans le trousseau, biométrie possible | dernier message, frappe, brouillon, aperçu, recherche, widget, bannières ; **la ligne et le nom restent** | effacé à la déconnexion |
+| Android, `EncryptedConversationLockStore.kt` | les mêmes, dans un magasin chiffré, biométrie non relevée | ouverture, bannières, recherche, préchargement ; la ligne reste | effacé à la déconnexion |
+| Web, serveur | rien | rien | |
+
+*Règle, validée le 2026-12-23.*
+1. « Verrouiller » mène au Kernel dès que le serveur sait déplacer et que la conversation peut l'être. Même mot, même place ; la confirmation dit ce qui change. « Déverrouiller » se fait Kernel ouvert et la rend aux Chats **sans aucun code** ; l'app le dit avant de confirmer.
+2. **Les conversations déjà verrouillées ne bougent pas toutes seules.** Leur code local continue. Les déplacer d'office les ferait disparaître des autres appareils et dirait au serveur, sans accord, lesquelles sont sensibles. Il faut de toute façon le Kernel ouvert.
+3. À la première ouverture du Kernel, une seule proposition : « 3 conversations verrouillées. Les amener ici ? », toutes ou une par une, après le code maître. Les codes locaux s'effacent à la déconnexion : la proposition ne vise jamais les conversations d'un autre compte. « Plus tard » garde tout tel quel ; l'offre reste dans les réglages du Kernel. Elle ne cite aucun nom avant ce code.
+4. Ordre sûr : le serveur confirme, l'appareil purge, puis le code local s'efface. Un arrêt au milieu laisse deux verrous, jamais aucun. Purge échouée : le code local reste et la purge se rejoue au lancement. Un **autre appareil** garde son code local jusqu'à ce qu'il ait vu le déplacement ; il purge alors, puis efface ce code, dans le même ordre.
+5. **Pas de Kernel** : « Verrouiller » propose de le créer, puis déplace. Si la personne renonce, rien n'est verrouillé et l'app le dit. Jamais un repli silencieux sur l'ancien code.
+6. **Conversation chiffrée de bout en bout** : elle ne se déplace pas avant le lot 5. « Verrouiller » y pose le code local, et **l'interface montre que ce n'est pas le Kernel** :
+   - avant de confirmer : « Verrouillée sur cet appareil seulement. Elle reste dans tes Chats, pas dans ton Kernel. » ;
+   - ensuite, la ligne et la fiche disent « Verrouillée sur cet appareil ». L'icône et le nom du Kernel n'y paraissent jamais ;
+   - elle ne compte pas parmi les conversations du Kernel, qui ne la propose pas (point 3) avant le lot 5.
+   Face à un ancien serveur, le même code local et les mêmes mots.
+7. **Ancien client** : la conversation déplacée disparaît de sa liste ; son code local n'ouvre plus rien. S'il en verrouille une autre, elle reste locale, et la nouvelle version la proposera (point 3).
+8. **Un déplacement vers le Kernel ne se fait pas hors ligne, et l'app le dit** : « Pas verrouillée : il faut une connexion. » Rien ne se met en file, aucun cadenas ne s'affiche, aucun code local ne se pose à la place. Une conversation qui avait déjà son code local le garde. Si la réponse se perd après l'envoi, l'app dit « On ne sait pas encore », relit l'état du serveur, puis affiche ce qu'il est. « Verrouillée » ne s'affiche que confirmé. Un verrou local (point 6) n'a pas besoin du réseau et se pose hors ligne, sous son propre nom. Si l'app ne connaît pas encore les capacités du serveur, elle refuse, sans se rabattre sur lui.
+9. **Pertes à dire** : verrouiller demande désormais le réseau et le Kernel ; ouvrir demande le code du Kernel, plus celui à 4 chiffres ni le visage ; le serveur apprend quelles conversations sont verrouillées ; elles quittent le web ; dix codes faux détruisent le Kernel et imposent la reprise (D6).
 
 **Le geste.** `PUT` idempotent, coffre ouvert, en ligne seulement. L'app refuse tant qu'un message est en attente d'envoi. La confirmation dit : ce que Meeshy voit encore (D4), que la conversation disparaît du web et des versions anciennes, et ce que ferait la destruction du Kernel (D6).
 
-**Une conversation E2EE attend le lot 5.** Ses messages arrivent quand le Kernel est verrouillé, et la copie déchiffrée de l'appareil peut être la seule [supposé] : il faut pouvoir la sceller sans code (#25158). D'ici là, « Déplacer » y est absent.
+**Une conversation E2EE attend le lot 5.** Ses messages arrivent quand le Kernel est verrouillé, et la copie déchiffrée de l'appareil peut être la seule [supposé] : il faut pouvoir la sceller sans code (#25158). D'ici là, « Verrouiller » y garde le code local.
 
 ### D4. Dire la vérité
 
@@ -205,17 +232,67 @@ Dériver la clé de l'élément du média aurait évité l'attente, mais deux ap
 - **Courriel E5** : « Des conversations restent cachées. Reprends-les avec le mot de passe de ton compte. » Ni nom, ni nombre.
 - **E2EE** : le serveur rend les enveloppes, pas ce que l'appareil avait déchiffré. Cet historique peut être **perdu**. La confirmation du déplacement le dit avant.
 
-**Reprise après destruction.** Le mot de passe seul contournerait le code : il se réinitialise par courriel ou par téléphone. La reprise est donc lente et bruyante.
+**La règle, en clair** (choix par défaut du 2026-12-23, accepté par le porteur ; révision 3, après deux audits) :
 
-1. Demande : mot de passe du compte, depuis une session ouverte depuis 72 h au moins (même seuil que `services/auth/device-seniority-gate.ts`).
-2. **Refusée pendant 7 jours** après une réinitialisation ou un changement de mot de passe, de courriel ou de numéro, d'où qu'il vienne. La réponse donne la date.
-3. **Attente de 3 jours.** Une alerte part aussitôt, puis la veille, sur tous les appareils, par courriel et au numéro vérifié. **Annuler ne demande rien** : un toucher depuis n'importe quel appareil connecté, ou le lien du courriel.
-4. Un changement de mot de passe ou de contact pendant l'attente annule la demande.
-5. À l'échéance, le mot de passe est redemandé ; le nombre de conversations n'apparaît qu'alors. Au choix : les mettre dans le nouveau Kernel ou les rendre aux Chats. Même attente dans les deux cas : un intrus peut aussi créer un nouveau Kernel.
+1. Une conversation déplacée porte l'époque du Kernel qui l'a cachée.
+2. Kernel détruit, elle reste cachée. Un `PUT` ou un `DELETE` venu d'un Kernel plus récent répond comme à un non-membre et n'écrit rien.
+3. Seule la reprise la libère : mot de passe du compte, sur un appareil connecté depuis 72 h au moins.
+4. La reprise attend 3 jours, s'annonce deux fois, par un contact vérifié et sur tous les appareils, et s'annule d'un toucher.
+5. Après un changement de mot de passe, de courriel ou de numéro, la demande est refusée 7 jours.
+6. À l'échéance, **toutes** les conditions sont revérifiées, puis les conversations vont dans le nouveau Kernel ou dans les Chats, au choix.
+7. Une demande ne vaut que pour les Kernels déjà détruits quand elle a été faite, et elle expire 7 jours après son échéance.
 
-Préalable du lot 4d : une seule fonction écrit la date du dernier changement de mot de passe **et** de contact, car deux chemins l'oublient aujourd'hui (§ 1), et le schéma n'a que des dates de **vérification** (`emailVerifiedAt`, `phoneVerifiedAt`, `schema.prisma:287`, `:293`), pas de changement.
+**Le délai réel dépend de ce que tient l'attaquant** :
 
-**Ce qu'on perd.** Après destruction, la protection tombe du code au compte. Qui tient durablement le courriel et le numéro, et empêche la personne de voir l'alerte, finit par passer : dix jours au moins, pas jamais. L'alternative serait de ne jamais rien rendre. Un compte sans mot de passe doit d'abord en poser un, ce qui relance les 7 jours.
+| Il tient | Délai, si personne n'annule |
+|---|---|
+| un téléphone déverrouillé, connecté depuis 72 h, et le mot de passe | 3 jours |
+| le mot de passe seul, donc un nouvel appareil | 6 jours |
+| le courriel ou le numéro, donc une réinitialisation | 10 jours |
+
+Écartés : ne jamais rien rendre (plus sûr, mais la perte est définitive) ; rendre aussitôt (le mot de passe du compte remplacerait le code).
+
+**« D'une autre époque », une seule loi.** L'époque ne monte qu'à la **recréation** (`KernelVaultService.ts:358`), pas à la destruction. Un marqueur attend donc sa reprise quand :
+
+- coffre `ACTIVE` : `vaultEpoch < epoch` ;
+- coffre `DESTROYING` ou `DESTROYED` : `vaultEpoch <= epoch` ;
+- coffre absent ou état inconnu : rien ne se libère.
+
+Un coffre créé alors que des marqueurs existent prend **la plus haute époque des marqueurs + 1**, et l'anomalie se journalise : `startSetup` crée aujourd'hui à l'époque 1 (`KernelVaultService.ts:354`), et un vieux marqueur s'ouvrirait avec le code neuf. La purge du compte efface demande et marqueurs **avant** le coffre.
+
+Une fonction la porte. `holdsConversations`, `PUT`, `DELETE`, la demande et sa fin l'appellent toutes ; aucune ne compare d'époque elle-même.
+
+**La demande** (`POST …/reclaim`). Le mot de passe se vérifie **avant** toute autre réponse : sinon le refus daté dirait à n'importe qui quand il a changé. Puis, toutes exigées : session de 72 h au moins ; aucun changement de mot de passe ou de contact depuis 7 jours ; au moins un marqueur en attente ; un courriel ou un numéro **vérifié** ; 24 h depuis la demande précédente, même annulée. Pendant une demande vivante, la route rend sa date : elle ne la remplace ni ne la relance. Seule une ligne close ou expirée se remplace, par écriture conditionnelle, pour que deux demandes simultanées n'en fassent qu'une. Elle retient `throughEpoch`, la plus haute époque en attente à cet instant.
+
+**L'attente.** Une alerte part aussitôt, une seconde quand il reste 24 h avant l'échéance prévue, jamais plus tôt : deux alertes coup sur coup n'en feraient qu'une. Elles ignorent les préférences de notification, partent sur chaque appareil et vers les contacts vérifiés, restent neutres sur l'écran verrouillé, et nomment dans l'app l'appareil demandeur en proposant de le fermer.
+
+- **Seul un contact vérifié fait preuve** : le courriel vérifié s'il existe, sinon le numéro vérifié. Les notifications partent partout mais ne prouvent rien : l'appareil du voleur accepterait sa propre alerte. Si le courriel vérifié existe et que l'envoi échoue, la reprise attend, sans se rabattre sur un autre canal. Sans contact vérifié, la demande est refusée et l'app dit d'en ajouter un, ce qui relance les 7 jours. « Envoyé » veut dire accepté par le fournisseur, pas lu. Le `sendAlert` actuel avale ses erreurs (`kernel-effects.ts:85`) : ce lot utilise un envoi qui rend son résultat.
+- **Annuler ne demande rien** : un toucher depuis n'importe quel appareil connecté. Le lien du courriel ouvre une page ; seul un geste sur cette page annule, car un filtre de messagerie suit les liens. Le jeton se dérive par HMAC-SHA-256 sous une clé réservée à cet usage, sur « usage, compte, identifiant de la demande, `requestedAt` ». Il voyage dans le fragment de l'adresse, se compare à temps constant, et la demande doit être encore ouverte au moment du geste. Ainsi chaque alerte porte un lien valable, et tous meurent avec la demande.
+- Un tiers connecté peut donc annuler sans fin. C'est accepté : la conversation reste cachée, jamais révélée, et une session de 72 h ferme la sienne sans changer de mot de passe.
+- **Une session fermée après la demande relance l'attente**, quelle qu'elle soit : éviction par la limite de 10 (`SessionService.ts`, `enforceSessionLimit`), fermeture à distance ou déconnexion volontaire, car un téléphone pris peut se déconnecter lui-même. Seule la raison exacte `expired` ne compte pas : une raison absente ou inconnue relance. La relance ne s'écrit nulle part : elle se **déduit** du plus récent `UserSession.invalidatedAt`, posé aujourd'hui par toutes les fermetures. Un cliquet garde cet invariant sur toute écriture ou suppression future de `UserSession`. Un témoin vérifie que les sessions fermées se gardent plus longtemps qu'une demande ne vit.
+- **Toute destruction du Kernel annule la demande**, dans la même transaction.
+
+**La fin** (`POST …/reclaim/finish`). Mot de passe, puis **toutes** les conditions de la demande rejouées avec les valeurs du moment, plus :
+
+- échéance atteinte et demande ni annulée, ni expirée ;
+- aucun changement de mot de passe ou de contact **postérieur** à la demande, par comparaison de dates et pas seulement parce qu'un autre chemin l'aurait annulée ;
+- preuve d'envoi des deux alertes, **par comparaison** : la première postérieure à la demande et à la dernière relance, la seconde postérieure à la première et vieille de 24 h au moins. La preuve porte l'instant où l'envoi a **commencé** et ne s'écrit que si la ligne a toujours le même `requestedAt` et n'est pas close : un envoi parti avant une relance ou une nouvelle demande ne prouve rien pour elle. Une tâche planifiée arrêtée retarde la reprise, elle ne la laisse pas passer.
+
+Le nombre de conversations n'apparaît qu'après ces contrôles. La demande se consomme et les marqueurs se libèrent dans **une transaction** : la consommation est conditionnelle et doit toucher exactement une ligne, la libération se limite à `vaultEpoch <= throughEpoch` **et** à la loi ci-dessus. Double fin ou annulation simultanée : un seul gagne. Un changement de mot de passe simultané écrit une autre ligne et ne se heurte pas à la fin : `credentialsChangedAt` et les sessions se lisent dans la transaction, après la vérification du mot de passe, et une fin qui passe juste avant lui vaut une fin faite un instant plus tôt, ce qui est accepté. L'attente est la même vers un nouveau Kernel ou vers les Chats, car un intrus peut aussi créer un Kernel.
+
+**Changer une durée ne demande aucune migration.** Les durées (72 h, 7 jours, 3 jours, 24 h, expiration) sont des constantes du serveur, déclarées en un seul endroit. La base garde des **faits**, jamais une durée. L'échéance se calcule à chaque lecture : la plus tardive de « demande, ou dernière relance, + attente en vigueur », de « seconde alerte + 24 h » et de `announcedFor`, qui ne fait que croître. L'expiration de 7 jours ne court qu'une fois la seconde alerte prouvée, pour qu'une tâche en panne ne tue pas la demande ; aucune demande ne vit plus de 30 jours depuis `requestedAt`, relances comprises.
+
+- Raccourcir l'attente n'avance pas la date annoncée pour **cette** demande. Une demande refaite ensuite prend la nouvelle durée, et la date de fin des 7 jours n'est pas une promesse : elle se recalcule.
+- Allonger l'attente vaut pour les demandes en cours. La tâche qui envoie les alertes en envoie une nouvelle et note la nouvelle date avec cet envoi.
+- Les apps affichent la date reçue et n'en calculent aucune.
+
+**Une date absente, invalide ou future refuse**, jamais « jamais changé ». `lastPasswordChange` ne suffit pas : il reçoit une valeur à la création du compte et plusieurs chemins l'oublient. Le fait est un champ neuf, `credentialsChangedAt`, sans valeur par défaut ; absent, il vaut la date de mise en service de la règle. Si `lastPasswordChange` est plus récent, c'est lui qui compte : une passerelle ancienne peut encore tourner pendant un déploiement ou un retour arrière. Tout le monde attend donc 7 jours après la mise en ligne, sans migration.
+
+**Préalable du lot 4d.** Chaque écriture de `password`, `email` ou `phoneNumber` pose `credentialsChangedAt` dans la **même** mise à jour. Un cliquet inventorie ces écritures ; chacune déclare qu'elle la pose, ou pourquoi elle en est dispensée. À qualifier : `contact-change.ts`, `contact-changes.ts`, `user-management.service.ts` (administration), `PhonePasswordResetService.ts`, `PhoneTransferService.ts` (le numéro peut partir vers un autre compte), `email-claim.ts`, `email-proof.service.ts`, `PasswordResetService.ts`. Un changement de contact prévient aussi l'**ancienne** adresse.
+
+**Témoins exigés** : demande mûre, coffre neuf, nouvelle destruction ; coffre détruit jamais recréé ; coffre actif de même époque ; fin depuis une session neuve ; réinitialisation simultanée ; double fin ; date absente ; alerte non envoyée ; éviction pendant l'attente ; durée raccourcie puis demande refaite ; quitter puis rejoindre la conversation ; lien du courriel suivi sans geste ; alerte acceptée par la seule machine du demandeur ; courriel refusé mais notification acceptée ; relance, puis remplacement de la ligne, pendant un envoi ; annulation par le premier courriel après le second ; marqueurs sans coffre, puis création.
+
+**Ce qu'on perd.** Après destruction, la protection tombe du code au compte : qui tient le mot de passe et empêche la personne de voir les alertes finit par passer, au plus tôt aux délais du tableau. Sur un téléphone pris déverrouillé, le courriel et les SMS sont aussi sous la main du voleur : seul un autre appareil protège. Un compte sans courriel ni numéro vérifié ne reprend rien avant d'en avoir ajouté un. Un compte sans mot de passe doit d'abord en poser un, ce qui relance les 7 jours.
 
 ### D7. Durée de l'accès quand on sort
 
@@ -241,24 +318,46 @@ Préalable du lot 4d : une seule fonction écrit la date du dernier changement d
 - **Accusé « distribué ».** Un appareil qui ne reçoit plus rien n'accuse plus : les autres verraient une différence. Le serveur le pose lui-même là où il l'aurait posé avant le déplacement.
 - **Quota.** #21490 passe avant D5. Quota plein : la vue immédiate continue, la copie s'arrête et le dit. Garder un message est refusé **avant** l'envoi.
 
-### D9. Communauté : une référence, pas un déplacement
+### D9. Communauté : un signet, comme une publication
 
-**Choix.** On garde une carte : nom, image, description, date, lien. La communauté reste visible ; chacun de ses salons où l'on est peut être déplacé comme une conversation. L'action s'appelle « Garder une référence ».
+**Choix.** Même principe que D10 : on scelle le lien (identifiant, date de garde), rien d'autre. Nom, image et description se lisent en direct sous les droits du lecteur. La communauté reste visible ; chacun de ses salons où l'on est peut être déplacé comme une conversation.
 
-**Raison.** Une communauté est aussi une page, des publications, des membres et des salons à venir. La « cacher » d'un geste promettrait plus que ce qui serait fermé.
-**Ce qu'on perd.** Pas de disparition en un geste.
+**Raison.** Copier un nom et une image vieillirait mal et contredirait « un book page privé ». Déplacer une communauté entière promettrait plus que ce qui serait fermé.
+**Ce qu'on perd.** Communauté désactivée ou accès perdu : le serveur répond exactement pareil, exprès (#21978). La carte dit « Communauté indisponible », sans pouvoir rappeler son nom.
 
-### D10. Publications
+### D10. Publications : des signets, aucune copie
 
-| Cas | Ce qui se garde |
+Décision du porteur, 2026-12-23 : **« il faut garder juste les liens des publications dans kernel […] C'est comme un book page privée et non recopie de contenu ... La seule recopie c'est pour les messages ET leur media! »** Elle remplace le tableau « ce qui se garde ».
+
+**Ce qui se scelle.** Identifiant, genre de publication, date de garde. La même règle pour toutes, les miennes comprises : ni texte, ni auteur, ni traduction, ni média, ni vignette, ni scène.
+
+**Ce qui se voit.** Une liste de cartes. Chaque carte lit la publication par `GET /posts/:postId`, comme n'importe quel écran, et seulement quand elle arrive à l'écran.
+
+| Réponse | La carte dit |
 |---|---|
-| Mon œuvre (post, réel, story) | texte, traductions, date, médias, scène |
-| Publication simple d'autrui, que l'app laisse sortir | texte, traductions, auteur, date, médias |
-| Publication d'autrui avec une scène ou des effets | texte affiché, auteur, date, lien. **Ni la scène, ni les fichiers** : la scène ne fait que borner un recadrage, et la source entière montrerait ce que l'auteur a masqué (`KernelKeepPublication.swift:35-41`) |
-| Story ou humeur d'autrui | auteur, date, lien. Son contenu devait disparaître |
-| Repartage | l'auteur de l'œuvre décide, par `kernelWorkAuthorId` (`:104`) |
+| Servie, et encore ouverte pour moi | son contenu, dans la langue du lecteur ; un toucher l'ouvre là où elle vit, selon la règle du retour à la conversation (#26056) |
+| `404` avec `code: POST_DELETED` | « Publication supprimée », sans lien ; elle peut se retirer |
+| Servie, `expiresAt` passé, pas la mienne, `referenceAccess: granted` (on m'y a nommé) | ni contenu dessiné, ni média chargé ; « Ouvrir » mène à l'écran habituel |
+| Servie, `expiresAt` passé, pas la mienne, tout autre cas | « Publication indisponible » ; ni contenu dessiné, ni média chargé |
+| Tout autre `403` ou `404` | « Publication indisponible » ; elle peut se retirer |
+| Pas de réseau, délai dépassé, `5xx`, `429`, réponse illisible | « Impossible de charger », avec « Réessayer ». **Jamais** « supprimée » ni « indisponible » |
+| `401` | le compte se reconnecte ; la carte ne conclut rien |
 
-Le serveur ne sait pas dire « l'auteur autorise l'enregistrement » : la règle est celle du code existant, `mayLeaveRawToKernel`. **Ce qu'on perd** : une story d'un ami n'est qu'un lien qui expirera.
+Aucun signet ne se retire tout seul, quelle que soit la réponse.
+
+**Une story ou une humeur échue.** Le serveur ne détruit plus les stories et la route de détail rend encore une story échue à un compte connecté : c'est l'app qui ferme, d'après `expiresAt`, sinon le signet deviendrait un accès permanent. Ma propre story échue reste lisible, comme dans mes archives. Une personne nommée dedans a une fenêtre de 24 h, ouverte par sa première **vue** (`referenceAccess.ts`). Une carte ne compte aucune vue : dessiner le contenu le laisserait lisible sans fin. Elle propose donc « Ouvrir », et c'est l'écran habituel qui compte la vue. L'échéance se revérifie à chaque affichage, pas seulement à la réception. Que la route serve ces stories à un autre client est un sujet antérieur, à traiter à part.
+
+**Un ajout au serveur est nécessaire.** Aujourd'hui une publication supprimée, inconnue ou interdite rend le même `404 POST_NOT_FOUND` (`routes/posts/core.ts:582`) : l'app ne pourrait pas dire « supprimée » sans l'inventer. Le statut reste `404` ; le code devient `POST_DELETED` **seulement si le lecteur pourrait la lire si elle n'était pas supprimée**, par le même filtre d'audience et les mêmes blocages, jugés à l'état **actuel**. Il faut aussi qu'elle n'ait pas été échue au moment de sa suppression (`expiresAt` absent, ou postérieur à `deletedAt`) : le balayage horaire pose le même `deletedAt` sur les humeurs échues (`ExpiredStoriesCleanupService.ts`), que personne n'a supprimées. Qui n'y accédait que par une mention reçoit `POST_NOT_FOUND`. Le code se calcule dans la seule route de détail ; `getPostById` garde son `null` pour ses autres appelants. Les autres reçoivent la réponse d'aujourd'hui, à l'octet près : le code neuf ne dit ni un blocage, ni une audience restreinte, ni l'existence d'une publication qu'on ne pouvait pas lire. Résidu : pour une publication publique, tout compte qui en connaît l'identifiant apprend qu'elle a existé. Un visiteur sans compte ne le reçoit jamais. Un ancien serveur ne l'envoie pas : la carte dit « indisponible ».
+
+**Le serveur ne sait pas que c'est un signet.** Aucun en-tête du Kernel, aucun paramètre, aucune route groupée, aucune vue comptée par l'affichage d'une carte, et aucun lien avec les favoris du compte (`/posts/bookmarks`), qu'il connaît. **Résidu à dire** : il voit une ouverture du Kernel, puis des lectures de publications et des téléchargements de leurs médias par ce compte. Il peut le deviner.
+
+**Rien sur l'appareil.** La réponse et les images d'une carte restent en mémoire et partent avec les clés : ni base locale, ni cache d'images, ni cache HTTP. Sinon, un téléphone verrouillé garderait la liste des publications retenues. L'écran complet d'une publication, lui, vit hors du Kernel et laisse ses traces habituelles.
+
+**Ce que cela retire.** Aujourd'hui « Ajouter au Kernel », sur une publication, copie ses médias (`KernelKeepPublication.swift`, `StoryKernelKeep`), avec le choix « toute la publication ou ce média ». L'action pose désormais un signet et ce choix disparaît, sur l'onglet Meeshy aussi. Les médias déjà rangés restent où ils sont. La règle « ces fichiers peuvent-ils sortir ? » n'a plus d'objet ici et ne se porte pas sur Android.
+
+**Garder deux fois.** La liste ouverte connaît déjà le lien : l'app dit « Déjà dans ton Kernel ». Deux appareils au même instant peuvent faire un doublon, sans conséquence.
+**Refus.** Une publication pas encore envoyée n'a pas de lien : l'action est absente.
+**Ce qu'on perd.** Rien ne survit à la suppression de l'original, même de la mienne. Une story d'ami ne s'ouvre plus après son expiration. L'écran de garde le dit : « Un lien privé, pas une copie. »
 
 ## 3. Formats
 
@@ -276,7 +375,7 @@ mimeType  : "application/vnd.meeshy.kept"
 plainSize : taille du contenu BOURRÉ, en octets
 addedAt   : obligatoire, secondes depuis 2001-01-01 (Foundation), comme aujourd'hui
 kept      : { v: 1, kind: "message" | "post" | "community", body: { ... } }
-pad       : espaces, pour que le JSON tombe sur 4, 8, 16 … 1 024 Kio
+pad       : espaces, pour que le JSON tombe sur 8, 16 … 1 024 Kio
 ```
 
 **Corps d'un message** (`kept.body`) ; `?` = absent plutôt que nul :
@@ -313,7 +412,7 @@ T = { text, language?, translations?: [{ language, text }] }
 - **`avatar`, `preview`** : JPEG en base64 **STANDARD** (RFC 4648 § 4, avec bourrage), comme `thumbnail` aujourd'hui, et non base64url, 96 et 256 px au plus. Quatre `preview` au plus ; au-delà, la pièce se dessine à l'ouverture.
 - **Borne** : 1 Mio de JSON bourré, soit 1 398 139 octets pour la chaîne `encryptedManifest` reçue. Le serveur borne **cette chaîne, en octets**. Au-delà, l'app refuse la garde avant tout envoi et le dit. Un message porte jusqu'à 199 pièces (`types/attachment.ts:530`), chacune avec ses légendes, transcriptions et traductions : la borne peut être atteinte sans long vocal. L'app retire d'abord les `preview`, puis refuse ; elle ne tronque jamais un texte.
 - `post` et `community` n'entrent dans le contrat partagé qu'au lot 3 ; jusque-là, un client du lot 1 répond « version plus récente ».
-- `post` : mêmes `text`, `author`, `sentAt`, `pieces`, plus `scene?` (la mienne seulement) et `ref: { postId, type }`. `community` : `name`, `description?`, `avatar?`, `ref: { communityId }`.
+- `post` : `{ keptAt, ref: { postId, type } }`. `community` : `{ keptAt, ref: { communityId } }`. Rien d'autre : un champ de contenu présent se jette à la lecture et ne s'écrit jamais. `type` se lit en texte brut. Contenu : 4 Kio de zéros. Manifeste : 8 Kio, le plancher de **tous** les éléments gardés, messages compris. Un signet a donc la taille du plus petit message. Le plancher était de 4 Kio dans la première rédaction de #26055 : il change dans un commit à part de #26055, avant que ses écrans ne partent, dans le contrat, les deux clients et les vecteurs. Mesure du 2026-12-23, sur 53 corps d'exemple et 26 images réduites à 96 px, faute de vrais messages lisibles : environ 0,5 Kio sans portrait, 3 à 9 Kio avec. À 4 Kio, une ligne aurait donc désigné un signet ou un message sans portrait. Un élément déjà écrit à 4 Kio se lit toujours, le lecteur ne vérifiant pas le palier ; un témoin le garde.
 
 **Lire une version qu'on ne connaît pas.** `v`, `kind`, `role`, `messageType`, `quote.kind` et `sticker.ref.kind` se décodent en **valeurs brutes**, jamais en énumération stricte. L'app lit d'abord `{ v, kind }`, puis le corps.
 
@@ -348,13 +447,20 @@ model KernelConversation {
 model KernelReclaim {
   id          String    @id @default(auto()) @map("_id") @db.ObjectId
   userId      String    @unique @db.ObjectId
-  requestedAt DateTime  @default(now())
-  availableAt DateTime
-  cancelTokenHash String
+  requestedAt DateTime
+  /// La plus haute époque en attente à la demande : rien de plus récent ne se libère.
+  throughEpoch Int
+  /// La dernière date dite à la personne, qui ne fait que croître. L'échéance se calcule (D6).
+  announcedFor DateTime
+  /// Instant où l'envoi a commencé, écrit seulement si un contact vérifié l'a accepté.
+  firstAlertSentAt  DateTime?
+  secondAlertSentAt DateTime?
+  /// Annulée, finie, ou close par une destruction ; la ligne reste pour espacer deux demandes.
+  endedAt     DateTime?
 }
 ```
 
-Annuler ou finir efface la ligne `KernelReclaim`.
+Annuler, finir ou détruire le Kernel pose `endedAt` ; une nouvelle demande remplace la ligne. `User` reçoit `credentialsChangedAt DateTime?`, sans valeur par défaut. Une relance ne touche pas la ligne : les preuves plus anciennes qu'elle ne comptent plus, et les deux alertes repartent. La suppression du compte efface la ligne à la purge.
 
 Pour les pierres tombales, `movedAt` suffit. La sortie du Kernel efface la ligne et la conversation redevient neuve pour le delta. Les index se posent par une migration nommée, jamais par `db push`.
 
@@ -364,7 +470,7 @@ Toutes les routes exigent le compte ; **S** = session Kernel en plus. Erreurs au
 
 | Route | Effet |
 |---|---|
-| `GET /me/kernel` | inchangé, plus `supportedFolders: ["KEPT"]` dans les trois états, et, Kernel actif, `folders: [{ folder: "KEPT", ready, itemCount }]` et `heldConversations: n` si le coffre a été détruit. `itemCount` : une ligne par élément gardé |
+| `GET /me/kernel` | inchangé, plus `supportedFolders: ["KEPT"]` dans les trois états, et, Kernel actif, `folders: [{ folder: "KEPT", ready, itemCount }]` et `holdsConversations: true` si le coffre a été détruit et que des conversations attendent leur reprise ; jamais leur nombre, qui n'apparaît qu'à l'échéance (D6). `itemCount` : une ligne par élément gardé |
 | `POST /me/kernel/setup/finish` | accepte `folders?` ; les quatre catégories restent seules obligatoires |
 | `POST /me/kernel/unlock/finish` | plus `folders: [{ folder, wrappedKey }]` ; `categories` inchangé |
 | `POST /me/kernel/folders` **S** | `{ folder, wrappedKey }`, crée si absent, rend **toujours** la clé en place. `wrappedKey` : 80 caractères base64url exactement. Sans clé `KEPT`, un dépôt dans `KEPT` est refusé |
@@ -373,9 +479,9 @@ Toutes les routes exigent le compte ; **S** = session Kernel en plus. Erreurs au
 | `PUT /me/kernel/conversations/:id` **S** | déplace ; idempotent dans la même époque ; marqueur d'une autre époque : réponse du non-membre ; exige d'en être membre ; `409 KERNEL_E2EE_NOT_YET` avant le lot 5 |
 | `DELETE /me/kernel/conversations/:id` **S** | rend aux Chats ; même refus sur une autre époque |
 | `GET /me/kernel/conversations` **S** | la liste, même forme que `GET /conversations` |
-| `POST /me/kernel/conversations/reclaim` | ouvre la demande : mot de passe, conditions de D6 ; `{ availableAt }` ou `403` avec la date ; mêmes limites d'essais que la connexion |
-| `DELETE /me/kernel/conversations/reclaim` | annule ; compte connecté, ou jeton du courriel ; aucun mot de passe |
-| `POST /me/kernel/conversations/reclaim/finish` | à l'échéance : mot de passe ; `{ to: "kernel"\|"chats" }` ; `kernel` exige **S** |
+| `POST /me/kernel/conversations/reclaim` | ouvre la demande : mot de passe d'abord, puis conditions de D6 ; `{ availableAt }`, calculé à la lecture (D6), ou `403` avec la date ; mêmes limites d'essais que la connexion |
+| `DELETE /me/kernel/conversations/reclaim` | annule ; compte connecté, ou jeton du courriel remis par un geste sur la page, jamais par un `GET` ; aucun mot de passe |
+| `POST /me/kernel/conversations/reclaim/finish` | à l'échéance : mot de passe et **toutes** les conditions de D6 rejouées, en une transaction ; `{ to: "kernel"\|"chats" }` ; `kernel` exige **S** |
 | lectures et écritures existantes d'une conversation | avec `X-Kernel-Session` valide : servies ; sinon, la réponse que cette route donne à un non-membre |
 | `POST /conversations`, tête-à-tête | réponse uniforme `409 KERNEL_OPEN_REQUIRED` (D3), même corps qu'un tête-à-tête caché existe ou non |
 
@@ -399,7 +505,7 @@ Toutes les routes exigent le compte ; **S** = session Kernel en plus. Erreurs au
 | Détail, messages, fils, sondages, épinglés, accusés, statistiques, **envoi** | réponse du non-membre sans session (D3) | `routes/conversations/utils/access-control.ts` |
 | Recherche de conversations, de messages, de pièces | exclusion | `routes/conversations/search.ts:151`, `routes/search/global-search.ts:86`, `routes/attachments/search.ts:252` |
 | Ouvrir un tête-à-tête | réponse uniforme (D3) | `core-lifecycle.ts:273-293`, `:342-347` |
-| Rejoindre par lien, déjà membre d'une conversation cachée | le serveur répond aujourd'hui « déjà membre » et rend la ligne : c'est un aveu. Même règle uniforme que D3, **pour tout lien**, avant de consommer une place : sans session, si le compte a une conversation déplacée et n'est pas membre visible, « Ouvre ton Kernel pour rejoindre » | `link-admission-registered.ts:69` |
+| Rejoindre par lien, déjà membre d'une conversation cachée | le serveur répond aujourd'hui « déjà membre » et rend la ligne : c'est un aveu. Même règle uniforme que D3, **pour tout lien**, avant de consommer une place : sans session, si le compte a une conversation déplacée et n'est pas membre visible, « Ouvre ton Kernel pour rejoindre ». Tant qu'un marqueur attend sa reprise, la réponse reste la même pour tout lien, **même avec un Kernel recréé et ouvert** : « déjà membre » y révélerait un groupe caché | `link-admission-registered.ts:69` |
 | Partage, transfert, suggestions, mentions | exclusion serveur, puis magasins locaux | `ShareConversationStore.swift:23-29`, `utils/conversation-partners.ts:18`, `routes/mentions.ts:304` |
 | Fiche d'une personne : médias partagés, « Écrire » | exclusion ; ouverture du Kernel | `services/relations/sharedMedia.ts:232` |
 | Messages étoilés | exclusion ; les copies locales **en clair** sont purgées | `routes/me/starred-messages.ts`, `StarredMessagesStore.swift:12-43` |
@@ -434,11 +540,11 @@ Deux précédents iOS sont à étendre, pas à doubler : `ConversationLockGating
 
 | Attaquant | Couvert | Pas couvert |
 |---|---|---|
-| **Serveur compromis** | copies de messages, de publications et de médias ; code ; genre de ce qui est gardé ; taille exacte | messages d'une conversation non E2EE ; marqueur ; **nombre** d'éléments gardés, instants, palier de taille, présence de pièces. Dans une conversation non E2EE, un palier, un instant et le téléchargement de la pièce juste avant permettent de **deviner** quel message a été gardé : le bourrage gêne, il ne l'empêche pas. Refus de servir, effacement, retour à un ancien état du coffre |
+| **Serveur compromis** | copies de messages et de leurs médias ; quelles publications sont en signet, sauf à le deviner par les lectures (D10) ; code ; genre de ce qui est gardé ; taille exacte | messages d'une conversation non E2EE ; marqueur ; **nombre** d'éléments gardés, instants, palier de taille, présence de pièces. Dans une conversation non E2EE, un palier, un instant et le téléchargement de la pièce juste avant permettent de **deviner** quel message a été gardé : le bourrage gêne, il ne l'empêche pas. Refus de servir, effacement, retour à un ancien état du coffre |
 | **Serveur malveillant qui remplace une clé** | clés de dossier (scellées sous MK) ; pièce échangée ou déplacée (même DEK, rang de chaque segment) | clé de dépôt de #25158 tant qu'elle n'est pas épinglée |
 | **Téléphone volé, verrouillé** | clés effacées ; aucune liste des conversations cachées ; notification neutre | sauvegardes et blocs disque antérieurs au déplacement |
 | **Téléphone pris déverrouillé** | Kernel fermé par défaut ; dix essais ne révèlent rien ; reprise lente et annoncée ; aucune réponse ne dit *quelle* conversation est cachée | la fenêtre de 1 ou 5 min si elle est réglée ; qu'il existe au moins une conversation déplacée ; une photo gardée dans un message, sous le seul code du Kernel même si Images a le sien |
-| **Mot de passe du compte volé** | le Kernel reste fermé ; il peut le détruire, mais la reprise attend 3 jours (10 après une réinitialisation), s'annonce partout et s'annule d'un toucher | s'il tient aussi le courriel et le numéro et que personne ne voit l'alerte, il reprend les conversations déplacées. Jamais les copies |
+| **Mot de passe du compte volé** | le Kernel reste fermé ; il peut le détruire, mais la reprise attend 3, 6 ou 10 jours selon ce qu'il tient (D6), s'annonce partout et s'annule d'un toucher | s'il tient aussi le courriel et le numéro et que personne ne voit l'alerte, il reprend les conversations déplacées. Jamais les copies |
 | **Attaquant réseau** | contenus scellés, en plus de TLS | volume et moment |
 | **Autre participant** | n'apprend rien du déplacement | garde sa copie, peut tout transmettre |
 | **Client modifié** | | contourne le portillon des contenus éphémères, comme une photo de l'écran |
@@ -455,7 +561,7 @@ Chaque lot part en TDD et se livre derrière la présence de son champ ou de sa 
 |---|---|---|---|---|
 | **1** | **Garder un message**, #26055. 1a serveur, 1b iOS, 1c Android ; le web suit #21489. Audit | 1a : `KernelVaultService.ts`, `routes/me/kernel.ts`, `types/kernel-kept.ts`, vecteurs. 1b : `KernelCrypto.swift` (manifeste), `KernelService.swift`, `KernelVaultModel+Items.swift`, neufs `KernelKeptMessage.swift`, `KernelKeptViews.swift`, `KernelPlainSource.swift` (source composite, comme `KernelCrypto.kt:184`), `MessageMenuContext+Make.swift`. 1c : `core/kernel/.../KernelWire.kt`, `KernelManifest.kt`, `vault/` | décodage par les types **livrés** de la réponse du nouveau serveur ; coffre ancien ; course à la clé ; table D2 type par type ; KLIPY : aucun fichier dans le contenu ; vecteurs du § 3, genre et champ inconnus compris ; tailles stockées toutes sur un palier ; message supprimé, expiré ou flouté pendant l'envoi : rien de validé ; nouvel essai : mêmes octets en clair ; plus de 2 000 messages tous atteints ; part absente ou 404 : rien d'effacé ; copie lisible, source supprimée ; aucun octet clair dans la base, Redis, les journaux ni le stockage ; un message gardé sur iOS se lit sur Android et l'inverse | rien |
 | **2** | **Lien et durée d'accès**, #26056 | `KernelVaultModel.swift`, `KernelPanelLock.swift`, `KernelSettingsView.swift`, `Router.swift` ; miroir Android | horloge avancée ; arrière-plan pendant le délai ; dossier à code propre fermé à sa minute sous un délai de 5 ; MK absente pendant le délai, et l'état relu reste « ouvert sans MK » ; valeur inconnue ; source disparue ; saut au message | 1 ; la branche « rester dans le Kernel » s'active au lot 4 |
-| **3** | **Publications et communautés**, #26059 | `KernelKeepPublication.swift`, `KernelKeptMessage.swift` ; miroir Android | table D10 cas par cas ; scène d'autrui jamais copiée ; story d'autrui réduite au lien | 1 ; parallèle à 4 |
+| **3** | **Signets de publications et de communautés**, #26059. 3a contrat et `POST_DELETED` ; 3b SDK iPhone et cœur Android ; 3c écrans | `types/kernel-kept.ts`, vecteurs, `routes/posts/core.ts` ; `KernelKeptFolder.swift`, `KernelKeptShelf.kt` ; `KernelKeepPublication.swift` | le manifeste ne contient que le lien ; manifeste d'un signet et du plus petit message : même taille ; manifeste ancien de 4 Kio encore lu ; humeur balayée après échéance : jamais « supprimée » ; humeur supprimée avant : « supprimée » ; story échue d'autrui servie en `200` : rien de dessiné ni chargé, même `granted`, et `expiredViewAt` toujours vide ; table D10 réponse par réponse, une panne ne dit jamais « supprimée » ; `POST_DELETED` refusé au bloqué, au hors audience et au visiteur ; carte affichée : aucune vue comptée, rien sur le disque ; lien scellé sur iPhone lu sur Android, et l'inverse | 1 ; parallèle à 4 |
 | **0** | **Quota et balayage**, #21490 | `KernelVaultService.ts`, `jobs/index.ts` | refus au quota ; reprise d'un `DESTROYING` ; `PENDING` balayé | rien ; après 1a (même fichier), avant 6 |
 | **4** | **Déplacer une conversation non E2EE**, #26057. 4a marqueur, lecteur unique, cliquet ; 4b lectures et sockets ; 4c notifications et appels ; 4d destruction et reprise ; 4e iOS ; 4f Android. L'entrée n'apparaît qu'une fois 4a à 4d servis. Audit | `schema.prisma`, neuf `services/kernel/kernelConversations.ts`, les sites du § 5, `eraseKernelOf.ts`, `kernel-effects.ts` | cliquet ; deux appareils dont un ancien ; push identique à un message sans aperçu, identifiants en moins ; `notification:new` muet ; réponse à un non-membre identique octet pour octet, en lecture et en écriture ; tête-à-tête caché ou absent : même réponse ; garde de source iOS et Android ; accusés identiques vus par l'autre ; destruction, coffre neuf, puis `PUT` et `DELETE` sur l'ancien marqueur : réponse du non-membre, ligne inchangée ; reprise : refus après réinitialisation par chacun des chemins, annulation, échéance ; plantage entre requête et purge ; message en attente non perdu ; fouille du disque après purge | 1, 2 |
 | **5** | **Déposer sans code**, #25158, puis E2EE déplacée. Audit, puis audit tiers | nouveaux `KernelDeposit.*`, route de dépôt | vecteurs RFC 9180 ; clé remplacée refusée ; dépôt sans lecture ni suppression ; quota | 0 |
@@ -475,13 +581,15 @@ Contraintes pour le lot 1 :
 
 ## 8. Questions au porteur
 
-1. **Après destruction du Kernel, une conversation déplacée se reprend-elle avec le mot de passe du compte, après 3 jours d'attente annoncés (10 après une réinitialisation) ?** Défaut : oui.
+1. **Après destruction du Kernel, une conversation déplacée se reprend-elle avec le mot de passe du compte, après 3 jours d'attente annoncés ?** Défaut : oui. En pratique, un voleur attend 3 jours avec un téléphone déverrouillé déjà ancien et le mot de passe, 6 avec le mot de passe seul, 10 s'il doit réinitialiser. Coûts : tant que la reprise n'est pas finie, aucun nouveau tête-à-tête ne s'ouvre et aucun lien d'invitation ne se suit ; sans courriel ni numéro vérifié, pas de reprise.
 2. **Qui a déplacé une conversation doit-il ouvrir son Kernel pour écrire à toute personne nouvelle, afin que l'app ne trahisse jamais laquelle est cachée ?** Défaut : oui.
 3. **Si Images a son propre code, une photo gardée dans un message s'ouvre-t-elle quand même avec le code du Kernel ?** Défaut : oui, et l'app le dit.
 4. **Un appel venant d'une conversation cachée sonne-t-il, sans nom, et se décroche-t-il sans code ?** Défaut : oui.
 5. **Les nouveaux médias d'une conversation déplacée sont-ils copiés d'office, dans un quota de 2 Gio par compte ?** Défaut : oui ; l'historique se montre sans être copié.
 
-Pris par défaut, sans question, révisables : une communauté se garde comme simple référence (D9) ; la story d'un ami comme un lien qui cessera de répondre (D10).
+6. **Les conversations déjà verrouillées passent-elles dans le Kernel sur proposition, jamais d'office ?** Défaut retenu : oui (D3), révisable par le porteur.
+
+Tranché par le porteur le 2026-12-23 : la règle de reprise de la question 1, acceptée ; une publication se garde comme un signet, sans copie (D10) ; « Verrouiller » mène au Kernel (D3). Pris par défaut, révisable : une communauté suit la règle des signets (D9).
 
 ## 9. Audit du 2026-12-23, première version
 
@@ -500,3 +608,20 @@ Pris par défaut, sans question, révisables : une communauté se garde comme si
 | R4 notification reconnaissable | confirmé ; forme « sans aperçu » existante (§ 4) |
 | R5 minute des dossiers | confirmé ; le plus court des deux termes (D7) |
 | R6 surfaces oubliées | confirmé ; ajoutées, avec une garde côté apps (§ 4, § 5) |
+
+## 10. Audit de la reprise, 2026-12-23
+
+Deux rédactions de D6 refusées, la troisième acceptée pour la conception. Tout est repris dans D6, D3, § 3 et § 4. Le code du lot 4d garde son propre audit avant fusion.
+
+| Constat | Suite |
+|---|---|
+| Une demande mûre servait pour une destruction future | `throughEpoch`, clôture à chaque destruction, expiration |
+| « Une autre époque » n'était pas défini | une loi selon l'état du coffre, une seule fonction |
+| La fin ne redemandait que le mot de passe | toutes les conditions rejouées, une transaction, un seul gagnant |
+| Dates absentes ou mal datées | refus ; `credentialsChangedAt`, plancher à la mise en service, cliquet |
+| Alerte neutralisable par éviction des sessions | preuve d'envoi exigée, relance de l'attente |
+| Un seul canal pouvait être l'appareil du voleur | seul un contact vérifié fait preuve |
+| Une ancienne preuve pouvait se réécrire après une relance | preuve datée du début de l'envoi, écriture conditionnelle, comparaison à la fin |
+| Coffre recréé à l'époque 1 devant de vieux marqueurs | plus haute époque des marqueurs + 1 |
+| « En attente de reprise » désignait la personne | même réponse pour tous |
+| Lien du courriel suivi par un filtre | page, puis geste |

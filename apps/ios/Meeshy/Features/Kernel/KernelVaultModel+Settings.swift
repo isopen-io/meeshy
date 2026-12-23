@@ -100,17 +100,20 @@ extension KernelVaultModel {
     }
 
     /// N14 : le mot tapé est vérifié par l'écran, le mot de passe du compte par la passerelle.
-    func destroy(accountPassword: String) async -> Bool {
+    /// Effacer le Kernel. Le mot de passe du compte est vérifié par le SERVEUR : rien ne s'efface sans lui.
+    func destroy(accountPassword: String) async -> KernelEraseOutcome {
         isWorking = true
         defer { isWorking = false }
         do {
             try await service.destroy(accountPassword: accountPassword)
             forgetKeys()
             await refresh()
-            return true
+            return .erased
+        } catch KernelServiceError.passwordNotSet {
+            return .needsPassword
         } catch {
             handle(error)
-            return false
+            return .refused
         }
     }
 }

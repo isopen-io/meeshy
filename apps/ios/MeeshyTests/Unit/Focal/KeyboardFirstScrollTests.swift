@@ -1,21 +1,20 @@
 import XCTest
 @testable import Meeshy
 
-/// Le clavier part D'ABORD (#8000, directive porteur 2026-09-26) — et le
+/// Le clavier ne part que sur un lancé fort vers le bas (#26167) — et le
 /// bouton « retour en bas » ne se replie pas avec le reste (#8002).
-/// Miroir mot pour mot de `apps/web/src/lib/view/keyboard-first.test.ts`.
+/// Miroir de `apps/web/src/lib/view/keyboard-first.test.ts`.
 final class KeyboardFirstScrollTests: XCTestCase {
 
-    func test_dismissesKeyboard_keyboardOpenTowardOlder_dismisses() {
-        XCTAssertTrue(KeyboardFirstScroll.dismissesKeyboard(keyboardOpen: true, towardOlder: true))
-    }
-
-    func test_dismissesKeyboard_keyboardOpenTowardNewer_keeps() {
-        XCTAssertFalse(KeyboardFirstScroll.dismissesKeyboard(keyboardOpen: true, towardOlder: false))
+    func test_dismissesKeyboard_onlyAStrongFlickTowardOlder() {
+        for (velocity, expected) in [(0, false), (300, false), (1_200, false), (2_499, false), (2_500, true), (6_000, true),
+                                     (-1_200, false), (-6_000, false)] as [(CGFloat, Bool)] {
+            XCTAssertEqual(KeyboardFirstScroll.dismissesKeyboard(keyboardOpen: true, velocityTowardOlder: velocity), expected, "\(velocity) pt/s")
+        }
     }
 
     func test_dismissesKeyboard_keyboardClosed_nothingToDismiss() {
-        XCTAssertFalse(KeyboardFirstScroll.dismissesKeyboard(keyboardOpen: false, towardOlder: true))
+        XCTAssertFalse(KeyboardFirstScroll.dismissesKeyboard(keyboardOpen: false, velocityTowardOlder: 6_000))
     }
 
     func test_chromeMayCollapse_gestureStartedWithKeyboard_neverCollapses() {
@@ -43,72 +42,66 @@ final class KeyboardFirstScrollTests: XCTestCase {
     }
 
     @MainActor
-    func test_gate_keyboardUp_dragTowardOlder_dismissesOnce_andCollapsesNothing() {
+    func test_gate_keyboardUp_ordinaryScroll_keepsTheKeyboard_andCollapsesNothing() {
         let (gate, center, dismissals) = makeGate()
         center.post(name: UIResponder.keyboardWillShowNotification, object: nil)
-        gate.gestureBegan(offsetY: 100)
-        gate.noteScroll(offsetY: 120, isTracking: true)
-        gate.noteScroll(offsetY: 160, isTracking: true)
-        XCTAssertEqual(dismissals(), 1, "le clavier se ferme une fois, pas à chaque image")
-        XCTAssertFalse(gate.chromeMayCollapse, "ce premier geste ne replie rien d'autre")
+        for velocity in [0, 0.4, 1.2, 2.4, -1.2, -6] as [CGFloat] {
+            gate.gestureBegan()
+            gate.gestureEnded(velocityY: velocity)
+            XCTAssertEqual(dismissals(), 0, "\(velocity) pt/ms")
+            XCTAssertFalse(gate.chromeMayCollapse)
+        }
+    }
+
+    @MainActor
+    func test_gate_keyboardUp_strongFlickTowardOlder_dismissesOnce_andCollapsesNothing() {
+        let (gate, center, dismissals) = makeGate()
+        center.post(name: UIResponder.keyboardWillShowNotification, object: nil)
+        gate.gestureBegan()
+        gate.gestureEnded(velocityY: 3)
+        gate.gestureEnded(velocityY: 3)
+        XCTAssertEqual(dismissals(), 1)
+        XCTAssertFalse(gate.chromeMayCollapse, "ce geste ne replie rien d'autre")
 
         center.post(name: UIResponder.keyboardWillHideNotification, object: nil)
-        gate.gestureBegan(offsetY: 160)
+        gate.gestureBegan()
         XCTAssertTrue(gate.chromeMayCollapse, "le geste suivant, clavier fermé, replie comme avant")
-    }
-
-    @MainActor
-    func test_gate_keyboardUp_dragTowardNewer_keepsTheKeyboardAndTheChrome() {
-        let (gate, center, dismissals) = makeGate()
-        center.post(name: UIResponder.keyboardWillShowNotification, object: nil)
-        gate.gestureBegan(offsetY: 100)
-        gate.noteScroll(offsetY: 60, isTracking: true)
-        XCTAssertEqual(dismissals(), 0)
-        XCTAssertFalse(gate.chromeMayCollapse)
-    }
-
-    @MainActor
-    func test_gate_momentumWithoutTheFinger_neverDismisses() {
-        let (gate, center, dismissals) = makeGate()
-        center.post(name: UIResponder.keyboardWillShowNotification, object: nil)
-        gate.gestureBegan(offsetY: 100)
-        gate.noteScroll(offsetY: 400, isTracking: false)
-        XCTAssertEqual(dismissals(), 0, "seul le doigt ferme le clavier")
     }
 
     @MainActor
     func test_gate_keyboardDown_collapsesAsBefore_withoutDismissing() {
         let (gate, _, dismissals) = makeGate()
-        gate.gestureBegan(offsetY: 100)
-        gate.noteScroll(offsetY: 200, isTracking: true)
+        gate.gestureBegan()
+        gate.gestureEnded(velocityY: 6)
         XCTAssertEqual(dismissals(), 0)
         XCTAssertTrue(gate.chromeMayCollapse)
     }
 
-    /// Retour porteur du 2026-12-07 (point 9) : le défilement franc du fil,
-    /// seul moyen de cacher avec le ⌄, ferme aussi le panneau d'ajout du (+).
+    /// Le panneau d'ajout tient la place du clavier : il suit la même règle.
     @MainActor
-    func test_gate_panelOpen_dragTowardOlder_closesThePanelOnce_andCollapsesNothing() {
+    func test_gate_panelOpen_closesOnlyOnAStrongFlick() {
         let center = NotificationCenter()
         var closures = 0
         let gate = KeyboardFirstScrollGate(notificationCenter: center, dismissKeyboard: {}, closeAddPanel: { closures += 1 })
         center.post(name: ComposerAddPanelPresence.didChange, object: nil, userInfo: [ComposerAddPanelPresence.isOpenKey: true])
-        gate.gestureBegan(offsetY: 100)
-        gate.noteScroll(offsetY: 140, isTracking: true)
-        gate.noteScroll(offsetY: 200, isTracking: true)
-        XCTAssertEqual(closures, 1, "le panneau se ferme une fois, pas à chaque image")
-        XCTAssertFalse(gate.chromeMayCollapse, "ce premier geste ne replie rien d'autre")
+        gate.gestureBegan()
+        gate.gestureEnded(velocityY: 1.2)
+        XCTAssertEqual(closures, 0)
+        gate.gestureBegan()
+        gate.gestureEnded(velocityY: 3)
+        XCTAssertEqual(closures, 1)
+        XCTAssertFalse(gate.chromeMayCollapse, "ce geste ne replie rien d'autre")
     }
 
     @MainActor
-    func test_gate_panelClosed_dragTowardOlder_leavesThePanelAlone() {
+    func test_gate_panelClosed_strongFlick_leavesThePanelAlone() {
         let center = NotificationCenter()
         var closures = 0
         let gate = KeyboardFirstScrollGate(notificationCenter: center, dismissKeyboard: {}, closeAddPanel: { closures += 1 })
         center.post(name: ComposerAddPanelPresence.didChange, object: nil, userInfo: [ComposerAddPanelPresence.isOpenKey: true])
         center.post(name: ComposerAddPanelPresence.didChange, object: nil, userInfo: [ComposerAddPanelPresence.isOpenKey: false])
-        gate.gestureBegan(offsetY: 100)
-        gate.noteScroll(offsetY: 200, isTracking: true)
+        gate.gestureBegan()
+        gate.gestureEnded(velocityY: 6)
         XCTAssertEqual(closures, 0)
         XCTAssertTrue(gate.chromeMayCollapse)
     }
@@ -117,7 +110,7 @@ final class KeyboardFirstScrollTests: XCTestCase {
     func test_bar_announcesItsPanel_andClosesItOnTheThreadsRequest() throws {
         let bar = try normalized("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift")
         XCTAssertTrue(bar.contains("ComposerAddPanelPresence.announce(isOpen:"), "le fil doit savoir que le panneau est ouvert")
-        XCTAssertTrue(bar.contains("ComposerAddPanelPresence.close"), "le défilement franc du fil ferme le panneau")
+        XCTAssertTrue(bar.contains("ComposerAddPanelPresence.close"), "un lancé fort du fil ferme le panneau")
     }
 
     // MARK: - Structure
@@ -134,14 +127,14 @@ final class KeyboardFirstScrollTests: XCTestCase {
 
     func test_host_gatesTheChromeAndDismissesTheKeyboard_throughTheGate() throws {
         let code = try normalized("Meeshy/Features/Main/Views/MessageListViewController.swift")
-        XCTAssertTrue(code.contains("keyboardFirst.gestureBegan(offsetY: scrollView.contentOffset.y)"),
+        XCTAssertTrue(code.contains("keyboardFirst.gestureBegan()"),
                       "l'état du clavier est retenu au DÉBUT du geste")
-        XCTAssertTrue(code.contains("keyboardFirst.noteScroll(offsetY: offset, isTracking: scrollView.isTracking)"),
-                      "chaque image sous le doigt peut fermer le clavier")
+        XCTAssertTrue(code.contains("keyboardFirst.gestureEnded(velocityY: velocity.y)"),
+                      "seule la vitesse du lâcher peut fermer le clavier")
         XCTAssertTrue(code.contains("} ) && keyboardFirst.chromeMayCollapse)"),
                       "le repli du chrome passe par la règle « clavier d'abord »")
-        XCTAssertTrue(code.contains("collectionView.keyboardDismissMode = .interactive"),
-                      "le mécanisme système progressif reste en place")
+        XCTAssertTrue(code.contains("collectionView.keyboardDismissMode = .none"),
+                      "un doigt qui atteint le clavier ne l'emmène pas")
     }
 
     func test_scrollToBottomButton_doesNotFollowTheScrollCollapse() throws {

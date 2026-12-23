@@ -20,13 +20,26 @@ private actor FakeKeptGateway: KernelKeptServiceProviding {
     init(pageSize: Int = 60) { self.pageSize = pageSize }
 
     private var failingDeletes = 0
+    private var refusingDeletes = 0
+    private var refusal = KernelServiceError.sessionRequired
+    private var unansweredDeletes = 0
     private var repeatedCursor: String?
     private var onUpload: @Sendable () async -> Void = {}
     private var onCommit: @Sendable () async -> Void = {}
     private(set) var uploading = 0
     private(set) var mostUploadsAtOnce = 0
 
+    /// Le retrait n'atteint pas la passerelle.
     func failDeletes(_ count: Int) { failingDeletes = count }
+    /// La passerelle répond `error` au retrait, sans l'exécuter.
+    func refuseDeletes(_ count: Int, with error: KernelServiceError = .sessionRequired) {
+        refusingDeletes = count
+        refusal = error
+    }
+    /// Le retrait est fait, sa réponse se perd.
+    func loseDeleteAnswers(_ count: Int) { unansweredDeletes = count }
+    /// La passerelle s'arrête à mi-chemin : les parts sont effacées, la ligne reste.
+    func dropParts() { parts = [:] }
     func repeatCursor(_ cursor: String) { repeatedCursor = cursor }
     func whenUploading(_ hook: @escaping @Sendable () async -> Void) { onUpload = hook }
     func whenCommitting(_ hook: @escaping @Sendable () async -> Void) { onCommit = hook }
@@ -92,9 +105,12 @@ private actor FakeKeptGateway: KernelKeptServiceProviding {
 
     func deleteItem(itemId: String, session: String) throws {
         try Task.checkCancellation()
+        if refusingDeletes > 0 { refusingDeletes -= 1; throw refusal }
         if failingDeletes > 0 { failingDeletes -= 1; throw Cut() }
         guard rows.contains(where: { $0.id == itemId }) else { throw KernelServiceError.itemNotFound }
         rows.removeAll { $0.id == itemId }
+        committed.remove(itemId)
+        if unansweredDeletes > 0 { unansweredDeletes -= 1; throw Cut() }
     }
 }
 
@@ -153,11 +169,31 @@ struct KernelKeptFolderTests {
         let other = try await folder(gateway)
         let page = try await other.page(preferredLanguages: ["en"])
         #expect(page.nextCursor == nil)
-        #expect(page.entries.map(\.summary) == [.message(author: "Awa", sentAt: message.sentAt, messageType: "text", excerpt: "Hello", pieceCount: 2)])
+        #expect(page.entries.map(\.summary) == [.message(author: "Awa", sentAt: message.sentAt, messageType: "text", excerpt: "Hello", pieceCount: 2, conversationId: "c1", conversationTitle: nil)])
         let contents = try await opened(page.entries[0], other)
         #expect(contents.message.text == message.text)
         #expect(try await bytes(contents.message.pieces[0], contents, other) == photo)
         #expect(try await bytes(contents.message.pieces[1], contents, other) == voice)
+    }
+
+    @Test("un signet se garde, se liste, s'ouvre et se retire comme un message, et son lien n'atteint pas la passerelle")
+    func link() async throws {
+        let gateway = FakeKeptGateway()
+        let folder = try await folder(gateway)
+        let link = KernelKeptLink(.post(id: "LIEN-DE-LA-PUBLICATION", type: "GENRE-DE-LA-PUBLICATION"), keptAt: "2026-12-23T10:00:00.000Z")
+        guard case .ready(let draft) = KernelKeptDraft.compose(link, account: "me") else { Issue.record("refusé"); return }
+        #expect(try await folder.keep(draft) { nil } == .kept(id: "k0"))
+
+        let sent = try #require(await gateway.deposits.first)
+        for sealed in [sent.encryptedManifest, sent.wrappedDek] {
+            let bytes = try #require(Data(base64URLKernel: sealed))
+            #expect(bytes.range(of: Data("DE-LA-PUBLICATION".utf8)) == nil)
+        }
+        let entry = try #require(try await folder.page(preferredLanguages: ["fr"]).entries.first)
+        #expect(entry.summary == .link(link))
+        guard case .link(link) = try await folder.open(entry) else { Issue.record("illisible"); return }
+        try await folder.delete(entry)
+        #expect(await gateway.rows.isEmpty)
     }
 
     @Test("la passerelle dit ce qu'elle sait garder, sans Kernel comme après sa destruction", arguments: ["NONE", "ACTIVE", "DESTROYED"])
@@ -175,7 +211,8 @@ struct KernelKeptFolderTests {
     func blind() async throws {
         let gateway = FakeKeptGateway()
         let file = Data("CONTENU-DU-FICHIER-SECRET".utf8)
-        let message = KeptSample.message("TEXTE-DU-MESSAGE-SECRET", pieces: [KeptSample.piece("NOM-DU-FICHIER-SECRET.txt")])
+        let message = KeptSample.message("TEXTE-DU-MESSAGE-SECRET", pieces: [KeptSample.piece("NOM-DU-FICHIER-SECRET.txt")],
+                                         conversation: "IDENTIFIANT-DE-LA-CONVERSATION", title: "TITRE-DE-LA-CONVERSATION")
         let draft = try KeptSample.draft(message, files: [file])
         let clear = try #require(draft.body?.manifestJSON)
         _ = try await folder(gateway).keep(draft) { nil }
@@ -184,7 +221,8 @@ struct KernelKeptFolderTests {
         for field in [deposit.encryptedManifest, deposit.wrappedDek, await gateway.folderKey ?? ""] {
             sent += Data(field.utf8) + (try #require(Data(base64URLKernel: field)))
         }
-        for word in ["TEXTE-DU-MESSAGE-SECRET", "NOM-DU-FICHIER-SECRET", "65f0c0c0c0c0c0c0c0c0c0c0", "displayName"] {
+        for word in ["TEXTE-DU-MESSAGE-SECRET", "NOM-DU-FICHIER-SECRET", "65f0c0c0c0c0c0c0c0c0c0c0", "displayName",
+                     "IDENTIFIANT-DE-LA-CONVERSATION", "TITRE-DE-LA-CONVERSATION"] {
             #expect(clear.range(of: Data(word.utf8)) != nil)
             #expect(sent.range(of: Data(word.utf8)) == nil)
         }
@@ -427,7 +465,7 @@ struct KernelKeptFolderTests {
         let folder = try await folder(gateway)
         let draft = try KeptSample.draft()
         await gateway.whenCommitting { draft.discard() }
-        if staysThere { await gateway.failDeletes(1) }
+        if staysThere { await gateway.refuseDeletes(1) }
         #expect(try await folder.keep(draft) { nil } == (staysThere ? .kept(id: "k0") : .abandoned))
         #expect(await gateway.rows.count == (staysThere ? 1 : 0))
     }
@@ -466,8 +504,146 @@ struct KernelKeptFolderTests {
         let draft = try KeptSample.draft()
         await gateway.loseCommitAnswer()
         await #expect(throws: FakeKeptGateway.Cut.self) { try await folder.keep(draft) { nil } }
-        await gateway.failDeletes(1)
+        await gateway.refuseDeletes(1)
         #expect(try await folder.keep(draft) { draft.discard(); return nil } == .kept(id: "k0"))
         #expect(await gateway.rows.count == 1)
+    }
+
+    @Test("renoncer pendant une validation sans réponse se dit incertain tant que le retrait échoue")
+    func abandonedWithoutAnswer() async throws {
+        let gateway = FakeKeptGateway()
+        let folder = try await folder(gateway)
+        let draft = try KeptSample.draft()
+        await gateway.loseCommitAnswer()
+        await gateway.failDeletes(3)
+        await gateway.whenCommitting { draft.discard() }
+
+        #expect(try await folder.keep(draft) { nil } == .unconfirmed)
+        #expect(await gateway.committed.count == 1)
+        #expect(draft.body == nil)
+
+        #expect(try await folder.keep(draft) { nil } == .unconfirmed)
+        #expect(await folder.abandon(draft) == .unconfirmed)
+        #expect(await folder.abandon(draft) == .abandoned)
+        #expect(try await folder.keep(draft) { nil } == .abandoned)
+        #expect(await gateway.rows.isEmpty)
+    }
+
+    @Test("un retrait sans réponse ne se dit jamais gardé, qu'il ait eu lieu ou non", arguments: [false, true])
+    func withdrawalWithoutAnswer(isDone: Bool) async throws {
+        let gateway = FakeKeptGateway()
+        let folder = try await folder(gateway)
+        let draft = try KeptSample.draft()
+        await gateway.whenCommitting { draft.discard() }
+        if isDone { await gateway.loseDeleteAnswers(1) } else { await gateway.failDeletes(1) }
+
+        #expect(try await folder.keep(draft) { nil } == .unconfirmed)
+        #expect(await gateway.rows.count == (isDone ? 0 : 1))
+        #expect(draft.mayBeKept)
+
+        await gateway.refuseDeletes(1)
+        #expect(await folder.abandon(draft) == .unconfirmed)
+        #expect(await folder.abandon(draft) == .abandoned)
+        #expect(!draft.mayBeKept)
+    }
+
+    @Test("un retrait sans réponse à la reprise se dit incertain")
+    func resumedWithdrawalWithoutAnswer() async throws {
+        let gateway = FakeKeptGateway()
+        let folder = try await folder(gateway)
+        let draft = try KeptSample.draft()
+        await gateway.loseCommitAnswer()
+        await #expect(throws: FakeKeptGateway.Cut.self) { try await folder.keep(draft) { nil } }
+        await gateway.loseDeleteAnswers(1)
+        #expect(try await folder.keep(draft) { draft.discard(); return nil } == .unconfirmed)
+        #expect(await gateway.rows.isEmpty)
+    }
+
+    @Test("un nouvel essai après un retrait resté à mi-chemin garde un message entier")
+    func keptAfterHalfWithdrawal() async throws {
+        let gateway = FakeKeptGateway()
+        let folder = try await folder(gateway)
+        let draft = try KeptSample.draft()
+        await gateway.loseCommitAnswer()
+        await #expect(throws: FakeKeptGateway.Cut.self) { try await folder.keep(draft) { nil } }
+        await gateway.failDeletes(1)
+        await #expect(throws: FakeKeptGateway.Cut.self) { try await folder.keep(draft) { .protected } }
+        await gateway.dropParts()
+
+        guard case .kept = try await folder.keep(draft, recheck: { nil }) else { Issue.record("non gardé"); return }
+        #expect(await gateway.rows.count == 1)
+        #expect(await !gateway.parts.isEmpty)
+    }
+
+    @Test("un refus dont le retrait a réussi n'est plus incertain")
+    func refusedIsForgotten() async throws {
+        let gateway = FakeKeptGateway()
+        let folder = try await folder(gateway)
+        let draft = try KeptSample.draft()
+        await gateway.loseCommitAnswer()
+        await #expect(throws: FakeKeptGateway.Cut.self) { try await folder.keep(draft) { nil } }
+        #expect(draft.mayBeKept)
+        #expect(try await folder.keep(draft) { .protected } == .refused(.protected))
+        #expect(!draft.mayBeKept)
+        #expect(draft.discard() == .abandoned)
+    }
+
+    @Test("la validation d'un brouillon abandonné ne part pas")
+    func noCommitOnceAbandoned() throws {
+        let draft = try KeptSample.draft()
+        draft.deposited("k0", isValidated: false)
+        #expect(draft.discard() == .abandoned)
+        #expect(!draft.commitSent())
+        #expect(!draft.mayBeKept)
+    }
+
+    @Test("un dépôt neuf ne garde aucun doute de l'élément retiré")
+    func freshAfterWithdrawal() throws {
+        let draft = try KeptSample.draft()
+        draft.deposited("k0", isValidated: false)
+        #expect(draft.commitSent())
+        draft.withdrawalUnanswered()
+        draft.withdrawn()
+        draft.deposited("k1", isValidated: false)
+        #expect(!draft.mayBeKept)
+        #expect(!draft.isWithdrawalUnsure)
+    }
+
+    @Test("seule une session refusée prouve que le message est resté", arguments: [
+        (KernelServiceError.sessionRequired, KernelKeptOutcome.kept(id: "k0")), (.accountSessionExpired, .kept(id: "k0")),
+        (.server(status: 500), .unconfirmed), (.unavailable, .unconfirmed),
+    ])
+    func whatARefusalProves(refusal: KernelServiceError, outcome: KernelKeptOutcome) async throws {
+        let gateway = FakeKeptGateway()
+        let folder = try await folder(gateway)
+        let draft = try KeptSample.draft()
+        await gateway.whenCommitting { draft.discard() }
+        await gateway.refuseDeletes(1, with: refusal)
+        #expect(try await folder.keep(draft) { nil } == outcome)
+    }
+
+    @Test("un élément dit validé et non retiré est peut-être gardé")
+    func validatedMayBeKept() throws {
+        let draft = try KeptSample.draft()
+        draft.deposited("k0", isValidated: true)
+        #expect(draft.mayBeKept)
+    }
+
+    @Test("jeter un brouillon dit ce qu'on sait de lui, sans réseau")
+    func discardTells() async throws {
+        let gateway = FakeKeptGateway()
+        let folder = try await folder(gateway)
+        let fresh = try KeptSample.draft(), unanswered = try KeptSample.draft(), kept = try KeptSample.draft()
+        #expect(fresh.discard() == .abandoned)
+
+        await gateway.loseCommitAnswer()
+        await #expect(throws: FakeKeptGateway.Cut.self) { try await folder.keep(unanswered) { nil } }
+        #expect(unanswered.mayBeKept)
+        #expect(unanswered.discard() == .unconfirmed)
+        #expect(unanswered.mayBeKept)
+        #expect(await folder.abandon(unanswered) == .abandoned)
+        #expect(unanswered.discard() == .abandoned)
+
+        #expect(try await folder.keep(kept) { nil } == kept.discard())
     }
 }

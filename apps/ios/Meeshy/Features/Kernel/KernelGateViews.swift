@@ -20,27 +20,63 @@ struct KernelUnlockView: View {
     @State private var submitting = false
     @Environment(\.composerPanelNeeds) private var panelNeeds
     @Environment(\.kernelUnlockIsForKeeping) private var forKeeping
+    @Environment(\.kernelUnlockChromeMeasured) private var chromeMeasured
+    @Environment(\.kernelUnlockIsAbandoned) private var isAbandoned
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// La place du coffre et du pavé ensemble : le coffre prend ce que le pavé laisse (#26080).
+    @State private var available: CGSize = .zero
+    /// Ce que le pavé prend hors de ses touches, mesuré au-dessus de la liste de « Ajouter au Kernel » (#26100).
+    @State private var chrome: CGFloat?
 
     var body: some View {
         let line = Self.lockLine(host: info, lastFailure: lastFailure)
+        let title = Self.title(category: category, forKeeping: forKeeping)
+        let subtitle = Self.remaining(line) ?? Self.createdNotice(createdWhileLeaving: model.createdWhileLeaving, unconfirmed: model.creationUnconfirmed) ?? String(localized: "kernel.unlock.prompt", defaultValue: "Saisis ton code")
         Group {
             if line.nextFailureDestroys && !confirmedLastChance {
                 KernelFinalWarningView(onContinue: { confirmedLastChance = true }, onCancel: onCancel)
             } else {
-                KernelPinPad(
-                    title: Self.title(category: category, forKeeping: forKeeping),
-                    subtitle: Self.remaining(line) ?? Self.createdNotice(createdWhileLeaving: model.createdWhileLeaving, unconfirmed: model.creationUnconfirmed) ?? String(localized: "kernel.unlock.prompt", defaultValue: "Saisis ton code"),
+                VStack(spacing: KernelVaultDoorLayout.spacing) {
+                    vault
+                    KernelPinPad(
+                    title: title,
+                    subtitle: subtitle,
                     warning: warning,
                     minimumLength: 6,
                     isWorking: submitting || model.isWorking,
                     rejection: rejection,
+                    chromeHeight: chrome ?? KernelPinPadLook.chromeHeight,
                     onSubmit: submit)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(alignment: .top) {
+                    if forKeeping {
+                        KernelPinPadChrome(title: title, subtitle: subtitle, warning: warning)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                                chrome = height
+                                chromeMeasured?(height)
+                            }
+                    }
+                }
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { available = $0 }
+                .dynamicTypeSize(...(forKeeping ? Self.largestTextAboveTheList : .accessibility5))
                 // K1 — le pavé entier tient dans le panneau : il monte à sa grande hauteur.
-                .onAppear { panelNeeds?(.large) }
+                .onAppear {
+                    panelNeeds?(.large)
+                    model.codePadAppeared()
+                }
             }
         }
         // Une relecture a abouti : l'hôte fait foi, même revenu à zéro.
         .adaptiveOnChange(of: model.statusReads) { _, _ in lastFailure = nil }
+    }
+
+    @ViewBuilder private var vault: some View {
+        if let side = KernelVaultDoorLayout.side(in: available, isAccessibilitySize: typeSize.isAccessibilitySize, measured: forKeeping ? chrome ?? KernelPinPadLook.chromeHeight : nil) {
+            KernelVaultDoorView(door: model.door(above: category).shown(whileWorking: submitting || model.isWorking), side: side, rejection: rejection,
+                                holdsConversations: model.servesMessages)
+                .padding(.top, KernelVaultDoorLayout.margin(side: side))
+        }
     }
 
     /// Ouvrir le coffre pour le PARCOURIR précharge ses Récents sous les points qui ondulent (#23671) : l'accueil
@@ -104,7 +140,12 @@ struct KernelUnlockView: View {
         return next
     }
 
+    /// Au-dessus de la liste, le texte s'arrête là : plus grand, « Code alphanumérique » passe sur deux lignes et se coupe.
+    private static let largestTextAboveTheList = DynamicTypeSize.accessibility2
+
     private func submit(_ code: String) {
+        // Fermée pendant le battement du dernier point : le code ne part pas, aucun essai ne se compte.
+        guard isAbandoned?() != true else { return }
         submitting = true
         Task {
             defer { submitting = false }
@@ -152,15 +193,24 @@ struct KernelLockoutView: View {
     let onElapsed: () -> Void
     let onDestroyRequest: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
         VStack(spacing: 16) {
-            Image(systemName: "hourglass").font(.largeTitle).imageScale(.large).accessibilityHidden(true)
+            if typeSize.isAccessibilitySize {
+                Image(systemName: "hourglass").font(.largeTitle).imageScale(.large).accessibilityHidden(true)
+            } else {
+                KernelVaultArt(side: 96, symbol: "hourglass").accessibilityHidden(true)
+            }
             Text(String(localized: "kernel.pause.title", defaultValue: "Ton Kernel est en pause")).font(.title3.weight(.semibold))
+                .multilineTextAlignment(.center)
             Text(String(localized: "kernel.pause.body", defaultValue: "\(failures) essais ratés de suite. Un courriel t'a été envoyé avec l'heure, le lieu et l'appareil."))
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
             Text(until, style: .relative).font(.largeTitle.monospacedDigit().weight(.semibold))
                 .accessibilityLabel(String(localized: "kernel.pause.until", defaultValue: "Prochain essai possible") + " " + until.formatted(date: .abbreviated, time: .shortened))
-            MeeshyButton(String(localized: "kernel.pause.notMe", defaultValue: "Ce n'était pas moi : tout supprimer"), kind: .danger, width: .fill, action: onDestroyRequest)
+            if KernelAttemptPolicy.offersDestroy(failures: failures) {
+                MeeshyButton(String(localized: "kernel.pause.notMe", defaultValue: "Ce n'était pas moi : tout supprimer"), kind: .danger, width: .fill, action: onDestroyRequest)
+            }
         }
         .padding(MeeshySpacing.xxl)
         .task(id: until) { await Self.waitOut(until, onElapsed: onElapsed) }
@@ -203,6 +253,42 @@ struct KernelDestroyedView: View {
     }
 }
 
+/// Les lignes du pavé sans ses touches, jamais montrées : leur hauteur dit où la liste peut commencer. La ligne d'un
+/// refus est toujours comptée, pour qu'un code faux ne déplace pas la liste.
+private struct KernelPinPadChrome: View {
+    let title: String
+    let subtitle: String
+    let warning: String?
+
+    var body: some View {
+        VStack(spacing: 14) {
+            VStack(spacing: 6) {
+                Text(title).font(.title3.weight(.semibold))
+                Text(subtitle).font(.subheadline)
+            }
+            Color.clear.frame(height: 14)
+            Text(warning ?? " ").font(.footnote.weight(.semibold))
+            Text(String(localized: "kernel.pin.useAlphanumeric", defaultValue: "Code alphanumérique")).font(.footnote)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, KernelPinPadLook.horizontalInset)
+        .padding(.vertical, MeeshySpacing.lg)
+        .padding(.bottom, 14)
+        .fixedSize(horizontal: false, vertical: true)
+        .hidden()
+        .accessibilityHidden(true)
+    }
+}
+
+private struct KernelUnlockChromeMeasuredKey: EnvironmentKey {
+    static let defaultValue: (@MainActor @Sendable (CGFloat) -> Void)? = nil
+}
+
+private struct KernelUnlockIsAbandonedKey: EnvironmentKey {
+    static let defaultValue: (@MainActor @Sendable () -> Bool)? = nil
+}
+
 private struct KernelUnlockIsForKeepingKey: EnvironmentKey {
     static let defaultValue = false
 }
@@ -212,6 +298,18 @@ extension EnvironmentValues {
     var kernelUnlockIsForKeeping: Bool {
         get { self[KernelUnlockIsForKeepingKey.self] }
         set { self[KernelUnlockIsForKeepingKey.self] = newValue }
+    }
+
+    /// La feuille qui montre le pavé se ferme : lu à l'instant où le code partirait.
+    var kernelUnlockIsAbandoned: (@MainActor @Sendable () -> Bool)? {
+        get { self[KernelUnlockIsAbandonedKey.self] }
+        set { self[KernelUnlockIsAbandonedKey.self] = newValue }
+    }
+
+    /// Le pavé dit à la feuille « Ajouter au Kernel » ce qu'il prend hors de ses touches.
+    var kernelUnlockChromeMeasured: (@MainActor @Sendable (CGFloat) -> Void)? {
+        get { self[KernelUnlockChromeMeasuredKey.self] }
+        set { self[KernelUnlockChromeMeasuredKey.self] = newValue }
     }
 }
 

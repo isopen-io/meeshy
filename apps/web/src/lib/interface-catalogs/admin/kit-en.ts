@@ -285,6 +285,7 @@ const f = {
 
   'admin.enum.securityStatus.SUCCESS': 'Succeeded',
   'admin.enum.securityStatus.FAILED': 'Failed',
+  'admin.enum.securityStatus.INTERRUPTED': 'Interrupted',
   'admin.enum.securityStatus.BLOCKED': 'Blocked',
 
   'admin.enum.serviceStatus.up': 'Operational',

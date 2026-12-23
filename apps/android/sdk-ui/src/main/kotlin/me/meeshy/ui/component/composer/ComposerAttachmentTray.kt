@@ -63,6 +63,9 @@ import me.meeshy.ui.theme.hexColor
  * (G5) ; Récents et Emoji ne viennent que DEMANDÉS ([ComposerDrawerTabs.withheld]). Pure colle : les onglets viennent de
  * [ComposerDrawerTabs], l'offre de [ComposerAttachmentOffer], la loi de K56.
  *
+ * [cover] : ce que l'onglet ouvert a pris à ce qui l'entoure (#26155), de 0 à 1 (toute la fenêtre) — la rangée d'onglets et
+ * la puce de la Galerie cèdent d'autant ; aucune page n'est refaite. [handle] reçoit l'onglet ouvert et son nom, celui que la poignée agrandit.
+ *
  * Le tiroir du studio (#23034) garde la grille des tuiles ([ComposerAttachmentTileGrid]) jusqu'au lot qui le porte sur K56.
  */
 @Composable
@@ -75,7 +78,8 @@ public fun ComposerAttachmentTray(
     recentMedia: (@Composable () -> Unit)? = null,
     emoji: (@Composable () -> Unit)? = null,
     kernel: (@Composable () -> Unit)? = null,
-    handle: (@Composable () -> Unit)? = null,
+    cover: () -> Float = { 0f },
+    handle: (@Composable (tab: ComposerDrawerTab, tabTitle: String) -> Unit)? = null,
 ) {
     if (tabs.isEmpty()) return
     var remembered by rememberSaveable { mutableStateOf<ComposerDrawerTab?>(null) }
@@ -101,16 +105,20 @@ public fun ComposerAttachmentTray(
     val panelTabs = tabs.map { tab ->
         MeeshyAddPanelTab(id = tab, title = stringResource(tab.labelRes()), icon = tab.icon(), defersMount = tab.defersMount)
     }
+    val shown = ComposerDrawerTabs.selected(remembered, tabs)
+    val shownTitle = shown?.let { stringResource(it.labelRes()) }.orEmpty()
     MeeshyAddPanel(
         label = stringResource(R.string.composer_add_panel_label),
         tabsLabel = stringResource(R.string.composer_drawer_tabs),
         tabs = panelTabs,
         modifier = modifier,
-        initialTab = ComposerDrawerTabs.selected(remembered, tabs),
+        initialTab = shown,
+        tabsShare = { 1f - cover() },
+        filtersShare = { if (shown == ComposerDrawerTab.Gallery) 1f - cover() else 1f },
         tint = tint,
         filters = filters,
         onSelectionChange = { remembered = it },
-        header = handle,
+        header = handle?.let { grip -> { shown?.let { grip(it, shownTitle) } } },
     ) { tab ->
         when (tab) {
             ComposerDrawerTab.Recents -> recentMedia?.invoke()

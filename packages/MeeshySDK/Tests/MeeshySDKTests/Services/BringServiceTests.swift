@@ -51,7 +51,8 @@ final class BringServiceTests: XCTestCase {
     func test_theWireIdentifiersAreTheServerOnes() {
         XCTAssertEqual(BringMessage.allCases.map(\.rawValue), ["call_me", "need_help", "where_are_you"])
         XCTAssertEqual(BringStopReply.allCases.map(\.rawValue),
-                       ["ok", "available", "coming", "operational", "yo_bro", "yo_sis", "yep"])
+                       ["ok", "available", "coming", "operational", "yo_bro", "yo_sis", "yep",
+                        "call_you_back", "five_minutes", "not_now", "call_me", "where_are_you"])
     }
 
     func test_send_withoutAMessage_sendsTheSameEmptyBody() async {

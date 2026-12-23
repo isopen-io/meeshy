@@ -39,6 +39,8 @@ final class KernelPinPadLookTests: XCTestCase {
     /// Entre les deux, la hauteur décide : plus de place, plus grande touche.
     func test_keySide_grows_withTheHeightItIsGiven() {
         let half = KernelPinPadLook.keySide(in: CGSize(width: 390, height: 520))
+        XCTAssertEqual(half, (520 - 236) / 4.6, accuracy: 0.01, "un hôte qui ne mesure rien garde la réserve d'avant")
+        XCTAssertEqual(KernelPinPadLook.keySide(in: CGSize(width: 390, height: 520), chrome: 300), (520 - 300) / 4.6, accuracy: 0.01)
         let more = KernelPinPadLook.keySide(in: CGSize(width: 390, height: 600))
         XCTAssertGreaterThan(half, KernelPinPadLook.smallestKey)
         XCTAssertGreaterThan(more, half)

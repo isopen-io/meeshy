@@ -42,14 +42,14 @@ class KernelPauseHostTest {
     private fun shows(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
 
     /** Un Kernel en pause pour une minute, à l'instant que [clock] dit. */
-    private fun pausedScreen(clock: AtomicLong, gateway: HostGateway): KernelViewModel {
+    private fun pausedScreen(clock: AtomicLong, gateway: HostGateway, failures: Int = 3): KernelViewModel {
         gateway.hasVault = true
-        gateway.failures = 3
+        gateway.failures = failures
         gateway.lockedUntil = Instant.ofEpochMilli(clock.get() + PAUSE_MS).toString()
         val viewModel = KernelViewModel(gateway, HostClients(), SilentStateEvents, StillForeground, appScope, KernelClock { clock.get() })
         compose.setContent {
             CompositionLocalProvider(LocalReduceMotion provides true) {
-                MeeshyTheme { KernelScreen(onClose = {}, viewModel = viewModel) }
+                MeeshyTheme { KernelScreen(onClose = {}, onCreatePassword = {}, viewModel = viewModel) }
             }
         }
         compose.waitUntil(timeoutMillis = 5_000) { shows("Your Kernel is paused") }
@@ -71,7 +71,23 @@ class KernelPauseHostTest {
         assertThat(phase).isInstanceOf(KernelPhase.Locked::class.java)
     }
 
+    /** #26091 — absente, jamais grisée : à la première pause, rien ne parle d'effacer. */
+    @Test
+    fun `at the first pause, erasing is not on screen`() {
+        pausedScreen(AtomicLong(START_MS), HostGateway(), failures = 3)
+
+        assertThat(shows(ERASE)).isFalse()
+    }
+
+    @Test
+    fun `from the fifth failure, the pause offers to erase`() {
+        pausedScreen(AtomicLong(START_MS), HostGateway(), failures = 5)
+
+        assertThat(shows(ERASE)).isTrue()
+    }
+
     private companion object {
+        const val ERASE = "That wasn't me: delete everything"
         const val START_MS = 1_800_000_000_000L
         const val PAUSE_MS = 60_000L
     }

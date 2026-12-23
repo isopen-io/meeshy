@@ -30,7 +30,7 @@ import org.robolectric.annotation.Config
 
 /**
  * Relecture de la PR #24478 — l'écran racine du Kernel, là où se décide ce qui reste composé quand la phase change.
- * « Détruire maintenant » depuis les réglages vidait le coffre (phase Open → Loading), ce qui retirait l'écran qui
+ * « Détruire mon Kernel » depuis les réglages vidait le coffre (phase Open → Loading), ce qui retirait l'écran qui
  * portait la destruction et annulait la relecture d'état : sans l'écho socket, « Ouverture du Kernel » restait sans fin.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -50,7 +50,7 @@ class KernelVaultHostTest {
         val viewModel = KernelViewModel(gateway, HostClients(), SilentStateEvents, StillForeground, appScope, SystemKernelClock())
         compose.setContent {
             CompositionLocalProvider(LocalReduceMotion provides true) {
-                MeeshyTheme { KernelScreen(onClose = {}, viewModel = viewModel) }
+                MeeshyTheme { KernelScreen(onClose = {}, onCreatePassword = {}, viewModel = viewModel) }
             }
         }
         compose.waitUntil(timeoutMillis = 5_000) { viewModel.host.value is KernelHost.Ready }
@@ -72,7 +72,7 @@ class KernelVaultHostTest {
         openVault(gateway)
 
         compose.onAllNodes(settingsChip).onFirst().performClick()
-        compose.onNodeWithText("Destroy now").performScrollTo().performClick()
+        compose.onNodeWithText("Destroy my Kernel and everything in it").performScrollTo().performClick()
         typeIn(0, "delete")
         typeIn(1, "pw")
         gateway.holdNextStatus()
@@ -85,16 +85,57 @@ class KernelVaultHostTest {
         }
     }
 
+    /** #26091 — les réglages mènent à la même fenêtre que la pause : elle dit le refus, et rien ne s'efface. */
+    @Test
+    fun `a wrong password from the settings says so, and erases nothing`() {
+        val gateway = HostGateway()
+        openVault(gateway)
+
+        compose.onAllNodes(settingsChip).onFirst().performClick()
+        compose.onNodeWithText("Destroy my Kernel and everything in it").performScrollTo().performClick()
+        typeIn(0, "delete")
+        typeIn(1, "not it")
+        compose.onNodeWithText("Destroy my Kernel").performScrollTo().performClick()
+
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText(WRONG_PASSWORD).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertThat(gateway.hasVault).isTrue()
+    }
+
     @Test
     fun `closing the destroy confirmation opened from the settings returns to the settings`() {
         openVault(HostGateway())
 
         compose.onAllNodes(settingsChip).onFirst().performClick()
-        compose.onNodeWithText("Destroy now").performScrollTo().performClick()
+        compose.onNodeWithText("Destroy my Kernel and everything in it").performScrollTo().performClick()
         compose.onNodeWithText("Close").performScrollTo().performClick()
 
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodesWithText("Attempt log").fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+    @Test
+    fun `a pause for interrupted openings says so on the Kernel screen, and never speaks of failed attempts`() {
+        val gateway = HostGateway().apply {
+            hasVault = true
+            unlockRetryAt = java.time.Instant.now().plusSeconds(3_600).toString()
+        }
+        val viewModel = KernelViewModel(gateway, HostClients(), SilentStateEvents, StillForeground, appScope, SystemKernelClock())
+        compose.setContent {
+            CompositionLocalProvider(LocalReduceMotion provides true) {
+                MeeshyTheme { KernelScreen(onClose = {}, onCreatePassword = {}, viewModel = viewModel) }
+            }
+        }
+
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("Several openings were interrupted. Your remaining attempts have not changed.").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertThat(compose.onAllNodesWithText("failed attempts", substring = true).fetchSemanticsNodes()).isEmpty()
+    }
+
+    private companion object {
+        const val WRONG_PASSWORD = "Incorrect account password."
     }
 }

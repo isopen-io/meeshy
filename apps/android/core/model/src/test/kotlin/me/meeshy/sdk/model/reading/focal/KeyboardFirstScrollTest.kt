@@ -5,15 +5,23 @@ import org.junit.Test
 
 class KeyboardFirstScrollTest {
 
+    private fun dismisses(velocity: Float, open: Boolean = true) =
+        KeyboardFirstScroll.dismissesKeyboard(keyboardOpen = open, velocityTowardOlder = velocity)
+
     @Test
-    fun `défiler vers les anciens avec le clavier ouvert ferme d'abord le clavier`() {
-        assertThat(KeyboardFirstScroll.dismissesKeyboard(keyboardOpen = true, towardOlder = true)).isTrue()
+    fun `defiler vers les anciens, lentement ou normalement, laisse le clavier ouvert`() {
+        listOf(0f, 200f, 1_200f, 2_499f).forEach { assertThat(dismisses(it)).isFalse() }
     }
 
     @Test
-    fun `sans clavier ou vers les récents le clavier n'est pas touché`() {
-        assertThat(KeyboardFirstScroll.dismissesKeyboard(keyboardOpen = false, towardOlder = true)).isFalse()
-        assertThat(KeyboardFirstScroll.dismissesKeyboard(keyboardOpen = true, towardOlder = false)).isFalse()
+    fun `un lance fort vers les anciens ferme le clavier`() {
+        listOf(2_500f, 6_000f).forEach { assertThat(dismisses(it)).isTrue() }
+    }
+
+    @Test
+    fun `vers les recents, a toute vitesse, ou sans clavier, rien ne se ferme`() {
+        listOf(-200f, -1_200f, -6_000f).forEach { assertThat(dismisses(it)).isFalse() }
+        assertThat(dismisses(6_000f, open = false)).isFalse()
     }
 
     @Test

@@ -45,7 +45,6 @@
     <string name="kernel_keep_action">إضافة إلى Kernel</string>
     <string name="kernel_keep_done">حُفظ في %1$s</string>
     <string name="kernel_keep_done_many">حُفظت %1$d وسائط في Kernel</string>
-    <string name="kernel_keep_filedByType">تُحفظ كل وسيطة حسب نوعها.</string>
     <string name="kernel_keep_filedIn">يُحفظ في %1$s.</string>
     <string name="kernel_keep_interrupted">توقف الحفظ: لقد خرجت من الـ Kernel.</string>
     <string name="kernel_keep_mediaCount">%1$d وسائط</string>
@@ -90,7 +89,7 @@
     <string name="kernel_settings">إعدادات الـ Kernel</string>
     <string name="kernel_settings_categoryCode">رمز %1$s</string>
     <string name="kernel_settings_changeCode">تغيير رمز الـ Kernel</string>
-    <string name="kernel_settings_destroy">تدمير الآن</string>
+    <string name="kernel_settings_destroyAll">تدمير Kernel الخاص بي وكل محتواه</string>
     <string name="kernel_settings_journal">سجل المحاولات</string>
     <string name="kernel_settings_newCode">رمز جديد</string>
     <string name="kernel_settings_ownCodes">رمز خاص لكل فئة</string>
@@ -117,7 +116,7 @@
     <string name="kernel_setup_promise_attempts">محميّ من المحاولات</string>
     <string name="kernel_setup_promise_attempts_detail">توقّف بعد 3 و5 و7 أخطاء، وتدمير عند الخطأ العاشر.</string>
     <string name="kernel_setup_promise_device">مشفّر على هاتفك</string>
-    <string name="kernel_setup_promise_device_detail">يخزّن Meeshy ملفات غير مقروءة، ولا يطّلع على محتواها أبدًا.</string>
+    <string name="kernel_setup_promise_device_detail">لا يستطيع Meeshy قراءة النسخة المحفوظة هنا. النسخة الأصلية لا تتغير.</string>
     <string name="kernel_setup_promise_key">رمزك هو المفتاح</string>
     <string name="kernel_setup_promise_key_detail">لا أحد يستطيع استعادته، ولا حتى Meeshy.</string>
     <string name="kernel_setup_restart">البدء من جديد</string>

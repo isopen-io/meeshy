@@ -54,6 +54,7 @@ struct KernelKeptVectorsTests {
             switch KernelKept.read(Data(vector.json.utf8), partCount: vector.partCount) {
             case .newer: #expect(vector.expected == "newer", "\(vector.label)")
             case .unreadable: #expect(vector.expected == "unreadable", "\(vector.label)")
+            case .link: Issue.record("un signet : \(vector.label)")
             case .message(let message, _):
                 #expect(vector.expected == "ok", "\(vector.label)")
                 let written = try JSONDecoder().decode(StickerJSONValue.self, from: JSONEncoder().encode(message))

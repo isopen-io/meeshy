@@ -344,7 +344,7 @@ final class KernelPanelLockTests: XCTestCase {
         return (model, service)
     }
 
-    private static func grant(exportKey: Data, masterKey: SymmetricKey, ownCode: Set<KernelCategory>, target: String) throws -> KernelSessionGrant {
+    static func grant(exportKey: Data, masterKey: SymmetricKey, ownCode: Set<KernelCategory>, target: String) throws -> KernelSessionGrant {
         let wrappedMk = try KernelCrypto.wrapMasterKey(masterKey, kek: KernelCrypto.kek(exportKey: exportKey, target: "VAULT"))
         let categories = try KernelCategory.allCases.compactMap { category -> String? in
             let ck = KernelCrypto.randomKey()
@@ -368,7 +368,7 @@ final class KernelPanelLockTests: XCTestCase {
         return try MeeshyCoders.decoder(.api).decode(KernelSessionGrant.self, from: Data(json.utf8))
     }
 
-    private static func status(ownCode: Set<KernelCategory>) throws -> KernelStatus {
+    static func status(ownCode: Set<KernelCategory>) throws -> KernelStatus {
         let categories = KernelCategory.allCases.map { category in
             "{\"category\":\"\(category.rawValue)\",\"mode\":\"\(ownCode.contains(category) ? "OWN_CODE" : "INHERITED")\",\"itemCount\":0}"
         }

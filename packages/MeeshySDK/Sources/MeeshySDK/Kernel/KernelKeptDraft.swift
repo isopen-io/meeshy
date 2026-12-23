@@ -55,7 +55,7 @@ public enum KernelKeptComposition: Sendable {
     case invalid
 }
 
-/// Un message FIGÉ, prêt à être gardé pour UN compte. Son identifiant et sa clé naissent avec lui : un nouvel essai réutilise
+/// Un message ou un signet FIGÉ, prêt à être gardé pour UN compte. Son identifiant et sa clé naissent avec lui : un nouvel essai réutilise
 /// CET objet et renvoie donc exactement le même corps. Rien d'arrivé après n'y entre.
 ///
 /// Son texte et sa clé restent en mémoire tant qu'il peut repartir. Gardé, refusé ou coupé par la sortie du Kernel, il les
@@ -73,9 +73,15 @@ public final class KernelKeptDraft: Sendable, KernelKeptPrivate {
         var keptId: String?
         /// La passerelle a dit cet élément validé : seul un retrait réussi permet alors de dire que rien n'est gardé.
         var isValidated = false
+        /// La validation est partie : sans réponse lue, la passerelle a pu garder l'élément.
+        var isCommitSent = false
+        /// Un retrait est parti sans que la passerelle le refuse : l'élément a pu disparaître, en tout ou en partie.
+        var isWithdrawalUnsure = false
         var isAbandoned = false
         var isBusy = false
         var waiting: [CheckedContinuation<Void, Never>] = []
+
+        var mayBeKept: Bool { keptId == nil && depositId != nil && (isCommitSent || isValidated) }
 
         mutating func stays(_ id: String) {
             keptId = id
@@ -100,6 +106,8 @@ public final class KernelKeptDraft: Sendable, KernelKeptPrivate {
     var body: Body? { state.withLock { $0.body } }
     var keptId: String? { state.withLock { $0.keptId } }
     var isAbandoned: Bool { state.withLock { $0.isAbandoned } }
+    var isCommitSent: Bool { state.withLock { $0.isCommitSent } }
+    var isWithdrawalUnsure: Bool { state.withLock { $0.isWithdrawalUnsure } }
     var isValidated: Bool { state.withLock { $0.isValidated } }
     var depositId: String? { state.withLock { $0.depositId } }
 
@@ -110,15 +118,41 @@ public final class KernelKeptDraft: Sendable, KernelKeptPrivate {
         }
     }
 
-    func withdrawn() { state.withLock { $0.depositId = nil } }
+    /// La validation part. `false` si l'on y a renoncé : elle ne doit pas partir.
+    func commitSent() -> Bool {
+        state.withLock {
+            guard !$0.isAbandoned else { return false }
+            $0.isCommitSent = true
+            return true
+        }
+    }
+
+    /// La passerelle n'a plus l'élément : rien n'en est gardé, un nouvel essai dépose à neuf.
+    func withdrawn() {
+        state.withLock {
+            $0.depositId = nil
+            $0.isValidated = false
+            $0.isCommitSent = false
+            $0.isWithdrawalUnsure = false
+        }
+    }
+
+    func withdrawalUnanswered() { state.withLock { $0.isWithdrawalUnsure = true } }
+
+    /// La validation est partie, ou a été confirmée, sans qu'on sache si l'élément est resté : ni gardé, ni retiré. Se lit sans
+    /// rien jeter, et `discard()` ne la change pas.
+    public var mayBeKept: Bool { state.withLock { $0.mayBeKept } }
 
     /// Jette le texte et la clé, tout de suite et sans réseau ; une garde en cours s'arrête et retire son dépôt. À appeler au
-    /// verrouillage et à la déconnexion. Un message déjà gardé le reste.
-    public func discard() {
+    /// verrouillage et à la déconnexion. Un message déjà gardé le reste, et se dit gardé ; une validation partie dont on ignore
+    /// l'effet se dit `.unconfirmed`.
+    @discardableResult
+    public func discard() -> KernelKeptOutcome {
         state.withLock {
-            guard $0.keptId == nil else { return }
+            if let id = $0.keptId { return .kept(id: id) }
             $0.isAbandoned = true
             $0.body = nil
+            return $0.mayBeKept ? .unconfirmed : .abandoned
         }
     }
 
@@ -132,7 +166,7 @@ public final class KernelKeptDraft: Sendable, KernelKeptPrivate {
         }
     }
 
-    /// Validé, abandonné, puis non retiré par la passerelle : il est gardé.
+    /// Validé, abandonné, puis retrait refusé par la passerelle : il est gardé.
     func stays(_ id: String) { state.withLock { $0.stays(id) } }
 
     /// Une seule garde à la fois : la suivante attend, puis lit ce que la première a laissé.
@@ -173,12 +207,25 @@ public final class KernelKeptDraft: Sendable, KernelKeptPrivate {
             offset += file.size
         }
         do {
-            let json = try manifest(keeping(maxPreviews, previewsOf: placed), plainSize: plainSize, addedAt: addedAt)
-                ?? manifest(keeping(0, previewsOf: placed), plainSize: plainSize, addedAt: addedAt)
+            let json = try manifest(keeping(maxPreviews, previewsOf: placed), kind: KernelKept.kindMessage, plainSize: plainSize, addedAt: addedAt)
+                ?? manifest(keeping(0, previewsOf: placed), kind: KernelKept.kindMessage, plainSize: plainSize, addedAt: addedAt)
             guard let json else { return .tooLarge }
             guard case .message = KernelKept.read(json, partCount: KernelCrypto.partCount(plainSize: plainSize)) else { return .invalid }
             return .ready(KernelKeptDraft(body: Body(itemKey: KernelCrypto.randomKey(), manifestJSON: json,
                                                      content: KernelKeptContent(files: files, size: plainSize)), account: account))
+        } catch {
+            return .invalid
+        }
+    }
+
+    /// Fige un signet. Son manifeste et son contenu ont la taille de ceux du plus petit message.
+    public static func compose(_ link: KernelKeptLink, account: String, addedAt: Date = Date()) -> KernelKeptComposition {
+        guard !account.allSatisfy(\.isWhitespace), let plainSize = KernelKept.paddedContentSize(0) else { return .invalid }
+        do {
+            guard let json = try manifest(link, kind: link.kind, plainSize: plainSize, addedAt: addedAt) else { return .tooLarge }
+            guard case .link(link) = KernelKept.read(json, partCount: KernelCrypto.partCount(plainSize: plainSize)) else { return .invalid }
+            return .ready(KernelKeptDraft(body: Body(itemKey: KernelCrypto.randomKey(), manifestJSON: json,
+                                                     content: KernelKeptContent(files: [], size: plainSize)), account: account))
         } catch {
             return .invalid
         }
@@ -193,11 +240,11 @@ public final class KernelKeptDraft: Sendable, KernelKeptPrivate {
         return kept
     }
 
-    private struct Manifest: Encodable {
+    private struct Manifest<KeptBody: Encodable>: Encodable {
         struct Kept: Encodable {
             let v = KernelKept.version
-            let kind = KernelKept.kindMessage
-            let body: KernelKeptMessage
+            let kind: String
+            let body: KeptBody
         }
 
         let name = KernelKept.name
@@ -210,11 +257,11 @@ public final class KernelKeptDraft: Sendable, KernelKeptPrivate {
     }
 
     /// Le JSON bourré à son palier ; `nil` au-delà de la borne.
-    private static func manifest(_ message: KernelKeptMessage, plainSize: Int, addedAt: Date) throws -> Data? {
+    private static func manifest<KeptBody: Encodable>(_ body: KeptBody, kind: String, plainSize: Int, addedAt: Date) throws -> Data? {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         func json(pad: String) throws -> Data {
-            try encoder.encode(Manifest(plainSize: plainSize, addedAt: addedAt, kept: .init(body: message), pad: pad))
+            try encoder.encode(Manifest(plainSize: plainSize, addedAt: addedAt, kept: .init(kind: kind, body: body), pad: pad))
         }
         let bare = try json(pad: "").count
         guard let padded = KernelKept.paddedManifestSize(bare) else { return nil }

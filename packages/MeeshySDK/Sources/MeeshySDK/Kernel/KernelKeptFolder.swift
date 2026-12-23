@@ -5,7 +5,11 @@ import Foundation
 public struct KernelKeptEntry: Equatable, Identifiable, Sendable, KernelKeptPrivate {
     public enum Summary: Equatable, Sendable, KernelKeptPrivate {
         /// `excerpt` : le début du texte dans la langue du lecteur ; `nil` pour un message sans texte.
-        case message(author: String, sentAt: String, messageType: String, excerpt: String?, pieceCount: Int)
+        /// `conversationId`, `conversationTitle` : d'où il vient, et le nom qu'elle portait quand on l'a gardé.
+        case message(author: String, sentAt: String, messageType: String, excerpt: String?, pieceCount: Int,
+                     conversationId: String, conversationTitle: String?)
+        /// Un signet : son contenu se lit en direct, jamais ici.
+        case link(KernelKeptLink)
         /// « Élément d'une version plus récente, mets Meeshy à jour ».
         case newer
         /// « Élément illisible ».
@@ -38,6 +42,7 @@ public struct KernelKeptPage: Sendable {
 
 public enum KernelKeptOpening: Sendable {
     case opened(KernelKeptContents)
+    case link(KernelKeptLink)
     case newer
     case unreadable
 }
@@ -64,6 +69,9 @@ public enum KernelKeptOutcome: Equatable, Sendable {
     /// L'app y a renoncé, ou ce brouillon ne porte plus rien : rien n'est gardé. Un dépôt non validé peut rester scellé sur la
     /// passerelle (#21490).
     case abandoned
+    /// L'app y a renoncé, mais la validation était partie : la passerelle n'a pas répondu, à elle ou au retrait. On ne sait pas si
+    /// le message est gardé ; la liste relue le dit. `KernelKeptFolder.abandon` réessaie le retrait.
+    case unconfirmed
 }
 
 /// Le dossier des messages gardés, OUVERT : sa clé et une session du coffre, tenues par l'app et rendues ici. Aucune
@@ -142,7 +150,7 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
         await draft.takeTurn()
         defer { draft.endTurn() }
         if let id = draft.keptId { return .kept(id: id) }
-        guard let body = draft.body else { return .abandoned }
+        guard let body = draft.body else { return await renounced(draft) }
         do {
             return try await deposit(draft, body, progress: progress, recheck: recheck)
         } catch {
@@ -156,17 +164,21 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
     }
 
     /// Renonce à `draft`, garde en cours comprise : son texte et sa clé quittent la mémoire, et son dépôt se retire. À appeler
-    /// quand l'écran se ferme sans avoir gardé. Un message déjà gardé le reste : seul `delete` le retire.
-    public func abandon(_ draft: KernelKeptDraft) async {
+    /// quand l'écran se ferme sans avoir gardé. Un message déjà gardé le reste, et se dit gardé : seul `delete` le retire.
+    @discardableResult
+    public func abandon(_ draft: KernelKeptDraft) async -> KernelKeptOutcome {
         draft.discard()
         await draft.takeTurn()
         defer { draft.endTurn() }
-        if draft.keptId == nil { await withdraw(draft) }
+        if let id = draft.keptId { return .kept(id: id) }
+        return await renounced(draft)
     }
 
     /// Dépose, envoie, relit le portillon, valide.
     private func deposit(_ draft: KernelKeptDraft, _ body: KernelKeptDraft.Body, progress: @Sendable (Double) -> Void,
                          recheck: @Sendable () async -> KernelKeptRefusal?) async throws -> KernelKeptOutcome {
+        // Un retrait sans réponse a pu vider l'élément : il se termine avant tout nouveau dépôt.
+        if draft.isWithdrawalUnsure { try await remove(draft) }
         let plainSize = body.content.size
         let deposit = KernelKeptDeposit(
             clientItemId: draft.clientItemId,
@@ -183,11 +195,12 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
         let refusal = await recheck()
         try await goOn(draft)
         if let refusal {
-            if created.isCommitted { try await remove(created.id) } else { await withdraw(draft) }
+            if created.isCommitted { try await remove(draft) } else { await withdraw(draft) }
             draft.discard()
             return .refused(refusal)
         }
         if !created.isCommitted {
+            guard draft.commitSent() else { throw CancellationError() }
             try await Task { [service, session] in try await service.commitItem(itemId: created.id, session: session) }.value
         }
         return draft.kept(created.id) ? .kept(id: created.id) : await renounced(draft)
@@ -214,27 +227,46 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
         if draft.isAbandoned { throw CancellationError() }
     }
 
-    /// Rien n'est gardé, sauf si le message était déjà validé et que la passerelle ne l'a pas retiré : il se dit alors gardé.
+    /// Rien n'est gardé si la passerelle a retiré l'élément, ou si la validation n'est jamais partie. Il est gardé quand elle l'a
+    /// dit validé et qu'aucun retrait n'a pu l'atteindre. Dans tout autre cas, on ne sait pas.
     private func renounced(_ draft: KernelKeptDraft) async -> KernelKeptOutcome {
         let id = draft.depositId
         if await withdraw(draft) { return .abandoned }
-        guard let id, draft.isValidated else { return .abandoned }
+        guard let id else { return .abandoned }
+        guard draft.isValidated, !draft.isWithdrawalUnsure else { return draft.mayBeKept ? .unconfirmed : .abandoned }
         draft.stays(id)
         return .kept(id: id)
     }
 
-    /// Retire le dépôt. `false` : la passerelle ne l'a pas fait, il y reste, scellé et absent de la liste ; aucun balayage ne
-    /// l'efface encore (#21490).
+    /// Retire le dépôt. `false` : la passerelle ne l'a pas confirmé. Il a pu y rester, scellé, et absent de la liste s'il n'est
+    /// pas validé ; aucun balayage ne l'efface encore (#21490).
     @discardableResult
     private func withdraw(_ draft: KernelKeptDraft) async -> Bool {
-        guard let id = draft.depositId else { return true }
         do {
-            try await remove(id)
-            draft.withdrawn()
+            try await remove(draft)
             return true
         } catch {
             return false
         }
+    }
+
+    /// Retire le dépôt de `draft`. Seule une session refusée prouve que rien n'a été touché : la passerelle la lit d'abord. Toute
+    /// autre erreur laisse un doute.
+    private func remove(_ draft: KernelKeptDraft) async throws {
+        guard let id = draft.depositId else { return }
+        try await Task {
+            do {
+                try await remove(id)
+            } catch KernelServiceError.sessionRequired {
+                throw KernelServiceError.sessionRequired
+            } catch KernelServiceError.accountSessionExpired {
+                throw KernelServiceError.accountSessionExpired
+            } catch {
+                draft.withdrawalUnanswered()
+                throw error
+            }
+            draft.withdrawn()
+        }.value
     }
 
     /// Hors d'atteinte de l'annulation. Un élément déjà absent de la passerelle est retiré.
@@ -266,11 +298,13 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
         switch reading {
         case .newer: return .newer
         case .unreadable: return .unreadable
+        case .link(let link): return .link(link)
         case .message(let message, _):
             let text = message.text?.served(preferredLanguages: preferredLanguages) ?? ""
             let isBlank = text.allSatisfy(\.isWhitespace)
             return .message(author: message.author.displayName, sentAt: message.sentAt, messageType: message.messageType,
-                            excerpt: isBlank ? nil : String(text.prefix(excerptLength)), pieceCount: message.pieces.count)
+                            excerpt: isBlank ? nil : String(text.prefix(excerptLength)), pieceCount: message.pieces.count,
+                            conversationId: message.ref.conversationId, conversationTitle: message.ref.conversationTitle)
         }
     }
 
@@ -290,6 +324,7 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
         switch reading {
         case .newer: return .newer
         case .unreadable: return .unreadable
+        case .link(let link): return .link(link)
         case .message(let message, let plainSize):
             return .opened(KernelKeptContents(message: message, row: row, plainSize: plainSize))
         }
