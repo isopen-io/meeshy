@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -76,7 +75,6 @@ import me.meeshy.ui.theme.MeeshyTheme
 
 private val GRID_SPACING = 8.dp
 private val GRID_HORIZONTAL_PADDING = 12.dp
-private val GRID_HEIGHT = 300.dp
 private const val FAILURE_TOAST_MS = 4_000L
 
 /**
@@ -247,7 +245,7 @@ internal fun RecentMediaGrid(
         libraryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
     }
 
-    Column(modifier = modifier.fillMaxWidth().height(GRID_HEIGHT)) {
+    Column(modifier = modifier.fillMaxSize()) {
         AnimatedVisibility(visible = selection.isActive) {
             SelectionBar(
                 count = selection.count,
