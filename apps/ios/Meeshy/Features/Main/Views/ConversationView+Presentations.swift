@@ -53,12 +53,18 @@ struct ConversationVoiceConsentAlert: ViewModifier {
 /// plus tôt présenterait deux modaux à la fois.
 struct ConversationForwardSheet<Picker: View>: ViewModifier {
     @Binding var composerState: ConversationComposerState
+    let onKeepInKernel: (Message, String?) -> Void
     @ViewBuilder let picker: (Message) -> Picker
 
     func body(content: Content) -> some View {
         content.sheet(item: $composerState.forwardMessage, onDismiss: {
             // #4005 — le transfert groupé se referme AVEC le simple.
             composerState.forwardAdditionalMessages = []
+            // #26192 — la feuille du Kernel prend la place de celle-ci, jamais par-dessus.
+            if let kept = composerState.pendingKernelKeep {
+                composerState.pendingKernelKeep = nil
+                onKeepInKernel(kept.message, kept.pieceId)
+            }
             // La feuille est DÉMONTÉE : le plein écran peut prendre sa
             // place. Promouvoir plus tôt présenterait deux modaux à la fois.
             guard let attendue = composerState.pendingComposeTarget else { return }
@@ -66,6 +72,19 @@ struct ConversationForwardSheet<Picker: View>: ViewModifier {
             composerState.composeMediaTarget = attendue
         }) { msgToForward in
             picker(msgToForward)
+        }
+    }
+}
+
+extension Binding where Value == ConversationComposerState {
+    /// « Ajouter au Kernel » de la feuille « Envoyer » (#26192), ou rien quand la loi du menu ne l'offre pas. Le geste
+    /// RETIENT la demande : `ConversationForwardSheet` la joue une fois la feuille démontée.
+    @MainActor
+    func kernelKeep(menu: MessageMenuContext) -> ShareKernelKeep? {
+        guard let message = wrappedValue.forwardMessage, wrappedValue.offersKernelKeep(menu: menu) else { return nil }
+        let pieceId = wrappedValue.forwardPieceId
+        return ShareKernelKeep(title: MessageActionVerb.keepInKernel.label, symbol: MessageActionVerb.keepInKernel.symbol) {
+            wrappedValue.pendingKernelKeep = (message, pieceId)
         }
     }
 }

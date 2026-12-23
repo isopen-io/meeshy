@@ -339,6 +339,7 @@ struct ConversationView: View {
                 onVoiceConsentLater: { sendMessageWithAttachments() },
                 deleteAnchor: { messageDeleteConfirmationAnchor },
                 forwardPicker: { forwardPicker(for: $0) },
+                onKeepInKernel: { MessageExitTransport.keepSentInKernel($0, piece: $1, in: viewModel, through: mediaSaveCoordinator) },
                 infoGallery: { ConversationMediaGalleryLayer(
                     viewModel: viewModel, scrollState: $scrollState, composerState: $composerState, accentColor: accentColor,
                     authority: menuAuthority, onReply: { triggerReply(for: $0) }, onImager: { messageActions.export($0, false) },

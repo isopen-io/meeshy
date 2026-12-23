@@ -16,16 +16,19 @@ extension ShareSheetView {
         let studio = plan.offers(.studio) && actions.onCompose != nil && model.studioHasMatter
         let tools = toolActions(plan)
         let reason = withheldLine(plan)
-        if !publications.isEmpty || studio || !tools.isEmpty || reason != nil {
+        if !publications.isEmpty || studio || !tools.isEmpty || actions.kernelKeep != nil || reason != nil {
             VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
                 if !publications.isEmpty || studio {
                     sectionHeader(ShareSheetCopy.publishZone).padding(.horizontal, -MeeshySpacing.lg)
                     publicationRow(publications, studio: studio)
                 }
-                if !tools.isEmpty {
+                if !tools.isEmpty || actions.kernelKeep != nil {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: MeeshySpacing.sm) {
-                            ForEach(tools, id: \.self) { tool in toolChip(tool, plan: plan) }
+                            // « Partager » garde la tête (#21306) ; le Kernel suit, visible sans défiler (#26192).
+                            if tools.contains(.shareOut) { toolChip(.shareOut, plan: plan) }
+                            if let keep = actions.kernelKeep { kernelChip(keep) }
+                            ForEach(tools.filter { $0 != .shareOut }, id: \.self) { tool in toolChip(tool, plan: plan) }
                         }
                         .padding(.vertical, 1)
                         .meeshyMotion(.morph, value: copiedTool)
@@ -168,6 +171,12 @@ extension ShareSheetView {
         default:
             EmptyView()
         }
+    }
+
+    private func kernelChip(_ keep: ShareKernelKeep) -> some View {
+        Button { close(); keep.perform() } label: { toolLabel(keep.title, keep.symbol) }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("share-sheet-keep-in-kernel")
     }
 
     /// « Partager » : la sortie de Meeshy, le seul bouton plein de la rangée (#21306).
