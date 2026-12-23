@@ -103,7 +103,6 @@ function buildPrisma(rows: MessageRow[]) {
   return {
     userMessageDeletion: { findMany: jest.fn<(args: unknown) => Promise<unknown[]>>().mockResolvedValue([]) },
     message: messageWithStamp,
-    userMessageDeletion: { findMany: jest.fn<(args: unknown) => Promise<unknown[]>>().mockResolvedValue([]) },
     conversation: {
       findUnique: jest.fn<(args: unknown) => Promise<unknown>>()
         .mockResolvedValue({ lastMessageAt: NOW, createdAt: NOW }),
@@ -375,7 +374,6 @@ describe('ExpiredMessagesCleanupService', () => {
       conversationId: 'conv-1',
       about: 'msg-1',
       senderId: 'participant-1',
-      about: 'msg-1',
     });
   });
 
