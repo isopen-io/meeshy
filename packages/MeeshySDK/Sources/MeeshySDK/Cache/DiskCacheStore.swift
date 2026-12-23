@@ -30,6 +30,8 @@ public actor DiskCacheStore: ReadableCacheStore {
     /// `no-cache`, #9478) : leurs octets ne vont ni sur le disque, ni dans le
     /// L1, ni dans le cache d'images décodées.
     var transientKeys: Set<String> = []
+    /// Avance à chaque effacement : un décodage commencé avant ne garde pas son image après.
+    var erasures = 0
 
     /// Pin registry (R5 offline replay) : fileKey → pin expiry. A file whose
     /// pin is still active is exempt from BOTH `evictOverBudget()` (LRU) and
@@ -174,16 +176,7 @@ public actor DiskCacheStore: ReadableCacheStore {
     }
 
     public func invalidate(for key: String) async {
-        let fileKey = Self.fileKey(for: key)
-        memoryCache.removeObject(forKey: fileKey as NSString)
-        fileTimestamps.removeValue(forKey: fileKey)
-        let filePath = entryURL(for: key)
-        fileManager.removeItemLogging(at: filePath, context: "cache invalidate", logger: logger)
-        // Une invalidation explicite prime sur la protection d'éviction : un
-        // pin conservé re-protégerait un futur re-download de la même clé.
-        loadPinsIfNeeded()
-        if pinExpiries.removeValue(forKey: fileKey) != nil { persistPins() }
-        dropHeads([key])
+        erase(key)
     }
 
     public func invalidateAll() async {
@@ -458,15 +451,8 @@ public actor DiskCacheStore: ReadableCacheStore {
         return true
     }
 
-    /// Retire une clé de TOUS les niveaux : disque, L1, et variantes décodées.
-    func evict(_ key: String) async {
-        await invalidate(for: key)
-        let fileKey = Self.fileKey(for: key)
-        DecodedBitmapStore.removeVariants(fileKey: fileKey)
-    }
-
     public func remove(for key: String) async {
-        await invalidate(for: key)
+        await purge(urls: [key])
     }
 
     public func clearAll() async {
@@ -609,6 +595,8 @@ public actor DiskCacheStore: ReadableCacheStore {
         // #3897 — `insertWithinBudget`, pas un `setObject` sans coût : un
         // bitmap hors budget est rendu à l'appelant mais jamais retenu.
         DecodedBitmapStore.insertWithinBudget(image, key: cacheKey as String)
+        // Effacé pendant le décodage : l'image se montre, elle ne reste pas.
+        if !FileManager.default.fileExists(atPath: fileURL.path) { DecodedBitmapStore.removeVariants(fileKey: fileKey) }
         return image
     }
 
@@ -659,9 +647,10 @@ public actor DiskCacheStore: ReadableCacheStore {
             return cached
         }
 
+        let erasuresBefore = erasures
         let result = await load(for: urlString)
         if let data = result.snapshot()?.first, let image = await DecodedBitmapStore.decoded(data: data, maxPixelSize: decodePixelSize) {
-            DecodedBitmapStore.insertWithinBudget(image, key: cacheKey as String)
+            if erasures == erasuresBefore { DecodedBitmapStore.insertWithinBudget(image, key: cacheKey as String) }
             return image
         }
 
@@ -684,7 +673,7 @@ public actor DiskCacheStore: ReadableCacheStore {
             // persists to disk inside the task.
             let data = try await networkData(for: urlString, url: url)
             guard let image = await DecodedBitmapStore.decoded(data: data, maxPixelSize: decodePixelSize) else { return nil }
-            if !transientKeys.contains(fileKey) {
+            if !transientKeys.contains(fileKey), erasures == erasuresBefore {
                 DecodedBitmapStore.insertWithinBudget(image, key: cacheKey as String)
             }
             return image

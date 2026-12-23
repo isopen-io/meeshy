@@ -368,6 +368,7 @@ struct CallRecordingPlayback: View {
             AudioPlayerView(
                 attachment: recording.attachment,
                 context: .messageBubble,
+                showsProgressText: false,
                 accentColor: accentHex
             )
         }
