@@ -60,6 +60,7 @@ import { SocketTranslationRequestSchema } from '../validation/socket-event-schem
 import { enqueueOfflineReactionEvent, type ReactionOfflineQueueParams } from './reactionOfflineQueue';
 import { wireCallEvents } from './callEventsWiring';
 import { enqueueForOfflineParticipants, type OfflineParticipantQueueParams } from './offlineParticipantQueue';
+import { maskedReadersOf } from './maskedReaders';
 import { loadSealedQuoteAudience, sealedQuoteVariant } from './quotedEphemeralAudience';
 import { emitUnreadCountsToRecipients } from './emitUnreadCountsToRecipients';
 import { bridgeComputed, bridgeNotComputed } from './unreadBridgeField.js';
@@ -3060,6 +3061,7 @@ export class MeeshySocketIOManager {
         senderParticipantId: message.senderId,
         senderSocket: null,
         hiddenKeys: sealedKeys,
+        withheldKeys: maskedReadersOf(message),
         payloadForKey: (key) => sealedQuoteVariant(sealedQuote, key, broadcastPayload),
         emitByLanguage: process.env.SOCKET_LANG_FILTER === 'true'
           ? (payload, exclusion) => this._emitMessageNewByLanguage(room, payload, exclusion, onLiveEmissionError)

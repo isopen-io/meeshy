@@ -12,12 +12,19 @@ export type CreateDirectConversationDeps = {
 };
 
 /**
+ * `unspoken` : elle attend sa première ligne. `userId` en est le créateur et seul lui la voit (`emptyDirectVisibility`)
+ * tant que personne n'y a parlé. `peerUnaware` (#26042) : l'autre n'en rejoint pas la room, et n'en apprend rien.
+ */
+export type DirectBirth = { readonly unspoken?: boolean; readonly peerUnaware?: boolean };
+
+/**
  * Le tête-à-tête que la passerelle fait naître elle-même : une amitié acceptée (`friend-request-answer.ts`), ou un
  * Bring dont la paire n'a pas encore de conversation (#26042). L'appelant a déjà cherché celle qui existe.
  */
 export async function createDirectConversation(
   deps: CreateDirectConversationDeps,
   { userId, peerId }: DirectPair,
+  birth: DirectBirth = {},
 ): Promise<{ id: string; identifier: string; type: string }> {
   const select = { displayName: true, username: true, ...RECIPIENT_LANG_SELECT } as const;
   const [a, b] = await Promise.all([
@@ -39,9 +46,10 @@ export async function createDirectConversation(
       // Identifiant COMPACT (17 car.) : un identifiant public ne publie pas qui parle à qui.
       identifier: generateCompactConversationIdentifier(),
       type: 'direct',
+      ...(birth.unspoken ? { firstMessageSentAt: null } : {}),
       participants: {
         create: [
-          { userId, type: 'user', displayName: a?.displayName || a?.username || 'User', role: 'member', language: recipientLanguage(a, 'fr'), permissions },
+          { userId, type: 'user', displayName: a?.displayName || a?.username || 'User', role: birth.unspoken ? 'creator' : 'member', language: recipientLanguage(a, 'fr'), permissions },
           { userId: peerId, type: 'user', displayName: b?.displayName || b?.username || 'User', role: 'member', language: recipientLanguage(b, 'fr'), permissions },
         ],
       },
@@ -51,7 +59,7 @@ export async function createDirectConversation(
 
   // Rejoindre les sockets déjà connectés à la nouvelle room, sans quoi les deux
   // devraient se reconnecter pour recevoir `message:new`.
-  for (const member of [userId, peerId]) {
+  for (const member of birth.peerUnaware ? [userId] : [userId, peerId]) {
     deps.manager?.joinUserToConversationRoom(member, conversation.id).catch((error: unknown) =>
       deps.report('Failed to auto-join member to new DM room:', error));
   }

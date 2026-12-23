@@ -7,9 +7,12 @@ import { participantUserRoomTargets } from '../../socketio/emitToConversationPar
 import { buildMessageNewPayload } from '../../socketio/messageNewPayload';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { stripClientMessageId } from '../../socketio/utils/message-ack-shaping';
+import { BORN_MASKED_AT, MASKED_READERS_SELECT } from '../../socketio/maskedReaders';
 import { LIVE_MESSAGE_MARK } from '../messaging/liveMessage';
+import { servedClearAtRest } from '../messaging/serverAtRest';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { transformTranslationsToArray, type MessageTranslationJSON } from '../../utils/translation-transformer';
+import type { SealedNotice } from './noticeAtRest';
 import { sealMessageIfConversationObsoleted } from './obsoleteMessageSeal';
 
 const logger = enhancedLogger.child({ module: 'ConversationNotice' });
@@ -59,10 +62,14 @@ export type SystemNoticeInput = {
   /** Les traductions déjà connues de `content` : la ligne naît traduite, aucun traducteur n'est appelé. */
   readonly translations?: Readonly<Record<string, MessageTranslationJSON>>;
   /**
-   * La ligne n'existe que pour son auteur (#26042) : `hiddenFromUserId` naît avec elle, comme un « supprimer pour
-   * moi » de l'autre, et la remise ne va qu'à l'auteur.
+   * La ligne n'existe que pour son auteur (#26042) : elle naît masquée à cette personne, comme un « supprimer pour moi »
+   * qu'elle aurait fait, et part par la diffusion ORDINAIRE, dont l'audience exclut qui l'a masquée.
    */
-  readonly onlyFor?: { readonly author: NoticeRecipient; readonly hiddenFromUserId: string };
+  readonly hiddenFromUserId?: string;
+  /** La ligne telle qu'elle se range au repos (`noticeAtRest.ts`) ; `content` et `translations` restent ce qui part. */
+  readonly sealed?: SealedNotice;
+  /** Relu APRÈS l'écriture, avant toute diffusion : faux, la ligne est retirée et rien ne part. */
+  readonly stillAdmitted?: () => Promise<boolean>;
 };
 
 export type SocketNoticeGateway = {
@@ -159,6 +166,8 @@ export type SystemNoticeOutcome =
   | { readonly kind: 'not-persisted' }
   /** Sa `clientMessageId` est déjà prise dans la conversation : rien n'est écrit ni diffusé. */
   | { readonly kind: 'already-written' }
+  /** Écrite, puis retirée : la conversation a changé de régime entre-temps (`stillAdmitted`). */
+  | { readonly kind: 'withdrawn' }
   | { readonly kind: 'sealed' };
 
 /**
@@ -182,16 +191,18 @@ export async function postSystemNoticeWithOutcome(deps: SystemNoticeDeps, input:
       data: {
         conversationId: input.conversationId,
         senderId: input.senderParticipantId,
-        content: input.content,
+        content: input.sealed ? '' : input.content,
         originalLanguage: input.originalLanguage ?? 'fr',
         ...(input.authoredBy === 'member' ? MEMBER_LINE : SYSTEM_LINE),
         metadata: input.metadata,
         ...(input.expiresAt ? { expiresAt: input.expiresAt } : {}),
         ...(input.clientMessageId ? { clientMessageId: input.clientMessageId } : {}),
         ...(input.translations ? { translations: input.translations } : {}),
-        ...(input.onlyFor ? { userDeletions: { create: { userId: input.onlyFor.hiddenFromUserId } } } : {}),
+        ...(input.sealed ? { isEncrypted: true, ...input.sealed } : {}),
+        ...(input.hiddenFromUserId ? { userDeletions: { create: { userId: input.hiddenFromUserId, deletedAt: BORN_MASKED_AT } } } : {}),
         ...LIVE_MESSAGE_MARK,
       },
+      ...(input.hiddenFromUserId ? { include: { userDeletions: MASKED_READERS_SELECT.userDeletions } } : {}),
     } as never);
   } catch (error) {
     if (input.clientMessageId && isUniqueConflict(error)) return { kind: 'already-written' };
@@ -203,11 +214,16 @@ export async function postSystemNoticeWithOutcome(deps: SystemNoticeDeps, input:
     return { kind: 'not-persisted' };
   }
 
+  if (input.stillAdmitted && !(await stillAdmitted(input.stillAdmitted))) {
+    await withdraw(deps, message, input.conversationId);
+    return { kind: 'withdrawn' };
+  }
   if (await sealedByObsolescence(deps, message, input.conversationId)) return { kind: 'sealed' };
+  if (input.sealed) message = servedClearAtRest(message as Message, input.content, input.translations ?? null);
 
-  const only = input.onlyFor?.author;
-  if (input.advanceConversationClock === false) return servedOutcome(await deliver(deps, message, input.conversationId, only));
-  if (input.authoredBy === 'member' && !only) await startConversation(deps, input.conversationId);
+  const masked = input.hiddenFromUserId !== undefined;
+  if (input.advanceConversationClock === false) return servedOutcome(await deliver(deps, message, input.conversationId, masked));
+  if (input.authoredBy === 'member' && !(masked && (await startedBy(deps, input)))) await startConversation(deps, input.conversationId);
 
   try {
     await deps.prisma.conversation.update({
@@ -221,11 +237,35 @@ export async function postSystemNoticeWithOutcome(deps: SystemNoticeDeps, input:
     });
   }
 
-  return servedOutcome(await deliver(deps, message, input.conversationId, only));
+  return servedOutcome(await deliver(deps, message, input.conversationId, masked));
 }
 
 const isUniqueConflict = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'P2002';
+
+const stillAdmitted = (read: () => Promise<boolean>): Promise<boolean> => read().catch(() => false);
+
+async function withdraw(deps: SystemNoticeDeps, message: unknown, conversationId: string): Promise<void> {
+  const id = messageId(message);
+  try {
+    if (id !== null) await deps.prisma.message.deleteMany({ where: { id } });
+  } catch (error) {
+    logger.error('member line written under a stale regime and not withdrawn', { conversationId, messageId: id, error });
+  }
+}
+
+/**
+ * L'auteur d'une ligne masquée voit-il déjà la conversation ? Créateur, il la voit silencieuse, et la démarrer la
+ * montrerait à l'autre ; sinon c'est l'autre qui l'a créée, et la voit déjà. Illisible ⇒ on ne montre rien.
+ */
+async function startedBy(deps: SystemNoticeDeps, { conversationId, senderParticipantId }: SystemNoticeInput): Promise<boolean> {
+  try {
+    const creators = await deps.prisma.participant.findMany({ where: { conversationId, role: 'creator', ...PARTICIPATION_VIVANTE }, select: { id: true }, take: CREATOR_READ_BOUND });
+    return creators.length === 0 || creators.some(({ id }) => id === senderParticipantId);
+  } catch {
+    return true;
+  }
+}
 
 /** Un message de membre qui avance l'horloge OUVRE le fil resté silencieux, comme un message envoyé ; l'autre le voit. */
 async function startConversation(deps: SystemNoticeDeps, conversationId: string): Promise<void> {
@@ -287,11 +327,11 @@ async function noticeAudience(prisma: SystemNoticeDeps['prisma'], conversationId
   return creators.length === 0 ? { kind: 'room' } : { kind: 'named', recipients: creators };
 }
 
-async function deliver(deps: SystemNoticeDeps, message: unknown, conversationId: string, only?: NoticeRecipient): Promise<unknown> {
+async function deliver(deps: SystemNoticeDeps, message: unknown, conversationId: string, masked: boolean): Promise<unknown> {
   if (!deps.broadcast && !deps.deliverTo) return message;
   let audience: NoticeAudience;
   try {
-    audience = only ? { kind: 'named', recipients: [only] } : await noticeAudience(deps.prisma, conversationId);
+    audience = masked ? { kind: 'room' } : await noticeAudience(deps.prisma, conversationId);
   } catch (error) {
     logger.warn('system notice written but audience unknown — not broadcast', {
       conversationId,

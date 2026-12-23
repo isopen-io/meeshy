@@ -17,7 +17,7 @@ import type { MessageMutationQueueParams } from './broadcastMessageMutation';
 
 const logger = enhancedLogger.child({ module: 'CallSummaryEditedDelivery' });
 
-export type CallSummaryEditPrisma = Pick<PrismaClient, 'participant' | 'conversationShareLink' | 'message'>;
+export type CallSummaryEditPrisma = Pick<PrismaClient, 'participant' | 'conversationShareLink' | 'message' | 'userMessageDeletion'>;
 
 const NO_SEALED: ReadonlyMap<string, Date> = new Map();
 

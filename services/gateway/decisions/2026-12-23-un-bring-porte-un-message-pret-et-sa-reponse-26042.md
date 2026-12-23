@@ -4,30 +4,48 @@
 décision #26024.
 
 **Contexte** : directives du porteur du 2026-12-23. « Quand on touche "Arrêter" on arrête sans rien » ; « ces
-messages sont insérés dans la conversation privée avec l'indicateur bring et pareil pour la réponse reçue ».
+messages sont insérés dans la conversation privée avec l'indicateur bring et pareil pour la réponse reçue » ; « ce qui
+atterrit dans une conversation directe est encrypted, surtout si la conversation est en E2EE ».
 
 **Décision** :
 1. **Des identifiants, jamais un texte libre.** Trois messages (`BRING_MESSAGES`), sept réponses
    (`BRING_STOP_REPLIES`), une seule table de phrases (`packages/shared/utils/notification-string-templates-bring.ts`).
-2. **Un corps ne refuse jamais le geste.** Une valeur inconnue ou illisible sonne, ou arrête, sans phrase. La réponse
-   HTTP rend `message` ou `reply` seulement s'il a été retenu.
+2. **Un corps ne refuse jamais le geste.** Une valeur inconnue sonne, ou arrête, sans phrase. La réponse HTTP rend
+   `message` ou `reply` seulement s'il a été retenu. (Un corps qui n'est pas du JSON était déjà refusé avant ce lot.)
 3. **Arrêter sans réponse n'annonce rien**, anciens clients compris : seul `bring:stopped` part. Une réponse donne UNE
    notification `wellbeing_answered`, qui ouvre la conversation.
 4. **La phrase est un message simple de son auteur**, sous `metadata.kind = "bring"`, par le chemin de la réaction
    d'appel : ni notification de message, ni traducteur, ni agent, ni crédit de jeu. Unique par Bring et par sens
    (`clientMessageId` dérivée). L'écriture est détachée : la sonnerie et l'arrêt ne l'attendent pas.
-5. **Rien dans une conversation chiffrée de bout en bout**, ni dans une conversation en clair à côté (même règle que
-   la réaction d'appel).
-6. **Le silence ne se devine pas.** L'expéditeur tenu dans le silence retrouve son message dans son fil ; la ligne
-   naît masquée au destinataire (`UserMessageDeletion`) et n'est remise qu'à l'expéditeur.
+5. **Le serveur ne garde aucune phrase en clair là où il ne le doit pas.**
+   - *Bout en bout* : il n'apprend pas la réponse. Reçue quand même, elle n'est ni rendue, ni diffusée, ni notifiée ;
+     la notification dit « X répond à ton Bring », sans phrase ni identifiant. Aucune bulle n'est écrite, ni ici ni
+     dans une conversation en clair à côté. Un régime illisible vaut bout en bout.
+   - *Au repos* : la ligne se scelle comme un envoi ordinaire, traductions comprises (`noticeAtRest.ts`), et son
+     `metadata` ne redit pas la phrase. Sans clé, rien ne s'écrit et la notification part.
+   - Le régime est relu après l'écriture, avant la diffusion : s'il a changé, la ligne est retirée et rien ne part.
+6. **Un silence ou un blocage ne se devine pas.** La ligne de l'expéditeur tenu dans le silence naît masquée au
+   destinataire (`UserMessageDeletion`, `deletedAt` à l'époque) et part par la diffusion ORDINAIRE : mêmes événements,
+   même forme, même ordre. **Règle unique (`socketio/maskedReaders.ts`) : l'audience d'un message exclut quiconque
+   l'a masqué**, pour toute sortie. Le destinataire ne reçoit ni ses modifications, ni ses réactions, ni sa citation ;
+   elle ne donne pas son rang à la conversation chez lui et ne ferme pas ses curseurs. Sans conversation, il en naît
+   une dont l'expéditeur est le créateur et que lui seul voit (`firstMessageSentAt` nul), dans la liste, `/sync` et la
+   recherche.
 7. **L'indicateur vient du serveur seul.** Aucun envoi ne pose de `metadata` brut, un transfert ne la copie pas, et
    une modification la retire (`editedMessageMetadata`). Il est hissé en `bring` sur `lastMessage` et `replyTo`.
 8. **`showPreview: false` du destinataire** retire la phrase et son identifiant du push du Bring, qui garde son corps
    d'avant.
+9. **La loi de la paire est relue à la réponse**, puis juste avant d'écrire, de créer ou de notifier. Fermée ou
+   illisible : l'arrêt réussit avec la même réponse HTTP, et l'expéditeur n'apprend qu'un arrêt.
+10. **L'arrêt rejoué par le même destinataire rend le même succès**, sans seconde annonce, le temps d'une sonnerie.
+    Toute autre personne garde `404`.
+11. **Une seule conversation naît par paire** : création sous verrou, nouvelle recherche une fois le verrou tenu.
+12. **`showPreview: false` de l'expéditeur** : le titre de la réponse est neutre, « va bien » compris.
 
-**Limites assumées** :
-- Dans une conversation chiffrée au repos, la phrase est en clair en base, comme les avis et la réaction d'appel.
-- Tenu dans le silence sans conversation privée existante, l'expéditeur ne voit pas son message : en créer une
-  l'aurait montrée au destinataire.
-- La ligne masquée fait remonter la conversation chez le destinataire aussi, sans message neuf à y lire.
-- Deux Brings croisés d'une paire sans conversation peuvent en créer deux, comme à l'acceptation d'une amitié.
+**Limites connues** :
+- L'ordre et la coupe d'une page de `GET /conversations` se font en base sur le rang brut ; le rang SERVI, celui que
+  les clients trient, est corrigé.
+- La ligne masquée n'entre pas dans la file d'une personne hors ligne : son accusé de remise ne vient qu'avec le
+  curseur, à un message suivant.
+- Le destinataire qui ouvre lui-même le tête-à-tête démarre la conversation silencieuse, comme toute autre ; la ligne
+  y reste masquée.

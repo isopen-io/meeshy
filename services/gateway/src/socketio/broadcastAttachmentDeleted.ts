@@ -5,7 +5,7 @@ import type { MessageMutationManager } from './broadcastMessageMutation';
 import { conversationAudienceRooms, loadLiveAudience } from './conversationAudienceRooms';
 
 export type AttachmentDeletedParams = {
-  readonly prisma: Pick<PrismaClient, 'message' | 'participant'>;
+  readonly prisma: Pick<PrismaClient, 'message' | 'participant' | 'userMessageDeletion'>;
   readonly manager: Pick<MessageMutationManager, 'getIO' | 'enqueueOfflineMessageMutation'> | null | undefined;
   readonly messageId: string | null;
   readonly attachmentId: string;
@@ -76,7 +76,7 @@ export async function broadcastAttachmentDeleted(params: AttachmentDeletedParams
 
   const payload: AttachmentDeletedEventData = { conversationId, messageId, attachmentId };
 
-  const audience = await loadLiveAudience(prisma, conversationId, { onError });
+  const audience = await loadLiveAudience(prisma, conversationId, { about: messageId, onError });
   try {
     manager.getIO()?.to(conversationAudienceRooms(conversationId, audience)).emit(SERVER_EVENTS.ATTACHMENT_DELETED, payload);
   } catch (error) {

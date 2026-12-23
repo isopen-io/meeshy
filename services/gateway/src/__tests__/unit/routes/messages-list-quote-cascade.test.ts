@@ -105,7 +105,7 @@ const pageRow = (id: string, over: Record<string, unknown> = {}) => ({
 
 const page = () => [pageRow(REPONSE, { replyToId: FLAMME, replyTo: { ...flammeRow, content: 'secret', sender } }), pageRow(AUTRE)];
 
-function buildApp(consumedAt: Date): { app: FastifyInstance } {
+function buildApp(consumedAt: Date, bornMasked: readonly string[] = []): { app: FastifyInstance } {
   const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
   (app as any).socketIOHandler = { getManager: () => null };
   (app as any).notificationService = null;
@@ -123,6 +123,11 @@ function buildApp(consumedAt: Date): { app: FastifyInstance } {
         if (where?.NOT) return [];
         return page();
       }),
+    },
+    userMessageDeletion: {
+      findMany: jest.fn(async ({ where }: { where: Record<string, any> }) =>
+        (where.messageId?.in ?? []).filter((id: string) => bornMasked.includes(id)).map((messageId: string) => ({ messageId }))),
+      findFirst: jest.fn().mockResolvedValue(null),
     },
     messageStatusEntry: {
       findMany: jest.fn(async ({ where }: { where: Record<string, any> }) =>
@@ -151,8 +156,8 @@ function buildApp(consumedAt: Date): { app: FastifyInstance } {
   return { app };
 }
 
-const served = async (consumedAt: Date, url: string): Promise<Array<Record<string, unknown>>> => {
-  const { app } = buildApp(consumedAt);
+const served = async (consumedAt: Date, url: string, bornMasked: readonly string[] = []): Promise<Array<Record<string, unknown>>> => {
+  const { app } = buildApp(consumedAt, bornMasked);
   await app.ready();
   try {
     const res = await app.inject({ method: 'GET', url });
@@ -185,5 +190,15 @@ describe('une réponse meurt, pour ce lecteur, avec la flamme-œil qu’elle cit
   it('GET …/messages/search ne rend plus la réponse morte pour ce lecteur', async () => {
     const ids = (await served(new Date(Date.now() - 2 * 3600_000), `/conversations/${CONV_ID}/messages/search?q=bonjour`)).map((m) => m.id);
     expect(ids).toEqual([AUTRE]);
+  });
+
+  it('la citation d’une ligne née masquée à ce lecteur (#26042) ne sort pas, la réponse si', async () => {
+    const alive = new Date(Date.now() - 10 * 60_000);
+    const reponse = (await served(alive, `/conversations/${CONV_ID}/messages`, [FLAMME])).find((m) => m.id === REPONSE);
+    expect(reponse).toBeDefined();
+    expect(reponse?.replyToId ?? null).toBeNull();
+    expect(reponse?.replyTo ?? null).toBeNull();
+    const ordinary = (await served(alive, `/conversations/${CONV_ID}/messages`)).find((m) => m.id === REPONSE);
+    expect(ordinary?.replyToId).toBe(FLAMME);
   });
 });

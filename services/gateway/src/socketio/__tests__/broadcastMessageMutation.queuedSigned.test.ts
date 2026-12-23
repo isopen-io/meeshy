@@ -91,6 +91,7 @@ function setup(options: { readonly planReadThrows?: boolean } = {}) {
     { ...B, conversationId: 'conv-1', isActive: true, role: 'member', joinedAt: AVANT, shareLinkId: null, historyVisibleFrom: null, permissions: null, anonymousSession: null, user: { role: 'USER' } },
   ];
   const prisma = {
+    userMessageDeletion: { findMany: async () => [] },
     participant: {
       findMany: jest.fn(async (args: { readonly where?: Record<string, unknown>; readonly select?: Record<string, unknown>; readonly take?: number }) => {
         if (options.planReadThrows === true && isPlanTargetsQuery(args ?? {})) throw new Error('mongo down (destinataires du plan)');

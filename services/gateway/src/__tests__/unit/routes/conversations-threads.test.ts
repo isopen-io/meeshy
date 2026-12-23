@@ -74,6 +74,7 @@ const MOCK_PARENT_MESSAGE = {
 
 function makePrisma(overrides: any = {}) {
   return {
+    userMessageDeletion: { findMany: jest.fn<any>().mockResolvedValue([]) },
     message: {
       findFirst: jest.fn<any>().mockResolvedValue(MOCK_PARENT_MESSAGE),
       findMany: jest.fn<any>().mockResolvedValue([]),

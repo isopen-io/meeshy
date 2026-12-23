@@ -14,6 +14,7 @@ jest.mock('../../../../utils/logger-enhanced.js', () => ({
   enhancedLogger: { child: () => ({ error: jest.fn(), info: jest.fn() }) },
 }));
 
+import { matchesNegation } from '../../../helpers/mongo-where';
 import { registerSearchRoutes } from '../../../../routes/conversations/search';
 
 const USER_ID = '507f1f77bcf86cd799439011';
@@ -26,6 +27,8 @@ const RELATIONS = new Set(['participants', 'messages']);
 const satisfies = (value: unknown, filter: unknown): boolean => {
   if (filter === null || typeof filter !== 'object') return value === filter;
   return Object.entries(filter as Record<string, unknown>).every(([operator, operand]) => {
+    if (operator === 'isSet') return (value !== undefined) === operand;
+    if (operator === 'notIn') return !(operand as unknown[]).includes(value);
     if (operator === 'not') return value !== operand;
     if (operator === 'contains' || operator === 'mode') return true;
     throw new Error(`opérateur inconnu du double : ${operator}`);
@@ -36,6 +39,7 @@ const matches = (row: Row, where: Where | undefined): boolean =>
   !where ||
   Object.entries(where).every(([key, filter]) => {
     if (key === 'AND') return (Array.isArray(filter) ? filter : [filter]).every((clause) => matches(row, clause as Where));
+    if (key === 'NOT') return matchesNegation(row, filter as Where, matches);
     if (key === 'OR') return (filter as Where[]).some((clause) => matches(row, clause));
     if (RELATIONS.has(key)) return true;
     return satisfies(row[key], filter);
@@ -43,7 +47,7 @@ const matches = (row: Row, where: Where | undefined): boolean =>
 
 const conversation = (id: string, type: string): Row => ({
   id, identifier: type === 'external' ? `ext_${id}` : `mee_${id}`, title: null, type, avatar: null, banner: null,
-  isActive: true, communityId: null, encryptionMode: 'e2ee',
+  isActive: true, communityId: null, encryptionMode: 'e2ee', firstMessageSentAt: new Date('2026-11-01T00:00:00.000Z'),
   lastMessageAt: new Date('2026-11-01T00:00:00.000Z'), createdAt: new Date('2026-11-01T00:00:00.000Z'),
   _count: { participants: 1 },
   participants: [{ id: `p-${id}`, userId: USER_ID, displayName: 'Moi', user: { id: USER_ID, username: 'me', displayName: 'Moi', firstName: 'M', lastName: 'Oi' } }],
@@ -55,6 +59,7 @@ const ROWS: readonly Row[] = [conversation('c-direct', 'direct'), conversation('
 const makePrisma = () => ({
   user: { findMany: jest.fn(async () => [{ id: USER_ID }]) },
   conversation: { findMany: jest.fn(async (args: { where?: Where }) => ROWS.filter((row) => matches(row, args.where))) },
+  userMessageDeletion: { findMany: jest.fn(async () => []) },
   participant: { findMany: jest.fn(async () => ROWS.map((row) => ({ conversationId: row.id }))) },
 });
 

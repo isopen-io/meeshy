@@ -56,6 +56,7 @@ import { offlineSignedEdit, queueSigningFields } from '../editedOfflineSigning';
 import { emitUnreadCountsToRecipients } from '../emitUnreadCountsToRecipients';
 import { ConversationBridgeService } from '../../services/ConversationBridgeService';
 import { participantUserRoomTargets } from '../emitToConversationParticipants';
+import { maskedReadersOf } from '../maskedReaders';
 import { autoDeliverToOnlineRecipients } from '../autoDeliveryReceipt';
 import { fetchParticipantSuperset } from '../participant-superset';
 import { toIsoOrNull } from '../utils/lastMessagePreviewPrism';
@@ -1370,7 +1371,7 @@ export class MessageHandler {
       // la diffusion : la réciprocité des sources de transfert a besoin des
       // lecteurs du salon pour décider qui a droit à la provenance — une
       // liste, un lecteur.
-      const sharedParticipants = await fetchParticipantSuperset(this.prisma, normalizedId, 'socket');
+      const sharedParticipants = await fetchParticipantSuperset(this.prisma, normalizedId, 'socket', { without: maskedReadersOf(message) });
 
       const room = ROOMS.conversation(normalizedId);
 
@@ -1458,6 +1459,7 @@ export class MessageHandler {
         senderParticipantId: message.senderId,
         senderSocket,
         hiddenKeys,
+        withheldKeys: maskedReadersOf(message),
         payloadForKey,
         emitByLanguage: process.env.SOCKET_LANG_FILTER === 'true'
           ? (payload, exclusion) => this._emitMessageNewByLanguage(room, payload, exclusion, onLiveEmissionError)

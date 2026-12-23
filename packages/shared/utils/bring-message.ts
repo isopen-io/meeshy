@@ -1,8 +1,11 @@
 /**
  * L'INDICATEUR BRING d'un message de conversation (#26042). Le message choisi en faisant sonner, et la réponse choisie
  * en arrêtant, s'écrivent dans la conversation privée comme des messages SIMPLES de leur auteur ; `metadata` dit d'où
- * ils viennent et quelle phrase ils portent. Un client à jour affiche la phrase dans la langue du LECTEUR
- * (`bring-phrases.ts`) ; `content` la porte écrite, pour les autres.
+ * ils viennent et, quand la ligne est en clair, quelle phrase ils portent. Un client à jour affiche la phrase dans la
+ * langue du LECTEUR (`bring-phrases.ts`) ; `content` et ses traductions la portent écrite, pour les autres.
+ *
+ * `phrase` est ABSENTE dès que la conversation est chiffrée, de bout en bout ou au repos : l'identifiant redirait en
+ * clair ce que la ligne chiffre. Inconnue, elle vaut absente. Le message s'affiche alors par son `content`.
  *
  * Seule la passerelle pose cet indicateur : aucun envoi, transfert ou modification d'un client ne le crée, et un
  * message modifié le perd ({@link withoutBringMark}).
@@ -12,8 +15,8 @@ import { BRING_MESSAGES, BRING_STOP_REPLIES, type BringMessage, type BringStopRe
 export const BRING_MESSAGE_KIND = 'bring' as const;
 
 export type BringMessageMark =
-  | { readonly bringId: string; readonly direction: 'sent'; readonly phrase: BringMessage }
-  | { readonly bringId: string; readonly direction: 'reply'; readonly phrase: BringStopReply };
+  | { readonly bringId: string; readonly direction: 'sent'; readonly phrase?: BringMessage }
+  | { readonly bringId: string; readonly direction: 'reply'; readonly phrase?: BringStopReply };
 export type BringMessageMetadata = { readonly kind: typeof BRING_MESSAGE_KIND } & BringMessageMark;
 
 const BRING_ID = /^[0-9a-f]{24}$/;
@@ -30,21 +33,18 @@ export const bringMessageClientId = ({ bringId, direction }: Pick<BringMessageMa
 const recordOf = (value: unknown): Readonly<Record<string, unknown>> | null =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 
-const known = <T extends string>(ids: readonly T[], value: unknown): T | null => ids.find((id) => id === value) ?? null;
+const phraseIn = <T extends string>(ids: readonly T[], value: unknown): { readonly phrase?: T } => {
+  const phrase = ids.find((id) => id === value);
+  return phrase === undefined ? {} : { phrase };
+};
 
-/** Lit `Message.metadata` comme un message de Bring, ou rend `null` : le message s'affiche alors par son `content`. */
+/** Lit `Message.metadata` comme un message de Bring, ou rend `null`. */
 export function parseBringMessage(metadata: unknown): BringMessageMetadata | null {
   const record = recordOf(metadata);
   if (record?.kind !== BRING_MESSAGE_KIND || typeof record.bringId !== 'string' || !BRING_ID.test(record.bringId)) return null;
   const { bringId } = record;
-  if (record.direction === 'sent') {
-    const phrase = known(BRING_MESSAGES, record.phrase);
-    return phrase && bringMessageMetadata({ bringId, direction: 'sent', phrase });
-  }
-  if (record.direction === 'reply') {
-    const phrase = known(BRING_STOP_REPLIES, record.phrase);
-    return phrase && bringMessageMetadata({ bringId, direction: 'reply', phrase });
-  }
+  if (record.direction === 'sent') return bringMessageMetadata({ bringId, direction: 'sent', ...phraseIn(BRING_MESSAGES, record.phrase) });
+  if (record.direction === 'reply') return bringMessageMetadata({ bringId, direction: 'reply', ...phraseIn(BRING_STOP_REPLIES, record.phrase) });
   return null;
 }
 

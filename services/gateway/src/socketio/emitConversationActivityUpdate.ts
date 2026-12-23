@@ -153,7 +153,7 @@ export async function emitConversationActivityUpdate(
           message: reacted.message,
           userIds: admitted.flatMap((p) => (p.userId ? [p.userId] : [])),
         })
-      : { hiddenFor: new Set<string>(), complete: true };
+      : { hiddenFor: new Set<string>(), deletedFor: new Set<string>(), complete: true };
     const activeCall: ConversationActiveCall | null = resolveActiveCall(callRow as ActiveCallRow | null);
     const updatedAt = new Date().toISOString();
 
@@ -164,6 +164,8 @@ export async function emitConversationActivityUpdate(
       io,
       participantUserRoomTargets(admitted),
       (participant) => {
+        // #26042 — une réaction à un message qu'il a masqué ne touche pas sa ligne : ni extrait, ni rang.
+        if (participant.userId !== null && masking.deletedFor.has(participant.userId)) return null;
         const index = readerIndex.get(participant.id) ?? -1;
         const mayReadReaction = update.reaction === true && !unreadable.has(index);
         if (!mayReadReaction && !update.call && listRankAt === undefined) return null;

@@ -89,6 +89,7 @@ function setup(fails: Failure) {
     { ...B, conversationId: 'conv-1', isActive: true, role: 'member', joinedAt: AVANT, shareLinkId: null, historyVisibleFrom: null, permissions: null, anonymousSession: null, user: { role: 'USER' } },
   ];
   const prisma = {
+    userMessageDeletion: { findMany: jest.fn(async () => []) },
     participant: {
       findMany: jest.fn(async (args: any) => {
         if (fails === 'recipients-read') throw new Error('mongo down (recipients)');

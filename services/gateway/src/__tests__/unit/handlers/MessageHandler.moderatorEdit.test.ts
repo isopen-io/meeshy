@@ -159,6 +159,7 @@ function setup(editor: { readonly id: string; readonly participantId: string }, 
       updateMany: jest.fn(async () => ({ count: 1 })),
       findUnique: jest.fn(async () => null),
     },
+    userMessageDeletion: { findMany: async () => [] },
     participant: {
       findFirst: jest.fn(async () => ({ id: editor.participantId, user: { role: globalRole } })),
       findMany: jest.fn(async () => []),

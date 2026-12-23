@@ -87,6 +87,7 @@ const projectingParticipants = (rows: MongoDocument[]) => {
 };
 
 const prismaOf = (rows: MongoDocument[], links: MongoDocument[] = []) => ({
+  userMessageDeletion: { findMany: async () => [] },
   participant: projectingParticipants(rows),
   conversationShareLink: {
     findMany: jest.fn(async (args: any) => {

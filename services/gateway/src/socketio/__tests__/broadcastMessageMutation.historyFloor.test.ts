@@ -118,6 +118,7 @@ function monde(options: {
       })),
       findFirst: jest.fn(async () => null),
     },
+    userMessageDeletion: { findMany: async () => [] },
     participant: {
       findMany: jest.fn(async (args: any) =>
         options.participants.filter((row) => matchesMongoWhere(row, args.where)),

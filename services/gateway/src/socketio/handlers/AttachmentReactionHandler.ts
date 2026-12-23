@@ -301,6 +301,7 @@ export class AttachmentReactionHandler {
       // qui a fermé le fil a quitté la première, et la file le saute parce
       // qu'il est CONNECTÉ. Loi et arbitrage : `reactionAudience.ts`.
       const target = await reactionAudienceTarget(this.deps.prisma, conversationId, {
+        about: payload.messageId,
         onError: (error) => logger.error('attachment reaction audience read failed — falling back to the conversation room', { conversationId, error }),
       });
       safeBroadcast(

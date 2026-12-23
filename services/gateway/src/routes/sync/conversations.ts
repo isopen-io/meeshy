@@ -11,6 +11,8 @@ import { participantProfileDecor } from '../../services/appearance/profileDecor'
 import { startupPackIndex } from '../../services/packs/PackIndex';
 import { participantProfileDecorSchema } from '@meeshy/shared/types/api-schemas';
 import { EXTERNAL_CONVERSATION_TYPE } from '@meeshy/shared/types/external-conversation';
+import { emptyDirectVisibility } from '../conversations/utils/list-viewer-scope';
+import { withVisibleRank } from '../../services/messaging/bornMaskedLines';
 
 /**
  * Collection `conversations` de `/sync` (issue #4171, critère 1) — même forme
@@ -313,6 +315,8 @@ export async function syncConversations(opts: {
     where: {
       id: { in: [...conversationIds] },
       ...(opts.servesExternal ? {} : { type: { not: EXTERNAL_CONVERSATION_TYPE } }),
+      // #26042 — une conversation silencieuse n'existe que chez qui l'a créée, comme dans la liste.
+      ...(identity.kind === 'user' ? { AND: [{ OR: emptyDirectVisibility(identity.userId) }] } : {}),
       ...(cursor?.c
         ? {
             OR: [
@@ -339,7 +343,7 @@ export async function syncConversations(opts: {
       const profileDecor = participantProfileDecor(startupPackIndex(), p.user);
       return profileDecor === undefined ? p : { ...p, profileDecor };
     });
-  const changedRows = changedRowsRaw.map((row) => {
+  const changedRows = (await withVisibleRank(prisma, identity.kind === 'user' ? identity.userId : null, changedRowsRaw)).map((row) => {
     const scoped = row.participants === undefined
       ? row
       : row.type === 'direct' && !viewerIsGuest

@@ -73,12 +73,13 @@ import { conversationAudienceRooms, loadLiveAudience } from './conversationAudie
  * par socket que PAR ÉMISSION.
  */
 export async function reactionAudienceTarget(
-  prisma: Pick<PrismaClient, 'participant'>,
+  prisma: Pick<PrismaClient, 'participant' | 'userMessageDeletion'>,
   conversationId: string,
-  options?: { readonly onError?: (error: unknown) => void },
+  options: { readonly about: string; readonly onError?: (error: unknown) => void },
 ): Promise<string | string[]> {
   const audience = await loadLiveAudience(prisma, conversationId, {
-    onError: options?.onError,
+    about: options.about,
+    onError: options.onError,
     scanLabel: 'reaction-broadcast',
   });
   return conversationAudienceRooms(conversationId, audience);

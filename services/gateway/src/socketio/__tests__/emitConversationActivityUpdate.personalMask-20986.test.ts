@@ -114,7 +114,8 @@ describe('#20986 — l’extrait de réaction respecte le masquage PERSONNEL de 
   it('se TAIT pour qui a fait « supprimer pour moi » sur le message réagi, et sert les autres', async () => {
     const h = await pushTo({ deletedBy: ['u-bob'] });
 
-    expect(h.forReader('u-bob')?.lastReaction).toBeNull();
+    // #26042 — ni extrait ni rang : l'événement entier ne lui est plus adressé.
+    expect(h.forReader('u-bob')).toBeUndefined();
     // Le masquage est PAR LECTEUR : resserrer pour Bob ne retire rien à Carol.
     expect(h.forReader('u-carol')?.lastReaction).toMatchObject({ emoji: '❤️', excerpt: 'Le code est 4521' });
   });

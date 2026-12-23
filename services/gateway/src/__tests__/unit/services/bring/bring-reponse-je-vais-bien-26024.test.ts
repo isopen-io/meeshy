@@ -87,11 +87,12 @@ describe('#26024 — la réponse n’est annoncée qu’une fois', () => {
     expect(fines).toHaveLength(1);
   });
 
-  it('un second toucher rend 404 et n’annonce rien', async () => {
+  it('l’arrêt rejoué rend le même succès au même destinataire, sans rien annoncer ; l’expéditeur, lui, garde 404', async () => {
     const { deps, stops, fines, bringId } = await rung();
     await stopBring(deps, AUTRE, bringId, 'ok');
 
-    await expect(stopBring(deps, AUTRE, bringId, 'ok')).resolves.toMatchObject({ ok: false, status: 404 });
+    await expect(stopBring(deps, AUTRE, bringId, 'yep')).resolves.toEqual({ ok: true, status: 200, data: { bringId, stopped: true, reply: 'ok' } });
+    await expect(stopBring(deps, MOI, bringId)).resolves.toMatchObject({ ok: false, status: 404 });
 
     expect(stops).toHaveLength(2);
     expect(fines).toHaveLength(1);

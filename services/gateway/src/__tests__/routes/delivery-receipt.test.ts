@@ -48,7 +48,7 @@ jest.mock('@meeshy/shared/prisma/client', () => ({
 // --- mock Prisma & Socket.IO collaborators ---
 
 const mockPrisma: any = {
-  participant: { findFirst: jest.fn(), findMany: jest.fn() },
+  participant: { findFirst: jest.fn(), findMany: jest.fn(), findUnique: jest.fn(async () => null) },
   message: { findUnique: jest.fn(), findFirst: jest.fn(), findMany: jest.fn(), count: jest.fn() },
   conversationReadCursor: {
     upsert: jest.fn(),
