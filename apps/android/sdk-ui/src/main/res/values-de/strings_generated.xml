@@ -81,6 +81,7 @@
     <string name="bring_action">Bring</string>
     <string name="bring_cancel">Bring abbrechen</string>
     <string name="bring_confirm_body">Das Telefon klingelt, bis %1$s es stoppt, höchstens zwei Minuten.</string>
+    <string name="bring_confirm_danger">Bei Gefahr ruf den Notruf an.</string>
     <string name="bring_confirm_send">Klingeln lassen</string>
     <string name="bring_confirm_title">Das Telefon von %1$s klingeln lassen?</string>
     <string name="bring_failed">Das Bring wurde nicht gesendet, versuch es erneut</string>

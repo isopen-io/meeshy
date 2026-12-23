@@ -81,6 +81,7 @@
     <string name="bring_action">Bring</string>
     <string name="bring_cancel">Cancel the Bring</string>
     <string name="bring_confirm_body">Their phone rings until %1$s stops it, two minutes at most.</string>
+    <string name="bring_confirm_danger">If you’re in danger, call emergency services.</string>
     <string name="bring_confirm_send">Ring</string>
     <string name="bring_confirm_title">Ring %1$s’s phone?</string>
     <string name="bring_failed">The Bring didn’t go through, try again</string>

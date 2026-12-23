@@ -81,6 +81,7 @@
     <string name="bring_action">Bring</string>
     <string name="bring_cancel">Cancelar o Bring</string>
     <string name="bring_confirm_body">O telefone toca até %1$s parar, no máximo dois minutos.</string>
+    <string name="bring_confirm_danger">Em caso de perigo, ligue para os serviços de emergência.</string>
     <string name="bring_confirm_send">Fazer tocar</string>
     <string name="bring_confirm_title">Fazer o telefone de %1$s tocar?</string>
     <string name="bring_failed">O Bring não foi enviado, tente de novo</string>

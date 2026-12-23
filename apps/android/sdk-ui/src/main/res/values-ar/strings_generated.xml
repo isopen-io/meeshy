@@ -81,6 +81,7 @@
     <string name="bring_action">Bring</string>
     <string name="bring_cancel">إلغاء Bring</string>
     <string name="bring_confirm_body">يرنّ هاتفه حتى يوقفه %1$s، دقيقتين على الأكثر.</string>
+    <string name="bring_confirm_danger">عند الخطر، اتصل بخدمات الطوارئ.</string>
     <string name="bring_confirm_send">اجعله يرنّ</string>
     <string name="bring_confirm_title">هل تريد جعل هاتف %1$s يرنّ؟</string>
     <string name="bring_failed">لم يُرسل Bring، حاول مجددًا</string>

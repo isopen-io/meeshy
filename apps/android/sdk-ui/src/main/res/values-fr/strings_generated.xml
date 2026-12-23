@@ -81,6 +81,7 @@
     <string name="bring_action">Bring</string>
     <string name="bring_cancel">Annuler le Bring</string>
     <string name="bring_confirm_body">Son téléphone sonne jusqu’à ce que %1$s l’arrête, deux minutes au plus.</string>
+    <string name="bring_confirm_danger">En cas de danger, appelle les secours.</string>
     <string name="bring_confirm_send">Faire sonner</string>
     <string name="bring_confirm_title">Faire sonner le téléphone de %1$s ?</string>
     <string name="bring_failed">Le Bring n’est pas parti, réessaie</string>
