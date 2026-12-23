@@ -692,7 +692,7 @@ struct MessageCardExportSheet: View {
             return
         }
         let arrived = pending.media(rendered: file)
-        let result = await Task.detached(priority: .userInitiated) { await MessageCardMediaLoader.load([arrived]) }.value
+        let result = await Task(priority: .userInitiated) { @concurrent in await MessageCardMediaLoader.load([arrived]) }.value
         guard !Task.isCancelled else { return Self.discard(file) }
         guard result.holds([arrived]) else {
             leadSettled = true

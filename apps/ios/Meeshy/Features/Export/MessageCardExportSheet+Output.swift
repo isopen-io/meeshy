@@ -106,9 +106,12 @@ extension MessageCardExportSheet {
 
     func waitForTheLink() async {
         guard pendingExport != nil else { return }
-        try? await Task.sleep(for: ImagerLinkGate.patience)
-        guard !Task.isCancelled else { return }
-        linkWaived = true
+        do {
+            try await Task.sleep(for: ImagerLinkGate.patience)
+            linkWaived = true
+        } catch {
+            return
+        }
     }
 
     private func produce(for destination: Destination) {

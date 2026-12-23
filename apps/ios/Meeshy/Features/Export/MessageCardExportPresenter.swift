@@ -70,7 +70,7 @@ enum MessageCardExportPresenter {
     @MainActor
     private static func afterTransition(of controller: UIViewController, _ retry: @escaping @MainActor () -> Void) {
         let queued = controller.transitionCoordinator?.animate(alongsideTransition: nil) { _ in
-            DispatchQueue.main.async { retry() }
+            Task { @MainActor in retry() }
         }
         guard queued != true else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + nextFrame) { retry() }

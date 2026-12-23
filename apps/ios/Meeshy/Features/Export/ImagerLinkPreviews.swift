@@ -3,7 +3,7 @@ import MeeshySDK
 
 /// L'aperçu d'un lien tel que l'atelier l'a en main : ses mots, son image, et
 /// s'il reste quelque chose à attendre.
-nonisolated struct ImagerLinkGlimpse: @unchecked Sendable {
+nonisolated struct ImagerLinkGlimpse {
     let address: String
     let preview: ImagerLinkPreview?
     let picture: CGImage?
