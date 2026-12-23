@@ -268,15 +268,20 @@ final class MiniAudioPlayerBarTests: XCTestCase {
     }
 
     /// `MiniAudioPlayerBar` documents itself as the "same atom + pattern as the
-    /// floating call pill". The pill already sizes all three of its controls at
-    /// 44×44; this pins the two to the same floor so the claim stays true.
+    /// floating call pill". The pill holds the same 44 pt floor, through the
+    /// kit's button for two controls and its own frame for the output menu.
     func test_transportControls_matchTheFloatingCallPillPrecedent() throws {
         let pill = try source("Meeshy/Features/Call/Views/FloatingCallPillView.swift")
 
-        XCTAssertGreaterThanOrEqual(
-            pill.components(separatedBy: ".frame(width: 44, height: 44)").count - 1, 3,
-            "The precedent this bar mirrors must itself stay at the 44 pt floor."
+        XCTAssertEqual(
+            pill.components(separatedBy: "MeeshyGlassButton(").count - 1, 2,
+            "Mute and hang-up take the kit's button, which carries the 44 pt target itself."
         )
+        XCTAssertTrue(
+            pill.contains(".frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)"),
+            "The output menu cannot be a kit button: it must keep its own 44 pt target."
+        )
+        XCTAssertGreaterThanOrEqual(MeeshyControlSize.tapTarget, 44)
     }
 
     // MARK: - Habillage : aplat indigo, angles droits (retour user 2026-08-13)

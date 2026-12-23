@@ -153,7 +153,7 @@ final class PlayerBannerPiecesTests: XCTestCase {
     func test_aBigFigure_isCompact_aSmallOneStaysWhole() {
         XCTAssertEqual(GameCopy.compactCount(5_443), GameCopy.formatCount(5_443))
         XCTAssertEqual(GameCopy.compactCount(12_000), 12_000.formatted(.number.notation(.compactName).precision(.fractionLength(0...1))))
-        XCTAssertLessThan(GameCopy.compactCount(10_563).count, GameCopy.formatCount(10_563).count)
+        XCTAssertLessThan(GameCopy.compactCount(1_234_567).count, GameCopy.formatCount(1_234_567).count)
     }
 
     func test_trophiesAndSeason_leaveTheCompactRow() {

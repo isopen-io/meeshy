@@ -11,7 +11,7 @@ struct UnifiedMapKnownCard: View {
     /// Ma position exacte est chez cette personne : « Retirer ma position » s'offre.
     let canWithdraw: Bool
     /// La demande, son issue rendue à la fiche qui la dit dans la pilule du haut (#25932), comme la fiche d'un ami.
-    let onAsk: () async -> LocationAskNote
+    let onAsk: @MainActor () async -> LocationAskNote
     let onWrite: (() -> Void)?
     let onCall: (() -> Void)?
     let onWithdraw: () -> Void
