@@ -41,8 +41,6 @@ export const MASKED_READERS_SELECT = { userDeletions: { select: { userId: true }
  */
 export const BORN_MASKED_AT = new Date(0);
 
-export const isBornMaskedAt = (at: Date): boolean => at.getTime() === BORN_MASKED_AT.getTime();
-
 /**
  * À répandre dans le `select` ou l'`include` d'un message : la ligne est-elle NÉE masquée à quelqu'un ? Une telle ligne
  * n'avance aucune donnée PARTAGÉE (rang, compteurs), et ne se filtre jamais par la relation (un `$lookup` par document).
