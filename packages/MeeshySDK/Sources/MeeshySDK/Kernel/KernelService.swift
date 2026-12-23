@@ -143,6 +143,12 @@ public enum KernelServiceError: Error, Equatable, Sendable {
     case wrongCode(KernelUnlockFailure)
     case sessionRequired
     case invalidPassword
+    /// Ce compte n'a pas de mot de passe : l'effacement ne peut pas le vérifier.
+    case passwordNotSet
+    /// Trop de mots de passe essayés pour effacer. `retryAfter` : en secondes, si la passerelle le dit.
+    case tooManyPasswordAttempts(retryAfter: TimeInterval?)
+    /// L'effacement ne peut pas se vérifier pour l'instant. Rien n'est effacé, et le Kernel, lui, répond.
+    case destroyUnavailable
     case invalid(code: String?)
     /// L'élément n'existe pas, ou plus, dans ce coffre.
     case itemNotFound
@@ -219,6 +225,7 @@ public final class KernelService: KernelServiceProviding {
         let attemptsBeforeNextConsequence: Int?
         let nextFailureDestroys: Bool?
         let reason: String?
+        let retryAfter: Double?
     }
 
     // MARK: Transport
@@ -260,12 +267,15 @@ public final class KernelService: KernelServiceProviding {
             capabilities.observe(capability, origin: GatewayCapabilityMemory.origin(ofAPIBaseURL: apiBaseURL), status: status, body: data)
         }
         if GatewayRouteAbsence.isRouteAbsent(status: status, body: data) { throw KernelServiceError.unavailable }
-        guard (200...299).contains(status) else { throw mapError(status: status, body: data) }
+        guard (200...299).contains(status) else {
+            throw mapError(status: status, body: data, from: endpoint, retryAfter: (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Retry-After"))
+        }
         return data
     }
 
-    private func mapError(status: Int, body: Data) -> KernelServiceError {
+    func mapError(status: Int, body: Data, from endpoint: MeEndpoint, retryAfter header: String? = nil) -> KernelServiceError {
         let err = try? decoder.decode(ErrorBody.self, from: body)
+        if case .kernelDestroy = endpoint, let refusal = destroyRefusal(status: status, err, header) { return refusal }
         switch (status, err?.code) {
         case (401, _): return .accountSessionExpired
         case (503, _): return .unavailable
@@ -286,6 +296,18 @@ public final class KernelService: KernelServiceProviding {
         case (400, "KERNEL_INVALID_INPUT") where err?.reason == "not-found": return .itemNotFound
         case (400, let code): return .invalid(code: code)
         default: return .server(status: status)
+        }
+    }
+
+    /// Ces codes ne disent cela que sur l'effacement : ailleurs, un 429 est la limite commune et un 503 le Kernel fermé.
+    private func destroyRefusal(status: Int, _ body: ErrorBody?, _ header: String?) -> KernelServiceError? {
+        switch (status, body?.code) {
+        case (409, "PASSWORD_NOT_SET"): return .passwordNotSet
+        case (429, "RATE_LIMIT_EXCEEDED"):
+            let seconds = body?.retryAfter ?? header.flatMap(Double.init)
+            return .tooManyPasswordAttempts(retryAfter: seconds.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil })
+        case (503, "KERNEL_DESTROY_UNAVAILABLE"): return .destroyUnavailable
+        default: return nil
         }
     }
 
@@ -457,10 +479,6 @@ public final class KernelService: KernelServiceProviding {
 
     public func destroy(accountPassword: String) async throws {
         _ = try await send(MeEndpoint.kernelDestroy, method: "POST", json: ["password": accountPassword])
-    }
-
-    public func confirmDestroy(emailToken: String) async throws {
-        _ = try await send(MeEndpoint.kernelDestroyConfirm, method: "POST", json: ["token": emailToken])
     }
 
     // MARK: Source « Scènes »
