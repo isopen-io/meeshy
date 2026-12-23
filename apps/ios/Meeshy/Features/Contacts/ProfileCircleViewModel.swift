@@ -570,11 +570,11 @@ extension ProfileCircleLowering {
         switch self {
         case .demote(let target):
             return String(
-                format: String(localized: "circles.demote.confirm.body", defaultValue: "%1$@ passera de %2$@ à %3$@. Vous perdrez ce que %2$@ partage. %1$@ n'en sera pas averti(e) et ne pourra pas vous redemander de remonter avant 30 jours.", bundle: .main),
+                format: String(localized: "circles.demote.confirm.body", defaultValue: "%1$@ passera de %2$@ à %3$@. Tu perdras ce que %2$@ partage. %1$@ n'en sera pas averti(e) et ne pourra pas te redemander de remonter avant 30 jours.", bundle: .main),
                 name, CircleLevelNames.title(of: level), CircleLevelNames.title(of: target)
             )
         case .unlink:
-            return String(format: String(localized: "circles.unlink.confirm.body", defaultValue: "Vous ne serez plus liés : plus aucun cercle commun. %@ n'en sera pas averti(e) et ne pourra pas vous redemander de lien avant 30 jours.", bundle: .main), name)
+            return String(format: String(localized: "circles.unlink.confirm.body", defaultValue: "Vous ne serez plus liés : plus aucun cercle commun. %@ n'en sera pas averti(e) et ne pourra pas te redemander de lien avant 30 jours.", bundle: .main), name)
         }
     }
 
