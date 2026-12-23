@@ -207739,43 +207739,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "صوت إجباري للحالات الطارئة القصوى، حتى في الوضع الصامت."
+            "value": "صوت إجباري، حتى في الوضع الصامت."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein erzwungener Ton für echte Notfälle, auch im Lautlos-Modus."
+            "value": "Ein erzwungener Ton, auch im Lautlos-Modus."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A forced sound for real emergencies, even on silent."
+            "value": "A forced sound, even on silent."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un sonido forzado para urgencias extremas, incluso en silencio."
+            "value": "Un sonido forzado, incluso en silencio."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un son forcé pour l’urgence extrême, même en silencieux."
+            "value": "Un son forcé, même en silencieux."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un suono forzato per le urgenze estreme, anche in silenzioso."
+            "value": "Un suono forzato, anche in silenzioso."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Um som forçado para urgências extremas, mesmo no silencioso."
+            "value": "Um som forçado, mesmo no silencioso."
           }
         }
       }
@@ -363429,43 +363429,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "لحالة طارئة قصوى: يرنّ هاتفه حتى وهو مقفل."
+            "value": "يرنّ هاتفه حتى وهو مقفل."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Für einen extremen Notfall: Das Telefon klingelt, auch gesperrt."
+            "value": "Das Telefon klingelt, auch wenn es gesperrt ist."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "For an extreme emergency: their phone rings, even when locked."
+            "value": "Their phone rings, even when locked."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para una urgencia extrema: su teléfono suena, incluso bloqueado."
+            "value": "Su teléfono suena, incluso bloqueado."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pour une urgence extrême : son téléphone sonne, même verrouillé."
+            "value": "Son téléphone sonne, même verrouillé."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Per un’emergenza estrema: il suo telefono squilla, anche bloccato."
+            "value": "Il suo telefono squilla, anche se bloccato."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para uma emergência extrema: o telefone dela toca, mesmo bloqueado."
+            "value": "O telefone toca, mesmo bloqueado."
           }
         }
       }
@@ -363899,43 +363899,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bring مخصص للحالات الطارئة القصوى فقط. يرنّ حتى يوقفه %@، دقيقتين على الأكثر. Meeshy ليس خدمة طوارئ: عند الخطر اتصل بخدمات الطوارئ."
+            "value": "يرنّ هاتفه حتى يوقفه %@، دقيقتين على الأكثر."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bring ist nur für extreme Notfälle. Es klingelt, bis %@ es stoppt, höchstens zwei Minuten. Meeshy ist kein Notdienst: Bei Gefahr ruf den Notruf an."
+            "value": "Das Telefon klingelt, bis %@ es stoppt, höchstens zwei Minuten."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bring is for extreme emergencies only. It rings until %@ stops it, two minutes at most. Meeshy is not an emergency service: if you’re in danger, call emergency services."
+            "value": "Their phone rings until %@ stops it, two minutes at most."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El Bring es solo para urgencias extremas. Suena hasta que %@ lo detenga, dos minutos como máximo. Meeshy no es un servicio de emergencias: si hay peligro, llama a los servicios de emergencia."
+            "value": "Su teléfono suena hasta que %@ lo pare, dos minutos como máximo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le Bring est réservé aux urgences extrêmes. Il sonne jusqu’à ce que %@ l’arrête, deux minutes au plus. Meeshy n’est pas un service d’urgence : en cas de danger, appelle les secours."
+            "value": "Son téléphone sonne jusqu’à ce que %@ l’arrête, deux minutes au plus."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Il Bring è solo per le emergenze estreme. Squilla finché %@ non lo ferma, al massimo due minuti. Meeshy non è un servizio di emergenza: in caso di pericolo, chiama i soccorsi."
+            "value": "Il suo telefono squilla finché %@ non lo ferma, al massimo due minuti."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O Bring é só para emergências extremas. Ele toca até %@ parar, no máximo dois minutos. O Meeshy não é um serviço de emergência: em caso de perigo, ligue para os serviços de emergência."
+            "value": "O telefone toca até %@ parar, no máximo dois minutos."
           }
         }
       }
@@ -431048,147 +431048,6 @@
         }
       }
     },
-    "bring.incoming.ok.hint": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "يوقف الرنين ويُخبر %@"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Beendet das Klingeln und sagt es %@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Silences the ringing and tells %@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Silencia el timbre y se lo dice a %@"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Coupe la sonnerie et le dit à %@"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ferma la suoneria e lo dice a %@"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Silencia o toque e avisa %@"
-          }
-        }
-      }
-    },
-    "bring.reply.notSent": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ لا يعلم بعد أنك بخير"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ weiß noch nicht, dass es dir gut geht"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ doesn’t know you’re OK yet"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ aún no sabe que estás bien"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ ne sait pas encore que tu vas bien"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ non sa ancora che stai bene"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ ainda não sabe que você está bem"
-          }
-        }
-      }
-    },
-    "bring.reply.notSentUnnamed": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "لم يُرسل « أنا بخير »"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "„Mir geht es gut“ wurde nicht gesendet"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“I’m OK” didn’t go through"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "«Estoy bien» no se envió"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "« Je vais bien » n’est pas parti"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "«Sto bene» non è partito"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“Estou bem” não foi enviado"
-          }
-        }
-      }
-    },
     "bring.reply.retry": {
       "extractionState": "manual",
       "localizations": {
@@ -431283,53 +431142,6 @@
         }
       }
     },
-    "bring.incoming.stopImOk": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "إيقاف، أنا بخير"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stoppen, mir geht es gut"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stop, I’m OK"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Detener, estoy bien"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Arrêter, je vais bien"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ferma, sto bene"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Parar, estou bem"
-          }
-        }
-      }
-    },
     "battery.ask.sheet.own": {
       "extractionState": "manual",
       "localizations": {
@@ -431373,6 +431185,852 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sua carga"
+          }
+        }
+      }
+    },
+    "bring.confirm.danger": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عند الخطر، اتصل بخدمات الطوارئ."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei Gefahr ruf den Notruf an."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you’re in danger, call emergency services."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si hay peligro, llama a los servicios de emergencia."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En cas de danger, appelle les secours."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In caso di pericolo, chiama i soccorsi."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Em caso de perigo, ligue para os serviços de emergência."
+          }
+        }
+      }
+    },
+    "bring.confirm.withMessage": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اجعله يرنّ مع رسالة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit einer Nachricht klingeln lassen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ring with a message"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hacer sonar con un mensaje"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faire sonner avec un message"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fai squillare con un messaggio"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fazer tocar com uma mensagem"
+          }
+        }
+      }
+    },
+    "bring.incoming.body": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bring: نداء لحالة طارئة قصوى."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Bring: ein Ruf für einen extremen Notfall."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Bring: a call for an extreme emergency."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un Bring: una llamada por una urgencia extrema."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un Bring : un appel pour une urgence extrême."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un Bring: una chiamata per un’emergenza estrema."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um Bring: um chamado para uma emergência extrema."
+          }
+        }
+      }
+    },
+    "bring.incoming.hold": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اضغط مطولًا للرد"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Antworten halten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold to reply"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantén pulsado para responder"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maintiens pour répondre"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tieni premuto per rispondere"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Segure para responder"
+          }
+        }
+      }
+    },
+    "bring.incoming.reply": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ردّ"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antworten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reply"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Responder"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Répondre"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rispondi"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Responder"
+          }
+        }
+      }
+    },
+    "bring.incoming.replyTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الرد على %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ antworten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reply to %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Responder a %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Répondre à %@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rispondi a %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Responder a %@"
+          }
+        }
+      }
+    },
+    "bring.incoming.stop": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إيقاف"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stoppen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detener"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrêter"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ferma"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parar"
+          }
+        }
+      }
+    },
+    "bring.incoming.stop.hint": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يوقف الرنين دون رد"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stoppt das Klingeln, ohne zu antworten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stops the ringing without replying"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detiene el sonido sin responder"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coupe la sonnerie sans répondre"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ferma la suoneria senza rispondere"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para o toque sem responder"
+          }
+        }
+      }
+    },
+    "bring.incoming.yourReply": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ردّك"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Antwort"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your reply"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu respuesta"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ta réponse"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La tua risposta"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sua resposta"
+          }
+        }
+      }
+    },
+    "bring.message.callMe": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عاود الاتصال بي"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ruf mich zurück"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Call me back"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Llámame"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rappelle-moi"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Richiamami"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Me liga de volta"
+          }
+        }
+      }
+    },
+    "bring.message.needHelp": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أحتاج إلى مساعدة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich brauche Hilfe"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I need help"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Necesito ayuda"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "J’ai besoin d’aide"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ho bisogno di aiuto"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preciso de ajuda"
+          }
+        }
+      }
+    },
+    "bring.message.whereAreYou": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أين أنت؟"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wo bist du?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where are you?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Dónde estás?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Où es-tu ?"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dove sei?"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onde você está?"
+          }
+        }
+      }
+    },
+    "bring.reply.available": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أنا متاح"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich bin verfügbar"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I’m available"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estoy disponible"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je suis disponible"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sono disponibile"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estou à disposição"
+          }
+        }
+      }
+    },
+    "bring.reply.coming": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أنا قادم"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich komme"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I’m on my way"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya voy"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "J’arrive"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrivo"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estou chegando"
+          }
+        }
+      }
+    },
+    "bring.reply.failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يُرسَل «%@»"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ wurde nicht gesendet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” wasn’t sent"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» no se ha enviado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "« %@ » n’est pas parti"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» non è stato inviato"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” não foi enviado"
+          }
+        }
+      }
+    },
+    "bring.reply.ok": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أنا بخير"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mir geht es gut"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I’m okay"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estoy bien"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je vais bien"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sto bene"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estou bem"
+          }
+        }
+      }
+    },
+    "bring.reply.operational": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أنا جاهز"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich bin einsatzbereit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I’m operational"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estoy en condiciones"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je suis OP"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sono operativo"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estou a postos"
+          }
+        }
+      }
+    },
+    "bring.reply.operational.spoken": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أنا جاهز"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich bin einsatzbereit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I’m operational"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estoy en condiciones"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je suis opérationnel"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sono operativo"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estou a postos"
           }
         }
       }

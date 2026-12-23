@@ -3,10 +3,10 @@ import MeeshySDK
 import MeeshyUI
 
 /// Le Bring dans l'en-tête d'un direct (#17442) : on le trouve depuis la conversation, sans passer par la fiche. Un
-/// toucher ouvre la MÊME confirmation que la fiche (« Faire sonner »), un second envoie : deux gestes. Mêmes règles que
+/// toucher ouvre la MÊME confirmation que la fiche (`BringSendSheet`), un second envoie : deux gestes. Mêmes règles que
 /// `ProfileBringRow`, dont il réutilise le modèle : le bouton n'existe que si la passerelle sert `available: true`
 /// (elle juge le niveau, dès Ami, le blocage et le service coupé) ; tant que ça sonne, il ANNULE sans confirmation ;
-/// quota épuisé, il reste et le dit dans un bandeau. Quand il n'en reste qu'UN, une pastille « 1 » se pose sur l'icône
+/// quota épuisé, il reste et le dit dans un bandeau ; un envoi raté se dit dans la confirmation. Quand il n'en reste qu'UN, une pastille « 1 » se pose sur l'icône
 /// (`BringRemainingBadge`, #24076) ; VoiceOver dit le compte complet.
 struct ConversationHeaderBringButton: View {
     @StateObject private var bring: ProfileBringViewModel
@@ -41,23 +41,7 @@ struct ConversationHeaderBringButton: View {
         }
         .meeshyMotion(.rise, value: state)
         .task(id: bring.userId) { await bring.load() }
-        .confirmationDialog(
-            ProfileBringWording.confirmTitle(name: peerName),
-            isPresented: $confirming,
-            titleVisibility: .visible
-        ) {
-            Button(ProfileBringWording.confirmSend, role: .destructive) {
-                Task { await bring.send(name: peerName) }
-            }
-            Button(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main), role: .cancel) {}
-        } message: {
-            Text(ProfileBringWording.confirmBody(name: peerName))
-        }
-        .adaptiveOnChange(of: bring.notice) { _, new in
-            guard let new else { return }
-            FeedbackToastManager.shared.showError(new)
-            bring.notice = nil
-        }
+        .modifier(BringSendConfirmation(isPresented: $confirming, bring: bring, name: peerName))
     }
 
     private func press() {

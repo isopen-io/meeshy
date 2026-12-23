@@ -177,8 +177,10 @@ final class BringNotificationCategoryTests: XCTestCase {
         AppDelegate.registerNotificationCategories(bundle: .main) { registered = $0 }
 
         let bring = try XCTUnwrap(registered.first { $0.identifier == "BRING" })
-        XCTAssertEqual(bring.actions.map(\.identifier), [MeeshyNotificationAction.stopBring.rawValue])
-        XCTAssertFalse(bring.actions[0].options.contains(.foreground))
+        XCTAssertEqual(bring.actions.map(\.identifier),
+                       [MeeshyNotificationAction.stopBring.rawValue] + BringStopReply.allCases.map(BringNotificationReply.identifier))
+        XCTAssertEqual(bring.actions.prefix(2).map(\.title), [BringRingWording.stop, BringPhrases.text(.ok)])
+        XCTAssertTrue(bring.actions.allSatisfy { !$0.options.contains(.foreground) }, "aucune n'ouvre l'app")
     }
 }
 
@@ -196,13 +198,14 @@ final class BringStopActionTests: XCTestCase {
 
     func test_stopAction_stopsTheBringOfThePayload_withoutOpeningTheApp() async {
         var stopped: [String] = []
+        var replies: [BringStopReply?] = []
         var opened = 0
         let sut = NotificationActionHandler(
             backgroundTasks: InertBackgroundTasks(),
             authTokenProvider: { "jwt" },
             applyAuthToken: { _ in },
             openNotification: { _ in opened += 1 },
-            stopBring: { stopped.append($0) }
+            stopBring: { id, reply in stopped.append(id); replies.append(reply) }
         )
 
         await sut.handle(
@@ -212,21 +215,31 @@ final class BringStopActionTests: XCTestCase {
         )
 
         XCTAssertEqual(stopped, ["b1"])
+        XCTAssertEqual(replies, [nil], "« Arrêter » ne répond rien")
+        XCTAssertEqual(opened, 0)
+
+        for reply in BringStopReply.allCases {
+            await sut.handle(actionIdentifier: BringNotificationReply.identifier(reply),
+                             userInfo: ["type": "bring", "bringId": "b1"], replyText: nil)
+        }
+        XCTAssertEqual(replies, [nil] + BringStopReply.allCases, "chaque réponse envoie la sienne")
         XCTAssertEqual(opened, 0)
     }
 
     func test_stopAction_withoutABringId_doesNothing() async {
         var stopped: [String] = []
+        var replies: [BringStopReply?] = []
         let sut = NotificationActionHandler(
             backgroundTasks: InertBackgroundTasks(),
             authTokenProvider: { "jwt" },
             applyAuthToken: { _ in },
-            stopBring: { stopped.append($0) }
+            stopBring: { id, reply in stopped.append(id); replies.append(reply) }
         )
 
         await sut.handle(actionIdentifier: MeeshyNotificationAction.stopBring.rawValue, userInfo: ["type": "bring"], replyText: nil)
 
         XCTAssertTrue(stopped.isEmpty)
+        XCTAssertTrue(replies.isEmpty)
     }
 
     /// #17475 — l'extension est suspendue dès qu'elle livre la bannière : une alarme lancée sans être attendue n'est

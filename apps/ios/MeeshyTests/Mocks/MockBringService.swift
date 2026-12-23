@@ -12,6 +12,8 @@ final class MockBringService: BringProviding, @unchecked Sendable {
     var setBlockedResult: Result<RelationPersonSettings, Error> = .failure(NSError(domain: "MockBringService", code: 0))
 
     private(set) var sentTo: [String] = []
+    /// Le message joint à chaque envoi : `nil` pour un Bring sans message.
+    private(set) var sentMessages: [BringMessage?] = []
     private(set) var stopped: [String] = []
     /// Ce que chaque arrêt a dit à la personne qui sonne : `nil` pour « Arrêter ».
     private(set) var replies: [BringStopReply?] = []
@@ -25,7 +27,8 @@ final class MockBringService: BringProviding, @unchecked Sendable {
         try availabilityResult.get()
     }
 
-    func send(userId: String) async -> BringSendOutcome {
+    func send(userId: String, message: BringMessage?) async -> BringSendOutcome {
+        sentMessages.append(message)
         sentTo.append(userId)
         return sendOutcome
     }
@@ -94,13 +97,13 @@ final class FakeBringPortraits: BringPortraitResolving {
 
 @MainActor
 final class FakeBringNotices: BringNoticing {
-    private(set) var notSent: [String?] = []
+    private(set) var notSent: [BringStopReply] = []
     private(set) var retry: (() -> Void)?
 
     nonisolated deinit {}
 
-    func okNotSent(name: String?, retry: @escaping () -> Void) {
-        notSent.append(name)
+    func replyNotSent(_ reply: BringStopReply, retry: @escaping () -> Void) {
+        notSent.append(reply)
         self.retry = retry
     }
 }

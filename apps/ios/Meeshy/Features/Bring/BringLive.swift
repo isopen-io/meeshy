@@ -72,8 +72,8 @@ extension BringPortrait {
 
 /// Ce que le Bring dit après coup, en toast : visible où que soit la personne dans l'app.
 struct BringToasts: BringNoticing {
-    func okNotSent(name: String?, retry: @escaping () -> Void) {
-        let toast = FeedbackToast(message: BringRingWording.okNotSent(name: name), type: .error, actionLabel: BringRingWording.retry)
+    func replyNotSent(_ reply: BringStopReply, retry: @escaping () -> Void) {
+        let toast = FeedbackToast(message: BringRingWording.notSent(reply), type: .error, actionLabel: BringRingWording.retry)
         FeedbackToastManager.shared.showError(toast, tapAction: retry)
     }
 }

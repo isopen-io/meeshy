@@ -37,12 +37,12 @@ protocol BringPortraitResolving {
     func fetch(_ userId: String) async -> BringPortrait?
 }
 
-/// Ce que le Bring dit APRÈS coup, hors de l'écran de sonnerie. « X va bien » n'est pas ici : la notification
-/// `wellbeing_answered` le dit déjà à la personne qui a fait sonner, app ouverte ou fermée, une seule fois.
+/// Ce que le Bring dit APRÈS coup, hors de l'écran de sonnerie. La réponse de l'autre n'est pas ici : une notification
+/// la dit déjà à la personne qui a fait sonner, app ouverte ou fermée, une seule fois.
 @MainActor
 protocol BringNoticing {
-    /// Mon « Je vais bien » n'est pas parti ; `retry` le renvoie.
-    func okNotSent(name: String?, retry: @escaping () -> Void)
+    /// Ma réponse n'est pas partie ; `retry` la renvoie.
+    func replyNotSent(_ reply: BringStopReply, retry: @escaping () -> Void)
 }
 
 /// LE BRING SUR iOS (#13936, sous-lot `proche-bring@ios`, iso du web #16589) — l'état des Brings en vol, des deux
@@ -50,8 +50,8 @@ protocol BringNoticing {
 ///
 /// - **Recevoir** : `bring:ring` (socket) et le push `bring` au premier plan arrivent ICI, dédoublonnés par
 ///   `bringId` ; l'écran de sonnerie se monte par-dessus l'app, la sonnerie d'appel joue (elle ignore le
-///   silencieux), et « Arrêter, je vais bien » l'arrête chez tous les appareils (`DELETE`, optimiste) et le dit à la
-///   personne qui sonne (#26023). L'échéance et l'annulation par l'expéditeur ne répondent jamais à ma place.
+///   silencieux). « Arrêter » la coupe sur tous mes appareils (`DELETE`, optimiste) et ne répond RIEN ; une réponse
+///   choisie la coupe aussi et part avec l'arrêt (#26042). L'échéance et l'annulation ne répondent jamais à ma place.
 /// - **Cesser** : `bring:stopped` (les deux côtés), ou `expiresAt` — aucun événement n'annonce l'expiration.
 /// - **Envoyer** : `outgoing` garde, par destinataire, le Bring qui sonne chez lui, pour « Ça sonne chez X · Annuler ».
 /// - Un Bring déjà arrêté ou expiré ne resonne JAMAIS, même si son push arrive après son arrêt.
@@ -126,41 +126,41 @@ final class BringCenter: ObservableObject {
         Task { await self.dress(ring) }
     }
 
-    /// « Arrêter, je vais bien » : un geste, optimiste — le son cesse ici avant que le réseau réponde, l'arrêt se propage
-    /// à mes autres appareils, et la personne qui sonne sait que je vais bien. Un envoi raté se dit après coup, avec de
-    /// quoi le reprendre ; il ne refait rien sonner.
-    func answerImOk() {
-        guard let current = incoming else { return }
-        end(current.id)
-        sendImOk(bringId: current.id, name: current.name)
-    }
-
-    /// Le même geste sur une bannière, attendu : l'action s'exécute en arrière-plan, et le système ne la laisse vivre
-    /// que le temps de sa réponse.
-    func answerImOkAndWait(bringId: String) async {
-        let name = incoming?.id == bringId ? incoming?.name : nil
-        end(bringId)
-        await deliverImOk(bringId: bringId, name: name)
-    }
-
-    private func sendImOk(bringId: String, name: String?) {
-        Task { await self.deliverImOk(bringId: bringId, name: name) }
-    }
-
-    private func deliverImOk(bringId: String, name: String?) async {
-        do {
-            try await service.stop(bringId: bringId, reply: .ok)
-        } catch {
-            notices?.okNotSent(name: name) { [weak self] in self?.sendImOk(bringId: bringId, name: name) }
-        }
-    }
-
-    /// « Arrêter » sur l'alarme système (AlarmKit) : l'alarme se tait d'elle-même, le Bring s'arrête partout. Depuis
-    /// iOS 26.1 le système dessine ce bouton sans texte à nous : il ne répond donc pas « je vais bien » à ma place.
+    /// « Arrêter », sur l'écran comme sur l'alarme système : le son cesse avant que le réseau réponde, l'arrêt se propage
+    /// à mes autres appareils, et rien n'est répondu.
     func stop(bringId: String) {
         end(bringId)
         let service = self.service
         Task { try? await service.stop(bringId: bringId) }
+    }
+
+    /// Une réponse choisie sur l'écran : elle coupe la sonnerie et part avec l'arrêt. Un envoi raté se dit après coup,
+    /// avec de quoi le reprendre ; il ne refait rien sonner. Un Bring déjà terminé ne se répond plus : ni un second
+    /// toucher, ni un menu resté ouvert après l'échéance n'envoient rien.
+    func answer(_ reply: BringStopReply, to bringId: String) {
+        guard incoming?.id == bringId else { return }
+        end(bringId)
+        send(reply, bringId: bringId)
+    }
+
+    /// Les mêmes gestes sur la bannière, attendus : l'action s'exécute en arrière-plan, et le système ne la laisse vivre
+    /// que le temps de sa réponse. `nil` : « Arrêter ».
+    func stopAndWait(bringId: String, reply: BringStopReply?) async {
+        end(bringId)
+        await deliver(reply, bringId: bringId)
+    }
+
+    private func send(_ reply: BringStopReply, bringId: String) {
+        Task { await self.deliver(reply, bringId: bringId) }
+    }
+
+    private func deliver(_ reply: BringStopReply?, bringId: String) async {
+        do {
+            try await service.stop(bringId: bringId, reply: reply)
+        } catch {
+            guard let reply else { return }
+            notices?.replyNotSent(reply) { [weak self] in self?.send(reply, bringId: bringId) }
+        }
     }
 
     // MARK: - Envoyer

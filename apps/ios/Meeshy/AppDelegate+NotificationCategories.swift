@@ -162,17 +162,21 @@ extension AppDelegate {
         ] + NotificationDetailCategories.categories(reply: replyAction, markRead: markReadAction, bundle: bundle) + [bringNotificationCategory(bundle: bundle), WellnessCheckNotificationCategory.category(bundle: bundle), BatteryAskNotificationCategory.category(bundle: bundle), LocationAskNotificationCategory.category(bundle: bundle), CallRecordingConsentNotification.category(bundle: bundle), SafetyAlertNotificationCategory.category(bundle: bundle), CircleSignalNotificationCategory.category(bundle: bundle), CallAvailabilityNotificationCategory.category(bundle: bundle)] + RelationCheckNotificationCategory.categories(bundle: bundle)))
     }
 
-    /// #17442 — la bannière d'un Bring (catégorie posée par la passerelle, `BRING_PUSH_CATEGORY`) : « Arrêter, je
-    /// vais bien » l'éteint chez tous les appareils et le dit à la personne qui sonne, sans ouvrir l'app.
+    /// #17442 — la bannière d'un Bring (catégorie posée par la passerelle, `BRING_PUSH_CATEGORY`) : « Arrêter »
+    /// l'éteint chez tous les appareils sans rien répondre ; chaque réponse prête l'éteint et part, « Je vais bien »
+    /// d'abord (#26042). Le système en montre ce qu'il a la place de montrer. L'app ne s'ouvre pas.
     private static func bringNotificationCategory(bundle: Bundle) -> UNNotificationCategory {
         let stop = UNNotificationAction(
             identifier: MeeshyNotificationAction.stopBring.rawValue,
-            title: BringRingWording.stopImOk(bundle: bundle),
+            title: BringRingWording.stop(bundle: bundle),
             options: []
         )
+        let replies = BringStopReply.allCases.map {
+            UNNotificationAction(identifier: BringNotificationReply.identifier($0), title: BringPhrases.text($0, bundle: bundle), options: [])
+        }
         return UNNotificationCategory(
             identifier: MeeshyNotificationCategory.bring.rawValue,
-            actions: [stop],
+            actions: [stop] + replies,
             intentIdentifiers: [],
             options: []
         )

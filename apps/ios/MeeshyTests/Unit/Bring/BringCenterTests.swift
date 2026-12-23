@@ -90,7 +90,7 @@ final class BringCenterTests: XCTestCase {
         let rig = makeRig()
         rig.sut.receive(ring(clock: rig.clock))
 
-        rig.sut.answerImOk()
+        rig.sut.stop(bringId: "b1")
 
         XCTAssertNil(rig.sut.incoming)
         XCTAssertFalse(rig.ringer.isRinging)
@@ -265,47 +265,89 @@ final class BringCenterTests: XCTestCase {
         XCTAssertEqual(cancelled, ["b9"])
     }
 
-    // MARK: - « Arrêter, je vais bien » (#26023)
+    // MARK: - Arrêter, ou répondre (#26042)
 
-    func test_imOk_silencesAtOnce_andTellsThePersonWhoRings() async {
-        let rig = makeRig()
-        rig.sut.receive(ring(clock: rig.clock), name: "Alice")
-
-        rig.sut.answerImOk()
-
-        XCTAssertNil(rig.sut.incoming)
-        XCTAssertFalse(rig.ringer.isRinging)
-        await settle()
-        XCTAssertEqual(rig.service.stopped, ["b1"])
-        XCTAssertEqual(rig.service.replies, [.ok])
-        XCTAssertTrue(rig.notices.notSent.isEmpty)
-    }
-
-    /// L'alarme système dessine son propre bouton : l'arrêter n'écrit pas « je vais bien » à ma place.
-    func test_systemAlarmStop_carriesNoAnswer() async {
+    func test_stop_silencesAtOnce_andSendsNoReply() async {
         let rig = makeRig()
         rig.sut.receive(ring(clock: rig.clock), name: "Alice")
 
         rig.sut.stop(bringId: "b1")
-        await settle()
 
+        XCTAssertNil(rig.sut.incoming)
+        XCTAssertFalse(rig.ringer.isRinging)
+        await settle()
         XCTAssertEqual(rig.service.stopped, ["b1"])
         XCTAssertEqual(rig.service.replies, [nil])
     }
 
-    func test_theBannerAction_givesTheSameAnswer_asTheScreen() async {
+    func test_eachReply_silencesAtOnce_andSendsItsOwn() async {
+        for reply in BringStopReply.allCases {
+            let rig = makeRig()
+            rig.sut.receive(ring(clock: rig.clock), name: "Alice")
+
+            rig.sut.answer(reply, to: "b1")
+
+            XCTAssertNil(rig.sut.incoming, reply.rawValue)
+            XCTAssertFalse(rig.ringer.isRinging, reply.rawValue)
+            await settle()
+            XCTAssertEqual(rig.service.stopped, ["b1"], reply.rawValue)
+            XCTAssertEqual(rig.service.replies, [reply])
+            XCTAssertTrue(rig.notices.notSent.isEmpty, reply.rawValue)
+        }
+    }
+
+    func test_aSecondTouch_sendsNothingMore() async {
         let rig = makeRig()
         rig.sut.receive(ring(clock: rig.clock), name: "Alice")
 
-        await rig.sut.answerImOkAndWait(bringId: "b1")
+        rig.sut.answer(.coming, to: "b1")
+        rig.sut.answer(.yep, to: "b1")
+        await settle()
 
-        XCTAssertNil(rig.sut.incoming)
-        XCTAssertFalse(rig.ringer.isRinging)
-        XCTAssertEqual(rig.service.stopped, ["b1"])
-        XCTAssertEqual(rig.service.replies, [.ok])
+        XCTAssertEqual(rig.service.replies, [.coming])
     }
 
-    /// Ni l'échéance ni l'annulation par l'expéditeur ne disent que je vais bien : je n'ai rien touché.
+    /// Le menu était ouvert quand la sonnerie a expiré : un toucher tardif ne répond plus rien.
+    func test_aReplyChosenAfterExpiry_sendsNothing() async {
+        let rig = makeRig()
+        rig.sut.receive(ring(clock: rig.clock), name: "Alice")
+        rig.clock.now = rig.clock.now.addingTimeInterval(3600)
+        rig.sut.expireDue()
+
+        rig.sut.answer(.ok, to: "b1")
+        await settle()
+
+        XCTAssertTrue(rig.service.stopped.isEmpty)
+    }
+
+    /// Un nouveau Bring a pris l'écran : la réponse destinée au premier ne part pas vers le second.
+    func test_aReplyToAReplacedBring_neverAnswersTheNewOne() async {
+        let rig = makeRig()
+        rig.sut.receive(ring("b1", clock: rig.clock), name: "Alice")
+        rig.sut.receive(ring("b2", from: "bob", clock: rig.clock), name: "Bob")
+
+        rig.sut.answer(.ok, to: "b1")
+        await settle()
+
+        XCTAssertEqual(rig.sut.incoming?.id, "b2")
+        XCTAssertTrue(rig.service.stopped.isEmpty)
+    }
+
+    func test_theBannerActions_stopWithOrWithoutAReply() async {
+        for reply in [nil, BringStopReply.ok, .operational] {
+            let rig = makeRig()
+            rig.sut.receive(ring(clock: rig.clock), name: "Alice")
+
+            await rig.sut.stopAndWait(bringId: "b1", reply: reply)
+
+            XCTAssertNil(rig.sut.incoming)
+            XCTAssertFalse(rig.ringer.isRinging)
+            XCTAssertEqual(rig.service.stopped, ["b1"])
+            XCTAssertEqual(rig.service.replies, [reply])
+        }
+    }
+
+    /// Ni l'échéance ni l'annulation par l'expéditeur ne répondent : je n'ai rien touché.
     func test_expiry_andTheSendersCancel_neverAnswerForMe() async {
         let expired = makeRig()
         expired.sut.receive(ring(clock: expired.clock), name: "Alice")
@@ -323,35 +365,35 @@ final class BringCenterTests: XCTestCase {
         }
     }
 
-    func test_imOk_whenItDoesNotLeave_saysSoAfterwards_withoutRingingAgain() async {
+    func test_aReply_whenItDoesNotLeave_saysSoAfterwards_withoutRingingAgain() async {
         let rig = makeRig()
         rig.service.stopError = URLError(.notConnectedToInternet)
         let bring = ring(clock: rig.clock)
         rig.sut.receive(bring, name: "Alice")
 
-        rig.sut.answerImOk()
+        rig.sut.answer(.coming, to: "b1")
         await settle()
 
-        XCTAssertEqual(rig.notices.notSent, ["Alice"])
+        XCTAssertEqual(rig.notices.notSent, [.coming])
         XCTAssertNil(rig.sut.incoming)
         XCTAssertFalse(rig.ringer.isRinging)
         rig.sut.receive(bring, name: "Alice")
         XCTAssertEqual(rig.ringer.starts, 1, "un envoi raté ne refait pas sonner le Bring")
     }
 
-    func test_imOk_retriedFromTheNotice_sendsTheSameAnswer() async {
+    func test_aReply_retriedFromTheNotice_sendsTheSameOne() async {
         let rig = makeRig()
         rig.service.stopError = URLError(.timedOut)
         rig.sut.receive(ring(clock: rig.clock), name: "Alice")
-        rig.sut.answerImOk()
+        rig.sut.answer(.coming, to: "b1")
         await settle()
         rig.service.stopError = nil
 
         rig.notices.retry?()
         await settle()
 
-        XCTAssertEqual(rig.service.replies, [.ok, .ok])
-        XCTAssertEqual(rig.notices.notSent, ["Alice"], "la reprise est partie : rien de plus à dire")
+        XCTAssertEqual(rig.service.replies, [.coming, .coming])
+        XCTAssertEqual(rig.notices.notSent, [.coming], "la reprise est partie : rien de plus à dire")
     }
 
     func test_stop_whenItDoesNotLeave_staysSilent() async {
@@ -420,7 +462,7 @@ final class BringCenterTests: XCTestCase {
     func test_aPortraitThatArrivesAfterTheStop_doesNotBringTheScreenBack() async {
         let rig = makeRig(portraits: FakeBringPortraits(fetched: BringPortrait(name: "Alice", avatarURL: nil, bannerURL: "b.jpg")))
         rig.sut.receive(ring(clock: rig.clock))
-        rig.sut.answerImOk()
+        rig.sut.answer(.ok, to: "b1")
         await settle()
 
         XCTAssertNil(rig.sut.incoming)

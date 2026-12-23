@@ -103,11 +103,6 @@ private struct ProfileTogetherSection: View {
         .task(id: circle.offersBring) {
             if circle.offersBring { await bring.load() }
         }
-        .adaptiveOnChange(of: bring.notice) { _, new in
-            guard let new else { return }
-            FeedbackToastManager.shared.showError(new)
-            bring.notice = nil
-        }
         .sheet(isPresented: isPicking) {
             if let media = picking {
                 ProfileTogetherPicker(userId: request.userId, displayName: request.displayName, media: media,
