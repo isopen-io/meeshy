@@ -311,7 +311,7 @@ final class AttachmentDownloadCenter {
             case .audio: store = await CacheCoordinator.shared.audio
             case .image: store = await CacheCoordinator.shared.images
             case .video: store = await CacheCoordinator.shared.video
-            case .document: store = DocumentDownloadStore.store
+            case .document: store = await DocumentDownloadStore.store()
             }
 
             // Le cache local fait FOI : un média déjà sur disque (téléchargé
@@ -393,7 +393,7 @@ extension AttachmentDownloadCenter {
         case .video:
             return CacheCoordinator.videoLocalFileURL(for: key) != nil
         case .document:
-            return DocumentDownloadStore.store.cachedFileURL(for: key) != nil
+            return CacheCoordinator.documentLocalFileURL(for: key) != nil
         case .image:
             return CacheCoordinator.imageLocalFileURL(for: key) != nil
                 || DiskCacheStore.hasAnyCachedImageVariant(for: key)
@@ -621,7 +621,7 @@ final class AttachmentDownloader: ObservableObject {
         case .audio: cached = await CacheCoordinator.shared.audio.isCached(resolved)
         case .video: cached = await CacheCoordinator.shared.video.isCached(resolved)
         case .image: cached = await CacheCoordinator.shared.images.isCached(resolved)
-        case .file: cached = await DocumentDownloadStore.store.isCached(resolved)
+        case .file: cached = await DocumentDownloadStore.store().isCached(resolved)
         case .location: cached = false
         }
         if cached { isCached = true }
