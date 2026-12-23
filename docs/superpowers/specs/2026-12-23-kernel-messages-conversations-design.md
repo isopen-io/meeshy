@@ -152,15 +152,20 @@ Convention : **[lu]** = constaté dans le code, avec fichier:ligne ; **[supposé
 | Android, `EncryptedConversationLockStore.kt` | les mêmes, dans un magasin chiffré, biométrie non relevée | ouverture, bannières, recherche, préchargement ; la ligne reste | effacé à la déconnexion |
 | Web, serveur | rien | rien | |
 
-*Proposition.*
+*Règle, validée le 2026-12-23.*
 1. « Verrouiller » mène au Kernel dès que le serveur sait déplacer et que la conversation peut l'être. Même mot, même place ; la confirmation dit ce qui change. « Déverrouiller » la rend aux Chats.
 2. **Les conversations déjà verrouillées ne bougent pas toutes seules.** Leur code local continue. Les déplacer d'office les ferait disparaître des autres appareils et dirait au serveur, sans accord, lesquelles sont sensibles. Il faut de toute façon le Kernel ouvert.
 3. À la première ouverture du Kernel, une seule proposition : « 3 conversations verrouillées. Les amener ici ? », toutes ou une par une, après le code maître. « Plus tard » garde tout tel quel ; l'offre reste dans les réglages du Kernel. Elle ne cite aucun nom avant ce code.
 4. Ordre sûr : le serveur confirme, l'appareil purge, puis le code local s'efface. Un arrêt au milieu laisse deux verrous, jamais aucun.
 5. **Pas de Kernel** : « Verrouiller » propose de le créer, puis déplace. Si la personne renonce, rien n'est verrouillé et l'app le dit. Jamais un repli silencieux sur l'ancien code.
-6. **Conversation chiffrée de bout en bout** : elle ne se déplace pas avant le lot 5. « Verrouiller » y garde le code local, et dit « sur cet appareil seulement ». Même chose face à un ancien serveur ou hors ligne pour une conversation déjà verrouillée.
+6. **Conversation chiffrée de bout en bout** : elle ne se déplace pas avant le lot 5. « Verrouiller » y pose le code local, et **l'interface montre que ce n'est pas le Kernel** :
+   - avant de confirmer : « Verrouillée sur cet appareil seulement. Elle reste dans tes Chats, pas dans ton Kernel. » ;
+   - ensuite, la ligne et la fiche disent « Verrouillée sur cet appareil ». L'icône et le nom du Kernel n'y paraissent jamais ;
+   - elle ne compte pas parmi les conversations du Kernel, qui ne la propose pas (point 3) avant le lot 5.
+   Face à un ancien serveur, le même code local et les mêmes mots.
 7. **Ancien client** : la conversation déplacée disparaît de sa liste ; son code local n'ouvre plus rien. S'il en verrouille une autre, elle reste locale, et la nouvelle version la proposera (point 3).
-8. **Pertes à dire** : verrouiller demande désormais le réseau et le Kernel ; ouvrir demande le code du Kernel, plus celui à 4 chiffres ni le visage ; le serveur apprend quelles conversations sont verrouillées ; elles quittent le web ; dix codes faux détruisent le Kernel et imposent la reprise (D6).
+8. **Hors ligne, ce n'est pas fait, et l'app le dit** : « Pas verrouillée : il faut une connexion. » Rien ne se met en file, aucun cadenas ne s'affiche, aucun code local ne se pose à la place. Une conversation qui avait déjà son code local le garde. Si la réponse se perd après l'envoi, l'app dit « On ne sait pas encore », relit l'état du serveur, puis affiche ce qu'il est. « Verrouillée » ne s'affiche que confirmé.
+9. **Pertes à dire** : verrouiller demande désormais le réseau et le Kernel ; ouvrir demande le code du Kernel, plus celui à 4 chiffres ni le visage ; le serveur apprend quelles conversations sont verrouillées ; elles quittent le web ; dix codes faux détruisent le Kernel et imposent la reprise (D6).
 
 **Le geste.** `PUT` idempotent, coffre ouvert, en ligne seulement. L'app refuse tant qu'un message est en attente d'envoi. La confirmation dit : ce que Meeshy voit encore (D4), que la conversation disparaît du web et des versions anciennes, et ce que ferait la destruction du Kernel (D6).
 
@@ -227,7 +232,7 @@ Dériver la clé de l'élément du média aurait évité l'attente, mais deux ap
 - **Courriel E5** : « Des conversations restent cachées. Reprends-les avec le mot de passe de ton compte. » Ni nom, ni nombre.
 - **E2EE** : le serveur rend les enveloppes, pas ce que l'appareil avait déchiffré. Cet historique peut être **perdu**. La confirmation du déplacement le dit avant.
 
-**La règle, en clair** (choix par défaut du 2026-12-23, soumis au porteur ; révision 3, après deux audits) :
+**La règle, en clair** (choix par défaut du 2026-12-23, accepté par le porteur ; révision 3, après deux audits) :
 
 1. Une conversation déplacée porte l'époque du Kernel qui l'a cachée.
 2. Kernel détruit, elle reste cachée. Un `PUT` ou un `DELETE` venu d'un Kernel plus récent répond comme à un non-membre et n'écrit rien.
@@ -578,9 +583,9 @@ Contraintes pour le lot 1 :
 4. **Un appel venant d'une conversation cachée sonne-t-il, sans nom, et se décroche-t-il sans code ?** Défaut : oui.
 5. **Les nouveaux médias d'une conversation déplacée sont-ils copiés d'office, dans un quota de 2 Gio par compte ?** Défaut : oui ; l'historique se montre sans être copié.
 
-6. **Les conversations déjà verrouillées passent-elles dans le Kernel sur proposition, jamais d'office ?** Défaut : oui (D3).
+6. **Les conversations déjà verrouillées passent-elles dans le Kernel sur proposition, jamais d'office ?** Défaut retenu : oui (D3), révisable par le porteur.
 
-Tranché par le porteur le 2026-12-23 : une publication se garde comme un signet, sans copie (D10) ; « Verrouiller » mène au Kernel (D3). Pris par défaut, révisable : une communauté suit la règle des signets (D9).
+Tranché par le porteur le 2026-12-23 : la règle de reprise de la question 1, acceptée ; une publication se garde comme un signet, sans copie (D10) ; « Verrouiller » mène au Kernel (D3). Pris par défaut, révisable : une communauté suit la règle des signets (D9).
 
 ## 9. Audit du 2026-12-23, première version
 
