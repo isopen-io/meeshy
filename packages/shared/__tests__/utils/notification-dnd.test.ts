@@ -138,3 +138,36 @@ describe('isWithinDnd', () => {
     });
   });
 });
+
+describe('isWithinDnd — le fuseau de l’appareil (#26131)', () => {
+  const nuit = makePrefs({ dndStartTime: '22:00', dndEndTime: '08:00', dndUtcOffsetMinutes: 60 });
+
+  it('suit le passage à l’heure d’été sans que personne ne rouvre les réglages', () => {
+    // Paris, 07:30 heure locale : 06:30 UTC en hiver, 05:30 UTC en été ; 08:30 en été = 06:30 UTC.
+    expect(isWithinDnd(nuit, new Date('2026-03-28T06:30:00.000Z'), 'Europe/Paris')).toBe(true);
+    expect(isWithinDnd(nuit, new Date('2026-03-29T06:30:00.000Z'), 'Europe/Paris')).toBe(false);
+    expect(isWithinDnd(nuit, new Date('2026-03-29T06:30:00.000Z'))).toBe(true);
+  });
+
+  it('suit un voyage : le fuseau rapporté l’emporte sur le décalage écrit au départ', () => {
+    // 23:00 à Tokyo = 15:00 à Paris.
+    const instant = new Date('2026-07-20T14:00:00.000Z');
+    expect(isWithinDnd(nuit, instant, 'Asia/Tokyo')).toBe(true);
+    expect(isWithinDnd(nuit, instant)).toBe(false);
+  });
+
+  it('juge le jour de la fenêtre dans ce même fuseau', () => {
+    // Vendredi 23:00 UTC = samedi 08:00 à Tokyo.
+    const samedi = makePrefs({ dndStartTime: '07:00', dndEndTime: '10:00', dndDays: ['sat'] });
+    expect(isWithinDnd(samedi, new Date('2026-07-24T23:00:00.000Z'), 'Asia/Tokyo')).toBe(true);
+  });
+
+  it.each([null, undefined, '', 'GMT+09:00', 'Pas/UnFuseau'])('retombe sur le décalage écrit quand le fuseau est %s', (zone) => {
+    expect(isWithinDnd(nuit, new Date('2026-07-20T22:00:00.000Z'), zone)).toBe(true);
+    expect(isWithinDnd(nuit, new Date('2026-07-20T12:00:00.000Z'), zone)).toBe(false);
+  });
+
+  it('ne réveille pas une fenêtre désactivée', () => {
+    expect(isWithinDnd(makePrefs({ dndEnabled: false }), new Date('2026-07-20T23:30:00.000Z'), 'Asia/Tokyo')).toBe(false);
+  });
+});

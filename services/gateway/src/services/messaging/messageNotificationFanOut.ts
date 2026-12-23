@@ -31,6 +31,7 @@ import { settleWithConcurrency } from '../../utils/settle-with-concurrency';
 import { NOTIFICATION_FANOUT_CONCURRENCY } from '../notifications/notificationFanOutBudget';
 import { pendingRequestUserIds } from './pendingMessageRequests';
 import { departedAccountUserIds } from './departedAccounts';
+import { listeningRegularRecipients } from './listeningRegularRecipients';
 import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
 import { LINKED_READER_SELECT, withoutDeadShareLinks } from '../attachments/fileReaderAdmission';
 
@@ -85,6 +86,7 @@ export type FanOutPrisma = Pick<
   | 'message'
   | 'messageAttachment'
   | 'userConversationPreferences'
+  | 'userCommunityPreferences'
   | 'notification'
   | 'messageStatusEntry'
   | 'conversationShareLink'
@@ -296,45 +298,6 @@ async function runLot<T>(
 }
 
 /**
- * Les candidats qui veulent encore de `new_message` dans cette conversation :
- * une seule requête élargie écarte « mentions seulement » ET la sourdine (les
- * deux suppriment `new_message` ; une mention perce la sourdine par son lot
- * dédié).
- *
- * Repli OUVERT, comme `filterMutedRecipients` : préférence illisible = tout le
- * monde reste notifié. Une préférence de confort qu'on ne sait plus lire ne
- * doit pas se transformer en silence pour toute la conversation.
- */
-async function listeningRegularRecipients(
-  prisma: FanOutPrisma,
-  conversationId: string,
-  candidates: readonly string[],
-  onError?: (error: unknown) => void
-): Promise<string[]> {
-  if (candidates.length === 0) return [];
-
-  try {
-    const conversationPrefs = await prisma.userConversationPreferences.findMany({
-      where: {
-        conversationId,
-        userId: { in: [...candidates] },
-        OR: [{ mentionsOnly: true }, { isMuted: true }],
-      },
-      select: { userId: true },
-    });
-
-    const suppressedUserIds = new Set(conversationPrefs.map(p => p.userId));
-    return candidates.filter(id => !suppressedUserIds.has(id));
-  } catch (error) {
-    onError?.(new Error(
-      'Conversation preferences unreadable — every regular recipient stays notified',
-      { cause: error }
-    ));
-    return [...candidates];
-  }
-}
-
-/**
  * Ce que TOUT message committé doit à ses destinataires quand ils ne regardent
  * PAS : la notification — ligne `Notification` en base, push APNs/FCM, et
  * événement in-app.
@@ -413,6 +376,7 @@ export async function notifyMessageRecipients(params: {
       select: {
         title: true,
         type: true,
+        communityId: true,
         encryptionMode: true,
         participants: {
           // #20100 — la LOI, pas `isActive` nu. Cette lecture est l'AUDIENCE de
@@ -899,7 +863,7 @@ export async function notifyMessageRecipients(params: {
     const regular = await runLot('regular', onError, 0, async () => {
       const regularRecipients = await listeningRegularRecipients(
         prisma,
-        conversationId,
+        { conversationId, communityId: conversation.communityId ?? null },
         candidateRegularRecipients,
         onError
       );

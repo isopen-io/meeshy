@@ -1,11 +1,13 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { notificationLogger } from '../../utils/logger-enhanced';
+import { withoutCommunitySilence } from './communityNotificationLevel';
 
 /**
  * GW3 — per-conversation mute, single rule site.
  *
  * Removes from `userIds` every recipient whose
- * `UserConversationPreferences.isMuted` is true for `conversationId`.
+ * `UserConversationPreferences.isMuted` is true for `conversationId`, puis qui a
+ * fait taire la COMMUNAUTÉ de cette conversation (`communityNotificationLevel.ts`, #26132).
  *
  * ## Ce qui passe par ce filtre, et ce qui le perce
  *
@@ -60,7 +62,11 @@ export async function filterMutedRecipients(
   userIds: readonly string[]
 ): Promise<string[]> {
   if (userIds.length === 0) return [];
+  const listening = await withoutConversationMute(prisma, conversationId, userIds);
+  return withoutCommunitySilence(prisma, { conversationId, userIds: listening, kind: 'ambient' });
+}
 
+async function withoutConversationMute(prisma: PrismaClient, conversationId: string, userIds: readonly string[]): Promise<string[]> {
   try {
     const mutedRows = await prisma.userConversationPreferences.findMany({
       where: { conversationId, userId: { in: [...userIds] }, isMuted: true },

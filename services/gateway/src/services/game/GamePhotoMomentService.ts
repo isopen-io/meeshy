@@ -214,13 +214,13 @@ export class GamePhotoMomentService {
   }
 
   private async deliverTo(userId: string, pending: readonly PendingRow[], now: Date): Promise<DeliveryOutcome> {
-    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { isActive: true, deletedAt: true, isOnline: true, timezone: true } });
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { isActive: true, deletedAt: true, isOnline: true, timezone: true, deviceTimeZone: true } });
     if (!user || user.isActive === false || user.deletedAt != null) return 'skipped';
     const prefs = await this.preferencesOf(userId);
     if (prefs === null || !isNotificationTypeEnabled(prefs as unknown as NotificationPreference, 'game_photo_moment')) return 'skipped';
     if (user.isOnline === true) return 'deferred';
     // UNE règle d'heures calmes : le « Ne pas déranger » de l'utilisateur quand il l'a posé, sinon la nuit de la politique.
-    if (prefs.dndEnabled ? isWithinDnd(prefs, now) : this.isNight(now, user.timezone)) return 'deferred';
+    if (prefs.dndEnabled ? isWithinDnd(prefs, now, user.deviceTimeZone) : this.isNight(now, user.timezone)) return 'deferred';
 
     // #10267 — aucun appareil ne saurait l'ouvrir : rien ne s'annonce, l'étape reste à présenter dans l'app.
     if (!(await accountRoutesPushType(this.prisma, userId, 'game_photo_moment'))) return 'skipped';

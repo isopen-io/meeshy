@@ -486,5 +486,21 @@ describe('NotificationService — mute applied to reaction/reply fan-out', () =>
       expect(prisma.notification.create).toHaveBeenCalledTimes(1);
       expect(prisma.notification.create.mock.calls[0][0].data.type).toBe('user_mentioned');
     });
+
+    it('#26132 — une communauté réglée sur « rien » tait aussi les mentions', async () => {
+      prisma.conversation.findUnique.mockResolvedValue({ communityId: '507f1f77bcf86cd799439066', title: 'Salon', type: 'group' });
+      prisma.userCommunityPreferences = {
+        findMany: jest.fn<any>().mockResolvedValue([{ userId: AUTHOR_ID, communityId: '507f1f77bcf86cd799439066' }]),
+      };
+
+      const count = await service.createMentionNotificationsBatch(
+        [AUTHOR_ID],
+        { senderId: ACTOR_ID, messageContent: 'hello @you', conversationId: CONV_ID, messageId: MSG_ID },
+        [AUTHOR_ID, ACTOR_ID]
+      );
+
+      expect(count).toBe(0);
+      expect(prisma.notification.create).not.toHaveBeenCalled();
+    });
   });
 });
