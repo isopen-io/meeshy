@@ -55,9 +55,10 @@ public struct ImagerCard: Equatable, Sendable {
 
     /// - Parameters:
     ///   - linkImage: les pixels de l'aperçu du lien sont là.
+    ///   - linkContent: le lien désigne un contenu Meeshy public, déjà lu.
     ///   - backdrop: un fond choisi dans la photothèque couvre la carte.
     public init(_ whole: MessageCardSubject, choices: ImagerChoices, disposition: MessageCardDisposition,
-                linkImage: Bool, backdrop: Bool) {
+                linkImage: Bool, linkContent: Bool = false, backdrop: Bool) {
         let written = ImagerLink(in: whole.reply.voice)
         let present = Self.parts(of: whole, link: written)
         let visible = ImagerPart.visible(present, hidden: choices.hidden)
@@ -77,8 +78,8 @@ public struct ImagerCard: Equatable, Sendable {
         let link = written.flatMap { found -> ImagerCardLink? in
             guard visible.contains(.link) else { return nil }
             let taken = backdrop || behind || painting.soundIsBehind(cards)
-            return ImagerCardLink(link: found, form: disposition.linkForm.painted(image: linkImage, backdropTaken: taken),
-                                  forms: ImagerLinkForm.offered(image: linkImage, backdropTaken: taken))
+            return ImagerCardLink(link: found, form: disposition.linkForm.painted(image: linkImage, backdropTaken: taken, content: linkContent),
+                                  forms: ImagerLinkForm.offered(image: linkImage, backdropTaken: taken, content: linkContent))
         }
         let form = link?.form ?? disposition.linkForm
 
@@ -91,7 +92,7 @@ public struct ImagerCard: Equatable, Sendable {
         self.framable = ((painting.heroVisual(of: cards).map { [$0] } ?? []) + (backdrop && behind ? [] : body))
             .filter { !$0.isSticker || behind }.map(\.id)
             + (backdrop ? [MessageCardBackdrop.mediaID] : [])
-            + (image && (form == .banner || form == .backdrop) ? [MessageCardWebLink.mediaID] : [])
+            + (image && (form == .content || form == .banner || form == .backdrop) ? [MessageCardWebLink.mediaID] : [])
         self.subject = MessageCardSubject(
             quoted: visible.contains(.quote) ? whole.quoted : nil,
             reply: whole.reply.painted(form: form, textHidden: present.contains(.text) && !visible.contains(.text), linkHidden: link == nil),
@@ -114,8 +115,13 @@ public struct ImagerCard: Equatable, Sendable {
     }
 
     /// Le bloc du lien, prêt à peindre — `nil` : aucun, ou laissé dans le texte.
-    public func webLink(preview: ImagerLinkPreview?, place: ImagerLinkPlace, image: MessageCardMedia?) -> MessageCardWebLink? {
-        link.flatMap { MessageCardWebLink($0.link, preview: preview, form: $0.form, place: place, image: image) }
+    /// - Parameter withheld: les noms que la carte tait (`maskedNames`) — ni l'aperçu ni le contenu lié ne les rend.
+    public func webLink(preview: ImagerLinkPreview?, place: ImagerLinkPlace, image: MessageCardMedia?, content: ImagerContentFace? = nil,
+                        hasAvatar: Bool = false, withheld: Set<String> = []) -> MessageCardWebLink? {
+        link.flatMap {
+            MessageCardWebLink($0.link, preview: ImagerWithheld.preview(preview, names: withheld), form: $0.form, place: place, image: image,
+                               content: content?.withholding(withheld), hasAvatar: hasAvatar)
+        }
     }
 
     /// Le visuel qui occupe le FOND — le fond choisi, le média « en fond », ou l'image du lien.

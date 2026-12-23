@@ -216,6 +216,7 @@ struct MessageCardWebLinkTests {
         switch op {
         case let .text(text): return text.y...text.y
         case let .bar(rect), let .panel(rect): return rect.y...(rect.y + rect.height)
+        case let .fade(fade): return fade.rect.y...(fade.rect.y + fade.rect.height)
         case let .separator(line): return line.y...line.y
         case let .dot(dot): return (dot.y - dot.radius)...(dot.y + dot.radius)
         case let .media(media): return media.y...(media.y + media.height)

@@ -446,8 +446,7 @@ public extension MessageCardSubject {
 
     /// Le titre d'une conversation à deux est le nom de l'autre : sous un masque, il ne se peint pas.
     func withholds(_ title: String, format: MessageCardFormat) -> Bool {
-        let veiled = maskedNames(format).map { $0.lowercased() }
-        return veiled.contains(title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+        ImagerWithheld.holds(maskedNames(format), in: title)
     }
 
     /// Les noms et pseudos que le format tait — rien de ce que l'export produit ne doit les porter.

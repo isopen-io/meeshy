@@ -183,6 +183,13 @@ public struct MessageCardRectOp: Equatable, Sendable {
     public var corners: MessageCardCorners = .all
 }
 
+/// Un voile vertical : `color` contre un bord, rien contre l'autre.
+public struct MessageCardFadeOp: Equatable, Sendable {
+    public let rect: MessageCardRectOp
+    /// Le bord du haut porte la couleur ; sinon celui du bas.
+    public let fromTop: Bool
+}
+
 /// Un trait horizontal — interrompu par un cercle au milieu quand `radius` > 0.
 public struct MessageCardSeparatorOp: Equatable, Sendable {
     public let x1: Double
@@ -254,6 +261,8 @@ public enum MessageCardOp: Equatable, Sendable {
     case separator(MessageCardSeparatorOp)
     /// Une bulle : un rectangle arrondi sous un bloc de texte.
     case panel(MessageCardRectOp)
+    /// Un voile qui s'éteint vers son autre bord.
+    case fade(MessageCardFadeOp)
     case dot(MessageCardDotOp)
     case media(MessageCardMediaOp)
     case glyph(MessageCardGlyphOp)
