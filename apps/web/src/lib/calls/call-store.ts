@@ -96,6 +96,8 @@ export type ActiveCall = {
   readonly endedDurationSec: number | null;
   readonly micMuted: boolean;
   readonly cameraOn: boolean;
+  /** Le système a repris le micro (appel GSM, alarme : piste `mute`, #18397) : « En attente ». Absent ⇒ faux. */
+  readonly onHold?: boolean;
   readonly facing: 'user' | 'environment';
   /** J'émets mon écran (#8063) : la caméra est éteinte le temps du partage et revient à son arrêt. */
   readonly screenSharing: boolean;

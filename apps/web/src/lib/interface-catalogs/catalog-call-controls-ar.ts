@@ -74,6 +74,7 @@ const ar = {
   'callControls.camera.denied': 'تم رفض الوصول إلى الكاميرا',
   'callControls.camera.failed': 'تعذّر فتح الكاميرا',
   'callControls.camera.lost': 'فُقدت الكاميرا: تم إيقافها',
+  'callControls.camera.held': 'الفيديو غير متاح أثناء انتظار المكالمة',
   'callControls.microphone.lost': 'فُقد الميكروفون: تم كتم صوتك',
   'callControls.camera.settings': 'الإعدادات',
   'callControls.transcription.permission.peer': 'الشخص الآخر يقرأ الترجمة النصية. هل تريد تحويل صوتك إلى نص؟',
