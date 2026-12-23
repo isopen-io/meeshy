@@ -72,8 +72,8 @@ final class LentilleRowChromeTests: XCTestCase {
         // Ce qui précède le corps — auteur, « non chiffré », glyphe, flèche —
         // vit dans `leadText`, que le voile d'un aperçu flouté laisse lisible.
         let lead = try block("private func leadText(_ preview: ConversationPreview) -> Text {", in: line)
-        XCTAssertTrue(lead.contains("author + unencrypted + glyphText(preview) + direction"),
-                      "l'auteur, le marqueur « non chiffré » et le glyphe se rangent dans ce même texte")
+        XCTAssertTrue(lead.contains("author + unencrypted + (bring + glyphText(preview) + direction)"),
+                      "l'auteur, le marqueur « non chiffré », celui d'un Bring et le glyphe se rangent dans ce même texte")
         // #15760 — le préfixe d'auteur est PARTAGÉ avec `seenText` (le texte
         // vu, comparé au texte dit) : la ligne le lit chez `authorPrefix`,
         // qui le tient du catalogue.
