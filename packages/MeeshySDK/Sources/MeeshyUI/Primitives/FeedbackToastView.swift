@@ -5,12 +5,15 @@ import SwiftUI
 public enum FeedbackToastType {
     case success
     case error
+    /// Une limite ou un refus qui se corrige : ni une réussite, ni une panne (#26115).
+    case warning
     case info
 
     public var color: Color {
         switch self {
         case .success: return MeeshyColors.success
         case .error: return MeeshyColors.error
+        case .warning: return MeeshyColors.orange500
         case .info: return MeeshyColors.indigo400
         }
     }
@@ -19,6 +22,7 @@ public enum FeedbackToastType {
         switch self {
         case .success: return "checkmark.circle.fill"
         case .error: return "xmark.circle.fill"
+        case .warning: return "exclamationmark.triangle.fill"
         case .info: return "info.circle.fill"
         }
     }
