@@ -1,5 +1,5 @@
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
-import type { MeeshySocket } from './typed-socket';
+import type { MeeshyIOServer, MeeshySocket } from './typed-socket';
 
 /**
  * #24471 — celui qui est resté dans l'appel apprend que l'autre se reconnecte,
@@ -86,11 +86,9 @@ export class PeerReconnectionLedger {
   }
 }
 
-type RoomEmitter = { to: (room: string) => { emit: (event: string, payload: unknown) => unknown } };
-
 export type DroppedPeer = PeerReconnectionSender & { readonly answered: boolean };
 
-export function announcePeerDropped(io: RoomEmitter, ledger: PeerReconnectionLedger, peer: DroppedPeer): void {
+export function announcePeerDropped(io: Pick<MeeshyIOServer, 'to'>, ledger: PeerReconnectionLedger, peer: DroppedPeer): void {
   if (!peer.answered || !peer.participantId || !peer.userId) return;
   if (!ledger.note(peer.callId, peer.userId)) return;
   io.to(ROOMS.call(peer.callId)).emit(SERVER_EVENTS.CALL_PEER_RECONNECTING, {

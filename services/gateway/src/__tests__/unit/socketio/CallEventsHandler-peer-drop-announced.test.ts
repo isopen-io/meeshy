@@ -249,7 +249,7 @@ describe('#25850 — la chute de socket est dite à ceux qui restent', () => {
     const io = { to: () => ({ emit: (event: string) => { sent.push(event); } }) };
     ledger.note(CALL_ID, USER_ID);
 
-    announcePeerDropped(io, ledger, { callId: CALL_ID, participantId: PARTICIPANT_ID, userId: USER_ID, answered: true });
+    announcePeerDropped(io as any, ledger, { callId: CALL_ID, participantId: PARTICIPANT_ID, userId: USER_ID, answered: true });
 
     expect(sent).toEqual([]);
   });
