@@ -82,7 +82,7 @@
     "apps/ios/Meeshy/Features/Main/Views/ConversationListHelpers.swift::SectionHeaderView.body": 96,
     "apps/ios/Meeshy/Features/Main/Views/ConversationListView+EmptyState.swift::ConversationListEmptyState.body": 120,
     "apps/ios/Meeshy/Features/Main/Views/ConversationListView+RowBuilder.swift::ConversationListView.conversationRow": 93,
-    "apps/ios/Meeshy/Features/Main/Views/ConversationListView+Rows.swift::ConversationRowItem.body": 110,
+    "apps/ios/Meeshy/Features/Main/Views/ConversationListView+Rows.swift::ConversationRowItem.body": 107,
     "apps/ios/Meeshy/Features/Main/Views/ConversationListView.swift::ConversationListView.mainContentZStack": 186,
     "apps/ios/Meeshy/Features/Main/Views/ConversationMediaGalleryView+Pages.swift::GalleryImagePage.pageBody": 105,
     "apps/ios/Meeshy/Features/Main/Views/ConversationMediaGalleryView+PagesVideo.swift::GalleryVideoPage.pageBody": 147,

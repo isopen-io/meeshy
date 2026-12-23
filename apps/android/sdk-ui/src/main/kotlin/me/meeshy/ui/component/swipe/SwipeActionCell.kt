@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -46,14 +47,17 @@ internal fun SwipeActionCell(
     action: SwipeAction,
     progress: Float,
     onTriggered: () -> Unit,
+    widthDp: Float = SwipeRowLaw.ACTION_WIDTH_DP,
+    alphaFactor: Float = 1f,
 ) {
     val scale = SwipeRowLaw.cellScale(progress)
     val opacity = SwipeRowLaw.cellOpacity(progress)
     Box(
         modifier = Modifier
-            .width(SwipeRowLaw.ACTION_WIDTH_DP.dp)
+            .width(widthDp.dp)
             .fillMaxHeight()
-            .graphicsLayer { alpha = opacity }
+            .graphicsLayer { alpha = opacity * alphaFactor }
+            .clipToBounds()
             .background(action.color)
             .clickable(role = Role.Button) {
                 action.onClick()
