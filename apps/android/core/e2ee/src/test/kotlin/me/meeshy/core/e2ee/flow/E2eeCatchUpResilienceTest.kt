@@ -60,7 +60,7 @@ class E2eeCatchUpResilienceTest {
         openerOver(device, TransactionalRecordVault(OneRecordDoesNotOpen(backend, poisoned)))
 
     private fun openerOver(device: E2eeTestDevice, vault: TransactionalRecordVault): E2eeEnvelopeOpener =
-        E2eeEnvelopeOpener(device.enrolled.device, E2eeSessionCipher(device.enrolled.device.address, device.enrolled.identity, vault), device.session, vault)
+        E2eeEnvelopeOpener(device.enrolled.device, E2eeSessionCipher(device.enrolled.device.address, device.enrolled.identity, vault, InMemoryKnownPeers()), device.session, vault)
 
     @Test
     fun aSessionRecordThatDoesNotOpen_makesTheEnvelopeWait_neverEscapesAsAnError() = runTest {

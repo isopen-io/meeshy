@@ -11,6 +11,8 @@ const keyOf = (viewerId: string): string => `meeshy.friends.suggestions-seen.${v
 export type SuggestionsSeenStore = {
   dayOf(viewerId: string | null): string | null;
   mark(viewerId: string | null, day: string): void;
+  /** Oublie le jour d'un compte : l'instance est partagée par toute une suite de tests. */
+  forget(viewerId: string): void;
   subscribe(listener: () => void): () => void;
 };
 
@@ -29,6 +31,11 @@ export function createSuggestionsSeenStore(storage: SafeStorage = safeLocalStora
       } catch {
         /* Stockage refusé : la date tient pour la séance. */
       }
+      for (const listener of listeners) listener();
+    },
+    forget: (viewerId) => {
+      session.delete(viewerId);
+      storage.removeItem(keyOf(viewerId));
       for (const listener of listeners) listener();
     },
     subscribe: (listener) => {

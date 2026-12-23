@@ -118,6 +118,7 @@ struct EndToEndSendSealer {
             text: written, language: context.language, replyTo: outgoing.relation.replyToId,
             conversationId: conversationId, clientMessageId: context.clientMessageId.rawValue, sentAt: context.startedAt,
             sticker: outgoing.sticker?.ref, stickerRevision: outgoing.stickerRevision,
+            storyReplyTo: outgoing.relation.storyReplyToId,
             attachments: outgoing.attachments.sealed, location: place,
             fallbackText: [written, notice, place?.fallbackText].compactMap { $0 }.joined(separator: "\n")
         )
@@ -202,6 +203,7 @@ struct EndToEndSendSealer {
         hooks.departed()
         switch await deliver(outgoing, context: context, wireEffectFlags: wireEffectFlags, emit: hooks.emit) {
         case .delivered(let receipt):
+            if let peerUserId { peerDeviceReach?.confirmReachable(peerUserId) }
             await hooks.acknowledged(receipt)
             return .success(receipt)
         case .refused(let refusal):
@@ -217,7 +219,9 @@ struct EndToEndSendSealer {
     /// #20074 — un pair sans appareil chiffré : le texte part dans le
     /// tête-à-tête lisible, qui s'ouvre ; la bulle et son clair quittent le
     /// fil chiffré. `nil` : tout autre refus, ou une redirection qui échoue,
-    /// et l'appelant garde la bulle en échec.
+    /// et l'appelant garde la bulle en échec. Un pair qui a DÉJÀ chiffré
+    /// (`recipientDevicesUnreachable`, #20181) ne redirige jamais de lui-même :
+    /// le bandeau paraît, et son geste « Écrire sans chiffrement » décide.
     func redirected(
         _ refusal: EndToEndSendRefusal,
         _ outgoing: OutgoingMessage,
@@ -225,6 +229,7 @@ struct EndToEndSendSealer {
         wireEffectFlags: UInt32?,
         coordinator: any ConversationSendCoordinatorProviding
     ) async -> SentMessageReceipt? {
+        if refusal == .recipientDevicesUnreachable, let peerUserId { peerDeviceReach?.confirmUnreachable(peerUserId) }
         guard refusal == .recipientWithoutEncryptedDevice else { return nil }
         if let peerUserId { peerDeviceReach?.confirmWithoutDevice(peerUserId) }
         guard let readableRedirect,
@@ -277,6 +282,7 @@ struct EndToEndSendSealer {
     static func classify(_ error: any Error) -> EndToEndDelivery {
         switch error {
         case E2EESealError.recipientHasNoDevice: return .refused(.recipientWithoutEncryptedDevice)
+        case E2EESealError.recipientDevicesUnreachable: return .refused(.recipientDevicesUnreachable)
         case E2EESealError.peerIsSelf: return .refused(.recipientUnsealable)
         case E2EEEnrollmentError.deviceLimitReached: return .refused(.deviceLimitReached)
         case is URLError: return .transportFailed(error)
@@ -593,6 +599,9 @@ nonisolated extension EndToEndSendRefusal {
         case .recipientWithoutEncryptedDevice:
             String(localized: "conversation.send.e2ee.recipientWithoutEncryptedDevice",
                    defaultValue: "Votre correspondant doit mettre Meeshy à jour : message non parti.", bundle: .main)
+        case .recipientDevicesUnreachable:
+            String(localized: "conversation.send.e2ee.recipientDevicesUnreachable",
+                   defaultValue: "Ses appareils chiffrés sont injoignables : message non parti.", bundle: .main)
         case .regimeChanged:
             String(localized: "conversation.send.e2ee.regimeChanged",
                    defaultValue: "Le chiffrement a changé : message non parti. Touchez pour le renvoyer.", bundle: .main)

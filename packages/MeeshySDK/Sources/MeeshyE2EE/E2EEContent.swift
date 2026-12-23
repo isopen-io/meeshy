@@ -21,6 +21,9 @@ import MeeshySDK
 /// tolérante, écrite seulement si elle tient son contrat et accompagnée de son `text` de repli. Vecteurs
 /// `live-location-card.vectors.json`.
 ///
+/// La cible d'une réponse à une story ou à une humeur (#26120) voyage DEDANS : `storyReplyTo`. Lue tolérante : un
+/// client antérieur l'ignore, et une valeur d'un autre type tombe sans emporter le `text`.
+///
 /// Les pièces jointes (#10789) et le lieu fixe (#12526) aussi : `attachments`, `location`. Le contenu reste en
 /// VERSION 1, parce qu'un appareil déjà publié acquitte puis perd une version qu'il ne lit pas (#13048). Le `text`
 /// ÉCRIT est alors un repli qui dit à un lecteur antérieur ce qu'il ne montre pas (`fallbackText`), et le texte de
@@ -56,6 +59,8 @@ public struct E2EEContent: Codable, Equatable, Sendable {
     public let stickerRevision: String?
     /// La carte d'un partage de position en direct, scellée ; jamais une coordonnée.
     public let liveLocation: E2EELiveLocationCard?
+    /// La story ou l'humeur à laquelle ce message répond (vecteur `story-reply`).
+    public let storyReplyTo: String?
     /// Les pièces jointes chiffrées sur l'appareil (#10789) : leur pointeur,
     /// clé et condensat compris. Absent d'un contenu sans pièce.
     public let attachments: [E2EEAttachmentPointer]?
@@ -74,6 +79,7 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         sticker: StickerReference? = nil,
         stickerRevision: String? = nil,
         liveLocation: E2EELiveLocationCard? = nil,
+        storyReplyTo: String? = nil,
         attachments: [E2EEAttachmentPointer]? = nil,
         location: E2EESealedPlace? = nil,
         fallbackText: String? = nil
@@ -94,6 +100,7 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         self.sticker = sealed.sticker
         self.stickerRevision = sealed.revision
         self.liveLocation = liveLocation
+        self.storyReplyTo = storyReplyTo
     }
 
     private init(copying content: E2EEContent, authorUserId: String, authorDeviceId: UInt32) {
@@ -109,6 +116,7 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         self.sticker = content.sticker
         self.stickerRevision = content.stickerRevision
         self.liveLocation = content.liveLocation
+        self.storyReplyTo = content.storyReplyTo
         self.attachments = content.attachments
         self.location = content.location
         self.fallbackText = content.fallbackText
@@ -210,7 +218,7 @@ public struct E2EEContent: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case v, text, language, replyTo, conversationId, clientMessageId, sentAt, authorUserId, authorDeviceId
-        case sticker, stickerRevision, liveLocation, attachments, location, caption
+        case sticker, stickerRevision, liveLocation, storyReplyTo, attachments, location, caption
     }
 
     public init(from decoder: any Decoder) throws {
@@ -233,6 +241,7 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         let sentAt = try fields.decode(Int64.self, forKey: .sentAt)
         let card = try? fields.decodeIfPresent(E2EELiveLocationCard.self, forKey: .liveLocation)
         self.liveLocation = card.flatMap { $0.fits(sentAt: sentAt) ? $0 : nil }
+        self.storyReplyTo = try? fields.decodeIfPresent(String.self, forKey: .storyReplyTo)
         let pointers = (try? fields.decodeIfPresent([E2EEAttachmentPointer].self, forKey: .attachments)) ?? []
         let place = try? fields.decodeIfPresent(E2EESealedPlace.self, forKey: .location)
         let sealedPlace = place.flatMap { $0.fits ? $0 : nil }
@@ -262,6 +271,7 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         try fields.encodeIfPresent(sticker, forKey: .sticker)
         try fields.encodeIfPresent(stickerRevision, forKey: .stickerRevision)
         try fields.encodeIfPresent(liveLocation, forKey: .liveLocation)
+        try fields.encodeIfPresent(storyReplyTo, forKey: .storyReplyTo)
         try fields.encodeIfPresent(attachments, forKey: .attachments)
         try fields.encodeIfPresent(location, forKey: .location)
     }

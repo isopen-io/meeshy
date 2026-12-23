@@ -101,3 +101,27 @@ describe('MessageTranslationService — un message écrit dans une conversation 
     );
   });
 });
+
+describe('MessageTranslationService — la conversation passe au bout en bout (#26064)', () => {
+  beforeEach(() => { mockZmqClient.sendTranslationRequest.mockReset(); });
+
+  it.each([
+    ['avant l’écriture', { findFirst: 'e2ee', findUnique: 'e2ee' }, 0],
+    ['pendant l’écriture', { findFirst: null, findUnique: 'e2ee' }, 1],
+  ])('%s : rien ne reste en clair, rien ne part au traducteur', async (_when, modes, creations) => {
+    const prisma: any = makePrisma(null);
+    prisma.conversation.findFirst.mockResolvedValue({ id: CONVERSATION_ID, encryptionMode: modes.findFirst });
+    prisma.conversation.findUnique.mockResolvedValue({ deletedAt: null, encryptionMode: modes.findUnique });
+    prisma.message.delete = jest.fn().mockResolvedValue({});
+    const service = new MessageTranslationService(prisma as never);
+    await service.initialize();
+
+    await expect(service.handleNewMessage(newMessage('bonjour à tous'))).rejects.toMatchObject({ code: 'E2EE_PLAINTEXT_REFUSED' });
+    await settle();
+
+    expect(prisma.message.create).toHaveBeenCalledTimes(creations);
+    expect(prisma.message.delete).toHaveBeenCalledTimes(creations);
+    expect(prisma.conversation.update).not.toHaveBeenCalled();
+    expect(mockZmqClient.sendTranslationRequest).not.toHaveBeenCalled();
+  });
+});

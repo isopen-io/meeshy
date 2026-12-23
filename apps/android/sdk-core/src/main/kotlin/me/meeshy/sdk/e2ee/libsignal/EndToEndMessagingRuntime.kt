@@ -36,6 +36,7 @@ import me.meeshy.core.e2ee.signal.E2eeSignalInbox
 import me.meeshy.core.e2ee.store.E2eeEnrollmentRecords
 import me.meeshy.core.e2ee.store.E2eeIdentityChange
 import me.meeshy.core.e2ee.store.E2eeIdentityChanges
+import me.meeshy.core.e2ee.store.E2eeKnownPeers
 import me.meeshy.core.e2ee.store.E2eeLocalDevice
 import me.meeshy.core.e2ee.store.E2eePlaintextEntry
 import me.meeshy.core.e2ee.store.E2eePlaintextVault
@@ -71,6 +72,7 @@ import timber.log.Timber
 public class EndToEndMessagingRuntime @Inject internal constructor(
     @ApplicationContext private val context: Context,
     private val directory: RetrofitE2eeDirectoryClient,
+    private val knownPeers: E2eeKnownPeers,
     private val pieces: EndToEndPieceStore,
 ) : EndToEndSignaling, EndToEndDeletionJournal {
     private class Ready(
@@ -114,9 +116,9 @@ public class EndToEndMessagingRuntime @Inject internal constructor(
     private suspend fun ready(userId: String): Ready = preparation.withLock {
         ready?.takeIf { isSameAccount(it.device.userId, userId) }?.let { return@withLock it }
         withContext(Dispatchers.IO) {
-            val registrar = E2eeDeviceRegistrar(vault, directory, E2eePlatform.ANDROID, label = DEVICE_LABEL)
+            val registrar = E2eeDeviceRegistrar(vault, directory, knownPeers, E2eePlatform.ANDROID, label = DEVICE_LABEL)
             val enrolled = registrar.ensureEnrolled(userId)
-            val cipher = E2eeSessionCipher(enrolled.device.address, enrolled.identity, vault)
+            val cipher = E2eeSessionCipher(enrolled.device.address, enrolled.identity, vault, knownPeers)
             Ready(
                 enrolled.device,
                 E2eeMessageSealer(enrolled.device, cipher, directory, vault) {

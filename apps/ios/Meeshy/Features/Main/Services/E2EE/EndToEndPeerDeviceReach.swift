@@ -19,8 +19,9 @@ nonisolated struct EndToEndDirectoryDeviceCounter: EndToEndPeerDeviceCounting {
 
 /// Ce que cet appareil SAIT des pairs sans appareil chiffré (#20074) : appris
 /// à l'ouverture d'un fil chiffré par la liste de leurs appareils, confirmé par
-/// le refus `recipientHasNoDevice` d'un envoi, oublié dès que la liste en
-/// montre un. Une lecture qui échoue ne change rien : on ne dit que ce qu'on
+/// le refus d'un envoi, oublié dès que la liste en montre un — sauf un pair
+/// REFUSÉ au scellement alors qu'il a déjà chiffré, oublié au premier envoi
+/// scellé réussi (#20181). Une lecture qui échoue ne change rien : on ne dit que ce qu'on
 /// sait, jamais un bandeau sur une supposition.
 ///
 /// Partagé par l'application (`shared`) : le fil rouvert le sait sans attendre
@@ -29,10 +30,21 @@ final class EndToEndPeerDeviceReach: ObservableObject {
     static let shared = EndToEndPeerDeviceReach()
 
     @Published private(set) var withoutEncryptedDevice: Set<String> = []
+    /// Les pairs dont un envoi a été refusé au scellement (#20181) : une liste
+    /// qui montre un appareil sans que rien ne s'ouvre ne les efface pas.
+    private var refused: Set<String> = []
     private let counter: any EndToEndPeerDeviceCounting
+    private let knownPeers: any E2EEKnownPeersProviding
+    private let account: @MainActor () -> String?
 
-    init(counter: any EndToEndPeerDeviceCounting = EndToEndDirectoryDeviceCounter()) {
+    init(
+        counter: any EndToEndPeerDeviceCounting = EndToEndDirectoryDeviceCounter(),
+        knownPeers: any E2EEKnownPeersProviding = E2EEKnownPeersDefaults.shared,
+        account: @escaping @MainActor () -> String? = { AuthManager.shared.currentUser?.id }
+    ) {
         self.counter = counter
+        self.knownPeers = knownPeers
+        self.account = account
     }
 
     nonisolated deinit {}
@@ -42,16 +54,32 @@ final class EndToEndPeerDeviceReach: ObservableObject {
     }
 
     /// Relit la liste des appareils du pair ; une erreur laisse l'état tel quel.
+    /// Un appareil listé rend le pair CONNU chiffré, durablement (#20181).
     func refresh(_ userId: String) async {
         guard !userId.isEmpty, let count = try? await counter.encryptedDeviceCount(of: userId) else { return }
-        guard count == 0 else { return forget(userId) }
-        confirmWithoutDevice(userId)
+        guard count > 0 else { return confirmWithoutDevice(userId) }
+        if let account = account() { knownPeers.remember(userId, for: account) }
+        if !refused.contains(userId) { forget(userId) }
     }
 
     /// L'envoi chiffré l'a constaté : le pair n'a aucun appareil chiffré.
     func confirmWithoutDevice(_ userId: String) {
         guard !userId.isEmpty, !withoutEncryptedDevice.contains(userId) else { return }
         withoutEncryptedDevice.insert(userId)
+    }
+
+    /// Le scellement n'a rien pu ouvrir pour un pair qui a déjà chiffré
+    /// (#20181) : le bandeau et son geste tiennent jusqu'à un envoi scellé réussi.
+    func confirmUnreachable(_ userId: String) {
+        guard !userId.isEmpty else { return }
+        refused.insert(userId)
+        confirmWithoutDevice(userId)
+    }
+
+    /// Un envoi scellé pour ce pair est parti : il a un appareil qui chiffre.
+    func confirmReachable(_ userId: String) {
+        refused.remove(userId)
+        forget(userId)
     }
 
     private func forget(_ userId: String) {

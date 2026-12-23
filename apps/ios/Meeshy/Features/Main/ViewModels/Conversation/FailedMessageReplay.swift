@@ -7,7 +7,8 @@ import MeeshySDK
 /// réponse ou transfert — et son lieu. Un message scellé se rejoue depuis le
 /// clair du COFFRE (`sealed`), jamais depuis la ligne affichée : un sticker
 /// scellé (#23431) y garde sa référence et l'empreinte de son manifeste, et
-/// repart scellé, jamais en texte annoté.
+/// repart scellé, jamais en texte annoté ; la story à laquelle il répond (#26120)
+/// se relit de même, dans le chiffré.
 enum FailedMessageReplay {
 
     /// Un renvoi de PIÈCES scellées : la légende du coffre, les pointeurs du
@@ -38,7 +39,7 @@ enum FailedMessageReplay {
             content: sealed.map { $0.text ?? "" } ?? failed.content,
             relation: .legacy(
                 replyToId: failed.replyToId,
-                storyReplyToId: nil,
+                storyReplyToId: sealed?.storyReplyTo,
                 storyReference: nil,
                 forwardedFromId: failed.forwardedFromId,
                 forwardedFromConversationId: failed.forwardedFromConversationId,

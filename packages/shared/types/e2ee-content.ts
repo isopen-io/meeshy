@@ -118,6 +118,11 @@ type SealedStickerFields = {
   readonly stickerRevision?: string;
 };
 
+type SealedStoryTargetFields = {
+  /** La story ou l'humeur à laquelle ce message répond (#26120), hors schéma comme le sticker : un lecteur antérieur l'ignore. */
+  readonly storyReplyTo?: string;
+};
+
 /**
  * Ce que l'auteur a ÉCRIT, quand le contenu porte des pièces jointes (#10789) ou
  * un lieu (#12526) : `text` y est le repli d'un lecteur antérieur, qui doit dire
@@ -134,9 +139,13 @@ type SealedCaptionField = { readonly caption?: string };
 export type E2EEContentV1 = Readonly<z.infer<typeof e2eeContentV1Schema>> &
   SealedStickerFields &
   SealedLiveLocationFields &
+  SealedStoryTargetFields &
   SealedAttachmentFields &
   SealedPlaceFields &
   SealedCaptionField;
+
+/** La lecture tolérante de la story citée : une valeur d'un autre type tombe, le texte reste. */
+const sealedStoryTargetOf = (storyReplyTo: unknown): SealedStoryTargetFields => (typeof storyReplyTo === 'string' ? { storyReplyTo } : {});
 
 const isSealableSticker = (ref: ReturnType<typeof readStickerRef>): ref is E2EESealedSticker =>
   ref !== null && (E2EE_SEALABLE_STICKER_KINDS as readonly string[]).includes(ref.kind);
@@ -410,6 +419,7 @@ const readContent = (parsed: Parsed): E2EEContentReading => {
       ...result.data,
       ...sealedStickerOf(object.record.sticker, object.record.stickerRevision),
       ...sealedLiveLocationOf(object.record.liveLocation, result.data.sentAt),
+      ...sealedStoryTargetOf(object.record.storyReplyTo),
       ...sealedExtrasOf(object.record),
     },
   };
@@ -608,11 +618,13 @@ export function encodeE2EEContent(content: E2EEContentV1): string {
   if (live.liveLocation !== undefined && (fields.text ?? '').trim() === '') {
     throw new TypeError('e2ee content: a live location card carries its fallback text for older readers');
   }
+  const story = sealedStoryTargetOf(content.storyReplyTo);
+  if (content.storyReplyTo !== undefined && story.storyReplyTo === undefined) throw new TypeError('e2ee content: story target outside the sealed contract');
   const extras = writableExtras(content);
   if ((extras.attachments !== undefined || extras.location !== undefined) && (fields.text ?? '').trim() === '') {
     throw new TypeError('e2ee content: attachments and places carry a fallback text for older readers');
   }
-  return canonicalJson({ ...fields, ...sticker, ...live, ...extras });
+  return canonicalJson({ ...fields, ...sticker, ...live, ...story, ...extras });
 }
 
 /** Le JSON canonique d'un signal (`E2EESignal.encoded`). Lève sur un signal hors contrat. */

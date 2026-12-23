@@ -28,6 +28,11 @@ public enum EndToEndSendRefusal: String, Error, Equatable, Sendable, CaseIterabl
     /// Le correspondant n'a aucun appareil qui chiffre (#3707) : sa version de
     /// Meeshy ne parle pas libsignal. Rien ne part, rien ne part en clair.
     case recipientWithoutEncryptedDevice
+    /// Le correspondant a, ou a eu, un appareil chiffré, et aucun ne se joint
+    /// (#20181) : un serveur qui cache ses appareils n'obtient jamais le clair.
+    /// Aucune redirection automatique : seul le geste « Écrire sans
+    /// chiffrement » de l'utilisateur ouvre le tête-à-tête lisible.
+    case recipientDevicesUnreachable
     /// Le régime de la conversation a changé depuis la rédaction
     /// (`E2EE_REGIME_CHANGED`, #12522) : le fil relit le régime, et le geste
     /// de l'utilisateur renvoie scellé sous l'époque relue — jamais en clair,

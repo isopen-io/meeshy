@@ -45,6 +45,9 @@ extension OutgoingMessage {
     /// opaque, son pointeur voyageant dans les enveloppes (#10789). Les
     /// métadonnées que le serveur applique sans lire le contenu (réponse à,
     /// éphémère, vue unique, flou, effets, Bring porté) restent sur le fil.
+    /// La story citée y reste aussi, À CÔTÉ de sa forme scellée
+    /// (`E2EEContent.storyReplyTo`, #26120) : les lecteurs déjà livrés ne
+    /// connaissent que ce champ. Elle le quittera quand tous liront l'autre.
     public func libsignalWireRequest(
         context: SendAttemptContext,
         wireEffectFlags: UInt32?,

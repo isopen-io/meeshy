@@ -218,7 +218,8 @@ final class E2EEMessageExchangeTests: XCTestCase {
         _ = try await send(aliceIPhone.content("plus tard"), from: aliceIPhone, to: bob, on: server)
         let lockless = E2EESessionCipher(
             local: bobIPhone.device.address, store: MeeshySignalProtocolStore(identity: bobIPhone.enrolled.identity),
-            vault: bobIPhone.vault, lock: E2EEProcessLock(path: "/nonexistent-\(UUID().uuidString)/e2ee.lock")
+            vault: bobIPhone.vault, lock: E2EEProcessLock(path: "/nonexistent-\(UUID().uuidString)/e2ee.lock"),
+            knownPeers: bobIPhone.knownPeers
         )
         let suspended = E2EEEnvelopeOpener(
             local: bobIPhone.device, cipher: lockless, plaintexts: bobIPhone.plaintexts,

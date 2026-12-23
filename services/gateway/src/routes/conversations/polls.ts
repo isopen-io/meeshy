@@ -19,6 +19,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { ErrorCode } from '@meeshy/shared/types';
+import { ErrorMessages } from '@meeshy/shared/types/errors';
 import {
   pollCreateRequestSchema,
   pollResultsForViewer,
@@ -29,7 +30,9 @@ import {
 } from '@meeshy/shared/types/poll';
 import type { UnifiedAuthContext, UnifiedAuthRequest } from '../../middleware/auth';
 import type { MessagingService } from '../../services/messaging/MessagingService';
-import { isEndToEndMode } from '../../services/messaging/e2eePlaintextAdmission';
+import { isE2eePlaintextRefusal, isEndToEndMode } from '../../services/messaging/e2eePlaintextAdmission';
+import { eraseWrittenMessage, refusalAfterWrite, type SettlementPrisma } from '../../services/messaging/writtenRegimeSettlement';
+import { isRetryableMessageWrite } from '../../services/messaging/retryableWrite';
 import { GLOBAL_ADULTS_ONLY_CODE } from '../../services/messaging/conversationWriteAdmission';
 import {
   castPollVote,
@@ -256,6 +259,10 @@ export function registerPollRoutes(
       );
     } catch (error) {
       if (error instanceof PollClosesAtPastError) return sendClosesAtPast(reply);
+      if (isE2eePlaintextRefusal(error)) return sendE2eeRefusal(reply);
+      if (isRetryableMessageWrite(error)) {
+        return sendMessageRefusal(reply, { error: ErrorMessages[ErrorCode.MESSAGE_SEND_RETRYABLE].fr, code: ErrorCode.MESSAGE_SEND_RETRYABLE });
+      }
       logger.error('Error creating poll', error);
       return sendInternalError(reply, 'Erreur interne lors de la création du sondage');
     }
@@ -282,13 +289,23 @@ export function registerPollRoutes(
   ): Promise<{ readonly poll: PollRecord; readonly won: boolean }> {
     try {
       const poll = await createPoll(pollDeps, { conversationId: admitted.conversationId, messageId, creatorParticipantId: admitted.participantId, request });
+      // #26064 — la question et les options s'écrivent APRÈS le message : si la conversation est passée au bout en
+      // bout entre-temps, elles partent, et le message avec elles.
+      const refusal = await refusalAfterWrite(prisma, admitted.conversationId);
+      if (refusal !== null) {
+        await prisma.poll.deleteMany({ where: { messageId } });
+        throw refusal;
+      }
       return { poll, won: true };
     } catch (error) {
       if (isUniqueConflict(error)) {
         const winner = await loadPoll(pollDeps.prisma, { conversationId: admitted.conversationId, messageId });
         if (winner) return { poll: winner, won: false };
       }
-      if (!isDuplicate) {
+      // La question est du CLAIR, et une panne rejouable doit rendre sa clé d'idempotence : la ligne entière s'efface.
+      if (!isDuplicate && (isE2eePlaintextRefusal(error) || isRetryableMessageWrite(error))) {
+        await eraseWrittenMessage(prisma as unknown as SettlementPrisma, { conversationId: admitted.conversationId, messageId }, 'kept');
+      } else if (!isDuplicate) {
         await prisma.message.update({ where: { id: messageId }, data: { deletedAt: new Date() } }).catch((withdrawError: unknown) => {
           logger.error('poll message withdrawal failed', withdrawError);
         });

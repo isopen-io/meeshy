@@ -39,7 +39,7 @@ extension CallView {
 
     /// G3.2 — l'option Enregistrer, candidate du `ViewThatFits` de la pilule.
     var recordingPanelRows: some View {
-        CallRecordingPanel(onBack: backToMenu, onClose: closePanel) { kind in
+        CallRecordingPanel(isRefused: callManager.recording.isRegimeRefused, verifyRegime: callManager.recording.verifyRegime, onBack: backToMenu, onClose: closePanel) { kind in
             HapticFeedback.light()
             _ = callManager.recording.request(kind: kind)
             closePanel()

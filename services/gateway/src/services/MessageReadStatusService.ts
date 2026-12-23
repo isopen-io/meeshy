@@ -68,7 +68,7 @@ import {
   parsePlaybackTrace,
   traceCoverage,
 } from '../utils/playback-trace';
-import { languageBreakdown } from '../utils/viewed-languages';
+import { ACCOUNTABLE_REGIME_SELECT, languageBreakdown, languagesAdmittedIn } from '../utils/viewed-languages';
 import { coveredDurationMs } from '../utils/playback-segments';
 import { guardedInterval } from '../utils/guarded-timer';
 
@@ -2007,10 +2007,11 @@ export class MessageReadStatusService {
       // orphelin (`messageId` nul) n'a pas d'historique à ouvrir : refusé.
       const attachment = await this.prisma.messageAttachment.findUnique({
         where: { id: attachmentId },
-        select: { message: { select: { createdAt: true } } },
+        select: { message: { select: { createdAt: true, ...ACCOUNTABLE_REGIME_SELECT } } },
       });
 
       if (!attachment?.message) throw new Error("Attachment not found");
+      const servesLanguage = languagesAdmittedIn(attachment.message);
       if (historyFloor && attachment.message.createdAt < historyFloor) {
         throw new Error("Attachment not found");
       }
@@ -2112,7 +2113,7 @@ export class MessageReadStatusService {
             coveredListenMs: coveredDurationMs(listenCoverage),
             coveredWatchMs: coveredDurationMs(watchCoverage),
             viewCount: s.viewCount ?? 0,
-            viewedLanguages: s.viewedLanguages ?? [],
+            viewedLanguages: servesLanguage ? s.viewedLanguages ?? [] : [],
           };
         })
         .filter((s): s is NonNullable<typeof s> => s !== null);

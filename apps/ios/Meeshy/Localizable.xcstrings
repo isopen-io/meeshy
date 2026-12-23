@@ -47699,6 +47699,53 @@
         }
       }
     },
+    "conversation.send.e2ee.recipientDevicesUnreachable": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يتعذّر الوصول إلى أجهزته المشفّرة: الرسالة لم تُرسل."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verschlüsselte Geräte nicht erreichbar: Nachricht nicht gesendet."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Their encrypted devices can’t be reached: message not sent."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede acceder a sus dispositivos cifrados: mensaje no enviado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ses appareils chiffrés sont injoignables : message non parti."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I suoi dispositivi crittografati sono irraggiungibili: messaggio non inviato."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os aparelhos criptografados dessa pessoa estão inacessíveis: mensagem não enviada."
+          }
+        }
+      }
+    },
     "conversation.send.e2ee.recipientWithoutEncryptedDevice": {
       "extractionState": "manual",
       "localizations": {
@@ -260875,6 +260922,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "Recusar"
+          }
+        }
+      }
+    },
+    "call.recording.refused.e2ee": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا تسجيل: التشفير من طرف إلى طرف مفعّل أو تعذّر التحقق منه"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Aufnahme: Ende-zu-Ende-Verschlüsselung aktiv oder nicht geprüft"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No recording: end-to-end encryption is on or could not be verified"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin grabación: cifrado de extremo a extremo activo o sin verificar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pas d’enregistrement : chiffrement de bout en bout actif ou non vérifié"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessuna registrazione: crittografia end-to-end attiva o non verificata"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sem gravação: criptografia de ponta a ponta ativa ou não verificada"
           }
         }
       }

@@ -1,9 +1,11 @@
 import * as callsEndpoints from '@meeshy/shared/api/endpoints/calls';
 import type { CallRecordingKind, CallRecordingLinkResult as LinkedRecording } from '@meeshy/shared/types/call-recording';
 
+import { appQueryClient } from '@/lib/api/query-client';
 import { uploadAttachments } from '@/lib/api/attachments';
 import { apiDeps } from '@/lib/api/deps';
 import { speechRecorderOptionsOf } from '@/lib/media/recording-codec';
+import { quickReplyAllowed } from '@/lib/send/served-regime';
 
 import type { CallRecorderHandle, CallRecorderStart, CallRecorderTarget, CallRecordingOutcome } from './call-recording';
 import { createBrowserCompositor } from './call-recording-compositor';
@@ -58,6 +60,8 @@ export type CallRecorderDeps = {
   readonly createCapture: (stream: MediaStream, kind: CallRecordingKind) => AudioCapture;
   readonly upload: (file: File, durationMs: number) => Promise<string | null>;
   readonly link: (target: CallRecorderTarget, attachmentId: string) => Promise<CallRecordingLinkResult>;
+  /** #12963 — relu AVANT le dépôt : une conversation passée au bout en bout pendant l'appel ne reçoit aucun fichier. */
+  readonly serverMayRecord: (conversationId: string) => boolean;
   readonly now: () => number;
   readonly wait: (ms: number) => Promise<void>;
 };
@@ -100,6 +104,7 @@ export function createCallRecorder(deps: CallRecorderDeps): CallRecorderStart {
   return (target) => {
     const mixer = deps.createMixer();
     const plugged = new Set<string>();
+    let conversationId = deps.calls.getState().call?.conversationId ?? '';
     const plug = (): void => {
       for (const [key, stream] of streamsOf(deps.calls.getState().call)) {
         if (plugged.has(key)) continue;
@@ -109,6 +114,7 @@ export function createCallRecorder(deps: CallRecorderDeps): CallRecorderStart {
     };
     const compositor = target.kind === 'video' ? deps.createCompositor() : null;
     const follow = (): void => {
+      conversationId = deps.calls.getState().call?.conversationId ?? conversationId;
       plug();
       compositor?.setTiles(recordingTilesOf(deps.calls.getState().call));
     };
@@ -133,6 +139,7 @@ export function createCallRecorder(deps: CallRecorderDeps): CallRecorderStart {
         compositor?.close();
       });
       if (blob.size === 0) return 'empty';
+      if (!deps.serverMayRecord(conversationId)) return 'save-failed';
       const file = new File([blob], `appel-${target.callId}.${extensionOf(blob.type)}`, { type: blob.type });
       const attachmentId = await deps.upload(file, Math.max(0, deps.now() - startedAt));
       return attachmentId === null ? 'save-failed' : attach(attachmentId, 1);
@@ -203,6 +210,7 @@ export const startBrowserCallRecorder: CallRecorderStart = createCallRecorder({
   createCapture: createBrowserCapture,
   upload: uploadRecording,
   link: linkRecording,
+  serverMayRecord: (conversationId) => quickReplyAllowed(conversationId, appQueryClient),
   now: () => Date.now(),
   wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 });

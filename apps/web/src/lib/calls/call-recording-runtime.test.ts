@@ -45,7 +45,7 @@ const activeCall = (overrides: Partial<ActiveCall> = {}): ActiveCall => ({
   ...overrides,
 });
 
-function harness(options: { readonly blob?: Blob; readonly uploaded?: string | null; readonly links?: readonly CallRecordingLinkResult[] } = {}) {
+function harness(options: { readonly blob?: Blob; readonly uploaded?: string | null; readonly links?: readonly CallRecordingLinkResult[]; readonly sealed?: () => boolean } = {}) {
   const calls = createCallStore();
   calls.setState({ call: activeCall() });
   const mixed: string[] = [];
@@ -87,6 +87,7 @@ function harness(options: { readonly blob?: Blob; readonly uploaded?: string | n
       links.push({ ...target, attachmentId });
       return answers.shift() ?? 'failed';
     },
+    serverMayRecord: (conversationId) => conversationId === 'c-1' && options.sealed?.() !== true,
     now: () => clock.now,
     wait: async () => undefined,
   });
@@ -235,5 +236,18 @@ describe('la vidéo — les tuiles visibles, composées, avec le mélange des vo
     const three = compositeRects(3, 1280, 720);
     expect(three.every((rect) => rect.x + rect.width <= 1280 && rect.y + rect.height <= 720)).toBe(true);
     expect(compositeRects(0, 1280, 720)).toEqual([]);
+  });
+});
+
+describe('conversation passée au bout en bout pendant l’enregistrement (#12963)', () => {
+  test('le fichier ne quitte pas l’appareil, même une fois l’appel fini', async () => {
+    let sealed = false;
+    const h = harness({ sealed: () => sealed });
+    const handle = h.start({ callId: 'call-1', recordingId: 'rec-1', kind: 'audio' });
+    sealed = true;
+    h.calls.setState({ call: null });
+    expect(await handle.stop()).toBe('save-failed');
+    expect(h.uploads).toEqual([]);
+    expect(h.links).toEqual([]);
   });
 });

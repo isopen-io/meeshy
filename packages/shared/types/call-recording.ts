@@ -11,14 +11,19 @@ export const CALL_RECORDING_STOP_REASONS = [
 
 export type CallRecordingStopReason = typeof CALL_RECORDING_STOP_REASONS[number];
 
+/**
+ * La conversation de l'appel est chiffrée de bout en bout, ou son régime ne se
+ * lit pas : aucun enregistrement n'atteint la passerelle (#12963). Un client
+ * publié qui ne connaît pas ce code dit « Enregistrement impossible ».
+ */
+export const E2EE_RECORDING_REFUSED = 'E2EE_RECORDING_REFUSED';
+
 export const CALL_RECORDING_ERROR_CODES = [
   'NOT_AUTHENTICATED',
   'NOT_A_PARTICIPANT',
   'CALL_NOT_ACTIVE',
   'NO_PEER_TO_CONSENT',
   'RECORDING_ALREADY_PENDING',
-  /** Conversation chiffrée de bout en bout : l'enregistrement monterait en clair (#10789). */
-  'RECORDING_END_TO_END',
   'RECORDING_NOT_FOUND',
   'RECORDING_NOT_PENDING',
   'RECORDING_EXPIRED',
@@ -26,6 +31,7 @@ export const CALL_RECORDING_ERROR_CODES = [
   'VALIDATION_ERROR',
   'RATE_LIMITED',
   'INTERNAL_ERROR',
+  E2EE_RECORDING_REFUSED,
 ] as const;
 
 export type CallRecordingErrorCode = typeof CALL_RECORDING_ERROR_CODES[number];

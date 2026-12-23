@@ -66,6 +66,7 @@ const es = {
   'callControls.error.gone': '{name} ya no está en la llamada',
   'callControls.record.title': 'Grabar la llamada',
   'callControls.record.consent': 'Todos deben aceptar. La grabación se detiene si alguien se une.',
+  'callControls.record.sealed': 'Sin grabación: cifrado de extremo a extremo activo o sin verificar',
   'callControls.record.audio': 'Audio',
   'callControls.record.video': 'Vídeo',
   'callControls.capture': 'Captura',

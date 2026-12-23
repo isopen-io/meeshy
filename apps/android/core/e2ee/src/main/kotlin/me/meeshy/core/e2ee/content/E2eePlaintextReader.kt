@@ -164,6 +164,7 @@ public object E2eePlaintextReader {
                     location = location,
                     replyTo = reader.optionalString("replyTo"),
                     sentAt = reader.int64("sentAt"),
+                    storyReplyTo = reader.tolerantString("storyReplyTo"),
                     text = reader.optionalString("text"),
                     version = CONTENT_VERSION.toInt(),
                 ),
@@ -222,6 +223,9 @@ internal class Fields(private val fields: Map<String, JsonElement>) {
     private fun primitive(key: String): JsonPrimitive? = fields[key]?.let { it as? JsonPrimitive ?: throw InvalidField() }
 
     fun optionalString(key: String): String? = primitive(key)?.let { if (it.isString) it.content else throw InvalidField() }
+
+    /** Une clé additive (#26120) : une valeur d'un autre type tombe, elle ne rend jamais le contenu illisible. */
+    fun tolerantString(key: String): String? = (fields[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
     fun string(key: String): String = optionalString(key) ?: throw InvalidField()
 

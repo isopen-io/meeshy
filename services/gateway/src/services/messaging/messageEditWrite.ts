@@ -4,6 +4,7 @@ import { editAttributionOf, type MessageEditAdmission } from './messageEditAdmis
 import { applyMessageEditEffects, type EditedMessageRecord } from './messageEditEffects';
 import { gatewayEditCrypto, prepareEditedText, type AtRestEditCrypto, type EditedRowRegime } from './atRestEdit';
 import type { AtRestReadableRow } from './serverAtRest';
+import { assertEditStoodOutsideEndToEnd, type RowBeforeEdit } from './writtenRegimeSettlement';
 
 export type GuardedMessageEdit = {
   readonly prisma: PrismaClient;
@@ -11,7 +12,7 @@ export type GuardedMessageEdit = {
   /** Le texte modifié, en CLAIR : il ne se range dans `content` que hors repos (`prepareEditedText`). */
   readonly content: string;
   /** La ligne LUE avant l'écriture : son régime décide si le texte se scelle, son chiffré rend le texte d'avant. */
-  readonly row: EditedRowRegime & AtRestReadableRow & { readonly conversationId: string };
+  readonly row: EditedRowRegime & AtRestReadableRow & Omit<RowBeforeEdit, 'content'> & { readonly conversationId: string };
   /** Le coffre ; celui de la passerelle par défaut, construit au premier besoin. */
   readonly crypto?: AtRestEditCrypto;
   readonly admission: MessageEditAdmission;
@@ -69,6 +70,10 @@ export async function writeGuardedMessageEdit(edit: GuardedMessageEdit): Promise
     },
   });
   if (result.count === 0) return { written: false, editedAt, editedBy };
+  // #26064 — lève `E2eePlaintextRefusedError` si la conversation est passée au bout en bout pendant l'écriture.
+  await assertEditStoodOutsideEndToEnd(edit.prisma, {
+    messageId: edit.messageId, conversationId: edit.row.conversationId, editedAt, before: { ...edit.row, content: edit.row.content ?? '' },
+  });
   await applyMessageEditEffects(edit.prisma, { ...edit.previous, previousContent: prepared.previousContent, content: edit.content, editedAt });
   return { written: true, editedAt, editedBy };
 }

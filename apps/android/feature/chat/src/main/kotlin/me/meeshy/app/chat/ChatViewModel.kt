@@ -582,8 +582,7 @@ class ChatViewModel @Inject constructor(
     private fun readDeclaration(unread: Int, arrived: ApiMessage?) = ReadReceiptComposition.declaration(
         window = latestMessages.value.map { it.message },
         ownUserId = sessionRepository.currentUser.value?.id,
-        unreadCount = unread,
-        arrived = arrived,
+        unreadCount = unread, arrived = arrived, endToEnd = _state.value.isEndToEnd,
         prism = sessionRepository.currentUser.value?.let { ReaderPrism.resolve(it, java.util.Locale.getDefault()) }.orEmpty(),
         overrides = translation.activeLanguageOverride.value,
         showingOriginal = translation.showingOriginal.value,

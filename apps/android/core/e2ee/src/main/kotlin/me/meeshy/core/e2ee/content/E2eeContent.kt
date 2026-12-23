@@ -37,6 +37,8 @@ public data class E2eeContent(
     val replyTo: String? = null,
     /** L'instant de composition, en millisecondes depuis 1970. */
     val sentAt: Long,
+    /** La story ou l'humeur à laquelle ce message répond (#26120), lue tolérante ; elle l'emporte sur celle que le serveur annonce. */
+    val storyReplyTo: String? = null,
     val text: String? = null,
     /** Requise à la lecture, comme chez iOS : un objet sans `v` n'est pas un contenu. */
     @SerialName("v") val version: Int,
