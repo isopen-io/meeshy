@@ -56,6 +56,17 @@ export async function kernelAttemptContextFrom(request: FastifyRequest): Promise
   }
 }
 
+/** Efface les parts d'un fichier du Kernel ; un fichier déjà absent ou refusé ne retient pas les autres. */
+export async function removeKernelFiles(store: MediaObjectStore, keys: readonly string[]): Promise<void> {
+  for (const key of keys) {
+    try {
+      await store.remove(key);
+    } catch (error) {
+      logger.warn('kernel blob not removed', { key, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+}
+
 export function processKernelEffects(fastify: FastifyInstance, store: MediaObjectStore): KernelSideEffects {
   const emailService = (fastify as unknown as { emailService?: EmailService }).emailService;
   const frontendUrl = process.env.FRONTEND_URL || 'https://meeshy.me';
@@ -118,14 +129,6 @@ export function processKernelEffects(fastify: FastifyInstance, store: MediaObjec
       broadcastToUser(fastify, userId, SERVER_EVENTS.KERNEL_STATE, { reason, epoch, at: new Date().toISOString(), ...(origin ? { origin } : {}) });
     },
 
-    async removeBlobs(keys) {
-      for (const key of keys) {
-        try {
-          await store.remove(key);
-        } catch (error) {
-          logger.warn('kernel blob not removed', { key, error: error instanceof Error ? error.message : String(error) });
-        }
-      }
-    },
+    removeBlobs: (keys) => removeKernelFiles(store, keys),
   };
 }
