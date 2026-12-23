@@ -29,7 +29,7 @@ public enum MediaCacheIdentity {
         let encodedKey = served.prefix { $0 != "?" && $0 != "#" }
         guard !encodedKey.isEmpty, let key = String(encodedKey).removingPercentEncoding,
               let path = key.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else { return address }
-        return address[..<route.lowerBound] + fileRoute + path + served.dropFirst(encodedKey.count)
+        return String(address[..<route.lowerBound]) + fileRoute + path + String(served.dropFirst(encodedKey.count))
     }
 
     /// Deux adresses désignent-elles le même fichier, une fois résolues ?
