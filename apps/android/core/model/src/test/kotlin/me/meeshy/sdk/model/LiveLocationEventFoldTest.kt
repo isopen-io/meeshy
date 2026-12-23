@@ -65,6 +65,23 @@ class LiveLocationEventFoldTest {
     }
 
     @Test
+    fun started_still_reads_the_two_hours_of_an_older_client() {
+        val event = LiveLocationStartedEvent(
+            conversationId = "c1",
+            userId = "u1",
+            username = "Ada",
+            durationMinutes = 120,
+            expiresAt = null,
+            startedAt = startIso,
+        )
+
+        val session = LiveLocationEventFold.started(LiveLocationSessions.EMPTY, event, now)
+            .sessionFor("u1")!!
+
+        assertThat(session.expiresAtMillis).isEqualTo(now + 120 * 60_000L)
+    }
+
+    @Test
     fun started_falls_back_to_now_when_started_at_is_absent() {
         val event = LiveLocationStartedEvent(
             conversationId = "c1",
