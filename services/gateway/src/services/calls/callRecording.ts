@@ -78,6 +78,12 @@ export type CallRoster = {
 export type CallRecordingDeps = {
   readonly repository: CallRecordingRepository;
   readonly roster: (callId: string) => Promise<CallRoster | null>;
+  /**
+   * La conversation de l'appel est-elle chiffrée de bout en bout (#10789) ? Le fichier d'un enregistrement se
+   * téléverse EN CLAIR vers la bulle de l'appel : il ne démarre donc pas. Les clients livrés disent déjà
+   * « enregistrement impossible » pour un code qu'ils ne connaissent pas, et rien n'a été capturé.
+   */
+  readonly isEndToEnd: (conversationId: string) => Promise<boolean>;
   readonly now: () => Date;
 };
 
@@ -142,6 +148,7 @@ export class CallRecordingService {
     if (!RECORDABLE_CALL_STATUSES.includes(roster.status)) return refuse('CALL_NOT_ACTIVE');
     const requiredUserIds = roster.activeUserIds.filter((id) => id !== userId);
     if (requiredUserIds.length === 0) return refuse('NO_PEER_TO_CONSENT');
+    if (await this.deps.isEndToEnd(roster.conversationId)) return refuse('RECORDING_END_TO_END');
 
     const now = this.deps.now();
     const open = await this.deps.repository.findOpen(input.callId);

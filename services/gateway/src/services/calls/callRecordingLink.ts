@@ -3,7 +3,7 @@ import { callSummaryClientMessageId } from '@meeshy/shared/utils/call-summary';
 import { mayLinkRecording } from '@meeshy/shared/utils/call-recording-consent';
 import { callRecordingKindOf, type CallRecordingKind } from '@meeshy/shared/types/call-recording';
 import { CALL_SUMMARY_MESSAGE_INCLUDE } from '../CallService';
-import { OPEN_RECORDING } from './callRecordingRepository';
+import { conversationIsEndToEnd, OPEN_RECORDING } from './callRecordingRepository';
 import { toConsentState } from './callRecording';
 
 /**
@@ -37,7 +37,8 @@ export type LinkCallRecordingFailure = {
     | 'ATTACHMENT_ALREADY_ATTACHED'
     | 'ATTACHMENT_NOT_AUDIO'
     | 'ATTACHMENT_NOT_RECORDING_MEDIA'
-    | 'CALL_BUBBLE_MISSING';
+    | 'CALL_BUBBLE_MISSING'
+    | 'RECORDING_END_TO_END';
 };
 
 export type LinkCallRecordingSuccess = {
@@ -51,7 +52,7 @@ export type LinkCallRecordingSuccess = {
 
 export type LinkCallRecordingResult = LinkCallRecordingSuccess | LinkCallRecordingFailure;
 
-type LinkPrisma = Pick<PrismaClient, 'callRecording' | 'messageAttachment' | 'callSession' | 'message'>;
+type LinkPrisma = Pick<PrismaClient, 'callRecording' | 'messageAttachment' | 'callSession' | 'message' | 'conversation'>;
 
 const fail = (status: LinkCallRecordingFailure['status'], code: LinkCallRecordingFailure['code']): LinkCallRecordingFailure => ({
   kind: 'refused',
@@ -118,6 +119,9 @@ export async function linkCallRecording(
 
   const call = await prisma.callSession.findUnique({ where: { id: input.callId }, select: { conversationId: true } });
   if (!call) return fail(404, 'RECORDING_NOT_FOUND');
+  // #10789 — second verrou : la conversation a pu passer au bout en bout pendant l'enregistrement. Le fichier en
+  // clair n'entre pas dans son fil ; il reste à son déposant, et le balayage des pièces libres l'efface.
+  if (await conversationIsEndToEnd(prisma, call.conversationId)) return fail(409, 'RECORDING_END_TO_END');
   const bubble = await prisma.message.findFirst({
     where: { conversationId: call.conversationId, clientMessageId: callSummaryClientMessageId(input.callId) },
     select: { id: true },

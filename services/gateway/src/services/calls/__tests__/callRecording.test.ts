@@ -68,10 +68,11 @@ const makeWorld = (overrides: Partial<World> = {}): World => ({
   ...overrides,
 });
 
-const serviceFor = (world: World) =>
+const serviceFor = (world: World, endToEnd = false) =>
   new CallRecordingService({
     repository: fakeRepository(world),
     roster: async () => world.roster,
+    isEndToEnd: async (conversationId) => endToEnd && conversationId === 'conv',
     now: () => world.clock,
   });
 
@@ -109,6 +110,13 @@ describe('CallRecordingService — l’enregistrement ne démarre qu’avec l’
 
     const gone = makeWorld({ roster: null });
     expect((await serviceFor(gone).request('alice', { callId: 'call' })).ack).toEqual({ success: false, code: 'NOT_A_PARTICIPANT' });
+  });
+
+  it('un appel d’une conversation chiffrée de bout en bout ne s’enregistre pas : le fichier monterait en clair (#10789)', async () => {
+    const world = makeWorld();
+    const outcome = await serviceFor(world, true).request('alice', { callId: 'call' });
+    expect(outcome).toEqual({ ack: { success: false, code: 'RECORDING_END_TO_END' }, broadcasts: [] });
+    expect(world.rows).toEqual([]);
   });
 
   it('une seule demande ouverte par appel', async () => {

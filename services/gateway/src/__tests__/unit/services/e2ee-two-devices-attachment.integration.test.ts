@@ -268,10 +268,11 @@ describe('E2EE à deux appareils, libsignal réel : une pièce jointe (#10789)',
       }),
       findMany: jest.fn().mockImplementation(async ({ where }: { where?: { id?: { in?: string[] }; messageId?: string } }) =>
         attachments.filter((row) => (where?.id?.in ? where.id.in.includes(String(row.id)) : where?.messageId ? row.messageId === where.messageId : true))),
-      updateMany: jest.fn().mockImplementation(async ({ where, data }: { where: { id: { in: string[] } }; data: Record<string, unknown> }) => {
+      updateMany: jest.fn().mockImplementation(async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
         prismaWrites.push(data);
-        attachments.filter((row) => where.id.in.includes(String(row.id))).forEach((row) => Object.assign(row, data));
-        return { count: 1 };
+        const free = attachments.filter((row) => row.id === where.id && row.messageId === null);
+        free.forEach((row) => Object.assign(row, data));
+        return { count: free.length };
       }),
     };
     const uploaded = await storeEndToEndBlob({ prisma: { messageAttachment: prismaAttachments } as never, uploadPath: uploadDir }, {
@@ -280,12 +281,14 @@ describe('E2EE à deux appareils, libsignal réel : une pièce jointe (#10789)',
     expect(uploaded.status_code).toBe(200);
 
     // 2. Le pointeur voyage DANS le contenu libsignal.
+    const place = { latitude: 4.0511, longitude: 9.7679, name: 'Marché Sandaga', address: 'Douala' };
     const content = JSON.stringify({
-      v: 2, conversationId: CONVERSATION, clientMessageId: 'cid_1', sentAt: Date.now(), authorUserId: ALICE, authorDeviceId: 1,
+      v: 1, text: 'Pièce jointe chiffrée', conversationId: CONVERSATION, clientMessageId: 'cid_1', sentAt: Date.now(), authorUserId: ALICE, authorDeviceId: 1,
       attachments: [{
         id: BLOB_ID, scheme: 'client-v1', key: Buffer.from(sealedFile.key).toString('base64'), digest,
         size: sealedFile.size, contentType, fileName, kind: 'image',
       }],
+      location: place,
     });
     const served = await app.inject({ method: 'GET', url: `/e2ee/keys/${BOB}`, headers: { 'x-test-user': 'alice' } });
     const [bobBundle] = served.json().data.devices as E2EEDeviceBundle[];
@@ -334,8 +337,10 @@ describe('E2EE à deux appareils, libsignal réel : une pièce jointe (#10789)',
       messageAttachment: prismaAttachments,
       user: { findUnique: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
     };
-    const prisma = new Proxy(base, {
+    const transaction = async (run: (tx: unknown) => Promise<unknown>): Promise<unknown> => run(prisma);
+    const prisma: unknown = new Proxy(base, {
       get: (target, key) => {
+        if (key === '$transaction') return transaction;
         if (key === '$runCommandRaw') return recordedOperation('$runCommandRaw', 'command');
         if (typeof key !== 'string' || key.startsWith('$') || key === 'then') return target[key as string];
         return recording(key, target[key] ?? {});
@@ -382,6 +387,7 @@ describe('E2EE à deux appareils, libsignal réel : une pièce jointe (#10789)',
       to: 'bob', toAddress: { name: BOB, deviceId: 1 }, fromAddress: { name: ALICE, deviceId: 1 }, type: envelope.type, body: envelope.body,
     });
     const [pointer] = JSON.parse(opened.plaintext).attachments;
+    expect(JSON.parse(opened.plaintext).location).toEqual(place);
     const blob = await fs.readFile(path.join(uploadDir, String(attachments[0]!.filePath)));
     const file = await decryptAttachment(blob, { key: Buffer.from(pointer.key, 'base64'), digest: Buffer.from(pointer.digest, 'base64'), size: pointer.size });
     expect(Buffer.from(file).equals(fileSentinel)).toBe(true);
@@ -398,7 +404,7 @@ describe('E2EE à deux appareils, libsignal réel : une pièce jointe (#10789)',
     const disk = (await Promise.all((await filesUnder(uploadDir)).map((file) => fs.readFile(file, 'latin1')))).join('\n');
     expect((await filesUnder(uploadDir)).filter((file) => !file.includes('.tus-resumable'))).toHaveLength(1);
     expect(createHash('sha256').update(blob).digest('base64')).toBe(digest);
-    const secrets = [...forms(fileSentinel.subarray(4)), ...forms(fileName), ...forms(contentType), ...forms(sealedFile.key)];
+    const secrets = [...forms(fileSentinel.subarray(4)), ...forms(fileName), ...forms(contentType), ...forms(sealedFile.key), ...forms(place.name), ...forms(String(place.longitude))];
     const database = JSON.stringify({ collections: Object.fromEntries(Object.entries(store.collections).map(([name, c]) => [name, c.rows])), messages, attachments, prismaWrites });
     const surfaces = { database, disk, logs: logs.join('\n'), socket: JSON.stringify(emitted), push: JSON.stringify(notifications), redis: JSON.stringify(redisCalls), wire: JSON.stringify(wire) };
     Object.entries(surfaces).forEach(([surface, text]) => {
