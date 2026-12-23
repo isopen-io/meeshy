@@ -246,11 +246,12 @@ struct ProfileDecorSheet: View {
 
     private var ringSection: some View {
         let title = String(localized: "profile.decor.ring.section", defaultValue: "Contour d'avatar", bundle: .main)
+        let entries = ProfileDecorOptions.flattened(model.rings)
         return VStack(alignment: .leading, spacing: MeeshySpacing.md) {
             header(title)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: MeeshySpacing.md)], spacing: MeeshySpacing.md) {
+            DecorZone(itemCount: entries.count + 1, minimumTile: 84, estimatedRow: 100) {
                 ringTile(ref: nil, design: nil, label: noneLabel)
-                ForEach(ProfileDecorOptions.flattened(model.rings)) { entry in
+                ForEach(entries) { entry in
                     ringTile(ref: entry.ref, design: entry.design, label: AvatarRingCatalog.shared.ringName(entry.design.key, language: language) ?? entry.design.key)
                 }
             }
@@ -287,11 +288,12 @@ struct ProfileDecorSheet: View {
 
     private var bannerSection: some View {
         let title = String(localized: "profile.decor.banner.section", defaultValue: "Bannière", bundle: .main)
+        let entries = ProfileDecorOptions.flattened(model.banners)
         return VStack(alignment: .leading, spacing: MeeshySpacing.md) {
             header(title)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: MeeshySpacing.md)], spacing: MeeshySpacing.md) {
+            DecorZone(itemCount: entries.count + 1, minimumTile: 140, estimatedRow: 80) {
                 imageTile
-                ForEach(ProfileDecorOptions.flattened(model.banners)) { entry in
+                ForEach(entries) { entry in
                     bannerTile(ref: entry.ref, design: entry.design, label: AppearanceCatalog.shared.designName(entry.design.key, language: language) ?? entry.design.key)
                 }
             }
@@ -352,11 +354,12 @@ struct ProfileDecorSheet: View {
     /// Le cadre se pose SUR la bannière, centre transparent : la tuile le montre sur le fond du profil.
     private var frameSection: some View {
         let title = String(localized: "profile.decor.frame.section", defaultValue: "Cadre de bannière", bundle: .main)
+        let entries = ProfileDecorOptions.flattened(model.frames)
         return VStack(alignment: .leading, spacing: MeeshySpacing.md) {
             header(title)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: MeeshySpacing.md)], spacing: MeeshySpacing.md) {
+            DecorZone(itemCount: entries.count + 1, minimumTile: 140, estimatedRow: 80) {
                 frameTile(ref: nil, design: nil, label: noneLabel)
-                ForEach(ProfileDecorOptions.flattened(model.frames)) { entry in
+                ForEach(entries) { entry in
                     frameTile(ref: entry.ref, design: entry.design, label: BannerFrameCatalog.shared.frameName(entry.design.key, language: language) ?? entry.design.key)
                 }
             }
@@ -435,6 +438,68 @@ struct ProfileDecorSheet: View {
 
 }
 
+// MARK: - La zone d'une section (#25988)
+
+/// Trois rangées au plus : au-delà, la zone défile pour elle-même et la section suivante reste à portée.
+nonisolated enum DecorZoneLayout {
+    static let maxRows = 3
+
+    static func columns(width: CGFloat, minimumTile: CGFloat, spacing: CGFloat) -> Int {
+        max(1, Int((width + spacing) / (minimumTile + spacing)))
+    }
+
+    static func rows(itemCount: Int, columns: Int) -> Int {
+        (itemCount + columns - 1) / columns
+    }
+
+    /// La hauteur montrée d'une grille de rangées égales, haute de `contentHeight` en entier.
+    static func visibleHeight(contentHeight: CGFloat, rows: Int, spacing: CGFloat) -> CGFloat {
+        guard rows > maxRows else { return contentHeight }
+        let row = (contentHeight - spacing * CGFloat(rows - 1)) / CGFloat(rows)
+        return row * CGFloat(maxRows) + spacing * CGFloat(maxRows - 1)
+    }
+}
+
+/// La grille de choix d'une section : un fond teinté et un liseré la détachent de la feuille.
+private struct DecorZone<Content: View>: View {
+    let itemCount: Int
+    let minimumTile: CGFloat
+    /// La hauteur d'une rangée avant la première mesure.
+    let estimatedRow: CGFloat
+    @ViewBuilder let content: () -> Content
+
+    @State private var gridSize: CGSize = .zero
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var rows: Int {
+        DecorZoneLayout.rows(
+            itemCount: itemCount,
+            columns: DecorZoneLayout.columns(width: gridSize.width, minimumTile: minimumTile, spacing: MeeshySpacing.md)
+        )
+    }
+
+    private var height: CGFloat {
+        guard gridSize.height > 0 else { return estimatedRow * CGFloat(DecorZoneLayout.maxRows) }
+        return DecorZoneLayout.visibleHeight(contentHeight: gridSize.height, rows: rows, spacing: MeeshySpacing.md)
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: MeeshyRadius.lg)
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: minimumTile), spacing: MeeshySpacing.md)], spacing: MeeshySpacing.md) {
+                content()
+            }
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { gridSize = $0 }
+            .padding(MeeshySpacing.sm)
+        }
+        .scrollDisabled(rows <= DecorZoneLayout.maxRows)
+        .frame(height: height + 2 * MeeshySpacing.sm)
+        .background(MeeshyColors.indigo500.opacity(colorScheme == .dark ? 0.18 : 0.08), in: shape)
+        .clipShape(shape)
+        .overlay(shape.stroke(MeeshyColors.indigo500.opacity(0.3), lineWidth: 1).allowsHitTesting(false))
+    }
+}
+
 private extension View {
     /// Une section du décor est un CONTENEUR nommé pour VoiceOver (#10715) : chaque tuile
     /// s'entend avec son côté (« Contour d'avatar » / « Bannière »), pas seulement l'en-tête
@@ -485,6 +550,7 @@ struct ProfileDecorEntry: View {
                             accessory: .chevron, action: { showSheet = true })
                 .accessibilityIdentifier("profile.decor.entry")
         }
+        .meeshyGlassTone(.theme)
         .modifier(ProfileDecorSheetPresentation(isPresented: $showSheet, user: user, onOpenShop: onOpenShop,
                                                 onPickBanner: onPickBanner))
     }
