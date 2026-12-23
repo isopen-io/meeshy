@@ -102,6 +102,8 @@ export type CaptionsDeps = {
    */
   readonly permission?: () => TranscriptionPermission;
   readonly requestPermission?: () => Promise<TranscriptionPermission>;
+  /** Prévient quand cette autorisation est retirée en plein appel (#26037) ; rend le désabonnement. */
+  readonly watchWithdrawal?: (onWithdrawn: () => void) => () => void;
   readonly ask?: (answer: (accepted: boolean) => void) => void;
   readonly cancelAsk?: () => void;
   /**
@@ -122,6 +124,8 @@ export function createCaptions(ctx: CaptionsContext, deps: CaptionsDeps): Captio
   let requesting = false;
   let permissionKnown = deps.permissionKnown === undefined;
   let waitingPermission = false;
+  /** Accord retiré pendant CET appel : mon panneau resté ouvert ne le redonne pas, seul un nouveau geste le fait. */
+  let withdrawn = false;
 
   const live = (): ActiveCall | null => {
     const call = ctx.read();
@@ -152,6 +156,10 @@ export function createCaptions(ctx: CaptionsContext, deps: CaptionsDeps): Captio
   const onResult = (result: SpeechResult): void => {
     const said = result.text.trim();
     if (stopped || capture === null || said === '') return;
+    if (deps.permission !== undefined && deps.permission() !== 'authorized') {
+      withdraw();
+      return;
+    }
     if (!serverMayHear(live())) {
       stopCapture();
       setState('sealed');
@@ -190,7 +198,10 @@ export function createCaptions(ctx: CaptionsContext, deps: CaptionsDeps): Captio
     void deps.requestPermission().then((permission) => {
       requesting = false;
       if (stopped) return;
-      if (permission === 'authorized') reconcile();
+      if (permission === 'authorized') {
+        withdrawn = false;
+        reconcile();
+      }
       if (permission === 'denied') setState('denied');
     });
   };
@@ -211,7 +222,8 @@ export function createCaptions(ctx: CaptionsContext, deps: CaptionsDeps): Captio
       setState('sealed');
       return;
     }
-    const listening = call !== null && !stopped && !call.micMuted && someoneListens({ mode: call.captionsMode, peers: call.captionPeers, members: call.members });
+    const mode = call === null || withdrawn ? 'off' : call.captionsMode;
+    const listening = call !== null && !stopped && !call.micMuted && someoneListens({ mode, peers: call.captionPeers, members: call.members });
     const action = captureAction(listening, capture !== null);
     if (action === 'stop') {
       stopCapture();
@@ -221,7 +233,7 @@ export function createCaptions(ctx: CaptionsContext, deps: CaptionsDeps): Captio
     if (action !== 'start' || call === null) return;
     const route = transcriptionPermissionRoute({
       permission: call.transcription === 'denied' ? 'denied' : (deps.permission?.() ?? 'authorized'),
-      localPanelOpen: call.captionsMode !== 'off',
+      localPanelOpen: mode !== 'off',
       supported: deps.speech !== null && call.transcription !== 'unsupported',
     });
     if ((route === 'askInPlaque' || route === 'askSystem') && !permissionKnown) {
@@ -249,6 +261,15 @@ export function createCaptions(ctx: CaptionsContext, deps: CaptionsDeps): Captio
     capture = started;
     setState('listening');
   };
+
+  const withdraw = (): void => {
+    if (stopped) return;
+    withdrawn = true;
+    stopCapture();
+    if (live()?.transcription === 'listening') setState('idle');
+    reconcile();
+  };
+  const unwatch = deps.watchWithdrawal?.(withdraw);
 
   const onChannel = (userId: string, raw: unknown): void => {
     const message = decodeChannelMessage(raw);
@@ -300,6 +321,7 @@ export function createCaptions(ctx: CaptionsContext, deps: CaptionsDeps): Captio
       const call = live();
       if (call === null || stopped) return;
       const next = nextCaptionsMode(call.captionsMode);
+      if (call.captionsMode === 'off') withdrawn = false;
       patch((current) => ({ ...current, captionsMode: next }));
       if ((call.captionsMode === 'off') !== (next === 'off') && serverMayHear(call)) ctx.emit(CLIENT_EVENTS.CALL_TRANSCRIPTION_ACTIVE, { callId: ctx.callId, active: next !== 'off' });
       if (next !== 'off' && call.captions.some((caption) => !caption.mine)) ctx.shown();
@@ -321,6 +343,7 @@ export function createCaptions(ctx: CaptionsContext, deps: CaptionsDeps): Captio
       if (stopped) return;
       if (bye) broadcast({ type: 'bye', reason: 'completed' });
       stopped = true;
+      unwatch?.();
       deps.cancelAsk?.();
       stopCapture();
       if (ping !== null) ctx.stopRepeat(ping);
