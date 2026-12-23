@@ -46,6 +46,68 @@ final class BringServiceTests: XCTestCase {
         XCTAssertEqual(outcome, .sent(sent(0)))
     }
 
+    // MARK: - Messages prêts et réponses (#26042)
+
+    func test_theWireIdentifiersAreTheServerOnes() {
+        XCTAssertEqual(BringMessage.allCases.map(\.rawValue), ["call_me", "need_help", "where_are_you"])
+        XCTAssertEqual(BringStopReply.allCases.map(\.rawValue),
+                       ["ok", "available", "coming", "operational", "yo_bro", "yo_sis", "yep"])
+    }
+
+    func test_send_withoutAMessage_sendsTheSameEmptyBody() async {
+        let (service, api) = makeSUT()
+        api.stub("/bring/u1", result: APIResponse<BringSent>(success: true, data: sent(0), error: nil))
+
+        _ = await service.send(userId: "u1")
+        _ = await service.send(userId: "u1", message: nil)
+
+        XCTAssertEqual(api.requestCount, 2)
+        for request in api.requests {
+            XCTAssertEqual(request.method, "POST")
+            XCTAssertEqual(request.bodyJSON?.count, 0)
+        }
+    }
+
+    func test_send_withAMessage_sendsOnlyItsIdentifier() async {
+        for message in BringMessage.allCases {
+            let (service, api) = makeSUT()
+            api.stub("/bring/u1", result: APIResponse<BringSent>(success: true, data: sent(0), error: nil))
+
+            let outcome = await service.send(userId: "u1", message: message)
+
+            XCTAssertEqual(outcome, .sent(sent(0)))
+            XCTAssertEqual(api.lastRequest?.bodyJSON as? [String: String], ["message": message.rawValue])
+            XCTAssertEqual(api.lastRequest?.rejectionPolicy, .structured)
+        }
+    }
+
+    func test_stop_sendsEachReply() async throws {
+        for reply in BringStopReply.allCases {
+            let (service, api) = stoppable()
+            try await service.stop(bringId: "b1", reply: reply)
+            XCTAssertEqual(api.lastRequest?.bodyJSON as? [String: String], ["reply": reply.rawValue])
+        }
+    }
+
+    func test_pushes_readEveryIdentifier_andStillRingOnAnUnknownOne() {
+        let ring: [AnyHashable: Any] = [
+            "type": "bring", "bringId": "b1", "fromUserId": "u2",
+            "sentAt": "2026-11-07T10:00:00.000Z", "expiresAt": "2026-11-07T10:02:00.000Z",
+        ]
+        for message in BringMessage.allCases {
+            XCTAssertEqual(BringRing(push: ring.merging(["message": message.rawValue]) { $1 })?.message, message)
+        }
+        let unreadable: [[AnyHashable: Any]] = [[:], ["message": "dance"], ["message": 3], ["message": ["id": "call_me"]], ["message": NSNull()]]
+        for extra in unreadable {
+            let read = BringRing(push: ring.merging(extra) { $1 })
+            XCTAssertEqual(read?.bringId, "b1")
+            XCTAssertNil(read?.message)
+        }
+        for reply in BringStopReply.allCases {
+            XCTAssertEqual(BringStopped(push: ["type": "bring_stopped", "bringId": "b1", "reply": reply.rawValue])?.reply, reply)
+        }
+    }
+
     func test_send_forbiddenMakesTheButtonDisappearWithoutAReason() async {
         let (service, api) = makeSUT()
         api.stubError("/bring/u1", error: MeeshyError.forbidden(reason: "Bring indisponible", body: nil))
