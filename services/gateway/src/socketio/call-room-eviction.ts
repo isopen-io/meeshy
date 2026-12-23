@@ -1,6 +1,7 @@
-import { ROOMS } from '@meeshy/shared/types/socketio-events';
+import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
+import { buildCallSilentPush, type CallSilentPush } from '../services/call-push-mirroring';
 import { logger } from '../utils/logger';
-import type { MeeshyIOServer } from './typed-socket';
+import type { MeeshyIOServer, MeeshySocket } from './typed-socket';
 
 export type CallRoomSocket = Awaited<ReturnType<ReturnType<MeeshyIOServer['in']>['fetchSockets']>>[number];
 
@@ -43,74 +44,122 @@ export async function evictStaleSameUserSockets(
 }
 
 const MAX_HOLDERS = 2000;
+/** Au-delà, un join du compte est un geste délibéré, plus une jointure partie avant le décroché. */
+export const LOSING_DEVICE_WINDOW_MS = 30_000;
 
-type CallHold = { readonly holder: string; readonly losers: ReadonlySet<string> };
-
-/**
- * #25742 — qui TIENT l'appel pour un compte : la socket qui a répondu (première
- * réponse SDP), puis, après une vraie reconnexion, la socket neuve qui a repris ;
- * et les sockets PERDANTES, celles du compte connectées quand l'appel a été décroché.
- * Une socket neuve (reconnexion) n'est jamais perdante : seul un appareil déjà là au
- * décroché est celui qui cède, et son call:join tardif ne doit pas déloger le gagnant.
- */
-export type CallHolderRegistry = {
-  readonly hold: (callId: string, userId: string, socketId: string, losers?: ReadonlyArray<string>) => void;
-  readonly holderOf: (callId: string, userId: string) => string | undefined;
-  readonly isLoser: (callId: string, userId: string, socketId: string) => boolean;
+type CallHold = {
+  readonly holder: string;
+  /** `null` tant que les sockets du compte n'ont pas été listées : toutes les autres sont alors perdantes. */
+  readonly losers: ReadonlySet<string> | null;
+  readonly claimedAt: number;
 };
 
-export function createCallHolderRegistry(): CallHolderRegistry {
-  const holds = new Map<string, CallHold>();
-  const key = (callId: string, userId: string) => `${callId}:${userId}`;
-  return {
-    hold: (callId, userId, socketId, losers) => {
-      const previous = holds.get(key(callId, userId));
-      holds.delete(key(callId, userId));
-      holds.set(key(callId, userId), { holder: socketId, losers: new Set(losers ?? previous?.losers ?? []) });
-      if (holds.size > MAX_HOLDERS) holds.delete(holds.keys().next().value as string);
-    },
-    holderOf: (callId, userId) => holds.get(key(callId, userId))?.holder,
-    isLoser: (callId, userId, socketId) => holds.get(key(callId, userId))?.losers.has(socketId) === true,
-  };
-}
-
-/** Les autres sockets du compte au moment du décroché (best-effort : liste vide en cas d'échec). */
-export async function otherSocketsOfUser(input: {
-  readonly io: MeeshyIOServer; readonly userId: string; readonly socketId: string;
-}): Promise<ReadonlyArray<string>> {
-  try {
-    const sockets = await input.io.in(ROOMS.user(input.userId)).fetchSockets();
-    return sockets.map((s) => s.id).filter((id) => id !== input.socketId);
-  } catch (error) {
-    logger.warn('📞 #25742 — user room listing failed (answer unaffected)', { userId: input.userId, error });
-    return [];
-  }
-}
-
-export type LateJoinCheck = {
+export type CallDeviceClaim = {
   readonly io: MeeshyIOServer;
   readonly callId: string;
   readonly userId: string;
+  readonly initiatorId: string;
   readonly socketId: string;
-  readonly registry: CallHolderRegistry;
   readonly getUserId: (socketId: string) => string | undefined;
+  /** Jointure de SONNERIE (#24453) : cet appareil n'a pas décroché, quel que soit l'âge de sa socket. */
+  readonly onRing?: boolean;
+};
+
+export type CallDeviceHolders = {
+  /** Vrai quand cette réponse SDP vient d'un appareil perdant : elle ne se relaie pas. */
+  readonly refusesAnswer: (claim: CallDeviceClaim & { readonly alreadyAnswered: boolean }) => Promise<boolean>;
+  /** Vrai quand ce `call:join` vient d'un appareil perdant : il n'entre pas dans la salle. */
+  readonly refusesJoin: (claim: CallDeviceClaim) => Promise<boolean>;
 };
 
 /**
- * Vrai quand le joigneur est un appareil PERDANT (présent au décroché) et que la
- * socket qui tient l'appel est encore dans la salle. Une socket neuve (vraie
- * reconnexion, #9111, #11468) ou un détenteur disparu rendent faux. Échec de lecture
- * ⇒ faux (comportement historique, jamais un appel refusé à tort).
+ * #25742 — QUEL appareil d'un compte TIENT l'appel. La première réponse SDP le
+ * désigne, et la désignation est posée SANS attendre : une réponse concurrente
+ * du même compte, lue avant que `answeredAt` soit écrit, trouve la place prise.
+ * Les perdantes sont les autres sockets du compte connectées à ce moment-là ;
+ * une socket neuve (vraie reconnexion, #9111, #11468) ne l'est jamais et devient
+ * la détentrice. Un détenteur disparu ne retient rien. L'initiateur n'est pas
+ * arbitré. Mémoire du processus : après un redémarrage, « last join wins ».
  */
-export async function isLateJoinOfLosingDevice(input: LateJoinCheck): Promise<boolean> {
-  const holder = input.registry.holderOf(input.callId, input.userId);
-  if (!holder || holder === input.socketId) return false;
-  if (!input.registry.isLoser(input.callId, input.userId, input.socketId)) return false;
-  try {
-    const sockets = await input.io.in(ROOMS.call(input.callId)).fetchSockets();
-    return sockets.some((s) => s.id === holder && input.getUserId(s.id) === input.userId);
-  } catch (error) {
-    logger.warn('📞 #25742 — holder lookup failed (join unaffected)', { callId: input.callId, error });
-    return false;
-  }
+export function createCallDeviceHolders(now: () => number = Date.now): CallDeviceHolders {
+  const holds = new Map<string, CallHold>();
+  const keyOf = (claim: CallDeviceClaim) => `${claim.callId}:${claim.userId}`;
+
+  const socketIdsIn = async (claim: CallDeviceClaim, room: string): Promise<ReadonlyArray<string> | null> => {
+    try {
+      const sockets = await claim.io.in(room).fetchSockets();
+      return sockets.map((s) => s.id);
+    } catch (error) {
+      logger.warn('📞 #25742 — socket listing failed', { callId: claim.callId, userId: claim.userId, error });
+      return null;
+    }
+  };
+
+  /** Échec de lecture ⇒ faux : un appel n'est jamais refusé sur un doute. */
+  const losesTo = async (claim: CallDeviceClaim, hold: CallHold, room: string): Promise<boolean> => {
+    if (hold.holder === claim.socketId) return false;
+    if (!claim.onRing) {
+      if (now() - hold.claimedAt > LOSING_DEVICE_WINDOW_MS) return false;
+      if (hold.losers && !hold.losers.has(claim.socketId)) return false;
+    }
+    const present = await socketIdsIn(claim, room);
+    return !!present?.includes(hold.holder) && claim.getUserId(hold.holder) === claim.userId;
+  };
+
+  const claimFirst = async (claim: CallDeviceClaim): Promise<void> => {
+    const key = keyOf(claim);
+    const claimedAt = now();
+    holds.set(key, { holder: claim.socketId, losers: null, claimedAt });
+    if (holds.size > MAX_HOLDERS) holds.delete(holds.keys().next().value as string);
+    const sockets = await socketIdsIn(claim, ROOMS.user(claim.userId));
+    const hold = holds.get(key);
+    if (sockets && hold?.holder === claim.socketId) {
+      holds.set(key, { ...hold, losers: new Set(sockets.filter((id) => id !== claim.socketId)) });
+    }
+  };
+
+  const admits = async (claim: CallDeviceClaim, hold: CallHold, room: string): Promise<boolean> => {
+    if (await losesTo(claim, hold, room)) {
+      logger.info('📞 #25742 — losing device kept out of an answered call', {
+        callId: claim.callId, userId: claim.userId, socketId: claim.socketId, holderSocketId: hold.holder
+      });
+      return false;
+    }
+    holds.set(keyOf(claim), { ...hold, holder: claim.socketId });
+    return true;
+  };
+
+  return {
+    refusesAnswer: async (claim) => {
+      if (claim.userId === claim.initiatorId) return false;
+      const hold = holds.get(keyOf(claim));
+      if (hold) return !(await admits(claim, hold, ROOMS.user(claim.userId)));
+      if (!claim.alreadyAnswered) await claimFirst(claim);
+      return false;
+    },
+    refusesJoin: async (claim) => {
+      const hold = holds.get(keyOf(claim));
+      return hold ? !(await admits(claim, hold, ROOMS.call(claim.callId))) : false;
+    },
+  };
+}
+
+/**
+ * « Décroché ailleurs », dit aux autres appareils du compte : ceux qui ont une
+ * socket (`call:already-answered`) et les autres (push silencieuse). Best-effort :
+ * un push en échec ne fait jamais échouer le relais.
+ */
+export function mirrorAnsweredElsewhere(params: {
+  readonly socket: Pick<MeeshySocket, 'to'>;
+  readonly pushService: { readonly sendToUser: (push: CallSilentPush) => Promise<unknown> } | null | undefined;
+  readonly callId: string;
+  readonly userId: string;
+}): void {
+  const { socket, pushService, callId, userId } = params;
+  socket.to(ROOMS.user(userId)).emit(SERVER_EVENTS.CALL_ALREADY_ANSWERED, { callId });
+  pushService
+    ?.sendToUser(buildCallSilentPush({ userId, type: 'call_answered_elsewhere', callId }))
+    .catch((error) => {
+      logger.error('call_answered_elsewhere push failed (signal unaffected)', { callId, userId, error });
+    });
 }

@@ -239,4 +239,126 @@ describe("CallEventsHandler — un call:join tardif ne déloge pas l'appareil qu
     expect(a2.socket.leave).not.toHaveBeenCalled();
     expect(a2.directEmit.mock.calls.filter(([ev]) => ev === CALL_EVENTS.ALREADY_ANSWERED)).toHaveLength(0);
   });
+
+  it('un appareil réveillé après le décroché rejoint en SONNANT (socket neuve, onRing) : il ne déloge pas A', async () => {
+    const getUserId = (sid: string) => (sid === 'caller-socket' ? CALLER_ID : CALLEE_ID);
+    const handler = new CallEventsHandler(makePrisma());
+    const { io, fetchSockets } = makeIo();
+    const a = makeSocket('socket-A');
+    fetchSockets.mockResolvedValue([{ id: 'socket-A', leave: jest.fn() }, { id: 'caller-socket', leave: jest.fn() }]);
+    await answerFrom(handler, a, io, getUserId);
+
+    const late = makeSocket('socket-reveillee');
+    handler.setupCallEvents(late.socket as never, io as never, getUserId);
+    const aLeave = jest.fn();
+    fetchSockets.mockResolvedValue([{ id: 'socket-A', leave: aLeave }, { id: 'socket-reveillee', leave: jest.fn() }]);
+    mockJoinCall.mockResolvedValue({ callSession: answeredJoinSession(), iceServers: [], rejoined: true });
+    await late.handlers[CALL_EVENTS.JOIN]({ ...JOIN_DATA, onRing: true }, jest.fn());
+
+    expect(aLeave).not.toHaveBeenCalled();
+    expect(late.directEmit.mock.calls.filter(([ev]) => ev === CALL_EVENTS.ALREADY_ANSWERED)).toHaveLength(1);
+  });
+});
+
+describe('CallEventsHandler — deux réponses SDP concurrentes du même compte désignent UN gagnant (#25742)', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  const getUserId = (sid: string) => (sid === 'caller-socket' ? CALLER_ID : CALLEE_ID);
+  const connected = () => [
+    { id: 'socket-A', leave: jest.fn() },
+    { id: 'socket-B', leave: jest.fn() },
+    { id: 'caller-socket', leave: jest.fn() },
+  ];
+
+  it('A et B répondent avant que answeredAt soit écrit : seul B reçoit already-answered et sa réponse n\'est pas relayée', async () => {
+    const handler = new CallEventsHandler(makePrisma());
+    const { io, roomEmit, fetchSockets } = makeIo();
+    fetchSockets.mockResolvedValue(connected());
+    mockGetCallSession.mockResolvedValue(makeSignalSession({ answeredAt: null, initiatorId: CALLER_ID }));
+    const a = makeSocket('socket-A');
+    const b = makeSocket('socket-B');
+    handler.setupCallEvents(a.socket as never, io as never, getUserId);
+    handler.setupCallEvents(b.socket as never, io as never, getUserId);
+
+    const ackA = jest.fn();
+    const ackB = jest.fn();
+    await Promise.all([
+      a.handlers[CALL_EVENTS.SIGNAL](makeAnswerSignal(CALLEE_ID, CALLER_ID), ackA),
+      b.handlers[CALL_EVENTS.SIGNAL](makeAnswerSignal(CALLEE_ID, CALLER_ID), ackB),
+    ]);
+
+    expect(alreadyAnsweredCalls(a.toEmit)).toHaveLength(1);
+    expect(alreadyAnsweredCalls(b.toEmit)).toHaveLength(0);
+    expect(a.directEmit.mock.calls.filter(([ev]) => ev === CALL_EVENTS.ALREADY_ANSWERED)).toHaveLength(0);
+    expect(b.directEmit.mock.calls.filter(([ev]) => ev === CALL_EVENTS.ALREADY_ANSWERED)).toHaveLength(1);
+    expect(b.socket.leave).toHaveBeenCalled();
+    expect(roomEmit.mock.calls.filter(([ev]) => ev === CALL_EVENTS.SIGNAL)).toHaveLength(1);
+    expect(ackB).toHaveBeenCalledWith({ success: true });
+    expect(mockUpdateCallStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it('A a disparu : la réponse de B est servie', async () => {
+    const handler = new CallEventsHandler(makePrisma());
+    const { io, roomEmit, fetchSockets } = makeIo();
+    fetchSockets.mockResolvedValue(connected());
+    const a = makeSocket('socket-A');
+    await answerFrom(handler, a, io, getUserId);
+
+    fetchSockets.mockResolvedValue([{ id: 'socket-B', leave: jest.fn() }, { id: 'caller-socket', leave: jest.fn() }]);
+    roomEmit.mockClear();
+    const b = makeSocket('socket-B');
+    await answerFrom(handler, b, io, getUserId);
+
+    expect(b.directEmit.mock.calls.filter(([ev]) => ev === CALL_EVENTS.ALREADY_ANSWERED)).toHaveLength(0);
+    expect(roomEmit.mock.calls.filter(([ev]) => ev === CALL_EVENTS.SIGNAL)).toHaveLength(1);
+  });
+
+  it('une renégociation de A reste servie', async () => {
+    const handler = new CallEventsHandler(makePrisma());
+    const { io, roomEmit, fetchSockets } = makeIo();
+    fetchSockets.mockResolvedValue(connected());
+    const a = makeSocket('socket-A');
+    await answerFrom(handler, a, io, getUserId);
+    roomEmit.mockClear();
+    await answerFrom(handler, a, io, getUserId);
+
+    expect(roomEmit.mock.calls.filter(([ev]) => ev === CALL_EVENTS.SIGNAL)).toHaveLength(1);
+  });
+});
+
+describe('CallEventsHandler — en groupe, le miroir « décroché ailleurs » suit la ligne du répondant (#25742)', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  const getUserId = (sid: string) => (sid === 'caller-socket' ? CALLER_ID : CALLEE_ID);
+  const groupSession = (mineAnsweredAt: Date | null) => ({
+    ...makeSignalSession({ answeredAt: new Date('2026-12-22T10:00:00.000Z'), initiatorId: CALLER_ID }),
+    conversation: { type: 'group' },
+    participants: [
+      { participantId: CALLER_PARTICIPANT_ROW_ID, leftAt: null, participant: { userId: CALLER_ID } },
+      { participantId: CALLEE_PARTICIPANT_ROW_ID, leftAt: null, answeredAt: mineAnsweredAt, participant: { userId: CALLEE_ID } },
+    ],
+  });
+
+  const answerInGroup = async (mineAnsweredAt: Date | null, targetPresent: boolean) => {
+    const handler = new CallEventsHandler(makePrisma());
+    const { io, fetchSockets } = makeIo();
+    fetchSockets.mockResolvedValue(targetPresent ? [{ id: 'caller-socket', leave: jest.fn() }] : []);
+    mockGetCallSession.mockResolvedValue(groupSession(mineAnsweredAt));
+    const a = makeSocket('socket-A');
+    handler.setupCallEvents(a.socket as never, io as never, getUserId);
+    await a.handlers[CALL_EVENTS.SIGNAL](makeAnswerSignal(CALLEE_ID, CALLER_ID), jest.fn());
+    return a;
+  };
+
+  it.each([true, false])('le second invité fait taire ses autres appareils (offrant joignable : %s)', async (targetPresent) => {
+    const a = await answerInGroup(null, targetPresent);
+
+    expect(alreadyAnsweredCalls(a.toEmit)).toHaveLength(1);
+  });
+
+  it('une renégociation d\'un membre déjà décroché ne redit rien', async () => {
+    const a = await answerInGroup(new Date('2026-12-22T10:00:02.000Z'), true);
+
+    expect(alreadyAnsweredCalls(a.toEmit)).toHaveLength(0);
+  });
 });

@@ -78,3 +78,28 @@ export function shouldMirrorAnsweredElsewhere(params: {
     !params.alreadyAnswered
   );
 }
+
+type AnsweredSession = {
+  readonly answeredAt?: Date | null;
+  readonly invitedUserIds?: readonly string[] | null;
+  readonly conversation?: { readonly type: string | null } | null;
+  readonly participants: ReadonlyArray<{
+    readonly participantId: string;
+    readonly answeredAt?: Date | null;
+    readonly participant?: { readonly userId?: string | null } | null;
+  }>;
+};
+
+/**
+ * #25742 — ce COMPTE a-t-il déjà décroché ? En duo, la date de l'appel le dit.
+ * À plusieurs elle ne date que la PREMIÈRE réponse : seules les lignes du
+ * répondant le disent, parties comprises (#18242 B1).
+ */
+export function hasUserAlreadyAnswered(session: AnsweredSession, userId: string): boolean {
+  const several = !!session.conversation
+    && (session.conversation.type !== 'direct' || (session.invitedUserIds ?? []).length > 0);
+  if (!several) return !!session.answeredAt;
+  return session.participants.some(
+    (line) => (line.participant?.userId || line.participantId) === userId && !!line.answeredAt
+  );
+}
