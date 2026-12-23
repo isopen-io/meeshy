@@ -1,6 +1,7 @@
 package me.meeshy.app.chat
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import me.meeshy.sdk.model.composer.ComposerPlateStyle
 import me.meeshy.sdk.model.accessibility.MotionSpecs
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.chrome.LocalGlassScene
 import me.meeshy.ui.component.chrome.MeeshyGlassSurface
 import me.meeshy.ui.component.kit.ProvideMeeshyGlassNesting
 import me.meeshy.ui.motion.MeeshyAnimatedVisibility
@@ -32,7 +34,8 @@ import me.meeshy.ui.theme.MeeshySpacing
 /**
  * La plaque de verre UNIQUE de la barre de composition : bandeaux, plateau, rails et panneaux y vivent ensemble
  * (iOS `ComposerPlate`). [shown] vient de [ComposerPlateLaw] : sans bande ni panneau, la barre est transparente, au repos
- * comme au focus (#25712) ; la plaque paraît et s'efface en fondu. Le flou (API 31+) ou le repli opaque est celui de
+ * comme au focus (#25712) ; la plaque paraît et s'efface en fondu. [carriesPanel] : elle porte le panneau, qui disparaît d'un
+ * coup ; elle part avec lui, à la même image (#26168). Le fil se devine au travers ([LocalGlassScene]). Le flou (API 31+) ou le repli opaque est celui de
  * [MeeshyGlassSurface] ; la forme suit [ComposerPlateStyle]. La plaque est DERRIÈRE le contenu, jamais son hôte : le
  * champ et les boutons ronds de la ligne gardent leur propre verre, qu'elle soit là ou non ([ComposerVoiceLine]).
  */
@@ -42,13 +45,21 @@ internal fun ComposerGlassPlate(
     foldSlot: (@Composable () -> Unit)? = null,
     protectionTint: Color? = null,
     shown: Boolean = true,
+    carriesPanel: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val shape = RoundedCornerShape(ComposerPlateStyle.CORNER_RADIUS_DP.dp)
     val still = LocalReduceMotion.current
+    val last = remember { PlateLoad() }
+    if (shown) last.panel = carriesPanel
+    val gone = !shown && last.panel
     val presence by animateFloatAsState(
         targetValue = if (shown) 1f else 0f,
-        animationSpec = if (still) tween(MotionSpecs.REDUCED_FADE_MILLIS) else composerRise(),
+        animationSpec = when {
+            gone -> snap()
+            still -> tween(MotionSpecs.REDUCED_FADE_MILLIS)
+            else -> composerRise()
+        },
         label = "composerPlate",
     )
     val drawn by remember { derivedStateOf { presence > 0f } }
@@ -57,7 +68,7 @@ internal fun ComposerGlassPlate(
             .fillMaxWidth()
             .padding(start = MeeshySpacing.sm, end = MeeshySpacing.sm, bottom = MeeshySpacing.xs),
     ) {
-        if (drawn) {
+        if (drawn && !gone) {
             MeeshyGlassSurface(
                 modifier = Modifier
                     .matchParentSize()
@@ -66,11 +77,17 @@ internal fun ComposerGlassPlate(
                 shape = shape,
                 tint = protectionTint,
                 liquid = true,
+                scene = LocalGlassScene.current,
             ) {}
         }
         ProvideMeeshyGlassNesting(nested = true) { Column(Modifier.fillMaxWidth()) { content() } }
         if (foldSlot != null) ComposerFoldSlot(Modifier.align(Alignment.TopEnd), foldSlot)
     }
+}
+
+/** Ce que la plaque portait la dernière fois qu'elle était là. */
+private class PlateLoad {
+    var panel = false
 }
 
 internal const val COMPOSER_PLATE_TAG = "composer-plate"
