@@ -77,6 +77,8 @@ const fr = {
   'callControls.journal.view': 'Version du journal',
   'callControls.camera.denied': 'L’accès à la caméra est refusé',
   'callControls.camera.failed': 'La caméra n’a pas pu s’ouvrir',
+  'callControls.camera.lost': 'Caméra perdue : elle est éteinte',
+  'callControls.microphone.lost': 'Micro perdu : vous êtes coupé',
   'callControls.camera.settings': 'Réglages',
   'callControls.transcription.permission.peer': 'L’autre personne lit les sous-titres. Transcrire votre voix ?',
   'callControls.transcription.permission.accept': 'Transcrire',
