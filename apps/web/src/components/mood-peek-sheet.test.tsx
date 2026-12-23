@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
-import { closeMoodPeek, currentMoodPeek, registerMoodPeekHost } from '@/lib/view/mood-peek';
+import { closeMoodPeek, currentMoodPeek, peekMood, registerMoodPeekHost } from '@/lib/view/mood-peek';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { Avatar } from './avatar';
@@ -32,6 +32,16 @@ afterEach(() => {
 });
 
 describe('toucher la cible', () => {
+  test('un hôte qui se désinscrit deux fois ne laisse pas un hôte fantôme', () => {
+    const release = registerMoodPeekHost();
+    release();
+    release();
+    expect(peekMood({ authorId: 'u-nour', emoji: '🎉' })).toBe(false);
+    const next = registerMoodPeekHost();
+    expect(peekMood({ authorId: 'u-nour', emoji: '🎉' })).toBe(true);
+    next();
+  });
+
   test('pose l’humeur de l’auteur, et le clic ne remonte pas', () => {
     const release = registerMoodPeekHost();
     const host = document.createElement('div');

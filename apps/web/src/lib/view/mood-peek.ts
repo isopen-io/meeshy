@@ -55,11 +55,15 @@ export function closeMoodPeek(): void {
   emit();
 }
 
-/** Déclare un hôte : rend sa propre désinscription. */
+/** Déclare un hôte : rend sa propre désinscription, sans effet au second appel
+    (un compteur négatif se lisait comme un hôte présent). */
 export function registerMoodPeekHost(): () => void {
+  let registered = true;
   hosts += 1;
   emit();
   return () => {
+    if (!registered) return;
+    registered = false;
     hosts -= 1;
     if (hosts === 0) closeMoodPeek();
     emit();
