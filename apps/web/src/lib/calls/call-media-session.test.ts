@@ -46,6 +46,12 @@ describe('callSystemActions — état vers actions', () => {
     expect(callSystemActions(fact({ media: 'video', screenSharing: true }))).toEqual(['hangup', 'togglemicrophone']);
   });
 
+  test('une même offre est la même liste : l’hôte s’y abonne par identité, sans la recomposer', () => {
+    expect(callSystemActions(fact())).toBe(callSystemActions(fact({ phase: { kind: 'reconnecting' } })));
+    expect(callSystemActions(fact({ media: 'video' }))).toBe(callSystemActions(fact({ media: 'video', phase: { kind: 'outgoing' } })));
+    expect(callSystemActions(fact({ phase: { kind: 'incoming' } }))).toBe(callSystemActions(fact({ phase: { kind: 'ended', reason: 'local', detail: null } })));
+  });
+
   test('appel fini, sonnerie entrante ou aucun appel : rien', () => {
     expect(callSystemActions(fact({ media: 'video', phase: { kind: 'ended', reason: 'local', detail: null } }))).toEqual([]);
     expect(callSystemActions(fact({ phase: { kind: 'incoming' } }))).toEqual([]);

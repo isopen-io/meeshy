@@ -46,9 +46,11 @@ const call = (overrides: Partial<ActiveCall> = {}): ActiveCall => ({
 });
 
 const handlers = new Map<string, () => void>();
+const posings: string[] = [];
 const devices = { mic: null as boolean | null, camera: null as boolean | null };
 const mediaSession = {
   setActionHandler: (action: string, handler: (() => void) | null) => {
+    posings.push(action);
     if (handler === null) handlers.delete(action);
     else handlers.set(action, handler);
   },
@@ -83,6 +85,7 @@ afterEach(() => {
   mounter.unmountAll();
   callStore.setState({ call: null });
   handlers.clear();
+  posings.length = 0;
   ran.length = 0;
   devices.mic = null;
   devices.camera = null;
@@ -119,6 +122,23 @@ describe('les commandes du système pendant un appel (#26111)', () => {
     expect(devices).toEqual({ mic: false, camera: true });
     await becomes({ cameraOn: false });
     expect(devices).toEqual({ mic: false, camera: false });
+  });
+
+  test('un changement qui ne touche pas l’offre ne repose aucune poignée', async () => {
+    await inCall(call());
+    posings.length = 0;
+    await becomes({ micMuted: true, quality: null, captions: [] });
+    await becomes({ phase: { kind: 'reconnecting' } });
+    expect(posings.filter((action) => action !== 'enterpictureinpicture')).toEqual([]);
+    expect(posed()).toEqual(['hangup', 'togglecamera', 'togglemicrophone']);
+  });
+
+  test('mon partage d’écran retire la caméra, et la reprend à la fin du partage', async () => {
+    await inCall(call());
+    await becomes({ screenSharing: true });
+    expect(posed()).toEqual(['hangup', 'togglemicrophone']);
+    await becomes({ screenSharing: false });
+    expect(posed()).toEqual(['hangup', 'togglecamera', 'togglemicrophone']);
   });
 
   test('la fin de l’appel retire les trois poignées', async () => {

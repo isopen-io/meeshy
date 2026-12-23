@@ -15,11 +15,17 @@ export type CallMediaSessionPort = {
   readonly setCameraActive?: (active: boolean) => unknown;
 };
 
-/** Une sonnerie entrante n'a rien à raccrocher ni à couper ; pendant mon partage, la caméra est grisée dans la barre, donc absente ici. */
+const NONE: readonly CallSystemAction[] = [];
+const VOICE: readonly CallSystemAction[] = ['hangup', 'togglemicrophone'];
+const VIDEO: readonly CallSystemAction[] = [...VOICE, 'togglecamera'];
+
+/**
+ * Une sonnerie entrante n'a rien à raccrocher ni à couper ; pendant mon partage, la caméra est grisée dans la barre,
+ * donc absente ici. Trois offres, trois listes FIXES : une même offre rend la même liste, l'hôte s'y abonne par identité.
+ */
 export function callSystemActions(call: Pick<ActiveCall, 'phase' | 'media' | 'screenSharing'>): readonly CallSystemAction[] {
-  if (call.phase.kind === 'ended' || call.phase.kind === 'incoming') return [];
-  const voice: readonly CallSystemAction[] = ['hangup', 'togglemicrophone'];
-  return call.media === 'video' && !call.screenSharing ? [...voice, 'togglecamera'] : voice;
+  if (call.phase.kind === 'ended' || call.phase.kind === 'incoming') return NONE;
+  return call.media === 'video' && !call.screenSharing ? VIDEO : VOICE;
 }
 
 /** Pose les poignées ; rend ce qui retire celles que le navigateur a acceptées. */

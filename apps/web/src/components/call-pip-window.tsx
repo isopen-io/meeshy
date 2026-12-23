@@ -9,7 +9,7 @@ import { Glyph, GlyphSvg } from '@/components/glyph';
 import { CALL_SCREEN_GLYPHS } from '@/components/glyphs-call-screen';
 import { callActions } from '@/lib/calls/call-actions';
 import { bindCallSystemControls, callSystemActions, reflectCallDevices, type CallMediaSessionPort, type CallSystemAction } from '@/lib/calls/call-media-session';
-import { armAutoPip, browserPipSupport, pipSource, pipOpenStore, registerPipCloser, registerPipOpener, shellPipStore, shouldArmAutoPip, shouldOfferPip, type AutoPipSession } from '@/lib/calls/call-pip';
+import { armAutoPip, browserPipSupport, pipSource, pipOpenStore, registerPipCloser, registerPipOpener, shellPipStore, shouldArmAutoPip, shouldOfferPip } from '@/lib/calls/call-pip';
 import { peerColor } from '@/lib/calls/call-speaker-color';
 import { callStore, elapsedSeconds, formatCallClock, type ActiveCall } from '@/lib/calls/call-store';
 import { selfCameraShown } from '@/lib/calls/call-view';
@@ -140,6 +140,9 @@ function CallPipView({ call }: { readonly call: ActiveCall }) {
   );
 }
 
+/* `lib.dom` ne connaît encore ni l'action `enterpictureinpicture` (Chromium 120+) ni les actions d'appel :
+   la session est vue par les seules méthodes qu'on lui demande, et un navigateur qui ignore une action lève —
+   `armAutoPip` et `bindCallSystemControls` l'avalent. */
 const mediaSessionPort = (): CallMediaSessionPort | undefined =>
   typeof navigator === 'undefined' || navigator.mediaSession === undefined ? undefined : (navigator.mediaSession as unknown as CallMediaSessionPort);
 
@@ -152,9 +155,9 @@ const SYSTEM_HANDLERS: Readonly<Record<CallSystemAction, () => void>> = {
 
 /** Raccrocher, micro et caméra depuis le système et l'image dans l'image (#26111), le temps de l'appel actif. */
 function useCallSystemControls(call: ActiveCall): void {
-  const offered = callSystemActions(call).join(' ');
-  useEffect(() => bindCallSystemControls(mediaSessionPort(), offered === '' ? [] : (offered.split(' ') as CallSystemAction[]), SYSTEM_HANDLERS), [offered]);
-  const active = offered !== '';
+  const offered = callSystemActions(call);
+  useEffect(() => bindCallSystemControls(mediaSessionPort(), offered, SYSTEM_HANDLERS), [offered]);
+  const active = offered.length > 0;
   const micActive = active && !call.micMuted;
   const cameraActive = active && selfCameraShown(call);
   useEffect(() => {
@@ -181,10 +184,7 @@ function CallPip({ call }: { readonly call: ActiveCall }) {
   const armed = shouldArmAutoPip(call, support);
   useEffect(() => {
     if (!armed) return undefined;
-    /* `lib.dom` ne connaît pas encore l'action `enterpictureinpicture`
-       (Chromium 120+) : la session est vue par la seule méthode qu'on lui
-       demande, et un navigateur qui ignore l'action lève — `armAutoPip` l'avale. */
-    return armAutoPip(mediaSessionPort() as AutoPipSession | undefined, () => void openCallPip());
+    return armAutoPip(mediaSessionPort(), () => void openCallPip());
   }, [armed]);
 
   useEffect(() => {
