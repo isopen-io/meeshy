@@ -926,9 +926,12 @@ export function registerEditMessagePatchRoute(
         )
       };
 
+      const sealedQuoteAudience = await loadSealedQuoteAudience(prisma, { id: updatedMessage.replyToId }, { keys: [updatedMessage.senderId, updatedMessage.sender?.userId] });
+
       // Diffuser la mise à jour via Socket.IO (parité avec le sibling PUT :
       // room + aperçu de liste + file de livraison hors ligne)
       await broadcastMessageMutation({
+        sealedQuoteAudience,
         prisma,
         manager: socketIOHandler?.getManager(),
         conversationId: message.conversationId,
@@ -955,7 +958,7 @@ export function registerEditMessagePatchRoute(
       // C'est le transport qu'ANDROID emprunte (`@PATCH("messages/{id}")`) :
       // sans cette ligne, l'éditeur Android resterait le seul des trois à ne
       // jamais savoir que son `@Alice` n'a atteint personne.
-      return sendSuccess(reply, { ...messageResponse, ...mentionsResolutionField(editedMentions) });
+      return sendSuccess(reply, { ...sealedQuoteVariant(sealedQuoteAudience, userId, messageResponse), ...mentionsResolutionField(editedMentions) });
 
     } catch (error) {
       // P2025 = la garde `deletedAt: null` de l'écriture a mordu : le message a

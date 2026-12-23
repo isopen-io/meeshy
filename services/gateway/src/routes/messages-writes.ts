@@ -39,6 +39,7 @@ import {
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 import { loadPrivacyPreferencesCached } from '../services/preferences/privacy-cache';
 import { conversationBloodReaders } from '../services/traces/conversationBloodReaders';
+import { loadSealedQuoteAudience, sealedQuoteVariant } from '../socketio/quotedEphemeralAudience';
 import { broadcastMessageMutation } from '../socketio/broadcastMessageMutation';
 import { isServerAtRestUnavailable, queuedEventSealsAtRest } from '../services/messaging/serverAtRest';
 import { editedLinksFor, editSealsAtRest, gatewayEditCrypto, prepareEditedText, servedEditedRow } from '../services/messaging/atRestEdit';
@@ -467,9 +468,12 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
         )
       };
 
+      const sealedQuoteAudience = await loadSealedQuoteAudience(prisma, { id: updatedMessage.replyToId }, { keys: [updatedMessage.senderId, updatedMessage.sender?.userId] });
+
       // Diffuser la mise à jour via Socket.IO (room + aperçu de liste + file
       // de livraison hors ligne — voir broadcastMessageMutation)
       await broadcastMessageMutation({
+        sealedQuoteAudience,
         prisma,
         manager: socketIOHandler?.getManager(),
         conversationId: message.conversationId,
@@ -507,7 +511,7 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
       // ci-dessus ne le porte pas, un lecteur tiers n'ayant rien à faire d'une
       // mention non résolue.
       return sendSuccess(reply, {
-        ...transformedMessage,
+        ...sealedQuoteVariant(sealedQuoteAudience, userId, transformedMessage),
         ...mentionsResolutionField(editedMentions),
         message: 'Message modifié avec succès'
       });
