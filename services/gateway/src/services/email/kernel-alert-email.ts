@@ -7,13 +7,13 @@
  * - E5 `destroyed`     : le coffre vient d'être détruit.
  *
  * Le lien « Tout supprimer maintenant » mène à la page W1, qui exige d'être
- * connecté au compte : le lien seul ne détruit rien.
+ * connecté au compte et son mot de passe : le lien seul ne détruit rien.
  *
  * Composé hors d'`EmailService` (hors budget) : ce module rend le sujet, le
  * HTML et le texte ; le service fournit ses styles et son pied de page.
  * Langues : fr et en ; les autres retombent sur l'anglais (dette notée dans l'issue).
  */
-import type { KernelAlertEmail } from '@meeshy/shared/utils/kernel-attempt-policy';
+import { kernelEmailOffersDestroy, type KernelAlertEmail } from '@meeshy/shared/utils/kernel-attempt-policy';
 
 export interface KernelAlertEmailData {
   readonly to: string;
@@ -69,7 +69,7 @@ const COPY: Record<'fr' | 'en', Copy> = {
     finalWarning: 'Le prochain échec détruira définitivement ton Kernel et tout son contenu.',
     advice: "Si ce n'était pas toi, quelqu'un connaît peut-être ton téléphone ou ton compte. Nous te conseillons de tout supprimer maintenant, puis de changer le mot de passe de ton compte.",
     button: 'Tout supprimer maintenant',
-    notYou: "Le lien te demandera de te connecter à ton compte : à lui seul, il ne supprime rien.",
+    notYou: "Le lien te demandera de te connecter et de saisir le mot de passe de ton compte : à lui seul, il ne supprime rien.",
     rows: { when: 'Heure', where: 'Lieu (approximatif)', device: 'Appareil', ip: 'Adresse IP' },
     recreate: "Tu peux recréer un Kernel vide depuis l'application.",
   },
@@ -95,7 +95,7 @@ const COPY: Record<'fr' | 'en', Copy> = {
     finalWarning: 'The next failure will permanently destroy your Kernel and everything in it.',
     advice: "If this wasn't you, someone may have access to your phone or account. We recommend erasing everything now, then changing your account password.",
     button: 'Erase everything now',
-    notYou: 'The link will ask you to sign in to your account: on its own, it erases nothing.',
+    notYou: 'The link will ask you to sign in and enter your account password: on its own, it erases nothing.',
     rows: { when: 'Time', where: 'Location (approximate)', device: 'Device', ip: 'IP address' },
     recreate: 'You can create a new empty Kernel from the app.',
   },
@@ -133,7 +133,7 @@ export function composeKernelAlertEmail(
   const after: string[] = [];
   if (kind !== 'destroyed' && data.lockedUntil) after.push(c.pause(data.lockedUntil));
   if (kind === 'final-warning') after.push(c.finalWarning);
-  const offer = (kind === 'offer-destroy' || kind === 'final-warning') && data.destroyUrl;
+  const offer = kernelEmailOffersDestroy(kind) && data.destroyUrl;
   if (offer) after.push(c.advice);
 
   const buttonHtml = offer

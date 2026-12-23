@@ -26,9 +26,9 @@ import {
   type KernelSideEffects,
 } from '../../services/kernel/KernelVaultService';
 import { kernelAttemptContextFrom, partialIp, processKernelEffects } from '../../services/kernel/kernel-effects';
+import { createKernelDestroyAttempts, kernelDestroyRefusal } from '../../services/kernel/kernel-destroy-password';
 import { processMediaObjectStores } from '../../services/storage/objects/mediaObjectStoreFactory';
 import type { MediaObjectStore } from '../../services/storage/objects/MediaObjectStore';
-import { verifyPassword } from '../../utils/password-hash.js';
 import { sendError, sendInternalError, sendSuccess } from '../../utils/response.js';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { loggablePrismaError } from '../../utils/prisma-error-log';
@@ -79,6 +79,8 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
   const service = opaque
     ? new KernelVaultService({ prisma: fastify.prisma as never, opaque, effects, destroyAt: options.destroyAt, now: options.now })
     : null;
+
+  const destroyAttempts = createKernelDestroyAttempts(fastify.redis ?? undefined);
 
   // Les parts chiffrées arrivent en octets bruts, 8 Mio au plus chacune.
   fastify.addContentTypeParser(
@@ -282,19 +284,31 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
     })));
   }));
 
-  /** Destruction volontaire (N14) : le mot « SUPPRIMER » côté client, le mot de passe du compte ici. */
-  fastify.post('/kernel/destroy', auth, handle(async ({ userId, service, request, reply }) => {
+  /** Rend `true` quand le mot de passe du compte a été refusé — la réponse est alors partie, rien n'est effacé. */
+  const destroyRefused = async (userId: string, request: FastifyRequest, reply: FastifyReply): Promise<boolean> => {
     const body = (request.body ?? {}) as Record<string, unknown>;
     const account = await fastify.prisma.user.findUnique({ where: { id: userId }, select: { password: true } });
-    if (!(await verifyPassword(str(body.password), account?.password))) {
-      return sendError(reply, 400, 'Invalid password', { code: 'INVALID_PASSWORD' });
-    }
+    const refusal = await kernelDestroyRefusal(destroyAttempts, { userId, account, password: str(body.password) });
+    if (!refusal) return false;
+    const { status, code, error, retryAfter } = refusal;
+    if (retryAfter !== undefined) reply.header('Retry-After', String(retryAfter));
+    sendError(reply, status, error, { code, ...(retryAfter === undefined ? {} : { details: { retryAfter } }) });
+    return true;
+  };
+
+  /** Destruction volontaire (N14) : le mot « SUPPRIMER » côté client, le mot de passe du compte ici. */
+  fastify.post('/kernel/destroy', auth, handle(async ({ userId, service, request, reply }) => {
+    if (await destroyRefused(userId, request, reply)) return reply;
     await service.destroy(userId, 'USER_REQUEST', await kernelAttemptContextFrom(request));
     return sendSuccess(reply, { destroyed: true });
   }));
 
-  /** Page W1 : jeton du courriel ET session du compte ; le lien seul ne détruit rien. */
+  /**
+   * Page W1 : session du compte, mot de passe, PUIS jeton du courriel. L'état du
+   * lien ne se dit qu'à qui connaît le mot de passe, et un refus ne le consomme pas.
+   */
   fastify.post('/kernel/destroy/confirm', auth, handle(async ({ userId, service, request, reply }) => {
+    if (await destroyRefused(userId, request, reply)) return reply;
     const body = (request.body ?? {}) as Record<string, unknown>;
     await service.destroyWithEmailToken(userId, str(body.token), await kernelAttemptContextFrom(request));
     return sendSuccess(reply, { destroyed: true });
