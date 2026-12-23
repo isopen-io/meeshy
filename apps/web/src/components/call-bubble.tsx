@@ -34,6 +34,7 @@ import { browserPreferenceStorage } from '@/lib/calls/call-devices';
 import { reducedTitle } from '@/lib/calls/call-header';
 import { cachedCallNames } from '@/lib/calls/call-header-names';
 import { pipOpenStore, remoteSource } from '@/lib/calls/call-pip';
+import { bubbleHandoffStore } from '@/lib/calls/call-bubble-handoff';
 import { reducedFrameOf, type ReducedState } from '@/lib/calls/call-reduced-frame';
 import { CALL_STATE_ICON_KEY } from '@/lib/calls/call-state-icon';
 import { peerColor } from '@/lib/calls/call-speaker-color';
@@ -41,7 +42,6 @@ import { bubbleOwnsEnd, ENDING_HOLD_MS, endingExit, endingFarewell, type EndingF
 import { callStore, type ActiveCall } from '@/lib/calls/call-store';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
-import { useOnline } from '@/lib/net/online';
 import { initialsOf } from '@/lib/view/conversation';
 import { impact } from '@/lib/view/haptics';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
@@ -60,9 +60,11 @@ import { prefersReducedMotion } from '@/lib/view/reduced-motion';
  * raccrocher vivent dans l'écran d'appel, comme sur iOS.
  * #24128 (directive porteur du 2026-12-16) — des IMAGES seulement : l'autre (sa
  * vidéo, sinon son portrait), MA caméra en incrustation quand elle tourne, l'icône
- * de mon partage d'écran — la toucher propose « Arrêter » — et UNE icône d'état
- * anormal, nommée pour le lecteur d'écran (`call-reduced-frame.ts`). Ni nom, ni
- * durée.
+ * de mon partage d'écran — la toucher propose « Arrêter » — et le micro coupé de
+ * l'autre, nommé pour le lecteur d'écran (`call-reduced-frame.ts`). Ni nom, ni
+ * durée, ni état du lien (#24334).
+ * #24334 — rouvert, elle RESTE à sa place (`held`), sous l'écran d'appel qui grandit
+ * depuis elle, muette et hors de la couche supérieure, jusqu'à ce qu'il se soit posé.
  */
 
 /* Les marges que la bulle ne recouvre jamais : l'en-tête d'un écran (et ses
@@ -90,22 +92,14 @@ function useViewport(): Size {
   return viewport;
 }
 
-const STATE_GLYPH: Readonly<Record<ReducedState, typeof CALL_BUBBLE_GLYPHS[keyof typeof CALL_BUBBLE_GLYPHS]>> = {
-  reconnecting: CALL_BUBBLE_GLYPHS.arrowsClockwise,
-  offline: CALL_BUBBLE_GLYPHS.wifiSlash,
-  'weak-network': CALL_BUBBLE_GLYPHS.cellSignalLow,
-  'peer-muted': CALL_BUBBLE_GLYPHS.speakerSlash,
-  'mic-muted': CALL_BUBBLE_GLYPHS.microphoneSlash,
-};
-
 const DISC = 'grid size-7 place-items-center rounded-full text-on-media';
 
-/** L'état anormal le plus grave, en icône nommée (et sa bulle d'aide) ; il ne prend aucun toucher. */
+/** Le micro coupé de l'autre, en icône nommée (et sa bulle d'aide) ; elle ne prend aucun toucher. */
 function BubbleState({ state, language }: { readonly state: ReducedState; readonly language: InterfaceLanguage }) {
   const label = translate(language, CALL_STATE_ICON_KEY[state]);
   return (
     <MeeshyGlass as="span" tone="deep" density="dense" role="img" aria-label={label} title={label} className={`pointer-events-none absolute end-1 top-1 z-20 ${DISC}`} data-call-bubble-state={state}>
-      <GlyphSvg glyph={STATE_GLYPH[state]} size={15} />
+      <GlyphSvg glyph={CALL_BUBBLE_GLYPHS.speakerSlash} size={15} />
     </MeeshyGlass>
   );
 }
@@ -146,12 +140,13 @@ function BubbleShare({ language }: { readonly language: InterfaceLanguage }) {
  * l'ordre d'entrée : à chaque modale qui s'ouvre, la vignette y rentre de nouveau, par-dessus. Sans l'API, ou si le
  * navigateur la refuse, elle reste à l'étage de l'appel (`CALL_LAYER_Z`), au-dessus de toute la page.
  */
-function useTopLayer(ref: RefObject<HTMLDivElement | null>): void {
+function useTopLayer(ref: RefObject<HTMLDivElement | null>, lifted: boolean): void {
   useEffect(() => {
     const element = ref.current;
+    if (!lifted) return undefined;
     if (element === null || typeof element.showPopover !== 'function' || typeof MutationObserver === 'undefined') {
       element?.removeAttribute('popover');
-      return;
+      return undefined;
     }
     const lift = () => {
       try {
@@ -174,7 +169,7 @@ function useTopLayer(ref: RefObject<HTMLDivElement | null>): void {
         /* déjà hors du document */
       }
     };
-  }, [ref]);
+  }, [ref, lifted]);
 }
 
 /** #24394 — la fin dite SUR la vignette, à sa place : le motif de la carte de fin et la durée, au verre du kit. Rien ne se touche : la fin ne propose rien ici. */
@@ -207,7 +202,7 @@ function useFarewellExit(ending: boolean, exitMs: number): { readonly leaving: b
   return { leaving, gone };
 }
 
-export function CallBubble({ call, away = false }: { readonly call: ActiveCall; readonly away?: boolean }) {
+export function CallBubble({ call, away = false, held = false }: { readonly call: ActiveCall; readonly away?: boolean; readonly held?: boolean }) {
   const language = currentInterfaceLanguage();
   const hintId = useId();
   const viewport = useViewport();
@@ -217,7 +212,7 @@ export function CallBubble({ call, away = false }: { readonly call: ActiveCall; 
   const start = useRef<Point | null>(null);
   const trail = useRef<readonly PointerSample[]>([]);
   const frame = useRef<HTMLDivElement | null>(null);
-  useTopLayer(frame);
+  useTopLayer(frame, !held);
   const farewell = endingFarewell(call);
   const exit = endingExit({ edge: placement.edge, reduce: prefersReducedMotion() });
   const { leaving, gone } = useFarewellExit(farewell !== null, exit.ms);
@@ -226,7 +221,7 @@ export function CallBubble({ call, away = false }: { readonly call: ActiveCall; 
   const pinchFrom = useRef(0);
   const wheel = useRef(0);
   const source = remoteSource(call);
-  const shown = reducedFrameOf(call, useOnline());
+  const shown = reducedFrameOf(call);
   /* Le nom que le lecteur d'écran entend : le nom donné (#17341), sinon le nom d'affichage — celui de la pastille. Rien ne l'écrit (#24128). */
   const names = cachedCallNames(call);
   const title = reducedTitle({ givenName: names.givenName, groupName: names.groupName, displayName: call.title }) ?? call.title;
@@ -317,7 +312,7 @@ export function CallBubble({ call, away = false }: { readonly call: ActiveCall; 
         role="group"
         aria-label={`${title} · ${label}`}
         ref={frame}
-        popover="manual"
+        popover={held ? undefined : 'manual'}
         className={`fixed z-[190] flex flex-col overflow-hidden rounded-card ${BUBBLE_GLASS.className}`}
         {...BUBBLE_GLASS.attributes}
         style={{
@@ -338,8 +333,8 @@ export function CallBubble({ call, away = false }: { readonly call: ActiveCall; 
           touchAction: 'none',
           opacity: away || leaving ? exit.opacity : 1,
         }}
-        aria-hidden={away ? true : undefined}
-        inert={away}
+        aria-hidden={away || held ? true : undefined}
+        inert={away || held}
         onWheel={farewell === null ? onWheel : undefined}
         data-call-bubble={placement.edge}
         data-call-bubble-size={tier}
@@ -397,8 +392,11 @@ export const bubbleShows = (call: ActiveCall): boolean => {
 export function CallBubbleLayer() {
   const call = useStore(callStore, (state) => state.call);
   const pipOpen = useStore(pipOpenStore, (state) => state.open);
-  if (call === null || !bubbleShows(call)) return null;
-  return <CallBubble call={call} away={pipOpen} />;
+  const held = useStore(bubbleHandoffStore, (state) => state.held);
+  if (call === null) return null;
+  const holding = held === call.callId;
+  if (!holding && !bubbleShows(call)) return null;
+  return <CallBubble call={call} away={pipOpen} held={holding} />;
 }
 
 export default CallBubbleLayer;

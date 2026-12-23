@@ -1,5 +1,6 @@
 import { createElement, type CSSProperties, type ReactNode, type RefCallback, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 
+import { releaseBubble } from './call-bubble-handoff';
 import { LEAVING, type MorphRect, type SwapShape } from './call-pill-motion';
 import type { WindowFrom } from './call-window-motion';
 
@@ -214,8 +215,9 @@ function useReviveTouch(root: RefObject<HTMLElement | null>, motion: ViewMotion 
 
 /**
  * Le mouvement d'une vue sur son propre élément (`root`) : à l'arrivée du fondu et de l'échelle, au départ
- * l'inverse, puis `gone`. L'écran se contracte vers l'appel réduit et s'en redéploie (`from`). Sans moteur ou
- * sans animation, le départ est immédiat. Interruptible.
+ * l'inverse, puis `gone`. L'écran se contracte vers l'appel réduit et s'en redéploie (`from`) ; posé, il rend
+ * la vignette qui tenait sa place dessous (`releaseBubble`, #24334). Sans moteur ou sans animation, le départ
+ * et l'arrivée sont immédiats. Interruptible.
  */
 export function useViewMotion(root: RefObject<HTMLElement | null>, motion: ViewMotion | undefined): void {
   const engine = usePillEngine();
@@ -228,11 +230,16 @@ export function useViewMotion(root: RefObject<HTMLElement | null>, motion: ViewM
     if (motion === undefined || element === null) return;
     const before = was.current;
     was.current = motion.leaving;
-    if (before === null ? !motion.arrives && !motion.leaving : before === motion.leaving) return;
+    const landed = motion.from === undefined || motion.leaving ? undefined : releaseBubble;
+    if (before === null ? !motion.arrives && !motion.leaving : before === motion.leaving) return void landed?.();
     const entering = !motion.leaving;
     const played = engine === null ? null : motion.from === undefined ? engine.playViewSwap(element, entering, running.current) : engine.playWindowSwap(element, entering, running.current, motion.from);
     running.current = played;
-    if (!motion.leaving) return;
+    if (!motion.leaving) {
+      if (played === null) landed?.();
+      else played.finished.then(landed, () => undefined);
+      return;
+    }
     if (played === null) motion.gone();
     else played.finished.then(motion.gone, () => undefined);
   }, [leaving, engine]);
