@@ -12,19 +12,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import me.meeshy.app.chat.LinkPreviewStore
 import me.meeshy.feature.chat.R
-import me.meeshy.sdk.link.LinkMetadata
-import me.meeshy.sdk.link.LinkPreviewOutcome
 import me.meeshy.sdk.model.imagine.ImagerFacet
 import me.meeshy.ui.component.export.ExportAnnouncer
 import me.meeshy.ui.component.export.ExportAnnouncerHost
@@ -42,7 +37,7 @@ import me.meeshy.ui.theme.MeeshyTheme
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun CardExportSheet(source: CardSource, viewer: CardViewer, conversationTitle: String?, previews: LinkPreviewStore, onDismiss: () -> Unit) {
+internal fun ImagerWorkshop(source: CardSource, viewer: CardViewer, conversationTitle: String?, previews: LinkPreviewStore, tools: CardExportTools, onDismiss: () -> Unit) {
     val state = rememberCardExportState(source, viewer, conversationTitle)
     // Le contenu VIVANT fait foi : supprimé ou protégé pendant que l'atelier est ouvert, il ne s'image plus.
     val subject = state.subject
@@ -51,8 +46,13 @@ internal fun CardExportSheet(source: CardSource, viewer: CardViewer, conversatio
         return
     }
     state.anonymousLabel = stringResource(R.string.export_card_anonymous)
-    CardExportEffects(state, subject, previews)
     val card = state.cardOf(subject)
+    val context = LocalContext.current
+    val files = remember(state) { CardMediaFiles(context) }
+    CardExportEffects(state, subject, card, previews, tools, files, source.sealed)
+    val preview = rememberCardPreviewPlayer(state)
+    // Le passage qui joue est celui de la carte montrée : un réglage qui la change le tait.
+    LaunchedEffect(state.previewKey) { preview.stop() }
     val thumbnails = remember { CardThumbnailStore() }
     DisposableEffect(thumbnails) { onDispose { thumbnails.clear() } }
     val permissions = rememberPermissionFlow()
@@ -71,46 +71,16 @@ internal fun CardExportSheet(source: CardSource, viewer: CardViewer, conversatio
             ImagerBar(state, sheetAnnouncer, onDismiss)
             Stage(state, card, Modifier.weight(1f))
             ImagerNotice(state)
-            CardExportTray(state, card, remember(state.thumbContext(state.neutralModel), subject) { state.modelThumbSource(thumbnails, subject) })
-            ImagerOutputBar(state, permissions, announcer, onDismiss)
+            CardExportTray(state, card, remember(state.thumbContext(state.neutralModel), subject) { state.modelThumbSource(thumbnails, subject) }, preview)
+            ImagerOutputBar(state, card, permissions, announcer, onStart = preview::stop, job = {
+                state.motionJob { media, window -> tools.passage(media.file, window, checkNotNull(media.seconds), files.directory) }
+            }, onDismiss = onDismiss)
         }
         PermissionFlowHost(permissions)
         ExportAnnouncerHost(sheetAnnouncer)
     }
     if (state.galleryOpen) Gallery(state, subject, thumbnails)
 }
-
-@Composable
-private fun CardExportEffects(state: CardExportState, subject: CardSubject, previews: LinkPreviewStore) {
-    val context = LocalContext.current
-    LaunchedEffect(state.renderKey, state.seeded) { state.renderPreview() }
-    LaunchedEffect(state, subject.pictured) {
-        state.loadPictures(
-            subject.pictured,
-            inMemory = { CardPictureLoader.inMemory(context, it) },
-            each = { media, onPicture -> CardPictureLoader.each(context, media, onPicture) },
-        )
-    }
-    val url = state.link?.url
-    LaunchedEffect(state, url) {
-        state.forgetLink()
-        if (url == null) return@LaunchedEffect
-        (previews.outcomeFor(url) as? LinkPreviewOutcome.Resolved)?.let { held -> state.answerLink(previewOf(held.metadata, image = null), picture = null, settled = false) }
-        snapshotFlow { state.rendered != null || state.failed }.first { it }
-        previews.request(url)
-        val metadata = (previews.cache.map { previews.outcomeFor(url) }.first { it != LinkPreviewOutcome.Pending } as? LinkPreviewOutcome.Resolved)?.metadata
-        if (metadata == null) {
-            state.answerLink(null, null)
-            return@LaunchedEffect
-        }
-        val image = metadata.renderableImageUrl?.let { CardMedia(CardWebLink.MEDIA_ID, CardMediaKind.IMAGE, it) }
-        if (image != null) state.answerLink(previewOf(metadata, image = null), picture = null, settled = false)
-        val picture = image?.let { CardPictureLoader.one(context, it) }
-        state.answerLink(previewOf(metadata, image.takeIf { picture != null }), picture)
-    }
-}
-
-private fun previewOf(metadata: LinkMetadata, image: CardMedia?) = CardLinkPreview(metadata.title, metadata.description, image)
 
 @Composable
 private fun Gallery(state: CardExportState, subject: CardSubject, thumbnails: CardThumbnailStore) {
@@ -160,18 +130,22 @@ private fun Stage(state: CardExportState, card: ImagerCard, modifier: Modifier) 
     )
 }
 
-/** La carte sous les cadrages du moment, repeinte de sa mise en page déjà calculée : le visuel suit le doigt. */
+/** La carte sous les cadrages du moment et à l'instant joué, repeinte de sa mise en page déjà calculée. */
 private fun DrawScope.paintLive(state: CardExportState) {
-    if (!state.livesFraming) return
+    val frame = state.motion.frame
+    if (!state.livesFraming && frame == null) return
     val scene = state.rendered?.scene ?: return
     val layout = scene.layout.reframed(state.choices.framings)
     val scale = (size.width / layout.width).toFloat()
-    val pictures = state.painted
+    val pictures = state.painted + frame?.pictures.orEmpty()
     drawIntoCanvas { canvas ->
         val native = canvas.nativeCanvas
         native.save()
         native.scale(scale, scale)
-        CardRenderer.paint(native, layout, scene.input, scene.fonts, pictures, offset = null)
+        CardRenderer.paint(
+            native, layout, scene.input, scene.fonts, pictures, offset = null,
+            moment = frame?.moment.takeIf { scene.input.clip != null }, playing = frame?.playing.orEmpty(),
+        )
         native.restore()
     }
 }

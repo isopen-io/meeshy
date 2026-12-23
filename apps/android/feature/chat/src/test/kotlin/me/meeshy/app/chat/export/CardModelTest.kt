@@ -1,6 +1,7 @@
 package me.meeshy.app.chat.export
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.imagine.CardIdentity
 import org.junit.Test
 
 class CardModelTest {
@@ -38,10 +39,10 @@ class CardModelTest {
 
     @Test
     fun `applying a model keeps what the user chose to show and takes the look of the model`() {
-        val shown = CardFormat.initial.copy(showDate = true, anonymizeReply = true)
+        val shown = CardFormat.initial.copy(showDate = true, replyIdentity = CardIdentity.STRIKE)
         val format = CardModels.model("carnet")!!.applied(shown)
         assertThat(format.showDate).isTrue()
-        assertThat(format.anonymizeReply).isTrue()
+        assertThat(format.replyIdentity).isEqualTo(CardIdentity.STRIKE)
         assertThat(format.model).isEqualTo("carnet")
         assertThat(format.template).isEqualTo(CardTemplateId(CardPaletteId.MANUSCRIT, CardTypefaceId.PLUME, CardLinkId.FIL))
         assertThat(format.authorPlacement).isEqualTo(CardAuthorPlacement.AFTER)

@@ -2,6 +2,9 @@ package me.meeshy.sdk.model.imagine
 
 import kotlin.math.abs
 
+/** Les parties de la carte qu'on touche ou qu'on pince sur l'aperçu. */
+enum class ImaginePartId { HEADER, QUOTE, LINK, REPLY, MEDIA, TRANSCRIPT, BACKGROUND }
+
 /**
  * **L'échelle de chaque partie** — un pincement sur l'aperçu agrandit ou réduit la partie qu'il touche. Bornée de moitié
  * au double ; tout près de 100 %, elle s'y AIMANTE (revenir à la taille d'origine ne demande pas un doigt d'horloger).

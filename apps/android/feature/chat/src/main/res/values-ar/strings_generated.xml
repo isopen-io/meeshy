@@ -496,11 +496,7 @@
     <string name="export_card_models_combinations">تركيبات</string>
     <string name="export_card_names_above">الأسماء في الأعلى</string>
     <string name="export_card_names_after">الأسماء في النهاية</string>
-    <string name="export_card_option_anonymizeQuoted">إخفاء هوية كاتب الرسالة المقتبسة</string>
-    <string name="export_card_option_anonymizeReply">إخفاء هوية كاتب الرد</string>
-    <string name="export_card_option_authors">أسماء الكتّاب</string>
     <string name="export_card_option_date">التاريخ</string>
-    <string name="export_card_option_handles">اسم المستخدم بدل الاسم</string>
     <string name="export_card_option_times">أوقات الرسائل</string>
     <string name="export_card_option_title">عنوان المحادثة</string>
     <string name="export_card_output_image">صورة</string>

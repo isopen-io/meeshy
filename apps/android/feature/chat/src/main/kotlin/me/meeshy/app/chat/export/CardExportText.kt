@@ -1,8 +1,16 @@
 package me.meeshy.app.chat.export
 
+import android.icu.text.MeasureFormat
+import android.icu.util.Measure
+import android.icu.util.MeasureUnit
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import java.util.Locale
 import me.meeshy.feature.chat.R
+import me.meeshy.sdk.model.imagine.CardClipLength
+import me.meeshy.sdk.model.imagine.CardIdentity
+import me.meeshy.sdk.model.imagine.CardKind
+import me.meeshy.sdk.model.imagine.CardKindBadge
 import me.meeshy.sdk.model.imagine.CardLinkForm
 import me.meeshy.sdk.model.imagine.CardLinkPlace
 import me.meeshy.sdk.model.imagine.CardMediaArrangement
@@ -10,6 +18,7 @@ import me.meeshy.sdk.model.imagine.CardMediaPlace
 import me.meeshy.sdk.model.imagine.ImagerFacet
 import me.meeshy.sdk.model.imagine.ImagerPart
 import me.meeshy.sdk.model.imagine.ImagerSection
+import me.meeshy.ui.R as UiR
 
 internal object CardLabels {
     @Composable fun section(section: ImagerSection) = stringResource(
@@ -31,8 +40,10 @@ internal object CardLabels {
             ImagerFacet.CONNECTOR -> R.string.imager_facet_connector
             ImagerFacet.DECOR -> R.string.imager_facet_decor
             ImagerFacet.COMPOSE -> R.string.imager_facet_compose
+            ImagerFacet.KIND -> R.string.imager_facet_kind
             ImagerFacet.PARTS -> R.string.imager_facet_parts
             ImagerFacet.NAMES -> R.string.imager_facet_names
+            ImagerFacet.QUOTED_NAME -> R.string.imager_facet_quoted_name
             ImagerFacet.SIGNATURE -> R.string.imager_facet_signature
             ImagerFacet.LANGUAGE -> R.string.imager_facet_language
             ImagerFacet.MEDIA_PLACE, ImagerFacet.LINK_PLACE -> R.string.imager_facet_place
@@ -80,6 +91,7 @@ internal object CardLabels {
 
     @Composable fun linkForm(form: CardLinkForm) = stringResource(
         when (form) {
+            CardLinkForm.CONTENT -> R.string.imager_link_form_content
             CardLinkForm.TEXT -> R.string.imager_link_form_text
             CardLinkForm.CHIP -> R.string.imager_link_form_chip
             CardLinkForm.CARD -> R.string.imager_link_form_card
@@ -156,12 +168,11 @@ internal object CardLabels {
     @Composable fun toggle(toggle: CardToggle) = stringResource(
         when (toggle) {
             CardToggle.SHOW_CONVERSATION_TITLE -> R.string.export_card_option_title
-            CardToggle.SHOW_AUTHORS -> R.string.export_card_option_authors
             CardToggle.SHOW_DATE -> R.string.export_card_option_date
-            CardToggle.ANONYMIZE_QUOTED -> R.string.export_card_option_anonymizeQuoted
-            CardToggle.ANONYMIZE_REPLY -> R.string.export_card_option_anonymizeReply
             CardToggle.SHOW_TIMES -> R.string.export_card_option_times
-            CardToggle.USE_HANDLES -> R.string.export_card_option_handles
+            CardToggle.SHOWS_MEDIA_AUTHOR -> R.string.imager_media_author
+            CardToggle.SHOWS_TRANSCRIPT -> R.string.imager_sound_transcript
+            CardToggle.SHOWS_TIMER -> R.string.imager_sound_timer
         },
     )
 
@@ -213,10 +224,73 @@ internal object CardLabels {
             CardPartId.LINK -> R.string.imager_facet_connector
             CardPartId.REPLY -> R.string.export_card_part_reply
             CardPartId.MEDIA -> R.string.export_card_part_media
+            CardPartId.TRANSCRIPT -> R.string.imager_sound_transcript
+            CardPartId.KIND -> R.string.imager_facet_kind
+            CardPartId.AUTHOR -> R.string.imager_facet_names
+            CardPartId.QUOTED_AUTHOR -> R.string.imager_facet_quoted_name
             CardPartId.WEB_LINK -> R.string.imager_section_link
             CardPartId.BACKGROUND -> R.string.export_card_part_background
         },
     )
+
+    @Composable fun identity(identity: CardIdentity) = stringResource(
+        when (identity) {
+            CardIdentity.NAME -> R.string.imager_name_name
+            CardIdentity.HANDLE -> R.string.imager_name_handle
+            CardIdentity.ANONYMOUS -> R.string.imager_name_anonymous
+            CardIdentity.BLUR -> R.string.imager_name_blur
+            CardIdentity.STRIKE -> R.string.imager_name_strike
+            CardIdentity.PARTICLES -> R.string.imager_name_particles
+            CardIdentity.HIDDEN -> R.string.imager_name_hidden
+        },
+    )
+
+    @Composable fun kind(kind: CardKind) = stringResource(
+        when (kind) {
+            CardKind.POST -> UiR.string.content_card_kind_post
+            CardKind.REEL -> UiR.string.content_card_kind_reel
+            CardKind.STORY -> UiR.string.content_card_kind_story
+            CardKind.MOOD -> UiR.string.content_card_kind_mood
+            CardKind.COMMENT -> R.string.imager_kind_comment
+        },
+    )
+
+    @Composable fun kindBadge(badge: CardKindBadge) = stringResource(
+        when (badge) {
+            CardKindBadge.NONE -> R.string.imager_kind_none
+            CardKindBadge.LABEL -> R.string.imager_kind_label
+            CardKindBadge.ICON -> R.string.imager_kind_icon
+            CardKindBadge.FULL -> R.string.imager_kind_full
+        },
+    )
+
+    @Composable fun soundStyle(style: CardSoundStyle) = stringResource(
+        when (style) {
+            CardSoundStyle.WAVE -> R.string.imager_sound_wave
+            CardSoundStyle.SPECTRUM -> R.string.imager_sound_spectrum
+            CardSoundStyle.PILL -> R.string.imager_sound_pill
+            CardSoundStyle.TICKET -> R.string.imager_sound_ticket
+        },
+    )
+
+    @Composable fun output(output: CardOutputKind) = stringResource(
+        when (output) {
+            CardOutputKind.IMAGE -> R.string.export_card_output_image
+            CardOutputKind.GIF -> R.string.imager_output_gif
+            CardOutputKind.VIDEO -> R.string.export_card_output_video
+        },
+    )
+
+    @Composable fun clipLength(length: CardClipLength): String = when (length) {
+        CardClipLength.ALL -> stringResource(R.string.imager_clip_all)
+        CardClipLength.Q1 -> "1/4"
+        CardClipLength.Q2 -> "2/4"
+        CardClipLength.Q3 -> "3/4"
+        else -> length.seconds?.toInt()?.let { seconds ->
+            val span = if (seconds == 60) Measure(1, MeasureUnit.MINUTE) else Measure(seconds, MeasureUnit.SECOND)
+            MeasureFormat.getInstance(Locale.getDefault(), MeasureFormat.FormatWidth.SHORT).format(span)
+        }.orEmpty()
+    }
 
     /** Le vocabulaire de la recherche de la galerie, dans la langue de l'interface. */
     @Composable fun vocabulary() = CardVocabulary(

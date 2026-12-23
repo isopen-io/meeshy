@@ -29,6 +29,9 @@ object CardMediaLayout {
     const val RADIUS = 28.0
     const val BLOCK_GAP = 40.0
 
+    /** Entre les visuels et le lecteur du son qui les suit. */
+    const val SOUND_GAP = 24.0
+
     /** Dans une colonne à côté de la réponse : la part de largeur qu'elle prend, l'espace qui l'en sépare, sa part de hauteur. */
     private const val BESIDE_WIDTH_SHARE = 0.42
     private const val BESIDE_VISUAL_SHARE = 0.62

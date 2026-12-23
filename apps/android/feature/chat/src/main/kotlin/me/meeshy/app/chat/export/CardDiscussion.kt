@@ -45,14 +45,26 @@ object CardDiscussion {
 
     fun subject(window: List<BubbleContent>, viewer: CardViewer, title: String?, defaultTitle: String): CardSubject? {
         val last = window.lastOrNull() ?: return null
-        val lines = window.joinToString("\n") { "${author(it, viewer)} : ${said(it)}" }
+        val lines = window.map { bubble ->
+            CardThreadLine(said(bubble), level = 0, author = author(bubble, viewer), handle = handle(bubble, viewer))
+        }
         return CardSubject(
             quoted = null,
-            reply = CardPart(author = CardText.nonBlank(title) ?: defaultTitle, text = lines),
+            reply = CardPart(
+                author = CardText.nonBlank(title) ?: defaultTitle, text = lines.joinToString("\n") { it.text },
+                thread = lines, heading = true, fallbackHeading = defaultTitle,
+            ),
             sentAtMillis = last.createdAtIso?.let { isoToEpochMillisOrNull(it) } ?: 0L,
-            media = window.flatMap { CardMediaPicking.paintable(it) }.takeLast(MAX_MEDIA),
+            media = window.flatMap { bubble ->
+                val poster = CardMediaAuthor(author(bubble, viewer), handle(bubble, viewer))
+                CardMediaPicking.paintable(bubble).map { it.copy(author = poster) }
+            }.takeLast(MAX_MEDIA),
+            sound = window.lastOrNull { CardMediaPicking.sound(it) != null }?.let(CardMediaPicking::sound),
         )
     }
+
+    private fun handle(bubble: BubbleContent, viewer: CardViewer): String? =
+        if (bubble.isOutgoing) viewer.username ?: bubble.senderUsername else bubble.senderUsername
 
     private fun author(bubble: BubbleContent, viewer: CardViewer): String {
         val names = if (bubble.isOutgoing) listOf(viewer.displayName, bubble.senderName, bubble.senderUsername) else listOf(bubble.senderName, bubble.senderUsername)
@@ -62,5 +74,7 @@ object CardDiscussion {
     /** Le texte servi, ou — pour un message sans mots — ce que ses médias sont. */
     private fun said(bubble: BubbleContent): String =
         CardText.nonBlank(bubble.text)?.trim()
-            ?: CardMediaPicking.paintable(bubble).joinToString(" ") { if (it.kind == CardMediaKind.VIDEO) "🎬" else "📷" }
+            ?: CardMediaPicking.paintable(bubble).map { if (it.kind == CardMediaKind.VIDEO) "🎬" else "📷" }
+                .plus(listOfNotNull("🎤".takeIf { CardMediaPicking.sound(bubble) != null }))
+                .joinToString(" ")
 }

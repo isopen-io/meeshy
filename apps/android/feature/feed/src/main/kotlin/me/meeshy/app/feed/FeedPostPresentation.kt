@@ -240,7 +240,7 @@ object FeedPostBuilder {
         val mentioned = post.mentionedUsers.orEmpty().filter { it.username.isNotBlank() }.map { Triple(it.username, it.userId, it.displayName) } +
             post.mentions.orEmpty().filter { it.display.isPubliclyVisible && it.username.isNotBlank() }.map { Triple(it.username, it.userId, it.displayName) }
         val composedReel = if (isReel) post.toStoryItem().takeIf { it.storyEffects.composesScene() } else null
-        val support = CommentCardReading.support(post, content)
+        val support = CommentCardReading.support(post, content, preferences)
         return FeedPostPresentation(
             id = post.id,
             authorId = post.author?.id,
