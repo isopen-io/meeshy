@@ -1,5 +1,8 @@
 import SwiftUI
+import MeeshySDK
 import MeeshyUI
+import Combine
+import UIKit
 
 /// **L'hôte d'un toast de retour — écrit UNE fois** (#4872).
 ///
@@ -33,45 +36,146 @@ import MeeshyUI
 /// le lit encode « quand montrer un toast Meeshy », pas un atome réutilisable.
 /// Le SDK garde `FeedbackToastView`, qui ne prend que des paramètres opaques.
 ///
-/// ## Où l'appliquer
+/// ## La pilule vit dans SA fenêtre (#25932)
 ///
-/// Sur toute surface qui **couvre** son hôte et peut lever un toast —
-/// `fullScreenCover`, `sheet` plein écran. Une surface qui ne couvre rien n'en
-/// a pas besoin : l'hôte du dessous la sert déjà.
+/// Un hôte posé dans une vue reste sous toute feuille présentée par-dessus : « Demande envoyée » se levait derrière la
+/// fiche d'un profil. Le modificateur ne dessine donc plus rien : il branche `FeedbackToastWindowPresenter`, qui montre
+/// UNE pilule au-dessus de l'app et de ses présentations, sortie de la Dynamic Island. Le poser deux fois ne coûte rien.
 struct FeedbackToastOverlay: ViewModifier {
-
-    @ObservedObject private var toastManager: FeedbackToastManager
-
-    init(toastManager: FeedbackToastManager = .shared) {
-        self.toastManager = toastManager
-    }
-
     func body(content: Content) -> some View {
-        content
-            .overlay(alignment: .top) {
-                if let toast = toastManager.currentToast {
-                    FeedbackToastView(toast: toast)
-                        .transition(.feedbackToastReveal)
-                        .padding(.top, MeeshySpacing.xxl)
-                        .onTapGesture {
-                            if let action = toastManager.onTapAction { action() }
-                            toastManager.dismiss()
-                        }
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityAction {
-                            if let action = toastManager.onTapAction { action() }
-                            toastManager.dismiss()
-                        }
-                        .accessibilityIdentifier(MeeshyA11yID.toastContainer)
-                        .zIndex(999)
-                }
-            }
-            .meeshyAnimation(MeeshyAnimation.springBouncy, value: toastManager.currentToast)
+        content.onAppear { FeedbackToastWindowPresenter.shared.bind() }
     }
 }
 
 extension View {
-    /// Pose l'hôte des toasts de retour SUR cette surface — voir
-    /// `FeedbackToastOverlay` pour quand c'est nécessaire.
+    /// Branche la pilule des retours — voir `FeedbackToastOverlay`.
     func feedbackToastOverlay() -> some View { modifier(FeedbackToastOverlay()) }
+}
+
+/// La fenêtre de la pilule : passe-plat (seules les touches posées sur la pilule lui reviennent), jamais fenêtre clé,
+/// montée le temps d'un toast.
+@MainActor
+final class FeedbackToastWindowPresenter {
+    nonisolated deinit {}
+    static let shared = FeedbackToastWindowPresenter()
+
+    /// Au-dessus des feuilles et des plein écran, sous le bandeau du talkie et l'appel.
+    static let windowLevel = UIWindow.Level(rawValue: TalkieBannerPresenter.windowLevel.rawValue - 1)
+    /// Le temps que la pilule rentre dans l'île avant que la fenêtre ne parte.
+    static let hideDelay: TimeInterval = 0.6
+
+    private let manager: FeedbackToastManager
+    private var window: CallPassthroughWindow?
+    private var subscription: AnyCancellable?
+    private var hideTask: Task<Void, Never>?
+    private var isShown = false { didSet { applyTouches() } }
+    private var pillFrame: CGRect = .zero { didSet { applyTouches() } }
+
+    init(manager: FeedbackToastManager = .shared) {
+        self.manager = manager
+    }
+
+    var isWindowMounted: Bool { window != nil }
+
+    func bind() {
+        guard subscription == nil else { return }
+        subscription = manager.$currentToast
+            .map { $0 != nil }
+            .removeDuplicates()
+            .sink { [weak self] shown in
+                if shown { self?.show() } else { self?.scheduleHide() }
+            }
+    }
+
+    private func show() {
+        hideTask?.cancel()
+        hideTask = nil
+        isShown = true
+        guard window == nil, let scene = DeviceLayout.activeWindowScene ?? CallWindowScene.target() else { return }
+        let overlay = CallPassthroughWindow(windowScene: scene)
+        let app = DeviceLayout.measurementWindow
+        let root = FeedbackToastWindowRoot(
+            manager: manager,
+            pull: FeedbackToastReveal.pull(safeAreaTop: app?.safeAreaInsets.top ?? 0),
+            forcesReduceMotion: MeeshyAccessibilityPreferences.shared.reduceMotion,
+            onFrame: { [weak self] in self?.pillFrame = $0 }
+        )
+        let controller = FeedbackToastWindowController(rootView: root)
+        controller.view.backgroundColor = .clear
+        overlay.windowLevel = Self.windowLevel
+        overlay.overrideUserInterfaceStyle = app?.overrideUserInterfaceStyle ?? .unspecified
+        overlay.rootViewController = controller
+        window = overlay
+        applyTouches()
+        overlay.isHidden = false
+    }
+
+    private func scheduleHide() {
+        isShown = false
+        hideTask?.cancel()
+        hideTask = Task { [weak self] in
+            guard await cancellableSleep(for: .seconds(Self.hideDelay)), !Task.isCancelled else { return }
+            self?.hide()
+        }
+    }
+
+    private func hide() {
+        guard let overlay = window else { return }
+        window = nil
+        pillFrame = .zero
+        overlay.isHidden = true
+        overlay.rootViewController = nil
+    }
+
+    private func applyTouches() {
+        window?.interactiveFrame = isShown ? pillFrame : .zero
+    }
+}
+
+/// Une fenêtre posée au-dessus prend la main sur la barre d'état : elle rend celle de l'écran d'en dessous.
+final class FeedbackToastWindowController: UIHostingController<FeedbackToastWindowRoot> {
+    nonisolated deinit {}
+
+    private var appOwner: UIViewController? {
+        CallReturnPoint.statusBarOwner(root: DeviceLayout.measurementWindow?.rootViewController)
+    }
+
+    override var prefersStatusBarHidden: Bool { appOwner?.prefersStatusBarHidden ?? false }
+    override var preferredStatusBarStyle: UIStatusBarStyle { appOwner?.preferredStatusBarStyle ?? .default }
+}
+
+/// La pilule, sortie de l'île et rentrée en elle. `shown` suit le gestionnaire APRÈS le premier rendu : la fenêtre naît
+/// avec le toast, et sans ce pas la pilule paraîtrait posée, sans mouvement.
+struct FeedbackToastWindowRoot: View {
+    @ObservedObject var manager: FeedbackToastManager
+    let pull: CGFloat
+    let forcesReduceMotion: Bool
+    let onFrame: (CGRect) -> Void
+    @State private var shown: FeedbackToast?
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            Color.clear
+            if let toast = shown {
+                FeedbackToastView(toast: toast)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { onFrame($0) }
+                    .transition(.feedbackToastReveal(pull: pull))
+                    .padding(.top, MeeshySpacing.xxl)
+                    .padding(.horizontal, MeeshySpacing.lg)
+                    .onTapGesture(perform: activate)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { activate() }
+                    .accessibilityIdentifier(MeeshyA11yID.toastContainer)
+            }
+        }
+        .meeshyAnimation(MeeshyAnimation.springBouncy, value: shown)
+        .environment(\.meeshyForceReduceMotion, forcesReduceMotion)
+        .task(id: manager.currentToast?.id) { shown = manager.currentToast }
+    }
+
+    private func activate() {
+        let action = manager.onTapAction
+        action?()
+        manager.dismiss()
+    }
 }

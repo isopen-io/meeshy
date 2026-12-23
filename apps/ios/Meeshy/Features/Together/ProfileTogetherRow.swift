@@ -19,9 +19,6 @@ struct ProfileTogetherPicker: View {
 
     @ObservedObject private var center: TogetherCenter
     @Environment(\.dismiss) private var dismiss
-    /// L'invitation refusée se dit sous la pièce touchée, le sélecteur restant ouvert (#25808, règle 4).
-    @State private var inviteNote: AnchoredOutcomeNote?
-    @State private var notedPieceId: String?
     @State private var pieces: [TogetherPiece]?
     @State private var conversationId: String?
     private let service: TogetherProviding
@@ -72,11 +69,6 @@ struct ProfileTogetherPicker: View {
                                     action: { invite(piece) })
                         .accessibilityLabel(TogetherRowWording.inviteA11y(name: displayName, file: piece.attachment.originalName))
                         .accessibilityIdentifier("together.piece.\(piece.id)")
-                    if notedPieceId == piece.id {
-                        InlineOutcomeNote(note: $inviteNote)
-                            .padding(.horizontal, MeeshySpacing.lg)
-                            .padding(.bottom, inviteNote == nil ? 0 : MeeshySpacing.sm)
-                    }
                 }
             }
             .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg), tone: .theme)
@@ -105,11 +97,10 @@ struct ProfileTogetherPicker: View {
             let outcome = await center.invite(toUserId: userId, conversationId: conversationId, attachmentId: piece.id)
             let text = TogetherWording.outcome(outcome, name: displayName)
             if case .invited = outcome {
-                FeedbackToastManager.shared.showSuccess(text)
+                GestureOutcomePill.show(text, succeeded: true)
                 dismiss()
             } else {
-                notedPieceId = piece.id
-                inviteNote = .failed(text)
+                GestureOutcomePill.show(text, succeeded: false)
             }
         }
     }

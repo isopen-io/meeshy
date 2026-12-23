@@ -4,13 +4,19 @@ import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-even
 import { DIRECT, flush, harness, PEER, stream, track, type FakeLink, type FakeTrack } from '@/test-support/call-engine-harness';
 
 import { CONNECTING_FAIL_MS } from './call-connect-watch';
+import { callStatusKey, canRetry } from './call-view';
+import { voicemailOfferOf } from './voicemail-offer';
 import { resetCallTransportForTests } from './call-transport';
+
+const endedPanel = (call: ReturnType<ReturnType<typeof harness>['call']>) => (call !== null && call.phase.kind === 'ended' ? { reason: call.phase.reason, status: callStatusKey(call), retry: canRetry(call), voicemail: voicemailOfferOf(call) !== null } : null);
 
 /**
  * UN AUTRE APPAREIL DU COMPTE A DÉCROCHÉ (#25701, iOS `CallResumePolicy.yieldsToAnotherDevice`,
  * #11468). Un onglet qui avait décroché aussi et perdu la course (`connecting`, aucune liaison
  * établie) s'efface EN SILENCE : ni `call:end` ni `call:leave`, la passerelle clôt la participation
- * par utilisateur et l'appel de l'appareil gagnant finirait avec lui.
+ * par utilisateur et l'appel de l'appareil gagnant finirait avec lui. Ni `call:analytics` : l'appel
+ * est rapporté par l'appareil qui l'a tenu (iOS `endCallInternal(reason: .remote, reportsAnalytics: false)`).
+ * La PERSONNE, elle, voit le panneau de fin court, comme iOS et Android (#25744).
  */
 
 afterEach(() => resetCallTransportForTests());
@@ -25,7 +31,8 @@ const JOINED = { success: true, data: { callSession: { participants: [] }, iceSe
 const RINGING = { callId: 'call-9', conversationId: 'c-1', mode: 'p2p', type: 'video', initiator: { userId: PEER, username: 'amina', displayName: 'Amina', avatar: null }, participants: [] };
 const ANSWERED = { callId: 'call-9' };
 
-const departures = (requested: ReadonlyArray<readonly [string, unknown]>) => requested.filter(([event]) => event === CLIENT_EVENTS.CALL_END || event === CLIENT_EVENTS.CALL_LEAVE);
+const SILENT: readonly string[] = [CLIENT_EVENTS.CALL_END, CLIENT_EVENTS.CALL_LEAVE, CLIENT_EVENTS.CALL_ANALYTICS];
+const departures = (requested: ReadonlyArray<readonly [string, unknown]>) => requested.filter(([event]) => SILENT.includes(event));
 
 const answeredHere = (ack: unknown = JOINED) => {
   const microphone = track('audio');
@@ -36,21 +43,33 @@ const answeredHere = (ack: unknown = JOINED) => {
 };
 
 describe('already-answered de SON appel pendant « Connexion… »', () => {
-  test('décroché puis réponse ailleurs avant la première liaison : repos, flux rendus, aucun départ', async () => {
+  test('décroché puis réponse ailleurs avant la première liaison : panneau de fin, flux rendus, rien sur le fil', async () => {
     const { h, microphone, camera } = answeredHere();
     await h.engine.accept();
     expect(h.call()?.phase.kind).toBe('connecting');
 
     h.engine.handle(SERVER_EVENTS.CALL_ALREADY_ANSWERED, ANSWERED);
 
-    expect(h.call()).toBeNull();
+    expect(endedPanel(h.call())).toEqual({ reason: 'remote', status: 'call.ended.remote', retry: false, voicemail: false });
     expect(microphone.readyState).toBe('ended');
     expect((camera as FakeTrack).readyState).toBe('ended');
     expect(departures(h.requested)).toHaveLength(0);
     expect(departures(h.emitted)).toHaveLength(0);
     h.advance(CONNECTING_FAIL_MS * 3);
+    expect(h.call()).toBeNull();
     expect(departures(h.requested)).toHaveLength(0);
     expect(h.heartbeats()).toBe(0);
+  });
+
+  test('une sonnerie qui tombe (incoming) reste sans écran de fin', () => {
+    const { h } = answeredHere();
+    expect(h.call()?.phase.kind).toBe('incoming');
+
+    h.engine.handle(SERVER_EVENTS.CALL_ALREADY_ANSWERED, ANSWERED);
+
+    expect(h.call()).toBeNull();
+    expect(departures(h.requested)).toHaveLength(0);
+    expect(departures(h.emitted)).toHaveLength(0);
   });
 
   test('un lien déjà créé mais pas établi est fermé', async () => {
@@ -61,7 +80,7 @@ describe('already-answered de SON appel pendant « Connexion… »', () => {
 
     h.engine.handle(SERVER_EVENTS.CALL_ALREADY_ANSWERED, ANSWERED);
 
-    expect(h.call()).toBeNull();
+    expect(h.call()?.phase.kind).toBe('ended');
     expect(h.links.every((link) => (link as FakeLink).closed)).toBe(true);
     h.advance(CONNECTING_FAIL_MS * 3);
     expect(departures(h.requested)).toHaveLength(0);
@@ -84,7 +103,7 @@ describe('already-answered de SON appel pendant « Connexion… »', () => {
     await running;
     await flush();
 
-    expect(h.call()).toBeNull();
+    expect(h.call()?.phase.kind).toBe('ended');
     expect(microphone.readyState).toBe('ended');
     expect(departures(h.requested)).toHaveLength(0);
     expect(h.heartbeats()).toBe(0);
@@ -106,7 +125,7 @@ describe('already-answered de SON appel pendant « Connexion… »', () => {
     await running;
     await flush();
 
-    expect(h.call()).toBeNull();
+    expect(h.call()?.phase.kind).toBe('ended');
     expect(microphone.readyState).toBe('ended');
     expect(h.names(h.requested)).not.toContain(CLIENT_EVENTS.CALL_JOIN);
     expect(departures(h.requested)).toHaveLength(0);

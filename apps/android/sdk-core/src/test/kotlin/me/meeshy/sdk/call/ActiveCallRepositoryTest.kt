@@ -3,11 +3,15 @@ package me.meeshy.sdk.call
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.mockk
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.call.ActiveCallMetadata
+import me.meeshy.sdk.model.call.ActiveCallProbe
 import me.meeshy.sdk.model.call.ActiveCallSession
 import me.meeshy.sdk.net.api.ActiveCallApi
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 /**
@@ -77,5 +81,26 @@ class ActiveCallRepositoryTest {
 
         coEvery { api.activeCall() } returns ApiResponse(success = false, data = session())
         assertThat(repository.ownActiveCall()).isNull()
+    }
+
+    @Test
+    fun `#25892 probeFor tells a finished call from a probe that did not answer`() = runTest {
+        coEvery { api.activeCallForConversation("conv-1") } returns ApiResponse(success = true, data = session())
+        assertThat(repository.probeFor("conv-1")).isEqualTo(ActiveCallProbe.Live(session()))
+
+        coEvery { api.activeCallForConversation("conv-1") } returns ApiResponse(success = true, data = null)
+        assertThat(repository.probeFor("conv-1")).isEqualTo(ActiveCallProbe.Ended)
+
+        coEvery { api.activeCallForConversation("conv-1") } returns ApiResponse(success = false, data = null)
+        assertThat(repository.probeFor("conv-1")).isEqualTo(ActiveCallProbe.Unreachable)
+
+        coEvery { api.activeCallForConversation("conv-1") } throws java.io.IOException("offline")
+        assertThat(repository.probeFor("conv-1")).isEqualTo(ActiveCallProbe.Unreachable)
+    }
+
+    @Test
+    fun `#25892 a cancelled probe stays cancelled, never a probe that did not answer`() {
+        coEvery { api.activeCallForConversation("conv-1") } throws CancellationException("left the screen")
+        assertThrows(CancellationException::class.java) { runBlocking { repository.probeFor("conv-1") } }
     }
 }

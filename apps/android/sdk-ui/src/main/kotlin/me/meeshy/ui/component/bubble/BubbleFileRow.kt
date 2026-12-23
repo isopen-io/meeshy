@@ -108,31 +108,41 @@ public fun BubbleFileRow(
     }
 }
 
-/** Où en est le téléchargement de la vidéo que la rangée a lancé ELLE-MÊME (#14652). */
-private enum class VideoAutoDownload { IDLE, RUNNING, DONE }
+/** Où en est la copie locale de la vidéo : pas encore lue sur le disque, absente, en route (#14652), ou là. */
+private enum class VideoCopy { UNKNOWN, ABSENT, ARRIVING, PRESENT }
 
 /**
  * La rangée d'une vidéo que la politique laisse descendre seule (#14652) la met dans le cache du lecteur dès qu'elle
- * paraît, et le dit par son badge : progression, puis « prêt ». Hors politique, le badge de l'hôte est rendu tel quel.
+ * paraît, et le dit par son badge : progression, puis « prêt ».
+ *
+ * Une vidéo DÉJÀ sur l'appareil est prête quelle que soit la politique (#25952) : celle qu'on vient d'envoyer (la place la
+ * montrait depuis son fichier local, que l'accusé n'a peut-être pas encore rangé) comme celle que le disque garde. Tant que
+ * le disque n'a pas répondu, aucun poids n'est annoncé et rien ne part sur le réseau.
  */
 @Composable
 internal fun rememberVideoAutoDownloadBadge(file: BubbleFile, hostBadge: PieceBadge): PieceBadge {
     val starts = bubbleAutoDownloadsVideo(LocalBubbleMediaAutoDownload.current, file, hostBadge)
     val prefetcher = rememberBubbleVideoPrefetcher()
-    var progress by remember(file.attachmentId, file.url) { mutableStateOf(VideoAutoDownload.IDLE) }
+    val continuity = remember { SentPieceContinuity() }
+    val sentFromHere = continuity.follows(file.isOnDevice, file.url)
+    var copy by remember(file.attachmentId, file.url) { mutableStateOf(VideoCopy.UNKNOWN) }
     val url = file.url
-    if (starts && url != null) {
-        LaunchedEffect(url) {
-            if (progress != VideoAutoDownload.IDLE) return@LaunchedEffect
-            progress = VideoAutoDownload.RUNNING
-            progress = if (prefetcher.prefetch(url)) VideoAutoDownload.DONE else VideoAutoDownload.IDLE
+    val asksTheDisk = file.isVideo && hostBadge is PieceBadge.Idle && !sentFromHere
+    if (asksTheDisk && url != null) {
+        LaunchedEffect(url, starts) {
+            if (copy == VideoCopy.UNKNOWN) copy = if (prefetcher.isOnDevice(url)) VideoCopy.PRESENT else VideoCopy.ABSENT
+            if (copy == VideoCopy.PRESENT) return@LaunchedEffect
+            copy = if (starts) VideoCopy.ARRIVING else VideoCopy.ABSENT
+            if (starts) copy = if (prefetcher.prefetch(url)) VideoCopy.PRESENT else VideoCopy.ABSENT
         }
     }
-    if (hostBadge !is PieceBadge.Idle) return hostBadge
-    return when (progress) {
-        VideoAutoDownload.IDLE -> hostBadge
-        VideoAutoDownload.RUNNING -> PieceBadge.Downloading(null)
-        VideoAutoDownload.DONE -> PieceBadge.Ready
+    if (hostBadge !is PieceBadge.Idle || !file.isVideo) return hostBadge
+    if (sentFromHere) return PieceBadge.Ready
+    return when (copy) {
+        VideoCopy.UNKNOWN -> PieceBadge.Idle(null)
+        VideoCopy.ABSENT -> hostBadge
+        VideoCopy.ARRIVING -> PieceBadge.Downloading(null)
+        VideoCopy.PRESENT -> PieceBadge.Ready
     }
 }
 

@@ -35,6 +35,7 @@ struct FeedPostLocationSticker: View {
             ))
             .contentShape(Capsule())
             .modifier(OpensCard(onOpen: onTap))
+            .modifier(MediaZoomSource.place(place, cornerRadius: MeeshyRadius.lg))
     }
 }
 
@@ -104,6 +105,7 @@ struct FeedPostLocationMapCard: View {
                 bundle: .main
             ))
             .modifier(OpensCard(onOpen: onOpen))
+            .modifier(MediaZoomSource.place(place, cornerRadius: MeeshyRadius.md))
             .task(id: colorScheme) {
                 thumbnail = await thumbnailProvider.thumbnail(
                     coordinate: place.clLocationCoordinate,

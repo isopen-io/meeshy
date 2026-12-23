@@ -101,6 +101,10 @@ describe('« Imager » ne dépend plus d’une scène (#16166)', () => {
   test('un post simple qui s’image offre « Imager » sans « Sauvegarder »', () => {
     expect(postMenuEntries({ ...base, canImage: true })).toEqual(['open', 'copyText', 'share', 'imager', 'save', 'report']);
   });
+
+  test('une carte dont la rangée porte la baguette n’offre pas « Imager » dans son ⋯ (#21864)', () => {
+    expect(postMenuEntries({ ...base, canImage: true, imagerInRail: true })).toEqual(['open', 'copyText', 'share', 'save', 'report']);
+  });
 });
 
 /**

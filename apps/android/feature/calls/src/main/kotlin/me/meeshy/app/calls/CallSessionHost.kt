@@ -95,3 +95,6 @@ internal const val END_REASON_REJECTED = "rejected"
 
 /** Raison wire d'un délai de sonnerie de l'appelé : ce qu'il dit à la passerelle plutôt que de se taire. */
 internal const val END_REASON_MISSED = "missed"
+
+/** Raison wire d'un pair WebRTC impossible à ouvrir (web `failed`) : après le décroché, la passerelle ne grave pas « manqué ». */
+internal const val END_REASON_FAILED = "failed"

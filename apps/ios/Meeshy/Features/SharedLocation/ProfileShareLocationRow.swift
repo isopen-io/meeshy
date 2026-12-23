@@ -9,8 +9,8 @@ import MeeshyUI
 /// (`ProfileCircleViewModel.offersSharedLocation`) ; la passerelle rejuge la loi à chaque envoi.
 ///
 /// À côté, « Tu es où ? » (#23315) demande sa position à l'ami par le centre du menu de l'aperçu
-/// (`LocationAskGestures`) ; l'issue — partie, déjà demandée il y a moins de 30 minutes, hors ligne — se dit en note
-/// à côté du bouton. Le geste n'existe que dès Ami, la même loi que ce menu : hors du cercle, il est absent.
+/// (`LocationAskGestures`) ; l'issue — partie, déjà demandée il y a moins de 30 minutes, hors ligne — se dit dans la
+/// pilule du haut (#25932). Le geste n'existe que dès Ami, la même loi que ce menu : hors du cercle, il est absent.
 struct ProfileShareLocationRow: View {
     @ObservedObject private var center: SharedLocationSharingCenter
     let userId: String
@@ -21,7 +21,6 @@ struct ProfileShareLocationRow: View {
     let tint: Color?
     @State private var choosing = false
     @State private var asking = false
-    @State private var askNote: LocationAskNote?
     @State private var stopNote: AnchoredOutcomeNote?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -45,7 +44,6 @@ struct ProfileShareLocationRow: View {
                     .padding(.bottom, stopNote == nil ? 0 : MeeshySpacing.sm)
                 askLine
             }
-            .meeshyMotion(.morph, value: askNote)
         }
         .sheet(isPresented: $choosing) {
             ShareMyLocationSheet(recipients: [ShareMyLocationRecipient(userId: userId, name: displayName, circle: circle)],
@@ -95,25 +93,13 @@ struct ProfileShareLocationRow: View {
         }
     }
 
-    /// « Tu es où ? » et, à côté, ce que la demande a donné ; en très grande police, la note passe sous le bouton.
+    /// « Tu es où ? », dès Ami.
     @ViewBuilder
     private var askLine: some View {
         if Self.offersAsk(circle: circle) {
-            let layout = dynamicTypeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: MeeshySpacing.sm))
-                : AnyLayout(HStackLayout(alignment: .center, spacing: MeeshySpacing.md))
-            layout {
-                askButton
-                if let askNote {
-                    MeeshyNote(askNote.text, kind: askNote.isSent ? .ok : .warn,
-                               lead: .systemImage(askNote.isSent ? "checkmark.circle" : "exclamationmark.circle"),
-                               tint: askNote.isSent ? accent : nil, announces: true)
-                        .meeshyPopTransition(anchor: .leading)
-                        .accessibilityIdentifier("location.ask.profile.note")
-                }
-            }
-            .padding(.horizontal, MeeshySpacing.lg)
-            .padding(.bottom, MeeshySpacing.md)
+            askButton
+                .padding(.horizontal, MeeshySpacing.lg)
+                .padding(.bottom, MeeshySpacing.md)
         }
     }
 
@@ -134,7 +120,7 @@ struct ProfileShareLocationRow: View {
     private func ask() async {
         guard !asking else { return }
         asking = true
-        askNote = await LocationAskGestures.askedNote(userId)
+        await LocationAskGestures.ask(userId)
         asking = false
     }
 

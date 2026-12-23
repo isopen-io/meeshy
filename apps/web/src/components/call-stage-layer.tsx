@@ -1,4 +1,4 @@
-import { lazy, useRef, type ComponentType, type CSSProperties, type ReactNode } from 'react';
+import { lazy, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from 'zustand/react';
 
@@ -9,6 +9,7 @@ import { bannerShown, callStore, incomingFormOf, type ActiveCall, type CallStore
 import { useCallPresentation } from '@/lib/calls/use-call-presentation';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+import { createCarrier } from '@/lib/view/top-modal-host';
 
 import { CallOverlayRescue, RetriedChunk, retryableView, type RetryableView } from './call-layer';
 
@@ -107,26 +108,41 @@ const LAYER_STYLE: CSSProperties = {
 
 /* HORS de `#root`, par un portail : la visionneuse de médias et le menu de
    message rendent `#root` INERTE le temps de leur ouverture — un appel monté
-   dedans s'y peignait par-dessus, et aucun de ses boutons ne répondait.
+   dedans s'y peignait par-dessus, et aucun de ses boutons ne répondait. Et
+   dans la modale du dessus quand l'appel est réduit (#25924).
    L'HÔTE DU PLEIN ÉCRAN (U2.9) est le `div` posé dans le `<dialog>` : un `<dialog>` ne peut pas être
    l'élément plein écran (Fullscreen API), et la scène seule laisserait hors de lui la pilule, ses
    sous-titres et la carte d'accord. Il n'a pas de boîte à lui — ses enfants sont `fixed` — et ne prend
    le viewport qu'une fois plein écran. */
+/* Le PORTEUR (#25924) : sur `<body>` d'emblée, pour que l'étage ne naisse jamais hors du document, puis
+   déplacé — lui seul, l'étage n'est jamais remonté — dans la modale du dessus tant que l'appel est réduit. */
+const bodyCarrier = (): HTMLElement | undefined => {
+  if (typeof document === 'undefined') return undefined;
+  const carrier = createCarrier();
+  document.body.appendChild(carrier);
+  return carrier;
+};
+
 function CallStage({ children }: { readonly children: ReactNode }) {
   const layer = useRef<HTMLDialogElement | null>(null);
-  useCallPresentation(layer);
+  const [carrier] = useState(bodyCarrier);
+  useCallPresentation(layer, carrier);
   const stage = (
     <dialog ref={layer} open data-call-stage="" className="backdrop:bg-transparent" style={LAYER_STYLE}>
       <div data-call-fullscreen-host="">{children}</div>
     </dialog>
   );
-  return typeof document === 'undefined' ? stage : createPortal(stage, document.body);
+  return carrier === undefined ? stage : createPortal(stage, carrier);
 }
 
-type StageProps = { readonly incomingBanner?: RetryableView; readonly bannerLateAfterMs?: number; readonly bannerRetryMs?: number };
+type StageProps = { readonly screen?: RetryableView; readonly incomingBanner?: RetryableView; readonly bannerLateAfterMs?: number; readonly bannerRetryMs?: number };
 
-/** L'étage lit les magasins lui-même : la coquille ne décide que de le monter. */
-export default function CallStageLayer({ incomingBanner = callIncomingBanner, bannerLateAfterMs = 1000, bannerRetryMs }: StageProps = {}) {
+/**
+ * L'étage lit les magasins lui-même : la coquille ne décide que de le monter. Tant que la bannière est la surface de
+ * réponse, l'écran se tait (`viewOf`) et son secours aussi (#25902) : la bannière porte déjà les deux gestes, et son
+ * propre secours tient sa place quand elle tarde — deux « Refuser » s'empileraient au même point.
+ */
+export default function CallStageLayer({ screen = callOverlay, incomingBanner = callIncomingBanner, bannerLateAfterMs = 1000, bannerRetryMs }: StageProps = {}) {
   const active = useStore(callStore, (state) => state.call !== null || state.waiting !== null || state.notice !== null);
   const hasCall = useStore(callStore, (state) => state.call !== null);
   const bubble = useStore(callStore, (state) => state.call?.display === 'bubble');
@@ -135,7 +151,7 @@ export default function CallStageLayer({ incomingBanner = callIncomingBanner, ba
   const recording = useStore(callRecordingStore, (state) => state.view.kind !== 'idle' || state.notice !== null);
   return (
     <CallStage>
-      {active ? <RetriedChunk view={callOverlay} lateAfterMs={1000} rescue={<CallOverlayRescue />} /> : null}
+      {active ? <RetriedChunk view={screen} lateAfterMs={1000} rescue={banner ? null : <CallOverlayRescue />} /> : null}
       {recording ? (
         <OptionalChunk>
           <CallRecordingLayer />

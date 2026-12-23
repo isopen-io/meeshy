@@ -136,3 +136,47 @@ describe('coordinateNativeMedia { over } — le vocal d’un commentaire rend la
     expect(resumed).toBe(0);
   });
 });
+
+describe('coordinateNativeMedia — un appel qui sonne baisse aussi le lecteur natif (#25901)', () => {
+  test('en lecture, il baisse sous la sonnerie et retrouve son volume quand elle cesse', () => {
+    const coordinator = createMediaCoordinator();
+    const { element } = nativeVideo();
+    element.volume = 1;
+    coordinateNativeMedia(element, coordinator);
+    element.dispatchEvent(new Event('play'));
+
+    const release = coordinator.duck();
+    expect(element.volume).toBeCloseTo(0.3);
+    release();
+
+    expect(element.volume).toBe(1);
+  });
+
+  test('lancé PENDANT la sonnerie, il démarre baissé', () => {
+    const coordinator = createMediaCoordinator();
+    const { element } = nativeVideo();
+    element.volume = 1;
+    coordinateNativeMedia(element, coordinator);
+    const release = coordinator.duck();
+
+    element.dispatchEvent(new Event('play'));
+
+    expect(element.volume).toBeCloseTo(0.3);
+    release();
+    expect(element.volume).toBe(1);
+  });
+
+  test('en pause, il ne suit plus la baisse : rien ne le retient au coordinateur', () => {
+    const coordinator = createMediaCoordinator();
+    const { element } = nativeVideo();
+    element.volume = 1;
+    coordinateNativeMedia(element, coordinator);
+    element.dispatchEvent(new Event('play'));
+    element.dispatchEvent(new Event('pause'));
+
+    const release = coordinator.duck();
+
+    expect(element.volume).toBe(1);
+    release();
+  });
+});

@@ -76,8 +76,12 @@ struct ConversationMediaGalleryLayer: ViewModifier {
     }
 
     func body(content: Content) -> some View {
+        // La vignette vit dans une cellule du fil (ou dans la grille de la
+        // fiche) : le plein écran grandit d'elle et s'y referme (#25934).
         content.conversationCover(item: $start,
-                                onDismiss: handleGalleryDismiss) { startAttachment in
+                                  zoom: MediaZoomRoute(source: { MediaZoomLaw.id(host.zoomSurface, $0.id) },
+                                                       surface: host.zoomSurface, sharesLot: sharesMessage, standsIn: true),
+                                  onDismiss: handleGalleryDismiss) { startAttachment in
             // Un vocal (cité, #8230) a son propre plein écran ; la galerie ne
             // sait rendre que l'image et la vidéo.
             Group {
@@ -97,6 +101,13 @@ struct ConversationMediaGalleryLayer: ViewModifier {
             // #9617 — une capture déclare la pièce à l'écran, pas le fil dessous.
             .onAppear { registerFullscreenCapture(start: startAttachment) }
             .onDisappear(perform: unregisterFullscreenCapture)
+        }
+    }
+
+    /// La pièce montrée appartient-elle au message d'où l'on est entré ?
+    private func sharesMessage(_ start: MessageAttachment, _ pieceId: String) -> Bool {
+        host == .thread && viewModel.messages.contains { message in
+            message.attachments.contains { $0.id == start.id } && message.attachments.contains { $0.id == pieceId }
         }
     }
 
@@ -411,6 +422,9 @@ struct ConversationMediaGalleryLayer: ViewModifier {
 enum ConversationGalleryHost: Equatable {
     case thread
     case infoSheet
+
+    /// La famille de vignettes d'où cette galerie grandit.
+    var zoomSurface: MediaZoomLaw.Surface { self == .thread ? .conversation : .hub }
 
     /// Ce que la fermeture de la galerie fait d'un geste à reprendre dans le
     /// fil (composer, transférer, citer).
