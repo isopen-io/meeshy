@@ -101,9 +101,11 @@ describe('les six sites du lot sont à zéro', () => {
   test('onboarding.css : les segments de progression ne font plus croître leur largeur (#18322)', () => none('css', 'styles/onboarding.css'));
 });
 
+/** Lu une fois, au chargement : lu par le témoin, le dépôt dépassait son délai sur une machine chargée. */
+const FOUND = scanSources() as Readonly<Record<string, readonly string[]>>;
+
 describe('le dépôt entier', () => {
   test('aucune animation de géométrie hors de la liste tolérée', () => {
-    const found = scanSources() as Readonly<Record<string, readonly string[]>>;
-    expect(auditRatchet({ found, known: KNOWN_GEOMETRY_ANIMATIONS })).toEqual([]);
+    expect(auditRatchet({ found: FOUND, known: KNOWN_GEOMETRY_ANIMATIONS })).toEqual([]);
   });
 });

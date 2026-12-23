@@ -41,8 +41,13 @@ beforeAll(async () => {
   await Promise.all([
     loadInterfaceCatalog('fr'),
     loadMessagePiecesCatalog('fr'),
+    loadExportCardCatalog('fr'),
     import('@/components/message-detail-sheet'),
     import('@/components/report-sheet'),
+    import('@/components/message-delete-dialog'),
+    import('@/components/message-reactors'),
+    import('@/components/reaction-sheet'),
+    import('./thread-export-sheet'),
   ]);
 });
 
@@ -284,8 +289,7 @@ describe('ThreadMessageSheets — les feuilles du message (#7429, extrait de rou
 
   test('« Imager » monte la carte d’un message ordinaire, avec ses templates', async () => {
     const host = await mountSheets(menuOf({ exportFor: { messageId: SERVER_MESSAGE_ID, quick: false } }), [ownMessage({ attachments: [] })]);
-    await loadExportCardCatalog('fr');
-    await mounter.settle();
+    await mounter.settleUntil(() => host.querySelectorAll('[data-export-section]').length > 1, 'les templates de l’atelier');
     expect(host.querySelectorAll('[data-export-section]').length > 1).toBe(true);
   });
 
@@ -293,8 +297,7 @@ describe('ThreadMessageSheets — les feuilles du message (#7429, extrait de rou
     const earlier = ownMessage({ id: 'm-avant', content: 'Bonjour', attachments: [], createdAt: new Date('2026-09-24T09:59:00.000Z') });
     const request = { exportFor: { messageId: SERVER_MESSAGE_ID, quick: false, scope: 'discussion' as const } };
     const host = await mountSheets(menuOf(request), [earlier, ownMessage({ attachments: [] })]);
-    await loadExportCardCatalog('fr');
-    await mounter.settle();
+    await mounter.settleUntil(() => host.querySelectorAll('[data-export-section]').length > 1, 'les templates de l’atelier');
     expect(host.querySelectorAll('[data-export-section]').length > 1).toBe(true);
     mounter.unmountAll();
 
@@ -379,6 +382,7 @@ describe('ThreadMessageSheets — le dialogue de suppression (#10582)', () => {
       }),
       [ownMessage()],
     );
+    await mounter.settleUntil(() => has(host, '[data-message-delete="me"]'), 'le dialogue de suppression');
     expect(has(host, '[data-message-delete="everyone"]')).toBe(false);
     await mounter.click(host.querySelector('[data-message-delete="me"]'));
     expect(journal).toEqual(['me']);
