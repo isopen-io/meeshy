@@ -1,5 +1,6 @@
 package me.meeshy.app.chat.export
 
+import androidx.compose.runtime.mutableStateOf
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.card.PostCommentCardMedia
 import me.meeshy.sdk.model.card.PostCommentCardMediaAuthor
@@ -100,6 +101,19 @@ class CardSourceTest {
         assertThat(subject.media).containsExactly(CardMedia("c", CardMediaKind.VIDEO, "https://cdn.test/c.mp4", "https://cdn.test/c.jpg", 1920.0 / 1080, author = CardMediaAuthor("Bob", "bob")))
         assertThat(subject.sound?.url).isEqualTo("https://cdn.test/s.m4a")
         assertThat(subject.pictured.map { it.id }).containsExactly("p", "c").inOrder()
+    }
+
+    @Test
+    fun `a rendered scene is the publication's own media, free to go behind the card, never a support's hero`() {
+        val render = mutableStateOf<SceneCardRender?>(SceneCardRender.Pending)
+        val source = RenderingCardSource("post:p1", CardSubjects.of(thread), render)
+        assertThat(source.preparing).isTrue()
+
+        render.value = SceneCardRender.Ready("/tmp/scene.mp4")
+
+        val subject = source.subject(null)
+        assertThat(subject.hero).isNull()
+        assertThat(subject.media.map { it.id to it.kind }).containsExactly("scene:post:p1" to CardMediaKind.VIDEO)
     }
 
     @Test

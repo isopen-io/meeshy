@@ -45,6 +45,7 @@ export type PublicationSheetPorts = Partial<Pick<ComponentProps<typeof MessageEx
 
 type SceneMedia = { readonly state: 'none' } | { readonly state: 'preparing' } | { readonly state: 'ready'; readonly item: MessageCardMediaItem } | { readonly state: 'failed' };
 
+/** La scène EST la publication : elle se place comme tout média (au-dessus, à gauche, en fond), au lieu d'ouvrir la carte en héros comme le support d'un commentaire. */
 export function sceneCardMediaOf(params: { readonly key: string; readonly file: RenderedSceneFile; readonly url: string; readonly subject: MessageCardSubject }): MessageCardMediaItem {
   const kind = params.file.mimeType.startsWith('video/') ? 'video' : 'image';
   return {
@@ -54,7 +55,6 @@ export function sceneCardMediaOf(params: { readonly key: string; readonly file: 
     posterUrl: null,
     card: { kind, width: SCENE_WIDTH, height: SCENE_HEIGHT, mimeType: params.file.mimeType },
     author: mediaAuthorOf(params.subject.reply, false),
-    hero: true,
   };
 }
 

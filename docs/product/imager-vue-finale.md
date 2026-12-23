@@ -124,6 +124,8 @@ La vidéo (ou le GIF) rend **tout le média par défaut**, ou une durée (5 s, 1
 
 Le lecteur en fond, sur une carte `w` × `h` : **onde**, des barres en miroir de bord à bord, hauteur `h` × 0,5, centrées ; **spectre**, des barres de bord à bord montant du bas, hauteur `h` × 0,6 ; **pastille**, un disque à l'accent, rayon 0,34 × le petit côté, centré, avec son triangle ; **étiquette**, le nom du son en 700, corps `w` × 0,12, quatre lignes au plus, au départ, centré en hauteur. La durée se lit en 600/30 dans la marge du bas, à la fin. Pendant l'export, les barres jouées prennent l'accent. Un visuel ET un son : le visuel couvre la carte, le lecteur reste dans la colonne.
 
+**Une publication, un réel ou une story composés** arrivent rendus en un fichier : c'est leur média, placé et découpé comme une vidéo ordinaire, fond compris. Le héros en tête de carte reste réservé au support d'un commentaire.
+
 ## 10. Les mots
 
 | Clé | fr | en | es | pt | de | it | ar |

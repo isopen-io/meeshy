@@ -59,6 +59,7 @@ sealed interface SceneCardRender {
     data object Failed : SceneCardRender
 }
 
+/** La scène rendue EST la publication : un média ordinaire, qui se place au-dessus, à gauche ou en fond — jamais le héros d'un support. */
 internal class RenderingCardSource(
     override val key: String,
     private val card: CardSubject,
@@ -67,7 +68,7 @@ internal class RenderingCardSource(
     override val sealed: Boolean get() = false
     override val languages: List<CardLanguage> = emptyList()
     override fun subject(language: String?): CardSubject = when (val current = render.value) {
-        is SceneCardRender.Ready -> card.copy(hero = sceneMedia(key, current.path))
+        is SceneCardRender.Ready -> card.copy(media = listOf(sceneMedia(key, current.path)) + card.media)
         else -> card
     }
     override fun stillAllowed(nowMillis: Long): Boolean = true
