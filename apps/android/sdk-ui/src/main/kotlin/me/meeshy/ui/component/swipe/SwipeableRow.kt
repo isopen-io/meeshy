@@ -5,7 +5,10 @@ import android.content.Context
 import android.content.ContextWrapper
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -43,6 +46,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.Alignment
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import me.meeshy.sdk.model.chrome.SwipeRowEdge
 import me.meeshy.sdk.model.chrome.SwipeRowFrame
 import me.meeshy.sdk.model.chrome.SwipeRowLaw
 import me.meeshy.ui.accessibility.LocalReduceMotion
@@ -54,6 +58,8 @@ import kotlin.math.roundToInt
 /** Assez pour toute rangee de liste : le rognage ne vaut que sur l'axe du glissement (iOS #10835). */
 private const val VERTICAL_REACH_PX = 10_000f
 
+private const val COLLAPSE_MS = 180
+
 private val HorizontalOnlyClip = GenericShape { size, _ ->
     addRect(Rect(0f, -VERTICAL_REACH_PX, size.width, size.height + VERTICAL_REACH_PX))
 }
@@ -63,13 +69,15 @@ private val HorizontalOnlyClip = GenericShape { size, _ ->
  * ligne RESTE ouverte (plus de retour automatique), une seule ligne l'est a la fois ([coordinator]), et un
  * toucher hors d'elle, le defilement ou la sortie de l'ecran la referment. Le geste suit le sens de lecture
  * (RTL inverse), les actions sont aussi exposees en actions personnalisees TalkBack, et l'ouverture donne un
- * retour haptique.
+ * retour haptique. [allowsFullSwipe] : forcer au-dela des boutons etire l'action du bord, qui prend toute la
+ * place au seuil et part au lacher (#26085).
  */
 @Composable
 public fun SwipeableRow(
     modifier: Modifier = Modifier,
     leadingActions: List<SwipeAction> = emptyList(),
     trailingActions: List<SwipeAction> = emptyList(),
+    allowsFullSwipe: Boolean = false,
     coordinator: SwipeRowCoordinator = LocalSwipeRowCoordinator.current,
     content: @Composable () -> Unit,
 ) {
@@ -87,7 +95,15 @@ public fun SwipeableRow(
     var position by remember { mutableFloatStateOf(0f) }
     val settle = remember { arrayOfNulls<Job>(1) }
     val lastTop = remember { floatArrayOf(Float.NaN) }
+    val rowWidth = remember { floatArrayOf(0f) }
+    var fired by remember { mutableStateOf(false) }
     val lastFrame = remember { arrayOfNulls<SwipeRowFrame>(1) }
+
+    fun armedEdge(): SwipeRowEdge? =
+        if (allowsFullSwipe) SwipeRowLaw.armedEdge(position, leadingWidth, trailingWidth, rowWidth[0]) else null
+
+    fun visualOffset(): Float =
+        SwipeRowLaw.effectiveOffset(openOffset, position - openOffset, leadingWidth, trailingWidth, allowsFullSwipe)
 
     fun settleTo(target: Float) {
         settle[0]?.cancel()
@@ -130,7 +146,12 @@ public fun SwipeableRow(
         onDispose { unregister?.invoke() }
     }
 
-    val dragState = rememberDraggableState { deltaPx -> position += direction * deltaPx / density }
+    val dragState = rememberDraggableState { deltaPx ->
+        val before = armedEdge()
+        position += direction * deltaPx / density
+        val after = armedEdge()
+        if (after != null && after != before) haptics.medium()
+    }
     val allActions = leading + trailing
     val accessibilityActions = allActions.map { action ->
         CustomAccessibilityAction(action.label) {
@@ -144,6 +165,7 @@ public fun SwipeableRow(
         modifier = modifier
             .clip(HorizontalOnlyClip)
             .onGloballyPositioned { coordinates ->
+                rowWidth[0] = coordinates.size.width / density
                 val bounds = coordinates.boundsInWindow()
                 val frame = SwipeRowFrame(bounds.left, bounds.top, bounds.right, bounds.bottom)
                 lastFrame[0] = frame
@@ -160,7 +182,9 @@ public fun SwipeableRow(
             trailing = trailing,
             leadingWidth = leadingWidth,
             trailingWidth = trailingWidth,
-            offsetProvider = { SwipeRowLaw.effectiveOffset(openOffset, position - openOffset, leadingWidth, trailingWidth) },
+            stretchesEdge = allowsFullSwipe,
+            offsetProvider = ::visualOffset,
+            collapsesProvider = { fired || armedEdge() != null },
             onTriggered = ::close,
             modifier = Modifier.matchParentSize(),
         )
@@ -168,15 +192,22 @@ public fun SwipeableRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .offset {
-                    val logical = SwipeRowLaw.effectiveOffset(openOffset, position - openOffset, leadingWidth, trailingWidth)
-                    IntOffset((logical * direction * density).roundToInt(), 0)
+                    IntOffset((visualOffset() * direction * density).roundToInt(), 0)
                 }
                 .then(if (isDisplaced) Modifier.background(displacedBackground) else Modifier)
                 .draggable(
                     state = dragState,
                     orientation = Orientation.Horizontal,
-                    onDragStarted = { settle[0]?.cancel() },
+                    onDragStarted = {
+                        settle[0]?.cancel()
+                        fired = false
+                    },
                     onDragStopped = { velocityPx ->
+                        val forced = when (armedEdge()) {
+                            SwipeRowEdge.LEADING -> leading.first()
+                            SwipeRowEdge.TRAILING -> trailing.first()
+                            null -> null
+                        }
                         val target = SwipeRowLaw.resolveRelease(
                             openOffset = openOffset,
                             translation = position - openOffset,
@@ -185,6 +216,11 @@ public fun SwipeableRow(
                             trailingWidth = trailingWidth,
                         )
                         when {
+                            forced != null -> {
+                                fired = true
+                                forced.onClick()
+                                close()
+                            }
                             target == openOffset -> settleTo(target)
                             target == 0f -> {
                                 haptics.light()
@@ -223,24 +259,41 @@ private fun SwipeActionBackground(
     trailing: List<SwipeAction>,
     leadingWidth: Float,
     trailingWidth: Float,
+    stretchesEdge: Boolean,
     offsetProvider: () -> Float,
+    collapsesProvider: () -> Boolean,
     onTriggered: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val offset = offsetProvider()
     if (offset == 0f) return
+    val collapse by animateFloatAsState(
+        targetValue = if (collapsesProvider()) 1f else 0f,
+        animationSpec = if (LocalReduceMotion.current) snap() else tween(COLLAPSE_MS),
+        label = "swipe-full-collapse",
+    )
+    val widthOf: (Int, Int) -> Float = { index, count ->
+        if (stretchesEdge) SwipeRowLaw.cellWidth(index, count, abs(offset), collapse) else SwipeRowLaw.ACTION_WIDTH_DP
+    }
+    val alphaOf: (Int) -> Float = { index -> if (index == 0) 1f else 1f - collapse }
     Box(modifier = modifier) {
         if (offset > 0f && leadingWidth > 0f) {
             Row(Modifier.align(Alignment.CenterStart).fillMaxHeight()) {
                 leading.forEachIndexed { index, action ->
-                    SwipeActionCell(action, SwipeRowLaw.cellProgress(offset, index), onTriggered)
+                    SwipeActionCell(
+                        action, SwipeRowLaw.cellProgress(offset, index), onTriggered,
+                        widthDp = widthOf(index, leading.size), alphaFactor = alphaOf(index),
+                    )
                 }
             }
         }
         if (offset < 0f && trailingWidth > 0f) {
             Row(Modifier.align(Alignment.CenterEnd).fillMaxHeight()) {
                 trailing.indices.reversed().forEach { index ->
-                    SwipeActionCell(trailing[index], SwipeRowLaw.cellProgress(-offset, index), onTriggered)
+                    SwipeActionCell(
+                        trailing[index], SwipeRowLaw.cellProgress(-offset, index), onTriggered,
+                        widthDp = widthOf(index, trailing.size), alphaFactor = alphaOf(index),
+                    )
                 }
             }
         }

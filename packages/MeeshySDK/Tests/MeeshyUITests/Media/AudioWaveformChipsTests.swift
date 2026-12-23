@@ -130,21 +130,23 @@ struct AudioWaveformChipsTests {
     func playControl_hidesTheRestingPercent_withoutMovingTheRow() throws {
         let control = try source("Sources/MeeshyUI/Media/AudioPlayerPlayControl.swift")
         #expect(control.contains("isLive: isLive,"), "la commande dit à la loi si la lecture est vive")
-        #expect(control.contains("rowBottomReserve(lines: reservedUnderRingLines"))
+        #expect(control.contains("rowReserve(lines: reservedPercentLines"))
     }
 
-    @Test("le pourcentage est en petit sous le bouton, et c'est lui qui ouvre le plein écran (#21749, #25948)")
-    func playControl_carriesThePercentUnderTheRing() throws {
+    @Test("le pourcentage est en petit au-dessus du bouton, et c'est lui qui ouvre le plein écran (#21749, #26102)")
+    func playControl_carriesThePercentAboveTheButton() throws {
         let control = try source("Sources/MeeshyUI/Media/AudioPlayerPlayControl.swift")
         #expect(control.contains("AudioProgressPercentBadge("))
-        #expect(!control.contains("percentAnchor"), "plus d'ancre à midi : le pourcentage vit sous le bouton")
+        #expect(!control.contains("percentAnchor"), "pas d'ancre à part : le pourcentage se pose sur le haut du disque")
         #expect(!control.contains(".overlay { percentBadge }"), "le pourcentage n'est plus posé sur le disque")
-        #expect(control.contains("topInset: CGFloat(recipe.percentTouchTopInset)"), "la cible remonte jusqu'au cadre du bouton, sans y entrer")
+        #expect(control.contains("bottomInset: CGFloat(recipe.percentTouchReach)"), "la cible descend jusqu'au cadre du bouton, sans y entrer")
         #expect(control.contains(".frame(width: CGFloat(recipe.discDiameter))"), "la cible large ne change pas la colonne du disque")
         #expect(control.contains("let discCenter = CGFloat(recipe.discDiameter) / 2"))
-        #expect(control.contains(".alignmentGuide(VerticalAlignment.center) { $0[.top] + discCenter }"),
-                "le disque reste au centre de l'onde, ce qui est dessous ne le remonte pas")
-        #expect(control.contains("sizeLabel(below: percentIsShown)"), "dans un transfert : le pourcentage, puis la taille")
+        #expect(control.contains(".alignmentGuide(VerticalAlignment.center) { $0[.top] + topReserve + discCenter }"),
+                "le disque reste au centre de l'onde, ce qui l'entoure ne le déplace pas")
+        #expect(control.contains(".alignmentGuide(VerticalAlignment.top) { $0[.bottom] }"), "le pourcentage finit au haut du disque")
+        let under = try #require(control.range(of: "private var underRing: some View {"))
+        #expect(!control[under.upperBound...].prefix(200).contains("percentBadge"), "plus de pourcentage en bas : seule la taille d'un transfert")
         #expect(control.contains("progress: playbackFraction, label: nil"), "l'anneau de lecture est décoratif : le bouton parle")
         #expect(control.contains("AudioProgressRingRecipe.showsRing(voice: voice, showsPlaybackRing: showsPlaybackRing)"),
                 "un seul anneau à la fois, et celui de la lecture seulement si la forme le veut (#21694)")
@@ -154,7 +156,7 @@ struct AudioWaveformChipsTests {
         #expect(badge.contains("\"media.audio.open.fullscreen\""))
         #expect(badge.contains("lecture \\(playbackPercent)%"), "le nom accessible dit toujours la lecture")
         #expect(badge.contains(".frame(minWidth: AudioProgressRingRecipe.percentTouchMinWidth)"), "petit à l'œil, large au doigt")
-        #expect(badge.contains(".padding(.top, topInset)"))
+        #expect(badge.contains(".padding(.bottom, bottomInset)"))
         #expect(badge.contains("size: AudioProgressRingRecipe.percentFontSize"), "en petit : la plus petite taille du système")
         #expect(badge.contains(".dynamicTypeSize(...AudioProgressRingRecipe.percentMaxDynamicTypeSize)"))
         let player = try source("Sources/MeeshyUI/Media/AudioPlayerView.swift")

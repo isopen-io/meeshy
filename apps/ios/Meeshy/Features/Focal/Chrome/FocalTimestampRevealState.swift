@@ -60,6 +60,27 @@ final class FocalTimestampRevealState: ObservableObject {
     }
 }
 
+/// Ouvre les durées des médias du fil pendant le défilement (#26102), dans les
+/// deux modes de lecture : la même loi et la même persistance que les heures des
+/// rangées (`ScrollTimePillLaw`), nourries par les mêmes événements. Horodatages
+/// en MILLISECONDES.
+@MainActor
+final class MediaDurationScrollState {
+    nonisolated deinit {}
+
+    let reveal = MediaDurationReveal()
+    private var lawState: ScrollActivityState = ScrollTimePillLaw.initialState()
+
+    func note(_ event: ScrollActivityEvent) {
+        lawState = ScrollTimePillLaw.reduce(state: lawState, event: event)
+        let now: Double
+        switch event {
+        case .scrolled(let at), .tick(let at): now = at
+        }
+        reveal.set(ScrollTimePillLaw.isVisible(state: lawState, at: now))
+    }
+}
+
 /// Ce qu'une rangée NON focalisée ne montre QUE pendant le défilement :
 /// masqué au repos, révélé au geste, effacé `lingerMs` après le dernier.
 ///

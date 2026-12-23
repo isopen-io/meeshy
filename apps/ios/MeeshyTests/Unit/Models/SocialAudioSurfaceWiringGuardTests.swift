@@ -95,6 +95,21 @@ final class SocialAudioSurfaceWiringGuardTests: XCTestCase {
         }
     }
 
+    /// Le lecteur se pose sans découpe (#26102) : sa carte est déjà arrondie, un
+    /// `clipShape` autour ne pourrait que couper son pourcentage ou son anneau.
+    func test_aucunHoteNeDecoupeLeLecteur() throws {
+        for surface in [SocialAudioSurface.feedPostCard, .postDetail, .comment, .repostLegacyAudio] {
+            let code = AppSourceGuard.stripComments(try source(XCTUnwrap(Self.files[surface])))
+            let mount = try XCTUnwrap(code.range(of: "CoordinatedAudioPlayer("), surface.rawValue)
+            let tail = code[mount.upperBound...]
+            let end = try XCTUnwrap(tail.range(of: "onPlayRequest: onPlay"), surface.rawValue).upperBound
+            let modifiers = tail[end...].split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+                .prefix { $0 == ")" || $0 == "}" || $0.hasPrefix(".") }
+            XCTAssertFalse(modifiers.contains { $0.hasPrefix(".clip") || $0.hasPrefix(".mask") }, surface.rawValue)
+        }
+    }
+
     /// **Le cœur.** Chaque surface qui TRANSPORTE des pistes traduites élit la
     /// sienne par la loi partagée.
     func test_chaqueSurfacePorteusseDePistes_elitParLaLoiPartagee() throws {

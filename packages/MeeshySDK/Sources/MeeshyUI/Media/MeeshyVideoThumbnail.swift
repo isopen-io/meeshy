@@ -64,7 +64,7 @@ public struct MeeshyVideoThumbnail: View {
             thumbnailLayer
             if showPlayBadge { playBadge }
             if showDurationBadge, let formatted = durationFormatted {
-                durationBadge(formatted)
+                MediaDurationBadge(text: formatted)
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
@@ -167,26 +167,6 @@ public struct MeeshyVideoThumbnail: View {
                 .offset(x: 1.5)
         }
         .shadow(color: .black.opacity(0.3), radius: 6, y: 3)
-    }
-
-    private func durationBadge(_ formatted: String) -> some View {
-        // Bottom-LEADING : on garde le coin droit libre pour le footer de
-        // la bulle (heure d'envoi + delivery state) qui est posé en
-        // .bottomTrailing. Évite le conflit visuel.
-        VStack {
-            Spacer()
-            HStack {
-                Text(formatted)
-                    .meeshyScaledFont(MeeshyFont.captionSize, weight: .semibold, design: .monospaced)
-                    .foregroundStyle(Color.white)
-                    .padding(.horizontal, MeeshySpacing.xs)
-                    .padding(.vertical, MeeshySpacing.xxs)
-                    .background(Capsule().fill(Color.black.opacity(0.6)))
-                Spacer()
-            }
-            .padding(.leading, MeeshySpacing.xs)
-            .padding(.bottom, MeeshySpacing.xs)
-        }
     }
 
     // MARK: - Extraction (cached HTTP-range GET + AVAssetImageGenerator)

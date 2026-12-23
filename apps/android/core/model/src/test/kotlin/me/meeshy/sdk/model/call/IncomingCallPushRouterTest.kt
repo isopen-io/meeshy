@@ -159,6 +159,27 @@ class IncomingCallPushRouterTest {
     }
 
     @Test
+    fun `a call_cancel declined on another device says so`() {
+        val route = stopRing(route(data(type = "call_cancel", callId = "c1") + ("reason" to "declined_elsewhere")))
+
+        assertThat(route.push.type).isEqualTo(CallStopPush.Type.DECLINED_ELSEWHERE)
+    }
+
+    @Test
+    fun `a call_cancel with an unknown reason stays a plain cancel`() {
+        val route = stopRing(route(data(type = "call_cancel", callId = "c1") + ("reason" to "something_new")))
+
+        assertThat(route.push.type).isEqualTo(CallStopPush.Type.CANCELLED)
+    }
+
+    @Test
+    fun `the decline reason only refines a call_cancel`() {
+        val route = stopRing(route(data(type = "call_answered_elsewhere", callId = "c1") + ("reason" to "declined_elsewhere")))
+
+        assertThat(route.push.type).isEqualTo(CallStopPush.Type.ANSWERED_ELSEWHERE)
+    }
+
+    @Test
     fun `a stop push with a blank call id is inert`() {
         assertThat(route(data(type = "call_cancel", callId = " ")))
             .isEqualTo(IncomingCallPushRoute.NotACallPush)

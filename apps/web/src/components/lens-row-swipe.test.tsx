@@ -307,6 +307,58 @@ describe('LensRow — le geste', () => {
   });
 });
 
+describe('LensRow — forcer le balayage déclenche l’action du bord (#26085)', () => {
+  test('forcer vers la gauche archive au lâcher, et la ligne revient en place', async () => {
+    const { row, actions } = await monter();
+    await versLaGauche(row('c-lyon'), 260);
+    expect(actions).toEqual(['c-lyon:archive']);
+    await reposer();
+    expect(estFermee(row('c-lyon'))).toBe(true);
+  });
+
+  test('forcer vers la droite épingle', async () => {
+    const { row, actions } = await monter();
+    await versLaDroite(row('c-lyon'), 260);
+    expect(actions).toEqual(['c-lyon:pin']);
+  });
+
+  test('en arabe, forcer vers la droite archive', async () => {
+    const { row, actions } = await monter({ dir: 'rtl' });
+    await versLaDroite(row('c-lyon'), 260);
+    expect(actions).toEqual(['c-lyon:archive']);
+  });
+
+  test('archive imposée : forcer vers la gauche exécute l’action restée au bord, jamais « Désarchiver »', async () => {
+    const { row, actions } = await monter({ flags: { isPinned: false, isMuted: false, isArchived: true, archiveLocked: true } });
+    await versLaGauche(row('c-lyon'), 260);
+    expect(actions).toEqual(['c-lyon:read']);
+  });
+
+  test('rien ne part avant le lâcher, et revenir en deçà du seuil laisse la ligne ouverte sans rien exécuter', async () => {
+    const { row, actions } = await monter();
+    const surface = row('c-lyon');
+    await act(async () => surface.dispatchEvent(pointer('pointerdown', 300, 40)));
+    await act(async () => surface.dispatchEvent(pointer('pointermove', 40, 41)));
+    expect(zoneOf(surface)?.hasAttribute('data-row-swipe-armed')).toBe(true);
+    expect(actions).toEqual([]);
+    await act(async () => surface.dispatchEvent(pointer('pointermove', 180, 41)));
+    expect(zoneOf(surface)?.hasAttribute('data-row-swipe-armed')).toBe(false);
+    await act(async () => surface.dispatchEvent(pointer('pointerup', 180, 41)));
+    expect(actions).toEqual([]);
+    expect(offsetOf(surface)).toBe('-152px');
+  });
+
+  test('un geste interrompu par le système n’exécute rien, même armé', async () => {
+    const { row, actions } = await monter();
+    const surface = row('c-lyon');
+    await act(async () => surface.dispatchEvent(pointer('pointerdown', 300, 40)));
+    await act(async () => surface.dispatchEvent(pointer('pointermove', 40, 41)));
+    await act(async () => surface.dispatchEvent(pointer('pointercancel', 40, 41)));
+    expect(actions).toEqual([]);
+    expect(offsetOf(surface)).toBe('0px');
+  });
+});
+
 describe('LensRow — le retour en place', () => {
   test('choisir une action l’exécute et referme la ligne', async () => {
     const { row, actions } = await monter();

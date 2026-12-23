@@ -89,6 +89,16 @@ class CallSignalManager internal constructor(
      */
     fun noteDeclined(callId: String) = declined.remember(callId)
 
+    /**
+     * La push `call_cancel` « refusé ailleurs » (#25581), remise sur [endedCalls] : la sonnerie que l'app tient encore
+     * (socket montée hors de la room de l'appel) s'éteint en refus au lieu d'expirer en manqué, et une relecture
+     * `call:check-active` ne la relance pas.
+     */
+    fun noteDeclinedElsewhere(callId: String) {
+        noteDeclined(callId)
+        _endedCalls.emitArrived(CallEndedSignal(callId, CallEvent.Reject, declinedElsewhere = true))
+    }
+
     private val _events = SocketInboundRoute.subject<CallEvent>()
     val events: SharedFlow<CallEvent> = _events.exposed()
 
