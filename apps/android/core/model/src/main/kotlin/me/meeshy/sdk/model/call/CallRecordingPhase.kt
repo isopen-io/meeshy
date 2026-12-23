@@ -63,12 +63,22 @@ sealed interface CallRecordingCapture {
     data object Finish : CallRecordingCapture
 }
 
-/** L'état du contrôleur : la phase, le type demandé, l'avis, et la capture réellement en cours. */
+/**
+ * L'état du contrôleur : la phase, le type demandé, l'avis, la capture réellement en cours, et les
+ * demandes que ce lecteur a retirées (#26197).
+ *
+ * [askTicket] numérote les demandes, pour qu'un accusé tardif ne soit jamais adopté par la suivante ;
+ * [cancelledAsks] garde (numéro → appel) celles annulées avant leur accusé ; [withdrawnRecordingIds]
+ * les identifiants dont l'arrêt est parti et qu'aucune diffusion ne doit rallumer.
+ */
 data class CallRecordingState(
     val phase: CallRecordingPhase = CallRecordingPhase.Idle,
     val kind: CallRecordingKind = CallRecordingKind.AUDIO,
     val notice: CallRecordingNotice? = null,
     val capturingRecordingId: String? = null,
+    val askTicket: Int = 0,
+    val cancelledAsks: Map<Int, String> = emptyMap(),
+    val withdrawnRecordingIds: Set<String> = emptySet(),
 ) {
     /** R1.5 · #24255 — la seule capsule de la pile est « Enregistrement en cours » (la question et l'attente sont dans la plaque) : ma vignette lui fait place. */
     val isBannerShown: Boolean get() = phase.isRecording

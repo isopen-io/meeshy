@@ -13,6 +13,10 @@ data class CallRecordingReduction(
  * `CallRecordingController` (iOS). Rien ne démarre sur décision locale : seule la diffusion qui
  * nomme CET utilisateur enregistreur allume la capture ; toute diffusion d'arrêt l'éteint ;
  * une diffusion d'un autre appel est ignorée.
+ *
+ * Une demande que ce lecteur a retirée ne revit pas (#26197) : annulée avant son accusé, elle est
+ * arrêtée dès que son identifiant est connu (accusé ou diffusion, une fois) ; un `started` qui la
+ * vise ne lance aucune capture et renvoie l'arrêt, le premier pouvant s'être perdu.
  */
 object CallRecordingRules {
     fun isEndToEnd(encryptionMode: String?): Boolean = encryptionMode?.trim()?.lowercase() == "e2ee"
@@ -31,10 +35,37 @@ object CallRecordingRules {
     ): CallRecordingReduction {
         if (activeCallId == null || event.callId != activeCallId) return CallRecordingReduction(state)
         return when (event) {
-            is CallRecordingSocketEvent.Requested -> CallRecordingReduction(requested(state, event.event, viewerId))
-            is CallRecordingSocketEvent.Started -> started(state, event.event, viewerId)
+            is CallRecordingSocketEvent.Requested -> onRequested(state, event.event, viewerId)
+            is CallRecordingSocketEvent.Started -> onStarted(state, event.event, viewerId)
             is CallRecordingSocketEvent.Stopped -> stopped(state, event.event)
         }
+    }
+
+    private fun onRequested(state: CallRecordingState, event: CallRecordingRequested, viewerId: String?): CallRecordingReduction = when {
+        event.recordingId in state.withdrawnRecordingIds -> CallRecordingReduction(state)
+        isCancelledAsk(state, event.callId, event.requesterId, viewerId) -> withdraw(state, event.callId, event.recordingId)
+        else -> CallRecordingReduction(requested(state, event, viewerId))
+    }
+
+    private fun onStarted(state: CallRecordingState, event: CallRecordingStarted, viewerId: String?): CallRecordingReduction = when {
+        event.recordingId in state.withdrawnRecordingIds ->
+            CallRecordingReduction(state, emitStopFor = event.callId to event.recordingId)
+        isCancelledAsk(state, event.callId, event.recorderId, viewerId) -> withdraw(state, event.callId, event.recordingId)
+        else -> started(state, event, viewerId)
+    }
+
+    private fun isCancelledAsk(state: CallRecordingState, callId: String, authorId: String, viewerId: String?): Boolean =
+        viewerId != null && authorId == viewerId && state.cancelledAsks[state.askTicket] == callId
+
+    private fun withdraw(state: CallRecordingState, callId: String, recordingId: String): CallRecordingReduction {
+        if (recordingId in state.withdrawnRecordingIds) return CallRecordingReduction(state)
+        return CallRecordingReduction(
+            state = state.copy(
+                phase = if (state.phase.recordingId == recordingId) CallRecordingPhase.Idle else state.phase,
+                withdrawnRecordingIds = state.withdrawnRecordingIds + recordingId,
+            ),
+            emitStopFor = callId to recordingId,
+        )
     }
 
     private fun requested(state: CallRecordingState, event: CallRecordingRequested, viewerId: String?): CallRecordingState {
@@ -82,22 +113,31 @@ object CallRecordingRules {
         if (state.phase != CallRecordingPhase.Idle || callId.isNullOrBlank()) {
             null
         } else {
-            state.copy(phase = CallRecordingPhase.Asking(callId), kind = kind, notice = null)
+            state.copy(phase = CallRecordingPhase.Asking(callId), kind = kind, notice = null, askTicket = state.askTicket + 1)
         }
 
-    fun askAccepted(state: CallRecordingState, callId: String, recordingId: String, viewerId: String): CallRecordingState =
-        if (state.phase == CallRecordingPhase.Asking(callId)) {
-            state.copy(phase = CallRecordingPhase.Pending(callId, recordingId, viewerId, mine = true, mustAnswer = false))
-        } else {
-            state
-        }
+    /** La demande [ticket] est-elle encore celle qu'on attend ? */
+    fun isAwaiting(state: CallRecordingState, callId: String, ticket: Int): Boolean =
+        state.askTicket == ticket && state.phase == CallRecordingPhase.Asking(callId)
 
-    fun askRefused(state: CallRecordingState, callId: String, code: String): CallRecordingState =
-        if (state.phase == CallRecordingPhase.Asking(callId)) {
-            state.copy(phase = CallRecordingPhase.Idle, notice = CallRecordingNotice.Unavailable(code))
-        } else {
-            state
-        }
+    fun askAccepted(state: CallRecordingState, callId: String, ticket: Int, recordingId: String, viewerId: String): CallRecordingReduction = when {
+        ticket in state.cancelledAsks -> withdraw(askAbandoned(state, ticket), callId, recordingId)
+        isAwaiting(state, callId, ticket) -> CallRecordingReduction(
+            state.copy(phase = CallRecordingPhase.Pending(callId, recordingId, viewerId, mine = true, mustAnswer = false)),
+        )
+        else -> CallRecordingReduction(state)
+    }
+
+    /** Un accusé perdu (`TIMEOUT`) ne dit rien du sort de la demande : sa diffusion peut encore la retirer. */
+    fun askRefused(state: CallRecordingState, callId: String, ticket: Int, code: String): CallRecordingState = when {
+        ticket in state.cancelledAsks -> if (code == CallControlRefusal.TIMEOUT) state else askAbandoned(state, ticket)
+        isAwaiting(state, callId, ticket) -> state.copy(phase = CallRecordingPhase.Idle, notice = CallRecordingNotice.Unavailable(code))
+        else -> state
+    }
+
+    /** La demande [ticket] ne donnera rien à retirer : refusée, ou jamais partie. */
+    fun askAbandoned(state: CallRecordingState, ticket: Int): CallRecordingState =
+        state.copy(cancelledAsks = state.cancelledAsks - ticket)
 
     fun refusedEndToEnd(state: CallRecordingState): CallRecordingState =
         state.copy(notice = CallRecordingNotice.EndToEndRefused)
@@ -113,8 +153,12 @@ object CallRecordingRules {
         val phase = state.phase
         return when (phase) {
             CallRecordingPhase.Idle -> CallRecordingReduction(state)
-            is CallRecordingPhase.Asking ->
-                CallRecordingReduction(state.copy(phase = CallRecordingPhase.Idle))
+            is CallRecordingPhase.Asking -> CallRecordingReduction(
+                state.copy(
+                    phase = CallRecordingPhase.Idle,
+                    cancelledAsks = state.cancelledAsks + (state.askTicket to phase.callId),
+                ),
+            )
             is CallRecordingPhase.Pending -> stopTarget(state, phase.callId, phase.recordingId)
             is CallRecordingPhase.Recording -> stopTarget(state, phase.callId, phase.recordingId)
         }
@@ -125,6 +169,7 @@ object CallRecordingRules {
             phase = CallRecordingPhase.Idle,
             notice = CallRecordingNotice.Stopped("stopped", state.phase.isRecording),
             capturingRecordingId = null,
+            withdrawnRecordingIds = withdrawnWithMine(state, recordingId),
         ),
         capture = finishIfCapturing(state),
         emitStopFor = callId to recordingId,
@@ -139,9 +184,24 @@ object CallRecordingRules {
     fun captureFailed(state: CallRecordingState): CallRecordingReduction {
         val phase = state.phase as? CallRecordingPhase.Recording ?: return CallRecordingReduction(state)
         return CallRecordingReduction(
-            state = state.copy(phase = CallRecordingPhase.Idle, notice = CallRecordingNotice.SaveFailed, capturingRecordingId = null),
+            state = state.copy(
+                phase = CallRecordingPhase.Idle,
+                notice = CallRecordingNotice.SaveFailed,
+                capturingRecordingId = null,
+                withdrawnRecordingIds = withdrawnWithMine(state, phase.recordingId),
+            ),
             emitStopFor = phase.callId to phase.recordingId,
         )
+    }
+
+    /** L'arrêt de MA demande se garde en mémoire ; celui de la demande d'un autre, jamais : s'il enregistre, ça se voit. */
+    private fun withdrawnWithMine(state: CallRecordingState, recordingId: String): Set<String> {
+        val mine = when (val phase = state.phase) {
+            is CallRecordingPhase.Pending -> phase.mine
+            is CallRecordingPhase.Recording -> phase.mine
+            else -> false
+        }
+        return if (mine) state.withdrawnRecordingIds + recordingId else state.withdrawnRecordingIds
     }
 
     fun withNotice(state: CallRecordingState, notice: CallRecordingNotice?): CallRecordingState = state.copy(notice = notice)
