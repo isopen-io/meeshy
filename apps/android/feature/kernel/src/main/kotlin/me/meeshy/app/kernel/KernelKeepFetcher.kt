@@ -1,6 +1,5 @@
 package me.meeshy.app.kernel
 
-import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
@@ -189,8 +188,8 @@ class KernelKeepHttpFetcher @Inject constructor() : KernelKeepFetching {
     }
 }
 
-/** Un fichier déjà copié chez Meeshy, sous le nom et le type que l'app d'origine lui donnait. */
-class KernelSharedFile(val file: File, val name: String, val mimeType: String)
+/** Une pièce reçue d'une autre app, sous le nom et le type qu'elle lui donnait : le Kernel lit son flux, jamais le disque. */
+class KernelSharedFile(val name: String, val mimeType: String, val size: Long, val open: () -> InputStream)
 
 /** Une pièce d'un partage entrant : ce qu'elle déclare, et sa lecture en mémoire. */
 internal class KernelSharedPiece private constructor(val request: KernelKeepRequest, val read: suspend () -> KernelKeepFetch) {
@@ -198,7 +197,7 @@ internal class KernelSharedPiece private constructor(val request: KernelKeepRequ
         fun of(shared: KernelSharedFile): KernelSharedPiece = KernelSharedPiece(request(shared.name, shared.mimeType)) {
             withContext(Dispatchers.IO) {
                 try {
-                    shared.file.inputStream().use { KernelKeepReader.read(it, shared.file.length()) }
+                    shared.open().use { KernelKeepReader.read(it, shared.size) }
                 } catch (_: IOException) {
                     KernelKeepFetch.Refused(KernelKeepRefusal.UNREADABLE)
                 }

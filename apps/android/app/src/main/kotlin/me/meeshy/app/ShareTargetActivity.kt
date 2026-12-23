@@ -32,7 +32,6 @@ import me.meeshy.app.share.guestRefusalMessages
 import me.meeshy.app.share.shortfallMessages
 import me.meeshy.app.share.tooLargeMessages
 import me.meeshy.sdk.media.MediaUploadItem
-import me.meeshy.sdk.media.MediaUploadSource
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.ui.component.LocalMediaBaseUrl
 import me.meeshy.ui.theme.MeeshyTheme
@@ -126,8 +125,8 @@ class ShareTargetActivity : ComponentActivity() {
         )
     }
 
-    private fun sharedFiles(items: List<MediaUploadItem>): List<KernelSharedFile> = items.mapNotNull { item ->
-        (item.source as? MediaUploadSource.OnDisk)?.let { KernelSharedFile(it.file, item.fileName, item.mimeType) }
+    private fun sharedFiles(items: List<MediaUploadItem>): List<KernelSharedFile> = items.map { item ->
+        KernelSharedFile(item.fileName, item.mimeType, item.sizeBytes) { item.source.open(0L) }
     }
 
     /** La feuille se ferme ; les copies partent avec le partage ([ShareIntakeViewModel.onCleared]) ou après l'envoi. */
