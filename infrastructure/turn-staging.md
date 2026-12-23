@@ -51,8 +51,42 @@ et ne contient pas de `&` que le `sed` du démarrage réécrirait. Un témoin re
 les valeurs `TURN_SECRET=` des fichiers suivis par git et vérifie qu'aucune ne passe les
 deux gardes. Les secrets de production et de staging en place ont cette forme (vérifié
 sans les afficher, `grep -cE '^TURN_SECRET=[0-9a-f]{64}$'`).
-Les plages réservées absentes de `denied-peer-ip` (100.64/10, 198.18/15, 192.0.0/24,
-240/4), en production comme en staging, sont l'objet de #24258.
+
+## Les plages interdites aux relais (#24258)
+
+Les trois gabarits (`turnserver.prod.conf`, `turnserver.staging.conf`,
+`turnserver.conf`) refusent comme pair : 0/8, 10/8, 100.64/10, 127/8, 169.254/16,
+172.16/12, 192.0.0/24, 192.168/16, 198.18/15, 240/4, ::1, fc00::/7 et fe80::/10.
+`staging-turn-over-443.test.ts` nomme chaque plage et exige que la production et le
+staging portent la même liste.
+
+Un gabarit fusionné n'atteint PAS l'hôte : le déploiement de la CI ne le copie pas.
+Sur staging :
+
+1. sauvegarder `/opt/meeshy/staging/config/turnserver.staging.conf`
+   (`*.bak-24258-<date>`) ;
+2. y copier le gabarit du dépôt (`cp`, qui garde l'inode monté) ;
+3. `docker compose restart coturn-staging` — le secret est substitué au démarrage ;
+4. prouver, depuis une machine hors de l'hôte :
+
+```sh
+python3 -I infrastructure/scripts/turn-allocate-probe.py turn.staging.meeshy.me 3480 udp refus 100.64.0.1,198.18.0.1,192.0.0.8,240.0.0.1
+python3 -I infrastructure/scripts/turn-allocate-probe.py turn.staging.meeshy.me 3480 udp relais
+```
+
+`refus` sort en 0 seulement si chaque adresse rend 403 ET que le pair témoin
+192.0.2.1 est admis ; `relais` prouve que le relais délivre toujours.
+
+Mesuré en local le 2026-12-23 (coturn 4.6.1, gabarit de staging) : avant, 100.64.0.1,
+198.18.0.1 et 192.0.0.8 étaient ADMIS ; 240.0.0.1 et 255.255.255.255 rendaient déjà
+403, coturn les tenant pour non routables. Après, les quatre plages rendent 403, en
+UDP comme en TCP. La ligne 240/4 reste écrite : le refus ne dépend plus de la version
+de coturn.
+
+**Production** : après le feu vert du porteur seulement (#9223). Sauvegarder
+`/opt/meeshy/production/config/turnserver.conf`, mesurer (sonde `relais` et `refus`,
+appel en relais), copier les quatre lignes, redémarrer `meeshy-coturn` hors des appels
+en cours (un redémarrage les coupe), puis rejouer les trois contrôles.
 
 ## Pourquoi le réseau hôte (#24188, mesuré le 2026-12-17)
 
