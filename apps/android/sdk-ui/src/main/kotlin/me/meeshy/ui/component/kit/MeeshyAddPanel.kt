@@ -124,7 +124,8 @@ public fun <T> MeeshyAddPanel(
                     size = MeeshyChipRowSize.Compact,
                     inset = MeeshySpacing.md,
                     onAction = served.onAction,
-                    modifier = Modifier.fillMaxWidth().collapsing(filtersShare).padding(vertical = MeeshySpacing.xs),
+                    modifier = Modifier.fillMaxWidth().collapsing(filtersShare)
+                        .padding(top = if (header == null) MeeshySpacing.sm else 0.dp, bottom = MeeshySpacing.md),
                 )
             }
         }

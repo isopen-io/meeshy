@@ -105,6 +105,16 @@ class MeeshyAddPanelBehaviorTest {
     }
 
     @Test
+    fun `douze dp au moins séparent les filtres de la page`() {
+        compose.setContent { Panel() }
+        compose.waitForIdle()
+
+        val filter = compose.onNodeWithContentDescription("Caméra").getUnclippedBoundsInRoot()
+        val page = compose.onNodeWithText("Page galerie").getUnclippedBoundsInRoot()
+        assertThat((page.top - filter.bottom).value).isAtLeast(12f)
+    }
+
+    @Test
     fun `un seul onglet servi — la page seule, sans rangée d'onglets`() {
         compose.setContent { Panel(tabs = three.take(1)) }
         compose.waitForIdle()
