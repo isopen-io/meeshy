@@ -16,7 +16,7 @@ const frPublicEntry = {
   'login.error.offline': 'Pas de connexion. Vérifiez votre réseau et réessayez.',
   'login.error.locked': 'Ce compte est temporairement verrouillé. Contactez le support.',
   'login.error.lockedUntil': 'Ce compte est temporairement verrouillé. Réessayez à partir de {time}.',
-  'login.error.passwordNotSet': 'Ce compte n’a pas encore de mot de passe. Recevez un lien de connexion par e-mail.',
+  'login.error.passwordNotSet': 'Ce compte n’a pas encore de mot de passe. Recevez un lien par e-mail.',
   'login.error.rateLimited': 'Trop de tentatives de connexion. Réessayez dans quelques minutes.',
   'login.error.invalidCredentials': 'Identifiants invalides.',
   'login.error.generic': 'La connexion a échoué — réessayez dans un instant. ({code})',
