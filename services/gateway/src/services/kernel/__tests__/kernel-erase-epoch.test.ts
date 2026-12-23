@@ -373,6 +373,34 @@ describe('créer ou changer le code reste dans son époque', () => {
     expect(await h.attempt('483920')).toBe(true);
   });
 
+  it('la relecture de la session écrit une valeur neuve, sinon MongoDB n’y verrait aucun conflit', async () => {
+    const h = harness();
+    const { sessionToken } = await h.create('483920');
+    const finish = await h.changeCode(sessionToken, '111222');
+    const write = h.prisma.kernelSession.updateMany;
+    const changes: boolean[] = [];
+    h.prisma.kernelSession.updateMany = async (args: any) => {
+      const before = h.prisma.kernelSession.rows[0].expiresAt.getTime();
+      changes.push(args.data.expiresAt.getTime() !== before);
+      return write(args);
+    };
+    await finish();
+    expect(changes.at(-1)).toBe(true);
+  });
+
+  it('une session refermée pendant sa lecture ne change pas le code d’une catégorie', async () => {
+    const h = harness();
+    const { sessionToken } = await h.create('483920');
+    const read = h.prisma.kernelVault.findUnique;
+    h.prisma.kernelVault.findUnique = async (args: unknown) => {
+      h.prisma.kernelVault.findUnique = read;
+      await h.service.lock(USER, sessionToken);
+      return read(args);
+    };
+    await expect(h.service.finishCodeChange(USER, sessionToken, { target: 'IMAGE', mode: 'INHERITED', wrappedKey: sealedKey('neuve') }))
+      .rejects.toMatchObject({ code: 'SESSION_REQUIRED' });
+  });
+
   it('un appareil lu juste avant la fin du premier changement n’écrase pas le nouveau code', async () => {
     const h = harness();
     const first = await h.create('483920');
