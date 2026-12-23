@@ -88,7 +88,8 @@ final class AttachmentSendBatchTests: XCTestCase {
         let url = { (name: String) in URL(fileURLWithPath: "/tmp/\(name).jpg") }
         let groups = [gone, failed].map { piece in
             OutgoingMediaGroup(
-                tempId: "cid_\(piece.id)", group: Planned(kind: .visual, attachments: [piece], text: nil, carriesReply: false), locals: []
+                group: Planned(kind: .visual, attachments: [piece], text: nil, carriesReply: false),
+                tempId: "cid_\(piece.id)", locals: [piece]
             )
         }
         let batch = AttachmentSendBatch(
