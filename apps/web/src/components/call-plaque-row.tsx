@@ -32,15 +32,23 @@ type Props = {
 
 function Chip({ title, accent, onPress, data }: { readonly title: string; readonly accent: boolean; readonly onPress: () => void; readonly data: string }) {
   return (
-    <button type="button" onClick={onPress} className="call-button-press grid min-h-11 place-items-center" data-call-plaque-action={data}>
-      <span className={`${accent ? 'bg-on-media text-[var(--ios-indigo-950)]' : 'glass-call-disc text-on-media'} rounded-full px-3 py-1 text-mini font-semibold`}>{title}</span>
+    <button type="button" onClick={onPress} className="call-button-press inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center" data-call-plaque-action={data}>
+      <span className={`${accent ? 'bg-on-media text-[var(--ios-indigo-950)]' : 'glass-call-disc text-on-media'} inline-flex h-[26px] items-center whitespace-nowrap rounded-full px-3 text-check font-semibold`}>{title}</span>
     </button>
   );
 }
 
-/** `captions.bubble` (iOS) : une bulle de dialogue à deux lignes de sous-titre ; un autre nom reste un glyphe de texte. */
+/** `captions.bubble` (iOS) : une bulle de dialogue à deux lignes de sous-titre ; `record.circle` : le point dans son anneau ; un autre nom reste un glyphe de texte. */
 function PlaqueSymbol({ symbol }: { readonly symbol: string | null | undefined }) {
   if (symbol === undefined || symbol === null) return null;
+  if (symbol === 'record.circle') {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" className="me-1.5 inline-block align-[-2px]" data-call-plaque-symbol={symbol}>
+        <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="1.8" />
+        <circle cx="12" cy="12" r="4.5" fill="currentColor" />
+      </svg>
+    );
+  }
   if (symbol !== 'captions.bubble') return <span aria-hidden="true">{symbol} </span>;
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="me-1.5 inline-block align-[-2px]" data-call-plaque-symbol={symbol}>
