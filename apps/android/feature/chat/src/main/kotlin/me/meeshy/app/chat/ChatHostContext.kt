@@ -105,12 +105,12 @@ internal class ChatChromeState(val listGate: ChatListUpdateGate? = null) {
     var isUserScrolling by mutableStateOf(false)
     /** L'en-tête est déplié : la pastille de jour flottante se retire (iOS `isHeaderExpanded`). */
     var isHeaderExpanded by mutableStateOf(false)
-    /** Le geste en cours : clavier d'abord, puis repli du chrome (en-tête, barre de saisie). */
-    val threadScroll = ThreadChromeScroll()
-    /** La distance défilée par le fil, que suit une tuile droite du fond (#24363) ; lue au dessin seulement. */
-    val backdropDrift = me.meeshy.app.chat.appearance.ThreadBackdropDrift()
     /** Le panneau d'ajout tiré plus haut que le clavier (#26142). */
     val composerPanel = ComposerPanelHostLink()
+    /** Le geste en cours : le clavier et le panneau ne partent que sur un lancé fort ; le chrome se replie sinon. */
+    val threadScroll = ThreadChromeScroll(panelOpen = { composerPanel.panel != null }, closePanel = { composerPanel.close() })
+    /** La distance défilée par le fil, que suit une tuile droite du fond (#24363) ; lue au dessin seulement. */
+    val backdropDrift = me.meeshy.app.chat.appearance.ThreadBackdropDrift()
     /** Ce qu'un contrôle de l'en-tête a à dire (le Bring) : posé dans la capsule de statut juste sous la bande. */
     var headerNotice by mutableStateOf<MeeshyStatusCapsuleItem?>(null)
     /** Ce que le fil a à dire près de la saisie (envoi refusé, sélection pleine, pièce non retirée) : la capsule au-dessus du composeur. */
