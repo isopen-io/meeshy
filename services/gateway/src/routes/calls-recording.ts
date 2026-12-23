@@ -4,9 +4,10 @@ import { createValidationMiddleware } from '../middleware/validation.js';
 import { ROUTE_RATE_LIMITS } from '../middleware/rate-limit.js';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { OBJECT_ID_PATTERN } from '@meeshy/shared/utils/object-id';
-import type { CallRecordingLinkBody } from '@meeshy/shared/types/call-recording';
+import { E2EE_RECORDING_REFUSED, type CallRecordingLinkBody } from '@meeshy/shared/types/call-recording';
 import { callRecordingLinkSchema } from '../validation/call-recording-schemas.js';
 import { linkCallRecording, type CallSummaryMessage } from '../services/calls/callRecordingLink.js';
+import { AttachmentService } from '../services/attachments/AttachmentService.js';
 import { notifyCallRecordingReady } from '../services/notifications/call-recording-ready.js';
 import type { NotificationService } from '../services/notifications/NotificationService.js';
 import { logger } from '../utils/logger.js';
@@ -19,12 +20,25 @@ export type CallRecordingRouteDeps = CallRouteDeps & {
   readonly broadcastEdited?: (message: CallSummaryMessage, conversationId: string) => Promise<void>;
   readonly notifications?: Pick<NotificationService, 'createNotification'>;
   readonly now?: () => Date;
+  /** Efface un fichier déposé en clair que la conversation chiffrée refuse (#12963). */
+  readonly discardUpload?: (attachmentId: string) => Promise<void>;
 };
+
+/** La phrase du refus : un client publié, qui ne connaît pas le code, l'affiche ou dit « pas pu être ajouté ». */
+export const E2EE_RECORDING_REFUSAL_MESSAGE =
+  'Cette conversation est chiffrée de bout en bout : l’enregistrement d’un appel n’y est pas possible';
 
 const objectIdParam = { type: 'string', pattern: OBJECT_ID_PATTERN } as const;
 
 export function registerCallsRecordingRoutes(fastify: FastifyInstance, deps: CallRecordingRouteDeps): void {
   const { prisma, requiredAuth } = deps;
+  const discardUpload = async (attachmentId: string): Promise<void> => {
+    try {
+      await (deps.discardUpload ?? ((id: string) => new AttachmentService(prisma).deleteAttachment(id)))(attachmentId);
+    } catch (error) {
+      logger.error('call-recording: refused upload not erased', { attachmentId, error });
+    }
+  };
 
   fastify.post<{ Params: RecordingParams; Body: CallRecordingLinkBody }>(
     '/calls/:callId/recordings/:recordingId/attachment',
@@ -65,7 +79,7 @@ export function registerCallsRecordingRoutes(fastify: FastifyInstance, deps: Cal
           },
           400: { description: 'Invalid identifiers', ...errorResponseSchema },
           401: { description: 'Authentication required', ...errorResponseSchema },
-          403: { description: 'Only the recorder may link the file', ...errorResponseSchema },
+          403: { description: 'Only the recorder may link the file, and never in an end-to-end encrypted conversation', ...errorResponseSchema },
           404: { description: 'Recording or attachment not found', ...errorResponseSchema },
           409: { description: 'Already linked, never started, or no call bubble', ...errorResponseSchema },
           415: { description: 'The attachment is not the consented media (audio, or video for a video recording)', ...errorResponseSchema },
@@ -85,9 +99,11 @@ export function registerCallsRecordingRoutes(fastify: FastifyInstance, deps: Cal
           prisma,
           { userId, callId, recordingId, attachmentId },
           (deps.now ?? (() => new Date()))(),
+          discardUpload,
         );
         if (result.kind === 'refused') {
-          return sendError(reply, result.status, result.code, { code: result.code });
+          const message = result.code === E2EE_RECORDING_REFUSED ? E2EE_RECORDING_REFUSAL_MESSAGE : result.code;
+          return sendError(reply, result.status, message, { code: result.code });
         }
 
         const broadcast = deps.broadcastEdited ?? ((message, conversationId) =>
