@@ -11,11 +11,12 @@
  *
  * ── Un essai à la fois par coffre (§ 6.3) ─────────────────────────────────────
  * `startUnlock` réserve l'essai par une écriture CONDITIONNELLE unique (aucune
- * pause en cours, aucun essai en cours non expiré). L'essai est compté comme un
- * échec s'il n'aboutit pas : refus du serveur (`finishUnlock`), abandon déclaré
- * (`abortUnlock`, le client a vu localement que le code est faux), ou expiration
- * (`settleExpiredAttempt`, deux minutes sans réponse). Abandonner l'échange ne
- * rend donc AUCUN essai gratuit, et deux appareils ne devinent pas en parallèle.
+ * pause en cours, aucun essai en cours). Un code VÉRIFIÉ faux est un échec :
+ * refus du serveur (`finishUnlock`) ou abandon déclaré (`abortUnlock`, le client
+ * a vu localement que le code est faux). Deux minutes sans réponse sont une
+ * INTERRUPTION (`settleExpiredAttempt`, #26124) : elle a son compteur et ses
+ * pauses, et ne détruit jamais. Abandonner l'échange ne rend donc aucun essai
+ * sans limite, et deux appareils ne devinent pas en parallèle.
  * Les conséquences (pause, courriel, destruction) ne tombent qu'à l'échec
  * CONSTATÉ : un 3e essai juste n'envoie aucun courriel.
  */
@@ -51,6 +52,7 @@ import {
 } from './kernel-kept-store';
 import {
   KERNEL_DESTROY_TOKEN_TTL_MS,
+  NO_PENDING_ATTEMPT,
   KERNEL_PENDING_ATTEMPT_MS,
   announceErased,
   destroyTokenEpoch,
@@ -62,6 +64,7 @@ import {
   type KernelErasure,
 } from './kernel-erase';
 import { conditionalWrite, settledWrite, unset, type KernelPrisma } from './kernel-writes';
+import { KERNEL_INTERRUPTIONS_PER_WINDOW, afterInterruption, interruptionRetryAt, sameInterruptions, type KernelInterruptions } from './kernel-interruptions';
 import { hasOpaqueShape, kernelCredentialId, type KernelOpaqueServer } from './KernelOpaqueServer';
 import type { Prisma } from '@meeshy/shared/prisma/client';
 
@@ -290,6 +293,7 @@ export class KernelVaultService {
       ready: Boolean(fresh.opaqueRecord && fresh.wrappedMasterKey),
       consecutiveFailures: ledger.consecutiveFailures,
       lockedUntil: lockedUntil?.toISOString() ?? null,
+      unlockRetryAt: interruptionRetryAt(ledger, now)?.toISOString() ?? null,
       attemptInProgress: Boolean(ledger.pendingLoginId && ledger.pendingExpiresAt && ledger.pendingExpiresAt > now),
       attemptsBeforeNextConsequence: before.attempts,
       nextConsequence: before.consequence,
@@ -409,39 +413,39 @@ export class KernelVaultService {
     if (!live || live.state !== 'ACTIVE') throw new KernelServiceError('VAULT_DESTROYED');
 
     const now = this.now();
+    const known = await this.ledgerFor(vault.id);
+    if (interruptionRetryAt(known, now)) throw this.busy(known, now);
     const loginId = newToken();
     const expiresAt = new Date(now.getTime() + KERNEL_PENDING_ATTEMPT_MS);
-    // LA réservation, en UNE écriture conditionnelle : ni pause, ni essai vivant.
+    // LA réservation, en UNE écriture conditionnelle : ni pause, ni essai en place. Un essai échu ne se recouvre pas :
+    // il se constate d'abord, sinon il échapperait au compte.
     const count = await conditionalWrite(this.prisma, (tx) => tx.kernelAttemptLedger.updateMany({
       where: {
         vaultId: vault.id,
         AND: [
           { OR: [...unset('lockedUntil').OR, { lockedUntil: { lte: now } }] },
-          { OR: [...unset('pendingLoginId').OR, ...unset('pendingExpiresAt').OR, { pendingExpiresAt: { lte: now } }] },
+          unset('pendingLoginId'),
+          sameInterruptions(known),
         ],
       },
       data: { pendingLoginId: loginId, pendingExpiresAt: expiresAt, pendingTarget: target, pendingServerState: null },
     }));
-    if (count !== 1) {
-      const ledger = await this.ledgerFor(vault.id);
-      if (ledger.lockedUntil && ledger.lockedUntil > now) {
-        throw new KernelServiceError('LOCKED', { lockedUntil: ledger.lockedUntil.toISOString(), consecutiveFailures: ledger.consecutiveFailures });
-      }
-      throw new KernelServiceError('ATTEMPT_IN_PROGRESS', { retryAt: ledger.pendingExpiresAt?.toISOString() ?? null });
-    }
+    if (count !== 1) throw this.busy(await this.ledgerFor(vault.id), now);
 
     let started: { loginResponse: string; serverLoginState: string };
     try {
       started = await this.opaque.startLogin(kernelCredentialId(vault.id, vault.epoch, target), record, startLoginRequest);
     } catch {
-      // Une requête mal formée est un essai raté : sinon on sonderait gratuitement.
-      await this.recordFailure(vault.id, userId, loginId, context);
+      // Aucune réponse n'est partie : rien n'a pu être vérifié, la place est rendue sans compter.
+      await this.prisma.kernelAttemptLedger.updateMany({ where: { vaultId: vault.id, pendingLoginId: loginId }, data: NO_PENDING_ATTEMPT });
       throw new KernelServiceError('INVALID_INPUT', { reason: 'opaque' });
     }
-    await this.prisma.kernelAttemptLedger.updateMany({
-      where: { vaultId: vault.id, pendingLoginId: loginId },
+    // Sans cette écriture, la réponse permettrait un essai que rien ne compte : elle ne part que si la place est encore à lui.
+    const kept = await settledWrite(this.prisma, (tx) => tx.kernelAttemptLedger.updateMany({
+      where: { vaultId: vault.id, pendingLoginId: loginId, pendingExpiresAt: { gt: this.now() } },
       data: { pendingServerState: started.serverLoginState },
-    });
+    }));
+    if (kept !== 1) throw new KernelServiceError('NO_ATTEMPT', { reason: 'expired' });
     return { loginId, loginResponse: started.loginResponse, expiresAt: expiresAt.toISOString() };
   }
 
@@ -467,10 +471,10 @@ export class KernelVaultService {
     if (!proven) return { ok: false, failure: await this.recordFailure(vault.id, userId, loginId, context) };
 
     // Succès : le compteur repart de zéro — une écriture conditionnelle sur CET essai.
-    const { count } = await this.prisma.kernelAttemptLedger.updateMany({
-      where: { vaultId: vault.id, pendingLoginId: loginId },
-      data: { consecutiveFailures: 0, lockedUntil: null, pendingLoginId: null, pendingExpiresAt: null, pendingServerState: null, pendingTarget: null },
-    });
+    const count = await settledWrite(this.prisma, (tx) => tx.kernelAttemptLedger.updateMany({
+      where: { vaultId: vault.id, pendingLoginId: loginId, pendingExpiresAt: { gt: this.now() } },
+      data: { consecutiveFailures: 0, lockedUntil: null, interruptedOpenings: 0, ...NO_PENDING_ATTEMPT },
+    }));
     if (count !== 1) throw new KernelServiceError('NO_ATTEMPT');
     await this.effects.recordSecurityEvent({
       userId, eventType: 'KERNEL_UNLOCKED', severity: 'LOW', status: 'SUCCESS', description: `My Kernel opened (${target})`, metadata: { target }, context,
@@ -524,17 +528,52 @@ export class KernelVaultService {
     return this.recordFailure(vault.id, userId, loginId, context);
   }
 
-  /** Un essai réservé et resté sans suite au-delà de son délai compte comme un échec. */
+  /** Ce qui empêche une ouverture maintenant : la pause de l'échelle, celle des interruptions, ou un essai en place. */
+  private busy(
+    ledger: KernelInterruptions & { lockedUntil: Date | null; consecutiveFailures: number; pendingExpiresAt: Date | null },
+    now: Date
+  ): KernelServiceError {
+    if (ledger.lockedUntil && ledger.lockedUntil > now) {
+      return new KernelServiceError('LOCKED', { lockedUntil: ledger.lockedUntil.toISOString(), consecutiveFailures: ledger.consecutiveFailures });
+    }
+    const retryAt = interruptionRetryAt(ledger, now);
+    if (retryAt) return new KernelServiceError('ATTEMPT_IN_PROGRESS', { retryAt: retryAt.toISOString(), reason: 'interrupted' });
+    return new KernelServiceError('ATTEMPT_IN_PROGRESS', { retryAt: ledger.pendingExpiresAt?.toISOString() ?? null });
+  }
+
+  /**
+   * Un essai réservé et resté sans suite au-delà de son délai est une ouverture
+   * interrompue, comptée à part. Si sa réponse n'est jamais partie (arrêt de la
+   * passerelle), la place est rendue sans compter. L'écriture porte sur l'essai
+   * LU, état compris : deux constats simultanés n'en comptent qu'un.
+   */
   async settleExpiredAttempt(vaultId: string, userId: string, context: KernelAttemptContext | null): Promise<void> {
     const ledger = await this.prisma.kernelAttemptLedger.findUnique({ where: { vaultId } });
-    if (!ledger?.pendingLoginId || !ledger.pendingExpiresAt || ledger.pendingExpiresAt > this.now()) return;
-    await this.recordFailure(vaultId, userId, ledger.pendingLoginId, context);
+    const now = this.now();
+    if (!ledger?.pendingLoginId || (ledger.pendingExpiresAt && ledger.pendingExpiresAt > now)) return;
+    const { pendingLoginId, pendingServerState } = ledger;
+    const interrupted = pendingServerState ? afterInterruption(ledger, ledger.pendingExpiresAt ?? now) : null;
+    const count = await settledWrite(this.prisma, (tx) => tx.kernelAttemptLedger.updateMany({
+      where: { vaultId, pendingLoginId, AND: [pendingServerState ? { pendingServerState } : unset('pendingServerState'), sameInterruptions(ledger)] },
+      data: { ...NO_PENDING_ATTEMPT, ...interrupted },
+    }));
+    if (count !== 1 || !interrupted) return;
+    const { interruptedOpenings, interruptedInWindow } = interrupted;
+    await this.effects.recordSecurityEvent({
+      userId,
+      eventType: 'KERNEL_UNLOCK_INTERRUPTED',
+      severity: interruptedOpenings >= 3 || interruptedInWindow > KERNEL_INTERRUPTIONS_PER_WINDOW ? 'MEDIUM' : 'LOW',
+      status: 'FAILED',
+      description: 'My Kernel: opening interrupted',
+      metadata: { interruptedOpenings, interruptedInWindow, retryAt: interruptionRetryAt(interrupted, now)?.toISOString() ?? null },
+      context,
+    });
   }
 
   /**
    * Compte UN échec pour l'essai `loginId` et applique l'échelle. L'écriture est
    * conditionnée par `pendingLoginId` : un même essai ne se compte qu'une fois,
-   * même si l'abandon, l'expiration et le refus arrivent ensemble.
+   * même si l'abandon et le refus arrivent ensemble.
    */
   private async recordFailure(
     vaultId: string,
@@ -544,17 +583,10 @@ export class KernelVaultService {
   ): Promise<KernelUnlockFailure> {
     const now = this.now();
     const epoch = await this.currentEpoch(userId);
-    const { count } = await this.prisma.kernelAttemptLedger.updateMany({
+    const count = await settledWrite(this.prisma, (tx) => tx.kernelAttemptLedger.updateMany({
       where: { vaultId, pendingLoginId: loginId },
-      data: {
-        consecutiveFailures: { increment: 1 },
-        lastFailureAt: now,
-        pendingLoginId: null,
-        pendingExpiresAt: null,
-        pendingServerState: null,
-        pendingTarget: null,
-      },
-    });
+      data: { consecutiveFailures: { increment: 1 }, lastFailureAt: now, ...NO_PENDING_ATTEMPT },
+    }));
     const ledger = await this.ledgerFor(vaultId);
     if (count !== 1) return this.failureView(ledger, false);
 

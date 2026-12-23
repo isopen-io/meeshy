@@ -56,7 +56,7 @@ describe('Pages longues — le texte reste mot pour mot', () => {
     minors: 'f5faa39d25e6af05',
     partners: '4dcbeb4b485f5776',
     privacy: '08d12098fd4a93a5',
-    terms: 'aa02d442842cb4f2',
+    terms: '87fe11286bba6aba',
   };
   for (const [route, page] of LONG_PAGES) {
     test(`/${route} : hors titres, le contenu est celui d’avant le gabarit`, () => {

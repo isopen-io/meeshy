@@ -18,8 +18,10 @@ export type KernelErasure = { readonly vaultId: string; readonly userId: string;
 
 type RemoveFiles = (keys: readonly string[]) => Promise<void>;
 
-/** Durée de vie d'un essai OPAQUE en cours : passé ce délai, il compte comme un échec. */
+/** Durée de vie d'un essai OPAQUE en cours : passé ce délai, c'est une ouverture interrompue (#26124). */
 export const KERNEL_PENDING_ATTEMPT_MS = 2 * 60 * 1000;
+/** Aucun essai en cours. */
+export const NO_PENDING_ATTEMPT = { pendingLoginId: null, pendingExpiresAt: null, pendingServerState: null, pendingTarget: null } as const;
 /** Le lien « Tout supprimer maintenant » vit 7 jours. */
 export const KERNEL_DESTROY_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -72,10 +74,14 @@ export async function resetKernelLedger(prisma: KernelPrisma, vaultId: string, a
       vaultId,
       AND: [
         { OR: [...unset('lastFailureAt').OR, { lastFailureAt: { lte: asOf } }] },
+        { OR: [...unset('interruptedAt').OR, { interruptedAt: { lte: asOf } }] },
         { OR: [...unset('pendingExpiresAt').OR, { pendingExpiresAt: { lte: new Date(asOf.getTime() + KERNEL_PENDING_ATTEMPT_MS) } }] },
       ],
     },
-    data: { consecutiveFailures: 0, lockedUntil: null, pendingLoginId: null, pendingExpiresAt: null, pendingServerState: null, pendingTarget: null },
+    data: {
+      consecutiveFailures: 0, lockedUntil: null, ...NO_PENDING_ATTEMPT,
+      interruptedOpenings: 0, interruptedAt: null, interruptedWindowAt: null, interruptedInWindow: 0,
+    },
   });
 }
 

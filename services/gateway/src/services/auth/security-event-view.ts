@@ -135,6 +135,7 @@ export const SECURITY_EVENT_ACTORS: Readonly<Record<string, SecurityEventActor>>
   KERNEL_CODE_CHANGED: 'holder',
   KERNEL_CATEGORY_CODE_CHANGED: 'holder',
   KERNEL_UNLOCK_FAILED: 'unproven',
+  KERNEL_UNLOCK_INTERRUPTED: 'unproven',
   KERNEL_LOCKED: 'unproven',
   KERNEL_DESTROY_PASSWORD_BLOCKED: 'unproven',
   /**
