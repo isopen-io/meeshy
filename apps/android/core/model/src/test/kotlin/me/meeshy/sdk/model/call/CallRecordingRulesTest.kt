@@ -262,6 +262,22 @@ class CallRecordingRulesTest {
     }
 
     @Test
+    fun `the end of the call forgets what it withdrew but never reuses an ask number`() {
+        val cancelled = cancelledAsk()
+        val lost = CallRecordingRules.askRefused(cancelled, "c1", cancelled.askTicket, "TIMEOUT")
+        val withdrawn = receive(lost, requested(requester = "me", required = listOf("peer"))).state
+
+        val ended = CallRecordingRules.callEnded(withdrawn).state
+
+        assertThat(ended.withdrawnRecordingIds).isEmpty()
+        assertThat(ended.cancelledAsks).isEmpty()
+        val next = CallRecordingRules.ask(ended, "c2", CallRecordingKind.AUDIO)!!
+        val late = CallRecordingRules.askAccepted(next, "c1", cancelled.askTicket, "r1", "me")
+        assertThat(late.state.phase).isEqualTo(CallRecordingPhase.Asking("c2"))
+        assertThat(late.emitStopFor).isNull()
+    }
+
+    @Test
     fun `android keeps no consent window of its own`() {
         assertThat(CallRecordingRules::class.java.declaredFields.map { it.name })
             .doesNotContain("CONSENT_TIMEOUT_MILLIS")
