@@ -38,6 +38,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -255,6 +257,8 @@ fun CallVignetteLayer(
                 }
             }
         }
+        // Où la vignette est posée : le geste compte ses pas à l'écran, sans recomposer.
+        val placeHolder = remember { arrayOfNulls<LayoutCoordinates>(1) }
         // Lu seulement à l'adieu : un glissé ne recompose pas la vignette à chaque image.
         val onTrailingSide = farewell != null && if (edgePill.onEdge) {
             edgePill.isTrailing
@@ -303,8 +307,9 @@ fun CallVignetteLayer(
                     if (farewell != null) {
                         Modifier
                     } else {
-                        Modifier.pointerInput(Unit) {
+                        Modifier.onPlaced { placeHolder[0] = it }.pointerInput(Unit) {
                             detectVignetteGestures(
+                                onScreen = { local -> placeHolder[0]?.takeIf { it.isAttached }?.localToRoot(local) ?: local },
                                 onStart = {
                                     finger = position.value
                                     start = position.value

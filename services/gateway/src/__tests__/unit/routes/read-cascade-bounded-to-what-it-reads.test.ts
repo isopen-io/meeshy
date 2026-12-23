@@ -226,7 +226,9 @@ function resolveEntryWhere(where: any): Entry[] {
 
 function makePrisma() {
   return {
+    userMessageDeletion: { findMany: jest.fn(async () => []) },
     participant: {
+      findUnique: jest.fn(async () => ({ userId: USER_ID })),
       findFirst: jest.fn(async () => ({
         id: READER_PARTICIPANT,
         role: 'member',

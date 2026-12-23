@@ -285,7 +285,7 @@ class UserProfileSheetViewModelTest {
             vm.state.first { it.profile != null }
             assertThat(readOn).containsExactly("profil-travail")
         } finally {
-            worker.shutdownNow()
+            worker.finishWith(vm)
         }
     }
 }
