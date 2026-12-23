@@ -4,7 +4,7 @@
     <string name="composer_drawer_tab_gallery">Gallery</string>
     <string name="composer_drawer_tab_meeshy">Meeshy</string>
     <string name="composer_drawer_tab_stickers">Stickers</string>
-    <string name="composer_drawer_tab_kernel">My Kernel</string>
+    <string name="composer_drawer_tab_kernel">Kernel</string>
     <string name="composer_drawer_door_library">Open the photo library</string>
     <string name="composer_drawer_door_files">Browse files</string>
     <string name="composer_drawer_door_poll">New poll</string>

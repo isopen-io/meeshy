@@ -127,11 +127,11 @@ internal fun ComposerPanelHandle(
         )
         Text(
             text = tabTitle,
-            color = MeeshyTheme.tokens.textSecondary,
+            color = MeeshyTheme.tokens.textPrimary,
             style = MaterialTheme.typography.labelLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.collapsing(size::cover).padding(top = MeeshySpacing.xs).clearAndSetSemantics { },
+            modifier = Modifier.collapsing(size::cover).padding(top = MeeshySpacing.xs, bottom = MeeshySpacing.lg).clearAndSetSemantics { },
         )
     }
 }

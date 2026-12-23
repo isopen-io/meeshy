@@ -97,7 +97,7 @@ internal fun KernelHome(facts: KernelHomeFacts, thumbnails: KernelThumbnails, ac
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
+        Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
             HomeChips(shown, onShow = { shown = it }, onSettings = actions.openSettings)
             Box(modifier = Modifier.weight(1f)) {
                 val folder = shown.folder
@@ -151,7 +151,7 @@ private fun HomeChips(shown: KernelHomeChip, onShow: (KernelHomeChip) -> Unit, o
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xsPlus),
-        modifier = Modifier.fillMaxWidth().padding(top = MeeshySpacing.sm),
+        modifier = Modifier.fillMaxWidth().padding(top = MeeshySpacing.lg),
     ) {
         MeeshyChipRow(
             chips = chips,
