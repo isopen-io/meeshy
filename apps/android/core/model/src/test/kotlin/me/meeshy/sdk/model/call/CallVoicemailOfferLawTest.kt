@@ -12,7 +12,8 @@ class CallVoicemailOfferLawTest {
         wasConnected: Boolean = false,
         conversationId: String = "conv-1",
         callId: String = "507f1f77bcf86cd799439011",
-    ) = EndedCallFacts(reason, isOutgoing, isGroupCall, wasConnected, conversationId, callId)
+        isSealed: Boolean? = false,
+    ) = EndedCallFacts(reason, isOutgoing, isGroupCall, wasConnected, conversationId, callId, isSealed)
 
     @Test
     fun `l'appelant d'un appel manque, refuse ou injoignable se voit proposer de laisser un message`() {
@@ -40,6 +41,27 @@ class CallVoicemailOfferLawTest {
     fun `sans conversation ni appel connus, rien n'est propose`() {
         assertThat(CallVoicemailOfferLaw.offer(facts(conversationId = " "))).isNull()
         assertThat(CallVoicemailOfferLaw.offer(facts(callId = ""))).isNull()
+    }
+
+    @Test
+    fun `vers une conversation chiffree de bout en bout, aucun motif n'offre de message (24756)`() {
+        listOf(null, CallEndReason.Missed, CallEndReason.Rejected, CallEndReason.Failed("timeout"), CallEndReason.ConnectionLost)
+            .forEach { reason ->
+                assertThat(CallVoicemailOfferLaw.offer(facts(reason = reason, isSealed = true))).isNull()
+            }
+    }
+
+    @Test
+    fun `un etat de chiffrement inconnu vaut scelle - aucune offre (24756)`() {
+        assertThat(CallVoicemailOfferLaw.offer(facts(isSealed = null))).isNull()
+    }
+
+    @Test
+    fun `sans offre parce que scellee, le panneau garde sa duree simple (24756)`() {
+        val offer = CallVoicemailOfferLaw.offer(facts(isSealed = true))
+        assertThat(CallVoicemailOfferLaw.endedPanelMillis(retryOffered = false, offer = offer))
+            .isEqualTo(CallStatusLabelLaw.ENDED_AUTO_DISMISS_MILLIS)
+        assertThat(CallVoicemailOfferLaw.endedPanelMillis(retryOffered = true, offer = offer)).isEqualTo(12_000L)
     }
 
     @Test
