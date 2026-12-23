@@ -4,7 +4,8 @@ package me.meeshy.sdk.model.call
  * The identity-carrying decode of an inbound teardown frame (`call:ended` /
  * `call:missed` / `call:force-leave`): the id of the call that ended plus the
  * [CallEvent] the [CallStateMachine] reduces **iff** that id is the *active*
- * call's — or of the `call:already-answered` cession ([answeredElsewhere]).
+ * call's — or of the `call:already-answered` cession ([answeredElsewhere]) — or
+ * the stop push of a refusal made on another device ([declinedElsewhere]).
  *
  * Why identity matters. The gateway fans a `call:ended` out to every member USER
  * room, so a busy user (one call active, a second ringing as a call-waiting
@@ -24,4 +25,9 @@ data class CallEndedSignal(
      * and emits nothing on the wire.
      */
     val answeredElsewhere: Boolean = false,
+    /**
+     * `call_cancel` push with `reason=declined_elsewhere` (#25581): another device of the account refused [callId].
+     * The consumer yields only a call still ringing here, ends it as rejected and emits nothing on the wire.
+     */
+    val declinedElsewhere: Boolean = false,
 )

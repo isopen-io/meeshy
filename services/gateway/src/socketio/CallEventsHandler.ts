@@ -2153,7 +2153,7 @@ export class CallEventsHandler {
         const idempotentJoin = joinResult.rejoined === true && (alreadyInRoom || calleeStillRinging);
 
         // #25742 — l'appareil perdant qui rejoint après le décroché reste hors de la salle.
-        if (await this.callHolders.refusesJoin({ io, callId: data.callId, userId, initiatorId: callSession.initiatorId, socketId: socket.id, getUserId, onRing: data.onRing })) {
+        if (await this.callHolders.refusesJoin({ io, callId: data.callId, userId, initiatorId: callSession.initiatorId, socketId: socket.id, onRing: data.onRing })) {
           socket.leave(ROOMS.call(data.callId));
           socket.emit(CALL_EVENTS.ALREADY_ANSWERED, { callId: data.callId });
           ack?.({ success: true, data: { callSession: callSession as unknown as CallJoinAck['data']['callSession'], iceServers } });
@@ -2962,7 +2962,7 @@ export class CallEventsHandler {
 
         // #25742 — une seule réponse par compte se relaie, et l'appareil perdant ne signale plus rien au pair (acquitté, pour qu'il ne rejoue pas).
         const alreadyAnswered = data.signal.type === 'answer' && hasUserAlreadyAnswered(callSession, userId);
-        const deviceClaim = { io, callId: data.callId, userId, initiatorId: callSession.initiatorId, socketId: socket.id, getUserId };
+        const deviceClaim = { io, callId: data.callId, userId, initiatorId: callSession.initiatorId, socketId: socket.id };
         if (data.signal.type === 'answer'
           ? await this.callHolders.refusesAnswer({ ...deviceClaim, alreadyAnswered })
           : await this.callHolders.refusesSignal(deviceClaim)) {
@@ -3498,6 +3498,7 @@ export class CallEventsHandler {
         const participantId = await this.resolveActiveCallParticipantId(userId, data.callId);
         if (participantId) {
           this.callService.recordHeartbeat(data.callId, participantId);
+          await this.callHolders.beat({ callId: data.callId, userId, socketId: socket.id });
         }
       } catch (error) {
         logger.error('Error recording heartbeat', { error });
