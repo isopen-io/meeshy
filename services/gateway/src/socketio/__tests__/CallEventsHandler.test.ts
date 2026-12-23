@@ -1310,6 +1310,8 @@ describe('CallEventsHandler', () => {
         const { socket, pushService } = answerSignalSetup({
           initiatorId: 'caller-user',
           answeredAt: new Date(Date.now() - 60_000),
+          conversation: { type: 'direct' },
+          invitedUserIds: [],
         });
 
         await socket._trigger('call:signal', answerSignal, jest.fn());

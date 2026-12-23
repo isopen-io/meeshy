@@ -15,6 +15,8 @@
  * (`apps/web/public/sw-push.js`), que ces deux pushes retirent.
  */
 
+import { isDuoCall, type DuoShape } from './calls/answeredCallRoster';
+
 export type CallSilentPushType = 'call_cancel' | 'call_answered_elsewhere';
 
 /** Champ ADDITIF de `call_cancel` (#25563) : un ancien client l'ignore et coupe la sonnerie comme avant. */
@@ -76,5 +78,26 @@ export function shouldMirrorAnsweredElsewhere(params: {
     params.signalType === 'answer' &&
     params.answererUserId !== params.initiatorId &&
     !params.alreadyAnswered
+  );
+}
+
+type AnsweredSession = DuoShape & {
+  readonly answeredAt?: Date | null;
+  readonly participants: ReadonlyArray<{
+    readonly participantId: string;
+    readonly answeredAt?: Date | null;
+    readonly participant?: { readonly userId?: string | null } | null;
+  }>;
+};
+
+/**
+ * #25742 — ce COMPTE a-t-il déjà décroché ? En duo, la date de l'appel le dit.
+ * À plusieurs elle ne date que la PREMIÈRE réponse : seules les lignes du
+ * répondant le disent, parties comprises (#18242 B1).
+ */
+export function hasUserAlreadyAnswered(session: AnsweredSession, userId: string): boolean {
+  if (isDuoCall(session)) return !!session.answeredAt;
+  return session.participants.some(
+    (line) => (line.participant?.userId || line.participantId) === userId && !!line.answeredAt
   );
 }
