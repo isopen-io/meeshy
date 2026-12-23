@@ -11,7 +11,7 @@ const portOf = (answer: unknown) => {
       return answer as ApiResult<never>;
     },
   } as unknown as HttpTransport;
-  return { asked, deps: { source: 'api' as const, transport } };
+  return { asked, deps: { source: 'gateway' as const, transport } };
 };
 
 const served = { title: 'Un article', description: null, siteName: 'Exemple', image: { data: 'AAAA', width: 1200, height: 630 } };
