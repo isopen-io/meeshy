@@ -1,7 +1,7 @@
 # Le Kernel garde messages, conversations, communautés et publications — conception (#26054)
 
 Date : 2026-12-23. Jalon 392, issues #26054 à #26060. Relevé sur `dev` local `7275a1dc381`, arbre partagé.
-Statut : **conception à relire par `auditeur-adversarial`**. Aucun code écrit, aucun test lancé.
+Statut : **révision 2, après un premier audit en échec ; à repasser à `auditeur-adversarial`**. Aucun code écrit, aucun test lancé.
 Convention : **[lu]** = constaté dans le code, avec fichier:ligne ; **[supposé]** = à vérifier par le lot qui s'en sert.
 
 ## Résumé
@@ -10,11 +10,11 @@ Convention : **[lu]** = constaté dans le code, avec fichier:ligne ; **[supposé
 
 **Revenir à la conversation.** Le message gardé porte un lien. Si la conversation est elle aussi dans le Kernel, on y reste. Sinon on passe dans les Chats et le Kernel se ferme aussitôt, ou après 1 ou 5 minutes si on l'a réglé ainsi.
 
-**Déplacer une conversation.** Elle disparaît des Chats, de la recherche, du partage, des widgets et de Siri, sur tous les appareils. Ses notifications disent seulement « Nouveau message ». On la lit dans le Kernel, avec le code.
+**Déplacer une conversation.** Elle disparaît des Chats, de la recherche, du partage, des widgets et de Siri, sur tous les appareils. Ses notifications disent seulement « Nouvelle notification », comme quand on a coupé les aperçus. On la lit dans le Kernel, avec le code.
 
 **Ce qui n'est pas protégé.** Déplacer *cache*, cela ne *chiffre* pas. Si la conversation n'était pas chiffrée de bout en bout, Meeshy peut toujours lire ses messages, et les autres participants gardent les leurs. Meeshy sait aussi quelles conversations ont été déplacées : c'est nécessaire pour les cacher partout. L'écran le dit.
 
-**Si le Kernel est détruit.** Les copies sont perdues pour toujours. Une conversation déplacée ne revient pas toute seule dans les Chats : elle reste cachée, et son propriétaire la reprend avec le mot de passe de son compte.
+**Si le Kernel est détruit.** Les copies sont perdues pour toujours. Une conversation déplacée ne revient pas toute seule dans les Chats : elle reste cachée. Son propriétaire la reprend avec le mot de passe de son compte, après trois jours d'attente annoncés sur tous ses appareils.
 
 **Par quoi commencer.** Garder un message (#26055) se livre seul, sans attendre le reste. Déplacer une conversation est le lot le plus risqué : il touche toutes les portes de lecture du serveur et passe par un audit avant fusion.
 
@@ -29,10 +29,13 @@ Convention : **[lu]** = constaté dans le code, avec fichier:ligne ; **[supposé
 | `isKernelCategory` sert à la fois à filtrer l'ouverture et à valider un élément | `KernelVaultService.ts:471`, `:768`, `:826` | Les deux usages doivent se séparer |
 | Le web n'a que la page de destruction | `apps/web/src/routes/kernel-destroy.tsx` ; #21489 ouvert | Rien à casser sur le web, rien à y livrer avant #21489 |
 | Une ligne indéchiffrable est écartée en silence | `KernelVaultModel+Items.swift:130-131` | À ne pas reproduire pour les messages |
+| Un dossier n'est plus lu au-delà de 2 000 lignes, sans le dire | `KernelVaultModel+Items.swift:70`, `:96` ; `KernelLibrary.kt:72`, `LISTING_CEILING` | Des pièces rangées comme des lignes pousseraient des messages hors de la liste : une seule ligne par message (D2) |
+| Déposer un `clientItemId` déjà connu rend l'élément existant, sans son enveloppe | `KernelVaultService.ts:775-776` ; `routes/me/kernel.ts:199` ; `KernelService.swift:370` | Un second appareil qui reprend un dépôt `PENDING` y enverrait des parts sous une autre clé (D5) |
+| `lastPasswordChange` n'est écrit ni par le changement depuis le profil ni par la réinitialisation d'un administrateur | `routes/users/profile-credentials.ts:167-170` ; `services/admin/user-management.service.ts:640-646` | Il ne peut pas servir de garde tel quel (D6) |
 | Sortir efface les clés puis révoque la session ; l'arrière-plan aussi | `KernelVaultModel.swift:370`, `:388`, `:409` | Un délai est une exception à écrire, pas un réglage existant |
 | Session serveur : 15 min glissantes | `KernelVaultService.ts:66`, `:604-613` | Borne haute de tout délai local |
 | `sweep()` n'est appelé par aucune tâche ; aucun quota | recherche dans `services/gateway/src` ; `KernelVaultService.ts:838` ; #21490 | Préalable à toute copie automatique |
-| La base arrondit la taille, mais les parts sont stockées telles quelles | `KernelVaultService.ts:782` contre `routes/me/kernel.ts` (`PUT …/parts/:n`) | La taille exacte est visible sur le stockage : un texte court doit être bourré **avant** scellement |
+| La base arrondit la taille, mais les parts sont stockées telles quelles | `KernelVaultService.ts:782` contre `routes/me/kernel.ts` (`PUT …/parts/:n`) | La taille exacte est visible sur le stockage, pour un texte **comme pour une photo** : tout se bourre **avant** scellement |
 | La sortie de contenu a une loi unique ; le flou n'en fait pas partie, l'appelant le compose | `packages/MeeshySDK/Sources/MeeshySDK/Models/ContentExitLaw.swift:28-29`, `:161`, `:203` | Portillon tout trouvé |
 | Aucun réglage « mon message ne s'enregistre pas » trouvé dans le schéma ni dans les types | recherche `allowSave`, `allowDownload`, `canSave`… | Le critère de #26055 « que son auteur interdit d'enregistrer » n'a **aucune donnée** derrière lui aujourd'hui |
 | Le verrou par PIN est local à l'appareil et laisse la ligne dans la liste | `apps/ios/Meeshy/Features/Main/Services/ConversationLockManager.swift:77`, `:118` | Ce n'est pas un déplacement ; ses points de passage iOS se réutilisent |
@@ -46,7 +49,7 @@ Convention : **[lu]** = constaté dans le code, avec fichier:ligne ; **[supposé
 
 **Choix.** `KERNEL_CATEGORIES` ne bouge pas. Une seconde liste, `KERNEL_FOLDERS = [...KERNEL_CATEGORIES, 'KEPT']`, valide les éléments. Messages, publications et références de communauté vivent tous dans `KEPT` ; leur nature est **dans le manifeste chiffré**. Une conversation déplacée n'est pas un élément : c'est un marqueur (D3).
 
-**Raison.** Le serveur apprend « n éléments gardés », pas « n messages et n communautés ». Un genre futur ne demandera ni migration ni changement de serveur.
+**Raison.** Le serveur apprend combien d'éléments sont gardés, quand, et un palier de taille ; pas s'il s'agit de messages, de publications ou de communautés. Un genre futur ne demandera ni migration ni changement de serveur.
 
 **Compatibilité.**
 
@@ -57,7 +60,7 @@ Convention : **[lu]** = constaté dans le code, avec fichier:ligne ; **[supposé
 | Coffre créé avant | Pas de clé `KEPT`. Le nouveau client la crée au premier message gardé, coffre ouvert, scellée sous MK. |
 | Deux appareils la créent ensemble | L'unicité `[vaultId, category]` tranche ; le perdant reçoit la clé du gagnant et l'ouvre avec MK. **Une clé existante ne s'écrase jamais** : ce serait perdre tout le dossier. |
 | Ancien client qui change le code | Il ne ré-enveloppe que MK (`KernelVaultService.ts:661-666`) : `KEPT` reste lisible. |
-| Genre inconnu d'un client | Ligne « Élément d'une version plus récente, mets Meeshy à jour ». Jamais écartée en silence. |
+| Genre inconnu d'un client | Ligne « Élément d'une version plus récente, mets Meeshy à jour ». Une ligne qui ne se déchiffre pas dit autre chose : « Élément illisible ». Aucune n'est écartée en silence. |
 
 **Ce qu'on perd.** Pas de code propre par genre, et pas de code propre pour `KEPT` en première version. Pas de compte par genre avant ouverture. Un ancien client ne dit pas que ces éléments existent.
 
@@ -65,17 +68,56 @@ Convention : **[lu]** = constaté dans le code, avec fichier:ligne ; **[supposé
 
 ### D2. La copie d'un message
 
-- **Moment figé.** La copie dit ce que l'appareil affichait à cet instant. Une modification ultérieure ne la change pas.
-- **Fabriquée sur l'appareil, dans tous les régimes.** Le serveur ne reçoit que du scellé. Pour une conversation E2EE, c'est le texte déjà déchiffré localement ; un message que l'appareil n'a pas pu déchiffrer ne se garde pas.
-- **Traductions.** L'original, sa langue, et toutes les traductions présentes sur l'appareil. L'affichage descend le Prisme comme ailleurs.
-- **Pièces.** Copiées en éléments `KEPT` de rôle `piece`, l'original et non un aperçu. Le message est validé **en dernier** : il n'apparaît jamais à moitié. Une pièce qui échoue arrête la garde et le dit.
-- **Réponse citée.** Copiée seulement si `quotedContentMayLeave` l'autorise (`ReplyReference+Follow.swift:116`) ; sinon « message cité non gardé ».
-- **Portillon.** `ContentExitLaw.exportable`, **et** non flouté (message et pièces), **et** non supprimé, **et** ni avis système, ni appel, ni position en direct. Refus ⇒ entrée absente.
-- **« Interdit d'enregistrer ».** Aucune donnée n'existe. Le portillon est une fonction unique : si un tel réglage naît, il s'y branche. #26055 ne doit pas annoncer cette garantie.
-- **Le serveur ne peut pas faire respecter ce portillon** : il ne voit pas ce qui est gardé. Un client modifié peut tout copier, comme une photo de l'écran.
-- **Ce n'est pas une preuve.** Rien ne prouve que l'auteur a écrit ce texte. L'écran dit « Copie gardée le … », jamais « certifié ».
+**Un message gardé = UN élément du Kernel.** Son manifeste scellé porte tout le corps : texte, traductions, auteur, portrait, description des pièces. Son contenu scellé porte les fichiers, bout à bout, puis du bourrage. Il n'y a ni élément « pièce », ni parent, ni lien entre lignes.
 
-**Ce qu'on perd.** Les réactions, les accusés et les pistes vocales traduites non affichées. Une photo déjà gardée dans Images est stockée deux fois. L'auteur qui supprime son message pour tous n'efface pas la copie : c'est la directive, et cela mérite un avis de `conformite-juridique`.
+| Ce que cela règle | Comment |
+|---|---|
+| Une taille qui trahit une photo connue | le total est bourré par paliers ; la taille de chaque pièce n'existe que dans le corps scellé |
+| La limite de 2 000 lignes | une ligne par message, et tout ce qu'il faut pour ouvrir les pièces est dans cette ligne |
+| Un message à moitié gardé | une seule validation : il est entier ou il n'est pas là |
+| Des pièces orphelines | il ne peut pas y en avoir ; aucun ménage automatique n'existe côté app |
+| Une pièce échangée par le serveur | tout est scellé sous la même clé, rang par rang ; le champ `sha256` de la première version n'a plus de rôle et disparaît |
+
+**Lecture.** La liste se charge page après page, au défilement, **sans plafond**. Elle ne garde en mémoire que l'auteur, la date et l'extrait ; le corps entier se relit par `GET /me/kernel/items/:id`. La recherche parcourt toutes les pages et dit où elle en est. Une pièce se lit en ne demandant que les parts qui la contiennent.
+
+**Instantané.** Au geste, l'app fige le corps : texte, traductions, auteur, citation, liste des pièces. Elle télécharge ensuite les pièces absentes. Rien d'arrivé après n'entre dans la copie. **Un nouvel essai renvoie exactement ce corps**, avec le même `clientItemId` et la même clé, tant que l'app vit. Après un arrêt de l'app, la garde est perdue et se refait ; elle le dit au retour, sans nommer le message.
+
+**Portillon, lu deux fois** : au geste, puis juste avant la validation finale. Refus si le message est supprimé, expiré, éphémère, à vue unique ou flouté (lui ou une de ses pièces), si l'accès à la conversation est perdu, s'il n'est pas encore envoyé, ou s'il n'a pas pu être déchiffré. Au second refus, l'app retire son dépôt `PENDING` et dit « Ce message n'est plus disponible ».
+- Cette relecture se fait **dans l'état local**, jamais par une requête sur le message : demander ce message juste avant de valider dirait au serveur lequel on garde. Résidu : une suppression que l'appareil n'a pas encore reçue.
+- Le serveur ne peut pas faire respecter ce portillon. Un client modifié peut tout copier, comme une photo de l'écran.
+- « Interdit d'enregistrer » : aucune donnée n'existe. Si un tel réglage naît, il se branche ici. #26055 ne doit pas annoncer cette garantie.
+
+**Ce qui est gardé, type par type.**
+
+| Message | Gardé | Pas gardé |
+|---|---|---|
+| Texte | original, langue, toutes les traductions présentes sur l'appareil | réactions, accusés, effets visuels |
+| Photo, vidéo, fichier | le fichier d'origine, `name`, titre, texte alternatif et légende avec leurs traductions | variantes réduites ; une vignette de 256 px au plus est dans le corps |
+| Vocal, message d'appel vocal | la piste d'origine, la transcription, ses traductions, **et** la piste traduite écoutée ce jour-là si elle est déjà sur l'appareil | les autres pistes traduites, le modèle de voix |
+| Sticker emoji | son emoji | |
+| Sticker d'un pack | sa référence et son texte alternatif | l'image : les droits d'un pack tiers ne couvrent pas une copie [supposé] ; retiré, il devient son texte |
+| Sticker personnel, gabarit | l'image que l'auteur a envoyée, sa référence, son texte | |
+| Sticker ou GIF **KLIPY** | référence du fournisseur, titre, dimensions. **Aucun fichier** : aucun réhébergement (`CLAUDE.md`, clés des services tiers) | l'image ; elle se recharge chez KLIPY au toucher, jamais toute seule |
+| Lieu fixe | coordonnées, nom, adresse | l'image de carte |
+| Position en direct, même terminée | **refusé** (`SharedPlace.live` non nul) | |
+| Sondage | question, options, comptes visibles ce jour-là, mon vote | qui a voté quoi ; les comptes, s'ils m'étaient cachés |
+| Message transféré | le contenu, la mention « Transféré », l'auteur d'origine s'il était affiché | la conversation d'origine |
+| Réponse à un message | la citation, si `quotedContentMayLeave` l'autorise (`ReplyReference+Follow.swift:116`) ; sinon « message cité non gardé » | le fichier cité |
+| Réponse à une story ou une humeur | mon texte ou le sien, l'auteur de la story, l'emoji de l'humeur | le contenu de la story, sa vignette |
+| Liens | l'adresse d'origine | l'adresse suivie `/l/<jeton>` : l'ouvrir compterait un clic et dirait ce qu'on relit. Un `m+<jeton>` dont la cible est inconnue reste tel quel, inactif. Aucun aperçu chargé tout seul |
+| Avis système, appel, arrivée, capture, annonce, publicité | **refusé** ; seuls les messages d'une personne ou d'un agent se gardent | |
+| Type inconnu de l'app | **refusé** : « Mets Meeshy à jour pour garder ce message » | |
+
+**Auteur.** Seul le nom affiché est obligatoire. `userId` et `username` manquent pour un invité ou un compte supprimé ; `isGuest` le dit. Le portrait est une miniature de 96 px dans le corps : une adresse distante cesserait de répondre, et la consulter dirait au serveur ce que l'on relit.
+
+**Rien n'est jamais effacé sur la seule parole du serveur.** Une ligne absente, une part manquante, une erreur 404 ou un déchiffrement raté s'affichent. Seul un geste de la personne supprime un message gardé.
+
+**Un code propre sur Images ne couvre pas une photo gardée dans un message.** Défaut choisi : elle s'ouvre avec le code du Kernel, comme le reste du message. Garder ce message est un autre geste, et le code d'un dossier protège ce qui est dans ce dossier. L'app le dit aux deux endroits : dans le réglage du code propre, **« Les photos gardées dans un message s'ouvrent avec le code du Kernel »** ; et au moment de garder, si Images, Vidéos, Documents ou Audio a son code.
+Écarté : demander le code d'Images pour garder un message qui porte une photo. C'est la seule fermeture réelle, mais elle impose deux codes pour un geste courant.
+
+**Ce n'est pas une preuve.** Rien ne prouve que l'auteur a écrit ce texte. L'écran dit « Copie gardée le … », jamais « certifié ».
+
+**Ce qu'on perd.** Une pièce ne se supprime pas seule. Une photo déjà gardée dans Images est stockée deux fois. L'auteur qui supprime son message pour tous n'efface pas la copie déjà validée : c'est la directive, et cela mérite un avis de `conformite-juridique`.
 
 ### D3. Conversation déplacée : un marqueur côté serveur
 
@@ -90,9 +132,12 @@ Convention : **[lu]** = constaté dans le code, avec fichier:ligne ; **[supposé
 
 **Où.** Un modèle séparé, `KernelConversation`. Ni une colonne de `Participant`, que d'autres membres peuvent se voir servir, ni une colonne des préférences, diffusées à tous les appareils (`conversationPreferencesSync.ts:55`). Aucun `include` existant ne peut le laisser sortir.
 
-**Règle d'accès.** Lire une conversation déplacée exige l'authentification du compte **et** une session Kernel valide de la même époque. Sans elle, la réponse est la même que pour une conversation inexistante (404). Un lecteur en erreur ferme : il ne sert pas la ligne.
+**Règle d'accès.** Lire **ou écrire** dans une conversation déplacée exige l'authentification du compte **et** une session Kernel valide de la même époque. Sans elle, chaque route répond **octet pour octet ce qu'elle répond à qui n'est pas membre** (par exemple le 403 de `messages-send.ts:350`), jamais une erreur propre au Kernel. Un marqueur illisible ferme.
 
-**Écrire sans session reste accepté** (réponse réduite à l'identifiant). Un ancien appareil peut avoir un message en attente ; le refuser le perdrait. Celui qui écrit doit déjà connaître l'identifiant.
+**Écrire sans session.** L'accepter aurait fait un détecteur : l'envoi passe, la lecture échoue, donc la conversation est cachée. Une seule exception : pendant 24 h après le déplacement, une session du compte ouverte **avant** lui peut encore vider sa file d'attente (réponse réduite à l'identifiant). Ensuite, l'ancien client reçoit un refus lisible, comme l'exige #9223. Pendant ces 24 h, cet appareil-là peut servir de détecteur.
+
+**Écrire à quelqu'un.** Aujourd'hui, `POST /conversations` rend le tête-à-tête existant, avec son contenu de ligne (`core-lifecycle.ts:273-293`, réponse `:342-347`). Fermer ce seul cas désignerait la personne. Règle uniforme : **si le compte a au moins une conversation déplacée et qu'aucun tête-à-tête visible n'existe avec cette personne, toute ouverture sans session répond la même chose, qu'il y en ait un caché ou non** : « Ouvre ton Kernel pour commencer cette conversation ». Le contrôle se fait avant toute recherche du tête-à-tête, pour que le délai de réponse ne parle pas non plus. Le bouton « Écrire » d'une fiche suit la même règle. Un second tête-à-tête n'est jamais créé.
+**Ce qu'on perd.** Qui a déplacé une conversation doit ouvrir son Kernel pour écrire à quelqu'un de nouveau. Et ce message dit qu'il existe *une* conversation déplacée, sans dire laquelle. Après une destruction, il faut recréer un Kernel pour écrire à quelqu'un de nouveau ; un tête-à-tête caché répond alors « en attente de reprise ». Résidu : qui tient le téléphone déverrouillé peut détruire le Kernel par dix codes faux, en créer un autre, et vérifier ainsi une personne à la fois.
 
 **Le geste.** `PUT` idempotent, coffre ouvert, en ligne seulement. L'app refuse tant qu'un message est en attente d'envoi. La confirmation dit : ce que Meeshy voit encore (D4), que la conversation disparaît du web et des versions anciennes, et ce que ferait la destruction du Kernel (D6).
 
@@ -106,6 +151,11 @@ Déplacer cache ; cela ne chiffre pas. Phrases proposées :
 - Conversation E2EE : **« Cachée de tes Chats. Seuls les participants peuvent lire ses messages. »**
 - Dans les deux cas : **« Les autres participants gardent leur copie. Meeshy sait que tu as déplacé cette conversation. »**
 - Médias (D5), non E2EE : **« Copie chiffrée dans ton Kernel. L'original reste dans la conversation. »**
+- Reprise : **« Si ton Kernel est détruit, le mot de passe de ton compte suffira pour reprendre cette conversation, après trois jours. Qui contrôle ton courriel ou ton numéro peut changer ce mot de passe. »**
+- Sauvegardes : **« Une sauvegarde de ton téléphone faite avant aujourd'hui peut encore contenir ces messages. »**
+- iPhone : **« Les anciens appels de cette conversation restent dans les Récents de l'iPhone. Efface-les dans l'app Téléphone. »**
+
+Les phrases s'affichent dans la confirmation du déplacement, celles qui s'appliquent seulement ; les autres vont dans l'aide du Kernel.
 
 Jamais « sécurisée », « protégée » ou « secrète » pour une conversation en clair. Aucune pastille de chiffrement empruntée au Kernel.
 
@@ -118,7 +168,16 @@ Deux étages, pour tenir « immédiatement » sans attendre #25158 :
 1. **Vue immédiate.** Dès le déplacement, les médias de la conversation se lisent dans les dossiers du Kernel, par sa session, sans copie. L'historique y est aussi. Rien n'est dans la galerie Meeshy ni la pellicule.
 2. **Copie scellée.** Tout média nouveau est copié dans sa catégorie. Avant #25158, au prochain passage dans le Kernel ouvert ; après, dès réception, sans code.
 
-**« Une seule fois ».** `clientItemId = HMAC-SHA256(dedupKey, attachmentId)`, avec `dedupKey = HKDF(MK, info "kernel-dedup")`. Un simple condensat laisserait le serveur relier l'élément au média. Un média copié n'est montré qu'une fois.
+**« Une seule fois ».** `clientItemId = HMAC-SHA256(dedupKey, attachmentId)`, avec `dedupKey = HKDF(MK, info "kernel-dedup")`. Un simple condensat laisserait le serveur relier l'élément au média.
+
+La clé d'un élément reste **aléatoire** ; deux appareils n'ont donc pas la même pour un même média. `KernelFeed.kt:32-36` interdit déjà de reprendre un identifiant sous une clé neuve, et le serveur rend l'élément existant (`KernelVaultService.ts:775`). Règle :
+1. `POST /me/kernel/items` rend en plus `wrappedDek` et `encryptedManifest` de l'élément en place (champs ajoutés).
+2. `COMMITTED` : rien à envoyer, la copie du premier appareil est lisible par tous.
+3. `PENDING` et l'enveloppe s'ouvre sur **ma** clé en mémoire : je reprends mon envoi.
+4. `PENDING` sous une autre clé : **je n'écris aucune part**. J'attends ; le balayage libère l'identifiant et je recommence alors. Il compte aujourd'hui 24 h depuis la **création** (`sweep()`) ; le lot 0 le fait compter depuis la dernière part reçue, pour ne pas couper un envoi lent. La vue immédiate sert le média entre-temps.
+5. Serveur qui ne rend pas `wrappedDek` : pas de copie automatique.
+
+Dériver la clé de l'élément du média aurait évité l'attente, mais deux appareils auraient pu mêler deux encodages du même média sous une même clé. Écarté.
 
 **Honnêteté.** Dans une conversation non E2EE, le serveur garde l'original en clair, et le moment et la taille du dépôt lui permettent de deviner le lien.
 
@@ -137,19 +196,29 @@ Deux étages, pour tenir « immédiatement » sans attendre #25158 :
 **Défaut : la conversation reste cachée, en attente.** La faire réapparaître donnerait à qui tape dix mauvais codes exactement ce qu'il cherche. La supprimer le laisserait détruire des échanges.
 
 - Le marqueur porte l'époque du coffre. Après destruction, aucune session ne correspond : plus rien ne s'ouvre, les notifications restent neutres.
-- **Reprise** : « 2 conversations étaient dans ton ancien Kernel. » Avec le **mot de passe du compte** : les mettre dans le nouveau Kernel, ou les rendre aux Chats. Le nombre seul s'affiche avant.
-- **Destruction volontaire** : trois choix, avec « laisser cachées » par défaut, « remettre dans les Chats » (coffre ouvert), « supprimer pour moi ».
-- **Courriel E5** : « 2 conversations restent cachées ; reprends-les avec le mot de passe de ton compte. » Aucun nom.
+- **Destruction volontaire, coffre ouvert** : trois choix, sans attente, avec « laisser cachées » par défaut, « remettre dans les Chats », « supprimer pour moi ».
 - **Le lien de courriel** suit le défaut. **Supprimer le compte** efface aussi les marqueurs (`eraseKernelOf.ts`).
+- **Courriel E5** : « Des conversations restent cachées. Reprends-les avec le mot de passe de ton compte. » Ni nom, ni nombre.
 - **E2EE** : le serveur rend les enveloppes, pas ce que l'appareil avait déchiffré. Cet historique peut être **perdu**. La confirmation du déplacement le dit avant.
 
-**Ce qu'on perd.** Après destruction, la protection tombe du code du Kernel au mot de passe du compte. Un compte sans mot de passe a besoin d'une autre ré-authentification, à définir : `/kernel/destroy` ne connaît que le mot de passe.
+**Reprise après destruction.** Le mot de passe seul contournerait le code : il se réinitialise par courriel ou par téléphone. La reprise est donc lente et bruyante.
+
+1. Demande : mot de passe du compte, depuis une session ouverte depuis 72 h au moins (même seuil que `services/auth/device-seniority-gate.ts`).
+2. **Refusée pendant 7 jours** après une réinitialisation ou un changement de mot de passe, de courriel ou de numéro, d'où qu'il vienne. La réponse donne la date.
+3. **Attente de 3 jours.** Une alerte part aussitôt, puis la veille, sur tous les appareils, par courriel et au numéro vérifié. **Annuler ne demande rien** : un toucher depuis n'importe quel appareil connecté, ou le lien du courriel.
+4. Un changement de mot de passe ou de contact pendant l'attente annule la demande.
+5. À l'échéance, le mot de passe est redemandé ; le nombre de conversations n'apparaît qu'alors. Au choix : les mettre dans le nouveau Kernel ou les rendre aux Chats. Même attente dans les deux cas : un intrus peut aussi créer un nouveau Kernel.
+
+Préalable du lot 4d : une seule fonction écrit la date du dernier changement de mot de passe **et** de contact, car deux chemins l'oublient aujourd'hui (§ 1), et le schéma n'a que des dates de **vérification** (`emailVerifiedAt`, `phoneVerifiedAt`, `schema.prisma:287`, `:293`), pas de changement.
+
+**Ce qu'on perd.** Après destruction, la protection tombe du code au compte. Qui tient durablement le courriel et le numéro, et empêche la personne de voir l'alerte, finit par passer : dix jours au moins, pas jamais. L'alternative serait de ne jamais rien rendre. Un compte sans mot de passe doit d'abord en poser un, ce qui relance les 7 jours.
 
 ### D7. Durée de l'accès quand on sort
 
 - **Valeurs** : Immédiatement (défaut), 1 minute, 5 minutes. Rien au-delà ; toute valeur inconnue vaut « immédiatement ».
 - **Portée** : toute sortie vers le reste de Meeshy, app au premier plan. Le délai court une fois et ne se prolonge pas en restant dehors. Horloge monotone : changer l'heure n'allonge rien.
-- **Pendant le délai** : MK est effacée (précédent `narrowKeys`, `KernelVaultModel.swift:455`), restent les clés de dossier, en mémoire. Jamais dans le trousseau ni sur le disque. Une capsule « Kernel encore ouvert · Fermer » reste visible. Changer un réglage redemande le code.
+- **Pendant le délai** : MK est effacée (précédent `narrowKeys`, `KernelVaultModel.swift:455`), restent les clés des dossiers qui héritent du code du Kernel, en mémoire. Jamais dans le trousseau ni sur le disque. Une capsule « Kernel encore ouvert · Fermer » reste visible. Changer un réglage redemande le code.
+- **Un dossier à code propre garde sa règle, plus courte.** Sa minute (`KernelPanelLock.swift:9`, `:155-159`) court depuis qu'on l'a quitté et continue hors du Kernel. Il se ferme au **premier** des deux termes : sa minute ou le délai de sortie. Sortir du Kernel vaut quitter le dossier ouvert. Un délai de 5 minutes ne le garde donc jamais 5 minutes, et « Immédiatement » le ferme aussitôt.
 - **Ferme toujours aussitôt** : arrière-plan, écran verrouillé, `kernel:state`, déconnexion, changement de compte, arrêt de l'app.
 - **Réglage** : par appareil, dans le trousseau, modifiable coffre ouvert après saisie du code. Pas synchronisé : un serveur ne doit pas pouvoir l'allonger.
 
@@ -159,10 +228,10 @@ Deux étages, pour tenir « immédiatement » sans attendre #25158 :
 
 - **Hors ligne.** Le Kernel ne s'ouvre pas (conception § 5.4). Garder ou déplacer est refusé avec une phrase claire, jamais mis en file en clair. Après #25158, la file ne contient que du scellé.
 - **Plusieurs appareils.** Un appareil **verrouillé ne reçoit pas** la liste de ce qui est caché : il reçoit des retraits, par les pierres tombales existantes. Un événement neuf porte la suite ; ne pas ajouter de raison à `kernel:state`, que tout ancien client traite en verrouillant (`KernelPanelLock.swift:122`).
-- **Plantage pendant une garde.** Les identifiants clients rendent la reprise idempotente **tant que l'app vit** ; la DEK n'est qu'en mémoire. Après un arrêt, les dépôts `PENDING` sont balayés (24 h, si `sweep()` tourne) et une pièce sans parent, vue après lecture **complète** du dossier et vieille de 24 h, est effacée par l'app.
+- **Plantage pendant une garde.** Tant que l'app vit, la reprise est idempotente (D2). Après un arrêt, le dépôt `PENDING` est balayé par le serveur en 24 h (si `sweep()` tourne, #21490). Aucun ménage côté app.
 - **Plantage pendant un déplacement.** Un journal local « purge due » s'écrit avant la requête. Au démarrage, on relit l'état et on finit la purge.
 - **Groupe.** Le marqueur ne concerne que celui qui déplace. Mentions, arrivées et changements de rôle deviennent neutres. Exclu puis réinvité : elle reste cachée.
-- **Tête-à-tête.** Écrire à la même personne retrouve la conversation existante (`core-lifecycle.ts:273-293`). Ne jamais en créer une seconde. L'app demande d'ouvrir le Kernel ; un observateur peut en déduire pourquoi. Résidu assumé.
+- **Tête-à-tête.** Voir D3 : une réponse uniforme, jamais un second tête-à-tête.
 - **Accusé « distribué ».** Un appareil qui ne reçoit plus rien n'accuse plus : les autres verraient une différence. Le serveur le pose lui-même là où il l'aurait posé avant le déplacement.
 - **Quota.** #21490 passe avant D5. Quota plein : la vue immédiate continue, la copie s'arrête et le dit. Garder un message est refusé **avant** l'envoi.
 
@@ -191,39 +260,64 @@ Spécifications suivies : OPAQUE RFC 9807 (ouverture, inchangée) ; HKDF RFC 586
 
 **Clé du dossier.** `CK_KEPT`, 256 bits, tirée sur l'appareil, scellée sous MK avec l'AAD existante `ck:KEPT:v1` (`KernelCrypto.swift:77`).
 
-**Manifeste** (`KernelManifest`, champs ajoutés facultatifs) :
+**Élément gardé.** Un manifeste et un contenu, sous une seule DEK aléatoire, avec les AAD existantes `manifest:v1`, `seg:<rang>:<dernier>:v1` et `dek:<clientItemId>:v1`.
+
+**Manifeste** (`KernelManifest`, deux champs ajoutés, facultatifs) :
 
 ```
-mimeType : "application/vnd.meeshy.kept+json"        (pièce : son vrai type)
-kept     : { v: 1, kind: "message"|"post"|"community", role: "root"|"piece",
-             parent?: clientItemId, authorName?, excerpt? (280 caractères), sentAt? }
-pad      : bourrage, pour que le manifeste scellé tombe sur un multiple de 1 Kio
+name      : "kept"                 constante ; le champ est obligatoire dans les types livrés, le vrai texte est dans le corps
+mimeType  : "application/vnd.meeshy.kept"
+plainSize : taille du contenu BOURRÉ, en octets
+addedAt   : obligatoire, secondes depuis 2001-01-01 (Foundation), comme aujourd'hui
+kept      : { v: 1, kind: "message" | "post" | "community", body: { ... } }
+pad       : espaces, pour que le JSON tombe sur 4, 8, 16 … 1 024 Kio
 ```
 
-**Corps d'un message**, contenu de l'élément `root`, JSON UTF-8 bourré d'espaces jusqu'à une puissance de deux, 4 Kio au moins, **avant** scellement :
+**Corps d'un message** (`kept.body`) ; `?` = absent plutôt que nul :
 
 ```
-{ v: 1, kind: "message", keptAt,
-  text: { content, language, translations: [{ language, text }] },
-  author: { userId, username, displayName, avatarPiece? },
-  sentAt, editedAt?,
-  pieces: [{ clientItemId, sha256, mimeType, name, size, width?, height?, durationMs?,
-             caption?: { text, language, translations },
-             transcript?: { text, language, translations } }],
-  quote?: { author, sentAt, text } | { withheld: true },
-  sticker?, location?,
-  ref: { conversationId, messageId, conversationTitle, conversationType, wasE2EE } }
+{ keptAt, sentAt, editedAt?, messageType,
+  text?:   { content, language, translations: [{ language, text }] },
+  author:  { displayName, userId?, username?, isGuest?, avatar? },
+  pieces:  [{ role: "original" | "translatedAudio", offset, size,
+              mimeType, name?, language?, width?, height?, durationMs?, preview?,
+              title?, alt?: T, caption?: T, transcript?: T }],
+  sticker?:  { ref?, emoji?, alt? },
+  place?:    { latitude, longitude, name?, address?, category? },
+  poll?:     { question, options: [{ text, votes?, mine }], closedAt? },
+  quote?:    { kind: "message", author?, sentAt?, text?, withheld? }
+           | { kind: "story" | "mood", author?, emoji? },
+  forward?:  { author? },
+  ref:       { conversationId, messageId, conversationTitle?, conversationType?, wasE2EE } }
+
+T = { text, language?, translations?: [{ language, text }] }
 ```
 
-- Dates en ISO 8601 UTC, en millisecondes. Ne pas reprendre `addedAt`, compté depuis 2001 par Foundation.
-- `sha256` relie le message à ses pièces : une pièce échangée par un serveur malveillant est refusée. L'AAD de la DEK lie déjà chaque clé à son `clientItemId`.
-- L'avatar est copié en pièce : une adresse distante cesserait de répondre, et la consulter dirait au serveur ce que l'on relit.
-- `v` ou `kind` inconnu ⇒ « mets à jour », contenu conservé. Champ inconnu ⇒ ignoré.
-- `post` : `text`, `author`, `sentAt`, `pieces`, `scene?` (la mienne seulement), `ref: { postId, type }`. `community` : `name`, `description`, `avatarPiece?`, `ref: { communityId }`.
+**Contenu** : octets des pièces dans l'ordre de `pieces`, chacune de `offset` à `offset + size` (**taille réelle**), puis des zéros jusqu'au palier.
 
-Schéma Zod dans `packages/shared/types/kernel-kept.ts`, vecteurs dans `packages/shared/fixtures/kernel-kept.vectors.json`, rejoués par Swift et Kotlin.
+- **Paliers.** 4 Kio sans pièce. Avec pièces : le plus petit nombre de la forme 2^n × (4, 5, 6 ou 7) / 4, à partir de 64 Kio, qui contient tout. Surcoût maximal 25 %. Le plafond actuel, 3,5 Gio, est lui-même un palier. `plainSize`, `partCount` et `cipherSize` se calculent tous sur la taille bourrée.
+- **`keptAt`, `sentAt`, `editedAt`** : ISO 8601 UTC, en millisecondes. `addedAt` garde sa forme, parce que les types livrés sur iOS et Android l'exigent (`KernelCrypto.swift:237`, `KernelManifest.kt:43`).
+- **`name`** : le nom d'origine du fichier (`originalName`), sans chemin, 255 caractères au plus ; sert à l'affichage et au partage, jamais à composer un chemin sur le disque.
+- **`avatar`, `preview`** : JPEG en base64, 96 et 256 px au plus. Quatre `preview` au plus ; au-delà, la pièce se dessine à l'ouverture.
+- **Borne** : 1 Mio de JSON. Au-delà, la garde est refusée avant tout envoi. Avec 4 000 caractères par message, seule une très longue transcription peut l'atteindre.
+- `post` : mêmes `text`, `author`, `sentAt`, `pieces`, plus `scene?` (la mienne seulement) et `ref: { postId, type }`. `community` : `name`, `description?`, `avatar?`, `ref: { communityId }`.
 
-**Modèle ajouté** :
+**Lire une version qu'on ne connaît pas.** `v`, `kind`, `role`, `messageType`, `quote.kind` et `sticker.ref.kind` se décodent en **valeurs brutes**, jamais en énumération stricte. L'app lit d'abord `{ v, kind }`, puis le corps.
+
+| Constat | Ce que l'app dit |
+|---|---|
+| Déchiffrement refusé (clé, manifeste ou part) | « Élément illisible » |
+| Déchiffré, `v` plus grand ou `kind` inconnu | « Élément d'une version plus récente, mets Meeshy à jour » |
+| Déchiffré, `v` connu, corps mal formé | « Élément illisible », et une trace sans contenu |
+| `role` inconnu | la pièce s'affiche comme un fichier |
+| `messageType` inconnu | le texte et les pièces s'affichent |
+| Champ inconnu | ignoré ; rien n'est perdu, un élément gardé n'est jamais réécrit |
+
+`v` ne monte que si un ancien lecteur se tromperait ; un champ ajouté ne le change pas.
+
+Schéma Zod dans `packages/shared/types/kernel-kept.ts`, vecteurs dans `packages/shared/fixtures/kernel-kept.vectors.json`, rejoués par Swift et Kotlin : un corps par ligne du tableau D2, plus **un `kind` inconnu, un `v: 2`, un champ inconnu, un `role` inconnu, un invité sans `userId`, une part altérée**, et chaque palier à sa borne, un octet avant et un octet après.
+
+**Modèles ajoutés** :
 
 ```prisma
 model KernelConversation {
@@ -236,7 +330,17 @@ model KernelConversation {
   @@index([userId, movedAt])
   @@index([conversationId])
 }
+
+model KernelReclaim {
+  id          String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId      String    @unique @db.ObjectId
+  requestedAt DateTime  @default(now())
+  availableAt DateTime
+  cancelTokenHash String
+}
 ```
+
+Annuler ou finir efface la ligne `KernelReclaim`.
 
 Pour les pierres tombales, `movedAt` suffit. La sortie du Kernel efface la ligne et la conversation redevient neuve pour le delta. Les index se posent par une migration nommée, jamais par `db push`.
 
@@ -246,22 +350,31 @@ Toutes les routes exigent le compte ; **S** = session Kernel en plus. Erreurs au
 
 | Route | Effet |
 |---|---|
-| `GET /me/kernel` | inchangé, plus `folders: [{ folder: "KEPT", ready, itemCount }]` et `heldConversations: n` si le coffre a été détruit. `itemCount` compte aussi les pièces : l'app ne l'affiche pas |
+| `GET /me/kernel` | inchangé, plus `folders: [{ folder: "KEPT", ready, itemCount }]` et `heldConversations: n` si le coffre a été détruit. `itemCount` : une ligne par élément gardé |
 | `POST /me/kernel/setup/finish` | accepte `folders?` ; les quatre catégories restent seules obligatoires |
 | `POST /me/kernel/unlock/finish` | plus `folders: [{ folder, wrappedKey }]` ; `categories` inchangé |
 | `POST /me/kernel/folders` **S** | `{ folder, wrappedKey }`, crée si absent, rend **toujours** la clé en place |
-| `POST` et `GET /me/kernel/items` **S** | acceptent `category: "KEPT"` ; manifeste borné à 256 Kio ; `413 KERNEL_QUOTA_EXCEEDED` avec #21490 |
+| `POST` et `GET /me/kernel/items` **S** | acceptent `category: "KEPT"` ; manifeste borné à 1 Mio de JSON scellé ; `413 KERNEL_QUOTA_EXCEEDED` avec #21490. `POST` rend en plus `wrappedDek` et `encryptedManifest`. Une page s'arrête aussi à 2 Mio de manifestes, une ligne au moins |
+| `GET /me/kernel/items/:id` **S** | une ligne, même forme que la liste |
 | `PUT /me/kernel/conversations/:id` **S** | déplace ; idempotent ; exige d'en être membre ; `409 KERNEL_E2EE_NOT_YET` avant le lot 5 |
 | `DELETE /me/kernel/conversations/:id` **S** | rend aux Chats |
 | `GET /me/kernel/conversations` **S** | la liste, même forme que `GET /conversations` |
-| `POST /me/kernel/conversations/reclaim` | mot de passe du compte ; `{ to: "kernel"\|"chats" }` ; `kernel` exige **S** ; mêmes limites d'essais que la connexion |
-| lectures existantes d'une conversation | avec `X-Kernel-Session` valide : servies ; sinon 404 comme une conversation absente |
+| `POST /me/kernel/conversations/reclaim` | ouvre la demande : mot de passe, conditions de D6 ; `{ availableAt }` ou `403` avec la date ; mêmes limites d'essais que la connexion |
+| `DELETE /me/kernel/conversations/reclaim` | annule ; compte connecté, ou jeton du courriel ; aucun mot de passe |
+| `POST /me/kernel/conversations/reclaim/finish` | à l'échéance : mot de passe ; `{ to: "kernel"\|"chats" }` ; `kernel` exige **S** |
+| lectures et écritures existantes d'une conversation | avec `X-Kernel-Session` valide : servies ; sinon, la réponse que cette route donne à un non-membre |
+| `POST /conversations`, tête-à-tête | réponse uniforme `409 KERNEL_OPEN_REQUIRED` (D3), même corps qu'un tête-à-tête caché existe ou non |
 
 **Socket.** Au déplacement, toutes les sockets du compte quittent la salle. `kernel:watch` (client, avec la session) les y remet, jusqu'au verrouillage ou à l'expiration. `kernel:conversations-changed` (serveur → `user:<moi>`) ne porte aucun identifiant.
 
-**Push.** Type `kernel_activity`, titre « Meeshy », corps « Nouveau message », un seul identifiant de regroupement par compte. Ni identifiant de conversation, ni auteur, ni média, ni action rapide. Un ancien client l'affiche tel quel.
+**Push.** Aucun type ni texte propre au Kernel : `kernel_activity` et une phrase à part auraient désigné ces notifications chez Apple, chez Google et sur l'écran verrouillé. On envoie la forme **déjà existante** d'un message sans aperçu : type `new_message`, titre « Meeshy », corps `push.private`, soit « Nouvelle notification » (`NotificationService.ts:1092`, `:1113` ; `notification-string-templates.ts:112`). Même type et même texte pour une réponse, une mention ou une réaction. On retire tout le reste : identifiants, auteur, type de message, régime, lien, média, catégorie d'actions.
+**Résidus.** L'absence d'identifiant de conversation se voit chez Apple et Google. Sur un téléphone qui affiche les aperçus, une notification sans nom se remarque ; seul le réglage « sans aperçu » pour tout Meeshy l'efface, et l'aide le dit. Le comportement des clients livrés devant un `new_message` sans conversation est [supposé] : témoin exigé.
 
-**Une fonction, un cliquet.** `kernelHiddenConversationIds(userId)` est le seul lecteur du marqueur. Un test inventorie toute lecture de `Participant` ou de `Conversation` faite pour un lecteur, et chacune déclare « filtre » ou « exemptée, parce que ». Une lecture nouvelle non déclarée est rouge.
+**`notification:new`.** L'événement socket porte la notification entière, titre et sous-titre compris, même quand les aperçus sont coupés (`NotificationService.ts:1040-1061`). Pour une conversation déplacée, il ne part pas, et aucune ligne `Notification` n'est écrite ; `kernel:conversations-changed` suffit.
+
+**Une fonction, un cliquet, de chaque côté.** `kernelHiddenConversationIds(userId)` est le seul lecteur du marqueur. Un test inventorie toute lecture de `Participant` ou de `Conversation` faite pour un lecteur, et chacune déclare « filtre » ou « exemptée, parce que ». Une lecture nouvelle non déclarée est rouge.
+
+**Côté apps.** Le serveur peut se tromper, et un cache peut dater. Sur iOS et Android, une seule porte (`visibleConversations`) sert les conversations à tout écran, extension, widget ou intention. Une garde de source inventorie les lecteurs directs des magasins de conversations, de messages et de notifications ; un lecteur neuf non déclaré est rouge. L'app écarte aussi toute charge dont la conversation n'est pas dans son magasin visible, au lieu de la recréer. Elle ne garde aucune liste des conversations cachées : l'absence suffit.
 
 ## 5. Surfaces à fermer
 
@@ -269,8 +382,9 @@ Toutes les routes exigent le compte ; **S** = session Kernel en plus. Erreurs au
 |---|---|---|
 | Liste, filtres, archives, catégories, épinglées, demandes | clause de périmètre | `list-viewer-scope.ts:42`, `core-list.ts:216-218` |
 | Delta de liste et `/sync` | retrait par pierre tombale | `delta-tombstones.ts`, `routes/sync/conversations.ts:205`, `sync/membership.ts:57` |
-| Détail, messages, fils, sondages, épinglés, accusés, statistiques | 404 sans session | `routes/conversations/utils/access-control.ts` |
+| Détail, messages, fils, sondages, épinglés, accusés, statistiques, **envoi** | réponse du non-membre sans session (D3) | `routes/conversations/utils/access-control.ts` |
 | Recherche de conversations, de messages, de pièces | exclusion | `routes/conversations/search.ts:151`, `routes/search/global-search.ts:86`, `routes/attachments/search.ts:252` |
+| Ouvrir un tête-à-tête | réponse uniforme (D3) | `core-lifecycle.ts:273-293`, `:342-347` |
 | Partage, transfert, suggestions, mentions | exclusion serveur, puis magasins locaux | `ShareConversationStore.swift:23-29`, `utils/conversation-partners.ts:18`, `routes/mentions.ts:304` |
 | Fiche d'une personne : médias partagés, « Écrire » | exclusion ; ouverture du Kernel | `services/relations/sharedMedia.ts:232` |
 | Messages étoilés | exclusion ; les copies locales **en clair** sont purgées | `routes/me/starred-messages.ts`, `StarredMessagesStore.swift:12-43` |
@@ -278,7 +392,13 @@ Toutes les routes exigent le compte ; **S** = session Kernel en plus. Erreurs au
 | Siri, suggestions du système | ne plus donner l'intention ; supprimer les dons passés de la conversation | `NotificationService.swift:684-701`, `MeeshyAppIntents.swift` |
 | Spotlight | aucune indexation trouvée ; un test le garde | recherche `CSSearchableIndex` |
 | Badge, non-lus | exclue du compte ; signal dans le Kernel ouvert | `conversationUnreadBadge.ts:76-103` |
-| Notifications : message, réponse, mention, réaction, membre, édition, appel manqué | `kernel_activity` ; la mention ne perce pas ; marqueur illisible ⇒ neutre | `mutedRecipients.ts:41` (la règle de la sourdine ne convient pas), `NotificationService.ts` |
+| Notifications : message, réponse, mention, réaction, membre, édition, appel manqué | forme « sans aperçu » du § 4 ; la mention ne perce pas ; marqueur illisible ⇒ neutre | `mutedRecipients.ts:41` (la règle de la sourdine ne convient pas), `NotificationService.ts` |
+| Socket `notification:new`, et compteurs qui la suivent | non émis | `NotificationService.ts:1060`, `:3325` |
+| Filtre de concentration iOS | la notification neutre ne dit pas « direct » ou « groupe » : elle passe si les deux sont permis, sinon elle se tait. Deviner le type le révélerait | `MeeshyFocusFilter.swift:20-54`, `UserNotificationPreferences+Filter.swift:38-44` |
+| Rappeler après un appel manqué : bouton, demande de rappel, suggestions | absents ; l'appel manqué prend la forme neutre | `callBackPushFields.ts`, `CallBackRequest.swift`, `CallBackDialer.swift`, `MeeshyAppIntents.swift` |
+| Statistiques du compte | un total **comparable à la liste visible** trahirait l'écart : le nombre de conversations exclut les cachées ; le nombre de messages envoyés, qui ne nomme rien, ne change pas | `routes/user-stats.ts:118-158` |
+| Jeu : points, duos, défis de groupe, atlas, rappels de flamme | les points restent acquis ; rien ne nomme ni ne propose la conversation ou son groupe | `services/game/GroupChallengeService.ts`, `AtlasService.ts`, `DuoService.ts`, `StreakReminderPlan.swift` |
+| Mes liens de partage et leurs statistiques | absents de mes listes sans session ; **ils restent actifs** pour les autres, et la confirmation du déplacement propose de les fermer | `routes/links/user.ts:78`, `:637`, `routes/links/stats.ts`, `routes/users/profile-link-stats.ts` |
 | Bannières déjà livrées et centre de notifications | retrait au déplacement ; lignes `Notification` exclues | `ConversationLockManager.swift:69-71`, `visibleNotificationsWhere.ts` |
 | Courriels, résumés | exclusion | à inventorier par le cliquet |
 | Appel entrant | il **sonne**, « Appel Meeshy », sans nom ; décrocher ne demande pas le code, ouvrir le fil si | `CallIncomingRing.swift:344`, `:682`, `VoIPPushManager.swift:420` |
@@ -288,7 +408,7 @@ Toutes les routes exigent le compte ; **S** = session Kernel en plus. Erreurs au
 | Base locale, caches, enregistrement automatique | purge, puis mémoire seule | D5 |
 | Web | disparaît ; la confirmation le dit ; lecture avec #21489 | |
 | Android | mêmes retraits ; widgets, raccourcis dynamiques, cible de partage | `apps/android/app/.../widget/`, `.../shortcuts/` |
-| Anciens clients | retrait par pierres tombales, 404, push neutre ; mais ils ne purgent peut-être pas tout leur disque [supposé] | |
+| Anciens clients | retrait par pierres tombales, réponse du non-membre, push neutre ; mais ils ne purgent peut-être pas tout leur disque [supposé] | |
 | Administration | voit la conversation comme avant ; aucune route ne rend le marqueur ; l'accès direct à la base le montre | `routes/admin/users.ts:768` |
 | Export des données | sans session : « n conversations dans ton Kernel, ouvre-le pour les exporter » ; avec : tout | `routes/me/export.ts:722` |
 | Lien profond, ancien partage | demande le Kernel, sans titre | `Router.swift:679-704` |
@@ -299,11 +419,11 @@ Deux précédents iOS sont à étendre, pas à doubler : `ConversationLockGating
 
 | Attaquant | Couvert | Pas couvert |
 |---|---|---|
-| **Serveur compromis** | copies de messages, de publications et de médias ; code ; genre et nombre exact de ce qui est gardé | messages d'une conversation non E2EE ; marqueur ; instants, tailles des médias, rythme ; refus de servir, effacement, retour à un ancien état du coffre |
-| **Serveur malveillant qui remplace une clé** | clés de dossier (scellées sous MK) ; pièce échangée (`sha256`) | clé de dépôt de #25158 tant qu'elle n'est pas épinglée |
+| **Serveur compromis** | copies de messages, de publications et de médias ; code ; genre de ce qui est gardé ; taille exacte | messages d'une conversation non E2EE ; marqueur ; **nombre** d'éléments gardés, instants, palier de taille, présence de pièces. Dans une conversation non E2EE, un palier, un instant et le téléchargement de la pièce juste avant permettent de **deviner** quel message a été gardé : le bourrage gêne, il ne l'empêche pas. Refus de servir, effacement, retour à un ancien état du coffre |
+| **Serveur malveillant qui remplace une clé** | clés de dossier (scellées sous MK) ; pièce échangée ou déplacée (même DEK, rang de chaque segment) | clé de dépôt de #25158 tant qu'elle n'est pas épinglée |
 | **Téléphone volé, verrouillé** | clés effacées ; aucune liste des conversations cachées ; notification neutre | sauvegardes et blocs disque antérieurs au déplacement |
-| **Téléphone pris déverrouillé** | Kernel fermé par défaut ; dix essais ne révèlent rien ; reprise au mot de passe du compte | la fenêtre de 1 ou 5 min si elle est réglée ; déduction depuis la fiche d'une personne |
-| **Mot de passe du compte volé** | le Kernel reste fermé | il peut le détruire puis reprendre les conversations déplacées |
+| **Téléphone pris déverrouillé** | Kernel fermé par défaut ; dix essais ne révèlent rien ; reprise lente et annoncée ; aucune réponse ne dit *quelle* conversation est cachée | la fenêtre de 1 ou 5 min si elle est réglée ; qu'il existe au moins une conversation déplacée ; une photo gardée dans un message, sous le seul code du Kernel même si Images a le sien |
+| **Mot de passe du compte volé** | le Kernel reste fermé ; il peut le détruire, mais la reprise attend 3 jours (10 après une réinitialisation), s'annonce partout et s'annule d'un toucher | s'il tient aussi le courriel et le numéro et que personne ne voit l'alerte, il reprend les conversations déplacées. Jamais les copies |
 | **Attaquant réseau** | contenus scellés, en plus de TLS | volume et moment |
 | **Autre participant** | n'apprend rien du déplacement | garde sa copie, peut tout transmettre |
 | **Client modifié** | | contourne le portillon des contenus éphémères, comme une photo de l'écran |
@@ -318,13 +438,13 @@ Chaque lot part en TDD et se livre derrière la présence de son champ ou de sa 
 
 | # | Lot, issue | Fichiers principaux | Témoins | Dépend de |
 |---|---|---|---|---|
-| **1** | **Garder un message**, #26055. 1a serveur, 1b iOS, 1c Android ; le web suit #21489. Audit | 1a : `KernelVaultService.ts`, `routes/me/kernel.ts`, `types/kernel-kept.ts`, vecteurs. 1b : `KernelCrypto.swift` (manifeste), `KernelService.swift`, `KernelVaultModel+Items.swift`, neufs `KernelKeptMessage.swift`, `KernelKeptViews.swift`, `MessageMenuContext+Make.swift`. 1c : `core/kernel/.../KernelWire.kt`, `KernelManifest.kt`, `vault/` | décodage par les types **livrés** de la réponse du nouveau serveur ; coffre ancien ; course à la clé ; table du portillon ; message validé en dernier ; copie lisible, source supprimée ; aucun octet clair dans la base, Redis, les journaux ni le stockage ; un message gardé sur iOS se lit sur Android et l'inverse | rien |
-| **2** | **Lien et durée d'accès**, #26056 | `KernelVaultModel.swift`, `KernelPanelLock.swift`, `KernelSettingsView.swift`, `Router.swift` ; miroir Android | horloge avancée ; arrière-plan pendant le délai ; MK absente pendant le délai ; valeur inconnue ; source disparue ; saut au message | 1 ; la branche « rester dans le Kernel » s'active au lot 4 |
+| **1** | **Garder un message**, #26055. 1a serveur, 1b iOS, 1c Android ; le web suit #21489. Audit | 1a : `KernelVaultService.ts`, `routes/me/kernel.ts`, `types/kernel-kept.ts`, vecteurs. 1b : `KernelCrypto.swift` (manifeste), `KernelService.swift`, `KernelVaultModel+Items.swift`, neufs `KernelKeptMessage.swift`, `KernelKeptViews.swift`, `KernelPlainSource.swift` (source composite, comme `KernelCrypto.kt:184`), `MessageMenuContext+Make.swift`. 1c : `core/kernel/.../KernelWire.kt`, `KernelManifest.kt`, `vault/` | décodage par les types **livrés** de la réponse du nouveau serveur ; coffre ancien ; course à la clé ; table D2 type par type ; KLIPY : aucun fichier dans le contenu ; vecteurs du § 3, genre et champ inconnus compris ; tailles stockées toutes sur un palier ; message supprimé, expiré ou flouté pendant l'envoi : rien de validé ; nouvel essai : mêmes octets en clair ; plus de 2 000 messages tous atteints ; part absente ou 404 : rien d'effacé ; copie lisible, source supprimée ; aucun octet clair dans la base, Redis, les journaux ni le stockage ; un message gardé sur iOS se lit sur Android et l'inverse | rien |
+| **2** | **Lien et durée d'accès**, #26056 | `KernelVaultModel.swift`, `KernelPanelLock.swift`, `KernelSettingsView.swift`, `Router.swift` ; miroir Android | horloge avancée ; arrière-plan pendant le délai ; dossier à code propre fermé à sa minute sous un délai de 5 ; MK absente pendant le délai ; valeur inconnue ; source disparue ; saut au message | 1 ; la branche « rester dans le Kernel » s'active au lot 4 |
 | **3** | **Publications et communautés**, #26059 | `KernelKeepPublication.swift`, `KernelKeptMessage.swift` ; miroir Android | table D10 cas par cas ; scène d'autrui jamais copiée ; story d'autrui réduite au lien | 1 ; parallèle à 4 |
 | **0** | **Quota et balayage**, #21490 | `KernelVaultService.ts`, `jobs/index.ts` | refus au quota ; reprise d'un `DESTROYING` ; `PENDING` balayé | rien ; après 1a (même fichier), avant 6 |
-| **4** | **Déplacer une conversation non E2EE**, #26057. 4a marqueur, lecteur unique, cliquet ; 4b lectures et sockets ; 4c notifications et appels ; 4d destruction et reprise ; 4e iOS ; 4f Android. L'entrée n'apparaît qu'une fois 4a à 4d servis. Audit | `schema.prisma`, neuf `services/kernel/kernelConversations.ts`, les sites du § 5, `eraseKernelOf.ts`, `kernel-effects.ts` | cliquet ; deux appareils dont un ancien ; push sans aucun champ nominatif ; accusés identiques vus par l'autre ; destruction, puis reprise ; plantage entre requête et purge ; message en attente non perdu ; fouille du disque après purge | 1, 2 |
+| **4** | **Déplacer une conversation non E2EE**, #26057. 4a marqueur, lecteur unique, cliquet ; 4b lectures et sockets ; 4c notifications et appels ; 4d destruction et reprise ; 4e iOS ; 4f Android. L'entrée n'apparaît qu'une fois 4a à 4d servis. Audit | `schema.prisma`, neuf `services/kernel/kernelConversations.ts`, les sites du § 5, `eraseKernelOf.ts`, `kernel-effects.ts` | cliquet ; deux appareils dont un ancien ; push identique à un message sans aperçu, identifiants en moins ; `notification:new` muet ; réponse à un non-membre identique octet pour octet, en lecture et en écriture ; tête-à-tête caché ou absent : même réponse ; garde de source iOS et Android ; accusés identiques vus par l'autre ; destruction, puis reprise : refus après réinitialisation par chacun des chemins, annulation, échéance ; plantage entre requête et purge ; message en attente non perdu ; fouille du disque après purge | 1, 2 |
 | **5** | **Déposer sans code**, #25158, puis E2EE déplacée. Audit, puis audit tiers | nouveaux `KernelDeposit.*`, route de dépôt | vecteurs RFC 9180 ; clé remplacée refusée ; dépôt sans lecture ni suppression ; quota | 0 |
-| **6** | **Médias aussitôt rangés**, #26058 | `ReceivedMediaAutoSaver.swift`, `PushedMediaAutoSaveQueue.swift`, dossiers du Kernel | une seule copie avec deux appareils ; éphémère et vue unique jamais copiés ; rien sur le disque ; reçu verrouillé | 0, 4 ; se ferme avec 5 |
+| **6** | **Médias aussitôt rangés**, #26058 | `ReceivedMediaAutoSaver.swift`, `PushedMediaAutoSaveQueue.swift`, dossiers du Kernel | une seule copie avec deux appareils ; dépôt `PENDING` d'un autre appareil jamais touché ; éphémère et vue unique jamais copiés ; rien sur le disque ; reçu verrouillé | 0, 4 ; se ferme avec 5 |
 | **7** | **La présentation dit tout**, #26060 | `KernelIntro*.swift`, `kernel.d/` Android, sept langues | chaque promesse liée à la présence de sa fonction | après chaque lot |
 
 Ordre : **1 → 2 → 3 en parallèle de 0 → 4 → 5 → 6**, et 7 au fil de l'eau.
@@ -332,14 +452,36 @@ Ordre : **1 → 2 → 3 en parallèle de 0 → 4 → 5 → 6**, et 7 au fil de l
 Contraintes pour le lot 1 :
 - Ne pas ajouter de cas à `KernelCategory` tant que `allCases` sert à créer le coffre (`KernelVaultModel.swift:202`) : un type distinct, `KernelFolder`.
 - Créer la clé `KEPT` **avant** `narrowKeys`, qui efface MK.
-- `KernelFeed.needsListing` compare un compte servi à un compte affiché : pour `KEPT`, compter les lignes brutes, pièces comprises, sinon le dossier se relit sans fin.
+- `KernelFeed.needsListing` compare un compte servi à un compte affiché : pour `KEPT`, compter les lignes **reçues**, illisibles comprises, sinon le dossier se relit sans fin. `KEPT` n'utilise pas le plafond de 2 000.
+- L'assemblage d'un contenu ne s'écrit jamais sur le disque en clair : la source composite lit chaque pièce là où elle est, puis des zéros.
+- Le contenu de iOS se lit aujourd'hui en entier (`KernelVaultModel+Items.swift`, `content(of:)`) : ajouter une lecture par intervalle de parts.
 - Avant #25158, garder un message demande le code, comme un média aujourd'hui.
 - #22972 est ouverte : vérifier que la version distribuée embarque le client OPAQUE, sinon le lot n'atteint personne hors développement.
 
 ## 8. Questions au porteur
 
-1. **Après destruction du Kernel, une conversation déplacée reste-t-elle cachée jusqu'au mot de passe du compte ?** Défaut : oui.
-2. **Une communauté se garde-t-elle comme simple référence, sans être cachée ?** Défaut : oui, ses salons se déplacent un par un.
-3. **Un appel venant d'une conversation cachée sonne-t-il, sans nom, et se décroche-t-il sans code ?** Défaut : oui.
-4. **Les nouveaux médias d'une conversation déplacée sont-ils copiés d'office, dans un quota de 2 Gio par compte ?** Défaut : oui ; l'historique se montre sans être copié.
-5. **La story d'un ami se garde-t-elle seulement comme un lien, qui cessera de répondre ?** Défaut : oui.
+1. **Après destruction du Kernel, une conversation déplacée se reprend-elle avec le mot de passe du compte, après 3 jours d'attente annoncés (10 après une réinitialisation) ?** Défaut : oui.
+2. **Qui a déplacé une conversation doit-il ouvrir son Kernel pour écrire à toute personne nouvelle, afin que l'app ne trahisse jamais laquelle est cachée ?** Défaut : oui.
+3. **Si Images a son propre code, une photo gardée dans un message s'ouvre-t-elle quand même avec le code du Kernel ?** Défaut : oui, et l'app le dit.
+4. **Un appel venant d'une conversation cachée sonne-t-il, sans nom, et se décroche-t-il sans code ?** Défaut : oui.
+5. **Les nouveaux médias d'une conversation déplacée sont-ils copiés d'office, dans un quota de 2 Gio par compte ?** Défaut : oui ; l'historique se montre sans être copié.
+
+Pris par défaut, sans question, révisables : une communauté se garde comme simple référence (D9) ; la story d'un ami comme un lien qui cessera de répondre (D10).
+
+## 9. Audit du 2026-12-23, première version
+
+| Constat | Réponse |
+|---|---|
+| F1 taille des pièces | confirmé ; un seul contenu bourré par paliers (D2, § 3, § 6) |
+| F2 plafond de 2 000 lignes | confirmé ; une ligne par message, lecture par identifiant, plus de plafond (D2) |
+| F3 format incomplet | confirmé ; table par type, auteur facultatif, KLIPY sans fichier (D2, § 3) |
+| F4 évolution du format | confirmé ; `sha256` et `parent` retirés, sans objet avec un seul élément (§ 3) |
+| F5 instantané | confirmé ; double lecture du portillon, en local pour ne pas désigner le message (D2) |
+| F6 code propre sur Images | confirmé ; défaut choisi et dit (D2, question 3) |
+| F7 effacement sur parole du serveur | confirmé ; aucun effacement automatique (D2) |
+| R1 dédoublonnage | confirmé **pour un dépôt `PENDING`** ; un élément déjà `COMMITTED` n'est pas réécrit et reste lisible (`KernelVaultModel+Items.swift:181`, `KernelLibrary.kt`, `KernelVaultService.ts:797`) (D5) |
+| R2 reprise au mot de passe | confirmé ; plus grave que dit, `lastPasswordChange` est incomplet (D6) |
+| R3 écriture et tête-à-tête | confirmé ; réponse du non-membre et réponse uniforme (D3) |
+| R4 notification reconnaissable | confirmé ; forme « sans aperçu » existante (§ 4) |
+| R5 minute des dossiers | confirmé ; le plus court des deux termes (D7) |
+| R6 surfaces oubliées | confirmé ; ajoutées, avec une garde côté apps (§ 4, § 5) |
