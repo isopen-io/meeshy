@@ -229,4 +229,32 @@ final class KernelIncomingNameTests: XCTestCase {
         XCTAssertEqual(KernelIncomingName.libraryItem(mimeType: "video/quicktime", fileExtension: "mov", at: instant, taken: [photo], timeZone: paris),
                        "\(KernelIncomingName.videoWord) 2026-12-07 16.33.12.mov")
     }
+
+    // MARK: - #26139 : un lot ne répète aucun nom
+
+    func test_batch_tenPhotosOfTheSameInstant_haveTenNames_inTheChosenOrder() {
+        let photos = (0..<10).map { KernelIncoming.fromGallery(Data([0xFF, 0xD8, 0xFF, UInt8($0)]), kind: .image, fileExtension: "jpg", at: instant) }
+
+        let batch = KernelKeepBatch(items: photos)
+
+        let first = photos[0].name
+        let stem = (first as NSString).deletingPathExtension
+        XCTAssertEqual(batch.items.map(\.name), [first] + (2...10).map { "\(stem) (\($0)).jpg" })
+        XCTAssertEqual(batch.items.map(\.data), photos.map(\.data), "l'ordre du choix")
+        XCTAssertEqual(batch.items.map(\.clientItemId), photos.map(\.clientItemId), "un nom ne change pas l'identité de l'élément")
+    }
+
+    func test_batch_presentedAgain_keepsTheNamesItAlreadyGave() {
+        let photos = (0..<3).map { _ in KernelIncoming.fromGallery(Data([0xFF, 0xD8, 0xFF]), kind: .image, fileExtension: "jpg", at: instant) }
+        let rest = Array(KernelKeepBatch(items: photos).items.dropFirst())
+
+        XCTAssertEqual(KernelKeepBatch(items: rest, isRetry: true).items.map(\.name), rest.map(\.name))
+    }
+
+    func test_free_numbersBeforeTheExtension_andNeverCutsATimeInTwo() {
+        XCTAssertEqual(KernelIncomingName.free("contrat.pdf", taken: []), "contrat.pdf")
+        XCTAssertEqual(KernelIncomingName.free("contrat.pdf", taken: ["contrat.pdf"]), "contrat (2).pdf")
+        XCTAssertEqual(KernelIncomingName.free("Document 2026-12-07 16.33.12", taken: ["Document 2026-12-07 16.33.12"]),
+                       "Document 2026-12-07 16.33.12 (2)")
+    }
 }

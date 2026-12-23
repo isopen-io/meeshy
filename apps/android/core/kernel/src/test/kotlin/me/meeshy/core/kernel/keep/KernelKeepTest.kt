@@ -100,6 +100,21 @@ class KernelKeepTest {
     }
 
     @Test
+    fun `a name the batch already holds is numbered before its extension`() {
+        fun named(name: String?, taken: Set<String>) = KernelKeepIncoming.of(
+            jpeg, request(name = name, mimeType = "image/jpeg"), stamp = "2026-12-18 10.00.00",
+            untitled = { words.getValue(it) }, taken = taken,
+        ).name
+
+        val first = named(null, emptySet())
+        val second = named(null, setOf(first))
+        assertThat(listOf(first, second, named(null, setOf(first, second)))).containsExactly(
+            "Image 2026-12-18 10.00.00.jpg", "Image 2026-12-18 10.00.00 (2).jpg", "Image 2026-12-18 10.00.00 (3).jpg",
+        ).inOrder()
+        assertThat(named("Note 10.00.00", setOf("Note 10.00.00"))).isEqualTo("Note 10.00.00 (2)")
+    }
+
+    @Test
     fun `the source is sealed in the manifest as the host declared it`() {
         assertThat(incoming(jpeg, request(source = KernelKeepSource.PUBLICATION)).origin).isEqualTo("publication")
         assertThat(incoming(jpeg, request()).origin).isEqualTo("conversation")

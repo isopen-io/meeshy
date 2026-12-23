@@ -173,6 +173,12 @@ struct KernelKeepBatch: Identifiable {
     var message: KernelKeptParcel?
     /// Un second essai : ce lot a déjà été coupé une fois.
     var isRetry = false
+
+    init(items: [KernelIncoming], message: KernelKeptParcel? = nil, isRetry: Bool = false) {
+        self.items = KernelIncomingName.distinct(items)
+        self.message = message
+        self.isRetry = isRetry
+    }
 }
 
 extension KernelKeepCopy {

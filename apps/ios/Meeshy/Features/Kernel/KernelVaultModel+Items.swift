@@ -37,7 +37,7 @@ nonisolated struct KernelIncoming: Identifiable {
     let clientItemId = UUID().uuidString
     let itemKey = KernelCrypto.randomKey()
     let data: Data
-    let name: String
+    var name: String
     let mimeType: String
     var category: KernelCategory
     var width: Int?

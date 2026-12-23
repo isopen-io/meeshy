@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import me.meeshy.core.kernel.keep.KernelKeepIncoming
 import me.meeshy.core.kernel.keep.KernelKeepRefusal
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelServiceError
@@ -160,11 +161,26 @@ class KernelKeepFlowTest {
                 fetched += request.url
                 if (request.url.endsWith("2.jpg")) KernelKeepFetch.Refused(KernelKeepRefusal.UNREADABLE) else KernelKeepFetch.Read(bytes(4))
             },
-            build = { _, request -> keptMedia(request.url.substringAfterLast('/')) },
+            build = { _, request, _ -> keptMedia(request.url.substringAfterLast('/')) },
         )
 
         assertThat(outcome).isEqualTo(KernelKeepPreparation.Outcome.Refused(KernelKeepRefusal.UNREADABLE))
         assertThat(fetched).containsExactly("https://a/1.jpg", "https://a/2.jpg").inOrder()
+    }
+
+    @Test
+    fun `ten photos added together have ten names, in the chosen order`() = runBlocking {
+        val outcome = KernelKeepPreparation.prepare(
+            requests = (1..10).map { keepRequest("https://a/$it", mimeType = "image/jpeg") },
+            fetch = { KernelKeepFetch.Read(bytes(4)) },
+            build = { source, request, taken ->
+                KernelKeepIncoming.of(source, request, stamp = "2026-12-23 16.20.00", untitled = { "Photo" }, taken = taken)
+            },
+        )
+
+        assertThat((outcome as KernelKeepPreparation.Outcome.Ready).items.map { it.name }).containsExactlyElementsIn(
+            listOf("Photo 2026-12-23 16.20.00.jpg") + (2..10).map { "Photo 2026-12-23 16.20.00 ($it).jpg" },
+        ).inOrder()
     }
 
     private suspend fun available(parts: KeepParts, wait: Long = 2_000): Boolean =
