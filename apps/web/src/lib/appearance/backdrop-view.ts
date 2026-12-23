@@ -1,7 +1,9 @@
 import type { AppearanceDesign } from '@meeshy/shared/types/appearance-design';
 import { SIGNATURE_WALLPAPER_PACK, type ConversationAppearance } from '@meeshy/shared/types/conversation-appearance';
 import { APPEARANCE_GAMUT } from '@meeshy/shared/utils/appearance-gamut';
-import { designTileSvg, designToSvg, type AppearanceScheme } from '@meeshy/shared/utils/appearance-svg';
+import type { AppearanceScheme } from '@meeshy/shared/utils/appearance-svg';
+
+import { paintDesign, type BackdropLayer, type BackdropStyle, type DesignPaint } from './design-paint';
 
 /**
  * **CE QUE LE FOND DU FIL PEINT** (#10631, § 8.1) — le modèle de vue PUR : de
@@ -14,76 +16,54 @@ import { designTileSvg, designToSvg, type AppearanceScheme } from '@meeshy/share
  * - `solid` / `design` : un `background` posé en ligne sur la couche ;
  * - `photo` : l'image, son flou et son voile, que le composant pose en couches.
  */
-export type BackdropStyle = {
-  readonly backgroundColor: string;
-  readonly backgroundImage?: string;
-  readonly backgroundSize?: string;
-  readonly backgroundRepeat?: string;
-  readonly backgroundPosition?: string;
-};
+export type { BackdropLayer, BackdropStyle } from './design-paint';
+export { TILE_DRIFT } from './design-paint';
 
 export type BackdropView =
   | { readonly kind: 'signature' }
   | { readonly kind: 'solid'; readonly style: BackdropStyle }
-  /** `driftPeriod` : la hauteur d'une tuile droite, en px CSS ; la couche dérive sous le fil d'une période toutes les quatre défilées (#24363). */
-  | { readonly kind: 'design'; readonly style: BackdropStyle; readonly flipInRtl: boolean; readonly driftPeriod?: number }
+  /**
+   * `driftPeriod` : la hauteur d'une tuile droite, en px CSS ; la couche dérive sous le fil d'une période toutes les quatre défilées (#24363).
+   * `layers` : un modèle qui porte sa profondeur (#25916) — `style` peint alors le fond seul, et chaque couche se pose dessus, de la plus lointaine à la forme.
+   */
+  | { readonly kind: 'design'; readonly style: BackdropStyle; readonly flipInRtl: boolean; readonly driftPeriod?: number; readonly layers?: readonly BackdropLayer[] }
   | { readonly kind: 'photo'; readonly src: string; readonly blur: number; readonly veil: number; readonly veilColor: string };
 
-const SCENE_WIDTH = 360;
-const SCENE_HEIGHT = 760;
-const ROTATED_SIDE = 1200;
 const CACHE_LIMIT = 32;
 const REDUCED_TRANSPARENCY_VEIL = 0.6;
 /** Le voile est le fond primaire d'iOS (`MeeshyColors.backgroundPrimary(isDark:)` : `#09090B` / `#FFFFFF`), en composantes RVB. */
 const VEIL_RGB: Readonly<Record<AppearanceScheme, string>> = { dark: '9, 9, 11', light: '255, 255, 255' };
 
-const cache = new Map<string, BackdropStyle>();
+const cache = new Map<string, DesignPaint>();
 
-const dataUrl = (svg: string): string => `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")`;
+type DesignArgs = { readonly pack: string; readonly design: AppearanceDesign; readonly scheme: AppearanceScheme; readonly accent: string };
 
-function paintDesign(design: AppearanceDesign, scheme: AppearanceScheme, accent: string): BackdropStyle {
-  const base = design.palettes[scheme].base;
-  const args = { design, scheme, accent };
-  if (design.tile !== undefined && design.tile.rotation === 0) {
-    const { width, height, scale } = design.tile;
-    return {
-      backgroundColor: base,
-      backgroundImage: dataUrl(designTileSvg(args)),
-      backgroundSize: `${width * scale}px ${height * scale}px`,
-      backgroundRepeat: 'repeat',
-    };
-  }
-  const rotated = design.tile !== undefined;
-  const svg = designToSvg({ ...args, width: rotated ? ROTATED_SIDE : SCENE_WIDTH, height: rotated ? ROTATED_SIDE : SCENE_HEIGHT });
-  return {
-    backgroundColor: base,
-    backgroundImage: dataUrl(svg),
-    backgroundSize: 'cover',
-    backgroundRepeat: 'no-repeat',
-    backgroundPosition: design.scene?.anchor === 'bottom-end' ? 'right bottom' : design.scene === undefined ? 'center' : 'center bottom',
-  };
-}
-
-/** Mémoïsé par `(pack, modèle, schéma, accent)` dans un cache BORNÉ à 32 entrées (§ 8.1). */
-export function designStyle(args: { readonly pack: string; readonly design: AppearanceDesign; readonly scheme: AppearanceScheme; readonly accent: string }): BackdropStyle {
+function cachedPaint(args: DesignArgs): DesignPaint {
   const key = `${args.pack}/${args.design.key}|${args.scheme}|${args.accent.toUpperCase()}`;
   const hit = cache.get(key);
   if (hit !== undefined) return hit;
-  const style = paintDesign(args.design, args.scheme, args.accent);
+  const paint = paintDesign({ design: args.design, scheme: args.scheme, accent: args.accent });
   if (cache.size >= CACHE_LIMIT) {
     const oldest = cache.keys().next();
     if (!oldest.done) cache.delete(oldest.value);
   }
-  cache.set(key, style);
-  return style;
+  cache.set(key, paint);
+  return paint;
+}
+
+/** Le modèle sur UN élément, profondeur empilée. Mémoïsé par `(pack, modèle, schéma, accent)` dans un cache BORNÉ à 32 entrées (§ 8.1). */
+export function designStyle(args: DesignArgs): BackdropStyle {
+  return cachedPaint(args).flat;
 }
 
 export const designStyleCacheSize = (): number => cache.size;
 
-function designView(args: { readonly pack: string; readonly design: AppearanceDesign; readonly scheme: AppearanceScheme; readonly accent: string }): BackdropView {
-  const { design } = args;
-  const view = { kind: 'design', style: designStyle(args), flipInRtl: design.scene?.anchor === 'bottom-end' } as const;
-  return design.tile !== undefined && design.tile.rotation === 0 ? { ...view, driftPeriod: design.tile.height * design.tile.scale } : view;
+function designView(args: DesignArgs): BackdropView {
+  const paint = cachedPaint(args);
+  const flipInRtl = args.design.scene?.anchor === 'bottom-end';
+  if (paint.depth !== undefined) return { kind: 'design', style: paint.depth.ground, flipInRtl, layers: paint.depth.layers };
+  const view = { kind: 'design', style: paint.flat, flipInRtl } as const;
+  return paint.driftPeriod === undefined ? view : { ...view, driftPeriod: paint.driftPeriod };
 }
 
 export function backdropViewOf(args: {

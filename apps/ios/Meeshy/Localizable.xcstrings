@@ -4809,6 +4809,946 @@
         }
       }
     },
+    "kernel.intro.skip": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تخطّي"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Überspringen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omitir"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passer"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salta"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pular"
+          }
+        }
+      }
+    },
+    "kernel.intro.replay": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إعادة مشاهدة التقديم"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einführung erneut ansehen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Watch the introduction again"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a ver la presentación"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revoir la présentation"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rivedi la presentazione"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rever a apresentação"
+          }
+        }
+      }
+    },
+    "kernel.intro.done": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فهمت"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verstanden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Got it"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entendido"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "J'ai compris"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ho capito"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entendi"
+          }
+        }
+      }
+    },
+    "kernel.intro.page": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الصفحة %lld من %lld"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seite %lld von %lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page %lld of %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Página %lld de %lld"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page %lld sur %lld"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pagina %lld di %lld"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Página %lld de %lld"
+          }
+        }
+      }
+    },
+    "kernel.intro.adding.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ضع فيه ما تريد الاحتفاظ به"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leg hinein, was du behalten willst"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Put in whatever you want to keep"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda en él lo que quieras conservar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ranges-y ce que tu veux garder"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mettici ciò che vuoi conservare"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarde nele o que quiser manter"
+          }
+        }
+      }
+    },
+    "kernel.intro.adding.body": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اضغط مطوّلًا على صورة أو فيديو أو صوت أو ملف، ثم اختر «%@»."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Halte ein Foto, Video, Audio oder eine Datei gedrückt und wähle dann „%@“."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touch and hold a photo, video, sound or file, then choose “%@”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantén pulsada una foto, un vídeo, un sonido o un archivo y elige «%@»."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appuie longuement sur une photo, une vidéo, un son ou un fichier, puis choisis « %@ »."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tieni premuta una foto, un video, un audio o un file, poi scegli «%@»."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toque e segure uma foto, um vídeo, um som ou um arquivo e escolha “%@”."
+          }
+        }
+      }
+    },
+    "kernel.intro.privacy.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أنت وحدك تستطيع قراءته"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur du kannst es lesen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only you can read it"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo tú puedes leerlo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toi seul peux le lire"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo tu puoi leggerlo"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Só você pode ler"
+          }
+        }
+      }
+    },
+    "kernel.intro.privacy.body": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "كل شيء مشفّر على هاتفك. رمزك لا يُرسَل أبدًا، ولا يمكن لأحد استعادته، ولا حتى Meeshy."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles wird auf deinem Telefon verschlüsselt. Dein Code wird nie gesendet, und niemand kann ihn wiederfinden, auch Meeshy nicht."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything is encrypted on your phone. Your code is never sent, and nobody can recover it, not even Meeshy."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo se cifra en tu teléfono. Tu código nunca se envía y nadie puede recuperarlo, ni siquiera Meeshy."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout est chiffré sur ton téléphone. Ton code n'est jamais envoyé, et personne ne peut le retrouver, pas même Meeshy."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutto è cifrato sul tuo telefono. Il tuo codice non viene mai inviato e nessuno può recuperarlo, nemmeno Meeshy."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tudo é criptografado no seu telefone. Seu código nunca é enviado, e ninguém pode recuperá-lo, nem mesmo o Meeshy."
+          }
+        }
+      }
+    },
+    "kernel.intro.defense.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يتلف نفسه إذا حاول أحد اقتحامه"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wer es knacken will, zerstört es"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Force it and it self-destructs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si lo fuerzan, se destruye"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il se détruit si on le force"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se lo forzano, si distrugge"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se forçarem, ele se destrói"
+          }
+        }
+      }
+    },
+    "kernel.intro.defense.body.mail": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عند كل مرحلة من الأخطاء يتوقف مؤقتًا وتصلك رسالة تنبيه بالبريد. بعد %lld أخطاء متتالية، يُمحى كل شيء."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei jeder Fehlerstufe pausiert es, und eine E-Mail warnt dich. Nach %lld Fehlern in Folge wird alles gelöscht."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At each step of wrong codes it pauses and an email alerts you. After %lld wrong codes in a row, everything is erased."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En cada nivel de errores se pone en pausa y un correo te avisa. Tras %lld errores seguidos, todo se borra."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "À chaque palier d'erreurs, il se met en pause et un mail t'alerte. À %lld erreurs de suite, tout est effacé."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A ogni soglia di errori va in pausa e una mail ti avvisa. Dopo %lld errori di fila, tutto viene cancellato."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A cada nível de erros, ele pausa e um e-mail avisa você. Após %lld erros seguidos, tudo é apagado."
+          }
+        }
+      }
+    },
+    "kernel.intro.defense.body": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عند كل مرحلة من الأخطاء يتوقف مؤقتًا. بعد %lld أخطاء متتالية، يُمحى كل شيء."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei jeder Fehlerstufe pausiert es. Nach %lld Fehlern in Folge wird alles gelöscht."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At each step of wrong codes it pauses. After %lld wrong codes in a row, everything is erased."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En cada nivel de errores se pone en pausa. Tras %lld errores seguidos, todo se borra."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "À chaque palier d'erreurs, il se met en pause. À %lld erreurs de suite, tout est effacé."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A ogni soglia di errori va in pausa. Dopo %lld errori di fila, tutto viene cancellato."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A cada nível de erros, ele pausa. Após %lld erros seguidos, tudo é apagado."
+          }
+        }
+      }
+    },
+    "kernel.setup.kind.sentence": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يمكنك تغييره لاحقًا."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du kannst ihn später ändern."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can change it later."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podrás cambiarlo más tarde."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu pourras en changer plus tard."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Potrai cambiarlo più tardi."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você pode mudar depois."
+          }
+        }
+      }
+    },
+    "kernel.setup.kind.combinations.min": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "رمزًا ممكنًا على الأقل"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mögliche Codes, mindestens"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "possible codes, at least"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "códigos posibles, como mínimo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "codes possibles, au minimum"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "codici possibili, come minimo"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "códigos possíveis, no mínimo"
+          }
+        }
+      }
+    },
+    "kernel.setup.kind.combinations.max": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "رمز ممكن على الأكثر"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mögliche Codes, höchstens"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "possible codes, at most"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "códigos posibles, como máximo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "codes possibles, au maximum"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "codici possibili, al massimo"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "códigos possíveis, no máximo"
+          }
+        }
+      }
+    },
+    "kernel.setup.kind.speed.keyboard": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ضغطات على الأقل، بلوحة المفاتيح"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mindestens %lld Tasten, auf der Tastatur"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At least %lld taps, on the keyboard"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al menos %lld toques, en el teclado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld touches au moins, au clavier"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Almeno %lld tocchi, sulla tastiera"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pelo menos %lld toques, no teclado"
+          }
+        }
+      }
+    },
+    "kernel.setup.kind.speed.pad": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ضغطات، على لوحة أرقام"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Tasten, auf einem Ziffernfeld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld taps, on a number pad"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld toques, en un teclado numérico"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld touches, sur un pavé de chiffres"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld tocchi, su un tastierino numerico"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld toques, em um teclado numérico"
+          }
+        }
+      }
+    },
+    "kernel.setup.code.sentence": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هذا هو المفتاح الوحيد لخزنتك: اختر رمزًا ستتذكره."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er ist der einzige Schlüssel zu deinem Tresor: Wähle einen Code, den du dir merkst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is the only key to your safe: choose a code you will remember."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es la única llave de tu caja fuerte: elige un código que recuerdes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C'est la seule clé de ton coffre : choisis un code que tu retiendras."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "È l'unica chiave della tua cassaforte: scegli un codice che ricorderai."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "É a única chave do seu cofre: escolha um código que você vai lembrar."
+          }
+        }
+      }
+    },
+    "kernel.setup.creating.sentence": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تُصنع مفاتيحك على هاتفك."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Schlüssel entstehen auf deinem Telefon."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your keys are being made on your phone."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tus claves se crean en tu teléfono."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tes clés se fabriquent sur ton téléphone."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le tue chiavi vengono create sul tuo telefono."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suas chaves são criadas no seu telefone."
+          }
+        }
+      }
+    },
+    "kernel.setup.interrupted.stopped": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "توقّف الإنشاء"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erstellung unterbrochen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creation interrupted"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creación interrumpida"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Création interrompue"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creazione interrotta"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Criação interrompida"
+          }
+        }
+      }
+    },
+    "kernel.setup.interrupted.check": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يُنشأ شيء، ورمزك غير محفوظ في أي مكان. تحقق من اتصالك ثم أعد المحاولة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es wurde nichts erstellt, und dein Code ist nirgends gespeichert. Prüfe deine Verbindung und versuche es erneut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was created, and your code is not saved anywhere. Check your connection, then try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se ha creado nada y tu código no está guardado en ningún sitio. Comprueba tu conexión y vuelve a intentarlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rien n'a été créé, et ton code n'est enregistré nulle part. Vérifie ta connexion, puis réessaie."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non è stato creato nulla e il tuo codice non è salvato da nessuna parte. Controlla la connessione, poi riprova."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nada foi criado, e seu código não está salvo em lugar nenhum. Verifique sua conexão e tente de novo."
+          }
+        }
+      }
+    },
     "kernel.setup.step": {
       "extractionState": "manual",
       "localizations": {
@@ -21855,7 +22795,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sa voix ne sortira plus directement chez vous : elle arrivera en message vocal. Cette personne n’en est pas prévenue."
+            "value": "Sa voix ne sortira plus directement chez toi : elle arrivera en message vocal. Cette personne n’en est pas prévenue."
           }
         },
         "it": {
@@ -22137,7 +23077,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cette personne voit que vous écoutez de la musique ; le titre, seulement si vous le lui avez accordé au rituel du Sang."
+            "value": "Cette personne voit que tu écoutes de la musique ; le titre, seulement si tu le lui as accordé au rituel du Sang."
           }
         },
         "it": {
@@ -37060,7 +38000,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vos liens, de Sang à Connaissance, et les communautés que vous partagez."
+            "value": "Tes liens, de Sang à Connaissance, et les communautés que tu partages."
           }
         },
         "it": {
@@ -37107,7 +38047,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Personne de votre entourage n’est prévenu."
+            "value": "Personne de ton entourage n’est prévenu."
           }
         },
         "it": {
@@ -37342,7 +38282,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pour chaque action, choisissez le cercle de votre entourage prévenu."
+            "value": "Pour chaque action, choisis le cercle de ton entourage prévenu."
           }
         },
         "it": {
@@ -37436,7 +38376,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hors ligne : réessayez une fois connecté."
+            "value": "Hors ligne : réessaie une fois connecté."
           }
         },
         "it": {
@@ -163437,7 +164377,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un coffre chiffré de bout en bout, ouvert par votre code. Personne d'autre, pas même Meeshy, ne voit son contenu."
+            "value": "Un coffre chiffré de bout en bout, ouvert par ton code. Personne d'autre, pas même Meeshy, ne voit son contenu."
           }
         },
         "it": {
@@ -360844,7 +361784,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ses Bring n’arriveront plus chez vous. Cette personne n’en est pas prévenue."
+            "value": "Ses Bring n’arriveront plus chez toi. Cette personne n’en est pas prévenue."
           }
         },
         "en": {
@@ -362419,7 +363359,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ passera de %2$@ à %3$@. Vous perdrez ce que %2$@ partage. %1$@ n'en sera pas averti(e) et ne pourra pas vous redemander de remonter avant 30 jours."
+            "value": "%1$@ passera de %2$@ à %3$@. Tu perdras ce que %2$@ partage. %1$@ n'en sera pas averti(e) et ne pourra pas te redemander de remonter avant 30 jours."
           }
         },
         "it": {
@@ -362513,7 +363453,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vous ne serez plus liés : plus aucun cercle commun. %@ n'en sera pas averti(e) et ne pourra pas vous redemander de lien avant 30 jours."
+            "value": "Vous ne serez plus liés : plus aucun cercle commun. %@ n'en sera pas averti(e) et ne pourra pas te redemander de lien avant 30 jours."
           }
         },
         "it": {
@@ -363594,7 +364534,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le Bring est réservé aux urgences extrêmes. Il sonne jusqu’à ce que %@ l’arrête, deux minutes au plus. Meeshy n’est pas un service d’urgence : en cas de danger, appelez les secours."
+            "value": "Le Bring est réservé aux urgences extrêmes. Il sonne jusqu’à ce que %@ l’arrête, deux minutes au plus. Meeshy n’est pas un service d’urgence : en cas de danger, appelle les secours."
           }
         },
         "it": {
@@ -363735,7 +364675,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le Bring n’est pas parti, réessayez"
+            "value": "Le Bring n’est pas parti, réessaie"
           }
         },
         "it": {
@@ -419319,7 +420259,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Touchez les éléments à choisir"
+            "value": "Touche les éléments à choisir"
           }
         },
         "it": {

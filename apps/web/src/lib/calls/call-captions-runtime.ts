@@ -71,6 +71,7 @@ export function browserCaptionsDeps(): CaptionsDeps {
     // #24380 — la demande de transcrire MA voix : l'accord retenu (D-270), la plaque le demande quand seul l'autre lit.
     permission: consent.read,
     requestPermission: consent.request,
+    watchWithdrawal: consent.watch,
     ask: askTranscription,
     cancelAsk: cancelTranscriptionAsk,
     permissionKnown: consent.known,

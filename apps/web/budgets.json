@@ -339,7 +339,12 @@
       "kb": {
         "value": 3,
         "status": "CIBLE -- MESUREE PAR #8048, REMESUREE PAR #8579, NON ARBITREE",
-        "source": "Mesure de measure-weight.mjs le 2026-09-26 (`bun run build` puis gzip -9) : 1,96 Ko -- les sous-titres d un appel (`lib/calls/call-captions-runtime.ts` : langue du lecteur et nom de l emetteur ; `call-captions-controller.ts` : journal, modes, data channel `transcription`, emission de `call:transcription-segment` et `call:transcription-active` ; `call-speech.ts` : la Web Speech API et sa detection). Charge A LA DEMANDE par `engine-defaults.ts` (`lazyCaptions`) au premier evenement de sous-titres, au premier canal de transcription ou au premier appui sur CC : il ne pese ni sur qui n appelle pas, ni sur un appel ou personne ne sous-titre. C est ce decoupage qui garde `call_engine` sous ses 10 Ko (9,84 mesures apres fusion de dev, contre 9,41 avant #8048). La loi pure qu il partage avec le panneau est comptee a part (`call_captions_law`). Arrondi au Ko SUPERIEUR (2) + 1 Ko de marge, meme discipline que les chunks voisins."
+        "source": "Mesure de measure-weight.mjs le 2026-09-26 (`bun run build` puis gzip -9) : 1,96 Ko -- les sous-titres d un appel (`lib/calls/call-captions-runtime.ts` : langue du lecteur et nom de l emetteur ; `call-captions-controller.ts` : journal, modes, data channel `transcription`, emission de `call:transcription-segment` et `call:transcription-active` ; `call-speech.ts` : la Web Speech API et sa detection). Charge A LA DEMANDE par `engine-defaults.ts` (`lazyCaptions`) au premier evenement de sous-titres, au premier canal de transcription ou au premier appui sur CC : il ne pese ni sur qui n appelle pas, ni sur un appel ou personne ne sous-titre. C est ce decoupage qui garde `call_engine` sous ses 10 Ko (9,84 mesures apres fusion de dev, contre 9,41 avant #8048). La loi pure qu il partage avec le panneau est comptee a part (`call_captions_law`). Arrondi au Ko SUPERIEUR (2) + 1 Ko de marge, meme discipline que les chunks voisins.",
+        "capacitor": {
+          "value": 3.2,
+          "status": "CIBLE -- MESUREE PAR #26037, NON ARBITREE",
+          "source": "Ecart STRUCTUREL (D-272) : le chunk de la coque porte en plus l adaptateur de reconnaissance `call-shell-speech.ts` (#9446), que le build web elague. Mesure de measure-weight.mjs le 2026-12-23 : 2,98 Ko sur dev, 3,08 Ko avec l arret de la transcription au retrait de l accord (#26037) ; le web reste a 2,57 Ko sous son plafond de 3 Ko, inchange."
+        }
       }
     },
     "call_recording_layer": {

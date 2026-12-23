@@ -54,8 +54,10 @@ const SEASONAL_ADDED = [
   'nouvel-an-fonds',
   'nouvel-an-fonds-vifs',
 ];
-const LATER = [...COLLECTIONS, ...CHRISTMAS, ...CHRISTMAS_WALLPAPERS, ...ASSORTED.map(([, banner]) => banner), ...SEASONAL_ADDED];
-const beforeSeasonal = <T extends { readonly slug: string }>(entries: readonly T[]): readonly T[] => entries.filter((entry) => !SEASONAL_ADDED.includes(entry.slug));
+/** Les packs SERVIS sans être embarqués (#26002) ont leur propre bloc. */
+const SERVED = ['nous-deux'];
+const LATER = [...SERVED, ...COLLECTIONS, ...CHRISTMAS, ...CHRISTMAS_WALLPAPERS, ...ASSORTED.map(([, banner]) => banner), ...SEASONAL_ADDED];
+const beforeSeasonal = <T extends { readonly slug: string }>(entries: readonly T[]): readonly T[] => entries.filter((entry) => !SEASONAL_ADDED.includes(entry.slug) && !SERVED.includes(entry.slug));
 const beforeCollections = <T extends { readonly slug: string }>(entries: readonly T[]): readonly T[] => entries.filter((entry) => !LATER.includes(entry.slug));
 
 describe('registres d’apparence générés', () => {
@@ -132,7 +134,7 @@ describe('registres d’apparence générés', () => {
       return [...(contract.designs ?? []), ...(contract.rings ?? [])].flatMap((item) => (item.lottie ? [item.lottie] : []));
     });
 
-    expect(lottieRefs.map((ref) => ref.src).sort()).toEqual(['039a32b2874b1119.json', '3e282f6c9c6c6064.json', '57404ed57c27976e.json', '5aff839c02a1cfcb.json', '6ba39ccae139a4bb.json', '9eeb258fda7680b6.json', 'b19ebab0f4cfeed8.json', 'b91b4b2e5d828890.json', 'ec52a7f12af8a193.json']);
+    expect(lottieRefs.map((ref) => ref.src).sort()).toEqual(['039a32b2874b1119.json', '57404ed57c27976e.json', '58b1e40a142e4d6b.json', '5aff839c02a1cfcb.json', '6ba39ccae139a4bb.json', '9eeb258fda7680b6.json', 'b19ebab0f4cfeed8.json', 'b91b4b2e5d828890.json', 'ec52a7f12af8a193.json']);
     lottieRefs.forEach((ref) => {
       const path = join(ASSETS, ref.src);
       expect(createHash('sha256').update(readFileSync(path)).digest('hex')).toBe(ref.sha256);
@@ -211,6 +213,19 @@ describe('registres d’apparence générés', () => {
     });
   });
 
+  it.each([
+    ['densifiés', '-avant-26001', 19],
+    ['animés rendus plus vivants', '-avant-26033', 7],
+  ] as const)('les fonds %s gardent servis contrats, couvertures et films d’avant : un client qui les a embarqués les lit encore', (_label, suffix, count) => {
+    const retained = JSON.parse(readFileSync(join(DESIGN, 'packs/retained.json'), 'utf8')) as Record<string, readonly string[]>;
+    const before = Object.entries(retained).filter(([key]) => key.endsWith(suffix)).flatMap(([, files]) => files);
+    expect(before).toHaveLength(count);
+    before.forEach((src) => {
+      expect(existsSync(join(ASSETS, src))).toBe(true);
+      expect({ src, served: index.isServedAsset(src) }).toEqual({ src, served: true });
+    });
+  });
+
   it('les packs animés installés d’office portent chacun trois couches animées (#13950)', () => {
     expect(index.itemKeys(index.entries('wallpaper').find((pack) => pack.slug === 'animes')!)).toEqual(['brume-vivante', 'bulles-legeres', 'pluie-de-petales']);
     expect(index.itemKeys(index.entries('banner').find((pack) => pack.slug === 'bannieres-animees')!)).toEqual(['aurore-vive', 'maree', 'braises']);
@@ -231,6 +246,21 @@ describe('registres d’apparence générés', () => {
     expect(Object.keys(entry.names).sort()).toEqual(['ar', 'de', 'en', 'es', 'fr', 'it', 'pt']);
     const english = JSON.parse(readFileSync(join(ASSETS, entry.strings.en?.src ?? ''), 'utf8')) as Record<string, string>;
     expect(english['monogramme']).toBeTruthy();
+  });
+
+  it('« Nous deux » (#26002) est servi sans être embarqué : officiel, gratuit, à ajouter, ses dix-sept fonds nommés en sept langues', () => {
+    const pack = index.entries('wallpaper').find((entry) => entry.slug === 'nous-deux');
+
+    expect(pack).toMatchObject({ origin: 'official', installedByDefault: false, removable: true });
+    expect(pack?.price).toBeUndefined();
+    const keys = index.itemKeys(pack as never);
+    expect(keys).toHaveLength(17);
+    expect(keys[0]).toBe('nous-deux-lune');
+    expect(Object.keys(pack?.names ?? {}).sort()).toEqual(['ar', 'de', 'en', 'es', 'fr', 'it', 'pt']);
+    expect(pack?.names.en?.name).toBe('The two of us');
+    const english = JSON.parse(readFileSync(join(ASSETS, pack?.strings.en?.src ?? ''), 'utf8')) as Record<string, string>;
+    expect(english['nous-deux-aurores']).toBe('Northern lights');
+    expect(pack?.downloadBytes.story).toBeGreaterThan(100_000);
   });
 
   it('le pack d’exemple PAYANT n’est lu que sous PACK_SAMPLES=1', () => {

@@ -10,7 +10,7 @@ nonisolated enum ListeningShareCopy {
     static var detail: String {
         String(
             localized: "circles.settings.shareListening.detail",
-            defaultValue: "Cette personne voit que vous écoutez de la musique ; le titre, seulement si vous le lui avez accordé au rituel du Sang.",
+            defaultValue: "Cette personne voit que tu écoutes de la musique ; le titre, seulement si tu le lui as accordé au rituel du Sang.",
             bundle: .main
         )
     }

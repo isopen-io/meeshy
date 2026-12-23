@@ -324,9 +324,9 @@ describe('#25850 — la chute de socket est dite à ceux qui restent', () => {
     const io = { to: () => ({ emit: (event: string) => { sent.push(event); } }) };
     const peer = { callId: CALL_ID, participantId: PARTICIPANT_ID, userId: USER_ID };
 
-    announcer.socketDropped(io as never, peer);
+    announcer.socketDropped(io as never, peer, ANSWERED_LINE);
     now = 61 * 60 * 1000;
-    announcer.socketDropped(io as never, peer);
+    announcer.socketDropped(io as never, peer, ANSWERED_LINE);
 
     expect(sent).toEqual([SERVER_EVENTS.CALL_PEER_RECONNECTING, SERVER_EVENTS.CALL_PEER_RECONNECTING]);
   });

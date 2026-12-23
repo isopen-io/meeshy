@@ -9,7 +9,7 @@
     <string name="circles_locations_someone">Quelqu\'un</string>
     <string name="circles_locations_title">Positions partagées avec toi</string>
     <string name="circles_settings_block_talkie">Couper son talkie</string>
-    <string name="circles_settings_block_talkie_detail">Sa voix ne sortira plus directement chez vous : elle arrivera en message vocal. Cette personne n’en est pas prévenue.</string>
+    <string name="circles_settings_block_talkie_detail">Sa voix ne sortira plus directement chez toi : elle arrivera en message vocal. Cette personne n’en est pas prévenue.</string>
     <string name="contacts_back">Retour</string>
     <string name="contacts_blocked_empty">Aucun utilisateur bloqué</string>
     <string name="contacts_blocked_title">Personnes bloquées</string>

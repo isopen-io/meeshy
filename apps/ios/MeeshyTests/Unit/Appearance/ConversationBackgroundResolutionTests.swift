@@ -184,6 +184,16 @@ final class ConversationBackgroundResolutionTests: XCTestCase {
         }
     }
 
+    /// #25917 — la course du fil est celle de la TUILE (0,25, la dérive du contrat) ; une couche de
+    /// profondeur la suit à SA dérive : à 0,125, la moitié du chemin de la tuile.
+    func test_depth_aDepthLayerFollowsTheThreadAtItsOwnDrift() {
+        XCTAssertEqual(ThreadBackdropDepth.factor, AppearanceTileDrift.tileRate)
+        let tileTravel = ThreadBackdropDepth.travel(distanceFromVisualBottom: 400)
+        let layerTravel = tileTravel * AppearanceTileDrift.relativeRate(ofDrift: 0.125)
+        XCTAssertEqual(layerTravel, -50, accuracy: 0.0001, "400 points de fil, dérive 0,125 : 50 points de couche")
+        XCTAssertEqual(tileTravel * AppearanceTileDrift.relativeRate(ofDrift: 0), 0, "une couche sans dérive reste fixe")
+    }
+
     func test_depth_underReduceMotion_theBackdropStaysStill() {
         let source = AppearanceTileDriftSource()
         XCTAssertNil(ThreadBackdropDepth.drift(source, reduceMotion: true))

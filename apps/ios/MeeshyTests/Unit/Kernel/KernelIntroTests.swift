@@ -1,0 +1,169 @@
+import XCTest
+import SwiftUI
+import UIKit
+@testable import Meeshy
+import MeeshySDK
+import MeeshyUI
+
+/// #26027 — la présentation animée avant la création, et « Quel type de code ? » : l'ordre des pages, passer,
+/// revenir, revoir ; ce qui se dit se calcule ou se lit dans la loi, jamais dans un texte recopié.
+@MainActor
+final class KernelIntroTests: XCTestCase {
+
+    // MARK: - Les pages
+
+    func test_pages_goFromTheUseToTheDefense() {
+        XCTAssertEqual(KernelIntroPage.allCases, [.purpose, .adding, .privacy, .defense])
+        XCTAssertEqual(KernelSetupFlow().introPage, .purpose)
+    }
+
+    func test_continueIntro_turnsThePages_andTheLastOneStartsTheCreation() {
+        var flow = KernelSetupFlow()
+        var seen = [flow.introPage]
+        while flow.step == .welcome, seen.count < 10 {
+            flow.continueIntro()
+            if flow.step == .welcome { seen.append(flow.introPage) }
+        }
+        XCTAssertEqual(seen, KernelIntroPage.allCases)
+        XCTAssertEqual(flow.step, .codeKind)
+    }
+
+    func test_skipping_isOneGesture_fromAnyPage() {
+        for page in KernelIntroPage.allCases {
+            var flow = KernelSetupFlow()
+            flow.showIntroPage(page)
+            flow.start()
+            XCTAssertEqual(flow.step, .codeKind)
+        }
+    }
+
+    func test_backFromTheCodeKind_returnsToThePageThatWasLeft() {
+        var flow = KernelSetupFlow()
+        flow.showIntroPage(.privacy)
+        flow.start()
+
+        flow.back()
+
+        XCTAssertEqual(flow.step, .welcome)
+        XCTAssertEqual(flow.introPage, .privacy)
+    }
+
+    func test_aPageCannotTurn_onceTheCreationHasBegun() {
+        var flow = KernelSetupFlow()
+        flow.start()
+        flow.showIntroPage(.defense)
+        XCTAssertEqual(flow.introPage, .purpose)
+        flow.continueIntro()
+        XCTAssertEqual(flow.step, .codeKind)
+    }
+
+    func test_leavingThePage_startsThePresentationOver() {
+        var flow = KernelSetupFlow()
+        flow.showIntroPage(.defense)
+        flow.pageLeft()
+        XCTAssertEqual(flow, KernelSetupFlow())
+    }
+
+    func test_replaying_neverTouchesTheCreation() {
+        let replay = KernelIntroReplay.nextPage(after: .purpose)
+        XCTAssertEqual(replay, .adding)
+        XCTAssertNil(KernelIntroReplay.nextPage(after: .defense), "la dernière page se ferme, elle ne crée rien")
+    }
+
+    // MARK: - L'échelle, lue dans la loi
+
+    func test_ladder_isReadFromTheAttemptPolicy() {
+        let hour: TimeInterval = 3_600
+        XCTAssertEqual(KernelAttemptLadder.rungs.map(\.first), [3, 5, 7, 10])
+        XCTAssertEqual(KernelAttemptLadder.rungs.map(\.last), [3, 5, 9, 10])
+        XCTAssertEqual(KernelAttemptLadder.rungs.map(\.lockFor), [1 * hour, 12 * hour, 48 * hour, 0])
+        XCTAssertEqual(KernelAttemptLadder.rungs.map(\.destroys), [false, false, false, true])
+        XCTAssertEqual(KernelAttemptLadder.rungs.last?.first, KernelAttemptPolicy.destroyAt)
+    }
+
+    func test_ladder_everyFailureUpToTheEnd_findsItsRung() {
+        XCTAssertNil(KernelAttemptLadder.reached(after: 2))
+        XCTAssertEqual(KernelAttemptLadder.reached(after: 4)?.first, 3)
+        XCTAssertEqual(KernelAttemptLadder.reached(after: 9)?.first, 7)
+        XCTAssertEqual(KernelAttemptLadder.reached(after: 10)?.destroys, true)
+    }
+
+    func test_theMailIsPromised_onlyToSomeoneWhoHasAnAddress() {
+        XCTAssertNotEqual(KernelIntroCopy.body(.defense, alertsByMail: true), KernelIntroCopy.body(.defense, alertsByMail: false))
+        XCTAssertEqual(KernelIntroCopy.body(.privacy, alertsByMail: true), KernelIntroCopy.body(.privacy, alertsByMail: false))
+    }
+
+    func test_adding_namesTheRealGesture() {
+        XCTAssertTrue(KernelIntroCopy.body(.adding, alertsByMail: true).contains(MessageActionVerb.keepInKernel.label))
+    }
+
+    // MARK: - Les scènes
+
+    func test_aScene_playsOnlyWhenSeen_andNeverWithReducedMotion() {
+        XCTAssertTrue(KernelSceneClock.plays(isCurrent: true, isActive: true, reduceMotion: false))
+        XCTAssertFalse(KernelSceneClock.plays(isCurrent: false, isActive: true, reduceMotion: false))
+        XCTAssertFalse(KernelSceneClock.plays(isCurrent: true, isActive: false, reduceMotion: false))
+        XCTAssertFalse(KernelSceneClock.plays(isCurrent: true, isActive: true, reduceMotion: true))
+    }
+
+    func test_aScene_restsOnItsLastBeat_whichTellsTheWholeStory() {
+        XCTAssertEqual(KernelSceneClock.firstBeat(of: 6, reduceMotion: true), 5)
+        XCTAssertEqual(KernelSceneClock.firstBeat(of: 6, reduceMotion: false), 0)
+        XCTAssertEqual(KernelSceneClock.next(after: 5, of: 6), 0)
+        XCTAssertGreaterThan(KernelSceneClock.hold(on: 5, of: 6), KernelSceneClock.hold(on: 1, of: 6))
+    }
+
+    func test_theDefenseScene_endsWithTheDestruction() {
+        XCTAssertEqual(KernelDefenseScene.failures.last, KernelAttemptPolicy.destroyAt)
+        XCTAssertEqual(KernelDefenseScene.failures, KernelDefenseScene.failures.sorted())
+        for rung in KernelAttemptLadder.rungs { XCTAssertTrue(KernelDefenseScene.failures.contains(rung.first)) }
+    }
+
+    // MARK: - Le type de code
+
+    func test_codeKinds_areComparedByCountingTheirCodes() {
+        XCTAssertEqual(KernelCodeKind.digits.combinations, 1_000_000)
+        XCTAssertEqual(KernelCodeKind.alphanumeric.combinations, 2_612_182_842_880)
+        XCTAssertEqual(KernelCodeKind.alphanumeric.announcedCombinations, 2_600_000_000_000)
+        XCTAssertEqual(KernelCodeKind.digits.announcedCombinations, 1_000_000)
+    }
+
+    func test_theSampleCodes_obeyTheRulesTheyIllustrate() {
+        for kind in [KernelCodeKind.alphanumeric, .digits] {
+            let checklist = KernelCodeChecklist.evaluate(kind.sample, kind: kind, personalWords: [])
+            XCTAssertTrue(checklist.passes, kind.sample)
+            XCTAssertEqual(kind.sample.count, kind.minimumLength)
+        }
+        XCTAssertGreaterThan(KernelCodeKind.alphanumeric.sampleStrength, KernelCodeKind.digits.sampleStrength)
+    }
+
+    // MARK: - Lisible en clair
+
+    /// Les rangées du kit s'écrivent en blanc par défaut (un ton fait pour un média) : sur la page claire, on ne les lisait pas.
+    func test_categoryNames_areDarkInk_onTheLightPage() throws {
+        let theme = ThemeManager.shared
+        let before = theme.mode
+        theme.mode = .light
+        defer { theme.mode = before }
+        let screen = RenderedScreen(KernelSetupCategories(ownCode: [], toggle: { _ in }, onCreate: {}, onSkip: {})
+            .background(Color.white).environment(\.colorScheme, .light))
+        defer { screen.dismount() }
+        let row = try XCTUnwrap(screen.frame(labeledPrefix: KernelCategoryLabel.title(.document)))
+        let image = try XCTUnwrap(UIImage(data: try XCTUnwrap(screen.snapshotPNG()))?.cgImage)
+        let scale = CGFloat(image.width) / 402
+        // Entre le médaillon et l'interrupteur : les mots, et rien d'autre.
+        let words = CGRect(x: row.minX + 72, y: row.minY, width: 110, height: row.height)
+            .applying(CGAffineTransform(scaleX: scale, y: scale))
+        XCTAssertGreaterThan(Self.darkPixels(of: try XCTUnwrap(image.cropping(to: words))), 100)
+    }
+
+    private static func darkPixels(of image: CGImage) -> Int {
+        var bytes = [UInt8](repeating: 255, count: image.width * image.height)
+        bytes.withUnsafeMutableBytes { buffer in
+            CGContext(data: buffer.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width,
+                      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)?
+                .draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        }
+        return bytes.count { $0 < 90 }
+    }
+}

@@ -30,7 +30,7 @@ public struct BannerDesignView: View, Equatable {
     /// un `ZStack`, un film en `.fill` imposait sa hauteur (un film carré rendait la
     /// bannière carrée) — `.clipped()` rogne le dessin, jamais la mise en page.
     public var body: some View {
-        AppearanceDesignView(design: design, isDark: isDark, accentHex: accentHex)
+        AppearanceDesignView(design: design, isDark: isDark, accentHex: accentHex, surface: .banner)
             .equatable()
             .overlay {
                 if let lottie = design.lottie {

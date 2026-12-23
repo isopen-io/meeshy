@@ -21,25 +21,39 @@ enum AppearanceTileRenderer {
         min(max(displayScale, 1), maxRenderScale)
     }
 
+    /// La tuile du motif. Sans profondeur, elle porte l'aplat de la palette (une bitmap opaque) ;
+    /// avec, elle est TRANSPARENTE : elle se pose sur le dégradé et les couches sans les recouvrir (#25917).
     static func tileImage(design: AppearanceDesign, isDark: Bool, accentHex: String, displayScale: CGFloat) -> UIImage? {
         guard let tile = design.tile, tile.width > 0, tile.height > 0 else { return nil }
         let scale = renderScale(forDisplayScale: displayScale)
         let key = AppearanceTileCache.key(design: design, isDark: isDark, accentHex: accentHex, displayScale: scale)
         return AppearanceTileCache.shared.image(forKey: key) {
-            render(tile: tile, palette: design.palette(isDark ? .dark : .light), accentHex: accentHex, displayScale: scale)
+            render(tile: tile, palette: design.palette(isDark ? .dark : .light), accentHex: accentHex, displayScale: scale, grounded: design.depth == nil)
         }
     }
 
-    private static func render(tile: AppearanceDesignTile, palette: AppearanceDesignPalette, accentHex: String, displayScale: CGFloat) -> UIImage {
+    /// La tuile d'une couche de profondeur : transparente, au même plafond @2x, dans le même cache borné.
+    static func layerImage(design: AppearanceDesign, layer: AppearanceDepthLayer, isDark: Bool, accentHex: String, displayScale: CGFloat) -> UIImage? {
+        guard layer.tile.width > 0, layer.tile.height > 0 else { return nil }
+        let scale = renderScale(forDisplayScale: displayScale)
+        let key = AppearanceTileCache.key(design: design, isDark: isDark, accentHex: accentHex, displayScale: scale) + "|depth#\(layer.hashValue)"
+        return AppearanceTileCache.shared.image(forKey: key) {
+            render(tile: layer.tile, palette: design.palette(isDark ? .dark : .light), accentHex: accentHex, displayScale: scale, grounded: false)
+        }
+    }
+
+    private static func render(tile: AppearanceDesignTile, palette: AppearanceDesignPalette, accentHex: String, displayScale: CGFloat, grounded: Bool) -> UIImage {
         let scale = CGFloat(tile.scale)
         let size = CGSize(width: tile.width * scale, height: tile.height * scale)
         let format = UIGraphicsImageRendererFormat()
         format.scale = displayScale
-        format.opaque = true
+        format.opaque = grounded
         return UIGraphicsImageRenderer(size: size, format: format).image { context in
             let cg = context.cgContext
-            cg.setFillColor(UIColor(Color(hex: palette.base)).cgColor)
-            cg.fill(CGRect(origin: .zero, size: size))
+            if grounded {
+                cg.setFillColor(UIColor(Color(hex: palette.base)).cgColor)
+                cg.fill(CGRect(origin: .zero, size: size))
+            }
             cg.scaleBy(x: scale, y: scale)
             for stroke in tile.paths {
                 draw(stroke, palette: palette, accentHex: accentHex, in: cg)
