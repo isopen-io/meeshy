@@ -126,7 +126,7 @@ function ConsentBar({ name, choice, filming, language, onMic, onCamera }: { read
 
 export function CallIncomingAnswer({ call, language, onAccept, onDecline, onDeclineMessage, colorOf, selfPreview = browserSelfPreview }: Props) {
   const video = call.media === 'video';
-  const [choice, setChoice] = useState<IncomingChoice>({ micOn: true, cameraOn: video });
+  const [choice, setChoice] = useState<IncomingChoice>({ micOn: !call.micMuted, cameraOn: video });
   const [answered, setAnswered] = useState(false);
   const preview = useSelfPreview(video && choice.cameraOn && !answered && call.localStream === null, selfPreview);
   const mine = call.localStream ?? preview.stream;
