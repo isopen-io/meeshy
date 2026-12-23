@@ -185,8 +185,8 @@ final class KernelKeepListTests: XCTestCase {
     // MARK: - Ce que la phrase retirée disait se lit dans les conditions
 
     func test_termsOfService_sayHowTheKernelWorks() {
-        let expected = ["fr": ["chiffré sur votre appareil avant l'envoi", "l'original reste où il était", "Meeshy ne reçoit pas votre code", "Au dixième d'affilée", "Une ouverture interrompue peut compter comme un code faux."],
-                        "en": ["encrypted on your device before it is sent", "the original stays where it was", "Meeshy does not receive your code", "After the tenth in a row", "An interrupted opening may count as a wrong code."]]
+        let expected = ["fr": ["chiffré sur votre appareil avant l'envoi", "l'original reste où il était", "Meeshy ne reçoit pas votre code", "Au dixième d'affilée", "Une ouverture interrompue ne compte pas comme un code faux ; des interruptions répétées peuvent imposer une pause."],
+                        "en": ["encrypted on your device before it is sent", "the original stays where it was", "Meeshy does not receive your code", "After the tenth in a row", "An interrupted opening does not count as a wrong code; repeated interruptions may lead to a pause."]]
         XCTAssertEqual(Set(TermsOfServiceView.sections.keys), Set(expected.keys))
         for (language, sections) in TermsOfServiceView.sections {
             let kernel = sections.filter { $0.title == "My Kernel" }
