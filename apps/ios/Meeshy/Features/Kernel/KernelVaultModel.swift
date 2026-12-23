@@ -556,6 +556,13 @@ final class KernelVaultModel: ObservableObject {
             return String(localized: "kernel.error.password", defaultValue: "Mot de passe du compte incorrect.")
         case is KernelCategoryClosed:
             return String(localized: "kernel.error.categoryClosed", defaultValue: "Cette catégorie a son propre code.")
+        case KernelServiceError.tooManyPasswordAttempts(let retryAfter?) where retryAfter > 0:
+            let wait = MediaFormat.duration(retryAfter, style: .approximate)
+            return String(localized: "kernel.error.passwordAttempts", defaultValue: "Trop d'essais. Rien n'a été effacé. Réessaie dans \(wait).")
+        case KernelServiceError.tooManyPasswordAttempts:
+            return String(localized: "kernel.error.passwordAttempts.later", defaultValue: "Trop d'essais. Rien n'a été effacé. Réessaie plus tard.")
+        case KernelServiceError.destroyUnavailable:
+            return String(localized: "kernel.error.destroyUnavailable", defaultValue: "Rien n'a été effacé. Réessaie dans quelques minutes.")
         case KernelServiceError.destroyed:
             return String(localized: "kernel.error.destroyed", defaultValue: "Ce Kernel a été détruit.")
         default:

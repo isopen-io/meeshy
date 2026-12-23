@@ -186,7 +186,9 @@ struct KernelLockoutView: View {
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
             Text(until, style: .relative).font(.largeTitle.monospacedDigit().weight(.semibold))
                 .accessibilityLabel(String(localized: "kernel.pause.until", defaultValue: "Prochain essai possible") + " " + until.formatted(date: .abbreviated, time: .shortened))
-            MeeshyButton(String(localized: "kernel.pause.notMe", defaultValue: "Ce n'était pas moi : tout supprimer"), kind: .danger, width: .fill, action: onDestroyRequest)
+            if KernelAttemptPolicy.offersDestroy(failures: failures) {
+                MeeshyButton(String(localized: "kernel.pause.notMe", defaultValue: "Ce n'était pas moi : tout supprimer"), kind: .danger, width: .fill, action: onDestroyRequest)
+            }
         }
         .padding(MeeshySpacing.xxl)
         .task(id: until) { await Self.waitOut(until, onElapsed: onElapsed) }

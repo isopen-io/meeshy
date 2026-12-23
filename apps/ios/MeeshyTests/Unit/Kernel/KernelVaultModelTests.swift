@@ -857,5 +857,14 @@ actor MockKernelService: KernelServiceProviding {
     }
     func deleteItem(itemId: String, session: String) async throws { deleted.append(itemId) }
     func attempts(session: String) async throws -> [KernelAttemptRow] { [] }
-    func destroy(accountPassword: String) async throws {}
+
+    private(set) var erasePasswords: [String] = []
+    private var eraseRefusal: KernelServiceError?
+    /// La passerelle refuse les effacements suivants.
+    func refuseErase(with error: KernelServiceError?) { eraseRefusal = error }
+
+    func destroy(accountPassword: String) async throws {
+        erasePasswords.append(accountPassword)
+        if let eraseRefusal { throw eraseRefusal }
+    }
 }
