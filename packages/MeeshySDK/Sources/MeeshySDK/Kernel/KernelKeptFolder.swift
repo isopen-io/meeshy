@@ -64,7 +64,7 @@ public enum KernelKeptOutcome: Equatable, Sendable {
     /// L'app y a renoncé, ou ce brouillon ne porte plus rien : rien n'est gardé. Un dépôt non validé peut rester scellé sur la
     /// passerelle (#21490).
     case abandoned
-    /// L'app y a renoncé, mais la validation était partie : la passerelle n'a ni répondu ni retiré l'élément. On ne sait pas si
+    /// L'app y a renoncé, mais la validation était partie : la passerelle n'a pas répondu, à elle ou au retrait. On ne sait pas si
     /// le message est gardé ; la liste relue le dit. `KernelKeptFolder.abandon` réessaie le retrait.
     case unconfirmed
 }
@@ -172,6 +172,8 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
     /// Dépose, envoie, relit le portillon, valide.
     private func deposit(_ draft: KernelKeptDraft, _ body: KernelKeptDraft.Body, progress: @Sendable (Double) -> Void,
                          recheck: @Sendable () async -> KernelKeptRefusal?) async throws -> KernelKeptOutcome {
+        // Un retrait sans réponse a pu vider l'élément : il se termine avant tout nouveau dépôt.
+        if draft.isWithdrawalUnsure { try await remove(draft) }
         let plainSize = body.content.size
         let deposit = KernelKeptDeposit(
             clientItemId: draft.clientItemId,
@@ -188,12 +190,12 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
         let refusal = await recheck()
         try await goOn(draft)
         if let refusal {
-            if created.isCommitted { try await remove(created.id) } else { await withdraw(draft) }
+            if created.isCommitted { try await remove(draft) } else { await withdraw(draft) }
             draft.discard()
             return .refused(refusal)
         }
         if !created.isCommitted {
-            draft.commitSent()
+            guard draft.commitSent() else { throw CancellationError() }
             try await Task { [service, session] in try await service.commitItem(itemId: created.id, session: session) }.value
         }
         return draft.kept(created.id) ? .kept(id: created.id) : await renounced(draft)
@@ -220,29 +222,46 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
         if draft.isAbandoned { throw CancellationError() }
     }
 
-    /// Rien n'est gardé si la passerelle a retiré l'élément, ou si la validation n'est jamais partie. Sinon, il est gardé quand
-    /// la passerelle l'a dit validé, et incertain quand elle n'a pas répondu.
+    /// Rien n'est gardé si la passerelle a retiré l'élément, ou si la validation n'est jamais partie. Il est gardé quand elle l'a
+    /// dit validé et qu'aucun retrait n'a pu l'atteindre. Dans tout autre cas, on ne sait pas.
     private func renounced(_ draft: KernelKeptDraft) async -> KernelKeptOutcome {
         let id = draft.depositId
         if await withdraw(draft) { return .abandoned }
         guard let id else { return .abandoned }
-        guard draft.isValidated else { return draft.isCommitSent ? .unconfirmed : .abandoned }
+        guard draft.isValidated, !draft.isWithdrawalUnsure else { return draft.mayBeKept ? .unconfirmed : .abandoned }
         draft.stays(id)
         return .kept(id: id)
     }
 
-    /// Retire le dépôt. `false` : la passerelle ne l'a pas fait, il y reste, scellé, et absent de la liste s'il n'est
+    /// Retire le dépôt. `false` : la passerelle ne l'a pas confirmé. Il a pu y rester, scellé, et absent de la liste s'il n'est
     /// pas validé ; aucun balayage ne l'efface encore (#21490).
     @discardableResult
     private func withdraw(_ draft: KernelKeptDraft) async -> Bool {
-        guard let id = draft.depositId else { return true }
         do {
-            try await remove(id)
-            draft.withdrawn()
+            try await remove(draft)
             return true
         } catch {
             return false
         }
+    }
+
+    /// Retire le dépôt de `draft`. Seule une session refusée prouve que rien n'a été touché : la passerelle la lit d'abord. Toute
+    /// autre erreur laisse un doute.
+    private func remove(_ draft: KernelKeptDraft) async throws {
+        guard let id = draft.depositId else { return }
+        try await Task {
+            do {
+                try await remove(id)
+            } catch KernelServiceError.sessionRequired {
+                throw KernelServiceError.sessionRequired
+            } catch KernelServiceError.accountSessionExpired {
+                throw KernelServiceError.accountSessionExpired
+            } catch {
+                draft.withdrawalUnanswered()
+                throw error
+            }
+            draft.withdrawn()
+        }.value
     }
 
     /// Hors d'atteinte de l'annulation. Un élément déjà absent de la passerelle est retiré.

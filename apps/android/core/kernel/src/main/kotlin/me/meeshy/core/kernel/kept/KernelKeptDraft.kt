@@ -112,9 +112,36 @@ public class KernelKeptDraft private constructor(
     }
 
     /** La validation est partie : sans réponse lue, la passerelle a pu garder l'élément. */
+    private var isCommitSent = false
+
+    /** La validation part. `false` si l'on y a renoncé : elle ne doit pas partir. */
+    @Synchronized
+    internal fun commitSent(): Boolean {
+        if (isAbandoned) return false
+        isCommitSent = true
+        return true
+    }
+
+    /** Un retrait est parti sans que la passerelle le refuse : l'élément a pu disparaître, en tout ou en partie. */
     @get:Synchronized
     @set:Synchronized
-    internal var isCommitSent: Boolean = false
+    internal var isWithdrawalUnsure: Boolean = false
+
+    /** La passerelle n'a plus l'élément : rien n'en est gardé, un nouvel essai dépose à neuf. */
+    @Synchronized
+    internal fun withdrawn() {
+        depositId = null
+        isValidated = false
+        isCommitSent = false
+        isWithdrawalUnsure = false
+    }
+
+    /**
+     * La validation est partie, ou a été confirmée, sans qu'on sache si l'élément est resté : ni gardé, ni retiré. Se lit
+     * sans rien jeter.
+     */
+    public val mayBeKept: Boolean
+        @Synchronized get() = keptId == null && depositId != null && (isCommitSent || isValidated)
 
     /** Validé puis abandonné : seul un retrait réussi permet de dire que rien n'est gardé. */
     @get:Synchronized

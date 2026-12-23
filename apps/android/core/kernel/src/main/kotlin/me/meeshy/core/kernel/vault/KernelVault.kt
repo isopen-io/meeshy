@@ -4,6 +4,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -613,6 +614,8 @@ public class KernelVault(
     }
 
     internal fun launch(block: suspend CoroutineScope.() -> Unit): Job = scope.launch(block = block)
+
+    internal fun <T> async(block: suspend CoroutineScope.() -> T): Deferred<T> = scope.async(block = block)
 
     internal suspend fun <T> working(block: suspend () -> T): T {
         mutable.update { it.copy(isWorking = working.incrementAndGet() > 0) }

@@ -75,9 +75,13 @@ public final class KernelKeptDraft: Sendable, KernelKeptPrivate {
         var isValidated = false
         /// La validation est partie : sans réponse lue, la passerelle a pu garder l'élément.
         var isCommitSent = false
+        /// Un retrait est parti sans que la passerelle le refuse : l'élément a pu disparaître, en tout ou en partie.
+        var isWithdrawalUnsure = false
         var isAbandoned = false
         var isBusy = false
         var waiting: [CheckedContinuation<Void, Never>] = []
+
+        var mayBeKept: Bool { keptId == nil && depositId != nil && (isCommitSent || isValidated) }
 
         mutating func stays(_ id: String) {
             keptId = id
@@ -103,7 +107,7 @@ public final class KernelKeptDraft: Sendable, KernelKeptPrivate {
     var keptId: String? { state.withLock { $0.keptId } }
     var isAbandoned: Bool { state.withLock { $0.isAbandoned } }
     var isCommitSent: Bool { state.withLock { $0.isCommitSent } }
-    func commitSent() { state.withLock { $0.isCommitSent = true } }
+    var isWithdrawalUnsure: Bool { state.withLock { $0.isWithdrawalUnsure } }
     var isValidated: Bool { state.withLock { $0.isValidated } }
     var depositId: String? { state.withLock { $0.depositId } }
 
@@ -114,7 +118,30 @@ public final class KernelKeptDraft: Sendable, KernelKeptPrivate {
         }
     }
 
-    func withdrawn() { state.withLock { $0.depositId = nil } }
+    /// La validation part. `false` si l'on y a renoncé : elle ne doit pas partir.
+    func commitSent() -> Bool {
+        state.withLock {
+            guard !$0.isAbandoned else { return false }
+            $0.isCommitSent = true
+            return true
+        }
+    }
+
+    /// La passerelle n'a plus l'élément : rien n'en est gardé, un nouvel essai dépose à neuf.
+    func withdrawn() {
+        state.withLock {
+            $0.depositId = nil
+            $0.isValidated = false
+            $0.isCommitSent = false
+            $0.isWithdrawalUnsure = false
+        }
+    }
+
+    func withdrawalUnanswered() { state.withLock { $0.isWithdrawalUnsure = true } }
+
+    /// La validation est partie, ou a été confirmée, sans qu'on sache si l'élément est resté : ni gardé, ni retiré. Se lit sans
+    /// rien jeter, et `discard()` ne la change pas.
+    public var mayBeKept: Bool { state.withLock { $0.mayBeKept } }
 
     /// Jette le texte et la clé, tout de suite et sans réseau ; une garde en cours s'arrête et retire son dépôt. À appeler au
     /// verrouillage et à la déconnexion. Un message déjà gardé le reste, et se dit gardé ; une validation partie dont on ignore
@@ -125,7 +152,7 @@ public final class KernelKeptDraft: Sendable, KernelKeptPrivate {
             if let id = $0.keptId { return .kept(id: id) }
             $0.isAbandoned = true
             $0.body = nil
-            return $0.depositId != nil && ($0.isCommitSent || $0.isValidated) ? .unconfirmed : .abandoned
+            return $0.mayBeKept ? .unconfirmed : .abandoned
         }
     }
 
@@ -139,7 +166,7 @@ public final class KernelKeptDraft: Sendable, KernelKeptPrivate {
         }
     }
 
-    /// Validé, abandonné, puis non retiré par la passerelle : il est gardé.
+    /// Validé, abandonné, puis retrait refusé par la passerelle : il est gardé.
     func stays(_ id: String) { state.withLock { $0.stays(id) } }
 
     /// Une seule garde à la fois : la suivante attend, puis lit ce que la première a laissé.

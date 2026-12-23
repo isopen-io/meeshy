@@ -5,6 +5,7 @@ import java.io.ByteArrayOutputStream
 import java.util.Base64
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.test.TestScope
@@ -365,7 +366,7 @@ class KernelKeptShelfTest {
             val vault = opened(gateway)
             val draft = draft()
             gateway.onCommit = { vault.kept.abandon(draft) }
-            if (staysThere) gateway.failDeletes = 1
+            if (staysThere) gateway.refuseDeletes = 1
 
             val outcome = vault.keep(draft)
 
@@ -392,7 +393,7 @@ class KernelKeptShelfTest {
         val vault = opened(gateway)
         val draft = draft()
         vault.keep(draft)
-        gateway.failDeletes = 1
+        gateway.refuseDeletes = 1
 
         val outcome = vault.kept.keep(draft, "me") {
             vault.kept.abandon(draft)
@@ -419,6 +420,109 @@ class KernelKeptShelfTest {
         assertThat(vault.keep(draft)).isEqualTo(KernelKeepOutcome.Unconfirmed)
         assertThat(vault.keep(draft)).isEqualTo(KernelKeepOutcome.Abandoned)
         assertThat(gateway.rows).isEmpty()
+    }
+
+    @Test
+    fun `un retrait sans reponse ne se dit jamais garde, qu'il ait eu lieu ou non`() = runTest {
+        for (isDone in listOf(false, true)) {
+            val gateway = FakeKeptGateway()
+            val vault = opened(gateway)
+            val draft = draft()
+            gateway.onCommit = { vault.kept.abandon(draft) }
+            if (isDone) gateway.loseDeleteAnswers = 1 else gateway.failDeletes = 1
+
+            assertThat(vault.keep(draft)).isEqualTo(KernelKeepOutcome.Unconfirmed)
+            assertThat(gateway.rows).hasSize(if (isDone) 0 else 1)
+            assertThat(draft.mayBeKept).isTrue()
+
+            gateway.refuseDeletes = 1
+            assertThat(vault.kept.abandon(draft).await()).isEqualTo(KernelKeepOutcome.Unconfirmed)
+            assertThat(vault.kept.abandon(draft).await()).isEqualTo(KernelKeepOutcome.Abandoned)
+            assertThat(draft.mayBeKept).isFalse()
+        }
+    }
+
+    @Test
+    fun `un retrait sans reponse a la reprise se dit incertain`() = runTest {
+        val gateway = FakeKeptGateway().apply { loseCommitAnswer = true }
+        val vault = opened(gateway)
+        val draft = draft()
+        vault.keep(draft)
+        gateway.loseDeleteAnswers = 1
+
+        val outcome = vault.kept.keep(draft, "me") {
+            vault.kept.abandon(draft)
+            null
+        }
+
+        assertThat(outcome).isEqualTo(KernelKeepOutcome.Unconfirmed)
+        assertThat(gateway.rows).isEmpty()
+    }
+
+    @Test
+    fun `un nouvel essai apres un retrait reste a mi-chemin renvoie tout le message`() = runTest {
+        val gateway = FakeKeptGateway().apply { loseCommitAnswer = true }
+        val vault = opened(gateway)
+        val draft = draft()
+        vault.keep(draft)
+        gateway.failDeletes = 1
+        assertThat(vault.kept.keep(draft, "me") { KernelKeptRefusal.PROTECTED }).isInstanceOf(KernelKeepOutcome.Failed::class.java)
+        val before = gateway.uploads
+
+        assertThat(vault.keep(draft)).isInstanceOf(KernelKeepOutcome.Kept::class.java)
+        assertThat(gateway.uploads).isEqualTo(before * 2)
+        assertThat(gateway.rows).hasSize(1)
+    }
+
+    @Test
+    fun `un refus dont le retrait a reussi n'est plus incertain`() = runTest {
+        val gateway = FakeKeptGateway().apply { loseCommitAnswer = true }
+        val vault = opened(gateway)
+        val draft = draft()
+        vault.keep(draft)
+        assertThat(draft.mayBeKept).isTrue()
+
+        assertThat(vault.kept.keep(draft, "me") { KernelKeptRefusal.PROTECTED }).isEqualTo(KernelKeepOutcome.Refused(KernelKeptRefusal.PROTECTED))
+
+        assertThat(draft.mayBeKept).isFalse()
+        assertThat(vault.kept.abandon(draft).await()).isEqualTo(KernelKeepOutcome.Abandoned)
+    }
+
+    @Test
+    fun `la validation d'un brouillon abandonne ne part pas`() {
+        val draft = draft()
+        draft.abandon()
+
+        assertThat(draft.commitSent()).isFalse()
+        assertThat(draft.mayBeKept).isFalse()
+    }
+
+    @Test
+    fun `un depot neuf ne garde aucun doute de l'element retire`() {
+        val draft = draft()
+        draft.depositId = "k0"
+        assertThat(draft.commitSent()).isTrue()
+        draft.isWithdrawalUnsure = true
+        draft.withdrawn()
+        draft.depositId = "k1"
+
+        assertThat(draft.mayBeKept).isFalse()
+        assertThat(draft.isWithdrawalUnsure).isFalse()
+    }
+
+    @Test
+    fun `renoncer pendant une garde rend l'issue de cette garde`() = runTest {
+        val gateway = FakeKeptGateway()
+        val vault = opened(gateway)
+        val draft = draft()
+        var renounced: Deferred<KernelKeepOutcome>? = null
+        gateway.onCommit = { renounced = vault.kept.abandon(draft) }
+        gateway.refuseDeletes = 1
+
+        val outcome = vault.keep(draft)
+
+        assertThat(outcome).isEqualTo(KernelKeepOutcome.Kept("k0"))
+        assertThat(renounced?.await()).isEqualTo(outcome)
     }
 
     @Test

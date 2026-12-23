@@ -4,6 +4,7 @@ import java.util.Collections
 import java.util.IdentityHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -150,16 +151,21 @@ public class KernelKeptShelf internal constructor(
     }
 
     /**
-     * Rien n'est gardé si la passerelle a retiré l'élément, ou si la validation n'est jamais partie. Sinon, il est gardé quand
-     * la passerelle l'a dit validé, et incertain quand elle n'a pas répondu.
+     * Rien n'est gardé si la passerelle a retiré l'élément, ou si la validation n'est jamais partie. Il est gardé quand elle
+     * l'a dit validé et qu'aucun retrait n'a pu l'atteindre. Dans tout autre cas, on ne sait pas.
      */
     private suspend fun renounced(draft: KernelKeptDraft, token: String?): KernelKeepOutcome {
         val id = draft.depositId
         if (withdraw(draft, token) || id == null) return KernelKeepOutcome.Abandoned
-        if (!draft.isValidated) return if (draft.isCommitSent) KernelKeepOutcome.Unconfirmed else KernelKeepOutcome.Abandoned
+        if (!draft.isValidated || draft.isWithdrawalUnsure) return known(draft)
         draft.stays(id)
         return KernelKeepOutcome.Kept(id)
     }
+
+    /** Ce qu'on sait d'un brouillon abandonné, sans réseau. */
+    private fun known(draft: KernelKeptDraft): KernelKeepOutcome =
+        draft.keptId?.let { KernelKeepOutcome.Kept(it) }
+            ?: if (draft.mayBeKept) KernelKeepOutcome.Unconfirmed else KernelKeepOutcome.Abandoned
 
     /** Dépose, envoie, relit le portillon, valide. Renoncer annule ce travail ; l'appelant retire alors le dépôt. */
     private suspend fun send(
@@ -170,18 +176,20 @@ public class KernelKeptShelf internal constructor(
         recheck: suspend () -> KernelKeptRefusal?,
     ): KernelKeepOutcome {
         val body = draft.body ?: throw CancellationException()
+        // Un retrait sans réponse a pu vider l'élément : il se termine avant tout nouveau dépôt.
+        if (draft.isWithdrawalUnsure) withContext(NonCancellable) { remove(draft, token) }
         val created = deposit(draft, body, startedAt, token)
         if (!created.isCommitted) sendParts(draft, body, created, startedAt, token, progress)
         val refusal = recheck()
         stillInside(startedAt)
         currentCoroutineContext().ensureActive()
         if (refusal != null) {
-            withContext(NonCancellable) { if (created.isCommitted) remove(created.id, token) else withdraw(draft, token) }
+            withContext(NonCancellable) { if (created.isCommitted) remove(draft, token) else withdraw(draft, token) }
             draft.refuse()
             return KernelKeepOutcome.Refused(refusal)
         }
         if (!created.isCommitted) {
-            draft.isCommitSent = true
+            if (!draft.commitSent()) throw CancellationException()
             withContext(NonCancellable) { service.commitItem(created.id, token) }
         }
         if (!draft.kept(created.id)) throw CancellationException()
@@ -191,13 +199,17 @@ public class KernelKeptShelf internal constructor(
     /**
      * Renonce à [draft], garde en cours comprise : sa clé et son texte quittent la mémoire, et son dépôt se retire si le
      * Kernel est ouvert. À appeler quand l'écran se ferme sans avoir gardé. Un message DÉJÀ gardé reste : seul [delete] en efface
-     * un.
+     * un. L'oubli est immédiat ; l'issue rendue attend la garde en cours et le retrait. Ne l'attendre ni depuis `recheck`, ni
+     * depuis `progress`.
      */
-    public fun abandon(draft: KernelKeptDraft) {
+    public fun abandon(draft: KernelKeptDraft): Deferred<KernelKeepOutcome> {
         waiting -= draft
-        draft.abandon() ?: return
+        val isLeftBehind = draft.abandon() != null
         val token = vault.ring.session(vault.now())
-        vault.launch { if (renounced(draft, token) != KernelKeepOutcome.Abandoned) reload() }
+        return vault.async {
+            draft.turn.withLock { if (isLeftBehind) renounced(draft, token) else known(draft) }
+                .also { if (isLeftBehind && it != KernelKeepOutcome.Abandoned) reload() }
+        }
     }
 
     /**
@@ -255,20 +267,33 @@ public class KernelKeptShelf internal constructor(
     }
 
     /**
-     * Retire le dépôt. `false` : la passerelle ne l'a pas fait, il y reste, scellé, et absent de la liste s'il n'est pas validé ; aucun balayage ne
+     * Retire le dépôt. `false` : la passerelle ne l'a pas confirmé. Il a pu y rester, scellé, et absent de la liste s'il n'est pas validé ; aucun balayage ne
      * l'efface encore (#21490).
      */
     private suspend fun withdraw(draft: KernelKeptDraft, token: String?): Boolean {
-        val itemId = draft.depositId ?: return true
+        if (draft.depositId == null) return true
         return try {
-            remove(itemId, token ?: return false)
-            draft.depositId = null
+            remove(draft, token ?: return false)
             true
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             false
         }
+    }
+
+    /**
+     * Retire le dépôt de [draft]. Seule une session refusée prouve que rien n'a été touché : la passerelle la lit d'abord.
+     * Toute autre erreur laisse un doute.
+     */
+    private suspend fun remove(draft: KernelKeptDraft, token: String) {
+        try {
+            remove(draft.depositId ?: return, token)
+        } catch (error: Exception) {
+            if (error !is KernelServiceError.SessionRequired && error !is KernelServiceError.AccountSessionExpired) draft.isWithdrawalUnsure = true
+            throw error
+        }
+        draft.withdrawn()
     }
 
     /** Un élément déjà absent de la passerelle est retiré. */
