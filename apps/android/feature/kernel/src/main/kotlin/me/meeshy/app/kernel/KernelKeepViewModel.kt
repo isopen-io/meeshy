@@ -76,6 +76,7 @@ class KernelKeepViewModel @Inject constructor(
         val vault = vault ?: return
         if (isHandedOff) return
         isHandedOff = true
+        coordinator.sheetHandedOff()
         background.keep(items, from = 0, vault = vault, retry = coordinator.resumer)
     }
 
