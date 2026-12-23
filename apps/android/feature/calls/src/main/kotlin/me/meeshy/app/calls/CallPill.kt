@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
@@ -136,6 +137,7 @@ fun CallPill(
     names: CallHeaderNames = CallHeaderNames(givenName = null, groupName = null),
     reduceMotion: Boolean = LocalReduceMotion.current,
     onCollapse: (() -> Unit)? = null,
+    peerVideo: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val reopenLabel = stringResource(R.string.call_pill_reopen)
     val collapseLabel = stringResource(R.string.call_pill_collapse)
@@ -152,7 +154,7 @@ fun CallPill(
         if (sharing) {
             CallPillSharing(state, title, reopenLabel, ongoingLabel, collapseActions, onClick, onStopScreenShare)
         } else {
-            CallPillIdle(state, title, peerAvatarUrl, peerUserId, reopenLabel, ongoingLabel, collapseActions, onClick, onToggleMute, onToggleSpeaker, onHangUp)
+            CallPillIdle(state, title, peerAvatarUrl, peerUserId, reopenLabel, ongoingLabel, collapseActions, onClick, onToggleMute, onToggleSpeaker, onHangUp, peerVideo)
         }
     }
 }
@@ -210,6 +212,7 @@ private fun CallPillIdle(
     onToggleMute: () -> Unit,
     onToggleSpeaker: () -> Unit,
     onHangUp: () -> Unit,
+    peerVideo: (@Composable (Modifier) -> Unit)?,
 ) {
     val accent = hexColor(CallTileRim.peerAvatar(peerUserId, state.peerName))
     val rim = CallTileRim.reducedRim(peerUserId, state.peerName, MeeshyTheme.tokens.warning)
@@ -226,7 +229,7 @@ private fun CallPillIdle(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CallPillReopenArea(reopenLabel, ongoingLabel, collapseActions, onClick) {
-            CallPillIdentity(state = state, title = title, peerAvatarUrl = peerAvatarUrl, accent = accent)
+            CallPillIdentity(state, title, peerAvatarUrl, accent, peerVideo)
         }
         CallPillControls(
             state = state,
@@ -262,15 +265,26 @@ private fun RowScope.CallPillReopenArea(
 
 /** Hors partage : l'avatar à la couleur de l'autre, « nom · durée » (P18.3) et le glyphe d'appel ou de vidéo. */
 @Composable
-private fun RowScope.CallPillIdentity(state: CallUiState, title: String?, peerAvatarUrl: String?, accent: Color) {
+private fun RowScope.CallPillIdentity(
+    state: CallUiState,
+    title: String?,
+    peerAvatarUrl: String?,
+    accent: Color,
+    peerVideo: (@Composable (Modifier) -> Unit)?,
+) {
     // Decorative: the identity row's label already names the peer.
-    MeeshyAvatar(
-        name = state.peerName,
-        size = 40.dp,
-        containerColor = accent,
-        imageUrl = peerAvatarUrl,
-        modifier = Modifier.clearAndSetSemantics { },
-    )
+    // #24160 — le bandeau montre la vidéo de l'autre à la place de son avatar (iOS `FloatingCallPillView`).
+    if (peerVideo != null) {
+        peerVideo(Modifier.size(40.dp).clearAndSetSemantics { })
+    } else {
+        MeeshyAvatar(
+            name = state.peerName,
+            size = 40.dp,
+            containerColor = accent,
+            imageUrl = peerAvatarUrl,
+            modifier = Modifier.clearAndSetSemantics { },
+        )
+    }
 
     Text(
         text = reducedLabel(title, pillStatusLine(state), pillStatusColor(state.status)),

@@ -13,6 +13,7 @@ import me.meeshy.app.calls.CallStatus
 import me.meeshy.app.calls.CallViewModel
 import me.meeshy.app.calls.endProposes
 import me.meeshy.sdk.model.call.CallReducedEnding
+import me.meeshy.sdk.model.call.CallReducedPresence
 import me.meeshy.sdk.model.call.CallStatusLabelLaw
 import me.meeshy.sdk.model.call.CallVignetteTier
 
@@ -58,19 +59,18 @@ internal fun rememberCallFarewell(
  */
 @Composable
 internal fun CallReducedVignetteHost(
-    callReduced: Boolean,
-    callVignette: Boolean,
+    reducedCall: ReducedCall,
     callStatus: CallStatus,
     callViewModel: CallViewModel,
     navController: NavHostController,
     tier: CallVignetteTier,
     onTierChange: (CallVignetteTier) -> Unit,
 ) {
-    val vignetteShown = callReduced && callVignette
+    val vignetteShown = reducedCall.presence == CallReducedPresence.Vignette
     val endProposes = callStatus == CallStatus.ENDED && callViewModel.endProposes()
     val farewell = rememberCallFarewell(callStatus, vignetteShown, FeedOverlayTransition.reduceMotion, endProposes)
     if (vignetteShown || farewell.shown) {
-        MinimizedCallVignette(callViewModel, navController, tier, onTierChange, farewell = farewell.takeIf { it.shown })
+        MinimizedCallVignette(callViewModel, navController, tier, onTierChange, reducedCall, farewell = farewell.takeIf { it.shown })
     }
 }
 
