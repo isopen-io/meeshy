@@ -109,7 +109,9 @@ export function MeeshyButton({
   const hold = useHold(onHoldChange);
   const isHold = shape === 'hold';
   const isTinted = tint !== undefined;
-  const recipe = meeshyButtonRecipe({ kind, size, shape, scheme, isPressed, isEnabled: !disabled, isPending, isDeferred, isDestructive, isTinted, hasTintInk: tintInk !== undefined });
+  const measured = meeshyButtonRecipe({ kind, size, shape, scheme, isPressed, isEnabled: !disabled, isPending, isDeferred, isDestructive, isTinted, hasTintInk: tintInk !== undefined });
+  /* Le verre de thème est clair en clair : l'encre blanche des médias y disparaîtrait. */
+  const recipe = measured.ink === 'onMedia' && host.tone === 'theme' ? { ...measured, ink: 'themeInk' as const } : measured;
   const glass =
     recipe.kind === 'glass'
       ? meeshyGlassRecipe({ tone: host.tone, tint: null, isTinted, isInteractive: recipe.isActionEnabled, isPressed: isPressed && recipe.isActionEnabled, isNested: host.nested, material: host.opaque ? 'opaque' : 'drawn' })

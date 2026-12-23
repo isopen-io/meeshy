@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="imager_section_style">Style</string>
+    <string name="imager_section_content">Contenu</string>
+    <string name="imager_section_media">Médias</string>
+    <string name="imager_section_link">Lien</string>
+    <string name="imager_section_format">Format</string>
+    <string name="imager_facet_models">Modèles</string>
+    <string name="imager_facet_palette">Couleurs</string>
+    <string name="imager_facet_backdrop">Fond</string>
+    <string name="imager_facet_typeface">Police</string>
+    <string name="imager_facet_connector">Liaison</string>
+    <string name="imager_facet_decor">Décor</string>
+    <string name="imager_facet_compose">Composition</string>
+    <string name="imager_facet_parts">Éléments</string>
+    <string name="imager_facet_names">Noms</string>
+    <string name="imager_facet_signature">Signature</string>
+    <string name="imager_facet_language">Langue</string>
+    <string name="imager_facet_place">Place</string>
+    <string name="imager_facet_arrangement">Agencement</string>
+    <string name="imager_facet_pick">Choix</string>
+    <string name="imager_facet_framing">Cadrage</string>
+    <string name="imager_facet_sound">Son</string>
+    <string name="imager_facet_clip">Extrait</string>
+    <string name="imager_facet_link_form">Forme</string>
+    <string name="imager_facet_aspect">Taille</string>
+    <string name="imager_facet_header">En-tête</string>
+    <string name="imager_facet_tilt">Rotation</string>
+    <string name="imager_facet_scroll">Défilement</string>
+    <string name="imager_part_quote">Citation</string>
+    <string name="imager_part_text">Texte</string>
+    <string name="imager_parts_last">Il faut garder au moins un élément</string>
+    <string name="imager_link_form_text">Dans le texte</string>
+    <string name="imager_link_form_chip">Pastille</string>
+    <string name="imager_link_form_card">Carte</string>
+    <string name="imager_link_form_banner">Bannière</string>
+    <string name="imager_place_backdrop">En fond</string>
+    <string name="imager_place_above">Au-dessus</string>
+    <string name="imager_place_below">En dessous</string>
+    <string name="imager_framing_zoom">Zoom</string>
+    <string name="imager_framing_recenter">Recentrer</string>
+    <string name="imager_visual_item">Média %1$d</string>
+</resources>

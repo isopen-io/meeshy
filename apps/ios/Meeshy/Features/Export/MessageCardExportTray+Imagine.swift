@@ -2,8 +2,6 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-// MARK: - Les panneaux nés avec « Imagine » (#8692) : Format, Frame, Médias
-
 enum ImagerLengthLabel {
 
     static func label(for choice: ImagerLengthChoice) -> String {
@@ -16,7 +14,7 @@ enum ImagerLengthLabel {
     }
 }
 
-/// Ce que les panneaux « Frame » et « Médias » OFFRENT — un réglage n'existe
+/// Ce que les réglages d'en-tête, de noms et de médias OFFRENT — un réglage n'existe
 /// que s'il change la carte (loi 4 : un contrôle existe s'il a un effet).
 /// Lois pures, lues par le plateau et par leurs témoins.
 enum MessageCardTrayOffer {
@@ -39,13 +37,6 @@ enum MessageCardTrayOffer {
     /// COMMENT ils s'agencent : dès deux visuels, et jamais en fond — le fond n'en montre qu'un (#9235).
     static func arrangements(_ format: MessageCardFormat, kinds: [MessageCardMediaKind]) -> [MessageCardMediaArrangement] {
         kinds.filter(\.isVisual).count > 1 && format.disposition.mediaLayout != .backdrop ? MessageCardMediaArrangement.allCases : []
-    }
-
-    /// LEQUEL se montre : « une seule » et « en fond » choisissent parmi deux visuels au moins.
-    static func featuredChoices(_ format: MessageCardFormat, media: [MessageCardMedia]) -> [MessageCardMedia] {
-        let visuals = media.filter { $0.kind.isVisual }
-        let showsOne = format.disposition.mediaLayout == .backdrop || format.disposition.mediaArrangement == .single
-        return visuals.count > 1 && showsOne ? visuals : []
     }
 
     /// « Auteur du média » : hors fond, pour un visuel dont on sait qui l'a posté.
@@ -73,7 +64,7 @@ enum MessageCardTrayOffer {
         sound(media) != nil
     }
 
-    /// La police de la transcription — le catalogue de l'onglet « Police » —
+    /// La police de la transcription — le catalogue de la facette « Police » —
     /// ne se choisit que pour une transcription montrée.
     static func transcriptTypefaces(_ format: MessageCardFormat, media: [MessageCardMedia]) -> [MessageCardTypefaceID] {
         offersTranscript(media) && format.disposition.showsTranscript ? MessageCardTypefaceID.allCases : []
@@ -122,10 +113,183 @@ struct MessageCardExcerpt: Equatable {
     }
 }
 
+/// Ce qu'une facette règle dans la vidéo d'un son ou d'une autre vidéo (#25966).
+struct ImagerClipOffer: Equatable {
+    let quarters: [ImagerLengthChoice]
+    let lengths: [MessageCardClipLength]
+    let excerpt: MessageCardExcerpt?
+    let soundDuration: Double?
+
+    static let none = ImagerClipOffer(quarters: [], lengths: [], excerpt: nil, soundDuration: nil)
+
+    /// « Extrait » n'a d'effet que s'il reste une durée ou un passage à choisir.
+    var isEmpty: Bool { quarters.isEmpty && lengths.isEmpty && excerpt == nil }
+
+    static func of(output: MessageCardOutput, media: [MessageCardMedia], plan: MessageCardMotionPlan?) -> ImagerClipOffer {
+        ImagerClipOffer(quarters: MessageCardTrayOffer.clipQuarters(output: output, media: media),
+                        lengths: MessageCardTrayOffer.clipLengths(output: output, media: media),
+                        excerpt: MessageCardTrayOffer.excerpt(plan: plan, media: media),
+                        soundDuration: MessageCardTrayOffer.sound(media)?.duration)
+    }
+}
+
+// MARK: - Les réglages de « Médias », « Lien » et « Format »
+
 extension MessageCardExportTray {
 
-    /// Le FORMAT de l'image — la toile dessinée à son rapport, sous son nom.
-    var formatPanel: some View {
+    var mediaPlaceRow: some View {
+        row {
+            ForEach(MessageCardTrayOffer.mediaLayouts(media.map(\.kind)), id: \.self) { layout in
+                symbolTile(MessageCardExportText.mediaLayoutLabel(layout), MessageCardExportSymbols.mediaLayout(layout),
+                           selected: layout == format.disposition.mediaLayout) { format.disposition.mediaLayout = layout }
+            }
+        }
+    }
+
+    var arrangementRow: some View {
+        row {
+            ForEach(MessageCardTrayOffer.arrangements(format, kinds: media.map(\.kind)), id: \.self) { arrangement in
+                symbolTile(MessageCardExportText.arrangementLabel(arrangement), MessageCardExportSymbols.arrangement(arrangement),
+                           selected: arrangement == format.disposition.mediaArrangement) { format.disposition.mediaArrangement = arrangement }
+            }
+        }
+    }
+
+    /// Une vignette par visuel : la garder ou la retirer ; et, quand la carte
+    /// n'en montre qu'un (« une seule », « en fond »), choisir lequel.
+    var pickRow: some View {
+        let ids = card.visuals.map(\.id)
+        return row {
+            ForEach(Array(card.visuals.enumerated()), id: \.element.id) { index, visual in
+                let kind = kinds[visual.id] ?? .image
+                let selected = card.isExclusive ? visual.id == card.featured : visual.kept
+                chip(MessageCardExportText.featuredLabel(kind, position: index + 1, count: ids.count), selected: selected) {
+                    choices.pick = choices.pick.tapping(visual.id, among: ids, exclusive: card.isExclusive)
+                } content: {
+                    MessageCardFeaturedThumb(picture: thumbs.pictures.images[visual.id], kind: kind, side: Self.pickSide)
+                        .opacity(visual.kept ? 1 : 0.35)
+                        .overlay {
+                            if !visual.kept {
+                                Image(systemName: "eye.slash.fill").font(.title3).foregroundStyle(.primary)
+                            }
+                        }
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(ImagerWords.facet(.pick))
+    }
+
+    private static let pickSide: CGFloat = 64
+
+    /// Le style du son, puis sa transcription et son minuteur, puis la police de la transcription.
+    var soundRow: some View {
+        let typefaces = MessageCardTrayOffer.transcriptTypefaces(format, media: media)
+        return row {
+            ForEach(MessageCardTrayOffer.audioStyles(media.map(\.kind)), id: \.self) { style in
+                symbolTile(MessageCardExportText.audioStyleLabel(style), MessageCardExportSymbols.audioStyle(style),
+                           selected: style == format.disposition.audioStyle) { format.disposition.audioStyle = style }
+            }
+            rule
+            if MessageCardTrayOffer.offersTranscript(media) {
+                pill(MessageCardExportText.text("export.card.media.transcript", "Transcription"), selected: format.disposition.showsTranscript) {
+                    format.disposition.showsTranscript.toggle()
+                }
+            }
+            if MessageCardTrayOffer.offersTimer(media) {
+                pill(MessageCardExportText.text("export.card.media.timer", "Minuteur"), selected: format.disposition.showsTimer) {
+                    format.disposition.showsTimer.toggle()
+                }
+            }
+            if !typefaces.isEmpty {
+                rule
+                transcriptTypefaces(typefaces)
+            }
+        }
+    }
+
+    private func transcriptTypefaces(_ typefaces: [MessageCardTypefaceID]) -> some View {
+        let current = format.disposition.transcriptTypeface ?? format.template.typeface
+        return HStack(spacing: MeeshySpacing.xs) {
+            ForEach(typefaces, id: \.self) { typeface in
+                chip(MessageCardExportText.typefaceLabel(typeface), selected: typeface == current) {
+                    format.disposition.transcriptTypeface = typeface
+                } content: {
+                    Text(verbatim: "Aa")
+                        .font(MessageCardFontStyle.font(typeface.typeface.replyFace, size: 18))
+                        .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(MessageCardExportText.text("export.card.media.transcriptFont", "Police de la transcription"))
+    }
+
+    /// Au-delà d'une minute, la part rendue depuis le début (#14332) ; sinon la
+    /// durée, et le passage qu'on glisse sur l'onde. Le passage reste HORS du
+    /// défilement : deux glissements horizontaux se voleraient le doigt.
+    @ViewBuilder
+    var clipRow: some View {
+        if !clip.quarters.isEmpty {
+            row {
+                ForEach(clip.quarters, id: \.quarter) { choice in
+                    pill(ImagerLengthLabel.label(for: choice), selected: choice.quarter == clipQuarter) {
+                        clipQuarter = choice.quarter
+                    }
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(String(localized: "export.imager.length.title", defaultValue: "Quelle durée imager ?", bundle: .main))
+        } else {
+            HStack(spacing: 0) {
+                if !clip.lengths.isEmpty {
+                    clipLengths.frame(maxWidth: clip.excerpt == nil ? .infinity : Self.clipLengthsWidth)
+                }
+                if let excerpt = clip.excerpt {
+                    MessageCardExcerptStrip(excerpt: excerpt, onMove: onExcerptStart)
+                        .padding(.horizontal, MeeshySpacing.lg)
+                }
+            }
+        }
+    }
+
+    private static let clipLengthsWidth: CGFloat = 168
+
+    private var clipLengths: some View {
+        let selected = format.disposition.clipLength.selected(among: clip.lengths, soundDuration: clip.soundDuration)
+        return row {
+            ForEach(clip.lengths, id: \.self) { length in
+                pill(MessageCardExportText.clipLabel(length), selected: length == selected) {
+                    format.disposition.clipLength = length
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(MessageCardExportText.text("export.card.clip.label", "Durée de la vidéo"))
+    }
+
+    var linkFormRow: some View {
+        row {
+            ForEach(card.link?.forms ?? [], id: \.self) { form in
+                symbolTile(ImagerWords.linkForm(form), ImagerSymbols.linkForm(form), selected: form == card.link?.form) {
+                    format.disposition.linkForm = form
+                }
+            }
+        }
+    }
+
+    var linkPlaceRow: some View {
+        row {
+            ForEach(ImagerLinkPlace.allCases, id: \.self) { place in
+                symbolTile(ImagerWords.linkPlace(place), ImagerSymbols.linkPlace(place), selected: place == format.disposition.linkPlace) {
+                    format.disposition.linkPlace = place
+                }
+            }
+        }
+    }
+
+    /// Le format de l'image — la toile dessinée à son rapport, sous son nom.
+    var aspectRow: some View {
         row {
             ForEach(MessageCardAspect.allCases, id: \.self) { aspect in
                 tile(MessageCardExportText.aspectLabel(aspect), selected: aspect == format.disposition.aspect) {
@@ -138,225 +302,22 @@ extension MessageCardExportTray {
         }
     }
 
-    /// « Frame » — l'en-tête en ligne, lettre à lettre ou couché ; l'inclinaison
-    /// du message ; la place des noms ; la date, les heures et le pseudo.
-    var framePanel: some View {
-        let orientations = MessageCardTrayOffer.headerOrientations(format, hasTitle: hasTitle)
-        let placements = MessageCardTrayOffer.placements(format)
-        return VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            row {
-                ForEach(orientations, id: \.self) { orientation in
-                    tile(MessageCardExportText.headerLabel(orientation), selected: orientation == format.disposition.headerOrientation) {
-                        format.disposition.headerOrientation = orientation
-                    } content: {
-                        Image(systemName: MessageCardExportSymbols.header(orientation)).font(.title3)
-                    }
-                }
-                ForEach(MessageCardTilt.allCases, id: \.self) { tilt in
-                    tile(MessageCardExportText.tiltLabel(tilt), selected: tilt == format.disposition.tilt) {
-                        format.disposition.tilt = tilt
-                    } content: {
-                        Image(systemName: MessageCardExportSymbols.tilt(tilt)).font(.title3)
-                    }
-                }
-            }
-            decorRow
-            row {
-                ForEach(format.frameToggles(hasHandles: hasHandles), id: \.self) { toggle in
-                    pill(MessageCardExportText.toggleLabel(toggle), selected: format[toggle]) {
-                        format[toggle].toggle()
-                    }
-                }
-                ForEach(placements, id: \.self) { placement in
-                    pill(MessageCardExportText.placementLabel(placement), selected: placement == format.disposition.authorPlacement) {
-                        format.disposition.authorPlacement = placement
-                    }
-                }
-            }
-        }
-    }
-
-    /// Le décor de la maquette (#18673) : centré, le cadre, l'ornement.
-    private var decorRow: some View {
+    var headerRow: some View {
         row {
-            pill(MessageCardExportText.text("export.card.decor.center", "Centré"), selected: format.disposition.decor.alignment == .center) {
-                format.disposition.decor.alignment = format.disposition.decor.alignment == .center ? .start : .center
-            }
-            ForEach(MessageCardDecor.Frame.allCases, id: \.self) { frame in
-                pill(MessageCardExportText.frameLabel(frame), selected: frame == format.disposition.decor.frame) {
-                    format.disposition.decor.frame = frame
-                }
-            }
-            ForEach(MessageCardDecor.Ornament.allCases, id: \.self) { ornament in
-                pill(MessageCardExportText.ornamentLabel(ornament), selected: ornament == format.disposition.decor.ornament) {
-                    format.disposition.decor.ornament = ornament
-                }
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(MessageCardExportText.text("export.card.decor.label", "Décor"))
-    }
-
-    /// « Médias » — où se posent les images, comment elles s'agencent, laquelle
-    /// se montre et qui l'a postée (#9235) ; comment se représente un son, sa
-    /// transcription, son minuteur, et — pour une vidéo — la durée et le passage (#8979).
-    var mediaPanel: some View {
-        let kinds = media.map(\.kind)
-        let layouts = MessageCardTrayOffer.mediaLayouts(kinds)
-        let arrangements = MessageCardTrayOffer.arrangements(format, kinds: kinds)
-        let styles = MessageCardTrayOffer.audioStyles(kinds)
-        return VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            if !layouts.isEmpty {
-                row {
-                    ForEach(layouts, id: \.self) { layout in
-                        tile(MessageCardExportText.mediaLayoutLabel(layout), selected: layout == format.disposition.mediaLayout) {
-                            format.disposition.mediaLayout = layout
-                        } content: {
-                            Image(systemName: MessageCardExportSymbols.mediaLayout(layout)).font(.title3)
-                        }
-                    }
-                }
-            }
-            if !arrangements.isEmpty {
-                row {
-                    ForEach(arrangements, id: \.self) { arrangement in
-                        tile(MessageCardExportText.arrangementLabel(arrangement), selected: arrangement == format.disposition.mediaArrangement) {
-                            format.disposition.mediaArrangement = arrangement
-                        } content: {
-                            Image(systemName: MessageCardExportSymbols.arrangement(arrangement)).font(.title3)
-                        }
-                    }
-                }
-            }
-            featuredOptions
-            if MessageCardTrayOffer.offersMediaAuthor(format, hasMediaAuthors: hasMediaAuthors) {
-                row {
-                    pill(MessageCardExportText.text("export.card.media.author", "Auteur du média"), selected: format.disposition.showsMediaAuthor) {
-                        format.disposition.showsMediaAuthor.toggle()
-                    }
-                }
-            }
-            if !styles.isEmpty {
-                row {
-                    ForEach(styles, id: \.self) { style in
-                        tile(MessageCardExportText.audioStyleLabel(style), selected: style == format.disposition.audioStyle) {
-                            format.disposition.audioStyle = style
-                        } content: {
-                            Image(systemName: MessageCardExportSymbols.audioStyle(style)).font(.title3)
-                        }
-                    }
-                }
-            }
-            soundOptions
-            clipOptions
-        }
-    }
-
-    /// Le visuel que « une seule » et « en fond » montrent — ses propres pixels, l'élu cerclé.
-    @ViewBuilder
-    private var featuredOptions: some View {
-        let choices = MessageCardTrayOffer.featuredChoices(format, media: media)
-        if let first = choices.first {
-            let current = choices.first { $0.id == featuredMedia }?.id ?? first.id
-            row {
-                ForEach(Array(choices.enumerated()), id: \.element.id) { index, item in
-                    chip(MessageCardExportText.featuredLabel(item.kind, position: index + 1, count: choices.count), selected: item.id == current) {
-                        featuredMedia = item.id
-                    } content: {
-                        MessageCardFeaturedThumb(picture: thumbs.pictures.images[item.id], kind: item.kind)
-                    }
-                }
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(MessageCardExportText.text("export.card.media.featured", "Le média montré"))
-        }
-    }
-
-    /// La transcription et le minuteur, puis la police de la transcription.
-    @ViewBuilder
-    private var soundOptions: some View {
-        let typefaces = MessageCardTrayOffer.transcriptTypefaces(format, media: media)
-        if MessageCardTrayOffer.offersTimer(media) {
-            row {
-                if MessageCardTrayOffer.offersTranscript(media) {
-                    pill(MessageCardExportText.text("export.card.media.transcript", "Transcription"), selected: format.disposition.showsTranscript) {
-                        format.disposition.showsTranscript.toggle()
-                    }
-                }
-                pill(MessageCardExportText.text("export.card.media.timer", "Minuteur"), selected: format.disposition.showsTimer) {
-                    format.disposition.showsTimer.toggle()
-                }
-                if !typefaces.isEmpty {
-                    let current = format.disposition.transcriptTypeface ?? format.template.typeface
-                    HStack(spacing: MeeshySpacing.xs) {
-                        ForEach(typefaces, id: \.self) { typeface in
-                            chip(MessageCardExportText.typefaceLabel(typeface), selected: typeface == current) {
-                                format.disposition.transcriptTypeface = typeface
-                            } content: {
-                                Text(verbatim: "Aa").font(MessageCardFontStyle.font(typeface.typeface.replyFace, size: 18))
-                            }
-                        }
-                    }
-                    .accessibilityElement(children: .contain)
-                    .accessibilityLabel(MessageCardExportText.text("export.card.media.transcriptFont", "Police de la transcription"))
-                }
+            ForEach(MessageCardTrayOffer.headerOrientations(format, hasTitle: hasTitle), id: \.self) { orientation in
+                symbolTile(MessageCardExportText.headerLabel(orientation), MessageCardExportSymbols.header(orientation),
+                           selected: orientation == format.disposition.headerOrientation) { format.disposition.headerOrientation = orientation }
             }
         }
     }
 
-    /// En vidéo : la durée, puis le passage qu'on fait glisser sur l'onde ; au-delà
-    /// d'une minute, la part rendue depuis le début (#14332).
-    @ViewBuilder
-    private var clipOptions: some View {
-        let lengths = MessageCardTrayOffer.clipLengths(output: output, media: media)
-        let quarters = MessageCardTrayOffer.clipQuarters(output: output, media: media)
-        let sound = MessageCardTrayOffer.sound(media)
-        if !quarters.isEmpty {
-            row {
-                ForEach(quarters, id: \.quarter) { choice in
-                    pill(ImagerLengthLabel.label(for: choice), selected: choice.quarter == clipQuarter) {
-                        clipQuarter = choice.quarter
-                    }
-                }
+    var tiltRow: some View {
+        row {
+            ForEach(MessageCardTilt.allCases, id: \.self) { tilt in
+                symbolTile(MessageCardExportText.tiltLabel(tilt), MessageCardExportSymbols.tilt(tilt),
+                           selected: tilt == format.disposition.tilt) { format.disposition.tilt = tilt }
             }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(String(localized: "export.imager.length.title", defaultValue: "Quelle durée imager ?", bundle: .main))
         }
-        if !lengths.isEmpty {
-            let selected = format.disposition.clipLength.selected(among: lengths, soundDuration: sound?.duration)
-            row {
-                ForEach(lengths, id: \.self) { length in
-                    pill(MessageCardExportText.clipLabel(length), selected: length == selected) {
-                        format.disposition.clipLength = length
-                    }
-                }
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(MessageCardExportText.text("export.card.clip.label", "Durée de la vidéo"))
-        }
-        if let excerpt = MessageCardTrayOffer.excerpt(plan: plan, media: media) {
-            MessageCardExcerptStrip(excerpt: excerpt, onMove: onExcerptStart)
-                .padding(.horizontal, MeeshySpacing.lg)
-        }
-    }
-
-    /// Une pastille carrée compacte — une police parmi d'autres, sans légende (VoiceOver la nomme).
-    func chip<Content: View>(_ label: String, selected: Bool, action: @escaping () -> Void, @ViewBuilder content: () -> Content) -> some View {
-        Button {
-            action()
-        } label: {
-            content()
-                .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
-                .background(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus, style: .continuous).fill(Color.primary.opacity(selected ? 0.14 : 0.06)))
-                .overlay(
-                    RoundedRectangle(cornerRadius: MeeshyRadius.smPlus, style: .continuous)
-                        .strokeBorder(selected ? Color.primary : Color.clear, lineWidth: MeeshyBorder.strong)
-                )
-        }
-        .buttonStyle(MessageCardPressStyle())
-        .foregroundStyle(.primary)
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 }
 
@@ -390,6 +351,7 @@ struct MessageCardAspectGlyph: View {
 struct MessageCardFeaturedThumb: View {
     let picture: CGImage?
     let kind: MessageCardMediaKind
+    var side: CGFloat = MeeshyControlSize.tapTarget
 
     var body: some View {
         ZStack {
@@ -407,7 +369,7 @@ struct MessageCardFeaturedThumb: View {
                     .shadow(radius: 2)
             }
         }
-        .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
+        .frame(width: side, height: side)
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus, style: .continuous))
         .accessibilityHidden(true)
     }

@@ -80,8 +80,8 @@ nonisolated enum MessageCardBackdropLoader {
     }
 }
 
-/// La rangée « Fond » du plateau : choisir une photo ou une vidéo, régler son
-/// voile, la retirer. Les palettes restent dessous : elles teintent le voile.
+/// La facette « Fond » : choisir une photo ou une vidéo, régler son voile, la
+/// recadrer, la retirer.
 struct MessageCardBackdropPanel: View {
     let chosen: MessageCardChosenBackdrop?
     let loading: Bool
