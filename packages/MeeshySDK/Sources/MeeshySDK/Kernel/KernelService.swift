@@ -62,6 +62,23 @@ public struct KernelStatus: Decodable, Sendable, Equatable {
     public let categories: [Category]?
     public let destroyedAt: Date?
     public let reason: String?
+    /// Ce que la passerelle sait garder hors des quatre catégories, dans tous les états. Absent : une passerelle plus ancienne.
+    public let supportedFolders: [String]?
+    /// L'état de ces dossiers, Kernel actif seulement.
+    public let folders: [Folder]?
+
+    /// `folder` reste un texte brut : un dossier d'une version plus récente ne rend pas l'état illisible.
+    public struct Folder: Decodable, Sendable, Equatable {
+        public let folder: String
+        public let ready: Bool
+        public let itemCount: Int
+    }
+
+    /// Cette passerelle sait garder un message, que le Kernel existe ou non. `false` : l'entrée « Ajouter au Kernel » est ABSENTE.
+    public var keepsMessages: Bool { supportedFolders?.contains(KernelKept.folder) ?? false }
+
+    /// L'état du dossier des messages gardés ; `nil` sans Kernel actif.
+    public var keptFolder: Folder? { folders?.first { $0.folder == KernelKept.folder } }
 }
 
 public struct KernelSessionGrant: Decodable, Sendable {
@@ -77,6 +94,12 @@ public struct KernelSessionGrant: Decodable, Sendable {
     public let target: String?
     public let wrappedMasterKey: String?
     public let categories: [CategoryKey]?
+    public let folders: [FolderKey]?
+
+    public struct FolderKey: Decodable, Sendable {
+        public let folder: String
+        public let wrappedKey: String?
+    }
 }
 
 public struct KernelUnlockFailure: Decodable, Sendable, Equatable {
@@ -121,6 +144,8 @@ public enum KernelServiceError: Error, Equatable, Sendable {
     case sessionRequired
     case invalidPassword
     case invalid(code: String?)
+    /// L'élément n'existe pas, ou plus, dans ce coffre.
+    case itemNotFound
     case server(status: Int)
     case accountSessionExpired
 }
@@ -183,11 +208,12 @@ public final class KernelService: KernelServiceProviding {
         let destroyed: Bool?
         let attemptsBeforeNextConsequence: Int?
         let nextFailureDestroys: Bool?
+        let reason: String?
     }
 
     // MARK: Transport
 
-    private func send(
+    func send(
         _ endpoint: MeEndpoint,
         method: String,
         json: (any Encodable)? = nil,
@@ -247,12 +273,13 @@ public final class KernelService: KernelServiceProviding {
                 destroyed: err?.destroyed ?? false,
                 attemptsBeforeNextConsequence: err?.attemptsBeforeNextConsequence ?? 0,
                 nextFailureDestroys: err?.nextFailureDestroys ?? false))
+        case (400, "KERNEL_INVALID_INPUT") where err?.reason == "not-found": return .itemNotFound
         case (400, let code): return .invalid(code: code)
         default: return .server(status: status)
         }
     }
 
-    private func decode<T: Decodable>(_ type: T.Type, _ data: Data) throws -> T {
+    func decode<T: Decodable>(_ type: T.Type, _ data: Data) throws -> T {
         try decoder.decode(Envelope<T>.self, from: data).data
     }
 
