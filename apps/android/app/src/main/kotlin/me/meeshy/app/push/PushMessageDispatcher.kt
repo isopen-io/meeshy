@@ -13,6 +13,7 @@ import me.meeshy.app.talkie.TalkieWakeHandler
 import me.meeshy.app.unwell.CircleSignalPushHandler
 import me.meeshy.sdk.call.CallFreshnessChecker
 import me.meeshy.sdk.model.call.CallFreshness
+import me.meeshy.sdk.model.call.CallStopPush
 import me.meeshy.sdk.model.call.IncomingCallPushRoute
 import me.meeshy.sdk.auth.SavedAccountsStore
 import me.meeshy.sdk.model.auth.SavedAccounts
@@ -21,6 +22,7 @@ import me.meeshy.sdk.call.RingIceServers
 import me.meeshy.sdk.model.push.PushRecipient
 import me.meeshy.sdk.net.TokenStore
 import me.meeshy.sdk.session.SessionRepository
+import me.meeshy.sdk.socket.CallSignalManager
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -75,6 +77,7 @@ class PushMessageDispatcher @Inject constructor(
     private val callAvailabilityHandler: CallAvailabilityPushHandler,
     private val messagePresenter: MessageNotificationPresenter,
     private val freshness: CallFreshnessChecker,
+    private val callSignals: CallSignalManager,
     observers: Set<@JvmSuppressWildcards PushObserver>,
     private val savedAccounts: SavedAccountsStore,
     private val ringIceServers: RingIceServers = RingIceServers(),
@@ -149,7 +152,7 @@ class PushMessageDispatcher @Inject constructor(
                 ringStore.remember(route.push.callId, nowMillis)
                 Timber.d("Call push for an already finished call: no ring")
             }
-            is IncomingCallPushRoute.StopRing -> callPresenter.cancel(route.push)
+            is IncomingCallPushRoute.StopRing -> stopRinging(route.push)
             is IncomingCallPushRoute.Suppress -> Timber.d("Suppressed call push: ${route.reason}")
             IncomingCallPushRoute.NotACallPush -> when {
                 revocationHandler.handle(push.data) -> Unit
@@ -164,6 +167,12 @@ class PushMessageDispatcher @Inject constructor(
                 else -> messagePresenter.present(push)
             }
         }
+    }
+
+    /** La bannière part ; un refus donné ailleurs (#25581) éteint aussi la sonnerie que l'app tient, sans manqué. */
+    private fun stopRinging(push: CallStopPush) {
+        callPresenter.cancel(push)
+        if (push.type == CallStopPush.Type.DECLINED_ELSEWHERE) callSignals.noteDeclinedElsewhere(push.callId)
     }
 
     /** Contrôle de fraîcheur borné : push livrée après la fin de l'appel = pas de sonnerie ; doute = sonner. */
