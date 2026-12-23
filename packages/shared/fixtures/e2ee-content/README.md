@@ -261,7 +261,8 @@ lecteur qui montre les pièces ou le lieu affiche `caption`, jamais `text`.
 - `refusals[]` : ce que l'encodeur refuse d'écrire, dont des pièces ou un lieu sans texte de repli.
 
 Rejeu : `packages/shared/__tests__/e2ee-content-pieces.test.ts` (TS) et
-`packages/MeeshySDK/Tests/MeeshySDKTests/E2EE/E2EEPiecesVectorTests.swift` (iOS) ; Android suit au lot suivant.
+`packages/MeeshySDK/Tests/MeeshySDKTests/E2EE/E2EEPiecesVectorTests.swift` (iOS), `:core:e2ee`
+`E2eePiecesVectorsTest` (Android).
 
 ## Faire évoluer le contrat
 

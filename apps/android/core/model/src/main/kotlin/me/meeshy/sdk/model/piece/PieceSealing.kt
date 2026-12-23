@@ -20,10 +20,11 @@ object PieceSealing {
     /**
      * La pièce est-elle retenue — ni ouverte, ni partagée, ni enregistrée, ni prévisualisée ? Oui si elle ou son
      * porteur est scellé ; et, dans une conversation chiffrée de bout en bout, dès que l'information manque (pièce
-     * ou porteur inconnus) : ce qu'on ne sait pas lire ne sort pas.
+     * ou porteur inconnus) : ce qu'on ne sait pas lire ne sort pas. Une pièce e2ee ouverte sur l'appareil se montre, mais
+     * reste retenue ici : son clair n'existe qu'en mémoire (#13047).
      */
     fun withholds(piece: ApiMessageAttachment?, carrier: ApiMessage?, conversationIsEncrypted: Boolean): Boolean =
-        (piece != null && isSealed(piece)) ||
+        (piece != null && (isSealed(piece) || piece.openedOnDevice)) ||
             (carrier != null && messageIsSealed(carrier)) ||
             (conversationIsEncrypted && (piece == null || carrier == null))
 }

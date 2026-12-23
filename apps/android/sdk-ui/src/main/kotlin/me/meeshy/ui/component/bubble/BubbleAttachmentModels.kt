@@ -48,6 +48,8 @@ public data class BubbleFile(
     val isOnDevice: Boolean = false,
     /** À vue unique, floutée, éphémère ou retenue par la loi de sortie : la rangée n'offre ni badge ni appui (#13492). */
     val isProtected: Boolean = false,
+    /** Chiffrée de bout en bout et ouverte sur l'appareil (#13047) : protégée, elle s'ouvre dans Meeshy et n'en sort pas. */
+    val opensInMeeshy: Boolean = false,
     /** Où une carte de visite a le droit de résoudre ses identifiants ; FERMÉ par défaut (#13622). */
     val contactScope: ContactCardResolutionScope = ContactCardResolutionScope.Unknown,
     /** L'image d'attente d'une vidéo, que la carte d'« Imager » peint à sa place (#14330) ; `null` scellée ou sans vignette. */
