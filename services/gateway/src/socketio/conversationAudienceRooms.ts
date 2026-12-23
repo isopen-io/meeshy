@@ -1,7 +1,7 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import { PARTICIPATION_VIVANTE } from '../routes/conversations/utils/access-control';
-import { loadMaskedReaders } from './maskedReaders';
+import { loadMaskedReaders, wasBornMasked } from './maskedReaders';
 import { participantUserRooms, type ParticipantRoomTarget } from './emitToConversationParticipants';
 import {
   LINKED_READER_SELECT,
@@ -293,6 +293,10 @@ export async function loadLiveAudience(
     options.about === null ? null : maskedOrNobody(prisma, conversationId, options.about, options.onError),
   ]);
   if (masked === null || masked.size === 0) return { targets: scan.rows, complete: scan.complete };
+  // Participants illisibles : sans ligne NÉE masquée, la room du fil reste juste — un « supprimer pour moi » connaissait
+  // déjà ce message —, et personne d'autre ne perd l'événement.
+  const unreadable = !scan.complete && scan.rows.length === 0;
+  if (unreadable && !(await wasBornMasked(prisma, options.about))) return { targets: [], complete: false };
   return {
     targets: scan.rows.filter((target) => target.userId === null || !masked.has(target.userId)),
     complete: scan.complete,
