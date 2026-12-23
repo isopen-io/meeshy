@@ -345,6 +345,25 @@ describe('createHttpTransport — le champ d’un refus (#5555, T1)', () => {
     expect(result.code).toBe('DAILY_COMMENT_LIMIT');
     expect(result.resetAt).toBe('2026-12-07T23:00:00.000Z');
   });
+
+  test('un 423 de compte verrouillé rend `lockedUntil` — forme typedErrorResponse (#25978)', async () => {
+    const { impl } = fakeFetch({
+      status: 423,
+      body: { success: false, error: 'User Locked', code: 'USER_LOCKED', message: 'Compte verrouillé', statusCode: 423, lockedUntil: '2026-12-22T14:32:00.000Z' },
+    });
+    const transport = createHttpTransport({ base: '', fetchImpl: impl });
+    const result = await transport.request({ method: 'POST', path: '/api/v1/auth/login' });
+    if (result.ok) throw new Error('unreachable');
+    expect(result.lockedUntil).toBe('2026-12-22T14:32:00.000Z');
+  });
+
+  test('un 423 d’une passerelle qui ne sert pas `lockedUntil` rend un échec SANS la clé', async () => {
+    const { impl } = fakeFetch({ status: 423, body: { success: false, error: 'User Locked', code: 'USER_LOCKED' } });
+    const transport = createHttpTransport({ base: '', fetchImpl: impl });
+    const result = await transport.request({ method: 'POST', path: '/api/v1/auth/login' });
+    if (result.ok) throw new Error('unreachable');
+    expect('lockedUntil' in result).toBe(false);
+  });
 });
 
 describe('createHttpTransport — l’annulation', () => {

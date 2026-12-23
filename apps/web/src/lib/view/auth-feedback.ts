@@ -246,6 +246,28 @@ function fieldMessage(field: SignupField, failure: ApiFailure, language: Interfa
 
 export type LoginFeedback = { readonly message: string };
 
+/** L'horloge et le fuseau du texte de verrou — épinglés par un témoin, ceux du navigateur sinon. */
+export type LockClock = { readonly now?: Date; readonly timeZone?: string };
+
+/**
+ * LA FIN DU VERROU, DITE À L'HEURE (#25978) — `lockedUntil` du `423`, au format
+ * de la langue d'interface et au fuseau du navigateur : l'heure seule le jour
+ * même, la date avec elle un autre jour. Absente, illisible ou déjà passée, le
+ * texte reste celui d'avant (une passerelle ancienne n'en sert aucune).
+ */
+function lockedText(lockedUntil: string | undefined, language: InterfaceLanguage, { now = new Date(), timeZone }: LockClock): string {
+  const end = lockedUntil === undefined ? Number.NaN : Date.parse(lockedUntil);
+  if (!Number.isFinite(end) || end <= now.getTime()) return translate(language, 'login.error.locked');
+  const zone = timeZone === undefined ? {} : { timeZone };
+  const dayOf = (instant: Date) => new Intl.DateTimeFormat('en-CA', { dateStyle: 'short', ...zone }).format(instant);
+  const sameDay = dayOf(now) === dayOf(new Date(end));
+  const shape: Intl.DateTimeFormatOptions = sameDay
+    ? { hour: '2-digit', minute: '2-digit' }
+    : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
+  const time = new Intl.DateTimeFormat(language, { ...shape, ...zone }).format(new Date(end));
+  return translate(language, 'login.error.lockedUntil', { time });
+}
+
 /**
  * Des textes DISTINCTS, composés — jamais `failure.error` brut. Sur la
  * passerelle réelle, ce champ porte un nom de classe humanisé pour un 423
@@ -266,9 +288,9 @@ export type LoginFeedback = { readonly message: string };
  * passe par `translate(language, 'login.error.*')` — le `code` d'assistance
  * voyage en paramètre `{code}` du texte générique, jamais concaténé.
  */
-export function placeLoginFailure(failure: ApiFailure, language: InterfaceLanguage): LoginFeedback {
+export function placeLoginFailure(failure: ApiFailure, language: InterfaceLanguage, clock: LockClock = {}): LoginFeedback {
   if (failure.status === 0) return { message: translate(language, 'login.error.offline') };
-  if (failure.code === 'USER_LOCKED' || failure.status === 423) return { message: translate(language, 'login.error.locked') };
+  if (failure.code === 'USER_LOCKED' || failure.status === 423) return { message: lockedText(failure.lockedUntil, language, clock) };
   if (failure.status === 429) return { message: translate(language, 'login.error.rateLimited') };
   if (failure.code === 'PASSWORD_NOT_SET') return { message: translate(language, 'login.error.passwordNotSet') };
   if (failure.code === 'INVALID_CREDENTIALS' || failure.status === 401) {
