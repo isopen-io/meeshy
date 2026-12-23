@@ -84,6 +84,7 @@ class BringSendControlTest {
         control.send()
 
         assertThat(control.state.value.ringing).isEqualTo(sent)
+        assertThat(control.state.value.notice).isEqualTo(BringNotice.SENT)
         assertThat(control.state.value.availability?.remainingToday).isEqualTo(2)
         assertThat(control.state.value.look).isEqualTo(BringLook.RINGING)
     }

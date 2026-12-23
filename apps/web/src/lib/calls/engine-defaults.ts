@@ -4,6 +4,7 @@ import { sessionStore } from '@/lib/api/session';
 import { resolveViewer } from '@/lib/api/viewer';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+import { quickReplyAllowed } from '@/lib/send/served-regime';
 import { safeLocalStorage } from '@/lib/storage';
 
 import { onConnectionChange } from '../device/capability-tier';
@@ -254,6 +255,7 @@ export function loadDefaultEngineDeps(): Omit<CallEngineDeps, 'store'> {
   return {
     transport: currentCallTransport,
     viewerId,
+    servesPlaintext: (conversationId) => quickReplyAllowed(conversationId, appQueryClient),
     fetchActiveCallId: (conversationId) => fetchActiveCallId(apiDeps, conversationId),
     acquireMedia: (options) => acquireCallMedia({ ...options, ...preferredInputs(), profile: currentProfile() }),
     mediaGranted: browserMediaGranted,

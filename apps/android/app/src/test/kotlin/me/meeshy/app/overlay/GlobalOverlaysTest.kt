@@ -52,6 +52,12 @@ class GlobalOverlaysTest {
         }
     }
 
+    /** Le toast a sa propre fenêtre, mesurée ENTRE deux images : un seul saut d'horloge la laisserait sans taille. */
+    private fun settleToast() = repeat(20) {
+        compose.mainClock.advanceTimeBy(30)
+        compose.waitForIdle()
+    }
+
     @Test
     fun `la banniere de refus et son toast restent sous la couche des toasts, touchables au-dessus du plus haut AppOverlay`() {
         val taps = IntArray(1)
@@ -65,13 +71,13 @@ class GlobalOverlaysTest {
         compose.mainClock.advanceTimeBy(100)
 
         refusals.report(DailyGestureLimit(DailyGestureLimit.Gesture.COMMENT, null))
-        compose.mainClock.advanceTimeBy(600)
+        settleToast()
         compose.onNodeWithTag(MeeshyA11yId.TOAST_CONTAINER).assertIsDisplayed()
 
         /* `onTap` NOMMÉ : `show(message, kind, onTap, info)` a reçu un quatrième paramètre, et une
            lambda en position finale se lie au DERNIER — ici `info: FeedbackToastInfo?`, pas l'action. */
         toasts.show("Annuler", FeedbackToastKind.INFO, onTap = { tapped += 1 })
-        compose.mainClock.advanceTimeBy(600)
+        settleToast()
 
         compose.onNodeWithTag(MeeshyA11yId.TOAST_CONTAINER).performClick()
 

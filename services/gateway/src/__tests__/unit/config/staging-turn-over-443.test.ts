@@ -129,6 +129,36 @@ describe('le relais TURN de staging (#11278, #24188)', () => {
   });
 });
 
+const RESERVED_PEER_RANGES: ReadonlyArray<readonly [string, string]> = [
+  ['0.0.0.0/8 (« ce réseau »)', '0.0.0.0-0.255.255.255'],
+  ['10.0.0.0/8 (privé)', '10.0.0.0-10.255.255.255'],
+  ['100.64.0.0/10 (CGNAT, RFC 6598)', '100.64.0.0-100.127.255.255'],
+  ['127.0.0.0/8 (boucle locale)', '127.0.0.0-127.255.255.255'],
+  ['169.254.0.0/16 (lien local, métadonnées cloud)', '169.254.0.0-169.254.255.255'],
+  ['172.16.0.0/12 (privé, réseaux Docker)', '172.16.0.0-172.31.255.255'],
+  ['192.0.0.0/24 (protocoles IETF, RFC 6890)', '192.0.0.0-192.0.0.255'],
+  ['192.168.0.0/16 (privé)', '192.168.0.0-192.168.255.255'],
+  ['198.18.0.0/15 (bancs de mesure, RFC 2544)', '198.18.0.0-198.19.255.255'],
+  ['240.0.0.0/4 (réservé, 255.255.255.255 compris)', '240.0.0.0-255.255.255.255'],
+  ['::1 (boucle locale IPv6)', '::1-::1'],
+  ['fc00::/7 (adresses locales uniques)', 'fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff'],
+  ['fe80::/10 (lien local IPv6)', 'fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff'],
+];
+
+describe.each(['turnserver.prod.conf', 'turnserver.staging.conf', 'turnserver.conf'])(
+  'les plages que %s interdit au relais (#24258)',
+  (file) => {
+    const denied = fs
+      .readFileSync(path.join(INFRA, 'config', file), 'utf8')
+      .split('\n')
+      .filter((line) => line.startsWith('denied-peer-ip='));
+
+    it.each(RESERVED_PEER_RANGES)('refuse %s', (_nom, range) => {
+      expect(denied).toContain(`denied-peer-ip=${range}`);
+    });
+  },
+);
+
 function entrypointScript(block: string): string {
   const lines = block.split('\n');
   const start = lines.indexOf('      - |');

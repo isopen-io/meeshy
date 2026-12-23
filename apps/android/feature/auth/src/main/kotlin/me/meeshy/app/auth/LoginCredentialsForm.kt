@@ -75,6 +75,7 @@ internal fun SelectedAccountForm(
 
         AuthErrorMessage(
             text = state.errorText(),
+            byToast = state.refusalGoesToToast,
             modifier = Modifier.padding(top = MeeshySpacing.md),
         )
 
@@ -151,6 +152,7 @@ internal fun NormalLoginForm(
 
     AuthErrorMessage(
         text = state.errorText(),
+        byToast = state.refusalGoesToToast,
         modifier = Modifier.padding(top = MeeshySpacing.md),
     )
 
@@ -201,3 +203,15 @@ internal fun LoginSignupLink(enabled: Boolean, onSignUp: () -> Unit, modifier: M
 @Composable
 internal fun AuthUiState.errorText(): String? =
     errorRes?.let { res -> errorArg?.let { stringResource(res, it) } ?: stringResource(res) } ?: errorMessage
+
+/** Un refus se dit dans la pastille (#26116) ; ce qui GUIDE la saisie reste sous les champs : compte verrouillé, compte sans mot de passe, champ manquant. */
+internal val AuthUiState.refusalGoesToToast: Boolean
+    get() = errorRes !in GUIDING_ERRORS
+
+private val GUIDING_ERRORS = setOf(
+    R.string.login_door_needs_password_or_email,
+    R.string.login_error_required,
+    R.string.login_error_password_not_set,
+    R.string.login_error_locked,
+    R.string.login_error_locked_until,
+)

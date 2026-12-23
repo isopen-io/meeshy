@@ -5,10 +5,9 @@ import { DIRECT, flush, harness, PEER, stream, track, type FakeLink, type FakeTr
 
 import { CONNECTING_FAIL_MS } from './call-connect-watch';
 import { callStatusKey, canRetry } from './call-view';
-import { voicemailOfferOf } from './voicemail-offer';
 import { resetCallTransportForTests } from './call-transport';
 
-const endedPanel = (call: ReturnType<ReturnType<typeof harness>['call']>) => (call !== null && call.phase.kind === 'ended' ? { reason: call.phase.reason, status: callStatusKey(call), retry: canRetry(call), voicemail: voicemailOfferOf(call) !== null } : null);
+const endedPanel = (call: ReturnType<ReturnType<typeof harness>['call']>) => (call !== null && call.phase.kind === 'ended' ? { reason: call.phase.reason, status: callStatusKey(call), retry: canRetry(call), voicemail: (call.voicemail ?? null) !== null } : null);
 
 /**
  * UN AUTRE APPAREIL DU COMPTE A DÉCROCHÉ (#25701, iOS `CallResumePolicy.yieldsToAnotherDevice`,
