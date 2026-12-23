@@ -1,0 +1,11 @@
+## 2026-12-23 : Dans une conversation chiffrée de bout en bout, aucun enregistrement d'appel, aucun message admis avant l'activation, aucun instantané de story et aucune langue de lecture n'est gardé ni servi (#12963, #26064, #26120, #26121)
+
+**Enregistrement d'appel (#12963).** La passerelle refuse la demande, l'accord et le départ (`E2EE_RECORDING_REFUSED`), puis le rattachement du fichier. Le régime se lit par `callRegimeOf` : un régime illisible ou inconnu refuse aussi. Le rattachement rend **403** et non 409, parce que les iOS livrés rejouent tout 409 ; le fichier déjà déposé en clair est effacé. Un ancien client lit un code qu'il ne connaît pas et dit « Enregistrement impossible pour le moment » : jamais un silence. Le web et iOS ne proposent plus les deux choix et disent pourquoi ; ils relisent le régime avant le dépôt, et le fichier reste sur l'appareil si la conversation est passée au bout en bout pendant l'appel.
+
+**Course à l'activation (#26064).** MongoDB n'offre pas de verrou entre la lecture du régime et l'écriture du message. L'écrivain relit donc la conversation APRÈS sa propre écriture et AVANT tout effet (diffusion, traduction, push, pièces jointes, liens suivis) : soit il voit l'activation et efface sa ligne (`E2EE_PLAINTEXT_REFUSED`), soit l'activation est postérieure et le message appartient à l'histoire en clair légitime. Une relecture impossible deux fois de suite efface et rend une erreur rejouable. Les éditions, les sondages, les liens invités et le chemin de traduction suivent la même loi (`writtenRegimeSettlement.ts`).
+
+**Réponse à une story (#26120).** L'instantané `postReplyTo` n'est plus capturé en bout en bout, et celui d'une ligne plus ancienne n'est plus servi. `storyReplyToId` reste : c'est un identifiant, que le client ouvre sous ses propres droits.
+
+**Langue des accusés (#26121).** Écartée à l'écriture pour tous les clients, et retirée de ce qui se sert des accusés déjà rangés.
+
+**Limites.** Un arrêt brutal de la passerelle entre l'écriture et la relecture laisse la ligne en clair. Les instantanés et les langues déjà en base ne sont pas purgés, seulement tus : la purge est une migration à part. `storyReplyToId` dit encore au serveur à quelle story on répond. Un serveur compromis ou un client modifié sont hors du modèle.
