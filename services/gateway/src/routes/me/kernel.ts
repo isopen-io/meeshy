@@ -20,7 +20,7 @@ import {
   KERNEL_MAX_PART_BYTES,
   KernelServiceError,
   KernelVaultService,
-  isKernelCategory,
+  isKernelFolder,
   isKernelTarget,
   kernelOrigin,
   type KernelSideEffects,
@@ -124,6 +124,9 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
       registrationRecord: str(body.registrationRecord),
       wrappedMasterKey: str(body.wrappedMasterKey),
       categories,
+      folders: Array.isArray(body.folders)
+        ? (body.folders as Array<Record<string, unknown>>).map((f) => ({ folder: str(f?.folder), wrappedKey: str(f?.wrappedKey) }))
+        : [],
       origin: kernelOrigin(body.origin),
     }));
   }));
@@ -186,6 +189,11 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
 
   // ── Éléments ───────────────────────────────────────────────────────────────
 
+  fastify.post('/kernel/folders', auth, handle(async ({ userId, session, service, request, reply }) => {
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    return sendSuccess(reply, await service.createFolder(userId, session, { folder: str(body.folder), wrappedKey: str(body.wrappedKey) }));
+  }));
+
   fastify.post('/kernel/items', auth, handle(async ({ userId, session, service, request, reply }) => {
     const body = (request.body ?? {}) as Record<string, unknown>;
     const item = await service.createItem(userId, session, {
@@ -196,7 +204,7 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
       cipherSize: Number(body.cipherSize),
       partCount: Number(body.partCount),
     });
-    return sendSuccess(reply, { id: item.id, state: item.state, partCount: item.partCount });
+    return sendSuccess(reply, { id: item.id, state: item.state, partCount: item.partCount, wrappedDek: item.wrappedDek });
   }));
 
   fastify.put('/kernel/items/:id/parts/:n', auth, handle(async ({ userId, session, service, request, reply }) => {
@@ -221,12 +229,17 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
 
   fastify.get('/kernel/items', auth, handle(async ({ userId, session, service, request, reply }) => {
     const q = (request.query ?? {}) as Record<string, unknown>;
-    if (!isKernelCategory(q.category)) throw new KernelServiceError('INVALID_INPUT', { reason: 'category' });
+    if (!isKernelFolder(q.category)) throw new KernelServiceError('INVALID_INPUT', { reason: 'category' });
     // SSOT de la pagination (#21564) : une seule source décode une borne de page.
     const { limit } = validatePagination(undefined, typeof q.limit === 'string' ? q.limit : undefined, { defaultLimit: 50, maxLimit: 100 });
     const cursor = typeof q.cursor === 'string' && /^[a-f0-9]{24}$/.test(q.cursor) ? q.cursor : null;
     const page = await service.listItems(userId, session, q.category, cursor, limit);
     return sendSuccess(reply, page.items, { pagination: { limit, hasMore: page.hasMore, nextCursor: page.nextCursor } });
+  }));
+
+  fastify.get('/kernel/items/:id', auth, handle(async ({ userId, session, service, request, reply }) => {
+    const { id } = request.params as { id: string };
+    return sendSuccess(reply, await service.committedItem(userId, session, id));
   }));
 
   fastify.get('/kernel/items/:id/parts/:n', auth, handle(async ({ userId, session, service, request, reply }) => {

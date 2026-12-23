@@ -123,7 +123,7 @@ function table(defaults: Row = {}, unique: string[][] = []) {
 export function fakeKernelPrisma() {
   const tables = {
     kernelVault: table({ state: 'ACTIVE', epoch: 1 }, [['userId']]),
-    kernelCategoryKey: table({ mode: 'INHERITED', epoch: 1 }),
+    kernelCategoryKey: table({ mode: 'INHERITED', epoch: 1 }, [['vaultId', 'category']]),
     kernelItem: table({ state: 'PENDING', partCount: 0 }, [['vaultId', 'clientItemId']]),
     kernelAttemptLedger: table({ consecutiveFailures: 0 }, [['vaultId']]),
     kernelDestroyToken: table({}),

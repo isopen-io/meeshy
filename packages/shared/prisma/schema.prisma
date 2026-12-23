@@ -7739,7 +7739,7 @@ model KernelVault {
 model KernelCategoryKey {
   id       String @id @default(auto()) @map("_id") @db.ObjectId
   vaultId  String @db.ObjectId
-  /// "IMAGE" | "VIDEO" | "DOCUMENT" | "AUDIO"
+  /// "IMAGE" | "VIDEO" | "DOCUMENT" | "AUDIO" | "KEPT" (éléments gardés, #26055, toujours INHERITED)
   category String
   /// "INHERITED" | "OWN_CODE"
   mode     String @default("INHERITED")
@@ -7768,6 +7768,8 @@ model KernelItem {
   partCount         Int      @default(0)
   /// Nom, type, dimensions, durée, vignette — chiffrés sous la DEK (base64url).
   encryptedManifest String
+  /// Octets de `encryptedManifest` : borne le poids d'une page. ABSENT des lignes d'avant #26055.
+  manifestBytes     Int?
   /// DEK de l'élément enveloppée par la clé de catégorie (base64url).
   wrappedDek        String
   /// "PENDING" | "COMMITTED"
