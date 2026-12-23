@@ -8,12 +8,14 @@ import MeeshyUI
 // `AppearanceTileDrift.translation` (SDK) donne `-(course mod période)`. La
 // liste (`MessageListViewController.scrollViewDidScroll`) écrit la course dans
 // `ConversationStateStore.backdropDrift`, la couche du motif la suit ; aucune
-// vue SwiftUI ne l'observe. Scènes, dégradés, motifs tournés, couleurs et
-// photos restent fixes : le SDK ne fait dériver qu'une tuile droite.
+// vue SwiftUI ne l'observe. Les couches de PROFONDEUR d'un fond (#25915,
+// #25917) suivent la MÊME source, chacune à sa dérive rapportée à celle de la
+// tuile (`AppearanceTileDrift.relativeRate`). Scènes, dégradés, motifs et
+// couches tournés, couleurs et photos restent fixes.
 
 enum ThreadBackdropDepth {
-    /// Le fond parcourt une période de tuile quand le fil en parcourt quatre.
-    static let factor: CGFloat = 0.25
+    /// Le fond parcourt une période de tuile quand le fil en parcourt quatre : la dérive de la tuile du contrat.
+    static let factor: CGFloat = AppearanceTileDrift.tileRate
 
     /// La course du fond pour une position du fil INVERSÉ. En remontant l'historique, les messages
     /// DESCENDENT à l'écran (la distance au bas visuel croît) : le fond descend avec eux, quatre fois
@@ -28,7 +30,7 @@ enum ThreadBackdropDepth {
         travel(distanceFromVisualBottom: MessageListOffsetCompensationLaw.distanceFromVisualBottom(contentOffsetY: contentOffsetY, bottomInset: bottomInset))
     }
 
-    /// La source que le motif suit : aucune sous « Réduire les animations », le fond reste fixe.
+    /// La source que le motif et ses couches suivent : aucune sous « Réduire les animations », le fond reste fixe.
     static func drift(_ source: AppearanceTileDriftSource?, reduceMotion: Bool) -> AppearanceTileDriftSource? {
         reduceMotion ? nil : source
     }

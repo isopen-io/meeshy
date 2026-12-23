@@ -31,10 +31,11 @@ const ARITY: Readonly<Record<string, number>> = { m: 2, l: 2, h: 1, v: 1, c: 6, 
 const TOKENS = /[MmLlHhVvCcSsQqTtAaZz]|[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?/g;
 
 /**
- * La boîte d'un chemin, points de contrôle compris (enveloppe prudente) : elle
- * sert d'ORIGINE aux mouvements `self` / `top` / `bottom`, jamais de découpe.
+ * Les points d'un chemin en coordonnées absolues, dans l'ordre du tracé : chaque
+ * extrémité de commande, points de contrôle compris (enveloppe prudente). Une
+ * fermeture ne rajoute pas de point ; elle ramène seulement le curseur au départ.
  */
-export function pathBounds(d: string): Bounds | null {
+export function pathPoints(d: string): readonly Point[] {
   const tokens = d.match(TOKENS) ?? [];
   const points: Point[] = [];
   let command = '';
@@ -85,6 +86,15 @@ export function pathBounds(d: string): Bounds | null {
       }
     }
   }
+  return points;
+}
+
+/**
+ * La boîte d'un chemin, points de contrôle compris (enveloppe prudente) : elle
+ * sert d'ORIGINE aux mouvements `self` / `top` / `bottom`, jamais de découpe.
+ */
+export function pathBounds(d: string): Bounds | null {
+  const points = pathPoints(d);
   if (points.length === 0) return null;
   return {
     minX: Math.min(...points.map((point) => point.x)),

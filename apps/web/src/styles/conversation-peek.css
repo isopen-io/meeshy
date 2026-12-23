@@ -162,7 +162,8 @@
 }
 
 .conversation-peek-card > .thread-backdrop .thread-backdrop-photo,
-.conversation-peek-card > .thread-backdrop .thread-backdrop-veil {
+.conversation-peek-card > .thread-backdrop .thread-backdrop-veil,
+.conversation-peek-card > .thread-backdrop .thread-backdrop-layer {
   position: absolute;
   inset: 0;
 }

@@ -32,6 +32,7 @@ import { LANGUAGES } from './illustrated-rings/packs.js';
 import { MEESHY_COLLECTION_SLUGS } from './compose-meeshy-collections.js';
 import { upsertPacks } from './meeshy-collections/source-packs.js';
 import { CHRISTMAS_EVENT, eventOf, SEASONAL_ADDED_SLUGS } from './seasonal/slugs.js';
+import { withWallpaperDepth } from './wallpaper-depth.js';
 
 type SourcePack = { readonly slug: string; readonly order: number };
 type Write = (src: string, bytes: Buffer) => void;
@@ -88,7 +89,7 @@ export function christmasWallpaperPacks(existing: readonly SourcePack[], write: 
     removable: true,
     event: CHRISTMAS_EVENT,
     designs: pack.items.map(({ design, film }) => {
-      const served = film === undefined ? design : { ...design, lottie: filmRef(film, design.key, write) };
+      const served = withWallpaperDepth(film === undefined ? design : { ...design, lottie: filmRef(film, design.key, write) });
       if (parseAppearanceDesign(served, 'wallpaper') === null) throw new Error(`${pack.slug}/${design.key} : le fond ne passe pas le contrat de fond`);
       return served;
     }),
