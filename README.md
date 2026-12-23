@@ -467,23 +467,115 @@ pnpm docker:dev             # Start dev infrastructure
 
 ## Deployment
 
+`dev` deploys itself to **staging**. **Production** never deploys itself: it is promoted on demand.
+
+| | Staging | Production |
+|---|---|---|
+| Web | https://staging.meeshy.me | https://meeshy.me |
+| Gateway API | https://gate.staging.meeshy.me | https://gate.meeshy.me |
+| Folder on the server | `/opt/meeshy/staging` | `/opt/meeshy/production` |
+| Trigger | push to `dev` (`docker.yml`) | manual run of `promote-production.yml` |
+| Image | built from `dev` | the exact digest staging is running, never a rebuild |
+
+Both run on one physical server, in two folders, with separate databases, Redis instances and secrets.
+
 ### Docker Images
 
-```bash
-# Build all images
-pnpm docker:build
+| Service | Image |
+|---|---|
+| Web | `isopen/meeshy-webapp` (the same image everywhere, configured when the container starts) |
+| Gateway | `isopen/meeshy-gateway` |
+| Translator | `isopen/meeshy-translator` |
+| Agent | `isopen/meeshy-agent` |
 
-# Images produced:
-# - isopen/meeshy-web:latest         (Next.js on Node.js 22)
-# - isopen/meeshy-gateway:latest     (Fastify on Node.js 22)
-# - isopen/meeshy-translator:latest  (FastAPI on Python 3.11)
+### Promoting to production
+
+1. CI, iOS, iOS SDK and Android are green **on the commit being shipped**.
+2. That commit is served by staging (`curl https://gate.staging.meeshy.me/health` shows it under `build.commit`) and has been checked there; the check is written down in an issue or PR comment.
+3. If the schema, a job, a migration or an index changed, the owner's written approval is in a comment.
+4. Read the current state, then promote:
+
+```bash
+gh workflow run promote-production.yml --ref dev -f action=status
+
+gh workflow run promote-production.yml --ref dev -f action=promote \
+  -f gateway=sha256:<digest> -f agent=sha256:<digest> \
+  -f translator=sha256:<digest> -f webapp=sha256:<digest> \
+  -f recette=<staging check comment URL> \
+  -f feu_vert_porteur=<approval comment URL>
 ```
 
-### Production Compose
+Roll back (gateway and agent always together):
 
 ```bash
-docker compose -f infrastructure/docker/compose/docker-compose.prod.yml up -d
+gh workflow run promote-production.yml --ref dev -f action=rollback -f gateway=rollback -f agent=rollback
 ```
+
+A promotion replaces images only. It does **not** copy the compose files, `dynamic.yaml` or `.env`: apply a setting on the server **before** the promotion that needs it.
+
+## Staging and Production Configuration
+
+Each environment reads three files in its folder on the server:
+
+| File | Content |
+|---|---|
+| `.env` | secrets and values, never committed |
+| `docker-compose.yml` | services, variables passed to each one, Traefik routes |
+| `config/dynamic.yaml` | shared Traefik middlewares |
+
+**The server files differ from the ones in this repository.** Never overwrite them with the repository version: port the change by hand. For example, `rate-limit@file` and `gateway-unavailable` exist in the repository's `dynamic.yaml` but not on the server; a route naming a missing middleware is dropped by Traefik.
+
+### Required variables
+
+The compose files refuse to start without these. Staging requires a subset.
+
+| Variable | Purpose |
+|---|---|
+| `JWT_SECRET` | signs sessions |
+| `MONGODB_PASSWORD` | database password |
+| `READER_KEY_HMAC_SECRET` | recognises a reader without an account; never rotate it |
+| `ADMIN_PASSWORD`, `MEESHY_PASSWORD`, `ATABETH_PASSWORD` | initial accounts |
+| `ALLOWED_ORIGINS`, `CORS_ORIGINS`, `FRONTEND_URL` | allowed web origins |
+
+### Variables that switch a feature on
+
+Without them the gateway starts, but the feature is off or refuses to write.
+
+| Variable | Feature | Generate with |
+|---|---|---|
+| `ENCRYPTION_MASTER_KEY` | messages encrypted at rest; losing it makes them unreadable | `openssl rand -base64 32` |
+| `KERNEL_OPAQUE_SERVER_SETUP` | My Kernel; losing it makes every vault impossible to open | `npx @serenity-kit/opaque@1.1.0 create-server-setup` |
+| `ATTACHMENT_URL_SIGNING_KEY` | signed addresses of protected files | `openssl rand -base64 32` |
+| `SECRETS_AT_REST_KEY` | storing the agent's provider key | `openssl rand -base64 32` |
+| `AGENT_INTERNAL_TOKEN` | gateway to agent calls; same value on both services | `openssl rand -hex 32` |
+| `SEARCH_FINGERPRINT_SECRET` | search fingerprints | `openssl rand -hex 32` |
+| `KLIPY_IOS_API_KEY`, `KLIPY_WEB_API_KEY`, `KLIPY_ANDROID_API_KEY` | GIFs and stickers, one key per platform | KLIPY console |
+| `TURN_EXTERNAL_IP`, `TURN_TLS_SERVERS` | calls behind a firewall that only opens 443 | see `infrastructure/turn-staging.md` |
+| `BRING_ENABLED` | Bring (`true` or `false`), set in `docker-compose.yml` | – |
+
+Every secret is **different** in staging and production. Keep a copy of the first two outside the server. The full annotated list is in `infrastructure/envs/.env.example`; the web container's variables are in `infrastructure/webapp-runtime-config.md`.
+
+### Routes kept out of the access log
+
+Traefik records full addresses. Routes whose address carries private data have their own router with `observability.accessLogs=false`:
+
+| Path | Why | Production router | Staging router |
+|---|---|---|---|
+| `/api/v1/attachments/signed/` | the address opens a protected file | `gateway-signed-files` | `gateway-staging-signed-files` |
+| `/api/v1/link-preview` | the address holds the page someone is reading | `gateway-link-preview` | `gateway-staging-link-preview` |
+
+A new route of this kind needs its router on **both** servers before it ships.
+
+### Changing a setting on the server
+
+```bash
+cd /opt/meeshy/<staging|production>
+cp -p docker-compose.yml docker-compose.yml.bak-$(date -u +%Y%m%dT%H%MZ)
+# edit docker-compose.yml or .env, without quotes around values
+docker-compose config -q
+```
+
+Use `docker-compose` (v2.39), not `docker compose` (v5), which would recreate the database and the routing. The change applies when the service is next recreated: by the next deployment on staging, by the next promotion in production.
 
 ### Production URLs (*.meeshy.me)
 
