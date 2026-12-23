@@ -87,11 +87,11 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
     private let key: SymmetricKey
     private let session: String
     private let service: any KernelKeptServiceProviding
-    private let isInside: @Sendable () async -> Bool
+    private let isInside: @concurrent @Sendable () async -> Bool
 
     /// `account` : le compte connecté ; un brouillon préparé pour un autre se refuse.
     public init(account: String, key: SymmetricKey, session: String, service: any KernelKeptServiceProviding = KernelService.shared,
-                isInside: @escaping @Sendable () async -> Bool) {
+                isInside: @escaping @concurrent @Sendable () async -> Bool) {
         self.account = account
         self.key = key
         self.session = session
