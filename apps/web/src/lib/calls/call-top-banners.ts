@@ -33,6 +33,9 @@ export const topBannersAbove = (banner: TopBanner, present: PresentBanners): num
 
 type RecordingBannerState = { readonly view: { readonly kind: 'idle' | 'pending' | 'recording' | 'asking' } };
 
+/** La case de l'indicateur dans la pile (px) : une capsule, l'écart qui la sépare du bandeau suivant en moins. */
+export const RECORDING_SLOT_HEIGHT = TOP_BANNER_CLEARANCE.recording - 8;
+
 /** La case de l'enregistrement n'est tenue que par l'indicateur « en cours » : la question, l'attente et les avis vivent dans la plaque de la barre du bas (#24229, `showsTopCapsule` d'iOS). */
 export const recordingBannerPresent = ({ view }: RecordingBannerState): boolean => view.kind === 'recording';
 

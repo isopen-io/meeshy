@@ -79,7 +79,7 @@ const CHOICES: readonly { readonly kind: CallRecordingKind; readonly label: 'cal
 
 /**
  * **ENREGISTRER L'APPEL** (G3.2) — le titre, la phrase d'accord (« Tout le monde
- * doit accepter… »), puis DEUX puces Audio | Vidéo, à la taille de « Journal » (#24262), : toucher l'une lance
+ * doit accepter… »), puis DEUX puces Audio | Vidéo, à la taille de « Journal » (#24262) : toucher l'une lance
  * aussitôt la demande d'accord et referme l'option, il n'y a rien à confirmer.
  */
 export function CallRecordChoice({ request = (kind) => void callRecording.request(kind), videoAvailable = canRecordVideo(), ...base }: PanelBase & { readonly request?: (kind: CallRecordingKind) => void; readonly videoAvailable?: boolean }) {

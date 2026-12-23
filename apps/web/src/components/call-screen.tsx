@@ -33,7 +33,7 @@ import { SELF_SPEAKER_COLOR, speakerColor } from '@/lib/calls/call-speaker-color
 import { autoSharer, resolveSpotlight, type FullScreenLevel } from '@/lib/calls/call-spotlight';
 import type { CallCaption } from '@/lib/calls/call-captions';
 import { formatCallClock, type ActiveCall, type CallPhase } from '@/lib/calls/call-store';
-import { groupStageTop, headerFloatsOverGroupStage, orderedTopBanners, recordingBannerPresent, selfTileClearance, TOP_BANNER_CLEARANCE, topBannerNeighborOf, topBannerSpan, topBannerStackMaxWidth, type PresentBanners, type TopBanner } from '@/lib/calls/call-top-banners';
+import { groupStageTop, headerFloatsOverGroupStage, orderedTopBanners, RECORDING_SLOT_HEIGHT, recordingBannerPresent, selfTileClearance, topBannerNeighborOf, topBannerSpan, topBannerStackMaxWidth, type PresentBanners, type TopBanner } from '@/lib/calls/call-top-banners';
 import { callPlaqueStore } from '@/lib/calls/call-plaque-store';
 import { callRecordingStore } from '@/lib/calls/call-recording-store';
 import type { CallLiveFrameState } from '@/lib/calls/call-live-frame-store';
@@ -386,7 +386,7 @@ export function CallTopBannerStack({ call, present, language, hidden, liveFrame,
   useFollowInline(stack, reserveEnd?.paddingInlineEnd ?? 0);
   const item: Readonly<Partial<Record<TopBanner, ReactNode>>> = {
     'screen-share': null,
-    recording: <div key="recording" aria-hidden style={{ height: TOP_BANNER_CLEARANCE.recording - 8 }} data-call-banner-slot="recording" />,
+    recording: <div key="recording" aria-hidden style={{ height: RECORDING_SLOT_HEIGHT }} data-call-banner-slot="recording" />,
     /* La capsule de capture, puis les pastilles de service : toujours montées à leur place d'ordre, elles entrent par le haut et y repartent comme le bandeau de partage (R1.6), et se retiennent le temps de repartir. Voisines dans l'ordre, un seul maillon du chunk les pose ; « Vidéo réduite » se range avec les commandes, la capture non (R1) ; « En attente » (le micro repris par le système, #18397) se range de même. */
     capture: (
       <OptionalChunk key="capture">

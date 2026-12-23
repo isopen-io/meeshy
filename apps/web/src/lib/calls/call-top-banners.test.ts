@@ -1,7 +1,6 @@
-
 import { describe, expect, test } from 'bun:test';
 
-import { groupStageTop, headerFloatsOverGroupStage, orderedTopBanners, recordingBannerPresent, selfTileClearance, topBannersAbove, TOP_BANNER_CLEARANCE, TOP_BANNER_LANDSCAPE_MIN, TOP_BANNER_MARGIN, topBannerNeighborOf, topBannerSpan, topBannerStackMaxWidth } from './call-top-banners';
+import { groupStageTop, headerFloatsOverGroupStage, orderedTopBanners, RECORDING_SLOT_HEIGHT, recordingBannerPresent, selfTileClearance, topBannersAbove, TOP_BANNER_CLEARANCE, TOP_BANNER_LANDSCAPE_MIN, TOP_BANNER_MARGIN, topBannerNeighborOf, topBannerSpan, topBannerStackMaxWidth } from './call-top-banners';
 
 /**
  * LA PILE DES BANDEAUX DU HAUT (P16.7, `CallTopBannerStack.ordered` d'iOS) — ordre fixe, quel que
@@ -45,6 +44,11 @@ describe('l’enregistrement dans la pile', () => {
   test('seul l’indicateur « en cours » tient sa case : la question, l’attente et les avis vivent dans la plaque (#24229)', () => {
     expect(recordingBannerPresent({ view: { kind: 'recording' } })).toBe(true);
     for (const kind of ['asking', 'pending', 'idle'] as const) expect(recordingBannerPresent({ view: { kind } })).toBe(false);
+  });
+
+  test('la case de l’indicateur : une capsule, sans l’écart qui la sépare du bandeau suivant (52 px)', () => {
+    expect(RECORDING_SLOT_HEIGHT).toBe(52);
+    expect(RECORDING_SLOT_HEIGHT).toBeLessThan(TOP_BANNER_CLEARANCE.recording);
   });
 });
 
