@@ -1,5 +1,4 @@
 import Foundation
-import CryptoKit
 import UIKit
 import os
 
@@ -136,7 +135,7 @@ public actor DiskCacheStore: ReadableCacheStore {
                 return .expired
             }
         }
-        let filePath = diskFilePath(for: fileKey)
+        let filePath = entryURL(for: key)
         guard fileManager.fileExists(atPath: filePath.path) else { return .empty }
         let data: Data
         do {
@@ -178,7 +177,7 @@ public actor DiskCacheStore: ReadableCacheStore {
         let fileKey = Self.fileKey(for: key)
         memoryCache.removeObject(forKey: fileKey as NSString)
         fileTimestamps.removeValue(forKey: fileKey)
-        let filePath = diskFilePath(for: fileKey)
+        let filePath = entryURL(for: key)
         fileManager.removeItemLogging(at: filePath, context: "cache invalidate", logger: logger)
         // Une invalidation explicite prime sur la protection d'éviction : un
         // pin conservé re-protégerait un futur re-download de la même clé.
@@ -261,7 +260,7 @@ public actor DiskCacheStore: ReadableCacheStore {
     public func seed(copyingLocalFile localURL: URL, for canonicalKey: String) async {
         guard fileManager.fileExists(atPath: localURL.path) else { return }
         let key = Self.fileKey(for: canonicalKey)
-        let destination = diskFilePath(for: key)
+        let destination = entryURL(for: canonicalKey)
         if fileManager.fileExists(atPath: destination.path) { return }
         do {
             try fileManager.copyItem(at: localURL, to: destination)
@@ -282,7 +281,7 @@ public actor DiskCacheStore: ReadableCacheStore {
         guard fileManager.fileExists(atPath: localURL.path) else { return }
 
         let key = Self.fileKey(for: canonicalKey)
-        let destination = diskFilePath(for: key)
+        let destination = entryURL(for: canonicalKey)
 
         if fileManager.fileExists(atPath: destination.path) {
             return
@@ -307,12 +306,11 @@ public actor DiskCacheStore: ReadableCacheStore {
     /// `cacheImageForPreview` so `ProgressiveCachedImage` renders instantly on
     /// the next display without round-tripping through downsampling.
     public func adoptImage(localFile localURL: URL, for canonicalKey: String) async {
-        let alreadyCached = fileManager.fileExists(atPath: diskFilePath(for: Self.fileKey(for: canonicalKey)).path)
+        let alreadyCached = fileManager.fileExists(atPath: entryURL(for: canonicalKey).path)
         await adopt(localFile: localURL, for: canonicalKey)
         guard !alreadyCached else { return }
 
-        let key = Self.fileKey(for: canonicalKey)
-        let destination = diskFilePath(for: key)
+        let destination = entryURL(for: canonicalKey)
         guard let image = UIImage(contentsOfFile: destination.path) else { return }
         DiskCacheStore.cacheImageForPreview(image, key: canonicalKey)
     }
@@ -321,7 +319,7 @@ public actor DiskCacheStore: ReadableCacheStore {
 
     public func localFileURL(for key: String) -> URL? {
         let fileKey = Self.fileKey(for: key)
-        let filePath = diskFilePath(for: fileKey)
+        let filePath = entryURL(for: key)
         readRegistry.noteRead(fileKey)
         return fileManager.fileExists(atPath: filePath.path) ? filePath : nil
     }
@@ -361,7 +359,7 @@ public actor DiskCacheStore: ReadableCacheStore {
     /// Returns the file URL if it exists on disk, nil otherwise.
     nonisolated public func cachedFileURL(for key: String) -> URL? {
         let fileKey = Self.fileKey(for: key)
-        let filePath = baseDirectory.appendingPathComponent(fileKey)
+        let filePath = entryURL(for: key)
         readRegistry.noteRead(fileKey)
         // `attributesOfItem` lève si le fichier n'existe pas : un seul `stat`
         // là où `fileExists` + lecture de la date en auraient fait deux.
@@ -389,7 +387,7 @@ public actor DiskCacheStore: ReadableCacheStore {
     public func isCached(_ key: String) -> Bool {
         let fileKey = Self.fileKey(for: key)
         if memoryCache.object(forKey: fileKey as NSString) != nil { return true }
-        return fileManager.fileExists(atPath: diskFilePath(for: fileKey).path)
+        return fileManager.fileExists(atPath: entryURL(for: key).path)
     }
 
     // MARK: - MediaCaching-Compatible API
@@ -722,30 +720,12 @@ public actor DiskCacheStore: ReadableCacheStore {
 
     // MARK: - File Key
 
-    /// Memoises `urlString → fileKey`. `fileKey` runs a SHA-256 hash plus a URL
-    /// parse on every call; during a scroll it is hit thousands of times for the
-    /// same handful of avatar/media URLs (each visible cell re-resolves its
-    /// warmed image on the main thread — device trace 2026-06-10 showed it as a
-    /// notable main-thread cost). The map turns the repeat hashes into a lookup.
-    /// `NSCache` is internally thread-safe, so the `nonisolated(unsafe)` static
-    /// is sound from the `nonisolated` callers.
-    private static let fileKeyCache: LockedCache<NSString, NSString> = LockedCache({
-        let cache = NSCache<NSString, NSString>()
-        cache.countLimit = 4000
-        return cache
-    }())
-
     nonisolated static func fileKey(for urlString: String) -> String {
-        let cacheKey = urlString as NSString
-        if let cached = fileKeyCache.object(forKey: cacheKey) {
-            return cached as String
-        }
-        let digest = SHA256.hash(data: Data(urlString.utf8))
-        let hex = digest.prefix(8).map { String(format: "%02x", $0) }.joined()
-        let ext = URL(string: urlString)?.pathExtension ?? ""
-        let key = ext.isEmpty ? hex : "\(hex).\(ext)"
-        fileKeyCache.setObject(key as NSString, forKey: cacheKey)
-        return key
+        MediaCacheFileName.current(for: urlString)
+    }
+
+    nonisolated func entryURL(for urlString: String) -> URL {
+        MediaCacheFileName.entry(for: urlString, in: baseDirectory)
     }
 
     /// Refreshes the mtime used as the LRU key. A failure does not lose data

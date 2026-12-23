@@ -86,6 +86,8 @@ struct TusMediaGroupUploader: MediaGroupUploading {
     let uploader: TusUploadManager
     let credential: MeeshyRequestCredential
     let thumbnails: [String: UIImage]
+    /// Un envoi qui disparaît (vue unique, éphémère) ne laisse aucune copie sur l'appareil (#25229).
+    var keepsLocalCopies = true
 
     /// Upload PARALLÈLE borné par l'acteur (`maxConcurrent`). Seules des valeurs `Sendable`
     /// franchissent la frontière de tâche ; l'amorçage des caches, qui touche `UIImage` et
@@ -99,6 +101,7 @@ struct TusMediaGroupUploader: MediaGroupUploading {
     ) async throws -> UploadedMediaGroup {
         let uploader = self.uploader
         let credential = self.credential
+        let keepsLocalCopies = self.keepsLocalCopies
         let plannedBytes = items.reduce(Int64(0)) { $0 + TusMediaGroupUploader.fileSize(of: $1.fileURL) }
         await uploader.setExpectedBatch(totalFiles: items.count, totalBytes: plannedBytes)
 
@@ -107,7 +110,7 @@ struct TusMediaGroupUploader: MediaGroupUploading {
                 with: uploader, fileURL: item.fileURL, mimeType: item.mimeType, credential: credential,
                 thumbHash: item.thumbHash, transcription: item.transcription,
                 capturedInApp: item.capturedInApp, provenance: item.provenance, fileName: item.fileName,
-                progressTag: PieceTransferLaw.uploadKey(ofFile: item.fileURL)
+                progressTag: PieceTransferLaw.uploadKey(ofFile: item.fileURL), keepsLocalCopy: keepsLocalCopies
             )
         }
 
@@ -131,7 +134,7 @@ struct TusMediaGroupUploader: MediaGroupUploading {
     /// rendu : aucun octet n'est relu. L'aperçu de la bulle optimiste change seulement de clé.
     private func seedCaches(for item: MediaGroupUploadItem, result: TusUploadResult) async {
         let renderKey = TusUploadManager.renderCacheKey(forFileUrl: result.fileUrl)
-        if item.isAudio {
+        if item.isAudio, keepsLocalCopies {
             await CacheCoordinator.shared.audio.seed(copyingLocalFile: item.fileURL, for: item.fileURL.absoluteString)
         }
         if item.isImage, let preview = DiskCacheStore.cachedImage(for: item.fileURL.absoluteString) {
@@ -165,7 +168,7 @@ nonisolated enum MessageAttachmentUpload {
         with uploader: TusUploadManager, fileURL: URL, mimeType: String, credential: MeeshyRequestCredential,
         thumbHash: String? = nil, transcription: TusUploadTranscriptionMetadata? = nil,
         capturedInApp: Bool = false, provenance: UploadProvenance = .none, fileName: String? = nil,
-        progressTag: String? = nil
+        progressTag: String? = nil, keepsLocalCopy: Bool = true
     ) async throws -> TusUploadResult {
         let jpegFileName = fileName.map(Self.jpegFileName)
         return try await HEICUploadFallback.upload(
@@ -176,7 +179,7 @@ nonisolated enum MessageAttachmentUpload {
                 fileURL: sentURL, mimeType: sentMimeType, credential: credential, thumbHash: thumbHash,
                 transcription: transcription, capturedInApp: capturedInApp, provenance: provenance,
                 fileName: sentMimeType == mimeType ? fileName : jpegFileName,
-                progressTag: progressTag
+                progressTag: progressTag, keepsLocalCopy: keepsLocalCopy
             )
         }
     }

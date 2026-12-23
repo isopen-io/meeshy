@@ -18,7 +18,7 @@ extension DiskCacheStore {
     public func diskBytes(forURLs urlStrings: Set<String>) async -> Int {
         var total = 0
         for urlString in urlStrings {
-            let path = diskFilePath(for: Self.fileKey(for: urlString)).path
+            let path = entryURL(for: urlString).path
             guard let size = (try? fileManager.attributesOfItem(atPath: path))?[.size] as? Int else { continue }
             total += size
         }
@@ -36,7 +36,7 @@ extension DiskCacheStore {
     /// Le sidecar `.pins.json` est exclu du décompte via `.skipsHiddenFiles`,
     /// comme dans `estimatedDiskBytes()`.
     public func unattributedDiskBytes(excluding urlStrings: Set<String>) async -> Int {
-        let known = Set(urlStrings.map { Self.fileKey(for: $0) })
+        let known = Set(urlStrings.flatMap { MediaCacheFileName.all(for: $0) })
         guard let enumerator = fileManager.enumerator(
             at: baseDirectory,
             includingPropertiesForKeys: [.fileSizeKey],
@@ -75,7 +75,7 @@ extension DiskCacheStore {
             if let inFlight = inFlightTasks.removeValue(forKey: fileKey) {
                 inFlight.task.cancel()
             }
-            let filePath = diskFilePath(for: fileKey)
+            let filePath = entryURL(for: urlString)
             if let size = (try? fileManager.attributesOfItem(atPath: filePath.path))?[.size] as? Int {
                 freed += size
             }
@@ -93,7 +93,7 @@ extension DiskCacheStore {
     /// Détruit tout ce que `urlStrings` ne couvre PAS (le résidu non attribué).
     @discardableResult
     public func purgeUnattributed(excluding urlStrings: Set<String>) async -> Int {
-        let known = Set(urlStrings.map { Self.fileKey(for: $0) })
+        let known = Set(urlStrings.flatMap { MediaCacheFileName.all(for: $0) })
         guard let enumerator = fileManager.enumerator(
             at: baseDirectory,
             includingPropertiesForKeys: [.fileSizeKey],
