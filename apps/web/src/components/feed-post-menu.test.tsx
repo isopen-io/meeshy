@@ -127,7 +127,7 @@ describe('FeedPostCard — le menu « ⋯ »', () => {
     const { menu, journal } = host('u-me');
     monte(post(), { ...menu, viewerModerates: true, onRemove: (id, reason) => journal.push(`remove:${id}:${reason}`) });
     const entrees = await ouvre();
-    expect(entrees.map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'share', 'save', 'remove', 'report']);
+    expect(entrees.map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'remove', 'report']);
     act(() => entrees.find((e) => e.dataset.feedPostAction === 'remove')?.click());
     await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
     const champ = document.querySelector<HTMLTextAreaElement>('[data-content-removal-reason]');
@@ -183,7 +183,8 @@ describe('FeedPostCard — le menu « ⋯ »', () => {
     monte(post(), menu);
 
     const entrees = await ouvre();
-    expect(entrees.map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'share', 'save', 'report']);
+    /* « Partager » et le signet vivent dans la rangée de la carte : le ⋯ ne les redit pas (#25982, iOS #21859). */
+    expect(entrees.map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'report']);
 
     act(() => entrees.find((e) => e.dataset.feedPostAction === 'copyText')?.click());
     expect(journal).toEqual(['copy:Bonjour le fil']);
@@ -309,7 +310,7 @@ describe('FeedPostCard — le menu « ⋯ »', () => {
       const entrees = await ouvre();
       // #9727, décision porteur 2026-10-09 — l'auteur d'un post n'en voit que le
       // NOMBRE de vues : « Vues » n'est pas dans SON menu.
-      expect(entrees.map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'share', 'save', 'pin', 'edit', 'delete']);
+      expect(entrees.map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'pin', 'edit', 'delete']);
 
       const modifier = entrees.find((e) => e.dataset.feedPostAction === 'edit')!;
       expect(modifier.textContent).toContain('Modifier');
@@ -631,7 +632,7 @@ describe('FeedPostCard — le menu « ⋯ »', () => {
     const { menu } = host('u-me');
     monte(post({ storyEffects: SCENE }), menu);
     const entrees = await ouvreAvecImager();
-    expect(entrees.map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'share', 'saveMedia', 'report']);
+    expect(entrees.map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'saveMedia', 'report']);
     expect(entrees.find((e) => e.dataset.feedPostAction === 'saveMedia')?.textContent).toContain('Sauvegarder');
     expect(container.querySelector('[data-feed-gesture="imager"]')?.getAttribute('aria-label')).toBe('Imager');
     act(() => entrees.find((e) => e.dataset.feedPostAction === 'saveMedia')?.click());
@@ -655,7 +656,7 @@ describe('FeedPostCard — le menu « ⋯ »', () => {
     const { menu } = host('u-me');
     monte(post(), menu);
     const entrees = await ouvreAvecImager();
-    expect(entrees.map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'share', 'save', 'report']);
+    expect(entrees.map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'report']);
     act(() => document.querySelector<HTMLButtonElement>('[data-feed-post-menu][aria-expanded="true"]')?.click());
     const request = await imageParLaBaguette();
     expect(request?.scene).toBeNull();
