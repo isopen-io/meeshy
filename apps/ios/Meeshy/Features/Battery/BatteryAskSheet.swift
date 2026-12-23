@@ -17,7 +17,7 @@ struct BatteryAskSheet: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    private static let avatarSize: CGFloat = 128
+    private static let portrait = AvatarContext.custom(128)
 
     var body: some View {
         VStack(spacing: MeeshySpacing.lg) {
@@ -71,16 +71,16 @@ struct BatteryAskSheet: View {
     /// demandes de relevé la lit (`BatteryPullRequestsCard`) : sans présence servie, aucun point.
     private var avatar: some View {
         LivePresence {
-            MeeshyAvatar(name: ask.asker.name, context: .custom(Self.avatarSize), avatarURL: ask.asker.avatar,
+            MeeshyAvatar(name: ask.asker.name, context: Self.portrait, avatarURL: ask.asker.avatar,
                          presenceState: PresenceManager.shared.knownPresenceState(for: ask.asker.id),
                          ring: KnownPeopleCache.shared.ring(for: ask.asker.id, served: ask.asker.avatarRing),
                          isDark: colorScheme == .dark)
         }
         .overlay {
             if let battery = ask.askerBattery {
-                BatteryGlyph(state: battery.readerState(of: ask.asker.id), layout: AvatarContext.custom(Self.avatarSize).badgeLayout)
+                BatteryGlyph(state: battery.readerState(of: ask.asker.id), layout: Self.portrait.badgeLayout)
                     .equatable()
-                    .avatarBadge(in: .topLeading, of: AvatarContext.custom(Self.avatarSize).badgeLayout)
+                    .avatarBadge(in: .topLeading, of: Self.portrait.badgeLayout)
             }
         }
         .accessibilityElement(children: .combine)
@@ -105,57 +105,6 @@ struct BatteryAskSheet: View {
         }
         .disabled(sending != nil)
         .accessibilityIdentifier("battery.ask.\(value.rawValue)")
-    }
-}
-
-/// Ma charge telle qu'elle partira : la pile, et son niveau en grand.
-struct BatteryAskOwnLevel: View {
-    let report: BatteryReport
-    @Environment(\.colorScheme) private var colorScheme
-
-    private var tint: Color {
-        if report.charging { return MeeshyColors.success }
-        return report.level > BatteryContract.lowThreshold ? MeeshyColors.success : MeeshyColors.warning
-    }
-
-    /// La pile, à l'encre du texte : celle du kit est faite pour les photos, son liseré blanc se perd sur un fond clair.
-    private var cell: some View {
-        HStack(spacing: MeeshySpacing.xxs) {
-            RoundedRectangle(cornerRadius: MeeshyRadius.sm)
-                .strokeBorder(.primary, lineWidth: 3)
-                .frame(width: 76, height: 38)
-                .overlay(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: MeeshyRadius.xs)
-                        .fill(tint)
-                        .frame(width: 66 * MeeshyBatteryLevelIcon.fillFraction(level: report.level), height: 28)
-                        .padding(.leading, 5)
-                }
-                .overlay { if report.charging { Image(systemName: "bolt.fill").font(MeeshyFont.fixedGlyph(18, weight: .bold)) } }
-            Capsule().fill(.primary).frame(width: 4, height: 14)
-        }
-        .accessibilityHidden(true)
-    }
-
-    private var percent: String { (Double(report.level) / 100).formatted(.percent.precision(.fractionLength(0))) }
-
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: MeeshySpacing.lg) { cell; words }
-            VStack(spacing: MeeshySpacing.md) { cell; words }
-        }
-        .padding(.horizontal, MeeshySpacing.xl)
-        .padding(.vertical, MeeshySpacing.md)
-        .background(RoundedRectangle(cornerRadius: MeeshyRadius.xl).fill(MeeshyColors.controlFill(isDark: colorScheme == .dark)))
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("battery.ask.own")
-    }
-
-    private var words: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(BatteryAskWording.ownLevel).font(.subheadline)
-                .foregroundStyle(MeeshyColors.textSecondary(isDark: colorScheme == .dark))
-            Text(percent).font(.system(.largeTitle, design: .rounded).weight(.bold)).monospacedDigit()
-        }
     }
 }
 
