@@ -322,11 +322,7 @@ public actor CacheCoordinator {
         for store in allGRDBStores {
             await store.invalidateAll()
         }
-        await images.invalidateAll()
-        await audio.invalidateAll()
-        await video.invalidateAll()
-        await thumbnails.invalidateAll()
-        await documents.invalidateAll()
+        for store in allMediaStores { await store.invalidateAll() }
         await UserColorCache.shared.invalidateAll()
         // cache-07 — mapping username→displayName construit depuis les
         // conversations du compte sortant : RAM pure, aucun autre appelant de
@@ -405,11 +401,7 @@ public actor CacheCoordinator {
         for store in allGRDBStores {
             await store.invalidateAll()
         }
-        await images.invalidateAll()
-        await audio.invalidateAll()
-        await video.invalidateAll()
-        await thumbnails.invalidateAll()
-        await documents.invalidateAll()
+        for store in allMediaStores { await store.invalidateAll() }
         await UserColorCache.shared.invalidateAll()
         translationCache.removeAll()
         translationInsertionOrder.removeAll()

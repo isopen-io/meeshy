@@ -227,8 +227,7 @@ public struct DocumentFullSheet: View {
     public var body: some View {
         NavigationStack {
             Group {
-                if let urlStr = attachment.fileUrl.isEmpty ? nil : attachment.fileUrl,
-                   let url = Self.readableURL(for: urlStr) {
+                if let url = DocumentPreviewLaw.previewURL(for: attachment) {
                     DocumentWebView(url: url, mayLeave: exitGate.mayLeave(attachment.id))
                 } else {
                     noPreviewView
@@ -285,12 +284,6 @@ public struct DocumentFullSheet: View {
             }
         }
         .settling($saveState, to: .idle, after: .seconds(2), animation: .default, when: { $0 == .saved || $0 == .failed })
-    }
-
-    /// Le document à LIRE : sa copie locale quand l'appareil l'a, hors ligne compris (#25945).
-    nonisolated static func readableURL(for fileUrl: String) -> URL? {
-        guard let resolved = MeeshyConfig.resolveMediaURL(fileUrl) else { return nil }
-        return CacheCoordinator.documentLocalFileURL(for: resolved.absoluteString) ?? resolved
     }
 
     /// Une copie que l'appelant peut déplacer : celle du cache si elle existe, sinon le réseau.
@@ -438,6 +431,8 @@ public struct DocumentWebView: UIViewRepresentable {
         let interaction = Interaction(mayLeave: mayLeave)
         let config = WKWebViewConfiguration()
         config.preferences.isTextInteractionEnabled = interaction.selectsText
+        // Le cache du navigateur garderait, hors de toute purge, ce qui vient d'être lu.
+        config.websiteDataStore = .nonPersistent()
         if let style = interaction.sealingStyle {
             let source = "var s=document.createElement('style');s.textContent=\"\(style)\";"
                 + "(document.head||document.documentElement).appendChild(s);"
@@ -464,10 +459,18 @@ public struct DocumentWebView: UIViewRepresentable {
         }
     }
 
+    @MainActor public final class Coordinator {
+        nonisolated deinit {}
+        private let reader = LocalDocumentReader()
+        func open(_ file: URL, in webView: WKWebView) { reader.open(file, in: webView) }
+    }
+
+    public func makeCoordinator() -> Coordinator { Coordinator() }
+
     public func makeUIView(context: Context) -> WKWebView {
         let webView = Self.makeWebView(mayLeave: mayLeave)
         if url.isFileURL {
-            webView.loadFileURL(url, allowingReadAccessTo: url)
+            context.coordinator.open(url, in: webView)
         } else {
             webView.load(URLRequest(url: url))
         }
