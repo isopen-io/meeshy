@@ -246,10 +246,9 @@ extension MessageListViewController {
 
     // MARK: - Métadonnées par message
 
-    /// Diffe un dictionnaire `[messageId: Value]` publié et queue un reconfigure ciblé pour chaque clé dont la
-    /// valeur a changé ou disparu : UN diff pour tous les flux par message (traductions, transcriptions, état de la
-    /// visite, clair E2EE, couche hybride, stickers scellés). Le snapshot précédent vit dans la closure (capture
-    /// `var`), le sink s'exécute sur le main via `receive(on:)`.
+    /// Diffe un dictionnaire `[messageId: Value]` publié et queue un reconfigure ciblé pour chaque clé changée ou
+    /// disparue : UN diff pour tous les flux par message (traductions, visite, clair E2EE, stickers et pièces
+    /// scellés). Le snapshot précédent vit dans la closure, le sink s'exécute sur le main via `receive(on:)`.
     func observePerMessageDictionary<Value: Equatable>(
         _ publisher: Published<[String: Value]>.Publisher,
         initial: [String: Value]

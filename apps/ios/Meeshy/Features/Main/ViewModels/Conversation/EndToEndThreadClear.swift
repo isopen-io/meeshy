@@ -125,8 +125,7 @@ final class EndToEndThreadClear {
         let task = Task { [weak self, media] in
             var remaining = deadline.timeIntervalSinceNow
             while remaining > 0 {
-                try? await Task.sleep(for: .seconds(min(remaining, 86_400)), clock: .continuous)
-                guard !Task.isCancelled else { return }
+                guard await cancellableSleep(for: .seconds(min(remaining, 86_400))) else { return }
                 remaining = deadline.timeIntervalSinceNow
             }
             guard let self else { return await media.discard(pointers) }

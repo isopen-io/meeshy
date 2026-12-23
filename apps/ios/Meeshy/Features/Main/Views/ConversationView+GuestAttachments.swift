@@ -13,8 +13,7 @@ import MeeshyUI
 // (`GuestAttachmentRefusal`, `ConversationView+AttachmentHandlers`).
 extension ConversationView {
 
-    /// Ce que CET écrivain peut joindre — sans restriction pour un compte ; en
-    /// E2EE, les pièces chiffrées sur l'appareil, sans lieu, fiche ni sticker (#10789).
+    /// Ce que CET écrivain peut joindre — sans restriction pour un compte ; en E2EE, ce que l'appareil scelle (#10789).
     var guestAttachmentAllowance: GuestAttachmentAllowance { guestAttachmentAllowance(sealing: viewModel.endToEndPieceRefusal) }
 
     /// La même loi pour un hôte qui a déjà lu le refus : le composeur le lit une fois par rendu (#22105).

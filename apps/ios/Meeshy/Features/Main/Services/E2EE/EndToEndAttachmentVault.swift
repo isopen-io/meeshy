@@ -10,8 +10,7 @@ import os
 /// l'ouvre — `SHA-256(condensat ‖ clé)` — et l'extension de son type réel (les
 /// lecteurs système la lisent pour reconnaître le format), jamais par
 /// l'identifiant du blob : un serveur ou un pair qui réutilise l'identifiant
-/// d'une autre pièce ne peut pas faire passer son clair pour le sien (audit du
-/// 2026-10-25). Pur et déterministe : la bulle pose cette adresse avant même
+/// d'une autre pièce ne peut pas faire passer son clair pour le sien. Pur et déterministe : la bulle pose cette adresse avant même
 /// que le fichier existe.
 nonisolated struct EndToEndMediaPaths: Sendable, Equatable {
     let directory: URL
@@ -83,14 +82,14 @@ actor EndToEndAttachmentVault: EndToEndAttachmentMaterializing {
     /// d'un autre fil (iPad, fil rouvert) ne les réécrit pas après l'effacement.
     private var tombstones: Set<URL> = []
     private var sweptLeftovers = false
-    private let logger = Logger(subsystem: "me.meeshy.app", category: "e2ee-media")
+    private let logger = Logger.e2ee
 
     init(paths: EndToEndMediaPaths, fetcher: any EndToEndBlobFetching) {
         self.paths = paths
         self.fetcher = fetcher
         // Les lecteurs à URL-chaîne (audio, forme d'onde, code) ne lisent un
         // fichier local que sous cette racine.
-        DiskCacheStore.allowLocalReads(under: paths.directory)
+        LocalMediaReadCage.allowReads(under: paths.directory)
     }
 
     func materialize(_ pointers: [E2EEAttachmentPointer]) async -> Int {
@@ -181,8 +180,11 @@ actor EndToEndAttachmentVault: EndToEndAttachmentMaterializing {
     }
 
     func wipe() async {
-        inFlight.values.forEach { $0.cancel() }
+        let running = Array(inFlight.values)
         inFlight = [:]
+        running.forEach { $0.cancel() }
+        // Un déchiffrement déjà lancé finit AVANT l'effacement : il ne réécrit rien après lui.
+        for task in running { _ = await task.value }
         try? FileManager.default.removeItem(at: paths.directory)
     }
 
@@ -219,13 +221,13 @@ nonisolated struct GatewayEndToEndBlobFetcher: EndToEndBlobFetching {
 }
 
 /// **Un blob se télécharge sous la taille que son pointeur annonce, et pas un
-/// octet de plus** (revue de sécurité du 2026-10-25) : la taille DÉCLARÉE
+/// octet de plus** : la taille DÉCLARÉE
 /// (`expectedContentLength`, `Content-Length`) se juge dès la réponse, avant
 /// tout octet ; puis chaque morceau du flux se compte, et le téléchargement est
 /// annulé au premier octet de trop. Un serveur compromis qui sert un blob sans
 /// fin ne remplit donc pas le disque. Rien n'est posé à `destination` qu'un
 /// blob entier, dans la limite et sous un statut 200.
-nonisolated final class BoundedBlobDownload: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+nonisolated final class BoundedBlobDownload: NSObject, URLSessionDataDelegate, Sendable {
     enum Refusal: Error, Equatable {
         case status(Int)
         case tooLarge
@@ -233,11 +235,14 @@ nonisolated final class BoundedBlobDownload: NSObject, URLSessionDataDelegate, @
 
     private let maxBytes: Int
     private let partial: URL
-    private let lock = NSLock()
-    private var handle: FileHandle?
-    private var received = 0
-    private var refusal: (any Error)?
-    private var continuation: CheckedContinuation<Void, any Error>?
+    nonisolated private struct Transfer {
+        var handle: FileHandle?
+        var received = 0
+        var refusal: (any Error)?
+        var continuation: CheckedContinuation<Void, any Error>?
+    }
+
+    private let transfer = OSAllocatedUnfairLock(uncheckedState: Transfer())
 
     private init(maxBytes: Int, partial: URL) {
         self.maxBytes = maxBytes
@@ -258,7 +263,7 @@ nonisolated final class BoundedBlobDownload: NSObject, URLSessionDataDelegate, @
         let task = session.dataTask(with: request)
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                download.lock.withLock { download.continuation = continuation }
+                download.transfer.withLockUnchecked { $0.continuation = continuation }
                 task.resume()
             }
         } onCancel: {
@@ -291,7 +296,7 @@ nonisolated final class BoundedBlobDownload: NSObject, URLSessionDataDelegate, @
             try? FileManager.default.removeItem(at: partial)
             guard FileManager.default.createFile(atPath: partial.path, contents: nil) else { throw URLError(.cannotCreateFile) }
             let opened = try FileHandle(forWritingTo: partial)
-            lock.withLock { handle = opened }
+            transfer.withLockUnchecked { $0.handle = opened }
             completionHandler(.allow)
         } catch {
             refuse(error)
@@ -300,10 +305,10 @@ nonisolated final class BoundedBlobDownload: NSObject, URLSessionDataDelegate, @
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        let accepted = lock.withLock { () -> FileHandle? in
-            guard refusal == nil else { return nil }
-            received += data.count
-            return received <= maxBytes ? handle : nil
+        let accepted = transfer.withLockUnchecked { state -> FileHandle? in
+            guard state.refusal == nil else { return nil }
+            state.received += data.count
+            return state.received <= maxBytes ? state.handle : nil
         }
         guard let accepted else {
             refuse(Refusal.tooLarge)
@@ -318,12 +323,12 @@ nonisolated final class BoundedBlobDownload: NSObject, URLSessionDataDelegate, @
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
-        let (continuation, outcome) = lock.withLock { () -> (CheckedContinuation<Void, any Error>?, (any Error)?) in
-            try? handle?.close()
-            handle = nil
-            let pending = self.continuation
-            self.continuation = nil
-            return (pending, refusal ?? error)
+        let (continuation, outcome) = transfer.withLockUnchecked { state -> (CheckedContinuation<Void, any Error>?, (any Error)?) in
+            try? state.handle?.close()
+            state.handle = nil
+            let pending = state.continuation
+            state.continuation = nil
+            return (pending, state.refusal ?? error)
         }
         guard let continuation else { return }
         if let outcome {
@@ -334,6 +339,6 @@ nonisolated final class BoundedBlobDownload: NSObject, URLSessionDataDelegate, @
     }
 
     private func refuse(_ error: any Error) {
-        lock.withLock { if refusal == nil { refusal = error } }
+        transfer.withLockUnchecked { if $0.refusal == nil { $0.refusal = error } }
     }
 }

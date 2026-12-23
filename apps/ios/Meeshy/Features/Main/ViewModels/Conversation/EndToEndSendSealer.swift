@@ -73,6 +73,13 @@ struct EndToEndSendSealer {
         return sealRefusal(for: outgoing) ?? .outboxUnsealable
     }
 
+    /// Ce qui interdit de sceller QUOI QUE CE SOIT ici (groupe, pair inconnu), jugé avant de chiffrer une pièce.
+    var recipientRefusal: EndToEndSendRefusal? {
+        sealRefusal(for: OutgoingMessage(
+            conversationId: ConversationID(conversationId), content: "·", relation: .none, attachments: .none
+        ))
+    }
+
     /// Ce qui interdit de sceller cet envoi avant toute tentative.
     func sealRefusal(for outgoing: OutgoingMessage) -> EndToEndSendRefusal? {
         if servedWithoutEndToEnd { return .servedWithoutEndToEnd }

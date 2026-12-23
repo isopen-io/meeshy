@@ -82,7 +82,7 @@ extension ConversationEncryptionExplanation.Fact {
         case .translatedOnDevice:
             String(localized: "conversation.encryption.fact.translatedOnDevice", defaultValue: "La traduction automatique se fait sur votre appareil, jamais sur le serveur.", bundle: .main)
         case .attachmentsEncryptedOnDevice:
-            String(localized: "conversation.encryption.fact.attachmentsEncryptedOnDevice", defaultValue: "Photos, vidéos, fichiers et vocaux sont chiffrés sur votre appareil.", bundle: .main)
+            String(localized: "conversation.encryption.fact.attachmentsEncryptedOnDevice", defaultValue: "Photos, vidéos, fichiers, vocaux et lieux sont chiffrés sur votre appareil.", bundle: .main)
         case .noServerTranscription:
             String(localized: "conversation.encryption.fact.noServerTranscription", defaultValue: "Le serveur ne transcrit pas les messages vocaux.", bundle: .main)
         case .noNotificationPreview:

@@ -361,8 +361,7 @@ public actor TusUploadManager {
                 uploadContext: uploadContext,
                 thumbHash: thumbHash,
                 transcription: transcription,
-                capturedInApp: capturedInApp, provenance: provenance,
-                blobDigest: uploadContext == Self.endToEndBlobContext ? try Self.blobDigest(of: fileURL) : nil
+                capturedInApp: capturedInApp, provenance: provenance, blobDigest: uploadContext == Self.endToEndBlobContext ? try Self.blobDigest(of: fileURL) : nil
             )
             guard let url = URL(string: location, relativeTo: baseURL) else {
                 throw URLError(.badURL)

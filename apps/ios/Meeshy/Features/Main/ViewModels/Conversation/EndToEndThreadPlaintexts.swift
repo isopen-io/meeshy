@@ -86,7 +86,7 @@ nonisolated enum EndToEndThreadPlaintexts {
         // Les pièces d'un message chiffré sont CELLES DU CONTENU authentifié, et
         // aucune autre : une pièce que le serveur ajoute à la ligne ne s'affiche
         // pas sous le message d'un pair, et un pointeur dont le blob n'est pas
-        // rattaché à CETTE ligne reste illisible (audit du 2026-10-25). Une vue
+        // rattaché à CETTE ligne reste illisible. Une vue
         // unique ouverte ou un éphémère échu ne remontrent rien.
         let pointers = EndToEndAttachmentOverlay.isSpent(message) ? [] : (content.attachments ?? [])
         readable.attachments = EndToEndAttachmentOverlay.attachments(

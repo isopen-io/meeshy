@@ -112,7 +112,8 @@ final class EndToEndAttachmentThreadTests: XCTestCase {
         )])
         let content = E2EEContent(
             text: nil, language: nil, replyTo: nil, conversationId: conversationId,
-            clientMessageId: "cid_alice_1", sentAt: Date(), attachments: pointers
+            clientMessageId: "cid_alice_1", sentAt: Date(), attachments: pointers,
+            fallbackText: "Pièce jointe chiffrée"
         )
         let (alice, conversationId, serverId) = (alice, conversationId, serverId)
         try await aliceDevice.deliver(content, from: alice, to: bob) { sealed in
@@ -170,7 +171,7 @@ final class EndToEndAttachmentThreadTests: XCTestCase {
             width: nil, height: nil, durationMs: nil, thumbHash: nil, thumbnailJPEG: nil, transcript: nil
         )])
         blobs.tamper = { data in var forged = data; forged[24] ^= 0x01; return forged }
-        let content = E2EEContent(text: nil, language: nil, replyTo: nil, conversationId: conversationId, clientMessageId: "cid_2", sentAt: Date(), attachments: pointers)
+        let content = E2EEContent(text: nil, language: nil, replyTo: nil, conversationId: conversationId, clientMessageId: "cid_2", sentAt: Date(), attachments: pointers, fallbackText: "Pièce jointe chiffrée")
         let (alice, conversationId, serverId) = (alice, conversationId, serverId)
         try await aliceDevice.deliver(content, from: alice, to: bob) { sealed in
             gateway.relay(sealed, from: alice, conversationId: conversationId, messageId: serverId)

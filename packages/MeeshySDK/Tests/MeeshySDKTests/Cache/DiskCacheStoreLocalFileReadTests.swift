@@ -18,7 +18,7 @@ final class DiskCacheStoreLocalFileReadTests: XCTestCase {
         let base = FileManager.default.temporaryDirectory.appendingPathComponent("DiskCacheLocal-\(UUID().uuidString)", isDirectory: true)
         let root = base.appendingPathComponent("vault", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        DiskCacheStore.allowLocalReads(under: root)
+        LocalMediaReadCage.allowReads(under: root)
         addTeardownBlock { try? FileManager.default.removeItem(at: base) }
         return (DiskCacheStore(policy: .mediaAudio, baseDirectory: base.appendingPathComponent("cache", isDirectory: true)), base, root)
     }

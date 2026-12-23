@@ -107,7 +107,7 @@ public struct E2EEAttachmentPointer: Codable, Equatable, Sendable {
     /// le plafond du produit, et des identifiants qui ont la forme d'un
     /// identifiant serveur (24 hexadécimaux) :
     /// un `id` venu d'un pair ne compose jamais autre chose qu'un segment
-    /// d'adresse `GET /attachments/:id` (audit du 2026-10-25).
+    /// d'adresse `GET /attachments/:id`.
     public var isReadable: Bool {
         scheme == Self.clientV1 && Self.isServerId(id) && Self.isPlausible(size)
             && (thumbnail.map { Self.isServerId($0.id) && Self.isPlausible($0.size) } ?? true)

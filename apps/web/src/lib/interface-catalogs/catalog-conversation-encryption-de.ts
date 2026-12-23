@@ -27,7 +27,7 @@ const de = {
   'conversationEncryption.fact.noEdit': 'Eine gesendete Nachricht kann nicht bearbeitet werden.',
   'conversationEncryption.fact.noForward': 'Eine Nachricht kann nicht weitergeleitet werden.',
   'conversationEncryption.fact.noOfflineSending': 'Offline wird eine Nachricht nicht vorgemerkt: Sende sie erneut, sobald du verbunden bist.',
-  'conversationEncryption.fact.notYetAttachments': 'Fotos, Videos, Dateien, Sprachnachrichten, Standorte und Sticker können noch nicht gesendet werden.',
+  'conversationEncryption.fact.attachmentsEncryptedOnDevice': 'Fotos, Videos, Dateien, Sprachnachrichten und Standorte werden auf dem Gerät verschlüsselt, das sie sendet.',
   'conversationEncryption.fact.notYetDecryptedNotifications': 'Das Entschlüsseln von Benachrichtigungen auf dem Gerät, um ihren Text anzuzeigen, ist noch nicht verfügbar.',
   'conversationEncryption.fact.notYetGroups': 'Ende-zu-Ende-Verschlüsselung für Gruppen ist in der App noch nicht verfügbar.',
   'conversationEncryption.fact.groupSendingUnavailable': 'In dieser Gruppe kann die App noch keine verschlüsselten Nachrichten senden.',

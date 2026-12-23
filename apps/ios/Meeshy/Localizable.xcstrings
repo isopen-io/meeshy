@@ -355768,43 +355768,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "تُشفَّر الصور والفيديوهات والملفات والرسائل الصوتية على جهازك."
+            "value": "تُشفَّر الصور والفيديوهات والملفات والرسائل الصوتية والمواقع على جهازك."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fotos, Videos, Dateien und Sprachnachrichten verschlüsselt Ihr Gerät."
+            "value": "Fotos, Videos, Dateien, Sprachnachrichten und Standorte verschlüsselt Ihr Gerät."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Photos, videos, files and voice messages are encrypted on your device."
+            "value": "Photos, videos, files, voice messages and locations are encrypted on your device."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fotos, vídeos, archivos y audios se cifran en tu dispositivo."
+            "value": "Fotos, vídeos, archivos, audios y ubicaciones se cifran en tu dispositivo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Photos, vidéos, fichiers et vocaux sont chiffrés sur votre appareil."
+            "value": "Photos, vidéos, fichiers, vocaux et lieux sont chiffrés sur votre appareil."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Foto, video, file e vocali vengono crittografati sul tuo dispositivo."
+            "value": "Foto, video, file, vocali e posizioni vengono crittografati sul tuo dispositivo."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fotos, vídeos, arquivos e áudios são criptografados no seu aparelho."
+            "value": "Fotos, vídeos, arquivos, áudios e locais são criptografados no seu aparelho."
           }
         }
       }
