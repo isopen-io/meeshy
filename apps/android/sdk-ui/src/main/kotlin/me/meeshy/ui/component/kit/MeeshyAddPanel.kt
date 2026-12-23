@@ -53,7 +53,8 @@ import me.meeshy.ui.theme.MeeshyTheme
  * page lourde attend sa première visite, ou d'être la voisine d'un panneau posé ([MeeshyAddPanelRule]). Chaque changement
  * d'onglet, au toucher comme au balayage, est dit à l'hôte par [onSelectionChange].
  *
- * [showsTabs] faux : la rangée se retire, les pages restent montées (l'onglet en entier, #26142).
+ * [tabsShare] et [filtersShare] : la part que gardent la rangée d'onglets et les filtres (1 entière, 0 retirée), lue sans
+ * recomposer ; les pages restent montées (l'onglet en entier, #26155).
  *
  * Pendant iOS : `MeeshyAddPanel`.
  */
@@ -66,7 +67,8 @@ public fun <T> MeeshyAddPanel(
     presentation: MeeshyAddPanelPresentation = MeeshyAddPanelPresentation.Embedded,
     initialTab: T? = null,
     title: String? = null,
-    showsTabs: Boolean = true,
+    tabsShare: () -> Float = { 1f },
+    filtersShare: () -> Float = { 1f },
     verb: MeeshyAddPanelVerb? = null,
     surface: MeeshyChipRowSurface = MeeshyChipRowSurface.Theme,
     tint: Color = MeeshyPalette.Indigo500,
@@ -122,7 +124,7 @@ public fun <T> MeeshyAddPanel(
                     size = MeeshyChipRowSize.Compact,
                     inset = MeeshySpacing.md,
                     onAction = served.onAction,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = MeeshySpacing.xs),
+                    modifier = Modifier.fillMaxWidth().collapsing(filtersShare).padding(vertical = MeeshySpacing.xs),
                 )
             }
         }
@@ -139,7 +141,7 @@ public fun <T> MeeshyAddPanel(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
         }
-        if (showsTabs && MeeshyAddPanelRule.showsTabRow(tabs.size) && current != null) {
+        if (MeeshyAddPanelRule.showsTabRow(tabs.size) && current != null) {
             MeeshyChipRow(
                 chips = tabs.map { it.chip },
                 selection = setOf(current),
@@ -149,7 +151,7 @@ public fun <T> MeeshyAddPanel(
                 surface = surface,
                 size = MeeshyChipRowSize.Compact,
                 inset = MeeshySpacing.md,
-                modifier = Modifier.fillMaxWidth().padding(top = MeeshySpacing.xsPlus, bottom = MeeshySpacing.xs),
+                modifier = Modifier.fillMaxWidth().collapsing(tabsShare).padding(top = MeeshySpacing.xsPlus, bottom = MeeshySpacing.xs),
             )
         }
     }

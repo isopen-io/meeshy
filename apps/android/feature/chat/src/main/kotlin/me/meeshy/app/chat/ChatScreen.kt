@@ -263,7 +263,8 @@ fun ChatScreen(
                 Box(
                     Modifier
                         .onSizeChanged { headerHeightPx = it.height }
-                        .hiddenTowardsEdge(chromeHidden || composerPanel.whole, ChromeEdge.Top),
+                        .hiddenTowardsEdge(chromeHidden, ChromeEdge.Top)
+                        .yieldsToPanel(composerPanel),
                 ) {
                     ChatHeaderHost(host, remember(viewModel) { viewModel.controllers.find<ChatServerSearch>() })
                 }

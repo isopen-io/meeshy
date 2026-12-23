@@ -53,7 +53,6 @@ import com.google.common.truth.Truth.assertThat
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.composer.ComposerAffordances
 import me.meeshy.sdk.composer.SlowModeState
-import me.meeshy.sdk.model.composer.ComposerPanelDetent
 import me.meeshy.ui.R as UiR
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.composer.ComposerAttachmentOffer
@@ -69,7 +68,7 @@ import org.robolectric.annotation.Config
 
 /**
  * La poignée du panneau d'ajout agrandit l'onglet OUVERT (#26142) : jusqu'à toute la fenêtre, sans changer d'onglet, sans
- * refaire sa page ; vers le bas, elle rend la hauteur précédente, puis ferme. Sur la Galerie seule, le cran le plus haut passe
+ * refaire sa page ; vers le bas, elle rend la barre, puis ferme. Sur la Galerie seule, l'arrivée tout en haut passe
  * le relais à la photothèque du système.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -183,7 +182,7 @@ class ComposerPanelWholeTabComposeTest {
         assertThat(link.moving).isFalse()
         assertThat(handleTop().value).isWithin(8f).of(0f)
         compose.onNodeWithText(string(UiR.string.composer_drawer_door_poll)).assertIsDisplayed()
-        assertThat(shownTabs()).isEqualTo(0)
+        compose.onNode(hasContentDescription(string(UiR.string.poll_tile)) and isTab).assertIsNotDisplayed()
         compose.onNodeWithText("Bonjour").assertIsNotDisplayed()
     }
 
@@ -192,16 +191,14 @@ class ComposerPanelWholeTabComposeTest {
         val link = ComposerPanelHostLink()
         compose.setContent { Screen { Composer(link) } }
         openPollTab()
-        val rest = handleTop()
         drag((-800).dp)
-        drag(800.dp)
+        drag(400.dp)
 
         assertThat(link.whole).isFalse()
-        assertThat(handleTop().value).isWithin(1f).of(rest.value)
         compose.onNodeWithText("Bonjour").assertIsDisplayed()
         compose.onNodeWithText(string(UiR.string.composer_drawer_door_poll)).assertIsDisplayed()
 
-        drag(90.dp)
+        drag(500.dp)
         handle().assertDoesNotExist()
     }
 
@@ -224,24 +221,7 @@ class ComposerPanelWholeTabComposeTest {
         handle().performTouchInput { up() }
     }
 
-    @Test
-    fun `un lancé court monte d'un cran, un seul`() {
-        compose.setContent { Screen { Composer(ComposerPanelHostLink()) } }
-        openPollTab()
-        handle().performTouchInput {
-            down(center)
-            repeat(6) { moveBy(Offset(0f, -10.dp.toPx()), delayMillis = 8) }
-            up()
-        }
-        compose.waitForIdle()
-
-        assertThat(handle().fetchSemanticsNode().config[SemanticsProperties.StateDescription])
-            .isEqualTo("${string(UiR.string.poll_tile)}, ${string(R.string.composer_panel_size_medium)}")
-    }
-
-    @Test
-    fun `le retour système réduit l'onglet entier avant de quitter l'écran`() {
-        val link = ComposerPanelHostLink()
+    private fun showWithBack(link: ComposerPanelHostLink): OnBackPressedDispatcher {
         val dispatcher = OnBackPressedDispatcher()
         val owner = object : OnBackPressedDispatcherOwner {
             override val lifecycle get() = lifecycleOwner.lifecycle
@@ -253,19 +233,48 @@ class ComposerPanelWholeTabComposeTest {
             CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides owner) { Screen { Composer(link) } }
         }
         openPollTab()
-        drag((-800).dp)
-        assertThat(link.whole).isTrue()
+        return dispatcher
+    }
+
+    private fun back(dispatcher: OnBackPressedDispatcher) {
         compose.runOnUiThread { dispatcher.onBackPressed() }
         compose.waitForIdle()
-
-        assertThat(link.whole).isFalse()
-        handle().assertIsDisplayed()
     }
 
     @Test
-    fun `sur la Galerie, monter tout en haut ouvre une fois la photothèque, et le panneau ne redescend que caché`() {
+    fun `depuis toute la fenêtre, le retour système rend la hauteur d'avant, puis ferme`() {
+        val link = ComposerPanelHostLink()
+        val dispatcher = showWithBack(link)
+        drag((-150).dp)
+        val before = handleTop()
+        drag((-800).dp)
+        assertThat(link.whole).isTrue()
+        back(dispatcher)
+
+        assertThat(link.whole).isFalse()
+        assertThat(handleTop().value).isWithin(0.5f).of(before.value)
+        back(dispatcher)
+        handle().assertDoesNotExist()
+    }
+
+    @Test
+    fun `à 61 pour cent, le retour système ferme le panneau d'un seul appui`() {
+        val dispatcher = showWithBack(ComposerPanelHostLink())
+        val screen = compose.onNodeWithTag("screen").getUnclippedBoundsInRoot().bottom
+        drag(-(screen * 0.61f - (screen - handleTop())) - 18.dp)
+        assertThat((screen - handleTop()) / screen).isWithin(0.03f).of(0.61f)
+        back(dispatcher)
+
+        handle().assertDoesNotExist()
+    }
+
+    @Test
+    fun `sur la Galerie, monter tout en haut ouvre une fois la photothèque, et le panneau revient caché d'où le geste est parti`() {
         val host = PhotoHost()
         host.show()
+        drag((-150).dp)
+        val start = handleTop()
+        assertThat(host.launched).isEmpty()
         drag((-800).dp)
 
         assertThat(host.launched).hasSize(1)
@@ -273,25 +282,27 @@ class ComposerPanelWholeTabComposeTest {
         assertThat(spokenSize()).isEqualTo(gallerySize(R.string.composer_panel_size_whole))
 
         host.goes(Lifecycle.State.CREATED)
-        assertThat(spokenSize()).isEqualTo(gallerySize(R.string.composer_panel_size_large))
+        assertThat(handleTop().value).isWithin(0.5f).of(start.value)
         host.goes(Lifecycle.State.RESUMED)
-        assertThat(spokenSize()).isEqualTo(gallerySize(R.string.composer_panel_size_large))
+        assertThat(handleTop().value).isWithin(0.5f).of(start.value)
         assertThat(host.launched).hasSize(1)
 
-        drag(150.dp)
+        drag((-100).dp)
+        drag(50.dp)
         assertThat(host.launched).hasSize(1)
     }
 
     @Test
-    fun `une photothèque qui n'a pas caché l'écran rend la grande hauteur au retour`() {
+    fun `une photothèque qui n'a pas caché l'écran rend la hauteur de départ au retour`() {
         val host = PhotoHost()
         host.show()
+        val start = handleTop()
         drag((-800).dp)
         host.goes(Lifecycle.State.STARTED)
         assertThat(spokenSize()).isEqualTo(gallerySize(R.string.composer_panel_size_whole))
         host.goes(Lifecycle.State.RESUMED)
 
-        assertThat(spokenSize()).isEqualTo(gallerySize(R.string.composer_panel_size_large))
+        assertThat(handleTop().value).isWithin(0.5f).of(start.value)
     }
 
     @Test
@@ -377,7 +388,7 @@ class ComposerPanelWholeTabComposeTest {
                             var typed by remember { mutableStateOf("") }
                             Column { BasicTextField(typed, { typed = it }, Modifier.testTag("kernel-field")) }
                         },
-                        isWhole = size.detent == ComposerPanelDetent.WHOLE,
+                        cover = size::cover,
                         handle = { _, title -> ComposerPanelHandle(size, title, onClose = {}) },
                     )
                 }) { Text("barre") }
@@ -386,7 +397,7 @@ class ComposerPanelWholeTabComposeTest {
         compose.onNodeWithTag("kernel-field").performTextInput("1234")
         repeat(3) { act(string(R.string.composer_panel_handle_grow, string(UiR.string.composer_drawer_tab_kernel))) }
 
-        assertThat(size.detent).isEqualTo(ComposerPanelDetent.WHOLE)
+        assertThat(size.cover()).isEqualTo(1f)
         compose.onNodeWithText("barre").assertIsNotDisplayed()
         compose.onNodeWithTag("kernel-field").assertTextContains("1234")
 

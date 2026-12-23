@@ -6,7 +6,10 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.round
 
-/** Les hauteurs du panneau d'ajout, de la plus basse à la plus haute — miroir d'iOS `ComposerPanelDetent`. */
+/**
+ * Les hauteurs NOMMÉES du panneau d'ajout, de la plus basse à la plus haute. Elles ne servent qu'à l'ouverture, au clavier
+ * et à TalkBack : le doigt, lui, s'arrête où il veut (#26155).
+ */
 enum class ComposerPanelDetent {
     /** La hauteur du clavier : la rangée du champ ne bouge pas au va-et-vient. */
     COMPACT,
@@ -19,17 +22,11 @@ enum class ComposerPanelDetent {
     WHOLE,
 }
 
-/** Ce que décide le relâcher de la poignée — miroir d'iOS `ComposerPanelSettle`. */
-sealed interface ComposerPanelSettle {
-    data class Detent(val detent: ComposerPanelDetent) : ComposerPanelSettle
-    data object Close : ComposerPanelSettle
-}
-
 /**
- * Les hauteurs que sert une fenêtre et la loi du relâcher, en dp — miroir d'iOS `ComposerPanelDetents` (#26142). La loi ne
- * connaît aucun onglet : la poignée agrandit celui qui est ouvert, quel qu'il soit. Un déplacement négatif monte.
+ * Les bornes du panneau dans son hôte et la loi du doigt, en dp (#26155) : le panneau suit le doigt point pour point et
+ * reste à la hauteur du relâcher — ni cran, ni élan. La loi ne connaît aucun onglet. Un déplacement négatif monte.
  *
- * [whole] vaut `null` pour un hôte qui ne peut pas céder toute la fenêtre.
+ * [whole] vaut `null` pour un hôte qui ne peut pas céder toute la fenêtre : le panneau s'arrête sous la barre.
  */
 data class ComposerPanelDetents(
     val compact: Float,
@@ -37,79 +34,79 @@ data class ComposerPanelDetents(
     private val large: Float,
     private val whole: Float? = null,
 ) {
-    /** Les hauteurs qui se distinguent : une fenêtre courte n'en garde qu'une. */
-    val offered: List<ComposerPanelDetent> = when {
-        large - compact < MINIMUM_SPAN_DP -> listOf(ComposerPanelDetent.COMPACT)
-        whole == null || whole - large < CLOSE_THRESHOLD_DP -> PANEL
-        else -> PANEL + ComposerPanelDetent.WHOLE
+    /** Le plus haut que le doigt porte le panneau. */
+    val top: Float get() = whole ?: large
+
+    /** Relâché plus bas, le panneau se ferme. */
+    val minimum: Float get() = compact / 2
+
+    /** Le plus bas que le doigt le porte, toujours sous [minimum]. */
+    val floor: Float get() = compact / 4
+
+    /** Les hauteurs nommées qui se distinguent : une fenêtre courte n'en garde qu'une ou deux. */
+    val offered: List<ComposerPanelDetent> = buildList {
+        add(ComposerPanelDetent.COMPACT)
+        if (large - compact >= MINIMUM_SPAN_DP) {
+            add(ComposerPanelDetent.MEDIUM)
+            add(ComposerPanelDetent.LARGE)
+        }
+        if (whole != null && whole - height(last()) >= DISTINCT_DP) add(ComposerPanelDetent.WHOLE)
     }
 
-    /** Le plus haut que le doigt porte le panneau. */
-    val reach: Float get() = height(offered.last())
-
-    /** Le plus bas que le doigt le replie : une rangée de vignettes reste visible. */
-    val floor: Float get() = min(MINIMUM_HEIGHT_DP, compact)
-
-    fun height(detent: ComposerPanelDetent): Float = when (detent.takeIf { it in offered }) {
+    fun height(detent: ComposerPanelDetent): Float = when (detent) {
+        ComposerPanelDetent.COMPACT -> compact
         ComposerPanelDetent.MEDIUM -> medium
         ComposerPanelDetent.LARGE -> large
-        ComposerPanelDetent.WHOLE -> whole ?: large
-        ComposerPanelDetent.COMPACT, null -> compact
+        ComposerPanelDetent.WHOLE -> top
     }
 
     /** La hauteur sous le doigt, 1 pour 1. */
-    fun dragged(from: Float, translation: Float): Float = (from - translation).coerceIn(floor, reach)
+    fun dragged(from: Float, translation: Float): Float = (from - translation).coerceIn(floor, top)
+
+    /** Le relâcher : la hauteur telle quelle, ou `null` quand le panneau se ferme. */
+    fun released(height: Float): Float? = height.takeIf { it >= minimum }
+
+    /** Une hauteur choisie ailleurs (autre orientation, clavier), ramenée dans les bornes de cette fenêtre. */
+    fun kept(height: Float): Float = height.coerceIn(minimum, top)
 
     /**
-     * Le relâcher : la hauteur la plus proche de la PROJECTION, mais un lancé ne porte qu'à UN cran au-delà de celui de
-     * départ ou de celui sous le doigt. La vitesse ne compte que dans le sens du doigt. Seul le cran compact se referme.
+     * Ce que l'en-tête, la rangée d'onglets et les filtres ont cédé : 0 jusqu'à la grande hauteur, 1 quand l'onglet prend
+     * toute la fenêtre, en continu entre les deux.
      */
-    fun settle(from: ComposerPanelDetent, translation: Float, predicted: Float): ComposerPanelSettle {
-        val sameSense = translation != 0f && (predicted > 0f) == (translation > 0f)
-        val projection = if (sameSense) predicted else translation
-        if (from == ComposerPanelDetent.COMPACT && translation > 0f && projection >= CLOSE_THRESHOLD_DP) return ComposerPanelSettle.Close
-        val underFinger = nearest(height(from) - translation)
-        val lowest = minOf(underFinger, step(from, up = false))
-        val highest = maxOf(underFinger, step(from, up = true))
-        val landing = nearest(height(from) - projection).coerceIn(lowest, highest)
-        val flicks = sameSense && abs(predicted) >= FLICK_DISTANCE_DP && landing == from
-        return when {
-            !flicks -> ComposerPanelSettle.Detent(landing)
-            translation < 0f -> ComposerPanelSettle.Detent(step(from, up = true))
-            from == ComposerPanelDetent.COMPACT -> ComposerPanelSettle.Close
-            else -> ComposerPanelSettle.Detent(step(from, up = false))
-        }
+    fun cover(height: Float): Float = when {
+        whole == null || whole <= large -> 0f
+        else -> ((height - large) / (whole - large)).coerceIn(0f, 1f)
     }
 
-    /** Le cran voisin, ou le même au bout de l'échelle (TalkBack, retour système). */
-    fun step(from: ComposerPanelDetent, up: Boolean): ComposerPanelDetent {
-        val index = offered.indexOf(from)
-        if (index < 0) return ComposerPanelDetent.COMPACT
-        return offered[(if (up) index + 1 else index - 1).coerceIn(offered.indices)]
+    /** Seule la MONTÉE jusqu'en haut : déjà en haut, ou en redescendant, rien n'est atteint. */
+    fun reachesTop(from: Float, to: Float): Boolean = !isTop(from) && isTop(to)
+
+    fun isTop(height: Float): Boolean = height >= top - SAME_DP
+
+    /** La hauteur nommée suivante depuis n'importe quelle hauteur, `null` au bout de l'échelle (TalkBack, retour système). */
+    fun step(from: Float, up: Boolean): ComposerPanelDetent? =
+        if (up) offered.firstOrNull { height(it) > from + SAME_DP } else offered.lastOrNull { height(it) < from - SAME_DP }
+
+    /** Le nom de la hauteur la plus proche, pour la dire ; seul le haut exact se dit « plein écran ». */
+    fun nearest(height: Float): ComposerPanelDetent = when {
+        ComposerPanelDetent.WHOLE in offered && isTop(height) -> ComposerPanelDetent.WHOLE
+        else -> (offered - ComposerPanelDetent.WHOLE).minBy { abs(height(it) - height) }
     }
-
-    /** Seule la MONTÉE vers le cran le plus haut : déjà en haut, ou en redescendant, rien n'est atteint. */
-    fun reachesTop(from: ComposerPanelDetent, to: ComposerPanelDetent): Boolean = to > from && to == offered.last()
-
-    private fun nearest(target: Float): ComposerPanelDetent = offered.minBy { abs(height(it) - target) }
 
     companion object {
-        /** La cible tactile minimale, au-delà du bruit d'un toucher. */
-        const val CLOSE_THRESHOLD_DP: Float = 44f
-        const val MINIMUM_HEIGHT_DP: Float = 96f
-
-        /** En deçà, la grande hauteur ne se distingue pas de la compacte. */
+        /** En deçà, la moitié et la grande hauteur ne se distinguent pas de la compacte. */
         const val MINIMUM_SPAN_DP: Float = 120f
-        const val FLICK_DISTANCE_DP: Float = CLOSE_THRESHOLD_DP * 2
+
+        /** Une cible tactile : ce qu'il faut entre le dernier palier et toute la fenêtre pour en faire un pas. */
+        const val DISTINCT_DP: Float = 44f
+        private const val SAME_DP: Float = 0.5f
 
         /** Le panneau et la barre ensemble : la moitié de l'hôte, puis 90 %. */
         const val MEDIUM_RATIO: Float = 0.5f
         const val LARGE_ZONE_RATIO: Float = 0.9f
 
-        private val PANEL = listOf(ComposerPanelDetent.COMPACT, ComposerPanelDetent.MEDIUM, ComposerPanelDetent.LARGE)
-
         /**
-         * Les hauteurs sous une barre de [chromeDp], dans un hôte de [hostDp] : [restingDp] est la hauteur du clavier
+         * Les bornes sous une barre de [chromeDp], dans un hôte de [hostDp] : [restingDp] est la hauteur du clavier
          * ([ComposerPanelHeightLaw.restingHeight]). La grande ne passe jamais la barre sous [safeTopDp].
          */
         fun forComposer(
@@ -125,7 +122,7 @@ data class ComposerPanelDetents(
                 compact = compact,
                 medium = round(hostDp * MEDIUM_RATIO).coerceIn(compact, large),
                 large = large,
-                whole = if (offersWhole) hostDp - safeTopDp else null,
+                whole = if (offersWhole) max(large, hostDp - safeTopDp) else null,
             )
         }
     }

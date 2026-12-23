@@ -53,7 +53,6 @@ import me.meeshy.sdk.model.composer.ComposerLaunch
 import me.meeshy.sdk.model.composer.ComposerConfiguration
 import me.meeshy.sdk.model.composer.ComposerFieldAfterSend
 import me.meeshy.sdk.model.composer.ComposerFieldBandOccupant
-import me.meeshy.sdk.model.composer.ComposerPanelDetent
 import me.meeshy.sdk.model.composer.ComposerPlateLaw
 import me.meeshy.sdk.model.composer.ComposerTextEmojis
 import me.meeshy.sdk.model.composer.ComposerTextReadingMemo
@@ -218,8 +217,8 @@ internal fun ChatComposer(
     val panelSpring = composerPanelSpring()
     if (panelLink != null) ComposerPanelHostLinkEffect(panelSize, open = attachmentTrayOpen, link = panelLink)
     LaunchedEffect(attachmentTrayOpen) { if (!attachmentTrayOpen) panelSize.reset() }
-    BackHandler(enabled = attachmentTrayOpen && panelSize.detent == ComposerPanelDetent.WHOLE) {
-        ioScope.launch { panelSize.step(up = false, spec = panelSpring) }
+    BackHandler(enabled = attachmentTrayOpen) {
+        if (panelSize.isWhole) ioScope.launch { panelSize.leaveTop(panelSpring) } else dock.closePanels()
     }
     val density = LocalDensity.current
     val imeVisible = WindowInsets.ime.getBottom(density) > 0
@@ -639,7 +638,7 @@ internal fun ChatComposer(
                     tint = accentColor,
                     recentMedia = recentStrip,
                     emoji = { ComposerEmojiPanel(accentColor = accentColor, onSelect = { interact(); insertEmoji(it) }) },
-                    isWhole = panelSize.detent == ComposerPanelDetent.WHOLE,
+                    cover = panelSize::cover,
                     handle = { tab, tabTitle ->
                         ComposerPanelHandle(
                             size = panelSize,

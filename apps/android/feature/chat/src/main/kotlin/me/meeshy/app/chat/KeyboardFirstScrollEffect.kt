@@ -14,7 +14,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.geometry.Offset
@@ -27,10 +26,9 @@ import me.meeshy.sdk.model.reading.focal.FocalChromeReturn
 import me.meeshy.sdk.model.reading.focal.KeyboardFirstScroll
 
 /**
- * Le clavier part D'ABORD (iOS `KeyboardFirstScrollGate`) et le chrome du fil (en-tête, barre de
- * saisie) se replie pendant le geste, revient doigt levé quand la décélération restante est
- * <= [FocalChromeReturn.RETURN_DISTANCE]. Un geste COMMENCÉ clavier ouvert ne replie rien : il ne
- * fait que fermer le clavier. Les positions sont celles de la liste inversée : plus grand = plus ancien.
+ * Le chrome du fil (en-tête, barre de saisie) se replie pendant le geste et revient doigt levé quand la décélération
+ * restante est <= [FocalChromeReturn.RETURN_DISTANCE]. Un geste COMMENCÉ clavier ouvert ne replie rien. Le clavier, lui,
+ * ne se juge qu'une fois, au lâcher : seul un lancé fort vers les anciens le ferme (iOS `KeyboardFirstScrollGate`).
  */
 @Stable
 internal class ThreadChromeScroll {
@@ -43,8 +41,6 @@ internal class ThreadChromeScroll {
         private set
     private var flingRemaining: Float? by mutableStateOf(null)
     private var openAtGestureStart: Boolean by mutableStateOf(false)
-    private var gestureStart: Long = 0L
-    private var dismissedThisGesture: Boolean = false
     private var flingTarget: Float = 0f
     private var flingTravelled: Float = 0f
 
@@ -55,26 +51,23 @@ internal class ThreadChromeScroll {
         FocalChromeReturn.isHidden(isTracking, isDecelerating, flingRemaining) && chromeMayCollapse
     }
 
-    fun gestureBegan(position: Long) {
+    fun gestureBegan() {
         openAtGestureStart = keyboardOpen
-        gestureStart = position
-        dismissedThisGesture = false
         isTracking = true
         isDecelerating = false
         flingRemaining = null
     }
 
-    /** Une image de défilement sous le doigt : vers les anciens, clavier levé ⇒ il se ferme, une fois. */
-    fun noteScroll(position: Long) {
-        if (!isTracking || dismissedThisGesture) return
-        if (!KeyboardFirstScroll.dismissesKeyboard(keyboardOpen, towardOlder = position > gestureStart)) return
-        dismissedThisGesture = true
-        keyboardOpen = false
-        dismissKeyboard()
-    }
-
     fun gestureEnded() {
         isTracking = false
+    }
+
+    /** Le doigt se lève : [velocityTowardOlder] en dp par seconde, positive vers les messages anciens. */
+    fun released(velocityTowardOlder: Float) {
+        gestureEnded()
+        if (!KeyboardFirstScroll.dismissesKeyboard(keyboardOpen, velocityTowardOlder)) return
+        keyboardOpen = false
+        dismissKeyboard()
     }
 
     fun flingStarted(velocityY: Float) {
@@ -96,38 +89,31 @@ internal class ThreadChromeScroll {
     }
 }
 
-private fun LazyListState.scrollPosition(): Long =
-    firstVisibleItemIndex.toLong() * POSITION_ITEM_STRIDE + firstVisibleItemScrollOffset
-
-private const val POSITION_ITEM_STRIDE = 100_000L
-
 /**
- * Branche [scroll] sur la liste : doigt posé/levé (interactions de glissé), position à chaque
- * image, clavier levé (insets IME). Rend le connecteur qui lit l'élan pour la distance restante.
+ * Branche [scroll] sur la liste : doigt posé/levé (interactions de glissé), clavier levé (insets IME). Rend le
+ * connecteur qui lit la vitesse du lâcher et l'élan. Doigt vers le bas = vitesse positive = vers les anciens.
  */
 @Composable
 internal fun rememberKeyboardFirstScrollConnection(listState: LazyListState, scroll: ThreadChromeScroll): NestedScrollConnection {
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     scroll.dismissKeyboard = { focusManager.clearFocus(force = true); keyboardController?.hide() }
-    val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val density = LocalDensity.current
+    val imeOpen = WindowInsets.ime.getBottom(density) > 0
     LaunchedEffect(imeOpen) { scroll.keyboardOpen = imeOpen }
     LaunchedEffect(listState, scroll) {
         listState.interactionSource.interactions.collect { interaction ->
             when (interaction) {
-                is DragInteraction.Start -> scroll.gestureBegan(listState.scrollPosition())
+                is DragInteraction.Start -> scroll.gestureBegan()
                 is DragInteraction.Stop, is DragInteraction.Cancel -> scroll.gestureEnded()
             }
         }
     }
-    LaunchedEffect(listState, scroll) {
-        snapshotFlow { listState.scrollPosition() }.collect { scroll.noteScroll(it) }
-    }
     val current by rememberUpdatedState(scroll)
-    return remember(listState) {
+    return remember(listState, density) {
         object : NestedScrollConnection {
             override suspend fun onPreFling(available: Velocity): Velocity {
-                current.gestureEnded()
+                current.released(available.y / density.density)
                 current.flingStarted(available.y)
                 return Velocity.Zero
             }

@@ -63,8 +63,8 @@ import me.meeshy.ui.theme.hexColor
  * (G5) ; Récents et Emoji ne viennent que DEMANDÉS ([ComposerDrawerTabs.withheld]). Pure colle : les onglets viennent de
  * [ComposerDrawerTabs], l'offre de [ComposerAttachmentOffer], la loi de K56.
  *
- * [isWhole] : l'onglet ouvert prend toute la fenêtre (#26142) — ni rangée d'onglets, ni puce de la Galerie ; aucune page
- * n'est refaite. [handle] reçoit l'onglet ouvert et son nom, celui que la poignée agrandit.
+ * [cover] : ce que l'onglet ouvert a pris à ce qui l'entoure (#26155), de 0 à 1 (toute la fenêtre) — la rangée d'onglets et
+ * la puce de la Galerie cèdent d'autant ; aucune page n'est refaite. [handle] reçoit l'onglet ouvert et son nom, celui que la poignée agrandit.
  *
  * Le tiroir du studio (#23034) garde la grille des tuiles ([ComposerAttachmentTileGrid]) jusqu'au lot qui le porte sur K56.
  */
@@ -78,7 +78,7 @@ public fun ComposerAttachmentTray(
     recentMedia: (@Composable () -> Unit)? = null,
     emoji: (@Composable () -> Unit)? = null,
     kernel: (@Composable () -> Unit)? = null,
-    isWhole: Boolean = false,
+    cover: () -> Float = { 0f },
     handle: (@Composable (tab: ComposerDrawerTab, tabTitle: String) -> Unit)? = null,
 ) {
     if (tabs.isEmpty()) return
@@ -113,9 +113,10 @@ public fun ComposerAttachmentTray(
         tabs = panelTabs,
         modifier = modifier,
         initialTab = shown,
-        showsTabs = !isWhole,
+        tabsShare = { 1f - cover() },
+        filtersShare = { if (shown == ComposerDrawerTab.Gallery) 1f - cover() else 1f },
         tint = tint,
-        filters = if (isWhole) filters - ComposerDrawerTab.Gallery else filters,
+        filters = filters,
         onSelectionChange = { remembered = it },
         header = handle?.let { grip -> { shown?.let { grip(it, shownTitle) } } },
     ) { tab ->

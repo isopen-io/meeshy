@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -23,10 +24,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
@@ -45,6 +44,7 @@ import kotlinx.coroutines.launch
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.composer.ComposerPanelDetent
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.kit.collapsing
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -55,9 +55,9 @@ internal fun composerPanelSpring(): AnimationSpec<Float>? =
     if (LocalReduceMotion.current) null else remember { composerRise() }
 
 /**
- * La poignée du panneau d'ajout (#26142, iOS `ComposerPanelGrabHandle`) : l'onglet OUVERT suit le doigt et se pose sur une
- * hauteur ; tout en bas, le panneau se referme. Elle ne change jamais d'onglet. [onOpenLibrary], servi à la Galerie seule :
- * la montée vers le cran le plus haut ouvre la photothèque du système, qui prolonge le geste. TalkBack, qui
+ * La poignée du panneau d'ajout (#26142, #26155, iOS `ComposerPanelGrabHandle`) : l'onglet OUVERT suit le doigt et reste où
+ * il s'arrête ; tout en bas, le panneau se referme. Elle ne change jamais d'onglet. [onOpenLibrary], servi à la Galerie seule :
+ * l'arrivée tout en haut ouvre la photothèque du système, qui prolonge le geste. TalkBack, qui
  * ne peut pas glisser, reçoit « Agrandir » et « Réduire » avec le nom de l'onglet ([tabTitle]), que la poignée affiche quand
  * il prend toute la fenêtre. La cible tactile fait au moins 48 dp.
  */
@@ -72,7 +72,6 @@ internal fun ComposerPanelHandle(
     val haptics = rememberMeeshyHaptics()
     val density = LocalDensity.current.density
     val spring = composerPanelSpring()
-    val springNow by rememberUpdatedState(spring)
     val scope = rememberCoroutineScope()
     val close by rememberUpdatedState(onClose)
     val library by rememberUpdatedState(onOpenLibrary)
@@ -81,11 +80,12 @@ internal fun ComposerPanelHandle(
     val growLabel = stringResource(R.string.composer_panel_handle_grow, tabTitle)
     val shrinkLabel = stringResource(R.string.composer_panel_handle_shrink, tabTitle)
     val closeLabel = stringResource(R.string.composer_panel_handle_close)
-    val detent = size.detent
-    val sizeLabel = stringResource(detent.labelRes())
     val served = size.detents
-    val above = served?.step(detent, up = true) ?: detent
-    val climbsToLibrary = onOpenLibrary != null && served?.reachesTop(detent, above) == true
+    val resting = served?.let(size::restingDp) ?: 0f
+    val above = served?.step(resting, up = true)
+    val below = served?.step(resting, up = false)
+    val sizeLabel = stringResource((served?.nearest(resting) ?: ComposerPanelDetent.COMPACT).labelRes())
+    val climbsToLibrary = onOpenLibrary != null && above != null && served.reachesTop(resting, served.height(above))
     val libraryLabel = stringResource(R.string.composer_panel_handle_open_library)
     fun stepTo(up: Boolean): Boolean {
         scope.launch { size.step(up, spring, library) }
@@ -100,26 +100,24 @@ internal fun ComposerPanelHandle(
                 stateDescription = "$tabTitle, $sizeLabel"
                 customActions = listOfNotNull(
                     CustomAccessibilityAction(if (climbsToLibrary) libraryLabel else growLabel) { stepTo(up = true) }
-                        .takeIf { above != detent },
+                        .takeIf { above != null },
                     CustomAccessibilityAction(shrinkLabel) { stepTo(up = false) }
-                        .takeIf { served != null && served.step(detent, up = false) != detent },
+                        .takeIf { below != null },
                     CustomAccessibilityAction(closeLabel) { close(); true },
                 )
             }
             .followsFinger(
                 onGrab = { size.grab() },
                 onDrag = { delta -> size.drag(delta / density) },
-                onRelease = { velocity ->
-                    scope.launch {
-                        if (size.release(velocity / density, springNow, library, onDetentChange = haptics::light)) {
-                            haptics.light()
-                            close()
-                        }
+                onRelease = {
+                    if (size.release(library)) {
+                        haptics.light()
+                        close()
                     }
                 },
             ),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.Center,
     ) {
         Box(
             Modifier
@@ -127,16 +125,14 @@ internal fun ComposerPanelHandle(
                 .clip(RoundedCornerShape(2.dp))
                 .background(MeeshyTheme.tokens.textSecondary.copy(alpha = 0.4f)),
         )
-        if (detent == ComposerPanelDetent.WHOLE) {
-            Text(
-                text = tabTitle,
-                color = MeeshyTheme.tokens.textSecondary,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.clearAndSetSemantics { },
-            )
-        }
+        Text(
+            text = tabTitle,
+            color = MeeshyTheme.tokens.textSecondary,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.collapsing(size::cover).padding(top = MeeshySpacing.xs).clearAndSetSemantics { },
+        )
     }
 }
 
@@ -152,12 +148,12 @@ private fun ComposerPanelLibraryFold(size: ComposerPanelSizeState) {
 
 /**
  * Le doigt lu dans le repère de la RACINE : la poignée monte avec lui, un déplacement lu dans son propre repère en perdrait
- * la moitié et tremblerait. Un geste repris par le système se relâche sans vitesse.
+ * la moitié et tremblerait. Un doigt immobile n'écrit rien ; un geste repris par le système se relâche où il en est.
  */
 private fun Modifier.followsFinger(
     onGrab: () -> Unit,
     onDrag: (deltaPx: Float) -> Unit,
-    onRelease: (velocityPxPerSecond: Float) -> Unit,
+    onRelease: () -> Unit,
 ): Modifier = composed {
     val anchor = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val grab by rememberUpdatedState(onGrab)
@@ -169,27 +165,20 @@ private fun Modifier.followsFinger(
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             val start = awaitVerticalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } ?: return@awaitEachGesture
-            val tracker = VelocityTracker()
             var last = rootY(start) ?: return@awaitEachGesture
-            tracker.addPosition(start.uptimeMillis, Offset(0f, last))
             grab()
-            var velocity = 0f
             try {
                 while (true) {
                     val change = awaitPointerEvent().changes.firstOrNull { it.id == start.id } ?: break
                     if (change.isConsumed) break
                     val now = rootY(change) ?: break
-                    tracker.addPosition(change.uptimeMillis, Offset(0f, now))
                     if (now != last) drag(now - last)
                     last = now
                     change.consume()
-                    if (!change.pressed) {
-                        velocity = tracker.calculateVelocity().y
-                        break
-                    }
+                    if (!change.pressed) break
                 }
             } finally {
-                release(velocity)
+                release()
             }
         }
     }
