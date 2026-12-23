@@ -28,7 +28,7 @@ ré-encodée, ou `null`. Le code vit dans `src/services/linkPreview/`.
   ressemblent. Seule une adresse mal formée rend 400.
 - **Les bornes** : 512 Ko de HTML et 5 Mo d'image, comptés décompressés ; 16 Mpx ;
   6 s pour l'ensemble ; 30 demandes par minute et par compte ; 8 lectures à la
-  fois dont 3 par compte ; 2 images transcodées à la fois ; image servie de 256 Ko
+  fois dont 2 par compte ; 2 images transcodées à la fois, une par compte ; image servie de 256 Ko
   au plus.
 - **L'adresse ne s'écrit nulle part** : la clé de cache est une empreinte, et
   `redactReaderFileUrl` tait la chaîne de requête de la route dans les journaux.
@@ -53,3 +53,9 @@ ré-encodée, ou `null`. Le code vit dans `src/services/linkPreview/`.
 - **Le journal d'accès de Traefik** écrirait la chaîne de requête : la route a son
   routeur propre, sans journal, en production, en staging et sur le repli de la
   passerelle absente (`gateway-link-preview`, `gateway-staging-link-preview`).
+- **Une image se compte avant de se décoder** (audit du 2026-12-23) : un JPEG
+  progressif de 2 647 passes et 176 Ko tenait un cœur 14,6 s sans que le délai de
+  `sharp` le voie. Au-delà de 64 passes, il est refusé sur ses octets ; un compte
+  ne tient qu'un transcodage et deux lectures à la fois.
+- **Un échec passager ne se retient pas** : place refusée ou délai dépassé ne disent
+  rien du site, donc n'entrent pas au cache commun.

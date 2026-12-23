@@ -127,6 +127,7 @@ export default function PublicationImageSheet({
       <MessageExportSheet
         subject={subject}
         preparing={scene.state === 'preparing'}
+        sealed={false}
         handle={handle}
         conversationTitle={null}
         quick={request.quick === true && !failed}

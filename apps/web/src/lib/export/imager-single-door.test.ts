@@ -8,7 +8,7 @@ import { join, relative } from 'node:path';
  * trois hôtes montent `MessageExportSheet`, chacun derrière la porte qui fait
  * taire ce qui jouait. Un quatrième se déclare ici, avec son silence.
  */
-const SRC = join(import.meta.dir, '../..');
+const SRC = join(new URL('../..', import.meta.url).pathname);
 
 const sources = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
   .filter((path) => /\.tsx?$/.test(path) && !/\.test\.tsx?$/.test(path) && !path.startsWith('test-support'))

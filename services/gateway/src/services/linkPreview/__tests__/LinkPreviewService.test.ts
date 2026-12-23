@@ -5,10 +5,11 @@ import sharp from 'sharp';
 import type { CacheStore } from '../../CacheStore';
 import { createLinkPreviewService, type LinkPreview } from '../LinkPreviewService';
 import { createLinkPreviewCache, linkPreviewCacheKey, MAX_CACHED_BYTES_PER_WINDOW, PREVIEW_TTL_SECONDS, SILENT_TTL_SECONDS, type LinkPreviewCache } from '../linkPreviewCache';
-import { encodePreviewImage } from '../previewImage';
+import { encodePreviewImage, hasTooManyScans } from '../previewImage';
 import { createPreviewSlots } from '../previewSlots';
 import { createSafeFetch } from '../safeFetch';
 import { fakeNetwork, htmlAnswer, type FakeAnswer } from './fakeNetwork';
+import { manyScansJpeg } from './manyScansJpeg';
 
 const PAGE = 'https://site.example.com/page';
 const IMAGE = 'https://cdn.example.com/une.png';
@@ -70,6 +71,17 @@ describe('LinkPreviewService', () => {
     expect(await encodePreviewImage(huge, AbortSignal.timeout(5000))).toBeNull();
   });
 
+  it('un JPEG de milliers de passes est refusé avant tout décodage ; un progressif ordinaire passe', async () => {
+    const trap = manyScansJpeg();
+    expect(trap.length).toBeLessThan(256 * 1024);
+    const started = performance.now();
+    expect(await encodePreviewImage(trap, AbortSignal.timeout(5000))).toBeNull();
+    expect(performance.now() - started).toBeLessThan(500);
+    const ordinary = await sharp({ create: { width: 1600, height: 900, channels: 3, background: '#357', noise: { type: 'gaussian', mean: 128, sigma: 40 } } }).jpeg({ progressive: true }).toBuffer();
+    expect(hasTooManyScans(ordinary)).toBe(false);
+    expect(await encodePreviewImage(ordinary, AbortSignal.timeout(5000))).toMatchObject({ width: 1200, height: 675 });
+  });
+
   it('une page sans rien à dire, muette ou refusée rend null', async () => {
     expect(await previewWith({ [PAGE]: htmlAnswer('<head></head>') }).read()).toBeNull();
     expect(await previewWith({ [PAGE]: { status: 404 } }).read()).toBeNull();
@@ -93,7 +105,7 @@ describe('LinkPreviewService', () => {
     expect(network.requests).toHaveLength(1);
   });
 
-  it('un compte n’occupe que trois places : ses autres demandes attendent, un autre compte passe', async () => {
+  it('un compte n’occupe que deux places : ses autres demandes attendent, un autre compte passe', async () => {
     const { read, network } = previewWith({ [PAGE]: 'hang', [`${PAGE}/1`]: 'hang', [`${PAGE}/2`]: 'hang', [`${PAGE}/3`]: page(), [`${PAGE}/4`]: page() }, { deadlineMs: 150 });
     const slow = [PAGE, `${PAGE}/1`, `${PAGE}/2`, `${PAGE}/3`].map((url) => read('lent', url));
     expect(await read('autre', `${PAGE}/4`)).toEqual(onlyText);
@@ -141,6 +153,23 @@ describe('le cache', () => {
     expect([await answered.read(), await answered.read()]).toEqual([onlyText, onlyText]);
     expect([await answered.read(ACCOUNT, second), await answered.read(ACCOUNT, second)]).toEqual([null, null]);
     expect(answered.network.requests).toHaveLength(2);
+  });
+
+  it('un délai dépassé ne se retient pas : le lecteur suivant redemande au site', async () => {
+    const { store, entries } = memoryStore();
+    const cache = createLinkPreviewCache(store);
+    expect(await previewWith({ [PAGE]: 'hang' }, { cache, deadlineMs: 60 }).read()).toBeNull();
+    expect(await previewWith({ [PAGE]: withImage(IMAGE), [IMAGE]: 'hang' }, { cache, deadlineMs: 60 }).read()).toEqual(onlyText);
+    expect(entries.size).toBe(0);
+    const answered = previewWith({ [PAGE]: withImage(IMAGE), [IMAGE]: imageAnswer(await picture(10, 10).png().toBuffer()) }, { cache });
+    expect((await answered.read())?.image).toMatchObject({ width: 10 });
+    expect(entries.size).toBe(1);
+  });
+
+  it('un site dont l’image ne se lit pas a répondu : ses textes se retiennent', async () => {
+    const { store, entries } = memoryStore();
+    await previewWith({ [PAGE]: withImage(IMAGE), [IMAGE]: { status: 404 } }, { cache: createLinkPreviewCache(store) }).read();
+    expect(entries.size).toBe(1);
   });
 
   it('n’écrit jamais l’adresse, et garde un site muet moins longtemps', async () => {

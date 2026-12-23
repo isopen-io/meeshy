@@ -5,6 +5,7 @@ import { useStore } from 'zustand';
 import { discussionCardSubjectOf } from '@/lib/export/discussion-card-subject';
 import { messageCardLanguagesOf, messageCardSubjectOf } from '@/lib/export/message-card-subject';
 import { endToEndRegimeLedger, endToEndSealed, isEndToEndMode } from '@/lib/end-to-end-regime-ledger';
+import { endToEndSealed as messageSealed } from '@/lib/view/end-to-end-sealed';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { MessageMenu } from '@/components/message-menu';
 import { MessageReactionQuickBar } from '@/components/reaction-quick-bar';
@@ -335,7 +336,7 @@ export function ThreadMessageSheets({
                 handle={viewerHandle}
                 conversationTitle={conversationTitle}
                 quick={request.quick}
-                sealed={conversationSealed || isEndToEndMode(exportMessage.encryptionMode)}
+                sealed={conversationSealed || isEndToEndMode(exportMessage.encryptionMode) || messageSealed(exportMessage)}
                 announce={announce}
                 onClose={() => messageMenu.setExportFor(null)}
               />

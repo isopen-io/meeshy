@@ -84,6 +84,7 @@ export function imagerSheetBench(mounter: Mounter) {
     const { delivery, paintFails, title, visuals, scrollHeights, subject, loadSources, storage, random, loadLinkPreview, recordMotion, loadClip, playClip, ...ports } = options;
     const host = await mounter.mount(
       <MessageExportSheet
+        sealed={false}
         {...ports}
         subject={subject ?? messageSubject}
         handle="jacques"

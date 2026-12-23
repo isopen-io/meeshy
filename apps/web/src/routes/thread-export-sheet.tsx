@@ -151,7 +151,7 @@ export function MessageExportSheet({
   measureScroll = defaultScrollMeasurer,
   loadClip = defaultClipLoader,
   playClip = defaultClipPlayer,
-  sealed = false,
+  sealed,
   content,
   preparing = false,
 }: {
@@ -190,7 +190,7 @@ export function MessageExportSheet({
   /** L'extrait joué dans l'aperçu. */
   readonly playClip?: ClipPlayer;
   /** Le contenu vient d'un échange chiffré de bout en bout : l'adresse d'un site qu'il cite n'est jamais montrée au serveur. */
-  readonly sealed?: boolean;
+  readonly sealed: boolean;
   /** Les choix de composition d'un commentaire de post (#9687) — la facette « Composition ». */
   readonly content?: ReactNode;
   /** Un média de la carte se prépare encore — le rendu d'une œuvre composée (#16393) : rien ne part avant lui. */

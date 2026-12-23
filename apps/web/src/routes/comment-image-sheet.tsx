@@ -133,6 +133,7 @@ function ComposedCommentImage({ request, composition, handle, onClose, announce,
     <MessageExportSheet
       subject={subject}
       {...(offersComposition(composing) ? { content: <CommentComposeBar {...composing} /> } : {})}
+      sealed={false}
       handle={handle}
       conversationTitle={null}
       quick={request.quick === true}
@@ -172,7 +173,7 @@ export default function CommentImageSheet({
   }
   return subject === null ? null : (
     <ExportCatalogGate>
-      <MessageExportSheet subject={subject} handle={handle} conversationTitle={null} quick={request.quick === true} announce={announce} onClose={onClose} {...ports} />
+      <MessageExportSheet subject={subject} sealed={false} handle={handle} conversationTitle={null} quick={request.quick === true} announce={announce} onClose={onClose} {...ports} />
     </ExportCatalogGate>
   );
 }
