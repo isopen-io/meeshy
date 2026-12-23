@@ -35,7 +35,7 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
  * LE TEXTE DE LA PILULE (#17343, `call-pill-text.ts`) : au repos, les sous-titres
  * vivent DANS son verre, au-dessus de sa rangée de base, en duo comme en groupe ;
  * le journal s'ouvre à leur place, et la rangée de base reste touchable ; `(…)`
- * les range tous deux et refermer les actions les rend. Le verre qui porte du
+ * ouvert garde les sous-titres (#24206) et range le journal. Le verre qui porte du
  * texte tient en 560 px, quelle que soit la fenêtre — et celui qui a grandi aussi : une
  * seule borne pour toute pilule, duo comme groupe (#17935, `pillTakesBound`).
  *
