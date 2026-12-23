@@ -18,10 +18,11 @@ phrase ne peut venir que de l'app.
    `clientMessageId`, deux envois ne se distinguent pas : le Bring nommé est ignoré.
 4. **Une seule notification.** La bulle de départ n'en a pas : la sonnerie a prévenu. La réponse a celle du message
    ordinaire ; de bout en bout, « X répond à ton Bring », sans contenu, la remplace.
-5. **Un blocage ne se devine pas.** Le Bring d'une personne tenue dans le silence réussit ; refuser sa bulle dirait le
+5. **Un blocage ne se devine ni au Bring, ni à sa bulle.** Cela ne vaut pas pour la conversation : tout autre message y
+   reste refusé, comme sans Bring. Le Bring d'une personne tenue dans le silence réussit ; refuser sa bulle dirait le
    blocage. Elle passe donc la porte, une seule fois par Bring, et naît masquée à l'autre : ni enveloppe, ni
    événement, ni rang, ni compteur chez lui, et rien dans la réponse HTTP ne le dit. Le masque voyage en mémoire sous
-   un symbole (`writtenHiddenFrom`), qui n'entre dans aucun JSON. Tout autre message reste refusé.
+   un symbole (`writtenHiddenFrom`), qui n'entre dans aucun JSON.
 6. **Qui a seulement coupé les Bring, sans blocage, reçoit la bulle.** L'expéditeur l'a écrite librement : elle ne se
    perd pas. Rien n'a sonné, donc elle se notifie comme un message ordinaire. Elle garde son indicateur : la réponse à
    l'expéditeur ne change pas, et ne dit pas le réglage. Seul un blocage la fait naître masquée. La phrase prête que la
@@ -35,4 +36,5 @@ envoie pas, et rien ne change pour lui. Aucune migration.
 - Le lien vit dans le cache : s'il est illisible, le message part sans indicateur, et la bulle d'une personne bloquée
   est refusée comme tout autre envoi.
 - Au-delà de 12 minutes, la bulle d'une personne bloquée, restée en file hors ligne sans jamais être partie, est
-  refusée aussi. Déjà partie et rejouée, elle ne l'est pas : sa place se retient sept jours.
+  refusée aussi. Déjà partie et rejouée, elle ne l'est pas : sa place se retient sept jours, avec
+  son envoi, sa conversation et son auteur.

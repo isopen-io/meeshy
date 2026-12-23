@@ -125,6 +125,24 @@ describe('#26050 — un blocage ne se devine pas', () => {
     expect(await s.send(MOI, { bringSent: BRING, clientMessageId: 'cid_a' })).toEqual({ kind: 'blocked' });
   });
 
+  it('le même identifiant, dans une autre conversation ou sous un autre compte, ne passe pas la porte de qui bloque', async () => {
+    const s = await scene({ blocked: true });
+    await s.send(MOI, { bringSent: BRING, clientMessageId: 'cid_a' });
+    expect(await goes(s, { conversationId: '507f1f77bcf86cd799439099' })).toBe(false);
+    expect(await goes(s, {}, AUTRE)).toBe(false);
+    expect(await goes(s)).toBe(true);
+  });
+
+  it('une place posée à l’ancien format se lit encore, si la conversation et l’auteur se vérifient', async () => {
+    const s = await scene({ blocked: true });
+    await s.cache.set(`bring:said:${BRING}:sent`, 'app:cid_a');
+    expect(await goes(s)).toBe(true);
+    expect(await s.send(MOI, { bringSent: BRING, clientMessageId: 'cid_a' })).toMatchObject({ kind: 'marked', link: { hiddenFrom: AUTRE } });
+    expect(await goes(s, { clientMessageId: 'cid_b' })).toBe(false);
+    await s.cache.del(`bring:linkable:${BRING}`);
+    expect(await goes(s)).toBe(false);
+  });
+
   it('un second message n’en profite pas : refusé comme tout envoi', async () => {
     const s = await scene({ blocked: true });
     await s.send(MOI, { bringSent: BRING, clientMessageId: 'cid_a' });

@@ -96,6 +96,26 @@ describe('#26042 — la ligne née masquée, par la diffusion ordinaire', () => 
     expect(JSON.stringify(toPeer[0].payload)).not.toMatch(/masked-1|besoin/);
     expect(JSON.stringify(news.find((e) => e.rooms.includes(ME))?.payload)).toContain('besoin');
   });
+
+  it.each([
+    ['rest', 'soi-même', 'sender-participantId', false],
+    ['socket', 'soi-même', 'sender-participantId', false],
+    ['rest', 'un auteur inconnu', null, false],
+    ['rest', 'l’autre', 'peer-participantId', true],
+    ['socket', 'l’autre', 'peer-participantId', true],
+  ] as const)('#26082 — %s, masques illisibles, en citant %s : la citation de %s part à l’autre : %s', async (transport, _who, senderId, quoted) => {
+    prisma.userMessageDeletion.findMany.mockRejectedValue(new Error('db'));
+    const all = await play(transport, message({
+      content: 'tu l’as vu ?', replyToId: 'quoted-1', userDeletions: [],
+      replyTo: { id: 'quoted-1', senderId, content: 'J’ai besoin d’aide', originalLanguage: 'fr', messageType: 'text', createdAt: new Date(), attachments: [], sender: null },
+    }));
+    const news = all.filter((e) => e.event === SERVER_EVENTS.MESSAGE_NEW);
+    const toPeer = news.filter((e) => reaches(e, PEER));
+    expect(toPeer).toHaveLength(1);
+    expect(JSON.stringify(toPeer[0].payload)).toContain('tu l’as vu');
+    expect(/quoted-1|besoin/.test(JSON.stringify(toPeer[0].payload))).toBe(quoted);
+    expect(JSON.stringify(news.find((e) => reaches(e, 'sender-userId'))?.payload)).toContain('besoin');
+  });
 });
 
 describe('#26042 — l’accusé de remise d’une ligne née masquée', () => {

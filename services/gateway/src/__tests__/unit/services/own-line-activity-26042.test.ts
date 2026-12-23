@@ -16,6 +16,7 @@ import { ReactionService } from '../../../services/ReactionService';
 import { AttachmentReactionService } from '../../../services/AttachmentReactionService';
 import { announceConversationActivity } from '../../../services/conversations/conversationActivity';
 import { applyMessageRemovalEffects } from '../../../services/messaging/messageRemovalEffects';
+import { applyMessageEditEffects } from '../../../services/messaging/messageEditEffects';
 import { conversationMessageStatsService } from '../../../services/ConversationMessageStatsService';
 import { emitConversationPreviewUpdate } from '../../../socketio/emitConversationPreviewUpdate';
 import { emitUnreadCountsToRecipients } from '../../../socketio/emitUnreadCountsToRecipients';
@@ -151,6 +152,7 @@ describe('retirer', () => {
     const m = monde({ unreadable: true, rank: 8 });
     await applyMessageRemovalEffects(m.prisma, removed);
     expect(m.writes).toEqual([]);
+    expect(m.own).toEqual([{ lineAt: AT(12) }]);
     recount.mockRestore();
   });
 
@@ -169,6 +171,22 @@ describe('retirer', () => {
       readStatusService: { measureUnreadCountsForParticipants: async () => ({ counts: new Map(), unproven: new Set(), complete: true }) } as never,
     });
     expect(badge.reached()).toEqual(rooms.filter((room) => room === `user:${BLOCKER}`));
+  });
+});
+
+describe('modifier', () => {
+  it.each([
+    ['masquée : rien ne s’ajuste', {}, 0, 0],
+    ['ordinaire : l’écart s’ajuste', { masked: false }, 1, 0],
+    ['au masque illisible : on recompte', { unreadable: true }, 0, 1],
+  ])('une ligne %s', async (_label, opts, adjusted, recounted) => {
+    const adjust = jest.spyOn(conversationMessageStatsService, 'onMessageEdited').mockResolvedValue(undefined as never);
+    const recount = jest.spyOn(conversationMessageStatsService, 'recomputeIfTracked').mockResolvedValue(undefined);
+    const m = monde(opts);
+    await applyMessageEditEffects(m.prisma, { ...removed, previousContent: 'Coucou', content: 'Coucou toi', editedAt: AT(14) } as never);
+    expect([adjust.mock.calls.length, recount.mock.calls.length]).toEqual([adjusted, recounted]);
+    adjust.mockRestore();
+    recount.mockRestore();
   });
 });
 

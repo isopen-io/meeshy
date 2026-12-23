@@ -83,9 +83,10 @@ export const rememberLinkable = (cache: Pick<BringLinkCache, 'set'>, bring: Link
  * Prend la place unique d'un sens. Le même porteur la retrouve (`held`) : un envoi rejoué garde son indicateur, mais seul
  * qui l'a prise (`taken`) la rend. `null` : un autre message l'occupe.
  */
-export async function claimBringSaid(cache: BringLinkCache, named: Named, holder: string): Promise<'taken' | 'held' | null> {
+export async function claimBringSaid(cache: BringLinkCache, named: Named, holder: string, formerHolder: string = holder): Promise<'taken' | 'held' | null> {
   if (await cache.setnx(saidKey(named), holder, SAID_TTL_SECONDS)) return 'taken';
-  return (await cache.get(saidKey(named))) === holder ? 'held' : null;
+  const current = await cache.get(saidKey(named));
+  return current === holder || current === formerHolder ? 'held' : null;
 }
 
 export const releaseBringSaid = (cache: BringLinkCache, named: Named): Promise<void> => cache.del(saidKey(named));
@@ -93,7 +94,11 @@ export const releaseBringSaid = (cache: BringLinkCache, named: Named): Promise<v
 /** « Mina répond à ton Bring » ne s'annonce qu'une fois par Bring. */
 export const tellBringReplyOnce = (cache: BringLinkCache, bringId: string): Promise<boolean> => cache.setnx(toldKey(bringId), '1', LINK_TTL_SECONDS);
 
-const holderOf = ({ clientMessageId }: Pick<SendRequest, 'clientMessageId'>): string => `app:${clientMessageId}`;
+type Sender = { readonly clientMessageId?: string; readonly conversationId: string; readonly userId: string };
+
+/** Avant #26082, le porteur ne disait que son envoi : ni sa conversation, ni son auteur. */
+const formerHolderOf = ({ clientMessageId }: Sender): string => `app:${clientMessageId}`;
+const holderOf = (sender: Sender): string => `${formerHolderOf(sender)}:${sender.conversationId}:${sender.userId}`;
 
 /** Un transfert porte ce qu'un autre a écrit : il ne nomme aucun Bring. Sans `clientMessageId`, rien ne distingue deux envois. */
 function namedBy({ bringSent, bringReplyTo, forwardedFromId, clientMessageId }: SendRequest): Named | null {
@@ -144,7 +149,10 @@ export async function admitBringSend(
   const named = namedBy(request);
   if (!named) return NONE;
   const placed = await quietly(deps, 'Bring link unreadable', null, () => placeOf(deps, named, conversationId, ({ id }) => id === participantId));
-  const claim = () => quietly(deps, 'Bring link not claimed', null, () => claimBringSaid(deps.cache, named, holderOf(request)));
+  const claim = ({ authorUserId }: Placed) => {
+    const sender = { clientMessageId: request.clientMessageId, conversationId, userId: authorUserId };
+    return quietly(deps, 'Bring link not claimed', null, () => claimBringSaid(deps.cache, named, holderOf(sender), formerHolderOf(sender)));
+  };
   const marked = ({ bring }: Placed, claimed: 'taken' | 'held', reach: Pick<AdmittedBringLink, 'hiddenFrom' | 'unannounced'> = {}): BringSendAdmission => ({
     kind: 'marked',
     link: { ...named, fromUserId: bring.fromUserId, toUserId: bring.toUserId, ...reach },
@@ -154,11 +162,11 @@ export async function admitBringSend(
   if (named.direction === 'reply') {
     if (!placed || placed.bring.unheard) return NONE;
     const open = await quietly(deps, 'Bring law unreadable', false, () => deps.allowed(placed.bring.fromUserId, placed.bring.toUserId));
-    const claimed = open ? await claim() : null;
+    const claimed = open ? await claim(placed) : null;
     return claimed ? marked(placed, claimed) : NONE;
   }
   const blocked = placed ? await isBlockedBetween(deps.prisma, placed.authorUserId, placed.peerUserId) : await blockedHere(deps, conversationId, participantId);
-  const claimed = placed ? await claim() : null;
+  const claimed = placed ? await claim(placed) : null;
   if (placed && claimed) return marked(placed, claimed, blocked ? { hiddenFrom: placed.peerUserId } : placed.bring.unheard ? { unannounced: true } : {});
   return blocked ? { kind: 'blocked' } : NONE;
 }
@@ -180,7 +188,8 @@ export async function bringSentGoesThrough(deps: BringSendDeps, request: SendReq
   if (named?.direction !== 'sent') return false;
   return quietly(deps, 'Bring link unreadable', false, async () => {
     const holder = await deps.cache.get(saidKey(named));
-    if (holder !== null) return holder === holderOf(request);
+    if (holder === holderOf(request)) return true;
+    if (holder !== null && holder !== formerHolderOf(request)) return false;
     return (await placeOf(deps, named, request.conversationId, ({ userId }) => userId === request.userId)) !== null;
   });
 }

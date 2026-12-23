@@ -551,7 +551,7 @@ export function registerEditMessagePutRoute(
 
       // #8562 — la citation d'un éphémère déjà échu pour un lecteur lui part
       // scellée ; l'éditeur, lecteur du message cité comme les autres, aussi.
-      const sealedQuoteAudience = await loadSealedQuoteAudience(prisma, updatedMessage.replyTo);
+      const sealedQuoteAudience = await loadSealedQuoteAudience(prisma, updatedMessage.replyTo, { conversationId, keys: [updatedMessage.senderId] });
       const editorSealedAt = sealedQuoteAudience.get(userId);
 
       // Diffuser la mise à jour via Socket.IO (room + aperçu de liste + file

@@ -313,7 +313,7 @@ describe('applyMessageRemovalEffects — lastMessageAt', () => {
     expect(messageFindFirst).toHaveBeenCalledWith({
       where: expect.objectContaining({ conversationId: CONVERSATION_ID, deletedAt: null }),
       orderBy: { createdAt: 'desc' },
-      select: { createdAt: true, ...BORN_MASKED_SELECT },
+      select: { createdAt: true, senderId: true, ...BORN_MASKED_SELECT },
     });
     // #9630 — l'horloge ne se pose jamais sur un avis de capture, et reste sur tout autre message.
     const where = (messageFindFirst.mock.calls[0][0] as { where: Record<string, unknown> }).where;
