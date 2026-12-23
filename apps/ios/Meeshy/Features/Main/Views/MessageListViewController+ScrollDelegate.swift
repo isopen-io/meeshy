@@ -68,6 +68,7 @@ extension MessageListViewController: UICollectionViewDelegate {
         // Focal : une pose par cellule visible et par frame, SEULEMENT sur un geste utilisateur (`FocalScrollPerspective`).
         noteFocalScrollTick(scrollView)
         noteScrollTimePillActivity()
+        mediaDurationScroll.note(.scrolled(at: Double(Self.nowMs())))
         updateStickyDayLabel(visibleIndexPaths: visibleIndexPaths)
         let distanceFromVisualBottom = MessageListOffsetCompensationLaw.distanceFromVisualBottom(contentOffsetY: offset, bottomInset: scrollView.contentInset.top)
         noteNearBottomTransition(distanceFromVisualBottom: distanceFromVisualBottom)
