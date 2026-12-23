@@ -163,6 +163,7 @@ final class LastScreenKeeperTests: XCTestCase {
 
     // MARK: - Les racines posent l'écran, et gravent le suivant
 
+    @MainActor
     private final class Stage: ObservableObject {
         nonisolated deinit {}
         let router = Router(surfaces: PresentedSurfaceRegistry())
