@@ -50,6 +50,16 @@ export function afterInterruption(ledger: KernelInterruptions, at: Date) {
   };
 }
 
+/** Une pause, ou le plafond : de quoi marquer davantage le journal. */
+export function interruptionsAreMany({ interruptedOpenings, interruptedInWindow }: KernelInterruptions): boolean {
+  return (interruptedOpenings ?? 0) >= 3 || (interruptedInWindow ?? 0) > KERNEL_INTERRUPTIONS_PER_WINDOW;
+}
+
+/** Le propriétaire est prévenu à la 5e de suite, puis dès le plafond atteint. */
+export function interruptionsAreNotified({ interruptedOpenings, interruptedInWindow }: KernelInterruptions): boolean {
+  return interruptedOpenings === 5 || (interruptedInWindow ?? 0) >= KERNEL_INTERRUPTIONS_PER_WINDOW;
+}
+
 /** L'heure à laquelle une ouverture redevient possible, ou `null` si rien n'attend. */
 export function interruptionRetryAt(ledger: KernelInterruptions, now: Date): Date | null {
   if (!ledger.interruptedAt) return null;

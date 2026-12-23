@@ -26,6 +26,7 @@ import {
   type KernelSideEffects,
 } from '../../services/kernel/KernelVaultService';
 import { kernelAttemptContextFrom, partialIp, processKernelEffects } from '../../services/kernel/kernel-effects';
+import { kernelJournalTypes } from '../../services/kernel/kernel-journal';
 import { KERNEL_DESTROY_MAX_PASSWORD_ATTEMPTS, createKernelDestroyAttempts, kernelDestroyRefusal } from '../../services/kernel/kernel-destroy-password';
 import { processMediaObjectStores } from '../../services/storage/objects/mediaObjectStoreFactory';
 import type { MediaObjectStore } from '../../services/storage/objects/MediaObjectStore';
@@ -139,8 +140,7 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
     const body = (request.body ?? {}) as Record<string, unknown>;
     const target = body.target ?? 'VAULT';
     if (!isKernelTarget(target)) throw new KernelServiceError('INVALID_INPUT', { reason: 'target' });
-    const context = await kernelAttemptContextFrom(request);
-    return sendSuccess(reply, await service.startUnlock(userId, target, str(body.startLoginRequest), context, session));
+    return sendSuccess(reply, await service.startUnlock(userId, target, str(body.startLoginRequest), session));
   }));
 
   fastify.post('/kernel/unlock/finish', auth, handle(async ({ userId, session, service, request, reply }) => {
@@ -267,10 +267,12 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
 
   // ── Journal (N13) et destruction (N14, W1) ─────────────────────────────────
 
-  fastify.get('/kernel/attempts', auth, handle(async ({ userId, session, service, reply }) => {
+  // `?interrupted=1` : le client sait montrer une ouverture interrompue autrement qu'un échec (#26124).
+  fastify.get('/kernel/attempts', auth, handle(async ({ userId, session, service, request, reply }) => {
     await service.requireSession(userId, session);
+    const { interrupted } = request.query as Record<string, unknown>;
     const rows = await fastify.prisma.securityEvent.findMany({
-      where: { userId, eventType: { in: ['KERNEL_UNLOCKED', 'KERNEL_UNLOCK_FAILED', 'KERNEL_LOCKED', 'KERNEL_CODE_CHANGED', 'KERNEL_CREATED'] } },
+      where: { userId, eventType: { in: kernelJournalTypes({ interrupted: interrupted === '1' }) } },
       orderBy: { createdAt: 'desc' },
       take: 100,
       select: { eventType: true, status: true, createdAt: true, userAgent: true, geoLocation: true, ipAddress: true },

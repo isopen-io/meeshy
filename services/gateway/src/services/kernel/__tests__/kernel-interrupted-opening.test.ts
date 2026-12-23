@@ -5,9 +5,11 @@
  * réponse à `startUnlock` permet à un client modifié d'essayer UN code sur place.
  */
 import * as opaque from '@serenity-kit/opaque';
-import { KernelVaultService, KERNEL_CATEGORIES, KERNEL_PENDING_ATTEMPT_MS, type KernelAlertRequest, type KernelSideEffects } from '../KernelVaultService';
+import { KernelVaultService, KERNEL_CATEGORIES, KERNEL_PENDING_ATTEMPT_MS, type KernelAlertRequest, type KernelInterruptedNotice, type KernelSideEffects } from '../KernelVaultService';
 import { serenityKernelOpaqueServer, KERNEL_OPAQUE_SERVER_IDENTIFIER, type KernelOpaqueServer } from '../KernelOpaqueServer';
 import { resetKernelLedger } from '../kernel-erase';
+import { KERNEL_EVENT_TYPES, kernelJournalTypes } from '../kernel-journal';
+import { kernelNotices } from '../kernel-effects';
 import { fakeKernelPrisma } from './kernel-fake-prisma';
 import { sealedKey } from './kernel-sealed-fixtures';
 
@@ -30,7 +32,9 @@ async function openedVault(adapt: (server: KernelOpaqueServer) => KernelOpaqueSe
   let clock = new Date('2026-12-04T10:00:00Z');
   const alerts: KernelAlertRequest[] = [];
   const events: Array<{ eventType: string; description: string; severity: string }> = [];
+  const notices: KernelInterruptedNotice[] = [];
   const effects: KernelSideEffects = {
+    async sendInterruptedNotice(n) { notices.push(n); },
     async sendAlert(r) { alerts.push(r); },
     async recordSecurityEvent(e) { events.push(e); },
     emitState() {},
@@ -50,10 +54,10 @@ async function openedVault(adapt: (server: KernelOpaqueServer) => KernelOpaqueSe
     categories: KERNEL_CATEGORIES.map((category) => ({ category, wrappedKey: sealedKey(`wrapped-${category}`) })),
   });
 
-  const begin = () => service.startUnlock(USER, 'VAULT', opaque.client.startLogin({ password: CODE }).startLoginRequest, null, null);
+  const begin = () => service.startUnlock(USER, 'VAULT', opaque.client.startLogin({ password: CODE }).startLoginRequest, null);
   async function attempt(code: string) {
     const login = opaque.client.startLogin({ password: code });
-    const { loginId, loginResponse } = await service.startUnlock(USER, 'VAULT', login.startLoginRequest, null, null);
+    const { loginId, loginResponse } = await service.startUnlock(USER, 'VAULT', login.startLoginRequest, null);
     const done = opaque.client.finishLogin({ password: code, loginResponse, clientLoginState: login.clientLoginState, identifiers, keyStretching: 'memory-constrained' });
     if (!done) { await service.abortUnlock(USER, loginId, null); return false; }
     return (await service.finishUnlock(USER, loginId, done.finishLoginRequest, null, null)).ok;
@@ -75,7 +79,7 @@ async function openedVault(adapt: (server: KernelOpaqueServer) => KernelOpaqueSe
     if (status.state !== 'ACTIVE') throw new Error(status.state);
     return status;
   };
-  return { prisma, service, alerts, events, advance, begin, attempt, interrupt, interruptTimes, active, ledger: () => prisma.kernelAttemptLedger.rows[0]!, now: () => clock };
+  return { prisma, service, alerts, notices, events, advance, begin, attempt, interrupt, interruptTimes, active, ledger: () => prisma.kernelAttemptLedger.rows[0]!, now: () => clock };
 }
 
 const refusalOf = (attempt: Promise<unknown>) => attempt.then(() => null, (error) => ({ code: error.code, ...error.details }));
@@ -113,8 +117,8 @@ describe('une ouverture interrompue n’est pas un code faux', () => {
   it('dix codes vérifiés faux détruisent toujours le coffre, interruptions mêlées ou non', async () => {
     const h = await openedVault();
     for (let n = 1; n <= 10; n++) {
-      await h.interruptTimes(1);
       h.advance(48 * HOUR);
+      await h.interruptTimes(1);
       await h.attempt(`bad${n}`);
     }
     expect((await h.service.status(USER)).state).toBe('DESTROYED');
@@ -137,6 +141,39 @@ describe('les ouvertures interrompues restent limitées à part', () => {
       expect(await h.attempt(CODE)).toBe(true);
     }
   );
+
+  it('la pause part de la fin de l’essai : celui de la veille ne ferme pas la porte au retour', async () => {
+    const h = await openedVault();
+    await h.interrupt();
+    await h.interrupt();
+    await h.begin();
+    h.advance(24 * HOUR);
+    expect((await h.active()).unlockRetryAt).toBeNull();
+    expect(await h.attempt(CODE)).toBe(true);
+  });
+
+  it('l’état annonce l’heure de reprise, sans toucher aux essais restants', async () => {
+    const h = await openedVault();
+    for (let n = 0; n < 3; n++) await h.interrupt();
+    expect(await h.active()).toMatchObject({
+      unlockRetryAt: new Date(h.now().getTime() + 5 * MINUTE).toISOString(), lockedUntil: null, consecutiveFailures: 0, attemptsBeforeNextConsequence: 3,
+    });
+  });
+
+  it('au-delà de 10 en 30 jours, chaque interruption repose 24 h, même après un succès ; 30 jours plus tard, plus rien', async () => {
+    const h = await openedVault();
+    for (let n = 0; n < 10; n++) {
+      await h.interrupt();
+      expect(await h.attempt(CODE)).toBe(true);
+    }
+    await h.interrupt();
+    expect(await refusalOf(h.begin())).toMatchObject({ retryAt: new Date(h.now().getTime() + 24 * HOUR).toISOString(), reason: 'interrupted' });
+    h.advance(24 * HOUR);
+    expect(await h.attempt(CODE)).toBe(true);
+    h.advance(30 * 24 * HOUR);
+    await h.interrupt();
+    expect(await h.attempt(CODE)).toBe(true);
+  });
 
   it('une ouverture réussie remet le compteur à zéro', async () => {
     const h = await openedVault();
@@ -199,12 +236,13 @@ describe('aucun essai n’échappe au compte, aucun ne se compte deux fois', () 
     const h = await openedVault();
     await h.begin();
     h.advance(KERNEL_PENDING_ATTEMPT_MS - 1);
-    const findUnique = h.prisma.kernelAttemptLedger.findUnique;
-    h.prisma.kernelAttemptLedger.findUnique = async (args: unknown) => {
-      h.prisma.kernelAttemptLedger.findUnique = findUnique;
-      const seen = await findUnique(args);
-      h.advance(1);
-      return seen;
+    const vaults = h.prisma.kernelVault;
+    const findUnique = vaults.findUnique;
+    let reads = 0;
+    vaults.findUnique = async (args: unknown) => {
+      reads += 1;
+      if (reads === 2) h.advance(1);
+      return findUnique(args);
     };
     await refusalOf(h.begin());
     await h.service.status(USER);
@@ -222,7 +260,67 @@ describe('aucun essai n’échappe au compte, aucun ne se compte deux fois', () 
   });
 });
 
+describe('le propriétaire le sait', () => {
+  it('prévenu à la 5e de suite, puis dès la 10e en 30 jours, jamais avant', async () => {
+    const h = await openedVault();
+    await h.interruptTimes(4);
+    expect(h.notices).toEqual([]);
+    await h.interruptTimes(7);
+    expect(h.notices.map((n) => n.interruptions)).toEqual([5, 10, 11]);
+  });
+
+  it('au plus un courriel par 24 h', async () => {
+    const events: Array<{ eventType: string; createdAt: Date }> = [];
+    let clock = new Date('2026-12-04T10:00:00Z');
+    const sent: unknown[] = [];
+    const prisma = {
+      securityEvent: {
+        findFirst: async ({ where }: { where: { eventType: string; createdAt: { gt: Date } } }) => events.find((e) => e.eventType === where.eventType && e.createdAt > where.createdAt.gt) ?? null,
+        create: async ({ data }: { data: { eventType: string } }) => { events.push({ ...data, createdAt: clock }); },
+      },
+      user: { findUnique: async () => ({ email: 'x@example.com', firstName: 'Awa', displayName: null, systemLanguage: 'fr', timezone: 'Europe/Paris' }) },
+    };
+    const email = { sendKernelInterruptedEmail: async (data: unknown) => { sent.push(data); return { success: true }; } };
+    const notices = kernelNotices(prisma as never, email as never);
+    const notify = () => notices.sendInterruptedNotice!({ userId: USER, interruptions: 5, retryAt: null, at: clock });
+    await notify();
+    await notify();
+    expect(sent).toHaveLength(1);
+    clock = new Date(clock.getTime() + 24 * HOUR);
+    await notify();
+    expect(sent).toHaveLength(2);
+  });
+
+  it('le journal sert tout type KERNEL_UNLOCK*, l’interruption seulement à qui sait la montrer', () => {
+    expect(kernelJournalTypes({ interrupted: true })).toEqual(expect.arrayContaining(KERNEL_EVENT_TYPES.filter((type) => type.startsWith('KERNEL_UNLOCK'))));
+    expect(kernelJournalTypes({ interrupted: false })).not.toContain('KERNEL_UNLOCK_INTERRUPTED');
+  });
+});
+
 describe('le client n’a rien reçu : rien n’est compté', () => {
+  it('la passerelle arrêtée entre la réservation et la réponse : la place est rendue sans compter', async () => {
+    const h = await openedVault();
+    await h.begin();
+    h.ledger().pendingServerState = null;
+    h.advance(KERNEL_PENDING_ATTEMPT_MS);
+    await h.service.status(USER);
+    expect(h.ledger()).toMatchObject({ pendingLoginId: null, interruptedOpenings: 0 });
+  });
+
+  it('un essai remplacé pendant le calcul ne reçoit aucune réponse', async () => {
+    let steal = () => {};
+    const h = await openedVault((server) => ({ ...server, startLogin: async (...args) => { const started = await server.startLogin(...args); steal(); return started; } }));
+    steal = () => { h.ledger().pendingLoginId = 'un-autre'; };
+    expect(await refusalOf(h.begin())).toMatchObject({ code: 'NO_ATTEMPT' });
+  });
+
+  it('un essai en place sans échéance ne bloque pas le coffre', async () => {
+    const h = await openedVault();
+    await h.begin();
+    h.ledger().pendingExpiresAt = null;
+    expect(await refusalOf(h.begin())).toBeNull();
+  });
+
   it('une requête que la bibliothèque refuse rend la place aussitôt', async () => {
     let broken = true;
     const h = await openedVault((server) => ({

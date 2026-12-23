@@ -3,7 +3,7 @@
  * client et serveur) et un Prisma en mémoire. Ce qui est prouvé ici :
  * - le serveur ne reçoit jamais le code, et un mauvais code ne s'ouvre pas ;
  * - l'échelle 3 / 5 / 7 / 10 est appliquée (pauses, courriels, destruction) ;
- * - un essai abandonné ou expiré compte, un essai à la fois par coffre ;
+ * - un code vu faux compte, une ouverture interrompue non (#26124), un essai à la fois par coffre ;
  * - un seul compteur pour toutes les portes (coffre et catégories) ;
  * - la destruction efface d'abord les clés, puis les blobs, et se signale.
  */
@@ -59,7 +59,7 @@ function harness() {
   /** Un essai complet : le client finit localement ; s'il échoue, il déclare l'abandon. */
   async function attempt(code: string, target: 'VAULT' | 'IMAGE' = 'VAULT', session: string | null = null) {
     const start = opaque.client.startLogin({ password: code });
-    const { loginId, loginResponse } = await service.startUnlock(USER, target, start.startLoginRequest, null, session);
+    const { loginId, loginResponse } = await service.startUnlock(USER, target, start.startLoginRequest, session);
     const done = opaque.client.finishLogin({
       password: code, loginResponse, clientLoginState: start.clientLoginState, identifiers, keyStretching: 'memory-constrained',
     });
@@ -99,7 +99,7 @@ describe('KernelVaultService — création et ouverture', () => {
     const h = harness();
     await h.create('483920');
     const start = opaque.client.startLogin({ password: '111111' });
-    const { loginId } = await h.service.startUnlock(USER, 'VAULT', start.startLoginRequest, null, null);
+    const { loginId } = await h.service.startUnlock(USER, 'VAULT', start.startLoginRequest, null);
     const forged = Buffer.alloc(64, 7).toString('base64url');
     const result = await h.service.finishUnlock(USER, loginId, forged, null, null);
     expect('failure' in result && result.failure.consecutiveFailures).toBe(1);
@@ -168,7 +168,7 @@ describe('KernelVaultService — l’échelle 3 / 5 / 7 / 10', () => {
     // Pose 8 échecs directement, puis un 9e par le protocole.
     await h.prisma.kernelAttemptLedger.updateMany({ where: {}, data: { consecutiveFailures: 8 } });
     const start = opaque.client.startLogin({ password: 'nope' });
-    const { loginId } = await service.startUnlock(USER, 'VAULT', start.startLoginRequest, null, null);
+    const { loginId } = await service.startUnlock(USER, 'VAULT', start.startLoginRequest, null);
     const failure = await service.abortUnlock(USER, loginId, null);
     expect(failure.destroyed).toBe(true);
   });
@@ -179,9 +179,9 @@ describe('KernelVaultService — un essai à la fois, aucun essai gratuit', () =
     const h = harness();
     await h.create('483920');
     const a = opaque.client.startLogin({ password: 'x' });
-    await h.service.startUnlock(USER, 'VAULT', a.startLoginRequest, null, null);
+    await h.service.startUnlock(USER, 'VAULT', a.startLoginRequest, null);
     const b = opaque.client.startLogin({ password: 'y' });
-    await expect(h.service.startUnlock(USER, 'VAULT', b.startLoginRequest, null, null)).rejects.toMatchObject({ code: 'ATTEMPT_IN_PROGRESS' });
+    await expect(h.service.startUnlock(USER, 'VAULT', b.startLoginRequest, null)).rejects.toMatchObject({ code: 'ATTEMPT_IN_PROGRESS' });
   });
 
   it('une rafale d’essais simultanés n’en réserve qu’UN : les autres sont refusés, aucun essai n’échappe au compteur', async () => {
@@ -189,7 +189,7 @@ describe('KernelVaultService — un essai à la fois, aucun essai gratuit', () =
     await h.create('483920');
 
     const burst = await Promise.allSettled(
-      Array.from({ length: 8 }, () => h.service.startUnlock(USER, 'VAULT', opaque.client.startLogin({ password: 'x' }).startLoginRequest, null, null)),
+      Array.from({ length: 8 }, () => h.service.startUnlock(USER, 'VAULT', opaque.client.startLogin({ password: 'x' }).startLoginRequest, null)),
     );
 
     expect(burst.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
@@ -218,21 +218,22 @@ describe('KernelVaultService — un essai à la fois, aucun essai gratuit', () =
     expect(h.prisma.kernelCategoryKey.rows.map((k) => k.wrappedKey)).toEqual(KERNEL_CATEGORIES.map((category) => sealedKey(`${winner}-${category}`)));
   });
 
-  it('un essai abandonné sans réponse compte comme un échec après son délai', async () => {
+  it('un essai abandonné sans réponse n’est pas un code faux : il se compte à part après son délai (#26124)', async () => {
     const h = harness();
     await h.create('483920');
     const a = opaque.client.startLogin({ password: 'x' });
-    await h.service.startUnlock(USER, 'VAULT', a.startLoginRequest, null, null);
+    await h.service.startUnlock(USER, 'VAULT', a.startLoginRequest, null);
     h.advance(3 * 60_000);
     const status = await h.service.status(USER);
-    expect(status.state === 'ACTIVE' && status.consecutiveFailures).toBe(1);
+    expect(status.state === 'ACTIVE' && status.consecutiveFailures).toBe(0);
+    expect(h.prisma.kernelAttemptLedger.rows[0].interruptedOpenings).toBe(1);
   });
 
   it('un même essai ne se compte qu’une fois (abandon puis refus)', async () => {
     const h = harness();
     await h.create('483920');
     const start = opaque.client.startLogin({ password: 'x' });
-    const { loginId } = await h.service.startUnlock(USER, 'VAULT', start.startLoginRequest, null, null);
+    const { loginId } = await h.service.startUnlock(USER, 'VAULT', start.startLoginRequest, null);
     await h.service.abortUnlock(USER, loginId, null);
     await expect(h.service.abortUnlock(USER, loginId, null)).rejects.toBeInstanceOf(KernelServiceError);
     const status = await h.service.status(USER);

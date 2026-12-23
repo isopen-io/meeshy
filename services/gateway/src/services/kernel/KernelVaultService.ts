@@ -64,7 +64,8 @@ import {
   type KernelErasure,
 } from './kernel-erase';
 import { conditionalWrite, settledWrite, unset, type KernelPrisma } from './kernel-writes';
-import { KERNEL_INTERRUPTIONS_PER_WINDOW, afterInterruption, interruptionRetryAt, sameInterruptions, type KernelInterruptions } from './kernel-interruptions';
+import { afterInterruption, interruptionRetryAt, interruptionsAreMany, interruptionsAreNotified, sameInterruptions, type KernelInterruptions } from './kernel-interruptions';
+import type { KernelEventType } from './kernel-journal';
 import { hasOpaqueShape, kernelCredentialId, type KernelOpaqueServer } from './KernelOpaqueServer';
 import type { Prisma } from '@meeshy/shared/prisma/client';
 
@@ -137,11 +138,21 @@ export interface KernelAlertRequest {
   readonly at: Date;
 }
 
+/** Des ouvertures interrompues répétées (#26124) : ni code faux, ni effacement proposé. */
+export interface KernelInterruptedNotice {
+  readonly userId: string;
+  readonly interruptions: number;
+  readonly retryAt: Date | null;
+  readonly at: Date;
+}
+
 export interface KernelSideEffects {
   sendAlert(request: KernelAlertRequest): Promise<void>;
+  /** Prévient au plus une fois par 24 h ; absent, aucun courriel d'interruption ne part. */
+  sendInterruptedNotice?(notice: KernelInterruptedNotice): Promise<void>;
   recordSecurityEvent(event: {
     userId: string;
-    eventType: string;
+    eventType: KernelEventType;
     severity: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
     status: 'SUCCESS' | 'FAILED' | 'BLOCKED';
     description: string;
@@ -158,7 +169,7 @@ export interface KernelSideEffects {
 }
 
 /** Ce qui prévient le propriétaire, sans socket : la reprise planifiée s'en sert aussi. */
-export type KernelNotices = Pick<KernelSideEffects, 'sendAlert' | 'recordSecurityEvent'>;
+export type KernelNotices = Pick<KernelSideEffects, 'sendAlert' | 'sendInterruptedNotice' | 'recordSecurityEvent'>;
 
 /**
  * Ce que CETTE passerelle sait garder hors des quatre catégories (#26055). Constant, servi dans les trois états : on
@@ -179,6 +190,8 @@ type KernelVaultStatus =
       readonly ready: boolean;
       readonly consecutiveFailures: number;
       readonly lockedUntil: string | null;
+      /** La fin d'une pause due à des ouvertures interrompues (#26124), jamais à des codes faux. */
+      readonly unlockRetryAt: string | null;
       readonly attemptInProgress: boolean;
       readonly attemptsBeforeNextConsequence: number;
       readonly nextConsequence: 'pause' | 'destroy';
@@ -272,7 +285,7 @@ export class KernelVaultService {
     if (vault.state !== 'ACTIVE') {
       return { state: 'DESTROYED', destroyedAt: vault.destroyedAt?.toISOString() ?? null, reason: vault.destroyedReason ?? null, epoch: vault.epoch };
     }
-    await this.settleExpiredAttempt(vault.id, userId, null);
+    await this.settleExpiredAttempt(vault.id, userId);
     const fresh = await this.prisma.kernelVault.findUnique({ where: { userId } });
     if (!fresh || fresh.state !== 'ACTIVE') return this.vaultStatus(userId);
     const ledger = await this.ledgerFor(fresh.id);
@@ -392,7 +405,6 @@ export class KernelVaultService {
     userId: string,
     target: KernelTarget,
     startLoginRequest: string,
-    context: KernelAttemptContext | null,
     sessionToken: string | null
   ): Promise<{ loginId: string; loginResponse: string; expiresAt: string }> {
     if (!isKernelTarget(target)) throw new KernelServiceError('INVALID_INPUT', { reason: 'target' });
@@ -408,7 +420,7 @@ export class KernelVaultService {
     }
     if (!record) throw new KernelServiceError('NO_VAULT');
 
-    await this.settleExpiredAttempt(vault.id, userId, context);
+    await this.settleExpiredAttempt(vault.id, userId);
     const live = await this.prisma.kernelVault.findUnique({ where: { userId } });
     if (!live || live.state !== 'ACTIVE') throw new KernelServiceError('VAULT_DESTROYED');
 
@@ -463,7 +475,7 @@ export class KernelVaultService {
     const now = this.now();
     if (ledger.pendingLoginId !== loginId || !ledger.pendingServerState) throw new KernelServiceError('NO_ATTEMPT');
     if (!ledger.pendingExpiresAt || ledger.pendingExpiresAt <= now) {
-      await this.settleExpiredAttempt(vault.id, userId, context);
+      await this.settleExpiredAttempt(vault.id, userId);
       throw new KernelServiceError('NO_ATTEMPT', { reason: 'expired' });
     }
     const target = (ledger.pendingTarget ?? 'VAULT') as KernelTarget;
@@ -545,9 +557,10 @@ export class KernelVaultService {
    * Un essai réservé et resté sans suite au-delà de son délai est une ouverture
    * interrompue, comptée à part. Si sa réponse n'est jamais partie (arrêt de la
    * passerelle), la place est rendue sans compter. L'écriture porte sur l'essai
-   * LU, état compris : deux constats simultanés n'en comptent qu'un.
+   * LU, état compris : deux constats simultanés n'en comptent qu'un. Le journal
+   * ne nomme aucun appareil : celui qui constate n'est pas celui qui s'est tu.
    */
-  async settleExpiredAttempt(vaultId: string, userId: string, context: KernelAttemptContext | null): Promise<void> {
+  async settleExpiredAttempt(vaultId: string, userId: string): Promise<void> {
     const ledger = await this.prisma.kernelAttemptLedger.findUnique({ where: { vaultId } });
     const now = this.now();
     if (!ledger?.pendingLoginId || (ledger.pendingExpiresAt && ledger.pendingExpiresAt > now)) return;
@@ -559,15 +572,17 @@ export class KernelVaultService {
     }));
     if (count !== 1 || !interrupted) return;
     const { interruptedOpenings, interruptedInWindow } = interrupted;
+    const retryAt = interruptionRetryAt(interrupted, now);
     await this.effects.recordSecurityEvent({
       userId,
       eventType: 'KERNEL_UNLOCK_INTERRUPTED',
-      severity: interruptedOpenings >= 3 || interruptedInWindow > KERNEL_INTERRUPTIONS_PER_WINDOW ? 'MEDIUM' : 'LOW',
+      severity: interruptionsAreMany(interrupted) ? 'MEDIUM' : 'LOW',
       status: 'FAILED',
       description: 'My Kernel: opening interrupted',
-      metadata: { interruptedOpenings, interruptedInWindow, retryAt: interruptionRetryAt(interrupted, now)?.toISOString() ?? null },
-      context,
+      metadata: { interruptedOpenings, interruptedInWindow, retryAt: retryAt?.toISOString() ?? null },
+      context: null,
     });
+    if (interruptionsAreNotified(interrupted)) await this.effects.sendInterruptedNotice?.({ userId, interruptions: interruptedInWindow, retryAt, at: now });
   }
 
   /**
