@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -13,7 +14,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,16 +23,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.dismiss
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,8 +67,8 @@ import me.meeshy.ui.theme.MeeshySpacing
 
 /**
  * L'hôte du toast de retour, monté UNE fois à la racine de l'app : miroir de `FeedbackToastOverlay` (iOS).
- * La pastille de verre émerge du haut, sous la découpe caméra, avec un ressort bondissant (fondu sous « Réduire
- * les animations ») ; un tap exécute l'action puis ferme, un glissé vers le haut ferme, et la fermeture
+ * La pastille, au fond de la couleur de sa nature, émerge du haut, sous la découpe caméra, avec un ressort bondissant
+ * (fondu sous « Réduire les animations »), dans SA fenêtre ([FeedbackToastWindow]) pour rester lisible au-dessus d'une feuille ; un tap exécute l'action puis ferme, un glissé vers le haut ferme, et la fermeture
  * automatique suit [FeedbackToastTiming] (allongée sous TalkBack et par le délai d'accessibilité système).
  */
 @Composable
@@ -80,6 +80,9 @@ public fun FeedbackToastCenterHost(center: FeedbackToastCenter, modifier: Modifi
     val haptics = rememberMeeshyHaptics()
     val reduceMotion = LocalReduceMotion.current
     val notchPx = with(LocalDensity.current) { NOTCH_OFFSET.roundToPx() }
+    val top = WindowInsets.safeDrawing.only(WindowInsetsSides.Top).asPaddingValues().calculateTopPadding()
+    val presence = remember { MutableTransitionState(false) }
+    presence.targetState = toast != null
 
     var noteOpen by remember { mutableStateOf<String?>(null) }
 
@@ -90,6 +93,7 @@ public fun FeedbackToastCenterHost(center: FeedbackToastCenter, modifier: Modifi
             FeedbackToastKind.ERROR -> haptics.error()
             FeedbackToastKind.SUCCESS -> haptics.success()
             FeedbackToastKind.INFO -> haptics.light()
+            FeedbackToastKind.WARNING -> haptics.warning()
         }
     }
     LaunchedEffect(toast?.id, noteOpen) {
@@ -98,23 +102,21 @@ public fun FeedbackToastCenterHost(center: FeedbackToastCenter, modifier: Modifi
         center.dismiss(shown.id)
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-            .padding(top = MeeshySpacing.sm),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        AnimatedVisibility(
-            visible = toast != null,
-            enter = if (reduceMotion) fadeIn(tween(150)) else
-                scaleIn(MeeshyMotion.springBouncy(), initialScale = 0.2f, transformOrigin = TransformOrigin(0.5f, 0f)) +
-                    fadeIn() + slideInVertically(MeeshyMotion.springBouncy()) { -notchPx },
-            exit = if (reduceMotion) fadeOut(tween(150)) else
-                scaleOut(targetScale = 0.2f, transformOrigin = TransformOrigin(0.5f, 0f)) +
-                    fadeOut() + slideOutVertically { -notchPx },
-        ) {
-            lastShown[0]?.let { shown -> ToastPill(shown, center, noteOpen) { noteOpen = it } }
+    if (!presence.currentState && !presence.targetState) return
+    key(lastShown[0]?.id) {
+        FeedbackToastWindow {
+            AnimatedVisibility(
+                visibleState = presence,
+                modifier = modifier.padding(start = BOUNCE_ROOM, top = top + MeeshySpacing.sm, end = BOUNCE_ROOM, bottom = BOUNCE_ROOM),
+                enter = if (reduceMotion) fadeIn(tween(150)) else
+                    scaleIn(MeeshyMotion.springBouncy(), initialScale = 0.2f, transformOrigin = TransformOrigin(0.5f, 0f)) +
+                        fadeIn() + slideInVertically(MeeshyMotion.springBouncy()) { -notchPx },
+                exit = if (reduceMotion) fadeOut(tween(150)) else
+                    scaleOut(targetScale = 0.2f, transformOrigin = TransformOrigin(0.5f, 0f)) +
+                        fadeOut() + slideOutVertically { -notchPx },
+            ) {
+                lastShown[0]?.let { shown -> ToastPill(shown, center, noteOpen) { noteOpen = it } }
+            }
         }
     }
 }
@@ -126,6 +128,7 @@ private fun ToastPill(toast: FeedbackToast, center: FeedbackToastCenter, noteOpe
         FeedbackToastKind.SUCCESS -> FeedbackKind.Success
         FeedbackToastKind.ERROR -> FeedbackKind.Error
         FeedbackToastKind.INFO -> FeedbackKind.Info
+        FeedbackToastKind.WARNING -> FeedbackKind.Warning
     }
     val tap = if (toast.isTappable) Modifier.clickable { center.tap(toast.id) } else Modifier
     val note = toast.info?.let { MeeshyInfoNote(it.question, it.text) }
@@ -142,7 +145,7 @@ private fun ToastPill(toast: FeedbackToast, center: FeedbackToastCenter, noteOpe
                     .weight(1f, fill = false)
                     .testTag(MeeshyA11yId.TOAST_CONTAINER)
                     .semantics(mergeDescendants = true) {
-                        liveRegion = if (toast.kind == FeedbackToastKind.ERROR) LiveRegionMode.Assertive else LiveRegionMode.Polite
+                        liveRegion = if (toast.kind == FeedbackToastKind.ERROR || toast.kind == FeedbackToastKind.WARNING) LiveRegionMode.Assertive else LiveRegionMode.Polite
                         if (toast.isTappable) role = Role.Button
                     }
                     .pointerInput(toast.id) {
@@ -195,5 +198,7 @@ private fun feedbackToastDismissDelay(context: Context, toast: FeedbackToast, no
     return if (noteOpen) maxOf(delay, FeedbackToastTiming.LONG_MILLIS) else delay
 }
 
+/** La fenêtre a la taille de la pastille : sans cette marge, le rebond du ressort serait coupé à ses bords. */
+private val BOUNCE_ROOM = 16.dp
 private val NOTCH_OFFSET = 24.dp
 private val SWIPE_UP_THRESHOLD = 24.dp

@@ -56,6 +56,7 @@
     <string name="menu_notifications">Notificaciones</string>
     <string name="menu_settings">Ajustes</string>
     <string name="mini_player_next">Siguiente</string>
+    <string name="push_action_call_back">Devolver la llamada</string>
     <string name="push_action_comment">Comentar</string>
     <string name="push_action_comment_hint">Comentar…</string>
     <string name="relation_check_answer_available">Sí, estoy disponible</string>

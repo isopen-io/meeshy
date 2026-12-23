@@ -8,17 +8,18 @@ import { currentPlaque, dismissPlaqueFrom, EMPTY_PLAQUE_QUEUE, enqueuePlaque, ty
  * `posted` retient, par identifiant, la pose qui l'a mise là : une annonce REPOSÉE repart pour ses 4 s, comme
  * `.task(id: plaque)` d'iOS la relance quand ses mots changent ; une AUTRE plaque posée derrière elle ne la relance pas.
  *
- * Aucun import de l'écran ni du moteur : toute annonce de l'appel (le mot d'un contrôle ; l'enregistrement, le partage d'écran et la transcription y viendront par #24229, #24262, #24224, #24380) le
+ * Aucun import de l'écran ni du moteur : toute annonce de l'appel (le mot d'un contrôle ; l'enregistrement et la transcription ; le partage d'écran y viendra par #24224) le
  * pose depuis son chunk, et la rangée — chargée après la première peinture — le lit.
  */
 
-export type CallPlaqueState = { readonly queue: CallPlaqueQueue; readonly seq: number; readonly posted: Readonly<Record<string, number>> };
+/** `seats` : les barres du bas qui montrent la file en ce moment — à zéro, un autre hôte doit la porter (`call-recording-layer.tsx`). */
+export type CallPlaqueState = { readonly queue: CallPlaqueQueue; readonly seq: number; readonly posted: Readonly<Record<string, number>>; readonly seats: number };
 
 export type CallPlaqueStoreApi = StoreApi<CallPlaqueState>;
 
 const EMPTY_POSTED: Readonly<Record<string, number>> = {};
 
-export const createCallPlaqueStore = (): CallPlaqueStoreApi => createStore<CallPlaqueState>(() => ({ queue: EMPTY_PLAQUE_QUEUE, seq: 0, posted: EMPTY_POSTED }));
+export const createCallPlaqueStore = (): CallPlaqueStoreApi => createStore<CallPlaqueState>(() => ({ queue: EMPTY_PLAQUE_QUEUE, seq: 0, posted: EMPTY_POSTED, seats: 0 }));
 
 export const callPlaqueStore = createCallPlaqueStore();
 
@@ -67,6 +68,12 @@ export function answerPlaque(id: string, accepted: boolean, store: CallPlaqueSto
 export function clearPlaques(store: CallPlaqueStoreApi = callPlaqueStore): void {
   answersOf(store).clear();
   if (store.getState().queue.length > 0) store.setState({ queue: EMPTY_PLAQUE_QUEUE, posted: EMPTY_POSTED });
+}
+
+/** La pilule dit qu'elle porte la file, et rend son siège en partant. */
+export function holdPlaqueSeat(store: CallPlaqueStoreApi = callPlaqueStore): () => void {
+  store.setState({ seats: store.getState().seats + 1 });
+  return () => store.setState({ seats: Math.max(0, store.getState().seats - 1) });
 }
 
 export const shownPlaque = (state: CallPlaqueState): CallPlaque | null => currentPlaque(state.queue);
