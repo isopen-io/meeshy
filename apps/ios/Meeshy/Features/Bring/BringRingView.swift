@@ -80,16 +80,8 @@ struct BringRingView: View {
                     }
                     replies(namesPerson: !showsAnnouncement(height: geo.size.height))
                 } else {
-                    ViewThatFits(in: .vertical) {
-                        ForEach(BringRingLayout.ladder(height: geo.size.height), id: \.self) { step in
-                            announcement(step)
-                        }
-                        ForEach(BringRingLayout.words, id: \.self) { step in
-                            announcement(step)
-                        }
-                        ScrollView { announcement(.wordsOnly) }
-                    }
-                    .frame(maxHeight: .infinity)
+                    BringRingFittedAnnouncement(height: geo.size.height, announcement: announcement)
+                        .frame(maxHeight: .infinity)
                     BringReplyCarousel(isDark: isDark, width: geo.size.width, onReply: onReply)
                         .padding(.horizontal, -MeeshySpacing.xxl)
                 }
@@ -123,58 +115,9 @@ struct BringRingView: View {
 
     // MARK: - Qui sonne
 
-    /// Le portrait rétrécit avant de disparaître ; il ne s'efface qu'en très grand texte, où les mots passent d'abord.
-    private func announcement(_ step: BringRingLayout) -> some View {
-        VStack(spacing: step.spacing) {
-            Spacer(minLength: step.spacing)
-            if let avatar = step.avatar { person(size: avatar).padding(.bottom, step.waveRoom) }
-            question
-            Text(BringRingWording.title(name: name))
-                .font(MeeshyFont.relative(step.titleSize, weight: .heavy, design: .rounded))
-                .foregroundStyle(ink)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .dynamicTypeSize(...step.titleLimit)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: step.spacing)
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    /// Quand la photo de la personne fait le fond, son disque s'efface : elle est déjà là, en grand.
-    private func person(size: CGFloat) -> some View {
-        let isInTheBackdrop = shown?.kind == .photo
-        return MeeshyKnownIdentity(incoming.ring.fromUserId) { ring in
-            LivePresence {
-                MeeshyAvatar(
-                    name: name,
-                    context: .custom(size),
-                    accentColor: DynamicColorGenerator.colorForName(name),
-                    avatarURL: incoming.avatarURL ?? known?.avatarURL,
-                    presenceState: PresenceManager.shared.knownPresenceState(for: incoming.ring.fromUserId),
-                    ring: ring,
-                    isDark: isDark
-                )
-            }
-        }
-        .background { BringWaves(diameter: size, reduceMotion: reduceMotion) }
-        .opacity(isInTheBackdrop ? 0 : 1)
-        .accessibilityHidden(true)
-    }
-
-    /// Ce que la personne dit en faisant sonner ; sans message, « Comment ça va ? ».
-    private var words: String { incoming.ring.message.map { BringPhrases.text($0) } ?? BringRingWording.question }
-
-    private var question: some View {
-        Label(words, systemImage: "bell.and.waves.left.and.right.fill")
-            .font((incoming.ring.message == nil ? Font.title3 : .title2).weight(.bold))
-            .foregroundStyle(MeeshyColors.onMedia)
-            .lineLimit(1)
-            .minimumScaleFactor(0.5)
-            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-            .padding(.horizontal, MeeshySpacing.xl)
-            .padding(.vertical, MeeshySpacing.sm)
-            .background(Capsule().fill(MeeshyColors.errorInk))
+    private func announcement(_ step: BringRingLayout) -> BringRingAnnouncement {
+        BringRingAnnouncement(incoming: incoming, step: step, ink: ink, isDark: isDark, showsPerson: shown?.kind != .photo,
+                              reduceMotion: reduceMotion)
     }
 
     // MARK: - Un toucher, ou un appui long
@@ -223,6 +166,92 @@ struct BringRingView: View {
                     .accessibilityIdentifier("bring.incoming.reply")
             }
         }
+    }
+}
+
+/// La plus grande annonce qui tient dans la place laissée. Les candidates se construisent dans le `body` : sous iOS 26,
+/// `ViewThatFits` les mesure hors du fil principal (#26135).
+struct BringRingFittedAnnouncement: View {
+    let height: CGFloat
+    let announcement: (BringRingLayout) -> BringRingAnnouncement
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            ForEach(candidates(BringRingLayout.ladder(height: height)), content: asyncRenderRowContent)
+            ForEach(candidates(BringRingLayout.words), content: asyncRenderRowContent)
+            ScrollView { announcement(.wordsOnly) }
+        }
+    }
+
+    private func candidates(_ steps: [BringRingLayout]) -> [AsyncRenderRow<BringRingLayout, BringRingAnnouncement>] {
+        steps.map { AsyncRenderRow(id: $0, content: announcement($0)) }
+    }
+}
+
+/// Ce que l'écran annonce, à une taille donnée : le portrait, la phrase, qui sonne.
+struct BringRingAnnouncement: View {
+    let incoming: BringIncoming
+    let step: BringRingLayout
+    let ink: Color
+    let isDark: Bool
+    let showsPerson: Bool
+    let reduceMotion: Bool
+
+    private var known: KnownPerson? { KnownPeopleCache.shared.person(for: incoming.ring.fromUserId) }
+
+    private var name: String { BringRingWording.name(of: incoming) }
+
+    /// Le portrait rétrécit avant de disparaître ; il ne s'efface qu'en très grand texte, où les mots passent d'abord.
+    var body: some View {
+        VStack(spacing: step.spacing) {
+            Spacer(minLength: step.spacing)
+            if let avatar = step.avatar { person(size: avatar).padding(.bottom, step.waveRoom) }
+            question
+            Text(BringRingWording.title(name: name))
+                .font(MeeshyFont.relative(step.titleSize, weight: .heavy, design: .rounded))
+                .foregroundStyle(ink)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .dynamicTypeSize(...step.titleLimit)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: step.spacing)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    /// Quand la photo de la personne fait le fond, son disque s'efface : elle est déjà là, en grand.
+    private func person(size: CGFloat) -> some View {
+        MeeshyKnownIdentity(incoming.ring.fromUserId) { ring in
+            LivePresence {
+                MeeshyAvatar(
+                    name: name,
+                    context: .custom(size),
+                    accentColor: DynamicColorGenerator.colorForName(name),
+                    avatarURL: incoming.avatarURL ?? known?.avatarURL,
+                    presenceState: PresenceManager.shared.knownPresenceState(for: incoming.ring.fromUserId),
+                    ring: ring,
+                    isDark: isDark
+                )
+            }
+        }
+        .background { BringWaves(diameter: size, reduceMotion: reduceMotion) }
+        .opacity(showsPerson ? 1 : 0)
+        .accessibilityHidden(true)
+    }
+
+    /// Ce que la personne dit en faisant sonner ; sans message, « Comment ça va ? ».
+    private var words: String { incoming.ring.message.map { BringPhrases.text($0) } ?? BringRingWording.question }
+
+    private var question: some View {
+        Label(words, systemImage: "bell.and.waves.left.and.right.fill")
+            .font((incoming.ring.message == nil ? Font.title3 : .title2).weight(.bold))
+            .foregroundStyle(MeeshyColors.onMedia)
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .padding(.horizontal, MeeshySpacing.xl)
+            .padding(.vertical, MeeshySpacing.sm)
+            .background(Capsule().fill(MeeshyColors.errorInk))
     }
 }
 
@@ -287,21 +316,23 @@ struct BringWaves: View {
 
     var body: some View {
         ZStack {
-            ForEach(0..<Self.count, id: \.self) { index in
-                Circle()
-                    .strokeBorder(MeeshyColors.error, lineWidth: 5)
-                    .frame(width: diameter, height: diameter)
-                    .scaleEffect(scale(index))
-                    .opacity(opacity(index))
-                    .animation(
-                        MeeshyMotion.loopAnimation(.pulse, isRunning: running, reduce: reduceMotion)?.delay(Double(index) * Self.beat),
-                        value: running
-                    )
-            }
+            ForEach((0..<Self.count).map { AsyncRenderRow(id: $0, content: wave($0)) }, content: asyncRenderRowContent)
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .onAppear { running = !reduceMotion }
+    }
+
+    private func wave(_ index: Int) -> some View {
+        Circle()
+            .strokeBorder(MeeshyColors.error, lineWidth: 5)
+            .frame(width: diameter, height: diameter)
+            .scaleEffect(scale(index))
+            .opacity(opacity(index))
+            .animation(
+                MeeshyMotion.loopAnimation(.pulse, isRunning: running, reduce: reduceMotion)?.delay(Double(index) * Self.beat),
+                value: running
+            )
     }
 
     private func scale(_ index: Int) -> CGFloat {

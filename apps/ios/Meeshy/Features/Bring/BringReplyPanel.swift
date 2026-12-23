@@ -23,19 +23,24 @@ struct BringPhraseGrid: View {
 
     var body: some View {
         VStack(spacing: MeeshySpacing.sm) {
-            ForEach(rows, id: \.first?.id) { row in
-                HStack(spacing: MeeshySpacing.sm) {
-                    ForEach(row) { item in
-                        Button { onSelect(item.id) } label: { EmptyView() }
-                            .buttonStyle(BringPhraseStyle(item: item, tint: tint))
-                            .accessibilityLabel(item.spoken)
-                    }
-                }
-                .fixedSize(horizontal: false, vertical: true)
-            }
+            ForEach(rows.map { AsyncRenderRow(id: $0.first?.id, content: line($0)) }, content: asyncRenderRowContent)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
+    }
+
+    /// Le panneau mesure cette grille dans un `ViewThatFits` : ses rangées se construisent dans le `body` (#26135).
+    private func line(_ row: [BringPhraseItem]) -> some View {
+        HStack(spacing: MeeshySpacing.sm) {
+            ForEach(row.map { AsyncRenderRow(id: $0.id, content: phrase($0)) }, content: asyncRenderRowContent)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func phrase(_ item: BringPhraseItem) -> some View {
+        Button { onSelect(item.id) } label: { EmptyView() }
+            .buttonStyle(BringPhraseStyle(item: item, tint: tint))
+            .accessibilityLabel(item.spoken)
     }
 
     private var rows: [[BringPhraseItem]] {
