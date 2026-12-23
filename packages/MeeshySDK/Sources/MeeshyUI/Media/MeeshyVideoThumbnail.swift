@@ -213,14 +213,24 @@ public struct MeeshyVideoThumbnail: View {
             return
         }
 
+        let mark = await imageLoader.erasureMark()
+
+        // 2. La vidéo est sur l'appareil : son image s'y lit, sans réseau (#25459).
+        if let image = await Self.localFirstFrame(ofVideoAt: resolvedUrl) {
+            guard !Task.isCancelled else { return }
+            await Self.keep(image, forKey: thumbKey, unlessErasedSince: mark, using: imageLoader)
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeIn(duration: 0.15)) { self.thumbnail = image }
+            return
+        }
+
         isLoading = true
         defer { isLoading = false }
 
         do {
             let image = try await Self.extractRemoteFirstFrame(from: url)
-            if let jpegData = image.jpegData(compressionQuality: 0.7) {
-                await imageLoader.store(jpegData, for: thumbKey)
-            }
+            guard !Task.isCancelled else { return }
+            await Self.keep(image, forKey: thumbKey, unlessErasedSince: mark, using: imageLoader)
             guard !Task.isCancelled else { return }
             withAnimation(.easeIn(duration: 0.15)) { self.thumbnail = image }
         } catch {
@@ -234,6 +244,18 @@ public struct MeeshyVideoThumbnail: View {
     /// surface de liste/bulle — borne la mémoire quand la clé `thumb:<url>`
     /// porte une frame de grade plein écran.
     private static let persistedPosterDecodeSize: CGFloat = 600
+
+    /// La première image de la vidéo déjà rangée dans le cache, `nil` si elle n'y est pas.
+    nonisolated static func localFirstFrame(ofVideoAt resolvedUrl: String) async -> UIImage? {
+        guard let file = CacheCoordinator.videoLocalFileURL(for: resolvedUrl) else { return nil }
+        return await VideoThumbnailGenerator.shared.image(for: .firstFrame(of: file, maxDimension: 600))
+    }
+
+    /// Une affiche tirée pendant qu'on effaçait la vidéo ne se garde pas.
+    static func keep(_ poster: UIImage, forKey key: String, unlessErasedSince mark: Int, using loader: any MediaImageLoading) async {
+        guard let jpegData = poster.jpegData(compressionQuality: 0.7) else { return }
+        await loader.store(jpegData, for: key, unlessErasedSince: mark)
+    }
 
     static func persistedPoster(forKey key: String, using loader: any MediaImageLoading) async -> UIImage? {
         guard await loader.persistedFileURL(for: key) != nil else { return nil }
