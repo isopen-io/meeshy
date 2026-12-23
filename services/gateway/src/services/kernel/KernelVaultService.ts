@@ -24,6 +24,7 @@ import {
   KERNEL_DESTROY_AT,
   kernelAttemptPolicy,
   kernelAttemptsBeforeNextConsequence,
+  kernelEmailOffersDestroy,
   kernelNextFailureDestroys,
   type KernelAlertEmail,
 } from '@meeshy/shared/utils/kernel-attempt-policy';
@@ -353,10 +354,15 @@ export class KernelVaultService {
     if (!vault) {
       vault = await this.prisma.kernelVault.create({ data: { userId, state: 'ACTIVE', epoch: 1 } });
     } else if (vault.state === 'DESTROYED') {
-      vault = await this.prisma.kernelVault.update({
-        where: { id: vault.id },
-        data: { state: 'ACTIVE', epoch: vault.epoch + 1, destroyedAt: null, destroyedReason: null, opaqueRecord: null, wrappedMasterKey: null },
-      });
+      const destroyed = vault;
+      // Conditionnelle : un autre appareil a pu recréer le coffre depuis la lecture, et ses clés ne s'effacent pas ici.
+      await this.conditionalWrite((tx) => tx.kernelVault.updateMany({
+        where: { id: destroyed.id, state: 'DESTROYED', epoch: destroyed.epoch },
+        data: { state: 'ACTIVE', epoch: destroyed.epoch + 1, destroyedAt: null, destroyedReason: null, opaqueRecord: null, wrappedMasterKey: null },
+      }));
+      vault = await this.prisma.kernelVault.findUnique({ where: { userId } });
+      if (!vault || vault.state !== 'ACTIVE') throw new KernelServiceError('VAULT_DESTROYED');
+      if (vault.opaqueRecord) throw new KernelServiceError('VAULT_EXISTS');
     }
     await this.ledgerFor(vault.id);
     const registrationResponse = await this.registrationResponse(kernelCredentialId(vault.id, vault.epoch, 'VAULT'), registrationRequest);
@@ -609,7 +615,7 @@ export class KernelVaultService {
       });
     }
     if (outcome.email) {
-      const destroyToken = outcome.email === 'offer-destroy' || outcome.email === 'final-warning'
+      const destroyToken = kernelEmailOffersDestroy(outcome.email)
         ? await this.issueDestroyToken(vaultId, userId)
         : null;
       await this.effects.sendAlert({
@@ -799,7 +805,8 @@ export class KernelVaultService {
 
   /**
    * Page W1 : le lien seul ne détruit rien. Il faut ÊTRE CONNECTÉ au compte
-   * propriétaire (la route l'exige) ET un jeton vivant de ce coffre.
+   * propriétaire et en donner le mot de passe (la route exige les deux, #26091)
+   * ET un jeton vivant de ce coffre.
    */
   async destroyWithEmailToken(userId: string, token: string, context: KernelAttemptContext | null): Promise<void> {
     if (!token) throw new KernelServiceError('INVALID_INPUT');

@@ -91,7 +91,7 @@ Identifiants repris par la planche. « Réf. » donne la vue existante dont la n
 | E3 | 7e, 8e échec | E2 ; pause de 48 h. |
 | E4 | 9e échec | E3 + « le prochain échec détruira définitivement ton Kernel ». |
 | E5 | Destruction (10e échec, ou volontaire) | Date, heure, cause, appareil ; « tu peux recréer un Kernel vide ». |
-| W1 | Page « Tout supprimer maintenant » | Ouverte par le lien des mails : exige d'être connecté au compte (et la 2FA si active), récapitule les tentatives, bouton Détruire. Le lien seul ne détruit rien. |
+| W1 | Page « Tout supprimer maintenant » | Ouverte par le lien des mails : exige d'être connecté au compte et son mot de passe (#26091), récapitule les tentatives, bouton Détruire. Le lien seul ne détruit rien. |
 
 ## 4. Politique d'échecs
 
@@ -176,7 +176,7 @@ Les tentatives sont journalisées dans le `SecurityEvent` existant (`KERNEL_UNLO
 | `POST /me/kernel/items` → TUS → `POST /me/kernel/items/:id/commit` | dépôt en deux temps, réutilise `routes/uploads/tus-*` et `MediaStorage` sous un préfixe `kernel/` |
 | `GET /me/kernel/items?category&cursor`, `GET /me/kernel/items/:id/blob`, `DELETE /me/kernel/items/:id` | lister (manifestes chiffrés), télécharger, supprimer ; jeton de session Kernel exigé |
 | `POST /me/kernel/destroy` | destruction volontaire : ré-authentification du compte |
-| `POST /kernel/destroy/confirm` | page W1 : jeton du mail + session du compte |
+| `POST /kernel/destroy/confirm` | page W1 : jeton du mail + session du compte + mot de passe du compte (#26091) |
 | `GET /me/media-library?source=scenes&kind=story|reel|post` | **nouvelle** route de la source Scènes : les `PostMedia` de l'appelant, aplatis, chacun avec `postId`, type et date |
 
 Événement socket `kernel:state` (verrouillé, détruit, code changé) : chaque appareil efface ses caches et ses clés en mémoire.
