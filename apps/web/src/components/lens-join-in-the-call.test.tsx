@@ -115,6 +115,19 @@ describe('LensJoinCallButton : la couleur dit l’état (#24306)', () => {
     expect(pill.style.backgroundColor).toBe('');
     expect(pill.closest('button')?.style.outlineColor).toBe('var(--color-ok)');
   });
+
+  test('la pastille ne dit qu’un MOT : le logo d’appel vit en tête de ligne, jamais une seconde fois ici', async () => {
+    const video = await mounter.mount(
+      <LensJoinCallButton request={{ ...REQUEST, media: 'video' }} label="Rejoindre l’appel avec Awa" text="Joindre" inside={INSIDE} onJoin={() => {}} onReturn={() => {}} />,
+    );
+    expect(pillOf(video).querySelector('svg')).toBeNull();
+    expect(pillOf(video).textContent).toBe('Joindre');
+    mounter.unmountAll();
+    callStore.setState({ call: callIn({ kind: 'connected' }) });
+    const inside = pillOf(await mountButton(() => {}));
+    expect(inside.querySelector('svg')).toBeNull();
+    expect(inside.textContent).toBe('Dedans');
+  });
 });
 
 describe('LensRow pose les mots du catalogue sur la pastille (#24243, iOS `LiveCallSelfCopy`)', () => {
