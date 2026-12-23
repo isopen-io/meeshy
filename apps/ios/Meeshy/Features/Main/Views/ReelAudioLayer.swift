@@ -128,7 +128,7 @@ struct ReelAudioControl: View {
         AudioAvailabilityResolver(attachment: attachment, autoDownload: true) { availability, onDownload in
             AudioPlayerView(
                 attachment: attachment,
-                context: .messageBubble,
+                context: .messageBubble, showsProgressText: false,
                 accentColor: accentColor,
                 translatedAudios: media.translatedAudios,
                 onFullscreen: onFullscreen,

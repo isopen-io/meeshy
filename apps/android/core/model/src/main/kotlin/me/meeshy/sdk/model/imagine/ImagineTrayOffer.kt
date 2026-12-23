@@ -6,42 +6,6 @@ import me.meeshy.sdk.model.scene.export.ImagerLengthChoice
 /** Les parties de la carte qu'on touche ou qu'on pince sur l'aperçu. */
 enum class ImaginePartId { HEADER, QUOTE, LINK, REPLY, MEDIA, TRANSCRIPT, BACKGROUND }
 
-/**
- * **Les onglets du plateau** — dans l'ordre du porteur (#8692) : le format de l'image en tête, « Frame » (la disposition)
- * AVANT « Fond ». « Médias » n'existe qu'avec un média, « Langue » qu'avec une seconde langue.
- */
-enum class ImagineTab {
-    STYLES,
-    FORMAT,
-    FRAME,
-    PALETTE,
-    TYPEFACE,
-    LINK,
-    MEDIA,
-    DETAILS,
-    LANGUAGE,
-    ;
-
-    companion object {
-        fun offered(hasMedia: Boolean, languageCount: Int): List<ImagineTab> = entries.filter { tab ->
-            when (tab) {
-                MEDIA -> hasMedia
-                LANGUAGE -> languageCount > 1
-                else -> true
-            }
-        }
-
-        /** L'onglet qui règle la partie touchée sur l'aperçu. */
-        fun of(part: ImaginePartId): ImagineTab = when (part) {
-            ImaginePartId.BACKGROUND -> PALETTE
-            ImaginePartId.HEADER -> FRAME
-            ImaginePartId.QUOTE, ImaginePartId.REPLY -> TYPEFACE
-            ImaginePartId.LINK -> LINK
-            ImaginePartId.MEDIA, ImaginePartId.TRANSCRIPT -> MEDIA
-        }
-    }
-}
-
 /** Ce que « Imager » peut produire. L'image fixe est toujours offerte, et toujours en tête. */
 enum class ImagineOutput(val fileExtension: String) {
     IMAGE("png"),
@@ -86,17 +50,6 @@ enum class ImagineClipLength(val seconds: Double) {
     }
 }
 
-/** Ce que les panneaux lisent du format pour décider de leur offre — le plateau ne passe que ces drapeaux. */
-data class ImagineTrayFormat(
-    val showDate: Boolean = false,
-    val showConversationTitle: Boolean = false,
-    val showAuthors: Boolean = true,
-    val showTimes: Boolean = false,
-    val mediaIsBackdrop: Boolean = false,
-    val arrangementIsSingle: Boolean = false,
-    val showsTranscript: Boolean = true,
-)
-
 /** Le passage d'un son ou d'une vidéo que la carte animée emporte : ce que la bande d'extrait montre. */
 data class ImagineExcerpt(
     val totalSeconds: Double,
@@ -107,41 +60,10 @@ data class ImagineExcerpt(
 )
 
 /**
- * **Ce que les panneaux « Frame » et « Médias » OFFRENT** — un réglage n'existe que s'il change la carte (loi 4). Lois
- * pures, miroir de `MessageCardTrayOffer` (iOS).
+ * **Ce que le son et l'extrait d'une carte offrent à régler** : un réglage n'existe que s'il change la carte (loi 4). Lois
+ * pures, miroir de `MessageCardTrayOffer` (iOS). Quelle FACETTE paraît se lit dans [ImagerFacets].
  */
 object ImagineTrayOffer {
-
-    /** Le plateau d'une carte n'offre « agencement » qu'à deux visuels au moins. */
-    const val MIN_VISUALS_TO_ARRANGE = 2
-
-    fun hasHeader(format: ImagineTrayFormat, hasTitle: Boolean): Boolean =
-        format.showDate || (format.showConversationTitle && hasTitle)
-
-    /** L'orientation de l'en-tête ne se règle que s'il y a un en-tête à orienter. */
-    fun offersHeaderOrientation(format: ImagineTrayFormat, hasTitle: Boolean): Boolean = hasHeader(format, hasTitle)
-
-    /** La place des noms ne se règle que si une ligne de nom (ou d'heure) est peinte. */
-    fun offersNamesPlacement(format: ImagineTrayFormat): Boolean = format.showAuthors || format.showTimes
-
-    /** OÙ se posent les médias — rien sans image. */
-    fun offersMediaLayouts(kinds: Collection<ImagineMediaKind>): Boolean = kinds.any { it.isVisual }
-
-    /** COMMENT ils s'agencent : dès deux visuels, et jamais en fond — le fond n'en montre qu'un. */
-    fun offersArrangements(format: ImagineTrayFormat, kinds: Collection<ImagineMediaKind>): Boolean =
-        kinds.count { it.isVisual } >= MIN_VISUALS_TO_ARRANGE && !format.mediaIsBackdrop
-
-    /** LEQUEL se montre : « une seule » et « en fond » choisissent parmi deux visuels au moins. */
-    fun featuredChoices(format: ImagineTrayFormat, media: List<ImagineMedia>): List<ImagineMedia> {
-        val visuals = media.filter { it.kind.isVisual }
-        val showsOne = format.mediaIsBackdrop || format.arrangementIsSingle
-        return if (visuals.size >= MIN_VISUALS_TO_ARRANGE && showsOne) visuals else emptyList()
-    }
-
-    /** « Auteur du média » : hors fond, pour un visuel dont on sait qui l'a posté. */
-    fun offersMediaAuthor(format: ImagineTrayFormat, hasMediaAuthors: Boolean): Boolean = hasMediaAuthors && !format.mediaIsBackdrop
-
-    fun offersAudioStyles(kinds: Collection<ImagineMediaKind>): Boolean = ImagineMediaKind.AUDIO in kinds
 
     /** Le son de la carte : celui dont « Médias » règle la transcription, le minuteur et la durée. */
     fun sound(media: List<ImagineMedia>): ImagineMedia? = media.firstOrNull { it.kind == ImagineMediaKind.AUDIO }
@@ -151,8 +73,8 @@ object ImagineTrayOffer {
     fun offersTimer(media: List<ImagineMedia>): Boolean = sound(media) != null
 
     /** La police de la transcription ne se choisit que pour une transcription montrée. */
-    fun offersTranscriptTypefaces(format: ImagineTrayFormat, media: List<ImagineMedia>): Boolean =
-        offersTranscript(media) && format.showsTranscript
+    fun offersTranscriptTypefaces(showsTranscript: Boolean, media: List<ImagineMedia>): Boolean =
+        offersTranscript(media) && showsTranscript
 
     /**
      * Les durées d'une VIDÉO tirée d'un son — rien pour une image fixe, rien quand une vidéo jointe fixe la durée, rien

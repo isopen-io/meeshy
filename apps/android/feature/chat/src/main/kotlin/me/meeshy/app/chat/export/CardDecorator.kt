@@ -16,9 +16,9 @@ class CardDecorator(private val input: CardInput) {
         val decor = input.decor
         if (decor.isNone) return layout
         val bounds = contentBounds(layout.regions) ?: return layout
-        val centerX = textColumn(layout.regions)?.let { it.x + it.width / 2 } ?: (layout.width / 2)
-        val quote = layout.regions.firstOrNull { it.part == CardPartId.QUOTE }
-        val content = if (decor.alignment == CardDecor.Alignment.CENTER) layout.ops.mapNotNull { centered(it, centerX, quote) } else layout.ops
+        val centering = Centering(layout, standingHeader = input.headerOrientation.isVertical)
+        val centerX = centering.top
+        val content = if (decor.alignment == CardDecor.Alignment.CENTER) layout.ops.mapNotNull { centered(it, centering) } else layout.ops
         val behind = tilted(panelOps(decor.frame, bounds, layout.width) + ornamentOps(decor, bounds, centerX), bounds, layout.width)
         val framed = frameOps(decor.frame, layout.width, layout.viewportHeight ?: layout.height)
         return layout.copy(backdrop = layout.backdrop + framed, ops = behind + content)
@@ -28,11 +28,23 @@ class CardDecorator(private val input: CardInput) {
      * Une ligne qui part du DÉBUT de la colonne se centre ; ce qui est posé à la fin (l'heure, un
      * crédit) garde sa place. Le filet de la citation, qui n'a plus de bord où s'appuyer, se retire.
      */
-    private fun centered(op: CardOp, x: Double, quote: CardRegion?): CardOp? = when {
-        op is CardOp.Text && startsTheLine(op) -> op.copy(x = x, align = CardAlignment.CENTER)
-        op is CardOp.Bar && isQuoteBar(op, quote) -> null
-        op is CardOp.Group -> op.copy(ops = op.ops.mapNotNull { centered(it, x, quote) })
+    private fun centered(op: CardOp, centering: Centering): CardOp? = when {
+        op is CardOp.Text && startsTheLine(op) -> op.copy(x = centering.at(op.y), align = CardAlignment.CENTER)
+        op is CardOp.Bar && isQuoteBar(op, centering.quote) -> null
+        op is CardOp.Group -> op.copy(ops = op.ops.mapNotNull { centered(it, centering) })
         else -> op
+    }
+
+    /** Le milieu où se centre chaque ligne : celui de SA colonne — à côté des médias, la réponse a la sienne, la citation garde la carte. */
+    private class Centering(layout: CardLayout, standingHeader: Boolean) {
+        val quote = layout.regions.firstOrNull { it.part == CardPartId.QUOTE }
+        private val rows = layout.regions.filter { it.part == CardPartId.QUOTE || it.part == CardPartId.LINK || (it.part == CardPartId.HEADER && !standingHeader) }
+        private val column = textColumn(layout.regions)?.centre ?: (layout.width / 2)
+
+        /** Le milieu de ce qui ouvre la carte : l'ornement s'y pose. */
+        val top = quote?.centre ?: column
+
+        fun at(y: Double): Double = rows.firstOrNull { y >= it.y && y <= it.y + it.height }?.centre ?: column
     }
 
     private fun frameOps(frame: CardDecor.Frame, width: Double, height: Double): List<CardOp> {
@@ -106,9 +118,12 @@ class CardDecorator(private val input: CardInput) {
         fun textColumn(regions: List<CardRegion>): CardRegion? =
             regions.firstOrNull { it.part == CardPartId.REPLY } ?: regions.firstOrNull { it.part == CardPartId.QUOTE }
 
-        private fun startsTheLine(text: CardOp.Text): Boolean =
+        private val CardRegion.centre: Double get() = x + width / 2
+
+        private fun startsTheLine(text: CardOp.Text): Boolean = !text.pinned && (
             (text.align == CardAlignment.LEFT && text.direction == CardTextDirection.LTR) ||
                 (text.align == CardAlignment.RIGHT && text.direction == CardTextDirection.RTL)
+            )
 
         private fun isQuoteBar(bar: CardOp.Bar, quote: CardRegion?): Boolean {
             if (quote == null || bar.width != CardMetrics.BAR_WIDTH) return false

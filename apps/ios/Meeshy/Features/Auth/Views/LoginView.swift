@@ -48,6 +48,9 @@ struct LoginView: View {
     @State private var doorError: String?
     /// « Mot de passe oublié ? » ne paraît qu'après un mot de passe refusé.
     @State private var passwordWasRefused = false
+    /// Compte verrouillé ou sans mot de passe (#25978, #25979) : dit depuis
+    /// le catalogue, jamais par la phrase brute de la passerelle.
+    @State private var loginRefusal: LoginRefusal?
     @State private var twoFactorCode = ""
     /// Adresse inconnue à la connexion (#8035) : l'écran du code, avec le mot
     /// de passe tapé tenu en mémoire jusqu'à sa fermeture — jamais persisté.
@@ -493,7 +496,7 @@ struct LoginView: View {
 
     var errorRow: some View {
         Group {
-            if let error = authManager.errorMessage, showError {
+            if showError, let error = loginRefusal.map({ LoginRefusalText.message(for: $0) }) ?? authManager.errorMessage {
                 Text(error)
                     .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
                     .foregroundStyle(MeeshyColors.error)
@@ -645,6 +648,7 @@ struct LoginView: View {
         focusedField = nil
         showError = false
         doorError = nil
+        loginRefusal = nil
         switch LoginDoor.resolve(identifier: username, password: password) {
         case .password:
             attemptLogin()
@@ -666,8 +670,27 @@ struct LoginView: View {
             if outcome == .failed {
                 meeshyWithMotion(.rise, reduceMotion: reduceMotion) { passwordWasRefused = true }
             }
+            presentRefusalIfNeeded(outcome)
             presentCodeEntryIfNeeded(outcome, password: password)
         }
+    }
+
+    /// Le refus qui aide (#25978, #25979) : le texte du catalogue, annoncé à
+    /// VoiceOver. Un compte sans mot de passe ne marque pas le mot de passe
+    /// comme faux : le champ se vide, et le bouton devient « Envoyer un lien de
+    /// connexion par e-mail » dès que l'identifiant est une adresse — un geste.
+    private func presentRefusalIfNeeded(_ outcome: LoginOutcome) {
+        guard case .refused(let refusal) = outcome else { return }
+        HapticFeedback.error()
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
+            loginRefusal = refusal
+            showError = true
+        }
+        UIAccessibility.post(notification: .announcement, argument: LoginRefusalText.message(for: refusal))
+        guard refusal == .passwordNotSet else { return }
+        password = ""
+        accountPassword = ""
+        focusedField = SignupForm.isEmailValid(username) ? nil : .username
     }
 
     /// Le chemin de `MagicLinkView` (`AuthService.requestEmailCode`, lié à
@@ -711,9 +734,11 @@ struct LoginView: View {
     func attemptAccountLogin() {
         focusedField = nil
         showError = false
+        loginRefusal = nil
         guard let account = selectedAccount else { return }
         Task {
             let outcome = await authManager.login(username: account.username, password: accountPassword, keepSignedIn: keepsNewSession)
+            presentRefusalIfNeeded(outcome)
             presentCodeEntryIfNeeded(outcome, password: accountPassword)
         }
     }

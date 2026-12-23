@@ -3,7 +3,6 @@ import { modelName, modelTemplate, type CardModel } from '@/lib/export/message-c
 import { translateExportCard } from '@/lib/i18n-export-card-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 
-import { REST } from './thread-export-controls';
 import { CardThumb, type ThumbSource } from './thread-export-thumb';
 
 /**
@@ -27,11 +26,11 @@ export function ModelRow({
   readonly onCombinations: () => void;
 }) {
   return (
-    <>
+    <div className="flex shrink-0 items-start gap-3 py-1">
       {models.map((model) => {
         const name = modelName(model, language);
         return (
-          <div key={model.id} className="flex shrink-0 flex-col items-center gap-1" style={{ width: 64 }}>
+          <div key={model.id} {...(model.id === selected ? { 'data-current': '' } : {})} className="flex shrink-0 flex-col items-center gap-1" style={{ width: 64 }}>
             <CardThumb
               id={modelTemplate(model)}
               source={sourceOf(model)}
@@ -53,11 +52,11 @@ export function ModelRow({
         onClick={onCombinations}
         aria-label={translateExportCard(language, 'export.card.gallery.title')}
         className="grid shrink-0 place-items-center rounded-field px-3 text-center focus-visible:outline-2 focus-visible:outline-offset-2"
-        style={{ minWidth: 76, minHeight: 72, ...REST }}
+        style={{ minWidth: 76, minHeight: 72, color: 'var(--color-ios-ink)', backgroundColor: 'color-mix(in srgb, var(--color-ios-ink) 7%, transparent)' }}
       >
         <span className="text-title font-bold leading-none">{ALL_TEMPLATE_IDS.length}</span>
         <span className="text-mini font-semibold">{translateExportCard(language, 'export.card.models.combinations')}</span>
       </button>
-    </>
+    </div>
   );
 }

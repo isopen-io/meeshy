@@ -392,6 +392,11 @@ private struct BubbleGestureOwnership: ViewModifier {
         content
             .onPreferenceChange(BubbleInlinePagingPreferenceKey.self) { inlinePaging = $0 }
             .onPreferenceChange(MediaScrubbingPreferenceKey.self) { mediaScrubbing = $0 }
+            // Le bouton lecture ou la puce de vitesse tient la pression (#25948) :
+            // le menu de la rangée, qui part un instant après, s'efface.
+            .adaptiveOnChange(of: mediaScrubbing) { _, scrubbing in
+                if scrubbing { MessagePressClaim.claim(.playback) }
+            }
             .adaptiveOnChange(of: isDragTracked) { _, tracked in
                 if !tracked { MessageSwipeClaim.release() }
             }

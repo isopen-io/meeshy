@@ -148,6 +148,23 @@ final class ReelRailSendWiringGuardTests: XCTestCase {
         XCTAssertTrue(sendView.contains("[ShareAction.shareOut,"),
                       "« Partager » hors de Meeshy est le premier outil de la vue d'envoi (#21306).")
     }
+
+    /// « Envoyer » n'est offert qu'une fois dans le lecteur (#25982) : le rail le
+    /// porte, le ⋯ de la barre haute ne le redit pas.
+    func test_theReelMoreMenu_doesNotRepeatTheRailSend() throws {
+        let file = try source("Meeshy/Features/Main/Views/ReelsPlayerView+ActionRail.swift")
+        let menuStart = try XCTUnwrap(file.range(of: "struct ReelMoreOptionsMenu"))
+        let rail = String(file[..<menuStart.lowerBound])
+        let menu = String(file[menuStart.lowerBound...])
+        XCTAssertTrue(rail.contains("\"reels.action.send\""), "le rail porte « Envoyer »")
+        XCTAssertFalse(menu.contains("\"feed.post.send\""), "le ⋯ du lecteur ne redit pas « Envoyer » du rail")
+        XCTAssertFalse(menu.contains("onShare"), "le ⋯ du lecteur n'a plus de rappel d'envoi")
+
+        let player = try source("Meeshy/Features/Main/Views/ReelsPlayerView.swift")
+        let mount = try XCTUnwrap(player.range(of: "ReelMoreOptionsMenu("))
+        let mountArguments = String(player[mount.upperBound...].prefix(400))
+        XCTAssertFalse(mountArguments.contains("onShare:"), "le lecteur ne passe plus d'envoi au ⋯")
+    }
 }
 
 /// Le bouton de la barre d'actions d'un post dit « Envoyer » et ouvre la

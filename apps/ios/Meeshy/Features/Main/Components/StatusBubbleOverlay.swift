@@ -368,6 +368,7 @@ struct StatusAudioPlayGlyph: View, Equatable {
                 progress: progress, label: nil, diameter: CGFloat(ring.ringDiameter),
                 tint: .solid(tint), showsPercent: false, tone: .theme
             )
+            .rotationEffect(.degrees(AudioWaveformChipLaw.ringRotationDegrees))
             // Glyphe dans un disque de dimension fixe : figé (déborderait s'il scalait, doctrine 86i) ; le bouton porte le libellé
             Image(systemName: isPlaying ? "stop.fill" : "play.fill")
                 .font(.system(size: 8, weight: .bold))

@@ -337,12 +337,11 @@ extension ConversationView {
     /// « + » : ferme la barre, puis promeut vers la feuille de réaction
     /// complète. Message introuvable (sorti de la fenêtre chargée, supprimé) :
     /// aucun repli — JAMAIS `messages.first`, qui réagirait au mauvais message.
+    /// Dans la MÊME passe : la barre est un calque, rien n'a à finir avant (#25984).
     private func expandQuickBarToFullPicker(messageId: String) {
         closeReactionBar()
         guard let msg = viewModel.messageIndex(for: messageId).map({ viewModel.messages[$0] }) else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            overlayState.fullReactionPickerMessage = msg
-        }
+        overlayState.fullReactionPickerMessage = msg
     }
 
     func closeReactionBar() {

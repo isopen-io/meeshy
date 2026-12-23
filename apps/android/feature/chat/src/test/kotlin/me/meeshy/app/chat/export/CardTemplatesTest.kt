@@ -16,9 +16,16 @@ class CardTemplatesTest {
     )
 
     @Test
-    fun `fourteen palettes, eight typefaces and seven links make 784 templates`() {
-        assertThat(CardTemplates.all).hasSize(14 * 8 * 7)
-        assertThat(CardTemplates.all.toSet()).hasSize(784)
+    fun `fourteen palettes, eight typefaces and eleven links make 1232 templates`() {
+        assertThat(CardTemplates.all).hasSize(14 * 8 * 11)
+        assertThat(CardTemplates.all.toSet()).hasSize(1232)
+    }
+
+    @Test
+    fun `the eleven links carry the identifiers of iOS and the web`() {
+        assertThat(CardLinkId.entries.map { it.key }).containsExactly(
+            "orbite", "filet", "guillemets", "fleche", "bulles", "fil", "silence", "points", "losange", "asterisme", "double",
+        ).inOrder()
     }
 
     @Test
@@ -43,7 +50,7 @@ class CardTemplatesTest {
     }
 
     @Test
-    fun `a random template is picked by index from the 784, injected`() {
+    fun `a random template is picked by index from the 1232, injected`() {
         assertThat(CardTemplates.random { 0.0 }).isEqualTo(CardTemplates.all.first())
         assertThat(CardTemplates.random { 0.999999 }).isEqualTo(CardTemplates.all.last())
     }
@@ -64,8 +71,8 @@ class CardTemplatesTest {
     }
 
     @Test
-    fun `the gallery order is a bijection of the 784 templates`() {
-        assertThat(CardSearch.galleryOrder).hasSize(784)
+    fun `the gallery order is a bijection of the 1232 templates`() {
+        assertThat(CardSearch.galleryOrder).hasSize(1232)
         assertThat(CardSearch.galleryOrder.toSet()).isEqualTo(CardTemplates.all.toSet())
     }
 
@@ -80,7 +87,7 @@ class CardTemplatesTest {
 
     @Test
     fun `an empty query returns everything and a word must begin a word of the template`() {
-        assertThat(CardSearch.search("", vocabulary)).hasSize(784)
+        assertThat(CardSearch.search("", vocabulary)).hasSize(1232)
         val found = CardSearch.search("pl sombre", vocabulary)
         assertThat(found).isNotEmpty()
         assertThat(found.all { it.palette.palette.tone == CardTone.DARK }).isTrue()
@@ -98,7 +105,7 @@ class CardTemplatesTest {
     @Test
     fun `the tone filter keeps only that tone`() {
         val light = CardSearch.search("", vocabulary, tone = CardTone.LIGHT)
-        assertThat(light).hasSize(7 * 8 * 7)
+        assertThat(light).hasSize(7 * 8 * 11)
         assertThat(light.all { it.palette.palette.tone == CardTone.LIGHT }).isTrue()
     }
 
@@ -107,6 +114,6 @@ class CardTemplatesTest {
         val loved = CardTemplateId(CardPaletteId.LAVANDE, CardTypefaceId.MARQUEUR, CardLinkId.SILENCE)
         val found = CardSearch.search("", vocabulary, usage = mapOf(loved to 3))
         assertThat(found.first()).isEqualTo(loved)
-        assertThat(found).hasSize(784)
+        assertThat(found).hasSize(1232)
     }
 }

@@ -27,8 +27,8 @@ enum MiniAudioPlayerBarStyle {
 
 /// **L'avancement du mini-lecteur est l'anneau du kit autour de lecture / pause**
 /// (#21526, #21831) : le même contrôle que la bulle (`AudioPlayerPlayControl`),
-/// au plus petit disque du kit, dans le cadre de 44 pt. Son pourcentage s'y lit
-/// comme une valeur : le mini-lecteur n'a pas encore de plein écran à ouvrir.
+/// au plus petit disque du kit, dans le cadre de 44 pt. L'anneau y suffit : ni
+/// pourcentage écrit, ni minuteur (#25948) ; VoiceOver dit toujours la valeur.
 enum MiniAudioPlayerProgressRule {
     /// Le diamètre du disque, dans le cadre de toucher de 44 pt.
     static let ringDiameter: CGFloat = CGFloat(MeeshyGlassButtonSize.s32.diameter)
@@ -43,12 +43,6 @@ enum MiniAudioPlayerProgressRule {
     /// La valeur dite : le pourcentage de la loi commune (arrondi, comme l'anneau).
     static func spokenValue(_ progress: Double, locale: Locale = .current) -> String {
         AudioWaveformChipLaw.spokenPercent(fraction: progress, locale: locale)
-    }
-
-    /// Le décompte « −m:ss » à côté du titre : là où la forme de l'audio le porte (fichier son, talkie), par la loi
-    /// des formes (#21694), jamais redécidée ici.
-    static func showsRemainingClock(audioKind: AudioKind?) -> Bool {
-        AudioKindPresentation.Ornaments.of(AudioKindPresentation.track(for: audioKind)).showsRemainingClock
     }
 }
 
@@ -74,20 +68,13 @@ struct MiniAudioPlayerPlayGlyph: View, Equatable {
             fileSize: 0,
             playbackFraction: progress,
             isLive: true,
-            percent: AudioWaveformChipLaw.percentage(progress),
+            percent: nil,
             onPlay: onPlay,
             onDownload: nil,
             onOpenFullscreen: nil,
-            belowClearance: MiniAudioPlayerProgressRule.percentClearance,
             size: .s32
         )
     }
-}
-
-extension MiniAudioPlayerProgressRule {
-    /// La marge sous le disque dans laquelle le pourcentage se pose : le reste du
-    /// cadre de 44 pt puis le pied du bandeau. La barre ne grandit pas.
-    static let percentClearance: CGFloat = (44 - ringDiameter) / 2 + MeeshySpacing.smPlus
 }
 
 /// Mini-player flottant qui suit le `ConversationAudioCoordinator.shared`.
@@ -296,12 +283,6 @@ struct MiniAudioPlayerBar: View {
                 .overlay(Circle().strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
 
                 MiniAudioTrackLines(lines: context.displayLines, isFileTitle: context.title != nil)
-
-                if MiniAudioPlayerProgressRule.showsRemainingClock(audioKind: context.audioKind) {
-                    AudioRemainingClock(total: coordinator.duration, elapsed: coordinator.currentTime,
-                                        isCompact: true, isDark: true)
-                        .equatable()
-                }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Self.nowPlayingAccessibilityLabel(for: context))

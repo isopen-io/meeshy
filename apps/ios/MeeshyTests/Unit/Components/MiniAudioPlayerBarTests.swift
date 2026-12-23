@@ -364,17 +364,10 @@ final class MiniAudioPlayerBarTests: XCTestCase {
         XCTAssertTrue(code.contains("size: .s32"), "Le plus petit disque du kit, dans le cadre de toucher de 44 pt.")
     }
 
-    func test_showsRemainingClock_forAFileSound_andTheTalkie_notTheVoiceNote() {
-        XCTAssertTrue(MiniAudioPlayerProgressRule.showsRemainingClock(audioKind: .file),
-                      "Le décompte « −m:ss » est obligatoire sur toute lecture de fichier son.")
-        XCTAssertTrue(MiniAudioPlayerProgressRule.showsRemainingClock(audioKind: .talkie))
-        XCTAssertFalse(MiniAudioPlayerProgressRule.showsRemainingClock(audioKind: .voice))
-        XCTAssertFalse(MiniAudioPlayerProgressRule.showsRemainingClock(audioKind: nil))
-    }
-
-    func test_remainingClock_isTheKitClock() throws {
+    func test_bar_showsTheRingAlone_neitherClockNorWrittenPercent() throws {
         let code = try barSource()
-        XCTAssertTrue(code.contains("AudioRemainingClock("), "Le décompte du mini-lecteur est celui de la bulle.")
+        XCTAssertFalse(code.contains("AudioRemainingClock("), "Hors conversation, l'anneau suffit : aucun minuteur (#25948).")
+        XCTAssertTrue(code.contains("percent: nil,"), "Aucun pourcentage écrit ; VoiceOver dit la valeur.")
     }
 
     func test_quantized_outOfBounds_isClamped() {

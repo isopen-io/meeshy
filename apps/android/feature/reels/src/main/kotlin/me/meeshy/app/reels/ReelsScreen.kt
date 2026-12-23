@@ -9,6 +9,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
+import me.meeshy.ui.component.export.LocalImagerPresence
 import me.meeshy.ui.component.chrome.DisableEdgeBackWhile
 import me.meeshy.sdk.model.chrome.FloatingButtonGeometry
 import me.meeshy.sdk.model.chrome.RevealGeometry
@@ -173,7 +174,7 @@ fun ReelsScreen(
         }
     }
     // La fiche ouverte fige le lecteur (même verrou qu'un appel) : il reprend à sa fermeture.
-    val profileSheetOpen = LocalProfileSheetPresented.current.value
+    val profileSheetOpen = LocalProfileSheetPresented.current.value || LocalImagerPresence.current.isOpen
 
     ReelsRevealContainer(
         feedButtonStorage = feedButtonStorage,

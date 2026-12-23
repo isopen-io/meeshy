@@ -205,7 +205,7 @@ private fun LoginBody(
         state.showPicker -> SavedAccountsPicker(
             accounts = state.savedAccounts,
             keptAccountIds = state.keptAccountIds,
-            errorText = state.errorRes?.let { stringResource(it) } ?: state.errorMessage,
+            errorText = state.errorText(),
             onAccountTap = viewModel::selectAccount,
             onAccountRemove = viewModel::removeAccount,
             onOtherAccount = viewModel::useAnotherAccount,

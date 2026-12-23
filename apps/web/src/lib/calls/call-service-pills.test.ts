@@ -83,7 +83,7 @@ describe('les signaux du web', () => {
   });
 
   const quality = (survival: 'sending' | 'frozen') => ({ level: 'poor' as const, packetLoss: 0, rtt: 0, jitter: 0, audioKbps: 0, videoKbps: 0, survival });
-  const call = (overrides: Partial<ActiveCall> = {}): Pick<ActiveCall, 'phase' | 'connectedAt' | 'media' | 'cameraOn' | 'quality'> => ({
+  const call = (overrides: Partial<ActiveCall> = {}): Pick<ActiveCall, 'phase' | 'connectedAt' | 'media' | 'cameraOn' | 'quality' | 'onHold'> => ({
     phase: { kind: 'connected' },
     connectedAt: 1,
     media: 'video',
@@ -109,7 +109,13 @@ describe('les signaux du web', () => {
     expect(callServicePills(servicePillSignalsOf(call(), true)).videoNotice).toBe('none');
   });
 
-  test('le web n’a aucun état d’attente : « En attente » ne s’allume jamais', () => {
-    expect(servicePillSignalsOf(call({ phase: { kind: 'reconnecting' } }), true).isOnHold).toBe(false);
+  test('le micro repris par le système (`onHold`) allume « En attente », quel que soit l’écran', () => {
+    expect(servicePillSignalsOf(call({ phase: { kind: 'reconnecting' }, onHold: true }), true).isOnHold).toBe(true);
+    expect(callServicePills(servicePillSignalsOf(call({ onHold: true, cameraOn: false }), false)).isHoldShown).toBe(true);
+  });
+
+  test('sans attente (absent ou faux), « En attente » reste éteinte', () => {
+    expect(servicePillSignalsOf(call(), false).isOnHold).toBe(false);
+    expect(servicePillSignalsOf(call({ onHold: false }), false).isOnHold).toBe(false);
   });
 });

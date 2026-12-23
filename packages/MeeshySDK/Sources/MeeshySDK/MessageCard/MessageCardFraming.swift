@@ -120,6 +120,8 @@ public struct MessageCardFramedMedia: Equatable, Sendable {
     public let frame: MessageCardFrame
     /// L'arrondi des coins du cadre, en pixels de la carte.
     public let radius: Double
+    /// Les coins que l'arrondi touche (#25964).
+    public let corners: MessageCardCorners
     /// Le média couvre la carte entière, sous le texte : un fond.
     public let isBackdrop: Bool
     /// L'inclinaison de la carte (#18810), en radians, autour du pivot
@@ -129,11 +131,12 @@ public struct MessageCardFramedMedia: Equatable, Sendable {
     public let pivotY: Double
 
     public init(mediaID: String, kind: MessageCardMediaKind, frame: MessageCardFrame, radius: Double, isBackdrop: Bool,
-                rotation: Double = 0, pivotX: Double = 0, pivotY: Double = 0) {
+                rotation: Double = 0, pivotX: Double = 0, pivotY: Double = 0, corners: MessageCardCorners = .all) {
         self.mediaID = mediaID
         self.kind = kind
         self.frame = frame
         self.radius = radius
+        self.corners = corners
         self.isBackdrop = isBackdrop
         self.rotation = rotation
         self.pivotX = pivotX
@@ -164,13 +167,14 @@ public extension MessageCardLayout {
     }
 
     private static func framed(_ media: MessageCardMediaOp, isBackdrop: Bool, tilt: MessageCardGroupOp?) -> MessageCardFramedMedia? {
-        guard media.fit == .cover, media.kind.isVisual, media.width > 0, media.height > 0 else { return nil }
+        guard media.fit == .cover, media.framable, media.kind.isVisual, media.width > 0, media.height > 0 else { return nil }
         return MessageCardFramedMedia(
             mediaID: media.mediaID, kind: media.kind,
             frame: MessageCardFrame(x: media.x, y: media.y, width: media.width, height: media.height),
             radius: media.radius,
             isBackdrop: isBackdrop,
-            rotation: tilt?.rotation ?? 0, pivotX: tilt?.cx ?? 0, pivotY: tilt?.cy ?? 0
+            rotation: tilt?.rotation ?? 0, pivotX: tilt?.cx ?? 0, pivotY: tilt?.cy ?? 0,
+            corners: media.corners
         )
     }
 }

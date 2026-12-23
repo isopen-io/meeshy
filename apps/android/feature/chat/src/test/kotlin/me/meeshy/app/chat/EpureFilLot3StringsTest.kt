@@ -67,7 +67,7 @@ class EpureFilLot3StringsTest {
 
     @Test
     fun `the export font note sits behind an info icon named by its question, in the seven languages`() {
-        val tray = File(sources, "export/CardExportTray.kt").readText()
+        val tray = File(sources, "export/ImagerOptions.kt").readText()
         assertThat(tray).contains("MeeshyInfoNote")
         assertThat(tray).contains("R.string.export_card_typeface_pairs_question")
         assertThat(tray).doesNotContain("maxLines = 2")

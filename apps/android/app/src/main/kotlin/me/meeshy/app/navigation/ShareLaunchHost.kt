@@ -49,7 +49,9 @@ import me.meeshy.app.stories.ConversationStickerSheet
 import me.meeshy.ui.component.composer.UniversalComposer
 import me.meeshy.ui.component.export.ExportAnnouncer
 import me.meeshy.ui.component.export.ExportAnnouncerHost
+import me.meeshy.ui.component.export.ImagerPresence
 import me.meeshy.ui.component.export.LocalExportAnnouncer
+import me.meeshy.ui.component.export.LocalImagerPresence
 import me.meeshy.ui.share.LocalShareLauncher
 import me.meeshy.ui.share.ShareLauncher
 
@@ -112,6 +114,7 @@ fun ShareLaunchHost(
     // Toucher une story republiée l'ouvre en plein écran, comme iOS : le lecteur de stories de son auteur, pas la fiche du post.
     // La fin d'un export (compositeur, « Imager ») s'annonce ici, une fois pour l'application : elle survit à l'écran qui l'a dite (#14557).
     val exportAnnouncer = remember { ExportAnnouncer() }
+    val imagerPresence = remember { ImagerPresence() }
     val openStory: (String, String) -> Unit = remember(navController) { { authorId, storyId -> navController.navigateSingleTop(Routes.story(authorId, storyId)) } }
     CompositionLocalProvider(
         LocalShareLauncher provides launcher,
@@ -127,6 +130,7 @@ fun ShareLaunchHost(
         LocalUniversalComposer provides universalComposer,
         LocalComposerStickerSheet provides composerStickerSheet,
         LocalExportAnnouncer provides exportAnnouncer,
+        LocalImagerPresence provides imagerPresence,
     ) {
         content()
         imaging?.let { request ->

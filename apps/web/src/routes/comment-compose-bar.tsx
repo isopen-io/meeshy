@@ -3,15 +3,15 @@ import type { PostCommentCardMode } from '@meeshy/shared/utils/comment-card-comp
 import { translateExportCard, type PlainExportCardKey } from '@/lib/i18n-export-card-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 
-import { Pill } from './thread-export-controls';
+import { chipsItem, OptionStrip, OptionTiles } from './thread-export-strip';
 
 /**
- * **LES PUCES DE COMPOSITION D'UN COMMENTAIRE DE POST** (#9687, miroir de
- * `MessageCardCompositionBar` iOS, #9686) — au-dessus de l'aperçu : les modes,
- * « Post en tête » pour une réponse (au premier niveau, les deux modes SONT la
- * bascule), et les cases du fil sous « Choisir les réponses ». Un toucher
- * change la carte, l'aperçu se repeint aussitôt. Les rangées défilent dans le
- * sens de lecture (RTL compris) : `overflow-x-auto`, jamais de positions fixes.
+ * **LA COMPOSITION D'UN COMMENTAIRE DE POST** (#9687, miroir de
+ * `MessageCardCompositionBar` iOS, #9686) — la facette « Composition » de
+ * l'atelier (#25965) : les modes, « Post en tête » pour une réponse (au premier
+ * niveau, les deux modes SONT la bascule), le média de tête, et les cases du
+ * fil sous « Choisir les réponses ». Une seule ligne qui défile ; un toucher
+ * change la carte, l'aperçu se repeint aussitôt.
  */
 
 const MODE_LABEL: Readonly<Record<PostCommentCardMode, PlainExportCardKey>> = {
@@ -35,17 +35,7 @@ const HEAD_LABEL = {
 
 const HEAD_GLYPH: Readonly<Record<ComposeHeadChoice['kind'], string>> = { image: '🖼', video: '▶', audio: '〰' };
 
-export function CommentComposeBar({
-  language,
-  modes,
-  mode,
-  onMode,
-  postToggle,
-  replies,
-  onReply,
-  heads = null,
-  withheld = false,
-}: {
+export type CommentComposition = {
   readonly language: InterfaceLanguage;
   readonly modes: readonly PostCommentCardMode[];
   readonly mode: PostCommentCardMode;
@@ -57,65 +47,106 @@ export function CommentComposeBar({
   readonly onReply: (id: string) => void;
   /** Le média de tête à choisir (#11783) — `null` : un seul média, ou le post n'est pas en tête. */
   readonly heads?: { readonly choices: readonly ComposeHeadChoice[]; readonly selected: number; readonly onPick: (index: number) => void } | null;
-  /** Le support existe mais son audience (non publique) le retient : la feuille le DIT. */
+  /** Le support existe mais son audience (non publique) le retient : l'atelier le DIT. */
   readonly withheld?: boolean;
-}) {
-  if (modes.length < 2 && postToggle === null && heads === null && !withheld) return null;
+};
+
+/** Rien à composer (un seul mode, aucune tête, rien de retenu) : la facette ne s'offre pas. */
+export const offersComposition = ({ modes, postToggle, heads = null, withheld = false }: Pick<CommentComposition, 'modes' | 'postToggle' | 'heads' | 'withheld'>): boolean =>
+  modes.length > 1 || postToggle !== null || heads !== null || withheld;
+
+function HeadFace({ choice }: { readonly choice: ComposeHeadChoice }) {
   return (
-    <div data-export-compose="" className="flex flex-col gap-2">
-      {modes.length < 2 && postToggle === null ? null : (
-      <div role="group" aria-label={translateExportCard(language, 'export.card.compose')} className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-0.5">
-        {modes.length < 2
-          ? null
-          : modes.map((item) => (
-              <Pill key={item} pressed={item === mode} onClick={() => onMode(item)} data={{ 'data-export-compose-mode': item }}>
-                {translateExportCard(language, MODE_LABEL[item])}
-              </Pill>
-            ))}
-        {postToggle === null ? null : (
-          <Pill pressed={postToggle.pressed} onClick={postToggle.onToggle} data={{ 'data-export-compose-post': '' }}>
-            {translateExportCard(language, 'export.card.compose.post')}
-          </Pill>
-        )}
-      </div>
+    <span className="relative grid size-14 place-items-center overflow-hidden rounded-field" style={{ backgroundColor: 'color-mix(in srgb, var(--color-ios-ink) 7%, transparent)' }}>
+      {choice.thumbnail === null ? (
+        <span className="text-title">{HEAD_GLYPH[choice.kind]}</span>
+      ) : (
+        <img src={choice.thumbnail} alt="" className="size-full object-cover" loading="lazy" decoding="async" />
       )}
-      {heads === null ? null : (
-        <div role="radiogroup" aria-label={translateExportCard(language, 'export.card.compose.head')} className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-0.5">
-          {heads.choices.map((choice, index) => (
-            <button
-              key={index}
-              type="button"
-              role="radio"
-              aria-checked={index === heads.selected}
-              aria-label={translateExportCard(language, HEAD_LABEL[choice.kind], { position: String(index + 1) })}
-              data-export-compose-head={String(index)}
-              onClick={() => heads.onPick(index)}
-              className={`relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-[color-mix(in_srgb,currentColor_7%,transparent)] focus-visible:outline-2 focus-visible:outline-offset-2 ${index === heads.selected ? 'ring-[3px] ring-current' : 'opacity-70'}`}
-            >
-              {choice.thumbnail === null ? (
-                <span aria-hidden="true" className="text-title">{HEAD_GLYPH[choice.kind]}</span>
-              ) : (
-                <img src={choice.thumbnail} alt="" className="size-full object-cover" loading="lazy" decoding="async" />
-              )}
-              {choice.kind === 'video' && choice.thumbnail !== null ? <span aria-hidden="true" className="absolute text-caption text-on-media drop-shadow">▶</span> : null}
-            </button>
-          ))}
-        </div>
-      )}
-      {withheld ? (
-        <p data-export-compose-withheld="" className="text-caption opacity-70">
-          {translateExportCard(language, 'export.card.compose.withheld')}
-        </p>
-      ) : null}
-      {replies === null ? null : (
-        <div role="group" aria-label={translateExportCard(language, 'export.card.compose.replies')} className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-0.5">
-          {replies.choices.map((choice) => (
-            <Pill key={choice.id} pressed={replies.chosen.has(choice.id)} onClick={() => onReply(choice.id)} data={{ 'data-export-compose-reply': choice.id }}>
-              {choice.label}
-            </Pill>
-          ))}
-        </div>
-      )}
+      {choice.kind === 'video' && choice.thumbnail !== null ? <span className="absolute text-caption text-on-media drop-shadow">▶</span> : null}
+    </span>
+  );
+}
+
+export function CommentComposeBar({ language, modes, mode, onMode, postToggle, replies, onReply, heads = null, withheld = false }: CommentComposition) {
+  if (!offersComposition({ modes, postToggle, heads, withheld })) return null;
+  const items = [
+    ...(modes.length < 2
+      ? []
+      : [
+          chipsItem({
+            id: 'compose-modes',
+            label: translateExportCard(language, 'export.card.facet.compose'),
+            mode: 'single',
+            chips: modes.map((item) => ({ id: item, title: translateExportCard(language, MODE_LABEL[item]), probe: { 'data-export-compose-mode': item } })),
+            selection: [mode],
+            onTap: (tapped) => {
+              const next = modes.find((candidate) => candidate === tapped);
+              if (next !== undefined) onMode(next);
+            },
+          }),
+        ]),
+    ...(postToggle === null
+      ? []
+      : [
+          chipsItem({
+            id: 'compose-post',
+            label: translateExportCard(language, 'export.card.compose.post'),
+            mode: 'multiple',
+            chips: [{ id: 'post', title: translateExportCard(language, 'export.card.compose.post'), probe: { 'data-export-compose-post': '' } }],
+            selection: postToggle.pressed ? ['post'] : [],
+            onTap: postToggle.onToggle,
+          }),
+        ]),
+    ...(replies === null
+      ? []
+      : [
+          chipsItem({
+            id: 'compose-replies',
+            label: translateExportCard(language, 'export.card.compose.replies'),
+            mode: 'multiple',
+            chips: replies.choices.map((choice) => ({ id: choice.id, title: choice.label, probe: { 'data-export-compose-reply': choice.id } })),
+            selection: [...replies.chosen],
+            onTap: onReply,
+          }),
+        ]),
+    ...(heads === null
+      ? []
+      : [
+          {
+            id: 'compose-heads',
+            node: (
+              <OptionTiles
+                label={translateExportCard(language, 'export.card.compose.head')}
+                exclusive
+                tiles={heads.choices.map((choice, index) => ({
+                  id: String(index),
+                  label: translateExportCard(language, HEAD_LABEL[choice.kind], { position: String(index + 1) }),
+                  pressed: index === heads.selected,
+                  data: { 'data-export-compose-head': String(index) },
+                  face: <HeadFace choice={choice} />,
+                }))}
+                onTap={(id) => heads.onPick(Number(id))}
+              />
+            ),
+          },
+        ]),
+    ...(withheld
+      ? [
+          {
+            id: 'compose-withheld',
+            node: (
+              <p data-export-compose-withheld="" className="max-w-72 shrink-0 text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
+                {translateExportCard(language, 'export.card.compose.withheld')}
+              </p>
+            ),
+          },
+        ]
+      : []),
+  ];
+  return (
+    <div data-export-compose="" className="w-full">
+      <OptionStrip name="compose" items={items} />
     </div>
   );
 }

@@ -59,6 +59,7 @@ const itCallQuality = {
   'callJournal.event.relay': 'Inoltrato dal server',
   'callJournal.event.direct': 'Connessione diretta',
   'call.video.suspended': 'Rete debole: il tuo video è in pausa, l’audio continua',
+  'call.hold': 'In attesa',
   'call.alert.weakNetwork': 'La connessione di {name} è instabile',
   'call.alert.peerReconnecting': '{name} si sta riconnettendo…',
   'call.alert.screenshot': '{name} ha fatto uno screenshot',
