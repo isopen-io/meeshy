@@ -6721,3 +6721,11 @@ Un appel GSM déjà en cours livre une piste micro muette dès son acquisition :
 
 **Écart avec Android, assumé.** `CallHoldController` applique l'attente à tout appel vivant, sonnerie et « Connexion… » comprises (`active = next.isActive`). Le web ne la pose qu'à la connexion : aucun média ne part avant elle, et la pastille n'a rien à dire d'un appel qui n'est pas établi. Dans l'autre sens, Android ne pose rien quand sa demande de focus audio est refusée au décroché et que Telecom ne dit rien (`CallAudioSession.route` ignore le résultat de `focus.request()`) : ce miroir n'est pas modifié par ce lot.
 
+
+## D-279 — La vignette ne dit que le micro coupé de l'autre, et tient sa place jusqu'à ce que l'écran d'appel se pose sur elle (2026-12-23, #24334 ; jumelle de #24308 et #24322 iOS)
+
+**Ce que la vignette montre.** La directive du 2026-12-16 (#24128) faisait compter à l'appel réduit « un état anormal » : reconnexion, hors ligne, réseau faible, micro coupé (celui de l'autre, puis le mien). Sur le web, mon micro y restait « par la même directive ». **#24308 la remplace** : la vignette ne montre plus que le micro coupé de l'interlocuteur et l'icône de mon partage d'écran. Le lien se lit en plein écran (rangée des icônes d'état) et sur la pastille ; mon micro, sur son bouton. `reducedFrameOf` ne lit ni la phase, ni la qualité, ni `navigator.onLine`.
+
+**La réouverture.** L'écran grandit depuis le centre mesuré de la bulle en partant transparent au dixième : démontée à l'instant, la bulle laissait voir la liste nue pendant les 220 ms de l'arrivée. `lib/calls/call-bubble-handoff.ts` retient l'appel dont la bulle reste montée, sous l'écran, inerte, cachée au lecteur d'écran et SORTIE de la couche supérieure (un popover resterait au-dessus de l'écran). L'arrivée de l'écran la rend (`useViewMotion`) ; la replier de nouveau, raccrocher ou changer d'appel aussi. Sans mouvement possible (moteur absent), elle part à l'instant où l'écran est là.
+
+**Écartée.** Une durée fixe (220 ms) : elle mesurerait le mouvement, pas l'arrivée de l'écran, dont le chunk peut suspendre.
