@@ -57,6 +57,28 @@ class LaunchIntentProof @Inject constructor(@ApplicationContext private val cont
         return MessageDigest.isEqual(presented.toByteArray(Charsets.US_ASCII), expected.toByteArray(Charsets.US_ASCII))
     }
 
+    /** « Rappeler » sous un appel manqué (#12273) : conversation, nom, média, compte, bannière et notification, sous leur domaine. */
+    fun stampMissedCallBack(intent: Intent): Intent =
+        intent.putExtra(EXTRA_MISSED_CALL_BACK_PROOF, sign(missedCallBackCanonical(intent)))
+
+    fun admitsMissedCallBack(intent: Intent): Boolean {
+        val presented = runCatching { intent.getStringExtra(EXTRA_MISSED_CALL_BACK_PROOF) }.getOrNull() ?: return false
+        val expected = runCatching { sign(missedCallBackCanonical(intent)) }.getOrNull() ?: return false
+        return MessageDigest.isEqual(presented.toByteArray(Charsets.US_ASCII), expected.toByteArray(Charsets.US_ASCII))
+    }
+
+    private fun missedCallBackCanonical(intent: Intent): String = listOf(
+        MISSED_CALL_BACK_DOMAIN,
+        intent.action.field(),
+        intent.getStringExtra(MissedCallBackIntent.EXTRA_CONVERSATION_ID).field(),
+        intent.getStringExtra(MissedCallBackIntent.EXTRA_NAME).field(),
+        intent.getBooleanExtra(MissedCallBackIntent.EXTRA_VIDEO, false).toString(),
+        intent.getBooleanExtra(MissedCallBackIntent.EXTRA_GROUP, false).toString(),
+        intent.getStringExtra(MissedCallBackIntent.EXTRA_ACCOUNT_ID).field(),
+        intent.getIntExtra(MissedCallBackIntent.EXTRA_BANNER_ID, 0).toString(),
+        intent.getStringExtra(MissedCallBackIntent.EXTRA_NOTIFICATION_ID).field(),
+    ).joinToString(separator = FIELD_SEPARATOR)
+
     private fun relationCheckCallBackCanonical(intent: Intent): String = listOf(
         RELATION_CHECK_CALL_BACK_DOMAIN,
         intent.action.field(),
@@ -132,6 +154,8 @@ class LaunchIntentProof @Inject constructor(@ApplicationContext private val cont
     companion object {
         const val EXTRA_PROOF = "me.meeshy.app.extra.LAUNCH_PROOF"
         const val EXTRA_RELATION_CHECK_CALL_BACK_PROOF = "me.meeshy.app.extra.RELATION_CHECK_CALL_BACK_PROOF"
+        const val EXTRA_MISSED_CALL_BACK_PROOF = "me.meeshy.app.extra.MISSED_CALL_BACK_PROOF"
+        private const val MISSED_CALL_BACK_DOMAIN = "missed-call-back"
         private const val ALGORITHM = "HmacSHA256"
         private const val PREFERENCES = "meeshy.launch_proof"
         private const val KEY_SECRET = "secret"

@@ -1,13 +1,22 @@
 package me.meeshy.sdk.model.push
 
+import me.meeshy.sdk.model.call.group.GroupCallEvidence
 import java.time.Instant
+
+/** Ce que « Rappeler » compose : la conversation de l'appel manqué, son média, le nom à afficher, et si elle réunit un groupe. */
+public data class PushCallBack(val conversationId: String, val isVideo: Boolean, val name: String?, val isGroup: Boolean)
 
 /**
  * Les actions d'une bannière : « Répondre » (saisie en ligne) et « Marquer comme lu » sur un message,
- * « Commenter » (saisie en ligne) sur une notification sociale commentable.
+ * « Commenter » (saisie en ligne) sur une notification sociale commentable, « Rappeler » sur un appel manqué.
  */
-public data class PushActionOffer(val reply: Boolean, val markRead: Boolean, val comment: Boolean = false) {
-    val any: Boolean get() = reply || markRead || comment
+public data class PushActionOffer(
+    val reply: Boolean,
+    val markRead: Boolean,
+    val comment: Boolean = false,
+    val callBack: PushCallBack? = null,
+) {
+    val any: Boolean get() = reply || markRead || comment || callBack != null
 
     public companion object {
         public val NONE: PushActionOffer = PushActionOffer(reply = false, markRead = false)
@@ -53,6 +62,9 @@ public object PushNotificationActions {
     /** JUMEAU de `threadReplyTypes` (`NotificationActionHandler.threadedParentCommentId`) : `friend_new_post` commente à la racine. */
     private val THREAD_TYPES = COMMENTABLE_TYPES - "friend_new_post"
 
+    /** JUMEAU de `CallBackRequest.callBackNotificationTypes` (iOS) et de `CALL_BACK_TYPES` (`sw-push.js`). */
+    private val CALL_BACK_TYPES = setOf("missed_call", "call_missed", "call_declined")
+
     public fun isCommentable(payload: PushPayload): Boolean =
         payload.type?.lowercase() in COMMENTABLE_TYPES && payload.postId?.let(KEY::matches) == true
 
@@ -65,10 +77,31 @@ public object PushNotificationActions {
      * `LockedConversationNotificationCategory`) — « Répondre » écrirait dans le coffre et « Marquer comme lu » le lirait,
      * depuis l'écran verrouillé, sans le code. Toucher la bannière ouvre la conversation, que la porte du routeur garde.
      */
-    public fun offer(payload: PushPayload, conversationLocked: Boolean = false): PushActionOffer = when {
-        isMessage(payload) && payload.mediaMayTravel && !conversationLocked -> PushActionOffer(reply = true, markRead = true)
-        isCommentable(payload) -> PushActionOffer(reply = false, markRead = false, comment = true)
-        else -> PushActionOffer.NONE
+    public fun offer(payload: PushPayload, conversationLocked: Boolean = false): PushActionOffer {
+        val callBack = callBackOf(payload).takeUnless { conversationLocked }
+        return when {
+            callBack != null -> PushActionOffer(reply = false, markRead = false, callBack = callBack)
+            isMessage(payload) && payload.mediaMayTravel && !conversationLocked -> PushActionOffer(reply = true, markRead = true)
+            isCommentable(payload) -> PushActionOffer(reply = false, markRead = false, comment = true)
+            else -> PushActionOffer.NONE
+        }
+    }
+
+    /**
+     * Le rappel d'un appel manqué, comme iOS `CallBackRequest` : il part vers la conversation que la notification nomme,
+     * dans le média de l'appel (`isVideo` absent : audio). iOS le propose aussi pour un groupe ; l'appel s'y nomme alors
+     * par la conversation, et non par celui qui avait sonné. Sans conversation lisible, rien à composer.
+     */
+    private fun callBackOf(payload: PushPayload): PushCallBack? {
+        if (payload.type?.lowercase() !in CALL_BACK_TYPES) return null
+        val conversationId = payload.conversationId?.takeIf(KEY::matches) ?: return null
+        val isGroup = GroupCallEvidence.fromConversationType(payload.conversationType)
+        return PushCallBack(
+            conversationId = conversationId,
+            isVideo = payload.isVideo == true,
+            name = if (isGroup) payload.conversationTitle else payload.senderDisplayName ?: payload.senderUsername,
+            isGroup = isGroup,
+        )
     }
 
     /** Le nom de celui qui écrit : nom d'affichage, puis pseudo, puis le titre servi. */
