@@ -67,15 +67,17 @@ class CallTopBannerStackWiringTest {
     }
 
     @Test
-    fun `R2_1 - la carte d'accord prend la place enregistrement de la pile, sous l'en-tete, plus au milieu de l'ecran`() {
+    fun `#24230 - plus de carte d'accord en haut, la question va dans la plaque par le pont qui suit le controleur`() {
         val capability = code("CallRecordingCapability.kt")
-        val consent = block(capability, "class CallRecordingConsentOverlay", "class CallRecordingStatusOverlay")
+        assertThat(capability).doesNotContain("ConsentOverlay")
+        assertThat(capability).doesNotContain("Notice")
 
-        assertThat(consent).contains("override val slot: CallOverlaySlot = CallOverlaySlot.TopBanner")
-        assertThat(consent).contains("CallTopBannerStack.priority(CallTopBanner.Recording)")
-        assertThat(consent).doesNotContain("CallOverlaySlot.Center")
-        assertThat(consent).doesNotContain("context.state.peerName")
-        assertThat(consent).contains("requesterName(context.state.participantNames)")
+        val bridge = code("CallRecordingPlaqueBridge.kt")
+        assertThat(bridge).contains("CallRecordingPlaques.consent(")
+        assertThat(bridge).contains("CallRecordingPlaques.waiting(")
+        assertThat(bridge).contains("recording.dismissNotice()")
+        assertThat(bridge).contains("@IntoSet")
+        assertThat(File(calls(), "CallRecordingConsentCard.kt").exists()).isFalse()
     }
 
     @Test
@@ -88,12 +90,8 @@ class CallTopBannerStackWiringTest {
     }
 
     @Test
-    fun `R2_10 et R3_6 - la carte et la capsule arrivent par le haut, la capsule se range avec l'en-tete`() {
-        val capability = code("CallRecordingCapability.kt")
-        val consent = block(capability, "class CallRecordingConsentOverlay", "class CallRecordingStatusOverlay")
-        assertThat(consent).contains("CallBannerPresence(")
-
-        val status = block(capability, "class CallRecordingStatusOverlay", "@Module")
+    fun `R2_10 et R3_6 - la capsule arrive par le haut et se range avec l'en-tete`() {
+        val status = block(code("CallRecordingCapability.kt"), "class CallRecordingStatusOverlay", "@Module")
         assertThat(status).contains("CallBannerPresence(")
         assertThat(status).contains("stowsToward = CallVerticalEdge.Top")
         assertThat(status).contains("edgeMargin = CallTopBannerStack.HEADER_ROW_CLEARANCE_DP.dp")
@@ -114,26 +112,12 @@ class CallTopBannerStackWiringTest {
     }
 
     @Test
-    fun `R3_12 et R2_11 - la carte, la capsule et l'avis passent par le verre de l'ecran d'appel, sous son voile`() {
-        for (name in listOf("CallRecordingControls.kt", "CallRecordingConsentCard.kt")) {
-            val source = code(name)
-            assertThat(source).doesNotContain("MeeshyGlassSurface(")
-            assertThat(source).contains("CallGlassPlate(")
-            assertThat(source).contains("CallToneScrim()")
-            assertThat(source).doesNotContain("Color.Black.copy(alpha = 0.25f)")
-        }
-        assertThat(Regex("""CallGlassPlate\(""").findAll(code("CallRecordingControls.kt")).count()).isEqualTo(2)
-    }
-
-    @Test
-    fun `R2_2 - la carte est la question, puis Refuser en verre et Accepter en blanc plein, a parts egales`() {
-        val card = code("CallRecordingConsentCard.kt")
-
-        assertThat(card).doesNotContain("askDetail")
-        assertThat(card).doesNotContain("accent")
-        assertThat(card).contains("CallGlassButtonSurface(")
-        assertThat(card).contains(".background(Color.White, CircleShape)")
-        assertThat(card).contains("Modifier.weight(1f)")
+    fun `R3_12 et R2_11 - la capsule passe par le verre de l'ecran d'appel, sous son voile`() {
+        val source = code("CallRecordingControls.kt")
+        assertThat(source).doesNotContain("MeeshyGlassSurface(")
+        assertThat(source).contains("CallToneScrim()")
+        assertThat(source).doesNotContain("Color.Black.copy(alpha = 0.25f)")
+        assertThat(Regex("""CallGlassPlate\(""").findAll(source).count()).isEqualTo(1)
     }
 
     @Test
@@ -150,15 +134,10 @@ class CallTopBannerStackWiringTest {
     }
 
     @Test
-    fun `R3_3 - Annuler devient Arreter en fondu croise, et la capsule prend sa nouvelle largeur sans saut`() {
+    fun `R3_3 - le mot du bouton change en fondu croise et le bouton prend sa largeur sans saut`() {
         val stop = block(code("CallPillControls.kt"), "internal fun CallShareStopButton(", "\n}")
         assertThat(stop).contains("AnimatedContent(")
         assertThat(stop).contains("callWordSwap(")
-
-        val pill = block(code("CallRecordingControls.kt"), "internal fun CallRecordingStatusPill(", "\n}")
-        assertThat(pill).contains("AnimatedContent(")
-        assertThat(pill).contains("callWordSwap(")
-        assertThat(pill).doesNotContain("Crossfade(")
 
         val swap = block(code("CallPillControls.kt"), "internal fun callWordSwap(", "\n}")
         assertThat(swap).contains("SizeTransform(")

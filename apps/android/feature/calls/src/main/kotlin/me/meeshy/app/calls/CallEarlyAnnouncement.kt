@@ -8,6 +8,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import me.meeshy.sdk.model.call.CallPlaque
+import me.meeshy.sdk.model.call.CallPlaqueQueue
 import me.meeshy.ui.theme.MeeshySpacing
 
 /**
@@ -24,9 +26,11 @@ import me.meeshy.ui.theme.MeeshySpacing
 internal fun CallEarlyAnnouncement(
     toasts: CallToastBus,
     modifier: Modifier = Modifier,
+    /** #24230 : au-dessus d'un mode (Effets, Montage), sans pilule, seules les questions se montrent. */
+    onlyQuestions: Boolean = false,
 ) {
     val plaques by toasts.plaques.collectAsStateWithLifecycle()
-    val plaque = plaques.current ?: return
+    val plaque = earlyAnnouncementPlaque(plaques, onlyQuestions) ?: return
     CallControlsGlass(
         modifier = modifier
             .padding(top = EARLY_ANNOUNCEMENT_TOP, start = MeeshySpacing.lg, end = MeeshySpacing.lg)
@@ -41,6 +45,17 @@ internal fun CallEarlyAnnouncement(
         )
     }
 }
+
+/**
+ * #24230 — ce que l'hôte montre : la plaque de tête, ou au-dessus d'un mode la première QUESTION de la file, même derrière
+ * une annonce (celle-ci, jamais dessinée sous un mode, ne partirait jamais).
+ */
+internal fun earlyAnnouncementPlaque(plaques: CallPlaqueQueue, onlyQuestions: Boolean): CallPlaque? =
+    if (onlyQuestions) plaques.question else plaques.current
+
+/** #24230 — une question qui attend, montrée ou derrière une annonce, garde la pilule à l'écran ; ni en PiP, ni sous un mode. */
+internal fun questionHoldsThePill(plaques: CallPlaqueQueue, inPip: Boolean, freesTheScreen: Boolean): Boolean =
+    plaques.question != null && !inPip && !freesTheScreen
 
 /** Les phases SANS pilule où l'annonce se montre ici : la sonnerie sortante et la connexion — ni l'entrante, ni la fin, ni la connectée. */
 internal fun showsEarlyAnnouncement(status: CallStatus, showsConnectedLayout: Boolean, isEnded: Boolean): Boolean =

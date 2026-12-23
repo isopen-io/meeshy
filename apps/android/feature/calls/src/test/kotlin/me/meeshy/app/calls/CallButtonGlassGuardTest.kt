@@ -13,14 +13,12 @@ class CallButtonGlassGuardTest {
 
     private val commentLine = Regex("""^\s*(//|\*|/\*)""")
 
-    /** Non merci (cadre proposé), Refuser (enregistrement), puce d'ambiance, son et bascules de l'aperçu, Message (appel entrant), puces Audio | Vidéo (G3.2). */
+    /** Non merci (cadre proposé), puce d'ambiance, son et bascules de l'aperçu, Message (appel entrant), la puce de la plaque (réponses, et Audio | Vidéo G3.2). */
     private val neighbourButtons = mapOf(
         "CallLiveFrameUi.kt" to 1,
-        "CallRecordingConsentCard.kt" to 1,
         "CallFrameMoodChips.kt" to 1,
         "CallPreviewViews.kt" to 2,
         "IncomingCallScreen.kt" to 1,
-        "CallRecordingControls.kt" to 1,
         "IncomingGlassDisc.kt" to 1,
         "CallPlaqueRow.kt" to 1,
     )
