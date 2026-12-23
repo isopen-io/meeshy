@@ -40,6 +40,7 @@ public enum class KernelRoute(public val template: String) {
     LOCK("me/kernel/lock"),
     CODE_START("me/kernel/code/start"),
     CODE_FINISH("me/kernel/code/finish"),
+    FOLDERS("me/kernel/folders"),
     ITEMS("me/kernel/items"),
     ITEM("me/kernel/items/{id}"),
     ITEM_COMMIT("me/kernel/items/{id}/commit"),
