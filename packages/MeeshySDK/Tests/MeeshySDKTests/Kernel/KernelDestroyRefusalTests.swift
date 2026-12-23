@@ -11,10 +11,19 @@ struct KernelDestroyRefusalTests {
     @Test("chaque refus de l'effacement a son cas")
     func destroy() {
         #expect(refusal(400, #"{"success":false,"code":"INVALID_PASSWORD"}"#) == .invalidPassword)
+        #expect(refusal(400, #"{"success":false,"code":"PASSWORD_REQUIRED"}"#) == .invalidPassword)
         #expect(refusal(409, #"{"success":false,"code":"PASSWORD_NOT_SET"}"#) == .passwordNotSet)
         #expect(refusal(503, #"{"success":false,"code":"KERNEL_DESTROY_UNAVAILABLE"}"#) == .destroyUnavailable)
         #expect(refusal(503, #"{"success":false}"#) == .unavailable)
         #expect(refusal(401, #"{"success":false}"#) == .accountSessionExpired)
+    }
+
+    @Test("la confirmation par e-mail porte le mot de passe, et rend les mêmes refus")
+    func confirmation() {
+        #expect(KernelService.destroyConfirmation("t", "p") == ["token": "t", "password": "p"])
+        #expect(refusal(400, #"{"code":"PASSWORD_REQUIRED"}"#, from: .kernelDestroyConfirm) == .invalidPassword)
+        #expect(refusal(409, #"{"code":"PASSWORD_NOT_SET"}"#, from: .kernelDestroyConfirm) == .passwordNotSet)
+        #expect(refusal(429, #"{"code":"RATE_LIMIT_EXCEEDED","retryAfter":90}"#, from: .kernelDestroyConfirm) == .tooManyPasswordAttempts(retryAfter: 90))
     }
 
     @Test("l'attente vient du corps, sinon de l'en-tête, sinon elle manque")

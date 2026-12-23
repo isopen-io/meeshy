@@ -275,7 +275,11 @@ public final class KernelService: KernelServiceProviding {
 
     func mapError(status: Int, body: Data, from endpoint: MeEndpoint, retryAfter header: String? = nil) -> KernelServiceError {
         let err = try? decoder.decode(ErrorBody.self, from: body)
-        if case .kernelDestroy = endpoint, let refusal = destroyRefusal(status: status, err, header) { return refusal }
+        switch endpoint {
+        case .kernelDestroy, .kernelDestroyConfirm:
+            if let refusal = destroyRefusal(status: status, err, header) { return refusal }
+        default: break
+        }
         switch (status, err?.code) {
         case (401, _): return .accountSessionExpired
         case (503, _): return .unavailable
@@ -302,6 +306,7 @@ public final class KernelService: KernelServiceProviding {
     /// Ces codes ne disent cela que sur l'effacement : ailleurs, un 429 est la limite commune et un 503 le Kernel fermé.
     private func destroyRefusal(status: Int, _ body: ErrorBody?, _ header: String?) -> KernelServiceError? {
         switch (status, body?.code) {
+        case (400, "PASSWORD_REQUIRED"): return .invalidPassword
         case (409, "PASSWORD_NOT_SET"): return .passwordNotSet
         case (429, "RATE_LIMIT_EXCEEDED"):
             let seconds = body?.retryAfter ?? header.flatMap(Double.init)
@@ -479,6 +484,15 @@ public final class KernelService: KernelServiceProviding {
 
     public func destroy(accountPassword: String) async throws {
         _ = try await send(MeEndpoint.kernelDestroy, method: "POST", json: ["password": accountPassword])
+    }
+
+    /// Le lien reçu par e-mail ne suffit pas : la passerelle demande aussi le mot de passe du compte.
+    public func confirmDestroy(emailToken: String, accountPassword: String) async throws {
+        _ = try await send(MeEndpoint.kernelDestroyConfirm, method: "POST", json: Self.destroyConfirmation(emailToken, accountPassword))
+    }
+
+    static func destroyConfirmation(_ emailToken: String, _ accountPassword: String) -> [String: String] {
+        ["token": emailToken, "password": accountPassword]
     }
 
     // MARK: Source « Scènes »
