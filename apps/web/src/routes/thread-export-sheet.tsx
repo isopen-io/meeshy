@@ -546,7 +546,7 @@ export function MessageExportSheet({
                 motionBusy !== null ? (
                   <MotionNote language={language} busy={motionBusy} onCancel={() => recording.current?.abort()} />
                 ) : painted === null || (touched && !preparing) ? null : (
-                  <Note probe={{ 'data-export-hint': '' }}>{translateExportCard(language, media.loading || preparing ? 'export.card.media.loading' : 'export.card.hint')}</Note>
+                  <PreviewPill inert probe={{ 'data-export-hint': '' }}>{translateExportCard(language, media.loading || preparing ? 'export.card.media.loading' : 'export.card.hint')}</PreviewPill>
                 )
               }
             />
@@ -622,12 +622,12 @@ export function MessageExportSheet({
   );
 }
 
-/** Un mot posé au bas de l'aperçu, sans rien intercepter. */
-function Note({ probe, children }: { readonly probe: Readonly<Record<`data-${string}`, string>>; readonly children: ReactNode }) {
+/** La pastille au bas de l'aperçu : un mot qui n'intercepte rien, ou un état et son geste. */
+function PreviewPill({ probe, inert, children }: { readonly probe: Readonly<Record<`data-${string}`, string>>; readonly inert: boolean; readonly children: ReactNode }) {
   return (
-    <p role="status" {...probe} className="glass pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-3 py-1 text-caption" style={{ color: 'var(--color-ios-ink)' }}>
+    <div {...(inert ? { role: 'status' } : {})} {...probe} className={`glass absolute bottom-1 left-1/2 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full text-caption ${inert ? 'pointer-events-none px-3 py-1' : 'pl-4'}`} style={{ color: 'var(--color-ios-ink)' }}>
       {children}
-    </p>
+    </div>
   );
 }
 
@@ -635,13 +635,13 @@ function Note({ probe, children }: { readonly probe: Readonly<Record<`data-${str
 function MotionNote({ language, busy, onCancel }: { readonly language: InterfaceLanguage; readonly busy: { readonly output: Exclude<CardOutput, 'image'>; readonly percent: number }; readonly onCancel: () => void }) {
   const label = translateExportCard(language, busy.output === 'gif' ? 'export.card.motion.gif' : 'export.card.motion.video');
   return (
-    <div data-export-motion={busy.output} className="glass absolute bottom-1 left-1/2 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full pl-4 text-caption" style={{ color: 'var(--color-ios-ink)' }}>
+    <PreviewPill inert={false} probe={{ 'data-export-motion': busy.output }}>
       <span role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={busy.percent} className="tabular-nums" data-export-motion-progress="">
         {label} {new Intl.NumberFormat(language, { style: 'percent' }).format(busy.percent / 100)}
       </span>
       <button type="button" data-export-motion-cancel="" onClick={onCancel} className="min-h-11 rounded-full px-4 font-semibold transition-transform active:scale-95 motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2">
         {translateExportCard(language, 'export.card.motion.cancel')}
       </button>
-    </div>
+    </PreviewPill>
   );
 }
