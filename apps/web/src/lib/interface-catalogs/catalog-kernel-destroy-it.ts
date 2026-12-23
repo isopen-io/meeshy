@@ -8,7 +8,7 @@ import type { KernelDestroyCatalog } from '@/lib/i18n-kernel-destroy';
  */
 const itKernelDestroy = {
   'kernelDestroy.title': 'Distruggere My Kernel?',
-  'kernelDestroy.body': 'Tutto ciò che contiene la tua cassaforte — immagini, video, documenti, musica — verrà cancellato su tutti i tuoi dispositivi. È irreversibile: nessuno, nemmeno Meeshy, potrà recuperare nulla.',
+  'kernelDestroy.body': 'Tutte le copie conservate nella tua cassaforte — immagini, video, documenti, musica, messaggi — verranno cancellate su tutti i tuoi dispositivi. È definitivo. Gli originali restano dove erano.',
   'kernelDestroy.confirm': 'Distruggi il mio Kernel',
   'kernelDestroy.keep': 'Tieni il mio Kernel',
   'kernelDestroy.password': 'Password dell’account',
