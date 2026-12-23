@@ -15,7 +15,7 @@ extension PostDetailView {
         HStack(spacing: 0) {
             // Heart button — socket-driven (joins post room on appear, leaves on disappear)
             Button {
-                guard !postHeartInFlightIds.contains(postId) else { return }
+                guard !reactionPalette.hold.consumesTap(), !postHeartInFlightIds.contains(postId) else { return }
                 toggleDetailPostHeart()
                 withAnimation(MeeshyMotion.animation(named: .celebrate, reduce: reduceMotion)) { likeScale = FeedHeartBurst.scale(bursting: true, liked: false, reduce: reduceMotion) }
                 delayed.run(after: .milliseconds(150)) { meeshyWithMotion(.morph, reduceMotion: reduceMotion) { likeScale = 1.0 } }
@@ -56,7 +56,7 @@ EngagementGlyph(
             // rangée d'émojis n'a pas la place de se dessiner — mesuré au
             // simulateur, elle s'ouvrait en pilule vide. La cible du geste et
             // le cadre du contenu ne sont pas le même objet.
-            .reactionPaletteTrigger(isPresented: $showsReactionPalette)
+            .reactionPaletteTrigger($reactionPalette)
 
             Spacer()
 
@@ -141,7 +141,7 @@ EngagementGlyph(
         // Le CADRE de la palette est ici, sur la barre ENTIÈRE : elle a la
         // largeur qu'une rangée de six émojis demande. Le geste, lui, reste
         // sur le bouton — cible petite et précise, cadre large et libre.
-        .reactionPaletteFrame(isPresented: $showsReactionPalette,
+        .reactionPaletteFrame(isPresented: $reactionPalette.isPresented,
                               isDark: theme.mode.isDark,
                               anchor: .bottomLeading,
                               offsetY: -46) { sendDetailReaction($0) }

@@ -2,7 +2,7 @@
   "rules": {
     "anyview": 69,
     "app-grdb-import": 0,
-    "async-after": 37,
+    "async-after": 36,
     "autocapitalization": 0,
     "available-floor": 0,
     "coder-strategy": 4,
