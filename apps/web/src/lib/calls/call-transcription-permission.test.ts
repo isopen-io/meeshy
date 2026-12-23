@@ -108,3 +108,54 @@ describe('retirer l’accord de transcrire ma voix depuis les réglages (#25709,
     expect(() => withdrawTranscriptionConsent({ storage: null, scope: 'u1' })).not.toThrow();
   });
 });
+
+describe('le retrait se SAIT, dans cet onglet et dans un autre (#26037, D-270)', () => {
+  const memory = () => {
+    const map = new Map<string, string>();
+    return { map, storage: { getItem: (key: string) => map.get(key) ?? null, setItem: (key: string, value: string) => void map.set(key, value), removeItem: (key: string) => void map.delete(key) } };
+  };
+  const storageEvent = (key: string | null) => Object.assign(new Event('storage'), { key });
+
+  async function watched() {
+    const { map, storage } = memory();
+    const events = new EventTarget();
+    const consent = browserTranscriptionConsent({ storage, scope: 'u1', events });
+    await consent.request();
+    const heard: string[] = [];
+    const unwatch = consent.watch(() => void heard.push('retiré'));
+    return { map, storage, events, consent, heard, unwatch };
+  }
+
+  test('une autre page vide tout le stockage : le retrait est entendu', async () => {
+    const h = await watched();
+    h.map.clear();
+    h.events.dispatchEvent(storageEvent(null));
+    expect(h.heard).toEqual(['retiré']);
+    expect(h.consent.read()).toBe('notDetermined');
+  });
+
+  test('une écriture d’une autre clé, ou l’accord redonné ailleurs, ne disent rien', async () => {
+    const h = await watched();
+    h.events.dispatchEvent(storageEvent('meeshy.autre'));
+    h.events.dispatchEvent(storageEvent(transcriptionConsentKey('u1')));
+    expect(h.heard).toEqual([]);
+  });
+
+  test('désabonné, plus rien n’arrive', async () => {
+    const h = await watched();
+    h.unwatch();
+    withdrawTranscriptionConsent({ storage: h.storage, scope: 'u1' });
+    h.events.dispatchEvent(storageEvent(null));
+    expect(h.heard).toEqual([]);
+  });
+
+  test('un stockage qui refuse d’écrire : le retrait efface aussi l’accord tenu en mémoire', async () => {
+    const refusing = { getItem: () => null, setItem: () => { throw new Error('quota'); } };
+    const consent = browserTranscriptionConsent({ storage: refusing, scope: 'u1', events: null });
+    await consent.request();
+    const unwatch = consent.watch(() => undefined);
+    withdrawTranscriptionConsent({ storage: null, scope: 'u1' });
+    unwatch();
+    expect(consent.read()).toBe('notDetermined');
+  });
+});

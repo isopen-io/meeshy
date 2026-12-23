@@ -13,7 +13,7 @@ struct CircleNotifySettingsContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(String(localized: "circleNotify.intro", defaultValue: "Pour chaque action, choisissez le cercle de votre entourage prévenu.", bundle: .main))
+            Text(String(localized: "circleNotify.intro", defaultValue: "Pour chaque action, choisis le cercle de ton entourage prévenu.", bundle: .main))
                 .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
                 .foregroundStyle(theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -145,8 +145,8 @@ struct CircleNotifySettingsContent: View {
     static func explanation(of choice: RelationAudienceChoice) -> String? {
         switch choice {
         case .blood, .close, .friend, .acquaintance: return notified(upTo: choice)
-        case .nobody: return String(localized: "circleNotify.explain.NOBODY", defaultValue: "Personne de votre entourage n’est prévenu.", bundle: .main)
-        case .community: return String(localized: "circleNotify.explain.COMMUNITY", defaultValue: "Vos liens, de Sang à Connaissance, et les communautés que vous partagez.", bundle: .main)
+        case .nobody: return String(localized: "circleNotify.explain.NOBODY", defaultValue: "Personne de ton entourage n’est prévenu.", bundle: .main)
+        case .community: return String(localized: "circleNotify.explain.COMMUNITY", defaultValue: "Tes liens, de Sang à Connaissance, et les communautés que tu partages.", bundle: .main)
         case .public: return String(localized: "circleNotify.explain.PUBLIC", defaultValue: "Comme Communauté : sans abonnés, aucun inconnu n’est prévenu.", bundle: .main)
         }
     }

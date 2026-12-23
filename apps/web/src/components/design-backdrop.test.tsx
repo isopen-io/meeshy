@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
 import { backdropViewOf, type BackdropView } from '@/lib/appearance/backdrop-view';
+import { stubGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { DesignBackdrop } from './design-backdrop';
@@ -31,12 +32,16 @@ const viewOf = (design: AppearanceDesign): Extract<BackdropView, { kind: 'design
 
 let host: HTMLElement;
 let root: Root;
+let restoreAct = (): void => undefined;
 
 beforeAll(() => {
   ensureHappyDomRegistered();
-  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  restoreAct = stubGlobal(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
 });
-afterAll(() => releaseHappyDomIfRegistered());
+afterAll(async () => {
+  restoreAct();
+  await releaseHappyDomIfRegistered();
+});
 beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
