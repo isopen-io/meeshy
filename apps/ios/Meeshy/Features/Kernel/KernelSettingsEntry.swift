@@ -7,17 +7,36 @@ import MeeshyUI
 /// Le coffre vit dans sa propre pile de navigation, ses réglages s'y empilent.
 struct KernelSettingsEntry: View {
     @State private var isPresented = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorScheme) private var scheme
+
+    private static var open: String { String(localized: "kernel.entry.open", defaultValue: "Ouvrir My Kernel", bundle: .main) }
+    private static var summary: String {
+        String(localized: "kernel.entry.summary", defaultValue: "Un coffre chiffré de bout en bout, ouvert par ton code. Personne d'autre, pas même Meeshy, ne voit son contenu.", bundle: .main)
+    }
+
+    /// Le coffre à côté de sa phrase ; au-dessus d'elle quand le texte est très grand.
+    private var layout: AnyLayout {
+        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: MeeshySpacing.md))
+            : AnyLayout(HStackLayout(spacing: MeeshySpacing.lg))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
             SettingsSectionHeader(title: String(localized: "kernel.title", defaultValue: "My Kernel", bundle: .main), icon: "lock.square.stack.fill", color: MeeshyColors.indigo400Hex)
-            SettingsSentence(text: String(localized: "kernel.entry.summary", defaultValue: "Un coffre chiffré de bout en bout, ouvert par ton code. Personne d'autre, pas même Meeshy, ne voit son contenu.", bundle: .main))
-            SettingsNavigationRow(icon: "lock.open",
-                                  title: String(localized: "kernel.entry.open", defaultValue: "Ouvrir My Kernel", bundle: .main),
-                                  color: MeeshyColors.indigo400Hex) {
-                isPresented = true
+            MeeshyGroupCard(surface: .accent, tint: MeeshyColors.brandPrimary, label: "\(Self.open). \(Self.summary)", onPress: { isPresented = true }) {
+                layout {
+                    KernelVaultArt(side: 84).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: MeeshySpacing.xsPlus) {
+                        Text(Self.open).font(MeeshyFont.relative(MeeshyFont.headlineSize, weight: .bold))
+                        Text(Self.summary).font(MeeshyFont.relative(MeeshyFont.subheadSize))
+                            .foregroundStyle(MeeshyColors.textSecondary(isDark: scheme == .dark))
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(MeeshySpacing.lg)
             }
-            .background(SettingsSectionBackground(tint: MeeshyColors.indigo400Hex))
             .accessibilityIdentifier("security.kernel")
         }
         .sheet(isPresented: $isPresented) { KernelSettingsSheet() }
