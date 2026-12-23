@@ -100,7 +100,7 @@ private struct KernelContentView: View {
             ScrollView { Text(text).font(.body.monospaced()).padding() }
         } else {
             MeeshyStateBlock(kind: .empty, title: String(localized: "kernel.viewer.noPreview", defaultValue: "Aperçu indisponible pour ce type de fichier"),
-                             art: .none)
+                             art: .none, size: .compact)
         }
     }
 }

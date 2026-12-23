@@ -1,5 +1,8 @@
 <!-- GÉNÉRÉ — ne pas modifier. Produit par apps/android/scripts/i18n/xcstrings_to_android.py depuis les catalogues de traduction iOS ; régénérer avec ./apps/android/meeshy.sh i18n -->
 <resources>
+    <string name="call_a11y_connected">Appel connecté</string>
+    <string name="call_a11y_connecting">Connexion en cours</string>
+    <string name="call_a11y_ended">Appel terminé</string>
     <string name="call_action_accept">Accepter</string>
     <string name="call_action_camera">Caméra</string>
     <string name="call_action_close">Fermer</string>
@@ -12,6 +15,9 @@
     <string name="call_actions_label">Actions de l\'appel</string>
     <string name="call_actions_my_image">Mon image</string>
     <string name="call_actions_the_call">L\'appel</string>
+    <string name="call_audio_button">Sortie</string>
+    <string name="call_audio_sheet_title">Sortie audio</string>
+    <string name="call_audio_speaker">Haut-parleur</string>
     <string name="call_banner_answer_label">Répondre à l\'appel</string>
     <string name="call_banner_decline_label">Refuser l\'appel</string>
     <string name="call_banner_filter">Filtre</string>
@@ -53,6 +59,7 @@
     <string name="call_capture_style_strip">Photomaton</string>
     <string name="call_capture_video_saved">Vidéo enregistrée</string>
     <string name="call_capture_working">Enregistrement…</string>
+    <string name="call_connecting_label">Connexion…</string>
     <string name="call_control_add_people">Ajouter des personnes à l’appel</string>
     <string name="call_control_add_people_caption">Ajouter</string>
     <string name="call_control_camera">Choisir la caméra</string>
@@ -61,6 +68,7 @@
     <string name="call_control_camera_rail">Options de ma caméra</string>
     <string name="call_control_capture">Capturer l\'appel</string>
     <string name="call_control_capture_caption">Capture</string>
+    <string name="call_control_end_caption">Raccrocher</string>
     <string name="call_control_end_hint">Termine l\'appel en cours</string>
     <string name="call_control_flip_camera">Basculer la caméra avant/arrière</string>
     <string name="call_control_flip_camera_caption">Retourner</string>
@@ -98,6 +106,7 @@
     <string name="call_detail_type">Type</string>
     <string name="call_detail_type_audio">Appel vocal</string>
     <string name="call_detail_type_video">Appel vidéo</string>
+    <string name="call_duration_a11y">Durée de l\'appel</string>
     <string name="call_effects_add_look_full">Trois effets au plus</string>
     <string name="call_effects_add_look_full_hint">Annulez un effet pour en ajouter un autre ; appui long pour les voir</string>
     <string name="call_effects_applied_title">Effets appliqués</string>
@@ -165,9 +174,14 @@
     <string name="call_history_retry">Réessayer</string>
     <string name="call_history_title">Appels</string>
     <string name="call_history_yesterday">Hier</string>
+    <string name="call_incoming_accept">Répondre</string>
+    <string name="call_incoming_accept_hint">Répond à l\'appel entrant</string>
     <string name="call_incoming_answer_no_video">Sans vidéo</string>
     <string name="call_incoming_answer_no_video_hint">Décroche caméra coupée : l\'appelant voit votre avatar</string>
     <string name="call_incoming_answer_no_video_label">Répondre sans vidéo</string>
+    <string name="call_incoming_audio">Appel entrant</string>
+    <string name="call_incoming_decline">Refuser</string>
+    <string name="call_incoming_decline_hint">Décline l\'appel entrant</string>
     <string name="call_incoming_pre_answer_camera_hint">Décide si %1$s vous voit en décrochant</string>
     <string name="call_incoming_pre_answer_heard_only">%1$s vous entendra sans vous voir</string>
     <string name="call_incoming_pre_answer_mic_hint">Décide si %1$s vous entend en décrochant</string>
@@ -175,6 +189,7 @@
     <string name="call_incoming_pre_answer_seen_and_heard">%1$s vous verra en décrochant</string>
     <string name="call_incoming_pre_answer_seen_muted">%1$s vous verra, micro coupé</string>
     <string name="call_incoming_self_preview_label">Votre caméra, non envoyée avant de décrocher</string>
+    <string name="call_incoming_video">Appel vidéo entrant</string>
     <string name="call_invite_already_in">%1$s est déjà dans l’appel</string>
     <string name="call_invite_declined">%1$s a refusé</string>
     <string name="call_invite_denied">Vous n’avez pas ce droit dans cet appel</string>
@@ -223,6 +238,8 @@
     <string name="call_montage_settings_hint">Affiche « Chaque visage » à la place des cadres</string>
     <string name="call_open_conversation">Conversation</string>
     <string name="call_open_conversation_hint">Ouvre la conversation en gardant l\'appel actif</string>
+    <string name="call_outgoing_ringing">Appel…</string>
+    <string name="call_outgoing_waiting">En attente du correspondant…</string>
     <string name="call_panel_back">Retour aux actions</string>
     <string name="call_participants_more">%1$s +%2$d</string>
     <string name="call_preview_camera_a11y">Caméra avant le décroché</string>
@@ -235,6 +252,7 @@
     <string name="call_preview_sound_hint">Écoute l\'appelant avant de décrocher</string>
     <string name="call_preview_sound_off">Couper le son</string>
     <string name="call_preview_sound_on">Activer le son</string>
+    <string name="call_projection_stop">Arrêter</string>
     <string name="call_quality_audio_rate">Débit audio</string>
     <string name="call_quality_close">Fermer le détail de la qualité</string>
     <string name="call_quality_detail">Qualité de l’appel</string>
@@ -295,6 +313,16 @@
     <string name="call_signal_fair">Signal moyen</string>
     <string name="call_signal_lost">Signal très faible</string>
     <string name="call_signal_poor">Signal faible</string>
+    <string name="call_stage_peer_muted">Contact en sourdine</string>
+    <string name="call_stage_peer_network">Réseau faible (contact)</string>
+    <string name="call_stage_remote_live">Vidéo en direct</string>
+    <string name="call_stage_remote_off">Caméra désactivée</string>
+    <string name="call_stage_signaling">Serveur déconnecté</string>
+    <string name="call_stage_tile_large">Grande vignette</string>
+    <string name="call_stage_tile_medium">Vignette moyenne</string>
+    <string name="call_stage_tile_small">Petite vignette</string>
+    <string name="call_stage_tile_swap">Permuter les vidéos</string>
+    <string name="call_stage_tile_swap_hint">Touchez pour échanger la petite et la grande vidéo ; faites glisser pour déplacer</string>
     <string name="call_start_audio">Appel audio</string>
     <string name="call_start_video">Appel vidéo</string>
     <string name="call_starter_busy">Un appel est déjà en cours</string>
@@ -309,13 +337,17 @@
     <string name="call_transcription_permission_accept">Transcrire</string>
     <string name="call_transcription_permission_decline">Pas maintenant</string>
     <string name="call_transcription_permission_peer">L\'autre personne lit les sous-titres. Transcrire votre voix ?</string>
+    <string name="call_type_audio">Appel audio</string>
+    <string name="call_type_video">Appel vidéo</string>
     <string name="call_unknown_peer">Inconnu</string>
     <string name="call_video_hold_blocked">Vidéo indisponible pendant la mise en attente de l\'appel</string>
     <string name="call_video_permission_denied">Caméra : accès refusé — toucher pour ouvrir les Paramètres</string>
     <string name="call_vignette_size_large">Grand</string>
     <string name="call_vignette_size_medium">Moyen</string>
     <string name="call_vignette_size_small">Petit</string>
+    <string name="call_waiting_answer">Répondre</string>
     <string name="call_waiting_banner_a11y">Appel entrant de %1$s</string>
+    <string name="call_waiting_reject">Refuser</string>
     <string name="call_waiting_subtitle">Appel entrant...</string>
     <string name="call_zoom_cycle_hint">Touchez pour passer au facteur de zoom suivant</string>
     <string name="call_zoom_label">Zoom de ma caméra</string>

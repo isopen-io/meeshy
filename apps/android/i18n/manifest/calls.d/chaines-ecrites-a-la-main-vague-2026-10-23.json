@@ -8,7 +8,7 @@
         {"catalog": "app", "iosKey": "call.actions.myImage", "androidName": "call_actions_my_image", "status": "adopted"},
         {"catalog": "app", "iosKey": "call.actions.theCall", "androidName": "call_actions_the_call", "status": "adopted"},
         {"androidName": "call_control_collapsed", "status": "android-only"},
-        {"androidName": "call_control_end_caption", "status": "android-only"},
+        {"catalog": "app", "iosKey": "call.end.caption", "androidName": "call_control_end_caption", "status": "adopted"},
         {"catalog": "app", "iosKey": "call.end.hint", "androidName": "call_control_end_hint", "status": "adopted"},
         {"androidName": "call_control_expanded", "status": "android-only"},
         {"catalog": "app", "iosKey": "call.control.more", "androidName": "call_control_more", "status": "adopted"},
@@ -27,7 +27,7 @@
         {"androidName": "call_projection_recording_title", "status": "android-only"},
         {"androidName": "call_projection_share_text", "status": "android-only"},
         {"androidName": "call_projection_share_title", "status": "android-only"},
-        {"androidName": "call_projection_stop", "status": "android-only"}
+        {"catalog": "app", "iosKey": "call.screenShare.stop.caption", "androidName": "call_projection_stop", "status": "adopted"}
       ]
     }
   }

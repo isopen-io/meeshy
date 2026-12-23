@@ -5,7 +5,7 @@
  * (qui écrit) et `web-inbox.ts` (qui lit puis efface) sont des jumeaux : un seul
  * double servi aux deux est le témoin qui rougirait si leurs littéraux
  * (base, magasin, clé) divergeaient. Sous-ensemble strict : `open`,
- * `onupgradeneeded`, une transaction, `put` / `get` / `delete`, `oncomplete`.
+ * `onupgradeneeded`, une transaction, `put` / `get` / `delete`, `oncomplete`, `deleteDatabase`.
  * `put` du double pose une ligne telle qu'une version ANTÉRIEURE l'aurait écrite.
  */
 type Handler = ((event: { readonly target: unknown }) => void) | null;
@@ -91,6 +91,14 @@ export function fakeIndexedDb(): FakeIndexedDb {
         databases.set(name, database);
         request.result = database;
         if (known === undefined) request.onupgradeneeded?.({ target: request });
+        request.onsuccess?.({ target: request });
+      });
+      return request;
+    },
+    deleteDatabase(name: string) {
+      const request = new OpenRequest();
+      queueMicrotask(() => {
+        databases.delete(name);
         request.onsuccess?.({ target: request });
       });
       return request;

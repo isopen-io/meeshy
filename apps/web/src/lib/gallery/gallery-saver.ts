@@ -57,6 +57,9 @@ import {
  *  - coque construite avant la vérification, réponse refusée ou illisible ;
  *  - entrée écrite avant ce lot, sans chemin — rien ne permet de la vérifier,
  *    et la réécrire doublerait chacun de ces médias encore présents.
+ *
+ * Une COPIE demandée par l'utilisateur (`copy`, #25951) est le seul chemin qui
+ * écrit un doublon ; le registre garde le premier fichier, comme sur Android.
  */
 export const GALLERY_ALBUM = 'Meeshy';
 
@@ -65,7 +68,13 @@ export const GALLERY_BRIDGE_MAX_BYTES = NATIVE_BRIDGE_MAX_BYTES;
 
 export type GallerySaveOutcome = 'saved' | 'already-saved' | 'unavailable' | 'failed';
 
-export type GallerySaveInput = { readonly blob: Blob; readonly fileName: string; readonly mimeType: string };
+export type GallerySaveInput = {
+  readonly blob: Blob;
+  readonly fileName: string;
+  readonly mimeType: string;
+  /** L'utilisateur a demandé un doublon (#25951) : écrit sous un autre nom, sans consulter le registre. */
+  readonly copy?: boolean;
+};
 
 export interface GallerySaver {
   readonly available: boolean;
@@ -210,6 +219,11 @@ export function shellGallerySaver(shell: CoqueNative | undefined, limits: Galler
       if (essence === null || (input.blob.size > bridgeMaxBytes && sink === null)) return 'unavailable';
       const digest = await galleryDigest(input.blob).catch(() => null);
       if (digest === null) return (await writeMedia(input, essence)).outcome;
+      if (input.copy === true) {
+        const { outcome, path } = await writeMedia(input, essence);
+        if (outcome === 'saved' && (await saved.lookup(digest)) === null) await saved.mark(digest, path);
+        return outcome;
+      }
       return writeOnce(digest, () => writeMedia(input, essence));
     },
   };

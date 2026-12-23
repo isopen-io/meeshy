@@ -101,6 +101,7 @@ struct QuotedAudioPreview: View, Equatable {
                         progress: progress, label: nil, diameter: CGFloat(ring.ringDiameter),
                         tint: .solid(tint), showsPercent: false, tone: .theme
                     )
+                    .rotationEffect(.degrees(AudioWaveformChipLaw.ringRotationDegrees))
                 }
                 Image(systemName: state?.isPlaying == true ? "pause.fill" : "play.fill")
                     .font(MeeshyFont.relative(MeeshyIconSize.xxs, weight: .bold))

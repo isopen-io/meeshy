@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_stage_remote_connecting">Video wird verbunden…</string>
+    <string name="call_stage_peer_reconnecting">%1$s verbindet sich erneut…</string>
+    <string name="call_stage_network_lost">Netzwerk verloren</string>
+    <string name="call_stage_video_paused">Video pausiert</string>
+    <string name="call_stage_video_paused_hint">Schwache Verbindung, das Video wird automatisch fortgesetzt</string>
+    <string name="call_stage_video_paused_short">Auto-Fortsetzung</string>
+    <string name="call_stage_tile_larger">Vorschaubild vergrößern</string>
+    <string name="call_stage_tile_smaller">Vorschaubild verkleinern</string>
+</resources>

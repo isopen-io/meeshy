@@ -39,6 +39,11 @@ nonisolated public struct AudioProgressDisplay: Sendable, Equatable {
     public let elapsed: TimeInterval
     public let isLive: Bool
 
+    /// Ce que le COMPTEUR retranche : rien tant qu'on n'écoute pas. Au repos il
+    /// dit toujours la durée entière, même d'un vocal déjà écouté jusqu'au bout,
+    /// où il affichait « 0:00 » (#25948).
+    public var counterElapsed: TimeInterval { isLive ? elapsed : 0 }
+
     public init(fraction: Double, elapsed: TimeInterval, isLive: Bool) {
         self.fraction = fraction
         self.elapsed = elapsed

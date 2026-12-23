@@ -6689,3 +6689,15 @@ Les témoins de la table (`routes/admin-screens-served-under-adm.test.ts`, `lib/
 **Fail-closed gardé.** Fermer la notification ne répond rien ; sans réponse rien ne s'enregistre. Aucun événement socket ni champ ne change (#9223) : la réponse part par `call:recording-consent`, inchangé. Sans service worker ni permission de notifier, la carte reste seule — dégradation silencieuse.
 
 **Écart assumé.** Hors onglet (navigateur fermé), la page ne vit plus et la demande n'a plus personne pour la porter : pas de push serveur dans ce lot.
+
+## D-276 — L'écho d'un envoi garde le lecteur vidéo ; un arc d'attente se tait 300 ms ; un média déjà enregistré demande avant d'en faire une copie (2026-12-22, #25951)
+
+**Vidéo.** À l'écho, la pièce change d'adresse (`blob:` → servie) ET d'identifiant (`pending-N` → id serveur). Chacun des deux suffisait à arrêter la lecture : l'adresse recrée l'élément, l'identifiant délie puis relie le moteur (`useMediaPlayback`). `useHeldVideo` (`lib/media/use-held-video.ts`) garde donc la source, l'affiche et l'identité du lecteur tant que la tuile est montée ; les rapports de lecture nomment la pièce servie (`report.attachmentId`). L'aperçu est révoqué au démontage. Le relais de l'image (`useHeldPreview`, #25136) ne convient pas : une vidéo en cours ne se superpose pas. Un aperçu que le navigateur ne sait pas peindre cède à la version servie.
+
+**Vocal.** L'attente vit dans la feuille de l'anneau (`--kit-play-ring-patience: 300ms`), pas dans une minuterie : elle vaut pour tous ses hôtes, et un arc retiré avant le délai n'a jamais été peint. Sous mouvement réduit, la respiration de la piste attend autant. `aria-busy` reste immédiat.
+
+**Enregistrement.** `savePiece` demande « Enregistrer une copie / Annuler ». Dans la coque, la galerie fait foi (`gallery-saver.ts`), avec les mots d'Android et d'iOS. Dans un navigateur, seul existe le souvenir de ce que Meeshy a livré à CE compte (base IndexedDB `meeshy-delivered`, `lib/media/delivered-pieces.ts`) : le texte dit « Vous avez déjà enregistré ce média depuis Meeshy », jamais « dans votre téléphone ». Question impossible à afficher : le navigateur livre le fichier et la galerie garde son refus, comme avant.
+
+**Ce souvenir appartient à un compte.** Sur un navigateur partagé, un second compte ne doit pas apprendre ce que le premier a enregistré : la clé porte l'identifiant du compte, et la base part à la déconnexion, forcée comprise (`forgetAccountCaches`), et au changement de compte (`bindDeliveredPieces`, que ce chemin ne voit pas). Sans compte, rien n'est lu ni écrit. L'empreinte de la galerie de la coque reste celle de l'appareil.
+
+**Écart assumé.** Pas de bouton « Voir » : la page ne sait pas ouvrir la galerie sur un média.

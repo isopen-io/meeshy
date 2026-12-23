@@ -178,7 +178,7 @@ final class VitrineInteractionsPostTests: XCTestCase {
     func test_emojiPost_opensAndPicksThroughThePaletteItself() throws {
         let geste = try source("apps/ios/Meeshy/Features/Main/Views/ReactionPaletteModifier.swift")
         XCTAssertTrue(geste.contains("VitrineRendu.shared.paletteDeReactionsPrete"))
-        XCTAssertEqual(geste.components(separatedBy: "ouvrirLaPalette(isPresented)").count - 1, 2, "l'appui long et la vitrine ouvrent la palette par la même fonction")
+        XCTAssertEqual(geste.components(separatedBy: "ouvrirLaPalette($isPresented)").count - 1, 2, "l'appui long et la vitrine ouvrent la palette par la même fonction")
         let palette = try source("apps/ios/Meeshy/Features/Main/Views/PostReactionPalette.swift")
         XCTAssertTrue(palette.contains("onReact: { choisir($0) }"))
         XCTAssertTrue(palette.contains("VitrineRendu.shared.paletteDeReactionsAffichee { choisir($0) }"))

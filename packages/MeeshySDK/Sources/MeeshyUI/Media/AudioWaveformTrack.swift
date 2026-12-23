@@ -8,7 +8,10 @@ import SwiftUI
 struct AudioWaveformTrack: View, Equatable {
     let track: AudioKindPresentation.Track
     let heights: [CGFloat]
+    /// La part lue par l'écoute EN COURS ; 0 au repos.
     let fraction: Double
+    /// La part déjà écoutée un jour, qui reste teintée plus bas.
+    var heardFraction: Double = 0
     let playedColor: Color
     let isDark: Bool
     var isRightToLeft: Bool = false
@@ -20,15 +23,20 @@ struct AudioWaveformTrack: View, Equatable {
         case .progressCapsule:
             return lhs.isRightToLeft == rhs.isRightToLeft
                 && AudioProgressCapsuleGeometry.quantized(lhs.fraction) == AudioProgressCapsuleGeometry.quantized(rhs.fraction)
+                && AudioProgressCapsuleGeometry.quantized(lhs.heardFraction) == AudioProgressCapsuleGeometry.quantized(rhs.heardFraction)
         case .spectrum:
             return lhs.spectrum == rhs.spectrum
         case .waveform:
-            return lhs.heights == rhs.heights && lhs.playedBars == rhs.playedBars
+            return lhs.heights == rhs.heights && lhs.playedBars == rhs.playedBars && lhs.heardBars == rhs.heardBars
         }
     }
 
     private var playedBars: Int {
         AudioWaveformStripLayout.playedBars(count: heights.count, progress: fraction)
+    }
+
+    private var heardBars: Int {
+        AudioWaveformStripLayout.playedBars(count: heights.count, progress: heardFraction)
     }
 
     var body: some View {
@@ -37,13 +45,13 @@ struct AudioWaveformTrack: View, Equatable {
                 switch track {
                 case .progressCapsule:
                     AudioProgressCapsule(width: geo.size.width, fraction: fraction, playedColor: playedColor,
-                                         isDark: isDark, isRightToLeft: isRightToLeft)
+                                         isDark: isDark, isRightToLeft: isRightToLeft, heardFraction: heardFraction)
                 case .spectrum:
                     AudioSpectrumTrack(frames: spectrum.frames, restingFrame: spectrum.restingFrame, hop: spectrum.hop,
                                        elapsed: spectrum.elapsed, isPlaying: spectrum.isPlaying, rate: spectrum.rate,
                                        isDark: isDark)
                 case .waveform:
-                    AudioWaveformBars(heights: heights, playedBars: playedBars, width: geo.size.width,
+                    AudioWaveformBars(heights: heights, playedBars: playedBars, heardBars: heardBars, width: geo.size.width,
                                       playedColor: playedColor, isDark: isDark)
                 }
             }
@@ -75,10 +83,13 @@ struct AudioSpectrumInput: Equatable {
 // MARK: - Les barres
 
 /// Les barres de l'onde : des capsules fines, serrées, qui remplissent la
-/// largeur d'un bord à l'autre ; les barres lues à la couleur de lecture.
+/// largeur d'un bord à l'autre. Quatre tons (`AudioWaveformStripLayout.BarTone`) :
+/// la tête de lecture à l'encre et dressée, le lu à l'accent plein, le déjà
+/// écouté à l'accent atténué, le reste neutre.
 struct AudioWaveformBars: View {
     let heights: [CGFloat]
     let playedBars: Int
+    let heardBars: Int
     let width: CGFloat
     let playedColor: Color
     let isDark: Bool
@@ -88,12 +99,22 @@ struct AudioWaveformBars: View {
         let barWidth = max(1.5, slot * 0.62)
         HStack(spacing: 0) {
             ForEach(heights.indices, id: \.self) { index in
+                let tone = AudioWaveformStripLayout.tone(index: index, playedBars: playedBars, heardBars: heardBars)
                 Capsule(style: .continuous)
-                    .fill(index < playedBars ? playedColor : (isDark ? Color.white.opacity(0.20) : Color.black.opacity(0.12)))
-                    .frame(width: barWidth, height: heights[index])
+                    .fill(color(tone))
+                    .frame(width: barWidth, height: AudioWaveformStripLayout.drawnHeight(heights[index], tone: tone))
                     .frame(width: slot, height: AudioWaveformStripLayout.barsHeight, alignment: .center)
             }
         }
         .frame(width: width, height: AudioWaveformStripLayout.barsHeight, alignment: .center)
+    }
+
+    private func color(_ tone: AudioWaveformStripLayout.BarTone) -> Color {
+        switch tone {
+        case .head: return AudioOutlineRule.ink(isDark: isDark)
+        case .played: return playedColor
+        case .heard: return playedColor.opacity(AudioProgressRingRecipe.restingTintOpacity)
+        case .unheard: return isDark ? Color.white.opacity(0.20) : Color.black.opacity(0.12)
+        }
     }
 }
