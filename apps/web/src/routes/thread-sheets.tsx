@@ -4,6 +4,7 @@ import { useStore } from 'zustand';
 
 import { discussionCardSubjectOf } from '@/lib/export/discussion-card-subject';
 import { messageCardLanguagesOf, messageCardSubjectOf } from '@/lib/export/message-card-subject';
+import { endToEndRegimeLedger, endToEndSealed, isEndToEndMode } from '@/lib/end-to-end-regime-ledger';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { MessageMenu } from '@/components/message-menu';
 import { MessageReactionQuickBar } from '@/components/reaction-quick-bar';
@@ -132,6 +133,7 @@ export function ThreadMessageSheets({
      survit pas au fil qui l'a posée. */
   const reactorsFor = useStore(reactorsSheetStore, (state) => state.messageId);
   useEffect(() => closeReactorsSheet, []);
+  const conversationSealed = useStore(endToEndRegimeLedger, (state) => endToEndSealed(state, { conversationId }));
   useImagerSilence(messageMenu.exportFor !== null);
   const menuOpen = messageMenu.menuTarget !== null;
   useEffect(() => {
@@ -333,6 +335,7 @@ export function ThreadMessageSheets({
                 handle={viewerHandle}
                 conversationTitle={conversationTitle}
                 quick={request.quick}
+                sealed={conversationSealed || isEndToEndMode(exportMessage.encryptionMode)}
                 announce={announce}
                 onClose={() => messageMenu.setExportFor(null)}
               />

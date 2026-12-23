@@ -5,7 +5,6 @@ import type { MessageCardDelivery, MessageCardIntent } from '@/lib/export/delive
 import type { CardFraming } from '@/lib/export/message-card-framing';
 import type { CardRegion, MessageCardInput } from '@/lib/export/message-card-layout';
 import type { CardSource, CardVisual } from '@/lib/export/message-card-paint';
-import type { ScrollPlan } from '@/lib/export/message-card-scroll';
 
 /**
  * **CE QUE L'ATELIER PEINT, ET QUAND** (#25965) — le peintre et les polices
@@ -33,14 +32,6 @@ export type LivePainter = (canvas: HTMLCanvasElement, input: MessageCardInput, w
 export type Thumbnailer = (input: MessageCardInput, width: number, sources: Sources) => Promise<Blob | null>;
 /** Les hauteurs de la carte qui défile (#18671) — `null` : elle tient dans son format. */
 export type ScrollMeasurer = (input: MessageCardInput, sources: Sources) => Promise<{ readonly contentHeight: number; readonly viewportHeight: number } | null>;
-/** La vidéo d'une carte qui défile ou posée sur une vidéo choisie (#18671, #18672). */
-export type LivingRecorder = (params: {
-  readonly input: MessageCardInput;
-  readonly sources: Sources;
-  readonly plan: ScrollPlan | null;
-  readonly durationMs: number;
-  readonly backdropVideoUrl: string | null;
-}) => Promise<Blob | null>;
 export type LinkPreviewLoader = (url: string) => Promise<ImagerLinkPreview | null>;
 export type Deliverer = (blob: Blob, fileName: string, intent: MessageCardIntent) => Promise<MessageCardDelivery>;
 
@@ -48,7 +39,6 @@ export const defaultPainter: Painter = async (input, sources) => (await import('
 export const defaultLivePainter: LivePainter = async (canvas, input, width, sources) => (await import('@/lib/export/message-card-paint')).drawMessageCard(canvas, input, width, sources);
 export const defaultThumbnailer: Thumbnailer = async (input, width, sources) => (await import('@/lib/export/message-card-paint')).renderMessageCardThumbnail(input, width, document, sources);
 export const defaultScrollMeasurer: ScrollMeasurer = async (input, sources) => (await import('@/lib/export/message-card-paint')).measureCardScroll(input, document, sources);
-export const defaultLivingRecorder: LivingRecorder = async (params) => (await import('@/lib/export/message-card-motion')).recordLivingCard(params);
 export const defaultLinkPreviewLoader: LinkPreviewLoader = async (url) => (await import('@/lib/export/imager-link-preview')).loadImagerLinkPreview(url);
 /* La livraison (galerie, partage, téléchargement) est un `import()` : `budgets.json › story_export`
    interdit qu'un écran l'importe statiquement. */

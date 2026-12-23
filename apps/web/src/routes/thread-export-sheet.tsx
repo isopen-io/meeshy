@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
+import { contentLinkTarget } from '@meeshy/shared/utils/content-link';
+
 import { GlyphSvg } from '@/components/glyph';
 import { EXPORT_CARD_GLYPHS } from '@/components/glyphs-export-card';
 import { MeeshyGlassButton } from '@/components/kit/meeshy-glass-button';
 import { MeeshyGlassScope } from '@/components/kit/meeshy-glass-tone';
 import { Sheet } from '@/components/sheet';
 import type { MessageCardDelivery, MessageCardIntent } from '@/lib/export/deliver-message-card';
-import { BACKDROP_VISUAL, backgroundVisualOf, imagerCardOf, imagerFactsOf, imagerInputOf, LINK_VISUAL, touchOfPart, UNTOUCHED, type ImagerChoices } from '@/lib/export/imager-card';
+import { BACKDROP_VISUAL, backgroundVisualOf, imagerCardOf, imagerFactsOf, imagerInputOf, LINK_AVATAR, LINK_VISUAL, touchOfPart, UNTOUCHED, type ImagerChoices } from '@/lib/export/imager-card';
 import { FIRST_FACET, facetOfTouch, imagerSections, sectionOf, settledFacet, type ImagerFacet, type ImagerSection } from '@/lib/export/imager-facets';
+import { UNKNOWN_CLIP_SECONDS } from '@/lib/export/imager-clip';
 import { cardLinkOf } from '@/lib/export/imager-link';
 import { pickVisual, togglePart } from '@/lib/export/imager-parts';
 import { paintedMediaIndexes } from '@/lib/export/message-card-arrangement';
@@ -22,7 +25,7 @@ import {
 import { CENTERED_FRAMING, zoomedFraming, type CardFraming } from '@/lib/export/message-card-framing';
 import type { CardPart } from '@/lib/export/message-card-layout';
 import { BUILT_IN_MODELS, DEFAULT_MODEL_ID, applyModel, modelById, offeredLinks, type CardModel } from '@/lib/export/message-card-models';
-import { cardOutputsOf, extensionOfType, motionDurationOf, type CardOutput } from '@/lib/export/message-card-output';
+import { cardOutputsOf, extensionOfType, type CardOutput } from '@/lib/export/message-card-output';
 import type { CardSource } from '@/lib/export/message-card-paint';
 import { STANDARD_SCROLL_SPEED, scrollPlanOf, type ScrollSpeed } from '@/lib/export/message-card-scroll';
 import { messageCardFileName, type MessageCardSubject } from '@/lib/export/message-card-subject';
@@ -30,14 +33,15 @@ import { CARD_LINKS, randomTemplateId, templateIdOf, templateOf, type CardLinkId
 import { createThumbnailCache } from '@/lib/export/message-card-thumbnails';
 import { readTemplateUsage, recordTemplateUse } from '@/lib/export/message-card-usage';
 import { translateExportCard, type ExportCardCatalogKey } from '@/lib/i18n-export-card-catalog';
-import { currentInterfaceLanguage } from '@/lib/interface-language';
+import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { safeLocalStorage, type SafeStorage } from '@/lib/storage';
 import { impact } from '@/lib/view/haptics';
 
 import { defaultBackdropLoader, useChosenBackdrop, type BackdropLoader } from './thread-export-backdrop';
+import { defaultClipLoader, defaultClipPlayer, useClip, type ClipLoader, type ClipPlayer } from './thread-export-clip';
 import { framingOfKey, nudgedFraming, stuckWays, useFramingGestures, type FramedVisual } from './thread-export-framing';
 import { ExportGallery } from './thread-export-gallery';
-import { isRegulated } from './thread-export-labels';
+import { KIND_LABEL } from './thread-export-labels';
 import { ImagerMenu } from './thread-export-menu';
 import { ImagerOptions, type FramingDesk } from './thread-export-options';
 import { MediaFailure, defaultMotionRecorder, defaultSourcesLoader, temporalItemOf, useCardSources, useMotionCache, type MotionRecorder, type SourcesLoader } from './thread-export-output';
@@ -46,7 +50,6 @@ import {
   defaultDeliverer,
   defaultLinkPreviewLoader,
   defaultLivePainter,
-  defaultLivingRecorder,
   defaultPainter,
   defaultScrollMeasurer,
   defaultThumbnailer,
@@ -60,7 +63,6 @@ import {
   type Deliverer,
   type LinkPreviewLoader,
   type LivePainter,
-  type LivingRecorder,
   type Painter,
   type PaintedCard,
   type ScrollMeasurer,
@@ -147,7 +149,9 @@ export function MessageExportSheet({
   recordMotion = defaultMotionRecorder,
   loadBackdrop = defaultBackdropLoader,
   measureScroll = defaultScrollMeasurer,
-  recordLiving = defaultLivingRecorder,
+  loadClip = defaultClipLoader,
+  playClip = defaultClipPlayer,
+  sealed = false,
   content,
   preparing = false,
 }: {
@@ -175,14 +179,18 @@ export function MessageExportSheet({
   readonly loadSources?: SourcesLoader;
   /** Le titre, le résumé et l'image du lien imagé (#25965). */
   readonly loadLinkPreview?: LinkPreviewLoader;
-  /** Le GIF ou la vidéo de la carte (#8693). */
+  /** Le GIF ou la vidéo de la carte : l'extrait, le défilement, le fond qui bouge (#8693, #18671, #26086). */
   readonly recordMotion?: MotionRecorder;
   /** Les pixels de la photo ou de la vidéo choisie en fond (#18672). */
   readonly loadBackdrop?: BackdropLoader;
   /** Les hauteurs d'une carte qui défile (#18671). */
   readonly measureScroll?: ScrollMeasurer;
-  /** La vidéo d'une carte qui défile ou sur fond vidéo. */
-  readonly recordLiving?: LivingRecorder;
+  /** Le fichier du son ou de la vidéo que joue l'extrait (#26086). */
+  readonly loadClip?: ClipLoader;
+  /** L'extrait joué dans l'aperçu. */
+  readonly playClip?: ClipPlayer;
+  /** Le contenu vient d'un échange chiffré de bout en bout : l'adresse d'un site qu'il cite n'est jamais montrée au serveur. */
+  readonly sealed?: boolean;
   /** Les choix de composition d'un commentaire de post (#9687) — la facette « Composition ». */
   readonly content?: ReactNode;
   /** Un média de la carte se prépare encore — le rendu d'une œuvre composée (#16393) : rien ne part avant lui. */
@@ -203,7 +211,9 @@ export function MessageExportSheet({
   const [speed, setSpeed] = useState<ScrollSpeed>(STANDARD_SCROLL_SPEED);
   const [sending, setSending] = useState<MessageCardIntent | null>(null);
   const [wanted, setWanted] = useState<Wanted | null>(() => (quick ? { intent: 'save', quick: true } : null));
-  const [motionBusy, setMotionBusy] = useState<Exclude<CardOutput, 'image'> | null>(null);
+  const [motionBusy, setMotionBusy] = useState<{ readonly output: Exclude<CardOutput, 'image'>; readonly percent: number } | null>(null);
+  const recording = useRef<AbortController | null>(null);
+  useEffect(() => () => recording.current?.abort(), []);
   const [usage] = useState(() => readTemplateUsage(storage));
   const motionCache = useMotionCache();
   useEffect(preloadDelivery, []);
@@ -220,16 +230,17 @@ export function MessageExportSheet({
   const chosen = useChosenBackdrop({ load: loadBackdrop, createObjectURL, revokeObjectURL });
   const backdropVideo = chosen.backdrop?.kind === 'video';
   const written = cardLinkOf(subject.reply.thread?.find((line) => line.isReply)?.text ?? subject.reply.text);
-  const linkPreview = useLinkPreview(written?.url ?? null, loadLinkPreview);
+  const linkPreview = useLinkPreview(written === null || (sealed && contentLinkTarget(written.url) === null) ? null : written.url, loadLinkPreview);
 
   const sourceOf = (id: string): CardSource | null => {
     if (id === BACKDROP_VISUAL) return chosen.backdrop?.source ?? null;
     if (id === LINK_VISUAL) return linkPreview.preview?.image ?? null;
+    if (id === LINK_AVATAR) return linkPreview.preview?.avatar ?? null;
     return media.sources[subject.media.findIndex((item) => item.id === id)] ?? null;
   };
   const pixelsKey = `${media.version}|${chosen.backdrop?.id ?? ''}|${linkPreview.preview === null ? '' : 'link'}`;
 
-  const cardIn = (shown: MessageCardFormat) => imagerCardOf({ subject, choices, format: shown, linkImage: linkPreview.preview?.image != null, backdrop: chosen.backdrop !== null });
+  const cardIn = (shown: MessageCardFormat) => imagerCardOf({ subject, choices, format: shown, linkImage: linkPreview.preview?.image != null, linkContent: linkPreview.preview?.content != null, linkAvatar: linkPreview.preview?.avatar != null, backdrop: chosen.backdrop !== null });
   const jobOf = (shown: MessageCardFormat, framings: Readonly<Record<string, CardFraming>>): CardJob => {
     const shownCard = cardIn(shown);
     const inputWith = (placed: Readonly<Record<string, CardFraming>>) =>
@@ -242,6 +253,7 @@ export function MessageExportSheet({
         handle,
         conversationTitle: title,
         anonymousLabel: translateExportCard(language, 'export.card.anonymous'),
+        kindLabel: (kind) => translateExportCard(language, KIND_LABEL[kind]),
         formatDate: (date) => new Intl.DateTimeFormat(language, { dateStyle: 'long' }).format(date),
         formatTime: (date) => new Intl.DateTimeFormat(language, { timeStyle: 'short' }).format(date),
       });
@@ -273,7 +285,11 @@ export function MessageExportSheet({
   );
   const output: CardOutput = outputs.includes(chosenOutput) ? chosenOutput : 'image';
 
-  const facts = imagerFactsOf({ card, format, title, composes: content !== undefined, languages: exportLanguages.codes.length, scrolls: output === 'video' && plan !== null });
+  /* Ce que joue la sortie choisie : la première vidéo peinte, sinon le son — tout, ou l'extrait gardé. */
+  const target = output === 'image' ? null : temporalItemOf(shownMedia, paintedMedia);
+  const clip = useClip({ target, output: output === 'gif' ? 'gif' : 'video', load: loadClip, play: playClip, canvas: live, job });
+
+  const facts = imagerFactsOf({ card, format, title, composes: content !== undefined, languages: exportLanguages.codes.length, moving: target !== null, scrolls: output === 'video' && plan !== null });
   const offers = imagerSections(facts);
   const facet = settledFacet(asked, facts);
   const section = sectionOf(facet);
@@ -289,46 +305,57 @@ export function MessageExportSheet({
     openFacet(last !== undefined && offered.includes(last) ? last : (offered[0] ?? FIRST_FACET));
   };
 
-  /* Une carte plus longue que son cadre défile en vidéo : sa vitesse et sa durée se règlent au moment où on la demande. */
+  /* Ce qu'une sortie animée ajoute se règle au moment où on la demande : la vitesse d'une carte qui défile, sinon l'extrait. */
   const chooseOutput = (next: CardOutput) => {
     setOutput(next);
     if (next === 'video' && plan !== null) openFacet('scroll');
+    else if (next !== 'image' && temporalItemOf(shownMedia, paintedMedia) !== null) openFacet('clip');
   };
 
   /** Le fichier à livrer : l'image peinte, ou le GIF / la vidéo fabriqués à la demande (et gardés pour un second geste). */
-  const fileFor = async (shown: PaintedCard): Promise<Blob | null> => {
-    if (output === 'image') return shown.blob;
-    const cacheKey = `${shown.key}|${output}|${plan === null ? '' : speed}`;
+  const fileFor = async (shown: PaintedCard): Promise<{ readonly file: Blob | null; readonly cancelled: boolean }> => {
+    if (output === 'image') return { file: shown.blob, cancelled: false };
+    const passage = target === null ? null : { ...target, ...(await clip.settled()) };
+    const cacheKey = `${shown.key}|${output}|${plan === null ? '' : speed}|${passage === null ? '' : `${passage.window.start}+${passage.window.duration}`}`;
     const cached = motionCache.get(cacheKey);
-    if (cached !== undefined) return cached;
-    const temporal = temporalItemOf(shownMedia, paintedMedia);
-    const living = output === 'video' && (plan !== null || backdropVideo);
-    if (!living && temporal === null) return null;
-    setMotionBusy(output);
+    if (cached !== undefined) return { file: cached, cancelled: false };
+    const scrolling = output === 'video' ? plan : null;
+    const behind = output === 'video' && backdropVideo ? chosen.backdrop : null;
+    const seconds = Math.max(passage?.window.duration ?? 0, scrolling?.duration ?? 0);
+    const durationMs = seconds > 0 ? seconds * 1000 : (behind?.durationMs ?? UNKNOWN_CLIP_SECONDS * 1000);
+    const controller = new AbortController();
+    recording.current = controller;
+    setMotionBusy({ output, percent: 0 });
     announce(translateExportCard(language, output === 'gif' ? 'export.card.motion.gif' : 'export.card.motion.video'));
-    const blob = await (living
-      ? recordLiving({
-          input: job.input,
-          sources: job.sources,
-          plan,
-          durationMs: plan !== null ? plan.duration * 1000 : motionDurationOf({ output, mediaDurationMs: chosen.backdrop?.durationMs ?? null }),
-          backdropVideoUrl: backdropVideo ? (chosen.backdrop?.url ?? null) : null,
-        })
-      : temporal === null
-        ? Promise.resolve(null)
-        : recordMotion({ input: job.input, sources: job.sources, output, item: temporal.item, index: temporal.index })
-    ).catch(() => null);
+    const file = await recordMotion({
+      input: job.input,
+      sources: job.sources,
+      output,
+      clip: passage,
+      plan: scrolling,
+      backdropVideoUrl: behind?.url ?? null,
+      durationMs,
+      onProgress: (progress) => {
+        const percent = Math.round(progress * 100);
+        setMotionBusy((before) => (before === null || before.percent === percent ? before : { output, percent }));
+      },
+      signal: controller.signal,
+    }).catch(() => null);
+    recording.current = null;
     setMotionBusy(null);
-    if (blob !== null) motionCache.set(cacheKey, blob);
-    return blob;
+    if (controller.signal.aborted) return { file: null, cancelled: true };
+    if (file !== null) motionCache.set(cacheKey, file);
+    return { file, cancelled: false };
   };
 
   const send = async (intent: MessageCardIntent) => {
     if (painted === null || sending !== null) return;
     setSending(intent);
-    const file = await fileFor(painted);
+    clip.stop();
+    const { file, cancelled } = await fileFor(painted);
     if (file === null) {
       setSending(null);
+      if (cancelled) return;
       announce(translateExportCard(language, 'export.announce.motionUnavailable'));
       return;
     }
@@ -510,14 +537,14 @@ export function MessageExportSheet({
               template={format.template}
               stage={stage}
               live={live}
-              liveShown={liveShown}
+              liveShown={liveShown || clip.desk.playing}
               focus={focus}
               framed={facet === 'framing' ? (selectedVisual?.box ?? null) : null}
               onPart={touchPart}
               onKeyDown={onStageKey}
               note={
                 motionBusy !== null ? (
-                  <Note probe={{ 'data-export-motion': motionBusy }}>{translateExportCard(language, motionBusy === 'gif' ? 'export.card.motion.gif' : 'export.card.motion.video')}</Note>
+                  <MotionNote language={language} busy={motionBusy} onCancel={() => recording.current?.abort()} />
                 ) : painted === null || (touched && !preparing) ? null : (
                   <Note probe={{ 'data-export-hint': '' }}>{translateExportCard(language, media.loading || preparing ? 'export.card.media.loading' : 'export.card.hint')}</Note>
                 )
@@ -534,8 +561,7 @@ export function MessageExportSheet({
 
           <div className="relative shrink-0">
             <ImagerTray language={language} offers={offers} section={section} facet={facet} onSection={openSection} onFacet={(next) => { setFocus(null); openFacet(next); }}>
-              {isRegulated(facet) ? (
-                <ImagerOptions
+              <ImagerOptions
                   language={language}
                   facet={facet}
                   format={format}
@@ -551,6 +577,7 @@ export function MessageExportSheet({
                   compose={content}
                   backdrop={chosen}
                   framing={desk}
+                  clip={{ desk: clip.desk, peaks: target?.item.card.kind === 'audio' ? target.item.card.peaks : [] }}
                   speed={speed}
                   durationS={plan?.duration ?? null}
                   onModel={(model) => setFormat((before) => applyModel(model, before))}
@@ -564,7 +591,6 @@ export function MessageExportSheet({
                   onLanguage={setExportLanguage}
                   onSpeed={setSpeed}
                 />
-              ) : null}
             </ImagerTray>
             <SendBar
               language={language}
@@ -602,5 +628,20 @@ function Note({ probe, children }: { readonly probe: Readonly<Record<`data-${str
     <p role="status" {...probe} className="glass pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-3 py-1 text-caption" style={{ color: 'var(--color-ios-ink)' }}>
       {children}
     </p>
+  );
+}
+
+/** L'export animé en cours : où il en est, et de quoi l'arrêter. */
+function MotionNote({ language, busy, onCancel }: { readonly language: InterfaceLanguage; readonly busy: { readonly output: Exclude<CardOutput, 'image'>; readonly percent: number }; readonly onCancel: () => void }) {
+  const label = translateExportCard(language, busy.output === 'gif' ? 'export.card.motion.gif' : 'export.card.motion.video');
+  return (
+    <div data-export-motion={busy.output} className="glass absolute bottom-1 left-1/2 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full pl-4 text-caption" style={{ color: 'var(--color-ios-ink)' }}>
+      <span role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={busy.percent} className="tabular-nums" data-export-motion-progress="">
+        {label} {new Intl.NumberFormat(language, { style: 'percent' }).format(busy.percent / 100)}
+      </span>
+      <button type="button" data-export-motion-cancel="" onClick={onCancel} className="min-h-11 rounded-full px-4 font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2">
+        {translateExportCard(language, 'export.card.motion.cancel')}
+      </button>
+    </div>
   );
 }

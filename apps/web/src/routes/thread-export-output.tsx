@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { MeeshySegmented } from '@/components/kit/meeshy-segmented';
+import type { CardClipWindow } from '@/lib/export/imager-clip';
 import type { LoadedCardSources } from '@/lib/export/message-card-media-load';
 import type { MessageCardInput } from '@/lib/export/message-card-layout';
-import { motionDurationOf, type CardOutput } from '@/lib/export/message-card-output';
+import type { MotionTrack } from '@/lib/export/message-card-motion';
+import type { CardOutput } from '@/lib/export/message-card-output';
 import type { CardSource } from '@/lib/export/message-card-paint';
+import type { ScrollPlan } from '@/lib/export/message-card-scroll';
 import type { MessageCardMediaItem } from '@/lib/export/message-card-subject';
 import { translateExportCard } from '@/lib/i18n-export-card-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -138,29 +141,30 @@ export function OutputPicker({ language, outputs, output, onOutput }: { readonly
   );
 }
 
+/** Un GIF ou une vidéo à fabriquer : ce qui joue, ce qui défile, et ce qui bouge derrière. */
 export type MotionRecorder = (params: {
   readonly input: MessageCardInput;
   readonly sources: readonly (CardSource | null)[];
   readonly output: Exclude<CardOutput, 'image'>;
-  readonly item: MessageCardMediaItem;
-  readonly index: number;
+  /** Le son ou la vidéo joués, leur passage, et leur fichier — `null` : la carte n'en joue aucun. */
+  readonly clip: { readonly item: MessageCardMediaItem; readonly index: number; readonly url: string | null; readonly window: CardClipWindow } | null;
+  readonly plan: ScrollPlan | null;
+  readonly backdropVideoUrl: string | null;
+  readonly durationMs: number;
+  readonly onProgress: (progress: number) => void;
+  readonly signal: AbortSignal;
 }) => Promise<Blob | null>;
 
-/** Le moteur par défaut : le média temporel en blob, puis le GIF ou la vidéo de la carte. */
-export const defaultMotionRecorder: MotionRecorder = async ({ input, sources, output, item, index }) => {
-  const [{ fetchCardMediaBlob }, motion] = await Promise.all([import('@/lib/export/message-card-fetch'), import('@/lib/export/message-card-motion')]);
-  const blob = await fetchCardMediaBlob(item.url, item.id);
-  if (blob === null) return null;
-  const url = URL.createObjectURL(blob);
-  const kind = item.card.kind === 'audio' ? 'audio' : 'video';
-  const mediaDurationMs = item.card.kind === 'audio' ? item.card.durationMs : null;
-  const track = { url, kind, index: kind === 'video' ? index : null } as const;
-  try {
-    const durationMs = motionDurationOf({ output, mediaDurationMs });
-    return output === 'gif' ? await motion.recordCardGif({ input, sources, track, durationMs }) : await motion.recordCardVideo({ input, sources, track, durationMs });
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+export const trackOf = (item: MessageCardMediaItem, index: number, url: string): MotionTrack =>
+  item.card.kind === 'audio' ? { url, kind: 'audio', index: null } : { url, kind: 'video', index };
+
+export const defaultMotionRecorder: MotionRecorder = async ({ clip, output, ...film }) => {
+  if (clip !== null && clip.url === null) return null;
+  const { recordCardGif, recordCardVideo } = await import('@/lib/export/message-card-motion');
+  const track = clip === null || clip.url === null ? null : trackOf(clip.item, clip.index, clip.url);
+  const window = clip === null ? null : { startMs: clip.window.start * 1000, durationMs: clip.window.duration * 1000 };
+  if (output === 'gif') return track === null || window === null ? null : recordCardGif({ input: film.input, sources: film.sources, track, ...window, onProgress: film.onProgress, signal: film.signal });
+  return recordCardVideo({ ...film, clip: track === null || window === null ? null : { track, window } });
 };
 
 /**
