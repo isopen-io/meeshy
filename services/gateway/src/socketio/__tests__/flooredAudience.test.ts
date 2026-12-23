@@ -48,6 +48,7 @@ function prismaOf(participants: MongoDocument[], options: { loiTombe?: boolean; 
       findUnique: jest.fn(async () => (options.sansDate ? {} : { createdAt: ECRIT })),
       findFirst: jest.fn(async () => null),
     },
+    userMessageDeletion: { findMany: async () => [] },
     participant: {
       findMany: jest.fn(async (args: any) => {
         if (options.loiTombe) throw new Error('mongo down');

@@ -71,6 +71,7 @@ import {
   type ConversationListRow,
   type ConversationListPreviewSender
 } from './core-selects';
+import { withVisibleRank } from '../../services/messaging/bornMaskedLines';
 
 const logger = enhancedLogger.child({ module: 'conversations/core' });
 
@@ -286,10 +287,9 @@ export function registerConversationListRoute(
       // de la couleur d'accent). Le `select` est extrait dans `core-selects.ts`
       // pour porter un type Prisma nommé (#3679).
       //
-      // L'ORDRE est le RANG de la ligne (#9026) — toute activité (réaction,
-      // appel, épingle) la remonte pour tous ; une page delta garde `updatedAt asc`. Les raisons des
-      // deux ordres et la fusion des deux flux vivent dans `utils/list-rank.ts`.
-      const conversations: ConversationListRow[] = await loadRankedConversationPage({
+      // L'ORDRE est le RANG de la ligne (#9026) — toute activité (réaction, appel, épingle) la remonte pour
+      // tous ; une page delta garde `updatedAt asc`. Raisons et fusion des deux flux : `utils/list-rank.ts`.
+      const conversations: ConversationListRow[] = await withVisibleRank(prisma, userId, await loadRankedConversationPage({
         prisma,
         readRows: ({ where, orderBy, skip, take }) =>
           prisma.conversation.findMany({ where, orderBy, skip, take, select: conversationListQuerySelect(userId) }),
@@ -298,7 +298,7 @@ export function registerConversationListRoute(
         deltaOrder: isDeltaPage,
         limit,
         offset: beforeCursor ? 0 : offset
-      });
+      }));
       perfTimings.conversationsQuery = performance.now() - t0;
 
       // Optimisation : Calculer tous les unreadCounts avec le système de curseur

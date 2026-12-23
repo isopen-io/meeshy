@@ -167,6 +167,7 @@ function monde(options: {
       })),
       findFirst: jest.fn(async () => null),
     },
+    userMessageDeletion: { findMany: async () => [] },
     participant: {
       findMany: jest.fn(async (args: any) => {
         if (options.loiTombe) throw new Error('mongo down');

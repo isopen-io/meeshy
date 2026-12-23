@@ -73,6 +73,8 @@ export interface PersonalMaskingByUserPrisma {
  */
 export interface MessageMaskingScan {
   readonly hiddenFor: ReadonlySet<string>;
+  /** Ceux qui ont ce message en `UserMessageDeletion`, sans ceux qui ont seulement effacé leur historique (#26042). */
+  readonly deletedFor: ReadonlySet<string>;
   readonly complete: boolean;
   readonly cause?: unknown;
 }
@@ -104,7 +106,7 @@ export async function scanMessageMasking(
   },
 ): Promise<MessageMaskingScan> {
   const { conversationId, message, userIds } = params;
-  if (userIds.length === 0) return { hiddenFor: EMPTY, complete: true };
+  if (userIds.length === 0) return { hiddenFor: EMPTY, deletedFor: EMPTY, complete: true };
   try {
     const [deletions, cutoffs] = await Promise.all([
       prisma.userMessageDeletion.findMany({
@@ -116,9 +118,9 @@ export async function scanMessageMasking(
         select: { userId: true },
       }),
     ]);
-    return { hiddenFor: new Set([...deletions, ...cutoffs].map((row) => row.userId)), complete: true };
+    return { hiddenFor: new Set([...deletions, ...cutoffs].map((row) => row.userId)), deletedFor: new Set(deletions.map((row) => row.userId)), complete: true };
   } catch (cause) {
-    return { hiddenFor: EMPTY, complete: false, cause };
+    return { hiddenFor: EMPTY, deletedFor: EMPTY, complete: false, cause };
   }
 }
 

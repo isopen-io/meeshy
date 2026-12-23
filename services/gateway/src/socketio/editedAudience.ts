@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { loadMaskedReaders } from './maskedReaders';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 
 import { enhancedLogger } from '../utils/logger-enhanced.js';
@@ -12,7 +13,7 @@ const logger = enhancedLogger.child({ module: 'EditedAudience' });
 
 const EMPTY_KEYS: ReadonlySet<string> = new Set();
 
-export type EditAudiencePrisma = Pick<PrismaClient, 'participant' | 'conversationShareLink' | 'message'>;
+export type EditAudiencePrisma = Pick<PrismaClient, 'participant' | 'conversationShareLink' | 'message' | 'userMessageDeletion'>;
 
 /**
  * **QUI a le droit de LIRE ce message** — la loi `translationReaders` (#9709),
@@ -64,7 +65,7 @@ export type EditAudiencePrisma = Pick<PrismaClient, 'participant' | 'conversatio
  *   l'émission s'enrobe donc (`safeBroadcast`), faute de quoi une panne
  *   d'adaptateur ferait échouer une édition qui a eu lieu.
  *
- * ─── DEUX lectures, et une seule a une valeur de repli ───────────────────────
+ * ─── TROIS lectures, et une seule a une valeur de repli ──────────────────────
  *
  * Même discipline qu'en #16965, et pour la même raison : les enfermer dans un
  * seul `try` ferait perdre toute la remise sur la panne de l'une.
@@ -73,6 +74,8 @@ export type EditAudiencePrisma = Pick<PrismaClient, 'participant' | 'conversatio
  *   traite, et bien — « une date de message inconnue fait lire le plancher de
  *   tous, et exclut quiconque en a un ». Une lecture tombée vaut donc `null`,
  *   et l'audience reste juste, seulement plus étroite ;
+ * - **le MASQUE** (#26042) n'en a aucune : un masque inconnu servirait un texte
+ *   libre à la personne qui a bloqué son auteur (`maskedReaders.ts`) ;
  * - **la LOI elle-même** n'en a aucune : si ses lectures de participants
  *   tombent, on ne sait NI qui est bloqué, NI qui est autorisé. Diffuser à la
  *   room servirait le texte à un lecteur peut-être sans droit ; exclure « tout
@@ -112,6 +115,7 @@ export async function messageReadership(
   conversationId: string,
   messageId: string,
   onError?: (error: unknown) => void,
+  now: Date = new Date(),
 ): Promise<MessageReadership> {
   // DEUX gardes par lecture, et aucune ne subsume l'autre (§ Critical Gotchas) :
   // le `try/catch` garde l'APPEL — un double de prisma sans la méthode, un
@@ -126,7 +130,7 @@ export async function messageReadership(
     logger.warn('edit readership: message date unreadable — every floored reader excluded', { conversationId, messageId, error });
   }
   try {
-    return await translationReaders(prisma, conversationId, createdAt);
+    return await translationReaders(prisma, conversationId, createdAt, now, { maskedReaders: await loadMaskedReaders(prisma, messageId) });
   } catch (error) {
     logger.warn('edit readership unresolvable — no live emission, no queue entry', { conversationId, messageId, error });
     // L'appelant NOMME la panne chez lui : sans cela, une édition

@@ -97,6 +97,7 @@ import {
   loadInheritedEphemeralDeadlines,
   withInheritedExpiry,
 } from '../../services/messaging/quoteCascade';
+import { withoutBornMaskedQuotes } from '../../services/messaging/bornMaskedLines';
 
 /**
  * LES DEUX REFUS DE CETTE ROUTE NE SONT PAS LE MÊME REFUS (#4792).
@@ -544,9 +545,8 @@ export function registerMessagesListRoute(
       // `MessageProtectionContext`/`MessageProtectionFields`,
       // `routes/admin/media-protection.ts`) — cast unique, ici, plutôt qu'un
       // `any` répété à chaque site d'usage.
-      // #11381 — un message `server`/`hybrid` est ouvert ICI, avant toute
-      // projection : la page sert du clair, la base ne garde que le chiffré.
-      const messages = await revealAtRestRows(rawMessages as unknown as RawMessageRow[], lazyKeyring(() => getEncryptionService(prisma)));
+      // #11381 — un message `server`/`hybrid` est ouvert ICI, avant toute projection : la base ne garde que le chiffré.
+      const messages = await withoutBornMaskedQuotes(prisma, isAnonymousUser ? null : userId, await revealAtRestRows(rawMessages as unknown as RawMessageRow[], lazyKeyring(() => getEncryptionService(prisma))));
 
       // #22315 — la lecture BRUTE, avant les retraits. Doctrine : `cursorRawWindow.ts`.
       const rawWindow = cursorRawWindow(messages, limit);

@@ -55,7 +55,7 @@ describe('loadLiveAudience — qui est VIVANT, en une lecture bornée', () => {
       { id: 'p-elsewhere', userId: 'u-elsewhere', conversationId: 'other', isActive: true },
     ]);
 
-    const audience = await loadLiveAudience(prismaOf(table), CONV);
+    const audience = await loadLiveAudience(prismaOf(table), CONV, { about: null });
 
     expect(audience.complete).toBe(true);
     expect(audience.targets.map((target) => target.id)).toEqual(['p-live', 'p-guest']);
@@ -64,7 +64,7 @@ describe('loadLiveAudience — qui est VIVANT, en une lecture bornée', () => {
   it('la lecture est BORNÉE par le plafond du module, plus une ligne de sonde', async () => {
     const table = liveParticipantTable(crowd(3));
 
-    await loadLiveAudience(prismaOf(table), CONV);
+    await loadLiveAudience(prismaOf(table), CONV, { about: null });
 
     // La borne est le seul argument que ce chemin passe, et c'est la seule garde
     // de mémoire qu'il a : un témoin de comportement ne peut pas la voir.
@@ -75,7 +75,7 @@ describe('loadLiveAudience — qui est VIVANT, en une lecture bornée', () => {
   it('une audience EXACTEMENT de la taille du plafond est COMPLÈTE — la sonde le distingue', async () => {
     const table = liveParticipantTable(crowd(4));
 
-    const audience = await loadLiveAudience(prismaOf(table), CONV, { cap: 4 });
+    const audience = await loadLiveAudience(prismaOf(table), CONV, { about: null, cap: 4 });
 
     expect(audience.complete).toBe(true);
     expect(audience.targets).toHaveLength(4);
@@ -84,7 +84,7 @@ describe('loadLiveAudience — qui est VIVANT, en une lecture bornée', () => {
   it('au-delà du plafond, l’audience est TRONQUÉE — plus jamais JETÉE', async () => {
     const table = liveParticipantTable(crowd(7));
 
-    const audience = await loadLiveAudience(prismaOf(table), CONV, { cap: 4 });
+    const audience = await loadLiveAudience(prismaOf(table), CONV, { about: null, cap: 4 });
 
     expect(audience.complete).toBe(false);
     expect(audience.targets).toHaveLength(4);
@@ -98,14 +98,14 @@ describe('loadLiveAudience — qui est VIVANT, en une lecture bornée', () => {
       },
     });
 
-    const audience = await loadLiveAudience(prismaOf(table), CONV, { onError: (error) => seen.push(error) });
+    const audience = await loadLiveAudience(prismaOf(table), CONV, { about: null, onError: (error) => seen.push(error) });
 
     expect(audience).toEqual({ targets: [], complete: false });
     expect(seen).toHaveLength(1);
   });
 
   it('une audience VIDE est une AFFIRMATION, pas une ignorance', async () => {
-    const audience = await loadLiveAudience(prismaOf(liveParticipantTable([])), CONV);
+    const audience = await loadLiveAudience(prismaOf(liveParticipantTable([])), CONV, { about: null });
 
     expect(audience).toEqual({ targets: [], complete: true });
   });

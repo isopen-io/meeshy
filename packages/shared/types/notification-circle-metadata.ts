@@ -140,7 +140,8 @@ export interface BringReplyNotificationMetadata extends BaseNotificationMetadata
   readonly answer?: 'fine';
   readonly via: 'bring';
   readonly bringId: string;
-  readonly reply: BringStopReply;
+  /** Absente quand la conversation est chiffrée de bout en bout : le serveur n'apprend pas la réponse. */
+  readonly reply?: BringStopReply;
 }
 
 /**

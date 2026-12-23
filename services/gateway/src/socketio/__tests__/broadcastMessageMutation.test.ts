@@ -78,6 +78,7 @@ function makePrisma() {
     user: { role: 'USER' },
   };
   return {
+    userMessageDeletion: { findMany: async () => [] },
     participant: {
       findMany: jest.fn(async (args: any) =>
         [participant].filter((row) => matchesMongoWhere(row, args?.where ?? {})),

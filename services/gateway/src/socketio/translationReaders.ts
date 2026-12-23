@@ -73,6 +73,8 @@ export type TranslationReadersOptions = {
    * l'ATTEINDRE sans fabriquer 50 001 lignes. La production ne le passe jamais.
    */
   readonly cap?: number;
+  /** Les `User.id` qui ont masqué ce message (#26042) : ils n'en reçoivent rien, quel que soit leur plancher. */
+  readonly maskedReaders?: ReadonlySet<string>;
 };
 
 type ReaderRow = {
@@ -93,6 +95,8 @@ export async function translationReaders(
   options?: TranslationReadersOptions,
 ): Promise<TranslationReaders> {
   const cap = options?.cap;
+  const masked = options?.maskedReaders;
+  const nobodyMasked = masked === undefined || masked.size === 0;
   // Sans date de message, il n'y a RIEN à rétrécir : la loi lit alors le
   // plancher de TOUS les participants et exclut quiconque en a un (fail-closed).
   // `null` plutôt qu'un objet vide — un `AND: [{}]` ne dit rien et se lit comme
@@ -123,9 +127,9 @@ export async function translationReaders(
     return UNKNOWN;
   }
   const suspects = suspectsScan.rows;
-  if (suspects.length === 0) return ROOM;
+  if (suspects.length === 0 && nobodyMasked) return ROOM;
 
-  const floors = await loadHistoryFloorsFor(prisma, suspects).catch((error: unknown) => {
+  const floors = suspects.length === 0 ? [] : await loadHistoryFloorsFor(prisma, suspects).catch((error: unknown) => {
     logger.warn('history floors unreadable — late readers excluded from the translation', { conversationId, error });
     return null;
   });
@@ -136,7 +140,7 @@ export async function translationReaders(
         const floor = floors[index] ?? null;
         return floor !== null && (messageCreatedAt === null || messageCreatedAt < floor);
       });
-  if (blocked.length === 0) return ROOM;
+  if (blocked.length === 0 && nobodyMasked) return ROOM;
 
   // Les lecteurs restants passent la porte de LECTURE de la passerelle — actif,
   // jamais banni (absent ou nul), lien d'entrée non échu — celle que jugent déjà
@@ -178,7 +182,9 @@ export async function translationReaders(
   }
 
   const admitted = await withoutDeadShareLinks(prisma, admittedScan.rows, now);
-  const allowed: readonly ReaderRow[] = admitted.filter((participant) => !blockedIds.has(participant.id));
+  const allowed: readonly ReaderRow[] = admitted.filter(
+    (participant) => !blockedIds.has(participant.id) && !(participant.userId !== null && masked?.has(participant.userId)),
+  );
   const allowedIds = new Set(allowed.map((participant) => participant.id));
 
   return {

@@ -602,6 +602,7 @@ export class ReactionHandler {
     // La loi, son coût et l'arbitrage « ids, pas de contenu » sont écrits une
     // fois dans `reactionAudience.ts`.
     const target = await reactionAudienceTarget(this.prisma, normalizedConversationId, {
+      about: updateEvent.messageId,
       onError: (error) => logger.error('reaction audience read failed — falling back to the conversation room', { conversationId: normalizedConversationId, error }),
     });
     emitServerEvent(this.io.to(target), eventType, updateEvent);

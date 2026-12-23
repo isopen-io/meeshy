@@ -20,12 +20,16 @@ const BRING = '0123456789abcdef01234567';
 const T0 = new Date('2026-12-23T10:00:00.000Z');
 const CONV = 'conv-1';
 type Row = Record<string, unknown>;
-type Conversation = { id: string; encryptionMode: string | null; closedAt?: Date | null };
+type Conversation = { id: string; encryptionMode: string | null; closedAt?: Date | null; encryptionEnabledAt?: Date | null };
+type Monde = { conversation?: Conversation | null; blind?: Conversation; langs?: Record<string, string>; member?: boolean; failWrite?: unknown; failLookup?: boolean; creators?: readonly string[]; allowed?: () => Promise<boolean>; preview?: boolean; modeAfterWrite?: string; noKey?: boolean };
 
 const sent = (extra: Partial<BringSpokenPhrase> = {}) => ({ bringId: BRING, direction: 'sent', phrase: 'need_help', fromUserId: MOI, toUserId: AUTRE, ...extra }) as BringSpokenPhrase;
 const reply = (phrase: string) => ({ bringId: BRING, direction: 'reply', phrase, fromUserId: MOI, toUserId: AUTRE }) as BringSpokenPhrase;
 
-function monde(opts: { conversation?: Conversation | null; blind?: Conversation; langs?: Record<string, string>; member?: boolean; failWrite?: unknown; failLookup?: boolean } = {}) {
+function monde(opts: Monde = {}) {
+  const born: Conversation[] = [];
+  const removed: unknown[] = [];
+  let queue: Promise<unknown> = Promise.resolve();
   const rows: Row[] = [];
   const broadcasts: Row[] = [];
   const delivered: Array<{ message: Row; recipients: unknown }> = [];
@@ -45,19 +49,23 @@ function monde(opts: { conversation?: Conversation | null; blind?: Conversation;
       conversation: {
         findFirst: async ({ where }: { where: { AND: unknown[] } }) => {
           if (opts.failLookup) throw new Error('db');
-          const row = where.AND.length === 4 ? opts.blind : opts.blind ?? readable;
+          const row = where.AND.length === 4 ? opts.blind : opts.blind ?? readable ?? born[0];
           return row ? { lastMessageAt: T0, lastActivityAt: null, isActive: true, closedAt: null, ...row } : null;
         },
-        findUnique: async () => ({ deletedAt: null }),
+        findUnique: async () => ({
+          deletedAt: null, encryptionEnabledAt: null, serverEncryptionKeyId: null, ...(readable ?? born[0]),
+          ...(rows.length > 0 && opts.modeAfterWrite ? { encryptionMode: opts.modeAfterWrite } : {}),
+        }),
         count: async () => 0,
         update: async (args: Row) => { clocks.push(args); return {}; },
         updateMany: async (args: Row) => { started.push(args); return { count: 1 }; },
       },
       participant: {
         findFirst: async ({ where }: { where: { userId: string } }) => (opts.member === false ? null : { id: `p-${where.userId}`, userId: where.userId }),
-        findMany: async () => [],
+        findMany: async () => (opts.creators ?? []).map((id) => ({ id: `p-${id}` })),
       },
       message: {
+        deleteMany: async ({ where }: { where: { id: string } }) => { removed.push(where.id); rows.splice(rows.findIndex((r) => r.id === where.id), 1); return { count: 1 }; },
         create: async ({ data }: { data: Row }) => {
           if (opts.failWrite) throw opts.failWrite;
           if (rows.some((r) => r.clientMessageId === data.clientMessageId)) throw Object.assign(new Error('dup'), { code: 'P2002' });
@@ -71,13 +79,28 @@ function monde(opts: { conversation?: Conversation | null; blind?: Conversation;
       broadcast: async (message) => { broadcasts.push(message as Row); },
       deliverTo: async (message, _conversationId, recipients) => { delivered.push({ message: message as Row, recipients }); },
     },
-    createConversation: async (pair) => { created.push(pair); return { id: 'conv-new' }; },
+    createConversation: async (pair, birth) => {
+      created.push({ ...pair, ...birth });
+      await new Promise((resolve) => setImmediate(resolve));
+      born.push({ id: 'conv-new', encryptionMode: 'server' });
+      return { id: 'conv-new' };
+    },
+    allowed: opts.allowed ?? (async () => true),
+    showsPreview: async () => opts.preview !== false,
+    exclusively: (_key, run) => { const turn = queue.then(run); queue = turn.catch(() => undefined); return turn; },
+    seal: async ({ content, translations, mode }) => {
+      if (opts.noKey) throw new Error('no key');
+      return {
+        encryptionMode: mode, encryptedContent: `scelle(${content.length})`, encryptionMetadata: { mode },
+        translations: Object.fromEntries(Object.entries(translations).map(([lang, t]) => [lang, { ...t, text: 'scelle', isEncrypted: true }])),
+      };
+    },
     notifications: { createNotification: async (n: Row) => { notes.push(n); return null; } } as never,
     afterWrite: async (written) => { effects.push(written); },
     now: () => T0,
     report: (message) => { reports.push(message); },
   };
-  return { deps, rows, broadcasts, delivered, notes, reports, effects, created, clocks, started };
+  return { deps, removed, rows, broadcasts, delivered, notes, reports, effects, created, clocks, started };
 }
 
 describe('#26042 — la phrase s’écrit dans la conversation privée', () => {
@@ -119,7 +142,8 @@ describe('#26042 — la phrase s’écrit dans la conversation privée', () => {
   it('sans conversation privée, elle naît par le chemin de l’amitié acceptée', async () => {
     const m = monde({ conversation: null });
     await recordBringPhrase(m.deps, sent());
-    expect(m.created).toEqual([{ userId: MOI, peerId: AUTRE }]);
+    expect(m.created).toEqual([{ userId: MOI, peerId: AUTRE, unspoken: true, peerUnaware: false }]);
+    expect(m.started).toHaveLength(1);
     expect(m.rows[0]).toMatchObject({ conversationId: 'conv-new' });
   });
 
@@ -178,20 +202,32 @@ describe('#26042 — une seule notification, qui dit la réponse', () => {
 });
 
 describe('#26042 — le silence ne se devine pas', () => {
-  it('`unheard` : la ligne naît masquée au destinataire et n’est remise qu’à son auteur', async () => {
-    const m = monde();
-    await recordBringPhrase(m.deps, sent({ unheard: true } as never));
-    expect(m.rows[0]).toMatchObject({ content: 'J’ai besoin d’aide', userDeletions: { create: { userId: AUTRE } } });
-    expect(m.broadcasts).toEqual([]);
-    expect(m.delivered.map((d) => d.recipients)).toEqual([[{ id: `p-${MOI}`, userId: MOI }]]);
-    expect(m.clocks).toHaveLength(1);
+  const heard = async (unheard: boolean, opts: Monde) => {
+    const m = monde(opts);
+    await recordBringPhrase(m.deps, sent(unheard ? ({ unheard: true } as never) : {}));
+    return m;
+  };
+
+  it('`unheard` : la ligne naît masquée au destinataire et part par la même diffusion que l’ordinaire', async () => {
+    const [m, ordinary] = [await heard(true, {}), await heard(false, {})];
+    expect(m.rows[0]).toMatchObject({ content: 'J’ai besoin d’aide', userDeletions: { create: { userId: AUTRE, deletedAt: new Date(0) } } });
+    const { userDeletions: _masked, ...line } = m.broadcasts[0];
+    expect([line]).toEqual(ordinary.broadcasts);
+    expect(m.delivered).toEqual([]);
+    expect(m.clocks).toEqual(ordinary.clocks);
+    expect(m.effects).toEqual(ordinary.effects);
+  });
+
+  it('`unheard` sans conversation : la même naît, sans démarrer ni prévenir l’autre', async () => {
+    const m = await heard(true, { conversation: null, creators: [MOI] });
+    expect(m.created).toEqual([{ userId: MOI, peerId: AUTRE, unspoken: true, peerUnaware: true }]);
+    expect(m.rows).toHaveLength(1);
+    expect(m.broadcasts).toHaveLength(1);
     expect(m.started).toEqual([]);
   });
 
-  it('`unheard` sans conversation : rien ne naît', async () => {
-    const m = monde({ conversation: null });
-    await recordBringPhrase(m.deps, sent({ unheard: true } as never));
-    expect([...m.created, ...m.rows]).toEqual([]);
+  it('`unheard` dans une conversation silencieuse créée par l’autre : elle démarre, l’auteur doit la voir', async () => {
+    expect((await heard(true, { creators: [AUTRE] })).started).toHaveLength(1);
   });
 
   it('renvoyer un Bring après un blocage : même réponse, message compris, et le message n’est dit qu’à soi', async () => {
@@ -235,5 +271,105 @@ describe('#26042 — le silence ne se devine pas', () => {
     expect(datas.length).toBeGreaterThan(0);
     datas.forEach((data) => { expect(data).not.toHaveProperty('message'); expect(data.body).not.toBe('J’ai besoin d’aide'); });
     expect(rings).toEqual([expect.objectContaining({ message: 'need_help' })]);
+  });
+});
+
+describe('#26042 — la loi de la paire est relue à la réponse', () => {
+  const answered = async (cut: Record<string, unknown>) => {
+    const w = world();
+    const stops: Row[] = [];
+    const phrases: BringSpokenPhrase[] = [];
+    const deps = {
+      ...w.deps,
+      io: { to: () => ({ emit: (event: string, payload: Row) => { if (event === 'bring:stopped') stops.push(payload); } }) } as never,
+      onPhrase: (spoken: BringSpokenPhrase) => { phrases.push(spoken); },
+    };
+    const first = await sendBring(deps, MOI, AUTRE);
+    if (first.ok === false) throw new Error(first.code);
+    const bringId = first.data.bringId;
+    const outcome = await stopBring({ ...deps, prisma: { ...deps.prisma, ...cut } as never }, AUTRE, bringId, 'coming');
+    return { outcome, stops, phrases, bringId };
+  };
+
+  it.each([
+    ['lien rompu', { userRelation: { findUnique: async () => null }, friendRequest: { findFirst: async () => null, findMany: async () => [] } }],
+    ['loi illisible', { relationFeatureSetting: { findUnique: async () => { throw new Error('db'); } } }],
+  ])('%s : même réponse HTTP, rien de dit à l’expéditeur', async (_label, cut) => {
+    const { outcome, stops, phrases, bringId } = await answered(cut);
+    expect(outcome).toEqual({ ok: true, status: 200, data: { bringId, stopped: true, reply: 'coming' } });
+    expect(stops).toHaveLength(2);
+    stops.forEach((stop) => expect(stop).not.toHaveProperty('reply'));
+    expect(phrases).toEqual([]);
+  });
+
+  it.each([
+    ['fermée', async () => false],
+    ['illisible', async () => { throw new Error('db'); }],
+  ])('loi %s au moment d’écrire : ni conversation, ni message, ni notification', async (_label, allowed) => {
+    const m = monde({ conversation: null, allowed });
+    await recordBringPhrase(m.deps, reply('coming'));
+    expect([...m.created, ...m.rows, ...m.notes, ...m.broadcasts]).toEqual([]);
+  });
+
+  it.each([
+    ['chiffrée de bout en bout', async () => ({ id: 'c', encryptionMode: 'e2ee', isActive: true, closedAt: null, lastMessageAt: T0, lastActivityAt: null })],
+    ['au régime illisible', async () => { throw new Error('db'); }],
+  ])('conversation %s : le serveur n’apprend pas la réponse, et une réponse est quand même annoncée', async (_label, findFirst) => {
+    const { outcome, stops, phrases, bringId } = await answered({ conversation: { findFirst } });
+    expect(outcome).toEqual({ ok: true, status: 200, data: { bringId, stopped: true } });
+    expect(JSON.stringify([stops, phrases])).not.toContain('coming');
+    expect(phrases).toEqual([expect.objectContaining({ direction: 'reply', bringId })]);
+
+    const m = monde({ blind: { id: 'conv-e2ee', encryptionMode: 'e2ee' } });
+    await recordBringPhrase(m.deps, phrases[0]);
+    expect(m.rows).toEqual([]);
+    expect(m.notes).toEqual([expect.objectContaining({
+      title: 'Mina répond à ton Bring', content: 'Nouvelle notification', context: { conversationId: 'conv-e2ee' },
+      metadata: { action: 'view_conversation', userId: AUTRE, kind: 'wellbeing', via: 'bring', bringId },
+    })]);
+  });
+});
+
+describe('#26042 — ce qui se range, et sous quel régime', () => {
+  const SEALED = { conversation: { id: CONV, encryptionMode: 'server', encryptionEnabledAt: T0 } };
+
+  it('chiffrée au repos : ni la phrase, ni ses traductions, ni son identifiant en base ; le direct part en clair', async () => {
+    const m = monde(SEALED);
+    await recordBringPhrase(m.deps, sent());
+    expect(m.rows[0]).toMatchObject({ content: '', isEncrypted: true, encryptionMode: 'server', metadata: { kind: 'bring', bringId: BRING, direction: 'sent' } });
+    expect(JSON.stringify(m.rows[0])).not.toMatch(/besoin|need/);
+    expect(m.broadcasts[0]).toMatchObject({ content: 'J’ai besoin d’aide', isEncrypted: false, encryptedContent: null });
+    expect((m.broadcasts[0].translations as Record<string, { text: string }>).en.text).toBe('I need help');
+  });
+
+  it('sans clé : rien d’écrit en clair, et la réponse se notifie', async () => {
+    const m = monde({ ...SEALED, noKey: true });
+    await recordBringPhrase(m.deps, reply('yep'));
+    expect(m.rows).toEqual([]);
+    expect(m.reports).toHaveLength(1);
+    expect(m.notes).toHaveLength(1);
+  });
+
+  it.each([
+    ['en clair', {}],
+    ['scellée', SEALED],
+  ])('ligne %s, conversation passée de bout en bout pendant l’écriture : retirée, rien ne part', async (_label, opts) => {
+    const m = monde({ ...opts, modeAfterWrite: 'e2ee' });
+    await recordBringPhrase(m.deps, sent());
+    expect(m.removed).toEqual(['m-1']);
+    expect([...m.rows, ...m.broadcasts, ...m.clocks, ...m.effects]).toEqual([]);
+  });
+
+  it('message et réponse ensemble, sans conversation : une seule naît', async () => {
+    const m = monde({ conversation: null });
+    await Promise.all([recordBringPhrase(m.deps, sent()), recordBringPhrase(m.deps, reply('ok'))]);
+    expect(m.created).toHaveLength(1);
+    expect(m.rows.map((row) => row.conversationId)).toEqual(['conv-new', 'conv-new']);
+  });
+
+  it('aperçu masqué : le titre ne dit pas « va bien »', async () => {
+    const m = monde({ preview: false });
+    await recordBringPhrase(m.deps, reply('ok'));
+    expect(m.notes[0]).toMatchObject({ title: 'Mina répond à ton Bring' });
   });
 });

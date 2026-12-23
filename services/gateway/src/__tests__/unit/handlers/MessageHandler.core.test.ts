@@ -241,7 +241,7 @@ function makeMockPrisma(overrides: Record<string, any> = {}) {
       findUnique: jest.fn(async () => null),
       ...overrides.message,
     },
-    participant: {
+    userMessageDeletion: { findMany: jest.fn(async () => []) }, participant: {
       findMany: jest.fn(async () => []),
       ...overrides.participant,
     },

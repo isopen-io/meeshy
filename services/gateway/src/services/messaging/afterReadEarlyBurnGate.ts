@@ -35,6 +35,7 @@ export async function earlyBurnMayReachSender(params: {
     // près — et `complete === false` dit exactement ce que son `rows.length >
     // cap` disait, plus la PANNE, que son `catch` traitait déjà pareil.
     const audience = await loadLiveAudience(params.prisma, params.conversationId, {
+      about: null,
       cap: EARLY_BURN_GATE_SCAN_CAP,
       scanLabel: 'early-burn-gate',
       onError: params.onError,

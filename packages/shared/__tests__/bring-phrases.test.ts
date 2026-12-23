@@ -89,11 +89,15 @@ describe('#26042 — l’indicateur du message de conversation', () => {
   it.each([
     [null], ['bring'], [[]], [{}], [{ kind: 'call-reaction' }],
     [{ kind: 'bring', bringId: 'x', direction: 'sent', phrase: 'need_help' }],
-    [{ kind: 'bring', bringId: BRING, direction: 'sent', phrase: 'yep' }],
-    [{ kind: 'bring', bringId: BRING, direction: 'reply', phrase: 'need_help' }],
     [{ kind: 'bring', bringId: BRING, direction: 'other', phrase: 'yep' }],
   ])('%j n’en est pas un', (metadata) => {
     expect(parseBringMessage(metadata)).toBeNull();
+  });
+
+  it.each([['sent', undefined], ['reply', undefined], ['sent', 'yep'], ['reply', 'need_help'], ['reply', 'futur'], ['sent', 3]])('%s, phrase %j : l’indicateur tient, sans phrase', (direction, phrase) => {
+    const metadata = { kind: 'bring', bringId: BRING, direction, ...(phrase === undefined ? {} : { phrase }) };
+    expect(parseBringMessage(metadata)).toEqual({ kind: 'bring', bringId: BRING, direction });
+    expect(bringMarkOf(metadata)).toEqual({ bringId: BRING, direction });
   });
 
   it('se retire sans toucher au reste, et laisse les autres métadonnées telles quelles', () => {

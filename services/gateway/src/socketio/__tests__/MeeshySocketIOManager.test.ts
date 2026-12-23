@@ -488,6 +488,7 @@ function makePrisma(): any {
     },
     message: { findUnique: fn(), findFirst: fn() },
     messageAttachment: { findUnique: fn() },
+    userMessageDeletion: { findMany: jest.fn(async () => []) },
     participant: {
       findMany: fn().mockResolvedValue([]),
       findFirst: fn(),

@@ -64,6 +64,8 @@ export type MessageNewEmission<P extends MessageNewPayload> = {
   /** Les clés (`userId ?? id`) des lecteurs exclus de la room, servis par leur variante. */
   readonly hiddenKeys: readonly string[] | ReadonlySet<string>;
   readonly payloadForKey: (key: string) => P;
+  /** Les clés de qui a la ligne MASQUÉE (#26042, `maskedReadersOf`) : exclus de la room, et rien à la place. */
+  readonly withheldKeys?: ReadonlySet<string>;
   /** Le filtre par langue, quand il est ACTIVÉ ; ignoré dès qu'un lecteur est masqué. */
   readonly emitByLanguage?: ((payload: P, exclusion: LanguageExclusion) => void) | null;
   /**
@@ -110,6 +112,8 @@ export function messageNewLiveAudience(readerSigned: ReaderSignedPlanOutcome | u
   return readerSigned && readerSigned !== PLAN_UNAVAILABLE ? 'participant-rooms' : 'conversation-room';
 }
 
+const NOBODY: ReadonlySet<string> = new Set();
+
 export function emitMessageNew<P extends MessageNewPayload>(input: MessageNewEmission<P>): void {
   if (input.readerSigned === PLAN_UNAVAILABLE) return;
   if (input.readerSigned) {
@@ -119,8 +123,9 @@ export function emitMessageNew<P extends MessageNewPayload>(input: MessageNewEmi
 
   const { io, room, senderPayload, peerPayload, senderUserId, senderSocket } = input;
   const onError = input.onEmissionError;
-  const hiddenKeys = [...input.hiddenKeys];
-  const hiddenRooms = hiddenKeys.map((key) => ROOMS.user(key));
+  const withheld = input.withheldKeys ?? NOBODY;
+  const hiddenKeys = [...input.hiddenKeys].filter((key) => !withheld.has(key));
+  const hiddenRooms = [...hiddenKeys, ...withheld].map((key) => ROOMS.user(key));
   const byLanguage = hiddenRooms.length === 0 ? input.emitByLanguage ?? null : null;
 
   // L'enrobage est PAR AUDIENCE, pour la raison du régime par lecteur, sur le
@@ -174,6 +179,7 @@ function emitPerReader<P extends MessageNewPayload>(input: MessageNewEmission<P>
   const hidden = new Set(input.hiddenKeys);
   const senderRoom = input.senderUserId ? ROOMS.user(input.senderUserId) : null;
   for (const target of readerSigned.targets) {
+    if (input.withheldKeys?.has(target.key)) continue;
     const isSender = target.participantId === input.senderParticipantId || target.room === senderRoom;
     // L'enrobage est PAR CIBLE, et c'est la GRANULARITÉ qui compte ici (audit
     // adversarial de #17026). Un enrobage autour de la boucle entière garde

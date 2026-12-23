@@ -123,7 +123,7 @@ export async function broadcastReactionMutation(params: {
     // #20989 — la room de conversation PLUS les rooms personnelles (voir
     // `reactionAudience.ts`). L'audience se lit AVANT l'émission, et une lecture
     // tombée rend la room de conversation seule : élargir ne peut pas rétrécir.
-    const target = await reactionAudienceTarget(params.prisma, conversationId, { onError });
+    const target = await reactionAudienceTarget(params.prisma, conversationId, { about: params.messageId, onError });
     emitToConversationRoom(manager.getIO()?.to(target), eventType, payload);
   } catch (error) {
     onError?.(error);

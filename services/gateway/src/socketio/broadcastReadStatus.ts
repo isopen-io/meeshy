@@ -17,6 +17,7 @@ import {
   type ConversationRoomEmitter,
   type ParticipantRoomTarget,
 } from "./emitToConversationParticipants.js";
+import { maskedReadersByMessage } from "./maskedReaders.js";
 import { bridgeComputed, bridgeNotComputed } from "./unreadBridgeField.js";
 
 import { enhancedLogger } from "../utils/logger-enhanced.js";
@@ -844,7 +845,11 @@ export async function broadcastReadStatus(
   // exact. Les DEUX audiences (éventail, room personnelle de l'acteur) sont
   // servies pour CHAQUE résumé — jamais un agrégat qui rétrograderait au
   // silence les messages qui ne sont pas le dernier de la conversation.
+  // #26042 — l'accusé d'un message ne nomme pas ce message à qui l'a masqué.
+  const maskedBy = await maskedReadersByMessage(prisma, summaries.map((summary) => summary.messageId));
+
   for (const summary of summaries) {
+    const unaware = [...(maskedBy.get(summary.messageId) ?? [])].map((userId) => ROOMS.user(userId));
     // Chaque résumé est ISOLÉ (#20978, audit adversarial). Avant le mode par
     // message il n'y avait qu'un accusé à perdre quand l'adaptateur levait ;
     // désormais une levée sur le premier privait les N−1 suivants du leur, pour
@@ -889,10 +894,11 @@ export async function broadcastReadStatus(
           ...readersWithheld,
           ...readMasked,
           ...bloodRooms,
+          ...unaware,
         ],
       });
 
-      emitToRooms(readMasked, masked);
+      emitToRooms(readMasked.filter((room) => !unaware.includes(room)), masked);
 
       // La version de l'acteur, dans sa seule room personnelle — celle que
       // toutes ses sessions ont rejointe à l'authentification, compte ou pas.

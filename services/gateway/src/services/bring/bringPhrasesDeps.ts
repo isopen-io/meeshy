@@ -7,15 +7,26 @@ import { createDirectConversation } from '../conversations/createDirectConversat
 import { conversationMessageStatsService, statsAuthorKey } from '../ConversationMessageStatsService';
 import { MessageReadStatusService } from '../MessageReadStatusService';
 import { getSharedNotificationService } from '../notifications/notification-service-registry';
+import { getCacheStore } from '../CacheStore';
+import { noticeSealerOf } from '../conversations/noticeAtRest';
+import { withCacheLock } from '../phoneReachability/phoneReachabilityStore';
+import { thresholdsNow } from '../relations/relationRequestGate';
+import { judge, receptionPrefs, type BringLawDeps } from './bringLaw';
+import { bringServiceEnabled } from './bringPush';
 import type { BringPhraseDeps, WrittenBringMessage } from './bringPhrases';
 
 export function bringPhraseDepsOf(fastify: FastifyInstance): BringPhraseDeps {
   const report = (message: string, error: unknown): void => logError(fastify.log, message, error);
+  const law: BringLawDeps = { prisma: fastify.prisma, thresholds: thresholdsNow(), now: () => new Date(), enabled: bringServiceEnabled(), report };
   return {
     prisma: fastify.prisma,
     notice: noticeDelivery(fastify.socketIOHandler),
-    createConversation: (pair) =>
-      createDirectConversation({ prisma: fastify.prisma, manager: fastify.socketIOHandler?.getManager(), report }, pair),
+    createConversation: (pair, birth) =>
+      createDirectConversation({ prisma: fastify.prisma, manager: fastify.socketIOHandler?.getManager(), report }, pair, birth),
+    allowed: async (fromUserId, toUserId) => (await judge(law, fromUserId, toUserId)).ok,
+    showsPreview: async (userId) => (await receptionPrefs(law, userId)).showPreview,
+    exclusively: (key, run) => withCacheLock(getCacheStore(), key, run),
+    seal: noticeSealerOf(fastify.prisma),
     notifications: getSharedNotificationService() ?? null,
     afterWrite: async (written) => {
       const effects = await Promise.allSettled([countMessage(fastify, written), readWhatWasAnswered(fastify, written)]);

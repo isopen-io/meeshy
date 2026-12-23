@@ -148,6 +148,7 @@ export async function buildBringApp(
         return { count: 1 };
       }),
     },
+    conversation: { findFirst: async () => null },
     userPreferences: {
       findUnique: jest.fn(async (args: { where: { userId: string } }) => {
         const notification = options.personnes?.[args.where.userId]?.notification;
