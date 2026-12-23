@@ -77,7 +77,7 @@ Cotes, en pixels d'une carte de 1080 de large. `W` = largeur de la colonne de la
 
 | Forme | Dessin |
 |---|---|
-| Contenu | la carte d'une conversation et d'une scène, largeur `W`, coins 32. Le visuel du contenu à son rapport (4:5 à 16:9 ; 2:3 pour un réel ou une story) ; voile du haut : avatar 56, nom 600/28, pastille du type (icône et mot) ; voile du bas : ♥ et favoris, chiffres seuls. Dessous, le texte servi 500/30 sur trois lignes, marge 28. Sans visuel : le bandeau de l'auteur, puis le texte sur six lignes, sur `quotePanel`. Une vidéo porte son triangle et sa durée, un son son lecteur |
+| Contenu | la carte d'une conversation et d'une scène, largeur `W`, coins 32. Le visuel du contenu à son rapport (4:5 à 16:9 ; 2:3 pour un réel ou une story) ; voile du haut : avatar 56, nom 600/28, pastille du type (icône et mot) ; voile du bas : ♥ et favoris, chiffres seuls. Dessous, le texte servi 500/30 sur trois lignes, marge 28. Sans visuel : le bandeau de l'auteur, puis le texte sur six lignes, sur `quotePanel`. Le visuel ne prend jamais plus de 62 % de la hauteur utile. Une vidéo porte son triangle et sa durée, un son son lecteur |
 | Pastille | hauteur 76, coins 38, marge 28 ; glyphe de chaîne 34 (accent), espace 16, une ligne 600/30 : titre d'aperçu, sinon adresse ; largeur au plus juste, bornée à `W` |
 | Carte | hauteur 184, coins 32, largeur `W` ; carré de 184 au départ : image couvrante, sinon monogramme 800/72 sur l'accent ; marge 28 ; titre 700/34 sur deux lignes, puis détail 400/26 et hôte 600/26, une ligne chacun, tant qu'ils tiennent |
 | Bannière | largeur `W`, coins 32 ; image en tête, hauteur `W` × 0,525 ; dessous, marge 28 : hôte 600/26, titre 700/36 sur deux lignes, détail 400/28 sur deux lignes |
@@ -114,13 +114,15 @@ Un format enregistré avant se relit : noms masqués → sans auteur, anonymat �
 
 ## 8. Le type du contenu
 
-Une pastille en tête de carte, au départ, au-dessus de l'en-tête : Post, Réel, Story, Humeur ou Commentaire. Hauteur 52, coins 26, marge 20, glyphe 28 (accent), espace 12, mot 600/26 à l'encre `quoteInk`, fond `quotePanel`. Les mots et les glyphes sont ceux de la carte de contenu. Rien par défaut.
+Une pastille en tête de carte, au départ, au-dessus de l'en-tête : Post, Réel, Story, Humeur ou Commentaire. Hauteur 52, coins 26, marge 20, glyphe 28 (accent), espace 12, mot 600/26 à l'encre `quoteInk`, fond `quotePanel`. À 28 de ce qui suit. Les mots et les glyphes sont ceux de la carte de contenu. Rien par défaut.
 
 ## 9. Sons et vidéos, en partie ou en entier
 
 La vidéo (ou le GIF) rend **tout le média par défaut**, ou une durée (5 s, 15 s, 30 s, 1 min), une part au-delà d'une minute (1/4, 2/4, 3/4), ou un passage tiré par deux poignées sur la bande. Un GIF tient en six secondes. La bande se lit au clavier et au lecteur d'écran (deux curseurs, début et fin). L'aperçu joue le passage choisi, son compris. L'export montre sa progression et s'annule ; il écrit au fil de l'eau, sans garder les images en mémoire.
 
 **Un son** garde ses quatre lecteurs (onde, spectre, pastille, étiquette), sa transcription et son minuteur ; il se pose au-dessus, en dessous, ou **en fond** : le lecteur couvre alors toute la carte sous le voile, le texte par-dessus. **Une vidéo en fond** couvre toute la carte et y joue, cadrée ; le voile garde le texte lisible sur chaque image, pas seulement sur l'affiche.
+
+Le lecteur en fond, sur une carte `w` × `h` : **onde**, des barres en miroir de bord à bord, hauteur `h` × 0,5, centrées ; **spectre**, des barres de bord à bord montant du bas, hauteur `h` × 0,6 ; **pastille**, un disque à l'accent, rayon 0,34 × le petit côté, centré, avec son triangle ; **étiquette**, le nom du son en 700, corps `w` × 0,12, quatre lignes au plus, au départ, centré en hauteur. La durée se lit en 600/30 dans la marge du bas, à la fin. Pendant l'export, les barres jouées prennent l'accent. Un visuel ET un son : le visuel couvre la carte, le lecteur reste dans la colonne.
 
 ## 10. Les mots
 
