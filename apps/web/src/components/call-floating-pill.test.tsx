@@ -9,6 +9,7 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { callActions } from '@/lib/calls/call-actions';
 import { speakerColor } from '@/lib/calls/call-speaker-color';
 import type { ActiveCall } from '@/lib/calls/call-store';
+import { translate } from '@/lib/i18n-catalog';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 import { loadPillMotion, type ViewMotion } from '@/lib/calls/use-pill-motion';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -99,6 +100,34 @@ describe('le glissé de la capsule (P18.10)', () => {
 
   test('pendant mon partage, il ne replie pas la capsule et ne rouvre pas l’appel non plus', async () => {
     expect(await swipeThenRelease(call({ screenSharing: true }))).toEqual([]);
+  });
+});
+
+const ringing = (overrides: Partial<ActiveCall> = {}): ActiveCall => call({ direction: 'incoming', phase: { kind: 'incoming' }, connectedAt: null, display: 'pill', ...overrides });
+
+/**
+ * **UN CONTRÔLE EXISTE S'IL A UN EFFET** (#25889) — la sonnerie rangée (`stowedRinging`) reste la capsule : la
+ * bulle n'a pas de forme qui sonne, donc « replier » n'y est pas rendu et le glissé n'y replie rien. Le micro
+ * y reste (un choix que le décroché applique) et raccrocher y refuse l'appel.
+ */
+describe('la capsule d’une sonnerie rangée (#25889)', () => {
+  test('« replier en bulle » n’est pas rendu tant que l’appel sonne ; micro et raccrocher y sont', () => {
+    const html = renderToStaticMarkup(<CallPillBar call={ringing()} away={false} />);
+    expect(html).not.toContain('data-call-pill-collapse');
+    expect(html).toContain('aria-pressed="false"');
+    expect(html).toContain(translate('fr', 'call.hangup'));
+  });
+
+  test('établi, « replier en bulle » est rendu', () => {
+    expect(renderToStaticMarkup(<CallPillBar call={call()} away={false} />)).toContain('data-call-pill-collapse');
+  });
+
+  test('le glissé de la capsule qui sonne ne replie rien et ne rouvre pas la bannière', async () => {
+    expect(await swipeThenRelease(ringing())).toEqual([]);
+  });
+
+  test('le micro coupé rangé se lit sur la capsule', () => {
+    expect(renderToStaticMarkup(<CallPillBar call={ringing({ micMuted: true })} away={false} />)).toContain('aria-pressed="true"');
   });
 });
 

@@ -175,7 +175,8 @@ export function createEngineRing(ctx: EngineRingDeps): EngineRing {
     stopTimer();
     const token = ctx.generation();
     session().telemetry = markNegotiating(session().telemetry, deps.now());
-    write({ ...call, phase: { kind: 'connecting' }, micMuted: options?.micMuted === true });
+    const muted = options?.micMuted ?? call.micMuted;
+    write({ ...call, phase: { kind: 'connecting' }, micMuted: muted });
     const video = call.media === 'video' && options?.audioOnly !== true;
     const warmed = await warm.media(video);
     const stream = warmed ?? (await ctx.acquire(video, 'user'));
@@ -185,7 +186,6 @@ export function createEngineRing(ctx: EngineRingDeps): EngineRing {
       refuse(callId);
       return;
     }
-    const muted = options?.micMuted === true;
     if (warmed !== null) for (const microphone of stream.getAudioTracks()) microphone.enabled = !muted;
     update((current) => ({ ...current, localStream: stream, cameraOn: stream.getVideoTracks().length > 0 }));
     warm.pickUp(stream);

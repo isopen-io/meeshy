@@ -53,4 +53,4 @@
 # `Date.now`, `performance.now` ET le délai des témoins : le processus entier
 # s'arrête au premier témoin qui attend une minuterie.
 [test]
-preload = ["./src/test-support/timezone-isolation.ts", "./src/test-support/fake-clock-isolation.ts", "./src/test-support/act-leak-guard.ts", "./src/test-support/interface-catalog-preload.ts", "./src/test-support/end-to-end-regime-isolation.ts", "./src/test-support/presence-isolation.ts", "./src/test-support/caption-reveals-isolation.ts", "./src/test-support/fixture-story-removals-isolation.ts"]
+preload = ["./src/test-support/timezone-isolation.ts", "./src/test-support/fake-clock-isolation.ts", "./src/test-support/act-leak-guard.ts", "./src/test-support/interface-catalog-preload.ts", "./src/test-support/end-to-end-regime-isolation.ts", "./src/test-support/presence-isolation.ts", "./src/test-support/caption-reveals-isolation.ts", "./src/test-support/fixture-story-removals-isolation.ts", "./src/test-support/playback-interruption-isolation.ts"]
