@@ -92,6 +92,14 @@ export type ApiFailure = {
    */
   readonly resetAt?: string;
   /**
+   * LA FIN D'UN VERROU DE COMPTE (#25978) — `lockedUntil` d'un `423
+   * USER_LOCKED`, étalé à la racine par `typedErrorResponse`
+   * (`services/gateway/src/errors/custom-errors.ts`). BRUT ici :
+   * `placeLoginFailure` le valide là où il sert. Absent d'une ancienne
+   * passerelle, jamais fabriqué.
+   */
+  readonly lockedUntil?: string;
+  /**
    * Les pseudos LIBRES servis avec un refus `USERNAME_TAKEN` (#6479).
    *
    * `suggestionsDePseudo` (`registration.service.ts`) en rend trois, en UNE
@@ -586,6 +594,7 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
       ...(typeof envelope.retryAfter === 'number' ? { retryAfter: envelope.retryAfter } : {}),
       ...(Number.isInteger(envelope.limit) && (envelope.limit as number) > 0 ? { limit: envelope.limit as number } : {}),
       ...(typeof envelope.resetAt === 'string' && envelope.resetAt !== '' ? { resetAt: envelope.resetAt } : {}),
+      ...(typeof envelope.lockedUntil === 'string' && envelope.lockedUntil !== '' ? { lockedUntil: envelope.lockedUntil } : {}),
       ...(suggestionsOf(envelope).length > 0 ? { suggestions: suggestionsOf(envelope) } : {}),
       ...(typeof envelope.suggestedNickname === 'string' && envelope.suggestedNickname.trim() !== ''
         ? { suggestedNickname: envelope.suggestedNickname }
