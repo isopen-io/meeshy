@@ -143,7 +143,7 @@ export function imagerSheetBench(mounter: Mounter) {
   };
 
   const tap = async (host: HTMLElement, selector: string) => {
-    const target = host.querySelector(selector);
+    const target = host.querySelector<HTMLElement>(selector);
     if (target === null) throw new Error(`introuvable : ${selector}`);
     await mounter.click(target);
     await mounter.settle();

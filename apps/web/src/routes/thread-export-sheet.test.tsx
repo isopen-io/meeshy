@@ -1,14 +1,13 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { INITIAL_MESSAGE_CARD_FORMAT, MESSAGE_CARD_FORMAT_KEY } from '@/lib/export/message-card-format';
-import type { MessageCardSubject } from '@/lib/export/message-card-subject';
 import { ALL_TEMPLATE_IDS, CARD_TYPEFACE_IDS } from '@/lib/export/message-card-templates';
 import { MESSAGE_CARD_USAGE_KEY } from '@/lib/export/message-card-usage';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadExportCardCatalog } from '@/lib/i18n-export-card-catalog';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
-import { facetsOf, imagerSheetBench, memoryStorage, messageSubject as subject, openedFacet, sectionsOf, storedFormat, valuesOf } from '@/test-support/imager-sheet-harness';
+import { facetsOf, imagerSheetBench, memoryStorage, messageSubject as subject, openedFacet, sectionsOf, storedFormat } from '@/test-support/imager-sheet-harness';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const mounter = createActMounter();

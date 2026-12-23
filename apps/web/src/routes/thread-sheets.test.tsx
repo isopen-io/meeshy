@@ -286,7 +286,7 @@ describe('ThreadMessageSheets — les feuilles du message (#7429, extrait de rou
     const host = await mountSheets(menuOf({ exportFor: { messageId: SERVER_MESSAGE_ID, quick: false } }), [ownMessage({ attachments: [] })]);
     await loadExportCardCatalog('fr');
     await mounter.settle();
-    expect(host.querySelectorAll('[data-export-tab]').length > 1).toBe(true);
+    expect(host.querySelectorAll('[data-export-section]').length > 1).toBe(true);
   });
 
   test('« Imager la discussion » (#9039) monte l’atelier sur la discussion — un choisi protégé n’en monte aucun', async () => {
@@ -295,11 +295,11 @@ describe('ThreadMessageSheets — les feuilles du message (#7429, extrait de rou
     const host = await mountSheets(menuOf(request), [earlier, ownMessage({ attachments: [] })]);
     await loadExportCardCatalog('fr');
     await mounter.settle();
-    expect(host.querySelectorAll('[data-export-tab]').length > 1).toBe(true);
+    expect(host.querySelectorAll('[data-export-section]').length > 1).toBe(true);
     mounter.unmountAll();
 
     const veiled = await mountSheets(menuOf(request), [earlier, ownMessage({ attachments: [], isBlurred: true })]);
-    expect(has(veiled, '[data-export-tab]')).toBe(false);
+    expect(has(veiled, '[data-export-section]')).toBe(false);
   });
 
   test('le menu reçoit le sous-menu de « Transférer » (#9039)', async () => {
@@ -342,7 +342,7 @@ describe('ThreadMessageSheets — les feuilles du message (#7429, extrait de rou
 
   test('un message protégé ne monte aucune carte, même ciblé', async () => {
     const host = await mountSheets(menuOf({ exportFor: { messageId: SERVER_MESSAGE_ID, quick: false } }), [ownMessage({ isBlurred: true })]);
-    expect(has(host, '[data-export-tab]')).toBe(false);
+    expect(has(host, '[data-export-section]')).toBe(false);
   });
 
   test('réagir depuis la feuille de réactions pose la réaction PUIS referme la feuille', async () => {
