@@ -45,6 +45,8 @@ nonisolated struct KernelIncoming: Identifiable {
     var durationMs: Int?
     var thumbnail: Data?
     var source: String?
+    /// Un essai précédent l'a peut-être déjà rangé : sa validation est partie, la réponse s'est perdue.
+    var mayBeKept = false
 }
 
 /// Une ligne ouverte hors du fil principal : son manifeste et sa vignette décodée.
@@ -165,6 +167,7 @@ extension KernelVaultModel {
             KernelSignpost.end(interval)
         }
         let startedAt = epoch
+        if incoming.mayBeKept { uncertain.insert(incoming.id) }
         do {
             let token = try session()
             let ck = try key(for: incoming.category)
@@ -184,6 +187,8 @@ extension KernelVaultModel {
                 encryptedManifest: try KernelCrypto.sealManifest(manifest, dek: dek),
                 wrappedDek: wrappedDek, cipherSize: KernelCrypto.cipherSize(plainSize: incoming.data.count),
                 partCount: partCount, session: token)
+            // La passerelle vient de dire où en est l'élément : le doute d'un essai précédent est levé.
+            uncertain.remove(incoming.id)
             if !created.isCommitted {
                 try await sendParts(of: incoming, to: created.id, partCount: partCount, dek: dek, token: token, since: startedAt)
             }
@@ -213,7 +218,18 @@ extension KernelVaultModel {
         try stillInside(since: startedAt)
         let commit = KernelSignpost.begin(.commit)
         defer { KernelSignpost.end(commit) }
-        try await service.commitItem(itemId: itemId, session: token)
+        uncertain.insert(incoming.id)
+        do {
+            try await service.commitItem(itemId: itemId, session: token)
+            uncertain.remove(incoming.id)
+        } catch {
+            // Refusée avant d'agir : rien n'a été rangé. Toute autre erreur laisse le doute.
+            switch error as? KernelServiceError {
+            case .sessionRequired, .accountSessionExpired: uncertain.remove(incoming.id)
+            default: break
+            }
+            throw error
+        }
     }
 
     // MARK: - Lire (N10, #23824)

@@ -81,6 +81,8 @@ final class KernelVaultModel: ObservableObject {
     /// La porte au-dessus du pavé de CE code : fermée tant que c'est un autre code qui l'a ouverte.
     func door(above target: KernelCategory?) -> KernelVaultDoor { target == doorTarget ? door : .closed }
     @Published var lastError: String?
+    /// Les médias dont la validation est partie sans réponse : on ne sait pas s'ils sont rangés.
+    var uncertain: Set<UUID> = []
     /// Le coffre a été créé pendant qu'on quittait le Kernel : le pavé
     /// d'ouverture le dit, jusqu'à la prochaine ouverture.
     @Published private(set) var createdWhileLeaving = false
@@ -421,15 +423,18 @@ final class KernelVaultModel: ObservableObject {
     /// Sort du Kernel sans avoir gardé `parcel` : son texte et ses clés s'effacent d'abord, puis le dépôt qu'un essai
     /// coupé a pu laisser se retire, sous la session qui se révoque ensuite.
     @discardableResult
-    func leave(abandoning parcel: KernelKeptParcel) -> Task<Void, Never> {
-        parcel.draft.discard()
+    func leave(abandoning parcel: KernelKeptParcel, saying: @escaping @MainActor (KernelKeptOutcome) -> Void = { _ in }) -> Task<Void, Never> {
+        let known = parcel.draft.discard()
         let folder = try? heldKeptFolder()
         let token = sessionToken
         forgetKeys()
-        guard let token else { return Task {} }
+        guard let token else {
+            saying(known)
+            return Task {}
+        }
         let lease = BackgroundTaskLease(scheduler: backgroundTasks, name: "kernel.kept.abandon")
         return Task {
-            await folder?.abandon(parcel.draft)
+            saying(await folder?.abandon(parcel.draft) ?? known)
             await revoke(token).value
             lease.end()
         }

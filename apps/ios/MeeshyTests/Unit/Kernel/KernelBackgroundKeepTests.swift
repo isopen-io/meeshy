@@ -228,10 +228,11 @@ final class KernelBackgroundKeepTests: XCTestCase {
     /// La feuille n'a plus de bouton « Chiffrer et garder » : la garde part seule, en arrière-plan.
     func test_keepSheet_handsTheKeepToTheBackground_withoutAButtonToWaitOn() throws {
         let sheet = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Kernel/KernelKeepSheet.swift"))
-        XCTAssertTrue(sheet.contains("KernelBackgroundKeep.shared.keep(items, from: 0, with: model)"))
+        XCTAssertTrue(sheet.contains("keeper.keep(items, from: 0, with: model)"))
+        XCTAssertTrue(sheet.contains("keeper: KernelBackgroundKeep = .shared"), "hors des témoins, la garde est celle de l'app")
         XCTAssertFalse(sheet.contains("kernel.keep.confirm"))
         XCTAssertFalse(sheet.contains("kernel.add.save"))
-        XCTAssertTrue(sheet.contains("KernelBackgroundKeep.shared.holds(model)"),
+        XCTAssertTrue(sheet.contains("keeper.holds(model)"),
                       "la feuille ne laisse ses clés que tant que la garde tient ce modèle")
         XCTAssertFalse(sheet.contains("guard !handedOff"))
     }
@@ -338,6 +339,48 @@ final class KernelBackgroundKeepTests: XCTestCase {
         XCTAssertTrue(KernelUnlockView.warmsRecents(category: nil, forKeeping: false))
         XCTAssertFalse(KernelUnlockView.warmsRecents(category: nil, forKeeping: true), "garder n'ouvre pas l'accueil")
         XCTAssertFalse(KernelUnlockView.warmsRecents(category: .video, forKeeping: false))
+    }
+
+    // MARK: - La validation est partie, sa réponse s'est perdue
+
+    func test_keep_lostCommitAnswer_saysTheMediaMayBeKept_andItsRetryDoesNotDoubleIt() async throws {
+        let (model, service) = try await openedModel()
+        let (keeper, announcer, retried) = makeKeeper()
+        await service.loseNextCommitResponse()
+
+        await keeper.keep([photo("plage.jpg")], from: 0, with: model).value
+
+        XCTAssertEqual(announcer.stops.map(\.message), [KernelKeepCopy.maybeKept])
+        announcer.stops.first?.retry()
+        let again = try XCTUnwrap(retried.batches.first)
+        XCTAssertEqual(again.map(\.mayBeKept), [true])
+        let reopened = await model.unlock(code: "code-du-kernel-1")
+        XCTAssertEqual(reopened, .opened)
+
+        await keeper.keep(again, from: 0, with: model).value
+
+        XCTAssertEqual(announcer.keptToasts.map(\.message), [KernelKeepCopy.kept(in: .image)])
+        let created = await service.created, committed = await service.committed
+        XCTAssertEqual(Set(created.map(\.clientItemId)).count, 1, "le même élément, jamais un second")
+        XCTAssertEqual(committed.count, 1)
+    }
+
+    /// Le toast parti, le doute reste tenu : quitter l'app le dit au lieu de l'oublier en silence.
+    func test_doubtfulMedia_isNotForgottenInSilence_exceptByAnotherAccount() async throws {
+        for signsOut in [false, true] {
+            let (model, service) = try await openedModel()
+            let center = NotificationCenter(), accounts = PassthroughSubject<String?, Never>()
+            let (keeper, announcer, _) = makeKeeper(center: center, accounts: accounts)
+            await service.loseNextCommitResponse()
+            await keeper.keep([photo("plage.jpg")], from: 0, with: model).value
+            announcer.stops = []
+
+            if signsOut { accounts.send("compte-b") } else {
+                center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+            }
+
+            XCTAssertEqual(announcer.refusals, signsOut ? [] : [KernelKeepCopy.unconfirmed])
+        }
     }
 
     // MARK: - Fabrique

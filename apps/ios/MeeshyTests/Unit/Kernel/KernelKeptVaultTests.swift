@@ -748,11 +748,11 @@ final class KernelKeptVaultTests: XCTestCase {
         guard case .ready(let draft) = KernelKeptDraft.compose(message, files: files.map { KernelDataSource($0) }, account: account) else {
             throw KernelCrypto.Failure.malformed
         }
-        return KernelKeptParcel(draft: draft, author: message.author.displayName, excerpt: message.text?.content, messageType: message.messageType,
+        return KernelKeptParcel(draft: draft, messageId: message.ref.messageId, author: message.author.displayName, excerpt: message.text?.content, messageType: message.messageType,
                                 shape: .text, thumbnail: nil, categories: [], recheck: recheck)
     }
 
-    private func openedModel(gateway: FakeKeptGateway = FakeKeptGateway(), ready: Bool = true, exportKey: Data = exportKey,
+    func openedModel(gateway: FakeKeptGateway = FakeKeptGateway(), ready: Bool = true, exportKey: Data = exportKey,
                              masterKey: SymmetricKey = KernelCrypto.randomKey(),
                              account: @escaping @MainActor () -> String? = { KernelKeptVaultTests.account }) async throws -> (KernelVaultModel, FakeKeptGateway) {
         let service = MockKernelService(status: try Self.status(ready: ready), grant: try KernelVaultModelTests.grant(exportKey: exportKey, masterKey: masterKey))

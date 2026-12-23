@@ -209,6 +209,15 @@ extension KernelKeepCopy {
         String(localized: "kernel.keep.interrupted", defaultValue: "Garde interrompue : tu es sorti du Kernel.")
     }
 
+    /// La validation est partie, sa réponse s'est perdue : le même média repart sans se doubler.
+    static var maybeKept: String {
+        String(localized: "kernel.keep.maybeKept", defaultValue: "Ce média est peut-être déjà gardé. Réessaie : il ne sera pas gardé deux fois.")
+    }
+
+    static var unconfirmed: String {
+        String(localized: "kernel.keep.unconfirmed", defaultValue: "Impossible de vérifier si le média est gardé. Regarde dans ton Kernel.")
+    }
+
     static func reason(lastError: String?) -> String {
         lastError ?? interrupted
     }

@@ -196,11 +196,14 @@ struct KernelKeepSheet: View {
     let message: KernelKeptParcel?
     private let isRetry: Bool
     private let accounts: AnyPublisher<String?, Never>
+    private let keeper: KernelBackgroundKeep
     /// Le compte pour qui la feuille s'est ouverte.
     @State private var owner: String?
     @StateObject private var model: KernelVaultModel
     /// Remis à la garde en arrière-plan : le modèle et ses clés sont à elle, la fermeture ne les touche plus.
     @State private var handedOff = false
+    /// Le message a déjà été oublié ou rendu : la fermeture n'y revient pas.
+    @State private var isSettled = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
 
@@ -209,7 +212,9 @@ struct KernelKeepSheet: View {
 
     init(batch: KernelKeepBatch, model: @escaping @autoclosure () -> KernelVaultModel = KernelVaultModel(),
          owner: String? = AuthManager.shared.activeAccountId,
-         accounts: AnyPublisher<String?, Never> = KernelBackgroundKeep.activeAccounts(), onClose: (() -> Void)? = nil) {
+         accounts: AnyPublisher<String?, Never> = KernelBackgroundKeep.activeAccounts(),
+         keeper: KernelBackgroundKeep = .shared, onClose: (() -> Void)? = nil) {
+        self.keeper = keeper
         _owner = State(initialValue: owner)
         isRetry = batch.isRetry
         self.accounts = accounts
@@ -221,7 +226,7 @@ struct KernelKeepSheet: View {
 
     /// La garde en arrière-plan tient-elle ENCORE ce modèle ? Seulement alors ses clés lui appartiennent :
     /// la garde finie, la fermeture et l'arrière-plan sortent de nouveau du Kernel.
-    private var keptInBackground: Bool { KernelBackgroundKeep.shared.holds(model) }
+    private var keptInBackground: Bool { keeper.holds(model) }
 
     private var stage: KernelKeepStage {
         KernelKeepStage.resolve(isOpen: model.isOpen, settingUp: model.setupInProgress,
@@ -274,12 +279,12 @@ struct KernelKeepSheet: View {
             guard !keptInBackground else { return }
             let wasOpen = model.isOpen
             model.scenePhaseChanged(phase)
-            if phase == .background, KernelKeepStage.closesInBackground(holdsMessage: message != nil, wasOpen: wasOpen, isRetry: isRetry) { forgetAndClose() }
+            if phase == .background, KernelKeepStage.closesInBackground(holdsMessage: message != nil, wasOpen: wasOpen, isRetry: isRetry) { forgetAndClose(saysDoubt: true) }
         }
         .onReceive(accounts) { account in
             // Un autre compte, ou plus aucun : ce qu'on gardait n'est pas à lui (#26073).
             guard account != owner, !handedOff else { return }
-            forgetAndClose()
+            forgetAndClose(saysDoubt: false)
         }
         .task(id: stage) { handOffWhenOpen() }
         .modifier(KernelPrivacyShield())
@@ -289,14 +294,31 @@ struct KernelKeepSheet: View {
         }
     }
 
-    /// Remis à la garde, le brouillon est à elle ; sinon la feuille qui se ferme y renonce.
+    /// Remis à la garde, le brouillon est à elle ; sinon la feuille qui se ferme y renonce, sauf s'il est peut-être déjà
+    /// gardé : il retourne attendre, et l'app le redit.
     private func leave() {
-        if let message, !handedOff { model.leave(abandoning: message) } else { model.leave() }
+        if handedOff || isSettled { return _ = model.leave() }
+        isSettled = true
+        guard let message else {
+            model.leave()
+            return keeper.giveBack(items)
+        }
+        guard message.draft.mayBeKept else { return _ = model.leave(abandoning: message) }
+        model.leave()
+        keeper.giveBack(message)
     }
 
-    private func forgetAndClose() {
-        leave()
-        close()
+    /// L'app est quittée, ou le compte change : le brouillon s'oublie. Un doute se dit, jamais à un autre compte.
+    private func forgetAndClose(saysDoubt: Bool) {
+        defer { close() }
+        if handedOff || isSettled { return _ = model.leave() }
+        isSettled = true
+        if let message {
+            model.leave(abandoning: message) { [keeper] outcome in if saysDoubt { keeper.gaveUp(outcome) } }
+        } else {
+            model.leave()
+            if saysDoubt { keeper.gaveUp(items) }
+        }
     }
 
     /// Autour du pavé, le texte grandit jusque-là : plus grand, il pousserait les touches hors de l'écran.
@@ -331,9 +353,9 @@ struct KernelKeepSheet: View {
         guard KernelKeepStage.handsOff(stage, alreadyHandedOff: handedOff) else { return }
         handedOff = true
         if let message {
-            KernelBackgroundKeep.shared.keep(message, with: model)
+            keeper.keep(message, with: model)
         } else {
-            KernelBackgroundKeep.shared.keep(items, from: 0, with: model)
+            keeper.keep(items, from: 0, with: model)
         }
         close()
     }

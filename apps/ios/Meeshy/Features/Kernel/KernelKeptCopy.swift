@@ -29,6 +29,11 @@ enum KernelKeptCopy {
     static var tooLarge: String { String(localized: "kernel.kept.tooLarge", defaultValue: "Ce message est trop volumineux pour le Kernel.") }
 
     static var notKept: String { String(localized: "kernel.kept.notKept", defaultValue: "Message non gardé. Recommence depuis la conversation.") }
+    /// La réponse s'est perdue, le brouillon est encore là : il repart sans se doubler.
+    static var maybeKept: String {
+        String(localized: "kernel.kept.maybeKept", defaultValue: "Ce message est peut-être déjà gardé. Réessaie : il ne sera pas gardé deux fois.")
+    }
+    static var inProgress: String { String(localized: "kernel.kept.inProgress", defaultValue: "Ce message est en train d'être gardé.") }
     /// La passerelle n'a pas répondu : ne jamais affirmer que rien n'est gardé.
     static var unconfirmed: String {
         String(localized: "kernel.kept.unconfirmed", defaultValue: "Impossible de vérifier si le message est gardé. Regarde dans ton Kernel.")

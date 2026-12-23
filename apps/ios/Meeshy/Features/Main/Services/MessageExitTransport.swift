@@ -112,7 +112,7 @@ enum MessageExitTransport {
         guard availability.verdict() == .served, thread.offers(message) else { return keepInKernel(message, through: coordinator) }
         let frozen = KernelKeptSource.reading(message, in: viewModel)
         Task {
-            await coordinator.keepInKernel { resolver in
+            await coordinator.keepInKernel(messageId: message.id) { resolver in
                 var source = frozen
                 source.authorAvatar = await KernelKeptPreparer.portrait(message.senderAvatarURL)
                 return await KernelKeptPreparer.prepare(source, resolver: resolver) { await thread.refusalBeforeCommit(of: message) }

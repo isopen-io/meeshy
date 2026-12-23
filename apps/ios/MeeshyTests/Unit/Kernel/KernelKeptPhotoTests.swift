@@ -74,9 +74,9 @@ final class KernelKeptPhotoTests: XCTestCase {
     func test_photo_sheet() async throws {
         let photo = try picture()
         let model = try model(FakeKeptGateway(), masterKey: KernelCrypto.randomKey()).0
-        let parcel = KernelKeptParcel(draft: try KernelKeptVaultTests.parcel().draft, author: "Awa Mensah", excerpt: "Regarde la vue ce matin !",
+        let parcel = KernelKeptParcel(draft: try KernelKeptVaultTests.parcel().draft, messageId: "m1", author: "Awa Mensah", excerpt: "Regarde la vue ce matin !",
                                       messageType: "image", shape: .photo, thumbnail: photo, categories: [.image], recheck: { nil })
-        let voice = KernelKeptParcel(draft: parcel.draft, author: "Awa Mensah", excerpt: nil, messageType: "audio", shape: .voice,
+        let voice = KernelKeptParcel(draft: parcel.draft, messageId: "m1", author: "Awa Mensah", excerpt: nil, messageType: "audio", shape: .voice,
                                      thumbnail: nil, categories: [.video], recheck: { nil })
         try await photographAll("kernel-message-feuille") {
             KernelKeepSheet(batch: KernelKeepBatch(items: [], message: parcel), model: model, onClose: {})

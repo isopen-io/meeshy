@@ -15,6 +15,8 @@ struct KernelKeptParcel {
     }
 
     let draft: KernelKeptDraft
+    /// Le message d'origine : refaire le geste sur lui reprend un brouillon dont on ignore le sort.
+    let messageId: String
     let author: String
     let excerpt: String?
     let messageType: String
@@ -121,7 +123,7 @@ enum KernelKeptPreparer {
         case .ready(let draft):
             let originals = zip(message.pieces, requests).filter { $0.0.role == KernelKeptPiece.original }.map(\.1.category)
             return .ready(KernelKeptParcel(
-                draft: draft, author: message.author.displayName,
+                draft: draft, messageId: source.message.id, author: message.author.displayName,
                 excerpt: message.text?.served(preferredLanguages: source.preferredLanguages), messageType: message.messageType,
                 shape: KernelKeptParcel.shape(of: originals), thumbnail: message.pieces.lazy.compactMap(\.preview).first,
                 categories: Set(originals), recheck: recheck))
