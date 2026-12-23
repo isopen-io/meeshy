@@ -261,7 +261,7 @@ export type JoinCallRequest = {
 };
 
 /**
- * « REJOINDRE » SUR LA LIGNE D'UN APPEL EN COURS (H4, #7616 iOS) — la ligne 2
+ * « JOINDRE » SUR LA LIGNE D'UN APPEL EN COURS (H4, #7616 iOS) — la ligne 2
  * DIT l'appel (`active-call`, vert) ; ce bouton le REJOINT. Il vit HORS du
  * lien de la rangée (un bouton dans un `<a>` est un contenu interactif
  * imbriqué, que ni le clavier ni le lecteur d'écran n'atteignent proprement) :
@@ -272,8 +272,9 @@ export type JoinCallRequest = {
  * en primaire pour « Joindre », au vert de la ligne 2 pour « Dedans ». L'encre
  * est celle de l'aplat (`on-brand`, `on-state`) et non le blanc d'iOS, qui
  * descend sous AA sur l'émeraude du schéma sombre — `check-jetons.mjs` tient les
- * deux paires. Le bouton ne tire pas le moteur — l'appelant passe
- * `callActions.join`, qui le charge au geste.
+ * deux paires. La capsule ne dit qu'un MOT, comme iOS : le logo d'appel vit en
+ * tête de ligne et ne se répète pas ici. Le bouton ne tire pas le moteur —
+ * l'appelant passe `callActions.join`, qui le charge au geste.
  */
 export function LensJoinCallButton({
   request,
@@ -287,7 +288,7 @@ export function LensJoinCallButton({
   readonly request: JoinCallRequest;
   /** Le nom accessible — « Rejoindre l’appel avec {name} ». */
   readonly label: string;
-  /** Le mot visible — « Rejoindre ». */
+  /** Le mot visible — « Joindre » (`call.list.enter`). */
   readonly text: string;
   /**
    * Quand l'onglet EST dans l'appel (#24243, iOS `LiveCallSelfCopy`) : la pastille dit un mot (« Dedans »), le
@@ -318,10 +319,9 @@ export function LensJoinCallButton({
       <span
         aria-hidden="true"
         data-lens-join-pill
-        className={`flex items-center gap-1 whitespace-nowrap rounded-chip px-2.5 text-check font-semibold ${isInside ? 'bg-ok text-on-state' : 'bg-brand text-on-brand'}`}
+        className={`flex items-center whitespace-nowrap rounded-chip px-2.5 text-check font-semibold ${isInside ? 'bg-ok text-on-state' : 'bg-brand text-on-brand'}`}
         style={{ height: 28 }}
       >
-        <PreviewGlyph icon={request.media === 'video' ? 'call-video' : 'call-audio'} />
         {isInside ? inside.text : text}
       </span>
     </button>
