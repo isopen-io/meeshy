@@ -4,7 +4,7 @@ import kotlin.math.floor
 
 /**
  * LES TEMPLATES D'UNE CARTE D'EXPORT — miroir de `MessageCardTemplates.swift` (iOS) et de
- * `message-card-templates.ts` (web) : 14 palettes × 8 typographies × 7 liaisons = 784 templates,
+ * `message-card-templates.ts` (web) : 14 palettes × 8 typographies × 11 liaisons = 1 232 templates,
  * chacun nommé par un identifiant STABLE `palette.typographie.liaison`, les MÊMES partout (le
  * compteur d'usage et le format par défaut les retiennent : on n'en renomme aucun).
  */
@@ -98,6 +98,7 @@ enum class CardTypefaceId(val key: String) {
 
 enum class CardLinkId(val key: String) {
     ORBITE("orbite"), FILET("filet"), GUILLEMETS("guillemets"), FLECHE("fleche"), BULLES("bulles"), FIL("fil"), SILENCE("silence"),
+    POINTS("points"), LOSANGE("losange"), ASTERISME("asterisme"), DOUBLE("double"),
 }
 
 /** `palette.typographie.liaison` — l'identifiant stable d'un template. */

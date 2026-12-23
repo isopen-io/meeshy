@@ -40,7 +40,7 @@ object CardSearch {
         ).flatMap(::tokens)
     }
 
-    /** Les 784 templates dans l'ordre de la galerie : un brassage BIJECTIF, identique à iOS et au web. */
+    /** Les 1 232 templates dans l'ordre de la galerie : un brassage BIJECTIF, identique à iOS et au web. */
     val galleryOrder: List<CardTemplateId> by lazy {
         val palettes = CardPaletteId.entries
         val typefaces = CardTypefaceId.entries

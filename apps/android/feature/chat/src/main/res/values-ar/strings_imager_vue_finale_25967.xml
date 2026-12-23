@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="imager_section_style">النمط</string>
+    <string name="imager_section_content">المحتوى</string>
+    <string name="imager_section_media">الوسائط</string>
+    <string name="imager_section_link">الرابط</string>
+    <string name="imager_section_format">الشكل</string>
+    <string name="imager_facet_models">النماذج</string>
+    <string name="imager_facet_palette">الألوان</string>
+    <string name="imager_facet_backdrop">الخلفية</string>
+    <string name="imager_facet_typeface">الخط</string>
+    <string name="imager_facet_connector">الوصل</string>
+    <string name="imager_facet_decor">الزخرفة</string>
+    <string name="imager_facet_compose">التكوين</string>
+    <string name="imager_facet_parts">العناصر</string>
+    <string name="imager_facet_names">الأسماء</string>
+    <string name="imager_facet_signature">التوقيع</string>
+    <string name="imager_facet_language">اللغة</string>
+    <string name="imager_facet_place">الموضع</string>
+    <string name="imager_facet_arrangement">الترتيب</string>
+    <string name="imager_facet_pick">الاختيار</string>
+    <string name="imager_facet_framing">التأطير</string>
+    <string name="imager_facet_sound">الصوت</string>
+    <string name="imager_facet_clip">المقطع</string>
+    <string name="imager_facet_link_form">الهيئة</string>
+    <string name="imager_facet_aspect">الحجم</string>
+    <string name="imager_facet_header">الترويسة</string>
+    <string name="imager_facet_tilt">الدوران</string>
+    <string name="imager_facet_scroll">التمرير</string>
+    <string name="imager_part_quote">الاقتباس</string>
+    <string name="imager_part_text">النص</string>
+    <string name="imager_parts_last">يجب إبقاء عنصر واحد على الأقل</string>
+    <string name="imager_link_form_text">داخل النص</string>
+    <string name="imager_link_form_chip">شارة</string>
+    <string name="imager_link_form_card">بطاقة</string>
+    <string name="imager_link_form_banner">لافتة</string>
+    <string name="imager_place_backdrop">في الخلفية</string>
+    <string name="imager_place_above">في الأعلى</string>
+    <string name="imager_place_below">في الأسفل</string>
+    <string name="imager_framing_zoom">التكبير</string>
+    <string name="imager_framing_recenter">توسيط</string>
+    <string name="imager_visual_item">الوسائط %1$d</string>
+</resources>

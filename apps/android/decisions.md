@@ -1477,3 +1477,28 @@ défaut qu'on ne trouve pas en cherchant « qui applique la règle ? ».
 - **Décrocher en grand reste un geste DÉCIDÉ** : seule la poignée tirée loin (iOS `openStep`) appelle `onOpen`, décroché puis plein écran. *Correction du 2026-12-21 (#25564, relecture Fable)* : la première version de cet ADR câblait le toucher sur `onOpen` — un toucher de 48 dp annoncé « Plein écran » ouvrait le micro. Le toucher (`expand`) et le tirage (`openStep`) sont deux gestes iOS distincts, et seul le second répond.
 
 **Preuve.** `CallInAppBannerRuleTest`, `CallInAppBannerSemanticsTest` (le toucher appelle `onExpand`, jamais `onOpen` ni `onAnswer`) ; compilation jugée par `android.yml` en `workflow_dispatch`.
+
+---
+
+## ADR-049 — L'atelier « Imager » offre ses réglages par une loi, et une seule porte l'ouvre (2026-12-23, #25967, ensemble #25964)
+
+**Contexte.** Huit onglets montraient des réglages sans effet sur la carte affichée, et chaque point d'entrée ouvrait la feuille
+à sa façon, le son du fil jouant encore dessous. Le contrat commun aux trois clients est `docs/product/imager-vue-finale.md`,
+ses vecteurs `packages/shared/fixtures/imager/`.
+
+**Décision.**
+- `ImagerFacets`, `ImagerParts`, `ImagerLink` et `CardFraming` (`:core:model`, purs) décident seuls de ce qui s'offre, de ce qui
+  reste visible, de l'adresse et du cadrage. L'écran dessine la facette ouverte et ne décide rien.
+- Le FORMAT (style, place, agencement, forme du lien) se garde d'une carte à l'autre. Les choix tenant au contenu (éléments
+  masqués, visuels retirés, cadrages) vivent dans `ImagerChoices` et ne s'enregistrent jamais.
+- `ImagerCard` est l'unique passage du contenu à l'entrée du peintre : aperçu, vignettes, galerie, image et vidéo la partagent.
+- `ImagerDoor` est l'unique porte. Elle appelle `PlaybackCoordinator.stopAll()` ; les surfaces de scène, de réel et de story, qui
+  ne sont pas inscrites à ce registre, se mettent en pause par `LocalImagerPresence` et reprennent à la fermeture.
+- La première peinture part de la mémoire. Un export attend l'aperçu d'une adresse deux secondes au plus.
+
+**Écarté.** Inscrire les lecteurs de scène au registre : `stopAll()` y serait sans reprise, et une story couverte doit reprendre.
+
+**Conséquences.** Un réglage nouveau s'ajoute dans la loi, avec son vecteur, avant l'écran. Android n'offre ni « Son » ni
+« Extrait » : sa carte ne peint aucun son et ne sort pas de vidéo jouée.
+
+**Preuve.** `ImagerVectorsTest`, `CardExportStateTest`, `CardExportStageTest`, `ImagerPresenceTest`, `CardExportViewModelTest`.
