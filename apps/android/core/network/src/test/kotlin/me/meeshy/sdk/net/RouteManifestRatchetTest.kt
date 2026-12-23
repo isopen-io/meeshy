@@ -219,8 +219,10 @@ class RouteManifestRatchetTest {
          * 194 : plus `GET /e2ee/relay-features` et `POST /e2ee/conversations/:conversationId/live-location/points`
          * (#25059 : les capacités du relais chiffré et les points d'une position partagée en direct dans une
          * conversation e2ee), servies par la passerelle et appelées par iOS ; l'E2EE Android ne les vise pas encore.
+         * 196 : plus `GET /me/kernel/items/:id` et `POST /me/kernel/folders` (#26055 : les dossiers gardés du
+         * Kernel), servies par la passerelle avant ses clients ; #26055 les portera.
          */
-        const val TO_PORT_CEILING = 194
+        const val TO_PORT_CEILING = 196
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
     }
 
