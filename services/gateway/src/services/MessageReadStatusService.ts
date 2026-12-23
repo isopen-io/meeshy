@@ -1416,12 +1416,18 @@ export class MessageReadStatusService {
 
   /**
    * Les lignes que ce lecteur a masquées (#26042) : elles ne s'affichent plus chez lui, aucune entrée n'en dira jamais
-   * la lecture ni la remise, et elles fermeraient donc le curseur pour toujours.
+   * la lecture ni la remise, et elles fermeraient donc le curseur pour toujours. Illisibles, elles valent aucune : le
+   * curseur s'arrête au plus tôt, il ne se fige pas pour autant (#26082).
    */
   private async _maskedByReader(participantId: string, messageIds: string[]): Promise<{ messageId: string }[]> {
-    const userId = await this._accountOf(participantId);
-    if (!userId) return [];
-    return this.prisma.userMessageDeletion.findMany({ where: { userId, messageId: { in: messageIds } }, select: { messageId: true } });
+    try {
+      const userId = await this._accountOf(participantId);
+      if (!userId) return [];
+      return await this.prisma.userMessageDeletion.findMany({ where: { userId, messageId: { in: messageIds } }, select: { messageId: true } });
+    } catch (error) {
+      logger.warn("lines masked by the reader unreadable — cursor stops at the first of them", { participantId, error });
+      return [];
+    }
   }
 
   /**
