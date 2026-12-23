@@ -78,7 +78,7 @@ public object DndWindow {
 
     /**
      * True when the given device-local [dayOfWeek]/[minuteOfDay] falls inside the configured
-     * quiet-hours window. Off, gated-out day, or corrupt time ⇒ `false`.
+     * quiet-hours window ; a chosen day is the one the window STARTS on. Off, gated-out day, or corrupt time ⇒ `false`.
      */
     public fun isActive(
         prefs: UserNotificationPreferences,
@@ -86,15 +86,20 @@ public object DndWindow {
         minuteOfDay: Int,
     ): Boolean {
         if (!prefs.dndEnabled) return false
-        if (prefs.dndDays.isNotEmpty() && !prefs.dndDays.contains(dayOfWeek.toDndDay())) return false
 
         val start = parseMinuteOfDay(prefs.dndStartTime) ?: return false
         val end = parseMinuteOfDay(prefs.dndEndTime) ?: return false
 
+        // Après minuit, on est encore dans la nuit COMMENCÉE la veille : c'est ce jour-là que la personne a choisi
+        // (même règle que `isWithinDnd`, packages/shared/utils/notification-dnd.ts, #26126).
+        val inMorningTail = start > end && minuteOfDay < end
+        val startDay = if (inMorningTail) dayOfWeek.minus(1) else dayOfWeek
+        if (prefs.dndDays.isNotEmpty() && !prefs.dndDays.contains(startDay.toDndDay())) return false
+
         return if (start <= end) {
             minuteOfDay in start until end
         } else {
-            minuteOfDay >= start || minuteOfDay < end
+            minuteOfDay >= start || inMorningTail
         }
     }
 

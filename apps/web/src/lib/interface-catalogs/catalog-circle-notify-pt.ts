@@ -43,7 +43,7 @@ const pt = {
   'settings.notif.feed': 'Feed social',
   'settings.notif.new_message': 'Novas mensagens',
   'settings.notif.missed_call': 'Chamadas perdidas',
-  'settings.notif.conversation': 'Conversas',
+  'settings.notif.conversation': 'Entradas e saídas',
   'settings.notif.reply': 'Respostas',
   'settings.notif.mention': 'Menções',
   'settings.notif.reaction': 'Reações',
@@ -87,6 +87,17 @@ const pt = {
   'settings.sync_pill.outbox': 'Envios em andamento',
   'settings.sync_pill.close_ones': 'Avisos dos meus próximos',
   'settings.sync_pill.game': 'Ato do Jogo',
+  'settings.notif.incoming_calls': 'Chamadas recebidas',
+  'settings.notif.system': 'Sistema',
+  'settings.notif.display': 'Exibição',
+  'settings.notif.preview': 'Prévia',
+  'settings.notif.sender_name': 'Nome do remetente',
+  'settings.notif.group_by_conversation': 'Agrupar por conversa',
+  'settings.notif.dnd': 'Não perturbe',
+  'settings.notif.dnd.start': 'Início',
+  'settings.notif.dnd.end': 'Fim',
+  'settings.notif.dnd.days': 'Dias',
+  'settings.notif.dnd.every_day': 'Todos os dias',
 } as const satisfies CircleNotifyCatalog;
 
 export default pt;

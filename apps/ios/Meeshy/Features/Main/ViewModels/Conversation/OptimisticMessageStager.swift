@@ -9,8 +9,7 @@ struct OptimisticAuthor {
     let sender: MeeshyUser?
     /// La conversation est chiffrée de bout en bout (#12999) : le clair a été
     /// rangé dans le coffre libsignal AVANT l'appel ; ni la ligne, ni le cache
-    /// du fil, ni l'aperçu de liste ne le portent, et une légende de pièce ne
-    /// s'écrit pas.
+    /// du fil, ni l'aperçu de liste ne le portent, légende de pièce comprise.
     var writesEndToEnd = false
 }
 
@@ -55,7 +54,9 @@ protocol OptimisticMessageStagerProviding {
         effectFlags: UInt32
     ) async
 
-    func stageMedia(_ draft: OptimisticMediaDraft, author: OptimisticAuthor)
+    /// La tâche rendue finit quand la ligne est écrite.
+    @discardableResult
+    func stageMedia(_ draft: OptimisticMediaDraft, author: OptimisticAuthor) -> Task<Void, Never>
 }
 
 /// L'adaptateur de persistance de la ligne OPTIMISTE — texte hors ligne, texte
@@ -241,7 +242,8 @@ struct OptimisticMessageStager: OptimisticMessageStagerProviding {
     /// dans `messages` automatiquement, donc l'appelant n'a PAS besoin de
     /// faire `messages.append(...)` en parallèle (cela serait écrasé à la
     /// prochaine emission du publisher).
-    func stageMedia(_ draft: OptimisticMediaDraft, author: OptimisticAuthor) {
+    @discardableResult
+    func stageMedia(_ draft: OptimisticMediaDraft, author: OptimisticAuthor) -> Task<Void, Never> {
         let now = Date()
         let tempId = draft.tempId
         let attachmentsJson = draft.attachments.isEmpty ? nil : bestEffort("send.attachmentsJson", category: .messages) { try JSONEncoder().encode(draft.attachments) }
@@ -252,13 +254,14 @@ struct OptimisticMessageStager: OptimisticMessageStagerProviding {
             sender: author.sender,
             content: draft.content,
             originalLanguage: draft.originalLanguage,
-            messageType: draft.messageType,
+            // Chiffrée, la ligne porte le type que le serveur sert : le vrai se lit sur les pièces.
+            messageType: author.writesEndToEnd ? (draft.attachments.isEmpty ? .text : .file) : draft.messageType,
             replyToId: draft.replyToId,
             storyReplyToId: draft.storyReplyToId,
             replyToJson: draft.replyReference.flatMap(encodedReplyReference),
             attachmentsJson: attachmentsJson,
             stickerJson: OptimisticRecordColumns.stickerJson(draft.sticker, id: tempId),
-            locationJson: OptimisticRecordColumns.locationJson(draft.location, id: tempId),
+            locationJson: author.writesEndToEnd ? nil : OptimisticRecordColumns.locationJson(draft.location, id: tempId),
             protection: draft.protection,
             sealedEndToEnd: author.writesEndToEnd,
             now: now
@@ -271,14 +274,14 @@ struct OptimisticMessageStager: OptimisticMessageStagerProviding {
         // the MainActor before the detached insert).
         let listFacet = LastMessageFacet.sent(
             id: tempId,
-            text: author.writesEndToEnd ? "" : draft.content,
+            text: draft.content,
             at: now,
             attachments: draft.attachments,
             ephemeralDuration: draft.protection.ephemeralDurationSeconds,
             originalLanguage: draft.originalLanguage,
             location: draft.location
-        )
-        Task.detached(priority: .userInitiated) {
+        ).sealedForEndToEnd(author.writesEndToEnd)
+        return Task.detached(priority: .userInitiated) {
             do {
                 try await persistence.insertOptimistic(record)
                 Logger.messages.debug("SendFlow insertOptimisticMedia OK tempId=\(tempId, privacy: .public) convId=\(recordConversationId, privacy: .public) attachments=\(attachmentCount, privacy: .public)")

@@ -169,7 +169,12 @@ class AppearanceCatalog private constructor(
 
     // region Noms (7 langues)
 
-    fun designName(key: String, language: String): String? = localized(language) { it.designs[key] }
+    /**
+     * Le nom d'un modèle de fond ou de bannière : celui de l'APK d'abord, puis celui qu'un pack servi installé déclare
+     * dans ses `strings` (#26048) — du seul [pack] quand l'appelant le connaît —, dans le même ordre de repli.
+     */
+    fun designName(key: String, language: String, pack: String? = null): String? =
+        localized(language) { it.designs[key] } ?: servedItemName(key, language, pack)
 
     fun ringName(key: String, language: String): String? = localized(language) { it.rings[key] }
 
@@ -199,6 +204,13 @@ class AppearanceCatalog private constructor(
     private fun servedPackName(slug: String, language: String): String? {
         val names = served.packs.values.asSequence().flatten().firstOrNull { it.slug == slug }?.names ?: return null
         return languageChain(language).firstNotNullOfOrNull { names[it] }
+    }
+
+    /** Le nom d'un modèle servi, tiré des `strings` de son pack, dans le même ordre de repli que le catalogue. */
+    private fun servedItemName(key: String, language: String, pack: String?): String? {
+        val packs = served.packs.values.flatten().filter { pack == null || it.slug == pack }
+        if (packs.isEmpty()) return null
+        return languageChain(language).firstNotNullOfOrNull { lang -> packs.firstNotNullOfOrNull { it.itemNames[lang]?.get(key) } }
     }
 
     private fun languageChain(language: String): Sequence<String> =

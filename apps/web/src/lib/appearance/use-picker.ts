@@ -40,12 +40,12 @@ const NO_PACKS: readonly DesignPackSummary[] = [];
  * chargés (adressés par contenu, retenus pour la session). Sert le sélecteur ET
  * le fond d'une conversation qui a choisi un modèle non embarqué (#10737).
  */
-export function useServedWallpapers(deps: ConversationsDeps, enabled = true): { readonly installed: readonly DesignPackSummary[]; readonly contracts: WallpaperContracts; readonly state: ReturnType<typeof useWallpaperInstallState> } {
+export function useServedWallpapers(deps: ConversationsDeps, enabled = true, language?: InterfaceLanguage): { readonly installed: readonly DesignPackSummary[]; readonly contracts: WallpaperContracts; readonly state: ReturnType<typeof useWallpaperInstallState> } {
   const state = useWallpaperInstallState(deps, enabled);
   const installed = state.data?.packs ?? NO_PACKS;
   const [contracts, setContracts] = useState<WallpaperContracts>(() => new Map());
   useEffect(() => {
-    const wanted = missingWallpaperContracts(installed, contracts);
+    const wanted = missingWallpaperContracts(installed, contracts, language);
     if (wanted.length === 0) return undefined;
     let live = true;
     void Promise.all(wanted.map(async (src) => [src, await sharedContractLoader().load(src)] as const)).then((loaded) => {
@@ -55,7 +55,7 @@ export function useServedWallpapers(deps: ConversationsDeps, enabled = true): { 
     return () => {
       live = false;
     };
-  }, [installed, contracts]);
+  }, [installed, contracts, language]);
   return { installed, contracts, state };
 }
 
@@ -90,12 +90,12 @@ export function useWallpaperPacks(params: { readonly deps: ConversationsDeps; re
       live = false;
     };
   }, [language]);
-  const { installed, contracts, state } = useServedWallpapers(deps);
+  const { installed, contracts, state } = useServedWallpapers(deps, true, language);
   const slugs = state.data?.slugs ?? new Set<string>();
   const served = useMemo(() => servedWallpaperPacks(installed, contracts), [installed, contracts]);
   return {
     packs: loaded === null ? [] : [...loaded.visible(slugs), ...served.filter((pack) => !loaded.packs.some((builtin) => builtin.slug === pack.slug))],
-    names: loaded === null ? null : withServedNames(loaded.names, installed, language),
+    names: loaded === null ? null : withServedNames(loaded.names, installed, language, contracts),
     supported: deps.source !== 'gateway' ? true : state.data === undefined || state.data === null ? null : state.data.supported,
   };
 }

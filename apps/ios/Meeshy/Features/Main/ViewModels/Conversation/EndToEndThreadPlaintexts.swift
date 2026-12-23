@@ -36,7 +36,8 @@ nonisolated enum EndToEndThreadPlaintexts {
         _ entries: [String: E2EEPlaintextEntry],
         to messages: inout [MeeshyMessage],
         conversationId: String,
-        stickers: [SealedStickerClaim: SealedStickerVerdict] = [:]
+        stickers: [SealedStickerClaim: SealedStickerVerdict] = [:],
+        media: EndToEndMediaPaths = .live
     ) -> [String: E2EEPlaintextEntry] {
         var known: [String: E2EEPlaintextEntry] = [:]
         for index in messages.indices where awaitsPlaintext(messages[index]) {
@@ -44,7 +45,7 @@ nonisolated enum EndToEndThreadPlaintexts {
             guard let entry = entry(for: message, in: entries) else { continue }
             known[message.id] = entry
             guard case .readable = entry else { continue }
-            guard let readable = adoption(of: entry, by: message, conversationId: conversationId, stickers: stickers) else {
+            guard let readable = adoption(of: entry, by: message, conversationId: conversationId, stickers: stickers, media: media) else {
                 Logger.e2ee.warning("e2ee plaintext refused message=\(message.id, privacy: .public): not in place")
                 continue
             }
@@ -65,19 +66,44 @@ nonisolated enum EndToEndThreadPlaintexts {
     /// Le sticker d'un message chiffré ne vient QUE de son contenu scellé, et seulement PROUVÉ (#23431) : un
     /// sticker que le serveur aurait posé sur la ligne tombe, et une référence non prouvée (en attente ou
     /// refusée) laisse le message se lire par son texte de repli.
+    ///
+    /// Ses pièces chiffrées sur l'appareil (#10789) remplacent les blobs opaques que
+    /// le serveur sert : la bulle lit le pointeur, jamais le blob.
     static func adoption(
         of entry: E2EEPlaintextEntry,
         by message: MeeshyMessage,
         conversationId: String,
-        stickers: [SealedStickerClaim: SealedStickerVerdict] = [:]
+        stickers: [SealedStickerClaim: SealedStickerVerdict] = [:],
+        media: EndToEndMediaPaths = .live
     ) -> MeeshyMessage? {
         guard case .readable(let content, let senderUserId) = entry,
               isInPlace(content, senderUserId: senderUserId, for: message, conversationId: conversationId) else { return nil }
         var readable = message
         readable.adoptDecryptedContent(content.text ?? "")
         if let language = content.language, !language.isEmpty { readable.originalLanguage = language }
+        // Mon envoi en cours : ses pièces ne sont pas encore scellées, la bulle garde ses fichiers locaux.
+        guard !EndToEndAttachmentOverlay.awaitsSealing(message) else {
+            readable.sticker = nil
+            readable.location = content.location?.place
+            readable.messageType = EndToEndAttachmentOverlay.messageType(ofLocal: message.attachments)
+            return readable
+        }
         let proven = SealedStickerProofs.claim(of: content).flatMap { stickers[$0]?.provenReference }
         readable.sticker = proven.map(MessageSticker.byReference)
+        // Les pièces d'un message chiffré sont CELLES DU CONTENU authentifié, et
+        // aucune autre : une pièce que le serveur ajoute à la ligne ne s'affiche
+        // pas sous le message d'un pair, et un pointeur dont le blob n'est pas
+        // rattaché à CETTE ligne reste illisible. Une vue
+        // unique ouverte ou un éphémère échu ne remontrent rien.
+        let pointers = EndToEndAttachmentOverlay.isSpent(message) ? [] : (content.attachments ?? [])
+        readable.attachments = EndToEndAttachmentOverlay.attachments(
+            for: pointers, messageId: message.id, uploadedBy: message.senderId, createdAt: message.createdAt,
+            servedBlobIds: Set(message.attachments.map(\.id)), paths: media
+        )
+        // Le lieu aussi ne vient QUE du contenu scellé (#12526) : une position que
+        // le serveur poserait sur la ligne tombe.
+        readable.location = EndToEndAttachmentOverlay.isSpent(message) ? nil : content.location?.place
+        readable.messageType = pointers.isEmpty ? .text : EndToEndAttachmentOverlay.messageType(of: pointers)
         return readable
     }
 
@@ -98,13 +124,14 @@ nonisolated enum EndToEndThreadPlaintexts {
         from endToEnd: any EndToEndMessagingProviding,
         conversationId: String,
         account: String,
-        stickers: SealedStickerProofs? = nil
+        stickers: SealedStickerProofs? = nil,
+        media: EndToEndMediaPaths = .live
     ) async -> [String: E2EEPlaintextEntry] {
         let keys = lookupKeys(of: messages)
         guard !keys.isEmpty else { return [:] }
         let entries = await endToEnd.plaintexts(for: keys, as: account)
         let verdicts = await stickers?.prove(stickerClaims(of: messages, in: entries)) ?? [:]
-        return apply(entries, to: &messages, conversationId: conversationId, stickers: verdicts)
+        return apply(entries, to: &messages, conversationId: conversationId, stickers: verdicts, media: media)
     }
 
     /// Chaque enveloppe ouverte de CETTE conversation, sur le fil principal.

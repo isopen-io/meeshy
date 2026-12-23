@@ -34,6 +34,7 @@ import me.meeshy.app.navigation.pushFrom
 import me.meeshy.sdk.cache.valueOrNull
 import me.meeshy.sdk.engagement.EngagementProgressRepository
 import me.meeshy.sdk.friend.FriendshipCache
+import me.meeshy.sdk.friend.SuggestionsRepository
 import me.meeshy.sdk.game.GameDevicePrefsStore
 import me.meeshy.sdk.model.game.FriendsAttention
 import me.meeshy.sdk.model.relation.CircleAttention
@@ -50,7 +51,7 @@ private data class FriendRequestsHeld(val received: Int, val levels: List<String
  * Le bouton Amis des en-têtes Chats et Feed (#21316, #21604, #22737) : ce qui attend dans la vue Amis.
  * Les demandes d'amis REÇUES et le cran qu'elles visent viennent du cache d'amitié partagé ; le duo vient du bloc `game`
  * du cache de la progression (cache d'abord, jamais lu sous « Jeu masqué ») ; les liens éligibles, du cache des cercles
- * puis d'une relecture ; la promotion en Connaissance, des notifications non lues en cache. Les lois sont
+ * puis d'une relecture ; les nouveaux amis suggérés, du cache des suggestions ; la promotion en Connaissance, des notifications non lues en cache. Les lois sont
  * [FriendsAttention] et [CircleAttention].
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -61,6 +62,7 @@ class FriendsEntryViewModel @Inject constructor(
     gamePrefs: GameDevicePrefsStore,
     circles: CirclesGateway,
     notifications: NotificationRepository,
+    suggestions: SuggestionsRepository,
 ) : ViewModel() {
     private fun heldBy(cache: FriendshipCache) = FriendRequestsHeld(
         received = cache.pendingReceivedCount,
@@ -82,6 +84,9 @@ class FriendsEntryViewModel @Inject constructor(
         .onStart { emit(false) }
         .distinctUntilChanged()
 
+    /** Les personnes proposées depuis la dernière ouverture de la vue Amis, cache d'abord (#26118). */
+    private val newSuggestions = suggestions.newSuggestionCount().onStart { emit(0) }.distinctUntilChanged()
+
     /** Le duo servi, `null` sous « Jeu masqué » : les demandes se peignent sans attendre la progression. */
     private val shownDuo = gamePrefs.prefs
         .map { it.hidden }
@@ -92,7 +97,7 @@ class FriendsEntryViewModel @Inject constructor(
         .onStart { emit(null) }
 
     val attention: StateFlow<FriendsAttention> =
-        combine(requests, shownDuo, links, unreadAcquaintance) { held, duo, known, promoted ->
+        combine(requests, shownDuo, links, unreadAcquaintance, newSuggestions) { held, duo, known, promoted, suggested ->
             FriendsAttention.of(held.received, duo, gameHidden = false).copy(
                 circles = CircleAttention.signals(
                     requested = CircleAttention.requestedLevels(held.levels),
@@ -100,6 +105,7 @@ class FriendsEntryViewModel @Inject constructor(
                     awaiting = held.sentTo,
                     unreadAcquaintance = promoted,
                 ),
+                newSuggestions = suggested,
             )
         }
             .distinctUntilChanged()

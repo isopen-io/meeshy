@@ -59,9 +59,19 @@ extension TusUploadManager {
         thumbHash: String?,
         transcription: TusUploadTranscriptionMetadata?,
         capturedInApp: Bool,
-        provenance: UploadProvenance = .none
+        provenance: UploadProvenance = .none,
+        blobDigest: String? = nil
     ) -> String {
         let encode = { (value: String) in Data(value.utf8).base64EncodedString() }
+        // #10789 — un blob chiffré de bout en bout : sa liste blanche, et rien d'autre.
+        if uploadContext == endToEndBlobContext {
+            return [
+                "filename \(encode(endToEndBlobFileName))",
+                "filetype \(encode(endToEndBlobMimeType))",
+                "uploadcontext \(encode(endToEndBlobContext))",
+                blobDigest.map { "digest \(encode($0))" },
+            ].compactMap { $0 }.joined(separator: ",")
+        }
         let declared = provenance.tusMetadataPairs(encode: encode)
         let pairs: [String?] = [
             "filename \(encode(fileName))",
@@ -115,6 +125,16 @@ extension TusUploadManager {
 
         let digest = hasher.finalize()
         return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Le condensat d'un blob, tel que la passerelle le compare : SHA-256 en base64.
+    static func blobDigest(of fileURL: URL) throws -> String {
+        let hex = try sha256Hex(of: fileURL)
+        let bytes = stride(from: 0, to: hex.count, by: 2).compactMap { offset -> UInt8? in
+            let start = hex.index(hex.startIndex, offsetBy: offset)
+            return UInt8(hex[start..<hex.index(start, offsetBy: 2)], radix: 16)
+        }
+        return Data(bytes).base64EncodedString()
     }
 
     /// Pure aggregation of per-file progress into the batch-level

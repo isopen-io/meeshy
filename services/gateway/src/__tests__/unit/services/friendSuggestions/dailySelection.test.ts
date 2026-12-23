@@ -79,6 +79,7 @@ describe('selectDailySuggestions — les raisons', () => {
       bannerUrl: null,
       accentColor: null,
       profileDecor: { avatarRing: null, banner: null, bannerFrame: null },
+      suggestedOn: '2026-12-02',
     });
   });
 
@@ -235,6 +236,7 @@ describe('keepStillEligible — la relecture du journal', () => {
   const entry = (id: string, overrides: Partial<DailyCandidate> = {}) => ({
     candidate: candidate(id, {}, overrides),
     reasons: [{ kind: 'shared-community' as const, count: 1, communityName: null }],
+    day: DAY,
   });
 
   it('garde l’ordre et les raisons journalisés', () => {

@@ -121,9 +121,9 @@ class NotificationPreferenceSyncBodyTest {
         assertThat(body.dndStartTime).isEqualTo("22:00")
         assertThat(body.dndEndTime).isEqualTo("08:00")
         assertThat(body.dndDays).isEmpty()
-        // the model default that intentionally diverges from the others survives the projection
-        assertThat(body.memberLeftEnabled).isFalse()
-        assertThat(body.commentLikeEnabled).isFalse()
+        // the gateway's own defaults (NOTIFICATION_PREFERENCE_DEFAULTS): a divergent one would be synced back (#26126)
+        assertThat(body.memberLeftEnabled).isTrue()
+        assertThat(body.commentLikeEnabled).isTrue()
         // the two per-type toggles default on (iOS + gateway schema parity)
         assertThat(body.callsEnabled).isTrue()
         assertThat(body.friendContentEnabled).isTrue()

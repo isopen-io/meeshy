@@ -12,11 +12,13 @@ struct GuestAttachmentAllowanceTests {
 
     // MARK: - Lecture tolérante des termes servis
 
-    /// #12526 — en E2EE, la tuile « Lieu » disparaît : un lieu partirait en
-    /// clair à côté du chiffré, et l'appareil ne sait pas encore le sceller.
-    @Test func boutEnBout_retireLaTuileLieuEtContacts() {
-        #expect(GuestAttachmentAllowance.unrestricted.sealing(.contentUnsealable).offersContactsAndPlaces == false)
-        #expect(GuestAttachmentAllowance.unrestricted.sealing(nil).offersContactsAndPlaces)
+    /// #12526 — en E2EE, un lieu fixe voyage dans le contenu scellé : sa tuile
+    /// reste. Une fiche de contact partirait en clair : la sienne disparaît.
+    @Test func boutEnBout_gardeLaTuileLieu_retireContacts() {
+        let sealed = GuestAttachmentAllowance.unrestricted.sealing(.contentUnsealable)
+        #expect(sealed.offersPlaces)
+        #expect(sealed.offersContacts == false)
+        #expect(GuestAttachmentAllowance.unrestricted.sealing(nil).offersContacts)
     }
 
     @Test func lesFamillesInconnues_sontIgnorees_dansLOrdreCanonique() {
@@ -42,7 +44,9 @@ struct GuestAttachmentAllowanceTests {
         #expect(Self.world.offersFiles)
         #expect(Self.world.offersVoiceRecording)
         #expect(Self.world.offersVisualMedia == false)
-        #expect(Self.world.offersContactsAndPlaces == false)
+        #expect(Self.world.offersPlaces == false)
+        #expect(Self.world.offersContacts == false)
+        #expect(Self.world.sealing(.contentUnsealable).offersPlaces == false)
     }
 
     @Test func sansRestriction_toutResteOffert() {
@@ -50,7 +54,35 @@ struct GuestAttachmentAllowanceTests {
         #expect(free.offersFiles)
         #expect(free.offersVoiceRecording)
         #expect(free.offersVisualMedia)
-        #expect(free.offersContactsAndPlaces)
+        #expect(free.offersPlaces)
+        #expect(free.offersContacts)
+    }
+
+    // MARK: - Une conversation chiffrée de bout en bout (#10789)
+
+    /// Photos, vidéos, fichiers et vocaux se chiffrent sur l'appareil : leurs
+    /// portes restent, comme celle du lieu (#12526). Fiches de contact et
+    /// stickers ne se chiffrent pas encore : leurs portes se ferment AVANT le geste.
+    @Test func boutEnBout_ouvreMediasFichiersVocauxLieux_fermeContactsStickers() {
+        let sealed = GuestAttachmentAllowance.unrestricted.sealing(.contentUnsealable)
+        #expect(sealed.offersVisualMedia)
+        #expect(sealed.offersFiles)
+        #expect(sealed.offersVoiceRecording)
+        #expect(sealed.offersPlaces)
+        #expect(sealed.offersContacts == false)
+        #expect(sealed.offersStickers == false)
+    }
+
+    @Test func horsBoutEnBout_lesStickersSuiventLesMedias() {
+        #expect(GuestAttachmentAllowance.unrestricted.sealing(nil).offersStickers)
+        #expect(Self.world.sealing(nil).offersStickers == false)
+    }
+
+    @Test func boutEnBout_nOuvreJamaisCeQueLeLienFerme() {
+        let sealed = Self.world.sealing(.contentUnsealable)
+        #expect(sealed.offersVisualMedia == false)
+        #expect(sealed.offersVoiceRecording)
+        #expect(sealed.kinds == Self.world.kinds)
     }
 
     // MARK: - Le plafond de World Wide (miroir de WORLD_GUEST_ATTACHMENT_KINDS)

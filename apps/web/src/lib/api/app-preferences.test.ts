@@ -34,6 +34,10 @@ const wire = (overrides: Record<string, Record<string, unknown>> = {}) => ({
     gamePhotoEnabled: false,
     emailEnabled: true,
     dndEnabled: false,
+    dndStartTime: '22:00',
+    dndEndTime: '08:00',
+    dndDays: ['fri'],
+    dndUtcOffsetMinutes: 60,
     ...overrides.notification,
   },
   privacy: {
@@ -82,6 +86,16 @@ const expected: AppPreferences = {
   commentReplyEnabled: true,
   commentLikeEnabled: true,
   friendContentEnabled: true,
+  callsEnabled: true,
+  systemEnabled: true,
+  showPreview: true,
+  showSenderName: true,
+  groupNotifications: true,
+  dndEnabled: false,
+  dndStartTime: '22:00',
+  dndEndTime: '08:00',
+  dndDays: ['fri'],
+  dndUtcOffsetMinutes: 60,
   showOnlineStatus: false,
   showLastSeen: true,
   showReadReceipts: true,
@@ -132,6 +146,11 @@ describe('decodeAppPreferences — une PROJECTION, jamais la charge reçue', () 
       gameEnabled: false,
       gamePhotoEnabled: false,
       reactionEnabled: false,
+      dndEnabled: false,
+      dndStartTime: '22:00',
+      dndEndTime: '08:00',
+      dndDays: ['fri'],
+      dndUtcOffsetMinutes: 60,
     });
     expect(decodeAppPreferences(wire({ notification: { mentionEnabled: 'non' } }))).toBeNull();
     const { calls, transport } = transportAnswering({ ok: true, data: wire() });
@@ -194,6 +213,11 @@ describe('decodeAppPreferences — une PROJECTION, jamais la charge reçue', () 
   test('aucun champ voisin n’entre dans le cache persisté', () => {
     const decoded = decodeAppPreferences(wire());
     expect(Object.keys(decoded ?? {}).sort()).toEqual(Object.keys(APP_PREFERENCE_FIELDS).sort());
+  });
+
+  test('« Ne pas déranger » : un serveur qui ne le sert pas laisse les champs absents, jamais une valeur devinée (#6722)', () => {
+    const { dndEnabled: _a, dndStartTime: _b, dndEndTime: _c, dndDays: _d, dndUtcOffsetMinutes: _e, ...older } = wire().notification;
+    expect(Object.keys(decodeAppPreferences({ ...wire(), notification: older }) ?? {}).filter((key) => key.startsWith('dnd'))).toEqual([]);
   });
 
   test('un réglage de mauvais type rend la lecture ILLISIBLE, jamais une valeur devinée', () => {

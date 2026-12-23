@@ -27,7 +27,10 @@ public protocol ServedAppearanceProviding: AnyObject, Sendable {
     func prepare(domain: PackDomain, installed: [ShopPack]) async
     /// Rend disponible le contrat d'UN pack, choisi ailleurs (le fond d'une conversation).
     @discardableResult func prepare(domain: PackDomain, slug: String) async -> ServedAppearanceContract?
-    /// Un contrat est arrivé : les écrans ouverts se repeignent.
+    /// Le nom traduit d'un modèle d'un pack servi (#26048), depuis le fichier de noms que le pack sert pour
+    /// la langue demandée, sinon le français ; `nil` quand l'appareil n'en a aucun (on montre alors la clé).
+    func designName(domain: PackDomain, slug: String, key: String, language: String) -> String?
+    /// Un contrat ou des noms sont arrivés : les écrans ouverts se repeignent.
     var changes: AnyPublisher<Void, Never> { get }
 }
 
@@ -48,16 +51,26 @@ public final class ServedAppearanceStore: ServedAppearanceProviding, Sendable {
 
     private let bytes: PackContractBytesReading
     private let detail: DetailFetch
+    private let languages: @Sendable () -> [String]
     private let state: Locked<State>
+    private let names: ServedAppearanceNames
 
+    /// `languages` : celles dont `prepare` fait venir les noms d'avance (le français vient toujours) ;
+    /// une autre langue lue plus tard se télécharge à sa première lecture.
     public init(bytes: PackContractBytesReading = ContentAddressedStore.shared,
                 detail: @escaping DetailFetch = { try await PackService<ShopPack>(domain: $0).detail(slug: $1) },
-                defaults: UserDefaults = .standard) {
+                defaults: UserDefaults = .standard,
+                languages: @escaping @Sendable () -> [String] = { Array(Locale.preferredLanguages.prefix(1)) }) {
         self.bytes = bytes
         self.detail = detail
+        self.languages = languages
         let index = defaults.data(forKey: Self.indexKey)
             .flatMap { try? JSONDecoder().decode([String: PackAssetRef].self, from: $0) } ?? [:]
-        self.state = Locked(uncheckedState: State(defaults: defaults, index: index))
+        let state = Locked(uncheckedState: State(defaults: defaults, index: index))
+        self.state = state
+        self.names = ServedAppearanceNames(bytes: bytes, defaults: defaults) {
+            state.mutateUnchecked { $0.subject }.send(())
+        }
     }
 
     public var changes: AnyPublisher<Void, Never> { state.mutateUnchecked { $0.subject }.eraseToAnyPublisher() }
@@ -77,6 +90,10 @@ public final class ServedAppearanceStore: ServedAppearanceProviding, Sendable {
         state.mutateUnchecked { $0.index[Self.key(domain, slug)]?.src }
     }
 
+    public func designName(domain: PackDomain, slug: String, key: String, language: String) -> String? {
+        names.name(of: key, packKey: Self.key(domain, slug), language: language)
+    }
+
     @discardableResult
     public func load(src: String) async -> ServedAppearanceContract? {
         if let known = contract(src: src) { return known }
@@ -93,9 +110,10 @@ public final class ServedAppearanceStore: ServedAppearanceProviding, Sendable {
     }
 
     public func prepare(domain: PackDomain, installed: [ShopPack]) async {
-        let served = installed.filter { !$0.isBundled && $0.isEquipableOnProfile }.map(\.slug)
+        let served = installed.filter { !$0.isBundled && $0.isEquipableOnProfile }
+        served.forEach { names.remember($0.strings, packKey: Self.key(domain, $0.slug)) }
         await withTaskGroup(of: Void.self) { group in
-            for slug in served {
+            for slug in served.map(\.slug) {
                 group.addTask { [self] in _ = await prepare(domain: domain, slug: slug) }
             }
         }
@@ -103,9 +121,11 @@ public final class ServedAppearanceStore: ServedAppearanceProviding, Sendable {
 
     @discardableResult
     public func prepare(domain: PackDomain, slug: String) async -> ServedAppearanceContract? {
-        if let fresh = try? await detail(domain, slug).contract {
-            remember(fresh, domain: domain, slug: slug)
+        if let fresh = try? await detail(domain, slug) {
+            if let contract = fresh.contract { remember(contract, domain: domain, slug: slug) }
+            names.remember(fresh.strings, packKey: Self.key(domain, slug))
         }
+        await names.load(packKey: Self.key(domain, slug), languages: languages())
         guard let src = contractSource(domain: domain, slug: slug) else { return nil }
         return await load(src: src)
     }
@@ -142,6 +162,18 @@ public final class ServedAppearanceStore: ServedAppearanceProviding, Sendable {
 // MARK: - Ce que les résolveurs lisent
 
 extension ServedAppearanceProviding {
+    /// Un magasin qui ne sert aucun nom (les doubles de test d'avant #26048) : les sélecteurs montrent la clé.
+    public func designName(domain: PackDomain, slug: String, key: String, language: String) -> String? { nil }
+
+    /// Le libellé d'un modèle de fond ou de bannière dans un sélecteur (#26048) : le nom EMBARQUÉ d'abord —
+    /// un nom servi ne le remplace jamais —, puis celui du pack servi, puis la clé.
+    public func designLabel(_ key: String, pack: String, domain: PackDomain, language: String,
+                            catalog: AppearanceCatalog = .shared) -> String {
+        catalog.designName(key, language: language)
+            ?? designName(domain: domain, slug: pack, key: key, language: language)
+            ?? key
+    }
+
     /// Le contrat d'un pack, à la condition qu'il soit bien de CE domaine.
     public func contract(domain: PackDomain, slug: String) -> ServedAppearanceContract? {
         guard let src = contractSource(domain: domain, slug: slug), let contract = contract(src: src),

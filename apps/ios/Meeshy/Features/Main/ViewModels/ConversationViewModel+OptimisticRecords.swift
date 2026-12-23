@@ -25,13 +25,14 @@ enum OptimisticMediaRecordBuilder {
         MessageRecord(
             localId: tempId, serverId: nil,
             conversationId: conversationId, senderId: senderId,
-            // #12999 — une pièce ne part pas d'une conversation chiffrée de bout
-            // en bout : sa légende n'est pas scellée, elle ne s'écrit pas.
-            content: content.isEmpty || sealedEndToEnd ? nil : content,
+            // #12999 — la légende d'un envoi chiffré de bout en bout vit dans le
+            // coffre libsignal (rangée AVANT cette ligne) ; la ligne le DIT, et
+            // le fil l'y relit, à la pose, à l'accusé et à l'écho.
+            content: sealedEndToEnd ? E2EEWire.contentPlaceholder : (content.isEmpty ? nil : content),
             originalLanguage: originalLanguage,
             messageType: messageType.rawValue, messageSource: "user", contentType: messageType.rawValue,
             state: .sending, retryCount: 0, lastError: nil,
-            isEncrypted: false, encryptionMode: nil, encryptedPayload: nil,
+            isEncrypted: sealedEndToEnd, encryptionMode: sealedEndToEnd ? E2EEWire.mode : nil, encryptedPayload: nil,
             replyToId: replyToId,
             storyReplyToId: storyReplyToId,
             forwardedFromId: nil, forwardedFromConversationId: nil,

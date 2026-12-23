@@ -10,11 +10,11 @@ import type {
 
 import { unwrap } from './client';
 import type { FriendRequestsDeps, PersonSummary } from './friend-requests';
-import { FRIENDS_QUERY_PREFIX, FRIENDS_STALE_TIME } from './friends-keys';
+import { FRIEND_SUGGESTIONS_QUERY_KEY, FRIENDS_STALE_TIME } from './friends-keys';
 import type { ApiResult } from './http';
 
 /**
- * **LE PORT DES SUGGESTIONS D'AMIS DU JOUR** (#21316) — `GET
+ * **LE PORT DES SUGGESTIONS D'AMIS** (#21316, la file des 100 dernières disponibles : #26118) — `GET
  * directory/suggestions`, `POST directory/suggestions/:userId/dismiss`.
  *
  * Le contrat est `@meeshy/shared/types/friend-suggestions` : ses TYPES sont
@@ -83,7 +83,10 @@ const WireSuggestion = z.object({
   bannerUrl: z.optional(z.unknown()),
   accentColor: z.optional(z.unknown()),
   profileDecor: z.optional(z.unknown()),
+  suggestedOn: z.optional(z.unknown()),
 });
+
+const dayOrNull = (raw: unknown): string | null => (typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : null);
 
 const textOrNull = (raw: unknown): string | null => (typeof raw === 'string' && raw.trim() !== '' ? raw.trim() : null);
 
@@ -107,7 +110,8 @@ const decorOf = (raw: unknown): FriendSuggestion['profileDecor'] => {
 export function decodeFriendSuggestion(raw: unknown): FriendSuggestion | null {
   const parsed = WireSuggestion.safeParse(raw);
   if (!parsed.success) return null;
-  const { id, username, displayName, avatarUrl, reasons, languages, countryCode, bannerUrl, accentColor, profileDecor } = parsed.data;
+  const { id, username, displayName, avatarUrl, reasons, languages, countryCode, bannerUrl, accentColor, profileDecor, suggestedOn } = parsed.data;
+  const proposedOn = dayOrNull(suggestedOn);
   return {
     id,
     username,
@@ -122,6 +126,7 @@ export function decodeFriendSuggestion(raw: unknown): FriendSuggestion | null {
     bannerUrl: textOrNull(bannerUrl),
     accentColor: accentOf(accentColor),
     profileDecor: decorOf(profileDecor),
+    ...(proposedOn === null ? {} : { suggestedOn: proposedOn }),
   };
 }
 
@@ -156,7 +161,7 @@ export const personOfSuggestion = (suggestion: FriendSuggestion): PersonSummary 
   ...(suggestion.profileDecor.avatarRing === null ? {} : { ring: suggestion.profileDecor.avatarRing }),
 });
 
-export const FRIEND_SUGGESTIONS_QUERY_KEY = [...FRIENDS_QUERY_PREFIX, 'suggestions'] as const;
+export { FRIEND_SUGGESTIONS_QUERY_KEY };
 
 export async function loadFriendSuggestions(
   params: FriendRequestsDeps & { readonly signal?: AbortSignal },
@@ -185,7 +190,7 @@ export async function dismissFriendSuggestion(deps: FriendRequestsDeps, userId: 
 }
 
 /**
- * La sélection est stable toute la journée : la fenêtre de la famille
+ * La file ne gagne des personnes qu'une fois par jour : la fenêtre de la famille
  * `['friends']` suffit, et `friend-request:*` l'invalide avec elle
  * (`socket.ts`) — une personne dont la demande vient d'arriver quitte les
  * suggestions sans attendre.

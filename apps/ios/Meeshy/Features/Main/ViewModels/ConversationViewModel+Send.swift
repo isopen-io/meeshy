@@ -227,8 +227,10 @@ extension ConversationViewModel {
 
         let context = makeSendContext(outgoing, intent: intent)
         let sealer = endToEndSealer
+        await startupDependencies.endToEndClear.staged(context.clientMessageId.rawValue)
         if let failure = await sealer.keepBeforeStaging(outgoing, context: context, coordinator: sendCoordinator) { return .failure(failure) }
         await stageOptimistic(outgoing, context: context)
+        await EndToEndPieceReplay(thread: self).settle(outgoing, context: context)
         guard !sealer.requiresSeal else { return await sendSealed(outgoing, context: context, sealer: sealer) }
         let payload = prepareUpload(outgoing, context: context)
         markDeparture(outgoing)
@@ -312,7 +314,7 @@ extension ConversationViewModel {
         )
     }
 
-    private var optimisticAuthor: OptimisticAuthor {
+    var optimisticAuthor: OptimisticAuthor {
         OptimisticAuthor(senderId: currentUserId, sender: authManager.currentUser, writesEndToEnd: endToEndSealer.requiresSeal)
     }
 
@@ -422,10 +424,7 @@ extension ConversationViewModel {
         if await endToEndSealer.refusesReplay(of: failedMsg, coordinator: sendCoordinator) { return }
 
         guard failedMsg.attachments.isEmpty else {
-            if let refusal = endToEndPieceRefusal {
-                _ = await endToEndSealer.refuse(refusal, localId: messageId, coordinator: sendCoordinator)
-                return
-            }
+            guard !endToEndSealer.requiresSeal else { return await EndToEndPieceReplay(thread: self).resend(failedMsg) }
             await resetOutboxRowForRetry(messageId: messageId)
             return
         }
@@ -467,6 +466,7 @@ extension ConversationViewModel {
     }
 
     func removeFailedMessage(messageId: String) {
+        startupDependencies.endToEndClear.pendingPieces.release(of: messages.first { $0.id == messageId }?.attachments ?? [])
         Task { [weak self] in
             guard let self else { return }
             let persistence = messagePersistence
@@ -484,6 +484,7 @@ extension ConversationViewModel {
     /// this the bubble stays a permanent ghost spinner. Thin passthrough; the
     /// store observation surfaces the new state.
     func markOptimisticMediaFailed(tempId: String, reason: String) async {
+        await startupDependencies.endToEndClear.staged(tempId)
         await sendCoordinator.markFailed(localId: tempId, reason: reason)
     }
 
@@ -508,25 +509,22 @@ extension ConversationViewModel {
         protection: MessageProtectionIntent
     ) {
         noteUserActed(.sendAttachment)
-        collaborators.stager.stageMedia(
-            OptimisticMediaDraft(
-                conversationId: conversationId,
-                tempId: tempId,
-                content: content,
-                attachments: attachments,
-                messageType: messageType,
-                replyToId: replyToId,
-                storyReplyToId: storyReplyToId,
-                // Construit le ReplyReference riche AVANT l'insert : si `replyReference`
-                // est fourni (story reply), on l'utilise ; sinon on resout via
-                // `replyToId` depuis `self.messages`. Garantit que `replyToJson` est
-                // non-nil des que `replyToId` ou `replyReference` n'est pas nil.
-                replyReference: makeReplyReference(storyReplyReference: replyReference, replyToId: replyToId),
-                originalLanguage: originalLanguage ?? Self.composeLanguage(for: content, preferred: preferredLanguages),
-                sticker: sticker,
-                protection: protection, location: location
-            ),
-            author: optimisticAuthor
-        )
+        startupDependencies.endToEndClear.pose(OptimisticMediaDraft(
+            conversationId: conversationId,
+            tempId: tempId,
+            content: content,
+            attachments: attachments,
+            messageType: messageType,
+            replyToId: replyToId,
+            storyReplyToId: storyReplyToId,
+            // Construit le ReplyReference riche AVANT l'insert : si `replyReference`
+            // est fourni (story reply), on l'utilise ; sinon on resout via
+            // `replyToId` depuis `self.messages`. Garantit que `replyToJson` est
+            // non-nil des que `replyToId` ou `replyReference` n'est pas nil.
+            replyReference: makeReplyReference(storyReplyReference: replyReference, replyToId: replyToId),
+            originalLanguage: originalLanguage ?? Self.composeLanguage(for: content, preferred: preferredLanguages),
+            sticker: sticker,
+            protection: protection, location: location
+        ), in: self)
     }
 }

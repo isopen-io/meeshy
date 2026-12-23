@@ -178,6 +178,28 @@ describe('une alerte de sécurité sous Ne pas déranger', () => {
     jest.useRealTimers();
   });
 
+  it.each(['wellness_check', 'inactivity_alert'] as const)('%s est écrite : sans cette ligne, rien ne la porterait (#26126)', async (type) => {
+    const { prisma, service } = makeWorld();
+
+    const result = await service.createNotification({
+      userId: 'u1', type, priority: 'high', title: 'Léa', content: 'Aucun signe de vie', context: {}, metadata: { action: 'none' } as never,
+    });
+
+    expect(result).not.toBeNull();
+    expect(prisma.notification.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('un message ordinaire reste retenu', async () => {
+    const { prisma, service } = makeWorld();
+
+    const result = await service.createNotification({
+      userId: 'u1', type: 'friend_accepted', priority: 'normal', content: 'Léa', context: {}, metadata: { action: 'none' } as never,
+    });
+
+    expect(result).toBeNull();
+    expect(prisma.notification.create).not.toHaveBeenCalled();
+  });
+
   it('une connexion depuis un appareil inconnu est écrite ; son e-mail part de la porte de connexion (#21220)', async () => {
     const { prisma, service, email } = makeWorld();
 

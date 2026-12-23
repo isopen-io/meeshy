@@ -121,4 +121,22 @@ final class UserNotificationPreferencesFilterTests: XCTestCase {
         )
         XCTAssertEqual(decoded.dndUtcOffsetMinutes, 120)
     }
+
+    /// Une nuit « le lundi » va du lundi 22 h au mardi 8 h : le jour qui compte est celui où elle COMMENCE, comme au
+    /// serveur (#26126).
+    func test_dndOvernight_withChosenDays_followsTheDayTheNightStarted() throws {
+        var prefs = UserNotificationPreferences.defaults
+        prefs.dndEnabled = true
+        prefs.dndStartTime = "22:00"
+        prefs.dndEndTime = "08:00"
+        prefs.dndDays = [.mon]
+        let at: (Int, Int) throws -> Date = { day, hour in
+            try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2026, month: 7, day: day, hour: hour)))
+        }
+
+        XCTAssertTrue(prefs.isInDoNotDisturbWindow(now: try at(6, 23)), "lundi 23 h")
+        XCTAssertTrue(prefs.isInDoNotDisturbWindow(now: try at(7, 2)), "mardi 2 h : la nuit du lundi")
+        XCTAssertFalse(prefs.isInDoNotDisturbWindow(now: try at(6, 2)), "lundi 2 h : la nuit du dimanche")
+        XCTAssertFalse(prefs.isInDoNotDisturbWindow(now: try at(7, 23)), "mardi 23 h")
+    }
 }

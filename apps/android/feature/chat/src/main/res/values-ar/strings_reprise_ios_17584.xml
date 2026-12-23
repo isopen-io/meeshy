@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="conversation_options_section_actions">الإجراءات</string>
+    <string name="encryption_fact_not_yet_attachments">تُفتح هنا الصور والفيديوهات والملفات والرسائل الصوتية المستلمة؛ أما إرسالها فغير متاح بعد.</string>
     <string name="encryption_fact_not_yet_decrypted_notifications">فكّ تشفير الإشعارات على الجهاز لعرض نصها غير متاح بعد.</string>
     <string name="participant_profile_allowed_can_send_audios">إرسال رسائل صوتية</string>
     <string name="participant_profile_allowed_can_send_files">إرسال ملفات</string>

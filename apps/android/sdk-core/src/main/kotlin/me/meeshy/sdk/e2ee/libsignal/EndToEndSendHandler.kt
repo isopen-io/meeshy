@@ -108,6 +108,8 @@ internal class EndToEndSendHandler @Inject constructor(
      */
     private suspend fun redirected(userId: String, payload: EndToEndSendPayload, content: E2eeContent): SendResult {
         reach.confirmWithoutDevice(payload.peerUserId)
+        // #13047 — des pièces ou un lieu scellés ne se redirigent pas : seul leur texte de repli partirait, en les perdant.
+        if (content.carriesPieces) return SendResult.PermanentFailure(REASON_NOT_SEALED)
         val text = content.text.orEmpty()
         val delivered = readableRedirect.deliver(
             payload.conversationId,

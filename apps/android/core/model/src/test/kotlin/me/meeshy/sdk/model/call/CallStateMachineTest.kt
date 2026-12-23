@@ -62,9 +62,37 @@ class CallStateMachineTest {
     }
 
     @Test
-    fun `outgoing ringing declined by the peer arrives as remote hang-up`() {
+    fun `an outgoing call the peer hangs up on while ringing ends remote`() {
         assertThat(reduce(CallState.Ringing(isOutgoing = true), CallEvent.RemoteHangUp))
             .isEqualTo(CallState.Ended(CallEndReason.Remote))
+    }
+
+    @Test
+    fun `outgoing ringing or offering declined by the peer ends rejected`() {
+        listOf(CallState.Ringing(isOutgoing = true), CallState.Offering).forEach { state ->
+            assertThat(reduce(state, CallEvent.RemoteReject))
+                .isEqualTo(CallState.Ended(CallEndReason.Rejected))
+        }
+    }
+
+    @Test
+    fun `a remote reject on the callee side or on an answered call is a plain remote hang-up`() {
+        listOf(
+            CallState.Ringing(isOutgoing = false),
+            CallState.Connecting,
+            CallState.Connected,
+            CallState.Reconnecting(attempt = 1),
+        ).forEach { state ->
+            assertThat(reduce(state, CallEvent.RemoteReject))
+                .isEqualTo(CallState.Ended(CallEndReason.Remote))
+        }
+    }
+
+    @Test
+    fun `a remote reject is inert on an idle or already ended call`() {
+        val ended = CallState.Ended(CallEndReason.Local)
+        assertThat(reduce(CallState.Idle, CallEvent.RemoteReject)).isEqualTo(CallState.Idle)
+        assertThat(reduce(ended, CallEvent.RemoteReject)).isEqualTo(ended)
     }
 
     @Test

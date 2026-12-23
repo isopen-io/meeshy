@@ -107,10 +107,10 @@ internal fun BubbleNonVisualSections(
 
 /**
  * La rangée répond au toucher : jamais scellée ni sans adresse ; une pièce protégée ne s'ouvre que si c'est une VIDÉO,
- * que l'hôte joue dans son lecteur sécurisé (#13822) — un autre fichier protégé ne sort pas de Meeshy (#13492).
+ * que l'hôte joue dans son lecteur sécurisé (#13822), ou une pièce e2ee que ses visionneuses rendent (#13047) — un autre fichier protégé ne sort pas de Meeshy (#13492).
  */
 internal val BubbleFile.opensOnTap: Boolean
-    get() = !isSealed && !url.isNullOrBlank() && (isVideo || !isProtected)
+    get() = !isSealed && !url.isNullOrBlank() && (isVideo || opensInMeeshy || !isProtected)
 
 /** True when the bubble carries at least one attachment of a kind the body renders. */
 internal val BubbleContent.hasRenderedAttachments: Boolean

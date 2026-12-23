@@ -10,6 +10,6 @@ import MeeshySDK
 /// `panneau-d-ajout-vue-finale`, loi 3, #22444). Testée dans `PollComposeDoorTests`.
 nonisolated enum PollComposeDoor {
     static func isOffered(allowance: GuestAttachmentAllowance, endToEndRefusal: EndToEndSendRefusal?, isGuest: Bool) -> Bool {
-        endToEndRefusal == nil && !allowance.isRestricted && !isGuest
+        endToEndRefusal == nil && !allowance.sealsEndToEnd && !allowance.isRestricted && !isGuest
     }
 }

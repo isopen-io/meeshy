@@ -30,8 +30,8 @@ object EndToEndRegime {
 
 /**
  * #13106 — une pièce chiffrée sur l'appareil de l'expéditeur (#10789) : un blob opaque que
- * l'Android natif ne sait pas ouvrir (#13015). Elle ne se rend ni en fichier, ni en image,
- * ni en audio, et rien ne la télécharge.
+ * la ligne servie ne décrit pas. Telle quelle, elle ne se rend ni en fichier, ni en image, ni en audio, et rien ne la
+ * télécharge ; ce qui se montre est la pièce que le contenu CHIFFRÉ décrit (`EndToEndPiecesProjection`, #13047).
  */
 val ApiMessageAttachment.isEndToEndBlob: Boolean
     get() = EndToEndRegime.isEndToEnd(encryptionMode)

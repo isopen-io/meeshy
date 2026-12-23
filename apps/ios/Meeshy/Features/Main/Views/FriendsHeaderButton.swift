@@ -111,6 +111,9 @@ struct HeaderActionButton: View {
 /// dans le chiffre, et VoiceOver dit le duo en cours dont ma part reste à faire. Le duo se lit dans le cache du bloc
 /// `game` (`MenuActsRingStore`), sans requête ; « Jeu masqué » le retire.
 ///
+/// Et les nouveaux amis suggérés (#26118) : les personnes proposées depuis la dernière ouverture de la vue Amis entrent
+/// dans le chiffre ; l'ouvrir les en retire.
+///
 /// Au coin bas de fin, l'icône du cercle qui a quelque chose à dire (#22736, `FriendsCircleSignals`) : Sang et Proche
 /// pour une demande de montée reçue ou un lien éligible, Ami pour une demande d'ami reçue, Connaissance pour une
 /// promotion automatique non lue. Plusieurs cercles tournent toutes les trois secondes.
@@ -123,6 +126,7 @@ struct FriendsHeaderButton: View {
     @ObservedObject private var gamePrefs: GameDevicePrefsStore = .current()
     @StateObject private var game = MenuActsRingStore()
     @StateObject private var circles: FriendsCircleSignalsStore
+    @StateObject private var suggested = NewFriendSuggestionsStore()
     @Environment(\.routerCommands) private var router
 
     init(chrome: HeaderActionButton.Chrome, friendship: FriendshipCache = .shared,
@@ -136,7 +140,8 @@ struct FriendsHeaderButton: View {
         let attention = FriendsAttention.of(
             pendingRequests: friendship.pendingReceivedCount,
             duo: game.duo,
-            gameHidden: gamePrefs.prefs.hidden
+            gameHidden: gamePrefs.prefs.hidden,
+            newSuggestions: suggested.count
         )
         HeaderActionButton(
             systemImage: Self.systemImage,
@@ -153,19 +158,25 @@ struct FriendsHeaderButton: View {
         }
         // Relus quand mes demandes ou mes amis changent, quand un lien monte, et quand une notification arrive ou se lit.
         .task(id: friendship.version) { await circles.refresh() }
+        .task { await suggested.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: .friendSuggestionsServed)) { served in
+            suggested.apply(served.object as? [FriendSuggestion] ?? [])
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .friendSuggestionsSeen)) { _ in suggested.recount() }
         .onReceive(RelationEvents.levelRaised) { _ in Task { await circles.refresh() } }
         .onReceive(NotificationCoordinator.shared.$inAppNotificationUnread.removeDuplicates().dropFirst()) { _ in
             Task { await circles.refresh() }
         }
     }
 
-    /// Ce que VoiceOver lit après « Amis » : les demandes, puis l'invitation en duo, puis le duo en cours, puis la
+    /// Ce que VoiceOver lit après « Amis » : les demandes, l'invitation en duo, le duo en cours, les nouveaux amis suggérés, puis la
     /// raison de chaque cercle signalé, du plus haut au plus bas.
     static func accessibilityValue(_ attention: FriendsAttention, circles: [RelationLevel] = []) -> String? {
         let parts: [String?] = [
             pendingAccessibilityValue(attention.requests),
             attention.duoInvitation ? duoInvitationAccessibilityValue : nil,
             attention.play ? duoPlayAccessibilityValue : nil,
+            newSuggestionsAccessibilityValue(attention.newSuggestions),
         ] + circles.map(circleAccessibilityValue)
         let said = parts.compactMap { $0 }
         return said.isEmpty ? nil : said.joined(separator: ", ")
@@ -195,10 +206,80 @@ struct FriendsHeaderButton: View {
         String(localized: "friends.header.duo.play.a11y", defaultValue: "ton duo t’attend", bundle: .main)
     }
 
+    /// Les nouveaux amis suggérés : rien sans nouveauté, le compte sinon (pluriel au catalogue).
+    static func newSuggestionsAccessibilityValue(_ count: Int) -> String? {
+        guard count > 0 else { return nil }
+        return String(localized: "friends.header.suggestions.a11y", defaultValue: "\(count) nouveaux amis suggérés", bundle: .main)
+    }
+
     /// Ce que VoiceOver lit après « Amis » : rien sans demande, le compte sinon (pluriel au catalogue).
     static func pendingAccessibilityValue(_ count: Int) -> String? {
         guard count > 0 else { return nil }
         return String(localized: "friends.header.pending.a11y", defaultValue: "\(count) demandes en attente", bundle: .main)
+    }
+}
+
+// MARK: - Les nouveaux amis suggérés, pour la pastille du bouton Amis (#26118)
+
+extension Notification.Name {
+    /// La file des suggestions vient d'être lue ; `object` la porte (`[FriendSuggestion]`).
+    static let friendSuggestionsServed = Notification.Name("friendSuggestionsServed")
+    /// La vue Amis vient de montrer la file : ses personnes ne sont plus nouvelles.
+    static let friendSuggestionsSeen = Notification.Name("friendSuggestionsSeen")
+}
+
+/// Le jour de la proposition la plus récente que la vue Amis a montrée, par compte et sur cet appareil. Aucun appel
+/// réseau : le serveur ne sait pas ce qui a été regardé. Un jour ne recule jamais.
+@MainActor
+struct FriendSuggestionsSeen {
+    let defaults: UserDefaults
+    let userId: String
+
+    init(defaults: UserDefaults = .standard, userId: String = AuthManager.shared.currentUser?.id ?? "") {
+        self.defaults = defaults
+        self.userId = userId
+    }
+
+    private var key: String { "friends.suggestions.seen-day.\(userId)" }
+
+    var day: String? { userId.isEmpty ? nil : defaults.string(forKey: key) }
+
+    func mark(_ shown: [FriendSuggestion]) {
+        guard !userId.isEmpty, let newest = FriendsAttention.newestSuggestionDay(shown), newest > (day ?? "") else { return }
+        defaults.set(newest, forKey: key)
+        NotificationCenter.default.post(name: .friendSuggestionsSeen, object: nil)
+    }
+}
+
+/// Combien de personnes ont été proposées depuis la dernière ouverture de la vue Amis. Lu dans le CACHE que la bande de
+/// la liste et la vue Amis tiennent à jour : aucune requête ne part pour la pastille.
+@MainActor
+final class NewFriendSuggestionsStore: ObservableObject {
+    nonisolated deinit {}
+
+    @Published private(set) var count = 0
+
+    private var suggestions: [FriendSuggestion] = []
+    private let seen: @MainActor () -> FriendSuggestionsSeen
+
+    init(seen: @escaping @MainActor () -> FriendSuggestionsSeen = { FriendSuggestionsSeen() }) {
+        self.seen = seen
+    }
+
+    /// Le dernier cache connu, même périmé ; un cache vide n'annonce rien.
+    func refresh() async {
+        let cached = await CacheCoordinator.shared.friendSuggestions.load(for: FriendSuggestionsViewModel.cacheKey).snapshot()
+        apply(cached ?? [])
+    }
+
+    func apply(_ served: [FriendSuggestion]) {
+        suggestions = served
+        recount()
+    }
+
+    func recount() {
+        let next = FriendsAttention.newSuggestionCount(suggestions, seenDay: seen().day)
+        if next != count { count = next }
     }
 }
 
