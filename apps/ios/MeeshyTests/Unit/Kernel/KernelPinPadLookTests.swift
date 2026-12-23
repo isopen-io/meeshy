@@ -69,6 +69,24 @@ final class KernelPinPadLookTests: XCTestCase {
         XCTAssertEqual(KernelPinPadLook.keyScale(pressed: true, reduceMotion: true), 1)
     }
 
+    /// Un toucher bref ne dure qu'une image : la touche reste enfoncée assez pour se voir, sans traîner entre deux chiffres.
+    func test_tapHold_letsABriefTapBeSeen_withoutLaggingBehindTheTyping() {
+        XCTAssertGreaterThanOrEqual(KernelPinPadLook.tapHold, .milliseconds(80))
+        XCTAssertLessThanOrEqual(KernelPinPadLook.tapHold, .milliseconds(150))
+    }
+
+    /// La touche frappée s'allume, même sans mouvement ; au repos, rien.
+    func test_keyGlow_onlyWhileTheKeyIsDown() {
+        XCTAssertGreaterThan(KernelPinPadLook.keyGlow(pressed: true), 0.2)
+        XCTAssertEqual(KernelPinPadLook.keyGlow(pressed: false), 0)
+    }
+
+    func test_halo_followsATap_neverUnderReducedMotion() {
+        XCTAssertFalse(KernelPinPadLook.showsHalo(taps: 0, reduceMotion: false))
+        XCTAssertTrue(KernelPinPadLook.showsHalo(taps: 1, reduceMotion: false))
+        XCTAssertFalse(KernelPinPadLook.showsHalo(taps: 1, reduceMotion: true))
+    }
+
     // MARK: - Les points grossissent au remplissage
 
     func test_dotScale_filledDot_isLargerThanAnEmptyOne() {
