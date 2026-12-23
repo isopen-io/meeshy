@@ -25,6 +25,9 @@ object CallVignetteGlide {
     data class Bounds(val minX: Float, val maxX: Float, val minY: Float, val maxY: Float) {
         /** La hauteur où la vignette peut reposer, que la place vienne d'un lâcher ou de la mémoire. */
         fun clampY(y: Float): Float = y.coerceIn(minY, maxOf(minY, maxY))
+
+        /** La place contre son bord, à la hauteur permise : lue par la vignette posée et par celle qu'on tire du bandeau. */
+        fun rest(trailing: Boolean, y: Float): Landing = Landing(if (trailing) maxX else minX, clampY(y))
     }
 
     /**

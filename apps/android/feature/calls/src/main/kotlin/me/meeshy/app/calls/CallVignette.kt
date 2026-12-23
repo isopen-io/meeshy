@@ -140,9 +140,8 @@ fun CallVignetteLayer(
         }
         val maxGlide = with(density) { CallVignetteGlide.MAX_GLIDE_DP.dp.toPx() }
         val position = remember {
-            val x = if (placement.trailing) bounds.maxX else bounds.minX
-            val y = bounds.clampY(placement.verticalFraction * constraints.maxHeight)
-            Animatable(Offset(x, y), Offset.VectorConverter)
+            val rest = bounds.rest(placement.trailing, placement.verticalFraction * constraints.maxHeight)
+            Animatable(Offset(rest.x, rest.y), Offset.VectorConverter)
         }
         val dock = remember { Animatable(0f) }
         var finger by remember { mutableStateOf(Offset.Zero) }
@@ -178,9 +177,9 @@ fun CallVignetteLayer(
         }
         /** La forme se pose contre son bord à la hauteur du doigt, rangée en pilule ou non, et l'hôte garde la place. */
         fun restOnSide(pinnedToEdge: Boolean) {
-            val y = bounds.clampY(finger.y)
-            onPlaced(CallVignettePlacement(edgePill.isTrailing, y / constraints.maxHeight, pinnedToEdge))
-            move(Offset(if (edgePill.isTrailing) bounds.maxX else bounds.minX, y))
+            val rest = bounds.rest(edgePill.isTrailing, finger.y)
+            onPlaced(CallVignettePlacement(edgePill.isTrailing, rest.y / constraints.maxHeight, pinnedToEdge))
+            move(Offset(rest.x, rest.y))
         }
         /** La pilule glisse le long de son bord ; tirée assez loin hors du bord, elle redevient la vignette. */
         fun releasePill(velocity: Offset) {

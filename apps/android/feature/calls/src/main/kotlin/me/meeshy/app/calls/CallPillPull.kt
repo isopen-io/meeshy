@@ -134,9 +134,16 @@ fun CallPillPull(
         if (pulled > 0f && size.width > 0) {
             val docked = 1f - pulled
             val dims = CallVignetteSize.interpolated(sizeTier.ordinal.toFloat())
-            val margin = CallVignetteSize.EDGE_MARGIN_DP
             val boxWidth = with(density) { size.width.toDp().value }
             val safeHeight = LocalConfiguration.current.screenHeightDp.toFloat()
+            val rest = CallVignetteGlide.bounds(
+                containerWidth = boxWidth,
+                containerHeight = safeHeight,
+                width = dims.width,
+                height = dims.height,
+                margin = CallVignetteSize.EDGE_MARGIN_DP,
+                headerBand = CallReducedForm.DOCK_ZONE_DP,
+            ).rest(placement.trailing, CallReducedForm.UNDOCKED_VERTICAL_FRACTION * safeHeight)
             val band = DockRect(
                 x = MeeshySpacing.md.value,
                 y = 0f,
@@ -144,9 +151,8 @@ fun CallPillPull(
                 height = with(density) { size.height.toDp().value },
             )
             val vignette = DockRect(
-                x = if (placement.trailing) boxWidth - dims.width - margin else margin,
-                y = maxOf(CallReducedForm.DOCK_ZONE_DP, CallReducedForm.UNDOCKED_VERTICAL_FRACTION * safeHeight) -
-                    MeeshySpacing.xs.value,
+                x = rest.x,
+                y = rest.y - MeeshySpacing.xs.value,
                 width = dims.width,
                 height = dims.height,
             )
