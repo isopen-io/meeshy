@@ -137,7 +137,7 @@ nonisolated public struct AudioKindPresentation: Equatable, Sendable {
     }
 
     /// Ce qui entoure la piste, par forme.
-    /// - `showsPlaybackRing` : l'anneau de LECTURE autour du bouton et son pourcentage sous l'anneau. Une seule façon
+    /// - `showsPlaybackRing` : l'anneau de LECTURE autour du bouton et son pourcentage au-dessus du bouton. Une seule façon
     ///   de jouer un audio (#21831) : toutes les formes le portent, le fichier son compris — sa capsule est la piste
     ///   qu'on frotte, pas un second indicateur. L'anneau et le pourcentage d'un TRANSFERT restent dans toutes les formes.
     /// - `showsCenterCounter` : le compteur contouré au centre de l'onde, sur l'onde seule.

@@ -390,7 +390,7 @@ extension MessageListViewController {
             .environment(\.messagePieceLongPress, selectionModeActive ? nil : pieceLongPressHandler)
             .environment(\.pieceSpotlight, self.pieceSpotlight.eraseToAnyPublisher())
             .conversationListObject(convList).announcesCaptures() // #9617 — le fil déclare ce qu'il montre
-            .environmentObject(timestampReveal)
+            .environmentObject(timestampReveal).environment(\.mediaDurationReveal, self.mediaDurationScroll.reveal)
             .scaleEffect(x: 1, y: -1)
             .nativeMessageContextMenu(menu: nativeMenu) {
                 MessageMenuPreviewContainer {

@@ -44,7 +44,7 @@ nonisolated public struct AudioPlayerChromePlan: Equatable, Sendable {
     /// bloc laisserait le surlignage courir hors champ.
     public let transcriptionWordLimit: Int?
     /// #21889 — la note ne dit que son AVANCEMENT : le décompte du temps
-    /// restant, le pourcentage sous l'anneau et la durée totale. Ni
+    /// restant, le pourcentage au-dessus du bouton et la durée totale. Ni
     /// transcription, ni Transcrire, ni vitesse, ni langues. Le SDK ne sait
     /// pas QUELLE note le demande (le talkie) : l'app le décide et passe
     /// `progressOnly` au lecteur (SDK Purity).
@@ -62,6 +62,12 @@ nonisolated public struct AudioPlayerChromePlan: Equatable, Sendable {
     /// l'impose (fichier audio, #21179) — jamais dans une note d'avancement.
     public func showsSpeedChip(forcesSpeed: Bool) -> Bool {
         !showsOnlyProgress && (showsRightChips || forcesSpeed)
+    }
+
+    /// La marge de la rangée de lecture, au-dessus et au-dessous du disque.
+    func rowPadding(isCompact: Bool) -> CGFloat {
+        guard showsCardBackground else { return AudioWaveformStripLayout.flatRowPadding }
+        return isCompact ? 8 : 12
     }
 
     /// La même tenue réduite à l'avancement : son fond est gardé, tout le

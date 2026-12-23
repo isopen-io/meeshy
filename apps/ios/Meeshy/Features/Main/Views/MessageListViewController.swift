@@ -474,11 +474,10 @@ final class MessageListViewController: UIViewController {
     var scrollTimePillHost: UIHostingController<AnyView>?
     var scrollTimePillTopConstraint: NSLayoutConstraint?
 
-    /// Révélé des heures pendant le défilement — le successeur de la pilule
-    /// flottante. Alimenté par la MÊME loi (`ScrollTimePillLaw`) et au MÊME
-    /// site (§4.8 site 1), donc aucun observateur neuf ; seul le support
-    /// change. Injecté dans chaque cellule par `environmentObject`.
+    /// Révélés du défilement, sous la MÊME loi (`ScrollTimePillLaw`) et au MÊME site
+    /// (§4.8 site 1), injectés dans chaque cellule : les heures des rangées du Fil…
     let timestampReveal = FocalTimestampRevealState()
+    let mediaDurationScroll = MediaDurationScrollState() // … et les durées des médias, dans les deux modes (#26102).
 
     /// Début du défilement en cours (ms), `nil` au repos — l'une des deux
     /// portes de `FocalMagnificationLaw`.
