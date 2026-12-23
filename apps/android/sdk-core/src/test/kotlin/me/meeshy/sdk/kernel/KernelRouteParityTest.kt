@@ -21,6 +21,7 @@ class KernelRouteParityTest {
         KernelRoute.LOCK to ApiRoutesMe.KERNEL_LOCK,
         KernelRoute.CODE_START to ApiRoutesMe.KERNEL_CODE_START,
         KernelRoute.CODE_FINISH to ApiRoutesMe.KERNEL_CODE_FINISH,
+        KernelRoute.FOLDERS to ApiRoutesMe.KERNEL_FOLDERS,
         KernelRoute.ITEMS to ApiRoutesMe.KERNEL_ITEMS,
         KernelRoute.ITEM to ApiRoutesMe.KERNEL_ITEMS_BY_ID,
         KernelRoute.ITEM_COMMIT to ApiRoutesMe.KERNEL_ITEMS_BY_ID_COMMIT,

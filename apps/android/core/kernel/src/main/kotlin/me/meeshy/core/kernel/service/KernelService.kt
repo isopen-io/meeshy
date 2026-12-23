@@ -10,6 +10,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import me.meeshy.core.kernel.kept.KernelKept
 import me.meeshy.core.kernel.scenes.KernelSceneMediaProviding
 import me.meeshy.core.kernel.scenes.SceneKind
 import me.meeshy.core.kernel.scenes.SceneMedia
@@ -40,7 +41,7 @@ public interface KernelServiceProviding {
  * Les appels de `/me/kernel` et `/me/media-library`, sans décision produit — miroir de `KernelService.swift`. Un
  * refus devient un [KernelServiceError] typé, lu dans le corps servi, dans le même ordre qu'iOS.
  */
-public class KernelService(private val transport: KernelTransport) : KernelServiceProviding, KernelSceneMediaProviding {
+public class KernelService(private val transport: KernelTransport) : KernelServiceProviding, KernelKeptServiceProviding, KernelSceneMediaProviding {
 
     /** L'élément que la passerelle tient pour ce `clientItemId` : le dépôt est IDEMPOTENT. */
     public data class CreatedItem(val id: String, val isCommitted: Boolean)
@@ -121,6 +122,26 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
         send("POST", KernelRoute.DESTROY_CONFIRM.path(), json = obj("token" to emailToken))
     }
 
+    // Dossier des éléments gardés (`KEPT`, #26055)
+
+    override suspend fun ensureKeptFolder(wrappedKey: String, session: String): String =
+        data(KeptFolderWire.serializer(), send("POST", KernelRoute.FOLDERS.path(), json = obj("folder" to KernelKept.FOLDER, "wrappedKey" to wrappedKey), session = session)).wrappedKey
+
+    override suspend fun createKeptItem(item: KernelKeptDeposit, session: String): KernelKeptCreated {
+        val body = json.encodeToString(CreateKeptBody.serializer(), CreateKeptBody(item.clientItemId, KernelKept.FOLDER, item.encryptedManifest, item.wrappedDek, item.cipherSize, item.partCount))
+        val out = data(CreatedKeptWire.serializer(), send("POST", KernelRoute.ITEMS.path(), json = body, session = session))
+        return KernelKeptCreated(out.id, isCommitted = out.state == "COMMITTED", wrappedDek = out.wrappedDek)
+    }
+
+    override suspend fun keptItems(cursor: String?, session: String): KernelKeptPage {
+        val query = listOfNotNull("category" to KernelKept.FOLDER, "limit" to PAGE_SIZE.toString(), cursor?.let { "cursor" to it })
+        val page = decode(KeptPageWire.serializer(), send("GET", KernelRoute.ITEMS.path(), query = query, session = session))
+        return KernelKeptPage(page.data, page.pagination?.nextCursor)
+    }
+
+    override suspend fun keptItem(itemId: String, session: String): KernelKeptRow =
+        data(KernelKeptRow.serializer(), send("GET", KernelRoute.ITEM.path("id" to itemId), session = session))
+
     // Source « Scènes »
 
     /** Une page de MES scènes d'un genre ; la recherche taillée ne part que non vide (écran P4). */
@@ -169,7 +190,7 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
                     nextFailureDestroys = err.nextFailureDestroys ?: false,
                 ),
             )
-            status == 400 -> KernelServiceError.Invalid(code)
+            status == 400 -> KernelServiceError.Invalid(code, err?.reason)
             else -> KernelServiceError.Server(status)
         }
     }
@@ -199,6 +220,10 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
     @Serializable private data class CreatedItemWire(val id: String, val state: String? = null)
     @Serializable private data class Pagination(val nextCursor: String? = null)
     @Serializable private data class ItemPageWire(val data: List<KernelItemRow>, val pagination: Pagination? = null)
+    @Serializable private data class KeptFolderWire(val wrappedKey: String)
+    @Serializable private data class CreatedKeptWire(val id: String, val state: String? = null, val wrappedDek: String)
+    @Serializable private data class KeptPageWire(val data: List<KernelKeptRow>, val pagination: Pagination? = null)
+    @Serializable private data class CreateKeptBody(val clientItemId: String, val category: String, val encryptedManifest: String, val wrappedDek: String, val cipherSize: Long, val partCount: Int)
     @Serializable private data class ScenePageWire(val data: List<SceneMedia>, val pagination: Pagination? = null)
     @Serializable private data class FastifyNotFound(val statusCode: Int, val message: String)
 
@@ -210,6 +235,7 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
         val destroyed: Boolean? = null,
         val attemptsBeforeNextConsequence: Int? = null,
         val nextFailureDestroys: Boolean? = null,
+        val reason: String? = null,
     )
 
     /** `origin` : le jeton aléatoire de l'action, que la passerelle rend dans `kernel:state` (écho reconnu). */
