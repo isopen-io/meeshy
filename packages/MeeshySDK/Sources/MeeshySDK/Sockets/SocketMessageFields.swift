@@ -9,6 +9,39 @@ import Foundation
 /// ajouter la référence : le type ne grossit pas, la sérialisation vit ici.
 public enum SocketMessageFields {
 
+    /// La charge de `message:send`. Un champ nil est omis.
+    static func message(
+        conversationId: String, content: String?, originalLanguage: String? = nil, replyToId: String? = nil,
+        storyReplyToId: String? = nil, forwardedFromId: String? = nil, forwardedFromConversationId: String? = nil,
+        messageType: String? = nil, isBlurred: Bool? = nil, expiresAt: Date? = nil, effectFlags: UInt32? = nil,
+        isViewOnce: Bool? = nil, maxViewOnceCount: Int? = nil, clientMessageId: String, location place: SharedPlace? = nil,
+        origin: String? = nil, sticker messageSticker: MessageSticker? = nil, bringLink: BringLink? = nil
+    ) -> [String: Any] {
+        var payload: [String: Any] = [
+            "conversationId": conversationId,
+            "content": content ?? "",
+            "clientMessageId": clientMessageId
+        ]
+        if let originalLanguage { payload["originalLanguage"] = originalLanguage }
+        // Un sticker PAR SA RÉFÉRENCE (#23147) déclare `sticker` et voyage sous la clé du REST.
+        if let messageType = messageType ?? messageSticker?.referenceMessageType?.rawValue { payload["messageType"] = messageType }
+        if let messageSticker { payload["sticker"] = sticker(messageSticker) }
+        if let replyToId { payload["replyToId"] = replyToId }
+        if let storyReplyToId { payload["storyReplyToId"] = storyReplyToId }
+        if let forwardedFromId { payload["forwardedFromId"] = forwardedFromId }
+        if let forwardedFromConversationId { payload["forwardedFromConversationId"] = forwardedFromConversationId }
+        if let isBlurred { payload["isBlurred"] = isBlurred }
+        if let expiresAt { payload["expiresAt"] = WireDate.string(from: expiresAt) }
+        if let effectFlags { payload["effectFlags"] = Int(effectFlags) }
+        if let isViewOnce { payload["isViewOnce"] = isViewOnce }
+        if let maxViewOnceCount { payload["maxViewOnceCount"] = maxViewOnceCount }
+        // Même clé `location` que le corps REST ; le handler socket la valide par `parseSharedPlace`.
+        if let place { payload.merge(placeFields(place)) { _, new in new } }
+        if let origin { payload["origin"] = origin }
+        if let bringLink { payload[bringLink.wireKey] = bringLink.bringId }
+        return payload
+    }
+
     /// Un `SharedPlace` dans la forme que valide `parseSharedPlace` : coordonnées obligatoires, textes optionnels.
     public static func location(_ place: SharedPlace) -> [String: Any] {
         var dict: [String: Any] = [

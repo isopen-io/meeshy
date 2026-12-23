@@ -128,7 +128,7 @@ public enum BringStopReason: String, Sendable, Equatable {
     case sender
 }
 
-/// Ce que le destinataire répond en arrêtant (#26023, #26042), dans l'ordre où l'écran le propose. Une réponse qu'un
+/// Ce que le destinataire répond en arrêtant (#26023, #26042, #26050), dans l'ordre où l'écran le propose. Une réponse qu'un
 /// serveur plus récent ajouterait se lit `nil`, comme son absence.
 public enum BringStopReply: String, Sendable, Equatable, CaseIterable {
     case ok
@@ -138,6 +138,11 @@ public enum BringStopReply: String, Sendable, Equatable, CaseIterable {
     case yoBro = "yo_bro"
     case yoSis = "yo_sis"
     case yep
+    case callYouBack = "call_you_back"
+    case fiveMinutes = "five_minutes"
+    case notNow = "not_now"
+    case callMe = "call_me"
+    case whereAreYou = "where_are_you"
 }
 
 /// `bring:stopped` (socket, chez les DEUX) — ou le push `bring_stopped`.

@@ -24,6 +24,14 @@ public struct BringMark: Codable, Sendable, Equatable, Hashable {
         self.phrase = phrase
     }
 
+    /// Le même indicateur, qui ne dit plus sa phrase : ce que garde un message dont le texte est scellé ou protégé.
+    public var withoutPhrase: BringMark {
+        switch phrase {
+        case .message: BringMark(bringId: bringId, phrase: .message(nil))
+        case .reply: BringMark(bringId: bringId, phrase: .reply(nil))
+        }
+    }
+
     private enum CodingKeys: String, CodingKey { case kind, bringId, direction, phrase }
     private enum Direction: String, Codable { case sent, reply }
 
