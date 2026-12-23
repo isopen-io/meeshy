@@ -29,6 +29,13 @@ describe('réponse à une story dans une conversation chiffrée de bout en bout'
     expect(served.replyTo.metadata).toEqual({ trackingLinks: [] });
   });
 
+  it.each(['replyTo', 'forwardedFrom'])('une ligne chiffrée dont %s répond en clair à une story RETIRÉE ne la sert plus', (key) => {
+    const withdrawn = new Map([[STORY, { at: new Date('2026-12-02T00:00:00.000Z'), post: { id: STORY, type: 'STORY' } }]]) as never;
+    const served = servePostReplyCitation({ id: 'm2', isEncrypted: true, encryptionMode: 'e2ee', [key]: row(null) }, withdrawn);
+    expect(JSON.stringify(served)).not.toContain('mon texte de story');
+    expect(served).toMatchObject({ [key]: { postReplyTo: { id: STORY, previewText: '', deletedAt: '2026-12-02T00:00:00.000Z' } } });
+  });
+
   it.each([null, 'server', 'hybrid'])('mode %s : la citation reste servie', (mode) => {
     expect(servePostReplyCitation(row(mode), new Map()).postReplyTo).toEqual(snapshot);
   });
