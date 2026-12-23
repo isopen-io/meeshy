@@ -121,4 +121,28 @@ final class SentAttachmentSettlingTests: XCTestCase {
         XCTAssertTrue(OptimisticRowLocality.pointsToLocalFile(tempId, serverId: "srv_message", in: [shown]))
         XCTAssertFalse(OptimisticRowLocality.pointsToLocalFile(tempId, serverId: nil, in: [shown]))
     }
+
+    // MARK: - L'affiche de la vidéo envoyée (#25459)
+
+    private func seedPoster(keepsCopy: Bool) async -> (video: String, served: String) {
+        let name = UUID().uuidString.lowercased()
+        let (video, served) = ("2026/10/68c07400/\(name).mp4", "2026/10/68c07400/\(name)_thumb.jpg")
+        let poster = UIGraphicsImageRenderer(size: CGSize(width: 32, height: 32)).image { _ in }
+        await SentPosterCache.seed(poster, videoUrl: video, servedThumbnailUrl: served, keepsCopy: keepsCopy)
+        return ("thumb:" + TusUploadManager.renderCacheKey(forFileUrl: video), TusUploadManager.renderCacheKey(forFileUrl: served))
+    }
+
+    func test_seedPoster_staysOnTheDevice_whereTheBubbleReadsIt() async {
+        let keys = await seedPoster(keepsCopy: true)
+
+        XCTAssertNotNil(CacheCoordinator.thumbnailLocalFileURL(for: keys.video))
+        XCTAssertNotNil(CacheCoordinator.imageLocalFileURL(for: keys.served))
+    }
+
+    func test_seedPoster_vanishingPiece_writesNothingToDisk() async {
+        let keys = await seedPoster(keepsCopy: false)
+
+        XCTAssertNil(CacheCoordinator.thumbnailLocalFileURL(for: keys.video))
+        XCTAssertNil(CacheCoordinator.imageLocalFileURL(for: keys.served))
+    }
 }

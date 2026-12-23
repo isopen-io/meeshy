@@ -93,6 +93,16 @@ extension DiskCacheStore {
         return freed
     }
 
+    /// À relever AVANT un travail long dont on veut garder le résultat.
+    public var erasureMark: Int { erasures }
+
+    /// Garde des octets dérivés d'un média, sauf si le cache a effacé quelque chose
+    /// depuis `mark` : une affiche tirée pendant l'effacement ne le défait pas.
+    public func store(_ data: Data, for key: String, unlessErasedSince mark: Int) async {
+        guard erasures == mark else { return }
+        await store(data, for: key)
+    }
+
     private func forgetInMemory(_ fileKey: String) {
         memoryCache.removeObject(forKey: fileKey as NSString)
         fileTimestamps.removeValue(forKey: fileKey)
