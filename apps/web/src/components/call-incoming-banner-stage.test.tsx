@@ -71,10 +71,13 @@ let host: HTMLDivElement;
 let root: Root;
 let originalError: typeof console.error;
 
+let languageBefore = '';
+
 beforeAll(async () => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
   await loadInterfaceCatalog('fr');
+  languageBefore = document.documentElement.lang;
 });
 
 afterAll(async () => {
@@ -96,6 +99,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  document.documentElement.lang = languageBefore;
   await act(async () => root.unmount());
   host.remove();
   Object.assign(callActions, saved);
@@ -248,16 +252,11 @@ describe('un seul secours pendant une sonnerie en bannière (#25902)', () => {
   });
 
   test('le secours parle la langue de l’interface, catalogue chargé ou non', async () => {
-    const before = document.documentElement.lang;
     document.documentElement.lang = 'de';
-    try {
-      await stage({ screen: failedScreen(), incomingBanner: failedScreen(), bannerLateAfterMs: 5 });
-      await settle(1100);
-      expect(rescues()).toBe(1);
-      expect(rescue()?.getAttribute('aria-label')).toBe('Ablehnen');
-      expect(rescue()?.textContent).toBe('Ablehnen');
-    } finally {
-      document.documentElement.lang = before;
-    }
+    await stage({ screen: failedScreen(), incomingBanner: failedScreen(), bannerLateAfterMs: 5 });
+    await settle(1100);
+    expect(rescues()).toBe(1);
+    expect(rescue()?.getAttribute('aria-label')).toBe('Ablehnen');
+    expect(rescue()?.textContent).toBe('Ablehnen');
   });
 });

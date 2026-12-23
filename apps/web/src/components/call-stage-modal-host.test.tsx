@@ -6,6 +6,7 @@ import { callStore, forgetIncomingForm, type ActiveCall } from '@/lib/calls/call
 import { baseCall } from '@/lib/calls/engine-session';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { stubGlobal } from '@/test-support/global-patch';
 import { stubPrototype, type RendrePrototype } from '@/test-support/prototype-patch';
 
 import CallStageLayer from './call-stage-layer';
@@ -24,42 +25,39 @@ import CallStageLayer from './call-stage-layer';
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
 const modals = new WeakSet<Element>();
-type Patched = { showModal: () => void; close: () => void; matches: (selector: string) => boolean };
-let restores: RendrePrototype[] = [];
-let queryAll: Document['querySelectorAll'] | null = null;
+let restorePrototypes: ReadonlyArray<RendrePrototype> = [];
+let restoreQuery: (() => void) | null = null;
 
 beforeAll(async () => {
   ensureHappyDomRegistered({ url: 'http://localhost/chats' });
   globals.IS_REACT_ACT_ENVIRONMENT = true;
   await loadInterfaceCatalog('fr');
-  const proto = HTMLDialogElement.prototype as unknown as Patched;
-  const { showModal, close, matches } = proto;
+  const { showModal, close, matches } = HTMLDialogElement.prototype;
   const query = document.querySelectorAll;
-  queryAll = query;
   const isModal = (dialog: Element) => modals.has(dialog) && (dialog as HTMLDialogElement).open;
-  document.querySelectorAll = ((selector: string) =>
-    selector === 'dialog:modal' ? [...query.call(document, 'dialog')].filter(isModal) : query.call(document, selector)) as Document['querySelectorAll'];
-  restores = [
-    stubPrototype(proto, 'matches', function (this: HTMLDialogElement, selector: string) {
+  restoreQuery = stubGlobal(document, 'querySelectorAll', (selector: string) =>
+    selector === 'dialog:modal' ? [...query.call(document, 'dialog')].filter(isModal) : query.call(document, selector),
+  );
+  restorePrototypes = [
+    stubPrototype(HTMLDialogElement.prototype, 'matches', function (this: HTMLDialogElement, selector: string) {
       return selector === ':modal' ? isModal(this) : matches.call(this, selector);
     }),
-    stubPrototype(proto, 'showModal', function (this: HTMLDialogElement) {
+    stubPrototype(HTMLDialogElement.prototype, 'showModal', function (this: HTMLDialogElement) {
       modals.add(this);
       showModal.call(this);
     }),
-    stubPrototype(proto, 'close', function (this: HTMLDialogElement) {
+    stubPrototype(HTMLDialogElement.prototype, 'close', function (this: HTMLDialogElement) {
       modals.delete(this);
       close.call(this);
     }),
+    stubPrototype(HTMLElement.prototype, 'showPopover', () => undefined),
   ];
-  (HTMLElement.prototype as unknown as { showPopover: () => void }).showPopover = () => undefined;
 });
 
 afterAll(async () => {
   await act(async () => {});
-  restores.forEach((rendre) => rendre());
-  if (queryAll !== null) document.querySelectorAll = queryAll;
-  delete (HTMLElement.prototype as unknown as { showPopover?: () => void }).showPopover;
+  restorePrototypes.forEach((restore) => restore());
+  restoreQuery?.();
   delete globals.IS_REACT_ACT_ENVIRONMENT;
   await releaseHappyDomIfRegistered();
 });
