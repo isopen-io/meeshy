@@ -55,6 +55,7 @@ import {
   type BringRingEventData,
   type BringSent,
   type BringStopReason,
+  type BringStopReply,
   type BringStoppedEventData,
 } from '@meeshy/shared/types/bring';
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
@@ -102,8 +103,9 @@ export type BringDeps = {
   /**
    * Le destinataire a arrêté LUI-MÊME un Bring qui a sonné (#25268) : c'est un « Je vais bien » pour celui
    * qui l'a sonné. Jamais appelé pour une coupure, un blocage ou un arrêt de l'expéditeur. Détaché.
+   * `reply` : il l'a RÉPONDU en arrêtant (#26024), au lieu d'arrêter seulement.
    */
-  readonly onRecipientStop?: (pair: { readonly fromUserId: string; readonly toUserId: string }) => void;
+  readonly onRecipientStop?: (stop: { readonly fromUserId: string; readonly toUserId: string; readonly reply?: BringStopReply }) => void;
 };
 
 /**
@@ -660,7 +662,7 @@ async function swapToStopped(deps: BringDeps, state: BringState, phase: string):
  * n'est jamais prévenu. Un Bring qui n'a pas encore SONNÉ s'efface en silence (#14469, #23351) :
  * l'index de paire est effacé AVANT de lire la marque, donc l'envoi en cours ne sonne plus.
  */
-async function settle(deps: BringDeps, state: BringState, reason: BringStopReason, audience: 'both' | { readonly blockerId: string }): Promise<void> {
+async function settle(deps: BringDeps, state: BringState, reason: BringStopReason, audience: 'both' | { readonly blockerId: string }, reply?: BringStopReply): Promise<void> {
   const silencing = audience !== 'both' && audience.blockerId !== state.fromUserId;
   const silence = silencing ? silenceSeconds(deps, state) : 0;
   if (silence > 0) await keepSenderInSilence(deps, state, silence);
@@ -675,14 +677,15 @@ async function settle(deps: BringDeps, state: BringState, reason: BringStopReaso
   await deps.recipients.unpin(state.toUserId, state.fromUserId, state.bringId).catch((error: unknown) => deps.report('Bring pin not removed', error));
   if (!verdict.rang) return;
 
+  const replied = reply === undefined ? {} : { reply };
   const stopped: BringStoppedEventData = {
-    bringId: state.bringId, fromUserId: state.fromUserId, toUserId: state.toUserId, reason, stoppedAt: deps.now().toISOString(),
+    bringId: state.bringId, fromUserId: state.fromUserId, toUserId: state.toUserId, reason, ...replied, stoppedAt: deps.now().toISOString(),
   };
   const rooms = audience === 'both' ? [state.toUserId, state.fromUserId] : [...new Set([state.toUserId, audience.blockerId])];
   rooms.forEach((userId) => safely(() => deps.io?.to(ROOMS.user(userId)).emit(SERVER_EVENTS.BRING_STOPPED, stopped)));
-  dispatch(deps, buildBringStoppedPushes({ bringId: state.bringId, toUserId: state.toUserId, reason, language: await stopLanguage(deps, state.toUserId) }));
+  dispatch(deps, buildBringStoppedPushes({ bringId: state.bringId, toUserId: state.toUserId, reason, ...replied, language: await stopLanguage(deps, state.toUserId) }));
   if (reason === 'recipient' && audience === 'both') {
-    safely(() => deps.onRecipientStop?.({ fromUserId: state.fromUserId, toUserId: state.toUserId }));
+    safely(() => deps.onRecipientStop?.({ fromUserId: state.fromUserId, toUserId: state.toUserId, ...replied }));
   }
   if (verdict.unsealed === undefined) return;
   if (audience === 'both') return deps.report('Bring stop not sealed', verdict.unsealed);
@@ -913,8 +916,11 @@ async function forgetSilence(deps: BringDeps, fromUserId: string, toUserId: stri
 const takeSilence = (deps: BringDeps, bringId: string, actorId: string): Promise<TakenSilence | null> =>
   takeSilenceMark(deps.cache, silenceKey(bringId), actorId, WINDOW_SECONDS);
 
-/** Arrêter : le destinataire (un geste) ou l'expéditeur (une annulation). Tout autre ⇒ 404, comme un id inconnu. */
-export async function stopBring(deps: BringDeps, actorId: string, bringId: string): Promise<BringOutcome<{ bringId: string; stopped: true }>> {
+/**
+ * Arrêter : le destinataire (un geste) ou l'expéditeur (une annulation). Tout autre ⇒ 404, comme un id inconnu.
+ * `reply` (#26024) ne vaut que du DESTINATAIRE, et voyage avec l'arrêt qui a gagné : elle n'a pas d'annonce à elle.
+ */
+export async function stopBring(deps: BringDeps, actorId: string, bringId: string, reply?: BringStopReply): Promise<BringOutcome<{ bringId: string; stopped: true }>> {
   if (!BRING_ID.test(bringId)) return NOT_FOUND;
   const state = parseState(await deps.cache.get(stateKey(bringId)));
   if (!state) {
@@ -926,7 +932,8 @@ export async function stopBring(deps: BringDeps, actorId: string, bringId: strin
   }
   if (actorId !== state.toUserId && actorId !== state.fromUserId) return NOT_FOUND;
 
-  await settle(deps, state, actorId === state.toUserId ? 'recipient' : 'sender', 'both');
+  if (actorId === state.toUserId) await settle(deps, state, 'recipient', 'both', reply);
+  else await settle(deps, state, 'sender', 'both');
   return { ok: true, status: 200, data: { bringId, stopped: true } };
 }
 

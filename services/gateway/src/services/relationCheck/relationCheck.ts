@@ -39,6 +39,7 @@ import {
 } from '@meeshy/shared/types/relation-check';
 import { resolveReceptionPreference } from '@meeshy/shared/utils/relation-emitter-consent';
 import type { RelationFeature } from '@meeshy/shared/utils/relation-levels';
+import type { BringStopReply } from '@meeshy/shared/types/bring';
 import type { CacheStore } from '../CacheStore';
 import { openSecret, sealSecret } from '../../utils/secret-at-rest';
 import { callAvailabilityAllowedAmong, type CallAvailabilityDb } from '../callAvailability/callAvailabilityAccess';
@@ -57,6 +58,8 @@ export type RelationCheckNotice =
       readonly answererId: string;
       readonly answer: RelationCheckAnswer;
       readonly via: RelationCheckAnswerVia;
+      /** Le destinataire du Bring l'a RÉPONDU en arrêtant (#26024), au lieu d'arrêter seulement. */
+      readonly bringReply?: BringStopReply;
     };
 
 export type RelationCheckDeps = {
@@ -205,9 +208,12 @@ export async function answerRelationCheck(
  */
 export async function announceFineAfterBringStop(
   deps: Pick<RelationCheckDeps, 'notify' | 'report'>,
-  pair: { readonly fromUserId: string; readonly toUserId: string },
+  stop: { readonly fromUserId: string; readonly toUserId: string; readonly reply?: BringStopReply },
 ): Promise<void> {
   await deps
-    .notify({ kind: 'answer', check: 'wellbeing', recipientId: pair.fromUserId, answererId: pair.toUserId, answer: 'fine', via: 'bring' })
+    .notify({
+      kind: 'answer', check: 'wellbeing', recipientId: stop.fromUserId, answererId: stop.toUserId, answer: 'fine', via: 'bring',
+      ...(stop.reply ? { bringReply: stop.reply } : {}),
+    })
     .catch((error: unknown) => deps.report(error));
 }

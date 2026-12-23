@@ -10,7 +10,8 @@
  * - `POST /api/v1/bring/:userId` → {@link BringSent} (201) ; refus codés par
  *   {@link BRING_ERROR_CODES}.
  * - `DELETE /api/v1/bring/:bringId` → arrêt, par le destinataire (un geste) ou par
- *   l'expéditeur (annulation) ; propagé à TOUS les appareils des deux.
+ *   l'expéditeur (annulation) ; propagé à TOUS les appareils des deux. Corps optionnel
+ *   {@link BringStopBody} : le destinataire peut répondre « Je vais bien » (#26024).
  * - Socket, room `user:<id>` : `bring:ring` ({@link BringRingEventData}) chez le
  *   destinataire, `bring:stopped` ({@link BringStoppedEventData}) chez les DEUX.
  * - Push : {@link BRING_PUSH_TYPES} dans `data.type`, charge {@link BringPushData}.
@@ -70,6 +71,20 @@ export type BringErrorCode = (typeof BRING_ERROR_CODES)[keyof typeof BRING_ERROR
 export const BRING_STOP_REASONS = ['recipient', 'sender'] as const;
 export type BringStopReason = (typeof BRING_STOP_REASONS)[number];
 
+/**
+ * Ce que le DESTINATAIRE répond en arrêtant (#26024) : `ok` = « Je vais bien ». Un `reply` de l'expéditeur est
+ * accepté et sans effet. Absent : un arrêt simple, ou un client d'avant — jamais le signe d'un blocage.
+ */
+export const BRING_STOP_REPLIES = ['ok'] as const;
+export type BringStopReply = (typeof BRING_STOP_REPLIES)[number];
+
+/** Le corps, optionnel, de l'arrêt. Une réponse inconnue est refusée (400) : le Bring reste arrêtable. */
+export const bringStopBodySchema = z.object({ reply: z.enum(BRING_STOP_REPLIES).optional() });
+export type BringStopBody = z.infer<typeof bringStopBodySchema>;
+
+/** À la LECTURE, une réponse qu'un client ne connaît pas encore se lit absente : elle ne fait jamais manquer l'arrêt. */
+const servedStopReply = z.enum(BRING_STOP_REPLIES).optional().catch(undefined);
+
 /** Les types de push (`data.type`) : la sonnerie, et son arrêt silencieux. */
 export const BRING_PUSH_TYPES = { RING: 'bring', STOPPED: 'bring_stopped' } as const;
 
@@ -111,6 +126,7 @@ export const bringStoppedEventSchema = z.object({
   fromUserId: z.string(),
   toUserId: z.string(),
   reason: z.enum(BRING_STOP_REASONS),
+  reply: servedStopReply,
   stoppedAt: z.string(),
 });
 export type BringStoppedEventData = z.infer<typeof bringStoppedEventSchema>;
@@ -148,5 +164,6 @@ export const bringStoppedPushDataSchema = z.object({
   type: z.literal(BRING_PUSH_TYPES.STOPPED),
   bringId: z.string(),
   reason: z.enum(BRING_STOP_REASONS),
+  reply: servedStopReply,
 });
 export type BringStoppedPushData = z.infer<typeof bringStoppedPushDataSchema>;
