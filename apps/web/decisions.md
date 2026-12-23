@@ -6696,6 +6696,8 @@ Les témoins de la table (`routes/admin-screens-served-under-adm.test.ts`, `lib/
 
 **Vocal.** L'attente vit dans la feuille de l'anneau (`--kit-play-ring-patience: 300ms`), pas dans une minuterie : elle vaut pour tous ses hôtes, et un arc retiré avant le délai n'a jamais été peint. Sous mouvement réduit, la respiration de la piste attend autant. `aria-busy` reste immédiat.
 
-**Enregistrement.** `savePiece` demande « Enregistrer une copie / Annuler ». Dans la coque, la galerie fait foi (`gallery-saver.ts`), avec les mots d'Android et d'iOS. Dans un navigateur, seul existe le souvenir de ce que Meeshy a livré (`delivered:` dans le même registre IndexedDB) : le texte dit « Vous avez déjà enregistré ce média depuis Meeshy », jamais « dans votre téléphone ». Question impossible à afficher : le navigateur livre le fichier et la galerie garde son refus, comme avant.
+**Enregistrement.** `savePiece` demande « Enregistrer une copie / Annuler ». Dans la coque, la galerie fait foi (`gallery-saver.ts`), avec les mots d'Android et d'iOS. Dans un navigateur, seul existe le souvenir de ce que Meeshy a livré à CE compte (base IndexedDB `meeshy-delivered`, `lib/media/delivered-pieces.ts`) : le texte dit « Vous avez déjà enregistré ce média depuis Meeshy », jamais « dans votre téléphone ». Question impossible à afficher : le navigateur livre le fichier et la galerie garde son refus, comme avant.
+
+**Ce souvenir appartient à un compte.** Sur un navigateur partagé, un second compte ne doit pas apprendre ce que le premier a enregistré : la clé porte l'identifiant du compte, et la base part à la déconnexion, forcée comprise (`forgetAccountCaches`), et au changement de compte (`bindDeliveredPieces`, que ce chemin ne voit pas). Sans compte, rien n'est lu ni écrit. L'empreinte de la galerie de la coque reste celle de l'appareil.
 
 **Écart assumé.** Pas de bouton « Voir » : la page ne sait pas ouvrir la galerie sur un média.
