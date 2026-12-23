@@ -77,12 +77,19 @@ export async function loadMaskedReaders(prisma: Pick<PrismaClient, 'userMessageD
   return maskedReadersOf({ userDeletions: await prisma.userMessageDeletion.findMany({ where: { messageId }, select: { userId: true } }) });
 }
 
-/** La même question quand aucune lecture du message n'est à étendre. Illisible ⇒ oui : on tait plutôt que de dire. */
-export async function wasBornMasked(prisma: Pick<PrismaClient, 'userMessageDeletion'>, messageId: string): Promise<boolean> {
+export type BornMask = 'masked' | 'clear' | 'unreadable';
+
+/** La même question quand aucune lecture du message n'est à étendre. Une panne est une TROISIÈME réponse, jamais un « oui ». */
+export async function bornMaskOf(prisma: Pick<PrismaClient, 'userMessageDeletion'>, messageId: string): Promise<BornMask> {
   try {
-    return (await prisma.userMessageDeletion.findMany({ where: { messageId, deletedAt: BORN_MASKED_AT }, select: { userId: true }, take: 1 })).length > 0;
+    const masks = await prisma.userMessageDeletion.findMany({ where: { messageId, deletedAt: BORN_MASKED_AT }, select: { userId: true }, take: 1 });
+    return masks.length > 0 ? 'masked' : 'clear';
   } catch (error) {
-    logger.warn('born mask unreadable — treated as masked', { messageId, error });
-    return true;
+    logger.warn('born mask unreadable', { messageId, error });
+    return 'unreadable';
   }
 }
+
+/** Pour qui DIFFUSE : illisible ⇒ oui, on tait plutôt que de dire. Pour qui RECALCULE, {@link bornMaskOf}. */
+export const wasBornMasked = async (prisma: Pick<PrismaClient, 'userMessageDeletion'>, messageId: string): Promise<boolean> =>
+  (await bornMaskOf(prisma, messageId)) !== 'clear';

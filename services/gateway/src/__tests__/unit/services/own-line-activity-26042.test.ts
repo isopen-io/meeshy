@@ -34,7 +34,7 @@ const member = (userId: string) => ({
   permissions: null, anonymousSession: null, user: { id: userId, role: 'USER', systemLanguage: 'fr' },
 });
 
-function monde({ masked = true, unreadable = false } = {}) {
+function monde({ masked = true, unreadable = false, rank = 12 } = {}) {
   const writes: MongoDocument[] = [];
   const own: MongoDocument[] = [];
   const emitted: { room: string; event: string }[] = [];
@@ -51,7 +51,7 @@ function monde({ masked = true, unreadable = false } = {}) {
   const prisma: Record<string, unknown> = {
     conversation: {
       update: write, updateMany: write,
-      findUnique: async () => ({ id: CONV, type: 'direct', lastMessageAt: AT(12), createdAt: AT(0), lastReactionId: null, activeCallId: null, lastActivityAt: null }),
+      findUnique: async () => ({ id: CONV, type: 'direct', lastMessageAt: AT(rank), createdAt: AT(0), lastReactionId: null, activeCallId: null, lastActivityAt: null }),
     },
     ownConversationClock: { upsert: async ({ update }: { update: MongoDocument }) => { own.push(update); }, updateMany: async ({ data }: { data: MongoDocument }) => { own.push(data); }, findMany: async () => [] },
     participant: { findMany: async () => [member(AUTHOR), member(BLOCKER)], findFirst: async () => member(AUTHOR) },
@@ -132,6 +132,26 @@ describe('retirer', () => {
     expect(debit).toHaveBeenCalledTimes(1);
     expect(m.writes).toEqual([{ lastMessageAt: AT(8) }]);
     debit.mockRestore();
+  });
+
+  it('masque illisible, ligne ordinaire : compteurs et rang se recalculent quand même, depuis les lignes qui restent', async () => {
+    const recount = jest.spyOn(conversationMessageStatsService, 'recomputeIfTracked').mockResolvedValue(undefined);
+    const debit = jest.spyOn(conversationMessageStatsService, 'onMessageDeleted').mockResolvedValue(undefined as never);
+    const m = monde({ unreadable: true });
+    await applyMessageRemovalEffects(m.prisma, { ...removed, id: 'ordinaire' });
+    expect(recount).toHaveBeenCalledWith(m.prisma, CONV);
+    expect(debit).not.toHaveBeenCalled();
+    expect(m.writes).toEqual([{ lastMessageAt: AT(8) }]);
+    recount.mockRestore();
+    debit.mockRestore();
+  });
+
+  it('masque illisible, ligne masquée : le rang partagé, déjà juste, ne se réécrit pas', async () => {
+    const recount = jest.spyOn(conversationMessageStatsService, 'recomputeIfTracked').mockResolvedValue(undefined);
+    const m = monde({ unreadable: true, rank: 8 });
+    await applyMessageRemovalEffects(m.prisma, removed);
+    expect(m.writes).toEqual([]);
+    recount.mockRestore();
   });
 
   it.each([

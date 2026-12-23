@@ -174,6 +174,7 @@ describe("une édition qui ajoute une mention n'admet pas un membre banni", () =
         && (where?.OR === undefined || row.bannedAt === null));
 
     const prisma = {
+      userMessageDeletion: { findMany: jest.fn<any>().mockResolvedValue([]) },
       mention: { findMany: jest.fn<any>().mockResolvedValue([]), deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
       message: {
         update: jest.fn<any>().mockResolvedValue({}),
