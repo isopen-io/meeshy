@@ -7,6 +7,14 @@ nonisolated public protocol MediaImageLoading: Sendable {
     func data(for urlString: String) async throws -> Data
     func store(_ data: Data, for key: String) async
     func persistedFileURL(for key: String) async -> URL?
+    func erasureMark() async -> Int
+    func store(_ data: Data, for key: String, unlessErasedSince mark: Int) async
+}
+
+/// Un chargeur sans effacement garde toujours ce qu'on lui remet.
+nonisolated extension MediaImageLoading {
+    public func erasureMark() async -> Int { 0 }
+    public func store(_ data: Data, for key: String, unlessErasedSince mark: Int) async { await store(data, for: key) }
 }
 
 nonisolated public struct CoordinatorImageLoader: MediaImageLoading, Equatable {
@@ -45,6 +53,12 @@ nonisolated public struct CoordinatorImageLoader: MediaImageLoading, Equatable {
 
     public func store(_ data: Data, for key: String) async {
         await diskStore().store(data, for: key)
+    }
+
+    public func erasureMark() async -> Int { await diskStore().erasureMark }
+
+    public func store(_ data: Data, for key: String, unlessErasedSince mark: Int) async {
+        await diskStore().store(data, for: key, unlessErasedSince: mark)
     }
 
     public func persistedFileURL(for key: String) async -> URL? {

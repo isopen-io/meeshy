@@ -422,7 +422,7 @@ enum CommentAttachmentThumbnail {
         case .image:
             return await SOTAImageThumbnail.thumbnailAsync(from: url, maxPixelSize: maxPixelSize)
         case .video:
-            return await AttachmentPreparationService.generateVideoThumbnail(url: url)
+            return await AttachmentPreparationService.generateVideoThumbnail(url: url, maxDimension: maxPixelSize)
         case .voice, .file, .location:
             return nil
         }

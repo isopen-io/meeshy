@@ -189,6 +189,34 @@ final class SentMediaCopyCarryTests: XCTestCase {
         XCTAssertEqual(copy(Self.documents.cachedFileURL, key), Self.bytes)
     }
 
+    // MARK: - L'affiche d'une vidéo (#25459)
+
+    func test_updateServerAckedFields_localPoster_followsTheVideo() async throws {
+        let sut = try makeSUT()
+        let key = Self.storageKey("mp4")
+        var local = piece("p", mime: "video/mp4", url: try localFile("mp4"))
+        local.thumbnailUrl = try localFile("jpg")
+        try await insertRow(sut, id: "cid_poster", pieces: [local])
+
+        try await acknowledge(sut, id: "cid_poster", pieces: [piece("srv", mime: "video/mp4", url: key)])
+
+        let poster = CacheCoordinator.thumbnailLocalFileURL(for: "thumb:" + Self.resolved(key))
+        XCTAssertEqual(poster.flatMap { try? Data(contentsOf: $0) }, Self.bytes)
+    }
+
+    func test_upsertFromAPIMessages_renamedBySealing_posterFollowsTheNewKey() async throws {
+        let sut = try makeSUT()
+        let (uploaded, sealed) = (Self.storageKey("mp4"), Self.signedPath(Self.storageKey("mp4")))
+        await CacheCoordinator.shared.thumbnails.store(Self.bytes, for: "thumb:" + Self.resolved(uploaded))
+        try await insertRow(sut, id: "cid_sealed_poster", pieces: [piece("srv", mime: "video/mp4", url: uploaded)])
+
+        try await sut.actor.upsertFromAPIMessages(
+            [try served(id: "srv_p", clientId: "cid_sealed_poster", pieceId: "srv", mime: "video/mp4", fileUrl: sealed)])
+
+        let poster = CacheCoordinator.thumbnailLocalFileURL(for: "thumb:" + Self.resolved(sealed))
+        XCTAssertEqual(poster.flatMap { try? Data(contentsOf: $0) }, Self.bytes)
+    }
+
     // MARK: - Une pièce qui disparaît ne laisse pas de copie
 
     func test_updateServerAckedFields_viewOncePiece_isNotKept() async throws {
