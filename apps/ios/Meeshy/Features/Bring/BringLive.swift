@@ -47,11 +47,44 @@ final class BringTone: BringRinging {
     }
 }
 
+/// Le portrait de la personne qui sonne, lu dans le cache des profils (celui de la fiche et de l'écran d'appel), puis
+/// sur le réseau : le cache des personnes ne connaît pas les bannières.
+struct BringPortraitDirectory: BringPortraitResolving {
+    func known(_ userId: String) async -> BringPortrait? {
+        switch await CacheCoordinator.shared.profiles.load(for: userId) {
+        case .fresh(let users, _), .stale(let users, _): return users.first.map(BringPortrait.init(user:))
+        case .expired, .empty: return nil
+        }
+    }
+
+    func fetch(_ userId: String) async -> BringPortrait? {
+        guard let user = try? await UserService.shared.getProfile(handle: userId).user else { return nil }
+        await bestEffort("bring.profiles.save", category: .cache) { try await CacheCoordinator.shared.profiles.save([user], for: userId) }
+        return BringPortrait(user: user)
+    }
+}
+
+extension BringPortrait {
+    nonisolated init(user: MeeshyUser) {
+        self.init(name: CirclePerson(user: user).name, avatarURL: user.avatar, bannerURL: user.banner)
+    }
+}
+
+/// Ce que le Bring dit après coup, en toast : visible où que soit la personne dans l'app.
+struct BringToasts: BringNoticing {
+    func okNotSent(name: String?, retry: @escaping () -> Void) {
+        let toast = FeedbackToast(message: BringRingWording.okNotSent(name: name), type: .error, actionLabel: BringRingWording.retry)
+        FeedbackToastManager.shared.showError(toast, tapAction: retry)
+    }
+}
+
 extension BringCenter {
     /// Le câblage de production : le seul endroit qui nomme les singletons.
     static let shared = BringCenter(
         service: BringService.shared,
         people: CirclePeopleDirectory.shared,
+        portraits: BringPortraitDirectory(),
+        notices: BringToasts(),
         ringer: BringTone(),
         alarms: .system
     )
