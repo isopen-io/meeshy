@@ -18,12 +18,6 @@
         },
         {
           "catalog": "app",
-          "iosKey": "export.card.decor.label",
-          "androidName": "export_card_decor_label",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
           "iosKey": "export.card.decor.frame.none",
           "androidName": "export_card_decor_frame_none",
           "status": "adopted"

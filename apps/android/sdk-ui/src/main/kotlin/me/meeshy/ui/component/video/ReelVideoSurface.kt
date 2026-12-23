@@ -20,6 +20,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import me.meeshy.ui.component.export.LocalImagerPresence
 import me.meeshy.sdk.model.mediacache.MediaCacheCategory
 import me.meeshy.ui.R
 import me.meeshy.ui.component.media.ComposerLiveEffects
@@ -184,7 +185,8 @@ fun ReelVideoSurface(
     // reprend au retour, sans rembobiner : sans cela le réel visible jouait — audible si
     // le son était réactivé — derrière une autre application.
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
-    val isForeground = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
+    // L'atelier « Imager » ouvert par-dessus vaut un départ du premier plan (#25967).
+    val isForeground = lifecycleState.isAtLeast(Lifecycle.State.STARTED) && !LocalImagerPresence.current.isOpen
     LaunchedEffect(player, isActive, isForeground, paused) {
         val current = player ?: return@LaunchedEffect
         val command = ReelPlaybackGate.command(isActive, isForeground, rewindWhenInactive)

@@ -116,13 +116,13 @@ describe('« Imager » n’est offert qu’une fois sur le détail d’une publi
     await act(async () => {
       el.querySelector<HTMLButtonElement>('header [data-feed-post-menu]')?.click();
     });
-    for (let attempt = 0; attempt < 30 && document.querySelector('[data-feed-post-action="share"]') === null; attempt += 1) {
+    for (let attempt = 0; attempt < 30 && document.querySelector('[data-feed-post-action="report"]') === null; attempt += 1) {
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 10));
       });
     }
     const ids = [...document.querySelectorAll<HTMLButtonElement>('[data-feed-post-action]')].map((entry) => entry.dataset.feedPostAction);
-    expect(ids).toContain('share');
+    expect(ids).toContain('report');
     expect(ids).not.toContain('imager');
   });
 });

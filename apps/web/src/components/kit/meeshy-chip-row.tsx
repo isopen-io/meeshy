@@ -194,7 +194,8 @@ const measureEdges = (row: HTMLElement, isRtl: boolean): void => {
   setAttribute(row, 'data-edge-high', sides.high);
 };
 
-const useEdgeFade = (row: { readonly current: HTMLDivElement | null }, track: { readonly current: HTMLDivElement | null }, isScrolling: boolean, count: number): void => {
+/** Une rangée qui défile : bords fondus et molette verticale — partagée avec les rangées qui ne sont pas faites de puces. */
+export const useMeeshyScrollEdges = (row: { readonly current: HTMLDivElement | null }, track: { readonly current: HTMLDivElement | null }, isScrolling: boolean, count: number): void => {
   useEffect(() => {
     const element = row.current;
     if (element === null || !isScrolling) return undefined;
@@ -313,7 +314,7 @@ export function MeeshyChipRow({
     const target = meeshyChipRevealTarget({ order, previous: before === null ? [] : before.split('\u0000'), current: selection });
     if (target !== null) centerChip(element, target, before !== null);
   }, [selectionKey, isScrolling, revealsSelection]);
-  useEdgeFade(row, track, isScrolling, chips.length);
+  useMeeshyScrollEdges(row, track, isScrolling, chips.length);
 
   const stop = chips.find((chip) => selection.includes(chip.id) && chip.disabled !== true) ?? chips.find((chip) => chip.disabled !== true);
   const stopId = stop?.id;

@@ -480,6 +480,12 @@ jobs:
           # d'identité, donc une session laissée posée est un état permanent.
           node scripts/check-test-singleton-restoration.mjs --self-test
           node scripts/check-test-singleton-restoration.mjs
+          # #25833 — le QUATRIÈME volet : l'horloge simulée de bun fige
+          # `Date.now`, `performance.now` et le délai des témoins. Laissée
+          # posée, elle arrête le run au premier témoin qui attend une
+          # minuterie. Chaque `useFakeTimers()` est couvert par un crochet de
+          # sortie ou un `finally`, et `bunfig.toml` précharge le filet.
+          node scripts/check-test-fake-clock-restoration.mjs
           # #5606 — les actifs DÉRIVÉS de l'icône iOS (icônes PWA, splashs des
           # deux coques) sont commités : sans ce contrôle, une icône iOS
           # retouchée laisserait `public/` et les coques périmés EN SILENCE.

@@ -126,6 +126,8 @@ public struct MessageCardFormat: Equatable, Sendable {
         let alignment: String?
         let frame: String?
         let ornament: String?
+        let linkForm: String?
+        let linkPlace: String?
     }
 
     public static func parse(_ raw: String?) -> MessageCardFormat? {
@@ -163,7 +165,9 @@ public struct MessageCardFormat: Equatable, Sendable {
                     alignment: stored.alignment.flatMap(MessageCardDecor.Alignment.init(rawValue:)) ?? .start,
                     frame: stored.frame.flatMap(MessageCardDecor.Frame.init(rawValue:)) ?? .none,
                     ornament: stored.ornament.flatMap(MessageCardDecor.Ornament.init(rawValue:)) ?? .none
-                )
+                ),
+                linkForm: stored.linkForm.flatMap(ImagerLinkForm.init(rawValue:)) ?? standard.linkForm,
+                linkPlace: stored.linkPlace.flatMap(ImagerLinkPlace.init(rawValue:)) ?? standard.linkPlace
             ),
             model: stored.model.flatMap { MessageCardModels.isValidID($0) ? $0 : nil }
         )
@@ -195,7 +199,9 @@ public struct MessageCardFormat: Equatable, Sendable {
             model: model,
             alignment: disposition.decor.isNone ? nil : disposition.decor.alignment.rawValue,
             frame: disposition.decor.isNone ? nil : disposition.decor.frame.rawValue,
-            ornament: disposition.decor.isNone ? nil : disposition.decor.ornament.rawValue
+            ornament: disposition.decor.isNone ? nil : disposition.decor.ornament.rawValue,
+            linkForm: disposition.linkForm.rawValue,
+            linkPlace: disposition.linkPlace.rawValue
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys

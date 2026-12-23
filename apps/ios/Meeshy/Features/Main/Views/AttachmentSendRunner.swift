@@ -29,12 +29,15 @@ struct AttachmentUploadSession {
 
     /// `nil` sans origine serveur ou sans identifiant de requête. Une pièce jointe de MESSAGE
     /// ne demande pas de compte : un invité de lien partagé a le droit d'en envoyer.
-    static func live(thumbnails: [String: UIImage]) -> AttachmentUploadSession? {
+    static func live(thumbnails: [String: UIImage], protection: MessageProtectionIntent) -> AttachmentUploadSession? {
         guard let baseURL = URL(string: MeeshyConfig.shared.serverOrigin),
               let credential = APIClient.shared.requestCredential else { return nil }
         let manager = TusUploadManager(baseURL: baseURL)
         return AttachmentUploadSession(
-            uploader: TusMediaGroupUploader(uploader: manager, credential: credential, thumbnails: thumbnails),
+            uploader: TusMediaGroupUploader(
+                uploader: manager, credential: credential, thumbnails: thumbnails,
+                keepsLocalCopies: MediaCopyRetention.keepsCopy(sentUnder: protection)
+            ),
             progress: manager.progressPublisher
         )
     }
@@ -108,7 +111,7 @@ final class AttachmentSendRunner: AttachmentSendRunning {
         callbacks: AttachmentSendCallbacks,
         network: any NetworkMonitorProviding = NetworkMonitor.shared,
         uploadSession: @escaping @MainActor (AttachmentSendBatch) -> AttachmentUploadSession? = { batch in
-            AttachmentUploadSession.live(thumbnails: batch.thumbnails)
+            AttachmentUploadSession.live(thumbnails: batch.thumbnails, protection: batch.protection)
         },
         outbox: @escaping @MainActor (AttachmentSendBatch, String) -> any AttachmentGroupQueueing = { batch, conversationId in
             AttachmentGroupOutbox(

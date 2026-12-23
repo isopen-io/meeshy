@@ -9,40 +9,35 @@ struct MessageCardScrollSpeedRow: View {
     let duration: Double
 
     var body: some View {
-        VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-            HStack {
-                Label(MessageCardExportText.text("export.card.scroll.title", "Vidéo qui défile"), systemImage: "text.line.first.and.arrowtriangle.forward")
-                    .font(.footnote.weight(.semibold))
-                Spacer(minLength: 0)
-                Text(Self.durationLabel(duration))
-                    .font(.footnote.monospacedDigit())
-                    .foregroundStyle(.secondary)
+        MeeshyFadingScrollView {
+            HStack(spacing: MeeshySpacing.xs) {
+                Label(Self.durationLabel(duration), systemImage: "text.line.first.and.arrowtriangle.forward")
+                    .font(.footnote.weight(.semibold).monospacedDigit())
+                    .padding(.trailing, MeeshySpacing.sm)
+                    .accessibilityElement(children: .ignore)
                     .accessibilityLabel(MessageCardExportText.text("export.card.scroll.duration", "Durée de la vidéo"))
                     .accessibilityValue(MediaFormat.duration(duration, style: .spoken, rounding: .toNearestOrAwayFromZero))
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: MeeshySpacing.xs) {
-                    ForEach(MessageCardScrollSpeed.allCases, id: \.self) { item in
-                        let selected = item == speed
-                        Button {
-                            speed = item
-                        } label: {
-                            Text(verbatim: item.label())
-                                .font(.subheadline.weight(.semibold).monospacedDigit())
-                                .padding(.horizontal, MeeshySpacing.md)
-                                .frame(minWidth: MeeshyControlSize.tapTarget, minHeight: MeeshyControlSize.tapTarget)
-                                .foregroundStyle(selected ? Color(uiColor: .systemBackground) : Color.primary)
-                                .background(Capsule().fill(selected ? Color.primary : Color.primary.opacity(0.07)))
-                                .contentShape(Capsule())
-                        }
-                        .buttonStyle(MessageCardPressStyle())
-                        .accessibilityAddTraits(selected ? [.isSelected] : [])
+                ForEach(MessageCardScrollSpeed.allCases, id: \.self) { item in
+                    let selected = item == speed
+                    Button {
+                        speed = item
+                    } label: {
+                        Text(verbatim: item.label())
+                            .font(.subheadline.weight(.semibold).monospacedDigit())
+                            .padding(.horizontal, MeeshySpacing.md)
+                            .frame(minWidth: MeeshyControlSize.tapTarget, minHeight: MeeshyControlSize.tapTarget)
+                            .foregroundStyle(selected ? Color(uiColor: .systemBackground) : Color.primary)
+                            .background(Capsule().fill(selected ? Color.primary : Color.primary.opacity(0.07)))
+                            .contentShape(Capsule())
                     }
+                    .buttonStyle(MessageCardPressStyle())
+                    .accessibilityAddTraits(selected ? [.isSelected] : [])
                 }
             }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(MessageCardExportText.text("export.card.scroll.speed", "Vitesse du défilement"))
+            .padding(.horizontal, MeeshySpacing.lg)
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(MessageCardExportText.text("export.card.scroll.speed", "Vitesse du défilement"))
     }
 
     /// « 1:12 », « 0:38 » — la durée à la seconde près, par l'horloge des médias.

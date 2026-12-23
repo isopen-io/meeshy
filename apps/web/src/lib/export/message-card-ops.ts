@@ -1,3 +1,5 @@
+import type { CardFraming } from './message-card-framing';
+
 /**
  * **CE QU'UNE CARTE D'EXPORT PEINT** — le vocabulaire commun de la mise en
  * page (`message-card-layout.ts`, `message-card-frame.ts`,
@@ -18,7 +20,12 @@ export type CardTextOp = {
   readonly direction: 'ltr' | 'rtl';
   /** Une rotation autour de (`x`, `y`), en radians — l'en-tête couché de l'onglet Frame. */
   readonly rotate?: number;
+  /** Une ligne qui appartient à un bloc (un lien) : une maquette centrée ne la déplace pas. */
+  readonly pinned?: true;
 };
+
+/** Le rayon de chaque coin — haut gauche, haut droit, bas droit, bas gauche. */
+export type CardCorners = readonly [number, number, number, number];
 
 export type CardBarOp = {
   readonly kind: 'bar';
@@ -49,6 +56,8 @@ export type CardPanelOp = {
   readonly width: number;
   readonly height: number;
   readonly radius: number;
+  /** Des coins différents l'un de l'autre — absent : `radius` partout. */
+  readonly corners?: CardCorners;
   readonly color: string;
 };
 
@@ -72,6 +81,9 @@ export type CardPlayOp = {
   readonly still?: true;
 };
 
+/** Le glyphe d'un lien : deux maillons, centrés sur (`x`, `y`). */
+export type CardChainOp = { readonly kind: 'chain'; readonly x: number; readonly y: number; readonly size: number; readonly color: string };
+
 /**
  * UNE PIÈCE VISUELLE — l'image, ou la PREMIÈRE image d'une vidéo, posée en
  * « cover » dans son cadre. `index` désigne la pièce dans `MessageCardInput.media` :
@@ -85,7 +97,10 @@ export type CardMediaOp = {
   readonly width: number;
   readonly height: number;
   readonly radius: number;
+  readonly corners?: CardCorners;
   readonly video: boolean;
+  /** Son cadrage (#18805) — absent : centré, au plus juste. */
+  readonly framing?: CardFraming;
   /** Un STICKER : posé ajusté dans son cadre, sans clip ni fond — jamais coupé. */
   readonly contain?: true;
 };
@@ -107,4 +122,4 @@ export type CardWaveOp = {
   readonly dim: string;
 };
 
-export type CardOp = CardTextOp | CardBarOp | CardSeparatorOp | CardPanelOp | CardDotOp | CardPlayOp | CardMediaOp | CardWaveOp;
+export type CardOp = CardTextOp | CardBarOp | CardSeparatorOp | CardPanelOp | CardDotOp | CardPlayOp | CardChainOp | CardMediaOp | CardWaveOp;

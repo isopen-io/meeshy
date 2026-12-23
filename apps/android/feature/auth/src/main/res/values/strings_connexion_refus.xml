@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Refus de connexion qui aident (#25978, #25979) : mêmes phrases que le web (login.error.*) et iOS. -->
+<resources>
+    <string name="login_error_locked">This account is temporarily locked. Contact support.</string>
+    <string name="login_error_locked_until">This account is temporarily locked. Try again after %1$s.</string>
+    <string name="login_error_password_not_set">This account doesn’t have a password yet. Get a sign-in link by email.</string>
+</resources>

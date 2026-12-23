@@ -108,7 +108,7 @@ struct AudioWaveformChipsTests {
     @Test("le compteur vit au CENTRE de l'onde, contouré, sans fond ni toucher ; les temps ne vivent plus dessous")
     func player_mountsTheCounterOnTheWaveform() throws {
         let player = try source("Sources/MeeshyUI/Media/AudioPlayerView.swift")
-        #expect(player.contains(".overlay(alignment: .center) { if kindPresentation.ornaments.showsCenterCounter { waveformCounter } }"),
+        #expect(player.contains(".overlay(alignment: .center) { if showsProgressText, kindPresentation.ornaments.showsCenterCounter { waveformCounter } }"),
                 "le compteur contouré ne se pose que sur l'onde (#21694)")
         #expect(!player.contains("waveformChips"), "la puce de verre a quitté l'onde (#21526)")
         #expect(!player.contains("var timeRow"))
@@ -133,11 +133,11 @@ struct AudioWaveformChipsTests {
         #expect(control.contains("rowBottomReserve(lines: reservedUnderRingLines"))
     }
 
-    @Test("le pourcentage est en petit SOUS l'anneau, hors du cercle, et c'est lui qui ouvre le plein écran (#21749)")
+    @Test("le pourcentage est en petit sous le bouton, et c'est lui qui ouvre le plein écran (#21749, #25948)")
     func playControl_carriesThePercentUnderTheRing() throws {
         let control = try source("Sources/MeeshyUI/Media/AudioPlayerPlayControl.swift")
         #expect(control.contains("AudioProgressPercentBadge("))
-        #expect(!control.contains("percentAnchor"), "plus d'ancre à midi : le pourcentage ne chevauche plus l'anneau")
+        #expect(!control.contains("percentAnchor"), "plus d'ancre à midi : le pourcentage vit sous le bouton")
         #expect(!control.contains(".overlay { percentBadge }"), "le pourcentage n'est plus posé sur le disque")
         #expect(control.contains("topInset: CGFloat(recipe.percentTouchTopInset)"), "la cible remonte jusqu'au cadre du bouton, sans y entrer")
         #expect(control.contains(".frame(width: CGFloat(recipe.discDiameter))"), "la cible large ne change pas la colonne du disque")
@@ -162,7 +162,7 @@ struct AudioWaveformChipsTests {
         #expect(player.contains("private var openFullscreen: (() -> Void)?"))
         #expect(player.contains("showsPlaybackRing: kindPresentation.ornaments.showsPlaybackRing"))
         #expect(player.contains("playbackFraction: displayedProgress.fraction"), "l'anneau lit la progression de l'onde")
-        #expect(player.contains("percent: AudioWaveformChipLaw.ringPercent(fraction: displayedProgress.fraction, total: estimatedDuration)"),
+        #expect(player.contains("return AudioWaveformChipLaw.ringPercent(fraction: displayedProgress.fraction, total: estimatedDuration)"),
                 "le pourcentage lit la même progression que l'anneau, et se tait sans durée")
     }
 

@@ -62,6 +62,8 @@ struct MessageMoreSheet: View {
     /// Confirmation avant suppression d'un média — action destructive, JAMAIS
     /// de suppression directe (feedback device 2026-07-14).
     @State private var showDeleteMediaConfirm = false
+    /// L'atelier « Imager » s'ouvre quand cette feuille est PARTIE, pas après un délai deviné (#25966).
+    @State private var opensImager = false
 
     private var theme: ThemeManager { ThemeManager.shared }
     private var isDark: Bool { colorScheme == .dark }
@@ -111,6 +113,11 @@ struct MessageMoreSheet: View {
         .meeshyGlassTone(.theme)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .onDisappear {
+            guard opensImager else { return }
+            opensImager = false
+            onImagine?()
+        }
         .onAppear {
             if let initialItem, isExploration(initialItem) { selectedItem = initialItem }
             meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
@@ -281,12 +288,13 @@ struct MessageMoreSheet: View {
             meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 selectedItem = (selectedItem == item) ? nil : item
             }
-        } else if item == .imager || item == .forward {
-            // L'atelier et la feuille d'envoi (#25346) se présentent APRÈS la
-            // fermeture de cette feuille : présentés pendant, ils seraient emportés
-            // avec elle (`MessageCardExportPresenter` attend la fin d'une fermeture
-            // en cours ; deux feuilles ne se présentent pas à la fois).
-            let open = item == .imager ? onImagine : onForward
+        } else if item == .imager {
+            opensImager = true
+            dismiss()
+        } else if item == .forward {
+            // La feuille d'envoi (#25346) se présente APRÈS la fermeture de
+            // celle-ci : deux feuilles ne se présentent pas à la fois.
+            let open = onForward
             dismiss()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { open?() }
         } else if item == .media {

@@ -15,6 +15,7 @@ private struct PendingTusUpload: Sendable {
     let capturedInApp: Bool
     let provenance: UploadProvenance
     let fileName: String?
+    let keepsLocalCopy: Bool
     let continuation: CheckedContinuation<TusUploadResult, Error>
 }
 
@@ -138,7 +139,7 @@ public actor TusUploadManager {
     ///
     /// `progressTag` : étiquette opaque rendue sur la ligne de cet envoi (`FileUploadProgress.tag`),
     /// pour que l'appelant suive SA pièce quand plusieurs montent ensemble (#25138).
-    public func uploadFile(fileURL: URL, mimeType: String, credential: MeeshyRequestCredential, uploadContext: String? = nil, thumbHash: String? = nil, transcription: TusUploadTranscriptionMetadata? = nil, capturedInApp: Bool = false, provenance: UploadProvenance = .none, fileName: String? = nil, progressTag: String? = nil) async throws -> TusUploadResult {
+    public func uploadFile(fileURL: URL, mimeType: String, credential: MeeshyRequestCredential, uploadContext: String? = nil, thumbHash: String? = nil, transcription: TusUploadTranscriptionMetadata? = nil, capturedInApp: Bool = false, provenance: UploadProvenance = .none, fileName: String? = nil, progressTag: String? = nil, keepsLocalCopy: Bool = true) async throws -> TusUploadResult {
         let fileId = UUID().uuidString
         let declaredName = fileName
         let fileName = Self.announcedName(declared: fileName, fileURL: fileURL)
@@ -164,7 +165,7 @@ public actor TusUploadManager {
                     fileId: fileId, fileURL: fileURL, mimeType: mimeType, credential: credential,
                     uploadContext: uploadContext, thumbHash: thumbHash, transcription: transcription,
                     capturedInApp: capturedInApp, provenance: provenance,
-                    fileName: declaredName, continuation: continuation
+                    fileName: declaredName, keepsLocalCopy: keepsLocalCopy, continuation: continuation
                 ))
                 processQueue()
             }
@@ -204,7 +205,7 @@ public actor TusUploadManager {
             let (fileId, fileURL, mimeType, credential) = (next.fileId, next.fileURL, next.mimeType, next.credential)
             let (uploadContext, thumbHash, transcription) = (next.uploadContext, next.thumbHash, next.transcription)
             let (capturedInApp, continuation, declaredName) = (next.capturedInApp, next.continuation, next.fileName)
-            let provenance = next.provenance
+            let (provenance, keepsLocalCopy) = (next.provenance, next.keepsLocalCopy)
             activeCount += 1
             activeTasks[fileId] = Task {
                 do {
@@ -215,8 +216,8 @@ public actor TusUploadManager {
                     // cache média typé, sous la clé de rendu (`renderCacheKey`). L'auteur
                     // relit ses propres médias (story, pièce jointe) depuis le disque
                     // — offline, jamais re-téléchargés. Idempotent (no-op si déjà
-                    // caché, ex. via MessagePersistenceActor.adoptSDKLevel).
-                    await Self.seedMediaCache(localFile: fileURL, result: result)
+                    // caché). Un envoi qui disparaît n'en laisse aucune (`MediaCopyRetention`).
+                    if keepsLocalCopy { await Self.seedMediaCache(localFile: fileURL, result: result) }
                     activeCount -= 1
                     activeTasks[fileId] = nil
                     continuation.resume(returning: result)

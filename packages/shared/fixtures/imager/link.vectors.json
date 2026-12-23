@@ -1,0 +1,378 @@
+{
+  "_law": "Un lien s’image (#25964). `detections` : le PREMIER lien http(s) ou www. d’un texte, son hôte sans « www. », son adresse lisible (hôte et chemin, sans requête ni ancre) et les MOTS qui restent une fois le lien retiré. `forms` : les formes offertes et celle qui se peint. `texts` : le texte peint. `faces` : ce que la pastille, la carte et la bannière écrivent. Écrits à la main.",
+  "detections": [
+    {
+      "_label": "aucun lien",
+      "text": "Bonjour à tous",
+      "expected": null
+    },
+    {
+      "_label": "un domaine nu n’est pas un lien",
+      "text": "Va sur meeshy.me demain",
+      "expected": null
+    },
+    {
+      "_label": "le texte n’est que le lien",
+      "text": "https://example.com/a",
+      "expected": {
+        "url": "https://example.com/a",
+        "host": "example.com",
+        "address": "example.com/a",
+        "words": ""
+      }
+    },
+    {
+      "_label": "le lien finit la phrase",
+      "text": "Regarde https://www.example.com/article/12?utm=1#haut",
+      "expected": {
+        "url": "https://www.example.com/article/12?utm=1#haut",
+        "host": "example.com",
+        "address": "example.com/article/12",
+        "words": "Regarde"
+      }
+    },
+    {
+      "_label": "au milieu, suivi d’une virgule",
+      "text": "Regarde https://example.com/a, c’est fou.",
+      "expected": {
+        "url": "https://example.com/a",
+        "host": "example.com",
+        "address": "example.com/a",
+        "words": "Regarde, c’est fou."
+      }
+    },
+    {
+      "_label": "au milieu d’une ligne",
+      "text": "Avant https://example.com après",
+      "expected": {
+        "url": "https://example.com",
+        "host": "example.com",
+        "address": "example.com",
+        "words": "Avant après"
+      }
+    },
+    {
+      "_label": "la ponctuation finale n’est pas dans le lien",
+      "text": "Lis https://example.com/a.",
+      "expected": {
+        "url": "https://example.com/a",
+        "host": "example.com",
+        "address": "example.com/a",
+        "words": "Lis."
+      }
+    },
+    {
+      "_label": "entre parenthèses",
+      "text": "Le site (https://example.com/a) est bien",
+      "expected": {
+        "url": "https://example.com/a",
+        "host": "example.com",
+        "address": "example.com/a",
+        "words": "Le site est bien"
+      }
+    },
+    {
+      "_label": "une parenthèse équilibrée reste dans le lien",
+      "text": "https://fr.example.org/wiki/Paris_(Texas)",
+      "expected": {
+        "url": "https://fr.example.org/wiki/Paris_(Texas)",
+        "host": "fr.example.org",
+        "address": "fr.example.org/wiki/Paris_(Texas)",
+        "words": ""
+      }
+    },
+    {
+      "_label": "www sans schéma",
+      "text": "www.example.com/a",
+      "expected": {
+        "url": "https://www.example.com/a",
+        "host": "example.com",
+        "address": "example.com/a",
+        "words": ""
+      }
+    },
+    {
+      "_label": "l’hôte se lit en minuscules",
+      "text": "HTTPS://Example.COM/A",
+      "expected": {
+        "url": "HTTPS://Example.COM/A",
+        "host": "example.com",
+        "address": "example.com/A",
+        "words": ""
+      }
+    },
+    {
+      "_label": "une barre finale ne se lit pas",
+      "text": "https://example.com/",
+      "expected": {
+        "url": "https://example.com/",
+        "host": "example.com",
+        "address": "example.com",
+        "words": ""
+      }
+    },
+    {
+      "_label": "un libellé markdown reste dans les mots",
+      "text": "Lis [l’article](https://example.com/a) ce soir",
+      "expected": {
+        "url": "https://example.com/a",
+        "host": "example.com",
+        "address": "example.com/a",
+        "words": "Lis l’article ce soir"
+      }
+    },
+    {
+      "_label": "deux liens : le premier s’image, le second reste écrit",
+      "text": "https://a.example et https://b.example",
+      "expected": {
+        "url": "https://a.example",
+        "host": "a.example",
+        "address": "a.example",
+        "words": "et https://b.example"
+      }
+    },
+    {
+      "_label": "les lignes vides laissées par le lien se ferment",
+      "text": "Titre\n\nhttps://example.com/a\n\nSuite",
+      "expected": {
+        "url": "https://example.com/a",
+        "host": "example.com",
+        "address": "example.com/a",
+        "words": "Titre\n\nSuite"
+      }
+    },
+    {
+      "_label": "un port se lit",
+      "text": "http://localhost:3000/x",
+      "expected": {
+        "url": "http://localhost:3000/x",
+        "host": "localhost:3000",
+        "address": "localhost:3000/x",
+        "words": ""
+      }
+    }
+  ],
+  "forms": [
+    {
+      "_label": "sans image d’aperçu : trois formes",
+      "image": false,
+      "backdropTaken": false,
+      "wanted": "card",
+      "offered": [
+        "text",
+        "chip",
+        "card"
+      ],
+      "painted": "card"
+    },
+    {
+      "_label": "avec image : cinq formes",
+      "image": true,
+      "backdropTaken": false,
+      "wanted": "banner",
+      "offered": [
+        "text",
+        "chip",
+        "card",
+        "banner",
+        "backdrop"
+      ],
+      "painted": "banner"
+    },
+    {
+      "_label": "la bannière sans image devient une carte",
+      "image": false,
+      "backdropTaken": false,
+      "wanted": "banner",
+      "offered": [
+        "text",
+        "chip",
+        "card"
+      ],
+      "painted": "card"
+    },
+    {
+      "_label": "le fond sans image devient une carte",
+      "image": false,
+      "backdropTaken": false,
+      "wanted": "backdrop",
+      "offered": [
+        "text",
+        "chip",
+        "card"
+      ],
+      "painted": "card"
+    },
+    {
+      "_label": "un fond déjà pris : le lien ne le reprend pas",
+      "image": true,
+      "backdropTaken": true,
+      "wanted": "backdrop",
+      "offered": [
+        "text",
+        "chip",
+        "card",
+        "banner"
+      ],
+      "painted": "card"
+    },
+    {
+      "_label": "la pastille ne demande rien",
+      "image": false,
+      "backdropTaken": true,
+      "wanted": "chip",
+      "offered": [
+        "text",
+        "chip",
+        "card"
+      ],
+      "painted": "chip"
+    },
+    {
+      "_label": "le lien laissé dans le texte",
+      "image": true,
+      "backdropTaken": false,
+      "wanted": "text",
+      "offered": [
+        "text",
+        "chip",
+        "card",
+        "banner",
+        "backdrop"
+      ],
+      "painted": "text"
+    }
+  ],
+  "texts": [
+    {
+      "_label": "en carte, l’adresse quitte le texte",
+      "text": "Regarde https://example.com/a",
+      "form": "card",
+      "textHidden": false,
+      "linkHidden": false,
+      "painted": "Regarde"
+    },
+    {
+      "_label": "un lien seul en carte ne laisse aucun texte",
+      "text": "https://example.com/a",
+      "form": "card",
+      "textHidden": false,
+      "linkHidden": false,
+      "painted": null
+    },
+    {
+      "_label": "dans le texte, rien ne bouge",
+      "text": "Regarde https://example.com/a",
+      "form": "text",
+      "textHidden": false,
+      "linkHidden": false,
+      "painted": "Regarde https://example.com/a"
+    },
+    {
+      "_label": "lien masqué : les mots seuls",
+      "text": "Regarde https://example.com/a",
+      "form": "text",
+      "textHidden": false,
+      "linkHidden": true,
+      "painted": "Regarde"
+    },
+    {
+      "_label": "texte masqué, lien écrit : l’adresse seule",
+      "text": "Regarde https://example.com/a",
+      "form": "text",
+      "textHidden": true,
+      "linkHidden": false,
+      "painted": "https://example.com/a"
+    },
+    {
+      "_label": "texte masqué, lien en carte : aucun texte",
+      "text": "Regarde https://example.com/a",
+      "form": "card",
+      "textHidden": true,
+      "linkHidden": false,
+      "painted": null
+    },
+    {
+      "_label": "sans lien, le texte se masque",
+      "text": "Bonjour",
+      "form": "card",
+      "textHidden": true,
+      "linkHidden": false,
+      "painted": null
+    },
+    {
+      "_label": "sans lien, le texte reste tel quel",
+      "text": "Bonjour",
+      "form": "card",
+      "textHidden": false,
+      "linkHidden": false,
+      "painted": "Bonjour"
+    }
+  ],
+  "faces": [
+    {
+      "_label": "avec aperçu",
+      "url": "https://www.example.com/a",
+      "preview": {
+        "title": " Un titre ",
+        "description": "Un résumé"
+      },
+      "expected": {
+        "title": "Un titre",
+        "detail": "Un résumé",
+        "host": "example.com",
+        "monogram": "E"
+      }
+    },
+    {
+      "_label": "sans aperçu : l’hôte fait le titre, l’adresse le détail",
+      "url": "https://example.com/a/b",
+      "preview": null,
+      "expected": {
+        "title": "example.com",
+        "detail": "example.com/a/b",
+        "host": "example.com",
+        "monogram": "E"
+      }
+    },
+    {
+      "_label": "sans aperçu ni chemin : aucun détail répété",
+      "url": "https://example.com/",
+      "preview": null,
+      "expected": {
+        "title": "example.com",
+        "detail": null,
+        "host": "example.com",
+        "monogram": "E"
+      }
+    },
+    {
+      "_label": "un titre vide ne compte pas",
+      "url": "https://example.com/a",
+      "preview": {
+        "title": "  ",
+        "description": null
+      },
+      "expected": {
+        "title": "example.com",
+        "detail": "example.com/a",
+        "host": "example.com",
+        "monogram": "E"
+      }
+    },
+    {
+      "_label": "un titre sans résumé",
+      "url": "https://example.com/a",
+      "preview": {
+        "title": "Un titre",
+        "description": null
+      },
+      "expected": {
+        "title": "Un titre",
+        "detail": null,
+        "host": "example.com",
+        "monogram": "E"
+      }
+    }
+  ]
+}

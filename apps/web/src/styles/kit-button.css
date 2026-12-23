@@ -146,6 +146,8 @@
 }
 
 .kit-button__title {
+  /* L'interligne du bouton vaut 1 : sans celui-ci, `overflow` rogne les jambages (« g », « p »). */
+  line-height: 1.35;
   overflow: hidden;
   text-overflow: clip;
 }

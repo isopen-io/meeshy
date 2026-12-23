@@ -28,6 +28,11 @@ public protocol FadingStoppablePlayer: StoppablePlayer, Sendable {
     func fadeOutAndStop(duration: TimeInterval) async
 }
 
+/// Un lecteur attaché à une scène : il se GÈLE avec `PlaybackInterruption` et
+/// reprend en place à sa fin. L'arrêter lui ferait perdre sa position.
+@MainActor
+public protocol FreezingPlayer: StoppablePlayer {}
+
 // MARK: - Playback Coordinator
 
 @MainActor
@@ -189,6 +194,21 @@ public final class PlaybackCoordinator {
             weak.player?.stop()
         }
         stopAllExternal(except: nil)
+    }
+
+    /// Une vue de l'hôte vient recouvrir ce qui joue : les sons s'arrêtent, la
+    /// vidéo se met en pause en gardant sa place, et rien ne repart seul. Les
+    /// lecteurs d'une scène ne sont pas touchés : l'hôte les gèle par
+    /// `PlaybackInterruption`.
+    public func quietForCover() {
+        pruneDeadReferences()
+        for (_, weak) in audioPlayers {
+            weak.player?.stop()
+        }
+        for (_, weak) in externalPlayers where !(weak.player is FreezingPlayer) {
+            weak.player?.stop()
+        }
+        SharedAVPlayerManager.shared.pause()
     }
 
     /// Éteint en fondu chaque lecteur externe qui le sait, en parallèle, et

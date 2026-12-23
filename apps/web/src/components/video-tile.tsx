@@ -8,6 +8,7 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useAutoDownload } from '@/lib/media/use-auto-download';
 import { firstFrameSrc, localAwarePreload } from '@/lib/media/local-media';
 import { useRememberSeenAttachment } from '@/lib/media/recent-media-scope';
+import { useHeldVideo } from '@/lib/media/use-held-video';
 import { useServedVideoSrc } from '@/lib/media/served-video';
 import { PIECE_RATIO_ATTRIBUTE, pieceAspectRatio } from '@/lib/view/message-preview';
 import {
@@ -140,10 +141,20 @@ export function VideoTile({
    * vivent à côté d'eux sur le même objet.
    */
   const consumption = attachment.currentUserConsumption;
+  const servedPoster = attachment.thumbnailUrl !== undefined && attachment.thumbnailUrl !== '' ? attachmentSrc(attachment.thumbnailUrl) : undefined;
+  /* La position au moment d'ouvrir le plein écran se lit sur l'ÉLÉMENT : le
+     moteur ne la suit pas hors visionneuse (`tracksTime`), et la tuile n'a pas
+     à se re-rendre chaque seconde pour un chiffre qu'elle ne montre pas. Un
+     `ref` STABLE : un rappel neuf à chaque rendu délierait puis relierait
+     l'élément, et `bind(null)` ramène la lecture à `idle`. */
+  const elementRef = useRef<HTMLMediaElement | null>(null);
+  /* La fin de l'envoi garde le lecteur, son image et sa lecture (#25951). */
+  const { held, release } = useHeldVideo({ id: attachment.id, fileUrl: attachment.fileUrl, poster: servedPoster, element: elementRef });
   const { status, muted, buffering, toggle, setMuted, bind } = useMediaPlayback({
-    attachmentId: attachment.id,
+    attachmentId: held?.playerId ?? attachment.id,
     sharesMute: true,
     report: {
+      ...(held === null ? {} : { attachmentId: attachment.id }),
       kind: 'watched',
       ...(attachment.duration !== undefined ? { durationMs: attachment.duration } : {}),
       ...(consumption != null
@@ -151,12 +162,6 @@ export function VideoTile({
         : {}),
     },
   });
-  /* La position au moment d'ouvrir le plein écran se lit sur l'ÉLÉMENT : le
-     moteur ne la suit pas hors visionneuse (`tracksTime`), et la tuile n'a pas
-     à se re-rendre chaque seconde pour un chiffre qu'elle ne montre pas. Un
-     `ref` STABLE : un rappel neuf à chaque rendu délierait puis relierait
-     l'élément, et `bind(null)` ramène la lecture à `idle`. */
-  const elementRef = useRef<HTMLMediaElement | null>(null);
   const [element, setElement] = useState<HTMLMediaElement | null>(null);
   const bindElement = useCallback(
     (bound: HTMLMediaElement | null) => {
@@ -168,12 +173,12 @@ export function VideoTile({
   );
   /* Vue, une vidéo de message se relit hors ligne — si la bulle la déclare standard (#12052). */
   const servedSrc = useServedVideoSrc(attachment);
-  const videoSrc = firstFrameSrc(servedSrc);
+  const videoSrc = firstFrameSrc(held?.src ?? servedSrc);
   /* Sous 100 Ko, la vidéo arrive avec la bulle, hors ligne excepté (#14639) ; au-delà, la
      politique de l'appareil décide (#6333) ; des octets locaux (un envoi en attente, #15111)
      chargent toujours leur première image. */
   const preload = localAwarePreload(videoSrc, useAutoDownload('video', attachment.fileSize) ? 'auto' : 'none');
-  useRememberSeenAttachment({ element, attachmentId: attachment.id, src: servedSrc, active: true });
+  useRememberSeenAttachment({ element, attachmentId: attachment.id, src: servedSrc, active: held === null });
   /* La durée d'une vidéo pas encore servie se lit sur l'élément (#15111). */
   const [probedMs, setProbedMs] = useState<number | undefined>(undefined);
   const onMetadata = useCallback((event: { readonly currentTarget: HTMLMediaElement }) => {
@@ -192,7 +197,7 @@ export function VideoTile({
      ensuite, en pause comme en lecture. Au repos, le poster et son ▶︎ seuls. */
   const started = status === 'playing' || status === 'paused';
   const language = currentInterfaceLanguage();
-  const posterUrl = attachment.thumbnailUrl !== undefined && attachment.thumbnailUrl !== '' ? attachmentSrc(attachment.thumbnailUrl) : undefined;
+  const posterUrl = held === null ? servedPoster : held.poster;
 
   const expand = (): void => {
     const element = elementRef.current;
@@ -223,12 +228,14 @@ export function VideoTile({
     >
       {/* `key={videoSrc}` (même dispositif que `VoiceAttachment`) —
           une source qui change REMONTE l'élément, jamais une réutilisation
-          silencieuse d'un `<video>` déjà lié à une autre piste. */}
+          silencieuse d'un `<video>` déjà lié à une autre piste. La fin de
+          l'envoi n'est pas une autre piste : `useHeldVideo`. */}
       <video
         key={videoSrc}
         ref={bindElement}
         preload={preload}
         onLoadedMetadata={onMetadata}
+        onError={release}
         playsInline
         {...(posterUrl !== undefined ? { poster: posterUrl } : {})}
         src={videoSrc}

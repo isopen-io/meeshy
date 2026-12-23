@@ -169,7 +169,7 @@ extension FeedPostCard {
             ) { external, onPlay in
                 AudioPlayerView(
                     attachment: attachment,
-                    context: .feedPost,
+                    context: .feedPost, showsProgressText: false,
                     accentColor: media.thumbnailColor,
                     transcription: media.transcription,
                     translatedAudios: media.translatedAudios,

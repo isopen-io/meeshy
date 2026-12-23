@@ -80,7 +80,7 @@ extension DiskCacheStore {
     /// Une réponse a interdit le stockage (#9478) : la clé quitte tous les
     /// niveaux et ses octets ne seront gardés nulle part.
     func refuseStorage(for key: String) async {
-        await evict(key)
+        await invalidate(for: key)
         transientKeys.insert(Self.fileKey(for: key))
     }
 
@@ -99,7 +99,7 @@ extension DiskCacheStore {
             throw DiskCacheError.notCached(urlString)
         }
         if MediaCacheDirective.meansGone(statusCode: http.statusCode) {
-            await evict(urlString)
+            await invalidate(for: urlString)
             throw DiskCacheError.notCached(urlString)
         }
         guard (200...299).contains(http.statusCode) else {
