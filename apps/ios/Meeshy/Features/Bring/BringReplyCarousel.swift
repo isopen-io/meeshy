@@ -19,7 +19,8 @@ struct BringReplyCarousel: View {
             HStack(spacing: MeeshySpacing.sm) {
                 ForEach(BringPhrases.quickReplies, id: \.self) { reply in
                     Button { onReply(reply) } label: { EmptyView() }
-                        .buttonStyle(BringPhraseStyle(item: BringPhrases.item(reply), tint: isDark ? MeeshyColors.success : MeeshyColors.successInk))
+                        .buttonStyle(BringPhraseStyle(item: BringPhrases.item(reply), tint: isDark ? MeeshyColors.success : MeeshyColors.successInk,
+                                                      isCompact: width < 390))
                         .frame(width: tileWidth)
                         .fixedSize(horizontal: tileWidth == nil, vertical: false)
                         .accessibilityLabel(BringPhrases.spoken(reply))

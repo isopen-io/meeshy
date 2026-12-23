@@ -439,7 +439,7 @@ final class SangScreensPhotoTests: XCTestCase {
             func rows(in view: UIView) -> [UIScrollView] { [view as? UIScrollView].compactMap { $0 } + view.subviews.flatMap(rows) }
             let row = try XCTUnwrap(rows(in: screen.root).first { $0.contentSize.width > $0.bounds.width + 1 }, "rien ne défile")
             let frames = BringPhrases.quickReplies.compactMap { screen.frame(labeled: BringPhrases.spoken($0)) }
-            XCTAssertTrue(frames.contains { $0.minX < size.width - 12 && $0.maxX > size.width + 12 }, "aucune réponse ne dépasse : \(frames)")
+            XCTAssertTrue(frames.contains { $0.minX < size.width - 40 && $0.maxX > size.width + 12 }, "aucune réponse ne dépasse : \(frames)")
             row.setContentOffset(CGPoint(x: row.contentSize.width - row.bounds.width, y: 0), animated: false)
             RunLoop.main.run(until: Date().addingTimeInterval(0.5))
             XCTAssertLessThanOrEqual(try XCTUnwrap(screen.frame(labeled: BringPhrases.spoken(.yep))).maxX, size.width)

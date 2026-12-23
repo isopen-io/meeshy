@@ -50,6 +50,8 @@ struct BringPhraseGrid: View {
 struct BringPhraseStyle: ButtonStyle {
     let item: BringPhraseItem
     let tint: Color
+    /// Petit iPhone : la tuile se resserre, et la réponse suivante dépasse nettement du bord.
+    var isCompact = false
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.isEnabled) private var isEnabled
 
@@ -57,7 +59,7 @@ struct BringPhraseStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let isDark = colorScheme == .dark
-        return HStack(spacing: MeeshySpacing.sm) {
+        return HStack(spacing: isCompact ? MeeshySpacing.xsPlus : MeeshySpacing.sm) {
             Image(systemName: item.symbol)
                 .resizable()
                 .scaledToFit()
@@ -65,13 +67,13 @@ struct BringPhraseStyle: ButtonStyle {
                 .foregroundStyle(tint)
                 .accessibilityHidden(true)
             Text(item.title)
-                .font(.body.weight(.semibold))
+                .font((isCompact ? Font.subheadline : .body).weight(.semibold))
                 .foregroundStyle(MeeshyColors.textPrimary(isDark: isDark))
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility3)
         }
-        .padding(.horizontal, MeeshySpacing.md)
+        .padding(.horizontal, isCompact ? MeeshySpacing.smPlus : MeeshySpacing.md)
         .padding(.vertical, MeeshySpacing.xs)
         .frame(maxWidth: .infinity, minHeight: Self.minHeight, maxHeight: .infinity, alignment: .leading)
         .background {
