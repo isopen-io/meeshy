@@ -76,9 +76,8 @@ class CallStateMachineTest {
     }
 
     @Test
-    fun `a remote reject on the callee side or on an answered call is a plain remote hang-up`() {
+    fun `a remote reject on an answered call is a plain remote hang-up`() {
         listOf(
-            CallState.Ringing(isOutgoing = false),
             CallState.Connecting,
             CallState.Connected,
             CallState.Reconnecting(attempt = 1),
@@ -86,6 +85,12 @@ class CallStateMachineTest {
             assertThat(reduce(state, CallEvent.RemoteReject))
                 .isEqualTo(CallState.Ended(CallEndReason.Remote))
         }
+    }
+
+    @Test
+    fun `an incoming ring that is rejected ends as rejected, only my own account can refuse it (#26188)`() {
+        assertThat(reduce(CallState.Ringing(isOutgoing = false), CallEvent.RemoteReject))
+            .isEqualTo(CallState.Ended(CallEndReason.Rejected))
     }
 
     @Test

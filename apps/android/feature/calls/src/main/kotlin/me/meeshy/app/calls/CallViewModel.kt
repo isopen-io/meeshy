@@ -985,7 +985,9 @@ class CallViewModel @Inject constructor(
      */
     private fun onRemoteEnded(signal: CallEndedSignal) {
         if (signal.answeredElsewhere) return yieldElsewhere(signal, CallResumePolicy::yieldsToAnotherDevice)
-        if (signal.declinedElsewhere) return yieldElsewhere(signal, CallResumePolicy::yieldsToADeclineElsewhere)
+        if (signal.declinedElsewhere || CallResumePolicy.isDeclineFromMyAccount(signal.event, callState)) {
+            return yieldElsewhere(signal, CallResumePolicy::yieldsToADeclineElsewhere)
+        }
         if (callId.isNotBlank() && signal.callId == callId) {
             extensions.controllers.notifyRemoteEvent(signal.event, session())
             dispatch(signal.event)

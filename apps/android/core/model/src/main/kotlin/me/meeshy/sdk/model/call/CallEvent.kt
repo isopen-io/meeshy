@@ -46,8 +46,9 @@ sealed interface CallEvent {
     data object RemoteHangUp : CallEvent
 
     /**
-     * The peer declined (`call:ended` reason rejected/declined). Only an outgoing call still ringing or offering
-     * ends as « refused » ; anywhere else it is a plain remote hang-up.
+     * The call was declined (`call:ended` reason rejected/declined) : by the peer of an outgoing call still ringing or
+     * offering, or, for an incoming ring, by another device of this account (the caller hangs up instead, #26188).
+     * Both end as « refused » ; an answered call takes it as a plain remote hang-up.
      */
     data object RemoteReject : CallEvent
 
