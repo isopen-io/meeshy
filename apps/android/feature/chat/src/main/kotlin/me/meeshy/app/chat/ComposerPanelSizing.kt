@@ -12,6 +12,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -40,6 +41,9 @@ import me.meeshy.sdk.model.composer.ComposerPanelDetents
 internal class ComposerPanelHostLink {
     var panel by mutableStateOf<ComposerPanelSizeState?>(null)
 
+    /** Ferme le panneau ouvert ; sans panneau, rien. */
+    var close: () -> Unit = {}
+
     val whole: Boolean by derivedStateOf { cover() >= 1f }
     val moving: Boolean by derivedStateOf { panel?.isMoving == true }
 
@@ -55,10 +59,15 @@ internal fun Modifier.yieldsToPanel(link: ComposerPanelHostLink): Modifier = gra
 
 /** Confie le panneau ouvert à l'écran, et le lui reprend quand il se ferme ou quitte l'écran. */
 @Composable
-internal fun ComposerPanelHostLinkEffect(size: ComposerPanelSizeState, open: Boolean, link: ComposerPanelHostLink) {
+internal fun ComposerPanelHostLinkEffect(size: ComposerPanelSizeState, open: Boolean, link: ComposerPanelHostLink, onClose: () -> Unit) {
+    val close by rememberUpdatedState(onClose)
     DisposableEffect(size, open, link) {
         link.panel = size.takeIf { open }
-        onDispose { link.panel = null }
+        link.close = { if (open) close() }
+        onDispose {
+            link.panel = null
+            link.close = {}
+        }
     }
 }
 

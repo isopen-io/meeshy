@@ -215,7 +215,7 @@ internal fun ChatComposer(
     val emojiPickerOpen = dock.emojiPanelOpen
     val panelSize = rememberComposerPanelSize()
     val panelSpring = composerPanelSpring()
-    if (panelLink != null) ComposerPanelHostLinkEffect(panelSize, open = attachmentTrayOpen, link = panelLink)
+    if (panelLink != null) ComposerPanelHostLinkEffect(panelSize, open = attachmentTrayOpen, link = panelLink, onClose = dock::closePanels)
     LaunchedEffect(attachmentTrayOpen) { if (!attachmentTrayOpen) panelSize.reset() }
     BackHandler(enabled = attachmentTrayOpen) {
         if (panelSize.isWhole) ioScope.launch { panelSize.leaveTop(panelSpring) } else dock.closePanels()
@@ -662,7 +662,7 @@ internal fun ChatComposer(
                     },
                 )
             }
-            ComposerGlassPlate(foldSlot = foldSlot, protectionTint = protectionTint, shown = plateShown) {
+            ComposerGlassPlate(foldSlot = foldSlot, protectionTint = protectionTint, shown = plateShown, carriesPanel = trayOffered || emojiPickerOpen) {
                 ComposerPanelStack(
                     size = panelSize,
                     resting = dock.attachmentPanelHeight(),

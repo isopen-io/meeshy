@@ -29,9 +29,10 @@ import me.meeshy.sdk.model.reading.focal.KeyboardFirstScroll
  * Le chrome du fil (en-tête, barre de saisie) se replie pendant le geste et revient doigt levé quand la décélération
  * restante est <= [FocalChromeReturn.RETURN_DISTANCE]. Un geste COMMENCÉ clavier ouvert ne replie rien. Le clavier, lui,
  * ne se juge qu'une fois, au lâcher : seul un lancé fort vers les anciens le ferme (iOS `KeyboardFirstScrollGate`).
+ * Le panneau d'ajout occupe la place du clavier : il suit la même règle.
  */
 @Stable
-internal class ThreadChromeScroll {
+internal class ThreadChromeScroll(private val panelOpen: () -> Boolean = { false }, private val closePanel: () -> Unit = {}) {
     /** Posé par l'hôte : ferme le clavier sur l'animation système. */
     var dismissKeyboard: () -> Unit = {}
     var keyboardOpen: Boolean by mutableStateOf(false)
@@ -44,15 +45,17 @@ internal class ThreadChromeScroll {
     private var flingTarget: Float = 0f
     private var flingTravelled: Float = 0f
 
+    private val bottomOpen: Boolean get() = keyboardOpen || panelOpen()
+
     val chromeMayCollapse: Boolean
-        get() = KeyboardFirstScroll.chromeMayCollapse(openAtGestureStart, keyboardOpen)
+        get() = KeyboardFirstScroll.chromeMayCollapse(openAtGestureStart, bottomOpen)
 
     val chromeHidden: Boolean by derivedStateOf {
         FocalChromeReturn.isHidden(isTracking, isDecelerating, flingRemaining) && chromeMayCollapse
     }
 
     fun gestureBegan() {
-        openAtGestureStart = keyboardOpen
+        openAtGestureStart = bottomOpen
         isTracking = true
         isDecelerating = false
         flingRemaining = null
@@ -65,7 +68,9 @@ internal class ThreadChromeScroll {
     /** Le doigt se lève : [velocityTowardOlder] en dp par seconde, positive vers les messages anciens. */
     fun released(velocityTowardOlder: Float) {
         gestureEnded()
-        if (!KeyboardFirstScroll.dismissesKeyboard(keyboardOpen, velocityTowardOlder)) return
+        if (!KeyboardFirstScroll.dismissesKeyboard(bottomOpen, velocityTowardOlder)) return
+        if (panelOpen()) closePanel()
+        if (!keyboardOpen) return
         keyboardOpen = false
         dismissKeyboard()
     }
