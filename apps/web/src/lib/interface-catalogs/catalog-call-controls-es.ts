@@ -74,6 +74,7 @@ const es = {
   'callControls.camera.denied': 'El acceso a la cámara está denegado',
   'callControls.camera.failed': 'No se pudo abrir la cámara',
   'callControls.camera.lost': 'Cámara perdida: está apagada',
+  'callControls.camera.held': 'Video no disponible mientras la llamada está en espera',
   'callControls.microphone.lost': 'Micrófono perdido: estás en silencio',
   'callControls.camera.settings': 'Ajustes',
   'callControls.transcription.permission.peer': 'La otra persona está leyendo los subtítulos. ¿Transcribir tu voz?',
