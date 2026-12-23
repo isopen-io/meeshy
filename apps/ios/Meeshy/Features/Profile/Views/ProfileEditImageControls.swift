@@ -192,7 +192,15 @@ enum ProfileEditDecorTiles {
                                  language: String) -> String {
         if side == .banner, !(bannerPhoto ?? "").isEmpty { return ProfileEditImageCopy.image }
         guard let item = decor?[side] else { return ProfileEditImageCopy.none }
-        return designName(item.item, side: side, language: language) ?? item.item
+        return designName(item.item, side: side, language: language)
+            ?? servedName(item, side: side, language: language)
+            ?? item.item
+    }
+
+    /// Le nom d'un modèle d'un pack servi, depuis le fichier de noms du pack (#26048).
+    private static func servedName(_ item: ServedProfileDecorItem, side: ProfileDecorSide, language: String) -> String? {
+        guard let domain = PackDomain(rawValue: side.packDomain) else { return nil }
+        return ServedAppearanceStore.shared.designName(domain: domain, slug: item.pack, key: item.item, language: language)
     }
 
     private static func designName(_ key: String, side: ProfileDecorSide, language: String) -> String? {

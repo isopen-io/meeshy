@@ -36,6 +36,9 @@ public struct ShopPack: InstallablePack {
     /// Le contrat `<sha16>.json` d'un pack d'apparence non embarqué (#16264) : servi par le DÉTAIL
     /// (`GET /packs/<domaine>/:slug`) ; absent d'un résumé, d'un pack embarqué ou illisible ⇒ `nil`.
     public var contract: PackAssetRef?
+    /// Par langue, le fichier `<sha16>.json` qui nomme les modèles d'un pack servi (`{ "<clé>": "<nom>" }`, #26048) :
+    /// servi par `/installed` et le détail ; absent d'un ancien serveur ou illisible ⇒ vide, une langue illisible tombe seule.
+    public var strings: [String: PackAssetRef]
     /// L'éditeur du pack (#16274) ; absent d'un ancien serveur ou illisible ⇒ `nil`.
     public var publisher: PackPublisherRef?
     /// Ses exemples, servis par les boutiques d'un créateur (#24020) ; absents de la vitrine unique ⇒ vide.
@@ -73,7 +76,9 @@ public struct ShopPack: InstallablePack {
                 installed: Bool = false, installCount: Int = 0, price: Int? = nil, owned: Bool? = nil,
                 removable: Bool = true, names: [String: PackLocalizedName] = [:], usage: FrameUsage? = nil,
                 requirementPreview: PackRequirementPreview? = nil, contract: PackAssetRef? = nil,
-                publisher: PackPublisherRef? = nil, examples: [PackShopExample] = []) {
+                publisher: PackPublisherRef? = nil, examples: [PackShopExample] = [],
+                strings: [String: PackAssetRef] = [:]) {
+        self.strings = strings
         self.examples = examples
         self.publisher = publisher
         self.requirementPreview = requirementPreview
@@ -96,7 +101,7 @@ public struct ShopPack: InstallablePack {
 
     enum CodingKeys: String, CodingKey {
         case slug, name, description, author, origin, coverUrl, installed, installCount, price, owned, removable
-        case names, usage, requirementPreview, contract, publisher, examples
+        case names, usage, requirementPreview, contract, publisher, examples, strings
         case isBuiltin = "builtin"
     }
 
@@ -114,7 +119,8 @@ public struct ShopPack: InstallablePack {
         price = (try? c.decodeIfPresent(Int.self, forKey: .price)).flatMap { $0 > 0 ? $0 : nil }
         owned = try? c.decodeIfPresent(Bool.self, forKey: .owned)
         removable = (try? c.decodeIfPresent(Bool.self, forKey: .removable)) ?? true
-        names = Self.lossyNames(c)
+        names = Self.lossyMap(c, .names, PackLocalizedName.self)
+        strings = Self.lossyMap(c, .strings, PackAssetRef.self)
         usage = try? c.decodeIfPresent(FrameUsage.self, forKey: .usage)
         requirementPreview = try? c.decodeIfPresent(PackRequirementPreview.self, forKey: .requirementPreview)
         contract = (try? c.decodeIfPresent(PackAssetRef.self, forKey: .contract)) ?? nil
@@ -122,11 +128,12 @@ public struct ShopPack: InstallablePack {
         examples = (try? c.decodeIfPresent(LossyDecodableArray<PackShopExample>.self, forKey: .examples))?.elements ?? []
     }
 
-    /// Une langue illisible tombe seule : les autres noms restent.
-    private static func lossyNames(_ c: KeyedDecodingContainer<CodingKeys>) -> [String: PackLocalizedName] {
-        guard let nested = try? c.nestedContainer(keyedBy: DynamicKey.self, forKey: .names) else { return [:] }
-        return nested.allKeys.reduce(into: [String: PackLocalizedName]()) { map, key in
-            if let value = try? nested.decode(PackLocalizedName.self, forKey: key) { map[key.stringValue] = value }
+    /// Une langue illisible tombe seule : les autres restent.
+    private static func lossyMap<Value: Decodable>(_ c: KeyedDecodingContainer<CodingKeys>, _ key: CodingKeys,
+                                                   _ type: Value.Type) -> [String: Value] {
+        guard let nested = try? c.nestedContainer(keyedBy: DynamicKey.self, forKey: key) else { return [:] }
+        return nested.allKeys.reduce(into: [String: Value]()) { map, entry in
+            if let value = try? nested.decode(Value.self, forKey: entry) { map[entry.stringValue] = value }
         }
     }
 }
