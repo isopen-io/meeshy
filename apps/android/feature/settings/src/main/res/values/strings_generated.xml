@@ -95,7 +95,7 @@
     <string name="delete_account_warning_preferences">Your preferences and settings</string>
     <string name="kernel_entry_open">Open My Kernel</string>
     <string name="kernel_entry_summary">A vault encrypted on your phone, opened by your code. Meeshy does not receive that code.</string>
-    <string name="kernel_title">My Kernel</string>
+    <string name="kernel_title">Kernel</string>
     <string name="legal_language_picker_a11y">Document language</string>
     <string name="licenses_agpl_title">AGPL-3.0 license text</string>
     <string name="licenses_card_label">%1$s by %2$s, %3$s license</string>

@@ -115,7 +115,7 @@
     <string name="kernel_setup_retry">Try again</string>
     <string name="kernel_setup_welcome_body">Keep your images, videos, documents and music without posting them.</string>
     <string name="kernel_setup_welcome_title">A vault only you can open</string>
-    <string name="kernel_title">My Kernel</string>
+    <string name="kernel_title">Kernel</string>
     <string name="kernel_unavailable">My Kernel is not yet available on this device.</string>
     <string name="kernel_unlock_beforeDestroy">%1$d more attempt(s) before the Kernel is destroyed.</string>
     <string name="kernel_unlock_beforePause">%1$d more attempt(s) before a pause of %2$s.</string>

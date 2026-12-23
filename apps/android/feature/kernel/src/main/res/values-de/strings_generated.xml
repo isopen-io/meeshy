@@ -115,7 +115,7 @@
     <string name="kernel_setup_retry">Erneut versuchen</string>
     <string name="kernel_setup_welcome_body">Bewahre deine Bilder, Videos, Dokumente und Musik auf, ohne sie zu veröffentlichen.</string>
     <string name="kernel_setup_welcome_title">Ein Tresor, den nur du öffnen kannst</string>
-    <string name="kernel_title">My Kernel</string>
+    <string name="kernel_title">Kernel</string>
     <string name="kernel_unavailable">My Kernel ist auf diesem Gerät noch nicht verfügbar.</string>
     <string name="kernel_unlock_beforeDestroy">Noch %1$d Versuch(e), bevor der Kernel zerstört wird.</string>
     <string name="kernel_unlock_beforePause">Noch %1$d Versuch(e), bevor eine Pause von %2$s beginnt.</string>

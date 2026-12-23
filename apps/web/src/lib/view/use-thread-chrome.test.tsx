@@ -523,19 +523,36 @@ describe('createScrollerGestureSubscriber — le clavier ne part que sur un lanc
     const heldHistory: boolean[] = [];
     const clock = { at: 0 };
     const unsubscribe = createScrollerGestureSubscriber({ current: scroller }, { keyboard, now: () => clock.at })((held) => heldHistory.push(held));
-    const fire = (type: string) => scroller.dispatchEvent(new Event(type));
-    /** Le contenu suit le doigt à `velocity` px/s ; négative vers les récents. */
-    const slide = (velocity: number, frames = 6) => {
+    const finger = { y: 200 };
+    const fire = (type: string, fingers = 1) => {
+      const points = Array.from({ length: fingers }, () => ({ clientY: finger.y }));
+      const event = Object.defineProperties(new Event(type), {
+        timeStamp: { value: clock.at },
+        ...(type.startsWith('touch') ? { touches: { value: type === 'touchend' ? [] : points }, changedTouches: { value: points } } : {}),
+      });
+      scroller.dispatchEvent(event);
+    };
+    /** Le doigt court à `velocity` px/s, négative vers les récents, et le contenu le suit. */
+    const slide = (velocity: number, { frames = 6, scrolls = true }: { readonly frames?: number; readonly scrolls?: boolean } = {}) => {
       for (let frame = 0; frame < frames; frame += 1) {
         clock.at += FRAME_MS;
+        finger.y += (velocity * FRAME_MS) / 1_000;
+        fire('touchmove');
+        if (!scrolls) continue;
         scroller.scrollTop -= (velocity * FRAME_MS) / 1_000;
         fire('scroll');
       }
     };
+    const wheel = (distance: number) => {
+      clock.at += FRAME_MS;
+      fire('wheel');
+      scroller.scrollTop -= distance;
+      fire('scroll');
+    };
     const wait = (ms: number) => {
       clock.at += ms;
     };
-    return { keyboard, heldHistory, unsubscribe, fire, slide, wait };
+    return { keyboard, heldHistory, unsubscribe, fire, slide, wheel, wait };
   };
 
   for (const { name, velocity } of [
@@ -586,6 +603,25 @@ describe('createScrollerGestureSubscriber — le clavier ne part que sur un lanc
     unsubscribe();
   });
 
+  test('page trop lente pour émettre un seul `scroll` pendant le geste -> le lancé fort ferme quand même', () => {
+    const { keyboard, unsubscribe, fire, slide } = setup(true);
+    fire('touchstart');
+    slide(4_000, { scrolls: false });
+    fire('touchend');
+    expect(keyboard.dismissals).toBe(1);
+    unsubscribe();
+  });
+
+  test('deux doigts posés -> aucun lancé, le clavier reste', () => {
+    const { keyboard, unsubscribe, fire, slide } = setup(true);
+    fire('touchstart');
+    fire('touchstart', 2);
+    slide(4_000);
+    fire('touchend');
+    expect(keyboard.dismissals).toBe(0);
+    unsubscribe();
+  });
+
   test('la vitesse d un geste ne passe pas au suivant : un toucher simple après un lancé ne ferme rien', () => {
     const { keyboard, unsubscribe, fire, slide } = setup(false);
     fire('touchstart');
@@ -608,11 +644,8 @@ describe('createScrollerGestureSubscriber — le clavier ne part que sur un lanc
   });
 
   test('molette ou pavé tactile, même très rapide -> le clavier reste', () => {
-    const { keyboard, unsubscribe, fire, slide } = setup(true);
-    for (let notch = 0; notch < 6; notch += 1) {
-      fire('wheel');
-      slide(8_000, 1);
-    }
+    const { keyboard, unsubscribe, wheel } = setup(true);
+    for (let notch = 0; notch < 6; notch += 1) wheel(200);
     expect(keyboard.dismissals).toBe(0);
     unsubscribe();
   });
