@@ -2,14 +2,12 @@
 import { RoundButton } from '@/components/call-round-button';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { FLOATING_GLYPHS } from '@/components/glyphs-floating';
-import { appQueryClient } from '@/lib/api/query-client';
-import { callActions, requestVoicemail, voicemailOfferOf, type VoicemailOffer } from '@/lib/calls/call-actions';
+import { callActions, requestVoicemail, type VoicemailOffer } from '@/lib/calls/call-actions';
 import type { ActiveCall } from '@/lib/calls/call-store';
 import { callEndedChoices, type CallEndedChoice } from '@/lib/calls/call-ended-choices';
 import { canRetry } from '@/lib/calls/call-view';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
-import { plaintextWithheld } from '@/lib/send/served-regime';
 import { appSettingsOpener } from '@/lib/view/settings-recovery';
 import { href, navigate } from '@/routes/route-table';
 
@@ -23,14 +21,13 @@ import { href, navigate } from '@/routes/route-table';
  * et l'écran les précharge quand le navigateur souffle.
  *
  * « Laisser un message » (#21180) : l'appelant d'un appel 1:1 resté sans
- * réponse l'a sous la main dix secondes. Il n'est offert que là où le fil peut
- * l'envoyer en clair — le web ne scelle pas (#12975) : une conversation
- * chiffrée de bout en bout ne l'offre pas. Le fil s'ouvre et y lance le
+ * réponse l'a sous la main dix secondes. L'offre arrive toute faite sur l'appel
+ * (`call.voicemail`, chiffrement compris). Le fil s'ouvre et y lance le
  * dictaphone ; un navigateur qui n'enregistre pas y garde la saisie.
  */
 export function CallEndedControls({ call, language }: { readonly call: ActiveCall; readonly language: InterfaceLanguage }) {
   const openAppSettings = appSettingsOpener();
-  const voicemail = offeredVoicemail(call);
+  const voicemail = call.voicemail ?? null;
   const choices = callEndedChoices({
     canRetry: canRetry(call),
     offersVoicemail: voicemail !== null,
@@ -54,12 +51,6 @@ export function CallEndedControls({ call, language }: { readonly call: ActiveCal
       {choices.map(button)}
     </div>
   );
-}
-
-function offeredVoicemail(call: ActiveCall): VoicemailOffer | null {
-  const offer = voicemailOfferOf(call);
-  if (offer === null) return null;
-  return plaintextWithheld(offer.conversationId, appQueryClient) ? null : offer;
 }
 
 function leaveVoicemail(offer: VoicemailOffer): void {
