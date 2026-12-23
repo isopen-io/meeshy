@@ -95,15 +95,18 @@ extension KernelVaultModel {
     /// Le Kernel quitté pendant la garde, le brouillon s'oublie : il ne repart pas.
     func keep(_ parcel: KernelKeptParcel) async -> KernelKeptOutcome? {
         let startedAt = epoch
+        var opened: KernelKeptFolder?
         do {
             let folder = try await openKeptFolder()
+            opened = folder
             narrowKeys(to: [], keepsMessages: true)
             let recheck = parcel.recheck
             return try await folder.keep(parcel.draft, recheck: { await recheck() })
         } catch {
             guard epoch == startedAt, !(error is KernelKeptFolder.Left) else {
-                parcel.draft.discard()
-                return .abandoned
+                // La validation a pu partir avant la sortie, ici ou à l'essai d'avant : l'issue est connue, ou se dit incertaine.
+                let known = parcel.draft.discard()
+                return await opened?.abandon(parcel.draft) ?? known
             }
             handle(error)
             return nil

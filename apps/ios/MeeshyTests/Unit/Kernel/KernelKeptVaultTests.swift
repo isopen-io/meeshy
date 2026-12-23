@@ -17,6 +17,8 @@ actor FakeKeptGateway: KernelKeptServiceProviding {
     var statusReads = 0
     private var failingUploads = 0
     private var losesCommitAnswer = false
+    private var duringCommit: (@Sendable () async -> Void)?
+    private var duringEnsure: (@Sendable () async -> Void)?
     private var served: @Sendable (KernelKeptRow) -> KernelKeptRow = { $0 }
     private var refusesDeletes = false
     private var refusesStatus = false
@@ -30,6 +32,8 @@ actor FakeKeptGateway: KernelKeptServiceProviding {
     func failStatus() { refusesStatus = true }
     func repeatCursor() { repeatsCursor = true }
     func loseCommitAnswer() { losesCommitAnswer = true }
+    func whileCommitting(_ act: @escaping @Sendable () async -> Void) { duringCommit = act }
+    func whileEnsuring(_ act: @escaping @Sendable () async -> Void) { duringEnsure = act }
     func serve(_ change: @escaping @Sendable (KernelKeptRow) -> KernelKeptRow) { served = change }
     func forgetDownloads() { downloads = [] }
 
@@ -39,7 +43,8 @@ actor FakeKeptGateway: KernelKeptServiceProviding {
         return try await KernelKeptVaultTests.status(ready: folderKey != nil, count: committed.count)
     }
 
-    func ensureKeptFolder(wrappedKey: String, session: String) -> String {
+    func ensureKeptFolder(wrappedKey: String, session: String) async -> String {
+        await duringEnsure?()
         if folderKey == nil { folderKey = wrappedKey }
         return folderKey ?? wrappedKey
     }
@@ -73,8 +78,9 @@ actor FakeKeptGateway: KernelKeptServiceProviding {
         parts["\(itemId)/\(index)"] = bytes
     }
 
-    func commitItem(itemId: String, session: String) throws {
+    func commitItem(itemId: String, session: String) async throws {
         committed.insert(itemId)
+        await duringCommit?()
         if losesCommitAnswer { losesCommitAnswer = false; throw Cut() }
     }
 
@@ -280,6 +286,38 @@ final class KernelKeptVaultTests: XCTestCase {
         XCTAssertEqual(outcome, .abandoned)
         let committed = await gateway.committed
         XCTAssertTrue(committed.isEmpty)
+    }
+
+    /// Quitté pendant la validation, sans réponse ni retrait possible : on ne sait pas, et on le dit (#26055).
+    func test_backgroundKeep_leftDuringAnUnansweredCommit_neverSaysNothingIsKept() async throws {
+        let (model, gateway) = try await openedModel()
+        await gateway.loseCommitAnswer()
+        await gateway.failDeletes()
+        await gateway.whileCommitting { [weak model] in await MainActor.run { _ = model?.leave() } }
+        let announcer = Announcer()
+        let keeper = Self.keeper(announcer)
+
+        await keeper.keep(try Self.parcel(), with: model).value
+
+        XCTAssertEqual(announcer.refusals, [KernelKeptCopy.unconfirmed])
+        XCTAssertTrue(announcer.stops.isEmpty)
+        XCTAssertTrue(announcer.toasts.isEmpty)
+    }
+
+    /// Le doute survit à l'essai suivant : quitté avant même que le dossier ne s'ouvre, il ne devient pas « non gardé ».
+    func test_keep_leftBeforeTheFolderReopens_afterAnUnansweredCommit_staysUnconfirmed() async throws {
+        let master = KernelCrypto.randomKey()
+        let (first, gateway) = try await openedModel(masterKey: master)
+        await gateway.loseCommitAnswer()
+        let parcel = try Self.parcel()
+        let cut = await first.keep(parcel)
+        XCTAssertNil(cut)
+        let (second, _) = try await openedModel(gateway: gateway, ready: false, masterKey: master)
+        await gateway.whileEnsuring { [weak second] in await MainActor.run { _ = second?.leave() } }
+
+        let outcome = await second.keep(parcel)
+
+        XCTAssertEqual(outcome, .unconfirmed)
     }
 
     func test_backgroundKeep_leftMeanwhile_saysNothingIsKept_withoutRetry() async throws {

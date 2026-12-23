@@ -29,6 +29,10 @@ enum KernelKeptCopy {
     static var tooLarge: String { String(localized: "kernel.kept.tooLarge", defaultValue: "Ce message est trop volumineux pour le Kernel.") }
 
     static var notKept: String { String(localized: "kernel.kept.notKept", defaultValue: "Message non gardé. Recommence depuis la conversation.") }
+    /// La passerelle n'a pas répondu : ne jamais affirmer que rien n'est gardé.
+    static var unconfirmed: String {
+        String(localized: "kernel.kept.unconfirmed", defaultValue: "Impossible de vérifier si le message est gardé. Regarde dans ton Kernel.")
+    }
 
     static func refusal(_ refusal: KernelKeptRefusal) -> String {
         switch refusal {

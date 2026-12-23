@@ -199,6 +199,7 @@ final class KernelBackgroundKeep {
         case .kept: announcer.kept(FeedbackToast(message: KernelKeptCopy.kept, type: .success, actionLabel: KernelKeepCopy.open))
         case .refused(let refusal): announcer.refused(KernelKeptCopy.refusal(refusal))
         case .abandoned: announcer.refused(KernelKeptCopy.notKept)
+        case .unconfirmed: announcer.refused(KernelKeptCopy.unconfirmed)
         case nil:
             let retryMessage = retryMessage
             let held = Waiting(parcel)

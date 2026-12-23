@@ -7958,6 +7958,53 @@
         }
       }
     },
+    "kernel.kept.unconfirmed": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر التحقق من حفظ الرسالة. تحقّق في Kernel."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es ließ sich nicht prüfen, ob die Nachricht aufbewahrt ist. Sieh in deinem Kernel nach."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't check whether the message was kept. Look in your Kernel."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo comprobar si el mensaje está guardado. Míralo en tu Kernel."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de vérifier si le message est gardé. Regarde dans ton Kernel."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile verificare se il messaggio è conservato. Controlla nel tuo Kernel."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível verificar se a mensagem está guardada. Veja no seu Kernel."
+          }
+        }
+      }
+    },
     "kernel.setup.step": {
       "extractionState": "manual",
       "localizations": {
