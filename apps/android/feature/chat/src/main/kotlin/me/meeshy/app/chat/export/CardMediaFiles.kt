@@ -24,6 +24,7 @@ import me.meeshy.ui.component.media.MeeshyMediaCache
  */
 internal class CardMediaFiles(context: Context) {
     private val context = context.applicationContext
+
     /** Tout ce que l'atelier écrit de provisoire ; [clear] l'efface. */
     val directory = File(this.context.cacheDir, "imager/${UUID.randomUUID()}")
     private val gate = Mutex()
