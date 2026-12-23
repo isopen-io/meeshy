@@ -184,7 +184,8 @@ const appelsInterditsDans = (tranche: string, decalage: number, source: string):
 
 /**
  * Le gestionnaire `call:join`, coupé à `this.callService.joinCall(` — l'appel qui ÉCRIT —
- * et borné par l'accusé POSITIF, après lequel il n'y a plus de refus à servir.
+ * et borné par le DERNIER accusé POSITIF, après lequel il n'y a plus de refus à servir
+ * (#25742 : l'appareil qui cède est acquitté plus tôt, les refus continuent après lui).
  */
 export const refusDuGestionnaireDeJointure = (fichier: string): RefusDeJointure => {
   const source = readFileSync(fichier, 'utf8');
@@ -192,7 +193,7 @@ export const refusDuGestionnaireDeJointure = (fichier: string): RefusDeJointure 
   const decalage = source.indexOf('socket.on(CALL_EVENTS.JOIN,');
   const ecriture = handler.indexOf('this.callService.joinCall(');
   if (ecriture < 0) throw new Error('appel à joinCall introuvable dans le gestionnaire');
-  const succes = handler.indexOf('ack?.({ success: true');
+  const succes = handler.lastIndexOf('ack?.({ success: true');
   if (succes < 0) throw new Error('accusé positif introuvable dans le gestionnaire');
   return {
     avantEcriture: relever(handler.slice(0, ecriture), decalage, source),
