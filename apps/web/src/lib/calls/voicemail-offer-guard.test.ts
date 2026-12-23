@@ -31,12 +31,7 @@ describe('la garde de source de l’offre de messagerie (#26110)', () => {
     expect(sources.length).toBeGreaterThan(500);
   });
 
-  test('`voicemailOfferOf` n’est appelée que par le moteur, avec le régime de la conversation', () => {
+  test('`voicemailOfferOf` n’est appelée que par le moteur (le régime de la conversation : `engine-ecran-de-fin.test.ts`, sa réponse fail-closed : `engine-defaults-voicemail-regime.test.ts`)', () => {
     expect(matching(/voicemailOfferOf\(/)).toEqual(['lib/calls/engine.ts', 'lib/calls/voicemail-offer.ts']);
-    expect(sources.find(({ path }) => path === 'lib/calls/engine.ts')?.text).toContain('voicemailOfferOf(closed, deps.servesPlaintext)');
-  });
-
-  test('le navigateur répond par la règle fail-closed : un régime inconnu ne sert aucun clair', () => {
-    expect(sources.find(({ path }) => path === 'lib/calls/engine-defaults.ts')?.text).toContain('servesPlaintext: (conversationId) => quickReplyAllowed(conversationId, appQueryClient)');
   });
 });
