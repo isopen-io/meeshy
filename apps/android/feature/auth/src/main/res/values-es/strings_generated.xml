@@ -139,6 +139,9 @@
     <string name="link_switch_title">¿Abrir otra cuenta?</string>
     <string name="login_account_row_signed_in">Sesión iniciada</string>
     <string name="login_button">Iniciar sesión</string>
+    <string name="login_error_locked">Esta cuenta está bloqueada temporalmente. Contacta con el soporte.</string>
+    <string name="login_error_locked_until">Esta cuenta está bloqueada temporalmente. Vuelve a intentarlo a partir de %1$s.</string>
+    <string name="login_error_password_not_set">Esta cuenta aún no tiene contraseña. Recibe un enlace de acceso por correo.</string>
     <string name="login_forgot_password">¿Olvidaste tu contraseña?</string>
     <string name="login_keep_signed_in">Mantener la sesión en este dispositivo</string>
     <string name="login_magic_link">Iniciar sesión con correo</string>

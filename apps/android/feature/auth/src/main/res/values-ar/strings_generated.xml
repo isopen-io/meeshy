@@ -139,6 +139,9 @@
     <string name="link_switch_title">فتح حساب آخر؟</string>
     <string name="login_account_row_signed_in">متصل</string>
     <string name="login_button">تسجيل الدخول</string>
+    <string name="login_error_locked">هذا الحساب مقفل مؤقتًا. تواصل مع الدعم.</string>
+    <string name="login_error_locked_until">هذا الحساب مقفل مؤقتًا. أعد المحاولة بعد %1$s.</string>
+    <string name="login_error_password_not_set">لا توجد كلمة مرور لهذا الحساب بعد. احصل على رابط تسجيل الدخول عبر البريد الإلكتروني.</string>
     <string name="login_forgot_password">هل نسيت كلمة المرور؟</string>
     <string name="login_keep_signed_in">البقاء متصلاً على هذا الجهاز</string>
     <string name="login_magic_link">تسجيل الدخول بالبريد الإلكتروني</string>
