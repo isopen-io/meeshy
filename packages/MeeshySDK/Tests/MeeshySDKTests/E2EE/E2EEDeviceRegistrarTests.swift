@@ -21,7 +21,7 @@ final class E2EEDeviceRegistrarTests: XCTestCase {
         func registrar(_ directory: any E2EEDirectoryClientProviding) -> E2EEDeviceRegistrar {
             E2EEDeviceRegistrar(
                 identities: E2EEIdentityVault(secrets: secrets), vault: vault, lock: lock,
-                directory: directory, platform: .ios, label: "iPhone"
+                directory: directory, knownPeers: E2EEInMemoryKnownPeers(), platform: .ios, label: "iPhone"
             )
         }
     }
@@ -53,7 +53,7 @@ final class E2EEDeviceRegistrarTests: XCTestCase {
         let clock = Date(timeIntervalSince1970: 1_790_000_100)
         let registrar = E2EEDeviceRegistrar(
             identities: E2EEIdentityVault(secrets: phone.secrets), vault: phone.vault, lock: phone.lock,
-            directory: server.client(userId: alice, sessionId: "s1"), platform: .ios, label: "iPhone", now: { clock }
+            directory: server.client(userId: alice, sessionId: "s1"), knownPeers: E2EEInMemoryKnownPeers(), platform: .ios, label: "iPhone", now: { clock }
         )
 
         _ = try await registrar.ensureEnrolled(userId: alice)
@@ -279,7 +279,7 @@ final class E2EEDeviceRegistrarTests: XCTestCase {
         let registrar = E2EEDeviceRegistrar(
             identities: E2EEIdentityVault(secrets: secrets), vault: busy,
             lock: E2EEProcessLock(path: E2EETestDevice.temporaryPath("lock")),
-            directory: server.client(userId: alice, sessionId: "s1"), platform: .ios, label: "iPhone"
+            directory: server.client(userId: alice, sessionId: "s1"), knownPeers: E2EEInMemoryKnownPeers(), platform: .ios, label: "iPhone"
         )
 
         do {

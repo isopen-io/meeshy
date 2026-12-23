@@ -15,6 +15,8 @@ nonisolated final class LibsignalDeviceProvisioning: EndToEndDeviceProvisioning,
     private var opened: Storage?
     private let secrets: any E2EESecretStoreProviding
     private let directory: any E2EEDirectoryClientProviding
+    /// Le registre durable des contacts connus chiffrés (#20181), hors du coffre.
+    private let knownPeers: any E2EEKnownPeersProviding
     private let openStorage: @Sendable (any E2EESecretStoreProviding) throws -> Storage
 
     /// `storage` ouvre la base et son verrou : ceux du groupe d'apps par défaut,
@@ -22,10 +24,12 @@ nonisolated final class LibsignalDeviceProvisioning: EndToEndDeviceProvisioning,
     init(
         directory: any E2EEDirectoryClientProviding = E2EEDirectoryClient(),
         secrets: any E2EESecretStoreProviding = E2EEKeychainSecretStore(),
+        knownPeers: any E2EEKnownPeersProviding = E2EEKnownPeersDefaults.shared,
         storage: @escaping @Sendable (any E2EESecretStoreProviding) throws -> Storage = LibsignalDeviceProvisioning.appGroupStorage
     ) {
         self.directory = directory
         self.secrets = secrets
+        self.knownPeers = knownPeers
         self.openStorage = storage
     }
 
@@ -52,7 +56,7 @@ nonisolated final class LibsignalDeviceProvisioning: EndToEndDeviceProvisioning,
         let (vault, processLock) = try storage()
         return E2EEDeviceRegistrar(
             identities: E2EEIdentityVault(secrets: secrets), vault: vault, lock: processLock,
-            directory: directory, platform: Self.platform, label: Self.label
+            directory: directory, knownPeers: knownPeers, platform: Self.platform, label: Self.label
         )
     }
 
@@ -60,7 +64,9 @@ nonisolated final class LibsignalDeviceProvisioning: EndToEndDeviceProvisioning,
         let (vault, processLock) = try storage()
         let enrolled = try await registrar().ensureEnrolled(userId: userId)
         let store = MeeshySignalProtocolStore(identity: enrolled.identity, ownUserId: enrolled.device.userId)
-        let cipher = E2EESessionCipher(local: enrolled.device.address, store: store, vault: vault, lock: processLock)
+        let cipher = E2EESessionCipher(
+            local: enrolled.device.address, store: store, vault: vault, lock: processLock, knownPeers: knownPeers
+        )
         // #24342 — les contacts d'avant le suivi des appareils sont tenus pour
         // connus. Un échec ne coûte que de la prudence : leurs suppressions pour
         // tous masquent sans vider le coffre tant qu'ils ne le sont pas.

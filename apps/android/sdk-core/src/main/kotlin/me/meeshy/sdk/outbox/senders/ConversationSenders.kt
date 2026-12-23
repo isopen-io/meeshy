@@ -11,6 +11,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import me.meeshy.core.database.entity.OutboxEntity
 import kotlinx.coroutines.flow.first
 import me.meeshy.sdk.conversation.ConversationRepository
+import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
 import me.meeshy.sdk.net.api.ConversationApi
 import me.meeshy.sdk.net.api.ConversationPreferencesUpdate
 import me.meeshy.sdk.net.api.MarkReadBody
@@ -31,10 +32,13 @@ import javax.inject.Inject
 public class ReadReceiptHandler @Inject constructor(
     private val conversationApi: ConversationApi,
     private val json: Json,
+    private val regime: EndToEndRegimeLedger = EndToEndRegimeLedger.None,
 ) : OutboxKindHandler {
 
+    /** Un accusé mis en file avant #26121, ou avant que la conversation ne se chiffre, part sans ses langues. */
     override suspend fun send(row: OutboxEntity): SendResult {
         val declared = runCatching { json.decodeFromString<ReadReceiptPayload>(row.payload) }.getOrNull()
+            ?.let { if (regime.isSealed(row.targetId)) it.withoutLanguages() else it }
         val body = declared?.takeIf { it.language != null || it.messageIds != null }?.let {
             MarkReadBody(
                 messageIds = it.messageIds,

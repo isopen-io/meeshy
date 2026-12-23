@@ -78,7 +78,17 @@ nonisolated enum EndToEndThreadPlaintexts {
         if let language = content.language, !language.isEmpty { readable.originalLanguage = language }
         let proven = SealedStickerProofs.claim(of: content).flatMap { stickers[$0]?.provenReference }
         readable.sticker = proven.map(MessageSticker.byReference)
+        adoptStoryTarget(cited(content.storyReplyTo), on: &readable)
         return readable
+    }
+
+    /// La story citée dans le chiffré (#26120) l'emporte sur celle que le serveur annoncerait. Une citation riche
+    /// de la MÊME story (ma ligne optimiste) reste ; un contenu sans cible scellée (client antérieur) ne change rien.
+    private static func adoptStoryTarget(_ storyId: String?, on message: inout MeeshyMessage) {
+        guard let storyId else { return }
+        message.storyReplyToId = storyId
+        guard message.replyTo?.messageId != storyId else { return }
+        message.replyTo = .sealedStory(storyId: storyId)
     }
 
     /// Les stickers que portent les clairs de ces messages, par identifiant affiché.

@@ -56,6 +56,12 @@ public protocol E2EESessionCipherProviding: Sendable {
     /// (`E2EEPeerIdentityChange`). Une enveloppe de lui ouverte avec succès
     /// (`decrypt`) ne les rend connus qu'EN RÉCEPTION.
     func rememberDevicesAsKnown(of userId: String) throws
+    /// Ce compte a-t-il déjà connu `userId` chiffré ici (#20181) — au registre
+    /// durable, qui survit à l'effacement du coffre, ou par une session ou une
+    /// identité de ce coffre ? Alors aucune redirection automatique vers le clair.
+    func hasKnown(_ userId: String) throws -> Bool
+    /// `userId` a un appareil chiffré, ou vient d'en avoir un : écrit au registre durable.
+    func rememberKnown(_ userId: String)
     func encrypt(_ plaintext: Data, for address: E2EEDeviceAddress) throws -> E2EECiphertext
     func decrypt(_ ciphertext: E2EECiphertext, from address: E2EEDeviceAddress) throws -> Data
     /// Déchiffre ET range ce que `persist` tire du clair dans la MÊME
@@ -72,12 +78,17 @@ public final class E2EESessionCipher: E2EESessionCipherProviding {
     private let store: MeeshySignalProtocolStore
     private let vault: any E2EERecordVaultProviding
     private let lock: any E2EEProcessLockProviding
+    private let knownPeers: any E2EEKnownPeersProviding
 
-    public init(local: E2EEDeviceAddress, store: MeeshySignalProtocolStore, vault: any E2EERecordVaultProviding, lock: any E2EEProcessLockProviding) {
+    public init(
+        local: E2EEDeviceAddress, store: MeeshySignalProtocolStore, vault: any E2EERecordVaultProviding,
+        lock: any E2EEProcessLockProviding, knownPeers: any E2EEKnownPeersProviding
+    ) {
         self.local = local
         self.store = store
         self.vault = vault
         self.lock = lock
+        self.knownPeers = knownPeers
     }
 
     private func underLock<T>(_ body: (any E2EERecordTransaction) throws -> T) throws -> T {
@@ -93,6 +104,17 @@ public final class E2EESessionCipher: E2EESessionCipherProviding {
         try underLock { transaction in
             try processPreKeyBundle(preKeyBundle, for: remote, ourAddress: ours, sessionStore: store, identityStore: store, context: transaction)
         }
+        rememberKnown(userId)
+    }
+
+    public func hasKnown(_ userId: String) throws -> Bool {
+        if knownPeers.knows(userId, for: local.userId) { return true }
+        return try vault.read { try E2EEVaultPeers.contains(userId, in: $0) }
+    }
+
+    public func rememberKnown(_ userId: String) {
+        guard !E2EEAccountId.same(userId, local.userId) else { return }
+        knownPeers.remember(userId, for: local.userId)
     }
 
     public func hasSession(with address: E2EEDeviceAddress) throws -> Bool {
@@ -161,7 +183,7 @@ public final class E2EESessionCipher: E2EESessionCipherProviding {
         let remote = try address.protocolAddress()
         let ours = try local.protocolAddress()
         let ownUserId = local.userId
-        return try underLock { transaction in
+        let persisted: T = try underLock { transaction in
             // libsignal reçoit la transaction d'OUVERTURE : `saveIdentity` y lit
             // qu'une clé neuve arrive par réception.
             let plaintext = try open(ciphertext, from: remote, ours: ours, transaction: E2EEReceivingTransaction(base: transaction))
@@ -173,6 +195,8 @@ public final class E2EESessionCipher: E2EESessionCipherProviding {
             }
             return try persist(plaintext, transaction)
         }
+        rememberKnown(address.userId)
+        return persisted
     }
 
     private func open(_ ciphertext: E2EECiphertext, from remote: ProtocolAddress, ours: ProtocolAddress, transaction: any E2EERecordTransaction) throws -> Data {

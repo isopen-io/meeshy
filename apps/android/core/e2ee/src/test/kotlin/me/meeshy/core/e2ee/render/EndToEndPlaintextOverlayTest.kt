@@ -6,6 +6,7 @@ import me.meeshy.core.e2ee.content.E2eeEnvelopeOrigin
 import me.meeshy.core.e2ee.store.E2eePlaintextEntry
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageSender
+import me.meeshy.sdk.model.ApiPostReplyTarget
 import me.meeshy.sdk.model.EndToEndSeal
 import org.junit.Test
 
@@ -106,6 +107,37 @@ class EndToEndPlaintextOverlayTest {
         assertThat(shown(served(replyToId = "m0"), mapOf("m1" to readable("Bonjour"))).isEndToEndSealed).isTrue()
         assertThat(shown(served(), mapOf("m1" to readable("Bonjour", replyTo = "m0"))).isEndToEndSealed).isTrue()
         assertThat(shown(served(replyToId = "m0"), mapOf("m1" to readable("Bonjour", replyTo = "m0"))).content).isEqualTo("Bonjour")
+    }
+
+    private fun answering(story: String?) = E2eePlaintextEntry.Readable(readable("Superbe").content.copy(storyReplyTo = story), "alice")
+
+    /** #26120 — la story citée vient du chiffré : un serveur qui n'en sait rien n'efface pas la citation. */
+    @Test
+    fun aSealedStoryReply_citesItsStory() {
+        val shown = shown(served(), mapOf("m1" to answering("s1")))
+
+        assertThat(shown.content).isEqualTo("Superbe")
+        assertThat(shown.storyReplyToId).isEqualTo("s1")
+    }
+
+    @Test
+    fun aSealedStoryReply_overridesTheStoryTheServerNames() {
+        val forged = served().copy(storyReplyToId = "s9", postReplyTo = ApiPostReplyTarget(id = "s9"))
+
+        val shown = shown(forged, mapOf("m1" to answering("s1")))
+
+        assertThat(shown.storyReplyToId).isEqualTo("s1")
+        assertThat(shown.postReplyTo).isNull()
+    }
+
+    @Test
+    fun aContentWithoutSealedStory_keepsTheServedCitation() {
+        val served = served().copy(storyReplyToId = "s1", postReplyTo = ApiPostReplyTarget(id = "s1"))
+
+        val shown = shown(served, mapOf("m1" to answering(null)))
+
+        assertThat(shown.storyReplyToId).isEqualTo("s1")
+        assertThat(shown.postReplyTo?.id).isEqualTo("s1")
     }
 
     @Test

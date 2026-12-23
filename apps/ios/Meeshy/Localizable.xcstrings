@@ -47699,6 +47699,53 @@
         }
       }
     },
+    "conversation.send.e2ee.recipientDevicesUnreachable": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يتعذّر الوصول إلى أجهزته المشفّرة: الرسالة لم تُرسل."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verschlüsselte Geräte nicht erreichbar: Nachricht nicht gesendet."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Their encrypted devices can’t be reached: message not sent."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede acceder a sus dispositivos cifrados: mensaje no enviado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ses appareils chiffrés sont injoignables : message non parti."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I suoi dispositivi crittografati sono irraggiungibili: messaggio non inviato."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os aparelhos criptografados dessa pessoa estão inacessíveis: mensagem não enviada."
+          }
+        }
+      }
+    },
     "conversation.send.e2ee.recipientWithoutEncryptedDevice": {
       "extractionState": "manual",
       "localizations": {

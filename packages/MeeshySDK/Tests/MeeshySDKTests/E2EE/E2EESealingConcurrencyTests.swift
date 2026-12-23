@@ -160,7 +160,7 @@ final class E2EESealingConcurrencyTests: XCTestCase {
             _ = try await sealer.seal(aliceIPhone.content("un"), to: bob)
             XCTFail("un bundle d'une autre génération que la liste n'ouvre rien")
         } catch {
-            XCTAssertEqual(error as? E2EESealError, .recipientHasNoDevice(userId: bob))
+            XCTAssertEqual(error as? E2EESealError, .recipientDevicesUnreachable(userId: bob, listed: true))
         }
         XCTAssertFalse(try aliceIPhone.cipher.hasSession(with: bobPhone.device.address))
     }

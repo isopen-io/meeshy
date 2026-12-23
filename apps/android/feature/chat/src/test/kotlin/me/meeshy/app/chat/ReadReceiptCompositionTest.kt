@@ -26,7 +26,19 @@ class ReadReceiptCompositionTest {
         arrived: ApiMessage? = null,
         overrides: Map<String, String> = emptyMap(),
         showingOriginal: Set<String> = emptySet(),
-    ) = ReadReceiptComposition.declaration(window, "me", unread, arrived, listOf("fr"), overrides, showingOriginal)
+        endToEnd: Boolean = false,
+    ) = ReadReceiptComposition.declaration(window, "me", unread, arrived, listOf("fr"), overrides, showingOriginal, endToEnd)
+
+    // #26121 — la passerelle ne lit pas ces messages : l'accusé ne lui dit pas dans quelle langue ils l'ont été.
+    @Test
+    fun `an end to end receipt names the messages and never a language`() {
+        val declaration = compose(listOf(other(1, "en", "fr"), other(2, "es")), endToEnd = true)!!
+
+        assertThat(declaration.language).isNull()
+        assertThat(declaration.messageLanguages).isNull()
+        assertThat(declaration.messageIds).containsExactly(id(1), id(2)).inOrder()
+        assertThat(declaration.caughtUpToMessageId).isEqualTo(id(2))
+    }
 
     @Test
     fun `the unread messages are read in the prism language when a translation exists`() {

@@ -48,6 +48,7 @@ class E2eeOwnAccountCaseTest {
             E2eeDeviceAddress("64f0c0ffee0000000000dddd", phantom.enrolled.device.deviceId),
             E2eeLocalIdentity(phantom.enrolled.identity.keyPair, phantom.enrolled.device.registrationId),
             TransactionalRecordVault(InMemoryRecordBackend()),
+            InMemoryKnownPeers(),
         )
         val phoneAddress = E2eeDeviceAddress(alice, phone.enrolled.device.deviceId)
         phantomCipher.startSession(phantom.session.bundles(alice, listOf(phoneAddress.deviceId)).devices.single(), alice)

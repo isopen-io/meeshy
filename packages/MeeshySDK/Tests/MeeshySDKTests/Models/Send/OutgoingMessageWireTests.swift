@@ -56,6 +56,18 @@ struct OutgoingMessageWireTests {
         #expect(try json(request) == #"{"clientMessageId":"cid_1","encryptedContent":"libsignal-v1","encryptionMetadata":{"protocol":"libsignal-v1","senderDeviceId":1},"encryptionMode":"e2ee","encryptionProtocol":"libsignal-v1","envelopes":[{"body":"Y2lwaGVy","deviceId":2,"registrationId":77,"type":3,"userId":"b"}],"isEncrypted":true,"replyToId":"m1","unapprovedOwnDevices":[3]}"#)
     }
 
+    /// #26120, #9223 — la story voyage scellée ; elle reste aussi en clair tant que des
+    /// lecteurs livrés (iOS antérieur, Android) ne connaissent que ce champ.
+    @Test func libsignalWireRequest_storyReply_keepsTheClearFieldDuringTheTransition() throws {
+        let request = makeMessage(relation: .storyReply(to: StoryID("s1"), reference: nil)).libsignalWireRequest(
+            context: makeContext(), wireEffectFlags: nil, senderDeviceId: 1,
+            envelopes: [E2EEOutgoingEnvelope(userId: "b", deviceId: 1, registrationId: 5, type: 2, body: "eA==")], unapprovedOwnDevices: []
+        )
+
+        #expect(request.storyReplyToId == "s1")
+        #expect(try json(request).contains(#""storyReplyToId":"s1""#))
+    }
+
     @Test func libsignalWireRequest_withoutUnapprovedDevices_omitsTheKey() throws {
         let request = makeMessage().libsignalWireRequest(
             context: makeContext(), wireEffectFlags: nil, senderDeviceId: 1,

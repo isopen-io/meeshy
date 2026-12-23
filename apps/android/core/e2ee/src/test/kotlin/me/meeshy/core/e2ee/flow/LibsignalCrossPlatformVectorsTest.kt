@@ -37,7 +37,7 @@ class LibsignalCrossPlatformVectorsTest {
 
     private class Device(val address: E2eeDeviceAddress, val identity: E2eeLocalIdentity) {
         val vault = TransactionalRecordVault(InMemoryRecordBackend())
-        val cipher = E2eeSessionCipher(address, identity, vault)
+        val cipher = E2eeSessionCipher(address, identity, vault, InMemoryKnownPeers())
 
         fun seed(block: MeeshySignalProtocolStore.() -> Unit) {
             vault.write { transaction -> MeeshySignalProtocolStore(identity, transaction).block() }

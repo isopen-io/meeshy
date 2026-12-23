@@ -154,6 +154,29 @@ final class OutboxDispatcherMarkAsReadEncodingTests: XCTestCase {
         XCTAssertFalse(json.contains("messageLanguages"))
     }
 
+    // MARK: - Conversation chiffrée de bout en bout (#26121)
+
+    private func queuedWithLanguages() -> MarkAsReadPayload {
+        MarkAsReadPayload(clientMutationId: "cm-1", conversationId: "conv-1", messageIds: [idA, idB],
+                          language: "en", messageLanguages: [idB: "fr"], caughtUpToMessageId: idB)
+    }
+
+    /// Une ligne mise en file par une version antérieure porte encore ses langues : elles ne partent pas.
+    func test_markAsReadBody_endToEnd_namesNoLanguage_butKeepsTheReadings() throws {
+        let json = try encodeToJSON(OutboxDispatcher.markAsReadBody(of: queuedWithLanguages(), reported: [idA, idB], endToEnd: true))
+
+        XCTAssertFalse(json.contains("anguage"))
+        XCTAssertTrue(json.contains(idA))
+        XCTAssertTrue(json.contains("caughtUpToMessageId"))
+    }
+
+    func test_markAsReadBody_serverReadable_keepsItsLanguages() {
+        let body = OutboxDispatcher.markAsReadBody(of: queuedWithLanguages(), reported: [idA, idB], endToEnd: false)
+
+        XCTAssertEqual(body.language, "en")
+        XCTAssertEqual(body.messageLanguages, [idB: "fr"])
+    }
+
     // MARK: - Choix du corps
 
     func test_reportedIds_areCappedAtTheServerLimit() throws {
