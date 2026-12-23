@@ -24,6 +24,7 @@ final class DiskPressureSweeper {
         await coordinator.audio.evictUnderDiskPressure(availableBytes: nil)
         await coordinator.images.evictUnderDiskPressure(availableBytes: nil)
         await coordinator.thumbnails.evictUnderDiskPressure(availableBytes: nil)
+        await coordinator.documents.evictUnderDiskPressure(availableBytes: nil)
     }
 
     private let minimumInterval: TimeInterval

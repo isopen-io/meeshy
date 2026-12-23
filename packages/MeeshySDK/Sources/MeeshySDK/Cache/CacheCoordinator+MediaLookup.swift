@@ -120,7 +120,12 @@ extension CacheCoordinator {
     /// le média, sa vignette, leurs images décodées et le transfert encore en vol.
     public func forgetMedia(at address: String) async {
         let key = MeeshyConfig.resolveMediaURL(address)?.absoluteString ?? address
-        for store in [images, video, audio, thumbnails] { await store.purge(urls: [key, "thumb:\(key)"]) }
+        for store in [images, video, audio, thumbnails, documents] { await store.purge(urls: [key, "thumb:\(key)"]) }
+    }
+
+    /// Le fichier local d'un document, reçu ou envoyé, sous son adresse résolue (#25945).
+    nonisolated public static func documentLocalFileURL(for urlString: String) -> URL? {
+        shared.documents.cachedFileURL(for: urlString)
     }
 
     /// Synchronous local file URL for a `thumbnails`-store key — e.g. a story
