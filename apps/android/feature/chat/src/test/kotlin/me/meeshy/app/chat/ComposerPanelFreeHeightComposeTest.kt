@@ -19,8 +19,12 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -30,6 +34,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.composer.ComposerAffordances
 import me.meeshy.sdk.composer.SlowModeState
@@ -122,7 +127,7 @@ class ComposerPanelFreeHeightComposeTest {
     fun `le panneau reste exactement où le doigt s'arrête, à toute hauteur`() {
         compose.setContent { Screen { Composer(ComposerPanelHostLink()) } }
         openPollTab()
-        listOf(0.61f, 0.37f, 0.88f, 0.52f).forEach { ratio ->
+        listOf(0.61f, 0.37f, 0.74f, 0.52f).forEach { ratio ->
             carryTo(ratio)
             val carried = handleTop()
             assertThat(panelHeight() / screen().bottom).isWithin(0.01f).of(ratio)
@@ -191,22 +196,36 @@ class ComposerPanelFreeHeightComposeTest {
         compose.setContent { Screen { Composer(ComposerPanelHostLink()) } }
         openPollTab()
         fun row() = compose.onNode(hasContentDescription(string(UiR.string.poll_tile)) and isTab)
-        fun rowRoom(): Float = (screen().bottom - row().getUnclippedBoundsInRoot().top).value
+        // Retirée tout à fait, la rangée n'est plus posée : elle ne tient aucune place.
+        fun rowRoom(): Float = (screen().bottom - row().getUnclippedBoundsInRoot().top).value.takeUnless(Float::isNaN) ?: 0f
         val whole = rowRoom()
+        fun frames(): List<Float> = buildList {
+            compose.mainClock.autoAdvance = false
+            repeat(90) {
+                compose.mainClock.advanceTimeByFrame()
+                add(rowRoom())
+            }
+            compose.mainClock.autoAdvance = true
+        }
         press()
         move((-40).dp)
-        move(-(screen().bottom - panelHeight()))
+        compose.mainClock.autoAdvance = false
+        handle().performTouchInput { moveBy(Offset(0f, -(screen().bottom * 0.8f - panelHeight()).toPx()), delayMillis = 16) }
+        val up = frames()
+        lift()
+        press()
         move(20.dp)
-        val between = rowRoom()
-        move(20.dp)
-        val further = rowRoom()
-        move(200.dp)
-        val back = rowRoom()
+        compose.mainClock.autoAdvance = false
+        handle().performTouchInput { moveBy(Offset(0f, 100.dp.toPx()), delayMillis = 16) }
+        val down = frames()
         lift()
 
-        assertThat(between).isLessThan(further)
-        assertThat(further).isLessThan(whole)
-        assertThat(back).isWithin(0.5f).of(whole)
+        assertThat(up.last()).isLessThan(whole / 2)
+        assertThat(down.first()).isLessThan(whole * 0.9f)
+        listOf(up, down.reversed()).forEach { rooms ->
+            assertThat(rooms.first()).isWithin(1f).of(whole)
+            assertWithMessage("les images de l'animation : $rooms").that(rooms.count { it > 1f && it < whole - 1f }).isAtLeast(3)
+        }
     }
 
     @Test
@@ -271,5 +290,91 @@ class ComposerPanelFreeHeightComposeTest {
         window = 891.dp
         compose.waitForIdle()
         assertThat(handleTop().value).isWithin(0.5f).of(chosen.value)
+    }
+
+    @Test
+    fun `lancée, la montée va jusqu'au bout sous un doigt posé, qui n'agit plus avant le prochain toucher`() {
+        val link = ComposerPanelHostLink()
+        compose.setContent { Screen { Composer(link) } }
+        openPollTab()
+        carryTo(0.86f)
+        assertThat(link.whole).isTrue()
+        move(300.dp)
+        assertThat(handleTop().value).isWithin(0.5f).of(0f)
+        lift()
+        assertThat(handleTop().value).isWithin(0.5f).of(0f)
+    }
+
+    @Test
+    fun `depuis toute la fenêtre, un dixième vers le bas rend la hauteur d'avant, moins revient en haut`() {
+        val link = ComposerPanelHostLink()
+        compose.setContent { Screen { Composer(link) } }
+        openPollTab()
+        carryTo(0.6f)
+        lift()
+        val before = handleTop()
+        carryTo(0.9f)
+        lift()
+        assertThat(link.whole).isTrue()
+
+        press()
+        move(20.dp)
+        move(40.dp)
+        lift()
+        assertThat(handleTop().value).isWithin(0.5f).of(0f)
+
+        press()
+        move(20.dp)
+        move(90.dp)
+        assertThat(handleTop().value).isWithin(0.5f).of(before.value)
+        lift()
+        assertThat(handleTop().value).isWithin(0.5f).of(before.value)
+        compose.onNodeWithText("Bonjour").assertIsDisplayed()
+    }
+
+    @Test
+    fun `une page déjà tout en haut, tirée vers le bas, fait descendre le panneau du même pas`() {
+        compose.setContent { Screen { Composer(ComposerPanelHostLink()) } }
+        openPollTab()
+        carryTo(0.6f)
+        lift()
+        val page = compose.onNodeWithText(string(UiR.string.composer_drawer_door_poll))
+        val start = handleTop()
+        page.performTouchInput { down(center); moveBy(Offset(0f, 30.dp.toPx()), delayMillis = 16) }
+        repeat(8) {
+            page.performTouchInput { moveBy(Offset(0f, 10.dp.toPx()), delayMillis = 16) }
+            compose.waitForIdle()
+        }
+        val low = handleTop()
+        assertThat((low - start).value).isAtLeast(60f)
+        page.performTouchInput { moveBy(Offset(0f, 10.dp.toPx()), delayMillis = 16) }
+        compose.waitForIdle()
+        assertThat((handleTop() - low).value).isWithin(1f).of(10f)
+        page.performTouchInput { up() }
+        compose.waitForIdle()
+        assertThat((handleTop() - low).value).isWithin(1f).of(10f)
+    }
+
+    @Test
+    fun `la puce de la Galerie prend la place de son nom, se tire comme la poignée et reste un bouton`() {
+        compose.setContent { Screen { Composer(ComposerPanelHostLink()) } }
+        compose.onNodeWithContentDescription(string(R.string.chat_attach_open), substring = true).performClick()
+        compose.waitForIdle()
+        val chip = compose.onNode(
+            hasContentDescription(string(UiR.string.composer_attach_camera_tile)) and
+                hasAnyAncestor(hasContentDescription(string(UiR.string.composer_add_panel_label))),
+        )
+        chip.assertIsDisplayed().assertHasClickAction()
+        val start = handleTop()
+        chip.performTouchInput {
+            down(center)
+            repeat(10) { moveBy(Offset(0f, -10.dp.toPx()), delayMillis = 16) }
+            advanceEventTime(300)
+            up()
+        }
+        compose.waitForIdle()
+
+        assertThat((start - handleTop()).value).isGreaterThan(70f)
+        chip.assertIsDisplayed()
     }
 }

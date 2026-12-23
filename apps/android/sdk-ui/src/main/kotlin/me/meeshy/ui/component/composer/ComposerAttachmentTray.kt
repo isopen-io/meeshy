@@ -63,8 +63,9 @@ import me.meeshy.ui.theme.hexColor
  * (G5) ; Récents et Emoji ne viennent que DEMANDÉS ([ComposerDrawerTabs.withheld]). Pure colle : les onglets viennent de
  * [ComposerDrawerTabs], l'offre de [ComposerAttachmentOffer], la loi de K56.
  *
- * [cover] : ce que l'onglet ouvert a pris à ce qui l'entoure (#26155), de 0 à 1 (toute la fenêtre) — la rangée d'onglets et
- * la puce de la Galerie cèdent d'autant ; aucune page n'est refaite. [handle] reçoit l'onglet ouvert et son nom, celui que la poignée agrandit.
+ * [cover] : ce que l'onglet ouvert a pris à ce qui l'entoure (#26155), de 0 à 1 (toute la fenêtre) — la rangée d'onglets
+ * cède d'autant ; aucune page n'est refaite. [handle] reçoit l'onglet ouvert, son nom, celui que la poignée agrandit, et ses
+ * filtres, qu'elle pose à la place du nom (#26178).
  *
  * Le tiroir du studio (#23034) garde la grille des tuiles ([ComposerAttachmentTileGrid]) jusqu'au lot qui le porte sur K56.
  */
@@ -79,7 +80,7 @@ public fun ComposerAttachmentTray(
     emoji: (@Composable () -> Unit)? = null,
     kernel: (@Composable () -> Unit)? = null,
     cover: () -> Float = { 0f },
-    handle: (@Composable (tab: ComposerDrawerTab, tabTitle: String) -> Unit)? = null,
+    handle: (@Composable (tab: ComposerDrawerTab, tabTitle: String, filters: (@Composable () -> Unit)?) -> Unit)? = null,
 ) {
     if (tabs.isEmpty()) return
     var remembered by rememberSaveable { mutableStateOf<ComposerDrawerTab?>(null) }
@@ -114,11 +115,10 @@ public fun ComposerAttachmentTray(
         modifier = modifier,
         initialTab = shown,
         tabsShare = { 1f - cover() },
-        filtersShare = { if (shown == ComposerDrawerTab.Gallery) 1f - cover() else 1f },
         tint = tint,
         filters = filters,
         onSelectionChange = { remembered = it },
-        header = handle?.let { grip -> { shown?.let { grip(it, shownTitle) } } },
+        header = handle?.let { grip -> { served -> shown?.let { grip(it, shownTitle, served) } } },
     ) { tab ->
         when (tab) {
             ComposerDrawerTab.Recents -> recentMedia?.invoke()
