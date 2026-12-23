@@ -49,7 +49,7 @@ describe('« Ne pas déranger » se règle sur le web comme sur le téléphone',
     const every = await mounted({ dndEnabled: true, dndDays: [] });
     expect(every.host.textContent).toContain('Tous les jours');
     const some = await mounted({ dndEnabled: true, dndDays: ['fri'] });
-    const monday = some.host.querySelector('[data-dnd-day="mon"]');
+    const monday = some.host.querySelector<HTMLElement>('[data-dnd-day="mon"]');
     expect(monday?.getAttribute('aria-label')).toBe('lundi');
     await click(monday);
     expect(some.edits).toEqual([{ dndDays: ['mon', 'fri'], dndUtcOffsetMinutes: 120 }]);
