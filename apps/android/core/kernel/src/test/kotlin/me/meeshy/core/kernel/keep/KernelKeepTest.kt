@@ -212,4 +212,13 @@ class KernelKeepTest {
 
         assertThat(items.all { it.isReleased }).isTrue()
     }
+
+    @Test
+    fun `a shared text is filed under its first line, a link without its protocol, never with a refused character`() {
+        assertThat(KernelSharedText.name("\n  Liste de courses\nlait")).isEqualTo("Liste de courses.txt")
+        assertThat(KernelSharedText.name("https://www.meeshy.me/blog/un?x=1")).isEqualTo("meeshy.me blog un x=1.txt")
+        assertThat(KernelSharedText.name("a".repeat(80))).isEqualTo("a".repeat(48) + ".txt")
+        assertThat(KernelSharedText.name("///")).isNull()
+        assertThat(KernelSharedText.name(" \n ")).isNull()
+    }
 }

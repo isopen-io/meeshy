@@ -141,6 +141,17 @@ describeWithRedisServer('createCallDeviceHolders — la tenue vit dans Redis (#2
     expect(await store.getNativeClient()!.exists(`call:device-holder:${callId}:callee-1`)).toBe(0);
   });
 
+  it("la fin servie par un autre nœud efface aussi la clé", async () => {
+    const callId = freshCall();
+    const store = await openStore();
+    await createCallDeviceHolders({ store }).refusesAnswer({ ...claim(callId, 'socket-A', both), alreadyAnswered: false });
+
+    createCallDeviceHolders({ store: await openStore(), participantsOf: async () => ['callee-1'] }).forgetCall(callId);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+
+    expect(await store.getNativeClient()!.exists(`call:device-holder:${callId}:callee-1`)).toBe(0);
+  });
+
   it('un listage en échec à la désignation ne fait jamais refuser la socket neuve du gagnant', async () => {
     const callId = freshCall();
     const holders = createCallDeviceHolders({ store: await openStore() });

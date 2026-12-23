@@ -1,5 +1,8 @@
 package me.meeshy.app.share
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import android.content.Context
 import android.content.Intent
 import androidx.lifecycle.ViewModel
@@ -86,6 +89,9 @@ class ShareIntakeViewModel @Inject constructor(
 
     @Volatile
     private var sendAttempted = false
+
+    /** La garde du Kernel tient le partage (#26192). Le processus mort l'oublie avec elle : la feuille se remontre. */
+    var keptInKernel by mutableStateOf(false)
 
     /** Idempotent : une rotation ou un nouvel appel de `onCreate` ne relance pas la copie. */
     fun prepare(intent: Intent?) {

@@ -179,17 +179,31 @@ class KernelKeepCoordinator @Inject constructor(
      * un second appui pendant ce temps est sans effet (comme iOS, `guard !isProcessing`), et l'indicateur le montre.
      */
     override fun keep(requests: List<KernelKeepRequest>) {
-        if (requests.isEmpty() || !isAvailable.value) return
-        if (!preparing.compareAndSet(expect = false, update = true)) return
+        prepare(requests, fetcher::fetch)
+    }
+
+    /**
+     * Ce qu'une autre app partage vers Meeshy (#26192) : ses fichiers déjà copiés, puis son texte ou son lien en document.
+     * `true` si la garde part ; [isPreparing] retombe quand tout est lu — l'hôte peut alors effacer les copies.
+     */
+    fun keepShared(files: List<KernelSharedFile>, text: String?): Boolean {
+        val shared = files.map { KernelSharedPiece.of(it) } + listOfNotNull(KernelSharedPiece.of(text))
+        return prepare(shared.map { it.request }) { request -> shared.first { it.request === request }.read() }
+    }
+
+    private fun prepare(requests: List<KernelKeepRequest>, fetch: suspend (KernelKeepRequest) -> KernelKeepFetch): Boolean {
+        if (requests.isEmpty() || !isAvailable.value) return false
+        if (!preparing.compareAndSet(expect = false, update = true)) return false
         val owner = account.current()
         appScope.launch {
-            val prepared = KernelKeepPreparation.prepare(requests, fetcher::fetch, ::incoming)
+            val prepared = KernelKeepPreparation.prepare(requests, fetch, ::incoming)
             when {
                 account.current() != owner -> (prepared as? KernelKeepPreparation.Outcome.Ready)?.let { KernelKeepRun.discard(it.items) }
                 prepared is KernelKeepPreparation.Outcome.Ready -> present(KernelKeepBatch(prepared.items))
-                prepared is KernelKeepPreparation.Outcome.Refused -> announcer.refused(prepared.reason) { keep(requests) }
+                prepared is KernelKeepPreparation.Outcome.Refused -> announcer.refused(prepared.reason) { prepare(requests, fetch) }
             }
         }.invokeOnCompletion { preparing.value = false }
+        return true
     }
 
     /**

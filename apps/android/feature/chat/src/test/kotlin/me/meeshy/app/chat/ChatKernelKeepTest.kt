@@ -5,6 +5,7 @@ import me.meeshy.app.chat.piece.PieceOverlayModel
 import me.meeshy.core.kernel.keep.KernelKeepSource
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
+import me.meeshy.sdk.model.ContentExitLaw
 import me.meeshy.sdk.model.MessageExitOffer
 import me.meeshy.sdk.model.PinAction
 import me.meeshy.sdk.model.piece.MessagePieceTarget
@@ -209,5 +210,39 @@ class ChatKernelKeepTest {
         assertThat(request.url).isEqualTo("https://cdn/full/b")
         assertThat(request.name).isEqualTo("b.jpg")
         assertThat(request.mimeType).isEqualTo("video/mp4")
+    }
+
+    /** #26192 — la feuille « Envoyer » garde ce qu'elle envoie. */
+    private fun sent(bubble: BubbleContent, piece: String? = null, others: List<String> = emptyList(), endToEnd: Boolean = false) =
+        ForwardUiState(sourceMessageId = bubble.messageId, pieceAttachmentId = piece, additionalSourceMessageIds = others)
+            .kernelKeepRequest(listOf(bubble), conversationIsEndToEnd = endToEnd, nowMillis = 0)
+
+    @Test
+    fun `the send sheet keeps the only piece of the message, photo, document or sound`() {
+        assertThat(sent(bubble(images = listOf(photo)))?.url).isEqualTo(photo.url)
+        assertThat(sent(bubble(files = listOf(contract)))?.url).isEqualTo(contract.url)
+        assertThat(sent(bubble(audios = listOf(voice)))?.url).isEqualTo(voice.originalUrl)
+    }
+
+    @Test
+    fun `the send sheet keeps the chosen piece alone, never its neighbour`() {
+        val album = bubble(images = listOf(photo), files = listOf(contract))
+
+        assertThat(sent(album, piece = "a2")?.name).isEqualTo("contrat.pdf")
+        assertThat(sent(album, piece = "a1")?.url).isEqualTo(photo.url)
+        assertThat(sent(album, piece = "elsewhere")).isNull()
+        assertThat(sent(album)).isNull()
+    }
+
+    @Test
+    fun `the send sheet offers nothing for a protected piece, a ciphered conversation, a selection or a message gone`() {
+        assertThat(sent(bubble(images = listOf(photo.copy(isBlurred = true))), piece = "a1")).isNull()
+        assertThat(sent(bubble(images = listOf(photo), isViewOnce = true))).isNull()
+        assertThat(sent(bubble(images = listOf(photo), isViewOnce = true), piece = "a1")).isNull()
+        assertThat(sent(bubble(images = listOf(photo), exitOffer = MessageExitOffer.Unrestricted.copy(holdsBlur = true)))).isNull()
+        assertThat(sent(bubble(images = listOf(photo), exitOffer = MessageExitOffer.Unrestricted.copy(law = ContentExitLaw.timedFlame(30))))).isNull()
+        assertThat(sent(bubble(images = listOf(photo)), endToEnd = true)).isNull()
+        assertThat(sent(bubble(images = listOf(photo)), others = listOf("665f1c2ab3e4d5f6a7b8c9d1"))).isNull()
+        assertThat(ForwardUiState(sourceMessageId = "gone").kernelKeepRequest(emptyList(), conversationIsEndToEnd = false, nowMillis = 0)).isNull()
     }
 }

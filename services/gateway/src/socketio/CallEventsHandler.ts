@@ -39,7 +39,7 @@ import { resolveCallEndedRooms } from '../utils/callEndedFanout';
 import { handleMediaToggle as handleMediaToggleBody, mapMediaToggleError, registerMediaToggleListeners } from './call-media-toggle';
 import { announceRecordingArrival, registerCallRecordingEvents } from './call-recording-events';
 import { evictStaleSameUserSockets } from './call-room-eviction';
-import { createCallDeviceHolders, mirrorAnsweredElsewhere } from './call-device-holders';
+import { createCallDeviceHolders, mirrorAnsweredElsewhere, participantUserIds } from './call-device-holders';
 import { CallSignalReplay } from './call-signal-replay';
 import { DISCONNECT_GRACE_MS, GRACE_EXTENSION_MS, MAX_GRACE_EXTENSIONS, alreadyActiveCallDetails, isCallRevenant } from './call-rejoin';
 import { forceLeaveSparesLiveCall } from './call-force-leave-scope';
@@ -171,7 +171,7 @@ export class CallEventsHandler {
   private readonly refreshLateCallSummary = createLateCallSummaryRefresher({ prisma: () => this.prisma, broadcastEdited: () => this.messageMeasuresBroadcaster, sealed: (message) => this.sealedByObsolescence(message) });
   private rateLimiter = getSocketRateLimiter();
 
-  private readonly callHolders = createCallDeviceHolders();
+  private readonly callHolders = createCallDeviceHolders({ participantsOf: (callId) => participantUserIds(this.prisma, callId) });
 
   /**
    * Consecutive degraded quality-report streaks per `${callId}:${participantId}`.
@@ -448,6 +448,7 @@ export class CallEventsHandler {
     endedEvent: Omit<CallEndedEvent, 'endedBy'> & { endedBy?: string }
   ): Promise<void> {
     this.clearQualityDegradedStreaks(callId);
+    this.callHolders.forgetCall(callId);
     const rooms = await resolveCallEndedRooms(this.prisma, callId, conversationId);
     io.to(rooms).emit(CALL_EVENTS.ENDED, endedEvent);
     await this.sendCallCancellationPushes(callId, conversationId, endedEvent);
@@ -1158,7 +1159,6 @@ export class CallEventsHandler {
       }
     }
     this.signalReplay.clearCall(callId);
-    this.callHolders.forgetCall(callId);
   }
 
   /**
@@ -2963,7 +2963,7 @@ export class CallEventsHandler {
 
         // #25742 — une seule réponse par compte se relaie, et l'appareil perdant ne signale plus rien au pair (acquitté, pour qu'il ne rejoue pas).
         const alreadyAnswered = data.signal.type === 'answer' && hasUserAlreadyAnswered(callSession, userId);
-        const deviceClaim = { io, callId: data.callId, userId, initiatorId: callSession.initiatorId, socketId: socket.id };
+        const deviceClaim = { io, callId: data.callId, userId, initiatorId: callSession.initiatorId, socketId: socket.id, candidate: data.signal.type === 'ice-candidate' };
         if (data.signal.type === 'answer'
           ? await this.callHolders.refusesAnswer({ ...deviceClaim, alreadyAnswered })
           : await this.callHolders.refusesSignal(deviceClaim)) {

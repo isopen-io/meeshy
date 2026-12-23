@@ -1,6 +1,7 @@
 package me.meeshy.app.kernel
 
 import com.google.common.truth.Truth.assertThat
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -14,6 +15,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import me.meeshy.core.kernel.keep.KernelKeepRefusal
 import me.meeshy.core.kernel.keep.KernelKeeping
+import me.meeshy.core.kernel.service.KernelCategory
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.SocketPolicy
@@ -71,6 +73,40 @@ class KernelKeepPreparingTest {
         fetcher.gate.complete(Unit)
         preparingEnds(parts)
         assertThat(parts.announcer.refusals).containsExactly(KernelKeepRefusal.TOO_LARGE)
+        assertThat(parts.navigator.navigation.value).isNull()
+    }
+
+    @Test
+    fun `what another app shares opens the sheet on its files then its text, and outlives the copies`() = runBlocking {
+        val photo = File.createTempFile("shared", ".jpg").apply { writeBytes(bytes(8)) }
+        val parts = KeepParts(HostGateway(), appScope)
+        assertThat(available(parts)).isTrue()
+
+        val started = parts.coordinator.keepShared(
+            listOf(KernelSharedFile(photo, "plage.jpg", "image/jpeg")),
+            text = "https://www.meeshy.me/blog\nà lire",
+        )
+        assertThat(started).isTrue()
+        preparingEnds(parts)
+        photo.delete()
+
+        val items = checkNotNull(parts.coordinator.take()).items
+        assertThat(items.map { it.name }).containsExactly("plage.jpg", "meeshy.me blog.txt").inOrder()
+        assertThat(items.map { it.category }).containsExactly(KernelCategory.IMAGE, KernelCategory.DOCUMENT).inOrder()
+        assertThat(items.last().source.read(0, items.last().source.size.toInt()).decodeToString()).isEqualTo("https://www.meeshy.me/blog\nà lire")
+        assertThat(parts.navigator.navigation.value).isEqualTo(KernelKeepNavigation.SHEET)
+    }
+
+    @Test
+    fun `a shared copy that is gone says so and opens nothing, and an empty share does not start`() = runBlocking {
+        val parts = KeepParts(HostGateway(), appScope)
+        assertThat(available(parts)).isTrue()
+
+        assertThat(parts.coordinator.keepShared(emptyList(), "  ")).isFalse()
+        assertThat(parts.coordinator.keepShared(listOf(KernelSharedFile(File("/nowhere/a.pdf"), "a.pdf", "application/pdf")), null)).isTrue()
+        preparingEnds(parts)
+
+        assertThat(parts.announcer.refusals).containsExactly(KernelKeepRefusal.UNREADABLE)
         assertThat(parts.navigator.navigation.value).isNull()
     }
 

@@ -42,6 +42,12 @@ nonisolated struct ShareRelayHandoff: Codable, Equatable, Sendable {
         }
     }
 
+    /// Où l'app mène le partage relayé quand ce n'est pas à l'écran de partage.
+    nonisolated enum Destination: String, Codable, Sendable {
+        /// « Ajouter au Kernel » (#26192) : l'extension n'a pas de coffre, l'app l'ouvre.
+        case kernel
+    }
+
     let version: Int
     let shareId: String
     let createdAt: Date
@@ -53,8 +59,11 @@ nonisolated struct ShareRelayHandoff: Codable, Equatable, Sendable {
     /// (fragment 3) — la fiche attend alors le premier compte qui se connecte.
     /// Absent des fiches écrites avant ce champ : elles se relisent sans lui.
     let ownerUserId: String?
+    /// Absent : l'écran de partage.
+    let destination: Destination?
 
-    init(shareId: String, createdAt: Date, text: String?, media: [Media], conversationIds: [String], ownerUserId: String? = nil) {
+    init(shareId: String, createdAt: Date, text: String?, media: [Media], conversationIds: [String], ownerUserId: String? = nil,
+         destination: Destination? = nil) {
         self.version = Self.currentVersion
         self.shareId = shareId
         self.createdAt = createdAt
@@ -62,6 +71,7 @@ nonisolated struct ShareRelayHandoff: Codable, Equatable, Sendable {
         self.media = media
         self.conversationIds = conversationIds
         self.ownerUserId = ownerUserId
+        self.destination = destination
     }
 
     // MARK: - Ce que l'écran de l'app rouvre

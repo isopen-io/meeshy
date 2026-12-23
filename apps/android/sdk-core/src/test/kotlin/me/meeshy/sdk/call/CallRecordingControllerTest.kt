@@ -4,6 +4,7 @@ import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -37,10 +38,12 @@ class CallRecordingControllerTest {
         override val events get() = flow
         var requestResult: Result<String> = Result.success("r1")
         val requests = mutableListOf<Pair<String, CallRecordingKind>>()
+        var ackGate: CompletableDeferred<Unit>? = null
         val answers = mutableListOf<Triple<String, String, Boolean>>()
         val stops = mutableListOf<Pair<String, String>>()
         override suspend fun request(callId: String, kind: CallRecordingKind): Result<String> {
             requests += callId to kind
+            ackGate?.await()
             return requestResult
         }
         override suspend fun answer(callId: String, recordingId: String, accepted: Boolean): Result<Unit> {
@@ -80,18 +83,25 @@ class CallRecordingControllerTest {
         val uploader: FakeUploader = FakeUploader(),
         val linker: CallRecordingApi = mockk(),
         endToEnd: Boolean = false,
+        val encryptionGate: CompletableDeferred<Unit>? = null,
     ) {
         val controller = CallRecordingController(
             signals, capturer, uploader, linker, { "me" },
             object : CallRecordingEncryptionGate {
-                override suspend fun isEndToEnd(conversationId: String?): Boolean = endToEnd
+                override suspend fun isEndToEnd(conversationId: String?): Boolean {
+                    encryptionGate?.await()
+                    return endToEnd
+                }
             },
             scope.backgroundScope, {}, { File(System.getProperty("java.io.tmpdir")!!) },
         ).also { it.host = host }
     }
 
-    private fun TestScope.rig(endToEnd: Boolean = false, build: Rig.() -> Unit = {}) =
-        Rig(scope = this, endToEnd = endToEnd).also { build(it) }
+    private fun TestScope.rig(
+        endToEnd: Boolean = false,
+        encryptionGate: CompletableDeferred<Unit>? = null,
+        build: Rig.() -> Unit = {},
+    ) = Rig(scope = this, endToEnd = endToEnd, encryptionGate = encryptionGate).also { build(it) }
 
     private val link = CallRecordingLink("r1", "m1", "att1")
 
@@ -241,6 +251,72 @@ class CallRecordingControllerTest {
 
         assertThat(rig.controller.state.value.phase).isEqualTo(CallRecordingPhase.Idle)
         assertThat(rig.capturer.stopCount).isEqualTo(1)
+    }
+
+    private fun Rig.cancelBeforeTheAck(): CompletableDeferred<Unit> {
+        val ack = CompletableDeferred<Unit>()
+        signals.ackGate = ack
+        controller.request(CallRecordingKind.AUDIO)
+        controller.stop()
+        return ack
+    }
+
+    @Test
+    fun `cancelling before the ack withdraws the request when the ack arrives`() = runTest(UnconfinedTestDispatcher()) {
+        val rig = rig()
+        val ack = rig.cancelBeforeTheAck()
+        assertThat(rig.signals.stops).isEmpty()
+
+        ack.complete(Unit)
+
+        assertThat(rig.signals.stops).containsExactly("c1" to "r1")
+        assertThat(rig.controller.state.value.phase).isEqualTo(CallRecordingPhase.Idle)
+    }
+
+    @Test
+    fun `the broadcast of a cancelled request leaves the call idle and withdraws it once`() = runTest(UnconfinedTestDispatcher()) {
+        val rig = rig()
+        val ack = rig.cancelBeforeTheAck()
+
+        rig.signals.flow.emit(requested(requester = "me"))
+        ack.complete(Unit)
+
+        assertThat(rig.controller.state.value.phase).isEqualTo(CallRecordingPhase.Idle)
+        assertThat(rig.signals.stops).containsExactly("c1" to "r1")
+    }
+
+    @Test
+    fun `a started for a cancelled request starts no capture and sends the stop`() = runTest(UnconfinedTestDispatcher()) {
+        val rig = rig()
+        rig.cancelBeforeTheAck()
+
+        rig.signals.flow.emit(started("me"))
+
+        assertThat(rig.capturer.started).isEmpty()
+        assertThat(rig.controller.state.value.phase).isEqualTo(CallRecordingPhase.Idle)
+        assertThat(rig.signals.stops).containsExactly("c1" to "r1")
+    }
+
+    @Test
+    fun `a negative ack after the cancellation sends nothing`() = runTest(UnconfinedTestDispatcher()) {
+        val rig = rig { signals.requestResult = Result.failure(CallRecordingRefusal("NO_PEER_TO_CONSENT")) }
+        rig.cancelBeforeTheAck().complete(Unit)
+
+        assertThat(rig.signals.stops).isEmpty()
+        assertThat(rig.controller.state.value.notice).isNull()
+    }
+
+    @Test
+    fun `cancelling while the conversation is still being read sends no request at all`() = runTest(UnconfinedTestDispatcher()) {
+        val encryption = CompletableDeferred<Unit>()
+        val rig = rig(encryptionGate = encryption)
+        rig.controller.request(CallRecordingKind.AUDIO)
+        rig.controller.stop()
+
+        encryption.complete(Unit)
+
+        assertThat(rig.signals.requests).isEmpty()
+        assertThat(rig.signals.stops).isEmpty()
     }
 
     @Test

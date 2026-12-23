@@ -9,7 +9,7 @@ import XCTest
 @MainActor
 final class ShareDirectoryPublisherTests: XCTestCase {
 
-    private func makeSUT(owner: String?, people: [ShareRecipient] = []) throws -> (WidgetDataManager, UserDefaults) {
+    private func makeSUT(owner: String?, people: [ShareRecipient] = [], offersKernel: Bool = false) throws -> (WidgetDataManager, UserDefaults) {
         let suite = "group.test.meeshy.sharedirectory.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defaults.removePersistentDomain(forName: suite)
@@ -17,7 +17,8 @@ final class ShareDirectoryPublisherTests: XCTestCase {
             suiteName: suite,
             stagingDirectories: [],
             shareDirectoryOwner: { owner },
-            shareDirectoryPeople: { _ in people }
+            shareDirectoryPeople: { _ in people },
+            shareOffersKernel: { offersKernel }
         )
         return (sut, defaults)
     }
@@ -45,6 +46,21 @@ final class ShareDirectoryPublisherTests: XCTestCase {
         XCTAssertEqual(snapshot.conversations.first?.isEncrypted, true)
         XCTAssertEqual(snapshot.conversations.first?.detail, .group(members: 5))
         XCTAssertEqual(snapshot.people.map(\.id), ["user:lea"])
+    }
+
+    func test_theSnapshot_tellsTheExtensionWhetherTheKernelIsOffered() async throws {
+        for offered in [true, false] {
+            let (sut, defaults) = try makeSUT(owner: "me", offersKernel: offered)
+            await sut.publishShareDirectory([conversation("g1", type: .group)])
+            let snapshot = ShareDirectorySnapshot.decoded(from: defaults.data(forKey: ShareDirectorySnapshot.defaultsKey))
+            XCTAssertEqual(snapshot?.offersKernel, offered)
+        }
+    }
+
+    /// L'extension redit le verbe et l'icône de l'app : les deux ne divergent pas.
+    func test_theShareScreen_namesTheKernelAsTheMenuDoes() {
+        XCTAssertEqual(ShareSheetCopy.keepInKernel, MessageActionVerb.keepInKernel.label)
+        XCTAssertEqual(ShareSheetCopy.keepInKernelSymbol, MessageActionVerb.keepInKernel.symbol)
     }
 
     func test_publishShareDirectory_withoutAccount_writesNothing() async throws {

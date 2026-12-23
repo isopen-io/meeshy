@@ -35,6 +35,19 @@ final class ExtensionShareDirectoryTests: XCTestCase {
         return ExtensionShareDirectory(session: session, readDefaults: { shared }, fetch: fetch)
     }
 
+    /// « Ajouter au Kernel » de la feuille du système (#26192) : seul le cliché du compte connecté l'offre.
+    func test_theKernelIsOffered_onlyByTheSnapshotOfTheSignedInAccount() {
+        let defaults = defaults()
+        XCTAssertFalse(sut(defaults, session: session).offersKernel, "sans cliché, rien n'est offert")
+        store(.make(ownerUserId: "other", savedAt: Date(), conversations: [], people: [], offersKernel: true), in: defaults)
+        XCTAssertFalse(sut(defaults, session: session).offersKernel)
+        store(.make(ownerUserId: "me", savedAt: Date(), conversations: [], people: []), in: defaults)
+        XCTAssertFalse(sut(defaults, session: session).offersKernel)
+        store(.make(ownerUserId: "me", savedAt: Date(), conversations: [], people: [], offersKernel: true), in: defaults)
+        XCTAssertTrue(sut(defaults, session: session).offersKernel)
+        XCTAssertFalse(sut(defaults, session: nil).offersKernel)
+    }
+
     func test_theAppSnapshot_servesItsOwner_conversationsAndPeople() async {
         let defaults = defaults()
         store(.make(ownerUserId: "me", savedAt: Date(), conversations: [recipient("c1", encrypted: true)], people: [person("lea"), person("me")]), in: defaults)

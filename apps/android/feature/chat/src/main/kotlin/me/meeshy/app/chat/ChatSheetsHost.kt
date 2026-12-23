@@ -539,6 +539,9 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
 
     val forward = state.forward
     if (forward != null) {
+        val keepRequest = remember(kernelOffered, forward, state.messages, state.isEndToEnd) {
+            if (kernelOffered) forward.kernelKeepRequest(state.messages, state.isEndToEnd, System.currentTimeMillis()) else null
+        }
         val discussionEnd = remember(forward, state.messages) { CardDiscussion.offeredEnd(forward, state.messages, System.currentTimeMillis()) }
         ModalBottomSheet(
             onDismissRequest = actions.closeForward,
@@ -555,6 +558,7 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
                     onSend = actions.sendForward,
                     onDismiss = actions.closeForward,
                     onImageDiscussion = discussionEnd?.let { id -> { actions.closeForward(); discussionEndingAt = id } },
+                    onKeepInKernel = keepRequest?.let { request -> { actions.closeForward(); kernelKeep.keep(listOf(request)) } },
                 ),
                 modifier = Modifier.navigationBarsPadding(),
             )

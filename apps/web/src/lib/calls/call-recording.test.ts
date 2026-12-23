@@ -64,7 +64,7 @@ const stopped = (reason: string, wasRecording: boolean) => ({ callId: CALL, reco
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-function harness(options: { readonly ack?: unknown; readonly outcome?: CallRecordingOutcome; readonly sealed?: () => boolean } = {}) {
+function harness(options: { readonly ack?: unknown; readonly stopLost?: boolean; readonly outcome?: CallRecordingOutcome; readonly sealed?: () => boolean } = {}) {
   const calls = createCallStore();
   calls.setState({ call: activeCall() });
   const store = createCallRecordingStore();
@@ -79,6 +79,7 @@ function harness(options: { readonly ack?: unknown; readonly outcome?: CallRecor
       emit: (event, payload) => void sent.push({ event, payload }),
       request: async (event, payload) => {
         sent.push({ event, payload });
+        if (options.stopLost === true && event === CLIENT_EVENTS.CALL_RECORDING_STOP) throw new Error('timeout');
         return options.ack ?? { success: true, recordingId: REC };
       },
     }),
@@ -212,6 +213,47 @@ describe('renoncer avant l’accusé quand l’accusé se perd (#24229, audit)',
     await asked;
     await flush();
     expect(h.sent.filter((sent) => sent.event === CLIENT_EVENTS.CALL_RECORDING_STOP)).toHaveLength(1);
+  });
+});
+
+describe('une demande retirée dont l’arrêt s’est perdu est arrêtée de nouveau quand elle reparaît (#26190)', () => {
+  const stops = (h: ReturnType<typeof harness>) => h.sent.filter((sent) => sent.event === CLIENT_EVENTS.CALL_RECORDING_STOP).map((sent) => sent.payload);
+  const stop = { callId: CALL, recordingId: REC };
+
+  const cancelled = async (options: { readonly stopLost?: boolean } = {}) => {
+    const h = harness(options);
+    const asked = h.recording.request('audio');
+    await h.recording.stop();
+    await asked;
+    return h;
+  };
+
+  test('arrêt perdu puis `started` reçu : un second arrêt part, la vue reste au repos, rien ne capte', async () => {
+    const h = await cancelled({ stopLost: true });
+    h.recording.receive(SERVER_EVENTS.CALL_RECORDING_STARTED, started(ME));
+    await flush();
+    expect(stops(h)).toEqual([stop, stop]);
+    expect(h.view()).toEqual({ kind: 'idle' });
+    expect(h.notice()).toBeNull();
+    expect(h.recorders).toEqual([]);
+  });
+
+  test('arrêt perdu puis la demande diffusée de nouveau : elle aussi renvoie l’arrêt', async () => {
+    const h = await cancelled({ stopLost: true });
+    h.recording.receive(SERVER_EVENTS.CALL_RECORDING_REQUESTED, requested(ME));
+    await flush();
+    expect(stops(h)).toEqual([stop, stop]);
+    expect(h.view()).toEqual({ kind: 'idle' });
+  });
+
+  test('arrêt réussi puis `started` tardif : un seul renvoi, et l’arrêt annoncé ensuite n’en provoque aucun', async () => {
+    const h = await cancelled();
+    h.recording.receive(SERVER_EVENTS.CALL_RECORDING_STARTED, started(ME));
+    h.recording.receive(SERVER_EVENTS.CALL_RECORDING_STOPPED, stopped('stopped', true));
+    await flush();
+    expect(stops(h)).toEqual([stop, stop]);
+    expect(h.view()).toEqual({ kind: 'idle' });
+    expect(h.recorders).toEqual([]);
   });
 });
 
