@@ -123,7 +123,7 @@ describe('le journal en colonne de verre (W1, W2)', () => {
     ['en duo (W1)', {}],
     ['en groupe (W2)', group],
   ] as const) {
-    test(`${shape}, « Journal » ouvre la colonne à droite ; la pilule ne grandit pas, (…) range les sous-titres et les rend (#17343)`, async () => {
+    test(`${shape}, « Journal » ouvre la colonne à droite ; la pilule ne grandit pas, (…) ouvert garde les sous-titres (#17343, #24206)`, async () => {
       const view = mount(overrides, true);
       await openJournal(view);
       const column = view.find(COLUMN);
@@ -135,6 +135,7 @@ describe('le journal en colonne de verre (W1, W2)', () => {
       expect(view.find(JOURNAL)?.getAttribute('aria-pressed')).toBe('true');
       view.press('[data-call-more]');
       expect(view.find('[data-call-control-pill] [data-call-captions-panel]')).not.toBeNull();
+      expect(view.find('[data-call-control-pill] [data-call-captions-panel]')?.closest('[data-leaving]')).toBeNull();
       expect(view.find(COLUMN)).not.toBeNull();
       expect(view.find('[data-call-control="journal"]')).toBeNull();
       view.press('[data-call-more]');
@@ -308,11 +309,10 @@ describe('le journal en colonne de verre (W1, W2)', () => {
    * la tenue `active` du kit), annoncé enfoncé ; le retoucher referme la colonne, qui ne
    * porte aucun ✕ (#17922). Refermée, il redevient un disque de verre.
    */
-  const whiteDisc = (button: HTMLElement | null | undefined) => ({
-    fill: button?.style.background ?? '',
-    ink: button?.style.color ?? '',
-    glass: button?.classList.contains('glass-call-disc') ?? true,
-  });
+  const whiteDisc = (button: HTMLElement | null | undefined) => {
+    const disc = button?.querySelector<HTMLElement>('[data-call-journal-disc]');
+    return { fill: disc?.style.background ?? '', ink: disc?.style.color ?? '', glass: disc?.classList.contains('glass-call-disc') ?? true };
+  };
   const ACTIVE = { fill: 'var(--color-on-media)', ink: 'var(--ios-indigo-950)', glass: false };
 
   test('#17932 — colonne ouverte, « Journal » du pied des sous-titres est un disque blanc plein, enfoncé ; le retoucher referme la colonne', async () => {

@@ -17,7 +17,8 @@ import { CallScreen } from './call-screen';
 /**
  * LES SOUS-TITRES ET LE JOURNAL VIVENT DANS LA PILULE (#17343, #17479, vues P3 et
  * P6 de `docs/product/appels-vue-finale.md`) — au-dessus de la rangée de base,
- * dans le même verre, en duo comme en groupe. `(…)` les range ET les rend ;
+ * dans le même verre, en duo comme en groupe. `(…)` ouvert les garde (#24206), une
+ * option les remplace et les rend ;
  * toucher qui range la pilule laisse les sous-titres seuls ; « Journal », au pied
  * des sous-titres (#17346), ouvre tout l'appel à leur place — sous-titres allumés
  * ou non (#17342) —, et la rangée de base reste touchable.
@@ -179,41 +180,110 @@ describe('les sous-titres, dans le verre de la pilule (P3.1)', () => {
   });
 });
 
-describe('(…) les range et les rend (P6.12)', () => {
-  test('en duo, (…) range les sous-titres ; le refermer les rend', async () => {
+/** Ce qui remplace encore les sous-titres depuis (…) : une option dessinée dans la pilule, ici Réagir. */
+const openOption = async (view: View) => {
+  view.press('[data-call-more]');
+  await view.settle();
+  view.press('[data-call-control="react"]');
+  await view.settle();
+};
+
+const backToMenu = async (view: View) => {
+  view.press('[data-panel-back]');
+  await view.settle();
+};
+
+describe('#24206 — (…) ouvert garde les sous-titres (`keepsCaptionsInThePill`, iOS)', () => {
+  for (const [shape, overrides] of [
+    ['en duo', {}],
+    ['en groupe', group],
+  ] as const) {
+    test(`${shape}, (…) ouvert, la zone reste dans la pilule, sans repartir ni revenir`, async () => {
+      const view = mount(overrides);
+      await view.settle();
+      view.press('[data-call-more]');
+      await view.settle();
+      await outlast();
+      expect(view.layer()).toBe('menu');
+      expect(inPill(view, '[data-call-captions-panel]')).not.toBeNull();
+      expect(leavingOf(inPill(view, '[data-call-captions-panel]'))).toBeNull();
+      view.press('[data-call-more]');
+      await view.settle();
+      expect(view.host.querySelectorAll('[data-call-captions-panel]')).toHaveLength(1);
+      expect(leavingOf(inPill(view, '[data-call-captions-panel]'))).toBeNull();
+      view.done();
+    });
+
+    test(`${shape}, activer la transcription (…) ouvert montre aussitôt la zone, sans second toucher`, async () => {
+      const view = mount({ ...overrides, captionsMode: 'off', captions: [] });
+      await view.settle();
+      view.press('[data-call-more]');
+      await view.settle();
+      expect(view.find('[data-call-captions-panel]')).toBeNull();
+      view.rerender({ captionsMode: 'translated', captions: [] });
+      await view.settle();
+      expect(view.layer()).toBe('menu');
+      expect(inPill(view, '[data-call-captions-panel]')).not.toBeNull();
+      view.done();
+    });
+  }
+
+  test('en groupe, la zone se tient AU-DESSUS des rangées, et la rangée de base reste en bas', async () => {
+    const view = mount(group);
+    await view.settle();
+    view.press('[data-call-more]');
+    await view.settle();
+    expect(view.find('[data-call-control-pill]')?.getAttribute('data-call-control-pill')).toBe('grown');
+    const pill = view.find('[data-call-control-pill]');
+    const order = [...(pill?.querySelectorAll('[data-call-captions-panel], [data-call-row], [data-call-more]') ?? [])].map((node) => (node.hasAttribute('data-call-captions-panel') ? 'captions' : node.hasAttribute('data-call-more') ? 'base' : 'rows'));
+    expect(order.at(0)).toBe('captions');
+    expect(order).toContain('rows');
+    expect(order.at(-1)).toBe('base');
+    view.done();
+  });
+
+  test('« Journal » reste touchable au pied de la zone, (…) ouvert : il ouvre le journal', async () => {
     const view = mount();
     await view.settle();
     view.press('[data-call-more]');
     await view.settle();
+    view.press('[data-call-captions-journal]');
+    await view.settle();
+    expect(inPill(view, '[data-call-journal-panel]')).not.toBeNull();
+    view.done();
+  });
+});
+
+describe('une option de (…) les remplace, et les rend (P6.12)', () => {
+  test('en duo, Réagir remplace les sous-titres ; revenir au menu les rend', async () => {
+    const view = mount();
+    await view.settle();
+    await openOption(view);
     await outlast();
     expect(view.find('[data-call-captions-panel]')).toBeNull();
-    view.press('[data-call-more]');
-    await view.settle();
+    await backToMenu(view);
     expect(inPill(view, '[data-call-captions-panel]')).not.toBeNull();
     expect(leavingOf(inPill(view, '[data-call-captions-panel]'))).toBeNull();
     view.done();
   });
 
-  test('#17406 — en duo, (…) ne les retire pas d’un coup : ils repartent en fondu, à leur place et dans le même verre, puis la pilule reprend sa forme', async () => {
+  test('#17406 — ils ne partent pas d’un coup : ils repartent en fondu, à leur place et dans le même verre', async () => {
     const view = mount();
     await view.settle();
-    view.press('[data-call-more]');
-    await view.settle();
+    await openOption(view);
     const leaving = inPill(view, '[data-call-captions-panel]');
     expect(leaving?.getAttribute('data-call-captions-surface')).toBe('inset');
     expect(leavingOf(leaving)).toEqual({ inert: false, hidden: true });
     expect(leaving?.closest('[data-call-pill-text="captions"][data-leaving]')).not.toBeNull();
     await outlast();
     expect(view.find('[data-call-captions-panel]')).toBeNull();
-    expect(view.find('[data-call-control-pill]')?.className.split(' ')).toContain('w-fit');
     view.done();
   });
 
   test('loi 17.11 — une phrase touchée pendant le fondu de sortie répond : son original se déplie, rien n’est rendu insensible', async () => {
     const view = mount();
     await view.settle();
-    view.press('[data-call-more]');
-    await view.settle();
+    await openOption(view);
     const line = inPill(view, '[data-call-captions-panel] button[data-call-caption-line]');
     expect(line?.closest('[data-leaving]')).not.toBeNull();
     expect(line?.closest('[inert]')).toBeNull();
@@ -223,13 +293,11 @@ describe('(…) les range et les rend (P6.12)', () => {
     view.done();
   });
 
-  test('#17406 — la sortie est interruptible : (…) retouché pendant le fondu rend les mêmes sous-titres, aussitôt', async () => {
+  test('#17406 — la sortie est interruptible : revenir pendant le fondu rend les mêmes sous-titres, aussitôt', async () => {
     const view = mount();
     await view.settle();
-    view.press('[data-call-more]');
-    await view.settle();
-    view.press('[data-call-more]');
-    await view.settle();
+    await openOption(view);
+    await backToMenu(view);
     expect(view.host.querySelectorAll('[data-call-captions-panel]')).toHaveLength(1);
     expect(leavingOf(inPill(view, '[data-call-captions-panel]'))).toBeNull();
     await outlast();
@@ -241,15 +309,14 @@ describe('(…) les range et les rend (P6.12)', () => {
     ['en duo', {}],
     ['en groupe', group],
   ] as const) {
-    test(`#17700 — ${shape}, sous « Réduire les animations », (…) ne les coupe pas net : ils partent en fondu COURT, opacité seule, joué par le moteur — puis reviennent de même`, async () => {
+    test(`#17700 — ${shape}, sous « Réduire les animations », une option ne les coupe pas net : ils partent en fondu COURT, opacité seule, joué par le moteur — puis reviennent de même`, async () => {
       await loadModeMotion();
       const reduced = reducedMotion();
       const animations = spyAnimate();
       try {
         const view = mount(overrides);
         await view.settle();
-        view.press('[data-call-more]');
-        await view.settle();
+        await openOption(view);
         const leaving = view.find('[data-call-pill-text="captions"]');
         expect(leaving?.hasAttribute('data-leaving')).toBe(true);
         expect(leavingOf(leaving?.querySelector('[data-call-captions-panel]'))).toEqual({ inert: false, hidden: true });
@@ -258,8 +325,7 @@ describe('(…) les range et les rend (P6.12)', () => {
         expect(out?.duration).toBe(STOW_REDUCED_MS);
         await act(() => new Promise((resolve) => setTimeout(resolve, STOW_REDUCED_MS + 40)));
         expect(view.find('[data-call-captions-panel]')).toBeNull();
-        view.press('[data-call-more]');
-        await view.settle();
+        await backToMenu(view);
         expect(animations.of('[data-call-pill-text="captions"]').at(-1)?.frames).toEqual([{ opacity: 0 }, { opacity: 1 }]);
         view.done();
       } finally {
@@ -287,35 +353,6 @@ describe('(…) les range et les rend (P6.12)', () => {
       animations.restore();
       reduced.restore();
     }
-  });
-
-  test('en groupe, les rangées prennent leur place dans le cadre de la pilule, les sous-titres sont rangés', async () => {
-    const view = mount(group);
-    await view.settle();
-    view.press('[data-call-more]');
-    await view.settle();
-    expect(view.find('[data-call-control-pill]')?.getAttribute('data-call-control-pill')).toBe('grown');
-    expect(inPill(view, '[data-call-row]')).not.toBeNull();
-    await outlast();
-    expect(view.find('[data-call-captions-panel]')).toBeNull();
-    view.done();
-  });
-
-  test('#17700 (P13.12) — en groupe, (…) ne remplace pas les sous-titres d’un coup : ils repartent en fondu, touchables, AU-DESSUS des rangées qui arrivent', async () => {
-    const view = mount(group);
-    await view.settle();
-    view.press('[data-call-more]');
-    await view.settle();
-    const leaving = inPill(view, '[data-call-captions-panel]');
-    expect(leaving).not.toBeNull();
-    expect(leavingOf(leaving)).toEqual({ inert: false, hidden: true });
-    const pill = view.find('[data-call-control-pill]');
-    const order = [...(pill?.querySelectorAll('[data-call-captions-panel], [data-call-row], [data-call-more]') ?? [])].map((node) => (node.hasAttribute('data-call-captions-panel') ? 'captions' : node.hasAttribute('data-call-more') ? 'base' : 'rows'));
-    expect(order.at(0)).toBe('captions');
-    expect(order.at(-1)).toBe('base');
-    await outlast();
-    expect(view.find('[data-call-captions-panel]')).toBeNull();
-    view.done();
   });
 
   test('#17700 (P13.12) — le journal ouvert depuis les sous-titres les remplace en fondu, pas d’un coup', async () => {
@@ -479,6 +516,34 @@ describe('#17964 — « Journal » en disque blanc referme le journal dans la pi
     view.press('[data-call-more]');
     await view.settle();
     expect(view.find('[data-call-control="journal"]')).toBeNull();
+    view.done();
+  });
+});
+
+describe('#24206 — barre masquée sans parole : aucun verre vide', () => {
+  test('personne n’a parlé, un toucher sur la scène range la pilule entière, zone d’attente comprise', async () => {
+    const view = mount({ captions: [] });
+    await view.settle();
+    expect(inPill(view, '[data-call-captions-panel]')).not.toBeNull();
+    tapStage(view);
+    await view.settle();
+    expect(view.find('[data-call-control-pill]')?.hasAttribute('data-call-pill-stowed')).toBe(false);
+    expect(view.find('[data-call-controls]')?.getAttribute('aria-hidden')).toBe('true');
+    await outlast();
+    expect(view.find('[data-call-captions-panel]')).toBeNull();
+    view.done();
+  });
+
+  test('la première phrase dite, la pilule revient autour d’elle sans rendre les commandes', async () => {
+    const view = mount({ captions: [] });
+    await view.settle();
+    tapStage(view);
+    await view.settle();
+    view.rerender({ captions: [said(1)] });
+    await view.settle();
+    expect(view.find('[data-call-screen]')?.getAttribute('data-call-chrome')).toBe('hidden');
+    expect(view.find('[data-call-control-pill]')?.hasAttribute('data-call-pill-stowed')).toBe(true);
+    expect(inPill(view, '[data-call-captions-panel]')).not.toBeNull();
     view.done();
   });
 });

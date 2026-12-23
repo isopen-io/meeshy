@@ -26,6 +26,10 @@ export function JournalGlyph({ size }: { readonly size: number }) {
 
 const OFF = { color: 'var(--color-on-media)' };
 
+/**
+ * #24206 (`CallJournalButtonMetrics`, iOS) : le disque visible fait 26 px, deux cinquièmes de moins ; le bouton,
+ * transparent autour de lui, garde une cible tactile de 44 px.
+ */
 type Props = {
   readonly language: InterfaceLanguage;
   readonly on: boolean;
@@ -35,16 +39,11 @@ type Props = {
 
 export function CallJournalToggle({ language, on, onPress, marker }: Props) {
   return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onPress}
-      className={`${on ? '' : 'glass-call-disc '}inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-4 font-semibold call-button-press`}
-      style={on ? ON : OFF}
-      {...{ [marker]: '' }}
-    >
-      {on ? <JournalGlyph size={16} /> : null}
-      {translateCallControls(language, 'callControls.journal')}
+    <button type="button" aria-pressed={on} onClick={onPress} className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center call-button-press" {...{ [marker]: '' }}>
+      <span className={`${on ? '' : 'glass-call-disc '}inline-flex h-[26px] items-center gap-1.5 rounded-full px-2 text-check font-semibold`} style={on ? ON : OFF} data-call-journal-disc="">
+        {on ? <JournalGlyph size={12} /> : null}
+        {translateCallControls(language, 'callControls.journal')}
+      </span>
     </button>
   );
 }

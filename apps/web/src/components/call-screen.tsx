@@ -99,8 +99,8 @@ import '@/styles/call-motion.css';
  *
  * LE TEXTE VIT DANS LA PILULE (#17343, `call-pill-text.ts`) : les sous-titres
  * au repos dans son verre, au-dessus de sa rangée de base, avec « Journal » à
- * leur pied (#17346) ; le journal s'ouvre à leur place ; `(…)` les range tous
- * deux et refermer les actions les rend ; la pilule rangée d'un toucher laisse
+ * leur pied (#17346) ; le journal s'ouvre à leur place ; `(…)` ouvert les garde
+ * (#24206) et range le journal ; la pilule rangée d'un toucher laisse
  * les sous-titres dans un verre à eux. Sur grand écran, la colonne du journal
  * (W1) reste ouverte quand `(…)` s'ouvre (porteur, 2026-11-10).
  */
@@ -529,13 +529,13 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
 
   const hidden = visibility !== 'shown' || immersive;
   /* LES SOUS-TITRES VIVENT DANS LA PILULE (#17343, `call-pill-text.ts`) : au repos
-     dans son verre, au-dessus de sa rangée de base ; (…) les range, refermer les
-     actions les rend ; le journal s'ouvre à leur place. Ils ne s'effacent JAMAIS
+     dans son verre, au-dessus de sa rangée de base ; (…) ouvert les garde
+     (#24206), une option de la pilule ou le journal prennent leur place. Ils ne s'effacent JAMAIS
      avec les commandes, et UN SEUL verre les porte (G1.3, #17536) : la pilule
      rangée d'un toucher les garde dans son verre, qui perd sa rangée de base et se
      resserre autour d'eux. Seul un mode, qui n'a pas de pilule, les pose dans un
      verre à eux. */
-  const text: CallPillText = live ? callPillText({ captionsOn: call.captionsMode !== 'off', layer: shown, chromeShown: !hidden }) : 'none';
+  const text: CallPillText = live ? callPillText({ captionsOn: call.captionsMode !== 'off', layer: shown, chromeShown: !hidden, hasCaptionLines: call.captions.length > 0 }) : 'none';
   /* P9b (#17529) : le journal ouvert dans la pilule réduit l'avatar du duo audio en en-tête compact, nom et durée à côté ; rangé d'un toucher sur le fond (#17945), il lui rend ses 120 (P9). */
   /* #18488 : la HAUTEUR qui manque la compacte aussi — la pilule entière, (…) compris, doit tenir dans la fenêtre (`CallDuoAudioFit`, Android ; `CallAudioStageLayout.form`, iOS). La sonnerie, sans pilule, garde sa forme pleine. */
   const compactStage = audioStageCompact({ journalOpen: pillCompactsAudioStage(text), height: live ? viewport.height : 0 });
@@ -670,8 +670,8 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
   const overlayVideo = layout === 'video-duo' || layout === 'screen';
   const stowedWithCaptions = hidden && pillStaysWhenChromeStowed(text);
   /* Toujours montés : c'est `CallCaptionsSlot`, dans son chunk, qui les pose quand
-     `visible` et les fait repartir en fondu sinon (#17406) — rangés par (…),
-     éteints, ou laissés seuls quand un mode a pris l'écran. Seuls, ils n'ont pas
+     `visible` et les fait repartir en fondu sinon (#17406) — remplacés par une
+     option, éteints, ou laissés seuls quand un mode a pris l'écran. Seuls, ils n'ont pas
      de « Journal » : sans pilule, il n'aurait nulle part où s'ouvrir (#17946,
      `opensJournal: false` d'iOS) ; leur pied garde la paire et le geste. */
   /* G1 (#18357) : « Journal » touché dans le verre d'une pilule rangée rend les contrôles, et le journal avec eux (`togglePanel` d'iOS : `opening(.journal)`, puis `showControls`). */
