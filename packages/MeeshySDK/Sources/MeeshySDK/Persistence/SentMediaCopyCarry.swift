@@ -12,6 +12,7 @@ struct SentMediaCopyCarry: Sendable {
     /// Le rayon du cache où la surface qui affiche la pièce la cherche.
     enum Shelf: Equatable, Sendable {
         case audio, image, video, document
+        case poster
     }
 
     struct Move: Equatable, Sendable {
@@ -36,7 +37,25 @@ struct SentMediaCopyCarry: Sendable {
               MediaCopyRetention.keepsCopy(of: source, messageFlags: messageFlags),
               let shelf = shelf(for: piece.type),
               !MediaCacheIdentity.sameFile(source.fileUrl, piece.fileUrl) else { return [] }
-        return [Move(shelf: shelf, from: source.fileUrl, to: piece.fileUrl)]
+        let move = Move(shelf: shelf, from: source.fileUrl, to: piece.fileUrl)
+        guard shelf == .video else { return [move] }
+        return [move] + posterMoves(from: source, to: piece)
+    }
+
+    /// L'affiche d'une vidéo est rangée sous l'adresse de la vidéo : elle la suit,
+    /// sinon la bulle la redemande au réseau (#25459). La vignette servie est la
+    /// même image, lue dans le rayon des images.
+    private static func posterMoves(from source: MeeshyMessageAttachment, to piece: MeeshyMessageAttachment) -> [Move] {
+        let poster = posterKey(of: piece.fileUrl)
+        let carried = Move(shelf: .poster, from: posterKey(of: source.fileUrl), to: poster)
+        guard let local = source.thumbnailUrl, local.hasPrefix("file://") else { return [carried] }
+        let served = [piece.thumbnailUrl].compactMap { $0 }.filter { !$0.isEmpty && !$0.hasPrefix("file://") }
+        return [Move(shelf: .poster, from: local, to: poster), carried]
+            + served.map { Move(shelf: .image, from: local, to: $0) }
+    }
+
+    private static func posterKey(of videoAddress: String) -> String {
+        "thumb:" + cacheKey(videoAddress)
     }
 
     /// Les pièces dont la correspondance est déjà connue.
@@ -82,14 +101,15 @@ struct SentMediaCopyCarry: Sendable {
             if let source = Self.localCopy(of: move.from, in: store, key: from) {
                 await store.seed(copyingLocalFile: source, for: to)
             }
-            if move.shelf == .image, let shown = DiskCacheStore.cachedImage(for: from) {
+            if move.shelf == .image || move.shelf == .poster, let shown = DiskCacheStore.cachedImage(for: from) {
                 DiskCacheStore.cacheImageForPreview(shown, key: to)
             }
         }
     }
 
     private static func cacheKey(_ address: String) -> String {
-        MeeshyConfig.resolveMediaURL(address)?.absoluteString ?? address
+        guard !address.hasPrefix("thumb:") else { return address }
+        return MeeshyConfig.resolveMediaURL(address)?.absoluteString ?? address
     }
 
     private static func localCopy(of address: String, in store: DiskCacheStore, key: String) -> URL? {
@@ -113,6 +133,7 @@ struct SentMediaCopyCarry: Sendable {
         case .image: CacheCoordinator.shared.images
         case .video: CacheCoordinator.shared.video
         case .document: CacheCoordinator.shared.documents
+        case .poster: CacheCoordinator.shared.thumbnails
         }
     }
 }

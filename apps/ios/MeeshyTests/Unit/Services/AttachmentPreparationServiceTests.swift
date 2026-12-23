@@ -234,4 +234,17 @@ final class AttachmentPreparationServiceTests: XCTestCase {
         let size = await AttachmentPreparationService.videoDisplaySize(url: URL(fileURLWithPath: "/tmp/absent-\(UUID().uuidString).mp4"))
         XCTAssertNil(size)
     }
+
+    // MARK: - Affiche d'une vidéo envoyée (#25459)
+
+    func test_generateVideoThumbnail_fillsTheBubbleWithoutStretching() async throws {
+        let movie = FileManager.default.temporaryDirectory.appendingPathComponent("affiche-\(UUID().uuidString).mp4")
+        defer { try? FileManager.default.removeItem(at: movie) }
+        try await KernelNoiseMovie.make(side: 640, frames: 6, bitRate: 4_000_000).write(to: movie)
+
+        let thumbnail = await AttachmentPreparationService.generateVideoThumbnail(url: movie)
+        let poster = try XCTUnwrap(thumbnail)
+
+        XCTAssertEqual(max(poster.size.width, poster.size.height) * poster.scale, 640)
+    }
 }

@@ -436,11 +436,12 @@ final class AttachmentPreparationService {
 
     // MARK: - Helpers
 
-    /// Extract a frame at t=0 from a video file. Mirrors the historical 200x200
-    /// budget used by the message and feed composers so the tray thumbnail
-    /// keeps the same on-disk footprint after the unification.
-    static func generateVideoThumbnail(url: URL) async -> UIImage? {
-        await VideoThumbnailGenerator.shared.image(for: .firstFrame(of: url, maxDimension: 200))
+    /// Le côté de l'affiche d'une vidéo qui part : elle remplit la bulle, puis
+    /// devient l'affiche plein écran. À 200 px, elle s'y étirait (#25459).
+    nonisolated static let videoPosterMaxDimension: CGFloat = VideoPosterGrade.fullscreenMinDimension
+
+    static func generateVideoThumbnail(url: URL, maxDimension: CGFloat = videoPosterMaxDimension) async -> UIImage? {
+        await VideoThumbnailGenerator.shared.image(for: .firstFrame(of: url, maxDimension: maxDimension))
     }
 
     /// Feeds `ReelComposition`'s 3-second qualification floor (règle produit
