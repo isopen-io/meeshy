@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 
 import { holdVideoAction } from './engine-hold';
-import { DIRECT, flush, harness, PEER, systemTrack, track, type FakeLink, type FakeTrack } from '@/test-support/call-engine-harness';
+import { DIRECT, flush, harness, PEER, stream, systemTrack, track, type FakeLink, type FakeTrack } from '@/test-support/call-engine-harness';
 
 /**
  * **« EN ATTENTE » QUAND LE SYSTÈME REPREND LE MICRO** (#18397, décision #18227) — un appel GSM, une
@@ -29,6 +29,23 @@ const withSystemMic = async (media: 'audio' | 'video' = 'audio') => {
   const mic = systemTrack('audio');
   await h.engine.replaceInput('microphone', asTrack(mic));
   return { h, mic };
+};
+
+/** Le micro est déjà repris par le système (appel GSM en cours) quand le flux est acquis ; l'appel n'est pas encore connecté. */
+const startedOnTakenMic = async (media: 'audio' | 'video' = 'audio') => {
+  const mic = systemTrack('audio');
+  mic.silence();
+  const camera = track('video');
+  const h = harness({ acquireMedia: async () => stream(media === 'video' ? [mic, camera] : [mic]) });
+  await h.engine.start({ ...DIRECT, media });
+  await flush();
+  return { h, mic, camera };
+};
+
+const connect = async (h: ReturnType<typeof harness>) => {
+  h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { callId: 'call-1', participant: { id: 'p-0', userId: PEER, username: PEER, displayName: PEER } });
+  h.linkState(h.links[0] as FakeLink, 'connected');
+  await flush();
 };
 
 const videoToggles = (h: Awaited<ReturnType<typeof connected>>) => h.emitted.filter(([name]) => name === CLIENT_EVENTS.CALL_TOGGLE_VIDEO).map(([, payload]) => (payload as { enabled: boolean }).enabled);
@@ -136,6 +153,36 @@ describe('le micro repris par le système met l’appel en attente (#18397)', ()
     await h.engine.replaceInput('microphone', asTrack(mic));
     mic.silence();
     expect(h.call()?.onHold ?? false).toBe(false);
+  });
+
+  test('un micro déjà repris au décroché : l’appel se dit « En attente » dès la connexion (#26039)', async () => {
+    const { h, mic } = await startedOnTakenMic();
+    expect(h.call()?.onHold ?? false).toBe(false);
+    await connect(h);
+    expect(h.call()?.phase.kind).toBe('connected');
+    expect(h.call()?.onHold).toBe(true);
+    mic.resume();
+    expect(h.call()?.onHold).toBe(false);
+  });
+
+  test('en vidéo, la caméra est suspendue dès la connexion, annoncée une fois, et repart au unmute (#26039)', async () => {
+    const { h, mic, camera } = await startedOnTakenMic('video');
+    expect(camera.enabled).toBe(true);
+    await connect(h);
+    expect(camera.enabled).toBe(false);
+    expect(h.call()?.cameraOn).toBe(true);
+    expect(videoToggles(h)).toEqual([false]);
+    mic.resume();
+    expect(camera.enabled).toBe(true);
+    expect(videoToggles(h)).toEqual([false, true]);
+  });
+
+  test('un micro rendu avant la connexion ne met rien en attente (#26039)', async () => {
+    const { h, mic } = await startedOnTakenMic('video');
+    mic.resume();
+    await connect(h);
+    expect(h.call()?.onHold ?? false).toBe(false);
+    expect(videoToggles(h)).toEqual([]);
   });
 
   test('la piste TERMINÉE n’est pas une attente : chemin de #25568, et l’attente en cours tombe', async () => {
