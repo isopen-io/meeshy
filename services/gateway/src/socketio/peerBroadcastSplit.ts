@@ -43,11 +43,12 @@ export async function resolvePeerBroadcastSplit<T extends object>(
     readonly quoted: QuotedEphemeralSubject | null | undefined;
     /** Les clés de l'EXPÉDITEUR, servi par sa propre charge — jamais une seconde fois. */
     readonly senderKeys: ReadonlyArray<string | null | undefined>;
+    readonly conversationId: string;
   },
 ): Promise<PeerBroadcastSplit<T>> {
   const [forward, sealed] = await Promise.all([
     resolveForwardSourceBroadcastPayload(prisma, params),
-    loadSealedQuoteAudience(prisma, params.quoted),
+    loadSealedQuoteAudience(prisma, params.quoted, { conversationId: params.conversationId, keys: params.senderKeys }),
   ]);
   const hiddenForward = forward.forwardSourceHiddenUserIds;
   const hiddenKeys = new Set([

@@ -2,6 +2,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { withSealedQuote } from '../services/messaging/servedQuotedMessage';
 import { loadQuoteCascadeAudience } from '../services/messaging/quoteCascade';
 import { enhancedLogger } from '../utils/logger-enhanced';
+import { scanLiveParticipants } from './conversationAudienceRooms';
 import { BORN_MASKED_AT, isBornMaskedAt } from './maskedReaders';
 
 const logger = enhancedLogger.child({ module: 'QuotedEphemeralAudience' });
@@ -12,6 +13,9 @@ export type QuotedEphemeralSubject = {
   readonly ephemeralDuration?: number | null;
   readonly effectFlags?: number | null;
 };
+
+/** Qui cite, et où : `keys` nomme l'auteur de la réponse, par son participant ou par son compte. */
+export type QuotingAuthor = { readonly conversationId: string; readonly keys: ReadonlyArray<string | null | undefined> };
 
 /**
  * #8562 — les lecteurs pour qui le message CITÉ par une diffusion est déjà
@@ -36,26 +40,42 @@ export type QuotedEphemeralSubject = {
  *
  * #26042 — y figure aussi, sous l'échéance `BORN_MASKED_AT`, qui a le message cité masqué DEPUIS SA NAISSANCE : la
  * réponse n'est pas morte pour lui, elle lui part SANS citation ({@link sealedQuoteVariant}). Rien ne lui dit qu'une
- * ligne existe.
+ * ligne existe. Masques illisibles, ce sont tous les autres quand l'auteur se cite lui-même (#26082) : lui seul voit une
+ * telle ligne, lui seul peut donc la citer. `quoting` à `null` : l'appelant ne lit que les échéances.
  */
 export async function loadSealedQuoteAudience(
-  prisma: Pick<PrismaClient, 'message' | 'messageStatusEntry' | 'userMessageDeletion'>,
+  prisma: Pick<PrismaClient, 'message' | 'messageStatusEntry' | 'userMessageDeletion' | 'participant'>,
   quoted: QuotedEphemeralSubject | null | undefined,
+  quoting: QuotingAuthor | null,
   now: Date = new Date(),
 ): Promise<ReadonlyMap<string, Date>> {
   if (!quoted?.id) return new Map();
-  const [deaths, masked] = await Promise.all([loadQuoteCascadeAudience(prisma, quoted.id, now), bornMaskedReaders(prisma, quoted.id)]);
+  const [deaths, masked] = await Promise.all([loadQuoteCascadeAudience(prisma, quoted.id, now), bornMaskedReaders(prisma, { id: quoted.id, senderId: quoted.senderId }, quoting)]);
   return masked.length === 0 ? deaths : new Map([...deaths, ...masked.map((userId) => [userId, BORN_MASKED_AT] as const)]);
 }
 
-async function bornMaskedReaders(prisma: Pick<PrismaClient, 'userMessageDeletion'>, messageId: string): Promise<readonly string[]> {
+async function bornMaskedReaders(
+  prisma: Pick<PrismaClient, 'userMessageDeletion' | 'participant'>,
+  quoted: Pick<QuotedEphemeralSubject, 'senderId'> & { readonly id: string },
+  quoting: QuotingAuthor | null,
+): Promise<readonly string[]> {
+  if (!quoting) return [];
   try {
-    const rows = await prisma.userMessageDeletion.findMany({ where: { messageId, deletedAt: BORN_MASKED_AT }, select: { userId: true } });
+    const rows = await prisma.userMessageDeletion.findMany({ where: { messageId: quoted.id, deletedAt: BORN_MASKED_AT }, select: { userId: true } });
     return rows.map(({ userId }) => userId);
   } catch (error) {
-    logger.warn('born-masked quote readers unreadable', { messageId, error });
-    return [];
+    logger.warn('born-masked quote readers unreadable', { messageId: quoted.id, error });
+    return everyoneButSelfQuoter(prisma, quoted.senderId, quoting);
   }
+}
+
+/** Les autres lecteurs, si la citation est de soi-même ou d'un auteur inconnu ; personne si elle est d'un autre. */
+async function everyoneButSelfQuoter(prisma: Pick<PrismaClient, 'participant'>, quotedSenderId: string | null | undefined, { conversationId, keys }: QuotingAuthor): Promise<readonly string[]> {
+  const { rows } = await scanLiveParticipants<{ readonly id: string; readonly userId: string | null }>(prisma, conversationId, { id: true, userId: true });
+  const isQuoting = ({ id, userId }: { readonly id: string; readonly userId: string | null }) => keys.includes(id) || (userId !== null && keys.includes(userId));
+  const author = rows.find(isQuoting);
+  if (author && quotedSenderId && quotedSenderId !== author.id && quotedSenderId !== author.userId) return [];
+  return rows.filter((row) => !isQuoting(row)).map(({ id, userId }) => userId ?? id);
 }
 
 const withoutQuote = <T extends object>(payload: T): T => ({ ...payload, replyToId: undefined, replyTo: undefined });

@@ -3022,7 +3022,7 @@ export class MeeshySocketIOManager {
       // de la room : une diffusion commune ne peut pas porter leur échéance.
       // Leur exclusion désactive le filtre de langue, qui ne sait pas exclure
       // de room utilisateur (même règle que le chemin WS).
-      const sealedQuote = await loadSealedQuoteAudience(this.prisma, message.replyTo);
+      const sealedQuote = await loadSealedQuoteAudience(this.prisma, message.replyTo, { conversationId: normalizedId, keys: [senderUserId, message.senderId] });
       const sealedKeys = [...sealedQuote.keys()].filter((key) => key !== senderUserId && key !== message.senderId);
       // L'émission — la même cascade que le chemin socket, et la remise par
       // destinataire avec adresses signées pour un message dont une pièce se
