@@ -1,5 +1,7 @@
 package me.meeshy.app.profile
 
+import me.meeshy.ui.component.bring.bringNoticeText
+import me.meeshy.ui.component.bring.bringNoticeSaidByToast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -148,7 +150,8 @@ private fun ProfileBringTile(viewModel: ProfileBringViewModel, displayName: Stri
     val availability = state.availability ?: return
     val haptics = rememberMeeshyHaptics()
     var confirming by rememberSaveable { mutableStateOf(false) }
-    val notice = state.notice
+    val said = bringNoticeSaidByToast(state.notice, state.userId, displayName, onSaid = viewModel::consumeNotice)
+    val notice = state.notice.takeUnless { said }
     LaunchedEffect(notice) {
         if (notice == null) return@LaunchedEffect
         delay(BRING_NOTICE_VISIBLE_MS)
@@ -186,11 +189,4 @@ private fun ProfileBringTile(viewModel: ProfileBringViewModel, displayName: Stri
             onDismiss = { confirming = false },
         )
     }
-}
-
-@Composable
-private fun bringNoticeText(notice: BringNotice, name: String): String = when (notice) {
-    BringNotice.QUOTA -> stringResource(UiR.string.bring_quota, name)
-    BringNotice.OFFLINE -> stringResource(UiR.string.bring_offline)
-    BringNotice.FAILED -> stringResource(UiR.string.bring_failed)
 }

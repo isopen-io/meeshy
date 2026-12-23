@@ -1,5 +1,6 @@
 package me.meeshy.app.settings
 
+import me.meeshy.ui.component.feedback.LocalFeedbackToastCenter
 import android.widget.Toast
 import me.meeshy.ui.icons.MeeshyIcons
 import androidx.compose.foundation.layout.Arrangement
@@ -80,6 +81,7 @@ fun TwoFactorScreen(
         viewModel.openAtStep(startStep)
     }
 
+    val toasts = LocalFeedbackToastCenter.current
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             when (effect) {
@@ -92,7 +94,7 @@ fun TwoFactorScreen(
                     Toast.makeText(context, R.string.twofactor_copied_expires, Toast.LENGTH_SHORT).show()
                 }
                 TwoFactorEffect.HapticSuccess -> haptics.success()
-                TwoFactorEffect.HapticError -> haptics.error()
+                TwoFactorEffect.HapticError -> if (toasts == null) haptics.error()
             }
         }
     }

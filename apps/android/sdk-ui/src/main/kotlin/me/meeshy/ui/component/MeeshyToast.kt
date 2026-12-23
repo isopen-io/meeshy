@@ -1,5 +1,6 @@
 package me.meeshy.ui.component
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,6 +14,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,24 +37,26 @@ import me.meeshy.ui.theme.MeeshyTheme
  * (apps/ios/CLAUDE.md « Notifications In-App ») — this is the *local action
  * feedback* tier (success/error/info of a user action), NOT the network one.
  */
-public enum class FeedbackKind { Success, Error, Info }
+public enum class FeedbackKind { Success, Error, Info, Warning }
 
 /** Accent colour for a feedback [kind]. Pure so it stays unit-testable off Compose. */
 internal fun feedbackAccentColor(kind: FeedbackKind): Color = when (kind) {
     FeedbackKind.Success -> MeeshyPalette.Success
     FeedbackKind.Error -> MeeshyPalette.Error
     FeedbackKind.Info -> MeeshyPalette.Info
+    FeedbackKind.Warning -> MeeshyPalette.Orange500
 }
 
 private fun feedbackDefaultIcon(kind: FeedbackKind): ImageVector = when (kind) {
     FeedbackKind.Success -> Icons.Filled.CheckCircle
     FeedbackKind.Error -> Icons.Filled.Cancel
     FeedbackKind.Info -> Icons.Filled.Info
+    FeedbackKind.Warning -> Icons.Filled.Warning
 }
 
 /**
- * The **feedback** toast (parity plan §4.6, tier 1): a single-line glass pill with a
- * severity icon + message, for the result of a local user action. The presenter owns
+ * The **feedback** toast (parity plan §4.6, tier 1): a pill filled with the colour of its [kind]
+ * (green, orange, red — iOS `FeedbackToastView`, #26116), white icon + message, for the result of a local user action. The presenter owns
  * timing/queue/animation (wrap in `AnimatedVisibility` for the slide+fade); this atom
  * is the static view.
  */
@@ -64,37 +68,36 @@ public fun MeeshyFeedbackToast(
     icon: ImageVector = feedbackDefaultIcon(kind),
     showsChevron: Boolean = false,
 ) {
-    MeeshyGlassSurface(
-        modifier = modifier,
-        shape = RoundedCornerShape(MeeshyRadius.pill),
+    Row(
+        modifier = modifier
+            .background(feedbackAccentColor(kind), RoundedCornerShape(MeeshyRadius.pill))
+            .padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.md),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.md),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = feedbackAccentColor(kind),
-                modifier = Modifier.size(20.dp),
-            )
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MeeshyPalette.White,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(MeeshySpacing.sm))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = MeeshyPalette.White,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (showsChevron) {
             Spacer(Modifier.width(MeeshySpacing.sm))
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MeeshyTheme.tokens.textPrimary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MeeshyPalette.White,
+                modifier = Modifier.size(16.dp),
             )
-            if (showsChevron) {
-                Spacer(Modifier.width(MeeshySpacing.sm))
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = MeeshyTheme.tokens.textSecondary,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
         }
     }
 }
