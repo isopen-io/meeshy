@@ -203,21 +203,21 @@ try {
          (`use-friends-door-signals.ts`) : lire l'étiquette dès la pastille rendait une annonce incomplète sous
          charge (#22264). On attend que l'annonce dise le cercle, sans lever : si elle ne le dit jamais, le témoin
          ci-dessous nomme le défaut. */
-      await awaitCondition(page, (selector) => document.querySelector(selector)?.getAttribute('aria-label')?.endsWith('cercles : Ami') === true, FRIENDS_DOOR);
+      await awaitCondition(page, (selector) => document.querySelector(selector)?.getAttribute('aria-label')?.endsWith('nouveaux amis suggérés : 2, à voir dans tes cercles : Ami') === true, FRIENDS_DOOR);
       const doorAtStart = await friendsDoor(page);
       /* L'ÉTIQUETTE EST UNE CONCATÉNATION, PAS UNE PHRASE (#21712, depuis #21586).
          `friendsDoorLabel` (`src/components/friends-door.tsx`) compose
          `friends.door.requests.{one,other}` puis, selon l'état du jeu,
          `friends.door.duo.invited` (`, une invitation en duo`), puis les cercles
          qui attendent, `friends.door.circles` (#22738). La recette porte trois
-         demandes d'ami, un duo EN COURS (que le bouton ne dit plus : la flamme
+         demandes d'ami, deux personnes suggérées depuis la dernière ouverture (#26118), un duo EN COURS (que le bouton ne dit plus : la flamme
          « jouer » l'a quitté) et aucune invitation : l'annonce dit donc les
          demandes puis le cercle Ami. Geler la seule moitié « demandes » a rendu
          ce témoin rouge le jour où l'annonce s'est enrichie — si elle change
          encore, c'est ici, et le producteur est nommé pour qu'on le trouve. */
       check(
-        doorAtStart.count === '3' && doorAtStart.text === '3' && doorAtStart.label === 'Amis, 3 demandes reçues, à voir dans tes cercles : Ami' && doorAtStart.href === '/discover',
-        `${label} : la porte « Amis » porte « 3 », l'annonce (demandes puis cercle) et mène à la vue Amis (${JSON.stringify(doorAtStart)})`,
+        doorAtStart.count === '5' && doorAtStart.text === '5' && doorAtStart.label === 'Amis, 3 demandes reçues, nouveaux amis suggérés : 2, à voir dans tes cercles : Ami' && doorAtStart.href === '/discover',
+        `${label} : la porte « Amis » porte « 5 » (trois demandes, deux nouveaux amis suggérés), l'annonce et mène à la vue Amis (${JSON.stringify(doorAtStart)})`,
       );
       check(doorAtStart.reachable && doorAtStart.height >= TAP_FLOOR, `${label} : la porte « Amis » fait 44 et sa pastille ne lui vole pas son centre`);
       check(doorAtStart.ink !== null && doorAtStart.ink >= WCAG_AA, `${label} : le chiffre de la porte « Amis » tient AA (${doorAtStart.ink})`);

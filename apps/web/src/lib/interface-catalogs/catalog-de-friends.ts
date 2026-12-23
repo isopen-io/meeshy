@@ -9,6 +9,7 @@ const deFriends = {
   'friends.door.requests.one': 'Freunde, {count} Anfrage erhalten',
   'friends.door.requests.other': 'Freunde, {count} Anfragen erhalten',
   'friends.door.duo.invited': ', eine Duo-Einladung',
+  'friends.door.new': ', neue Vorschläge: {count}',
   'friends.door.circles': ', offen in deinen Kreisen: {levels}',
   'list.header.map': 'Karte der Freunde',
   'feed.header.map': 'Karte der Beiträge',

@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.language.InMemoryInterfaceLanguageStore
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.NotificationType
+import me.meeshy.sdk.model.UserNotificationPreferences
 import me.meeshy.sdk.notification.InMemoryNotificationPreferencesStore
 import me.meeshy.sdk.notification.NotificationPreferencesStore
 import me.meeshy.sdk.session.SessionRepository
@@ -84,7 +85,7 @@ class NotificationSettingsViewModelTypesTest {
 
     @Test
     fun setNotificationTypeEnabled_canReEnableAPreviouslyOffType() = runTest(dispatcher) {
-        val store = InMemoryNotificationPreferencesStore()
+        val store = InMemoryNotificationPreferencesStore(UserNotificationPreferences(memberLeftEnabled = false))
         val vm = vm(notificationStore = store)
         advanceUntilIdle()
 

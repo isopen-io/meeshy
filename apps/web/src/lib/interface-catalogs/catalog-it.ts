@@ -420,8 +420,6 @@ const it = {
   'profile.section.contact': 'CONTATTO',
   'profile.section.languages': 'LINGUE',
   'profile.language.intro': 'Il contenuto viene tradotto nella prima di queste lingue disponibile.',
-  'profile.section.stats': 'STATISTICHE',
-  'profile.section.member_since': 'MEMBRO DAL',
   'profile.first_name': 'Nome',
   'profile.last_name': 'Cognome',
   'profile.username': 'Nome utente',
@@ -452,9 +450,6 @@ const it = {
   'profile.stats.loading': 'Caricamento delle statistiche',
   'profile.progression.title': 'La mia Leggenda',
   'profile.progression.subtitle': 'Badge, livello e serie',
-  'profile.friend_requests': 'Richieste di amicizia',
-  'profile.friend_requests.count.one': '{count} richiesta in attesa',
-  'profile.friend_requests.count.other': '{count} richieste in attesa',
 
   'settings.title': 'Impostazioni',
   'settings.my_profile': 'Il mio profilo',

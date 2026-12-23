@@ -273,7 +273,7 @@
     <string name="settings_notif_cat_messages">الرسائل</string>
     <string name="settings_notif_cat_social">اجتماعي</string>
     <string name="settings_notif_cat_system">النظام</string>
-    <string name="settings_notif_group_notifications">إشعارات المجموعات</string>
+    <string name="settings_notif_group_notifications">التجميع حسب المحادثة</string>
     <string name="settings_notif_show_sender_name">اسم المُرسل</string>
     <string name="settings_notif_sounds">الأصوات</string>
     <string name="settings_notif_type_comment_like">إعجابات التعليقات</string>

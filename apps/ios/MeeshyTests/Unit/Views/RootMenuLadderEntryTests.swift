@@ -122,6 +122,7 @@ final class RootMenuLadderEntryTests: XCTestCase {
         let invited = FriendsHeaderButton.accessibilityValue(FriendsAttention(requests: 0, duoInvitation: true, play: false))
         XCTAssertEqual(invited, FriendsHeaderButton.duoInvitationAccessibilityValue)
 
+        XCTAssertNotNil(FriendsHeaderButton.accessibilityValue(FriendsAttention(requests: 0, duoInvitation: false, play: false, newSuggestions: 3)))
         let all = FriendsHeaderButton.accessibilityValue(FriendsAttention(requests: 2, duoInvitation: true, play: true))
         let expected = [
             FriendsHeaderButton.pendingAccessibilityValue(2),

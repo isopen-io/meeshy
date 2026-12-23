@@ -54,6 +54,11 @@ const cached: AppPreferences = {
   commentReplyEnabled: true,
   commentLikeEnabled: true,
   friendContentEnabled: true,
+  callsEnabled: true,
+  systemEnabled: true,
+  showPreview: true,
+  showSenderName: true,
+  groupNotifications: true,
   saveMediaToGallery: false,
 };
 

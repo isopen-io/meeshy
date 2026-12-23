@@ -38,7 +38,7 @@ import { sessionStore } from '@/lib/api/session';
 import { searchUsers } from '@/lib/api/users-search';
 import { resolveViewer } from '@/lib/api/viewer';
 import { suggestionReasonLabel } from '@/lib/discover/suggestion-reason';
-import { useFriendSuggestions } from '@/lib/discover/use-friend-suggestions';
+import { useSeenFriendSuggestions } from '@/lib/discover/use-friend-suggestions';
 import {
   DISCOVER_TAB_PARAM,
   REQUEST_FILTER_PARAM,
@@ -376,7 +376,7 @@ export default function DiscoverScreen() {
     });
   }, [invite.status, email, deps]);
 
-  const suggestions = useFriendSuggestions(enabled && view === 'friends');
+  const suggestions = useSeenFriendSuggestions(enabled && view === 'friends', viewerId);
   const suggestionRows = useMemo(
     () =>
       suggestions.flatMap((suggestion) => {

@@ -3,6 +3,7 @@ package me.meeshy.sdk.friend
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import me.meeshy.core.database.MeeshyDatabase
@@ -16,12 +17,15 @@ import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.cache.SwrCacheSource
 import me.meeshy.sdk.cache.SystemCacheClock
 import me.meeshy.sdk.cache.cacheFirstFlow
+import me.meeshy.sdk.cache.valueOrNull
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.model.friend.FriendSuggestion
+import me.meeshy.sdk.model.game.FriendsAttention
 import me.meeshy.sdk.session.AccountFence
 import me.meeshy.sdk.session.AccountTicket
 import me.meeshy.sdk.session.commitOrWrite
+import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -131,9 +135,9 @@ internal class RoomSuggestionsSource(
 class SuggestionsRepository @Inject constructor(
     database: MeeshyDatabase,
     suggestionDao: SuggestionDao,
-    syncMetaDao: SyncMetaDao,
+    private val syncMetaDao: SyncMetaDao,
     friendRepository: FriendRepository,
-    fence: AccountFence? = null,
+    private val fence: AccountFence? = null,
 ) {
     private val source = RoomSuggestionsSource(
         database = database,
@@ -156,4 +160,28 @@ class SuggestionsRepository @Inject constructor(
 
     /** Écarte une personne proposée, optimiste, avec retour arrière si la passerelle refuse. */
     suspend fun dismiss(userId: String): NetworkResult<Unit> = source.dismiss(userId)
+
+    /**
+     * Combien de personnes ont été proposées depuis la dernière ouverture de la vue Amis (#26118), pour la pastille du
+     * bouton Amis. Le jour vu vit avec le cache du compte (`sync_meta`, en jours depuis l'époque) : aucun appel réseau
+     * ne le porte, et il s'efface avec les données du compte.
+     */
+    fun newSuggestionCount(): Flow<Int> =
+        combine(suggestionsStream(), syncMetaDao.observe(SEEN_DAY_KEY)) { served, seen ->
+            FriendsAttention.newSuggestionCount(served.valueOrNull.orEmpty(), seen?.let { LocalDate.ofEpochDay(it).toString() })
+        }.distinctUntilChanged()
+
+    /** La vue Amis vient de montrer [shown] : ses personnes ne sont plus nouvelles. Un jour ne recule jamais. */
+    suspend fun markSeen(shown: List<FriendSuggestion>) {
+        val ticket = fence?.currentTicket()
+        val newest = FriendsAttention.newestSuggestionDay(shown) ?: return
+        val day = runCatching { LocalDate.parse(newest).toEpochDay() }.getOrNull() ?: return
+        val seen = syncMetaDao.lastSyncedAt(SEEN_DAY_KEY)
+        if (seen != null && seen >= day) return
+        fence.commitOrWrite(ticket) { syncMetaDao.upsert(SyncMetaEntity(SEEN_DAY_KEY, day)) }
+    }
+
+    internal companion object {
+        const val SEEN_DAY_KEY: String = "discover_suggestions_seen_day"
+    }
 }

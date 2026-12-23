@@ -75,7 +75,8 @@ class NotificationToastPolicyTest {
 
     @Test
     fun `un type dont l'interrupteur est coupe reste muet`() {
-        assertThat(decide(notification = notification(type = "member_left")))
+        val prefs = UserNotificationPreferences(memberLeftEnabled = false)
+        assertThat(decide(notification = notification(type = "member_left"), preferences = prefs))
             .isEqualTo(NotificationToastDecision.BlockedByPreferences)
     }
 

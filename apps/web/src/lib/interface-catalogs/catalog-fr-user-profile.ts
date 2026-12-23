@@ -4,8 +4,7 @@
  * Préfixe `userProfile.*` : le préfixe `profile.*` appartient à /me, et deux
  * écrans qui partageraient un préfixe partageraient ses retouches. Ce qui
  * EXISTE déjà est réutilisé, pas redit : `discover.connection.*` et
- * `discover.announce.*` (les mêmes gestes), `profile.stats.*`,
- * `profile.section.stats`, `profile.section.member_since`, `profile.retry`,
+ * `discover.announce.*` (les mêmes gestes), `profile.stats.*`, `profile.retry`,
  * `profile.offline.title`.
  */
 const frUserProfile = {

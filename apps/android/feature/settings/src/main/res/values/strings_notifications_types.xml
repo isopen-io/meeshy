@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_notif_type_game">Game: duo, league, season</string>
+    <string name="settings_notif_type_game">Game: alliance, joust, journey</string>
 </resources>

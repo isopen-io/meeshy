@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_notif_type_game">Gioco: duo, lega, stagione</string>
+    <string name="settings_notif_type_game">Gioco: alleanza, torneo, viaggio</string>
 </resources>

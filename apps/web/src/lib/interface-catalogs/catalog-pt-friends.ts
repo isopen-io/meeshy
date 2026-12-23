@@ -9,6 +9,7 @@ const ptFriends = {
   'friends.door.requests.one': 'Amigos, {count} pedido recebido',
   'friends.door.requests.other': 'Amigos, {count} pedidos recebidos',
   'friends.door.duo.invited': ', um convite para duo',
+  'friends.door.new': ', novas sugestões: {count}',
   'friends.door.circles': ', à espera nos teus círculos: {levels}',
   'list.header.map': 'Mapa dos amigos',
   'feed.header.map': 'Mapa das publicações',

@@ -42,7 +42,7 @@ public fun friendsCircleMarkTag(level: RelationLevel): String = "friends-circle-
 
 /**
  * **Ce que le bouton Amis porte** (#21604, #22737) autour de son [content] : en haut, le chiffre de ce qui attend une
- * réponse (demandes reçues, invitation en duo) ; dans le coin du bas, l'icône du cercle qui m'attend, qui change toutes
+ * réponse (demandes reçues, invitation en duo, nouveaux amis suggérés) ; dans le coin du bas, l'icône du cercle qui m'attend, qui change toutes
  * les trois secondes quand plusieurs cercles attendent, et rien quand aucun n'attend. Aucune flamme : la flamme est
  * l'icône du Proche. Feuille pure : les lois sont [FriendsAttention] et [CircleAttention], la phrase dite appartient au
  * bouton hôte ([friendsCircleReasons]).
@@ -108,4 +108,15 @@ public fun friendsCircleReasons(circles: List<CircleSignal>): List<String> = cir
                 stringResource(R.string.friends_attention_level_request, levelTitle(signal.level, null))
             }
     }
+}
+
+/** Tout ce que le bouton Amis dit après ses demandes et l'invitation en duo : les nouveaux amis suggérés (#26118), puis les cercles. */
+@Composable
+public fun friendsAttentionReasons(attention: FriendsAttention): List<String> {
+    val suggested = if (attention.newSuggestions <= 0) {
+        emptyList()
+    } else {
+        listOf(stringResource(R.string.friends_attention_new_suggestions, attention.newSuggestions))
+    }
+    return suggested + friendsCircleReasons(attention.circles)
 }

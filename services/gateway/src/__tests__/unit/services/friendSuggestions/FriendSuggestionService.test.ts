@@ -41,6 +41,7 @@ const operators: Record<string, (value: unknown, arg: unknown) => boolean> = {
 
 function matches(row: Row, where: Where | undefined): boolean {
   return Object.entries(where ?? {}).every(([key, condition]) => {
+    if (key === 'conversation') return row.conversation === (condition as Where).type;
     if (key === 'OR') return (condition as Where[]).some((branch) => matches(row, branch));
     if (key === 'AND') return (condition as Where[]).every((branch) => matches(row, branch));
     const value = row[key];
@@ -64,6 +65,10 @@ function table(rows: Row[], calls: { count: number }) {
   return {
     rows,
     findMany,
+    groupBy: async (args: { by: readonly [string]; where?: Where }) => {
+      const [field] = args.by;
+      return [...new Set((await findMany({ where: args.where })).map((row) => row[field]))].map((value) => ({ [field]: value }));
+    },
     findUnique: async (args: { where: Where }) => (await findMany({ where: args.where }))[0] ?? null,
     findFirst: async (args: { where: Where }) => (await findMany({ where: args.where }))[0] ?? null,
     count: async (args: { where?: Where } = {}) => (await findMany(args)).length,
@@ -135,13 +140,21 @@ function world(options: { randomPicks?: number; fillers?: number } = {}) {
     db.message.rows.push({ conversationId: 'global', senderId: participantId, messageSource: 'user', deletedAt: null, createdAt });
   };
 
+  const directTalk = (otherId: string, writerId: string | null): void => {
+    const conversationId = `direct-${otherId}`;
+    [VIEWER, otherId].forEach((userId) =>
+      db.participant.rows.push({ id: `${conversationId}-${userId}`, userId, conversationId, isActive: true, conversation: 'direct' }),
+    );
+    if (writerId) db.message.rows.push({ conversationId, senderId: `${conversationId}-${writerId}`, messageSource: 'user', deletedAt: null, createdAt: NOW });
+  };
+
   user(1);
   Array.from({ length: options.fillers ?? 500 }, (_, index) =>
     db.user.rows.push({ id: oid(100_000 + index), username: `filler${index}`, systemLanguage: 'zz', regionalLanguage: null, isActive: true, deletedAt: null, birthDate: ADULT_BIRTH, blockedUserIds: [] }),
   );
   const service = new FriendSuggestionService(db as never, () => options.randomPicks ?? 0);
   const ids = async (now: Date = NOW): Promise<string[]> => (await service.today(VIEWER, now))!.suggestions.map((s) => s.id);
-  return { db, calls, service, user, friends, close, contact, community, request, globalMessage, ids };
+  return { db, calls, service, user, friends, close, contact, community, request, globalMessage, directTalk, linked, ids };
 }
 
 beforeEach(() => hiddenFromSearch.clear());
@@ -417,7 +430,7 @@ describe('FriendSuggestionService.today — la sélection tient toute la journé
 });
 
 describe('FriendSuggestionService — le délai de retour', () => {
-  it('une personne déjà proposée revient le lendemain quand personne de neuf ne complète le quota', async () => {
+  it('une personne proposée et pas encore invitée reste disponible le lendemain', async () => {
     const w = world();
     const first = w.user(10);
     w.contact(VIEWER, first);
@@ -448,6 +461,21 @@ describe('FriendSuggestionService — le délai de retour', () => {
     expect(await w.ids()).toEqual([kept]);
   });
 
+  it('écarter une personne proposée plusieurs jours de suite la retire pour de bon : une ligne plus ancienne ne la ramène pas', async () => {
+    const w = world();
+    const repeated = w.user(10);
+    w.contact(VIEWER, repeated);
+    ['2026-11-30', '2026-12-01'].forEach((day, index) =>
+      w.db.friendSuggestion.rows.push({ id: `old-${index}`, userId: VIEWER, suggestedUserId: repeated, day, rank: 0, reasons: [{ kind: 'in-your-contacts' }], dismissedAt: null }),
+    );
+    expect(await w.ids()).toEqual([repeated]);
+
+    await w.service.dismiss(VIEWER, repeated, NOW);
+
+    expect(await w.ids()).toEqual([]);
+    expect(await w.ids(daysLater(5))).toEqual([]);
+  });
+
   it('une personne écartée ne revient pas avant quatorze jours APRÈS le geste', async () => {
     const w = world();
     const dismissed = w.user(10);
@@ -475,5 +503,72 @@ describe('FriendSuggestionService — le délai de retour', () => {
 
     expect(await w.service.dismiss(VIEWER, w.user(10), NOW)).toBe('not-found');
     expect(w.db.friendSuggestion.rows).toHaveLength(0);
+  });
+});
+
+describe('FriendSuggestionService.today — la file des personnes disponibles (#26118)', () => {
+  const journaled = (w: ReturnType<typeof world>, n: number, day: string, rank = 0): string => {
+    const id = w.user(n);
+    w.db.friendSuggestion.rows.push({ id: `j-${n}`, userId: VIEWER, suggestedUserId: id, day, rank, reasons: [{ kind: 'in-your-contacts' }], dismissedAt: null });
+    return id;
+  };
+
+  it('les propositions du jour s’ajoutent aux précédentes, les plus récentes d’abord, chacune avec son jour', async () => {
+    const w = world();
+    const older = journaled(w, 10, '2026-10-01');
+    const yesterday = [journaled(w, 11, '2026-12-01', 0), journaled(w, 12, '2026-12-01', 1)];
+    const fresh = w.user(13);
+    w.contact(VIEWER, fresh);
+
+    const served = (await w.service.today(VIEWER, NOW))!.suggestions;
+
+    expect(served.map((s) => [s.id, s.suggestedOn])).toEqual([
+      [fresh, '2026-12-02'],
+      [yesterday[0], '2026-12-01'],
+      [yesterday[1], '2026-12-01'],
+      [older, '2026-10-01'],
+    ]);
+  });
+
+  it('garde les cent dernières personnes disponibles', async () => {
+    const w = world();
+    const all = Array.from({ length: 120 }, (_, index) => journaled(w, 1000 + index, `2026-${index < 60 ? '10' : '11'}-01`, index));
+
+    const response = await w.service.today(VIEWER, NOW);
+
+    expect(FriendSuggestionsResponseSchema.safeParse(response).success).toBe(true);
+    expect(response!.suggestions).toHaveLength(100);
+    expect(response!.suggestions[0]!.id).toBe(all[60]);
+    expect(response!.dailyLimit).toBeLessThanOrEqual(10);
+  });
+
+  it('une place libérée par une personne partie se remplit d’une plus ancienne', async () => {
+    const w = world();
+    const all = Array.from({ length: 101 }, (_, index) => journaled(w, 1000 + index, '2026-11-01', index));
+    w.request(VIEWER, all[0]!, 'pending');
+
+    expect(await w.ids()).toEqual(all.slice(1));
+  });
+
+  it('une personne encore disponible n’est pas journalisée une seconde fois', async () => {
+    const w = world();
+    const kept = journaled(w, 10, '2026-12-01');
+    w.contact(VIEWER, kept);
+
+    expect(await w.ids()).toEqual([kept]);
+    expect(w.db.friendSuggestion.rows).toHaveLength(1);
+  });
+
+  it('quitte la file : demande dans un sens ou dans l’autre, Connaissance, message échangé en tête-à-tête', async () => {
+    const w = world();
+    const [asked, asksMe, acquaintance, wroteTo, wroteMe, opened] = [10, 11, 12, 13, 14, 15].map((n, rank) => journaled(w, n, '2026-12-01', rank)) as [string, string, string, string, string, string];
+    w.request(VIEWER, asked, 'pending');
+    w.request(asksMe, VIEWER, 'pending');
+    w.linked(VIEWER, acquaintance, 'ACQUAINTANCE');
+    w.directTalk(wroteTo, VIEWER);
+    w.directTalk(wroteMe, wroteMe);
+    w.directTalk(opened, null);
+
+    expect(await w.ids()).toEqual([opened]);
   });
 });

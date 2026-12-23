@@ -5,6 +5,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { engagementStore } from '@/lib/api/conversation-engagement';
 import { CONVERSATIONS_QUERY_KEY } from '@/lib/api/conversations';
+import { VIEWER_ID } from '@/lib/api/fixtures-base';
+import { fixtureFriendSuggestions } from '@/lib/api/fixtures-friend-suggestions';
+import { FRIEND_SUGGESTIONS_QUERY_KEY } from '@/lib/api/friends-keys';
+import { suggestionsSeen } from '@/lib/view/suggestions-seen';
 import { fixtureFriendRequests, resetFixtureFriendsForTests } from '@/lib/api/fixtures-friends';
 import { performRespondToRequest } from '@/lib/api/friend-actions';
 import {
@@ -121,6 +125,28 @@ const gesteDeps = {
 
 const recues = (): readonly FriendRequestRecord[] =>
   flattenFriendRequests(appQueryClient.getQueryData<FriendRequestsData>(friendRequestsQueryKey('received')));
+
+describe('les nouveaux amis suggérés (#26118)', () => {
+  const servir = () => act(() => void appQueryClient.setQueryData(FRIEND_SUGGESTIONS_QUERY_KEY, fixtureFriendSuggestions()));
+
+  test('ils entrent dans le chiffre et dans le nom, puis en sortent à l’ouverture de la vue Amis', async () => {
+    monter();
+    await attendre(() => pastille() !== null);
+    servir();
+    await attendre(() => pastille()?.getAttribute('data-unread') === '5');
+    expect(pastille()?.getAttribute('data-unread')).toBe('5');
+    expect(porte()?.getAttribute('aria-label')).toBe('Amis, 3 demandes reçues, nouveaux amis suggérés : 2, à voir dans tes cercles : Ami');
+
+    act(() => suggestionsSeen.mark(VIEWER_ID, '2026-12-02'));
+    expect(pastille()?.getAttribute('data-unread')).toBe('3');
+    expect(porte()?.getAttribute('aria-label')).toBe('Amis, 3 demandes reçues, à voir dans tes cercles : Ami');
+  });
+
+  test('sans demande, le nom les dit seuls', () => {
+    expect(friendsDoorLabel('fr', 0, { newSuggestions: 1 })).toBe('Amis, nouveaux amis suggérés : 1');
+    expect(friendsDoorLabel('en', 0, { newSuggestions: 2 })).toBe('Friends, new friend suggestions: 2');
+  });
+});
 
 describe('la porte « Amis » des en-têtes', () => {
   test('elle mène à la vue Amis, cible 44, et se nomme « Amis » sans demande', () => {
