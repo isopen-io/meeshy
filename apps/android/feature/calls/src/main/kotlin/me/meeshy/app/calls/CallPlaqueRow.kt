@@ -4,10 +4,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
@@ -31,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import me.meeshy.feature.calls.R
 import me.meeshy.sdk.model.call.CallButtonRole
+import me.meeshy.sdk.model.call.CallJournalButtonMetrics
 import me.meeshy.sdk.model.call.CallPlaque
 import me.meeshy.sdk.model.call.CallPlaqueKind
 import me.meeshy.ui.icons.MeeshyIcons
@@ -97,24 +100,28 @@ internal fun CallPlaqueRow(
 private fun CallPlaqueChip(title: String, accepts: Boolean, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    CallGlassButtonSurface(
-        role = if (accepts) CallButtonRole.Active else CallButtonRole.Neutral,
-        shape = CircleShape,
-        isPressed = pressed,
+    Box(
         modifier = Modifier
             .defaultMinSize(minHeight = PLAQUE_TARGET, minWidth = PLAQUE_TARGET)
-            .clip(CircleShape)
             .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = if (accepts) MeeshyPalette.Indigo950 else Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.align(Alignment.Center).padding(horizontal = MeeshySpacing.md),
-        )
+        CallGlassButtonSurface(
+            role = if (accepts) CallButtonRole.Active else CallButtonRole.Neutral,
+            shape = CircleShape,
+            isPressed = pressed,
+            modifier = Modifier.height(PLAQUE_DISC_HEIGHT).clip(CircleShape),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = if (accepts) MeeshyPalette.Indigo950 else Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = MeeshySpacing.sm),
+            )
+        }
     }
 }
 
@@ -132,3 +139,4 @@ private fun CallPlaqueClose(onClick: () -> Unit) {
 }
 
 private val PLAQUE_TARGET = 48.dp
+private val PLAQUE_DISC_HEIGHT = CallJournalButtonMetrics.VISUAL_HEIGHT_DP.dp
