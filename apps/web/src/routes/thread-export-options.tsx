@@ -150,7 +150,7 @@ export function ImagerOptions(props: ImagerOptionsProps) {
       );
     case 'palette':
       return (
-        <div data-export-options={facet} className="w-full px-1">
+        <div data-export-options={facet} className="w-full px-3">
           <MeeshyColorDots
             label={t(FACET_LABEL.palette)}
             layout="row"
