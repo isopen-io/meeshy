@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { engagementStore } from '@/lib/api/conversation-engagement';
@@ -127,6 +127,10 @@ const recues = (): readonly FriendRequestRecord[] =>
   flattenFriendRequests(appQueryClient.getQueryData<FriendRequestsData>(friendRequestsQueryKey('received')));
 
 describe('les nouveaux amis suggérés (#26118)', () => {
+  // Un autre fichier qui ouvre la vue Amis laisse le jour servi dans l'instance partagée.
+  beforeEach(() => suggestionsSeen.forget(VIEWER_ID));
+  afterEach(() => suggestionsSeen.forget(VIEWER_ID));
+
   const servir = () => act(() => void appQueryClient.setQueryData(FRIEND_SUGGESTIONS_QUERY_KEY, fixtureFriendSuggestions()));
 
   test('ils entrent dans le chiffre et dans le nom, puis en sortent à l’ouverture de la vue Amis', async () => {
