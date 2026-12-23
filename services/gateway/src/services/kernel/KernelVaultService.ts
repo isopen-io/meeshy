@@ -698,8 +698,9 @@ export class KernelVaultService {
       // remplacé, ni par-dessus le code qu'un autre appareil vient de poser. Les autres appareils reverrouillent dans
       // la même transaction : aucun ne passe entre le nouveau code et sa révocation.
       const changed = await settledWrite(this.prisma, async (tx) => {
-        // La session se relit par une ÉCRITURE : la refermer au même instant entre en conflit au lieu de passer inaperçu.
-        const alive = await tx.kernelSession.updateMany({ where: { id: session.id }, data: { expiresAt: session.expiresAt } });
+        // La session se relit par une ÉCRITURE, d'une valeur NEUVE : reposer la même ne compterait pas comme une écriture
+        // pour MongoDB, et la refermer au même instant n'entrerait pas en conflit.
+        const alive = await tx.kernelSession.updateMany({ where: { id: session.id }, data: { expiresAt: new Date(session.expiresAt.getTime() + 1) } });
         if (alive.count !== 1) return alive;
         const written = await tx.kernelVault.updateMany({
           where: { id: session.vaultId, state: 'ACTIVE', epoch: session.epoch, opaqueRecord: session.vault.opaqueRecord },
