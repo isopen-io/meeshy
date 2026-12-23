@@ -38,7 +38,7 @@ import { ROOMS, CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socket
 import { resolveCallEndedRooms } from '../utils/callEndedFanout';
 import { handleMediaToggle as handleMediaToggleBody, mapMediaToggleError, registerMediaToggleListeners } from './call-media-toggle';
 import { announceRecordingArrival, registerCallRecordingEvents } from './call-recording-events';
-import { evictStaleSameUserSockets } from './call-room-eviction';
+import { createCallHolderRegistry, evictStaleSameUserSockets, isLateJoinOfLosingDevice, otherSocketsOfUser } from './call-room-eviction';
 import { CallSignalReplay } from './call-signal-replay';
 import { DISCONNECT_GRACE_MS, GRACE_EXTENSION_MS, MAX_GRACE_EXTENSIONS, alreadyActiveCallDetails, isCallRevenant } from './call-rejoin';
 import { forceLeaveSparesLiveCall } from './call-force-leave-scope';
@@ -168,6 +168,9 @@ export class CallEventsHandler {
   private messageMeasuresBroadcaster: ((message: unknown, conversationId: string) => Promise<void>) | null = null;
   private readonly refreshLateCallSummary = createLateCallSummaryRefresher({ prisma: () => this.prisma, broadcastEdited: () => this.messageMeasuresBroadcaster, sealed: (message) => this.sealedByObsolescence(message) });
   private rateLimiter = getSocketRateLimiter();
+
+  /** #25742 — la socket qui tient l'appel par compte (celle qui a répondu, puis celle qui a repris). */
+  private readonly callHolders = createCallHolderRegistry();
 
   /**
    * Consecutive degraded quality-report streaks per `${callId}:${participantId}`.
@@ -2149,10 +2152,22 @@ export class CallEventsHandler {
         // Join call room
         await socket.join(ROOMS.call(data.callId));
 
+        // #25742 — l'appareil perdant qui rejoint après le décroché ne déloge pas celui qui tient l'appel.
+        if (!calleeStillRinging && await isLateJoinOfLosingDevice({
+          io, callId: data.callId, userId, socketId: socket.id,
+          registry: this.callHolders, getUserId
+        })) {
+          socket.leave(ROOMS.call(data.callId));
+          socket.emit(CALL_EVENTS.ALREADY_ANSWERED, { callId: data.callId });
+          ack?.({ data: { callSession: callSession as unknown as CallJoinAck['data']['callSession'], iceServers }, success: true });
+          return;
+        }
+
         // C8 — evict our own stale sockets; the remaining room feeds the broadcast below (#9087).
         const roomAfterEviction = calleeStillRinging
           ? null
           : await evictStaleSameUserSockets({ io, callId: data.callId, userId, socketId: socket.id, getUserId });
+        if (!calleeStillRinging && this.callHolders.holderOf(data.callId, userId)) this.callHolders.hold(data.callId, userId, socket.id);
 
         // Get the participant that just joined
         const participant = callSession.participants.find(
@@ -3103,6 +3118,7 @@ export class CallEventsHandler {
           await markCallParticipantsAnswered(this.prisma, answering);
           // #11468 — l'appareil qui répond devient la seule socket de son utilisateur dans la room.
           await evictStaleSameUserSockets({ io, callId: data.callId, userId, socketId: socket.id, getUserId });
+          if (isFirstAnswer) this.callHolders.hold(data.callId, userId, socket.id, await otherSocketsOfUser({ io, userId, socketId: socket.id }));
           await this.callService.updateCallStatus(data.callId, CallStatus.active).catch((err) => logger.warn('call:status update failed (active on answer)', { callId: data.callId, err }));
 
           // Audit Vague 27 — relocated from call:join, where this was
