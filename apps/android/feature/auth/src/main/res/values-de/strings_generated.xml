@@ -139,6 +139,9 @@
     <string name="link_switch_title">Ein anderes Konto öffnen?</string>
     <string name="login_account_row_signed_in">Angemeldet</string>
     <string name="login_button">Anmelden</string>
+    <string name="login_error_locked">Dieses Konto ist vorübergehend gesperrt. Wende dich an den Support.</string>
+    <string name="login_error_locked_until">Dieses Konto ist vorübergehend gesperrt. Versuche es ab %1$s erneut.</string>
+    <string name="login_error_password_not_set">Dieses Konto hat noch kein Passwort. Erhalte einen Anmeldelink per E-Mail.</string>
     <string name="login_forgot_password">Passwort vergessen?</string>
     <string name="login_keep_signed_in">Auf diesem Gerät angemeldet bleiben</string>
     <string name="login_magic_link">Mit E-Mail anmelden</string>

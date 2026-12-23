@@ -73,6 +73,8 @@ const en = {
   'callControls.journal.view': 'Journal version',
   'callControls.camera.denied': 'Camera access is denied',
   'callControls.camera.failed': 'The camera couldn’t open',
+  'callControls.camera.lost': 'Camera lost: it’s turned off',
+  'callControls.microphone.lost': 'Microphone lost: you’re muted',
   'callControls.camera.settings': 'Settings',
   'callControls.transcription.permission.peer': 'The other person is reading captions. Transcribe your voice?',
   'callControls.transcription.permission.accept': 'Transcribe',

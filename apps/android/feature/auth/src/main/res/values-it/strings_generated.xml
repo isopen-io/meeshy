@@ -139,6 +139,9 @@
     <string name="link_switch_title">Aprire un altro account?</string>
     <string name="login_account_row_signed_in">Connesso</string>
     <string name="login_button">Accedi</string>
+    <string name="login_error_locked">Questo account è temporaneamente bloccato. Contatta l’assistenza.</string>
+    <string name="login_error_locked_until">Questo account è temporaneamente bloccato. Riprova dopo %1$s.</string>
+    <string name="login_error_password_not_set">Questo account non ha ancora una password. Ricevi un link di accesso via e-mail.</string>
     <string name="login_forgot_password">Password dimenticata?</string>
     <string name="login_keep_signed_in">Resta connesso su questo dispositivo</string>
     <string name="login_magic_link">Accedi con email</string>
