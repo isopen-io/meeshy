@@ -111,10 +111,14 @@ public nonisolated enum MeeshyAddPanelRule {
 
     /// Les filtres FLOTTENT sur le haut des pages : une page dont l'onglet en
     /// sert démarre sous la bande (son défilement passe dessous) ; les autres
-    /// gardent leur haut.
+    /// gardent leur haut. Entre la capsule des filtres et la page, `filtersGap` (#26168),
+    /// dont la bande porte déjà `xs`.
     public static func pageTopInset(hasFilters: Bool, bandHeight: CGFloat) -> CGFloat {
-        hasFilters ? max(0, bandHeight) : 0
+        hasFilters ? max(0, bandHeight) + filtersGap - MeeshySpacing.xs : 0
     }
+
+    /// L'espace net entre les filtres et la page.
+    static let filtersGap: CGFloat = MeeshySpacing.md
 
     /// Seuls les ONGLETS font glisser leur pastille d'une puce à l'autre ; les
     /// filtres basculent sur place, comme toute rangée de puces du kit.

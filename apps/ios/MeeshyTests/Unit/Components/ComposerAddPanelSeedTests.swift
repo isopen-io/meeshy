@@ -193,7 +193,7 @@ final class ComposerAddPanelSeedTests: XCTestCase {
         XCTAssertEqual(photosOnly.libraryKinds, [.photo])
         var sealed = ComposerAddPanelSeed.profileQuick
         sealed.isEndToEnd = true
-        XCTAssertEqual(sealed.libraryKinds, [], "chiffrée de bout en bout, l'emoji seul : la photothèque ne montre rien")
+        XCTAssertEqual(sealed.libraryKinds, [.photo, .video], "chiffrée de bout en bout, l'appareil chiffre les pièces (#10789)")
     }
 
     /// Le message rapide d'un profil acceptait la vidéo et n'en montrait aucune (`matching: .images`).

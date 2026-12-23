@@ -379,6 +379,7 @@ struct UniversalComposerBar: View {
     @State var panelArrival = ComposerPanelArrival.rises // clavier levé : le panneau prend sa place d'un coup
     @State var dockedKeyboardHeight: CGFloat? // la place que le clavier laisse vraiment sous la barre
     @State var panelLanding: CGFloat? // clavier posé sous un panneau plus haut : la hauteur où il se replie avant de partir
+    @State var panelFades = false // le clavier monte : le panneau et son fond s'effacent avec lui (#26168)
     @State var panelKeyboard = ComposerPanelKeyboardDriver() // le relais panneau ↔ clavier, hors du corps
     @State var currentLanguage: String = "fr"
 

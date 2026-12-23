@@ -49,7 +49,7 @@ extension UniversalComposerBar {
         // Top-aligned and filling the height its host gives it (#8869).
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .modifier(ComposerLibraryMorphStage(stage: panelStage))
-        .background(style == .dark ? Color.black.opacity(0.18) : theme.inputBackground.opacity(0.6))
+        .opacity(panelFades ? 0 : 1)
     }
 
     /// Ce que la barre branche sur le panneau : ses portes, sa destination de
@@ -190,7 +190,7 @@ extension UniversalComposerBar {
 
     /// Le (+) ouvre le panneau ; ouvert, il devient × et rend le clavier (`ComposerPlusButton`).
     var attachButton: some View {
-        ComposerPlusButton(isOpen: showAttachOptions, count: plusCount, tint: servedAccent, iconColor: iconTint,
+        ComposerPlusButton(isOpen: showAttachOptions && !panelFades, count: plusCount, tint: servedAccent, iconColor: iconTint,
                            rotation: attachRotation) {
             guard !oneLine.plusHold.consumesTap() else { return }
             onAnyInteraction?()
@@ -225,7 +225,7 @@ extension UniversalComposerBar {
     /// (`ComposerPanelArrival`) ; sans clavier, il suit le ressort du kit.
     func setPanel(open: Bool, arrival: ComposerPanelArrival) {
         panelArrival = arrival
-        arrival.apply(reduceMotion: reduceMotion) { showAttachOptions = open }
+        arrival.apply(reduceMotion: reduceMotion) { showAttachOptions = open; panelFades = false }
     }
 
     /// Ce que le relais panneau ↔ clavier lit et écrit de la barre (`ComposerPanelKeyboardDriver.Bar`).

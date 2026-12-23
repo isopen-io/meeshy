@@ -18,6 +18,33 @@ final class SeenMessageAccumulatorTests: XCTestCase {
         SeenMessageAccumulator(dwellMs: dwell, batchSize: batchSize, reportedCap: reportedCap)
     }
 
+    // MARK: - Recouvert (#26168)
+
+    func test_covered_neverCountsAsRead_evenWhenTheReaderDeclaresTheBottom() {
+        var acc = makeAccumulator()
+        acc.appeared("m1", at: 1000)
+        acc.covered("m1")
+
+        XCTAssertEqual(acc.promoteAndDrain(at: 9000), [])
+    }
+
+    func test_uncovered_startsADwell_andNeverRestartsOneInProgress() {
+        var acc = makeAccumulator()
+        acc.uncovered("m1", at: 1000)
+        acc.uncovered("m1", at: 1000 + dwell - 1)
+
+        XCTAssertEqual(acc.drain(at: 1000 + dwell), ["m1"])
+    }
+
+    func test_uncovered_alreadyReported_isNotReportedTwice() {
+        var acc = makeAccumulator()
+        acc.appeared("m1", at: 1000)
+        XCTAssertEqual(acc.drain(at: 2000), ["m1"])
+        acc.uncovered("m1", at: 2100)
+
+        XCTAssertEqual(acc.promoteAndDrain(at: 3000), [])
+    }
+
     // MARK: - Seuil de présence
 
     func test_disappeared_belowDwell_isNotRetained() {
