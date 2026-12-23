@@ -436,9 +436,7 @@ struct MessageCardLayoutEngine {
             let textLeft = media.besideIsLeft ? canvas.right - column : canvas.left
             var replyPainter = painter.column(left: textLeft, right: textLeft + column, bubbleWidth: column - MessageCardMetrics.bubbleOffset)
             if hasReply || chrome.replyAuthor > 0 {
-                let reply = replyPainter.block(input.reply, lines: sized.replyLines, levels: sized.replyLevels, separators: sized.replySeparators, names: sized.replyNames, time: input.replyTime, style: replyStyle)
-                nameRegions += reply.name.map { [MessageCardRegion(part: .author, frame: $0)] } ?? []
-                regions.append(contentsOf: blockRegions(reply, part: .reply, left: textLeft, width: column, bottom: replyPainter.y))
+                paintReply(&replyPainter, sized, style: replyStyle, left: textLeft, width: column, regions: &regions, names: &nameRegions)
             }
             painter.ops.append(contentsOf: replyPainter.ops)
             painter.ops.append(contentsOf: mediaOps(side, x: mediaX, y: rowTop, width: side.width))
@@ -448,9 +446,7 @@ struct MessageCardLayoutEngine {
             }
             painter.y = max(replyPainter.y, rowTop + side.height)
         } else if hasReply || chrome.replyAuthor > 0 {
-            let reply = painter.block(input.reply, lines: sized.replyLines, levels: sized.replyLevels, separators: sized.replySeparators, names: sized.replyNames, time: input.replyTime, style: replyStyle)
-            nameRegions += reply.name.map { [MessageCardRegion(part: .author, frame: $0)] } ?? []
-            regions.append(contentsOf: blockRegions(reply, part: .reply, left: canvas.left, width: textWidth, bottom: painter.y))
+            paintReply(&painter, sized, style: replyStyle, left: canvas.left, width: textWidth, regions: &regions, names: &nameRegions)
         }
 
         if let below = media.below {
@@ -519,6 +515,15 @@ struct MessageCardLayoutEngine {
         painter.ops.append(contentsOf: badge.ops)
         painter.y += MessageCardKindMetrics.span
         return [badge.region]
+    }
+
+    /// La réponse, dans sa colonne, avec les zones qu'on y touche.
+    private func paintReply(_ painter: inout MessageCardPainter, _ sized: Sized, style: MessageCardBlockStyle, left: Double, width: Double,
+                            regions: inout [MessageCardRegion], names: inout [MessageCardRegion]) {
+        let reply = painter.block(input.reply, lines: sized.replyLines, levels: sized.replyLevels, separators: sized.replySeparators,
+                                  names: sized.replyNames, time: input.replyTime, style: style)
+        names += reply.name.map { [MessageCardRegion(part: .author, frame: $0)] } ?? []
+        regions.append(contentsOf: blockRegions(reply, part: .reply, left: left, width: width, bottom: painter.y))
     }
 
     /// Les zones d'un bloc peint : la sienne, puis celle de son lien, qu'on touche en premier.

@@ -21,7 +21,7 @@ public extension MessageCardSubject {
         )
         let signed = MessageCardMediaAuthor(reply, isQuoted: false)
         return MessageCardSubject(quoted: nil, reply: reply, sentAt: post.timestamp,
-                                  media: media.map { $0.by(signed) }, heroID: leadMedia.first?.media.id,
+                                  media: media.map { $0.by(signed) },
                                   kind: .of(support: post.type ?? "POST", supportPainted: true, comment: false))
     }
 
