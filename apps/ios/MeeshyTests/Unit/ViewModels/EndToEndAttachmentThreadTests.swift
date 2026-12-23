@@ -22,6 +22,7 @@ final class EndToEndAttachmentThreadTests: XCTestCase {
     private let bob = "00000000000000000000bb22"
     private let serverId = "00000000000000000000ab51"
     private let fileName = "IMG-\(UUID().uuidString).jpg"
+    private var socket = MockMessageSocket()
 
     private func temporaryDirectory() throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("e2ee-thread-\(UUID().uuidString)", isDirectory: true)
@@ -36,12 +37,13 @@ final class EndToEndAttachmentThreadTests: XCTestCase {
         return runtime
     }
 
-    private func openThread(as userId: String, with peerId: String, endToEnd: any EndToEndMessagingProviding, media: EndToEndAttachmentVault) async throws -> (ConversationViewModel, MessagePersistenceActor, DatabaseQueue) {
+    private func openThread(as userId: String, with peerId: String, endToEnd: any EndToEndMessagingProviding, media: EndToEndAttachmentVault, pieces: (any EndToEndPieceSealing)? = nil) async throws -> (ConversationViewModel, MessagePersistenceActor, DatabaseQueue) {
         await CacheCoordinator.shared.messages.invalidate(for: conversationId)
         let auth = MockAuthManager()
         auth.simulateLoggedIn(user: MeeshyUser(id: userId, username: "u\(userId.suffix(2))", displayName: "U"))
         let messageService = MockMessageService()
         let socket = MockMessageSocket()
+        self.socket = socket
         socket.isConnected = true
         let pool = try DatabaseQueue()
         try MessageDatabaseMigrations.runAll(on: pool)
@@ -57,7 +59,7 @@ final class EndToEndAttachmentThreadTests: XCTestCase {
                     persistence: persistence, syncEngine: ConversationSyncEngine.shared,
                     messageService: messageService, regimeLedger: EndToEndRegimeLedger()
                 ),
-                endToEndClear: EndToEndThreadClear(media: media)
+                endToEndClear: EndToEndThreadClear(media: media, pieces: { pieces })
             ),
             networkMonitor: FakeNetworkMonitor(isOnline: true), offlineQueue: FakeOfflineMessageQueue(), endToEnd: endToEnd
         )
@@ -66,12 +68,14 @@ final class EndToEndAttachmentThreadTests: XCTestCase {
     }
 
     /// Ce que la passerelle sert : le littéral et les blobs OPAQUES, jamais le pointeur.
-    private func served(blobIds: [String]) -> APIMessage {
+    private func served(blobIds: [String], clientMessageId: String? = nil, id: String? = nil) -> APIMessage {
+        let serverId = id ?? serverId
+        let client = clientMessageId.map { #""clientMessageId":"\#($0)","# } ?? ""
         let attachments = blobIds.map {
             #"{"id":"\#($0)","messageId":"\#(serverId)","fileName":"e2ee_\#($0).bin","originalName":"","mimeType":"application/octet-stream","fileSize":592,"fileUrl":"2026/10/\#(alice)/e2ee_\#($0).bin","uploadedBy":"\#(alice)","isEncrypted":true,"encryptionMode":"e2ee","createdAt":"2026-10-25T12:00:00.000Z"}"#
         }.joined(separator: ",")
         return JSONStub.decode("""
-        {"id":"\(serverId)","conversationId":"\(conversationId)","senderId":"\(alice)",
+        {"id":"\(serverId)",\(client)"conversationId":"\(conversationId)","senderId":"\(alice)",
          "content":"\(E2EEWire.contentPlaceholder)","isEncrypted":true,"encryptionMode":"\(E2EEWire.mode)",
          "messageType":"file","messageSource":"user","createdAt":"2026-10-25T12:00:00.000Z",
          "attachments":[\(attachments)],
@@ -216,5 +220,143 @@ final class EndToEndAttachmentThreadTests: XCTestCase {
         let shown = try XCTUnwrap(rendered(serverId, in: thread))
         XCTAssertTrue(shown.attachments.isEmpty, "aucune pièce que le serveur ajoute n'apparaît sous le message d'Alice")
         XCTAssertEqual(shown.messageType, .text)
+    }
+
+    // MARK: - Côté expéditeur (audit du 2026-12-23)
+
+    private struct Sender {
+        let thread: ConversationViewModel
+        let pool: DatabaseQueue
+        let e2ee: MockEndToEndMessaging
+        let blobs: InMemoryBlobGateway
+        let media: EndToEndAttachmentVault
+        let sealer: EndToEndPieceSealer
+        let photo: Data
+        let file: URL
+        let tempId = ClientMessageId.generate()
+    }
+
+    private let legend = "légende secrète"
+
+    private func senderThread() async throws -> Sender {
+        let dir = try temporaryDirectory()
+        let blobs = InMemoryBlobGateway()
+        let media = EndToEndAttachmentVault(paths: EndToEndMediaPaths(directory: dir.appendingPathComponent("alice")), fetcher: blobs)
+        let sealer = EndToEndPieceSealer(uploader: blobs, vault: media, temporaryDirectory: dir)
+        let e2ee = MockEndToEndMessaging()
+        let (thread, _, pool) = try await openThread(as: alice, with: bob, endToEnd: e2ee, media: media, pieces: sealer)
+        let photo = Data([0xFF, 0xD8, 0xFF, 0xE0]) + Data("photo-sentinelle-\(UUID().uuidString)".utf8)
+        let file = dir.appendingPathComponent(fileName)
+        try photo.write(to: file)
+        return Sender(thread: thread, pool: pool, e2ee: e2ee, blobs: blobs, media: media, sealer: sealer, photo: photo, file: file)
+    }
+
+    private func pose(_ sender: Sender, protection: MessageProtectionIntent = .none) async {
+        let local = MeeshyMessageAttachment(
+            id: "local1", fileName: fileName, originalName: fileName, mimeType: "image/jpeg", fileSize: sender.photo.count,
+            fileUrl: sender.file.absoluteString, thumbnailUrl: sender.file.absoluteString, uploadedBy: alice
+        )
+        sender.thread.insertOptimisticMediaMessage(
+            tempId: sender.tempId, content: legend, attachments: [local], messageType: .image, replyToId: nil, protection: protection
+        )
+        await eventually("la bulle posée montre la photo locale et sa légende") {
+            let shown = rendered(sender.tempId, in: sender.thread)
+            return shown?.content == legend && shown?.attachments.first?.fileUrl == sender.file.absoluteString
+        }
+    }
+
+    private func sealedMessage(_ sender: Sender) async throws -> OutgoingMessage {
+        let pointers = try await sender.sealer.seal([EndToEndPieceSource(
+            localId: "local1", fileURL: sender.file, contentType: "image/jpeg", fileName: fileName, kind: .image,
+            width: nil, height: nil, durationMs: nil, thumbHash: nil, thumbnailJPEG: nil, transcript: nil
+        )])
+        return OutgoingMessage(
+            conversationId: ConversationID(conversationId), content: legend, relation: .none,
+            attachments: OutgoingAttachments(ids: pointers.flatMap(\.blobIds), previews: nil, sealed: pointers),
+            protection: MessageProtectionIntent.none, reusedClientMessageId: MessageID(sender.tempId)
+        )
+    }
+
+    private func showsSealedPhoto(_ id: String, _ sender: Sender) -> Bool {
+        guard let shown = rendered(id, in: sender.thread), shown.content == legend, shown.messageType == .image,
+              let piece = shown.attachments.first, piece.originalName == fileName, piece.encryptionMode == E2EEWire.mode,
+              let url = URL(string: piece.fileUrl), let bytes = try? Data(contentsOf: url) else { return false }
+        return bytes == sender.photo
+    }
+
+    private func attachmentColumns(_ sender: Sender) async throws -> String {
+        let rows = try await sender.pool.read { db in try MessageRecord.fetchAll(db) }
+        return rows.map { row in
+            [row.content, row.attachmentsJson.map { String(decoding: $0, as: UTF8.self) }].compactMap { $0 }.joined()
+        }.joined()
+    }
+
+    /// Constats 1 et 2 — la légende et la photo d'Alice restent lisibles à la pose, à l'accusé et
+    /// à l'écho ; la base des messages, relue APRÈS l'écho, ne porte ni légende, ni nom, ni adresse du clair.
+    func test_maPhotoAvecSaLegende_resteLisibleALaPose_aLAccuse_etALEcho_sansClairDansLaBase() async throws {
+        let sender = try await senderThread()
+        await pose(sender)
+        let outgoing = try await sealedMessage(sender)
+
+        let accepted = await sender.thread.send(outgoing).isAccepted
+        XCTAssertTrue(accepted)
+        await eventually("à l'accusé, la bulle lit la pièce du coffre") { showsSealedPhoto(sender.tempId, sender) }
+
+        let ackedId = "000000000000000000000001"
+        socket.messageReceived.send(served(blobIds: outgoing.attachments.ids ?? [], clientMessageId: sender.tempId, id: ackedId))
+        try? await Task.sleep(nanoseconds: 600_000_000)
+
+        XCTAssertTrue(showsSealedPhoto(sender.tempId, sender), "l'écho ne remplace ni la légende ni la photo")
+        let columns = try await attachmentColumns(sender)
+        XCTAssertFalse(columns.contains(legend), "la légende ne vit qu'au coffre")
+        XCTAssertFalse(columns.contains(fileName), "ni le nom du fichier")
+        XCTAssertFalse(columns.contains("file:"), "ni l'adresse du clair")
+        XCTAssertFalse(columns.contains("jpeg"), "ni le type")
+    }
+
+    /// Constat 3 — « Touchez pour réessayer » renvoie vraiment : la pièce se rechiffre depuis son
+    /// fichier gardé, avec sa légende et sa protection, sous le même identifiant client.
+    func test_unePieceRestéeEnEchec_seRenvoieChiffree_avecSaLegendeEtSaProtection() async throws {
+        let sender = try await senderThread()
+        await pose(sender, protection: MessageProtectionIntent(isViewOnce: true))
+        await sender.thread.markOptimisticMediaFailed(tempId: sender.tempId, reason: "coupure")
+        await eventually("la bulle est en échec") {
+            sender.thread.messages.first { $0.id == sender.tempId }?.deliveryStatus == .failed
+        }
+
+        await sender.thread.retryMessage(messageId: sender.tempId)
+
+        let sent = try XCTUnwrap(sender.e2ee.deliveredContents.last)
+        XCTAssertEqual(sent.text, legend)
+        XCTAssertEqual(sent.clientMessageId, sender.tempId)
+        let pointer = try XCTUnwrap(sent.attachments?.first)
+        let blob = try XCTUnwrap(sender.blobs.stored[pointer.id])
+        XCTAssertEqual(try E2EEAttachmentCipher.open(blob, with: pointer.secret), sender.photo)
+        await eventually("la bulle renvoyée lit la pièce du coffre") { showsSealedPhoto(sender.tempId, sender) }
+    }
+
+    /// Constat 3 — le fichier disparu : l'échec le dit, rien ne part, rien ne boucle.
+    func test_unePieceDontLeFichierADisparu_ditDeLaJoindreDeNouveau() async throws {
+        let sender = try await senderThread()
+        await pose(sender)
+        await sender.thread.markOptimisticMediaFailed(tempId: sender.tempId, reason: "coupure")
+        await eventually("la bulle est en échec") {
+            sender.thread.messages.first { $0.id == sender.tempId }?.deliveryStatus == .failed
+        }
+        try FileManager.default.removeItem(at: sender.file)
+
+        await sender.thread.retryMessage(messageId: sender.tempId)
+
+        XCTAssertTrue(sender.e2ee.deliveredContents.isEmpty)
+        let row = try await sender.pool.read { db in try MessageRecord.fetchAll(db) }.first
+        XCTAssertEqual(row?.lastError, EndToEndSendRefusal.pieceUploadFailed.userMessage)
+    }
+
+    /// Constat 9 — un blob que la passerelle ne reconnaît pas est un REFUS lisible, pas une panne réseau.
+    func test_unBlobRefuseParLaPasserelle_estUnRefusDePiece_pasUnePanneDeTransport() {
+        let error = MeeshyError.rejected(APIRejection(statusCode: 400, code: "E2EE_ATTACHMENT_INVALID", message: "Pièce invalide"))
+        guard case .refused(.pieceUploadFailed) = EndToEndSendSealer.classify(error) else {
+            return XCTFail("un refus définitif n'est pas une panne de transport")
+        }
     }
 }

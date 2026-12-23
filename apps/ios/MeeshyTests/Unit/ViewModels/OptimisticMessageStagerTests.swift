@@ -203,7 +203,8 @@ final class OptimisticMessageStagerTests: XCTestCase {
         XCTAssertNil(engine.lastSentFacet?.preview)
     }
 
-    func test_stageMedia_sealed_dropsTheCaption() async {
+    /// La légende vit au coffre (`EndToEndSendSealer.keep`) ; la ligne le DIT, sinon rien ne la relit.
+    func test_stageMedia_sealed_writesTheLiteral_soTheThreadReadsTheCaptionInTheVault() async {
         let (sut, persistence, engine, _) = makeSUT()
         let draft = OptimisticMediaDraft(
             conversationId: "conv-1", tempId: "temp_media", content: "légende secrète", attachments: [], messageType: .image,
@@ -213,7 +214,11 @@ final class OptimisticMessageStagerTests: XCTestCase {
         sut.stageMedia(draft, author: sealedAuthor)
 
         await waitUntil { persistence.records.count == 1 && engine.updateConversationAfterSendCallCount == 1 }
-        XCTAssertNil(persistence.records.first?.content)
+        let record = persistence.records.first
+        XCTAssertEqual(record?.content, E2EEWire.contentPlaceholder)
+        XCTAssertEqual(record?.isEncrypted, true)
+        XCTAssertEqual(record?.encryptionMode, E2EEWire.mode)
+        XCTAssertEqual(record?.messageType, "text", "ni pièce ni type de pièce : la ligne ne dit rien du clair")
         XCTAssertNotEqual(engine.lastSentFacet?.preview, "légende secrète")
     }
 

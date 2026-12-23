@@ -361,4 +361,107 @@ final class EndToEndDiskPlaintextLawTests: XCTestCase {
         clearServed.stickerJson = served.stickerJson
         XCTAssertFalse(upsertMutatedFieldsEqual(clear, clearServed), "une ligne en clair qui gagne un sticker s'écrit")
     }
+
+    // MARK: - Les pièces d'une ligne chiffrée (audit du 2026-12-23, constat 2)
+
+    private func piece(mode: String?, url: String = "file:///coffre/contrat.pdf") -> MeeshyMessageAttachment {
+        MeeshyMessageAttachment(
+            id: "blob1", messageId: "srv_a1", fileName: "contrat.pdf", originalName: "contrat.pdf", mimeType: "application/pdf",
+            fileUrl: url, uploadedBy: "u1", createdAt: Date(timeIntervalSince1970: 1_700_000_000), isEncrypted: mode != nil, encryptionMode: mode
+        )
+    }
+
+    private func sealedRow(_ localId: String, serverId: String? = nil, pieces: [MeeshyMessageAttachment]?) throws -> MessageRecord {
+        var row = MessageRecordFactory.make(localId: localId, content: E2EEWire.contentPlaceholder)
+        row.serverId = serverId
+        row.isEncrypted = true
+        row.encryptionMode = E2EEWire.mode
+        row.attachmentsJson = try pieces.map { try JSONEncoder().encode($0) }
+        return row
+    }
+
+    private func storedPieces(in queue: DatabaseQueue) throws -> String {
+        try queue.read { db in try Data.fetchAll(db, sql: "SELECT attachmentsJson FROM messages WHERE attachmentsJson IS NOT NULL") }
+            .map { String(decoding: $0, as: UTF8.self) }.joined()
+    }
+
+    private func assertOpaque(_ column: String, file: StaticString = #filePath, line: UInt = #line) {
+        for clear in ["contrat", "file:", "pdf"] { XCTAssertFalse(column.contains(clear), clear, file: file, line: line) }
+        XCTAssertTrue(column.contains("blob1"), "le blob reste rattaché", file: file, line: line)
+    }
+
+    /// L'écho de ma pièce passait par du SQL brut, hors de l'encodage de `MessageRecord`.
+    func test_theEchoOfMyPiece_isWrittenOpaque() async throws {
+        let (actor, queue) = try makeActor()
+        let row = try sealedRow("cid_a1", pieces: [piece(mode: nil)])
+        try await queue.write { db in try row.insert(db) }
+
+        try await actor.updateServerAckedFields(
+            localId: "cid_a1", content: nil, attachmentsJson: try JSONEncoder().encode([piece(mode: E2EEWire.mode)]),
+            reactionsJson: nil, pinnedAt: nil, pinnedBy: nil, isEdited: false, editedAt: nil, deletedAt: nil,
+            deliveredCount: 0, readCount: 0, deliveredToAllAt: nil, readByAllAt: nil, updatedAt: Date()
+        )
+
+        assertOpaque(try storedPieces(in: queue))
+    }
+
+    func test_anEchoWithoutPieces_sealsTheLocalOnesTheRowStillHolds() async throws {
+        let (actor, queue) = try makeActor()
+        let row = try sealedRow("cid_a2", pieces: [piece(mode: nil)])
+        try await queue.write { db in try row.insert(db) }
+
+        try await actor.updateServerAckedFields(
+            localId: "cid_a2", content: nil, attachmentsJson: nil, reactionsJson: nil, pinnedAt: nil, pinnedBy: nil,
+            isEdited: false, editedAt: nil, deletedAt: nil, deliveredCount: 0, readCount: 0,
+            deliveredToAllAt: nil, readByAllAt: nil, updatedAt: Date()
+        )
+
+        assertOpaque(try storedPieces(in: queue))
+    }
+
+    func test_updatingThePiecesOfAnEndToEndRow_isSealed_whateverItsWriterHolds() async throws {
+        let (actor, queue) = try makeActor()
+        let row = try sealedRow("cid_a3", serverId: "srv_a1", pieces: nil)
+        try await queue.write { db in try row.insert(db) }
+
+        try await actor.updateAttachmentsJson(localId: "cid_a3", attachmentsJson: try JSONEncoder().encode([piece(mode: E2EEWire.mode)]))
+
+        assertOpaque(try storedPieces(in: queue))
+    }
+
+    func test_anAcknowledgedRow_neverKeepsALocalFile_butAPendingOneDoes_untilItLeaves() throws {
+        let (_, queue) = try makeActor()
+        let pending = try sealedRow("cid_a4", pieces: [piece(mode: nil)])
+        try queue.write { db in try pending.insert(db) }
+        XCTAssertTrue(try storedPieces(in: queue).contains("file:"), "la bulle en cours d'envoi relit son fichier (#12952)")
+
+        var acked = pending
+        acked.serverId = "srv_a4"
+        let written = acked
+        try queue.write { db in try written.update(db) }
+
+        assertOpaque(try storedPieces(in: queue))
+    }
+
+    func test_aServedOpaquePiece_isWrittenAsServed_andAClearRowIsUntouched() throws {
+        let served = MeeshyMessageAttachment(
+            id: "blob2", messageId: "srv_a5", fileName: "e2ee_blob2.bin", mimeType: "application/octet-stream",
+            fileUrl: "2026/10/u/e2ee_blob2.bin", uploadedBy: "u1", isEncrypted: true, encryptionMode: E2EEWire.mode
+        )
+        let row = try sealedRow("srv_a5", serverId: "srv_a5", pieces: [served])
+        XCTAssertEqual(EndToEndDiskPlaintextLaw.sealed(row).attachmentsJson, row.attachmentsJson)
+
+        var clear = MessageRecordFactory.make(localId: "srv_a6", content: "clair")
+        clear.attachmentsJson = try JSONEncoder().encode([piece(mode: nil)])
+        XCTAssertEqual(EndToEndDiskPlaintextLaw.sealed(clear).attachmentsJson, clear.attachmentsJson)
+    }
+
+    func test_aSealedFacet_carriesItsPiecesOpaque() {
+        let facet = LastMessageFacet.sent(id: "cid_a7", text: "", at: Date(), attachments: [piece(mode: E2EEWire.mode)])
+
+        let sealed = facet.sealedForEndToEnd(true)
+
+        XCTAssertEqual(sealed.attachments.map(\.id), ["blob1"])
+        XCTAssertFalse(sealed.attachments.contains { $0.originalName == "contrat.pdf" || $0.fileUrl.hasPrefix("file:") })
+    }
 }

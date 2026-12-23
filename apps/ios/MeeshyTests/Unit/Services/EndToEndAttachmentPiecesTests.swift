@@ -1,4 +1,7 @@
 import XCTest
+import AVFoundation
+import ImageIO
+import UniformTypeIdentifiers
 import MeeshyE2EE
 import MeeshySDK
 @testable import Meeshy
@@ -114,6 +117,168 @@ final class EndToEndAttachmentPiecesTests: XCTestCase {
             XCTFail("rien ne part")
         } catch {}
         XCTAssertTrue(gateway.stored.isEmpty)
+    }
+
+    // MARK: - Le lieu de la prise ne part pas (audit du 2026-12-23, constat 4)
+
+    private func geotaggedJPEG(in dir: URL) throws -> URL {
+        let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+        let context = try XCTUnwrap(CGContext(data: nil, width: 64, height: 48, bitsPerComponent: 8, bytesPerRow: 0,
+                                              space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        context.fill(CGRect(x: 0, y: 0, width: 64, height: 48))
+        let image = try XCTUnwrap(context.makeImage())
+        let url = dir.appendingPathComponent("IMG_GPS.jpg")
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil))
+        let gps: [CFString: Any] = [
+            kCGImagePropertyGPSLatitude: 48.8566, kCGImagePropertyGPSLatitudeRef: "N",
+            kCGImagePropertyGPSLongitude: 2.3522, kCGImagePropertyGPSLongitudeRef: "E",
+        ]
+        CGImageDestinationAddImage(destination, image, [kCGImagePropertyGPSDictionary: gps] as CFDictionary)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+        return url
+    }
+
+    private func gps(of data: Data) throws -> Any? {
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
+        let properties = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+        return properties[kCGImagePropertyGPSDictionary]
+    }
+
+    private func pieceSource(_ url: URL, kind: E2EEAttachmentPointer.Kind, contentType: String) -> EndToEndPieceSource {
+        EndToEndPieceSource(
+            localId: "local1", fileURL: url, contentType: contentType, fileName: url.lastPathComponent, kind: kind,
+            width: nil, height: nil, durationMs: nil, thumbHash: nil, thumbnailJPEG: nil, transcript: nil
+        )
+    }
+
+    func test_seal_unePhotoVenueDeFichiers_partSansSonLieu_etLOriginalNeBougePas() async throws {
+        let dir = try temporaryDirectory()
+        let gateway = InMemoryBlobGateway()
+        let store = vault(gateway, in: dir)
+        let photo = try geotaggedJPEG(in: dir)
+        XCTAssertNotNil(try gps(of: Data(contentsOf: photo)), "la pièce de départ porte un lieu")
+
+        let sealer = EndToEndPieceSealer(uploader: gateway, vault: store, temporaryDirectory: dir, keepsImageLocation: { false })
+        let pointer = try XCTUnwrap(try await sealer.seal([pieceSource(photo, kind: .image, contentType: "image/jpeg")]).first)
+
+        let opened = try E2EEAttachmentCipher.open(try XCTUnwrap(gateway.stored[pointer.id]), with: pointer.secret)
+        XCTAssertNil(try gps(of: opened), "le lieu ne part pas chez le destinataire")
+        XCTAssertNil(try gps(of: Data(contentsOf: store.paths.file(for: pointer))))
+        XCTAssertNotNil(try gps(of: Data(contentsOf: photo)))
+        let leftovers = try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasPrefix("e2ee-") }
+        XCTAssertEqual(leftovers, [], "aucune copie de travail ne reste")
+    }
+
+    func test_seal_leReglageConserverLeLieu_estRespecte() async throws {
+        let dir = try temporaryDirectory()
+        let gateway = InMemoryBlobGateway()
+        let photo = try geotaggedJPEG(in: dir)
+        let sealer = EndToEndPieceSealer(uploader: gateway, vault: vault(gateway, in: dir), temporaryDirectory: dir, keepsImageLocation: { true })
+
+        let pointer = try XCTUnwrap(try await sealer.seal([pieceSource(photo, kind: .image, contentType: "image/jpeg")]).first)
+
+        let opened = try E2EEAttachmentCipher.open(try XCTUnwrap(gateway.stored[pointer.id]), with: pointer.secret)
+        XCTAssertNotNil(try gps(of: opened))
+    }
+
+    private func geotaggedMovie(in dir: URL) async throws -> URL {
+        let url = dir.appendingPathComponent("IMG_0007.mov")
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        let place = AVMutableMetadataItem()
+        place.identifier = .quickTimeMetadataLocationISO6709
+        place.dataType = kCMMetadataDataType_QuickTimeMetadataLocation_ISO6709 as String
+        place.value = "+48.8566+002.3522/" as NSString
+        writer.metadata = [place]
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 160, AVVideoHeightKey: 96,
+        ])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: 160, kCVPixelBufferHeightKey as String: 96,
+        ])
+        writer.add(input)
+        XCTAssertTrue(writer.startWriting())
+        writer.startSession(atSourceTime: .zero)
+        for frame in 0..<4 {
+            while !input.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 1_000_000) }
+            var buffer: CVPixelBuffer?
+            CVPixelBufferPoolCreatePixelBuffer(nil, try XCTUnwrap(adaptor.pixelBufferPool), &buffer)
+            XCTAssertTrue(adaptor.append(try XCTUnwrap(buffer), withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 10)))
+        }
+        input.markAsFinished()
+        await writer.finishWriting()
+        XCTAssertEqual(writer.status, .completed)
+        return url
+    }
+
+    func test_seal_uneVideoVenueDeFichiers_partSansSonLieu() async throws {
+        let dir = try temporaryDirectory()
+        let gateway = InMemoryBlobGateway()
+        let movie = try await geotaggedMovie(in: dir)
+        let marker = Data("+48.8566".utf8)
+        XCTAssertNotNil(try Data(contentsOf: movie).range(of: marker), "la vidéo de départ porte un lieu")
+
+        let pointer = try XCTUnwrap(try await EndToEndPieceSealer(uploader: gateway, vault: vault(gateway, in: dir), temporaryDirectory: dir)
+            .seal([pieceSource(movie, kind: .video, contentType: "video/quicktime")]).first)
+
+        let opened = try E2EEAttachmentCipher.open(try XCTUnwrap(gateway.stored[pointer.id]), with: pointer.secret)
+        XCTAssertNil(opened.range(of: marker), "le lieu ne part pas")
+        let received = dir.appendingPathComponent("recue.mov")
+        try opened.write(to: received)
+        let tracks = try await AVURLAsset(url: received).loadTracks(withMediaType: .video)
+        XCTAssertEqual(tracks.count, 1, "la vidéo se lit toujours")
+    }
+
+    /// Un conteneur vidéo qu'on ne sait pas ouvrir : son lieu ne se retire pas, il ne part pas.
+    func test_seal_uneVideoIllisible_nePartPas() async throws {
+        let dir = try temporaryDirectory()
+        let gateway = InMemoryBlobGateway()
+        let broken = dir.appendingPathComponent("cassee.mp4")
+        try (Data([0, 0, 0, 0x18]) + Data("ftypmp42".utf8) + Data(repeating: 0, count: 64)).write(to: broken)
+
+        do {
+            _ = try await EndToEndPieceSealer(uploader: gateway, vault: vault(gateway, in: dir), temporaryDirectory: dir)
+                .seal([pieceSource(broken, kind: .video, contentType: "video/mp4")])
+            XCTFail("fail-closed")
+        } catch {}
+        XCTAssertTrue(gateway.stored.isEmpty)
+    }
+
+    // MARK: - Les fichiers d'un envoi pas encore parti (constats 3 et 5)
+
+    func test_pending_lesFichiersDUnEnvoiAttendentDansLeDossierProtege_etSEffacentUneFoisPartis() throws {
+        let dir = try temporaryDirectory()
+        let pending = EndToEndPendingPieces(paths: EndToEndMediaPaths(directory: dir.appendingPathComponent("vault")))
+        let original = dir.appendingPathComponent("photo.jpg")
+        try Data("clair".utf8).write(to: original)
+
+        let held = pending.hold(["a": original])
+
+        let copy = try XCTUnwrap(held["a"])
+        XCTAssertEqual(copy.deletingLastPathComponent().lastPathComponent, "vault")
+        XCTAssertEqual(copy.pathExtension, "jpg")
+        XCTAssertEqual(try Data(contentsOf: copy), Data("clair".utf8))
+        pending.release([copy, original])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: original.path), "seuls les fichiers en attente s'effacent ici")
+    }
+
+    func test_pending_unFichierOublie_sEffaceAuBalayage_pasUnFichierRecent() async throws {
+        let dir = try temporaryDirectory()
+        let store = vault(InMemoryBlobGateway(), in: dir)
+        let pending = EndToEndPendingPieces(paths: store.paths)
+        let original = dir.appendingPathComponent("photo.jpg")
+        try Data("clair".utf8).write(to: original)
+        let held = pending.hold(["vieux": original, "neuf": original])
+        let (old, fresh) = (try XCTUnwrap(held["vieux"]), try XCTUnwrap(held["neuf"]))
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date().addingTimeInterval(-EndToEndPendingPieces.retention - 60)], ofItemAtPath: old.path
+        )
+
+        _ = await store.materialize([])
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: old.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: fresh.path))
     }
 
     // MARK: - Réception
