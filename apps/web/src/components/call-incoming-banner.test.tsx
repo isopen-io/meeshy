@@ -75,7 +75,7 @@ afterAll(async () => {
 
 beforeEach(() => {
   said.length = 0;
-  for (const key of ['accept', 'decline', 'hangup', 'minimize', 'collapse', 'expand'] as const) {
+  for (const key of ['accept', 'decline', 'hangup', 'minimize', 'collapse', 'expand', 'toggleMic'] as const) {
     (callActions as Record<string, unknown>)[key] = (...args: unknown[]) => void said.push({ name: key, args });
   }
   host = document.createElement('div');
@@ -154,6 +154,19 @@ describe('le micro coupé sur la pastille de la sonnerie rangée (#25889)', () =
     expect(control('microphone').getAttribute('aria-pressed')).toBe('true');
     act(() => control('answer').click());
     expect(said[0]?.args[0]).toMatchObject({ micMuted: true });
+  });
+
+  test('le micro coupé sur la bannière puis rangée : la pastille le reçoit avant de paraître, un seul choix', () => {
+    mount(ringing());
+    act(() => control('microphone').click());
+    drag(-60);
+    expect(names()).toEqual(['toggleMic', 'minimize']);
+  });
+
+  test('rangée sans changer le micro : la pastille garde le choix qu’elle portait, rien n’est rebasculé', () => {
+    mount(ringing({ micMuted: true }));
+    drag(-60);
+    expect(names()).toEqual(['minimize']);
   });
 });
 

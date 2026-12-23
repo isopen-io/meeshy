@@ -235,6 +235,8 @@ export default function CallIncomingBanner({ call, screenCovered }: { readonly c
   const stow = (): void => {
     if (answered) return;
     impact('light');
+    /* La pastille de la sonnerie rangée porte le micro du magasin : le choix fait ici la suit, un seul choix jusqu'au décroché (#25889). */
+    if (choice.micOn === call.micMuted) callActions.toggleMic();
     callActions.minimize();
   };
   const answer = (full: boolean): void => {
