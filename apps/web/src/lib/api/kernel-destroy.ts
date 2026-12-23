@@ -1,5 +1,7 @@
+import * as authEndpoints from '@meeshy/shared/api/endpoints/auth';
 import * as meEndpoints from '@meeshy/shared/api/endpoints/me';
 
+import { loadMyActivation } from './activation';
 import type { DataSource } from './config';
 import type { ApiFailure, ApiResult, HttpTransport } from './http';
 import { reachFailureOf, type ReachFailure } from './link-failure';
@@ -12,26 +14,45 @@ import { reachFailureOf, type ReachFailure } from './link-failure';
  *
  * **Sous session ET au clic.** `POST me.kernelDestroyConfirm` porte
  * `fastify.authenticate` : le lien seul ne détruit rien, c'est le compte
- * CONNECTÉ qui confirme. Et la destruction est irréversible : l'écran ne
+ * CONNECTÉ qui confirme, avec son mot de passe (#26091) — la passerelle le
+ * vérifie avant de regarder le jeton, et un refus ne consomme pas le lien. Et la destruction est irréversible : l'écran ne
  * l'appelle qu'au clic, jamais au montage — un antivirus de messagerie qui
  * suit le lien ne voit que du texte (#4183).
  */
 
 export type KernelDestroyDeps = { readonly source: DataSource; readonly transport: HttpTransport };
 
-export async function confirmKernelDestroy(deps: KernelDestroyDeps, token: string): Promise<ApiResult<null>> {
+export async function confirmKernelDestroy(deps: KernelDestroyDeps, token: string, password: string): Promise<ApiResult<null>> {
   if (__FIXTURES__ && deps.source === 'fixtures') return { ok: true, data: null };
-  const result = await deps.transport.request<unknown>({ method: 'POST', path: meEndpoints.kernelDestroyConfirm, body: { token } });
+  const result = await deps.transport.request<unknown>({ method: 'POST', path: meEndpoints.kernelDestroyConfirm, body: { token, password } });
   return result.ok ? { ok: true, data: null } : result;
 }
 
-export type KernelDestroyFailure = 'invalid' | 'gone' | 'signed-out' | ReachFailure;
+/**
+ * Un compte sans mot de passe en crée un par le lien du « mot de passe oublié »
+ * (#6643), envoyé à l'adresse que la passerelle connaît : l'écran
+ * `/forgot-password` renvoie un compte connecté à l'accueil.
+ */
+export async function sendKernelPasswordLink(deps: KernelDestroyDeps): Promise<ApiResult<null>> {
+  if (__FIXTURES__ && deps.source === 'fixtures') return { ok: true, data: null };
+  const mine = await loadMyActivation(deps);
+  if (!mine.ok) return mine;
+  if (mine.data.email === null) return { ok: false, status: 409, error: 'Compte sans adresse e-mail', code: 'NO_EMAIL' };
+  const sent = await deps.transport.request<unknown>({ method: 'POST', path: authEndpoints.forgotPassword, body: { email: mine.data.email } });
+  return sent.ok ? { ok: true, data: null } : sent;
+}
+
+export type KernelDestroyFailure = 'wrong-password' | 'no-password' | 'invalid' | 'gone' | 'signed-out' | ReachFailure;
 
 /**
- * 400 : jeton inconnu, expiré, déjà servi ou d'un autre compte — la passerelle
- * ne distingue pas, la page non plus. 410 : le coffre n'existe déjà plus.
+ * Le code d'abord : trois refus portent sur le mot de passe et laissent le lien
+ * vivant. Tout autre 400 : jeton inconnu, expiré, déjà servi ou d'un autre
+ * compte — la passerelle ne distingue pas, la page non plus. 410 : le coffre
+ * n'existe déjà plus.
  */
 export function kernelDestroyFailureOf(failure: ApiFailure): KernelDestroyFailure {
+  if (failure.code === 'INVALID_PASSWORD' || failure.code === 'PASSWORD_REQUIRED') return 'wrong-password';
+  if (failure.code === 'PASSWORD_NOT_SET') return 'no-password';
   if (failure.status === 401) return 'signed-out';
   if (failure.status === 410) return 'gone';
   if (failure.status === 400 || failure.status === 404) return 'invalid';
