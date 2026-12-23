@@ -205,12 +205,12 @@ Dériver la clé de l'élément du média aurait évité l'attente, mais deux ap
 - **Courriel E5** : « Des conversations restent cachées. Reprends-les avec le mot de passe de ton compte. » Ni nom, ni nombre.
 - **E2EE** : le serveur rend les enveloppes, pas ce que l'appareil avait déchiffré. Cet historique peut être **perdu**. La confirmation du déplacement le dit avant.
 
-**La règle, en clair** (choix par défaut du 2026-12-23, soumis au porteur ; révision 2, après audit) :
+**La règle, en clair** (choix par défaut du 2026-12-23, soumis au porteur ; révision 3, après deux audits) :
 
 1. Une conversation déplacée porte l'époque du Kernel qui l'a cachée.
 2. Kernel détruit, elle reste cachée. Un `PUT` ou un `DELETE` venu d'un Kernel plus récent répond comme à un non-membre et n'écrit rien.
 3. Seule la reprise la libère : mot de passe du compte, sur un appareil connecté depuis 72 h au moins.
-4. La reprise attend 3 jours, s'annonce deux fois sur tous les appareils et s'annule d'un toucher.
+4. La reprise attend 3 jours, s'annonce deux fois, par un contact vérifié et sur tous les appareils, et s'annule d'un toucher.
 5. Après un changement de mot de passe, de courriel ou de numéro, la demande est refusée 7 jours.
 6. À l'échéance, **toutes** les conditions sont revérifiées, puis les conversations vont dans le nouveau Kernel ou dans les Chats, au choix.
 7. Une demande ne vaut que pour les Kernels déjà détruits quand elle a été faite, et elle expire 7 jours après son échéance.
@@ -231,38 +231,41 @@ Dériver la clé de l'élément du média aurait évité l'attente, mais deux ap
 - coffre `DESTROYING` ou `DESTROYED` : `vaultEpoch <= epoch` ;
 - coffre absent ou état inconnu : rien ne se libère.
 
+Un coffre créé alors que des marqueurs existent prend **la plus haute époque des marqueurs + 1**, et l'anomalie se journalise : `startSetup` crée aujourd'hui à l'époque 1 (`KernelVaultService.ts:354`), et un vieux marqueur s'ouvrirait avec le code neuf. La purge du compte efface demande et marqueurs **avant** le coffre.
+
 Une fonction la porte. `holdsConversations`, `PUT`, `DELETE`, la demande et sa fin l'appellent toutes ; aucune ne compare d'époque elle-même.
 
-**La demande** (`POST …/reclaim`). Le mot de passe se vérifie **avant** toute autre réponse : sinon le refus daté dirait à n'importe qui quand il a changé. Puis, toutes exigées : session de 72 h au moins ; aucun changement de mot de passe ou de contact depuis 7 jours ; au moins un marqueur en attente ; 24 h depuis la demande précédente, même annulée. Elle retient `throughEpoch`, la plus haute époque en attente à cet instant.
+**La demande** (`POST …/reclaim`). Le mot de passe se vérifie **avant** toute autre réponse : sinon le refus daté dirait à n'importe qui quand il a changé. Puis, toutes exigées : session de 72 h au moins ; aucun changement de mot de passe ou de contact depuis 7 jours ; au moins un marqueur en attente ; un courriel ou un numéro **vérifié** ; 24 h depuis la demande précédente, même annulée. Pendant une demande vivante, la route rend sa date : elle ne la remplace ni ne la relance. Seule une ligne close ou expirée se remplace, par écriture conditionnelle, pour que deux demandes simultanées n'en fassent qu'une. Elle retient `throughEpoch`, la plus haute époque en attente à cet instant.
 
-**L'attente.** Une alerte part aussitôt, une seconde 24 h au moins avant la fin. Elles ignorent les préférences de notification, partent sur chaque appareil, par courriel et au numéro vérifié, restent neutres sur l'écran verrouillé, et nomment dans l'app l'appareil demandeur en proposant de le fermer.
+**L'attente.** Une alerte part aussitôt, une seconde 24 h au moins avant la fin. Elles ignorent les préférences de notification, partent sur chaque appareil et vers les contacts vérifiés, restent neutres sur l'écran verrouillé, et nomment dans l'app l'appareil demandeur en proposant de le fermer.
 
-- **Annuler ne demande rien** : un toucher depuis n'importe quel appareil connecté. Le lien du courriel ouvre une page ; seul un geste sur cette page annule, car un filtre de messagerie suit les liens. Son jeton sert une fois, pour cette demande.
+- **Seul un contact vérifié fait preuve** : le courriel vérifié s'il existe, sinon le numéro vérifié. Les notifications partent partout mais ne prouvent rien : l'appareil du voleur accepterait sa propre alerte. Si le courriel vérifié existe et que l'envoi échoue, la reprise attend, sans se rabattre sur un autre canal. Sans contact vérifié, la demande est refusée et l'app dit d'en ajouter un, ce qui relance les 7 jours. « Envoyé » veut dire accepté par le fournisseur, pas lu. Le `sendAlert` actuel avale ses erreurs (`kernel-effects.ts:85`) : ce lot utilise un envoi qui rend son résultat.
+- **Annuler ne demande rien** : un toucher depuis n'importe quel appareil connecté. Le lien du courriel ouvre une page ; seul un geste sur cette page annule, car un filtre de messagerie suit les liens. Le jeton se dérive de la demande par HMAC-SHA-256 sous une clé du serveur : chaque alerte porte un lien valable, et tous meurent avec la demande.
 - Un tiers connecté peut donc annuler sans fin. C'est accepté : la conversation reste cachée, jamais révélée, et une session de 72 h ferme la sienne sans changer de mot de passe.
-- **Fermer ou évincer d'autres sessions relance l'attente**, éviction par la limite de 10 comprise (`SessionService.ts`, `enforceSessionLimit`) : chasser les appareils ne doit pas faire taire l'alerte.
+- **Une session fermée après la demande relance l'attente**, quelle qu'elle soit : éviction par la limite de 10 (`SessionService.ts`, `enforceSessionLimit`), fermeture à distance ou déconnexion volontaire, car un téléphone pris peut se déconnecter lui-même. Seule l'expiration naturelle ne compte pas. La relance ne s'écrit nulle part : elle se **déduit** du plus récent `UserSession.invalidatedAt`, donc aucun chemin de fermeture ne peut l'oublier. Un témoin vérifie que les sessions fermées se gardent plus longtemps qu'une demande ne vit.
 - **Toute destruction du Kernel annule la demande**, dans la même transaction.
 
 **La fin** (`POST …/reclaim/finish`). Mot de passe, puis **toutes** les conditions de la demande rejouées avec les valeurs du moment, plus :
 
 - échéance atteinte et demande ni annulée, ni expirée ;
 - aucun changement de mot de passe ou de contact **postérieur** à la demande, par comparaison de dates et pas seulement parce qu'un autre chemin l'aurait annulée ;
-- preuve d'envoi des deux alertes, chacune acceptée par un canal au moins, la seconde depuis 24 h. Une tâche planifiée arrêtée retarde la reprise, elle ne la laisse pas passer.
+- preuve d'envoi des deux alertes, **par comparaison** : la première postérieure à la demande et à la dernière relance, la seconde postérieure à la première et vieille de 24 h au moins. La preuve porte l'instant où l'envoi a **commencé** et ne s'écrit que si la ligne a toujours le même `requestedAt` et n'est pas close : un envoi parti avant une relance ou une nouvelle demande ne prouve rien pour elle. Une tâche planifiée arrêtée retarde la reprise, elle ne la laisse pas passer.
 
-Le nombre de conversations n'apparaît qu'après ces contrôles. La demande se consomme et les marqueurs se libèrent dans **une transaction** : la consommation est conditionnelle et doit toucher exactement une ligne, la libération se limite à `vaultEpoch <= throughEpoch` **et** à la loi ci-dessus. Double fin, annulation ou changement de mot de passe simultanés : un seul gagne. L'attente est la même vers un nouveau Kernel ou vers les Chats, car un intrus peut aussi créer un Kernel.
+Le nombre de conversations n'apparaît qu'après ces contrôles. La demande se consomme et les marqueurs se libèrent dans **une transaction** : la consommation est conditionnelle et doit toucher exactement une ligne, la libération se limite à `vaultEpoch <= throughEpoch` **et** à la loi ci-dessus. Double fin ou annulation simultanée : un seul gagne. Un changement de mot de passe simultané écrit une autre ligne et ne se heurte pas à la fin : `credentialsChangedAt` se lit dans la transaction, et une fin qui passe juste avant lui vaut une fin faite un instant plus tôt, ce qui est accepté. L'attente est la même vers un nouveau Kernel ou vers les Chats, car un intrus peut aussi créer un Kernel.
 
-**Changer une durée ne demande aucune migration.** Les durées (72 h, 7 jours, 3 jours, 24 h, expiration) sont des constantes du serveur, déclarées en un seul endroit. La base garde des **faits**, jamais une durée. L'échéance se calcule à chaque lecture : la plus tardive de « demande, ou dernière relance, + attente en vigueur » et de `announcedFor`, qui ne fait que croître.
+**Changer une durée ne demande aucune migration.** Les durées (72 h, 7 jours, 3 jours, 24 h, expiration) sont des constantes du serveur, déclarées en un seul endroit. La base garde des **faits**, jamais une durée. L'échéance se calcule à chaque lecture : la plus tardive de « demande, ou dernière relance, + attente en vigueur », de « seconde alerte + 24 h » et de `announcedFor`, qui ne fait que croître. L'expiration de 7 jours ne court qu'une fois la seconde alerte prouvée, pour qu'une tâche en panne ne tue pas la demande ; aucune demande ne vit plus de 30 jours.
 
 - Raccourcir l'attente n'avance pas la date annoncée pour **cette** demande. Une demande refaite ensuite prend la nouvelle durée, et la date de fin des 7 jours n'est pas une promesse : elle se recalcule.
 - Allonger l'attente vaut pour les demandes en cours. La tâche qui envoie les alertes en envoie une nouvelle et note la nouvelle date avec cet envoi.
 - Les apps affichent la date reçue et n'en calculent aucune.
 
-**Une date absente, invalide ou future refuse**, jamais « jamais changé ». `lastPasswordChange` ne suffit pas : il reçoit une valeur à la création du compte et plusieurs chemins l'oublient. Le fait est un champ neuf, `credentialsChangedAt`, sans valeur par défaut ; absent, il vaut la date de mise en service de la règle. Tout le monde attend donc 7 jours après la mise en ligne, sans migration.
+**Une date absente, invalide ou future refuse**, jamais « jamais changé ». `lastPasswordChange` ne suffit pas : il reçoit une valeur à la création du compte et plusieurs chemins l'oublient. Le fait est un champ neuf, `credentialsChangedAt`, sans valeur par défaut ; absent, il vaut la date de mise en service de la règle. Si `lastPasswordChange` est plus récent, c'est lui qui compte : une passerelle ancienne peut encore tourner pendant un déploiement ou un retour arrière. Tout le monde attend donc 7 jours après la mise en ligne, sans migration.
 
 **Préalable du lot 4d.** Chaque écriture de `password`, `email` ou `phoneNumber` pose `credentialsChangedAt` dans la **même** mise à jour. Un cliquet inventorie ces écritures ; chacune déclare qu'elle la pose, ou pourquoi elle en est dispensée. À qualifier : `contact-change.ts`, `contact-changes.ts`, `user-management.service.ts` (administration), `PhonePasswordResetService.ts`, `PhoneTransferService.ts` (le numéro peut partir vers un autre compte), `email-claim.ts`, `email-proof.service.ts`, `PasswordResetService.ts`. Un changement de contact prévient aussi l'**ancienne** adresse.
 
-**Témoins exigés** : demande mûre, coffre neuf, nouvelle destruction ; coffre détruit jamais recréé ; coffre actif de même époque ; fin depuis une session neuve ; réinitialisation simultanée ; double fin ; date absente ; alerte non envoyée ; éviction pendant l'attente ; durée raccourcie puis demande refaite ; quitter puis rejoindre la conversation ; lien du courriel suivi sans geste.
+**Témoins exigés** : demande mûre, coffre neuf, nouvelle destruction ; coffre détruit jamais recréé ; coffre actif de même époque ; fin depuis une session neuve ; réinitialisation simultanée ; double fin ; date absente ; alerte non envoyée ; éviction pendant l'attente ; durée raccourcie puis demande refaite ; quitter puis rejoindre la conversation ; lien du courriel suivi sans geste ; alerte acceptée par la seule machine du demandeur ; courriel refusé mais notification acceptée ; relance, puis remplacement de la ligne, pendant un envoi ; annulation par le premier courriel après le second ; marqueurs sans coffre, puis création.
 
-**Ce qu'on perd.** Après destruction, la protection tombe du code au compte : qui tient le mot de passe et empêche la personne de voir les alertes finit par passer, au plus tôt aux délais du tableau. Un compte sans mot de passe doit d'abord en poser un, ce qui relance les 7 jours.
+**Ce qu'on perd.** Après destruction, la protection tombe du code au compte : qui tient le mot de passe et empêche la personne de voir les alertes finit par passer, au plus tôt aux délais du tableau. Sur un téléphone pris déverrouillé, le courriel et les SMS sont aussi sous la main du voleur : seul un autre appareil protège. Un compte sans courriel ni numéro vérifié ne reprend rien avant d'en avoir ajouté un. Un compte sans mot de passe doit d'abord en poser un, ce qui relance les 7 jours.
 
 ### D7. Durée de l'accès quand on sort
 
@@ -396,21 +399,19 @@ model KernelReclaim {
   id          String    @id @default(auto()) @map("_id") @db.ObjectId
   userId      String    @unique @db.ObjectId
   requestedAt DateTime
-  /// L'attente repart d'ici quand d'autres sessions ont été fermées ou évincées.
-  restartedAt DateTime?
   /// La plus haute époque en attente à la demande : rien de plus récent ne se libère.
   throughEpoch Int
   /// La dernière date dite à la personne, qui ne fait que croître. L'échéance se calcule (D6).
   announcedFor DateTime
+  /// Instant où l'envoi a commencé, écrit seulement si un contact vérifié l'a accepté.
   firstAlertSentAt  DateTime?
   secondAlertSentAt DateTime?
-  cancelTokenHash String
   /// Annulée, finie, ou close par une destruction ; la ligne reste pour espacer deux demandes.
   endedAt     DateTime?
 }
 ```
 
-Annuler, finir ou détruire le Kernel pose `endedAt` ; une nouvelle demande remplace la ligne. `User` reçoit `credentialsChangedAt DateTime?`, sans valeur par défaut. Une relance efface les preuves d'envoi : les deux alertes repartent. La suppression du compte efface la ligne à la purge.
+Annuler, finir ou détruire le Kernel pose `endedAt` ; une nouvelle demande remplace la ligne. `User` reçoit `credentialsChangedAt DateTime?`, sans valeur par défaut. Une relance ne touche pas la ligne : les preuves plus anciennes qu'elle ne comptent plus, et les deux alertes repartent. La suppression du compte efface la ligne à la purge.
 
 Pour les pierres tombales, `movedAt` suffit. La sortie du Kernel efface la ligne et la conversation redevient neuve pour le delta. Les index se posent par une migration nommée, jamais par `db push`.
 
@@ -455,7 +456,7 @@ Toutes les routes exigent le compte ; **S** = session Kernel en plus. Erreurs au
 | Détail, messages, fils, sondages, épinglés, accusés, statistiques, **envoi** | réponse du non-membre sans session (D3) | `routes/conversations/utils/access-control.ts` |
 | Recherche de conversations, de messages, de pièces | exclusion | `routes/conversations/search.ts:151`, `routes/search/global-search.ts:86`, `routes/attachments/search.ts:252` |
 | Ouvrir un tête-à-tête | réponse uniforme (D3) | `core-lifecycle.ts:273-293`, `:342-347` |
-| Rejoindre par lien, déjà membre d'une conversation cachée | le serveur répond aujourd'hui « déjà membre » et rend la ligne : c'est un aveu. Même règle uniforme que D3, **pour tout lien**, avant de consommer une place : sans session, si le compte a une conversation déplacée et n'est pas membre visible, « Ouvre ton Kernel pour rejoindre » | `link-admission-registered.ts:69` |
+| Rejoindre par lien, déjà membre d'une conversation cachée | le serveur répond aujourd'hui « déjà membre » et rend la ligne : c'est un aveu. Même règle uniforme que D3, **pour tout lien**, avant de consommer une place : sans session, si le compte a une conversation déplacée et n'est pas membre visible, « Ouvre ton Kernel pour rejoindre ». Tant qu'un marqueur attend sa reprise, la réponse reste la même pour tout lien, **même avec un Kernel recréé et ouvert** : « déjà membre » y révélerait un groupe caché | `link-admission-registered.ts:69` |
 | Partage, transfert, suggestions, mentions | exclusion serveur, puis magasins locaux | `ShareConversationStore.swift:23-29`, `utils/conversation-partners.ts:18`, `routes/mentions.ts:304` |
 | Fiche d'une personne : médias partagés, « Écrire » | exclusion ; ouverture du Kernel | `services/relations/sharedMedia.ts:232` |
 | Messages étoilés | exclusion ; les copies locales **en clair** sont purgées | `routes/me/starred-messages.ts`, `StarredMessagesStore.swift:12-43` |
@@ -531,7 +532,7 @@ Contraintes pour le lot 1 :
 
 ## 8. Questions au porteur
 
-1. **Après destruction du Kernel, une conversation déplacée se reprend-elle avec le mot de passe du compte, après 3 jours d'attente annoncés ?** Défaut : oui. En pratique, un voleur attend 3 jours avec un téléphone déverrouillé déjà ancien et le mot de passe, 6 avec le mot de passe seul, 10 s'il doit réinitialiser. Coût : tant que la reprise n'est pas finie, aucun nouveau tête-à-tête ne s'ouvre.
+1. **Après destruction du Kernel, une conversation déplacée se reprend-elle avec le mot de passe du compte, après 3 jours d'attente annoncés ?** Défaut : oui. En pratique, un voleur attend 3 jours avec un téléphone déverrouillé déjà ancien et le mot de passe, 6 avec le mot de passe seul, 10 s'il doit réinitialiser. Coûts : tant que la reprise n'est pas finie, aucun nouveau tête-à-tête ne s'ouvre et aucun lien d'invitation ne se suit ; sans courriel ni numéro vérifié, pas de reprise.
 2. **Qui a déplacé une conversation doit-il ouvrir son Kernel pour écrire à toute personne nouvelle, afin que l'app ne trahisse jamais laquelle est cachée ?** Défaut : oui.
 3. **Si Images a son propre code, une photo gardée dans un message s'ouvre-t-elle quand même avec le code du Kernel ?** Défaut : oui, et l'app le dit.
 4. **Un appel venant d'une conversation cachée sonne-t-il, sans nom, et se décroche-t-il sans code ?** Défaut : oui.
@@ -559,7 +560,7 @@ Pris par défaut, sans question, révisables : une communauté se garde comme si
 
 ## 10. Audit de la reprise, 2026-12-23
 
-Verdict sur la première rédaction de D6 : refusée. Tout est repris dans D6, D3, § 3 et § 4 ; rien ne se code avant un nouveau verdict.
+Deux rédactions de D6 refusées. Tout est repris dans D6, D3, § 3 et § 4 ; rien ne se code avant un nouveau verdict.
 
 | Constat | Suite |
 |---|---|
@@ -568,5 +569,8 @@ Verdict sur la première rédaction de D6 : refusée. Tout est repris dans D6, D
 | La fin ne redemandait que le mot de passe | toutes les conditions rejouées, une transaction, un seul gagnant |
 | Dates absentes ou mal datées | refus ; `credentialsChangedAt`, plancher à la mise en service, cliquet |
 | Alerte neutralisable par éviction des sessions | preuve d'envoi exigée, relance de l'attente |
+| Un seul canal pouvait être l'appareil du voleur | seul un contact vérifié fait preuve |
+| Une ancienne preuve pouvait se réécrire après une relance | preuve datée du début de l'envoi, écriture conditionnelle, comparaison à la fin |
+| Coffre recréé à l'époque 1 devant de vieux marqueurs | plus haute époque des marqueurs + 1 |
 | « En attente de reprise » désignait la personne | même réponse pour tous |
 | Lien du courriel suivi par un filtre | page, puis geste |
