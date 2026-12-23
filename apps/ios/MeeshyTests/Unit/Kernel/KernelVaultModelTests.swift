@@ -93,7 +93,7 @@ final class KernelVaultModelTests: XCTestCase {
         XCTAssertEqual(revoked, ["session-1"])
     }
 
-    /// Le code déjà parti se vérifie jusqu'au bout : un essai abandonné compterait comme un code faux.
+    /// Le code déjà parti se vérifie jusqu'au bout : un essai abandonné compterait comme une ouverture interrompue.
     func test_unlock_goesToItsEnd_whenTheScreenClosesOrTheAppLeaves() async throws {
         for inBackground in [false, true] {
             let scheduler = RecordingBackgroundTasks()

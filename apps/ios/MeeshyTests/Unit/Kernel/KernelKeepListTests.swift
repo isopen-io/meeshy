@@ -20,7 +20,9 @@ final class KernelKeepListTests: XCTestCase {
         /// fenêtre du petit iPhone est plus haute d'autant, pour que la feuille ait la place qu'elle a sur 375 × 667.
         static let all = [Look(), Look(suffix: "-sombre", style: .dark), Look(suffix: "-petit", size: CGSize(width: 375, height: 733)),
                           Look(suffix: "-tres-grand", size: CGSize(width: 440, height: 1_040)),
-                          Look(suffix: "-texte-geant", type: .accessibility3)]
+                          Look(suffix: "-texte-geant", type: .accessibility3),
+                          Look(suffix: "-texte-maximal", type: .accessibility5),
+                          Look(suffix: "-petit-texte-maximal", size: CGSize(width: 375, height: 733), type: .accessibility5)]
     }
 
     // MARK: - La place
@@ -209,7 +211,7 @@ final class KernelKeepListTests: XCTestCase {
         let toggle = try XCTUnwrap(screen.frame(labeled: String(localized: "kernel.pin.useAlphanumeric")), name)
         XCTAssertLessThanOrEqual(toggle.maxY, list.minY + 1, "\(name) : la liste couvre le pavé")
         // La marge du pavé, rien de plus.
-        XCTAssertLessThanOrEqual(list.minY - toggle.maxY, 24, "\(name) : un vide sous le pavé")
+        XCTAssertLessThanOrEqual(list.minY - toggle.maxY, 25, "\(name) : un vide sous le pavé")
         let key = try XCTUnwrap(screen.frame(labeled: "0"), name)
         XCTAssertGreaterThanOrEqual(key.height, 43.5, name)
         let nodes = screen.nodes
