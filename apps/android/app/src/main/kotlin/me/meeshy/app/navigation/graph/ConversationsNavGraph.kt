@@ -32,6 +32,7 @@ import me.meeshy.app.navigation.CallRoute
 import me.meeshy.app.navigation.MeeshyPinnedStoryBand
 import me.meeshy.app.navigation.MeeshyStoryRail
 import me.meeshy.app.navigation.chatDestination
+import me.meeshy.app.navigation.RejoinCallViewModel
 import me.meeshy.app.navigation.Routes
 import me.meeshy.app.navigation.navigateClosingSheet
 import me.meeshy.app.navigation.navigateKeepingSheet
@@ -93,6 +94,7 @@ internal fun NavGraphBuilder.conversationsNavGraph(
         // « Peut-être au volant » (#18754) devant l'appel lancé depuis la liste (#21148), comme depuis la conversation.
         val drivingGate = rememberPeerMotionCallGate()
         val friends = conversationListFriendsEntry(navController, entry, openProfile)
+        val rejoinCall: RejoinCallViewModel = hiltViewModel()
         ConversationListScreen(
             friends = friends,
             onConversationClick = { conversationId -> openConversation(conversationId, null) },
@@ -120,7 +122,13 @@ internal fun NavGraphBuilder.conversationsNavGraph(
                 onCall = { id, peerName, peerUserId ->
                     drivingGate(peerUserId, peerName) { navController.pushFrom(entry, Routes.call(id, peerName, false)) }
                 },
-                onJoinCall = { request -> navController.pushFrom(entry, CallRoute.rejoinFromList(request)) },
+                onJoinCall = { request ->
+                    rejoinCall.rejoin(
+                        callId = request.callId,
+                        conversationId = request.conversationId,
+                        onConfirmed = { navController.pushFrom(entry, CallRoute.rejoinFromList(request)) },
+                    )
+                },
                 onViewConversationInfo = { conversation, readerId -> infoTarget = conversation to readerId },
                 onViewStory = { userId -> navController.pushFrom(entry, Routes.story(userId)) },
                 onMoodBadgeTap = { userId ->

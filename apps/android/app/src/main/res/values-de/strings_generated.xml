@@ -18,6 +18,8 @@
     <string name="call_channel_name">Anrufe</string>
     <string name="call_incoming_audio">Eingehender Anruf</string>
     <string name="call_incoming_video">Eingehender Videoanruf</string>
+    <string name="call_join_ended">Der Anruf ist beendet</string>
+    <string name="call_join_failed">Anruf konnte nicht beigetreten werden</string>
     <string name="call_link_confirm_audio">%1$s per Audio anrufen?</string>
     <string name="call_link_confirm_call">Anrufen</string>
     <string name="call_link_confirm_cancel">Abbrechen</string>

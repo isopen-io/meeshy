@@ -81,7 +81,7 @@ struct LocationPlaceLegacyMap: View {
             .background {
                 ZStack {
                     LocationMapCanvas(focus: focus, style: style, allowsRotation: true, northToken: northToken,
-                                      animatesNorth: !reduceMotion, onViewport: { viewport = $0 })
+                                      animatesNorth: !reduceMotion, onViewport: { viewport = $0 }, holdsTouches: true)
                     LocationMapPinsLayer(viewport: viewport, pins: [], me: me)
                     placePin
                 }

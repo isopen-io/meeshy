@@ -11,6 +11,7 @@ type ReactionLabelKey =
   | 'comments.action.like'
   | 'comments.reaction.laugh'
   | 'comments.reaction.thumbs_up'
+  | 'comments.reaction.meh'
   | 'comments.reaction.thumbs_down';
 
 type ReactionLook = {
@@ -31,6 +32,7 @@ export const COMMENT_REACTION_LOOK: Readonly<Record<string, ReactionLook>> = {
   [COMMENT_HEART]: { label: 'comments.action.like', tint: 'var(--color-error)' },
   '🤣': { label: 'comments.reaction.laugh', tint: ACCENT },
   '👍': { label: 'comments.reaction.thumbs_up', tint: ACCENT },
+  '😐': { label: 'comments.reaction.meh', tint: ACCENT },
   '👎': { label: 'comments.reaction.thumbs_down', tint: ACCENT },
 };
 
@@ -103,7 +105,8 @@ function ReactionChip({
 
 /**
  * **LES QUATRE RÉACTIONS D'UNE RANGÉE DE COMMENTAIRE** (#24720, #25759) —
- * ❤️ 🤣 👍 👎 dans cet ordre, peintes en emojis. La rangée ne charge
+ * ❤️ 🤣 👍 😐 dans cet ordre, peintes en emojis, puis un 👎 déjà posé
+ * (#25961). La rangée ne charge
  * rien : `onReact` est le rappel de l'hôte, qui tient le réseau.
  */
 export function CommentReactionBar({

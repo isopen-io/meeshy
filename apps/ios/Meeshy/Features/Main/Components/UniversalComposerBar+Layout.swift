@@ -82,13 +82,13 @@ extension UniversalComposerBar {
                         aboveAddColumn.modifier(ComposerFloatingGlass())
                         // (+) reste (+) pendant la prise : le ■ du spectre l'arrête déjà (#24927).
                         if resolvedShowAttachment { attachButton.modifier(plusHold).modifier(reduceSwipe) }
-                    }.padding(.trailing, ComposerBarMetrics.addFieldGap - ComposerBarMetrics.rowSpacing) // (+) s'écarte du champ (#25491)
-                    besideDoor(.leading) // le micro, à gauche du champ (#25553)
+                    }.padding(.bottom, focusLift).padding(.trailing, ComposerBarMetrics.addFieldGap - ComposerBarMetrics.rowSpacing) // (+) s'écarte du champ (#25491)
+                    besideDoor(.leading).padding(.bottom, focusLift) // le micro, à gauche du champ (#25553)
                     // Le champ : texte, puis (@) et (FR) en colonne (loi 10) ; panneau ouvert, toucher le texte rend le clavier.
                     // Sa hauteur dit combien de portes tiennent au-dessus de (+) au focus.
                     textInputField
                         .onGeometryChange(for: Int.self) { ComposerOneLineLayout.aboveAddRoom(fieldHeight: $0.size.height) } action: { oneLine.aboveAddRoom = $0 }.frame(maxWidth: .infinity)
-                    besideDoor(.trailing) // la caméra, à sa droite (#25386)
+                    besideDoor(.trailing).padding(.bottom, focusLift) // la caméra, à sa droite (#25386)
                     // Loi 11, #23151 et C1 : le sticker à droite, Envoyer dès qu'il y a du contenu, le compteur au-dessus (B4).
                     VStack(spacing: MeeshySpacing.xxs) {
                         ComposerCharacterCounter(budget: characterBudget, mutedColor: mutedColor)
@@ -97,8 +97,8 @@ extension UniversalComposerBar {
                             sticker: shownSticker, stickerDoor: linePlacement.stickerOnRight, tint: servedAccent, secondary: servedSecondary, isEnabled: !characterBudget.blocksSend, onOpenSticker: { shownSticker == nil ? openLargeEmojis() : openStickerDrawer() }, onLiveStickers: liveStickerOpener,
                             onEmojiRail: { meeshyWithMotion(.rise, reduceMotion: reduceMotion) { oneLine.emojiRail.toggle() } },
                             scalesText: mode?.scalesText ?? !hideEffects, textScale: pendingEffects.flags.textScaleStep, onSend: sendFromTrailingSlot)
-                    }
-                }
+                    }.padding(.bottom, focusLift)
+                }.meeshyMotion(.morph, value: lineFocused) // le champ grandit au focus (#25933)
                 .meeshyMotion(.rise, value: shownSticker?.sticker.id)
                 // Le sticker suit le texte à la pause de frappe (retour 13) ; offre et récents comptent dans la clé.
                 .task(id: stickerKey) {

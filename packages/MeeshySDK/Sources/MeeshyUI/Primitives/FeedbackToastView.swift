@@ -131,6 +131,17 @@ public enum FeedbackToastReveal {
     /// Upward pull (points), applied as `-notchOffset` on the Y axis, lifting the
     /// collapsed toast toward the notch. Mirrors the toast's top padding.
     public nonisolated static let notchOffset: CGFloat = 24
+    /// Top edge of the Dynamic Island on every device that has one.
+    nonisolated static let islandTop: CGFloat = 12
+    /// Notched phones stop at 50 pt; a Dynamic Island insets the safe area by 59 pt or more.
+    nonisolated static let islandSafeAreaTop: CGFloat = 59
+
+    /// How far up the collapsed pill starts: INSIDE the Dynamic Island when the
+    /// device has one, just under the notch otherwise (#25932).
+    public nonisolated static func pull(safeAreaTop: CGFloat) -> CGFloat {
+        guard safeAreaTop >= islandSafeAreaTop else { return notchOffset }
+        return notchOffset + safeAreaTop - islandTop
+    }
 }
 
 public extension AnyTransition {
@@ -139,8 +150,14 @@ public extension AnyTransition {
     /// the notch on dismissal. Pair with `.meeshyAnimation(.springBouncy, value:)`
     /// at the call site so the motion is suppressed under Reduce Motion.
     nonisolated static var feedbackToastReveal: AnyTransition {
+        feedbackToastReveal(pull: FeedbackToastReveal.notchOffset)
+    }
+
+    /// The same reveal, from `pull` points above the resting place — see
+    /// `FeedbackToastReveal.pull(safeAreaTop:)`.
+    nonisolated static func feedbackToastReveal(pull: CGFloat) -> AnyTransition {
         .scale(scale: FeedbackToastReveal.collapsedScale, anchor: FeedbackToastReveal.anchor)
             .combined(with: .opacity)
-            .combined(with: .offset(y: -FeedbackToastReveal.notchOffset))
+            .combined(with: .offset(y: -pull))
     }
 }

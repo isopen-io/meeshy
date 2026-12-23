@@ -15,8 +15,6 @@ struct ProfileSendContentSheet: View {
     @StateObject private var autoplay = ReelFeedAutoplayCoordinator()
     @Environment(\.dismiss) private var dismiss
     @State private var hasSettled = false
-    /// Un envoi refusé, feuille ouverte : dit au-dessus du bouton d'envoi (#25808, règle 4).
-    @State private var sendNote: AnchoredOutcomeNote?
     @State private var gridWidth: CGFloat = 0
 
     init(userId: String, displayName: String, tint: Color,
@@ -66,19 +64,15 @@ struct ProfileSendContentSheet: View {
     }
 
     private var sendBar: some View {
-        VStack(spacing: 0) {
-            InlineOutcomeNote(note: $sendNote)
-                .padding(.bottom, sendNote == nil ? 0 : MeeshySpacing.sm)
-            MeeshyButton(ProfileSendContentCopy.send(to: model.displayName), systemImage: "paperplane.fill",
-                         width: .fill, tint: tint, isPending: model.isSending,
-                         disabledReason: selected == nil ? ProfileSendContentCopy.pickFirst : nil,
-                         action: { send() })
-                .disabled(selected == nil)
-                .accessibilityIdentifier("profile.sendContent.send")
-        }
-        .padding(.horizontal, MeeshySpacing.md)
-        .padding(.vertical, MeeshySpacing.sm)
-        .background(.bar)
+        MeeshyButton(ProfileSendContentCopy.send(to: model.displayName), systemImage: "paperplane.fill",
+                     width: .fill, tint: tint, isPending: model.isSending,
+                     disabledReason: selected == nil ? ProfileSendContentCopy.pickFirst : nil,
+                     action: { send() })
+            .disabled(selected == nil)
+            .accessibilityIdentifier("profile.sendContent.send")
+            .padding(.horizontal, MeeshySpacing.md)
+            .padding(.vertical, MeeshySpacing.sm)
+            .background(.bar)
     }
 
     private var widthReader: some View {
@@ -186,10 +180,10 @@ struct ProfileSendContentSheet: View {
             guard let outcome = await model.send(post) else { return }
             switch outcome {
             case .sent, .queued:
-                FeedbackToastManager.shared.showSuccess(ShareSheetCopy.sentTo(model.displayName))
+                GestureOutcomePill.show(ShareSheetCopy.sentTo(model.displayName), succeeded: true)
                 dismiss()
             case .failed(let reason):
-                sendNote = .failed(reason)
+                GestureOutcomePill.show(reason, succeeded: false)
             }
         }
     }

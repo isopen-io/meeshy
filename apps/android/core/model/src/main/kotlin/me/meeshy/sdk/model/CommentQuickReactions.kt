@@ -5,11 +5,20 @@ package me.meeshy.sdk.model
  * ce qui VOYAGE (`reactionSummary`, `currentUserReactions`, corps `{ emoji }` des routes) — le contrat ne change pas, un
  * client publié lit toujours l'emoji.
  */
-enum class CommentReactionGlyph(val emoji: String) {
+enum class CommentReactionGlyph(val emoji: String, val isOffered: Boolean = true) {
     HEART(STORY_COMMENT_HEART),
     LAUGH("\uD83E\uDD23"),
     THUMB_UP("\uD83D\uDC4D"),
-    THUMB_DOWN("\uD83D\uDC4E"),
+    MEH("\uD83D\uDE10"),
+
+    /** Plus offert (#25961, 😐 a pris sa place) : montré tant que quelqu'un l'a posé, jamais converti. */
+    THUMB_DOWN("\uD83D\uDC4E", isOffered = false),
+    ;
+
+    companion object {
+        /** Ce que la rangée offre, dans son ordre. */
+        val offered: List<CommentReactionGlyph> = entries.filter { it.isOffered }
+    }
 }
 
 /**
@@ -18,9 +27,9 @@ enum class CommentReactionGlyph(val emoji: String) {
  */
 object CommentQuickReactions {
 
-    val ALL: List<String> = CommentReactionGlyph.entries.map { it.emoji }
+    val ALL: List<String> = CommentReactionGlyph.offered.map { it.emoji }
 
-    /** Le glyphe de [emoji] ; `null` hors des quatre. Le cœur nu (sans sélecteur de variante) reste le cœur. */
+    /** Le glyphe de [emoji] ; `null` hors de la rangée. Le cœur nu (sans sélecteur de variante) reste le cœur. */
     fun glyphOf(emoji: String): CommentReactionGlyph? {
         val bare = emoji.withoutVariationSelector()
         return CommentReactionGlyph.entries.firstOrNull { it.emoji.withoutVariationSelector() == bare && bare.isNotEmpty() }
