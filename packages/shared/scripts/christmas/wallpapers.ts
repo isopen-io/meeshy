@@ -104,7 +104,7 @@ const SUCRE_D_ORGE_RAYE = pattern(
 
 // ── Les trois animés ────────────────────────────────────────────────────
 
-/** Neige de Noël : douze cristaux tombent en tournant lentement sur eux-mêmes. */
+/** Neige de Noël : vingt-deux cristaux tombent en tournant lentement sur eux-mêmes. */
 const NEIGE_DE_NOEL: ChristmasWallpaper['film'] = () => {
   const seconds = 14;
   const frames = seconds * FPS;
@@ -112,6 +112,7 @@ const NEIGE_DE_NOEL: ChristmasWallpaper['film'] = () => {
     [36, 0, 7], [104, 0.31, 5], [172, 0.08, 8], [236, 0.47, 5.5], [300, 0.22, 7], [348, 0.66, 5],
     [70, 0.78, 6], [140, 0.55, 7.5], [206, 0.89, 5], [270, 0.37, 6.5], [16, 0.44, 5], [322, 0.94, 6],
     [120, 0.16, 6], [254, 0.71, 7.5], [188, 0.6, 5.5], [56, 0.27, 7],
+    [88, 0.05, 5.5], [156, 0.84, 6], [222, 0.2, 5], [286, 0.58, 6.5], [340, 0.12, 5.5], [30, 0.69, 6],
   ];
   return film(
     'neige-de-noel',
@@ -129,12 +130,12 @@ const NEIGE_DE_NOEL: ChristmasWallpaper['film'] = () => {
 
 const BULB_COLORS = ['#EF4444', '#22C55E', '#FBBF24', '#60A5FA'] as const;
 
-/** Ampoules de Noël : une guirlande court en haut de l'écran, ses ampoules s'allument tour à tour ; quelques reflets flottent. */
+/** Ampoules de Noël : une guirlande court en haut de l'écran, ses ampoules s'allument tour à tour ; huit reflets flottent. */
 const AMPOULES_DE_NOEL: ChristmasWallpaper['film'] = () => {
-  const seconds = 8;
+  const seconds = 6;
   const frames = seconds * FPS;
   const wire = (x: number): P => [x, 46 + 22 * Math.sin((x / W) * Math.PI * 3) ** 2];
-  const blink: Profile = [[0, [100]], [0.18, [35]], [0.5, [35]], [0.68, [100]], [1, [100]]];
+  const blink: Profile = [[0, [100]], [0.1, [15]], [0.25, [100]], [0.5, [100]], [0.6, [15]], [0.75, [100]], [1, [100]]];
   const bulbs = Array.from({ length: 9 }, (_, index) => {
     const [x, y] = wire(20 + index * 40);
     const hex = BULB_COLORS[index % BULB_COLORS.length]!;
@@ -143,8 +144,11 @@ const AMPOULES_DE_NOEL: ChristmasWallpaper['film'] = () => {
       o: animated(cycle(blink, index / 9, frames)),
     });
   });
-  const bokeh = ([[70, 260], [290, 380], [120, 520], [250, 640]] as const).map(([x, y], index) =>
-    stack([glow([0, 0], 34, BULB_COLORS[index]!, 0.16)], { p: animated(cycle([[0, [x, y]], [0.5, [x + 14, y - 18]], [1, [x, y]]], index / 4, frames)) }),
+  const bokeh = ([[70, 260], [290, 380], [120, 520], [250, 640], [210, 190], [40, 420], [320, 530], [170, 720]] as const).map(([x, y], index) =>
+    stack([glow([0, 0], 34, BULB_COLORS[index % BULB_COLORS.length]!, 0.28)], {
+      p: animated(cycle([[0, [x, y]], [0.5, [x + 40, y - 60]], [1, [x, y]]], index / 8, frames)),
+      o: animated(cycle([[0, [40]], [0.5, [100]], [1, [40]]], index / 8, frames)),
+    }),
   );
   return film('ampoules-de-noel', seconds, [
     ...bokeh,
@@ -159,14 +163,14 @@ const ETINCELLES_ATELIER: ChristmasWallpaper['film'] = () => {
   const frames = seconds * FPS;
   const twinkle: Profile = [[0, [20]], [0.15, [85]], [0.3, [25]], [0.55, [80]], [0.75, [20]], [1, [20]]];
   const rise = (x: number, drift: number): Profile => [[0, [x, 790]], [0.33, [x + drift, 530]], [0.66, [x - drift, 270]], [1, [x, -30]]];
-  const sparks = ([[30, 0, 9], [92, 0.27, 6.5], [150, 0.61, 8], [214, 0.14, 6.5], [276, 0.42, 9], [334, 0.83, 7], [60, 0.71, 6.5], [184, 0.9, 7.5], [246, 0.55, 6.5], [310, 0.06, 8]] as const).map(
+  const sparks = ([[30, 0, 9], [92, 0.27, 6.5], [150, 0.61, 8], [214, 0.14, 6.5], [276, 0.42, 9], [334, 0.83, 7], [60, 0.71, 6.5], [184, 0.9, 7.5], [246, 0.55, 6.5], [310, 0.06, 8], [120, 0.33, 7], [200, 0.79, 6.5], [350, 0.24, 7.5], [10, 0.47, 6.5], [290, 0.68, 7]] as const).map(
     ([x, phase, size]) =>
       stack([glow([0, 0], size * 2.2, '#FDE68A', 0.45), art([path(sparkle([0, 0], size))], [fill('#F59E0B', 85)])], {
         p: animated(cycle(rise(x, 10), phase, frames), LINEAR),
         o: animated(cycle(twinkle, (phase * 3) % 1, frames)),
       }),
   );
-  const beads = ([[120, 0.19, '#EF4444'], [262, 0.48, '#22C55E'], [48, 0.63, '#22C55E'], [200, 0.36, '#EF4444'], [340, 0.77, '#EF4444'], [8, 0.02, '#22C55E']] as const).map(([x, phase, hex]) =>
+  const beads = ([[120, 0.19, '#EF4444'], [262, 0.48, '#22C55E'], [48, 0.63, '#22C55E'], [200, 0.36, '#EF4444'], [340, 0.77, '#EF4444'], [8, 0.02, '#22C55E'], [86, 0.88, '#EF4444'], [230, 0.09, '#22C55E'], [310, 0.29, '#22C55E']] as const).map(([x, phase, hex]) =>
     art([ellipse([6, 6])], [fill(hex, 50)], { p: animated(cycle(rise(x, -8), phase, frames), LINEAR) }),
   );
   return film('etincelles-atelier', seconds, [...beads, ...sparks]);

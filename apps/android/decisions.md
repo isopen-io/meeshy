@@ -1537,3 +1537,18 @@ reprise, le serveur perdu et la reconnexion de l'autre.
 une coupure, la vignette ne dit ni la reconnexion, ni le réseau perdu, ni le serveur perdu, ni la reprise de l'autre, et
 garde le micro coupé) et `CallVignetteWiringTest` (ni l'hôte ni la vignette ne lisent un état du lien). Compilation jugée
 par `android.yml`.
+
+---
+
+## ADR-051 — La profondeur d'un fond se lit tolérante, se resserre à sa surface, et se peint sous une tuile devenue transparente (2026-12-22, #25918, parent #25915, contrat `packages/shared/types/appearance-design.ts`)
+
+**Contexte.** Le contrat d'apparence gagne un bloc FACULTATIF `depth` : un dégradé de fond (`backdrop`) et jusqu'à deux couches de tuiles, chacune avec sa dérive dans `[0 ; 0,5]`. Le rendu de référence (`designToSvg`) peint : sous un motif ou une scène, le `backdrop` à la place de l'aplat, puis les couches de la plus lente à la plus rapide, puis la forme ; sous un dégradé, le dégradé puis les couches. Android rendait chaque tuile sur un aplat OPAQUE de la palette : rien de ce qui est dessous ne pouvait se voir.
+
+**Décision.**
+- **Lecture tolérante, étage par étage** (`AppearanceDepth.kt`) : bloc absent ⇒ `null` ; bloc illisible ⇒ `null`, le fond garde sa forme ; `backdrop` illisible ⇒ lui seul tombe ; une couche hors contrat (dérive, bornes de tuile, chemin) tombe SEULE. **Plus de deux couches DÉCLARÉES est un abus : la profondeur entière se tait** (comme `maxDeclared` d'une liste), jamais le fond. Les couches ont leur budget de chemins (24 000), à part de la tuile.
+- **L'encre se resserre à la SURFACE, au décodage** (`AppearanceDesign.servedOn`, appelé par le catalogue embarqué et par les contrats servis) : le modèle accepte 0,32 (bannière), un fond n'en garde que les couches ≤ 0,12, une par une. Le même appel retire un `backdrop` posé sous un style `gradient` (le contrat le refuse ; `AppearanceDesign.backdrop` le garde aussi pour tout autre appelant).
+- **Une tuile se rend transparente hors de ses traits**, comme le `<pattern>` du SVG : l'aplat est déjà le fond de la vue, le rendu sans profondeur est donc inchangé. Chaque couche se rend par le même `AppearanceTileRenderer` (cache borné, ×2) sous sa propre clé (`AppearanceTilePlan.layerKey`).
+- **Chaque couche droite dérive à SA dérive** (`driftOffset(scroll, période, ratio)`, la tuile gardant 0,25), par `graphicsLayer` lu au dessin ; une couche tournée ou à dérive nulle reste fixe ; sous « Réduire les animations », l'hôte passe `null` et tout reste fixe.
+- **Un ancien client lit un catalogue qui porte `depth`** : `AppearanceCatalog`, `ServedAppearanceContract` et `ServedAppearanceContractStore` décodent avec `ignoreUnknownKeys = true` (le catalogue porte déjà la clé `fit`, inconnue du modèle Kotlin), et les listes tolérantes relisent avec ce même `Json`.
+
+**Preuve.** `AppearanceDepthTest` et `AppearanceTilePlanTest` (`:core:model`, `./meeshy.sh jvm-check -PjvmCheckModelOnly`), qui tiennent sur le vrai catalogue — aucune couche déclarée perdue, encre de chaque couche de fond entre 0,06 et 0,12 ; le rendu Compose (`AppearanceDesignView`, `AppearanceTileRenderer`) n'est prouvé que par `android.yml`.

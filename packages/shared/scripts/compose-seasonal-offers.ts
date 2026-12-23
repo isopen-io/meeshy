@@ -27,6 +27,7 @@ import { REACH } from './illustrated-rings/kit.js';
 import { upsertPacks } from './meeshy-collections/source-packs.js';
 import { CHRISTMAS_SOURCES, LANGUAGES, NEW_YEAR_SOURCES, type SeasonalSource } from './seasonal/packs.js';
 import { SEASONAL_ADDED_SLUGS, eventOf } from './seasonal/slugs.js';
+import { withWallpaperDepth } from './wallpaper-depth.js';
 
 type Write = (src: string, bytes: Buffer) => void;
 type Ref = { readonly src: string; readonly bytes: number; readonly sha256: string };
@@ -84,7 +85,8 @@ const USAGE: Readonly<Partial<Record<SeasonalDomain, { readonly kind: 'free'; re
 export function seasonalPacks(domain: SeasonalDomain, existing: readonly SourcePack[], write: Write = () => undefined) {
   const after = Math.max(...existing.filter((pack) => !SEASONAL_ADDED_SLUGS.includes(pack.slug)).map((pack) => pack.order));
   return ALL.filter((source) => source.domain === domain).map((source, index) => {
-    const { field, items } = itemsOf(source, write);
+    const { field, items: drawn } = itemsOf(source, write);
+    const items = domain === 'wallpaper' ? drawn.map((item) => withWallpaperDepth(item as { readonly key: string })) : drawn;
     const usage = USAGE[domain];
     return {
       slug: source.slug,
