@@ -378,7 +378,6 @@
     <string name="encryption_fact_no_offline_sending">Offline un messaggio non viene messo in coda.</string>
     <string name="encryption_fact_no_search">La ricerca del server non trova questi messaggi.</string>
     <string name="encryption_fact_no_server_transcription">Il server non trascrive i messaggi vocali.</string>
-    <string name="encryption_fact_not_yet_attachments">Ancora niente foto, video, file, vocali, posizioni né sticker.</string>
     <string name="encryption_fact_not_yet_groups">Ancora nessuna crittografia end-to-end per i gruppi.</string>
     <string name="encryption_fact_not_yet_safety_numbers">La verifica dei numeri di sicurezza non è ancora disponibile.</string>
     <string name="encryption_fact_one_key_per_device">Ogni dispositivo ha la propria chiave, che non lo lascia mai.</string>
