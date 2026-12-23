@@ -1,4 +1,4 @@
-# Les pièces chiffrées de l'expéditeur vivent au coffre, se renvoient, et partent sans leur lieu
+## 2026-12-23 : Les pièces chiffrées de l'expéditeur vivent au coffre, se renvoient, et partent sans leur lieu
 
 **Date** : 2026-12-23. **Issues** : #10789, #12952. **Origine** : audit adversarial du lot.
 
