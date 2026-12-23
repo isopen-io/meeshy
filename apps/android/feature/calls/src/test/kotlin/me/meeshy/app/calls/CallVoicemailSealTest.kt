@@ -6,6 +6,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import me.meeshy.sdk.model.call.CallEndReason
+import me.meeshy.sdk.model.call.CallState
 import me.meeshy.sdk.outbox.ConversationPlaintextVerdict
 import me.meeshy.sdk.outbox.OutboxAdmissionVerdict
 import org.junit.Test
@@ -68,5 +70,30 @@ class CallVoicemailSealTest {
         changes.emit(Unit)
 
         assertThat(seal.reading.value.sealedIn("c1")).isTrue()
+    }
+
+    @Test
+    fun `un appel range oublie sa lecture et cesse d'ecouter la conversation`() = runTest(UnconfinedTestDispatcher()) {
+        var verdict = OutboxAdmissionVerdict.ADMIT
+        val changes = MutableSharedFlow<Unit>()
+        val seal = watched(CallVoicemailSeal(ConversationPlaintextVerdict { verdict }) { changes })
+
+        seal.onTransition(CallState.Idle)
+        verdict = OutboxAdmissionVerdict.WITHHOLD
+        changes.emit(Unit)
+
+        assertThat(seal.reading.value).isEqualTo(CallVoicemailReading())
+        assertThat(changes.subscriptionCount.value).isEqualTo(0)
+    }
+
+    @Test
+    fun `un appel qui finit garde sa lecture pour l'ecran de fin`() = runTest(UnconfinedTestDispatcher()) {
+        val changes = MutableSharedFlow<Unit>()
+        val seal = watched(CallVoicemailSeal(ConversationPlaintextVerdict { OutboxAdmissionVerdict.ADMIT }) { changes })
+
+        seal.onTransition(CallState.Ended(CallEndReason.Missed))
+
+        assertThat(seal.reading.value.sealedIn("c1")).isFalse()
+        assertThat(changes.subscriptionCount.value).isEqualTo(1)
     }
 }

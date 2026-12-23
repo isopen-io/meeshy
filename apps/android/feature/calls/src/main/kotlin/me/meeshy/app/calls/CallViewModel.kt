@@ -1055,6 +1055,7 @@ class CallViewModel @Inject constructor(
         reliability.onTransition(callState)
         ringGuard.onTransition(callState)
         ringWarmup.onTransition(callState)
+        voicemailSeal.onTransition(callState)
         peers.onTransition(callState)
         if (callState != previous) extensions.controllers.notifyTransition(previous, callState, session())
         publish()

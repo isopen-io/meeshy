@@ -282,6 +282,19 @@ class CallViewModelPreflightTest {
     }
 
     @Test
+    fun `a dismissed end screen forgets the conversation regime it read (24756)`() {
+        val vm = vm()
+        vm.start(outgoing)
+        dispatcher.scheduler.advanceTimeBy(45_000)
+        dispatcher.scheduler.runCurrent()
+        assertThat(vm.voicemailSeal.reading.value.sealedIn(outgoing.conversationId)).isFalse()
+
+        vm.dismiss()
+
+        assertThat(vm.voicemailSeal.reading.value).isEqualTo(CallVoicemailReading())
+    }
+
+    @Test
     fun `a failed incoming call or a live call proposes nothing (25692)`() {
         val vm = vm()
         vm.start(incoming)
