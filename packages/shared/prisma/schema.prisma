@@ -7818,6 +7818,15 @@ model KernelAttemptLedger {
   /// "VAULT" ou la catégorie visée par l'essai en cours.
   pendingTarget       String?
   lastFailureAt       DateTime?
+  /// Ouvertures interrompues de suite, sans lien avec `consecutiveFailures` : une ouverture
+  /// réussie le remet à zéro, il ne détruit jamais rien.
+  interruptedOpenings Int?
+  /// Échéance de la dernière ouverture interrompue : la pause se compte depuis elle.
+  interruptedAt       DateTime?
+  /// Début de la fenêtre de 30 jours.
+  interruptedWindowAt DateTime?
+  /// Interruptions de cette fenêtre : une ouverture réussie ne l'efface pas.
+  interruptedInWindow Int?
   updatedAt           DateTime  @updatedAt
 }
 
