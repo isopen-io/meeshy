@@ -40,7 +40,7 @@ describe('notification.gameEnabled', () => {
  * qui avait coupé le Jeu recevait encore leur ligne ET leur push (#18910).
  */
 describe('notification.gameEnabled — les exploits du Jeu (#17368, #18910)', () => {
-  const EXPLOITS = ['level_up', 'streak_milestone', 'achievement_unlocked'] as const;
+  const EXPLOITS = ['level_up', 'streak_milestone', 'achievement_unlocked', 'badge_earned'] as const;
 
   it('coupée, elle ferme le rang atteint, le palier de Flamme et le haut fait', () => {
     for (const type of EXPLOITS) expect(isNotificationTypeEnabledByPreference(prefs({ gameEnabled: false }), type)).toBe(false);

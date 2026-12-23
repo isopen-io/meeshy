@@ -148,7 +148,7 @@ import { sliceCodePoints } from '@meeshy/shared/utils/text-truncate';
 import { consumePairNotificationBudget, pairNotificationBudgetAllows } from './pair-notification-budget';
 import { refusesActorContent } from './blocked-actor-content';
 import { blockerContentMatch } from './blockerContentMatch';
-import { isSecurityEmailType } from './security-types';
+import { isSecurityEmailType, survivesDoNotDisturb } from './security-types';
 import { bannerTextsWithoutActorName, pushActorOfRow, senderIdentityPushFields } from './senderIdentityPushFields';
 
 /** Budget APNs — au-delà, la charge est dégradée par étages (cf. `createNotification`). */
@@ -802,7 +802,7 @@ export class NotificationService {
     // même implémentation que PushNotificationService.isPushAllowed.
     // Une alerte de sécurité y échappe : le silence du téléphone est le
     // travail de `isPushAllowed`, pas un effacement de ce qui s'est passé.
-    if (!isSecurityEmailType(type) && isWithinDnd(prefs)) {
+    if (!survivesDoNotDisturb(type) && isWithinDnd(prefs)) {
       notificationLogger.info('Notification bloquée par DND', { userId, type });
       return false;
     }
