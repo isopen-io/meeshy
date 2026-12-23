@@ -105,6 +105,60 @@ final class KernelVaultDoorTests: XCTestCase {
         XCTAssertEqual(model.door, .closed)
     }
 
+    // MARK: - Chaque code a sa porte
+
+    /// Garder un média d'un dossier à code propre : le coffre ouvert, le pavé du dossier paraît AVANT la fin de la
+    /// relecture de l'état. Son code n'est pas saisi : la porte y est fermée.
+    func test_folderCode_shownWhileTheVaultFinishesOpening_hasAClosedDoor() async throws {
+        let (model, service) = try locked(ownCode: [.image])
+        await service.hold(.status)
+        let unlocking = Task { await model.unlock(code: Self.code) }
+        await service.untilWaiting(at: .status)
+        XCTAssertEqual(KernelKeepStage.resolve(isOpen: model.isOpen, settingUp: model.setupInProgress, pending: [.image], readable: model.isReadable),
+                       .categoryCode(.image))
+
+        let screen = RenderedScreen(KernelUnlockView(model: model, info: model.lockInfo, category: .image, onCancel: {})
+            .environment(\.scenePhase, .active))
+        defer { screen.dismount() }
+
+        XCTAssertTrue(screen.says(KernelVaultDoor.closed.spoken))
+        XCTAssertFalse(screen.says(KernelVaultDoor.ajar.spoken))
+        XCTAssertEqual(model.door(above: .image), .closed)
+        XCTAssertEqual(model.door(above: nil), .opening(1), "le coffre, lui, est bien ouvert")
+        await service.release(.status)
+        _ = await unlocking.value
+    }
+
+    func test_folderCode_accepted_opensItsOwnDoor() async throws {
+        let exportKey = Self.exportKey, masterKey = KernelCrypto.randomKey()
+        let (model, service) = try locked(ownCode: [.image], masterKey: masterKey)
+        _ = await model.unlock(code: Self.code)
+        await service.serveCategoryGrant(try KernelPanelLockTests.grant(exportKey: exportKey, masterKey: masterKey, ownCode: [.image], target: "IMAGE"))
+
+        _ = await model.unlock(code: Self.code, category: .image)
+
+        XCTAssertEqual(model.door(above: .image), .opening(1))
+        XCTAssertEqual(model.door(above: nil), .closed)
+    }
+
+    /// Le serveur accepte sans rendre la clé du dossier : rien ne s'ouvre, la porte non plus.
+    func test_folderCode_acceptedWithoutItsKey_theDoorNeverMoves() async throws {
+        let exportKey = Self.exportKey, masterKey = KernelCrypto.randomKey()
+        let (model, service) = try locked(ownCode: [.image], masterKey: masterKey)
+        _ = await model.unlock(code: Self.code)
+        await service.serveCategoryGrant(try KernelPanelLockTests.grant(exportKey: exportKey, masterKey: masterKey, ownCode: [.audio], target: "AUDIO"))
+        model.codePadAppeared()
+        var seen: [KernelVaultDoor] = []
+        let watching = model.$door.sink { seen.append($0) }
+        defer { watching.cancel() }
+
+        _ = await model.unlock(code: Self.code, category: .image)
+
+        XCTAssertFalse(model.isReadable(.image))
+        XCTAssertTrue(seen.allSatisfy { !$0.isAccepted })
+        XCTAssertEqual(model.door, .closed)
+    }
+
     // MARK: - La place
 
     func test_side_theVaultShrinksThenLeaves_beforeThePadDoes() {
@@ -157,6 +211,16 @@ final class KernelVaultDoorTests: XCTestCase {
         let grant = try KernelVaultModelTests.grant(exportKey: exportKey, masterKey: KernelCrypto.randomKey(), categoryKey: KernelCrypto.randomKey())
         let service = MockKernelService(status: try KernelVaultModelTests.status(failures: 0, before: 3), grant: grant)
         let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(exportKey: exportKey.base64URLEncodedKernel()),
+                                     backgroundTasks: RecordingBackgroundTasks())
+        return (model, service)
+    }
+
+    private static let exportKey = Data((0..<64).map { UInt8($0) })
+
+    private func locked(ownCode: Set<KernelCategory>, masterKey: SymmetricKey = KernelCrypto.randomKey()) throws -> (KernelVaultModel, MockKernelService) {
+        let grant = try KernelPanelLockTests.grant(exportKey: Self.exportKey, masterKey: masterKey, ownCode: ownCode, target: "VAULT")
+        let service = MockKernelService(status: try KernelPanelLockTests.status(ownCode: ownCode), grant: grant)
+        let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(exportKey: Self.exportKey.base64URLEncodedKernel()),
                                      backgroundTasks: RecordingBackgroundTasks())
         return (model, service)
     }

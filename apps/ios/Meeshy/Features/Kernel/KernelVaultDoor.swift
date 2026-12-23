@@ -9,7 +9,7 @@ nonisolated enum KernelVaultDoor: Equatable, Sendable {
     /// Le code est parti, la réponse n'est pas là : le coffre reste fermé.
     case checking
     case ajar
-    /// Le contenu se lit : la part des dossiers déjà lus.
+    /// Le contenu se lit : la part des dossiers dont la lecture est finie, aboutie ou non.
     case opening(Double)
 
     static let ajarOpenness = 0.18
@@ -87,10 +87,14 @@ struct KernelVaultDoorView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(door.spoken)
             .accessibilityAddTraits(.updatesFrequently)
-            .adaptiveOnChange(of: door.isAccepted) { _, accepted in
-                guard accepted else { return }
-                UIAccessibility.post(notification: .announcement, argument: door.spoken)
-            }
+            // Née déjà acceptée (la feuille « Ajouter au Kernel »), la porte le dit aussi.
+            .onAppear { announceOpening(door.isAccepted) }
+            .adaptiveOnChange(of: door.isAccepted) { _, accepted in announceOpening(accepted) }
+    }
+
+    private func announceOpening(_ accepted: Bool) {
+        guard accepted else { return }
+        UIAccessibility.post(notification: .announcement, argument: door.spoken)
     }
 
     @ViewBuilder private var art: some View {
@@ -106,5 +110,7 @@ struct KernelVaultDoorView: View {
 
     private func vault(openness: Double) -> some View {
         KernelVaultArt(side: side, isClosed: openness == 0, openness: openness, holdsConversations: holdsConversations)
+            // Un dessin à sa taille : ses symboles ne grandissent pas avec le texte.
+            .dynamicTypeSize(.large)
     }
 }

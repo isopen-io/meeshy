@@ -241,18 +241,20 @@ struct KernelKeepSheet: View {
                     Text(items.count == 1 ? KernelKeepCopy.filedIn(items[0].category) : KernelKeepCopy.filedByType)
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                switch handedOff ? .keep : stage {
-                case .vault:
-                    KernelRootView(model: model, onLeave: { close() }, hostOwnsExit: true)
-                        .environment(\.kernelUnlockIsForKeeping, true)
-                case .categoryCode(let category):
-                    KernelUnlockView(model: model, info: model.lockInfo, category: category, onCancel: { close() })
-                case .keep:
-                    // Le code est accepté et la garde commence : la feuille se ferme sur le coffre entrouvert, sans attendre.
-                    KernelVaultDoorView(door: .ajar, side: KernelVaultDoorLayout.largest, holdsConversations: model.servesMessages)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                Group {
+                    switch handedOff ? .keep : stage {
+                    case .vault:
+                        KernelRootView(model: model, onLeave: { close() }, hostOwnsExit: true)
+                            .environment(\.kernelUnlockIsForKeeping, true)
+                    case .categoryCode(let category):
+                        KernelUnlockView(model: model, info: model.lockInfo, category: category, onCancel: { close() })
+                    case .keep:
+                        // Le code est accepté et la garde commence : la feuille se ferme sur le coffre entrouvert, sans attendre.
+                        KernelVaultDoorView(door: .ajar, side: KernelVaultDoorLayout.largest, holdsConversations: model.servesMessages)
+                    }
                 }
-                Spacer(minLength: 0)
+                // Toute la place restante au pavé : le coffre fermé prend la sienne au-dessus.
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 Text(KernelKeepSource(incomingSource: items.first?.source).footer)
                     .font(.footnote)
                     .foregroundStyle(.secondary)

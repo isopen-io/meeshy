@@ -68,6 +68,9 @@ final class KernelVaultDoorPhotoTests: XCTestCase {
     private func opening(_ host: Host, look: Look) async throws {
         let scene = try await staged(host, look: look)
         photograph(scene.screen, "\(host.rawValue)-1-ferme", look)
+        if !look.isSmall, !look.type.isAccessibilitySize {
+            XCTAssertTrue(scene.screen.says(KernelVaultDoor.closed.spoken), "\(host.rawValue) demande le code sans montrer le coffre")
+        }
         await scene.service.hold(.unlockFinish)
         await scene.service.hold(.items)
         try await enter(on: scene.screen)

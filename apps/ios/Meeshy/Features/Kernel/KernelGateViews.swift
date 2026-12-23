@@ -56,7 +56,7 @@ struct KernelUnlockView: View {
 
     @ViewBuilder private var vault: some View {
         if let side = KernelVaultDoorLayout.side(in: available, isAccessibilitySize: typeSize.isAccessibilitySize) {
-            KernelVaultDoorView(door: model.door.shown(whileWorking: submitting || model.isWorking), side: side, rejection: rejection,
+            KernelVaultDoorView(door: model.door(above: category).shown(whileWorking: submitting || model.isWorking), side: side, rejection: rejection,
                                 holdsConversations: model.servesMessages)
                 .padding(.top, KernelVaultDoorLayout.margin(side: side))
         }

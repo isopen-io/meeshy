@@ -84,7 +84,13 @@ final class KernelKeptPhotoTests: XCTestCase {
         // Le sélecteur d'apps au moment du code : rien du message ne s'y lit.
         try await photograph(KernelKeepSheet(batch: KernelKeepBatch(items: [], message: parcel), model: model, onClose: {})
             .environment(\.scenePhase, .inactive), named: "kernel-message-feuille-voilee")
-        try await photograph(KernelKeptParcelHeader(parcel: voice, ownCode: true).padding(MeeshySpacing.xl), named: "kernel-message-feuille-code-propre")
+        let ownCode = KernelVaultModel(service: MockKernelService(status: try KernelPanelLockTests.status(ownCode: [.video]),
+                                                                  grant: try KernelPanelLockTests.grant(exportKey: Data(count: 64), masterKey: KernelCrypto.randomKey(),
+                                                                                                        ownCode: [.video], target: "VAULT")),
+                                       opaque: MockKernelOpaque(exportKey: ""), backgroundTasks: RecordingBackgroundTasks())
+        await ownCode.refresh()
+        try await photograph(KernelKeepSheet(batch: KernelKeepBatch(items: [], message: voice), model: ownCode, onClose: {}),
+                             named: "kernel-message-feuille-code-propre")
     }
 
     // MARK: - Le dossier

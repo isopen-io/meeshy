@@ -23,6 +23,8 @@ struct KernelKeptParcelHeader: View {
                 .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if ownCode { MeeshyNote(KernelKeptCopy.opensWithKernelCode, form: .band, kind: .security) }
         }
+        // À sa hauteur : la bande du kit s'étire, et prendrait celle du pavé.
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityIdentifier("kernel.keep.message")
     }
 
