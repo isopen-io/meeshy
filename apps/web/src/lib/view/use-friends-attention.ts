@@ -27,7 +27,8 @@ export function useFriendsAttention(): FriendsAttention {
   const gameHidden = useGamePrefs().hidden;
   const duo = useSyncExternalStore(subscribe, readCachedDuo, readCachedDuo);
   const viewerId = useStore(sessionStore, viewerIdOf);
-  const seenDay = useSyncExternalStore(suggestionsSeen.subscribe, () => suggestionsSeen.dayOf(viewerId));
+  const readSeenDay = (): string | null => suggestionsSeen.dayOf(viewerId);
+  const seenDay = useSyncExternalStore(suggestionsSeen.subscribe, readSeenDay, readSeenDay);
   const served = useSyncExternalStore(subscribe, readCachedSuggestions, readCachedSuggestions);
   const newSuggestions = served === undefined ? 0 : newSuggestionCount({ suggestions: served.suggestions, seenDay });
   return friendsAttention({ pendingRequests, duo, newSuggestions }, { gameHidden });
