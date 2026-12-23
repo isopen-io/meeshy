@@ -195,6 +195,16 @@ describe('le toucher ouvre la feuille, et l’adresse ne bouge pas', () => {
     release();
     expect(peekProfile('kwame-mensah')).toBe(false);
   });
+
+  test('un hôte qui se désinscrit deux fois ne laisse pas un hôte fantôme : le lien reste un lien', () => {
+    const release = registerProfilePeekHost();
+    release();
+    release();
+    expect(peekProfile('kwame-mensah')).toBe(false);
+    const next = registerProfilePeekHost();
+    expect(peekProfile('kwame-mensah')).toBe(true);
+    next();
+  });
 });
 
 describe('la feuille montre la personne, ses gestes, et la porte vers la page', () => {
