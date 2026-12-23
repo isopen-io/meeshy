@@ -74,6 +74,8 @@ extension CachePolicy {
     /// Budget 150 Mo (au lieu de 50) parce qu'à ce rythme c'est l'éviction LRU,
     /// et non le TTL, qui redevenait le facteur limitant.
     public static let thumbnails = CachePolicy(ttl: .months(6), staleTTL: nil, maxItemCount: nil, storageLocation: .disk(subdir: "Thumbnails", maxBytes: 150_000_000))
+    /// Documents reçus et envoyés (PDF, archives, feuilles) : un fichier déjà sur l'appareil ne se retélécharge pas.
+    public static let mediaDocuments = CachePolicy(ttl: .months(6), staleTTL: nil, maxItemCount: nil, storageLocation: .disk(subdir: "Documents", maxBytes: 500_000_000))
     /// Fil d'actualité. TTL 7 jours : une fois un post chargé, il reste servable
     /// (et disponible hors-ligne) pendant 7 jours sans nouveau téléchargement du
     /// payload liste — les médias (images 1 an / vidéo-audio 6 mois) ne sont jamais

@@ -667,10 +667,13 @@ export interface CallReconnectedEvent {
 }
 
 /**
- * Event: call:peer-reconnecting (Server → Client, #24471)
- * Relayé aux AUTRES participants de la room de l'appel quand l'un d'eux émet
- * `call:reconnecting`. `participantId` / `userId` sont ceux que le serveur a
- * résolus pour l'émetteur — jamais ceux de la charge du client.
+ * Event: call:peer-reconnecting (Server → Client, #24471, #25850)
+ * Dit aux AUTRES participants de la room de l'appel que l'un d'eux se
+ * reconnecte : relais de son `call:reconnecting` dans un appel à un seul lien
+ * (deux participants vivants), ou annonce du SERVEUR quand sa socket tombe
+ * pendant un appel répondu (son réseau est tombé, son client ne peut rien
+ * émettre). `participantId` / `userId` sont ceux que le serveur a résolus —
+ * jamais ceux de la charge du client.
  *
  * Deux identités sous le même nom de champ (#25359) : ici `participantId` est
  * `CallParticipant.participantId` — la clé vers `Participant.id`, rendue par
@@ -686,8 +689,11 @@ export interface CallPeerReconnectingEvent {
 }
 
 /**
- * Event: call:peer-reconnected (Server → Client, #24471)
- * Fin de `call:peer-reconnecting` : même estampille serveur.
+ * Event: call:peer-reconnected (Server → Client, #24471, #25850)
+ * Fin de `call:peer-reconnecting` : même estampille serveur. Part sur son
+ * `call:reconnected` (appel à un seul lien) ou, après une chute de socket
+ * annoncée, sur son `call:join` revenu dans la grâce — qu'accompagne
+ * `call:participant-joined`, qui lève déjà la marque chez les clients.
  */
 export interface CallPeerReconnectedEvent {
   readonly callId: string;

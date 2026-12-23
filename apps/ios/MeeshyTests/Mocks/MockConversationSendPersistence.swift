@@ -41,6 +41,10 @@ actor MockConversationSendPersistence: ConversationSendPersisting {
         return applyEventResult
     }
 
+    func settleSentAttachments(localId: String, uploaded: [MeeshyMessageAttachment]) async throws {
+        if let failure { throw failure }
+    }
+
     func markOptimisticFailed(localId: String, reason: String) async throws {
         if let failure { throw failure }
         failedMarks.append(FailedMark(localId: localId, reason: reason))

@@ -161,6 +161,34 @@ final class SentMediaCopyCarryTests: XCTestCase {
         XCTAssertNotNil(copy(CacheCoordinator.imageLocalFileURL, first))
     }
 
+    // MARK: - Les documents (#25945)
+
+    /// Le répertoire que l'app lit pour un document reçu : la même copie doit s'y trouver.
+    private static let documents = DiskCacheStore(policy: CachePolicy(
+        ttl: .months(6), staleTTL: nil, maxItemCount: nil,
+        storageLocation: .disk(subdir: "Documents", maxBytes: 500_000_000)))
+
+    func test_updateServerAckedFields_localDocumentToStorageKey_keepsTheCopy() async throws {
+        let sut = try makeSUT()
+        let key = Self.storageKey("pdf")
+        try await insertRow(sut, id: "cid_doc", pieces: [piece("p", mime: "application/pdf", url: try localFile("pdf"))])
+
+        try await acknowledge(sut, id: "cid_doc", pieces: [piece("srv", mime: "application/pdf", url: key)])
+
+        XCTAssertEqual(copy(Self.documents.cachedFileURL, key), Self.bytes)
+    }
+
+    func test_seedMediaCache_document_isKeptOnTheDevice() async throws {
+        let key = Self.storageKey("pdf")
+        let result = try JSONDecoder().decode(TusUploadResult.self, from: Data("""
+        {"id":"d","fileName":"a.pdf","mimeType":"application/pdf","fileSize":4,"fileUrl":"\(key)"}
+        """.utf8))
+
+        await TusUploadManager.seedMediaCache(localFile: try XCTUnwrap(URL(string: try localFile("pdf"))), result: result)
+
+        XCTAssertEqual(copy(Self.documents.cachedFileURL, key), Self.bytes)
+    }
+
     // MARK: - Une pièce qui disparaît ne laisse pas de copie
 
     func test_updateServerAckedFields_viewOncePiece_isNotKept() async throws {
