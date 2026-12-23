@@ -1,6 +1,8 @@
 package me.meeshy.app.chat
 
 import androidx.activity.compose.BackHandler
+import me.meeshy.app.chat.fileviewer.FileViewerHost
+import me.meeshy.app.chat.fileviewer.FileViewerRequest
 import me.meeshy.app.chat.export.LocalLinkPreviews
 import me.meeshy.sdk.model.media.MediaPresentation
 import androidx.compose.animation.AnimatedVisibility
@@ -287,6 +289,7 @@ internal fun ChatListHost(
     val openMessageMenu: (String) -> Unit = { id ->
         MessageMenuKeyboard.open(id, { focusManager.clearFocus(force = true); keyboardController?.hide() }, actions.onMessageLongPress)
     }
+    var openedDocument by remember { mutableStateOf<FileViewerRequest?>(null) }
     val rowActions = remember(actions, bubbleFrames, profileTap, haptics, capReachedMessage, host.navigation, media, state.quickReactions) {
         ChatMessageRowActions(
             onReply = { messageId -> actions.startReply(messageId) },
@@ -312,6 +315,7 @@ internal fun ChatListHost(
                     is ThreadPieceOpening.Video -> media.open(
                         MediaPresentation.Video(opening.url, opening.secure, opening.mayLeave, opening.messageId, opening.attachmentId),
                     )
+                    is ThreadPieceOpening.Document -> openedDocument = opening.request
                     ThreadPieceOpening.ExternalFile -> actions.onFileAttachmentTap(messageId, attachmentId)
                     ThreadPieceOpening.Nothing -> Unit
                 }
@@ -468,6 +472,7 @@ internal fun ChatListHost(
             }
         }
     }
+    FileViewerHost(openedDocument, accentColor, host.navigation.onOpenConversation) { openedDocument = null }
     when (val presented = media.active) {
         is MediaPresentation.Video ->
             ChatVideoViewer(

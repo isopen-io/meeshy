@@ -154,7 +154,7 @@ final class ConversationIncomingMessageReconciler {
                 // echo that races server-side processing never
                 // blanks the optimistic preview.
                 let attachmentsJson = serverMsg.attachments.isEmpty ? nil
-                    : try? JSONEncoder().encode(serverMsg.attachments)
+                    : try? JSONEncoder().encode(EndToEndAttachmentOverlay.sealedForStorage(serverMsg.attachments))
                 let reactionsJson = serverMsg.reactions.isEmpty ? nil
                     : try? JSONEncoder().encode(serverMsg.reactions)
                 do {
@@ -201,7 +201,7 @@ final class ConversationIncomingMessageReconciler {
                     // Write refreshed attachment data through persistence;
                     // store observation surfaces the update to the view.
                     let refreshed = apiMsg.toMessage(currentUserId: userId, currentUsername: AuthManager.shared.currentUser?.username, preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser))
-                    let attachmentsJson = try? JSONEncoder().encode(refreshed.attachments)
+                    let attachmentsJson = try? JSONEncoder().encode(EndToEndAttachmentOverlay.sealedForStorage(refreshed.attachments))
                     do {
                         try await persistence.updateAttachmentsJson(
                             localId: existing.id,

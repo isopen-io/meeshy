@@ -399,7 +399,6 @@
     <string name="encryption_fact_no_offline_sending">دون اتصال، لا تُوضع الرسالة في قائمة الانتظار.</string>
     <string name="encryption_fact_no_search">لا يجد بحث الخادم هذه الرسائل.</string>
     <string name="encryption_fact_no_server_transcription">لا يفرّغ الخادم الرسائل الصوتية نصيًا.</string>
-    <string name="encryption_fact_not_yet_attachments">لا صور ولا فيديوهات ولا ملفات ولا رسائل صوتية ولا مواقع ولا ملصقات بعد.</string>
     <string name="encryption_fact_not_yet_groups">لا تشفير تام بين الطرفين للمجموعات بعد.</string>
     <string name="encryption_fact_not_yet_safety_numbers">التحقق من أرقام الأمان غير متاح بعد.</string>
     <string name="encryption_fact_one_key_per_device">لكل جهاز مفتاحه الخاص، ولا يغادره أبدًا.</string>

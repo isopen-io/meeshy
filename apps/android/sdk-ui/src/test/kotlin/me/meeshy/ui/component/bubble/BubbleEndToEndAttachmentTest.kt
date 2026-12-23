@@ -79,4 +79,28 @@ class BubbleEndToEndAttachmentTest {
 
         assertThat(built.files.map { it.name }).containsExactly("devis.pdf")
     }
+
+    /** #13047 — ouverte sur l'appareil, la pièce se montre sous son vrai nom, protégée, et sa bulle n'est plus scellée. */
+    @Test
+    fun `une pièce e2ee ouverte se montre protégée et s'ouvre dans Meeshy`() {
+        val opened = ApiMessageAttachment(
+            id = "a1", mimeType = "application/pdf", originalName = "devis.pdf", fileUrl = "content://me.meeshy.app.e2ee-pieces/t",
+            fileSize = 1240, isViewOnce = false, isBlurred = false, effectFlags = 0, isEncrypted = false, openedOnDevice = true,
+        )
+        val message = ApiMessage(
+            id = "m1", conversationId = "c1", senderId = "other", content = "Voici", originalLanguage = "fr",
+            isEncrypted = false, encryptionMode = "e2ee", attachments = listOf(opened, opened.copy(id = "a2", mimeType = "image/jpeg")),
+        )
+
+        val content = BubbleContentBuilder.build(message, currentUserId = "me", preferences = prefs)
+
+        assertThat(content.isEndToEndSealed).isFalse()
+        assertThat(content.text).isEqualTo("Voici")
+        val file = content.files.single()
+        assertThat(file.name).isEqualTo("devis.pdf")
+        assertThat(file.isProtected).isTrue()
+        assertThat(file.opensInMeeshy).isTrue()
+        assertThat(file.opensOnTap).isTrue()
+        assertThat(content.images.single().url).isEqualTo("content://me.meeshy.app.e2ee-pieces/t")
+    }
 }

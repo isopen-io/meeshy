@@ -1,5 +1,6 @@
 package me.meeshy.app.chat
 
+import me.meeshy.app.chat.fileviewer.FileViewerRequest
 import me.meeshy.sdk.model.MessageExit
 import me.meeshy.sdk.model.fullscreen.VideoStageLaw
 import me.meeshy.ui.component.bubble.BubbleContent
@@ -21,6 +22,9 @@ internal sealed interface ThreadPieceOpening {
         val attachmentId: String? = null,
     ) : ThreadPieceOpening
 
+    /** Un document chiffré de bout en bout, ouvert sur l'appareil (#13047) : les visionneuses de Meeshy, sans copie ni sortie. */
+    data class Document(val request: FileViewerRequest) : ThreadPieceOpening
+
     /** Un autre fichier : le circuit du fil, téléchargement puis ouverture par `ACTION_VIEW`. */
     data object ExternalFile : ThreadPieceOpening
 
@@ -38,6 +42,7 @@ internal object ThreadPieceOpener {
     fun of(bubble: BubbleContent, file: BubbleFile): ThreadPieceOpening {
         val url = file.url?.takeIf { it.isNotBlank() }
         if (file.isSealed || url == null || bubble.isDeleted) return ThreadPieceOpening.Nothing
+        if (file.opensInMeeshy && !file.isVideo) return document(bubble, file, url)
         if (!file.isVideo) return if (file.isProtected) ThreadPieceOpening.Nothing else ThreadPieceOpening.ExternalFile
         if (bubble.isViewOnce) return ThreadPieceOpening.Nothing
         val secure = file.isProtected || bubble.isBlurred || bubble.blurReveal != null ||
@@ -49,6 +54,23 @@ internal object ThreadPieceOpener {
             mayLeave = VideoStageLaw.mayExport(secure, carrierAllows, url),
             messageId = bubble.messageId,
             attachmentId = file.attachmentId,
+        )
+    }
+
+    /** Le message disparaît ou se floute : son document ne s'ouvre pas, comme tout fichier protégé. */
+    private fun document(bubble: BubbleContent, file: BubbleFile, url: String): ThreadPieceOpening {
+        if (bubble.isViewOnce || bubble.isBlurred || bubble.blurReveal != null || bubble.expiresAtIso != null) return ThreadPieceOpening.Nothing
+        return ThreadPieceOpening.Document(
+            FileViewerRequest(
+                fileName = file.name.orEmpty(),
+                mimeType = file.mimeType.orEmpty(),
+                localUri = url,
+                attachmentId = file.attachmentId,
+                contactScope = file.contactScope,
+                isProtected = true,
+                isMine = bubble.isOutgoing,
+                sizeBytes = file.sizeBytes,
+            ),
         )
     }
 }

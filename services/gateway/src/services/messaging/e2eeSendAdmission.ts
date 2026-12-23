@@ -34,17 +34,25 @@
  * `E2EE_REGIME_CHANGED` : en `server` ou sans chiffrement, aucun appareil n'en
  * attend ; en `e2ee`, le clair qu'elle accompagne est refusé avant elle, et
  * sans clair ni chiffré elle n'est rien qu'un appareil sache ranger.
+ *
+ * Depuis #10789, la SEULE pièce admise en `e2ee` est un blob chiffré sur
+ * l'appareil (`encryptionMode: 'e2ee'`, rangé opaque par la porte TUS) :
+ * déposé par l'expéditeur, pas encore rattaché, et porté par un envoi
+ * libsignal — le pointeur qui l'ouvre voyage dans les enveloppes. Une pièce en
+ * clair, une copie ou un transfert de pièces gardent le refus de #12518. Hors
+ * `e2ee`, un blob est refusé `E2EE_REGIME_CHANGED`.
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { E2EE_ERROR_CODES, type E2EEDeviceLayerRequest, type E2EERelayRequest } from '@meeshy/shared/types/e2ee-directory';
 import { createE2EEEnvelopeRelay, type AdmittedRelay } from '../e2ee/E2EEEnvelopeRelay';
 import { regimeEpochOf } from '../conversations/encryptionRegime';
 import { clientOutdated, E2eeRelayRefusedError } from '../e2ee/e2ee-relay-errors';
+import { E2EE_ATTACHMENT_ERROR_CODES, isEndToEndAttachment } from '@meeshy/shared/types/e2ee-attachment';
 import { isServerAtRestMode, ServerAtRestCiphertextRefusedError } from './serverAtRest';
 import { parseSharedPlace } from '../location/sharedPlace';
 import {
   assertNoPlaintextNeighbors,
-  assertNoPlaintextPieces,
+  E2EE_PLAINTEXT_ATTACHMENT_REFUSAL_MESSAGE,
   assertPlaintextAdmitted,
   E2EE_PLAINTEXT_LOCATION_REFUSAL_MESSAGE,
   E2eePlaintextRefusedError,
@@ -67,6 +75,8 @@ export type SendUnderRegime = {
   readonly attachmentReplyTo?: unknown;
   /** La ligne `Participant` de l'expéditeur (`Message.senderId`). */
   readonly senderId?: string;
+  /** La clé d'idempotence de l'envoi : elle reconnaît le renvoi d'un message déjà parti avec ses blobs (#10789). */
+  readonly clientMessageId?: string;
   /** L'envoi libsignal par appareil (#3706), absent de tout autre envoi. */
   readonly e2eeRelay?: E2EERelayRequest;
   /** La couche appareil d'un envoi hybride (#14369), à côté du clair. */
@@ -85,7 +95,7 @@ export type SendAdmission = {
   readonly deviceLayer: boolean;
 };
 
-type AdmissionPrisma = Pick<PrismaClient, 'conversation' | 'participant' | 'e2EEDevice' | 'messageEnvelope'>;
+type AdmissionPrisma = Pick<PrismaClient, 'conversation' | 'participant' | 'e2EEDevice' | 'messageEnvelope' | 'message' | 'messageAttachment'>;
 
 export async function admitSendUnderRegime(prisma: AdmissionPrisma, request: SendUnderRegime): Promise<SendAdmission> {
   const carriesCiphertext = Boolean(request.encryptedContent && request.encryptionMetadata);
@@ -107,22 +117,30 @@ export async function admitSendUnderRegime(prisma: AdmissionPrisma, request: Sen
     // client est refusé avec sa phrase (« envoyez en clair ») ; ailleurs, #12562.
     if (carriesCiphertext && isServerAtRestMode(regime?.encryptionMode)) throw new ServerAtRestCiphertextRefusedError();
     if (carriesCiphertext) throw regimeChanged();
+    // #10789 — un blob chiffré sur l'appareil n'entre que dans une conversation
+    // e2ee, hybride comprise : aucun appareil n'y aurait son pointeur. Un transfert
+    // d'une source chiffrée ne recopie rien (`forwardAdmission`) : seules les pièces
+    // RATTACHÉES se relisent ici.
+    if ((await attachedPieces(prisma, request)).some(isEndToEndAttachment)) throw regimeChanged();
     if (!request.deviceLayerRelay) return { regime, carriesCiphertext, endToEnd, relay: null, deviceLayer: false };
     return { regime, carriesCiphertext, endToEnd, relay: await admitDeviceLayer(prisma, request, request.deviceLayerRelay, regime), deviceLayer: true };
   }
   // #13113 — un voisin en clair (sticker, pièce citée, transfert) est refusé
   // AVANT les pièces : un transfert ne relit même pas sa source.
   assertNoPlaintextNeighbors({ encryptionMode: regime?.encryptionMode, neighbors: request });
-  assertNoPlaintextPieces({ encryptionMode: regime?.encryptionMode, carriedPieceCount: countCarriedPieces(request) });
+  const pieces = await sealedPiecesOf(prisma, request);
+  if (pieces.length > 0 && !(carriesCiphertext && request.e2eeRelay)) throw invalidPiece('une pièce chiffrée part avec ses enveloppes');
   // #12526 — à côté d'un chiffré, un lieu en clair est RETENU (`admitSharedPlace`) ;
   // sans chiffré, le lieu EST le message : un clair, refusé comme tel.
   if (!carriesCiphertext && parseSharedPlace(request.location)) throw new E2eePlaintextRefusedError(E2EE_PLAINTEXT_LOCATION_REFUSAL_MESSAGE);
   if (!carriesCiphertext) return { regime, carriesCiphertext, endToEnd, relay: null, deviceLayer: false };
   if (sealedUnderStaleEpoch(request.encryptionMetadata, regimeEpochOf(regime))) throw regimeChanged();
   if (!request.e2eeRelay) throw clientOutdated();
+  const senderUserId = await senderUserIdOf(prisma, request.senderId);
+  await assertPiecesBelongToThisSend(prisma, request, pieces, senderUserId);
   const relay = await createE2EEEnvelopeRelay({ prisma }).admit({
     conversationId: request.conversationId,
-    senderUserId: await senderUserIdOf(prisma, request.senderId),
+    senderUserId,
     relay: request.e2eeRelay,
   });
   return { regime, carriesCiphertext, endToEnd, relay, deviceLayer: false };
@@ -158,6 +176,9 @@ async function admitDeviceLayer(
   });
 }
 
+const invalidPiece = (reason: string): E2eeRelayRefusedError =>
+  new E2eeRelayRefusedError(E2EE_ATTACHMENT_ERROR_CODES.INVALID, 400, `Pièce jointe chiffrée refusée : ${reason}`);
+
 const regimeChanged = (): E2eeRelayRefusedError =>
   new E2eeRelayRefusedError(
     E2EE_ERROR_CODES.REGIME_CHANGED,
@@ -182,12 +203,61 @@ async function senderUserIdOf(prisma: AdmissionPrisma, participantId: string | u
   return participant.userId;
 }
 
+type CarriedPiece = {
+  readonly id: string;
+  readonly encryptionMode: string | null;
+  readonly uploadedBy: string;
+  readonly messageId: string | null;
+};
+
+/** Les pièces pré-téléversées que l'envoi rattache (`attachmentIds`). */
+async function attachedPieces(prisma: AdmissionPrisma, request: SendUnderRegime): Promise<readonly CarriedPiece[]> {
+  if (!request.attachmentIds?.length) return [];
+  return prisma.messageAttachment.findMany({
+    where: { id: { in: [...new Set(request.attachmentIds)] } },
+    select: { id: true, encryptionMode: true, uploadedBy: true, messageId: true },
+  });
+}
+
 /**
- * Les pièces que cet envoi ferait porter à son message : rattachées, ou
- * recopiées par une diffusion. Celles d'une source transférée n'ont plus à se
- * compter : en `e2ee`, le transfert lui-même est refusé avant (#13113).
+ * En `e2ee`, toute pièce rattachée est un blob chiffré sur l'appareil ; une
+ * pièce inconnue, en clair ou recopiée par une diffusion est refusée sous le
+ * code que les anciens clients savent dire (#12518, #9223). La diffusion est
+ * refusée MÊME à côté de blobs : `handleAttachments` la traite avant les pièces
+ * rattachées, un blob ne doit pas masquer une recopie en clair (audit du
+ * 2026-10-25). Le transfert, lui, est refusé avant (#13113).
  */
-function countCarriedPieces(request: SendUnderRegime): number {
-  if (request.attachmentIds?.length) return request.attachmentIds.length;
-  return request.copyAttachmentsFromMessageId ? 1 : 0;
+async function sealedPiecesOf(prisma: AdmissionPrisma, request: SendUnderRegime): Promise<readonly CarriedPiece[]> {
+  const refused = () => new E2eePlaintextRefusedError(E2EE_PLAINTEXT_ATTACHMENT_REFUSAL_MESSAGE);
+  if (request.copyAttachmentsFromMessageId) throw refused();
+  const pieces = await attachedPieces(prisma, request);
+  if (pieces.length !== new Set(request.attachmentIds ?? []).size || !pieces.every(isEndToEndAttachment)) throw refused();
+  return pieces;
+}
+
+/**
+ * Un blob n'entre que dans l'envoi de celui qui l'a déposé, une seule fois. Le
+ * RENVOI du même message (même `clientMessageId`, même auteur) après un
+ * acquittement perdu passe : ses blobs sont déjà les siens, et l'écriture le
+ * reconnaîtra comme doublon — le refuser dirait « échec » d'un message parti.
+ */
+async function assertPiecesBelongToThisSend(
+  prisma: AdmissionPrisma,
+  request: SendUnderRegime,
+  pieces: readonly CarriedPiece[],
+  senderUserId: string,
+): Promise<void> {
+  const refused = () => invalidPiece('une pièce chiffrée n’entre que dans l’envoi de celui qui l’a déposée');
+  if (pieces.some((piece) => piece.uploadedBy !== senderUserId)) throw refused();
+  const carriers = [...new Set(pieces.flatMap((piece) => (piece.messageId ? [piece.messageId] : [])))];
+  if (carriers.length === 0) return;
+  if (carriers.length > 1 || !request.clientMessageId) throw refused();
+  const carrier = await prisma.message.findUnique({
+    where: { id: carriers[0] },
+    select: { conversationId: true, senderId: true, clientMessageId: true },
+  });
+  const replays = carrier?.clientMessageId === request.clientMessageId
+    && carrier.conversationId === request.conversationId
+    && carrier.senderId === request.senderId;
+  if (!replays) throw refused();
 }

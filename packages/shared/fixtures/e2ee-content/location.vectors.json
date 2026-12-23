@@ -1,0 +1,245 @@
+{
+  "_doc": "Le lieu fixe scellé dans le contenu chiffré, E2EEContent v1 + `location` / `caption` (#12526). Voir README.md.",
+  "contract": "meeshy-e2ee-content-location",
+  "version": 1,
+  "cases": [
+    {
+      "name": "named-place",
+      "description": "Un lieu nommé : le repli dit son nom, son adresse et ses coordonnées, jamais une adresse web.",
+      "object": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "📍 Tour Eiffel, 5 Av. Anatole France, Paris (48.85837, 2.29448)",
+        "location": {
+          "latitude": 48.85837,
+          "longitude": 2.294481,
+          "name": "Tour Eiffel",
+          "address": "5 Av. Anatole France, Paris",
+          "category": "MKPOICategoryLandmark"
+        }
+      },
+      "canonicalJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"location\":{\"address\":\"5 Av. Anatole France, Paris\",\"category\":\"MKPOICategoryLandmark\",\"latitude\":48.85837,\"longitude\":2.294481,\"name\":\"Tour Eiffel\"},\"sentAt\":1790000000000,\"text\":\"📍 Tour Eiffel, 5 Av. Anatole France, Paris (48.85837, 2.29448)\",\"v\":1}",
+      "canonicalBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJsb2NhdGlvbiI6eyJhZGRyZXNzIjoiNSBBdi4gQW5hdG9sZSBGcmFuY2UsIFBhcmlzIiwiY2F0ZWdvcnkiOiJNS1BPSUNhdGVnb3J5TGFuZG1hcmsiLCJsYXRpdHVkZSI6NDguODU4MzcsImxvbmdpdHVkZSI6Mi4yOTQ0ODEsIm5hbWUiOiJUb3VyIEVpZmZlbCJ9LCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInRleHQiOiLwn5ONIFRvdXIgRWlmZmVsLCA1IEF2LiBBbmF0b2xlIEZyYW5jZSwgUGFyaXMgKDQ4Ljg1ODM3LCAyLjI5NDQ4KSIsInYiOjF9",
+      "canonicalLength": 360,
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "padded": {
+        "recipients": 2,
+        "length": 1024,
+        "base64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJsb2NhdGlvbiI6eyJhZGRyZXNzIjoiNSBBdi4gQW5hdG9sZSBGcmFuY2UsIFBhcmlzIiwiY2F0ZWdvcnkiOiJNS1BPSUNhdGVnb3J5TGFuZG1hcmsiLCJsYXRpdHVkZSI6NDguODU4MzcsImxvbmdpdHVkZSI6Mi4yOTQ0ODEsIm5hbWUiOiJUb3VyIEVpZmZlbCJ9LCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInRleHQiOiLwn5ONIFRvdXIgRWlmZmVsLCA1IEF2LiBBbmF0b2xlIEZyYW5jZSwgUGFyaXMgKDQ4Ljg1ODM3LCAyLjI5NDQ4KSIsInYiOjF9ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA=="
+      },
+      "legacyExpected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "📍 Tour Eiffel, 5 Av. Anatole France, Paris (48.85837, 2.29448)"
+      }
+    },
+    {
+      "name": "bare-pin-with-caption",
+      "description": "Un point posé à la main, avec un message : un nombre entier s’écrit sans décimale.",
+      "object": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "Ici\n📍 -12.00000, 0.50000",
+        "caption": "Ici",
+        "location": {
+          "latitude": -12,
+          "longitude": 0.5
+        }
+      },
+      "canonicalJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"caption\":\"Ici\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"location\":{\"latitude\":-12,\"longitude\":0.5},\"sentAt\":1790000000000,\"text\":\"Ici\\n📍 -12.00000, 0.50000\",\"v\":1}",
+      "canonicalBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY2FwdGlvbiI6IkljaSIsImNvbnZlcnNhdGlvbklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDAwYzAxIiwibG9jYXRpb24iOnsibGF0aXR1ZGUiOi0xMiwibG9uZ2l0dWRlIjowLjV9LCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInRleHQiOiJJY2lcbvCfk40gLTEyLjAwMDAwLCAwLjUwMDAwIiwidiI6MX0=",
+      "canonicalLength": 233,
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "padded": {
+        "recipients": 1,
+        "length": 256,
+        "base64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY2FwdGlvbiI6IkljaSIsImNvbnZlcnNhdGlvbklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDAwYzAxIiwibG9jYXRpb24iOnsibGF0aXR1ZGUiOi0xMiwibG9uZ2l0dWRlIjowLjV9LCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInRleHQiOiJJY2lcbvCfk40gLTEyLjAwMDAwLCAwLjUwMDAwIiwidiI6MX0gICAgICAgICAgICAgICAgICAgICAgIA=="
+      },
+      "legacyExpected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "Ici\n📍 -12.00000, 0.50000"
+      }
+    }
+  ],
+  "readings": [
+    {
+      "name": "latitude-out-of-range",
+      "description": "Une latitude hors bornes : le lieu tombe, sa légende avec lui, le repli s’affiche.",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY2FwdGlvbiI6IkljaSIsImNvbnZlcnNhdGlvbklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDAwYzAxIiwibG9jYXRpb24iOnsibGF0aXR1ZGUiOjkxLCJsb25naXR1ZGUiOjB9LCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInRleHQiOiLwn5ONIHgiLCJ2IjoxfSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"caption\":\"Ici\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"location\":{\"latitude\":91,\"longitude\":0},\"sentAt\":1790000000000,\"text\":\"📍 x\",\"v\":1}",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "payload": "message",
+      "verdict": "admitted",
+      "expected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "📍 x"
+      }
+    },
+    {
+      "name": "missing-longitude",
+      "description": "Un lieu sans longitude n’est pas un lieu.",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJsb2NhdGlvbiI6eyJsYXRpdHVkZSI6MX0sInNlbnRBdCI6MTc5MDAwMDAwMDAwMCwidGV4dCI6IvCfk40geCIsInYiOjF9ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"location\":{\"latitude\":1},\"sentAt\":1790000000000,\"text\":\"📍 x\",\"v\":1}",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "payload": "message",
+      "verdict": "admitted",
+      "expected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "📍 x"
+      }
+    },
+    {
+      "name": "coordinates-as-strings",
+      "description": "Aucune coercition.",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJsb2NhdGlvbiI6eyJsYXRpdHVkZSI6IjEiLCJsb25naXR1ZGUiOiIyIn0sInNlbnRBdCI6MTc5MDAwMDAwMDAwMCwidGV4dCI6IvCfk40geCIsInYiOjF9ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"location\":{\"latitude\":\"1\",\"longitude\":\"2\"},\"sentAt\":1790000000000,\"text\":\"📍 x\",\"v\":1}",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "payload": "message",
+      "verdict": "admitted",
+      "expected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "📍 x"
+      }
+    },
+    {
+      "name": "name-too-long",
+      "description": "Un nom de plus de 200 unités UTF-16 est hors contrat.",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJsb2NhdGlvbiI6eyJsYXRpdHVkZSI6MSwibG9uZ2l0dWRlIjoyLCJuYW1lIjoieHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4In0sInNlbnRBdCI6MTc5MDAwMDAwMDAwMCwidGV4dCI6IvCfk40geCIsInYiOjF9ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"location\":{\"latitude\":1,\"longitude\":2,\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"},\"sentAt\":1790000000000,\"text\":\"📍 x\",\"v\":1}",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "payload": "message",
+      "verdict": "admitted",
+      "expected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "📍 x"
+      }
+    },
+    {
+      "name": "foreign-key-is-not-copied",
+      "description": "Une URL ou une fenêtre en direct glissée dans le lieu n’est jamais recopiée.",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJsb2NhdGlvbiI6eyJsYXRpdHVkZSI6MSwibGl2ZSI6eyJkdXJhdGlvbk1pbnV0ZXMiOjYwfSwibG9uZ2l0dWRlIjoyLCJuYW1lIjpudWxsLCJ1cmwiOiJodHRwczovL2V2aWwuZXhhbXBsZSJ9LCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInRleHQiOiLwn5ONIHgiLCJ2IjoxfSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"location\":{\"latitude\":1,\"live\":{\"durationMinutes\":60},\"longitude\":2,\"name\":null,\"url\":\"https://evil.example\"},\"sentAt\":1790000000000,\"text\":\"📍 x\",\"v\":1}",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "payload": "message",
+      "verdict": "admitted",
+      "expected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "📍 x",
+        "location": {
+          "latitude": 1,
+          "longitude": 2
+        }
+      }
+    }
+  ],
+  "refusals": [
+    {
+      "name": "without-fallback-text",
+      "object": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "location": {
+          "latitude": -12,
+          "longitude": 0.5
+        }
+      }
+    },
+    {
+      "name": "longitude-out-of-range",
+      "object": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "x",
+        "location": {
+          "latitude": 0,
+          "longitude": 180.5
+        }
+      }
+    },
+    {
+      "name": "foreign-key-in-place",
+      "object": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "x",
+        "location": {
+          "latitude": -12,
+          "longitude": 0.5,
+          "live": {
+            "durationMinutes": 60
+          }
+        }
+      }
+    }
+  ]
+}

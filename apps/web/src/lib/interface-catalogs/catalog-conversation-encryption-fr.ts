@@ -36,7 +36,7 @@ const fr = {
   'conversationEncryption.fact.noEdit': 'Un message envoyé ne peut pas être modifié.',
   'conversationEncryption.fact.noForward': 'Un message ne peut pas être transféré.',
   'conversationEncryption.fact.noOfflineSending': 'Hors connexion, un message n’est pas mis en attente : renvoyez-le une fois connecté.',
-  'conversationEncryption.fact.notYetAttachments': 'Photos, vidéos, fichiers, vocaux, lieux et stickers ne peuvent pas encore être envoyés.',
+  'conversationEncryption.fact.attachmentsEncryptedOnDevice': 'Photos, vidéos, fichiers, vocaux et lieux sont chiffrés sur l’appareil qui les envoie.',
   'conversationEncryption.fact.notYetDecryptedNotifications': 'Le déchiffrement des notifications sur l’appareil, pour en afficher le texte, n’est pas encore disponible.',
   'conversationEncryption.fact.notYetGroups': 'Le chiffrement de bout en bout des groupes n’est pas encore disponible dans l’application.',
   'conversationEncryption.fact.groupSendingUnavailable': 'Dans ce groupe, l’application ne peut pas encore envoyer de message chiffré.',

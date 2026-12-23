@@ -42,6 +42,8 @@ data class MessageExitOffer(
     val isEncrypted: Boolean,
     /** Le message cite un contenu protégé (flamme, vue unique, flou, nature illisible). */
     val quotesProtectedContent: Boolean = false,
+    /** Une pièce chiffrée de bout en bout est ouverte sur l'appareil : elle ne s'emporte pas, son texte se copie (#13047). */
+    val holdsOpenedPiece: Boolean = false,
 ) {
     val nature: ContentExitLaw.Nature get() = law.nature
 
@@ -59,7 +61,7 @@ data class MessageExitOffer(
 
     fun offers(exit: MessageExit): Boolean {
         if (exit == MessageExit.FORWARD) return law.forward.isAllowed && !isEncrypted
-        if (holdsBlur) return false
+        if (holdsBlur || (holdsOpenedPiece && exit != MessageExit.COPY)) return false
         return when (exit) {
             MessageExit.FORWARD -> false
             MessageExit.COPY, MessageExit.SAVE, MessageExit.SHARE -> law.exportable
@@ -141,7 +143,7 @@ enum class ForwardRefusalReason {
 val ApiMessageAttachment.contentExitPiece: ContentExitLaw.Piece
     get() = ContentExitLaw.Piece(isViewOnce = isViewOnce, isBlurred = isBlurred, effectFlags = effectFlags)
 
-private fun ApiMessageAttachment.isCipher(): Boolean = isEncrypted == true
+private fun ApiMessageAttachment.isCipher(): Boolean = isEncrypted == true || openedOnDevice
 
 /** Ce que la loi de sortie lit de ce message. Une vue unique déjà ouverte par ce lecteur reste une vue unique. */
 val ApiMessage.contentExitSubject: ContentExitLaw.Subject
@@ -192,4 +194,5 @@ fun ApiMessage.exitOffer(conversationIsEncrypted: Boolean = false): MessageExitO
     holdsBlur = holdsBlur,
     isEncrypted = conversationIsEncrypted || isEncrypted == true || attachments.any { it.isCipher() },
     quotesProtectedContent = quotesProtectedContent,
+    holdsOpenedPiece = attachments.any { it.openedOnDevice },
 )

@@ -150,14 +150,32 @@ final class ConversationViewModelDirectEncryptionSendTests: XCTestCase {
         await assertNothingLeftInClear(sut)
     }
 
-    func test_send_e2eeLieuPartage_refuse() async throws {
-        let sut = try await makeSUT(endToEnd: workingEndToEnd())
+    /// #12526 — un lieu fixe part DANS le contenu scellé : ni la requête, ni la
+    /// ligne optimiste ne le portent.
+    func test_send_e2eeLieuFixe_partScelle_etNeSEcritNullePartEnClair() async throws {
+        let e2ee = workingEndToEnd()
+        let sut = try await makeSUT(endToEnd: e2ee)
         let place = SharedPlace(latitude: 48.85, longitude: 2.35, name: "Paris")
+
+        _ = await sut.viewModel.send(outgoingMessage(content: "", conversationId: conversationId, location: place))
+
+        let content = try XCTUnwrap(e2ee.deliveredContents.last)
+        XCTAssertEqual(content.location?.place, place)
+        XCTAssertNil(content.text)
+        XCTAssertEqual(content.fallbackText, "📍 Paris (48.85000, 2.35000)")
+        let wire = String(decoding: try JSONEncoder().encode(try XCTUnwrap(sut.messageService.lastSendRequest)), as: UTF8.self)
+        XCTAssertFalse(wire.contains("Paris") || wire.contains("48.85"), wire)
+        XCTAssertNil(try onlyRecord(in: sut.pool)?.locationJson)
+    }
+
+    func test_send_e2eePositionEnDirect_refuse() async throws {
+        let sut = try await makeSUT(endToEnd: workingEndToEnd())
+        let place = SharedPlace(latitude: 48.85, longitude: 2.35, name: "Paris", live: SharedPlaceLive(durationMinutes: 60))
 
         let result = await sut.viewModel.send(outgoingMessage(content: "", conversationId: conversationId, location: place))
 
         guard case .failure(.endToEndUnsealed(.contentUnsealable)) = result else {
-            return XCTFail("un lieu partirait en clair : refus attendu, reçu \(result)")
+            return XCTFail("une position en direct partirait en clair : refus attendu, reçu \(result)")
         }
         await assertNothingLeftInClear(sut)
     }

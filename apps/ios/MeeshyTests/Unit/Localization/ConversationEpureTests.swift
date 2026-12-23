@@ -96,7 +96,7 @@ final class ConversationEpureTests: XCTestCase {
         "conversation.obsolete.refused_pending_request": "Seul le destinataire de la demande peut la rendre obsolète.",
         "conversation.prefs.delete.message": "Retirée définitivement de votre liste ; les autres membres ne sont pas affectés.",
         "conversation.prefs.more": "Plus",
-        "conversation.send.e2ee.contentUnsealable": "Chiffrée : pas encore de pièces jointes, lieux ni stickers.",
+        "conversation.send.e2ee.contentUnsealable": "Chiffrée : pas encore de contacts ni de stickers.",
         "conversation.send.e2ee.deviceLimitReached": "Trop d’appareils chiffrés : retirez-en un pour écrire d’ici.",
         "conversation.send.e2ee.recipientWithoutEncryptedDevice": "Votre correspondant doit mettre Meeshy à jour : message non parti.",
         "conversation.send.e2ee.regimeChanged": "Le chiffrement a changé : message non parti. Touchez pour le renvoyer.",
@@ -804,14 +804,59 @@ final class ConversationEpureTests: XCTestCase {
             "it": "Offline un messaggio non viene messo in coda.",
             "ar": "دون اتصال، لا تُوضع الرسالة في قائمة الانتظار."
         ],
-        "conversation.encryption.fact.notYetAttachments": [
-            "fr": "Pas encore de photos, vidéos, fichiers, vocaux, lieux ni stickers.",
-            "en": "No photos, videos, files, voice messages, locations or stickers yet.",
-            "es": "Aún sin fotos, vídeos, archivos, audios, ubicaciones ni stickers.",
-            "pt-BR": "Ainda sem fotos, vídeos, arquivos, áudios, locais nem figurinhas.",
-            "de": "Noch keine Fotos, Videos, Dateien, Sprachnachrichten, Standorte oder Sticker.",
-            "it": "Ancora niente foto, video, file, vocali, posizioni né sticker.",
-            "ar": "لا صور ولا فيديوهات ولا ملفات ولا رسائل صوتية ولا مواقع ولا ملصقات بعد."
+        "conversation.encryption.fact.attachmentsEncryptedOnDevice": [
+            "fr": "Photos, vidéos, fichiers, vocaux et lieux sont chiffrés sur votre appareil.",
+            "en": "Photos, videos, files, voice messages and locations are encrypted on your device.",
+            "es": "Fotos, vídeos, archivos, audios y ubicaciones se cifran en tu dispositivo.",
+            "pt-BR": "Fotos, vídeos, arquivos, áudios e locais são criptografados no seu aparelho.",
+            "de": "Fotos, Videos, Dateien, Sprachnachrichten und Standorte verschlüsselt Ihr Gerät.",
+            "it": "Foto, video, file, vocali e posizioni vengono crittografati sul tuo dispositivo.",
+            "ar": "تُشفَّر الصور والفيديوهات والملفات والرسائل الصوتية والمواقع على جهازك."
+        ],
+        "conversation.encryption.fact.notYetContactsAndStickers": [
+            "fr": "Pas encore de fiches de contact ni de stickers.",
+            "en": "No contact cards or stickers yet.",
+            "es": "Aún sin fichas de contacto ni stickers.",
+            "pt-BR": "Ainda sem cartões de contato nem figurinhas.",
+            "de": "Noch keine Kontaktkarten oder Sticker.",
+            "it": "Ancora niente schede contatto né sticker.",
+            "ar": "لا بطاقات اتصال ولا ملصقات بعد."
+        ],
+        "conversation.encryption.fact.voiceTranslatedAsTextOnDevice": [
+            "fr": "Un vocal se traduit en texte sur l’appareil, sans voix clonée.",
+            "en": "A voice message is translated to text on the device, without a cloned voice.",
+            "es": "Un audio se traduce a texto en el dispositivo, sin voz clonada.",
+            "pt-BR": "Um áudio é traduzido em texto no aparelho, sem voz clonada.",
+            "de": "Sprachnachrichten werden auf dem Gerät als Text übersetzt, ohne Stimmklon.",
+            "it": "Un vocale si traduce in testo sul dispositivo, senza voce clonata.",
+            "ar": "تُترجم الرسالة الصوتية نصًا على الجهاز، دون صوت مستنسخ."
+        ],
+        "conversation.encryption.fact.noLockScreenMediaPreview": [
+            "fr": "Écran verrouillé : ni photo, ni vidéo, ni extrait de vocal.",
+            "en": "Lock screen: no photo, video or voice excerpt.",
+            "es": "Pantalla bloqueada: ni foto, ni vídeo, ni fragmento de audio.",
+            "pt-BR": "Tela bloqueada: nem foto, nem vídeo, nem trecho de áudio.",
+            "de": "Sperrbildschirm: weder Foto noch Video noch Sprachausschnitt.",
+            "it": "Schermata di blocco: né foto, né video, né estratto vocale.",
+            "ar": "شاشة القفل: لا صورة ولا فيديو ولا مقطع صوتي."
+        ],
+        "conversation.encryption.fact.noWebPlayback": [
+            "fr": "Sur le web, une pièce jointe s’ouvre dans l’application.",
+            "en": "On the web, an attachment opens in the app.",
+            "es": "En la web, un adjunto se abre en la aplicación.",
+            "pt-BR": "Na web, um anexo abre no aplicativo.",
+            "de": "Im Web öffnet sich ein Anhang in der App.",
+            "it": "Sul web, un allegato si apre nell’app.",
+            "ar": "على الويب، يُفتح المرفق في التطبيق."
+        ],
+        "conversation.encryption.fact.noServerModeration": [
+            "fr": "Le serveur ne modère pas ici : signalez un message vous-même.",
+            "en": "The server doesn’t moderate here: report a message yourself.",
+            "es": "El servidor no modera aquí: denuncia tú un mensaje.",
+            "pt-BR": "O servidor não modera aqui: denuncie você uma mensagem.",
+            "de": "Der Server moderiert hier nicht: Melden Sie Nachrichten selbst.",
+            "it": "Qui il server non modera: segnala tu un messaggio.",
+            "ar": "لا يشرف الخادم على المحتوى هنا: أبلغ عن الرسالة بنفسك."
         ],
         "conversation.encryption.fact.notYetGroups": [
             "fr": "Pas encore de chiffrement de bout en bout pour les groupes.",

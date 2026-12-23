@@ -169,12 +169,15 @@ public struct LastMessageFacet: Sendable {
     /// rend la facette telle quelle.
     public func sealedForEndToEnd(_ applies: Bool) -> LastMessageFacet {
         guard applies else { return self }
+        let sealedNature = (nature ?? LastMessageNature()).sealedEndToEnd
+        // Les pièces aussi (#12952) : ni nom, ni type, ni adresse du clair.
+        let pieces = attachments.map(EndToEndDiskPlaintextLaw.forcedOpaque)
         return LastMessageFacet(
             id: id, preview: nil, senderName: senderName, senderUserId: senderUserId, at: at,
-            attachments: attachments, attachmentCount: attachmentCount,
+            attachments: pieces, attachmentCount: attachmentCount,
             isBlurred: isBlurred, isViewOnce: isViewOnce, expiresAt: expiresAt,
-            translations: nil, originalLanguage: originalLanguage, location: location,
-            nature: (nature ?? LastMessageNature()).sealedEndToEnd
+            translations: nil, originalLanguage: originalLanguage, location: nil,
+            nature: pieces.isEmpty ? sealedNature : sealedNature.replacingAttachmentSummary(LastMessageAttachmentSummary(attachments: pieces))
         )
     }
 

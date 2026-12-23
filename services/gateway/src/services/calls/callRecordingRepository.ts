@@ -1,6 +1,7 @@
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { callRecordingKindOf } from '@meeshy/shared/types/call-recording';
 import type { CallService } from '../CallService';
+import { isEndToEndMode } from '../messaging/e2eePlaintextAdmission';
 import type { CallRecordingRepository, CallRecordingRow, CallRoster } from './callRecording';
 
 type RecordingPrisma = Pick<PrismaClient, 'callRecording'>;
@@ -102,6 +103,12 @@ export function prismaCallRecordingRepository(prisma: RecordingPrisma): CallReco
       return result.count > 0;
     },
   };
+}
+
+/** Fail-closed : une conversation qu'on ne relit pas est tenue pour chiffrée de bout en bout. */
+export async function conversationIsEndToEnd(prisma: Pick<PrismaClient, 'conversation'>, conversationId: string): Promise<boolean> {
+  const conversation = await prisma.conversation.findUnique({ where: { id: conversationId }, select: { encryptionMode: true } });
+  return conversation === null || isEndToEndMode(conversation.encryptionMode);
 }
 
 export function callRosterFrom(callService: Pick<CallService, 'getCallSession'>) {

@@ -425,6 +425,8 @@ struct ConversationEncryptionDetailSheet: View {
                                bundle: .main))
         }
 
+        ConversationEncryptionActivationTradeOffs(mode: selectedMode)
+
         Section {
             Button {
                 if ConversationEncryptionModeSwitch.requiresConfirmation(selectedMode) {
