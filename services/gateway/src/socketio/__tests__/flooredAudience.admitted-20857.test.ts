@@ -91,6 +91,7 @@ const participants = (): MongoDocument[] => [
 function prismaOf(rows: MongoDocument[]) {
   return {
     message: { findUnique: jest.fn(async () => ({ createdAt: ECRIT })), findFirst: jest.fn(async () => null) },
+    userMessageDeletion: { findMany: async () => [] },
     participant: {
       findMany: jest.fn(async (args: any) =>
         rows.filter((row) => matchesMongoWhere(row, args.where)).slice(0, args.take ?? rows.length)),

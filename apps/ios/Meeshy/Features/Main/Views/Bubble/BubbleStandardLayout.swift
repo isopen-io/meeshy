@@ -408,6 +408,8 @@ struct BubbleStandardLayout: View {
                     BubblePinnedIndicator()
                 }
 
+                if content.isBring { BubbleBringIndicator(isDark: isDark).equatable() }
+
                 // Forwarded indicator — la vue ne choisit plus qui nommer :
                 // ForwardBadgePolicy tranche (groupe au moins public nommé,
                 // cercle privé et type inconnu anonymes, tête-à-tête par
@@ -418,11 +420,7 @@ struct BubbleStandardLayout: View {
                 // `Message` et retombait sur `.anonymous`. Un seul site résout
                 // désormais, et les trois peaux rendent la MÊME chose.
                 if let attribution = content.forwardAttribution {
-                    BubbleForwardedIndicator(
-                        isMe: isMe,
-                        isDark: isDark,
-                        attribution: attribution
-                    )
+                    BubbleForwardedIndicator(isMe: isMe, isDark: isDark, attribution: attribution)
                 }
 
                 // #7452 — LE chrome de protection, celui que les cinq modes

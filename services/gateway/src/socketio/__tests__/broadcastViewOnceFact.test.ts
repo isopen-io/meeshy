@@ -30,6 +30,7 @@ const participants = (): MongoDocument[] => [
 
 function prismaOf(rows: MongoDocument[]) {
   return {
+    userMessageDeletion: { findMany: jest.fn(async () => []) },
     participant: {
       findMany: jest.fn(async (args: { where?: MongoDocument }) =>
         rows.filter((row) => matchesMongoWhere(row, args?.where ?? {})),

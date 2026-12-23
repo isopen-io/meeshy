@@ -170,6 +170,7 @@ struct FocalQuotedReplyView: View, Equatable {
             .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
             .foregroundColor(titleColor)
             + Text(" ")
+            + BringMarkPresentation.lead(for: reference.quotedBring).font(.caption)
             + MessageTextRenderer.render(
                 coupe,
                 fontSize: 12,
@@ -279,7 +280,7 @@ struct FocalQuotedReplyView: View, Equatable {
                 } else {
                     quotedFlow()
                         .lineLimit(QuotedReplyPresentation.previewLineLimit(for: .focal))
-                        .tint(previewColor)
+                        .foregroundStyle(previewColor).tint(previewColor)
                 }
 
                 quotedThumbnail

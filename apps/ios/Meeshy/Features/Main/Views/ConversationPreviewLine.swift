@@ -145,7 +145,7 @@ struct ConversationPreviewLine: View {
             strings: strings
         )
         guard preview.kind != .empty else { return nil }
-        let spoken = spokenText(preview, strings: strings)
+        let spoken = BringMarkPresentation.spoken(spokenText(preview, strings: strings), mark: bringMark(of: conversation, preview))
         guard isUnencrypted(conversation) else { return spoken }
         return "\(UnencryptedMessageCopy.notice), \(spoken)"
     }
@@ -360,10 +360,15 @@ struct ConversationPreviewLine: View {
             ? Text(Image(systemName: UnencryptedMessageCopy.symbol)) + Text(" ")
             : Text("")
         let direction = preview.direction.map { direction -> Text in
-            Text(Image(systemName: direction == .outgoing ? "arrow.up.right" : "arrow.down.left"))
-                .foregroundColor(toneColor(preview.tone)) + Text(" ")
+            Text(Image(systemName: direction == .outgoing ? "arrow.up.right" : "arrow.down.left")) + Text(" ")
         } ?? Text("")
-        return author + unencrypted + glyphText(preview) + direction
+        let bring = BringMarkPresentation.lead(for: Self.bringMark(of: conversation, preview))
+        return author + unencrypted + (bring + glyphText(preview) + direction).foregroundColor(toneColor(preview.tone))
+    }
+
+    /// La ligne montre-t-elle le message d'un Bring (#26042) ? Un brouillon, une frappe ou un appel en cours n'en est pas un.
+    nonisolated static func bringMark(of conversation: Conversation, _ preview: ConversationPreview) -> BringMark? {
+        preview.kind == .message ? conversation.lastMessageBring : nil
     }
 
     /// L'icône de la ligne. `pulse` la peint à l'accent, appuyée ; `sparkle`

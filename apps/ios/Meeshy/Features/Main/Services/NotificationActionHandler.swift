@@ -63,7 +63,7 @@ final class NotificationActionHandler: NotificationActionHandling {
     private let conversationLocks: any ConversationLockProbing
     /// #12655 — une réponse refusée sous PIN le dit, hors de l'app.
     private let notifyRefusedReply: @MainActor (String?) -> Void
-    private let stopBring: @MainActor (String) async -> Void
+    private let stopBring: @MainActor (String, BringStopReply?) async -> Void
     /// #18738 — « Je vais bien » : l'action de « Tout va bien ? », ou le toucher de la bannière.
     private let answerWellness: @MainActor () async -> Void
     /// « Tu as la charge ? » : Oui / Non depuis la bannière (REST, l'app ne s'ouvre pas), et le toucher qui présente
@@ -202,7 +202,7 @@ final class NotificationActionHandler: NotificationActionHandling {
         endToEnd: any EndToEndMessagingProviding = EndToEndMessagingRuntime.shared,
         repliesAwaitingRegime: any NotificationRepliesAwaitingRegimeStoring = NotificationRepliesAwaitingRegime.shared,
         awaitingReplyRules: NotificationReplyRegimeWait.Rules = .live,
-        stopBring: @escaping @MainActor (String) async -> Void = { await BringCenter.shared.stopAndWait(bringId: $0) },
+        stopBring: @escaping @MainActor (String, BringStopReply?) async -> Void = { await BringCenter.shared.stopAndWait(bringId: $0, reply: $1) },
         answerWellness: @escaping @MainActor () async -> Void = { _ = await InactivityCheckCenter.shared.answerWellness() },
         answerBatteryAsk: @escaping @MainActor (String, BatteryAskAnswer) async -> Void = {
             _ = await BatteryAskCenter.live.answer(askId: $0, with: $1)
@@ -330,8 +330,8 @@ final class NotificationActionHandler: NotificationActionHandling {
             handleDetailAction(actionIdentifier, userInfo: userInfo)
             await consumeTapped(payload)
 
-        case MeeshyNotificationAction.stopBring.rawValue:
-            await handleStopBring(userInfo)
+        case let action where BringNotificationReply.stopsTheBring(action):
+            await handleStopBring(userInfo, reply: BringNotificationReply.reply(from: action))
 
         case MeeshyNotificationAction.wellnessOk.rawValue:
             await handleWellnessOk(payload)
@@ -352,10 +352,10 @@ final class NotificationActionHandler: NotificationActionHandling {
         }
     }
 
-    /// #17442 — « Arrêter » sur la bannière d'un Bring : le Bring s'éteint partout, l'app ne s'ouvre pas.
-    private func handleStopBring(_ userInfo: [AnyHashable: Any]) async {
+    /// #17442 — la bannière d'un Bring : il s'éteint partout, une réponse choisie part avec l'arrêt, l'app ne s'ouvre pas.
+    private func handleStopBring(_ userInfo: [AnyHashable: Any], reply: BringStopReply?) async {
         guard let bringId = userInfo["bringId"] as? String, !bringId.isEmpty else { return }
-        await stopBring(bringId)
+        await stopBring(bringId, reply)
     }
 
     /// #6999 — OUVRIR, c'est CONSOMMER ; la navigation d'ABORD, la consommation attend le `markAsRead` REST. Toucher

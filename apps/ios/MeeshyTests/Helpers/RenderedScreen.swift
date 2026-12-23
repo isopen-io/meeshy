@@ -286,6 +286,12 @@ final class RenderedScreen {
             .frame
     }
 
+    /// Le cadre ANNONCÉ du premier nœud posé dont le libellé est EXACTEMENT celui-ci : un titre peut commencer comme un
+    /// bouton (« Faire sonner le téléphone de… » et « Faire sonner »).
+    func frame(labeled libelle: String) -> CGRect? {
+        RenderedScreen.noeuds(racine).first { $0.label == libelle && $0.frame.width > 0 }?.frame
+    }
+
     /// L'écran prononce-t-il ce fragment, où que ce soit ?
     func says(_ fragment: String) -> Bool {
         labels.contains { $0.contains(fragment) }
@@ -302,6 +308,17 @@ final class RenderedScreen {
             return cible != nil
         }
         return cible?.accessibilityActivate() ?? false
+    }
+
+    /// Joue l'action nommée de l'élément qui annonce ce libellé, comme le rotor « Actions » de VoiceOver.
+    @discardableResult
+    func perform(action nom: String, on libelle: String) -> Bool {
+        let cible = RenderedScreen.objets(racine).first { $0.accessibilityLabel == libelle && !$0.accessibilityFrame.isEmpty }
+        guard let action = cible?.accessibilityCustomActions?.first(where: { $0.name == nom }) else { return false }
+        if let joue = action.actionHandler { return joue(action) }
+        guard let porteur = action.target as? NSObject else { return false }
+        porteur.perform(action.selector, with: action)
+        return true
     }
 
     // MARK: - La descente

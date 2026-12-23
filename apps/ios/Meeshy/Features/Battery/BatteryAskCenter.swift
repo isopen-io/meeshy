@@ -86,6 +86,9 @@ final class BatteryAskCenter: ObservableObject, BatteryAsking {
 
     // MARK: - Destinataire
 
+    /// Ma charge à cet instant : celle que Oui comme Non enverra.
+    var ownBattery: BatteryReport? { ownReport() }
+
     /// `battery:asked`, ou la notification touchée : la modale se présente, sauf pour une demande expirée ou la mienne.
     func receive(_ event: BatteryAsked) async {
         guard event.asker.id != viewerId(), !event.isExpired(at: now()) else { return }

@@ -1,0 +1,143 @@
+import SwiftUI
+import MeeshySDK
+import MeeshyUI
+
+/// Une phrase prête du Bring (#26042) : son texte, ce que VoiceOver en dit, sa petite icône.
+struct BringPhraseItem: Identifiable, Equatable {
+    let id: String
+    let title: String
+    let spoken: String
+    let symbol: String
+    /// Prend toute la largeur au lieu de partager sa rangée.
+    var spansRow = false
+}
+
+/// Des phrases prêtes qui se touchent (#26042) : deux colonnes, ou une seule en très grand texte. Toucher une phrase
+/// l'envoie : rien ne reste choisi.
+struct BringPhraseGrid: View {
+    let label: String
+    let items: [BringPhraseItem]
+    let tint: Color
+    let onSelect: (String) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        VStack(spacing: MeeshySpacing.sm) {
+            ForEach(rows, id: \.first?.id) { row in
+                HStack(spacing: MeeshySpacing.sm) {
+                    ForEach(row) { item in
+                        Button { onSelect(item.id) } label: { EmptyView() }
+                            .buttonStyle(BringPhraseStyle(item: item, tint: tint))
+                            .accessibilityLabel(item.spoken)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(label)
+    }
+
+    private var rows: [[BringPhraseItem]] {
+        guard !typeSize.isAccessibilitySize else { return items.map { [$0] } }
+        let paired = items.filter { !$0.spansRow }
+        return stride(from: 0, to: paired.count, by: 2).map { Array(paired[$0..<min($0 + 2, paired.count)]) }
+            + items.filter(\.spansRow).map { [$0] }
+    }
+}
+
+/// La tuile d'une phrase : une petite icône, puis les mots, sur la même ligne. L'icône ne grandit pas avec le texte.
+struct BringPhraseStyle: ButtonStyle {
+    let item: BringPhraseItem
+    let tint: Color
+    /// Petit iPhone : la tuile se resserre, et la réponse suivante dépasse nettement du bord.
+    var isCompact = false
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isEnabled) private var isEnabled
+
+    static let minHeight: CGFloat = 52
+
+    func makeBody(configuration: Configuration) -> some View {
+        let isDark = colorScheme == .dark
+        return HStack(spacing: isCompact ? MeeshySpacing.xsPlus : MeeshySpacing.sm) {
+            Image(systemName: item.symbol)
+                .resizable()
+                .scaledToFit()
+                .frame(width: MeeshyIconSize.sm, height: MeeshyIconSize.sm)
+                .foregroundStyle(tint)
+                .accessibilityHidden(true)
+            Text(item.title)
+                .font((isCompact ? Font.subheadline : .body).weight(.semibold))
+                .foregroundStyle(MeeshyColors.textPrimary(isDark: isDark))
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+        }
+        .padding(.horizontal, isCompact ? MeeshySpacing.smPlus : MeeshySpacing.md)
+        .padding(.vertical, MeeshySpacing.xs)
+        .frame(maxWidth: .infinity, minHeight: Self.minHeight, maxHeight: .infinity, alignment: .leading)
+        .background {
+            RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous)
+                .fill(MeeshyColors.backgroundSecondary(isDark: isDark))
+        }
+        .contentShape(Rectangle())
+        .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.5)
+    }
+}
+
+/// Le panneau des sept réponses, ouvert par un appui long sur « Arrêter ». La sonnerie continue tant que rien n'est
+/// choisi ; le refermer n'arrête rien et ne répond rien.
+struct BringReplyPanel: View {
+    let name: String
+    let isDark: Bool
+    let onReply: (BringStopReply) -> Void
+    let onClose: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var items: [BringPhraseItem] {
+        BringStopReply.allCases.map { BringPhrases.item($0, spansRow: $0 == .yep) }
+    }
+
+    /// En très grand texte, le panneau remplace l'annonce : il redit alors à qui l'on répond.
+    private var title: String {
+        typeSize.isAccessibilitySize ? BringRingWording.replyTitle(name: name) : BringRingWording.yourReply
+    }
+
+    var body: some View {
+        VStack(spacing: MeeshySpacing.md) {
+            HStack(spacing: MeeshySpacing.md) {
+                Text(title)
+                    .font(.headline)
+                    .foregroundStyle(MeeshyColors.textPrimary(isDark: isDark))
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                    .accessibilityAddTraits(.isHeader)
+                MeeshyGlassButton(systemImage: "xmark", label: BringRingWording.closeReplies, size: .s36, action: onClose)
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("bring.incoming.replies.close")
+            }
+            if typeSize.isAccessibilitySize {
+                ScrollView { grid }
+            } else {
+                grid
+            }
+        }
+        .padding(MeeshySpacing.lg)
+        .background {
+            RoundedRectangle(cornerRadius: MeeshyRadius.xxl, style: .continuous)
+                .fill(MeeshyColors.backgroundPrimary(isDark: isDark))
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(.escape, onClose)
+        .accessibilityIdentifier("bring.incoming.replies")
+    }
+
+    private var grid: some View {
+        BringPhraseGrid(label: BringRingWording.replyTitle(name: name), items: items,
+                        tint: isDark ? MeeshyColors.success : MeeshyColors.successInk) { id in
+            guard let reply = BringStopReply(rawValue: id) else { return }
+            onReply(reply)
+        }
+    }
+}

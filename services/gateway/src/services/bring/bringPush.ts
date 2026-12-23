@@ -26,10 +26,13 @@ import {
   BRING_IOS_SOUND,
   BRING_RING_WINDOW_MS,
   BRING_PUSH_TYPES,
+  type BringMessage,
   type BringPushData,
   type BringStopReason,
+  type BringStopReply,
   type BringStoppedPushData,
 } from '@meeshy/shared/types/bring';
+import { bringMessagePhrase } from '@meeshy/shared/utils/bring-phrases';
 import { notificationString } from '@meeshy/shared/utils/notification-strings';
 import type { SendPushOptions } from '../PushNotificationService';
 
@@ -46,13 +49,15 @@ export type BringRingPushInput = {
   readonly expiresAt: Date;
   readonly language: string | undefined;
   readonly criticalAlerts: boolean;
+  /** Le message prêt choisi (#26042). `null` : aucun, ou le destinataire masque l'aperçu (`showPreview: false`) — corps neutre. */
+  readonly message: BringMessage | null;
 };
 
 export function buildBringRingPushes(input: BringRingPushInput): SendPushOptions[] {
   const title = input.fromName === null
     ? notificationString(input.language, 'bring.ring.titleHidden')
     : notificationString(input.language, 'bring.ring.title', { actor: input.fromName });
-  const body = notificationString(input.language, 'bring.ring.body');
+  const body = input.message === null ? notificationString(input.language, 'bring.ring.body') : bringMessagePhrase(input.language, input.message);
   const ttlMs = Math.max(0, input.expiresAt.getTime() - input.sentAt.getTime());
   const data: BringPushData = {
     type: BRING_PUSH_TYPES.RING,
@@ -65,6 +70,7 @@ export function buildBringRingPushes(input: BringRingPushInput): SendPushOptions
     title,
     body,
     stopLabel: notificationString(input.language, 'bring.action.stop'),
+    ...(input.message === null ? {} : { message: input.message }),
   };
   const common = { userId: input.toUserId, bypassDnd: true } as const;
 
@@ -98,9 +104,12 @@ export function buildBringStoppedPushes(params: {
   readonly bringId: string;
   readonly toUserId: string;
   readonly reason: BringStopReason;
+  readonly reply?: BringStopReply | undefined;
   readonly language?: string | undefined;
 }): SendPushOptions[] {
-  const data: BringStoppedPushData = { type: BRING_PUSH_TYPES.STOPPED, bringId: params.bringId, reason: params.reason };
+  const data: BringStoppedPushData = {
+    type: BRING_PUSH_TYPES.STOPPED, bringId: params.bringId, reason: params.reason, ...(params.reply ? { reply: params.reply } : {}),
+  };
   return [
     // iOS : une ALERTE `passive` (ni son, ni écran allumé) qui REMPLACE la bannière de la
     // sonnerie par son `apns-collapse-id`. Un push d'arrière-plan n'atteint pas une app

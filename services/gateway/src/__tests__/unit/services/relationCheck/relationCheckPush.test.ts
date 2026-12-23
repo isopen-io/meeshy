@@ -17,11 +17,11 @@ const AWA = '6500000000000000000000f1';
 const ASK_ID = 'b'.repeat(32);
 const T0 = Date.parse('2026-12-20T18:00:00.000Z');
 
-function notifier() {
+function notifier(askerLanguage = 'en') {
   const created: Array<Record<string, unknown>> = [];
   const users = table([
     { id: MINA, username: 'mina', displayName: 'Mina', avatar: null, systemLanguage: 'fr' },
-    { id: AWA, username: 'awa', displayName: 'Awa', avatar: 'a.png', systemLanguage: 'en' },
+    { id: AWA, username: 'awa', displayName: 'Awa', avatar: 'a.png', systemLanguage: askerLanguage },
   ]);
   const notify = relationCheckNotifierOf({
     prisma: { user: users } as never,
@@ -52,7 +52,6 @@ describe('les notifications de « Tu vas bien ? » et « Dispo pour un appel ? �
 
   it.each([
     ['wellbeing', 'fine', 'ask', 'wellbeing_answered', 'Mina is okay', 'That’s their answer to your question', 'normal'],
-    ['wellbeing', 'fine', 'bring', 'wellbeing_answered', 'Mina is okay', 'Your Bring was stopped', 'normal'],
     ['call', 'available', 'ask', 'call_ask_answered', 'Mina is free for a call', 'Tap to call', 'high'],
     ['call', 'not-now', 'ask', 'call_ask_answered', 'Mina isn’t free right now', 'Try again a little later', 'normal'],
   ] as const)('la réponse %s « %s » par %s revient au demandeur', async (check, answer, via, type, title, content, priority) => {
@@ -89,6 +88,11 @@ describe('les notifications de « Tu vas bien ? » et « Dispo pour un appel ? �
       .toEqual({ askId: ASK_ID, userId: AWA, checkKind: 'call' });
     expect(metadataPushFields({ type: 'wellbeing_answered', metadata: { userId: MINA, kind: 'wellbeing', answer: 'fine', via: 'bring', askId: ASK_ID }, showPreview: true }))
       .toEqual({ userId: MINA, checkKind: 'wellbeing', checkAnswer: 'fine', checkVia: 'bring' });
+    const answered = { userId: MINA, kind: 'wellbeing', via: 'bring', reply: 'coming' };
+    expect(metadataPushFields({ type: 'wellbeing_answered', metadata: answered, showPreview: true }))
+      .toEqual({ userId: MINA, checkKind: 'wellbeing', checkVia: 'bring', bringReply: 'coming' });
+    expect(metadataPushFields({ type: 'wellbeing_answered', metadata: answered, showPreview: false }))
+      .toEqual({ userId: MINA, checkKind: 'wellbeing', checkVia: 'bring' });
     expect(metadataPushFields({ type: 'call_ask_answered', metadata: { userId: MINA, kind: 'call', answer: 'not-now', via: 'ask' }, showPreview: false }))
       .toEqual({ userId: MINA, checkKind: 'call', checkVia: 'ask' });
 

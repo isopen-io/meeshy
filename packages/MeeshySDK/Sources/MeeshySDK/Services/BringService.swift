@@ -9,10 +9,12 @@ import Foundation
 public protocol BringProviding: Sendable {
     /// `GET /bring/:userId` — lecture sans consommation.
     func availability(userId: String) async throws -> BringAvailability
-    /// `POST /bring/:userId` — fait sonner l'autre.
-    func send(userId: String) async -> BringSendOutcome
+    /// `POST /bring/:userId` — fait sonner l'autre. `message` (#26042) part dans le corps, `{ "message": "call_me" }` ;
+    /// `nil` envoie le corps vide.
+    func send(userId: String, message: BringMessage?) async -> BringSendOutcome
     /// `DELETE /bring/:bringId` — arrêt, par le destinataire (un geste) ou l'expéditeur (annulation).
-    func stop(bringId: String) async throws
+    /// `reply` (#26023) part dans le corps, `{ "reply": "ok" }` ; `nil` n'envoie aucun corps.
+    func stop(bringId: String, reply: BringStopReply?) async throws
     /// `GET /relations/:userId/settings`.
     func personSettings(userId: String) async throws -> RelationPersonSettings
     /// `PUT /relations/:userId/settings { bringBlocked | talkieBlocked }` — corps strict, un seul réglage.
@@ -24,6 +26,16 @@ public protocol BringProviding: Sendable {
 }
 
 public extension BringProviding {
+    /// Bring sans message.
+    func send(userId: String) async -> BringSendOutcome {
+        await send(userId: userId, message: nil)
+    }
+
+    /// Arrêt sans réponse.
+    func stop(bringId: String) async throws {
+        try await stop(bringId: bringId, reply: nil)
+    }
+
     /// `PUT /relations/:userId/settings { bringBlocked }`.
     func setBringBlocked(userId: String, blocked: Bool) async throws -> RelationPersonSettings {
         try await setReceptionBlocked(.bring, userId: userId, blocked: blocked)
@@ -45,19 +57,24 @@ public final class BringService: BringProviding, Sendable {
         return response.data
     }
 
-    public func send(userId: String) async -> BringSendOutcome {
+    public func send(userId: String, message: BringMessage?) async -> BringSendOutcome {
         do {
-            let response: APIResponse<BringSent> = try await api.post(TypedRefusals(BringEndpoint.byUserId(userId: userId)), body: EmptyBody())
+            let response: APIResponse<BringSent> = try await api.post(
+                TypedRefusals(BringEndpoint.byUserId(userId: userId)), body: SendBody(message: message?.rawValue)
+            )
             return .sent(response.data)
         } catch {
             return BringSendOutcome.from(error)
         }
     }
 
-    public func stop(bringId: String) async throws {
-        let _: APIResponse<StopAck> = try await api.request(
-            BringEndpoint.byBringId(bringId: bringId), method: "DELETE", body: nil, queryItems: nil
-        )
+    public func stop(bringId: String, reply: BringStopReply?) async throws {
+        let endpoint = BringEndpoint.byBringId(bringId: bringId)
+        guard let reply else {
+            let _: APIResponse<StopAck> = try await api.request(endpoint, method: "DELETE", body: nil, queryItems: nil)
+            return
+        }
+        let _: APIResponse<StopAck> = try await api.delete(endpoint, body: ["reply": reply.rawValue])
     }
 
     public func personSettings(userId: String) async throws -> RelationPersonSettings {
@@ -88,7 +105,10 @@ public final class BringService: BringProviding, Sendable {
         return response.data
     }
 
-    private struct EmptyBody: Encodable {}
+    /// `message` absent ⇒ la clé n'est pas écrite : le corps est `{}`.
+    private struct SendBody: Encodable {
+        let message: String?
+    }
 
     struct StopAck: Decodable, Sendable {
         let bringId: String?

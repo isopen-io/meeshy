@@ -53,7 +53,7 @@ describe('« Tu vas bien ? » et « Dispo pour un appel ? » — le contrat (#25
 
   it('les gabarits existent dans les huit langues', () => {
     const keys = [
-      'check.wellbeingAskAction', 'check.wellbeingAskBody', 'check.fineAction', 'check.fineAskBody', 'check.fineBringBody',
+      'check.wellbeingAskAction', 'check.wellbeingAskBody', 'check.fineAction', 'check.fineAskBody',
       'check.callAskAction', 'check.callAskBody', 'check.availableAction', 'check.availableBody', 'check.notNowAction', 'check.notNowBody',
       'check.actionFine', 'check.actionAvailable', 'check.actionCall', 'check.actionNotNow',
     ] as const;

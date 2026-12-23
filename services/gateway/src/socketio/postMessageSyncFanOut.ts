@@ -15,6 +15,7 @@ import { emitConversationUpdatedPerReader } from './conversationUpdatedPerReader
 import { toIsoOrNull } from './utils/lastMessagePreviewPrism';
 import { resolveLastMessagePreviewGroup } from './utils/lastMessagePreviewGroup';
 import type { QueuedPayloadFor } from './queuedEventContract';
+import { maskedReadersOf } from './maskedReaders';
 import { quotedDeathFor } from './quotedEphemeralAudience';
 import { enhancedLogger } from '../utils/logger-enhanced';
 import { isServerAtRestMode } from '../services/messaging/serverAtRest';
@@ -112,7 +113,7 @@ export async function syncConversationListOnNewMessage(
   // Site UNIQUE, partagé avec le chemin socket (`MessageHandler`) :
   // `participant-superset.ts` tient le `select`, la sémantique
   // `undefined` ≠ `[]` et la raison de cette asymétrie.
-  const allParticipants = await fetchParticipantSuperset(ctx.prisma, normalizedId, 'rest-zmq');
+  const allParticipants = await fetchParticipantSuperset(ctx.prisma, normalizedId, 'rest-zmq', { without: maskedReadersOf(message) });
 
   // File hors ligne — la TROISIÈME porte de sortie de ce message, et la
   // seule DURABLE. `message:new` ci-dessus ne sert que les sockets du

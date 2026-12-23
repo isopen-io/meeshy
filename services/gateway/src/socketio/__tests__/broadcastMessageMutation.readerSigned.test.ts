@@ -24,6 +24,7 @@ function setup(row: Record<string, unknown>) {
     except: () => target(room),
   });
   const prisma = {
+    userMessageDeletion: { findMany: async () => [] },
     participant: { findMany: jest.fn(async () => [A, B]) },
     message: { findUnique: jest.fn(async () => row), findFirst: jest.fn(async () => null) },
     conversationShareLink: { findMany: jest.fn(async () => []) },

@@ -224,7 +224,7 @@ extension OfflineQueue {
                         copyAttachmentsFromClientMessageId: item.copyAttachmentsFromClientMessageId,
                         protectionFlags: item.protectionFlags, ephemeralDuration: item.ephemeralDuration, createdAt: item.createdAt
                     )
-                    merged.origin = item.origin
+                    (merged.origin, merged.bringLink) = (item.origin, item.bringLink)
                     let mergedPayload: Data
                     do {
                         mergedPayload = try enc.encode(merged)

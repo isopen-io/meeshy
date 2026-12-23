@@ -191,6 +191,9 @@ public struct ReplyReference: Codable, Equatable, Sendable {
     /// **Optionnel, et il doit le rester** : un blob `replyToJson` gravé avant
     /// ce champ doit toujours se décoder.
     public var quotedPieceCount: Int?
+    /// L'indicateur Bring du message cité (#26042) : l'app écrit sa phrase dans la langue du lecteur, `previewText` en
+    /// reste le repli. Optionnel pour les blobs `replyToJson` gravés avant ce champ.
+    public var quotedBring: BringMark?
 
     /// L'auteur cité n'a pas de compte : ses adresses se citent en
     /// texte brut, jamais cliquables. Optionnel pour les blobs `replyToJson`

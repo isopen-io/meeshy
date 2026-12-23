@@ -19,7 +19,7 @@ const logger = enhancedLogger.child({ module: 'emitAttachmentUpdated' });
 
 export interface AttachmentUpdatedParams {
   io: ConversationRoomEmitter | null | undefined;
-  prisma: Pick<PrismaClient, 'participant' | 'conversationShareLink' | 'message'>;
+  prisma: Pick<PrismaClient, 'participant' | 'conversationShareLink' | 'message' | 'userMessageDeletion'>;
   deliveryQueue: OfflineParticipantQueueDeps['deliveryQueue'];
   connectedUsers: OfflineParticipantQueueDeps['connectedUsers'];
   conversationId: string;

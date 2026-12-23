@@ -117,6 +117,7 @@ function harness(rows: readonly MongoDocument[], options?: { readonly onAudience
     deps: {
       io: { to: (room: string) => makeOperator([room]) } as never,
       prisma: {
+        userMessageDeletion: { findMany: async () => [] },
         participant: audience,
         conversationShareLink: { findMany: async () => [] },
         message: {

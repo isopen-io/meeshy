@@ -160,6 +160,7 @@ const makeMentionPrisma = () => ({
     findUnique: jest.fn().mockResolvedValue(protectedMessage),
     update: jest.fn().mockResolvedValue({}),
   },
+  userMessageDeletion: { findMany: async () => [] },
   participant: {
     findMany: jest.fn().mockResolvedValue([]),
     findUnique: jest.fn().mockResolvedValue({ userId: AUTHOR_ID, isActive: true, conversationId: CONV_ID }),

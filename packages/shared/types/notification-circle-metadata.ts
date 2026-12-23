@@ -4,6 +4,7 @@
  * de position. Elles vivent ici pour que `notification.ts` tienne sous son budget (#4532) ;
  * `notification.ts` les réexporte, rien ne change pour qui les importe.
  */
+import type { BringStopReply } from './bring.js';
 import type { BaseNotificationMetadata } from './notification-base-metadata.js';
 
 /**
@@ -115,7 +116,8 @@ export interface LocationAskNotificationMetadata extends BaseNotificationMetadat
 /**
  * Metadata pour wellbeing_ask, wellbeing_answered, call_ask, call_ask_answered (#25268).
  * `userId` est l'AUTRE personne : le toucher ouvre sa carte, « Appeler » l'appelle. `askId` sert
- * aux actions de la notification de demande ; `via: 'bring'` dit qu'un Bring arrêté a répondu.
+ * aux actions de la notification de demande. `via: 'bring'` ne s'écrit plus depuis #26042
+ * ({@link BringReplyNotificationMetadata}) ; des lignes d'avant le portent encore.
  */
 export interface RelationCheckNotificationMetadata extends BaseNotificationMetadata {
   readonly action: 'view_profile';
@@ -124,6 +126,22 @@ export interface RelationCheckNotificationMetadata extends BaseNotificationMetad
   readonly askId?: string;
   readonly answer?: 'fine' | 'available' | 'not-now';
   readonly via?: 'ask' | 'bring';
+}
+
+/**
+ * Metadata d'une RÉPONSE à un Bring (#26042), de type `wellbeing_answered` : le toucher ouvre la conversation privée
+ * (`context.conversationId`), ou la carte de `userId` quand il n'y en a pas. `kind` et `answer` restent pour les
+ * clients d'avant, qui lisent « va bien ».
+ */
+export interface BringReplyNotificationMetadata extends BaseNotificationMetadata {
+  readonly action: 'view_conversation' | 'view_profile';
+  readonly userId: string;
+  readonly kind: 'wellbeing';
+  readonly answer?: 'fine';
+  readonly via: 'bring';
+  readonly bringId: string;
+  /** Absente quand la conversation est chiffrée de bout en bout : le serveur n'apprend pas la réponse. */
+  readonly reply?: BringStopReply;
 }
 
 /**

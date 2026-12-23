@@ -211,6 +211,7 @@ async function buildApp(opts: {
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       findUniqueOrThrow: jest.fn().mockResolvedValue({ ...mockMessage, isEdited: true }),
     },
+    userMessageDeletion: { findMany: jest.fn(async () => []) },
     participant: {
       findFirst: jest.fn().mockResolvedValue({ id: PART_ID, conversationId: CONV_ID }),
       findMany: jest.fn().mockResolvedValue([{ userId: USER_ID }]),

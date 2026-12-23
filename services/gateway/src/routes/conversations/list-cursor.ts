@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { listRankFromColumns } from '@meeshy/shared/utils/conversation-list-rank';
+import { NO_OWN_CLOCKS, withOwnClock, type OwnClocks } from '../../services/conversations/ownClock';
 
 import { PARTICIPATION_VIVANTE } from './utils/access-control';
 /**
@@ -73,11 +74,14 @@ export type CurseurDeListe =
 export async function resolveListCursor({
   prisma,
   beforeCursor,
-  userId
+  userId,
+  ownClocks = NO_OWN_CLOCKS
 }: {
   readonly prisma: Pick<PrismaClient, 'conversation'>;
   readonly beforeCursor: string | undefined;
   readonly userId: string;
+  /** #26042 — le rang de la ligne de bord est celui que CE lecteur a vu. */
+  readonly ownClocks?: OwnClocks;
 }): Promise<CurseurDeListe> {
   if (!beforeCursor) return { genre: 'absent' };
 
@@ -93,6 +97,6 @@ export async function resolveListCursor({
   });
 
   if (conversation === null) return { genre: 'refus' };
-  const rang = listRankFromColumns(conversation);
+  const rang = listRankFromColumns(withOwnClock(conversation, ownClocks.get(beforeCursor)));
   return rang === null ? { genre: 'queue' } : { genre: 'borne', rang, id: beforeCursor };
 }

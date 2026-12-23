@@ -124,6 +124,7 @@ function buildApp(contentRows: Row[], translationRows: Row[] = [], ancestry: Anc
       findFirst: jest.fn().mockResolvedValue({ id: READER, userId: USER_ID, isActive: true }),
       findMany: jest.fn().mockResolvedValue([]),
     },
+    userMessageDeletion: { findMany: async () => [] },
     message: {
       findFirst: jest.fn().mockResolvedValue(null),
       count: jest.fn().mockResolvedValue(0),

@@ -71,6 +71,7 @@ import {
   type ConversationListRow,
   type ConversationListPreviewSender
 } from './core-selects';
+import { changedSince, loadOwnClocks } from '../../services/conversations/ownClock';
 
 const logger = enhancedLogger.child({ module: 'conversations/core' });
 
@@ -182,10 +183,8 @@ export function registerConversationListRoute(
 
       let t0 = performance.now();
 
-      // Le PÉRIMÈTRE de base — ce que CE lecteur a le droit d'ouvrir — vit dans
-      // `utils/list-viewer-scope.ts` : la participation VIVANTE, et le
-      // `deletedForMe` nul OU absent, que seul un `AND` peut porter ensemble
-      // (#20209). Les deux raisons y sont écrites en entier.
+      // Le PÉRIMÈTRE de base — ce que CE lecteur a le droit d'ouvrir (#20209) — vit dans
+      // `utils/list-viewer-scope.ts`, avec ses raisons.
       const whereClause: Prisma.ConversationWhereInput = conversationListScope(userId);
 
       // Add type filter if specified
@@ -212,7 +211,8 @@ export function registerConversationListRoute(
       }
 
       // Visibilité DM vide (Prisme 2026-08-04) et boîte de demandes (#14107) : `utils/list-viewer-scope.ts`.
-      whereClause.OR = emptyDirectVisibility(userId);
+      const ownClocks = await loadOwnClocks(prisma, userId);
+      whereClause.OR = emptyDirectVisibility(userId, [...ownClocks.keys()]);
       if (request.query.requests) whereClause.AND = withViewerRequests(whereClause.AND, userId, request.query.requests);
       // #17117 — un ancien client ne reçoit pas de conversation externe (`utils/list-viewer-scope.ts`).
       whereClause.AND = withExternalVisibility(whereClause.AND, announcesCapability(request.headers, CLIENT_CAPABILITIES.externalConversations));
@@ -229,7 +229,7 @@ export function registerConversationListRoute(
       //
       // Un curseur irrecevable se REFUSE, il ne se ressert pas : c'est la page 1
       // muette qui transformait une garde manquante en canal d'observation.
-      const curseur = await resolveListCursor({ prisma, beforeCursor, userId });
+      const curseur = await resolveListCursor({ prisma, beforeCursor, userId, ownClocks });
       if (curseur.genre === 'refus') {
         return sendBadRequest(reply, 'Unknown pagination cursor', { code: 'INVALID_CURSOR' });
       }
@@ -248,7 +248,7 @@ export function registerConversationListRoute(
       if (updatedSince) {
         const sinceDate = new Date(updatedSince);
         if (!isNaN(sinceDate.getTime())) {
-          whereClause.updatedAt = { gt: sinceDate };
+          whereClause.AND = [whereClause.AND ?? [], changedSince(ownClocks, { at: sinceDate })].flat();
           isDeltaPage = true;
           deltaSince = sinceDate;
         }
@@ -286,9 +286,8 @@ export function registerConversationListRoute(
       // de la couleur d'accent). Le `select` est extrait dans `core-selects.ts`
       // pour porter un type Prisma nommé (#3679).
       //
-      // L'ORDRE est le RANG de la ligne (#9026) — toute activité (réaction,
-      // appel, épingle) la remonte pour tous ; une page delta garde `updatedAt asc`. Les raisons des
-      // deux ordres et la fusion des deux flux vivent dans `utils/list-rank.ts`.
+      // L'ORDRE est le RANG de la ligne (#9026) — toute activité (réaction, appel, épingle) la remonte pour
+      // tous ; une page delta garde `updatedAt asc`. Raisons et fusion des deux flux : `utils/list-rank.ts`.
       const conversations: ConversationListRow[] = await loadRankedConversationPage({
         prisma,
         readRows: ({ where, orderBy, skip, take }) =>
@@ -297,7 +296,8 @@ export function registerConversationListRoute(
         curseur,
         deltaOrder: isDeltaPage,
         limit,
-        offset: beforeCursor ? 0 : offset
+        offset: beforeCursor ? 0 : offset,
+        ownClocks
       });
       perfTimings.conversationsQuery = performance.now() - t0;
 

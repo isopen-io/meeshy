@@ -1053,7 +1053,7 @@ describe('registerCoreRoutes', () => {
 
       expect(prisma.conversation.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: expect.objectContaining({ updatedAt: expect.any(Object) }),
+          where: expect.objectContaining({ AND: expect.arrayContaining([{ updatedAt: { gt: new Date('2024-01-01T00:00:00Z') } }]) }),
         })
       );
     });

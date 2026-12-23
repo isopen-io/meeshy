@@ -5,6 +5,8 @@ import { isConversationClosed } from './messaging/conversationWriteAdmission.js'
 import { CLOSED_CONVERSATION_REACTION_ERROR } from './ReactionService.js';
 import { conversationRefusesPlainSignal, E2eeSignalChannelRequiredError } from './e2ee/e2ee-signal-channel';
 import { recordConversationActivity } from './conversations/conversationActivity';
+import { advanceOwnClock } from './conversations/ownClock';
+import { BORN_MASKED_SELECT, isBornMasked } from '../socketio/maskedReaders';
 
 export interface AddAttachmentReactionOptions {
   attachmentId: string;
@@ -105,7 +107,7 @@ export class AttachmentReactionService {
       // s'écrit sur la conversation, et le service n'avait aucun autre chemin
       // vers son id. Une colonne de plus sur une requête en vol, jamais un
       // aller-retour supplémentaire.
-      select: { conversationId: true, conversation: { select: { isActive: true, closedAt: true, encryptionMode: true } } },
+      select: { conversationId: true, sender: { select: { userId: true } }, ...BORN_MASKED_SELECT, conversation: { select: { isActive: true, closedAt: true, encryptionMode: true } } },
     });
     if (isConversationClosed(host?.conversation)) {
       throw new Error(CLOSED_CONVERSATION_REACTION_ERROR);
@@ -178,7 +180,10 @@ export class AttachmentReactionService {
     // `recordConversationActivity` est MONOTONE et ne lève jamais.
     const at = reaction.createdAt;
     if (host?.conversationId) {
-      await recordConversationActivity({ prisma: this.prisma, conversationId: host.conversationId, at });
+      // #26042 — une ligne née masquée n'est visible que de son auteur : c'est lui qui réagit, et lui seul le voit.
+      await (isBornMasked(host)
+        ? advanceOwnClock(this.prisma, { userId: host.sender?.userId ?? null, conversationId: host.conversationId, activityAt: at })
+        : recordConversationActivity({ prisma: this.prisma, conversationId: host.conversationId, at }));
     }
     return { changed: true, at };
   }

@@ -8,9 +8,12 @@
  *   et combien en reste-t-il aujourd'hui ? `available: false` ⇒ le bouton DISPARAÎT
  *   (« Bring indisponible »), sans dire pourquoi.
  * - `POST /api/v1/bring/:userId` → {@link BringSent} (201) ; refus codés par
- *   {@link BRING_ERROR_CODES}.
+ *   {@link BRING_ERROR_CODES}. Corps optionnel {@link BringSendBody} : un message prêt (#26042).
  * - `DELETE /api/v1/bring/:bringId` → arrêt, par le destinataire (un geste) ou par
- *   l'expéditeur (annulation) ; propagé à TOUS les appareils des deux.
+ *   l'expéditeur (annulation) ; propagé à TOUS les appareils des deux. Corps optionnel
+ *   {@link BringStopBody} : le destinataire peut répondre une phrase prête (#26024, #26042) ; sans réponse, il arrête sans rien dire.
+ * - Le message et la réponse s'écrivent aussi dans la conversation privée, sous l'indicateur
+ *   `BringMessageMetadata` (`../utils/bring-message.ts`).
  * - Socket, room `user:<id>` : `bring:ring` ({@link BringRingEventData}) chez le
  *   destinataire, `bring:stopped` ({@link BringStoppedEventData}) chez les DEUX.
  * - Push : {@link BRING_PUSH_TYPES} dans `data.type`, charge {@link BringPushData}.
@@ -70,6 +73,33 @@ export type BringErrorCode = (typeof BRING_ERROR_CODES)[keyof typeof BRING_ERROR
 export const BRING_STOP_REASONS = ['recipient', 'sender'] as const;
 export type BringStopReason = (typeof BRING_STOP_REASONS)[number];
 
+/**
+ * Les messages PRÊTS qu'un Bring porte (#26042). Des identifiants, jamais un texte libre : chaque lecteur lit la
+ * phrase dans SA langue (`../utils/bring-phrases.ts`, la seule table).
+ */
+export const BRING_MESSAGES = ['call_me', 'need_help', 'where_are_you'] as const;
+export type BringMessage = (typeof BRING_MESSAGES)[number];
+
+/**
+ * Ce que le DESTINATAIRE répond en arrêtant (#26024, #26042). Un `reply` de l'expéditeur est accepté et sans effet.
+ * Absent : un arrêt simple, ou un client d'avant — jamais le signe d'un blocage.
+ */
+export const BRING_STOP_REPLIES = ['ok', 'available', 'coming', 'operational', 'yo_bro', 'yo_sis', 'yep'] as const;
+export type BringStopReply = (typeof BRING_STOP_REPLIES)[number];
+
+/** Un identifiant qu'on ne connaît pas (encore) se lit ABSENT : il ne fait jamais manquer une sonnerie ni un arrêt. */
+const servedMessage = z.enum(BRING_MESSAGES).optional().catch(undefined);
+const servedStopReply = z.enum(BRING_STOP_REPLIES).optional().catch(undefined);
+
+/**
+ * Les corps, optionnels, de l'envoi et de l'arrêt. Ils ne se refusent JAMAIS (#26042) : absent, illisible ou
+ * inconnu, le geste aboutit sans phrase — une urgence ne se refuse pas pour un mot.
+ */
+export const bringSendBodySchema = z.object({ message: servedMessage }).catch({});
+export type BringSendBody = { readonly message?: BringMessage };
+export const bringStopBodySchema = z.object({ reply: servedStopReply }).catch({});
+export type BringStopBody = { readonly reply?: BringStopReply };
+
 /** Les types de push (`data.type`) : la sonnerie, et son arrêt silencieux. */
 export const BRING_PUSH_TYPES = { RING: 'bring', STOPPED: 'bring_stopped' } as const;
 
@@ -94,6 +124,7 @@ export const bringSentSchema = z.object({
   expiresAt: z.string(),
   perDay: z.number().int().nonnegative().nullable(),
   remainingToday: z.number().int().nonnegative().nullable(),
+  message: servedMessage,
 });
 export type BringSent = z.infer<typeof bringSentSchema>;
 
@@ -103,6 +134,7 @@ export const bringRingEventSchema = z.object({
   toUserId: z.string(),
   sentAt: z.string(),
   expiresAt: z.string(),
+  message: servedMessage,
 });
 export type BringRingEventData = z.infer<typeof bringRingEventSchema>;
 
@@ -111,6 +143,7 @@ export const bringStoppedEventSchema = z.object({
   fromUserId: z.string(),
   toUserId: z.string(),
   reason: z.enum(BRING_STOP_REASONS),
+  reply: servedStopReply,
   stoppedAt: z.string(),
 });
 export type BringStoppedEventData = z.infer<typeof bringStoppedEventSchema>;
@@ -125,7 +158,8 @@ export * from './relation-person-settings.js';
  *   l'entitlement est accordé), son {@link BRING_IOS_SOUND}, catégorie `BRING`, expirée
  *   à `expiresAt`. Android : DATA-ONLY haute priorité, TTL = la fenêtre — le client
  *   lève son service au premier plan sur le flux `USAGE_ALARM` ; `title`, `body` et
- *   `stopLabel` voyagent dans `data`, localisés à la langue du destinataire.
+ *   `stopLabel` voyagent dans `data`, localisés à la langue du destinataire. Avec un message prêt, `body` EST la
+ *   phrase et `message` son identifiant — absents quand le destinataire masque l'aperçu (`showPreview: false`).
  * - `bring_stopped` — iOS : alerte `passive` (ni son ni écran) qui REMPLACE la bannière par
  *   son `apns-collapse-id: bring-<id>`, même app tuée ; Android : data-only. Chaque appareil
  *   du destinataire cesse de sonner et retire la bannière `bringId`.
@@ -141,6 +175,7 @@ export const bringPushDataSchema = z.object({
   title: z.string(),
   body: z.string(),
   stopLabel: z.string(),
+  message: servedMessage,
 });
 export type BringPushData = z.infer<typeof bringPushDataSchema>;
 
@@ -148,5 +183,6 @@ export const bringStoppedPushDataSchema = z.object({
   type: z.literal(BRING_PUSH_TYPES.STOPPED),
   bringId: z.string(),
   reason: z.enum(BRING_STOP_REASONS),
+  reply: servedStopReply,
 });
 export type BringStoppedPushData = z.infer<typeof bringStoppedPushDataSchema>;

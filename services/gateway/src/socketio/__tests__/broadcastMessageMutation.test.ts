@@ -78,6 +78,8 @@ function makePrisma() {
     user: { role: 'USER' },
   };
   return {
+    userMessageDeletion: { findMany: async () => [] },
+    userConversationPreferences: { findMany: async () => [] },
     participant: {
       findMany: jest.fn(async (args: any) =>
         [participant].filter((row) => matchesMongoWhere(row, args?.where ?? {})),
@@ -335,6 +337,7 @@ describe('broadcastMessageMutation — la pastille de non-lus d\'une suppression
     expect(emitUnread).toHaveBeenCalledWith({
       conversationId: 'conv-1',
       senderId: 'participant-author',
+      about: 'msg-1',
     });
   });
 

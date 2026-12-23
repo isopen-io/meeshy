@@ -21,6 +21,7 @@ import type {
   LocationShareRequestedNotificationMetadata,
   LocationAskNotificationMetadata,
   RelationCheckNotificationMetadata,
+  BringReplyNotificationMetadata,
   BloodProximityNotificationMetadata,
 } from './notification-circle-metadata.js';
 export type {
@@ -34,6 +35,7 @@ export type {
   LocationShareRequestedNotificationMetadata,
   LocationAskNotificationMetadata,
   RelationCheckNotificationMetadata,
+  BringReplyNotificationMetadata,
   BloodProximityNotificationMetadata,
 } from './notification-circle-metadata.js';
 
@@ -770,6 +772,7 @@ export type NotificationMetadata =
   | LocationShareRequestedNotificationMetadata
   | LocationAskNotificationMetadata
   | RelationCheckNotificationMetadata
+  | BringReplyNotificationMetadata
   | BloodProximityNotificationMetadata
   | ContentRemovedNotificationMetadata
   | GameDuoNotificationMetadata

@@ -58,6 +58,12 @@
         },
         {
           "catalog": "app",
+          "iosKey": "bring.confirm.danger",
+          "androidName": "bring_confirm_danger",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
           "iosKey": "bring.confirm.send",
           "androidName": "bring_confirm_send",
           "status": "adopted"

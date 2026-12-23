@@ -145,7 +145,7 @@ function createMockPrisma() {
       // `null` = aucune ligne, rien ne borne.
       findFirst: jest.fn<any>().mockResolvedValue(null),
     },
-    conversationShareLink: { findUnique: jest.fn<any>().mockResolvedValue(null) },
+    conversationShareLink: { findUnique: jest.fn<any>().mockResolvedValue(null) }, userMessageDeletion: { findMany: async () => [] },
     message: {
       findFirst: jest.fn<any>(),
       findMany: jest.fn<any>(),

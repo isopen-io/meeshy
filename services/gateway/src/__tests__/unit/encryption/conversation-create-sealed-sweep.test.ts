@@ -49,7 +49,7 @@ describe('tout conversation.create de production pose son régime', () => {
   it('le balayage voit bien les sites de création (une garde qui ne voit rien reste verte)', () => {
     expect(creators.map(({ file }) => file)).toEqual(expect.arrayContaining([
       'routes/conversations/core-lifecycle.ts',
-      'routes/directory/friend-request-answer.ts',
+      'services/conversations/createDirectConversation.ts',
       'routes/links/utils/share-link-mint.ts',
     ]));
   });

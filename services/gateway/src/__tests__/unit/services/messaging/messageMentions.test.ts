@@ -589,6 +589,7 @@ describe('replaceMessageMentions — une panne ne détruit rien', () => {
 describe('reconcileEditedMentions', () => {
   function makeEditPrisma(overrides: Record<string, any> = {}) {
     return makePrisma({
+      userMessageDeletion: { findMany: jest.fn<any>().mockResolvedValue([]) },
       conversation: {
         findUnique: jest.fn<any>().mockResolvedValue({
           participants: [{ userId: 'u-alice' }, { userId: 'u-sender' }, { userId: null }],
@@ -669,6 +670,7 @@ describe('reconcileEditedMentions', () => {
       // déjà relues : elle a sa propre lecture, SANS clause d'activité, parce
       // qu'une ligne `isActive: false` en porte une pour toujours (constat 1 de
       // l'audit). Le double la sert donc ici, sur le `where` qui la distingue.
+      userMessageDeletion: { findMany: jest.fn(async () => []) },
       participant: {
         findMany: jest.fn<any>(async (args: any) =>
           'messageRequestAt' in (args?.where ?? {})
@@ -785,6 +787,22 @@ describe('reconcileEditedMentions', () => {
     // Le masque du TEXTE ne suffit pas : sans base déclarée, le Prisme
     // réinjecterait la TRADUCTION du même secret dans le corps servi.
     expect(commonData.previewBasis).toEqual({ kind: 'protected-placeholder' });
+  });
+
+  it('#26042 — qui a masqué le message, ou un masque illisible : aucune mention ne sonne', async () => {
+    for (const findMany of [jest.fn<any>().mockResolvedValue([{ userId: 'u-alice' }]), jest.fn<any>().mockRejectedValue(new Error('mongo down'))]) {
+      const prisma = makeEditPrisma({ userMessageDeletion: { findMany } });
+      prisma.participant.findMany.mockResolvedValue([
+        { id: 'p-alice', userId: 'u-alice', isActive: true, joinedAt: new Date(0), user: null },
+        { id: 'p-sender', userId: 'u-sender', isActive: true, joinedAt: new Date(0), user: null },
+      ]);
+      const notificationService = makeNotifier();
+      await reconcileEditedMentions({
+        prisma, mentionService: makeMentionService(), notificationService,
+        message: MESSAGE, content: 'salut @alice', editorUserId: 'u-sender',
+      });
+      expect(notificationService.createMentionNotificationsBatch.mock.calls.flatMap((call: any) => call[0])).toEqual([]);
+    }
   });
 
   it('fail-CLOSED \u2014 une relecture de protection qui L\u00c8VE masque quand m\u00eame', async () => {

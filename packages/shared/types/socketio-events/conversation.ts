@@ -8,6 +8,7 @@
 
 // Motifs de refus de `conversation:join` — la table ET la règle qui décide
 // lesquels autorisent un consommateur à purger son cache (cycle 99)
+import type { BringMessageMark } from '../../utils/bring-message.js';
 import type { ConversationJoinErrorReason } from '../../utils/conversation-join-error.js';
 
 // Le pont ✦ (G-123) — payload optionnel de `conversation:unread-updated`
@@ -379,6 +380,8 @@ export interface ConversationUpdatedEventData {
   readonly lastMessageIsForwarded?: boolean;
   readonly lastMessageSystemEvent?: LastMessageSystemEvent | null;
   readonly lastMessageCallSummary?: LastMessageCallSummary | null;
+  /** #26042 — le message nommé est la phrase d'un Bring ou sa réponse ; jumeau de `lastMessage.bring`. */
+  readonly lastMessageBring?: BringMessageMark | null;
   readonly lastMessageAttachmentSummary?: LastMessageAttachmentSummary | null;
   /**
    * Sticker du message nommé (#7594), hissé de `metadata.sticker` — jumeau de

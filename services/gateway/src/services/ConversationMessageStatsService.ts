@@ -19,6 +19,7 @@ import {
   type FoldableMessage,
   type ParticipantStatEntry,
 } from './conversations/messageStatsAggregate';
+import { BORN_MASKED_SELECT, isBornMasked } from '../socketio/maskedReaders';
 
 interface CacheEntry {
   data: Record<string, unknown>;
@@ -511,13 +512,13 @@ export class ConversationMessageStatsService {
   async recompute(prisma: PrismaClient, conversationId: string): Promise<Record<string, unknown>> {
     const messages = await withOrphanedSenderRepair({ prisma, conversationIds: [conversationId] }, () => prisma.message.findMany({
       where: { conversationId, deletedAt: null },
-      select: FOLDABLE_MESSAGE_SELECT,
+      select: { ...FOLDABLE_MESSAGE_SELECT, ...BORN_MASKED_SELECT },
     }));
 
     // Le PLI est partagé avec la fenêtre planchéisée (#17076) : c'est lui qui
     // définit ce que chaque compteur veut dire, et la fenêtre de 90 jours de
     // `dailyActivity` en fait partie. Ce chemin-ci est le seul qui ÉCRIT.
-    const folded = foldMessageStats(messages as unknown as readonly FoldableMessage[]);
+    const folded = foldMessageStats(messages.filter((line) => !isBornMasked(line)) as unknown as readonly FoldableMessage[]);
 
     const columns = {
       totalMessages: folded.totalMessages,

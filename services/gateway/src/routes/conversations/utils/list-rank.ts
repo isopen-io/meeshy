@@ -1,5 +1,6 @@
 import type { Prisma } from '@meeshy/shared/prisma/client';
 import { listRankFromColumns } from '@meeshy/shared/utils/conversation-list-rank';
+import { NO_OWN_CLOCKS, byUpdate, readPageWithOwnClocks, withOwnClock, type OwnClocks } from '../../../services/conversations/ownClock';
 import { outranks, rankStreamByActivity, rankStreamByMessage, type RankedConversationRow } from '../../../services/conversations/highestRanked';
 import type { CurseurDeListe } from '../list-cursor';
 
@@ -124,6 +125,8 @@ export interface RankedPageRequest<Row extends ListRankRow> {
   readonly deltaOrder: boolean;
   readonly limit: number;
   readonly offset: number;
+  /** #26042 — ce que les lignes masquées de ce lecteur avancent chez lui seul (`ownClock.ts`). */
+  readonly ownClocks?: OwnClocks;
 }
 
 /** La ligne de bord : son rang, et son identité quand il y en a une à départager. */
@@ -214,6 +217,12 @@ function boundOf(curseur: RankedPageRequest<ListRankRow>['curseur']): Borne | nu
   return null;
 }
 
+/** `rankBound`, jugée sur une ligne en mémoire. */
+function isUnder(row: ListRankRow, { rang, id }: Borne): boolean {
+  const rank = listRankFromColumns(row)?.getTime() ?? Number.NEGATIVE_INFINITY;
+  return rank < rang.getTime() || (id !== null && rank === rang.getTime() && row.id < id);
+}
+
 function isLifted(row: ListRankRow): boolean {
   const rank = listRankFromColumns(row);
   if (rank === null) return false;
@@ -266,11 +275,21 @@ export function mergeByRank(
 export async function loadRankedConversationPage<Row extends ListRankRow>(
   request: RankedPageRequest<Row>,
 ): Promise<Row[]> {
-  const { prisma, readRows, where, curseur, limit, offset } = request;
+  const { prisma, readRows, curseur, limit, offset, ownClocks = NO_OWN_CLOCKS } = request;
 
   if (request.deltaOrder && curseur.genre === 'absent') {
-    return readRows({ where, orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }], skip: offset, take: limit });
+    return readPageWithOwnClocks({
+      clocks: ownClocks,
+      where: request.where,
+      read: (where, { skip = 0, take }) => readRows({ where, orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }], skip, take }),
+      compare: (a, b) => byUpdate(a as Row & { updatedAt: Date }, b as Row & { updatedAt: Date }),
+      skip: offset,
+      take: limit,
+    });
   }
+
+  const ownIds = [...ownClocks.keys()];
+  const where: Prisma.ConversationWhereInput = ownIds.length ? { AND: [request.where, { id: { notIn: ownIds } }] } : request.where;
 
   const [parMessage, parActivite] = [rankStreamByMessage(), rankStreamByActivity()];
   const bound = boundOf(curseur);
@@ -298,7 +317,11 @@ export async function loadRankedConversationPage<Row extends ListRankRow>(
     }),
   ]);
 
-  const lifted = withActivity.filter(isLifted);
+  const ownKeys = ownIds.length
+    ? await prisma.conversation.findMany({ where: { AND: [request.where, { id: { in: ownIds } }] }, orderBy: byMessageOrder, take: ownIds.length, select: LIST_RANK_SELECT })
+    : [];
+  const own = ownKeys.map((row) => withOwnClock(row, ownClocks.get(row.id))).filter((row) => bound === null || isUnder(row, bound));
+  const lifted = [...withActivity.filter(isLifted), ...own];
   if (lifted.length === 0) return firstRows;
 
   const byMessageKeys = await prisma.conversation.findMany({
@@ -312,12 +335,12 @@ export async function loadRankedConversationPage<Row extends ListRankRow>(
   const loaded = new Map(firstRows.map((row) => [row.id, row] as const));
   const missing = pageIds.filter((id) => !loaded.has(id));
   const extraRows = missing.length
-    ? await readRows({ where: { AND: [where, { id: { in: missing } }] }, orderBy: byMessageOrder, skip: 0, take: missing.length })
+    ? await readRows({ where: { AND: [request.where, { id: { in: missing } }] }, orderBy: byMessageOrder, skip: 0, take: missing.length })
     : [];
   for (const row of extraRows) loaded.set(row.id, row);
 
   return pageIds.flatMap((id) => {
     const row = loaded.get(id);
-    return row ? [row] : [];
+    return row ? [withOwnClock(row, ownClocks.get(id))] : [];
   });
 }
