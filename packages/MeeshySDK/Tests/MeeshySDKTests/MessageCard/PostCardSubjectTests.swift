@@ -92,7 +92,7 @@ final class PostCardSubjectTests: XCTestCase {
         XCTAssertEqual(subject.reply.text, "notre page")
     }
 
-    func test_ofPost_renderedScene_leadsTheCardAsItsHero() throws {
+    func test_ofPost_renderedScene_leadsTheCardAsAnOrdinaryMedia() throws {
         let scene = MessageCardSubjectMedia(
             media: MessageCardMedia(id: "scene:post", kind: .video, aspect: 9.0 / 16.0),
             fileURL: "file:///tmp/scene.mp4")
@@ -102,7 +102,25 @@ final class PostCardSubjectTests: XCTestCase {
 
         XCTAssertEqual(subject.media.map(\.media.id), ["scene:post", "p1"])
         XCTAssertEqual(subject.media.first?.author?.name, "Awa")
-        XCTAssertEqual(subject.heroID, "scene:post")
+        XCTAssertNil(subject.heroID, "le héros reste réservé au support d'un commentaire")
+    }
+
+    func test_ofPost_composedReel_offersItsPlaceAndItsClip_andFillsTheCard() throws {
+        let scene = MessageCardSubjectMedia(
+            media: MessageCardMedia(id: "scene:post", kind: .video, aspect: 9.0 / 16.0, duration: 24),
+            fileURL: "file:///tmp/scene.mp4")
+        let subject = try XCTUnwrap(MessageCardSubject.of(post: Self.makePost(type: "REEL", media: []), viewer: Self.viewer,
+                                                          preferredLanguages: ["fr"], leadMedia: [scene]))
+        var format = MessageCardFormat.initial
+        format.disposition.mediaLayout = .backdrop
+        let card = ImagerCard(subject, choices: .untouched, disposition: format.disposition, linkImage: false, backdrop: false)
+        let facts = card.facts(format: format, hasTitle: false, composes: false, languages: 1, moving: true, scrolls: false)
+
+        XCTAssertTrue(ImagerFacet.mediaPlace.isOffered(for: facts))
+        XCTAssertTrue(ImagerFacet.clip.isOffered(for: facts))
+        XCTAssertEqual(card.backgroundVisual(format.disposition), "scene:post", "la vidéo couvre la carte")
+        XCTAssertEqual(subject.media.first?.media.aspectKnown, true)
+        XCTAssertEqual(MessageCardOutput.offered(for: subject.media.map(\.media.kind)), [.image, .gif, .video])
     }
 
     func test_ofPost_storyWithItsRenderedScene_paintsTheSceneAlone() throws {

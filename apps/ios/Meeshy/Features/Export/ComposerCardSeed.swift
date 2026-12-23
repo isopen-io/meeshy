@@ -40,6 +40,7 @@ struct ComposerCardSeed {
             anonymousLabel: MessageCardExportText.text("export.card.anonymous", "Anonyme"),
             formatDate: { MessageCardExportSheet.dateFormatter.string(from: $0) },
             formatTime: { MessageCardExportSheet.timeFormatter.string(from: $0) },
+            kindLabel: { ImagerWords.kind($0) },
             media: media
         )
     }

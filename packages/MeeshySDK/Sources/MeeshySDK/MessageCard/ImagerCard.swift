@@ -55,9 +55,10 @@ public struct ImagerCard: Equatable, Sendable {
 
     /// - Parameters:
     ///   - linkImage: les pixels de l'aperçu du lien sont là.
+    ///   - linkContent: le lien désigne un contenu Meeshy public, déjà lu.
     ///   - backdrop: un fond choisi dans la photothèque couvre la carte.
     public init(_ whole: MessageCardSubject, choices: ImagerChoices, disposition: MessageCardDisposition,
-                linkImage: Bool, backdrop: Bool) {
+                linkImage: Bool, linkContent: Bool = false, backdrop: Bool) {
         let written = ImagerLink(in: whole.reply.voice)
         let present = Self.parts(of: whole, link: written)
         let visible = ImagerPart.visible(present, hidden: choices.hidden)
@@ -76,9 +77,9 @@ public struct ImagerCard: Equatable, Sendable {
         let image = linkImage && visible.contains(.link)
         let link = written.flatMap { found -> ImagerCardLink? in
             guard visible.contains(.link) else { return nil }
-            let taken = backdrop || behind
-            return ImagerCardLink(link: found, form: disposition.linkForm.painted(image: linkImage, backdropTaken: taken),
-                                  forms: ImagerLinkForm.offered(image: linkImage, backdropTaken: taken))
+            let taken = backdrop || behind || painting.soundIsBehind(cards)
+            return ImagerCardLink(link: found, form: disposition.linkForm.painted(image: linkImage, backdropTaken: taken, content: linkContent),
+                                  forms: ImagerLinkForm.offered(image: linkImage, backdropTaken: taken, content: linkContent))
         }
         let form = link?.form ?? disposition.linkForm
 
@@ -91,12 +92,12 @@ public struct ImagerCard: Equatable, Sendable {
         self.framable = ((painting.heroVisual(of: cards).map { [$0] } ?? []) + (backdrop && behind ? [] : body))
             .filter { !$0.isSticker || behind }.map(\.id)
             + (backdrop ? [MessageCardBackdrop.mediaID] : [])
-            + (image && (form == .banner || form == .backdrop) ? [MessageCardWebLink.mediaID] : [])
+            + (image && (form == .content || form == .banner || form == .backdrop) ? [MessageCardWebLink.mediaID] : [])
         self.subject = MessageCardSubject(
             quoted: visible.contains(.quote) ? whole.quoted : nil,
             reply: whole.reply.painted(form: form, textHidden: present.contains(.text) && !visible.contains(.text), linkHidden: link == nil),
             sentAt: whole.sentAt, quotedAt: visible.contains(.quote) ? whole.quotedAt : nil,
-            media: media, heroID: shown ? whole.heroID : nil
+            media: media, heroID: shown ? whole.heroID : nil, kind: whole.kind
         )
     }
 
@@ -114,8 +115,13 @@ public struct ImagerCard: Equatable, Sendable {
     }
 
     /// Le bloc du lien, prêt à peindre — `nil` : aucun, ou laissé dans le texte.
-    public func webLink(preview: ImagerLinkPreview?, place: ImagerLinkPlace, image: MessageCardMedia?) -> MessageCardWebLink? {
-        link.flatMap { MessageCardWebLink($0.link, preview: preview, form: $0.form, place: place, image: image) }
+    /// - Parameter withheld: les noms que la carte tait (`maskedNames`) — ni l'aperçu ni le contenu lié ne les rend.
+    public func webLink(preview: ImagerLinkPreview?, place: ImagerLinkPlace, image: MessageCardMedia?, content: ImagerContentFace? = nil,
+                        hasAvatar: Bool = false, withheld: Set<String> = []) -> MessageCardWebLink? {
+        link.flatMap {
+            MessageCardWebLink($0.link, preview: ImagerWithheld.preview(preview, names: withheld), form: $0.form, place: place, image: image,
+                               content: content?.withholding(withheld), hasAvatar: hasAvatar)
+        }
     }
 
     /// Le visuel qui occupe le FOND — le fond choisi, le média « en fond », ou l'image du lien.
@@ -129,9 +135,10 @@ public struct ImagerCard: Equatable, Sendable {
                       moving: Bool, scrolls: Bool) -> ImagerFacts {
         ImagerFacts(
             composes: composes,
-            quote: subject.quoted != nil,
+            publication: subject.kind != nil,
+            quote: subject.namesAnother,
             header: (format.showConversationTitle && hasTitle) || format.showDate,
-            names: format.showAuthors || format.showTimes,
+            names: format.replyIdentity != .hidden || (subject.namesAnother && format.quotedIdentity != .hidden) || format.showTimes,
             visuals: visuals.filter(\.kept).count,
             withdrawn: visuals.filter { !$0.kept }.count,
             framable: framable.count,
@@ -148,15 +155,21 @@ public struct ImagerCard: Equatable, Sendable {
 }
 
 extension MessageCardPart {
-    /// Là où le lien se lit : la ligne visée d'un fil de commentaires — la dernière —, sinon le texte.
-    var voice: String { thread.last?.words ?? text }
+    /// La ligne où le lien se lit : la première, parmi celles visées, qui en porte un — sinon la dernière.
+    private var voiceIndex: Int? {
+        thread.firstIndex { $0.isReply && ImagerLink(in: $0.words) != nil } ?? thread.indices.last
+    }
+
+    /// Là où le lien se lit : la ligne visée d'un fil, sinon le texte.
+    var voice: String { voiceIndex.map { thread[$0].words } ?? text }
 
     func painted(form: ImagerLinkForm, textHidden: Bool, linkHidden: Bool) -> MessageCardPart {
         let words = ImagerLink.paintedText(voice, form: form, textHidden: textHidden, linkHidden: linkHidden) ?? ""
         guard words != voice || textHidden else { return self }
-        guard let last = thread.last, !textHidden else { return MessageCardPart(author: author, text: words, handle: handle) }
-        let lines = thread.dropLast() + [last.saying(words)]
-        return MessageCardPart(author: author, text: lines.map(\.text).joined(separator: "\n"), handle: handle, thread: Array(lines))
+        guard let index = voiceIndex, !textHidden else { return MessageCardPart(author: author, text: words, handle: handle, heading: heading) }
+        var lines = thread
+        lines[index] = lines[index].saying(words)
+        return MessageCardPart(author: author, text: lines.map(\.text).joined(separator: "\n"), handle: handle, thread: lines, heading: heading)
     }
 }
 
@@ -171,6 +184,9 @@ public extension ImagerTouch {
         case .media: self = .media
         case .transcript: self = .transcript
         case .webLink: self = .link
+        case .kind: self = .kind
+        case .author: self = .author
+        case .quotedAuthor: self = .quotedAuthor
         case .background: self = .background
         }
     }

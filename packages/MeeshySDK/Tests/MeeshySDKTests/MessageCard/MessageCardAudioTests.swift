@@ -277,30 +277,35 @@ struct MessageCardAudioTests {
     // MARK: - Durée et extrait
 
     @Test func clipLength_offersOnlyTheLengthsThatChangeTheVideo() {
-        #expect(MessageCardClipLength.offered(forSoundDuration: 90) == [.fifteenSeconds, .thirtySeconds, .oneMinute])
-        #expect(MessageCardClipLength.offered(forSoundDuration: 45) == [.fifteenSeconds, .thirtySeconds, .oneMinute])
-        #expect(MessageCardClipLength.offered(forSoundDuration: 20) == [.fifteenSeconds, .thirtySeconds])
-        #expect(MessageCardClipLength.offered(forSoundDuration: 10).isEmpty, "un son de 10 s part en entier")
-        #expect(MessageCardClipLength.offered(forSoundDuration: nil) == MessageCardClipLength.allCases)
-        let offered = MessageCardClipLength.offered(forSoundDuration: 20)
-        #expect(MessageCardClipLength.oneMinute.selected(among: offered, soundDuration: 20) == .thirtySeconds)
-        #expect(MessageCardClipLength.fifteenSeconds.selected(among: offered, soundDuration: 20) == .fifteenSeconds)
-        #expect(MessageCardClipLength.oneMinute.bounded(by: 20) == 20)
+        let offered = { (seconds: Double?) in ImagerClipLaw(isGIF: false, total: seconds).lengths }
+        #expect(offered(90) == [.s5, .s15, .s30, .s60, .q1, .q2, .q3, .all])
+        #expect(offered(45) == [.s5, .s15, .s30, .all])
+        #expect(offered(20) == [.s5, .s15, .all])
+        #expect(offered(4) == [.all], "un son de 4 s part en entier")
+        #expect(offered(nil).isEmpty)
+        #expect(ImagerClipLaw(isGIF: false, total: 20).window(length: .s60, start: 0).duration == 20)
     }
 
     @Test func motion_aSoundLeavesOnTheChosenLength_fromTheChosenPoint_keptInsideTheSound() throws {
         let long = Self.voice(duration: 90, transcript: nil)
-        let half = try #require(MessageCardMotionPlan.of(.video, media: [long], length: .thirtySeconds, start: 20))
+        let half = try #require(MessageCardMotionPlan.of(.video, media: [long], length: .s30, start: 20))
         #expect(half.duration == 30 && half.start == 20)
-        let late = try #require(MessageCardMotionPlan.of(.video, media: [long], length: .thirtySeconds, start: 75))
+        let late = try #require(MessageCardMotionPlan.of(.video, media: [long], length: .s30, start: 75))
         #expect(late.start == 60, "l'extrait glisse pour tenir dans le son")
-        let early = try #require(MessageCardMotionPlan.of(.video, media: [long], length: .fifteenSeconds, start: -4))
+        let early = try #require(MessageCardMotionPlan.of(.video, media: [long], length: .s15, start: -4))
         #expect(early.start == 0 && early.duration == 15)
-        let short = try #require(MessageCardMotionPlan.of(.video, media: [Self.voice(duration: 20)], length: .oneMinute, start: 5))
+        let short = try #require(MessageCardMotionPlan.of(.video, media: [Self.voice(duration: 20)], length: .s60, start: 5))
         #expect(short.duration == 20 && short.start == 0)
         let clip = MessageCardMedia(id: "v", kind: .video, duration: 40)
         let gif = try #require(MessageCardMotionPlan.of(.gif, media: [clip], start: 38))
         #expect(gif.duration == 6 && gif.start == 34)
+        let whole = try #require(MessageCardMotionPlan.of(.video, media: [long]))
+        #expect(whole.start == 0 && whole.duration == 90, "tout le média par défaut")
+        let passage = ImagerClipWindow(start: 12, duration: 20)
+        let pulled = try #require(MessageCardMotionPlan.of(.video, media: [clip], length: .s5, passage: passage))
+        #expect(pulled.start == 12 && pulled.duration == 20, "les poignées l'emportent sur la durée")
+        let looped = try #require(MessageCardMotionPlan.of(.gif, media: [clip], passage: passage))
+        #expect(looped.start == 12 && looped.duration == 6, "le passage se resserre quand la sortie devient un GIF")
     }
 
     @Test func excerpt_theBarsAreThoseOfTheExcerpt() throws {
@@ -363,7 +368,7 @@ struct MessageCardAudioTests {
         format.disposition.showsTranscript = false
         format.disposition.showsTimer = false
         format.disposition.transcriptTypeface = .machine
-        format.disposition.clipLength = .fifteenSeconds
+        format.disposition.clip = .s15
         format.disposition.scales[.reply] = 1.5
         format.disposition.scales[.media] = 0.6
         #expect(MessageCardFormat.parse(format.serialized) == format)
@@ -371,14 +376,14 @@ struct MessageCardAudioTests {
         let older = #"{"template":"neige.systeme.bulles","showConversationTitle":false,"showAuthors":true,"showDate":false,"anonymizeQuoted":false,"anonymizeReply":true,"audioStyle":"spectrum"}"#
         let read = try #require(MessageCardFormat.parse(older)?.disposition)
         #expect(read.showsTranscript && read.showsTimer)
-        #expect(read.transcriptTypeface == nil && read.clipLength == .oneMinute && read.scales == .identity)
+        #expect(read.transcriptTypeface == nil && read.clip == .all && read.scales == .identity)
         #expect(read.audioStyle == .spectrum)
 
         let damaged = #"{"template":"neige.systeme.bulles","showConversationTitle":false,"showAuthors":true,"showDate":false,"anonymizeQuoted":false,"anonymizeReply":true,"scales":{"pied":3,"reply":9},"clipLength":42,"transcriptTypeface":"disparue"}"#
         let repaired = try #require(MessageCardFormat.parse(damaged)?.disposition)
         #expect(repaired.scales[.reply] == 2)
         #expect(repaired.scales == MessageCardScales([.reply: 2]))
-        #expect(repaired.clipLength == .oneMinute && repaired.transcriptTypeface == nil)
+        #expect(repaired.clip == .all && repaired.transcriptTypeface == nil)
     }
 
     // MARK: - Échelles

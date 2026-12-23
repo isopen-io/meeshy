@@ -75,7 +75,7 @@ extension ConversationView {
             viewer: MessageCardSubject.Viewer(id: user?.id ?? "", displayName: user?.displayName, username: user?.username),
             handle: user?.username,
             conversationTitle: conversation?.title,
-            accentColor: accentColor
+            accentColor: accentColor, isEndToEndEncrypted: MessageCardExportMenu.isEndToEndEncrypted(viewModel)
         ) else {
             FeedbackToastManager.shared.showError(
                 String(localized: "export.announce.failed", defaultValue: "Impossible de créer l’image", bundle: .main)

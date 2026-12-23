@@ -62,14 +62,17 @@ final class ImagineWorkshopTests: XCTestCase {
 
     func test_frame_theNamesPlacementExistsOnlyWithANameLine() {
         var bare = MessageCardFormat.initial
-        bare.showAuthors = false
+        bare.replyIdentity = .hidden
+        XCTAssertFalse(MessageCardTrayOffer.placements(bare).isEmpty, "le nom de la citation reste")
+        bare.quotedIdentity = .hidden
         XCTAssertTrue(MessageCardTrayOffer.placements(bare).isEmpty)
         bare.showTimes = true
         XCTAssertEqual(MessageCardTrayOffer.placements(bare), [.above, .after])
     }
 
     func test_media_layoutsFollowThePictures_stylesFollowTheSound() {
-        XCTAssertTrue(MessageCardTrayOffer.mediaLayouts([.audio]).isEmpty)
+        XCTAssertTrue(MessageCardTrayOffer.mediaLayouts([]).isEmpty)
+        XCTAssertEqual(MessageCardTrayOffer.mediaLayouts([.audio]), [.above, .below, .backdrop], "un lecteur n'a pas de côté")
         XCTAssertEqual(MessageCardTrayOffer.mediaLayouts([.image]), [.above, .below, .left, .right, .backdrop])
         XCTAssertEqual(MessageCardTrayOffer.audioStyles([.audio]), MessageCardAudioStyle.allCases)
         XCTAssertTrue(MessageCardTrayOffer.audioStyles([.image]).isEmpty)
@@ -146,72 +149,105 @@ final class ImagineWorkshopTests: XCTestCase {
         XCTAssertFalse(MessageCardTrayOffer.offersTimer([MessageCardMedia(id: "p", kind: .image)]))
     }
 
-    func test_media_theVideoLengthIsOfferedOnlyForAVideoDrawnFromALongSound() {
-        XCTAssertTrue(MessageCardTrayOffer.clipLengths(output: .image, media: [Self.voice(55)]).isEmpty, "une image n'a pas de durée")
-        XCTAssertEqual(MessageCardTrayOffer.clipLengths(output: .video, media: [Self.voice(55)]), [.fifteenSeconds, .thirtySeconds, .oneMinute])
-        XCTAssertEqual(MessageCardTrayOffer.clipLengths(output: .video, media: [Self.voice(20)]), [.fifteenSeconds, .thirtySeconds])
-        XCTAssertTrue(MessageCardTrayOffer.clipLengths(output: .video, media: [Self.voice(9)]).isEmpty, "un son court part en entier")
-        let clip = MessageCardMedia(id: "v", kind: .video, duration: 40)
-        XCTAssertTrue(MessageCardTrayOffer.clipLengths(output: .video, media: [clip, Self.voice(90)]).isEmpty, "une vidéo jointe fixe sa durée")
+    // MARK: - L'extrait (#26087)
+
+    private static func offer(_ output: MessageCardOutput, _ media: [MessageCardMedia], length: ImagerClipLength = .default,
+                              choice: ImagerClipChoice = ImagerClipChoice()) -> ImagerClipOffer {
+        .of(output: output, media: media, length: length, choice: choice)
     }
 
-    /// Au-delà d'une minute, « Imager » un message ou un commentaire coupe son
-    /// son ou sa vidéo en QUARTS depuis le début, comme la vue Imager d'une
-    /// œuvre (#14332, #13871) : 1/4 · 2/4 · 3/4 · 4/4, durée de chacun. Les
-    /// quarts REMPLACENT l'extrait 15 / 30 / 60 s ; sous la minute, il reste.
-    func test_media_aSoundOrAVideoOverAMinute_offersTheQuarters_inPlaceOfTheExcerpt() {
-        let long = [Self.voice(240)]
-        let quarters = MessageCardTrayOffer.clipQuarters(output: .video, media: long)
-        XCTAssertEqual(quarters.map(\.quarter), ImagerQuarter.allCases)
-        XCTAssertEqual(quarters.map(\.duration), [60, 120, 180, 240])
-        XCTAssertTrue(MessageCardTrayOffer.clipLengths(output: .video, media: long).isEmpty, "les quarts remplacent 15 / 30 / 60 s")
-
-        let film = [MessageCardMedia(id: "v", kind: .video, duration: 90)]
-        XCTAssertEqual(MessageCardTrayOffer.clipQuarters(output: .video, media: film).map(\.duration), [22.5, 45, 67.5, 90])
-        XCTAssertTrue(MessageCardTrayOffer.clipQuarters(output: .gif, media: film).isEmpty, "un GIF reste une boucle courte")
-        XCTAssertTrue(MessageCardTrayOffer.clipQuarters(output: .image, media: long).isEmpty, "une image n'a pas de durée")
-
-        let minute = [Self.voice(60)]
-        XCTAssertTrue(MessageCardTrayOffer.clipQuarters(output: .video, media: minute).isEmpty, "sous la minute, le réglage actuel reste")
-        XCTAssertEqual(MessageCardTrayOffer.clipLengths(output: .video, media: minute), [.fifteenSeconds, .thirtySeconds, .oneMinute])
+    func test_clip_everythingByDefault_andAllComesFirst() {
+        let sound = Self.offer(.video, [Self.voice(240)])
+        XCTAssertEqual(sound.window, ImagerClipWindow(start: 0, duration: 240), "aucun plafond : le son part en entier")
+        XCTAssertEqual(sound.length, .all)
+        XCTAssertEqual(sound.lengths, [.all, .s5, .s15, .s30, .s60, .q1, .q2, .q3])
+        let film = Self.offer(.video, [MessageCardMedia(id: "v", kind: .video, duration: 40)])
+        XCTAssertEqual(film.window, ImagerClipWindow(start: 0, duration: 40))
+        XCTAssertEqual(film.lengths, [.all, .s5, .s15, .s30])
+        XCTAssertTrue(Self.offer(.image, [Self.voice(55)]).isEmpty, "une image n'a pas de durée")
     }
 
-    func test_motionPlan_fourMinutesInTwoQuarters_rendersTwoMinutesFromTheStart() throws {
-        let long = [Self.voice(240)]
-        let half = try XCTUnwrap(MessageCardMotionPlan.of(.video, media: long, length: .fifteenSeconds, quarter: .two, start: 50))
-        XCTAssertEqual(half.duration, 120)
-        XCTAssertEqual(half.start, 0, "un quart se compte depuis le début")
-        XCTAssertNil(MessageCardTrayOffer.excerpt(plan: half, media: long), "aucun passage à glisser : la part part du début")
-
-        let whole = try XCTUnwrap(MessageCardMotionPlan.of(.video, media: long, quarter: .four))
-        XCTAssertEqual(whole.duration, 240)
-
-        let film = [MessageCardMedia(id: "v", kind: .video, duration: 240)]
-        let quarter = try XCTUnwrap(MessageCardMotionPlan.of(.video, media: film, quarter: .one, start: 30))
-        XCTAssertEqual(quarter.duration, 60)
-        XCTAssertEqual(quarter.start, 0)
-        XCTAssertEqual(quarter.fps, 15, "une vidéo garde sa cadence")
-
-        let short = try XCTUnwrap(MessageCardMotionPlan.of(.video, media: [Self.voice(45)], length: .thirtySeconds, quarter: .two))
-        XCTAssertEqual(short.duration, 30, "sous la minute, le quart ne change rien")
+    func test_clip_aGIFStaysASixSecondLoop() {
+        let long = Self.offer(.gif, [MessageCardMedia(id: "v", kind: .video, duration: 40)])
+        XCTAssertEqual(long.window, ImagerClipWindow(start: 0, duration: 6))
+        XCTAssertEqual(long.lengths, [.s3, .s6])
+        XCTAssertEqual(long.length, .s6, "« Tout », enregistré d'une vidéo, se lit 6 s sur un GIF")
     }
 
-    func test_media_thePassageIsChosenOnlyWhenTheMediaOutlastsTheExcerpt() throws {
-        let long = [Self.voice(55)]
-        let plan = MessageCardMotionPlan.of(.video, media: long, length: .thirtySeconds, start: 40)
-        let excerpt = try XCTUnwrap(MessageCardTrayOffer.excerpt(plan: plan, media: long))
-        XCTAssertEqual(excerpt.total, 55)
-        XCTAssertEqual(excerpt.window, MessageCardClip(start: 25, duration: 30))
-        XCTAssertEqual(excerpt.levels(12).count, 12)
+    func test_clip_aLongMediaSaysWhatEachPartLasts() {
+        let long = Self.offer(.video, [Self.voice(240)])
+        XCTAssertEqual(long.label(.q2), ImagerLengthLabel.label(for: ImagerLengthChoice(quarter: .two, duration: 120)))
+        XCTAssertEqual(long.label(.all), MessageCardExportText.clipLabel(.all))
+    }
 
-        let short = [Self.voice(20)]
-        XCTAssertNil(MessageCardTrayOffer.excerpt(plan: MessageCardMotionPlan.of(.video, media: short), media: short), "un son plus court que la vidéo part en entier")
-        XCTAssertNil(MessageCardTrayOffer.excerpt(plan: nil, media: long), "une image fixe n'a pas de passage")
+    func test_clip_theStripShowsTheWaveOfASound_andARulerForAVideo() {
+        XCTAssertEqual(Self.offer(.video, [Self.voice(55)]).levels(12).count, 12)
+        let film = Self.offer(.video, [MessageCardMedia(id: "v", kind: .video, duration: 40)])
+        XCTAssertEqual(Set(film.levels(8)).count, 1, "une vidéo montre une règle, pas une onde inventée")
+    }
 
-        let clip = [MessageCardMedia(id: "v", kind: .video, duration: 40)]
-        let gif = try XCTUnwrap(MessageCardTrayOffer.excerpt(plan: MessageCardMotionPlan.of(.gif, media: clip, start: 10), media: clip))
-        XCTAssertEqual(gif.window, MessageCardClip(start: 10, duration: 6))
-        XCTAssertEqual(Set(gif.levels(8)).count, 1, "une vidéo montre une règle, pas une onde inventée")
+    func test_clip_aSoundLeadsOverAChosenVideoBackdrop() {
+        let behind = MessageCardMedia(id: MessageCardBackdrop.mediaID, kind: .video, duration: 8)
+        let offer = Self.offer(.video, [behind, Self.voice(90)])
+        XCTAssertEqual(offer.total, 90, "le fond boucle, le son donne la durée")
+        XCTAssertEqual(offer.sound?.id, "a1")
+    }
+
+    func test_clipChoice_slidingKeepsTheLitLength_pullingAnEdgePutsItOut() {
+        var choice = ImagerClipChoice()
+        choice.slide(to: ImagerClipWindow(start: 12, duration: 15))
+        XCTAssertEqual(choice.start, 12)
+        XCTAssertNil(choice.passage)
+        XCTAssertEqual(Self.offer(.video, [Self.voice(55)], length: .s15, choice: choice).length, .s15)
+
+        choice.trim(to: ImagerClipWindow(start: 12, duration: 9))
+        let pulled = Self.offer(.video, [Self.voice(55)], length: .s15, choice: choice)
+        XCTAssertNil(pulled.length)
+        XCTAssertEqual(pulled.window, ImagerClipWindow(start: 12, duration: 9))
+
+        choice.pickLength(from: pulled.window)
+        XCTAssertEqual(Self.offer(.video, [Self.voice(55)], length: .s30, choice: choice).window, ImagerClipWindow(start: 12, duration: 30))
+    }
+
+    func test_clipGrip_theFingerTakesTheNearestEdge_elseTheWindow() {
+        let window = ImagerClipWindow(start: 10, duration: 20)
+        XCTAssertEqual(ImagerClipGrip.held(at: 48, width: 300, window: window, total: 60), .handle(.start))
+        XCTAssertEqual(ImagerClipGrip.held(at: 155, width: 300, window: window, total: 60), .handle(.end))
+        XCTAssertEqual(ImagerClipGrip.held(at: 100, width: 300, window: window, total: 60), .window)
+    }
+
+    func test_clipGrip_edgesAndWindowStayInsideTheMedia_andKeepOneSecond() {
+        let law = ImagerClipLaw(isGIF: false, total: 60)
+        let window = ImagerClipWindow(start: 10, duration: 20)
+        XCTAssertEqual(ImagerClipGrip.handle(.start).moved(window, by: 40, law: law), ImagerClipWindow(start: 29, duration: 1))
+        XCTAssertEqual(ImagerClipGrip.handle(.end).moved(window, by: 90, law: law), ImagerClipWindow(start: 10, duration: 50))
+        XCTAssertEqual(ImagerClipGrip.window.moved(window, by: 90, law: law), ImagerClipWindow(start: 40, duration: 20))
+        XCTAssertEqual(ImagerClipGrip.window.moved(window, by: -90, law: law), ImagerClipWindow(start: 0, duration: 20))
+    }
+
+    // MARK: - L'export annulé se tait (#26087)
+
+    func test_motion_theOtherButtonCancels_whileAnExportRuns() {
+        XCTAssertTrue(MessageCardExportSheet.cancels(.share, running: 0.2, launchedTo: .gallery))
+        XCTAssertFalse(MessageCardExportSheet.cancels(.gallery, running: 0.2, launchedTo: .gallery))
+        XCTAssertFalse(MessageCardExportSheet.cancels(.share, running: nil, launchedTo: .gallery))
+    }
+
+    func test_motion_aCancelledRunNeverMovesTheNextOne() {
+        let motion = MessageCardMotionProgress()
+        _ = motion.begin(for: .gallery)
+        let cancelled = motion.run
+        motion.advance(to: 0.4, run: cancelled)
+        XCTAssertEqual(motion.value, 0.4)
+
+        motion.end()
+        motion.advance(to: 0.5, run: cancelled)
+        XCTAssertNil(motion.value, "un avancement en retard ne ressuscite rien")
+
+        _ = motion.begin(for: .share)
+        motion.advance(to: 0.9, run: cancelled)
+        XCTAssertEqual(motion.value, 0)
+        XCTAssertFalse(motion.isRunning(cancelled))
     }
 
     // MARK: - Chaque piste garde son onde (#8979)
@@ -363,7 +399,7 @@ final class ImagineWorkshopTests: XCTestCase {
                     // #11783 — le média de tête choisi, l'audience qui retient le support.
                     "export.compose.withheld", "export.compose.head", "export.compose.head.image",
                     "export.compose.head.video", "export.compose.head.audio"]
-        keys += MessageCardClipLength.allCases.map { "export.card.clip.\($0.rawValue)" }
+        keys += ["3", "5", "6", "15", "30", "60", "all", "start", "end", "listen", "pause"].map { "export.card.clip.\($0)" }
         keys += MessageCardAspect.allCases.map { "export.card.aspect.\($0.rawValue)" }
         keys += MessageCardHeaderOrientation.allCases.map { "export.card.header.\($0.rawValue)" }
         keys += MessageCardTilt.allCases.map { "export.card.tilt.\($0.rawValue)" }
@@ -371,6 +407,9 @@ final class ImagineWorkshopTests: XCTestCase {
         keys += ["export.card.media.mosaic", "export.card.media.single", "export.card.media.featured", "export.card.media.author"]
         keys += ["composer.mosaic.wave", "composer.mosaic.hero", "composer.mosaic.sine"]
         keys += MessageCardAudioStyle.allCases.map { "export.card.audio.\($0.rawValue)" }
+        keys += ImagerIdentity.allCases.filter { $0 != .anonymous }.map { "export.card.identity.\($0.rawValue)" } + ["export.card.anonymous"]
+        keys += ImagerKindBadge.allCases.map { "export.card.badge.\($0.rawValue)" }
+        keys += ["export.card.kind.comment", "export.card.motion.cancel"]
         keys += MessageCardOutput.allCases.map { "export.card.output.\($0.rawValue)" }
         for key in keys {
             for language in Self.languages {
