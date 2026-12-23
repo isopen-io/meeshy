@@ -1,7 +1,6 @@
 import * as authEndpoints from '@meeshy/shared/api/endpoints/auth';
 import * as meEndpoints from '@meeshy/shared/api/endpoints/me';
 
-import { loadMyActivation } from './activation';
 import type { DataSource } from './config';
 import type { ApiFailure, ApiResult, HttpTransport } from './http';
 import { reachFailureOf, type ReachFailure } from './link-failure';
@@ -28,6 +27,15 @@ export async function confirmKernelDestroy(deps: KernelDestroyDeps, token: strin
   return result.ok ? { ok: true, data: null } : result;
 }
 
+/** Lue ici et non par `activation.ts` : l'importer en faisait un fichier à part, et une ligne de plus dans l'entrée. */
+function emailOf(me: unknown): string | null {
+  if (typeof me !== 'object' || me === null) return null;
+  const user: unknown = Reflect.get(me, 'user');
+  if (typeof user !== 'object' || user === null) return null;
+  const email: unknown = Reflect.get(user, 'email');
+  return typeof email === 'string' && email.trim() !== '' ? email : null;
+}
+
 /**
  * Un compte sans mot de passe en crée un par le lien du « mot de passe oublié »
  * (#6643), envoyé à l'adresse que la passerelle connaît : l'écran
@@ -35,10 +43,11 @@ export async function confirmKernelDestroy(deps: KernelDestroyDeps, token: strin
  */
 export async function sendKernelPasswordLink(deps: KernelDestroyDeps): Promise<ApiResult<null>> {
   if (__FIXTURES__ && deps.source === 'fixtures') return { ok: true, data: null };
-  const mine = await loadMyActivation(deps);
+  const mine = await deps.transport.request<unknown>({ method: 'GET', path: meEndpoints.root });
   if (!mine.ok) return mine;
-  if (mine.data.email === null) return { ok: false, status: 409, error: 'Compte sans adresse e-mail', code: 'NO_EMAIL' };
-  const sent = await deps.transport.request<unknown>({ method: 'POST', path: authEndpoints.forgotPassword, body: { email: mine.data.email } });
+  const email = emailOf(mine.data);
+  if (email === null) return { ok: false, status: 409, error: 'Compte sans adresse e-mail', code: 'NO_EMAIL' };
+  const sent = await deps.transport.request<unknown>({ method: 'POST', path: authEndpoints.forgotPassword, body: { email } });
   return sent.ok ? { ok: true, data: null } : sent;
 }
 

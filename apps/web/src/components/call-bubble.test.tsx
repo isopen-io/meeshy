@@ -123,12 +123,13 @@ describe('la bulle', () => {
 
   test('#24394 — une fin qui propose « Réessayer » ou « Laisser un message » reprend l’écran de fin : la vignette s’efface sans la taire', () => {
     const lost = call({ display: 'bubble', phase: { kind: 'ended', reason: 'connectionLost', detail: null } });
-    const unanswered = call({ display: 'bubble', connectedAt: null, phase: { kind: 'ended', reason: 'missed', detail: null } });
+    const unanswered = call({ display: 'bubble', connectedAt: null, phase: { kind: 'ended', reason: 'missed', detail: null }, voicemail: { callId: 'call-1', conversationId: 'c-1' } });
     for (const offered of [lost, unanswered]) {
       expect(overlay(offered)).toContain('data-call-screen="ended"');
       expect(bubbleShows(offered)).toBe(false);
     }
     expect(bubbleShows(call({ display: 'bubble', phase: { kind: 'ended', reason: 'remote', detail: null } }))).toBe(true);
+    expect(bubbleShows(call({ display: 'bubble', connectedAt: null, phase: { kind: 'ended', reason: 'missed', detail: null }, voicemail: null }))).toBe(true);
     expect(bubbleShows(call({ display: 'bubble' }))).toBe(true);
     expect(bubbleShows(call({ display: 'bubble', phase: { kind: 'incoming' }, direction: 'incoming' }))).toBe(false);
     expect(bubbleShows(call({ display: 'pill', phase: { kind: 'ended', reason: 'remote', detail: null } }))).toBe(false);

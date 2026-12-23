@@ -1,7 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { GLYPHS } from '@/components/glyphs';
-import { appQueryClient } from '@/lib/api/query-client';
 import type { ActiveCall, CallEndReason } from '@/lib/calls/call-store';
 import { voicemailIntentStore } from '@/lib/calls/voicemail-offer';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
@@ -41,7 +40,6 @@ const mounter = createActMounter();
 afterEach(() => {
   mounter.unmountAll();
   voicemailIntentStore.setState({ intent: null });
-  appQueryClient.removeQueries({ queryKey: ['conversations'] });
 });
 
 const CALL_ID = '65a0c0ffee0000000000abcd';
@@ -75,43 +73,42 @@ const ended = (reason: CallEndReason, overrides: Partial<ActiveCall> = {}): Acti
   initiatorId: null,
   invitedBy: null,
   quality: null,
+  voicemail: null,
   ...overrides,
 });
+
+const OFFER = { callId: CALL_ID, conversationId: 'c-vm' };
+
+const offered = (reason: CallEndReason): ActiveCall => ended(reason, { voicemail: OFFER });
 
 const voicemailButton = () => document.querySelector<HTMLButtonElement>('[data-call-voicemail]');
 
 describe('« Laisser un message » (#21180)', () => {
   test('un appel sans réponse l’offre, nommé dans chaque langue', async () => {
     for (const language of ['fr', 'en', 'es', 'pt', 'de', 'it', 'ar'] as const) {
-      await mounter.mount(<CallEndedControls call={ended('missed')} language={language} />);
+      await mounter.mount(<CallEndedControls call={offered('missed')} language={language} />);
       const label = voicemailButton()?.getAttribute('aria-label') ?? '';
       expect(label).not.toBe('');
       expect(label).not.toContain('call.');
       mounter.unmountAll();
     }
-    await mounter.mount(<CallEndedControls call={ended('rejected')} language="fr" />);
+    await mounter.mount(<CallEndedControls call={offered('rejected')} language="fr" />);
     expect(voicemailButton()?.getAttribute('aria-label')).toBe('Laisser un message');
   });
 
-  test('un appel raccroché, décroché, de groupe ou reçu ne l’offre pas', async () => {
-    for (const call of [ended('local'), ended('remote', { connectedAt: 1 }), ended('missed', { isGroup: true }), ended('missed', { direction: 'incoming' })]) {
+  test('l’écran ne montre que l’offre posée sur l’appel : sans elle (fin scellée comprise), rien (#26110)', async () => {
+    for (const call of [ended('local'), ended('missed'), ended('rejected'), ended('missed', { direction: 'incoming' })]) {
       await mounter.mount(<CallEndedControls call={call} language="fr" />);
       expect(voicemailButton()).toBeNull();
       mounter.unmountAll();
     }
   });
 
-  test('une conversation chiffrée de bout en bout ne l’offre pas : le web ne scelle pas', async () => {
-    appQueryClient.setQueryData(['conversations', 'c-vm'], { id: 'c-vm', encryptionMode: 'e2ee' });
-    await mounter.mount(<CallEndedControls call={ended('missed')} language="fr" />);
-    expect(voicemailButton()).toBeNull();
-  });
-
   test('le toucher demande la prise pour cet appel et ouvre le fil de la conversation', async () => {
     const before = window.location.href;
     browser().happyDOM?.setURL('http://localhost/');
     try {
-      await mounter.mount(<CallEndedControls call={ended('missed')} language="fr" />);
+      await mounter.mount(<CallEndedControls call={offered('missed')} language="fr" />);
       await mounter.click(voicemailButton());
       expect(voicemailIntentStore.getState().intent).toMatchObject({ callId: CALL_ID, conversationId: 'c-vm' });
       expect(`${window.location.pathname}${window.location.search}`).toBe(href('thread', { conversation: 'c-vm' }));
@@ -137,7 +134,7 @@ describe('une seule rangée, l’action à gauche et « Fermer » à droite (#24
   const row = () => Array.from(document.querySelectorAll<HTMLButtonElement>('[data-call-ended-controls] button')).map((button) => button.getAttribute('aria-label'));
 
   test('la messagerie offerte : « Laisser un message · Fermer », sans « Réessayer »', async () => {
-    await mounter.mount(<CallEndedControls call={ended('missed')} language="fr" />);
+    await mounter.mount(<CallEndedControls call={offered('missed')} language="fr" />);
     expect(row()).toEqual(['Laisser un message', 'Fermer']);
   });
 
@@ -152,7 +149,7 @@ describe('une seule rangée, l’action à gauche et « Fermer » à droite (#24
 
   test('jamais trois actions ensemble, quel que soit le motif', async () => {
     for (const reason of ['missed', 'rejected', 'failed', 'connectionLost', 'local', 'remote', 'busy'] as const) {
-      await mounter.mount(<CallEndedControls call={ended(reason)} language="fr" />);
+      await mounter.mount(<CallEndedControls call={offered(reason)} language="fr" />);
       expect(row().length).toBeLessThanOrEqual(2);
       expect(row().at(-1)).toBe('Fermer');
       mounter.unmountAll();
@@ -171,12 +168,11 @@ describe('les pilules de fin d’iOS, en disques du kit : même icône, même co
   });
 
   test('« Laisser un message » est vert comme « Réessayer » (`MeeshyColors.success`)', async () => {
-    await mounter.mount(<CallEndedControls call={ended('missed')} language="fr" />);
+    await mounter.mount(<CallEndedControls call={offered('missed')} language="fr" />);
     expect(callRoundTone(voicemailButton())).toBe('confirm');
   });
 
-  test('une conversation chiffrée retire la messagerie : l’échec passager retrouve « Réessayer · Fermer » (`unlessSealed`)', async () => {
-    appQueryClient.setQueryData(['conversations', 'c-vm'], { id: 'c-vm', encryptionMode: 'e2ee' });
+  test('sans offre, l’échec passager retrouve « Réessayer · Fermer » (`unlessSealed`)', async () => {
     await mounter.mount(<CallEndedControls call={ended('failed')} language="fr" />);
     expect(Array.from(document.querySelectorAll<HTMLButtonElement>('[data-call-ended-controls] button')).map((button) => button.getAttribute('aria-label'))).toEqual(['Réessayer', 'Fermer']);
   });
