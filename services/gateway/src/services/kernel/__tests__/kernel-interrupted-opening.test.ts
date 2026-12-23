@@ -260,6 +260,60 @@ describe('aucun essai n’échappe au compte, aucun ne se compte deux fois', () 
   });
 });
 
+describe('les courses', () => {
+  it('une pause posée entre la lecture et la réservation arrête l’ouverture', async () => {
+    const h = await openedVault();
+    const transaction = h.prisma.$transaction;
+    h.prisma.$transaction = (async (run: never) => {
+      h.prisma.$transaction = transaction;
+      Object.assign(h.ledger(), { interruptedOpenings: 7, interruptedAt: h.now(), interruptedWindowAt: h.now(), interruptedInWindow: 7 });
+      return transaction(run);
+    }) as typeof transaction;
+    expect(await refusalOf(h.begin())).toMatchObject({ code: 'ATTEMPT_IN_PROGRESS', reason: 'interrupted' });
+    expect(h.ledger().pendingLoginId ?? null).toBeNull();
+  });
+
+  it('une preuve juste vérifiée après l’échéance n’ouvre rien', async () => {
+    let late = () => {};
+    const h = await openedVault((server) => ({ ...server, finishLogin: async (...args) => { const proven = await server.finishLogin(...args); late(); return proven; } }));
+    late = () => h.advance(KERNEL_PENDING_ATTEMPT_MS);
+    expect(await refusalOf(h.attempt(CODE))).toMatchObject({ code: 'NO_ATTEMPT' });
+    expect(h.prisma.kernelSession.rows).toHaveLength(1);
+  });
+
+  it('l’échéance passe pendant le calcul et l’essai est constaté : aucune réponse ne part', async () => {
+    let during = async () => {};
+    const h = await openedVault((server) => ({ ...server, startLogin: async (...args) => { const started = await server.startLogin(...args); await during(); return started; } }));
+    during = async () => { h.advance(KERNEL_PENDING_ATTEMPT_MS); await h.service.status(USER); };
+    expect(await refusalOf(h.begin())).toMatchObject({ code: 'NO_ATTEMPT' });
+    expect(h.ledger().interruptedOpenings).toBe(0);
+  });
+
+  it('l’échéance passe pendant le calcul, sans constat : aucune réponse ne part non plus', async () => {
+    let during = () => {};
+    const h = await openedVault((server) => ({ ...server, startLogin: async (...args) => { const started = await server.startLogin(...args); during(); return started; } }));
+    during = () => h.advance(KERNEL_PENDING_ATTEMPT_MS);
+    expect(await refusalOf(h.begin())).toMatchObject({ code: 'NO_ATTEMPT' });
+  });
+
+  it('la réponse part entre la lecture du constat et son écriture : l’essai n’est pas rendu sans être compté', async () => {
+    const h = await openedVault();
+    await h.begin();
+    const state = h.ledger().pendingServerState;
+    h.ledger().pendingServerState = null;
+    h.advance(KERNEL_PENDING_ATTEMPT_MS);
+    const transaction = h.prisma.$transaction;
+    h.prisma.$transaction = (async (run: never) => {
+      h.prisma.$transaction = transaction;
+      h.ledger().pendingServerState = state;
+      return transaction(run);
+    }) as typeof transaction;
+    await h.service.status(USER);
+    await h.service.status(USER);
+    expect(h.ledger().interruptedOpenings).toBe(1);
+  });
+});
+
 describe('le propriétaire le sait', () => {
   it('prévenu à la 5e de suite, puis dès la 10e en 30 jours, jamais avant', async () => {
     const h = await openedVault();
@@ -269,18 +323,20 @@ describe('le propriétaire le sait', () => {
     expect(h.notices.map((n) => n.interruptions)).toEqual([5, 10, 11]);
   });
 
-  it('au plus un courriel par 24 h', async () => {
-    const events: Array<{ eventType: string; createdAt: Date }> = [];
+  it('au plus un courriel par 24 h ; un envoi raté ne les consomme pas', async () => {
+    let events: Array<{ id: string; eventType: string; createdAt: Date }> = [];
     let clock = new Date('2026-12-04T10:00:00Z');
     const sent: unknown[] = [];
     const prisma = {
       securityEvent: {
         findFirst: async ({ where }: { where: { eventType: string; createdAt: { gt: Date } } }) => events.find((e) => e.eventType === where.eventType && e.createdAt > where.createdAt.gt) ?? null,
-        create: async ({ data }: { data: { eventType: string } }) => { events.push({ ...data, createdAt: clock }); },
+        create: async ({ data }: { data: { eventType: string } }) => { const row = { ...data, id: String(events.length), createdAt: clock }; events = [...events, row]; return row; },
+        deleteMany: async ({ where }: { where: { id: string } }) => { events = events.filter((e) => e.id !== where.id); },
       },
       user: { findUnique: async () => ({ email: 'x@example.com', firstName: 'Awa', displayName: null, systemLanguage: 'fr', timezone: 'Europe/Paris' }) },
     };
-    const email = { sendKernelInterruptedEmail: async (data: unknown) => { sent.push(data); return { success: true }; } };
+    let success = true;
+    const email = { sendKernelInterruptedEmail: async (data: unknown) => { sent.push(data); return { success }; } };
     const notices = kernelNotices(prisma as never, email as never);
     const notify = () => notices.sendInterruptedNotice!({ userId: USER, interruptions: 5, retryAt: null, at: clock });
     await notify();
@@ -289,6 +345,14 @@ describe('le propriétaire le sait', () => {
     clock = new Date(clock.getTime() + 24 * HOUR);
     await notify();
     expect(sent).toHaveLength(2);
+
+    clock = new Date(clock.getTime() + 24 * HOUR);
+    success = false;
+    await notify();
+    success = true;
+    await notify();
+    await notify();
+    expect(sent).toHaveLength(4);
   });
 
   it('le journal sert tout type KERNEL_UNLOCK*, l’interruption seulement à qui sait la montrer', () => {

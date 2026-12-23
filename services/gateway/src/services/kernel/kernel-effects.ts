@@ -130,6 +130,7 @@ export function kernelNotices(prisma: Pick<PrismaClient, 'securityEvent' | 'user
 
     async sendInterruptedNotice({ userId, interruptions, retryAt, at }: KernelInterruptedNotice) {
       if (!emailService) return;
+      let mark: { id: string } | null = null;
       try {
         const recent = await prisma.securityEvent.findFirst({
           where: { userId, eventType: 'KERNEL_INTERRUPTED_NOTICE', createdAt: { gt: new Date(at.getTime() - INTERRUPTED_NOTICE_EVERY_MS) } },
@@ -143,10 +144,12 @@ export function kernelNotices(prisma: Pick<PrismaClient, 'securityEvent' | 'user
         if (!user?.email) return;
         const language = user.systemLanguage === 'fr' ? 'fr' : 'en';
         const tz = safeTimeZone(user.timezone ?? null);
-        await prisma.securityEvent.create({
-          data: { userId, eventType: 'KERNEL_INTERRUPTED_NOTICE', severity: 'LOW', status: 'SUCCESS', description: 'My Kernel: interrupted openings notice sent' },
+        // La marque précède l'envoi (deux constats ensemble n'en envoient qu'un) ; un envoi raté la retire.
+        mark = await prisma.securityEvent.create({
+          data: { userId, eventType: 'KERNEL_INTERRUPTED_NOTICE', severity: 'LOW', status: 'SUCCESS', description: 'My Kernel: interrupted openings notice' },
+          select: { id: true },
         });
-        await emailService.sendKernelInterruptedEmail({
+        const { success, error } = await emailService.sendKernelInterruptedEmail({
           to: user.email,
           name: user.displayName || user.firstName,
           language,
@@ -155,8 +158,10 @@ export function kernelNotices(prisma: Pick<PrismaClient, 'securityEvent' | 'user
             ? `${formatInTimeZone(retryAt, language === 'fr' ? 'fr-FR' : 'en-US', tz, { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })} (${tz})`
             : null,
         });
+        if (!success) throw new Error(error ?? 'email not sent');
       } catch (error) {
         logger.error('kernel interrupted notice failed', error);
+        if (mark) await prisma.securityEvent.deleteMany({ where: { id: mark.id } }).catch((cause) => logger.error('kernel interrupted notice mark not removed', cause));
       }
     },
   };

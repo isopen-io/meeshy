@@ -106,22 +106,11 @@ export const SECURITY_EVENT_ACTORS: Readonly<Record<string, SecurityEventActor>>
    * de coffre ouverte — portent le titulaire ; la pause et l'essai raté ne le
    * portent pas.
    *
-   * **MAIS « ILS PORTENT CELUI QUI A ESSAYÉ » EST MESURÉ FAUX** (#21622, trouvé
-   * par l'audit adversarial de ce classement). Un échec n'est pas compté par
-   * qui le COMMET mais par la requête qui RÈGLE l'essai :
-   * `settleExpiredAttempt` (`KernelVaultService.ts:464`) appelle
-   * `recordFailure` avec le `context` de SON appelant, `KernelAttemptLedger`
-   * ne porte AUCUNE colonne de contexte (`schema.prisma:7578`) et il n'existe
-   * aucun balayage de fond — donc le règlement vient de la requête SUIVANTE
-   * sur ce coffre, sur le chemin nominal celle du TITULAIRE. Un essai
-   * abandonné par un attaquant se compte sous l'IP de la victime, et le
-   * courriel d'alerte « on tente d'ouvrir votre coffre » lui nomme son propre
-   * appareil. Défaut PRÉ-EXISTANT, reproduit en témoin : #21622.
-   *
-   * `unproven` reste donc le bon côté, pour une raison PLUS forte que celle
-   * écrite ci-dessus : sur un abandon DÉCLARÉ la trace est bien celle de
-   * l'attaquant (`holder` fuirait), et sur un règlement par expiration elle
-   * est celle du titulaire mais n'en prouve rien.
+   * Un échec se compte dans la requête de qui l'a commis (`abortUnlock`, preuve
+   * refusée) : sa trace est celle d'un tiers possible, donc `unproven`. Une
+   * ouverture INTERROMPUE se constate au passage SUIVANT, souvent celui du
+   * titulaire : elle s'écrit sans aucun contexte (#26124, voir #21622), et
+   * reste `unproven` au cas où on lui en passerait un.
    *
    * TROIS des quatre entrées `holder` sont par ailleurs INERTES aujourd'hui —
    * `KERNEL_CREATED` (`:320`), `KERNEL_CODE_CHANGED` (`:625`) et
@@ -141,10 +130,8 @@ export const SECURITY_EVENT_ACTORS: Readonly<Record<string, SecurityEventActor>>
   KERNEL_DESTROY_PASSWORD_BLOCKED: 'unproven',
   /**
    * TROIS raisons, DEUX acteurs : `USER_REQUEST` et `EMAIL_LINK` portent le
-   * titulaire, `FAILURES` porte qui a déclenché le DERNIER comptage
-   * (`destroy(userId, 'FAILURES', context, failures)`) — l'attaquant sur un
-   * abandon déclaré, le TITULAIRE lui-même sur un règlement par expiration
-   * (#21622). **Un type dont l'acteur VARIE se classe au plus FAIBLE de ses
+   * titulaire, `FAILURES` porte qui a déclenché le DERNIER code faux.
+   * **Un type dont l'acteur VARIE se classe au plus FAIBLE de ses
    * acteurs** — sans quoi le classement du cas le plus fréquent
    * sert la trace du cas le plus dangereux. S'il faut rendre au titulaire la
    * trace d'une destruction qu'il a demandée, le type se SCINDE ; il ne
