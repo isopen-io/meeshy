@@ -135,9 +135,12 @@ const TUS_CHECKPOINT_DB = 'meeshy-tus';
  */
 const KNOWN_PEOPLE_DB = 'meeshy-people';
 
+/** CE QUE MEESHY LUI A LIVRÉ (#25951) — la base de `media/delivered-pieces.ts`, nom recopié et lié de même. */
+const DELIVERED_DB = 'meeshy-delivered';
+
 function forgetDeviceDatabases(factory: IndexedDbEraser | null): void {
   if (factory === null) return;
-  [TUS_CHECKPOINT_DB, KNOWN_PEOPLE_DB].forEach((name) => {
+  [TUS_CHECKPOINT_DB, KNOWN_PEOPLE_DB, DELIVERED_DB].forEach((name) => {
     try {
       factory.deleteDatabase(name);
     } catch {

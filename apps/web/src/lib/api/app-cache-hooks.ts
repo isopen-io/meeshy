@@ -3,6 +3,7 @@ import type { StoreApi } from 'zustand/vanilla';
 
 import type { EndToEndRegimeState } from '@/lib/end-to-end-regime-ledger';
 
+import { bindDeliveredPieces } from '@/lib/media/delivered-pieces';
 import { bindKnownPeople } from '@/lib/people/known-people-binding';
 import { knownPeople } from '@/lib/people/known-people-instance';
 import { idbKnownPeopleRecords } from '@/lib/people/known-people-records';
@@ -14,7 +15,8 @@ import { sessionStore } from './session';
 /**
  * **LES CROCHETS DU CACHE DE L'APPLICATION, POSÉS AVEC LUI ET HORS DE LA
  * PREMIÈRE PEINTURE** — la surveillance du bout en bout (#12949, #12986) et le
- * journal des écritures vives (#18914).
+ * journal des écritures vives (#18914), et l'oubli de ce que Meeshy a livré à
+ * un compte quand on en change (#25951).
  *
  * `query-client.ts` les demande dans UN seul petit morceau, juste après avoir
  * créé le client : chaque `import()` écrit dans le socle se paie avant le
@@ -26,6 +28,7 @@ import { sessionStore } from './session';
 export function installAppCacheHooks(queryClient: QueryClient, ledger: StoreApi<EndToEndRegimeState>): void {
   installLiveCacheJournal(queryClient);
   watchEndToEndConversations(queryClient, ledger);
+  bindDeliveredPieces();
   bindKnownPeople({
     store: knownPeople,
     records: idbKnownPeopleRecords(),

@@ -19,9 +19,9 @@
  * écrite avant ce lot (un horodatage seul) n'a pas de chemin : `path` y est
  * `null`, et elle reste « déjà enregistré » (règle écrite dans le saver).
  *
- * **`savePiece` y range aussi ce qu'il a LIVRÉ hors de la galerie** (#25951) :
- * téléchargement ou feuille de partage, sous le préfixe `delivered:`, que
- * l'empreinte nue de la galerie ne croise jamais.
+ * **Le registre de la galerie est celui de l'APPAREIL**, comme elle. Ce que
+ * Meeshy a livré ailleurs appartient à un COMPTE et vit dans une autre base
+ * (`database`, `media/delivered-pieces.ts`, #25951).
  */
 export type GallerySavedEntry = { readonly path: string | null };
 
@@ -95,7 +95,7 @@ function entryOf(stored: unknown): GallerySavedEntry | null {
 }
 
 function transact<T>(
-  factory: IDBFactory,
+  { factory, database }: { readonly factory: IDBFactory; readonly database: string },
   mode: IDBTransactionMode,
   work: (store: IDBObjectStore) => IDBRequest,
   read: (request: IDBRequest) => T,
@@ -103,7 +103,7 @@ function transact<T>(
 ): Promise<T> {
   return new Promise((resolve) => {
     try {
-      const open = factory.open(GALLERY_SAVED_DB_NAME, GALLERY_SAVED_DB_VERSION);
+      const open = factory.open(database, GALLERY_SAVED_DB_VERSION);
       open.onupgradeneeded = () => {
         if (!open.result.objectStoreNames.contains(GALLERY_SAVED_STORE_NAME)) open.result.createObjectStore(GALLERY_SAVED_STORE_NAME);
       };
@@ -136,14 +136,16 @@ function transact<T>(
 
 export function idbGallerySavedRegistry(
   factory: IDBFactory | undefined = typeof indexedDB === 'undefined' ? undefined : indexedDB,
+  database: string = GALLERY_SAVED_DB_NAME,
 ): GallerySavedRegistry {
   if (factory === undefined) return NULL_GALLERY_SAVED_REGISTRY;
+  const place = { factory, database };
   return {
-    lookup: (digest) => transact(factory, 'readonly', (store) => store.get(digest), (request) => entryOf(request.result), null),
+    lookup: (digest) => transact(place, 'readonly', (store) => store.get(digest), (request) => entryOf(request.result), null),
     mark: (digest, path) => {
       const stored: StoredEntry = { savedAt: Date.now(), path };
-      return transact(factory, 'readwrite', (store) => store.put(stored, digest), () => undefined, undefined);
+      return transact(place, 'readwrite', (store) => store.put(stored, digest), () => undefined, undefined);
     },
-    forget: (digest) => transact(factory, 'readwrite', (store) => store.delete(digest), () => undefined, undefined),
+    forget: (digest) => transact(place, 'readwrite', (store) => store.delete(digest), () => undefined, undefined),
   };
 }

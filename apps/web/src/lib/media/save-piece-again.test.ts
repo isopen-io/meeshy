@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 
 import type { Credential } from '@/lib/api/http';
 import type { GallerySaver, GallerySaveInput } from '@/lib/gallery/gallery-saver';
-import { memoryGallerySavedRegistry } from '@/lib/gallery/saved-registry';
 
 import type { DeliverFileOutcome } from './deliver-file';
 import { savePiece, type SavePieceDoors } from './save-piece';
@@ -18,10 +17,14 @@ function world(params: { readonly answer?: SaveAgainAnswer; readonly saver?: Gal
   const asked: SaveAgainPlace[] = [];
   const downloads: string[] = [];
   const delivered: string[] = [];
+  const remembered = new Set<string>();
   const outcomes = [...(params.outcomes ?? [])];
   const doors: SavePieceDoors = {
     saver: params.saver ?? null,
-    saved: memoryGallerySavedRegistry(),
+    delivered: {
+      knows: async (key) => remembered.has(key),
+      remember: async (keys) => keys.forEach((key) => remembered.add(key)),
+    },
     ask: async (place) => {
       asked.push(place);
       return params.answer ?? 'keep';
