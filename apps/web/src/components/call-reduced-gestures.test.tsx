@@ -174,4 +174,16 @@ describe('dans la conversation de l’appel audio', () => {
     expect(bar.getAttribute('aria-hidden')).toBe('true');
     expect(bar.style.opacity).toBe('0');
   });
+
+  test('effacé, le bandeau ne se montre pas non plus le temps de son arrivée : une animation d’opacité ne le révèle pas', () => {
+    visibleThreadStore.setState({ conversationId: 'c-1' });
+    expect(element(mount(<CallPill call={{ ...call, display: 'pill' }} />), '[data-call-pill-bar]').style.visibility).toBe('hidden');
+  });
+
+  test('dans une autre conversation, il se voit', () => {
+    visibleThreadStore.setState({ conversationId: 'c-2' });
+    const bar = element(mount(<CallPill call={{ ...call, display: 'pill' }} />), '[data-call-pill-bar]');
+    expect(bar.style.visibility).not.toBe('hidden');
+    expect(bar.style.opacity).toBe('1');
+  });
 });

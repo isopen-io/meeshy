@@ -189,9 +189,24 @@ try {
         await drag(30);
         await page.waitForTimeout(300);
         check((await page.$('[data-call-screen="connected"]')) !== null && (await page.$('[data-call-pill-bar]')) === null, `${label} : un toucher ou un petit glissé laisse l'écran d'appel en place`);
+        /* #24161 — dans la conversation de l'appel vocal, le bandeau qui arrive ne se montre à AUCUNE image : son
+           mouvement d'arrivée joue l'opacité, qui passerait au-dessus de son effacement. Relevé à chaque image. */
+        await page.evaluate(() => {
+          const seen = { shown: 0, frames: 0, on: true };
+          const tick = () => {
+            const bar = document.querySelector('[data-call-pill-bar]');
+            const style = bar === null ? null : getComputedStyle(bar);
+            if (style !== null && style.visibility !== 'hidden' && Number(style.opacity) > 0.01) seen.shown += 1;
+            seen.frames += 1;
+            if (seen.on) requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+          window.__pillInThread = seen;
+        });
         const swiped = await drag(Math.min(280, height - Math.round(height * 0.25) - 20));
         check(swiped.held?.swipe === 'dragging' && swiped.held.transform !== '', `${label} : pendant le glissé, l'écran suit le pointeur — aucun glisser-déposer du navigateur ne l'annule (${JSON.stringify(swiped.held)})`);
-        const reduced = await appears(page, '[data-call-pill-bar]', 3000);
+        /* Monté, pas visible : dans la conversation de l'appel vocal, le bandeau est effacé (#24161). */
+        const reduced = await page.waitForSelector('[data-call-pill-bar]', { state: 'attached', timeout: 3000 }).then(() => true, () => false);
         check(reduced, `${label} : glissé aux trois quarts et relâché, l'appel se réduit — ${JSON.stringify(swiped)}`);
         check(swiped.released?.some((from) => /matrix|translate/.test(from)) === true, `${label} : relâché, l'écran se contracte depuis la place où le doigt l'a laissé, sans sauter en haut (${JSON.stringify(swiped.released)})`);
         check(await swapped(page), `${label} : l'échange se termine — la vue qui repart est démontée, aucun mouvement fini ne court encore`);
@@ -199,7 +214,12 @@ try {
         await capture(page, `glisse-reduit-${slug}`);
         if (reduced) {
           /* #24161 — vocal réduit DANS sa conversation : ni bandeau visible ni vignette, le compteur de l'en-tête y ramène. */
-          check(await page.$eval('[data-call-pill-bar]', (el) => getComputedStyle(el).opacity === '0' && el.inert).catch(() => false), `${label} : dans la conversation de l'appel vocal, le bandeau s'efface`);
+          check(await page.$eval('[data-call-pill-bar]', (el) => getComputedStyle(el).opacity === '0' && getComputedStyle(el).visibility === 'hidden' && el.inert).catch(() => false), `${label} : dans la conversation de l'appel vocal, le bandeau s'efface`);
+          const arrival = await page.evaluate(() => {
+            window.__pillInThread.on = false;
+            return window.__pillInThread;
+          });
+          check(arrival.shown === 0, `${label} : le bandeau ne paraît à aucune image de son arrivée dans la conversation de l'appel (${arrival.shown}/${arrival.frames})`);
           await page.click('[data-thread-call="return"]');
           check(await appears(page, '[data-call-screen="connected"]'), `${label} : le compteur de l'en-tête rend l'écran d'appel`);
         }

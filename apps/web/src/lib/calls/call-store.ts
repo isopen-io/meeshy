@@ -184,8 +184,9 @@ export function showThread(conversationId: string): () => void {
   };
 }
 
+/** Un audio effacé ici le reste à sa fin : il ne reparaît pas pour la dire (iOS `CallReducedEnding.farewell` ne part que d'une vignette qui se voyait). */
 export function hiddenInThread(call: Reducible & Pick<ActiveCall, 'conversationId'>, visibleConversationId: string | null): boolean {
-  if (call.phase.kind === 'incoming' || call.phase.kind === 'ended') return false;
+  if (call.phase.kind === 'incoming') return false;
   return visibleConversationId !== null && call.conversationId === visibleConversationId && !carriesVideo(call);
 }
 

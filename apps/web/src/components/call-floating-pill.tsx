@@ -262,6 +262,16 @@ function PullFace({ call, pull, label }: { readonly call: ActiveCall; readonly p
   );
 }
 
+/**
+ * Effacé (image dans l'image, conversation de l'appel audio), le bandeau est aussi `hidden` une fois son fondu fini :
+ * l'arrivée qui le joue en opacité (`useViewMotion`, `useFormArrival`) passe au-dessus de son style, et le montrerait
+ * le temps de son mouvement là où rien ne doit se voir (#24161). Revenu, il est visible dès la première image.
+ */
+const awayVisibility = (away: boolean, pulling: boolean): { readonly visibility?: 'hidden'; readonly transition: string } => {
+  if (pulling) return { transition: 'none' };
+  return away ? { visibility: 'hidden', transition: 'opacity 200ms ease-out, visibility 0s linear 200ms' } : { transition: 'opacity 200ms ease-out' };
+};
+
 export function CallPillBar({ call, away, motion }: { readonly call: ActiveCall; readonly away: boolean; readonly motion?: ViewMotion | undefined }) {
   const language = currentInterfaceLanguage();
   const text = pillText(call, language, useSecondTick());
@@ -283,7 +293,7 @@ export function CallPillBar({ call, away, motion }: { readonly call: ActiveCall;
       ref={bar}
       className={`fixed left-1/2 z-[190] flex -translate-x-1/2 items-center gap-1 rounded-full py-1 ps-1 pe-1 ${sharing ? SHARING_SURFACE : PILL_GLASS.className}`}
       {...(sharing ? {} : PILL_GLASS.attributes)}
-      style={{ color: 'var(--color-on-media)', top: 'calc(env(safe-area-inset-top) + 0.5rem)', touchAction: 'none', opacity: away || pull !== null ? 0 : 1, transition: pull === null ? 'opacity 200ms ease-out' : 'none' }}
+      style={{ color: 'var(--color-on-media)', top: 'calc(env(safe-area-inset-top) + 0.5rem)', touchAction: 'none', opacity: away || pull !== null ? 0 : 1, ...awayVisibility(away, pull !== null) }}
       aria-hidden={away ? true : undefined}
       inert={away}
       {...gestures}

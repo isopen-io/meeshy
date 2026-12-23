@@ -30,6 +30,11 @@ describe('dans la conversation de l’appel', () => {
     expect(hiddenInThread(call, null)).toBe(false);
   });
 
+  test('un audio qui finit dans sa conversation ne reparaît pas pour dire sa fin ; une vidéo, si (iOS `CallReducedEnding.farewell`)', () => {
+    expect(hiddenInThread({ ...call, phase: { kind: 'ended' } as never }, 'c-1')).toBe(true);
+    expect(hiddenInThread({ ...withPeerCamera, phase: { kind: 'ended' } as never }, 'c-1')).toBe(false);
+  });
+
   test('une vidéo garde sa forme réduite (#24191), une sonnerie sa porte', () => {
     expect(hiddenInThread(withPeerCamera, 'c-1')).toBe(false);
     expect(hiddenInThread({ ...call, phase: { kind: 'incoming' } }, 'c-1')).toBe(false);
