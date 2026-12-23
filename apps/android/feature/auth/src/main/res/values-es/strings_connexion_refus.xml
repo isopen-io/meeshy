@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Refus de connexion qui aident (#25978, #25979) : mêmes phrases que le web (login.error.*) et iOS. -->
-<resources>
-    <string name="login_error_locked">Esta cuenta está bloqueada temporalmente. Contacta con el soporte.</string>
-    <string name="login_error_locked_until">Esta cuenta está bloqueada temporalmente. Vuelve a intentarlo a partir de %1$s.</string>
-    <string name="login_error_password_not_set">Esta cuenta aún no tiene contraseña. Recibe un enlace de acceso por correo.</string>
-</resources>

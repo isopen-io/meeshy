@@ -343,4 +343,24 @@ describe('les alertes d’un pair (#8047)', () => {
   test('l’écran d’appel les montre', () => {
     expect(renderToStaticMarkup(<CallScreen call={call({ members: { 'u-peer': member({ weakNetwork: true }) } })} canShare={false} />)).toContain('data-call-alert="weak-network"');
   });
+
+  /* E3 (#18227, #18397) : le système a repris le micro, l'appel se dit « En attente » — même mot qu'Android, même rang dans la pile. */
+  test('le micro repris par le système se dit « En attente », en verre du kit, annoncé poliment, rangé avec les commandes', async () => {
+    await loadColdCallViews();
+    const held = renderToStaticMarkup(<CallScreen call={call({ onHold: true })} canShare={false} />);
+    const stack = held.slice(held.indexOf('data-call-banner-stack'));
+    expect(stack).toContain('data-call-hold=""');
+    expect(stack).toContain('En attente');
+    const tag = /<[^>]*data-call-hold=""[^>]*>/.exec(held)?.[0] ?? '';
+    expect(tag).toContain('role="status"');
+    expect(tag).toContain('data-glass-tone=');
+    expect(/<[^>]*data-call-hold-slot[^>]*>/.exec(held)?.[0] ?? '').toContain('data-call-stow="top"');
+  });
+
+  test('« En attente » se tait sans attente, et se montre en appel audio comme en vidéo', async () => {
+    await loadColdCallViews();
+    expect(renderToStaticMarkup(<CallScreen call={call()} canShare={false} />)).not.toContain('data-call-hold=');
+    expect(renderToStaticMarkup(<CallScreen call={call({ onHold: false })} canShare={false} />)).not.toContain('data-call-hold=');
+    expect(renderToStaticMarkup(<CallScreen call={call({ onHold: true, media: 'audio', cameraOn: false })} canShare={false} />)).toContain('data-call-hold=""');
+  });
 });

@@ -45,6 +45,10 @@ describe('le mot d’un contrôle d’appel', () => {
     expect(controlNoticeText('fr', { kind: 'camera-failed', failure: 'permission' }, nameOf)).toBe('L’accès à la caméra est refusé');
     expect(controlNoticeText('fr', { kind: 'camera-failed', failure: 'unavailable' }, nameOf)).toBe('La caméra n’a pas pu s’ouvrir');
     expect(noticeRole({ kind: 'camera-failed', failure: 'unavailable' })).toBe('alert');
+    expect(controlNoticeText('fr', { kind: 'input-lost', input: 'microphone' }, nameOf)).toBe('Micro perdu : vous êtes coupé');
+    expect(controlNoticeText('fr', { kind: 'input-lost', input: 'camera' }, nameOf)).toBe('Caméra perdue : elle est éteinte');
+    expect(noticeRole({ kind: 'input-lost', input: 'microphone' })).toBe('alert');
+    expect(controlNoticeText('fr', { kind: 'video-held' }, nameOf)).toBe('Vidéo indisponible pendant la mise en attente de l’appel');
   });
 
   test('une coupure imposée se dit, un échec s’annonce', () => {
