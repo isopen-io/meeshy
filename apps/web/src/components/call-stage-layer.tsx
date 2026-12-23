@@ -76,12 +76,13 @@ const CallFeedbackLayer = lazy(() =>
   Promise.all([import('./call-feedback-layer'), loadInterfaceCatalog(currentInterfaceLanguage())]).then(([module]) => module),
 );
 
-/* L'enregistrement d'un appel (#8064) : la question de consentement,
-   l'indicateur « en cours » et le mot de fin, dans leur chunk, chargé quand
+/* L'enregistrement d'un appel (#8064, #24229) : la question de consentement
+   et le mot de fin dans la plaque, l'indicateur « en cours », dans leur chunk, chargé quand
    une demande existe — il survit à l'écran pour dire que le fichier est
    déposé. */
 const CallRecordingLayer = lazy(() =>
-  Promise.all([import('./call-recording-layer'), import('@/lib/i18n-call-recording-catalog').then((catalog) => catalog.loadCallRecordingCatalog(currentInterfaceLanguage()))]).then(([module]) => module),
+  /* La plaque hors pilule lit le mot « Fermer » des contrôles (#24229). */
+  Promise.all([import('./call-recording-layer'), import('@/lib/i18n-call-recording-catalog').then((catalog) => catalog.loadCallRecordingCatalog(currentInterfaceLanguage())), loadCallControlsCatalog()]).then(([module]) => module),
 );
 
 /**
