@@ -2,37 +2,32 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-/// LA MODALE « TU AS LA CHARGE ? » (spec « Tu as la charge ? » § 2) : l'avatar du demandeur avec SON glyphe batterie
-/// (le niveau joint à la demande), « X demande si tu as la charge », Oui et Non. Les deux réponses envoient mon niveau
+/// LA MODALE « TU AS LA CHARGE ? » (spec « Tu as la charge ? » § 2) : la personne qui demande avec SON glyphe batterie
+/// (le niveau joint à la demande), MA charge actuelle — ce qui partira —, Oui et Non. Les deux réponses envoient mon niveau
 /// une fois ; fermer — la croix ou le glisser — n'envoie rien.
 struct BatteryAskSheet: View {
     let ask: BatteryAsked
+    /// Mon niveau à cet instant ; `nil` (simulateur, tablette) : la jauge n'est pas montrée.
+    let own: BatteryReport?
     let answer: @MainActor (BatteryAskAnswer) async -> BatteryAskAnswerOutcome
     let close: () -> Void
 
     @State private var sending: BatteryAskAnswer?
     @State private var failure: String?
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private static let avatarSize: CGFloat = 128
 
     var body: some View {
         VStack(spacing: MeeshySpacing.lg) {
-            HStack {
-                Spacer()
-                MeeshyGlassButton(systemImage: "xmark", label: BatteryAskWording.close, size: .s36, action: close)
-                    .accessibilityIdentifier("battery.ask.close")
+            GeometryReader { geo in
+                ScrollView {
+                    question.frame(maxWidth: .infinity, minHeight: geo.size.height)
+                }
             }
-            avatar
-            Text(BatteryAskWording.title(name: ask.asker.name))
-                .font(.title3.weight(.semibold))
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(BatteryAskWording.body)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: MeeshySpacing.md) {
-                answerButton(.no, kind: .glass)
+                answerButton(.no, kind: .outline)
                 answerButton(.yes, kind: .primary)
             }
             if let failure {
@@ -45,34 +40,54 @@ struct BatteryAskSheet: View {
                     .accessibilityIdentifier("battery.ask.failure")
             }
         }
-        .padding(.horizontal, MeeshySpacing.xl)
-        .padding(.bottom, MeeshySpacing.xl)
+        .padding(MeeshySpacing.xl)
+        .overlay(alignment: .topTrailing) {
+            MeeshyGlassButton(systemImage: "xmark", label: BatteryAskWording.close, size: .s36, action: close)
+                .padding(MeeshySpacing.md)
+                .accessibilityIdentifier("battery.ask.close")
+        }
         .meeshyMotion(.rise, value: failure)
-        .presentationDetents([.medium])
+        .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.fraction(0.68), .large])
         .accessibilityIdentifier("battery.ask.sheet")
+    }
+
+    private var question: some View {
+        VStack(spacing: MeeshySpacing.xl) {
+            avatar
+            Text(BatteryAskWording.title(name: ask.asker.name))
+                .font(.title.weight(.bold))
+                .accessibilityAddTraits(.isHeader)
+            if let own { BatteryAskOwnLevel(report: own) }
+            Text(BatteryAskWording.body)
+                .font(.subheadline)
+                .foregroundStyle(MeeshyColors.textSecondary(isDark: colorScheme == .dark))
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.top, MeeshySpacing.sm)
     }
 
     /// La présence du demandeur est celle que la passerelle sert déjà au lecteur (#10944), lue comme la carte des
     /// demandes de relevé la lit (`BatteryPullRequestsCard`) : sans présence servie, aucun point.
     private var avatar: some View {
         LivePresence {
-            MeeshyAvatar(name: ask.asker.name, context: .profileSheet, avatarURL: ask.asker.avatar,
+            MeeshyAvatar(name: ask.asker.name, context: .custom(Self.avatarSize), avatarURL: ask.asker.avatar,
                          presenceState: PresenceManager.shared.knownPresenceState(for: ask.asker.id),
                          ring: KnownPeopleCache.shared.ring(for: ask.asker.id, served: ask.asker.avatarRing),
                          isDark: colorScheme == .dark)
         }
         .overlay {
             if let battery = ask.askerBattery {
-                BatteryGlyph(state: battery.readerState(of: ask.asker.id), layout: AvatarContext.profileSheet.badgeLayout)
+                BatteryGlyph(state: battery.readerState(of: ask.asker.id), layout: AvatarContext.custom(Self.avatarSize).badgeLayout)
                     .equatable()
-                    .avatarBadge(in: .topLeading, of: AvatarContext.profileSheet.badgeLayout)
+                    .avatarBadge(in: .topLeading, of: AvatarContext.custom(Self.avatarSize).badgeLayout)
             }
         }
         .accessibilityElement(children: .combine)
     }
 
     private func answerButton(_ value: BatteryAskAnswer, kind: MeeshyButtonKind) -> some View {
-        MeeshyButton(BatteryAskWording.answerLabel(value), kind: kind, size: .s50, width: .fill,
+        MeeshyButton(BatteryAskWording.answerLabel(value), kind: kind, size: .s56, width: .fill,
                      isPending: sending == value) {
             guard sending == nil else { return }
             sending = value
@@ -93,13 +108,64 @@ struct BatteryAskSheet: View {
     }
 }
 
+/// Ma charge telle qu'elle partira : la pile, et son niveau en grand.
+struct BatteryAskOwnLevel: View {
+    let report: BatteryReport
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var tint: Color {
+        if report.charging { return MeeshyColors.success }
+        return report.level > BatteryContract.lowThreshold ? MeeshyColors.success : MeeshyColors.warning
+    }
+
+    /// La pile, à l'encre du texte : celle du kit est faite pour les photos, son liseré blanc se perd sur un fond clair.
+    private var cell: some View {
+        HStack(spacing: MeeshySpacing.xxs) {
+            RoundedRectangle(cornerRadius: MeeshyRadius.sm)
+                .strokeBorder(.primary, lineWidth: 3)
+                .frame(width: 76, height: 38)
+                .overlay(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: MeeshyRadius.xs)
+                        .fill(tint)
+                        .frame(width: 66 * MeeshyBatteryLevelIcon.fillFraction(level: report.level), height: 28)
+                        .padding(.leading, 5)
+                }
+                .overlay { if report.charging { Image(systemName: "bolt.fill").font(MeeshyFont.fixedGlyph(18, weight: .bold)) } }
+            Capsule().fill(.primary).frame(width: 4, height: 14)
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var percent: String { (Double(report.level) / 100).formatted(.percent.precision(.fractionLength(0))) }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: MeeshySpacing.lg) { cell; words }
+            VStack(spacing: MeeshySpacing.md) { cell; words }
+        }
+        .padding(.horizontal, MeeshySpacing.xl)
+        .padding(.vertical, MeeshySpacing.md)
+        .background(RoundedRectangle(cornerRadius: MeeshyRadius.xl).fill(MeeshyColors.controlFill(isDark: colorScheme == .dark)))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("battery.ask.own")
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(BatteryAskWording.ownLevel).font(.subheadline)
+                .foregroundStyle(MeeshyColors.textSecondary(isDark: colorScheme == .dark))
+            Text(percent).font(.system(.largeTitle, design: .rounded).weight(.bold)).monospacedDigit()
+        }
+    }
+}
+
 /// La modale posée sur toute l'app, présentée par le centre ; la fermer par le glisser n'envoie rien non plus.
 struct BatteryAskOverlay: ViewModifier {
     @ObservedObject var center: BatteryAskCenter
 
     func body(content: Content) -> some View {
         content.sheet(item: Binding(get: { center.pending }, set: { if $0 == nil { center.dismiss() } })) { ask in
-            BatteryAskSheet(ask: ask, answer: { await center.answer($0) }, close: { center.dismiss() })
+            BatteryAskSheet(ask: ask, own: center.ownBattery, answer: { await center.answer($0) }, close: { center.dismiss() })
         }
     }
 }
@@ -129,6 +195,9 @@ nonisolated enum BatteryAskWording {
     }
     static func title(name: String) -> String {
         String(format: String(localized: "battery.ask.sheet.title", defaultValue: "%@ demande si tu as la charge", bundle: .main), name)
+    }
+    static var ownLevel: String {
+        String(localized: "battery.ask.sheet.own", defaultValue: "Ta charge", bundle: .main)
     }
     static var body: String {
         String(localized: "battery.ask.sheet.body", defaultValue: "Oui ou non, ton niveau de batterie lui sera envoyé une fois.", bundle: .main)
