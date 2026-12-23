@@ -136,12 +136,14 @@ extension DiskCacheStore {
         // copie locale échue partirait sinon resservie par
         // `cachedFileURL(for:)`, qui ne regarde pas la fraîcheur.
         if MediaCacheDirective.meansGone(statusCode: httpResponse.statusCode) {
-            await evict(urlString)
+            await invalidate(for: urlString)
             throw DiskCacheError.notCached(urlString)
         }
         guard (200...299).contains(httpResponse.statusCode) else {
             throw DiskCacheError.notCached(urlString)
         }
+        // Un effacement a pu annuler ce transfert après l'arrivée des octets.
+        try Task.checkCancellation()
         await store(data, for: urlString, honoring: httpResponse)
         return data
     }
