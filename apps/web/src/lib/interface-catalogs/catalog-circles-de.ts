@@ -103,6 +103,7 @@ const de = {
   'bring.header.send': 'Das Telefon von {name} klingeln lassen',
   'bring.confirm.send': 'Klingeln lassen',
   'bring.ringing': 'Es klingelt bei {name}',
+  'bring.open': 'Unterhaltung öffnen',
   'bring.cancel': 'Bring abbrechen',
   'bring.quota': 'Heute kein Bring mehr an {name}',
   'bring.failed': 'Das Bring wurde nicht gesendet, versuch es erneut',

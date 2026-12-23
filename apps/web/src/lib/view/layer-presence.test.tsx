@@ -119,7 +119,7 @@ describe('useLayerPresence', () => {
 describe('les couches du kit qui sortent en mouvement (#18327)', () => {
   const SITES = [
     'components/app-update-banner.tsx',
-    'components/send-toast-host.tsx',
+    'components/feedback-pill.tsx',
     'components/mention-suggestions.tsx',
     'components/pinned-rail-band.tsx',
     'components/emoji-tone-menu.tsx',

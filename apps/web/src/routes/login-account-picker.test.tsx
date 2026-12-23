@@ -56,7 +56,7 @@ function mount(props: Partial<Parameters<typeof LoginForm>[0]> = {}) {
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
-  act(() => root.render(<LoginForm passwordLogin={refused} accounts={makeAccounts()} {...props} />));
+  act(() => root.render(<LoginForm notify={() => undefined} passwordLogin={refused} accounts={makeAccounts()} {...props} />));
   return container;
 }
 
@@ -123,8 +123,8 @@ describe('/login avec des comptes sur l’appareil — la liste remplace le form
 });
 
 describe('/login — le refus se dit juste au-dessus du bouton qui l’a provoqué', () => {
-  test('« Rester connecté », puis le refus, puis « Me connecter » ; « Mot de passe oublié ? » glisse et répond au doigt', async () => {
-    const el = mount();
+  test('« Rester connecté », puis le refus, puis « Me connecter »', async () => {
+    const el = mount({ passwordLogin: async () => ({ ok: false, status: 429, error: 'Too many attempts' }) });
     typeInto(el.querySelector<HTMLInputElement>('#login-username'), 'carol');
     typeInto(el.querySelector<HTMLInputElement>('#login-password'), 'secret-1');
     await act(async () => {
@@ -142,6 +142,17 @@ describe('/login — le refus se dit juste au-dessus du bouton qui l’a provoqu
             : null,
     ).filter((value) => value !== null);
     expect(order).toEqual(['keep', 'refusal', 'submit']);
+  });
+
+  test('« Mot de passe oublié ? » glisse et répond au doigt après un refus', async () => {
+    const el = mount();
+    typeInto(el.querySelector<HTMLInputElement>('#login-username'), 'carol');
+    typeInto(el.querySelector<HTMLInputElement>('#login-password'), 'secret-1');
+    await act(async () => {
+      el.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await Promise.resolve();
+    });
+    const form = el.querySelector('form');
     const forgot = form?.querySelector<HTMLAnchorElement>('a[href^="/forgot-password"]');
     expect(forgot?.hasAttribute('data-layer-motion')).toBe(true);
     expect(forgot?.className).toContain('btn-press');

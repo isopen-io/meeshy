@@ -663,7 +663,7 @@ export function SharedLocationsMap({
         />
       )}
       {settingsOpen ? <MapSelfSettingsSheet language={language} onClose={() => setSettingsOpen(false)} /> : null}
-      {bringTarget === null ? null : <UnifiedMapBringFlow language={language} personId={bringTarget} name={personOf(bringTarget).name ?? someone} deps={deps} onNotice={announce} onDone={() => setBringTarget(null)} />}
+      {bringTarget === null ? null : <UnifiedMapBringFlow language={language} personId={bringTarget} name={personOf(bringTarget).name ?? someone} deps={deps} onDone={() => setBringTarget(null)} />}
     </div>
   );
 }

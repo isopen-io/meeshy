@@ -146,7 +146,7 @@ export function ProfileRelationRows({
       {offered('battery') ? <ProfileBatteryRow.Component language={language} viewerId={viewerId} person={named} /> : null}
       <ProfileShareLocationRow.Component language={language} person={summary} offered={offered('location')} onNotice={(message) => announce(message, 'error')} />
       {items !== null && !offered('bring') ? null : (
-        <ProfileBringRow.Component language={language} person={summary} friend={offered('bring')} onNotice={(message) => announce(message, 'error')} />
+        <ProfileBringRow.Component language={language} person={summary} friend={offered('bring')} />
       )}
     </Suspense>
   );

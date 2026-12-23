@@ -103,6 +103,7 @@ const pt = {
   'bring.header.send': 'Fazer tocar o telefone de {name}',
   'bring.confirm.send': 'Fazer tocar',
   'bring.ringing': 'Tocando para {name}',
+  'bring.open': 'Abrir a conversa',
   'bring.cancel': 'Cancelar o Bring',
   'bring.quota': 'Sem mais Bring hoje para {name}',
   'bring.failed': 'O Bring não foi enviado, tente de novo',

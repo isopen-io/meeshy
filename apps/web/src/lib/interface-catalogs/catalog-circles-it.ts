@@ -103,6 +103,7 @@ const it = {
   'bring.header.send': 'Fai squillare il telefono di {name}',
   'bring.confirm.send': 'Fai squillare',
   'bring.ringing': 'Sta squillando da {name}',
+  'bring.open': 'Apri la conversazione',
   'bring.cancel': 'Annulla il Bring',
   'bring.quota': 'Nessun altro Bring oggi verso {name}',
   'bring.failed': 'Il Bring non è partito, riprova',

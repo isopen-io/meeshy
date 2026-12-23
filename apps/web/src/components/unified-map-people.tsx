@@ -179,19 +179,17 @@ export function UnifiedMapBringFlow({
   language,
   personId,
   name,
-  onNotice,
   onDone,
   deps = apiDeps,
 }: {
   readonly language: InterfaceLanguage;
   readonly personId: string;
   readonly name: string;
-  readonly onNotice: (text: string) => void;
   readonly onDone: () => void;
   /** Le même port que la fiche : l'envoi met à jour la disponibilité qu'elle lit. */
   readonly deps?: BringDeps;
 }) {
-  const bring = usePersonBring({ language, personId, name, offered: true, onNotice, store: bringStore, deps });
+  const bring = usePersonBring({ language, personId, name, offered: true, store: bringStore, deps });
   return (
     <BringSendConfirm
       language={language}

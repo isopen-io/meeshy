@@ -103,6 +103,7 @@ const ar = {
   'bring.header.send': 'رنّ هاتف {name}',
   'bring.confirm.send': 'اجعله يرنّ',
   'bring.ringing': 'الهاتف يرنّ لدى {name}',
+  'bring.open': 'فتح المحادثة',
   'bring.cancel': 'إلغاء Bring',
   'bring.quota': 'لا مزيد من Bring اليوم إلى {name}',
   'bring.failed': 'لم يُرسل Bring، حاول مجددًا',

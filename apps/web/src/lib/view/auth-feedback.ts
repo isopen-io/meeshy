@@ -268,6 +268,11 @@ function lockedText(lockedUntil: string | undefined, language: InterfaceLanguage
   return translate(language, 'login.error.lockedUntil', { time });
 }
 
+/** Un mot de passe ou un code refusé se dit dans la pastille (#26117) ; ce qui GUIDE — compte verrouillé, compte sans
+ * mot de passe — reste sur le formulaire, le temps d'être suivi. */
+export const isCredentialRefusal = (failure: Pick<ApiFailure, 'code' | 'status'>): boolean =>
+  failure.code !== 'PASSWORD_NOT_SET' && failure.code !== 'USER_LOCKED' && (failure.code === 'INVALID_CREDENTIALS' || failure.status === 401);
+
 /**
  * Des textes DISTINCTS, composés — jamais `failure.error` brut. Sur la
  * passerelle réelle, ce champ porte un nom de classe humanisé pour un 423
@@ -293,7 +298,7 @@ export function placeLoginFailure(failure: ApiFailure, language: InterfaceLangua
   if (failure.code === 'USER_LOCKED' || failure.status === 423) return { message: lockedText(failure.lockedUntil, language, clock) };
   if (failure.status === 429) return { message: translate(language, 'login.error.rateLimited') };
   if (failure.code === 'PASSWORD_NOT_SET') return { message: translate(language, 'login.error.passwordNotSet') };
-  if (failure.code === 'INVALID_CREDENTIALS' || failure.status === 401) {
+  if (isCredentialRefusal(failure)) {
     return { message: translate(language, 'login.error.invalidCredentials') };
   }
   return { message: translate(language, 'login.error.generic', { code: String(failure.code ?? failure.status) }) };

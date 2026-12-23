@@ -17,6 +17,12 @@ enum class CallPillRelease { Undock, Settle }
  * fois collée au bord haut et forcée au-delà, le bandeau ne se détache que tiré avec force.
  */
 object CallReducedForm {
+    /**
+     * La bande, sous le haut de la zone sûre, que la vignette au repos laisse libre à l'en-tête de l'écran (iOS
+     * `CallReducedForm.dockZone`, #24299). La poussée sous le doigt y entre encore : c'est le chemin vers le bandeau.
+     */
+    const val DOCK_ZONE_DP = 56f
+
     /** La course du doigt qui détache le bandeau en vignette. */
     const val UNDOCK_COURSE_DP = 160f
 

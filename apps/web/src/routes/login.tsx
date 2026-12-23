@@ -13,10 +13,11 @@ import { sessionStore } from '@/lib/api/session';
 import { useOnline } from '@/lib/net/online';
 import { holdPendingVerification } from '@/lib/pending-verification';
 import { canContinueLogin, resolveLoginDoor } from '@/lib/login-door';
+import { showFeedbackPill, type NotifyPill } from '@/lib/feedback/feedback-pill';
 import { isEmailValid } from '@/lib/signup-form';
 import { useSearch } from '@/lib/router';
 import { landingAfterSession, safeNextPath } from '@/lib/session-guard';
-import { placeLoginFailure } from '@/lib/view/auth-feedback';
+import { isCredentialRefusal, placeLoginFailure } from '@/lib/view/auth-feedback';
 import { resolveMagicLinkRequest } from '@/lib/view/magic-link';
 import { INFORM_FADE, layerMotion } from '@/lib/view/layer-presence';
 import { useShortViewport } from '@/lib/view/short-viewport';
@@ -165,6 +166,7 @@ export function LoginForm({
   ageBlocked: ageBlockedAtArrival = false,
   magicLinkDeps = defaultMagicLinkDeps,
   passwordLogin = auth.login,
+  notify = showFeedbackPill,
   accounts = { vault: accountVault, switcher: accountSwitcher },
   serverLabel = null,
 }: {
@@ -178,6 +180,7 @@ export function LoginForm({
   readonly magicLinkDeps?: MagicLinkPanelDeps;
   /** La connexion par mot de passe — injectable pour les témoins. */
   readonly passwordLogin?: typeof auth.login;
+  readonly notify?: NotifyPill;
   /** Le coffre des comptes et la bascule (#8286) — injectables pour les témoins. */
   readonly accounts?: { readonly vault: AccountVault; readonly switcher: AccountSwitcher };
   /** Le serveur visé, montré en développement seulement (#8287) — `null` : rien. */
@@ -204,6 +207,8 @@ export function LoginForm({
   const [passwordError, setPasswordError] = useState<string | null>(null);
   /** « Mot de passe oublié ? » ne paraît qu'après un refus de mot de passe. */
   const [passwordRefused, setPasswordRefused] = useState(false);
+  /** Le champ refusé reste marqué jusqu'à la frappe suivante : la pastille, elle, est repartie. */
+  const [passwordMarked, setPasswordMarked] = useState(false);
   /** Un compte SANS mot de passe (#25979) : rien n'est faux, le lien est offert. */
   const [passwordNotSet, setPasswordNotSet] = useState(false);
   /** Le code est parti : sa saisie remplace le formulaire, sur place. */
@@ -257,6 +262,7 @@ export function LoginForm({
     setPasswordError(null);
     setPasswordRefused(false);
     setPasswordNotSet(false);
+    setPasswordMarked(false);
     openForm(true);
     setSelectedAccount(account);
   }
@@ -279,6 +285,7 @@ export function LoginForm({
   function typePassword(value: string) {
     setPassword(value);
     setPasswordError(null);
+    setPasswordMarked(false);
   }
 
   /** MOT DE PASSE VIDE, ADRESSE E-MAIL : le code et le lien partent, par la
@@ -341,10 +348,13 @@ export function LoginForm({
       return;
     }
     if (!result.ok) {
-      setErrorMessage(placeLoginFailure(result, language).message);
-      const withoutPassword = result.code === 'PASSWORD_NOT_SET';
-      setPasswordNotSet(withoutPassword);
-      setPasswordRefused(!withoutPassword && (result.code === 'INVALID_CREDENTIALS' || result.status === 401));
+      const { message } = placeLoginFailure(result, language);
+      const refused = isCredentialRefusal(result);
+      setPasswordNotSet(result.code === 'PASSWORD_NOT_SET');
+      setPasswordRefused(refused);
+      setPasswordMarked(refused);
+      if (refused) notify({ tone: 'notice', text: message });
+      else setErrorMessage(message);
       return;
     }
     /* UN E-MAIL INCONNU DEVIENT UN COMPTE (#8034, contrat #8033) : la
@@ -376,7 +386,10 @@ export function LoginForm({
       setAgeBlocked(true);
       return;
     }
-    if (!result.ok) setErrorMessage(placeLoginFailure(result, language).message);
+    if (result.ok) return;
+    const { message } = placeLoginFailure(result, language);
+    if (isCredentialRefusal(result)) notify({ tone: 'notice', text: message });
+    else setErrorMessage(message);
   }
 
   function cancelTwoFactor() {
@@ -577,7 +590,7 @@ export function LoginForm({
                   value={password}
                   onValue={typePassword}
                   describedBy={describedBy}
-                  invalid={passwordError !== null}
+                  invalid={passwordError !== null || passwordMarked}
                   autoFocus={selectedAccount !== null}
                   onFocus={() => setFocused('password')}
                   onBlur={() => setFocused(null)}

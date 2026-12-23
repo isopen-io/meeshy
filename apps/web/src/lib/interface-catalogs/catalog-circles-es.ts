@@ -103,6 +103,7 @@ const es = {
   'bring.header.send': 'Hacer sonar el teléfono de {name}',
   'bring.confirm.send': 'Hacer sonar',
   'bring.ringing': 'Sonando en el teléfono de {name}',
+  'bring.open': 'Abrir la conversación',
   'bring.cancel': 'Cancelar el Bring',
   'bring.quota': 'No quedan Bring hoy para {name}',
   'bring.failed': 'El Bring no se envió, inténtalo de nuevo',

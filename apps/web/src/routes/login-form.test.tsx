@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { defaultMagicLinkDeps, type MagicLinkPanelDeps } from '@/components/magic-link-panel';
+import type { FeedbackPill } from '@/lib/feedback/feedback-pill';
 import type { LoginRequest, LoginResponseData } from '@/lib/api/auth';
 import type { ApiResult } from '@/lib/api/http';
 import { sessionStore } from '@/lib/api/session';
@@ -68,7 +69,7 @@ function mount(props: Partial<Parameters<typeof LoginForm>[0]> = {}): HTMLDivEle
   document.body.appendChild(container);
   root = createRoot(container);
   act(() => {
-    root.render(<LoginForm {...props} />);
+    root.render(<LoginForm notify={() => undefined} {...props} />);
   });
   return container;
 }
@@ -230,15 +231,22 @@ describe('/login — mot de passe rempli : la connexion par mot de passe', () =>
 
   test('« Mot de passe oublié ? » n’apparaît qu’APRÈS un refus de mot de passe, avec l’adresse tapée', async () => {
     const { passwordLogin } = gateway();
-    const el = mount({ passwordLogin });
+    const pills: FeedbackPill[] = [];
+    const el = mount({ passwordLogin, notify: (pill) => pills.push(pill) });
     type(el, '#login-username', 'ada@meeshy.example');
     type(el, '#login-password', 'faux');
     expect(forgotPassword(el)).toBeUndefined();
 
     await submit(el);
 
-    expect(text(el.querySelector('[role="alert"]'))).toBe('Identifiants invalides.');
+    expect(pills).toEqual([{ tone: 'notice', text: 'Identifiants invalides.' }]);
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+    expect(el.querySelector('#login-password')?.getAttribute('aria-invalid')).toBe('true');
     expect(forgotPassword(el)?.getAttribute('href')).toBe('/forgot-password?email=ada%40meeshy.example');
+
+    type(el, '#login-password', 'faux2');
+    expect(el.querySelector('#login-password')?.getAttribute('aria-invalid')).not.toBe('true');
+    expect(forgotPassword(el)).toBeDefined();
   });
 
   test('une panne de réseau n’est pas un refus de mot de passe : « Mot de passe oublié ? » reste absent', async () => {

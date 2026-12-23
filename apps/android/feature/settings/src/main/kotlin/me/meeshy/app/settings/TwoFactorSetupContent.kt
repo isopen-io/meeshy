@@ -232,9 +232,7 @@ private fun CodeStep(state: TwoFactorUiState, viewModel: TwoFactorViewModel, hap
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
             modifier = Modifier.fillMaxWidth(),
         )
-        if (state.flow.codeRejected) {
-            ErrorText(state.error)
-        }
+        ErrorText(state.error.takeIf { state.flow.codeRejected })
         Button(
             onClick = {
                 haptics.medium()

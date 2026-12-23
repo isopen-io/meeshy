@@ -5,16 +5,16 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
 import type { SendQueue } from '@/lib/send/send-queue';
 import { sendQueue } from '@/lib/send/send-queue-instance';
 import { sendToastOf, type SendToast } from '@/lib/send/send-toast';
-import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
+import { useLayerPresence } from '@/lib/view/dialog-exit';
 import { href, navigate } from '@/routes/route-table';
 
-import { BUTTON } from './ui-chrome';
+import { FeedbackPillCard, FeedbackPillOpen, PILL_EXIT_MS } from './feedback-pill';
 
 export { startSendQueue } from '@/lib/send/send-queue-instance';
 export { startOutboxDurability } from '@/lib/send/outbox-durability-instance';
 
 /**
- * LE TOAST D'APRÈS L'ENVOI (D5, #10949) — « Envoyé à Ana · Ouvrir », AUCUNE
+ * LE RETOUR D'APRÈS L'ENVOI (D5, #10949), dans la pastille du haut (#26117) — « Envoyé à Ana > », AUCUNE
  * navigation imposée. Il vit hors de la feuille : un envoi parti feuille
  * fermée, ou repris au lancement suivant, se dit aussi. Un envoi ne se dit
  * qu'une fois.
@@ -64,7 +64,7 @@ export function SendToastHost({ queue = sendQueue }: { readonly queue?: SendQueu
     return () => clearTimeout(timer);
   }, [toast, held]);
 
-  const shown = useLayerPresence(toast);
+  const shown = useLayerPresence(toast, PILL_EXIT_MS);
   /* La région d'annonce existe AVANT son premier message : née avec son texte, elle ne s'annoncerait pas. */
   return (
     <div role="status" aria-live="polite">
@@ -96,28 +96,16 @@ function SendToastCard({
         ? translateSendSheet(language, 'sendSheet.toast.failed')
         : translateSendSheet(language, 'sendSheet.toast.sentMany', { count: String(said.count) });
   return (
-    <div
-      data-send-toast={said.kind}
-      className="send-toast fixed inset-x-4 bottom-6 z-50 mx-auto flex max-w-md items-center gap-3 rounded-card px-4 py-3 shadow-lg"
-      {...layerMotion(leaving, { backgroundColor: 'var(--color-ios-ink)', color: 'var(--color-ios-card)' })}
-      onMouseEnter={() => hold(true)}
-      onMouseLeave={() => hold(false)}
-      onFocus={() => hold(true)}
-      onBlur={() => hold(false)}
-    >
-      <span className="min-w-0 flex-1 truncate text-body font-medium">{text}</span>
+    <FeedbackPillCard tone={said.kind === 'failed' ? 'failure' : 'success'} text={text} leaving={leaving} hold={hold} marker={{ 'data-send-toast': said.kind }}>
       {said.kind === 'one' ? (
-        <button
-          type="button"
-          data-send-toast-open=""
-          onClick={() => {
+        <FeedbackPillOpen
+          label={translateSendSheet(language, 'sendSheet.toast.open')}
+          marker={{ 'data-send-toast-open': '' }}
+          onOpen={() => {
             dismiss();
             navigate(href('thread', { conversation: said.conversationId }));
           }}
-          className={`${BUTTON.secondary} shrink-0`}
-        >
-          {translateSendSheet(language, 'sendSheet.toast.open')}
-        </button>
+        />
       ) : null}
       {said.kind === 'failed' && said.retryable ? (
         <button
@@ -127,11 +115,11 @@ function SendToastCard({
             dismiss();
             void queue.flush();
           }}
-          className={`${BUTTON.secondary} shrink-0`}
+          className="btn-press -my-2 min-h-11 shrink-0 px-2 text-body font-bold underline"
         >
           {translateSendSheet(language, 'sendSheet.state.retry')}
         </button>
       ) : null}
-    </div>
+    </FeedbackPillCard>
   );
 }

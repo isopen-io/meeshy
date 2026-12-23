@@ -8,6 +8,7 @@ import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
 import { appQueryClient } from '@/lib/api/query-client';
 import { bringAvailabilityQueryKey, type BringAvailabilityView } from '@/lib/bring/bring-api';
 import { createBringStore } from '@/lib/bring/bring-live';
+import type { FeedbackPill, NotifyPill } from '@/lib/feedback/feedback-pill';
 import { loadCirclesCatalog } from '@/lib/i18n-circles-catalog';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -63,8 +64,8 @@ function scripted(responses: Readonly<Record<string, ApiResult<unknown>>>) {
   return { deps: { source: 'gateway' as const, transport }, requests };
 }
 
-const slot = (props: { readonly deps: ReturnType<typeof scripted>['deps']; readonly store?: ReturnType<typeof createBringStore> }) => (
-  <ThreadHeaderBring language="fr" peerId={PEER} peerName="Ada" store={props.store ?? createBringStore()} deps={props.deps} />
+const slot = (props: { readonly deps: ReturnType<typeof scripted>['deps']; readonly store?: ReturnType<typeof createBringStore>; readonly notify?: NotifyPill }) => (
+  <ThreadHeaderBring language="fr" peerId={PEER} peerName="Ada" store={props.store ?? createBringStore()} deps={props.deps} notify={props.notify ?? (() => undefined)} />
 );
 
 describe('le Bring dans l’en-tête', () => {
@@ -124,7 +125,8 @@ describe('le Bring dans l’en-tête', () => {
     appQueryClient.setQueryData(bringAvailabilityQueryKey(PEER), availability());
     const store = createBringStore();
     const { deps, requests } = scripted({ 'POST /api/v1/bring/u-ada': { ok: true, data: sent } });
-    const node = await mount(slot({ deps, store }));
+    const pills: FeedbackPill[] = [];
+    const node = await mount(slot({ deps, store, notify: (pill) => pills.push(pill) }));
     await click(node.querySelector<HTMLButtonElement>(BUTTON));
     expect(requests.filter((req) => req.method === 'POST')).toHaveLength(0);
     expect(document.querySelector('[data-confirm-dialog="bring-send"]')?.textContent).toContain('Faire sonner le téléphone de Ada ?');
@@ -132,6 +134,7 @@ describe('le Bring dans l’en-tête', () => {
     expect(requests.filter((req) => req.method === 'POST')).toHaveLength(1);
     expect(store.getState().outgoing[PEER]?.bringId).toBe('b9');
     expect(node.querySelector(BUTTON)?.getAttribute('aria-label')).toBe('Annuler le Bring · Ça sonne chez Ada');
+    expect(pills).toEqual([{ tone: 'success', text: 'Ça sonne chez Ada' }]);
   });
 
   test('tant que ça sonne, toucher annule chez le destinataire, sans confirmation', async () => {
@@ -149,23 +152,25 @@ describe('le Bring dans l’en-tête', () => {
   test('quota épuisé : le bouton reste, dit le quota, et ne propose pas d’envoyer', async () => {
     appQueryClient.setQueryData(bringAvailabilityQueryKey(PEER), availability({ remainingToday: 0 }));
     const { deps, requests } = scripted({});
-    const node = await mount(slot({ deps }));
+    const pills: FeedbackPill[] = [];
+    const node = await mount(slot({ deps, notify: (pill) => pills.push(pill) }));
     const button = node.querySelector<HTMLButtonElement>(BUTTON);
     expect(button?.getAttribute('aria-label')).toBe('Plus de Bring aujourd’hui vers Ada');
     await click(button);
     expect(document.querySelector('[data-confirm-dialog="bring-send"]')).toBeNull();
-    expect(document.querySelector('[data-thread-bring-notice]')?.textContent).toBe('Plus de Bring aujourd’hui vers Ada');
+    expect(pills).toEqual([{ tone: 'notice', text: 'Plus de Bring aujourd’hui vers Ada' }]);
     expect(requests.filter((req) => req.method === 'POST')).toHaveLength(0);
   });
 
   test('un refus « bloqué » retire le bouton, sans rien dire', async () => {
     appQueryClient.setQueryData(bringAvailabilityQueryKey(PEER), availability());
     const { deps } = scripted({ 'POST /api/v1/bring/u-ada': { ok: false, status: 403, error: 'x', code: 'BRING_BLOCKED' } });
-    const node = await mount(slot({ deps }));
+    const pills: FeedbackPill[] = [];
+    const node = await mount(slot({ deps, notify: (pill) => pills.push(pill) }));
     await click(node.querySelector<HTMLButtonElement>(BUTTON));
     await click(document.querySelector<HTMLButtonElement>(CONFIRM));
     expect(node.querySelector(BUTTON)).toBeNull();
-    expect(document.querySelector('[data-thread-bring-notice]')).toBeNull();
+    expect(pills).toEqual([]);
   });
 });
 

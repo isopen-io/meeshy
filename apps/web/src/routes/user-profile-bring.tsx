@@ -9,6 +9,7 @@ import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { InfoHintButton, InfoHintText, useInfoHint, type InfoHint } from '@/components/info-hint';
 import { unwrap } from '@/lib/api/client';
+import { createDirectConversation } from '@/lib/api/conversations';
 import { apiDeps } from '@/lib/api/deps';
 import type { PersonSummary } from '@/lib/api/friend-requests';
 import { appQueryClient } from '@/lib/api/query-client';
@@ -24,12 +25,14 @@ import {
 } from '@/lib/bring/bring-api';
 import { bringStore, type BringStoreApi } from '@/lib/bring/bring-live';
 import { bringSpokenCount } from '@/lib/bring/bring-remaining-badge';
+import { showFeedbackPill, type NotifyPill } from '@/lib/feedback/feedback-pill';
 import { translate } from '@/lib/i18n-catalog';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { useCirclesCatalog } from '@/lib/use-circles-catalog';
 import { layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 
+import { href, navigate } from './route-table';
 import { FOCUS, INK, INK_2 } from './user-profile-style';
 
 /**
@@ -158,7 +161,8 @@ export function usePersonBring({
   personId,
   name,
   offered,
-  onNotice,
+  notify = showFeedbackPill,
+  inConversation = false,
   store,
   deps,
 }: {
@@ -166,7 +170,9 @@ export function usePersonBring({
   readonly personId: string;
   readonly name: string;
   readonly offered: boolean;
-  readonly onNotice: (message: string) => void;
+  readonly notify?: NotifyPill | undefined;
+  /** Déjà dans la conversation de cette personne : la pastille n'y mène pas. */
+  readonly inConversation?: boolean;
   readonly store: BringStoreApi;
   readonly deps: BringDeps;
 }) {
@@ -179,6 +185,12 @@ export function usePersonBring({
     appQueryClient.setQueryData<BringAvailabilityView>(key, (current) => (current === undefined ? current : { ...current, ...next }));
   };
 
+  const openConversation = async (): Promise<void> => {
+    const direct = await createDirectConversation(deps, personId);
+    if (direct.ok) return navigate(href('thread', { conversation: direct.data.id }));
+    notify({ tone: 'failure', text: translate(language, 'discover.announce.messageFailed') });
+  };
+
   const send = async (): Promise<void> => {
     setConfirming(false);
     setBusy(true);
@@ -187,15 +199,19 @@ export function usePersonBring({
     if (outcome.kind === 'sent') {
       store.getState().sent(outcome.sent);
       patch({ perDay: outcome.sent.perDay, remainingToday: outcome.sent.remainingToday });
-      return;
+      return notify({
+        tone: 'success',
+        text: translateCircles(language, 'bring.ringing', { name }),
+        ...(inConversation ? {} : { open: { label: translateCircles(language, 'bring.open'), run: () => void openConversation() } }),
+      });
     }
     if (outcome.kind === 'gone') return patch({ available: false, remainingToday: 0 });
     if (outcome.kind === 'cancelled') return;
     if (outcome.kind === 'quota') {
       patch({ remainingToday: 0 });
-      return onNotice(translateCircles(language, 'bring.quota', { name }));
+      return notify({ tone: 'notice', text: translateCircles(language, 'bring.quota', { name }) });
     }
-    onNotice(translateCircles(language, outcome.kind === 'offline' ? 'bring.offline' : 'bring.failed'));
+    notify({ tone: 'failure', text: translateCircles(language, outcome.kind === 'offline' ? 'bring.offline' : 'bring.failed') });
   };
 
   const cancel = (): void => {
@@ -251,14 +267,14 @@ export function ProfileBringRow({
   language,
   person,
   friend,
-  onNotice,
+  notify,
   store = bringStore,
   deps = apiDeps,
 }: {
   readonly language: InterfaceLanguage;
   readonly person: PersonSummary;
   readonly friend: boolean;
-  readonly onNotice: (message: string) => void;
+  readonly notify?: NotifyPill;
   readonly store?: BringStoreApi;
   readonly deps?: BringDeps;
 }) {
@@ -266,7 +282,7 @@ export function ProfileBringRow({
   const gate = useQuery({ ...relationRaiseGateQueryOptions(deps, person.id), enabled: !friend }, appQueryClient);
   const offered = friend || relationLevelIfAtLeast(gate.data?.accessLevel, 'FRIEND') !== null;
   const name = person.displayName ?? person.username;
-  const bring = usePersonBring({ language, personId: person.id, name, offered, onNotice, store, deps });
+  const bring = usePersonBring({ language, personId: person.id, name, offered, notify, store, deps });
 
   if (!ready) return null;
   return (

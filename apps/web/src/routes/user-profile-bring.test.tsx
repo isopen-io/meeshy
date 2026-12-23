@@ -6,6 +6,7 @@ import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
 import { appQueryClient } from '@/lib/api/query-client';
 import { bringAvailabilityQueryKey, type BringAvailabilityView } from '@/lib/bring/bring-api';
 import { createBringStore } from '@/lib/bring/bring-live';
+import type { FeedbackPill } from '@/lib/feedback/feedback-pill';
 import { loadCirclesCatalog } from '@/lib/i18n-circles-catalog';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -25,7 +26,7 @@ const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: b
 const { mount, unmountAll, click, settle } = createActMounter();
 
 beforeAll(async () => {
-  ensureHappyDomRegistered();
+  ensureHappyDomRegistered({ url: 'http://localhost/chats' });
   globals.IS_REACT_ACT_ENVIRONMENT = true;
   await loadCirclesCatalog('fr');
 });
@@ -152,7 +153,7 @@ describe('proposer le Bring hors amitié (#16623)', () => {
 
   test('un collègue de l’équipe sans lien : la passerelle sert `accessLevel` Sang, la ligne demande le Bring et le propose', async () => {
     const { deps, requests } = scripted({ 'GET /api/v1/relations/u-ada': gate('BLOOD'), 'GET /api/v1/bring/u-ada': open });
-    const node = await mount(<ProfileBringRow language="fr" person={ADA} friend={false} store={createBringStore()} deps={deps} onNotice={noop} />);
+    const node = await mount(<ProfileBringRow language="fr" person={ADA} friend={false} store={createBringStore()} deps={deps} notify={noop} />);
     await settle();
     await settle();
     expect(requests.map((req) => `${req.method} ${req.path}`)).toContain('GET /api/v1/bring/u-ada');
@@ -161,7 +162,7 @@ describe('proposer le Bring hors amitié (#16623)', () => {
 
   test('un inconnu : aucune demande de Bring, aucune ligne', async () => {
     const { deps, requests } = scripted({ 'GET /api/v1/relations/u-ada': gate('PUBLIC'), 'GET /api/v1/bring/u-ada': open });
-    const node = await mount(<ProfileBringRow language="fr" person={ADA} friend={false} store={createBringStore()} deps={deps} onNotice={noop} />);
+    const node = await mount(<ProfileBringRow language="fr" person={ADA} friend={false} store={createBringStore()} deps={deps} notify={noop} />);
     await settle();
     await settle();
     expect(requests.map((req) => `${req.method} ${req.path}`)).not.toContain('GET /api/v1/bring/u-ada');
@@ -170,18 +171,42 @@ describe('proposer le Bring hors amitié (#16623)', () => {
 
   test('un ami : le Bring se demande sans attendre la porte du lien', async () => {
     const { deps, requests } = scripted({ 'GET /api/v1/bring/u-ada': open });
-    await mount(<ProfileBringRow language="fr" person={ADA} friend store={createBringStore()} deps={deps} onNotice={noop} />);
+    await mount(<ProfileBringRow language="fr" person={ADA} friend store={createBringStore()} deps={deps} notify={noop} />);
     await settle();
     expect(requests.map((req) => `${req.method} ${req.path}`)).toEqual(['GET /api/v1/bring/u-ada']);
   });
 });
 
 describe('envoyer un Bring', () => {
+  const sendWith = async (response: ApiResult<unknown>): Promise<readonly FeedbackPill[]> => {
+    appQueryClient.setQueryData(bringAvailabilityQueryKey('u-ada'), availability());
+    const pills: FeedbackPill[] = [];
+    const { deps } = scripted({ 'POST /api/v1/bring/u-ada': response, 'POST /api/v1/conversations': { ok: true, data: { id: 'c-ada' } } });
+    const node = await mount(<ProfileBringRow language="fr" person={ADA} friend store={createBringStore()} deps={deps} notify={(pill) => pills.push(pill)} />);
+    await click(node.querySelector<HTMLButtonElement>('[data-bring-send]'));
+    await click(document.querySelector<HTMLButtonElement>('[data-confirm-dialog="bring-send"] [data-confirm="confirm"]'));
+    return pills;
+  };
+
+  test('parti : la pastille verte le dit et son « > » ouvre la conversation (#26117)', async () => {
+    const [pill] = await sendWith({ ok: true, data: sent });
+    expect(pill).toMatchObject({ tone: 'success', text: 'Ça sonne chez Ada', open: { label: 'Ouvrir la conversation' } });
+    await act(async () => pill?.open?.run());
+    await settle();
+    expect(location.pathname).toContain('c-ada');
+  });
+
+  test('quota : orange ; panne : rouge ; ni l’une ni l’autre ne mène ailleurs (#26117)', async () => {
+    expect(await sendWith({ ok: false, status: 429, error: 'x', code: 'BRING_QUOTA_EXCEEDED' })).toEqual([{ tone: 'notice', text: 'Plus de Bring aujourd’hui vers Ada' }]);
+    unmountAll();
+    expect(await sendWith({ ok: false, status: 500, error: 'x' })).toEqual([{ tone: 'failure', text: 'Le Bring n’est pas parti, réessayez' }]);
+  });
+
   test('confirmer fait sonner, suit le Bring et met le compteur à jour sans relire', async () => {
     appQueryClient.setQueryData(bringAvailabilityQueryKey('u-ada'), availability());
     const store = createBringStore();
     const { deps, requests } = scripted({ 'POST /api/v1/bring/u-ada': { ok: true, data: sent } });
-    const node = await mount(<ProfileBringRow language="fr" person={ADA} friend store={store} deps={deps} onNotice={noop} />);
+    const node = await mount(<ProfileBringRow language="fr" person={ADA} friend store={store} deps={deps} notify={noop} />);
     await click(node.querySelector<HTMLButtonElement>('[data-bring-send]'));
     expect(requests.filter((req) => req.method === 'POST')).toHaveLength(0);
     await click(document.querySelector<HTMLButtonElement>('[data-confirm-dialog="bring-send"] [data-confirm="confirm"]'));
@@ -195,7 +220,7 @@ describe('envoyer un Bring', () => {
     appQueryClient.setQueryData(bringAvailabilityQueryKey('u-ada'), availability());
     const notices: string[] = [];
     const { deps } = scripted({ 'POST /api/v1/bring/u-ada': { ok: false, status: 403, error: 'x', code: 'BRING_BLOCKED' } });
-    const node = await mount(<ProfileBringRow language="fr" person={ADA} friend store={createBringStore()} deps={deps} onNotice={(text) => notices.push(text)} />);
+    const node = await mount(<ProfileBringRow language="fr" person={ADA} friend store={createBringStore()} deps={deps} notify={(pill) => notices.push(pill.text)} />);
     await click(node.querySelector<HTMLButtonElement>('[data-bring-send]'));
     await click(document.querySelector<HTMLButtonElement>('[data-confirm-dialog="bring-send"] [data-confirm="confirm"]'));
     expect(node.querySelector('[data-bring-row]')).toBeNull();
@@ -206,7 +231,7 @@ describe('envoyer un Bring', () => {
     appQueryClient.setQueryData(bringAvailabilityQueryKey('u-ada'), availability());
     const notices: string[] = [];
     const { deps } = scripted({ 'POST /api/v1/bring/u-ada': { ok: false, status: 404, error: 'x', code: 'BRING_CANCELLED' } });
-    const node = await mount(<ProfileBringRow language="fr" person={ADA} friend store={createBringStore()} deps={deps} onNotice={(text) => notices.push(text)} />);
+    const node = await mount(<ProfileBringRow language="fr" person={ADA} friend store={createBringStore()} deps={deps} notify={(pill) => notices.push(pill.text)} />);
     await click(node.querySelector<HTMLButtonElement>('[data-bring-send]'));
     await click(document.querySelector<HTMLButtonElement>('[data-confirm-dialog="bring-send"] [data-confirm="confirm"]'));
     expect(notices).toEqual([]);
@@ -217,7 +242,7 @@ describe('envoyer un Bring', () => {
     appQueryClient.setQueryData(bringAvailabilityQueryKey('u-ada'), availability());
     const notices: string[] = [];
     const { deps } = scripted({ 'POST /api/v1/bring/u-ada': { ok: false, status: 429, error: 'x', code: 'BRING_QUOTA_EXCEEDED' } });
-    const node = await mount(<ProfileBringRow language="fr" person={ADA} friend store={createBringStore()} deps={deps} onNotice={(text) => notices.push(text)} />);
+    const node = await mount(<ProfileBringRow language="fr" person={ADA} friend store={createBringStore()} deps={deps} notify={(pill) => notices.push(pill.text)} />);
     await click(node.querySelector<HTMLButtonElement>('[data-bring-send]'));
     await click(document.querySelector<HTMLButtonElement>('[data-confirm-dialog="bring-send"] [data-confirm="confirm"]'));
     expect(node.textContent).toContain('Plus de Bring aujourd’hui vers Ada');
@@ -229,7 +254,7 @@ describe('envoyer un Bring', () => {
     const store = createBringStore();
     store.getState().sent(sent);
     const { deps, requests } = scripted({ 'DELETE /api/v1/bring/b9': { ok: true, data: { bringId: 'b9', stopped: true } } });
-    const node = await mount(<ProfileBringRow language="fr" person={ADA} friend store={store} deps={deps} onNotice={noop} />);
+    const node = await mount(<ProfileBringRow language="fr" person={ADA} friend store={store} deps={deps} notify={noop} />);
     await click(node.querySelector<HTMLButtonElement>('[data-bring-cancel]'));
     expect(store.getState().outgoing).toEqual({});
     expect(requests.map((req) => `${req.method} ${req.path}`)).toContain('DELETE /api/v1/bring/b9');

@@ -19,6 +19,7 @@ import { apiDeps } from '@/lib/api/deps';
 import type { ApiResult } from '@/lib/api/http';
 import type { ReachFailure } from '@/lib/api/link-failure';
 import { sessionStore } from '@/lib/api/session';
+import { showFeedbackPill, type NotifyPill } from '@/lib/feedback/feedback-pill';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
@@ -66,6 +67,7 @@ type PageProps = {
   readonly online: boolean;
   readonly language: InterfaceLanguage;
   readonly deps: AccountDeletionDeps;
+  readonly notify?: NotifyPill;
 };
 
 export function AccountDeletionPage({
@@ -256,7 +258,7 @@ function aroundPhrase(prompt: string): readonly [string, string] {
   return index < 0 ? [prompt, ''] : [prompt.slice(0, index), prompt.slice(index + DELETION_CONFIRMATION_PHRASE.length)];
 }
 
-function DeletionRequestPage({ online, language, deps }: PageProps) {
+function DeletionRequestPage({ online, language, deps, notify = showFeedbackPill }: PageProps) {
   const [phrase, setPhrase] = useState('');
   const [password, setPassword] = useState('');
   const [state, setState] = useState<RequestState>({ phase: 'editing', failure: null });
@@ -286,7 +288,9 @@ function DeletionRequestPage({ online, language, deps }: PageProps) {
       return;
     }
     warning();
-    setState({ phase: 'editing', failure: requestFailureOf(result) });
+    const refusal = requestFailureOf(result);
+    setState({ phase: 'editing', failure: refusal });
+    if (refusal === 'wrong-password') notify({ tone: 'notice', text: translate(language, REQUEST_FAILURE_COPY[refusal]) });
   }
 
   if (state.phase === 'sent') {
@@ -358,7 +362,13 @@ function DeletionRequestPage({ online, language, deps }: PageProps) {
           style={refused ? REFUSED_FIELD_STYLE : FIELD_STYLE}
         />
         {online ? null : <LinkAlert>{translate(language, 'linkPage.offline.title')}</LinkAlert>}
-        <FailureAlert id={alertId} silenced={failure === 'offline' && !online} text={failure === null ? null : translate(language, REQUEST_FAILURE_COPY[failure])} />
+        {/* Refusé, le champ reprend le focus et garde sa raison pour un lecteur d'écran ; à l'écran, la pastille la dit (#26117). */}
+        {refused ? (
+          <p id={alertId} className="sr-only">
+            {translate(language, REQUEST_FAILURE_COPY['wrong-password'])}
+          </p>
+        ) : null}
+        <FailureAlert id={`${alertId}-failure`} silenced={refused || (failure === 'offline' && !online)} text={failure === null ? null : translate(language, REQUEST_FAILURE_COPY[failure])} />
         <ActionButton type="submit" tone="danger" disabled={!ready} busy={sending}>
           {translate(language, sending ? 'accountDeletion.working' : 'accountDeletion.request.action')}
         </ActionButton>

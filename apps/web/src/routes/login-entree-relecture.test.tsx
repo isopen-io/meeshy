@@ -67,7 +67,7 @@ function mount(props: Partial<Parameters<typeof LoginForm>[0]> = {}) {
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
-  act(() => root.render(<LoginForm accounts={makeAccounts()} {...props} />));
+  act(() => root.render(<LoginForm notify={() => undefined} accounts={makeAccounts()} {...props} />));
   return container;
 }
 

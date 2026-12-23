@@ -103,6 +103,7 @@ const en = {
   'bring.header.send': 'Ring {name}’s phone',
   'bring.confirm.send': 'Ring',
   'bring.ringing': 'Ringing {name}',
+  'bring.open': 'Open conversation',
   'bring.cancel': 'Cancel the Bring',
   'bring.quota': 'No more Brings to {name} today',
   'bring.failed': 'The Bring didn’t go through, try again',

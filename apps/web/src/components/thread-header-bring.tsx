@@ -6,6 +6,7 @@ import type { BringDeps } from '@/lib/bring/bring-api';
 import { bringHeaderState } from '@/lib/bring/bring-header-law';
 import { bringStore, type BringStoreApi } from '@/lib/bring/bring-live';
 import { bringSpokenCount } from '@/lib/bring/bring-remaining-badge';
+import { showFeedbackPill, type NotifyPill } from '@/lib/feedback/feedback-pill';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { useCirclesCatalog } from '@/lib/use-circles-catalog';
@@ -15,7 +16,6 @@ import { BringBadge } from './bring-badge';
 import { CHROME_ACTION_HIT_CLASS } from './chrome-action';
 import { Glyph } from './glyph';
 import { MEESHY_MOTION_REBOUND } from './kit/meeshy-motion';
-import { ThreadHeaderNotice, useTransientNotice } from './thread-header-notice';
 
 /**
  * **LE BRING DANS L'EN-TÊTE D'UN DIRECT** (#17442, iso iOS
@@ -26,7 +26,7 @@ import { ThreadHeaderNotice, useTransientNotice } from './thread-header-notice';
  * - le bouton n'existe que si la passerelle sert `available: true` — c'est
  *   elle qui juge le niveau (dès Ami), le blocage et le service coupé ;
  * - tant que ça sonne, le même bouton ANNULE, sans confirmation ;
- * - quota épuisé, il reste et dit le quota dans le bandeau de l'en-tête.
+ * - quota épuisé, il reste et dit le quota dans la pastille du haut (#26117).
  */
 
 const DANGER = 'var(--color-error)';
@@ -54,18 +54,19 @@ export function ThreadHeaderBring({
   language,
   peerId,
   peerName,
+  notify = showFeedbackPill,
   store = bringStore,
   deps = apiDeps,
 }: {
   readonly language: InterfaceLanguage;
   readonly peerId: string;
   readonly peerName: string;
+  readonly notify?: NotifyPill;
   readonly store?: BringStoreApi;
   readonly deps?: BringDeps;
 }) {
   const ready = useCirclesCatalog(language);
-  const [notice, announce] = useTransientNotice();
-  const bring = usePersonBring({ language, personId: peerId, name: peerName, offered: true, onNotice: announce, store, deps });
+  const bring = usePersonBring({ language, personId: peerId, name: peerName, offered: true, notify, inConversation: true, store, deps });
   const state = bringHeaderState({ availability: bring.availability, ringing: bring.ringing });
   const disc = useRingRebound(state === 'ringing');
 
@@ -80,7 +81,7 @@ export function ThreadHeaderBring({
   const onPress = (): void => {
     impact('medium');
     if (state === 'ringing') return bring.cancel();
-    if (state === 'exhausted') return announce(quota);
+    if (state === 'exhausted') return notify({ tone: 'notice', text: quota });
     bring.ask();
   };
   return (
@@ -115,7 +116,6 @@ export function ThreadHeaderBring({
         </button>
       )}
       {bring.confirming ? <BringSendConfirm language={language} name={peerName} onConfirm={() => void bring.send()} onCancel={bring.dismiss} /> : null}
-      {notice === null ? null : <ThreadHeaderNotice text={notice} marker="bring" />}
     </>
   );
 }

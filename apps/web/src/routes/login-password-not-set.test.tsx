@@ -59,7 +59,7 @@ function mount(props: Partial<Parameters<typeof LoginForm>[0]> = {}): HTMLDivEle
   document.body.appendChild(container);
   root = createRoot(container);
   act(() => {
-    root.render(<LoginForm {...props} />);
+    root.render(<LoginForm notify={() => undefined} {...props} />);
   });
   return container;
 }

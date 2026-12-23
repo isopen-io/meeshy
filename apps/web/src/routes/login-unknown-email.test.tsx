@@ -53,7 +53,7 @@ function mount(login: (request: LoginRequest) => Promise<ApiResult<LoginResponse
   document.body.appendChild(container);
   root = createRoot(container);
   act(() => {
-    root.render(<LoginForm next={next} passwordLogin={login} />);
+    root.render(<LoginForm next={next} passwordLogin={login} notify={() => undefined} />);
   });
   return container;
 }
@@ -107,12 +107,12 @@ describe('/login — mot de passe rempli, e-mail inconnu ⇒ l’écran du code 
     await signInWith(el, 'pseudo', 'secret-1');
 
     expect(here().pathname).toBe('/login');
-    expect(el.querySelector('[role="alert"]')).not.toBeNull();
+    expect(el.querySelector('#login-password')?.getAttribute('aria-invalid')).toBe('true');
     expect(pendingVerificationFor('pseudo')).toBeNull();
   });
 
   test('le refus entre en fondu en glissant depuis le haut, comme sur iOS (#18322)', async () => {
-    const stub = loginStub({ ok: false, status: 401, error: 'Invalid credentials', code: 'INVALID_CREDENTIALS' });
+    const stub = loginStub({ ok: false, status: 429, error: 'Too many attempts' });
     const el = mount(stub.login);
 
     await signInWith(el, 'pseudo', 'secret-1');
