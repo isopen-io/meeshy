@@ -17,6 +17,24 @@ class CallVignetteWiringTest {
     private val place = source("../feature/calls/src/main/kotlin/me/meeshy/app/calls/CallVignettePlace.kt")
     private val pinch = source("../feature/calls/src/main/kotlin/me/meeshy/app/calls/CallVignettePinch.kt")
 
+    /**
+     * #26108 — la vignette et ses porteurs d'état : un interdit qui ne lirait que `CallVignette.kt` laisserait passer ce
+     * qu'on déplacerait dans un porteur. Les interdits lisent toute la famille `CallVignette*.kt`.
+     */
+    private val vignetteFamily = File("../feature/calls/src/main/kotlin/me/meeshy/app/calls")
+        .listFiles { file -> file.name.startsWith("CallVignette") && file.name.endsWith(".kt") }
+        .orEmpty()
+        .sortedBy { it.name }
+        .joinToString("\n") { it.readText() }
+
+    @Test
+    fun `the forbidden reads cover the vignette and every state holder it composes (#26108)`() {
+        listOf("fun CallVignetteLayer(", "class CallVignetteArbiter(", "class CallVignettePlace(", "class CallVignettePinch",
+            "class CallVignetteBandPush(", "class CallVignetteEdge(").forEach {
+            assertWithMessage("la famille lue porte : $it").that(vignetteFamily).contains(it)
+        }
+    }
+
     @Test
     fun `one reduced form at a time, decided by the pure presence law (#24160)`() {
         val reduced = source("src/main/kotlin/me/meeshy/app/navigation/ReducedCall.kt")
@@ -66,10 +84,10 @@ class CallVignetteWiringTest {
     @Test
     fun `the vignette carries no call control and no text, only images and icons (#24128)`() {
         listOf("onToggleMute", "onToggleSpeaker", "onHangUp", "IconButton").forEach {
-            assertWithMessage("aucun bouton : $it").that(vignette).doesNotContain(it)
+            assertWithMessage("aucun bouton : $it").that(vignetteFamily).doesNotContain(it)
         }
-        assertWithMessage("ni nom ni durée écrits").that(vignette).doesNotContain("pillStatusLine(")
-        assertWithMessage("ni nom ni durée écrits").that(vignette).doesNotContain("CallReducedCaption.caption(")
+        assertWithMessage("ni nom ni durée écrits").that(vignetteFamily).doesNotContain("pillStatusLine(")
+        assertWithMessage("ni nom ni durée écrits").that(vignetteFamily).doesNotContain("CallReducedCaption.caption(")
         assertThat(vignette).contains("CallReducedFrame.resolve(")
         assertThat(place).contains("CallVignetteGlide.landing(")
     }
@@ -81,7 +99,7 @@ class CallVignetteWiringTest {
         val frame = source("../core/model/src/main/kotlin/me/meeshy/sdk/model/call/CallReducedFrame.kt")
         listOf("signalingDegraded", "networkLost", "connectionQuality").forEach {
             assertWithMessage("l'hôte de la vignette ne lit pas : $it").that(vignetteHost).doesNotContain(it)
-            assertWithMessage("la vignette ne reçoit pas : $it").that(vignette).doesNotContain(it)
+            assertWithMessage("la vignette ne reçoit pas : $it").that(vignetteFamily).doesNotContain(it)
         }
         listOf("isReconnecting", "isSignalingDegraded", "isPeerReconnecting", "isNetworkLost").forEach {
             assertWithMessage("la vignette ne décide rien du lien : $it").that(frame).doesNotContain(it)
@@ -106,13 +124,13 @@ class CallVignetteWiringTest {
         assertThat(pinch).contains("CallVignetteSize.nextTier(")
         assertThat(vignette).contains("customActions = sizeActions")
         assertThat(sizeUi).contains("CustomAccessibilityAction(")
-        assertThat(vignette).doesNotContain("VIGNETTE_WIDTH")
+        assertThat(vignetteFamily).doesNotContain("VIGNETTE_WIDTH")
     }
 
     @Test
     fun `the pinch is never restarted by the size it changes (#24472)`() {
         assertWithMessage("le détecteur ne se relance pas à chaque taille interpolée").that(vignette).contains(".pointerInput(Unit)")
-        assertThat(vignette).doesNotContain("pointerInput(bounds")
+        assertThat(vignetteFamily).doesNotContain("pointerInput(bounds")
     }
 
     @Test
@@ -123,7 +141,7 @@ class CallVignetteWiringTest {
         assertThat(host).contains("sizeTier = sizeTier")
         assertThat(host).contains("onSizeTierChange = onTierChange")
         assertWithMessage("la taille ne vit pas dans la vignette, qui quitte la composition à la réouverture")
-            .that(vignette).doesNotContain("var tierIndex")
+            .that(vignetteFamily).doesNotContain("var tierIndex")
     }
 
     @Test
