@@ -1,4 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="call_status_connected">Verbunden</string>
+    <string name="call_status_reconnecting">Verbindung wird wiederhergestellt (%1$d)…</string>
+    <string name="call_pill_ongoing">Laufender Anruf mit %1$s</string>
+    <string name="call_pill_reopen">Zurück zum Anruf</string>
+    <string name="call_history_outgoing">Ausgehender Anruf</string>
+    <string name="call_quality_excellent">Ausgezeichnete Verbindung</string>
+    <string name="call_quality_fair">Mittelmäßige Verbindung</string>
+    <string name="call_quality_poor">Schlechte Verbindung</string>
+    <string name="call_waiting_reject_a11y">Anruf von %1$s ablehnen</string>
+    <string name="call_waiting_answer_a11y">Aktuellen Anruf beenden und %1$s annehmen</string>
+    <string name="call_peer_quality_degraded">Die Verbindung von %1$s ist instabil</string>
+    <string name="call_peer_muted">Das Mikrofon von %1$s ist aus</string>
+    <string name="call_peer_camera_off">Die Kamera von %1$s ist aus</string>
 </resources>

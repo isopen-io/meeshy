@@ -46,6 +46,30 @@ nonisolated struct MessageCardLoadedMedia: Sendable {
         }
     }
 
+    /// Les pixels déjà en MÉMOIRE, quelle que soit leur finesse : de quoi peindre
+    /// tout de suite. Ils ne dispensent pas de charger les vrais.
+    static func glance(at items: [MessageCardSubjectMedia]) -> MessageCardPictures {
+        let images = items.compactMap { item -> (String, CGImage)? in
+            guard item.media.kind != .audio else { return nil }
+            let addresses = item.media.kind == .image ? [item.fileURL, item.posterURL] : [item.posterURL]
+            return addresses.compactMap { $0 }.filter { !$0.isEmpty }.lazy
+                .compactMap { DiskCacheStore.cachedImage(for: MessageCardMediaLoader.resolved($0), maxPixelSize: 128)?.cgImage }
+                .first.map { (item.media.id, $0) }
+        }
+        return MessageCardPictures(Dictionary(images, uniquingKeysWith: { first, _ in first }))
+    }
+
+    /// Tout est chargé : chaque visuel a ses vrais pixels, chaque son a été lu.
+    func holds(_ items: [MessageCardSubjectMedia]) -> Bool {
+        items.allSatisfy { $0.media.kind == .audio ? sounds[$0.fileURL] != nil : pictures.images[$0.media.id] != nil }
+    }
+
+    /// Ces pixels, là où les vrais ne sont pas encore arrivés.
+    func over(_ glance: MessageCardPictures) -> MessageCardLoadedMedia {
+        MessageCardLoadedMedia(pictures: MessageCardPictures(glance.images.merging(pictures.images) { _, loaded in loaded }),
+                               sounds: sounds, failed: failed)
+    }
+
     /// Le fichier local du son PEINT — le premier son de la carte —, ou `nil` :
     /// jamais la voix d'un autre son sous sa transcription (revue #8979).
     func soundFile(of items: [MessageCardSubjectMedia]) -> URL? {
@@ -154,7 +178,7 @@ nonisolated enum MessageCardMediaLoader {
            let image = await CacheCoordinator.shared.images.image(for: resolved(poster), maxPixelSize: 1080)?.cgImage {
             return image
         }
-        guard let url = URL(string: resolved(item.fileURL)) else { return nil }
+        guard !item.fileURL.isEmpty, let url = URL(string: resolved(item.fileURL)) else { return nil }
         return await VideoThumbnailGenerator.shared.image(for: .firstFrame(of: url, maxDimension: 1080))?.cgImage
     }
 

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_projection_channel_name">Bildschirmaufnahme</string>
+    <string name="call_projection_share_title">Du teilst deinen Bildschirm</string>
+    <string name="call_projection_share_text">Dein Bildschirm ist für die anderen Teilnehmer sichtbar.</string>
+    <string name="call_projection_recording_title">Anruf wird aufgezeichnet</string>
+    <string name="call_projection_recording_text">Das Anrufvideo wird aufgezeichnet.</string>
+    <string name="call_projection_denied">Die Bildschirmaufnahme wurde nicht erlaubt.</string>
+</resources>

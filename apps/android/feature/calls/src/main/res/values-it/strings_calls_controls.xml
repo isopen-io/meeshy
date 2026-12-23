@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_control_more_caption">Altro</string>
+    <string name="call_control_expanded">Espanso</string>
+    <string name="call_control_collapsed">Compresso</string>
+    <string name="call_control_output_hint">Sceglie dove viene riprodotto l\'audio della chiamata</string>
+    <string name="call_control_video_paused">Video in pausa (connessione debole)</string>
+    <string name="call_control_video_paused_caption">In pausa</string>
+    <string name="call_control_video_paused_hint">Tocca per spegnere la fotocamera. Il video riprende automaticamente se la connessione migliora.</string>
+    <string name="call_panel_close">Chiudi</string>
+</resources>

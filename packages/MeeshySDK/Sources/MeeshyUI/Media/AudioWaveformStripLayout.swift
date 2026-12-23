@@ -47,6 +47,21 @@ nonisolated public enum AudioWaveformStripLayout {
         }
     }
 
+    /// **Les trois états d'une barre, et la tête** (#25948) : `head` là où on lit,
+    /// `played` ce que cette écoute vient de lire, `heard` ce qui a déjà été
+    /// écouté un jour, `unheard` ce qui ne l'a jamais été.
+    public enum BarTone: Sendable, Equatable { case head, played, heard, unheard }
+
+    public static func tone(index: Int, playedBars: Int, heardBars: Int) -> BarTone {
+        if index < playedBars { return index == playedBars - 1 ? .head : .played }
+        return index < heardBars ? .heard : .unheard
+    }
+
+    /// La barre de tête se dresse : la position se lit aussi sans la couleur.
+    public static func drawnHeight(_ height: CGFloat, tone: BarTone) -> CGFloat {
+        tone == .head ? barMaxHeight : height
+    }
+
     /// Le nombre de barres lues : une barre l'est quand son centre est atteint.
     /// Il ne change qu'au franchissement d'une barre : c'est lui, pas la
     /// fraction, que la feuille des barres compare.

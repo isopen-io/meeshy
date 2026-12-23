@@ -30,6 +30,7 @@ extension MessageCardExportSheet {
         let width = min(space.width, space.height * ratio)
         let height = width / ratio
         let scale = width / rendered.size.width
+        let targets = framingTargets
         return ZStack(alignment: .topLeading) {
             Button { pick(.background) } label: {
                 Image(uiImage: rendered.image)
@@ -39,8 +40,8 @@ extension MessageCardExportSheet {
             .buttonStyle(.plain)
             .accessibilityLabel(MessageCardExportText.partLabel(.background))
             .accessibilityHint(MessageCardExportText.text("export.card.hint", "Touchez une partie de la carte pour la régler"))
-            if cropping {
-                cropLayer(rendered, scale: scale)
+            if !targets.isEmpty {
+                cropLayer(targets, rendered: rendered, scale: scale)
             } else {
                 ForEach(Array(rendered.regions.enumerated()), id: \.offset) { _, region in
                     zone(region, scale: scale)
@@ -54,9 +55,8 @@ extension MessageCardExportSheet {
         .environment(\.layoutDirection, .leftToRight)
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lgPlus, style: .continuous))
         .shadow(color: .black.opacity(0.22), radius: 18, y: 8)
-        .opacity(ready || pinch != nil || cropping ? 1 : 0.7)
+        .opacity(ready || pinch != nil || !targets.isEmpty ? 1 : 0.7)
         .meeshyMotion(.rise, value: ready)
-        .overlay(alignment: .topTrailing) { cropControl(rendered) }
         .gesture(cardPinch)
     }
 
@@ -113,7 +113,7 @@ extension MessageCardExportSheet {
     private var cardPinch: some Gesture {
         MagnificationGesture()
             .onChanged { value in
-                guard !cropping, pinch?.fromZone != true, let part = focus, MessageCardScales.parts.contains(part) else { return }
+                guard framingTargets.isEmpty, pinch?.fromZone != true, let part = focus, MessageCardScales.parts.contains(part) else { return }
                 pinch = MessageCardPinch(part: part, factor: value, fromZone: false)
             }
             .onEnded { value in
@@ -130,13 +130,14 @@ extension MessageCardExportSheet {
     }
 
     /// L'échelle d'une partie, multipliée — bornée par la carte et aimantée par
-    /// `MessageCardScales` ; la partie devient la partie désignée, et son onglet s'ouvre.
+    /// `MessageCardScales` ; la partie devient la partie désignée. Sa facette
+    /// s'ouvre, sauf celle des médias : le cadrage volerait le pincement en cours.
     func rescale(_ part: MessageCardPartID, by factor: Double) {
         format.disposition.scales[part] = format.disposition.scales.pinched(part, by: factor, limit: scaleLimit(of: part))
         meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             touched = true
             focus = part
-            tab = MessageCardExportTab.of(part)
+            if part != .media { navigation.open(ImagerFacet.touched(ImagerTouch(part), facts: facts)) }
         }
     }
 
@@ -240,59 +241,57 @@ struct MessageCardCompositionBar: View {
 
     var body: some View {
         let layout = Self.layout(modes: composition.modes, offersPostToggle: composition.offersPostToggle)
-        VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            HStack(spacing: MeeshySpacing.sm) {
-                if !layout.scrollingModes.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: MeeshySpacing.sm) {
-                            ForEach(layout.scrollingModes, id: \.self) { item in
-                                chip(MessageCardCommentComposition.label(of: item), systemImage: nil, selected: mode == item) {
-                                    select(item)
-                                }
-                            }
+        HStack(spacing: MeeshySpacing.sm) {
+            MeeshyFadingScrollView {
+                HStack(spacing: MeeshySpacing.sm) {
+                    ForEach(layout.scrollingModes, id: \.self) { item in
+                        chip(MessageCardCommentComposition.label(of: item), systemImage: nil, selected: mode == item) {
+                            select(item)
                         }
                     }
-                }
-                if layout.pinsPostToggle {
-                    chip(MessageCardCommentComposition.postToggleLabel, systemImage: showsPost ? "checkmark" : "plus", selected: showsPost) {
-                        showsPost.toggle()
+                    if Self.showsHeadPicker(offersHeadChoice: composition.offersHeadChoice, showsPost: showsPost) {
+                        MessageCardHeadMediaPicker(
+                            media: composition.headMedia,
+                            selected: headMediaID ?? composition.defaultHeadMediaID,
+                            choose: { headMediaID = $0 }
+                        )
+                        .transition(.opacity)
                     }
-                    .fixedSize()
-                }
-            }
-            if Self.showsHeadPicker(offersHeadChoice: composition.offersHeadChoice, showsPost: showsPost) {
-                MessageCardHeadMediaPicker(
-                    media: composition.headMedia,
-                    selected: headMediaID ?? composition.defaultHeadMediaID,
-                    choose: { headMediaID = $0 }
-                )
-                .transition(.opacity.combined(with: .move(edge: .top)))
-            }
-            if composition.withheldByAudience {
-                Label(MessageCardCommentComposition.withheldNotice, systemImage: "lock")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("export.compose.withheld")
-            }
-            if mode == .chosenReplies {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: MeeshySpacing.sm) {
-                        ForEach(composition.choosable) { comment in
-                            let selected = chosen.contains(comment.id)
-                            chip("\(comment.author) · \(Self.excerpt(composition.source.read(comment.displayContent)))",
-                                 systemImage: selected ? "checkmark.circle.fill" : "circle", selected: selected) {
-                                if selected { chosen.remove(comment.id) } else { chosen.insert(comment.id) }
-                            }
-                        }
+                    if composition.withheldByAudience {
+                        Label(MessageCardCommentComposition.withheldNotice, systemImage: "lock")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(3)
+                            .frame(maxWidth: 240, alignment: .leading)
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("export.compose.withheld")
+                    }
+                    if mode == .chosenReplies {
+                        replies.transition(.opacity)
                     }
                 }
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                .padding(.horizontal, MeeshySpacing.lg)
+            }
+            if layout.pinsPostToggle {
+                chip(MessageCardCommentComposition.postToggleLabel, systemImage: showsPost ? "checkmark" : "plus", selected: showsPost) {
+                    showsPost.toggle()
+                }
+                .fixedSize()
+                .padding(.trailing, MeeshySpacing.lg)
             }
         }
         .meeshyMotion(.rise, value: mode)
         .meeshyMotion(.rise, value: showsPost)
+    }
+
+    private var replies: some View {
+        ForEach(composition.choosable) { comment in
+            let selected = chosen.contains(comment.id)
+            chip("\(comment.author) · \(Self.excerpt(composition.source.read(comment.displayContent)))",
+                 systemImage: selected ? "checkmark.circle.fill" : "circle", selected: selected) {
+                if selected { chosen.remove(comment.id) } else { chosen.insert(comment.id) }
+            }
+        }
     }
 
     private func select(_ next: PostCommentCardMode) {
@@ -348,31 +347,30 @@ struct MessageCardHeadMediaPicker: View {
     private static let side: CGFloat = 56
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: MeeshySpacing.sm) {
-                ForEach(Array(media.enumerated()), id: \.element.media.id) { index, item in
-                    let isSelected = item.media.id == selected
-                    Button {
-                        choose(item.media.id)
-                    } label: {
-                        tile(item)
-                            .frame(width: Self.side, height: Self.side)
-                            .clipped()
-                            .contentShape(Rectangle())
-                            .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: MeeshyRadius.smPlus, style: .continuous)
-                                    .strokeBorder(Color(uiColor: .label), lineWidth: isSelected ? 3 : 0)
-                            )
-                            .opacity(isSelected ? 1 : 0.72)
-                    }
-                    .buttonStyle(MessageCardPressStyle())
-                    .accessibilityLabel(MessageCardCommentComposition.headLabel(of: item.media.kind, position: index + 1))
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
-                    .accessibilityIdentifier("export.compose.head.\(index + 1)")
+        HStack(spacing: MeeshySpacing.sm) {
+            ForEach(Array(media.enumerated()), id: \.element.media.id) { index, item in
+                let isSelected = item.media.id == selected
+                Button {
+                    choose(item.media.id)
+                } label: {
+                    tile(item)
+                        .frame(width: Self.side, height: Self.side)
+                        .clipped()
+                        .contentShape(Rectangle())
+                        .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: MeeshyRadius.smPlus, style: .continuous)
+                                .strokeBorder(Color(uiColor: .label), lineWidth: isSelected ? 3 : 0)
+                        )
+                        .opacity(isSelected ? 1 : 0.72)
                 }
+                .buttonStyle(MessageCardPressStyle())
+                .accessibilityLabel(MessageCardCommentComposition.headLabel(of: item.media.kind, position: index + 1))
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                .accessibilityIdentifier("export.compose.head.\(index + 1)")
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityLabel(MessageCardCommentComposition.headPickerTitle)
     }
 

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState, useSyncExternalStore } from 'react';
 
+import { useImagerSilence } from '@/lib/export/imager-door';
 import { closePublicationImage, publicationImageRequest, subscribePublicationImage } from '@/lib/export/publication-image-store';
 import { useViewer } from '@/lib/view/use-viewer';
 
@@ -22,6 +23,7 @@ export function PublicationImageHost() {
   const request = useSyncExternalStore(subscribePublicationImage, publicationImageRequest, publicationImageRequest);
   const viewer = useViewer();
   const [announcement, setAnnouncement] = useState('');
+  useImagerSilence(request !== null);
   return (
     <>
       <p role="status" aria-live="polite" className="sr-only" data-publication-image-status="">

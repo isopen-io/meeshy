@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { INITIAL_MESSAGE_CARD_FORMAT } from '@/lib/export/message-card-format';
 import type { MessageCardSubject } from '@/lib/export/message-card-subject';
 
-import { messageCardInputOf } from './thread-export-sheet';
+import { messageCardInputOf } from '@/lib/export/message-card-input';
 
 /**
  * #9236 — LE CRÉDIT D'UN MÉDIA se nomme comme les autres noms de la carte :

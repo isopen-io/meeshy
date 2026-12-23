@@ -25,6 +25,7 @@ import me.meeshy.sdk.model.auth.EmailVerificationRequest
 import me.meeshy.sdk.model.auth.KeepSignedInPolicy
 import me.meeshy.sdk.model.auth.LoginAccountIntent
 import me.meeshy.sdk.model.auth.LoginDoor
+import me.meeshy.sdk.model.auth.LoginRefusal
 import me.meeshy.sdk.model.auth.LoginEmailCandidate
 import me.meeshy.sdk.model.auth.LoginFlow
 import me.meeshy.sdk.model.auth.LoginFlowEvent
@@ -49,6 +50,8 @@ data class AuthUiState(
     val isSubmitting: Boolean = false,
     val errorMessage: String? = null,
     @get:StringRes val errorRes: Int? = null,
+    /** L'argument de [errorRes] quand sa phrase en a un : l'instant de reprise d'un compte verrouillé (#25978). */
+    val errorArg: String? = null,
     val isAuthenticated: Boolean = false,
     /** Un compte (JWT) est connecté, pas seulement une session d'invité de lien : un lien de visiteur en attente ne se rejoue qu'alors. */
     val hasAccount: Boolean = false,
@@ -412,10 +415,36 @@ class AuthViewModel @Inject constructor(
         viewModelScope.launch {
             when (val result = authRepository.loginOutcome(current.username.trim(), current.password, rememberDevice = current.keepsNewSession)) {
                 is NetworkResult.Failure -> {
-                    showRefusal(result.error.code, result.error.httpStatus, result.error.message)
-                    notePasswordRefusal(CredentialRefusal.classify(result.error.code, result.error.httpStatus))
+                    val error = result.error
+                    val helping = LoginRefusal.classify(error.code, error.httpStatus, error.lockedUntilEpochMillis)
+                    if (helping != null) {
+                        showLoginRefusal(helping)
+                    } else {
+                        showRefusal(error.code, error.httpStatus, error.message)
+                        notePasswordRefusal(CredentialRefusal.classify(error.code, error.httpStatus))
+                    }
                 }
                 is NetworkResult.Success -> followOutcome(result.data)
+            }
+        }
+    }
+
+    /**
+     * Le refus qui aide (#25978, #25979, miroir iOS `LoginView.presentRefusalIfNeeded`) : la phrase du catalogue, jamais
+     * celle de la passerelle. Un compte verrouillé dit à partir de quand réessayer ; un compte sans mot de passe ne fait
+     * pas paraître « Mot de passe oublié ? » — le champ se vide, et le bouton devient « Envoyer un lien de connexion par
+     * e-mail » dès que l'identifiant est une adresse : un geste.
+     */
+    private fun showLoginRefusal(refusal: LoginRefusal) {
+        _state.update {
+            when (refusal) {
+                LoginRefusal.PasswordNotSet ->
+                    it.copy(isSubmitting = false, errorMessage = null, errorRes = R.string.login_error_password_not_set, errorArg = null, password = "")
+                is LoginRefusal.Locked -> {
+                    val instant = LoginRefusal.retryInstant(refusal.untilEpochMillis, cacheClock.nowMillis())
+                    val res = if (instant == null) R.string.login_error_locked else R.string.login_error_locked_until
+                    it.copy(isSubmitting = false, errorMessage = null, errorRes = res, errorArg = instant)
+                }
             }
         }
     }

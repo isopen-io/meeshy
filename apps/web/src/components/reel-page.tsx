@@ -27,6 +27,7 @@ import { publicationImageable } from '@/lib/feed/publication-imageable';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { reelStageOf } from '@/lib/reels/scene';
+import { useInterrupted } from '@/lib/view/use-interrupted';
 import type { ReelImagerOptions } from '@/lib/reels/reel-imager';
 import { reelPreloadOf, type ReelPageMode } from '@/lib/reels/thread';
 import { useFrameProgress } from '@/lib/view/frame-progress';
@@ -490,6 +491,8 @@ export const ReelPage = memo(function ReelPage(props: ReelPageProps) {
     [noteMutes, soundOn, onToggleSound],
   );
   const chromeHidden = props.chromeHidden === true;
+  /* « IMAGER » TIENT LE RÉEL (#25965) — en pause et NET tant que l'atelier le recouvre ; il reprend à la fermeture. */
+  const interrupted = useInterrupted();
   const underSheet = reelUnderSheet({ yieldTo: props.sceneYield ?? 'full', active: mode === 'active' });
   /* LES TAPS D'IDENTITÉ (#10502) — le même écouteur que la carte du fil. */
   const postId = model.id;
@@ -523,7 +526,7 @@ export const ReelPage = memo(function ReelPage(props: ReelPageProps) {
         preferredLanguages={props.preferredLanguages}
         onSoundBlocked={props.onSoundBlocked}
         onSoundUnavailable={setSoundUnavailable}
-        held={underSheet.held}
+        held={underSheet.held || (interrupted && mode === 'active')}
         {...(props.mediaDeps !== undefined ? { mediaDeps: props.mediaDeps } : {})}
       />
       {underSheet.veiled ? <ReelVeil src={stagePosterOf(stage)} /> : null}

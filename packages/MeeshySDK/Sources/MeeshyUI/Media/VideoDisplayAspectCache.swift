@@ -3,7 +3,7 @@ import MeeshySDK
 import os
 
 /// In-memory cache des aspect ratios d'affichage (post-rotation `preferredTransform`)
-/// par URL d'attachment vidéo. Évite de re-résoudre l'`AVAsset` à chaque apparition
+/// par FICHIER vidéo (`MediaCacheIdentity`) : clé, adresse résolue et adresse signée se valent. Évite de re-résoudre l'`AVAsset` à chaque apparition
 /// de bulle.
 ///
 /// Vie : session (vidé au cold start). Borné à `capacity` entrées, les plus anciennes partent d'abord : une
@@ -20,11 +20,11 @@ public actor VideoDisplayAspectCache {
     public init() {}
 
     public func ratio(for url: String) -> CGFloat? {
-        cache[url]
+        cache[MediaCacheIdentity.resolvedStableAddress(of: url)]
     }
 
     public func store(_ ratio: CGFloat, for url: String) {
-        cache[url] = ratio
+        cache[MediaCacheIdentity.resolvedStableAddress(of: url)] = ratio
         Self.memorize(ratio, for: url)
     }
 
@@ -38,11 +38,13 @@ public actor VideoDisplayAspectCache {
         initialState: BoundedFIFOMap<String, CGFloat>(capacity: VideoDisplayAspectCache.capacity))
 
     public nonisolated static func memorized(for url: String) -> CGFloat? {
-        memo.withLock { $0[url] }
+        let key = MediaCacheIdentity.resolvedStableAddress(of: url)
+        return memo.withLock { $0[key] }
     }
 
     public nonisolated static func memorize(_ ratio: CGFloat, for url: String) {
         guard ratio.isFinite, ratio > 0, !url.isEmpty else { return }
-        memo.withLock { $0[url] = ratio }
+        let key = MediaCacheIdentity.resolvedStableAddress(of: url)
+        memo.withLock { $0[key] = ratio }
     }
 }

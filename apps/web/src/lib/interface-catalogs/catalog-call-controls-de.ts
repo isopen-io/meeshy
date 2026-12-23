@@ -73,6 +73,8 @@ const de = {
   'callControls.journal.view': 'Version des Protokolls',
   'callControls.camera.denied': 'Der Kamerazugriff wurde verweigert',
   'callControls.camera.failed': 'Die Kamera konnte nicht geöffnet werden',
+  'callControls.camera.lost': 'Kamera verloren: sie ist aus',
+  'callControls.microphone.lost': 'Mikrofon verloren: Sie sind stumm',
   'callControls.camera.settings': 'Einstellungen',
   'callControls.transcription.permission.peer': 'Die andere Person liest Untertitel. Deine Stimme transkribieren?',
   'callControls.transcription.permission.accept': 'Transkribieren',

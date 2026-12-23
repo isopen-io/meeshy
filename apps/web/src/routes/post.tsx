@@ -220,7 +220,7 @@ export default function PostDetailScreen() {
     <div className="relative flex h-dvh flex-col overflow-hidden pt-safe">
       <PostDetailHeader
         {...(model !== undefined && !visitor && !model.isReel
-          ? { trailing: <ModelPostMenu model={model} isDetail tone="card" menu={menu} onShare={onShare} onGesture={onGesture} imagerInRail={publicationImageable(model)} /> }
+          ? { trailing: <ModelPostMenu model={model} isDetail tone="card" menu={menu} onShare={onShare} onGesture={onGesture} shareInRail bookmarkInRail imagerInRail={publicationImageable(model)} /> }
           : {})}
       />
       <div ref={setNoticeSlot} className="relative flex min-h-0 flex-1 flex-col">

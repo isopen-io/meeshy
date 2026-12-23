@@ -15,6 +15,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.delay
+import me.meeshy.ui.component.export.LocalImagerPresence
 import me.meeshy.sdk.model.mediacache.MediaCacheCategory
 import me.meeshy.sdk.model.scene.AudioActivationPolicy
 import me.meeshy.sdk.model.scene.SceneAudioLoopLaw
@@ -243,7 +244,8 @@ public fun SceneAudioMixerHost(
     val mayPlay = editOwnerKey == null || (ownerRevision >= 0 && SceneEditAudioOwners.mayPlay(editOwnerKey))
     val latestElapsed by rememberUpdatedState(elapsedSeconds)
     val latestGain by rememberUpdatedState(gain)
-    val latestPlaying by rememberUpdatedState(playing && mayPlay)
+    val covered = LocalImagerPresence.current.isOpen
+    val latestPlaying by rememberUpdatedState(playing && mayPlay && !covered)
     val latestMuted by rememberUpdatedState(muted)
     val latestMutedIds by rememberUpdatedState(mutedTrackIds)
     LaunchedEffect(mixer, prepared) { mixer.configure(prepared) }

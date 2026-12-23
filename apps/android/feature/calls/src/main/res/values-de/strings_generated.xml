@@ -1,5 +1,8 @@
 <!-- GÉNÉRÉ — ne pas modifier. Produit par apps/android/scripts/i18n/xcstrings_to_android.py depuis les catalogues de traduction iOS ; régénérer avec ./apps/android/meeshy.sh i18n -->
 <resources>
+    <string name="call_a11y_connected">Anruf verbunden</string>
+    <string name="call_a11y_connecting">Verbindung wird hergestellt</string>
+    <string name="call_a11y_ended">Anruf beendet</string>
     <string name="call_action_accept">Annehmen</string>
     <string name="call_action_camera">Kamera</string>
     <string name="call_action_close">Schließen</string>
@@ -12,6 +15,9 @@
     <string name="call_actions_label">Anrufaktionen</string>
     <string name="call_actions_my_image">Mein Bild</string>
     <string name="call_actions_the_call">Der Anruf</string>
+    <string name="call_audio_button">Ausgabe</string>
+    <string name="call_audio_sheet_title">Audioausgabe</string>
+    <string name="call_audio_speaker">Lautsprecher</string>
     <string name="call_banner_answer_label">Anruf annehmen</string>
     <string name="call_banner_decline_label">Anruf ablehnen</string>
     <string name="call_banner_filter">Filter</string>
@@ -53,6 +59,7 @@
     <string name="call_capture_style_strip">Fotoautomat</string>
     <string name="call_capture_video_saved">Video gespeichert</string>
     <string name="call_capture_working">Wird gespeichert…</string>
+    <string name="call_connecting_label">Verbindung wird hergestellt …</string>
     <string name="call_control_add_people">Personen zum Anruf hinzufügen</string>
     <string name="call_control_add_people_caption">Hinzufügen</string>
     <string name="call_control_camera">Kamera auswählen</string>
@@ -61,6 +68,7 @@
     <string name="call_control_camera_rail">Optionen meiner Kamera</string>
     <string name="call_control_capture">Anruf festhalten</string>
     <string name="call_control_capture_caption">Aufnahme</string>
+    <string name="call_control_end_caption">Auflegen</string>
     <string name="call_control_end_hint">Beendet den aktuellen Anruf</string>
     <string name="call_control_flip_camera">Vorder-/Rückkamera wechseln</string>
     <string name="call_control_flip_camera_caption">Wechseln</string>
@@ -98,6 +106,7 @@
     <string name="call_detail_type">Typ</string>
     <string name="call_detail_type_audio">Sprachanruf</string>
     <string name="call_detail_type_video">Videoanruf</string>
+    <string name="call_duration_a11y">Anrufdauer</string>
     <string name="call_effects_add_look_full">Höchstens drei Effekte</string>
     <string name="call_effects_add_look_full_hint">Entferne einen Effekt, um einen weiteren hinzuzufügen; lange drücken, um sie zu sehen</string>
     <string name="call_effects_applied_title">Angewendete Effekte</string>
@@ -165,9 +174,14 @@
     <string name="call_history_retry">Erneut versuchen</string>
     <string name="call_history_title">Anrufe</string>
     <string name="call_history_yesterday">Gestern</string>
+    <string name="call_incoming_accept">Annehmen</string>
+    <string name="call_incoming_accept_hint">Nimmt den eingehenden Anruf an</string>
     <string name="call_incoming_answer_no_video">Ohne Video</string>
     <string name="call_incoming_answer_no_video_hint">Nimmt mit ausgeschalteter Kamera an: der Anrufer sieht deinen Avatar</string>
     <string name="call_incoming_answer_no_video_label">Ohne Video annehmen</string>
+    <string name="call_incoming_audio">Eingehender Anruf</string>
+    <string name="call_incoming_decline">Ablehnen</string>
+    <string name="call_incoming_decline_hint">Lehnt den eingehenden Anruf ab</string>
     <string name="call_incoming_pre_answer_camera_hint">Legt fest, ob %1$s Sie beim Annehmen sieht</string>
     <string name="call_incoming_pre_answer_heard_only">%1$s hört Sie, ohne Sie zu sehen</string>
     <string name="call_incoming_pre_answer_mic_hint">Legt fest, ob %1$s Sie beim Annehmen hört</string>
@@ -175,6 +189,7 @@
     <string name="call_incoming_pre_answer_seen_and_heard">%1$s sieht Sie, sobald Sie annehmen</string>
     <string name="call_incoming_pre_answer_seen_muted">%1$s sieht Sie, Mikrofon aus</string>
     <string name="call_incoming_self_preview_label">Deine Kamera, wird erst nach dem Annehmen gesendet</string>
+    <string name="call_incoming_video">Eingehender Videoanruf</string>
     <string name="call_invite_already_in">%1$s ist bereits im Anruf</string>
     <string name="call_invite_declined">%1$s hat abgelehnt</string>
     <string name="call_invite_denied">Dieses Recht haben Sie in diesem Anruf nicht</string>
@@ -223,6 +238,8 @@
     <string name="call_montage_settings_hint">Zeigt „Jedes Gesicht“ statt der Rahmen</string>
     <string name="call_open_conversation">Unterhaltung</string>
     <string name="call_open_conversation_hint">Öffnet die Unterhaltung, während der Anruf aktiv bleibt</string>
+    <string name="call_outgoing_ringing">Anruf…</string>
+    <string name="call_outgoing_waiting">Warten auf die andere Person…</string>
     <string name="call_panel_back">Zurück zu den Aktionen</string>
     <string name="call_participants_more">%1$s +%2$d</string>
     <string name="call_preview_camera_a11y">Kamera vor dem Annehmen</string>
@@ -235,6 +252,7 @@
     <string name="call_preview_sound_hint">Den Anrufer vor dem Annehmen hören</string>
     <string name="call_preview_sound_off">Ton ausschalten</string>
     <string name="call_preview_sound_on">Ton einschalten</string>
+    <string name="call_projection_stop">Beenden</string>
     <string name="call_quality_audio_rate">Audio-Bitrate</string>
     <string name="call_quality_close">Details zur Anrufqualität schließen</string>
     <string name="call_quality_detail">Anrufqualität</string>
@@ -295,6 +313,16 @@
     <string name="call_signal_fair">Mäßiges Signal</string>
     <string name="call_signal_lost">Sehr schwaches Signal</string>
     <string name="call_signal_poor">Schwaches Signal</string>
+    <string name="call_stage_peer_muted">Kontakt stummgeschaltet</string>
+    <string name="call_stage_peer_network">Schlechtes Netz (Kontakt)</string>
+    <string name="call_stage_remote_live">Live-Video</string>
+    <string name="call_stage_remote_off">Kamera aus</string>
+    <string name="call_stage_signaling">Server getrennt</string>
+    <string name="call_stage_tile_large">Großes Vorschaubild</string>
+    <string name="call_stage_tile_medium">Mittleres Vorschaubild</string>
+    <string name="call_stage_tile_small">Kleines Vorschaubild</string>
+    <string name="call_stage_tile_swap">Videos tauschen</string>
+    <string name="call_stage_tile_swap_hint">Antippen zum Tauschen von kleinem und großem Video; ziehen zum Verschieben</string>
     <string name="call_start_audio">Audioanruf</string>
     <string name="call_start_video">Videoanruf</string>
     <string name="call_starter_busy">Es läuft bereits ein Anruf</string>
@@ -309,13 +337,17 @@
     <string name="call_transcription_permission_accept">Transkribieren</string>
     <string name="call_transcription_permission_decline">Nicht jetzt</string>
     <string name="call_transcription_permission_peer">Die andere Person liest Untertitel. Deine Stimme transkribieren?</string>
+    <string name="call_type_audio">Audioanruf</string>
+    <string name="call_type_video">Videoanruf</string>
     <string name="call_unknown_peer">Unbekannt</string>
     <string name="call_video_hold_blocked">Video während des Anrufhaltens nicht verfügbar</string>
     <string name="call_video_permission_denied">Kamera: Zugriff verweigert — zum Öffnen der Einstellungen tippen</string>
     <string name="call_vignette_size_large">Groß</string>
     <string name="call_vignette_size_medium">Mittel</string>
     <string name="call_vignette_size_small">Klein</string>
+    <string name="call_waiting_answer">Annehmen</string>
     <string name="call_waiting_banner_a11y">Eingehender Anruf von %1$s</string>
+    <string name="call_waiting_reject">Ablehnen</string>
     <string name="call_waiting_subtitle">Eingehender Anruf …</string>
     <string name="call_zoom_cycle_hint">Tippen, um zur nächsten Zoomstufe zu wechseln</string>
     <string name="call_zoom_label">Zoom meiner Kamera</string>

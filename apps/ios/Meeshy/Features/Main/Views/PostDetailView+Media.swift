@@ -148,7 +148,7 @@ extension PostDetailView {
                 ) { external, onPlay in
                     AudioPlayerView(
                         attachment: audioAttachment,
-                        context: .feedPost,
+                        context: .feedPost, showsProgressText: false,
                         accentColor: media.thumbnailColor,
                         transcription: media.transcription,
                         translatedAudios: media.translatedAudios,

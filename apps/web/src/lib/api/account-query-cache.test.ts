@@ -13,6 +13,7 @@ import { createAppQueryClient, type StorageLike } from './query-client';
 import { reactionStore } from './reaction-store';
 import { createSessionStore, type SessionStoreApi } from './session';
 import { TUS_CHECKPOINT_DB_NAME } from './tus-checkpoint';
+import { DELIVERED_DB_NAME } from '@/lib/media/delivered-pieces';
 import { KNOWN_PEOPLE_DB_NAME } from '@/lib/people/known-people-records';
 import { memoryDeviceRecords } from '../send/send-queue';
 import { createStudioOutbox } from '../stories/studio-outbox';
@@ -252,7 +253,7 @@ describe('l’étagère est bornée et se vide à la fin d’un compte', () => {
     expect([...remaining]).toEqual(['workbox-precache-v2-x']);
   });
 
-  test('fin d’A ⇒ les points de reprise de ses envois (IndexedDB `meeshy-tus`) et son cache de personnes (`meeshy-people`, #23240) partent avec lui (#11311, #104)', () => {
+  test('fin d’A ⇒ les points de reprise de ses envois (IndexedDB `meeshy-tus`), son cache de personnes (`meeshy-people`, #23240) et ce qu’il a enregistré (`meeshy-delivered`, #25951) partent avec lui (#11311, #104)', () => {
     const deleted: string[] = [];
     const indexedDb = { deleteDatabase: (name: string): void => {
         deleted.push(name);
@@ -261,7 +262,7 @@ describe('l’étagère est bornée et se vide à la fin d’un compte', () => {
 
     forgetAccountCaches({ userId: 'a', storage: fakeStorage(), cacheStorage: { keys: async () => [], delete: async () => false }, indexedDb });
 
-    expect(deleted).toEqual([TUS_CHECKPOINT_DB_NAME, KNOWN_PEOPLE_DB_NAME]);
+    expect(deleted).toEqual([TUS_CHECKPOINT_DB_NAME, KNOWN_PEOPLE_DB_NAME, DELIVERED_DB_NAME]);
   });
 
   test('fin d’A sans IndexedDB, ou IndexedDB qui refuse ⇒ la déconnexion aboutit quand même', () => {

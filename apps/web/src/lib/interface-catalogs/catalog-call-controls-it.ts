@@ -73,6 +73,8 @@ const it = {
   'callControls.journal.view': 'Versione del diario',
   'callControls.camera.denied': 'L’accesso alla fotocamera è negato',
   'callControls.camera.failed': 'Impossibile aprire la fotocamera',
+  'callControls.camera.lost': 'Fotocamera persa: è spenta',
+  'callControls.microphone.lost': 'Microfono perso: sei in muto',
   'callControls.camera.settings': 'Impostazioni',
   'callControls.transcription.permission.peer': 'L’altra persona sta leggendo i sottotitoli. Trascrivere la tua voce?',
   'callControls.transcription.permission.accept': 'Trascrivi',

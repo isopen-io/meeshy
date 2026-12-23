@@ -4,15 +4,19 @@ import MeeshySDK
 // MARK: - La règle de l'anneau d'avancement
 
 /// **L'avancement d'un son se lit en anneau autour de lecture / arrêt**
-/// (#21526). L'anneau part de midi et tourne
-/// dans le sens horaire ; son pourcentage se pose sous l'anneau et ouvre le
-/// plein écran. La loi de la puce reste l'unique loi : elle reçoit ici l'angle et le
+/// (#21526). L'anneau part de SIX HEURES et tourne
+/// dans le sens horaire ; son pourcentage se pose là, où le parcours commence et
+/// où il finit à 100 % (#25948), et ouvre le plein écran. La loi de la puce reste l'unique loi : elle reçoit ici l'angle et le
 /// pourcentage, que tout lecteur du dépôt consomme au lieu de les reformater.
 public nonisolated extension AudioWaveformChipLaw {
-    /// Midi, en degrés du repère de dessin (0° pointe vers la fin de ligne).
-    static let ringStartDegrees: Double = -90
+    /// Six heures, en degrés du repère de dessin (0° pointe vers la fin de ligne).
+    static let ringStartDegrees: Double = 90
+    /// Le midi d'où part l'arc de l'anneau du kit (K09).
+    static let kitRingStartDegrees: Double = -90
+    /// Ce dont un lecteur audio tourne l'anneau du kit pour partir de six heures.
+    static var ringRotationDegrees: Double { ringStartDegrees - kitRingStartDegrees }
 
-    /// L'angle atteint par l'arc : midi à 0, un tour complet à 1.
+    /// L'angle atteint par l'arc : six heures à 0, un tour complet à 1.
     static func ringAngleDegrees(fraction: Double) -> Double {
         ringStartDegrees + Double(percentageFraction(fraction)) * 360
     }
@@ -64,8 +68,9 @@ public nonisolated enum AudioFullscreenDoor: Sendable, Equatable {
 /// **La géométrie de l'anneau d'avancement, en VALEURS.** L'anneau entoure le
 /// disque sans le couvrir ni déplacer la mise en page : il déborde du cadre du
 /// disque, qui reste l'ancre de l'aperçu d'appui long (#11339). Le pourcentage
-/// s'écrit en petit SOUS l'anneau, hors de son cercle (`percentTop`, #21749) :
-/// il ne chevauche ni le trait ni le bouton.
+/// s'écrit en petit juste sous le bouton et MORD sur le trait de l'anneau
+/// (`percentTop`, #25948), au point où le parcours commence et finit ; il
+/// n'entre pas dans le bouton.
 ///
 /// Deux poses, une seule recette : `resolve` pour un anneau qui DÉBORDE un
 /// bouton de verre (la bulle, dont la rangée a sa marge) ; `inscribed` pour un
@@ -73,9 +78,10 @@ public nonisolated enum AudioFullscreenDoor: Sendable, Equatable {
 public nonisolated struct AudioProgressRingRecipe: Sendable, Equatable {
     /// L'accent atténué au repos, comme l'onde.
     public static let restingTintOpacity: Double = 0.4
-    /// L'écart entre le cercle de l'anneau et le haut des glyphes du
-    /// pourcentage : plus que le contour, qui déborde les glyphes.
-    public static let percentGap: Double = Double(MeeshySpacing.xxs)
+    /// L'écart entre le cadre du bouton et le haut des glyphes du pourcentage :
+    /// celui du contour, qui déborde les glyphes. Le trait de l'anneau passe
+    /// donc derrière eux.
+    public static let percentGap: Double = Double(AudioOutlineRule.width)
     /// Le pourcentage s'écrit en petit : la plus petite taille du système.
     public static let percentFontSize: CGFloat = MeeshyFont.microSize
     /// Ce dont la cible du pourcentage déborde ses glyphes, de chaque côté.
@@ -136,11 +142,11 @@ public nonisolated struct AudioProgressRingRecipe: Sendable, Equatable {
         )
     }
 
-    /// **Où repose le pourcentage** (#21749) : sous l'anneau, centré, le haut de
-    /// ses glyphes à `percentTop` du centre du disque. Son contour reste hors du
-    /// cercle de l'anneau : il ne chevauche ni le trait ni le bouton.
+    /// **Où repose le pourcentage** (#25948) : juste sous le bouton, centré, par-
+    /// dessus le trait de l'anneau à six heures ; le haut de ses glyphes à
+    /// `percentTop` du centre du disque. Son contour touche le bouton sans le couvrir.
     public var percentTop: Double {
-        discDiameter / 2 + overhang + Self.percentGap
+        discDiameter / 2 + Self.percentGap
     }
 
     /// Ce dont la cible du pourcentage monte au-dessus de ses glyphes : tout le

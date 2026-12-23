@@ -73,6 +73,8 @@ const ar = {
   'callControls.journal.view': 'نسخة السجل',
   'callControls.camera.denied': 'تم رفض الوصول إلى الكاميرا',
   'callControls.camera.failed': 'تعذّر فتح الكاميرا',
+  'callControls.camera.lost': 'فُقدت الكاميرا: تم إيقافها',
+  'callControls.microphone.lost': 'فُقد الميكروفون: تم كتم صوتك',
   'callControls.camera.settings': 'الإعدادات',
   'callControls.transcription.permission.peer': 'الشخص الآخر يقرأ الترجمة النصية. هل تريد تحويل صوتك إلى نص؟',
   'callControls.transcription.permission.accept': 'تحويل إلى نص',

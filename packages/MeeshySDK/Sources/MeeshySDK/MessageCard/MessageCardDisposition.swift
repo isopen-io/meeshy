@@ -240,6 +240,9 @@ public struct MessageCardDisposition: Equatable, Sendable {
     public var scales: MessageCardScales
     /// Le décor de la maquette : alignement, cadre, ornement (#18673).
     public var decor: MessageCardDecor
+    /// Comment l'adresse de la réponse s'image, et de quel côté du texte (#25964).
+    public var linkForm: ImagerLinkForm
+    public var linkPlace: ImagerLinkPlace
 
     public init(
         aspect: MessageCardAspect = .auto,
@@ -257,7 +260,9 @@ public struct MessageCardDisposition: Equatable, Sendable {
         transcriptTypeface: MessageCardTypefaceID? = nil,
         clipLength: MessageCardClipLength = .oneMinute,
         scales: MessageCardScales = .identity,
-        decor: MessageCardDecor = .none
+        decor: MessageCardDecor = .none,
+        linkForm: ImagerLinkForm = .default,
+        linkPlace: ImagerLinkPlace = .default
     ) {
         self.aspect = aspect
         self.headerOrientation = headerOrientation
@@ -275,6 +280,8 @@ public struct MessageCardDisposition: Equatable, Sendable {
         self.clipLength = clipLength
         self.scales = scales
         self.decor = decor
+        self.linkForm = linkForm
+        self.linkPlace = linkPlace
     }
 
     /// La carte d'avant #8692 : adaptative, en-tête en ligne, noms au-dessus, droite.

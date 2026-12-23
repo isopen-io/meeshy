@@ -137,6 +137,8 @@ export type CallEngineDeps = {
   readonly acquireCamera: (facing: Facing) => Promise<MediaStreamTrack>;
   /** Une caméra EXIGÉE par son identifiant (#9094, `acquireChosenInput`). */
   readonly acquireCameraDevice: (deviceId: string) => Promise<MediaStreamTrack>;
+  /** Le micro par défaut, repris quand sa piste se termine en cours d'appel (#25568) ; absent, le micro est coupé et dit. */
+  readonly acquireMicrophone?: () => Promise<MediaStreamTrack>;
   /** La caméra choisie a répondu : elle devient la préférée (#8046). */
   readonly rememberCamera: (deviceId: string) => void;
   /** La piste de l'écran choisi (#8063) — rejette quand l'utilisateur annule le choix. */
@@ -588,6 +590,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       for (const track of stream.getAudioTracks()) track.enabled = !micMuted();
       for (const camera of stream.getVideoTracks()) swapTrack(stream, camera, await withEffects(camera));
       if (token === generation) localStream = stream;
+      extras.watch();
       return stream;
     } catch (error) {
       if (!quiet && token === generation) finish(mediaFailureOf(error) === 'permission' ? 'permission' : 'failed', 'media');
@@ -902,6 +905,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     if (call.phase.kind === 'outgoing') session.mutedWhileRinging = muted;
     session.captions?.micChanged();
     announce(CLIENT_EVENTS.CALL_TOGGLE_AUDIO)(!muted);
+    if (!muted) extras.watch();
   };
 
   const controlState = deps.controlState ?? { reactions: callReactionStore, notices: callNoticeStore };
@@ -923,6 +927,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     effects,
     acquireCamera: deps.acquireCamera,
     acquireCameraDevice: deps.acquireCameraDevice,
+    acquireMicrophone: deps.acquireMicrophone,
     acquireDisplay: deps.acquireDisplay,
     placeVideo,
     setCamera,

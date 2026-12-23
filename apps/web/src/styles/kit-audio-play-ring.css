@@ -2,9 +2,11 @@
    sens horaire, le pourcentage posé au-dessus, à midi. L'arc ne porte aucune transition :
    sa longueur (`stroke-dashoffset`) est écrite à chaque image par le lecteur. Seuls
    `transform` et `opacity` s'animent : l'entrée du glyphe (rebond du kit) et le balayage
-   d'attente, que le mouvement réduit remplace par une respiration de la piste. Les mesures viennent de `meeshy-audio-play-ring-recipe.ts`. */
+   d'attente, que le mouvement réduit remplace par une respiration de la piste. L'attente ne
+   se montre qu'après `--kit-play-ring-patience` (#25951) : plus courte, elle ne peint rien. Les mesures viennent de `meeshy-audio-play-ring-recipe.ts`. */
 @layer components {
   .kit-play-ring {
+    --kit-play-ring-patience: 300ms;
     --kit-play-ring-ink: var(--kit-play-ring-tint, var(--accent, var(--color-ios-brand)));
     display: inline-flex;
     flex: none;
@@ -100,7 +102,9 @@
     stroke: var(--kit-play-ring-ink);
     opacity: 0.5;
     transform-origin: center;
-    animation: kit-play-ring-sweep 1.1s linear infinite;
+    animation:
+      kit-play-ring-sweep 1.1s linear var(--kit-play-ring-patience) infinite,
+      kit-play-ring-fade var(--motion-reduced-duration) var(--motion-reduced) var(--kit-play-ring-patience) backwards;
   }
 
   .kit-play-ring__disc {
@@ -200,10 +204,6 @@
   from {
     opacity: 0;
   }
-
-  to {
-    opacity: 1;
-  }
 }
 
 @keyframes kit-play-ring-wait {
@@ -222,7 +222,7 @@
   }
 
   .kit-play-ring[data-phase='buffering'] .kit-play-ring__track {
-    animation: kit-play-ring-wait var(--motion-pulse-duration) var(--motion-pulse) infinite alternate;
+    animation: kit-play-ring-wait var(--motion-pulse-duration) var(--motion-pulse) var(--kit-play-ring-patience) infinite alternate;
   }
 
   .kit-play-ring__glyph[data-morphs] {

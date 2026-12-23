@@ -672,4 +672,4 @@ extension ReaderAudioMixer {
 }
 
 /// Le mixer s'éteint en fondu quand le lecteur se ferme (#9867).
-extension ReaderAudioMixer: FadingStoppablePlayer {}
+extension ReaderAudioMixer: FadingStoppablePlayer, FreezingPlayer {}

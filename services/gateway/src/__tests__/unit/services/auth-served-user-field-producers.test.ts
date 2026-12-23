@@ -178,6 +178,9 @@ const compteEnBase = (surcharges: Ligne = {}): Ligne => ({
   createdAt: LE('2025-01-01T00:00:00.000Z'),
   updatedAt: LE('2026-08-30T10:00:00.000Z'),
   userPreferences: { application: { autoTranslateEnabled: false } },
+  equippedAvatarRing: 'contours-essentiels/filet',
+  equippedBanner: null,
+  equippedBannerFrame: null,
   ...surcharges
 });
 
@@ -390,6 +393,33 @@ describe('la bannière d’un compte qui EN A une atteint le fil (#4641)', () =>
 
     expect(user).not.toBeNull();
     expect(user!.banner).toBe(BANNIERE);
+  });
+});
+
+describe('la décoration équipée revient dès la connexion (#25992)', () => {
+  const FILET = { pack: 'contours-essentiels', item: 'filet', origin: 'builtin', contract: null };
+
+  it('porte MOT DE PASSE : le contour équipé est dans la réponse', async () => {
+    const { app } = await monterConnexion(compteEnBase());
+
+    const { user } = (await parMotDePasse(app)).json().data;
+
+    expect(user.profileDecor).toEqual({ avatarRing: FILET, banner: null, bannerFrame: null });
+    await app.close();
+  });
+
+  it('porte SECOND FACTEUR : le contour attend la seconde preuve, puis revient', async () => {
+    const { app } = await monterConnexion(
+      compteEnBase({ twoFactorEnabledAt: LE('2026-02-01T00:00:00.000Z') })
+    );
+
+    const etape1 = await parMotDePasse(app);
+    const etape2 = await parSecondFacteur(app);
+
+    expect(etape1.json().data.requires2FA).toBe(true);
+    expect(etape1.body).not.toContain('profileDecor');
+    expect(etape2.json().data.user.profileDecor.avatarRing).toEqual(FILET);
+    await app.close();
   });
 });
 
