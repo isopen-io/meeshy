@@ -159,7 +159,8 @@ final class EndToEndAttachmentPiecesTests: XCTestCase {
         XCTAssertNotNil(try gps(of: Data(contentsOf: photo)), "la pièce de départ porte un lieu")
 
         let sealer = EndToEndPieceSealer(uploader: gateway, vault: store, temporaryDirectory: dir, keepsImageLocation: { false })
-        let pointer = try XCTUnwrap(try await sealer.seal([pieceSource(photo, kind: .image, contentType: "image/jpeg")]).first)
+        let pointers = try await sealer.seal([pieceSource(photo, kind: .image, contentType: "image/jpeg")])
+        let pointer = try XCTUnwrap(pointers.first)
 
         let opened = try E2EEAttachmentCipher.open(try XCTUnwrap(gateway.stored[pointer.id]), with: pointer.secret)
         XCTAssertNil(try gps(of: opened), "le lieu ne part pas chez le destinataire")
@@ -175,7 +176,8 @@ final class EndToEndAttachmentPiecesTests: XCTestCase {
         let photo = try geotaggedJPEG(in: dir)
         let sealer = EndToEndPieceSealer(uploader: gateway, vault: vault(gateway, in: dir), temporaryDirectory: dir, keepsImageLocation: { true })
 
-        let pointer = try XCTUnwrap(try await sealer.seal([pieceSource(photo, kind: .image, contentType: "image/jpeg")]).first)
+        let pointers = try await sealer.seal([pieceSource(photo, kind: .image, contentType: "image/jpeg")])
+        let pointer = try XCTUnwrap(pointers.first)
 
         let opened = try E2EEAttachmentCipher.open(try XCTUnwrap(gateway.stored[pointer.id]), with: pointer.secret)
         XCTAssertNotNil(try gps(of: opened))
@@ -218,8 +220,9 @@ final class EndToEndAttachmentPiecesTests: XCTestCase {
         let marker = Data("+48.8566".utf8)
         XCTAssertNotNil(try Data(contentsOf: movie).range(of: marker), "la vidéo de départ porte un lieu")
 
-        let pointer = try XCTUnwrap(try await EndToEndPieceSealer(uploader: gateway, vault: vault(gateway, in: dir), temporaryDirectory: dir)
-            .seal([pieceSource(movie, kind: .video, contentType: "video/quicktime")]).first)
+        let pointers = try await EndToEndPieceSealer(uploader: gateway, vault: vault(gateway, in: dir), temporaryDirectory: dir)
+            .seal([pieceSource(movie, kind: .video, contentType: "video/quicktime")])
+        let pointer = try XCTUnwrap(pointers.first)
 
         let opened = try E2EEAttachmentCipher.open(try XCTUnwrap(gateway.stored[pointer.id]), with: pointer.secret)
         XCTAssertNil(opened.range(of: marker), "le lieu ne part pas")
@@ -540,6 +543,7 @@ nonisolated final class RecordingMaterializer: EndToEndAttachmentMaterializing, 
 @MainActor
 final class EndToEndThreadClearPiecesTests: XCTestCase {
     private let conversationId = "00000000000000000000cd01"
+    private let reader = "00000000000000000000cc33"
     private let peer = "00000000000000000000cd77"
     private let photoId = "6add00000000000000000a01"
     private let posterId = "6add00000000000000000a02"
@@ -584,7 +588,7 @@ final class EndToEndThreadClearPiecesTests: XCTestCase {
         let clear = EndToEndThreadClear(media: media)
         var messages = [row(viewOnceOpenedAt: Date())]
 
-        await clear.resolve(&messages, from: endToEnd([pointer()]), conversationId: conversationId)
+        await clear.resolve(&messages, from: endToEnd([pointer()]), conversationId: conversationId, account: reader)
         await eventually("le coffre efface la pièce consommée") { !media.discarded.isEmpty }
 
         XCTAssertTrue(media.materialized.isEmpty, "rien d'une vue unique consommée ne se télécharge")
@@ -596,7 +600,7 @@ final class EndToEndThreadClearPiecesTests: XCTestCase {
         let clear = EndToEndThreadClear(media: media)
         var messages = [row(expiresAt: Date().addingTimeInterval(-1))]
 
-        await clear.resolve(&messages, from: endToEnd([pointer()]), conversationId: conversationId)
+        await clear.resolve(&messages, from: endToEnd([pointer()]), conversationId: conversationId, account: reader)
         await eventually("le coffre efface la pièce échue") { !media.discarded.isEmpty }
 
         XCTAssertTrue(media.materialized.isEmpty)
@@ -609,7 +613,7 @@ final class EndToEndThreadClearPiecesTests: XCTestCase {
         let poster = pointer(posterId: "6add00000000000000000baf")
         var messages = [row()]
 
-        await clear.resolve(&messages, from: endToEnd([pointer(), foreign, poster]), conversationId: conversationId)
+        await clear.resolve(&messages, from: endToEnd([pointer(), foreign, poster]), conversationId: conversationId, account: reader)
         await eventually("la pièce rattachée à la ligne se télécharge") { !media.materialized.isEmpty }
         await settle()
 
@@ -621,7 +625,7 @@ final class EndToEndThreadClearPiecesTests: XCTestCase {
         let media = RecordingMaterializer()
         let clear = EndToEndThreadClear(media: media)
         var messages = [row()]
-        await clear.resolve(&messages, from: endToEnd([pointer()]), conversationId: conversationId)
+        await clear.resolve(&messages, from: endToEnd([pointer()]), conversationId: conversationId, account: reader)
         await eventually("la pièce se télécharge") { !media.materialized.isEmpty }
 
         var consumed = row(viewOnceOpenedAt: Date())
@@ -636,7 +640,7 @@ final class EndToEndThreadClearPiecesTests: XCTestCase {
         let clear = EndToEndThreadClear(media: media)
         var messages = [row(expiresAt: Date().addingTimeInterval(0.4))]
 
-        await clear.resolve(&messages, from: endToEnd([pointer()]), conversationId: conversationId)
+        await clear.resolve(&messages, from: endToEnd([pointer()]), conversationId: conversationId, account: reader)
         await eventually("la pièce se télécharge") { !media.materialized.isEmpty }
         XCTAssertTrue(media.discarded.isEmpty, "rien ne s'efface avant l'échéance")
 
@@ -649,7 +653,7 @@ final class EndToEndThreadClearPiecesTests: XCTestCase {
         let media = RecordingMaterializer()
         let clear = EndToEndThreadClear(media: media)
         var messages = [row()]
-        await clear.resolve(&messages, from: endToEnd([pointer()]), conversationId: conversationId)
+        await clear.resolve(&messages, from: endToEnd([pointer()]), conversationId: conversationId, account: reader)
         await eventually("la pièce se télécharge") { !media.materialized.isEmpty }
 
         var read = row(expiresAt: Date().addingTimeInterval(0.4))
@@ -664,7 +668,7 @@ final class EndToEndThreadClearPiecesTests: XCTestCase {
         let clear = EndToEndThreadClear(media: media)
         var messages = [row(expiresAt: Date(timeIntervalSince1970: 3e10))]
 
-        await clear.resolve(&messages, from: endToEnd([pointer()]), conversationId: conversationId)
+        await clear.resolve(&messages, from: endToEnd([pointer()]), conversationId: conversationId, account: reader)
         await eventually("la pièce se télécharge") { !media.materialized.isEmpty }
         await settle()
 
