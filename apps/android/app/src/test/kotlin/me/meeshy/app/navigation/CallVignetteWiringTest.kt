@@ -16,17 +16,33 @@ class CallVignetteWiringTest {
     private val vignette = source("../feature/calls/src/main/kotlin/me/meeshy/app/calls/CallVignette.kt")
 
     @Test
-    fun `the pill collapses into the vignette and the two never show together`() {
-        assertThat(app).contains("onCollapse = { callVignette = true }")
-        assertThat(app).contains("val showsCallPill = callReduced && !callVignette")
-        assertThat(app).contains("CallReducedVignetteHost(callReduced, callVignette,")
+    fun `one reduced form at a time, decided by the pure presence law (#24160)`() {
+        val reduced = source("src/main/kotlin/me/meeshy/app/navigation/ReducedCall.kt")
+        assertThat(reduced).contains("CallReducedPresence.resolve(")
+        assertThat(reduced).contains("CallReducedForm.reducedMode(isVideo)")
+        assertThat(app).contains("val showsCallPill = reducedCall.presence == CallReducedPresence.Pill")
+        assertThat(source("src/main/kotlin/me/meeshy/app/navigation/MinimizedCallFarewell.kt"))
+            .contains("val vignetteShown = reducedCall.presence == CallReducedPresence.Vignette")
         assertThat(source("src/main/kotlin/me/meeshy/app/navigation/MinimizedCallFarewell.kt"))
             .contains("if (vignetteShown || farewell.shown) {")
     }
 
     @Test
+    fun `the vignette pushed to the top becomes the pill, the pulled pill the vignette (#24160)`() {
+        val host = source("src/main/kotlin/me/meeshy/app/navigation/MinimizedCallPillHost.kt")
+        assertThat(host).contains("onDock = { reducedCall.choose(CallReducedShape.Pill) },")
+        assertThat(host).contains("CallPillPull(")
+        assertThat(host).contains("CallReducedForm.UNDOCKED_VERTICAL_FRACTION")
+    }
+
+    @Test
+    fun `the system picture in picture covers the app outside the video call screen (#24156)`() {
+        assertThat(app).contains("CallSystemPipHost(callViewModel, onCallScreen)")
+    }
+
+    @Test
     fun `the vignette is mounted above the navigation and the in-app banners`() {
-        val vignetteAt = app.indexOf("CallReducedVignetteHost(callReduced")
+        val vignetteAt = app.indexOf("CallReducedVignetteHost(reducedCall")
         assertWithMessage("après la navigation").that(vignetteAt).isGreaterThan(app.indexOf("NavHost("))
         assertWithMessage("après la bannière in-app").that(vignetteAt).isGreaterThan(app.indexOf("NotificationBannerHost("))
     }

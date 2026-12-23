@@ -27,41 +27,34 @@ class CallPictureInPictureCoordinatorTest {
     )
 
     @Test
-    fun `quitter l'application pendant un appel video etabli entre en fenetre`() {
-        val pip = coordinator().apply { connected(); setCallScreenShown(true) }
+    fun `quitter l'application pendant un appel etabli entre en fenetre, audio comme video`() {
+        val videoCall = coordinator().apply { connected() }
+        assertThat(videoCall.onUserLeaveHint()).isTrue()
 
-        assertThat(pip.onUserLeaveHint()).isTrue()
-        assertThat(entered).isEqualTo(1)
+        val audioCall = coordinator().apply { connected(audio) }
+        assertThat(audioCall.onUserLeaveHint()).isTrue()
+        assertThat(entered).isEqualTo(2)
     }
 
     @Test
-    fun `un appel audio, un appel qui sonne ou un ecran reduit en pastille n'entrent pas`() {
-        val audioCall = coordinator().apply { connected(audio); setCallScreenShown(true) }
-        assertThat(audioCall.onUserLeaveHint()).isFalse()
-
-        val ringing = coordinator().apply {
-            onTransition(CallState.Idle, CallState.Ringing(true), video)
-            setCallScreenShown(true)
-        }
+    fun `un appel qui sonne n'entre pas`() {
+        val ringing = coordinator().apply { onTransition(CallState.Idle, CallState.Ringing(true), video) }
         assertThat(ringing.onUserLeaveHint()).isFalse()
-
-        val minimised = coordinator().apply { connected(); setCallScreenShown(false) }
-        assertThat(minimised.onUserLeaveHint()).isFalse()
         assertThat(entered).isEqualTo(0)
     }
 
     @Test
     fun `sans activite inscrite ou sur un appareil sans PiP rien ne se passe`() {
-        val unsupported = coordinator(supports = false).apply { connected(); setCallScreenShown(true) }
+        val unsupported = coordinator(supports = false).apply { connected() }
         assertThat(unsupported.requestEnter()).isFalse()
 
-        val detached = coordinator().apply { connected(); setCallScreenShown(true); detachActivity(activity) }
+        val detached = coordinator().apply { connected(); detachActivity(activity) }
         assertThat(detached.requestEnter()).isFalse()
     }
 
     @Test
     fun `l'activite remplacee qui meurt apres sa remplacante ne lui retire pas la fenetre`() {
-        val pip = coordinator().apply { connected(); setCallScreenShown(true) }
+        val pip = coordinator().apply { connected() }
         var enteredByReplacement = 0
         val replacement = Any()
         pip.attachActivity(replacement, supportsPip = true, enter = { enteredByReplacement++; true })
@@ -94,7 +87,7 @@ class CallPictureInPictureCoordinatorTest {
 
     @Test
     fun `une activite lancee par l'application elle-meme n'ouvre pas la fenetre, le depart suivant si`() {
-        val pip = coordinator().apply { connected(); setCallScreenShown(true) }
+        val pip = coordinator().apply { connected() }
 
         pip.holdForInAppLaunch()
         assertThat(pip.onUserLeaveHint()).isFalse()
