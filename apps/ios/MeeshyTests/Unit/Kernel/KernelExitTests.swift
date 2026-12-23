@@ -204,6 +204,7 @@ final class KernelExitTests: XCTestCase {
 
 /// #22449 N11 — un élément de la pellicule porte un nom lisible, jamais un UUID,
 /// et deux éléments ne portent jamais le même nom, même choisis dans la même seconde.
+@MainActor
 final class KernelIncomingNameTests: XCTestCase {
 
     private let instant = ISO8601DateFormatter().date(from: "2026-12-07T15:33:12Z")!
