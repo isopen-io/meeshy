@@ -41,6 +41,8 @@ import { loadPrivacyPreferencesCached } from '../services/preferences/privacy-ca
 import { conversationBloodReaders } from '../services/traces/conversationBloodReaders';
 import { loadSealedQuoteAudience, sealedQuoteVariant } from '../socketio/quotedEphemeralAudience';
 import { broadcastMessageMutation } from '../socketio/broadcastMessageMutation';
+import { assertEditStoodOutsideEndToEnd } from '../services/messaging/writtenRegimeSettlement';
+import { isE2eePlaintextRefusal } from '../services/messaging/e2eePlaintextAdmission';
 import { isServerAtRestUnavailable, queuedEventSealsAtRest } from '../services/messaging/serverAtRest';
 import { editedLinksFor, editSealsAtRest, gatewayEditCrypto, prepareEditedText, servedEditedRow } from '../services/messaging/atRestEdit';
 import { buildMessageEditedCore } from '../socketio/messageEditedPayload';
@@ -336,6 +338,9 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
         return sendNotFound(reply, 'Message not found or you are not authorized to modify it', { code: 'MESSAGE_NOT_FOUND' });
       }
 
+      // #26064 — le régime relu APRÈS l'écriture : passé au bout en bout, le texte d'avant revient et l'édition est refusée.
+      await assertEditStoodOutsideEndToEnd(prisma, { messageId, conversationId: message.conversationId, editedAt, before: message });
+
       // Les effets DURABLES de l'édition — l'écart de mots et de caractères sur
       // les compteurs de la conversation. Ce transport — celui qu'emploie iOS —
       // ne les ajustait pas. La liste vit dans `applyMessageEditEffects`, une
@@ -518,6 +523,7 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
 
     } catch (error) {
       // Décision 2026-11-01 — sans clé maîtresse, un texte au repos ne se rescelle pas : refusé, jamais écrit en clair.
+      if (isE2eePlaintextRefusal(error)) return sendBadRequest(reply, error.message, { code: error.code });
       if (isServerAtRestUnavailable(error)) {
         return sendError(reply, 503, error.message, { code: error.code });
       }

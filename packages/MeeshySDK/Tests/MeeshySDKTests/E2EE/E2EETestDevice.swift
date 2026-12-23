@@ -33,7 +33,7 @@ struct E2EETestDevice {
             store: store,
             lock: lock,
             factory: E2EEDeviceKeyFactory(identity: identity, store: store, vault: vault, lock: lock),
-            cipher: E2EESessionCipher(local: address, store: store, vault: vault, lock: lock)
+            cipher: E2EESessionCipher(local: address, store: store, vault: vault, lock: lock, knownPeers: E2EEInMemoryKnownPeers())
         )
     }
 

@@ -293,21 +293,17 @@ extension MessagePersistenceActor {
         // them — adoption pairs each new attachment with the optimistic
         // file:// URL we just replaced. A pre-write read is safe: adoption
         // is idempotent and the worst race (row gone) yields a no-op.
-        // Return values from the read block so the closure stays @Sendable —
-        // Swift 6 picks the async overload of `dbWriter.write` in async actor
-        // context, which forbids `inout`-style captures.
-        let snapshot: (json: Data?, convId: String?, flags: UInt32) = try await dbWriter.write { db -> (Data?, String?, UInt32) in
-            let existing = try MessageRecord
-                .filter(Column("localId") == localId)
-                .fetchOne(db)
-            return (existing?.attachmentsJson, existing?.conversationId, existing?.effectFlags ?? 0)
+        let existing = try await dbWriter.read { db in
+            try MessageRecord.filter(Column("localId") == localId).fetchOne(db)
         }
-        let optimisticAttachmentsJson = snapshot.json
-        let affectedConversationId = snapshot.convId
+        let affectedConversationId = existing?.conversationId
+        // Une ligne chiffrée de bout en bout ne s'écrit qu'opaque, et sa pièce
+        // n'a pas de copie hors de son coffre (#12952).
+        let written = EndToEndDiskPlaintextLaw.attachmentsToWrite(attachmentsJson, over: existing, acknowledged: true)
         // La copie locale suit la pièce AVANT l'UPDATE et le rafraîchissement :
         // le premier rendu qui voit la nouvelle adresse trouve déjà ses octets.
-        if let newAtts = attachmentsJson, let oldAtts = optimisticAttachmentsJson {
-            await SentMediaCopyCarry(previousJson: oldAtts, servedJson: newAtts, messageFlags: snapshot.flags).perform()
+        if let newAtts = written, let oldAtts = existing?.attachmentsJson {
+            await SentMediaCopyCarry(previousJson: oldAtts, servedJson: newAtts, messageFlags: existing?.effectFlags ?? 0).perform()
         }
         try await dbWriter.write { db in
             // `COALESCE(?, col)` keeps the existing blob when the caller passes
@@ -329,7 +325,7 @@ extension MessagePersistenceActor {
                     WHERE localId = ?
                     """,
                 arguments: [
-                    content, attachmentsJson, reactionsJson,
+                    content, written, reactionsJson,
                     pinnedAt, pinnedBy,
                     isEdited ? 1 : 0, editedAt, deletedAt,
                     deliveredCount, readCount,
@@ -352,8 +348,9 @@ extension MessagePersistenceActor {
                 .filter(Column("localId") == localId || Column("serverId") == localId)
                 .fetchOne(db)
         }
-        if let previousJson = existing?.attachmentsJson, let attachmentsJson {
-            await SentMediaCopyCarry(previousJson: previousJson, servedJson: attachmentsJson, messageFlags: existing?.effectFlags ?? 0).perform()
+        let written = EndToEndDiskPlaintextLaw.attachmentsToWrite(attachmentsJson, over: existing, acknowledged: existing?.serverId != nil)
+        if let previousJson = existing?.attachmentsJson, let written {
+            await SentMediaCopyCarry(previousJson: previousJson, servedJson: written, messageFlags: existing?.effectFlags ?? 0).perform()
         }
         try await dbWriter.write { db in
             try db.execute(
@@ -362,7 +359,7 @@ extension MessagePersistenceActor {
                     updatedAt = ?, changeVersion = changeVersion + 1
                     WHERE localId = ? OR serverId = ?
                     """,
-                arguments: [attachmentsJson, Date(), localId, localId]
+                arguments: [written, Date(), localId, localId]
             )
         }
         if let convId = existing?.conversationId {

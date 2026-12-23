@@ -47,7 +47,7 @@ final class E2EEStagingRecetteTests: XCTestCase {
         let directory = E2EEDirectoryClient()
         let registrar = E2EEDeviceRegistrar(
             identities: E2EEIdentityVault(secrets: E2EEInMemorySecretStore()), vault: vault, lock: lock,
-            directory: directory, platform: .ios, label: "Recette SDK"
+            directory: directory, knownPeers: E2EEInMemoryKnownPeers(), platform: .ios, label: "Recette SDK"
         )
         let enrolled = try await registrar.ensureEnrolled(userId: recette.userId)
         var failure: (any Error)?
@@ -64,7 +64,8 @@ final class E2EEStagingRecetteTests: XCTestCase {
         _ recette: Recette, enrolled: E2EEEnrolledDevice, vault: E2EEGRDBRecordVault, lock: E2EEProcessLock, directory: E2EEDirectoryClient
     ) async throws {
         let cipher = E2EESessionCipher(
-            local: enrolled.device.address, store: MeeshySignalProtocolStore(identity: enrolled.identity), vault: vault, lock: lock
+            local: enrolled.device.address, store: MeeshySignalProtocolStore(identity: enrolled.identity), vault: vault, lock: lock,
+            knownPeers: E2EEInMemoryKnownPeers()
         )
         let sealer = E2EEMessageSealer(local: enrolled.device, cipher: cipher, directory: directory, approvals: E2EEOwnDeviceApprovals(vault: vault))
         let opener = E2EEEnvelopeOpener(

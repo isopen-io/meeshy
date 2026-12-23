@@ -114,7 +114,7 @@ function unavailability(busy: boolean, connected: boolean, dnd: boolean): Talkie
   return dnd ? 'dnd' : null;
 }
 
-const PARTY_SELECT = { id: true, role: true, isActive: true, deletedAt: true, deactivatedAt: true, birthDate: true } as const;
+const PARTY_SELECT = { id: true, role: true, isActive: true, deletedAt: true, deactivatedAt: true, birthDate: true, deviceTimeZone: true } as const;
 
 /** Un compte qui peut parler ou être parlé : actif, ni supprimé, ni désactivé. */
 const usable = isUsableAccount;
@@ -232,7 +232,7 @@ export async function judgeTalkie(
   // l'état — le talkie ne devient pas un oracle de la présence que la cible a masquée.
   if (!presenceShown) return because(FALLBACK, 'presence-masked');
   const [busy, connected] = await Promise.all([inActiveCall(prisma, toUserId), deps.recipientConnected(toUserId)]);
-  const dnd = isWithinDnd(prefs, now);
+  const dnd = isWithinDnd(prefs, now, recipient.deviceTimeZone);
   const cause = unavailability(busy, connected, dnd);
   if (cause === null) return OPEN;
   if (cause !== 'not-connected' || dnd) return because(FALLBACK, cause);

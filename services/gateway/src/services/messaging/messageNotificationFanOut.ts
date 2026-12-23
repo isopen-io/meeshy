@@ -1,3 +1,4 @@
+import { isEndToEndAttachment } from '@meeshy/shared/types/e2ee-attachment';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { isEndToEndMode } from './e2eePlaintextAdmission';
 import { isAdmittedVoicemail } from '@meeshy/shared/utils/voicemail';
@@ -30,6 +31,7 @@ import { settleWithConcurrency } from '../../utils/settle-with-concurrency';
 import { NOTIFICATION_FANOUT_CONCURRENCY } from '../notifications/notificationFanOutBudget';
 import { pendingRequestUserIds } from './pendingMessageRequests';
 import { departedAccountUserIds } from './departedAccounts';
+import { listeningRegularRecipients } from './listeningRegularRecipients';
 import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
 import { LINKED_READER_SELECT, withoutDeadShareLinks } from '../attachments/fileReaderAdmission';
 
@@ -84,6 +86,7 @@ export type FanOutPrisma = Pick<
   | 'message'
   | 'messageAttachment'
   | 'userConversationPreferences'
+  | 'userCommunityPreferences'
   | 'notification'
   | 'messageStatusEntry'
   | 'conversationShareLink'
@@ -295,45 +298,6 @@ async function runLot<T>(
 }
 
 /**
- * Les candidats qui veulent encore de `new_message` dans cette conversation :
- * une seule requête élargie écarte « mentions seulement » ET la sourdine (les
- * deux suppriment `new_message` ; une mention perce la sourdine par son lot
- * dédié).
- *
- * Repli OUVERT, comme `filterMutedRecipients` : préférence illisible = tout le
- * monde reste notifié. Une préférence de confort qu'on ne sait plus lire ne
- * doit pas se transformer en silence pour toute la conversation.
- */
-async function listeningRegularRecipients(
-  prisma: FanOutPrisma,
-  conversationId: string,
-  candidates: readonly string[],
-  onError?: (error: unknown) => void
-): Promise<string[]> {
-  if (candidates.length === 0) return [];
-
-  try {
-    const conversationPrefs = await prisma.userConversationPreferences.findMany({
-      where: {
-        conversationId,
-        userId: { in: [...candidates] },
-        OR: [{ mentionsOnly: true }, { isMuted: true }],
-      },
-      select: { userId: true },
-    });
-
-    const suppressedUserIds = new Set(conversationPrefs.map(p => p.userId));
-    return candidates.filter(id => !suppressedUserIds.has(id));
-  } catch (error) {
-    onError?.(new Error(
-      'Conversation preferences unreadable — every regular recipient stays notified',
-      { cause: error }
-    ));
-    return [...candidates];
-  }
-}
-
-/**
  * Ce que TOUT message committé doit à ses destinataires quand ils ne regardent
  * PAS : la notification — ligne `Notification` en base, push APNs/FCM, et
  * événement in-app.
@@ -412,6 +376,7 @@ export async function notifyMessageRecipients(params: {
       select: {
         title: true,
         type: true,
+        communityId: true,
         encryptionMode: true,
         participants: {
           // #20100 — la LOI, pas `isActive` nu. Cette lecture est l'AUDIENCE de
@@ -565,10 +530,8 @@ export async function notifyMessageRecipients(params: {
         // Cycle 123 — les traductions de la TRANSCRIPTION, que la bannière d'un
         // vocal sert : elles vivent ici, jamais sur `Message.translations`.
         translations: true,
-        // Cycle 125 — les drapeaux de masquage de la PIÈCE JOINTE, que ce
-        // `select` ne lisait pas : `MessageAttachment` porte les siens, et ils
-        // ne suivent pas ceux du message qui la porte. Cf. `maskedAttachment`.
-        isViewOnce: true, isBlurred: true, effectFlags: true,
+        // Les drapeaux de masquage de la PIÈCE JOINTE, distincts de ceux de son message (`maskedAttachment`).
+        isViewOnce: true, isBlurred: true, effectFlags: true, encryptionMode: true,
         // #8857 — la vignette d'une VIDÉO, déjà en base : la bannière la montre.
         thumbnailUrl: true,
         // #14309 — ce que la synthèse du corps compte : pages d'un document, lignes d'un texte.
@@ -599,7 +562,8 @@ export async function notifyMessageRecipients(params: {
     // `metadata.attachments.firstFilename`, donc relu longtemps après que la
     // bannière a disparu — et le placeholder porte déjà l'icône de type
     // (`contentTypeIcon`), si bien que le corps ne perd rien à ce silence.
-    const mediaMayTravel = protectedOverride === null && !maskedAttachment(first);
+    // #10789 — un blob e2ee, n'importe laquelle des pièces, n'a rien à montrer : le serveur n'a que le chiffré.
+    const mediaMayTravel = protectedOverride === null && !maskedAttachment(first) && !attachments.some(isEndToEndAttachment);
 
     // Cycle 125 bis — ce que le média donne au CORPS d'une bannière, et que les
     // TROIS éventails doivent recevoir : `buildMessageNotificationBodyI18n`
@@ -899,7 +863,7 @@ export async function notifyMessageRecipients(params: {
     const regular = await runLot('regular', onError, 0, async () => {
       const regularRecipients = await listeningRegularRecipients(
         prisma,
-        conversationId,
+        { conversationId, communityId: conversation.communityId ?? null },
         candidateRegularRecipients,
         onError
       );

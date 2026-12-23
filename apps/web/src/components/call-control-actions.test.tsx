@@ -104,7 +104,8 @@ describe('l’enregistrement en cours est un bouton destructif rouge, comme sur 
   });
 
   test('pendant l’enregistrement, il est plein rouge — le ton de Fin — et son glyphe se lit sur le rouge', () => {
-    callRecordingStore.setState({ view: { kind: 'recording', callId: 'call-1', recordingKind: 'audio', recordingId: 'r-1', recorderId: 'u-1', mine: true }, notice: null });
+    // Le bouton ne lit que l'état ; un enregistrement d'un AUTRE ne lance pas l'enregistreur, qui refuse un appel de régime inconnu (#12963).
+    callRecordingStore.setState({ view: { kind: 'recording', callId: 'call-1', recordingKind: 'audio', recordingId: 'r-1', recorderId: 'u-2', mine: false }, notice: null });
     const round = recordRound();
     expect(round.tone).toBe('danger');
     expect(round.ink).toBe('var(--color-on-media)');

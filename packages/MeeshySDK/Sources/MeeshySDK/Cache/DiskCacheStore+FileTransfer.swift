@@ -33,6 +33,7 @@ extension DiskCacheStore {
     ) async throws -> Data {
         let result = await load(for: urlString)
         if let data = result.snapshot()?.first { return data }
+        if let local = LocalMediaReadCage.bytes(of: urlString) { return local }
         let url = try Self.remoteURL(urlString)
         return try await networkData(
             for: urlString,

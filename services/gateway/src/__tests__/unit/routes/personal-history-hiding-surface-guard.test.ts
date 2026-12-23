@@ -825,7 +825,7 @@ const ROUTE_IN_MEMORY_HIDING_SURFACES: Record<string, readonly string[]> = {
 const walk = (dir: string): string[] =>
   readdirSync(dir).flatMap((entry) => {
     const full = join(dir, entry);
-    if (statSync(full).isDirectory()) return walk(full);
+    if (statSync(full).isDirectory()) return entry === '__tests__' ? [] : walk(full);
     return full.endsWith('.ts') ? [full] : [];
   });
 

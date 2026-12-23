@@ -371,7 +371,6 @@
     <string name="encryption_fact_no_offline_sending">Offline, a message isn’t queued.</string>
     <string name="encryption_fact_no_search">Server search doesn’t find these messages.</string>
     <string name="encryption_fact_no_server_transcription">The server doesn’t transcribe voice messages.</string>
-    <string name="encryption_fact_not_yet_attachments">No photos, videos, files, voice messages, locations or stickers yet.</string>
     <string name="encryption_fact_not_yet_groups">No end-to-end encryption for groups yet.</string>
     <string name="encryption_fact_not_yet_safety_numbers">Verifying safety numbers isn’t available yet.</string>
     <string name="encryption_fact_one_key_per_device">Each device has its own key, which never leaves it.</string>

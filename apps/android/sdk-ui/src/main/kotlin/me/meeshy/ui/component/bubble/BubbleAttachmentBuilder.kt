@@ -75,6 +75,7 @@ internal object BubbleAttachmentBuilder {
                     isContactCard = attachment.isContactCard && !sealed,
                     isSealed = sealed,
                     isOnDevice = attachment.fileUrl.isLocalUri(),
+                    opensInMeeshy = attachment.openedOnDevice && !sealed,
                     contactScope = if (attachment.isContactCard) contactScope.sealedBy(attachment) else ContactCardResolutionScope.Unknown,
                     thumbnailUrl = if (sealed) null else attachment.thumbnailUrl?.let { resolveMediaUrl(it, mediaBaseUrl) },
                     width = if (sealed) null else attachment.width,

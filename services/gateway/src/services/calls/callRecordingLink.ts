@@ -4,7 +4,9 @@ import { mayLinkRecording } from '@meeshy/shared/utils/call-recording-consent';
 import { callRecordingKindOf, type CallRecordingKind } from '@meeshy/shared/types/call-recording';
 import { CALL_SUMMARY_MESSAGE_INCLUDE } from '../CallService';
 import { OPEN_RECORDING } from './callRecordingRepository';
+import { E2EE_RECORDING_REFUSED } from '@meeshy/shared/types/call-recording';
 import { toConsentState } from './callRecording';
+import { callRegimeOf } from './callRegime';
 
 /**
  * Le fichier d'un enregistrement rejoint la BULLE de son appel (#8064).
@@ -14,6 +16,11 @@ import { toConsentState } from './callRecording';
  * (ou vidéo, pour un enregistrement vidéo — #8437) qu'il a lui-même téléversé et qui n'appartient encore à aucun message. Un
  * fichier d'un autre utilisateur répond « introuvable » — la route ne dit pas
  * qu'il existe.
+ *
+ * Dans une conversation chiffrée de bout en bout, ou dont le régime ne se lit
+ * pas, rien ne se lie (#12963) : le fichier déjà déposé en clair est EFFACÉ par
+ * `discardUpload`, et l'appelant reçoit un 403 — jamais un 409, qu'iOS rejoue en
+ * attendant la bulle.
  */
 
 export type LinkCallRecordingInput = {
@@ -37,7 +44,8 @@ export type LinkCallRecordingFailure = {
     | 'ATTACHMENT_ALREADY_ATTACHED'
     | 'ATTACHMENT_NOT_AUDIO'
     | 'ATTACHMENT_NOT_RECORDING_MEDIA'
-    | 'CALL_BUBBLE_MISSING';
+    | 'CALL_BUBBLE_MISSING'
+    | typeof E2EE_RECORDING_REFUSED;
 };
 
 export type LinkCallRecordingSuccess = {
@@ -51,7 +59,7 @@ export type LinkCallRecordingSuccess = {
 
 export type LinkCallRecordingResult = LinkCallRecordingSuccess | LinkCallRecordingFailure;
 
-type LinkPrisma = Pick<PrismaClient, 'callRecording' | 'messageAttachment' | 'callSession' | 'message'>;
+type LinkPrisma = Pick<PrismaClient, 'callRecording' | 'messageAttachment' | 'callSession' | 'message' | 'conversation'>;
 
 const fail = (status: LinkCallRecordingFailure['status'], code: LinkCallRecordingFailure['code']): LinkCallRecordingFailure => ({
   kind: 'refused',
@@ -86,6 +94,7 @@ export async function linkCallRecording(
   prisma: LinkPrisma,
   input: LinkCallRecordingInput,
   now: Date = new Date(),
+  discardUpload: (attachmentId: string) => Promise<void> = async () => undefined,
 ): Promise<LinkCallRecordingResult> {
   const recording = await prisma.callRecording.findUnique({ where: { id: input.recordingId } });
   if (!recording || recording.callSessionId !== input.callId) return fail(404, 'RECORDING_NOT_FOUND');
@@ -112,12 +121,21 @@ export async function linkCallRecording(
   });
   if (!attachment || attachment.uploadedBy !== input.userId) return fail(404, 'ATTACHMENT_NOT_FOUND');
   if (attachment.messageId) return fail(409, 'ATTACHMENT_ALREADY_ATTACHED');
+
+  const call = await prisma.callSession.findUnique({
+    where: { id: input.callId },
+    select: { conversationId: true, conversation: { select: { encryptionMode: true } } },
+  });
+  if (!call) return fail(404, 'RECORDING_NOT_FOUND');
+  if (callRegimeOf(call.conversation?.encryptionMode) !== 'server-readable') {
+    await discardUpload(input.attachmentId);
+    return fail(403, E2EE_RECORDING_REFUSED);
+  }
+
   const recordingKind = callRecordingKindOf(recording.kind);
   const mediaRefusal = recordingMediaRefusal(recordingKind, attachment.mimeType);
   if (mediaRefusal) return mediaRefusal;
 
-  const call = await prisma.callSession.findUnique({ where: { id: input.callId }, select: { conversationId: true } });
-  if (!call) return fail(404, 'RECORDING_NOT_FOUND');
   const bubble = await prisma.message.findFirst({
     where: { conversationId: call.conversationId, clientMessageId: callSummaryClientMessageId(input.callId) },
     select: { id: true },

@@ -226,12 +226,7 @@
           "androidName": "encryption_fact_no_offline_sending",
           "status": "adopted"
         },
-        {
-          "catalog": "app",
-          "iosKey": "conversation.encryption.fact.notYetAttachments",
-          "androidName": "encryption_fact_not_yet_attachments",
-          "status": "adopted"
-        },
+        { "androidName": "encryption_fact_not_yet_attachments", "status": "android-only" },
         { "androidName": "encryption_fact_not_yet_decrypted_notifications", "status": "android-only" },
         {
           "catalog": "app",

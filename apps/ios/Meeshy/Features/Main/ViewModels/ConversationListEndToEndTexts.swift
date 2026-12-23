@@ -33,7 +33,7 @@ nonisolated enum ConversationListEndToEndTexts {
             conversationId: writtenFor,
             author: senderUserId == viewerId ? .reader : .peer(userId: senderUserId),
             composedAt: Date(timeIntervalSince1970: TimeInterval(content.sentAt) / 1000),
-            text: content.sticker == nil ? content.text ?? "" : stickerPreview(content.text ?? ""),
+            text: content.sticker == nil ? displayedText(of: content) : stickerPreview(content.text ?? ""),
             language: content.sticker == nil ? content.language : nil
         )
         return candidate.reading(conversation)
@@ -44,6 +44,27 @@ nonisolated enum ConversationListEndToEndTexts {
     static func stickerPreview(_ fallback: String) -> String {
         let label = String(localized: "attachment.sticker", defaultValue: "Sticker", bundle: .main)
         return fallback.isEmpty ? label : label + " " + fallback
+    }
+
+    /// Le texte, ou, pour un message qui ne porte que des pièces chiffrées sur
+    /// l'appareil (#10789), la nature de la première — « 📷 Photo » —, ou un lieu et son nom (#12526), dite comme
+    /// la liste la dit pour tout message média.
+    static func displayedText(of content: E2EEContent) -> String {
+        if let text = content.text, !text.isEmpty { return text }
+        guard let first = content.attachments?.first else {
+            guard let place = content.location else { return "" }
+            return MediaKindLabel.summary(.location) + (place.name.map { " · " + $0 } ?? "")
+        }
+        return MediaKindLabel.summary(mediaKind(of: first.kind))
+    }
+
+    private static func mediaKind(of kind: E2EEAttachmentPointer.Kind) -> MediaKindLabel.Kind {
+        switch kind {
+        case .image: .photo
+        case .video: .video
+        case .audio: .audio
+        case .file: .file
+        }
     }
 
     /// Les clairs déjà tenus qui sont encore à leur place.

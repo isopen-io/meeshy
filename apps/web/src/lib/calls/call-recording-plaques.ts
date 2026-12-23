@@ -1,3 +1,5 @@
+import { E2EE_RECORDING_REFUSED } from '@meeshy/shared/types/call-recording';
+
 import type { CallRecordingNotice, CallRecordingView } from './call-recording';
 import type { CallPlaque } from './call-plaque';
 import { callRecordingQuestion } from './call-recording-question';
@@ -34,6 +36,7 @@ type NoticeKey =
   | 'callRecording.saved'
   | 'callRecording.saveFailed'
   | 'callRecording.unavailable'
+  | 'callRecording.sealed'
   | 'callRecording.stopped.refused'
   | 'callRecording.stopped.timeout'
   | 'callRecording.stopped.joined'
@@ -42,7 +45,7 @@ type NoticeKey =
 const noticeKey = (notice: CallRecordingNotice): NoticeKey => {
   if (notice.kind === 'saved') return 'callRecording.saved';
   if (notice.kind === 'save-failed') return 'callRecording.saveFailed';
-  if (notice.kind === 'unavailable') return 'callRecording.unavailable';
+  if (notice.kind === 'unavailable') return notice.code === E2EE_RECORDING_REFUSED ? 'callRecording.sealed' : 'callRecording.unavailable';
   if (notice.reason === 'refused') return 'callRecording.stopped.refused';
   if (notice.reason === 'timeout') return 'callRecording.stopped.timeout';
   if (notice.reason === 'participant-joined') return 'callRecording.stopped.joined';

@@ -27,7 +27,7 @@ const ar = {
   'conversationEncryption.fact.noEdit': 'لا يمكن تعديل رسالة مُرسلة.',
   'conversationEncryption.fact.noForward': 'لا يمكن إعادة توجيه رسالة.',
   'conversationEncryption.fact.noOfflineSending': 'دون اتصال، لا تُوضع الرسالة في قائمة الانتظار: أعد إرسالها بعد الاتصال.',
-  'conversationEncryption.fact.notYetAttachments': 'لا يمكن بعد إرسال الصور والفيديوهات والملفات والرسائل الصوتية والمواقع والملصقات.',
+  'conversationEncryption.fact.attachmentsEncryptedOnDevice': 'تُشفَّر الصور والفيديوهات والملفات والرسائل الصوتية والمواقع على الجهاز الذي يرسلها.',
   'conversationEncryption.fact.notYetDecryptedNotifications': 'فكّ تشفير الإشعارات على الجهاز لعرض نصها غير متاح بعد.',
   'conversationEncryption.fact.notYetGroups': 'التشفير التام بين الطرفين للمجموعات غير متاح بعد في التطبيق.',
   'conversationEncryption.fact.groupSendingUnavailable': 'في هذه المجموعة، لا يستطيع التطبيق بعد إرسال رسائل مشفّرة.',

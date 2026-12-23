@@ -13,6 +13,7 @@
  * pour définitive.
  */
 import { isConversationKeyGenerationFailed } from './serverAtRest';
+import { isWrittenRegimeUnreadable } from './writtenRegimeSettlement';
 
 const UNCOMMITTED_TRANSACTION_CODES: ReadonlySet<string> = new Set(['P2034', 'P2028']);
 
@@ -36,5 +37,6 @@ function isUncommittedTransaction(error: unknown): boolean {
  * donc PERMANENT côté client) faute d'un prédicat qui puisse l'accueillir.
  */
 export function isRetryableMessageWrite(error: unknown): boolean {
-  return isConversationKeyGenerationFailed(error) || isUncommittedTransaction(error);
+  // #26064 — le régime n'a pas pu être relu après l'écriture : la ligne a été EFFACÉE, le même envoi aboutira.
+  return isConversationKeyGenerationFailed(error) || isUncommittedTransaction(error) || isWrittenRegimeUnreadable(error);
 }

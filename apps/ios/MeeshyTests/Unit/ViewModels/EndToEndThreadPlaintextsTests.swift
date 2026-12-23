@@ -41,6 +41,49 @@ final class EndToEndThreadPlaintextsTests: XCTestCase {
         XCTAssertEqual(messages[0].content, "Moi")
     }
 
+    // MARK: - #26120 — la story citée vient du chiffré
+
+    private func storyReply(to storyId: String?) -> E2EEContent {
+        E2EEContent(text: "Bravo", language: "fr", replyTo: nil, conversationId: conversationId, clientMessageId: "cid_1",
+                    sentAt: Date(), storyReplyTo: storyId)
+    }
+
+    func test_aSealedStoryReply_citesItsStory() {
+        var messages = [sealed()]
+
+        EndToEndThreadPlaintexts.apply(["m1": .readable(storyReply(to: "s1"), senderUserId: peer)], to: &messages, conversationId: conversationId)
+
+        XCTAssertEqual(messages[0].storyReplyToId, "s1")
+        XCTAssertEqual(messages[0].replyTo?.messageId, "s1")
+        XCTAssertEqual(messages[0].replyTo?.isStoryReply, true)
+        XCTAssertEqual(messages[0].replyTo?.opensQuotedTarget, true)
+    }
+
+    func test_aSealedStoryReply_overridesTheStoryTheServerNames_andKeepsARicherCitationOfTheSameOne() {
+        var forged = sealed()
+        forged.replyTo = .unavailableStory(storyId: "s9")
+        var mine = sealed(id: "m2")
+        mine.replyTo = ReplyReference(messageId: "s1", authorName: "Alice", previewText: "Plage", isStoryReply: true)
+        var messages = [forged, mine]
+        let entry = E2EEPlaintextEntry.readable(storyReply(to: "s1"), senderUserId: peer)
+
+        EndToEndThreadPlaintexts.apply(["m1": entry, "m2": entry], to: &messages, conversationId: conversationId)
+
+        XCTAssertEqual(messages[0].replyTo?.messageId, "s1")
+        XCTAssertEqual(messages[1].replyTo?.previewText, "Plage")
+    }
+
+    /// Un client antérieur ne scelle pas la cible : la citation servie reste.
+    func test_anEarlierSender_keepsTheServedCitation() {
+        var served = sealed()
+        served.replyTo = .unavailableStory(storyId: "s1")
+        var messages = [served]
+
+        EndToEndThreadPlaintexts.apply(["m1": .readable(storyReply(to: nil), senderUserId: peer)], to: &messages, conversationId: conversationId)
+
+        XCTAssertEqual(messages[0].replyTo?.messageId, "s1")
+    }
+
     func test_aPlaintextOfAnotherConversation_staysSealed() {
         var messages = [sealed()]
 

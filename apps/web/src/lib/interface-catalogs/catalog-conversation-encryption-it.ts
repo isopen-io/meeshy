@@ -27,7 +27,7 @@ const it = {
   'conversationEncryption.fact.noEdit': 'Un messaggio inviato non può essere modificato.',
   'conversationEncryption.fact.noForward': 'Un messaggio non può essere inoltrato.',
   'conversationEncryption.fact.noOfflineSending': 'Offline un messaggio non viene messo in coda: rinvialo quando sei connesso.',
-  'conversationEncryption.fact.notYetAttachments': 'Foto, video, file, vocali, posizioni e sticker non possono ancora essere inviati.',
+  'conversationEncryption.fact.attachmentsEncryptedOnDevice': 'Foto, video, file, vocali e posizioni vengono crittografati sul dispositivo che li invia.',
   'conversationEncryption.fact.notYetDecryptedNotifications': 'La decrittografia delle notifiche sul dispositivo, per mostrarne il testo, non è ancora disponibile.',
   'conversationEncryption.fact.notYetGroups': 'La crittografia end-to-end dei gruppi non è ancora disponibile nell’app.',
   'conversationEncryption.fact.groupSendingUnavailable': 'In questo gruppo l’app non può ancora inviare messaggi crittografati.',

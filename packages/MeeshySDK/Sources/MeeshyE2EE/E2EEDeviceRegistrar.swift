@@ -40,7 +40,8 @@ public protocol E2EEDeviceRegistering: Sendable {
     /// son identité est révoquée sur le compte. Une place reprise depuis lève
     /// `E2EEDeviceRetirementError.deviceChanged` et n'est pas retirée.
     func retire(deviceId: UInt32, registrationId: UInt32) async throws
-    /// Efface identité, sessions, pré-clés et clairs de cet appareil.
+    /// Efface identité, sessions, pré-clés et clairs de cet appareil ; les
+    /// contacts connus chiffrés restent au registre durable (#20181).
     func reset() throws
 }
 
@@ -49,6 +50,7 @@ public final class E2EEDeviceRegistrar: E2EEDeviceRegistering {
     private let vault: any E2EERecordVaultProviding
     private let lock: any E2EEProcessLockProviding
     private let directory: any E2EEDirectoryClientProviding
+    private let knownPeers: any E2EEKnownPeersProviding
     private let platform: E2EEPlatform
     private let label: String?
     /// Ce que cet appareil ANNONCE savoir faire (`E2EELiveLocationContract.capability`, #24660), sans doublon.
@@ -61,6 +63,7 @@ public final class E2EEDeviceRegistrar: E2EEDeviceRegistering {
         vault: any E2EERecordVaultProviding,
         lock: any E2EEProcessLockProviding,
         directory: any E2EEDirectoryClientProviding,
+        knownPeers: any E2EEKnownPeersProviding,
         platform: E2EEPlatform,
         label: String?,
         capabilities: [String] = [],
@@ -70,6 +73,7 @@ public final class E2EEDeviceRegistrar: E2EEDeviceRegistering {
         self.vault = vault
         self.lock = lock
         self.directory = directory
+        self.knownPeers = knownPeers
         self.platform = platform
         self.label = label
         self.capabilities = capabilities.reduce(into: [String]()) { distinct, capability in
@@ -83,7 +87,7 @@ public final class E2EEDeviceRegistrar: E2EEDeviceRegistering {
         // Sans enrôlement local LISIBLE, l'identité du trousseau (qui survit à la
         // désinstallation) n'a plus ses sessions ni ses pré-clés : elle est
         // tirée de nouveau, et ses pairs reçoivent un 409 `stale` (#12882, § 4.5).
-        if recorded?.userId != userId { try reset() }
+        if recorded?.userId != userId { try erase(claimant: userId) }
         let identity = try currentOrCreateIdentity()
         if let recorded, recorded.userId == userId, recorded.registrationId == identity.registrationId,
            let kept = try await stillBound(recorded, identity: identity) {
@@ -107,9 +111,23 @@ public final class E2EEDeviceRegistrar: E2EEDeviceRegistering {
         }
     }
 
-    public func reset() throws {
+    public func reset() throws { try erase(claimant: nil) }
+
+    /// Les contacts que le coffre a connus chiffrés rejoignent D'ABORD le
+    /// registre durable (#20181) : un serveur qui provoque cet effacement ne fait
+    /// pas oublier qu'ils chiffraient. `claimant` : le compte à qui ils
+    /// reviennent quand le coffre ne dit pas (ou plus) le sien.
+    private func erase(claimant: String?) throws {
         try lock.withLock {
-            try vault.write { try $0.removeAll() }
+            try vault.write { transaction in
+                let owner = (try? E2EELocalEnrollmentRecord.load(in: transaction))?.userId ?? claimant
+                if let owner {
+                    for peer in try E2EEVaultPeers.accounts(in: transaction) where !E2EEAccountId.same(peer, owner) {
+                        knownPeers.remember(peer, for: owner)
+                    }
+                }
+                try transaction.removeAll()
+            }
             try identities.erase()
         }
     }
@@ -155,7 +173,7 @@ public final class E2EEDeviceRegistrar: E2EEDeviceRegistering {
         do {
             enrollment = try await directory.enroll(request)
         } catch let error as MeeshyError where error.e2eeCode == E2EEErrorCode.identityRevoked && regenerateOnRevocation {
-            try reset()
+            try erase(claimant: userId)
             return try await enroll(userId: userId, identity: try currentOrCreateIdentity(), returning: false, regenerateOnRevocation: false)
         } catch let error as MeeshyError where error.e2eeCode == E2EEErrorCode.deviceLimitReached {
             throw E2EEEnrollmentError.deviceLimitReached

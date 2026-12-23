@@ -1,3 +1,5 @@
+import { timeZoneOffsetMinutes } from './local-time.js';
+
 /**
  * GW7 — timezone-aware Do-Not-Disturb window, SINGLE rule site.
  *
@@ -6,6 +8,10 @@
  * delegate here. The user's `dndUtcOffsetMinutes` preference shifts the
  * evaluation into their local wall-clock; 0 / absent preserves the legacy
  * UTC behavior for existing preference documents.
+ *
+ * #26131 — `timeZone`, le fuseau IANA que l'appareil rapporte, l'emporte sur ce
+ * décalage figé : la fenêtre suit un voyage et l'heure d'été. Absent ou
+ * illisible, le décalage écrit reste la règle.
  */
 
 export type DndDay = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
@@ -50,10 +56,11 @@ function padWallClock(value: string): string {
  * day the window STARTED: the morning tail (00:00 → end) of an overnight
  * window belongs to the night that began the previous day.
  */
-export function isWithinDnd(prefs: DndPreferences, nowUtc: Date = new Date()): boolean {
+export function isWithinDnd(prefs: DndPreferences, nowUtc: Date = new Date(), timeZone?: string | null): boolean {
   if (!prefs.dndEnabled) return false;
 
-  const offsetMinutes = prefs.dndUtcOffsetMinutes ?? 0;
+  const zoneOffset = timeZone ? timeZoneOffsetMinutes(timeZone, nowUtc) : null;
+  const offsetMinutes = zoneOffset ?? prefs.dndUtcOffsetMinutes ?? 0;
   const local = new Date(nowUtc.getTime() + offsetMinutes * 60_000);
   const currentTime = `${local.getUTCHours().toString().padStart(2, '0')}:${local.getUTCMinutes().toString().padStart(2, '0')}`;
 

@@ -20,14 +20,14 @@ const CONNAISSANCE_DISCRETE = '6500000000000000000000a5';
 const NOW = new Date('2026-11-02T23:30:00.000Z');
 const DND_NIGHT = { dndEnabled: true, dndStartTime: '22:00', dndEndTime: '08:00', dndDays: [], dndUtcOffsetMinutes: 0 };
 
-function monde() {
+function monde(zones: Readonly<Record<string, string>> = {}) {
   const world = messagingWorld({
     links: [
       [LECTEUR, CONNAISSANCE_EN_DND, 'ACQUAINTANCE'],
       [LECTEUR, CONNAISSANCE_DISPONIBLE, 'ACQUAINTANCE'],
       [LECTEUR, CONNAISSANCE_DISCRETE, 'FRIEND'],
     ],
-    users: [LECTEUR, CONNAISSANCE_EN_DND, INCONNU_EN_DND, CONNAISSANCE_DISPONIBLE, CONNAISSANCE_DISCRETE].map((id) => ({ id, birthDate: ADULT_BIRTH })),
+    users: [LECTEUR, CONNAISSANCE_EN_DND, INCONNU_EN_DND, CONNAISSANCE_DISPONIBLE, CONNAISSANCE_DISCRETE].map((id) => ({ id, birthDate: ADULT_BIRTH, deviceTimeZone: zones[id] ?? null })),
   });
   const userPreferences = table([
     { userId: CONNAISSANCE_EN_DND, notification: DND_NIGHT, privacy: { showOnlineStatus: true } },
@@ -62,5 +62,11 @@ describe('servedDoNotDisturb', () => {
   it('un lecteur sans compte ne voit rien, sans aucune lecture', async () => {
     const served = await servedDoNotDisturb(monde(), { viewerId: null, targetIds: [CONNAISSANCE_EN_DND], now: NOW });
     expect(served.get(CONNAISSANCE_EN_DND)).toBe(false);
+  });
+
+  it('#26131 — la fenêtre se juge à l’heure de l’appareil : 23 h 30 à Londres, 8 h 30 à Tokyo', async () => {
+    const params = { viewerId: LECTEUR, targetIds: [CONNAISSANCE_EN_DND], now: NOW };
+    expect((await servedDoNotDisturb(monde({ [CONNAISSANCE_EN_DND]: 'Europe/London' }), params)).get(CONNAISSANCE_EN_DND)).toBe(true);
+    expect((await servedDoNotDisturb(monde({ [CONNAISSANCE_EN_DND]: 'Asia/Tokyo' }), params)).get(CONNAISSANCE_EN_DND)).toBe(false);
   });
 });

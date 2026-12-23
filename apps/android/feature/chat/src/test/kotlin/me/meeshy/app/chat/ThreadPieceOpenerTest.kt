@@ -85,4 +85,20 @@ class ThreadPieceOpenerTest {
         assertThat((ThreadPieceOpener.of(bubble(), video(isProtected = true)) as ThreadPieceOpening.Video).mayLeave).isFalse()
         assertThat((ThreadPieceOpener.of(bubble(), video(url = "file:///data/v.mp4")) as ThreadPieceOpening.Video).mayLeave).isFalse()
     }
+
+    /** #13047 — un document e2ee ouvert sur l'appareil va aux visionneuses de Meeshy, protégé ; jamais à une autre application. */
+    @Test
+    fun `un document chiffre ouvert sur l'appareil se lit dans Meeshy, sans sortie`() {
+        val opened = document.copy(url = "content://test/t", mimeType = "application/pdf", isProtected = true, opensInMeeshy = true)
+
+        val request = (ThreadPieceOpener.of(bubble(), opened) as ThreadPieceOpening.Document).request
+
+        assertThat(request.isProtected).isTrue()
+        assertThat(request.localUri).isEqualTo("content://test/t")
+        assertThat(request.fileName).isEqualTo("cv.pdf")
+        assertThat(request.contactScope.mayResolveOnServer).isFalse()
+        assertThat(ThreadPieceOpener.of(bubble(isViewOnce = true), opened)).isEqualTo(ThreadPieceOpening.Nothing)
+        assertThat(ThreadPieceOpener.of(bubble(isBlurred = true), opened)).isEqualTo(ThreadPieceOpening.Nothing)
+        assertThat(ThreadPieceOpener.of(bubble(isDeleted = true), opened)).isEqualTo(ThreadPieceOpening.Nothing)
+    }
 }

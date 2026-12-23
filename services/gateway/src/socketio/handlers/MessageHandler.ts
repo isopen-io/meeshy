@@ -109,6 +109,7 @@ import {
   describeEditRefusalForSocket,
 } from '../../services/messaging/messageEditAdmission';
 import { admitMessageDelete } from '../../services/messaging/messageDeleteAdmission';
+import { isE2eePlaintextRefusal } from '../../services/messaging/e2eePlaintextAdmission';
 import { writeGuardedMessageEdit } from '../../services/messaging/messageEditWrite';
 import { completeModeratedMessageRemoval, moderationReasonOf, MODERATION_REASON_MESSAGE, MODERATION_REASON_REQUIRED } from '../../services/moderation/contentRemoval';
 import { applyMessageRemovalEffects } from '../../services/messaging/messageRemovalEffects';
@@ -601,8 +602,9 @@ export class MessageHandler {
         // Enveloppe de chiffrement — même unité que handleMessageSend. Ce
         // chemin-ci ne la portait pas du tout : une pièce jointe envoyée dans
         // une conversation chiffrée perdait son chiffré sans qu'aucun type ni
-        // schéma ne puisse le dire.
-        encryptedPayload: toEncryptedPayload(validated),
+        // schéma ne puisse le dire. Et la SESSION, comme sur `message:send` :
+        // le relais libsignal n'admet que l'appareil lié à cette session (#10789).
+        encryptedPayload: toEncryptedPayload(validated, { sessionId: (socket.data as { sessionId?: string } | undefined)?.sessionId ?? null }),
         metadata: {
           source: 'websocket',
           socketId: socket.id,
@@ -728,6 +730,8 @@ export class MessageHandler {
               // #12881 — ce que la LIGNE porte : un message scellé sous e2ee ne
               // s'édite pas en clair après une désactivation.
               isEncrypted: true, encryptionMode: true, encryptedContent: true, encryptionMetadata: true,
+              // #26064 — rendues telles quelles si la conversation passe au bout en bout pendant l'écriture.
+              isEdited: true, editedAt: true, thirdPartyEditorId: true, thirdPartyEditorRole: true, translations: true,
               // Lu pour la réconciliation des mentions : une mention ajoutée en
               // éditant un message éphémère ne doit pas survivre à ce message.
               expiresAt: true,
@@ -1030,6 +1034,7 @@ export class MessageHandler {
       });
       handlerLogger.debug('message:edit processed', { messageId: validated.messageId, userId, conversationId: message.conversationId });
     } catch (error: unknown) {
+      if (isE2eePlaintextRefusal(error)) return void this._sendGenericError(callback, error.message, socket, error.code);
       handlerLogger.error('message:edit failed', { error });
       this._sendGenericError(callback, isServerAtRestUnavailable(error) ? error.message : 'Failed to edit message', socket, isServerAtRestUnavailable(error) ? error.code : undefined);
     }

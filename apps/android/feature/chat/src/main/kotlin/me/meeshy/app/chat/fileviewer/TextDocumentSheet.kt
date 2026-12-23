@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import kotlinx.coroutines.withContext
+import me.meeshy.app.chat.mediahub.HubCaptureShield
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.fileviewer.MarkdownBlock
 import me.meeshy.sdk.model.fileviewer.MarkdownBlocks
@@ -96,6 +97,7 @@ internal fun TextDocumentSheet(request: FileViewerRequest, isMarkdown: Boolean, 
         containerColor = MeeshyTheme.tokens.backgroundPrimary,
     ) {
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+            HubCaptureShield(active = request.isProtected)
             ViewerBar(
                 onClose = onDismiss,
                 accent = accent,
@@ -105,7 +107,7 @@ internal fun TextDocumentSheet(request: FileViewerRequest, isMarkdown: Boolean, 
                     if (ready != null && isMarkdown) {
                         BarButton(if (showSource) MeeshyIcons.Document else MeeshyIcons.Code, sourceLabel, accent) { showSource = !showSource }
                     }
-                    if (ready != null) CopyTextButton(ready.text, accent)
+                    if (ready != null && !request.isProtected) CopyTextButton(ready.text, accent)
                 },
             )
             Crossfade(targetState = load, label = "text-document") { state ->

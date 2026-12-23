@@ -17,5 +17,12 @@
         <meta-data
             android:name="com.google.mlkit.vision.DEPENDENCIES"
             android:value="face" />
+
+        <!-- #13047 : le clair d'une pièce chiffrée de bout en bout, déchiffré en mémoire pour les écrans de Meeshy seuls. -->
+        <provider
+            android:name="me.meeshy.sdk.e2ee.piece.EndToEndPieceProvider"
+            android:authorities="${applicationId}.e2ee-pieces"
+            android:exported="false"
+            android:grantUriPermissions="false" />
     </application>
 </manifest>

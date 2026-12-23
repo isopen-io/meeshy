@@ -15,7 +15,7 @@ import { isWithinDnd } from '@meeshy/shared/utils/notification-dnd';
 import { loadPrivacyPreferencesCached } from '../preferences/privacy-cache';
 import { pairAccessAmong, type PairAccessDb } from './pairAccess';
 
-export type DoNotDisturbDb = PairAccessDb & Pick<PrismaClient, 'userPreferences'>;
+export type DoNotDisturbDb = PairAccessDb & Pick<PrismaClient, 'userPreferences' | 'user'>;
 
 const notificationPrefsOf = (raw: unknown): NotificationPreference => ({
   ...NOTIFICATION_PREFERENCE_DEFAULTS,
@@ -28,12 +28,15 @@ async function inDndNow(prisma: DoNotDisturbDb, ids: readonly string[], now: Dat
     prisma.userPreferences.findMany({ where: { userId: { in: [...ids] } }, select: { userId: true, notification: true } }),
     loadPrivacyPreferencesCached(prisma as unknown as PrismaClient, ids),
   ]);
-  return new Set(
-    rows
-      .filter((row) => privacy.get(row.userId)?.showOnlineStatus !== false)
-      .filter((row) => isWithinDnd(notificationPrefsOf(row.notification), now))
-      .map((row) => row.userId),
-  );
+  const armed = rows
+    .filter((row) => privacy.get(row.userId)?.showOnlineStatus !== false)
+    .map((row) => ({ userId: row.userId, prefs: notificationPrefsOf(row.notification) }))
+    .filter(({ prefs }) => prefs.dndEnabled);
+  if (armed.length === 0) return new Set();
+  // #26131 — l'heure locale que l'appareil rapporte, comme pour les notifications.
+  const users = await prisma.user.findMany({ where: { id: { in: armed.map(({ userId }) => userId) } }, select: { id: true, deviceTimeZone: true } });
+  const zones = new Map(users.map((user) => [user.id, user.deviceTimeZone] as const));
+  return new Set(armed.filter(({ userId, prefs }) => isWithinDnd(prefs, now, zones.get(userId))).map(({ userId }) => userId));
 }
 
 /** Pour chaque cible : est-elle en Ne pas déranger MAINTENANT, telle que le lecteur a le droit de le savoir ? */

@@ -17,8 +17,8 @@ protocol VoicemailSending {
 /// posté dans la conversation directe de l'appel. La passerelle juge la déclaration ; un refus en fait un vocal
 /// ordinaire, jamais une erreur.
 ///
-/// Une conversation chiffrée de bout en bout ne reçoit pas de pièce jointe depuis iOS tant que les pièces ne se
-/// scellent pas (`EndToEndPieceGuard`) : la garde du fil se lit AVANT tout téléversement, et rien ne part en clair.
+/// Une conversation chiffrée de bout en bout ne reçoit pas encore ce vocal : il se poste hors du fil, sans l'écrivain
+/// qui scelle les pièces. La garde du fil se lit AVANT tout téléversement, et rien ne part en clair.
 @MainActor
 final class VoicemailSender: VoicemailSending {
     typealias Seals = @MainActor (String) async -> Bool

@@ -14,7 +14,9 @@ import type { ForwardImposition } from './forwardAdmission';
 import { declaredReplyProtection } from './replyProtectionContagion';
 import { assertPlaintextAdmitted, E2EE_CONTENT_PLACEHOLDER, type EncryptionRegime } from './e2eePlaintextAdmission';
 import { admitSendUnderRegime } from './e2eeSendAdmission';
+import { settleReplayedRow, settleSavedMessage, type SavedMessage } from './writtenRegimeSettlement';
 import { createMessageWithEnvelopes } from './e2eeEnvelopePersistence';
+import { reserveSealedPieces } from './e2eeSealedPieceReservation';
 import { E2EE_ROW_ORIGINAL_LANGUAGE } from './e2eeRelayPayload';
 import { atRestModeOf, sealsAtRest, sealTextAtRest } from './atRestWrite';
 import { isSealedAtRest, isServerAtRestMode, revealAtRestWithQuote, servedClearAtRest, ServerAtRestUnavailableError } from './serverAtRest';
@@ -307,7 +309,8 @@ export class MessageProcessor {
     deviceLayerRelay?: E2EEDeviceLayerRequest;
     /** #26050 — le Bring que ce message porte, ADMIS par `admitBringSend` ; jamais ce que le client a envoyé. */
     bringLink?: AdmittedBringLink;
-  }): Promise<Message> {
+  }): Promise<SavedMessage> {
+    const since = new Date();
     // #11216, #12518 — refusé AVANT tout le reste ; `endToEnd` éteint les pipelines serveur.
     const { regime, carriesCiphertext, endToEnd, relay, deviceLayer } = await admitSendUnderRegime(this.prisma, request);
 
@@ -383,8 +386,8 @@ export class MessageProcessor {
     // (STATUS 1h / STORY 21h) la résolution live de `storyReplyToId` renvoie
     // null et la citation perd contenu + emoji mood + date + compteurs +
     // vignette. Le snapshot est rangé dans `metadata.postReplyTo` — réutilise
-    // le champ `metadata Json?` existant (pas de colonne dédiée).
-    const postReplyTo = data.storyReplyToId
+    // le champ `metadata Json?` existant (pas de colonne dédiée). Jamais en bout en bout (#26120) : son contenu voyage dans le chiffré.
+    const postReplyTo = data.storyReplyToId && !endToEnd
       ? await capturePostReplyTo(this.prisma, data.storyReplyToId)
       : null;
 
@@ -478,6 +481,7 @@ export class MessageProcessor {
     });
 
     if (alreadySent) {
+      await settleReplayedRow(this.prisma, alreadySent); // #26064 — ligne récente par construction : le bout en bout refuse
       const servedDuplicate = await this.revealStored(alreadySent);
       return { ...servedDuplicate, isDuplicate: true, timestamp: alreadySent.createdAt } as Message;
     }
@@ -534,10 +538,17 @@ export class MessageProcessor {
             }
           }
         });
+    // #10789 — les blobs scellés se rattachent dans la MÊME transaction, donc avant toute enveloppe remise.
+    const sealedPieceIds = endToEnd ? data.attachmentIds ?? [] : [];
+    const writeRelayedRow = async (tx: Prisma.TransactionClient) => {
+      const written = await writeMessageRow(tx);
+      await reserveSealedPieces(tx, { attachmentIds: sealedPieceIds, message: written });
+      return written;
+    };
     try {
       message = await performanceLogger.withTiming(
         'messaging.prismaMessageCreate',
-        () => (relay ? createMessageWithEnvelopes(this.prisma, { writeMessage: writeMessageRow, relay: envelopesFor(relay, request.bringLink) }) : writeMessageRow(this.prisma)),
+        () => (relay ? createMessageWithEnvelopes(this.prisma, { writeMessage: writeRelayedRow, relay: envelopesFor(relay, request.bringLink) }) : writeMessageRow(this.prisma)),
         corr
       );
     } catch (e) {
@@ -570,6 +581,11 @@ export class MessageProcessor {
     // and only travels in-process.
     (message as Message & { isDuplicate?: boolean }).isDuplicate = isDuplicate;
 
+    // #26064, #14643 — le régime relu APRÈS l'écriture, avant TOUT effet : refus et effacement, ou message né effacé.
+    const written = { since, processedContent, trackingLinks, attachmentIds: data.attachmentIds, eraseAttachment: (id: string) => this.attachmentService.deleteAttachment(id) };
+    const settled = await settleSavedMessage(this.prisma, message, { sealedByDevice: endToEnd, replayed: isDuplicate, written });
+    if (settled.conversationObsoleted && !isDuplicate) return settled;
+
     if (isDuplicate) {
       // Skip side-effects on dedup hits: attachments are already linked,
       // tracking links and mentions/notifications were processed on the
@@ -583,8 +599,9 @@ export class MessageProcessor {
 
     const corrWithMsg = { ...corr, messageId: message.id };
 
-    // ÉTAPE 4: Gérer les attachments (Lier ou Copier pour forward)
-    await performanceLogger.withTiming(
+    // ÉTAPE 4: Gérer les attachments (Lier ou Copier pour forward). En e2ee, les
+    // seules pièces admises sont des blobs, déjà rattachés avec la ligne (#10789).
+    if (!endToEnd) await performanceLogger.withTiming(
       'messaging.handleAttachments',
       () => this.handleAttachments(data, message, { serverReads: !endToEnd && !request.bringLink?.hiddenFrom, sealsAtRest: sealedAtRest }),
       corrWithMsg
