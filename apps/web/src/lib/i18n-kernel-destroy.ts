@@ -6,7 +6,7 @@
  * `interface_catalogs`, `scripts/measure-weight.mjs`).
  *
  * L'adresse est atteinte UNE fois, depuis un courriel d'alerte, par qui veut
- * effacer son coffre : onze clés × sept langues n'ont rien à faire dans un
+ * effacer son coffre : dix-sept clés × sept langues n'ont rien à faire dans un
  * catalogue que toute l'application charge (#21532).
  *
  * Aucun repli : une clé absente d'une langue est une erreur de compilation
