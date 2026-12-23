@@ -127,6 +127,9 @@ public sealed class KernelServiceError : Exception() {
     public data class WrongCode(val failure: KernelUnlockFailure) : KernelServiceError()
     public data object SessionRequired : KernelServiceError()
     public data object InvalidPassword : KernelServiceError()
+    /** Le compte n'a pas encore de mot de passe : il faut en créer un avant d'effacer (#26091). */
+    public data object PasswordNotSet : KernelServiceError()
+    public data object TooManyAttempts : KernelServiceError()
     public data class Invalid(val code: String?, val reason: String? = null) : KernelServiceError()
     public data class Server(val status: Int) : KernelServiceError()
     public data object AccountSessionExpired : KernelServiceError()

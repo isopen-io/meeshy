@@ -56,7 +56,7 @@ private val HEADER_TILE = 56.dp
  * La fermer avant, c'est SORTIR du Kernel.
  */
 @Composable
-fun KernelKeepSheet(onClose: () -> Unit, viewModel: KernelKeepViewModel = hiltViewModel()) {
+fun KernelKeepSheet(onClose: () -> Unit, onCreatePassword: () -> Unit, viewModel: KernelKeepViewModel = hiltViewModel()) {
     KernelSecureWindow()
     val items = viewModel.items
     if (items.isEmpty()) {
@@ -79,7 +79,13 @@ fun KernelKeepSheet(onClose: () -> Unit, viewModel: KernelKeepViewModel = hiltVi
                 when (val current = host) {
                     KernelHost.Probing -> KernelLoading(stringResource(R.string.kernel_loading))
                     KernelHost.Unavailable -> KernelMessage(stringResource(R.string.kernel_unavailable))
-                    is KernelHost.Ready -> KernelKeepContent(current.vault, viewModel, onKept = { closed = true; onClose() }, leave = close)
+                    is KernelHost.Ready -> KernelKeepContent(
+                        current.vault,
+                        viewModel,
+                        onKept = { closed = true; onClose() },
+                        createPassword = onCreatePassword,
+                        leave = close,
+                    )
                 }
             }
         }
@@ -87,7 +93,7 @@ fun KernelKeepSheet(onClose: () -> Unit, viewModel: KernelKeepViewModel = hiltVi
 }
 
 @Composable
-private fun KernelKeepContent(vault: KernelVault, viewModel: KernelKeepViewModel, onKept: () -> Unit, leave: () -> Unit) {
+private fun KernelKeepContent(vault: KernelVault, viewModel: KernelKeepViewModel, onKept: () -> Unit, createPassword: () -> Unit, leave: () -> Unit) {
     val state by vault.state.collectAsStateWithLifecycle()
     var settingUp by rememberSaveable { mutableStateOf(false) }
     val stage = KernelKeepStage.resolve(state.phase == KernelPhase.Open, settingUp, viewModel.pending) { it in state.openedCategories }
@@ -101,6 +107,7 @@ private fun KernelKeepContent(vault: KernelVault, viewModel: KernelKeepViewModel
             create = viewModel::create,
             unlock = { code -> viewModel.unlock(code, null) },
             destroy = viewModel::destroy,
+            createPassword = createPassword,
             pauseElapsed = viewModel::pauseElapsed,
             retry = viewModel::retry,
             leave = leave,

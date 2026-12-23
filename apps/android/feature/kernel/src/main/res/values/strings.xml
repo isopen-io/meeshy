@@ -4,4 +4,7 @@
     <string name="kernel_attempt_failed">Failed</string>
     <string name="kernel_journal_loading">Reading the attempt log</string>
     <string name="kernel_keep_device_memory">This phone doesn\'t have enough free memory to add this file right now.</string>
+    <string name="kernel_error_password_not_set">Your account has no password yet. Create one to erase your Kernel.</string>
+    <string name="kernel_error_too_many_attempts">Too many attempts. Try again in an hour.</string>
+    <string name="kernel_destroy_create_password">Create a password</string>
 </resources>

@@ -4,4 +4,7 @@
     <string name="kernel_attempt_failed">فاشلة</string>
     <string name="kernel_journal_loading">جارٍ تحميل سجل المحاولات</string>
     <string name="kernel_keep_device_memory">لا يملك هذا الهاتف ذاكرة حرة كافية لإضافة هذا الملف الآن.</string>
+    <string name="kernel_error_password_not_set">لا توجد كلمة مرور لحسابك بعد. أنشئ واحدة لمحو Kernel.</string>
+    <string name="kernel_error_too_many_attempts">محاولات كثيرة جدًا. أعد المحاولة بعد ساعة.</string>
+    <string name="kernel_destroy_create_password">إنشاء كلمة مرور</string>
 </resources>

@@ -29,7 +29,7 @@ public data class KernelLockInfo(
 )
 
 /** Ce qu'un échec dit à l'utilisateur ; l'écran le traduit dans sa langue. */
-public enum class KernelProblem { UNAVAILABLE, LOCKED, PASSWORD, CATEGORY_CLOSED, DESTROYED, GENERIC }
+public enum class KernelProblem { UNAVAILABLE, LOCKED, PASSWORD, PASSWORD_NOT_SET, TOO_MANY_ATTEMPTS, CATEGORY_CLOSED, DESTROYED, GENERIC }
 
 /**
  * L'issue d'une création (N1). `UNCONFIRMED` : la requête finale est partie et sa réponse s'est perdue — seul cas
@@ -99,6 +99,8 @@ public object KernelPhases {
         is KernelServiceError.Unavailable -> KernelProblem.UNAVAILABLE
         is KernelServiceError.SessionRequired -> KernelProblem.LOCKED
         is KernelServiceError.InvalidPassword -> KernelProblem.PASSWORD
+        is KernelServiceError.PasswordNotSet -> KernelProblem.PASSWORD_NOT_SET
+        is KernelServiceError.TooManyAttempts -> KernelProblem.TOO_MANY_ATTEMPTS
         is KernelCategoryClosed -> KernelProblem.CATEGORY_CLOSED
         is KernelServiceError.Destroyed -> KernelProblem.DESTROYED
         else -> KernelProblem.GENERIC

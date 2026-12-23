@@ -70,7 +70,7 @@ class KernelKeepSheetHostTest {
         val viewModel = parts.viewModel()
         compose.setContent {
             CompositionLocalProvider(LocalReduceMotion provides true) {
-                MeeshyTheme { KernelKeepSheet(onClose = { closes.incrementAndGet() }, viewModel = viewModel) }
+                MeeshyTheme { KernelKeepSheet(onClose = { closes.incrementAndGet() }, onCreatePassword = {}, viewModel = viewModel) }
             }
         }
         return viewModel

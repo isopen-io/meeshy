@@ -102,6 +102,10 @@ class KernelServiceTest {
         assertThat(refusalOf(409, """{"code":"KERNEL_ATTEMPT_IN_PROGRESS"}""")).isEqualTo(KernelServiceError.AttemptInProgress)
         assertThat(refusalOf(403, """{"code":"KERNEL_SESSION_REQUIRED"}""")).isEqualTo(KernelServiceError.SessionRequired)
         assertThat(refusalOf(403, """{"code":"INVALID_PASSWORD"}""")).isEqualTo(KernelServiceError.InvalidPassword)
+        assertThat(refusalOf(400, """{"code":"PASSWORD_REQUIRED"}""")).isEqualTo(KernelServiceError.InvalidPassword)
+        assertThat(refusalOf(409, """{"code":"PASSWORD_NOT_SET"}""")).isEqualTo(KernelServiceError.PasswordNotSet)
+        assertThat(refusalOf(429, """{"code":"RATE_LIMIT_EXCEEDED","retryAfter":1200}""")).isEqualTo(KernelServiceError.TooManyAttempts)
+        assertThat(refusalOf(503, """{"code":"KERNEL_DESTROY_UNAVAILABLE"}""")).isEqualTo(KernelServiceError.Server(503))
         assertThat(refusalOf(400, """{"code":"BAD"}""")).isEqualTo(KernelServiceError.Invalid("BAD"))
         assertThat(refusalOf(500, "pas du json")).isEqualTo(KernelServiceError.Server(500))
     }

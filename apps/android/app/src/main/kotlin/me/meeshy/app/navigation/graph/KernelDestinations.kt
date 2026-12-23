@@ -10,6 +10,8 @@ import dagger.multibindings.IntoSet
 import javax.inject.Inject
 import me.meeshy.app.kernel.KernelKeepSheet
 import me.meeshy.app.kernel.KernelScreen
+import me.meeshy.app.navigation.Routes
+import me.meeshy.app.navigation.pushFrom
 import me.meeshy.app.navigation.sheetComposable
 
 /**
@@ -19,8 +21,12 @@ import me.meeshy.app.navigation.sheetComposable
  */
 class KernelDestinations @Inject constructor() : NavGraphContributor {
     override fun contribute(builder: NavGraphBuilder, navController: NavHostController) {
-        builder.sheetComposable(ROUTE, navController, secure = true) { _, dismiss -> KernelScreen(onClose = dismiss) }
-        builder.sheetComposable(KEEP_ROUTE, navController, secure = true) { _, dismiss -> KernelKeepSheet(onClose = dismiss) }
+        builder.sheetComposable(ROUTE, navController, secure = true) { entry, dismiss ->
+            KernelScreen(onClose = dismiss, onCreatePassword = { navController.pushFrom(entry, Routes.CHANGE_PASSWORD) })
+        }
+        builder.sheetComposable(KEEP_ROUTE, navController, secure = true) { entry, dismiss ->
+            KernelKeepSheet(onClose = dismiss, onCreatePassword = { navController.pushFrom(entry, Routes.CHANGE_PASSWORD) })
+        }
     }
 
     companion object {

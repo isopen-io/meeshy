@@ -21,6 +21,7 @@ internal class KernelFlowActions(
     val create: suspend (String) -> KernelCreateOutcome,
     val unlock: suspend (String) -> KernelUnlockOutcome?,
     val destroy: suspend (String) -> Boolean,
+    val createPassword: () -> Unit,
     val pauseElapsed: suspend () -> Unit,
     val retry: () -> Unit,
     val leave: () -> Unit,
@@ -51,6 +52,7 @@ internal fun KernelVaultFlow(
             isWorking = state.isWorking,
             problem = state.lastError,
             onDestroy = actions.destroy,
+            onCreatePassword = actions.createPassword,
             onClose = { destroying = false },
         )
         return

@@ -50,7 +50,7 @@ class KernelVaultHostTest {
         val viewModel = KernelViewModel(gateway, HostClients(), SilentStateEvents, StillForeground, appScope, SystemKernelClock())
         compose.setContent {
             CompositionLocalProvider(LocalReduceMotion provides true) {
-                MeeshyTheme { KernelScreen(onClose = {}, viewModel = viewModel) }
+                MeeshyTheme { KernelScreen(onClose = {}, onCreatePassword = {}, viewModel = viewModel) }
             }
         }
         compose.waitUntil(timeoutMillis = 5_000) { viewModel.host.value is KernelHost.Ready }

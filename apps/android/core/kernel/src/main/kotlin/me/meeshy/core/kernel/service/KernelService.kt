@@ -118,8 +118,8 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
         send("POST", KernelRoute.DESTROY.path(), json = obj("password" to accountPassword))
     }
 
-    public suspend fun confirmDestroy(emailToken: String) {
-        send("POST", KernelRoute.DESTROY_CONFIRM.path(), json = obj("token" to emailToken))
+    public suspend fun confirmDestroy(emailToken: String, accountPassword: String) {
+        send("POST", KernelRoute.DESTROY_CONFIRM.path(), json = obj("token" to emailToken, "password" to accountPassword))
     }
 
     // Dossier des éléments gardés (`KEPT`, #26055)
@@ -173,6 +173,7 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
         val code = err?.code
         return when {
             status == 401 -> KernelServiceError.AccountSessionExpired
+            code == "KERNEL_DESTROY_UNAVAILABLE" -> KernelServiceError.Server(status)
             status == 503 -> KernelServiceError.Unavailable
             code == "KERNEL_NO_VAULT" -> KernelServiceError.NoVault
             code == "KERNEL_VAULT_EXISTS" -> KernelServiceError.AlreadyExists
@@ -180,7 +181,9 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
             code == "KERNEL_LOCKED" || status == 423 -> KernelServiceError.Locked(err?.lockedUntil, err?.consecutiveFailures ?: 0)
             code == "KERNEL_ATTEMPT_IN_PROGRESS" -> KernelServiceError.AttemptInProgress
             code == "KERNEL_SESSION_REQUIRED" -> KernelServiceError.SessionRequired
-            code == "INVALID_PASSWORD" -> KernelServiceError.InvalidPassword
+            code == "INVALID_PASSWORD" || code == "PASSWORD_REQUIRED" -> KernelServiceError.InvalidPassword
+            code == "PASSWORD_NOT_SET" -> KernelServiceError.PasswordNotSet
+            status == 429 -> KernelServiceError.TooManyAttempts
             code == "KERNEL_WRONG_CODE" -> KernelServiceError.WrongCode(
                 KernelUnlockFailure(
                     consecutiveFailures = err.consecutiveFailures ?: 0,

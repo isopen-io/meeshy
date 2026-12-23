@@ -4,4 +4,7 @@
     <string name="kernel_attempt_failed">Malsucedida</string>
     <string name="kernel_journal_loading">Carregando o registro de tentativas</string>
     <string name="kernel_keep_device_memory">Este telefone não tem memória livre suficiente para esse arquivo agora.</string>
+    <string name="kernel_error_password_not_set">A sua conta ainda não tem senha. Crie uma para apagar o seu Kernel.</string>
+    <string name="kernel_error_too_many_attempts">Demasiadas tentativas. Tente de novo dentro de uma hora.</string>
+    <string name="kernel_destroy_create_password">Criar uma senha</string>
 </resources>

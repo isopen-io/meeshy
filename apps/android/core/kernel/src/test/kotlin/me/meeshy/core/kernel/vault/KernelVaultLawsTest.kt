@@ -10,6 +10,13 @@ class KernelVaultLawsTest {
     private val now = 1_800_000_000_000L
 
     @Test
+    fun `un effacement refuse dit pourquoi (#26091)`() {
+        assertThat(KernelPhases.problem(KernelServiceError.InvalidPassword)).isEqualTo(KernelProblem.PASSWORD)
+        assertThat(KernelPhases.problem(KernelServiceError.PasswordNotSet)).isEqualTo(KernelProblem.PASSWORD_NOT_SET)
+        assertThat(KernelPhases.problem(KernelServiceError.TooManyAttempts)).isEqualTo(KernelProblem.TOO_MANY_ATTEMPTS)
+    }
+
+    @Test
     fun `la phase se lit de l'état servi`() {
         assertThat(KernelPhases.phase(KernelStatus(KernelStatus.State.NO_VAULT), isOpen = false, now = now)).isEqualTo(KernelPhase.Intro)
         assertThat(KernelPhases.phase(KernelStatus(KernelStatus.State.ACTIVE, ready = false), isOpen = true, now = now)).isEqualTo(KernelPhase.Intro)

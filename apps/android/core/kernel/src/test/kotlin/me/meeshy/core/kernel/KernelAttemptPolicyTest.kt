@@ -45,6 +45,14 @@ class KernelAttemptPolicyTest {
     }
 
     @Test
+    fun `l'effacement se propose aux echecs de la table, et ne se retire plus`() {
+        vectors.getValue("offersDestroy").jsonArray.map { it.jsonObject }.forEach { v ->
+            assertThat(KernelAttemptPolicy.offersDestroy(v.getValue("failures").jsonPrimitive.int, v.getValue("destroyAt").jsonPrimitive.int))
+                .isEqualTo(v.getValue("expected").jsonPrimitive.boolean)
+        }
+    }
+
+    @Test
     fun `le dixieme echec detruit le coffre`() {
         assertThat(KernelAttemptPolicy.nextFailureDestroys(9)).isTrue()
         assertThat(KernelAttemptPolicy.nextFailureDestroys(8)).isFalse()
