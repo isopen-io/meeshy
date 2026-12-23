@@ -163437,7 +163437,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un coffre chiffré de bout en bout, ouvert par votre code. Personne d'autre, pas même Meeshy, ne voit son contenu."
+            "value": "Un coffre chiffré de bout en bout, ouvert par ton code. Personne d'autre, pas même Meeshy, ne voit son contenu."
           }
         },
         "it": {
@@ -419178,7 +419178,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Touchez les éléments à choisir"
+            "value": "Touche les éléments à choisir"
           }
         },
         "it": {
