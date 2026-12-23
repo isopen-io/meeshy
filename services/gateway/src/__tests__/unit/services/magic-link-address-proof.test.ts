@@ -66,7 +66,7 @@ const monter = (ligne: Record<string, unknown>) => {
       update: jest.fn(async () => ({ id: 'user-123' })),
     },
     magicLinkToken: {
-      findUnique: jest.fn(async () => ({
+      findUnique: jest.fn(async (_args: unknown) => ({
         id: 'mlt-1',
         userId: 'user-123',
         tokenHash: 'hash',
@@ -134,5 +134,18 @@ describe('une adresse déjà prouvée', () => {
     expect(result.success).toBe(true);
     expect(prisma.user.updateMany).not.toHaveBeenCalled();
     expect(result.user.emailVerifiedAt).toEqual(CREATED);
+  });
+});
+
+describe('la vitrine du titulaire revient avec la session (#25992)', () => {
+  it('sa photo de bannière et sa couleur d’accent sont demandées en base et rendues', async () => {
+    const { service, prisma } = monter(compte({ banner: 'https://cdn.meeshy.me/b.jpg', profileAccentColor: '#4ECDC4' }));
+
+    const result = await service.validateMagicLink({ token: 'raw-token', requestContext, confirmed: true });
+
+    expect(result.user).toMatchObject({ banner: 'https://cdn.meeshy.me/b.jpg', profileAccentColor: '#4ECDC4' });
+    expect(prisma.magicLinkToken.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ include: { user: { select: expect.objectContaining({ banner: true, profileAccentColor: true }) } } }),
+    );
   });
 });
