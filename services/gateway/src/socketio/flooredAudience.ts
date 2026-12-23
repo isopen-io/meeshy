@@ -1,8 +1,9 @@
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
 
 import { MESSAGE_SIDE_PROTECTION_SELECT, mediaSideContentMayTravel } from '../services/attachments/mediaSideContent';
-import { blockedReaderKeys, messageReadership, type MessageReadership } from './editedAudience';
+import { blockedReaderKeys, messageTextReadership, type MessageReadership } from './editedAudience';
 import type { EditAudiencePrisma } from './editedAudience';
+import type { QuoteCascadePrisma } from '../services/messaging/quoteCascade';
 import { readershipAudienceRooms } from './readershipAudienceRooms';
 
 /**
@@ -169,7 +170,7 @@ export async function flooredMessageContext(
 }
 
 export async function flooredAudience(
-  prisma: EditAudiencePrisma,
+  prisma: EditAudiencePrisma & QuoteCascadePrisma,
   conversationId: string,
   messageId: string,
   onError?: (error: unknown) => void,
@@ -188,7 +189,7 @@ export async function flooredAudience(
     readonly now?: Date;
   },
 ): Promise<FlooredAudience> {
-  const readership: MessageReadership = await messageReadership(prisma, conversationId, messageId, onError);
+  const readership: MessageReadership = await messageTextReadership(prisma, conversationId, messageId, onError);
   if (readership.kind === 'unknown') return { kind: 'unknown' };
 
   const protection = options?.protection;

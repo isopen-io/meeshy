@@ -80,6 +80,8 @@ function makePrisma(options: {
             : { senderId: options.replyAuthorParticipantId }
         );
       }),
+      // La chaîne citée : lisible, sans éphémère. Illisible, elle ferait taire l'éventail (#26183).
+      findMany: jest.fn<any>().mockResolvedValue([]),
     },
     notification: {
       findMany: jest.fn<any>().mockResolvedValue(options.anchoredNotifications ?? []),
@@ -87,9 +89,7 @@ function makePrisma(options: {
     },
     messageAttachment: { findMany: jest.fn<any>().mockResolvedValue(options.attachments ?? []) },
     userConversationPreferences: {
-      findMany: jest
-        .fn<any>()
-        .mockResolvedValue((options.suppressed ?? []).map((userId) => ({ userId }))),
+      findMany: jest.fn<any>().mockResolvedValue((options.suppressed ?? []).map((userId) => ({ userId }))),
     },
   };
 }

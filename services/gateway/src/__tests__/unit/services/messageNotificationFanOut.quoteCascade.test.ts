@@ -66,6 +66,31 @@ function makePrisma() {
 }
 
 describe('éventail de notifications — une réponse morte pour un membre ne lui est pas annoncée (#8630)', () => {
+  it('#26183 — échéances illisibles : aucune bannière ne part, et la panne est dite', async () => {
+    const notificationService = {
+      createReplyNotification: jest.fn<any>().mockResolvedValue(null),
+      createMentionNotificationsBatch: jest.fn<any>().mockResolvedValue(0),
+      createMessageNotification: jest.fn<any>().mockResolvedValue({ id: 'n' }),
+    };
+    const prisma = makePrisma();
+    prisma.messageStatusEntry.findMany.mockRejectedValue(new Error('db'));
+    const onError = jest.fn();
+
+    await notifyMessageRecipients({
+      prisma: prisma as any,
+      notificationService,
+      message: { id: MSG_ID, messageType: 'text', replyToId: FLAMME_ID, isEncrypted: false, encryptionMode: null, createdAt: new Date(), encryptedContent: null } as any,
+      senderParticipantId: SENDER_PART_ID,
+      conversationId: CONV_ID,
+      processedContent: 'je réponds',
+      validatedMentionUserIds: [CONSUMER_USER_ID],
+      onError,
+    });
+
+    for (const create of Object.values(notificationService)) expect(create).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
   it('pousse la bannière aux vivants seulement, jamais au membre qui a consommé la flamme-œil citée', async () => {
     const notificationService = {
       createReplyNotification: jest.fn<any>().mockResolvedValue(null),

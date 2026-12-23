@@ -178,6 +178,7 @@ import { resolveParticipantRights, type ParticipantRightsOverride } from '../../
 import { loadPrivacyPreferencesCached } from '../../services/preferences/privacy-cache';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { MASKED_READERS_SELECT, maskedReadersOf } from '../../socketio/maskedReaders';
+import { withDeadReplyReaders } from '../../socketio/quotedEphemeralAudience';
 import { translationReaders } from '../../socketio/translationReaders';
 import { isBlockedBetween } from '../../utils/blocking';
 import { resolveConversationId } from '../../utils/conversation-id-cache';
@@ -270,6 +271,7 @@ const SHARED_TRANSLATION_MESSAGE_SELECT = {
   encryptionMode: true,
   ...MESSAGE_PROTECTION_SELECT,
   ...MASKED_READERS_SELECT,
+  replyToId: true,
 } as const;
 
 /** Ce qu'il faut de la conversation pour l'admission d'un acte dérivé et pour la dérivation. */
@@ -574,13 +576,15 @@ async function broadcastSharedTranslation(params: {
   readonly conversationId: string;
   readonly messageCreatedAt: Date;
   readonly maskedReaders: ReadonlySet<string>;
+  /** Ce que le message cite : échu pour un lecteur, rien ne lui part (#26183). */
+  readonly replyToId: string | null;
   readonly sharedTranslation: SharedTranslation;
   readonly now: Date;
 }): Promise<void> {
-  const { io, prisma, conversationId, messageCreatedAt, maskedReaders, sharedTranslation, now } = params;
+  const { io, prisma, conversationId, messageCreatedAt, maskedReaders, replyToId, sharedTranslation, now } = params;
   if (!io) return;
   try {
-    const readers = await translationReaders(prisma, conversationId, messageCreatedAt, now, { maskedReaders });
+    const readers = await translationReaders(prisma, conversationId, messageCreatedAt, now, { maskedReaders: await withDeadReplyReaders(prisma, replyToId, maskedReaders, now) });
     if (readers.kind === 'room') {
       io.to(ROOMS.conversation(conversationId)).emit(SERVER_EVENTS.MESSAGE_TRANSLATION_SHARED, sharedTranslation);
       return;
@@ -845,6 +849,7 @@ export function registerSharedTranslationRoutes(
           conversationId,
           messageCreatedAt: message.createdAt,
           maskedReaders: maskedReadersOf(message),
+          replyToId: message.replyToId,
           sharedTranslation,
           now: now(),
         });

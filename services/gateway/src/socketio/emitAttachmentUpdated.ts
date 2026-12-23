@@ -2,7 +2,7 @@ import { PLAN_UNAVAILABLE } from './planOutcome';
 import { offlineSignedAttachment } from './offlineSignedPayload';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
-import { blockedReaderKeys, messageReadership } from './editedAudience';
+import { blockedReaderKeys, messageTextReadership } from './editedAudience';
 import {
   emitToConversationParticipants,
   type ConversationRoomEmitter,
@@ -19,7 +19,7 @@ const logger = enhancedLogger.child({ module: 'emitAttachmentUpdated' });
 
 export interface AttachmentUpdatedParams {
   io: ConversationRoomEmitter | null | undefined;
-  prisma: Pick<PrismaClient, 'participant' | 'conversationShareLink' | 'message' | 'userMessageDeletion'>;
+  prisma: Pick<PrismaClient, 'participant' | 'conversationShareLink' | 'message' | 'userMessageDeletion' | 'messageStatusEntry'>;
   deliveryQueue: OfflineParticipantQueueDeps['deliveryQueue'];
   connectedUsers: OfflineParticipantQueueDeps['connectedUsers'];
   conversationId: string;
@@ -139,7 +139,7 @@ export async function emitAttachmentUpdated(params: AttachmentUpdatedParams): Pr
   // `'unknown'` se tait sur les DEUX canaux — direct et file — comme sur le
   // chemin d'édition : on ne sait NI qui est bloqué, NI qui est autorisé, et la
   // relecture du fil sert la pièce enrichie que la base garde.
-  const readership = await messageReadership(prisma, conversationId, messageId, (error) =>
+  const readership = await messageTextReadership(prisma, conversationId, messageId, (error) =>
     // `error` en DEUXIÈME argument, `context` en troisième : la signature est
     // `error(message, error?, context?)`, et tout passer en un seul objet range
     // l'`Error` dans le créneau qui ne le déplie pas — ni message, ni pile.

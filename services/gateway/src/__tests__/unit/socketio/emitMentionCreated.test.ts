@@ -6,6 +6,7 @@
  */
 
 import { describe, it, expect, jest } from '@jest/globals';
+import { NO_SEALED_QUOTE } from '../../../socketio/quotedEphemeralAudience';
 import { emitMentionCreated } from '../../../socketio/emitMentionCreated';
 import { namedMentionMembers } from '../../helpers/named-mention-members';
 
@@ -29,6 +30,7 @@ const CONTEXT = {
   editorUserId: 'u-editor',
   content: 'salut @bob',
   timestamp: new Date('2026-08-08T10:00:00.000Z'),
+  quote: NO_SEALED_QUOTE,
 };
 
 function makeIO() {
