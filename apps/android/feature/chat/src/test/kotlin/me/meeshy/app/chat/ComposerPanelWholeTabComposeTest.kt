@@ -293,6 +293,37 @@ class ComposerPanelWholeTabComposeTest {
     }
 
     @Test
+    fun `la photothèque s'ouvre dans les 300 ms du geste qui lance la montée, et l'animation va au bout`() {
+        val host = PhotoHost()
+        host.show()
+        val screen = compose.onNodeWithTag("screen").getUnclippedBoundsInRoot().bottom
+        handle().performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -40.dp.toPx()), delayMillis = 16)
+        }
+        compose.waitForIdle()
+        assertThat(host.launched).isEmpty()
+
+        compose.mainClock.autoAdvance = false
+        val climb = screen * 0.8f - (screen - handleTop())
+        handle().performTouchInput {
+            moveBy(Offset(0f, -climb.toPx()), delayMillis = 16)
+            up()
+        }
+        var waited = 0
+        while (host.launched.isEmpty() && waited < 3_000) {
+            compose.mainClock.advanceTimeByFrame()
+            waited += 16
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+
+        assertThat(waited).isAtMost(300)
+        assertThat(handleTop().value).isWithin(8f).of(0f)
+        assertThat(host.launched).hasSize(1)
+    }
+
+    @Test
     fun `une photothèque qui n'a pas caché l'écran rend la hauteur de départ au retour`() {
         val host = PhotoHost()
         host.show()

@@ -169,7 +169,8 @@ internal class ComposerPanelSizeState {
         return false
     }
 
-    /** Le changement de forme, d'ici jusqu'au bout. [openLibrary] vient à l'arrivée tout en haut. */
+    /** Le changement de forme, d'ici jusqu'au bout. [openLibrary] part dès le début de la montée, qui finit sous la photothèque :
+     * attendre la fin du ressort ferait attendre l'utilisateur. */
     suspend fun play(morph: ComposerPanelMorph, spec: AnimationSpec<Float>?, openLibrary: (() -> Unit)?) {
         val served = detents ?: return
         when (morph) {
@@ -201,11 +202,9 @@ internal class ComposerPanelSizeState {
         motion = currentCoroutineContext()[Job]
         chosen = next
         live = from
-        val climbs = served.reachesTop(before, next)
-        if (climbs) beforeTop = before
+        if (served.reachesTop(before, next)) arriveOnTop(before, openLibrary)
         if (spec != null) animate(from, next, 0f, spec) { value, _ -> live = value.coerceIn(served.floor, served.top) }
         live = null
-        if (climbs) arriveOnTop(before, openLibrary)
     }
 
     /** Caché sous la photothèque, le panneau reprend la hauteur d'où il était parti : il ne redescend jamais sous les yeux. */
