@@ -131,6 +131,21 @@ describe('un client livré voit le même coffre qu’avant', () => {
     expect((await h.unlock()).body.data.folders).toEqual([]);
   });
 
+  it('la capacité se dit dans les trois états, la même pour tous, sans rien dire des dossiers', async () => {
+    const h = await harness();
+    const status = async () => (await h.call('GET', '/kernel')).body.data;
+    expect(await status()).toEqual({ state: 'NONE', supportedFolders: ['KEPT'] });
+
+    const session = await h.opened();
+    await h.keep(session, 'kept-1');
+    expect(await status()).toMatchObject({ state: 'ACTIVE', supportedFolders: ['KEPT'], folders: [{ folder: 'KEPT', ready: true, itemCount: 1 }] });
+
+    h.prisma.kernelVault.rows.forEach((row) => { row.state = 'DESTROYED'; });
+    const destroyed = await status();
+    expect(destroyed.supportedFolders).toEqual(['KEPT']);
+    expect(Object.keys(destroyed).sort()).toEqual(['destroyedAt', 'epoch', 'reason', 'state', 'supportedFolders']);
+  });
+
   it('une liste d’images d’avant, sans taille stockée, se sert comme avant', async () => {
     const h = await harness();
     const session = await h.opened();
