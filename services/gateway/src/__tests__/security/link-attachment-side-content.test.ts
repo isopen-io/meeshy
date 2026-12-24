@@ -47,7 +47,7 @@ import { formatLinkMessageWithDetails } from '../../routes/links/utils/message-f
 
 const TEXTE = 'le code du coffre est 4791';
 const TRANSCRIPTION = { text: TEXTE, segments: [{ text: 'le code', start: 0, end: 1 }] };
-/** `type`, `transcription` et `createdAt` sont REQUIS sur chaque piste — voir le bloc #20015. */
+/** `type`, `transcription` et `createdAt` sont REQUIS sur chaque piste par le contrat partagé. */
 const PISTES = {
   fr: { type: 'audio', transcription: TEXTE, url: '/f/fr.mp3', createdAt: '2026-11-20T09:00:00.000Z' },
   en: { type: 'audio', transcription: 'the vault code is 4791', url: '/f/en.mp3', createdAt: '2026-11-20T09:00:00.000Z' },
@@ -164,28 +164,11 @@ describe('GET /links/:identifier/messages — un visiteur ANONYME ne reçoit pas
     expect(att.isViewOnce).toBe(true);
   });
 
-  /**
-   * **CE QUE CE LOT NE FERME PAS, ÉPINGLÉ pour que ça se voie (#20015).**
-   *
-   * Les MOTS des pistes traduites continuent de voyager, et la contrainte est
-   * la même que sur le chemin porteur — mesurée ici, pas héritée :
-   * `messageAttachmentSchema.translations.additionalProperties.required` vaut
-   * `['type', 'transcription', 'createdAt']`, et `fast-json-stringify` LÈVE sur
-   * une requise absente. Mesuré sur ce témoin même : une piste sans
-   * `createdAt` rend `GET /links/:identifier/messages` en **500**, la page
-   * ENTIÈRE et non la pièce.
-   *
-   * Le chemin de la CITATION, lui, a pu les retirer (#20018) — son schéma ne
-   * déclare ni l'une ni l'autre. **Une dette ne se recopie pas d'un chemin à
-   * l'autre sans vérifier que sa cause y est présente : ici elle l'est.**
-   *
-   * Ce témoin tombera quand #20015 tranchera le contrat partagé. C'est voulu :
-   * il est la trace falsifiable de la dette, pas sa bénédiction.
-   */
-  it('laisse encore les MOTS des pistes traduites — dette #20015, épinglée', async () => {
+  /** #20015 — la carte part EN BLOC : `fast-json-stringify` lève sur une piste sans `transcription`, jamais sur une carte nulle. */
+  it('ne sert pas non plus les MOTS des pistes traduites', async () => {
     const served = await servi(message(vocal({ isViewOnce: true })));
-    const [att] = served.attachments;
 
-    expect(att.translations?.en?.transcription).toBe('the vault code is 4791');
+    expect(served.attachments).toHaveLength(1);
+    expect(JSON.stringify(served)).not.toContain('the vault code is 4791');
   });
 });

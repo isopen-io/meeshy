@@ -550,6 +550,8 @@ class TestPipelineResultRoundtrip:
         assert returned.original_text == pr.original_text
         assert returned.translations == pr.translations
         assert returned.processing_time_ms == pr.processing_time_ms
+        # Le texte est parti dans la réponse : rien n'en reste en mémoire.
+        assert await service.get_job(job.id) is None
 
 
 # ============================================================================
