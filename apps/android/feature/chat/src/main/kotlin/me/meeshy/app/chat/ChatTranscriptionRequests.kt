@@ -39,6 +39,9 @@ internal class ChatTranscriptionRequestsViewModel @Inject constructor(
     }
 }
 
+/** « Transcrire » s'adresse au serveur : un fil chiffré de bout en bout ne l'offre pas, rien n'en part (fail-closed). */
+internal fun ChatTranscriptionRequests.offeredIn(isEndToEnd: Boolean): ChatTranscriptionRequests? = takeIf { !isEndToEnd }
+
 /** Les gestes de transcription d'une bulle, routés vers le suivi ; sans suivi la bulle n'offre aucune demande. */
 internal fun BubbleCallbacks.withTranscriptionRequests(requests: ChatTranscriptionRequests?, bubble: BubbleContent): BubbleCallbacks =
     if (requests == null) {

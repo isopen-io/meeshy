@@ -153,4 +153,58 @@ class TranscriptionRequestTrackerTest {
 
         assertThat(seen).containsExactly(Request.IDLE)
     }
+
+    /** Le refus tel que la passerelle l'écrit : le motif sous `error`, aucun `code` (`sendForbidden`). */
+    private val consentRefused =
+        NetworkResult.Failure(ApiError("AUDIO_TRANSCRIPTION_NOT_ENABLED", code = "HTTP_403", httpStatus = 403))
+
+    @Test
+    fun `a request refused for want of consent asks for it instead of failing`() = runTest {
+        val harness = Harness(this)
+        val seen = watch(harness)
+        ask(harness)
+
+        harness.answers.removeFirst().complete(consentRefused)
+        runCurrent()
+
+        assertThat(harness.tracker.refusal.value).isEqualTo(TranscriptionConsentRefusal("m1", "a1"))
+        assertThat(seen.last()).isEqualTo(Request.IDLE)
+    }
+
+    @Test
+    fun `once consent is given the request leaves again exactly once`() = runTest {
+        val harness = Harness(this)
+        val seen = watch(harness)
+        ask(harness)
+        harness.answers.removeFirst().complete(consentRefused)
+        runCurrent()
+        val refusal = checkNotNull(harness.tracker.refusal.value)
+
+        backgroundScope.launch { harness.tracker.resume(refusal) }
+        backgroundScope.launch { harness.tracker.resume(refusal) }
+        runCurrent()
+
+        assertThat(harness.requested).containsExactly("a1", "a1")
+        assertThat(harness.tracker.refusal.value).isNull()
+
+        harness.answers.removeFirst().complete(consentRefused)
+        runCurrent()
+
+        assertThat(harness.tracker.refusal.value).isNull()
+        assertThat(seen.last()).isEqualTo(Request.FAILED)
+        assertThat(harness.requested).hasSize(2)
+    }
+
+    @Test
+    fun `declining leaves nothing pending and nothing is sent`() = runTest {
+        val harness = Harness(this)
+        ask(harness)
+        harness.answers.removeFirst().complete(consentRefused)
+        runCurrent()
+
+        harness.tracker.dismiss()
+
+        assertThat(harness.tracker.refusal.value).isNull()
+        assertThat(harness.requested).containsExactly("a1")
+    }
 }

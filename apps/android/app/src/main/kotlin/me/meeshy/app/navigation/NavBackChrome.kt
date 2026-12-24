@@ -148,6 +148,7 @@ internal object NavBackChrome {
         sheet("VoiceProfileWizardDestinations.ROUTE", VoiceProfileWizardDestinations.ROUTE, IosPresentation.SHEET, settings("VoiceProfileWizardScreen.kt")),
         sheet("KernelDestinations.ROUTE", KernelDestinations.ROUTE, IosPresentation.SHEET, kernel("KernelScreen.kt")),
         sheet("KEEP_ROUTE", KernelDestinations.KEEP_ROUTE, IosPresentation.SHEET, kernel("KernelKeepSheet.kt")),
+        sheet("Routes.VOICE_PROFILE", Routes.VOICE_PROFILE, IosPresentation.SHEET, settings("VoiceProfileManageScreen.kt")),
         // Contacts, notifications, profils.
         // Mon réseau (#21588) : mes amis, la vue Amis, mes cercles et les personnes bloquées ont chacun leur écran.
         arrow("Routes.CONTACTS", Routes.CONTACTS, people),

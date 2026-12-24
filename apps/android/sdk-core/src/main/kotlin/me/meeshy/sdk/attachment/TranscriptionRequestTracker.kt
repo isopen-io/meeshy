@@ -23,6 +23,7 @@ import me.meeshy.sdk.model.MessageTranscriptionFiche.Request
 import me.meeshy.sdk.model.ServerTranscriptionWait
 import me.meeshy.sdk.model.TranslationFailureEntry
 import me.meeshy.sdk.model.TranslationFailureKind
+import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.session.PerAccountCache
 import me.meeshy.sdk.sync.TranslationFailureStore
@@ -41,7 +42,7 @@ class TranscriptionRequestTracker internal constructor(
     private val apply: suspend (messageId: String, attachmentId: String, transcription: ApiAttachmentTranscription) -> Unit,
     private val failures: TranslationFailureStore,
     private val nowMillis: () -> Long,
-) : PerAccountCache {
+) : PerAccountCache, TranscriptionConsentRefusals {
 
     @Inject
     constructor(
@@ -69,26 +70,41 @@ class TranscriptionRequestTracker internal constructor(
     /** L'instant de la demande de chaque pièce en attente (pièce -> millisecondes) ; jamais un contenu. */
     val requests: StateFlow<Map<String, Long>> = requested.asStateFlow()
 
+    private val refused = MutableStateFlow<TranscriptionConsentRefusal?>(null)
+
+    override val refusal: StateFlow<TranscriptionConsentRefusal?> = refused.asStateFlow()
+
     /**
      * Demande la transcription de [attachmentId] (message [messageId]). Sans effet tant qu'une demande attend encore sa
      * réponse. Le résultat d'une transcription lancée arrive par la socket ; celle qui existait déjà revient ici et
      * entre dans le cache.
      */
-    suspend fun request(messageId: String, attachmentId: String) = run(messageId, attachmentId, fetch)
+    suspend fun request(messageId: String, attachmentId: String) = run(messageId, attachmentId, asksConsent = true)
 
-    private suspend fun run(
-        messageId: String,
-        attachmentId: String,
-        call: suspend (String) -> NetworkResult<ApiAttachmentTranscription?>,
-    ) {
+    override suspend fun resume(refusal: TranscriptionConsentRefusal) {
+        if (!refused.compareAndSet(refusal, null)) return
+        run(refusal.messageId, refusal.attachmentId, asksConsent = false)
+    }
+
+    override fun dismiss() {
+        refused.value = null
+    }
+
+    private suspend fun run(messageId: String, attachmentId: String, asksConsent: Boolean) {
         val now = nowMillis()
         val held = requested.value[attachmentId]
         if (held != null && ServerTranscriptionWait.isWaiting(held, now, hasArrived = false) && !hasFailed(messageId, attachmentId)) return
         requested.update { it + (attachmentId to now) }
         failures.transcribed(messageId, attachmentId)
         try {
-            when (val result = call(attachmentId)) {
-                is NetworkResult.Failure -> fail(messageId, attachmentId)
+            when (val result = fetch(attachmentId)) {
+                is NetworkResult.Failure ->
+                    if (asksConsent && result.error.asksForVoiceConsent()) {
+                        requested.update { it - attachmentId }
+                        refused.value = TranscriptionConsentRefusal(messageId, attachmentId)
+                    } else {
+                        fail(messageId, attachmentId)
+                    }
                 is NetworkResult.Success -> result.data?.let { done ->
                     apply(messageId, attachmentId, done)
                     requested.update { it - attachmentId }
@@ -134,5 +150,13 @@ class TranscriptionRequestTracker internal constructor(
 
     override suspend fun clear() {
         requested.value = emptyMap()
+        refused.value = null
+    }
+
+    /** La passerelle pose ce refus sous `error`, sans `code` : il se lit aux deux places. */
+    private fun ApiError.asksForVoiceConsent(): Boolean = code == CONSENT_REQUIRED || message == CONSENT_REQUIRED
+
+    private companion object {
+        const val CONSENT_REQUIRED = "AUDIO_TRANSCRIPTION_NOT_ENABLED"
     }
 }

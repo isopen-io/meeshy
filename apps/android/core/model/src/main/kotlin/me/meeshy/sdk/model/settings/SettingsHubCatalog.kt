@@ -34,6 +34,7 @@ public enum class SettingsHubRowId {
     THEME,
     INTERFACE_LANGUAGE,
     PACKS,
+    VOICE_PROFILE_MANAGE,
     VOICE_PROFILE_CREATE,
     TRANSCRIPTION_AUTO,
     TRANSCRIPTION_ENGINE,
@@ -90,7 +91,7 @@ public object SettingsHubCatalog {
             SettingsHubSectionId.APPEARANCE, SettingsHubStratum.LIFE,
             nav(SettingsHubRowId.THEME), nav(SettingsHubRowId.INTERFACE_LANGUAGE), nav(SettingsHubRowId.PACKS),
         ),
-        section(SettingsHubSectionId.VOICE, SettingsHubStratum.LIFE, nav(SettingsHubRowId.VOICE_PROFILE_CREATE)),
+        section(SettingsHubSectionId.VOICE, SettingsHubStratum.LIFE, nav(SettingsHubRowId.VOICE_PROFILE_MANAGE), nav(SettingsHubRowId.VOICE_PROFILE_CREATE)),
         section(
             SettingsHubSectionId.TRANSCRIPTION, SettingsHubStratum.LIFE,
             nav(SettingsHubRowId.TRANSCRIPTION_AUTO), nav(SettingsHubRowId.TRANSCRIPTION_ENGINE),

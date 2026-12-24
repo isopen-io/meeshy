@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_voice_consent_title">Transcription et traduction des vocaux</string>
+    <string name="chat_voice_consent_message">Autorisez le traitement de votre voix pour transcrire et traduire les messages vocaux. Le clonage de votre voix n\'est pas activé.</string>
+    <string name="chat_voice_consent_accept">Activer</string>
+    <string name="chat_voice_consent_later">Plus tard</string>
+    <string name="chat_voice_consent_failed">Impossible d\'activer la transcription des vocaux. Réessayez plus tard.</string>
+    <string name="chat_voice_consent_configure">Configurer</string>
+</resources>

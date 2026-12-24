@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_voice_consent_title">تفريغ الرسائل الصوتية وترجمتها</string>
+    <string name="chat_voice_consent_message">اسمح بمعالجة صوتك لتفريغ الرسائل الصوتية وترجمتها. لا يؤدي ذلك إلى تفعيل استنساخ صوتك.</string>
+    <string name="chat_voice_consent_accept">تفعيل</string>
+    <string name="chat_voice_consent_later">لاحقًا</string>
+    <string name="chat_voice_consent_failed">تعذّر تفعيل تفريغ الرسائل الصوتية. حاول مرة أخرى لاحقًا.</string>
+    <string name="chat_voice_consent_configure">إعداد</string>
+</resources>

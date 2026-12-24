@@ -178,6 +178,8 @@ internal class ChatHostContext(
     val peerWithoutDevice: EndToEndPeerWithoutDeviceController? = null,
     /** #18982 — le bandeau « la clé de sécurité a changé » ; `null` sans contrôleur. */
     val peerSecurityKey: PeerSecurityKeyController? = null,
+    /** #16420 — le consentement vocal : la note sous MES vocaux, le popup d'envoi et la porte vers la configuration de la voix. */
+    val voiceConsent: ChatVoiceConsentBinding = ChatVoiceConsentBinding.NONE,
 )
 
 /** Ce que l'en-tête lit du [ChatEngagementController], sans connaître le contrôleur. */
@@ -233,6 +235,7 @@ internal fun rememberChatHostContext(
     unreadAtOpening: Int? = null,
     peerWithoutDevice: EndToEndPeerWithoutDeviceController? = null,
     peerSecurityKey: PeerSecurityKeyController? = null,
+    voiceConsent: ChatVoiceConsentBinding = ChatVoiceConsentBinding.NONE,
 ): ChatHostContext {
     val sheets = remember { ChatSheetVisibility() }
     // A plain map, not snapshot state: written from onGloballyPositioned without forcing
@@ -240,7 +243,7 @@ internal fun rememberChatHostContext(
     val bubbleFrames = remember { mutableMapOf<String, Rect>() }
     val chrome = remember(listGate) { ChatChromeState(listGate) }
     val expandedLongMessages = remember { mutableSetOf<String>() }
-    return ChatHostContext(state, composerText, pending, accentColor, actions, navigation, sheets, bubbleFrames, header, chrome, readingMode, pendingPlace, selection, engagement, downloadedFileIds, takeLandingMessageId, landing, composerClosure, capabilities, viewerRole, unreadAtOpening, expandedLongMessages, peerWithoutDevice, peerSecurityKey)
+    return ChatHostContext(state, composerText, pending, accentColor, actions, navigation, sheets, bubbleFrames, header, chrome, readingMode, pendingPlace, selection, engagement, downloadedFileIds, takeLandingMessageId, landing, composerClosure, capabilities, viewerRole, unreadAtOpening, expandedLongMessages, peerWithoutDevice, peerSecurityKey, voiceConsent)
 }
 
 /** The ViewModel's user-intent entry points, as plain callbacks. */

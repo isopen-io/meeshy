@@ -11,6 +11,7 @@ import me.meeshy.ui.appearance.PackShopOpener
 import me.meeshy.ui.component.focal.LocalCallJournal
 import me.meeshy.ui.settings.LocalSettingsInviteOpener
 import me.meeshy.ui.settings.SettingsInviteOpener
+import me.meeshy.sdk.model.settings.SettingsInvite
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModelStoreOwner
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -74,7 +75,7 @@ internal fun NavGraphBuilder.chatDestination(
                         PackShopOpener { domain -> navController.pushFrom(entry, Routes.packShop(domain = domain.wire)) }
                     }
                     val settingsInviteOpener = remember(navController, entry) {
-                        SettingsInviteOpener { invite -> navController.pushFrom(entry, Routes.settingsFocus(invite)) }
+                        SettingsInviteOpener { invite -> navController.pushFrom(entry, Routes.forInvite(invite)) }
                     }
                     val callJournal = rememberCallJournalSlot(conversationId)
                     val rejoinCall: RejoinCallViewModel = hiltViewModel()
@@ -106,6 +107,7 @@ internal fun NavGraphBuilder.chatDestination(
                         onOpenCitedPost = { postId -> navController.pushFrom(entry, Routes.postDetail(postId)) },
                         onOpenConversation = { id -> openConversation(id, null) },
                         onOpenProgression = { navController.pushFrom(entry, GameRoutes.PROGRESSION) { launchSingleTop = true } },
+                        onOpenVoiceSettings = { navController.pushFrom(entry, Routes.forInvite(SettingsInvite.VOICE_CONSENT)) },
                         viewModel = chat,
                     )
                     }

@@ -12,6 +12,7 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -39,6 +40,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import me.meeshy.feature.chat.R
@@ -79,6 +81,11 @@ fun ChatScreen(
     onOpenConversation: (conversationId: String) -> Unit = {},
     /** Ouvre la Progression : « Voir le jeu » dans la carte de la Flamme (#17770). */
     onOpenProgression: () -> Unit = {},
+    /**
+     * #16420 — la configuration de la voix (gestion du profil existant, sinon l'assistant), ouverte par la note de
+     * consentement d'un vocal, la feuille des langues d'un vocal et « Configurer » du popup d'envoi.
+     */
+    onOpenVoiceSettings: () -> Unit = {},
     /** La feuille de réglages du partage de position, fournie par l'application (voir [ChatNavigationActions]). */
     locationSettingsSheet: @Composable (accent: Color, onDismiss: () -> Unit) -> Unit = { _, _ -> },
     viewModel: ChatViewModel = hiltViewModel(),
@@ -152,6 +159,7 @@ fun ChatScreen(
         userId = state.directPeerUserId?.takeIf { !state.isGroup },
         name = header.peerDisplayName ?: state.conversationTitle.orEmpty(),
     )
+    val voiceConsent = rememberChatVoiceConsent(state.isEndToEnd, onOpenVoiceSettings)
     val host = rememberChatHostContext(
         state = state,
         composerText = viewModel.composerText,
@@ -187,6 +195,7 @@ fun ChatScreen(
         unreadAtOpening = unreadAtOpening,
         peerWithoutDevice = peerWithoutDevice,
         peerSecurityKey = peerSecurityKey,
+        voiceConsent = voiceConsent,
     )
     val encryptionSwitched = stringResource(R.string.conversation_encryption_switched_enabled)
     EncryptionSwitchAnnouncementEffect(remember(viewModel) { viewModel.controllers.find<EncryptionSwitchAnnouncementController>() }) {
@@ -231,7 +240,7 @@ fun ChatScreen(
         LocalChatContactCardScope provides contactCards::underConversation,
         LocalChatSignalClearance provides signalClearance,
         LocalChatVoicePlayback provides voicePlayback,
-        LocalChatTranscriptionRequests provides transcriptionRequests,
+        LocalChatTranscriptionRequests provides transcriptionRequests.offeredIn(isEndToEnd),
         LocalChatPolls provides remember(viewModel) { viewModel.controllers.find<ChatPollController>() },
         LocalBubbleSkin provides remember(appearance.personalAccentHex) { BubbleSkin.of(appearance.personalAccentHex) },
     ) {
@@ -359,6 +368,49 @@ internal class OnceAction(private val action: () -> Unit) : () -> Unit {
         if (done) return
         done = true
         action()
+    }
+}
+
+/**
+ * #16420 — le consentement vocal du fil, lu à l'ouverture et RELU à chaque retour au premier plan (la configuration de la
+ * voix vient peut-être de l'accorder) ; un octroi refusé depuis le popup d'envoi se dit (iOS `conversation.voiceConsent.failed`).
+ */
+@Composable
+private fun rememberChatVoiceConsent(
+    isEndToEnd: Boolean,
+    onOpenVoiceSettings: () -> Unit,
+    viewModel: ChatVoiceConsentViewModel = hiltViewModel(),
+): ChatVoiceConsentBinding {
+    LifecycleResumeEffect(viewModel) {
+        viewModel.refresh()
+        onPauseOrDispose { }
+    }
+    val context = LocalContext.current
+    val failed = stringResource(R.string.chat_voice_consent_failed)
+    LaunchedEffect(viewModel, failed) {
+        viewModel.grantFailures.collect { Toast.makeText(context, failed, Toast.LENGTH_LONG).show() }
+    }
+    val missing by viewModel.missing.collectAsStateWithLifecycle()
+    val open by rememberUpdatedState(onOpenVoiceSettings)
+    val refusal by viewModel.refusal.collectAsStateWithLifecycle()
+    refusal?.takeIf { !isEndToEnd }?.let { waiting ->
+        ChatVoiceConsentDialog(
+            onAccept = { viewModel.grantThenTranscribe(waiting) },
+            onLater = viewModel::dismissRefusal,
+            onConfigure = {
+                viewModel.dismissRefusal()
+                open()
+            },
+            onDismiss = viewModel::dismissRefusal,
+        )
+    }
+    return remember(viewModel, missing, isEndToEnd) {
+        if (isEndToEnd) ChatVoiceConsentBinding.NONE else ChatVoiceConsentBinding(
+            missing = missing,
+            openSettings = { open() },
+            claimSendPrompt = viewModel::claimSendPrompt,
+            grantThenSend = viewModel::grantThenSend,
+        )
     }
 }
 

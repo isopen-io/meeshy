@@ -77,6 +77,7 @@ fun SettingsScreen(
     onOpenPrivacyPolicy: () -> Unit = {},
     onOpenDeleteAccount: () -> Unit = {},
     onOpenVoiceProfile: () -> Unit = {},
+    onManageVoiceProfile: () -> Unit = {},
     /** #16339 — la section qu'une invite de réglage désigne : le hub y défile et la met en évidence. */
     focus: SettingsHubSectionId? = null,
     viewModel: SettingsViewModel = hiltViewModel(),
@@ -150,6 +151,7 @@ fun SettingsScreen(
                                 onOpenDeleteAccount()
                             },
                             onOpenVoiceProfile = onOpenVoiceProfile,
+                            onManageVoiceProfile = onManageVoiceProfile,
                             signOutEnabled = !logoutPhase.blocksInteraction,
                             onAccountLeft = onSignedOut,
                             onSignOut = {
@@ -241,6 +243,7 @@ private fun SettingsHubSectionHost(
     onOpenPrivacyPolicy: () -> Unit,
     onOpenDeleteAccount: () -> Unit,
     onOpenVoiceProfile: () -> Unit,
+    onManageVoiceProfile: () -> Unit,
     signOutEnabled: Boolean,
     onAccountLeft: () -> Unit,
     onSignOut: () -> Unit,
@@ -250,7 +253,7 @@ private fun SettingsHubSectionHost(
         SettingsHubSectionId.ACCOUNT -> SettingsAccountSection(rows, onOpenPrivacy, onOpenSecurity, onOpenBlockedUsers)
         SettingsHubSectionId.NOTIFICATIONS -> SettingsNotificationsSection(rows, onOpenNotificationSettings)
         SettingsHubSectionId.APPEARANCE -> SettingsAppearanceSection(rows, state, viewModel, onOpenShop = onOpenPacks)
-        SettingsHubSectionId.VOICE -> SettingsVoiceSection(rows, onOpenVoiceProfile)
+        SettingsHubSectionId.VOICE -> SettingsVoiceSection(rows, onManageVoiceProfile, onOpenVoiceProfile)
         SettingsHubSectionId.TRANSCRIPTION -> TranscriptionSection()
         SettingsHubSectionId.MEDIA -> SettingsMediaSection(rows, onOpenAutoDownload)
         SettingsHubSectionId.INTERFACE_FEATURES -> SettingsInterfaceFeaturesSection(rows)

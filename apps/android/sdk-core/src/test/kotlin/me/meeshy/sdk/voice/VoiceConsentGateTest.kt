@@ -8,18 +8,15 @@ import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.audio.AudioPreferencesSyncRepository
 import me.meeshy.sdk.audio.InMemoryAudioPreferencesStore
 import me.meeshy.sdk.model.ApiResponse
-import me.meeshy.sdk.model.VoiceConsentStatus
 import me.meeshy.sdk.model.voice.ConsentEntry
 import me.meeshy.sdk.model.voice.ConsentPurpose
 import me.meeshy.sdk.model.voice.ConsentsSnapshot
 import me.meeshy.sdk.net.api.ConsentsApi
-import me.meeshy.sdk.net.api.VoiceApi
 import org.junit.Test
 
 class VoiceConsentGateTest {
 
     private class Fixture(
-        val voice: VoiceApi,
         val consentsApi: ConsentsApi,
         val store: InMemoryGrantedConsentsStore,
         val audio: InMemoryAudioPreferencesStore,
@@ -28,88 +25,87 @@ class VoiceConsentGateTest {
     )
 
     private fun fixture(known: Set<ConsentPurpose> = emptySet()): Fixture {
-        val voice = mockk<VoiceApi>()
         val consentsApi = mockk<ConsentsApi>()
         val store = InMemoryGrantedConsentsStore(known)
         val audio = InMemoryAudioPreferencesStore()
         val sync = mockk<AudioPreferencesSyncRepository>(relaxed = true)
         val consents = ConsentsRepository(consentsApi, store)
-        val profiles = VoiceProfileRepository(voice, consents, store)
-        return Fixture(voice, consentsApi, store, audio, sync, VoiceConsentGate(consents, store, profiles, audio, sync))
+        return Fixture(consentsApi, store, audio, sync, VoiceConsentGate(consents, store, audio, sync))
     }
 
     private fun entry(purpose: ConsentPurpose, granted: Boolean = true) =
         ApiResponse(success = true, data = ConsentEntry(purpose.wire, granted, "2026-10-01T10:00:00Z", "2026-08-30"))
 
+    private fun snapshot(vararg entries: Pair<ConsentPurpose, Boolean>) =
+        ApiResponse(success = true, data = ConsentsSnapshot(entries.map { (purpose, granted) -> ConsentEntry(purpose.wire, granted) }))
+
     @Test
-    fun `a consent the gateway confirmed is known without any request`() = runTest {
-        val f = fixture(known = setOf(ConsentPurpose.VOICE_PROFILE))
+    fun `voice processing the gateway confirmed is known without any request`() = runTest {
+        val f = fixture(known = setOf(ConsentPurpose.VOICE_DATA))
 
         assertThat(f.gate.isKnownGranted).isTrue()
         assertThat(f.gate.fetchMissing()).isFalse()
-        coVerify(exactly = 0) { f.voice.consentStatus() }
+        coVerify(exactly = 0) { f.consentsApi.consents() }
     }
 
     @Test
-    fun `without a confirmed consent the REST status decides whether it is missing`() = runTest {
-        val missing = fixture().apply {
-            coEvery { voice.consentStatus() } returns ApiResponse(success = true, data = VoiceConsentStatus())
-        }
-        val present = fixture().apply {
-            coEvery { voice.consentStatus() } returns
-                ApiResponse(success = true, data = VoiceConsentStatus(voiceRecordingConsentAt = "2026-10-01T10:00:00Z"))
+    fun `voice processing alone is enough, the voice profile is never required`() = runTest {
+        val f = fixture().apply {
+            coEvery { consentsApi.consents() } returns
+                snapshot(ConsentPurpose.DATA_PROCESSING to true, ConsentPurpose.VOICE_DATA to true, ConsentPurpose.VOICE_PROFILE to false)
         }
 
-        assertThat(missing.gate.fetchMissing()).isTrue()
-        assertThat(present.gate.fetchMissing()).isFalse()
+        assertThat(f.gate.fetchMissing()).isFalse()
+        assertThat(f.gate.isKnownGranted).isTrue()
+    }
+
+    @Test
+    fun `without voice processing the consent is missing`() = runTest {
+        val f = fixture().apply {
+            coEvery { consentsApi.consents() } returns snapshot(ConsentPurpose.DATA_PROCESSING to true, ConsentPurpose.VOICE_DATA to false)
+        }
+
+        assertThat(f.gate.fetchMissing()).isTrue()
     }
 
     @Test
     fun `any error is fail-safe and never reports a missing consent`() = runTest {
-        val f = fixture().apply { coEvery { voice.consentStatus() } throws java.io.IOException("offline") }
-
-        assertThat(f.gate.fetchMissing()).isFalse()
-    }
-
-    @Test
-    fun `an error answer from the gateway is also fail-safe`() = runTest {
-        val f = fixture().apply {
-            coEvery { voice.consentStatus() } returns ApiResponse(success = false, error = "boom", code = "INTERNAL")
+        val offline = fixture().apply { coEvery { consentsApi.consents() } throws java.io.IOException("offline") }
+        val refused = fixture().apply {
+            coEvery { consentsApi.consents() } returns ApiResponse(success = false, error = "boom", code = "INTERNAL")
         }
 
-        assertThat(f.gate.fetchMissing()).isFalse()
+        assertThat(offline.gate.fetchMissing()).isFalse()
+        assertThat(refused.gate.fetchMissing()).isFalse()
     }
 
     @Test
-    fun `granting confirms voice cloning with its whole lineage and switches the audio features on`() = runTest {
+    fun `granting asks for voice processing only, never the profile nor the cloning`() = runTest {
         val f = fixture()
-        coEvery { f.consentsApi.setConsent("voice-cloning", any()) } returns entry(ConsentPurpose.VOICE_CLONING)
+        val before = f.audio.preferences.value
+        coEvery { f.consentsApi.setConsent("voice-data", any()) } returns entry(ConsentPurpose.VOICE_DATA)
 
         f.gate.grant()
 
-        assertThat(f.store.granted.value).containsAtLeast(
-            ConsentPurpose.VOICE_CLONING, ConsentPurpose.VOICE_PROFILE, ConsentPurpose.VOICE_DATA, ConsentPurpose.DATA_PROCESSING,
-        )
+        coVerify(exactly = 1) { f.consentsApi.setConsent(any(), any()) }
+        assertThat(f.store.granted.value).containsExactly(ConsentPurpose.VOICE_DATA, ConsentPurpose.DATA_PROCESSING)
         assertThat(f.gate.isKnownGranted).isTrue()
         val audio = f.audio.preferences.value
-        assertThat(audio.voiceProfileEnabled).isTrue()
-        assertThat(audio.ttsEnabled).isTrue()
-        assertThat(audio.transcriptionEnabled).isTrue()
-        assertThat(audio.audioTranslationEnabled).isTrue()
+        assertThat(audio).isEqualTo(before.copy(transcriptionEnabled = true, audioTranslationEnabled = true))
         coVerify { f.sync.enqueueSync(audio) }
     }
 
     @Test
     fun `a refused grant throws before any local write`() = runTest {
         val f = fixture()
-        coEvery { f.consentsApi.setConsent("voice-cloning", any()) } returns entry(ConsentPurpose.VOICE_CLONING, granted = false)
+        val before = f.audio.preferences.value
+        coEvery { f.consentsApi.setConsent("voice-data", any()) } returns entry(ConsentPurpose.VOICE_DATA, granted = false)
 
         val thrown = runCatching { f.gate.grant() }.exceptionOrNull()
 
         assertThat(thrown).isInstanceOf(VoiceConsentNotGrantedException::class.java)
-
         assertThat(f.store.granted.value).isEmpty()
-        assertThat(f.audio.preferences.value.voiceProfileEnabled).isFalse()
+        assertThat(f.audio.preferences.value).isEqualTo(before)
     }
 
     @Test

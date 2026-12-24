@@ -15,4 +15,7 @@ abstract class TranscriptionRequestModule {
     @Binds
     @IntoSet
     abstract fun accountCache(impl: TranscriptionRequestTracker): PerAccountCache
+
+    @Binds
+    abstract fun consentRefusals(impl: TranscriptionRequestTracker): TranscriptionConsentRefusals
 }

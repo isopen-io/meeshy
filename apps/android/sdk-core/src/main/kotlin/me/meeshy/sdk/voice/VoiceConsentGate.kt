@@ -14,53 +14,47 @@ interface VoiceConsentGateProviding {
     /** `true` si le consentement MANQUE ; `false` sur toute erreur (fail-safe : jamais de fausse alerte). */
     suspend fun fetchMissing(): Boolean
 
-    /** Accorde le consentement de traduction automatique vocale ; lève si la passerelle ne le confirme pas. */
+    /** Accorde le traitement de la voix (`voice-data`), rien de plus ; lève si la passerelle ne le confirme pas. */
     suspend fun grant()
 }
 
 class VoiceConsentNotGrantedException(message: String) : Exception(message)
 
 /**
- * Le consentement au clonage vocal, lu et octroyé — miroir de `VoiceConsentGate` (iOS) : les consentements CONFIRMÉS par
- * la passerelle d'abord (`PUT`/`GET /me/consents`), le statut REST du profil vocal en repli pour un compte dont la
- * relecture n'a pas encore eu lieu sur cet appareil.
+ * L'accord que la transcription exige (`voice-data`), lu et octroyé — miroir de `VoiceConsentGate` (iOS, #26306) : le magasin
+ * des consentements CONFIRMÉS d'abord, la relecture de `GET /me/consents` ensuite. Le profil vocal et le clonage se
+ * demandent à part, depuis la configuration de la voix : ni l'octroi ni le « manque » ne les regardent.
  */
 @Singleton
 class VoiceConsentGate @Inject constructor(
     private val consents: ConsentsRepository,
     private val store: GrantedConsentsStore,
-    private val profiles: VoiceProfileRepository,
     private val audioPreferences: AudioPreferencesStore,
     private val audioSync: AudioPreferencesSyncRepository,
 ) : VoiceConsentGateProviding {
 
     override val isKnownGranted: Boolean
-        get() = ConsentPurpose.VOICE_PROFILE in store.granted.value
+        get() = ConsentPurpose.VOICE_DATA in store.granted.value
 
     override suspend fun fetchMissing(): Boolean {
         if (isKnownGranted) return false
         return missing {
-            when (val status = profiles.consentStatus()) {
-                is NetworkResult.Success -> status.data.hasConsent
+            when (val read = consents.refresh()) {
+                is NetworkResult.Success -> ConsentPurpose.VOICE_DATA in read.data
                 is NetworkResult.Failure -> throw FetchFailed()
             }
         }
     }
 
     override suspend fun grant() {
-        when (val result = consents.grant(ConsentPurpose.VOICE_CLONING)) {
+        when (val result = consents.grant(ConsentPurpose.VOICE_DATA)) {
             is NetworkResult.Failure -> throw VoiceConsentNotGrantedException(result.error.message)
-            is NetworkResult.Success -> enableAudioFeatures()
+            is NetworkResult.Success -> enableTranscription()
         }
     }
 
-    private suspend fun enableAudioFeatures() {
-        val updated = audioPreferences.preferences.value.copy(
-            transcriptionEnabled = true,
-            audioTranslationEnabled = true,
-            ttsEnabled = true,
-            voiceProfileEnabled = true,
-        )
+    private suspend fun enableTranscription() {
+        val updated = audioPreferences.preferences.value.copy(transcriptionEnabled = true, audioTranslationEnabled = true)
         audioPreferences.setPreferences(updated)
         audioSync.enqueueSync(updated)
     }
