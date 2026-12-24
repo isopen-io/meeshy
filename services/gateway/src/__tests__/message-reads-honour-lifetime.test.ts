@@ -47,7 +47,6 @@ const MAINTENANCE = 'maintenance ou écriture : ne sert aucun message';
 const DECLARED_CLAUSES: Readonly<Record<string, { readonly clauses: number; readonly reason: string }>> = {
   'routes/admin/conversation-attachments-sovereign.ts': { clauses: 1, reason: 'lecture souveraine, tracée ; son régime est #26336' },
   'routes/admin/conversation-messages-sovereign.ts': { clauses: 1, reason: 'lecture souveraine, tracée ; son régime est #26336' },
-  'services/calls/callSummaryLateRefresh.ts': { clauses: 1, reason: MAINTENANCE },
   'services/conversations/obsoleteConversation.ts': { clauses: 1, reason: MAINTENANCE },
   'services/messaging/afterReadDeparture.ts': { clauses: 1, reason: 'une flamme se consomme encore : sa destruction est promise' },
   'services/messaging/captureNoticeRetention.ts': { clauses: 1, reason: MAINTENANCE },
@@ -161,6 +160,11 @@ describe('les lectures de messages vivants', () => {
     );
     const byFile = open.reduce<Record<string, number>>((counts, file) => ({ ...counts, [file]: (counts[file] ?? 0) + 1 }), {});
     expect(byFile).toEqual(Object.fromEntries(Object.entries(DECLARED_CLAUSES).map(([file, { clauses }]) => [file, clauses])));
+  });
+
+  it('aucune ne sert l’échéance sans dire qui la lit : en directe, elle dit quand l’autre a reçu', () => {
+    const unread = corpus.filter(({ source }) => /\bservedMessageLifetime\b/.test(source)).map(({ file }) => file);
+    expect(unread).toEqual([]);
   });
 
   it('aucune clause ne perd son `AND` à un étalement voisin qui porterait le sien', () => {

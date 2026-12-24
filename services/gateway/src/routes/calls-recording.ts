@@ -80,7 +80,7 @@ export function registerCallsRecordingRoutes(fastify: FastifyInstance, deps: Cal
           400: { description: 'Invalid identifiers', ...errorResponseSchema },
           401: { description: 'Authentication required', ...errorResponseSchema },
           403: { description: 'Only the recorder may link the file, and never in an end-to-end encrypted conversation', ...errorResponseSchema },
-          404: { description: 'Recording or attachment not found', ...errorResponseSchema },
+          404: { description: 'Recording or attachment not found, or the call bubble is gone (CALL_BUBBLE_GONE)', ...errorResponseSchema },
           409: { description: 'Already linked, never started, or no call bubble', ...errorResponseSchema },
           415: { description: 'The attachment is not the consented media (audio, or video for a video recording)', ...errorResponseSchema },
           500: { description: 'Internal server error', ...errorResponseSchema },

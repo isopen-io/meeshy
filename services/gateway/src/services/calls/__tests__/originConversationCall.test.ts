@@ -35,6 +35,7 @@ describe('finishOriginConversation — le tête-à-tête d’origine finit avec 
     callSession: { findUnique: jest.fn(async () => ({ originConversationId: options.origin === undefined ? DIRECT : options.origin })) },
     conversation: {
       updateMany: jest.fn(async ({ where }: any) => ({ count: where.id === DIRECT && where.activeCallId === CALL ? 1 : 0 })),
+      findUnique: jest.fn(async () => ({ type: 'direct', messageLifetimeSeconds: null })),
     },
     message: {
       findFirst: jest.fn(async ({ where }: any) =>

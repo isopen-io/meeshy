@@ -1,6 +1,5 @@
 import { enhancedLogger } from '../utils/logger-enhanced';
 import { announceConversationActivity } from '../services/conversations/conversationActivity';
-import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { ActivityPrisma } from './emitConversationActivityUpdate';
 import { finishOriginConversation, type MirroredCallMessage } from '../services/calls/originConversationCall';
 import type { ServerEmitIO } from './serverEmit';
@@ -51,7 +50,7 @@ function callActorKey(message: unknown): string | null {
  */
 export function wireCallMessageBroadcasters(params: {
   readonly handler: CallMessageBroadcastTarget;
-  readonly prisma: ActivityPrisma & Pick<PrismaClient, 'callSession' | 'message' | 'conversation'>;
+  readonly prisma: ActivityPrisma & Parameters<typeof finishOriginConversation>[0];
   readonly getIO: () => ServerEmitIO | null | undefined;
   readonly broadcastMessage: MessageBroadcaster;
   readonly broadcastMessageEdited: MessageBroadcaster;

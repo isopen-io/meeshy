@@ -1,12 +1,16 @@
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { callSummaryClientMessageId } from '@meeshy/shared/utils/call-summary';
 import { mayLinkRecording } from '@meeshy/shared/utils/call-recording-consent';
+import { isWithinMessageLifetime, MESSAGE_LIFETIME_SELECT, messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import { callRecordingKindOf, type CallRecordingKind } from '@meeshy/shared/types/call-recording';
+import { unsetOrNull } from '../../utils/prisma-unset';
 import { CALL_SUMMARY_MESSAGE_INCLUDE } from '../CallService';
+import { lifetimeAtRewrite, type LifetimeAtSendDb } from '../messaging/messageLifetime';
 import { OPEN_RECORDING } from './callRecordingRepository';
 import { E2EE_RECORDING_REFUSED } from '@meeshy/shared/types/call-recording';
 import { toConsentState } from './callRecording';
 import { callRegimeOf } from './callRegime';
+import { isLiveCallBubble } from './callSummaryFacts';
 
 /**
  * Le fichier d'un enregistrement rejoint la BULLE de son appel (#8064).
@@ -21,6 +25,11 @@ import { callRegimeOf } from './callRegime';
  * pas, rien ne se lie (#12963) : le fichier déjà déposé en clair est EFFACÉ par
  * `discardUpload`, et l'appelant reçoit un 403 — jamais un 409, qu'iOS rejoue en
  * attendant la bulle.
+ *
+ * Une bulle supprimée, ou arrivée à échéance (#26334), ne se rouvre pas : le
+ * fichier déposé, que plus rien ne servirait, est effacé de même, et l'appelant
+ * reçoit un 404. Une bulle vivante repart au contraire de l'instant où son
+ * enregistrement la rejoint : il s'écoute la durée entière.
  */
 
 export type LinkCallRecordingInput = {
@@ -45,6 +54,7 @@ export type LinkCallRecordingFailure = {
     | 'ATTACHMENT_NOT_AUDIO'
     | 'ATTACHMENT_NOT_RECORDING_MEDIA'
     | 'CALL_BUBBLE_MISSING'
+    | 'CALL_BUBBLE_GONE'
     | typeof E2EE_RECORDING_REFUSED;
 };
 
@@ -59,7 +69,7 @@ export type LinkCallRecordingSuccess = {
 
 export type LinkCallRecordingResult = LinkCallRecordingSuccess | LinkCallRecordingFailure;
 
-type LinkPrisma = Pick<PrismaClient, 'callRecording' | 'messageAttachment' | 'callSession' | 'message' | 'conversation'>;
+type LinkPrisma = LifetimeAtSendDb & Pick<PrismaClient, 'callRecording' | 'messageAttachment' | 'callSession' | 'message'>;
 
 const fail = (status: LinkCallRecordingFailure['status'], code: LinkCallRecordingFailure['code']): LinkCallRecordingFailure => ({
   kind: 'refused',
@@ -89,6 +99,17 @@ const recordingMediaRefusal = (
 const UNLINKED_RECORDING: Prisma.CallRecordingWhereInput = {
   OR: [{ attachmentId: null }, { attachmentId: { isSet: false } }],
 };
+
+const BUBBLE_SELECT = { id: true, senderId: true, metadata: true, deletedAt: true, ...MESSAGE_LIFETIME_SELECT } as const satisfies Prisma.MessageSelect;
+
+type CallBubble = Prisma.MessageGetPayload<{ select: typeof BUBBLE_SELECT }>;
+
+/** L'échéance que l'enregistrement donne au résumé ; `null` quand rien ne change, dont tant que l'appel vit. */
+async function lifetimeWithRecording(prisma: LinkPrisma, conversationId: string, bubble: CallBubble, now: Date) {
+  if (isLiveCallBubble(bubble.metadata)) return null;
+  const lifetime = await lifetimeAtRewrite(prisma, { conversationId, senderId: bubble.senderId, now });
+  return lifetime.lifetimeEndsAt == null && bubble.lifetimeEndsAt == null ? null : lifetime;
+}
 
 export async function linkCallRecording(
   prisma: LinkPrisma,
@@ -138,9 +159,14 @@ export async function linkCallRecording(
 
   const bubble = await prisma.message.findFirst({
     where: { conversationId: call.conversationId, clientMessageId: callSummaryClientMessageId(input.callId) },
-    select: { id: true },
+    select: BUBBLE_SELECT,
   });
   if (!bubble) return fail(409, 'CALL_BUBBLE_MISSING');
+  if (bubble.deletedAt || !isWithinMessageLifetime(bubble, now)) {
+    await discardUpload(input.attachmentId);
+    return fail(404, 'CALL_BUBBLE_GONE');
+  }
+  const lifetime = await lifetimeWithRecording(prisma, call.conversationId, bubble, now);
 
   const claimed = await prisma.callRecording.updateMany({
     where: { AND: [{ id: recording.id }, UNLINKED_RECORDING] },
@@ -164,6 +190,13 @@ export async function linkCallRecording(
     where: { AND: [{ id: recording.id }, OPEN_RECORDING] },
     data: { stoppedAt: now, stopReason: 'call-ended' },
   });
+
+  if (lifetime) {
+    await prisma.message.updateMany({
+      where: { id: bubble.id, ...unsetOrNull('deletedAt'), AND: [messageLifetimeOpen(now)] },
+      data: lifetime,
+    });
+  }
 
   const message = await prisma.message.findUniqueOrThrow({
     where: { id: bubble.id },
