@@ -582,12 +582,12 @@ class ConversationListDialogsTest {
 
         h.controller.openPeekers("d1")
 
-        val open = h.state.value.dialog as ConversationListDialog.Peekers
+        val open = h.controller.dialog.value as ConversationListDialog.Peekers
         assertThat(open.conversationId).isEqualTo("d1")
         assertThat(open.subject.peerUserId).isEqualTo("peer")
 
         h.controller.dismiss()
         h.controller.openPeekers("inconnue")
-        assertThat(h.state.value.dialog).isNull()
+        assertThat(h.controller.dialog.value).isNull()
     }
 }

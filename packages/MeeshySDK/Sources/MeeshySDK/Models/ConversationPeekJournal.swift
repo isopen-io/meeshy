@@ -2,7 +2,7 @@ import Foundation
 
 /// Un épiage vu pendant la session de l'app (#26295) : qui, depuis quand, jusqu'à quand. L'heure est celle de
 /// l'appareil : le contrat n'en transporte aucune.
-public struct ConversationPeekSession: Equatable, Sendable, Identifiable {
+public struct ConversationPeekSpell: Equatable, Sendable, Identifiable {
     public let id: Int
     public let userId: String
     public let startedAt: Date
@@ -21,13 +21,13 @@ public struct ConversationPeekSession: Equatable, Sendable, Identifiable {
         self.isInterrupted = isInterrupted
     }
 
-    func ended(at instant: Date, isInterrupted: Bool) -> ConversationPeekSession {
-        ConversationPeekSession(id: id, userId: userId, startedAt: startedAt, endedAt: max(instant, startedAt),
+    func ended(at instant: Date, isInterrupted: Bool) -> ConversationPeekSpell {
+        ConversationPeekSpell(id: id, userId: userId, startedAt: startedAt, endedAt: max(instant, startedAt),
                                 isInterrupted: isInterrupted)
     }
 
-    func resumed() -> ConversationPeekSession {
-        ConversationPeekSession(id: id, userId: userId, startedAt: startedAt)
+    func resumed() -> ConversationPeekSpell {
+        ConversationPeekSpell(id: id, userId: userId, startedAt: startedAt)
     }
 
     /// La personne est réannoncée assez tôt après la coupure de notre lien pour que ce soit le même épiage.
@@ -58,14 +58,14 @@ public struct ConversationPeekJournal: Equatable, Sendable {
     }
 
     /// Du plus ancien au plus récent.
-    private let sessionsByConversation: [String: [ConversationPeekSession]]
+    private let sessionsByConversation: [String: [ConversationPeekSpell]]
     private let nextId: Int
 
     public init() {
         self.init(sessionsByConversation: [:], nextId: 0)
     }
 
-    private init(sessionsByConversation: [String: [ConversationPeekSession]], nextId: Int) {
+    private init(sessionsByConversation: [String: [ConversationPeekSpell]], nextId: Int) {
         self.sessionsByConversation = sessionsByConversation
         self.nextId = nextId
     }
@@ -73,7 +73,7 @@ public struct ConversationPeekJournal: Equatable, Sendable {
     public var conversationIds: Set<String> { Set(sessionsByConversation.keys) }
 
     /// Les épiages d'une conversation, le plus récent d'abord.
-    public func sessions(in conversationId: String) -> [ConversationPeekSession] {
+    public func sessions(in conversationId: String) -> [ConversationPeekSpell] {
         (sessionsByConversation[conversationId] ?? []).reversed()
     }
 
@@ -107,11 +107,11 @@ public struct ConversationPeekJournal: Equatable, Sendable {
             return replacing(conversationId, with: sessions.map { $0.id == last.id ? $0.resumed() : $0 })
         }
         return replacing(conversationId,
-                         with: sessions + [ConversationPeekSession(id: nextId, userId: userId, startedAt: instant)],
+                         with: sessions + [ConversationPeekSpell(id: nextId, userId: userId, startedAt: instant)],
                          nextId: nextId + 1)
     }
 
-    private func replacing(_ conversationId: String, with sessions: [ConversationPeekSession],
+    private func replacing(_ conversationId: String, with sessions: [ConversationPeekSpell],
                            nextId: Int? = nil) -> ConversationPeekJournal {
         ConversationPeekJournal(
             sessionsByConversation: sessionsByConversation.merging(

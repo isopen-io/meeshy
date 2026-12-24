@@ -205,7 +205,7 @@ struct ConversationPeekPrivateHeader: View {
 
 /// Chaque épiage de la session, le plus récent d'abord, et où cela est gardé.
 struct ConversationPeekHistory: View {
-    let sessions: [ConversationPeekSession]
+    let sessions: [ConversationPeekSpell]
     let accentColor: String
     @ResolvedThemePalette private var theme
 
@@ -228,7 +228,7 @@ struct ConversationPeekHistory: View {
 
 /// Un épiage : quand il a commencé, quand il s'est arrêté. Celui qui dure se détache, à l'accent de la conversation.
 struct ConversationPeekSessionCard: View {
-    let session: ConversationPeekSession
+    let session: ConversationPeekSpell
     let accentColor: String
     @Environment(\.dynamicTypeSize) private var typeSize
     @ResolvedThemePalette private var theme

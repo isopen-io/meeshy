@@ -170,9 +170,9 @@ extension ConversationPeekersStore {
 /// L'épiage d'UNE conversation : qui y épie en ce moment, dans l'ordre d'arrivée, et la session, la plus récente d'abord.
 nonisolated struct ConversationPeekReading: Equatable, Sendable {
     let peekers: [String]
-    let sessions: [ConversationPeekSession]
+    let sessions: [ConversationPeekSpell]
 
-    init(users: Set<String>, sessions: [ConversationPeekSession]) {
+    init(users: Set<String>, sessions: [ConversationPeekSpell]) {
         let since = Dictionary(sessions.filter(\.isOngoing).map { ($0.userId, $0.startedAt) },
                                uniquingKeysWith: { latest, _ in latest })
         self.peekers = users.sorted { lhs, rhs in
