@@ -35,10 +35,12 @@ import me.meeshy.core.kernel.screen.KernelSettingsPage
 import me.meeshy.core.kernel.screen.KernelUnlockLaw
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelFeed
+import me.meeshy.core.kernel.vault.KernelLibraryState
 import me.meeshy.core.kernel.vault.KernelLockInfo
 import me.meeshy.core.kernel.vault.KernelPhase
 import me.meeshy.core.kernel.vault.KernelPhases
 import me.meeshy.core.kernel.vault.KernelVault
+import me.meeshy.core.kernel.vault.KernelVaultState
 import me.meeshy.feature.kernel.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.chrome.MeeshyBackground
@@ -116,17 +118,7 @@ private fun KernelVaultContent(vault: KernelVault, viewModel: KernelViewModel, l
         )
     }
     KernelVaultFlow(vault, state, settingUp, onSettingUp = { settingUp = it }, actions = flow) { requestDestroy ->
-        val opened = state.openedCategories
-        val facts = KernelHomeFacts(
-            library = library,
-            readable = opened,
-            recentFolders = KernelFeed.recentFolders({ it in opened }, vault::mode),
-            decodeKey = KernelCategory.entries.joinToString("|") { "${vault.servedCount(it)}.${it in opened}.${vault.mode(it)}" },
-            lockInfo = state.status?.let(KernelPhases::lockInfo) ?: NO_FAILURE,
-            isWorking = state.isWorking,
-            statusReads = state.statusReads,
-            discardable = KernelCategory.entries.filterTo(HashSet()) { vault.library.discardable(it).isNotEmpty() },
-        )
+        val facts = homeFacts(vault, state, library)
         val actions = remember(viewModel) {
             KernelHomeActions(
                 decodeEverything = viewModel::decodeEverything,
@@ -175,6 +167,20 @@ private fun KernelVaultContent(vault: KernelVault, viewModel: KernelViewModel, l
             }
         }
     }
+}
+
+private fun homeFacts(vault: KernelVault, state: KernelVaultState, library: KernelLibraryState): KernelHomeFacts {
+    val opened = state.openedCategories
+    return KernelHomeFacts(
+        library = library,
+        readable = opened,
+        recentFolders = KernelFeed.recentFolders({ it in opened }, vault::mode),
+        decodeKey = KernelCategory.entries.joinToString("|") { "${vault.servedCount(it)}.${it in opened}.${vault.mode(it)}" },
+        lockInfo = state.status?.let(KernelPhases::lockInfo) ?: NO_FAILURE,
+        isWorking = state.isWorking,
+        statusReads = state.statusReads,
+        discardable = KernelCategory.entries.filterTo(HashSet()) { vault.library.discardable(it).isNotEmpty() },
+    )
 }
 
 @Composable
