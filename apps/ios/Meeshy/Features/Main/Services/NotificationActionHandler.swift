@@ -140,10 +140,7 @@ final class NotificationActionHandler: NotificationActionHandling {
         authTokenProvider: @escaping @MainActor () -> String? = { AuthManager.shared.authToken },
         applyAuthToken: @escaping @MainActor (String?) -> Void = { APIClient.shared.authToken = $0 },
         currentUserId: @escaping @MainActor () -> String? = { PushTapAddressee.currentUserId() },
-        preferredLanguage: @escaping @MainActor () -> String? = {
-            // Défaut de COMPOSITION (langue proposée, repli « fr ») — pas une lecture (#11875).
-            AuthManager.shared.currentUser?.preferredContentLanguages.first
-        },
+        preferredLanguage: @escaping @MainActor () -> String? = { DefaultComposerLanguage.resolve() },
         isRegisteredUser: @escaping @MainActor () -> Bool = {
             guard let user = AuthManager.shared.currentUser else { return false }
             return user.isAnonymous != true

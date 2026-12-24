@@ -388,7 +388,7 @@ final class EndToEndOffThreadSendTests: XCTestCase {
         let queue = ReplyQueueSpy()
         let sut = MoodReplySender(conversations: conversations, messages: messages, endToEnd: e2ee,
                                   replyQueue: queue, messagePersistence: PersistenceSpy(),
-                                  currentUserId: { "me-1" }, prepareReplyQueue: {}, composingLanguages: { ["fr"] },
+                                  currentUserId: { "me-1" }, prepareReplyQueue: {}, composingLanguage: { "fr" },
                                   destinationGuard: guardOf(remembering: [sealed]))
         let entry = StatusEntry(id: "mood-1", userId: "author-1", username: "Alice", avatarColor: "6366F1", moodEmoji: "😄", content: "Heureux")
 
@@ -412,7 +412,7 @@ final class EndToEndOffThreadSendTests: XCTestCase {
         let e2ee = MockEndToEndMessaging()
         let sut = MoodReplySender(conversations: conversations, messages: messages, endToEnd: e2ee,
                                   replyQueue: ReplyQueueSpy(), messagePersistence: PersistenceSpy(),
-                                  currentUserId: { "me-1" }, prepareReplyQueue: {}, composingLanguages: { ["fr"] },
+                                  currentUserId: { "me-1" }, prepareReplyQueue: {}, composingLanguage: { "fr" },
                                   destinationGuard: guardOf(remembering: [sealed]))
         let entry = StatusEntry(id: "mood-1", userId: "author-1", username: "Alice", avatarColor: "6366F1", moodEmoji: "😄", content: "Heureux")
 

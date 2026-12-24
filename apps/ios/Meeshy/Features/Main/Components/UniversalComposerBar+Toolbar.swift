@@ -59,8 +59,7 @@ extension UniversalComposerBar {
     }
 
     private func chooseLanguage(_ lang: LanguageOption) {
-        currentLanguage = lang.code
-        onLanguageChange?(lang.code)
+        declareLanguage(lang.code)
         if let detected = DetectedLanguage.find(code: lang.code) { textAnalyzer.lockToLanguage(detected) }
     }
 

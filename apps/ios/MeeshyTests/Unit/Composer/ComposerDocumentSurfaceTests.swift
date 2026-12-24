@@ -2221,9 +2221,6 @@ final class ComposerDocumentSurfaceTests: XCTestCase {
         return nom.components(separatedBy: "+").first ?? nom
     }
 
-    /// `@MainActor` : le bundle de tests est compilé en isolation `nonisolated`,
-    /// et `DefaultComposerLanguage.resolve()` — dont cette garde mesure la
-    /// constance — est épinglée au main actor.
     @MainActor
     func test_laPorteDuDocument_estMonteeParExactementUnSiteDeProduction_leFil() throws {
         let racine = URL(fileURLWithPath: #filePath)
@@ -2341,12 +2338,6 @@ final class ComposerDocumentSurfaceTests: XCTestCase {
             envoi.contains("draft.originalLanguage"),
             "La porte doit poster `draft.originalLanguage` — la langue que la capsule du meuble a écrite, "
                 + "pas la constante de départ du brouillon."
-        )
-        XCTAssertEqual(
-            DefaultComposerLanguage.resolve(), "fr",
-            "La prémisse des deux assertions ci-dessus est que `resolve()` RESTE le point de DÉPART du "
-                + "brouillon (T2.1) : ce n'est pas elle qui change, c'est cette porte qui a cessé de "
-                + "l'appeler à l'envoi."
         )
         let meuble = try sourceDuMeuble()
         XCTAssertTrue(
