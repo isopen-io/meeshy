@@ -63,6 +63,7 @@ const AUDIT_ENTITIES = [
   'AgentLlmConfig',
   'Agent',
   'EngagementScaleConfig',
+  'TranslationDisplayConfig',
 ] as const;
 
 const DEFAULT_LIMIT = 30;

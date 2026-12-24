@@ -59,6 +59,7 @@ function launchScheduler(queryClient: QueryClient): () => void {
     cache: createDeviceTranslationCache({ store }),
     deliver: (delivered, origin) => {
       void import('@/lib/api/realtime').then(({ applyMessageTranslation }) => applyMessageTranslation(queryClient, translationEventOf(delivered)));
+      void import('@/lib/translation/live').then(({ translationRequests }) => translationRequests.deviceDelivered(delivered.messageId, delivered.target));
       void share(delivered, origin);
     },
   });

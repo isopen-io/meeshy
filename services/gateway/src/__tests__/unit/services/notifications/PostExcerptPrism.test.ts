@@ -100,7 +100,7 @@ const makeHarness = (params: { post: PostRow | null | Error; recipient: Recipien
       ),
     },
     postMedia: { findFirst: jest.fn().mockResolvedValue(null) },
-    userPreferences: { findUnique: jest.fn().mockResolvedValue(null) },
+    userPreferences: { findUnique: jest.fn().mockResolvedValue({ application: { translationDisplay: 'translated' } }) },
     conversation: { findUnique: jest.fn() },
     message: { findUnique: jest.fn() },
     postComment: { findMany: jest.fn().mockResolvedValue([]) },

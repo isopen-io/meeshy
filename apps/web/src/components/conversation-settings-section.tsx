@@ -320,7 +320,7 @@ export function SwitchRow({
   );
 }
 
-function Choices<V extends string | number>({
+export function Choices<V extends string | number>({
   legend,
   name,
   options,

@@ -112,7 +112,6 @@ const view = (params: {
       highlightedId={null}
       expiredIds={new Set()}
       jumpToMessage={() => {}}
-      onPickLanguage={() => {}}
       typists={[]}
     />
   );

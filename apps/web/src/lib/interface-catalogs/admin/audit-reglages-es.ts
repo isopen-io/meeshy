@@ -57,6 +57,7 @@ const f = {
   'admin.audit.target.AgentLlmConfig': 'Modelo del agente',
   'admin.audit.target.Agent': 'Agente',
   'admin.audit.target.EngagementScaleConfig': 'Baremo de puntos',
+  'admin.audit.target.TranslationDisplayConfig': 'Idiomas traducidos por defecto',
   'admin.audit.target.unknown': 'Elemento',
 
   // ── Audit log: action vocabulary ───────────────────────────────────────────
@@ -180,6 +181,8 @@ const f = {
   'admin.audit.action.ADMIN_REPORT_SELF_MODERATION_REFUSED.explain': 'Un moderador intentó tratar una denuncia que apunta a su propia cuenta, publicación o comentario; no se escribió nada en la denuncia.',
   'admin.audit.action.UPDATE_ENGAGEMENT_SCALE': 'Baremo de puntos modificado',
   'admin.audit.action.UPDATE_ENGAGEMENT_SCALE.explain': 'Un administrador modificó el baremo de puntos de participación: puntos por operación, multiplicador y límites.',
+  'admin.audit.action.UPDATE_TRANSLATION_DISPLAY': 'Idiomas traducidos por defecto modificados',
+  'admin.audit.action.UPDATE_TRANSLATION_DISPLAY.explain': 'Un administrador cambió la lista de idiomas que se traducen automáticamente para las cuentas que no han elegido.',
   'admin.audit.action.TRIGGER_SERVER_OPERATION': 'Operación lanzada en el servidor',
   'admin.audit.action.TRIGGER_SERVER_OPERATION.explain': 'Se solicitó una copia de seguridad o una purga de imágenes Docker desde la pantalla Operaciones; el detalle guarda la operación, el entorno y el motivo.',
   'admin.audit.action.SERVER_OPERATION_REFUSED': 'Operación en el servidor rechazada',

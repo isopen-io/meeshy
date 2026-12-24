@@ -1,0 +1,209 @@
+package me.meeshy.sdk.translation
+
+import com.google.common.truth.Truth.assertThat
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import me.meeshy.sdk.model.reading.ReadingVectors
+import me.meeshy.sdk.translation.TranslationDisplay.Setting
+import org.junit.Test
+
+/** Les lois de la traduction (#26311, #26313) rejouées sur les vecteurs communs. Sur divergence, le TypeScript a raison. */
+class TranslationLawVectorParityTest {
+
+    private fun replay(name: String, atLeast: Int, law: (JsonElement) -> JsonElement) {
+        val vectors = ReadingVectors.load("$name.vectors.json")
+        assertThat(vectors.size).isAtLeast(atLeast)
+        vectors.forEach { ReadingVectors.assertJsonEquals(it.label, it.expected, law(it.body.getValue("input"))) }
+    }
+
+    @Test
+    fun `l'affichage, l'action et la piste`() = replay("translation-display", atLeast = 30) { raw ->
+        val input = raw.jsonObject
+        val parsed = displayInput(input)
+        val display = TranslationDisplay.resolve(parsed)
+        buildJsonObject {
+            put("display", json(display))
+            put("action", json(TranslationAction.resolve(parsed, canRequest = input.flag("canRequest"))))
+            put("track", JsonPrimitive(display.trackLanguage(input.strings("trackLanguages"))))
+        }
+    }
+
+    @Test
+    fun `le moteur`() = replay("translation-engine", atLeast = 15) { raw ->
+        val input = raw.jsonObject
+        val decision = TranslationEngineDecision.resolve(
+            TranslationEngineDecision.Input(
+                available = input.flag("available"),
+                automatic = input.flag("automatic"),
+                encryptionMode = input.text("encryptionMode"),
+                isProtected = input.flag("isProtected"),
+                isDeleted = input.flag("isDeleted"),
+                device = TranslationEngineDecision.DeviceCapability.entries.first { it.wire == input.text("device") },
+                isOnline = input.flag("isOnline"),
+            ),
+        )
+        when (decision) {
+            TranslationEngineDecision.Available -> obj("use" to "available")
+            TranslationEngineDecision.Meeshy -> obj("use" to "meeshy")
+            is TranslationEngineDecision.Device ->
+                obj("use" to "device", "asksDownload" to decision.asksDownload, "keepsResult" to decision.keepsResult)
+            is TranslationEngineDecision.None -> obj("use" to "none", "reason" to decision.reason.wire)
+        }
+    }
+
+    @Test
+    fun `l'état d'une demande`() = replay("translation-request-state", atLeast = 8) { raw ->
+        JsonPrimitive(TranslationRequest.State.of(Json.decodeFromJsonElement<List<TranslationRequest.Stage>>(raw)).wire)
+    }
+
+    @Test
+    fun `l'annonce`() = replay("translation-announcement", atLeast = 8) { raw ->
+        val input = raw.jsonObject
+        TranslationAnnouncement.of(
+            state = TranslationRequest.State.entries.first { it.wire == input.text("state") },
+            failure = input.text("failure")?.let(TranslationRequest.Failure::of),
+            isAutomatic = input.flag("isAutomatic"),
+            isVisible = input.flag("isVisible"),
+            isProtected = input.flag("isProtected"),
+            wasAnnounced = input.flag("wasAnnounced"),
+        )?.let { obj("tone" to it.tone.wire, "opens" to it.opens.wire, "failure" to it.failure?.wire) } ?: JsonNull
+    }
+
+    @Test
+    fun `la question de langue à l'envoi`() = replay("compose-language-question", atLeast = 15) { raw ->
+        val input = raw.jsonObject
+        JsonPrimitive(
+            ComposeLanguageQuestion.resolve(
+                text = input.text("text").orEmpty(),
+                declared = input.text("declared").orEmpty(),
+                isDeclaredByHand = input.flag("isDeclaredByHand"),
+                wasAnswered = input.flag("wasAnswered"),
+                detected = (input["detected"] as? JsonObject)?.let {
+                    ComposeLanguageQuestion.Detection(it.text("language").orEmpty(), (it.getValue("confidence") as JsonPrimitive).doubleOrNull ?: 0.0)
+                },
+            ),
+        )
+    }
+
+    @Test
+    fun `la feuille`() = replay("translation-sheet", atLeast = 15) { raw ->
+        val input = raw.jsonObject
+        val sheet = TranslationSheetLaw.resolve(
+            TranslationSheetLaw.Input(
+                originalLanguage = input.text("originalLanguage"),
+                displayedLanguage = input.text("displayedLanguage"),
+                availableLanguages = input.strings("availableLanguages"),
+                requests = input.getValue("requests").jsonArray.map { it.jsonObject }.map { request ->
+                    TranslationSheetLaw.Request(
+                        targetLanguage = request.text("targetLanguage").orEmpty(),
+                        state = TranslationRequest.State.entries.first { it.wire == request.text("state") },
+                        stages = Json.decodeFromJsonElement(request.getValue("stages")),
+                        failure = request.text("failure")?.let(TranslationRequest.Failure::of),
+                    )
+                },
+                interfaceLanguage = input.text("interfaceLanguage").orEmpty(),
+                profileLanguages = input.strings("profileLanguages"),
+                supportedLanguages = input.strings("supportedLanguages"),
+                engine = engine(input.getValue("engine").jsonObject),
+                transcript = TranslationSheetLaw.Transcript.entries.first { it.wire == input.text("transcript") },
+            ),
+        )
+        buildJsonObject {
+            put("original", sheet.original?.let(::json) ?: JsonNull)
+            put("available", JsonArray(sheet.available.map(::json)))
+            put("running", JsonArray(sheet.running.map(::json)))
+            put("suggested", JsonArray(sheet.suggested.map(::json)))
+            put("others", JsonArray(sheet.others.map(::json)))
+            put("privacy", JsonPrimitive(sheet.privacy?.wire))
+            put("refusal", JsonPrimitive(sheet.refusal?.wire))
+            put("canTranscribe", JsonPrimitive(sheet.canTranscribe))
+            put("canReport", JsonPrimitive(sheet.canReport))
+        }
+    }
+
+    private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
+    private fun JsonObject.flag(key: String): Boolean = (this[key] as? JsonPrimitive)?.booleanOrNull ?: false
+    private fun JsonObject.strings(key: String): List<String> = (this[key] as? JsonArray).orEmpty().mapNotNull { (it as JsonPrimitive).contentOrNull }
+
+    private fun setting(raw: JsonElement?): Setting = when {
+        raw == null || raw is JsonNull -> Setting.UNSET
+        raw is JsonPrimitive && raw.isString -> Setting.of(raw.content)
+        else -> Setting.UNREADABLE
+    }
+
+    private fun engine(raw: JsonObject): TranslationEngineDecision = when (raw.text("use")) {
+        "available" -> TranslationEngineDecision.Available
+        "device" -> TranslationEngineDecision.Device(raw.flag("asksDownload"), raw.flag("keepsResult"))
+        "none" -> TranslationEngineDecision.None(TranslationEngineDecision.Refusal.entries.first { it.wire == raw.text("reason") })
+        else -> TranslationEngineDecision.Meeshy
+    }
+
+    private fun displayInput(input: JsonObject) = TranslationDisplay.Input(
+        kind = checkNotNull(TranslationDisplay.ContentKind.of(input.text("kind"))),
+        originalLanguage = input.text("originalLanguage"),
+        translations = (input["translations"] as? JsonObject).orEmpty().mapValues { (_, value) ->
+            val raw = value.jsonObject
+            TranslationDisplay.Stored(raw.text("text").orEmpty(), TranslationEngine.of(raw.text("engine")), raw.text("sourceVersion"))
+        },
+        interfaceLanguage = input.text("interfaceLanguage"),
+        readerLanguages = input.strings("readerLanguages"),
+        choice = (input["choice"] as? JsonObject)?.let { raw ->
+            if (raw.text("kind") == "original") TranslationDisplay.Choice.Original else TranslationDisplay.Choice.Language(raw.text("language").orEmpty())
+        },
+        conversationDisplay = setting(input["conversationDisplay"]),
+        accountDisplay = setting(input["accountDisplay"]),
+        defaultRules = (input["defaultRules"] as? JsonArray).orEmpty().map { it.jsonObject }.map { rule ->
+            TranslationDisplay.DefaultRule(
+                source = rule.text("source").orEmpty(),
+                target = rule.text("target").orEmpty(),
+                kind = TranslationDisplay.ContentKind.of(rule.text("kind")),
+                engine = TranslationEngine.of(rule.text("engine")),
+            )
+        },
+        contentVersion = input.text("contentVersion"),
+    )
+
+    private fun json(display: TranslationDisplay): JsonObject = when (display) {
+        is TranslationDisplay.Original -> obj("version" to "original", "reason" to display.reason.wire, "awaiting" to display.awaiting)
+        is TranslationDisplay.Translation ->
+            obj("version" to "translation", "reason" to display.reason.wire, "language" to display.language, "text" to display.text)
+    }
+
+    private fun json(action: TranslationAction): JsonObject = when (action) {
+        TranslationAction.None -> obj("action" to "none")
+        TranslationAction.ShowOriginal -> obj("action" to "show-original")
+        is TranslationAction.Translate -> obj("action" to "translate", "language" to action.language, "state" to action.state.wire)
+    }
+
+    private fun json(row: TranslationSheetLaw.Row): JsonObject = obj(
+        "language" to row.language,
+        "state" to row.state.wire,
+        "isDisplayed" to row.isDisplayed,
+        "progress" to row.progress,
+        "stage" to row.stage?.wire,
+        "failure" to row.failure?.wire,
+        "canRetry" to row.canRetry,
+    )
+
+    private fun obj(vararg entries: Pair<String, Any?>): JsonObject = JsonObject(
+        entries.associate { (key, value) ->
+            key to when (value) {
+                null -> JsonNull
+                is Boolean -> JsonPrimitive(value)
+                is Number -> JsonPrimitive(value)
+                else -> JsonPrimitive(value.toString())
+            }
+        },
+    )
+}

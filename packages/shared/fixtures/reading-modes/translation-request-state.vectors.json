@@ -1,0 +1,15 @@
+{
+  "$format": {"rule": "translationRequestState : l'état d'une demande dérive de ses étapes (#26311)."},
+  "vectors": [
+    {"_label": "tout attend", "input": [{"kind": "transcription", "state": "pending"}, {"kind": "text", "state": "pending"}, {"kind": "voice", "state": "pending"}], "expected": "pending"},
+    {"_label": "la transcription est là, le texte attend", "input": [{"kind": "transcription", "state": "ready"}, {"kind": "text", "state": "pending"}], "expected": "running"},
+    {"_label": "la voix échoue avant la fin du texte : on attend encore", "input": [{"kind": "text", "state": "running"}, {"kind": "voice", "state": "failed"}], "expected": "running"},
+    {"_label": "texte prêt, voix en cours", "input": [{"kind": "text", "state": "ready"}, {"kind": "voice", "state": "running"}], "expected": "running"},
+    {"_label": "texte prêt, voix en échec", "input": [{"kind": "text", "state": "ready"}, {"kind": "voice", "state": "failed"}], "expected": "partial"},
+    {"_label": "texte en échec", "input": [{"kind": "transcription", "state": "ready"}, {"kind": "text", "state": "failed"}, {"kind": "voice", "state": "pending"}], "expected": "failed"},
+    {"_label": "transcription en échec", "input": [{"kind": "transcription", "state": "failed"}, {"kind": "text", "state": "pending"}], "expected": "failed"},
+    {"_label": "voix seule en échec", "input": [{"kind": "voice", "state": "failed"}], "expected": "failed"},
+    {"_label": "tout est prêt", "input": [{"kind": "transcription", "state": "ready"}, {"kind": "text", "state": "ready"}, {"kind": "voice", "state": "ready"}], "expected": "ready"},
+    {"_label": "une étape sans objet ne compte pas", "input": [{"kind": "transcription", "state": "skipped"}, {"kind": "text", "state": "ready"}, {"kind": "voice", "state": "skipped"}], "expected": "ready"}
+  ]
+}

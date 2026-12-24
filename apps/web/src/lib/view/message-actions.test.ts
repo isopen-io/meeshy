@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
 
-import { attachmentDefaults, message, minutesAgo, translation } from '@/lib/api/fixtures-base';
+import { attachmentDefaults, message, minutesAgo } from '@/lib/api/fixtures-base';
 import type { Attachment, Message } from '@/lib/api/types';
 import { loadInterfaceCatalog, translate } from '@/lib/i18n-catalog';
 import { menuScope } from '@/test-support/menu-viewer';
@@ -16,7 +16,6 @@ import {
   messageMenuItems,
   messageStarAction,
   starrableOf,
-  translationChoices,
   type MessageMenuContext,
 } from './message-actions';
 
@@ -191,42 +190,6 @@ describe('messageMenuContextOf — dérivé du message, jamais une seconde loi d
     expect(result.languageCount).toBe(1);
     expect(result.hasText).toBe(true);
     expect(result.isProtected).toBe(false);
-  });
-});
-
-describe('translationChoices — original puis les rangs du PRISME, jamais l’ordre du tableau', () => {
-  test('témoin de RANG (leçon 261) : lecteur [es,en], message fr + trad en ⇒ servie au rang 2', () => {
-    const message = {
-      originalLanguage: 'fr',
-      translations: [translation('m2', 'en', 'Hello')],
-    };
-    const choices = translationChoices({
-      message,
-      preferredLanguages: ['es', 'en'],
-      servedLanguage: 'en',
-    });
-    expect(choices).toEqual([
-      { code: 'fr', isOriginal: true, isServed: false },
-      { code: 'en', isOriginal: false, isServed: true },
-    ]);
-  });
-
-  test('le reste des traductions, non couvertes par le prisme, ferme la liste', () => {
-    const message = {
-      originalLanguage: 'fr',
-      translations: [translation('m9', 'en', 'Hello'), translation('m9', 'de', 'Hallo')],
-    };
-    const choices = translationChoices({ message, preferredLanguages: ['en'], servedLanguage: 'en' });
-    expect(choices.map((c) => c.code)).toEqual(['fr', 'en', 'de']);
-  });
-
-  test('translations ABSENT ⇒ choices ne contient que l\'original, sans jeter', () => {
-    const choices = translationChoices({
-      message: { originalLanguage: 'fr' },
-      preferredLanguages: ['en', 'es'],
-      servedLanguage: 'fr',
-    });
-    expect(choices).toEqual([{ code: 'fr', isOriginal: true, isServed: true }]);
   });
 });
 

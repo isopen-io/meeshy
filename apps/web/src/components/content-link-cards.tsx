@@ -5,7 +5,7 @@ import type { ContentTrackingLink } from '@meeshy/shared/types/post';
 import { apiDeps } from '@/lib/api/deps';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { contentLinksIn, type ContentLinkCandidates } from '@/lib/links/content-link';
-import { useReaderLanguages } from '@/lib/view/use-reader';
+import { useDisplayLanguages } from '@/lib/view/use-display-languages';
 import { useViewer } from '@/lib/view/use-viewer';
 
 import { ContentLinkSlot } from './content-link-card';
@@ -35,7 +35,7 @@ export function ContentLinkCards({
   /** Le message qui porte la carte, dans une conversation (#21339). */
   readonly returnToMessage?: string | undefined;
 }) {
-  const { languages } = useReaderLanguages();
+  const languages = useDisplayLanguages();
   const viewer = useViewer();
   const viewerId = viewer.isAnonymous ? null : viewer.id;
   return (

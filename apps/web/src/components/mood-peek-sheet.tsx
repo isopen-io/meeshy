@@ -6,7 +6,7 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
 import type { MoodPeek } from '@/lib/view/mood-peek';
 import { moodPeekContent, type MoodPeekContent } from '@/lib/view/mood-peek-content';
 import { useReadingSession } from '@/lib/view/reading-telemetry';
-import { useReaderLanguages } from '@/lib/view/use-reader';
+import { useDisplayLanguages } from '@/lib/view/use-display-languages';
 import { useViewer } from '@/lib/view/use-viewer';
 
 import { Sheet } from './sheet';
@@ -30,7 +30,7 @@ import { Sheet } from './sheet';
  */
 export function MoodPeekSheet({ peek, onClose }: { readonly peek: MoodPeek; readonly onClose: () => void }) {
   const moods = useStatusMoods();
-  const { languages } = useReaderLanguages();
+  const languages = useDisplayLanguages();
   const content = useMemo(
     () => moodPeekContent({ posts: moods.data ?? [], authorId: peek.authorId, emoji: peek.emoji, languages }),
     [moods.data, peek.authorId, peek.emoji, languages],

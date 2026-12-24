@@ -50,6 +50,7 @@ export function resolveSceneText(params: {
     originalLanguage: object.locale,
     translations,
     original,
+    kind: 'story',
   });
 
   // §3.3.3 — le corpus texte-seul écrit `color`, iOS relit `textColor` :

@@ -36,7 +36,7 @@ import { composeMessageLabel } from '@/lib/view/message-a11y-label';
 import { isSystemMessage, takesMessageGestures } from '@/lib/view/message-badges';
 import { reactionCapsuleTargetId } from '@/lib/view/reaction-capsule';
 import { useCapsuleHandoff } from '@/lib/view/use-capsule-handoff';
-import { served } from '@/lib/api/prism';
+import { prismFor, served } from '@/lib/api/prism';
 import type { SelectionState } from '@/lib/view/selection';
 import { HighlightedPieceContext } from '@/lib/view/highlighted-piece';
 import { usesFlatRow } from '@/lib/reading-mode/decision';
@@ -228,7 +228,6 @@ export function ThreadModes({
   longPress,
   swipeActionsOf,
   onSwipeAction,
-  onPickLanguage,
   onReact,
   reactableOf,
   onExpandReactions,
@@ -328,8 +327,7 @@ export function ThreadModes({
    * fin (#7559, #8899) — l'offre et l'effet du MENU (`useMessageMenu`). */
   readonly swipeActionsOf?: (message: Message) => { readonly canReply: boolean; readonly canForward: boolean } | undefined;
   readonly onSwipeAction?: (messageId: string, outcome: SwipeOutcome) => void;
-  readonly onPickLanguage?: (messageId: string, code: string, members?: readonly string[]) => void;
-  /** Bascule MA réaction (#5865, #10583) — même geste que `onPickLanguage`,
+  /** Bascule MA réaction (#5865, #10583),
    * une seule loi vers `useMessageMenu.onMenuReact`. */
   readonly onReact?: (messageId: string, emoji: string) => void;
   /** CE LECTEUR PEUT-IL RÉAGIR À CE MESSAGE (#11372, `useMessageMenu.reactableOf`, verdict `canReact`) ? Absent ⇒ non : ni pastille à basculer, ni capsule. */
@@ -645,8 +643,7 @@ export function ThreadModes({
              * racine, leçon 261). Avant ce lot : `Message de ${sender}`, sans
              * texte, sans citation, sans média, sans accusé, sans badge.
              */
-            const rowPreferredLanguages =
-              rowDisplayLanguage === undefined ? readerLanguages : [rowDisplayLanguage, ...readerLanguages];
+            const rowPreferredLanguages = prismFor({ readerLanguages, displayLanguage: rowDisplayLanguage });
             const rowServed = served({
               preferredLanguages: rowPreferredLanguages,
               originalLanguage: p.message.originalLanguage,
@@ -901,9 +898,6 @@ export function ThreadModes({
                           {...(consume === undefined ? {} : { onConsumeViewOnce: consume })}
                           {...(onEphemeralExpired === undefined ? {} : { onEphemeralExpired })}
                           {...(rowDisplayLanguage === undefined ? {} : { displayLanguage: rowDisplayLanguage })}
-                          {...(onPickLanguage === undefined
-                            ? {}
-                            : { onPickLanguage: (code: string) => onPickLanguage(p.message.id, code), onPickGroupLanguage: (code: string) => onPickLanguage(p.message.id, code, p.flagGroup ?? undefined) })}
                           {...(rowMyReactions === undefined ? {} : { myReactions: rowMyReactions })}
                           {...(rowStoryRing === undefined ? {} : { senderStoryRing: rowStoryRing })}
                           {...(rowReact === undefined ? {} : { onReact: (emoji: string) => rowReact(p.message.id, emoji) })}
@@ -927,9 +921,6 @@ export function ThreadModes({
                           {...(consume === undefined ? {} : { onConsumeViewOnce: consume })}
                           {...(onEphemeralExpired === undefined ? {} : { onEphemeralExpired })}
                           {...(rowDisplayLanguage === undefined ? {} : { displayLanguage: rowDisplayLanguage })}
-                          {...(onPickLanguage === undefined
-                            ? {}
-                            : { onPickLanguage: (code: string) => onPickLanguage(p.message.id, code), onPickGroupLanguage: (code: string) => onPickLanguage(p.message.id, code, p.flagGroup ?? undefined) })}
                           {...(rowMyReactions === undefined ? {} : { myReactions: rowMyReactions })}
                           {...(rowStoryRing === undefined ? {} : { senderStoryRing: rowStoryRing })}
                           {...(rowReact === undefined ? {} : { onReact: (emoji: string) => rowReact(p.message.id, emoji) })}

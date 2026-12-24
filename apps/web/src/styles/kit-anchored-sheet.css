@@ -1,0 +1,171 @@
+/* LA FEUILLE ANCRÉE (K15, #17648) — opaque, posée au bas de l'écran, au-dessus du clavier.
+   Les mesures viennent de `meeshy-anchored-sheet-metrics.ts`, posées en `--kit-sheet-*`. Seuls
+   `transform` (le cran), `translate` (le doigt) et l'opacité bougent : jamais la hauteur, jamais un flou. */
+@layer components {
+  .kit-sheet {
+    position: fixed;
+    inset: auto 0 var(--keyboard-inset, 0px);
+    inline-size: 100%;
+    max-inline-size: var(--kit-sheet-max-width, 100%);
+    max-block-size: none;
+    margin: 0 auto;
+    padding: 0;
+    border: 0;
+    overflow: visible;
+    background: none;
+    color: inherit;
+    transform: translateY(var(--kit-sheet-drop, 0px));
+  }
+
+  .kit-sheet:modal {
+    overscroll-behavior: contain;
+  }
+
+  .kit-sheet:not(:modal) {
+    z-index: 45;
+  }
+
+  .kit-sheet::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background: transparent;
+  }
+
+  .kit-sheet[data-scrim]::backdrop {
+    background: var(--color-veil);
+  }
+
+  .kit-sheet__face {
+    --kit-sheet-room: var(--kit-sheet-available, calc(100dvh - var(--keyboard-inset, 0px)));
+    --kit-sheet-cap: max(0px, min(var(--kit-sheet-room) * var(--kit-sheet-maximum), var(--kit-sheet-room) - var(--kit-sheet-reserved)));
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    inline-size: 100%;
+    max-block-size: var(--kit-sheet-cap);
+    overflow: hidden;
+    border-start-start-radius: var(--radius-sheet);
+    border-start-end-radius: var(--radius-sheet);
+    background: var(--color-ios-surface);
+    color: var(--color-ios-ink);
+    box-shadow: 0 var(--kit-sheet-shadow-y) var(--kit-sheet-shadow-blur) color-mix(in srgb, var(--color-media-backdrop) calc(var(--kit-sheet-shadow-opacity) * 100%), transparent);
+  }
+
+  .kit-sheet__face[data-sized] {
+    block-size: min(var(--kit-sheet-room) * var(--kit-sheet-part), var(--kit-sheet-cap));
+  }
+
+  .kit-sheet__face[data-surface='dark'] {
+    --color-ios-surface: var(--ios-indigo-950);
+    --color-ios-ink: var(--ios-on-media);
+    --color-ios-ink-2: var(--ios-on-media-2);
+    --color-ios-ink-3: var(--ios-on-media-3);
+    color-scheme: dark;
+  }
+
+  .kit-sheet__grip {
+    flex: none;
+  }
+
+  .kit-sheet__grip[data-draggable] {
+    touch-action: none;
+    cursor: grab;
+  }
+
+  .kit-sheet__handle {
+    display: grid;
+    place-items: center;
+    inline-size: 100%;
+    padding: var(--ios-space-sm) 0 0;
+    border: 0;
+    background: none;
+    color: inherit;
+  }
+
+  button.kit-sheet__handle {
+    min-block-size: var(--target-min);
+    padding: 0;
+    cursor: inherit;
+  }
+
+  .kit-sheet__bar {
+    inline-size: var(--kit-sheet-handle-width);
+    block-size: var(--kit-sheet-handle-height);
+    border-radius: var(--radius-pill);
+    background: currentColor;
+    opacity: var(--kit-sheet-handle-opacity);
+  }
+
+  .kit-sheet__header {
+    display: flex;
+    align-items: center;
+    gap: var(--ios-space-md);
+    box-sizing: border-box;
+    min-block-size: var(--kit-sheet-header);
+    padding: var(--ios-space-sm) var(--ios-space-lg);
+  }
+
+  .kit-sheet__title {
+    flex: 1;
+    min-inline-size: 0;
+    margin: 0;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    font-size: var(--text-body);
+    font-weight: 700;
+    text-align: start;
+  }
+
+  .kit-sheet__body {
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow-x: clip;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-block-end: calc(var(--kit-sheet-bottom) + var(--safe-bottom, 0px) + var(--kit-sheet-drop, 0px));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .kit-sheet[open] {
+    animation: kit-sheet-rise var(--kit-sheet-ms) var(--dialog-motion-curve) backwards;
+    transition:
+      translate var(--kit-sheet-ms) var(--dialog-motion-curve),
+      transform var(--kit-sheet-ms) var(--dialog-motion-curve);
+  }
+
+  .kit-sheet[open][data-dragging] {
+    transition: none;
+  }
+
+  .kit-sheet[data-scrim][open]::backdrop {
+    animation: dialog-fade-in var(--kit-sheet-ms) linear both;
+  }
+
+  .kit-sheet[data-dialog-ghost='bottom'] {
+    animation: kit-sheet-sink var(--kit-sheet-ms) var(--dialog-motion-curve) forwards;
+  }
+}
+
+/* Le fantôme de sortie est posé à la place MESURÉE de la feuille, glissé et cran compris : il ne les rejoue pas. */
+.kit-sheet[data-dialog-ghost] {
+  transform: none;
+  translate: none !important;
+}
+
+@keyframes kit-sheet-rise {
+  from {
+    opacity: 0;
+    translate: 0 100%;
+  }
+}
+
+@keyframes kit-sheet-sink {
+  to {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}

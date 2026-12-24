@@ -84,6 +84,7 @@ describe('la spécification — une liste blanche, rien de plus', () => {
       'AgentLlmConfig',
       'Agent',
       'EngagementScaleConfig',
+      'TranslationDisplayConfig',
     ]);
   });
 

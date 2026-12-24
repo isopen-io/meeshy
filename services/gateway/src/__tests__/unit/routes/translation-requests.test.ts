@@ -1,0 +1,118 @@
+/**
+ * Les routes des demandes durables (#26312) : un compte demande et retrouve, un
+ * invité est refusé, un refus dit sa raison sans rien dire du contenu, et la
+ * personne qui a demandé est la seule prévenue.
+ *
+ * @jest-environment node
+ */
+import { EventEmitter } from 'node:events';
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import type { RequestedContentResult } from '../../../services/translation-requests/requestedContent';
+import { translationRequestRoutes } from '../../../routes/translation-requests';
+
+const mockLoad = jest.fn<() => Promise<RequestedContentResult>>();
+const mockBroadcast = jest.fn();
+const mockCredit = jest.fn();
+jest.mock('../../../services/translation-requests/requestedContent', () => ({ loadRequestedContent: () => mockLoad() }));
+jest.mock('../../../services/translation-requests/launchTranslation', () => ({ translationLauncher: () => async () => true }));
+jest.mock('../../../utils/socket-broadcast', () => ({ broadcastToUser: (...args: unknown[]) => mockBroadcast(...args) }));
+jest.mock('../../../services/messaging/translationRequestCredit', () => ({
+  lazyTranslationRequestEngagement: () => null,
+  creditTranslationRequest: (...args: unknown[]) => mockCredit(...args),
+}));
+
+const USER = '507f1f77bcf86cd799439001';
+const PAYLOAD = { target: { kind: 'message', id: '507f1f77bcf86cd799439011' }, targetLanguage: 'en' };
+
+const makePrisma = () => {
+  const rows: Record<string, unknown>[] = [];
+  return {
+    translationRequest: {
+      create: async ({ data }: { data: object }) => {
+        const row = { id: `r${rows.length}`, engine: 'meeshy', ...data };
+        rows.push(row);
+        return { ...row };
+      },
+      findUnique: async () => ({ ...rows[0] }),
+      findFirst: async () => null,
+      findMany: async ({ where }: { where: { requesterId?: string } }) => rows.filter((row) => row.requesterId === where.requesterId).map((row) => ({ ...row })),
+      updateMany: async ({ data }: { data: object }) => {
+        Object.assign(rows[0] ?? {}, data);
+        return { count: 1 };
+      },
+    },
+  };
+};
+
+const apps: FastifyInstance[] = [];
+const buildApp = async ({ isGuest = false } = {}) => {
+  const app = Fastify({ logger: false });
+  app.decorate('prisma', makePrisma() as never);
+  app.decorate('translationService', Object.assign(new EventEmitter(), { getZmqClient: () => null }) as never);
+  app.decorate('authenticate', async (request: FastifyRequest) => {
+    Object.assign(request, {
+      authContext: isGuest
+        ? { type: 'anonymous', isAuthenticated: true, isAnonymous: true, userId: 'p1' }
+        : { type: 'user', isAuthenticated: true, isAnonymous: false, userId: USER, registeredUser: { id: USER, role: 'USER' }, hasFullAccess: true },
+    });
+  });
+  await app.register(translationRequestRoutes);
+  await app.ready();
+  apps.push(app);
+  return app;
+};
+const ask = (app: FastifyInstance, payload: object = PAYLOAD) => app.inject({ method: 'POST', url: '/translation-requests', payload });
+const mine = (app: FastifyInstance) => app.inject({ method: 'GET', url: '/translation-requests' });
+
+beforeEach(() => {
+  [mockLoad, mockBroadcast, mockCredit].forEach((mock) => mock.mockReset());
+  mockLoad.mockResolvedValue({
+    found: true,
+    content: { sourceLanguage: 'fr', contentVersion: 'original', stages: [{ kind: 'text', state: 'pending' }] },
+  });
+});
+afterEach(async () => {
+  await Promise.all(apps.splice(0).map((app) => app.close()));
+});
+
+describe('demandes de traduction', () => {
+  it('une demande se retrouve, et la personne qui l’a faite est prévenue sans texte', async () => {
+    const app = await buildApp();
+    const asked = await ask(app);
+    expect(asked.statusCode).toBe(200);
+    expect(asked.json().data).toMatchObject({ target: PAYLOAD.target, targetLanguage: 'en', state: 'running', stages: [{ kind: 'text', state: 'running' }] });
+    expect((await mine(app)).json().data).toEqual([asked.json().data]);
+    expect(mockBroadcast).toHaveBeenCalledWith(expect.anything(), USER, 'translation:request-updated', asked.json().data);
+    expect(mockCredit).toHaveBeenCalledTimes(1);
+  });
+
+  it('un invité n’a pas de mémoire ici', async () => {
+    const app = await buildApp({ isGuest: true });
+    expect((await ask(app)).statusCode).toBe(403);
+    expect((await mine(app)).statusCode).toBe(403);
+    expect(mockLoad).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['gone', 404, 'TRANSLATION_GONE'],
+    ['protected', 403, 'TRANSLATION_PROTECTED'],
+    ['encrypted', 403, 'TRANSLATION_ENCRYPTED'],
+    ['unsupported-pair', 422, 'TRANSLATION_UNSUPPORTED_PAIR'],
+    ['author-consent-required', 403, 'TRANSLATION_AUTHOR_CONSENT_REQUIRED'],
+  ] as const)('un refus « %s » répond %i avec son code, et ne rapporte rien', async (refusal, status, code) => {
+    mockLoad.mockResolvedValue({ found: false, refusal });
+    const response = await ask(await buildApp());
+    expect(response.statusCode).toBe(status);
+    expect(response.json()).toMatchObject({ success: false, code });
+    expect(mockCredit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['une sorte inconnue', { ...PAYLOAD, target: { kind: 'biographie', id: 'x' } }],
+    ['un champ en trop', { ...PAYLOAD, target: { ...PAYLOAD.target, text: 'Bonjour' } }],
+    ['aucune langue', { target: PAYLOAD.target }],
+  ])('refuse %s', async (_name, payload) => {
+    expect((await ask(await buildApp(), payload)).statusCode).toBe(400);
+  });
+});

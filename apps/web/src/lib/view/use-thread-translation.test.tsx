@@ -1,0 +1,92 @@
+import { act } from 'react';
+import { QueryClientProvider, QueryClient } from '@tanstack/react-query';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+
+import type { DeviceTranslationCapability } from '@meeshy/shared/utils/message-action-policy';
+
+import { message, minutesAgo, translation } from '@/lib/api/fixtures-base';
+import type { Conversation, Message } from '@/lib/api/types';
+import { clearTranslationChoices, translationChoiceStore } from '@/lib/translation/choices';
+import { createActMounter } from '@/test-support/act-mount';
+import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
+
+import { useThreadTranslation } from './use-thread-translation';
+
+isolateInterfaceLanguage();
+const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+beforeAll(() => {
+  ensureHappyDomRegistered();
+  globals.IS_REACT_ACT_ENVIRONMENT = true;
+});
+beforeEach(() => {
+  document.documentElement.lang = 'fr';
+  clearTranslationChoices();
+});
+const mounter = createActMounter();
+afterEach(() => mounter.unmountAll());
+afterAll(async () => {
+  delete globals.IS_REACT_ACT_ENVIRONMENT;
+  await releaseHappyDomIfRegistered();
+});
+
+const row = (id: string, over: Partial<Message> = {}): Message =>
+  message({ id, conversationId: 'c-a', senderId: 'u-other', content: `Hello ${id}`, originalLanguage: 'en', translations: [translation(id, 'fr', `Bonjour ${id}`)], createdAt: minutesAgo(1), ...over });
+const conversationOf = (encryptionMode: string | null): Conversation => ({ id: 'c-a', type: 'group', encryptionMode }) as unknown as Conversation;
+
+type Api = ReturnType<typeof useThreadTranslation>;
+async function mount(params: { readonly messages?: readonly Message[]; readonly conversation?: Conversation | undefined; readonly hasAccount?: boolean; readonly device?: DeviceTranslationCapability } = {}): Promise<() => Api> {
+  let latest!: Api;
+  const probe = async () => params.device ?? 'unavailable';
+  const conversation = 'conversation' in params ? params.conversation : conversationOf(null);
+  function Harness() {
+    latest = useThreadTranslation({ conversationId: 'c-a', conversation, messages: params.messages ?? [], viewerId: 'u-me', hasAccount: params.hasAccount ?? true, probe });
+    return null;
+  }
+  await mounter.mount(
+    <QueryClientProvider client={new QueryClient()}>
+      <Harness />
+    </QueryClientProvider>,
+  );
+  return () => latest;
+}
+
+const untranslated = row('m-1', { translations: [] });
+
+describe('ce qu’un fil a le droit de demander (#26314)', () => {
+  test('un message que le serveur lit se demande, si la personne a un compte', async () => {
+    expect((await mount())().host.canRequest(untranslated)).toBe(true);
+    expect((await mount({ hasAccount: false }))().host.canRequest(untranslated)).toBe(false);
+  });
+
+  test('un message protégé, supprimé ou sans langue connue ne se demande pas', async () => {
+    const { canRequest } = (await mount())().host;
+    expect(canRequest(row('m-1', { translations: [], isBlurred: true }))).toBe(false);
+    expect(canRequest(row('m-1', { translations: [], isViewOnce: true }))).toBe(false);
+    expect(canRequest(row('m-1', { translations: [], originalLanguage: 'und' }))).toBe(false);
+    expect(canRequest(row('m-1', { translations: [], content: '' }))).toBe(false);
+  });
+
+  test('chiffré de bout en bout : seul l’appareil peut traduire, et seulement ce qu’il sait traduire', async () => {
+    const { canRequest } = (await mount({ conversation: conversationOf('e2ee'), device: 'available' }))().host;
+    expect(canRequest(untranslated)).toBe(true);
+    expect(canRequest(row('m-1', { translations: [], senderId: 'u-me' }))).toBe(false);
+    expect((await mount({ conversation: conversationOf('e2ee') }))().host.canRequest(untranslated)).toBe(false);
+  });
+
+  test('tant que la conversation n’est pas lue, rien ne se demande : son régime est inconnu', async () => {
+    expect((await mount({ conversation: undefined }))().host.canRequest(untranslated)).toBe(false);
+  });
+
+  test('un invité garde l’action sur ce qui est déjà traduit', async () => {
+    const { offers } = (await mount({ hasAccount: false }))();
+    expect([offers(row('m-1')), offers(untranslated)]).toEqual([true, false]);
+  });
+});
+
+test('choisir au pied d’une suite montre toute la suite dans cette langue', async () => {
+  const messages = [row('m-0'), row('m-1'), row('m-2')];
+  const api = await mount({ messages });
+  act(() => api().host.show(messages[1] as Message, 'fr', ['m-0', 'm-1']));
+  expect([...translationChoiceStore.getState().byContent]).toEqual([['m-0', 'fr'], ['m-1', 'fr']]);
+});

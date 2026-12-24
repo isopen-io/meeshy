@@ -31,6 +31,7 @@ import {
 } from '../services/conversationPreferencesSync';
 import type { ConversationAppearance } from '@meeshy/shared/types/conversation-appearance';
 import { ReadingModePreferenceSchema, type ReadingModePreference } from '@meeshy/shared/types/reading-modes';
+import { CONVERSATION_TRANSLATION_DISPLAYS, type ConversationTranslationDisplay } from '@meeshy/shared/utils/translation-display';
 import { validateConversationAppearance } from '../services/appearance/conversationAppearanceGuard';
 import { startupPackIndex, type PackIndex } from '../services/packs/PackIndex';
 import { PACK_NOT_OWNED_CODE } from './pack-routes';
@@ -46,6 +47,7 @@ interface ConversationPreferencesBody {
   customName?: string | null;
   reaction?: string | null;
   readingMode?: ReadingModePreference;
+  translationDisplay?: ConversationTranslationDisplay;
   appearance?: unknown;
 }
 
@@ -86,6 +88,7 @@ const conversationPreferencesSchema = {
     // `ReadingModePreference` (packages/shared/types/reading-modes.ts) — ce que
     // l'utilisateur a choisi. `auto` rend la main à l'orchestrateur (LWS-3).
     readingMode: { type: 'string', enum: READING_MODE_PREFERENCE_VALUES, description: 'Reading-mode preference (auto hands control back to the orchestrator)' },
+    translationDisplay: { type: 'string', enum: [...CONVERSATION_TRANSLATION_DISPLAYS], description: 'What this conversation shows by itself: inherit follows the account setting' },
     // #10631 : le fond et l'accent PERSONNELS (`ConversationAppearance`). DÉCLARÉ,
     // sinon fast-json-stringify le retire en silence (même piège que `reaction`).
     appearance: { type: 'object', nullable: true, additionalProperties: true, description: 'Personal background and accent (ConversationAppearance); null = Signature + computed accent' },
@@ -134,6 +137,7 @@ const updateConversationPreferencesRequestSchema = {
     // ci-dessus) : `readingMode` est une préférence versionnée, jamais un
     // magasin clé/valeur libre (E9).
     readingMode: { type: 'string', enum: READING_MODE_PREFERENCE_VALUES, description: 'Reading-mode preference (auto|focal|script|resume|riviere)' },
+    translationDisplay: { type: 'string', enum: [...CONVERSATION_TRANSLATION_DISPLAYS], description: 'What this conversation shows by itself: inherit, original or translated' },
     // #10631 : validé par `validateConversationAppearance` (Zod strict, possession, pièce jointe).
     // `null` remet Signature + accent calculé ; absent = inchangé.
     appearance: { type: 'object', nullable: true, additionalProperties: true, description: 'Personal conversation background and accent; null resets to Signature' }
@@ -438,6 +442,7 @@ export default async function conversationPreferencesRoutes(fastify: FastifyInst
           ...(data.customName !== undefined && { customName: data.customName }),
           ...(data.reaction !== undefined && { reaction: data.reaction }),
           ...(data.readingMode !== undefined && { readingMode: data.readingMode }),
+          ...(data.translationDisplay !== undefined && { translationDisplay: data.translationDisplay }),
           ...(appearance.kind === 'write' && { appearance: appearance.value }),
         };
 

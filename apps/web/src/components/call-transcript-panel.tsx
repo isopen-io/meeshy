@@ -17,7 +17,7 @@ import { suspendForCallControlsCatalog } from '@/lib/i18n-call-controls-catalog'
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { authorInkStyle } from '@/lib/view/author-ink';
-import { useReaderLanguages } from '@/lib/view/use-reader';
+import { useDisplayLanguages } from '@/lib/view/use-display-languages';
 
 /**
  * **LA TRANSCRIPTION D'UN APPEL, DANS SA BULLE** (#8048, G6) — dépliée sous la
@@ -49,7 +49,7 @@ const muted = { color: 'var(--color-ios-ink-2)' } as const;
 export function CallTranscriptPanel({ callId, language, original: initial = false, onOriginalChange }: { readonly callId: string; readonly language: InterfaceLanguage; readonly original?: boolean; readonly onOriginalChange?: (original: boolean) => void }) {
   suspendForCallControlsCatalog(language);
   const session = useStore(sessionStore, (state) => state.session);
-  const { languages } = useReaderLanguages();
+  const languages = useDisplayLanguages();
   const [original, setOriginal] = useState(initial);
   const toggleOriginal = () => {
     onOriginalChange?.(!original);

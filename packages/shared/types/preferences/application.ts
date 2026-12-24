@@ -4,6 +4,7 @@
  */
 
 import { z } from 'zod';
+import { ACCOUNT_TRANSLATION_DISPLAYS } from '../../utils/translation-display.js';
 
 /**
  * Les cinq clés qu'AUCUN schéma de préférences ne doit plus jamais déclarer
@@ -74,6 +75,23 @@ export const ApplicationPreferenceSchema = z.object({
   // ce document est son unique store, lu par les réponses d'authentification
   // (`services/gateway/src/utils/auto-translate-preference.ts`).
   autoTranslateEnabled: z.boolean().default(true),
+
+  /**
+   * Quelle version d'un contenu l'app montre d'elle-même (#26312) : l'original,
+   * ou la traduction. FACULTATIF et SANS défaut, à dessein : absent dit « la
+   * personne n'a rien choisi », et les règles servies par le serveur, puis
+   * l'original, s'appliquent (`resolveTranslationDisplay`). Un défaut rangé ici
+   * se lirait comme un choix, et plus aucune règle ne passerait.
+   * `autoTranslateEnabled` ne le remplace pas : il vaut `true` sans que personne
+   * l'ait voulu.
+   */
+  translationDisplay: z.enum(ACCOUNT_TRANSLATION_DISPLAYS).optional(),
+  /**
+   * La langue vers laquelle ce mode automatique traduit : celle de l'interface
+   * au moment du réglage. `interfaceLanguage` ci-dessus ne le dit pas : son
+   * défaut `en` est écrit par tout client qui envoie le bloc entier.
+   */
+  translationLanguage: z.string().trim().min(2).max(16).optional(),
 
   // UI Settings
   fontSize: z.enum(['small', 'medium', 'large']).default('medium'),
