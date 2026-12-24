@@ -261,6 +261,7 @@ Son absence dit « serveur ancien » (même motif que `supportedFolders` [lu]). 
 
 - **`deposit.vaultId` et `deposit.epoch` sont l'unique source des AAD pendant une ouverture** (§ 2.1). Le grant d'aujourd'hui ne porte que `sessionToken`, `expiresAt`, `epoch` [lu passerelle, `KernelService.swift`, `KernelWire.kt`] : sans ce bloc, un coffre neuf n'a aucun `vaultId` à sa portée avant `refresh`.
 - L'appareil exige `deposit.epoch == grant.epoch`. Le `refresh` qui suit toute ouverture [lu] compare le statut à l'épingle : un écart efface les clés (§ 3).
+- Réglage jamais écrit : `requiresCode: false`, `settingSeal: null`, `settingVersion: 0`, ici comme dans la réponse de la route B (`KernelDepositSettingReply`). La clé est toujours présente ; un client traite `null` et l'absence de même (§ 7).
 - `keys`, cible coffre : les paires des dossiers hérités et de `KEPT`. **La paire d'un dossier à code propre ne sort qu'à l'ouverture de CE dossier**, comme sa clé aujourd'hui [lu]. Cible dossier : la paire de ce dossier.
 - Les anciens clients ignorent ces champs [lu : `ignoreUnknownKeys` côté Kotlin ; Swift ignore les clés inconnues].
 
@@ -378,15 +379,17 @@ Le serveur ne voit que du chiffré. La ligne ne garde que le PALIER de la taille
 | Dépôts en cours en même temps par coffre | 20 | `429` |
 | Boîte : dépôts qu'aucune ouverture n'a encore vus (`DEPOSITED`, `depositKeyId` présent, `depositUnreadableAt` absent) | 200 éléments et 4 Gio par coffre | `409 KERNEL_DEPOSIT_INBOX_FULL` |
 | Octets reçus par élément | le palier de `cipherSize` | `400` |
-| Quota total du coffre | celui de #21490 (lot 0), débité à la création, rendu si le dépôt est abandonné, remplacé ou balayé. Les illisibles y comptent | celui de #21490 |
+| Quota total du coffre | `KERNEL_VAULT_QUOTA` (`services/kernel/kernel-quota.ts`, lot 0) : 10 000 éléments et 20 Gio par coffre et par époque, ajouts en cours et illisibles compris. **#21490 ne donne aucun chiffre : ces deux valeurs sont à confirmer par le porteur.** Il se RECALCULE à chaque création depuis les lignes, jamais dans un compteur : une ligne effacée rend sa place d'elle-même | `409 KERNEL_QUOTA_EXCEEDED` |
 
 **La boîte se vide à TOUTE ouverture** (§ 8), pas seulement quand une liste est lue. Un dépôt marqué illisible par un appareil ouvert a été vu : il sort de la boîte, reste dans le quota, et se retire d'un geste. C'est ce qui borne ce qu'un voleur de jeton de compte peut poser : au pire 200 éléments illisibles entre deux ouvertures et 1 000 par jour, jusqu'au quota, effacés en une action.
 
-**Aucun plafond n'enferme l'utilisateur.** Tout refus de ce tableau mène au flux du code (§ 7), qui n'est soumis à aucun d'eux : qui tient les plafonds avec un jeton de compte volé n'empêche pas d'ajouter, il fait seulement redemander le code. Le budget horaire dépasse un partage entier (100 fichiers [lu `ShareLimits.maxFiles`]), reprises comprises : un geste légitime ne le rencontre pas.
+**Aucun plafond de dépôt n'enferme l'utilisateur.** Tout refus de ce tableau, quota excepté, mène au flux du code (§ 7), qui n'est soumis à aucun d'eux. Le quota, lui, vaut pour les deux chemins : un coffre plein se vide, il ne se contourne pas, et l'appareil le dit au lieu de demander le code. Pour les autres : qui tient les plafonds avec un jeton de compte volé n'empêche pas d'ajouter, il fait seulement redemander le code. Le budget horaire dépasse un partage entier (100 fichiers [lu `ShareLimits.maxFiles`]), reprises comprises : un geste légitime ne le rencontre pas.
 
 Les seaux de débit suivent `utils/contact-identifier-budget.ts` (`createCustomRateLimiter`, Redis puis mémoire du processus) [lu]. Ce sont des bornes de RESSOURCE : Redis muet ne laisse pas passer sans compter (doctrine #21946).
 
 **Balayage.** Un dépôt en cours dont le jeton a expiré depuis 1 heure est effacé ; un ajout avec code resté `PENDING` l'est après 24 h, comme le prévoit `sweep()`. Or `sweep()` n'a AUCUN appelant aujourd'hui [lu, relevé le 2026-12-24], et tel qu'il est écrit il lit jusqu'à 500 lignes, retire leurs fichiers, puis supprime chaque ligne SANS condition [lu] : un élément validé, ou un dépôt dont le jeton est renouvelé, entre la lecture et l'effacement serait détruit. **Le lot 0 le planifie ET le corrige** selon la règle 6 de § 6.2 : la ligne d'abord, sous condition (`state: 'PENDING'` ; pour un dépôt, en plus, `depositTokenHash` égal à l'empreinte lue), les fichiers ensuite si le compte vaut 1. **Il précède le lot passerelle partout, staging compris** (§ 13). Aucune règle de ce document ne compte sur le balayage pour débloquer un utilisateur : il ne fait que rendre de la place.
+
+[Fait au lot 0 : la méthode `sweep()` est retirée. `sweepKernel` (`services/kernel/kernel-sweep.ts`) la remplace, appelée toutes les heures par `KernelSweepJob` (`jobs/kernel-sweep.ts`) ; `erasePendingItem` y porte la règle 6 et sert aussi la route F et le retour arrière. La destruction interrompue n'y est plus : `KernelEraseResumeJob` la reprend déjà et l'annonce, un second chemin l'aurait close sans prévenir personne.]
 
 Rien de sensible dans les journaux : ni jeton, ni `depositSeal`, ni manifeste. Identifiants seulement.
 
@@ -556,7 +559,7 @@ Clés iOS (`Localizable.xcstrings`) ; Android : `apps/android/i18n/manifest/kern
 12. **Les anciens clients** ne voient pas les éléments déposés avant leur mise à jour. Ils sont prévenus (§ 6.5).
 13. **Un message gardé sans code puis supprimé** peut rester gardé si l'appareil qui l'a déposé ne rouvre jamais le Kernel (§ 8).
 14. **Fichiers orphelins.** Des parts peuvent rester dans le stockage sans ligne qui les porte : après un arrêt entre la suppression d'une ligne et celle de ses fichiers (§ 6.2, règle 6), ou quand une écriture en vol finit pendant qu'une destruction ou un retrait sous session efface les fichiers avant la ligne [lu `eraseKernelItems`, `deleteItem`]. C'est du chiffré, sans clé, que rien ne sert. Le choix est assumé : un orphelin plutôt qu'un élément gardé sans contenu. Les retrouver demande un parcours du stockage par préfixe, qui relève de #21490.
-15. **La route de parts sous session ne compte pas les octets reçus** non plus [lu `routes/me/kernel.ts`]. Ce document ne corrige que la route de dépôt ; l'autre appartient à #21490, dont le quota en dépend.
+15. **La route de parts sous session ne compte pas les octets reçus** non plus [lu `routes/me/kernel.ts`]. Corrigé au lot 0 en partie, parce que le quota en dépend : une part plus lourde que le palier déclaré de l'élément est refusée (`400`). La SOMME des parts d'un élément n'est toujours pas bornée sur cette route ; elle l'est sur la route de dépôt (`depositPartSizes`).
 16. **Une paire de dépôt qui ne passe plus la preuve n'a pas de remède dans l'époque** (§ 4) : le dossier reste sur le code jusqu'à la recréation du coffre, et les dépôts faits pour cette paire par un appareil pas encore rouvert sont illisibles. Un parcours honnête ne le produit pas ; un serveur malveillant ou une base abîmée, si. Rien n'est lu.
 17. **Une app arrêtée pendant un dépôt perd ce qui n'était pas encore gardé du lot**, comme pendant une garde en arrière-plan aujourd'hui : le lot vit en mémoire. L'original reste dans sa source.
 
@@ -582,7 +585,7 @@ Clés iOS (`Localizable.xcstrings`) ; Android : `apps/android/i18n/manifest/kern
 - Interrupteur à `false` : création refusée ; grant, listes, conversion, retrait groupé inchangés.
 - Ancien client : jamais de ligne `DEPOSITED` ; compte servi = lignes servies, avec et sans en-tête ; la notification part une fois ; témoin de PROJECTION et témoin de VALEUR à travers le sérialiseur.
 - Plafonds : chaque ligne de § 6.6, Redis muet compris ; la reprise au même sceau compte dans le budget ; un illisible sort de la boîte et reste dans le quota. Époque : dépôt d'une ancienne époque → `409`, rien n'arrive dans le nouveau coffre ; l'effacement emporte paires et dépôts.
-- Balayage (lot 0) : la tâche planifiée appelle `sweep()` (témoin qui rougit si l'appelant disparaît) ; un élément validé entre la lecture et l'effacement reste entier ; un dépôt dont le jeton est renouvelé entre les deux reste entier.
+- Balayage (lot 0) : la tâche planifiée appelle `sweepKernel` (témoin qui rougit si l'appelant disparaît) ; un élément validé entre la lecture et l'effacement reste entier ; un dépôt dont le jeton est renouvelé entre les deux reste entier.
 - Cliquets : manifeste des routes, catalogues, budget de taille, `tsc` des tests (`gates-transverses.mjs gateway`).
 
 **iOS et Android (mêmes témoins, mêmes noms)**
