@@ -93,11 +93,13 @@ final class MessageListStickerFusions {
     /// Une préparation vient d'être refaite : les lignes dont la fusion s'est formée, défaite ou a changé
     /// rejoignent celles qui attendent d'être redessinées.
     /// `citedBy` : la fenêtre posée — les versions de pack qu'elle cite et qui manquent encore se lisent sur le
-    /// magasin local, puis la pose se rejoue si l'une d'elles y était.
+    /// magasin local, puis la pose se rejoue si l'une d'elles y était. Ses stickers par référence se lisent
+    /// d'avance, pour que leurs lignes les trouvent à leur première image (`StickerRefWarmUp`).
     func note(from old: [String: StickerFusionPlacement.Fusion], to new: [String: StickerFusionPlacement.Fusion],
               citedBy records: [MessageRecord] = []) {
         pendingRows.formUnion(StickerFusionPlacement.changedRows(from: old, to: new))
         requestStoredRevisions(citedBy: records)
+        StickerRefWarmUp.warm(citedBy: records)
     }
 
     /// Lit sur le magasin local, hors du fil principal, les versions citées qu'on n'a pas encore demandées.

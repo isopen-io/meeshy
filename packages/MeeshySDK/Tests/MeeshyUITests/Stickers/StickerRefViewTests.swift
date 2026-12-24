@@ -20,10 +20,12 @@ final class StickerRefViewTests: XCTestCase {
 
     // MARK: - Sans attendre
 
-    func test_emoji_isPaintedFromTheInit_aPackWaitsForItsReading() throws {
+    func test_emoji_isPaintedFromTheInit_aPackNeverReadWaitsForItsReading() throws {
+        StickerRefMemory.purge()
         let emoji = StickerReference.emoji(try XCTUnwrap(EmojiStickerRef(glyph: "🎉")))
-        XCTAssertEqual(StickerRefView.immediateArtwork(emoji), .glyph("🎉"))
-        XCTAssertNil(StickerRefView.immediateArtwork(try pack()))
+        XCTAssertEqual(StickerRefDrawing.immediateArtwork(emoji, prism: ["fr"]), .glyph("🎉"))
+        XCTAssertNil(StickerRefDrawing.immediateArtwork(try pack(), prism: ["fr"]))
+        XCTAssertNil(StickerRefDrawing.atOnce(try pack(), prism: ["fr"]))
     }
 
     func test_equality_dependsOnTheReferenceThePrismAndTheLabels_neverOnTheLoader() throws {
