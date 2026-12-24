@@ -37,12 +37,31 @@ describe('le relais TURN de production ne joint pas les autres ports de son hôt
     expect(PROD).toMatch(/^tls-listening-port=5349$/m);
   });
 
+  const rule = (chain: string, match: string): RegExp =>
+    new RegExp(`^-A ${chain} -p udp --sport ${range} ${match} -m comment --comment \\S+ -j DROP$`, 'm');
+
   it.each([
     ['IPv4', 'ufw-before-output', '157\\.230\\.15\\.51'],
     ['IPv6', 'ufw6-before-output', '<IPv6 publique de l’hôte>'],
   ])('documente la règle UDP %s qui coupe la plage de relais vers tout autre port de l’hôte', (_famille, chain, host) => {
+    expect(RUNBOOK).toMatch(rule(chain, `-d ${host} ! --dport ${range}`));
+  });
+
+  it('la règle ne filtre aucune adresse SOURCE : un relais lié à une adresse privée de l’hôte est coupé aussi', () => {
+    const rules = RUNBOOK.split('\n').filter((line) => line.startsWith('-A ') && line.includes('meeshy-26141-relais-prod'));
+    expect(rules.length).toBeGreaterThan(0);
+    expect(rules.filter((line) => / -s /.test(line))).toEqual([]);
+  });
+
+  it.each([
+    ['de production', range],
+    ['de staging', '40000:40099'],
+  ])('documente la règle qui coupe un relais %s vers un port PUBLIÉ par Docker (DNAT avant le filtre)', (_env, ports) => {
     expect(RUNBOOK).toMatch(
-      new RegExp(`^-A ${chain} -p udp -s ${host} --sport ${range} -d ${host} ! --dport ${range} .*-j DROP$`, 'm'),
+      new RegExp(
+        `^-A ufw-before-output -p udp --sport ${ports} -m conntrack --ctstate DNAT --ctorigdst 157\\.230\\.15\\.51 ! --ctorigdstport ${ports} -m comment --comment \\S+ -j DROP$`,
+        'm',
+      ),
     );
   });
 
