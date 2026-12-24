@@ -15,16 +15,24 @@ struct ComposerPanelMotion {
     private var resting: CGFloat { drag.track.restingHeight(for: stage.detent, in: stage.detents) }
     private var height: CGFloat { drag.track.height(from: stage.detent, in: stage.detents) }
 
-    var handle: MeeshyPanelHandle { MeeshyPanelHandle(move: follow, release: release, cancel: cancel) }
+    var handle: MeeshyPanelHandle { MeeshyPanelHandle(move: { follow($0) }, release: release, cancel: cancel) }
+
+    /// Faire défiler une page (#26178) : vers le haut, le panneau posé s'étend ; vers le bas, liste en haut, il revient.
+    var scrollPull: MeeshyPanelScrollPull {
+        let isWhole = stage.detent == .whole
+        return MeeshyPanelScrollPull(grows: !isWhole && stage.detents.offered.contains(.whole), shrinks: isWhole,
+                                     move: { follow($0, scrolling: true) }, end: cancel)
+    }
 
     // MARK: - Le doigt
 
-    func follow(_ translation: CGFloat) {
+    func follow(_ translation: CGFloat, scrolling: Bool = false) {
         guard !drag.isLaunched else { return }
         drag.track.drag(translation)
         headerFollows()
-        warmLibraryUp()
-        guard let form = ComposerPanelFormLaw.launch(height: height, from: stage.detent, resting: resting, in: stage.detents)
+        warmLibraryUp(scrolling: scrolling)
+        guard let form = ComposerPanelFormLaw.launch(height: height, from: stage.detent, resting: resting,
+                                                     scrolling: scrolling, in: stage.detents)
         else { return }
         drag.isLaunched = true
         HapticFeedback.light()
@@ -119,9 +127,9 @@ struct ComposerPanelMotion {
         animated { cover?.follow(0) }
     }
 
-    private func warmLibraryUp() {
+    private func warmLibraryUp(scrolling: Bool) {
         guard let library = stage.library, !library.morph.isMounted,
-              ComposerPanelFormLaw.warmsUp(height: height, resting: resting, in: stage.detents) else { return }
+              ComposerPanelFormLaw.warmsUp(height: height, resting: resting, scrolling: scrolling, in: stage.detents) else { return }
         library.mount()
     }
 

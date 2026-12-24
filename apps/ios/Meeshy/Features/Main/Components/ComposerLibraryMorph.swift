@@ -182,15 +182,9 @@ struct ComposerLibraryTitleSides: View {
             .accessibilityLabel(ComposerAddPanelVerbLaw.Action.attach(count: morph.items.count).title)
             .transition(.opacity)
         } else {
-            Button(action: motion.onClose) {
-                Image(systemName: "xmark")
-                    .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                    .foregroundStyle(MeeshyColors.brandPrimary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel(String(localized: "common.close", defaultValue: "Fermer", bundle: .main))
-            .transition(.opacity)
+            MeeshyPanelExitButton(MeeshyPanelExit(label: String(localized: "common.close", defaultValue: "Fermer", bundle: .main),
+                                                  perform: motion.onClose))
+                .transition(.opacity)
         }
     }
 

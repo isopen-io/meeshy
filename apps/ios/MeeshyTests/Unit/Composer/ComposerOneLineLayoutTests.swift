@@ -25,6 +25,16 @@ final class ComposerOneLineLayoutTests: XCTestCase {
         XCTAssertTrue(ComposerPlateLaw.veil(panelOpen: false).allSatisfy { $0.opacity == 0 })
     }
 
+    /// Retour porteur du 2026-12-24 : translucide ou opaque, jamais transparent. Le flou cache les mots et les formes ;
+    /// le voile seul, sur un verre clair, laissait lire le fil.
+    func test_plateGround_panelOpen_blursTheThreadInsteadOfShowingIt() throws {
+        XCTAssertTrue(ComposerPlateLaw.blurs(panelOpen: true))
+        XCTAssertFalse(ComposerPlateLaw.blurs(panelOpen: false))
+        let plate = try source("ComposerPlate.swift")
+        XCTAssertTrue(plate.contains("if ComposerPlateLaw.blurs(panelOpen: served.panelOpen) { shape.fill(.ultraThinMaterial) }"))
+        XCTAssertFalse(plate.contains(".meeshyGlassClear("), "le verre clair ne givre pas ce qu'il couvre")
+    }
+
     // MARK: - A. La ligne au repos
 
     func test_placement_atRest_everyIconSitsInTheField() {
