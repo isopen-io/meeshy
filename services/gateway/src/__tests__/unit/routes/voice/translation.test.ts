@@ -248,6 +248,23 @@ describe('POST /api/v1/voice/translate — attachmentId with existing translatio
 });
 
 describe('POST /api/v1/voice/translate — attachmentId kicks off translation', () => {
+  it('ne ressert pas une piste clonée sans l’accord actuel de la personne qui parle (#26323)', async () => {
+    const translationService = makeTranslationService();
+    translationService.getAttachmentWithTranscription = jest.fn<any>().mockResolvedValue({
+      attachment: { id: 'att-1' },
+      transcription: { text: 'hello' },
+      translatedAudios: [{ targetLanguage: 'fr', voiceCloned: true }],
+    });
+    const { app } = await buildApp({ translationService });
+    const res = await app.inject({
+      method: 'POST', url: `${PREFIX}/translate`,
+      payload: { attachmentId: 'att-1', targetLanguages: ['fr'] },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(translationService.translateAttachment).toHaveBeenCalled();
+    await app.close();
+  });
+
   it('returns 200 with taskId when translation starts', async () => {
     const translationService = makeTranslationService();
     translationService.getAttachmentWithTranscription = jest.fn<any>().mockResolvedValue({
@@ -601,7 +618,7 @@ describe('les charges utiles `attachment` / `transcription` traversent le séria
       audioUrl: '/uploads/translated/att-1_en.mp3',
       durationMs: 8000,
       format: 'mp3',
-      voiceCloned: true,
+      voiceCloned: false,
       voiceQuality: 0.82,
       createdAt: '2026-08-22T09:00:00.000Z',
     };

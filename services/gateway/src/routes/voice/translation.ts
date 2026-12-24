@@ -10,7 +10,7 @@ import { resolveAttachmentReadVerdict } from '../../services/attachments/attachm
 import { attachmentSideContentIsProducible } from '../../services/attachments/attachmentSideContentAdmission';
 import { ConsentValidationService } from '../../services/ConsentValidationService';
 import { serverReadsAttachmentCarrier } from '../../services/attachments/attachmentCarrierServerReadable';
-import { gatedVoiceClone } from '../../services/voice-cloning-gate';
+import { gatedVoiceClone, reusableVoiceTracks } from '../../services/voice-cloning-gate';
 import { logger } from '../../utils/logger';
 import { sendSuccess, sendError, sendForbidden, sendInternalError, sendNotFound, sendUnauthorized, sendBadRequest } from '../../utils/response';
 import { toServedJob, toCancelOutcome, isTranslatorNotFound } from './servedJob';
@@ -238,7 +238,7 @@ export function registerTranslationRoutes(
           ...errorResponseSchema
         },
         403: {
-          description: 'End-to-end encrypted attachment (E2EE_NOT_TRANSLATABLE), or consent missing: audio transcription (AUDIO_TRANSCRIPTION_NOT_ENABLED), audio translation (AUDIO_TRANSLATION_NOT_ENABLED), voice cloning when requested (VOICE_CLONING_NOT_ENABLED)',
+          description: 'End-to-end encrypted attachment (E2EE_NOT_TRANSLATABLE), or consent missing: audio transcription (AUDIO_TRANSCRIPTION_NOT_ENABLED), audio translation (AUDIO_TRANSLATION_NOT_ENABLED)',
           ...errorResponseSchema
         },
         404: {
@@ -317,13 +317,15 @@ export function registerTranslationRoutes(
         return sendNotFound(reply, 'NOT_FOUND', { message: 'Attachment not found' });
       }
 
-      if (existingData.translatedAudios?.length > 0) {
+      const reusableAudios = await reusableVoiceTracks(prisma, attachmentId!, existingData.translatedAudios ?? []);
+
+      if (reusableAudios.length > 0) {
         return sendSuccess(reply, {
           taskId: null,
           status: 'completed',
           attachment: existingData.attachment,
           transcription: existingData.transcription,
-          translatedAudios: existingData.translatedAudios
+          translatedAudios: reusableAudios
         });
       }
 
@@ -433,7 +435,7 @@ export function registerTranslationRoutes(
           ...errorResponseSchema
         },
         403: {
-          description: 'End-to-end encrypted attachment (E2EE_NOT_TRANSLATABLE), or consent missing: audio transcription (AUDIO_TRANSCRIPTION_NOT_ENABLED), audio translation (AUDIO_TRANSLATION_NOT_ENABLED), voice cloning when requested (VOICE_CLONING_NOT_ENABLED)',
+          description: 'End-to-end encrypted attachment (E2EE_NOT_TRANSLATABLE), or consent missing: audio transcription (AUDIO_TRANSCRIPTION_NOT_ENABLED), audio translation (AUDIO_TRANSLATION_NOT_ENABLED)',
           ...errorResponseSchema
         },
         404: {

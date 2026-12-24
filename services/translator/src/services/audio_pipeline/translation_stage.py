@@ -198,9 +198,13 @@ class TranslationStage:
         Returns:
             Tuple of (VoiceModel, effective_user_id)
         """
+        # #26323 — la voix d'un vocal transféré est celle de son AUTEUR : tout modèle, profil reçu
+        # ou voix lue dans l'audio, se range sous lui, jamais sous qui l'envoie ou le demande.
+        voice_owner_id = original_sender_id or sender_id
+
         if not generate_voice_clone:
             logger.info("[TRANSLATION_STAGE] Voice cloning disabled")
-            return None, sender_id
+            return None, voice_owner_id
 
         logger.info("[TRANSLATION_STAGE] 🎤 Creating voice model...")
 
@@ -215,23 +219,22 @@ class TranslationStage:
                     )
                     voice_model = await self.voice_clone_service.create_voice_model_from_gateway_profile(
                         profile_data=existing_voice_profile,
-                        user_id=original_sender_id or sender_id
+                        user_id=voice_owner_id
                     )
                     if voice_model:
-                        effective_user_id = original_sender_id or sender_id
                         logger.info(
                             f"[TRANSLATION_STAGE] ✅ Voice model (Gateway): "
-                            f"user={effective_user_id}, quality={voice_model.quality_score:.2f}"
+                            f"user={voice_owner_id}, quality={voice_model.quality_score:.2f}"
                         )
-                        return voice_model, effective_user_id
+                        return voice_model, voice_owner_id
 
             # Option 2: Create from audio source
             logger.info(
                 f"[TRANSLATION_STAGE] Cloning from audio source "
-                f"(sender={sender_id})"
+                f"(voice_owner={voice_owner_id})"
             )
             voice_model = await self.voice_clone_service.get_or_create_voice_model(
-                user_id=sender_id,
+                user_id=voice_owner_id,
                 current_audio_path=audio_path,
                 current_audio_duration_ms=audio_duration_ms
             )
@@ -239,14 +242,14 @@ class TranslationStage:
             if voice_model:
                 logger.info(
                     f"[TRANSLATION_STAGE] ✅ Voice model (Audio): "
-                    f"user={sender_id}, quality={voice_model.quality_score:.2f}"
+                    f"user={voice_owner_id}, quality={voice_model.quality_score:.2f}"
                 )
-                return voice_model, sender_id
+                return voice_model, voice_owner_id
 
         except Exception as e:
             logger.warning(f"[TRANSLATION_STAGE] Voice model creation failed: {e}")
 
-        return None, sender_id
+        return None, voice_owner_id
 
     async def process_languages(
         self,
@@ -312,7 +315,9 @@ class TranslationStage:
         languages_to_process = []
         for lang in target_languages:
             cached = cached_translations.get(lang)
-            if cached:
+            # #26323 — sans clone autorisé (aucun modèle de voix), une piste clonée gardée en cache
+            # ne se ressert pas : le retrait de l'accord vaut pour toute demande suivante.
+            if cached and (voice_model is not None or not cached.get("voice_cloned")):
                 cached_version = await self._load_cached_audio(lang, cached)
                 if cached_version:
                     translations[lang] = cached_version

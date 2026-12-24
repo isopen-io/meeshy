@@ -59,7 +59,7 @@ const MAX_FORWARD_DEPTH = 10;
 
 /**
  * À QUI est la voix d'une pièce audio (#26323). `forwarded: false` : la voix de qui l'envoie. Transférée : le compte de
- * son auteur, en remontant `forwardedFromAttachmentId`. Original supprimé, auteur sans compte, chaîne trop longue ou
+ * son auteur, en remontant `forwardedFromAttachmentId`. Marquée `forwarded` sans lien (copie rediffusée), original supprimé, auteur sans compte, chaîne trop longue ou
  * lecture en échec rendent `userId: null` — transférée quand on ne sait pas — que `voiceCloningAllowedFor` refuse.
  */
 export async function voiceOwnerOfAttachment(
@@ -71,12 +71,13 @@ export async function voiceOwnerOfAttachment(
     for (let depth = 0; depth <= MAX_FORWARD_DEPTH; depth++) {
       const piece = await prisma.messageAttachment.findUnique({
         where: { id: currentId },
-        select: { forwardedFromAttachmentId: true, message: { select: { senderId: true } } },
+        select: { forwardedFromAttachmentId: true, origin: true, message: { select: { senderId: true } } },
       });
       if (piece?.forwardedFromAttachmentId) {
         currentId = piece.forwardedFromAttachmentId;
         continue;
       }
+      if (piece?.origin === 'forwarded') return { forwarded: true, userId: null };
       if (currentId === attachmentId && piece) return { forwarded: false };
       return { forwarded: true, userId: await userIdOfParticipant(prisma, piece?.message?.senderId) };
     }
@@ -84,6 +85,34 @@ export async function voiceOwnerOfAttachment(
   } catch {
     return { forwarded: true, userId: null };
   }
+}
+
+/** L'auteur de la voix d'une pièce de message, transférée ou non, accepte-t-il qu'on la reproduise AUJOURD'HUI (#26323) ? */
+export async function attachmentVoiceMayBeCloned(prisma: PrismaClient, attachmentId: string): Promise<boolean> {
+  const voice = await voiceOwnerOfAttachment(prisma, attachmentId);
+  if (voice.forwarded) return voiceCloningAllowedFor(prisma, [voice.userId]);
+  try {
+    const piece = await prisma.messageAttachment.findUnique({
+      where: { id: attachmentId },
+      select: { message: { select: { senderId: true } } },
+    });
+    return voiceCloningAllowedFor(prisma, [await userIdOfParticipant(prisma, piece?.message?.senderId)]);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Les pistes traduites qu'une NOUVELLE demande peut resservir : une piste clonée ne l'est plus dès que l'auteur de la
+ * voix a retiré son accord — le retrait vaut pour les traductions demandées ensuite (#26323).
+ */
+export async function reusableVoiceTracks<T extends { readonly voiceCloned?: boolean }>(
+  prisma: PrismaClient,
+  attachmentId: string,
+  tracks: readonly T[],
+): Promise<T[]> {
+  if (!tracks.some((track) => track.voiceCloned)) return [...tracks];
+  return (await attachmentVoiceMayBeCloned(prisma, attachmentId)) ? [...tracks] : tracks.filter((track) => !track.voiceCloned);
 }
 
 /**

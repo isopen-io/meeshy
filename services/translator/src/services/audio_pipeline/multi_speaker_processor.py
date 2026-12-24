@@ -27,6 +27,7 @@ import logging
 import numpy as np
 import time
 import asyncio
+import hashlib
 from typing import List, Dict, Any, Optional, Tuple
 from dataclasses import dataclass
 
@@ -143,6 +144,16 @@ class TurnOfSpeech:
     end_position: int                # Position du dernier segment
 
 
+def temp_speaker_cache_id(message_id: str, attachment_id: str, speaker_id: str) -> str:
+    """L'identifiant de cache d'un locuteur, propre à CET audio (#26323).
+
+    Le diariseur nomme ses locuteurs `SPEAKER_00`, `s0`… dans chaque audio : nommé par ce seul
+    libellé, le modèle d'une personne resservait à la personne de même rang d'un autre audio.
+    """
+    digest = hashlib.sha256("\0".join((message_id, attachment_id, str(speaker_id))).encode()).hexdigest()
+    return f"temp_speaker_{digest[:32]}"
+
+
 async def process_multi_speaker_audio(
     translation_stage,
     voice_clone_service,
@@ -244,7 +255,7 @@ async def process_multi_speaker_audio(
             data['voice_model'] = user_voice_model
             continue
 
-        temp_user_id = f"temp_speaker_{speaker_id}"
+        temp_user_id = temp_speaker_cache_id(message_id, attachment_id, speaker_id)
         try:
             voice_model = await voice_clone_service.get_or_create_voice_model(
                 user_id=temp_user_id,

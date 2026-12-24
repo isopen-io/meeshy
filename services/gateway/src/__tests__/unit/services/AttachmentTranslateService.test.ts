@@ -38,7 +38,15 @@ jest.mock('@meeshy/shared/prisma/client', () => {
     },
     userVoiceModel: {
       findUnique: jest.fn()
-    }
+    },
+    // La personne qui parle accepte le clonage : ses pistes clonées se resservent (#26323).
+    user: {
+      findUnique: jest.fn(async () => ({
+        dataProcessingConsentAt: new Date(0), analyticsConsentAt: null, voiceDataConsentAt: new Date(0),
+        voiceProfileConsentAt: new Date(0), voiceCloningEnabledAt: new Date(0), birthDate: null,
+      })),
+    },
+    userPreferences: { findUnique: jest.fn(async () => null) },
   };
 
   return {
@@ -112,6 +120,12 @@ const createMockTranslationsJSON = (languages: string[] = ['fr']) => {
   });
   return translations;
 };
+
+/** Chaque pièce se lit par son id, quel que soit le nombre de lectures. */
+const servePieces = (prisma: any, ...pieces: ReadonlyArray<Record<string, any>>) =>
+  prisma.messageAttachment.findUnique
+    .mockReset()
+    .mockImplementation(async ({ where }: { where: { id: string } }) => pieces.find((piece) => piece.id === where.id) ?? null);
 
 const createMockVoiceModel = (overrides: Record<string, any> = {}) => ({
   profileId: 'vfp_user123',
@@ -354,16 +368,7 @@ describe('AttachmentTranslateService', () => {
           translations: cachedTranslationsJSON
         });
 
-        // Call sequence:
-        // 1. Get attachment for translate()
-        // 2. Get attachment for _findOriginalAttachmentAndSender (not forwarded, returns immediately)
-        // 3. Get attachment with transcription for existingTranscription check
-        // 4. Get attachment with translations for cache check
-        prisma.messageAttachment.findUnique
-          .mockResolvedValueOnce(attachment)                                    // 1. Initial attachment
-          .mockResolvedValueOnce({ forwardedFromAttachmentId: null, message: { senderId: 'user-123' } }) // 2. _findOriginalAttachmentAndSender
-          .mockResolvedValueOnce({ transcription: null })                       // 3. Transcription check
-          .mockResolvedValueOnce({ translations: cachedTranslationsJSON });     // 4. Cache check
+        servePieces(prisma, { ...attachment, message: { id: 'msg-123', conversationId: 'conv-123', senderId: 'user-123' } });
 
         const result = await service.translate('user-123', 'att-123', {
           targetLanguages: ['fr', 'es']
@@ -396,20 +401,7 @@ describe('AttachmentTranslateService', () => {
           message: { id: 'msg-forwarded', conversationId: 'conv-456', senderId: 'user-forwarder' }
         });
 
-        // Call sequence:
-        // 1. Get forwarded attachment for translate()
-        // 2. Get forwarded attachment for _findOriginalAttachmentAndSender (has parent)
-        // 3. Get original attachment in _findOriginalAttachmentAndSender chain (no parent)
-        // 4. Get original attachment with transcription
-        // 5. Get original attachment with translations (for cache check) - CACHE HIT
-        // 6. Get original attachment for _copyTranslationsForForward
-        prisma.messageAttachment.findUnique
-          .mockResolvedValueOnce(forwardedAttachment)                           // 1
-          .mockResolvedValueOnce({ forwardedFromAttachmentId: 'att-original', message: { senderId: 'user-forwarder' } }) // 2
-          .mockResolvedValueOnce({ forwardedFromAttachmentId: null, message: { senderId: 'user-original' } })  // 3
-          .mockResolvedValueOnce({ transcription: transcriptionJSON })          // 4
-          .mockResolvedValueOnce({ translations: cachedTranslationsJSON })      // 5 - CACHE HIT
-          .mockResolvedValueOnce({ transcription: transcriptionJSON, translations: cachedTranslationsJSON }); // 6
+        servePieces(prisma, forwardedAttachment, { ...originalAttachment, message: { senderId: 'user-original' } });
 
         prisma.messageAttachment.update.mockResolvedValue({});
 
@@ -429,16 +421,7 @@ describe('AttachmentTranslateService', () => {
           translations: cachedTranslationsJSON
         });
 
-        // Call sequence:
-        // 1. Get attachment for translate()
-        // 2. Get attachment for _findOriginalAttachmentAndSender (not forwarded)
-        // 3. Get attachment with transcription
-        // 4. Get attachment with translations for cache check (has 'fr')
-        prisma.messageAttachment.findUnique
-          .mockResolvedValueOnce(attachment)                                    // 1
-          .mockResolvedValueOnce({ forwardedFromAttachmentId: null, message: { senderId: 'user-123' } }) // 2
-          .mockResolvedValueOnce({ transcription: null })                       // 3
-          .mockResolvedValueOnce({ translations: cachedTranslationsJSON });     // 4
+        servePieces(prisma, { ...attachment, message: { id: 'msg-123', conversationId: 'conv-123', senderId: 'user-123' } });
 
         mockAudioTranslateService.translateSync.mockResolvedValue({
           translationId: 'trans-new',
@@ -467,11 +450,7 @@ describe('AttachmentTranslateService', () => {
     describe('Sync vs Async Mode', () => {
       it('should call translateSync when async is false', async () => {
         const attachment = createMockAttachment();
-        prisma.messageAttachment.findUnique
-          .mockResolvedValueOnce(attachment)
-          .mockResolvedValueOnce({ forwardedFromAttachmentId: null, message: { senderId: 'user-123' } })
-          .mockResolvedValueOnce({ transcription: null })
-          .mockResolvedValueOnce({ translations: null });
+        servePieces(prisma, { ...attachment, message: { id: 'msg-123', conversationId: 'conv-123', senderId: 'user-123' } });
         mockAudioTranslateService.translateSync.mockResolvedValue({
           translationId: 'trans-sync',
           originalAudio: { transcription: 'Hello', language: 'en', durationMs: 3000, confidence: 0.95 },
@@ -490,11 +469,7 @@ describe('AttachmentTranslateService', () => {
 
       it('should call translateAsync when async is true', async () => {
         const attachment = createMockAttachment();
-        prisma.messageAttachment.findUnique
-          .mockResolvedValueOnce(attachment)
-          .mockResolvedValueOnce({ forwardedFromAttachmentId: null, message: { senderId: 'user-123' } })
-          .mockResolvedValueOnce({ transcription: null })
-          .mockResolvedValueOnce({ translations: null });
+        servePieces(prisma, { ...attachment, message: { id: 'msg-123', conversationId: 'conv-123', senderId: 'user-123' } });
         mockAudioTranslateService.translateAsync.mockResolvedValue({
           jobId: 'job-123',
           status: 'queued'
@@ -569,11 +544,7 @@ describe('AttachmentTranslateService', () => {
     describe('Translation Error Handling', () => {
       it('should return TRANSLATION_ERROR when AudioTranslateService throws', async () => {
         const attachment = createMockAttachment();
-        prisma.messageAttachment.findUnique
-          .mockResolvedValueOnce(attachment)
-          .mockResolvedValueOnce({ forwardedFromAttachmentId: null, message: { senderId: 'user-123' } })
-          .mockResolvedValueOnce({ transcription: null })
-          .mockResolvedValueOnce({ translations: null });
+        servePieces(prisma, { ...attachment, message: { id: 'msg-123', conversationId: 'conv-123', senderId: 'user-123' } });
         mockAudioTranslateService.translateSync.mockRejectedValue(new Error('Translation service unavailable'));
 
         const result = await service.translate('user-123', 'att-123', {
@@ -599,11 +570,7 @@ describe('AttachmentTranslateService', () => {
         message: { id: 'msg-123', conversationId: 'conv-123', senderId: 'user-sender' }
       });
 
-      prisma.messageAttachment.findUnique
-        .mockResolvedValueOnce(attachment)
-        .mockResolvedValueOnce({ forwardedFromAttachmentId: null, message: { senderId: 'user-sender' } })
-        .mockResolvedValueOnce({ transcription: null })
-        .mockResolvedValueOnce({ translations: null });
+      servePieces(prisma, { ...attachment, message: { id: 'msg-123', conversationId: 'conv-123', senderId: 'user-sender' } });
 
       mockAudioTranslateService.translateSync.mockResolvedValue({
         translationId: 'trans-123',
@@ -927,20 +894,7 @@ describe('AttachmentTranslateService', () => {
         message: { id: 'msg-forwarded', conversationId: 'conv-123', senderId: 'user-forwarder' }
       });
 
-      // Call sequence:
-      // 1. Get forwarded attachment (for translate())
-      // 2. Get forwarded attachment (for _findOriginalAttachmentAndSender)
-      // 3. Get original attachment in chain (no parent)
-      // 4. Get original attachment with transcription
-      // 5. Get original attachment with translations for cache check - CACHE HIT
-      // 6. Get original attachment (for _copyTranslationsForForward)
-      prisma.messageAttachment.findUnique
-        .mockResolvedValueOnce(forwardedAttachment)                           // 1
-        .mockResolvedValueOnce({ forwardedFromAttachmentId: 'att-original', message: { senderId: 'user-forwarder' } }) // 2
-        .mockResolvedValueOnce({ forwardedFromAttachmentId: null, message: { senderId: 'user-original' } })  // 3
-        .mockResolvedValueOnce({ transcription: transcriptionJSON })          // 4
-        .mockResolvedValueOnce({ translations: cachedTranslationsJSON })      // 5 - CACHE HIT
-        .mockResolvedValueOnce(originalAttachment);                           // 6
+      servePieces(prisma, forwardedAttachment, { ...originalAttachment, message: { senderId: 'user-original' } });
 
       prisma.messageAttachment.update.mockResolvedValue({});
 
@@ -988,20 +942,7 @@ describe('AttachmentTranslateService', () => {
         message: { id: 'msg-forwarded', conversationId: 'conv-123', senderId: 'user-forwarder' }
       });
 
-      // Call sequence:
-      // 1. Get forwarded attachment
-      // 2. Get forwarded attachment for _findOriginalAttachmentAndSender
-      // 3. Get original attachment in chain
-      // 4. Get original attachment with transcription
-      // 5. Get original attachment with translations for cache check - CACHE HIT
-      // 6. Get original attachment for _copyTranslationsForForward
-      prisma.messageAttachment.findUnique
-        .mockResolvedValueOnce(forwardedAttachment)
-        .mockResolvedValueOnce({ forwardedFromAttachmentId: 'att-original', message: { senderId: 'user-forwarder' } })
-        .mockResolvedValueOnce({ forwardedFromAttachmentId: null, message: { senderId: 'user-original' } })
-        .mockResolvedValueOnce({ transcription: null })
-        .mockResolvedValueOnce({ translations: cachedTranslationsJSON })
-        .mockResolvedValueOnce({ transcription: null, translations: cachedTranslationsJSON });
+      servePieces(prisma, forwardedAttachment, { ...originalAttachment, message: { senderId: 'user-original' } });
 
       prisma.messageAttachment.update.mockResolvedValue({});
 
@@ -1033,12 +974,10 @@ describe('AttachmentTranslateService', () => {
         message: { id: 'msg-forwarded', conversationId: 'conv-123', senderId: 'user-forwarder' }
       });
 
-      prisma.messageAttachment.findUnique
-        .mockResolvedValueOnce(forwardedAttachment)
-        .mockResolvedValueOnce({ translations: cachedTranslationsJSON })
-        .mockResolvedValueOnce({ forwardedFromAttachmentId: 'att-original', message: { senderId: 'user-forwarder' } })
-        .mockResolvedValueOnce({ forwardedFromAttachmentId: null, message: { senderId: 'user-original' } })
-        .mockRejectedValueOnce(new Error('DB error during copy')); // Error on _copyTranslationsForForward
+      servePieces(prisma, forwardedAttachment, createMockAttachment({
+        id: 'att-original', translations: cachedTranslationsJSON, message: { senderId: 'user-original' },
+      }));
+      prisma.messageAttachment.update.mockRejectedValueOnce(new Error('DB error during copy'));
 
       // Should not throw, should complete gracefully
       const result = await service.translate('user-forwarder', 'att-forwarded', {

@@ -62,6 +62,7 @@ class TranslationJob:
     source_language: Optional[str] = None
     target_languages: List[str] = field(default_factory=list)
     generate_voice_clone: bool = True
+    original_sender_id: Optional[str] = None  # L'auteur de la voix, quand il n'est pas le demandeur (#26323)
 
     # Options
     webhook_url: Optional[str] = None
@@ -408,7 +409,8 @@ class TranslationPipelineService:
         webhook_url: Optional[str] = None,
         priority: JobPriority = JobPriority.NORMAL,
         callback_metadata: Dict[str, Any] = None,
-        mobile_transcription: Optional[Dict[str, Any]] = None
+        mobile_transcription: Optional[Dict[str, Any]] = None,
+        original_sender_id: Optional[str] = None
     ) -> TranslationJob:
         """
         Soumet un nouveau job de traduction async.
@@ -424,6 +426,7 @@ class TranslationPipelineService:
             webhook_url: URL pour callback à la fin
             priority: Priorité du job
             callback_metadata: Métadonnées pour le webhook
+            original_sender_id: Compte de l'auteur de la voix (défaut : le demandeur)
 
         Returns:
             TranslationJob créé
@@ -448,7 +451,8 @@ class TranslationPipelineService:
             webhook_url=admitted_webhook_url(webhook_url),
             priority=priority,
             callback_metadata=callback_metadata or {},
-            mobile_transcription=mobile_transcription
+            mobile_transcription=mobile_transcription,
+            original_sender_id=original_sender_id
         )
 
         # Ajouter à la queue
@@ -553,7 +557,7 @@ class TranslationPipelineService:
             # ÉTAPE 3: CLONAGE VOCAL (si activé)
             # ═══════════════════════════════════════════════════════════════
             voice_model = None
-            voice_model_user_id = job.user_id
+            voice_model_user_id = job.original_sender_id or job.user_id
 
             if job.generate_voice_clone and self.voice_clone_service:
                 await self._update_job_progress(job, "clone_voice", 30)
@@ -564,6 +568,7 @@ class TranslationPipelineService:
                         sender_id=job.user_id,
                         audio_path=audio_path,
                         audio_duration_ms=result.original_duration_ms,
+                        original_sender_id=job.original_sender_id,
                         existing_voice_profile=None
                     )
                     if voice_model:
@@ -842,7 +847,8 @@ class TranslationPipelineService:
         target_languages: List[str],
         generate_voice_clone: bool = True,
         source_language: Optional[str] = None,
-        mobile_transcription: Optional[Dict[str, Any]] = None
+        mobile_transcription: Optional[Dict[str, Any]] = None,
+        original_sender_id: Optional[str] = None
     ) -> PipelineResult:
         """
         Traduction synchrone (attend le résultat).
@@ -857,7 +863,8 @@ class TranslationPipelineService:
             source_language=source_language,
             generate_voice_clone=generate_voice_clone,
             priority=JobPriority.HIGH,
-            mobile_transcription=mobile_transcription
+            mobile_transcription=mobile_transcription,
+            original_sender_id=original_sender_id
         )
 
         # Attendre la fin

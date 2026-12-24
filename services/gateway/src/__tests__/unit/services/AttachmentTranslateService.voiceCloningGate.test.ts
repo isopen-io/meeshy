@@ -40,7 +40,9 @@ const REQUESTER = 'u-requester';
 const SENDER_USER = 'u-sender';
 const SENDER_PARTICIPANT = 'p-sender';
 
-function setup(births: { requester: Date | null; sender: Date | null }, senderUserId: string | null = SENDER_USER) {
+type Extras = { readonly translations?: Record<string, unknown>; readonly origin?: string; readonly senderCloning?: Date | null };
+
+function setup(births: { requester: Date | null; sender: Date | null }, senderUserId: string | null = SENDER_USER, extras: Extras = {}) {
   const users: Record<string, Date | null> = { [REQUESTER]: births.requester, [SENDER_USER]: births.sender };
   const attachment = {
     id: 'att-1',
@@ -50,7 +52,7 @@ function setup(births: { requester: Date | null; sender: Date | null }, senderUs
     uploadedBy: REQUESTER,
     duration: 3000,
     transcription: null,
-    translations: null,
+    translations: extras.translations ?? null,
     forwardedFromAttachmentId: null,
     message: { id: 'msg-1', conversationId: 'conv-1', senderId: SENDER_PARTICIPANT },
   };
@@ -58,7 +60,7 @@ function setup(births: { requester: Date | null; sender: Date | null }, senderUs
     messageAttachment: {
       findUnique: jest.fn(async ({ select }: { select?: Record<string, unknown> }) =>
         select && !('id' in select) && 'forwardedFromAttachmentId' in select
-          ? { forwardedFromAttachmentId: null, message: { senderId: SENDER_PARTICIPANT } }
+          ? { forwardedFromAttachmentId: null, origin: extras.origin ?? null, message: { senderId: SENDER_PARTICIPANT } }
           : attachment),
       update: jest.fn(async () => ({})),
     },
@@ -75,7 +77,7 @@ function setup(births: { requester: Date | null; sender: Date | null }, senderUs
               analyticsConsentAt: null,
               voiceDataConsentAt: CONSENTED,
               voiceProfileConsentAt: CONSENTED,
-              voiceCloningEnabledAt: CONSENTED,
+              voiceCloningEnabledAt: where.id === SENDER_USER && extras.senderCloning !== undefined ? extras.senderCloning : CONSENTED,
               birthDate: users[where.id],
             }
           : null),
@@ -133,5 +135,42 @@ describe('AttachmentTranslateService — clonage vocal gardé par la voix en jeu
     await service.translate(REQUESTER, 'att-1', { targetLanguages: ['fr'], generateVoiceClone: false });
 
     expect(sentClone(translateSync)).toBe(false);
+  });
+
+  it.each([[false, translateSync], [true, translateAsync]] as const)('dit au translator à qui est la voix (async=%s, #26323)', async (async, sent) => {
+    const { service } = setup({ requester: ADULT, sender: ADULT });
+    await service.translate(REQUESTER, 'att-1', { targetLanguages: ['fr'], async });
+
+    expect(sent.mock.calls[0]?.[1]).toMatchObject({ generateVoiceClone: true, originalSenderId: SENDER_USER });
+  });
+
+  it('ne modélise jamais la voix d’un autre comme celle du demandeur', async () => {
+    const { service } = setup({ requester: ADULT, sender: ADULT });
+    await service.translate(REQUESTER, 'att-1', { targetLanguages: ['fr'], useOriginalVoice: false });
+
+    expect(sentClone(translateSync)).toBe(false);
+  });
+
+  it('une copie transférée dont l’auteur est perdu ne se clone pas', async () => {
+    const { service } = setup({ requester: ADULT, sender: ADULT }, SENDER_USER, { origin: 'forwarded' });
+    await service.translate(REQUESTER, 'att-1', { targetLanguages: ['fr'] });
+
+    expect(sentClone(translateSync)).toBe(false);
+  });
+
+  const CLONED = { fr: { type: 'audio', transcription: 'bonjour', url: '/fr.mp3', cloned: true } };
+
+  it('ressert une piste clonée tant que l’auteur l’accepte', async () => {
+    const { service } = setup({ requester: ADULT, sender: ADULT }, SENDER_USER, { translations: CLONED });
+    await service.translate(REQUESTER, 'att-1', { targetLanguages: ['fr'] });
+
+    expect(translateSync).not.toHaveBeenCalled();
+  });
+
+  it('après le retrait, une nouvelle demande refait la piste sans sa voix', async () => {
+    const { service } = setup({ requester: ADULT, sender: ADULT }, SENDER_USER, { translations: CLONED, senderCloning: null });
+    await service.translate(REQUESTER, 'att-1', { targetLanguages: ['fr'] });
+
+    expect(translateSync.mock.calls[0]?.[1]).toMatchObject({ targetLanguages: ['fr'], generateVoiceClone: false });
   });
 });
