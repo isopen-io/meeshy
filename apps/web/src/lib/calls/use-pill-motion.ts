@@ -1,6 +1,6 @@
 import { createElement, type CSSProperties, type ReactNode, type RefCallback, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 
-import { releaseBubble } from './call-bubble-handoff';
+import { releaseBubble, takeBanner } from './call-bubble-handoff';
 import { LEAVING, type MorphRect, type SwapShape } from './call-pill-motion';
 import { meeshyMotionRecipe } from '@/components/kit/meeshy-motion';
 import type { WindowFrom } from './call-window-motion';
@@ -175,10 +175,10 @@ export type ViewMotion = { readonly leaving: boolean; readonly arrives: boolean;
 
 const CAPSULE: WindowFrom = { kind: 'capsule' };
 
-/** #24324 — le cadre où la bannière d'appel étirée a été lâchée : relevé au rendu qui monte l'écran, quand elle est encore au DOM. */
-const releasedBanner = (): WindowFrom | null => {
-  const clip = typeof document === 'undefined' ? null : document.querySelector('[data-call-banner-released]')?.getAttribute('data-call-banner-released');
-  return clip === undefined || clip === null ? null : { kind: 'banner', clip };
+/** #24324 — le cadre où la bannière d'appel étirée a été lâchée, s'il y en a un. */
+const fromBanner = (): WindowFrom | null => {
+  const clip = takeBanner();
+  return clip === null ? null : { kind: 'banner', clip };
 };
 
 /** L'écran s'ouvre depuis ce cadre et son rayon jusqu'au plein écran, par la découpe seule : ni mise en page par image, ni contenu déformé. */
@@ -203,7 +203,7 @@ export function useViewHold(view: CallView | null, revive: () => void): { readon
   const [, redraw] = useState(0);
   if (view !== last.current) {
     held.current = view !== null && last.current !== null ? last.current : null;
-    bubble.current = view === 'screen' && last.current === null ? (releasedBanner() ?? loaded?.bubbleFrom() ?? CAPSULE) : null;
+    bubble.current = view === 'screen' && last.current === null ? (fromBanner() ?? loaded?.bubbleFrom() ?? CAPSULE) : null;
     last.current = view;
   }
   const gone = (which: CallView) => () => {

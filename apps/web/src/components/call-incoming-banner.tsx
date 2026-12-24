@@ -12,6 +12,7 @@ import { meeshyMotionRecipe } from '@/components/kit/meeshy-motion';
 import { OptionalChunk } from '@/components/optional-chunk';
 import { PeerAvatar } from '@/components/peer-avatar';
 import { callActions } from '@/lib/calls/call-actions';
+import { leaveBanner } from '@/lib/calls/call-bubble-handoff';
 import {
   bannerAnswerLanding,
   bannerClip,
@@ -261,7 +262,7 @@ function useBannerDrag({ frame, handle, onOpen, onStow }: { readonly frame: RefO
   const handOff = (): void => {
     const element = surface();
     if (element === null || pull === null) return;
-    element.setAttribute('data-call-banner-released', bannerReleasedClip(element.getBoundingClientRect(), { width: window.innerWidth, height: window.innerHeight }, insetsOf(pull)));
+    leaveBanner(bannerReleasedClip(element.getBoundingClientRect(), { width: window.innerWidth, height: window.innerHeight }, insetsOf(pull)));
   };
   const finish = (event: PointerEvent<HTMLElement>, cancelled: boolean): void => {
     const current = drag.current;

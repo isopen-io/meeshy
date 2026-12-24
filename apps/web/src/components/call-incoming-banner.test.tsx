@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
 import { callActions } from '@/lib/calls/call-actions';
+import { takeBanner } from '@/lib/calls/call-bubble-handoff';
 import { forgetIncomingForm, incomingFormOf } from '@/lib/calls/call-store';
 import { callStore, type ActiveCall } from '@/lib/calls/call-store';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
@@ -317,7 +318,7 @@ describe('tirée vers le bas, la carte s’étire au lieu de se déplacer (#2432
     act(() => void handle().dispatchEvent(pointer('pointerup', 530, 400)));
     expect(names()).toEqual(['accept']);
     expect(surface().style.clipPath).not.toBe('');
-    expect(surface().getAttribute('data-call-banner-released')).toMatch(/^inset\(.* round [\d.]+px\)$/);
+    expect(takeBanner()).toMatch(/^inset\(.* round [\d.]+px\)$/);
   });
 
   test('tirée vers le haut, elle suit avec une résistance et ne s’étire pas', () => {

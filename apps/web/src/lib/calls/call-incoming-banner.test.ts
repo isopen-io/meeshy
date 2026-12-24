@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { bannerAnswerLanding, bannerControls, bannerDragOutcome, bannerPredicted, bannerShownControls, STOW_COURSE, BANNER_CORNER_RADIUS, bannerClip, bannerCornerRadius, bannerDragOffset, bannerMarginScale, bannerReleasedClip, bannerStretch, bannerStretchInsets, bannerStretchProgress, bannerStretchRoom } from './call-incoming-banner';
+import { rubberBand } from './call-reduced-form';
 
 /**
  * **LA GRANDE BANNIÈRE D'UN APPEL ENTRANT AU PREMIER PLAN** (#23184, jumelle de #23183 iOS —
@@ -73,6 +74,13 @@ describe('la forme réduite d’un appel décroché depuis la bannière', () => 
 
 /** #24324 — les vecteurs de `CallInAppBannerRuleTests` (iOS #24303) : la poignée tirée vers le bas ÉTIRE la carte. */
 describe('la carte tirée vers le bas s’étire (vecteurs iOS)', () => {
+  test('la résistance est celle de `CallElastic` (`rubberBand`), aux mêmes coefficients', () => {
+    for (const distance of [1, 8, 40, 200, 900]) {
+      expect(bannerStretch(distance, 600)).toBeCloseTo(rubberBand(distance, 600, 1), 9);
+      expect(bannerDragOffset(-distance)).toBeCloseTo(-rubberBand(distance, 140, 1.2), 9);
+    }
+  });
+
   test('vers le bas elle ne se déplace jamais ; vers le haut elle suit avec une butée élastique', () => {
     expect(bannerDragOffset(40)).toBe(0);
     expect(bannerDragOffset(200)).toBe(0);

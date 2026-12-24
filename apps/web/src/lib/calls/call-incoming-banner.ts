@@ -1,4 +1,3 @@
-import { rubberBand } from './call-reduced-form';
 import type { CallDisplay } from './call-store';
 
 /**
@@ -24,11 +23,18 @@ export const FLICK_HORIZON_SECONDS = 0.25;
 /** Le rayon de la carte au repos (`CallInAppBannerMetrics.cornerRadius`) ; il se redresse à mesure qu'elle s'étire. */
 export const BANNER_CORNER_RADIUS = 28;
 
+/**
+ * `rubberBand` de `call-reduced-form.ts` (`CallElastic`), sous sa forme réduite et sur des entrées positives — écrit ici
+ * parce que l'importer ferait un morceau partagé de plus à précharger par `call_overlay` (measure-weight) ; le témoin
+ * tient les deux égaux.
+ */
+const resisted = (pulled: number, limit: number): number => (limit > 0 ? (pulled * limit) / (pulled + limit) : 0);
+
 /** #24303 — vers le haut la carte suit le doigt jusqu'à une butée élastique ; vers le bas elle ne se déplace plus, elle s'étire. */
-export const bannerDragOffset = (translation: number): number => (translation < 0 ? -rubberBand(-translation, 140, 1.2) : 0);
+export const bannerDragOffset = (translation: number): number => (translation < 0 ? -resisted(-translation * 1.2, 140) : 0);
 
 /** Le bas suit le doigt puis résiste, sans jamais dépasser la place qui reste sous la carte. */
-export const bannerStretch = (translation: number, room: number): number => (translation > 0 ? rubberBand(translation, room, 1) : 0);
+export const bannerStretch = (translation: number, room: number): number => (translation > 0 ? resisted(translation, room) : 0);
 
 export const bannerStretchProgress = (stretch: number, room: number): number => (room > 0 ? Math.min(Math.max(stretch / room, 0), 1) : 0);
 
