@@ -258,7 +258,8 @@ class VoiceAPIHandler:
         priority = request_data.get('priority', 1)
 
         # Convert base64 to file if needed (persist for async processing)
-        if audio_base64 and not audio_path:
+        owns_audio = bool(audio_base64 and not audio_path)
+        if owns_audio:
             audio_path = await self.request_handler.save_audio_base64(audio_base64, persist=True)
 
         # Execute async translation
@@ -271,7 +272,9 @@ class VoiceAPIHandler:
             webhook_url=webhook_url,
             priority=priority,
             mobile_transcription=mobile_transcription,
-            original_sender_id=original_sender_id
+            original_sender_id=original_sender_id,
+            job_id=request_data.get('taskId'),
+            owns_audio=owns_audio
         )
 
     # ═══════════════════════════════════════════════════════════════════════════
