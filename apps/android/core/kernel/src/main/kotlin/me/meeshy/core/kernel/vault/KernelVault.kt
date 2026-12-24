@@ -225,8 +225,6 @@ public class KernelVault(
                 }
                 refresh()
                 if (ring.isOpen() && state.value.phase is KernelPhase.Locked) mutable.update { it.copy(phase = KernelPhase.Open) }
-                deposits.convertAfterOpening(startedAt, isPanel)
-                owed.afterOpening(isPanel)
                 KernelUnlockOutcome.Opened
             } catch (error: KernelServiceError) {
                 outcome(error)
@@ -293,12 +291,11 @@ public class KernelVault(
                 }
             }
             val added = key.use { ring.addCategory(startedAt, category, it, expiresAt, found.proven.values) }
-            if (!added) found.erase()
-            if (added) {
-                mutable.update { it.copy(openedCategories = ring.openedCategories()) }
-                deposits.opened(startedAt, found)
+            if (!added) {
+                found.erase()
+                return false
             }
-            return added
+            return opened(startedAt, found) { it.copy(openedCategories = ring.openedCategories()) }
         }
         val wrappedMasterKey = grant.wrappedMasterKey ?: return false
         val (opened, keptKey, found) = handOver<Triple<Pair<ByteArray, Map<KernelCategory, ByteArray>>, ByteArray?, KernelDepositOpening>>(
@@ -360,7 +357,7 @@ public class KernelVault(
             return false
         }
         adoption.previous?.let(::revoke)
-        mutable.update {
+        return opened(startedAt, deposits) {
             it.copy(
                 openedCategories = ring.openedCategories(),
                 createdWhileLeaving = false,
@@ -368,8 +365,17 @@ public class KernelVault(
                 phase = if (announces) KernelPhase.Open else it.phase,
             )
         }
-        this.deposits.opened(startedAt, deposits)
-        return true
+    }
+
+    /**
+     * Tout ce que l'ouverture lance retient ses clés AVANT que le coffre ne se dise ouvert : l'appelant peut les réduire dès
+     * qu'il le lit. `false` : on est sorti entre-temps, rien ne s'annonce.
+     */
+    private fun opened(startedAt: Int, found: KernelDepositOpening, announce: (KernelVaultState) -> KernelVaultState): Boolean {
+        deposits.opened(startedAt, found)
+        deposits.convertAfterOpening(startedAt, isPanel)
+        owed.afterOpening(isPanel)
+        return publishIfInside(startedAt) { mutable.update(announce) }
     }
 
     // Verrouillage

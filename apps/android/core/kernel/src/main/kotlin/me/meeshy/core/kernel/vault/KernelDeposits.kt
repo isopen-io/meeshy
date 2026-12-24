@@ -122,7 +122,12 @@ public class KernelDeposits internal constructor(
             key?.let { vault.ring.addDeposit(startedAt, it) }
             pins.update { pin -> if (key == null) pin.copy(keys = pin.keys - ours.folder) else pin.pinning(key.scope.vault, mapOf(ours.folder to key.publicKey)) }
         }
-        key?.erase()
+        if (key == null) return
+        key.erase()
+        vault.launch {
+            vault.library.keyArrived(ours.folder)
+            vault.kept.keyArrived(ours.folder)
+        }
     }
 
     /** Une garde qui se ferme laisse une pose en vol finir, un instant : l'appareil ne redemandera pas le code. Rien n'est en vol en mode code. */
@@ -206,7 +211,8 @@ public class KernelDeposits internal constructor(
 
     /**
      * Une passe par ouverture, en arrière-plan : le sceau d'un ajout sans code devient une enveloppe sous la clé du dossier.
-     * Elle retient ses clés AVANT que l'appelant ne les réduise, et s'arrête quand le coffre se ferme. [fromPanel] faux :
+     * Elle retient ses clés avant que le coffre ne se dise ouvert — la feuille d'ajout les réduit aussitôt —, et s'arrête quand
+     * il se ferme. [fromPanel] faux :
      * la feuille d'ajout, qui en mode code reste le parcours d'avant, à la requête près.
      */
     internal fun convertAfterOpening(startedAt: Int, fromPanel: Boolean) {

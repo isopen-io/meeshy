@@ -319,6 +319,13 @@ public class KernelKeptShelf internal constructor(
     /** Relit le dossier depuis le début, sans vider ce qui est montré. [preferredLanguages] : le prisme du lecteur, ordonné. */
     public suspend fun reload(preferredLanguages: List<String> = languages): Unit = page(preferredLanguages, fromStart = true)
 
+    /** La clé de dépôt du dossier est arrivée après sa liste : ce qui ne s'y ouvrait pas se relit. */
+    internal suspend fun keyArrived(folder: String) {
+        if (folder != KernelKept.FOLDER) return
+        val hasUnread = listing.withLock { state.value.entries.any { it.isDeposit && it.summary == KernelKeptSummary.Unreadable } }
+        if (hasUnread) reload()
+    }
+
     /** La page suivante, au défilement. Aucun plafond : seule la fin du dossier arrête. */
     public suspend fun loadMore(): Unit = page(languages, fromStart = false)
 
