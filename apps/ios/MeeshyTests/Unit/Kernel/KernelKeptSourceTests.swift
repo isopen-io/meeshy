@@ -35,6 +35,23 @@ final class KernelKeptSourceTests: XCTestCase {
         XCTAssertEqual(refusal(record: .fixture(source: "system"), message: message()), .notAPerson)
     }
 
+    // MARK: - Les dates
+
+    /// La forme que le contrat accepte, à la milliseconde vraie : l'ancien formateur la tronquait une fois sur deux.
+    func test_instant_writesTheContractShape_atTheTrueMillisecond() {
+        XCTAssertEqual(KernelKeptComposer.instant(sent), "2025-12-22T10:40:00.000Z")
+        XCTAssertEqual(KernelKeptComposer.instant(Date(timeIntervalSince1970: 1_836_864_129.435)), "2028-03-17T00:02:09.435Z")
+    }
+
+    /// Une copie déjà gardée a été datée par l'ancien formateur : elle se relit au même instant.
+    func test_day_readsACopyKeptBeforeWireDate() {
+        for date in [sent, Date(timeIntervalSince1970: 1_836_864_129.435), Date(timeIntervalSinceReferenceDate: 812_345_678.9)] {
+            let before = date.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+            XCTAssertEqual(KernelKeptCopy.day(before), date.formatted(date: .abbreviated, time: .shortened))
+        }
+        XCTAssertEqual(KernelKeptCopy.day("hier"), "hier")
+    }
+
     // MARK: - Le corps
 
     func test_compose_text_keepsTheOriginalAndTheTranslationsAlreadyHere() {

@@ -1177,6 +1177,8 @@ final class MessageExitOfferTests: XCTestCase {
             "Components/ComposerFilesPage.swift": 1,
             "Features/Kernel/SourcesConversations.swift": 1,
             "Features/Kernel/KernelKeepSheet.swift": 1,
+            // Ce qu'une AUTRE app a partagé vers Meeshy, rangé dans MON coffre (#26192) : aucun contenu de conversation.
+            "Services/ShareRelayConsumer.swift": 1,
         ]
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
