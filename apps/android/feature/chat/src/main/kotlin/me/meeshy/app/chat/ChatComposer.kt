@@ -38,7 +38,6 @@ import me.meeshy.ui.component.composer.AttachmentTileKind
 import me.meeshy.ui.component.composer.ComposerAttachmentLadder
 import me.meeshy.ui.component.composer.ComposerAttachmentOffer
 import me.meeshy.ui.component.composer.ComposerAttachmentTray
-import me.meeshy.ui.component.composer.ComposerDrawerTab
 import me.meeshy.ui.component.composer.ComposerDrawerTabs
 import me.meeshy.ui.component.composer.ComposerPlusBadge
 import me.meeshy.ui.component.composer.ComposerStickerPick
@@ -141,8 +140,8 @@ internal fun ChatComposer(
      * envoi. Le vocal envoyé pendant sa prise attend qu'elle soit en place (I8).
      */
     pendingPreparing: Boolean = false,
-    /** Ouvre le sélecteur de lieu ; `null` = la tuile « Lieu » n'est pas offerte. */
-    onLocationRequest: (() -> Unit)? = null,
+    /** La carte que l'onglet Position montre (#24440), `onDone` refermant le panneau ; `null` = l'onglet n'est pas offert. */
+    placePage: (@Composable (current: Boolean, onDone: () -> Unit) -> Unit)? = null,
     /** Le formulaire que l'onglet Sondage montre (#24440), `onSent` refermant le panneau ; `null` = l'onglet n'est pas offert. */
     pollPage: (@Composable (current: Boolean, onSent: () -> Unit) -> Unit)? = null,
     /** Les familles que le lien d'un invité ouvre ; restreintes, la porte « Fichier » ouvre la feuille de l'invité (#10006). */
@@ -258,12 +257,12 @@ internal fun ChatComposer(
     // champ a cédé sa place au texte d'une ligne étroite ou à la langue du champ en focus.
     val panelOffersCamera = offersCamera &&
         ComposerVoiceBandLaw.photoDoor(voice.isRecording) == ComposerVoiceBandLaw.PhotoDoor.CAMERA
-    val ladderTiles = remember(affordances, onLocationRequest != null, guestAllowance, configuration, pollPage != null, offersStickers, panelOffersCamera) {
+    val ladderTiles = remember(affordances, placePage != null, guestAllowance, configuration, pollPage != null, offersStickers, panelOffersCamera) {
         ComposerAttachmentLadder.tiles(
             affordances,
             hasRecentMediaStrip = true,
             showContact = guestAllowance.offersContactsAndPlaces,
-            showLocation = onLocationRequest != null,
+            showLocation = placePage != null,
             showPoll = pollPage != null,
             showSticker = offersStickers,
             configuration = configuration,
@@ -648,7 +647,7 @@ internal fun ChatComposer(
                         emoji = { ComposerEmojiPanel(accentColor = accentColor, onSelect = { interact(); insertEmoji(it) }) },
                         cover = panelSize::cover,
                         galleryAction = selectDoor.open?.let { open -> { RecentMediaSelectButton(accentColor) { interact(); open() } } },
-                        pages = pollPage?.let { page -> mapOf(ComposerDrawerTab.Poll to @Composable { current: Boolean -> page(current) { dock.closePanels() } }) }.orEmpty(),
+                        pages = composerPanelPages(poll = pollPage, place = placePage, onDone = dock::closePanels),
                         handle = { tab, tabTitle, filters ->
                             ComposerPanelHandle(
                                 size = panelSize,
@@ -664,7 +663,7 @@ internal fun ChatComposer(
                                 AttachmentTileKind.Photo -> openPhotos()
                                 AttachmentTileKind.File ->
                                     if (guestAllowance.isRestricted) guestSheetOpen = true else filePicker.launch("*/*")
-                                AttachmentTileKind.Location -> onLocationRequest?.invoke()
+                                AttachmentTileKind.Location -> Unit
                                 AttachmentTileKind.Contact -> pickContactCard()
                                 AttachmentTileKind.Poll -> Unit
                                 AttachmentTileKind.Sticker -> openStickers?.invoke()
