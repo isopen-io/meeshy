@@ -32,7 +32,6 @@
 
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { isValidObjectId } from '@meeshy/shared/utils/object-id';
-import { buildPostTranslationRecord, resolvePrismTranslation } from '@meeshy/shared/utils/conversation-helpers';
 import { contentWebUrl } from '@meeshy/shared/utils/content-link';
 import { formatClock } from '@meeshy/shared/utils/duration-format';
 import { isServableToAnonymous } from '../../routes/posts/anonymousPostGate';
@@ -126,7 +125,6 @@ const contentUnfurlSelect = (now: Date) => ({
   repostOfId: true,
   content: true,
   originalLanguage: true,
-  translations: true,
   moodEmoji: true,
   storyEffects: true,
   author: { select: authorSelect(now) },
@@ -139,7 +137,6 @@ const contentUnfurlSelect = (now: Date) => ({
       author: { select: { isActive: true, deletedAt: true, deactivatedAt: true } },
       content: true,
       originalLanguage: true,
-      translations: true,
       storyEffects: true,
       media: { select: mediaSelect, orderBy: { order: 'asc' } }
     }
@@ -166,7 +163,6 @@ type Lifetime = { readonly visibility: string; readonly deletedAt: Date | null; 
 type Readable = {
   readonly content: string | null;
   readonly originalLanguage: string | null;
-  readonly translations: unknown;
   readonly media: readonly UnfurlMediaRow[];
   /** Le canvas d'une publication composée : sa première scène décide ce qui se montre (#24427). */
   readonly storyEffects?: unknown;
@@ -266,17 +262,8 @@ function mediaDescription(copy: UnfurlCopy, media: readonly UnfurlMediaRow[]): s
   return duration === null ? label : `${label} · ${duration}`;
 }
 
-/** Le texte du contenu dans les langues du robot, et la langue où il est servi : une traduction à un rang servi, sinon l'original. */
-function servedTextIn(readable: Readable, robotLanguages: readonly string[]): { readonly text: string | null; readonly language: string | null } {
-  const served = resolvePrismTranslation({
-    translations: buildPostTranslationRecord(readable.translations),
-    originalLanguage: readable.originalLanguage,
-    preferredLanguages: robotLanguages
-  });
-  return { text: cleanUserText(served?.text ?? readable.content, TEXT_MAX), language: served?.language ?? readable.originalLanguage };
-}
-
-const servedText = (readable: Readable, robotLanguages: readonly string[]): string | null => servedTextIn(readable, robotLanguages).text;
+/** Le texte tel que son auteur l'a écrit : un aperçu partagé montre l'original (#26318), seul son habillage suit le robot. */
+const originalText = (readable: Readable): string | null => cleanUserText(readable.content, TEXT_MAX);
 
 /** Le premier média qui se MONTRE : une image ou une vidéo. */
 const firstVisual = (media: readonly UnfurlMediaRow[]): UnfurlMediaRow | undefined =>
@@ -360,7 +347,8 @@ export function composeContentUnfurl(params: {
   const robotLanguages = acceptedLanguages(acceptLanguage);
   const lang = copyLanguage(robotLanguages, readable.originalLanguage);
   const copy = UNFURL_COPY[lang];
-  const { text, language: textLanguage } = servedTextIn(readable, robotLanguages);
+  const text = originalText(readable);
+  const textLanguage = readable.originalLanguage;
   const mood = source.type === 'STATUS' ? cleanUserText(source.moodEmoji, 8) : null;
   const body = [mood, text].filter((part): part is string => part !== null).join(' ');
   const description = body.length > 0 ? body : mediaDescription(copy, media) ?? copy.contentPromise;
@@ -517,7 +505,7 @@ export function contentOgCard(params: {
     authorMood: authorMoodOf(source, now),
     authorRing: ogAuthorRingOf(author.equippedAvatarRing),
     kindLabel: UNFURL_COPY[language].contentKind[source.type],
-    face: ogFaceOf(media, servedText(readable, [language]))
+    face: ogFaceOf(media, originalText(readable))
   };
 }
 

@@ -1,8 +1,8 @@
 /**
  * #11329 — `GET /attachments/:attachmentId/subtitles/:lang` sert la
  * transcription d'une vidéo ou d'un vocal en WebVTT, dans la langue du
- * LECTEUR. `auto` descend son prisme rang par rang (Prisme, `/CLAUDE.md`) ;
- * un code nomme une langue précise.
+ * LECTEUR. `auto` suit son réglage de traduction (#26318) : l'original par
+ * défaut, son prisme rang par rang s'il l'a voulu ; un code nomme une langue précise.
  *
  * La route porte les MÊMES bornes que la fiche de la pièce
  * (`/attachments/:id/metadata`, #4923) et, en plus, se tait sur une pièce
@@ -90,6 +90,7 @@ type Fixture = {
   readonly message?: unknown;
   readonly participant?: unknown;
   readonly reader?: unknown;
+  readonly translationDisplay?: 'original' | 'translated';
 };
 
 const registered = { isAuthenticated: true, isAnonymous: false, type: 'registered', userId: USER_ID } as const;
@@ -114,6 +115,9 @@ function buildApp(authContext: unknown, fixture: Fixture = {}) {
       findUnique: jest.fn<any>().mockResolvedValue('reader' in fixture
         ? fixture.reader
         : { systemLanguage: 'fr', regionalLanguage: null, customDestinationLanguage: null, deviceLocale: null }),
+    },
+    userPreferences: {
+      findUnique: jest.fn<any>().mockResolvedValue({ application: { translationDisplay: fixture.translationDisplay ?? 'translated' } }),
     },
     messageStatusEntry: { findFirst: jest.fn<any>().mockResolvedValue(null) },
     conversationShareLink: { findUnique: jest.fn<any>().mockResolvedValue(null) },
@@ -162,10 +166,19 @@ describe('#11329 — la langue du lecteur, rang par rang', () => {
     expect(res.headers['content-language']).toBe('fr');
   });
 
-  it('auto : un invité de lien lit dans la langue de sa participation', async () => {
+  it('auto : sans traduction automatique, l’original, même si une langue du lecteur est traduite', async () => {
+    const res = await subtitles(buildApp(registered, {
+      reader: { systemLanguage: 'es', regionalLanguage: null, customDestinationLanguage: null, deviceLocale: null },
+      translationDisplay: 'original',
+    }), 'auto');
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-language']).toBe('fr');
+  });
+
+  it('auto : un invité de lien n’a pas de réglage, il lit l’original', async () => {
     const res = await subtitles(buildApp(anonymous), 'auto');
     expect(res.statusCode).toBe(200);
-    expect(res.headers['content-language']).toBe('es');
+    expect(res.headers['content-language']).toBe('fr');
   });
 
   it('une langue NOMMÉE et traduite : servie sur la chronologie de l’original', async () => {
