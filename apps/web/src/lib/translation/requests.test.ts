@@ -111,7 +111,7 @@ describe('Une demande de traduction dure plus longtemps que l’écran (#26314)'
   });
 
   test('un refus de l’auteur se dit comme un accord manquant', async () => {
-    const { api, entry, announced } = setup({ replies: { POST: () => ({ ok: false, status: 403, error: 'non', code: 'TRANSLATION_AUTHOR_CONSENT_REQUIRED' }) } });
+    const { api, entry, announced } = setup({ replies: { POST: () => ({ ok: false, status: 403, error: 'non', code: 'TRANSLATION_REQUESTER_CONSENT_REQUIRED' }) } });
     api.request({ target, language: 'fr', place });
     await settled();
     expect(entry()?.request).toMatchObject({ state: 'failed', failure: 'consent-required' });

@@ -10,9 +10,26 @@ import {
 
 import type { TranslatableContentKind } from '@meeshy/shared/utils/translation-display';
 
-import { admittedTranslations } from '@/lib/view/display-prism';
-
 import type { Attachment } from './types';
+
+/** Ce qu'une liste de langues laisse passer d'un contenu — absent : tout. */
+export type PrismAdmission = (content: {
+  readonly originalLanguage: string | null | undefined;
+  readonly kind: TranslatableContentKind;
+  readonly target: string;
+}) => boolean;
+
+const ADMISSION_OF = new WeakMap<readonly string[], PrismAdmission>();
+
+/**
+ * UNE LISTE QUI NE VAUT QUE POUR CERTAINES PAIRES (#26314) : posée par la porte
+ * d'affichage (`lib/view/display-prism.ts`), lue par `served`. Les lecteurs
+ * n'emportent pas la loi pour un cas que le serveur seul ouvre.
+ */
+export function limitPrism(languages: readonly string[], admits: PrismAdmission): readonly string[] {
+  ADMISSION_OF.set(languages, admits);
+  return languages;
+}
 
 /**
  * LE PRISME LINGUISTIQUE — servi par `@meeshy/shared`, jamais réécrit ici.
@@ -85,11 +102,17 @@ export function served(params: {
     ? buildTranslationRecord(translations)
     : ((translations ?? {}) as Readonly<Record<string, string>>);
 
+  const admits = ADMISSION_OF.get(preferredLanguages);
+  const admitted =
+    admits === undefined
+      ? record
+      : Object.fromEntries(Object.entries(record).filter(([target]) => admits({ originalLanguage, kind, target })));
+
   // `exactOptionalPropertyTypes` : `shared` déclare `originalLanguage?: string
   // | null`, donc passer explicitement `undefined` est refusé — on n'écrit la
   // clé que lorsqu'elle a une valeur.
   const resolved = resolvePrismTranslation({
-    translations: admittedTranslations({ languages: preferredLanguages, originalLanguage, kind, translations: record }),
+    translations: admitted,
     ...(originalLanguage === undefined ? {} : { originalLanguage }),
     preferredLanguages,
   });
