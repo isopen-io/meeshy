@@ -658,7 +658,6 @@ const PENDING_CLIENT_ENTRIES = {
   'AdminEndpoint.rateLimitsUsersByUserIdReset': { issue: 24173, reason: 'POST /admin/rate-limits/users/:userId/reset — remettre à zéro les limites d’un compte, console web seulement' },
   // La traduction demandée une fois et les paires ouvertes par défaut (#26312) : le serveur est livré, iOS les lit avec
   // la feuille des messages (#26314) ; l'écriture des paires reste à la console web.
-  'TranslationRequestsEndpoint.root': { issue: 26314, reason: 'POST+GET /translation-requests — demander un contenu dans une langue et relire ses demandes' },
   'AdminEndpoint.translationDisplay': { issue: 26319, reason: 'GET+PUT /admin/translation-display — ouvrir ou fermer une paire, console web seulement' },
   // Les dossiers gardés du Kernel (#26055) : le serveur est en ligne, l'écran « Messages » de l'iPhone l'appellera.
 };
