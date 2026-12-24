@@ -312,7 +312,7 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
     expect(signalsOf(web)).toEqual(['offer']);
     expect(signalsOf(iphone)).toContain(candidateLine(1));
 
-    skewMs += LOSING_DEVICE_WINDOW_MS + 1_000;
+    skewMs += LOSING_DEVICE_WINDOW_MS + 1_000; // sous le battement engine.io (45 s) : au-delà, le client se coupe tout seul
     const hangup = await ack(web.socket, CALL_EVENTS.END, { callId, reason: 'completed' });
     web.socket.emit(CALL_EVENTS.LEAVE, { callId });
     await settle();
@@ -366,7 +366,7 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
     expect(signalsOf(second)).toContain(candidateLine(2));
     expect(signalsOf(callerDevice)).toEqual(['answer', candidateLine(1)]);
     expect(signalsOf(first)).toEqual(['offer']);
-    expect(toldAnsweredElsewhere(first)).toBe(false);
+    expect(takenOverMarks(first)).toBe(1);
   }, 20_000);
 
   it('l’ancien tenant évincé est prévenu avec la marque de reprise, et son call:end comme son call:leave ne terminent rien', async () => {
@@ -381,7 +381,6 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
     expect(takenOverMarks(second)).toBe(0);
     expect(takenOverMarks(callerDevice)).toBe(0);
 
-    skewMs += LOSING_DEVICE_WINDOW_MS + 1_000;
     const hangup = await ack(first.socket, CALL_EVENTS.END, { callId, reason: 'completed' });
     first.socket.emit(CALL_EVENTS.LEAVE, { callId });
     await send(first, callId, candidate(callee, caller, 9));
@@ -422,10 +421,10 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
     const laptop = await device(caller);
     await join(laptop, callId);
     await settle();
+    expect(takenOverMarks(callerDevice)).toBe(1);
     const hangup = await ack(callerDevice.socket, CALL_EVENTS.END, { callId, reason: 'completed' });
     await settle();
 
-    expect(takenOverMarks(callerDevice)).toBe(1);
     expect(hangup.success).toBe(true);
     expect(ended).not.toContain(callId);
   }, 20_000);

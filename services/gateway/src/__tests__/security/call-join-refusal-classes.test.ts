@@ -94,6 +94,7 @@ const APPELS_POST_ECRITURE_DECLARES: Readonly<Record<string, { readonly verdict:
   'this.cancelDisconnectGrace': { verdict: 'aucune-levee', raison: 'lit une Map, annule un minuteur, journalise — aucune levée possible' },
   'socket.join': { verdict: 'levee-non-classee', raison: "erreur d'adaptateur Socket.IO : son message n'est le préfixe d'aucun code connu" },
   'this.callHolders.refusesJoin': { verdict: 'aucune-levee', raison: 'lit une Map ; un échec de `fetchSockets` est avalé et rend faux (#25742)' },
+  'hasUserAlreadyAnswered': { verdict: 'aucune-levee', raison: 'fonction pure sur la session déjà lue : dit si ce compte avait décroché, pour marquer la reprise (#26247)' },
   'socket.emit': { verdict: 'levee-non-classee', raison: "erreur d'adaptateur Socket.IO : son message n'est le préfixe d'aucun code connu" },
   'socket.leave': { verdict: 'levee-non-classee', raison: "erreur d'adaptateur Socket.IO : son message n'est le préfixe d'aucun code connu" },
   evictStaleSameUserSockets: { verdict: 'levee-non-classee', raison: 'aucun `throw` dans `socketio/call-room-eviction.ts` (mesuré) ; un échec de `fetchSockets` porte un message d\'adaptateur' },
