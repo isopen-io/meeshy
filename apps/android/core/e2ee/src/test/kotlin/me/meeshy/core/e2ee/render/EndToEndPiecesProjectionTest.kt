@@ -101,13 +101,13 @@ class EndToEndPiecesProjectionTest {
         assertThat(message.content).isEmpty()
     }
 
-    /** Ouverte, une pièce se montre dans Meeshy et n'en sort pas ; la légende se copie. Et la marque ne s'écrit jamais. */
+    /** Ouverte, une pièce ne s'enregistre ni ne se partage ; elle se transfère par une nouvelle copie et s'image (#26305). Et la marque ne s'écrit jamais. */
     @Test
-    fun anOpenedPiece_neverLeavesMeeshy_andItsMarkIsNeverWritten() {
+    fun anOpenedPiece_isForwardedButNeverSavedNorShared_andItsMarkIsNeverWritten() {
         val message = shown(content(pointer()), photoId)
         val piece = message.attachments.single()
 
-        assertThat(MessageExit.entries.filter(message.exitOffer()::offers)).containsExactly(MessageExit.COPY)
+        assertThat(MessageExit.entries.filter(message.exitOffer()::offers)).containsExactly(MessageExit.FORWARD, MessageExit.COPY, MessageExit.IMAGINE)
         assertThat(PieceSealing.withholds(piece, message, conversationIsEncrypted = false)).isTrue()
         assertThat(Json.encodeToString(ApiMessageAttachment.serializer(), piece)).doesNotContain("openedOnDevice")
         val claimed = Json.decodeFromString(ApiMessageAttachment.serializer(), """{"id":"x"}""")

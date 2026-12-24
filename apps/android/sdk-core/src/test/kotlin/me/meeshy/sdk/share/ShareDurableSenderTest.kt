@@ -9,6 +9,7 @@ import me.meeshy.sdk.conversation.MessageForwardService
 import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.media.MediaUploadQueue
+import me.meeshy.sdk.media.readAll
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.share.SharePendingShare
 import me.meeshy.sdk.model.share.ShareFailure

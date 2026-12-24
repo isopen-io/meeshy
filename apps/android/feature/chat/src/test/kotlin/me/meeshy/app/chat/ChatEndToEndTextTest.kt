@@ -51,7 +51,7 @@ class ChatEndToEndTextTest {
     }
 
     @Test
-    fun `a message opened on this device shows its text but is never forwarded`() {
+    fun `a message opened on this device shows its text and is forwarded by a new copy (#26305)`() {
         val opened = BubbleContentBuilder.build(
             ApiMessage(id = "m1", conversationId = "c1", senderId = "other", content = "Bonjour", isEncrypted = false, encryptionMode = "e2ee"),
             currentUserId = "me",
@@ -60,6 +60,6 @@ class ChatEndToEndTextTest {
 
         assertThat(opened.isEndToEndOpened).isTrue()
         assertThat(opened.isEndToEndSealed).isFalse()
-        assertThat(MessageActionMenu.actions(opened.actionContext(canWrite = true))).doesNotContain(MessageAction.Forward)
+        assertThat(MessageActionMenu.actions(opened.actionContext(canWrite = true))).contains(MessageAction.Forward)
     }
 }
