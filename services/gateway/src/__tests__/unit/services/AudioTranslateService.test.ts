@@ -467,10 +467,23 @@ describe('AudioTranslateService', () => {
       expect(result.status).toBe('pending');
     });
 
-    it('uses ASYNC_SUBMIT_TIMEOUT', async () => {
-      const promise = service.translateAsync('user-1', { targetLanguages: ['fr'] });
+    it('sends the job under the id the caller already recorded (#26330)', async () => {
+      const promise = service.translateAsync('user-1', { targetLanguages: ['fr'], jobId: 'job-recorded' });
+      emitVoiceSuccess(zmq, { jobId: 'job-recorded', status: 'pending' });
+      await promise;
+
+      expect(zmq.sendVoiceAPIRequest.mock.calls[0][0]).toMatchObject({ taskId: 'job-recorded' });
+    });
+
+    it('a busy translator that acknowledges late has still received the job: it stays pending (#26330)', async () => {
+      const promise = service.translateAsync('user-1', { targetLanguages: ['fr'], jobId: 'job-recorded' });
       jest.advanceTimersByTime(ASYNC_SUBMIT_TIMEOUT + 1);
-      await expect(promise).rejects.toMatchObject({ code: 'TIMEOUT' });
+      await expect(promise).resolves.toEqual({ jobId: 'job-recorded', status: 'pending' });
+    });
+
+    it('a job that could not be sent is refused', async () => {
+      zmq.sendVoiceAPIRequest.mockRejectedValueOnce(new Error('closed'));
+      await expect(service.translateAsync('user-1', { targetLanguages: ['fr'] })).rejects.toMatchObject({ code: 'SEND_FAILED' });
     });
   });
 
