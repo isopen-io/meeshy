@@ -67,6 +67,17 @@ const readByServer = (p: Protection): boolean =>
  *   coexiste avec la couche serveur et ne couvre que le TEXTE : une pièce
  *   jointe n'a que la couche serveur, celle que la passerelle lit déjà pour
  *   transcrire et traduire. Rien de ce qui est réservé aux appareils n'est lu ici.
+ *   Relevé des trois clients : aucun ne chiffre une pièce hors du bout en bout,
+ *   et la seule porte d'un fichier chiffré sur l'appareil
+ *   (`endToEndBlobUpload.ts`) écrit `encryptionMode: 'e2ee'` sur la PIÈCE, que
+ *   cette loi ferme quel que soit le mode du message.
+ *
+ * **Décision : le mode lu est celui du MESSAGE, pas celui de la conversation.**
+ * Un ancien message `server` d'une conversation passée en `e2ee` garde sa
+ * transcription, comme il garde son texte : le serveur l'a lu quand il l'a
+ * produite, et la taire n'en ferait pas un contenu de bout en bout. PRODUIRE un
+ * texte neuf dans cette conversation reste fermé, sur le mode de la conversation
+ * (`serverReadsAttachmentCarrier`).
  *
  * **La PIÈCE est jugée plus strictement que le message** : `isEncrypted: true`
  * la ferme dans tous les modes. Le scellement au repos de ses fichiers (#13100)

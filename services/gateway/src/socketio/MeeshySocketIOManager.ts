@@ -2343,8 +2343,8 @@ export class MeeshySocketIOManager {
 
       logger.debug(`transcription:ready msg=${data.messageId} attach=${data.attachmentId} lang=${data.transcription.language} segments=${data.transcription.segments?.length ?? 0}`);
 
-      // La conversation ET la protection du porteur, en une lecture (#20857).
-      const { conversationId, protection } = await flooredMessageContext(this.prisma, data.messageId, (error) =>
+      // La conversation ET la protection de la pièce et du porteur, en une lecture (#20857).
+      const { conversationId, protection } = await flooredMessageContext(this.prisma, data, (error) =>
         logger.error(`❌ [SocketIOManager] Erreur récupération conversation pour transcription:`, error));
 
       if (!conversationId) {
@@ -2466,8 +2466,8 @@ export class MeeshySocketIOManager {
     try {
       logger.debug(`${logPrefix} audio-translation:ready msg=${data.messageId} attach=${data.attachmentId} lang=${data.language} segments=${data.translatedAudio?.segments?.length ?? 0}`);
 
-      // La conversation ET la protection du porteur, en une lecture (#20857).
-      const { conversationId, protection } = await flooredMessageContext(this.prisma, data.messageId, (error) =>
+      // La conversation ET la protection de la pièce et du porteur, en une lecture (#20857).
+      const { conversationId, protection } = await flooredMessageContext(this.prisma, data, (error) =>
         logger.error(`❌ [SocketIOManager] Erreur récupération conversation pour traduction:`, error));
 
       if (!conversationId) {
