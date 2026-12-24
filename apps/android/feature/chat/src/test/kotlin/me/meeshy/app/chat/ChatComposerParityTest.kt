@@ -62,8 +62,8 @@ import me.meeshy.sdk.recording.AudioRecordingProviding
 import me.meeshy.sdk.recording.AudioRecordingResult
 import me.meeshy.sdk.model.MessageSticker
 import me.meeshy.ui.component.composer.ComposerStickerPick
-import me.meeshy.ui.component.composer.ComposerStickerSheet
-import me.meeshy.ui.component.composer.LocalComposerStickerSheet
+import me.meeshy.ui.component.composer.ComposerStickerPage
+import me.meeshy.ui.component.composer.LocalComposerStickerPage
 import me.meeshy.ui.haptics.LocalMeeshyHapticSink
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
@@ -110,11 +110,11 @@ class ChatComposerParityTest {
         configuration: ComposerConfiguration = ComposerConfiguration.CONVERSATION,
         haptics: HapticSink? = null,
         voiceAutoStart: Boolean = false,
-        stickerSheet: ComposerStickerSheet? = null,
+        stickerPage: ComposerStickerPage? = null,
         onSendSticker: ((ComposerStickerPick) -> Unit)? = null,
     ) {
         MeeshyTheme(darkTheme = false) {
-            CompositionLocalProvider(LocalMeeshyHapticSink provides haptics, LocalComposerStickerSheet provides stickerSheet) { ChatComposer(
+            CompositionLocalProvider(LocalMeeshyHapticSink provides haptics, LocalComposerStickerPage provides stickerPage) { ChatComposer(
                 draft = draft, draftRevision = 0, canSend = draft.isNotBlank(), isEditing = isEditing,
                 affordances = affordances, slowMode = slowMode, replyBanner = replyBanner,
                 clipboardContent = null, languageCode = "fr", accentColor = Color.Blue,
@@ -649,9 +649,9 @@ class ChatComposerParityTest {
                 draft = "a".repeat(2_012),
                 haptics = haptics,
                 onSendSticker = { sent += it },
-                stickerSheet = { onPick, _ ->
+                stickerPage = { current, onPick ->
                     opened += 1
-                    androidx.compose.runtime.LaunchedEffect(Unit) { onPick(pick) }
+                    androidx.compose.runtime.LaunchedEffect(current) { if (current) onPick(pick) }
                 },
             )
         }
@@ -662,7 +662,6 @@ class ChatComposerParityTest {
                 SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab),
         ).performClick()
         compose.waitForIdle()
-        compose.onNodeWithText(string(UiR.string.composer_drawer_door_sticker)).performClick()
         compose.waitUntil(timeoutMillis = 5_000) { sent.isNotEmpty() }
         assertThat(opened).isAtLeast(1)
         assertThat(sent).hasSize(1)
