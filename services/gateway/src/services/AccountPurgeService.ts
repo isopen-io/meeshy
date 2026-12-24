@@ -76,6 +76,7 @@ export type AccountPurgeSummary = {
   readonly emailInvitationsDeleted: number;
   /** Ses demandes d'entrée en communauté (#19429) : chacune porte son pays d'arrivée. */
   readonly communityJoinRequestsDeleted: number;
+  readonly translationRequestsDeleted: number;
   /** Ses préférences, statistiques, jetons d'authentification, marques personnelles, rôles d'agent et paliers (#4225). */
   readonly accountScopedRowsDeleted: number;
   readonly kernelVaultsErased: number;
@@ -161,7 +162,7 @@ export async function purgeAccountIsolatedData(
   options: AccountPurgeOptions = {},
 ): Promise<AccountPurgeSummary> {
   if (!isValidObjectId(userId)) throw new Error('INVALID_USER_ID');
-  const [sessions, pushTokens, voiceProfile, relations, pairInteractionDays, relationConsents, friendRequests, friendSuggestions, contactAliases, shareLinks, notifications, addressBook, sharedTranslations, game, packs, readingTelemetry, callTelemetry, e2ee, externalPeerHandles, profileAddresses, storyHighlights, profileLinkVisitDays, emailInvitations, communityJoinRequests, accountScopedRows, kernelVaults] =
+  const [sessions, pushTokens, voiceProfile, relations, pairInteractionDays, relationConsents, friendRequests, friendSuggestions, contactAliases, shareLinks, notifications, addressBook, sharedTranslations, game, packs, readingTelemetry, callTelemetry, e2ee, externalPeerHandles, profileAddresses, storyHighlights, profileLinkVisitDays, emailInvitations, communityJoinRequests, translationRequests, accountScopedRows, kernelVaults] =
     await Promise.all([
       prisma.userSession.deleteMany({ where: { userId } }),
       prisma.pushToken.deleteMany({ where: { userId } }),
@@ -207,6 +208,8 @@ export async function purgeAccountIsolatedData(
       eraseSentInvitationsOf(prisma, userId),
       // #19429 : ses demandes d'entrée en communauté — son pays d'arrivée, et une demande qu'on accepterait après lui.
       prisma.communityJoinRequest.deleteMany({ where: { userId } }),
+      // #26312 : ce qu'il a demandé à faire traduire.
+      prisma.translationRequest.deleteMany({ where: { requesterId: userId } }),
       // #4225 : ce que seul ce compte lit, que la pierre tombale empêchait la cascade d'emporter.
       eraseAccountScopedRowsOf(prisma, userId),
       // Audit de #21482 : son coffre My Kernel, ses clés enveloppées et ses parts chiffrées.
@@ -246,6 +249,7 @@ export async function purgeAccountIsolatedData(
     profileLinkVisitDaysDeleted: profileLinkVisitDays,
     emailInvitationsDeleted: emailInvitations,
     communityJoinRequestsDeleted: communityJoinRequests.count,
+    translationRequestsDeleted: translationRequests.count,
     accountScopedRowsDeleted: accountScopedRows,
     kernelVaultsErased: kernelVaults,
   };
@@ -259,7 +263,7 @@ export async function purgeAccountIsolatedData(
       `packChoices=${packs.choicesDeleted} stickers=${packs.libraryDeleted} packSubmissions=${packs.submissionsDeleted} ` +
       `packsAnonymized=${packs.publishedAnonymized} packFiles=${packs.filesDeleted} packOwnerships=${packs.ownershipsDeleted} partnerProfiles=${packs.partnerProfilesDeleted} ` +
       `impressions=${readingTelemetry.impressions} engagements=${readingTelemetry.engagements} ` +
-      `views=${readingTelemetry.views} contentEvents=${readingTelemetry.contentEvents} callTelemetry=${callTelemetry} externalPeerHandles=${externalPeerHandles} profileAddresses=${profileAddresses} storyHighlights=${storyHighlights.count} profileLinkVisitDays=${profileLinkVisitDays} emailInvitations=${emailInvitations} communityJoinRequests=${communityJoinRequests.count} accountScopedRows=${accountScopedRows} kernelVaults=${kernelVaults}`
+      `views=${readingTelemetry.views} contentEvents=${readingTelemetry.contentEvents} callTelemetry=${callTelemetry} externalPeerHandles=${externalPeerHandles} profileAddresses=${profileAddresses} storyHighlights=${storyHighlights.count} profileLinkVisitDays=${profileLinkVisitDays} emailInvitations=${emailInvitations} communityJoinRequests=${communityJoinRequests.count} translationRequests=${translationRequests.count} accountScopedRows=${accountScopedRows} kernelVaults=${kernelVaults}`
   );
 
   return summary;

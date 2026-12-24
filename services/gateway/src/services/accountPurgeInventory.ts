@@ -42,6 +42,7 @@ export const ACCOUNT_PURGE_INVENTORY: Readonly<Record<string, AccountPurgeVerdic
   notification: direct('userId'),
   storyHighlight: direct('ownerId'),
   communityJoinRequest: direct('userId'),
+  translationRequest: direct('requesterId'),
   bloodLocationPoint: direct('ownerId'),
   bloodLocationConsultation: direct('observedId', 'observerId'),
   userRelation: direct('userLowId', 'userHighId'),

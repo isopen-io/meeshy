@@ -51,6 +51,7 @@ function fakePrisma(overrides: Record<string, any> = {}) {
     // Les albums « à la une » (#19394) : un compte qui n'en a composé aucun.
     storyHighlight: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
     communityJoinRequest: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
+    translationRequest: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
     kernelVault: { findUnique: jest.fn<any>().mockResolvedValue(null) },
     kernelSession: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
     kernelDestroyToken: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
@@ -229,6 +230,13 @@ describe('purgeAccountIsolatedData', () => {
     const summary = await purgeAccountIsolatedData(prisma, USER_ID, NO_FILES);
     expect(prisma.communityJoinRequest.deleteMany).toHaveBeenCalledWith({ where: { userId: USER_ID } });
     expect(summary.communityJoinRequestsDeleted).toBe(2);
+  });
+
+  it('#26312 — retire ce que le compte a demandé à faire traduire', async () => {
+    const prisma = fakePrisma({ translationRequest: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 3 }) } });
+    const summary = await purgeAccountIsolatedData(prisma, USER_ID, NO_FILES);
+    expect(prisma.translationRequest.deleteMany).toHaveBeenCalledWith({ where: { requesterId: USER_ID } });
+    expect(summary.translationRequestsDeleted).toBe(3);
   });
 
   it("efface l'agrégat des visites de son lien de profil (#19206)", async () => {

@@ -9,7 +9,19 @@ import { TRANSLATION_ENGINES } from '../utils/translation-display.js';
  * La clé (`translationRequestKey`) rend la demande idempotente : même contenu,
  * même version, même langue, une seule tâche. Aucun champ ne porte de texte.
  */
-export const TRANSLATION_TARGET_KINDS = ['message', 'attachment', 'post', 'post-media', 'comment', 'story-text'] as const;
+export const TRANSLATION_TARGET_KINDS = [
+  'message',
+  /** Le vocal ou la vidéo d'un message. */
+  'attachment',
+  'post',
+  /** Le son d'un post, d'un réel, d'une story ou d'un commentaire. */
+  'post-media',
+  /** La légende d'un média publié. */
+  'media-caption',
+  'comment',
+  /** Tous les textes posés sur une story, sa légende comprise. */
+  'story-text',
+] as const;
 export const TRANSLATION_STAGE_KINDS = ['transcription', 'text', 'voice'] as const;
 export const TRANSLATION_STAGE_STATES = ['pending', 'running', 'ready', 'failed', 'skipped'] as const;
 export const TRANSLATION_REQUEST_STATES = ['pending', 'running', 'partial', 'ready', 'failed', 'cancelled'] as const;
@@ -37,7 +49,7 @@ export const TranslationTargetSchema = z
   .object({
     kind: z.enum(TRANSLATION_TARGET_KINDS),
     id: identifier,
-    /** L'objet texte d'une story, le commentaire d'un post : ce que `id` ne suffit pas à nommer. */
+    /** Une partie que `id` ne suffit pas à nommer. */
     part: identifier.optional(),
   })
   .strict();
@@ -69,3 +81,9 @@ export const TranslationRequestSchema = z
   })
   .strict();
 export type TranslationRequest = z.infer<typeof TranslationRequestSchema>;
+
+/** Ce qu'envoie `POST /translation-requests`. La version et la langue d'origine se lisent côté serveur. */
+export const TranslationRequestInputSchema = z
+  .object({ target: TranslationTargetSchema, targetLanguage: language })
+  .strict();
+export type TranslationRequestInput = z.infer<typeof TranslationRequestInputSchema>;

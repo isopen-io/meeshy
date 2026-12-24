@@ -112,6 +112,7 @@ import * as AdminInvitations from './admin/invitations';
 import { analyticsRoutes } from './admin/analytics';
 import { languagesRoutes } from './admin/languages';
 import { translationDisplayAdminRoutes, translationDisplayRoutes } from './translation-display';
+import { translationRequestRoutes } from './translation-requests';
 import { engagementScaleAdminRoutes } from './admin/engagement-scale';
 import * as AdminMessages from './admin/messages';
 import { registerContentRoutes } from './admin/content';
@@ -389,9 +390,11 @@ export const ROUTE_TABLE_BEFORE_ATTACHMENTS: readonly RouteRegistrationEntry[] =
   // DÉPRÉCIÉ par décision du porteur (#22989) : le client cherche chez KLIPY avec
   // la clé que `integrations` lui distribue. Se retire à usage nul (#23011).
   { name: 'gifs', prefix: `${API_PREFIX}/gifs`, module: gifsRoutes },
+  // Original ou traduction : les paires traduites par défaut, et les demandes qui durent (#26312).
+  { name: 'translation-display', prefix: API_PREFIX, module: translationDisplayRoutes },
+  { name: 'translation-requests', prefix: API_PREFIX, module: translationRequestRoutes },
   // La configuration des services tiers que le CLIENT emploie lui-même (#22989) :
   // la passerelle DISTRIBUE une clé par plateforme, elle ne relaie rien.
-  { name: 'translation-display', prefix: API_PREFIX, module: translationDisplayRoutes },
   { name: 'client-integrations', prefix: API_PREFIX, module: clientIntegrationRoutes },
   // L'aperçu Open Graph d'un site externe (#25968), lu par la passerelle à la place
   // du lecteur : `GET /link-preview?url=`, comptes inscrits seulement.

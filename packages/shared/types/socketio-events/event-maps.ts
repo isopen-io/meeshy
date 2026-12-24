@@ -24,6 +24,7 @@ import type { ConversationEngagementSnapshot, PostEngagementSnapshot } from '../
 import type { GameMissionsUpdatedEventData, GameUpdatedEventData } from '../game-sync.js';
 import type { GroupChallengeProgressedEventData } from '../game-group-challenge.js';
 import type { ProfileUpdatedEventData } from '../own-profile-sync.js';
+import type { TranslationRequest } from '../translation-request.js';
 import type { ContentCaptureAck, ContentCaptureReportInput } from '../content-capture.js';
 // Import pour les événements sociaux (posts, stories, statuts, commentaires)
 import type {
@@ -540,6 +541,7 @@ export interface ServerToClientEvents {
   [SERVER_EVENTS.AUDIO_TRANSLATIONS_PROGRESSIVE]: (data: AudioTranslationsProgressiveEventData) => void;
   [SERVER_EVENTS.AUDIO_TRANSLATIONS_COMPLETED]: (data: AudioTranslationsCompletedEventData) => void;
   [SERVER_EVENTS.TRANSCRIPTION_READY]: (data: TranscriptionReadyEventData) => void;
+  [SERVER_EVENTS.TRANSLATION_REQUEST_UPDATED]: (data: TranslationRequest) => void;
   [SERVER_EVENTS.TRANSLATION_FAILED]: (data: TranslationFailedEventData) => void;
   [SERVER_EVENTS.AUDIO_TRANSLATION_FAILED]: (data: AudioTranslationFailedEventData) => void;
   [SERVER_EVENTS.TRANSCRIPTION_FAILED]: (data: TranscriptionFailedEventData) => void;

@@ -6658,6 +6658,36 @@ model TranslationDisplayConfig {
   updatedAt   DateTime @updatedAt
 }
 
+/// Une traduction ou une transcription demandée par UNE personne (#26312) : elle
+/// survit à la fermeture de la feuille, de l'écran et de l'app. Jamais de texte ici,
+/// seulement ce qui est demandé et où cela en est (`TranslationRequest`,
+/// `@meeshy/shared/types/translation-request`). Effacée 7 jours après sa dernière
+/// nouvelle, et avec le compte.
+model TranslationRequest {
+  id              String   @id @default(auto()) @map("_id") @db.ObjectId
+  requesterId     String   @db.ObjectId
+  /// `translationRequestKey` : même contenu, même version, même langue, une demande.
+  key             String
+  targetKind      String
+  targetId        String
+  targetPart      String?
+  contentVersion  String
+  sourceLanguage  String?
+  targetLanguage  String
+  engine          String   @default("meeshy")
+  /// `TranslationStage[]`, relu par le schéma partagé à chaque lecture.
+  stages          Json
+  state           String
+  failure         String?
+  requestedAt     DateTime @default(now())
+  updatedAt       DateTime @default(now())
+
+  @@unique([requesterId, key])
+  @@index([requesterId, updatedAt])
+  @@index([state, updatedAt])
+  @@index([updatedAt])
+}
+
 /// Ce qu'une conversation a rapporté à UN utilisateur (#8906) — « N (M) 🔥 »
 /// de l'en-tête et de la rangée focale. Un document par (utilisateur,
 /// conversation), écrit UNIQUEMENT par `EngagementService` au crédit d'un geste

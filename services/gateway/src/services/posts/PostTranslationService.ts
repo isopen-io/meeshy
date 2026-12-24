@@ -13,6 +13,7 @@ import type { SocialEventsHandler } from '../../socketio/handlers/SocialEventsHa
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { isUrlOnly } from '../../utils/url-content';
 import { isContentDerivedFromTextObjects, storyTextObjectText } from './storyContentComposition';
+import { storyTranslatableTexts } from './storyEffectsV3';
 import { translationTargetId, translationTargetNamespace } from '../zmq-translation/utils/zmq-helpers';
 import { detectContentLanguage } from '../../utils/content-language';
 
@@ -146,7 +147,7 @@ export class PostTranslationService {
     // le 2026-07-27. L'index se recompose désormais à partir des traductions
     // des overlays (`StoryTextObjectTranslationService`), il n'a plus rien à
     // demander pour lui-même. Une VRAIE légende, elle, garde son pipeline.
-    if (isContentDerivedFromTextObjects(post.content, (post.storyEffects as { textObjects?: unknown } | null)?.textObjects)) {
+    if (isContentDerivedFromTextObjects(post.content, storyTranslatableTexts(post.storyEffects))) {
       log.info('PostTranslation: content is the text-objects index — derived, not translated', { postId, targetLanguage });
       return;
     }
@@ -204,7 +205,7 @@ export class PostTranslationService {
    * langue que personne n'avait encore. Une seule cible, donc, et on saute
    * tout ce qui est déjà couvert.
    *
-   * L'index passé au traducteur est la position dans `textObjects` : c'est la
+   * L'index passé au traducteur est la position dans `storyTranslatableTexts` : c'est la
    * clé que `StoryTextObjectTranslationService` utilise pour reposer le
    * résultat au bon endroit.
    */
@@ -214,15 +215,9 @@ export class PostTranslationService {
     targetLanguage: string,
     force = false,
   ): Promise<void> {
-    const effects = storyEffects as { textObjects?: unknown } | null | undefined;
-    const textObjects = Array.isArray(effects?.textObjects) ? effects.textObjects : [];
-    if (textObjects.length === 0) return;
-
-    textObjects.forEach((raw, index) => {
-      const obj = raw as {
-        text?: unknown; content?: unknown;
-        sourceLanguage?: unknown; translations?: unknown;
-      };
+    // Les deux formes de story (`textObjects` v1, `scenes[].objects` v3) : l'index
+    // est celui de cette énumération, le même que relit la persistance.
+    (storyTranslatableTexts(storyEffects) ?? []).forEach((obj, index) => {
       // `text` est la clé canonique du composer iOS ; `content` l'alias legacy
       // pré-renommage, encore présent en base et accepté par le décodeur SDK.
       const text = (storyTextObjectText(obj) ?? '').trim();

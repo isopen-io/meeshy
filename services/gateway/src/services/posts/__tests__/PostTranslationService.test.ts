@@ -319,6 +319,19 @@ describe('PostTranslationService', () => {
       );
     });
 
+    it('#26312 — traduit aussi les textes d’une story v3, rangés dans ses scènes', async () => {
+      const text = (id: string, value: string) => ({ id, kind: 'text', locale: 'en', payload: { text: value } });
+      const { service, zmqClient } = makeService({
+        post: storyWithCanvasText({
+          content: null,
+          storyEffects: { v: 3, scenes: [{ objects: [{ id: 'i', kind: 'image', payload: {} }, text('a', 'Good morning')] }, { objects: [text('b', 'See you soon')] }] },
+        }),
+      });
+      await service.translateOnDemand('post-1', 'fr');
+      const calls = (zmqClient.translateTextObject as jest.Mock).mock.calls as Array<[{ text: string; textObjectIndex: number }]>;
+      expect(calls.map(([sent]) => [sent.textObjectIndex, sent.text])).toEqual([[0, 'Good morning'], [1, 'See you soon']]);
+    });
+
     it('asks only for the language the reader picked, not the whole audience', async () => {
       const { service, zmqClient } = makeService({ post: storyWithCanvasText() });
       await service.translateOnDemand('post-1', 'de');
