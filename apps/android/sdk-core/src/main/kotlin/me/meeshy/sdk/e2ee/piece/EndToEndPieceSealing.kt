@@ -121,9 +121,9 @@ internal class OpenedPieceStream(private val reader: E2eeAttachmentReader, priva
 }
 
 /** Une pièce ouverte sur l'appareil, vue par la file des envois ordinaires : relisible, jamais posée en clair sur le disque. */
-internal class OpenedPieceUpload(override val size: Long, private val open: () -> E2eeAttachmentReader) : MediaUploadSource {
+internal class OpenedPieceUpload(override val size: Long, private val newReader: () -> E2eeAttachmentReader) : MediaUploadSource {
     override fun open(offset: Long): InputStream {
         require(offset in 0..size) { "offset $offset outside 0..$size" }
-        return OpenedPieceStream(open(), offset)
+        return OpenedPieceStream(newReader(), offset)
     }
 }
