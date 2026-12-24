@@ -2,6 +2,7 @@ import { lazy, Suspense, useState, type ReactNode } from 'react';
 
 import type { EditPostOutcome } from '@/lib/api/publication-actions';
 import type { PublicationImageRequest } from '@/lib/export/publication-image-store';
+import { hasOtherLanguages } from '@/lib/feed/content-translation';
 import type { FeedCardModel } from '@/lib/feed/card-model';
 import type { ReportReason } from '@/lib/api/reports';
 import type { DraftStore } from '@/lib/send/draft-store';
@@ -89,6 +90,7 @@ export function FeedPostMenu({
   text,
   originalText,
   originalLanguage,
+  canTranslate = false,
   bookmarked,
   commentsDisabled = false,
   studioEditable = false,
@@ -115,6 +117,8 @@ export function FeedPostMenu({
   readonly originalText: string | undefined;
   /** La langue de `originalText` — le `lang` du champ d'édition. */
   readonly originalLanguage: string | undefined;
+  /** « Traduire » (#26315) — la carte porte un texte qu'on peut lire dans une autre langue. */
+  readonly canTranslate?: boolean;
   readonly bookmarked: boolean;
   /** LE RÉGLAGE PROPRE de la publication (#16541) — « Désactiver » ou « Réactiver les commentaires ». */
   readonly commentsDisabled?: boolean;
@@ -155,6 +159,7 @@ export function FeedPostMenu({
     authorId,
     isDetail,
     hasText: text !== undefined && text.trim() !== '',
+    canTranslate,
     canShare: onShare !== undefined,
     canSave: onGesture !== undefined,
     viewerIsAdministrator: menu.viewerIsAdministrator === true,
@@ -324,6 +329,7 @@ export function ModelPostMenu({
       text={model.text?.full}
       originalText={model.text?.original}
       originalLanguage={model.text?.originalLanguage}
+      canTranslate={(!model.isReel || model.text !== undefined) && hasOtherLanguages(model.translatable, menu.viewerId !== null)}
       bookmarked={model.viewer.bookmarked}
       commentsDisabled={model.commentsDisabled === true}
       studioEditable={model.repostOf === undefined && (model.scene !== undefined || model.media.length > 0)}

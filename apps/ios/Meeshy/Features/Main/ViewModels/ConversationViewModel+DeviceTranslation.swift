@@ -26,7 +26,7 @@ extension ConversationViewModel: DeviceTranslationConversationSource {
 
     var deviceTranslationMessages: [Message] { messages }
 
-    var deviceTranslationReaderLanguages: [String] { preferredLanguages }
+    var deviceTranslationReaderLanguages: [String] { displayedLanguages }
 
     var deviceTranslationTriggers: AnyPublisher<Void, Never> {
         Publishers.Merge(

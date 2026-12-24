@@ -50,7 +50,7 @@ import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { useMinute } from '@/lib/view/use-minute';
 import { PULL_THRESHOLD, pullTransform } from '@/lib/view/pull-to-refresh';
 import { usePullToRefresh } from '@/lib/view/use-pull-to-refresh';
-import { useDisplayLanguages } from '@/lib/view/use-display-languages';
+import { useContentChoices, useDisplayLanguages } from '@/lib/view/use-display-languages';
 import { useScrollportMemory } from '@/lib/view/use-scrollport-memory';
 import { useStoryRailProps } from '@/lib/view/use-story-rail';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
@@ -305,6 +305,7 @@ export default function FeedScreen() {
   const online = useOnline();
   const feed = useFeed();
   const displayLanguages = useDisplayLanguages();
+  const chosen = useContentChoices();
   /** `minute` force le recalcul de l'heure relative à chaque minute — même
    * discipline que la Lentille (`useMinute`, `conversations.tsx`). */
   const minute = useMinute();
@@ -357,12 +358,12 @@ export default function FeedScreen() {
 
 
   const models = useMemo(
-    () => posts.map((post) => resolveFeedCardModel(post, { preferredLanguages: displayLanguages, now: new Date() })),
+    () => posts.map((post) => resolveFeedCardModel(post, { preferredLanguages: displayLanguages, chosen, now: new Date() })),
     // `minute` n'entre dans AUCUNE expression du calcul : c'est volontaire —
     // elle y est la clé qui fait réévaluer `new Date()` (même motif que
     // `conversations.tsx`).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [posts, displayLanguages, minute],
+    [posts, displayLanguages, chosen, minute],
   );
 
   /* COMMENTER DEPUIS LE FIL — `onComment` vient du MÊME hôte que les deux
