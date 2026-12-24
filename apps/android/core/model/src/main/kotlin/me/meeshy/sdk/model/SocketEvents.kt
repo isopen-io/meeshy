@@ -5,6 +5,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.JsonObject
 import me.meeshy.sdk.model.preview.ConversationActiveCall
 import me.meeshy.sdk.model.preview.ConversationLastReaction
 import me.meeshy.sdk.model.preview.ConversationPreviewSticker
@@ -287,6 +288,10 @@ data class ConversationUpdatedSocketEvent(
     val defaultWriteRole: String? = null,
     val isAnnouncementChannel: Boolean? = null,
     val slowModeSeconds: Int? = null,
+    @Serializable(with = LifetimeSecondsUpdateSerializer::class)
+    val messageLifetimeSeconds: PreviewFieldUpdate<Int> = PreviewFieldUpdate.Unchanged,
+    @Serializable(with = SharedBackgroundUpdateSerializer::class)
+    val sharedBackground: PreviewFieldUpdate<JsonObject> = PreviewFieldUpdate.Unchanged,
     val autoTranslateEnabled: Boolean? = null,
     val lastMessageAt: String? = null,
     @Serializable(with = StringUpdateSerializer::class)

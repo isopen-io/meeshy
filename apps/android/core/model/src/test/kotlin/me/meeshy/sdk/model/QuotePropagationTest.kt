@@ -65,6 +65,37 @@ class QuotePropagationTest {
     }
 
     @Test
+    fun `au bout de sa duree de vie un message quitte ses citations sans se dire supprime`() {
+        val left = QuotePropagation.sealEnded(reply(), listOf("p1"), "2026-02-02T00:00:00Z")
+
+        assertThat(left.content).isEqualTo("ok")
+        assertThat(left.replyTo?.content).isEmpty()
+        assertThat(QuotePropagation.hasLeft(left.replyTo!!)).isTrue()
+        assertThat(QuotePropagation.sealEnded(left, listOf("p1"), "2027-01-01T00:00:00Z")).isSameInstanceAs(left)
+    }
+
+    @Test
+    fun `une suppression ne laisse aucune trace dans la citation d un message a duree de vie`() {
+        val at = "2026-02-02T00:00:00Z"
+        val plain = QuotePropagation.sealRemoved(reply(), parent(), listOf("p1"), at)
+        val timed = QuotePropagation.sealRemoved(reply(), parent { it.copy(lifetimeSeconds = 3_600) }, listOf("p1"), at)
+
+        assertThat(QuotePropagation.hasLeft(plain.replyTo!!)).isFalse()
+        assertThat(QuotePropagation.hasLeft(timed.replyTo!!)).isTrue()
+        assertThat(timed.replyTo?.content).isEmpty()
+    }
+
+    @Test
+    fun `une citation supprimee reste supprimee, une citation servie echue est partie`() {
+        val deleted = QuotePropagation.sealDeleted(reply(), listOf("p1"), "2026-02-02T00:00:00Z")
+        assertThat(QuotePropagation.hasLeft(deleted.replyTo!!)).isFalse()
+
+        val flame = ApiMessageReplyPreview(id = "p1", content = "avant", expiresAt = "2026-02-02T00:00:00Z")
+        assertThat(QuotePropagation.hasLeft(flame)).isFalse()
+        assertThat(QuotePropagation.hasLeft(flame.copy(content = "", deletedAt = "2026-02-02T00:00:00.000Z"))).isTrue()
+    }
+
+    @Test
     fun `l identifiant serveur ou local du parent cite la meme reponse`() {
         assertThat(QuotePropagation.quotes(reply(), listOf("cid_x", "p1"))).isTrue()
         assertThat(QuotePropagation.quotes(reply(), listOf("zzz"))).isFalse()

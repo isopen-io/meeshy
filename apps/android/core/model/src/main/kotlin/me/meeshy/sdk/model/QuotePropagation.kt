@@ -47,20 +47,40 @@ object QuotePropagation {
      * La réponse [reply] après la suppression de son parent : la citation est scellée — texte,
      * traductions et pièces effacés, `deletedAt` posé. Déjà scellée ⇒ rendue telle quelle.
      */
-    fun sealDeleted(reply: ApiMessage, parentIds: Collection<String>, deletedAtIso: String): ApiMessage {
+    fun sealDeleted(reply: ApiMessage, parentIds: Collection<String>, deletedAtIso: String): ApiMessage =
+        sealed(reply, parentIds) { it.copy(deletedAt = deletedAtIso) }
+
+    /**
+     * La réponse [reply] quand son parent est arrivé au bout de sa durée de vie (#26334) : la citation part, sans dire que
+     * le message a été supprimé ([hasLeft]).
+     */
+    fun sealEnded(reply: ApiMessage, parentIds: Collection<String>, endedAtIso: String): ApiMessage =
+        sealed(reply, parentIds) { it.copy(deletedAt = endedAtIso, expiresAt = endedAtIso) }
+
+    /** La réponse [reply] quand [parent] est retiré : une suppression se dit, sauf d'un message qui porte une durée de vie. */
+    fun sealRemoved(reply: ApiMessage, parent: ApiMessage, parentIds: Collection<String>, removedAtIso: String): ApiMessage =
+        if (parent.lifetimeSeconds == null) sealDeleted(reply, parentIds, removedAtIso) else sealEnded(reply, parentIds, removedAtIso)
+
+    private fun sealed(
+        reply: ApiMessage,
+        parentIds: Collection<String>,
+        mark: (ApiMessageReplyPreview) -> ApiMessageReplyPreview,
+    ): ApiMessage {
         val quote = reply.replyTo ?: return reply
         if (!quotes(reply, parentIds) || isSealed(quote)) return reply
-        return reply.copy(
-            replyTo = quote.copy(
-                content = "",
-                translations = null,
-                attachments = null,
-                attachmentReplyTo = null,
-                deletedAt = deletedAtIso,
-            ),
-        )
+        val emptied = quote.copy(content = "", translations = null, attachments = null, attachmentReplyTo = null)
+        return reply.copy(replyTo = mark(emptied))
     }
 
-    /** Une citation scellée : son message a été supprimé. */
+    /** Une citation scellée : son message n'est plus là, supprimé ou arrivé à son échéance. */
     fun isSealed(quote: ApiMessageReplyPreview): Boolean = quote.deletedAt != null
+
+    /**
+     * Le message cité est parti à son échéance : la passerelle date alors son retrait de l'échéance même. Rien n'en
+     * reste à l'écran, à la différence d'un message supprimé, qui se dit tel.
+     */
+    fun hasLeft(quote: ApiMessageReplyPreview): Boolean {
+        val removed = isoToEpochMillisOrNull(quote.deletedAt) ?: return false
+        return removed == isoToEpochMillisOrNull(quote.expiresAt)
+    }
 }

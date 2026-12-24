@@ -1,8 +1,6 @@
 package me.meeshy.sdk.model
 
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * **L'avis d'une action faite pendant un appel** (#24124) — « Karim a fait une capture d'écran de
@@ -48,21 +46,17 @@ data class CallActionNoticeMetadata(
          * retombe alors sur son `content`.
          */
         fun parse(metadata: JsonObject?): CallActionNoticeMetadata? {
-            if (metadata.string("kind") != KIND) return null
+            if (metadata.strictText("kind") != KIND) return null
             val rawActor = metadata?.get("actor") as? JsonObject ?: return null
-            val participantId = rawActor.string("participantId")?.takeIf { it.isNotEmpty() } ?: return null
-            val displayName = rawActor.string("displayName")?.takeIf { it.isNotEmpty() } ?: return null
-            val action = Action.fromWire(metadata.string("action")) ?: return null
-            val callId = metadata.string("callId")?.takeIf { it.isNotEmpty() } ?: return null
+            val participantId = rawActor.strictText("participantId")?.takeIf { it.isNotEmpty() } ?: return null
+            val displayName = rawActor.strictText("displayName")?.takeIf { it.isNotEmpty() } ?: return null
+            val action = Action.fromWire(metadata.strictText("action")) ?: return null
+            val callId = metadata.strictText("callId")?.takeIf { it.isNotEmpty() } ?: return null
             return CallActionNoticeMetadata(
                 actor = Actor(participantId = participantId, displayName = displayName),
                 action = action,
                 callId = callId,
             )
         }
-
-        /** Une CHAÎNE du fil, jamais un nombre ou un booléen relu comme texte (miroir de `typeof … === 'string'`). */
-        private fun JsonObject?.string(key: String): String? =
-            (this?.get(key) as? JsonPrimitive)?.takeIf { it !is JsonNull && it.isString }?.content
     }
 }

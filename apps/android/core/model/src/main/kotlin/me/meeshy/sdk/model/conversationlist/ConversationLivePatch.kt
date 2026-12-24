@@ -9,6 +9,7 @@ import me.meeshy.sdk.model.lastMessageIdentity
 import me.meeshy.sdk.model.isDirect
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
 import me.meeshy.sdk.model.preview.PreviewFieldUpdate
+import me.meeshy.sdk.model.preview.orKeep
 import me.meeshy.sdk.model.preview.previewTruncated
 
 /**
@@ -200,6 +201,8 @@ object ConversationLivePatch {
             isAnnouncementChannel = event.isAnnouncementChannel ?: isAnnouncementChannel,
             defaultWriteRole = event.defaultWriteRole ?: defaultWriteRole,
             slowModeSeconds = event.slowModeSeconds ?: slowModeSeconds,
+            messageLifetimeSeconds = event.messageLifetimeSeconds.orKeep(messageLifetimeSeconds),
+            sharedBackground = event.sharedBackground.orKeep(sharedBackground),
             autoTranslateEnabled = event.autoTranslateEnabled ?: autoTranslateEnabled,
         )
 }

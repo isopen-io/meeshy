@@ -25,9 +25,9 @@ enum class ConversationBackgroundPhotoVerdict {
 
         fun source(isEncrypted: Boolean?): Source = if (isEncrypted == true) Source.NEEDS_DEVICE_KEY else Source.CLEAR
 
-        /** Un verdict arrive APRÈS le réseau : il ne tranche que si la photo sondée est encore celle du fond. */
+        /** Un verdict arrive APRÈS le réseau : il ne tranche que si le fichier sondé est encore celui du fond. */
         fun settles(probedAttachmentId: String, current: ConversationBackgroundResolution): Boolean =
-            current is ConversationBackgroundResolution.Photo && current.attachmentId == probedAttachmentId
+            current is ConversationBackgroundResolution.Media && current.attachmentId == probedAttachmentId
 
         /** Le sélecteur ne propose pas une photo qu'il ne saurait pas peindre. */
         fun mayBeOffered(isEncrypted: Boolean?, isViewOnce: Boolean?, isBlurred: Boolean?, effectFlags: Long? = null): Boolean =

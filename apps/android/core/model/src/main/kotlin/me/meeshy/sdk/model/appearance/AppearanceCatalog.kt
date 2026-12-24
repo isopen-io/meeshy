@@ -118,6 +118,15 @@ class AppearanceCatalog private constructor(
         return (wallpaper(defaults.pack, key) as? WallpaperDesign.Designed)?.design
     }
 
+    /**
+     * La Signature choisie POUR MOI par-dessus un fond commun (#26356, miroir de `explicitSignature`) : elle se range en
+     * modèle, `signature` voulant dire « rien de choisi », donc « celui de tous ». `null` sans fonds par défaut déclarés.
+     */
+    fun explicitSignature(type: String?): ConversationBackground? {
+        val defaults = conversationDefaults ?: return null
+        return defaults.designKeyFor(type)?.let { ConversationBackground.Design(defaults.pack, it) }
+    }
+
     /** Une bannière de design ; `null` pour un modèle inconnu. */
     fun bannerDesign(pack: String, design: String): AppearanceDesign? =
         bannerPacks.firstOrNull { it.slug == pack }?.designs?.firstOrNull { it.key == design }

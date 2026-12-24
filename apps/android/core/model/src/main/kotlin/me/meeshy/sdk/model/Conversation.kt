@@ -4,6 +4,7 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.JsonElement
 import me.meeshy.sdk.lang.resolveLastMessagePreview
 import me.meeshy.sdk.model.preview.ConversationActiveCall
 import me.meeshy.sdk.model.preview.ConversationLastReaction
@@ -62,6 +63,10 @@ data class ApiConversation(
     val defaultWriteRole: String? = null,
     val isAnnouncementChannel: Boolean = false,
     val slowModeSeconds: Int? = null,
+    /** Durée de vie des messages, la même pour tous (#26334) ; `null` = désactivée. */
+    val messageLifetimeSeconds: Int? = null,
+    /** Le fond posé pour TOUS (#26356), `{ v, background }` : se lit par `SharedConversationBackground.read`. */
+    val sharedBackground: JsonElement? = null,
     /** The conversation's encryption posture (`"e2ee"` / `"server"` / `"hybrid"`),
      * or `null` when it is not encrypted. Drives the top-of-history E2EE notice. */
     val encryptionMode: String? = null,
@@ -161,9 +166,12 @@ data class ApiConversation(
  *
  * Returns the raw preview unchanged whenever no preferred language is served, so a caller
  * can substitute the result for `lastMessage.content` unconditionally.
+ *
+ * Un avis de réglage (durée de vie, fond de tous) n'a pas de traduction à servir : sa phrase se compose dans la
+ * langue du lecteur, comme dans le fil.
  */
 fun ApiConversation.resolvedLastMessagePreview(preferredLanguages: List<String>): String? =
-    resolveLastMessagePreview(
+    ConversationSettingNoticeText.ofRow(lastMessage?.systemEvent, preferredLanguages.firstOrNull()) ?: resolveLastMessagePreview(
         preview = lastMessage?.content,
         translations = lastMessageTranslations,
         originalLanguage = lastMessageOriginalLanguage,

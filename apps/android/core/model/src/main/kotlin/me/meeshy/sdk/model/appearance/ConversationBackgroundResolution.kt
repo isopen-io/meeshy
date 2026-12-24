@@ -9,20 +9,32 @@ sealed interface ConversationBackgroundResolution {
     data object Signature : ConversationBackgroundResolution
     data class Designed(val design: AppearanceDesign) : ConversationBackgroundResolution
     data class Solid(val hex: String) : ConversationBackgroundResolution
-    data class Photo(val attachmentId: String, val veil: Double, val blur: Int) : ConversationBackgroundResolution
+
+    /** Un fond de FICHIER : la pièce à charger, son voile, son flou. */
+    sealed interface Media : ConversationBackgroundResolution {
+        val attachmentId: String
+        val veil: Double
+        val blur: Int
+    }
+
+    data class Photo(override val attachmentId: String, override val veil: Double, override val blur: Int) : Media
+
+    /** #26356 — muette et en boucle, une image fixe quand rien ne doit bouger. */
+    data class Video(override val attachmentId: String, override val veil: Double, override val blur: Int) : Media
 
     /**
      * Le fond tel que l'aperçu de la feuille le montre PENDANT le glissement du voile et du flou, avant tout
-     * enregistrement (#24154). Les brouillons obéissent aux bornes de la photo enregistrée ; un fond sans voile
+     * enregistrement (#24154). Les brouillons obéissent aux bornes du fichier enregistré ; un fond sans voile
      * ni flou se montre tel quel.
      */
-    fun previewing(veilDraft: Double, blurDraft: Float): ConversationBackgroundResolution = when (this) {
-        is Photo -> Photo(
-            attachmentId = attachmentId,
-            veil = veilDraft.coerceIn(0.0, ConversationBackground.PHOTO_VEIL_MAX),
-            blur = Math.round(blurDraft).coerceIn(0, ConversationBackground.PHOTO_BLUR_MAX),
-        )
-        else -> this
+    fun previewing(veilDraft: Double, blurDraft: Float): ConversationBackgroundResolution {
+        val veil = veilDraft.coerceIn(0.0, ConversationBackground.PHOTO_VEIL_MAX)
+        val blur = Math.round(blurDraft).coerceIn(0, ConversationBackground.PHOTO_BLUR_MAX)
+        return when (this) {
+            is Photo -> copy(veil = veil, blur = blur)
+            is Video -> copy(veil = veil, blur = blur)
+            else -> this
+        }
     }
 
     companion object {
@@ -30,19 +42,21 @@ sealed interface ConversationBackgroundResolution {
         const val REDUCED_TRANSPARENCY_VEIL_FLOOR: Double = 0.6
 
         /**
-         * Le fond à peindre. [typeSignature] est le fond signature du TYPE de la conversation
-         * (`AppearanceCatalog.conversationDefaultWallpaper`, #24350) : il se peint sans choix, et à la place d'un modèle
-         * inconnu ou d'une couleur hors gamme. Sans lui (type pas encore lu, catalogue qui ne le déclare pas), Signature.
+         * Le fond à peindre : le choix du lecteur, sinon [shared], le fond posé pour tous (#26356), sinon
+         * [typeSignature], le fond signature du TYPE de la conversation (`AppearanceCatalog.conversationDefaultWallpaper`,
+         * #24350), qui remplace aussi un modèle inconnu ou une couleur hors gamme. Sans lui (type pas encore lu, catalogue
+         * qui ne le déclare pas), Signature.
          */
         fun resolve(
             appearance: ConversationAppearance?,
             isDark: Boolean,
             catalog: AppearanceCatalog,
             typeSignature: AppearanceDesign? = null,
+            shared: ConversationBackground? = null,
         ): ConversationBackgroundResolution {
             val signature = signatureOf(typeSignature)
-            val background = appearance?.background ?: return signature
-            return when (background) {
+            val personal = appearance?.background ?: ConversationBackground.Signature
+            return when (val background = ConversationBackground.elect(personal, shared)) {
                 ConversationBackground.Signature -> signature
                 is ConversationBackground.Design -> when (val found = catalog.wallpaper(background.pack, background.design)) {
                     is WallpaperDesign.Designed -> Designed(found.design)
@@ -51,10 +65,11 @@ sealed interface ConversationBackgroundResolution {
                 is ConversationBackground.Solid ->
                     catalog.gamut.surface(background.color, AppearanceScheme.of(isDark))?.let(::Solid) ?: signature
                 is ConversationBackground.Photo -> Photo(background.attachmentId, background.veil, background.blur)
+                is ConversationBackground.Video -> Video(background.attachmentId, background.veil, background.blur)
             }
         }
 
-        /** Ce qui se peint quand le choix ne se peint pas (une photo disparue comprise) : le fond du type, sinon Signature. */
+        /** Ce qui se peint quand le choix ne se peint pas (un fichier disparu compris) : le fond du type, sinon Signature. */
         fun signatureOf(typeSignature: AppearanceDesign?): ConversationBackgroundResolution =
             typeSignature?.let(::Designed) ?: Signature
 

@@ -1,5 +1,7 @@
 package me.meeshy.sdk.model
 
+import me.meeshy.sdk.model.sync.ServedEdit
+
 /** Une suppression arrivée avant son message. */
 data class PendingTombstone(
     val deletedAtIso: String,
@@ -7,11 +9,15 @@ data class PendingTombstone(
     val expired: Boolean = false,
 )
 
-/** Une modification arrivée avant son message. [marksEdited] `false` : un avis complété sur place, `isEdited` reste tel quel. */
+/**
+ * Une modification arrivée avant son message. [marksEdited] `false` : un avis complété sur place, `isEdited` reste tel quel.
+ * [row] : la ligne entière que la passerelle a réécrite (appel, trace, réglage), dont le sens tient dans la métadonnée.
+ */
 data class PendingEdit(
     val newContent: String,
     val editedAtIso: String?,
     val marksEdited: Boolean = true,
+    val row: ApiMessage? = null,
 )
 
 /** Une réaction (+1 / −1 sur [emoji]) arrivée avant son message. */
@@ -147,6 +153,7 @@ object PendingRowEventReplay {
 
     /** Une modification sous la garde d'ordre ; un contenu changé retire les traductions du texte d'avant. */
     fun applyEdit(message: ApiMessage, edit: PendingEdit): ApiMessage {
+        if (edit.row != null) return ServedEdit.applied(message, edit.row)
         if (!MessageEditOrdering.acceptsIso(message.editedAt, edit.editedAtIso)) return message
         return message.copy(
             content = edit.newContent,

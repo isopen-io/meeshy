@@ -24,6 +24,12 @@ sealed interface PreviewFieldUpdate<out T : Any> {
         get() = (this as? Replaced<T>)?.value
 }
 
+/** La valeur après la trame : la sienne quand elle en parle, retrait compris, sinon [current]. */
+fun <T : Any> PreviewFieldUpdate<T>.orKeep(current: T?): T? = when (this) {
+    PreviewFieldUpdate.Unchanged -> current
+    is PreviewFieldUpdate.Replaced -> value
+}
+
 /** Une clé présente mais illisible vaut `Replaced(null)`, comme `try?` côté iOS. */
 class PreviewFieldUpdateSerializer<T : Any>(
     private val element: KSerializer<T>,
