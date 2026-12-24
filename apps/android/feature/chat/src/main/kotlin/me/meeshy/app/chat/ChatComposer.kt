@@ -38,6 +38,7 @@ import me.meeshy.ui.component.composer.AttachmentTileKind
 import me.meeshy.ui.component.composer.ComposerAttachmentLadder
 import me.meeshy.ui.component.composer.ComposerAttachmentOffer
 import me.meeshy.ui.component.composer.ComposerAttachmentTray
+import me.meeshy.ui.component.composer.ComposerDrawerTab
 import me.meeshy.ui.component.composer.ComposerDrawerTabs
 import me.meeshy.ui.component.composer.ComposerPlusBadge
 import me.meeshy.ui.component.composer.ComposerStickerPick
@@ -220,7 +221,15 @@ internal fun ChatComposer(
     val selectDoor = remember { RecentMediaSelectDoor() }
     val panelSpring = composerPanelSpring()
     if (panelLink != null) ComposerPanelHostLinkEffect(panelSize, open = attachmentTrayOpen, link = panelLink, onClose = dock::closePanels)
-    LaunchedEffect(attachmentTrayOpen) { if (!attachmentTrayOpen) panelSize.reset() }
+    val panelSearches = remember { ComposerPanelSearches() }
+    val panelContacts = rememberComposerContacts(panelSearches)
+    val panelRoom = remember(panelSize) { panelSize.searchRoom() }
+    LaunchedEffect(attachmentTrayOpen) {
+        if (attachmentTrayOpen) return@LaunchedEffect
+        panelSize.reset()
+        panelSearches.reset()
+        panelContacts.reset()
+    }
     BackHandler(enabled = attachmentTrayOpen) {
         if (panelSize.isWhole) ioScope.launch { panelSize.leaveTop(panelSpring) } else dock.closePanels()
     }
@@ -637,18 +646,24 @@ internal fun ChatComposer(
                                 ComposerContactsPage(
                                     current = current,
                                     accent = accentColor,
+                                    state = panelContacts,
                                     onPick = { uri -> interact(); contactCards.join(uri) },
+                                    onPickFriend = { friend -> interact(); contactCards.joinFriend(friend) },
                                     onSystemPicker = { interact(); contactCards.open() },
                                 )
                             },
                             onDone = dock::closePanels,
                         ),
-                        handle = { tab, tabTitle, filters ->
+                        tabFilters = panelContacts.filters()?.let { mapOf(ComposerDrawerTab.Contact to it) }.orEmpty(),
+                        search = panelContacts.search()?.let { mapOf(ComposerDrawerTab.Contact to it) }.orEmpty(),
+                        searchRoom = panelRoom,
+                        handle = { tab, tabTitle, search, filters ->
                             ComposerPanelHandle(
                                 size = panelSize,
                                 tabTitle = tabTitle,
                                 onClose = { dock.closePanels() },
                                 onOpenLibrary = { interact(); openPhotos() }.takeIf { ComposerDrawerTabs.opensLibraryAtTop(tab, attachmentOffer) },
+                                search = search,
                                 filters = filters,
                             )
                         },

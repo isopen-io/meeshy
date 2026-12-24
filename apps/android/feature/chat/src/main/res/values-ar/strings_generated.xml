@@ -195,6 +195,13 @@
     <string name="composer_attach_camera">الكاميرا</string>
     <string name="composer_attach_sticker">ملصق</string>
     <string name="composer_chip_kind_location">موقع</string>
+    <string name="composer_contacts_filter_contacts">جهات الاتصال</string>
+    <string name="composer_contacts_filter_friends">الأصدقاء</string>
+    <string name="composer_contacts_filter_row">تصفية جهات الاتصال</string>
+    <string name="composer_contacts_friends_failed">تعذّر تحميل أصدقائك</string>
+    <string name="composer_contacts_friends_offline">غير متصل: سيظهر أصدقاؤك عند عودة الشبكة</string>
+    <string name="composer_contacts_no_friends">لا أصدقاء على Meeshy بعد</string>
+    <string name="composer_contacts_search">البحث عن جهة اتصال</string>
     <string name="composer_counter_exceeded_spoken">%1$d حرفًا زائدًا، الإرسال معطّل</string>
     <string name="composer_counter_remaining_spoken">متبقٍ %1$d حرفًا</string>
     <string name="composer_drop_unnamedItem">عنصر بلا اسم</string>
@@ -209,6 +216,9 @@
     </plurals>
     <string name="composer_emoji_large">فتح الرموز التعبيرية بالحجم الكبير</string>
     <string name="composer_mention_door">إشارة</string>
+    <string name="composer_panel_search_empty_in_filter">لا شيء في «%1$s»</string>
+    <string name="composer_panel_search_everywhere">البحث في كل مكان</string>
+    <string name="composer_panel_search_no_results">لا توجد نتائج</string>
     <string name="composer_panel_size_compact">مضغوط</string>
     <string name="composer_panel_size_large">كبير</string>
     <string name="composer_panel_size_medium">متوسط</string>

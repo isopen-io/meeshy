@@ -15,8 +15,10 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -26,6 +28,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
@@ -54,8 +58,9 @@ import me.meeshy.ui.theme.MeeshyTheme
  * d'onglet, au toucher comme au balayage, est dit à l'hôte par [onSelectionChange].
  *
  * [tabsShare] : la part que garde la rangée d'onglets (1 entière, 0 retirée), lue sans recomposer ; les pages restent montées
- * (l'onglet en entier, #26155). Quand l'hôte passe un [header], il reçoit les filtres de l'onglet courant et les pose
- * lui-même, à la place du nom (#26178).
+ * (l'onglet en entier, #26155). Quand l'hôte passe un [header], il reçoit la recherche et les filtres de l'onglet courant et
+ * les pose lui-même, à la place du nom (#26178). [search] : les onglets qui savent chercher ; leur champ s'ouvre au-dessus des
+ * filtres quand le panneau dépasse sa hauteur d'ouverture, lue dans [searchRoom] (#26246).
  *
  * Pendant iOS : `MeeshyAddPanel`.
  */
@@ -75,7 +80,9 @@ public fun <T> MeeshyAddPanel(
     filters: Map<T, MeeshyAddPanelFilters> = emptyMap(),
     marks: Map<T, MeeshyAddPanelMarks> = emptyMap(),
     onSelectionChange: (T) -> Unit = {},
-    header: (@Composable (filters: (@Composable () -> Unit)?) -> Unit)? = null,
+    search: Map<T, MeeshyAddPanelSearch> = emptyMap(),
+    searchRoom: MeeshyAddPanelRoom? = null,
+    header: (@Composable (search: (@Composable () -> Unit)?, filters: (@Composable () -> Unit)?) -> Unit)? = null,
     page: @Composable (T) -> Unit,
 ) {
     assert(label.isNotEmpty()) { "MeeshyAddPanel : le nom du panneau est obligatoire et non vide" }
@@ -96,54 +103,30 @@ public fun <T> MeeshyAddPanel(
             }
         }
     }
+    val band = remember { MeeshyAddPanelBand() }
+    val density = LocalDensity.current.density
     LaunchedEffect(Unit) {
         withFrameNanos { }
         settled = true
     }
 
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .semantics {
-                contentDescription = label
-                isTraversalGroup = true
-            },
+        modifier = modifier.fillMaxSize().semantics {
+            contentDescription = label
+            isTraversalGroup = true
+        },
     ) {
         val served = current?.let { filters[it] }?.takeIf { it.chips.isNotEmpty() || it.trailing != null }
-        val row: (@Composable () -> Unit)? = if (served == null) {
-            null
-        } else {
-            {
-                key(current) {
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .padding(top = if (header == null) MeeshySpacing.sm else 0.dp, bottom = if (header == null) MeeshySpacing.md else 0.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (served.chips.isEmpty()) {
-                            Spacer(Modifier.weight(1f))
-                        } else {
-                            MeeshyChipRow(
-                                chips = served.chips,
-                                selection = served.selection,
-                                label = served.label,
-                                onChange = served.onChange,
-                                mode = served.mode,
-                                surface = surface,
-                                size = MeeshyChipRowSize.Compact,
-                                inset = MeeshySpacing.md,
-                                onAction = served.onAction,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        served.trailing?.invoke()
-                    }
-                }
-            }
+        val row = served?.let { filtersSlot(current, it, surface, padded = header == null) { height -> band.filters = height } }
+        val field = current?.let { search[it] }?.let { shown ->
+            searchSlot(current, shown, searchRoom, { band.heightDp(density, filtered = served != null) }, surface)
         }
-        header?.invoke(row)
+        header?.invoke(field, row)
         SheetBar(presentation = presentation, title = title, verb = verb, tint = tint)
-        if (header == null) row?.invoke()
+        if (header == null) {
+            field?.invoke()
+            row?.invoke()
+        }
         if (tabs.isNotEmpty() && current != null) {
             Pages(
                 tabs = tabs,
@@ -158,18 +141,82 @@ public fun <T> MeeshyAddPanel(
             )
         }
         if (MeeshyAddPanelRule.showsTabRow(tabs.size) && current != null) {
+            TabsRow(tabs, current, tabsLabel, surface, select, Modifier.collapsing(tabsShare).onSizeChanged { band.tabs = it.height })
+        }
+    }
+}
+
+/** Les deux rangées de puces du panneau : ce qui n'est pas la liste, en pixels. */
+@Stable
+private class MeeshyAddPanelBand {
+    var filters by mutableIntStateOf(0)
+    var tabs by mutableIntStateOf(0)
+
+    fun heightDp(density: Float, filtered: Boolean): Float = ((if (filtered) filters else 0) + tabs) / density
+}
+
+/** Les rangées de tête, prêtes à poser par le panneau ou par la poignée de l'hôte ; chacune repart de zéro à chaque onglet. */
+private fun <T> filtersSlot(
+    tab: T,
+    served: MeeshyAddPanelFilters,
+    surface: MeeshyChipRowSurface,
+    padded: Boolean,
+    onHeight: (Int) -> Unit,
+): @Composable () -> Unit = { key(tab) { FiltersRow(served, surface, padded, Modifier.onSizeChanged { onHeight(it.height) }) } }
+
+private fun <T> searchSlot(
+    tab: T,
+    served: MeeshyAddPanelSearch,
+    room: MeeshyAddPanelRoom?,
+    bandDp: () -> Float,
+    surface: MeeshyChipRowSurface,
+): @Composable () -> Unit = { key(tab) { MeeshyAddPanelSearchField(served, room, bandDp, surface) } }
+
+@Composable
+private fun <T> TabsRow(
+    tabs: List<MeeshyAddPanelTab<T>>,
+    current: T,
+    label: String,
+    surface: MeeshyChipRowSurface,
+    onSelect: (T) -> Unit,
+    modifier: Modifier,
+) {
+    MeeshyChipRow(
+        chips = tabs.map { it.chip },
+        selection = setOf(current),
+        label = label,
+        onChange = { _, tapped -> onSelect(tapped) },
+        semantics = MeeshyChipRowSemantics.Tabs,
+        surface = surface,
+        size = MeeshyChipRowSize.Compact,
+        inset = MeeshySpacing.md,
+        modifier = Modifier.fillMaxWidth().then(modifier).padding(top = MeeshySpacing.xsPlus, bottom = MeeshySpacing.xs),
+    )
+}
+
+@Composable
+private fun FiltersRow(served: MeeshyAddPanelFilters, surface: MeeshyChipRowSurface, padded: Boolean, modifier: Modifier) {
+    Row(
+        modifier.fillMaxWidth().padding(top = if (padded) MeeshySpacing.sm else 0.dp, bottom = if (padded) MeeshySpacing.md else 0.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (served.chips.isEmpty()) {
+            Spacer(Modifier.weight(1f))
+        } else {
             MeeshyChipRow(
-                chips = tabs.map { it.chip },
-                selection = setOf(current),
-                label = tabsLabel,
-                onChange = { _, tapped -> select(tapped) },
-                semantics = MeeshyChipRowSemantics.Tabs,
+                chips = served.chips,
+                selection = served.selection,
+                label = served.label,
+                onChange = served.onChange,
+                mode = served.mode,
                 surface = surface,
                 size = MeeshyChipRowSize.Compact,
                 inset = MeeshySpacing.md,
-                modifier = Modifier.fillMaxWidth().collapsing(tabsShare).padding(top = MeeshySpacing.xsPlus, bottom = MeeshySpacing.xs),
+                onAction = served.onAction,
+                modifier = Modifier.weight(1f),
             )
         }
+        served.trailing?.invoke()
     }
 }
 
