@@ -42,9 +42,9 @@ final class ComposerContactsShelfTests: XCTestCase {
         let wiring = ComposerContactsWiring(filter: nil, onFilter: { chosen = $0 },
                                             available: [.recents, .friends, .contacts], recentIds: ["a"])
         let filters = wiring.filters
-        XCTAssertEqual(filters.chips.map(\.id), ComposerContactsFilter.allCases.map(\.rawValue))
-        XCTAssertEqual(filters.selection, [ComposerContactsFilter.recents.rawValue])
-        filters.onChange(filters.selection, ComposerContactsFilter.friends.rawValue)
+        XCTAssertEqual(filters.chips.map(\.id), ["recents", "friends", "contacts"])
+        XCTAssertEqual(filters.selection, [ComposerContactsFilter.recents.chipId])
+        filters.onChange(filters.selection, ComposerContactsFilter.friends.chipId)
         XCTAssertEqual(chosen, .friends)
     }
 
@@ -63,6 +63,35 @@ final class ComposerContactsShelfTests: XCTestCase {
         XCTAssertEqual(wiring?.recentIds, ["c1"])
         wiring?.onFilter(.contacts)
         XCTAssertEqual(selection.contactsFilter, .contacts)
+    }
+
+    // MARK: - Cercles et recherche (#26246)
+
+    func test_circles_onlyThoseWithSomeone_closestFirst_withoutFriend() {
+        XCTAssertEqual(ComposerContactsFilter.circles(of: [.close, nil, .friend, .blood, .close]), [.blood, .close])
+        XCTAssertEqual(ComposerContactsFilter.circles(of: [.friend, .friend, nil]), [])
+    }
+
+    func test_available_circlesComeAfterContacts_neverForAGuest() {
+        XCTAssertEqual(ComposerContactsFilter.available(hasRecents: true, friendsOffered: true, circles: [.blood, .close]),
+                       [.recents, .friends, .contacts, .circle(.blood), .circle(.close)])
+        XCTAssertEqual(ComposerContactsFilter.available(hasRecents: false, friendsOffered: false, circles: [.close]), [.contacts])
+    }
+
+    func test_shown_circleThatEmptied_fallsBackToTheFirst() {
+        XCTAssertEqual(ComposerContactsFilter.shown(chosen: .circle(.close), among: [.friends, .contacts]), .friends)
+    }
+
+    func test_query_ignoresAccentsAndCase_andNeedsEveryWord() {
+        let query = ComposerContactQuery("eMi dup")
+        XCTAssertTrue(query.matches(["Émilie Dupont", nil]))
+        XCTAssertTrue(query.matches(["Émilie", "dupont@exemple.fr"]))
+        XCTAssertFalse(query.matches(["Émilie Martin", nil]))
+    }
+
+    func test_query_blank_keepsEveryone() {
+        XCTAssertTrue(ComposerContactQuery("  ").isEmpty)
+        XCTAssertTrue(ComposerContactQuery("  ").matches([nil]))
     }
 
     // MARK: - Poignée par lettre

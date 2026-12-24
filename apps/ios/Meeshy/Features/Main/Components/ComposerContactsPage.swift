@@ -134,8 +134,11 @@ struct ComposerContactsPage: View {
 
     @Environment(\.composerContacts) private var panel
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.avatarCircleLevels) private var circleLevels
     @State private var access = ComposerContactsAccess(status: CNContactStore.authorizationStatus(for: .contacts))
     @State private var rows: [ComposerContactRow]?
+    @State private var rowTexts: [String: String] = [:]
+    @State private var friendTexts: [String: String] = [:]
     @State private var contactsIndex = ComposerContactIndex.empty
     @State private var recents: ComposerRecentsLoad?
     @State private var friends: [FriendRequestUser]?
@@ -148,13 +151,26 @@ struct ComposerContactsPage: View {
     @State private var topLetter: String?
 
     private var filter: ComposerContactsFilter { panel?.filter ?? .contacts }
+    private var query: ComposerContactQuery { ComposerContactQuery(panel?.query ?? "") }
 
     var body: some View {
+        filteredList
+            .task { if offersFriends { await loadFriends() } }
+            .task(id: searchesPhonebook) { if searchesPhonebook { await loadContacts() } }
+            .adaptiveOnChange(of: circleLevels) { _, _ in reportCircles() }
+    }
+
+    private var offersFriends: Bool { panel?.offersFriends ?? false }
+
+    /// Une recherche lit le carnet déjà ouvert à l'app ; elle ne demande jamais l'autorisation.
+    private var searchesPhonebook: Bool { access == .granted && !query.isEmpty }
+
+    @ViewBuilder
+    private var filteredList: some View {
         switch filter {
-        case .friends:
-            friendsList.task { await loadFriends() }
-        case .recents, .contacts:
-            phonebook
+        case .friends, .circle: friendsList
+        case .recents, .contacts: phonebook
+        case .everywhere: everywhereList
         }
     }
 
@@ -168,8 +184,7 @@ struct ComposerContactsPage: View {
                 Task { await requestAccess() }
             }
         case .refused:
-            pickerBlock(kind: .denied,
-                        title: String(localized: "composer.contacts.refused", defaultValue: "L’accès aux contacts est refusé", bundle: .main))
+            refusedBlock
         case .granted where filter == .recents:
             recentsList.task(id: panel?.recentIds) {
                 recents = ComposerRecentsLoad(read: await ComposerContactRows.rows(ids: panel?.recentIds ?? []))
@@ -184,10 +199,13 @@ struct ComposerContactsPage: View {
         if let rows, rows.isEmpty {
             pickerBlock(kind: .empty,
                         title: String(localized: "composer.contacts.empty", defaultValue: "Aucun contact dans le carnet", bundle: .main))
+        } else if let found = searched(rows), found.isEmpty {
+            nothingFound
         } else {
-            let index = contactsIndex
+            let found = searched(rows)
+            let index = found.map { ComposerContactIndex($0.map { (id: $0.id, name: $0.name) }) } ?? contactsIndex
             indexed(index) {
-                ForEach(rows ?? []) { row in
+                ForEach(found ?? rows ?? []) { row in
                     ComposerContactRowView(row: row) { pick(row) }
                         .equatable()
                         .id(row.id)
@@ -207,9 +225,15 @@ struct ComposerContactsPage: View {
             pickerBlock(kind: .error,
                         title: String(localized: "composer.contacts.unreadable", defaultValue: "Le carnet n’a pas pu être lu", bundle: .main))
         case .rows(let shown):
-            indexed(.empty) {
-                ForEach(shown) { row in
-                    ComposerContactRowView(row: row) { pick(row) }.equatable()
+            let query = query
+            let found = shown.filter { query.matches([$0.name, $0.detail]) }
+            if found.isEmpty, !query.isEmpty {
+                nothingFound
+            } else {
+                indexed(.empty) {
+                    ForEach(found) { row in
+                        ComposerContactRowView(row: row) { pick(row) }.equatable()
+                    }
                 }
             }
         case nil:
@@ -231,21 +255,77 @@ struct ComposerContactsPage: View {
                             ? String(localized: "composer.contacts.friendsOffline", defaultValue: "Hors ligne : vos amis s’afficheront au retour du réseau", bundle: .main)
                             : String(localized: "composer.contacts.friendsFailed", defaultValue: "Vos amis n’ont pas pu être chargés", bundle: .main))
         case .list:
-            let isDark = colorScheme == .dark
-            let index = friendsIndex
-            indexed(index) {
-                ForEach(friends ?? [], id: \.id) { friend in
-                    LivePresence {
-                        ComposerFriendRowView(
-                            name: friend.shownName, username: friend.username, avatarURL: friend.avatar,
-                            presence: PresenceManager.shared.resolvedState(userId: friend.id, isOnline: friend.isOnline,
-                                                                           lastActiveAt: friend.lastActiveAt),
-                            ring: friend.avatarRing, isDark: isDark
-                        ) { pick(friend) }
-                        .equatable()
+            let found = narrowedFriends
+            let index = found.map { ComposerContactIndex($0.map { (id: $0.id, name: $0.shownName) }) } ?? friendsIndex
+            if let found, found.isEmpty, !query.isEmpty {
+                nothingFound
+            } else {
+                indexed(index) {
+                    ForEach(found ?? friends ?? [], id: \.id) { friend in
+                        friendRow(friend)
+                            .id(friend.id)
+                            .modifier(trackedRow(friend.id, in: index))
                     }
-                    .id(friend.id)
-                    .modifier(trackedRow(friend.id, in: index))
+                }
+            }
+        }
+    }
+
+    private func friendRow(_ friend: FriendRequestUser) -> some View {
+        let isDark = colorScheme == .dark
+        return LivePresence {
+            ComposerFriendRowView(
+                name: friend.shownName, username: friend.username, avatarURL: friend.avatar,
+                presence: PresenceManager.shared.resolvedState(userId: friend.id, isOnline: friend.isOnline,
+                                                               lastActiveAt: friend.lastActiveAt),
+                ring: friend.avatarRing, isDark: isDark
+            ) { pick(friend) }
+            .equatable()
+        }
+    }
+
+    /// Le carnet réduit à la recherche ; `nil` : rien n'est cherché, la liste et ses repères du chargement servent.
+    private func searched(_ rows: [ComposerContactRow]?) -> [ComposerContactRow]? {
+        let query = query
+        guard !query.isEmpty, let rows else { return nil }
+        return rows.filter { query.matches(folded: rowTexts[$0.id] ?? "") }
+    }
+
+    /// Les amis du cercle choisi, puis de la recherche ; `nil` : tous.
+    private var narrowedFriends: [FriendRequestUser]? {
+        let query = query
+        let level: RelationLevel? = if case .circle(let chosen) = filter { chosen } else { nil }
+        guard level != nil || !query.isEmpty, let friends else { return nil }
+        return friends.filter { friend in
+            (level == nil || circleLevels.level(for: friend.id) == level)
+                && query.matches(folded: friendTexts[friend.id] ?? "")
+        }
+    }
+
+    /// Rien dans ce filtre : ce qui se trouve ailleurs dans l'onglet se dit, et s'ouvre d'un toucher.
+    private var nothingFound: some View {
+        let query = query
+        let friendsFound = (friends ?? []).count { query.matches(folded: friendTexts[$0.id] ?? "") }
+        let contactsFound = (rows ?? []).count { query.matches(folded: rowTexts[$0.id] ?? "") }
+        let isEverywhere = filter == .everywhere
+        return ComposerPanelNothingFound(
+            outcome: .of(isSearching: true, inFilter: 0, inTab: isEverywhere ? 0 : friendsFound + contactsFound),
+            filterName: filter.label, tint: tint,
+            onEverywhere: { panel?.onEverywhere() }, onClear: { panel?.onClearSearch() })
+    }
+
+    /// Tous les résultats : mes amis d'abord, puis le carnet s'il est déjà ouvert à l'app.
+    @ViewBuilder
+    private var everywhereList: some View {
+        let friendsFound = narrowedFriends ?? []
+        let contactsFound = searched(rows) ?? []
+        if friendsFound.isEmpty, contactsFound.isEmpty {
+            nothingFound
+        } else {
+            indexed(.empty) {
+                ForEach(friendsFound, id: \.id) { friendRow($0) }
+                ForEach(contactsFound) { row in
+                    ComposerContactRowView(row: row) { pick(row) }.equatable()
                 }
             }
         }
@@ -279,6 +359,7 @@ struct ComposerContactsPage: View {
         guard rows == nil else { return }
         let loaded = await ComposerContactRows.load()
         contactsIndex = ComposerContactIndex(loaded.map { (id: $0.id, name: $0.name) })
+        rowTexts = Dictionary(loaded.map { ($0.id, ComposerContactQuery.haystack([$0.name, $0.detail])) }) { first, _ in first }
         rows = loaded
     }
 
@@ -293,7 +374,14 @@ struct ComposerContactsPage: View {
 
     private func show(friends served: [FriendRequestUser]) {
         friendsIndex = ComposerContactIndex(served.map { (id: $0.id, name: $0.shownName) })
+        friendTexts = Dictionary(served.map { ($0.id, ComposerContactQuery.haystack([$0.shownName, $0.name, $0.username])) }) { first, _ in first }
         friends = served
+        reportCircles()
+    }
+
+    private func reportCircles() {
+        guard let friends else { return }
+        panel?.onCircles(ComposerContactsFilter.circles(of: friends.map { circleLevels.level(for: $0.id) }))
     }
 
     /// Une rangée est « à l'écran depuis le haut » tant que son bas n'a pas passé le haut de la liste ;
@@ -337,6 +425,26 @@ struct ComposerContactsPage: View {
     private func requestAccess() async {
         let granted = await ContactSyncService.requestContactsPermission(store: CNContactStore())
         access = granted ? .granted : ComposerContactsAccess(status: CNContactStore.authorizationStatus(for: .contacts))
+    }
+
+    /// Accès refusé : les Réglages le rendent ; le sélecteur du système, lui, n'en demande aucun.
+    private var refusedBlock: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            MeeshyStateBlock(
+                kind: .denied,
+                title: String(localized: "composer.contacts.refused", defaultValue: "L’accès aux contacts est refusé", bundle: .main),
+                primary: MeeshyStateBlockAction(
+                    title: String(localized: "location.ask.openSettings", defaultValue: "Ouvrir les Réglages", bundle: .main),
+                    systemImage: "gear") {
+                        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+                        UIApplication.shared.open(url)
+                    },
+                secondary: MeeshyStateBlockAction(
+                    title: String(localized: "composer.drawer.door.contact", defaultValue: "Choisir un contact", bundle: .main),
+                    systemImage: "person.crop.circle", perform: onSystemPicker),
+                art: .none, tint: tint, announces: false, systemImage: "person.crop.circle")
+                .padding(.vertical, MeeshySpacing.lg)
+        }
     }
 
     private func pickerBlock(kind: MeeshyStateBlockKind, title: String) -> some View {
