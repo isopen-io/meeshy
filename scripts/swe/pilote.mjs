@@ -55,6 +55,23 @@ const remets = (chemins) => chemins.forEach((c) => {
   if (essaieGit('cat-file', '-e', `HEAD:${c}`).code === 0) git('checkout', '-q', 'HEAD', '--', c);
   else rmSync(join(ARBRE, c), { force: true, recursive: true });
 });
+// La relecture peut réclamer d'autres tests dans le fichier d'un témoin : les ajouts passent, les retraits
+// non. Un ajout pourrait encore éteindre ce qui précède, donc la version prouvée rouge est rejouée telle quelle.
+const retire = (c) => !/^\d+\t0\t/.test(git('diff', '--numstat', 'HEAD', '--', c));
+const temoinsProuves = async (lot) => {
+  const changes = lot.rouge === 'prouvé' && lot.prouve ? lot.temoins.filter((c) => essaieGit('diff', '--quiet', lot.prouve, 'HEAD', '--', c).code !== 0) : [];
+  const copies = changes.map((c) => ({ copie: c.replace(/(\.(?:test|spec)\.\w+)$/, '.prouve$1'), texte: exige('git', ['-C', PRINCIPAL, 'show', `${lot.prouve}:${c}`]) }));
+  try {
+    copies.forEach(({ copie, texte }) => { rmSync(join(ARBRE, copie), { force: true }); writeFileSync(join(ARBRE, copie), `${texte}\n`, { flag: 'wx' }); });
+    const rouges = [];
+    for (const p of portesDesTemoins(copies.map((c) => c.copie))) {
+      const r = await porte(p.shell, { trace: join(dossierDe(lot.issue.number), 'temoin-prouve.log') });
+      dis(`  ${r.code === 0 ? '✓' : '✗'} ${p.nom}, version prouvée rouge`);
+      if (r.code !== 0) rouges.push({ nom: `${p.nom}, version d’origine`, details: r.sortie.slice(-6000) });
+    }
+    return rouges;
+  } finally { copies.forEach(({ copie }) => rmSync(join(ARBRE, copie), { force: true })); }
+};
 const commite = (message) => { git('add', '-A', '--', '.', ':!.swe'); git('commit', '-q', '-m', message); };
 const bloque = () => {
   const raison = lisDuBac('bloque.md');
@@ -140,7 +157,7 @@ const etapes = {
         commite(`test(${decouvreZones(temoins)[0]}): témoins rouges du lot #${lot.issue.number}\n\nRefs #${lot.issue.number}`);
         git('push', '-q', 'origin', `HEAD:refs/heads/${lot.branche}`);
         dis('le rouge est prouvé');
-        return { etape: 'code', temoins, rouge: 'prouvé' };
+        return { etape: 'code', temoins, rouge: 'prouvé', prouve: git('rev-parse', 'HEAD') };
       }
       retour = `Ces témoins passent déjà sans aucun code (${verts.join(', ')}) : ils ne prouvent rien. Écris ceux qui tombent aujourd’hui.`;
     }
@@ -155,7 +172,7 @@ const etapes = {
       if (!dejaEcrit) await demande(lot, retour === '' ? 'code' : 'correction', retour);
       // S'il a changé le code, ce sont les portes qui jugent, pas son avis.
       if (modifies().length === 0) bloque();
-      remets(modifies().filter((c) => lot.temoins.includes(c) && lot.rouge === 'prouvé'));
+      remets(modifies().filter((c) => lot.temoins.includes(c) && lot.rouge === 'prouvé' && retire(c)));
       if (modifies().some((c) => /^(apps\/ios|packages\/MeeshySDK)\/.*\.swift$/.test(c) && (!existsSync(join(ARBRE, c)) || essaieGit('cat-file', '-e', `HEAD:${c}`).code !== 0))) {
         // La recette du projet peut lancer des commandes : elle est protégée, et elle reste au bac.
         verifieForme(lot.base, modifies());
@@ -175,6 +192,7 @@ const etapes = {
       if (separe(chemins).sources.length === 0) { retour = 'Aucun code de production n’a changé.'; continue; }
       dis(`portes du lot, essai ${essai}`);
       const { rouges, preuves } = await jugePortes(lot.base, chemins, join(dossierDe(lot.issue.number), 'portes.log'), lot.natif);
+      rouges.push(...(await temoinsProuves(lot)));
       if (rouges.length === 0) return { etape: 'relecture', retour: '', preuves, juge: git('rev-parse', 'HEAD') };
       retour = rouges.map((r) => `## ${r.nom}\n${r.details}`).join('\n\n').slice(0, 16_000);
     }
@@ -213,6 +231,7 @@ const etapes = {
     dis('portes rejouées sur l’arbre fusionné, dépendances à neuf');
     const inchange = git('rev-parse', 'HEAD') === lot.juge;
     const { rouges, preuves: rejouees } = await jugePortes(dev, depuis(dev), join(dossierDe(lot.issue.number), 'portes.log'), lot.natif, { sansHote: inchange });
+    rouges.push(...(await temoinsProuves(lot)));
     const preuves = [...rejouees, ...(inchange ? lot.preuves.filter((p) => p.hote) : [])];
     if (rouges.length > 0) return { etape: 'code', base: dev, retour: rouges.map((r) => `## ${r.nom}\n${r.details}`).join('\n\n').slice(0, 16_000) };
     return { etape: 'recette', dev, base: dev, preuves, juge: git('rev-parse', 'HEAD') };
