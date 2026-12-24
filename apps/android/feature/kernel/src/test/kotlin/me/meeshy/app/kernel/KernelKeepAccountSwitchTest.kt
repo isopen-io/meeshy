@@ -9,6 +9,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -174,6 +175,53 @@ class KernelKeepAccountSwitchTest {
         clients.answer.complete(HostOpaque())
 
         until { vaultOf(sheet)?.state?.value?.phase is KernelPhase.Locked }
+    }
+
+    /** Le Kernel d'« elle » n'est pas celui de « me » : jugée sur lui, l'épingle de « me » s'effacerait. */
+    private suspend fun assertThePinStays(served: DepositKeepGateway, held: KeepParts, pin: KernelDepositPin, answer: CompletableDeferred<Unit>) {
+        held.account.state.value = "elle"
+        served.vaultId = "f".repeat(24)
+        answer.complete(Unit)
+        delay(100)
+        assertThat(held.pins.of("me").read()).isEqualTo(pin)
+    }
+
+    private fun pinned(served: DepositKeepGateway): Pair<KeepParts, KernelDepositPin> {
+        gateway.inner.hasVault = true
+        val pin = KernelDepositPin(DepositKeepGateway.VAULT_ID, 1, mapOf("IMAGE" to "cle-de-me"))
+        return KeepParts(served, appScope).also { it.pins.of("me").update { pin } } to pin
+    }
+
+    @Test
+    fun `un essai du code qui revient apres le changement de compte n'efface pas l'epingle du premier`() = runBlocking<Unit> {
+        val served = DepositKeepGateway(gateway).apply { unlockHold = CompletableDeferred() }
+        val (held, pin) = pinned(served)
+        held.coordinator.present(KernelKeepBatch(listOf(item), "me"))
+        val sheet = held.viewModel()
+        until { vaultOf(sheet)?.state?.value?.phase is KernelPhase.Locked }
+        val trying = appScope.launch { sheet.unlock(KEEP_CODE, null) }
+        until { served.unlocks.get() == 1 }
+
+        val before = served.statuses.get()
+        assertThePinStays(served, held, pin, checkNotNull(served.unlockHold))
+
+        trying.join()
+        assertWithMessage("l'etat s'est bien relu sous le second compte").that(served.statuses.get()).isGreaterThan(before)
+        assertThat(held.pins.of("me").read()).isEqualTo(pin)
+    }
+
+    @Test
+    fun `l'ecran du Kernel dont l'etat revient apres le changement de compte n'efface pas l'epingle du premier`() = runBlocking<Unit> {
+        val served = DepositKeepGateway(gateway).apply { statusHold = CompletableDeferred() }
+        val (held, pin) = pinned(served)
+        val reads = served.statuses.get()
+        val screen = KernelViewModel(served, HostClients(), SilentStateEvents, StillForeground, appScope, SystemKernelClock(), held.pins, held.account)
+        until { served.statuses.get() > reads }
+
+        assertThePinStays(served, held, pin, checkNotNull(served.statusHold))
+
+        until { (screen.host.value as? KernelHost.Ready)?.vault?.state?.value?.phase is KernelPhase.Locked }
+        assertThat(held.pins.of("me").read()).isEqualTo(pin)
     }
 
     @Test

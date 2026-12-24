@@ -85,8 +85,9 @@ class KernelBackgroundKeep @Inject constructor(
     /** Des gardes en vol : leur coffre tient encore des clés. */
     val isKeeping: Boolean get() = synchronized(lock) { runs.isNotEmpty() }
 
-    /** Ce qui se garde encore pour [owner], sous le code qu'il a donné. */
-    internal fun items(owner: String): List<KernelIncoming> = synchronized(lock) { runs.values.filter { it.owner == owner }.flatMap { it.items } }
+    /** Ce qui se garde encore pour [owner], sous le code qu'il a donné ; une garde coupée ne compte plus. */
+    internal fun items(owner: String): List<KernelIncoming> =
+        synchronized(lock) { runs.values.filter { it.owner == owner && !it.silenced }.flatMap { it.items } }
 
     /** La garde tient-elle CE coffre ? Seulement alors la feuille lui laisse ses clés en se fermant. */
     fun holds(vault: KernelVault): Boolean = synchronized(lock) { runs.containsKey(vault) }

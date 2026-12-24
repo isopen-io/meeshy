@@ -79,7 +79,7 @@ class KernelKeepViewModel @Inject constructor(
         val client = clients.client() ?: return run { mutableHost.value = KernelHost.Unavailable }
         // Le client se charge lentement : le compte a pu changer, et l'épingle du premier ne suit pas le Kernel du suivant.
         if (isLeaving || account.current() != owner) return
-        val vault = KernelVault(service, client, appScope, clock = clock::now, depositPins = pins.of(owner), isPanel = false)
+        val vault = KernelVault(service, client, appScope, clock = clock::now, depositPins = pins.of(owner) { account.current() == owner }, isPanel = false)
         mutableHost.value = KernelHost.Ready(vault)
         stopObserving = foreground.observe(
             onBackground = { if (!background.holds(vault)) vault.wentToBackground() },

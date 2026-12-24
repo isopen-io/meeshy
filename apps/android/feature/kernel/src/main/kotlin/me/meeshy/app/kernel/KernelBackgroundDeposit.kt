@@ -54,7 +54,7 @@ class KernelBackgroundDeposit @Inject constructor(
         }
 
     private fun startable(items: List<KernelIncoming>, owner: String, alsoMoving: List<KernelIncoming>): List<KernelIncoming> = synchronized(lock) {
-        val moving = runs.filter { it.owner == owner }.flatMap { it.items } + alsoMoving
+        val moving = runs.filter { it.owner == owner && !it.silenced }.flatMap { it.items } + alsoMoving
         val (again, rest) = items.partition { item -> moving.any(item::isSamePieceAs) }
         KernelKeepRun.discard(again.filter { item -> moving.none { it === item } })
         rest
@@ -63,7 +63,7 @@ class KernelBackgroundDeposit @Inject constructor(
     /**
      * Garde [items] pour [owner] sous [pin], et le dit aussitôt. Ce que la passerelle refuse part vers [askCode], avec tout ce
      * qui reste du lot et sans un mot ; une panne de réseau s'annonce et se reprend par [retry]. Une pièce déjà en route, sans
-     * code ou sous le code qui vient d'être saisi, n'y part pas deux fois.
+     * code ou sous le code qui vient d'être saisi, n'y part pas deux fois ; ce qu'un changement de compte a coupé ne compte plus.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun deposit(

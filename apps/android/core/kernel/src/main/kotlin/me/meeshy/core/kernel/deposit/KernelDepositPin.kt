@@ -60,16 +60,21 @@ public data class KernelDepositMemory(val seal: String? = null, val requiresCode
 public interface KernelDepositPinStore {
     public fun read(): KernelDepositPin
     public fun update(change: (KernelDepositPin) -> KernelDepositPin)
+
+    /** Faux dès que le compte de l'app n'est plus celui de cette épingle : l'état alors lu est celui d'un autre. */
+    public val isCurrent: Boolean get() = true
 }
 
 /**
  * Lit l'état du Kernel par [status], et l'épingle le suit : seul un état RELU en décide, aucun événement ne l'efface de
- * lui-même. Une épingle posée PENDANT la lecture ne se juge pas sur elle : cet état peut parler du coffre d'avant.
+ * lui-même. Une épingle posée PENDANT la lecture ne se juge pas sur elle : cet état peut parler du coffre d'avant. Un compte
+ * qui n'est plus celui de l'épingle, avant OU après la lecture, n'y touche pas davantage : cet état peut parler d'un autre.
  */
 public suspend fun KernelDepositPinStore.following(status: suspend () -> KernelStatus): KernelStatus {
+    val wasCurrent = isCurrent
     val before = read()
     val read = status()
-    update { if (it.vaultId == before.vaultId && it.epoch == before.epoch) it.after(read) else it }
+    update { if (wasCurrent && isCurrent && it.vaultId == before.vaultId && it.epoch == before.epoch) it.after(read) else it }
     return read
 }
 

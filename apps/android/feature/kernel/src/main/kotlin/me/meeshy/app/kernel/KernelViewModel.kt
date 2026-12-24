@@ -59,7 +59,8 @@ class KernelViewModel @Inject constructor(
 
     private suspend fun start() {
         val client = clients.client() ?: return run { mutableHost.value = KernelHost.Unavailable }
-        val vault = KernelVault(service, client, appScope, clock = clock::now, depositPins = pins.of(account.current()))
+        val owner = account.current()
+        val vault = KernelVault(service, client, appScope, clock = clock::now, depositPins = pins.of(owner) { account.current() == owner })
         mutableHost.value = KernelHost.Ready(vault)
         stopObserving = foreground.observe(onBackground = { vault.wentToBackground() }, onForeground = vault::becameActive)
         viewModelScope.launch { stateEvents.events.collect { vault.stateChanged(it) } }

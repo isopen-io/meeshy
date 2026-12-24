@@ -9,6 +9,7 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import me.meeshy.core.kernel.KernelBase64Url
 import me.meeshy.core.kernel.deposit.KernelDepositBox
@@ -62,6 +64,8 @@ class KernelDepositFlowTest {
         @Volatile var statusGate: CompletableDeferred<Unit>? = null
         @Volatile var statusError: Exception? = null
         @Volatile var hold: CompletableDeferred<Unit>? = null
+        /** Une requête partie ne se rappelle pas : l'annuler n'y change rien. */
+        @Volatile var isDeaf = false
         /** Le refus du n-ième ajout sans code, compté depuis 1. */
         @Volatile var refusal: Pair<Int, Exception>? = null
         private val started = AtomicInteger(0)
@@ -82,7 +86,7 @@ class KernelDepositFlowTest {
         override suspend fun startDeposit(deposit: KernelSealedDeposit): KernelDepositStarted {
             val rank = started.incrementAndGet()
             calls += "C"
-            hold?.await()
+            if (isDeaf) withContext(NonCancellable) { hold?.await() } else hold?.await()
             refusal?.takeIf { it.first == rank }?.let { throw it.second }
             return KernelDepositStarted(deposit.clientItemId, "jeton")
         }
@@ -410,6 +414,46 @@ class KernelDepositFlowTest {
         until { gateway.starts() == 2 }
     }
 
+    /** « me » s'en va et revient avant que son envoi coupé n'ait fini : il ne compte plus, la même pièce repart. */
+    @Test
+    fun `la piece d'un ajout coupe par un aller-retour de compte repart`() = runBlocking<Unit> {
+        val gateway = Gateway().apply { hold = CompletableDeferred(); isDeaf = true }
+        val parts = KeepParts(gateway, appScope, pins = pinned()).ready()
+        val cut = keptMedia("a.jpg")
+        parts.coordinator.resumer(listOf(cut))
+        until { gateway.starts() == 1 }
+
+        parts.account.state.value = "elle"
+        until { cut.isReleased }
+        parts.account.state.value = "me"
+        parts.coordinator.resumer(listOf(keptMedia("a.jpg")))
+
+        until { gateway.starts() == 2 }
+        gateway.hold?.complete(Unit)
+        until { parts.announcer.kept.size == 1 }
+    }
+
+    @Test
+    fun `la piece d'une garde sous le code coupee par un aller-retour de compte repart`() = runBlocking<Unit> {
+        val gateway = Gateway()
+        val parts = KeepParts(gateway, appScope, pins = pinned()).ready()
+        val vault = KernelVault(gateway, HostOpaque(), appScope, isPanel = false)
+        assertThat(vault.create(KEEP_CODE)).isEqualTo(KernelCreateOutcome.CREATED)
+        gateway.inner.hold = CompletableDeferred()
+        gateway.inner.isDeaf = true
+        val keeping = parts.background.keep(listOf(keptMedia("a.jpg")), "me", from = 0, vault = vault, retry = parts.coordinator.resumer)
+        until { gateway.inner.asked.get() == 1 }
+
+        parts.account.state.value = "elle"
+        until { !vault.isOpen }
+        parts.account.state.value = "me"
+        parts.coordinator.resumer(listOf(keptMedia("a.jpg")))
+
+        until { gateway.starts() == 1 }
+        gateway.inner.hold?.complete(Unit)
+        keeping.join()
+    }
+
     @Test
     fun `la piece que le code garde encore ne repart pas sans code`() = runBlocking<Unit> {
         val gateway = Gateway()
@@ -446,7 +490,7 @@ class KernelDepositFlowTest {
     fun `un etat de moins de trente secondes sert, un plus vieux se relit`() = runBlocking<Unit> {
         val gateway = Gateway()
         val now = AtomicLong(1_000_000)
-        val router = KernelDepositRouter(gateway, pinned(), SilentStateEvents, { now.get() }, appScope)
+        val router = KernelDepositRouter(gateway, pinned(), FakeKeepAccount(), SilentStateEvents, { now.get() }, appScope)
 
         repeat(2) { assertThat(router.decide("me", lot)).isInstanceOf(KernelDepositDecision.Deposit::class.java) }
         now.addAndGet(29_999)
@@ -462,7 +506,7 @@ class KernelDepositFlowTest {
     fun `un kernel-state dement l'etat en memoire`() = runBlocking<Unit> {
         val gateway = Gateway()
         val events = Events()
-        val router = KernelDepositRouter(gateway, pinned(), events, { 1_000 }, appScope)
+        val router = KernelDepositRouter(gateway, pinned(), FakeKeepAccount(), events, { 1_000 }, appScope)
         until { events.flow.subscriptionCount.value > 0 }
         router.decide("me", lot)
 
@@ -473,7 +517,7 @@ class KernelDepositFlowTest {
     @Test
     fun `un etat en memoire qui demanderait le code se relit d'abord - la cle vient d'etre posee`() = runBlocking<Unit> {
         val gateway = Gateway().apply { folders = emptyList() }
-        val router = KernelDepositRouter(gateway, pinned(), SilentStateEvents, { 1_000 }, appScope)
+        val router = KernelDepositRouter(gateway, pinned(), FakeKeepAccount(), SilentStateEvents, { 1_000 }, appScope)
         router.read("me")
         gateway.folders = listOf("IMAGE")
 
@@ -484,7 +528,7 @@ class KernelDepositFlowTest {
     fun `illisible, l'etat en memoire sert s'il existe, sinon le code`() = runBlocking<Unit> {
         val gateway = Gateway()
         val now = AtomicLong(1_000)
-        val router = KernelDepositRouter(gateway, pinned(), SilentStateEvents, { now.get() }, appScope)
+        val router = KernelDepositRouter(gateway, pinned(), FakeKeepAccount(), SilentStateEvents, { now.get() }, appScope)
         gateway.statusError = IOException("hors ligne")
         assertThat(router.decide("me", lot)).isInstanceOf(KernelDepositDecision.Code::class.java)
 
@@ -498,7 +542,7 @@ class KernelDepositFlowTest {
     @Test
     fun `un etat qui ne vient pas en trois secondes mene au code`() = runBlocking<Unit> {
         val gateway = Gateway().apply { statusGate = CompletableDeferred() }
-        val router = KernelDepositRouter(gateway, pinned(), SilentStateEvents, { 1_000 }, appScope)
+        val router = KernelDepositRouter(gateway, pinned(), FakeKeepAccount(), SilentStateEvents, { 1_000 }, appScope)
 
         assertThat(withTimeout(10_000) { router.decide("me", lot) }).isInstanceOf(KernelDepositDecision.Code::class.java)
     }
@@ -507,7 +551,7 @@ class KernelDepositFlowTest {
     fun `un autre coffre efface les cles, sauf si l'epingle a change pendant la lecture`() = runBlocking<Unit> {
         val gateway = Gateway().apply { vaultId = "f".repeat(24) }
         val pins = pinned()
-        val router = KernelDepositRouter(gateway, pins, SilentStateEvents, { 1_000 }, appScope)
+        val router = KernelDepositRouter(gateway, pins, FakeKeepAccount(), SilentStateEvents, { 1_000 }, appScope)
         assertThat(router.decide("me", lot)).isInstanceOf(KernelDepositDecision.Code::class.java)
         assertThat(pins.of("me").read().keys).isEmpty()
 
@@ -521,13 +565,33 @@ class KernelDepositFlowTest {
     }
 
     @Test
+    fun `l'etat rendu apres un changement de compte ne touche pas l'epingle du premier`() = runBlocking<Unit> {
+        val gateway = Gateway().apply { statusGate = CompletableDeferred() }
+        val pins = pinned()
+        val account = FakeKeepAccount()
+        val before = pins.of("me").read()
+        val reading = appScope.launch { KernelDepositRouter(gateway, pins, account, SilentStateEvents, { 1_000 }, appScope).read("me") }
+        until { gateway.statuses.get() == 1 }
+
+        account.state.value = "elle"
+        gateway.vaultId = "f".repeat(24)
+        gateway.requiresCode = true
+        gateway.statusGate?.complete(Unit)
+        reading.join()
+
+        assertThat(pins.of("me").read()).isEqualTo(before)
+    }
+
+    @Test
     fun `l'etat d'un compte ne juge pas l'autre`() = runBlocking<Unit> {
         val gateway = Gateway()
         val pins = pinned()
         pins.of("elle").update { pins.of("me").read() }
-        val router = KernelDepositRouter(gateway, pins, SilentStateEvents, { 1_000 }, appScope)
+        val account = FakeKeepAccount()
+        val router = KernelDepositRouter(gateway, pins, account, SilentStateEvents, { 1_000 }, appScope)
         router.decide("me", lot)
 
+        account.state.value = "elle"
         router.decide("elle", lot)
 
         assertThat(gateway.statuses.get()).isEqualTo(2)

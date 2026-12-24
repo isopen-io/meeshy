@@ -11,10 +11,16 @@ import me.meeshy.sdk.model.security.SecureStore
 public class KernelDepositPins(private val store: SecureStore) {
     private val accounts = HashMap<String, AccountPins>()
 
-    /** Le coffre de l'appareil n'est lu qu'à la première demande d'un compte ; ensuite tout se lit en mémoire. Un invité ne garde rien. */
-    public fun of(account: String?): KernelDepositPinStore {
+    /**
+     * Le coffre de l'appareil n'est lu qu'à la première demande d'un compte ; ensuite tout se lit en mémoire. Un invité ne garde
+     * rien. [isCurrent] dit si [account] est encore celui de l'app : sinon aucun état relu ne touche à son épingle.
+     */
+    public fun of(account: String?, isCurrent: () -> Boolean = { true }): KernelDepositPinStore {
         val owner = account?.takeIf { it.isNotBlank() } ?: return KernelVolatileDepositPins()
-        return synchronized(accounts) { accounts.getOrPut(owner) { AccountPins(store, owner) } }
+        val pins = synchronized(accounts) { accounts.getOrPut(owner) { AccountPins(store, owner) } }
+        return object : KernelDepositPinStore by pins {
+            override val isCurrent: Boolean get() = isCurrent()
+        }
     }
 
     /** Le compte quitte l'appareil : ses clés épinglées ET ce qu'on se rappelait de son réglage partent. */

@@ -4,8 +4,10 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.withContext
 import me.meeshy.core.kernel.deposit.KernelDepositPins
 import me.meeshy.core.kernel.keep.KernelKeepIncoming
 import me.meeshy.core.kernel.keep.KernelKeepRefusal
@@ -27,6 +29,7 @@ import me.meeshy.core.kernel.service.KernelServiceError
 import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.service.KernelStatus
 import me.meeshy.core.kernel.service.KernelUnconvertedDeposit
+import me.meeshy.core.kernel.service.KernelUnlockStarted
 import me.meeshy.core.kernel.service.KernelWrappedCategory
 import me.meeshy.core.kernel.vault.KernelDepositor
 import me.meeshy.core.kernel.vault.KernelIncoming
@@ -127,6 +130,9 @@ internal class KeepGateway(
     private val failFrom: Int = Int.MAX_VALUE,
 ) : KernelServiceProviding by inner {
     val created = CopyOnWriteArrayList<String>()
+    val asked = AtomicInteger(0)
+    /** Une requête partie ne se rappelle pas : l'annuler n'y change rien. */
+    @Volatile var isDeaf = false
     @Volatile var hold: CompletableDeferred<Unit>? = null
 
     override suspend fun createItem(
@@ -138,7 +144,8 @@ internal class KeepGateway(
         partCount: Int,
         session: String,
     ): KernelService.CreatedItem {
-        hold?.await()
+        asked.incrementAndGet()
+        if (isDeaf) withContext(NonCancellable) { hold?.await() } else hold?.await()
         if (created.size + 1 >= failFrom) throw KernelServiceError.Unavailable
         created += clientItemId
         return inner.createItem(clientItemId, category, encryptedManifest, wrappedDek, cipherSize, partCount, session)
@@ -157,9 +164,24 @@ internal fun memoryPins() = KernelDepositPins(InMemorySecureStore())
 /** Une passerelle qui sait garder sans code (#25158) ; la clé d'un dossier ne s'y pose que lorsque [keyStored] se complète. */
 internal class DepositKeepGateway(val inner: KeepGateway = KeepGateway()) : KernelServiceProviding by inner, KernelDepositServiceProviding {
     val keyStored = CompletableDeferred<Unit>()
+    @Volatile var vaultId = VAULT_ID
+    /** Posés, la relecture d'état ou le début d'un essai du code attend. */
+    @Volatile var statusHold: CompletableDeferred<Unit>? = null
+    @Volatile var unlockHold: CompletableDeferred<Unit>? = null
+    val statuses = AtomicInteger(0)
+    val unlocks = AtomicInteger(0)
 
-    override suspend fun status(): KernelStatus = inner.status().let { status ->
-        if (status.state == KernelStatus.State.ACTIVE) status.copy(vaultId = VAULT_ID, deposit = KernelDepositStatus(available = true)) else status
+    override suspend fun unlockStart(target: String, startLoginRequest: String, session: String?): KernelUnlockStarted {
+        unlocks.incrementAndGet()
+        unlockHold?.await()
+        return inner.unlockStart(target, startLoginRequest, session)
+    }
+
+    override suspend fun status(): KernelStatus {
+        statuses.incrementAndGet()
+        statusHold?.await()
+        val status = inner.status()
+        return if (status.state == KernelStatus.State.ACTIVE) status.copy(vaultId = vaultId, deposit = KernelDepositStatus(available = true)) else status
     }
 
     override suspend fun setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: List<KernelWrappedCategory>, origin: String?, epoch: Int?) =
@@ -179,7 +201,7 @@ internal class DepositKeepGateway(val inner: KeepGateway = KeepGateway()) : Kern
 
     override suspend fun discardDeposits(ids: List<String>, session: String): List<String> = ids
 
-    private companion object {
+    companion object {
         const val VAULT_ID = "0123456789abcdef01234567"
     }
 }
@@ -205,7 +227,7 @@ internal class KeepParts(
 ) {
     val announcer = RecordingAnnouncer()
     val navigator = KernelKeepNavigator()
-    val router = KernelDepositRouter(gateway, pins, stateEvents, clock, appScope)
+    val router = KernelDepositRouter(gateway, pins, account, stateEvents, clock, appScope)
     val background = KernelBackgroundKeep(account, announcer, SilentStateEvents, StillForeground, appScope)
     val deposits = KernelBackgroundDeposit(
         KernelDepositor(gateway as? KernelDepositingServiceProviding ?: NoDeposits, clock::now), pins, account, announcer, background, appScope,

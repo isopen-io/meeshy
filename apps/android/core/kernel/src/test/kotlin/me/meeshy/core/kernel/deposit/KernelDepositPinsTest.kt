@@ -3,6 +3,8 @@ package me.meeshy.core.kernel.deposit
 import com.google.common.truth.Truth.assertThat
 import java.util.concurrent.CountDownLatch
 import kotlin.concurrent.thread
+import kotlinx.coroutines.runBlocking
+import me.meeshy.core.kernel.service.KernelStatus
 import me.meeshy.sdk.model.security.InMemorySecureStore
 import org.junit.Test
 
@@ -13,6 +15,8 @@ class KernelDepositPinsTest {
 
     private fun KernelDepositPins.pin(account: String, folder: String, key: String = "k-$account-$folder") =
         of(account).update { it.pinning(vault, mapOf(folder to key)) }
+
+    private fun status() = KernelStatus(state = KernelStatus.State.NO_VAULT)
 
     @Test
     fun `une epingle se relit apres un redemarrage de l'app`() {
@@ -48,6 +52,23 @@ class KernelDepositPinsTest {
 
         assertThat(pins.of("moi").read().keys).hasSize(200)
         assertThat(KernelDepositPins(store).of("moi").read().keys).hasSize(200)
+    }
+
+    @Test
+    fun `un etat relu sous un autre compte, avant ou apres sa lecture, laisse l'epingle intacte`() = runBlocking<Unit> {
+        val pins = KernelDepositPins(store).also { it.pin("moi", "IMAGE") }
+        var current = "moi"
+        val mine = pins.of("moi") { current == "moi" }
+        val before = mine.read()
+
+        mine.following { status().also { current = "elle" } }
+        assertThat(mine.read()).isEqualTo(before)
+
+        mine.following { status().also { current = "moi" } }
+        assertThat(mine.read()).isEqualTo(before)
+
+        mine.following { status() }
+        assertThat(mine.read().keys).isEmpty()
     }
 
     @Test
