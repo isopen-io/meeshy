@@ -49,7 +49,6 @@ function Stage({ journal, paused = false }: { readonly journal: string[]; readon
     onHoldPause: () => journal.push('hold-pause'),
     layerOpen: false,
     swipe: { onPointerDown: noop, onPointerMove: noop, onPointerUp: noop, onPointerCancel: noop },
-    dismissLayer: () => false,
   });
   return <div data-stage="" {...gestures} />;
 }

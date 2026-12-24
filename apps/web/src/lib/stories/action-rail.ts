@@ -45,7 +45,6 @@ export type StoryActionRailPlan = {
   readonly showsRepost: boolean;
   readonly showsViews: boolean;
   readonly showsComments: boolean;
-  readonly showsTranslations: boolean;
 };
 
 export type StoryActionRailInputs = {
@@ -56,7 +55,6 @@ export type StoryActionRailInputs = {
   readonly canReply: boolean;
   readonly hasAudibleSound: boolean;
   readonly commentCount: number;
-  readonly hasTranslatableContent: boolean;
 };
 
 /**
@@ -67,10 +65,6 @@ export type StoryActionRailInputs = {
  * PRIVATE ; c'est la LOI D'AUDIENCE qui borne le CHOIX, plus l'appartenance
  * au rail — gater ici rendait la règle inatteignable, le bouton n'existant
  * pas pour les seules stories qu'elle concerne.
- *
- * `showsTranslations: hasTranslatableContent` sans gate sur l'auteur
- * (changement iOS du 2026-07-25) : « le Prisme est un outil de lecture, pas
- * une permission » — l'auteur explore les langues de sa propre story.
  */
 export function resolveStoryActionRailPlan(inputs: StoryActionRailInputs): StoryActionRailPlan {
   return {
@@ -82,7 +76,6 @@ export function resolveStoryActionRailPlan(inputs: StoryActionRailInputs): Story
     showsRepost: !inputs.isOwnStory,
     showsViews: inputs.isOwnStory,
     showsComments: inputs.commentCount > 0,
-    showsTranslations: inputs.hasTranslatableContent,
   };
 }
 
@@ -167,7 +160,6 @@ export const STORY_ACTION_RAIL_ORDER = [
   'imager',
   'save',
   'comments',
-  'translations',
 ] as const;
 
 export type StoryActionRailButton = (typeof STORY_ACTION_RAIL_ORDER)[number];
@@ -185,7 +177,6 @@ const GATE: Readonly<Record<StoryActionRailButton, (plan: StoryActionRailPlan, m
   imager: () => true,
   save: (_p, moment) => resolveStoryExportRailButtons({ saveProgress: moment.exporting ? 0 : null }).showsSaveProgressRing,
   comments: (p) => p.showsComments,
-  translations: (p) => p.showsTranslations,
 };
 
 /** Les boutons du rail, dans l'ordre, pour un plan donné. Le rendu itère

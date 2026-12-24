@@ -83,7 +83,6 @@ const railSon = (muted: boolean, onToggle: () => void) => (
       canReply: false,
       hasAudibleSound: true,
       commentCount: 0,
-      hasTranslatableContent: false,
     })}
     language="fr"
     handlers={{ sound: onToggle }}
@@ -147,7 +146,6 @@ const fullPlan = resolveStoryActionRailPlan({
   canReply: true,
   hasAudibleSound: false,
   commentCount: 2,
-  hasTranslatableContent: false,
 });
 
 const identity = { name: 'Amie Deux', initials: 'AD', profileUsername: 'amie2', time: { iso: '2026-09-30T08:00:00.000Z', label: '2 h' } } as const;

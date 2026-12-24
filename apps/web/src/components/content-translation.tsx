@@ -21,7 +21,7 @@ const stop = (event: SyntheticEvent): void => event.stopPropagation();
  * le menu ou depuis la pilule d'échec. `onMedia` : posée sur une image, elle
  * prend l'encre du texte qui l'entoure.
  */
-export function ContentTranslation({ content, onMedia = false, className, onSwitch }: { readonly content: TranslatableContent; readonly onMedia?: boolean; readonly className?: string; readonly onSwitch?: (to: 'original' | 'translation') => void }) {
+export function ContentTranslation({ content, onMedia = false, className, onSwitch, onSheetOpenChange }: { readonly content: TranslatableContent; readonly onMedia?: boolean; readonly className?: string; readonly onSwitch?: (to: 'original' | 'translation') => void; readonly onSheetOpenChange?: (isOpen: boolean) => void }) {
   const translation = useContentTranslation(content);
   const { action, show } = translation;
   const [isExploring, setExploring] = useState(false);
@@ -33,6 +33,12 @@ export function ContentTranslation({ content, onMedia = false, className, onSwit
     closeTranslationSheet();
     setExploring(true);
   }, [isAskedFor, content.id]);
+
+  useEffect(() => {
+    if (!isExploring) return;
+    onSheetOpenChange?.(true);
+    return () => onSheetOpenChange?.(false);
+  }, [isExploring, onSheetOpenChange]);
 
   if (action.action === 'none' && !isExploring) return null;
   return (

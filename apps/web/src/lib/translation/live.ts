@@ -25,11 +25,11 @@ import { closeTranslationSheet, openTranslationSheet } from './sheet-opener';
  * peinture, ou au premier geste qui demande une traduction.
  */
 const contentIdOf = ({ request, place }: TranslationEntry): string =>
-  place === null ? request.target.id : place.kind === 'message' ? place.messageId : (place.commentId ?? place.postId);
+  place === null ? request.target.id : place.kind === 'message' ? place.messageId : place.kind === 'story' ? place.storyId : (place.commentId ?? place.postId);
 
 const isOnScreen = (contentId: string): boolean => {
   if (document.visibilityState !== 'visible') return false;
-  const shown = document.querySelectorAll(`[data-message="${CSS.escape(contentId)}"], [data-content="${CSS.escape(contentId)}"]`);
+  const shown = document.querySelectorAll(`[data-message="${CSS.escape(contentId)}"], [data-content-translation="${CSS.escape(contentId)}"]`);
   return [...shown].some((element) => {
     const { top, bottom, height } = element.getBoundingClientRect();
     return height > 0 && bottom > 0 && top < window.innerHeight;
@@ -45,6 +45,7 @@ const isClosedToReader = ({ place }: TranslationEntry): boolean => {
 const goTo = ({ place }: TranslationEntry): (() => void) | null => {
   if (place === null) return null;
   if (place.kind === 'message') return () => navigate(href('thread', { conversation: place.conversationId }, { [THREAD_ANCHOR_PARAM]: place.messageId }));
+  if (place.kind === 'story') return () => navigate(href('story', { post: place.storyId }));
   return () => navigate(href('post', { post: place.postId }));
 };
 
