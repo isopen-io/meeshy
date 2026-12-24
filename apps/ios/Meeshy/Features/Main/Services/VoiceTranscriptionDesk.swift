@@ -171,6 +171,12 @@ final class VoiceTranscriptionDesk: ObservableObject {
         refusal?.surface == surface
     }
 
+    /// L'écran se ferme : une question restée sans réponse y rouvrirait au retour.
+    func leave(_ surface: VoiceTranscriptionSurface) {
+        guard isAsking(on: surface) else { return }
+        decline()
+    }
+
     func decline() {
         guard let declined = refusal else { return }
         refusal = nil

@@ -215,7 +215,7 @@ final class VoiceNoteLocalTranscriber: VoiceNoteLocalTranscribing {
             guard !Task.isCancelled else { return nil }
             return messageTranscription(from: result, attachmentId: attachmentId, durationMs: durationMs, languageCode: languageCode)
         } catch {
-            Logger.voiceNoteTranscriber.info("Transcription locale absente pour \(attachmentId, privacy: .public) : \(error.localizedDescription, privacy: .public)")
+            Logger.voiceNoteTranscriber.info("Transcription locale absente pour \(attachmentId, privacy: .public) : \(String(describing: type(of: error)), privacy: .public)")
             return nil
         }
     }

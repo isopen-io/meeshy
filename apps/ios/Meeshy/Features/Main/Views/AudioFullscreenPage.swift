@@ -131,6 +131,8 @@ struct AudioFullscreenPage: View, Equatable {
     @State var showTranslationSheet = false
     @State var selectedProfileUser: ProfileSheetUser?
     @State var isRequestingTranscription = false
+    /// L'instant de la dernière demande : le plafond d'une demande dépassée ne ferme pas la suivante.
+    @State var transcriptionRequestedAt: Date?
     /// Transcription produite localement (on-device) quand le serveur n'en a
     /// pas fourni. Fusionnée dans `transcription`.
     @State var localTranscription: MessageTranscription?

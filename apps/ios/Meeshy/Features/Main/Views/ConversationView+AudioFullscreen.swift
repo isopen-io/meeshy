@@ -35,12 +35,13 @@ enum QuotedAudioFullscreen {
         start: MessageAttachment,
         items: [ConversationViewModel.AudioItem],
         quotingMessages: [Message],
+        conversationId: String,
         conversationName: String?,
         queueTail: @escaping (String) -> [QueuedAudio]
     ) -> [AudioFullscreenSource] {
         let contextName = (conversationName?.isEmpty ?? true) ? nil : conversationName
         guard items.contains(where: { $0.id == start.id }) else {
-            return [standalone(start, quotingMessages: quotingMessages, contextName: contextName)]
+            return [standalone(start, messages: quotingMessages, conversationId: conversationId, contextName: contextName)]
         }
         return items.map { item in
             let attachmentId = item.attachment.id
@@ -52,10 +53,21 @@ enum QuotedAudioFullscreen {
         }
     }
 
+    /// Le vocal vient-il d'un message chiffré de bout en bout ? Le porteur le
+    /// dit s'il est dans la fenêtre, sinon le message qui le cite : une
+    /// conversation ne repasse jamais en clair, donc citer en clair, c'est citer
+    /// du clair. Ni l'un ni l'autre : tenu pour chiffré (#26306).
+    private static func isSealed(_ start: MessageAttachment, among messages: [Message]) -> Bool {
+        let witness = messages.first { $0.id == start.messageId }
+            ?? messages.first { $0.replyTo?.messageId == start.messageId }
+        return witness.map(BubbleContent.LinkExposure.isReadOnlyOnDevice) ?? true
+    }
+
     private static func standalone(_ start: MessageAttachment,
-                                   quotingMessages: [Message],
+                                   messages: [Message],
+                                   conversationId: String,
                                    contextName: String?) -> AudioFullscreenSource {
-        let citation = quotingMessages.lazy
+        let citation = messages.lazy
             .compactMap(\.replyTo)
             .first { $0.messageId == start.messageId && !$0.isStoryReply }
         let name = citation?.authorName ?? ""
@@ -75,7 +87,9 @@ enum QuotedAudioFullscreen {
             ),
             createdAt: start.createdAt,
             messageId: start.messageId,
-            nowPlayingContextName: contextName
+            conversationId: conversationId,
+            nowPlayingContextName: contextName,
+            isSealed: isSealed(start, among: messages)
         )
     }
 }
@@ -95,6 +109,7 @@ extension ConversationMediaGalleryLayer {
                 start: start,
                 items: viewModel.allAudioItems,
                 quotingMessages: viewModel.messages,
+                conversationId: viewModel.conversationId,
                 conversationName: viewModel.currentConversationName,
                 queueTail: { id in viewModel.audioQueueTail(after: id) }
             ),

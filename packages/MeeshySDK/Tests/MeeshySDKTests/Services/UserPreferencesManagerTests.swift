@@ -244,6 +244,29 @@ final class UserPreferencesManagerTests: XCTestCase {
         XCTAssertTrue(manager.pendingCategories.contains(.audio))
     }
 
+    /// La demande qui suit relit ce réglage côté serveur : il doit y être déjà.
+    func test_grantVoiceAutoTranslationConsent_whenTranscriptionWasOff_writesItBeforeReturning() async throws {
+        let prefs = MockPreferenceService()
+        manager.service = prefs
+        manager.isAuthenticatedOverride = { true }
+        manager.updateAudio { $0.transcriptionEnabled = false }
+
+        try await manager.grantVoiceAutoTranslationConsent()
+
+        XCTAssertEqual(prefs.patchedAudio.map(\.transcriptionEnabled), [true])
+    }
+
+    func test_grantVoiceAutoTranslationConsent_whenTranscriptionWasOn_writesNothingDirectly() async throws {
+        let prefs = MockPreferenceService()
+        manager.service = prefs
+        manager.isAuthenticatedOverride = { true }
+        manager.updateAudio { $0.transcriptionEnabled = true }
+
+        try await manager.grantVoiceAutoTranslationConsent()
+
+        XCTAssertTrue(prefs.patchedAudio.isEmpty)
+    }
+
     func test_refreshVoiceDataConsent_readsTheServedConsents() async throws {
         let consents = MockConsentService()
         consents.consentsResult = .success([Self.servedConsent(.voiceData, granted: true)])
@@ -871,7 +894,11 @@ private final class MockPreferenceService: PreferenceServiceProviding, @unchecke
         return allPreferencesResult
     }
 
-    func patchPreferences<T: Encodable>(category: PreferenceCategory, body: T) async throws {}
+    private(set) var patchedAudio: [AudioPreferences] = []
+
+    func patchPreferences<T: Encodable>(category: PreferenceCategory, body: T) async throws {
+        if let audio = body as? AudioPreferences { patchedAudio.append(audio) }
+    }
 
     func resetPreferences(category: PreferenceCategory) async throws {}
 

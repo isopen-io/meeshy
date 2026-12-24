@@ -43,7 +43,7 @@ final class QuotedAudioFullscreenTests: XCTestCase {
         ]
 
         let sources = QuotedAudioFullscreen.sources(
-            start: second, items: items, quotingMessages: [],
+            start: second, items: items, quotingMessages: [], conversationId: "c1",
             conversationName: "Famille", queueTail: { _ in [] }
         )
 
@@ -63,7 +63,7 @@ final class QuotedAudioFullscreenTests: XCTestCase {
         let quoting = makeMessage(id: "m-reply", replyTo: reference)
 
         let sources = QuotedAudioFullscreen.sources(
-            start: piece, items: [], quotingMessages: [quoting],
+            start: piece, items: [], quotingMessages: [quoting], conversationId: "c1",
             conversationName: nil, queueTail: { _ in [] }
         )
 
@@ -73,5 +73,37 @@ final class QuotedAudioFullscreenTests: XCTestCase {
         XCTAssertEqual(sources.first?.authorName, "Alice", "l'auteur du vocal est celui que la citation nomme")
         XCTAssertEqual(sources.first?.authorAvatarURL, "https://cdn.meeshy.me/alice.jpg")
         XCTAssertEqual(sources.first?.messageId, "m-old")
+        XCTAssertEqual(sources.first?.conversationId, "c1", "la porte de transcription relit le régime de la conversation")
+    }
+
+    // MARK: - Le régime du vocal ouvert seul (#26306)
+
+    private func standaloneIsSealed(among messages: [Message]) -> Bool? {
+        QuotedAudioFullscreen.sources(
+            start: makeVoice(id: "a-old", messageId: "m-old"), items: [], quotingMessages: messages,
+            conversationId: "c1", conversationName: nil, queueTail: { _ in [] }
+        ).first?.isSealed
+    }
+
+    private func makeQuote(sealed: Bool) -> Message {
+        var quote = makeMessage(id: "m-reply", replyTo: ReplyReference(messageId: "m-old", authorName: "Alice", previewText: ""))
+        quote.isEncrypted = sealed
+        return quote
+    }
+
+    func test_sources_carrierSealedInTheWindow_staysSealed_evenOutsideTheAudioItems() {
+        var carrier = makeMessage(id: "m-old")
+        carrier.isEncrypted = true
+
+        XCTAssertEqual(standaloneIsSealed(among: [makeQuote(sealed: false), carrier]), true)
+    }
+
+    func test_sources_carrierOutOfTheWindow_followsTheQuotingMessage() {
+        XCTAssertEqual(standaloneIsSealed(among: [makeQuote(sealed: true)]), true)
+        XCTAssertEqual(standaloneIsSealed(among: [makeQuote(sealed: false)]), false)
+    }
+
+    func test_sources_voiceNobodyVouchesFor_isHeldSealed() {
+        XCTAssertEqual(standaloneIsSealed(among: []), true)
     }
 }

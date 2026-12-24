@@ -217,16 +217,24 @@ public final class UserPreferencesManager: ObservableObject {
     /// passerelle y refuse les clés de consentement (#4180), et leur envoi
     /// rendait la catégorie entière inenregistrable (#6624).
     ///
+    /// La demande qui suit l'accord relit `transcriptionEnabled` côté serveur :
+    /// coupé jusqu'ici, il s'écrit AVANT de rendre la main, sans attendre la
+    /// synchronisation différée. Celle-ci reste l'écriture durable ; une
+    /// écriture directe en échec ne retire pas l'accord.
+    ///
     /// Un octroi refusé LÈVE avant toute écriture locale : ni consentement
     /// supposé, ni feature audio activée.
     public func grantVoiceAutoTranslationConsent() async throws {
         let entry = try await consentService.setConsent(.voiceData, granted: true)
         guard entry.granted else { throw ConsentServiceError.notGranted(.voiceData) }
         recordGrantedConsents(grantedConsents.union(ConsentPurpose.voiceData.lineage))
+        let wasTranscribing = audio.transcriptionEnabled
         updateAudio { audio in
             audio.transcriptionEnabled = true
             audio.audioTranslationEnabled = true
         }
+        guard !wasTranscribing, isUserAuthenticated else { return }
+        try? await service.patchPreferences(category: .audio, body: audio)
     }
 
     // MARK: - Backend Sync

@@ -230,6 +230,7 @@ extension AudioFullscreenPage {
         guard !isRequestingTranscription else { return }
         isRequestingTranscription = true
         let requestedAt = Date()
+        transcriptionRequestedAt = requestedAt
         Task {
             // Refus faute d'accord ou échec : la porte unique ouvre l'invite ou
             // rend le bouton (`ended`). Le résultat arrive par socket et lève
@@ -238,7 +239,8 @@ extension AudioFullscreenPage {
             _ = await VoiceTranscriptionDesk.shared
                 .transcribe(item.transcribable, on: .page(attachmentId: attachment.id)).value
             _ = await cancellableSleep(for: .seconds(ServerTranscriptionWait.silenceCeiling))
-            guard !ServerTranscriptionWait.isWaiting(requestedAt: requestedAt, now: Date(), hasArrived: localTranscription != nil) else { return }
+            guard transcriptionRequestedAt == requestedAt,
+                  !ServerTranscriptionWait.isWaiting(requestedAt: requestedAt, now: Date(), hasArrived: localTranscription != nil) else { return }
             isRequestingTranscription = false
         }
     }

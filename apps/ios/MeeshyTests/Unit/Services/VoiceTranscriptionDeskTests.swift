@@ -154,6 +154,19 @@ final class VoiceTranscriptionDeskTests: XCTestCase {
         XCTAssertEqual(ended.ids(), ["att-1"])
     }
 
+    func test_leave_closesTheQuestionOfThatScreenOnly() async {
+        let f = makeFixture([.failure(Self.refused)])
+        let ended = recordEnded(f.sut)
+        _ = await f.sut.transcribe(voice(), on: thread).value
+
+        f.sut.leave(.mediaHub)
+        XCTAssertTrue(f.sut.isAsking(on: thread))
+
+        f.sut.leave(thread)
+        XCTAssertNil(f.sut.refusal)
+        XCTAssertEqual(ended.ids(), ["att-1"])
+    }
+
     // MARK: - De bout en bout
 
     func test_transcribe_sealed_usesTheDecryptedFile_andNeverTheServer() async {

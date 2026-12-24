@@ -44,6 +44,7 @@ struct VoiceTranscriptionConsentPrompt: ViewModifier {
         content
             .environment(\.voiceTranscriptionSurface, surface)
             .onReceive(desk.$refusal) { isAsking = $0?.surface == surface }
+            .onDisappear { desk.leave(surface) }
             .alert(VoiceConsentCopy.title, isPresented: $isAsking) {
                 Button(VoiceConsentCopy.accept) { desk.accept() }
                 Button(VoiceConsentCopy.later, role: .cancel) { desk.decline() }

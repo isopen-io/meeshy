@@ -42,7 +42,8 @@ struct AudioFullscreenSource: Identifiable {
     /// après celui-ci) ; nil pour les surfaces standalone.
     let queueTailProvider: (() -> [QueuedAudio])?
     /// Le message porteur est chiffré de bout en bout : son texte se fait sur
-    /// l'appareil, jamais par le serveur (#26306).
+    /// l'appareil, jamais par le serveur (#26306). Sans défaut : chaque surface
+    /// doit le dire, un oubli ouvrirait le serveur.
     let isSealed: Bool
 
     var authorName: String { author.displayName ?? author.username }
@@ -61,7 +62,7 @@ struct AudioFullscreenSource: Identifiable {
          conversationId: String? = nil,
          nowPlayingContextName: String? = nil,
          queueTailProvider: (() -> [QueuedAudio])? = nil,
-         isSealed: Bool = false) {
+         isSealed: Bool) {
         self.id = id
         self.attachment = attachment
         self.transcription = transcription
@@ -601,7 +602,8 @@ extension AudioFullscreenSource {
             author: author,
             createdAt: createdAt,
             messageId: nil,
-            conversationId: conversationId
+            conversationId: conversationId,
+            isSealed: false
         )
     }
 

@@ -25,7 +25,7 @@ final class AudioFullscreenSourceQueueTests: XCTestCase {
                 userId: "u1", username: "ashley", displayName: "Ashley",
                 avatarURL: nil, accentColor: "#6366F1"
             ),
-            createdAt: created, messageId: "msg-1", conversationId: "conv-1"
+            createdAt: created, messageId: "msg-1", conversationId: "conv-1", isSealed: false
         )
 
         let queued = source.queuedAudio(urlString: "https://x/es.m4a")
@@ -51,7 +51,7 @@ final class AudioFullscreenSourceQueueTests: XCTestCase {
                 userId: "u1", username: "ashley", displayName: nil,
                 avatarURL: nil, accentColor: "#6366F1"
             ),
-            createdAt: Date()
+            createdAt: Date(), isSealed: false
         )
 
         let queued = source.queuedAudio(urlString: att.fileUrl)
