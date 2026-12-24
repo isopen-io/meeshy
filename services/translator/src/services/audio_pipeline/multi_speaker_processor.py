@@ -27,6 +27,7 @@ import logging
 import numpy as np
 import time
 import asyncio
+import uuid
 from typing import List, Dict, Any, Optional, Tuple
 from dataclasses import dataclass
 
@@ -143,6 +144,24 @@ class TurnOfSpeech:
     end_position: int                # Position du dernier segment
 
 
+def temp_speaker_cache_id() -> str:
+    """L'identifiant d'un locuteur, propre à CE traitement (#26323).
+
+    Le diariseur nomme ses locuteurs `SPEAKER_00`, `s0`… dans chaque audio : nommé par ce seul
+    libellé, le modèle d'une personne resservait à la personne de même rang d'un autre audio.
+    """
+    return f"temp_speaker_{uuid.uuid4().hex}"
+
+
+async def forget_temp_speakers(voice_clone_service, temp_user_ids: List[str]) -> None:
+    """Efface la voix de chaque locuteur temporaire : personne n'a accepté qu'on la garde."""
+    for temp_user_id in temp_user_ids:
+        try:
+            await voice_clone_service.forget_voice_model(temp_user_id)
+        except Exception as error:
+            logger.error(f"[MULTI_SPEAKER] Voix temporaire non effacée: {type(error).__name__}")
+
+
 async def process_multi_speaker_audio(
     translation_stage,
     voice_clone_service,
@@ -214,6 +233,46 @@ async def process_multi_speaker_audio(
         logger.info("[MULTI_SPEAKER] Clonage non autorisé : aucun modèle de voix par locuteur")
         return {}
 
+    temp_user_ids: List[str] = []
+    try:
+        return await _process_authorized_speakers(
+            translation_stage=translation_stage,
+            voice_clone_service=voice_clone_service,
+            segments=segments,
+            source_audio_path=source_audio_path,
+            target_languages=target_languages,
+            source_language=source_language,
+            message_id=message_id,
+            attachment_id=attachment_id,
+            user_voice_model=user_voice_model,
+            sender_speaker_id=sender_speaker_id,
+            model_type=model_type,
+            on_translation_ready=on_translation_ready,
+            diarization_speakers=diarization_speakers,
+            temp_user_ids=temp_user_ids,
+        )
+    finally:
+        await forget_temp_speakers(voice_clone_service, temp_user_ids)
+
+
+async def _process_authorized_speakers(
+    translation_stage,
+    voice_clone_service,
+    segments: List[Dict[str, Any]],
+    source_audio_path: str,
+    target_languages: List[str],
+    source_language: str,
+    message_id: str,
+    attachment_id: str,
+    user_voice_model: Optional[Any],
+    sender_speaker_id: Optional[str],
+    model_type: str,
+    on_translation_ready: Optional[Any],
+    diarization_speakers: Optional[List[Any]],
+    temp_user_ids: List[str],
+) -> Dict[str, Any]:
+    """Le traitement lui-même ; `temp_user_ids` reçoit chaque voix temporaire créée."""
+
     logger.info(
         f"[MULTI_SPEAKER] 🎭 Traitement: {len(segments)} segments → {len(target_languages)} langue(s)"
     )
@@ -244,7 +303,8 @@ async def process_multi_speaker_audio(
             data['voice_model'] = user_voice_model
             continue
 
-        temp_user_id = f"temp_speaker_{speaker_id}"
+        temp_user_id = temp_speaker_cache_id()
+        temp_user_ids.append(temp_user_id)
         try:
             voice_model = await voice_clone_service.get_or_create_voice_model(
                 user_id=temp_user_id,

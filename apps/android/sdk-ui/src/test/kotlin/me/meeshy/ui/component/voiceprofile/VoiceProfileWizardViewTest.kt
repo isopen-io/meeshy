@@ -40,7 +40,6 @@ class VoiceProfileWizardViewTest {
         var closed = 0
         var consent: Boolean? = null
         var continued = 0
-        var verified = 0
         var dismissed = 0
     }
 
@@ -52,8 +51,6 @@ class VoiceProfileWizardViewTest {
                     onClose = { calls.closed += 1 },
                     onConsentChange = { calls.consent = it },
                     onContinueFromConsent = { calls.continued += 1 },
-                    onBirthDateChange = {},
-                    onVerifyAge = { calls.verified += 1 },
                     onSamplesReady = {},
                     onErrorDismiss = { calls.dismissed += 1 },
                     recordingContent = { androidx.compose.material3.Text("recording-slot") },
@@ -79,8 +76,8 @@ class VoiceProfileWizardViewTest {
     fun `the progress bar draws one segment per step and exposes the position`() {
         show(VoiceWizardState(step = VoiceWizardStep.RECORDING))
         val range = compose.onNodeWithTag(VOICE_WIZARD_PROGRESS_TAG).fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
-        assertThat(range.current).isEqualTo(3f)
-        assertThat(range.range.endInclusive).isEqualTo(5f)
+        assertThat(range.current).isEqualTo(2f)
+        assertThat(range.range.endInclusive).isEqualTo(4f)
     }
 
     @Test
@@ -160,8 +157,6 @@ private fun VoiceProfileWizardViewHost(state: VoiceWizardState) {
         onClose = {},
         onConsentChange = {},
         onContinueFromConsent = {},
-        onBirthDateChange = {},
-        onVerifyAge = {},
         onSamplesReady = {},
         onErrorDismiss = {},
         recordingContent = {},

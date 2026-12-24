@@ -393,6 +393,7 @@ export class AudioTranslateService extends EventEmitter {
       targetLanguages: options.targetLanguages,
       sourceLanguage: options.sourceLanguage,
       generateVoiceClone: options.generateVoiceClone ?? false,
+      ...(options.originalSenderId ? { originalSenderId: options.originalSenderId } : {}),
       mobileTranscription: options.existingTranscription ? {
         text: options.existingTranscription.text,
         language: options.existingTranscription.language,
@@ -432,6 +433,7 @@ export class AudioTranslateService extends EventEmitter {
       targetLanguages: options.targetLanguages,
       sourceLanguage: options.sourceLanguage,
       generateVoiceClone: options.generateVoiceClone ?? false,
+      ...(options.originalSenderId ? { originalSenderId: options.originalSenderId } : {}),
       webhookUrl: options.webhookUrl,
       priority: options.priority ?? 1,
       callbackMetadata: options.callbackMetadata,

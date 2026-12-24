@@ -217,6 +217,26 @@ final class KernelKeepListTests: XCTestCase {
         }
     }
 
+    /// #26309 : transmettre un audio donne le droit d'en demander la traduction, et accepter le clonage de sa voix
+    /// couvre la traduction avec elle. Le même texte sur les trois applications.
+    func test_termsOfService_voiceSection_saysWhatSendingAnAudioAllows() {
+        let expected = [
+            "fr": (title: "Vocaux et voix", words: ["le droit d'en demander la transcription et la traduction", "traduits avec votre voix", "n'est jamais reproduite", "retirer l'accord de clonage à tout moment", "ne les transcrivent pas"]),
+            "en": (title: "Voice Messages and Voice", words: ["the right to request its transcription and translation", "translated with your voice", "never reproduced", "withdraw the cloning agreement at any time", "neither transcribe nor translate"])
+        ]
+        XCTAssertEqual(Set(TermsOfServiceView.sections.keys), Set(expected.keys))
+        for (language, sections) in TermsOfServiceView.sections {
+            guard let voice = expected[language] else { continue }
+            let found = sections.filter { $0.title == voice.title }
+            XCTAssertEqual(found.count, 1, language)
+            let content = found.first?.content ?? ""
+            XCTAssertEqual(content.components(separatedBy: "\n\n").count, 4, language)
+            for words in voice.words {
+                XCTAssertTrue(content.contains(words), "\(language) \(words)")
+            }
+        }
+    }
+
     // MARK: - Fabriques
 
     /// Les touches entières au-dessus de la liste, le coffre au texte normal, et la liste lue avant le code.

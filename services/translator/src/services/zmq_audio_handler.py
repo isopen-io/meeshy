@@ -18,6 +18,7 @@ from typing import Dict, Optional, List
 logger = logging.getLogger(__name__)
 
 from .segment_serialization import _get_voice_similarity_score, _segment_to_dict
+from utils.audio_admission import transcription_published
 from utils.audio_format import read_audio_bytes
 from config.message_limits import validate_audio_duration
 from services.task_privacy import in_at_rest_task, shown, under_declared_regime
@@ -317,7 +318,11 @@ class AudioHandler:
                     logger.info(f"   ⏱️ Durée: {transcription.duration_ms}ms")
                     logger.info(f"   📝 TEXTE: \"{shown(transcription.text)}\"")
                     logger.info("=" * 70)
-                await self._publish_transcription_result(task_id, transcription_data, post_reference)
+                try:
+                    await self._publish_transcription_result(task_id, transcription_data, post_reference)
+                finally:
+                    # #26330 — le vocal suivant se transcrit pendant que celui-ci attend ses voix.
+                    await transcription_published()
 
             # Callback pour publier chaque traduction dès qu'elle est prête
             # (envoi progressif des traductions au lieu d'attendre la fin).

@@ -2,11 +2,6 @@
 <resources>
     <string name="talkie_info_a11y">Wann das Walkie-Talkie nutzen?</string>
     <string name="talkie_send_e2ee">In einer verschlüsselten Unterhaltung nicht verfügbar.</string>
-    <string name="voiceProfile_age_birthDate">Geburtsdatum</string>
-    <string name="voiceProfile_age_description">Stimmklonen ist Personen ab 18 Jahren vorbehalten.</string>
-    <string name="voiceProfile_age_title">Altersverifizierung</string>
-    <string name="voiceProfile_age_tooYoungError">Sie müssen mindestens 18 Jahre alt sein.</string>
-    <string name="voiceProfile_age_verify">Bestätigen</string>
     <string name="voiceProfile_complete_description">Ihre Audioübersetzungen verwenden jetzt Ihre geklonte Stimme.</string>
     <string name="voiceProfile_complete_finish">Fertig</string>
     <string name="voiceProfile_complete_title">Stimmprofil erstellt!</string>
