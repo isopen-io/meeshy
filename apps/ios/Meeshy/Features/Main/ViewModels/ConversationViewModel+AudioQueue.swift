@@ -108,7 +108,7 @@ extension ConversationViewModel {
     /// Pistes traduites d'un attachement — MÊME source que `allAudioItems`
     /// (par-attachement d'abord, repli par-message filtré), jamais une
     /// troisième résolution.
-    private func translatedAudioTracks(for attachment: MessageAttachment, messageId: String) -> [MessageTranslatedAudio] {
+    func translatedAudioTracks(for attachment: MessageAttachment, messageId: String) -> [MessageTranslatedAudio] {
         startupDependencies.encryptedEra.servedTranslatedAudios(of: attachment, messageId: messageId, in: self)
     }
 

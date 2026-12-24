@@ -7,9 +7,8 @@ import MeeshyUI
 /// No pager, no "i/N" indicator.
 ///
 /// Every track is an attachment of the SAME `Message`, so timestamp, delivery
-/// and sender are CONSTANT : ONE shared `BubbleFooter` closes the stack. Its
-/// language flags are the UNION of every visible track's languages (a
-/// heterogeneous message can carry one language per voice).
+/// and sender are CONSTANT : ONE shared `BubbleFooter` closes the stack, beside
+/// the message's translation action.
 ///
 /// The pager used to say the rank of a track with its dots ; each row now says
 /// it to VoiceOver (« Vocal 2 sur 3 »), as an accessibility container that keeps
@@ -20,11 +19,9 @@ import MeeshyUI
 /// `onPlayAudio(track.id)` → the `ConversationAudioCoordinator` queue, which
 /// chains the tracks top to bottom.
 ///
-/// Language (#10678) : a row's own language pills choose THAT track only (the
-/// player's `externalLanguage`, per row) ; the MESSAGE channel is written by
-/// the shared footer's flags (`footerActions.onFlagTap`). `AudioMediaView`'s
-/// `onSelectAudioLanguage` is read only by its in-widget footer, which the
-/// rows never render (`footerModel: nil`) — passing it here would be inert.
+/// Language (#10678, #26314) : a row's own language pills choose THAT track only
+/// (the player's `externalLanguage`, per row) ; the shared footer's translation
+/// action speaks for the whole message.
 struct AudioStackView: View {
     /// The audio attachments of THIS message (count > 1, all same message).
     let items: [MessageAttachment]
@@ -46,7 +43,6 @@ struct AudioStackView: View {
     let onScrollToMessage: ((String) -> Void)?
     let onShareFile: ((URL) -> Void)?
     let onShowTranslationDetail: ((String) -> Void)?
-    let onRequestTranslation: ((String, String) -> Void)?
     let onPlayAudio: ((String) -> Void)?
     /// Cold-open (F1) : forwardés à chaque page (`AudioMediaView`) — voir
     /// `BubbleStandardLayout.conversationName` / `.audioQueueTailProvider`.
@@ -80,19 +76,14 @@ struct AudioStackView: View {
                     .accessibilityLabel(Text(Self.rowAccessibilityLabel(index: index, count: items.count)))
             }
 
-            BubbleFooter(
-                model: Self.sharedFooterModel(
-                    base: footerModel,
-                    trackIDs: items.map(\.id),
-                    transcriptions: transcriptions,
-                    translatedAudios: translatedAudios,
-                    activeAudioLanguage: activeAudioLanguage
-                ),
-                actions: footerActions,
-                style: .overlay,
-                isDark: isDark
-            )
-            .equatable()
+            HStack(spacing: MeeshySpacing.sm) {
+                if let onToggle = footerActions.onToggleTranslation {
+                    TranslationActionMark(action: footerModel.translation, tint: Color(hex: accentColor),
+                                          onToggle: onToggle, onExplore: footerActions.onExploreTranslation)
+                    Spacer(minLength: 0)
+                }
+                BubbleFooter(model: footerModel, actions: footerActions, style: .overlay, isDark: isDark).equatable()
+            }
 
             if AudioMediaView.shouldShowConsentNotice(isMe: parentIsMe, voiceConsentMissing: voiceConsentMissing) {
                 AudioConsentNotice(
@@ -104,34 +95,6 @@ struct AudioStackView: View {
                 .padding(.top, MeeshySpacing.xsPlus)
             }
         }
-    }
-
-    // MARK: - Shared footer
-
-    /// The message-level footer with the language flags of EVERY track : each
-    /// track's original (transcription) language, then its translated-audio
-    /// targets, deduplicated in reading order. The active flag follows
-    /// `activeAudioLanguage`. When no track carries per-track language data yet
-    /// (transcription not arrived), the message-level model is kept whole so
-    /// its flags are never blanked out.
-    static func sharedFooterModel(
-        base: BubbleFooterModel,
-        trackIDs: [String],
-        transcriptions: [String: MessageTranscription],
-        translatedAudios: [String: [MessageTranslatedAudio]],
-        activeAudioLanguage: String?
-    ) -> BubbleFooterModel {
-        let codes: [String] = trackIDs.flatMap { id -> [String] in
-            let original: [String] = transcriptions[id].map { [$0.language] } ?? []
-            return original + (translatedAudios[id] ?? []).map(\.targetLanguage)
-        }
-        let ordered = codes.reduce(into: [String]()) { seen, code in
-            if !seen.contains(code) { seen.append(code) }
-        }
-        guard !ordered.isEmpty else { return base }
-        var model = base
-        model.flags = ordered.map { FooterFlag(code: $0, isActive: $0 == activeAudioLanguage) }
-        return model
     }
 
     /// « Vocal 2 sur 3 » — the rank the pager's dots used to show, spoken.
@@ -165,7 +128,6 @@ struct AudioStackView: View {
             onScrollToMessage: onScrollToMessage,
             onShareFile: onShareFile,
             onShowTranslationDetail: onShowTranslationDetail,
-            onRequestTranslation: onRequestTranslation,
             activeAudioLanguageOverride: activeAudioLanguage,
             footerModel: nil,
             footerActions: .none,

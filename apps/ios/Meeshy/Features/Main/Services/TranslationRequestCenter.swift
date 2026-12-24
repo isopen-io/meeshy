@@ -1,0 +1,285 @@
+import Combine
+import Foundation
+import MeeshySDK
+import MeeshyUI
+import UIKit
+
+/// Un écran ouvert sur des contenus traduisibles (#26314) : il dit ce que la personne a sous les yeux, et reçoit ce
+/// qui arrive pendant qu'il est là.
+@MainActor
+protocol TranslationContentHost: AnyObject {
+    func shows(contentId: String) -> Bool
+    /// Un contenu protégé ou supprimé ne paraît dans aucune pilule.
+    func isClosedToReader(contentId: String) -> Bool
+    func translationArrived(_ entry: TranslationRequestLedger.Entry) async
+    func display(language: String, contentId: String)
+}
+
+/// **Les demandes de traduction de ce compte (#26314).** Elles survivent à la feuille, à l'écran et à l'app : le
+/// registre est gardé par compte, repart au retour du réseau et s'efface à la déconnexion. Miroir de
+/// `apps/web/src/lib/translation/{requests,live}.ts`. Aucun texte ne passe ici.
+@MainActor
+final class TranslationRequestCenter: ObservableObject {
+    nonisolated deinit {}
+
+    static let shared = TranslationRequestCenter()
+
+    /// Un appareil qui ne répond plus après ce délai rend la main à Meeshy.
+    static let deviceSilence: TimeInterval = 45
+    static let syncInterval: TimeInterval = 15
+    static let storageKey = "meeshy.translation-requests"
+
+    @Published private(set) var ledger = TranslationRequestLedger()
+    /// Le contenu dont la feuille est à ouvrir, dit par la pilule d'un échec. L'écran qui le porte l'ouvre et l'efface.
+    @Published var sheetContentId: String?
+
+    /// Les langues choisies depuis une pilule pour un contenu dont l'écran n'est pas encore ouvert.
+    private(set) var awaitedLanguages: [String: String] = [:]
+
+    private struct Stored: Codable {
+        let account: String
+        let ledger: TranslationRequestLedger
+    }
+
+    private struct WeakHost {
+        weak var value: (any TranslationContentHost)?
+    }
+
+    private let service: any TranslationRequestsProviding
+    private let storage: UserDefaults
+    private let currentAccount: @MainActor () -> String?
+    private let now: () -> Date
+    private let announcer: any TranslationAnnouncing
+    private var account: String?
+    private var hosts: [WeakHost] = []
+    private var lastSync: Date?
+    private var cancellables: Set<AnyCancellable> = []
+
+    init(
+        service: any TranslationRequestsProviding = TranslationRequestsService.shared,
+        storage: UserDefaults = .standard,
+        currentAccount: @escaping @MainActor () -> String? = { AuthManager.shared.currentUser?.id },
+        now: @escaping () -> Date = Date.init,
+        announcer: any TranslationAnnouncing = TranslationAnnouncer()
+    ) {
+        self.service = service
+        self.storage = storage
+        self.currentAccount = currentAccount
+        self.now = now
+        self.announcer = announcer
+        MessageSocketManager.shared.translationRequestUpdated
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] served in self?.receive(served) }
+            .store(in: &cancellables)
+        NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.resume() }
+            .store(in: &cancellables)
+        MessageSocketManager.shared.didReconnect
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.resume() }
+            .store(in: &cancellables)
+    }
+
+    private func resume() {
+        Task { await sync() }
+    }
+
+    /// Les langues en route pour chaque message d'une conversation : seules les rangées touchées se redessinent.
+    func underWay(inConversation conversationId: String) -> AnyPublisher<[String: [String]], Never> {
+        $ledger
+            .map { ledger in
+                Dictionary(ledger.entries.values.compactMap { entry -> (String, [String])? in
+                    guard case .message(conversationId, let messageId) = entry.place, !entry.request.state.isSettled else { return nil }
+                    return (messageId, [entry.request.targetLanguage])
+                }, uniquingKeysWith: { Array(Set($0 + $1)).sorted() })
+            }
+            .removeDuplicates()
+            .eraseToAnyPublisher()
+    }
+
+    // MARK: - Les écrans
+
+    func attach(_ host: any TranslationContentHost) {
+        hosts.removeAll { $0.value == nil || $0.value === host }
+        hosts.append(WeakHost(value: host))
+        bindAccount()
+        for (contentId, language) in awaitedLanguages { host.display(language: language, contentId: contentId) }
+        Task { await sync() }
+    }
+
+    func detach(_ host: any TranslationContentHost) {
+        hosts.removeAll { $0.value == nil || $0.value === host }
+    }
+
+    /// L'écran a montré ce contenu dans la langue attendue : elle ne se rejoue pas à la prochaine ouverture.
+    func adopted(contentId: String) {
+        awaitedLanguages[contentId] = nil
+    }
+
+    // MARK: - Demander
+
+    /// Demande à Meeshy. Redemander ce qui est en route ne lance rien.
+    func ask(_ target: TranslationRequest.Target, language: String, place: TranslationRequestLedger.Place) {
+        guard bindAccount(), !isRunning(target, language: language) else { return }
+        ledger.begin(target, language: language, place: place, engine: .meeshy, mayReachServer: true, now: now())
+        save()
+        Task { await send(target, language: language) }
+    }
+
+    /// L'appareil traduit ce contenu. S'il n'y arrive pas, la demande passe à Meeshy quand le contenu peut sortir.
+    func follow(
+        _ target: TranslationRequest.Target, language: String, place: TranslationRequestLedger.Place,
+        mayLeaveDevice: Bool, translate: () async -> Bool
+    ) async {
+        guard bindAccount(), !isRunning(target, language: language) else { return }
+        let owner = account
+        ledger.begin(target, language: language, place: place, engine: .device, mayReachServer: mayLeaveDevice, now: now())
+        save()
+        let isDone = await translate()
+        guard account == owner else { return }
+        let key = TranslationRequestLedger.key(target, language: language)
+        guard !isDone, mayLeaveDevice else {
+            settle(key, failure: isDone ? nil : .unavailable)
+            return
+        }
+        ledger.begin(target, language: language, place: place, engine: .meeshy, mayReachServer: true, now: now())
+        save()
+        await send(target, language: language)
+    }
+
+    private func isRunning(_ target: TranslationRequest.Target, language: String) -> Bool {
+        ledger.entries[TranslationRequestLedger.key(target, language: language)].map { !$0.request.state.isSettled } ?? false
+    }
+
+    private func send(_ target: TranslationRequest.Target, language: String) async {
+        let owner = account
+        do {
+            let served = try await service.ask(target, language: language)
+            guard account == owner else { return }
+            receive(served)
+        } catch {
+            // Sans réponse du serveur, la demande reste « à envoyer » et repart au prochain retour.
+            guard account == owner, let failure = TranslationRequest.Failure.reading(error) else { return }
+            settle(TranslationRequestLedger.key(target, language: language), failure: failure)
+        }
+    }
+
+    // MARK: - Recevoir
+
+    func receive(_ served: TranslationRequest) {
+        guard bindAccount() else { return }
+        let entry = ledger.receive(served)
+        save()
+        conclude(entry.key)
+    }
+
+    private func settle(_ key: String, failure: TranslationRequest.Failure?) {
+        ledger.settle(key, failure: failure, now: now())
+        save()
+        conclude(key)
+    }
+
+    private func conclude(_ key: String) {
+        guard let entry = ledger.entries[key], entry.request.state.isSettled, !entry.isAnnounced else { return }
+        ledger.markAnnounced(key)
+        save()
+        let hosts = hosts.compactMap(\.value)
+        if entry.request.state != .failed {
+            for host in hosts { Task { await host.translationArrived(entry) } }
+        }
+        let isActive = UIApplication.shared.applicationState == .active
+        announcer.announce(
+            entry,
+            isVisible: isActive && hosts.contains { $0.shows(contentId: entry.contentId) },
+            isProtected: entry.request.failure == .contentGone || hosts.contains { $0.isClosedToReader(contentId: entry.contentId) },
+            see: { [weak self] in self?.open(entry) },
+            retry: { [weak self] in self?.openSheet(entry) }
+        )
+    }
+
+    // MARK: - Revenir
+
+    /// Au retour du réseau ou de l'app : ce qui n'est pas parti repart, et le serveur dit où en est le reste.
+    func sync() async {
+        guard bindAccount() else { return }
+        if let lastSync, now().timeIntervalSince(lastSync) < Self.syncInterval { return }
+        lastSync = now()
+        let owner = account
+        relaySilentDevices()
+        for entry in ledger.unsent { await send(entry.request.target, language: entry.request.targetLanguage) }
+        if let served = try? await service.mine(), account == owner { served.forEach(receive) }
+        guard account == owner else { return }
+        ledger.expire(now: now())
+        save()
+        ledger.toAnnounce.forEach { conclude($0.key) }
+    }
+
+    /// L'app a été fermée pendant que l'appareil traduisait : la demande reprend chez Meeshy, ou se dit échouée.
+    private func relaySilentDevices() {
+        for (key, entry) in ledger.entries where entry.request.engine == .device && !entry.request.state.isSettled {
+            guard now().timeIntervalSince(entry.request.requestedAt) >= Self.deviceSilence else { continue }
+            if entry.isUnsent {
+                ledger.begin(entry.request.target, language: entry.request.targetLanguage, place: entry.place,
+                             engine: .meeshy, mayReachServer: true, now: now())
+            } else {
+                settle(key, failure: .unavailable)
+            }
+        }
+        save()
+    }
+
+    // MARK: - Ouvrir depuis la pilule
+
+    private func open(_ entry: TranslationRequestLedger.Entry) {
+        let language = entry.request.targetLanguage
+        awaitedLanguages[entry.contentId] = language
+        hosts.compactMap(\.value).forEach { $0.display(language: language, contentId: entry.contentId) }
+        navigate(to: entry.place)
+    }
+
+    private func openSheet(_ entry: TranslationRequestLedger.Entry) {
+        sheetContentId = entry.contentId
+        navigate(to: entry.place)
+    }
+
+    private func navigate(to place: TranslationRequestLedger.Place?) {
+        guard let place else { return }
+        NotificationCenter.default.post(name: .meeshyOpenTranslatedContent, object: place)
+    }
+
+    // MARK: - Le compte
+
+    /// Les demandes d'un compte ne se lisent jamais depuis un autre. `false` : personne n'est connecté.
+    @discardableResult
+    private func bindAccount() -> Bool {
+        let current = currentAccount()
+        guard current != account else { return current != nil }
+        account = current
+        lastSync = nil
+        awaitedLanguages = [:]
+        sheetContentId = nil
+        let stored = storage.data(forKey: Self.storageKey).flatMap { try? JSONDecoder().decode(Stored.self, from: $0) }
+        ledger = stored.flatMap { $0.account == current ? $0.ledger : nil } ?? TranslationRequestLedger()
+        return current != nil
+    }
+
+    private func save() {
+        guard let account, let data = try? JSONEncoder().encode(Stored(account: account, ledger: ledger)) else { return }
+        storage.set(data, forKey: Self.storageKey)
+    }
+
+    func resetForLogout() {
+        storage.removeObject(forKey: Self.storageKey)
+        ledger = TranslationRequestLedger()
+        account = nil
+        lastSync = nil
+        awaitedLanguages = [:]
+        sheetContentId = nil
+    }
+}
+
+extension Notification.Name {
+    /// Ouvrir le contenu qu'une pilule de traduction annonce ; l'objet est un `TranslationRequestLedger.Place`.
+    static let meeshyOpenTranslatedContent = Notification.Name("meeshyOpenTranslatedContent")
+}

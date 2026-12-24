@@ -1,4 +1,3 @@
-import Combine
 import Foundation
 
 /// Demander une traduction au serveur et relire celles que ce compte a demandées (#26314).
@@ -40,11 +39,6 @@ public final class TranslationRequestsService: TranslationRequestsProviding, Sen
         let response: APIResponse<[Readable]> = try await api.request(TranslationRequestsEndpoint.root)
         return response.data.compactMap(\.request)
     }
-}
-
-/// `translation:request-updated` : l'avancement d'une demande, au seul demandeur.
-public enum TranslationRequestSocketChannel {
-    nonisolated(unsafe) public static let events = PassthroughSubject<TranslationRequest, Never>()
 }
 
 public extension TranslationRequest.Failure {

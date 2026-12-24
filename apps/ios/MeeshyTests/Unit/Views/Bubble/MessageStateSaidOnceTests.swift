@@ -8,8 +8,8 @@ import MeeshySDK
 /// Trois répétitions relevées dans l'inventaire du 2026-09-23 :
 /// 1. un envoi ÉCHOUÉ se disait deux fois — coche rouge `!` dans le pied ET
 ///    bande de renvoi à côté (bulle et rangée plate) ;
-/// 2. la traduction se disait deux fois dans le pied d'une bulle — l'icône 🌐
-///    ET les drapeaux qui la montrent déjà ;
+/// 2. la traduction se disait deux fois dans le pied d'une bulle : l'icône 🌐
+///    ET les drapeaux. Un verbe dit l'une OU l'autre version (#26314) ;
 /// 3. un texte à VUE UNIQUE restait lisible en peau bulle (le flou ne lisait
 ///    que `isBlurred`), et ses drapeaux de langue paraissaient en clair en
 ///    rangée plate.
@@ -18,8 +18,6 @@ final class MessageStateSaidOnceTests: XCTestCase {
 
     private func makeFooter(
         deliveryStatus: MeeshyMessage.DeliveryStatus = .sent,
-        flags: [FooterFlag] = [],
-        showsTranslate: Bool = false,
         retryBandShown: Bool = false
     ) -> BubbleFooterModel {
         BubbleFooterModel.make(
@@ -28,8 +26,6 @@ final class MessageStateSaidOnceTests: XCTestCase {
             isMe: true,
             isOnline: true,
             sender: nil,
-            flags: flags,
-            showsTranslate: showsTranslate,
             retryBandShown: retryBandShown
         )
     }
@@ -56,19 +52,6 @@ final class MessageStateSaidOnceTests: XCTestCase {
         XCTAssertEqual(BubbleFooterModel.glyphStatus(.failed, retryBandShown: false), .failed)
         XCTAssertEqual(BubbleFooterModel.glyphStatus(.read, retryBandShown: true), .read)
         XCTAssertNil(BubbleFooterModel.glyphStatus(nil, retryBandShown: false))
-    }
-
-    // MARK: - Traduction : les drapeaux la disent, l'icône se tait
-
-    func test_translate_withFlagsShown_iconIsNotRepeated() {
-        let footer = makeFooter(flags: [FooterFlag(code: "en", isActive: false)], showsTranslate: true)
-        XCTAssertFalse(footer.showsTranslate)
-        XCTAssertEqual(footer.flags.count, 1)
-    }
-
-    /// Sans traduction disponible, l'icône est la seule porte vers la demande.
-    func test_translate_withoutFlags_iconStays() {
-        XCTAssertTrue(makeFooter(flags: [], showsTranslate: true).showsTranslate)
     }
 
     // MARK: - Vue unique : voilée en bulle, sans drapeau en rangée plate
@@ -114,8 +97,7 @@ final class MessageStateSaidOnceTests: XCTestCase {
     }
 
     private func receivedFooter(
-        flags: [FooterFlag] = [],
-        showsTranslate: Bool = true,
+        translation: TranslationAction = .none,
         edit: BubbleEditMark? = nil
     ) -> BubbleFooterModel {
         BubbleFooterModel.make(
@@ -124,54 +106,17 @@ final class MessageStateSaidOnceTests: XCTestCase {
             isMe: false,
             isOnline: true,
             sender: nil,
-            flags: flags,
-            showsTranslate: showsTranslate,
+            translation: translation,
             edit: edit
         )
     }
 
-    private var translateAction: BubbleFooterActions { BubbleFooterActions(onTranslate: {}) }
-
-    /// La recette du 2026-09-23 voyait l'icône de traduction ET 🇬🇧 : le
-    /// modèle taisait l'icône, la VUE la rendait dès que le rappel existait.
-    func test_rowFooter_withFlagAndTranslateCallback_rendersNoTranslateGlyph() {
-        let flags = [FooterFlag(code: "en", isActive: false)]
-        let withCallback = footerWidth(receivedFooter(flags: flags), actions: translateAction)
-        let withoutCallback = footerWidth(receivedFooter(flags: flags), actions: .none)
-        XCTAssertEqual(withCallback, withoutCallback, accuracy: 0.5)
-    }
-
-    func test_rowFooter_withoutFlag_rendersTranslateGlyph() {
-        let withCallback = footerWidth(receivedFooter(), actions: translateAction)
-        let withoutCallback = footerWidth(receivedFooter(), actions: .none)
-        XCTAssertGreaterThan(withCallback, withoutCallback)
-    }
-
-    /// Le widget audio plie ses drapeaux APRÈS `make` : la règle tient sur le
-    /// modèle final, pas seulement dans le constructeur.
-    func test_showsTranslateGlyph_flagsFoldedAfterMake_isFalse() {
-        var model = receivedFooter(showsTranslate: true)
-        model.flags = [FooterFlag(code: "en", isActive: true)]
-        model.showsTranslate = true
-        XCTAssertFalse(model.showsTranslateGlyph)
-    }
-
-    func test_offersTranslation_contentWithoutText_isFalse() {
-        XCTAssertFalse(BubbleFooterModel.offersTranslation(hasText: false, isEmojiOnly: false, hasAudio: false))
-        XCTAssertFalse(BubbleFooterModel.offersTranslation(hasText: true, isEmojiOnly: true, hasAudio: false))
-    }
-
-    func test_offersTranslation_textOrAudio_isTrue() {
-        XCTAssertTrue(BubbleFooterModel.offersTranslation(hasText: true, isEmojiOnly: false, hasAudio: false))
-        XCTAssertTrue(BubbleFooterModel.offersTranslation(hasText: false, isEmojiOnly: false, hasAudio: true))
-    }
-
-    /// Une POSITION n'a pas de texte : ni icône, ni drapeau. Le prédicat
-    /// d'avant (`hasTextOrNonMediaContent`) comptait le lieu comme du texte.
-    func test_resolvedFooter_positionBubble_readsTheTextRule() throws {
-        let src = try source("Views/Bubble/BubbleStandardLayout.swift")
-        XCTAssertTrue(src.contains("BubbleFooterModel.offersTranslation("))
-        XCTAssertFalse(src.contains("&& (hasTextOrNonMediaContent || !audioAttachments.isEmpty)"))
+    /// Le modèle porte l'action, la vue la rend : sans action, rien ne paraît.
+    func test_rowFooter_translationAction_isRenderedOnlyWhenThereIsOne() {
+        let actions = BubbleFooterActions(onToggleTranslation: { _ in })
+        let offered = footerWidth(receivedFooter(translation: .translate(language: "fr", state: .ready)), actions: actions)
+        let plain = footerWidth(receivedFooter(), actions: actions)
+        XCTAssertGreaterThan(offered, plain)
     }
 
     func test_editMarkResolve_editedAtOrSaving_returnsTheMark() {
@@ -199,22 +144,22 @@ final class MessageStateSaidOnceTests: XCTestCase {
 
     /// Le pied d'un message modifié par un modérateur porte les MOTS : plus large que le crayon seul.
     func test_rowFooter_editedByModerator_isWiderThanThePencilAlone() {
-        let byModerator = footerWidth(receivedFooter(showsTranslate: false, edit: .editedByModerator), actions: .none)
-        let pencil = footerWidth(receivedFooter(showsTranslate: false, edit: .edited), actions: .none)
+        let byModerator = footerWidth(receivedFooter(edit: .editedByModerator), actions: .none)
+        let pencil = footerWidth(receivedFooter(edit: .edited), actions: .none)
         XCTAssertGreaterThan(byModerator, pencil)
     }
 
     /// Le crayon vit DANS le pied : un pied « modifié » est plus large que le
     /// même pied sans l'état, en rangée comme en compact (émoji seul).
     func test_rowFooter_editedMessage_rendersPencilInFooter() {
-        let edited = footerWidth(receivedFooter(showsTranslate: false, edit: .edited), actions: .none)
-        let plain = footerWidth(receivedFooter(showsTranslate: false), actions: .none)
+        let edited = footerWidth(receivedFooter(edit: .edited), actions: .none)
+        let plain = footerWidth(receivedFooter(), actions: .none)
         XCTAssertGreaterThan(edited, plain)
     }
 
     func test_compactFooter_editedMessage_rendersPencilInFooter() {
-        let edited = footerWidth(receivedFooter(showsTranslate: false, edit: .edited), actions: .none, style: .compact)
-        let plain = footerWidth(receivedFooter(showsTranslate: false), actions: .none, style: .compact)
+        let edited = footerWidth(receivedFooter(edit: .edited), actions: .none, style: .compact)
+        let plain = footerWidth(receivedFooter(), actions: .none, style: .compact)
         XCTAssertGreaterThan(edited, plain)
     }
 

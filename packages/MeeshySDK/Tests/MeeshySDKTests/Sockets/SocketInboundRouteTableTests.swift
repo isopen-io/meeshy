@@ -348,7 +348,7 @@ final class SocketInboundRouteTableTests: XCTestCase {
             "failure": NSNull(), "requestedAt": "2026-12-24T08:15:30.000Z", "updatedAt": "2026-12-24T08:15:31.000Z",
         ]
 
-        await expectOneValue(from: TranslationRequestSocketChannel.events, where: { $0.target.id == "m-route" && $0.state == .ready }) {
+        await expectOneValue(from: MessageSocketManager.shared.translationRequestUpdated, where: { $0.target.id == "m-route" && $0.state == .ready }) {
             registrar.deliver("translation:request-updated", payload)
         }
     }

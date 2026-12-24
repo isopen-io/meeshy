@@ -211,6 +211,7 @@ extension ConversationViewModel {
         subscribeToQueueReconciliation()
         subscribeToLanguagePreferenceChanges()
         subscribeToMessagesForAudioQueue()
+        followTranslationRequests()
         subscribeToAudioCoordinatorFinishedEvents()
         mirrorMessagesIntoStateStore()
         hydrateCurrentConversationFromCache()

@@ -104,36 +104,14 @@ class ConversationViewModel: ObservableObject, AttachmentSendHosting, Transcript
         didSet { derived.invalidateAudioDerived() }
     }
 
-    /// On-demand translation requests currently in flight, keyed by messageId
-    /// then by target language. Owned here — not as `@State` on
-    /// `MessageLanguageDetailView` — so the "Traduire" button's loader
-    /// survives the language sheet being dismissed and re-presented: the VM
-    /// outlives the sheet, the view's `@State` does not.
-    @Published var translatingTextLanguages: [String: Set<String>] = [:]
-    @Published var translatingAudioLanguages: [String: Set<String>] = [:]
+    /// Ce qui se traduit en ce moment, par message (#26314) : seules ces rangées se redessinent.
+    @Published var translationsUnderWay: [String: [String]] = [:]
+    var translationRequests: TranslationRequestCenter = .shared
+    /// Le fil dit quels messages sont sous les yeux ; `nil` sans fil monté.
+    var isMessageOnScreen: ((String) -> Bool)?
 
-    typealias TranslationRequestFailure = ConversationTranslationRequestFailure
-
-    /// Mirrors the `translationFailed`/`audioTranslationFailed` pattern
-    /// already consumed elsewhere for socket-driven failures — this is the
-    /// same shape for REST-driven on-demand translation failures.
-    let translationRequestFailed = PassthroughSubject<TranslationRequestFailure, Never>()
-
-    /// Manual translation override per message (user selected a specific language in Language tab)
-    /// nil value means user chose "show original"
-    @Published var activeTranslationOverrides: [String: MessageTranslation?] = [:]
-
-    /// Manual audio language override per message (user selected a language in Language tab for audio)
-    /// nil value means user chose "show original audio"
-    @Published var activeAudioLanguageOverrides: [String: String?] = [:]
-
-    /// Per-message language selection driven by the bubble's flag strip
-    /// (primary display language switch + inline secondary panel). Lifted out
-    /// of `ThemedMessageBubble`'s `@State` so the bubble can sit behind an
-    /// Equatable re-render gate: as plain inputs these flow through `==`, and
-    /// a flag tap publishes here → targeted cell reconfigure → the bubble
-    /// re-renders with the new selection. (The former in-bubble `@State` is
-    /// exactly what made `.equatable()` unsafe — see b9a39c2c.)
+    /// La langue choisie sur chaque message : le seul canal, pour le texte comme pour la voix. Portée ici et non par
+    /// la bulle, qui reste ainsi derrière sa garde d'égalité.
     @Published private(set) var bubbleLanguageSelections: [String: BubbleLanguageSelection] = [:]
 
     /// Les vues uniques TEXTE que le lecteur a ouvertes pendant cette visite
@@ -170,13 +148,6 @@ class ConversationViewModel: ObservableObject, AttachmentSendHosting, Transcript
         audioCoordinator.syncActiveTrack(
             urlString: track.fileUrl, language: track.trackLanguage, isTranslated: track.isTranslatedTrack
         )
-    }
-
-    func setBubbleSecondaryLanguage(_ code: String?, for messageId: String) {
-        var selection = bubbleLanguageSelections[messageId] ?? BubbleLanguageSelection()
-        guard selection.secondaryLangCode != code else { return }
-        selection.secondaryLangCode = code
-        bubbleLanguageSelections[messageId] = selection
     }
 
     /// B2 (Prisme Linguistique) — monotonically increasing counter bumped
@@ -444,8 +415,6 @@ class ConversationViewModel: ObservableObject, AttachmentSendHosting, Transcript
     let receivedMediaAutoSaver: ReceivedMediaAutoSaving
     private let activeCallService: ActiveCallServiceProviding
     private let liveCallJoin: LiveCallJoinContext
-    let translationService: TranslationServiceProviding
-    let attachmentTranslationService: AttachmentTranslationProviding
     /// #3707 — l'E2EE libsignal : le scellement par appareil et le clair que cet appareil a déchiffré.
     let endToEnd: any EndToEndMessagingProviding
 
@@ -495,8 +464,6 @@ class ConversationViewModel: ObservableObject, AttachmentSendHosting, Transcript
         offlineQueue: OfflineMessageQueueing = OfflineQueue.shared,
         activeCallService: ActiveCallServiceProviding = ActiveCallService.shared,
         liveCallJoin: LiveCallJoinContext = .live,
-        translationService: TranslationServiceProviding = TranslationService.shared,
-        attachmentTranslationService: AttachmentTranslationProviding = AttachmentService.shared,
         endToEnd: any EndToEndMessagingProviding = EndToEndMessagingRuntime.shared,
         afterReadConsumer: AfterReadConsumptionProviding = AfterReadConsumption.shared,
         protectionPreferences: ConversationProtectionPreferenceProviding = ConversationProtectionPreferenceStore.shared,
@@ -511,8 +478,6 @@ class ConversationViewModel: ObservableObject, AttachmentSendHosting, Transcript
         self.protectionPreferences = protectionPreferences
         self.activeCallService = activeCallService
         self.liveCallJoin = liveCallJoin
-        self.translationService = translationService
-        self.attachmentTranslationService = attachmentTranslationService
         self.endToEnd = endToEnd
         self.conversationId = conversationId
         self.memberJoinedAt = memberJoinedAt
@@ -827,7 +792,7 @@ class ConversationViewModel: ObservableObject, AttachmentSendHosting, Transcript
         let languages = ReaderPrism.displayed(
             readerLanguages: preferredLanguages, kind: .message,
             settings: translationDisplays.settings(for: conversationId),
-            interfaceLanguage: AppGroupInterfaceLanguageStore().publishedCode)
+            interfaceLanguage: interfaceLanguage)
         if _cachedDisplayedLanguages != languages {
             _cachedDisplayedLanguages = languages
             translationResolutionCache.removeAll()

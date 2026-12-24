@@ -553,6 +553,7 @@ final class DependencyContainer {
         StreakReminderScheduler.shared.annulerTout()
         ConversationProtectionPreferenceStore.shared.purgeAll()
         ArrivalCelebrationController.shared.resetForLogout()
+        TranslationRequestCenter.shared.resetForLogout()
         UnifiedMapDensityStoreHolder.forget()
     }
 

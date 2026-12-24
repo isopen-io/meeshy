@@ -53,6 +53,7 @@ final class ConversationViewModelReplyReferenceTests: XCTestCase {
         regionalLanguage: String? = nil,
         deviceLocale: String? = nil
     ) -> ConversationViewModel {
+        translateAutomatically()
         let authManager = MockAuthManager()
         let currentUser = MeeshyUser(
             id: myUserId, username: "me", displayName: "Me",

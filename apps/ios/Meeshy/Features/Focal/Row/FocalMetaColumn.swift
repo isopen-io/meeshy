@@ -36,7 +36,7 @@ import MeeshyUI
 ///
 /// ## `nonisolated` sur les deux règles
 ///
-/// Même raison que `ComposerObjectChipsCopy` et `FocalRow.focusFlagCodes` : ce
+/// Même raison que `ComposerObjectChipsCopy` : ce
 /// sont des RÈGLES, éprouvables sans monter de vue. Les isoler au `MainActor`
 /// les rendrait inatteignables depuis un test synchrone — et une règle qu'on ne
 /// peut pas interroger redevient un `if` inline, ce que ce lot vient

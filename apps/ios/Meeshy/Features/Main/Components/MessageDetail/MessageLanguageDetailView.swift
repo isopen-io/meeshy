@@ -20,7 +20,6 @@ struct MessageLanguageDetailView: View {
     /// sheet is dismissed), not local `@State`. See `onRequestTextTranslation`.
     var translatingTextLanguages: Set<String> = []
     var translatingAudioLanguages: Set<String> = []
-    var translationRequestFailedPublisher: AnyPublisher<ConversationViewModel.TranslationRequestFailure, Never>? = nil
     var onRequestTextTranslation: ((_ targetLanguage: String, _ sourceLanguage: String) -> Void)? = nil
     var onRequestAudioTranslation: ((_ targetLanguage: String, _ attachmentId: String) -> Void)? = nil
     /// `false` quand le contenu n'est pas un message : la feuille sert aussi le
@@ -57,13 +56,6 @@ struct MessageLanguageDetailView: View {
             .onAppear { Task { await loadExistingTranslations() } }
             .adaptiveOnChange(of: textTranslations) { _, _ in syncTranslationsFromProps() }
             .adaptiveOnChange(of: translatedAudios) { _, _ in syncTranslatedAudiosFromProps() }
-            .onReceive(
-                (translationRequestFailedPublisher ?? Empty().eraseToAnyPublisher())
-                    .filter { $0.messageId == message.id }
-                    .receive(on: DispatchQueue.main)
-            ) { failure in
-                translationError = LanguageDetailError(text: failure.message, consentGap: failure.consentGap)
-            }
             .sheet(item: $voiceSetup) { VoiceSetupSheet(destination: $0) }
     }
 

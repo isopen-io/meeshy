@@ -49,6 +49,11 @@ public struct TranslationOffer: Equatable, Sendable {
         return Self.contains(languages, chosen) || Self.contains(runningLanguages, chosen) ? .language(chosen) : nil
     }
 
+    /// La langue choisie, tant qu'elle vaut encore quelque chose : l'original, une version servie, ou une qui arrive.
+    public func standingChoice(_ chosen: String?, originalLanguage: String?, languages: [String]) -> String? {
+        chosen.flatMap { choice($0, originalLanguage: originalLanguage, languages: languages) == nil ? nil : $0 }
+    }
+
     private static func contains(_ languages: [String], _ language: String) -> Bool {
         let key = MeeshyUser.normalizeLanguageForDedup(language)
         return languages.contains { MeeshyUser.normalizeLanguageForDedup($0) == key }

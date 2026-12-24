@@ -17,6 +17,16 @@ struct TranslationOfferTests {
         offer.action(kind: .message, originalLanguage: original, languages: there, chosen: chosen)
     }
 
+    @Test("le choix tient tant que la version est là, ou arrive ; l'original choisi tient toujours")
+    func offer_standingChoice() {
+        let offer = Self.offer(running: ["de"])
+        #expect(offer.standingChoice("fr", originalLanguage: "es", languages: ["fr"]) == "fr")
+        #expect(offer.standingChoice("de", originalLanguage: "es", languages: []) == "de")
+        #expect(offer.standingChoice("es", originalLanguage: "es", languages: []) == "es")
+        #expect(offer.standingChoice("fr", originalLanguage: "es", languages: []) == nil)
+        #expect(offer.standingChoice(nil, originalLanguage: "es", languages: ["fr"]) == nil)
+    }
+
     @Test("une langue que la personne ne lit pas : prête, à demander, ou rien sans moteur")
     func offer_followsWhatIsThere() {
         #expect(Self.action(Self.offer(), there: ["fr"]) == .translate(language: "fr", state: .ready))
