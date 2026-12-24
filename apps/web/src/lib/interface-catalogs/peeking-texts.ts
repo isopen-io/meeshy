@@ -51,9 +51,9 @@ export const PEEKING_TEXTS: Readonly<Record<InterfaceLanguage, PeekingTexts>> = 
     many: '{count} persone stanno sbirciando la conversazione',
   },
   ar: {
-    one: '{first} يختلس النظر إلى المحادثة',
-    two: '{first} و{second} يختلسان النظر إلى المحادثة',
-    someone: 'أحدهم يختلس النظر إلى المحادثة',
-    many: 'عدد من يختلسون النظر إلى المحادثة: {count}',
+    one: '{first} يسترق النظر إلى المحادثة',
+    two: '{first} و{second} يسترقان النظر إلى المحادثة',
+    someone: 'أحدهم يسترق النظر إلى المحادثة',
+    many: 'عدد من يسترقون النظر إلى المحادثة: {count}',
   },
 };

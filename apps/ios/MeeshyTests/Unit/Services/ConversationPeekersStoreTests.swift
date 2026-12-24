@@ -122,8 +122,8 @@ final class ConversationPeekersStoreTests: XCTestCase {
 
     func test_rowValue_saysThePeekAndTheListening_together() {
         XCTAssertEqual(ConversationRowListeningSpeech.value(peek: nil, listening: nil), "")
-        XCTAssertEqual(ConversationRowListeningSpeech.value(peek: "Nour jette un œil", listening: "En ce moment : fado"),
-                       "Nour jette un œil, En ce moment : fado")
+        XCTAssertEqual(ConversationRowListeningSpeech.value(peek: "Nour épie la conversation", listening: "En ce moment : fado"),
+                       "Nour épie la conversation, En ce moment : fado")
     }
 
     // MARK: - Les surfaces
@@ -143,6 +143,7 @@ final class ConversationPeekersStoreTests: XCTestCase {
             ("apps/ios/Meeshy/Features/Main/Views/WidgetPreviewView.swift", 1),
             ("packages/MeeshySDK/Sources/MeeshyUI/Profile/UserProfileSheet+ConversationsTab.swift", 1),
             ("packages/MeeshySDK/Sources/MeeshyUI/Community/CommunityDetailScreen.swift", 1),
+            ("packages/MeeshySDK/Sources/MeeshyUI/Community/CommunityAddChannelScreen.swift", 1),
         ]
         for surface in surfaces {
             let source = AppSourceGuard.stripComments(try String(contentsOf: repo.appendingPathComponent(surface.path), encoding: .utf8))

@@ -119,11 +119,11 @@ nonisolated enum ConversationPeekWording {
     }
 
     static func one(named name: String) -> String {
-        String(format: String(localized: "conversation.peek.a11y.named", defaultValue: "%@ jette un œil", bundle: .main), name)
+        String(format: String(localized: "conversation.peek.a11y.named", defaultValue: "%@ épie la conversation", bundle: .main), name)
     }
 
     static var someone: String {
-        String(localized: "conversation.peek.a11y.someone", defaultValue: "Quelqu’un jette un œil", bundle: .main)
+        String(localized: "conversation.peek.a11y.someone", defaultValue: "Quelqu’un épie la conversation", bundle: .main)
     }
 
     static func many(_ count: Int) -> String {
