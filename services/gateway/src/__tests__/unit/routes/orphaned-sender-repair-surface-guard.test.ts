@@ -485,6 +485,7 @@ const SERVICE_SURFACES: Record<string, Classification> = {
       "La lecture des réponses emportées (#8630) suit la passe qui les découvre, avec le même `select`.",
   },
   // #26334 — l'expéditeur est lu À PART (`accountsOf`), jamais par la relation.
+  'e2ee/E2EEEnvelopeRelay.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'MessageLifetimeSweepService.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'messaging/messageLifetime.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'CallService.ts': {

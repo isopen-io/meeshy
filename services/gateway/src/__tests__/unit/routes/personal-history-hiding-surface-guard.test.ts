@@ -479,6 +479,7 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
       'survivre indéfiniment à la préférence d\'affichage d\'un seul utilisateur.',
   },
   // #26334 — la fin de vie COMMUNE : rien n'est servi, et le masquage d'un seul ne la décide pas.
+  'e2ee/E2EEEnvelopeRelay.ts': { kind: 'exempt', reads: 1, why: "Ne lit que les preuves de fin d'un message (supprimé, échu, consommé) pour TAIRE son enveloppe : la lecture ne sert rien, elle retire. L'enveloppe elle-même s'adresse à un appareil, et son accusé l'efface." },
   'MessageLifetimeSweepService.ts': { kind: 'exempt', reads: 1, why: "Balayage serveur sans lecteur : il annonce à toute la conversation la fin d'un message échu." },
   'messaging/messageLifetime.ts': { kind: 'exempt', reads: 1, why: "Arme l'échéance commune des messages en attente : aucun contenu lu ni servi." },
 

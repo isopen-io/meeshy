@@ -15,10 +15,11 @@ import {
   type E2EERelayRequest,
   type E2EEServedEnvelope,
 } from '@meeshy/shared/types/e2ee-directory';
+import { MESSAGE_LIVENESS_SELECT, messageLivenessOf } from '../messages/message-liveness';
 import { E2eeRelayRefusedError } from './e2ee-relay-errors';
 import { compareDeviceSets, isDeviceSetExact } from './sesame';
 
-export type RelayPrisma = Pick<PrismaClient, 'e2EEDevice' | 'participant' | 'messageEnvelope'>;
+export type RelayPrisma = Pick<PrismaClient, 'e2EEDevice' | 'participant' | 'messageEnvelope' | 'message'>;
 
 export type AdmittedRelay = {
   readonly senderUserId: string;
@@ -151,19 +152,49 @@ export class E2EEEnvelopeRelay {
     }));
   }
 
+  /**
+   * Les enveloppes en attente de CET appareil, sans celles d'un message que plus
+   * personne ne reçoit (#26334). Une page entièrement écartée se tourne ICI :
+   * une page vide arrête le rattrapage des clients, et la suite n'arriverait
+   * jamais. Le curseur d'une page partielle reste juste, il est la dernière
+   * enveloppe SERVIE et ce qui la suit se rejuge.
+   */
   async listFor(params: { userId: string; sessionId: string | null; after?: string; limit?: number }): Promise<E2EEServedEnvelope[]> {
     const device = await this.deviceOfSession(params.userId, params.sessionId);
-    const rows = await this.prisma.messageEnvelope.findMany({
-      where: {
-        recipientUserId: params.userId,
-        recipientDeviceId: device.deviceId,
-        recipientRegistrationId: device.registrationId,
-        ...(params.after ? { id: { gt: params.after } } : {}),
-      },
-      orderBy: { id: 'asc' },
-      take: Math.min(Math.max(params.limit ?? 100, 1), LIST_LIMIT_MAX),
+    const take = Math.min(Math.max(params.limit ?? 100, 1), LIST_LIMIT_MAX);
+    const pageAfter = async (after: string | undefined): Promise<E2EEServedEnvelope[]> => {
+      const rows = await this.prisma.messageEnvelope.findMany({
+        where: {
+          recipientUserId: params.userId,
+          recipientDeviceId: device.deviceId,
+          recipientRegistrationId: device.registrationId,
+          ...(after ? { id: { gt: after } } : {}),
+        },
+        orderBy: { id: 'asc' },
+        take,
+      });
+      const open = await this.withoutClosedMessages(rows);
+      return open.length > 0 || rows.length < take ? open.map(served) : pageAfter(rows[rows.length - 1].id);
+    };
+    return pageAfter(params.after);
+  }
+
+  /**
+   * Une ligne ABSENTE ne prouve rien, et c'est le cas nominal d'un SIGNAL
+   * (réaction, frappe, accusé, édition) : son `messageId` ne désigne aucun
+   * message. Seule une ligne lue et close écarte l'enveloppe.
+   */
+  private async withoutClosedMessages(rows: readonly EnvelopeRow[]): Promise<readonly EnvelopeRow[]> {
+    if (rows.length === 0) return rows;
+    const messageIds = [...new Set(rows.map((row) => row.messageId))];
+    const messages = await this.prisma.message.findMany({
+      where: { id: { in: messageIds } },
+      select: { id: true, ...MESSAGE_LIVENESS_SELECT },
+      take: messageIds.length,
     });
-    return rows.map(served);
+    const now = this.now();
+    const closed = new Set(messages.filter((message) => messageLivenessOf(message, now).liveness === 'gone').map((message) => message.id));
+    return rows.filter((row) => !closed.has(row.messageId));
   }
 
   async ack(params: { userId: string; sessionId: string | null; ids: readonly string[] }): Promise<number> {
