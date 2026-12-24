@@ -515,7 +515,7 @@ Le retour à l'utilisateur ne change pas : le toast vert dit où c'est rangé (`
 ### 9.2 Où va le code
 
 - iOS. `MeeshySDK` ne lie pas libsignal (« l'app et l'extension de notification seules » [lu `project.yml`]). Dans `packages/MeeshySDK/Sources/MeeshySDK/Kernel/` : `KernelDeposit.swift` (formats, AAD, `keyId` par CryptoKit, `KernelDepositPin`, `KernelDepositGate`, la règle du réglage de § 7, protocoles `KernelDepositSealing` et `KernelDepositPinStoring`), `KernelCrypto+Deposit.swift`, `KernelService+Deposit.swift`. Dans `Sources/MeeshyE2EE/` : `KernelDepositBox.swift`, la seule implémentation de `KernelDepositSealing`, sur `PrivateKey.generate()`, `seal`, `open`. Dans `apps/ios/Meeshy/Features/Kernel/` : `KernelDepositRing.swift` (approvisionner, prouver, épingler, convertir, régler, coffre ouvert ; il reçoit `KernelDepositBox` et s'injecte dans `KernelVaultModel.init`, qui lui prête ses clés sans les lui confier), `KernelVaultModel+Deposit.swift`, `KernelDepositViews.swift` ; au lot 5, `KernelDepositor.swift` et `KernelBackgroundKeep+Deposit.swift`. L'épingle et la règle du réglage sont dans `KernelDepositPin.swift` (SDK). La déconnexion efface l'épingle dans le SDK, avec les jetons du compte (`AuthProfileKeychainStore.eraseSession`) ; changer de compte la garde.
-- Android. `:core:kernel` prend `implementation(libs.libsignal.android)` et `testImplementation(libs.libsignal.client)`, comme `:core:e2ee/build.gradle.kts:34-40` [lu], sans dépendre du module `:core:e2ee`. Nouveaux : `KernelDeposit.kt`, `vault/KernelDepositor.kt`. Le magasin d'épingles est une interface de `:core:kernel`, implémentée dans `:feature:kernel` (`KernelSeams.kt`, `KernelModule.kt`) sur `KeystoreSecureStore`.
+- Android. `:core:kernel` prend `implementation(libs.libsignal.android)` et `testImplementation(libs.libsignal.client)`, comme `:core:e2ee/build.gradle.kts:34-40` [lu], sans dépendre du module `:core:e2ee`. Nouveaux : `KernelDeposit.kt`, `vault/KernelDepositor.kt`. Le magasin d'épingles est une interface de `:core:kernel`, implémentée au même endroit (`deposit/KernelDepositPins.kt`) sur `SecureStore` et reliée à `KeystoreSecureStore` par `:sdk-core` (`KernelDepositPinsModule.kt`) : la déconnexion, qui vit dans `AuthRepository`, doit pouvoir l'effacer, et `:sdk-core` ne dépend pas d'un écran.
 - L'extension de partage iOS ne dépose pas : elle relaie vers l'app, comme aujourd'hui.
 
 ### 9.3 Invariants du mode code (réglage activé)
@@ -532,7 +532,7 @@ Chacun a son témoin.
 
 ## 10. Textes (7 langues)
 
-Clés iOS (`Localizable.xcstrings`) ; Android : `apps/android/i18n/manifest/kernel.d/depot-sans-code-25158.json`, mêmes textes. L'arabe est à relire par un locuteur natif avant la production ; les six autres traductions sont à relire aussi, aucune ne l'a été.
+Clés iOS (`Localizable.xcstrings`) ; Android : `apps/android/i18n/manifest/kernel.d/depot-sans-code-25158.json`, mêmes textes, sauf `kernel.settings.codeOnAdd.footer` : le cliquet du texte natif (`scripts/check-verbosity-native.mjs`) est à son plafond pour `android:feature/kernel`, et cet écran ne porte aucune explication sous ses lignes (#24428). L'arabe est à relire par un locuteur natif avant la production ; les six autres traductions sont à relire aussi, aucune ne l'a été.
 
 | Clé | fr | en | es | de | it | pt-BR | ar |
 |---|---|---|---|---|---|---|---|
