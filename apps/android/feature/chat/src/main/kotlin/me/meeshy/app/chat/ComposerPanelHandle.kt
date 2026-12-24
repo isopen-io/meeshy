@@ -69,7 +69,8 @@ internal fun composerPanelSpring(): AnimationSpec<Float>? =
  *
  * [filters] : les filtres de l'onglet, à la place de son nom (#26178). Toute la zone se tire, puces comprises ; un toucher y
  * reste un toucher. En plein écran, une croix au bout de la zone ferme le panneau ; pas à la Galerie, dont le plein écran est
- * la photothèque du système. Le blanc des cibles se superpose, leur taille ne baisse pas : la page commence sous le DESSIN de la zone.
+ * la photothèque du système. [search] : le champ de recherche, entre le trait et les filtres (#26246), qui se tire aussi. Le
+ * blanc des cibles se superpose, leur taille ne baisse pas : la page commence sous le DESSIN de la zone.
  */
 @Composable
 internal fun ComposerPanelHandle(
@@ -78,6 +79,7 @@ internal fun ComposerPanelHandle(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenLibrary: (() -> Unit)? = null,
+    search: (@Composable () -> Unit)? = null,
     filters: (@Composable () -> Unit)? = null,
 ) {
     val haptics = rememberMeeshyHaptics()
@@ -127,27 +129,11 @@ internal fun ComposerPanelHandle(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                if (filters == null) Spacer(Modifier.collapsing(size::cover).height(MeeshySpacing.sm))
-                Box(
-                    Modifier
-                        .testTag(COMPOSER_PANEL_BAR_TAG)
-                        .size(width = 36.dp, height = 4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(MeeshyTheme.tokens.textSecondary.copy(alpha = 0.4f)),
-                )
-                if (filters == null) {
-                    Text(
-                        text = tabTitle,
-                        color = MeeshyTheme.tokens.textPrimary,
-                        style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.collapsing(size::cover).padding(top = MeeshySpacing.xs, bottom = MeeshySpacing.lg).clearAndSetSemantics { },
-                    )
-                }
+                PanelBar(tabTitle.takeIf { filters == null }, size::cover)
             }
             if (filters == null && onOpenLibrary == null) ClosePanelCross(size::cover, closeLabel, close, Modifier.align(Alignment.CenterEnd))
         }
+        search?.let { field -> Box(Modifier.liftsSearch(size::cover, titled = filters == null)) { field() } }
         filters?.let {
             Row(Modifier.overlapped(top = { FILTER_OVERLAP }), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { it() }
@@ -158,6 +144,29 @@ internal fun ComposerPanelHandle(
 }
 
 internal const val COMPOSER_PANEL_BAR_TAG = "composer-panel-bar"
+
+/** Le trait, et sous lui le nom de l'onglet ([title]) quand le panneau prend toute la fenêtre. */
+@Composable
+private fun PanelBar(title: String?, cover: () -> Float) {
+    if (title != null) Spacer(Modifier.collapsing(cover).height(MeeshySpacing.sm))
+    Box(
+        Modifier
+            .testTag(COMPOSER_PANEL_BAR_TAG)
+            .size(width = 36.dp, height = 4.dp)
+            .clip(RoundedCornerShape(2.dp))
+            .background(MeeshyTheme.tokens.textSecondary.copy(alpha = 0.4f)),
+    )
+    if (title != null) {
+        Text(
+            text = title,
+            color = MeeshyTheme.tokens.textPrimary,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.collapsing(cover).padding(top = MeeshySpacing.xs, bottom = MeeshySpacing.lg).clearAndSetSemantics { },
+        )
+    }
+}
 
 /** La croix du plein écran : sa place vient avec la hauteur, et à la hauteur d'attachement elle n'existe pas. */
 @Composable
@@ -190,6 +199,24 @@ private val FILTER_OVERLAP = 26.dp
  * champs gardent toute leur cible, et tirée elle porte le panneau comme la poignée.
  */
 private val PAGE_OVERLAP = 22.dp
+
+/** Le champ de recherche se pose à 8 dp du trait, comme les filtres sans lui ; sous le nom de l'onglet quand la poignée l'écrit. */
+private val SEARCH_LIFT = FILTER_OVERLAP - FILTER_BLANK
+private val SEARCH_LIFT_TITLED = 8.dp
+private val SEARCH_ROW = 56.dp
+
+/**
+ * Remonte le champ sur le bas de la poignée. Avec des filtres, eux aussi remontés, sa place reste la sienne ; sans eux
+ * ([titled]), la page commence juste sous lui, et la place rendue suit son ouverture.
+ */
+private fun Modifier.liftsSearch(cover: () -> Float, titled: Boolean): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val whole = if (titled) cover() else 0f
+    val lift = SEARCH_LIFT * (1f - whole) + SEARCH_LIFT_TITLED * whole
+    val open = (placeable.height / SEARCH_ROW.toPx()).coerceIn(0f, 1f)
+    val spare = if (titled) (PAGE_OVERLAP * (1f - whole) - lift) * open else 0.dp
+    layout(placeable.width, constraints.constrainHeight(placeable.height + spare.roundToPx())) { placeable.place(0, -lift.roundToPx()) }
+}
 
 /** Garde la taille et les touchers de l'élément, mais rend [top] à ce qui le précède et [bottom] à ce qui le suit. */
 private fun Modifier.overlapped(top: () -> Dp = { 0.dp }, bottom: () -> Dp = { 0.dp }): Modifier = layout { measurable, constraints ->

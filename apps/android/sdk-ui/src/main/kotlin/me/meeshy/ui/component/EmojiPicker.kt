@@ -47,8 +47,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import me.meeshy.sdk.model.composer.ComposerPanelSearchOutcome
 import me.meeshy.sdk.model.EmojiCatalog
 import me.meeshy.sdk.model.EmojiCategoryId
+import me.meeshy.sdk.model.EmojiPickerPage
 import me.meeshy.sdk.model.EmojiPickerPresenter
 import me.meeshy.sdk.model.ReactionBarLaw
 import me.meeshy.sdk.reaction.SharedPrefsRecentEmojiStore
@@ -60,6 +62,7 @@ import me.meeshy.ui.component.kit.MeeshyGlass
 import me.meeshy.ui.motion.bounceOnTap
 import me.meeshy.ui.motion.meeshySpec
 import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.component.composer.ComposerPanelPageSearch
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
@@ -321,5 +324,58 @@ public fun EmojiFullPicker(
             quickReactions = quickReactions,
             recentEmojis = recents,
         )
+    }
+}
+
+/**
+ * The picker inside the add panel's Emoji tab (#26246): the panel owns the search field and the tab's name, so neither is drawn
+ * here. The query adds to the chosen category; « search everywhere » lights no category, and touching one comes back to it.
+ */
+@Composable
+public fun EmojiPanelPicker(
+    search: ComposerPanelPageSearch,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    accentColor: Color = MeeshyPalette.Indigo500,
+) {
+    val context = LocalContext.current
+    val recentStore = remember(context) { SharedPrefsRecentEmojiStore.shared(context) }
+    val recents by recentStore.history.collectAsState()
+    val snapshot = rememberEmojiCatalog()
+    var selectedKey by rememberSaveable { mutableStateOf(EmojiCategoryId.RECENT.key) }
+    val chosen = EmojiCategoryId.fromKey(selectedKey) ?: EmojiCategoryId.RECENT
+    val selected = chosen.takeUnless { search.isEverywhere() }
+    val query = search.text()
+    val isSearching = query.isNotBlank()
+    val page = remember(snapshot, query, selected, recents) {
+        val quick = EmojiCatalog.defaultQuickReactions
+        when {
+            snapshot == null -> null
+            isSearching -> EmojiPickerPresenter.found(query, selected, snapshot, quick, recents)
+            else -> EmojiPickerPresenter.page("", chosen, snapshot, quick, recents)
+        }
+    }
+    Column(modifier.fillMaxWidth()) {
+        EmojiCategoryTabs(
+            selected = selected,
+            accentColor = accentColor,
+            onSelect = {
+                selectedKey = it.key
+                search.onEverywhere(false)
+            },
+        )
+        HorizontalDivider(color = MeeshyTheme.tokens.inputBorder)
+        when (page) {
+            EmojiPickerPage.Elsewhere -> search.nothing(ComposerPanelSearchOutcome.ELSEWHERE, categoryLabel(chosen))
+            EmojiPickerPage.NoResults -> search.nothing(ComposerPanelSearchOutcome.NOTHING, categoryLabel(chosen))
+            else -> EmojiPickerBody(
+                page = page,
+                scrollKey = selected to query,
+                onSelect = { emoji ->
+                    recentStore.record(emoji)
+                    onSelect(emoji)
+                },
+            )
+        }
     }
 }

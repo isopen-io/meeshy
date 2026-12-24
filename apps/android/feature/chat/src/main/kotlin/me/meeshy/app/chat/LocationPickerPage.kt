@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -59,14 +61,23 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.LocationPrecision
 import me.meeshy.sdk.model.PermissionNature
+import me.meeshy.sdk.model.SharedMapStyle
 import me.meeshy.sdk.model.SharedPlace
+import me.meeshy.sdk.model.composer.ComposerPanelSearchOutcome
 import me.meeshy.sdk.model.location.GeoPoint
 import me.meeshy.sdk.model.location.LocationPickerState
 import me.meeshy.sdk.model.location.PlaceLabels
 import me.meeshy.sdk.model.location.SlippyMap
+import me.meeshy.ui.component.composer.ComposerPanelPageSearch
+import me.meeshy.ui.component.composer.LocalComposerPanelPageSearch
+import me.meeshy.ui.component.kit.MeeshyStateBlock
+import me.meeshy.ui.component.kit.MeeshyStateBlockAction
+import me.meeshy.ui.component.kit.MeeshyStateBlockKind
+import me.meeshy.ui.component.kit.MeeshyStateBlockSize
 import me.meeshy.ui.component.location.MapAttribution
 import me.meeshy.ui.component.location.MapCenterPin
 import me.meeshy.ui.component.location.TileMapView
+import me.meeshy.ui.component.permission.PermissionFlow
 import me.meeshy.ui.component.permission.PermissionFlowHost
 import me.meeshy.ui.component.permission.openAppSettings
 import me.meeshy.ui.component.permission.rememberPermissionFlow
@@ -88,6 +99,9 @@ internal const val PLACE_MAP_TAG = "place-page-map"
  * L'onglet Position du panneau d'ajout (#24440, iOS `LocationPickerView(inline:)`) : la recherche, une carte que l'on
  * glisse sous un pin fixe, puis le lieu à envoyer avec la précision appliquée. Une recherche prend la place de la carte.
  *
+ * Dans le panneau, c'est le champ du panneau qui cherche (#26246) : la page n'en montre pas d'autre et suit son texte ; un
+ * résultat choisi y écrit son nom. Aucun lieu trouvé : le panneau le dit et propose d'effacer.
+ *
  * L'accès n'est demandé que si l'onglet est MONTRÉ ([current]) : le panneau monte une page voisine d'avance, et elle ne
  * demande rien. Refusé, un bandeau le dit et le choix à la main reste possible. Le relevé est unique : rien ne suit la
  * position une fois l'onglet quitté. TalkBack annonce la page quand elle se montre.
@@ -106,84 +120,60 @@ internal fun LocationPickerPage(
     val locating by viewModel.isLocating.collectAsStateWithLifecycle()
     val locateFailed by viewModel.locateFailed.collectAsStateWithLifecycle()
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
+    val searchEnd by viewModel.searchEnd.collectAsStateWithLifecycle()
+    val search = LocalComposerPanelPageSearch.current
+    val focus = LocalFocusManager.current
     val permissions = rememberPermissionFlow()
-    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val latestOnSelect by rememberUpdatedState(onSelect)
     var center by remember { mutableStateOf(WORLD_CENTER) }
     var zoom by remember { mutableStateOf(WORLD_ZOOM) }
     var moving by remember { mutableStateOf(false) }
-    var asked by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { viewModel.open() }
-    LaunchedEffect(current) {
-        if (!current || asked) return@LaunchedEffect
-        val granted = permissions.ensure(PermissionNature.LOCATION, announcesRefusal = false)
-        asked = true
-        viewModel.onAccessResolved(granted)
-    }
+    if (search != null) FollowPanelSearch(search, viewModel)
+    AskLocationOnceShown(current, permissions, viewModel)
     LaunchedEffect(target?.nonce) {
         val t = target ?: return@LaunchedEffect
         center = t.point
         zoom = t.zoom
         viewModel.onMapMoved(t.point)
     }
-    LaunchedEffect(Unit) {
-        viewModel.confirmed.collect { place ->
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            latestOnSelect(place)
-        }
-    }
+    HandConfirmedPlace(viewModel, onSelect)
 
     val title = stringResource(R.string.location_title)
     Column(if (current) Modifier.fillMaxSize().semantics { paneTitle = title } else Modifier.fillMaxSize()) {
-        SearchBar(
-            query = query,
-            accent = accent,
-            onQueryChange = viewModel::onQueryChange,
-            onClear = viewModel::clearQuery,
-        )
-        Column(
+        if (search == null) SearchBar(query, accent, onQueryChange = viewModel::onQueryChange, onClear = viewModel::clearQuery)
+        if (search != null && searchEnd == LocationSearchEnd.NOTHING) {
+            Box(Modifier.weight(1f).fillMaxWidth()) { search.nothing(ComposerPanelSearchOutcome.NOTHING, "") }
+        } else Column(
             modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = MeeshySpacing.sm),
             verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
         ) {
-            if (state.isLocationRefused) DeniedBanner(onClick = { context.openAppSettings() })
-            if (locateFailed && !state.isLocationRefused) LocateFailedBanner()
+            PlaceNotices(state.isLocationRefused, locateFailed, searchEnd == LocationSearchEnd.FAILED, accent, viewModel::retrySearch)
             if (state.results.isNotEmpty()) {
-                ResultsList(state.results, accent, onChoose = viewModel::choose)
+                ResultsList(state.results, accent, onChoose = { result ->
+                    viewModel.choose(result)
+                    search?.onWrite?.invoke(viewModel.query.value)
+                    focus.clearFocus()
+                })
             } else {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = MeeshySpacing.md)
-                        .height(COMPACT_MAP_HEIGHT)
-                        .clip(RoundedCornerShape(MeeshyRadius.lg))
-                        .testTag(PLACE_MAP_TAG),
-                ) {
-                    TileMapView(
-                        center = center,
-                        zoom = zoom,
-                        style = preferences.mapStyle,
-                        interactive = true,
-                        onCenterChange = { center = it; viewModel.onMapMoved(it) },
-                        onZoomChange = { zoom = SlippyMap.clampZoom(it) },
-                        onInteractionChange = { moving = it },
-                        modifier = Modifier.fillMaxSize(),
-                        showAttribution = false,
-                    )
-                    MapCenterPin(lifted = moving, color = accent, modifier = Modifier.align(Alignment.Center))
-                    FloatingControls(
-                        accent = accent,
-                        locating = locating,
-                        onSettings = { showSettings = true },
-                        onRecenter = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            viewModel.recenter()
-                        },
-                    )
-                    Box(Modifier.align(Alignment.BottomEnd)) { MapAttribution(preferences.mapStyle) }
-                }
+                PlaceMap(
+                    center = center,
+                    zoom = zoom,
+                    lifted = moving,
+                    style = preferences.mapStyle,
+                    accent = accent,
+                    locating = locating,
+                    onCenterChange = { center = it; viewModel.onMapMoved(it) },
+                    onZoomChange = { zoom = it },
+                    onMoving = { moving = it },
+                    onSettings = { showSettings = true },
+                    onRecenter = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        viewModel.recenter()
+                    },
+                )
                 BottomCard(
                     state = state,
                     precision = preferences.precision,
@@ -195,6 +185,76 @@ internal fun LocationPickerPage(
     }
     if (showSettings) settingsSheet(accent) { showSettings = false }
     PermissionFlowHost(permissions, accent = accent)
+}
+
+@Composable
+private fun AskLocationOnceShown(current: Boolean, permissions: PermissionFlow, viewModel: LocationPickerViewModel) {
+    var asked by remember { mutableStateOf(false) }
+    LaunchedEffect(current) {
+        if (!current || asked) return@LaunchedEffect
+        val granted = permissions.ensure(PermissionNature.LOCATION, announcesRefusal = false)
+        asked = true
+        viewModel.onAccessResolved(granted)
+    }
+}
+
+@Composable
+private fun HandConfirmedPlace(viewModel: LocationPickerViewModel, onSelect: (SharedPlace) -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    val latestOnSelect by rememberUpdatedState(onSelect)
+    LaunchedEffect(Unit) {
+        viewModel.confirmed.collect { place ->
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            latestOnSelect(place)
+        }
+    }
+}
+
+@Composable
+private fun FollowPanelSearch(search: ComposerPanelPageSearch, viewModel: LocationPickerViewModel) {
+    LaunchedEffect(search, viewModel) {
+        snapshotFlow { search.text() }.collect { text -> if (text != viewModel.query.value) viewModel.onQueryChange(text) }
+    }
+}
+
+/** La carte que l'on glisse sous un pin fixe, ses commandes et son attribution. */
+@Composable
+private fun PlaceMap(
+    center: GeoPoint,
+    zoom: Int,
+    lifted: Boolean,
+    style: SharedMapStyle,
+    accent: Color,
+    locating: Boolean,
+    onCenterChange: (GeoPoint) -> Unit,
+    onZoomChange: (Int) -> Unit,
+    onMoving: (Boolean) -> Unit,
+    onSettings: () -> Unit,
+    onRecenter: () -> Unit,
+) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = MeeshySpacing.md)
+            .height(COMPACT_MAP_HEIGHT)
+            .clip(RoundedCornerShape(MeeshyRadius.lg))
+            .testTag(PLACE_MAP_TAG),
+    ) {
+        TileMapView(
+            center = center,
+            zoom = zoom,
+            style = style,
+            interactive = true,
+            onCenterChange = onCenterChange,
+            onZoomChange = { onZoomChange(SlippyMap.clampZoom(it)) },
+            onInteractionChange = onMoving,
+            modifier = Modifier.fillMaxSize(),
+            showAttribution = false,
+        )
+        MapCenterPin(lifted = lifted, color = accent, modifier = Modifier.align(Alignment.Center))
+        FloatingControls(accent = accent, locating = locating, onSettings = onSettings, onRecenter = onRecenter)
+        Box(Modifier.align(Alignment.BottomEnd)) { MapAttribution(style) }
+    }
 }
 
 @Composable
@@ -282,6 +342,27 @@ private fun ResultsList(results: List<me.meeshy.sdk.model.location.LocationSearc
             }
         }
     }
+}
+
+/** Ce qui manque au sélecteur, au-dessus de la carte : l'accès refusé, le relevé sans réponse, la recherche en panne. */
+@Composable
+private fun PlaceNotices(refused: Boolean, locateFailed: Boolean, searchFailed: Boolean, accent: Color, onRetrySearch: () -> Unit) {
+    val context = LocalContext.current
+    if (refused) DeniedBanner(onClick = { context.openAppSettings() })
+    if (locateFailed && !refused) LocateFailedBanner()
+    if (searchFailed) SearchFailed(accent, onRetrySearch)
+}
+
+/** La recherche en panne, au-dessus de la carte, qui reste utilisable à la main. */
+@Composable
+private fun SearchFailed(accent: Color, onRetry: () -> Unit) {
+    MeeshyStateBlock(
+        kind = MeeshyStateBlockKind.Error,
+        title = stringResource(R.string.chat_search_failed),
+        size = MeeshyStateBlockSize.Compact,
+        primary = MeeshyStateBlockAction(title = stringResource(R.string.chat_search_retry), perform = onRetry),
+        tint = accent,
+    )
 }
 
 @Composable

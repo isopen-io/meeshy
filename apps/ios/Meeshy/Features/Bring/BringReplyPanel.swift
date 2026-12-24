@@ -51,6 +51,26 @@ struct BringPhraseGrid: View {
     }
 }
 
+/// Ce qui se pose sur le fond d'une sonnerie. En sombre, la surface sombre du kit sous ses deux voiles : un seul
+/// laissait les réponses trop proches du bas du fond, plus clair que le haut (#26264).
+struct BringRaisedSurface: View {
+    let radius: CGFloat
+    let light: Color
+    let isDark: Bool
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        shape.fill(isDark ? MeeshyColors.indigo950 : light)
+            .overlay {
+                if isDark {
+                    shape.fill(MeeshyColors.surfaceFill(isDark: true))
+                    shape.fill(MeeshyColors.controlFill(isDark: true))
+                    shape.strokeBorder(MeeshyColors.hairline(isDark: true), lineWidth: 1)
+                }
+            }
+    }
+}
+
 /// La tuile d'une phrase : une petite icône, puis les mots, sur la même ligne. L'icône ne grandit pas avec le texte.
 struct BringPhraseStyle: ButtonStyle {
     let item: BringPhraseItem
@@ -84,8 +104,7 @@ struct BringPhraseStyle: ButtonStyle {
         .padding(.vertical, MeeshySpacing.xs)
         .frame(maxWidth: .infinity, minHeight: Self.minHeight, maxHeight: .infinity, alignment: isInRow ? .center : .leading)
         .background {
-            RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous)
-                .fill(MeeshyColors.backgroundSecondary(isDark: isDark))
+            BringRaisedSurface(radius: MeeshyRadius.lg, light: MeeshyColors.backgroundSecondary(isDark: false), isDark: isDark)
         }
         .contentShape(Rectangle())
         .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.5)

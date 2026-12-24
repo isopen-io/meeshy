@@ -38,10 +38,12 @@ import me.meeshy.ui.component.composer.AttachmentTileKind
 import me.meeshy.ui.component.composer.ComposerAttachmentLadder
 import me.meeshy.ui.component.composer.ComposerAttachmentOffer
 import me.meeshy.ui.component.composer.ComposerAttachmentTray
+import me.meeshy.ui.component.composer.ComposerDrawerTab
 import me.meeshy.ui.component.composer.ComposerDrawerTabs
 import me.meeshy.ui.component.composer.ComposerPlusBadge
 import me.meeshy.ui.component.composer.ComposerStickerPick
 import me.meeshy.ui.component.composer.LocalComposerStickerPage
+import me.meeshy.ui.component.kit.MeeshyAddPanelRequest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.meeshy.sdk.composer.ComposerAffordances
@@ -220,7 +222,18 @@ internal fun ChatComposer(
     val selectDoor = remember { RecentMediaSelectDoor() }
     val panelSpring = composerPanelSpring()
     if (panelLink != null) ComposerPanelHostLinkEffect(panelSize, open = attachmentTrayOpen, link = panelLink, onClose = dock::closePanels)
-    LaunchedEffect(attachmentTrayOpen) { if (!attachmentTrayOpen) panelSize.reset() }
+    val panelSearches = remember { ComposerPanelSearches() }
+    val panelContacts = rememberComposerContacts(panelSearches)
+    // L'onglet Emoji ne vient que demandé (#23181), le temps que le panneau reste ouvert (#26281).
+    var tabRequest by remember { mutableStateOf<MeeshyAddPanelRequest<ComposerDrawerTab>?>(null) }
+    val panelRoom = remember(panelSize) { panelSize.searchRoom() }
+    LaunchedEffect(attachmentTrayOpen) {
+        if (attachmentTrayOpen) return@LaunchedEffect
+        panelSize.reset()
+        panelSearches.reset()
+        panelContacts.reset()
+        tabRequest = null
+    }
     BackHandler(enabled = attachmentTrayOpen) {
         if (panelSize.isWhole) ioScope.launch { panelSize.leaveTop(panelSpring) } else dock.closePanels()
     }
@@ -277,7 +290,7 @@ internal fun ChatComposer(
             emoji = affordances.canSendText && configuration.offers(ComposerCapability.EMOJI),
         )
     }
-    val drawerTabs = remember(attachmentOffer) { ComposerDrawerTabs.tabs(attachmentOffer) }
+    val drawerTabs = remember(attachmentOffer, tabRequest) { ComposerDrawerTabs.tabs(attachmentOffer, asking = tabRequest?.tab) }
     val contactCards = rememberContactCardPicker(onCard = onPickFile)
     // Cursor-aware mirror of `draft` so the Emoji tile inserts at the caret; `draft` stays the source of truth.
     var fieldValue by remember { mutableStateOf(TextFieldValue(draft, selection = TextRange(draft.length))) }
@@ -537,7 +550,13 @@ internal fun ChatComposer(
         interact()
         emojiRailOpen = false
         focusManager.clearFocus()
-        dock.openEmojiPanel()
+        if (joinsPieces) {
+            if (attachmentTrayOpen) ioScope.launch { panelSize.growToLarge(panelSpring) } else panelSize.openLarge()
+            tabRequest = MeeshyAddPanelRequest(ComposerDrawerTab.Emoji)
+            if (!attachmentTrayOpen) dock.toggleAttachmentPanel()
+        } else {
+            dock.openEmojiPanel()
+        }
     }
     val toggleEmojiRail: () -> Unit = {
         interact()
@@ -594,6 +613,7 @@ internal fun ChatComposer(
             )
             val trayOffered = attachmentTrayOpen && joinsPieces && drawerTabs.isNotEmpty() && !affordances.isReadOnly
             val attachmentPanel: @Composable () -> Unit = {
+                val emojiSearch = panelSearches.rememberPageSearch(ComposerDrawerTab.Emoji, accentColor)
                 val recentStrip: @Composable () -> Unit = {
                     ComposerRecentMedia(
                         canCapture = canCapture,
@@ -626,10 +646,12 @@ internal fun ChatComposer(
                             .onFocusChanged { panelFieldFocused = it.hasFocus },
                         tint = accentColor,
                         recentMedia = recentStrip,
-                        emoji = { ComposerEmojiPanel(accentColor = accentColor, onSelect = { interact(); insertEmoji(it) }) },
+                        emoji = { ComposerEmojiPage(emojiSearch, accentColor, onSelect = { interact(); insertEmoji(it) }) },
                         cover = panelSize::cover,
                         galleryAction = selectDoor.open?.let { open -> { RecentMediaSelectButton(accentColor) { interact(); open() } } },
                         pages = composerPanelPages(
+                            searches = panelSearches,
+                            tint = accentColor,
                             poll = pollPage,
                             stickers = stickerPage?.let { page -> { current -> page(current, pickSticker) } },
                             place = placePage,
@@ -637,18 +659,32 @@ internal fun ChatComposer(
                                 ComposerContactsPage(
                                     current = current,
                                     accent = accentColor,
+                                    state = panelContacts,
                                     onPick = { uri -> interact(); contactCards.join(uri) },
+                                    onPickFriend = { friend -> interact(); contactCards.joinFriend(friend) },
                                     onSystemPicker = { interact(); contactCards.open() },
                                 )
                             },
                             onDone = dock::closePanels,
                         ),
-                        handle = { tab, tabTitle, filters ->
+                        tabFilters = panelContacts.filters()?.let { mapOf(ComposerDrawerTab.Contact to it) }.orEmpty(),
+                        search = panelSearches.fields(
+                            contact = panelContacts.search(),
+                            pages = setOfNotNull(
+                                ComposerDrawerTab.Emoji,
+                                ComposerDrawerTab.Stickers.takeIf { stickerPage != null },
+                                ComposerDrawerTab.Location.takeIf { placePage != null },
+                            ),
+                        ),
+                        searchRoom = panelRoom,
+                        request = tabRequest,
+                        handle = { tab, tabTitle, search, filters ->
                             ComposerPanelHandle(
                                 size = panelSize,
                                 tabTitle = tabTitle,
                                 onClose = { dock.closePanels() },
                                 onOpenLibrary = { interact(); openPhotos() }.takeIf { ComposerDrawerTabs.opensLibraryAtTop(tab, attachmentOffer) },
+                                search = search,
                                 filters = filters,
                             )
                         },

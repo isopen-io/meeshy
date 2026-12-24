@@ -121,6 +121,7 @@ jest.mock('../services/CacheStore', () => ({
 }));// ─── Import after mocks ───────────────────────────────────────────────────────
 
 import { registerCoreRoutes } from '../routes/posts/core';
+import { OPEN_HISTORY_READER, openHistoryPrisma } from './helpers/open-history-reader';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -164,6 +165,7 @@ const makeAttachmentRow = (
     isEncrypted: false,
     effectFlags: 0,
     expiresAt: null,
+    deletedAt: null,
     ephemeralDuration: null,
     attachments: [{ isViewOnce: false, isBlurred: false, effectFlags: 0 }],
     createdAt: new Date('2026-08-26T00:00:00.000Z'),
@@ -199,6 +201,7 @@ async function buildApp(prismaOverrides: Record<string, unknown> = {}, opts: { e
     messageAttachment: { findUnique: jest.fn<any>().mockResolvedValue(makeAttachmentRow()) },
     postMedia: { create: jest.fn<any>().mockResolvedValue({ id: 'pm-1' }) },
     postMention: { findMany: jest.fn<any>().mockResolvedValue([]) },
+    ...openHistoryPrisma(),
     ...prismaOverrides,
   } as any;
 
@@ -489,5 +492,91 @@ describe('POST /posts/from-attachment — iOS-02(c) : le Prisme couvre la légen
     await new Promise((resolve) => setImmediate(resolve));
     expect(translationMock()).not.toHaveBeenCalled();
     await app.close();
+  });
+});
+
+describe('POST /posts/from-attachment — la pièce suit les droits du message qui la porte (#26239)', () => {
+  const ARRIVED_AFTER = new Date('2026-10-10T00:00:00.000Z');
+  const readerWith = (over: Record<string, unknown>) => ({
+    participant: { findFirst: jest.fn<any>().mockResolvedValue({ ...OPEN_HISTORY_READER, joinedAt: ARRIVED_AFTER, permissions: { canViewHistory: false }, ...over }) },
+  });
+  const publish = async (row: unknown, prisma: Record<string, unknown>, target: string) => {
+    const { app } = await buildApp({ ...prisma, messageAttachment: { findUnique: jest.fn<any>().mockResolvedValue(row) } });
+    const res = await app.inject({ method: 'POST', url: '/posts/from-attachment', payload: { attachmentId: ATTACHMENT_ID, target } });
+    await app.close();
+    return { statusCode: res.statusCode, body: res.json() };
+  };
+  const nothingLeft = () => {
+    expect(mockDuplicate).not.toHaveBeenCalled();
+    expect(mockCreatePost).not.toHaveBeenCalled();
+  };
+
+  beforeEach(() => {
+    mockCreatePost.mockResolvedValue({ id: 'post-1', type: 'POST', authorId: USER_ID, visibility: 'PUBLIC', createdAt: new Date() });
+  });
+
+  it.each(['POST', 'STORY', 'REEL'].flatMap((target) => ['member', 'moderator'].map((role) => [target, role] as const)))(
+    'cachée, elle répond comme une pièce inconnue — %s, au rang %s',
+    async (target, role) => {
+      const reader = readerWith({ role });
+      const video = { mimeType: 'video/mp4', duration: 9000 };
+
+      const unknown = await publish(null, reader, target);
+      const below = await publish(makeAttachmentRow(video), reader, target);
+
+      expect(unknown.statusCode).toBe(404);
+      expect(below).toEqual(unknown);
+      nothingLeft();
+      expect((await publish(makeAttachmentRow(video), openHistoryPrisma(), target)).statusCode).toBe(201);
+    },
+  );
+
+  it.each([
+    ['à vue unique', { isViewOnce: true }, {}],
+    ['dans un message chiffré', {}, { isEncrypted: true }],
+    ['d’un genre impubliable', { mimeType: 'application/zip' }, {}],
+  ])('cachée et %s, elle répond encore comme une pièce inconnue', async (_name, piece, message) => {
+    const reader = readerWith({});
+    expect(await publish(makeAttachmentRow(piece, message), reader, 'POST')).toEqual(await publish(null, reader, 'POST'));
+    nothingLeft();
+  });
+
+  it.each([
+    ['ordinaire', {}],
+    ['à vue unique', { isViewOnce: true }],
+  ])('sa ligne %s a survécu à la suppression du message : elle répond comme une pièce inconnue', async (_name, message) => {
+    const deleted = makeAttachmentRow({}, { ...message, deletedAt: new Date('2026-08-27T00:00:00.000Z') });
+    expect(await publish(deleted, {}, 'POST')).toEqual(await publish(null, {}, 'POST'));
+    nothingLeft();
+  });
+
+  it('demande à la base si le message est supprimé, et quand il a été écrit', async () => {
+    const findUnique = jest.fn<any>().mockResolvedValue(null);
+    const { app } = await buildApp({ messageAttachment: { findUnique } });
+    await app.inject({ method: 'POST', url: '/posts/from-attachment', payload: { attachmentId: ATTACHMENT_ID } });
+    await app.close();
+    expect(findUnique.mock.calls[0][0].select.message.select).toMatchObject({ deletedAt: true, createdAt: true });
+  });
+
+  it('écrite depuis son arrivée, elle se publie', async () => {
+    const row = makeAttachmentRow({}, { createdAt: ARRIVED_AFTER });
+    expect((await publish(row, readerWith({}), 'POST')).statusCode).toBe(201);
+  });
+
+  it('au rang d’administrateur de la conversation, le plancher tombe', async () => {
+    expect((await publish(makeAttachmentRow(), readerWith({ role: 'admin' }), 'POST')).statusCode).toBe(201);
+  });
+
+  it.each([['vivant', null], ['supprimé', new Date('2026-08-27T00:00:00.000Z')]])('un non-membre garde son refus, message %s', async (_name, deletedAt) => {
+    mockCanAccessConversation.mockResolvedValue(false);
+    const refused = await publish(makeAttachmentRow({}, { deletedAt }), { participant: { findFirst: jest.fn<any>().mockResolvedValue(null) } }, 'POST');
+    expect([refused.statusCode, refused.body.code]).toEqual([403, 'FORBIDDEN']);
+    nothingLeft();
+  });
+
+  it('une lecture du droit en échec ne publie rien', async () => {
+    const failing = { participant: { findFirst: jest.fn<any>().mockRejectedValue(new Error('base injoignable')) } };
+    expect((await publish(makeAttachmentRow(), failing, 'POST')).statusCode).toBe(500);
+    nothingLeft();
   });
 });
