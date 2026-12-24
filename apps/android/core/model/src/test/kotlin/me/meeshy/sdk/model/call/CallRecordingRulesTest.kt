@@ -328,11 +328,13 @@ class CallRecordingRulesTest {
     }
 
     @Test
-    fun `an ack naming a request already withdrawn as cancelled never waits on it`() {
+    fun `an ack naming a request withdrawn by precaution never waits on it and says it stopped`() {
         val again = cancelledThenAskedAgain()
         val withdrawn = receive(again, mineRequested("r2")).state
         val late = CallRecordingRules.askAccepted(withdrawn, "c1", withdrawn.askTicket, "r2", "me")
         assertThat(late.state.phase).isEqualTo(CallRecordingPhase.Idle)
+        assertThat(late.state.notice).isEqualTo(CallRecordingNotice.Stopped("stopped", false))
+        assertThat(late.emitStopFor).isNull()
     }
 
     private val graceMillis = 5_000L
@@ -368,15 +370,6 @@ class CallRecordingRulesTest {
 
         val lost = CallRecordingRules.askRefused(cancelled, "c1", cancelled.askTicket, "TIMEOUT", nowMillis = 10_000L)
         assertThat(receive(lost, mineStarted("r1"), now = 10_000L + lifetime() - 1).emitStopFor).isEqualTo("c1" to "r1")
-    }
-
-    @Test
-    fun `a new request withdrawn by precaution says so instead of vanishing`() {
-        val again = cancelledThenAskedAgain()
-        val heard = receive(again, mineRequested("r2"))
-        val acked = CallRecordingRules.askAccepted(heard.state, "c1", again.askTicket, "r2", "me").state
-        assertThat(acked.phase).isEqualTo(CallRecordingPhase.Idle)
-        assertThat(acked.notice).isEqualTo(CallRecordingNotice.Stopped("stopped", false))
     }
 
     @Test

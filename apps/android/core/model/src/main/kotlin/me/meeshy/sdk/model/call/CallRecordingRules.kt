@@ -19,9 +19,12 @@ data class CallRecordingReduction(
  * vise ne lance aucune capture et renvoie l'arrêt, le premier pouvant s'être perdu.
  *
  * Accusé abandonné (`TIMEOUT`), la demande annulée n'est plus attendue au-delà de ce que la
- * passerelle peut la tenir ouverte (#26224) : son délai de consentement, plus une marge (elle
- * l'expire 500 ms après, et sa diffusion doit encore arriver). Passé cette borne, une diffusion
- * à mon nom est celle d'une demande posée depuis.
+ * passerelle peut la tenir ouverte (#26224) : son délai de consentement
+ * (`CALL_RECORDING_CONSENT_TIMEOUT_MS`, `packages/shared/types/call-recording.ts`, que les témoins
+ * de bornes relisent), plus une marge (elle l'expire 500 ms après, et sa diffusion doit encore
+ * arriver), comptés depuis l'abandon de l'accusé, lui-même postérieur à l'émission. Passé cette
+ * borne, une diffusion à mon nom est celle d'une demande posée depuis. Dans la borne, on retire
+ * encore (fail-closed) et l'accusé de la demande retirée par précaution le dit.
  */
 object CallRecordingRules {
     private const val LOST_ASK_LIFETIME_MILLIS = 30_000L + 5_000L
