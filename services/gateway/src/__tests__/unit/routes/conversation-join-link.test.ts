@@ -91,6 +91,8 @@ function buildDefaultPrisma() {
       create: jest.fn<any>().mockImplementation(async ({ data }: any) => ({ id: PART_ID, avatar: null, ...data })),
       update: jest.fn<any>().mockImplementation(async ({ data }: any) => ({ id: PART_ID, avatar: null, ...data })),
     },
+    // #26334 — le réglage de durée de vie que tout avis lit avant de s'écrire.
+    conversation: { findUnique: jest.fn<any>().mockResolvedValue({ type: 'group', messageLifetimeSeconds: null }) },
     message: { create: jest.fn<any>().mockResolvedValue({ id: 'sys-1' }) },
   };
 }
