@@ -32,7 +32,7 @@ final class ShareRelayConsumer: ObservableObject {
 
     /// « Ajouter au Kernel » d'un partage relayé (#26192). Tenu ICI et non par la racine : un iPhone Max qui pivote
     /// ou un Split View change de racine, et la feuille doit s'y retrouver.
-    let kernelKeep = MediaSaveCoordinator(exitGate: .open)
+    let kernelKeep: MediaSaveCoordinator
     /// Le partage que la feuille du Kernel montre — le seul que sa fermeture solde.
     private var kernelShareId: String?
 
@@ -47,13 +47,15 @@ final class ShareRelayConsumer: ObservableObject {
         mediaRoot: @escaping () -> URL? = { ShareRelayHandoff.mediaRootURL() },
         pendingSends: @escaping () -> URL? = { SharePendingSendConsumer.directoryURL() },
         now: @escaping () -> Date = Date.init,
-        currentUserId: @escaping () -> String? = { AuthManager.shared.currentUser?.id }
+        currentUserId: @escaping () -> String? = { AuthManager.shared.currentUser?.id },
+        kernelKeep: MediaSaveCoordinator? = nil
     ) {
         self.directory = directory
         self.mediaRoot = mediaRoot
         self.pendingSends = pendingSends
         self.now = now
         self.currentUserId = currentUserId
+        self.kernelKeep = kernelKeep ?? MediaSaveCoordinator(exitGate: .open)
     }
 
     func consumeNext(id: String? = nil) {
@@ -114,8 +116,8 @@ final class ShareRelayConsumer: ObservableObject {
     /// Un partage destiné au Kernel ouvre sa feuille. Un refus est dit par son toast et solde la fiche, qui ne se
     /// représente pas à chaque réveil ; une feuille encore occupée la laisse attendre (`kernelClosed`).
     ///
-    /// La fiche se solde quand la feuille se ferme : la garde tient alors les médias en mémoire, comme toute garde de
-    /// l'app — coupée, elle le dit et propose de réessayer.
+    /// Parti sans code, ou refusé : la fiche se solde aussitôt. Sinon, quand la feuille se ferme. La garde tient alors les médias en
+    /// mémoire, comme toute garde de l'app — coupée, elle le dit et propose de réessayer.
     func openInKernel(_ relay: PendingRelay) async {
         guard kernelKeep.kernelBatch == nil, !kernelKeep.isProcessing else {
             presentedShareId = nil

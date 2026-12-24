@@ -22,6 +22,9 @@ struct KernelPinPad: View {
     var rejection: Int = 0
     /// Ce que le titre, les points et la bascule prennent hors des touches, quand l'hôte l'a mesuré.
     var chromeHeight: CGFloat = KernelPinPadLook.chromeHeight
+    /// La hauteur que l'hôte lui laisse, quand il la partage lui-même : mesurée ici, elle arrive parfois après la dernière image,
+    /// et les touches restent à la taille d'avant.
+    var givenHeight: CGFloat?
     let onSubmit: (String) -> Void
 
     @State private var entry = KernelPinEntry()
@@ -158,7 +161,7 @@ struct KernelPinPad: View {
 
     private var pad: some View {
         let keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫"]
-        let side = viewport.map { KernelPinPadLook.keySide(in: $0, chrome: chromeHeight) } ?? KernelPinPadLook.restingKey
+        let side = viewport.map { KernelPinPadLook.keySide(in: CGSize(width: $0.width, height: givenHeight ?? $0.height), chrome: chromeHeight) } ?? KernelPinPadLook.restingKey
         // Le chiffre suit sa touche ET la taille du texte : il se réduit plutôt que de se rogner.
         let digit = MeeshyFont.relative(KernelPinPadLook.digitSize(side: side), weight: .medium, design: .rounded)
         let columns = Array(repeating: GridItem(.fixed(side), spacing: KernelPinPadLook.columnSpacing(side: side)), count: 3)
