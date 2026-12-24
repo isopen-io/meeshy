@@ -149,4 +149,22 @@ class KernelDepositVectorsTest {
         refused("autre élément") { KernelDepositBox.open(sealed, pair.privateKey, scope.sealAad("item-2")) }
         assertThat(KernelCrypto.sealBound(pair.privateKey, KernelCrypto.randomKey(), scope.privateKeyAad).length).isEqualTo(80)
     }
+
+    @Test
+    fun `ce que cet appareil scelle s'ouvre hors de libsignal, avec la cle, le texte et le contexte communs`() {
+        val cfrg = vectors.group("cfrg")
+        val official = byteArrayOf(1) + cfrg.text("encHex").hexBytes() + cfrg.group("first").text("ctHex").hexBytes()
+        assertThat(HpkeReference.open(official, cfrg.text("privateKeyHex").hexBytes(), cfrg.text("infoHex").hexBytes(), cfrg.group("first").text("aadHex").hexBytes()).hex())
+            .isEqualTo(cfrg.group("first").text("ptHex"))
+
+        val row = vectors.rows("depositSeal").first()
+        val privateKey = row.text("privateKeyHex").hexBytes()
+        fun opens(sealed: String, aad: String = row.text("aad")) =
+            HpkeReference.open(KernelBase64Url.decode(sealed)!!, privateKey, row.text("info").encodeToByteArray(), aad.encodeToByteArray()).hex()
+        vectors.rows("depositSeal").forEach { assertWithMessage(it.text("sealedBy")).that(opens(it.text("sealed"))).isEqualTo(row.text("dekHex")) }
+
+        val ours = KernelDepositBox.seal(row.text("dekHex").hexBytes(), KernelBase64Url.decode(row.text("publicKey"))!!, row.scope().sealAad(row.text("clientItemId")))
+        assertThat(opens(ours)).isEqualTo(row.text("dekHex"))
+        assertThat(runCatching { opens(ours, aad = "autre") }.isFailure).isTrue()
+    }
 }
