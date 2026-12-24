@@ -11,6 +11,8 @@
  * chargeur rejoue la loi de lecture de sa famille. Un contenu inconnu, retiré ou
  * hors d'atteinte rend le même `gone`. Un contenu chiffré de bout en bout, à vue
  * unique, flouté ou éphémère ne se traduit pas ici : rien de lui ne doit lui survivre.
+ * Seul un VOCAL protégé se demande, par une personne qui l'a ouvert et tant que
+ * cette ouverture vaut (#21818) ; après, sa demande s'efface avec lui.
  */
 import { createHmac } from 'node:crypto';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
@@ -27,7 +29,7 @@ import { detectContentLanguage } from '../../utils/content-language';
 import { isEmojiOnly } from '../../utils/emoji-only';
 import { isUrlOnly } from '../../utils/url-content';
 import { ConsentValidationService } from '../ConsentValidationService';
-import { attachmentSideContentIsProducible } from '../attachments/attachmentSideContentAdmission';
+import { sideContentProducibleForReader } from '../attachments/protectedPieceOpening';
 import { MESSAGE_PROTECTION_SELECT } from '../messages/push-envelope-protection';
 import { gatewayKeyring, translatableTextOf } from '../messaging/atRestTranslationSource';
 import { AT_REST_MESSAGE_SELECT } from '../messaging/serverAtRest';
@@ -147,15 +149,12 @@ type CarrierRow = {
   readonly conversation: { readonly encryptionMode: string | null } | null;
 } & Parameters<typeof messageProtection>[0];
 
-const carrierRefusal = (carrier: CarrierRow): RequestRefusal | null => {
-  const isServerReadable = sharedTranslationServerReadsMessage({
+const isServerReadable = (carrier: CarrierRow): boolean =>
+  sharedTranslationServerReadsMessage({
     conversationEncryptionMode: carrier.conversation?.encryptionMode,
     messageIsEncrypted: carrier.isEncrypted,
     messageEncryptionMode: carrier.encryptionMode,
   });
-  if (!isServerReadable) return 'encrypted';
-  return isProtected(carrier) ? 'protected' : null;
-};
 
 const mayRead = (prisma: PrismaClient, { requesterId, now }: LoadParams, messageId: string) =>
   readerMayTranslateMessage(prisma, { reader: { kind: 'user', userId: requesterId }, messageId, now });
@@ -167,8 +166,8 @@ const loadMessage: Loader = async (prisma, params) => {
     select: { originalLanguage: true, translations: true, deletedAt: true, content: true, ...AT_REST_MESSAGE_SELECT, ...CARRIER_SELECT },
   });
   if (!row) return refused('gone');
-  const refusal = carrierRefusal(row);
-  if (refusal) return refused(refusal);
+  if (!isServerReadable(row)) return refused('encrypted');
+  if (isProtected(row)) return refused('protected');
   const text = await translatableTextOf(row, gatewayKeyring(prisma));
   return textContent(
     { text, language: row.originalLanguage, translations: row.translations, contentVersion: versionOf(row.editedAt) },
@@ -210,9 +209,9 @@ const loadAttachment: Loader = async (prisma, params) => {
   });
   if (!row?.messageId || !row.message || !(await mayRead(prisma, params, row.messageId))) return refused('gone');
   if (!row.mimeType?.startsWith('audio/')) return refused('unsupported-target');
-  const refusal = carrierRefusal(row.message);
-  if (refusal) return refused(refusal);
-  if (!(await attachmentSideContentIsProducible(prisma, target.id))) return refused('protected');
+  if (!isServerReadable(row.message)) return refused('encrypted');
+  const isOpened = await sideContentProducibleForReader(prisma, { attachmentId: target.id, reader: { userId: requesterId }, now: params.now });
+  if (!isOpened) return refused('protected');
   const consent = await voiceConsentRefusal(prisma, requesterId);
   if (consent) return refused(consent);
   if (!isServerTranslatableLanguage(targetLanguage)) return refused('unsupported-pair');
