@@ -2,8 +2,8 @@ import Foundation
 import MeeshySDK
 
 /// Les phrases de la feuille de traduction (K58), dans la langue de l'interface. Les noms de
-/// langues viennent du système, jamais d'ici.
-public nonisolated struct MeeshyTranslationSheetWords: Sendable {
+/// langues viennent du système, jamais d'ici. Isolé au `MainActor` comme `Bundle.module`.
+public struct MeeshyTranslationSheetWords: Sendable {
     private let bundle: Bundle?
     private let locale: Locale
 

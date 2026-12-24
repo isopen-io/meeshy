@@ -7,6 +7,7 @@ import MeeshySDK
 /// (`TranslationLawVectorTests`) ; ici, la recherche et les phrases.
 @Suite("MeeshyTranslationSheet")
 struct MeeshyTranslationSheetTests {
+    @MainActor
     private static func words(_ language: String = "fr") throws -> MeeshyTranslationSheetWords {
         MeeshyTranslationSheetWords(locale: Locale(identifier: language), bundle: try KitAtomVectors.lproj(language, bundle: .module))
     }
@@ -34,7 +35,7 @@ struct MeeshyTranslationSheetTests {
     @MainActor
     func everyCase_hasItsOwnWords(language: String) throws {
         let words = try Self.words(language)
-        let refusals = TranslationEngineDecision.Refusal.allCases.map(words.refusal)
+        let refusals = TranslationEngineDecision.Refusal.allCases.map { words.refusal($0) }
         #expect(Set(refusals).count == refusals.count)
         let stages = TranslationRequest.Stage.Kind.allCases.map { words.stage($0) }
         #expect(Set(stages).count == stages.count)
