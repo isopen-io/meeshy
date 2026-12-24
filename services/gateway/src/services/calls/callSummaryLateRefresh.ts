@@ -18,6 +18,7 @@
  */
 import { Prisma, type PrismaClient } from '@meeshy/shared/prisma/client';
 import { buildCallSummaryMetadata, callSummaryClientMessageId } from '@meeshy/shared/utils/call-summary';
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import { logger } from '../../utils/logger';
 import { unsetOrNull } from '../../utils/prisma-unset';
 import { CALL_SUMMARY_MESSAGE_INCLUDE } from '../CallService';
@@ -67,7 +68,7 @@ async function postedSummary(
   callId: string
 ): Promise<PostedSummary | null> {
   const existing = await prisma.message.findFirst({
-    where: { conversationId, clientMessageId: callSummaryClientMessageId(callId), ...unsetOrNull('deletedAt') },
+    where: { conversationId, clientMessageId: callSummaryClientMessageId(callId), ...unsetOrNull('deletedAt'), AND: [messageLifetimeOpen()] },
     select: { id: true, metadata: true, updatedAt: true }
   });
   const metadata = asTerminalSummary(existing?.metadata);
@@ -96,7 +97,7 @@ function rewriteMeasures(
  * `CallSession` — celui de sa conversation et, pour un appel basculé, la bulle
  * miroir de son tête-à-tête d'origine (#19650) ; rend les messages édités
  * (aucun quand rien n'a changé, que le résumé n'existe pas encore, est encore
- * « en cours » ou a été effacé). Les bulles sont lues AVANT l'instantané des
+ * « en cours », a été effacé ou est arrivé à échéance). Les bulles sont lues AVANT l'instantané des
  * mesures, et chaque écriture est conditionnée à l'`updatedAt` lu : une
  * écriture concurrente la fait renoncer (`P2025`, `conflicted`), jamais
  * écraser par un relevé plus ancien (#20747). Les faits relus pour une autre

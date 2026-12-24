@@ -119,7 +119,7 @@ describe('ce qui se cite, se copie, se touche', () => {
 
 describe('ce que `message:new` dit de l’échéance', () => {
   const payload = (over: Record<string, unknown>) =>
-    buildMessageNewPayload({ id: MESSAGE_ID, conversationId: CONV_ID, senderId: 'p1', content: 'x', createdAt: new Date(0), ...over } as never, { conversationId: CONV_ID, translations: [], attachments: [], replyTo: undefined } as never);
+    buildMessageNewPayload({ id: MESSAGE_ID, conversationId: CONV_ID, senderId: 'p1', content: 'x', createdAt: new Date(0), ...over } as never, { conversationId: CONV_ID, translations: [], attachments: [], replyTo: undefined, readsDeadline: true } as never);
 
   it('la durée et la date quand elle court', () => {
     const endsAt = soon();

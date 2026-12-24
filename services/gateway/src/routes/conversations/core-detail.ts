@@ -29,11 +29,13 @@ import {
 } from './core-selects';
 import { loadReadCursorBoundaries } from './read-cursor-projection';
 import { loadViewerBirthDate } from './viewerWriteRestriction';
+import { storedAnalysisIsReadable } from '../../services/conversations/conversationAnalysis';
 import { loadViewerCapabilities, obsoleteViewerOf } from '../../services/conversations/obsoleteCapability';
 import { servedMessageRequest, type ServedMessageRequest } from '../../services/messaging/messageRequests';
 import { memberCountServedToViewer, membersServedToViewer } from '../../services/guests/guestMemberVisibility';
 import { participantRowWithServedRights } from '../../services/participantRights';
 import { participantProfileDecor } from '../../services/appearance/profileDecor';
+import { servedSharedBackground } from '../../services/appearance/sharedBackground';
 import { startupPackIndex } from '../../services/packs/PackIndex';
 import { viewerWriteRestrictionOf } from '@meeshy/shared/utils/global-minor-restriction';
 import { isOpenCommunity, SALON_COMMUNITY_SELECT } from '../../services/mentions/mentionableScope';
@@ -159,6 +161,7 @@ const conversationDetailColumns = {
   isAnnouncementChannel: true,
   slowModeSeconds: true,
   messageLifetimeSeconds: true,
+  sharedBackground: true,
   createdAt: true,
   updatedAt: true,
   encryptionMode: true,
@@ -198,6 +201,7 @@ export const CONVERSATION_DETAIL_SERVED_FIELDS = [
   'isAnnouncementChannel',
   'slowModeSeconds',
   'messageLifetimeSeconds',
+  'sharedBackground',
   'createdAt',
   'updatedAt',
   'encryptionMode',
@@ -598,6 +602,7 @@ export function registerConversationDetailRoute(
       if (gatedParticipants !== undefined) charge.participants = membersServedToViewer(gatedParticipants, authRequest.authContext);
       if (sertTitre) charge.title = displayTitle;
       if (isFieldServed(champs, 'openCommunity')) charge.openCommunity = isOpenCommunity(community);
+      if (isFieldServed(champs, 'sharedBackground')) charge.sharedBackground = servedSharedBackground(charge.sharedBackground);
       // `readingMode` ne sort pas d'ici (sa surface est `GET /user-preferences/conversations/:id`) ;
       // `clearHistoryBefore` sort depuis #18925, comme sur la ligne de liste : même lecteur, même enveloppe.
       if (sertPreferences) {
@@ -726,6 +731,10 @@ export function registerConversationAnalysisRoute(
       const canAccess = await canAccessConversation(prisma, authRequest.authContext, conversationId, id);
       if (!canAccess) {
         return refuserCommeIntrouvable(reply);
+      }
+
+      if (!(await storedAnalysisIsReadable(prisma, conversationId))) {
+        return sendSuccess(reply, { conversationId, summary: null, participantProfiles: [], history: [] });
       }
 
       const TRAIT_FIELDS_MAP: Record<string, string[]> = {

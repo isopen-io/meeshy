@@ -15,6 +15,10 @@
  * coche en retard, que la prochaine lecture rattrape ; l'inverse publierait la
  * lecture d'un fantôme sur la foi d'un incident.
  *
+ * « Retenir » n'est pourtant pas « avoir retenu » : qui DÉTRUIT ou fait partir
+ * un compte à rebours sur la foi d'un fantôme ({@link subjectTraceVerdicts})
+ * reçoit l'incertitude telle quelle, `unknown`, et n'agit pas (#26334).
+ *
  * ## Un lecteur SANS compte partage
  *
  * Un invité de lien n'a pas de document `privacy` : il partage tout, comme
@@ -30,7 +34,7 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { resolveTraceVisibility, sharesTrace, type TraceKind } from '@meeshy/shared/utils/trace-visibility';
 import { loadPrivacyPreferencesCached } from '../preferences/privacy-cache';
-import { bloodBondedAmong, type BloodBondDb } from './bloodBond';
+import { bloodBondedAmong, readBloodBondsAmong, type BloodBondDb } from './bloodBond';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 
 const logger = enhancedLogger.child({ module: 'traceSharing' });
@@ -43,6 +47,26 @@ export type ReaderTraceDb = TraceSharingDb & BloodBondDb;
 /** Une identité de participant : `userId` nul pour un invité sans compte. */
 export type TraceParty = { readonly userId?: string | null };
 
+/** `unknown` : la lecture est tombée. Elle ne prouve ni que la personne partage, ni qu'elle retient. */
+export type TraceVerdict = 'shared' | 'withheld' | 'unknown';
+
+/** Le réglage de chaque compte pour cette trace, l'illisible compris. */
+export async function traceVerdictsOf(
+  prisma: TraceSharingDb,
+  userIds: ReadonlyArray<string>,
+  kind: TraceKind,
+): Promise<ReadonlyMap<string, TraceVerdict>> {
+  const wanted = [...new Set(userIds)];
+  if (wanted.length === 0) return new Map();
+  try {
+    const stored = await loadPrivacyPreferencesCached(prisma as PrismaClient, wanted);
+    return new Map(wanted.map((userId): [string, TraceVerdict] => [userId, sharesTrace(stored.get(userId), kind) ? 'shared' : 'withheld']));
+  } catch (error) {
+    logger.warn('trace preferences unreadable', { kind, count: wanted.length, error });
+    return new Map(wanted.map((userId): [string, TraceVerdict] => [userId, 'unknown']));
+  }
+}
+
 /**
  * Pour chaque compte demandé, partage-t-il cette trace ? Fermé sur l'échec :
  * tout compte vaut alors « ne partage pas ».
@@ -52,15 +76,8 @@ export async function traceSharingOf(
   userIds: ReadonlyArray<string>,
   kind: TraceKind,
 ): Promise<ReadonlyMap<string, boolean>> {
-  const wanted = [...new Set(userIds)];
-  if (wanted.length === 0) return new Map();
-  try {
-    const stored = await loadPrivacyPreferencesCached(prisma as PrismaClient, wanted);
-    return new Map(wanted.map((userId) => [userId, sharesTrace(stored.get(userId), kind)]));
-  } catch (error) {
-    logger.warn('trace preferences unreadable — traces withheld', { kind, count: wanted.length, error });
-    return new Map(wanted.map((userId) => [userId, false]));
-  }
+  const verdicts = await traceVerdictsOf(prisma, userIds, kind);
+  return new Map([...verdicts].map(([userId, verdict]) => [userId, verdict === 'shared']));
 }
 
 /**
@@ -183,6 +200,38 @@ export async function subjectTraceReaches(
 }
 
 type NominalParty = { readonly id: string; readonly userId?: string | null };
+
+/**
+ * Ce que chaque sujet laisse voir de cette trace à ce LECTEUR, par id de
+ * participant : son réglage, puis le Sang, qui lève ce qu'un fantôme retient
+ * (#25217). Le doute reste un doute : réglage ou lien illisible ⇒ `unknown`.
+ * La réciprocité côté lecteur n'est pas jugée ici. Le lien ne se lit que si
+ * quelqu'un retient.
+ */
+export async function subjectTraceVerdicts(
+  prisma: ReaderTraceDb,
+  subjects: ReadonlyArray<NominalParty>,
+  readerUserId: string | null | undefined,
+  kind: TraceKind,
+): Promise<ReadonlyMap<string, TraceVerdict>> {
+  const settings = await traceVerdictsOf(prisma, subjects.flatMap((subject) => (subject.userId ? [subject.userId] : [])), kind);
+  const withholding = [...settings].flatMap(([userId, verdict]) => (verdict === 'withheld' ? [userId] : []));
+  const bonded = await readBloodBondsAmong(prisma, { anchorUserId: readerUserId, otherUserIds: withholding })
+    .catch((error: unknown) => {
+      logger.warn('blood bonds unreadable', { kind, count: withholding.length, error });
+      return 'unknown' as const;
+    });
+  const throughBlood = (userId: string): TraceVerdict => {
+    if (bonded === 'unknown') return 'unknown';
+    return bonded.has(userId) ? 'shared' : 'withheld';
+  };
+  const verdictOf = ({ userId }: NominalParty): TraceVerdict => {
+    if (!userId) return 'shared';
+    const setting = settings.get(userId) ?? 'unknown';
+    return setting === 'withheld' ? throughBlood(userId) : setting;
+  };
+  return new Map(subjects.map((subject): [string, TraceVerdict] => [subject.id, verdictOf(subject)]));
+}
 
 /**
  * Ce qu'une porte NOMINATIVE (« qui, et quand ») retire, pour chaque genre : les

@@ -206,7 +206,7 @@ extension ConversationViewModel {
         // chaque message descend le Prisme au moment de la conversion (#4945).
         // Lu ICI, sur le MainActor : ce qui traverse vers la tâche fille est
         // un `[String]` (Sendable), jamais le modèle.
-        let readerPrism = preferredLanguages
+        let readerPrism = displayedLanguages
         // Decode + map the API payload off the main actor. `toMessage` decodes
         // each message's translations / attachments / reactions; for a
         // multi-hundred-message conversation load that is real CPU that would

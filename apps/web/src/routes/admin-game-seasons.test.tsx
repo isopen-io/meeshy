@@ -506,6 +506,7 @@ describe('l’export store.app_events', () => {
       const host = await mountPanel(gateway(EXPORT));
       await mounter.click(host.querySelector('[data-gameseasons-export]'));
       await mounter.click(host.querySelector('[data-gameseasons-yaml-download]'));
+      await mounter.settleUntil(() => downloads.length > 0, 'le fichier est remis');
       expect(downloads).toEqual(['andp-app-events-r5.yaml']);
       expect(host.querySelector('[data-gameseasons-export-note]')?.textContent).toBe(t('admin.gameSeasons.export.downloaded'));
     } finally {

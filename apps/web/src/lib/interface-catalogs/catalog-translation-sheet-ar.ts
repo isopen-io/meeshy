@@ -28,7 +28,7 @@ const arTranslationSheet = {
   'translation_sheet.failure.unsupported-pair': 'هذه اللغة غير مدعومة لهذا المحتوى.',
   'translation_sheet.failure.timeout': 'استغرقت الترجمة وقتًا طويلًا.',
   'translation_sheet.failure.offline': 'لم يكن هناك اتصال أثناء الطلب.',
-  'translation_sheet.failure.consent-required': 'لم يسمح صاحب المحتوى بمعالجة صوته.',
+  'translation_sheet.failure.consent-required': 'معالجة الصوت غير مفعّلة على هذا الحساب.',
   'translation_sheet.failure.not-allowed': 'لم يعد بإمكانك الوصول إلى هذا المحتوى.',
   'translation_sheet.failure.content-gone': 'لم يعد هذا المحتوى موجودًا.',
   'translation_sheet.refusal.deleted': 'لم يعد هذا المحتوى موجودًا.',

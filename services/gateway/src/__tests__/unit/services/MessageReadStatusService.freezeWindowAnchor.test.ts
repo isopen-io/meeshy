@@ -94,8 +94,8 @@ const arrangeCurseurDivergent = () => {
   mockPrisma.message.findUnique.mockResolvedValue({ createdAt: M2_AT });
 
   mockPrisma.message.findMany.mockImplementation(async (args: any) => {
-    // Le décompte éphémère.
-    if (args?.where?.AND) return [];
+    // Le décompte éphémère : reconnu à son filtre, le gel portant lui aussi un `AND` (#26334).
+    if (JSON.stringify(args?.where?.AND ?? []).includes('ephemeralDuration')) return [];
     // Le balayage de contiguïté de #18731 (ordonné) — hors sujet ici.
     if (args?.orderBy?.createdAt === 'asc') return [];
     // La PLAGE du gel : elle ne rend M2 que si sa borne basse le laisse entrer.

@@ -43,6 +43,7 @@ export type AdminReportedEntity = {
   readonly owner: AdminReportPerson | null;
   readonly excerpt: string | null;
   readonly isProtected: boolean;
+  /** Il n'y a plus rien à lire (`reportedContentIsGone`). */
   readonly deleted: boolean;
   readonly conversation: { readonly id: string; readonly title: string | null } | null;
   /** Les membres qui nomment la conversation visée quand elle n'a pas de titre — rang d'administration seulement. */
@@ -111,6 +112,14 @@ function decodePerson(raw: unknown): AdminReportPerson | null {
   };
 }
 
+/**
+ * Le contenu visé a disparu, et rien n'en est servi. Un message que sa conversation
+ * a cessé de montrer garde son extrait tant que le signalement est ouvert (#26371) :
+ * il se lit, donc aucun écran ne le dit supprimé.
+ */
+export const reportedContentIsGone = (entity: Readonly<Record<string, unknown>>): boolean =>
+  entity.deleted === true && textOrNull(entity.excerpt) === null;
+
 function decodeEntity(raw: unknown): AdminReportedEntity | null {
   const entity = asRecord(raw);
   if (entity === null || typeof entity.type !== 'string' || typeof entity.id !== 'string') return null;
@@ -122,7 +131,7 @@ function decodeEntity(raw: unknown): AdminReportedEntity | null {
     owner: decodePerson(entity.owner),
     excerpt: textOrNull(entity.excerpt),
     isProtected: entity.isProtected === true,
-    deleted: entity.deleted === true,
+    deleted: reportedContentIsGone(entity),
     conversation:
       conversation === null || typeof conversation.id !== 'string' ? null : { id: conversation.id, title: textOrNull(conversation.title) },
     members: decodeNamePreview(entity),

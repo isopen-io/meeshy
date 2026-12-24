@@ -27,6 +27,7 @@ import {
   translationRequestState,
 } from '@meeshy/shared/utils/translation-request';
 import { isValidObjectId } from '@meeshy/shared/utils/object-id';
+import { settledRequestsOnFadingPieces } from './fadingPieces';
 import type { LaunchTranslation } from './launchTranslation';
 import type { PipelineSignal } from './pipelineSignals';
 import { loadRequestedContent, type RequestedContent, type RequestedContentResult, type RequestRefusal } from './requestedContent';
@@ -116,6 +117,8 @@ export class TranslationRequestService {
   /** Les demandes ouvertes, par contenu : un événement qui n'en vise aucune ne coûte aucune lecture. */
   private readonly open = new Map<string, Map<string, string>>();
 
+  private fadingAfter: string | null = null;
+
   constructor(private readonly deps: Dependencies) {
     this.now = deps.now ?? (() => new Date());
     this.wait = deps.wait ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms).unref()));
@@ -173,10 +176,22 @@ export class TranslationRequestService {
       orderBy: { updatedAt: 'asc' },
       take: SWEEP_BATCH,
     });
-    await this.rereadAll(rows);
+    await this.rereadAll([...rows, ...(await this.fading())]);
     await prisma.translationRequest.deleteMany({
       where: { updatedAt: { lt: new Date(now - TRANSLATION_REQUEST_RETENTION_MS) } },
     });
+  }
+
+  /** Sa panne ne retient ni les délais dépassés ni la fin de conservation. */
+  private async fading(): Promise<readonly TranslationRequestRow[]> {
+    try {
+      const page = await settledRequestsOnFadingPieces(this.deps.prisma, this.fadingAfter);
+      this.fadingAfter = page.next;
+      return page.requests;
+    } catch (error) {
+      this.deps.onError(error);
+      return [];
+    }
   }
 
   /** Par petits groupes ; une lecture en panne n'emporte ni les autres ni la réponse. */

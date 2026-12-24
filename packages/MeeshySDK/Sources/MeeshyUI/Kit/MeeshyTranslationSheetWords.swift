@@ -86,6 +86,11 @@ public nonisolated struct MeeshyTranslationSheetWords: Sendable {
         String(localized: "kit.translation_sheet.report", defaultValue: "Traduction incorrecte", bundle: bundle, locale: locale)
     }
 
+    /// Le seul remède à un refus de consentement vocal.
+    public var configureVoice: String {
+        String(localized: "kit.translation_sheet.configure_voice", defaultValue: "Configurer ma voix", bundle: bundle, locale: locale)
+    }
+
     public func retry(in language: String) -> String {
         String(format: String(localized: "kit.translation_sheet.retry_in", defaultValue: "Réessayer en %@", bundle: bundle, locale: locale), language)
     }
@@ -107,7 +112,7 @@ public nonisolated struct MeeshyTranslationSheetWords: Sendable {
         case .unsupportedPair: String(localized: "kit.translation_sheet.failure_unsupported_pair", defaultValue: "Cette langue n’est pas prise en charge pour ce contenu.", bundle: bundle, locale: locale)
         case .timeout: String(localized: "kit.translation_sheet.failure_timeout", defaultValue: "La traduction a pris trop de temps.", bundle: bundle, locale: locale)
         case .offline: String(localized: "kit.translation_sheet.failure_offline", defaultValue: "Pas de connexion pendant la demande.", bundle: bundle, locale: locale)
-        case .consentRequired: String(localized: "kit.translation_sheet.failure_consent_required", defaultValue: "L’auteur n’a pas autorisé le traitement de sa voix.", bundle: bundle, locale: locale)
+        case .consentRequired: String(localized: "kit.translation_sheet.failure_consent_required", defaultValue: "Le traitement de la voix n’est pas activé sur ce compte.", bundle: bundle, locale: locale)
         case .notAllowed: String(localized: "kit.translation_sheet.failure_not_allowed", defaultValue: "Vous n’avez plus accès à ce contenu.", bundle: bundle, locale: locale)
         case .contentGone: String(localized: "kit.translation_sheet.failure_content_gone", defaultValue: "Ce contenu n’existe plus.", bundle: bundle, locale: locale)
         case .unavailable, .rejected, nil: String(localized: "kit.translation_sheet.failure_generic", defaultValue: "La traduction n’a pas abouti.", bundle: bundle, locale: locale)
@@ -128,5 +133,32 @@ public nonisolated struct MeeshyTranslationSheetWords: Sendable {
         case .onDevice: String(localized: "kit.translation_sheet.privacy_on_device", defaultValue: "Traduit sur cet appareil. Rien n’est envoyé.", bundle: bundle, locale: locale)
         case .meeshyServer: String(localized: "kit.translation_sheet.privacy_meeshy_server", defaultValue: "Traduit par Meeshy, sans service tiers. Le texte est traité sur nos serveurs.", bundle: bundle, locale: locale)
         }
+    }
+
+    // MARK: - La pilule
+
+    /// Ce que dit la pilule d'UNE demande conclue : la langue, jamais le contenu.
+    public func pill(_ tone: TranslationAnnouncement.Tone, language: String) -> String {
+        let name = locale.localizedString(forLanguageCode: language) ?? language
+        switch tone {
+        case .success:
+            return String(localized: "kit.translation_pill.ready", defaultValue: "Traduction en \(name) prête", bundle: bundle, locale: locale)
+        case .warning:
+            return String(localized: "kit.translation_pill.partial", defaultValue: "Traduction en \(name) prête en partie", bundle: bundle, locale: locale)
+        case .error:
+            return String(localized: "kit.translation_pill.failed", defaultValue: "La traduction en \(name) n’a pas abouti", bundle: bundle, locale: locale)
+        }
+    }
+
+    public func manyReady(_ count: Int) -> String {
+        String(localized: "kit.translation_pill.many_ready", defaultValue: "\(count) traductions sont prêtes", bundle: bundle, locale: locale)
+    }
+
+    public func manyFailed(_ count: Int) -> String {
+        String(localized: "kit.translation_pill.many_failed", defaultValue: "\(count) traductions n’ont pas abouti", bundle: bundle, locale: locale)
+    }
+
+    public var see: String {
+        String(localized: "kit.translation_pill.see", defaultValue: "Voir", bundle: bundle, locale: locale)
     }
 }

@@ -10,6 +10,7 @@ import { freezeMessageStatus } from '../../../services/messaging/freezeMessageSt
 import { lifetimeAtSend, startLifetimesNobodyAwaits } from '../../../services/messaging/messageLifetime';
 import { clearPrivacyPreferencesCache } from '../../../services/preferences/privacy-cache';
 import { findManyIn, findUniqueIn, matchesMongoWhere, type MongoDocument } from '../../helpers/mongo-where';
+import { startsTimersIn } from './fixtures';
 
 const SENT = new Date('2026-12-24T10:00:00.000Z');
 const MINUTE = 60;
@@ -43,7 +44,8 @@ async function directMessage(lifetimeSeconds: number) {
   const prisma = {
     conversation: { findUnique: findUniqueIn([{ id: 'c1', type: 'direct', messageLifetimeSeconds: lifetimeSeconds }]) },
     participant: { findMany: readIn(members) },
-    message: { findMany: readIn(messages), updateMany: updateManyOf(messages) },
+    message: { findMany: readIn(messages) },
+    $runCommandRaw: startsTimersIn(messages),
     messageStatusEntry: {
       findMany: findManyIn(entries).findMany,
       createMany: async ({ data }: { data: Row[] }) => { entries.push(...data); return { count: data.length }; },
@@ -52,6 +54,9 @@ async function directMessage(lifetimeSeconds: number) {
     notification: { updateMany: updateManyOf(notifications) },
     userPreferences: { findMany: async () => ghosts.map((userId) => ({ userId, privacy: { showDeliveryReceipts: false } })) },
     userPreference: { findMany: async () => [] },
+    userRelation: { findMany: async () => [] },
+    friendRequest: { findMany: async () => [] },
+    user: { findMany: async () => [], findUnique: async () => null },
   } as never;
 
   const stamp = await lifetimeAtSend(prisma, { conversationId: 'c1', senderId: 'p-awa', now: SENT });
@@ -71,10 +76,10 @@ async function directMessage(lifetimeSeconds: number) {
     notified: () => Object.fromEntries(notifications.map((row) => [row.id, row.expiresAt])),
     receivedAt: (seconds: number) =>
       freezeMessageStatus(prisma, { participantId: 'p-bob', conversationId: 'c1', since: null, at: at(seconds), field: 'deliveredAt', messageIds: ['m1'] }),
-    peerBecomesGhost: async () => {
+    peerBecomesGhostAt: async (seconds: number) => {
       ghosts.push('u-bob');
       clearPrivacyPreferencesCache();
-      await startLifetimesNobodyAwaits(prisma, 'u-bob');
+      await startLifetimesNobodyAwaits(prisma, 'u-bob', at(seconds));
     },
   };
 }
@@ -128,19 +133,19 @@ describe('une durée d’une minute', () => {
 });
 
 describe('les notifications du message', () => {
-  it('s’arrêtent avec lui dès que le minuteur part — jamais plus tard qu’elles ne devaient', async () => {
+  it('s’arrêtent avec lui dès que le minuteur part — celle de l’auteur ne le dit pas', async () => {
     const sent = await directMessage(MINUTE);
     const before = sent.message.lifetimeEndsAt;
     await sent.receivedAt(5);
-    expect(sent.notified()).toEqual({ annonce: at(5 + MINUTE), reaction: at(5 + MINUTE), flamme: at(1), 'autre message': before });
+    expect(sent.notified()).toEqual({ annonce: at(5 + MINUTE), reaction: before, flamme: at(1), 'autre message': before });
   });
 
   it('de même quand le pair cesse de partager sa réception', async () => {
     const sent = await directMessage(MINUTE);
     const before = sent.message.lifetimeEndsAt;
-    await sent.peerBecomesGhost();
-    expect(sent.message.lifetimeEndsAt).toEqual(at(MINUTE));
-    expect(sent.notified()).toEqual({ annonce: at(MINUTE), reaction: at(MINUTE), flamme: at(1), 'autre message': before });
+    await sent.peerBecomesGhostAt(DAY);
+    expect(sent.message.lifetimeEndsAt).toEqual(at(DAY + MINUTE));
+    expect(sent.notified()).toEqual({ annonce: at(DAY + MINUTE), reaction: before, flamme: at(1), 'autre message': before });
   });
 
   it('une réception tardive ne les touche pas', async () => {

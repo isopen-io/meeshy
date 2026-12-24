@@ -85,7 +85,7 @@ import { gatewayDeliveryQueueSealer } from './services/deliveryQueueSealing';
 import { startGatewayInstanceCensus } from './services/gatewayInstanceCensus';
 import { TusCleanupService } from './services/TusCleanupService';
 import { ExpiredMessagesCleanupService } from './services/ExpiredMessagesCleanupService';
-import { MessageLifetimeSweepService } from './services/MessageLifetimeSweepService';
+import { messageLifetimeJobs, type MessageLifetimeJobs } from './services/messaging/messageLifetimeJobs';
 import { EphemeralRecipientExpiryService } from './services/EphemeralRecipientExpiryService';
 import { setEphemeralCountdownIOResolver } from './socketio/ephemeralCountdownAnnouncer';
 import { emitConversationActivityUpdate } from './socketio/emitConversationActivityUpdate';
@@ -165,7 +165,7 @@ class MeeshyServer {
   private tusCleanup: TusCleanupService;
   private expiredStoriesCleanup: ExpiredStoriesCleanupService;
   private expiredMessagesCleanup: ExpiredMessagesCleanupService;
-  private messageLifetimeSweep: MessageLifetimeSweepService;
+  private messageLifetimeJobs: MessageLifetimeJobs;
   private ephemeralRecipientExpiry: EphemeralRecipientExpiryService;
   private expiredShareLinksCleanup: ExpiredShareLinksCleanupService;
   private orphanMediaCleanup: OrphanMediaCleanupService;
@@ -334,8 +334,8 @@ class MeeshyServer {
       resolveManager: () => this.socketIOHandler.getManager(),
     });
 
-    // #26334 — la durée de vie d'une conversation : annoncée, jamais détruite.
-    this.messageLifetimeSweep = new MessageLifetimeSweepService(this.prisma, { resolveManager: () => this.socketIOHandler.getManager() });
+    // #26334, #26336 — la durée de vie d'une conversation : la fin d'un message s'annonce, puis son contenu quitte la base.
+    this.messageLifetimeJobs = messageLifetimeJobs(this.prisma, { resolveManager: () => this.socketIOHandler.getManager() });
 
     // #7451 — l'echeance PAR DESTINATAIRE d'un ephemere : `message:expired`
     // vers `user:<u>` SEUL et retrait de SES bannieres a `D(u)`, une heure
@@ -1231,7 +1231,7 @@ All endpoints are prefixed with \`/api/v1\`. Breaking changes will be introduced
       // Start expired-messages sweep (per-minute): erase content + ciphertext
       // of self-destructing messages whose expiresAt has lapsed.
       this.expiredMessagesCleanup.start();
-      this.messageLifetimeSweep.start();
+      this.messageLifetimeJobs.start();
       logger.info('✓ Expired messages cleanup service started');
 
       // Start per-recipient ephemeral expiry sweep (per-minute): drops the
@@ -1303,7 +1303,7 @@ All endpoints are prefixed with \`/api/v1\`. Breaking changes will be introduced
       }
 
       // Stop expired-messages sweep
-      this.messageLifetimeSweep?.stop();
+      this.messageLifetimeJobs?.stop();
       this.expiredMessagesCleanup?.stop();
       logger.info('✓ Expired messages cleanup service stopped');
 

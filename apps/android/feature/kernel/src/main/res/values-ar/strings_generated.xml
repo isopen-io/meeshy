@@ -121,7 +121,7 @@
     <string name="kernel_setup_promise_attempts">محميّ من المحاولات</string>
     <string name="kernel_setup_promise_attempts_detail">توقّف بعد 3 و5 و7 أخطاء، وتدمير عند الخطأ العاشر.</string>
     <string name="kernel_setup_promise_device">مشفّر على هاتفك</string>
-    <string name="kernel_setup_promise_device_detail">لا يستطيع Meeshy قراءة النسخة المحفوظة هنا. النسخة الأصلية لا تتغير.</string>
+    <string name="kernel_setup_promise_device_detail">النسخة الأصلية لا تتغير.</string>
     <string name="kernel_setup_promise_key">رمزك هو المفتاح</string>
     <string name="kernel_setup_promise_key_detail">لا أحد يستطيع استعادته، ولا حتى Meeshy.</string>
     <string name="kernel_setup_restart">البدء من جديد</string>

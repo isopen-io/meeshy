@@ -78,7 +78,7 @@ type DueViewOnce = {
  * Une relecture qui échoue répond « non » — la purge ne prétend jamais avoir
  * effacé ce qu'elle n'a pas su compter.
  */
-async function attachmentsGone(
+export async function attachmentsGone(
   prisma: Pick<PrismaClient, 'messageAttachment'>,
   messageId: string,
 ): Promise<boolean> {
@@ -108,7 +108,7 @@ const DERIVED_CONTENT_ERASURE = {
   metadata: null,
 } as const;
 
-async function forgetDerivedContent(
+export async function forgetDerivedContent(
   prisma: Pick<PrismaClient, 'messageAttachment'>,
   messageId: string,
   onError: PurgeViewOnceOptions['onError'],

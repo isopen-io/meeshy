@@ -479,6 +479,7 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
       'survivre indéfiniment à la préférence d\'affichage d\'un seul utilisateur.',
   },
   // #26334 — la fin de vie COMMUNE : rien n'est servi, et le masquage d'un seul ne la décide pas.
+  'e2ee/E2EEEnvelopeRelay.ts': { kind: 'exempt', reads: 1, why: "Ne lit que les preuves de fin d'un message (supprimé, échu, consommé) pour TAIRE son enveloppe : la lecture ne sert rien, elle retire. L'enveloppe elle-même s'adresse à un appareil, et son accusé l'efface." },
   'MessageLifetimeSweepService.ts': { kind: 'exempt', reads: 1, why: "Balayage serveur sans lecteur : il annonce à toute la conversation la fin d'un message échu." },
   'messaging/messageLifetime.ts': { kind: 'exempt', reads: 1, why: "Arme l'échéance commune des messages en attente : aucun contenu lu ni servi." },
 
@@ -512,15 +513,9 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
       "qu'un message effacé de l'historique personnel d'un lecteur ne serait " +
       'jamais marqué livré pour lui — donc compté non lu à vie.',
   },
-  'conversations/globalArrivalsNotice.ts': {
-    kind: 'exempt',
-    reads: 1,
-    why:
-      "Ligne d'arrivées de Meeshy Global (#7740) : relit les messages SYSTÈME " +
-      "de la fenêtre (`select: { id, metadata, deletedAt }`) pour retrouver la " +
-      "ligne ouverte et y ajouter un arrivant. Écriture serveur, sans lecteur : " +
-      "masquer ici ouvrirait une seconde ligne dès qu'un seul membre a effacé la sienne.",
-  },
+  // Écritures serveur, sans lecteur : masquer ici ouvrirait une seconde ligne dès qu'un seul membre a effacé la sienne.
+  'conversations/globalArrivalsNotice.ts': { kind: 'exempt', reads: 1, why: "Ligne d'arrivées de Meeshy Global (#7740) : relit les messages SYSTÈME de la fenêtre pour retrouver la ligne ouverte et y ajouter un arrivant." },
+  'conversations/repeatedNotice.ts': { kind: 'exempt', reads: 1, why: "Réglage répété (#26334) : relit la dernière ligne du fil pour savoir si elle se met à jour ou s'il en faut une neuve." },
   'game/MissionHabits.ts': {
     kind: 'exempt',
     reads: 1,
@@ -633,9 +628,10 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
   // pour la même raison : un balayage de purge de compte supprimé, sans
   // lecteur, qui détruit les messages du compte plutôt que de les masquer
   // pour un utilisateur en particulier.
+  // 1 → 2 (#26372) : une seconde passe vide les messages déjà supprimés ou échus.
   'messaging/anonymizeDeletedAccountMessages.ts': {
     kind: 'exempt',
-    reads: 1,
+    reads: 2,
     why:
       "Balayage de purge de compte supprimé, à la fin de sa période de grâce : " +
       'il détruit le contenu des messages du compte (destination fixée par ' +

@@ -20,7 +20,7 @@ import { enhancedLogger } from '../../utils/logger-enhanced';
 import { hoistLocationOnto } from '../../services/location/sharedPlace';
 import { hoistStickerOnto } from '../../services/stickers/messageSticker';
 import { transformTranslationsToArray, type MessageTranslationJSON } from '../../utils/translation-transformer';
-import { MESSAGE_PROTECTION_SELECT } from './messages-list-query';
+import { mapMessageProtectionFields, MESSAGE_PROTECTION_SELECT } from './messages-list-query';
 import { servedQuotedMessage, type QuotedMessageRow } from '../../services/messaging/servedQuotedMessage';
 import { attachmentReplyToFromMetadata } from '../../services/messaging/attachmentReplySnapshot';
 import { withOrphanedSenderRepair } from '../../services/messaging/withOrphanedSenderRepair';
@@ -409,8 +409,12 @@ export function registerThreadsRoutes(
         deadlines: await loadQuotedEphemeralReaders(prisma, [servedRoot, ...replies], async () => readerParticipantId),
         now,
       };
+      // #7451, #26334 — `formatThreadMessage` étale la ligne : les échéances servies sont celles de CE lecteur, jamais les colonnes.
       const served = (m: ThreadMessage) =>
-        withInheritedExpiry(formatThreadMessage(m as unknown as Record<string, unknown>, readers) as Record<string, unknown> & { id: string }, readerPage.inherited);
+        withInheritedExpiry({
+          ...(formatThreadMessage(m as unknown as Record<string, unknown>, readers) as Record<string, unknown> & { id: string }),
+          ...mapMessageProtectionFields(m, readerPage.deadlines.get(m.id), readerPage.readsDeadline(m)),
+        }, readerPage.inherited);
       const quotable = await withoutQuotesBelowFloor(prisma, await withoutBornMaskedQuotes(prisma, authContext.type === 'anonymous' ? null : authContext.userId, [servedRoot, ...replies]), () => historyFloor);
       const opened = await revealAtRestRowsForWire(quotable, gatewayKeyring(prisma));
       const [servedParent, ...servedReplies] = await servePostReplyCitations(prisma, opened.map((m) => served(m as unknown as ThreadMessage)));

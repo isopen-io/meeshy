@@ -234,7 +234,9 @@ final class ConversationListPreviewLoader: ObservableObject {
     init(
         messageService: MessageServiceProviding,
         cache: ConversationPreviewCacheProviding = LiveConversationPreviewCache(),
-        readerPrism: @escaping () -> [String] = { ReaderPrism.resolve(for: AuthManager.shared.currentUser) },
+        readerPrism: @escaping (String) -> [String] = {
+            ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message, in: $0)
+        },
         isLocked: @escaping @MainActor (String) -> Bool = { ConversationLockManager.shared.hidesContent(of: $0) },
         endToEnd: any EndToEndMessagingProviding = EndToEndMessagingRuntime.shared,
         locksDidChange: AnyPublisher<Void, Never> = NotificationCenter.default
@@ -581,7 +583,7 @@ final class ConversationListPreviewLoader: ObservableObject {
     ) {
         guard !isLocked(conversationId) else { return }
         let snapshot = Self.snapshot(
-            messages: messages, translations: translations, prism: readerPrism(),
+            messages: messages, translations: translations, prism: readerPrism(conversationId),
             regime: regimes[conversationId] ?? regimeMemory.resolve(conversationId: conversationId, served: .serverReadable)
         )
         states[conversationId] = snapshot.messages.isEmpty ? .empty : .loaded(snapshot)
@@ -645,7 +647,7 @@ final class ConversationListPreviewLoader: ObservableObject {
             guard mayWrite(request) else { return }
             let userId = currentUserId()
             let username = AuthManager.shared.currentUser?.username
-            let prism = readerPrism()
+            let prism = readerPrism(conversationId)
             let ordered = Array(response.data.reversed())
             let decoded = ordered.map { api -> Message in
                 var message = api.toMessage(currentUserId: userId, currentUsername: username, preferredLanguages: prism)

@@ -658,8 +658,6 @@ const PENDING_CLIENT_ENTRIES = {
   'AdminEndpoint.rateLimitsUsersByUserIdReset': { issue: 24173, reason: 'POST /admin/rate-limits/users/:userId/reset — remettre à zéro les limites d’un compte, console web seulement' },
   // La traduction demandée une fois et les paires ouvertes par défaut (#26312) : le serveur est livré, iOS les lit avec
   // la feuille des messages (#26314) ; l'écriture des paires reste à la console web.
-  'TranslationRequestsEndpoint.root': { issue: 26314, reason: 'POST+GET /translation-requests — demander un contenu dans une langue et relire ses demandes' },
-  'TranslationDisplayEndpoint.root': { issue: 26314, reason: 'GET /translation-display — les paires de langues traduites par défaut' },
   'AdminEndpoint.translationDisplay': { issue: 26319, reason: 'GET+PUT /admin/translation-display — ouvrir ou fermer une paire, console web seulement' },
   // Les dossiers gardés du Kernel (#26055) : le serveur est en ligne, l'écran « Messages » de l'iPhone l'appellera.
 };
@@ -668,7 +666,9 @@ const PENDING_CLIENT_ENTRIES = {
 // présentée, `GameService.acknowledgePhotoMomentsPresented`).
 // 324 -> 323 (#22878) : `AttachmentsEndpoint.signedByTokenByWildcard` gagne son appelant iOS
 // (`ComposerFileAddress.signedURLMarker` le dérive, au lieu de dupliquer la route en littéral à la main).
-const BASELINE_DEAD_ENTRIES = 323;
+// 323 -> 324 (#26315) : `MessagesEndpoint.byMessageIdTranslations` perd son appelant iOS. Les versions d'un message
+// arrivent avec lui et se demandent par `/translation-requests` ; la route reste servie aux versions déjà installées.
+const BASELINE_DEAD_ENTRIES = 324;
 
 const CATALOG_ENUM_RE = /public enum ([A-Za-z0-9_]+)\s*:\s*MeeshyEndpoint\b/;
 // Une déclaration de cas n'a jamais de point après `case` ; une branche de

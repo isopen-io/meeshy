@@ -150,19 +150,11 @@ nonisolated struct BubbleContent: Equatable {
         }
     }
 
+    /// La version affichée, et ce que le message propose de voir à la place (#26314).
     struct Translation: Equatable {
-        let preferredContent: String?      // contenu affiché (peut == raw si pas traduit)
-        let activeLangCode: String         // langue actuellement affichée
+        let activeLangCode: String
         let originalLangCode: String
-        /// Langue que le Prisme du LECTEUR choisirait (cible de la
-        /// traduction préférée) — `nil` quand aucune traduction ne matche
-        /// ses préférences. Sert au drapeau-toggle de la rangée plate :
-        /// c'est « la langue configurée sur le profil » vers laquelle on
-        /// revient depuis la V.O.
-        let preferredLangCode: String?
-        let availableFlags: [String]       // dédupliqué, ordonné
-        let secondaryLangCode: String?     // panneau inline ouvert ?
-        let secondaryContent: String?
+        let action: TranslationAction
     }
 
     struct Reply: Equatable {

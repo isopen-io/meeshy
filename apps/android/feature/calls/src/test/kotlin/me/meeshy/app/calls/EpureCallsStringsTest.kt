@@ -38,6 +38,10 @@ class EpureCallsStringsTest {
     private val removed = listOf(
         "call_history_empty",
         "call_journal_search_empty_hint",
+        // #26346 : où Meeshy garde une transcription se lit dans les conditions d'utilisation, jamais ici.
+        "call_transcript_disclaimer",
+        "call_transcript_note",
+        "call_transcript_note_question",
     )
 
     @Test
@@ -52,26 +56,6 @@ class EpureCallsStringsTest {
     fun `a search with no result is one line that carries the window`() {
         assertThat(epure("values-fr")["call_journal_search_empty"]).isEqualTo("Aucun appel ne correspond à « %1\$s » dans les trois derniers mois.")
         assertThat(epure("values")["call_journal_search_empty"]).isEqualTo("No call matches “%1\$s” in the last three months.")
-    }
-
-    @Test
-    fun `the transcript keeps both places visible and parks the content of the log behind its question`() {
-        val fr = all("values-fr")
-        assertThat(fr["call_transcript_disclaimer"]).isEqualTo(
-            "Copie chiffrée sur cet appareil. Le journal de l’appel est aussi conservé sur le serveur Meeshy, lisible par ses seuls participants.",
-        )
-        assertThat(fr["call_transcript_disclaimer"]).doesNotContain("interlocuteur")
-        assertThat(epure("values-fr")["call_transcript_note_question"]).isEqualTo("Que contient ce journal ?")
-        assertThat(epure("values-fr")["call_transcript_note"]).contains("interlocuteur")
-        folders.forEach { folder ->
-            assertWithMessage("$folder question").that(epure(folder).getValue("call_transcript_note_question")).containsMatch("[?؟]")
-            assertWithMessage("$folder disclaimer").that(all(folder).getValue("call_transcript_disclaimer")).isNotEmpty()
-        }
-    }
-
-    @Test
-    fun `the note behind the info button reads as a sentence of its own, not the tail of the one it left`() {
-        assertThat(epure("values-ar")["call_transcript_note"]).isEqualTo("يتضمن كلام محاورك كما وصل أثناء المكالمة.")
     }
 
     @Test

@@ -52,7 +52,19 @@ export type ScanLogData = {
   configChangedAt: Date | null;
 };
 
+/** Une décision s'écrit d'un mot que le code choisit (`skip_budget`), jamais d'une phrase du modèle. */
+const DECISION = /^[a-z]+(?:_[a-z]+)*$/;
+
+const withoutTextOf = (extra: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(
+    Object.entries(extra).filter(
+      ([field, value]) =>
+        typeof value === 'number' || typeof value === 'boolean' || (field === 'decision' && typeof value === 'string' && DECISION.test(value)),
+    ),
+  );
+
 export class ScanTracer {
+  private keepsText = true;
   private startTime = Date.now();
   private nodes: Record<string, NodeRecord> = {};
   private preconditions: Preconditions | null = null;
@@ -91,6 +103,14 @@ export class ScanTracer {
     this._configChangedAt = date;
   }
 
+  /**
+   * Le journal de ce scan ne gardera que ses mesures et sa décision (#26374) : il
+   * est rangé sans échéance, et les textes d'un nœud racontent les messages.
+   */
+  withoutText(): void {
+    this.keepsText = false;
+  }
+
   getNodeExtra(name: NodeName): Record<string, unknown> | undefined {
     return this.nodes[name]?.extra;
   }
@@ -121,7 +141,9 @@ export class ScanTracer {
       budgetBefore: this.preconditions?.budgetBefore ?? null,
       controlledUserIds: this.preconditions?.controlledUserIds ?? [],
       configSnapshot: this.preconditions?.configSnapshot ?? null,
-      nodeResults: this.nodes,
+      nodeResults: this.keepsText
+        ? this.nodes
+        : Object.fromEntries(Object.entries(this.nodes).map(([name, node]) => [name, { ...node, extra: withoutTextOf(node.extra) }])),
       outcome: this.outcomeData?.outcome ?? 'skipped',
       messagesSent: this.outcomeData?.messagesSent ?? 0,
       reactionsSent: this.outcomeData?.reactionsSent ?? 0,

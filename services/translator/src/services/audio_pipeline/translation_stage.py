@@ -176,7 +176,7 @@ class TranslationStage:
         original_sender_id: Optional[str] = None,
         existing_voice_profile: Optional[Dict[str, Any]] = None,
         use_original_voice: bool = True,
-        generate_voice_clone: bool = True,
+        generate_voice_clone: bool = False,
         learn_from_audio: bool = True
     ) -> Tuple[Optional[VoiceModel], str]:
         """
@@ -802,28 +802,19 @@ class TranslationStage:
         model_type: str,
         message_id: Optional[str] = None
     ) -> str:
-        """Translate text via ML service"""
+        """Traduit, ou lève : le texte d'origine ne passe jamais pour une traduction (#26330)."""
         if not self.translation_service:
-            logger.warning(
-                "[TRANSLATION_STAGE] Translation service unavailable, "
-                "returning original text"
-            )
-            return text
+            raise RuntimeError("Translation service unavailable")
 
-        try:
-            result = await self.translation_service.translate_with_structure(
-                text=text,
-                source_language=source_language,
-                target_language=target_language,
-                model_type=model_type,
-                source_channel="audio_pipeline",
-                message_id=message_id
-            )
-            return result.get('translated_text', text)
-
-        except Exception as e:
-            logger.error(f"[TRANSLATION_STAGE] Translation error: {e}")
-            return text
+        result = await self.translation_service.translate_with_structure(
+            text=text,
+            source_language=source_language,
+            target_language=target_language,
+            model_type=model_type,
+            source_channel="audio_pipeline",
+            message_id=message_id
+        )
+        return result['translated_text']
 
     async def _cache_translated_audio(
         self,

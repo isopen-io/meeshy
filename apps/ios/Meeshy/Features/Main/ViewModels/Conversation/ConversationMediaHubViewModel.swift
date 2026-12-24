@@ -134,7 +134,7 @@ final class ConversationMediaHubViewModel: ObservableObject {
         messageService: MessageServiceProviding = MessageService.shared,
         store: ConversationMediaHubIndexStoring = CachedConversationMediaHubStore(),
         currentUserId: @escaping () -> String = { AuthManager.shared.currentUser?.id ?? "" },
-        preferredLanguages: @escaping () -> [String] = { ReaderPrism.resolve(for: AuthManager.shared.currentUser) },
+        preferredLanguages: @escaping () -> [String] = { ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message) },
         isHidden: @escaping (String) -> Bool = { LocallyHiddenMessagesStore.shared.isHidden($0) },
         now: @escaping () -> Date = Date.init,
         pageSize: Int = 30,

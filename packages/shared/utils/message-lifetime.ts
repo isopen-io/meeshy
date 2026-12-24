@@ -175,28 +175,71 @@ export const SERVED_MESSAGE_LIFETIME_SELECT = {
 } as const;
 
 export type ServedMessageLifetime<D extends Date | string = Date> = {
-  readonly lifetimeSeconds?: number;
+  readonly lifetimeSeconds?: number | null;
   readonly lifetimeEndsAt?: D | null;
 };
 
+/**
+ * À étaler sur une ligne BRUTE, avant {@link servedMessageLifetimeFor} : aucune de
+ * ses colonnes ne sort telle quelle, `lifetimeStartedAt` disant en directe
+ * l'instant où l'autre a reçu.
+ */
+export const WITHOUT_RAW_LIFETIME = {
+  lifetimeSeconds: undefined,
+  lifetimeStartedAt: undefined,
+  lifetimeEndsAt: undefined,
+} as const;
+
 type LifetimeRow<D extends Date | string> = {
   readonly lifetimeSeconds?: number | null;
+  /** L'instant de la RÉCEPTION, en directe : il ne sort jamais. */
   readonly lifetimeStartedAt?: Date | string | null;
   readonly lifetimeEndsAt?: D | null;
 };
 
 /** Le minuteur court-il ? Armé par la réception, ou parti sans elle au plus tard. */
-const isRunning = (row: LifetimeRow<Date | string>, lifetimeSeconds: number, now: Date): boolean =>
-  row.lifetimeStartedAt != null
-  || (row.lifetimeEndsAt != null && new Date(row.lifetimeEndsAt).getTime() - lifetimeSeconds * 1000 <= now.getTime());
+export const isMessageLifetimeRunning = (row: LifetimeRow<Date | string>, now: Date): boolean =>
+  row.lifetimeSeconds != null
+  && (row.lifetimeStartedAt != null
+    || (row.lifetimeEndsAt != null && new Date(row.lifetimeEndsAt).getTime() - row.lifetimeSeconds * 1000 <= now.getTime()));
 
 /**
- * Les champs qu'un client reçoit. L'échéance vaut `null` tant que le minuteur
- * attend une réception : la date gravée n'est alors que le plus tard possible,
- * pas un compte à rebours. Une ligne sans durée ne porte aucune clé.
+ * Une ligne gravée, telle qu'elle se lit : l'échéance vaut `null` tant que le
+ * minuteur attend une réception, la date gravée n'étant alors que le plus tard
+ * possible. Une ligne sans durée ne porte aucune clé.
+ *
+ * Elle ne dit pas si un lecteur a le DROIT de lire cette échéance : un serveur
+ * passe par {@link servedMessageLifetimeFor}.
  */
 export function servedMessageLifetime<D extends Date | string = Date>(row: LifetimeRow<D>, now: Date = new Date()): ServedMessageLifetime<D> {
   const { lifetimeSeconds, lifetimeEndsAt = null } = row;
   if (lifetimeSeconds == null) return {};
-  return { lifetimeSeconds, lifetimeEndsAt: isRunning(row, lifetimeSeconds, now) ? lifetimeEndsAt : null };
+  return { lifetimeSeconds, lifetimeEndsAt: isMessageLifetimeRunning(row, now) ? lifetimeEndsAt : null };
+}
+
+export type MessageLifetimeReader = {
+  /**
+   * En directe, l'échéance dit QUAND l'autre a reçu : l'auteur ne la lit que si
+   * l'accusé de réception lui est servi. Vrai pour tout destinataire, et pour
+   * tous en groupe, où elle ne dit que l'heure de l'envoi.
+   */
+  readonly readsDeadline: boolean;
+  readonly now?: Date;
+};
+
+/**
+ * Les champs que CE lecteur reçoit : l'échéance vaut aussi `null` pour qui n'a
+ * pas le droit de la lire.
+ *
+ * Sans échéance, un client compte lui-même depuis la réception. Une ligne
+ * SYSTÈME ne le permet pas : réécrite sur place, elle serait comptée depuis sa
+ * première version, et retirée aussitôt. Elle ne dit donc sa durée qu'avec son échéance.
+ */
+export function servedMessageLifetimeFor<D extends Date | string = Date>(
+  row: LifetimeRow<D> & { readonly messageSource: string | null | undefined },
+  { readsDeadline, now = new Date() }: MessageLifetimeReader,
+): ServedMessageLifetime<D> {
+  const engraved = servedMessageLifetime(row, now);
+  if (engraved.lifetimeSeconds == null || (readsDeadline && engraved.lifetimeEndsAt != null)) return engraved;
+  return { lifetimeSeconds: row.messageSource === 'system' ? null : engraved.lifetimeSeconds, lifetimeEndsAt: null };
 }

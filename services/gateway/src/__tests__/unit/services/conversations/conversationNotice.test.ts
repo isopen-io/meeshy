@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect, jest } from '@jest/globals';
-import { parseConversationNotice } from '@meeshy/shared/utils/conversation-notice';
+import { CONVERSATION_NOTICE_KINDS, parseConversationNotice } from '@meeshy/shared/utils/conversation-notice';
 import { noticeDelivery, postConversationNotice, postSystemNotice } from '../../../../services/conversations/conversationNotice';
 import { systemEventFromMessage } from '../../../../routes/conversations/utils/last-message-nature';
 
@@ -48,10 +48,18 @@ const NOTICES = [
   { notice: { kind: 'member-left', actor: bob }, content: 'Bob a quitté la conversation', key: 'system.member-left' },
   { notice: { kind: 'conversation-renamed', actor: demo }, content: 'Demo a modifié le nom du groupe', key: 'system.conversation-renamed' },
   { notice: { kind: 'conversation-image', actor: demo }, content: 'Demo a modifié la photo du groupe', key: 'system.conversation-image' },
+  { notice: { kind: 'message-lifetime', actor: demo, seconds: 604_800 }, content: 'Demo a réglé la durée de vie sur 7\u00a0jours', key: 'system.message-lifetime' },
+  { notice: { kind: 'message-lifetime', actor: demo, seconds: null }, content: 'Demo a désactivé la durée de vie des messages', key: 'system.message-lifetime' },
+  { notice: { kind: 'conversation-background', actor: demo, change: 'set' }, content: 'Demo a changé le fond', key: 'system.conversation-background' },
+  { notice: { kind: 'conversation-background', actor: demo, change: 'reset' }, content: 'Demo a rétabli le fond d’origine', key: 'system.conversation-background' },
 ] as const;
 
 describe('postConversationNotice', () => {
-  it.each(NOTICES)('$notice.kind : message système attribué à l’acteur, sens dans metadata', async ({ notice, content, key }) => {
+  it('toute famille déclarée a son repli et sa clé de liste', () => {
+    expect([...new Set(NOTICES.map(({ notice }) => notice.kind))].sort()).toEqual([...CONVERSATION_NOTICE_KINDS].sort());
+  });
+
+  it.each(NOTICES)('$notice.kind « $content » : message système attribué à l’acteur, sens dans metadata', async ({ notice, content, key }) => {
     const h = harness();
     await postConversationNotice(h.deps as never, { conversationId: CONV_ID, notice });
 
@@ -147,7 +155,7 @@ describe('postSystemNotice — un groupe encore SILENCIEUX ne s’annonce pas pa
       where: expect.objectContaining({ conversationId: CONV_ID, role: 'creator', isActive: true }),
     }));
     expect(h.broadcast).not.toHaveBeenCalled();
-    expect(h.deliverTo).toHaveBeenCalledWith(expect.objectContaining({ id: 'msg-1' }), CONV_ID, [creator]);
+    expect(h.deliverTo).toHaveBeenCalledWith(expect.objectContaining({ id: 'msg-1' }), CONV_ID, [creator], false);
   });
 
   it('un groupe démarré ou né avant #14644 (count nul) : la diffusion ordinaire, inchangée', async () => {
@@ -190,7 +198,7 @@ describe('postSystemNotice — un groupe encore SILENCIEUX ne s’annonce pas pa
     const broadcastMessage = jest.fn<any>().mockResolvedValue(undefined);
     const delivery = noticeDelivery({ getManager: () => ({ broadcastMessage, getIO: () => ({ to }) }) } as never);
 
-    await delivery.deliverTo?.({ id: 'msg-1', conversationId: CONV_ID, content: 'x', createdAt: CREATED_AT, metadata: rename }, CONV_ID, [creator]);
+    await delivery.deliverTo?.({ id: 'msg-1', conversationId: CONV_ID, content: 'x', createdAt: CREATED_AT, metadata: rename }, CONV_ID, [creator], false);
 
     expect(broadcastMessage).not.toHaveBeenCalled();
     expect(to).toHaveBeenCalledTimes(1);

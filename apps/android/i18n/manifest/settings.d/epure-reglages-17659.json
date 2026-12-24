@@ -45,14 +45,6 @@
           "status": "android-only"
         },
         {
-          "androidName": "crash_reports_privacy",
-          "status": "android-only"
-        },
-        {
-          "androidName": "crash_reports_question",
-          "status": "android-only"
-        },
-        {
           "androidName": "data_storage_cache_question",
           "status": "android-only"
         },

@@ -16,6 +16,8 @@
  */
 import { describe, it, expect, jest } from '@jest/globals';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
+import type { MessageProtectionInput } from '@meeshy/shared/utils/message-protection';
 import type { Server as SocketIOServer, Socket } from 'socket.io';
 
 jest.mock('../../../utils/logger-enhanced', () => ({
@@ -122,7 +124,7 @@ const makePrisma = (): PrismaClient => ({
   post: { findUnique: async () => null },
 }) as unknown as PrismaClient;
 
-type SavedShape = { readonly content: string; readonly isEncrypted: boolean; readonly encryptedContent?: string; readonly encryptionMetadata?: unknown };
+type SavedShape = MessageProtectionInput & { readonly content: string; readonly isEncrypted: boolean; readonly encryptedContent?: string; readonly encryptionMetadata?: unknown };
 
 /** Ce que `saveMessage` rend d'ordinaire : la ligne déjà servie en clair (`servedClearAtRest`). */
 const SERVED_CLEAR: SavedShape = { content: SECRET, isEncrypted: false };
@@ -182,8 +184,8 @@ const sendText = async (encryptionMode: string | null, shape: SavedShape = SERVE
   return world.sendEvent;
 };
 
-const sendWithAttachment = async (encryptionMode: string | null) => {
-  const world = makeWorld(encryptionMode);
+const sendWithAttachment = async (encryptionMode: string | null, shape: SavedShape = SERVED_CLEAR) => {
+  const world = makeWorld(encryptionMode, shape);
   await world.handler.handleMessageSendWithAttachments(
     world.socket as never,
     { conversationId: CONVERSATION_ID, content: SECRET, attachmentIds: [ATTACHMENT_ID] } as never,
@@ -222,5 +224,29 @@ describe('décision 2026-11-01 — l’agent IA lit les conversations chiffrées
   it('les pièces jointes d’une conversation en clair notifient toujours l’agent', async () => {
     const sendEvent = await sendWithAttachment(null);
     expect(sendEvent).toHaveBeenCalledWith(expect.objectContaining({ type: 'agent:new-message' }));
+  });
+});
+
+describe('#26387 — un message à vue unique, flouté ou éphémère n’est jamais lu par l’assistant', () => {
+  const PROTECTED: readonly (readonly [string, MessageProtectionInput])[] = [
+    ['vue unique', { isViewOnce: true }],
+    ['flouté', { isBlurred: true }],
+    ['éphémère par sa durée', { ephemeralDuration: 30 }],
+    ['éphémère par son échéance', { expiresAt: new Date('2026-12-25T08:00:00Z') }],
+    ['vue unique, par le champ d’effets seul', { effectFlags: MESSAGE_EFFECT_FLAGS.VIEW_ONCE }],
+  ];
+
+  it.each(PROTECTED)('%s : rien ne part, texte ou pièce jointe', async (_name, protection) => {
+    expect(await sendText(null, { ...SERVED_CLEAR, ...protection })).not.toHaveBeenCalled();
+    expect(await sendWithAttachment(null, { ...SERVED_CLEAR, ...protection })).not.toHaveBeenCalled();
+  });
+
+  it('gardé au repos, il ne part pas davantage', async () => {
+    expect(await sendText('server', { ...STILL_SEALED, isViewOnce: true })).not.toHaveBeenCalled();
+  });
+
+  it('un effet visuel n’est pas une protection : le message part', async () => {
+    const sendEvent = await sendText(null, { ...SERVED_CLEAR, effectFlags: MESSAGE_EFFECT_FLAGS.CONFETTI, expiresAt: null, ephemeralDuration: null });
+    expect(sendEvent).toHaveBeenCalledWith(expect.objectContaining({ content: SECRET }));
   });
 });

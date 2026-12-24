@@ -1,6 +1,7 @@
 import type { Message } from '@meeshy/shared/types/index';
 import type { SocketIOMessage } from '@meeshy/shared/types/socketio-events';
 import { servedEditAttribution, type MessageEditorColumns } from '@meeshy/shared/utils/message-edit-attribution';
+import { servedMessageLifetimeFor, WITHOUT_RAW_LIFETIME, type ServedMessageLifetime } from '@meeshy/shared/utils/message-lifetime';
 
 /**
  * Source UNIQUE du NOYAU de la charge utile `message:edited`.
@@ -9,7 +10,7 @@ import { servedEditAttribution, type MessageEditorColumns } from '@meeshy/shared
  * **Il en a eu « TROIS » écrits ici jusqu'au 2026-11-20 (#19977), et ce compte
  * était faux** : il omettait la ligne d'arrivées, et nommait la PORTE REST là
  * où la composition a lieu dans trois fichiers de routes. Un compte est une
- * AFFIRMATION — recompté au 2026-11-20, SIX sites composent ce noyau :
+ * AFFIRMATION — recompté au 2026-12-24, SEPT sites composent ce noyau :
  *
  * - `MessageHandler.handleMessageEdit` — transport socket, celui qu'emploie le
  *   WEB (`messaging.service.ts` émet `message:edit`), et que son propre
@@ -24,6 +25,10 @@ import { servedEditAttribution, type MessageEditorColumns } from '@meeshy/shared
  *   — la ligne d'arrivées du salon global, qui ne porte AUCUNE pièce jointe et
  *   n'enfile rien : c'est par cette absence, et non par une exemption, qu'elle
  *   sort du balayage de signature (`__tests__/edited-signing-door-sweep.ts`).
+ * - `rewriteSystemNotice` (`services/conversations/repeatedNotice.ts`, #26334) —
+ *   l'avis qu'une même personne répète, sans pièce jointe lui non plus : remis par
+ *   `broadcastMessageMutation`, ou aux seuls destinataires nommés d'une
+ *   conversation encore silencieuse.
  *
  * **Et un CINQUIÈME émetteur met `message:edited` sur le fil sans composer sa
  * charge** : le DRAIN de la file hors ligne (`DRAINED_EVENT.edited`,
@@ -147,6 +152,14 @@ export function resolveWireSenderId(message: Message): string | undefined {
 }
 
 /**
+ * #26334 — une modification ne change pas la durée de vie : rien ne s'en dit, et
+ * la ligne brute que les routes étalent sous ce noyau dirait à la room quand
+ * l'autre a reçu. Une ligne que le SERVEUR réécrit la dit par-dessus
+ * ({@link rewrittenLineLifetime}).
+ */
+const LIFETIME_UNTOLD: ServedMessageLifetime & Pick<typeof WITHOUT_RAW_LIFETIME, 'lifetimeStartedAt'> = WITHOUT_RAW_LIFETIME;
+
+/**
  * Le type de retour est INFÉRÉ, pas annoté : les producteurs étalent ce
  * résultat dans leur littéral puis l'émettent sur un `emit` typé
  * `message:edited`. Une annotation large ferait perdre au littéral son type
@@ -169,8 +182,17 @@ export function buildMessageEditedCore(
     isEdited: inputs.isEdited,
     editedAt: inputs.editedAt,
     ...wireEditAttribution(message, inputs.editedBy),
+    ...LIFETIME_UNTOLD,
   };
 }
+
+/**
+ * La durée de vie d'une ligne que le serveur RÉÉCRIT, à étaler APRÈS le noyau :
+ * chez un client qui fusionne, elle remplace celle en place. Retirée, elle se dit
+ * donc par des `null` ; une clé absente laisserait l'ancienne échéance.
+ */
+export const rewrittenLineLifetime = (line: Parameters<typeof servedMessageLifetimeFor<Date>>[0], readsDeadline: boolean) =>
+  ({ lifetimeSeconds: null, lifetimeEndsAt: null, ...servedMessageLifetimeFor(line, { readsDeadline }) });
 
 /**
  * Le CLIQUET, à la compilation.

@@ -94,7 +94,7 @@
     <string name="delete_account_warning_messages">All your messages</string>
     <string name="delete_account_warning_preferences">Your preferences and settings</string>
     <string name="kernel_entry_open">Open My Kernel</string>
-    <string name="kernel_entry_summary">A vault encrypted on your phone, opened by your code. Meeshy does not receive that code.</string>
+    <string name="kernel_entry_summary">A vault encrypted on your phone, opened by your code.</string>
     <string name="kernel_title">Kernel</string>
     <string name="legal_language_picker_a11y">Document language</string>
     <string name="licenses_agpl_title">AGPL-3.0 license text</string>
@@ -296,7 +296,7 @@
     <string name="settings_packs_domain">Pack type</string>
     <string name="settings_privacy_calls">Calls</string>
     <string name="settings_privacy_calls_hide_ip">Hide my IP address</string>
-    <string name="settings_privacy_calls_hide_ip_info">Your calls go through a Meeshy relay: the other person does not see your IP address. The connection may be a little slower. This setting applies to this device.</string>
+    <string name="settings_privacy_calls_hide_ip_info">The other person does not see your IP address. The connection may be a little slower. This setting applies to this device.</string>
     <string name="settings_privacy_calls_hide_ip_question">What does “Hide my IP address” do?</string>
     <string name="settings_privacy_policy">Privacy Policy</string>
     <string name="settings_privacy_title">Privacy</string>

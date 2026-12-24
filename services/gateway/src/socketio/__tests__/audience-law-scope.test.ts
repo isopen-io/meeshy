@@ -78,8 +78,9 @@ describe('#20091 — le balayage des audiences voit tout `src/`, pas un réperto
     expect(outside.length).toBeGreaterThanOrEqual(110);
     // #23572 : +1, la capture d'avant retour (`endToEndReturnTalkieCut.ts#0`), déclarée large.
     // #23697 : +1, la liste des bannis (`participants-banned.ts#1`), déclarée large.
-    // #26334 : +1, le pair d'une directe lu pour le blocage (`conversationUpdateRights.ts#0`), déclaré large.
-    expect(outside.filter((site) => !site.usesLaw).length).toBeLessThanOrEqual(90);
+    // #26334 : +2, le pair d'une directe lu pour le blocage (`conversationUpdateRights.ts#0`) et pour
+    // l'échéance (`lifetimeDeadlineView.ts#0`), déclarés larges.
+    expect(outside.filter((site) => !site.usesLaw).length).toBeLessThanOrEqual(91);
   });
 
   /**

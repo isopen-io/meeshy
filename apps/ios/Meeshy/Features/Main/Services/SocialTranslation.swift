@@ -1,0 +1,254 @@
+import Combine
+import Foundation
+import MeeshySDK
+import MeeshyUI
+
+/// **Ce qu'une rangée sait de la traduction de SON contenu (#26315)** — une publication, un commentaire, une légende :
+/// la langue qu'on y a choisie, ses demandes en route et les versions arrivées depuis qu'elle est à l'écran. Elle vaut
+/// partout où ce contenu paraît, que la liste qui le porte écoute le serveur ou non.
+@MainActor
+final class SocialTranslation: ObservableObject {
+    nonisolated deinit {}
+
+    /// Le serveur annonce une version juste avant de conclure la demande : ce délai lui laisse la donner lui-même.
+    static let arrivalGrace: TimeInterval = 0.8
+
+    @Published private(set) var chosen: String?
+    @Published private(set) var requests: [TranslationRequest] = []
+    @Published private(set) var arrived: [String: String] = [:]
+    @Published private(set) var settings: TranslationDisplayStore.Settings
+    @Published var isSheetOpen = false
+
+    private(set) var content: TranslatableContent?
+    private let center: TranslationRequestCenter
+    private let store: TranslationDisplayStore
+    private let socket: any SocialSocketProviding
+    private let reader: @MainActor () -> MeeshyUser?
+    private let readInterfaceLanguage: () -> String
+    private var interfaceLanguage: String
+    private let reread: @Sendable (TranslatableContent, String) async -> String?
+    private var cancellables: Set<AnyCancellable> = []
+
+    init(
+        center: TranslationRequestCenter = .shared,
+        store: TranslationDisplayStore = .shared,
+        socket: any SocialSocketProviding = SocialSocketManager.shared,
+        reader: @escaping @MainActor () -> MeeshyUser? = { AuthManager.shared.currentUser },
+        interfaceLanguage: @escaping () -> String = { AppGroupInterfaceLanguageStore().publishedCode ?? "fr" },
+        reread: @escaping @Sendable (TranslatableContent, String) async -> String? = SocialTranslationReread.version
+    ) {
+        self.center = center
+        self.store = store
+        self.socket = socket
+        self.reader = reader
+        self.readInterfaceLanguage = interfaceLanguage
+        self.interfaceLanguage = interfaceLanguage()
+        self.reread = reread
+        self.settings = store.settings()
+    }
+
+    // MARK: - Ce que la rangée montre
+
+    /// La version servie, ou `nil` pour l'original.
+    func displayedLanguage(of content: TranslatableContent) -> String? {
+        content.adding(arrived).displayedLanguage(chosen: chosen, offer: offer(for: content), automatic: automaticLanguages(as: content.kind))
+    }
+
+    func text(of content: TranslatableContent) -> String {
+        content.adding(arrived).text(in: displayedLanguage(of: content))
+    }
+
+    func action(for content: TranslatableContent) -> TranslationAction {
+        content.adding(arrived).action(chosen: chosen, offer: offer(for: content))
+    }
+
+    /// La feuille a quelque chose à dire de ce contenu.
+    func offersSheet(for content: TranslatableContent) -> Bool {
+        content.hasText && (mayRequest(content) || !content.adding(arrived).translations.isEmpty)
+    }
+
+    private func automaticLanguages(as kind: TranslationDisplay.ContentKind) -> [String] {
+        ReaderPrism.displayed(
+            readerLanguages: ReaderPrism.resolve(for: reader()), kind: kind, settings: settings, interfaceLanguage: interfaceLanguage
+        )
+    }
+
+    private func offer(for content: TranslatableContent) -> TranslationOffer {
+        TranslationOffer(
+            settings: settings, interfaceLanguage: interfaceLanguage, readerLanguages: ReaderPrism.resolve(for: reader()),
+            canRequest: mayRequest(content), runningLanguages: requests.filter { !$0.state.isSettled }.map(\.targetLanguage)
+        )
+    }
+
+    /// Un contenu protégé ne se traduit pas, une publication pas encore partie n'existe pas chez le serveur.
+    private func mayRequest(_ content: TranslatableContent) -> Bool {
+        reader() != nil && !content.isProtected && content.isRequestable && !PendingPublicationMarker.isPending(postId: content.place.contentId)
+    }
+
+    func sheetLaw(for content: TranslatableContent, isOnline: Bool) -> TranslationSheetLaw {
+        let known = content.adding(arrived)
+        let canRequest = mayRequest(content)
+        return TranslationSheetLaw(.init(
+            originalLanguage: content.originalLanguage,
+            displayedLanguage: displayedLanguage(of: content),
+            availableLanguages: known.translations.keys.sorted(),
+            requests: requests.map(TranslationSheetLaw.Request.init),
+            interfaceLanguage: interfaceLanguage,
+            profileLanguages: ReaderPrism.resolve(for: reader()),
+            supportedLanguages: canRequest ? LanguageData.serverTranslationCodes : [],
+            engine: canRequest || content.isProtected
+                ? .resolve(.init(available: false, automatic: false, encryptionMode: nil, isProtected: content.isProtected,
+                                 isDeleted: false, device: .unsupported, isOnline: isOnline))
+                : .available
+        ))
+    }
+
+    // MARK: - Choisir
+
+    /// - Parameter language: `nil` rend l'original. Une version qui manque se demande à Meeshy.
+    func show(_ language: String?, of content: TranslatableContent) {
+        choose(language ?? content.originalLanguage)
+        guard let language, mayRequest(content), content.adding(arrived).isMissing(language) else { return }
+        center.ask(content.target, language: language, place: content.place)
+    }
+
+    /// Le choix que l'écran avait gardé pour ce contenu quand sa rangée est sortie de la vue.
+    func restore(_ language: String?) {
+        guard chosen == nil, let language else { return }
+        choose(language)
+    }
+
+    private func choose(_ language: String?) {
+        if chosen != language { chosen = language }
+    }
+
+    // MARK: - Suivre
+
+    /// Une voix partage l'adresse du contenu qui la porte : c'est lui que les pilules montrent, jamais elle.
+    func appear(_ content: TranslatableContent?) {
+        follow(content)
+        guard let content, content.kind != .voice else { return }
+        center.attach(self, refreshes: false)
+    }
+
+    func leave() {
+        center.detach(self)
+    }
+
+    /// Un texte modifié rend ses versions périmées : le choix et ce qui était arrivé tombent avec elles.
+    func follow(_ content: TranslatableContent?) {
+        let previous = self.content
+        self.content = content
+        if let previous, previous.target != content?.target || previous.text != content?.text { forget() }
+        guard let content else { return cancellables.removeAll() }
+        guard previous?.target != content.target || cancellables.isEmpty else { return }
+        subscribe(to: content)
+    }
+
+    private func forget() {
+        choose(nil)
+        if !arrived.isEmpty { arrived = [:] }
+    }
+
+    private func subscribe(to content: TranslatableContent) {
+        cancellables.removeAll()
+        let target = content.target
+        let contentId = content.place.contentId
+        center.$ledger
+            .map { $0.requests(for: target) }
+            .removeDuplicates()
+            .sink { [weak self] in self?.adopt(requests: $0) }
+            .store(in: &cancellables)
+        center.$sheetContentId
+            .filter { [isVoice = content.kind == .voice] in $0 == contentId && !isVoice }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.openAwaitedSheet() }
+            .store(in: &cancellables)
+        NotificationCenter.default.publisher(for: TranslationDisplayStore.didChange)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.adoptSettings() }
+            .store(in: &cancellables)
+        versions(of: target)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] language, text in self?.arrived[language] = text }
+            .store(in: &cancellables)
+        adoptSettings()
+    }
+
+    private func versions(of target: TranslationRequest.Target) -> AnyPublisher<(String, String), Never> {
+        switch target.kind {
+        case .post:
+            socket.postTranslationUpdated.filter { $0.postId == target.id }.map { ($0.language, $0.translation.text) }.eraseToAnyPublisher()
+        case .comment:
+            socket.commentTranslationUpdated.filter { $0.commentId == target.id }.map { ($0.language, $0.translation.text) }.eraseToAnyPublisher()
+        case .mediaCaption:
+            socket.mediaCaptionTranslationUpdated.filter { $0.mediaId == target.id }.map { ($0.language, $0.translation.text) }.eraseToAnyPublisher()
+        case .message, .attachment, .postMedia, .storyText:
+            Empty().eraseToAnyPublisher()
+        }
+    }
+
+    private func adopt(requests: [TranslationRequest]) {
+        if self.requests != requests { self.requests = requests }
+    }
+
+    private func adoptSettings() {
+        let current = store.settings()
+        interfaceLanguage = readInterfaceLanguage()
+        if settings != current { settings = current }
+    }
+
+    /// La pilule d'un échec mène ici, à la rangée qui a échoué.
+    private func openAwaitedSheet() {
+        guard center.sheetContentId != nil else { return }
+        center.sheetContentId = nil
+        isSheetOpen = true
+    }
+}
+
+extension SocialTranslation: TranslationContentHost {
+    func shows(contentId: String) -> Bool { content?.place.contentId == contentId }
+
+    func isClosedToReader(contentId: String) -> Bool { shows(contentId: contentId) && content?.isProtected == true }
+
+    func display(language: String, contentId: String) {
+        guard shows(contentId: contentId) else { return }
+        choose(language)
+        center.adopted(contentId: contentId)
+    }
+
+    /// Le socket porte d'ordinaire la version ; quand il l'a manquée (app fermée, réseau coupé), elle se relit.
+    func translationArrived(_ entry: TranslationRequestLedger.Entry) async {
+        let language = entry.request.targetLanguage
+        guard let content, entry.request.target == content.target else { return }
+        do { try await Task.sleep(for: .seconds(Self.arrivalGrace)) } catch { return }
+        guard let current = self.content, current.target == content.target, current.adding(arrived).isMissing(language),
+              let text = await reread(content, language),
+              self.content?.target == content.target, self.content?.text == content.text else { return }
+        arrived[language] = text
+    }
+}
+
+/// Relit chez le serveur la version d'un contenu que le socket n'a pas portée.
+nonisolated enum SocialTranslationReread {
+    private static let commentPage = 50
+
+    static let version: @Sendable (TranslatableContent, String) async -> String? = { content, language in
+        guard case .post(let postId, let commentId) = content.place else { return nil }
+        return await text(in: versions(of: content.target, postId: postId, commentId: commentId), language: language)
+    }
+
+    private static func versions(of target: TranslationRequest.Target, postId: String, commentId: String?) async -> [String: String] {
+        if let commentId {
+            let page = try? await PostService.shared.getComments(postId: postId, cursor: nil, limit: commentPage)
+            return page?.data.first { $0.id == commentId }?.translations?.mapValues(\.text) ?? [:]
+        }
+        guard let post = try? await PostService.shared.getPost(postId: postId) else { return [:] }
+        guard target.kind == .mediaCaption else { return post.translations?.mapValues(\.text) ?? [:] }
+        return post.media?.first { $0.id == target.id }?.captionTranslations?.mapValues(\.text) ?? [:]
+    }
+
+    private static func text(in versions: [String: String], language: String) -> String? {
+        versions.first { MeeshyUser.isSameLanguage($0.key, language) }?.value
+    }
+}

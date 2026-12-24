@@ -26,9 +26,9 @@ import { participationEstVivante } from '../../routes/conversations/utils/access
 import { SecuritySanitizer } from '../../utils/sanitize.js';
 
 /**
- * Les neuf réglages que `conversation:updated` peut annoncer, DÉRIVÉS du
- * contrat plutôt que redéclarés : un dixième réglage ajouté ici ne compile
- * pas tant qu'il n'est pas déclaré sur `ConversationUpdatedEventData`.
+ * Les réglages que `conversation:updated` peut annoncer, DÉRIVÉS du contrat
+ * plutôt que redéclarés : un réglage ajouté ici ne compile pas tant qu'il
+ * n'est pas déclaré sur `ConversationUpdatedEventData`.
  *
  * Une clé ABSENTE veut dire « ce réglage n'a pas bougé », jamais « remets-le à
  * zéro » — d'où la composition par spreads conditionnels.
@@ -37,10 +37,13 @@ export type ConversationMetadataChanges = Partial<Pick<
   ConversationUpdatedEventData,
   'title' | 'description' | 'avatar' | 'banner' | 'defaultWriteRole'
   | 'isAnnouncementChannel' | 'slowModeSeconds' | 'autoTranslateEnabled'
-  | 'messageLifetimeSeconds'
+  | 'messageLifetimeSeconds' | 'sharedBackground'
 >>;
 
-/** Le corps tel que les deux routes le reçoivent — tous les champs facultatifs. */
+/**
+ * Le corps tel que les deux routes le reçoivent — tous les champs facultatifs. Les deux
+ * réglages communs, en fin de liste, ne viennent que de la route de MEMBRE.
+ */
 export type ConversationMetadataBody = {
   readonly title?: string;
   readonly description?: string;
@@ -52,7 +55,12 @@ export type ConversationMetadataBody = {
   readonly autoTranslateEnabled?: boolean;
   /** #26334 — `null` désactive ; vaut pour les messages SUIVANTS. */
   readonly messageLifetimeSeconds?: number | null;
+  /** #26356 — BRUT : rien ne s'écrit avant `decideSharedBackground`. */
+  readonly sharedBackground?: unknown;
 };
+
+/** Ce qui peut s'écrire : le corps, son fond commun remplacé par celui que la garde a admis. */
+export type AdmittedConversationMetadata = Omit<ConversationMetadataBody, 'sharedBackground'> & Pick<ConversationMetadataChanges, 'sharedBackground'>;
 
 /**
  * Ce que le corps demande d'écrire (`updateData`) et ce que l'annonce dira
@@ -64,7 +72,7 @@ export type ConversationMetadataBody = {
  * `title` et `description` sont ASSAINIS ici (XSS) : c'est la valeur assainie
  * qui s'écrit ET qui s'annonce, jamais la brute.
  */
-export function composeConversationUpdate(body: ConversationMetadataBody): {
+export function composeConversationUpdate(body: AdmittedConversationMetadata): {
   readonly updateData: ConversationMetadataChanges;
   readonly changedFields: ConversationMetadataChanges;
 } {
@@ -81,6 +89,7 @@ export function composeConversationUpdate(body: ConversationMetadataBody): {
     ...(body.slowModeSeconds !== undefined && { slowModeSeconds: body.slowModeSeconds }),
     ...(body.autoTranslateEnabled !== undefined && { autoTranslateEnabled: body.autoTranslateEnabled }),
     ...(body.messageLifetimeSeconds !== undefined && { messageLifetimeSeconds: body.messageLifetimeSeconds }),
+    ...(body.sharedBackground !== undefined && { sharedBackground: body.sharedBackground }),
   };
 
   return { updateData: { ...changes }, changedFields: { ...changes } };

@@ -53,7 +53,7 @@ import crypto from 'crypto';
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 
 import { maskDisplayName, maskUsername } from '../PhonePasswordResetService';
-import { ensureGlobalConversationMembership } from '../conversations/ensureGlobalConversationMembership';
+import { ensureGlobalConversationMembership, type GlobalMembershipDeps } from '../conversations/ensureGlobalConversationMembership';
 import { normalizeEmail } from '../../utils/normalize';
 import { unsetOrNull } from '../../utils/prisma-unset';
 import { hashPassword } from '../../utils/password-hash';
@@ -144,10 +144,7 @@ export async function sweepAbandonedEmailClaims(prisma: Pick<PrismaClient, 'user
   return retireClaims(prisma, abandoned);
 }
 
-export type EmailClaimStore = Pick<
-  PrismaClient,
-  'user' | '$transaction' | 'emailVerificationWatch' | 'conversation' | 'participant' | 'ownConversationClock' | 'userPreferences' | 'userPreference' | 'message'
->;
+export type EmailClaimStore = GlobalMembershipDeps['prisma'] & Pick<PrismaClient, '$transaction' | 'emailVerificationWatch'>;
 
 export type EmailClaimProof = {
   readonly email: string;

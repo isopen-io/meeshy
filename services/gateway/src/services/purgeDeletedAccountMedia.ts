@@ -42,8 +42,8 @@ const log = enhancedLogger.child({ module: 'purgeDeletedAccountMedia' });
  * balayage-ci ne s'exécute : pas de fenêtre où un lecteur verrait un message
  * anonymisé avec sa pièce jointe encore en clair, ni l'inverse. Ce qui reste
  * à couvrir ici : les attachments jamais rattachés à un message (en
- * attente), ceux dont le message était déjà `deletedAt` avant le passage de
- * #5689 (donc jamais touchés par lui), et tout `PostMedia` du compte —
+ * attente), ceux que #5689 n'a pas réussi à effacer — il parcourt aussi les
+ * messages déjà fermés depuis #26372 —, et tout `PostMedia` du compte,
  * catégorie qu'aucun des deux précédents ne connaît.
  *
  * Best-effort de bout en bout, même posture que les balayages voisins

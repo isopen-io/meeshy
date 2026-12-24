@@ -6,7 +6,7 @@ import type { MessageTranslationJSON } from '../utils/translation-transformer';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 import { isServerAtRestMode } from '../services/messaging/serverAtRest';
 import { serializeMessageAttachmentsForSocket } from './serializeAttachmentForSocket';
-import { buildMessageEditedCore } from './messageEditedPayload';
+import { buildMessageEditedCore, rewrittenLineLifetime } from './messageEditedPayload';
 import { readershipAudienceRooms } from './readershipAudienceRooms';
 import { emitEditedToReaders, messageReadership, blockedReaderKeys } from './editedAudience';
 import { NO_SEALED_QUOTE } from './quotedEphemeralAudience';
@@ -22,7 +22,7 @@ export type CallSummaryEditPrisma = Pick<PrismaClient, 'participant' | 'conversa
 
 const NO_SEALED: ReadonlyMap<string, Date> = new Map();
 
-export function callSummaryEditedPayload(message: Message, conversationId: string): Record<string, unknown> {
+export function callSummaryEditedPayload(message: Message, conversationId: string, readsDeadline: boolean): Record<string, unknown> {
   let messageTranslations: unknown[] = [];
   if (message.id) {
     try {
@@ -43,6 +43,7 @@ export function callSummaryEditedPayload(message: Message, conversationId: strin
       isEdited: Boolean(message.isEdited),
       editedAt: updatedAt,
     }),
+    ...rewrittenLineLifetime(message, readsDeadline),
     messageSource: message.messageSource || undefined,
     metadata: message.metadata ?? {},
     translations: messageTranslations,

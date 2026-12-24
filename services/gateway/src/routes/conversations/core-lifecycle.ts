@@ -56,6 +56,7 @@ import { cutTalkiesOnEndToEnd, talkieCutDepsOf } from '../../services/talkie/tal
 import { FOUNDING_MEMBER_PERMISSIONS } from '../../services/participantRights';
 import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../../utils/recipient-language';
 import { postConversationNotice, noticeActor, noticeDelivery } from '../../services/conversations/conversationNotice';
+import { settleMessageLifetime } from '../../services/conversations/messageLifetimeSetting';
 import { directLookupWheres, firstFound } from '../../services/conversations/directPair';
 import { nommerDepuisLeCarnet } from '../../services/friendship/addressBookName';
 import { highestRankedConversation } from '../../services/conversations/highestRanked';
@@ -80,7 +81,9 @@ import {
   broadcastConversationUpdated,
   type ConversationMetadataBody,
 } from '../../services/conversations/conversation-metadata-update';
-import { refuseConversationUpdate, refuseLifetimeAcrossBlock } from '../../services/conversations/conversationUpdateRights';
+import { refuseCommonSettingsAcrossBlock, refuseConversationUpdate } from '../../services/conversations/conversationUpdateRights';
+import { decideSharedBackground, settleSharedBackground } from '../../services/conversations/sharedBackgroundSetting';
+import { servedSharedBackground } from '../../services/appearance/sharedBackground';
 import type { ConversationNotice } from '@meeshy/shared/utils/conversation-notice';
 
 const logger = enhancedLogger.child({ module: 'conversations/core' });
@@ -344,6 +347,7 @@ export function registerCreateConversationRoute(
           return sendSuccess(reply, {
             ...existingDirect,
             participants: withoutRequestColumns(existingDirect.participants),
+            sharedBackground: servedSharedBackground(existingDirect.sharedBackground),
             ...(sealed ?? {}),
             title: existingDirect.title || null
           }, { statusCode: 200 });
@@ -650,7 +654,7 @@ export function registerUpdateConversationRoute(
     method: ['PUT', 'PATCH'],
     url: '/conversations/:id',
     schema: {
-      description: 'Update conversation metadata (title, description, avatar, banner) and container settings - requires creator/admin/moderator role. `messageLifetimeSeconds` (#26334): admin in a group, either member of a direct conversation (403 MESSAGE_LIFETIME_FORBIDDEN otherwise), never the global one (403 MESSAGE_LIFETIME_NOT_APPLICABLE). PUT and PATCH are equivalent: both apply only the fields present in the body.',
+      description: 'Update conversation metadata (title, description, avatar, banner) and container settings - requires creator/admin/moderator role. `messageLifetimeSeconds` (#26334): admin in a group, either member of a direct conversation (403 MESSAGE_LIFETIME_FORBIDDEN otherwise), never the global one (403 MESSAGE_LIFETIME_NOT_APPLICABLE). `sharedBackground` (#26356): the background everyone sees, same people; null restores the default one. PUT and PATCH are equivalent: both apply only the fields present in the body.',
       tags: ['conversations'],
       summary: 'Update conversation',
       params: {
@@ -663,9 +667,12 @@ export function registerUpdateConversationRoute(
       body: updateConversationRequestSchema,
       response: {
         200: conversationResponseSchema,
+        400: errorResponseSchema,
         401: errorResponseSchema,
         403: errorResponseSchema,
         404: errorResponseSchema,
+        413: errorResponseSchema,
+        415: errorResponseSchema,
         500: errorResponseSchema
       }
     },
@@ -675,11 +682,6 @@ export function registerUpdateConversationRoute(
       const { id } = request.params;
       const body = request.body as ConversationMetadataBody;
       const { avatar, messageLifetimeSeconds } = body;
-      // La composition (et l'assainissement de `title`/`description`) est
-      // partagée avec la route souveraine (#7845) — voir
-      // `services/conversations/conversation-metadata-update.ts`.
-      const { updateData, changedFields } = composeConversationUpdate(body);
-      const { title } = changedFields;
       const authRequest = request as UnifiedAuthRequest;
       const userId = authRequest.authContext.userId;
 
@@ -712,7 +714,7 @@ export function registerUpdateConversationRoute(
           displayName: true,
           isActive: true,
           bannedAt: true,
-          conversation: { select: { type: true, title: true, avatar: true, messageLifetimeSeconds: true } }
+          conversation: { select: { type: true, title: true, avatar: true, messageLifetimeSeconds: true, sharedBackground: true, encryptionMode: true } }
         }
       });
 
@@ -734,8 +736,20 @@ export function registerUpdateConversationRoute(
       // `services/conversations/conversationUpdateRights.ts`.
       const conversationType = membership?.conversation?.type;
       const refusal = refuseConversationUpdate({ body, conversationType, actor })
-        ?? await refuseLifetimeAcrossBlock(prisma, { body, conversationId, conversationType, userId });
+        ?? await refuseCommonSettingsAcrossBlock(prisma, { body, conversationId, conversationType, userId });
       if (refusal) return refusal.code ? sendForbidden(reply, refusal.message, { code: refusal.code }) : sendForbidden(reply, refusal.message);
+
+      const background = await decideSharedBackground(prisma, {
+        input: body.sharedBackground, current: membership?.conversation?.sharedBackground,
+        conversationId, conversationType, encryptionMode: membership?.conversation?.encryptionMode, userId, actor,
+      });
+      if (background.kind === 'refused') return sendError(reply, background.refusal.status, background.refusal.message, { code: background.refusal.code });
+
+      // La composition (et l'assainissement de `title`/`description`) est
+      // partagée avec la route souveraine (#7845) — voir
+      // `services/conversations/conversation-metadata-update.ts`.
+      const { updateData, changedFields } = composeConversationUpdate({ ...body, sharedBackground: background.value });
+      const { title } = changedFields;
 
       const conversationInclude = {
         participants: {
@@ -779,6 +793,7 @@ export function registerUpdateConversationRoute(
         }
         return sendSuccess(reply, {
           ...unchanged,
+          sharedBackground: servedSharedBackground(unchanged.sharedBackground),
           participants: await gatePresence(unchanged.participants),
         });
       }
@@ -817,9 +832,6 @@ export function registerUpdateConversationRoute(
         const notices: readonly ConversationNotice[] = [
           ...(title !== undefined && title !== before?.title ? [{ kind: 'conversation-renamed' as const, actor: by }] : []),
           ...(avatar !== undefined && avatar !== before?.avatar ? [{ kind: 'conversation-image' as const, actor: by }] : []),
-          ...(messageLifetimeSeconds !== undefined && messageLifetimeSeconds !== (before?.messageLifetimeSeconds ?? null)
-            ? [{ kind: 'message-lifetime' as const, actor: by, seconds: messageLifetimeSeconds }]
-            : []),
         ];
         for (const notice of notices) {
           await postConversationNotice(
@@ -827,6 +839,11 @@ export function registerUpdateConversationRoute(
             { conversationId, notice },
           );
         }
+        await settleMessageLifetime(
+          { prisma, gateway: fastify.socketIOHandler },
+          { conversationId, userId, actor: by, before: before?.messageLifetimeSeconds, after: messageLifetimeSeconds },
+        );
+        await settleSharedBackground(fastify, { conversationId, userId, actor: by, before: before?.sharedBackground, after: background.value });
       }
 
       // La route jumelle supprimée gardait la présence ; le `PUT`, jamais.
@@ -835,6 +852,7 @@ export function registerUpdateConversationRoute(
       // deux moitiés.
       return sendSuccess(reply, {
         ...updatedConversation,
+        sharedBackground: servedSharedBackground(updatedConversation.sharedBackground),
         participants: await gatePresence(updatedConversation.participants),
       });
 

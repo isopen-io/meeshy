@@ -39,6 +39,7 @@ public struct RemotePreferencesPayload: Sendable, Hashable {
     public let deletedForUserAt: Date?
     public let clearHistoryBefore: Date?
     public let appearance: ConversationAppearance?
+    public let translationDisplay: String?
 
     public init(
         isPinned: Bool,
@@ -52,8 +53,10 @@ public struct RemotePreferencesPayload: Sendable, Hashable {
         reaction: String?,
         deletedForUserAt: Date?,
         clearHistoryBefore: Date?,
-        appearance: ConversationAppearance? = nil
+        appearance: ConversationAppearance? = nil,
+        translationDisplay: String? = nil
     ) {
+        self.translationDisplay = translationDisplay
         self.appearance = appearance
         self.isPinned = isPinned
         self.isMuted = isMuted

@@ -608,6 +608,17 @@ jobs:
       - name: web API literal prohibition
         run: node scripts/check-web-api-literals.mjs --self-test && node scripts/check-web-api-literals.mjs
 
+      # #26346 — ce que Meeshy reçoit, garde ou détruit se dit dans les conditions d'utilisation, jamais
+      # à l'écran (directive du porteur, `CLAUDE.md` racine). La garde lit les textes français des trois
+      # plateformes d'un coup : sa surface est le dépôt, donc elle est ici et non dans la CI d'une app.
+      - name: Data-handling texts guard
+        run: node --test scripts/__tests__/check-data-handling-texts.test.mjs && node scripts/check-data-handling-texts.mjs
+
+      # #26347 — le revers de la garde ci-dessus : le fait retiré de l'écran vit dans les conditions, en trois
+      # exemplaires écrits à la main. Une phrase corrigée à un seul endroit donnerait deux contrats.
+      - name: Terms of service parity guard
+        run: node --test scripts/__tests__/check-legal-parity.test.mjs && node scripts/check-legal-parity.mjs
+
       # L'invariant porte sur le `bun.lock` de la RACINE et sur tous les
       # manifestes que la racine déclare comme workspaces : sa surface est le
       # dépôt, donc il est appelé ici, à côté des autres gates de racine, et

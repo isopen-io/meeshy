@@ -54,6 +54,7 @@ import {
   SYNC_MESSAGE_RENDERABLE_KEYS,
   SYNC_MAX_PAGE_BYTES,
 } from '../../../routes/sync';
+import { matchesMongoWhere } from '../../helpers/mongo-where';
 
 type PrismaStub = {
   participant: { findMany: jest.Mock };
@@ -1145,8 +1146,12 @@ describe('GET /sync — plancher d’historique des liens de partage', () => {
     return prisma;
   };
 
-  const scopeClause = (prisma: PrismaStub, callIndex: number): unknown =>
-    (prisma.message.findMany.mock.calls[callIndex]![0]! as Record<string, any>).where.AND;
+  const TOUCHED = new Date(Date.parse(SINCE) + 1);
+  /** Cette lecture (0 : modifiés, 1 : supprimés) rend-elle un message de `c1` créé `offsetMs` après l'arrivée ? */
+  const reads = (prisma: PrismaStub, callIndex: 0 | 1, offsetMs: number): boolean => matchesMongoWhere(
+    { conversationId: 'c1', createdAt: new Date(JOINED.getTime() + offsetMs), updatedAt: TOUCHED, deletedAt: callIndex === 0 ? null : TOUCHED },
+    (prisma.message.findMany.mock.calls[callIndex]![0]! as Record<string, any>).where,
+  );
 
   it('borne les DEUX streams sur `createdAt >= joinedAt` quand l’historique est fermé', async () => {
     const prisma = linkedPrisma(false);
@@ -1158,9 +1163,8 @@ describe('GET /sync — plancher d’historique des liens de partage', () => {
 
     await app.inject({ method: 'GET', url: `/sync?since=${SINCE}&collections=messages` });
 
-    const expected = [{ OR: [{ conversationId: 'c1', createdAt: { gte: JOINED } }] }];
-    expect(scopeClause(prisma, 0)).toEqual(expected); // changed
-    expect(scopeClause(prisma, 1)).toEqual(expected); // deleted (tombstones)
+    expect([reads(prisma, 0, -1), reads(prisma, 0, 0)]).toEqual([false, true]); // changed
+    expect([reads(prisma, 1, -1), reads(prisma, 1, 0)]).toEqual([false, true]); // deleted (tombstones)
     await app.close();
   });
 
@@ -1170,13 +1174,8 @@ describe('GET /sync — plancher d’historique des liens de partage', () => {
 
     await app.inject({ method: 'GET', url: `/sync?since=${SINCE}&collections=messages` });
 
-    expect(prisma.participant.findMany.mock.calls[0]![0]!.where).toEqual({
-      userId: USER_ID,
-      isActive: true,
-    });
-    expect(scopeClause(prisma, 0)).toEqual([
-      { OR: [{ conversationId: 'c1', createdAt: { gte: JOINED } }] },
-    ]);
+    expect(prisma.participant.findMany.mock.calls[0]![0]!.where).toEqual({ userId: USER_ID, isActive: true });
+    expect([reads(prisma, 0, -1), reads(prisma, 0, 0)]).toEqual([false, true]);
     await app.close();
   });
 
@@ -1187,7 +1186,7 @@ describe('GET /sync — plancher d’historique des liens de partage', () => {
     await app.inject({ method: 'GET', url: `/sync?since=${SINCE}&collections=messages` });
 
     expect(prisma.conversationShareLink.findMany).toHaveBeenCalledTimes(1);
-    expect(scopeClause(prisma, 0)).toBeUndefined();
+    expect(reads(prisma, 0, -1)).toBe(true);
     await app.close();
   });
 
@@ -1211,7 +1210,7 @@ describe('GET /sync — plancher d’historique des liens de partage', () => {
     await app.inject({ method: 'GET', url: `/sync?since=${SINCE}&collections=messages` });
 
     expect(prisma.conversationShareLink.findMany).not.toHaveBeenCalled();
-    expect(scopeClause(prisma, 0)).toBeUndefined();
+    expect(reads(prisma, 0, -1)).toBe(true);
     expect(prisma.message.findMany.mock.calls[0]![0]!.where.conversationId).toEqual({ in: ['c1'] });
     await app.close();
   });
@@ -1222,7 +1221,7 @@ describe('GET /sync — plancher d’historique des liens de partage', () => {
     const prisma = linkedPrisma(undefined);
     const app = await buildApp(prisma);
     await app.inject({ method: 'GET', url: `/sync?since=${SINCE}&collections=messages` });
-    expect(scopeClause(prisma, 0)).toEqual([{ OR: [{ conversationId: 'c1', createdAt: { gte: JOINED } }] }]);
+    expect([reads(prisma, 0, -1), reads(prisma, 0, 0)]).toEqual([false, true]);
     await app.close();
   });
 });
@@ -1289,4 +1288,3 @@ describe('GET /sync — le plancher ILLISIBLE ne se dégrade pas en silence', ()
     await app.close();
   });
 });
-

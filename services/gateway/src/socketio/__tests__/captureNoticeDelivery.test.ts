@@ -18,6 +18,7 @@ import { captureNoticeDelivery, captureNoticeDeliveryThrough } from '../captureN
 // destinataire sans taire les autres. Un double qui écrit l'objet décrit un
 // collaborateur que la production ne peut pas produire.
 import { unreadCountsMeasured } from '../../services/unreadVerdict';
+import { clearPrivacyPreferencesCache } from '../../services/preferences/privacy-cache';
 
 const CONV = '507f1f77bcf86cd799439011';
 const CAPTURER = '507f1f77bcf86cd7994390a1';
@@ -108,6 +109,33 @@ describe('captureNoticeDelivery', () => {
     const ctx = context();
     await captureNoticeDelivery(ctx as never)({ message: notice, conversationId: CONV, recipients, unreadRecipients: [] });
     expect(ctx.countedFor).toEqual([]);
+  });
+});
+
+describe('la durée de vie de la conversation, portée par l’avis (#26334)', () => {
+  const ENDS_AT = new Date('2999-01-01T00:00:00.000Z');
+  const served = async (type: 'direct' | 'group', engraved: object, privacy: ReadonlyArray<{ userId: string; privacy: object }> = []) => {
+    clearPrivacyPreferencesCache();
+    const none = { findMany: async () => [] };
+    const prisma = {
+      participant: { findMany: async () => recipients.map((recipient) => ({ ...recipient, conversationId: CONV, conversation: { type } })) },
+      userPreferences: { findMany: async () => privacy }, userPreference: none, userRelation: none, friendRequest: none, user: none,
+    };
+    const ctx = { ...context(), prisma };
+    await captureNoticeDelivery(ctx as never)({ message: { ...notice, lifetimeSeconds: 3600, ...engraved }, conversationId: CONV, recipients, unreadRecipients: [] });
+    const { lifetimeSeconds, lifetimeEndsAt } = ctx.emitted[0]!.payload;
+    return { lifetimeSeconds, lifetimeEndsAt };
+  };
+  const started = { lifetimeStartedAt: new Date('2026-10-08T10:05:00.000Z'), lifetimeEndsAt: ENDS_AT };
+
+  it('la charge est commune à tous : elle ne date la réception que si celui qui a capturé peut la lire', async () => {
+    expect(await served('group', started)).toEqual({ lifetimeSeconds: 3600, lifetimeEndsAt: ENDS_AT });
+    expect(await served('direct', started)).toEqual({ lifetimeSeconds: 3600, lifetimeEndsAt: ENDS_AT });
+    expect(await served('direct', started, [{ userId: 'u-author', privacy: { showDeliveryReceipts: false } }])).toEqual({ lifetimeSeconds: null, lifetimeEndsAt: null });
+  });
+
+  it('tant qu’elle attend sa réception, elle n’en dit rien', async () => {
+    expect(await served('direct', { lifetimeStartedAt: null, lifetimeEndsAt: ENDS_AT })).toEqual({ lifetimeSeconds: null, lifetimeEndsAt: null });
   });
 });
 

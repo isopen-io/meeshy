@@ -92,11 +92,19 @@ describe('favoris', () => {
 });
 
 describe('ce que la page sert', () => {
+  const line = { messageSource: 'user', lifetimeSeconds: 3600 };
+
   it('la durée et l’échéance, `null` tant que le minuteur n’est pas parti', () => {
     expect(MESSAGE_PROTECTION_SELECT).toMatchObject({ lifetimeSeconds: true, lifetimeStartedAt: true, lifetimeEndsAt: true });
-    expect(mapMessageProtectionFields({ lifetimeSeconds: 3600, lifetimeStartedAt: NOW, lifetimeEndsAt: LATER })).toMatchObject({ lifetimeSeconds: 3600, lifetimeEndsAt: LATER });
+    expect(mapMessageProtectionFields({ ...line, lifetimeStartedAt: NOW, lifetimeEndsAt: LATER }, undefined, true)).toMatchObject({ lifetimeSeconds: 3600, lifetimeEndsAt: LATER });
     const latest = new Date(Date.now() + 2 * 3600 * 1000);
-    expect(mapMessageProtectionFields({ lifetimeSeconds: 3600, lifetimeStartedAt: null, lifetimeEndsAt: latest })).toMatchObject({ lifetimeSeconds: 3600, lifetimeEndsAt: null });
-    expect(mapMessageProtectionFields({})).not.toHaveProperty('lifetimeSeconds');
+    expect(mapMessageProtectionFields({ ...line, lifetimeStartedAt: null, lifetimeEndsAt: latest }, undefined, true)).toMatchObject({ lifetimeSeconds: 3600, lifetimeEndsAt: null });
+    expect(JSON.stringify(mapMessageProtectionFields({ messageSource: 'user' }, undefined, true))).not.toContain('lifetime');
+  });
+
+  it('`null` aussi au lecteur à qui l’échéance n’est pas servie, ou dont le droit n’a pas été résolu', () => {
+    const started = { ...line, lifetimeStartedAt: NOW, lifetimeEndsAt: LATER };
+    expect(mapMessageProtectionFields(started, undefined, false)).toMatchObject({ lifetimeSeconds: 3600, lifetimeEndsAt: null });
+    expect(mapMessageProtectionFields(started)).toMatchObject({ lifetimeSeconds: 3600, lifetimeEndsAt: null });
   });
 });

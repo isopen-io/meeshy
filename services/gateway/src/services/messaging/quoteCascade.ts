@@ -15,6 +15,7 @@ import { isLapsedForReader, withholdRawContent } from '../../routes/conversation
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { accountParticipantIds } from '../calls/liveCallParticipations';
 import { unsetOrNull } from '../../utils/prisma-unset';
+import { lifetimeDeadlineView, NO_DEADLINE_READ, type DeadlineView, type LifetimeDeadlineDb } from './lifetimeDeadlineView';
 
 const logger = enhancedLogger.child({ module: 'quoteCascade' });
 
@@ -199,6 +200,8 @@ export function withInheritedExpiry<T extends { readonly id: string; readonly ex
 type ReaderPageRow = QuotingRow & {
   /** #26334 — REQUIS : le second verrou de toute page, donc chaque `select` doit la lire. */
   readonly lifetimeEndsAt: Date | null;
+  readonly lifetimeSeconds?: number | null;
+  readonly lifetimeStartedAt?: Date | null;
   readonly senderId?: string | null;
   readonly ephemeralDuration?: number | null;
   readonly effectFlags?: number | null;
@@ -216,6 +219,8 @@ export type ReaderPage<T> = {
   readonly deadlines: ReadonlyMap<string, EphemeralReaderResolution>;
   /** Les échéances héritées de ce que chaque réponse cite ({@link withInheritedExpiry}). */
   readonly inherited: ReadonlyMap<string, Date>;
+  /** #26334 — ce lecteur lit-il l'échéance de cette ligne ? Pour la projection servie. */
+  readonly readsDeadline: DeadlineView;
 };
 
 /**
@@ -268,12 +273,23 @@ export type ReaderPageOptions = {
 };
 
 export async function keepAliveForReader<T extends ReaderPageRow>(
-  prisma: QuoteCascadePrisma,
+  prisma: QuoteCascadePrisma & LifetimeDeadlineDb,
   rows: readonly T[],
   readerParticipantId: string | undefined,
   now: Date = new Date(),
   options: ReaderPageOptions = {},
 ): Promise<ReaderPage<T>> {
+  const page = await aliveForReader(prisma, rows, readerParticipantId, now, options);
+  return { ...page, readsDeadline: await lifetimeDeadlineView(prisma, { rows: page.alive, readerParticipantIds: [readerParticipantId], now }) };
+}
+
+async function aliveForReader<T extends ReaderPageRow>(
+  prisma: QuoteCascadePrisma,
+  rows: readonly T[],
+  readerParticipantId: string | undefined,
+  now: Date,
+  options: ReaderPageOptions,
+): Promise<Omit<ReaderPage<T>, 'readsDeadline'>> {
   const within = rows.filter((row) => isWithinMessageLifetime(row, now));
   const deadlines = await loadEphemeralReaderDeadlines(prisma, within, readerParticipantId);
   const rootAlive = within.filter((row) => isEphemeralServableToReader(row, deadlines.get(row.id), now));
@@ -321,13 +337,13 @@ export async function keepAliveForReader<T extends ReaderPageRow>(
 export async function keepAliveForReaderAcrossConversations<
   T extends ReaderPageRow & { readonly conversationId: string },
 >(
-  prisma: QuoteCascadePrisma,
+  prisma: QuoteCascadePrisma & LifetimeDeadlineDb,
   rows: readonly T[],
   participantByConversation: ReadonlyMap<string, string | undefined>,
   now: Date = new Date(),
   options: ReaderPageOptions = {},
 ): Promise<ReaderPage<T>> {
-  if (rows.length === 0) return { alive: [], deadlines: new Map(), inherited: new Map() };
+  if (rows.length === 0) return { alive: [], deadlines: new Map(), inherited: new Map(), readsDeadline: NO_DEADLINE_READ };
 
   const byConversation = new Map<string, T[]>();
   for (const row of rows) {
@@ -338,7 +354,7 @@ export async function keepAliveForReaderAcrossConversations<
 
   const pages = await Promise.all(
     [...byConversation].map(([conversationId, group]) =>
-      keepAliveForReader(prisma, group, participantByConversation.get(conversationId), now, options),
+      aliveForReader(prisma, group, participantByConversation.get(conversationId), now, options),
     ),
   );
 
@@ -354,13 +370,17 @@ export async function keepAliveForReaderAcrossConversations<
   // Les lignes rendues sont celles de chaque PAGE — une pierre tombale y a
   // remplacé la ligne morte —, jamais les lignes d'entrée refiltrées.
   const servedById = new Map(pages.flatMap((page) => page.alive).map((row) => [row.id, row] as const));
+  const alive = rows.flatMap((row) => {
+    const served = servedById.get(row.id);
+    return served ? [served] : [];
+  });
+  // Une conversation dont le lecteur n'est pas résolu ne montre pas d'échéance : ses propres messages y passeraient pour reçus.
+  const identified = alive.filter((row) => participantByConversation.get(row.conversationId));
   return {
-    alive: rows.flatMap((row) => {
-      const served = servedById.get(row.id);
-      return served ? [served] : [];
-    }),
+    alive,
     deadlines,
     inherited,
+    readsDeadline: await lifetimeDeadlineView(prisma, { rows: identified, readerParticipantIds: participantByConversation.values(), now }),
   };
 }
 

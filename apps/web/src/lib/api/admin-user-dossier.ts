@@ -447,8 +447,8 @@ export type AdminReport = {
   /**
    * Ce qu'est devenu le message visé (signalement REÇU) : `shown` (texte servi),
    * `withheld` (la passerelle retient le texte à ce rôle), `deleted` (`message: null`
-   * — introuvable — ou `deletedAt` posé). Un message disparu n'est pas un contenu
-   * retenu (audit 2026-10-04). `null` pour un signalement FAIT.
+   * — introuvable — ou `deletedAt` posé, sans texte servi). Un message disparu n'est
+   * pas un contenu retenu (audit 2026-10-04). `null` pour un signalement FAIT.
    */
   readonly messageState: 'shown' | 'withheld' | 'deleted' | null;
   /** La conversation du message signalé, nommée (`conversation.title`) ; `null` quand elle n'est pas servie. */
@@ -480,8 +480,8 @@ function decodeReportReceived(brut: unknown): AdminReport | null {
   const ligne = asRecord(brut);
   if (ligne === null || typeof ligne.id !== 'string') return null;
   const message = asRecord(ligne.message);
-  const supprime = message === null || dateOuNull(message.deletedAt) !== null;
-  const contenu = message === null || supprime ? null : typeof message.content === 'string' ? message.content : null;
+  const contenu = typeof message?.content === 'string' ? message.content : null;
+  const supprime = message === null || (contenu === null && dateOuNull(message.deletedAt) !== null);
   const conversation = asRecord(ligne.conversation);
   return {
     id: ligne.id,

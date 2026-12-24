@@ -72,6 +72,7 @@ function prisma() {
     agentGlobalConfig: modele({ findFirst: jest.fn(async () => ({ id: 'g1', enabled: true })) }),
     agentTopicCatalog: modele(),
     agentLlmConfig: modele(),
+    conversation: modele({ findUnique: jest.fn(async () => ({ messageLifetimeSeconds: null })) }),
     user: modele({ findMany: jest.fn(async () => []) }),
     adminAuditLog: { create: audit },
     $transaction: jest.fn(async (ops: unknown[]) => Promise.all(ops)),

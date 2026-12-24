@@ -49,15 +49,16 @@ extension PostDetailView {
             author: post.author,
             age: isPending ? nil : PostDetailHeaderAge.label(since: post.timestamp),
             isPending: isPending,
-            flags: post.isStory ? ([], 0) : headerLanguages.visibleFlags(limit: 3),
-            offersTranslations: !post.isStory && post.originalLanguage != nil,
+            showsLanguageLine: translatable.map { translation.action(for: $0) != .none } ?? false,
             collapse: collapse,
             textColor: theme.textPrimary,
             mutedColor: theme.textMuted,
             onAuthor: { selectedProfileUser = .from(feedPost: post) },
-            onAge: { selectedProfileUser = .from(feedPost: post) },
-            onFlag: { selectDisplayLanguage($0, of: post) },
-            onTranslations: { showTranslationSheet = true }
-        )
+            onAge: { selectedProfileUser = .from(feedPost: post) }
+        ) {
+            if let translatable {
+                SocialTranslationMark(content: translatable, translation: translation, tint: theme.textMuted)
+            }
+        }
     }
 }

@@ -7,6 +7,7 @@ import { guardedInterval } from '../utils/guarded-timer';
 import { enhancedLogger } from '../utils/logger-enhanced';
 import { unsetOrNull } from '../utils/prisma-unset';
 import { getSharedDeliveryQueue } from './delivery-queue-registry';
+import { lapsedMessageIds } from './messaging/lapsedMessages';
 import {
   applyMessageRemovalEffects,
   recomputeConversationLastMessageAt,
@@ -32,9 +33,17 @@ const log = enhancedLogger.child({ module: 'MessageLifetimeSweepService' });
  * `lifetimeAnnouncedAt` réclame la ligne : une écriture conditionnelle, donc
  * une seule annonce même si deux passes se croisent. `deletedAt` est posé dans
  * la même écriture : c'est la pierre tombale que `/sync` sert et que toute
- * lecture respecte déjà. Contenu, pièces, traductions et métadonnées restent :
- * les deux dates ensemble disent « échu et conservé », ce dont la conservation
- * (#26336) a besoin pour le distinguer d'une suppression voulue.
+ * lecture respecte déjà. Contenu, pièces, traductions et métadonnées restent.
+ *
+ * « Échu et conservé » = ces deux dates, posées par CETTE écriture, donc égales.
+ * La conservation (#26336) s'y fie : une suppression voulue ne reçoit jamais
+ * `lifetimeAnnouncedAt`, et une flamme annoncée puis détruite porte deux dates
+ * différentes.
+ *
+ * Chaque ligne porte l'heure de SA fermeture : datée du début d'une passe
+ * longue, la pierre tombale tomberait sous le repère d'un appareil qui s'est
+ * synchronisé entre-temps, et il ne la recevrait jamais. La réclamation relit
+ * aussi l'échéance : un avis prolongé depuis le relevé reste.
  *
  * ─── CE QU'IL LAISSE À L'AUTRE BALAYAGE ─────────────────────────────────────
  *
@@ -51,12 +60,10 @@ const LAPSED_SELECT = {
   content: true,
   metadata: true,
   messageType: true,
-  deletedAt: true,
   expiresAt: true,
   isViewOnce: true,
   effectFlags: true,
   ephemeralDuration: true,
-  lifetimeEndsAt: true,
   attachments: { select: { mimeType: true, isViewOnce: true }, orderBy: MESSAGE_ATTACHMENT_ORDER },
 } as const;
 
@@ -67,12 +74,10 @@ type LapsedRow = {
   readonly content: string | null;
   readonly metadata: unknown;
   readonly messageType: string | null;
-  readonly deletedAt: Date | null;
   readonly expiresAt: Date | null;
   readonly isViewOnce: boolean | null;
   readonly effectFlags: number | null;
   readonly ephemeralDuration: number | null;
-  readonly lifetimeEndsAt: Date | null;
   readonly attachments: ReadonlyArray<{ readonly mimeType: string | null; readonly isViewOnce: boolean | null }>;
 };
 
@@ -121,42 +126,25 @@ export class MessageLifetimeSweepService {
   async sweep(
     announcer: RetractedNotificationAnnouncer | undefined = getSharedNotificationService(),
   ): Promise<{ announced: number }> {
-    const now = this.now();
-    const candidates = (await this.prisma.message.findMany({
-      where: {
-        AND: [
-          { lifetimeEndsAt: { isSet: true } },
-          { lifetimeEndsAt: { not: null } },
-          { lifetimeEndsAt: { lte: now } },
-          unsetOrNull('lifetimeAnnouncedAt'),
-        ],
-      },
+    const ids = await lapsedMessageIds(this.prisma, { now: this.now(), take: this.batchSize });
+    if (ids.length === 0) return { announced: 0 };
+    const lapsed = (await this.prisma.message.findMany({
+      where: { id: { in: [...ids] } },
       select: LAPSED_SELECT,
       orderBy: { lifetimeEndsAt: 'asc' },
-      take: this.batchSize,
+      take: ids.length,
     })) as LapsedRow[];
 
-    // Second filet, comme le balayage des éphémères : `$lt` peut suivre l'ordre
-    // BSON total, où un nul passe avant toute date.
-    const lapsed = candidates.filter((row) => row.lifetimeEndsAt instanceof Date && row.lifetimeEndsAt.getTime() <= now.getTime());
-    if (lapsed.length === 0) return { announced: 0 };
-
-    const alreadyGone = lapsed.filter((row) => row.deletedAt !== null && row.deletedAt !== undefined);
-    if (alreadyGone.length > 0) {
-      await this.prisma.message.updateMany({ where: { id: { in: alreadyGone.map((row) => row.id) } }, data: { lifetimeAnnouncedAt: now } });
-    }
-
-    const living = lapsed.filter((row) => !alreadyGone.includes(row));
-    const authors = await this.accountsOf(living);
+    const authors = await this.accountsOf(lapsed);
     let announced = 0;
-    for (const row of living) {
+    for (const row of lapsed) {
       try {
-        if (await this.close(row, authors.get(row.senderId) ?? null, now, announcer)) announced += 1;
+        if (await this.close(row, authors.get(row.senderId) ?? null, announcer)) announced += 1;
       } catch (err) {
         log.warn('lapsed message not announced', { messageId: row.id, err });
       }
     }
-    log.info('message lifetimes swept', { announced, saturated: candidates.length === this.batchSize });
+    log.info('message lifetimes swept', { announced, saturated: ids.length === this.batchSize });
     return { announced };
   }
 
@@ -171,13 +159,13 @@ export class MessageLifetimeSweepService {
   private async close(
     row: LapsedRow,
     senderUserId: string | null,
-    now: Date,
     announcer: RetractedNotificationAnnouncer | undefined,
   ): Promise<boolean> {
     const destroyedElsewhere = promisesDestruction(row);
+    const at = this.now();
     const { count } = await this.prisma.message.updateMany({
-      where: { id: row.id, AND: [unsetOrNull('lifetimeAnnouncedAt'), unsetOrNull('deletedAt')] },
-      data: { lifetimeAnnouncedAt: now, ...(destroyedElsewhere ? {} : { deletedAt: now }) },
+      where: { id: row.id, lifetimeEndsAt: { lte: at }, AND: [unsetOrNull('lifetimeAnnouncedAt'), unsetOrNull('deletedAt')] },
+      data: { lifetimeAnnouncedAt: at, ...(destroyedElsewhere ? {} : { deletedAt: at }) },
     });
     if (count === 0) return false;
 

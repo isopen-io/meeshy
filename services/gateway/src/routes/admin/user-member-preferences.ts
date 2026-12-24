@@ -57,6 +57,7 @@ import {
   PREFERENCE_CATEGORIES,
   PREFERENCE_REGISTRY,
   applyCategoryWriteEffects,
+  sharedDeliveryBeforeWrite,
   isPreferenceCategory,
   parseSubmittedKeys,
   resolveComplete,
@@ -298,10 +299,11 @@ export function registerUserMemberPreferencesRoutes(fastify: FastifyInstance, de
       const base = (await resolveCompleteCategories(fastify.prisma, userId, [category]))[category] ?? {};
       // #18910 — fusion DANS la base : la base relue (défauts, lignes héritées) ne comble que les clés absentes, la
       // valeur vivante gagne sur elle, le corps sur tout — une écriture concurrente du compte ne s'efface plus.
+      const sharedDelivery = await sharedDeliveryBeforeWrite(fastify.prisma, userId, [category]);
       const updated = await mergeCategoriesAtomically(
         fastify.prisma, userId, [{ category, defaults: base, submitted }], { id: true, [category]: true });
 
-      await applyCategoryWriteEffects(fastify, userId, [category]);
+      await applyCategoryWriteEffects(fastify, userId, [category], sharedDelivery);
 
       const changed = keys.filter((key) => !sameValue(base[key], submitted[key]));
       const changes: Record<string, AuditChange> = Object.fromEntries(

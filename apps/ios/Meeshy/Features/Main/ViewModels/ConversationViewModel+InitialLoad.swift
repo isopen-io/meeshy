@@ -136,7 +136,7 @@ extension ConversationViewModel {
     @discardableResult
     func refreshMessagesFromAPI() async -> Date? {
         let warmCache = hasCompletedInitialFetch && !messageStore.messages.isEmpty
-        switch await historyLoader.refreshLatest(warmCache: warmCache, readerPrism: preferredLanguages) {
+        switch await historyLoader.refreshLatest(warmCache: warmCache, readerPrism: displayedLanguages) {
         case .accessRevoked(let reason):
             await handleAccessRevoked(reason: reason)
             return nil
@@ -206,7 +206,7 @@ extension ConversationViewModel {
     private func fetchOlderHistory(before cursor: String) async {
         do {
             let page = try await historyLoader.fetchOlder(before: cursor)
-            let readerPrism = preferredLanguages
+            let readerPrism = displayedLanguages
             async let persisted: Void = historyLoader.persist(page.messages, readerPrism: readerPrism)
             async let processed = processAPIMessages(page.messages)
             let (_, olderProcessed) = await (persisted, processed)
@@ -270,7 +270,7 @@ extension ConversationViewModel {
     /// l'ouverture de ce qui l'était AVANT son refresh. Un rattrapage déjà en vol se rejoint (#10830).
     func syncMissedMessages(after cursor: Date) async {
         do {
-            let readerPrism = preferredLanguages
+            let readerPrism = displayedLanguages
             let collected = try await historyLoader.fetchMissed(after: cursor, readerPrism: readerPrism)
             guard !collected.isEmpty else { return }
             extractAttachmentTranscriptions(from: collected)
@@ -300,7 +300,7 @@ extension ConversationViewModel {
     /// d'un AUTRE appareil et ne déplace pas le regard de celui-ci ; l'upsert suffit, le store relit sa fenêtre.
     func restoreMessagesForMe(ids: [String]) async {
         await messageStore.reveal(ids)
-        let served = await historyLoader.restoreAround(ids: ids, limit: limit, readerPrism: preferredLanguages)
+        let served = await historyLoader.restoreAround(ids: ids, limit: limit, readerPrism: displayedLanguages)
         extractAttachmentTranscriptions(from: served)
         extractTextTranslations(from: served)
     }

@@ -467,55 +467,23 @@ describe('AudioTranslateService', () => {
       expect(result.status).toBe('pending');
     });
 
-    it('uses ASYNC_SUBMIT_TIMEOUT', async () => {
-      const promise = service.translateAsync('user-1', { targetLanguages: ['fr'] });
+    it('sends the job under the id the caller already recorded (#26330)', async () => {
+      const promise = service.translateAsync('user-1', { targetLanguages: ['fr'], jobId: 'job-recorded' });
+      emitVoiceSuccess(zmq, { jobId: 'job-recorded', status: 'pending' });
+      await promise;
+
+      expect(zmq.sendVoiceAPIRequest.mock.calls[0][0]).toMatchObject({ taskId: 'job-recorded' });
+    });
+
+    it('a busy translator that acknowledges late has still received the job: it stays pending (#26330)', async () => {
+      const promise = service.translateAsync('user-1', { targetLanguages: ['fr'], jobId: 'job-recorded' });
       jest.advanceTimersByTime(ASYNC_SUBMIT_TIMEOUT + 1);
-      await expect(promise).rejects.toMatchObject({ code: 'TIMEOUT' });
-    });
-  });
-
-  // ── translateAttachment ───────────────────────────────────────────────────
-
-  describe('translateAttachment', () => {
-    it('returns cached result when all requested languages already exist', async () => {
-      prisma.messageAttachment.findUnique.mockResolvedValue({
-        transcription: { text: 'Hi', language: 'en', confidence: 0.9, durationMs: 1000 },
-        translations: { fr: { transcription: 'Salut', url: '/fr.mp3', durationMs: 1100, cloned: true, quality: 0.9 } },
-      });
-
-      const result = await service.translateAttachment('att-cached', { targetLanguages: ['fr'] });
-
-      expect(result.success).toBe(true);
-      expect(result.data?.translations[0].targetLanguage).toBe('fr');
-      expect(zmq.sendVoiceAPIRequest).not.toHaveBeenCalled();
+      await expect(promise).resolves.toEqual({ jobId: 'job-recorded', status: 'pending' });
     });
 
-    it('returns NOT_FOUND when attachment is missing', async () => {
-      prisma.messageAttachment.findUnique
-        .mockResolvedValueOnce({ transcription: null, translations: null })
-        .mockResolvedValueOnce(null);
-
-      const result = await service.translateAttachment('att-missing', { targetLanguages: ['fr'] });
-
-      expect(result.success).toBe(false);
-      expect(result.errorCode).toBe('NOT_FOUND');
-    });
-
-    it('returns INVALID_TYPE for non-audio attachment', async () => {
-      prisma.messageAttachment.findUnique
-        .mockResolvedValueOnce({ transcription: null, translations: null })
-        .mockResolvedValueOnce({
-          id: 'att-img2',
-          fileUrl: '/video.mp4',
-          filePath: null,
-          mimeType: 'video/mp4',
-          uploadedBy: 'user-1',
-        });
-
-      const result = await service.translateAttachment('att-img2', { targetLanguages: ['fr'] });
-
-      expect(result.success).toBe(false);
-      expect(result.errorCode).toBe('INVALID_TYPE');
+    it('a job that could not be sent is refused', async () => {
+      zmq.sendVoiceAPIRequest.mockRejectedValueOnce(new Error('closed'));
+      await expect(service.translateAsync('user-1', { targetLanguages: ['fr'] })).rejects.toMatchObject({ code: 'SEND_FAILED' });
     });
   });
 
@@ -781,37 +749,6 @@ describe('AudioTranslateService', () => {
     });
   });
 
-  // ── cleanupTimedOutRequests ───────────────────────────────────────────────
-
-  describe('cleanupTimedOutRequests', () => {
-    it('returns 0 when no stale requests exist', () => {
-      expect(service.cleanupTimedOutRequests()).toBe(0);
-    });
-
-    it('rejects stale requests and reports count', async () => {
-      // translateSync uses VOICE_TRANSLATE_SYNC_TIMEOUT (16 min) — won't auto-timeout at 2 min
-      const promise = service.translateSync('user-1', { targetLanguages: ['fr'] });
-
-      // advance past the cleanup threshold (DEFAULT_TIMEOUT * 2 = 120_000 ms)
-      jest.advanceTimersByTime(DEFAULT_TIMEOUT * 2 + 1);
-
-      const cleaned = service.cleanupTimedOutRequests();
-      expect(cleaned).toBe(1);
-
-      await expect(promise).rejects.toMatchObject({ code: 'CLEANUP_TIMEOUT' });
-    });
-
-    it('does not clean up requests that are still within threshold', () => {
-      service.translateSync('user-1', { targetLanguages: ['fr'] });
-
-      jest.advanceTimersByTime(DEFAULT_TIMEOUT); // only 1× threshold, not 2×
-
-      const cleaned = service.cleanupTimedOutRequests();
-      expect(cleaned).toBe(0);
-      expect(service.getPendingRequestsCount()).toBe(1);
-    });
-  });
-
   // ── transcribeOnly: timeout branch ───────────────────────────────────────
 
   describe('transcribeOnly timeout', () => {
@@ -930,81 +867,6 @@ describe('AudioTranslateService', () => {
 
       expect(result.success).toBe(false);
       expect(result.errorCode).toBe('TRANSCRIPTION_FAILED');
-    });
-  });
-
-  // ── translateAttachment: partial-cache success path ───────────────────────
-
-  describe('translateAttachment partial cache + translation', () => {
-    it('translates only missing languages and merges with cached ones', async () => {
-      // fr already cached, de is missing.
-      // translateAttachment awaits 2 findUnique calls before reaching translateSync.
-      // _saveTranslationResult (inside translateSync) needs a 3rd findUnique + update.
-      prisma.messageAttachment.findUnique
-        .mockResolvedValueOnce({
-          transcription: { text: 'Hello', language: 'en', confidence: 0.9, durationMs: 1000 },
-          translations: {
-            fr: { transcription: 'Bonjour', url: '/fr.mp3', durationMs: 1100, cloned: true, quality: 0.9 },
-          },
-        }) // #1: existing translations check
-        .mockResolvedValueOnce({
-          id: 'att-partial',
-          fileUrl: '/api/v1/attachments/file/audio.mp3',
-          filePath: null,
-          mimeType: 'audio/mpeg',
-          uploadedBy: 'user-owner',
-        }) // #2: attachment row
-        .mockResolvedValueOnce({ translations: null }); // #3: _saveTranslationResult internal
-
-      const deTranslation = {
-        targetLanguage: 'de',
-        translatedText: 'Hallo',
-        audioUrl: '/de.mp3',
-        durationMs: 1200,
-        voiceCloned: true,
-        voiceQuality: 0.88,
-      };
-
-      const resultPromise = service.translateAttachment('att-partial', {
-        targetLanguages: ['fr', 'de'],
-      });
-
-      // 2 microtask flushes to advance past the 2 awaited findUnique calls so
-      // that sendVoiceAPIRequest has been called before we emit the response.
-      await Promise.resolve();
-      await Promise.resolve();
-
-      emitVoiceSuccess(zmq, {
-        ...mockTranslationResult,
-        translations: [deTranslation],
-      });
-
-      const result = await resultPromise;
-
-      expect(result.success).toBe(true);
-      // should include both fr (cached) and de (newly translated)
-      const langs = result.data!.translations.map((t: any) => t.targetLanguage);
-      expect(langs).toContain('de');
-      expect(langs).toContain('fr');
-    });
-
-    it('returns TRANSLATION_FAILED when translateSync throws', async () => {
-      prisma.messageAttachment.findUnique
-        .mockResolvedValueOnce({ transcription: null, translations: null })
-        .mockResolvedValueOnce({
-          id: 'att-fail',
-          fileUrl: '/api/v1/attachments/file/fail.mp3',
-          filePath: null,
-          mimeType: 'audio/mpeg',
-          uploadedBy: 'user-1',
-        });
-
-      zmq.sendVoiceAPIRequest.mockRejectedValue(new Error('translator down'));
-
-      const result = await service.translateAttachment('att-fail', { targetLanguages: ['fr'] });
-
-      expect(result.success).toBe(false);
-      expect(result.errorCode).toBe('TRANSLATION_FAILED');
     });
   });
 

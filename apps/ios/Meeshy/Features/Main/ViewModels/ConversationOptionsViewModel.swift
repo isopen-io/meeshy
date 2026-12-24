@@ -105,6 +105,15 @@ final class ConversationOptionsViewModel: ObservableObject {
                              rollback: { self.prefs.mentionsOnly = previous })
     }
 
+    /// `inherit` = comme le réglage général ; une valeur illisible reste l'original (`TranslationDisplay`).
+    @discardableResult
+    func setTranslationDisplay(_ value: String) -> Task<Void, Never> {
+        let previous = prefs.translationDisplay
+        return applyMutation(.setTranslationDisplay(value),
+                             optimistic: { self.prefs.translationDisplay = value },
+                             rollback: { self.prefs.translationDisplay = previous })
+    }
+
     func setCustomName(_ value: String) {
         prefs.customName = value.isEmpty ? nil : value
         customNameSubject.send(value)
@@ -259,7 +268,8 @@ final class ConversationOptionsViewModel: ObservableObject {
             reaction: s.reaction,
             customName: s.customName,
             mentionsOnly: s.mentionsOnly,
-            version: s.version
+            version: s.version,
+            translationDisplay: s.translationDisplay
         )
     }
 }

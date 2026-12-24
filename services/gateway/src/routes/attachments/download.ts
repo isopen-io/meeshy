@@ -6,7 +6,7 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { AttachmentService } from '../../services/attachments';
 import { thumbnailContentType } from '../../services/attachments/thumbnail';
-import { resolveAttachmentReadVerdict, denyAttachmentRead } from '../../services/attachments/attachmentReadVerdict';
+import { resolveAttachmentBytesVerdict, denyAttachmentRead } from '../../services/attachments/attachmentReadVerdict';
 import {
   immutableWhenWriteOnce,
   resolveAttachmentByIdCacheControl,
@@ -41,7 +41,7 @@ const log = enhancedLogger.child({ module: 'AttachmentDownload' });
  * l'embarquement des médias depuis meeshy.me, et il est inerte pour une requête
  * créditée — `'*'` et `Access-Control-Allow-Credentials: true` s'excluent par
  * spécification, donc aucun cookie ni jeton ne voyage ici. Ce qui garde les
- * octets est `resolveAttachmentReadVerdict`, pas l'origine.
+ * octets est `resolveAttachmentBytesVerdict`, pas l'origine.
  *
  * L'arbitrage est DÉCLARÉ en donnée — `PORTES_HORS_REGLE` dans
  * `config/cors-origins.ts` — et non ici : un commentaire n'aurait rien
@@ -122,7 +122,7 @@ export async function registerDownloadRoutes(
           return sendNotFound(reply, 'Attachment not found');
         }
 
-        const verdict = await resolveAttachmentReadVerdict(request, attachment, prisma);
+        const verdict = await resolveAttachmentBytesVerdict(request, attachment, prisma);
         if (verdict !== 'allow') {
           return denyAttachmentRead(reply, verdict, 'Attachment not found');
         }
@@ -204,7 +204,7 @@ export async function registerDownloadRoutes(
         if (!thumbnailAttachment) {
           return sendNotFound(reply, 'Thumbnail not found');
         }
-        const thumbnailVerdict = await resolveAttachmentReadVerdict(request, thumbnailAttachment, prisma);
+        const thumbnailVerdict = await resolveAttachmentBytesVerdict(request, thumbnailAttachment, prisma);
         if (thumbnailVerdict !== 'allow') {
           return denyAttachmentRead(reply, thumbnailVerdict, 'Thumbnail not found');
         }

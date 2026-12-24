@@ -26,6 +26,14 @@ export type CallSummaryFactsRow = Prisma.CallSessionGetPayload<{ select: typeof 
 
 const stringOrNull = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 
+/**
+ * La bulle d'un appel qui VIT (« Appel … en cours »), avant son résumé. Tant
+ * qu'elle l'est, elle n'a pas d'échéance de durée de vie (#26334) : un appel plus
+ * long que la durée réglée perdrait sinon sa bulle, son résumé et son enregistrement.
+ */
+export const isLiveCallBubble = (metadata: unknown): boolean =>
+  typeof metadata === 'object' && metadata !== null && (metadata as { readonly kind?: unknown }).kind === 'call-live';
+
 export const callSummaryFacts = (call: CallSummaryFactsRow) => {
   const sessionMetadata = call.metadata as Record<string, unknown> | null;
   return {

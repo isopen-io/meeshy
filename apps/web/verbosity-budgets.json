@@ -105,8 +105,8 @@
       "firstScreen": 28
     },
     "c-conversation": {
-      "total": 128,
-      "firstScreen": 97
+      "total": 134,
+      "firstScreen": 102
     },
     "calls": {
       "total": 48,
@@ -337,7 +337,7 @@
       "firstScreen": 27
     },
     "settings": {
-      "total": 51,
+      "total": 69,
       "firstScreen": 32
     },
     "settings-appareils-chiffres": {
@@ -397,7 +397,7 @@
       "firstScreen": 13
     },
     "terms": {
-      "total": 1910,
+      "total": 2057,
       "firstScreen": 97
     },
     "u-username": {
@@ -659,15 +659,15 @@
     },
     "c-conversation": {
       "de": {
-        "total": 136,
-        "firstScreen": 104
+        "total": 128,
+        "firstScreen": 97
       },
       "a": {
-        "total": 137,
-        "firstScreen": 104
+        "total": 134,
+        "firstScreen": 102
       },
-      "motif": "Le vocal dit son avancement par un pourcentage à 12 h de l'anneau du bouton lecture (« 0 % », deux signes que le relevé compte pour deux mots) et son temps sur l'onde ; la vitesse, elle, ne vient plus qu'avec l'écoute : un mot de plus, un repère et le geste qui ouvre le plein écran, pas de la prose. Relèvement précédent (#18392, 103 → 104 au premier écran) : la citation d'un média coule nom et libellé sur une ligne au lieu de trois étages",
-      "issue": 21529
+      "motif": "L'original s'affiche par défaut : « Voir en français » dit en toutes lettres, sous un message que le lecteur ne lit pas, le geste que portaient les drapeaux",
+      "issue": 26314
     },
     "me-progression-ligue": {
       "de": {
@@ -755,15 +755,15 @@
     },
     "settings": {
       "de": {
-        "total": 53,
-        "firstScreen": 36
-      },
-      "a": {
-        "total": 57,
+        "total": 51,
         "firstScreen": 32
       },
-      "motif": "« Enregistrer dans la galerie » quitte le volet Confidentialité pour la section Médias de l'accueil, là où MediaDownloadSettingsView.swift:84-96 la pose : quatre mots qui changent de place, aucun texte d'explication ajouté",
-      "issue": 21807
+      "a": {
+        "total": 69,
+        "firstScreen": 32
+      },
+      "motif": "« Traduire automatiquement en français » et sa phrase : le choix de lire traduit est volontaire et éteint par défaut, la personne doit savoir ce qu'il fait avant de l'activer ; une rangée, sous le premier écran",
+      "issue": 26314
     },
     "home": {
       "de": {
@@ -827,15 +827,15 @@
     },
     "terms": {
       "de": {
-        "total": 1789,
-        "firstScreen": 97
-      },
-      "a": {
         "total": 1910,
         "firstScreen": 97
       },
-      "motif": "Les CGU (§ « Vocaux et voix », version 2026-12-24) disent ce qu'accepte une personne qui transmet un audio : ses destinataires peuvent en demander la transcription et la traduction, et l'accord de clonage de la voix couvre la traduction avec elle (décision porteur 2026-12-24, #26309). L'application ne le répète pas à chaque demande : une information contractuelle due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Mesuré : 1910 mots. Relèvement précédent (#26055, 1587 → 1789) : Les CGU (§ « My Kernel », version 2026-12-23) disent ce que le coffre garde, ce que Meeshy en voit (nombre, taille, date, dossier, ouvertures et codes faux), qu'un code oublié ne se rend pas, que la copie survit à l'original et quand tout s'efface pour toujours (dixième code faux d'affilée, mot de passe du compte) (#26055, #26100, #26124). L'application ne le répète pas au moment de l'usage : une information contractuelle due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Mesuré par la CI sur `dev` 82f91fed : 1789 mots. Relèvement précédent (#25220, 1318 → 1588) : Les CGU (§ « Cercle de Sang », version 2026-12-20) disent ce qu'on accepte en entrant dans un cercle de Sang : toute ouverture et tout partage avec les personnes de ce cercle, le mode fantôme qui n'y retient aucune trace (remise, lecture, vues de stories, présence dans la conversation, frappe, médias consultés), la position masquée qu'un Sang ne reçoit que sur accord, la façon d'en sortir (redescendre de cercle, bloquer) et l'interdit d'y pousser quelqu'un (directives porteur des 2026-12-20 et 2026-12-21, #25217, #25220). Ces partages ne s'annoncent par aucun avertissement dans l'application : ce sont donc les conditions qui les disent, une information contractuelle due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Mesuré par le gate sur `dev` d1d49818 : 1588 mots. Relèvement précédent (#24976, 1196 → 1318) : Les CGU (§ « Position partagée avec vos amis », version 2026-12-19) disent ce que garde l'appareil d'un ami quand un partage de position s'arrête — la dernière position reçue, à la précision donnée, 7 jours, sur son appareil seulement — et ce qui l'efface jusqu'au prochain partage : mode fantôme, blocage, fin d'amitié, descente de cercle (décisions porteur 2026-12-19, #24954 et #24979). Le partageur n'en est pas prévenu au moment de l'usage, ce sont donc les conditions qui le disent : une information contractuelle due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#24033, 900 → 1196) : Les CGU (§ « Âge minimum », version 2026-12-15) disent que de 13 à 17 ans l'usage se fait avec l'accord du représentant légal, que l'âge n'est pas contrôlé à l'inscription (on le déclare en créant un compte), et lient la page « Mineurs sur Meeshy » (décision porteur 2026-12-15, #24011) : une information contractuelle due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Le relèvement part du budget de la base (900) et cumule celui de #24003 (900 → 1131), pas encore fusionné. Relèvement de la même branche (#24003) : Les CGU (§ « Inscription et connexion », version 2026-12-15) portent ce que les écrans d'inscription et de connexion épurés ne disent plus (directive porteur 2026-12-15, #23995) : à quoi sert le numéro, la preuve de l'adresse et son délai de grâce, le mot de passe facultatif et le compte créé par une adresse saisie à la connexion, la session gardée et ses plafonds ; une information contractuelle due à l'utilisateur (RGPD art. 13), pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#23190, 734 → 900) : Les CGU (§ « Services tiers intégrés », version 2026-12-10) disent une fois pour toutes ce qu'un service tiers intégré reçoit, KLIPY pour les GIF et les stickers, y compris en conversation chiffrée, information que l'app ne répète plus au moment de l'usage (décision porteur 2026-12-10) : une information légale due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#22384, 606 → 734) : Les CGU (§ « Localisation des publications », version 2026-12-06) et la politique de confidentialité (§ « Localisation de vos publications ») annoncent la ville d'origine jointe aux publications et son réglage de retrait (f1b0077181) : une information légale due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#21170, 587 → 630) : Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
-      "issue": 26309
+      "a": {
+        "total": 2057,
+        "firstScreen": 97
+      },
+      "motif": "Les CGU (§ « Appels », version 2026-12-24) disent où vit la transcription d'un appel, qui peut la relire, ce que sa suppression efface, et ce que change le masquage de l'adresse IP. Les écrans d'appel et de réglage ne le disent plus (directive porteur 2026-12-24, #26346) : une information contractuelle due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Compté sur le texte comme les deux relèvements précédents : 2057 mots. Relèvement précédent (#26309, 1789 → 1910) : Les CGU (§ « Vocaux et voix », version 2026-12-24) disent ce qu'accepte une personne qui transmet un audio : ses destinataires peuvent en demander la transcription et la traduction, et l'accord de clonage de la voix couvre la traduction avec elle (décision porteur 2026-12-24, #26309). L'application ne le répète pas à chaque demande : une information contractuelle due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Mesuré : 1910 mots. Relèvement précédent (#26055, 1587 → 1789) : Les CGU (§ « My Kernel », version 2026-12-23) disent ce que le coffre garde, ce que Meeshy en voit (nombre, taille, date, dossier, ouvertures et codes faux), qu'un code oublié ne se rend pas, que la copie survit à l'original et quand tout s'efface pour toujours (dixième code faux d'affilée, mot de passe du compte) (#26055, #26100, #26124). L'application ne le répète pas au moment de l'usage : une information contractuelle due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Mesuré par la CI sur `dev` 82f91fed : 1789 mots. Relèvement précédent (#25220, 1318 → 1588) : Les CGU (§ « Cercle de Sang », version 2026-12-20) disent ce qu'on accepte en entrant dans un cercle de Sang : toute ouverture et tout partage avec les personnes de ce cercle, le mode fantôme qui n'y retient aucune trace (remise, lecture, vues de stories, présence dans la conversation, frappe, médias consultés), la position masquée qu'un Sang ne reçoit que sur accord, la façon d'en sortir (redescendre de cercle, bloquer) et l'interdit d'y pousser quelqu'un (directives porteur des 2026-12-20 et 2026-12-21, #25217, #25220). Ces partages ne s'annoncent par aucun avertissement dans l'application : ce sont donc les conditions qui les disent, une information contractuelle due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Mesuré par le gate sur `dev` d1d49818 : 1588 mots. Relèvement précédent (#24976, 1196 → 1318) : Les CGU (§ « Position partagée avec vos amis », version 2026-12-19) disent ce que garde l'appareil d'un ami quand un partage de position s'arrête — la dernière position reçue, à la précision donnée, 7 jours, sur son appareil seulement — et ce qui l'efface jusqu'au prochain partage : mode fantôme, blocage, fin d'amitié, descente de cercle (décisions porteur 2026-12-19, #24954 et #24979). Le partageur n'en est pas prévenu au moment de l'usage, ce sont donc les conditions qui le disent : une information contractuelle due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#24033, 900 → 1196) : Les CGU (§ « Âge minimum », version 2026-12-15) disent que de 13 à 17 ans l'usage se fait avec l'accord du représentant légal, que l'âge n'est pas contrôlé à l'inscription (on le déclare en créant un compte), et lient la page « Mineurs sur Meeshy » (décision porteur 2026-12-15, #24011) : une information contractuelle due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Le relèvement part du budget de la base (900) et cumule celui de #24003 (900 → 1131), pas encore fusionné. Relèvement de la même branche (#24003) : Les CGU (§ « Inscription et connexion », version 2026-12-15) portent ce que les écrans d'inscription et de connexion épurés ne disent plus (directive porteur 2026-12-15, #23995) : à quoi sert le numéro, la preuve de l'adresse et son délai de grâce, le mot de passe facultatif et le compte créé par une adresse saisie à la connexion, la session gardée et ses plafonds ; une information contractuelle due à l'utilisateur (RGPD art. 13), pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#23190, 734 → 900) : Les CGU (§ « Services tiers intégrés », version 2026-12-10) disent une fois pour toutes ce qu'un service tiers intégré reçoit, KLIPY pour les GIF et les stickers, y compris en conversation chiffrée, information que l'app ne répète plus au moment de l'usage (décision porteur 2026-12-10) : une information légale due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#22384, 606 → 734) : Les CGU (§ « Localisation des publications », version 2026-12-06) et la politique de confidentialité (§ « Localisation de vos publications ») annoncent la ville d'origine jointe aux publications et son réglage de retrait (f1b0077181) : une information légale due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#21170, 587 → 630) : Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 26346
     },
     "chats": {
       "de": {

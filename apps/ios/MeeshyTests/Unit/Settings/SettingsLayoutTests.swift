@@ -120,7 +120,7 @@ final class SettingsLayoutTests: XCTestCase {
 
     func test_presentation_inlineControls_areTheTogglesAndPickers() {
         let controls = SettingsDestination.allCases.filter { $0.presentation == .control }
-        XCTAssertEqual(Set(controls), [.theme, .interfaceLanguage, .transcriptionMine, .transcriptionAuto,
+        XCTAssertEqual(Set(controls), [.theme, .interfaceLanguage, .autoTranslation, .transcriptionMine, .transcriptionAuto,
                                        .lentilleList, .readingModes, .riviereMode])
     }
 

@@ -288,6 +288,14 @@ services:
       # PRODUCTION : la première passe efface l'arriéré — feu vert du porteur et
       # sauvegarde vérifiée AVANT de poser RETENTION_PURGE_ENABLED=true sur l'hôte.
       - RETENTION_PURGE_ENABLED=${RETENTION_PURGE_ENABLED:-false}
+      # #26336, #26375 — ce que devient un message arrivé au bout de sa durée de vie.
+      # true au mot près : une copie scellée par SECRETS_AT_REST_KEY est gardée treize mois.
+      # Toute autre valeur : son contenu est détruit, sans copie.
+      # PRODUCTION : détruit, tant que le porteur n'a pas tranché #26375 (avis juridique signé).
+      - LAPSED_MESSAGES_KEPT=${LAPSED_MESSAGES_KEPT:-false}
+      # #26336 — joindre des messages à un signalement, que deux personnes de
+      # l'administration s'accordent à lire. PRODUCTION : éteint, même décision.
+      - REPORT_EVIDENCE_ENABLED=${REPORT_EVIDENCE_ENABLED:-false}
       # #26132 — la purge quotidienne des jetons push retirés depuis 90 jours. Désarmée : elle
       # compte et journalise. Feu vert du porteur et sauvegarde vérifiée avant de poser true.
       - PUSH_TOKEN_PURGE_ENABLED=${PUSH_TOKEN_PURGE_ENABLED:-false}

@@ -17,6 +17,7 @@ jest.mock('../../../routes/conversations/utils/access-control', () =>
 
 import { registerMessagesRoutes } from '../../../routes/conversations/messages';
 import { lifetimeAtSend } from '../../../services/messaging/messageLifetime';
+import { EVERYTHING_BUT_THE_DATE } from '../../helpers/date-only-clock';
 import { matchesMongoWhere, type MongoDocument } from '../../helpers/mongo-where';
 
 const ME = '507f1f77bcf86cd799439022';
@@ -24,9 +25,6 @@ const SENDER = '507f1f77bcf86cd7994390a1';
 const PARENT_ID = '507f1f77bcf86cd799439100';
 const MESSAGE_ID = '507f1f77bcf86cd799439101';
 const SENT = new Date('2026-12-24T10:00:00.000Z');
-const EVERYTHING_BUT_THE_DATE = [
-  'hrtime', 'nextTick', 'performance', 'queueMicrotask', 'setImmediate', 'clearImmediate', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout',
-] as const;
 
 const after = (ms: number) => jest.setSystemTime(new Date(SENT.getTime() + ms));
 

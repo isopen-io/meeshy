@@ -287,6 +287,8 @@ export const linkMessageSchema = {
     replyToId: { type: 'string', nullable: true, description: 'Message this one replies to' },
     createdAt: { type: 'string', format: 'date-time', description: 'Creation timestamp' },
     updatedAt: { type: 'string', format: 'date-time', description: 'Last update timestamp' },
+    lifetimeSeconds: { type: 'integer', nullable: true, description: 'Conversation message lifetime, in seconds (#26334)' },
+    lifetimeEndsAt: { type: 'string', format: 'date-time', nullable: true, description: 'When the message stops being served' },
     sender: { ...linkMessageSenderSchema },
     // Le web surligne les mentions DEPUIS ce champ (`use-message-display`) :
     // non nommé ici, il serait tronqué de la réponse 201 et l'auteur verrait

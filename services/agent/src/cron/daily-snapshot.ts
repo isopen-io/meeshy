@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { CONVERSATION_LIFETIME_SELECT, conversationMayKeepAnalysis } from '@meeshy/shared/utils/conversation-analysis';
 
 function midnightUtc(): Date {
   const now = new Date();
@@ -16,6 +17,10 @@ export async function runDailySnapshot(prisma: PrismaClient): Promise<number> {
   let created = 0;
 
   for (const summary of summaries) {
+    // #26374 — un instantané raconte les messages : une conversation à durée de vie n'en laisse aucun.
+    const conversation = await prisma.conversation.findUnique({ where: { id: summary.conversationId }, select: CONVERSATION_LIFETIME_SELECT });
+    if (!conversationMayKeepAnalysis(conversation)) continue;
+
     const roles = await prisma.agentUserRole.findMany({
       where: { conversationId: summary.conversationId },
       select: {

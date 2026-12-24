@@ -281,7 +281,7 @@ enum SettingsInfoNotes {
     static var hiddenCallAddress: MeeshyInfoNote {
         MeeshyInfoNote(
             question: String(localized: "settings.privacy.calls.hide_ip.question", defaultValue: "Que fait « Masquer mon adresse IP » ?", bundle: .main),
-            text: String(localized: "settings.privacy.calls.hide_ip.info", defaultValue: "Vos appels passent par un relais Meeshy : votre correspondant ne voit pas votre adresse IP. La connexion peut être un peu plus lente. Ce réglage vaut pour cet appareil.", bundle: .main)
+            text: String(localized: "settings.privacy.calls.hide_ip.info", defaultValue: "Votre correspondant ne voit pas votre adresse IP. La connexion peut être un peu plus lente. Ce réglage vaut pour cet appareil.", bundle: .main)
         )
     }
 

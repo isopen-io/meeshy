@@ -24,12 +24,12 @@ describe('index de durée de vie des messages (#26334)', () => {
     expect(NAMED_MIGRATIONS.map((migration) => migration.name)).toContain(NAME);
   });
 
-  it('pose un index PARTIEL : les messages sans échéance n’y entrent pas', async () => {
+  it('pose un index PARTIEL : ni les messages sans échéance, ni les échus déjà annoncés, ni les supprimés n’y entrent', async () => {
     const { writes } = await run({ existing: ['_id_'], apply: true });
     expect(writes).toEqual([
       {
-        key: { lifetimeEndsAt: 1, lifetimeAnnouncedAt: 1 },
-        options: { name: 'Message_lifetimeEndsAt_partial_idx', partialFilterExpression: { lifetimeEndsAt: { $type: 'date' } } },
+        key: { lifetimeEndsAt: 1 },
+        options: { name: 'Message_lifetimeEndsAt_partial_idx', partialFilterExpression: { lifetimeEndsAt: { $type: 'date' }, lifetimeAnnouncedAt: null, deletedAt: null } },
       },
     ]);
   });

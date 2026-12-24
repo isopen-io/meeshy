@@ -118,54 +118,7 @@ struct ConversationPreferencesTab: View {
 
     private var displaySection: some View {
         settingsSection(title: String(localized: "conversation.prefs.section.display", defaultValue: "Mon affichage", bundle: .main), icon: "paintbrush.fill", color: accentColor) {
-            VStack(alignment: .leading, spacing: MeeshySpacing.xsPlus) {
-                HStack(spacing: MeeshySpacing.sm) {
-                    Image(systemName: "pencil")
-                        // Decorative glyph in a fixed 28×28 badge — kept fixed (86i doctrine:
-                        // a scalable glyph would overflow the fixed frame) + hidden (the label carries the meaning).
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(accent)
-                        .frame(width: 28, height: 28)
-                        .background(RoundedRectangle(cornerRadius: MeeshyRadius.xs).fill(accent.opacity(MeeshyOpacity.light)))
-                        .accessibilityHidden(true)
-                    Text(String(localized: "conversation.prefs.custom-name", defaultValue: "Nom personnalisé", bundle: .main))
-                        .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-                        .foregroundStyle(theme.textSecondary)
-                }
-
-                HStack(spacing: MeeshySpacing.xsPlus) {
-                    TextField(String(localized: "conversation.prefs.custom-name.placeholder", defaultValue: "Donnez un surnom à cette conversation…", bundle: .main), text: $customNameLocal)
-                        .textFieldStyle(.plain)
-                        .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .medium))
-                        .foregroundStyle(theme.textPrimary)
-                        .adaptiveOnChange(of: customNameLocal) { _, newValue in
-                            viewModel.setCustomName(newValue)
-                        }
-                    if !customNameLocal.isEmpty {
-                        Button {
-                            customNameLocal = ""
-                            viewModel.setCustomName("")
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(MeeshyFont.relative(MeeshyIconSize.sm))
-                                .foregroundStyle(theme.textMuted)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(String(localized: "conversation.prefs.custom-name.clear", defaultValue: "Effacer le nom personnalisé", bundle: .main))
-                    }
-                }
-                .padding(MeeshySpacing.md)
-                .background(
-                    RoundedRectangle(cornerRadius: MeeshyRadius.sm)
-                        .fill(MeeshyColors.surfaceFill(isDark: isDark))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: MeeshyRadius.sm)
-                        .strokeBorder(theme.textMuted.opacity(MeeshyOpacity.light), lineWidth: 1)
-                )
-            }
-            .padding(.horizontal, MeeshySpacing.mdPlus)
-            .padding(.vertical, MeeshySpacing.smPlus)
+            customNameField
 
             Divider().padding(.leading, Self.rowDividerInset).opacity(MeeshyOpacity.medium)
 
@@ -213,6 +166,10 @@ struct ConversationPreferencesTab: View {
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
             }
+
+            Divider().padding(.leading, Self.rowDividerInset).opacity(MeeshyOpacity.medium)
+
+            translationRow
         }
         .sheet(isPresented: $showEmojiPicker) {
             EmojiPickerSheet(
@@ -224,6 +181,65 @@ struct ConversationPreferencesTab: View {
             )
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
+        }
+    }
+
+    private var customNameField: some View {
+        VStack(alignment: .leading, spacing: MeeshySpacing.xsPlus) {
+            HStack(spacing: MeeshySpacing.sm) {
+                Image(systemName: "pencil")
+                    // Decorative glyph in a fixed 28×28 badge — kept fixed (86i doctrine:
+                    // a scalable glyph would overflow the fixed frame) + hidden (the label carries the meaning).
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(accent)
+                    .frame(width: 28, height: 28)
+                    .background(RoundedRectangle(cornerRadius: MeeshyRadius.xs).fill(accent.opacity(MeeshyOpacity.light)))
+                    .accessibilityHidden(true)
+                Text(String(localized: "conversation.prefs.custom-name", defaultValue: "Nom personnalisé", bundle: .main))
+                    .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
+                    .foregroundStyle(theme.textSecondary)
+            }
+
+            HStack(spacing: MeeshySpacing.xsPlus) {
+                TextField(String(localized: "conversation.prefs.custom-name.placeholder", defaultValue: "Donnez un surnom à cette conversation…", bundle: .main), text: $customNameLocal)
+                    .textFieldStyle(.plain)
+                    .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .medium))
+                    .foregroundStyle(theme.textPrimary)
+                    .adaptiveOnChange(of: customNameLocal) { _, newValue in
+                        viewModel.setCustomName(newValue)
+                    }
+                if !customNameLocal.isEmpty {
+                    Button {
+                        customNameLocal = ""
+                        viewModel.setCustomName("")
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(MeeshyFont.relative(MeeshyIconSize.sm))
+                            .foregroundStyle(theme.textMuted)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(String(localized: "conversation.prefs.custom-name.clear", defaultValue: "Effacer le nom personnalisé", bundle: .main))
+                }
+            }
+            .padding(MeeshySpacing.md)
+            .background(
+                RoundedRectangle(cornerRadius: MeeshyRadius.sm)
+                    .fill(MeeshyColors.surfaceFill(isDark: isDark))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: MeeshyRadius.sm)
+                    .strokeBorder(theme.textMuted.opacity(MeeshyOpacity.light), lineWidth: 1)
+            )
+        }
+        .padding(.horizontal, MeeshySpacing.mdPlus)
+        .padding(.vertical, MeeshySpacing.smPlus)
+    }
+
+    private var translationRow: some View {
+        settingsRow(icon: "translate", iconColor: accentColor, title: ConversationTranslationChoice.title) {
+            ConversationTranslationDisplayMenu(choice: ConversationTranslationChoice(served: viewModel.prefs.translationDisplay)) {
+                viewModel.setTranslationDisplay($0.rawValue)
+            }
         }
     }
 

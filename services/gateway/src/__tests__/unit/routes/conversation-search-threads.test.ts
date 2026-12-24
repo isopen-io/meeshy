@@ -284,6 +284,8 @@ function makeThreadMessage(id: string, createdAt: Date, replyToId: string | null
     senderId: VALID_SENDER_ID,
     messageType: 'text',
     messageSource: 'user',
+    ephemeralDuration: null,
+    expiresAt: null,
     editedAt: null,
     deletedAt: null,
     replyToId,

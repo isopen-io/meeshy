@@ -630,7 +630,8 @@ public final class ConversationStoreSocketBridge {
                     reaction: p.reaction,
                     deletedForUserAt: p.deletedForUserAt,
                     clearHistoryBefore: p.clearHistoryBefore,
-                    appearance: p.appearance
+                    appearance: p.appearance,
+                    translationDisplay: p.translationDisplay
                 )
             }
         )

@@ -31,6 +31,7 @@ import {
 import type { UnifiedAuthContext, UnifiedAuthRequest } from '../../middleware/auth';
 import type { MessagingService } from '../../services/messaging/MessagingService';
 import { isE2eePlaintextRefusal, isEndToEndMode } from '../../services/messaging/e2eePlaintextAdmission';
+import { withAuthorLifetime, type LifetimeDeadlineDb } from '../../services/messaging/lifetimeDeadlineView';
 import { eraseWrittenMessage, refusalAfterWrite, type SettlementPrisma } from '../../services/messaging/writtenRegimeSettlement';
 import { isRetryableMessageWrite } from '../../services/messaging/retryableWrite';
 import { GLOBAL_ADULTS_ONLY_CODE } from '../../services/messaging/conversationWriteAdmission';
@@ -74,7 +75,7 @@ export type PollSocketHandler = {
   getManager(): { getIO(): ServerEmitIO | null | undefined } | null | undefined;
 };
 
-type PollPrismaClient = Pick<PrismaClient, 'poll' | 'pollVote' | 'conversation'> & PollAudiencePrisma;
+type PollPrismaClient = Pick<PrismaClient, 'poll' | 'pollVote' | 'conversation'> & PollAudiencePrisma & LifetimeDeadlineDb;
 
 type ConversationParams = { Params: { id: string } };
 type PollParams = { Params: { id: string; messageId: string } };
@@ -259,7 +260,7 @@ export function registerPollRoutes(
       }
       return sendSuccess(
         reply,
-        { message, poll: pollResultsForViewer(poll, [], admitted.participantId) },
+        { message: await withAuthorLifetime(prisma, message, message), poll: pollResultsForViewer(poll, [], admitted.participantId) },
         { statusCode: isNew ? 201 : 200 },
       );
     } catch (error) {

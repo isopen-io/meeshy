@@ -87,14 +87,14 @@ nonisolated protocol ConversationListPrefetchStoreProviding: Sendable {
 /// squelette et attente réseau compris.
 nonisolated struct ConversationListPrefetchStore: ConversationListPrefetchStoreProviding {
     private let persistenceOwnedBy: @Sendable @concurrent (String) async -> MessagePersistenceActor?
-    private let readerPrism: @Sendable @concurrent () async -> [String]
+    private let readerPrism: @Sendable @concurrent (String) async -> [String]
 
     init(
         persistenceOwnedBy: @escaping @Sendable @concurrent (String) async -> MessagePersistenceActor? = { ownerId in
             await ConversationListPrefetchStore.activeAccountPersistence(ownedBy: ownerId)
         },
-        readerPrism: @escaping @Sendable @concurrent () async -> [String] = {
-            await MessagePersistenceActor.readerPrism()
+        readerPrism: @escaping @Sendable @concurrent (String) async -> [String] = {
+            await MessagePersistenceActor.readerPrism(in: $0)
         }
     ) {
         self.persistenceOwnedBy = persistenceOwnedBy
@@ -121,7 +121,7 @@ nonisolated struct ConversationListPrefetchStore: ConversationListPrefetchStoreP
     @concurrent
     func persist(_ page: [APIMessage], conversationId: String, owner: ConversationPrefetchOwner) async -> Bool {
         guard let persistence = await persistenceOwnedBy(owner.userId) else { return false }
-        let prism = await readerPrism()
+        let prism = await readerPrism(conversationId)
         do {
             try await persistence.upsertFromAPIMessages(page, preferredLanguages: prism)
         } catch {

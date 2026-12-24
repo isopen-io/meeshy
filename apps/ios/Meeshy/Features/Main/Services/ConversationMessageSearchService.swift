@@ -119,7 +119,6 @@ nonisolated struct ConversationMessageSearchService: ConversationMessageSearchPr
         let records = (try? await searchService.search(query: query, limit: 50, conversationId: nil)) ?? []
         guard !records.isEmpty else { return [] }
         let readerId = reader?.id ?? ""
-        let preferred = ReaderPrism.resolve(for: reader)
         let visible = records
             .map { (record: $0, message: $0.toMessage(currentUserId: readerId)) }
             .filter { Self.appearsInSearch($0.message) }
@@ -138,7 +137,7 @@ nonisolated struct ConversationMessageSearchService: ConversationMessageSearchPr
                     original: record.content ?? "",
                     originalLanguage: record.originalLanguage,
                     translations: (translations[record.localId] ?? []).map { ($0.targetLanguage, $0.translatedContent) },
-                    preferredLanguages: preferred
+                    preferredLanguages: ReaderPrism.displayed(for: reader, as: .message, in: record.conversationId)
                 ),
                 senderName: record.senderName ?? record.senderUsername ?? "?",
                 senderAvatar: record.senderAvatarURL,
@@ -222,12 +221,12 @@ nonisolated struct ConversationMessageSearchService: ConversationMessageSearchPr
                 queryItems: [URLQueryItem(name: "q", value: query)]
             )
             let userId = reader?.id ?? ""
-            let preferred = ReaderPrism.resolve(for: reader)
             let conversations = Array(response.data.prefix(10)).map { $0.toConversation(currentUserId: userId) }
             let legs = await withTaskGroup(of: GlobalSearchLeg<GlobalSearchMessageResult>.self) { group in
                 for conversation in conversations {
                     group.addTask {
-                        await messages(in: conversation, query: query, readerId: userId, preferred: preferred)
+                        await messages(in: conversation, query: query, readerId: userId,
+                                       preferred: ReaderPrism.displayed(for: reader, as: .message, in: conversation.id))
                     }
                 }
                 return await group.reduce(into: [GlobalSearchLeg<GlobalSearchMessageResult>]()) { $0.append($1) }

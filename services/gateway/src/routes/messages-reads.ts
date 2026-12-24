@@ -4,7 +4,7 @@
  * GET /attachments/:attachmentId/status-details. Issue #4284. Point d'entrée :
  * messages.ts.
  */
-import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
+import { messageLifetimeOpen, SERVED_MESSAGE_LIFETIME_SELECT } from '@meeshy/shared/utils/message-lifetime';
 import { signReaderAttachmentsIn, type ReaderBoundMessage, type SignableAttachment } from '../services/attachments/signedAttachmentUrls';
 import { readerFileUrlSignerFromEnv } from '../services/attachments/readerFileSignature';
 import { withServedEditAttribution } from '@meeshy/shared/utils/message-edit-attribution';
@@ -55,6 +55,7 @@ import { captureNoticeWithheldFrom } from '../services/messaging/captureNoticeVi
 import { isEphemeralServableToReader, readEphemeralReaderResolution } from './conversations/ephemeralReaderDeadlines';
 import { mapMessageProtectionFields } from './conversations/messageProtectionProjection';
 import { projectEphemeralTombstone, type TombstoneRow } from './conversations/ephemeralTombstone';
+import { lifetimeDeadlineView } from '../services/messaging/lifetimeDeadlineView';
 
 /**
  * L'expéditeur tel que `GET /messages/:messageId` le CHARGE — un `Participant`,
@@ -250,6 +251,8 @@ export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: Messa
           expiresAt: true,
           // #13100 — la loi de sortie lit la durée : sans elle, toute pièce se signerait.
           ephemeralDuration: true,
+          // #26334 — la durée de vie de la conversation, dont l'extension de notification dépose la bulle.
+          ...SERVED_MESSAGE_LIFETIME_SELECT,
           isViewOnce: true,
           // #11269 — lue pour la projection par lecteur, jamais servie.
           viewOnceBurnedAt: true,
@@ -457,6 +460,7 @@ export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: Messa
       // hoistStickerOnto (#4823) : même hoist pour `metadata.sticker`.
       // #7578 — qui a déjà ouvert une vue unique n'en reçoit plus que l'état.
       const readerParticipantId = (readerRow as { id?: string }).id;
+      const readsDeadline = await lifetimeDeadlineView(prisma, { rows: [message], readerParticipantIds: [readerParticipantId] });
       const viewOnceStates = await loadViewOnceReaderStates(prisma, [message], readerParticipantId, (err) =>
         logger.warn('[MESSAGES] view-once reader state failed — served closed', err as Error)
       );
@@ -480,7 +484,7 @@ export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: Messa
         // rétention de sept jours tant que personne n'a reçu. Posé APRÈS
         // l'étalement et AVANT `projectViewOnceForReader`, qui garde le dernier
         // mot sur ce que ce lecteur voit d'une vue unique.
-        ...mapMessageProtectionFields(message as never, ephemeralReader),
+        ...mapMessageProtectionFields(message as never, ephemeralReader, readsDeadline(message)),
         // #10286 — un invité anonyme ne sert jamais sa carte de liens suivis.
         metadata: servedLinkMetadata(citedMessage.metadata, message.sender),
         sender: gatedSender,

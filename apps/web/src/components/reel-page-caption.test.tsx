@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
@@ -6,9 +6,14 @@ import type { FeedPost } from '@/lib/api/feed-pages';
 import { REEL_STUDIO, REEL_SUNSET_EN } from '@/lib/api/fixtures-reels';
 import { resolveFeedCardModel, type FeedCardModel } from '@/lib/feed/card-model';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { clearTranslationChoices } from '@/lib/translation/choices';
+import { useContentChoices } from '@/lib/view/use-display-languages';
+import { withAutomaticTranslation } from '@/test-support/automatic-translation';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { ReelPage } from './reel-page';
+
+withAutomaticTranslation();
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
@@ -31,35 +36,42 @@ const LONG = `${Array.from({ length: 34 }, (_, i) => `mot${i}`).join(' ')} @nour
 const mounted: { readonly root: Root; readonly container: HTMLElement }[] = [];
 
 afterEach(() => {
+  clearTranslationChoices();
   mounted.splice(0).forEach(({ root, container }) => {
     act(() => root.unmount());
     container.remove();
   });
 });
 
-async function mount(model: FeedCardModel): Promise<HTMLElement> {
+const pageOf = (model: FeedCardModel) => (
+  <ReelPage
+    model={model}
+    index={0}
+    count={1}
+    mode="warm"
+    soundOn={false}
+    language="fr"
+    preferredLanguages={['fr']}
+    onToggleSound={() => undefined}
+    onGesture={() => undefined}
+    onShare={() => undefined}
+    onSoundBlocked={() => undefined}
+  />
+);
+
+async function mountNode(node: ReactElement): Promise<HTMLElement> {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
   mounted.push({ root, container });
-  await act(async () => {
-    root.render(
-      <ReelPage
-        model={model}
-        index={0}
-        count={1}
-        mode="warm"
-        soundOn={false}
-        language="fr"
-        preferredLanguages={['fr']}
-        onToggleSound={() => undefined}
-        onGesture={() => undefined}
-        onShare={() => undefined}
-        onSoundBlocked={() => undefined}
-      />,
-    );
-  });
+  await act(async () => root.render(node));
   return container;
+}
+
+const mount = (model: FeedCardModel): Promise<HTMLElement> => mountNode(pageOf(model));
+
+function ReadingPage({ post }: { readonly post: FeedPost }) {
+  return pageOf(resolveFeedCardModel(post, { preferredLanguages: ['fr'], chosen: useContentChoices(), now: NOW }));
 }
 
 const caption = (el: ParentNode) => el.querySelector<HTMLElement>('[data-reel-caption]');
@@ -94,12 +106,12 @@ describe('la légende d’un réel se lit en entier', () => {
 });
 
 describe('la légende traduite d’un réel ouvre son original', () => {
-  test('la pastille du Prisme bascule le texte et sa langue', async () => {
-    const el = await mount(modelOf(REEL_SUNSET_EN));
+  test('« Voir l’original » bascule le texte et sa langue', async () => {
+    const el = await mountNode(<ReadingPage post={REEL_SUNSET_EN} />);
     expect(caption(el)?.textContent).toBe('L’heure dorée sur le port, avec le son.');
     expect(caption(el)?.getAttribute('lang')).toBe('fr');
-    const toggle = el.querySelector<HTMLButtonElement>('[data-reel-caption-prism] [data-prism-toggle]');
-    expect(toggle?.getAttribute('aria-pressed')).toBe('false');
+    const toggle = el.querySelector<HTMLButtonElement>('[data-reel-caption-translation] button');
+    expect(toggle?.textContent).toBe('Voir l’original');
     await act(async () => toggle?.click());
     expect(caption(el)?.textContent).toBe('Golden hour on the harbour, sound on.');
     expect(caption(el)?.getAttribute('lang')).toBe('en');
@@ -107,6 +119,6 @@ describe('la légende traduite d’un réel ouvre son original', () => {
 
   test('une légende non traduite n’annonce rien', async () => {
     const el = await mount(modelOf(REEL_STUDIO));
-    expect(el.querySelector('[data-reel-caption-prism] [data-prism-toggle]')).toBeNull();
+    expect(el.querySelector('[data-reel-caption-translation] button')).toBeNull();
   });
 });

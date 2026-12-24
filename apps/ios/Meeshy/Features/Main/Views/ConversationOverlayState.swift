@@ -48,6 +48,8 @@ struct ConversationOverlayState {
     /// `MessageMoreSheet` for regular messages.
     @Indirect var callDetailMessage: Message? = nil
     var moreSheetInitialItem: MoreItem? = nil
+    /// Le message dont la feuille de traduction est ouverte (#26314).
+    var translationSheetMessageId: String? = nil
     /// Message dont le picker d'emoji complet (réaction) est présenté.
     @Indirect var fullReactionPickerMessage: Message? = nil
     var quickReactionMessageId: String? = nil {

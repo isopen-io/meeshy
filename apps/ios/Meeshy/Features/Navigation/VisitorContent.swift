@@ -118,7 +118,7 @@ struct VisitorContentLoader: VisitorContentProviding {
     init(
         posts: PostServiceProviding = PostService.shared,
         links: TrackedLinkResolving = TrackedLinkService.shared,
-        preferredLanguages: @escaping @Sendable () -> [String] = { ReaderPrism.resolve(for: nil) }
+        preferredLanguages: @escaping @Sendable () -> [String] = { ReaderPrism.displayed(for: nil, as: .post) }
     ) {
         self.posts = posts
         self.links = links

@@ -40,6 +40,7 @@ public actor ConversationStore {
     private let categoryService: ConversationCategoryCreating
     let cache: ConversationCacheReading
     private let outbox: ConversationStateOutbox
+    private let translationDisplays: TranslationDisplayStore
 
     // MARK: - Init
 
@@ -51,6 +52,7 @@ public actor ConversationStore {
         self.categoryService = DefaultCategoryCreatingAdapter()
         self.cache = DefaultCacheReadingAdapter()
         self.outbox = ConversationStateOutbox.shared
+        self.translationDisplays = .shared
     }
 
     public init(
@@ -58,13 +60,15 @@ public actor ConversationStore {
         conversationService: ConversationLifecycleWriting,
         outbox: ConversationStateOutbox,
         categoryService: ConversationCategoryCreating = DefaultCategoryCreatingAdapter(),
-        cache: ConversationCacheReading = DefaultCacheReadingAdapter()
+        cache: ConversationCacheReading = DefaultCacheReadingAdapter(),
+        translationDisplays: TranslationDisplayStore = .shared
     ) {
         self.preferenceService = preferenceService
         self.conversationService = conversationService
         self.categoryService = categoryService
         self.cache = cache
         self.outbox = outbox
+        self.translationDisplays = translationDisplays
     }
 
     // MARK: - Session teardown
@@ -325,6 +329,7 @@ public actor ConversationStore {
                 conv.userState.deletedForUserAt = prefs.deletedForUserAt
                 conv.userState.clearHistoryBefore = prefs.clearHistoryBefore
                 conv.userState.appearance = prefs.appearance
+                conv.userState.translationDisplay = prefs.translationDisplay
                 ConversationAppearanceChange.post(conversationId: event.conversationId, appearance: prefs.appearance ?? .default)
             }
             conv.userState.version = event.version
@@ -593,6 +598,7 @@ public actor ConversationStore {
         case .setMentionsOnly(let v): s.mentionsOnly = v
         case .setArchived(let v): s.isArchived = v
         case .setCustomName(let v): s.customName = v
+        case .setTranslationDisplay(let v): s.translationDisplay = v
         case .setReaction(let v): s.reaction = v
         case .setSection(let id): s.sectionId = id
         case .setOrderInCategory(let v): s.orderInCategory = v
@@ -658,6 +664,7 @@ public actor ConversationStore {
     }
 
     private func publishList() {
+        translationDisplays.adoptConversations(conversations.mapValues(\.userState.translationDisplay))
         let snapshot = Array(conversations.values).sorted { $0.listActivityAt > $1.listActivityAt }
         subjects.list.send(snapshot)
     }
@@ -683,7 +690,7 @@ public actor ConversationStore {
     private func dispatch(_ task: OutboxTask) async -> DispatchOutcome {
         switch task.mutation {
         case .setPinned, .setMuted, .setMentionsOnly, .setArchived,
-             .setCustomName, .setReaction, .setSection, .setOrderInCategory,
+             .setCustomName, .setTranslationDisplay, .setReaction, .setSection, .setOrderInCategory,
              .setTags, .addTag, .removeTag, .setClearHistoryBefore:
             return await dispatchPreferencesUpdate(task: task)
 
@@ -710,6 +717,7 @@ public actor ConversationStore {
         case .setMentionsOnly(let v): request = UpdateConversationPreferencesRequest(mentionsOnly: v)
         case .setArchived(let v): request = UpdateConversationPreferencesRequest(isArchived: v)
         case .setCustomName(let v): request = UpdateConversationPreferencesRequest(customName: v)
+        case .setTranslationDisplay(let v): request = UpdateConversationPreferencesRequest(translationDisplay: v)
         case .setReaction(let v): request = UpdateConversationPreferencesRequest(reaction: v)
         case .setSection(let id): request = UpdateConversationPreferencesRequest(categoryId: id)
         case .setOrderInCategory: request = UpdateConversationPreferencesRequest()

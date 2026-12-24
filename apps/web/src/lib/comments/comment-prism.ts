@@ -2,19 +2,18 @@ import { transcriptTranslationTexts } from '@meeshy/shared/types/attachment-audi
 import { buildPostTranslationRecord } from '@meeshy/shared/utils/conversation-helpers';
 
 import type { FeedMedia } from '@/lib/api/feed-pages';
-import { electServedAudio, prismFor, type Served, type ServedTrack } from '@/lib/api/prism';
+import { electServedAudio, type Served, type ServedTrack } from '@/lib/api/prism';
 import type { PostComment } from '@/lib/api/publication-comments';
+import { chosenLanguages } from '@/lib/feed/content-translation';
 import { resolveFeedText } from '@/lib/feed/text';
-import { languageBand } from '@/lib/reading-mode/meta';
 
 /**
  * **LE PRISME D'UN COMMENTAIRE, TEXTE ET VOCAL** (#16541) — la jumelle, pour
  * une rangée de commentaire, de ce que la bulle d'un message résout
- * (`servedRowLanguage`, `languageBand`, `electServedAudio`) : UNE descente,
- * rangée par la langue que le lecteur explore au geste (`prismFor`), d'où
- * sortent le texte servi, la langue que la rangée sert VRAIMENT (le texte, ou
- * la transcription d'un vocal sans texte), et la bande de drapeaux des autres
- * langues disponibles — l'original en tête.
+ * (`servedRowLanguage`, `electServedAudio`) : UNE descente, d'où sortent le
+ * texte servi et la langue que la rangée sert VRAIMENT (le texte, ou la
+ * transcription d'un vocal sans texte). La version choisie dessus passe avant
+ * les réglages (`chosenLanguages`).
  *
  * La piste d'un vocal est élue par la langue de SA transcription servie,
  * jamais par une descente parallèle (cycle 128 du `CLAUDE.md` racine).
@@ -53,7 +52,7 @@ export function commentTranslatedLanguages(comment: Pick<PostComment, 'translati
 }
 
 export type CommentPrism = {
-  /** Le prisme du lecteur, la langue explorée en tête — remis aux vocaux de la rangée. */
+  /** Les langues descendues — remises aux vocaux de la rangée. */
   readonly prism: readonly string[];
   /** Le TEXTE servi. */
   readonly text: Served;
@@ -61,29 +60,22 @@ export type CommentPrism = {
   readonly originalLanguage: string;
   /** La langue que la rangée sert VRAIMENT. */
   readonly servedLanguage: string;
-  /** Les drapeaux à offrir — jamais la langue déjà servie. */
-  readonly band: readonly string[];
 };
 
 export function commentPrism(params: {
   readonly comment: Pick<PostComment, 'content' | 'originalLanguage' | 'translations' | 'media'>;
-  readonly readerLanguages: readonly string[];
-  readonly displayLanguage: string | null;
+  readonly displayLanguages: readonly string[];
+  /** La version choisie sur ce commentaire ; elle l'emporte sur les réglages. */
+  readonly chosen: string | undefined;
 }): CommentPrism {
-  const { comment, readerLanguages, displayLanguage } = params;
-  const prism = prismFor({ readerLanguages, displayLanguage: displayLanguage ?? undefined });
-  const text = resolveFeedText({ preferredLanguages: prism, originalLanguage: comment.originalLanguage, translations: comment.translations, content: comment.content, kind: 'comment' });
+  const { comment, displayLanguages, chosen } = params;
   const commentLanguage = comment.originalLanguage ?? '';
-  const voice = text.text.trim() === '' ? (comment.media ?? []).find(isAudio) : undefined;
+  const voice = comment.content.trim() === '' ? (comment.media ?? []).find(isAudio) : undefined;
+  const originalLanguage = voice?.transcription?.language ?? commentLanguage;
+  const prism = chosenLanguages(chosen, originalLanguage, displayLanguages);
+  const text = resolveFeedText({ preferredLanguages: prism, originalLanguage: comment.originalLanguage, translations: comment.translations, content: comment.content, kind: 'comment' });
   const described =
     voice === undefined ? null : electServedAudio({ preferredLanguages: prism, attachment: audioPieceOf(voice), fallbackLanguage: commentLanguage }).described;
-  const originalLanguage = voice?.transcription?.language ?? commentLanguage;
   const servedLanguage = described !== null && described.text !== '' ? described.language : text.language;
-  const band = languageBand({
-    originalLanguage,
-    preferredLanguages: readerLanguages,
-    translations: commentTranslatedLanguages(comment),
-    servedLanguage,
-  }).filter((code) => code !== '');
-  return { prism, text, originalLanguage, servedLanguage, band };
+  return { prism, text, originalLanguage, servedLanguage };
 }

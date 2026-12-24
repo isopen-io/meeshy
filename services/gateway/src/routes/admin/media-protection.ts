@@ -22,8 +22,8 @@
  * message à vue unique peut porter une pièce jointe qui, elle, ne déclare
  * rien ; l'inverse est vrai pour un message ordinaire portant une pièce
  * jointe floutée seule. `mediaAttachmentIsProtected` lit les deux : la pièce
- * jointe ELLE-MÊME, et le MESSAGE qui la porte (plus `expiresAt` et
- * `deletedAt`, qu'aucun `MessageAttachment` ne porte).
+ * jointe ELLE-MÊME, et le MESSAGE qui la porte (plus `expiresAt`, `deletedAt`
+ * et `lifetimeEndsAt`, qu'aucun `MessageAttachment` ne porte).
  *
  * ## Deux appelants, une seule forme
  *
@@ -49,6 +49,7 @@
  * ne s'est simplement pas encore dupliqué. Il est déplacé ici, à côté de son
  * jumeau média, pour la même raison que celui-ci y vit déjà.
  */
+import { isWithinMessageLifetime } from '@meeshy/shared/utils/message-lifetime';
 import { maskedAttachment } from '../../services/notifications/notification-preview';
 
 /**
@@ -70,8 +71,9 @@ export { attachmentProtectionSelect } from '../../services/attachments/attachmen
 
 /**
  * Fragment de `select` Prisma pour les colonnes de protection du `Message`
- * qui porte une pièce jointe — les trois mêmes, plus `expiresAt` (éphémère)
- * et `deletedAt` (message supprimé). À nicher sous `message: { select: ... } }`
+ * qui porte une pièce jointe — les trois mêmes, plus `expiresAt` (éphémère),
+ * `deletedAt` (message supprimé) et `lifetimeEndsAt` (durée de vie de la
+ * conversation, #26334). À nicher sous `message: { select: ... } }`
  * quand la ligne interrogée EST une pièce jointe (`MessageAttachment`), ou à
  * fusionner directement dans le `select` de `Message` quand la ligne
  * interrogée EST le message.
@@ -82,15 +84,16 @@ export const messageProtectionSelect = {
   effectFlags: true,
   expiresAt: true,
   deletedAt: true,
+  lifetimeEndsAt: true,
 } as const;
 
 /**
  * Fragment de `select` Prisma pour les six colonnes que `messageContentIsProtected`
  * (plus bas) exige de son appelant — les quatre partagées avec le contexte
  * média ci-dessus (`isViewOnce`, `isBlurred`, `effectFlags`, `expiresAt`) plus
- * les deux propres au TEXTE (`isEncrypted`, `encryptionMode`). PAS `deletedAt` :
- * cette colonne ne gouverne que le contexte MÉDIA ; le prédicat texte ne la lit
- * pas. #4388 — déplacé depuis `conversation-messages-sovereign.ts`, qui le
+ * les deux propres au TEXTE (`isEncrypted`, `encryptionMode`). PAS `deletedAt`
+ * ni `lifetimeEndsAt` : ces colonnes ne gouvernent que le contexte MÉDIA ; un
+ * message que plus personne ne reçoit relève de `reported-message-reading.ts`. #4388 — déplacé depuis `conversation-messages-sovereign.ts`, qui le
  * composait jusque-là en colonnes individuelles à l'intérieur de son propre
  * `select` littéral, sans nom réutilisable — c'est cette absence de nom qui
  * a laissé `content.ts` reconstruire la même liste à la main (#4384).
@@ -113,6 +116,7 @@ export interface AttachmentProtectionFlags {
 export interface MessageProtectionContext extends AttachmentProtectionFlags {
   readonly expiresAt?: Date | string | null;
   readonly deletedAt?: Date | string | null;
+  readonly lifetimeEndsAt?: Date | null;
 }
 
 /**
@@ -133,6 +137,14 @@ export interface MessageProtectionFields {
 }
 
 /**
+ * Plus personne ne reçoit le message qui porte ce média : il a été retiré, ou sa
+ * durée de vie est passée. Le NOM du fichier part alors avec ses adresses — c'est
+ * un texte de l'auteur, et le message qui le montrait n'est plus servi (#26334).
+ */
+export const mediaMessageIsGone = (message: MessageProtectionContext | null | undefined, now: Date = new Date()): boolean =>
+  message != null && (Boolean(message.deletedAt) || !isWithinMessageLifetime(message, now));
+
+/**
  * `true` si le CONTENU de cette pièce jointe ne doit pas voyager : la ligne
  * reste LISTABLE (id, taille, date, nom) — un administrateur doit pouvoir
  * constater qu'un média existe — mais `fileUrl` / `thumbnailUrl` doivent
@@ -144,7 +156,7 @@ export function mediaAttachmentIsProtected(
 ): boolean {
   if (message) {
     if (maskedAttachment(message)) return true;
-    if (message.deletedAt) return true;
+    if (mediaMessageIsGone(message)) return true;
     if (message.expiresAt && new Date(message.expiresAt).getTime() <= Date.now()) return true;
   }
   return maskedAttachment(attachment);

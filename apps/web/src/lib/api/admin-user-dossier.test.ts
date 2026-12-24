@@ -299,10 +299,11 @@ describe('les signalements reçus', () => {
       transport: transport({
         data: [
           { id: 'r1', reportType: 'spam', status: 'pending', message: null, conversation: null },
-          { id: 'r2', reportType: 'spam', status: 'resolved', resolvedAt: '2026-09-02T00:00:00Z', message: { id: 'm2', content: 'texte', deletedAt: '2026-09-01T00:00:00Z' }, conversation: { id: 'c1', title: ' Famille ' } },
+          { id: 'r2', reportType: 'spam', status: 'resolved', resolvedAt: '2026-09-02T00:00:00Z', message: { id: 'm2', content: null, deletedAt: '2026-09-01T00:00:00Z' }, conversation: { id: 'c1', title: ' Famille ' } },
           { id: 'r3', reportType: 'spam', status: 'pending', message: { id: 'm3', content: 'bonjour', deletedAt: null }, conversation: { id: 'c1', title: null } },
+          { id: 'r4', reportType: 'spam', status: 'pending', message: { id: 'm4', content: 'menace', deletedAt: '2026-09-01T00:00:00Z' }, conversation: { id: 'c1', title: null } },
         ],
-        pagination: { total: 3 },
+        pagination: { total: 4 },
       }),
       userId: 'u1',
       offset: 0,
@@ -312,6 +313,8 @@ describe('les signalements reçus', () => {
       ['deleted', null],
       ['deleted', null],
       ['shown', 'bonjour'],
+      // Échu, signalement ouvert : la passerelle sert encore son extrait, il se lit (#26371).
+      ['shown', 'menace'],
     ]);
     expect(rows[1]?.conversation).toEqual({ id: 'c1', title: 'Famille' });
     expect(rows[1]?.resolvedAt).toBe('2026-09-02T00:00:00Z');

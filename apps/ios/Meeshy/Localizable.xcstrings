@@ -5189,43 +5189,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "كل شيء مشفّر على هاتفك. لا يتلقى Meeshy رمزك ولا يمكنه استعادته."
+            "value": "كل شيء مشفّر على هاتفك. الرمز المنسي لا يُستعاد."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alles wird auf deinem Telefon verschlüsselt. Meeshy erhält deinen Code nicht und kann ihn nicht wiederfinden."
+            "value": "Alles wird auf deinem Telefon verschlüsselt. Ein vergessener Code lässt sich nicht wiederherstellen."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Everything is encrypted on your phone. Meeshy neither receives nor recovers your code."
+            "value": "Everything is encrypted on your phone. A forgotten code cannot be recovered."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Todo se cifra en tu teléfono. Meeshy no recibe tu código ni puede recuperarlo."
+            "value": "Todo se cifra en tu teléfono. Un código olvidado no se puede recuperar."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tout est chiffré sur ton téléphone. Meeshy ne reçoit ni ne retrouve ton code."
+            "value": "Tout est chiffré sur ton téléphone. Un code oublié ne se retrouve pas."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tutto è cifrato sul tuo telefono. Meeshy non riceve il tuo codice e non può recuperarlo."
+            "value": "Tutto è cifrato sul tuo telefono. Un codice dimenticato non si recupera."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tudo é criptografado no seu telefone. O Meeshy não recebe seu código nem pode recuperá-lo."
+            "value": "Tudo é criptografado no seu telefone. Um código esquecido não pode ser recuperado."
           }
         }
       }
@@ -8479,43 +8479,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "لا يستطيع Meeshy قراءة النسخة المحفوظة هنا. النسخة الأصلية لا تتغير."
+            "value": "النسخة الأصلية لا تتغير."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Meeshy kann die hier aufbewahrte Kopie nicht lesen. Das Original ändert sich nicht."
+            "value": "Das Original ändert sich nicht."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Meeshy cannot read the copy kept here. The original does not change."
+            "value": "The original does not change."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Meeshy no puede leer la copia guardada aquí. El original no cambia."
+            "value": "El original no cambia."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Meeshy ne peut pas lire la copie gardée ici. L'original ne change pas."
+            "value": "L'original ne change pas."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Meeshy non può leggere la copia conservata qui. L'originale non cambia."
+            "value": "L'originale non cambia."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O Meeshy não pode ler a cópia guardada aqui. O original não muda."
+            "value": "O original não muda."
           }
         }
       }
@@ -10970,43 +10970,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "حُفظ الرمز دون إرساله"
+            "value": "حُفظ الرمز"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Code gespeichert, ohne gesendet zu werden"
+            "value": "Code gespeichert"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Code saved without being sent"
+            "value": "Code saved"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Código guardado sin enviarse"
+            "value": "Código guardado"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Code enregistré sans être envoyé"
+            "value": "Code enregistré"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codice salvato senza essere inviato"
+            "value": "Codice salvato"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Código salvo sem ser enviado"
+            "value": "Código salvo"
           }
         }
       }
@@ -11299,43 +11299,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "الـ Kernel خزانة مشفّرة على هاتفك. لا يتلقى Meeshy سوى ملفات غير مقروءة. لا يُنشأ شيء قبل الخطوة الأخيرة."
+            "value": "الـ Kernel خزانة مشفّرة على هاتفك. لا يُنشأ شيء قبل الخطوة الأخيرة."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Kernel ist ein auf deinem Telefon verschlüsselter Tresor. Meeshy erhält nur unlesbare Dateien. Vor dem letzten Schritt wird nichts erstellt."
+            "value": "Der Kernel ist ein auf deinem Telefon verschlüsselter Tresor. Vor dem letzten Schritt wird nichts erstellt."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Kernel is a vault encrypted on your phone. Meeshy only receives unreadable files. Nothing is created before the last step."
+            "value": "The Kernel is a vault encrypted on your phone. Nothing is created before the last step."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El Kernel es una caja fuerte cifrada en tu teléfono. Meeshy solo recibe archivos ilegibles. No se crea nada antes del último paso."
+            "value": "El Kernel es una caja fuerte cifrada en tu teléfono. No se crea nada antes del último paso."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le Kernel est un coffre chiffré sur ton téléphone. Meeshy n'en reçoit que des fichiers illisibles. Rien n'est créé avant la dernière étape."
+            "value": "Le Kernel est un coffre chiffré sur ton téléphone. Rien n'est créé avant la dernière étape."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Il Kernel è una cassaforte cifrata sul tuo telefono. Meeshy riceve solo file illeggibili. Nulla viene creato prima dell'ultimo passaggio."
+            "value": "Il Kernel è una cassaforte cifrata sul tuo telefono. Nulla viene creato prima dell'ultimo passaggio."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O Kernel é um cofre criptografado no seu telefone. O Meeshy só recebe arquivos ilegíveis. Nada é criado antes da última etapa."
+            "value": "O Kernel é um cofre criptografado no seu telefone. Nada é criado antes da última etapa."
           }
         }
       }
@@ -11393,43 +11393,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "رمزك لا يغادر هاتفك أبدًا: منه يُصنع المفتاح الذي يفتح الخزانة. تجنّب ما قد يخمّنه شخص قريب منك."
+            "value": "منه يُصنع المفتاح الذي يفتح الخزانة. تجنّب ما قد يخمّنه شخص قريب منك."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dein Code verlässt nie dein Telefon: Aus ihm entsteht der Schlüssel zum Tresor. Vermeide, was jemand aus deinem Umfeld erraten könnte."
+            "value": "Aus ihm entsteht der Schlüssel zum Tresor. Vermeide, was jemand aus deinem Umfeld erraten könnte."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your code never leaves your phone: it builds the key that opens the vault. Avoid anything someone close could guess."
+            "value": "It builds the key that opens the vault. Avoid anything someone close could guess."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tu código nunca sale de tu teléfono: sirve para fabricar la llave que abre la caja. Evita lo que alguien cercano adivinaría."
+            "value": "Sirve para fabricar la llave que abre la caja. Evita lo que alguien cercano adivinaría."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ton code ne quitte jamais ton téléphone : il sert à fabriquer la clé qui ouvre le coffre. Évite ce qu'un proche devinerait."
+            "value": "Il sert à fabriquer la clé qui ouvre le coffre. Évite ce qu'un proche devinerait."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Il tuo codice non lascia mai il telefono: serve a creare la chiave che apre la cassaforte. Evita ciò che una persona vicina indovinerebbe."
+            "value": "Serve a creare la chiave che apre la cassaforte. Evita ciò che una persona vicina indovinerebbe."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seu código nunca sai do telefone: ele gera a chave que abre o cofre. Evite o que alguém próximo adivinharia."
+            "value": "Ele gera a chave que abre o cofre. Evite o que alguém próximo adivinharia."
           }
         }
       }
@@ -104183,196 +104183,6 @@
         }
       }
     },
-    "call.transcript.disclaimer.endToEnd": {
-      "comment": "Mention du journal d'après l'appel dans une conversation chiffrée de bout en bout : rien ne quitte l'appareil (#17864).",
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "النسخ النصي محفوظ على هذا الجهاز فقط: لا يغادر شيء محادثة مشفّرة من طرف إلى طرف."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transkription nur auf diesem Gerät gespeichert: Aus einer Ende-zu-Ende-verschlüsselten Unterhaltung verlässt nichts das Gerät."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transcript kept on this device only: nothing leaves an end-to-end encrypted conversation."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transcripción guardada solo en este dispositivo: nada sale de una conversación cifrada de extremo a extremo."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transcription gardée sur cet appareil seulement : rien ne quitte une conversation chiffrée de bout en bout."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trascrizione conservata solo su questo dispositivo: nulla esce da una conversazione cifrata end-to-end."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transcrição guardada somente neste dispositivo: nada sai de uma conversa com criptografia de ponta a ponta."
-          }
-        }
-      }
-    },
-    "call.transcript.disclaimer.question": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "أين توجد هذه النسخة النصية؟"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wo findet sich diese Transkription noch?"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Where can this transcript be found?"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Dónde se puede encontrar esta transcripción?"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Où se retrouve cette transcription ?"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dove si ritrova questa trascrizione?"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Onde mais esta transcrição aparece?"
-          }
-        }
-      }
-    },
-    "call.transcript.disclaimer.note": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "قد تظهر في نسخة احتياطية على iCloud أو Finder لهذا الجهاز. وتشمل كلام محدّثك كما ورد أثناء المكالمة."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sie kann in einem iCloud- oder Finder-Backup dieses Geräts enthalten sein. Sie enthält die während des Anrufs empfangenen Worte Ihres Gesprächspartners."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "It may be included in this device's iCloud or Finder backup. It includes your interlocutor's words, as received during the call."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Puede incluirse en una copia de seguridad de iCloud o Finder de este dispositivo. Incluye las palabras de tu interlocutor tal como se recibieron durante la llamada."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Elle peut figurer dans une sauvegarde iCloud ou Finder de cet appareil. Elle inclut les paroles de votre interlocuteur, telles que reçues pendant l'appel."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Può comparire in un backup iCloud o Finder di questo dispositivo. Include le parole del tuo interlocutore, così come ricevute durante la chiamata."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pode constar em um backup do iCloud ou do Finder deste dispositivo. Inclui as palavras do seu interlocutor, como recebidas durante a chamada."
-          }
-        }
-      }
-    },
-    "call.transcript.disclaimer.server": {
-      "comment": "Mention du journal d'après l'appel dans une conversation en clair : le serveur garde les phrases finales (#17864).",
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "النسخ النصي محفوظ على هذا الجهاز، وللجمل النهائية على خادم Meeshy."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transkription auf diesem Gerät gespeichert und, für die endgültigen Sätze, auf dem Meeshy-Server."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transcript kept on this device and, for the final sentences, on the Meeshy server."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transcripción guardada en este dispositivo y, para las frases finales, en el servidor de Meeshy."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transcription gardée sur cet appareil et, pour les phrases finales, sur le serveur Meeshy."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trascrizione conservata su questo dispositivo e, per le frasi finali, sul server Meeshy."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transcrição guardada neste dispositivo e, para as frases finais, no servidor do Meeshy."
-          }
-        }
-      }
-    },
     "call.transcript.participant": {
       "extractionState": "manual",
       "localizations": {
@@ -142991,6 +142801,194 @@
         }
       }
     },
+    "conversation.prefs.translation": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الترجمة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übersetzung"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translation"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traducción"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traduction"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traduzione"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tradução"
+          }
+        }
+      }
+    },
+    "conversation.prefs.translation.inherit": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مثل الإعداد العام"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wie allgemeine Einstellung"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Same as general setting"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Como el ajuste general"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comme le réglage général"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Come l’impostazione generale"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Como a configuração geral"
+          }
+        }
+      }
+    },
+    "conversation.prefs.translation.translated": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الترجمة دائمًا"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Immer übersetzen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always translate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traducir siempre"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toujours traduire"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traduci sempre"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sempre traduzir"
+          }
+        }
+      }
+    },
+    "conversation.prefs.translation.original": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "النص الأصلي دائمًا"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Immer das Original"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always the original"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siempre el original"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toujours l’original"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sempre l’originale"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sempre o original"
+          }
+        }
+      }
+    },
     "conversation.prefs.pin": {
       "extractionState": "manual",
       "localizations": {
@@ -164387,53 +164385,6 @@
         }
       }
     },
-    "gallery.caption.languages": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "لغة التسمية التوضيحية"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sprache der Bildunterschrift"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Caption language"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Idioma del pie de foto"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Langue de la légende"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lingua della didascalia"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Idioma da legenda"
-          }
-        }
-      }
-    },
     "gallery.dimensions": {
       "extractionState": "manual",
       "localizations": {
@@ -167824,43 +167775,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "خزانة مشفّرة على هاتفك، يفتحها رمزك. لا يتلقى Meeshy هذا الرمز."
+            "value": "خزانة مشفّرة على هاتفك، يفتحها رمزك."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein auf deinem Telefon verschlüsselter Tresor, den dein Code öffnet. Meeshy erhält diesen Code nicht."
+            "value": "Ein auf deinem Telefon verschlüsselter Tresor, den dein Code öffnet."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A vault encrypted on your phone, opened by your code. Meeshy does not receive that code."
+            "value": "A vault encrypted on your phone, opened by your code."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Una caja fuerte cifrada en tu teléfono, abierta con tu código. Meeshy no recibe ese código."
+            "value": "Una caja fuerte cifrada en tu teléfono, abierta con tu código."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un coffre chiffré sur ton téléphone, ouvert par ton code. Meeshy ne reçoit pas ce code."
+            "value": "Un coffre chiffré sur ton téléphone, ouvert par ton code."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Una cassaforte cifrata sul tuo telefono, aperta dal tuo codice. Meeshy non riceve quel codice."
+            "value": "Una cassaforte cifrata sul tuo telefono, aperta dal tuo codice."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Um cofre criptografado no seu telefone, aberto pelo seu código. O Meeshy não recebe esse código."
+            "value": "Um cofre criptografado no seu telefone, aberto pelo seu código."
           }
         }
       }
@@ -177272,53 +177223,6 @@
         }
       }
     },
-    "message-detail.a11y.close-translation": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "إغلاق الترجمة"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Übersetzung schließen"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Close translation"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cerrar la traducción"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fermer la traduction"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chiudi la traduzione"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fechar a tradução"
-          }
-        }
-      }
-    },
     "message-detail.a11y.retranslate": {
       "extractionState": "manual",
       "localizations": {
@@ -179397,53 +179301,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Transcrever"
-          }
-        }
-      }
-    },
-    "message-detail.translate": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ترجمة"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Übersetzen"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Translate"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Traducir"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Traduire"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Traduci"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Traduzir"
           }
         }
       }
@@ -209606,6 +209463,100 @@
         }
       }
     },
+    "settings.auto_translation": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الترجمة تلقائيًا إلى %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatisch übersetzen: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatically translate into %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traducir automáticamente al %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traduire automatiquement en %@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traduci automaticamente in %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traduzir automaticamente para %@"
+          }
+        }
+      }
+    },
+    "settings.auto_translation.info": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ما زالت الترجمات تتحسن وقد تحتوي على أخطاء. النص الأصلي دائمًا على بُعد لمسة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übersetzungen werden noch besser und können Fehler enthalten. Das Original ist immer nur einen Fingertipp entfernt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translations are still improving and may contain mistakes. The original is always one tap away."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las traducciones siguen mejorando y pueden contener errores. El original está siempre a un toque."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les traductions s’améliorent encore et peuvent contenir des erreurs. L’original reste à un geste."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le traduzioni stanno ancora migliorando e possono contenere errori. L’originale resta a un tocco."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As traduções ainda estão melhorando e podem conter erros. O original fica sempre a um toque."
+          }
+        }
+      }
+    },
     "settings.interface_language": {
       "extractionState": "manual",
       "localizations": {
@@ -214124,43 +214075,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "تمرّ مكالماتك عبر خادم ترحيل من Meeshy: لا يرى محاورك عنوان IP الخاص بك. قد يكون الاتصال أبطأ قليلاً. ينطبق هذا الإعداد على هذا الجهاز."
+            "value": "لا يرى محاورك عنوان IP الخاص بك. قد يكون الاتصال أبطأ قليلاً. ينطبق هذا الإعداد على هذا الجهاز."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deine Anrufe laufen über ein Meeshy-Relais: Dein Gegenüber sieht deine IP-Adresse nicht. Die Verbindung kann etwas langsamer sein. Diese Einstellung gilt für dieses Gerät."
+            "value": "Dein Gegenüber sieht deine IP-Adresse nicht. Die Verbindung kann etwas langsamer sein. Diese Einstellung gilt für dieses Gerät."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your calls go through a Meeshy relay: the other person does not see your IP address. The connection may be a little slower. This setting applies to this device."
+            "value": "The other person does not see your IP address. The connection may be a little slower. This setting applies to this device."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tus llamadas pasan por un relé de Meeshy: tu interlocutor no ve tu dirección IP. La conexión puede ser un poco más lenta. Este ajuste se aplica a este dispositivo."
+            "value": "Tu interlocutor no ve tu dirección IP. La conexión puede ser un poco más lenta. Este ajuste se aplica a este dispositivo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vos appels passent par un relais Meeshy : votre correspondant ne voit pas votre adresse IP. La connexion peut être un peu plus lente. Ce réglage vaut pour cet appareil."
+            "value": "Votre correspondant ne voit pas votre adresse IP. La connexion peut être un peu plus lente. Ce réglage vaut pour cet appareil."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le tue chiamate passano da un relay Meeshy: il tuo interlocutore non vede il tuo indirizzo IP. La connessione può essere un po' più lenta. Questa impostazione vale per questo dispositivo."
+            "value": "Il tuo interlocutore non vede il tuo indirizzo IP. La connessione può essere un po' più lenta. Questa impostazione vale per questo dispositivo."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Suas chamadas passam por um relé da Meeshy: seu interlocutor não vê seu endereço IP. A conexão pode ser um pouco mais lenta. Esta configuração vale para este aparelho."
+            "value": "Seu interlocutor não vê seu endereço IP. A conexão pode ser um pouco mais lenta. Esta configuração vale para este aparelho."
           }
         }
       }
@@ -244198,53 +244149,6 @@
         }
       }
     },
-    "translation.error": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "فشلت الترجمة. حاول مرة أخرى."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Übersetzung ist fehlgeschlagen. Bitte erneut versuchen."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The translation failed. Please try again."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La traducción ha fallado. Inténtalo de nuevo."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La traduction a échoué. Réessayez."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La traduzione non è riuscita. Riprova."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A tradução falhou. Tente novamente."
-          }
-        }
-      }
-    },
     "twofactor.error.backupCodes": {
       "extractionState": "manual",
       "localizations": {
@@ -248465,100 +248369,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Enviando %1$lld/%2$lld amostras"
-          }
-        }
-      }
-    },
-    "voice.setup.configure": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "إعداد صوتي"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Meine Stimme einrichten"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Set up my voice"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Configurar mi voz"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Configurer ma voix"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Configura la mia voce"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Configurar minha voz"
-          }
-        }
-      }
-    },
-    "voice.setup.hint": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "يفتح إعدادات صوتك"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Öffnet die Einstellungen deiner Stimme"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Opens your voice settings"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abre la configuración de tu voz"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ouvre la configuration de votre voix"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apre la configurazione della tua voce"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abre a configuração da sua voz"
           }
         }
       }
@@ -401182,100 +400992,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Seus links de indicação"
-          }
-        }
-      }
-    },
-    "profile.edit.autoTranslate": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ترجمة تلقائية"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automatisch übersetzen"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Translate automatically"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Traducir automáticamente"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Traduire automatiquement"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Traduci automaticamente"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Traduzir automaticamente"
-          }
-        }
-      }
-    },
-    "profile.edit.autoTranslate.hint": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "تقرأ كل شيء بلغتك الأساسية."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Du liest alles in deiner Hauptsprache."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You read everything in your main language."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lees todo en tu idioma principal."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tu lis tout dans ta langue principale."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Leggi tutto nella tua lingua principale."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Você lê tudo no seu idioma principal."
           }
         }
       }

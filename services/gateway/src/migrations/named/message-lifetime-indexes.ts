@@ -1,4 +1,5 @@
-import type { Db } from 'mongodb';
+import { LIFETIME_TO_ANNOUNCE } from '../../services/messaging/lapsedMessages';
+import { layPartialIndex } from './declared-indexes';
 import type { NamedMigration } from './types';
 
 /**
@@ -7,37 +8,22 @@ import type { NamedMigration } from './types';
  * collection `Message`. Jamais par `prisma db push` (#9035), qui ne sait pas
  * dire un index PARTIEL.
  *
- * Partiel sur `lifetimeEndsAt` de type date : seuls les messages d'une
- * conversation à durée de vie y entrent, les autres ne coûtent ni place ni
- * écriture. Additive et idempotente.
+ * Partiel : seuls y entrent les messages d'une conversation à durée de vie dont
+ * la fin reste à annoncer. Les autres ne coûtent ni place ni écriture, et ni les
+ * échus conservés ni les supprimés n'allongent une passe. Son expression EST
+ * celle que le balayage demande : `services/messaging/lapsedMessages.ts` dit
+ * pourquoi. Additive et idempotente.
  */
 
-const COLLECTION = 'Message';
-export const MESSAGE_LIFETIME_INDEX = 'Message_lifetimeEndsAt_partial_idx';
-const KEY = { lifetimeEndsAt: 1, lifetimeAnnouncedAt: 1 } as const;
-const PARTIAL = { lifetimeEndsAt: { $type: 'date' } } as const;
-
-async function alreadyThere(db: Db): Promise<boolean> {
-  const collections = await db.listCollections({ name: COLLECTION }).toArray();
-  if (collections.length === 0) return false;
-  const indexes = await db.collection(COLLECTION).listIndexes().toArray();
-  return indexes.some((index) => index.name === MESSAGE_LIFETIME_INDEX);
-}
+export const MESSAGE_LIFETIME_INDEX = {
+  name: 'Message_lifetimeEndsAt_partial_idx',
+  key: { lifetimeEndsAt: 1 },
+  partialFilterExpression: LIFETIME_TO_ANNOUNCE,
+} as const;
 
 export const messageLifetimeIndexes: NamedMigration = {
   name: '2026-12-24-message-lifetime-indexes',
   issue: '#26334',
   summary: 'index partiel de Message sur l’échéance de durée de vie (balayage des messages échus)',
-  async run({ db, dryRun, log }) {
-    if (await alreadyThere(db)) {
-      log(`  ${MESSAGE_LIFETIME_INDEX} : déjà posé`);
-      return;
-    }
-    if (dryRun) {
-      log(`  poserait l'index partiel ${MESSAGE_LIFETIME_INDEX}`);
-      return;
-    }
-    await db.collection(COLLECTION).createIndex(KEY, { name: MESSAGE_LIFETIME_INDEX, partialFilterExpression: PARTIAL });
-    log(`  ${MESSAGE_LIFETIME_INDEX} posé`);
-  },
+  run: ({ db, dryRun, log }) => layPartialIndex({ db, dryRun, log, collection: 'Message', index: MESSAGE_LIFETIME_INDEX }),
 };

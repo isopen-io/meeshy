@@ -198,6 +198,20 @@ export const PAGE_TERMS: ContentPage = {
       ],
     },
     {
+      title: 'Appels',
+      blocks: [
+        {
+          kind: 'paragraphes',
+          body: [
+            "Quand les sous-titres d'un appel sont activés, Meeshy garde sur ses serveurs le texte de ce qui a été dit, y compris par les autres personnes de l'appel. Seules les personnes qui ont participé à cet appel peuvent le relire. Sur un téléphone, une copie chiffrée reste aussi sur l'appareil ; elle peut se trouver dans la sauvegarde de l'appareil.",
+            "Supprimer la transcription depuis la fiche de l'appel efface la copie de votre appareil, pas celle des serveurs de Meeshy.",
+            "Dans une conversation chiffrée de bout en bout, Meeshy ne reçoit pas ce texte : il reste sur votre appareil.",
+            "Un appel relie directement les appareils quand c'est possible : les personnes de l'appel peuvent alors connaître votre adresse IP. Quand vous choisissez de masquer votre adresse IP, vos appels passent par un relais de Meeshy ; si aucun relais n'est disponible, l'appel n'a pas lieu.",
+          ],
+        },
+      ],
+    },
+    {
       title: 'Services tiers intégrés',
       blocks: [
         {

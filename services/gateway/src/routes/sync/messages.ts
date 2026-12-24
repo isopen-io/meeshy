@@ -1,4 +1,4 @@
-import { withinMessageLifetime } from '@meeshy/shared/utils/message-lifetime';
+import { SERVED_MESSAGE_LIFETIME_SELECT, withinMessageLifetime } from '@meeshy/shared/utils/message-lifetime';
 import type { FastifyInstance } from 'fastify';
 import { withServedEditAttribution, type EditAttributionReader } from '@meeshy/shared/utils/message-edit-attribution';
 import { servedClientMessageId } from '../../services/messaging/clientMessageIdOwnership';
@@ -229,7 +229,14 @@ export const SYNC_MESSAGE_SERVED_FIELDS = Object.keys(syncMessageSelect) as read
 // chose pour laquelle le champ existe. `sparse-fieldset.ts` l'écrit comme une
 // loi — « une garde de confidentialité ne doit jamais dépendre d'un paramètre
 // d'appelant » — et c'est elle qu'on applique ici.
-const SYNC_MESSAGE_PINNED = ['id', 'conversationId', 'senderId', 'createdAt', 'updatedAt', 'messageSource', 'messageType', 'expiresAt', 'viewOnceBurnedAt', 'ephemeralDuration', 'effectFlags', 'replyToId'] as const;
+// #26334 — les trois colonnes de la DURÉE DE VIE aussi : l'échéance se sert PAR
+// LECTEUR (`lifetimeDeadlineView`), et `?fields=messages.lifetimeEndsAt` seul
+// sortait la colonne brute, qui dit à l'auteur quand l'autre a reçu.
+const SYNC_MESSAGE_PINNED = [
+  'id', 'conversationId', 'senderId', 'createdAt', 'updatedAt', 'messageSource', 'messageType', 'expiresAt',
+  'viewOnceBurnedAt', 'ephemeralDuration', 'effectFlags', 'replyToId',
+  ...(Object.keys(SERVED_MESSAGE_LIFETIME_SELECT) as (keyof typeof SERVED_MESSAGE_LIFETIME_SELECT)[]),
+] as const;
 
 /**
  * Les SIX colonnes de `MESSAGE_PROTECTION_SELECT`, relevées mécaniquement
@@ -303,6 +310,14 @@ function servedPinnedFor(fields: FieldSet): readonly string[] {
   return contentServi ? [...SYNC_MESSAGE_SERVED_PINNED, ...PROTECTION_KEYS, ...AT_REST_SERVED_KEYS] : SYNC_MESSAGE_SERVED_PINNED;
 }
 
+type SyncMessageReader = {
+  readonly readerParticipantId: string | undefined;
+  readonly signer: ReaderFileUrlSigner | null;
+  readonly editReader: EditAttributionReader | undefined;
+  readonly ephemeralReader: EphemeralReaderResolution | undefined;
+  readonly readsDeadline: boolean;
+};
+
 /**
  * Ce que la ligne Prisma devient sur le fil.
  *
@@ -325,13 +340,8 @@ function servedPinnedFor(fields: FieldSet): readonly string[] {
  * `readerParticipantId` est l'id du lecteur DANS CETTE conversation, et pas un
  * id global : `Participant` est une ligne par conversation.
  */
-function serializeSyncMessage(
-  message: SyncMessage,
-  readerParticipantId: string | undefined,
-  signer: ReaderFileUrlSigner | null,
-  editReader: EditAttributionReader | undefined,
-  ephemeralReader: EphemeralReaderResolution | undefined,
-): Record<string, unknown> {
+function serializeSyncMessage(message: SyncMessage, reader: SyncMessageReader): Record<string, unknown> {
+  const { readerParticipantId, signer, editReader, ephemeralReader, readsDeadline } = reader;
   // `translations` et `attachments` sont des colonnes PROJETABLES depuis
   // #4173 : une projection qui ne les nomme pas les laisse absentes de la
   // ligne. Les deux transformations ne s'appliquent donc qu'à ce qui est là —
@@ -348,7 +358,11 @@ function serializeSyncMessage(
     // du LECTEUR, et la projection partagée est la seule à la savoir dire.
     // Appliquée AVANT `restrictFields` : une projection qui ne sert pas le bloc
     // de protection le retire ensuite, comme avant ce lot.
-    ...(brut.isViewOnce === undefined ? {} : mapMessageProtectionFields(message, ephemeralReader)),
+    //
+    // #26334 — et TOUJOURS appliquée : l'échéance d'éphémère comme celle de la
+    // durée de vie se nomment seules (`?fields=messages.expiresAt`), et une
+    // colonne sautée par la projection partait brute. Tout ce qu'elle lit est épinglé.
+    ...mapMessageProtectionFields(message, ephemeralReader, readsDeadline),
     ...(brut.translations === undefined
       ? {}
       : {
@@ -733,13 +747,13 @@ export async function syncMessages(opts: {
             // alors comme ils retirent un éphémère échu. N'allonge jamais une
             // vie, et passe par `restrictFields` comme le reste.
             withInheritedExpiry(
-              serializeSyncMessage(
-                m,
-                readerParticipantIdByConversation.get(m.conversationId),
-                fileUrlSigner,
-                opts.editAttributionReader,
-                readerPage.deadlines.get(m.id),
-              ) as Record<string, unknown> & { id: string },
+              serializeSyncMessage(m, {
+                readerParticipantId: readerParticipantIdByConversation.get(m.conversationId),
+                signer: fileUrlSigner,
+                editReader: opts.editAttributionReader,
+                ephemeralReader: readerPage.deadlines.get(m.id),
+                readsDeadline: readerPage.readsDeadline(m),
+              }) as Record<string, unknown> & { id: string },
               readerPage.inherited,
             ),
             fields,
