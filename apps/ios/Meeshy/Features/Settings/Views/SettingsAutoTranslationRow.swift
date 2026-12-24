@@ -17,7 +17,7 @@ nonisolated struct AutoTranslationSetting: Equatable, Sendable {
 
     static var note: String {
         String(localized: "settings.auto_translation.info",
-               defaultValue: "Les traductions s’améliorent encore et peuvent contenir des erreurs. L’original reste à un geste.",
+               defaultValue: "Une traduction peut contenir des erreurs. L’original reste à un geste.",
                bundle: .main)
     }
 
