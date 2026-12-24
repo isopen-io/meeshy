@@ -94,7 +94,7 @@
     <string name="delete_account_warning_messages">كل رسائلك</string>
     <string name="delete_account_warning_preferences">تفضيلاتك وإعداداتك</string>
     <string name="kernel_entry_open">فتح My Kernel</string>
-    <string name="kernel_entry_summary">خزانة مشفّرة على هاتفك، يفتحها رمزك. لا يتلقى Meeshy هذا الرمز.</string>
+    <string name="kernel_entry_summary">خزانة مشفّرة على هاتفك، يفتحها رمزك.</string>
     <string name="kernel_title">Kernel</string>
     <string name="legal_language_picker_a11y">لغة المستند</string>
     <string name="licenses_agpl_title">نص ترخيص AGPL-3.0</string>
@@ -296,7 +296,7 @@
     <string name="settings_packs_domain">نوع الحزمة</string>
     <string name="settings_privacy_calls">المكالمات</string>
     <string name="settings_privacy_calls_hide_ip">إخفاء عنوان IP الخاص بي</string>
-    <string name="settings_privacy_calls_hide_ip_info">تمرّ مكالماتك عبر خادم ترحيل من Meeshy: لا يرى محاورك عنوان IP الخاص بك. قد يكون الاتصال أبطأ قليلاً. ينطبق هذا الإعداد على هذا الجهاز.</string>
+    <string name="settings_privacy_calls_hide_ip_info">لا يرى محاورك عنوان IP الخاص بك. قد يكون الاتصال أبطأ قليلاً. ينطبق هذا الإعداد على هذا الجهاز.</string>
     <string name="settings_privacy_calls_hide_ip_question">ماذا يفعل «إخفاء عنوان IP الخاص بي»؟</string>
     <string name="settings_privacy_policy">سياسة الخصوصية</string>
     <string name="settings_privacy_title">الخصوصية</string>

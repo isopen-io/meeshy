@@ -52,11 +52,12 @@ class EpureReglagesReperesStringsTest {
     }
 
     @Test
-    fun `the diagnostics info does not repeat the privacy promise that stays visible`() {
+    fun `the diagnostics card says what the list holds and nothing about what leaves the device`() {
         assertThat(fr("crash_reports_note"))
             .isEqualTo("Si l'application se ferme de façon inattendue, un rapport est enregistré ici pour le support.")
-        assertThat(fr("crash_reports_privacy")).isEqualTo("Rien ne quitte l'appareil sans votre partage.")
-        assertThat(fr("crash_reports_question")).isEqualTo("Quand un rapport est-il enregistré ?")
+        val card = source("CrashReportScreen.kt").substringAfter("private fun InfoCard()").substringBefore("private fun ReportCard(")
+        assertThat(card).contains("R.string.crash_reports_note")
+        assertThat(card).doesNotContain("MeeshyInfoNoted")
     }
 
     @Test

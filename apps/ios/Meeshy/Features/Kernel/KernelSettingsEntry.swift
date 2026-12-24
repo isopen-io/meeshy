@@ -12,7 +12,7 @@ struct KernelSettingsEntry: View {
 
     private static var open: String { String(localized: "kernel.entry.open", defaultValue: "Ouvrir My Kernel", bundle: .main) }
     private static var summary: String {
-        String(localized: "kernel.entry.summary", defaultValue: "Un coffre chiffré sur ton téléphone, ouvert par ton code. Meeshy ne reçoit pas ce code.", bundle: .main)
+        String(localized: "kernel.entry.summary", defaultValue: "Un coffre chiffré sur ton téléphone, ouvert par ton code.", bundle: .main)
     }
 
     /// Le coffre à côté de sa phrase ; au-dessus d'elle quand le texte est très grand.

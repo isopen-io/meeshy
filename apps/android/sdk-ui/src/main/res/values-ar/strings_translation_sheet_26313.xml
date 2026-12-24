@@ -24,7 +24,7 @@
     <string name="kit_translation_sheet_failure_unsupported_pair">هذه اللغة غير مدعومة لهذا المحتوى.</string>
     <string name="kit_translation_sheet_failure_timeout">استغرقت الترجمة وقتًا طويلًا.</string>
     <string name="kit_translation_sheet_failure_offline">لم يكن هناك اتصال أثناء الطلب.</string>
-    <string name="kit_translation_sheet_failure_consent_required">لم يسمح صاحب المحتوى بمعالجة صوته.</string>
+    <string name="kit_translation_sheet_failure_consent_required">معالجة الصوت غير مفعّلة على هذا الحساب.</string>
     <string name="kit_translation_sheet_failure_not_allowed">لم يعد بإمكانك الوصول إلى هذا المحتوى.</string>
     <string name="kit_translation_sheet_failure_content_gone">لم يعد هذا المحتوى موجودًا.</string>
     <string name="kit_translation_sheet_refusal_deleted">لم يعد هذا المحتوى موجودًا.</string>

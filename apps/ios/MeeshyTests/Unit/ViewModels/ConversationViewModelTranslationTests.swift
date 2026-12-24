@@ -199,6 +199,7 @@ final class ConversationViewModelTranslationTests: XCTestCase {
         XCTAssertEqual(sut.messageTranslatedAudios[testMessageId]?.first?.transcription, "Bonjour")
         XCTAssertFalse(sut.translatingAudioLanguages[testMessageId]?.contains("fr") ?? false)
         XCTAssertEqual(mockAttachmentTranslationService.translateCallCount, 1)
+        XCTAssertEqual(mockAttachmentTranslationService.lastGenerateVoiceClone, true, "la voix de l'auteur se demande, le serveur vérifie son accord (#26361)")
     }
 
     func test_requestAudioTranslation_whileAlreadyInFlight_isNoOp() async {

@@ -7,6 +7,7 @@ import { guardedInterval } from '../utils/guarded-timer';
 import { enhancedLogger } from '../utils/logger-enhanced';
 import { unsetOrNull } from '../utils/prisma-unset';
 import { getSharedDeliveryQueue } from './delivery-queue-registry';
+import { lapsedMessageIds } from './messaging/lapsedMessages';
 import {
   applyMessageRemovalEffects,
   recomputeConversationLastMessageAt,
@@ -122,22 +123,16 @@ export class MessageLifetimeSweepService {
     announcer: RetractedNotificationAnnouncer | undefined = getSharedNotificationService(),
   ): Promise<{ announced: number }> {
     const now = this.now();
+    const ids = await lapsedMessageIds(this.prisma, { now, take: this.batchSize });
+    if (ids.length === 0) return { announced: 0 };
     const candidates = (await this.prisma.message.findMany({
-      where: {
-        AND: [
-          { lifetimeEndsAt: { isSet: true } },
-          { lifetimeEndsAt: { not: null } },
-          { lifetimeEndsAt: { lte: now } },
-          unsetOrNull('lifetimeAnnouncedAt'),
-        ],
-      },
+      where: { id: { in: [...ids] } },
       select: LAPSED_SELECT,
       orderBy: { lifetimeEndsAt: 'asc' },
-      take: this.batchSize,
+      take: ids.length,
     })) as LapsedRow[];
 
-    // Second filet, comme le balayage des éphémères : `$lt` peut suivre l'ordre
-    // BSON total, où un nul passe avant toute date.
+    // Second filet : la ligne qu'on tait porte bien une échéance passée.
     const lapsed = candidates.filter((row) => row.lifetimeEndsAt instanceof Date && row.lifetimeEndsAt.getTime() <= now.getTime());
     if (lapsed.length === 0) return { announced: 0 };
 
@@ -156,7 +151,7 @@ export class MessageLifetimeSweepService {
         log.warn('lapsed message not announced', { messageId: row.id, err });
       }
     }
-    log.info('message lifetimes swept', { announced, saturated: candidates.length === this.batchSize });
+    log.info('message lifetimes swept', { announced, saturated: ids.length === this.batchSize });
     return { announced };
   }
 

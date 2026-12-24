@@ -11,6 +11,7 @@ import { RECIPIENT_LANG_SELECT, recipientLanguage, type RecipientLanguagePrefs }
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { isScanActive } from '@meeshy/shared/types/agent';
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import { OBJECT_ID_REGEX } from '@meeshy/shared/utils/object-id';
 import { logError, logWarn } from '../../utils/logger';
 import { getCacheStore } from '../../services/CacheStore';
@@ -855,7 +856,7 @@ export function registerAgentConfigsRoutes(fastify: FastifyInstance, deps: Agent
       const config = await fastify.prisma.agentConfig.findUnique({ where: { conversationId } });
       if (!config) return sendNotFound(reply, 'Config non trouvée');
 
-      const where = { conversationId, messageSource: 'agent' as const };
+      const where = { conversationId, messageSource: 'agent' as const, deletedAt: null, AND: [messageLifetimeOpen()] };
 
       const [messages, total] = await withOrphanedSenderRepair({ prisma: fastify.prisma, conversationIds: [conversationId] }, () => Promise.all([
         fastify.prisma.message.findMany({

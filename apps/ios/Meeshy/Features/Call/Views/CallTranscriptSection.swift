@@ -105,8 +105,8 @@ enum CallTranscriptLoader {
 }
 
 /// Les décisions pures du journal d'après l'appel (A1.8 · A1.11 · A1.15 · A2.3, #17864) : l'original
-/// sous chaque traduction, la bascule seulement quand une phrase est traduite, mes lignes sous « Vous »,
-/// et la mention de conservation qui dit vrai selon le régime de la conversation.
+/// sous chaque traduction, la bascule seulement quand une phrase est traduite, mes lignes sous « Vous ».
+/// Où cette transcription est gardée se lit dans les conditions d'utilisation (« Appels »), jamais ici (#26346).
 enum CallJournalAfterCall {
     static var youLabel: String {
         String(localized: "call.transcript.you", defaultValue: "Vous", bundle: .main)
@@ -169,17 +169,6 @@ enum CallJournalAfterCall {
         guard !segment.isLocal, let translated = segment.translatedText else { return false }
         return !translated.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
-
-    /// Ce que l'appareil et le serveur gardent d'un appel : chiffré de bout en bout, rien ne quitte
-    /// l'appareil ; en clair, le serveur garde les phrases finales pour le journal ; régime inconnu,
-    /// la mention n'affirme rien.
-    static func retentionNotice(for gate: CallCaptionsGate) -> CallTranscriptRetentionNotice {
-        switch gate {
-        case .endToEnd: return .deviceOnly
-        case .open: return .serverKeepsFinalSentences
-        case .unresolved: return .hidden
-        }
-    }
 }
 
 /// Ce que la ligne dessous d'une phrase contient : son original ou sa traduction.
@@ -213,33 +202,6 @@ struct CallJournalLayer: Equatable {
     let isShown: Bool
 }
 
-enum CallTranscriptRetentionNotice: Equatable {
-    case deviceOnly
-    case serverKeepsFinalSentences
-    case hidden
-
-    var text: String? {
-        switch self {
-        case .deviceOnly:
-            return String(localized: "call.transcript.disclaimer.endToEnd", defaultValue: "Transcription gardée sur cet appareil seulement : rien ne quitte une conversation chiffrée de bout en bout.", bundle: .main)
-        case .serverKeepsFinalSentences:
-            return String(localized: "call.transcript.disclaimer.server", defaultValue: "Transcription gardée sur cet appareil et, pour les phrases finales, sur le serveur Meeshy.", bundle: .main)
-        case .hidden:
-            return nil
-        }
-    }
-
-    /// Le détail secondaire derrière le (i) : où d'autre la transcription se retrouve. La phrase de
-    /// conservation reste visible au repos (règle 7) ; la note ne porte que le cas limite.
-    var infoNote: MeeshyInfoNote? {
-        guard self != .hidden else { return nil }
-        return MeeshyInfoNote(
-            question: String(localized: "call.transcript.disclaimer.question", defaultValue: "Où se retrouve cette transcription ?", bundle: .main),
-            text: String(localized: "call.transcript.disclaimer.note", defaultValue: "Elle peut figurer dans une sauvegarde iCloud ou Finder de cet appareil. Elle inclut les paroles de votre interlocuteur, telles que reçues pendant l'appel.", bundle: .main)
-        )
-    }
-}
-
 /// « Transcription » of a call — shared by the call-log detail
 /// (`CallDetailSheet`) and the in-chat call notice detail
 /// (`CallSummaryDetailSheet`), so the two never drift (#8698).
@@ -255,8 +217,6 @@ struct CallTranscriptSection: View {
     @State private var naturalListHeight: CGFloat = 0
     @State private var showOriginalText = false
     @State private var showDeleteConfirmation = false
-    @State private var retentionNotice: CallTranscriptRetentionNotice = .hidden
-    @State private var openNoteID: String?
     private let localUserId = AuthManager.shared.currentUser?.id ?? ""
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
@@ -279,15 +239,6 @@ struct CallTranscriptSection: View {
                 originalToggle
             }
 
-            if let notice = retentionNotice.text {
-                MeeshyInfoNoted(note: retentionNotice.infoNote, openNoteID: $openNoteID, tint: theme.textMuted) {
-                    Text(notice)
-                        .font(.caption2)
-                        .foregroundStyle(theme.textMuted)
-                }
-                .transition(.opacity)
-            }
-
             Button(role: .destructive) {
                 showDeleteConfirmation = true
             } label: {
@@ -305,11 +256,6 @@ struct CallTranscriptSection: View {
             } message: {
                 Text(String(localized: "call.transcript.delete.confirm.message", defaultValue: "Cette action est définitive.", bundle: .main))
             }
-        }
-        .animation(MeeshyMotion.animation(.rise, reduce: reduceMotion), value: retentionNotice)
-        .task(id: transcript.conversationId) {
-            let gate = await CallCaptionsGateResolver().gate(conversationId: transcript.conversationId)
-            retentionNotice = CallJournalAfterCall.retentionNotice(for: gate)
         }
     }
 

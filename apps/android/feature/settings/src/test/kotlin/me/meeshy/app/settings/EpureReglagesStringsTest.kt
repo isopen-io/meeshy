@@ -56,6 +56,7 @@ class EpureReglagesStringsTest {
             "licenses_intro", "pack_shop_detail_embedded", "pack_shop_detail_embedded_size",
             "privacy_block_screenshots", "privacy_contact_requests", "privacy_group_invites", "privacy_share_data",
             "settings_privacy_coming_soon", "settings_privacy_coming_soon_a11y", "purge_unattributed_label",
+            "crash_reports_privacy", "crash_reports_question",
         )
         allLocales.forEach { locale ->
             val keys = Tree.entriesOf(locale).keys
@@ -70,7 +71,7 @@ class EpureReglagesStringsTest {
             "settings_media_autosave_question", "settings_privacy_online_status_question",
             "settings_privacy_notify_contacts_on_return_question", "settings_privacy_hide_from_contact_search_question",
             "settings_privacy_calls_non_contacts_question", "settings_privacy_analytics_question", "purge_unattributed_question",
-            "purge_limitation_question", "crash_reports_question",
+            "purge_limitation_question",
         )
         allLocales.forEach { locale ->
             val entries = Tree.entriesOf(locale)
@@ -90,7 +91,7 @@ class EpureReglagesStringsTest {
             "security_lock_orientation", "security_e2ee_orientation", "security_sessions_orientation", "sessions_orientation",
             "encrypted_devices_orientation", "settings_privacy_online_status_subtitle",
             "settings_privacy_notify_contacts_on_return_subtitle", "settings_privacy_hide_from_contact_search_subtitle",
-            "privacy_read_receipts_subtitle", "privacy_encryption_summary", "crash_reports_privacy", "about_tagline",
+            "privacy_read_receipts_subtitle", "privacy_encryption_summary", "about_tagline",
             "settings_privacy_attach_city_to_publications_summary",
         )
         allLocales.forEach { locale ->

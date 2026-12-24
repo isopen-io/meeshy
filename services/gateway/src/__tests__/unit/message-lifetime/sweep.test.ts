@@ -24,26 +24,33 @@ const row = (over: Record<string, unknown> = {}) => ({
 
 const setup = (rows: readonly ReturnType<typeof row>[], claimed = 1) => {
   const updateMany = jest.fn(async (_args: { where: Record<string, unknown>; data: Record<string, unknown> }) => ({ count: claimed }));
-  const findMany = jest.fn(async (_args: { where: { AND: unknown[] } }) => rows);
-  const prisma = { message: { findMany, updateMany }, participant: { findMany: async () => [{ id: 'p1', userId: 'u1' }] } };
+  const findRaw = jest.fn(async (_args: { filter: Record<string, unknown>; options: Record<string, unknown> }) => rows.map(({ id }) => ({ _id: { $oid: id } })));
+  const findMany = jest.fn(async (_args: { where: Record<string, unknown>; orderBy: unknown; take: number }) => rows);
+  const prisma = { message: { findRaw, findMany, updateMany }, participant: { findMany: async () => [{ id: 'p1', userId: 'u1' }] } };
   const service = new MessageLifetimeSweepService(prisma as never, { now: () => NOW, resolveManager: () => ({}) as never });
-  return { service, updateMany, findMany };
+  return { service, updateMany, findRaw, findMany };
 };
 
 beforeEach(() => [broadcast, effects, recompute, retract].forEach((mock) => mock.mockClear()));
 
 describe('MessageLifetimeSweepService', () => {
-  it('ne lit que des échéances PASSÉES et jamais annoncées, en branches positives', async () => {
-    const { service, findMany } = setup([]);
+  it('demande les échéances PASSÉES et jamais annoncées dans les mots de l’index partiel', async () => {
+    const { service, findRaw } = setup([row()]);
     await service.sweep(undefined);
-    expect(findMany.mock.calls[0]?.[0].where).toEqual({
-      AND: [
-        { lifetimeEndsAt: { isSet: true } },
-        { lifetimeEndsAt: { not: null } },
-        { lifetimeEndsAt: { lte: NOW } },
-        { OR: [{ lifetimeAnnouncedAt: null }, { lifetimeAnnouncedAt: { isSet: false } }] },
-      ],
-    });
+    expect(findRaw.mock.calls.map(([args]) => args)).toEqual([{
+      filter: { lifetimeAnnouncedAt: null, lifetimeEndsAt: { $type: 'date', $lte: { $date: NOW.toISOString() } } },
+      options: { projection: { _id: 1 }, sort: { lifetimeEndsAt: 1 }, limit: 500 },
+    }]);
+  });
+
+  it('relit ces lignes par leur identifiant, et rien quand il n’y en a pas', async () => {
+    const some = setup([row(), row({ id: 'm2' })]);
+    await some.service.sweep(undefined);
+    expect(some.findMany.mock.calls.map(([args]) => [args.where, args.take])).toEqual([[{ id: { in: ['m1', 'm2'] } }, 2]]);
+
+    const none = setup([]);
+    expect(await none.service.sweep(undefined)).toEqual({ announced: 0 });
+    expect(none.findMany).not.toHaveBeenCalled();
   });
 
   it('réclame la ligne, pose la pierre tombale et n’efface aucun contenu', async () => {

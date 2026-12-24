@@ -7,14 +7,6 @@
         {
           "androidName": "call_journal_search_empty",
           "status": "android-only"
-        },
-        {
-          "androidName": "call_transcript_note",
-          "status": "android-only"
-        },
-        {
-          "androidName": "call_transcript_note_question",
-          "status": "android-only"
         }
       ]
     }

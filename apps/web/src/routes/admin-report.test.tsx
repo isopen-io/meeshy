@@ -132,6 +132,16 @@ describe('la fiche — qui, quoi, pourquoi, où en est le dossier', () => {
     expect(reported?.textContent).toContain('supprimé');
   });
 
+  test('un message échu dont l’extrait est encore servi se LIT, et rien ne le dit supprimé (#26371)', async () => {
+    const { deps } = scripted(served({ reportedEntity: servedMessageEntity({ excerpt: 'Tu vas voir', deleted: true }) }));
+    const host = await open(deps, BIGBOSS, 'reported');
+
+    const reported = document.querySelector('[data-admin-fiche-section="reported"]');
+    expect(reported?.querySelector('[data-admin-excerpt]')?.textContent).toBe('Tu vas voir');
+    expect(host.textContent).not.toContain('supprimé');
+    expect(reported?.textContent).not.toContain('supprimé');
+  });
+
   test('un message sans texte (un média) le dit, sans prétendre qu’il est protégé', async () => {
     const { deps } = scripted(served({ reportedEntity: servedMessageEntity({ excerpt: null }) }));
     await open(deps, BIGBOSS, 'reported');

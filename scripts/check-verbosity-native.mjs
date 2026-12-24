@@ -196,7 +196,7 @@ export const lowerBudgets = (existing, measured) => ({
   ),
 });
 
-const androidFiles = (root) => {
+export const androidFiles = (root) => {
   const found = [];
   const walk = (directory) => {
     for (const name of readdirSync(directory)) {

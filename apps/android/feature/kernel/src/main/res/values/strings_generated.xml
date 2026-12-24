@@ -113,7 +113,7 @@
     <string name="kernel_setup_promise_attempts">Protected against guessing</string>
     <string name="kernel_setup_promise_attempts_detail">Pauses after 3, 5 and 7 mistakes, destroyed at the 10th.</string>
     <string name="kernel_setup_promise_device">Encrypted on your phone</string>
-    <string name="kernel_setup_promise_device_detail">Meeshy cannot read the copy kept here. The original does not change.</string>
+    <string name="kernel_setup_promise_device_detail">The original does not change.</string>
     <string name="kernel_setup_promise_key">Your code is the key</string>
     <string name="kernel_setup_promise_key_detail">Nobody can recover it, not even Meeshy.</string>
     <string name="kernel_setup_restart">Start over</string>

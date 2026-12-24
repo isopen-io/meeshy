@@ -94,7 +94,7 @@
     <string name="delete_account_warning_messages">Tous vos messages</string>
     <string name="delete_account_warning_preferences">Vos préférences et paramètres</string>
     <string name="kernel_entry_open">Ouvrir My Kernel</string>
-    <string name="kernel_entry_summary">Un coffre chiffré sur ton téléphone, ouvert par ton code. Meeshy ne reçoit pas ce code.</string>
+    <string name="kernel_entry_summary">Un coffre chiffré sur ton téléphone, ouvert par ton code.</string>
     <string name="kernel_title">Kernel</string>
     <string name="legal_language_picker_a11y">Langue du document</string>
     <string name="licenses_agpl_title">Texte de la licence AGPL-3.0</string>
@@ -296,7 +296,7 @@
     <string name="settings_packs_domain">Type de pack</string>
     <string name="settings_privacy_calls">Appels</string>
     <string name="settings_privacy_calls_hide_ip">Masquer mon adresse IP</string>
-    <string name="settings_privacy_calls_hide_ip_info">Vos appels passent par un relais Meeshy : votre correspondant ne voit pas votre adresse IP. La connexion peut être un peu plus lente. Ce réglage vaut pour cet appareil.</string>
+    <string name="settings_privacy_calls_hide_ip_info">Votre correspondant ne voit pas votre adresse IP. La connexion peut être un peu plus lente. Ce réglage vaut pour cet appareil.</string>
     <string name="settings_privacy_calls_hide_ip_question">Que fait « Masquer mon adresse IP » ?</string>
     <string name="settings_privacy_policy">Politique de confidentialité</string>
     <string name="settings_privacy_title">Confidentialité</string>

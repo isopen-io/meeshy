@@ -39,6 +39,7 @@ public enum class LegalSectionKey {
     TOS_BLOOD_CIRCLE,
     TOS_KERNEL,
     TOS_VOICE,
+    TOS_CALLS,
     TOS_THIRD_PARTY_SERVICES,
     TOS_ACCOUNT_TERMINATION,
     TOS_DISCLAIMER,

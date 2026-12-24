@@ -372,25 +372,12 @@ final class BubbleCallJournalUnderCardTests: XCTestCase {
         XCTAssertFalse(CallJournalAfterCall.isMine(userId: "", localUserId: ""), "Un identifiant vide n'est la ligne de personne.")
     }
 
-    // Sécurité : la mention dit vrai selon le régime de la conversation.
+    // #26346 : la section ne dit plus où la transcription est gardée ; les conditions d'utilisation le disent.
 
-    func test_retentionNotice_endToEnd_saysNothingLeavesTheDevice() {
-        XCTAssertEqual(CallJournalAfterCall.retentionNotice(for: .endToEnd), .deviceOnly)
-    }
-
-    func test_retentionNotice_readableConversation_admitsTheServerKeepsFinalSentences() {
-        XCTAssertEqual(CallJournalAfterCall.retentionNotice(for: .open), .serverKeepsFinalSentences)
-    }
-
-    func test_retentionNotice_unresolvedRegime_claimsNothing() {
-        XCTAssertEqual(CallJournalAfterCall.retentionNotice(for: .unresolved), .hidden)
-    }
-
-    func test_transcriptSection_noLongerPromisesNeverSent_whateverTheRegime() throws {
+    func test_transcriptSection_saysNothingAboutWhereItIsKept() throws {
         let section = try source("Meeshy/Features/Call/Views/CallTranscriptSection.swift")
-        XCTAssertFalse(section.contains("\"call.transcript.disclaimer\""), "La mention d'avant promettait « jamais envoyée au serveur » à tous.")
-        XCTAssertTrue(section.contains("call.transcript.disclaimer.endToEnd"))
-        XCTAssertTrue(section.contains("call.transcript.disclaimer.server"))
+        XCTAssertFalse(section.contains("call.transcript.disclaimer"))
+        XCTAssertFalse(section.contains("retentionNotice"))
     }
 
     // Disposition : l'original sous la traduction, la bascule au pied, « Vous », la ligne des participants.

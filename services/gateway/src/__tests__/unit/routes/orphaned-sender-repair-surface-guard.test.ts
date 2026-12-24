@@ -338,7 +338,8 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // #10789 — le renvoi d'une pièce chiffrée relit son message porteur : trois identifiants, jamais l'expéditeur.
   'messaging/e2eeSendAdmission.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'messaging/readStatusSummaries.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
-  'messaging/anonymizeDeletedAccountMessages.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  // 1 → 2 (#26372) : la passe des messages déjà supprimés ou échus ne lit que leurs identifiants et leurs fichiers.
+  'messaging/anonymizeDeletedAccountMessages.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
   // #12638 — `loadPoll` sonde l'existence du message du sondage (`select: { id: true }`).
   'polls/pollService.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #19960 — « quelqu'un d'autre tient-il cette clé ? », la SEULE lecture du
@@ -484,6 +485,7 @@ const SERVICE_SURFACES: Record<string, Classification> = {
       "La lecture des réponses emportées (#8630) suit la passe qui les découvre, avec le même `select`.",
   },
   // #26334 — l'expéditeur est lu À PART (`accountsOf`), jamais par la relation.
+  'e2ee/E2EEEnvelopeRelay.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'MessageLifetimeSweepService.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'messaging/messageLifetime.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'CallService.ts': {

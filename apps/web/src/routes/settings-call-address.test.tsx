@@ -38,7 +38,7 @@ describe('Confidentialité › Appels › Masquer mon adresse IP (#11507)', () =
     expect(row(host)?.getAttribute('aria-label')).toBe('Masquer mon adresse IP');
     expect(switchRow?.querySelector('[data-row-caption]')).toBeNull();
     expect(switchRow?.querySelector('[aria-label="Que fait « Masquer mon adresse IP » ?"]')).not.toBeNull();
-    expect(switchRow?.textContent).toContain('Vos appels passent par un relais Meeshy : votre correspondant ne voit pas votre adresse IP. La connexion peut être un peu plus lente. Ce réglage vaut pour cet appareil.');
+    expect(switchRow?.textContent).toContain('Votre correspondant ne voit pas votre adresse IP. La connexion peut être un peu plus lente. Ce réglage vaut pour cet appareil.');
   });
 
   test('c’est un réglage de l’appareil : il marche même hors ligne ou sans préférences de compte', async () => {

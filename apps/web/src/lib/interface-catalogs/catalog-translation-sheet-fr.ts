@@ -29,7 +29,7 @@ const frTranslationSheet = {
   'translation_sheet.failure.unsupported-pair': 'Cette langue n’est pas prise en charge pour ce contenu.',
   'translation_sheet.failure.timeout': 'La traduction a pris trop de temps.',
   'translation_sheet.failure.offline': 'Pas de connexion pendant la demande.',
-  'translation_sheet.failure.consent-required': 'L’auteur n’a pas autorisé le traitement de sa voix.',
+  'translation_sheet.failure.consent-required': 'Le traitement de la voix n’est pas activé sur ce compte.',
   'translation_sheet.failure.not-allowed': 'Vous n’avez plus accès à ce contenu.',
   'translation_sheet.failure.content-gone': 'Ce contenu n’existe plus.',
   'translation_sheet.refusal.deleted': 'Ce contenu n’existe plus.',

@@ -196,7 +196,7 @@ export function buildMessageNewPayload(
       ? undefined
       : message.expiresAt || undefined,
     // #26334 — la durée de vie de la conversation est COMMUNE : elle peut, elle, voyager vers la room.
-    ...servedMessageLifetime(raw as Parameters<typeof servedMessageLifetime>[0]),
+    ...servedMessageLifetime(raw as Parameters<typeof servedMessageLifetime<Date>>[0]),
     isEdited: Boolean(message.isEdited),
     deletedAt: message.deletedAt || undefined,
     createdAt: message.createdAt || new Date(),

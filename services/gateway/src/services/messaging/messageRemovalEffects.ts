@@ -346,6 +346,15 @@ export async function applyMessageRemovalEffects(
   // elle ne lève jamais, donc aucun `try` ici.
   if (!options.keepsContent) await eraseSharedTranslations(prisma, { messageIds: [message.id] });
 
+  // #26334 — ses enveloppes chiffrées en attente, quelle que soit la cause : un
+  // appareil éteint au moment du retrait les recevait à son retour, trente jours
+  // durant. Le relais les tait déjà à la lecture ; ici elles cessent d'exister.
+  try {
+    await prisma.messageEnvelope.deleteMany({ where: { messageId: message.id } });
+  } catch (err) {
+    log.warn('message removal: envelope erasure failed', { messageId: message.id, err });
+  }
+
   // La QUATRIÈME copie résiduelle du texte, et la seule qui vivait hors de
   // Mongo (#16706). Cette unité en balayait déjà trois — le cache du
   // traducteur juste au-dessus (#16557), la table des traductions partagées
