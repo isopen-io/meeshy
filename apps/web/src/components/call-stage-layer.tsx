@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useStore } from 'zustand/react';
 
 import { OptionalChunk } from '@/components/optional-chunk';
-import { bubbleHandoffStore } from '@/lib/calls/call-bubble-handoff';
+import { bannerHandoffStore, bubbleHandoffStore } from '@/lib/calls/call-bubble-handoff';
 import { CALL_LAYER_Z } from '@/lib/calls/call-presentation';
 import { callRecordingStore } from '@/lib/calls/call-recording-store';
 import { bannerShown, callStore, incomingFormOf, type ActiveCall, type CallStoreState } from '@/lib/calls/call-store';
@@ -59,7 +59,10 @@ export function incomingBannerView({ loadBanner = () => import('./call-incoming-
   return retryableView(() =>
     Promise.all([loadBanner(), loadCatalog()]).then(([{ default: Banner }]) => ({
       default: function StagedIncomingBanner() {
-        const call = useStore(callStore, ringingBanner);
+        const ringingCall = useStore(callStore, ringingBanner);
+        /* Décrochée, la carte reste le temps de la relève (#24401). */
+        const held = useStore(bannerHandoffStore, (state) => state.held?.call ?? null);
+        const call = ringingCall ?? held;
         return call === null ? null : <Banner call={call} />;
       },
     })),
@@ -151,6 +154,7 @@ export default function CallStageLayer({ screen = callOverlay, incomingBanner = 
   const bubble = useStore(callStore, (state) => state.call?.display === 'bubble');
   const held = useStore(bubbleHandoffStore, (state) => state.held !== null);
   const banner = useStore(callStore, (state) => ringingBanner(state) !== null);
+  const handing = useStore(bannerHandoffStore, (state) => state.held !== null);
   const rating = useStore(callStore, (state) => state.feedback !== null && state.call === null);
   const recording = useStore(callRecordingStore, (state) => state.view.kind !== 'idle' || state.notice !== null);
   return (
@@ -166,7 +170,7 @@ export default function CallStageLayer({ screen = callOverlay, incomingBanner = 
           <CallFeedbackLayer />
         </OptionalChunk>
       ) : null}
-      {banner ? (
+      {banner || handing ? (
         <RetriedChunk view={incomingBanner} lateAfterMs={bannerLateAfterMs} {...(bannerRetryMs === undefined ? {} : { retryMs: bannerRetryMs })} rescue={<CallOverlayRescue />} />
       ) : null}
       {hasCall ? (

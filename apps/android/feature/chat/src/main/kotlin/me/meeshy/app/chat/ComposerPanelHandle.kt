@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -12,10 +13,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -40,12 +44,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.composer.ComposerPanelDetent
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.kit.collapsing
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -62,7 +68,8 @@ internal fun composerPanelSpring(): AnimationSpec<Float>? =
  * il prend toute la fenêtre. La cible tactile fait au moins 48 dp.
  *
  * [filters] : les filtres de l'onglet, à la place de son nom (#26178). Toute la zone se tire, puces comprises ; un toucher y
- * reste un toucher. Le blanc des cibles se superpose, leur taille ne baisse pas : la page commence sous le DESSIN de la zone.
+ * reste un toucher. En plein écran, une croix au bout de la zone ferme le panneau ; pas à la Galerie, dont le plein écran est
+ * la photothèque du système. Le blanc des cibles se superpose, leur taille ne baisse pas : la page commence sous le DESSIN de la zone.
  */
 @Composable
 internal fun ComposerPanelHandle(
@@ -101,48 +108,76 @@ internal fun ComposerPanelHandle(
             .overlapped(bottom = { if (filters != null) FILTER_BLANK else PAGE_OVERLAP * (1f - size.cover()) })
             .followsFinger(composerPanelGrip(size, { close() }, { library }, spring, scope, haptics::light, density)),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .semantics(mergeDescendants = true) {
-                    contentDescription = label
-                    stateDescription = "$tabTitle, $sizeLabel"
-                    customActions = listOfNotNull(
-                        CustomAccessibilityAction(if (climbsToLibrary) libraryLabel else growLabel) { stepTo(up = true) }
-                            .takeIf { above != null },
-                        CustomAccessibilityAction(shrinkLabel) { stepTo(up = false) }
-                            .takeIf { below != null },
-                        CustomAccessibilityAction(closeLabel) { close(); true },
-                    )
-                },
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            if (filters == null) Spacer(Modifier.collapsing(size::cover).height(MeeshySpacing.sm))
-            Box(
-                Modifier
-                    .testTag(COMPOSER_PANEL_BAR_TAG)
-                    .size(width = 36.dp, height = 4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(MeeshyTheme.tokens.textSecondary.copy(alpha = 0.4f)),
-            )
-            if (filters == null) {
-                Text(
-                    text = tabTitle,
-                    color = MeeshyTheme.tokens.textPrimary,
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.collapsing(size::cover).padding(top = MeeshySpacing.xs, bottom = MeeshySpacing.lg).clearAndSetSemantics { },
+        Box {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = label
+                        stateDescription = "$tabTitle, $sizeLabel"
+                        customActions = listOfNotNull(
+                            CustomAccessibilityAction(if (climbsToLibrary) libraryLabel else growLabel) { stepTo(up = true) }
+                                .takeIf { above != null },
+                            CustomAccessibilityAction(shrinkLabel) { stepTo(up = false) }
+                                .takeIf { below != null },
+                            CustomAccessibilityAction(closeLabel) { close(); true },
+                        )
+                    },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                if (filters == null) Spacer(Modifier.collapsing(size::cover).height(MeeshySpacing.sm))
+                Box(
+                    Modifier
+                        .testTag(COMPOSER_PANEL_BAR_TAG)
+                        .size(width = 36.dp, height = 4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(MeeshyTheme.tokens.textSecondary.copy(alpha = 0.4f)),
                 )
+                if (filters == null) {
+                    Text(
+                        text = tabTitle,
+                        color = MeeshyTheme.tokens.textPrimary,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.collapsing(size::cover).padding(top = MeeshySpacing.xs, bottom = MeeshySpacing.lg).clearAndSetSemantics { },
+                    )
+                }
+            }
+            if (filters == null && onOpenLibrary == null) ClosePanelCross(size::cover, closeLabel, close, Modifier.align(Alignment.CenterEnd))
+        }
+        filters?.let {
+            Row(Modifier.overlapped(top = { FILTER_OVERLAP }), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { it() }
+                if (onOpenLibrary == null) ClosePanelCross(size::cover, closeLabel, close)
             }
         }
-        filters?.let { Box(Modifier.overlapped(top = { FILTER_OVERLAP })) { it() } }
     }
 }
 
 internal const val COMPOSER_PANEL_BAR_TAG = "composer-panel-bar"
+
+/** La croix du plein écran : sa place vient avec la hauteur, et à la hauteur d'attachement elle n'existe pas. */
+@Composable
+private fun ClosePanelCross(cover: () -> Float, label: String, onClose: () -> Unit, modifier: Modifier = Modifier) {
+    val latestCover by rememberUpdatedState(cover)
+    val offered by remember { derivedStateOf { latestCover() > 0f } }
+    if (!offered) return
+    IconButton(
+        onClick = onClose,
+        modifier = modifier.layout { measurable, constraints ->
+            val placeable = measurable.measure(constraints)
+            val shown = cover()
+            layout((placeable.width * shown).roundToInt(), placeable.height) {
+                placeable.placeRelativeWithLayer(0, 0) { alpha = shown }
+            }
+        }.size(48.dp),
+    ) {
+        Icon(MeeshyIcons.Close, contentDescription = label, tint = MeeshyTheme.tokens.textSecondary)
+    }
+}
 
 /** Le blanc d'une puce compacte, entre son dessin de 24 dp et le bord de sa cible de 48 dp. */
 private val FILTER_BLANK = 12.dp
