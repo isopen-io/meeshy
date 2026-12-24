@@ -37,7 +37,7 @@
  */
 
 import { browserIceTransport, type IceTransport } from './call-address-privacy';
-import { videoCodecProbe, type VideoCodecFamily } from './call-codec-probe';
+import type { VideoCodecFamily } from './call-codec-probe';
 
 export type LinkState = 'connecting' | 'connected' | 'reconnecting' | 'failed';
 
@@ -250,11 +250,6 @@ function preferOpusRed(transceiver: RTCRtpTransceiver): void {
 
 const kindOf = (transceiver: RTCRtpTransceiver): string | null => transceiver.receiver.track?.kind ?? transceiver.sender.track?.kind ?? null;
 
-const pageCodecEfficiency = (): ReadonlySet<VideoCodecFamily> | null => {
-  videoCodecProbe.prime();
-  return videoCodecProbe.current();
-};
-
 export function createPeerLink(deps: PeerLinkDeps): PeerLink {
   const schedule = deps.schedule ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
   const cancel = deps.cancel ?? ((handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>));
@@ -262,7 +257,7 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
   const polite = isPolitePeer(deps.localUserId, deps.remoteUserId);
   const cadence = deps.cadence ?? 'duo';
   const bounds = RESTART_BOUNDS[cadence];
-  const codecEfficiency = deps.videoCodecEfficiency ?? pageCodecEfficiency;
+  const codecEfficiency = deps.videoCodecEfficiency ?? (() => null);
 
   const transport = deps.transport ?? browserIceTransport();
   const pc = createConnection(peerConfiguration(deps.iceServers, transport));

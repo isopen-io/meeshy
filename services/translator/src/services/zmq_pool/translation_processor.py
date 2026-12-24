@@ -15,6 +15,7 @@ from typing import List, Callable, Optional, Any
 
 # Import local
 from ..zmq_models import TranslationTask
+from services.translation_failure import with_reply_context
 from services.task_privacy import batch_scope, is_live_call_caption, shown, task_scope
 from config.settings import LANGUAGE_MAPPINGS
 
@@ -160,7 +161,7 @@ async def process_single_translation(
                     result['poolType'] = 'any' if task.conversation_id == 'any' else 'normal'
                     result['created_at'] = task.created_at
 
-                    await publish_func(task.task_id, result, target_language)
+                    await publish_func(task.task_id, with_reply_context(task, result), target_language)
                     results.append(result)
 
                 except Exception as e:
@@ -168,7 +169,7 @@ async def process_single_translation(
                         f"Translation error for {target_language} in {task.task_id}: {shown(str(e))}"
                     )
                     error_result = _create_error_result(task, target_language, TRANSLATION_FAILED_ERROR)
-                    await publish_func(task.task_id, error_result, target_language)
+                    await publish_func(task.task_id, with_reply_context(task, error_result), target_language)
 
         except Exception as e:
             logger.error(f"Error processing single task {task.task_id}: {shown(str(e))}")
@@ -205,7 +206,7 @@ async def process_batch_translation(
 
 async def _publish_under_task_regime(publish_func: Callable, task: Any, result: dict, target_language: str):
     with task_scope(_is_at_rest(task), task.message_id):
-        await publish_func(task.task_id, result, target_language)
+        await publish_func(task.task_id, with_reply_context(task, result), target_language)
 
 
 async def _process_batch(
@@ -260,10 +261,12 @@ async def _process_batch(
                         logger.error(f"⏱️ [BATCH] Timeout ({batch_timeout:.0f}s) for {source_lang}→{target_lang} batch={len(texts)}")
                         raise
                     item_failed = [False] * len(translated_texts)
+                    item_codes = [None] * len(translated_texts)
                 else:
                     # Fallback: traduire un par un
                     translated_texts = []
                     item_failed = []
+                    item_codes = []
                     for task, text in zip(tasks, texts):
                         single_budget = inference_timeout_for(len(text))
                         try:
@@ -288,6 +291,7 @@ async def _process_batch(
                         # (#3663) : servir l'ORIGINAL, pas le repli.
                         failed = bool(result.get('error'))
                         item_failed.append(failed)
+                        item_codes.append(result.get('error_code'))
                         translated_texts.append(text if failed else result.get('translated_text', text))
 
                 # Distribuer les résultats
@@ -309,7 +313,8 @@ async def _process_batch(
                         'batchIndex': i,
                         'poolType': pool_type,
                         'created_at': task.created_at,
-                        **({'error': 'ML translation unavailable — served original'} if failed else {})
+                        **({'error': 'ML translation unavailable — served original'} if failed else {}),
+                        **({'errorCode': item_codes[i]} if failed and item_codes[i] else {})
                     }
 
                     await _publish_under_task_regime(publish_func, task, result, target_lang)
@@ -458,7 +463,8 @@ async def _translate_single_language(
                 'fromCache': False,
                 'segmentsCount': result.get('segments_count', 0),
                 'emojisCount': result.get('emojis_count', 0),
-                **({'error': result['error']} if translation_failed else {})
+                **({'error': result['error']} if translation_failed else {}),
+                **({'errorCode': result['error_code']} if translation_failed and result.get('error_code') else {})
             }
         else:
             # Pas de service de traduction disponible : échec explicite, le

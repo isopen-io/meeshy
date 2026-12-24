@@ -12,7 +12,7 @@ import asyncio
 import logging
 import time
 import os
-from typing import List, Optional
+from typing import Callable, List, Optional
 
 # Import optionnel de psutil
 try:
@@ -86,6 +86,7 @@ class TranslationPoolManager:
             enable_dynamic_scaling: Activer le scaling dynamique
         """
         self._start_time = time.time()
+        self._on_task_finished: Callable[[str], None] = lambda _task_id: None
 
         # ═══════════════════════════════════════════════════════════════════
         # Configuration des workers avec optimisation CPU
@@ -201,6 +202,14 @@ class TranslationPoolManager:
         retombe sur le premier quand il n'est pas donné."""
         self.connection_manager.on_tasks_rejected = handler
         self.connection_manager.on_refused_at_shutdown = at_shutdown
+
+    def set_completion_handler(self, handler: Callable[[str], None]) -> None:
+        """Branche le rappel de fin d'une tâche, réussie ou non (#26284)."""
+        self._on_task_finished = handler
+
+    def _announce_finished(self, task: TranslationTask) -> None:
+        for finished in getattr(task, '_batch_tasks', None) or [task]:
+            self._on_task_finished(finished.task_id)
 
     async def start_workers(self) -> List[asyncio.Task]:
         """Démarre tous les workers et services"""
@@ -373,6 +382,9 @@ class TranslationPoolManager:
                 detail = shown(str(e))
             logger.error(f"Error processing task {task.task_id}: {detail}")
             self.stats['tasks_failed'] += 1
+
+        finally:
+            self._announce_finished(task)
 
     async def _process_single_translation(self, task: TranslationTask, worker_name: str):
         """Traite une tâche de traduction unique (délégué à translation processor)"""

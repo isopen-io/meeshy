@@ -23,7 +23,7 @@ import type {
   BinaryFrameInfo,
   CacheForgetRequest
 } from './types';
-import { UNSUPPORTED_LANGUAGE_ERROR_CODE } from './types';
+import { ACCEPTED_ERROR_CODES } from './types';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { withTimeout } from '../../utils/with-timeout';
 import { normalizeLanguageCode } from '@meeshy/shared/utils/language-normalize';
@@ -136,7 +136,7 @@ export class ZmqRequestSender {
       ...(request.atRest === true ? { atRest: true } : {}),
       // Sans cette annonce, le translator se tait sur une langue refusée : une
       // passerelle qui ne lit pas `errorCode` compterait le refus à son disjoncteur.
-      acceptsErrorCodes: [UNSUPPORTED_LANGUAGE_ERROR_CODE],
+      acceptsErrorCodes: [...ACCEPTED_ERROR_CODES],
       timestamp: Date.now()
     };
 
