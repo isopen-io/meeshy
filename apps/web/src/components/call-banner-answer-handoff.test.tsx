@@ -3,14 +3,14 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
 import { callActions } from '@/lib/calls/call-actions';
-import { bannerHandoffStore, releaseBannerHold } from '@/lib/calls/call-bubble-handoff';
-import { takeForm } from '@/lib/calls/call-reduced-form';
+import { bannerHandoffStore, releaseBannerHold, takeForm } from '@/lib/calls/call-bubble-handoff';
 import { callStore, forgetIncomingForm, incomingFormOf, type ActiveCall } from '@/lib/calls/call-store';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { patchPrototype } from '@/test-support/prototype-patch';
 
+import { CallBubble } from './call-bubble';
 import CallStageLayer, { incomingBannerView } from './call-stage-layer';
 
 /**
@@ -169,5 +169,27 @@ describe('décrocher depuis la bannière (#24401)', () => {
     await answer();
     await act(async () => callStore.setState((state) => ({ call: state.call === null ? null : { ...state.call, phase: { kind: 'ended' } as ActiveCall['phase'] } })));
     expect(banner()).toBeNull();
+  });
+});
+
+describe('la vignette qui arrive n’est jamais vide (#24401)', () => {
+  test('l’avatar tient la place jusqu’à la première image de l’autre', async () => {
+    const stream = { getVideoTracks: () => [{ readyState: 'live' }], getTracks: () => [], getAudioTracks: () => [] } as unknown as MediaStream;
+    const sink = patchPrototype(HTMLMediaElement.prototype, 'srcObject', { configurable: true, get: () => null, set: () => undefined });
+    const call = ringing({
+      phase: { kind: 'connected' },
+      display: 'bubble',
+      members: { 'u-a': { userId: 'u-a', name: 'Awa', avatar: null, micMuted: false, cameraOn: true, screenSharing: false, weakNetwork: false, capturing: false, link: 'connected' } },
+      remoteStreams: { 'u-a': stream },
+    });
+    await act(async () => root.render(<CallBubble call={call} />));
+    const body = (): HTMLElement => host.querySelector<HTMLElement>('[data-call-bubble-body]') as HTMLElement;
+    const video = (): HTMLVideoElement => body().querySelector('video') as HTMLVideoElement;
+    expect(body().textContent).toContain('AN');
+    expect(video().className).toContain('opacity-0');
+    await act(async () => void video().dispatchEvent(new Event('loadeddata')));
+    expect(body().textContent).not.toContain('AN');
+    expect(video().className).not.toContain('opacity-0');
+    sink();
   });
 });

@@ -294,7 +294,8 @@ describe('l’appel réduit ne montre ni nom ni durée (#24128)', () => {
     try {
       const html = renderToStaticMarkup(<CallBubble call={call({ display: 'bubble', connectedAt: Date.now() - 252_000, members: { 'u-a': peer({ cameraOn: true }) }, remoteStreams: { 'u-a': liveVideo } })} />);
       const visible = html.replace(/<[^>]+>/g, '').replace(/Les flèches déplacent la bulle\. \+ et − changent sa taille, comme Ctrl \+ molette ou le pincement\. Vers leur bord, les flèches la rangent en pilule/, '');
-      expect(visible).toBe('');
+      /* Témoin qui ÉVOLUE (#24401) : avant sa première image, l'avatar (ici ses initiales) tient la place — jamais de vignette vide. */
+      expect(visible).toBe('AD');
       expect(html).not.toMatch(/\d+:\d{2}/);
       expect(html).toContain('aria-label="Awa · Appel en cours"');
       expect(html).not.toContain('Amina Diallo');

@@ -12,7 +12,7 @@ import { meeshyMotionRecipe } from '@/components/kit/meeshy-motion';
 import { OptionalChunk } from '@/components/optional-chunk';
 import { PeerAvatar } from '@/components/peer-avatar';
 import { callActions } from '@/lib/calls/call-actions';
-import { leaveBanner } from '@/lib/calls/call-bubble-handoff';
+import { bannerHandoffStore, holdBanner, leaveBanner, leaveForm, releaseBannerHold } from '@/lib/calls/call-bubble-handoff';
 import {
   bannerAnswerLanding,
   bannerClip,
@@ -26,6 +26,7 @@ import {
   bannerStretchRoom,
   type BannerControl,
 } from '@/lib/calls/call-incoming-banner';
+import type { ReducedShape } from '@/lib/calls/call-reduced-form';
 import { personTint } from '@/lib/calls/call-speaker-color';
 import type { ActiveCall } from '@/lib/calls/call-store';
 import { callStatusKey } from '@/lib/calls/call-view';
@@ -45,7 +46,8 @@ import { prefersReducedMotion } from '@/lib/view/reduced-motion';
  * son nom et l'état, puis les contrôles de la loi `call-incoming-banner.ts` ; l'écran d'en dessous reste
  * utilisable. Avant le décroché, micro et caméra sont des CHOIX locaux : rien ne part avant la réponse.
  *
- * - « Répondre » décroche ET réduit l'appel : audio ⇒ bandeau, vidéo ⇒ vignette ;
+ * - « Répondre » décroche ET réduit l'appel : audio ⇒ bandeau, vidéo ⇒ vignette, qui PART du cadre de la carte
+ *   (#24401) ; la carte reste, muette, jusqu'à ce que la forme en soit partie, puis son verre s'efface ;
  * - la poignée (et le corps de la carte) tirée vers le bas ÉTIRE la carte vers le plein écran (#24324 ; la surface
  *   grandit une fois, seule sa découpe suit le doigt) et décroche au lâcher, d'où l'écran d'appel part ; vers le haut
  *   elle RANGE l'appel
@@ -329,6 +331,26 @@ function useArrival(card: { readonly current: HTMLElement | null }): void {
   }, []);
 }
 
+/** Le cadre de la carte, laissé à la forme réduite qui la remplace (`leaveForm`, `takeForm`). */
+function handToReducedForm(card: HTMLElement | null, call: ActiveCall, shape: ReducedShape): void {
+  if (card === null || call.callId === null) return;
+  const { left, top, width, height } = card.getBoundingClientRect();
+  leaveForm(shape, { left, top, width, height }, Date.now(), call.callId);
+  holdBanner(call);
+}
+
+/** La forme partie, le verre de la carte se fond sous elle, puis la carte se démonte. */
+function useHandedFade(card: { readonly current: HTMLElement | null }, arrived: boolean): void {
+  useLayoutEffect(() => {
+    if (!arrived) return;
+    const surface = card.current?.firstElementChild;
+    if (!(surface instanceof HTMLElement) || typeof surface.animate !== 'function') return releaseBannerHold();
+    const recipe = meeshyMotionRecipe('morph', prefersReducedMotion());
+    const fade = surface.animate([{ opacity: 1 }, { opacity: 0 }], { duration: recipe.durationMs, easing: recipe.easing, fill: 'forwards' });
+    fade.finished.then(releaseBannerHold, () => undefined);
+  }, [arrived]);
+}
+
 export default function CallIncomingBanner({ call, screenCovered }: { readonly call: ActiveCall; readonly screenCovered?: () => boolean }) {
   const language = currentInterfaceLanguage();
   const video = call.media === 'video';
@@ -340,6 +362,9 @@ export default function CallIncomingBanner({ call, screenCovered }: { readonly c
   const [answered, setAnswered] = useState(false);
   const card = useRef<HTMLDivElement>(null);
   useArrival(card);
+  const handed = useStore(bannerHandoffStore, (state) => state.held !== null && state.held.call.callId === call.callId);
+  const arrived = useStore(bannerHandoffStore, (state) => state.held !== null && state.held.call.callId === call.callId && state.held.arrived);
+  useHandedFade(card, arrived);
   useEffect(() => {
     const active = document.activeElement;
     if (active === null || active === document.body) card.current?.focus({ preventScroll: true });
@@ -356,9 +381,10 @@ export default function CallIncomingBanner({ call, screenCovered }: { readonly c
     if (answered) return;
     setAnswered(true);
     impact('medium');
+    const landing = full ? 'full' : bannerAnswerLanding({ isVideo: video, screenCovered: screenCovered?.() ?? stageRaisedOverModal(card.current) });
+    /* Le cadre se relève AVANT le décroché : la sonnerie finie, la carte n'est plus rendue que par la relève. */
+    if (landing !== 'full') handToReducedForm(card.current, call, landing);
     callActions.accept(incomingAcceptOptions(choice));
-    if (full) return;
-    const landing = bannerAnswerLanding({ isVideo: video, screenCovered: screenCovered?.() ?? stageRaisedOverModal(card.current) });
     if (landing === 'full') return;
     if (landing === 'bubble') callActions.collapse();
     else callActions.minimize();
@@ -473,7 +499,11 @@ export default function CallIncomingBanner({ call, screenCovered }: { readonly c
           top: 'calc(env(safe-area-inset-top) + 0.5rem)',
           touchAction: 'none',
           transform: `translateY(${offset}px)`,
+          ...(handed ? { pointerEvents: 'none' } : {}),
         }}
+        inert={handed}
+        aria-hidden={handed ? true : undefined}
+        data-call-banner-handed={arrived ? '' : undefined}
         onKeyDown={onKeyDown}
         {...handlers}
         data-call-banner-frame=""
@@ -485,7 +515,7 @@ export default function CallIncomingBanner({ call, screenCovered }: { readonly c
           tone="deep"
           density="dense"
           data-call-banner=""
-          className="relative isolate flex flex-col gap-3 rounded-[1.75rem] px-3 pt-3 pb-1"
+          className={`relative isolate flex flex-col gap-3 rounded-[1.75rem] px-3 pt-3 pb-1${arrived ? ' [&>*:not([data-call-banner-backdrop])]:invisible' : ''}`}
           style={{ color: INK, ...(pull === null ? {} : grownStyle(pull)) }}
         >
           <PreviewBackdrop call={call} />
