@@ -7,6 +7,8 @@ import UIKit
 /// Ce que la garde en arrière-plan dit à sa fin : le toast vert d'un média gardé, ou l'échec et de quoi reprendre.
 @MainActor
 protocol KernelKeepAnnouncing: AnyObject {
+    /// Un ajout sans code vient de partir, ou part déjà.
+    func adding()
     func kept(_ toast: FeedbackToast)
     func stopped(_ message: String, retry: @escaping () -> Void)
     /// Ce qui restait à garder est oublié : le toast qui proposait de réessayer s'en va.
@@ -56,7 +58,7 @@ final class KernelBackgroundKeep {
         }
     }
 
-    private let announcer: any KernelKeepAnnouncing
+    let announcer: any KernelKeepAnnouncing
     /// Lus par l'ajout sans code (`KernelBackgroundKeep+Deposit`), qui se dit et se reprend comme une garde.
     let depositor: KernelDepositor
     let askCode: @MainActor (KernelKeepBatch) -> Bool
@@ -343,6 +345,10 @@ final class KernelKeepToasts: KernelKeepAnnouncing {
         self.account = account
         self.center = center
         self.show = show
+    }
+
+    func adding() {
+        FeedbackToastManager.shared.show(KernelKeepCopy.adding, type: .info)
     }
 
     func kept(_ toast: FeedbackToast) {

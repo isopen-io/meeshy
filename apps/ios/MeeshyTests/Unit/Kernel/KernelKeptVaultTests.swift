@@ -707,6 +707,7 @@ final class KernelKeptVaultTests: XCTestCase {
         var toasts: [FeedbackToast] = []
         var stops: [() -> Void] = []
         var refusals: [String] = []
+        func adding() {}
         func kept(_ toast: FeedbackToast) { toasts.append(toast) }
         func stopped(_ message: String, retry: @escaping () -> Void) { stops.append(retry) }
         func refused(_ message: String) { refusals.append(message) }

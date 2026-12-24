@@ -12,14 +12,35 @@ extension KernelBackgroundKeep {
         var task: Task<Void, Never>?
     }
 
-    /// `true` : rien à montrer, le lot part sans code, ou n'est pas au compte de l'app. `false` : le pavé doit s'ouvrir.
+    /// `true` : rien à montrer, le lot part sans code, part déjà, ou n'est pas au compte de l'app. `false` : le pavé doit s'ouvrir.
     func takes(_ batch: KernelKeepBatch) async -> Bool {
-        guard isOurs(batch) else { return true }
+        guard isOurs(batch), !isUnderWay(batch) else { return true }
         let decision = await depositor.decide(batch)
-        guard isOurs(batch) else { return true }
+        guard isOurs(batch), !isUnderWay(batch) else { return true }
         guard case .deposit(let pin) = decision, let account = batch.owner else { return false }
+        var batch = batch
+        let underWay = piecesUnderWay
+        batch.items.removeAll { $0.piece.map(underWay.contains) ?? false }
         deposit(batch, under: pin, for: account)
+        announcer.adding()
         return true
+    }
+
+    /// Tout ce lot part déjà : un second geste le redit, et n'ajoute rien.
+    private func isUnderWay(_ batch: KernelKeepBatch) -> Bool {
+        let underWay = piecesUnderWay
+        let isUnderWay = if let parcel = batch.message {
+            isDepositing(messageId: parcel.messageId)
+        } else {
+            batch.items.allSatisfy { $0.piece.map(underWay.contains) ?? false }
+        }
+        if isUnderWay { announcer.adding() }
+        return isUnderWay
+    }
+
+    private var piecesUnderWay: Set<String> {
+        let account = owner()
+        return Set(depositRuns.values.filter { $0.owner == account }.flatMap { $0.batch.items.compactMap(\.piece) })
     }
 
     /// Le compte a changé depuis le geste : ce lot n'est à personne ici, il s'oublie sans un mot.

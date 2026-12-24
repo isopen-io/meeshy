@@ -51,7 +51,7 @@ final class KernelAddRoutingTests: XCTestCase {
             ("conversation", { await $0.keepInKernel(request, source: .conversation) }),
             ("publication", { await $0.keepInKernel([request], source: .publication) }),
             ("fichiers", { await $0.keepInKernel(localFiles: [local]) }),
-            ("fichier rapatrié", { await $0.keepInKernel(fetching: { local }, discard: { _ in }) }),
+            ("fichier rapatrié", { await $0.keepInKernel(fetching: { local }, piece: "a1", discard: { _ in }) }),
             ("partage", { await $0.keepInKernel(shared: shared, for: KernelKeptVaultTests.account) }),
             ("message", { await $0.keepInKernel(messageId: parcel.messageId, keeper: KernelPhone(KernelGatewayDouble()).keeper) { _ in .ready(parcel) } }),
         ]
@@ -102,7 +102,7 @@ final class KernelAddRoutingTests: XCTestCase {
         let ways: [(String, @MainActor (MediaSaveCoordinator, KernelPhone) async -> Void)] = [
             ("conversation", { coordinator, _ in await coordinator.keepInKernel(request, source: .conversation) }),
             ("fichier rapatrié", { coordinator, phone in
-                await coordinator.keepInKernel(fetching: { phone.around.account = "compte-b"; return local }, discard: { _ in })
+                await coordinator.keepInKernel(fetching: { phone.around.account = "compte-b"; return local }, piece: "a1", discard: { _ in })
             }),
             ("message", { coordinator, phone in
                 await coordinator.keepInKernel(messageId: parcel.messageId, keeper: phone.keeper) { _ in
@@ -143,6 +143,46 @@ final class KernelAddRoutingTests: XCTestCase {
         XCTAssertEqual(phone.gateway.depositCalls, [])
         XCTAssertNil(coordinator.kernelBatch)
         XCTAssertFalse(FileManager.default.fileExists(atPath: film.path))
+    }
+
+    // MARK: - Un second appui
+
+    /// Le même média touché deux fois, d'écrans différents, pendant que le premier part : un seul ajout, et les deux gestes se disent.
+    func test_theSamePieceTwice_whileItIsBeingAdded_leavesOnce() async throws {
+        let folder = try directory()
+        let picture = try file("plage.jpg", in: folder)
+        let local = KernelLocalFile(url: picture, name: "plage.jpg", mimeType: "image/jpeg")
+        let named = MediaSaveRequest(kind: .image, origin: .transmitted, remoteURLString: "https://x/plage.jpg?jeton=1", attachmentId: "a1", mimeType: "image/jpeg")
+        let unnamed = MediaSaveRequest(kind: .image, origin: .transmitted, remoteURLString: "https://x/plage.jpg", mimeType: "image/jpeg")
+        let ways: [(String, @MainActor (MediaSaveCoordinator) async -> Void)] = [
+            ("pièce jointe", { await $0.keepInKernel(named, source: .conversation) }),
+            ("publication", { await $0.keepInKernel([unnamed], source: .publication) }),
+            ("Galerie", { await $0.keepInKernel(galleryAssets: [RecentMediaAsset(assetId: "A", payload: .imageData(Data([0xFF, 0xD8, 0xFF])))],
+                                                for: KernelKeptVaultTests.account) }),
+            ("fichiers", { await $0.keepInKernel(localFiles: [local]) }),
+            ("fichier rapatrié", { await $0.keepInKernel(fetching: { local }, piece: "a1", discard: { _ in }) }),
+        ]
+        for (way, goIn) in ways {
+            let phone = KernelPhone(KernelGatewayDouble())
+            try await phone.openOnce()
+            let answer = DispatchSemaphore(value: 0)
+            phone.gateway.during("POST /me/kernel/deposits") { _ = answer.wait(timeout: .now() + 5) }
+            let screen = { MediaSaveCoordinator(exitGate: .open, resolver: OneFileResolver(url: picture), keepsWithoutCode: { await phone.keeper.takes($0) },
+                                                account: { phone.around.account }) }
+
+            await goIn(screen())
+            XCTAssertEqual(phone.said.adds, 1, way)
+            let second = screen()
+            await goIn(second)
+
+            XCTAssertEqual(phone.said.adds, 2, way)
+            XCTAssertNil(second.kernelBatch, way)
+            answer.signal()
+            answer.signal()
+            await phone.depositsAreOver()
+            XCTAssertEqual(phone.gateway.depositCalls.filter { $0 == "POST /me/kernel/deposits" }.count, 1, way)
+            XCTAssertEqual(phone.said.kept.count, 1, way)
+        }
     }
 
     // MARK: - Le partage

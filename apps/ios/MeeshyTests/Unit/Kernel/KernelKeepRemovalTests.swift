@@ -317,6 +317,7 @@ final class KernelKeepRemovalTests: XCTestCase {
         var stops: [String] = []
         var refusals: [String] = []
         var isSilent: Bool { toasts.isEmpty && stops.isEmpty && refusals.isEmpty }
+        func adding() {}
         func kept(_ toast: FeedbackToast) { toasts.append(toast) }
         func stopped(_ message: String, retry: @escaping () -> Void) { stops.append(message) }
         func refused(_ message: String) { refusals.append(message) }

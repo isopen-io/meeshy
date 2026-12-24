@@ -47,6 +47,8 @@ nonisolated struct KernelIncoming: Identifiable {
     var durationMs: Int?
     var thumbnail: Data?
     var source: String?
+    /// Ce qui dit qu'un second geste vise la MÊME pièce : sa pièce jointe, son adresse, son identifiant PhotoKit.
+    var piece: String?
     /// Un essai précédent l'a peut-être déjà rangé : sa validation est partie, la réponse s'est perdue.
     var mayBeKept = false
 
@@ -162,7 +164,7 @@ extension KernelVaultModel {
     }
 
     @concurrent nonisolated static func openRows(_ rows: [KernelItemRow], categoryKey: SymmetricKey,
-                                                         depositKey: KernelDepositKey?) async -> KernelOpenedPage {
+                                                  depositKey: KernelDepositKey?) async -> KernelOpenedPage {
         rows.reduce(into: KernelOpenedPage()) { page, row in
             if let manifest = try? manifest(of: row, categoryKey: categoryKey, depositKey: depositKey) {
                 page.opened.append(KernelOpenedRow(row: row, manifest: manifest, image: manifest.thumbnail.flatMap(UIImage.init(data:))))

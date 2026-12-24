@@ -18,7 +18,9 @@ final class KernelPhone {
         private(set) var kept: [FeedbackToast] = []
         private(set) var stops: [String] = []
         private(set) var refusals: [String] = []
+        private(set) var adds = 0
         fileprivate var retry: (() -> Void)?
+        func adding() { adds += 1 }
         func kept(_ toast: FeedbackToast) { kept.append(toast) }
         func stopped(_ message: String, retry: @escaping () -> Void) {
             stops.append(message)
@@ -146,7 +148,7 @@ final class KernelPhone {
 }
 
 extension KernelIncoming {
-    static func photo(_ name: String, size: Int = 48, in category: KernelCategory = .image) -> KernelIncoming {
-        KernelIncoming(data: Data(name.utf8) + Data(repeating: 7, count: size), name: name, mimeType: "image/jpeg", category: category, source: "conversation")
+    static func photo(_ name: String, size: Int = 48, in category: KernelCategory = .image, piece: String? = nil) -> KernelIncoming {
+        KernelIncoming(data: Data(name.utf8) + Data(repeating: 7, count: size), name: name, mimeType: "image/jpeg", category: category, source: "conversation", piece: piece)
     }
 }

@@ -199,6 +199,7 @@ final class KernelKeptDoubtTests: XCTestCase {
         var kept: [FeedbackToast] = []
         var stops: [(message: String, retry: () -> Void)] = []
         var refusals: [String] = []
+        func adding() {}
         func kept(_ toast: FeedbackToast) { kept.append(toast) }
         func stopped(_ message: String, retry: @escaping () -> Void) { stops.append((message, retry)) }
         func retryWithdrawn() {}

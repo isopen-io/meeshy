@@ -118,7 +118,7 @@ struct ConversationSourceView: View {
                     let name = item.originalName ?? item.id
                     guard let url = await SourceFiles.download(item.fileAddress, name: name, mimeType: item.mimeType) else { return nil }
                     return KernelLocalFile(url: url, name: name, mimeType: item.mimeType)
-                }, discard: SourceFiles.discard)
+                }, piece: item.id, discard: SourceFiles.discard)
             }
         }
     }

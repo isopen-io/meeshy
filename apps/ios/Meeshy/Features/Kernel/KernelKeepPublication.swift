@@ -231,6 +231,10 @@ extension KernelKeepCopy {
     }
 
     /// Sous la phrase du code, la fois où il sert à ne plus le demander.
+    static var adding: String {
+        String(localized: "kernel.keep.adding", defaultValue: "Ajout au Kernel en cours…")
+    }
+
     static var codeOnce: String {
         String(localized: "kernel.keep.codeOnce", defaultValue: "Une fois sur cet appareil, puis plus pour ajouter.")
     }

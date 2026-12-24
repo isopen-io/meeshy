@@ -299,10 +299,11 @@ final class MediaSaveCoordinator: ObservableObject {
         var items: [KernelIncoming] = []
         for request in requests {
             let prepared = await kernelIncoming(for: request, source: source)
-            guard case .success(let incoming) = prepared else {
+            guard case .success(var incoming) = prepared else {
                 lastOutcome = .failed(Self.message(for: prepared))
                 return
             }
+            incoming.piece = request.attachmentId ?? request.remoteURLString
             items.append(incoming)
         }
         await routeKernelBatch(KernelKeepBatch(items: items, owner: owner))
@@ -344,7 +345,11 @@ final class MediaSaveCoordinator: ObservableObject {
         let now = Date()
         var prepared: [KernelPreparation] = []
         for asset in assets { prepared.append(await Self.galleryIncoming(asset.payload, at: now)) }
-        let items = prepared.compactMap { if case .success(let incoming) = $0 { incoming } else { nil } }
+        let items: [KernelIncoming] = zip(assets, prepared).compactMap { asset, preparation in
+            guard case .success(var incoming) = preparation else { return nil }
+            incoming.piece = asset.assetId
+            return incoming
+        }
         if let failure = prepared.first(where: { if case .success = $0 { false } else { true } }) {
             lastOutcome = .failed(Self.message(for: failure))
             return
@@ -367,7 +372,8 @@ final class MediaSaveCoordinator: ObservableObject {
     /// **#23117 : un fichier déjà passé par Meeshy**, dont `fetch` pose une copie locale (téléchargée ou lue du
     /// cache). La copie est lue puis EFFACÉE par `discard` (le fichier, ou son dossier pour qui en pose un), gardée
     /// ou non : rien ne reste en clair dans `tmp`. Un échec se dit.
-    func keepInKernel(fetching fetch: () async -> KernelLocalFile?,
+    /// `piece` : son identité avant la copie, dont l'adresse change à chaque fois.
+    func keepInKernel(fetching fetch: () async -> KernelLocalFile?, piece: String,
                       discard: (URL) -> Void = { FileManager.default.removeItemLogging(at: $0, context: "media-save kernel fetched copy cleanup") }) async {
         let owner = account()
         guard !isProcessing, kernelBatch == nil, mayLeave(nil) else { return }
@@ -379,7 +385,7 @@ final class MediaSaveCoordinator: ObservableObject {
             return
         }
         defer { discard(file.url) }
-        await prepareLocal([file], for: owner)
+        await prepareLocal([file], piece: piece, for: owner)
     }
 
     /// **#26192 : ce qu'une autre app a partagé vers Meeshy** — ses fichiers, puis son texte ou son lien en document.
@@ -396,15 +402,16 @@ final class MediaSaveCoordinator: ObservableObject {
         await prepareLocal(files, text: text, for: owner)
     }
 
-    private func prepareLocal(_ files: [KernelLocalFile], text: String? = nil, for owner: String?) async {
+    private func prepareLocal(_ files: [KernelLocalFile], text: String? = nil, piece: String? = nil, for owner: String?) async {
         let now = Date()
         var items: [KernelIncoming] = []
         for file in files {
             let prepared = await Self.localIncoming(file, at: now)
-            guard case .success(let incoming) = prepared else {
+            guard case .success(var incoming) = prepared else {
                 lastOutcome = .failed(Self.message(for: prepared))
                 return
             }
+            incoming.piece = piece ?? file.url.absoluteString
             items.append(incoming)
         }
         if let text { items.append(.fromSharedText(text, at: now)) }
