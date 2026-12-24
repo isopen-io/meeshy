@@ -26,7 +26,6 @@ import {
   bannerStretchRoom,
   type BannerControl,
 } from '@/lib/calls/call-incoming-banner';
-import type { ReducedShape } from '@/lib/calls/call-reduced-form';
 import { personTint } from '@/lib/calls/call-speaker-color';
 import type { ActiveCall } from '@/lib/calls/call-store';
 import { callStatusKey } from '@/lib/calls/call-view';
@@ -47,7 +46,8 @@ import { prefersReducedMotion } from '@/lib/view/reduced-motion';
  * utilisable. Avant le décroché, micro et caméra sont des CHOIX locaux : rien ne part avant la réponse.
  *
  * - « Répondre » décroche ET réduit l'appel : audio ⇒ bandeau, vidéo ⇒ vignette, qui PART du cadre de la carte
- *   (#24401) ; la carte reste, muette, jusqu'à ce que la forme en soit partie, puis son verre s'efface ;
+ *   (#24401, `CallBannerAnswerMorph` d'iOS) ; la carte reste, muette, jusqu'à ce que la vignette en soit partie, puis
+ *   son verre s'efface ;
  * - la poignée (et le corps de la carte) tirée vers le bas ÉTIRE la carte vers le plein écran (#24324 ; la surface
  *   grandit une fois, seule sa découpe suit le doigt) et décroche au lâcher, d'où l'écran d'appel part ; vers le haut
  *   elle RANGE l'appel
@@ -331,11 +331,11 @@ function useArrival(card: { readonly current: HTMLElement | null }): void {
   }, []);
 }
 
-/** Le cadre de la carte, laissé à la forme réduite qui la remplace (`leaveForm`, `takeForm`). */
-function handToReducedForm(card: HTMLElement | null, call: ActiveCall, shape: ReducedShape): void {
+/** Le cadre de la carte, laissé à la vignette qui la remplace (`leaveForm`, `takeForm`) ; décrochée en audio, rien ne relève, comme sur iOS. */
+function handToVignette(card: HTMLElement | null, call: ActiveCall): void {
   if (card === null || call.callId === null) return;
   const { left, top, width, height } = card.getBoundingClientRect();
-  leaveForm(shape, { left, top, width, height }, Date.now(), call.callId);
+  leaveForm('bubble', { left, top, width, height }, Date.now(), call.callId);
   holdBanner(call);
 }
 
@@ -347,7 +347,7 @@ function useHandedFade(card: { readonly current: HTMLElement | null }, arrived: 
     if (!(surface instanceof HTMLElement) || typeof surface.animate !== 'function') return releaseBannerHold();
     const recipe = meeshyMotionRecipe('morph', prefersReducedMotion());
     const fade = surface.animate([{ opacity: 1 }, { opacity: 0 }], { duration: recipe.durationMs, easing: recipe.easing, fill: 'forwards' });
-    fade.finished.then(releaseBannerHold, () => undefined);
+    fade.finished.then(releaseBannerHold, releaseBannerHold);
   }, [arrived]);
 }
 
@@ -383,7 +383,7 @@ export default function CallIncomingBanner({ call, screenCovered }: { readonly c
     impact('medium');
     const landing = full ? 'full' : bannerAnswerLanding({ isVideo: video, screenCovered: screenCovered?.() ?? stageRaisedOverModal(card.current) });
     /* Le cadre se relève AVANT le décroché : la sonnerie finie, la carte n'est plus rendue que par la relève. */
-    if (landing !== 'full') handToReducedForm(card.current, call, landing);
+    if (landing === 'bubble') handToVignette(card.current, call);
     callActions.accept(incomingAcceptOptions(choice));
     if (landing === 'full') return;
     if (landing === 'bubble') callActions.collapse();

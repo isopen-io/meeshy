@@ -41,10 +41,10 @@ export function useFormArrival(element: RefObject<HTMLElement | null>, shape: Re
   useLayoutEffect(() => {
     const target = element.current;
     const from = takeForm(shape, Date.now(), callId ?? undefined);
+    bannerFormArrived(callId);
     if (target === null || from === null) return;
     const reduced = prefersReducedMotion();
     const recipe = meeshyMotionRecipe('morph', reduced);
     target.animate?.(arrivalKeyframes(from, target.getBoundingClientRect(), reduced), { duration: recipe.durationMs, easing: recipe.easing });
-    bannerFormArrived(callId);
   }, []);
 }
