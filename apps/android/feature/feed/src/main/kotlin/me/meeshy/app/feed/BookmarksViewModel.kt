@@ -299,7 +299,7 @@ class BookmarksViewModel @Inject constructor(
     ): BookmarksUiState {
         val prefs: LanguageResolver.ContentLanguagePreferences = user ?: EmptyContentPreferences
         val projected = list.posts.map {
-            FeedPostBuilder.build(it, prefs, config.apiBaseUrl, gestures.languageOverrides[it.id], currentUserId = user?.id)
+            FeedPostBuilder.build(it, prefs, config.apiBaseUrl, currentUserId = user?.id)
                 .copy(isBookmarked = true)
         }
         val showSkeleton = st.isLoading && !list.hasLoaded && projected.isEmpty() && st.error == null

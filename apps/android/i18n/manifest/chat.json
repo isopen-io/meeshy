@@ -65,10 +65,6 @@
           "status": "adopted"
         },
         {
-          "androidName": "chat_action_explore_languages",
-          "status": "android-only"
-        },
-        {
           "catalog": "app",
           "iosKey": "a11y.message.actions.forward",
           "androidName": "chat_action_forward",
@@ -103,14 +99,6 @@
           "iosKey": "action.share",
           "androidName": "chat_action_share_file",
           "status": "adopted"
-        },
-        {
-          "androidName": "chat_action_show_original",
-          "status": "android-only"
-        },
-        {
-          "androidName": "chat_action_show_translation",
-          "status": "android-only"
         },
         {
           "catalog": "app",
@@ -263,24 +251,6 @@
         {
           "androidName": "chat_encryption_notice",
           "status": "android-only"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "story.language.detail.retranslate",
-          "androidName": "chat_explorer_retranslate",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "audio.fullscreen.languages.title",
-          "androidName": "chat_explorer_title",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "action.translate",
-          "androidName": "chat_explorer_translate",
-          "status": "adopted"
         },
         {
           "androidName": "chat_file_download_dismiss",
@@ -940,13 +910,34 @@
           "androidName": "participant_profile_capabilities",
           "status": "adopted"
         },
-        { "androidName": "participant_profile_denied_can_send_audios", "status": "android-only" },
-        { "androidName": "participant_profile_denied_can_send_files", "status": "android-only" },
-        { "androidName": "participant_profile_denied_can_send_images", "status": "android-only" },
-        { "androidName": "participant_profile_denied_can_send_links", "status": "android-only" },
-        { "androidName": "participant_profile_denied_can_send_locations", "status": "android-only" },
-        { "androidName": "participant_profile_denied_can_send_messages", "status": "android-only" },
-        { "androidName": "participant_profile_denied_can_send_videos", "status": "android-only" },
+        {
+          "androidName": "participant_profile_denied_can_send_audios",
+          "status": "android-only"
+        },
+        {
+          "androidName": "participant_profile_denied_can_send_files",
+          "status": "android-only"
+        },
+        {
+          "androidName": "participant_profile_denied_can_send_images",
+          "status": "android-only"
+        },
+        {
+          "androidName": "participant_profile_denied_can_send_links",
+          "status": "android-only"
+        },
+        {
+          "androidName": "participant_profile_denied_can_send_locations",
+          "status": "android-only"
+        },
+        {
+          "androidName": "participant_profile_denied_can_send_messages",
+          "status": "android-only"
+        },
+        {
+          "androidName": "participant_profile_denied_can_send_videos",
+          "status": "android-only"
+        },
         {
           "androidName": "participant_profile_denied_can_view_history",
           "status": "android-only"

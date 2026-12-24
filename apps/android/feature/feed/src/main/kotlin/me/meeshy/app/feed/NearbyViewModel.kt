@@ -192,7 +192,7 @@ class NearbyViewModel @Inject constructor(
     private fun project(list: NearbyListState, user: MeeshyUser?, st: NearbyStatus, gestures: ListedPostCardsState): NearbyUiState {
         val prefs: LanguageResolver.ContentLanguagePreferences = user ?: EmptyContentPreferences
         val projected = list.posts.map {
-            FeedPostBuilder.build(it, prefs, config.apiBaseUrl, gestures.languageOverrides[it.id], currentUserId = user?.id)
+            FeedPostBuilder.build(it, prefs, config.apiBaseUrl, currentUserId = user?.id)
         }
         val showSkeleton = st.isLoading && !list.hasLoaded && projected.isEmpty() && st.error == null
         return NearbyUiState(

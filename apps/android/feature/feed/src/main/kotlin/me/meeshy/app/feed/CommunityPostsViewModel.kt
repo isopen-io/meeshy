@@ -270,7 +270,7 @@ class CommunityPostsViewModel @Inject constructor(
     ): CommunityPostsUiState {
         val prefs: LanguageResolver.ContentLanguagePreferences = user ?: EmptyContentPreferences
         val projected = list.posts.map {
-            FeedPostBuilder.build(it, prefs, config.apiBaseUrl, gestures.languageOverrides[it.id], currentUserId = user?.id)
+            FeedPostBuilder.build(it, prefs, config.apiBaseUrl, currentUserId = user?.id)
         }
         return CommunityPostsUiState(
             posts = projected,

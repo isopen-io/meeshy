@@ -144,7 +144,6 @@ internal fun LazyListScope.profilePostsItems(
             post = post,
             onLike = { onEvent(ProfilePostsEvent.ToggleLike(post.id)) },
             onBookmark = { onEvent(ProfilePostsEvent.ToggleBookmark(post.id)) },
-            onFlagTap = { code -> onEvent(ProfilePostsEvent.RequestTranslation(post.id, code)) },
             onClick = { if (post.isReel) opening.reel(post.id, reelIds) else opening.post(post.id) },
             onOpenPost = opening::post,
             onOpenReel = { id -> opening.reel(id, reelIds) },

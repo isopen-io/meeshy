@@ -87,10 +87,8 @@ class MessageMenuIosEntriesTest {
     }
 
     @Test
-    fun a_translated_text_keeps_explore_languages_and_does_not_offer_translate_twice() {
-        val actions = menu(bubble(isTranslated = true))
-        assertThat(actions).contains(MessageAction.ExploreLanguages)
-        assertThat(actions).doesNotContain(MessageAction.Translate)
+    fun a_translated_text_opens_the_same_sheet_as_any_other() {
+        assertThat(menu(bubble(isTranslated = true))).contains(MessageAction.Translate)
     }
 
     @Test

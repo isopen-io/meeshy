@@ -28,7 +28,6 @@ internal fun BubbleContent.menuEntryFacts(
         isSealed = isEndToEndSealed,
         conversationIsEndToEnd = conversationIsEndToEnd,
         hasText = !isSystem && text.isNotBlank(),
-        isTranslated = isTranslated,
         kindActions = MessageActionPolicy.kindActionsOf(contentKindSubject(source), nowMillis),
         link = MessageMenuEntries.firstLink(source),
         hasThread = hasThread,

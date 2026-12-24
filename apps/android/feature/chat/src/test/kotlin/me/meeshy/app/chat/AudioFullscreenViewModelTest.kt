@@ -244,9 +244,4 @@ class AudioFullscreenViewModelTest {
         assertThat(rig.viewModel.offersTranscription(source(conversationId = ""))).isFalse()
         assertThat(rig.viewModel.offersTranscription(source(carrierId = ""))).isFalse()
     }
-
-    @Test
-    fun `sans session le prisme du lecteur est vide`() {
-        assertThat(Rig().viewModel.readerLanguages()).isEmpty()
-    }
 }

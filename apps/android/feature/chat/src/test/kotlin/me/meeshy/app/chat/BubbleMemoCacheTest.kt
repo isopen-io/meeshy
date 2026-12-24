@@ -1,6 +1,8 @@
 package me.meeshy.app.chat
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.translation.TranslationDisplaySettings
+import me.meeshy.sdk.translation.TranslationOffer
 import me.meeshy.sdk.conversation.LocalMessage
 import me.meeshy.sdk.conversation.LocalSendState
 import me.meeshy.sdk.e2ee.libsignal.EndToEndDeviceLimit
@@ -27,8 +29,8 @@ private fun buildArgs(
     showSenderName = true,
     ownReactions = ownReactions,
     recipientCount = 1,
-    showOriginal = false,
     activeLanguageCode = null,
+    translationOffer = null,
     mediaBaseUrl = "https://media.example",
     showReadReceipts = true,
     isOffline = isOffline,
@@ -213,13 +215,13 @@ class BubbleMemoCacheSignatureTest {
         showSenderName: Boolean = true,
         ownReactions: Set<String> = emptySet(),
         recipientCount: Int = 1,
-        showOriginal: Boolean = false,
         activeLanguageCode: String? = null,
+        translationOffer: TranslationOffer? = null,
         mediaBaseUrl: String = "https://media.example",
         showReadReceipts: Boolean = true,
     ) = memo.build(
-        local, currentUser, showSenderName, ownReactions, recipientCount, showOriginal,
-        activeLanguageCode, mediaBaseUrl, showReadReceipts, isOffline = false,
+        local, currentUser, showSenderName, ownReactions, recipientCount,
+        activeLanguageCode, translationOffer, mediaBaseUrl, showReadReceipts, isOffline = false,
     )
 
     private fun rebuilds(change: (BubbleMemoCache) -> Unit): Boolean {
@@ -245,7 +247,7 @@ class BubbleMemoCacheSignatureTest {
         assertThat(rebuilds { build(it, showSenderName = false) }).isTrue()
         assertThat(rebuilds { build(it, ownReactions = setOf("👍")) }).isTrue()
         assertThat(rebuilds { build(it, recipientCount = 5) }).isTrue()
-        assertThat(rebuilds { build(it, showOriginal = true) }).isTrue()
+        assertThat(rebuilds { build(it, translationOffer = TranslationOffer(TranslationDisplaySettings.Settings(), "fr", listOf("fr"))) }).isTrue()
         assertThat(rebuilds { build(it, activeLanguageCode = "es") }).isTrue()
         assertThat(rebuilds { build(it, mediaBaseUrl = "https://other.example") }).isTrue()
         assertThat(rebuilds { build(it, showReadReceipts = false) }).isTrue()

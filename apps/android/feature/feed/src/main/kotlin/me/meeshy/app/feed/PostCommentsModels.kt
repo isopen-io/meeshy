@@ -50,12 +50,11 @@ internal data class CommentExtras(
     val sticker: MessageSticker? = null,
 )
 
-/** The projection inputs accumulated before the final [translatingLanguages] fold, threaded
- *  through as one value so the chained `combine` stays within its 5-arg cap. */
+/** The projection inputs, threaded through as one value so the chained `combine` stays within its 5-arg cap. */
 internal data class ProjectionBundle(
+    val postId: String,
     val inputs: ProjectionInputs,
     val replyTarget: ReplyTarget?,
-    val activeLanguages: Map<String, String>,
     val draft: ComposerDraft,
 )
 
@@ -97,7 +96,6 @@ data class PostCommentsUiState(
     val loadFailed: Boolean = false,
     /** A one-shot localized feedback, cleared by [PostCommentsViewModel.consumeNotice]. */
     val notice: CommentNotice? = null,
-    val translatingLanguages: Set<String> = emptySet(),
     /** Les pièces jointes au commentaire en cours (#12972). */
     val attachments: CommentAttachmentTray = CommentAttachmentTray(),
     /** La langue que montre la pastille du composeur (#14384) : choisie, sinon détectée, sinon celle du lecteur. */

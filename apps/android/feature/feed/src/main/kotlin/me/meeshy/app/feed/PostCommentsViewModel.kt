@@ -31,7 +31,6 @@ import me.meeshy.sdk.media.MediaIntake
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.lang.LanguageIdentifying
 import me.meeshy.sdk.lang.LanguageResolver
-import me.meeshy.sdk.mention.MentionAutocompleteState
 import me.meeshy.sdk.mention.MentionContacts
 import me.meeshy.sdk.mention.MentionLookupDriver
 import me.meeshy.sdk.mention.MentionSearch
@@ -80,7 +79,6 @@ import me.meeshy.sdk.model.ContentRemovalReason
 import me.meeshy.sdk.post.UnsentCommentStore
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.SocialSocketManager
-import me.meeshy.ui.component.bubble.LanguageFlagTapResolver
 import javax.inject.Inject
 
 /**
@@ -153,16 +151,7 @@ class PostCommentsViewModel @Inject constructor(
     private var persistBaseline: List<ApiPostComment>? = null
     private var networkConfirmed = false
 
-    /** Per-comment Prisme language override (comment id → chosen language code), set by a flag tap. */
-    private val activeLanguages = MutableStateFlow<Map<String, String>>(emptyMap())
 
-    /**
-     * In-flight on-demand comment translations, keyed `commentId|targetLanguage` — the flag-strip
-     * counterpart of [FeedUiState.translatingLanguages]. Guards against a duplicate request while
-     * one is already running and surfaces a per-chip spinner. Folded into the projection so a
-     * background re-emit never drops it.
-     */
-    private val translatingLanguages = MutableStateFlow<Set<String>>(emptySet())
 
     /** The composer's live text + @-mention autocomplete panel, folded into the projection so a
      *  background re-emit (a socket comment landing) never tears the half-typed draft down. */
@@ -219,13 +208,9 @@ class PostCommentsViewModel @Inject constructor(
                 ProjectionInputs(t, user, st, likeState, replyState)
             }.combine(composer) { inputs, replyTarget ->
                 inputs to replyTarget
-            }.combine(activeLanguages) { (inputs, replyTarget), langs ->
-                Triple(inputs, replyTarget, langs)
-            }.combine(composerDraft) { (inputs, replyTarget, langs), draft ->
-                ProjectionBundle(inputs, replyTarget, langs, draft)
-            }.combine(translatingLanguages) { bundle, translating ->
+            }.combine(composerDraft) { (inputs, replyTarget), draft ->
                 projectComments(
-                    bundle, translating, config.apiBaseUrl,
+                    ProjectionBundle(postId, inputs, replyTarget, draft), config.apiBaseUrl,
                     readerLanguage = ::readerLanguage,
                     onRoster = mentions::updateRoster,
                 )
@@ -366,9 +351,8 @@ class PostCommentsViewModel @Inject constructor(
      * comment and pushed the entry. Fold it into whichever collection holds the comment (top-level
      * [thread] or a loaded [replies] thread — each transition is inert for the other) via the
      * metadata-preserving [PostTranslationMerge], so the row re-renders in the reader's preferred
-     * language the instant it lands. Unlike [requestCommentTranslation] no [activeLanguages]
-     * override is forced — the reader did not tap, so their own Prisme chain decides whether the
-     * newly-available language is the one displayed (parity with iOS `applyCommentTranslationUpdate`).
+     * language the instant it lands. The reader's
+     * own choice and settings decide whether the newly-available language is the one displayed (parity with iOS `applyCommentTranslationUpdate`).
      * Inert for another post, an unknown/unloaded comment, or a no-op merge (blank/identical entry).
      */
     private fun onCommentTranslationUpdated(event: SocketCommentTranslationUpdatedData) {
@@ -863,73 +847,6 @@ class PostCommentsViewModel @Inject constructor(
         commentDrafts?.clear(postId)
         mentions.reset()
         composerDraft.value = ComposerDraft()
-    }
-
-    /** #16541 — un drapeau d'un VOCAL : la piste de cette langue joue (l'origine rend l'original) ; le retoucher rend le Prisme. */
-    fun onCommentAudioFlagTap(commentId: String, code: String) {
-        val tapped = code.trim().lowercase().takeIf { it.isNotEmpty() && commentId.isNotBlank() } ?: return
-        activeLanguages.update { current -> if (current[commentId] == tapped) current - commentId else current + (commentId to tapped) }
-    }
-
-    /**
-     * Tap on a comment's Prisme language-flag chip: switch that comment's displayed language, or
-     * revert to the default resolution when the chip is already active. The override is keyed per
-     * comment id so a switch on one row never disturbs another. Inert for a blank/unknown comment,
-     * a blank post, or a content-less language (a read-only strip never surfaces one). The pure
-     * [LanguageFlagTapResolver] owns the decision — one rule shared with the feed post and chat.
-     */
-    fun onCommentFlagTap(commentId: String, code: String) {
-        if (postId.isBlank() || commentId.isBlank()) return
-        val comment = findComment(commentId) ?: return
-        val preferences: LanguageResolver.ContentLanguagePreferences =
-            sessionRepository.currentUser.value ?: EmptyContentPreferences
-        val result = LanguageFlagTapResolver.resolve(
-            tappedCode = code,
-            activeCode = CommentProjection.resolveActiveCode(comment, preferences, activeLanguages.value[commentId]),
-            originalLanguage = comment.originalLanguage,
-            translations = comment.translations.toTranslationRows(),
-        )
-        when (result) {
-            is LanguageFlagTapResolver.Result.Activate ->
-                activeLanguages.update { it + (commentId to result.code) }
-            LanguageFlagTapResolver.Result.Revert ->
-                activeLanguages.update { it - commentId }
-            is LanguageFlagTapResolver.Result.RequestTranslation ->
-                requestCommentTranslation(commentId, result.targetLanguage)
-            LanguageFlagTapResolver.Result.None -> Unit
-        }
-    }
-
-    /**
-     * The reader tapped a configured language a comment has no content for yet: translate it on
-     * demand, fold the merged translation into whichever collection holds the comment (top-level
-     * [thread] or a loaded [replies] thread — each transition is inert for the other), and point
-     * that comment's [activeLanguages] override at it so the row lands on the translation. A failed
-     * or inert translation leaves the strip's translatable chip in place to retry; a second tap
-     * while the request is in flight is ignored via [translatingLanguages]. The comment-thread
-     * counterpart of [PostDetailViewModel.requestOnDemandTranslation], keyed per comment.
-     */
-    private fun requestCommentTranslation(commentId: String, target: String) {
-        val comment = findComment(commentId) ?: return
-        val key = "$commentId|$target"
-        if (key in translatingLanguages.value) return
-        translatingLanguages.update { it + key }
-        viewModelScope.launch {
-            try {
-                val merged = postRepository.translateComment(comment, target)
-                if (merged != null) {
-                    thread.update { it.retranslated(commentId, merged.translations) }
-                    replies.update { it.retranslated(commentId, merged.translations) }
-                    activeLanguages.update { it + (commentId to target) }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                status.update { it.copy(error = e.message) }
-            } finally {
-                translatingLanguages.update { it - key }
-            }
-        }
     }
 
     private fun sendReply(parentId: String, content: String, attachmentIds: List<String>?, pill: ComposerLanguageState, extras: CommentExtras) {

@@ -74,9 +74,9 @@ class MessageMenuEntriesTest {
     }
 
     @Test
-    fun `translate is offered on an untranslated live text, never twice beside explore languages`() {
+    fun `translate is offered on a live text or voice, and opens the one sheet`() {
         assertThat(MessageMenuEntries.offers(Facts(hasText = true))).contains(Entry.TRANSLATE)
-        assertThat(MessageMenuEntries.offers(Facts(hasText = true, isTranslated = true))).doesNotContain(Entry.TRANSLATE)
+        assertThat(MessageMenuEntries.offers(Facts(pieces = listOf(Piece.AUDIO)))).contains(Entry.TRANSLATE)
         assertThat(MessageMenuEntries.offers(Facts(hasText = false))).doesNotContain(Entry.TRANSLATE)
         assertThat(MessageMenuEntries.offers(Facts(hasText = true, isNotice = true))).doesNotContain(Entry.TRANSLATE)
         assertThat(MessageMenuEntries.offers(Facts(hasText = true, isLive = false))).doesNotContain(Entry.TRANSLATE)

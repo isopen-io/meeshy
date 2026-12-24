@@ -14,6 +14,7 @@ import me.meeshy.sdk.model.MessageSourceKind
 import me.meeshy.sdk.model.ServedProfileDecorItem
 import me.meeshy.sdk.model.MessageExitOffer
 import me.meeshy.sdk.model.profile.ProfileSheetUser
+import me.meeshy.sdk.translation.TranslationAction
 
 @Immutable
 sealed class DeliveryStatus {
@@ -42,7 +43,12 @@ public data class BubbleContent(
     val isTranslated: Boolean,
     val isShowingOriginal: Boolean = false,
     val originalText: String?,
-    val languageStrip: List<LanguageChip> = emptyList(),
+    /** « Voir en français », « Voir l'original », ou rien (#26314) : le seul geste de traduction d'un message. */
+    val translation: TranslationAction = TranslationAction.None,
+    /** La langue dans laquelle ce message a été écrit ou parlé. */
+    val originalLanguage: String? = null,
+    /** La langue de la version affichée quand ce n'est pas l'original. */
+    val displayedLanguage: String? = null,
     val senderName: String?,
     /**
      * Vrai sur la bulle qui porte l'IDENTITÉ de l'auteur dans son pied (avatar, nom, @pseudo) :
@@ -114,8 +120,8 @@ public data class BubbleContent(
     val isLastInGroup: Boolean = true,
     /** La rangée plate qui porte l'en-tête d'identité de sa suite : la première NON supprimée (#24664). */
     val headsGroupIdentity: Boolean = isFirstInGroup,
-    /** La rangée plate qui porte les drapeaux de sa suite : la dernière TRADUISIBLE (#24663). */
-    val bearsGroupFlags: Boolean = isLastInGroup,
+    /** La rangée plate qui porte le geste de traduction de sa suite : la dernière TRADUISIBLE (#24663). */
+    val bearsGroupTranslation: Boolean = isLastInGroup,
     val blurReveal: BubbleBlurRevealSpec? = null,
     /**
      * The visual-treatment effects (glow / pulse / rainbow / one-shot appearance) this
@@ -241,21 +247,13 @@ public data class BubbleContent(
     val isEditSaving: Boolean = false,
     /** La dernière modification est celle d'un modérateur : le pied le dit en mots. */
     val editedByModerator: Boolean = false,
-    /** La langue primaire du Prisme du lecteur pour ce message (ou l'origine) : le drapeau qui y ramène le texte. */
-    val primaryLanguageCode: String? = null,
-    /** `langue -> texte` des traductions que le pied propose en panneau secondaire ; vide sans drapeau. */
-    val secondaryTexts: Map<String, String> = emptyMap(),
-    /** La langue dont le panneau secondaire est OUVERT sous le texte ; posée par la rangée, nulle par défaut. */
-    val openSecondaryCode: String? = null,
-    /** Les langues dont une traduction est demandée : leur drapeau attend. Posé par la rangée. */
-    val translatingCodes: Set<String> = emptySet(),
 )
 
 /** Ce message système d'arrivée porte l'invite « dis-lui salut » (#16338) : arrivées groupées, ou un compte arrivé seul. */
 public val BubbleContent.greetsArrivals: Boolean get() = isArrivalsNotice || joinNotice?.greetHandle != null
 
-/** Le message peut porter des drapeaux de langue : traduit, et jamais voilé (sa langue d'origine fuirait). */
-public val BubbleContent.offersLanguageFlags: Boolean get() = blurReveal == null && languageStrip.size > 1
+/** Ce message a un geste de traduction à montrer. */
+public val BubbleContent.offersTranslation: Boolean get() = translation != TranslationAction.None
 
 /**
  * Conceal spec for a blurred / view-once ("tap to reveal") message — port of the

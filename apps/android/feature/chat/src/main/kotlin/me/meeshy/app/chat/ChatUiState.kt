@@ -17,7 +17,7 @@ import me.meeshy.sdk.model.ParticipantPermissions
 import me.meeshy.sdk.model.guest.GuestAttachmentAllowance
 import me.meeshy.sdk.model.call.ActiveCallSession
 import me.meeshy.ui.component.bubble.BubbleContent
-import me.meeshy.ui.component.bubble.MessageLanguageExplorer
+import me.meeshy.sdk.translation.TranslationSheetLaw
 
 /**
  * The conversation screen's single immutable state, exposed by [ChatViewModel.state].
@@ -73,9 +73,9 @@ data class ChatUiState(
     val isPinnedSheetOpen: Boolean = false,
     val replyThreadParentId: String? = null,
     val forward: ForwardUiState? = null,
-    val explorerMessageId: String? = null,
-    val translatingLanguages: Set<String> = emptySet(),
-    val languageExplorer: MessageLanguageExplorer? = null,
+    /** Le message dont la feuille de traduction est ouverte, et ce qu'elle montre. */
+    val translationSheetMessageId: String? = null,
+    val translationSheet: TranslationSheetLaw? = null,
     /** The open report-a-message sheet, or `null` when it is closed. Drives [ReportMessageForm]. */
     val reportForm: ReportMessageForm? = null,
     /** The composer's armed message effects — the selection the effects picker edits

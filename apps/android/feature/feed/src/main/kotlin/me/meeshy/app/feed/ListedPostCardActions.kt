@@ -17,9 +17,6 @@ interface ListedPostCardActions {
 
     fun beginQuote(postId: String)
 
-    /** Un drapeau de langue touché sur la carte : le texte passe dans cette langue, ou revient au Prisme, comme dans le fil. */
-    fun onFlagTap(postId: String, code: String)
-
     fun onQuoteTextChange(text: String)
 
     fun cancelQuote()

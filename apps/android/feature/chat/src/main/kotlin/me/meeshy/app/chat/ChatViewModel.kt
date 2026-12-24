@@ -40,7 +40,6 @@ import me.meeshy.sdk.conversation.OpenConversationRegistry
 import me.meeshy.sdk.conversation.LocalMessage
 import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.lang.ComposeLanguageDefault
-import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.lang.LanguageIdentifying
 import me.meeshy.sdk.media.MediaUploadQueue
 import me.meeshy.sdk.media.NetworkConditionMonitor
@@ -76,7 +75,6 @@ import me.meeshy.sdk.friend.BlockCache
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.MessageSocketManager
 import me.meeshy.sdk.socket.collectArrived
-import me.meeshy.ui.component.bubble.BubbleContent
 
 /**
  * The conversation screen's ViewModel: it owns the single [ChatUiState] and the lifecycle
@@ -125,8 +123,7 @@ class ChatViewModel @Inject constructor(
     private val openConversations: OpenConversationRegistry,
     reactionRows: me.meeshy.sdk.reaction.ReactionRowStore? = null,
     private val pendingPreviews: me.meeshy.sdk.media.PendingMediaPreviewing = me.meeshy.sdk.media.PendingMediaPreviewing.None,
-    translationsFetcher: me.meeshy.sdk.conversation.MessageTranslationsFetcher? = null,
-    audioTranslationTracker: me.meeshy.sdk.attachment.AudioTranslationRequestTracker? = null,
+    translationServices: ChatTranslationServices? = null,
     /** #21923 — la conversation et la dernière fenêtre déjà décodées : la première image du fil, sans attendre. */
     private val openingMemory: me.meeshy.sdk.conversation.ConversationOpeningMemory = me.meeshy.sdk.conversation.ConversationOpeningMemory(),
     /**
@@ -254,7 +251,7 @@ class ChatViewModel @Inject constructor(
     )
     private val sealedGestures get() = controllers.find<ChatSealedGesturesController>()
 
-    private val translation = ChatTranslationController(
+    internal val translation = ChatTranslationController(
         scope = viewModelScope,
         state = screenState,
         messages = latestMessages,
@@ -262,9 +259,7 @@ class ChatViewModel @Inject constructor(
         sessionRepository = sessionRepository,
         messageSocketManager = messageSocketManager,
         conversationId = conversationId,
-        requestAttachmentTranslation = audioTranslationTracker?.asExplorerRequest(),
-        fetchTranslations = translationsFetcher?.asExplorerFetch(),
-        audioPendingKeys = audioTranslationTracker?.pendingKeys ?: kotlinx.coroutines.flow.flowOf(emptySet()),
+        services = translationServices,
     )
 
     private val replyJump = ChatReplyJumpController(screenState)
@@ -380,37 +375,35 @@ class ChatViewModel @Inject constructor(
                 ).coalesced(listGate, enriched = ChatUpdateCoalescer::enrichedIds),
                 sessionRepository.currentUser.followingTranslationDisplay(),
                 reactions.ownReactions,
-                translation.showingOriginal,
+                translation.reading,
                 recipientCount,
-            ) { result, user, own, originals, recipients ->
-                BubbleInputs(result, user, own, originals, recipients)
+            ) { result, user, own, reading, recipients ->
+                BubbleInputs(result, user, own, reading, recipients)
             }
                 .combine(locallyHiddenStore.hidden) { inputs, hidden -> inputs to hidden }
                 .combine(starredStore.starred) { (inputs, hidden), starred ->
                     Triple(inputs, hidden, starred.ids)
                 }
-                .combine(translation.activeLanguageOverride) { triple, overrides -> triple to overrides }
                 .combine(
                     privacyPreferencesStore.preferences
                         .map { it.showReadReceipts }
                         .distinctUntilChanged(),
-                ) { pair, showReadReceipts -> pair to showReadReceipts }
+                ) { triple, showReadReceipts -> triple to showReadReceipts }
                 .combine(
                     networkConditionMonitor.condition
                         .map { it == NetworkCondition.OFFLINE }
                         .distinctUntilChanged(),
                 ) { data, isOffline -> data to isOffline }
                 .map { (data, isOffline) ->
-                    val (pair, showReadReceipts) = data
-                    val (triple, overrides) = pair
+                    val (triple, showReadReceipts) = data
                     val (inputs, hidden, starredIds) = triple
-                    val (result, user, own, originals, recipients) = inputs
+                    val (result, user, own, reading, recipients) = inputs
                     ProjectedWindow(
                         result = result,
                         ownReactions = own,
                         bubbles = result.projectBubbles(
-                            user, own, originals, config.apiBaseUrl, recipients, hidden, starredIds,
-                            overrides, showReadReceipts, isOffline, bubbleMemo,
+                            user, own, config.apiBaseUrl, recipients, hidden, starredIds,
+                            reading, showReadReceipts, isOffline, bubbleMemo,
                         ),
                         showReadReceipts = showReadReceipts,
                         isOffline = isOffline,
@@ -584,8 +577,7 @@ class ChatViewModel @Inject constructor(
         ownUserId = sessionRepository.currentUser.value?.id,
         unreadCount = unread, arrived = arrived, endToEnd = _state.value.isEndToEnd,
         prism = translation.displayedPrism(),
-        overrides = translation.activeLanguageOverride.value,
-        showingOriginal = translation.showingOriginal.value,
+        chosen = translation.chosenLanguages(),
     )
 
     private fun mayAcknowledge(unread: Int, arrived: ApiMessage?): Boolean =
@@ -636,6 +628,7 @@ class ChatViewModel @Inject constructor(
     override fun onCleared() {
         composer.release()
         controllers.detachAll()
+        translation.stop()
         openConversations.close(conversationId)
         super.onCleared()
     }
@@ -731,28 +724,6 @@ class ChatViewModel @Inject constructor(
 
     /** Dismiss the who-reacted sheet. */
     fun closeReactionDetails() = reactions.closeDetails()
-
-    // --- Prisme (translation gestures) ---------------------------------------------------
-
-    fun toggleShowOriginal(messageId: String) = translation.toggleShowOriginal(messageId)
-
-    /** Tap on a Prisme language-flag chip: switch the bubble's displayed language, or revert. */
-    fun onFlagTap(messageId: String, code: String) = translation.onFlagTap(messageId, code)
-    fun onGroupFlagTap(messageId: String, memberIds: List<String>, code: String) = translation.onGroupFlagTap(messageId, memberIds, code)
-
-    fun selectAudioLanguage(messageId: String, code: String) = translation.selectAudioLanguage(messageId, code)
-
-    /** Open the per-message language explorer (long-press → "Explore languages"). */
-    fun openLanguageExplorer(messageId: String) = translation.openLanguageExplorer(messageId)
-
-    fun dismissLanguageExplorer() = translation.dismissLanguageExplorer()
-
-    /** Retranslate a language from the explorer — force a fresh translation. */
-    fun onExplorerRetranslate(messageId: String, code: String) =
-        translation.onExplorerRetranslate(messageId, code)
-
-    /** Toucher une ligne de l'explorateur : sélectionner, ou demander la voix par pièce / le texte. */
-    fun onExplorerRowTap(messageId: String, code: String) = translation.onExplorerRowTap(messageId, code)
 
     // --- Reply jump, pins ----------------------------------------------------------------
 
@@ -1178,9 +1149,9 @@ class ChatViewModel @Inject constructor(
         latestMessages.value = window
         _state.update {
             it.applyResult(
-                CacheResult.Stale(window, ageMillis = 0), sessionRepository.currentUser.value, emptyMap(), emptySet(),
+                CacheResult.Stale(window, ageMillis = 0), sessionRepository.currentUser.value, emptyMap(),
                 config.apiBaseUrl, recipientCount.value, locallyHiddenStore.hidden.value, starredStore.starred.value.ids,
-                emptyMap(), privacyPreferencesStore.preferences.value.showReadReceipts,
+                translation.currentReading(), privacyPreferencesStore.preferences.value.showReadReceipts,
                 networkConditionMonitor.condition.value == NetworkCondition.OFFLINE, bubbleMemo,
             )
         }

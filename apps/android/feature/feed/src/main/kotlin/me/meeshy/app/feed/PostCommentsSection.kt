@@ -8,10 +8,7 @@ import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -26,16 +23,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -48,7 +41,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -94,13 +86,11 @@ import me.meeshy.ui.component.composer.UniversalComposerSpec
 import me.meeshy.ui.component.composer.rememberComposerMediaIntake
 import me.meeshy.ui.component.message.MeeshyMentionSuggestions
 import me.meeshy.ui.component.rememberPresence
-import me.meeshy.ui.component.bubble.LanguageChip
 import me.meeshy.ui.component.bubble.RichMessageText
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
-import me.meeshy.ui.theme.hexColor
 
 /**
  * The comment thread beneath a post in [PostDetailScreen]. Hosts its own
@@ -177,15 +167,13 @@ private fun CommentsColumn(state: PostCommentsUiState, viewModel: PostCommentsVi
         ) { comment ->
             Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
                 CommentRow(
-                    comment = comment,
+                    source = comment,
                     mentionDisplayNames = state.mentionDisplayNames,
                     onToggleLike = viewModel::toggleLike,
                     onReply = viewModel::beginReply,
-                    onFlagTap = viewModel::onCommentFlagTap,
                     onDelete = viewModel::deleteComment,
                     imaging = imaging,
                     canReply = !state.commentsClosed,
-                    onAudioFlagTap = viewModel::onCommentAudioFlagTap,
                 )
                 ReplyThread(
                     comment = comment,
@@ -194,11 +182,9 @@ private fun CommentsColumn(state: PostCommentsUiState, viewModel: PostCommentsVi
                     onToggleReplies = viewModel::toggleReplies,
                     onToggleLike = viewModel::toggleLike,
                     onReply = viewModel::beginReply,
-                    onFlagTap = viewModel::onCommentFlagTap,
                     onDelete = viewModel::deleteComment,
                     imaging = imaging,
                     canReply = !state.commentsClosed,
-                    onAudioFlagTap = viewModel::onCommentAudioFlagTap,
                 )
             }
         }
@@ -269,17 +255,17 @@ fun PostCommentsComposerBar(
 
 @Composable
 private fun CommentRow(
-    comment: CommentPresentation,
+    source: CommentPresentation,
     mentionDisplayNames: Map<String, String>,
     onToggleLike: (String) -> Unit,
     onReply: (String) -> Unit,
-    onFlagTap: (String, String) -> Unit,
     onDelete: (String) -> Unit,
     imaging: CommentImaging? = null,
     canReply: Boolean = true,
-    onAudioFlagTap: (String, String) -> Unit = { _, _ -> },
 ) {
     val unknownAuthor = stringResource(R.string.feed_unknown_author)
+    val translation = rememberSocialTranslation(source.texts)
+    val comment = remember(source, translation) { source.reading(translation) }
     val timeText = comment.createdAtIso?.let { detailRelativeTime(it) }
     val replyLabelFormat = stringResource(R.string.post_comments_reply_a11y_label)
     val veiledLabel = stringResource(me.meeshy.ui.R.string.a11y_message_blurred)
@@ -354,17 +340,9 @@ private fun CommentRow(
                     FeedPostLocationSticker(location = place, onTap = { openPlaceOnMap(context, place) })
                 }
             }
-            if (comment.languageStrip.isNotEmpty()) {
+            if (translation?.hasAction == true) {
                 Spacer(Modifier.height(2.dp))
-                CommentLanguageStrip(
-                    chips = comment.languageStrip,
-                    onChipTap = { code -> onFlagTap(comment.id, code) },
-                )
-            }
-            val audioChips = comment.media.flatMap { it.audioChips }.distinctBy { it.code }
-            if (audioChips.isNotEmpty()) {
-                Spacer(Modifier.height(2.dp))
-                CommentLanguageStrip(chips = audioChips, onChipTap = { code -> onAudioFlagTap(comment.id, code) })
+                SocialTranslationMark(translation)
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -375,64 +353,6 @@ private fun CommentRow(
                 CommentMoreMenu(comment = comment, onDelete = onDelete, imaging = imaging)
             }
             CommentUnsentSlot(comment.id)
-        }
-    }
-}
-
-/**
- * The subtle Prisme language strip beneath a translated comment: a discreet translate glyph plus
- * a flag chip per language the viewer can explore (original + configured content languages that
- * carry text). The active chip is tinted with the language's accent; tapping a chip switches the
- * comment's displayed language (or reverts when it's already active). Mirror of the post detail's
- * `DetailLanguageStrip`, kept compact for the comment context. Accent-coherent with the section.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun CommentLanguageStrip(
-    chips: List<LanguageChip>,
-    onChipTap: (String) -> Unit,
-) {
-    FlowRow(
-        verticalArrangement = Arrangement.Center,
-        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
-    ) {
-        Icon(
-            imageVector = Icons.Filled.Translate,
-            contentDescription = stringResource(R.string.feed_translated),
-            tint = MeeshyTheme.tokens.textSecondary,
-            modifier = Modifier.size(13.dp),
-        )
-        chips.forEach { chip ->
-            val info = chip.info
-            val accent = info?.colorHex
-                ?.let(::hexColor)
-                ?.takeIf { it != Color.Unspecified }
-                ?: MeeshyTheme.tokens.textSecondary
-            val flag = info?.flag ?: chip.code.uppercase()
-            val label = info?.name ?: chip.code
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(MeeshyRadius.sm))
-                    .background(if (chip.isActive) accent.copy(alpha = 0.16f) else Color.Transparent)
-                    .clickable { onChipTap(chip.code) }
-                    .padding(horizontal = 5.dp, vertical = 2.dp)
-                    .semantics(mergeDescendants = true) {
-                        role = Role.Button
-                        contentDescription = label
-                    },
-            ) {
-                Text(text = flag, style = MaterialTheme.typography.labelSmall)
-                if (chip.isActive && info != null) {
-                    Text(
-                        text = info.nativeName,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = accent,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(start = 3.dp),
-                    )
-                }
-            }
         }
     }
 }
@@ -473,11 +393,9 @@ private fun ReplyThread(
     onToggleReplies: (String) -> Unit,
     onToggleLike: (String) -> Unit,
     onReply: (String) -> Unit,
-    onFlagTap: (String, String) -> Unit,
     onDelete: (String) -> Unit,
     imaging: CommentImaging? = null,
     canReply: Boolean = true,
-    onAudioFlagTap: (String, String) -> Unit = { _, _ -> },
 ) {
     val isExpanded = thread?.isExpanded == true
     val isPreview = thread?.isPreview == true
@@ -488,15 +406,13 @@ private fun ReplyThread(
             Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
                 thread.replies.forEach { reply ->
                     CommentRow(
-                        comment = reply,
+                        source = reply,
                         mentionDisplayNames = mentionDisplayNames,
                         onToggleLike = onToggleLike,
                         onReply = onReply,
-                        onFlagTap = onFlagTap,
                         onDelete = onDelete,
                         imaging = imaging,
                         canReply = canReply,
-                        onAudioFlagTap = onAudioFlagTap,
                     )
                 }
             }
@@ -557,15 +473,13 @@ private fun ReplyThread(
             Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
                 thread.replies.forEach { reply ->
                     CommentRow(
-                        comment = reply,
+                        source = reply,
                         mentionDisplayNames = mentionDisplayNames,
                         onToggleLike = onToggleLike,
                         onReply = onReply,
-                        onFlagTap = onFlagTap,
                         onDelete = onDelete,
                         imaging = imaging,
                         canReply = canReply,
-                        onAudioFlagTap = onAudioFlagTap,
                     )
                 }
             }

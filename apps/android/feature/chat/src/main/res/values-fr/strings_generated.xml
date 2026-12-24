@@ -104,11 +104,6 @@
     <string name="chat_exit_blocked_source_unavailable">Le message d’origine n’est plus disponible.</string>
     <string name="chat_exit_blocked_title">Ce message ne sort pas de Meeshy</string>
     <string name="chat_exit_blocked_understood">Compris</string>
-    <string name="chat_explorer_original_banner">Original • %1$s</string>
-    <string name="chat_explorer_retranslate">Retraduire</string>
-    <string name="chat_explorer_retranslate_a11y">Retraduire</string>
-    <string name="chat_explorer_title">Langues</string>
-    <string name="chat_explorer_translate">Traduire</string>
     <plurals name="chat_forward_members">
         <item quantity="one">%1$d membre</item>
         <item quantity="many">%1$d membres</item>

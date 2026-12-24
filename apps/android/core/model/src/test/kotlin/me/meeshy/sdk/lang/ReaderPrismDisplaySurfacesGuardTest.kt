@@ -18,7 +18,7 @@ class ReaderPrismDisplaySurfacesGuardTest {
         "core/model/src/main/kotlin/me/meeshy/sdk/model/legal/LegalDocumentCatalog.kt",
         "feature/calls/src/main/kotlin/me/meeshy/app/calls/CallCaptionsCapability.kt",
         "feature/calls/src/main/kotlin/me/meeshy/app/calls/CallDetailTranscriptViewModel.kt",
-        "feature/chat/src/main/kotlin/me/meeshy/app/chat/AudioFullscreenViewModel.kt",
+        "feature/chat/src/main/kotlin/me/meeshy/app/chat/ChatTranslationController.kt",
         "feature/chat/src/main/kotlin/me/meeshy/app/chat/ChatRealtimeController.kt",
         "feature/feed/src/main/kotlin/me/meeshy/app/feed/PostLanguageExplorer.kt",
         "feature/stories/src/main/kotlin/me/meeshy/app/stories/StoryViewerViewModel.kt",

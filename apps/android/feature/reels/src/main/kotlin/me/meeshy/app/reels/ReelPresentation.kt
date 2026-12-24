@@ -1,6 +1,12 @@
 package me.meeshy.app.reels
 
+import me.meeshy.app.feed.SocialTexts
+import me.meeshy.app.feed.SocialTranslationRow
+import me.meeshy.app.feed.versionOf
+import me.meeshy.app.feed.voice
 import me.meeshy.sdk.lang.displayed
+import me.meeshy.sdk.translation.TranslatableContent
+import me.meeshy.sdk.translation.TranslationRequest
 import me.meeshy.sdk.model.trackedLinkMap
 import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 import me.meeshy.sdk.util.resolveMediaUrl
@@ -11,7 +17,6 @@ import me.meeshy.sdk.model.ApiRepostOf
 import me.meeshy.sdk.model.ApiPostMedia
 import me.meeshy.sdk.model.fullscreen.MediaChromeBackdrop
 import me.meeshy.sdk.model.displayContent
-import me.meeshy.sdk.model.isTranslated
 import me.meeshy.sdk.model.ReelMediaLayout
 import me.meeshy.sdk.model.FeedMedia
 import me.meeshy.sdk.model.FeedMediaType
@@ -41,11 +46,9 @@ data class ReelPresentation(
     val authorAvatarUrl: String?,
     /** The caption in the reader's language (Prisme), or the original when none is preferred. */
     val caption: String?,
-    val isCaptionTranslated: Boolean = false,
-    /** La légende d'origine et ses traductions : les drapeaux de langue changent la légende lue. */
-    val captionOriginalLanguage: String? = null,
     val captionOriginal: String? = null,
-    val captionTranslations: Map<String, String> = emptyMap(),
+    /** Sa légende et sa voix, telles que servies : ce qui se lit dans une autre langue. */
+    val texts: SocialTexts? = null,
     /** `adresse écrite -> jeton` servi avec la légende : l'adresse s'ouvre par le lien suivi. */
     val trackedLinks: Map<String, String> = emptyMap(),
     val createdAtIso: String? = null,
@@ -81,6 +84,17 @@ data class ReelPresentation(
     /** Le réel après un geste sur ses commentaires : la fermeture héritée de la source reste. */
     fun withCommentsDisabled(disabled: Boolean): ReelPresentation =
         copy(commentsDisabled = disabled, commentsClosed = disabled || repostOf?.commentsDisabled == true)
+}
+
+/** Ce réel dans la version lue : sa légende, et sa voix quand il n'est qu'un son. */
+internal fun ReelPresentation.reading(row: SocialTranslationRow?): ReelPresentation {
+    if (row == null) return this
+    val voice = row.voice()
+    return copy(
+        caption = row.versionOf(TranslationRequest.Kind.POST, id)?.text ?: caption,
+        audioUrl = voice ?: audioUrl,
+        videoUrl = if (voice != null && videoUrl == audioUrl) voice else videoUrl,
+    )
 }
 
 object ReelBuilder {
@@ -131,12 +145,8 @@ object ReelBuilder {
                         ?.takeIf { it.isNotBlank() },
                     authorAvatarUrl = resolveServedImageUrl(post.author?.avatar, mediaBaseUrl),
                     caption = (preferences?.let(post::displayContent) ?: post.content)?.takeIf { it.isNotBlank() },
-                    isCaptionTranslated = preferences?.let(post::isTranslated) == true,
-                    captionOriginalLanguage = post.originalLanguage,
                     captionOriginal = post.content?.takeIf { it.isNotBlank() },
-                    captionTranslations = post.translations.orEmpty()
-                        .mapNotNull { (language, entry) -> entry.text.takeIf { it.isNotBlank() }?.let { language to it } }
-                        .toMap(),
+                    texts = SocialTexts.of(TranslatableContent.of(post), post.media, mediaBaseUrl),
                     trackedLinks = post.trackedLinkMap,
                     createdAtIso = post.createdAt,
                     viewCount = post.viewCount ?: 0,

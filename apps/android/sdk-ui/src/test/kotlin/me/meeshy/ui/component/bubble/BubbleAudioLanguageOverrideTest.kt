@@ -107,16 +107,4 @@ class BubbleAudioLanguageOverrideTest {
         assertThat(audio.audioLanguage).isEqualTo("fr")
         assertThat(audio.transcriptionSegments.all { it.startTime == null }).isTrue()
     }
-
-    @Test
-    fun `le panneau secondaire d'un vocal offre l'original et les transcriptions traduites`() {
-        val content = BubbleContentBuilder.build(
-            message = message(),
-            currentUserId = "me",
-            preferences = french,
-            mediaBaseUrl = null,
-        )
-        assertThat(content.secondaryTexts).containsEntry("en", "Hello everyone")
-        assertThat(content.secondaryTexts).containsEntry("es", "Hola a todos")
-    }
 }

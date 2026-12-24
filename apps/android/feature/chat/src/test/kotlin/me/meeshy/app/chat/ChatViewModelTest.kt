@@ -104,6 +104,7 @@ import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.MessageSocketManager
 import me.meeshy.sdk.theme.accentHex
 import me.meeshy.sdk.translation.AutomaticTranslationRule
+import me.meeshy.sdk.translation.TranslationDisplaySettings
 import me.meeshy.ui.component.bubble.DeliveryStatus
 import org.junit.After
 import org.junit.Before
@@ -2402,297 +2403,62 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun tapping_a_language_flag_switches_the_bubble_to_that_translation() = runTest(dispatcher) {
+    fun the_language_the_reader_chooses_is_the_one_the_bubble_reads() = runTest(dispatcher) {
         val h = harness(flagStripStream(), currentUser = frEs)
         advanceUntilIdle()
         assertThat(bubbleText(h, "m1")).isEqualTo("Bonjour")
 
-        h.vm.onFlagTap("m1", "es")
-        advanceUntilIdle()
-
-        assertThat(bubbleText(h, "m1")).isEqualTo("Hola")
-        assertThat(activeStripCode(h, "m1")).isEqualTo("es")
-    }
-
-    @Test
-    fun tapping_the_active_language_flag_reverts_to_the_preferred_translation() = runTest(dispatcher) {
-        val h = harness(flagStripStream(), currentUser = frEs)
-        advanceUntilIdle()
-        h.vm.onFlagTap("m1", "es")
+        h.vm.translation.show("m1", "es")
         advanceUntilIdle()
         assertThat(bubbleText(h, "m1")).isEqualTo("Hola")
 
-        h.vm.onFlagTap("m1", "es")
+        h.vm.translation.show("m1", null)
         advanceUntilIdle()
-
-        assertThat(bubbleText(h, "m1")).isEqualTo("Bonjour")
-        assertThat(activeStripCode(h, "m1")).isEqualTo("fr")
-    }
-
-    @Test
-    fun tapping_the_original_language_flag_shows_the_original_text() = runTest(dispatcher) {
-        val h = harness(flagStripStream(), currentUser = frEs)
-        advanceUntilIdle()
-
-        h.vm.onFlagTap("m1", "en")
-        advanceUntilIdle()
-
         assertThat(bubbleText(h, "m1")).isEqualTo("Hello")
-        assertThat(h.vm.state.value.messages.single { it.messageId == "m1" }.isShowingOriginal).isTrue()
-        assertThat(activeStripCode(h, "m1")).isEqualTo("en")
     }
 
     @Test
-    fun tapping_the_preferred_flag_while_it_is_active_is_inert() = runTest(dispatcher) {
+    fun the_original_is_what_a_thread_shows_until_the_reader_asks_otherwise() = runTest(dispatcher) {
+        TranslationDisplaySettings.reset()
         val h = harness(flagStripStream(), currentUser = frEs)
         advanceUntilIdle()
+        assertThat(bubbleText(h, "m1")).isEqualTo("Hello")
 
-        h.vm.onFlagTap("m1", "fr")
-        advanceUntilIdle()
-
-        assertThat(bubbleText(h, "m1")).isEqualTo("Bonjour")
-        assertThat(activeStripCode(h, "m1")).isEqualTo("fr")
-    }
-
-    @Test
-    fun tapping_a_language_without_content_leaves_the_bubble_unchanged() = runTest(dispatcher) {
-        val h = harness(flagStripStream(), currentUser = frEs)
-        advanceUntilIdle()
-
-        h.vm.onFlagTap("m1", "de")
-        advanceUntilIdle()
-
-        assertThat(bubbleText(h, "m1")).isEqualTo("Bonjour")
-        assertThat(activeStripCode(h, "m1")).isEqualTo("fr")
-    }
-
-    @Test
-    fun tapping_a_flag_on_an_unknown_message_is_inert() = runTest(dispatcher) {
-        val h = harness(flagStripStream(), currentUser = frEs)
-        advanceUntilIdle()
-
-        h.vm.onFlagTap("does-not-exist", "es")
+        h.vm.translation.show("m1", "fr")
         advanceUntilIdle()
 
         assertThat(bubbleText(h, "m1")).isEqualTo("Bonjour")
     }
 
     @Test
-    fun the_strip_offers_a_translatable_chip_for_a_configured_language_without_content() =
-        runTest(dispatcher) {
-            val h = harness(onDemandStream(), currentUser = frEsDe)
-            advanceUntilIdle()
-
-            val de = h.vm.state.value.messages.single { it.messageId == "m1" }
-                .languageStrip.single { it.code == "de" }
-            assertThat(de.isTranslatable).isTrue()
-            assertThat(de.isActive).isFalse()
-        }
-
-    @Test
-    fun tapping_a_translatable_flag_requests_a_translation_and_switches_to_it() = runTest(dispatcher) {
+    fun a_missing_language_is_read_as_soon_as_its_text_arrives() = runTest(dispatcher) {
         val stream = onDemandStream()
         val h = harness(stream, currentUser = frEsDe)
         advanceUntilIdle()
-        assertThat(bubbleText(h, "m1")).isEqualTo("Bonjour")
-        coEvery { h.repo.requestTranslation("m1", "de") } coAnswers {
-            stream.value = CacheResult.Fresh(listOf(onDemandMessage(withDe = true)), ageMillis = 0)
-            true
-        }
 
-        h.vm.onFlagTap("m1", "de")
+        h.vm.translation.show("m1", "de")
         advanceUntilIdle()
+        assertThat(bubbleText(h, "m1")).isEqualTo("Bonjour")
 
-        coVerify(exactly = 1) { h.repo.requestTranslation("m1", "de") }
+        stream.value = CacheResult.Fresh(listOf(onDemandMessage(withDe = true)), ageMillis = 0)
+        advanceUntilIdle()
         assertThat(bubbleText(h, "m1")).isEqualTo("Guten Tag")
-        assertThat(activeStripCode(h, "m1")).isEqualTo("de")
     }
 
     @Test
-    fun a_failed_on_demand_translation_leaves_the_active_language_unchanged() = runTest(dispatcher) {
-        val h = harness(onDemandStream(), currentUser = frEsDe)
-        advanceUntilIdle()
-        coEvery { h.repo.requestTranslation("m1", "de") } returns false
-
-        h.vm.onFlagTap("m1", "de")
-        advanceUntilIdle()
-
-        coVerify(exactly = 1) { h.repo.requestTranslation("m1", "de") }
-        assertThat(bubbleText(h, "m1")).isEqualTo("Bonjour")
-        assertThat(activeStripCode(h, "m1")).isEqualTo("fr")
-    }
-
-    @Test
-    fun a_second_tap_while_a_translation_is_in_flight_does_not_fire_a_duplicate_request() =
-        runTest(dispatcher) {
-            val h = harness(onDemandStream(), currentUser = frEsDe)
-            advanceUntilIdle()
-            val gate = CompletableDeferred<Boolean>()
-            coEvery { h.repo.requestTranslation("m1", "de") } coAnswers { gate.await() }
-
-            h.vm.onFlagTap("m1", "de")
-            h.vm.onFlagTap("m1", "de")
-            runCurrent()
-            gate.complete(false)
-            advanceUntilIdle()
-
-            coVerify(exactly = 1) { h.repo.requestTranslation("m1", "de") }
-        }
-
-    @Test
-    fun opening_the_language_explorer_targets_the_message_and_closes_the_action_sheet() =
-        runTest(dispatcher) {
-            val h = harness(flagStripStream(), currentUser = frEs)
-            advanceUntilIdle()
-            h.vm.onMessageLongPress("m1")
-
-            h.vm.openLanguageExplorer("m1")
-            advanceUntilIdle()
-
-            assertThat(h.vm.state.value.explorerMessageId).isEqualTo("m1")
-            assertThat(h.vm.state.value.actionMessageId).isNull()
-        }
-
-    @Test
-    fun dismissing_the_language_explorer_clears_the_target() = runTest(dispatcher) {
+    fun the_translation_sheet_opens_from_the_long_press_and_closes() = runTest(dispatcher) {
         val h = harness(flagStripStream(), currentUser = frEs)
         advanceUntilIdle()
-        h.vm.openLanguageExplorer("m1")
+        h.vm.onMessageLongPress("m1")
+
+        h.vm.translation.openSheet("m1")
         advanceUntilIdle()
+        assertThat(h.vm.state.value.translationSheet?.available?.map { it.language }).containsExactly("fr", "es")
+        assertThat(h.vm.state.value.actionMessageId).isNull()
 
-        h.vm.dismissLanguageExplorer()
+        h.vm.translation.closeSheet()
         advanceUntilIdle()
-
-        assertThat(h.vm.state.value.explorerMessageId).isNull()
-    }
-
-    @Test
-    fun retranslating_from_the_explorer_refetches_even_when_the_language_has_content() =
-        runTest(dispatcher) {
-            val stream = MutableStateFlow(CacheResult.Fresh(listOf(flagStripMessage()), ageMillis = 0))
-            val h = harness(stream, currentUser = frEs)
-            advanceUntilIdle()
-            assertThat(bubbleText(h, "m1")).isEqualTo("Bonjour")
-            coEvery { h.repo.requestTranslation("m1", "fr") } coAnswers {
-                stream.value = CacheResult.Fresh(listOf(flagStripMessage(frText = "Salut")), ageMillis = 0)
-                true
-            }
-
-            h.vm.onExplorerRetranslate("m1", "fr")
-            advanceUntilIdle()
-
-            // onFlagTap would NOT hit the network for an already-translated language —
-            // retranslate must force the refetch.
-            coVerify(exactly = 1) { h.repo.requestTranslation("m1", "fr") }
-            assertThat(bubbleText(h, "m1")).isEqualTo("Salut")
-            assertThat(activeStripCode(h, "m1")).isEqualTo("fr")
-        }
-
-    @Test
-    fun retranslating_an_unknown_message_makes_no_request() = runTest(dispatcher) {
-        val h = harness(flagStripStream(), currentUser = frEs)
-        advanceUntilIdle()
-
-        h.vm.onExplorerRetranslate("does-not-exist", "fr")
-        advanceUntilIdle()
-
-        coVerify(exactly = 0) { h.repo.requestTranslation(any(), any()) }
-    }
-
-    @Test
-    fun retranslating_with_a_blank_code_makes_no_request() = runTest(dispatcher) {
-        val h = harness(flagStripStream(), currentUser = frEs)
-        advanceUntilIdle()
-
-        h.vm.onExplorerRetranslate("m1", "   ")
-        advanceUntilIdle()
-
-        coVerify(exactly = 0) { h.repo.requestTranslation(any(), any()) }
-    }
-
-    @Test
-    fun a_second_retranslate_while_one_is_in_flight_does_not_duplicate_the_request() =
-        runTest(dispatcher) {
-            val h = harness(flagStripStream(), currentUser = frEs)
-            advanceUntilIdle()
-            val gate = CompletableDeferred<Boolean>()
-            coEvery { h.repo.requestTranslation("m1", "fr") } coAnswers { gate.await() }
-
-            h.vm.onExplorerRetranslate("m1", "fr")
-            h.vm.onExplorerRetranslate("m1", "fr")
-            runCurrent()
-            assertThat(h.vm.state.value.translatingLanguages).contains("m1|fr")
-            gate.complete(false)
-            advanceUntilIdle()
-
-            coVerify(exactly = 1) { h.repo.requestTranslation("m1", "fr") }
-            assertThat(h.vm.state.value.translatingLanguages).doesNotContain("m1|fr")
-        }
-
-    @Test
-    fun a_failed_retranslation_surfaces_the_error_and_clears_the_in_flight_marker() =
-        runTest(dispatcher) {
-            val h = harness(flagStripStream(), currentUser = frEs)
-            advanceUntilIdle()
-            coEvery { h.repo.requestTranslation("m1", "fr") } throws RuntimeException("boom")
-
-            h.vm.onExplorerRetranslate("m1", "fr")
-            advanceUntilIdle()
-
-            assertThat(h.vm.state.value.errorMessage).isEqualTo("boom")
-            assertThat(h.vm.state.value.translatingLanguages).doesNotContain("m1|fr")
-        }
-
-    @Test
-    fun opening_the_explorer_projects_the_message_language_model() = runTest(dispatcher) {
-        val h = harness(flagStripStream(), currentUser = frEs)
-        advanceUntilIdle()
-        assertThat(h.vm.state.value.languageExplorer).isNull()
-
-        h.vm.openLanguageExplorer("m1")
-        advanceUntilIdle()
-
-        val explorer = h.vm.state.value.languageExplorer!!
-        assertThat(explorer.originalCode).isEqualTo("en")
-        assertThat(explorer.rows.single { it.code == "fr" }.hasContent).isTrue()
-        assertThat(explorer.rows.single { it.code == "es" }.hasContent).isTrue()
-        assertThat(explorer.rows.none { it.code == "en" }).isTrue()
-    }
-
-    @Test
-    fun the_explorer_clears_its_model_when_dismissed() = runTest(dispatcher) {
-        val h = harness(flagStripStream(), currentUser = frEs)
-        advanceUntilIdle()
-        h.vm.openLanguageExplorer("m1")
-        advanceUntilIdle()
-        assertThat(h.vm.state.value.languageExplorer).isNotNull()
-
-        h.vm.dismissLanguageExplorer()
-        advanceUntilIdle()
-
-        assertThat(h.vm.state.value.languageExplorer).isNull()
-    }
-
-    @Test
-    fun the_explorer_marks_an_in_flight_language_as_translating() = runTest(dispatcher) {
-        val h = harness(onDemandStream(), currentUser = frEsDe)
-        advanceUntilIdle()
-        h.vm.openLanguageExplorer("m1")
-        advanceUntilIdle()
-        assertThat(h.vm.state.value.languageExplorer!!.rows.single { it.code == "de" }.hasContent)
-            .isFalse()
-        val gate = CompletableDeferred<Boolean>()
-        coEvery { h.repo.requestTranslation("m1", "de") } coAnswers { gate.await() }
-
-        h.vm.onExplorerRetranslate("m1", "de")
-        runCurrent()
-
-        assertThat(h.vm.state.value.languageExplorer!!.rows.single { it.code == "de" }.isTranslating)
-            .isTrue()
-        gate.complete(false)
-        advanceUntilIdle()
-        assertThat(h.vm.state.value.languageExplorer!!.rows.single { it.code == "de" }.isTranslating)
-            .isFalse()
+        assertThat(h.vm.state.value.translationSheet).isNull()
     }
 
     @Test
@@ -3123,10 +2889,6 @@ class ChatViewModelTest {
 
     private fun bubbleText(h: Harness, messageId: String): String =
         h.vm.state.value.messages.single { it.messageId == messageId }.text
-
-    private fun activeStripCode(h: Harness, messageId: String): String? =
-        h.vm.state.value.messages.single { it.messageId == messageId }
-            .languageStrip.singleOrNull { it.isActive }?.code
 
     @Test
     fun long_press_opens_the_action_sheet_and_hydrates_own_reactions() = runTest(dispatcher) {
@@ -3973,26 +3735,6 @@ class ChatViewModelTest {
         h.vm.startReply("m1")
         assertThat(h.vm.state.value.editingMessageId).isNull()
         assertThat(h.vm.state.value.replyingToMessageId).isEqualTo("m1")
-    }
-
-    @Test
-    fun toggleShowOriginal_swaps_the_bubble_to_the_original_and_back() = runTest(dispatcher) {
-        val h = harness(syncedConversation(), currentUser = me)
-        fun bubble() = h.vm.state.value.messages.first { it.messageId == "m1" }
-        advanceUntilIdle()
-        assertThat(bubble().text).isEqualTo("salut fr")
-
-        h.vm.onMessageLongPress("m1")
-        h.vm.toggleShowOriginal("m1")
-        advanceUntilIdle()
-
-        assertThat(bubble().text).isEqualTo("salut")
-        assertThat(bubble().isShowingOriginal).isTrue()
-        assertThat(h.vm.state.value.actionMessageId).isNull()
-
-        h.vm.toggleShowOriginal("m1")
-        advanceUntilIdle()
-        assertThat(bubble().text).isEqualTo("salut fr")
     }
 
     @Test

@@ -11,6 +11,9 @@ import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.ApiMessageSender
 import me.meeshy.sdk.model.ApiPostReplyTarget
 import me.meeshy.sdk.model.ApiTextTranslation
+import me.meeshy.sdk.translation.TranslationAction
+import me.meeshy.sdk.translation.TranslationDisplaySettings
+import me.meeshy.sdk.translation.TranslationOffer
 import me.meeshy.sdk.model.ForwardAttribution
 import me.meeshy.sdk.model.MessageEffectFlags
 import me.meeshy.sdk.translation.AutomaticTranslationRule
@@ -188,7 +191,7 @@ class BubbleContentBuilderTest {
     }
 
     @Test
-    fun `showOriginal swaps a translated bubble back to its original text`() {
+    fun `choosing the language of origin swaps a translated bubble back to its original text`() {
         val content = BubbleContentBuilder.build(
             message(
                 content = "Hello",
@@ -198,26 +201,13 @@ class BubbleContentBuilderTest {
             ),
             currentUserId = "me",
             preferences = french,
-            showOriginal = true,
+            activeLanguageCode = "en",
         )
 
         assertThat(content.text).isEqualTo("Hello")
         assertThat(content.isShowingOriginal).isTrue()
         assertThat(content.isTranslated).isTrue()
         assertThat(content.originalText).isNull()
-    }
-
-    @Test
-    fun `showOriginal is inert on an untranslated bubble`() {
-        val content = BubbleContentBuilder.build(
-            message(content = "Hello"),
-            currentUserId = "me",
-            preferences = french,
-            showOriginal = true,
-        )
-
-        assertThat(content.text).isEqualTo("Hello")
-        assertThat(content.isShowingOriginal).isFalse()
     }
 
     @Test
@@ -238,90 +228,31 @@ class BubbleContentBuilderTest {
         assertThat(content.originalText).isNull()
     }
 
-    @Test
-    fun `a translated message carries the language strip original then active`() {
-        val content = BubbleContentBuilder.build(
-            message(
-                content = "Hello",
-                translations = listOf(
-                    ApiTextTranslation(targetLanguage = "fr", translatedContent = "Bonjour"),
-                ),
-            ),
-            currentUserId = "me",
-            preferences = french,
-        )
+    private val offer = TranslationOffer(TranslationDisplaySettings.Settings(), "fr", listOf("fr"), canRequest = true)
 
-        assertThat(content.languageStrip.map { it.code }).containsExactly("en", "fr").inOrder()
-        assertThat(content.languageStrip.single { it.code == "fr" }.isActive).isTrue()
+    private fun offered(message: ApiMessage, chosen: String? = null, offer: TranslationOffer? = this.offer): TranslationAction {
+        TranslationDisplaySettings.reset()
+        return BubbleContentBuilder.build(message, "me", french, activeLanguageCode = chosen, translationOffer = offer).translation
     }
 
     @Test
-    fun `the builder surfaces a viewer-configured language without content as a translatable strip chip`() {
-        val content = BubbleContentBuilder.build(
-            message(
-                content = "Hello",
-                translations = listOf(
-                    ApiTextTranslation(targetLanguage = "fr", translatedContent = "Bonjour"),
-                ),
-            ),
-            currentUserId = "me",
-            preferences = Prefs(systemLanguage = "fr", customDestinationLanguage = "de"),
-        )
+    fun `a bubble offers the language of the interface, ready or to ask for`() {
+        val ready = message(content = "Hello", translations = listOf(ApiTextTranslation(targetLanguage = "fr", translatedContent = "Bonjour")))
 
-        assertThat(content.languageStrip.map { it.code }).containsExactly("en", "fr", "de").inOrder()
-        val de = content.languageStrip.single { it.code == "de" }
-        assertThat(de.isTranslatable).isTrue()
-        assertThat(de.isActive).isFalse()
+        assertThat(offered(ready)).isEqualTo(TranslationAction.Translate("fr", TranslationAction.State.READY))
+        assertThat(offered(message(content = "Hello"))).isEqualTo(TranslationAction.Translate("fr", TranslationAction.State.REQUEST))
+        assertThat(offered(ready, chosen = "fr")).isEqualTo(TranslationAction.ShowOriginal)
+        assertThat(offered(ready, offer = null)).isEqualTo(TranslationAction.None)
     }
 
     @Test
-    fun `showing the original moves the active chip to the original in the strip`() {
-        val content = BubbleContentBuilder.build(
-            message(
-                content = "Hello",
-                translations = listOf(
-                    ApiTextTranslation(targetLanguage = "fr", translatedContent = "Bonjour"),
-                ),
-            ),
-            currentUserId = "me",
-            preferences = french,
-            showOriginal = true,
+    fun `a deleted message offers no translation`() {
+        val deleted = message(
+            content = "secret", deletedAt = "2026-05-18T10:00:00Z",
+            translations = listOf(ApiTextTranslation(targetLanguage = "fr", translatedContent = "secret")),
         )
 
-        assertThat(content.languageStrip.single { it.code == "en" }.isActive).isTrue()
-    }
-
-    @Test
-    fun `an untranslated message carries an empty language strip`() {
-        val content = BubbleContentBuilder.build(
-            message(
-                content = "Hello",
-                translations = listOf(
-                    ApiTextTranslation(targetLanguage = "es", translatedContent = "Hola"),
-                ),
-            ),
-            currentUserId = "me",
-            preferences = french,
-        )
-
-        assertThat(content.languageStrip).isEmpty()
-    }
-
-    @Test
-    fun `a deleted message carries an empty language strip even with translations`() {
-        val content = BubbleContentBuilder.build(
-            message(
-                content = "secret",
-                deletedAt = "2026-05-18T10:00:00Z",
-                translations = listOf(
-                    ApiTextTranslation(targetLanguage = "fr", translatedContent = "secret"),
-                ),
-            ),
-            currentUserId = "me",
-            preferences = french,
-        )
-
-        assertThat(content.languageStrip).isEmpty()
+        assertThat(offered(deleted)).isEqualTo(TranslationAction.None)
     }
 
     @Test
@@ -342,7 +273,7 @@ class BubbleContentBuilderTest {
         assertThat(content.text).isEqualTo("Hola")
         assertThat(content.isShowingOriginal).isFalse()
         assertThat(content.originalText).isEqualTo("Hello")
-        assertThat(content.languageStrip.single { it.code == "es" }.isActive).isTrue()
+        assertThat(content.displayedLanguage).isEqualTo("es")
     }
 
     @Test
@@ -363,7 +294,7 @@ class BubbleContentBuilderTest {
         assertThat(content.isShowingOriginal).isTrue()
         assertThat(content.isTranslated).isTrue()
         assertThat(content.originalText).isNull()
-        assertThat(content.languageStrip.single { it.code == "en" }.isActive).isTrue()
+        assertThat(content.displayedLanguage).isEqualTo("en")
     }
 
     @Test
@@ -381,7 +312,7 @@ class BubbleContentBuilderTest {
         )
 
         assertThat(content.text).isEqualTo("Bonjour")
-        assertThat(content.languageStrip.single { it.code == "fr" }.isActive).isTrue()
+        assertThat(content.displayedLanguage).isEqualTo("fr")
     }
 
     @Test
@@ -399,7 +330,7 @@ class BubbleContentBuilderTest {
         )
 
         assertThat(content.text).isEqualTo("Bonjour")
-        assertThat(content.languageStrip.single { it.code == "fr" }.isActive).isTrue()
+        assertThat(content.displayedLanguage).isEqualTo("fr")
     }
 
     @Test

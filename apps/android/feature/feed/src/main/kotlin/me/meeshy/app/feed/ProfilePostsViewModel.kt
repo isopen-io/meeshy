@@ -84,7 +84,6 @@ sealed interface ProfilePostsEvent {
     data class ConfirmReport(val reason: ReportReason) : ProfilePostsEvent
     data object ConfirmDelete : ProfilePostsEvent
     data object DismissDialog : ProfilePostsEvent
-    data class RequestTranslation(val postId: String, val language: String) : ProfilePostsEvent
 }
 
 sealed interface ProfilePostsEffect {
@@ -213,7 +212,6 @@ class ProfilePostsViewModel @Inject constructor(
             ProfilePostsEvent.DismissDialog -> model.update { it.copy(dialog = null) }
             ProfilePostsEvent.ConfirmDelete -> confirmDialog { (it as? ProfilePostDialog.ConfirmDelete)?.let { d -> delete(d.postId) } }
             is ProfilePostsEvent.ConfirmReport -> confirmDialog { (it as? ProfilePostDialog.ChooseReport)?.let { d -> report(d.postId, event.reason) } }
-            is ProfilePostsEvent.RequestTranslation -> requestTranslation(event.postId, event.language)
         }
     }
 
@@ -326,11 +324,6 @@ class ProfilePostsViewModel @Inject constructor(
             val sent = attempt { reports.reportPost(postId, reason, details = null) } is NetworkResult.Success
             notice(if (sent) FeedNotice.REPORTED else FeedNotice.REPORT_FAILED)
         }
-    }
-
-    /** Le drapeau de langue non chargé demande sa traduction ; la socket la range à l'arrivée. Silencieux. */
-    private fun requestTranslation(postId: String, language: String) {
-        viewModelScope.launch { attempt { postRepository.requestTranslation(postId, language) } }
     }
 
     private suspend fun persistCurrent() {

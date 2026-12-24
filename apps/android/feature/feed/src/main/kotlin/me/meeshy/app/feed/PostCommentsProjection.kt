@@ -10,14 +10,12 @@ private const val PREVIEW_REPLY_LIMIT = 2
 /** La projection du fil : le dernier maillon pur entre les flux de l'écran et son [PostCommentsUiState]. */
 internal fun projectComments(
     bundle: ProjectionBundle,
-    translatingLanguages: Set<String>,
     apiBaseUrl: String?,
     readerLanguage: (MeeshyUser?) -> String,
     onRoster: (List<MentionCandidate>) -> Unit,
 ): PostCommentsUiState {
     val inputs = bundle.inputs
     val replyTarget = bundle.replyTarget
-    val activeLanguages = bundle.activeLanguages
     val draft = bundle.draft
     val thread = inputs.thread
     val st = inputs.status
@@ -33,8 +31,8 @@ internal fun projectComments(
             apiBaseUrl,
             isPending = it.id in thread.pendingIds,
             likeState = likeState,
-            activeLanguageCode = activeLanguages[it.id],
             currentUserId = currentUserId,
+            postId = bundle.postId,
         )
     }
     val replyThreads = topLevel
@@ -53,9 +51,9 @@ internal fun projectComments(
                         apiBaseUrl,
                         isPending = replyState.isPendingReply(it.id),
                         likeState = likeState,
-                        activeLanguageCode = activeLanguages[it.id],
                         currentUserId = currentUserId,
                         depth = 1,
+                        postId = bundle.postId,
                     )
                 },
                 isPreview = !expanded && shown.isNotEmpty(),
@@ -82,7 +80,6 @@ internal fun projectComments(
         errorMessage = st.error,
         loadFailed = st.error != null && !st.isLoading && !thread.hasLoaded && thread.comments.isEmpty(),
         notice = st.notice,
-        translatingLanguages = translatingLanguages,
         composerLanguageCode = draft.language.display(readerLanguage(inputs.user)),
         effects = draft.effects,
         place = draft.place,

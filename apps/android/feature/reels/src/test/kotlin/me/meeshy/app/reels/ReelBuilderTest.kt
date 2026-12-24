@@ -131,7 +131,6 @@ class ReelBuilderTest {
         val reel = ReelBuilder.build(listOf(captioned()), mediaBaseUrl = null, preferences = reader).single()
 
         assertThat(reel.caption).isEqualTo("Bonjour à tous")
-        assertThat(reel.isCaptionTranslated).isTrue()
     }
 
     @Test
@@ -141,7 +140,6 @@ class ReelBuilderTest {
         val reel = ReelBuilder.build(listOf(captioned()), mediaBaseUrl = null, preferences = reader).single()
 
         assertThat(reel.caption).isEqualTo("Hello everyone")
-        assertThat(reel.isCaptionTranslated).isFalse()
     }
 
     @Test

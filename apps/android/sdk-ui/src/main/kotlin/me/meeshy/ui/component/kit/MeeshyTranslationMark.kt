@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -160,13 +161,15 @@ public fun MeeshyTranslationMark(
     }
 }
 
-/** Une seule cible, glyphe compris. */
+private val ACTION_HEIGHT = 22.dp
+
+/** Une seule cible, glyphe compris. Compose étend d'elle-même la zone touchée au-delà du dessin : la rangée ne grandit pas. */
 @Composable
 private fun MarkAction(verb: String, values: MeeshyTranslationMarkValues, accent: Color, gesture: Modifier) {
     Row(
         Modifier
-            .meeshyTapTarget(values.tapTargetDp.dp)
             .then(gesture)
+            .heightIn(min = ACTION_HEIGHT)
             .graphicsLayer { scaleX = values.toggleScale; scaleY = values.toggleScale }
             .alpha(values.toggleOpacity * values.toggleInkOpacity),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
