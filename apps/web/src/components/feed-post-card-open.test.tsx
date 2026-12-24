@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import { clearTranslationChoices, translationChoiceStore } from '@/lib/translation/choices';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import type { FeedPost } from '@/lib/api/feed-pages';
 import { resolveFeedCardModel } from '@/lib/feed/card-model';
@@ -290,7 +291,7 @@ describe('FeedPostCard — aucune cible interne n’est avalée par le nouveau g
     expect(container.textContent).toContain('mot23');
   });
 
-  test('la pastille de Prisme bascule toujours vers l’original', () => {
+  test('« Voir en français » bascule le texte, sans ouvrir la fiche', () => {
     monte(
       basePost({
         content: 'Buenos días',
@@ -299,11 +300,12 @@ describe('FeedPostCard — aucune cible interne n’est avalée par le nouveau g
       }),
     );
 
-    expect(container.textContent).toContain('Bonjour');
-    const pastille = container.querySelector<HTMLButtonElement>('[data-prism-toggle]');
-    expect(pastille).not.toBeNull();
-    act(() => pastille?.click());
-    expect(container.textContent).toContain('Buenos días');
+    const action = container.querySelector<HTMLButtonElement>('[data-content-translation] button');
+    expect(action?.textContent).toBe('Voir en français');
+    act(() => action?.click());
+    expect(translationChoiceStore.getState().byContent.get('p1')).toBe('fr');
+    expect(action?.closest('a')).toBeNull();
+    clearTranslationChoices();
   });
 
   test('le compteur de commentaires ancre toujours sur les commentaires', () => {

@@ -16,7 +16,7 @@ import { detailImpressionSourceOf, dwellContentTypeOf, useReadingSession } from 
 import { useMinute } from '@/lib/view/use-minute';
 import { usePostGesture } from '@/lib/view/use-post-gesture';
 import { usePublicationRoom } from '@/lib/view/use-publication-room';
-import { useDisplayLanguages } from '@/lib/view/use-display-languages';
+import { useContentChoices, useDisplayLanguages } from '@/lib/view/use-display-languages';
 import { FeedSkeleton } from '@/routes/feed';
 import { PostDetailError, postDetailBodyOf } from '@/routes/post';
 
@@ -85,6 +85,7 @@ function PublicationDetailBody({ postId, search, onClose }: Omit<PublicationDeta
   usePublicationRoom(postId);
   const online = useOnline();
   const displayLanguages = useDisplayLanguages();
+  const chosen = useContentChoices();
   const minute = useMinute();
   const { announcement, tone, onGesture, onShare, onRepost, repostConfirm, menu } = usePostGesture({ onDeleted: onClose });
   const frame = useRef<HTMLDivElement | null>(null);
@@ -94,8 +95,8 @@ function PublicationDetailBody({ postId, search, onClose }: Omit<PublicationDeta
   const onComment = useCallback(() => revealComments(commentsAnchor.current), []);
 
   const model = useMemo(
-    () => (post.data === undefined ? undefined : resolveFeedCardModel(post.data, { preferredLanguages: displayLanguages, now: new Date(minute * 60_000) })),
-    [post.data, displayLanguages, minute],
+    () => (post.data === undefined ? undefined : resolveFeedCardModel(post.data, { preferredLanguages: displayLanguages, chosen, now: new Date(minute * 60_000) })),
+    [post.data, displayLanguages, chosen, minute],
   );
   const body = postDetailBodyOf({ served: model !== undefined, visitor: false, refused: isContentRefusal(post.error), failed: post.isError });
 

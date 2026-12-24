@@ -1837,6 +1837,7 @@ export class MessageTranslationService extends EventEmitter {
         translatedText: string;
         audioUrl?: string;
         audioBase64?: string;
+        audioMimeType?: string;
         _audioBinary?: Buffer | null; durationMs: number;
         voiceCloned: boolean;
         voiceQuality: number;
@@ -1911,13 +1912,13 @@ export class MessageTranslationService extends EventEmitter {
         const translatedDir = path.join(process.env.UPLOAD_PATH || '/app/uploads', 'translated');
 
         for (const translation of data.result.translations) {
-          // TOUJOURS générer le path et l'URL au format gateway (même sans binaire)
-          // Cela garantit que l'URL du translator (/outputs/audio/translated/) n'est jamais exposée
+          // L'adresse est celle de la gateway, jamais celle du translator (/outputs/audio/translated/).
+          const format = translation.audioMimeType?.replace('audio/', '') || 'mp3';
           const trackLocation = await saveTranslatedTrack(this.prisma, {
-            translatedDir, filename: `${jobMetadata.attachmentId}_${translation.targetLanguage}.mp3`, attachmentId: jobMetadata.attachmentId,
+            translatedDir, filename: `${jobMetadata.attachmentId}_${translation.targetLanguage}.${format}`, attachmentId: jobMetadata.attachmentId,
             language: translation.targetLanguage, binary: translation._audioBinary, base64: translation.audioBase64,
-            // Ni octets ni adresse : la synthèse a échoué, aucune piste ne suivra.
-            textOnly: !translation._audioBinary && !translation.audioBase64 && !translation.audioUrl,
+            // Rien ne suit cet événement : sans octets, une adresse ne mènerait à aucun fichier (#26330).
+            textOnly: !translation._audioBinary && !translation.audioBase64,
           });
 
           // Ajouter/mettre à jour la traduction dans le map avec segments (format BD)
@@ -1926,7 +1927,7 @@ export class MessageTranslationService extends EventEmitter {
             transcription: translation.translatedText,
             ...trackLocation,
             durationMs: translation.durationMs,
-            format: 'mp3',
+            format,
             cloned: translation.voiceCloned,
             quality: translation.voiceQuality,
             voiceModelId: data.userId || undefined,
@@ -2039,6 +2040,17 @@ export class MessageTranslationService extends EventEmitter {
       `❌ [TranslationService] Voice job failed: ${data.jobId} | ` +
       `User: ${data.userId} | Code: ${data.errorCode} | Error: ${data.error}`
     );
+
+    const job = await this.jobMappingService?.getAndDeleteJobMapping(data.jobId);
+    if (job?.messageId && job.attachmentId) {
+      this.emit('audioTranslationError', {
+        taskId: data.jobId,
+        messageId: job.messageId,
+        attachmentId: job.attachmentId,
+        error: data.error,
+        errorCode: data.errorCode
+      });
+    }
 
     // Émettre événement d'erreur pour notifier les clients
     this.emit('voiceTranslationJobFailed', {

@@ -305,7 +305,7 @@ struct ReelFeedCard: View, Equatable {
                     document: document,
                     isActive: isActive,
                     accentColor: accentHex,
-                    preferredContentLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+                    preferredContentLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post)
                 )
                 .equatable()
                 .frame(width: width, height: height)

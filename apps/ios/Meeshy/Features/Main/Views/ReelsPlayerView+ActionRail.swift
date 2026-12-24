@@ -218,6 +218,14 @@ struct ReelMoreOptionsMenu: View {
         } label: {
             Label(String(localized: "feed.post.copy_text", defaultValue: "Copier le texte", bundle: .main), systemImage: "doc.on.doc")
         }
+        if TranslatableContent(post: reel).hasText {
+            // La page du réel porte sa feuille de traduction : elle s'ouvre par l'adresse du contenu.
+            Button {
+                TranslationRequestCenter.shared.sheetContentId = reel.id
+            } label: {
+                Label(String(localized: "action.translate", defaultValue: "Traduire", bundle: .main), systemImage: "translate")
+            }
+        }
         // « Envoyer » est au rail (`reels.action.send`) : le ⋯ ne le redit pas (#25982).
         if canSaveMedia {
             Button {

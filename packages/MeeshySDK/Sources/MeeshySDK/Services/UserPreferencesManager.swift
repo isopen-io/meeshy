@@ -108,6 +108,7 @@ public final class UserPreferencesManager: ObservableObject {
         video = (Self.load(.video) as VideoPreferences?) ?? .defaults
         document = (Self.load(.document) as DocumentPreferences?) ?? .defaults
         application = (Self.load(.application) as ApplicationPreferences?) ?? .defaults
+        TranslationDisplayStore.shared.adoptAccount(application.translationDisplay)
         grantedConsents = Self.loadGrantedConsents()
 
         if let ts = UserDefaults.standard.object(forKey: Self.lastSyncKey) as? Date {
@@ -234,6 +235,7 @@ public final class UserPreferencesManager: ObservableObject {
             // Network failure: local values remain authoritative
         }
         await refreshGrantedConsents()
+        await TranslationDisplayStore.shared.refreshRules()
     }
 
     public func resetToDefaults() {
@@ -261,6 +263,7 @@ public final class UserPreferencesManager: ObservableObject {
         video = .defaults
         document = .defaults
         application = .defaults
+        TranslationDisplayStore.shared.reset()
         grantedConsents = []
         isSyncing = false
         lastSyncDate = nil
@@ -307,6 +310,7 @@ public final class UserPreferencesManager: ObservableObject {
     private func persist<T: Encodable>(_ value: T, category: PreferenceCategory) {
         guard let data = try? encoder.encode(value) else { return }
         UserDefaults.standard.set(data, forKey: Self.keyPrefix + category.rawValue)
+        if category == .application { TranslationDisplayStore.shared.adoptAccount(application.translationDisplay) }
         // Miroir App Group : la NSE (process séparé, app tuée) applique les
         // préférences de notification au moment de la livraison — sons, badge,
         // regroupement, DND, toggles par type. Chokepoint unique : couvre les

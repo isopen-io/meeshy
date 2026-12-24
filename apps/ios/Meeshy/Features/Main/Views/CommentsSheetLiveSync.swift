@@ -32,7 +32,7 @@ struct CommentsSheetLiveSync: ViewModifier {
                     .receive(on: DispatchQueue.main)
                     .filter { [postId = post.id] in $0.postId == postId }
             ) { data in
-                let langs = ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+                let langs = ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .comment)
                 let updated = FeedComment(api: data.comment, preferredLanguages: langs)
                 let topLevelWasLoaded = liveComments != nil
                 applyEdit(updated)
@@ -123,7 +123,7 @@ struct CommentsSheetLiveSync: ViewModifier {
         let parentId = data.comment.parentId
         // Parité effets + Prisme avec le mapping REST : sans effectFlags, un
         // commentaire stylé arrivant en temps réel rendait SANS ses effets.
-        let langs = ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+        let langs = ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .comment)
         let feedComment = FeedComment(api: data.comment, preferredLanguages: langs)
         let current = liveComments ?? post.comments
         // L'écho de NOTRE envoi remplace la ligne optimiste EN PLACE (cmid) ;
@@ -156,7 +156,7 @@ struct CommentsSheetLiveSync: ViewModifier {
         let current = liveComments ?? post.comments
         let merged = FeedCommentThread(roots: current, replies: repliesMap).mergingTranslation(
             data.translation.text, commentId: data.commentId, language: data.language,
-            preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser))
+            preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .comment))
         if current.contains(where: { $0.id == data.commentId }) {
             liveComments = merged.roots
             persistCommentCache(touchedThreadIds: [], topLevelWasLoaded: topLevelWasLoaded)

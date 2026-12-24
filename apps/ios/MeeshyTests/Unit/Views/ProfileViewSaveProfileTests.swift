@@ -389,37 +389,29 @@ final class ProfileViewSaveProfileTests: XCTestCase {
         XCTAssertTrue(profile.contains("ProfileOwnBanner(user: user, accentColor: shownAccentHex"), "la bannière prend l'aperçu en direct")
     }
 
-    // MARK: - Ma voix, la traduction automatique et le chiffrement (#19512)
+    // MARK: - Ma voix et le chiffrement (#19512)
 
     func test_editSettings_startFromWhatIHold() {
         let settings = ProfileEditSettings.make(user: makeFullUser(voicePublic: false))
-        XCTAssertEqual(settings, ProfileEditSettings(voicePublic: false, autoTranslate: true))
-    }
-
-    func test_editSettings_withoutServedAutoTranslate_offerNoSwitch() {
-        let bare = MeeshyUser(id: "u1", username: "alice")
-        XCTAssertNil(ProfileEditSettings.make(user: bare).autoTranslate, "champ absent : l'interrupteur ne paraît pas")
-        XCTAssertNil(ProfileEditSettings.make(user: nil).autoTranslate)
+        XCTAssertEqual(settings, ProfileEditSettings(voicePublic: false))
     }
 
     func test_editSettings_untouched_sendNothing() {
         let user = makeFullUser(voicePublic: true)
         let settings = ProfileEditSettings.make(user: user)
         XCTAssertNil(settings.voicePublicToSend(original: user))
-        XCTAssertNil(settings.autoTranslateToSend(original: user))
     }
 
     func test_editSettings_switched_sendTheNewValues() {
         let user = makeFullUser(voicePublic: true)
-        let settings = ProfileEditSettings(voicePublic: false, autoTranslate: false)
+        let settings = ProfileEditSettings(voicePublic: false)
         XCTAssertEqual(settings.voicePublicToSend(original: user), false)
-        XCTAssertEqual(settings.autoTranslateToSend(original: user), false)
     }
 
     func test_editSettings_voiceNeverServedAndStillPrivate_sendNothing() {
         let user = makeFullUser(voicePublic: nil)
-        XCTAssertNil(ProfileEditSettings(voicePublic: false, autoTranslate: nil).voicePublicToSend(original: user))
-        XCTAssertEqual(ProfileEditSettings(voicePublic: true, autoTranslate: nil).voicePublicToSend(original: user), true)
+        XCTAssertNil(ProfileEditSettings(voicePublic: false).voicePublicToSend(original: user))
+        XCTAssertEqual(ProfileEditSettings(voicePublic: true).voicePublicToSend(original: user), true)
     }
 
     func test_applyingProfileEdits_appliesTheVoiceAndTheTranslationSwitches() {
@@ -476,12 +468,8 @@ final class ProfileViewSaveProfileTests: XCTestCase {
 
     func test_profileView_mountsTheBadgeTheSwitchesAndTheBand() throws {
         let profile = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Profile/Views/ProfileView.swift"))
-        let languages = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Profile/Views/ProfilePrismLanguagesSection.swift"))
         XCTAssertTrue(profile.contains("ProfileE2EEBadge()"), "ma vitrine pose le même badge que la fiche d'un autre")
         XCTAssertTrue(profile.contains("ProfileEditOfflineBand(isEditing: isEditing)"), "la bande hors ligne vit dans l'édition")
-        XCTAssertTrue(profile.contains("onAutoTranslate: { editSettings.autoTranslate = $0 }"), "ma vitrine relaie l'interrupteur à mes langues")
-        XCTAssertTrue(languages.contains("ProfileEditSettingsCopy.autoTranslate"), "« Traduire automatiquement » vit sous mes langues")
-        XCTAssertTrue(profile.contains("autoTranslateEnabled: autoTranslateEdit"), "l'interrupteur part dans le PATCH")
         XCTAssertTrue(profile.contains("voicePublic: voicePublicEdit"), "ma voix publique part dans le PATCH")
     }
 }

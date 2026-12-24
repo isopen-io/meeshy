@@ -75,16 +75,12 @@ final class ThemedMessageBubbleEquatableTests: XCTestCase {
 
     // MARK: - User-level prefs (settings flips that don't touch the message)
 
-    func test_userLanguagesRegionalChange_invalidates() {
-        let a = makeBubble(userLanguages: (regional: "en", custom: nil))
-        let b = makeBubble(userLanguages: (regional: "es", custom: nil))
-        XCTAssertNotEqual(a, b)
-    }
-
-    func test_userLanguagesCustomChange_invalidates() {
-        let a = makeBubble(userLanguages: (regional: "en", custom: nil))
-        let b = makeBubble(userLanguages: (regional: "en", custom: "de"))
-        XCTAssertNotEqual(a, b)
+    func test_translationOfferChange_invalidates() {
+        let offer = TranslationOffer(settings: .init(), interfaceLanguage: "fr", readerLanguages: ["fr"])
+        var running = offer
+        running.runningLanguages = ["fr"]
+        XCTAssertNotEqual(makeBubble(translationOffer: offer), makeBubble(translationOffer: running))
+        XCTAssertEqual(makeBubble(translationOffer: offer), makeBubble(translationOffer: offer))
     }
 
     func test_activeAudioLanguageChange_invalidates() {
@@ -283,14 +279,6 @@ final class ThemedMessageBubbleEquatableTests: XCTestCase {
         XCTAssertNotEqual(a, b)
     }
 
-    func test_secondaryLangCodeChange_invalidates() {
-        var a = makeBubble()
-        var b = makeBubble()
-        a.secondaryLangCode = nil
-        b.secondaryLangCode = "es"
-        XCTAssertNotEqual(a, b)
-    }
-
     // MARK: - EquatableMessageBubble (stateless cell gate) delegates to ==
 
     func test_equatableGate_identicalBubbles_areEqual() {
@@ -303,8 +291,8 @@ final class ThemedMessageBubbleEquatableTests: XCTestCase {
     func test_equatableGate_languageSelectionChange_invalidates() {
         var a = makeBubble()
         var b = makeBubble()
-        a.secondaryLangCode = nil
-        b.secondaryLangCode = "es"
+        a.activeDisplayLangCode = nil
+        b.activeDisplayLangCode = "es"
         XCTAssertNotEqual(
             EquatableMessageBubble(bubble: a),
             EquatableMessageBubble(bubble: b)
@@ -345,7 +333,7 @@ final class ThemedMessageBubbleEquatableTests: XCTestCase {
         senderStoryRingState: StoryRingState = .none,
         isLastInGroup: Bool = true,
         showAvatar: Bool = true,
-        userLanguages: (regional: String?, custom: String?) = (nil, nil),
+        translationOffer: TranslationOffer? = nil,
         activeAudioLanguage: String? = nil,
         effects: MessageEffects = .none,
         reactions: [MeeshyReaction] = [],
@@ -374,7 +362,7 @@ final class ThemedMessageBubbleEquatableTests: XCTestCase {
             isEditSaving: false,
             hasEditHistory: false,
             currentUserId: "",
-            userLanguages: userLanguages
+            translationOffer: translationOffer
         )
     }
 

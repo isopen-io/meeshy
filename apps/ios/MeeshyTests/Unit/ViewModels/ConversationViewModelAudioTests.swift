@@ -41,6 +41,7 @@ final class ConversationViewModelAudioTests: XCTestCase {
         userSystemLanguage: String? = nil,
         userRegionalLanguage: String? = nil
     ) -> (ConversationViewModel, MockAudioPlaybackEngine, ConversationAudioCoordinator) {
+        translateAutomatically()
         let mockAuthManager = MockAuthManager()
         let mockMessageService = MockMessageService()
         let mockConversationService = MockConversationService()
@@ -890,8 +891,7 @@ final class ConversationViewModelAudioTests: XCTestCase {
             threadLanguage: MessageOverlayMenu.ThreadLanguage(
                 selection: vm.bubbleLanguageSelections[message.id],
                 servedAudioTracks: vm.servedAudioTracks(of: message),
-                onSetActiveDisplayLanguage: { vm.setBubbleActiveDisplayLanguage($0, for: message.id) },
-                onSetSecondaryLanguage: { vm.setBubbleSecondaryLanguage($0, for: message.id) }
+                onSetActiveDisplayLanguage: { vm.showLanguage($0, for: message.id) }
             )
         )
         let widget = AudioMediaView.makeForTest(

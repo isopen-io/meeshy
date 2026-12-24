@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import MeeshySDK
 
@@ -24,15 +25,20 @@ final class ConversationListDeviceTranslations {
     private var attempted: Set<String> = []
     private var pass: Task<Void, Never>?
     private var generation = 0
+    private var displayWatch: AnyCancellable?
 
     init(
         engine: any DeviceTranslationEngineProviding = DeviceTranslationEngineFactory.makeDefault(),
-        readerLanguages: @escaping @MainActor () -> [String] = { ReaderPrism.resolve(for: AuthManager.shared.currentUser) },
+        readerLanguages: @escaping @MainActor () -> [String] = { ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message) },
         willChange: @escaping @MainActor () -> Void
     ) {
         self.engine = engine
         self.readerLanguages = readerLanguages
         self.willChange = willChange
+        // #26314 — ce que les aperçus montrent traduit a changé : la liste se relit, sans attendre un message.
+        displayWatch = NotificationCenter.default.publisher(for: TranslationDisplayStore.didChange)
+            .receive(on: DispatchQueue.main)
+            .sink { _ in willChange() }
     }
 
     /// Une session qui change ne laisse rien du compte précédent.
