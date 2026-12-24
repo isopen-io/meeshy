@@ -138,19 +138,19 @@ export function FeedRepostEmbed({ repost, openOrigin = null }: { readonly repost
 
   return (
     <div className="flex flex-col gap-1">
-    <Link
-      to="post"
-      params={{ post: repost.id }}
-      {...openLinkProps(repost.id, openOrigin)}
-      aria-label={translate(language, 'feed.post.original.open', { author: repost.author.name })}
-      draggable={false}
-      data-feed-repost-embed-open
-      className="content-press block focus-visible:outline-2 focus-visible:outline-offset-2"
-      style={{ borderRadius: 'var(--ios-radius-repost-embed)', outlineColor: 'var(--color-ios-brand)' }}
-    >
-      {body}
-    </Link>
-    {repost.translatable === undefined ? null : <ContentTranslation className="px-3" content={repost.translatable} />}
+      <Link
+        to="post"
+        params={{ post: repost.id }}
+        {...openLinkProps(repost.id, openOrigin)}
+        aria-label={translate(language, 'feed.post.original.open', { author: repost.author.name })}
+        draggable={false}
+        data-feed-repost-embed-open
+        className="content-press block focus-visible:outline-2 focus-visible:outline-offset-2"
+        style={{ borderRadius: 'var(--ios-radius-repost-embed)', outlineColor: 'var(--color-ios-brand)' }}
+      >
+        {body}
+      </Link>
+      {repost.translatable === undefined ? null : <ContentTranslation className="px-3" content={repost.translatable} />}
     </div>
   );
 }
