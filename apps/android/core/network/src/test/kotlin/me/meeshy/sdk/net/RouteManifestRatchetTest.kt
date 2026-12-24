@@ -223,9 +223,10 @@ class RouteManifestRatchetTest {
          * Kernel), servies par la passerelle avant ses clients ; #26055 les portera.
          * 205 : plus les neuf routes de dépôt du Kernel (`/me/kernel/deposit…`, #25158 : ajouter sans code), déclarées
          * par la passerelle et fermées (503) avant leurs clients ; #25158 les portera.
+         * 196 : moins ces neuf routes, portées (#25158) : `KernelService` les appelle à travers `KernelTransport`.
          */
-        const val TO_PORT_CEILING = 205
-        val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
+        const val TO_PORT_CEILING = 196
+        val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur", "implementee-par-transport")
     }
 
     private data class Route(val verb: String, val path: String) {
@@ -346,6 +347,17 @@ class RouteManifestRatchetTest {
 
         assertThat(withUrl).containsExactlyElementsIn(namedFiles)
         assertThat(named.map { it.getValue("reason").jsonPrimitive.content }.all { it.length > 20 }).isTrue()
+    }
+
+    @Test
+    fun `routes served through a transport all have their template in KernelRoute`() {
+        val templates = Regex(""""(me/[^"]+)"""")
+            .findAll(File(root, "apps/android/core/kernel/src/main/kotlin/me/meeshy/core/kernel/service/KernelTransport.kt").readText())
+            .map { RetrofitRouteSources.canonical("api/v1/${it.groupValues[1]}") }.toSet()
+        val viaTransport = categories().filter { it.status == "implementee-par-transport" }.flatMap { it.routes }
+
+        assertThat(viaTransport).isNotEmpty()
+        assertThat(viaTransport.filter { RetrofitRouteSources.canonical(it.substringAfter(' ')) !in templates }).isEmpty()
     }
 
     @Test

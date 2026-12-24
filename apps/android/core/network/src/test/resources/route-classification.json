@@ -544,8 +544,8 @@
    ]
   },
   {
-   "status": "a-porter",
-   "reason": "Ajouter au Kernel sans code (#25158) : la passerelle déclare les neuf routes de dépôt, fermées (503) tant que la fonction n'est pas ouverte. Android les portera par KernelDepositor et par la lecture des dépôts.",
+   "status": "implementee-par-transport",
+   "reason": "Ajouter au Kernel sans code (#25158) : appelées par KernelService à travers KernelTransport, dont RetrofitKernelTransport reçoit le chemin en @Url. Leurs gabarits vivent dans KernelRoute et KernelRouteParityTest les confronte à ceux du manifeste.",
    "routes": [
     "POST /api/v1/me/kernel/deposit-keys",
     "PUT /api/v1/me/kernel/deposit-setting",
