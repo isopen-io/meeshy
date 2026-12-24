@@ -3174,7 +3174,11 @@ export class CallEventsHandler {
         }
 
         // #26202 — AVANT toute diffusion : l'appareil perdant ne termine rien.
-        if (await this.callHolders.refusesHangup({ io, callId: data.callId, userId, socketId: socket.id })) {
+        // Un REFUS prouve que cette socket n'a pas décroché, quel que soit son
+        // âge : le refus d'un appareil réveillé par la push VoIP, rejoué sur une
+        // socket ouverte après le décroché, se juge comme une sonnerie (#24453).
+        const declining = data.reason === CallEndReason.rejected;
+        if (await this.callHolders.refusesHangup({ io, callId: data.callId, userId, socketId: socket.id, onRing: declining })) {
           dismissLosingDevice(socket, data.callId);
           ack?.({ success: true });
           return;

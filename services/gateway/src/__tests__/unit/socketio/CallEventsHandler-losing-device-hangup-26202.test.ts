@@ -361,6 +361,46 @@ describe("CallEventsHandler — le raccroché de l'appareil perdant ne coupe rie
     clock.mockRestore();
   });
 
+  it('B réveillée par la push VoIP rejoue son refus sur une socket NEUVE : le refus ne coupe pas l’appel que A tient', async () => {
+    const { roomEmit, connect, fetchSockets } = await heldByA();
+    fetchSockets.mockResolvedValue(listed('socket-A', 'socket-B2', 'caller-socket'));
+    const b2 = connect('socket-B2');
+    const ack = jest.fn();
+
+    await b2.handlers[CALL_EVENTS.END]({ callId: CALL_ID, reason: 'rejected' }, ack);
+
+    expect(ack).toHaveBeenCalledWith({ success: true });
+    expect(mockEndCall).not.toHaveBeenCalled();
+    expect(endedSeenByPeers(b2, roomEmit)).toHaveLength(0);
+    expect(toldAnsweredElsewhere(b2)).toHaveLength(1);
+  });
+
+  it('un refus réconcilié APRÈS la fenêtre ne coupe pas l’appel que A tient encore', async () => {
+    const realNow = Date.now.bind(Date);
+    let skew = 0;
+    const clock = jest.spyOn(Date, 'now').mockImplementation(() => realNow() + skew);
+    const { connect, fetchSockets } = await heldByA();
+    skew = LOSING_DEVICE_WINDOW_MS + 1;
+    fetchSockets.mockResolvedValue(listed('socket-A', 'socket-B2', 'caller-socket'));
+    const b2 = connect('socket-B2');
+
+    await b2.handlers[CALL_EVENTS.END]({ callId: CALL_ID, reason: 'rejected' }, jest.fn());
+
+    expect(mockEndCall).not.toHaveBeenCalled();
+    expect(toldAnsweredElsewhere(b2)).toHaveLength(1);
+    clock.mockRestore();
+  });
+
+  it('le refus d’une socket neuve, A disparue : l’appel se termine', async () => {
+    const { connect, fetchSockets } = await heldByA();
+    fetchSockets.mockResolvedValue(listed('socket-B2', 'caller-socket'));
+    const b2 = connect('socket-B2');
+
+    await b2.handlers[CALL_EVENTS.END]({ callId: CALL_ID, reason: 'rejected' }, jest.fn());
+
+    expect(mockEndCall).toHaveBeenCalledTimes(1);
+  });
+
   it('l’appelant, d’un AUTRE compte, raccroche : jamais concerné', async () => {
     const { connect } = await heldByA();
     const caller = connect('caller-socket');
