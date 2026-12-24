@@ -46,7 +46,7 @@ import { partsMatchCipherSize } from './kernel-kept-store';
 import { KERNEL_VAULT_QUOTA, kernelQuotaAllows, kernelSizeBucket } from './kernel-quota';
 import { erasePendingItem } from './kernel-sweep';
 import { hashKernelToken, isKernelToken, newKernelToken } from './kernel-tokens';
-import { settledWrite, unset, type KernelPrisma } from './kernel-writes';
+import { claimVault, settledWrite, unset, type KernelPrisma, type KernelTx } from './kernel-writes';
 
 /** 0x05 : le type X25519 d'une clé publique sérialisée par libsignal. */
 const X25519 = 0x05;
@@ -134,14 +134,6 @@ export class KernelDepositService {
   // ── C. Commencer un dépôt ──────────────────────────────────────────────────
 
   async create(userId: string, body: KernelDepositCreateBody): Promise<KernelDepositCreateReply> {
-    const vault = await this.options.vaults.activeVault(userId);
-    requireNoCode(vault);
-    await this.requireNotPaused(vault.id);
-    if (body.epoch !== vault.epoch) throw new KernelServiceError('DEPOSIT_KEY_MISMATCH');
-    const pair = await this.pairOf(scopeOf(vault), body.folder);
-    if (!pair) throw new KernelServiceError('DEPOSIT_NOT_READY');
-    if (pair.keyId !== body.keyId) throw new KernelServiceError('DEPOSIT_KEY_MISMATCH');
-    if (!partsMatchCipherSize(body.partCount, body.cipherSize)) throw invalid('cipherSize');
     // Un jeton par appel, quel que soit le nombre de relectures.
     let paid = false;
     const spendToken = async () => {
@@ -150,7 +142,20 @@ export class KernelDepositService {
       const wait = await this.options.budget.spendToken(userId);
       if (wait) throw overBudget(wait);
     };
-    return untilSettled(() => this.placeDeposit(scopeOf(vault), body, spendToken));
+    return untilSettled(async () => this.placeDeposit(await this.depositableVault(userId, body), body, spendToken));
+  }
+
+  /** Le coffre tel qu'il est maintenant, s'il accepte CE dépôt. */
+  private async depositableVault(userId: string, body: KernelDepositCreateBody): Promise<VaultEpoch> {
+    const vault = await this.options.vaults.activeVault(userId);
+    requireNoCode(vault);
+    await this.requireNotPaused(vault.id);
+    if (body.epoch !== vault.epoch) throw new KernelServiceError('DEPOSIT_KEY_MISMATCH');
+    const pair = await this.pairOf(scopeOf(vault), body.folder);
+    if (!pair) throw new KernelServiceError('DEPOSIT_NOT_READY');
+    if (pair.keyId !== body.keyId) throw new KernelServiceError('DEPOSIT_KEY_MISMATCH');
+    if (!partsMatchCipherSize(body.partCount, body.cipherSize)) throw invalid('cipherSize');
+    return scopeOf(vault);
   }
 
   /** Une ligne de la table de la route C, sur ce que la base porte maintenant ; `null` : la ligne a changé, on relit. */
@@ -164,7 +169,6 @@ export class KernelDepositService {
     if (ours && this.isLive(existing)) throw new KernelServiceError('DEPOSIT_IN_PROGRESS');
 
     const cipherSize = kernelSizeBucket(body.cipherSize);
-    await this.requireRoom(vault, cipherSize, ours ? existing : null);
     await spendToken();
     const token = newKernelToken();
     const item = await placeItem(this.prisma, {
@@ -184,6 +188,8 @@ export class KernelDepositService {
       // Repris entre la lecture et l'effacement, il a de nouveau un écrivain vivant.
       replacing: existing && { item: existing, sameLease: true },
       removeFiles: this.removeFiles,
+      withoutCode: true,
+      requireRoom: (tx) => this.requireRoom(tx, vault, cipherSize),
     });
     return item && this.started(item, token);
   }
@@ -232,14 +238,13 @@ export class KernelDepositService {
    * comptent leur taille DÉCLARÉE, sinon vingt déclarations sans un octet
    * empliraient le quota, qui ferme aussi le parcours du code.
    */
-  private async requireRoom(vault: VaultEpoch, cipherSize: number, replaced: KernelItem | null): Promise<void> {
+  private async requireRoom(tx: KernelTx, vault: VaultEpoch, cipherSize: number): Promise<void> {
     const { pendingPerVault, inboxItems, inboxBytes, tokenTtlMs } = KERNEL_DEPOSIT_LIMITS;
-    const unseen = await this.prisma.kernelItem.findMany({ where: { ...vault, ...UNSEEN }, take: inboxItems + 1, select: { id: true, state: true, cipherSize: true } });
-    const others = unseen.filter(({ id }) => id !== replaced?.id);
-    if (others.filter(({ state }) => state === 'PENDING').length >= pendingPerVault) throw overBudget(tokenTtlMs / 1000);
-    const bytes = others.reduce((total, item) => total + item.cipherSize, cipherSize);
-    if (others.length >= inboxItems || bytes > inboxBytes) throw new KernelServiceError('DEPOSIT_INBOX_FULL');
-    if (!(await kernelQuotaAllows(this.prisma, vault, cipherSize, replaced?.cipherSize))) throw new KernelServiceError('QUOTA_EXCEEDED', KERNEL_VAULT_QUOTA);
+    const unseen = await tx.kernelItem.findMany({ where: { ...vault, ...UNSEEN }, take: inboxItems, select: { state: true, cipherSize: true } });
+    if (unseen.filter(({ state }) => state === 'PENDING').length >= pendingPerVault) throw overBudget(tokenTtlMs / 1000);
+    const bytes = unseen.reduce((total, item) => total + item.cipherSize, cipherSize);
+    if (unseen.length >= inboxItems || bytes > inboxBytes) throw new KernelServiceError('DEPOSIT_INBOX_FULL');
+    if (!(await kernelQuotaAllows(tx, vault, cipherSize))) throw new KernelServiceError('QUOTA_EXCEEDED', KERNEL_VAULT_QUOTA);
   }
 
   // ── D, E, F. Écrire, valider, abandonner ───────────────────────────────────
@@ -288,13 +293,19 @@ export class KernelDepositService {
     if (!(await partsPresent(item))) throw invalid('missing-parts');
     const pair = await this.pairOf(item, item.category as KernelFolder);
     if (pair?.keyId !== item.depositKeyId) throw new KernelServiceError('DEPOSIT_KEY_MISMATCH');
-    await settledWrite(this.prisma, (tx) => tx.kernelItem.updateMany({
-      where: { id: item.id, vaultId: item.vaultId, epoch: item.epoch, state: 'PENDING', depositTokenHash: item.depositTokenHash },
-      data: { state: 'DEPOSITED', committedAt: this.now(), depositTokenHash: null, depositExpiresAt: null },
-    }));
+    // Le contrôle des parts a pris du temps : le coffre se reprend ici, et le réglage activé entre-temps gagne.
+    await settledWrite(this.prisma, async (tx) => {
+      const claimed = await claimVault(tx, item, { withoutCode: true });
+      if (claimed.count !== 1) return claimed;
+      return tx.kernelItem.updateMany({
+        where: { id: item.id, vaultId: item.vaultId, epoch: item.epoch, state: 'PENDING', depositTokenHash: item.depositTokenHash },
+        data: { state: 'DEPOSITED', committedAt: this.now(), depositTokenHash: null, depositExpiresAt: null },
+      });
+    });
     const kept = await this.prisma.kernelItem.findFirst({ where: { id: item.id, vaultId: item.vaultId } });
-    if (kept?.state !== 'DEPOSITED') throw tokenInvalid();
-    return { id: kept.id, state: kept.state };
+    if (kept?.state === 'DEPOSITED') return { id: kept.id, state: kept.state };
+    await this.writableItem(userId, itemId, token);
+    throw kernelRetryLater();
   }
 
   async abandon(userId: string, itemId: string, token: string | null): Promise<void> {

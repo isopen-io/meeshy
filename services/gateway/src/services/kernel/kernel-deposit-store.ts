@@ -13,8 +13,8 @@ import { enhancedLogger } from '../../utils/logger-enhanced';
 import { KernelServiceError, kernelRetryLater } from './kernel-errors';
 import { kernelPartKeys } from './kernel-erase';
 import { isClientItemId, isSealedKey, partsMatchCipherSize, sealedManifestBytes } from './kernel-kept-store';
-import { KERNEL_VAULT_QUOTA, kernelQuotaAllows, kernelSizeBucket } from './kernel-quota';
-import { settledWrite, unset, type KernelPrisma } from './kernel-writes';
+import { KERNEL_VAULT_QUOTA, WITHOUT_PENDING_DEPOSITS, kernelQuotaAllows, kernelSizeBucket } from './kernel-quota';
+import { claimVault, settledWrite, unset, type KernelPrisma, type KernelTx } from './kernel-writes';
 
 const logger = enhancedLogger.child({ module: 'KernelDeposit' });
 
@@ -95,40 +95,50 @@ export const isPendingDeposit = (item: Pick<KernelItem, 'state' | 'depositKeyId'
 
 export const kernelStorageKey = (vaultId: string, itemId: string): string => `kernel/${vaultId}/${itemId}`;
 
-type NewItem = Omit<Prisma.KernelItemUncheckedCreateInput, 'id' | 'storageKey' | 'state'> & { readonly vaultId: string };
+type NewItem = Omit<Prisma.KernelItemUncheckedCreateInput, 'id' | 'storageKey' | 'state' | 'vaultId' | 'epoch'> & VaultEpoch;
+
+type Placement = {
+  /** Le dépôt en cours que la ligne remplace, tel qu'il a été LU. `sameLease` : seulement si son jeton n'a pas été renouvelé depuis. */
+  readonly replacing: { readonly item: KernelItem; readonly sameLease?: boolean } | null;
+  readonly removeFiles: RemoveFiles;
+  /** Un dépôt n'entre que si le coffre n'exige pas le code. */
+  readonly withoutCode?: boolean;
+  /** Lève le refus quand il n'y a pas de place ; la ligne remplacée n'est déjà plus comptée. */
+  readonly requireRoom: (tx: KernelTx) => Promise<void>;
+};
 
 /**
- * Crée une ligne avec son `_id` tiré d'avance et son `storageKey`, en UNE
- * écriture. `replacing` : le dépôt en cours qu'elle remplace, tel qu'il a été LU,
- * supprimé dans la même transaction ; ses parts partent ensuite. `null` : une
- * autre requête est passée avant, il faut relire. `sameLease` : seulement si son
- * jeton n'a pas été renouvelé depuis.
+ * Crée une ligne avec son `_id` tiré d'avance et son `storageKey`, dans UNE
+ * transaction qui tient le coffre : la place comptée est encore là quand la
+ * ligne naît. Les parts de la ligne remplacée partent ensuite. `null` : une
+ * autre requête est passée avant, il faut relire.
  */
-export async function placeItem(
-  prisma: KernelPrisma,
-  item: NewItem,
-  { replacing, removeFiles }: { readonly replacing: { readonly item: KernelItem; readonly sameLease?: boolean } | null; readonly removeFiles: RemoveFiles },
-): Promise<KernelItem | null> {
+export async function placeItem(prisma: KernelPrisma, item: NewItem, { replacing, removeFiles, withoutCode, requireRoom }: Placement): Promise<KernelItem | null> {
   const id = new ObjectId().toHexString();
   const data = { ...item, id, storageKey: kernelStorageKey(item.vaultId, id), state: 'PENDING' };
   try {
-    if (!replacing) return await prisma.kernelItem.create({ data });
-    const { item: old, sameLease } = replacing;
-    const replaced = await settledWrite(prisma, async (tx) => {
-      const gone = await tx.kernelItem.deleteMany({
-        where: { id: old.id, vaultId: old.vaultId, state: 'PENDING', depositSeal: old.depositSeal, ...(sameLease ? { depositTokenHash: old.depositTokenHash, depositExpiresAt: old.depositExpiresAt } : {}) },
-      });
-      if (gone.count === 1) await tx.kernelItem.create({ data });
-      return gone;
+    const placed = await settledWrite(prisma, async (tx) => {
+      const claimed = await claimVault(tx, item, { withoutCode });
+      if (claimed.count !== 1) return claimed;
+      if (replacing) {
+        const { item: old, sameLease } = replacing;
+        const gone = await tx.kernelItem.deleteMany({
+          where: { id: old.id, vaultId: old.vaultId, state: 'PENDING', depositSeal: old.depositSeal, ...(sameLease ? { depositTokenHash: old.depositTokenHash, depositExpiresAt: old.depositExpiresAt } : {}) },
+        });
+        if (gone.count !== 1) return gone;
+      }
+      await requireRoom(tx);
+      await tx.kernelItem.create({ data });
+      return claimed;
     });
-    if (replaced !== 1) return null;
-    await removeFiles(kernelPartKeys(old));
-    return await prisma.kernelItem.findFirst({ where: { id } });
+    if (placed !== 1) return null;
   } catch (error) {
     const winner = await prisma.kernelItem.findFirst({ where: { vaultId: item.vaultId, clientItemId: item.clientItemId } });
     if (winner && winner.id !== replacing?.item.id) return null;
     throw error;
   }
+  if (replacing) await removeFiles(kernelPartKeys(replacing.item));
+  return prisma.kernelItem.findFirst({ where: { id } });
 }
 
 /** Une décision prise sur une ligne lue se reprend quand la ligne a changé ; elle ne se reprend pas sans fin. */
@@ -173,9 +183,13 @@ export function createSessionItem(prisma: KernelPrisma, { vaultId, epoch }: Vaul
       if (existing.storageKey) return existing;
       return prisma.kernelItem.update({ where: { id: existing.id }, data: { storageKey: kernelStorageKey(vaultId, existing.id) } });
     }
-    const replacedBytes = existing?.epoch === epoch ? existing.cipherSize : undefined;
-    if (!(await kernelQuotaAllows(prisma, { vaultId, epoch }, input.cipherSize, replacedBytes))) throw new KernelServiceError('QUOTA_EXCEEDED', KERNEL_VAULT_QUOTA);
-    return placeItem(prisma, { ...input, vaultId, epoch }, { replacing: existing && { item: existing }, removeFiles });
+    return placeItem(prisma, { ...input, vaultId, epoch }, {
+      replacing: existing && { item: existing },
+      removeFiles,
+      requireRoom: async (tx) => {
+        if (!(await kernelQuotaAllows(tx, { vaultId, epoch }, input.cipherSize, WITHOUT_PENDING_DEPOSITS))) throw new KernelServiceError('QUOTA_EXCEEDED', KERNEL_VAULT_QUOTA);
+      },
+    });
   });
 }
 

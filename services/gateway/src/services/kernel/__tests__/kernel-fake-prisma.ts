@@ -9,6 +9,7 @@
  * `{ champ: { isSet: false } }`. Un faux qui confondait les deux a caché que
  * le premier coffre ne pouvait jamais être créé sur le staging. Il n'émule pas l'atomicité de Mongo : les tests de
  * concurrence s'appuient sur l'écriture conditionnelle, qui est séquentielle ici.
+ * Une transaction qui lève ne laisse rien, comme chez Mongo.
  */
 
 import { matchesNegation } from '../../../__tests__/helpers/mongo-where';
@@ -136,7 +137,15 @@ export function fakeKernelPrisma({ categoryKeyIndex = true } = {}) {
   const client = {
     ...tables,
     async $transaction<T>(run: (tx: typeof tables) => Promise<T>): Promise<T> {
-      const turn = queue.then(() => run(tables));
+      const turn = queue.then(async () => {
+        const before = Object.values(tables).map(({ rows }) => ({ rows, kept: rows.map((row) => ({ ...row })) }));
+        try {
+          return await run(tables);
+        } catch (error) {
+          before.forEach(({ rows, kept }) => rows.splice(0, rows.length, ...kept));
+          throw error;
+        }
+      });
       queue = turn.catch(() => undefined);
       return turn;
     },

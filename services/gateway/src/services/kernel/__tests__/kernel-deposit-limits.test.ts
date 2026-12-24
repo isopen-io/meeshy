@@ -96,6 +96,14 @@ describe('la place', () => {
     expect(await w.addWithCode('un')).toMatchObject(full);
   });
 
+  it('des dépôts en cours, que personne ne voit, ne ferment pas le parcours du code', async () => {
+    const w = await kernelWorld();
+    rows(w, KERNEL_VAULT_QUOTA.bytes / GIB - 1, { cipherSize: GIB, state: 'COMMITTED', depositKeyId: undefined });
+    rows(w, 1, { cipherSize: GIB, state: 'PENDING', id: 'e'.repeat(24), clientItemId: 'en-cours' });
+    expect(await w.start('un')).toMatchObject({ status: 409, code: 'KERNEL_QUOTA_EXCEEDED' });
+    await codeStillWorks(w);
+  });
+
   it('coffre plein : le code reprend un dépôt coupé à taille égale, pas en plus gros', async () => {
     const w = await kernelWorld();
     await w.start('un');

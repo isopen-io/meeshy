@@ -5,17 +5,22 @@
  *
  * @jest-environment node
  */
+import { KERNEL_DEPOSIT_LIMITS } from '@meeshy/shared/types/kernel-deposit';
 import { KERNEL_FOLDERS, type KernelFolder } from '@meeshy/shared/types/kernel-kept';
 import { describeWithMongod, realPrisma, startReplicaSet, type ReplicaSet } from '../../../__tests__/helpers/mongod-suite';
 import { KERNEL_CONTACT_SUGGESTION_INDEXES } from '../../../migrations/named/kernel-contact-alias-friend-suggestion-indexes';
 import { rollbackKernelDeposits } from '../kernel-deposit-rollback';
-import { SESSION, kernelWorld, keyIdFor, keyIdOf, pairOf, sealOf } from './kernel-deposit-world';
+import { KERNEL_VAULT_QUOTA } from '../kernel-quota';
+import { EPOCH, SESSION, itemBody, kernelWorld, keyIdFor, keyIdOf, pairOf, sealOf } from './kernel-deposit-world';
 import { sealedKey } from './kernel-sealed-fixtures';
 
 jest.setTimeout(120_000);
 
 const TOGETHER = 8;
-const together = <T>(run: (n: number) => Promise<T>) => Promise.all(Array.from({ length: TOGETHER }, (_, n) => run(n)));
+const together = <T>(run: (n: number) => Promise<T>, times = TOGETHER) => Promise.all(Array.from({ length: times }, (_, n) => run(n)));
+/** Un élément d'un Gio, tel que les appareils le déclarent. */
+const GIB = 1024 ** 3;
+const HEAVY = { cipherSize: GIB, partCount: Math.ceil(GIB / (7 * 1024 * 1024 + 196)) };
 
 describeWithMongod('les dépôts du Kernel, sur un MongoDB réel', () => {
   let mongo: ReplicaSet;
@@ -105,6 +110,55 @@ describeWithMongod('les dépôts du Kernel, sur un MongoDB réel', () => {
     expect(await w.start('un')).toMatchObject({ status: 409, code: 'KERNEL_DEPOSIT_NOT_READY' });
     expect((await w.call('GET', '/kernel')).data.deposit.folders.map(({ folder }: { folder: string }) => folder)).not.toContain('IMAGE');
     expect((await w.addWithCode('un')).data.state).toBe('COMMITTED');
+  });
+
+  it('30 déclarations d’un Gio ensemble, sans un octet : la boîte en garde 4, et le code ajoute encore', async () => {
+    const w = await world();
+    const replies = await together((n) => w.start(`e${n}`, HEAVY), 30);
+    const accepted = replies.filter(({ status }) => status === 200);
+    expect(accepted.length).toBeGreaterThan(0);
+    expect(accepted.length).toBeLessThanOrEqual(KERNEL_DEPOSIT_LIMITS.inboxBytes / GIB);
+    expect(await w.items()).toHaveLength(accepted.length);
+    for (const { status, code } of replies.filter(({ status }) => status !== 200)) {
+      expect([{ status: 409, code: 'KERNEL_DEPOSIT_INBOX_FULL' }, { status: 503, code: 'KERNEL_UNAVAILABLE' }]).toContainEqual({ status, code });
+    }
+    expect((await w.addWithCode('par-le-code')).data.state).toBe('COMMITTED');
+  });
+
+  it('30 petites déclarations ensemble : 20 en cours au plus', async () => {
+    const w = await world();
+    const replies = await together((n) => w.start(`e${n}`), 30);
+    const accepted = replies.filter(({ status }) => status === 200).length;
+    expect(accepted).toBeLessThanOrEqual(KERNEL_DEPOSIT_LIMITS.pendingPerVault);
+    expect(await w.items()).toHaveLength(accepted);
+  });
+
+  it('un lot de dépôts envoyés ensemble commence en entier', async () => {
+    const w = await world();
+    expect((await together((n) => w.start(`e${n}`))).map(({ status }) => status)).toEqual(Array(TOGETHER).fill(200));
+  });
+
+  it('des ajouts avec code ensemble ne passent pas le quota', async () => {
+    const w = await world();
+    await w.prisma.kernelItem.createMany({
+      data: Array.from({ length: KERNEL_VAULT_QUOTA.bytes / GIB - 1 }, (_, n) => ({
+        vaultId: w.vaultId, clientItemId: `x${n}`, category: 'VIDEO', storageKey: `x${n}`, encryptedManifest: 'AAAA', wrappedDek: sealedKey('d'), cipherSize: GIB, partCount: 147, epoch: EPOCH, state: 'COMMITTED',
+      })),
+    });
+    const replies = await together((n) => w.withCode('POST', '/kernel/items', itemBody(`e${n}`, HEAVY)));
+    expect(replies.filter(({ status }) => status === 200)).toHaveLength(1);
+    expect(await w.items()).toHaveLength(KERNEL_VAULT_QUOTA.bytes / GIB);
+  });
+
+  it('« code exigé » pendant la validation : une fois le réglage rendu, plus rien ne se garde sans code', async () => {
+    const w = await world();
+    const { data } = await w.start('un');
+    await w.part(data.id, data.depositToken);
+    w.store.duringNextHead(async () => {
+      expect((await w.withCode('PUT', '/kernel/deposit-setting', { requiresCode: true, settingSeal: 'cc', version: 1 })).data).toMatchObject({ requiresCode: true });
+    });
+    expect(await w.commit(data.id, data.depositToken)).toMatchObject({ status: 403, code: 'KERNEL_DEPOSIT_CODE_REQUIRED' });
+    expect(await w.row(data.id)).toMatchObject({ state: 'PENDING' });
   });
 
   it('N créations du même élément : une seule ligne, un seul jeton vivant', async () => {

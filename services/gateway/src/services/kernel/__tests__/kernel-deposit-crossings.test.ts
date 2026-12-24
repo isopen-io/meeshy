@@ -185,6 +185,31 @@ describe('le réglage et l’époque se relisent à chaque appel', () => {
     expect((await w.abandon(data.id, data.depositToken)).status).toBe(200);
   });
 
+  it.each<[string, (w: World) => Promise<unknown>, { status: number; code: string }]>([
+    ['réglage activé', (w) => w.setVault({ depositRequiresCodeAt: new Date() }), { status: 403, code: 'KERNEL_DEPOSIT_CODE_REQUIRED' }],
+    ['coffre détruit', (w) => w.setVault({ state: 'DESTROYING' }), { status: 410, code: 'KERNEL_VAULT_DESTROYED' }],
+    ['coffre recréé', (w) => w.setVault({ epoch: EPOCH + 1 }), { status: 409, code: 'KERNEL_DEPOSIT_KEY_MISMATCH' }],
+  ])('%s pendant le contrôle des parts : la validation est refusée', async (_what, change, refused) => {
+    const w = await kernelWorld();
+    const { data } = await w.start('un');
+    await w.part(data.id, data.depositToken);
+    w.store.duringNextHead(() => change(w));
+    expect(await w.commit(data.id, data.depositToken)).toMatchObject(refused);
+    expect(await w.row(data.id)).toMatchObject({ state: 'PENDING' });
+  });
+
+  it('réglage activé pendant que la place se lit : aucun dépôt ne commence', async () => {
+    const w = await kernelWorld();
+    const { count, findFirst } = w.prisma.kernelItem;
+    w.prisma.kernelItem.findFirst = async (args: unknown) => {
+      w.prisma.kernelItem.findFirst = findFirst;
+      await w.setVault({ depositRequiresCodeAt: new Date() });
+      return findFirst(args);
+    };
+    expect(await w.start('un')).toMatchObject({ status: 403, code: 'KERNEL_DEPOSIT_CODE_REQUIRED' });
+    expect(await count({})).toBe(0);
+  });
+
   it('coffre détruit puis recréé pendant un envoi : la validation est refusée', async () => {
     const w = await kernelWorld();
     const { data } = await w.start('un');

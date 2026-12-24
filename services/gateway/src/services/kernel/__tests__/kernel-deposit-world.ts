@@ -30,7 +30,7 @@ export const sealOf = (label: string) => Buffer.concat([Buffer.from([1]), bytesO
 export const pairOf = (folder: string) => ({ publicKey: publicKeyOf(folder), sealedPrivateKey: sealedKey(`sk-${folder}`) });
 export const keyIdFor = (folder: string) => keyIdOf(pairOf(folder).publicKey);
 
-/** Un stockage dont une écriture se retient à la demande. */
+/** Un stockage dont une écriture se retient à la demande, et dont un contrôle de part laisse passer autre chose avant lui. */
 export function memoryStore() {
   const files = new Map<string, Buffer>();
   let hold: Promise<void> | null = null;
@@ -48,6 +48,10 @@ export function memoryStore() {
         files.set(key, object.body as Buffer);
       };
       return { release, started };
+    },
+    duringNextHead(meanwhile: () => Promise<unknown>) {
+      const { head } = store;
+      store.head = async (key: string) => { store.head = head; await meanwhile(); return head(key); };
     },
     async write(key: string, object: ObjectBody) { files.set(key, object.body as Buffer); },
     async head(key: string) { return files.has(key) ? { size: files.get(key)!.length, etag: 'e', lastModified: null, contentType: null } : null; },
