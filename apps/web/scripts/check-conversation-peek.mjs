@@ -22,6 +22,14 @@
  *     aucun marquage de lecture ;
  *  5. envoyer depuis la bannière tirée passe de l'épiage à la conversation.
  *
+ * ON VOIT QUI ÉPIE EN TOUCHANT LE REGARD (#26295) :
+ *
+ *  6. 👀 est sur l'avatar de l'en-tête, replié comme déplié ; un toucher en son
+ *     centre atteint son bouton de 44 px, le bas de l'avatar garde son geste ;
+ *  7. la modale d'un groupe compte et nomme, à jour en direct ; celle d'un
+ *     privé dit « en cours » puis l'heure d'arrêt ; fermée, elle rend le focus ;
+ *  8. dans la liste, toucher 👀 ouvre la modale sans ouvrir la conversation.
+ *
  * `CAPTURES=<dossier>` écrit les images de l'épiage.
  */
 import { launchChromium } from './lib/browser.mjs';
@@ -186,6 +194,100 @@ try {
     check((await dit()).includes('peeking:stop c-deploiement'), `répondre met fin à l'épiage — ${JSON.stringify(await dit())}`);
     await context.close();
   }
+
+  for (const { nom, locale, colorScheme, viewport } of [
+    { nom: 'fr-clair', locale: 'fr-FR', colorScheme: 'light', viewport: { width: 390, height: 844 } },
+    { nom: 'fr-sombre', locale: 'fr-FR', colorScheme: 'dark', viewport: { width: 390, height: 844 } },
+    { nom: 'ar', locale: 'ar', colorScheme: 'light', viewport: { width: 320, height: 640 } },
+    { nom: 'bureau', locale: 'fr-FR', colorScheme: 'light', viewport: { width: 1280, height: 900 } },
+  ]) {
+    const context = await browser.newContext({ viewport, locale, colorScheme, deviceScaleFactor: 2 });
+    const page = await context.newPage();
+    const fire = (event, payload) => page.evaluate(([name, body]) => globalThis.__meeshyFixtureSocket.fire(name, body), [event, payload]);
+    const photo = async (quoi) => {
+      if (process.env.CAPTURES === undefined) return;
+      await page.screenshot({ path: `${process.env.CAPTURES}/${quoi}-${nom}.png`, animations: 'disabled' });
+    };
+    const titre = () => page.evaluate(() => document.querySelector('dialog[data-peekers-sheet] [data-sheet-title]')?.textContent ?? null);
+    const ouvrir = async (path) => {
+      await page.goto(`${served.base}${path}`, { waitUntil: 'load' });
+      await page.waitForFunction(() => globalThis.__meeshyFixturesConnectedAt !== undefined);
+    };
+    /* Le toucher vise le CENTRE du dessin : c'est la page qui dit qui le reçoit. */
+    const toucher = async (portee) => {
+      await page.waitForSelector(`${portee} [data-peek-target]`);
+      await auRepos(page, { selecteur: `${portee} [data-avatar-peek]`, timeout: 5_000 });
+      const vise = await page.evaluate((racine) => {
+        const box = document.querySelector(`${racine} [data-avatar-peek]`).getBoundingClientRect();
+        const target = document.querySelector(`${racine} [data-peek-target]`);
+        const avatar = document.querySelector(`${racine} [data-avatar-peek]`).parentElement.getBoundingClientRect();
+        const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+        const cible = target.getBoundingClientRect();
+        const loin = document.elementFromPoint(x > avatar.x + avatar.width / 2 ? avatar.x + 8 : avatar.right - 8, avatar.bottom - 12);
+        return {
+          x,
+          y,
+          atteint: document.elementFromPoint(x, y) === target,
+          ecart: Math.max(Math.abs(cible.x + cible.width / 2 - x), Math.abs(cible.y + cible.height / 2 - y)),
+          cote: [Math.round(cible.width), Math.round(cible.height)],
+          reste: loin !== null && loin !== target && loin.closest('a, button') !== null,
+        };
+      }, portee);
+      check(vise.atteint && vise.ecart < 1.5 && vise.cote.join() === '44,44', `${nom} ${portee} : 44 px centrés sur 👀 — ${JSON.stringify(vise)}`);
+      check(vise.reste, `${nom} ${portee} : le bas de l'avatar garde son geste — ${JSON.stringify(vise)}`);
+      await page.mouse.click(vise.x, vise.y);
+      await page.waitForSelector('dialog[data-peekers-sheet][open]', { timeout: 5_000 });
+      await auRepos(page, { selecteur: 'dialog[data-peekers-sheet]', timeout: 5_000 });
+    };
+    const lisible = async (quoi) => {
+      const deborde = await page.evaluate(() => {
+        const dialog = document.querySelector('dialog[data-peekers-sheet]');
+        const box = dialog.getBoundingClientRect();
+        return { dedans: box.left >= -0.5 && box.right <= innerWidth + 0.5 && box.bottom <= innerHeight + 0.5, largeur: dialog.scrollWidth <= dialog.clientWidth + 1 };
+      });
+      check(deborde.dedans && deborde.largeur, `${nom} : ${quoi} tient dans l'écran — ${JSON.stringify(deborde)}`);
+    };
+
+    await ouvrir('/c/c-deploiement');
+    check((await page.locator('header.thread-header [data-avatar-peek]').count()) === 0, `${nom} : personne n'épie, l'en-tête reste nu`);
+    await fire('peeking:start', { conversationId: 'c-deploiement', userId: 'u-kwame' });
+    await fire('peeking:start', { conversationId: 'c-deploiement', userId: 'u-amina' });
+    await page.waitForSelector('header.thread-header [data-peek-target]');
+    await photo('entete-replie');
+    await toucher('header.thread-header');
+    check(/2|٢/.test((await titre()) ?? ''), `${nom} : la modale du groupe compte deux épieurs — « ${await titre()} »`);
+    check((await page.locator('[data-peeker]').count()) === 2, `${nom} : elle les nomme tous deux`);
+    await lisible('la modale du groupe');
+    await photo('modale-groupe');
+    await fire('peeking:stop', { conversationId: 'c-deploiement', userId: 'u-kwame' });
+    await page.waitForFunction(() => document.querySelectorAll('[data-peeker]').length === 1);
+    check(true, `${nom} : la modale suit en direct`);
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('dialog[data-peekers-sheet][open]', { state: 'detached' });
+    check(await page.evaluate(() => document.activeElement?.hasAttribute('data-peek-target') === true), `${nom} : fermée, le focus revient à 👀`);
+    await page.locator('header.thread-header [data-thread-band-toggle]').first().click();
+    await page.waitForSelector('[data-thread-expanded] [data-thread-peeking]');
+    await photo('entete-deplie');
+
+    await ouvrir('/c/c-amina');
+    await fire('peeking:start', { conversationId: 'c-amina', userId: 'u-amina' });
+    await toucher('header.thread-header');
+    check((await page.locator('[data-peek-spell="ongoing"]').count()) === 1, `${nom} : l'épiage privé est en cours`);
+    await lisible('la modale privée');
+    await photo('modale-privee');
+    const enCours = await titre();
+    await fire('peeking:stop', { conversationId: 'c-amina', userId: 'u-amina' });
+    await page.waitForSelector('[data-peek-spell="over"]');
+    check((await page.locator('[data-peek-spell="over"] time').count()) === 2 && (await titre()) !== enCours, `${nom} : arrêté, la modale ouverte le dit et l'heure s'écrit — « ${await titre()} »`);
+    await photo('modale-privee-fin');
+
+    await ouvrir('/chats');
+    await fire('peeking:start', { conversationId: 'c-amina', userId: 'u-amina' });
+    await toucher('[data-row="c-amina"]');
+    check(new URL(page.url()).pathname === '/chats', `${nom} : dans la liste, toucher 👀 n'ouvre pas la conversation — ${page.url()}`);
+    check(await page.evaluate(() => document.querySelector('a a, a button, button a, button button') === null), `${nom} : aucun contrôle dans un autre`);
+    await context.close();
+  }
 } finally {
   await browser.close();
   await served.close?.();
@@ -196,4 +298,4 @@ if (failures.length > 0) {
   for (const failure of failures) console.error(`  · ${failure}`);
   process.exit(1);
 }
-console.log(`check-conversation-peek : vert — ${invariants} invariants : au cran compact la poignée et trois actions, étendu toutes, dans l'écran, à 390×844 et 1280×900 ; 👀 sur la conversation épiée, l'aperçu épie sans rien marquer lu.`);
+console.log(`check-conversation-peek : vert — ${invariants} invariants : au cran compact la poignée et trois actions, étendu toutes, dans l'écran, à 390×844 et 1280×900 ; 👀 sur la conversation épiée, l'aperçu épie sans rien marquer lu, et toucher 👀 dit qui et quand.`);

@@ -1552,6 +1552,15 @@
         "source": "Mesure du 2026-10-14 (`bun run build` puis gzip -9) : 12,80 Ko pour assets/conversation-details-sheet-<hash>.js -- la feuille de details d'une conversation (`components/conversation-details-sheet.tsx`) avec, depuis #10613 et #7836, la gestion des membres (`conversation-details-members.tsx` : menu par membre, confirmation, recherche), les reglages du groupe (`conversation-settings-section.tsx` : photo, titre, description, permissions) et les options du lecteur (`conversation-options-section.tsx`). CHARGEE A LA DEMANDE (`lazy()`, `conversation-details-sheet-lazy.tsx`) au toucher du titre d'une conversation ; ses mots vivent dans `catalog-conversation-manage-<langue>` (un chunk par langue), l'ajout de membres et le temps reel des membres dans leurs propres chunks. Premier plafond pose sur ce chunk : arrondi au Ko SUPERIEUR (13) + 2 Ko de marge. Pas de `dynamic_only` : les ecrans charges DEPUIS la feuille (Medias, ajout de membres) relisent statiquement les briques que Rollup a rangees dans ce chunk (feuille, avatar) -- c'est le parent qui les porte, pas une fuite."
       }
     },
+    "peekers_sheet": {
+      "pattern": "^assets/peekers-sheet-[A-Za-z0-9_-]{7}\\.js$",
+      "dynamic_only": true,
+      "kb": {
+        "value": 4,
+        "status": "CIBLE -- MESUREE PAR #26295, NON ARBITREE",
+        "source": "Mesure du 2026-12-24 (`bun run build` puis `node scripts/measure-weight.mjs`) : 2,9 Ko -- la modale « qui epie » (`components/peekers-sheet.tsx`) et ses mots dans les sept langues, CHARGEES AU GESTE (`lazy()`, `components/peekers-sheet-mount.tsx`). Arrondi au Ko SUPERIEUR + 1 Ko de marge."
+      }
+    },
     "conversation_add_members_sheet": {
       "pattern": "^assets/conversation-add-members-sheet-[A-Za-z0-9_-]{7}\\.js$",
       "dynamic_only": true,

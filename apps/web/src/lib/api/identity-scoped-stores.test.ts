@@ -9,8 +9,12 @@ import type { NotificationRecord } from '../notifications/record';
 import { localMessageOf } from '../send/local-message';
 import { createOutboxStore } from '../send/outbox-store';
 
+import { openPeekersSheet, peekersSheetStore } from '../view/peekers-request';
+
+import { peekingStore } from './conversation-peeking';
 import { watchIdentityScopedStores } from './identity-scoped-stores';
 import { createSessionStore, type SessionStoreApi } from './session';
+import type { Conversation } from './types';
 import { createTypingStore } from './typing-store';
 
 /**
@@ -78,6 +82,33 @@ describe('A → B : les magasins en mémoire se vident', () => {
     signIn(session, 'b');
 
     expect(typing.getState().byConversation).toEqual({});
+    unwatch();
+  });
+
+  test('le journal des épiages d’A et sa modale disparaissent, à la déconnexion comme au changement de compte', () => {
+    const { session, unwatch } = appAsA();
+    const conversation = { id: 'c-1' } as unknown as Conversation;
+    for (const leave of [() => session.getState().clearSession(), () => signIn(session, 'b')]) {
+      peekingStore.getState().replace('c-1', ['bob']);
+      openPeekersSheet({ conversation, viewerId: 'a', opener: null });
+
+      leave();
+
+      expect(peekingStore.getState().journal.size).toBe(0);
+      expect(peekingStore.getState().byConversation).toEqual({});
+      expect(peekersSheetStore.getState().request).toBeNull();
+    }
+    unwatch();
+  });
+
+  test('même compte, jeton renouvelé ⇒ le journal des épiages reste', () => {
+    const { session, unwatch } = appAsA();
+    peekingStore.getState().replace('c-1', ['bob']);
+
+    signIn(session, 'a');
+
+    expect(peekingStore.getState().journal.size).toBe(1);
+    peekingStore.getState().clear();
     unwatch();
   });
 
