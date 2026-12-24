@@ -217,6 +217,7 @@ internal fun ChatComposer(
     val attachmentTrayOpen = dock.attachmentPanelOpen
     val emojiPickerOpen = dock.emojiPanelOpen
     val panelSize = rememberComposerPanelSize()
+    val selectDoor = remember { RecentMediaSelectDoor() }
     val panelSpring = composerPanelSpring()
     if (panelLink != null) ComposerPanelHostLinkEffect(panelSize, open = attachmentTrayOpen, link = panelLink, onClose = dock::closePanels)
     LaunchedEffect(attachmentTrayOpen) { if (!attachmentTrayOpen) panelSize.reset() }
@@ -615,6 +616,7 @@ internal fun ChatComposer(
                     ComposerRecentMedia(
                         canCapture = canCapture,
                         accentColor = accentColor,
+                        selectDoor = selectDoor,
                         onPickFile = onPickFile,
                         onPickUri = onPickUris?.let { stage -> { uri: Uri -> stage(listOf(uri)) } },
                         onEdit = { picked ->
@@ -643,6 +645,7 @@ internal fun ChatComposer(
                     recentMedia = recentStrip,
                     emoji = { ComposerEmojiPanel(accentColor = accentColor, onSelect = { interact(); insertEmoji(it) }) },
                     cover = panelSize::cover,
+                    galleryAction = selectDoor.open?.let { open -> { RecentMediaSelectButton(accentColor) { interact(); open() } } },
                     pages = pollPage?.let { page -> mapOf(ComposerDrawerTab.Poll to @Composable { current: Boolean -> page(current) { dock.closePanels() } }) }.orEmpty(),
                     handle = { tab, tabTitle, filters ->
                         ComposerPanelHandle(

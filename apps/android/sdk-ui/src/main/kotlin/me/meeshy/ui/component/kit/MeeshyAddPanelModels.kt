@@ -1,5 +1,6 @@
 package me.meeshy.ui.component.kit
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.vector.ImageVector
 
@@ -32,7 +33,7 @@ public class MeeshyAddPanelVerb(
 /**
  * Les filtres qu'un onglet pose en haut du panneau : des puces K04 qu'il tient. La sélection est la sienne, il l'applique
  * dans [onChange] ; une puce d'action (la caméra de la Galerie, G5) rappelle [onAction]. Pendant iOS :
- * `MeeshyAddPanelFilters`.
+ * `MeeshyAddPanelFilters`. [trailing] : le bouton de l'onglet au bout de la même rangée, à droite ; il suffit à la montrer.
  */
 public class MeeshyAddPanelFilters(
     public val chips: List<MeeshyChip<String>>,
@@ -41,6 +42,7 @@ public class MeeshyAddPanelFilters(
     public val mode: MeeshyChipRowMode = MeeshyChipRowMode.Single,
     public val onChange: (next: Set<String>, tapped: String) -> Unit = { _, _ -> },
     public val onAction: (tapped: String) -> Unit = {},
+    public val trailing: (@Composable () -> Unit)? = null,
 )
 
 /**
