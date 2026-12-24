@@ -35,6 +35,12 @@ public enum LocalMediaReadCage {
         return roots.read { $0 }.contains { folder.hasPrefix(canonicalPath(of: $0) + "/") }
     }
 
+    /// Ce qu'on peut lire à l'adresse d'une pièce : une adresse servie par le réseau, ou un fichier de ces racines —
+    /// jamais un autre fichier de l'app qu'une réponse de la passerelle aurait désigné.
+    public static func admits(_ urlString: String) -> Bool {
+        URL(string: urlString)?.isFileURL != true || holds(urlString)
+    }
+
     private static func canonicalPath(of url: URL) -> String {
         url.standardizedFileURL.resolvingSymlinksInPath().path
     }

@@ -1,12 +1,9 @@
 package me.meeshy.sdk.share
 
-import java.io.File
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import me.meeshy.sdk.conversation.MessageForwardService
 import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.lang.LanguageResolver
@@ -199,7 +196,7 @@ public class ShareDurableSender @Inject constructor(
     }
 
     private suspend fun writeSheet(request: ShareDurableRequest, conversationIds: List<String>): SharePendingShare {
-        val staged = request.files.mapIndexed { index, item -> stage(request.shareId, index, item) }
+        val staged = request.files.mapIndexed { index, item -> stage(request, index, item) }
         var rank = 0
         val sheet = SharePendingShare.make(
             shareId = request.shareId,
@@ -214,12 +211,10 @@ public class ShareDurableSender @Inject constructor(
         return sheet
     }
 
-    private suspend fun stage(shareId: String, index: Int, item: MediaUploadItem): ShareStagedMedia = withContext(Dispatchers.IO) {
+    private suspend fun stage(request: ShareDurableRequest, index: Int, item: MediaUploadItem): ShareStagedMedia {
         val relPath = "${index}_${item.fileName.replace(UNSAFE, "_")}"
-        val target = File(store.mediaDirectory(shareId), relPath)
-        target.parentFile?.mkdirs()
-        item.source.open(0L).use { input -> target.outputStream().use { input.copyTo(it) } }
-        ShareStagedMedia(relPath, item.fileName.substringAfterLast('.', ""), item.mimeType, target.length(), item.fileName)
+        store.stage(request.shareId, relPath, item.source, request.sender.id)
+        return ShareStagedMedia(relPath, item.fileName.substringAfterLast('.', ""), item.mimeType, item.sizeBytes, item.fileName)
     }
 
     private suspend fun serve(
@@ -347,10 +342,10 @@ public class ShareDurableSender @Inject constructor(
     }
 
     private fun itemsOf(share: SharePendingShare): List<MediaUploadItem>? {
-        val directory = store.mediaDirectory(share.clientMessageId)
-        val files = share.media.map { it to File(directory, it.relPath) }
-        if (files.any { (_, file) -> !file.isFile }) return null
-        return files.map { (media, file) -> MediaUploadItem.onDisk(file, media.originalName ?: file.name, media.mime) }
+        return share.media.map { media ->
+            val source = store.staged(share.clientMessageId, media.relPath, share.ownerUserId) ?: return null
+            MediaUploadItem(source, media.originalName ?: media.relPath, media.mime)
+        }
     }
 
     private fun messageTypeOf(share: SharePendingShare): String {

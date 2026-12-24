@@ -50,6 +50,15 @@ struct MessageCardOpenedPieceTests {
         }
     }
 
+    @Test func aServedAddress_neverReadsAFileOfTheAppOutsideTheVault() throws {
+        let root = try Self.vault()
+        defer { try? FileManager.default.removeItem(at: root) }
+        #expect(LocalMediaReadCage.admits(root.appendingPathComponent("photo.jpg").absoluteString))
+        #expect(LocalMediaReadCage.admits("https://x/photo.jpg"))
+        #expect(!LocalMediaReadCage.admits(root.deletingLastPathComponent().appendingPathComponent("other.jpg").absoluteString))
+        #expect(!LocalMediaReadCage.admits("file://\(root.path)/../other.jpg"))
+    }
+
     @Test func aThumbnailServedBesideAnOpenedPiece_isDropped() throws {
         let root = try Self.vault()
         defer { try? FileManager.default.removeItem(at: root) }

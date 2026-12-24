@@ -189,6 +189,7 @@ nonisolated enum MessageCardMediaLoader {
 
     /// Un document n'a pas de cache typé : il se télécharge comme pour « Enregistrer », et sa copie s'efface une fois lue.
     private static func documentPage(_ item: MessageCardSubjectMedia, mimeType: String) async -> CGImage? {
+        guard LocalMediaReadCage.admits(item.fileURL) else { return nil }
         if let local = localURL(item.fileURL) { return MessageCardDocumentPage.image(of: local, mimeType: mimeType) }
         let request = await MediaSaveRequest(kind: AttachmentKind(mimeType: mimeType), origin: .transmitted, remoteURLString: item.fileURL,
                                              suggestedFileName: nil, attachmentId: item.media.id, mimeType: mimeType)

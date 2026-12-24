@@ -211,6 +211,7 @@ class MediaBlobStore internal constructor(
          * The Keystore-held key; without a usable Keystore, a key held in memory only — what it seals is lost with the
          * process (the upload then reads as gone), never written in the clear.
          */
+        @Synchronized
         fun keystoreSeal(context: Context): StreamingSeal = runCatching {
             StreamingSeal.androidKeystore(context, "media_outbox_keyset", "meeshy_media_outbox_keys", "meeshy_media_outbox_master")
         }.getOrElse { failure ->

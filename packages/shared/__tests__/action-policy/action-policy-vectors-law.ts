@@ -131,6 +131,8 @@ const MESSAGE_CASES: readonly MessageCase[] = [
   ['e2ee-texte-ouvert-se-transfere-par-copie-sur-l-appareil', { isEncrypted: true, encryptionMode: 'e2ee' }, { encryptionMode: 'e2ee' }, {}, undefined, true],
   ['e2ee-photo-ouverte-se-transfere-par-copie-sur-l-appareil', photoOf({ isEncrypted: true, encryptionMode: 'e2ee' }), { encryptionMode: 'e2ee' }, {}, undefined, true],
   ['e2ee-photo-non-ouverte-ne-se-transfere-pas', photoOf({ isEncrypted: true, encryptionMode: 'e2ee' }), { encryptionMode: 'e2ee' }, {}, undefined, false],
+  ['e2ee-photo-ouverte-floutee-suit-la-regle-ordinaire', photoOf({ isEncrypted: true, encryptionMode: 'e2ee', isBlurred: true }), { encryptionMode: 'e2ee' }, {}, undefined, true],
+  ['e2ee-texte-ouvert-ephemere-suit-la-regle-ordinaire', { isEncrypted: true, encryptionMode: 'e2ee', ephemeralDuration: 60 }, { encryptionMode: 'e2ee' }, {}, undefined, true],
   ['e2ee-photo-ouverte-vue-unique-ne-se-transfere-pas', photoOf({ isEncrypted: true, encryptionMode: 'e2ee', isViewOnce: true }), { encryptionMode: 'e2ee' }, {}, undefined, true],
   ['e2ee-texte-d-autrui-appareil-incapable-ne-se-traduit-pas', {}, { encryptionMode: 'e2ee' }, {}, 'unavailable'],
   ['serveur-texte-d-autrui-appareil-incapable-se-traduit-par-bascule', {}, { encryptionMode: 'server' }, {}, 'unavailable'],

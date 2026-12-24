@@ -9,9 +9,10 @@ struct ImagerSending: Identifiable {
     let file: URL
     let model: ShareSheetViewModel
 
-    init(file: URL, output: MessageCardOutput, model: @MainActor (ShareSubject) -> ShareSheetViewModel = { ShareSheetViewModel(subject: $0) }) {
+    /// `name` : ce que le destinataire lit ; le fichier provisoire, lui, porte le préfixe que l'app balaie au lancement.
+    init(file: URL, name: String? = nil, output: MessageCardOutput, model: @MainActor (ShareSubject) -> ShareSheetViewModel = { ShareSheetViewModel(subject: $0) }) {
         let media = ShareIncomingMedia(id: UUID().uuidString, mimeType: Self.mimeType(of: output), bytes: Self.size(of: file),
-                                       fileURL: file, originalName: file.lastPathComponent)
+                                       fileURL: file, originalName: name ?? file.lastPathComponent)
         self.id = media.id
         self.file = file
         self.model = model(.incoming(ShareIncoming(media: [media], text: nil)))

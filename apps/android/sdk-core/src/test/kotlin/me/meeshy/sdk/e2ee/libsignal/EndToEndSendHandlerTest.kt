@@ -188,6 +188,19 @@ class EndToEndSendHandlerTest {
         coVerify(exactly = 0) { redirect.deliver(any(), any(), any(), any(), any(), any()) }
     }
 
+    /** #26305 — un texte transféré vers une conversation chiffrée échoue ; il ne part jamais en clair ailleurs. */
+    @Test
+    fun aForwardedText_isNeverRedirectedInClear() = runTest {
+        val runtime = runtimeWithoutPeerDevice()
+        val session = mockk<SessionRepository> { every { currentUserId } returns alice }
+        val redirect = mockk<EndToEndReadableRedirect>()
+        val handler = EndToEndSendHandler(runtime, session, mockk(relaxed = true), Json, reach(), redirect, mockk(relaxed = true))
+        val payload = """{"conversationId":"$conversation","peerUserId":"$peer","clientMessageId":"cid_1","mayTurnReadable":false}"""
+
+        assertThat(handler.send(row(payload))).isEqualTo(SendResult.PermanentFailure(EndToEndSendHandler.REASON_NOT_SEALED))
+        coVerify(exactly = 0) { redirect.deliver(any(), any(), any(), any(), any(), any()) }
+    }
+
     /** #26305 — la copie d'une flamme ou d'un flou garde sa protection dans la conversation chiffrée. */
     @Test
     fun aProtectedCopy_carriesItsEffectToTheSealedSend() = runTest {

@@ -60,6 +60,8 @@ struct ShareSendRequest {
     var bringLink: BringLink?
     /// Le compte qui l'a commencé (#26050) : sous un autre, rien ne part. `nil` : lié à aucun.
     var author: String?
+    /// Le geste d'envoi (#26305) : « Réessayer » rejoue le MÊME, et ce qui est déjà parti ne repart pas.
+    var gestureId = UUID().uuidString
 }
 
 /// L'issue d'un envoi vers UN destinataire, telle que sa ligne la dit (V6).

@@ -644,6 +644,135 @@ final class LiveShareDispatcherTests: XCTestCase {
         await assertNothingLeft(sut)
     }
 
+    // MARK: - « Réessayer » n'envoie rien deux fois (#26305)
+
+    /// Une réponse perdue peut cacher un envoi arrivé : l'essai suivant porte le
+    /// même identifiant, que la passerelle dédoublonne.
+    func test_retry_afterALostAnswer_keepsTheSameIdentifier() async throws {
+        for encrypted in [true, false] {
+            let sut = makeSUT()
+            stubSend(sut.api, to: "c-retry")
+            let request = copy([encryptedMessage("m-lost", content: "Bonjour")])
+            sut.api.errorToThrow = URLError(.timedOut)
+            let lost = await sut.dispatcher.deliver(request, to: conversation("c-retry", encrypted: encrypted))
+            sut.api.errorToThrow = nil
+            let resent = await sut.dispatcher.deliver(request, to: conversation("c-retry", encrypted: encrypted))
+
+            guard case .failed = lost else { return XCTFail("reçu \(lost)") }
+            XCTAssertEqual(resent, .sent(conversationId: "c-retry"))
+            let first = try body(sut.api, at: 0)["clientMessageId"] as? String
+            XCTAssertNotNil(first)
+            XCTAssertEqual(try body(sut.api, at: 1)["clientMessageId"] as? String, first)
+        }
+    }
+
+    func test_retry_ofAPhotoWhoseAnswerWasLost_doesNotSealItAgain() async throws {
+        let sut = makeSUT()
+        stubSend(sut.api, to: "dm-retry")
+        let (message, _) = try openedPhoto("m-photo-lost", in: sut)
+        let request = copy([message])
+        sut.api.errorToThrow = URLError(.networkConnectionLost)
+        _ = await sut.dispatcher.deliver(request, to: conversation("dm-retry", encrypted: true))
+        sut.api.errorToThrow = nil
+
+        let resent = await sut.dispatcher.deliver(request, to: conversation("dm-retry", encrypted: true))
+
+        XCTAssertEqual(resent, .sent(conversationId: "dm-retry"))
+        XCTAssertEqual(sut.pieces.sealed.count, 1)
+    }
+
+    /// Le premier message est parti, le second a échoué : seul le second repart.
+    func test_retry_skipsWhatIsAlreadyAccepted() async throws {
+        let sut = makeSUT()
+        stubSend(sut.api, to: "c-part")
+        let sent = encryptedMessage("m-1", content: "Un")
+        let (photo, file) = try openedPhoto("m-2", in: sut)
+        let bytes = try Data(contentsOf: file)
+        try FileManager.default.removeItem(at: file)
+        let request = copy([sent, photo], caption: "Deux")
+        let first = await sut.dispatcher.deliver(request, to: conversation("c-part"))
+        try bytes.write(to: file)
+
+        let second = await sut.dispatcher.deliver(request, to: conversation("c-part"))
+
+        guard case .failed = first else { return XCTFail("reçu \(first)") }
+        XCTAssertEqual(second, .queued(conversationId: "c-part"))
+        XCTAssertEqual(sut.api.lastPostBodies.count, 1, "« Un » n'est posté qu'une fois")
+        let captions = await sut.queue.enqueuedContents
+        XCTAssertEqual(captions, ["Deux"])
+    }
+
+    /// La légende refusée se dit à la ligne, et « Réessayer » ne renvoie qu'elle.
+    func test_aLostCaption_isSaid_andRetriedAlone() async throws {
+        let sut = makeSUT()
+        let message = Message(id: "m-cap", conversationId: Self.source, senderId: "peer", content: "Regarde", createdAt: Date(), updatedAt: Date())
+        let request = ShareSendRequest(
+            subject: .messages([message], sourceConversationId: Self.source, conversationIsEncrypted: false),
+            keptMessageIds: ["m-cap"], caption: "Lis ça", captionPlacement: .separateMessage,
+            grouping: .together, chosenDurationSeconds: nil, copyOnDevice: false
+        )
+        let first = await sut.dispatcher.deliver(request, to: conversation("c-cap"))
+        stubSend(sut.api, to: "c-cap")
+        let second = await sut.dispatcher.deliver(request, to: conversation("c-cap"))
+
+        guard case .failed = first else { return XCTFail("une légende perdue ne s'annonce pas « Envoyé », reçu \(first)") }
+        XCTAssertEqual(second, .sent(conversationId: "c-cap"))
+        XCTAssertEqual(sut.forward.calls, 1, "le message transféré ne repart pas")
+        XCTAssertEqual(try body(sut.api, at: 1)["content"] as? String, "Lis ça")
+    }
+
+    func test_anotherGesture_sendsAgain() async {
+        let sut = makeSUT()
+        stubSend(sut.api, to: "c-twice")
+        _ = await sut.dispatcher.deliver(text("Salut"), to: conversation("c-twice"))
+        _ = await sut.dispatcher.deliver(text("Salut"), to: conversation("c-twice"))
+        XCTAssertEqual(sut.api.lastPostBodies.count, 2, "deux gestes, deux messages")
+    }
+
+    // MARK: - Rien ne se perd, rien ne se lit ailleurs (#26305)
+
+    func test_copyOnDevice_ofAPhotoWithAPlace_sendsThePlaceBehindThePhoto() async throws {
+        let sut = makeSUT()
+        var (message, _) = try openedPhoto("m-place", in: sut)
+        let place = SharedPlace(latitude: 4.05, longitude: 9.7, name: "Douala")
+        message.location = place
+
+        let outcome = await sut.dispatcher.deliver(copy([message]), to: conversation("c-place"))
+
+        XCTAssertEqual(outcome, .queued(conversationId: "c-place"))
+        let media = await sut.queue.enqueuedMediaCalls
+        let items = await sut.queue.enqueuedItems
+        XCTAssertEqual(media.count, 1)
+        XCTAssertEqual(items.map(\.location), [place])
+    }
+
+    /// Une adresse `file://` servie par le réseau ne fait pas partir un fichier de l'app.
+    func test_aServedAddressOfALocalFile_neverLeaves() async throws {
+        let secret = try temporaryFile("secret")
+        let sut = makeSUT(readableFile: secret)
+        var message = Message(id: "m-cage", conversationId: Self.source, senderId: "peer", content: "", createdAt: Date(), updatedAt: Date())
+        message.attachments = [MeeshyMessageAttachment(id: "att-l", mimeType: "image/jpeg", fileUrl: secret.absoluteString, uploadedBy: "peer")]
+
+        let outcome = await sut.dispatcher.deliver(copy([message]), to: conversation("dm-cage", encrypted: true))
+
+        guard case .failed = outcome else { return XCTFail("reçu \(outcome)") }
+        XCTAssertTrue(sut.pieces.sealed.isEmpty)
+        await assertNothingLeft(sut)
+    }
+
+    /// Un son transféré garde son type : annoncé MP4, un MP3 ne se lirait plus.
+    func test_aForwardedSound_keepsItsType() async throws {
+        let file = try temporaryFile("son")
+        let sut = makeSUT(readableFile: file)
+        stubSend(sut.api, to: "dm-mp3")
+        var message = Message(id: "m-mp3", conversationId: Self.source, senderId: "peer", content: "", createdAt: Date(), updatedAt: Date())
+        message.attachments = [MeeshyMessageAttachment(id: "att-s", mimeType: "audio/mpeg", fileUrl: "https://x/a.mp3", uploadedBy: "peer")]
+
+        _ = await sut.dispatcher.deliver(copy([message]), to: conversation("dm-mp3", encrypted: true))
+
+        XCTAssertEqual(sut.pieces.sealed.first?.map(\.contentType), ["audio/mpeg"])
+    }
+
     // MARK: - Ce que le serveur reçoit
 
     private static let photoId = "6add00000000000000000a01"

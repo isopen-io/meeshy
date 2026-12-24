@@ -185,6 +185,7 @@ class ShareDeviceSenderTest {
         assertThat(sent.effects).isEqualTo(MessageEffects(flags = MessageEffectFlags.EPHEMERAL, ephemeralDuration = 60))
         assertThat(sent.draft.text).isEqualTo("regarde")
         assertThat(sent.draft.fallback).isEqualTo("Pièce jointe chiffrée")
+        assertThat(sent.draft.mayTurnReadable).isFalse()
         assertThat(pointer.fileName).isEqualTo("plage.jpg")
         assertThat(pointer.secret).isNotEqualTo(sealedPhoto.secret)
         assertThat(E2eeAttachmentCipher.open(r.blobs.single(), requireNotNull(pointer.secret))).isEqualTo(clear)

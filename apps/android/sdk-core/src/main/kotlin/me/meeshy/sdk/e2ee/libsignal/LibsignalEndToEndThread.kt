@@ -111,7 +111,7 @@ internal class LibsignalEndToEndThread @Inject constructor(
                 lane = OutboxLanes.forMessage(conversationId),
                 targetId = conversationId,
                 payload = MeeshyApi.json.encodeToString(
-                    EndToEndSendPayload(conversationId, peerUserId, cid, effects.takeIf { it != MessageEffects() }),
+                    EndToEndSendPayload(conversationId, peerUserId, cid, effects.takeIf { it != MessageEffects() }, draft.mayTurnReadable),
                 ),
                 cmid = cid,
             ),

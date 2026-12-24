@@ -102,7 +102,7 @@ internal class ShareDeviceSender @Inject constructor(
     override suspend fun seal(share: OutgoingShare, conversationId: String, sender: MeeshyUser, clientMessageId: String?): ShareFailure? {
         val copy = share.deviceCopy
         if (copy == null && share.forwardedFromId != null) return ShareFailure.SEALED_SOURCE
-        val pieces = copy?.pieces.orEmpty().map { sealable(it, copy) ?: return ShareFailure.SEALED_SOURCE }
+        val pieces = copy?.let { held -> held.pieces.map { sealable(it, held) ?: return ShareFailure.SEALED_SOURCE } }.orEmpty()
         val draft = EndToEndDraft(share.content, languageOf(share, sender), place = copy?.place?.let(::placeOf))
         return deliver(draft, pieces, conversationId, sender, effectsOf(share), clientMessageId)
     }
@@ -145,7 +145,7 @@ internal class ShareDeviceSender @Inject constructor(
         val peer = peerOf(conversationId, sender.id) ?: return ShareFailure.SEALED_DESTINATION
         if (pieces.isNotEmpty() && !network.isOnline.value) return ShareFailure.UNREACHABLE
         return try {
-            val outgoing = draft.copy(attachments = sealing.seal(pieces), fallback = fallback.text())
+            val outgoing = draft.copy(attachments = sealing.seal(pieces), fallback = fallback.text(), mayTurnReadable = false)
             contents.send(conversationId, peer, outgoing, sender, effects, clientMessageId)
             null
         } catch (cancelled: CancellationException) {

@@ -176,6 +176,21 @@ class ShareDurableSenderTest {
     }
 
     @Test
+    fun `a file waiting in the sheet is sealed on disk, and reads back whole`() = runTest {
+        val r = rig(failSend = { true })
+
+        r.sender.send(request(files = listOf(file())), listOf(group("a")))
+
+        val sheet = r.store.load(sheetId, "me")!!
+        val onDisk = r.store.mediaDirectory(sheetId).walkTopDown().filter { it.isFile }.map { String(it.readBytes(), Charsets.ISO_8859_1) }.toList()
+        assertThat(onDisk).hasSize(1)
+        assertThat(onDisk.single()).doesNotContain("octets")
+        val name = sheet.media.single().relPath
+        assertThat(r.store.staged(sheetId, name, "me")!!.readAll().decodeToString()).isEqualTo("octets")
+        assertThat(r.store.staged(sheetId, name, "someone-else")).isNull()
+    }
+
+    @Test
     fun `a fully served share leaves nothing on disk`() = runTest {
         val r = rig()
 

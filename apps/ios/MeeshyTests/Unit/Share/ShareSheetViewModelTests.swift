@@ -197,6 +197,7 @@ final class ShareSheetViewModelTests: XCTestCase {
 
         XCTAssertEqual(sut.deliveries[ana.id], .queued)
         XCTAssertEqual(dispatcher.delivered.count, 2)
+        XCTAssertEqual(Set(dispatcher.delivered.map(\.request.gestureId)).count, 1, "« Réessayer » reprend le même geste (#26305)")
     }
 
     // MARK: - D6 : le protégé est retiré, le reste part dans l'ordre

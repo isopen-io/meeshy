@@ -56,6 +56,8 @@ final class ShareSheetViewModel: ObservableObject {
     /// message à publier.
     private let composableAttachment: (Message) -> MessageAttachment?
     private var searchToken = 0
+    /// Un seul geste par feuille : « Réessayer » le reprend, il n'en ouvre pas un second (#26305).
+    private let gestureId = UUID().uuidString
     /// La frappe du lien suivi de la carte, une seule par feuille (#12644, #14310).
     private var cardLinkMint: Task<URL?, Never>?
 
@@ -382,7 +384,8 @@ final class ShareSheetViewModel: ObservableObject {
             captionPlacement: plan.caption?.placement,
             grouping: grouping,
             chosenDurationSeconds: chosenDurationSeconds ?? plan.flameMaxDurationSeconds,
-            copyOnDevice: plan.encryption?.copyOnDevice == true
+            copyOnDevice: plan.encryption?.copyOnDevice == true,
+            gestureId: gestureId
         )
         let grouped = createsGroup && offersGroupCreation ? groupCandidates : []
         let individual = selection.filter { recipient in !grouped.contains { $0.id == recipient.id } }
@@ -401,7 +404,8 @@ final class ShareSheetViewModel: ObservableObject {
             subject: subject, keptMessageIds: plan.kept, caption: plan.caption == nil ? "" : boundedCaption,
             captionPlacement: plan.caption?.placement, grouping: grouping,
             chosenDurationSeconds: chosenDurationSeconds ?? plan.flameMaxDurationSeconds,
-            copyOnDevice: plan.encryption?.copyOnDevice == true
+            copyOnDevice: plan.encryption?.copyOnDevice == true,
+            gestureId: gestureId
         ), to: recipient)
     }
 

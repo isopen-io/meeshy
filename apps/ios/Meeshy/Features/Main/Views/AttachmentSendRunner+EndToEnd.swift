@@ -83,7 +83,8 @@ extension AttachmentSendRunner {
 enum EndToEndPieceSources {
     /// Les mêmes sources, relues sur la bulle en échec : ses fichiers locaux, ou
     /// ceux du coffre si elle avait été scellée. Une pièce sans fichier manque.
-    static func make(replaying failed: Message, transcriptions: [String: MessageTranscription]) -> [EndToEndPieceSource] {
+    /// `keepsAudioType` : un son TRANSFÉRÉ garde son type (MP3, OGG…) ; un vocal d'ici est toujours du MP4.
+    static func make(replaying failed: Message, transcriptions: [String: MessageTranscription], keepsAudioType: Bool = false) -> [EndToEndPieceSource] {
         failed.attachments.compactMap { piece in
             guard let file = URL(string: piece.fileUrl), file.isFileURL, FileManager.default.fileExists(atPath: file.path) else { return nil }
             let kind = EndToEndPieceSource.kind(of: piece)
@@ -92,7 +93,7 @@ enum EndToEndPieceSources {
                 ?? piece.transcription.map { E2EEAttachmentPointer.Transcript(text: $0.text, language: $0.language) }
             return EndToEndPieceSource(
                 localId: piece.id, fileURL: file,
-                contentType: kind == .audio ? "audio/mp4" : piece.mimeType,
+                contentType: kind == .audio && !(keepsAudioType && piece.mimeType.hasPrefix("audio/")) ? "audio/mp4" : piece.mimeType,
                 fileName: piece.originalName.isEmpty ? nil : piece.originalName, kind: kind,
                 width: piece.width, height: piece.height, durationMs: piece.duration,
                 thumbHash: piece.thumbHash, thumbnailJPEG: poster.flatMap { try? Data(contentsOf: $0) }, transcript: transcript

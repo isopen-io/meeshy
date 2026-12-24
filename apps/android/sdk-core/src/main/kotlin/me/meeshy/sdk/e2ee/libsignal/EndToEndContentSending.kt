@@ -17,6 +17,11 @@ internal data class EndToEndDraft(
     val attachments: List<E2eeAttachmentPointer> = emptyList(),
     val place: E2eeSealedPlace? = null,
     val fallback: String? = null,
+    /**
+     * Sans aucun appareil chiffré chez le correspondant, un texte TAPÉ dans le fil part dans le tête-à-tête lisible de la paire
+     * (#20076). Un contenu transféré vers une conversation chiffrée, jamais : il échoue, sans partir en clair (#26305).
+     */
+    val mayTurnReadable: Boolean = true,
 ) {
     private val carriesPieces: Boolean get() = attachments.isNotEmpty() || place != null
 

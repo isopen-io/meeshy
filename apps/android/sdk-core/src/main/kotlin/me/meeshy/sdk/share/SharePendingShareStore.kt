@@ -4,6 +4,9 @@ import android.util.AtomicFile
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import me.meeshy.core.crypto.primitives.StreamingSeal
+import me.meeshy.sdk.media.MediaBlobFiles
+import me.meeshy.sdk.media.MediaUploadSource
 import me.meeshy.sdk.model.share.SharePendingShare
 import me.meeshy.sdk.model.share.SharePendingShareCodec
 import me.meeshy.sdk.session.PerAccountCache
@@ -16,20 +19,36 @@ import java.io.IOException
  * destructive de la base ne doit pas perdre un envoi de plusieurs gigaoctets.
  *
  * Disposition sous [root] : `pending/<id>.json` (fiches), `media/<id>/` (copies), `quarantine/` (fiches
- * illisibles, conservées pour examen). Une fiche d'un schéma inconnu est ignorée sans suppression (une
- * version plus récente de l'app la lira) ; une fiche corrompue part en quarantaine.
+ * illisibles, conservées pour examen). Les copies sont SCELLÉES au repos, liées à leur compte (#26305). Une fiche
+ * d'un schéma inconnu est ignorée sans suppression (une version plus récente de l'app la lira) ; une fiche
+ * corrompue part en quarantaine.
  */
-public class SharePendingShareStore(
+public class SharePendingShareStore internal constructor(
     private val root: File,
     private val clock: () -> Long = System::currentTimeMillis,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    seal: () -> StreamingSeal = { StreamingSeal.ephemeral() },
 ) : PerAccountCache {
+
+    private val seal by lazy(LazyThreadSafetyMode.SYNCHRONIZED, seal)
 
     private val pendingDir get() = File(root, PENDING)
     private val quarantineDir get() = File(root, QUARANTINE)
 
     /** Le dossier des copies de ce partage (créé à la demande par l'appelant). */
     public fun mediaDirectory(shareId: String): File = File(File(root, MEDIA), safe(shareId))
+
+    /** Copie [source] dans le dossier de ce partage, scellée sous [name] pour le compte [ownerId]. */
+    internal suspend fun stage(shareId: String, name: String, source: MediaUploadSource, ownerId: String): Unit = withContext(ioDispatcher) {
+        copiesOf(shareId).write(name, source, ownerId)
+    }
+
+    /** La copie [name], relue en flux ; une copie posée en clair par une version précédente se lit encore. `null` : elle manque. */
+    internal fun staged(shareId: String, name: String, ownerId: String?): MediaUploadSource? =
+        copiesOf(shareId).source(name, ownerId)
+            ?: File(mediaDirectory(shareId), name).takeIf { it.isFile }?.let { MediaUploadSource.OnDisk(it) }
+
+    private fun copiesOf(shareId: String) = MediaBlobFiles(mediaDirectory(shareId)) { seal }
 
     /**
      * Le SEUL point d'écriture. Une fiche entièrement servie est supprimée avec son dossier de copies ;

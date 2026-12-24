@@ -31,6 +31,17 @@ final class ImagerSendingTests: XCTestCase {
         XCTAssertFalse(sending.hasLeft, "rien n'est parti tant qu'aucun destinataire n'est touché")
     }
 
+    /// Le destinataire lit un nom clair ; le fichier provisoire garde le nom que l'app sait balayer.
+    func test_send_showsAReadableName_notTheTemporaryOne() throws {
+        var subjects: [ShareSubject] = []
+        _ = ImagerSending(file: try file(), name: "Meeshy 24-12.png", output: .image) { subject in
+            subjects.append(subject)
+            return ShareSheetViewModel(subject: subject)
+        }
+        guard case .incoming(let incoming)? = subjects.first else { return XCTFail("un média est attendu") }
+        XCTAssertEqual(incoming.media.map(\.originalName), ["Meeshy 24-12.png"])
+    }
+
     func test_send_saysTheTypeOfWhatItProduced() {
         XCTAssertEqual(ImagerSending.mimeType(of: .image), "image/png")
         XCTAssertEqual(ImagerSending.mimeType(of: .gif), "image/gif")

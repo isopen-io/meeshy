@@ -37,6 +37,8 @@ internal data class EndToEndSendPayload(
     val peerUserId: String,
     val clientMessageId: String,
     val effects: MessageEffects? = null,
+    /** Faux : ce contenu ne part que chiffré ([EndToEndDraft.mayTurnReadable]). Absent des lignes écrites avant lui, toutes tapées dans le fil. */
+    val mayTurnReadable: Boolean = true,
 )
 
 /**
@@ -112,7 +114,8 @@ internal class EndToEndSendHandler @Inject constructor(
     private suspend fun redirected(userId: String, payload: EndToEndSendPayload, content: E2eeContent): SendResult {
         reach.confirmWithoutDevice(payload.peerUserId)
         // #13047 — des pièces ou un lieu scellés ne se redirigent pas : seul leur texte de repli partirait, en les perdant.
-        if (content.carriesPieces) return SendResult.PermanentFailure(REASON_NOT_SEALED)
+        // #26305 — un contenu transféré vers une conversation chiffrée ne se rattrape jamais en clair.
+        if (content.carriesPieces || !payload.mayTurnReadable) return SendResult.PermanentFailure(REASON_NOT_SEALED)
         val text = content.text.orEmpty()
         val delivered = readableRedirect.deliver(
             payload.conversationId,

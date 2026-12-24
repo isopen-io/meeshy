@@ -253,10 +253,10 @@ extension MessageCardExportSheet {
         guard ready, !busy, let rendered else { return }
         guard output == .image else { return animate(to: .send) }
         notice = nil
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent(MessageCardSubject.fileName(at: Date()))
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("meeshy-imagine-\(UUID().uuidString).png")
         do {
             try rendered.png.write(to: file, options: [.atomic, .completeFileProtection])
-            sending = ImagerSending(file: file, output: .image)
+            sending = ImagerSending(file: file, name: MessageCardSubject.fileName(at: Date()), output: .image)
         } catch {
             notice = MessageCardExportText.text("export.announce.failed", "Impossible de créer l’image")
         }

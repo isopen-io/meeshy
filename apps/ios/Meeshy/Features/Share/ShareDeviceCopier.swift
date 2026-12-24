@@ -21,6 +21,24 @@ struct ShareDeviceContent {
     var bringLink: BringLink?
 }
 
+/// **Un message d'un geste, vers une destination, jusqu'à son accusé** (#26305).
+/// Une réponse perdue peut cacher un envoi arrivé : l'essai suivant garde le même
+/// `clientMessageId`, que la passerelle dédoublonne, et les mêmes pièces scellées.
+@MainActor
+final class ShareAttempt {
+    nonisolated deinit {}
+
+    private(set) var clientMessageId = ClientMessageId.generate()
+    var accepted: ShareDeliveryOutcome?
+    var pointers: [E2EEAttachmentPointer]?
+
+    /// Un envoi REFUSÉ n'est pas arrivé, et son clair a quitté le coffre : l'essai suivant est neuf.
+    func renew() {
+        clientMessageId = ClientMessageId.generate()
+        pointers = nil
+    }
+}
+
 /// Pourquoi un message n'a rien donné à copier.
 enum ShareDeviceCopyRefusal: Error, Equatable {
     /// Cet appareil n'a pas ouvert tout le contenu demandé.
@@ -89,6 +107,10 @@ struct ShareDeviceCopier {
     private func readable(_ message: Message, chosen: [MessageAttachment], wholeMessage: Bool) async -> Result<ShareDeviceContent, ShareDeviceCopyRefusal> {
         var local: [MessageAttachment] = []
         for piece in chosen {
+            guard LocalMediaReadCage.admits(piece.fileUrl) else {
+                Self.release(local)
+                return .failure(.sourceUnreadable)
+            }
             let request = MediaSaveRequest(
                 kind: piece.kind, origin: .transmitted, remoteURLString: piece.fileUrl,
                 suggestedFileName: piece.originalName.isEmpty ? nil : piece.originalName,
@@ -130,18 +152,23 @@ struct ShareDeviceCopier {
 
     /// Scelle et envoie. Ce qui interdit l'envoi (groupe, pair inconnu, hors
     /// ligne) se juge AVANT de chiffrer une pièce : aucun blob ne part pour rien.
-    func seal(_ content: ShareDeviceContent, to conversationId: String, peerUserId: String?, isDirect: Bool) async -> ShareDeliveryOutcome {
+    func seal(_ content: ShareDeviceContent, to conversationId: String, peerUserId: String?, isDirect: Bool, attempt: ShareAttempt) async -> ShareDeliveryOutcome {
         defer { Self.release(content.pieces) }
         let sealer = sealer(for: conversationId, peerUserId: peerUserId, isDirect: isDirect)
         if let refusal = sealer.recipientRefusal ?? (isOnline() ? nil : .outboxUnsealable) {
             return .failed(reason: refusal.userMessage)
         }
-        guard let pointers = await sealedPieces(content.pieces, in: conversationId) else {
+        if attempt.pointers == nil { attempt.pointers = await sealedPieces(content.pieces, in: conversationId) }
+        guard let pointers = attempt.pointers else {
             return .failed(reason: EndToEndSendRefusal.pieceUploadFailed.userMessage)
         }
         let outgoing = outgoing(content, to: conversationId, pointers: pointers)
-        if let refusal = sealer.sealRefusal(for: outgoing) { return .failed(reason: refusal.userMessage) }
-        return await deliver(outgoing, by: sealer, language: content.language)
+        if let refusal = sealer.sealRefusal(for: outgoing) {
+            await vault.discard(pointers)
+            attempt.renew()
+            return .failed(reason: refusal.userMessage)
+        }
+        return await deliver(outgoing, by: sealer, language: content.language, attempt: attempt)
     }
 
     private func sealer(for conversationId: String, peerUserId: String?, isDirect: Bool) -> EndToEndSendSealer {
@@ -157,7 +184,7 @@ struct ShareDeviceCopier {
         guard !attachments.isEmpty else { return [] }
         var carrier = Message(conversationId: conversationId, senderId: currentUserId(), content: "")
         carrier.attachments = attachments
-        let sources = EndToEndPieceSources.make(replaying: carrier, transcriptions: [:])
+        let sources = EndToEndPieceSources.make(replaying: carrier, transcriptions: [:], keepsAudioType: true)
         guard sources.count == attachments.count, let sealing = pieces() else { return nil }
         return try? await sealing.seal(sources)
     }
@@ -173,10 +200,10 @@ struct ShareDeviceCopier {
         )
     }
 
-    private func deliver(_ outgoing: OutgoingMessage, by sealer: EndToEndSendSealer, language: String?) async -> ShareDeliveryOutcome {
+    private func deliver(_ outgoing: OutgoingMessage, by sealer: EndToEndSendSealer, language: String?, attempt: ShareAttempt) async -> ShareDeliveryOutcome {
         let protection = outgoing.protection ?? .none
         let context = SendAttemptContext(
-            clientMessageId: MessageID(ClientMessageId.generate()), startedAt: Date(), intent: protection,
+            clientMessageId: MessageID(attempt.clientMessageId), startedAt: Date(), intent: protection,
             language: language ?? ConversationViewModel.composeLanguage(for: outgoing.text, preferred: preferredLanguages()),
             reusesExistingRow: false
         )
@@ -196,6 +223,7 @@ struct ShareDeviceCopier {
         case .refused(let refusal):
             _ = await endToEnd.erase([context.clientMessageId.rawValue], as: currentUserId())
             await vault.discard(outgoing.attachments.sealed ?? [])
+            attempt.renew()
             return .failed(reason: refusal.userMessage)
         // Une réponse perdue peut cacher un envoi arrivé : son clair reste au coffre, l'écho le relira.
         case .transportFailed: return .failed(reason: EndToEndSendRefusal.sessionUnavailable.userMessage)
