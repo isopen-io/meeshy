@@ -46,6 +46,8 @@ export type CallDeviceClaim = {
   readonly candidate?: boolean;
 };
 
+export type CallDeviceSeat = Pick<CallDeviceClaim, 'io' | 'callId' | 'userId' | 'socketId' | 'onRing'>;
+
 export type CallDeviceHolders = {
   /** Vrai quand cette réponse SDP vient d'un appareil perdant : elle ne se relaie pas. */
   readonly refusesAnswer: (claim: CallDeviceClaim & { readonly alreadyAnswered: boolean }) => Promise<boolean>;
@@ -53,6 +55,8 @@ export type CallDeviceHolders = {
   readonly refusesSignal: (claim: CallDeviceClaim) => Promise<boolean>;
   /** Vrai quand ce `call:join` vient d'un appareil perdant : il n'entre pas dans la salle. */
   readonly refusesJoin: (claim: CallDeviceClaim) => Promise<boolean>;
+  /** Vrai quand ce `call:end` / `call:leave` vient d'un appareil perdant (#26202) : il ne coupe rien. */
+  readonly refusesHangup: (seat: CallDeviceSeat) => Promise<boolean>;
   /** Le battement de cœur du détenteur repousse l'expiration de sa tenue. */
   readonly beat: (beat: Pick<CallDeviceClaim, 'callId' | 'userId' | 'socketId'>) => Promise<void>;
   /**
@@ -146,7 +150,7 @@ export function createCallDeviceHolders(
     mark(unsynced, key);
   };
 
-  const socketsIn = async (claim: CallDeviceClaim, room: string): Promise<ReadonlyArray<ListedSocket> | null> => {
+  const socketsIn = async (claim: CallDeviceSeat, room: string): Promise<ReadonlyArray<ListedSocket> | null> => {
     try {
       return await claim.io.in(room).fetchSockets();
     } catch (error) {
@@ -216,7 +220,7 @@ export function createCallDeviceHolders(
   };
 
   /** Échec de lecture de la salle ⇒ faux : un appel n'est jamais refusé sur un doute. */
-  const losesTo = async (claim: CallDeviceClaim, hold: CallHold, room: string): Promise<boolean> => {
+  const losesTo = async (claim: CallDeviceSeat, hold: CallHold, room: string): Promise<boolean> => {
     if (hold.holder === claim.socketId) return false;
     if (!claim.onRing) {
       if (now() - hold.claimedAt > LOSING_DEVICE_WINDOW_MS) return false;
@@ -232,13 +236,13 @@ export function createCallDeviceHolders(
   };
 
   /** Ce que ce nœud sait déjà admet sans aller au magasin : les candidats ICE du détenteur n'attendent jamais Redis. */
-  const surelyAdmitted = (claim: CallDeviceClaim): boolean => {
+  const surelyAdmitted = (claim: CallDeviceSeat): boolean => {
     const hold = known.get(keyOf(claim))?.hold;
     if (!hold || claim.onRing) return false;
     return now() - hold.claimedAt > LOSING_DEVICE_WINDOW_MS || (hold.losers !== null && !hold.losers.includes(claim.socketId));
   };
 
-  const refuses = async (claim: CallDeviceClaim, hold: CallHold, room: string): Promise<boolean> => {
+  const refuses = async (claim: CallDeviceSeat, hold: CallHold, room: string): Promise<boolean> => {
     if (!(await losesTo(claim, hold, room))) return false;
     logger.info('📞 #25742 — losing device kept out of an answered call', {
       callId: claim.callId, userId: claim.userId, socketId: claim.socketId, holderSocketId: hold.holder
@@ -326,6 +330,12 @@ export function createCallDeviceHolders(
       const hold = stored === undefined ? known.get(key)?.hold : stored?.hold;
       return !!hold && (await losesTo(claim, hold, ROOMS.user(claim.userId)));
     },
+    refusesHangup: async (seat) => {
+      if (surelyAdmitted(seat)) return false;
+      const stored = await read(seat);
+      const hold = stored === undefined ? known.get(keyOf(seat))?.hold : stored?.hold;
+      return !!hold && (await refuses(seat, hold, ROOMS.user(seat.userId)));
+    },
     refusesJoin: async (claim) => {
       if (claim.userId === claim.initiatorId) return false;
       const room = ROOMS.call(claim.callId);
@@ -360,6 +370,12 @@ export function createCallDeviceHolders(
         .catch(failed);
     },
   };
+}
+
+/** L'appareil perdant sort de la salle et apprend, seul, que l'appel est pris. */
+export function dismissLosingDevice(socket: Pick<MeeshySocket, 'leave' | 'emit'>, callId: string): void {
+  socket.leave(ROOMS.call(callId));
+  socket.emit(SERVER_EVENTS.CALL_ALREADY_ANSWERED, { callId });
 }
 
 /**
