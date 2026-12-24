@@ -306,6 +306,67 @@ final class KernelAddWithoutCodeTests: XCTestCase {
         XCTAssertEqual(phone.asked.count, 0)
     }
 
+    /// Le premier ajout, que le code vient d'ouvrir, s'envoie encore ; le lot suivant part sans code, sauf cette pièce. Rend la
+    /// main quand tout est retombé ; `false` : le pavé doit s'ouvrir.
+    private func add(_ second: [KernelIncoming], whileTheCodeKeeps first: [KernelIncoming], on phone: KernelPhone) async throws -> Bool {
+        let model = try await phone.openKernel(forKeeping: true)
+        // L'état relu d'avance : la réponse retenue plus bas retient aussi toute autre requête du double.
+        _ = await phone.depositor.decide(KernelKeepBatch(items: second, owner: KernelKeptVaultTests.account))
+        phone.gateway.forgetTape()
+        let answer = DispatchSemaphore(value: 0)
+        phone.gateway.during("POST /me/kernel/items") { _ = answer.wait(timeout: .now() + 5) }
+        let keeping = phone.keeper.keep(first, from: 0, with: model)
+        for _ in 0..<400 where !phone.gateway.tape.contains("POST /me/kernel/items") { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertTrue(phone.gateway.tape.contains("POST /me/kernel/items"))
+
+        let isTaken = await phone.keeper.takes(KernelKeepBatch(items: second, owner: KernelKeptVaultTests.account))
+
+        answer.signal()
+        await keeping.value
+        await phone.depositsAreOver()
+        return isTaken
+    }
+
+    func test_thePieceTheCodeStillKeeps_doesNotLeaveAgainWithoutTheCode() async throws {
+        let phone = KernelPhone(KernelGatewayDouble())
+
+        let isTaken = try await add([.photo("un.jpg", piece: "1")], whileTheCodeKeeps: [.photo("un.jpg", piece: "1")], on: phone)
+
+        XCTAssertTrue(isTaken)
+        XCTAssertEqual(phone.gateway.depositCalls, [])
+        XCTAssertEqual(phone.gateway.items.map(\.state), ["COMMITTED"])
+        XCTAssertEqual(phone.said.adds, 1, "le second appui se redit")
+        XCTAssertEqual(phone.said.kept.count, 1)
+
+        await phone.add([.photo("un.jpg", piece: "1")])
+        XCTAssertEqual(phone.gateway.items.count, 2, "la garde finie, la pièce se rajoute")
+    }
+
+    func test_aBatchHoldingAPieceTheCodeStillKeeps_addsOnlyTheOthers() async throws {
+        let phone = KernelPhone(KernelGatewayDouble())
+        let both: [KernelIncoming] = [.photo("un.jpg", piece: "1"), .photo("deux.jpg", piece: "2")]
+
+        let isTaken = try await add(both, whileTheCodeKeeps: [.photo("un.jpg", piece: "1")], on: phone)
+
+        XCTAssertTrue(isTaken)
+        XCTAssertEqual(phone.gateway.items.map(\.clientItemId).filter { $0 == both[1].clientItemId }.count, 1)
+        XCTAssertEqual(phone.gateway.items.count, 2)
+        XCTAssertEqual(phone.said.adds, 1)
+    }
+
+    /// Le réglage activé, rien ne change : la même pièce rouvre le pavé, sans un mot.
+    func test_withTheCodeAskedAtEachAdd_thePieceTheCodeStillKeeps_opensThePadAgain() async throws {
+        let gateway = KernelGatewayDouble()
+        try gateway.requireCode()
+        let phone = KernelPhone(gateway)
+
+        let isTaken = try await add([.photo("un.jpg", piece: "1")], whileTheCodeKeeps: [.photo("un.jpg", piece: "1")], on: phone)
+
+        XCTAssertFalse(isTaken)
+        XCTAssertEqual(phone.said.adds, 0)
+        XCTAssertEqual(gateway.depositCalls, [])
+    }
+
     /// Deux fichiers que rien n'identifie ne se confondent pas ; et le pavé ne s'annonce pas « en cours ».
     func test_piecesWithoutAnIdentity_areNeverConfused_andTheCodePadSaysNothing() async throws {
         let phone = try await readyPhone()

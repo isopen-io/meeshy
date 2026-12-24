@@ -33,6 +33,7 @@ final class KernelBackgroundKeep {
     private struct Run {
         let model: KernelVaultModel
         let owner: String?
+        var items: [KernelIncoming] = []
         var task: Task<Void, Never>?
         var silenced = false
         var parcel: KernelKeptParcel?
@@ -127,6 +128,11 @@ final class KernelBackgroundKeep {
     /// La garde tient-elle CE modèle ? Seulement alors la feuille lui laisse ses clés en se fermant.
     func holds(_ model: KernelVaultModel) -> Bool { runs[ObjectIdentifier(model)] != nil }
 
+    /// Les pièces que ce compte garde encore, sous le code qu'il a donné.
+    func piecesUnderCode(for account: String) -> Set<String> {
+        Set(runs.values.filter { $0.owner == account && !$0.silenced }.flatMap { $0.items.compactMap(\.piece) })
+    }
+
     /// Garde `items` à partir de `kept` sous `model`, déjà ouvert. Rend la tâche, que les témoins attendent.
     /// Un modèle déjà en garde n'en reçoit pas une seconde : on rend celle qui tourne.
     @discardableResult
@@ -136,7 +142,7 @@ final class KernelBackgroundKeep {
         items.forEach { doubts[$0.id.uuidString] = nil }
         model.narrowKeys(to: Set(items.map(\.category)))
         model.lastError = nil
-        runs[key] = Run(model: model, owner: owner())
+        runs[key] = Run(model: model, owner: owner(), items: items)
         let task = Task { [weak self] in
             let done = await KernelKeepRun.resume(items, from: kept) { item in
                 guard !Task.isCancelled else { return false }
