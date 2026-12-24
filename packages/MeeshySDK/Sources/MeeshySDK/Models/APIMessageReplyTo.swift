@@ -30,6 +30,7 @@ public struct APIMessageReplyTo: Decodable, Sendable {
     public let isViewOnce: Bool?
     public let isBlurred: Bool?
     public let expiresAt: Date?
+    public let ephemeralDuration: Int?
     public let effectFlags: UInt32?
     public let isEncrypted: Bool?
     public let encryptionMode: String?
@@ -59,7 +60,7 @@ public struct APIMessageReplyTo: Decodable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, content, senderId, sender, attachments
         case originalLanguage, translations
-        case isViewOnce, isBlurred, expiresAt, effectFlags, isEncrypted, encryptionMode
+        case isViewOnce, isBlurred, expiresAt, ephemeralDuration, effectFlags, isEncrypted, encryptionMode
         case attachmentReplyTo, deletedAt, visualAttachmentCount, notice, bring
     }
 
@@ -82,6 +83,7 @@ public struct APIMessageReplyTo: Decodable, Sendable {
         // ne lit pas laisse le champ nil sans perdre la citation — l'expiration
         // ne gouverne aucune protection ici (voir `isProtected`).
         expiresAt = (try? c.decodeIfPresent(Date.self, forKey: .expiresAt)) ?? nil
+        ephemeralDuration = (try? c.decodeIfPresent(Int.self, forKey: .ephemeralDuration)) ?? nil
         effectFlags = try c.decodeIfPresent(UInt32.self, forKey: .effectFlags)
         isEncrypted = try c.decodeIfPresent(Bool.self, forKey: .isEncrypted)
         encryptionMode = try c.decodeIfPresent(String.self, forKey: .encryptionMode)

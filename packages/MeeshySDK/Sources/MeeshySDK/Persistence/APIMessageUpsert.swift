@@ -102,10 +102,11 @@ enum APIMessageUpsert {
         in db: Database
     ) throws -> String? {
         let incoming = columns(for: api, context: context, encoder: encoder)
+        let quoted = try QuotedMessageStanding.read(api.replyToId, in: db)
         let reply = MessagePersistenceActor.ingestedReply(
             for: api, currentUserId: context.currentUserId,
             preferredLanguages: context.preferredLanguages, encoder: encoder,
-            quotedDeletedAt: try MessagePersistenceActor.deletedAtOfQuotedMessage(api.replyToId, in: db)
+            quotedDeletedAt: quoted.deletedAt, quotedHasLeft: quoted.hasLeft
         )
         let changedConversationId: String?
         let settled: MessageRecord

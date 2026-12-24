@@ -130,7 +130,8 @@ extension MessagePersistenceActor {
     ///   explicite de l'utilisateur passe `false`.
     ///
     /// Les citations du message supprimé sont SCELLÉES (#7927) : plus rien de
-    /// lui ne se lit dans les réponses qui le citaient.
+    /// lui ne se lit dans les réponses qui le citaient. Un message à durée de
+    /// vie part sans trace : ses réponses n'ont plus de citation (#26334).
     ///
     /// - Parameter expired: `true` quand la mort est une EXPIRATION
     ///   (`message:expired`) : les citations se scellent alors « expirées »
@@ -194,8 +195,12 @@ extension MessagePersistenceActor {
             if !awaitingConfirmation { try MessageContentErasure.eraseTombstone(localId, in: db) }
             try MessagePlaintextErasures.settle(localId, awaitingConfirmation: awaitingConfirmation, in: db)
             try MessagePlaintextErasures.settle(localId, cause: .deleted, origin: origin, in: db)
-            try Self.followQuotes(of: record, in: db) { quote in
-                quote.isQuotedMessageDeleted || quote.isStoryReply ? nil : quote.tombstoned(at: deletedAt, expired: expired)
+            if record.leavesItsReplies {
+                try MessageLifetimeStore.withdrawQuotes(of: [record.localId, record.serverId].compactMap { $0 }, in: db)
+            } else {
+                try Self.followQuotes(of: record, in: db) { quote in
+                    quote.isQuotedMessageDeleted || quote.isStoryReply ? nil : quote.tombstoned(at: deletedAt, expired: expired)
+                }
             }
             return record.conversationId
         }
@@ -262,18 +267,6 @@ extension MessagePersistenceActor {
             row.changeVersion += 1
             try row.update(db)
         }
-    }
-
-    /// Date de suppression LOCALE du message cité par `replyToId`, s'il est
-    /// déjà connu comme supprimé : une réponse ingérée APRÈS la suppression de
-    /// son parent ne doit pas regraver son texte, même si le fil le sert
-    /// encore (passerelle antérieure à #7927).
-    nonisolated static func deletedAtOfQuotedMessage(_ replyToId: String?, in db: Database) throws -> Date? {
-        guard let replyToId else { return nil }
-        return try MessageRecord
-            .filter(Column("localId") == replyToId || Column("serverId") == replyToId)
-            .fetchOne(db)?
-            .deletedAt
     }
 
     /// Le texte du message est-il un secret que la citation ne doit pas

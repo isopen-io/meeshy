@@ -177,5 +177,8 @@ struct MessagesLifetimeMigration: DatabaseMigration {
             t.add(column: "lifetimeSeconds", .integer)
             t.add(column: "lifetimeEndsAt", .datetime)
         }
+        // Lu à chaque écriture et à chaque réveil (`MessageLifetimeStore`), il ne
+        // porte que les messages qui ont une durée de vie.
+        try db.execute(sql: "CREATE INDEX idx_messages_lifetime ON messages(lifetimeEndsAt) WHERE lifetimeSeconds IS NOT NULL")
     }
 }
