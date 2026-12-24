@@ -658,7 +658,7 @@ struct ConversationView: View {
             favoriteEmoji: conversation?.userState.reaction,
             avatarURL: liveConversation?.avatar,
             accentColor: accentColor, secondaryColor: secondaryColor,
-            guestLinkId: anonymousSession?.linkId, titleColor: theme.textPrimary
+            guestLinkId: anonymousSession?.linkId, titleColor: theme.textPrimary, lifetime: headerLifetime
         ) { dismiss() }
     }
 

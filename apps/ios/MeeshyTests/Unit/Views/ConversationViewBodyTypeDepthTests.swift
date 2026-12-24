@@ -105,6 +105,7 @@ final class ConversationViewBodyTypeDepthTests: XCTestCase {
             (ConversationScrollToBottomBranch<Empty>.Body.self, "ConversationScrollToBottomBranch.body"),
             (ConversationExpandedHeaderBand<Empty, Empty, Empty, Empty, Empty>.Body.self, "ConversationExpandedHeaderBand.body"),
             (ConversationHeaderMidContent<Empty, Empty>.Body.self, "ConversationHeaderMidContent.body"),
+            (ConversationHeaderFoldedRow<Empty>.Body.self, "ConversationHeaderFoldedRow.body"),
             (ConversationHeaderActionsCluster<Empty, Empty>.Body.self, "ConversationHeaderActionsCluster.body"),
             (ConversationFloatingHeaderSection<Empty, Empty, Empty, Empty>.Body.self, "ConversationFloatingHeaderSection.body"),
         ]

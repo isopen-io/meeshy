@@ -31,6 +31,7 @@ final class ConversationHeaderControlResponseTests: XCTestCase {
         views + "ConversationView+Header.swift",
         views + "ConversationHelperViews.swift",
         views + "ConversationHeaderFlame.swift",
+        views + "ConversationHeaderLifetime.swift",
     ]
 
     // MARK: - Le gabarit partagé

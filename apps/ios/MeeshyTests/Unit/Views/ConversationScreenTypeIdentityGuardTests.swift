@@ -23,6 +23,7 @@ final class ConversationScreenTypeIdentityGuardTests: XCTestCase {
         "ConversationView+ComposerBanners.swift",
         "ConversationView+MessageListLayer.swift",
         "ConversationExpandedHeaderBand.swift",
+        "ConversationHeaderLifetime.swift",
         "ConversationView+HeaderControls.swift",
         "ConversationView+Presentations.swift",
         "ConversationView+GuestAttachments.swift",

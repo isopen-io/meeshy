@@ -138,16 +138,22 @@ struct ConversationGuestHeaderBar: View {
     let secondaryColor: String
     let guestLinkId: String?
     let titleColor: Color
+    let lifetime: ConversationHeaderLifetime?
     let onClose: () -> Void
 
     var body: some View {
         HStack(spacing: MeeshySpacing.sm) {
-            ConversationTitleLabel(
-                name: title,
-                favoriteEmoji: favoriteEmoji,
-                font: MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold, design: .rounded),
-                color: titleColor
-            )
+            VStack(alignment: .leading, spacing: 0) {
+                ConversationTitleLabel(
+                    name: title,
+                    favoriteEmoji: favoriteEmoji,
+                    font: MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold, design: .rounded),
+                    color: titleColor
+                )
+                if let lifetime {
+                    ConversationHeaderLifetimeChip(lifetime: lifetime, accentColor: accentColor, onOpen: nil)
+                }
+            }
             Spacer()
             ConversationShareLinkSlot(
                 conversation: nil,
