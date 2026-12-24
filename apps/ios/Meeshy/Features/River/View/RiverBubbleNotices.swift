@@ -16,6 +16,9 @@ enum RiverSystemNotice: Equatable {
     case join(BubbleContent.JoinNotice)
     /// Résumé d'appel — `BubbleCallNoticeView`, la carte compacte du Fil.
     case call(BubbleContent.CallNotice)
+    /// Une trace, une durée de vie réglée, un fond posé pour tous —
+    /// `ThreadNoticeLineView`, la ligne du Fil avec son icône.
+    case thread(ThreadNoticeGlyph, String)
     /// Tout autre jalon, déjà localisé par l'appelant.
     case plain(String)
 }

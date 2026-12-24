@@ -435,6 +435,25 @@ final class ConversationListPreviewLoaderTests: XCTestCase {
         XCTAssertTrue(ConversationPreviewRenderer.isSealed(snapshot.messages.first { $0.id == "burn" }!))
     }
 
+    // MARK: - Ce qui reste au fil (#26335)
+
+    private func makeTrace(id: String) -> Message {
+        var trace = makeMessage(id: id, content: "repli")
+        trace.messageSource = .system
+        trace.threadNotice = .trace(.init(
+            actor: .init(participantId: "p-awa", displayName: "Awa", isAnonymous: false), action: .peek))
+        return trace
+    }
+
+    func test_load_traces_neverReachThePreview_norPushTheMessagesOut() async {
+        let traces = (0..<ConversationListPreviewLoader.previewLimit).map { makeTrace(id: "t-\($0)") }
+        let (sut, _, _) = makeSUT(cache: .fresh([makeMessage(content: "Salut")] + traces, age: 10))
+
+        await sut.load(for: conversationId, intent: .prefetch)
+
+        XCTAssertEqual(sut.state(for: conversationId).snapshot?.messages.map(\.content), ["Salut"])
+    }
+
     // MARK: - Un message en clair dans une conversation chiffrée (#11380)
 
     func test_snapshot_forgedPlaintextInEndToEnd_isFlaggedAndServesNoTranslation() {

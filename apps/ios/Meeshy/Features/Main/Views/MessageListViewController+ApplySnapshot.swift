@@ -132,7 +132,7 @@ extension MessageListViewController {
             isCoasting: collectionView.isDragging || collectionView.isDecelerating
         )
         if hasGenuinelyNewMessages && !isCurrentlyNearBottom && !newestIsOwnMessage {
-            pendingUnreadCount += delta
+            pendingUnreadCount += messageItems.prefix(delta).filter { store.countsAsUnread($0, viewerId: currentUserId) }.count
             onNewMessagesBadge?(pendingUnreadCount)
         }
         previousSnapshotCount = newCount

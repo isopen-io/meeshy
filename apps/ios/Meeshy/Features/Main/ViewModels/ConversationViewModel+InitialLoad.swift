@@ -115,9 +115,7 @@ extension ConversationViewModel {
     /// de la ligne de liste ; `0` ferme le séparateur, y compris pour un invité sans curseur (#7525).
     private func freezeFirstUnreadBoundary() {
         guard initialUnreadCount > 0, let boundary = FirstUnreadBoundary.resolve(
-            messages: messageStore.domainMessages(currentUserId: currentUserId).map {
-                FirstUnreadCandidateMessage(id: $0.id, senderId: $0.senderId, createdAt: $0.createdAt)
-            },
+            messages: FirstUnreadCandidateMessage.candidates(in: messageStore.domainMessages(currentUserId: currentUserId)),
             lastReadMessageId: lastReadMessageId,
             lastReadAt: lastReadAt,
             lastReadMessageCreatedAt: lastReadMessageCreatedAt,

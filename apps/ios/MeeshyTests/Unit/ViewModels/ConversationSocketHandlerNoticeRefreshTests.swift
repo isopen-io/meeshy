@@ -137,6 +137,54 @@ final class ConversationSocketHandlerNoticeRefreshTests: XCTestCase {
         XCTAssertEqual(stored?.toMessage(currentUserId: "000000000000000000000001").captureNotice?.count, 3, "la seconde remise de l'avis le réécrit")
     }
 
+    // MARK: - #26333 — une trace et un réglage du fil réécrits par le serveur
+
+    private func trace(count: Int, updatedAt: String, extra: String = "") -> APIMessage {
+        JSONStub.decode("""
+        {
+            "id":"m-trace",
+            "conversationId":"\(conversationId)",
+            "senderId":"000000000000000000000002",
+            "content":"Awa a épié la conversation",
+            "messageType":"system","messageSource":"system",
+            "createdAt":"2026-12-24T12:10:00.000Z","updatedAt":"\(updatedAt)"\(extra),
+            "metadata":{"kind":"conversation-trace","action":"peek","count":\(count),
+                "actor":{"participantId":"p-awa","displayName":"Awa","isAnonymous":false}}
+        }
+        """)
+    }
+
+    private func storedTrace(in db: DatabaseQueue) async throws -> MeeshyMessage? {
+        try await Task.sleep(nanoseconds: 300_000_000)
+        return try await db.read { try MessageRecord.fetchOne($0, key: "m-trace") }?
+            .toMessage(currentUserId: "000000000000000000000001")
+    }
+
+    func test_messageEdited_trace_rewritesTheWholeLine_withoutMarkingEdited() async throws {
+        let (sut, socket, db, delegate) = try makeSUT()
+        await sut.persistence?.start()
+
+        socket.simulateMessage(trace(count: 1, updatedAt: "2026-12-24T12:10:00.000Z"))
+        _ = try await storedTrace(in: db)
+        socket.simulateMessageEdited(trace(
+            count: 3, updatedAt: "2026-12-24T12:14:00.000Z",
+            extra: #","isEdited":false,"editedAt":"2026-12-24T12:14:00.000Z","lifetimeSeconds":3600,"lifetimeEndsAt":"2026-12-24T13:14:00.000Z""#))
+
+        let stored = try await storedTrace(in: db)
+        guard case .trace(let peek)? = stored?.threadNotice else { return XCTFail("la ligne reste une trace") }
+        XCTAssertEqual(peek.count, 3)
+        XCTAssertEqual(stored?.isEdited, false)
+        XCTAssertEqual(stored?.lifetime?.seconds, 3_600, "sa durée de vie change avec elle")
+        XCTAssertEqual(stored?.createdAt, trace(count: 1, updatedAt: "2026-12-24T12:10:00.000Z").createdAt, "elle garde sa place")
+        XCTAssertNil(delegate.lastUnreadMessage, "une trace ne compte pas en non-lue")
+    }
+
+    func test_refreshesKnownNotice_aThreadNoticeToo() {
+        let peek = trace(count: 1, updatedAt: "2026-12-24T12:10:00.000Z")
+        XCTAssertTrue(ConversationIncomingMessageReconciler.refreshesKnownNotice(peek, known: true))
+        XCTAssertFalse(ConversationIncomingMessageReconciler.refreshesKnownNotice(peek, known: false))
+    }
+
     func test_refreshesKnownNotice_onlyAKnownCaptureNotice() {
         XCTAssertTrue(ConversationIncomingMessageReconciler.refreshesKnownNotice(captureNotice(count: 2), known: true))
         XCTAssertFalse(ConversationIncomingMessageReconciler.refreshesKnownNotice(captureNotice(count: 2), known: false))

@@ -455,14 +455,14 @@ final class ConversationListPreviewLoader: ObservableObject {
     /// conversation non plus — le serveur ne le lit pas, donc il ne le traduit
     /// pas (#11380) —, et chaque message sert la
     /// traduction que `ReaderPrism` élit — `nil` ⇒ l'original, jamais
-    /// `translations.first`.
+    /// `translations.first`. Une trace et un avis de capture restent au fil (#26335).
     static func snapshot(
         messages: [Message],
         translations: [String: [MessageTranslation]],
         prism: [String],
         regime: EndToEndRegime = .serverReadable
     ) -> ConversationPreviewSnapshot {
-        let sealed = messages.map { Self.isReadableOnDevice($0) && !Self.holdsBurnOnRead($0) ? $0 : Self.sealedForPreview($0) }
+        let sealed = messages.filter { !$0.staysInTheThread }.map { Self.isReadableOnDevice($0) && !Self.holdsBurnOnRead($0) ? $0 : Self.sealedForPreview($0) }
         let unencrypted = Set(sealed.filter { EndToEndPlaintextLaw.standing(of: $0, in: regime).isUnencrypted }.map(\.id))
         let wireWithheld = Set(sealed.filter { !regime.admitsWireTranslations(of: $0) }.map(\.id))
         let withheldIds = Set(sealed.filter { $0.isEncrypted || Self.holdsBurnOnRead($0) }.map(\.id))
@@ -514,7 +514,7 @@ final class ConversationListPreviewLoader: ObservableObject {
     private static func cachedMessages(in result: CacheResult<[Message]>) -> [Message]? {
         switch result {
         case .fresh(let data, _), .stale(let data, _):
-            return data.isEmpty ? nil : Array(data.suffix(previewLimit))
+            return data.isEmpty ? nil : Array(data.filter { !$0.staysInTheThread }.suffix(previewLimit))
         case .expired, .empty:
             return nil
         }
@@ -552,7 +552,7 @@ final class ConversationListPreviewLoader: ObservableObject {
             messages: messages, translations: translations, prism: readerPrism(),
             regime: regimes[conversationId] ?? regimeMemory.resolve(conversationId: conversationId, served: .serverReadable)
         )
-        states[conversationId] = messages.isEmpty ? .empty : .loaded(snapshot)
+        states[conversationId] = snapshot.messages.isEmpty ? .empty : .loaded(snapshot)
     }
 
     /// Les messages chiffrés dont l'appareil a DÉJÀ le clair : le REST ne

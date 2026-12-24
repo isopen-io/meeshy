@@ -154,6 +154,8 @@ struct RiverBubbleView: View, Equatable {
                 BubbleJoinNoticeView(notice: notice, isDark: isDark, timeString: content.timeString)
             case .call(let notice):
                 BubbleCallNoticeView(notice: notice, accentHex: colorHex, isDark: isDark)
+            case .thread(let glyph, let text):
+                ThreadNoticeLineView(glyph: glyph, text: text, isDark: isDark, timeString: content.timeString)
             case .plain(let text):
                 FocalSystemNoticeRow(text: text, isDark: isDark, timeString: content.timeString)
             case .none:

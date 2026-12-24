@@ -245,9 +245,7 @@ extension ConversationViewModel {
     func notePartialRead(seen messageIds: [String]) {
         seenServerMessageIds.formUnion(messageIds)
         let remaining = FirstUnreadBoundary.remainingUnread(
-            messages: messages.map {
-                FirstUnreadCandidateMessage(id: serverId(for: $0.id), senderId: $0.senderId, createdAt: $0.createdAt)
-            },
+            messages: FirstUnreadCandidateMessage.candidates(in: messages) { serverId(for: $0.id) },
             lastReadMessageId: lastReadMessageId,
             lastReadAt: lastReadAt,
             lastReadMessageCreatedAt: lastReadMessageCreatedAt,

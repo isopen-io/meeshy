@@ -67,11 +67,12 @@ final class ConversationIncomingMessageReconciler {
         }
     }
 
-    /// #18830 — la passerelle remet l'avis de capture sous le MÊME id quand
-    /// son compte ou sa durée change : un avis déjà connu se RÉÉCRIT (contenu
-    /// et métadonnée), là où tout autre doublon s'ignore.
+    /// #18830 — la passerelle remet un avis sous le MÊME id quand son compte ou
+    /// sa durée change : un avis de capture, une trace ou un réglage du fil
+    /// (#26333) déjà connu se RÉÉCRIT (contenu et métadonnée), là où tout autre
+    /// doublon s'ignore.
     static func refreshesKnownNotice(_ apiMsg: APIMessage, known: Bool) -> Bool {
-        known && apiMsg.messageType == "system" && apiMsg.captureNotice != nil
+        known && apiMsg.messageType == "system" && (apiMsg.captureNotice != nil || apiMsg.threadNotice != nil)
     }
 
     private func refreshKnownNotice(_ apiMsg: APIMessage, delegate: ConversationSocketDelegate) async -> Bool {
@@ -255,9 +256,9 @@ final class ConversationIncomingMessageReconciler {
             await persistence.bufferIncomingAPIMessages([apiMsg], preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser))
         }
 
-        // Own message from another device — persisted above;
-        // nothing is "unread" for us, so skip the badge / read.
-        if isOwnEcho { return }
+        // Own message from another device, or a trace (#26335) — persisted
+        // above; nothing is "unread" for us, so skip the badge / read.
+        if isOwnEcho || (isSystemMessage && apiMsg.threadNotice?.isTrace == true) { return }
 
         // Inbound message from someone else. Decode + decrypt only
         // for the transient UI signals (scroll-to-bottom preview) —

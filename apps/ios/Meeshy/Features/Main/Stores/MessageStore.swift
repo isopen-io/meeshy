@@ -807,6 +807,12 @@ public final class MessageStore: ObservableObject {
         return cachedDomain(for: messages[i], currentUserId: currentUserId)
     }
 
+    /// Une trace ne compte pas dans la pastille des messages arrivés sous la fenêtre (#26335).
+    func countsAsUnread(_ item: MessageListItem, viewerId: String) -> Bool {
+        guard case .message(let localId) = item else { return true }
+        return domainMessage(for: localId, currentUserId: viewerId)?.isConversationTrace != true
+    }
+
     /// Snapshot de toute la fenêtre en `MeeshyMessage`, mémoïsé par message.
     /// Remplace le `messages.map { $0.toMessage(...) }` du ViewModel qui
     /// re-décodait tout à chaque émission. Cache-hit ⇒ zéro décodage JSON.
