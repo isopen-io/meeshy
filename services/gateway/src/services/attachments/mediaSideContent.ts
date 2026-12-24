@@ -86,9 +86,23 @@ const readByServer = (p: Protection): boolean =>
  * d'être rangés.
  */
 export function mediaSideContentMayTravel(attachment: Protection, carrier: SideContentCarrier | null | undefined): boolean {
-  if (maskedAttachment(attachment) || attachment.isEncrypted === true || !readByServer(attachment)) return false;
-  if (!carrier) return true;
-  return !maskedAttachment(carrier) && readByServer(carrier) && !disappears(carrier) && !carrier.deletedAt;
+  return sideContentAccess(attachment, carrier) === 'open';
+}
+
+/**
+ * - `open` : le contenu latéral voyage avec la pièce ;
+ * - `opened-readers` : la pièce est protégée. Son texte n'existe que pour qui l'a
+ *   ouverte, à sa demande (`protectedPieceOpening.ts`), jamais dans une lecture
+ *   ordinaire ni pour toute la conversation ;
+ * - `closed` : la passerelle ne le lit pas, ou le message est supprimé.
+ */
+export type SideContentAccess = 'open' | 'opened-readers' | 'closed';
+
+export function sideContentAccess(attachment: Protection, carrier: SideContentCarrier | null | undefined): SideContentAccess {
+  if (attachment.isEncrypted === true || !readByServer(attachment)) return 'closed';
+  if (carrier && (!readByServer(carrier) || carrier.deletedAt)) return 'closed';
+  if (maskedAttachment(attachment)) return 'opened-readers';
+  return carrier && (maskedAttachment(carrier) || disappears(carrier)) ? 'opened-readers' : 'open';
 }
 
 export type ServedDescription = {
@@ -113,34 +127,12 @@ export function servedDescription(row: Protection & {
 }
 
 /**
- * **CE QUE CETTE LOI NE TOUCHE PAS : la carte des pistes traduites** — et la
- * raison est mesurée, pas prudentielle (#19978, audit adversarial).
- *
- * La première rédaction de ce lot en retirait les MOTS (`transcription`,
- * `segments`) en gardant le MÉDIUM (`url`, `durationMs`). Deux mesures l'ont
- * interdit :
- *
- * 1. **Le contrat partagé déclare `transcription` REQUISE** sur chaque entrée
- *    (`messageAttachmentSchema.translations.additionalProperties.required`,
- *    `packages/shared/types/api-schemas/message-attachment.ts`), et
- *    `fast-json-stringify` LÈVE sur une clé requise absente — mesuré à nu en
- *    7.2.1 : `Error: "transcription" is required!`. Retirer la clé rendait donc
- *    `GET /conversations/:id/messages` et `GET /sync` en **500**, la PAGE
- *    ENTIÈRE et non la pièce. Sur `/sync`, la pagination par curseur ramenant
- *    la même ligne à chaque tentative, le rattrapage delta était bloqué
- *    DÉFINITIVEMENT pour ce lecteur. Un correctif de confidentialité qui casse
- *    la lecture de toute une page est pire que la fuite qu'il ferme.
- * 2. **La piste est élue par la langue du TEXTE SERVI** (loi du cycle 128,
- *    `CLAUDE.md` § Prisme). Vider les mots sans vider la carte fait retomber le
- *    web sur la piste ORIGINALE — donc les `url` qu'on croyait « garder »
- *    deviennent inatteignables — pendant qu'iOS, qui élit sur les langues
- *    DISPONIBLES, joue la piste traduite sans aucun texte. Deux clients
- *    divergents sur la même charge.
- *
- * Le texte traduit d'une pièce protégée reste donc servi aujourd'hui, et c'est
- * une DETTE ÉCRITE, pas un oubli : la fermer demande de trancher le contrat
- * partagé (retirer `transcription` de `required`, ce qui touche les trois
- * clients) et le comportement produit du Prisme audio. Suivi : #20015.
+ * La carte des pistes traduites suit la même loi, EN BLOC : `null` sous
+ * protection. Elle ne se vide pas entrée par entrée — le contrat partagé
+ * déclare `transcription` REQUISE sur chaque entrée et `fast-json-stringify`
+ * lève sur une clé absente, ce qui rendait la page entière en 500 (#19978).
+ * Une carte nulle est la forme d'une pièce sans piste : les clients jouent
+ * l'original.
  */
 export type SideContentRow = Protection & {
   readonly alt?: string | null;
@@ -148,6 +140,7 @@ export type SideContentRow = Protection & {
   readonly altTranslations?: unknown;
   readonly transcription?: unknown;
   readonly translations?: unknown;
+  readonly metadata?: unknown;
   readonly message?: SideContentCarrier | null;
 };
 
@@ -202,8 +195,14 @@ export function servedSideContent<R extends SideContentRow>(row: R): ServedSideC
     // l'appelant, et TypeScript ne sait pas en déduire que la valeur est soit
     // la sienne soit `null`. Borné à cette ligne.
     transcription: (mayTravel ? (row.transcription ?? null) : null) as R['transcription'] | null,
-    // INCHANGÉE — voir le bloc ci-dessus. `servedAttachmentTranslations` retire
-    // la clé disque, comme avant ce lot, et rien d'autre.
-    translations: servedAttachmentTranslations(row.translations ?? null) as R['translations'] | null,
+    translations: (mayTravel ? servedAttachmentTranslations(row.translations ?? null) : null) as R['translations'] | null,
+    ...(!mayTravel && row.metadata ? { metadata: withoutDeclaredTranscription(row.metadata) } : {}),
   };
+}
+
+/** Le client dépose sa propre transcription dans `metadata.transcription` (`tus-handler`) : le même texte, sous un autre nom. */
+function withoutDeclaredTranscription(metadata: unknown): unknown {
+  if (typeof metadata !== 'object' || metadata === null || Array.isArray(metadata)) return metadata;
+  const { transcription: _transcription, ...rest } = metadata as Record<string, unknown>;
+  return rest;
 }

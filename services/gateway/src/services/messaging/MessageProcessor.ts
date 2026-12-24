@@ -39,7 +39,8 @@ import { MessageTranslationService } from '../message-translation/MessageTransla
 import { AttachmentService } from '../attachments';
 import { copyAttachmentsFromMessage } from './copyAttachments';
 import { deriveMessageTypeForAttachments } from './attachmentMessageType';
-import { attachmentFullSelect, attachmentSocketSelect, MESSAGE_ATTACHMENT_ORDER, QUOTED_VISUAL_ATTACHMENT_COUNT } from '../attachments/attachmentIncludes';
+import { attachmentFullSelect, attachmentSideContentSelect, attachmentSocketSelect, MESSAGE_ATTACHMENT_ORDER, QUOTED_VISUAL_ATTACHMENT_COUNT } from '../attachments/attachmentIncludes';
+import { MESSAGE_SIDE_PROTECTION_SELECT, mediaSideContentMayTravel } from '../attachments/mediaSideContent';
 import { ANONYMOUS_SENDER_NAME_SELECT } from './anonymousSenderNameSelect';
 import { enhancedLogger, performanceLogger } from '../../utils/logger-enhanced';
 import { shouldProcessAudioAttachment } from '../../utils/transcription';
@@ -848,14 +849,13 @@ export class MessageProcessor {
     try {
       const attachments = await this.prisma.messageAttachment.findMany({
         where: { id: { in: [...attachmentIds] } },
-        select: { id: true, mimeType: true, fileUrl: true, filePath: true, duration: true, metadata: true, transcription: true }
+        select: { id: true, mimeType: true, fileUrl: true, filePath: true, duration: true, metadata: true, transcription: true, ...attachmentSideContentSelect, message: { select: MESSAGE_SIDE_PROTECTION_SELECT } }
       });
 
-      // Idempotence : ne dispatcher au translator que les audios SANS
-      // transcription déjà stockée. Un handleAttachments rejoué (retry outbox,
-      // REST+socket pour le même message) ne relance donc pas le pipeline ML
-      // coûteux (Whisper→NLLB→TTS) sur un audio déjà traité.
-      const audioAttachments = attachments.filter(att => shouldProcessAudioAttachment(att));
+      // Idempotence : seuls partent les audios SANS transcription stockée, pour qu'un envoi rejoué
+      // (retry outbox, REST+socket) ne relance pas le pipeline ML. Et jamais un vocal protégé :
+      // son texte ne se produit qu'après son ouverture, à la demande (#21818).
+      const audioAttachments = attachments.filter(att => shouldProcessAudioAttachment(att) && mediaSideContentMayTravel(att, att.message));
       const alreadyTranscribed = attachments.filter(
         att => att.mimeType?.startsWith('audio/') && !shouldProcessAudioAttachment(att)
       );

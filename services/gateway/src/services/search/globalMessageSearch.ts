@@ -17,7 +17,6 @@ import { appearsInSearch, SEARCH_EXIT_LAW_SELECT } from '../messaging/searchExit
 import { decodeCursor, encodeCursor, keysetBeforeClause, type CursorData } from '../../utils/keyset-cursor';
 import {
   answeringPiece,
-  pieceIsBlurred,
   SEARCH_HIT_ATTACHMENT_SELECT,
   servedTranscript,
   type SearchHitAttachment,
@@ -233,7 +232,7 @@ async function scanCandidates(prisma: PrismaClient, scope: Scope, { needle, limi
   const merged = [
     ...contentRows,
     ...translationRows.filter((row) => translationMatches(row.translations, needle)),
-    ...transcriptRows.filter((row) => answeringPiece(row.attachments, needle) !== null),
+    ...transcriptRows.filter((row) => answeringPiece(row.attachments, row, needle) !== null),
   ]
     .filter((row) => (seen.has(row.id) ? false : (seen.add(row.id), true)))
     .filter((row) => bound === null || isNewerOrEqual(row, bound))
@@ -245,7 +244,7 @@ const messageIsBlurred = (row: HitRow): boolean => !contentExitLaw(row).exportab
 
 const answersFor = (row: HitRow, options: ScanOptions): boolean =>
   (typeof row.content === 'string' && row.content.trim() !== '' && textAnswers(row, options.needle))
-  || (options.transcripts && answeringPiece(row.attachments, options.needle) !== null);
+  || (options.transcripts && answeringPiece(row.attachments, row, options.needle) !== null);
 
 async function servableForReader(prisma: PrismaClient, scope: Scope, rows: readonly HitRow[], options: ScanOptions): Promise<HitRow[]> {
   const readable = rows
@@ -319,8 +318,8 @@ async function conversationCards(prisma: PrismaClient, userId: string, ids: read
 }
 
 function toHit(row: HitRow, card: ConversationCard, languages: readonly string[], options: ScanOptions): MessageSearchHit {
-  const piece = options.transcripts && !textAnswers(row, options.needle) ? answeringPiece(row.attachments, options.needle) : null;
-  const transcript = piece ? servedTranscript(piece, options.needle, languages) : null;
+  const piece = options.transcripts && !textAnswers(row, options.needle) ? answeringPiece(row.attachments, row, options.needle) : null;
+  const transcript = piece ? servedTranscript(piece, row, options.needle, languages) : null;
   const original = row.content ?? '';
   const served = resolvePrismTranslation({
     translations: buildLastMessagePreviewTranslations({ translations: row.translations, originalLanguage: row.originalLanguage, viewerLanguages: languages }),
@@ -347,7 +346,7 @@ function toHit(row: HitRow, card: ConversationCard, languages: readonly string[]
         }
       : null,
     conversation: card,
-    isBlurred: messageIsBlurred(row) || (piece !== null && pieceIsBlurred(piece)),
+    isBlurred: messageIsBlurred(row),
     match: transcript ? 'transcript' : 'content',
     transcript,
   };
