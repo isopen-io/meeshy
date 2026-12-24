@@ -37,7 +37,7 @@ nonisolated enum PollCardCopy {
         case .closed:
             return String(localized: "poll.vote.closed", defaultValue: "Ce sondage est clos", bundle: .main)
         case .offline:
-            return String(localized: "poll.vote.offline", defaultValue: "Hors ligne : votre vote n’est pas parti", bundle: .main)
+            return String(localized: "poll.vote.offline", defaultValue: "Hors ligne : ton vote n’est pas parti", bundle: .main)
         case .failed:
             return String(localized: "poll.vote.failed", defaultValue: "Votre vote n’a pas été pris en compte", bundle: .main)
         }
