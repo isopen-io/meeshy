@@ -587,6 +587,9 @@ const PENDING_CLIENT_ENTRIES = {
   'me.kernelUnlockFinish': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
   'me.kernelUnlockStart': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
   'me.mediaLibrary': { issue: 21489, reason: 'GET /me/media-library — la source « Scènes » de la feuille Sources' },
+  // Le mode par défaut servi par paire de langues (#26312, chantier #26310) : la passerelle le lit et le règle avant
+  // que l'écran d'administration du web n'existe.
+  'admin.translationDisplay': { issue: 26312, reason: 'GET · PUT /admin/translation-display — l\'original ou la traduction par défaut, réglé par l\'administration (web)' },
   // Le jeton d'Activité en direct d'un partage de position (#19463, chantier #18857) : l'iPhone qui affiche
   // « Léo partage sa position » le confie à la passerelle, qui clôt l'Activité si le partage finit avant son terme.
   'me.liveActivityTokens': { issue: 19463, reason: 'POST /me/live-activity-tokens — l\'Activité en direct close par la passerelle à la fin du partage' },
