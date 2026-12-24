@@ -5,6 +5,7 @@ import me.meeshy.sdk.model.FirstUnreadBoundary
 import me.meeshy.sdk.model.FirstUnreadCandidate
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
 import me.meeshy.ui.component.bubble.BubbleContent
+import me.meeshy.ui.component.bubble.isTrace
 
 /**
  * Ce que l'ouverture retient de la conversation AVANT de la marquer lue : le curseur de lecture serveur
@@ -36,7 +37,7 @@ object UnreadMarker {
     /** L'id du premier message non lu de [bubbles] (ordre croissant), ou `null` quand il n'y a rien à tracer. */
     fun firstUnreadId(bubbles: List<BubbleContent>, cursor: UnreadCursor, viewerId: String?): String? =
         FirstUnreadBoundary.resolve(
-            messages = bubbles.filterNot { it.isOutgoing }.map {
+            messages = bubbles.filterNot { it.isOutgoing || it.isTrace }.map {
                 FirstUnreadCandidate(it.messageId, it.senderId ?: it.messageId, isoToEpochMillisOrNull(it.createdAtIso) ?: 0L)
             },
             lastReadMessageId = cursor.lastReadMessageId,

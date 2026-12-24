@@ -1,6 +1,8 @@
 package me.meeshy.app.conversations
 
 import com.google.common.truth.Truth.assertThat
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import me.meeshy.sdk.conversation.LocalMessage
 import me.meeshy.sdk.conversation.LocalSendState
 import me.meeshy.sdk.lang.LanguageResolver
@@ -229,5 +231,30 @@ class ConversationPreviewMessagesTest {
         )
 
         assertThat(lines).containsExactly("Message chiffré")
+    }
+
+    private fun system(id: String, metadata: String) = local(id = id, content = "texte du serveur", senderName = "Awa", messageType = "system")
+        .let { line ->
+            line.copy(message = line.message.copy(messageSource = "system", metadata = Json.parseToJsonElement(metadata).jsonObject))
+        }
+
+    @Test
+    fun `une trace reste dans le fil, un reglage dit sa phrase sans nom devant (26335)`() {
+        val lines = previewLines(
+            listOf(
+                local(id = "m1", content = "Salut"),
+                system("t1", """{"kind":"conversation-trace","actor":{"participantId":"p1","displayName":"Awa","isAnonymous":false},"action":"peek"}"""),
+                system("n1", """{"kind":"message-lifetime","actor":{"participantId":"p1","displayName":"Awa","isAnonymous":false},"seconds":null}"""),
+            ),
+            currentUserId = "me",
+            showSender = true,
+            prefs = prefs("fr"),
+            labels = labels,
+        )
+
+        assertThat(lines).hasSize(2)
+        assertThat(lines.first()).isEqualTo("Alice : Salut")
+        assertThat(lines.last()).startsWith("Awa ")
+        assertThat(lines.last()).doesNotContain("texte du serveur")
     }
 }

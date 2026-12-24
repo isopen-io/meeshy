@@ -76,6 +76,7 @@ import me.meeshy.ui.component.river.RiverQuotedMediaFace
 import me.meeshy.ui.component.river.RiverStoryCitation
 import me.meeshy.ui.component.bubble.BubbleBlurReveal
 import me.meeshy.ui.component.bubble.RichMessageText
+import me.meeshy.ui.component.bubble.ThreadNoticeLine
 import me.meeshy.ui.component.rememberConversationHere
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.sticker.MessageStickerArtwork
@@ -164,6 +165,11 @@ private fun RiverBubbleBody(
 
 @Composable
 private fun SystemNotice(content: RiverBubbleContent) {
+    val threadNotice = content.threadNotice
+    if (threadNotice != null) {
+        ThreadNoticeLine(kind = threadNotice, text = content.text, clock = content.timeString)
+        return
+    }
     val muted = MeeshyTheme.tokens.textMuted
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,

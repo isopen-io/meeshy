@@ -5,6 +5,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.model.ApiMessage
+import me.meeshy.sdk.model.ThreadNoticeKind
 import org.junit.Test
 
 class BubbleContentBuilderSystemNoticeTest {
@@ -70,6 +71,40 @@ class BubbleContentBuilderSystemNoticeTest {
         assertThat(build(notice(callAction("screen-photo"))).text).isEqualTo("repli")
         assertThat(build(notice(callAction("screenshot", callId = ""))).text).isEqualTo("repli")
         assertThat(build(notice(callAction("screenshot"), source = null)).text).isEqualTo("repli")
+    }
+
+    private val awa = """"actor":{"participantId":"p1","displayName":"Awa","isAnonymous":false}"""
+
+    @Test
+    fun `a trace is a line of the thread, said in the reader language with its count (#26335)`() {
+        val peek = notice("""{"kind":"conversation-trace",$awa,"action":"peek","count":3}""")
+
+        val content = build(peek)
+        assertThat(content.threadNotice).isEqualTo(ThreadNoticeKind.PEEK)
+        assertThat(content.isTrace).isTrue()
+        assertThat(content.isSystem).isTrue()
+        assertThat(content.text).isEqualTo("Awa a épié la conversation · 3 fois")
+        assertThat(build(peek, language = "en").text).isEqualTo("Awa peeked at the conversation · 3 times")
+    }
+
+    @Test
+    fun `a common setting is a line of the thread too, and not a trace (#26334, #26356)`() {
+        val lifetime = build(notice("""{"kind":"message-lifetime",$awa,"seconds":null}"""))
+        val background = build(notice("""{"kind":"conversation-background",$awa,"change":"set"}"""))
+
+        assertThat(lifetime.threadNotice).isEqualTo(ThreadNoticeKind.LIFETIME)
+        assertThat(lifetime.isTrace).isFalse()
+        assertThat(lifetime.text).isEqualTo("Awa a désactivé la durée de vie des messages")
+        assertThat(background.threadNotice).isEqualTo(ThreadNoticeKind.BACKGROUND)
+        assertThat(background.text).isEqualTo("Awa a changé le fond")
+    }
+
+    @Test
+    fun `an unreadable trace keeps the stored text, without the look of a trace`() {
+        val unknown = build(notice("""{"kind":"conversation-trace",$awa,"action":"inconnu"}"""))
+
+        assertThat(unknown.threadNotice).isNull()
+        assertThat(unknown.text).isEqualTo("repli")
     }
 
     @Test

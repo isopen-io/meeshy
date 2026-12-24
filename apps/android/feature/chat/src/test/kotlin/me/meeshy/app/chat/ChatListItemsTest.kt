@@ -2,6 +2,7 @@ package me.meeshy.app.chat
 
 import com.google.common.truth.Truth.assertThat
 import java.time.ZoneOffset
+import me.meeshy.sdk.model.ThreadNoticeKind
 import me.meeshy.ui.component.bubble.BubbleContent
 import org.junit.Test
 
@@ -398,5 +399,18 @@ class ChatListItemContentTypeTest {
             firstUnreadId = "m1",
         )
         assertThat(items.filterIsInstance<ChatListItem.UnreadSeparator>().single().count).isEqualTo(2)
+    }
+
+    @Test
+    fun `the unread separator counts messages, not the traces between them (#26335)`() {
+        val trace = bubble("t1", "2026-06-11T08:30:00Z").copy(isSystem = true, threadNotice = ThreadNoticeKind.PEEK)
+        val items = buildChatListItems(
+            listOf(bubble("m1", "2026-06-11T08:00:00Z"), trace, bubble("m2", "2026-06-11T09:00:00Z")),
+            zone,
+            firstUnreadId = "m1",
+        )
+
+        assertThat(items.filterIsInstance<ChatListItem.UnreadSeparator>().single().count).isEqualTo(2)
+        assertThat(items.filterIsInstance<ChatListItem.Message>().map { it.bubble.messageId }).containsExactly("m1", "t1", "m2").inOrder()
     }
 }

@@ -1,6 +1,7 @@
 package me.meeshy.app.chat
 
 import me.meeshy.ui.component.bubble.BubbleContent
+import me.meeshy.ui.component.bubble.isTrace
 
 /** How the newest unread message renders on the scroll-to-bottom control's preview. */
 enum class UnreadPreviewKind { Text, Image, File, Audio }
@@ -30,6 +31,8 @@ data class AffordanceMessage(
     val text: String,
     val kind: UnreadPreviewKind,
     val audioAttachmentId: String? = null,
+    /** La trace d'un regard ne compte pas en non-lue et n'est l'aperçu de rien (#26335). */
+    val isTrace: Boolean = false,
 )
 
 /**
@@ -92,7 +95,7 @@ object ScrollAffordance {
 
         val unread = messages
             .drop(anchorIndex + 1)
-            .filter { !it.isOutgoing && !it.isDeleted }
+            .filter { !it.isOutgoing && !it.isDeleted && !it.isTrace }
 
         return previous.copy(
             isAtBottom = false,
@@ -171,6 +174,7 @@ fun BubbleContent.toAffordanceMessage(): AffordanceMessage {
             else -> UnreadPreviewKind.Text
         },
         audioAttachmentId = playable,
+        isTrace = isTrace,
     )
 }
 

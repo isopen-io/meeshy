@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.ContentExitLaw
 import me.meeshy.sdk.model.ConversationClearance
 import me.meeshy.sdk.model.MessageExitOffer
+import me.meeshy.sdk.model.ThreadNoticeKind
 import me.meeshy.ui.component.bubble.BubbleContent
 import me.meeshy.ui.component.bubble.DeliveryStatus
 import org.junit.Test
@@ -49,6 +50,11 @@ class SelectionOfferTest {
     @Test
     fun `an empty selection offers nothing`() {
         assertThat(offer()).isEqualTo(SelectionOffer.None)
+    }
+
+    @Test
+    fun `a trace brings nothing to a selection`() {
+        assertThat(offer(bubble("t1").copy(isSystem = true, threadNotice = ThreadNoticeKind.PEEK))).isEqualTo(SelectionOffer.None)
     }
 
     @Test

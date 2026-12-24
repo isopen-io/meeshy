@@ -2,6 +2,7 @@ package me.meeshy.app.chat.river
 
 import me.meeshy.sdk.model.ForwardAttribution
 import me.meeshy.sdk.model.ServedProfileDecorItem
+import me.meeshy.sdk.model.ThreadNoticeKind
 import androidx.compose.runtime.Immutable
 import java.time.ZoneId
 import java.util.Locale
@@ -93,6 +94,8 @@ internal data class RiverBubbleContent(
      * rangée plate ; `null` quand il n'en porte pas ou que sa protection les interdit (aucun média avant révélation).
      */
     val attachments: BubbleContent? = null,
+    /** La trace d'un regard ou un réglage commun : la même capsule que dans le fil, jamais une bulle. */
+    val threadNotice: ThreadNoticeKind? = null,
 )
 
 /**
@@ -189,6 +192,7 @@ internal object RiverRenderingBuilder {
             storyReply = source.storyReply?.takeIf { protection(source) == RiverProtection.NONE },
             emojiFontSizeSp = emojiFontSize(source),
             attachments = attachmentsSource(source),
+            threadNotice = source.threadNotice,
         )
     }
 

@@ -108,6 +108,8 @@ data class MessageActionContext(
     val isNotice: Boolean = false,
     /** A notice the reader may QUOTE (#17441, `quotableNoticeKind`): a call, an arrival (one or grouped), an announced leave. */
     val isQuotableNotice: Boolean = false,
+    /** The trace of a glance or a capture (#26335): nobody quotes, keeps, hides or deletes it, so nothing is offered. */
+    val isTrace: Boolean = false,
     /** A view-once message: it is opened, never quoted. */
     val isViewOnce: Boolean = false,
     /** The bubble still carries a client id (`cid_…`): the server does not know it yet. */
@@ -171,7 +173,9 @@ data class MessageActionContext(
  * sheet is a dumb renderer over the [MessageAction] list this returns.
  */
 object MessageActionMenu {
-    fun actions(ctx: MessageActionContext): List<MessageAction> = buildList {
+    fun actions(ctx: MessageActionContext): List<MessageAction> = if (ctx.isTrace) emptyList() else offered(ctx)
+
+    private fun offered(ctx: MessageActionContext): List<MessageAction> = buildList {
         fun addEntry(action: MessageAction) {
             if (action in ctx.hostedEntries && ENTRY_OF.getValue(action) in ctx.entries) add(action)
         }

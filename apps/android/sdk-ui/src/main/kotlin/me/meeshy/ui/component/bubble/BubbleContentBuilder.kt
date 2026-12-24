@@ -10,8 +10,10 @@ import me.meeshy.sdk.model.JoinNoticePresentation
 import me.meeshy.sdk.model.MessageSenderIdentity
 import me.meeshy.sdk.model.ReactionSummaryReconstruction
 import me.meeshy.sdk.model.sourceKind
+import me.meeshy.sdk.model.QuotePropagation
 import me.meeshy.sdk.model.QuotedNoticeText
 import me.meeshy.sdk.model.SystemNoticeText
+import me.meeshy.sdk.model.ThreadNoticeKind
 import java.time.ZoneId
 import java.util.Locale
 import me.meeshy.sdk.model.ApiMessageAttachment
@@ -115,8 +117,10 @@ public object BubbleContentBuilder {
             .map { ReactionEntry(emoji = it.emoji, count = it.count, includesMe = it.includesMe) }
         val noticeLanguage = readerLanguage ?: preferences.systemLanguage ?: preferences.deviceLocale
             ?: Locale.getDefault().language
+        // Le message cité est arrivé au bout de sa durée : la réponse se lit seule, sans encadré vide.
+        val replyTo = message.replyTo?.takeUnless(QuotePropagation::hasLeft)
         val quoted = BubbleQuotedReplyBuilder.build(
-            message.replyTo, preferences, mediaBaseUrl, viewerId = currentUserId, noticeLanguage = noticeLanguage,
+            replyTo, preferences, mediaBaseUrl, viewerId = currentUserId, noticeLanguage = noticeLanguage,
         )
         val replyToDeleted = quoted?.isDeleted == true
         // Story/mood-reply preview. A message reply (`replyTo`) takes precedence,
@@ -125,7 +129,7 @@ public object BubbleContentBuilder {
         // that quotes a post but not another message.
         val storyReply = when {
             isDeleted -> null
-            message.replyTo != null -> null
+            replyTo != null -> null
             else -> BubbleStoryReplyBuilder.build(message.postReplyTo, message.storyReplyToId, mediaBaseUrl)
         }
         val visibleAttachments = if (isDeleted || isEndToEndSealed || viewOnceSealed) emptyList() else message.attachments
@@ -225,7 +229,7 @@ public object BubbleContentBuilder {
             createdAtIso = message.createdAt,
             deliveryStatus = deliveryStatus,
             reactions = reactions,
-            replyToId = message.replyTo?.id,
+            replyToId = replyTo?.id,
             replyToText = quoted?.text,
             replyToDeleted = replyToDeleted,
             replyToMediaKind = quoted?.mediaKind ?: ReplyMediaKind.None,
@@ -283,13 +287,14 @@ public object BubbleContentBuilder {
             joinNotice = message.joinNotice?.takeIf { message.isSystemMessage && !isDeleted }
                 ?.let { JoinNoticePresentation.of(it, isOwn = isOutgoing) },
             isArrivalsNotice = message.isSystemMessage && message.arrivalsNotice != null,
+            threadNotice = if (noticeText == null) null else ThreadNoticeKind.of(message),
             videoCount = files.count { it.isVideo },
             contactCards = attachments.contactCards,
             isBlurred = !isDeleted && message.effects.has(MessageEffectFlags.BLURRED),
             exitOffer = message.exitOffer(),
             replyToIsMe = !replyToDeleted && currentUserId != null &&
-                message.replyTo?.senderId == currentUserId,
-            replyToAuthor = quotedAuthorProfile(message.replyTo, quoted?.senderName, currentUserId),
+                replyTo?.senderId == currentUserId,
+            replyToAuthor = quotedAuthorProfile(replyTo, quoted?.senderName, currentUserId),
             replyToAudio = quoted?.audio,
             isSlowSend = isOutgoing && isSlowSend,
             sticker = if (isDeleted || isEndToEndSealed || viewOnceSealed) null else stickerOf(message, visibleAttachments, attachments.images),

@@ -26,6 +26,7 @@ import me.meeshy.ui.theme.MeeshyTheme
  * [BubbleContentBuilder] a composé chez le lecteur (capture, arrivées) ou le repli du `content`.
  *
  * - un avis d'arrivée ([BubbleContent.joinNotice]) se rend par [JoinNoticeCard] (BubbleJoinNotice.kt) ;
+ * - une trace ou un réglage commun ([BubbleContent.threadNotice]) se rend par [ThreadNoticeLine], même allure ;
  * - la ligne d'arrivées groupées ([BubbleContent.isArrivalsNotice]) rend sa phrase seule ; quand l'hôte pose
  *   [BubbleCallbacks.onSayHi], son invite « dis-leur salut » devient une cible à part ([ArrivalGreetingInvite]), la même
  *   que celle de l'avis individuel, qui écrit les `@mentions` des arrivants (#16338).
@@ -50,8 +51,13 @@ internal fun SystemNoticeLine(
         return
     }
     if (content.text.isBlank()) return
-    val muted = MeeshyTheme.tokens.textMuted
     val clock = remember(content.createdAtIso) { bubbleClockLabel(content.createdAtIso) }
+    val threadNotice = content.threadNotice
+    if (threadNotice != null) {
+        ThreadNoticeLine(kind = threadNotice, text = content.text, clock = clock, modifier = modifier)
+        return
+    }
+    val muted = MeeshyTheme.tokens.textMuted
     val sayHi = callbacks.onSayHi?.takeIf { content.isArrivalsNotice }
     val line = remember(content.text, content.isArrivalsNotice, sayHi != null) {
         if (content.isArrivalsNotice) {

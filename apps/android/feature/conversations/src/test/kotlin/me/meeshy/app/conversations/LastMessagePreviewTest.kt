@@ -64,6 +64,14 @@ class LastMessagePreviewTest {
     }
 
     @Test
+    fun `une ligne du systeme se passe du nom de son auteur, sa phrase le dit deja (26334)`() {
+        val line = message(content = "Awa a réglé la durée de vie des messages à 1 h", messageType = "system", senderName = "Awa")
+
+        assertThat(lastMessagePreview(line, currentUserId = "me", showSender = true, labels = labels))
+            .isEqualTo("Awa a réglé la durée de vie des messages à 1 h")
+    }
+
+    @Test
     fun `my own message is prefixed with the you label`() {
         val preview = lastMessagePreview(
             message(content = "Salut !", senderId = "me"),

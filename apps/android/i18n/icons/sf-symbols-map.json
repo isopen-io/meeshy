@@ -519,7 +519,10 @@
    "symbol": "crop",
    "status": "mapped",
    "role": "Crop",
-   "reason": "Icons.Filled.Crop"
+   "reason": "Icons.Filled.Crop; les quatre coins d'un cadre, sans rognage : Icons.Filled.CropFree",
+   "aliases": [
+    "FrameCorners"
+   ]
   },
   {
    "symbol": "crown.fill",
@@ -2582,6 +2585,10 @@
   "ForwardMessage": {
    "origin": "material",
    "directional": true
+  },
+  "FrameCorners": {
+   "origin": "material",
+   "directional": false
   },
   "Gamepad": {
    "origin": "material",

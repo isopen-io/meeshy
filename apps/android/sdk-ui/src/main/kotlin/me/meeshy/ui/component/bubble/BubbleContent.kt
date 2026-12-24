@@ -13,6 +13,7 @@ import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.model.MessageSourceKind
 import me.meeshy.sdk.model.ServedProfileDecorItem
 import me.meeshy.sdk.model.MessageExitOffer
+import me.meeshy.sdk.model.ThreadNoticeKind
 import me.meeshy.sdk.model.profile.ProfileSheetUser
 
 @Immutable
@@ -249,10 +250,15 @@ public data class BubbleContent(
     val openSecondaryCode: String? = null,
     /** Les langues dont une traduction est demandée : leur drapeau attend. Posé par la rangée. */
     val translatingCodes: Set<String> = emptySet(),
+    /** La trace d'un regard ou un réglage commun, que cette ligne annonce ; nul pour tout autre message. */
+    val threadNotice: ThreadNoticeKind? = null,
 )
 
 /** Ce message système d'arrivée porte l'invite « dis-lui salut » (#16338) : arrivées groupées, ou un compte arrivé seul. */
 public val BubbleContent.greetsArrivals: Boolean get() = isArrivalsNotice || joinNotice?.greetHandle != null
+
+/** La trace d'un regard ne se cite, ne s'épingle ni ne compte en non-lue (#26335) : elle n'est le message de personne. */
+public val BubbleContent.isTrace: Boolean get() = threadNotice?.isTrace == true
 
 /** Le message peut porter des drapeaux de langue : traduit, et jamais voilé (sa langue d'origine fuirait). */
 public val BubbleContent.offersLanguageFlags: Boolean get() = blurReveal == null && languageStrip.size > 1

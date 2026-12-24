@@ -1,18 +1,23 @@
 package me.meeshy.ui.component.focal
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.CallSummaryMetadata
+import me.meeshy.sdk.model.ThreadNoticeKind
 import me.meeshy.sdk.model.reading.focal.FocalCallParticipants
 import me.meeshy.sdk.model.reading.focal.FocalSpecialRow
 import me.meeshy.ui.component.bubble.BubbleCallbacks
 import me.meeshy.ui.component.bubble.BubbleContent
+import me.meeshy.ui.component.bubble.THREAD_NOTICE_TAG
+import me.meeshy.ui.component.bubble.threadNoticeIcon
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -33,10 +38,12 @@ class FocalSystemRowsTest {
         system: Boolean = false,
         call: CallSummaryMetadata? = null,
         participants: FocalCallParticipants.Roster? = null,
+        notice: ThreadNoticeKind? = null,
     ) = BubbleContent(
         messageId = "m1", text = text, isOutgoing = false, isTranslated = false, originalText = null,
         senderName = null, showSenderName = false, isEdited = false, isDeleted = deleted, createdAtIso = null,
         isSystem = system, callSummary = call, callIsOutgoing = false, callParticipants = participants,
+        threadNotice = notice,
     )
 
     private fun call(outcome: CallSummaryMetadata.Outcome = CallSummaryMetadata.Outcome.MISSED) = CallSummaryMetadata(
@@ -65,6 +72,17 @@ class FocalSystemRowsTest {
     @Test fun `un avis systeme montre son texte`() {
         show(content(system = true, text = "Alice a rejoint le groupe"))
         compose.onNodeWithText("Alice a rejoint le groupe").assertExists()
+    }
+
+    @Test fun `une trace prend la capsule d'une arrivee et se lit d'un trait`() {
+        show(content(system = true, text = "Awa a épié la conversation · 3 fois", notice = ThreadNoticeKind.PEEK))
+        compose.onNodeWithTag(THREAD_NOTICE_TAG).assertContentDescriptionEquals("Awa a épié la conversation · 3 fois")
+    }
+
+    @Test fun `chaque ligne d'avis a son dessin, le regard garde son emoji`() {
+        val drawn = ThreadNoticeKind.entries.mapNotNull(::threadNoticeIcon)
+        assertThat(ThreadNoticeKind.entries.filter { threadNoticeIcon(it) == null }).containsExactly(ThreadNoticeKind.PEEK)
+        assertThat(drawn).containsNoDuplicates()
     }
 
     @Test fun `la notice d'appel rappelle au double tap et ouvre les options a l'appui long`() {

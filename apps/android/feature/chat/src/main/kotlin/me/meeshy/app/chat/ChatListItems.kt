@@ -8,6 +8,7 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 import me.meeshy.sdk.util.isoToEpochMillis
 import me.meeshy.ui.component.bubble.BubbleContent
+import me.meeshy.ui.component.bubble.isTrace
 
 /** One row of the chat list: a day separator, the unread boundary, or a message bubble. */
 sealed class ChatListItem {
@@ -95,7 +96,7 @@ fun buildChatListItems(
     var currentDay: LocalDate? = null
     val placed = VoicemailPlacement.underTheirCall(bubbles)
     val unreadIndex = firstUnreadId?.let { id -> placed.indexOfFirst { it.bubble.messageId == id } } ?: -1
-    val windowUnreadCount = if (unreadIndex < 0) 0 else placed.subList(unreadIndex, placed.size).count { !it.bubble.isOutgoing }
+    val windowUnreadCount = if (unreadIndex < 0) 0 else placed.subList(unreadIndex, placed.size).count { !it.bubble.isOutgoing && !it.bubble.isTrace }
     val unreadCount = serverUnreadCount?.takeIf { it > 0 } ?: windowUnreadCount
     placed.forEach { (bubble, leftAfterCall) ->
         val millis = isoToEpochMillis(bubble.createdAtIso)

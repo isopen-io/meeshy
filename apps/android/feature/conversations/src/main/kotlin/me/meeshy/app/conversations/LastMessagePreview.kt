@@ -66,7 +66,8 @@ fun draftPreview(
  * Rich last-message preview for a conversation row — port of the iOS
  * attachment-kind labels (📷 Photo / 🎬 Vidéo / 🎵 Message vocal / 📎 Fichier /
  * 📍 Localisation): a caption always wins over the type label, and group rows
- * prefix the sender ("Vous" for the current user).
+ * prefix the sender ("Vous" for the current user) — never a system line, whose
+ * sentence already names who acted.
  *
  * [resolvedContent] is the message's text AFTER the Prisme Linguistique
  * ([me.meeshy.sdk.model.resolvedLastMessagePreview]) — the reader's language when the
@@ -96,7 +97,7 @@ fun lastMessagePreview(
         }
     }
     if (body.isEmpty()) return labels.none
-    if (!showSender) return body
+    if (!showSender || message.messageType == "system") return body
     val sender = when {
         currentUserId != null && message.senderId == currentUserId -> labels.you
         else -> message.senderName?.takeIf { it.isNotBlank() }

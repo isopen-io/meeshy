@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.link.LinkPreviewCache
 import me.meeshy.ui.component.bubble.BubbleContent
+import me.meeshy.ui.component.bubble.isTrace
 import me.meeshy.ui.component.kit.MeeshyProgressRing
 import me.meeshy.ui.component.kit.MeeshyProgressRingTint
 import me.meeshy.ui.theme.MeeshyPalette
@@ -91,7 +92,7 @@ internal fun ChatListRow(
                     metaAlpha = metaAlpha,
                     focalElected = focalElected,
                     focalScale = focalScale,
-                    selecting = selecting,
+                    selecting = selecting && !item.bubble.isTrace,
                     translatingLanguages = translatingLanguages,
                     selected = selecting && item.bubble.messageId in selectedIds,
                     hiddenForOverlay = overlayMessageId != null && item.bubble.messageId == overlayMessageId,
