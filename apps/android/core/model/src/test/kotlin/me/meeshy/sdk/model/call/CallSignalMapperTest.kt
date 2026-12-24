@@ -45,6 +45,22 @@ class CallSignalMapperTest {
         assertThat(map("call:participant-joined", json)).isEqualTo(CallEvent.ParticipantJoined("u2"))
     }
 
+    @Test
+    fun `a participant-joined frame relays the joiner's kept connection`() {
+        val json = """{"callId":"c1","participant":{"userId":"u2"},"mediaConnectionKept":true}"""
+        assertThat(map("call:participant-joined", json))
+            .isEqualTo(CallEvent.ParticipantJoined("u2", mediaConnectionKept = true))
+    }
+
+    @Test
+    fun `an absent or false declaration reads as not kept`() {
+        listOf("", ""","mediaConnectionKept":false""", ""","mediaConnectionKept":null""").forEach { field ->
+            val json = """{"callId":"c1","participant":{"userId":"u2"}$field}"""
+            assertThat(map("call:participant-joined", json))
+                .isEqualTo(CallEvent.ParticipantJoined("u2", mediaConnectionKept = false))
+        }
+    }
+
     // --- call:signal (offer / answer / ice-candidate) ----------------------
 
     @Test
