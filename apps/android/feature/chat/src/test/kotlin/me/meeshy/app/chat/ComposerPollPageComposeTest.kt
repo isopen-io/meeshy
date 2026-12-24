@@ -19,6 +19,9 @@ import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -190,6 +193,27 @@ class ComposerPollPageComposeTest {
         assertThat((second.bottom - asked.top).value).isAtMost(3 * (asked.bottom - asked.top).value + 1f)
         compose.onNodeWithText(string(R.string.poll_compose_options)).assertDoesNotExist()
         compose.onNodeWithContentDescription(string(R.string.poll_compose_options)).assertExists()
+    }
+
+    @Test
+    fun `fermé par la croix du plein écran, le sondage commencé est retrouvé à la réouverture`() {
+        openPollTab()
+        question().performTextInput("Où ?")
+        handle().performTouchInput {
+            down(center)
+            repeat(20) { moveBy(Offset(0f, -40.dp.toPx()), delayMillis = 16) }
+            up()
+        }
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription(string(R.string.composer_panel_handle_close)) and hasClickAction()).performClick()
+        compose.waitForIdle()
+        handle().assertDoesNotExist()
+
+        compose.onNodeWithContentDescription(string(R.string.chat_attach_open), substring = true).performClick()
+        compose.waitForIdle()
+        openTab(UiR.string.poll_tile)
+        compose.onNodeWithText("Où ?").assertIsDisplayed()
+        assertThat(gateway.created).isEmpty()
     }
 
     @Test

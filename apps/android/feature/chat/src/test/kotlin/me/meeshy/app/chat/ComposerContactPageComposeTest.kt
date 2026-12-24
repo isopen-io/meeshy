@@ -148,11 +148,14 @@ class ComposerContactPageComposeTest {
 
     private fun shown(text: String) = compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
 
+    /** Une réponse venue d'un autre fil passe par la boucle principale, que `waitUntil` seul ne fait pas tourner ici. */
+    private fun waitFor(condition: () -> Boolean) = compose.waitUntil(5_000) { compose.waitForIdle(); condition() }
+
     @Test
     fun `avec l'accès, les fiches se montrent tout de suite, par ordre alphabétique, sans la fiche sans nom`() {
         openPanel(granted = true)
         openTab(TAB)
-        compose.waitUntil(5_000) { shown("Zoé Petit") }
+        waitFor { shown("Zoé Petit") }
 
         val eric = compose.onNodeWithText("Éric Blanc").assertIsDisplayed().getUnclippedBoundsInRoot()
         val zoe = compose.onNodeWithText("Zoé Petit").assertIsDisplayed().getUnclippedBoundsInRoot()
@@ -169,7 +172,7 @@ class ComposerContactPageComposeTest {
         Coil.setImageLoader(images)
         openPanel(granted = true)
         openTab(TAB)
-        compose.waitUntil(5_000) { shown("Zoé Petit") }
+        waitFor { shown("Zoé Petit") }
 
         assertThat(compose.onAllNodes(hasText("ZP"), useUnmergedTree = true).fetchSemanticsNodes()).hasSize(1)
         assertThat(compose.onAllNodes(hasText("ÉB"), useUnmergedTree = true).fetchSemanticsNodes()).isEmpty()
@@ -179,9 +182,9 @@ class ComposerContactPageComposeTest {
     fun `toucher une fiche joint sa carte et laisse le panneau ouvert`() {
         openPanel(granted = true)
         openTab(TAB)
-        compose.waitUntil(5_000) { shown("Zoé Petit") }
+        waitFor { shown("Zoé Petit") }
         compose.onNodeWithText("Zoé Petit").performClick()
-        compose.waitUntil(5_000) { joined.isNotEmpty() }
+        waitFor { joined.isNotEmpty() }
 
         assertThat(joined).hasSize(1)
         assertThat(joined.single().second).contains("BEGIN:VCARD")
@@ -196,7 +199,7 @@ class ComposerContactPageComposeTest {
         assertThat(book.listed).isEqualTo(0)
 
         openTab(TAB)
-        compose.waitUntil(5_000) { book.listed == 1 }
+        waitFor { book.listed == 1 }
     }
 
     @Test
@@ -208,13 +211,13 @@ class ComposerContactPageComposeTest {
         compose.onNodeWithText(string(DOOR)).assertIsDisplayed()
 
         compose.onNodeWithText(string(R.string.composer_contacts_allow)).performClick()
-        compose.waitForIdle()
+        waitFor { launched.isNotEmpty() && shown(string(R.string.composer_contacts_refused)) }
         assertThat(launched).containsExactly(Manifest.permission.READ_CONTACTS)
         compose.onNodeWithText(string(R.string.composer_contacts_refused)).assertIsDisplayed()
         compose.onNodeWithText(string(R.string.composer_contacts_allow)).assertDoesNotExist()
 
         compose.onNodeWithText(string(DOOR)).performClick()
-        compose.waitForIdle()
+        waitFor { launched.size > 1 }
         assertThat(launched).hasSize(2)
     }
 

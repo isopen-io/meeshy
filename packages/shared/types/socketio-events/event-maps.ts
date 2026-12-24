@@ -232,7 +232,16 @@ import type {
   BatteryReport,
   BatteryReportAck,
 } from '../battery.js';
-import type { ContactStateServerEvents } from './contact-state-event-maps.js';
+import type { PhoneReachabilityChangedEventData, PhoneReachabilityClearedEventData } from '../phone-reachability.js';
+import type { InactivityAlertEventData, InactivityClearedEventData } from '../inactivity-check.js';
+import type { PhoneCallEndedEventData, PhoneCallStartedEventData } from '../phone-call.js';
+import type { LocalTimeClearedEventData, LocalTimeUpdatedEventData } from '../local-time.js';
+import type { SleepClearedEventData, SleepUpdatedEventData } from '../sleep.js';
+import type { UnwellClearedEventData, UnwellDeclaredEventData } from '../unwell.js';
+import type { CallAvailabilityClearedEventData, CallAvailabilityUpdatedEventData } from '../call-availability.js';
+import type { ActivityClearedEventData, ActivityUpdatedEventData } from '../activity.js';
+import type { MotionClearedEventData, MotionUpdatedEventData } from '../motion.js';
+import type { BloodDistanceClearedEventData, BloodDistanceUpdatedEventData } from '../blood-distance.js';
 import type { FallClearedEventData, FallDetectedEventData } from '../fall-detection.js';
 import type { SosAckReceivedEventData, SosEmergencyNumberDueEventData, SosEndedEventData, SosStartedEventData, SosUpdatedEventData } from '../sos.js';
 import type { PollClosedEventData, PollVotedEventData } from '../poll.js';
@@ -364,7 +373,7 @@ import type {
 import type { UserFicheUpdatedEventData, UserIdentityUpdatedEventData, UserProfileChangedEventData, UserUpdatedEventData } from './user.js';
 
 // Événements du serveur vers le client
-export interface ServerToClientEvents extends ContactStateServerEvents {
+export interface ServerToClientEvents {
   [SERVER_EVENTS.MESSAGE_NEW]: (message: SocketIOMessage) => void;
   [SERVER_EVENTS.MESSAGE_ATTACHMENT_UPDATED]: (data: AttachmentUpdatedEventData) => void;
   [SERVER_EVENTS.ATTACHMENT_READY]: (data: AttachmentReadyEventData) => void;
@@ -479,6 +488,26 @@ export interface ServerToClientEvents extends ContactStateServerEvents {
   [SERVER_EVENTS.SHARE_LINK_ARRIVAL]: (data: ShareLinkArrivalEventData) => void;
   [SERVER_EVENTS.COMMUNITY_LINK_ENTRY]: (data: CommunityLinkEntryEventData) => void;
   [SERVER_EVENTS.AFFILIATE_REFERRAL_JOINED]: (data: AffiliateReferralJoinedEventData) => void;
+  [SERVER_EVENTS.PHONE_UNREACHABLE]: (data: PhoneReachabilityChangedEventData) => void;
+  [SERVER_EVENTS.PHONE_REACHABLE]: (data: PhoneReachabilityClearedEventData) => void;
+  [SERVER_EVENTS.INACTIVITY_ALERT]: (data: InactivityAlertEventData) => void;
+  [SERVER_EVENTS.INACTIVITY_CLEARED]: (data: InactivityClearedEventData) => void;
+  [SERVER_EVENTS.PHONE_CALL_STARTED]: (data: PhoneCallStartedEventData) => void;
+  [SERVER_EVENTS.PHONE_CALL_ENDED]: (data: PhoneCallEndedEventData) => void;
+  [SERVER_EVENTS.LOCAL_TIME_UPDATED]: (data: LocalTimeUpdatedEventData) => void;
+  [SERVER_EVENTS.LOCAL_TIME_CLEARED]: (data: LocalTimeClearedEventData) => void;
+  [SERVER_EVENTS.SLEEP_UPDATED]: (data: SleepUpdatedEventData) => void;
+  [SERVER_EVENTS.SLEEP_CLEARED]: (data: SleepClearedEventData) => void;
+  [SERVER_EVENTS.UNWELL_DECLARED]: (data: UnwellDeclaredEventData) => void;
+  [SERVER_EVENTS.UNWELL_CLEARED]: (data: UnwellClearedEventData) => void;
+  [SERVER_EVENTS.CALL_AVAILABILITY_UPDATED]: (data: CallAvailabilityUpdatedEventData) => void;
+  [SERVER_EVENTS.CALL_AVAILABILITY_CLEARED]: (data: CallAvailabilityClearedEventData) => void;
+  [SERVER_EVENTS.ACTIVITY_UPDATED]: (data: ActivityUpdatedEventData) => void;
+  [SERVER_EVENTS.ACTIVITY_CLEARED]: (data: ActivityClearedEventData) => void;
+  [SERVER_EVENTS.MOTION_UPDATED]: (data: MotionUpdatedEventData) => void;
+  [SERVER_EVENTS.MOTION_CLEARED]: (data: MotionClearedEventData) => void;
+  [SERVER_EVENTS.BLOOD_DISTANCE_UPDATED]: (data: BloodDistanceUpdatedEventData) => void;
+  [SERVER_EVENTS.BLOOD_DISTANCE_CLEARED]: (data: BloodDistanceClearedEventData) => void;
   [SERVER_EVENTS.FALL_DETECTED]: (data: FallDetectedEventData) => void;
   [SERVER_EVENTS.FALL_CLEARED]: (data: FallClearedEventData) => void;
   [SERVER_EVENTS.SOS_STARTED]: (data: SosStartedEventData) => void;
@@ -880,41 +909,6 @@ export interface ClientToServerEvents {
   [CLIENT_EVENTS.ADMIN_AGENT_SUBSCRIBE]: (callback?: (response: SocketIOResponse) => void) => void;
   [CLIENT_EVENTS.ADMIN_AGENT_UNSUBSCRIBE]: (callback?: (response: SocketIOResponse) => void) => void;
 }
-
-/**
- * Le type de l'accusé de réception d'un événement client, LU SUR LE CONTRAT.
- *
- * Un handler de la passerelle qui écrit `callback?: (r: SocketIOResponse<X>) =>
- * void` de sa main REDÉCLARE ce que cette interface déclare déjà, et les deux
- * peuvent alors diverger sans que rien ne l'empêche — c'est précisément ce qui
- * s'est produit sur les trois familles de réactions, où les handlers portaient
- * `SocketIOResponse<unknown>` pendant que le contrat promettait une charge
- * précise. `unknown` accepte tout : aucune des deux moitiés du fil ne vérifiait
- * l'autre, et le désaccord a coûté trois incidents de décodage à l'iOS.
- *
- * `AckOf<'reaction:add'>` n'est pas une COPIE du contrat, c'est une LECTURE :
- * il n'existe plus qu'une seule déclaration, et changer la charge d'un accusé
- * fait rougir tous ses `callback(...)` au lieu de les laisser passer.
- *
- * Le `NonNullable` retire l'optionalité du paramètre (`callback?`) sans toucher
- * à la charge ; l'appel reste facultatif côté handler, c'est sa SIGNATURE qui
- * cesse de l'être.
- */
-export type AckOf<E extends keyof ClientToServerEvents> =
-  NonNullable<Parameters<ClientToServerEvents[E]>[1]>;
-
-/**
- * La RÉPONSE que cet accusé transporte — `Parameters<AckOf<E>>[0]`.
- *
- * Les handlers construisent souvent la réponse dans une variable locale avant
- * de l'acquitter (`const successResponse: … = { … }; callback(successResponse)`).
- * Annotée `SocketIOResponse<unknown>`, cette locale rouvrait la porte que la
- * signature venait de fermer : elle accepte n'importe quelle charge, et le
- * `callback(successResponse)` qui suit ne compare plus rien au contrat.
- * `AckResponseOf<E>` la referme au même endroit et depuis la même source.
- */
-export type AckResponseOf<E extends keyof ClientToServerEvents> =
-  Parameters<AckOf<E>>[0];
 
 /* ------------------------------------------------------------------------- *
  * Le cliquet des acks d'appel — au TYPE, sans une ligne exécutable.
