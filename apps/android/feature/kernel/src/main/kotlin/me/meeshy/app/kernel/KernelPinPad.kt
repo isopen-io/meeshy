@@ -228,6 +228,8 @@ private fun PinHeader(title: String, subtitle: String?) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MeeshyTheme.tokens.textSecondary,
                 textAlign = TextAlign.Center,
+                // Une ligne seulement réservée garde sa place à l'écran, et TalkBack n'y trouve rien à lire.
+                modifier = if (subtitle.isBlank()) Modifier.clearAndSetSemantics {} else Modifier,
             )
         }
     }

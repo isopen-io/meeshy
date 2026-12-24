@@ -69,6 +69,21 @@ class KernelPinPadKeyLifeTest {
     }
 
     @Test
+    fun `a reserved second line keeps its room and says nothing to TalkBack`() {
+        var subtitle by mutableStateOf("\u00A0")
+        compose.setContent { MeeshyTheme { KernelPinPad(title = "Code", onSubmit = {}, subtitle = subtitle) } }
+        fun keyTop() = compose.onNodeWithContentDescription("5").fetchSemanticsNode().boundsInRoot.top
+        val reserved = keyTop()
+        compose.onNodeWithText("\u00A0").assertDoesNotExist()
+
+        subtitle = "3 tries left"
+        compose.waitForIdle()
+
+        compose.onNodeWithText("3 tries left").assertExists()
+        assertThat(keyTop()).isWithin(0.5f).of(reserved)
+    }
+
+    @Test
     fun `a refusal leaves the keys under the finger`() {
         var warning by mutableStateOf<String?>(null)
         compose.setContent { MeeshyTheme { KernelPinPad(title = "Code", onSubmit = {}, warning = warning) } }
