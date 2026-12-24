@@ -20,7 +20,7 @@ import {
   type SharedConversationBackground,
 } from '@meeshy/shared/types/conversation-appearance';
 import { sharedBackgroundScope } from '@meeshy/shared/utils/conversation-common-settings';
-import type { ConversationNotice, NoticeActor } from '@meeshy/shared/utils/conversation-notice';
+import type { NoticeActor } from '@meeshy/shared/utils/conversation-notice';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { BACKGROUND_REFUSALS, type BackgroundRefusal } from '../appearance/backgroundRefusal';
 import { designOwned } from '../appearance/conversationAppearanceGuard';
@@ -29,8 +29,8 @@ import { writeConversationPreferences } from '../conversationPreferencesSync';
 import { niveauEffectif } from '../friendship';
 import { isEndToEndMode } from '../messaging/e2eePlaintextAdmission';
 import { startupPackIndex } from '../packs/PackIndex';
-import { noticeDelivery, postConversationNotice, type SystemNoticeDeps } from './conversationNotice';
 import { directPeerId, type ConversationUpdateActor } from './conversationUpdateRights';
+import { postRepeatableNotice } from './repeatedNotice';
 
 const logger = enhancedLogger.child({ module: 'SharedBackgroundSetting' });
 
@@ -124,12 +124,6 @@ async function giveWayToSharedBackground(fastify: FastifyInstance, { userId, con
   }
 }
 
-/** La ligne du fil : le SEUL appel à changer pour qu'une suite d'essais de la même personne n'en laisse qu'une. */
-const postBackgroundNotice = (
-  deps: SystemNoticeDeps,
-  { conversationId, notice }: { readonly conversationId: string; readonly notice: ConversationNotice; readonly actorUserId: string },
-): Promise<unknown> => postConversationNotice(deps, { conversationId, notice });
-
 /**
  * Ce qui suit l'écriture. Rien ici ne l'annule : le fond est déjà chez tout le monde.
  * À appeler APRÈS `conversation:updated`, que l'avis du fil ne doit pas devancer.
@@ -149,8 +143,8 @@ export async function settleSharedBackground(
   await giveWayToSharedBackground(fastify, { userId, conversationId });
   const change = sharedBackgroundChange(servedSharedBackground(before), after);
   if (change === null) return;
-  await postBackgroundNotice(
-    { prisma: fastify.prisma, ...noticeDelivery(fastify.socketIOHandler) },
+  await postRepeatableNotice(
+    { prisma: fastify.prisma, gateway: fastify.socketIOHandler },
     { conversationId, notice: { kind: 'conversation-background', actor, change }, actorUserId: userId },
   );
 }

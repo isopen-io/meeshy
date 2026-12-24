@@ -9,7 +9,7 @@ import { servedEditAttribution, type MessageEditorColumns } from '@meeshy/shared
  * **Il en a eu « TROIS » écrits ici jusqu'au 2026-11-20 (#19977), et ce compte
  * était faux** : il omettait la ligne d'arrivées, et nommait la PORTE REST là
  * où la composition a lieu dans trois fichiers de routes. Un compte est une
- * AFFIRMATION — recompté au 2026-11-20, SIX sites composent ce noyau :
+ * AFFIRMATION — recompté au 2026-12-24, SEPT sites composent ce noyau :
  *
  * - `MessageHandler.handleMessageEdit` — transport socket, celui qu'emploie le
  *   WEB (`messaging.service.ts` émet `message:edit`), et que son propre
@@ -24,6 +24,10 @@ import { servedEditAttribution, type MessageEditorColumns } from '@meeshy/shared
  *   — la ligne d'arrivées du salon global, qui ne porte AUCUNE pièce jointe et
  *   n'enfile rien : c'est par cette absence, et non par une exemption, qu'elle
  *   sort du balayage de signature (`__tests__/edited-signing-door-sweep.ts`).
+ * - `rewriteSystemNotice` (`services/conversations/repeatedNotice.ts`, #26334) —
+ *   l'avis qu'une même personne répète, sans pièce jointe lui non plus : remis par
+ *   `broadcastMessageMutation`, ou aux seuls destinataires nommés d'une
+ *   conversation encore silencieuse.
  *
  * **Et un CINQUIÈME émetteur met `message:edited` sur le fil sans composer sa
  * charge** : le DRAIN de la file hors ligne (`DRAINED_EVENT.edited`,

@@ -74,6 +74,7 @@ type Prisma = {
   conversationShareLink: { findFirst: jest.Mock; update: jest.Mock; updateMany: jest.Mock };
   user: { findFirst: jest.Mock };
   participant: { findFirst: jest.Mock; create: jest.Mock };
+  conversation: { findUnique: jest.Mock };
   message: { create: jest.Mock };
 };
 
@@ -88,6 +89,7 @@ async function buildApp(): Promise<{ app: FastifyInstance; prisma: Prisma }> {
     conversationShareLink: { findFirst: jest.fn<any>(), update: jest.fn<any>(), updateMany: jest.fn<any>() },
     user: { findFirst: jest.fn<any>() },
     participant: { findFirst: jest.fn<any>(), create: jest.fn<any>() },
+    conversation: { findUnique: jest.fn<any>() },
     message: { create: jest.fn<any>() },
   };
   resetPrisma(prisma, shareLink);
@@ -106,6 +108,7 @@ function resetPrisma(prisma: Prisma, link: typeof shareLink): void {
   prisma.participant.create.mockReset().mockImplementation(async ({ data }: any) => ({
     id: 'participant-1', avatar: null, ...data,
   }));
+  prisma.conversation.findUnique.mockReset().mockResolvedValue({ type: 'group', messageLifetimeSeconds: null });
   prisma.message.create.mockReset().mockResolvedValue({ id: 'msg-1' });
 }
 

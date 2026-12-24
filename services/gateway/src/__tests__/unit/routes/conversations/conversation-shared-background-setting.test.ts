@@ -67,6 +67,8 @@ type Case = {
   readonly personal?: unknown;
   readonly owns?: readonly string[];
   readonly preferencesDown?: boolean;
+  /** La dernière ligne du fil. */
+  readonly lastLine?: Record<string, unknown>;
 };
 
 const GROUP_ADMIN: Case = { type: 'group', role: 'admin' };
@@ -108,7 +110,14 @@ async function change(payload: Record<string, unknown>, c: Case, method: 'PUT' |
       findUnique: jest.fn<any>(async () => ({ id: CONV_ID, ...row, participants: [] })),
       count: jest.fn<any>(async () => 0),
     },
-    message: { create: jest.fn<any>(async ({ data }: any) => ({ id: 'sys-1', createdAt: new Date(), ...data })) },
+    message: {
+      create: jest.fn<any>(async ({ data }: any) => ({ id: 'sys-1', createdAt: new Date(), ...data })),
+      findMany: jest.fn<any>(async () => (c.lastLine ? [c.lastLine] : [])),
+      findUnique: jest.fn<any>(async () => c.lastLine ?? null),
+      update: jest.fn<any>(async ({ data }: any) => ({ ...c.lastLine, ...data })),
+    },
+    userMessageDeletion: { findMany: jest.fn<any>(async () => []) },
+    conversationShareLink: { findMany: jest.fn<any>(async () => []) },
   };
   const emitted: Array<{ rooms: readonly string[]; event: string; payload: any }> = [];
   const room = (rooms: readonly string[]) => (name: string): any => ({
@@ -124,7 +133,7 @@ async function change(payload: Record<string, unknown>, c: Case, method: 'PUT' |
   };
   app.decorate('prisma', prisma as never);
   (app as unknown as Record<string, unknown>).socketIOHandler = {
-    getManager: () => ({ getIO: () => ({ to: room([]) }), broadcastMessage: async () => undefined }),
+    getManager: () => ({ getIO: () => ({ to: room([]) }), broadcastMessage: async () => undefined, enqueueOfflineMessageMutation: async () => undefined }),
   };
   const { registerCoreRoutes } = await import('../../../../routes/conversations/core');
   registerCoreRoutes(app, prisma as unknown as PrismaClient, auth, auth);
@@ -140,6 +149,8 @@ async function change(payload: Record<string, unknown>, c: Case, method: 'PUT' |
     preferences: ofEvent(SERVER_EVENTS.USER_PREFERENCES_UPDATED),
     preferenceWrites: prisma.userConversationPreferences.upsert.mock.calls.map((call: any) => call[0].update),
     notices: prisma.message.create.mock.calls.map((call: any) => call[0].data),
+    rewritten: prisma.message.update.mock.calls.map((call: any) => call[0]),
+    edited: ofEvent(SERVER_EVENTS.MESSAGE_EDITED).map((e) => e.payload),
     prisma,
   };
 }
@@ -191,6 +202,34 @@ describe('PUT|PATCH /conversations/:id — le fond commun (#26356)', () => {
     const { status, notices } = await change({ sharedBackground: next }, { ...GROUP_ADMIN, ...c });
     expect(status).toBe(200);
     expect(notices).toEqual([]);
+  });
+
+  describe('essayer plusieurs fonds de suite tient sur une ligne', () => {
+    const lineOf = (notice: Record<string, unknown>) => ({
+      id: 'sys-0', conversationId: CONV_ID, senderId: 'p-me', messageType: 'system', messageSource: 'system', createdAt: new Date(), userDeletions: [], metadata: notice,
+    });
+
+    it.each([
+      ['un autre fond', AZUR, 'set', 'Awa a changé le fond'],
+      ['celui d’origine', null, 'reset', 'Awa a rétabli le fond d’origine'],
+    ] as const)('%s : la ligne que je viens d’écrire change, aucune ne s’ajoute', async (_label, next, state, content) => {
+      const lastLine = lineOf({ kind: 'conversation-background', actor: AWA, change: 'set' });
+      const { status, notices, rewritten, edited } = await change({ sharedBackground: next }, { ...GROUP_ADMIN, before: LAGON, lastLine });
+      expect(status).toBe(200);
+      expect(notices).toEqual([]);
+      expect(rewritten).toEqual([expect.objectContaining({
+        where: expect.objectContaining({ id: 'sys-0', senderId: 'p-me' }),
+        data: expect.objectContaining({ content, metadata: { kind: 'conversation-background', actor: AWA, change: state } }),
+      })]);
+      expect(edited).toEqual([expect.objectContaining({ id: 'sys-0', content, isEdited: false })]);
+    });
+
+    it('la ligne d’un autre réglage reste, et la mienne s’ajoute', async () => {
+      const lastLine = lineOf({ kind: 'message-lifetime', actor: AWA, seconds: 3600 });
+      const { notices, rewritten } = await change({ sharedBackground: AZUR }, { ...GROUP_ADMIN, before: LAGON, lastLine });
+      expect(rewritten).toEqual([]);
+      expect(notices.map((notice: any) => notice.metadata.kind)).toEqual(['conversation-background']);
+    });
   });
 
   it('les deux réglages communs et le titre voyagent ensemble, chacun avec sa ligne', async () => {

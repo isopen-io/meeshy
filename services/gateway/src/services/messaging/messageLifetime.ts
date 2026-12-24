@@ -67,6 +67,25 @@ export type LifetimeAtSendInput = {
   readonly now?: Date;
 };
 
+/** Reste-t-il quelqu'un à attendre parmi `others`, les membres attendus autres que l'auteur ? */
+type StillAwaits = (others: readonly Member[]) => boolean | Promise<boolean>;
+
+async function stampAt(prisma: LifetimeAtSendDb, input: LifetimeAtSendInput, stillAwaits: StillAwaits): Promise<MessageLifetimeStamp | null> {
+  const { conversationId, senderId, now = new Date() } = input;
+  const conversation = input.conversation === undefined
+    ? await prisma.conversation.findUnique({ where: { id: conversationId }, select: CONVERSATION_LIFETIME_SELECT })
+    : input.conversation;
+  if (!conversation?.messageLifetimeSeconds) return null;
+  const awaitsReception = lifetimeStartsAtReception(conversation.type)
+    && await stillAwaits((await membersOf(prisma, conversationId)).awaited.filter((member) => member.id !== senderId));
+  return messageLifetimeAtSend({
+    conversationType: conversation.type,
+    lifetimeSeconds: conversation.messageLifetimeSeconds,
+    sentAt: now,
+    awaitsReception,
+  });
+}
+
 /**
  * Les colonnes que TOUT créateur de `Message` étale à côté de
  * `LIVE_MESSAGE_MARK` — message, ligne d'appel ou avis système : les lignes
@@ -74,19 +93,26 @@ export type LifetimeAtSendInput = {
  * échoue LÈVE : écrire sans échéance garderait un message qu'on a promis d'effacer.
  */
 export async function lifetimeAtSend(prisma: LifetimeAtSendDb, input: LifetimeAtSendInput): Promise<MessageLifetimeStamp | Record<string, never>> {
-  const { conversationId, senderId, now = new Date() } = input;
-  const conversation = input.conversation === undefined
-    ? await prisma.conversation.findUnique({ where: { id: conversationId }, select: CONVERSATION_LIFETIME_SELECT })
-    : input.conversation;
-  if (!conversation?.messageLifetimeSeconds) return {};
-  const awaitsReception = lifetimeStartsAtReception(conversation.type)
-    && (await membersOf(prisma, conversationId)).awaited.some((member) => member.id !== senderId);
-  return messageLifetimeAtSend({
-    conversationType: conversation.type,
-    lifetimeSeconds: conversation.messageLifetimeSeconds,
-    sentAt: now,
-    awaitsReception,
-  }) ?? {};
+  return (await stampAt(prisma, input, (others) => others.length > 0)) ?? {};
+}
+
+const NO_LIFETIME = { lifetimeSeconds: null, lifetimeStartedAt: null, lifetimeEndsAt: null } as const;
+
+/**
+ * Les mêmes colonnes pour une ligne système RÉÉCRITE (`repeatedNotice.ts`) : elle
+ * suit le réglage du moment, `null` compris, comme la ligne neuve qu'elle évite.
+ * En directe, elle n'attend que ceux qui ne l'ont pas encore reçue : une
+ * réception ne se grave qu'une fois, et n'armerait plus rien.
+ */
+export async function lifetimeAtRewrite(
+  prisma: LifetimeAtSendDb & Pick<PrismaClient, 'messageStatusEntry'>,
+  input: LifetimeAtSendInput & { readonly messageId: string },
+): Promise<MessageLifetimeStamp | typeof NO_LIFETIME> {
+  const { messageId } = input;
+  return (await stampAt(prisma, input, async (others) => {
+    const received = await receivedPairs(prisma, [{ id: messageId }], others);
+    return others.some((member) => !received.has(pairKey(messageId, member.id)));
+  })) ?? NO_LIFETIME;
 }
 
 /** Ce que le gel de réception a déjà lu de chaque message qu'il vient de graver. */
@@ -155,7 +181,7 @@ export async function startMessageLifetimes(
     if (!awaited.some((member) => member.id === participantId)) return;
 
     const others = awaited.filter((member) => member.id !== participantId);
-    const received = others.length === 0 ? new Set<string>() : await receivedPairs(prisma, waiting, others);
+    const received = await receivedPairs(prisma, waiting, others);
     const due = waiting.filter((message) =>
       others.every((member) => member.id === message.senderId || received.has(pairKey(message.id, member.id))));
 
@@ -173,9 +199,10 @@ const pairKey = (messageId: string, participantId: string): string => `${message
 
 async function receivedPairs(
   prisma: Pick<PrismaClient, 'messageStatusEntry'>,
-  messages: readonly Awaiting[],
+  messages: readonly Pick<Awaiting, 'id'>[],
   members: readonly Member[],
 ): Promise<ReadonlySet<string>> {
+  if (members.length === 0) return new Set();
   const entries = await prisma.messageStatusEntry.findMany({
     where: { messageId: { in: messages.map((m) => m.id) }, participantId: { in: members.map((m) => m.id) } },
     select: { messageId: true, participantId: true, deliveredAt: true },
