@@ -240,6 +240,9 @@
     <string name="settings_annex_folded">Compresse</string>
     <string name="settings_annex_title">Altre impostazioni</string>
     <string name="settings_annex_unfolded">Espanse</string>
+    <string name="settings_auto_translation">Traduci automaticamente in %1$s</string>
+    <string name="settings_auto_translation_note">Le traduzioni stanno ancora migliorando e possono contenere errori.</string>
+    <string name="settings_auto_translation_note_original">L’originale resta a un tocco.</string>
     <string name="settings_back">Indietro</string>
     <string name="settings_blocked_users">Utenti bloccati</string>
     <string name="settings_data_export_button_done">Esportazione completata</string>

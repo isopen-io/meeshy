@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:settings": {
+      "resDir": "feature/settings/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "settings.auto_translation",
+          "androidName": "settings_auto_translation",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "settings.auto_translation.note",
+          "androidName": "settings_auto_translation_note",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "settings.auto_translation.note.original",
+          "androidName": "settings_auto_translation_note_original",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

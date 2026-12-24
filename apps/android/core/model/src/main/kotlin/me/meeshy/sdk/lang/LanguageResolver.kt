@@ -1,5 +1,7 @@
 package me.meeshy.sdk.lang
 
+import me.meeshy.sdk.translation.TranslationDisplay
+
 /**
  * Prisme Linguistique — single source of truth for content-language resolution.
  *
@@ -106,11 +108,13 @@ object LanguageResolver {
     fun <T : TranslationLike> preferredTranslation(
         translations: List<T>,
         prefs: ContentLanguagePreferences,
-        originalLanguage: String? = null,
+        originalLanguage: String?,
+        kind: TranslationDisplay.ContentKind,
+        conversationId: String? = null,
     ): T? = PrismTranslationResolver.resolve(
         originalLanguage = originalLanguage,
         candidates = translations.map { PrismCandidate(language = it.targetLanguage, value = it) },
-        preferredLanguages = ReaderPrism.resolve(prefs),
+        preferredLanguages = ReaderPrism.displayed(prefs, kind, conversationId),
         isServable = { it.translatedContent.isNotBlank() },
     )?.value
 

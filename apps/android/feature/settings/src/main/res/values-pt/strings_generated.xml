@@ -240,6 +240,9 @@
     <string name="settings_annex_folded">Recolhidas</string>
     <string name="settings_annex_title">Mais configurações</string>
     <string name="settings_annex_unfolded">Expandidas</string>
+    <string name="settings_auto_translation">Traduzir automaticamente para %1$s</string>
+    <string name="settings_auto_translation_note">As traduções ainda estão melhorando e podem conter erros.</string>
+    <string name="settings_auto_translation_note_original">O original fica sempre a um toque.</string>
     <string name="settings_back">Voltar</string>
     <string name="settings_blocked_users">Usuários bloqueados</string>
     <string name="settings_data_export_button_done">Exportação concluída</string>

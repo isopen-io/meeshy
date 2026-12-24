@@ -240,6 +240,9 @@
     <string name="settings_annex_folded">Zugeklappt</string>
     <string name="settings_annex_title">Weitere Einstellungen</string>
     <string name="settings_annex_unfolded">Aufgeklappt</string>
+    <string name="settings_auto_translation">Automatisch übersetzen: %1$s</string>
+    <string name="settings_auto_translation_note">Übersetzungen werden noch besser und können Fehler enthalten.</string>
+    <string name="settings_auto_translation_note_original">Das Original ist immer nur einen Fingertipp entfernt.</string>
     <string name="settings_back">Zurück</string>
     <string name="settings_blocked_users">Blockierte Benutzer</string>
     <string name="settings_data_export_button_done">Export abgeschlossen</string>

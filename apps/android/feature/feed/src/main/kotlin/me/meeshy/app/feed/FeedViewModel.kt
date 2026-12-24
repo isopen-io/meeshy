@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.lang.LanguageResolver
+import me.meeshy.sdk.lang.followingTranslationDisplay
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.getUserDisplayName
@@ -191,7 +192,7 @@ class FeedViewModel @Inject constructor(
                 postRepository.feedStream(
                     onSyncError = { _ -> _state.update { it.withLoadFailure() } },
                 ),
-                sessionRepository.currentUser,
+                sessionRepository.currentUser.followingTranslationDisplay(),
                 postRepository.feedHasMore,
                 activeLanguageOverride,
                 realtimeHead,

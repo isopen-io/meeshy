@@ -3,6 +3,7 @@ package me.meeshy.app.feed
 import me.meeshy.sdk.lang.ReaderPrism
 import androidx.compose.runtime.Immutable
 import me.meeshy.sdk.lang.LanguageResolver
+import me.meeshy.sdk.lang.displayed
 import me.meeshy.sdk.theme.authorAccentHex
 import me.meeshy.sdk.theme.storyAccentHex
 import me.meeshy.sdk.model.ApiPost
@@ -23,6 +24,7 @@ import me.meeshy.sdk.model.resolvedCaption
 import me.meeshy.sdk.model.StoryItem
 import me.meeshy.sdk.story.sceneItems
 import me.meeshy.sdk.story.toStoryItem
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 import me.meeshy.ui.component.bubble.LanguageChip
 import me.meeshy.ui.component.bubble.PostLanguageStrip
 
@@ -199,7 +201,7 @@ object FeedPostBuilder {
         currentUserId: String? = null,
         viewerRole: String? = null,
     ): FeedPostPresentation {
-        val preferredLanguages = ReaderPrism.resolve(preferences)
+        val preferredLanguages = ReaderPrism.displayed(preferences, ContentKind.CAPTION)
         val media = FeedMediaMapper.map(post.media, preferredLanguages, mediaBaseUrl)
         val images = media
             .filter { it.type == FeedMediaType.IMAGE }
@@ -315,7 +317,7 @@ object FeedPostBuilder {
     ): String? {
         val originalCode = post.originalLanguage.normalizedCode()
         val preferredCode = LanguageResolver
-            .preferredTranslation(post.translations.toTranslationRows(), preferences, post.originalLanguage)
+            .preferredTranslation(post.translations.toTranslationRows(), preferences, post.originalLanguage, ContentKind.POST)
             ?.targetLanguage?.normalizedCode()
         val requested = override.normalizedCode()?.takeIf { it.hasContentIn(post, originalCode) }
         return requested ?: (preferredCode ?: originalCode)

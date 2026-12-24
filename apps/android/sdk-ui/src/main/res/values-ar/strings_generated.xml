@@ -336,6 +336,16 @@
     <string name="kit_progress_ring_countdown_hours">متبقٍ %1$d س %2$02d</string>
     <string name="kit_progress_ring_countdown_minutes">متبقٍ %1$d دقيقة</string>
     <string name="kit_progress_ring_countdown_over">انتهى</string>
+    <string name="kit_translation_mark_explore">استكشاف اللغات</string>
+    <string name="kit_translation_mark_pending">جارٍ الترجمة…</string>
+    <string name="kit_translation_mark_see_in">عرض باللغة %1$s</string>
+    <string name="kit_translation_pill_failed">تعذّرت الترجمة إلى %1$s</string>
+    <string name="kit_translation_pill_many_failed">تعذّرت %1$d ترجمات</string>
+    <string name="kit_translation_pill_many_ready">%1$d ترجمات جاهزة</string>
+    <string name="kit_translation_pill_partial">الترجمة إلى %1$s جاهزة جزئيًا</string>
+    <string name="kit_translation_pill_ready">الترجمة إلى %1$s جاهزة</string>
+    <string name="kit_translation_pill_see">عرض</string>
+    <string name="kit_translation_sheet_configure_voice">إعداد صوتي</string>
     <string name="language_strip_more">لغات أخرى</string>
     <string name="lentille_mode_menu_selected">محدد</string>
     <string name="listening_category_browsing">يتصفح</string>

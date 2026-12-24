@@ -938,9 +938,6 @@ const fr = {
      message… » sur un commentaire serait traduit et faux. Neuf clés plates
      plutôt que trois à paramètre : l'accord (« traduit » / « traduite ») ne
      se paramètre pas d'une langue à l'autre. */
-  'prism.translated.message': 'Message traduit',
-  'prism.translated.comment': 'Commentaire traduit',
-  'prism.translated.post': 'Publication traduite',
   'prism.original.show.message': 'Afficher le message dans sa langue d’origine',
   'prism.original.show.comment': 'Afficher le commentaire dans sa langue d’origine',
   'prism.original.show.post': 'Afficher la publication dans sa langue d’origine',

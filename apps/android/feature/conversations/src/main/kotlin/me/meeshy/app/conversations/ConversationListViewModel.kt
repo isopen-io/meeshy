@@ -23,6 +23,8 @@ import me.meeshy.sdk.conversation.ConversationOpeningMemory
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.lang.ReaderPrism
+import me.meeshy.sdk.lang.displayed
+import me.meeshy.sdk.lang.followingTranslationDisplay
 import me.meeshy.sdk.lock.ConversationLockStore
 import me.meeshy.sdk.lock.ConversationUnlockSessionStore
 import me.meeshy.sdk.model.ApiConversation
@@ -51,6 +53,7 @@ import me.meeshy.sdk.link.ConversationListEntryRequests
 import me.meeshy.sdk.story.StoryRepository
 import java.util.Locale
 import javax.inject.Inject
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 
 /**
  * Orchestre l'ecran de liste : possede l'etat et la liste brute, et delegue le temps
@@ -208,7 +211,7 @@ class ConversationListViewModel @Inject constructor(
     private val messageSearcher = ConversationListMessageSearcher(
         scope = viewModelScope,
         source = messageSearchSource,
-        readerPrism = { _state.value.currentUser?.let { ReaderPrism.resolve(it, Locale.getDefault()) }.orEmpty() },
+        readerPrism = { ReaderPrism.displayed(_state.value.currentUser, ContentKind.MESSAGE) },
         conversations = { rawConversations },
         isConcealed = { _state.value.isLocked(it) },
     )
@@ -249,7 +252,7 @@ class ConversationListViewModel @Inject constructor(
         ).start()
 
         viewModelScope.launch {
-            sessionRepository.currentUser.collect { user ->
+            sessionRepository.currentUser.followingTranslationDisplay().collect { user ->
                 val remembered = if (user != null && rawConversations.isEmpty()) openingMemory.list() else emptyList()
                 if (remembered.isNotEmpty()) rawConversations = remembered
                 _state.update {

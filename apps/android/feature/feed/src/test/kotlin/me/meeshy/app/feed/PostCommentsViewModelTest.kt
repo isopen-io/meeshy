@@ -22,12 +22,12 @@ import me.meeshy.sdk.model.ApiPostComment
 import me.meeshy.sdk.model.ApiPostTranslationEntry
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.MentionCandidate
-import me.meeshy.sdk.model.mention.MentionContext
 import me.meeshy.sdk.model.SocketCommentAddedData
-import me.meeshy.sdk.model.SocketCommentUpdatedData
 import me.meeshy.sdk.model.SocketCommentDeletedData
 import me.meeshy.sdk.model.SocketCommentReactionUpdateData
 import me.meeshy.sdk.model.SocketCommentTranslationUpdatedData
+import me.meeshy.sdk.model.SocketCommentUpdatedData
+import me.meeshy.sdk.model.mention.MentionContext
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.net.NetworkResult
@@ -36,12 +36,17 @@ import me.meeshy.sdk.post.PostRepository
 import me.meeshy.sdk.post.UnsentCommentStore
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.SocialSocketManager
+import me.meeshy.sdk.translation.AutomaticTranslationRule
 import org.junit.After
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PostCommentsViewModelTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule(java.util.Locale.JAPANESE)
 
     private val dispatcher = UnconfinedTestDispatcher()
 

@@ -6,10 +6,15 @@ import me.meeshy.sdk.model.ApiAttachmentTranscription
 import me.meeshy.sdk.model.ApiAttachmentTranslation
 import me.meeshy.sdk.model.ApiPostComment
 import me.meeshy.sdk.model.ApiPostMedia
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 /** #16541 — un commentaire VOCAL porte ses drapeaux comme une bulle : la langue jouée est l'active, le toucher la change. */
 class CommentAudioFlagsTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     private data class Prefs(
         override val systemLanguage: String? = null,

@@ -346,6 +346,10 @@
     <string name="conversation_options_tag_placeholder">Add a tag…</string>
     <string name="conversation_options_tag_remove">Remove tag %1$s</string>
     <string name="conversation_options_tags">Tags</string>
+    <string name="conversation_options_translation">Translation</string>
+    <string name="conversation_options_translation_inherit">Same as general setting</string>
+    <string name="conversation_options_translation_original">Always the original</string>
+    <string name="conversation_options_translation_translated">Always translate</string>
     <string name="conversation_options_unarchive">Unarchive</string>
     <string name="conversation_options_unarchive_title">Unarchive conversation?</string>
     <string name="conversation_settings_announcement">Announcement mode</string>

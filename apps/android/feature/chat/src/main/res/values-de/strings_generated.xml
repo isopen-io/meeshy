@@ -346,6 +346,10 @@
     <string name="conversation_options_tag_placeholder">Tag hinzufügen…</string>
     <string name="conversation_options_tag_remove">Tag %1$s entfernen</string>
     <string name="conversation_options_tags">Tags</string>
+    <string name="conversation_options_translation">Übersetzung</string>
+    <string name="conversation_options_translation_inherit">Wie allgemeine Einstellung</string>
+    <string name="conversation_options_translation_original">Immer das Original</string>
+    <string name="conversation_options_translation_translated">Immer übersetzen</string>
     <string name="conversation_options_unarchive">Archivierung aufheben</string>
     <string name="conversation_options_unarchive_title">Archivierung aufheben?</string>
     <string name="conversation_settings_announcement">Ankündigungsmodus</string>

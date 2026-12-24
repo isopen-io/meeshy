@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.lang.ReaderPrism
+import me.meeshy.sdk.lang.displayed
+import me.meeshy.sdk.lang.followingTranslationDisplay
 import me.meeshy.sdk.model.search.PostSearch
 import me.meeshy.sdk.model.search.PostSearchHit
 import me.meeshy.sdk.model.search.SearchLoadState
@@ -29,6 +31,7 @@ import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.MessageSocketManager
 import java.util.Locale
 import javax.inject.Inject
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 
 /** Effets ponctuels de l'ecran : retour haptique leger (parite iOS `HapticFeedback.light`) et fiche profil. */
 sealed interface GlobalSearchEffect {
@@ -135,11 +138,11 @@ class GlobalSearchViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            sessionRepository.currentUser.collect { user ->
+            sessionRepository.currentUser.followingTranslationDisplay().collect { user ->
                 _state.update {
                     it.copy(
                         currentUserId = user?.id,
-                        readerPrism = user?.let { reader -> ReaderPrism.resolve(reader, Locale.getDefault()) }.orEmpty(),
+                        readerPrism = ReaderPrism.displayed(user, ContentKind.MESSAGE),
                     )
                 }
             }

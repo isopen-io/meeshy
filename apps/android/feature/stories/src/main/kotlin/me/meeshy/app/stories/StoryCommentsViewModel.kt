@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.lang.ReaderPrism
+import me.meeshy.sdk.lang.displayed
 import me.meeshy.sdk.model.ContentRemovalReason
 import me.meeshy.sdk.model.PostCommentSettings
 import me.meeshy.sdk.model.SocketCommentReactionUpdateData
@@ -44,6 +45,7 @@ import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.SocialSocketManager
 import me.meeshy.sdk.story.StoryCommentsRepository
 import javax.inject.Inject
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 
 /** Ce que l'overlay de commentaires d'une story projette : le fil, l'attente d'un cache vide et l'issue d'une chasse. */
 @Immutable
@@ -146,7 +148,7 @@ class StoryCommentsViewModel @Inject constructor(
             comments = StoryCommentsState(count = payloadCount),
             viewerId = viewer?.id,
             viewerRole = viewer?.role,
-            readerLanguages = ReaderPrism.resolve(prefs),
+            readerLanguages = ReaderPrism.displayed(prefs, ContentKind.COMMENT),
         )
         val id = storyId ?: return
         socialSocket.joinPostRoom(id)

@@ -37,6 +37,8 @@ data class ConversationPreferencesWirePayload(
     val customName: String? = null,
     val reaction: String? = null,
     val readingMode: String = "auto",
+    /** Absent d'une passerelle plus ancienne : le choix connu de l'appareil reste. */
+    val translationDisplay: String? = null,
     val deletedForUserAt: String? = null,
     val clearHistoryBefore: String? = null,
     /** Le fond et l'accent personnels du lecteur ; absent d'une passerelle plus ancienne. */
@@ -107,6 +109,7 @@ fun ApiConversationPreferences?.applyRemote(
             customName = payload.customName,
             categoryId = payload.categoryId,
             mentionsOnly = payload.mentionsOnly,
+            translationDisplay = payload.translationDisplay ?: local.translationDisplay,
             reaction = payload.reaction,
             tags = payload.tags,
             orderInCategory = payload.orderInCategory,

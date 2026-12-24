@@ -327,6 +327,16 @@
     <string name="kit_progress_ring_countdown_hours">reste %1$d h %2$02d</string>
     <string name="kit_progress_ring_countdown_minutes">reste %1$d min</string>
     <string name="kit_progress_ring_countdown_over">terminé</string>
+    <string name="kit_translation_mark_explore">Explorer les langues</string>
+    <string name="kit_translation_mark_pending">Traduction en cours…</string>
+    <string name="kit_translation_mark_see_in">Voir en %1$s</string>
+    <string name="kit_translation_pill_failed">La traduction en %1$s n’a pas abouti</string>
+    <string name="kit_translation_pill_many_failed">%1$d traductions n’ont pas abouti</string>
+    <string name="kit_translation_pill_many_ready">%1$d traductions sont prêtes</string>
+    <string name="kit_translation_pill_partial">Traduction en %1$s prête en partie</string>
+    <string name="kit_translation_pill_ready">Traduction en %1$s prête</string>
+    <string name="kit_translation_pill_see">Voir</string>
+    <string name="kit_translation_sheet_configure_voice">Configurer ma voix</string>
     <string name="language_strip_more">Autres langues</string>
     <string name="lentille_mode_menu_selected">sélectionné</string>
     <string name="listening_category_browsing">Navigue</string>

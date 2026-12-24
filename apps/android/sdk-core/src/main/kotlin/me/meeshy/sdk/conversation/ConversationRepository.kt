@@ -895,6 +895,10 @@ class ConversationRepository @Inject constructor(
     suspend fun setMentionsOnlyOptimistic(id: String, mentionsOnly: Boolean): Boolean =
         updatePreferencesOptimistic(id) { it.copy(mentionsOnly = mentionsOnly) }
 
+    /** Ce que la conversation montre par défaut : `inherit`, `translated` ou `original` (#26314). */
+    suspend fun setTranslationDisplayOptimistic(id: String, display: String): Boolean =
+        updatePreferencesOptimistic(id) { it.copy(translationDisplay = display) }
+
     /**
      * Optimistic drag-to-category (re)assignment (parity iOS
      * `ConversationOptionsViewModel.setCategory`): the cached `categoryId` mutates
@@ -1021,6 +1025,7 @@ class ConversationRepository @Inject constructor(
                         isMuted = snapshot.isMuted,
                         isArchived = snapshot.isArchived,
                         mentionsOnly = snapshot.mentionsOnly,
+                        translationDisplay = snapshot.translationDisplay,
                         categoryId = snapshot.categoryId,
                         customName = snapshot.customName,
                         reaction = snapshot.reaction,

@@ -240,6 +240,9 @@
     <string name="settings_annex_folded">Collapsed</string>
     <string name="settings_annex_title">More settings</string>
     <string name="settings_annex_unfolded">Expanded</string>
+    <string name="settings_auto_translation">Automatically translate into %1$s</string>
+    <string name="settings_auto_translation_note">Translations are still improving and may contain mistakes.</string>
+    <string name="settings_auto_translation_note_original">The original is always one tap away.</string>
     <string name="settings_back">Back</string>
     <string name="settings_blocked_users">Blocked users</string>
     <string name="settings_data_export_button_done">Export complete</string>

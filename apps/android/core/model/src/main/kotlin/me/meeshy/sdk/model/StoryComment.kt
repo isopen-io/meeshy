@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model
 
 import me.meeshy.sdk.lang.LanguageResolver.ContentLanguagePreferences
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 
 /** Delivery state of a story comment as the overlay renders it. */
 enum class StoryCommentStatus {
@@ -65,7 +66,7 @@ fun StoryComment.displayedText(showOriginal: Boolean): String = if (showOriginal
 
 /** Re-résout le texte par le Prisme du lecteur, depuis les traductions gardées. */
 fun StoryComment.resolved(prefs: ContentLanguagePreferences): StoryComment {
-    val match = translations.preferredEntry(prefs, originalLanguage)
+    val match = translations.preferredEntry(prefs, originalLanguage, ContentKind.COMMENT)
     return copy(content = match?.text ?: originalContent, isTranslated = match != null)
 }
 
@@ -81,7 +82,7 @@ fun StoryComment.resolved(prefs: ContentLanguagePreferences): StoryComment {
  * [StoryCommentStatus.Sent].
  */
 fun ApiPostComment.toStoryComment(prefs: ContentLanguagePreferences): StoryComment {
-    val match = translations.preferredEntry(prefs, originalLanguage)
+    val match = translations.preferredEntry(prefs, originalLanguage, ContentKind.COMMENT)
     return StoryComment(
         id = id,
         clientId = null,

@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.feedback.FeedbackToastCenter
 import me.meeshy.sdk.lang.LanguageResolver
+import me.meeshy.sdk.lang.followingTranslationDisplay
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.analytics.ContentSurface
 import me.meeshy.sdk.model.analytics.ImpressionSource
@@ -139,7 +140,7 @@ class ProfilePostsViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            combine(model, sessionRepository.currentUser) { data, user -> project(data, user) }
+            combine(model, sessionRepository.currentUser.followingTranslationDisplay()) { data, user -> project(data, user) }
                 .collect { _state.value = it }
         }
         viewModelScope.launch {

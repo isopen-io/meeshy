@@ -20,6 +20,8 @@ import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.post.PostRepository
 import me.meeshy.sdk.report.ReportRepository
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 /**
@@ -28,6 +30,9 @@ import org.junit.Test
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ListedPostActionsTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     private val posts: PostRepository = mockk(relaxed = true)
     private val reports: ReportRepository = mockk(relaxed = true)

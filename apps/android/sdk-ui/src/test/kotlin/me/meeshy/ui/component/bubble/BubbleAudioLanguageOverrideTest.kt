@@ -7,6 +7,8 @@ import me.meeshy.sdk.model.ApiAttachmentTranslation
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.TranscriptionSegment
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 /**
@@ -14,6 +16,9 @@ import org.junit.Test
  * karaoké en langue B (TrackAndKaraokeCoherence).
  */
 class BubbleAudioLanguageOverrideTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     private class Prefs(
         override val systemLanguage: String?,

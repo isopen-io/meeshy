@@ -1,5 +1,6 @@
 package me.meeshy.app.chat
 
+import me.meeshy.sdk.lang.followingTranslationDisplay
 import me.meeshy.sdk.model.TypingNames
 import me.meeshy.sdk.e2ee.libsignal.EndToEndThreadAccess
 import me.meeshy.sdk.model.ApiMessage
@@ -41,7 +42,6 @@ import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.lang.ComposeLanguageDefault
 import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.lang.LanguageIdentifying
-import me.meeshy.sdk.lang.ReaderPrism
 import me.meeshy.sdk.media.MediaUploadQueue
 import me.meeshy.sdk.media.NetworkConditionMonitor
 import me.meeshy.sdk.mention.MentionContacts
@@ -378,7 +378,7 @@ class ChatViewModel @Inject constructor(
                         },
                     ).onEach { result -> result.windowOrNull()?.let { openingMemory.rememberWindow(conversationId, it) } },
                 ).coalesced(listGate, enriched = ChatUpdateCoalescer::enrichedIds),
-                sessionRepository.currentUser,
+                sessionRepository.currentUser.followingTranslationDisplay(),
                 reactions.ownReactions,
                 translation.showingOriginal,
                 recipientCount,
@@ -583,7 +583,7 @@ class ChatViewModel @Inject constructor(
         window = latestMessages.value.map { it.message },
         ownUserId = sessionRepository.currentUser.value?.id,
         unreadCount = unread, arrived = arrived, endToEnd = _state.value.isEndToEnd,
-        prism = sessionRepository.currentUser.value?.let { ReaderPrism.resolve(it, java.util.Locale.getDefault()) }.orEmpty(),
+        prism = translation.displayedPrism(),
         overrides = translation.activeLanguageOverride.value,
         showingOriginal = translation.showingOriginal.value,
     )

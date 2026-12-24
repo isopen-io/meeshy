@@ -1,6 +1,7 @@
 package me.meeshy.app.feed
 
 import me.meeshy.sdk.lang.ReaderPrism
+import me.meeshy.sdk.lang.displayed
 import me.meeshy.sdk.model.SocialAudioSurface
 import me.meeshy.sdk.model.LanguageData
 import me.meeshy.sdk.model.SocialAudioChoice
@@ -21,6 +22,7 @@ import me.meeshy.sdk.model.carriesStickerReference
 import me.meeshy.sdk.model.stickerPart
 import me.meeshy.sdk.model.displayContent
 import me.meeshy.sdk.model.isTranslated
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 import me.meeshy.ui.component.bubble.LanguageChip
 import me.meeshy.ui.component.bubble.PostLanguageStrip
 
@@ -163,7 +165,7 @@ object CommentProjection {
             isPending = isPending,
             isOwn = currentUserId != null && comment.author?.id == currentUserId,
             depth = depth,
-            media = mediaPreviews(comment, mediaBaseUrl, ReaderPrism.resolve(preferences), audioOverride = activeLanguageCode)
+            media = mediaPreviews(comment, mediaBaseUrl, ReaderPrism.displayed(preferences, ContentKind.VOICE), audioOverride = activeLanguageCode)
                 .filterNot { it.id == sticker?.pictureMediaId },
             sticker = sticker?.spec,
             carriesStickerReference = comment.carriesStickerReference,
@@ -245,7 +247,7 @@ object CommentProjection {
     ): String? {
         val originalCode = comment.originalLanguage.normalizedCode()
         val preferredCode = LanguageResolver
-            .preferredTranslation(comment.translations.toTranslationRows(), preferences, comment.originalLanguage)
+            .preferredTranslation(comment.translations.toTranslationRows(), preferences, comment.originalLanguage, ContentKind.COMMENT)
             ?.targetLanguage?.normalizedCode()
         val requested = override.normalizedCode()?.takeIf { it.hasContentIn(comment, originalCode) }
         return requested ?: (preferredCode ?: originalCode)

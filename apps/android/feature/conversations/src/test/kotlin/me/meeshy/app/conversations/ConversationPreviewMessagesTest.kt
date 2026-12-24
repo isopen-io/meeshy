@@ -7,9 +7,14 @@ import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageSender
 import me.meeshy.sdk.model.ApiTextTranslation
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 class ConversationPreviewMessagesTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     private val labels = LastMessagePreviewLabels(
         photo = "📷 Photo",

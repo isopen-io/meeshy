@@ -5,6 +5,8 @@ import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiTextTranslation
 import me.meeshy.sdk.model.BubbleSecondaryPanel
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 private data class SecondaryPrefs(
@@ -14,6 +16,9 @@ private data class SecondaryPrefs(
 ) : LanguageResolver.ContentLanguagePreferences
 
 class BubbleSecondaryContentTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     private val prefs = SecondaryPrefs(systemLanguage = "fr", regionalLanguage = "es", customDestinationLanguage = "de")
 

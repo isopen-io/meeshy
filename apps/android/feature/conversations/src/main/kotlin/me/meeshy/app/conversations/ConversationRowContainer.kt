@@ -1,6 +1,8 @@
 package me.meeshy.app.conversations
 
 import me.meeshy.sdk.lang.ReaderPrism
+import me.meeshy.sdk.lang.displayed
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 import me.meeshy.ui.call.LocalActiveCallIdentity
 import me.meeshy.ui.call.LocalReturnToActiveCall
 import androidx.compose.animation.core.animateFloatAsState
@@ -104,7 +106,7 @@ internal fun ConversationRowContainer(
             // Prisme Linguistique: la rangée sert la même traduction que l'aperçu appui long;
             // des préférences absentes (session non hydratée) donnent le prisme vide, donc l'original.
             resolvedContent = conversation.resolvedLastMessagePreview(
-                model.currentUserPrefs?.let { ReaderPrism.resolve(it, java.util.Locale.getDefault()) }.orEmpty(),
+                ReaderPrism.displayed(model.currentUserPrefs, ContentKind.MESSAGE, conversation.id),
             ),
         ),
     )

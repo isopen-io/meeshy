@@ -544,15 +544,6 @@
    ]
   },
   {
-   "status": "a-porter",
-   "reason": "Réglage « original ou traduction » et demandes de traduction gardées par le serveur (#26312) : servis par la passerelle avant leurs clients. La feuille de traduction du kit (#26313) est prête, Android les portera en la branchant dans ses écrans.",
-   "routes": [
-    "GET /api/v1/translation-display",
-    "GET /api/v1/translation-requests",
-    "POST /api/v1/translation-requests"
-   ]
-  },
-  {
    "status": "implementee-par-transport",
    "reason": "Ajouter au Kernel sans code (#25158) : appelées par KernelService à travers KernelTransport, dont RetrofitKernelTransport reçoit le chemin en @Url. Leurs gabarits vivent dans KernelRoute et KernelRouteParityTest les confronte à ceux du manifeste.",
    "routes": [

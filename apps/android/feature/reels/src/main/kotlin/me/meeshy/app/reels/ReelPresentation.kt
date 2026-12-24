@@ -1,6 +1,8 @@
 package me.meeshy.app.reels
 
+import me.meeshy.sdk.lang.displayed
 import me.meeshy.sdk.model.trackedLinkMap
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 import me.meeshy.sdk.util.resolveMediaUrl
 import me.meeshy.sdk.util.resolveServedImageUrl
 import me.meeshy.sdk.model.ApiPost
@@ -111,7 +113,7 @@ object ReelBuilder {
                 val audio = audioMedia?.servedAudioUrl(
                     surface = SocialAudioSurface.REEL,
                     carrierLanguage = post.originalLanguage,
-                    preferredLanguages = preferences?.let { ReaderPrism.resolve(it) }.orEmpty(),
+                    preferredLanguages = ReaderPrism.displayed(preferences, ContentKind.VOICE),
                     resolveUrl = resolve,
                 )
                 val video = (layout as? ReelMediaLayout.Video)?.media

@@ -2,7 +2,8 @@ package me.meeshy.ui.component.kit
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -22,12 +23,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.meeshy.ui.R
@@ -39,7 +42,7 @@ import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
 
 @Composable
-private fun rememberTranslationMarkWords(): MeeshyTranslationMarkWords {
+internal fun rememberTranslationMarkWords(): MeeshyTranslationMarkWords {
     val resources = LocalContext.current.resources
     val configuration = LocalConfiguration.current
     return remember(resources, configuration) {
@@ -52,6 +55,8 @@ private fun rememberTranslationMarkWords(): MeeshyTranslationMarkWords {
             showOriginal = resources.getString(R.string.kit_translation_mark_show_original),
             valueOriginal = resources.getString(R.string.kit_translation_mark_value_original),
             valueTranslated = resources.getString(R.string.kit_translation_mark_value_translated),
+            seeIn = { resources.getString(R.string.kit_translation_mark_see_in, it) },
+            pending = resources.getString(R.string.kit_translation_mark_pending),
         )
     }
 }
@@ -64,9 +69,12 @@ private fun rememberTranslationMarkWords(): MeeshyTranslationMarkWords {
  * Elle ANNONCE ce que l'hôte rend et ne résout rien : l'hôte remet [isShowingOriginal] et le nom de langue, déjà accordé
  * (« l'italien »). Sous 320 dp le point s'en va et la bascule passe sous la mention ; la bascule garde une cible de 44 dp,
  * s'éteint à 50 % tant que [isPending], et le changement de mention se fond en 200 ms (rien sous mouvement réduit).
+ * En [MeeshyTranslationMarkDensity.Action] elle se réduit au glyphe et à son verbe. [verb] : le verbe dit par l'hôte
+ * (« Voir en français »). [onExplore] : l'appui long ouvre la feuille des langues.
  * Jumeau iOS : `MeeshyTranslationMark`.
  */
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 @Suppress("LongParameterList", "LongMethod")
 public fun MeeshyTranslationMark(
     modifier: Modifier = Modifier,
@@ -77,6 +85,8 @@ public fun MeeshyTranslationMark(
     tint: Color? = null,
     isPending: Boolean = false,
     onToggle: (() -> Unit)? = null,
+    verb: String? = null,
+    onExplore: (() -> Unit)? = null,
 ) {
     val reduce = LocalReduceMotion.current
     val resolvedMode = MeeshyTranslationMarkRecipe.resolveMode(mode, isShowingOriginal)
@@ -85,6 +95,22 @@ public fun MeeshyTranslationMark(
     val tokens = MeeshyTheme.tokens
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val exploreLabel = stringResource(R.string.kit_translation_mark_explore)
+    val gesture: (MeeshyTranslationMarkValues) -> Modifier = { values ->
+        Modifier.combinedClickable(
+            interactionSource = interaction,
+            indication = null,
+            role = Role.Button,
+            onLongClickLabel = exploreLabel.takeIf { onExplore != null },
+            onLongClick = onExplore,
+            onClick = { if (values.acceptsToggle) onToggle?.invoke() },
+        )
+    }
+    if (density == MeeshyTranslationMarkDensity.Action) {
+        val values = MeeshyTranslationMarkRecipe.resolve(density, resolvedMode, onToggle != null, pressed, isPending, 0f, reduce)
+        MarkAction(verb ?: words.toggle(resolvedMode), values, accent, modifier.then(gesture(values)))
+        return
+    }
     BoxWithConstraints(modifier = modifier) {
         val values = MeeshyTranslationMarkRecipe.resolve(density, resolvedMode, onToggle != null, pressed, isPending, maxWidth.value, reduce)
         val mention = words.mention(resolvedMode, languageName)
@@ -103,10 +129,10 @@ public fun MeeshyTranslationMark(
             }
         }
         val toggle: @Composable () -> Unit = {
-            val verb = words.toggle(resolvedMode)
+            val said = verb ?: words.toggle(resolvedMode)
             val state = words.toggleValue(resolvedMode)
             Text(
-                verb,
+                said,
                 color = accent,
                 fontSize = values.textSizeSp.sp,
                 fontWeight = FontWeight(values.toggleWeight),
@@ -114,8 +140,8 @@ public fun MeeshyTranslationMark(
                     .meeshyTapTarget(values.tapTargetDp.dp)
                     .graphicsLayer { scaleX = values.toggleScale; scaleY = values.toggleScale }
                     .alpha(values.toggleOpacity * values.toggleInkOpacity)
-                    .semantics { contentDescription = verb; stateDescription = state; role = Role.Button }
-                    .clickable(interactionSource = interaction, indication = null, enabled = values.acceptsToggle, role = Role.Button) { onToggle?.invoke() },
+                    .semantics { contentDescription = said; stateDescription = state; role = Role.Button }
+                    .then(gesture(values)),
             )
         }
         val line: @Composable () -> Unit = {
@@ -131,5 +157,29 @@ public fun MeeshyTranslationMark(
         } else {
             line()
         }
+    }
+}
+
+/** Une seule cible, glyphe compris. */
+@Composable
+private fun MarkAction(verb: String, values: MeeshyTranslationMarkValues, accent: Color, gesture: Modifier) {
+    Row(
+        Modifier
+            .meeshyTapTarget(values.tapTargetDp.dp)
+            .then(gesture)
+            .graphicsLayer { scaleX = values.toggleScale; scaleY = values.toggleScale }
+            .alpha(values.toggleOpacity * values.toggleInkOpacity),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(MeeshyIcons.Translate, contentDescription = null, tint = accent, modifier = Modifier.size(values.glyphSizeDp.dp).decorative())
+        Text(
+            verb,
+            color = accent,
+            fontSize = values.textSizeSp.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

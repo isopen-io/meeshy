@@ -36,12 +36,17 @@ import me.meeshy.sdk.post.PostRepository
 import me.meeshy.sdk.privacy.InMemoryPrivacyPreferencesStore
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.SocialSocketManager
+import me.meeshy.sdk.translation.AutomaticTranslationRule
 import org.junit.After
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PostDetailViewModelTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     private val dispatcher = UnconfinedTestDispatcher()
 

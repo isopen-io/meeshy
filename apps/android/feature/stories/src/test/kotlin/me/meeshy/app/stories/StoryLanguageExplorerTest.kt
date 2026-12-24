@@ -5,9 +5,14 @@ import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.model.StoryItem
 import me.meeshy.sdk.model.StoryTextObject
 import me.meeshy.sdk.model.StoryTranslation
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 class StoryLanguageExplorerTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     private data class Prefs(
         override val systemLanguage: String? = null,

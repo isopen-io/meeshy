@@ -6,13 +6,15 @@ import me.meeshy.sdk.model.ApiAttachmentTranscription
 import me.meeshy.sdk.model.ApiAttachmentTranslation
 import me.meeshy.sdk.model.ApiForwardedConversation
 import me.meeshy.sdk.model.ApiForwardedFrom
-import me.meeshy.sdk.model.ForwardAttribution
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.ApiMessageSender
 import me.meeshy.sdk.model.ApiPostReplyTarget
 import me.meeshy.sdk.model.ApiTextTranslation
+import me.meeshy.sdk.model.ForwardAttribution
 import me.meeshy.sdk.model.MessageEffectFlags
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 private data class Prefs(
@@ -68,6 +70,10 @@ private fun message(
 )
 
 class BubbleContentBuilderTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule(java.util.Locale.JAPANESE)
+
     private fun built(msg: ApiMessage, isSlowSend: Boolean = false) =
         BubbleContentBuilder.build(msg, currentUserId = "me", preferences = french, isSlowSend = isSlowSend)
 

@@ -353,6 +353,10 @@
     <string name="conversation_options_tag_placeholder">Añadir una etiqueta…</string>
     <string name="conversation_options_tag_remove">Quitar la etiqueta %1$s</string>
     <string name="conversation_options_tags">Etiquetas</string>
+    <string name="conversation_options_translation">Traducción</string>
+    <string name="conversation_options_translation_inherit">Como el ajuste general</string>
+    <string name="conversation_options_translation_original">Siempre el original</string>
+    <string name="conversation_options_translation_translated">Traducir siempre</string>
     <string name="conversation_options_unarchive">Desarchivar</string>
     <string name="conversation_options_unarchive_title">¿Desarchivar la conversación?</string>
     <string name="conversation_settings_announcement">Modo anuncio</string>

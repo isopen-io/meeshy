@@ -3,6 +3,7 @@ package me.meeshy.app.feed
 import me.meeshy.sdk.lang.ReaderPrism
 import androidx.compose.runtime.Immutable
 import me.meeshy.sdk.lang.LanguageResolver
+import me.meeshy.sdk.lang.displayed
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.ApiRepostOf
 import me.meeshy.sdk.model.FeedMediaType
@@ -16,6 +17,7 @@ import me.meeshy.sdk.model.isoToEpochMillisOrNull
 import me.meeshy.sdk.model.isTranslated
 import me.meeshy.sdk.story.toStoryItem
 import me.meeshy.sdk.theme.DynamicColorGenerator
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 
 /**
  * A reposted/quoted post projected for the embedded quote cell rendered inside a
@@ -189,7 +191,7 @@ object RepostEmbedBuilder {
             isStory = repost.type.equals("story", ignoreCase = true),
             isReel = repost.type.equals("reel", ignoreCase = true),
             location = FeedPostLocationBuilder.build(repost.location),
-            media = FeedMediaMapper.map(repost.media, ReaderPrism.resolve(preferences), mediaBaseUrl),
+            media = FeedMediaMapper.map(repost.media, ReaderPrism.displayed(preferences, ContentKind.CAPTION), mediaBaseUrl),
             originalLanguage = repost.originalLanguage,
             displayedLanguage = repost.servedLanguage(preferences),
             languageFlags = RepostEmbedLanguages.flags(repost, displayed = repost.servedLanguage(preferences), secondary = null),
@@ -202,7 +204,7 @@ object RepostEmbedBuilder {
             originalRepostOfId = repost.originalRepostOfId?.takeIf { it.isNotBlank() },
             reelCover = repost.takeIf { it.type.equals("reel", ignoreCase = true) }?.let {
                 ReelCoverResolver.resolve(
-                    media = FeedMediaMapper.map(it.media, ReaderPrism.resolve(preferences), mediaBaseUrl),
+                    media = FeedMediaMapper.map(it.media, ReaderPrism.displayed(preferences, ContentKind.CAPTION), mediaBaseUrl),
                     accentHex = DynamicColorGenerator.colorForName(repost.author?.id?.takeIf { id -> id.isNotBlank() } ?: authorLabel(repost).orEmpty()),
                 ) { null }
             },

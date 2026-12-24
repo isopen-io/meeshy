@@ -21,6 +21,9 @@ import me.meeshy.sdk.model.VoiceQueueProtection
 import me.meeshy.sdk.model.playback.AudioLanguageStripLaw
 import me.meeshy.sdk.model.translation.ServerTranslationAdmission
 import me.meeshy.sdk.model.translation.TranslationRequestFailure
+import me.meeshy.sdk.lang.ReaderPrism
+import me.meeshy.sdk.lang.displayed
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 import me.meeshy.ui.component.bubble.RowFailure
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.MessageSocketManager
@@ -60,6 +63,9 @@ internal class ChatTranslationController(
     /** Les clés `attachmentId|langue` des traductions audio encore attendues : l'état « en cours » d'une voix survit à la feuille. */
     private val audioPendingKeys: Flow<Set<String>> = flowOf(emptySet()),
 ) {
+
+    /** Les langues dans lesquelles un message s'affiche ici de lui-même : vides, l'original. */
+    fun displayedPrism() = ReaderPrism.displayed(sessionRepository.currentUser.value, ContentKind.MESSAGE, conversationId)
 
     private val mutableFailures = MutableStateFlow<Map<String, TranslationRequestFailure>>(emptyMap())
 
@@ -429,7 +435,7 @@ internal class ChatTranslationController(
         activeLanguageOverride.value[messageId]?.let { return it.normalizedCode() }
         val original = message.originalLanguage.normalizedCode()
         if (messageId in showingOriginal.value) return original
-        return LanguageResolver.preferredTranslation(message.translations, prefs, message.originalLanguage)
+        return LanguageResolver.preferredTranslation(message.translations, prefs, message.originalLanguage, ContentKind.MESSAGE, conversationId)
             ?.targetLanguage?.normalizedCode()
             ?: original
     }

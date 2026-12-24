@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.lang.LanguageResolver
+import me.meeshy.sdk.lang.followingTranslationDisplay
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.net.NetworkResult
@@ -72,7 +73,7 @@ class HashtagResultsViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            combine(listState, sessionRepository.currentUser, status, actions.state) { list, user, st, gestures ->
+            combine(listState, sessionRepository.currentUser.followingTranslationDisplay(), status, actions.state) { list, user, st, gestures ->
                 project(list, user, st, gestures)
             }.collect { projected -> _state.value = projected }
         }

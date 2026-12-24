@@ -56,6 +56,8 @@ public class MeeshyTranslationSheetActions(
     public val transcribe: (() -> Unit)? = null,
     public val correctSpokenLanguage: (() -> Unit)? = null,
     public val report: (() -> Unit)? = null,
+    /** Donner l'accord de traiter sa voix, quand c'est lui qui manque. */
+    public val configureVoice: (() -> Unit)? = null,
 )
 
 /** La feuille s'ouvre à mi-hauteur et monte jusqu'à la liste entière. Jumeau iOS : `MeeshyTranslationSheetMetrics`. */
@@ -75,8 +77,10 @@ public object MeeshyTranslationSheetMetrics {
     }
 
     /** « Français » : le nom système, une capitale en tête de rangée. */
-    public fun languageName(code: String, locale: Locale): String =
-        Locale.forLanguageTag(code).getDisplayLanguage(locale).ifBlank { code }.replaceFirstChar { it.titlecase(locale) }
+    public fun languageName(code: String, locale: Locale): String = spokenLanguage(code, locale).replaceFirstChar { it.titlecase(locale) }
+
+    /** « français » : le nom tel que le système le dit au milieu d'une phrase. */
+    public fun spokenLanguage(code: String, locale: Locale): String = Locale.forLanguageTag(code).getDisplayLanguage(locale).ifBlank { code }
 
     private fun folded(text: String): String = Normalizer.normalize(text.trim(), Normalizer.Form.NFD).replace(MARKS, "").lowercase()
 }
@@ -215,17 +219,28 @@ private fun SheetRow(row: TranslationSheetLaw.Row, actions: MeeshyTranslationShe
             RowState.FAILED -> RowTexts(name, failureText(row.failure), inks.error, row, inks, fill)
             RowState.ORIGINAL, RowState.AVAILABLE, RowState.OFFERED -> LanguageChoice(name, row, actions, inks, fill)
         }
-        if (row.canRetry) {
-            val spoken = stringResource(R.string.kit_translation_sheet_retry_in, name)
-            Row(
-                Modifier.clickable(role = Role.Button) { actions.request(row.language) }
-                    .heightIn(min = MeeshyTranslationSheetMetrics.ROW_HEIGHT_DP.dp)
-                    .padding(horizontal = 8.dp)
-                    .clearAndSetSemantics { contentDescription = spoken },
-                verticalAlignment = Alignment.CenterVertically,
-            ) { Text(stringResource(R.string.kit_translation_sheet_retry), color = inks.accent, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+        val configureVoice = actions.configureVoice?.takeIf { row.failure == TranslationRequest.Failure.CONSENT_REQUIRED }
+        if (configureVoice != null) {
+            val verb = stringResource(R.string.kit_translation_sheet_configure_voice)
+            SheetRemedy(verb, verb, inks, configureVoice)
+        } else if (row.canRetry) {
+            SheetRemedy(stringResource(R.string.kit_translation_sheet_retry), stringResource(R.string.kit_translation_sheet_retry_in, name), inks) {
+                actions.request(row.language)
+            }
         }
     }
+}
+
+/** Le geste qui répare une rangée en échec. */
+@Composable
+private fun SheetRemedy(title: String, spoken: String, inks: SheetInks, onClick: () -> Unit) {
+    Row(
+        Modifier.clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = MeeshyTranslationSheetMetrics.ROW_HEIGHT_DP.dp)
+            .padding(horizontal = 8.dp)
+            .semantics { contentDescription = spoken },
+        verticalAlignment = Alignment.CenterVertically,
+    ) { Text(title, color = inks.accent, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clearAndSetSemantics {}) }
 }
 
 @Composable

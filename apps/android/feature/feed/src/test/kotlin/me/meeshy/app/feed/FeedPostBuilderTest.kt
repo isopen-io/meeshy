@@ -11,11 +11,16 @@ import me.meeshy.sdk.model.ApiRepostOf
 import me.meeshy.sdk.model.MosaicLayoutMode
 import me.meeshy.sdk.model.SharedPlace
 import me.meeshy.sdk.model.StoryEffects
+import me.meeshy.sdk.translation.AutomaticTranslationRule
 import me.meeshy.ui.component.media.MosaicArrangement
 import me.meeshy.ui.component.media.MosaicLayout
+import org.junit.Rule
 import org.junit.Test
 
 class FeedPostBuilderTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule(java.util.Locale.JAPANESE)
 
     private data class Prefs(
         override val systemLanguage: String? = null,

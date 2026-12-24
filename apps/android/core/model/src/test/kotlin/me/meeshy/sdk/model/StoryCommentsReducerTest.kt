@@ -1,9 +1,13 @@
 package me.meeshy.sdk.model
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 class StoryCommentsReducerTest {
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     private companion object {
         const val LAUGH = "\uD83E\uDD23"

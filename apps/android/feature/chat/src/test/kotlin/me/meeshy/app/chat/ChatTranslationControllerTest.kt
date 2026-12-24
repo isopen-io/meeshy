@@ -26,10 +26,15 @@ import me.meeshy.sdk.model.TranslationEvent
 import me.meeshy.sdk.model.playback.AudioLanguageStripLaw
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.MessageSocketManager
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatTranslationControllerTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     /** Reads fr, es and de: fr and es are translated, de is configured but has no content. */
     private val viewer = MeeshyUser(

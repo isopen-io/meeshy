@@ -1,5 +1,6 @@
 package me.meeshy.ui.component.bubble
 
+import me.meeshy.sdk.lang.displayed
 import me.meeshy.sdk.model.showsExternalOrigin
 import me.meeshy.sdk.model.reading.focal.FocalCallParticipants
 import me.meeshy.sdk.model.EndToEndRegime
@@ -41,6 +42,7 @@ import me.meeshy.sdk.model.VoiceQueueProtection
 import me.meeshy.sdk.model.profile.ProfileSheetUser
 import me.meeshy.sdk.model.profile.from
 import me.meeshy.sdk.theme.DynamicColorGenerator
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 
 public object BubbleContentBuilder {
 
@@ -93,7 +95,7 @@ public object BubbleContentBuilder {
         // translation (or original when no translation is preferred).
         val originalCode = message.originalLanguage.normalizedCode()
         val preferredCode = LanguageResolver
-            .preferredTranslation(message.translations, preferences, message.originalLanguage)
+            .preferredTranslation(message.translations, preferences, message.originalLanguage, ContentKind.MESSAGE, message.conversationId)
             ?.targetLanguage?.normalizedCode()
         val requestedActive = activeLanguageCode.normalizedCode()
             ?.takeIf { it.hasContentIn(message, originalCode) }
@@ -116,7 +118,7 @@ public object BubbleContentBuilder {
         val noticeLanguage = readerLanguage ?: preferences.systemLanguage ?: preferences.deviceLocale
             ?: Locale.getDefault().language
         val quoted = BubbleQuotedReplyBuilder.build(
-            message.replyTo, preferences, mediaBaseUrl, viewerId = currentUserId, noticeLanguage = noticeLanguage,
+            message.replyTo, preferences.displayed(ContentKind.MESSAGE, message.conversationId), mediaBaseUrl, viewerId = currentUserId, noticeLanguage = noticeLanguage,
         )
         val replyToDeleted = quoted?.isDeleted == true
         // Story/mood-reply preview. A message reply (`replyTo`) takes precedence,
@@ -132,7 +134,7 @@ public object BubbleContentBuilder {
         val attachments = BubbleAttachmentBuilder.build(
             visibleAttachments = visibleAttachments,
             effects = message.effects,
-            preferences = preferences,
+            preferences = preferences.displayed(ContentKind.VOICE, message.conversationId),
             mediaBaseUrl = mediaBaseUrl,
             displayDensity = displayDensity,
             contactScope = ContactCardResolutionScope.of(message),

@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.lang.LanguageResolver
+import me.meeshy.sdk.lang.followingTranslationDisplay
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.ContentFetchFailure
 import me.meeshy.sdk.model.EngagementSessions
@@ -180,7 +181,7 @@ class PostDetailViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            combine(rawPost, sessionRepository.currentUser, activeCode, status, liveOverlay) {
+            combine(rawPost, sessionRepository.currentUser.followingTranslationDisplay(), activeCode, status, liveOverlay) {
                 post, user, active, st, overlay ->
                 project(post, user, active, st, overlay)
             }.collect { projected -> _state.value = projected }

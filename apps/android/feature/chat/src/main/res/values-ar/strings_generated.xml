@@ -374,6 +374,10 @@
     <string name="conversation_options_tag_placeholder">إضافة وسم…</string>
     <string name="conversation_options_tag_remove">إزالة الوسم %1$s</string>
     <string name="conversation_options_tags">الوسوم</string>
+    <string name="conversation_options_translation">الترجمة</string>
+    <string name="conversation_options_translation_inherit">مثل الإعداد العام</string>
+    <string name="conversation_options_translation_original">النص الأصلي دائمًا</string>
+    <string name="conversation_options_translation_translated">الترجمة دائمًا</string>
     <string name="conversation_options_unarchive">إلغاء الأرشفة</string>
     <string name="conversation_options_unarchive_title">إلغاء أرشفة المحادثة؟</string>
     <string name="conversation_settings_announcement">وضع الإعلان</string>

@@ -2,6 +2,7 @@ package me.meeshy.app.feed
 
 import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.cache.valueOrNull
+import me.meeshy.sdk.lang.followingTranslationDisplay
 import me.meeshy.sdk.model.CommentLikeState
 import me.meeshy.sdk.model.CommentQuotedMedia
 import me.meeshy.sdk.model.CommentSendGate
@@ -214,7 +215,7 @@ class PostCommentsViewModel @Inject constructor(
         }
         observeQueuedGestureRollbacks()
         viewModelScope.launch {
-            combine(thread, sessionRepository.currentUser, status, likes, replies) { t, user, st, likeState, replyState ->
+            combine(thread, sessionRepository.currentUser.followingTranslationDisplay(), status, likes, replies) { t, user, st, likeState, replyState ->
                 ProjectionInputs(t, user, st, likeState, replyState)
             }.combine(composer) { inputs, replyTarget ->
                 inputs to replyTarget

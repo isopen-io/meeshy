@@ -324,6 +324,16 @@
     <string name="kit_progress_ring_countdown_hours">%1$d h %2$02d left</string>
     <string name="kit_progress_ring_countdown_minutes">%1$d min left</string>
     <string name="kit_progress_ring_countdown_over">ended</string>
+    <string name="kit_translation_mark_explore">Explore languages</string>
+    <string name="kit_translation_mark_pending">Translating…</string>
+    <string name="kit_translation_mark_see_in">See in %1$s</string>
+    <string name="kit_translation_pill_failed">The %1$s translation didn’t work</string>
+    <string name="kit_translation_pill_many_failed">%1$d translations didn’t work</string>
+    <string name="kit_translation_pill_many_ready">%1$d translations are ready</string>
+    <string name="kit_translation_pill_partial">%1$s translation partly ready</string>
+    <string name="kit_translation_pill_ready">%1$s translation ready</string>
+    <string name="kit_translation_pill_see">View</string>
+    <string name="kit_translation_sheet_configure_voice">Set up my voice</string>
     <string name="language_strip_more">Other languages</string>
     <string name="lentille_mode_menu_selected">selected</string>
     <string name="listening_category_browsing">Browsing</string>
