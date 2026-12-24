@@ -15,7 +15,7 @@ const ecrans = html.slice(html.indexOf('const g='));
 const vues = [...html.matchAll(/^\{id:'([A-Z]\d)'/gm)].map(([, id]) => id);
 
 test('chaque vue a sa capture et sa ligne dans le texte, et aucune capture n’est orpheline', () => {
-  assert.equal(vues.length, 22);
+  assert.equal(vues.length, 25);
   for (const id of vues) {
     assert.ok(existsSync(join(here, 'vues', `${id}.png`)), `la capture ${id}.png existe`);
     assert.ok(texte.includes(`reglages-conversation-vue-finale/vues/${id}.png`), `${id} est dans le texte`);
@@ -37,8 +37,14 @@ test('chaque fond dessiné existe en clair et en sombre', () => {
 });
 
 test('la durée se choisit par puces ou se tape en minutes, avec sa valeur en clair', () => {
-  assert.ok(ecrans.includes("ch:['Désactivée','30 min','1 h','12 h','7 j','1 mois','1 an']"));
-  for (const valeur of ['= 1 heure', '= 14 jours', '≈ 2 mois 9 jours', '1 an maximum']) assert.ok(ecrans.includes(valeur), valeur);
+  assert.ok(ecrans.includes("ch:['Désactivée','30 min','1 h','12 h','24 h','7 j','1 mois','3 mois','9 mois','1 an']"));
+  for (const valeur of ['= 1 heure', '= 14 jours', '≈ 2 mois 9 jours', '5 ans maximum']) assert.ok(ecrans.includes(valeur), valeur);
+});
+
+test('le fond se choisit pour moi et pour tous, avec une image ou une vidéo', () => {
+  assert.ok(ecrans.includes("fondc:'Fond commun'") && ecrans.includes("sec('Fond','Tout voir',1)"));
+  assert.ok(ecrans.includes("sec('Fond commun','Tout voir',1)"), 'le groupe a aussi son fond commun');
+  for (const mot of ["['Commun',", "['Photo, vidéo',", "choisir('Choisir','images')", "choisir('Caméra','camera')", 'Awa a changé le fond']) assert.ok(ecrans.includes(mot), mot);
 });
 
 test('chaque affichage a sa vignette et son aperçu', () => {
