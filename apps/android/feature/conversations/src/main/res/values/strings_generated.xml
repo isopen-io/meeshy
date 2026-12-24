@@ -263,6 +263,8 @@
         <item quantity="one">1 unread message</item>
         <item quantity="other">%1$d unread messages</item>
     </plurals>
+    <string name="row_call_live_audio">In an audio call</string>
+    <string name="row_call_live_video">In a video call</string>
     <string name="row_in_call_a11y">You\'re in the call</string>
     <string name="row_in_call_back_hint">Double-tap to go back to the call</string>
     <string name="row_in_call_chip">Inside</string>

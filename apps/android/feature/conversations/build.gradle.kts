@@ -72,3 +72,10 @@ dependencies {
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
 }
+
+// #24314 — la ligne d'appel rejoue le fichier de cas commun : sans cette entrée, un cas modifié laisse la tâche « à jour ».
+tasks.withType<Test>().configureEach {
+    inputs.file(rootProject.file("../../packages/shared/fixtures/conversation-preview-cases.json"))
+        .withPropertyName("sharedConversationPreviewCases")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
