@@ -36,7 +36,7 @@ const ROUTES = [
   ['POST', '/kernel/deposits/discard'],
 ] as const;
 
-describe('les routes de dépôt, tant que la fonction n’est pas ouverte', () => {
+describe('les routes de dépôt, sur une passerelle sans serveur OPAQUE', () => {
   it.each(ROUTES)('%s %s : 503, sans cache', async (method, url) => {
     const app = await closedApp();
     const part = url.includes('/parts/');

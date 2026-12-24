@@ -1,5 +1,6 @@
 /** Les plafonds des dépôts (#25158, § 6.6) : chacun mène au parcours du code, sauf le quota, qui vaut pour les deux. */
 import { KERNEL_DEPOSIT_LIMITS } from '@meeshy/shared/types/kernel-deposit';
+import { kernelDepositBudget } from '../../../utils/kernel-deposit-budget';
 import { KERNEL_VAULT_QUOTA } from '../KernelVaultService';
 import { EPOCH, kernelWorld, sealOf } from './kernel-deposit-world';
 
@@ -27,6 +28,25 @@ describe('les jetons', () => {
     expect(refused.json.retryAfter).toBe(Number(refused.headers['retry-after']));
     expect(Number(refused.headers['retry-after'])).toBeGreaterThan(0);
     await codeStillWorks(w);
+  });
+
+  it('1 000 par jour, au fil des heures', async () => {
+    const now = jest.spyOn(Date, 'now');
+    try {
+      const { spendToken } = kernelDepositBudget({ redis: null } as never);
+      const start = new Date('2026-12-24T00:00:00Z').getTime();
+      const waits: number[] = [];
+      for (let hour = 0; hour < 4; hour += 1) {
+        now.mockReturnValue(start + hour * 3_600_001);
+        const left = KERNEL_DEPOSIT_LIMITS.tokensPerDay - hour * KERNEL_DEPOSIT_LIMITS.tokensPerHour;
+        for (let n = 0; n < Math.min(left, KERNEL_DEPOSIT_LIMITS.tokensPerHour); n += 1) waits.push(await spendToken('compte-du-jour') ?? 0);
+      }
+      expect(waits).toEqual(Array(KERNEL_DEPOSIT_LIMITS.tokensPerDay).fill(0));
+      expect(await spendToken('compte-du-jour')).toBeGreaterThan(3600);
+      expect(await spendToken('un-autre-compte') ?? 0).toBe(0);
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it('un élément déjà gardé n’en prend pas', async () => {
