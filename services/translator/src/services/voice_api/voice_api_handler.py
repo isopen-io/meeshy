@@ -274,7 +274,8 @@ class VoiceAPIHandler:
             mobile_transcription=mobile_transcription,
             original_sender_id=original_sender_id,
             job_id=request_data.get('taskId'),
-            owns_audio=owns_audio
+            owns_audio=owns_audio,
+            announces_to=request_data.get('announcesTo')
         )
 
     # ═══════════════════════════════════════════════════════════════════════════
