@@ -6,6 +6,7 @@ Référence de **vocabulaire** de l'épure des interfaces (#17584, socle #17587)
 - Une ligne par concept, triées par identifiant de concept.
 - Un libellé NOMME (règle 1) ; un titre de section porte le verbe, une rangée un nom (règle 3).
 - La colonne « Remplace » cite le libellé long que le libellé court remplace à l'écran : ce texte-là ne disparaît pas, il passe derrière un (i), une fiche ou « Plus ».
+- **Exception** : un texte qui dit ce que Meeshy envoie, garde ou détruit ne passe derrière rien. Il quitte l'interface et s'écrit dans les conditions d'utilisation (`CLAUDE.md` § Critical Rules, #26346).
 - La colonne « Déjà partagé par » cite les clés qui portent déjà ce mot ; « — » signale un concept neuf, dont la traduction est proposée ici et se relit à la première PR qui l'emploie.
 - Un concept absent : le libellé du web s'il est déjà fusionné, sinon une proposition dans la PR (section « Lexique »).
 
