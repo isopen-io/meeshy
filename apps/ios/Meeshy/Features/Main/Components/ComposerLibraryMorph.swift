@@ -3,58 +3,6 @@ import PhotosUI
 import MeeshySDK
 import MeeshyUI
 
-/// **Le panneau d'ajout DEVIENT la photothèque d'Apple** (#26142). Au-delà des trois quarts de l'écran, la grille de
-/// Meeshy laisse place, sous le doigt, à la photothèque du système montée DANS le panneau : jamais une feuille
-/// par-dessus. Redescendre refait le chemin inverse, la grille est revenue à la hauteur où elle était partie. Au
-/// relâcher la hauteur ne bouge pas : seul le contenu finit sa transition. Loi pure.
-nonisolated enum ComposerLibraryMorphLaw {
-    /// La hauteur de la zone — panneau et barre — où la transformation commence, en part de la fenêtre.
-    static let startRatio: CGFloat = 0.75
-    /// La course sur laquelle elle s'accomplit.
-    static let span: CGFloat = 96
-    /// Ce qu'il faut tirer au-delà du début pour que le relâcher aille au bout.
-    static let commit: CGFloat = 16
-    /// La photothèque se monte un peu avant de paraître : elle est prête quand le doigt franchit le seuil.
-    static let warmUp: CGFloat = 140
-
-    /// Où la transformation commence en montant : aux trois quarts, ou là où la grille reposait déjà plus haut.
-    static func start(resting: CGFloat, in detents: ComposerPanelDetents) -> CGFloat {
-        max(detents.startZone(ratio: startRatio), detents.zone(at: resting))
-    }
-
-    /// De 0 (la grille) à 1 (la photothèque). Sous le doigt, la hauteur décide ; au repos, l'une ou l'autre.
-    static func progress(height: CGFloat, resting: CGFloat, isDragging: Bool, isShown: Bool,
-                         in detents: ComposerPanelDetents) -> CGFloat {
-        guard detents.offered.contains(.whole) else { return 0 }
-        guard isDragging else { return isShown ? 1 : 0 }
-        let zone = detents.zone(at: height)
-        let threshold = detents.startZone(ratio: startRatio)
-        let begins = isShown ? threshold : start(resting: resting, in: detents)
-        let ends = isShown ? min(threshold + span, detents.zone(at: resting)) : min(begins + span, detents.zone(.whole))
-        guard ends > begins else { return zone >= ends && isShown ? 1 : 0 }
-        return min(max((zone - begins) / (ends - begins), 0), 1)
-    }
-
-    /// Le contenu où finit la transition au relâcher ; la hauteur, elle, ne change pas.
-    static func shows(height: CGFloat, resting: CGFloat, isShown: Bool, in detents: ComposerPanelDetents) -> Bool {
-        guard detents.offered.contains(.whole) else { return false }
-        let zone = detents.zone(at: height)
-        return isShown ? zone > detents.startZone(ratio: startRatio) : zone >= start(resting: resting, in: detents) + commit
-    }
-
-    static func warmsUp(height: CGFloat, resting: CGFloat, in detents: ComposerPanelDetents) -> Bool {
-        detents.offered.contains(.whole) && detents.zone(at: height) >= start(resting: resting, in: detents) - warmUp
-    }
-
-    /// VoiceOver ne glisse pas : au-dessus de la moyenne, la photothèque entière ; en descendant, la forme d'avant.
-    static func step(from detent: ComposerPanelDetent, origin: ComposerPanelDetent, up: Bool,
-                     in detents: ComposerPanelDetents) -> ComposerPanelDetent {
-        guard detents.offered.contains(.whole) else { return detents.step(from: detent, up: up) }
-        if up { return detent == .compact ? detents.step(from: detent, up: true) : .whole }
-        return detent == .whole ? min(origin, .large) : detents.step(from: detent, up: false)
-    }
-}
-
 /// **Ce que l'hôte sert de la photothèque montée dans le panneau** : ce qui y paraît déjà coché, et ce qu'il fait du
 /// choix. Une boîte à identité STABLE dans l'environnement : la barre ne se réévalue pas à chaque passe de l'hôte.
 @MainActor
@@ -113,12 +61,16 @@ final class ComposerLibraryMorph: ObservableObject {
     /// Un choix en cours : ce qui est coché n'est plus ce que l'hôte avait coché.
     var hasChanges: Bool { items != primed }
 
-    func show(leaving detent: ComposerPanelDetent, _ track: ComposerPanelHandleTrack) {
-        guard !isShown else { return }
+    /// Retient la forme que le plein écran quitte, pour y redescendre ; quel que soit l'onglet.
+    func remember(leaving detent: ComposerPanelDetent, _ track: ComposerPanelHandleTrack) {
+        guard detent != .whole else { return }
         origin = detent
         originTrack = track
         originTrack.interrupt()
-        isShown = true
+    }
+
+    func show() {
+        if !isShown { isShown = true }
     }
 
     func hide() {
@@ -158,27 +110,23 @@ final class ComposerLibraryMorph: ObservableObject {
     }
 }
 
-/// La photothèque d'Apple DANS le panneau : elle garde sa taille finale et se découvre sous le doigt, sans se
-/// redimensionner à chaque image.
+/// **La photothèque d'Apple DANS le panneau** (#26142) : elle garde sa taille finale et paraît d'une seule animation.
+/// Son choix Photos / Collections tient lieu de titre (#26178) ; la croix et « Ajouter » l'encadrent.
 struct ComposerLibraryMorphLayer: View {
-    @ObservedObject var drag: ComposerPanelDrag
     @ObservedObject var morph: ComposerLibraryMorph
-    let library: ComposerInlineLibrary
-    let detent: ComposerPanelDetent
-    let detents: ComposerPanelDetents
-    let reduceMotion: Bool
+    let library: ComposerPanelLibrary
+    let wholeHeight: CGFloat
+    let motion: ComposerPanelMotion
 
     var body: some View {
         if #available(iOS 17.0, *), morph.isMounted {
-            let progress = ComposerLibraryMorphLaw.progress(
-                height: drag.track.height(from: detent, in: detents), resting: drag.track.restingHeight(for: detent, in: detents),
-                isDragging: drag.track.isDragging, isShown: morph.isShown, in: detents)
             Color.clear
                 .overlay(alignment: .top) {
                     picker
-                        .frame(height: max(0, detents.height(.whole) - morph.headerHeight))
-                        .opacity(progress)
-                        .offset(y: reduceMotion ? 0 : (1 - progress) * MeeshySpacing.xxl)
+                        .frame(height: max(0, wholeHeight - morph.headerHeight))
+                        .overlay(alignment: .top) { ComposerLibraryTitleSides(morph: morph, library: library, motion: motion) }
+                        .opacity(morph.isShown ? 1 : 0)
+                        .offset(y: morph.isShown || motion.stage.reduceMotion ? 0 : MeeshySpacing.xxl)
                 }
                 .clipped()
                 .padding(.top, morph.headerHeight)
@@ -189,51 +137,79 @@ struct ComposerLibraryMorphLayer: View {
 
     @available(iOS 17.0, *)
     private var picker: some View {
-        PhotosPicker(selection: $morph.items, maxSelectionCount: library.limit, selectionBehavior: .continuousAndOrdered,
-                     matching: library.matching, preferredItemEncoding: .current, photoLibrary: .shared()) { EmptyView() }
+        PhotosPicker(selection: $morph.items, maxSelectionCount: library.source.limit, selectionBehavior: .continuousAndOrdered,
+                     matching: library.source.matching, preferredItemEncoding: .current, photoLibrary: .shared()) { EmptyView() }
             .photosPickerStyle(.inline)
             .photosPickerDisabledCapabilities(.selectionActions)
     }
 }
 
-/// La rangée de la photothèque, sous la poignée et tirée avec elle : la croix ferme tout, « Ajouter (n) » joint.
-struct ComposerLibraryMorphBar: View {
+/// Les deux côtés du choix Photos / Collections : la croix ferme tout, « Ajouter » joint, et le reste tire le panneau.
+/// Le milieu laisse passer le toucher jusqu'au contrôle d'Apple, qui le garde : on ne tire pas depuis lui.
+struct ComposerLibraryTitleSides: View {
     @ObservedObject var morph: ComposerLibraryMorph
-    let title: String
-    let color: Color
-    let onClose: () -> Void
-    let onAdd: () -> Void
+    let library: ComposerPanelLibrary
+    let motion: ComposerPanelMotion
+
+    /// La rangée du contrôle d'Apple, mesurée au simulateur : 64 pt de haut, son contrôle au milieu.
+    static let rowHeight: CGFloat = 64
+    static let controlWidth: CGFloat = 200
+    /// Dans un album, Apple pose son bouton retour à gauche du titre : cette place lui reste.
+    static let backWidth: CGFloat = 56
 
     var body: some View {
-        if morph.isShown { row.transition(.opacity) }
-    }
-
-    private var row: some View {
-        ZStack {
-            Text(title)
-                .lineLimit(1)
-                .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                .foregroundStyle(color)
-                .accessibilityAddTraits(.isHeader)
-            HStack {
-                Button(action: onClose) {
-                    Image(systemName: "xmark")
-                        .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                        .foregroundStyle(color)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel(String(localized: "common.close", defaultValue: "Fermer", bundle: .main))
-                Spacer()
-                if morph.hasChanges {
-                    MeeshyButton(ComposerAddPanelVerbLaw.Action.attach(count: morph.items.count).title,
-                                 kind: .primary, size: .s36, action: onAdd)
-                        .transition(.opacity)
-                }
+        HStack(spacing: 0) {
+            HStack(spacing: 0) {
+                Color.clear.frame(width: Self.backWidth).allowsHitTesting(false)
+                side { EmptyView() }
             }
+            .frame(maxWidth: .infinity)
+            Color.clear.frame(width: Self.controlWidth).allowsHitTesting(false)
+            side { action }
+                .frame(maxWidth: .infinity)
         }
         .padding(.horizontal, MeeshySpacing.sm)
-        .frame(maxWidth: .infinity)
-        .contentShape(Rectangle())
+        .frame(height: Self.rowHeight)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
+
+    /// Rien de coché : fermer. Des photos cochées : les ajouter, à la même place.
+    @ViewBuilder private var action: some View {
+        if morph.hasChanges {
+            MeeshyButton(morph.items.count.formatted(), systemImage: "plus", kind: .primary, size: .s36) {
+                motion.add(from: library)
+            }
+            .accessibilityLabel(ComposerAddPanelVerbLaw.Action.attach(count: morph.items.count).title)
+            .transition(.opacity)
+        } else {
+            Button(action: motion.onClose) {
+                Image(systemName: "xmark")
+                    .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
+                    .foregroundStyle(MeeshyColors.brandPrimary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(String(localized: "common.close", defaultValue: "Fermer", bundle: .main))
+            .transition(.opacity)
+        }
+    }
+
+    private func side<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        ComposerTouchSurface()
+            .overlay(alignment: .trailing) { content() }
+            .meeshyPanelHandle(motion.handle)
+    }
+}
+
+/// Une vraie vue sous le doigt, voilée de 2 % : au-dessus de la photothèque, qui vit dans un autre processus, une zone où
+/// rien n'est dessiné laisse passer le toucher (mesuré au simulateur, #26178).
+private struct ComposerTouchSurface: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.backgroundColor = UIColor.white.withAlphaComponent(0.02)
+        view.isAccessibilityElement = false
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {}
 }

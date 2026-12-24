@@ -119,9 +119,8 @@
     <string name="kernel_unavailable">My Kernel ist auf diesem Gerät noch nicht verfügbar.</string>
     <string name="kernel_unlock_beforeDestroy">Noch %1$d Versuch(e), bevor der Kernel zerstört wird.</string>
     <string name="kernel_unlock_beforePause">Noch %1$d Versuch(e), bevor eine Pause von %2$s beginnt.</string>
-    <string name="kernel_unlock_category">Code für %1$s</string>
-    <string name="kernel_unlock_prompt">Gib deinen Code ein</string>
-    <string name="kernel_unlock_title">Dein Kernel</string>
+    <string name="kernel_unlock_category">Gib den Code für den Ordner %1$s ein</string>
+    <string name="kernel_unlock_prompt">Gib deinen Kernel-Code ein</string>
     <string name="kernel_unlock_wrong">Falscher Code.</string>
     <string name="kernel_viewer_error">Diese Datei kann nicht geöffnet werden</string>
     <string name="kernel_viewer_noPreview">Vorschau für diesen Dateityp nicht verfügbar</string>

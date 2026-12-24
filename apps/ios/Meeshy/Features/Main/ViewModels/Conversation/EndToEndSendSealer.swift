@@ -134,15 +134,17 @@ struct EndToEndSendSealer {
         await endToEnd.remember(content(of: outgoing, context: context), from: senderUserId, as: [context.clientMessageId.rawValue])
     }
 
+    private static func relation(of draft: OptimisticMediaDraft) -> MessageRelation {
+        if let story = draft.storyReplyToId { return .storyReply(to: StoryID(story), reference: nil) }
+        return draft.replyToId.map { .reply(to: MessageID($0), citing: nil) } ?? .none
+    }
+
     /// La légende (ou le texte, ou le lieu) d'une bulle POSÉE avant que ses
     /// pièces ne soient scellées : l'envoi réécrira ce clair avec ses pointeurs.
     func keep(_ draft: OptimisticMediaDraft) async -> Bool {
         let outgoing = OutgoingMessage(
             conversationId: ConversationID(conversationId), content: draft.content,
-            relation: .legacy(
-                replyToId: draft.replyToId, storyReplyToId: draft.storyReplyToId, storyReference: nil,
-                forwardedFromId: nil, forwardedFromConversationId: nil, attachmentReplyTo: nil
-            ),
+            relation: Self.relation(of: draft),
             attachments: .none, protection: draft.protection, originalLanguage: draft.originalLanguage, location: draft.location
         )
         return await keep(outgoing, context: SendAttemptContext(

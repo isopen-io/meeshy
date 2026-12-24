@@ -229,6 +229,8 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
                 .id(tab)
                 .padding(.vertical, MeeshySpacing.xs)
                 .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+                .meeshyPanelTitleHandle()
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bandHeight = $0 }
         }
     }

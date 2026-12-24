@@ -43,10 +43,22 @@ final class ComposerWholeGalleryTests: XCTestCase {
         XCTAssertEqual(ComposerPanelGrabHandle.spokenDetent(.whole, tabTitle: ComposerDrawerTab.kernel.label), ComposerDrawerTab.kernel.label)
     }
 
-    func test_filters_whole_onlyTheGalleryLosesItsOwn() {
+    func test_filters_underTheAppleLibrary_onlyTheGalleryLosesItsOwn() {
         let served: [ComposerDrawerTab: Int] = [.gallery: 1, .meeshy: 2, .stickers: 3]
-        XCTAssertEqual(ComposerWholeGallery.filters(served, whole: true), [.meeshy: 2, .stickers: 3])
-        XCTAssertEqual(ComposerWholeGallery.filters(served, whole: false), served)
+        XCTAssertEqual(ComposerWholeGallery.filters(served, underLibrary: true), [.meeshy: 2, .stickers: 3])
+        XCTAssertEqual(ComposerWholeGallery.filters(served, underLibrary: false), served)
+    }
+
+    /// #26178 : les filtres tiennent lieu de titre ; seul un onglet qui n'en a pas garde son nom.
+    func test_title_whole_onlyForATabWithoutFilters() {
+        func title(_ tab: ComposerDrawerTab, whole: Bool = true, library: Bool = false, filters: Bool = false) -> String? {
+            ComposerWholeGallery.title(of: tab, whole: whole, underLibrary: library, hasFilters: filters)
+        }
+        XCTAssertEqual(title(.poll), ComposerDrawerTab.poll.label)
+        XCTAssertNil(title(.poll, whole: false))
+        XCTAssertNil(title(.gallery, library: true), "le choix Photos / Collections d'Apple est le titre")
+        XCTAssertNil(title(.stickers, filters: true))
+        XCTAssertNil(title(.kernel), "les puces du Kernel sont dans sa page")
     }
 
     // MARK: - La conversation déclare son en-tête à la barre (#24592)

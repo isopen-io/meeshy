@@ -29,6 +29,7 @@ import type { MeeshySocket as Socket, MeeshyIOServer as SocketIOServer } from '.
 import { startSilentGroup } from '../services/conversations/announceStartedGroup';
 import { sealMessageIfConversationObsoleted } from '../services/conversations/obsoleteMessageSeal';
 import { PrismaClient, CallStatus, CallEndReason } from '@meeshy/shared/prisma/client';
+import { announceParticipantJoined, joinedEventFor } from './call-join-announce';
 import { CallService, CallAlreadyEndedError } from '../services/CallService';
 import { NotificationService } from '../services/notifications/NotificationService';
 import { PushNotificationService } from '../services/PushNotificationService';
@@ -2203,30 +2204,13 @@ export class CallEventsHandler {
 
         // Broadcast to all OTHER call participants with per-user TURN credentials (§3.4)
         // The caller needs iceServers from this event to configure WebRTC before creating SDP offer
-        //
-        // CRITIQUE — utiliser `getUserId(socketId)` (résolution via connectionMap).
-        // Socket.IO `fetchSockets()` retourne des `RemoteSocket` proxies qui
-        // n'embarquent PAS les propriétés server-side custom. Sans la résolution via
-        // connectionMap, `remoteUserId` serait toujours undefined, entraînant le
-        // fallback STUN-only à chaque broadcast — ICE échouait sur tout call entre
-        // devices derrière des NATs distincts (simulator ↔ device cellulaire, par ex.).
-        const socketsInRoom = idempotentJoin ? [] : (roomAfterEviction ?? await io.in(ROOMS.call(data.callId)).fetchSockets());
-        for (const remoteSocket of socketsInRoom) {
-          if (remoteSocket.id === socket.id) continue;
-          const remoteUserId = getUserId(remoteSocket.id);
-          if (!remoteUserId) {
-            // Skip: a STUN-only config can't relay behind symmetric NAT/CGNAT.
-            // The socket will receive proper TURN credentials via its own
-            // join/check-active path once its userId is resolvable.
-            logger.warn('⚠️ Skipping participant-joined push — remote socket has no userId in connectionMap', { socketId: remoteSocket.id });
-            continue;
-          }
-          const remoteIceServers = this.callService.generateIceServers(remoteUserId);
-          remoteSocket.emit(CALL_EVENTS.PARTICIPANT_JOINED, {
-            ...joinedEvent,
-            iceServers: remoteIceServers
-          });
-        }
+        announceParticipantJoined({
+          sockets: idempotentJoin ? [] : (roomAfterEviction ?? await io.in(ROOMS.call(data.callId)).fetchSockets()),
+          joinerSocketId: socket.id,
+          getUserId,
+          generateIceServers: (remoteUserId) => this.callService.generateIceServers(remoteUserId),
+          event: joinedEventFor(joinedEvent, data, joinResult)
+        });
         announceRecordingArrival({ io, authority: this.callRecording, journal: this.captureJournal }, callSession.id, userId).catch((error: unknown) => logger.error('call-recording arrival failed', { error }));
 
         // §4.6 — replay a buffered offer to the joining participant. If the

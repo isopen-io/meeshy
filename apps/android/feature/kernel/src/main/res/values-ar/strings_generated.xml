@@ -127,9 +127,8 @@
     <string name="kernel_unavailable">My Kernel غير متاح بعد على هذا الجهاز.</string>
     <string name="kernel_unlock_beforeDestroy">تبقّى %1$d محاولة قبل تدمير الـ Kernel.</string>
     <string name="kernel_unlock_beforePause">تبقّى %1$d محاولة قبل توقف لمدة %2$s.</string>
-    <string name="kernel_unlock_category">رمز %1$s</string>
-    <string name="kernel_unlock_prompt">أدخل رمزك</string>
-    <string name="kernel_unlock_title">الـ Kernel الخاص بك</string>
+    <string name="kernel_unlock_category">أدخل رمز المجلد %1$s</string>
+    <string name="kernel_unlock_prompt">أدخل رمز الـ Kernel الخاص بك</string>
     <string name="kernel_unlock_wrong">رمز غير صحيح.</string>
     <string name="kernel_viewer_error">تعذّر فتح هذا الملف</string>
     <string name="kernel_viewer_noPreview">المعاينة غير متاحة لهذا النوع من الملفات</string>

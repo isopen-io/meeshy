@@ -111,6 +111,8 @@ struct KernelPinPad: View {
             Text(title).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
             if let subtitle {
                 Text(subtitle).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    // Une ligne réservée tient sa place sans se lire.
+                    .accessibilityHidden(subtitle.allSatisfy(\.isWhitespace))
             }
         }
     }

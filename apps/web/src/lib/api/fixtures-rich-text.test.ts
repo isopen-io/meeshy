@@ -1,7 +1,7 @@
-import { describe, expect, test } from 'bun:test';
+import { beforeEach, describe, expect, test } from 'bun:test';
 
 import { loadConversation, loadConversationsPage, PAGE_SIZE } from './conversations';
-import { CONVERSATIONS } from './fixtures';
+import { CONVERSATIONS, resetSurgedConversationsForTests } from './fixtures';
 import { RICH_TEXT_CONVERSATION_ID } from './fixtures-rich-text';
 import { createHttpTransport } from './http';
 
@@ -33,6 +33,8 @@ import { createHttpTransport } from './http';
  * l'importent à la demande, jamais par la liste).
  */
 describe('le salon « Texte enrichi » vit HORS de la liste servie', () => {
+  beforeEach(resetSurgedConversationsForTests);
+
   const transport = () => createHttpTransport({ base: '', fetchImpl: () => Promise.reject(new Error('aucun réseau en fixtures')) });
 
   test('aucune des deux pages servies ne le porte — les comptes des gates ne bougent pas', async () => {

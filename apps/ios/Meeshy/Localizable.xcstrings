@@ -11583,43 +11583,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "أدخل رمزك"
+            "value": "أدخل رمز الـ Kernel الخاص بك"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gib deinen Code ein"
+            "value": "Gib deinen Kernel-Code ein"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enter your code"
+            "value": "Enter your Kernel code"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Introduce tu código"
+            "value": "Introduce tu código Kernel"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saisis ton code"
+            "value": "Saisis ton code Kernel"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Inserisci il tuo codice"
+            "value": "Inserisci il tuo codice Kernel"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Digite seu código"
+            "value": "Digite seu código Kernel"
           }
         }
       }
@@ -168583,90 +168583,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "رمز %@"
+            "value": "أدخل رمز المجلد %@"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Code für %@"
+            "value": "Gib den Code für den Ordner %@ ein"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ code"
+            "value": "Enter the code for the %@ folder"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Código de %@"
+            "value": "Introduce el código de la carpeta %@"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Code de %@"
+            "value": "Saisis le code du dossier %@"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codice di %@"
+            "value": "Inserisci il codice della cartella %@"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Código de %@"
-          }
-        }
-      }
-    },
-    "kernel.unlock.title": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "الـ Kernel الخاص بك"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dein Kernel"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your Kernel"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tu Kernel"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ton Kernel"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Il tuo Kernel"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Seu Kernel"
+            "value": "Digite o código da pasta %@"
           }
         }
       }
@@ -420046,53 +419999,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Guarda interrompida: você saiu do Kernel."
-          }
-        }
-      }
-    },
-    "kernel.unlock.title.keep": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "رمز الـ Kernel الخاص بك"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dein Kernel-Code"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your Kernel code"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tu código Kernel"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ton code Kernel"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Il tuo codice Kernel"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Seu código Kernel"
           }
         }
       }

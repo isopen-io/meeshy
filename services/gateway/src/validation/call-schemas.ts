@@ -139,6 +139,8 @@ export const socketJoinCallSchema = z.object({
   callId: objectIdSchema,
   /** #24453 — marqueur ADDITIF : « je rejoins pendant la sonnerie, je n'ai pas décroché ». */
   onRing: z.boolean().optional(),
+  /** #19792 — marqueur ADDITIF : « je tiens encore ma connexion média ». Hors gabarit = ignoré, jamais un refus. */
+  mediaConnectionKept: z.boolean().optional().catch(undefined),
   settings: joinCallSettingsSchema
 });
 

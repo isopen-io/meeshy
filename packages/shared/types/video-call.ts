@@ -408,6 +408,11 @@ export interface CallJoinEvent {
    * avant d'avoir décroché. Absent = sens d'avant (la jointure prouve le décroché).
    */
   readonly onRing?: boolean;
+  /**
+   * Marqueur ADDITIF (#19792) : au retour d'un SOCKET coupé, le client déclare
+   * qu'il tient encore sa connexion média. Un client rechargé ne le pose pas.
+   */
+  readonly mediaConnectionKept?: boolean;
   readonly settings?: {
     audioEnabled?: boolean;
     videoEnabled?: boolean;
@@ -422,6 +427,12 @@ export interface CallParticipantJoinedEvent {
   readonly participant: CallParticipant;
   readonly mode: CallMode;              // Peut changer (P2P→SFU)
   readonly iceServers?: RTCIceServer[]; // Pour le nouveau participant
+  /**
+   * #19792 — relayé tel que l'arrivant l'a déclaré dans `call:join`. `true` :
+   * le pair garde sa connexion et laisse la relance ICE réparer. Absent ou
+   * `false` : il reconstruit, comme avant.
+   */
+  readonly mediaConnectionKept?: boolean;
 }
 
 /**

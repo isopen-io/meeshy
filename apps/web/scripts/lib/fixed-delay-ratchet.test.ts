@@ -96,6 +96,10 @@ const sitesDangereux = async (): Promise<readonly string[]> => {
  * par un fait — et alors il se grave plus bas dans le même commit. Il ne monte
  * jamais.
  *
+ * 94 → 92 (e10afc5de23, « le clavier ne se ferme que sur un lancé fort ») :
+ * le lot a retiré deux lectures derrière un délai de `check-thread-chrome.mjs`
+ * sans graver le nouveau compte ; il se grave ici.
+ *
  * 97 → 94 au **#25828** : `check-story-scene.mjs` lisait trois verdicts derrière
  * un délai, et la charge les faisait rougir sur un lecteur sain — la carte 260 ms
  * après « prêt » (fondu du placeholder inachevé), la barre d'une story de 3 s à
@@ -143,7 +147,7 @@ const sitesDangereux = async (): Promise<readonly string[]> => {
  * servie à l'expiration, de sorte qu'une vraie dérive du Prisme reste rouge
  * avec le même libellé.
  */
-const PLAFOND = 94;
+const PLAFOND = 92;
 
 describe('aucun gate n’ajoute de délai fixe suivi d’une lecture', () => {
   test(`le motif ne dépasse pas son plafond de ${PLAFOND} sites`, async () => {

@@ -122,7 +122,7 @@ class KernelLeaveAndCountHostTest {
     fun `a folder code reads the attempts left on the Kernel itself`() {
         home(info(failures = 4, before = 2, pauseMs = 12 * HOUR_MS), Taps())
 
-        compose.onNodeWithText("Images code").assertExists()
+        compose.onNodeWithText("Enter the code for the Images folder").assertExists()
         compose.onNodeWithText("2 more attempt(s) before a pause of 12 h.").assertExists()
     }
 
@@ -148,7 +148,7 @@ class KernelLeaveAndCountHostTest {
 
         settle { shows("Nothing here yet") }
         assertThat(shows("One more failure will permanently destroy your Kernel")).isFalse()
-        assertThat(shows("Images code")).isFalse()
+        assertThat(shows("Enter the code for the Images folder")).isFalse()
         assertThat(taps.exits.get()).isEqualTo(0)
         assertThat(taps.tried).isEmpty()
     }
