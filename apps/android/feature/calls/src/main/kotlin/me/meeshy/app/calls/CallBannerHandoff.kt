@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import me.meeshy.sdk.model.call.CallBannerArrival
 
 /**
  * Le temps que la navigation tient l'écran d'en dessous pendant que l'écran d'appel grandit depuis la carte : au moins
@@ -48,6 +49,24 @@ object CallBannerHandoff {
 
     fun finish() {
         origin = null
+    }
+}
+
+/**
+ * **Le relais du bouton vert** (#24402, iOS `CallBannerAnswerHandoff`) : la carte de la bannière, posée au décroché, que
+ * la vignette reprend en paraissant. En état Compose : la bannière le lit pour s'en aller d'un coup dans l'image même où
+ * la vignette paraît.
+ */
+object CallBannerAnswerHandoff {
+    var arrival by mutableStateOf<CallBannerArrival?>(null)
+        private set
+
+    fun post(from: CallBannerArrival) {
+        arrival = from
+    }
+
+    fun clear() {
+        arrival = null
     }
 }
 

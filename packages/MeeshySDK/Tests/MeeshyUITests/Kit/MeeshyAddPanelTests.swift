@@ -244,6 +244,12 @@ struct MeeshyAddPanelTests {
         #expect(inset(chip, 34) - MeeshyChipRowSize.compact.verticalSlack > homeIndicatorTop)
     }
 
+    @Test("Étendu, les pages s'arrêtent au-dessus de l'indicateur d'accueil (#26237)")
+    func pageBottomInset_onlyWhenThePageReachesTheIndicator() {
+        #expect(MeeshyAddPanelRule.pageBottomInset(showsTabs: false, homeOverlap: 30) == 30)
+        #expect(MeeshyAddPanelRule.pageBottomInset(showsTabs: true, homeOverlap: 30) == 0)
+    }
+
     @Test("ce que le panneau recouvre de la zone de l'indicateur : rien en feuille, toute la zone sous la barre")
     func homeIndicatorOverlap_measuresWhatThePanelCovers() {
         #expect(MeeshyAddPanelRule.homeIndicatorOverlap(panelMaxY: 852, windowHeight: 852, windowSafeBottom: 34) == 34)
@@ -275,6 +281,8 @@ struct MeeshyAddPanelTests {
         let source = try KitAtomVectors.code("MeeshyAddPanel.swift")
         #expect(!source.contains("Material"))
         #expect(source.contains(".mask { pageFade }"))
+        #expect(source.contains("Color.black.opacity(filtered ? 0 : 1)\n                .frame(height: bandHeight)"),
+                "une page a fini de s'effacer avant la bande des filtres")
     }
 
     @Test("les filtres flottent sur le haut des pages, et chaque page monte sa marge, pas le pager")

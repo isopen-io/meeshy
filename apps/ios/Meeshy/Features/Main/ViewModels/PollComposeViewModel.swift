@@ -61,7 +61,7 @@ final class PollComposeViewModel: ObservableObject {
     @Published private(set) var failure: PollComposeFailure?
 
     private let conversationId: String
-    private let originalLanguage: String?
+    fileprivate(set) var originalLanguage: String?
     private let service: PollServiceProviding
     private let clientMessageId: String
     private let mayCreate: () -> Bool
@@ -137,5 +137,26 @@ final class PollComposeViewModel: ObservableObject {
             failure = PollComposeFailure.of(error)
             return false
         }
+    }
+}
+
+/// Le sondage commencé dans une conversation : il appartient à la conversation, pas à la page qui le montre. Fermer le
+/// panneau, l'étendre ou changer d'onglet le rend tel quel ; seuls l'envoi réussi et « Annuler » l'effacent.
+@MainActor
+final class PollDraftKeeper {
+    nonisolated deinit {}
+
+    private var current: PollComposeViewModel?
+
+    /// La langue suit la barre : c'est celle du moment qui part avec le sondage.
+    func draft(originalLanguage: String?, make: () -> PollComposeViewModel) -> PollComposeViewModel {
+        let draft = current ?? make()
+        draft.originalLanguage = originalLanguage
+        current = draft
+        return draft
+    }
+
+    func clear(_ draft: PollComposeViewModel) {
+        if current === draft { current = nil }
     }
 }

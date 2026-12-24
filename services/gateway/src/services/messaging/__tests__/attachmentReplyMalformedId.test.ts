@@ -28,6 +28,7 @@
  *
  * @jest-environment node
  */
+import { OPEN_HISTORY_READER, openHistoryPrisma } from '../../../__tests__/helpers/open-history-reader';
 import { describe, it, expect } from '@jest/globals';
 import { readFileSync } from 'fs';
 import { join } from 'path';
@@ -47,12 +48,13 @@ const malformedObjectId = (id: string): never => {
 const reader = () => {
   const seen: string[] = [];
   const prisma = {
+    ...openHistoryPrisma(),
     message: {
       findUnique: async ({ where }: { where: { id: string } }) => {
         seen.push(`message:${where.id}`);
         if (!OBJECT_ID.test(where.id)) return malformedObjectId(where.id);
         return where.id === MESSAGE
-          ? { id: MESSAGE, conversationId: CONVERSATION, deletedAt: null, messageType: 'text', metadata: null }
+          ? { id: MESSAGE, conversationId: CONVERSATION, createdAt: new Date(), deletedAt: null, messageType: 'text', metadata: null }
           : null;
       },
     },
@@ -74,7 +76,7 @@ describe('une citation dont l’identifiant est malformé (#22270)', () => {
     const { prisma, seen } = reader();
 
     await expect(
-      admitAttachmentReply(prisma, { conversationId: CONVERSATION, replyToId: 'anike yasmine' })
+      admitAttachmentReply(prisma, { conversationId: CONVERSATION, senderParticipantId: OPEN_HISTORY_READER.id, replyToId: 'anike yasmine' })
     ).resolves.toEqual({ ok: false, reason: CITATION_NOT_CONFIRMED });
     expect(seen).toEqual([]);
   });
@@ -83,7 +85,7 @@ describe('une citation dont l’identifiant est malformé (#22270)', () => {
     const { prisma, seen } = reader();
 
     const verdict = await admitAttachmentReply(prisma, {
-      conversationId: CONVERSATION,
+      conversationId: CONVERSATION, senderParticipantId: OPEN_HISTORY_READER.id,
       replyToId: MESSAGE,
       attachmentReplyTo: { attachmentId: 'photo de yasmine' },
     });
@@ -97,7 +99,7 @@ describe('une citation dont l’identifiant est malformé (#22270)', () => {
 
     await expect(
       admitAttachmentReply(prisma, {
-        conversationId: CONVERSATION,
+        conversationId: CONVERSATION, senderParticipantId: OPEN_HISTORY_READER.id,
         replyToId: MESSAGE,
         attachmentReplyTo: { attachmentId: ATTACHMENT },
       })
@@ -107,8 +109,8 @@ describe('une citation dont l’identifiant est malformé (#22270)', () => {
   it('un identifiant absent ou vide reste une absence de citation, jamais un refus', async () => {
     const { prisma, seen } = reader();
 
-    await expect(admitAttachmentReply(prisma, { conversationId: CONVERSATION })).resolves.toEqual({ ok: true, snapshot: null });
-    await expect(admitAttachmentReply(prisma, { conversationId: CONVERSATION, replyToId: '   ' })).resolves.toEqual({ ok: true, snapshot: null });
+    await expect(admitAttachmentReply(prisma, { conversationId: CONVERSATION, senderParticipantId: OPEN_HISTORY_READER.id })).resolves.toEqual({ ok: true, snapshot: null });
+    await expect(admitAttachmentReply(prisma, { conversationId: CONVERSATION, senderParticipantId: OPEN_HISTORY_READER.id, replyToId: '   ' })).resolves.toEqual({ ok: true, snapshot: null });
     expect(seen).toEqual([]);
   });
 });

@@ -337,7 +337,7 @@ describe('PUT /messages/:messageId — l\'admission à l\'édition est celle des
 
   it('rouvre la fenêtre à un auteur au rôle GLOBAL privilégié', async () => {
     (app as any).prisma.message.findFirst.mockResolvedValue(stale);
-    (app as any).prisma.user.findUnique.mockResolvedValue({ role: 'ADMIN' });
+    (app as any).prisma.participant.findFirst.mockResolvedValue({ id: PART_ID, conversationId: CONV_ID, user: { role: 'ADMIN' } });
 
     const res = await editRequest(app, 'correction tardive');
 

@@ -101,13 +101,14 @@ import {
   inheritedEphemeralExpiresAt,
   servedEphemeralExpiresAt,
 } from '@meeshy/shared/utils/ephemeral-countdown';
+import { isValidMongoId } from '@meeshy/shared/utils/conversation-helpers';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 
 import {
   readEphemeralReaderResolution,
   type EphemeralReaderResolution,
 } from '../../routes/conversations/ephemeralReaderDeadlines';
-import { unsetOrNull } from '../../utils/prisma-unset';
-import { HISTORY_FLOOR_PARTICIPANT_SELECT, loadHistoryFloor, type HistoryReader } from '../historyFloor';
+import { HISTORY_FLOOR_PARTICIPANT_SELECT, loadHistoryFloor, type HistoryFloorJoin, type HistoryReader } from '../historyFloor';
 import { loadPersonalHistoryHiding, readPersonalHistoryHiding, type PersonalHistoryHiding } from '../personalHistoryFilter';
 import { shareLinkHasExpired } from '../shareLinkReadGate';
 import { readableByReader } from './messageStars/starredMessageVerdict';
@@ -185,15 +186,25 @@ export type ReaderParticipation = { readonly id: string };
 
 function participationWhere(reader: HistoryReader, conversationId: string): Prisma.ParticipantWhereInput {
   return reader.kind === 'anonymous'
-    ? { id: reader.participantId, conversationId, isActive: true, ...unsetOrNull('bannedAt') }
-    : { conversationId, userId: reader.userId, isActive: true, ...unsetOrNull('bannedAt') };
+    ? { id: reader.participantId, conversationId, ...PARTICIPATION_VIVANTE }
+    : { conversationId, userId: reader.userId, ...PARTICIPATION_VIVANTE };
 }
 
-function findReaderParticipation(prisma: PrismaClient, reader: HistoryReader, conversationId: string) {
+function findReaderParticipation(prisma: Pick<PrismaClient, 'participant'>, reader: HistoryReader, conversationId: string) {
   return prisma.participant.findFirst({
     where: participationWhere(reader, conversationId),
     select: { id: true, ...HISTORY_FLOOR_PARTICIPANT_SELECT },
   });
+}
+
+/** Le lien par lequel cette participation est entrée, `null` sinon. */
+async function entryLinkOf(prisma: Pick<PrismaClient, 'conversationShareLink'>, participation: { readonly shareLinkId: string | null }) {
+  return participation.shareLinkId
+    ? prisma.conversationShareLink.findUnique({
+        where: { id: participation.shareLinkId },
+        select: { id: true, allowViewHistory: true, expiresAt: true },
+      })
+    : null;
 }
 
 /** Ce qui borne la lecture d'une conversation pour CE lecteur : le plancher et le masquage personnel. */
@@ -217,12 +228,7 @@ async function readingLawOf(
 ): Promise<ReadingLaw | null> {
   const { reader, participation, conversationId, now, whenHidingUnreadable } = params;
 
-  const link = participation.shareLinkId
-    ? await prisma.conversationShareLink.findUnique({
-        where: { id: participation.shareLinkId },
-        select: { id: true, allowViewHistory: true, expiresAt: true },
-      })
-    : null;
+  const link = await entryLinkOf(prisma, participation);
   if (shareLinkHasExpired(link, now)) return null;
 
   const hidingOf = whenHidingUnreadable === 'refuse' ? readPersonalHistoryHiding : loadPersonalHistoryHiding;
@@ -231,6 +237,107 @@ async function readingLawOf(
     hidingOf(prisma, { userId: reader.kind === 'user' ? reader.userId : null, conversationId }),
   ]);
   return { floor, hiding };
+}
+
+/** Où et quand un message a été écrit : tout ce que la garde d'un geste en lit. */
+export type PlacedMessage = { readonly conversationId: string; readonly createdAt: Date };
+export type OpenedMessage = PlacedMessage & { readonly participantId: string };
+type HistoryGatePrisma = Pick<PrismaClient, 'participant' | 'conversationShareLink'>;
+
+/**
+ * LA GARDE D'UN GESTE — l'historique de ce lecteur lui ouvre-t-il CE message ? (#26215)
+ *
+ * Toute porte qui reçoit l'identifiant d'un message pour agir dessus (citer, voter, réagir, épingler…) la pose AVANT
+ * ses propres règles, et répond à `null` ce qu'elle répond à un identifiant inconnu : l'existence du message ne se
+ * confirme pas. L'inventaire `message-id-doors-26215.test.ts` rougit devant une porte neuve qui ne la pose pas.
+ *
+ * Elle juge la participation VIVANTE, le lien d'entrée non échu et le plancher. Elle ne juge ni le masquage personnel
+ * ni `deletedAt` : un geste rejoué sur un message qu'on vient de retirer de sa vue garde la réponse de sa porte. Qui
+ * SERT le contenu passe par {@link readerMayReadMessage}.
+ *
+ * Une lecture en échec PROPAGE : rien n'est rendu, rien n'est écrit.
+ */
+export async function openedByHistory(
+  prisma: HistoryGatePrisma,
+  reader: HistoryReader | null | undefined,
+  message: PlacedMessage | null | undefined,
+  now: Date = new Date(),
+): Promise<OpenedMessage | null> {
+  if (!reader) return null;
+  const { conversationId, createdAt } = message ?? unknownMessage('');
+  const floor = await historyFloorOfLivingReader(prisma, reader, conversationId, now);
+  if (!message || floor === 'closed' || isBelow(message, floor.at)) return null;
+  return { conversationId, createdAt, participantId: floor.participantId };
+}
+
+const isBelow = (message: PlacedMessage, floor: Date | null): boolean =>
+  floor !== null && message.createdAt.getTime() < floor.getTime();
+
+/** Le plancher de qui est encore là ; `'closed'` : parti, banni, jamais venu, ou entré par un lien échu. */
+async function historyFloorOfLivingReader(
+  prisma: HistoryGatePrisma,
+  reader: HistoryReader,
+  conversationId: string,
+  now: Date,
+): Promise<{ readonly participantId: string; readonly at: Date | null } | 'closed'> {
+  const participation = await findReaderParticipation(prisma, reader, conversationId);
+  if (!participation) return 'closed';
+  const link = await entryLinkOf(prisma, participation);
+  if (shareLinkHasExpired(link, now)) return 'closed';
+  return { participantId: participation.id, at: await loadHistoryFloor(prisma, participation, { link }) };
+}
+
+/**
+ * La même question quand la participation VIVANTE est déjà lue ({@link HISTORY_FLOOR_PARTICIPANT_SELECT}) : c'est la
+ * forme des admissions de modification et de suppression. Un message sans date lisible est caché dès qu'un plancher
+ * existe, et un lien d'entrée échu ne lève pas le plancher. Au-dessus du plancher, l'échéance du lien n'est pas jugée ici.
+ */
+export async function hiddenFromParticipation(
+  prisma: Pick<PrismaClient, 'conversationShareLink'>,
+  participation: HistoryFloorJoin,
+  createdAt: Date | string | null | undefined,
+): Promise<boolean> {
+  const floor = await loadHistoryFloor(prisma, participation);
+  return floor !== null && !(new Date(createdAt ?? NaN).getTime() >= floor.getTime());
+}
+
+/**
+ * Un membre VIVANT à qui ce message est caché : son refus (« pas le vôtre ») devient la réponse d'un message inconnu.
+ * Qui n'est plus membre garde le refus de sa porte.
+ */
+export async function hiddenFromMember(prisma: HistoryGatePrisma, reader: HistoryReader | null | undefined, message: PlacedMessage): Promise<boolean> {
+  if (!reader) return false;
+  const participation = await findReaderParticipation(prisma, reader, message.conversationId);
+  return participation !== null && hiddenFromParticipation(prisma, participation, message.createdAt);
+}
+
+/** {@link openedByHistory} pour un lot : ceux de ces messages que l'historique ouvre, une participation lue par conversation. */
+export async function idsOpenedByHistory(
+  prisma: HistoryGatePrisma,
+  reader: HistoryReader | null | undefined,
+  messages: ReadonlyArray<PlacedMessage & { readonly id: string }>,
+): Promise<ReadonlySet<string>> {
+  if (!reader) return new Set();
+  const now = new Date();
+  const conversationIds = [...new Set(messages.map(({ conversationId }) => conversationId))];
+  const opened = await Promise.all(
+    conversationIds.map(async (conversationId) => {
+      const floor = await historyFloorOfLivingReader(prisma, reader, conversationId, now);
+      return floor === 'closed' ? [] : messages.filter((message) => message.conversationId === conversationId && !isBelow(message, floor.at));
+    }),
+  );
+  return new Set(opened.flat().map(({ id }) => id));
+}
+
+/** {@link openedByHistory} pour la porte qui ne tient que l'identifiant. Mal formé, il ne désigne rien. */
+export async function messageOpenedByHistory(
+  prisma: HistoryGatePrisma & Pick<PrismaClient, 'message'>,
+  reader: HistoryReader | null | undefined,
+  messageId: string,
+): Promise<OpenedMessage | null> {
+  if (!reader || !isValidMongoId(messageId)) return null;
+  const message = await prisma.message.findUnique({ where: { id: messageId }, select: { conversationId: true, createdAt: true } });
+  return openedByHistory(prisma, reader, message);
 }
 
 /**

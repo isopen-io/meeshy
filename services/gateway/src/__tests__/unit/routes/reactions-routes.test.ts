@@ -13,6 +13,7 @@
  */
 
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
+import { OPEN_HISTORY_READER } from '../../helpers/open-history-reader';
 
 // ─── Module-level mock variables (must be declared before jest.mock()) ─────────
 
@@ -136,11 +137,11 @@ function createMockFastify(withSocket = true) {
   const fastify: any = {
     prisma: {
       message: {
-        findUnique: jest.fn<any>(),
+        findUnique: jest.fn<any>().mockResolvedValue({ conversationId: CONV_ID, createdAt: new Date('2026-10-01T00:00:00.000Z') }),
         findFirst: jest.fn<any>(),
       },
       participant: {
-        findFirst: jest.fn<any>(),
+        findFirst: jest.fn<any>().mockResolvedValue({ ...OPEN_HISTORY_READER, id: PARTICIPANT_ID }),
       },
     },
     notificationService: {},
@@ -261,9 +262,9 @@ describe('reactionRoutes', () => {
       participantId: PARTICIPANT_ID,
       createdAt: new Date(),
     };
-    const messageRow = { conversationId: CONV_ID };
+    const messageRow = { conversationId: CONV_ID, createdAt: new Date('2026-10-01T00:00:00.000Z') };
 
-    it('returns 201 when auth user has participantId in context (no DB lookup)', async () => {
+    it('returns 201 for a registered member', async () => {
       const { fastify, reply } = setup();
       const handler = getHandler(fastify, 'POST', '/reactions');
 
@@ -287,7 +288,7 @@ describe('reactionRoutes', () => {
       const handler = getHandler(fastify, 'POST', '/reactions');
 
       fastify.prisma.message.findUnique.mockResolvedValue(messageRow);
-      fastify.prisma.participant.findFirst.mockResolvedValue({ id: PARTICIPANT_ID });
+      fastify.prisma.participant.findFirst.mockResolvedValue({ ...OPEN_HISTORY_READER, id: PARTICIPANT_ID });
       mockAddReaction.mockResolvedValue({ reaction: reactionData });
 
       const req = makeRequest({
@@ -296,10 +297,9 @@ describe('reactionRoutes', () => {
       });
       await handler(req, reply);
 
-      expect(fastify.prisma.participant.findFirst).toHaveBeenCalledWith({
+      expect(fastify.prisma.participant.findFirst).toHaveBeenCalledWith(expect.objectContaining({
         where: { userId: USER_ID, conversationId: CONV_ID, ...PARTICIPATION_VIVANTE },
-        select: { id: true },
-      });
+      }));
       expect(mockAddReaction).toHaveBeenCalledWith({
         messageId: MESSAGE_ID,
         emoji: '👍',
@@ -482,7 +482,6 @@ describe('reactionRoutes', () => {
       const { fastify, reply } = setup();
       const handler = getHandler(fastify, 'POST', '/reactions');
 
-      // findUnique returns null → msg is falsy → participantId stays undefined → 403
       fastify.prisma.message.findUnique.mockResolvedValue(null);
 
       const req = makeRequest({
@@ -491,7 +490,6 @@ describe('reactionRoutes', () => {
       });
       await handler(req, reply);
 
-      expect(fastify.prisma.participant.findFirst).not.toHaveBeenCalled();
       expect(mockSendForbidden).toHaveBeenCalledWith(
         reply,
         'You are not a participant of this conversation'
@@ -503,8 +501,8 @@ describe('reactionRoutes', () => {
       const handler = getHandler(fastify, 'POST', '/reactions');
 
       mockAddReaction.mockResolvedValue({ reaction: reactionData });
-      // findUnique for socket broadcast returns null → skip emit
-      fastify.prisma.message.findUnique.mockResolvedValue(null);
+      // La garde lit le message, puis il a disparu quand la diffusion le relit.
+      fastify.prisma.message.findUnique.mockResolvedValueOnce(messageRow).mockResolvedValue(null);
 
       const req = makeRequest({ body: { messageId: MESSAGE_ID, emoji: '👍' } });
       await handler(req, reply);
@@ -698,7 +696,7 @@ describe('reactionRoutes', () => {
 
   describe('DELETE /reactions/:messageId/:emoji', () => {
     const encodedEmoji = encodeURIComponent('👍');
-    const messageRow = { conversationId: CONV_ID };
+    const messageRow = { conversationId: CONV_ID, createdAt: new Date('2026-10-01T00:00:00.000Z') };
     const updateEvent = { messageId: MESSAGE_ID, emoji: '👍', action: 'remove' };
 
     it('returns 200 and broadcasts REACTION_REMOVED on success', async () => {
@@ -930,7 +928,7 @@ describe('reactionRoutes', () => {
         .mockResolvedValueOnce(messageRow)
         // second call: after remove, for broadcast
         .mockResolvedValueOnce(messageRow);
-      fastify.prisma.participant.findFirst.mockResolvedValue({ id: PARTICIPANT_ID });
+      fastify.prisma.participant.findFirst.mockResolvedValue({ ...OPEN_HISTORY_READER, id: PARTICIPANT_ID });
       mockRemoveReaction.mockResolvedValue(true);
 
       const req = makeRequest({
@@ -949,7 +947,6 @@ describe('reactionRoutes', () => {
       const { fastify, reply } = setup();
       const handler = getHandler(fastify, 'DELETE', '/reactions/:messageId/:emoji');
 
-      // findUnique returns null → msg is falsy → participantId stays undefined → 403
       fastify.prisma.message.findUnique.mockResolvedValue(null);
 
       const req = makeRequest({
@@ -958,7 +955,6 @@ describe('reactionRoutes', () => {
       });
       await handler(req, reply);
 
-      expect(fastify.prisma.participant.findFirst).not.toHaveBeenCalled();
       expect(mockSendForbidden).toHaveBeenCalledWith(
         reply,
         'You are not a participant of this conversation'
@@ -970,13 +966,11 @@ describe('reactionRoutes', () => {
       const handler = getHandler(fastify, 'DELETE', '/reactions/:messageId/:emoji');
 
       mockRemoveReaction.mockResolvedValue(true);
-      // First findUnique (for participantId): participant already in context so not called
-      // Second findUnique (for broadcast): returns null → skip emit
-      fastify.prisma.message.findUnique.mockResolvedValue(null);
+      // La garde lit le message, puis il a disparu quand la diffusion le relit.
+      fastify.prisma.message.findUnique.mockResolvedValueOnce(messageRow).mockResolvedValue(null);
 
       const req = makeRequest({
         params: { messageId: MESSAGE_ID, emoji: encodedEmoji },
-        // participantId in context so no lookup needed
       });
       await handler(req, reply);
 
@@ -1001,6 +995,7 @@ describe('reactionRoutes', () => {
       return {
         id: MESSAGE_ID,
         conversationId: CONV_ID,
+        createdAt: new Date('2026-10-01T00:00:00.000Z'),
         conversation: {
           participants: [
             { id: PARTICIPANT_ID, userId: USER_ID, isActive: true },
@@ -1049,6 +1044,7 @@ describe('reactionRoutes', () => {
       fastify.prisma.message.findUnique.mockResolvedValue({
         id: MESSAGE_ID,
         conversationId: CONV_ID,
+        createdAt: new Date('2026-10-01T00:00:00.000Z'),
         conversation: {
           participants: [{ id: 'other-part', userId: otherUserId, isActive: true }],
         },
@@ -1071,6 +1067,7 @@ describe('reactionRoutes', () => {
       fastify.prisma.message.findUnique.mockResolvedValue({
         id: MESSAGE_ID,
         conversationId: CONV_ID,
+        createdAt: new Date('2026-10-01T00:00:00.000Z'),
         conversation: {
           participants: [
             { id: PARTICIPANT_ID, userId: null, isActive: true },
@@ -1102,6 +1099,7 @@ describe('reactionRoutes', () => {
       fastify.prisma.message.findUnique.mockResolvedValue({
         id: MESSAGE_ID,
         conversationId: CONV_ID,
+        createdAt: new Date('2026-10-01T00:00:00.000Z'),
         conversation: {
           participants: [{ id: otherParticipantId, userId: null, isActive: true }],
         },
@@ -1127,7 +1125,7 @@ describe('reactionRoutes', () => {
 
       const dbParticipantId = '507f1f77bcf86cd799439055';
       fastify.prisma.message.findUnique.mockResolvedValue(makeMessageWithParticipants());
-      fastify.prisma.participant.findFirst.mockResolvedValue({ id: dbParticipantId });
+      fastify.prisma.participant.findFirst.mockResolvedValue({ ...OPEN_HISTORY_READER, id: dbParticipantId });
       mockGetMessageReactions.mockResolvedValue(reactionsResult);
 
       const req = makeRequest({

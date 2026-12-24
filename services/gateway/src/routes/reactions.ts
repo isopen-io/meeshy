@@ -28,6 +28,7 @@ import { broadcastReactionMutation } from '../socketio/broadcastReactionMutation
 import { reactionUpdateEventBestEffort } from '../socketio/reactionUpdateEventBestEffort.js';
 import { captureNoticeWithheldFrom } from '../services/messaging/captureNoticeVisibility.js';
 import { historyReaderFromAuthContext } from '../services/historyFloor.js';
+import { messageOpenedByHistory, openedByHistory } from '../services/messaging/messageReadAccess.js';
 import { ADMITTED_FILE_READER_WHERE } from '../services/attachments/fileReaderAdmission.js';
 import { PARTICIPATION_VIVANTE } from './conversations/utils/access-control.js';
 import { EMOJI_MAX_LENGTH } from '@meeshy/shared/types/reaction';
@@ -149,21 +150,9 @@ export default async function reactionRoutes(fastify: FastifyInstance) {
 
       // Déterminer l'ID utilisateur (authentifié ou anonyme)
       // Résoudre le participantId
-      let participantId = authRequest.authContext.participantId;
-
-      if (!participantId && !isAnonymous && userId) {
-        const msg = await prisma.message.findUnique({
-          where: { id: messageId },
-          select: { conversationId: true },
-        });
-        if (msg) {
-          const participant = await prisma.participant.findFirst({
-            where: { userId, conversationId: msg.conversationId, ...PARTICIPATION_VIVANTE },
-            select: { id: true },
-          });
-          participantId = participant?.id;
-        }
-      }
+      // Un message que son historique ne lui ouvre pas répond comme un message inconnu (#26215).
+      const opened = await messageOpenedByHistory(prisma, historyReaderFromAuthContext(authRequest.authContext), messageId);
+      const participantId = opened?.participantId;
 
       if (!participantId) {
         return sendForbidden(reply, 'You are not a participant of this conversation');
@@ -353,21 +342,9 @@ export default async function reactionRoutes(fastify: FastifyInstance) {
 
       // Déterminer l'ID utilisateur (authentifié ou anonyme)
       // Résoudre le participantId
-      let removeParticipantId = authRequest.authContext.participantId;
-
-      if (!removeParticipantId && !isAnonymous && userId) {
-        const msg = await prisma.message.findUnique({
-          where: { id: messageId },
-          select: { conversationId: true },
-        });
-        if (msg) {
-          const participant = await prisma.participant.findFirst({
-            where: { userId, conversationId: msg.conversationId, ...PARTICIPATION_VIVANTE },
-            select: { id: true },
-          });
-          removeParticipantId = participant?.id;
-        }
-      }
+      // Un message que son historique ne lui ouvre pas répond comme un message inconnu (#26215).
+      const opened = await messageOpenedByHistory(prisma, historyReaderFromAuthContext(authRequest.authContext), messageId);
+      const removeParticipantId = opened?.participantId;
 
       if (!removeParticipantId) {
         return sendForbidden(reply, 'You are not a participant of this conversation');
@@ -576,6 +553,10 @@ export default async function reactionRoutes(fastify: FastifyInstance) {
 
       // #9629 — un avis de capture ne se lit par son identifiant que dans son audience.
       if (await captureNoticeWithheldFrom(prisma, { row: message, reader: historyReaderFromAuthContext(authRequest.authContext) })) {
+        return sendNotFound(reply, 'Message not found');
+      }
+
+      if (!(await openedByHistory(prisma, historyReaderFromAuthContext(authRequest.authContext), message))) {
         return sendNotFound(reply, 'Message not found');
       }
 

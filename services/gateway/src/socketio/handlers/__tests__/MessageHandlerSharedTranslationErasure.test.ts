@@ -203,7 +203,7 @@ function makePrisma(overrides: Record<string, unknown> = {}): jest.Mocked<Prisma
     },
     participant: {
       findMany: jest.fn(),
-      findFirst: jest.fn(),
+      findFirst: jest.fn(async () => ({ id: PARTICIPANT_ID, user: { role: 'USER' } })),
     },
     message: {
       findUnique: jest.fn(),

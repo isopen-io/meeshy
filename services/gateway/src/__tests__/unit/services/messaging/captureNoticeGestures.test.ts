@@ -12,6 +12,7 @@
  * @jest-environment node
  */
 
+import { OPEN_HISTORY_READER, openHistoryPrisma } from '../../../helpers/open-history-reader';
 import { describe, it, expect, jest } from '@jest/globals';
 import { readFileSync } from 'fs';
 import { join } from 'path';
@@ -68,6 +69,7 @@ const BEFORE_NOTICE_EXPIRY = new Date('2026-10-08T10:10:00.000Z');
 const PLAIN = { ...NOTICE, id: PLAIN_ID, messageType: 'text', metadata: null, expiresAt: null };
 
 const prismaWith = (row: typeof NOTICE) => ({
+  ...openHistoryPrisma(),
   message: { findUnique: jest.fn<any>().mockResolvedValue(row) },
   messageAttachment: { findUnique: jest.fn<any>().mockResolvedValue(null) },
   messageStar: { create: jest.fn<any>().mockResolvedValue({ conversationId: CONV, createdAt: new Date() }) },
@@ -75,8 +77,8 @@ const prismaWith = (row: typeof NOTICE) => ({
 
 describe('un avis de capture ne se cite pas', () => {
   it('refuse la réponse qui le cite, admet celle qui cite un message ordinaire', async () => {
-    expect((await admitAttachmentReply(prismaWith(NOTICE) as never, { conversationId: CONV, replyToId: NOTICE_ID })).ok).toBe(false);
-    expect((await admitAttachmentReply(prismaWith(PLAIN) as never, { conversationId: CONV, replyToId: PLAIN_ID })).ok).toBe(true);
+    expect((await admitAttachmentReply(prismaWith(NOTICE) as never, { conversationId: CONV, senderParticipantId: OPEN_HISTORY_READER.id, replyToId: NOTICE_ID })).ok).toBe(false);
+    expect((await admitAttachmentReply(prismaWith(PLAIN) as never, { conversationId: CONV, senderParticipantId: OPEN_HISTORY_READER.id, replyToId: PLAIN_ID })).ok).toBe(true);
   });
 });
 

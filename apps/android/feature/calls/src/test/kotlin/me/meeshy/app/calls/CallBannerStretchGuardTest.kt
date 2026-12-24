@@ -45,4 +45,15 @@ class CallBannerStretchGuardTest {
         assertThat(banner).contains("CallLiveFrameVideo(CallLiveFrameVideoSource(track, isMirrored = false)")
         assertThat(code("CallInAppBanner.kt")).contains("callerBackdrop?.let { BannerBackdrop(it) }")
     }
+
+    @Test
+    fun `the green button relays the card frame, and the relaying banner leaves at once (24402)`() {
+        val host = code("IncomingCallBanner.kt")
+
+        assertThat(host).contains("CallBannerAnswerMorph.arrival(")
+        assertThat(host.indexOf("?.let(CallBannerAnswerHandoff::post)"))
+            .isLessThan(host.indexOf("answerIncoming(viewModel, decision)"))
+        assertThat(code("CallInAppBanner.kt")).contains("onAnswer = { actions.onAnswer(pull.origin()) }")
+        assertThat(code("CallInAppBanner.kt")).contains("CallBannerAnswerMorph.bannerExit(")
+    }
 }

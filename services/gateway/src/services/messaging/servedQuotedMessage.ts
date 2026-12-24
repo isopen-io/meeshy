@@ -9,7 +9,7 @@ import {
   transformTranslationsToArray,
   type MessageTranslationJSON,
 } from '../../utils/translation-transformer';
-import type { AttachmentReplyTo } from './attachmentReplySnapshot';
+import { withoutAttachmentReplyTo, type AttachmentReplyTo } from './attachmentReplySnapshot';
 import { bringMarkOf } from '@meeshy/shared/utils/bring-message';
 import { quotableNoticeKind } from '@meeshy/shared/utils/quotable-notice';
 import { withoutCallSummaryParticipants } from '@meeshy/shared/utils/call-summary';
@@ -256,7 +256,8 @@ export function servedQuotedMessage(
   if (ephemeral?.sealedAt) return sealedQuotedMessage(ephemeral.sealedAt);
   if (quotesCaptureNotice(quoted)) return redactedCaptureNoticeQuote(options?.languages);
   const isProtected = quotedMessageIsProtected(quoted);
-  const served: Record<string, unknown> = {};
+  // #26215 — ce que le cité citait lui-même reste chez lui : ce lecteur peut n'y avoir pas droit.
+  const served: Record<string, unknown> = { replyToId: undefined };
   // Toujours POSÉE pour un éphémère, même absente : elle écrase la colonne
   // brute que le site d'appel vient de répandre.
   if (ephemeral) served['expiresAt'] = ephemeral.expiresAt ?? undefined;
@@ -274,6 +275,10 @@ export function servedQuotedMessage(
   }
 
   if (isProtected) {
+    // #26209 — la carte brute du cité, et ce qu'un site d'appel en a déjà hissé : son lieu dit ce que son texte tait.
+    served['metadata'] = undefined;
+    served['location'] = undefined;
+    served['sticker'] = undefined;
     // La protection VOYAGE AVEC le placeholder. Un texte masqué sans la
     // déclaration qui le qualifie est un texte qu'aucun client ne peut
     // interpréter : iOS compose SON placeholder depuis `isProtected` et refuse
@@ -335,7 +340,8 @@ export function servedQuotedMessage(
   served['bring'] = isProtected ? undefined : bringMarkOf(quoted.metadata) ?? undefined;
   // #18242 — une citation ne compose pas les noms des participants d'un résumé
   // d'appel : la forme stockée `{ userId }` n'en sort pas (POSÉE seulement là).
-  if (withoutCallSummaryParticipants(quoted.metadata) !== quoted.metadata) served['metadata'] = withoutCallSummaryParticipants(quoted.metadata);
+  const metadata = withoutAttachmentReplyTo(withoutCallSummaryParticipants(quoted.metadata));
+  if (!isProtected && metadata !== quoted.metadata) served['metadata'] = metadata;
 
   return served;
 }
@@ -383,6 +389,7 @@ function redactedCaptureNoticeQuote(languages: readonly string[] | undefined): R
 function servedDeletedQuote(deletedAt: Date | string): Record<string, unknown> {
   return {
     deletedAt,
+    replyToId: undefined,
     content: '',
     translations: undefined,
     attachments: [],

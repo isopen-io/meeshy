@@ -184,6 +184,8 @@ struct ConversationComposerState {
     var showContactPicker = false
     /// La feuille « Nouveau sondage » (#12640), ouverte par la tuile du (+).
     var showPollComposer = false
+    /// Le sondage commencé, gardé tant que la conversation est ouverte.
+    let pollDrafts = PollDraftKeeper()
     /// Palette de stickers (#4823) — présentée en feuille depuis la tuile
     /// « Sticker » du carrousel ; ce qu'elle rend part comme un MESSAGE (voir
     /// `ConversationView+Sticker.swift`), jamais dans le champ de texte.

@@ -10,7 +10,7 @@ import {
 
 const logger = enhancedLogger.child({ module: 'ParticipantSuperset' });
 
-export type ParticipantSuperset = Array<PreviewPrismParticipant & { joinedAt: Date }>;
+export type ParticipantSuperset = Array<PreviewPrismParticipant & { joinedAt: Date; historyVisibleFrom: Date | null }>;
 
 /**
  * LA REQUÊTE DE PARTICIPANTS QUE LES DEUX PRODUCTEURS DE `message:new`
@@ -20,7 +20,8 @@ export type ParticipantSuperset = Array<PreviewPrismParticipant & { joinedAt: Da
  * Le `select` est un SUPERSET qui satisfait les trois : `user` porte les
  * préférences de langue (le Prisme de la ligne de liste, résolu par
  * destinataire) et `joinedAt` est requis par l'enfilage hors ligne et par le
- * recompte des non-lus.
+ * recompte des non-lus. `historyVisibleFrom` l'accompagne : à eux deux ils disent, sans lecture de plus, que personne
+ * n'est arrivé après le message qu'une réponse cite (#26215).
  *
  * **Elle rend `undefined` — jamais `[]` — quand elle tombe.** Les deux formes
  * se lisent pareil au site d'appel et ne disent pas la même chose : `[]`
@@ -61,10 +62,10 @@ export async function fetchParticipantSuperset(
   options?: Pick<ParticipantScanOptions, 'cap'> & { readonly without?: ReadonlySet<string> }
 ): Promise<ParticipantSuperset | undefined> {
   let failed: unknown;
-  const scan = await scanLiveParticipants<PreviewPrismParticipant & { joinedAt: Date }>(
+  const scan = await scanLiveParticipants<ParticipantSuperset[number]>(
     prisma,
     conversationId,
-    { ...PREVIEW_PRISM_PARTICIPANT_SELECT, joinedAt: true },
+    { ...PREVIEW_PRISM_PARTICIPANT_SELECT, joinedAt: true, historyVisibleFrom: true },
     {
       ...(options?.cap === undefined ? {} : { cap: options.cap }),
       scanLabel: `message-new-superset:${transport}`,

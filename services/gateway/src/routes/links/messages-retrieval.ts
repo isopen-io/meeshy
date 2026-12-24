@@ -25,6 +25,7 @@ import {
   loadReaderHistoryFloor,
   type HistoryFloorJoin
 } from '../../services/historyFloor';
+import { withoutQuotesBelowFloor } from '../../services/messaging/quoteHistoryFloor';
 import {
   conversationSummarySchema,
   messageSchema
@@ -224,7 +225,8 @@ export async function registerMessagesRetrievalRoutes(fastify: FastifyInstance) 
         now
       };
       // #12822 — le participant du lien lit le clair d'un message `server`/`hybrid` et de ses traductions.
-      const openedPage = await revealAtRestRows(readerPage.alive, gatewayKeyring(fastify.prisma));
+      const quotable = await withoutQuotesBelowFloor(fastify.prisma, readerPage.alive, () => historyFloor);
+      const openedPage = await revealAtRestRows(quotable, gatewayKeyring(fastify.prisma));
       const formattedMessages = openedPage.map((message) => withInheritedExpiry(
         {
           ...formatLinkMessageWithDetails(message, readers),

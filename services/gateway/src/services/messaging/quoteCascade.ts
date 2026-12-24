@@ -65,6 +65,7 @@ type AncestorRow = {
   readonly ephemeralDuration: number | null;
   readonly effectFlags: number | null;
   readonly expiresAt: Date | null;
+  readonly createdAt?: Date | null;
 };
 
 const ANCESTOR_SELECT = {
@@ -74,6 +75,7 @@ const ANCESTOR_SELECT = {
   ephemeralDuration: true,
   effectFlags: true,
   expiresAt: true,
+  createdAt: true,
 } as const;
 
 const distinct = (ids: ReadonlyArray<string | null | undefined>): string[] =>
@@ -408,18 +410,20 @@ const AUDIENCE_SCAN_CAP = 2000;
  * morts peuvent manquer. Une sortie qui porte le texte sans savoir le sceller
  * se tait alors ; « personne » et « je ne sais pas » ne se confondent pas (#26183).
  */
-export type QuoteCascadeAudience = { readonly deaths: ReadonlyMap<string, Date>; readonly complete: boolean };
+/** `quotedAt` : la date du message cité, lue avec sa chaîne ; `null` quand sa ligne n'a pas pu être lue (#26215). */
+export type QuoteCascadeAudience = { readonly deaths: ReadonlyMap<string, Date>; readonly complete: boolean; readonly quotedAt: Date | null };
 
 export async function readQuoteCascadeAudience(
   prisma: QuoteCascadePrisma,
   quotedId: string | null | undefined,
   now: Date = new Date(),
 ): Promise<QuoteCascadeAudience> {
-  if (!quotedId) return { deaths: new Map(), complete: true };
+  if (!quotedId) return { deaths: new Map(), complete: true, quotedAt: null };
   try {
     const nodes = await loadAncestry(prisma, [quotedId]);
+    const quotedAt = nodes.get(quotedId)?.createdAt ?? null;
     const ephemeral = chainFrom(quotedId, nodes).filter((node) => hasPerReaderEphemeralDeadline(node));
-    if (ephemeral.length === 0) return { deaths: new Map(), complete: true };
+    if (ephemeral.length === 0) return { deaths: new Map(), complete: true, quotedAt };
 
     const entries = (await prisma.messageStatusEntry.findMany({
       where: { messageId: { in: ephemeral.map((node) => node.id) }, ephemeralExpiresAt: { lte: now } },
@@ -447,10 +451,10 @@ export async function readQuoteCascadeAudience(
       const known = audience.get(key);
       if (!known || at.getTime() < known.getTime()) audience.set(key, at);
     }
-    return { deaths: audience, complete: entries.length < AUDIENCE_SCAN_CAP };
+    return { deaths: audience, complete: entries.length < AUDIENCE_SCAN_CAP, quotedAt };
   } catch (err) {
     logger.warn('quote cascade audience failed', { quotedId, err });
-    return { deaths: new Map(), complete: false };
+    return { deaths: new Map(), complete: false, quotedAt: null };
   }
 }
 
