@@ -94,7 +94,7 @@ describe('PUT|PATCH /conversations/:id — la durée de vie des messages (#26334
     expect(notices).toHaveLength(1);
     expect(systemEventFromMessage(notices[0])).toEqual({ key: 'system.message-lifetime', params: { actor: 'Awa', seconds: HOUR } });
     expect(notices[0].metadata).toEqual({ kind: 'message-lifetime', actor: { participantId: 'p-me', displayName: 'Awa' }, seconds: HOUR });
-    expect(notices[0].content.replace(/\s/g, ' ')).toBe('Awa a réglé la durée de vie des messages sur 1 h');
+    expect(notices[0].content.replace(/\s/g, ' ')).toBe('Awa a réglé la durée de vie sur 1 h');
   });
 
   it('null la désactive, et la ligne le dit', async () => {

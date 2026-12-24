@@ -185,8 +185,8 @@ describe('#26334 — ce qu’un client reçoit', () => {
   });
 
   it.each([
-    [HOUR, 'fr', 'Awa a réglé la durée de vie des messages sur 1 h'],
-    [100_000 * MINUTE, 'fr', 'Awa a réglé la durée de vie des messages sur ≈ 2 mois 9 jours'],
+    [HOUR, 'fr', 'Awa a réglé la durée de vie sur 1 h'],
+    [100_000 * MINUTE, 'fr', 'Awa a réglé la durée de vie sur ≈ 2 mois 9 jours'],
     [7 * DAY, 'en', 'Awa set the message lifetime to 7 days'],
     [0, 'en', 'Awa turned off the message lifetime'],
   ])('la ligne de liste dit le réglage (%s, %s)', (seconds, language, text) => {

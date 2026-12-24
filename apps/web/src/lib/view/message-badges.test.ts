@@ -342,7 +342,7 @@ describe('les avis de vie du groupe se disent dans la langue du lecteur (#7673)'
       const row = notice({ actor: demo, ...metadata }, 'repli français');
       return row === null ? null : systemRowText(row, language).replace(/\s/g, ' ');
     };
-    expect(said({ kind: 'message-lifetime', seconds: 86_400 }, 'fr')).toBe('Demo a réglé la durée de vie des messages sur 24 h');
+    expect(said({ kind: 'message-lifetime', seconds: 86_400 }, 'fr')).toBe('Demo a réglé la durée de vie sur 24 h');
     expect(said({ kind: 'message-lifetime', seconds: null }, 'fr')).toBe('Demo a désactivé la durée de vie des messages');
     expect(said({ kind: 'conversation-background', change: 'set' }, 'en')).toBe('Demo changed the background');
     expect(said({ kind: 'conversation-background', change: 'reset' }, 'fr')).toBe('Demo a rétabli le fond d’origine');

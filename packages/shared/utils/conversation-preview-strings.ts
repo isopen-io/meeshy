@@ -205,7 +205,7 @@ const FR: Catalog = {
   'system.members.arrived.many': '{first}, {second} et {others} autres viennent d’arriver — dis-leur salut',
   'system.conversation.renamed': 'Nom du groupe modifié',
   'system.conversation.image': 'Photo du groupe modifiée',
-  'system.lifetime.set': '{actor} a réglé la durée de vie des messages sur {duration}',
+  'system.lifetime.set': '{actor} a réglé la durée de vie sur {duration}',
   'system.lifetime.off': '{actor} a désactivé la durée de vie des messages',
   'system.background.set': '{actor} a changé le fond',
   'system.background.reset': '{actor} a rétabli le fond d’origine',

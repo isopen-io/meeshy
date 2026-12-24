@@ -358,7 +358,7 @@ function fallbackContent(notice: ConversationNotice): string {
     case 'message-lifetime':
       return notice.seconds === null
         ? `${notice.actor.displayName} a désactivé la durée de vie des messages`
-        : `${notice.actor.displayName} a réglé la durée de vie des messages sur ${formatMessageLifetime('fr', notice.seconds)}`;
+        : `${notice.actor.displayName} a réglé la durée de vie sur ${formatMessageLifetime('fr', notice.seconds)}`;
   }
 }
 
