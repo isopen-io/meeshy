@@ -135,6 +135,36 @@ describe('VideoMetadataStrip — remux sans ré-encodage (#9746)', () => {
     expect(JSON.stringify(formatTags(hdr))).not.toContain('48.8566');
   });
 
+  describe('« silent » retire aussi le son (#26356)', () => {
+    const streamKinds = (file: string): readonly string[] =>
+      execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', file]).toString().trim().split('\n');
+    const videoHash = (file: string): string =>
+      execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-map', '0:v', '-c', 'copy', '-f', 'streamhash', '-']).toString();
+
+    it.each([
+      ['loop.mp4', 'mp4', 'video/mp4'],
+      ['loop.mov', 'mov', 'video/quicktime'],
+    ] as const)('%s : plus de piste son, l’image identique au paquet près, ni GPS ni titre', async (fileName, format, mimeType) => {
+      const clip = makeClip(fileName, format);
+      expect(streamKinds(clip)).toEqual(['video', 'audio']);
+      const before = videoHash(clip);
+
+      expect(await stripVideoMetadataFile({ filePath: clip, mimeType, silent: true })).toBe(true);
+
+      expect(streamKinds(clip)).toEqual(['video']);
+      expect(videoHash(clip)).toBe(before);
+      const tags = JSON.stringify(formatTags(clip));
+      expect(tags).not.toContain('48.8566');
+      expect(tags).not.toContain(SECRET);
+    });
+
+    it('sans « silent », le son reste : une vidéo envoyée garde le sien', async () => {
+      const clip = makeClip('spoken.mp4', 'mp4');
+      await stripVideoMetadataFile({ filePath: clip, mimeType: 'video/mp4' });
+      expect(streamKinds(clip)).toEqual(['video', 'audio']);
+    });
+  });
+
   it('garde l’original quand ffmpeg échoue, et le dit en levant sa cause', async () => {
     const clip = path.join(workDir, 'broken.mp4');
     await fs.writeFile(clip, Buffer.from('not a video at all'));
