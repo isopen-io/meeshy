@@ -19,6 +19,7 @@ import {
   translationRequestKey,
   translationRequestState,
 } from '../../utils/translation-request.js';
+import { resolveTranslationSheet, type TranslationSheetInput } from '../../utils/translation-sheet.js';
 import { runVectors } from './harness.js';
 
 type DisplayVector = TranslationDisplayInput & { readonly canRequest: boolean; readonly trackLanguages: readonly string[] };
@@ -31,6 +32,7 @@ runVectors('translation-engine', (input: TranslationEngineInput) => resolveTrans
 runVectors('translation-request-state', (stages: readonly TranslationStage[]) => translationRequestState(stages));
 runVectors('translation-announcement', (input: Parameters<typeof translationAnnouncement>[0]) => translationAnnouncement(input));
 runVectors('compose-language-question', (input: Parameters<typeof composeLanguageQuestion>[0]) => composeLanguageQuestion(input));
+runVectors('translation-sheet', (input: TranslationSheetInput) => resolveTranslationSheet(input));
 
 const request = (overrides: Partial<TranslationRequest> = {}): TranslationRequest => ({
   target: { kind: 'message', id: 'm1' },
