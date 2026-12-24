@@ -117,6 +117,20 @@ const SESSION = {
   expiresAt: Date.now() + 24 * 60 * 60 * 1000,
 };
 
+const AUTOMATIC_TRANSLATION = {
+  application: { theme: 'auto', translationDisplay: 'translated' },
+  notification: { pushEnabled: true, soundEnabled: true, contactActivityEnabled: true },
+  privacy: {
+    showOnlineStatus: true,
+    showLastSeen: true,
+    showReadReceipts: true,
+    showTypingIndicator: true,
+    hideProfileFromSearch: false,
+    acceptCallsFromNonContacts: true,
+    notifyContactsOnReturn: true,
+  },
+};
+
 /**
  * LA CHARGE QUE LA PASSERELLE SERT VRAIMENT — prise dans son code, jamais
  * inventée : `GET /api/v1/posts/:postId/comments` rend les commentaires de
@@ -310,6 +324,8 @@ async function runScheme({ browser, base, scheme, check }) {
      requête non prévue qui resterait EN VOL ferait expirer le gate sur un
      `waitForSelector` qui ne dirait pas pourquoi. */
   await page.route('**/api/v1/**', (route) => json(route, envelope([])));
+  /* « Traduire automatiquement » choisi (#26314) : ce gate mesure QUELLE traduction se lit. */
+  await page.route('**/api/v1/me/preferences**', (route) => json(route, envelope(AUTOMATIC_TRANSLATION)));
 
   /** Le scénario du `like`, réécrit d'un bloc à l'autre. */
   let likePlan = { kind: 'ok' };

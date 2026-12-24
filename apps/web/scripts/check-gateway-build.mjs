@@ -950,8 +950,8 @@ async function main() {
     check(attente, "recherche en cours : l'attente est PEINTE, jamais un écran blanc");
     /* 15 s : le budget de `shouldRetry` (3 tentatives, délai doublant) plus la
        marge d'une CI chargée — jamais un nombre choisi au hasard. */
-    await page.waitForSelector('[role="alert"]', { timeout: 15000 }).catch(() => {});
-    const alerte = await page.locator('[role="alert"]').count();
+    await page.waitForSelector('[role="alert"]:not(.sr-only)', { timeout: 15000 }).catch(() => {});
+    const alerte = await page.locator('[role="alert"]:not(.sr-only)').count();
     check(alerte >= 1, `recherche en échec : une ALERTE est peinte, jamais un écran blanc (obtenu : ${alerte})`);
     const retry = page.locator('[role="alert"] button');
     await auRepos(page);
