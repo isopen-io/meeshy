@@ -15,10 +15,12 @@ const mockReadsMessage = jest.fn<() => Promise<boolean>>();
 const mockReadsPost = jest.fn<() => Promise<boolean>>();
 const mockReadsComment = jest.fn<() => Promise<unknown>>();
 const mockConsents = jest.fn<(userId: string) => Promise<object>>();
-jest.mock('../../../../services/messaging/translationReadGate', () => ({ readerMayTranslateMessage: () => mockReadsMessage() }));
+jest.mock('../../../../services/messaging/translationReadGate', () => ({
+  readerMayTranslateMessage: () => mockReadsMessage(),
+  readerMayTranslateVoiceOfMessage: () => mockReadsMessage(),
+}));
 jest.mock('../../../../routes/posts/postConsumptionGate', () => ({ mayConsumePost: () => mockReadsPost() }));
 jest.mock('../../../../services/posts/commentThreadGate', () => ({ admitCommentThread: () => mockReadsComment() }));
-jest.mock('../../../../services/attachments/attachmentSideContentAdmission', () => ({ attachmentSideContentIsProducible: async () => true }));
 jest.mock('../../../../services/ConsentValidationService', () => ({
   ConsentValidationService: class {
     getConsentStatus(userId: string) {
@@ -155,11 +157,51 @@ describe('un vocal', () => {
     expect(await load({ messageAttachment: voice() }, 'attachment')).toEqual({ found: false, refusal: 'requester-consent-required' });
   });
 
-  it('protégé ou chiffré ne se transcrit pas', async () => {
+  it('protégé et jamais ouvert, ou chiffré, ne se transcrit pas', async () => {
     const once = voice({ message: messageRow({ isViewOnce: true }) });
     const sealed = voice({ message: messageRow({ conversation: { encryptionMode: 'e2ee' } }) });
     expect(await load({ messageAttachment: once }, 'attachment')).toEqual({ found: false, refusal: 'protected' });
     expect(await load({ messageAttachment: sealed }, 'attachment')).toEqual({ found: false, refusal: 'encrypted' });
+  });
+
+  describe('protégé', () => {
+    const NOW = new Date('2026-12-24T18:00:00Z');
+    const minutes = (count: number) => new Date(NOW.getTime() + count * 60_000);
+    const member = { id: 'p-reader', userId: READER, conversationId: 'c1', isActive: true };
+    const asked = (over: object, opening: { readonly viewedOnceAt?: Date; readonly listenedAt?: Date }) => {
+      const row = voice({ message: messageRow({ id: 'm1', deletedAt: null, createdAt: minutes(-60), ...over }) });
+      const table = (rows: readonly object[]) => ({ findMany: async () => rows, findFirst: async () => rows[0] ?? null, findUnique: async () => rows[0] ?? null });
+      const prisma = {
+        messageAttachment: { findUnique: async () => row },
+        participant: table([member]),
+        messageStatusEntry: table(opening.viewedOnceAt ? [{ messageId: 'm1', participantId: member.id, viewedOnceAt: opening.viewedOnceAt, ephemeralExpiresAt: null }] : []),
+        attachmentStatusEntry: table(opening.listenedAt ? [{ participantId: member.id, listenedAt: opening.listenedAt }] : []),
+        conversationShareLink: table([]),
+      } as unknown as PrismaClient;
+      return loadRequestedContent(prisma, { requesterId: READER, target: { kind: 'attachment', id: ID }, targetLanguage: 'en', now: NOW });
+    };
+
+    it.each([
+      ['à vue unique, dès qu’il est ouvert', { isViewOnce: true }, { viewedOnceAt: minutes(-1) }],
+      ['flouté, dès qu’il est écouté', { isBlurred: true }, { listenedAt: minutes(-1) }],
+      ['éphémère, dès qu’il est écouté', { expiresAt: minutes(5) }, { listenedAt: minutes(-1) }],
+    ])('%s, se demande', async (_name, over, opening) => {
+      expect(await asked(over, opening)).toMatchObject({ found: true });
+    });
+
+    it.each([
+      ['jamais ouvert', { isViewOnce: true }, {}],
+      ['à vue unique écouté sans être consommé', { isViewOnce: true }, { listenedAt: minutes(-1) }],
+      ['à vue unique refermé', { isViewOnce: true }, { viewedOnceAt: minutes(-10) }],
+      ['éphémère échu', { expiresAt: minutes(-1) }, { listenedAt: minutes(-2) }],
+    ])('%s, ne se demande pas', async (_name, over, opening) => {
+      expect(await asked(over, opening)).toEqual({ found: false, refusal: 'protected' });
+    });
+
+    it('ouvert mais chiffré de bout en bout, ne part jamais au serveur', async () => {
+      const sealed = { isViewOnce: true, conversation: { encryptionMode: 'e2ee' } };
+      expect(await asked(sealed, { viewedOnceAt: minutes(-1) })).toEqual({ found: false, refusal: 'encrypted' });
+    });
   });
 
   it('une image n’est pas un vocal', async () => {

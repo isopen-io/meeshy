@@ -337,7 +337,7 @@ final class ReelsViewModel: ObservableObject {
     }
 
     private var readerLanguages: [String] {
-        ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+        ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post)
     }
 
     /// Attend la relecture du réel d'entrée — pour les témoins.

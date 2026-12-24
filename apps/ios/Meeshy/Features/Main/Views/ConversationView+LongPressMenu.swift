@@ -85,8 +85,8 @@ extension ConversationView {
             selection: viewModel.bubbleLanguageSelections[messageId],
             readingMode: readingModeController.mode,
             servedAudioTracks: viewModel.servedAudioTracks(of: message),
-            onSetActiveDisplayLanguage: { viewModel.setBubbleActiveDisplayLanguage($0, for: messageId) },
-            onSetSecondaryLanguage: { viewModel.setBubbleSecondaryLanguage($0, for: messageId) },
+            onSetActiveDisplayLanguage: { viewModel.showLanguage($0, for: messageId) },
+            translationOffer: viewModel.translationOffer(for: message),
             senderStoryRing: message.isMe ? .none : storyViewModel.storyRingState(forUserId: message.senderId),
             senderMoodEmoji: statusViewModel.statusForUser(userId: message.senderId)?.moodEmoji,
             recipientCount: MessageCellInputs.recipientCount(

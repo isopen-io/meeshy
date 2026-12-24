@@ -58,6 +58,9 @@ public struct ConversationUserState: Codable, Hashable, Sendable {
     /// Le fond et l'accent PERSONNELS de la conversation (#10631). `nil` =
     /// Signature + accent calculé ; jamais partagé avec les autres membres.
     public var appearance: ConversationAppearance?
+    /// Ce que cette conversation montre d'elle-même (#26314) : `inherit` (ou `nil`), `original`, `translated`.
+    /// Gardé BRUT : une valeur inconnue se lit « original », jamais « le réglage général ».
+    public var translationDisplay: String?
     /// User-defined free-form tags (matches the Prisma `String[]` shape).
     /// `MeeshyConversation.tags` (the existing `[MeeshyConversationTag]`
     /// field) remains a separate display-layer concern until Phase 6/7
@@ -107,6 +110,7 @@ public struct ConversationUserState: Codable, Hashable, Sendable {
         customName: String? = nil,
         reaction: String? = nil,
         appearance: ConversationAppearance? = nil,
+        translationDisplay: String? = nil,
         tags: [String] = [],
         sectionId: String? = nil,
         orderInCategory: Int? = nil,
@@ -132,6 +136,7 @@ public struct ConversationUserState: Codable, Hashable, Sendable {
         self.customName = customName
         self.reaction = reaction
         self.appearance = appearance
+        self.translationDisplay = translationDisplay
         self.tags = tags
         self.sectionId = sectionId
         self.orderInCategory = orderInCategory
@@ -178,6 +183,7 @@ public struct ConversationUserState: Codable, Hashable, Sendable {
         merged.customName = customName
         merged.reaction = reaction
         merged.appearance = appearance
+        merged.translationDisplay = translationDisplay
         merged.tags = tags
         merged.sectionId = sectionId
         merged.orderInCategory = orderInCategory
@@ -214,6 +220,7 @@ public struct ConversationUserState: Codable, Hashable, Sendable {
         served.lastReadMessageId = lastReadMessageId
         served.lastReadMessageCreatedAt = lastReadMessageCreatedAt
         served.appearance = preferences?.appearance
+        served.translationDisplay = preferences?.translationDisplay
         served.version = preferences?.version ?? 0
         served.orderInCategory = preferences?.orderInCategory
         served.clearHistoryBefore = preferences?.clearHistoryBefore
@@ -243,6 +250,7 @@ public struct ConversationUserState: Codable, Hashable, Sendable {
         adopted.customName = served.customName
         adopted.reaction = served.reaction
         adopted.appearance = served.appearance
+        adopted.translationDisplay = served.translationDisplay
         adopted.version = served.version ?? version
         return adopted
     }
@@ -292,6 +300,7 @@ public struct ConversationUserState: Codable, Hashable, Sendable {
             customName: try c.decodeIfPresent(String.self, forKey: .customName),
             reaction: try c.decodeIfPresent(String.self, forKey: .reaction),
             appearance: try c.decodeIfPresent(ConversationAppearance.self, forKey: .appearance),
+            translationDisplay: try c.decodeIfPresent(String.self, forKey: .translationDisplay),
             tags: try c.decodeIfPresent([String].self, forKey: .tags) ?? [],
             sectionId: try c.decodeIfPresent(String.self, forKey: .sectionId),
             orderInCategory: try c.decodeIfPresent(Int.self, forKey: .orderInCategory),

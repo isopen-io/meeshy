@@ -732,6 +732,11 @@ describe('ConversationHandler', () => {
 
       expect(retractTyping).toHaveBeenCalledWith(socket, CONV_ID);
       expect(retractTyping).not.toHaveBeenCalledWith(socket, RAW_IDENTIFIER);
+      // Le départ par identifiant non résolu reste résolu une fois, pour sortir
+      // de la room ObjectId : aucun raccourci sans lecture ne doit être posé là.
+      expect(mockNormalizeConversationId).toHaveBeenCalledTimes(1);
+      expect(socket.leave).toHaveBeenCalledWith(ROOMS.conversation(CONV_ID));
+      expect(socket.leave).not.toHaveBeenCalledWith(ROOMS.conversation(RAW_IDENTIFIER));
     });
 
     // Retracter AVANT de sortir de la room : l'énoncé reste « je retire ce que

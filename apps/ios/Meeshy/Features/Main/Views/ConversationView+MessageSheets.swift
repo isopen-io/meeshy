@@ -66,7 +66,6 @@ struct ConversationMessageSheets: ViewModifier {
                     conversationId: viewModel.conversationId,
                     sections: MessageActionResolver.moreSections(ctx),
                     initialItem: overlayState.moreSheetInitialItem,
-                    textTranslations: UnencryptedMessageGate.translations(of: msg, in: viewModel),
                     transcription: viewModel.messageTranscriptions[msg.id],
                     translatedAudios: UnencryptedMessageGate.translatedAudios(of: msg, in: viewModel),
                     editRevisions: viewModel.editRevisions(for: msg.id),
@@ -89,12 +88,7 @@ struct ConversationMessageSheets: ViewModifier {
                     onCopy: { MessageExitTransport.copyFromMenu(msg, in: viewModel) { HapticFeedback.success() } },
                     onImagine: { actions.export(msg, false) },
                     onReact: { emoji in viewModel.toggleReaction(messageId: msg.id, emoji: emoji) },
-                    onSelectTranslation: { translation in
-                        viewModel.setActiveTranslation(for: msg.id, translation: translation)
-                    },
-                    onSelectAudioLanguage: { langCode in
-                        viewModel.setActiveAudioLanguage(for: msg.id, language: langCode)
-                    },
+                    onTranslate: { overlayState.translationSheetMessageId = msg.id },
                     onReport: { type, reason in
                         Task {
                             let success = await viewModel.reportMessage(messageId: msg.id, reportType: type, reason: reason)
@@ -102,30 +96,12 @@ struct ConversationMessageSheets: ViewModifier {
                             else { HapticFeedback.error() }
                         }
                     },
-                    translatingTextLanguages: viewModel.translatingTextLanguages[msg.id] ?? [],
-                    translatingAudioLanguages: viewModel.translatingAudioLanguages[msg.id] ?? [],
-                    translationRequestFailedPublisher: viewModel.translationRequestFailed.eraseToAnyPublisher(),
-                    onRequestTextTranslation: { targetLang, sourceLang in
-                        Task {
-                            await viewModel.requestTextTranslation(
-                                messageId: msg.id, content: msg.content,
-                                sourceLanguage: sourceLang, targetLanguage: targetLang,
-                                conversationEncryptionMode: authority.conversation.encryptionMode
-                            )
-                        }
-                    },
-                    onRequestAudioTranslation: { targetLang, attachmentId in
-                        Task {
-                            await viewModel.requestAudioTranslation(
-                                messageId: msg.id, attachmentId: attachmentId,
-                                sourceLanguage: msg.originalLanguage, targetLanguage: targetLang,
-                                conversationEncryptionMode: authority.conversation.encryptionMode
-                            )
-                        }
-                    },
                     serverFeaturesAbsent: ctx.serverFeaturesAbsent
                 )
             }
+            .modifier(MessageTranslationSheet(
+                viewModel: viewModel, messageId: $overlayState.translationSheetMessageId, requests: .shared, network: .shared
+            ))
             .sheet(item: $overlayState.callDetailMessage) { msg in
                 if let summary = msg.callSummary {
                     CallSummaryDetailSheet(

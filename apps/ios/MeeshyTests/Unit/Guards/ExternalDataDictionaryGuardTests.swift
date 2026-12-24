@@ -16,7 +16,6 @@ final class ExternalDataDictionaryGuardTests: XCTestCase {
         "Meeshy/Features/Focal/Summary/DeterministicDigestBuilder.swift",
         "Meeshy/Features/Main/Services/PresenceManager.swift",
         "Meeshy/Features/Focal/Row/FocalAudioBlock.swift",
-        "Meeshy/Features/Main/Components/MessageDetail/MessageLanguageDetailView.swift",
     ]
 
     func test_externalDataIndexes_neverTrapOnADuplicateKey() throws {

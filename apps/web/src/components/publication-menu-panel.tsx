@@ -12,6 +12,7 @@ import { translateSceneExport } from '@/lib/i18n-scene-export-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { readingModeScopeOf } from '@/lib/reading-mode/scope';
 import { layerMotion } from '@/lib/view/dialog-exit';
+import { openTranslationSheet } from '@/lib/translation/sheet-opener';
 import { href, navigate } from '@/routes/route-table';
 
 import { ContentRemovalSheet } from './content-removal-sheet';
@@ -136,6 +137,8 @@ export function PostMenuPanel(props: PostMenuPanelProps) {
           return { id, label: translate(language, 'feed.post.menu.open'), icon: <GlyphSvg glyph={LINKS_GLYPHS.export} size={16} />, run: () => navigate(href('post', { post: postId })) };
         case 'copyText':
           return { id, label: translate(language, 'feed.post.menu.copy_text'), icon: <GlyphSvg glyph={THREAD_MENU_GLYPHS.copy} size={16} />, run: () => menu.onCopyText(text ?? '') };
+        case 'translate':
+          return { id, label: translate(language, 'message.menu.translate'), icon: <Glyph name="translate" size={16} />, run: () => openTranslationSheet(postId) };
         case 'share':
           return { id, label: translate(language, 'feed.post.action.share'), icon: <GlyphSvg glyph={FEED_GLYPHS.paperPlaneTilt} size={16} />, run: () => onShare?.(postId) };
         case 'saveMedia':

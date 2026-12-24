@@ -132,26 +132,16 @@ extension FeedPostCard {
                 // post. Ce qui reste ici est masqué entièrement quand il n'y a
                 // rien à dire, au lieu de laisser une ligne à un seul séparateur.
                 HStack(spacing: MeeshySpacing.xs) {
-                    let flags = buildAvailableFlags()
-                    if !flags.isEmpty || post.translations?.isEmpty == false {
-
-                        ForEach(flags, id: \.self) { code in
-                            LanguageFlagChip(code: code, isActive: code == secondaryLangCode) {
-                                handleFlagTap(code)
-                            }
-                        }
-
-                        if post.translations?.isEmpty == false {
-                            TranslationsBadge { showTranslationSheet = true }
-                        }
-                    }
+                    SocialTranslationMark(content: translatable, translation: translation, tint: theme.textMuted)
 
                     // Reach stats (impressions · views) — visible ONLY to the
                     // post's author, after the meta row (private analytics).
                     // Les NOMBRES seulement : toucher la portée n'ouvre « Vues »
                     // que pour ADMIN/BIGBOSS (#9727).
                     if isAuthor {
-                        MetaSeparator().font(.caption).foregroundStyle(theme.textMuted)
+                        if translation.action(for: translatable) != .none {
+                            MetaSeparator().font(.caption).foregroundStyle(theme.textMuted)
+                        }
                         if canListViewers {
                             Button { showViewersSheet = true } label: { reachMetrics }
                                 .buttonStyle(GameBounceButtonStyle())
@@ -179,6 +169,7 @@ extension FeedPostCard {
                 } label: {
                     Label(String(localized: "feed.post.copy_text", defaultValue: "Copier le texte", bundle: .main), systemImage: "doc.on.doc")
                 }
+                SocialTranslationMenuItem(content: translatable, translation: translation)
                 if !PendingPublicationMarker.isPending(postId: post.id) {
                     FeedPostOnlineMenuItems(
                         post: post, canSaveMedia: canSaveMedia, canListViewers: canListViewers,

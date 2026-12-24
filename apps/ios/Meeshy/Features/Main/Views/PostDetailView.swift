@@ -47,11 +47,12 @@ struct PostDetailView: View {
     }
     @EnvironmentObject var statusViewModel: StatusViewModel
     @Environment(\.routerCommands) var router
-    @State var showTranslationSheet = false
+    /// La langue choisie sur ce post, ses demandes et sa feuille (#26315).
+    @StateObject var translation = SocialTranslation()
+    @StateObject var repostTranslation = SocialTranslation()
     @State var sentPost: SharedContentWrapper?
     @State var selectedProfileUser: ProfileSheetUser?
     @State var likeScale: CGFloat = 1.0
-    @State var activeDisplayLangCode: String? = nil
     @State var fullscreenMediaId: String? = nil
     @State var showFullscreenGallery = false
     /// La scène par laquelle on ENTRE en plein écran depuis la mosaïque du
@@ -497,6 +498,7 @@ struct PostDetailView: View {
                 } else {
                     KernelKeepMenuButton(action: keepInKernel)
                 }
+                if let translatable { SocialTranslationMenuItem(content: translatable, translation: translation) }
                 CommentSettingsMenuItem.offered(for: displayPost) { Task { await viewModel.toggleComments() } }
                 if displayPost?.authorId == AuthManager.shared.currentUser?.id {
                     Button {
@@ -538,12 +540,4 @@ struct PostDetailView: View {
         .accessibilityLabel(String(localized: "a11y.post.more_options", defaultValue: "Plus d'options", bundle: .main))
         .accessibilityHint(String(localized: "a11y.post.more_options.hint", defaultValue: "Copier le lien, sauvegarder, signaler", bundle: .main))
     }
-
-
-    // MARK: - Repost Embed
-
-    @State var repostSecondaryLangCode: String? = nil
-    @State var repostActiveDisplayLangCode: String? = nil
-
-
 }
