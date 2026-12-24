@@ -109,7 +109,8 @@ final class ConversationSocketHandler {
     /// cette contrainte). Idempotent.
     /// `consumes: false` ouvre EN REGARD (#18721) : la room et l'écran actif
     /// sont posés, mais ni les notifications ni le compteur de la conversation
-    /// ne sont consommés avant `noteReadingStarted()`.
+    /// ne sont consommés avant `noteReadingStarted()` ; les pairs voient 👀, pas
+    /// « est dans la conversation » (#26257).
     @discardableResult
     func activate(consumes: Bool = true) -> Bool {
         guard !didActivate else { return false }
@@ -132,7 +133,7 @@ final class ConversationSocketHandler {
         // avant la garde d'idempotence de `loadMessages` (#4943).
         armSocketSubscriptions()
         messageSocket.joinConversation(conversationId)
-        ConversationViewingReporter.shared.conversationOpened(conversationId)
+        ConversationViewingReporter.shared.conversationOpened(conversationId, as: consumes ? .read : .peek)
         RecentUsageLedger.shared.record(.conversation, id: conversationId)
         NotificationToastManager.shared.onConversationOpened(conversationId, consumes: consumes)
         if consumes { NotificationCoordinator.shared.markConversationRead(conversationId) }
@@ -140,8 +141,10 @@ final class ConversationSocketHandler {
     }
 
     /// Le premier acte qui compte met fin au regard (#18721) : les
-    /// notifications de la conversation et son compteur sont enfin consommés.
+    /// notifications de la conversation et son compteur sont enfin consommés,
+    /// et l'épiage annoncé devient une présence (#26257).
     func noteReadingStarted() {
+        ConversationViewingReporter.shared.readingStarted(conversationId)
         NotificationToastManager.shared.onConversationReadingStarted(conversationId)
         NotificationCoordinator.shared.markConversationRead(conversationId)
     }
@@ -161,6 +164,7 @@ final class ConversationSocketHandler {
         NotificationToastManager.shared.onConversationClosed(conversationId)
         if ConversationViewingReporter.shared.conversationClosed(conversationId) {
             MessageSocketManager.shared.leaveConversation(conversationId)
+            PresenceManager.shared.peekers.noteLeftRoom(of: conversationId)
         }
         return true
     }
@@ -210,6 +214,7 @@ final class ConversationSocketHandler {
                 // et la présence « ici » côté serveur.
                 if ConversationViewingReporter.shared.conversationClosed(id) {
                     MessageSocketManager.shared.leaveConversation(id)
+                    PresenceManager.shared.peekers.noteLeftRoom(of: id)
                 }
             }
             if case .clear = typingChannel {

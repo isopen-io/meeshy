@@ -41,6 +41,7 @@ struct ShareRecipientRow: View, Equatable {
                     ring: ring,
                     isDark: isDark
                 ) }
+                .overlay { ConversationPeekOverlay(conversationId: recipient.conversationId, avatarSize: AvatarContext.conversationList.size) }
                 .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                     Text(recipient.title)
@@ -69,6 +70,7 @@ struct ShareRecipientRow: View, Equatable {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spokenLabel)
+        .conversationPeekSpeech(conversationId: recipient.conversationId)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 
@@ -149,6 +151,7 @@ struct ShareRecentChip: View, Equatable {
                     ring: ring,
                     isDark: isDark
                 ) }
+                .overlay { ConversationPeekOverlay(conversationId: recipient.conversationId, avatarSize: AvatarContext.conversationList.size) }
                 .overlay(alignment: .bottomTrailing) {
                     if isSelected {
                         Image(systemName: "checkmark.circle.fill")
@@ -168,6 +171,7 @@ struct ShareRecentChip: View, Equatable {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(isSelected ? "\(recipient.title), \(ShareSheetCopy.selected)" : recipient.title)
+        .conversationPeekSpeech(conversationId: recipient.conversationId)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 }

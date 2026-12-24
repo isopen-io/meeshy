@@ -28,6 +28,7 @@ struct MessageSearchResultRow: View, Equatable {
                 kind: .entity,
                 avatarURL: result.conversationAvatar
             )
+            .overlay { ConversationPeekOverlay(conversationId: result.conversationId, avatarSize: AvatarContext.conversationList.size) }
 
             VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
                 HStack {
@@ -62,6 +63,7 @@ struct MessageSearchResultRow: View, Equatable {
         )
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Self.accessibilityLabel(result))
+        .conversationPeekSpeech(conversationId: result.conversationId)
         .accessibilityHint(String(localized: "accessibility.opens_conversation", defaultValue: "Ouvre la conversation"))
         .accessibilityAddTraits(.isButton)
     }

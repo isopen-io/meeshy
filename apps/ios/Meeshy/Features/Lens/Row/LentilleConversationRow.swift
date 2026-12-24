@@ -185,7 +185,7 @@ struct LentilleConversationRow: View {
         // `accessibility.unread_messages` sans `String(format:)` et laissait
         // fuir son `%lld` dans l'annonce VoiceOver.
         .accessibilityLabel(accessibilityLabel)
-        .modifier(ConversationRowListeningSpeech(userId: ConversationRowListening.userId(for: conversation)))
+        .modifier(ConversationRowListeningSpeech(userId: ConversationRowListening.userId(for: conversation), conversationId: conversation.id))
         .accessibilityAddTraits(.isButton)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
