@@ -168,8 +168,10 @@ struct ConversationPeekPeople: View {
             ForEach(userIds, id: \.self) { userId in
                 let person = ConversationPeekIdentity.of(userId, in: conversation)
                 MeeshyPersonRow(title: person.displayName, showsDivider: false) {
-                    MeeshyAvatar(name: person.displayName, context: .userListItem, avatarURL: person.avatarURL,
-                                 presenceState: PresenceManager.shared.presenceState(for: userId), ring: person.ring)
+                    LivePresence {
+                        MeeshyAvatar(name: person.displayName, context: .userListItem, avatarURL: person.avatarURL,
+                                     presenceState: PresenceManager.shared.presenceState(for: userId), ring: person.ring)
+                    }
                 }
                 .transition(.opacity)
             }
@@ -188,12 +190,14 @@ struct ConversationPeekPrivateHeader: View {
 
     var body: some View {
         HStack(spacing: MeeshySpacing.md) {
-            MeeshyAvatar(name: conversation.displayName, context: Self.avatarContext, accentColor: conversation.accentColor,
-                         avatarURL: conversation.participantAvatarURL,
-                         presenceState: conversation.participantUserId.map { PresenceManager.shared.presenceState(for: $0) },
-                         ring: conversation.participantRing)
-                .overlay { ConversationPeekOverlay(conversationId: conversation.id, avatarSize: Self.avatarContext.size) }
-                .accessibilityHidden(true)
+            LivePresence {
+                MeeshyAvatar(name: conversation.displayName, context: Self.avatarContext, accentColor: conversation.accentColor,
+                             avatarURL: conversation.participantAvatarURL,
+                             presenceState: conversation.participantUserId.map { PresenceManager.shared.presenceState(for: $0) },
+                             ring: conversation.participantRing)
+            }
+            .overlay { ConversationPeekOverlay(conversationId: conversation.id, avatarSize: Self.avatarContext.size) }
+            .accessibilityHidden(true)
             Text(ConversationPeekSheetWording.privateTitle(name: conversation.displayName, isPeeking: isPeeking))
                 .font(MeeshyFont.relative(MeeshyFont.title3Size, weight: .bold))
                 .foregroundStyle(theme.textPrimary)
