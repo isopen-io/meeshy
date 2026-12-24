@@ -239,6 +239,7 @@ struct ComposerFilesPage: View {
     @ObservedObject private var model: ComposerRecentFilesModel
     /// « Ajouter au Kernel » à l'appui long (#23117) : la copie locale se range selon son type, puis s'efface.
     @StateObject private var kernelKeep = MediaSaveCoordinator(exitGate: .open)
+    @Environment(\.composerPanelQuery) private var query
 
     init(wiring: ComposerFilesWiring, filter: ComposerFilesFilter, tint: Color = MeeshyColors.brandPrimary,
          onBrowse: @escaping () -> Void) {
@@ -253,12 +254,24 @@ struct ComposerFilesPage: View {
         content
             .task { await model.refresh() }
             .mediaSaveFlow(kernelKeep)
+            .onAppear { reportSearchable() }
+            .adaptiveOnChange(of: model.files.isEmpty) { _, _ in reportSearchable() }
+    }
+
+    private func reportSearchable() {
+        query?.onSearchable(!(model.isLoaded && model.files.isEmpty))
     }
 
     @ViewBuilder
     private var content: some View {
         let shown = ComposerFilesShelf.shown(model.files, filter: filter)
-        if model.isLoaded, shown.isEmpty {
+        let found = query.map { ComposerFilesShelf.matching(shown, words: $0.words) } ?? shown
+        if let query, query.isSearching, found.isEmpty {
+            ComposerPanelNothingFound(
+                outcome: .of(isSearching: true, inFilter: 0, isReading: !model.isLoaded,
+                             inTab: ComposerFilesShelf.matching(model.files, words: query.words).count),
+                filterName: ComposerMeeshyChip.file(filter).label, tint: tint, query: query)
+        } else if model.isLoaded, shown.isEmpty {
             ScrollView(.vertical, showsIndicators: false) {
                 MeeshyStateBlock(
                     kind: .empty,
@@ -270,7 +283,7 @@ struct ComposerFilesPage: View {
                     .padding(.vertical, MeeshySpacing.lg)
             }
         } else {
-            list(shown)
+            list(found)
         }
     }
 

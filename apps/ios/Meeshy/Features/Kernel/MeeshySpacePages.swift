@@ -220,3 +220,17 @@ struct ComposerMeeshyWiring {
             space: offer.sources ? MeeshySpaceFilter.available(mediaLibrary: memory.verdict(.mediaLibrary)) : [])
     }
 }
+
+extension ComposerMeeshyChip {
+    /// L'invite de recherche de la puce montrée (#26246) : le panneau tient le champ, la puce dit ce qu'on y cherche.
+    var searchPrompt: String {
+        switch self {
+        case .file: return String(localized: "composer.files.search", defaultValue: "Rechercher un fichier", bundle: .main)
+        case .space(.links): return ComposerLinksCopy.search
+        case .space(let filter) where filter.searchesConversations:
+            return String(localized: "meeshySpace.search", defaultValue: "Chercher dans mes médias", bundle: .main)
+        case .space:
+            return String(localized: "meeshySpace.search.publications", defaultValue: "Chercher dans mes publications", bundle: .main)
+        }
+    }
+}

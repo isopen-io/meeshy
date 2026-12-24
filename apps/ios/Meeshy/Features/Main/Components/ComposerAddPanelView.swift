@@ -171,6 +171,10 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
                 choose(RecentMediaFilter.initial(tapped))
             }
         }
+        for tab in [ComposerDrawerTab.stickers, .emoji] {
+            guard let query = ComposerDrawerSelection.query(tab, in: wiring.searching) else { continue }
+            filters[tab] = filters[tab]?.searched(query)
+        }
         return filters
     }
 
@@ -179,12 +183,31 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
                        onFocusChange: ((Bool) -> Void)?) -> [ComposerDrawerTab: MeeshyAddPanelSearch] {
         guard let selection = wiring.searching else { return [:] }
         var search: [ComposerDrawerTab: MeeshyAddPanelSearch] = [:]
-        if tabs.contains(.contact), wiring.contacts != nil {
-            search[.contact] = ComposerDrawerSelection.search(
-                .contact, prompt: String(localized: "contacts.list.search-placeholder", defaultValue: "Rechercher un contact", bundle: .main),
-                in: selection, onFocusChange: onFocusChange)
+        for tab in tabs where selection.wrappedValue.isSearchable(tab) {
+            guard let prompt = searchPrompt(tab, wiring: wiring) else { continue }
+            search[tab] = ComposerDrawerSelection.search(tab, prompt: prompt, in: selection, onFocusChange: onFocusChange)
         }
         return search
+    }
+
+    /// L'invite du champ d'un onglet ; `nil` : rien ne s'y cherche (Sondage, Galerie, un onglet-porte).
+    static func searchPrompt(_ tab: ComposerDrawerTab, wiring: ComposerAddPanelWiring) -> String? {
+        switch tab {
+        case .contact where wiring.contacts != nil:
+            return String(localized: "contacts.list.search-placeholder", defaultValue: "Rechercher un contact", bundle: .main)
+        case .stickers where wiring.stickers != nil:
+            return wiring.stickerState.map { StickerFlatHostSearch.prompt(for: $0.chip) }
+        case .emoji where wiring.emoji != nil && wiring.emojiState != nil:
+            return String(localized: "emoji.search", defaultValue: "Rechercher un emoji", bundle: .main)
+        case .location where wiring.inline?.page(.location) != nil:
+            return String(localized: "location.search-placeholder", defaultValue: "Rechercher un lieu…", bundle: .main)
+        case .meeshy:
+            return served(wiring.meeshy, wiring: wiring)?.shown(files: wiring.files != nil)?.searchPrompt
+        case .kernel where wiring.inline?.page(.kernel) != nil:
+            return KernelSearch.prompt
+        case .recents, .gallery, .poll, .contact, .stickers, .emoji, .location, .kernel:
+            return nil
+        }
     }
 
     /// La poignée de défilement rapide par mois, sur la Galerie qui porte la grille.
@@ -244,10 +267,11 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
                 search: Self.search(tabs: tabs, wiring: wiring, onFocusChange: panelFieldFocus),
                 restingHeight: restingHeight,
                 marks: Self.marks(tabs: tabs, wiring: wiring)
-                    .merging(tabs.contains(.emoji) ? wiring.emojiState?.marks.map { [.emoji: $0] } ?? [:] : [:]) { $1 },
+                    .merging(tabs.contains(.emoji) && query(.emoji)?.isSearching != true ? wiring.emojiState?.marks.map { [.emoji: $0] } ?? [:] : [:]) { $1 },
                 header: { panelHeader(tabs: tabs, filters: filters) }
             ) { tab in
                 page(tab, stickers: stickers, tabs: tabs)
+                    .environment(\.composerPanelQuery, query(tab))
                     .modifier(ComposerPageUnderLibrary())
                     .onAppear { ContentOpenTrace.shared.noteShown(.panel) }
             }
@@ -299,6 +323,37 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
             content(tab, stickers: stickers, tabs: tabs)
         case .inline, .door:
             routed(tab, inline: inline, tabs: tabs)
+        }
+    }
+
+    private func query(_ tab: ComposerDrawerTab) -> ComposerPanelQuery? {
+        ComposerDrawerSelection.query(tab, in: wiring.searching)
+    }
+
+    /// Ce que la vue à plat des stickers reçoit du champ du panneau ; `nil` : elle garde le sien.
+    private func stickerSearch(_ stickers: ComposerStickerDrawerState?) -> StickerFlatHostSearch? {
+        guard let stickers, let query = query(.stickers) else { return nil }
+        return StickerFlatHostSearch(text: query.text, everywhere: query.everywhere) { [tint] isElsewhere in
+            let nothing = ComposerPanelNothingFound(outcome: isElsewhere ? .elsewhere : .nothing, filterName: stickers.chip.title,
+                                                    tint: tint, query: query)
+            return (nothing.title, nothing.action)
+        }
+    }
+
+    @ViewBuilder
+    private func emojiPage(onPick: @escaping (String) -> Void) -> some View {
+        let state = wiring.emojiState ?? ComposerEmojiDrawerState(recents: [], chosen: nil) { _ in }
+        if let query = query(.emoji), query.isSearching {
+            let found = state.found(query.text, everywhere: query.everywhere)
+            let outcome = ComposerPanelSearchOutcome.of(isSearching: true, inFilter: found.count,
+                                                        inTab: state.found(query.text, everywhere: true).count)
+            if outcome == .list {
+                ComposerDrawerEmojiPage(emojis: found, onPick: onPick)
+            } else {
+                ComposerPanelNothingFound(outcome: outcome, filterName: state.title, tint: tint, query: query)
+            }
+        } else {
+            ComposerDrawerEmojiPage(emojis: state.emojis, onPick: onPick)
         }
     }
 
@@ -359,14 +414,13 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
             }
         case .stickers:
             if let destination = wiring.stickers {
-                ComposerDrawerStickerPage(destination: destination, accentColor: accentHex, host: stickers?.host(accent: tint),
+                ComposerDrawerStickerPage(destination: destination, accentColor: accentHex, host: stickers?.host(accent: tint, search: stickerSearch(stickers)),
                                           onPicked: { wiring.onStickerPicked(); ComposerRecentsUsage.current?.record(.stickers) },
                                           onClose: onClosePanel)
             }
         case .emoji:
             if let emoji = wiring.emoji {
-                ComposerDrawerEmojiPage(emojis: (wiring.emojiState ?? ComposerEmojiDrawerState(recents: [], chosen: nil) { _ in }).emojis,
-                                        onPick: emoji)
+                emojiPage(onPick: emoji)
             }
         case .meeshy:
             meeshyPage(tabs: tabs)

@@ -25,6 +25,7 @@ struct ConversationSourceView: View {
     /// rendu d'une vue remontée (#23181).
     @StateObject private var model: ConversationSourceModel
     @State private var join: SourcesJoin = .idle
+    @Environment(\.composerPanelQuery) private var panelQuery
     @FocusState private var fieldFocused: Bool
     @Environment(\.composerSourcePieces) private var pieces
     @Environment(\.composerPanelTint) private var tint
@@ -82,7 +83,7 @@ struct ConversationSourceView: View {
     var body: some View {
         VStack(spacing: 0) { results }
             .safeAreaInset(edge: .top, spacing: 0) {
-                MeeshySpaceSearchRow(showsField: inlineField) {
+                MeeshySpaceSearchRow(showsField: inlineField && panelQuery == nil) {
                     ContactsSearchField(placeholder: String(localized: "meeshySpace.search", defaultValue: "Chercher dans mes médias", bundle: .main),
                                         query: $query)
                         .focused($fieldFocused)
@@ -91,6 +92,7 @@ struct ConversationSourceView: View {
                 }
             }
             .modifier(SourcesSearchable(query: $query, isOn: !inlineField))
+            .modifier(ComposerPanelQueryFollowing(query: $query))
             .task(id: searchKey) { await search(debounced: !query.trimmingCharacters(in: .whitespaces).isEmpty) }
             .modifier(ComposerPanelFieldFocusReport(focused: fieldFocused))
             .mediaSaveFlow(kernelKeep)

@@ -36,6 +36,7 @@ struct ComposerLinksPage: View {
     @FocusState private var fieldFocused: Bool
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.composerPanelTint) private var tint
+    @Environment(\.composerPanelQuery) private var panelQuery
 
     init(links: ComposerConversationLinks) {
         self.links = links
@@ -48,7 +49,7 @@ struct ComposerLinksPage: View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .safeAreaInset(edge: .top, spacing: 0) {
-                MeeshySpaceSearchRow(showsField: true) {
+                MeeshySpaceSearchRow(showsField: panelQuery == nil) {
                     ContactsSearchField(placeholder: ComposerLinksCopy.search, query: $query)
                         .focused($fieldFocused)
                         .submitLabel(.search)
@@ -57,6 +58,7 @@ struct ComposerLinksPage: View {
             }
             .task { model.select(.link) }
             .adaptiveOnChange(of: query) { _, text in model.updateQuery(text) }
+            .modifier(ComposerPanelQueryFollowing(query: $query))
             .modifier(ComposerPanelFieldFocusReport(focused: fieldFocused))
             .onDisappear { model.close() }
     }

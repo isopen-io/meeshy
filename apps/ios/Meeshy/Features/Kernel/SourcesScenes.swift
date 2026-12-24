@@ -30,6 +30,7 @@ struct SceneSourceView: View {
     @State private var join: SourcesJoin = .idle
     /// « Chercher dans mes publications » (P4) : filtre sous le doigt, puis la passerelle cherche au-delà.
     @State private var query = ""
+    @Environment(\.composerPanelQuery) private var panelQuery
     @FocusState private var fieldFocused: Bool
     @Environment(\.composerSourcePieces) private var pieces
     @Environment(\.composerPanelTint) private var tint
@@ -63,6 +64,7 @@ struct SceneSourceView: View {
         guard !query.trimmingCharacters(in: .whitespaces).isEmpty, shown.concluded, case .loaded(let items) = model.phase else { return false }
         return items.isEmpty
     }
+    private var offersSearch: Bool { layout == .sections && (!query.isEmpty || MeeshySpaceSearch.isOffered(model.months)) }
     private var searchKey: String { shownKinds.map(\.rawValue).joined(separator: ",") + "|" + query.trimmingCharacters(in: .whitespaces) }
 
     var body: some View {
@@ -72,8 +74,7 @@ struct SceneSourceView: View {
             if kinds == nil { kindPicker }
             VStack(spacing: 0) { results(shown) }
                 .safeAreaInset(edge: .top, spacing: 0) {
-                    MeeshySpaceSearchRow(showsField: layout == .sections
-                                         && (!query.isEmpty || MeeshySpaceSearch.isOffered(model.months))) { searchField }
+                    MeeshySpaceSearchRow(showsField: offersSearch && panelQuery == nil) { searchField }
                 }
         }
         .task(id: searchKey) {
@@ -82,6 +83,7 @@ struct SceneSourceView: View {
             await model.show(shownKinds, query: needle)
         }
         .modifier(ComposerPanelFieldFocusReport(focused: fieldFocused))
+        .modifier(ComposerPanelQueryFollowing(query: $query, isSearchable: offersSearch))
         .mediaSaveFlow(kernelKeep)
     }
 

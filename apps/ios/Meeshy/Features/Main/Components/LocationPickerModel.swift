@@ -47,6 +47,8 @@ nonisolated final class LocationPickerModel: NSObject, ObservableObject, CLLocat
     var selectedCoarseNames: PlaceCoarseNames = .empty { willSet { objectWillChange.send() } }
     var isGeocoding = false { willSet { objectWillChange.send() } }
     var searchResults: [MKMapItem] = [] { willSet { objectWillChange.send() } }
+    /// Le dernier texte cherché resté sans aucun lieu.
+    var searchedInVain: String? { willSet { objectWillChange.send() } }
     /// Les lieux proches listés SOUS la carte en ligne : une liste à part, qu'une
     /// recherche ne remplace pas et qu'un résultat choisi ne vide pas.
     var nearbyPlaces: [MKMapItem] = [] { willSet { objectWillChange.send() } }
@@ -212,7 +214,11 @@ nonisolated final class LocationPickerModel: NSObject, ObservableObject, CLLocat
         }
     }
 
+    /// Le serveur de lieux a répondu « rien » à ce texte ; une panne de réseau n'est pas une réponse.
+    func foundNothing(for text: String) -> Bool { !text.isEmpty && searchedInVain == text && searchResults.isEmpty }
+
     func search(query: String) {
+        searchedInVain = nil
         guard !query.isEmpty else { searchResults = []; return }
         let request = MKLocalSearch.Request()
         request.naturalLanguageQuery = query
@@ -228,9 +234,11 @@ nonisolated final class LocationPickerModel: NSObject, ObservableObject, CLLocat
         // leaks — worse, the implicit main-actor hop can outlive the scene
         // and write into a zombie `searchResults`. Capture weakly and bail
         // early if the picker was torn down.
-        MKLocalSearch(request: request).start { [weak self] response, _ in
+        MKLocalSearch(request: request).start { [weak self] response, error in
+            let isInVain = response?.mapItems.isEmpty ?? ((error as? MKError)?.code == .placemarkNotFound)
             Task { @MainActor [weak self] in
                 guard let self else { return }
+                self.searchedInVain = isInVain ? query : nil
                 self.searchResults = Array(response?.mapItems.prefix(LocationSearchPlan.maxResults) ?? [])
             }
         }
