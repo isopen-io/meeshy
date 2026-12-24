@@ -94,8 +94,7 @@ class AttachmentDownloadCenter(
      */
     fun start(url: String, expectedSize: Long, category: MediaCacheCategory, origin: DownloadOrigin) {
         val key = key(url)
-        val launched = launch(key, expectedSize, category, MediaTransferProfile.STANDARD, origin)
-        if (launched && origin == DownloadOrigin.MANUAL) haptics.play(DownloadHaptic.LIGHT)
+        launch(key, expectedSize, category, MediaTransferProfile.STANDARD, origin)
     }
 
     /**
@@ -176,6 +175,8 @@ class AttachmentDownloadCenter(
             tasks[key] = Task(job, gen)
         }
         publish(key, AttachmentDownloadEvent.Progress(DownloadProgress(0, expectedSize)))
+        // Avant de lancer : un fichier très court finirait, et vibrerait, avant ce départ.
+        if (origin == DownloadOrigin.MANUAL) haptics.play(DownloadHaptic.LIGHT)
         job.start()
         return true
     }
