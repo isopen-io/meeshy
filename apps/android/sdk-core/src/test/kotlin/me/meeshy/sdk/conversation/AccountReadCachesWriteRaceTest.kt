@@ -226,7 +226,7 @@ class AccountReadCachesWriteRaceTest {
                 return ApiMessage(id = messageId, conversationId = "c1", content = "secret de A", originalLanguage = "fr")
             }
             override suspend fun conversation(conversationId: String): ApiConversation? = null
-            override suspend fun readerPrism(): List<String> = listOf("fr")
+            override suspend fun readerPrism(conversationId: String?): List<String> = listOf("fr")
         }
         val sync = StarredMessagesSync(store, source, { "x" }, { null }, { 1L }, fence)
 

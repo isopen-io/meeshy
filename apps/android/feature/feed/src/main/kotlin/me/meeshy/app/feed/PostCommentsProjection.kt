@@ -1,7 +1,7 @@
 package me.meeshy.app.feed
 
 import me.meeshy.sdk.lang.LanguageResolver
-import me.meeshy.sdk.model.MeeshyUser
+import me.meeshy.sdk.model.ComposerLanguage
 import me.meeshy.sdk.model.MentionCandidate
 
 /** Replies shown in a collapsed preview before the viewer taps "View all". */
@@ -11,7 +11,6 @@ private const val PREVIEW_REPLY_LIMIT = 2
 internal fun projectComments(
     bundle: ProjectionBundle,
     apiBaseUrl: String?,
-    readerLanguage: (MeeshyUser?) -> String,
     onRoster: (List<MentionCandidate>) -> Unit,
 ): PostCommentsUiState {
     val inputs = bundle.inputs
@@ -80,7 +79,8 @@ internal fun projectComments(
         errorMessage = st.error,
         loadFailed = st.error != null && !st.isLoading && !thread.hasLoaded && thread.comments.isEmpty(),
         notice = st.notice,
-        composerLanguageCode = draft.language.display(readerLanguage(inputs.user)),
+        composerLanguageCode = draft.language.display(ComposerLanguage.current()),
+        languageQuestion = draft.languageQuestion,
         effects = draft.effects,
         place = draft.place,
         editing = draft.editing?.let { CommentEditTarget(it.id, it.content.takeIf(String::isNotBlank), hasMedia = !it.media.isNullOrEmpty()) },

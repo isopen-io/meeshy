@@ -2,6 +2,7 @@ package me.meeshy.app.feed
 
 import me.meeshy.sdk.model.CommentQuotedMedia
 import me.meeshy.sdk.model.CommentThreadLayout
+import me.meeshy.sdk.translation.ComposeLanguagePrompt
 import me.meeshy.ui.component.comments.CommentQuotationChip
 import me.meeshy.ui.component.comments.CommentQuotedMediaBanner
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
@@ -240,6 +241,7 @@ fun PostCommentsComposerBar(
             onCancelReply = viewModel::cancelReply,
             languageCode = state.composerLanguageCode,
             onPickLanguage = viewModel::onComposerLanguagePicked,
+            question = CommentLanguageQuestion(state.languageQuestion, viewModel::answerLanguageQuestion, viewModel::dismissLanguageQuestion),
             onQuickEmoji = viewModel::sendQuickEmoji,
             effects = state.effects,
             onToggleEffect = viewModel::toggleCommentEffect,
@@ -542,6 +544,7 @@ private fun CommentComposer(
     onCancelReply: () -> Unit,
     languageCode: String,
     onPickLanguage: (String) -> Unit,
+    question: CommentLanguageQuestion,
     onQuickEmoji: (String) -> Unit,
     effects: MessageEffects,
     onToggleEffect: (Long) -> Unit,
@@ -567,11 +570,15 @@ private fun CommentComposer(
             onSend = onSubmit,
             hasPendingAttachments = attachments.hasMedia,
             pendingAttachmentCount = attachments.pieces.size,
+            audioAttached = attachments.pieces.any { it.item.mimeType.startsWith("audio/") },
             focusTrigger = focusTrigger,
             onAttachUris = intake.onUris.takeIf { canAttach },
             onAttachFile = intake.onFile.takeIf { canAttach },
             languageCode = languageCode,
             onPickLanguage = onPickLanguage,
+            languageQuestion = question.prompt,
+            onAnswerLanguage = question.onAnswer,
+            onDismissLanguageQuestion = question.onDismiss,
             onQuickEmoji = onQuickEmoji,
             foldable = false,
             effects = effects,
@@ -594,6 +601,13 @@ private fun CommentComposer(
         Modifier,
     )
 }
+
+/** #26317 — la question de langue d'un commentaire, et ses deux issues. */
+private class CommentLanguageQuestion(
+    val prompt: ComposeLanguagePrompt?,
+    val onAnswer: (String) -> Unit,
+    val onDismiss: () -> Unit,
+)
 
 /** #14387 — la porte « Lieu » du composeur : le lieu en attente, le choisir, le retirer. */
 private class CommentPlaceDoor(

@@ -368,8 +368,8 @@ class MessageRepository internal constructor(
      * Optimistic edit of a server-acked message: the cached content flips instantly, stale
      * translations are purged, and an `EDIT_MESSAGE` mutation joins the conversation's FIFO lane.
      */
-    suspend fun editOptimistic(messageId: String, content: String): Boolean =
-        mutations.editOptimistic(messageId, content)
+    suspend fun editOptimistic(messageId: String, content: String, originalLanguage: String? = null): Boolean =
+        mutations.editOptimistic(messageId, content, originalLanguage)
 
     /**
      * Optimistic delete: the cached message becomes a tombstone (content and translations wiped)

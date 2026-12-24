@@ -324,7 +324,7 @@ private fun FeatureRow(icon: ImageVector, label: String) {
 @Composable
 private fun LinkRow(link: AboutLink, label: String) {
     val context = LocalContext.current
-    val hint = stringResource(R.string.about_link_hint, label)
+    val hint = stringResource(R.string.about_a11y_link_hint, label)
     Row(
         modifier = Modifier
             .fillMaxWidth()

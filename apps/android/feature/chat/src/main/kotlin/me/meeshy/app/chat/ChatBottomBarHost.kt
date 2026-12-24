@@ -14,7 +14,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.runtime.remember
 import me.meeshy.feature.chat.R
+import me.meeshy.sdk.model.composer.PendingAttachmentType
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.composer.ComposeLanguageQuestionSheet
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.motion.meeshyContentTransform
 import me.meeshy.ui.theme.MeeshyMotion
@@ -202,6 +204,7 @@ private fun ChatComposerDock(host: ChatHostContext) {
             foldable = true,
             panelLink = host.chrome.composerPanel,
             pendingAttachmentCount = pending.items.size,
+            audioAttached = pending.items.any { it.type == PendingAttachmentType.AUDIO },
             pendingPreparing = pending.hasPreparing,
             clipboardContent = state.clipboardContent,
             languageCode = state.composerLanguageCode,
@@ -220,6 +223,7 @@ private fun ChatComposerDock(host: ChatHostContext) {
             startsMinimized = actions.composerMinimized?.value ?: false,
             onMinimizedChange = actions.setComposerMinimized,
         ) }
+        ComposeLanguageQuestionSheet(state.languageQuestion, actions.answerLanguageQuestion, actions.dismissLanguageQuestion)
     }
 }
 

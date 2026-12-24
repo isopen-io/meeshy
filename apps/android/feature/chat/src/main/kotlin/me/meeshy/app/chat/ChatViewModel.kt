@@ -1,6 +1,7 @@
 package me.meeshy.app.chat
 
 import me.meeshy.sdk.lang.followingTranslationDisplay
+import me.meeshy.sdk.model.ComposerLanguage
 import me.meeshy.sdk.model.TypingNames
 import me.meeshy.sdk.e2ee.libsignal.EndToEndThreadAccess
 import me.meeshy.sdk.model.ApiMessage
@@ -39,7 +40,6 @@ import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.conversation.OpenConversationRegistry
 import me.meeshy.sdk.conversation.LocalMessage
 import me.meeshy.sdk.conversation.MessageRepository
-import me.meeshy.sdk.lang.ComposeLanguageDefault
 import me.meeshy.sdk.lang.LanguageIdentifying
 import me.meeshy.sdk.media.MediaUploadQueue
 import me.meeshy.sdk.media.NetworkConditionMonitor
@@ -651,6 +651,10 @@ class ChatViewModel @Inject constructor(
     /** Overrides the composer's source language from the language picker. */
     fun onComposerLanguagePicked(code: String) = composer.onComposerLanguagePicked(code)
 
+    fun answerLanguageQuestion(code: String) = composer.answerLanguageQuestion(code)
+
+    fun dismissLanguageQuestion() = composer.dismissLanguageQuestion()
+
     /** Insert the picked candidate's handle into the draft and dismiss the suggestion panel. */
     fun onMentionSelected(candidate: MentionCandidate) = composer.onMentionSelected(candidate)
 
@@ -886,13 +890,8 @@ class ChatViewModel @Inject constructor(
     /** L'app quitte le premier plan : le brouillon est mis à l'abri. */
     fun flushDraft() = composer.flushDraft()
 
-    /** Le clavier actif ne sert la langue de composition que si aucune langue de contenu n'est configurée. */
-    fun seedComposerLanguageFromKeyboard(keyboardLanguageTag: String?) {
-        val user = sessionRepository.currentUser.value ?: return
-        if (ComposeLanguageDefault.of(user, null) != null) return
-        val code = ComposeLanguageDefault.of(user, keyboardLanguageTag) ?: return
-        _state.update { it.copy(composerLanguageSeed = code) }
-    }
+    /** L'interface a pu changer de langue pendant que l'écran était ouvert. */
+    fun refreshComposerLanguage() = _state.update { it.copy(composerLanguageSeed = ComposerLanguage.current()) }
 
     fun openSearch() {
         _state.update { it.copy(search = it.search.activated()) }

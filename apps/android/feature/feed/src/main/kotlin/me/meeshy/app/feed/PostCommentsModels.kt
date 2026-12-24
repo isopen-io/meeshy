@@ -13,6 +13,7 @@ import me.meeshy.sdk.model.SharedPlace
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.ComposerLanguage
 import me.meeshy.sdk.model.comment.CommentEditing
+import me.meeshy.sdk.translation.ComposeLanguagePrompt
 
 internal data class Status(
     val isLoading: Boolean = false,
@@ -36,6 +37,7 @@ internal data class ComposerDraft(
     val text: String = "",
     val mention: MentionAutocompleteState = MentionAutocompleteState(),
     val language: ComposerLanguageState = ComposerLanguageState(),
+    val languageQuestion: ComposeLanguagePrompt? = null,
     val effects: MessageEffects = MessageEffects(),
     val place: SharedPlace? = null,
     /** Le commentaire en cours d'ÉDITION : le composer l'a chargé, l'envoi le remplace en place. */
@@ -98,8 +100,10 @@ data class PostCommentsUiState(
     val notice: CommentNotice? = null,
     /** Les pièces jointes au commentaire en cours (#12972). */
     val attachments: CommentAttachmentTray = CommentAttachmentTray(),
-    /** La langue que montre la pastille du composeur (#14384) : choisie, sinon détectée, sinon celle du lecteur. */
-    val composerLanguageCode: String = ComposerLanguage.DEFAULT,
+    /** La langue du commentaire en cours (#14384, #26317) : choisie, sinon celle de l'interface. */
+    val composerLanguageCode: String = ComposerLanguage.current(),
+    /** « Ce texte semble être en anglais. » : l'envoi attend la réponse. */
+    val languageQuestion: ComposeLanguagePrompt? = null,
     /** Le flou et les effets permanents posés sur le commentaire en cours (#14385). */
     val effects: MessageEffects = MessageEffects(),
     /** Le lieu joint au commentaire en cours (#14387) ; il part avec le texte ou une pièce. */

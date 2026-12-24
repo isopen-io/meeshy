@@ -1166,40 +1166,37 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun composer_language_pill_follows_the_detected_language_of_the_draft() = runTest(dispatcher) {
+    fun composer_language_pill_ignores_the_language_of_the_draft() = runTest(dispatcher) {
         val (vm, _, _) = viewModel(flowOf(CacheResult.Empty))
         advanceUntilIdle()
 
         vm.onDraftChange("Hola, ¿cómo estás? ¿Qué tal todo por allá?")
 
-        assertThat(vm.state.value.composerLanguageCode).isEqualTo("es")
+        assertThat(vm.state.value.composerLanguageCode).isEqualTo("fr")
     }
 
     @Test
-    fun composer_language_pill_seeds_from_the_users_resolved_language_before_typing() = runTest(dispatcher) {
+    fun composer_language_pill_seeds_from_the_interface_language_not_the_profile() = runTest(dispatcher) {
         val user = MeeshyUser(id = "me", username = "atabeth", regionalLanguage = "de")
         val h = harness(flowOf(CacheResult.Empty), currentUser = user, conversation = unreadConversation(unread = 0))
         advanceUntilIdle()
 
-        assertThat(h.vm.state.value.composerLanguageCode).isEqualTo("de")
+        assertThat(h.vm.state.value.composerLanguageCode).isEqualTo("fr")
     }
 
     @Test
-    fun picking_a_composer_language_overrides_live_detection() = runTest(dispatcher) {
+    fun a_picked_composer_language_holds_while_typing() = runTest(dispatcher) {
         val (vm, _, _) = viewModel(flowOf(CacheResult.Empty))
         advanceUntilIdle()
-        vm.onDraftChange("Hola, ¿cómo estás? ¿Qué tal todo por allá?")
-        assertThat(vm.state.value.composerLanguageCode).isEqualTo("es")
 
         vm.onComposerLanguagePicked("de")
-
-        // The manual pick wins and freezes detection — typing French no longer flips it.
         vm.onDraftChange("Bonjour, comment allez-vous aujourd'hui ?")
+
         assertThat(vm.state.value.composerLanguageCode).isEqualTo("de")
     }
 
     @Test
-    fun a_manual_language_pick_stamps_the_outgoing_message_over_detection() = runTest(dispatcher) {
+    fun a_manual_language_pick_stamps_the_outgoing_message() = runTest(dispatcher) {
         val user = MeeshyUser(id = "me", username = "atabeth", systemLanguage = "fr")
         val (vm, repo, _) = viewModel(flowOf(CacheResult.Empty), currentUser = user)
         coEvery { repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) } returns "cmid_1"
@@ -1223,7 +1220,7 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun sending_resets_the_composer_language_to_the_seed() = runTest(dispatcher) {
+    fun a_picked_composer_language_holds_for_the_next_message() = runTest(dispatcher) {
         val user = MeeshyUser(id = "me", username = "atabeth", systemLanguage = "fr")
         val (vm, repo, _) = viewModel(flowOf(CacheResult.Empty), currentUser = user)
         coEvery { repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) } returns "cmid_1"
@@ -1234,7 +1231,7 @@ class ChatViewModelTest {
         vm.send()
         advanceUntilIdle()
 
-        assertThat(vm.state.value.composerLanguageCode).isEqualTo("fr")
+        assertThat(vm.state.value.composerLanguageCode).isEqualTo("de")
     }
 
     @Test
@@ -1379,28 +1376,8 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun send_stamps_the_detected_language_of_the_composed_text() = runTest(dispatcher) {
-        // A French user typing Spanish: the outgoing message must be stamped with
-        // the DETECTED language (es), not the sender's configured systemLanguage (fr),
-        // so the Prisme translates it correctly for every reader.
-        val user = MeeshyUser(id = "me", username = "atabeth", systemLanguage = "fr")
-        val (vm, repo, _) = viewModel(flowOf(CacheResult.Empty), currentUser = user)
-        coEvery { repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) } returns "cmid_1"
-        advanceUntilIdle()
-
-        val text = "Hola, ¿cómo estás? ¿Qué tal todo por allá?"
-        vm.onDraftChange(text)
-        vm.send()
-        advanceUntilIdle()
-
-        coVerify { repo.sendOptimistic("c1", text, "es", user, null, origin = any()) }
-    }
-
-    @Test
-    fun send_falls_back_to_the_resolved_user_language_for_undetectable_text() = runTest(dispatcher) {
-        // A user with NO systemLanguage but a regionalLanguage: undetectable text
-        // must fall back through the Prisme resolution chain (regionalLanguage = de),
-        // never to the hard-coded "fr" — the pre-fix bug for regional/custom-only users.
+    fun a_text_nothing_identifies_leaves_in_the_interface_language_whatever_the_profile_says() = runTest(dispatcher) {
+        TranslationDisplaySettings.adoptInterfaceLanguage("it")
         val user = MeeshyUser(id = "me", username = "atabeth", regionalLanguage = "de")
         val (vm, repo, _) = viewModel(flowOf(CacheResult.Empty), currentUser = user)
         coEvery { repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) } returns "cmid_1"
@@ -1410,7 +1387,8 @@ class ChatViewModelTest {
         vm.send()
         advanceUntilIdle()
 
-        coVerify { repo.sendOptimistic("c1", "hello", "de", user, null, origin = any()) }
+        coVerify { repo.sendOptimistic("c1", "hello", "it", user, null, origin = any()) }
+        TranslationDisplaySettings.adoptInterfaceLanguage(null)
     }
 
     // MARK: - Composer effects picker

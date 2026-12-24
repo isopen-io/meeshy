@@ -183,12 +183,6 @@
           "status": "adopted"
         },
         {
-          "catalog": "app",
-          "iosKey": "a11y.composer.language",
-          "androidName": "chat_composer_language",
-          "status": "adopted"
-        },
-        {
           "androidName": "chat_composer_read_only",
           "status": "android-only"
         },

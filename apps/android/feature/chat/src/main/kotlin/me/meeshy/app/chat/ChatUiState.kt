@@ -8,6 +8,7 @@ import me.meeshy.sdk.mention.MentionAutocompleteState
 import me.meeshy.sdk.model.ActiveLiveLocation
 import me.meeshy.sdk.model.ComposerLanguage
 import me.meeshy.sdk.model.ComposerLanguageState
+import me.meeshy.sdk.translation.ComposeLanguagePrompt
 import me.meeshy.sdk.model.EmojiCatalog
 import me.meeshy.sdk.model.EndToEndRegime
 import me.meeshy.sdk.model.LiveLocationEventFold
@@ -118,14 +119,12 @@ data class ChatUiState(
     val isOffline: Boolean = false,
     /** Réciprocité des accusés (`privacy.showReadReceipts`) : qui cache les siens n'ouvre pas « Vu par ». */
     val showReadReceipts: Boolean = true,
-    /** The composer's live source-language state — the "smart context zone" pill.
-     * Follows on-device detection as the viewer types, freezes at the 10-word lock,
-     * and honours a manual pick from the language picker ([ComposerLanguageState]). */
+    /** La langue du brouillon : la langue de l'interface, ou celle que l'auteur a choisie (#26317). */
     val composerLanguage: ComposerLanguageState = ComposerLanguageState(),
-    /** The fallback language the composer pill shows before any detection — the
-     * viewer's resolved content language, seeded once the session loads. Only the
-     * DISPLAY fallback; [ChatViewModel.send] resolves it authoritatively per user. */
-    val composerLanguageSeed: String = ComposerLanguage.DEFAULT,
+    /** La langue de l'interface, celle dans laquelle un message part par défaut. */
+    val composerLanguageSeed: String = ComposerLanguage.current(),
+    /** « Ce message semble être en anglais. » : l'envoi attend la réponse. */
+    val languageQuestion: ComposeLanguagePrompt? = null,
     /** The in-flight/last "open"/"share" of a FILE attachment (tap → download → open),
      * driven by [ChatViewModel.onFileAttachmentOpen] / [ChatViewModel.onFileAttachmentShare].
      * `null` when nothing is downloading and nothing needs surfacing. */
@@ -216,9 +215,7 @@ data class ChatUiState(
     /** True when at least one effect is armed — drives the composer's active-effects accent. */
     val hasPendingEffects: Boolean get() = pendingEffects.hasAnyEffect
 
-    /** The language code the composer pill shows — the live detection/override
-     * resolved against [composerLanguageSeed]. Drives the pill glyph and the picker's
-     * current selection; the same value (resolved per-user) stamps `originalLanguage`. */
+    /** Ce que la pastille affiche, et ce qui part en `originalLanguage`. */
     val composerLanguageCode: String
         get() = composerLanguage.display(composerLanguageSeed)
 

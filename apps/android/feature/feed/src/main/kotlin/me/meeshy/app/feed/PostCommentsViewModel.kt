@@ -30,7 +30,6 @@ import kotlinx.coroutines.launch
 import me.meeshy.sdk.media.MediaIntake
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.lang.LanguageIdentifying
-import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.mention.MentionContacts
 import me.meeshy.sdk.mention.MentionLookupDriver
 import me.meeshy.sdk.mention.MentionSearch
@@ -46,7 +45,6 @@ import me.meeshy.sdk.model.MessageSticker
 import me.meeshy.sdk.model.SharedPlace
 import me.meeshy.sdk.model.ApiPostComment
 import me.meeshy.sdk.model.MentionCandidate
-import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.PostCommentSettings
 import me.meeshy.sdk.model.PostTranslationMerge
 import me.meeshy.sdk.model.SocketCommentReactionUpdateData
@@ -80,6 +78,9 @@ import me.meeshy.sdk.post.UnsentCommentStore
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.SocialSocketManager
 import javax.inject.Inject
+import me.meeshy.sdk.translation.ComposeLanguageGate
+import me.meeshy.sdk.translation.ComposeLanguageHold
+import me.meeshy.sdk.translation.ComposeLanguagePrompt
 
 /**
  * The comment thread beneath a post opened full-screen — the Android take on the iOS
@@ -99,7 +100,7 @@ class PostCommentsViewModel @Inject constructor(
     private val config: MeeshyConfig,
     private val mentionSearch: MentionSearch,
     savedStateHandle: SavedStateHandle,
-    private val languageIdentifier: LanguageIdentifying = LanguageIdentifying.Unavailable,
+    languageIdentifier: LanguageIdentifying = LanguageIdentifying.Unavailable,
     private val mediaUploader: CommentMediaUploader? = null,
     private val unsentComments: UnsentCommentStore? = null,
     mentionContacts: MentionContacts = MentionContacts.None,
@@ -211,7 +212,6 @@ class PostCommentsViewModel @Inject constructor(
             }.combine(composerDraft) { (inputs, replyTarget), draft ->
                 projectComments(
                     ProjectionBundle(postId, inputs, replyTarget, draft), config.apiBaseUrl,
-                    readerLanguage = ::readerLanguage,
                     onRoster = mentions::updateRoster,
                 )
             }.combine(attachments) { projected, tray -> projected.copy(attachments = tray) }
@@ -540,10 +540,26 @@ class PostCommentsViewModel @Inject constructor(
         mentions.onTextChange(value)
     }
 
-    /** La pastille DÉCLARE la langue du commentaire (iOS `composerLanguage`, #6587) : elle gagne sur la détection. */
+    /** La pastille DÉCLARE la langue du commentaire (#6587, #26317) : la question de langue ne se pose plus pour lui. */
     fun onComposerLanguagePicked(code: String) {
         composerDraft.update { it.copy(language = it.language.withManualPick(code)) }
     }
+
+    private val languageHold = ComposeLanguageHold(
+        scope = viewModelScope,
+        gate = ComposeLanguageGate(languageIdentifier),
+        wording = ComposeLanguagePrompt.Wording.COMMENT,
+        ask = { question -> composerDraft.update { it.copy(languageQuestion = question) } },
+    )
+
+    /** La réponse à la question, et l'envoi suit. */
+    fun answerLanguageQuestion(code: String) {
+        languageHold.close()
+        composerDraft.update { it.copy(language = it.language.withAnswer(code)) }
+        submit()
+    }
+
+    fun dismissLanguageQuestion() = languageHold.close()
 
     /** #14385 — le flou ou un effet permanent se pose ou se retire du commentaire en cours (iOS `commentEffects`). */
     fun toggleCommentEffect(flag: Long) {
@@ -594,6 +610,7 @@ class PostCommentsViewModel @Inject constructor(
         if (postId.isBlank() || status.value.isSubmitting || closed.value) return
         val gate = CommentSendGate.decide(content, tray.pieces.map { CommentSendGate.Piece(it.id, isReady = it.uploaded != null) }, hasPlace = false)
         if (gate !is CommentSendGate.Decision.Send) return
+        if (languageHold.holds(content, composerDraft.value.language, ::submit)) return
         val attachmentIds = tray.attachmentIds.takeIf { it.isNotEmpty() }
         val pill = composerDraft.value.language
         val extras = CommentExtras(CommentEffects.wire(composerDraft.value.effects), composerDraft.value.place, quotes.consume())
@@ -630,7 +647,7 @@ class PostCommentsViewModel @Inject constructor(
         status.update { it.copy(isSubmitting = true, error = null) }
         viewModelScope.launch {
             try {
-                val language = languageAtSend(pill, content)
+                val language = pill.display(ComposerLanguage.current())
                 when (val result = postRepository.addComment(postId, content, effectFlags = extras.effectFlags, originalLanguage = language, attachmentIds = attachmentIds, location = extras.place, quotedPostMediaId = extras.quotedPostMediaId, sticker = extras.sticker)) {
                     is NetworkResult.Success -> {
                         thread.update { it.confirmed(tempId, result.data) }
@@ -658,7 +675,7 @@ class PostCommentsViewModel @Inject constructor(
         clearDraft()
         viewModelScope.launch {
             try {
-                val language = languageAtSend(pill, content)
+                val language = pill.display(ComposerLanguage.current())
                 val cmid = postRepository.queueComment(postId, content, parentId, language, attachmentIds, extras.effectFlags, extras.place, extras.quotedPostMediaId)
                 if (cmid == null) sendFailed(null, content, CommentNotice.SEND_FAILED, extras.place)
             } catch (e: CancellationException) {
@@ -766,7 +783,7 @@ class PostCommentsViewModel @Inject constructor(
         mentions.reset()
         composerDraft.value = ComposerDraft(
             text = seed.text,
-            language = seed.languageCode?.let { ComposerLanguageState().withManualPick(it) } ?: ComposerLanguageState().onDraftReplaced(seed.text),
+            language = ComposerLanguageState().withManualPick(seed.languageCode ?: ComposerLanguage.current()),
             effects = seed.effects,
             editing = target,
         )
@@ -776,7 +793,7 @@ class PostCommentsViewModel @Inject constructor(
     fun cancelEdit() {
         if (composerDraft.value.editing == null) return
         mentions.reset()
-        composerDraft.value = ComposerDraft()
+        composerDraft.update { ComposerDraft(language = it.language.forNextDraft()) }
     }
 
     private fun submitEdit(target: ApiPostComment) {
@@ -787,12 +804,12 @@ class PostCommentsViewModel @Inject constructor(
             commentId = target.id,
             content = content,
             effectFlags = CommentEditing.wireFlags(draft.effects),
-            originalLanguage = draft.language.display(readerLanguage(sessionRepository.currentUser.value)),
+            originalLanguage = draft.language.display(ComposerLanguage.current()),
         )
         attachments.value.pieces.flatMap { it.owned }.forEach(MediaIntake::release)
         attachments.value = CommentAttachmentTray()
         mentions.reset()
-        composerDraft.value = ComposerDraft()
+        composerDraft.update { ComposerDraft(language = it.language.forNextDraft()) }
         viewModelScope.launch {
             val outcome = PostCommentsEngine.edit(thread, replies, target, request) { sent ->
                 postRepository.updateComment(postId, sent.commentId, sent.content, sent.effectFlags, sent.originalLanguage)
@@ -846,7 +863,7 @@ class PostCommentsViewModel @Inject constructor(
     private fun clearDraft() {
         commentDrafts?.clear(postId)
         mentions.reset()
-        composerDraft.value = ComposerDraft()
+        composerDraft.update { ComposerDraft(language = it.language.forNextDraft()) }
     }
 
     private fun sendReply(parentId: String, content: String, attachmentIds: List<String>?, pill: ComposerLanguageState, extras: CommentExtras) {
@@ -858,7 +875,7 @@ class PostCommentsViewModel @Inject constructor(
         status.update { it.copy(isSubmitting = true, error = null) }
         viewModelScope.launch {
             try {
-                val language = languageAtSend(pill, content)
+                val language = pill.display(ComposerLanguage.current())
                 when (val result = postRepository.addComment(postId, content, parentId, effectFlags = extras.effectFlags, originalLanguage = language, attachmentIds = attachmentIds, location = extras.place, quotedPostMediaId = extras.quotedPostMediaId, sticker = extras.sticker)) {
                     is NetworkResult.Success -> {
                         replies.update { it.confirmedReply(parentId, tempId, result.data) }
@@ -880,13 +897,6 @@ class PostCommentsViewModel @Inject constructor(
             }
         }
     }
-
-    /** #14502 — la langue part toujours : la pastille, sinon la détection, sinon ce que la pastille affiche. */
-    private suspend fun languageAtSend(pill: ComposerLanguageState, content: String): String =
-        pill.atSend(content, fallback = readerLanguage(sessionRepository.currentUser.value), identifier = languageIdentifier)
-
-    private fun readerLanguage(user: MeeshyUser?): String =
-        user?.let(LanguageResolver::resolveUserLanguage) ?: ComposerLanguage.DEFAULT
 
     /**
      * A send the server refused: the localized notice, and the text goes back to the composer

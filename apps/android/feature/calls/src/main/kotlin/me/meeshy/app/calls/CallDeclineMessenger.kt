@@ -14,9 +14,7 @@ import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.conversation.conversationOrNull
 import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
 import me.meeshy.sdk.friend.OutboxFlushScheduler
-import me.meeshy.sdk.lang.ComposeLanguageDetector
-import me.meeshy.sdk.lang.LanguageIdentifying
-import me.meeshy.sdk.lang.LanguageResolver
+import me.meeshy.sdk.model.ComposerLanguage
 import me.meeshy.sdk.model.EndToEndRegime
 import me.meeshy.sdk.model.call.CallDeclineReplyPlan
 import me.meeshy.sdk.model.call.CallDeclineReplyRule
@@ -87,12 +85,7 @@ class CallDeclineMessenger internal constructor(
             Timber.w("decline reply without an active user — ignoring")
         }
         val target = conversationId.ifBlank { directWith(peerId) }
-        val language = ComposeLanguageDetector.originalLanguageAtSend(
-            text = text,
-            manual = null,
-            senderLanguage = LanguageResolver.resolveUserLanguage(user),
-            identifier = LanguageIdentifying.Unavailable,
-        )
+        val language = ComposerLanguage.current()
         val plan = CallDeclineReplyRule.plan(true, target, text, language) ?: return CallDeclineOutcome.Failed
         if (isSealed(plan)) {
             Timber.w("decline reply refused before transport: end-to-end conversation")

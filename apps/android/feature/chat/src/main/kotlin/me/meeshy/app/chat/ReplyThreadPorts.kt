@@ -4,12 +4,11 @@ import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
-import java.util.Locale
 import javax.inject.Inject
 import me.meeshy.sdk.conversation.MessageRepository
-import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.lang.ReaderPrism
 import me.meeshy.sdk.lang.displayed
+import me.meeshy.sdk.model.ComposerLanguage
 import me.meeshy.sdk.model.thread.ThreadReply
 import me.meeshy.sdk.model.thread.ThreadReplyStatus
 import me.meeshy.sdk.session.SessionRepository
@@ -55,7 +54,7 @@ internal class RepositoryThreadReplySender @Inject constructor(
         val cid = messages.sendOptimistic(
             conversationId = conversationId,
             content = text,
-            originalLanguage = LanguageResolver.resolveUserLanguage(user),
+            originalLanguage = ComposerLanguage.current(),
             sender = user,
             replyToId = parentId,
         )

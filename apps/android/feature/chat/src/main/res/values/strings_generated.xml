@@ -1,6 +1,5 @@
 <!-- GÉNÉRÉ — ne pas modifier. Produit par apps/android/scripts/i18n/xcstrings_to_android.py depuis les catalogues de traduction iOS ; régénérer avec ./apps/android/meeshy.sh i18n -->
 <resources>
-    <string name="a11y_composer_language_hint">Choose the language the message is sent in</string>
     <string name="add_participant_add_button">Add</string>
     <string name="add_participant_close">Close</string>
     <string name="add_participant_member_badge">Member</string>
@@ -59,7 +58,6 @@
     <string name="chat_clipboard_title">Clipboard content</string>
     <string name="chat_composer_closed">This conversation has been closed</string>
     <string name="chat_composer_edit_title">Edit the message</string>
-    <string name="chat_composer_language">Message language</string>
     <string name="chat_composer_minor_global">Global opens for writing when you turn 18</string>
     <string name="chat_composer_reply_a11y">Replying to %1$s: %2$s</string>
     <string name="chat_composer_reply_file">File</string>

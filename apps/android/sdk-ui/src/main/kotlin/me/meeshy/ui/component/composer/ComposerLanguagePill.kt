@@ -1,4 +1,4 @@
-package me.meeshy.app.chat
+package me.meeshy.ui.component.composer
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -33,20 +33,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
-import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.ComposerLanguage
 import me.meeshy.sdk.model.LanguageData
+import me.meeshy.ui.R
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshySpacing
 
 /**
  * La pastille de langue de la barre d'outils (iOS `languageSelectorPill`) : « 🇫🇷 FR » sur une
  * ligne, drapeau 12 et code 11 semibold, dans une capsule teintée de la couleur des icônes à
- * 18 %. Elle suit la détection sur l'appareil et ouvre un menu « drapeau nom » coché sur la
+ * 18 %. Elle ouvre un menu « drapeau nom » coché sur la
  * langue courante. Colle Compose mince au-dessus de [me.meeshy.sdk.model.ComposerLanguageState].
  */
 @Composable
-internal fun ComposerLanguagePill(
+public fun ComposerLanguagePill(
     languageCode: String,
     tint: Color,
     accentColor: Color,
@@ -54,8 +54,8 @@ internal fun ComposerLanguagePill(
     collapsed: Boolean = false,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val description = stringResource(R.string.chat_composer_language)
-    val hint = stringResource(R.string.a11y_composer_language_hint)
+    val description = stringResource(R.string.composer_language)
+    val hint = stringResource(R.string.composer_language_hint)
     val languageName = LanguageData.info(languageCode)?.nativeName ?: languageCode
     Box {
         Row(
@@ -109,7 +109,7 @@ internal fun ComposerLanguagePill(
 }
 
 /** La marge qui sépare la pastille du bord du champ (A3) ; elle compte dans ce que la ligne lui réserve. */
-internal val LANGUAGE_PILL_END_MARGIN: Dp = MeeshySpacing.sm
+public val LANGUAGE_PILL_END_MARGIN: Dp = MeeshySpacing.sm
 
 /**
  * **La largeur que la pastille occupe au bout du champ, marge comprise, MESURÉE** avec la police courante, la même
@@ -117,7 +117,7 @@ internal val LANGUAGE_PILL_END_MARGIN: Dp = MeeshySpacing.sm
  * d'une estimation, qui ne tenait plus aux grandes tailles de police ni avec un code de trois lettres.
  */
 @Composable
-internal fun rememberComposerLanguagePillWidthDp(languageCode: String): Float {
+public fun rememberComposerLanguagePillWidthDp(languageCode: String): Float {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val base = LocalTextStyle.current

@@ -137,6 +137,7 @@ internal fun ChatComposer(
     offersMentions: Boolean = false,
     pendingSlot: (@Composable () -> Unit)? = null,
     pendingAttachmentCount: Int = 0,
+    audioAttached: Boolean = false,
     /**
      * Une pièce du plateau se prépare encore (sa copie se fait hors du fil principal) : le contrôleur refuse alors tout
      * envoi. Le vocal envoyé pendant sa prise attend qu'elle soit en place (I8).
@@ -536,6 +537,7 @@ internal fun ChatComposer(
         text = fieldValue.text,
         fieldFocused = fieldFocused,
         recording = voice.isRecording,
+        audioAttached = audioAttached,
         offer = ComposerOneLineLayout.Offer(
             voice = showMic,
             effects = !isEditing && wandOffer(configuration).offersAnything,

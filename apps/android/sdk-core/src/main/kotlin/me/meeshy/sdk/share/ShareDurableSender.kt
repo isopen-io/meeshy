@@ -9,12 +9,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.meeshy.sdk.conversation.MessageForwardService
 import me.meeshy.sdk.conversation.MessageRepository
-import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.media.MediaUploadQueue
 import me.meeshy.sdk.media.PendingMediaPreviewing
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.AttachmentMessageType
+import me.meeshy.sdk.model.ComposerLanguage
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.model.share.OutgoingShare
@@ -266,7 +266,7 @@ public class ShareDurableSender @Inject constructor(
             return null
         }
         val origin = share.targets.getOrNull(share.originTargetIndex ?: 0) ?: return ShareServeOutcome.Refused(ShareFailure.NOTHING_TO_SEND)
-        val language = sender.systemLanguage?.takeIf { it.isNotBlank() } ?: LanguageResolver.FALLBACK_LANGUAGE
+        val language = ComposerLanguage.current()
         val type = messageTypeOf(share)
         if (origin.clientMessageId != target.clientMessageId) {
             messages.sendOptimistic(
