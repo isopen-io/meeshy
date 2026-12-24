@@ -287,7 +287,7 @@ class VoiceCloningRequest:
     cloning_params: Optional[VoiceCloningParameters] = None
 
     # Options
-    generate_voice_clone: bool = True
+    generate_voice_clone: bool = False
     use_existing_voice_profile: bool = True
     original_sender_id: Optional[str] = None  # Pour les messages transférés
 
@@ -333,7 +333,7 @@ class VoiceCloningRequest:
             source_language=data.get("source_language"),
             target_languages=data.get("target_languages", []),
             cloning_params=cloning_params,
-            generate_voice_clone=data.get("generate_voice_clone", True),
+            generate_voice_clone=data.get("generate_voice_clone", False),
             use_existing_voice_profile=data.get("use_existing_voice_profile", True),
             original_sender_id=data.get("original_sender_id"),
             mobile_transcription=data.get("mobile_transcription"),

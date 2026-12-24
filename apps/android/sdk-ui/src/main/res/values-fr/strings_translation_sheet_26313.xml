@@ -24,7 +24,7 @@
     <string name="kit_translation_sheet_failure_unsupported_pair">Cette langue n’est pas prise en charge pour ce contenu.</string>
     <string name="kit_translation_sheet_failure_timeout">La traduction a pris trop de temps.</string>
     <string name="kit_translation_sheet_failure_offline">Pas de connexion pendant la demande.</string>
-    <string name="kit_translation_sheet_failure_consent_required">L’auteur n’a pas autorisé le traitement de sa voix.</string>
+    <string name="kit_translation_sheet_failure_consent_required">Le traitement de la voix n’est pas activé sur ce compte.</string>
     <string name="kit_translation_sheet_failure_not_allowed">Vous n’avez plus accès à ce contenu.</string>
     <string name="kit_translation_sheet_failure_content_gone">Ce contenu n’existe plus.</string>
     <string name="kit_translation_sheet_refusal_deleted">Ce contenu n’existe plus.</string>
