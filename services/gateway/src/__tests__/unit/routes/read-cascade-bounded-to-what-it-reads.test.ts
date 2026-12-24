@@ -70,6 +70,7 @@
  *
  * @jest-environment node
  */
+import { withoutLifetime } from '../../helpers/lifetime-where';
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
 import Fastify, { type FastifyInstance } from 'fastify';
 
@@ -164,7 +165,8 @@ const readIds = () => entries.filter((e) => e.readAt !== null).map((e) => e.mess
  * Résout un `where` de `message.findMany` comme le vrai connecteur le ferait,
  * sur les DEUX formes que la production produit. Toute clé inconnue LÈVE.
  */
-function resolveMessageWhere(where: any): ReturnType<typeof messagesFor> {
+function resolveMessageWhere(posed: any): ReturnType<typeof messagesFor> {
+  const where = withoutLifetime(posed);
   let rows = messagesFor(CONVERSATION_ID).filter(
     (m) => m.conversationId === (where?.conversationId ?? m.conversationId)
   );

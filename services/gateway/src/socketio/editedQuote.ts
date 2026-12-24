@@ -41,6 +41,7 @@ const QUOTED_ROW_SELECT = {
   createdAt: true,
   deletedAt: true,
   expiresAt: true,
+  lifetimeEndsAt: true,
   ephemeralDuration: true,
   isViewOnce: true,
   isBlurred: true,

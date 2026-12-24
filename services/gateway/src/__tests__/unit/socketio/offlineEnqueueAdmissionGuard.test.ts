@@ -70,7 +70,7 @@ describe('la loi de vivacité connaît la vue unique brûlée', () => {
     expect(messageLivenessOf(live)).toEqual({ liveness: 'live' });
   });
 
-  it('demande les TROIS colonnes, et un témoin de verdict ne peut pas le voir', async () => {
+  it('demande les QUATRE colonnes, et un témoin de verdict ne peut pas le voir', async () => {
     // La leçon que `message-liveness.ts` écrit sur lui-même : un double Prisma
     // rend ce qu'on lui dit quel que soit le `select`. Ce témoin assert donc sur
     // la REQUÊTE, pas sur le verdict.
@@ -84,6 +84,7 @@ describe('la loi de vivacité connaît la vue unique brûlée', () => {
       deletedAt: true,
       expiresAt: true,
       viewOnceBurnedAt: true,
+      lifetimeEndsAt: true,
     });
   });
 });

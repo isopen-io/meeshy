@@ -5,6 +5,7 @@
  * These methods were added in feat(gateway): implement WebSocket message:edit
  * and message:delete handlers but had 0% test coverage.
  */
+import { LIFETIME_OPEN } from '../../../__tests__/helpers/lifetime-where';
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { namedMentionMembers } from '../../../__tests__/helpers/named-mention-members';
@@ -612,7 +613,7 @@ describe('MessageHandler — handleMessageEdit', () => {
     // `sender: { userId }`, la ligne n'atteint jamais la décision et aucun
     // modérateur ne peut être admis.
     const where = (deps.prisma.message.findFirst as jest.Mock<any>).mock.calls[0][0].where;
-    expect(where).toEqual({ id: VALID_MSG_ID, deletedAt: null });
+    expect(where).toEqual({ id: VALID_MSG_ID, deletedAt: null, AND: LIFETIME_OPEN });
   });
 
   it('refuse un simple membre sur le message de quelqu\'un d\'autre, et n\'écrit rien', async () => {

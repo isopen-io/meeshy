@@ -1,3 +1,4 @@
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import { FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { MESSAGE_ATTACHMENT_ORDER } from '../../services/attachments/attachmentIncludes';
@@ -193,7 +194,7 @@ export function registerSearchRoutes(
           },
           messages: {
             // #9630 — un avis de capture n'est jamais l'aperçu d'une ligne.
-            where: withoutCaptureNotices({ deletedAt: null }),
+            where: withoutCaptureNotices({ deletedAt: null, AND: [messageLifetimeOpen()] }),
             orderBy: { createdAt: 'desc' },
             take: 1,
             include: conversationSearchPreviewInclude,

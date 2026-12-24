@@ -1,3 +1,4 @@
+import { type ServedMessageLifetime, servedMessageLifetime, SERVED_MESSAGE_LIFETIME_SELECT } from '@meeshy/shared/utils/message-lifetime';
 import { servedEphemeralExpiresAt } from '@meeshy/shared/utils/ephemeral-countdown';
 import type { MessageProtectionRow } from './messages-list-query-types';
 import type { EphemeralReaderResolution } from './ephemeralReaderDeadlines';
@@ -22,7 +23,11 @@ export const MESSAGE_PROTECTION_SELECT = {
   // #7451 — la DURÉE. C'est elle, et non l'échéance, qui est la même pour tout
   // le monde : les trois clients en dérivent leur décompte local.
   ephemeralDuration: true,
+  // #26334 — la durée de vie de la conversation, gravée à l'envoi.
+  ...SERVED_MESSAGE_LIFETIME_SELECT,
 } as const;
+
+export type ServedMessageProtection = Omit<MessageProtectionRow, 'lifetimeSeconds' | 'lifetimeStartedAt' | 'lifetimeEndsAt'> & ServedMessageLifetime;
 
 /**
  * Projette les mêmes champs depuis une ligne Prisma déjà chargée — le pendant
@@ -53,7 +58,7 @@ export const MESSAGE_PROTECTION_SELECT = {
 export function mapMessageProtectionFields(
   message: MessageProtectionRow & { readonly createdAt?: Date | string | null },
   reader?: EphemeralReaderResolution,
-): MessageProtectionRow {
+): ServedMessageProtection {
   return {
     isViewOnce: message.isViewOnce,
     maxViewOnceCount: message.maxViewOnceCount,
@@ -61,6 +66,7 @@ export function mapMessageProtectionFields(
     isBlurred: message.isBlurred,
     effectFlags: message.effectFlags,
     ephemeralDuration: message.ephemeralDuration ?? null,
+    ...servedMessageLifetime(message),
     expiresAt: servedEphemeralExpiresAt({
       ephemeralDuration: message.ephemeralDuration,
       effectFlags: message.effectFlags,

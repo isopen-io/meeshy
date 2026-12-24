@@ -210,7 +210,8 @@ export async function verifierCible(options: {
       const lecteur: HistoryReader = signalant.userId
         ? { kind: 'user', userId: signalant.userId }
         : { kind: 'anonymous', participantId: signalant.participantId as string };
-      return (await openedByHistory(prisma, lecteur, message)) ? ATTEIGNABLE : INTROUVABLE;
+      // #26334 — un message échu reste SIGNALABLE par qui a pu le lire : c'est l'objet même de sa conservation (#26336).
+      return (await openedByHistory(prisma, lecteur, { ...message, lifetimeEndsAt: null })) ? ATTEIGNABLE : INTROUVABLE;
     }
 
     case 'conversation': {

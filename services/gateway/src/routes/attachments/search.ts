@@ -41,6 +41,7 @@
  * à rouvrir sur demande produit.
  */
 
+import { withinMessageLifetime } from '@meeshy/shared/utils/message-lifetime';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
@@ -292,12 +293,12 @@ export function registerAttachmentSearchRoutes(
           // Protection PIÈCE JOINTE — booléens seuls, fermés nativement.
           isViewOnce: false,
           isBlurred: false,
-          message: {
+          message: withinMessageLifetime({
             conversationId: { in: [...conversationIds] },
             deletedAt: null,
             ...historyFloor,
             ...messageProtectionWhereExclusion(),
-          },
+          }),
           ...(cursorCreatedAt ? { createdAt: { lt: cursorCreatedAt } } : {}),
         },
         select: searchAttachmentSelect,

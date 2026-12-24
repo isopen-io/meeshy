@@ -29,6 +29,7 @@
  * @jest-environment node
  */
 
+import { LIFETIME_OPEN } from '../../helpers/lifetime-where';
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
 
 import { MessageReadStatusService } from '../../../services/MessageReadStatusService';
@@ -114,6 +115,7 @@ describe('getUnreadCount — le compteur d\'une conversation', () => {
       where: {
         conversationId: CONV,
         deletedAt: null,
+        AND: LIFETIME_OPEN,
         senderId: { not: PARTICIPANT },
         createdAt: { gte: cutoff },
       },

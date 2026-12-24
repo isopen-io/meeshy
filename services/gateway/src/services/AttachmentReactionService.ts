@@ -1,3 +1,4 @@
+import { isWithinMessageLifetime } from '@meeshy/shared/utils/message-lifetime';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
 import { sanitizeEmoji } from '@meeshy/shared/types/reaction';
 import { assertReactionAllowed } from '../utils/reaction-limit-guard.js';
@@ -107,11 +108,13 @@ export class AttachmentReactionService {
       // s'écrit sur la conversation, et le service n'avait aucun autre chemin
       // vers son id. Une colonne de plus sur une requête en vol, jamais un
       // aller-retour supplémentaire.
-      select: { conversationId: true, sender: { select: { userId: true } }, ...BORN_MASKED_SELECT, conversation: { select: { isActive: true, closedAt: true, encryptionMode: true } } },
+      select: { conversationId: true, lifetimeEndsAt: true, sender: { select: { userId: true } }, ...BORN_MASKED_SELECT, conversation: { select: { isActive: true, closedAt: true, encryptionMode: true } } },
     });
     if (isConversationClosed(host?.conversation)) {
       throw new Error(CLOSED_CONVERSATION_REACTION_ERROR);
     }
+    // #26334 — les pièces d'un message échu sont CONSERVÉES : c'est ici qu'elles se ferment au geste.
+    if (host && !isWithinMessageLifetime(host, new Date())) throw new Error('Message not found');
     // #13802 — la jumelle refuse l'emoji en clair d'une conversation e2ee
     // (#13142) ; cette porte-ci ne converge pas vers elle, donc elle refuse
     // aussi, sur la MÊME lecture que l'état terminal. Le gestionnaire a déjà

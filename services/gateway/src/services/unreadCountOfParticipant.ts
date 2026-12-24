@@ -1,3 +1,4 @@
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import type { PrismaClient } from "@meeshy/shared/prisma/client";
 import { readFloorOf } from './messaging/readFloor';
 import { logger } from "../utils/logger";
@@ -151,7 +152,7 @@ export async function measureUnreadCount(
 
     const window = {
       conversationId,
-      deletedAt: null,
+      deletedAt: null, AND: [messageLifetimeOpen()],
       senderId: { not: participant.id },
       ...(floor ? { createdAt: { gt: floor } } : {}),
     };

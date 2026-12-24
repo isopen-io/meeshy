@@ -47,6 +47,7 @@
  * d'ajout : on extrait d'abord, on ajoute ensuite »).
  */
 
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import type { PrismaClient } from "@meeshy/shared/prisma/client";
 import { logger } from "../utils/logger";
 import { exclusiveFloorMsFor, type PersonalHistoryHiding } from "./personalHistoryFilter";
@@ -147,7 +148,7 @@ export async function measureUnreadCounts(
     const rows = (await prisma.message.findMany({
       where: {
         conversationId,
-        deletedAt: null,
+        deletedAt: null, AND: [messageLifetimeOpen()],
         ...(minFloorMs !== null ? { createdAt: { gt: new Date(minFloorMs) } } : {}),
       },
       select: { id: true, createdAt: true, senderId: true, messageSource: true, messageType: true, expiresAt: true },

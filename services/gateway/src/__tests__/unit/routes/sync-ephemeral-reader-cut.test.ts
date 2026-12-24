@@ -282,6 +282,18 @@ describe('GET /sync/messages — la coupure de service par lecteur de l’éphé
     expect(served.ephemeralDuration).toBe(EPHEMERAL_SECONDS);
   });
 
+  it('sert la durée de vie de la conversation et son échéance, à travers le schéma (#26334)', async () => {
+    const lifetimeEndsAt = new Date(NOW.getTime() + 3_600_000);
+    const rows = [
+      base('m-armed', CONV_A, { lifetimeSeconds: 3600, lifetimeStartedAt: NOW, lifetimeEndsAt }),
+      base('m-waiting', CONV_A, { lifetimeSeconds: 3600, lifetimeStartedAt: null, lifetimeEndsAt }),
+    ];
+    const res = await injectMessages(makePrisma({ message: { findMany: messageStore(rows) } }));
+
+    expect(servedById(res, 'm-armed')).toMatchObject({ lifetimeSeconds: 3600, lifetimeEndsAt: lifetimeEndsAt.toISOString() });
+    expect(servedById(res, 'm-waiting')).toMatchObject({ lifetimeSeconds: 3600, lifetimeEndsAt: null });
+  });
+
   it('résout la clé de lecteur PAR CONVERSATION — trois verdicts sur deux conversations', async () => {
     const prisma = makePrisma({
       message: {

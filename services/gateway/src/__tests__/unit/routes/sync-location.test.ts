@@ -225,7 +225,8 @@ describe('GET /sync — un lieu partagé voyage hissé, et la protection voyage 
     // 6 → 7 (#7451) : `ephemeralDuration` a rejoint le bloc. C'est elle, et non
     // `expiresAt`, qui dit à un client qu'un message décompte — l'échéance est
     // désormais résolue PAR LECTEUR et ne voyage plus dans un `select`.
-    expect(attendus).toHaveLength(7);
+    // 7 → 10 (#26334) : durée, départ et échéance de la vie de la conversation.
+    expect(attendus).toHaveLength(10);
 
     const select = syncMessageSelect as unknown as Record<string, unknown>;
     attendus.forEach((cle) => expect(select[cle]).toBe(true));

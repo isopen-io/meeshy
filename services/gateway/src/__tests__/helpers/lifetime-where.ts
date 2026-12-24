@@ -36,3 +36,19 @@ export function expectLifetimeFilter(where: unknown): void {
     absent: servesLifetime(where, {}),
   }).toEqual({ echu: false, avenir: true, nul: true, absent: true });
 }
+
+/** La clause `AND: [messageLifetimeOpen()]`, pour un témoin qui compare un `where` entier. */
+export const LIFETIME_OPEN = [
+  { OR: [{ lifetimeEndsAt: { isSet: false } }, { lifetimeEndsAt: null }, { lifetimeEndsAt: { gt: expect.any(Date) } }] },
+];
+
+const isLifetimeClause = (clause: unknown): boolean =>
+  Array.isArray((clause as { OR?: unknown })?.OR) && ((clause as { OR: object[] }).OR).every((branch) => 'lifetimeEndsAt' in branch);
+
+/** Le `where` sans sa clause de vie — pour un double qui en interprète le reste. */
+export function withoutLifetime<W>(where: W): W {
+  const { AND, ...rest } = (where ?? {}) as { AND?: unknown };
+  if (!Array.isArray(AND)) return where;
+  const kept = AND.filter((clause) => !isLifetimeClause(clause));
+  return (kept.length > 0 ? { ...rest, AND: kept } : rest) as W;
+}

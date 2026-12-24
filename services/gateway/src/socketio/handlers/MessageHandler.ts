@@ -29,6 +29,7 @@
 // (`@meeshy/shared/types/index`), donc `message.messageType || 'text'` la rend.
 // Une fois le sac de clés retiré, il ne restait AUCUN blocage : ni cast, ni
 // validateur au producteur.
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import type { MeeshySocket, MeeshyIOServer } from '../typed-socket';
 import { clientDeclaredProtection } from './messageProtectionInput';
 import { sendProvenanceOf } from '../../validation/send-provenance';
@@ -709,7 +710,7 @@ export class MessageHandler {
           this.prisma.message.findFirst({
             where: {
               id: validated.messageId,
-              deletedAt: null,
+              deletedAt: null, AND: [messageLifetimeOpen()],
             },
             select: {
               id: true,
@@ -1088,7 +1089,7 @@ export class MessageHandler {
         { prisma: this.prisma, conversationIds: discoverConversationIdsByMessageIds(this.prisma, [validated.messageId]) },
         () =>
           this.prisma.message.findFirst({
-            where: { id: validated.messageId, deletedAt: null },
+            where: { id: validated.messageId, deletedAt: null, AND: [messageLifetimeOpen()] },
             select: {
               id: true,
               conversationId: true, createdAt: true,

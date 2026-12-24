@@ -39,6 +39,7 @@
  * @jest-environment node
  */
 
+import { withoutLifetime } from '../../helpers/lifetime-where';
 import { MessageReadStatusService } from '../../../services/MessageReadStatusService';
 import { clearPrivacyPreferencesCache } from '../../../services/preferences/privacy-cache';
 
@@ -154,7 +155,7 @@ const arrange = ({ window, read = [], cursor = null }: Arrangement) => {
   // requête — jamais par un ordre d'appel, qui dériverait au premier
   // réagencement du code de production.
   mockPrisma.message.findMany.mockImplementation(async (args: any) => {
-    if (args?.where?.AND) return [];                       // décompte éphémère
+    if (withoutLifetime(args?.where)?.AND) return [];                       // décompte éphémère
     if (args?.where?.id?.in) {                              // gel en mode EXACT
       return window
         .filter((m) => args.where.id.in.includes(m.id))

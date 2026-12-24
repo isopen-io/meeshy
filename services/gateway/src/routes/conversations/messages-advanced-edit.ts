@@ -9,6 +9,7 @@
  * mentions ; ils sont donc regroupés ici plutôt que dans deux fichiers
  * séparés. Point d'entrée : `messages-advanced.ts`.
  */
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import { FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { transformTranslationsToArray, type MessageTranslationJSON } from '../../utils/translation-transformer';
@@ -210,7 +211,7 @@ export function registerEditMessagePutRoute(
           where: {
             id: messageId,
             conversationId: conversationId,
-            deletedAt: null
+            deletedAt: null, AND: [messageLifetimeOpen()]
           },
           include: {
             sender: {
@@ -669,7 +670,7 @@ export function registerEditMessagePatchRoute(
         { prisma, conversationIds: discoverConversationIdsByMessageIds(prisma, [messageId]) },
         () =>
           prisma.message.findFirst({
-            where: { id: messageId, deletedAt: null },
+            where: { id: messageId, deletedAt: null, AND: [messageLifetimeOpen()] },
             include: {
               sender: {
                 select: { userId: true }

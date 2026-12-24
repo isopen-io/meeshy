@@ -19,6 +19,7 @@
  * (`countsCapped` le dit) : un nombre compté avant le second passage compterait
  * ce que la liste refuse de montrer.
  */
+import { withinMessageLifetime } from '@meeshy/shared/utils/message-lifetime';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { buildCursorPaginationMeta } from '../../utils/pagination';
 import { HISTORY_FLOOR_PARTICIPANT_SELECT, historyFloorClause, loadHistoryFloorsOrFail } from '../historyFloor';
@@ -332,12 +333,12 @@ export async function sharedMedia(
   const baseWhere = {
     isViewOnce: false,
     isBlurred: false,
-    message: {
+    message: withinMessageLifetime({
       conversationId: { in: [...scope.conversationIds] },
       deletedAt: null,
       ...scope.historyFloor,
       ...messageProtectionWhereExclusion(),
-    },
+    }),
   };
 
   const cursorRow = params.cursor

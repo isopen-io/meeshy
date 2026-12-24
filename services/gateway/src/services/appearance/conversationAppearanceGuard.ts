@@ -75,7 +75,7 @@ async function photoAvailable({ prisma, conversationId, userId }: AppearanceGuar
       isViewOnce: true,
       isBlurred: true,
       effectFlags: true,
-      message: { select: { id: true, viewOnceBurnedAt: true, createdAt: true, conversationId: true, deletedAt: true, expiresAt: true, ephemeralDuration: true, isViewOnce: true, isBlurred: true, effectFlags: true } },
+      message: { select: { id: true, viewOnceBurnedAt: true, createdAt: true, conversationId: true, deletedAt: true, expiresAt: true, lifetimeEndsAt: true, ephemeralDuration: true, isViewOnce: true, isBlurred: true, effectFlags: true } },
     },
   });
   const message = attachment?.message;

@@ -1,3 +1,4 @@
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { generateDefaultConversationTitle, resolvePrismTranslation } from '@meeshy/shared/utils/conversation-helpers';
 import { resolveParticipantAvatar, resolveParticipantDisplayName } from '@meeshy/shared/utils/participant-helpers';
@@ -194,7 +195,7 @@ const textAnswers = (row: HitRow, needle: string): boolean =>
 async function scanCandidates(prisma: PrismaClient, scope: Scope, { needle, limit, cursor, transcripts }: ScanOptions) {
   const base = withoutCaptureNotices({
     deletedAt: null,
-    AND: [{ OR: scope.clauses }, ...(cursor ? [keysetBeforeClause(cursor)] : [])],
+    AND: [messageLifetimeOpen(), { OR: scope.clauses }, ...(cursor ? [keysetBeforeClause(cursor)] : [])],
   });
   const contentTake = limit * 3 + 1;
   const [contentRows, translationRows, transcriptRows] = (await withOrphanedSenderRepair(

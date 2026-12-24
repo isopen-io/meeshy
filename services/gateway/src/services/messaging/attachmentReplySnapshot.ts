@@ -153,8 +153,8 @@ type AttachmentOwnerReader = Pick<PrismaClient, 'participant' | 'conversationSha
   readonly message: {
     findUnique: (args: {
       where: { id: string };
-      select: { id: true; conversationId: true; createdAt: true; deletedAt: true; messageType: true; metadata: true };
-    }) => Promise<{ id: string; conversationId: string; createdAt: Date; deletedAt: Date | null; messageType: string | null; metadata: unknown } | null>;
+      select: { id: true; conversationId: true; createdAt: true; deletedAt: true; lifetimeEndsAt: true; messageType: true; metadata: true };
+    }) => Promise<{ id: string; conversationId: string; createdAt: Date; deletedAt: Date | null; lifetimeEndsAt: Date | null; messageType: string | null; metadata: unknown } | null>;
   };
 };
 
@@ -221,7 +221,7 @@ export async function admitAttachmentReply(
     }
     const cited = await prisma.message.findUnique({
       where: { id: replyToId },
-      select: { id: true, conversationId: true, createdAt: true, deletedAt: true, messageType: true, metadata: true },
+      select: { id: true, conversationId: true, createdAt: true, deletedAt: true, lifetimeEndsAt: true, messageType: true, metadata: true },
     });
     if (!cited || cited.deletedAt) {
       return { ok: false, reason: 'La lecture n’a pas confirmé le message cité' };

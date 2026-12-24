@@ -15,6 +15,7 @@
  * réception est attendue) et `lifetimeEndsAt` — la seule colonne que la lecture
  * interroge.
  */
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 
 const HOUR_S = 60 * 60;
 const DAY_S = 24 * HOUR_S;
@@ -88,13 +89,21 @@ export function isWithinMessageLifetime(row: MessageLifetimeRow, now: Date): boo
   return new Date(row.lifetimeEndsAt).getTime() > now.getTime();
 }
 
-type LifetimeOpen = {
+export type MessageLifetimeOpen = {
   OR: [
     { lifetimeEndsAt: { isSet: false } },
     { lifetimeEndsAt: null },
     { lifetimeEndsAt: { gt: Date } },
   ];
 };
+
+/**
+ * La CLAUSE seule, pour un `where` écrit sur place : `AND: [messageLifetimeOpen()]`.
+ * Toujours sous `AND` — étalée, son `OR` écraserait celui de l'appelant.
+ */
+export const messageLifetimeOpen = (now: Date = new Date()): MessageLifetimeOpen => ({
+  OR: [{ lifetimeEndsAt: { isSet: false } }, { lifetimeEndsAt: null }, { lifetimeEndsAt: { gt: now } }],
+});
 
 /**
  * LE filtre de toute lecture de `Message` : `where` restreint à ce qui est
@@ -105,10 +114,7 @@ type LifetimeOpen = {
 export function withinMessageLifetime<W extends object>(where: W, now: Date = new Date()): W & { AND: object[] } {
   const prior = (where as { readonly AND?: object | readonly object[] }).AND;
   const kept = prior === undefined ? [] : Array.isArray(prior) ? [...(prior as readonly object[])] : [prior];
-  const open: LifetimeOpen = {
-    OR: [{ lifetimeEndsAt: { isSet: false } }, { lifetimeEndsAt: null }, { lifetimeEndsAt: { gt: now } }],
-  };
-  return { ...where, AND: [...kept, open] } as W & { AND: object[] };
+  return { ...where, AND: [...kept, messageLifetimeOpen(now)] } as W & { AND: object[] };
 }
 
 /** Ce qu'une route ou un événement de message `select` pour servir la durée. */
@@ -118,9 +124,9 @@ export const SERVED_MESSAGE_LIFETIME_SELECT = {
   lifetimeEndsAt: true,
 } as const;
 
-export type ServedMessageLifetime = {
+export type ServedMessageLifetime<D extends Date | string = Date> = {
   readonly lifetimeSeconds?: number;
-  readonly lifetimeEndsAt?: Date | string | null;
+  readonly lifetimeEndsAt?: D | null;
 };
 
 /**
@@ -128,10 +134,11 @@ export type ServedMessageLifetime = {
  * l'échéance vaut `null` : le plafond de 30 jours est une règle du serveur, pas
  * un compte à rebours. Une ligne sans durée ne porte aucune clé.
  */
-export function servedMessageLifetime(row: MessageLifetimeRow & {
+export function servedMessageLifetime<D extends Date | string = Date>(row: {
   readonly lifetimeSeconds?: number | null;
   readonly lifetimeStartedAt?: Date | string | null;
-}): ServedMessageLifetime {
+  readonly lifetimeEndsAt?: D | null;
+}): ServedMessageLifetime<D> {
   if (row.lifetimeSeconds == null) return {};
   return { lifetimeSeconds: row.lifetimeSeconds, lifetimeEndsAt: row.lifetimeStartedAt == null ? null : row.lifetimeEndsAt ?? null };
 }

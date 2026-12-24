@@ -21,6 +21,7 @@
  *
  * @jest-environment node
  */
+import { withoutLifetime } from '../../helpers/lifetime-where';
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
 
 import { MessageReadStatusService } from '../../../services/MessageReadStatusService';
@@ -60,7 +61,7 @@ let service: MessageReadStatusService;
  */
 function cablerPrefixes(prefixes: Prefixes): void {
   mockPrisma.message.findMany.mockImplementation(async (q: any) => {
-    const where = q?.where ?? {};
+    const where = withoutLifetime(q?.where ?? {});
     // La sonde des éphémères — elle NOMME `ephemeralDuration` dans son `AND`.
     if (Array.isArray(where.AND)) return [];
     // Un gel : la liste EST la borne.
@@ -70,7 +71,7 @@ function cablerPrefixes(prefixes: Prefixes): void {
     return [];
   });
   mockPrisma.messageStatusEntry.findMany.mockImplementation(async (q: any) => {
-    const where = q?.where ?? {};
+    const where = withoutLifetime(q?.where ?? {});
     if (where.readAt?.not === null) return prefixes.lus.map((messageId) => ({ messageId }));
     if (where.deliveredAt?.not === null) return prefixes.remis.map((messageId) => ({ messageId }));
     // La relecture write-once du gel : rien de figé.

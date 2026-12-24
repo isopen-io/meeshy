@@ -50,6 +50,7 @@ export const STARRED_MESSAGE_SELECT = Prisma.validator<Prisma.MessageSelect>()({
   editedAt: true,
   deletedAt: true,
   expiresAt: true,
+  lifetimeEndsAt: true,
   ephemeralDuration: true,
   isViewOnce: true,
   isBlurred: true,

@@ -5,7 +5,7 @@ import { logError } from '../../utils/logger';
 import { buildPaginationMeta } from '../../utils/pagination';
 import { sendSuccess, sendPaginatedSuccess, sendUnauthorized, sendNotFound, sendInternalError } from '../../utils/response.js';
 import {
-  CONVERSATION_LAST_MESSAGE_PREVIEW_QUERY,
+  conversationLastMessagePreviewQuery,
   resolveDashboardPreviews,
 } from './dashboardRecentPreview';
 import {
@@ -228,7 +228,7 @@ export async function getDashboardStats(fastify: FastifyInstance) {
             // liste, jamais par une projection de quatre champs écrite ici :
             // c'était la troisième copie, et elle avait perdu le bloc de
             // protection, l'exclusion des avis de capture et le Prisme.
-            messages: CONVERSATION_LAST_MESSAGE_PREVIEW_QUERY,
+            messages: conversationLastMessagePreviewQuery(),
             participants: {
               where: { isActive: true },
               take: 5,

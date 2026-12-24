@@ -8,6 +8,7 @@
  * Voir `messages.ts` pour le composeur (`registerMessagesRoutes`), qui
  * appelle `registerMessagePinRoutes`.
  */
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import { FastifyInstance } from 'fastify';
 import { signMessagesAttachmentsForReader } from '../../services/attachments/signServedAttachments';
 import { readerFileUrlSignerFromEnv } from '../../services/attachments/readerFileSignature';
@@ -224,8 +225,8 @@ export function registerMessagePinRoutes(
       // `tool.pin` (#8959) » — mais pour la décision, en amont, de ne rien
       // écrire et de ne rien annoncer.
       const message = await prisma.message.findFirst({
-        where: { id: messageId, conversationId, deletedAt: null },
-        select: { id: true, conversationId: true, createdAt: true, pinnedAt: true, pinnedBy: true, ...BORN_MASKED_SELECT, messageType: true, metadata: true, conversation: { select: { ...PIN_CONVERSATION_SELECT, encryptionMode: true } } }
+        where: { id: messageId, conversationId, deletedAt: null, AND: [messageLifetimeOpen()] },
+        select: { id: true, conversationId: true, createdAt: true, lifetimeEndsAt: true, pinnedAt: true, pinnedBy: true, ...BORN_MASKED_SELECT, messageType: true, metadata: true, conversation: { select: { ...PIN_CONVERSATION_SELECT, encryptionMode: true } } }
       });
       if (!message || !(await openedByHistory(prisma, historyReaderFromAuthContext(authRequest.authContext), message))) {
         return sendNotFound(reply, 'Message not found', { code: 'MESSAGE_NOT_FOUND' });
@@ -396,8 +397,8 @@ export function registerMessagePinRoutes(
       // nulle, puis annonçait l'activité. C'est l'asymétrie exacte que le
       // jumeau qui épingle avait refermée pour son crédit d'engagement.
       const message = await prisma.message.findFirst({
-        where: { id: messageId, conversationId, deletedAt: null },
-        select: { id: true, conversationId: true, createdAt: true, pinnedAt: true, ...BORN_MASKED_SELECT, conversation: { select: { ...PIN_CONVERSATION_SELECT, encryptionMode: true } } }
+        where: { id: messageId, conversationId, deletedAt: null, AND: [messageLifetimeOpen()] },
+        select: { id: true, conversationId: true, createdAt: true, lifetimeEndsAt: true, pinnedAt: true, ...BORN_MASKED_SELECT, conversation: { select: { ...PIN_CONVERSATION_SELECT, encryptionMode: true } } }
       });
       if (!message || !(await openedByHistory(prisma, historyReaderFromAuthContext(authRequest.authContext), message))) {
         return sendNotFound(reply, 'Message not found', { code: 'MESSAGE_NOT_FOUND' });
@@ -581,7 +582,7 @@ export function registerMessagePinRoutes(
 
       const pinnedMessages = await withOrphanedSenderRepair({ prisma, conversationIds: [conversationId] }, () => prisma.message.findMany({
         where: applyPersonalHistoryHiding(
-          applyHistoryFloor(withoutCaptureNotices({ conversationId, pinnedAt: { not: null }, deletedAt: null }), pinnedFloor),
+          applyHistoryFloor(withoutCaptureNotices({ conversationId, pinnedAt: { not: null }, deletedAt: null, AND: [messageLifetimeOpen()] }), pinnedFloor),
           pinnedHiding
         ),
         orderBy: { pinnedAt: 'desc' },
@@ -677,7 +678,7 @@ export function registerMessagePinRoutes(
             {
               conversationId,
               pinnedAt: { not: null },
-              deletedAt: null
+              deletedAt: null, AND: [messageLifetimeOpen()]
             },
             pinnedFloor
           ),

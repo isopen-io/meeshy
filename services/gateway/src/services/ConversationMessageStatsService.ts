@@ -1,3 +1,4 @@
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { withOrphanedSenderRepair } from './messaging/withOrphanedSenderRepair';
 import {
@@ -457,7 +458,7 @@ export class ConversationMessageStatsService {
     hiding: PersonalHistoryHiding,
   ): Promise<Record<string, unknown>> {
     const where = applyPersonalHistoryHiding(
-      { conversationId, deletedAt: null, createdAt: { gte: floor } },
+      { conversationId, deletedAt: null, AND: [messageLifetimeOpen()], createdAt: { gte: floor } },
       hiding,
     );
 

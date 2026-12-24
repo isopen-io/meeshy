@@ -149,8 +149,9 @@ describe('carrierMessageStillServesWhere — la forme requête', () => {
   it('borne EXACTEMENT ces échéances et le fait de purge — ni plus, ni moins', () => {
     // Si une quatrième échéance entre dans la loi, ce témoin rougit jusqu'à ce
     // que la forme requête l'apprenne aussi.
+    // `+ 2` : le fait de purge, et la durée de vie de la conversation (#26334).
     expect(carrierMessageStillServesWhere(NOW).AND).toHaveLength(
-      CARRIER_DEADLINE_COLUMNS.length + 1
+      CARRIER_DEADLINE_COLUMNS.length + 2
     );
   });
 
@@ -190,7 +191,9 @@ describe('carrierMessageStillServesWhere — la forme requête', () => {
 
     expect(declared).toContain('deletedAt');
     expect(declared).toContain('viewOnceBurnedAt');
-    expect(declared.filter((c) => c !== 'deletedAt' && c !== 'viewOnceBurnedAt').sort()).toEqual(
+    // Bornée par `messageLifetimeOpen`, dont les branches admettent la clé ABSENTE.
+    expect(declared).toContain('lifetimeEndsAt');
+    expect(declared.filter((c) => !['deletedAt', 'viewOnceBurnedAt', 'lifetimeEndsAt'].includes(c)).sort()).toEqual(
       [...CARRIER_DEADLINE_COLUMNS].sort()
     );
   });

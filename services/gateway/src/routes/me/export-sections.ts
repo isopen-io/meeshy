@@ -35,6 +35,7 @@
  * modèles : `deletedAt: NOT_DELETED` (`{ isSet: false }`), la discipline
  * INVERSE qui dit « non supprimé = clé ABSENTE ». Ces trois sites l'ignoraient.
  */
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { validatePagination } from '../../utils/pagination';
 import { AT_REST_MESSAGE_SELECT, revealAtRestRowsForWire, type AtRestKeyring } from '../../services/messaging/serverAtRest';
@@ -372,6 +373,7 @@ export async function exportMessages(
     where: {
       senderId: { in: [...participantIds] },
       ...unsetOrNull('deletedAt'),
+      AND: [messageLifetimeOpen()],
     },
     select: {
       id: true,

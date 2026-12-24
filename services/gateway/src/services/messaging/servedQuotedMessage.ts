@@ -1,3 +1,4 @@
+import { isWithinMessageLifetime } from '@meeshy/shared/utils/message-lifetime';
 import { maskedAttachment, protectedPreview } from '../notifications/notification-preview';
 import { mediaSideContentMayTravel } from '../attachments/mediaSideContent';
 import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
@@ -64,6 +65,9 @@ export type QuotedMessageRow = {
   /// #7927 — la suppression GARDE `content` en base : seul ce champ dit que
   /// le texte ne doit plus sortir.
   readonly deletedAt?: Date | string | null;
+  /// #26334 — REQUISE : un `select` qui l'oublie resservirait le texte d'un
+  /// message que sa conversation a cessé de servir.
+  readonly lifetimeEndsAt: Date | string | null;
   readonly id?: string;
   readonly translations?: unknown;
   readonly attachments?: unknown;
@@ -252,6 +256,10 @@ export function servedQuotedMessage(
 ): Record<string, unknown> {
   if (!quoted) return {};
   if (quoted.deletedAt) return servedDeletedQuote(quoted.deletedAt);
+  // #26334 — échu POUR TOUS : même scellement qu'un éphémère, expéditeur compris.
+  if (quoted.lifetimeEndsAt && !isWithinMessageLifetime(quoted, options?.ephemeralReader?.now ?? new Date())) {
+    return sealedQuotedMessage(new Date(quoted.lifetimeEndsAt));
+  }
   const ephemeral = quotedEphemeralVerdict(quoted, options?.ephemeralReader);
   if (ephemeral?.sealedAt) return sealedQuotedMessage(ephemeral.sealedAt);
   if (quotesCaptureNotice(quoted)) return redactedCaptureNoticeQuote(options?.languages);

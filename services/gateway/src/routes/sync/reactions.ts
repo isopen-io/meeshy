@@ -1,3 +1,4 @@
+import { withinMessageLifetime } from '@meeshy/shared/utils/message-lifetime';
 import type { FastifyInstance } from 'fastify';
 import { Prisma } from '@meeshy/shared/prisma/client';
 import type { CursorKey, SyncCursor } from './cursor';
@@ -141,10 +142,10 @@ export async function syncReactions(opts: {
 
   const changedRows = await prisma.reaction.findMany({
     where: {
-      message: {
+      message: withinMessageLifetime({
         conversationId: { in: [...conversationIds] },
         ...historyFloor,
-      },
+      }),
       ...(cursor?.c
         ? {
             OR: [

@@ -23,6 +23,7 @@
  * @jest-environment node
  */
 
+import { withoutLifetime } from '../../helpers/lifetime-where';
 import { MessageReadStatusService } from '../../../services/MessageReadStatusService';
 import { clearPrivacyPreferencesCache } from '../../../services/preferences/privacy-cache';
 
@@ -145,7 +146,7 @@ const arrange = ({ window, frozen = [], cursor = null }: Arrangement) => {
   mockPrisma.message.findMany.mockImplementation(async (args: any) => {
     // (c) le décompte éphémère — reconnaissable à son `AND` sur
     //     `ephemeralDuration`. Aucun message éphémère dans ce lot.
-    if (args?.where?.AND) return [];
+    if (withoutLifetime(args?.where)?.AND) return [];
     // (b) le GEL en mode exact — borné par la liste nommée.
     if (args?.where?.id?.in) {
       return window
@@ -328,7 +329,7 @@ describe('Le curseur de livraison ne franchit plus un trou ANTÉRIEUR (#18731)',
     const service = new MessageReadStatusService(mockPrisma as any);
     mockPrisma.message.findMany.mockImplementation(async (args: any) => {
       if (args?.orderBy?.createdAt === 'asc') throw new Error('scan down');
-      if (args?.where?.AND) return [];
+      if (withoutLifetime(args?.where)?.AND) return [];
       return [{ id: M2 }];
     });
 

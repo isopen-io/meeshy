@@ -7,6 +7,7 @@
  * responsabilité — aucun changement de comportement). Point d'entrée :
  * `messages-advanced.ts`.
  */
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import { FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
@@ -127,7 +128,7 @@ export function registerMessagesAdvancedReadRoutes(
       });
 
       const reactionsWhere = {
-        message: applyHistoryFloor({ conversationId: conversationId, deletedAt: null }, reactionsFloor)
+        message: applyHistoryFloor({ conversationId: conversationId, deletedAt: null, AND: [messageLifetimeOpen()] }, reactionsFloor)
       };
 
       // BORNÉ (#4165) — c'était le PIRE cas nommé par l'audit : `findMany` sur
@@ -288,7 +289,7 @@ export function registerMessagesAdvancedReadRoutes(
       // joint sur chacune — sur un fil de plusieurs dizaines de milliers de
       // messages, un déni de service qu'un simple participant déclenchait.
       const messages = await prisma.message.findMany({
-        where: applyHistoryFloor({ conversationId: conversationId, deletedAt: null }, statusFloor),
+        where: applyHistoryFloor({ conversationId: conversationId, deletedAt: null, AND: [messageLifetimeOpen()] }, statusFloor),
         select: {
           id: true,
           senderId: true,

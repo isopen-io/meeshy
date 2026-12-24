@@ -258,6 +258,6 @@ async function verdictFor(
     owners.some((row) => row.isViewOnce && (row.messageId === null || livingIds.has(row.messageId)));
   if (viewOnce) return { kind: 'serve', cacheControl: VIEW_ONCE_ATTACHMENT_CACHE, readerBound };
 
-  const ephemeral = living.some((carrier) => carrier.expiresAt);
+  const ephemeral = living.some((carrier) => carrier.expiresAt || carrier.lifetimeEndsAt);
   return { kind: 'serve', cacheControl: ephemeral ? EPHEMERAL_ATTACHMENT_CACHE : ORDINARY_ATTACHMENT_CACHE, readerBound };
 }

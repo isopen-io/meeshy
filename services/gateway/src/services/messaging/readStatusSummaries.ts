@@ -29,6 +29,7 @@
  *   dénominateur nul est la forme que les clients ignorent au lieu d'afficher
  *   « personne n'a lu ».
  */
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { readerTraceGate, type ReaderTraceDb } from '../traces/traceSharing';
 import { resolveCursorDeliveredAt, resolveReadAt, resolveReceivedAt } from '../../utils/read-exactness';
@@ -197,7 +198,7 @@ export async function readLatestMessageSummary(
   viewer: SummaryViewer = {},
 ): Promise<LatestMessageSummary> {
   const latestMessage = await prisma.message.findFirst({
-    where: withoutCaptureNotices({ conversationId, deletedAt: null }),
+    where: withoutCaptureNotices({ conversationId, deletedAt: null, AND: [messageLifetimeOpen()] }),
     orderBy: { createdAt: 'desc' },
     select: { id: true, createdAt: true, senderId: true },
   });

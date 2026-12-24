@@ -98,7 +98,9 @@ export function registerMessageAfterReadRoutes(
         select: { id: true, conversationId: true, createdAt: true },
         take: AFTER_READ_CONSUME_MAX_IDS,
       });
-      const opened = await idsOpenedByHistory(prisma, historyReaderFromAuthContext(authRequest.authContext), named);
+      // #26334 — consommer une flamme la CLÔT : la durée de vie de la conversation
+      // ne l'empêche pas, sinon un message échu échapperait à sa destruction.
+      const opened = await idsOpenedByHistory(prisma, historyReaderFromAuthContext(authRequest.authContext), named.map((row) => ({ ...row, lifetimeEndsAt: null })));
 
       const { consumed } = await consumeAfterReadAndAnnounce({
         prisma,

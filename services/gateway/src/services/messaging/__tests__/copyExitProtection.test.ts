@@ -269,6 +269,7 @@ describe('exitProtectedCopy — le point d’entrée de saveMessage', () => {
         effectFlags: true,
         ephemeralDuration: true,
         expiresAt: true,
+        lifetimeEndsAt: true,
         forwardedFromId: true,
         attachments: { select: { isViewOnce: true, isBlurred: true, effectFlags: true } },
       },

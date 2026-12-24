@@ -1,3 +1,4 @@
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
 import { contentExitLaw } from '@meeshy/shared/utils/content-exit-law';
@@ -220,6 +221,7 @@ export async function backfillHistoryForArrival(
         isEncrypted: false,
         AND: [
           { OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }] },
+          messageLifetimeOpen(),
           { OR: [{ expiresAt: null }, { expiresAt: { isSet: false } }] },
           { OR: [{ encryptionMode: null }, { encryptionMode: { isSet: false } }] },
         ],

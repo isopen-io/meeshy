@@ -1,3 +1,4 @@
+import { LIFETIME_OPEN } from '../../../__tests__/helpers/lifetime-where';
 import { describe, it, expect, jest } from '@jest/globals';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { reflectCallReactionOnBubble } from '../callReactionOnBubble';
@@ -35,7 +36,7 @@ describe('reflectCallReactionOnBubble — la réaction d’appel se pose sur la 
   it('pose la réaction de l’auteur sur la bulle « en cours » et la diffuse à la conversation, sans notification', async () => {
     const h = harness();
     expect(await h.reflect()).toBe(true);
-    expect(h.prisma.message.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { conversationId: GROUP, clientMessageId: `call-summary:${CALL}`, deletedAt: null } }));
+    expect(h.prisma.message.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { conversationId: GROUP, clientMessageId: `call-summary:${CALL}`, deletedAt: null, AND: LIFETIME_OPEN } }));
     expect(h.reactions.addReaction).toHaveBeenCalledWith({ messageId: 'm-live', participantId: 'p-bob', emoji: '👍', allowCallBubble: true });
     expect(h.emitted).toEqual([{ room: `conversation:${GROUP}`, event: SERVER_EVENTS.REACTION_ADDED, payload: expect.objectContaining({ messageId: 'm-live' }) }]);
   });

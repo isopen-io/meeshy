@@ -121,6 +121,7 @@ function matchesField(value: unknown, filter: unknown): boolean {
       case 'lte': return value !== null && value !== undefined && compare(value, operand) <= 0;
       case 'gt': return value !== null && value !== undefined && compare(value, operand) > 0;
       case 'gte': return value !== null && value !== undefined && compare(value, operand) >= 0;
+      case 'isSet': return (value !== undefined) === operand;
       case 'equals': return matchesField(value, operand);
       case 'in': return Array.isArray(operand) && operand.includes(value as never);
       case 'not': return operand === null ? value !== null && value !== undefined : !matchesField(value, operand);

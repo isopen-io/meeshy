@@ -784,7 +784,7 @@ export default async function userDeletionsRoutes(
               },
             },
           },
-          select: { id: true, conversationId: true, createdAt: true },
+          select: { id: true, conversationId: true, createdAt: true, lifetimeEndsAt: true },
         });
         const openedIds = await idsOpenedByHistory(prisma, historyReaderFromAuthContext(authRequest.authContext), found);
         const messages = found.filter(({ id }) => openedIds.has(id));

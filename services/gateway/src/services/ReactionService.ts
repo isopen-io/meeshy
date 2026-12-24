@@ -4,6 +4,7 @@
  * Unified Participant model: all reactions use participantId
  */
 
+import { isWithinMessageLifetime } from '@meeshy/shared/utils/message-lifetime';
 import { PrismaClient, Reaction } from '@meeshy/shared/prisma/client';
 import type {
   ReactionData,
@@ -183,6 +184,8 @@ export class ReactionService {
     if (message.deletedAt) {
       throw new Error('Cannot react to a deleted message');
     }
+    // #26334 — échu, il n'est plus servi : on ne réagit pas à ce que personne ne voit.
+    if (!isWithinMessageLifetime(message, new Date())) throw new Error('Cannot react to a deleted message');
 
     if (message.messageType === 'system' && !(options.allowCallBubble && isLiveCallBubble(message.metadata))) {
       throw new Error('Cannot react to a system message');

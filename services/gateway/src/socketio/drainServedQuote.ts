@@ -1,3 +1,4 @@
+import { isWithinMessageLifetime } from '@meeshy/shared/utils/message-lifetime';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { QueuedMessagePayload } from '@meeshy/shared/types/delivery-queue';
 import { isValidObjectId } from '@meeshy/shared/utils/object-id';
@@ -9,12 +10,13 @@ import { withoutQuote } from './quotedEphemeralAudience';
 
 const logger = enhancedLogger.child({ module: 'DrainServedQuote' });
 
-const QUOTED_NOW_SELECT = { id: true, createdAt: true, deletedAt: true, isViewOnce: true, isBlurred: true, effectFlags: true } as const;
+const QUOTED_NOW_SELECT = { id: true, createdAt: true, deletedAt: true, lifetimeEndsAt: true, isViewOnce: true, isBlurred: true, effectFlags: true } as const;
 
 type QuotedNow = {
   readonly id: string;
   readonly createdAt: Date;
   readonly deletedAt: Date | null;
+  readonly lifetimeEndsAt: Date | null;
   readonly isViewOnce: boolean | null;
   readonly isBlurred: boolean | null;
   readonly effectFlags: number | null;
@@ -43,7 +45,8 @@ const quotedNow = async (prisma: Pick<PrismaClient, 'message'>, ids: readonly st
  */
 const closedSince = (now: QuotedNow, quote: QuotedMessageRow): boolean =>
   (now.deletedAt != null && !quote.deletedAt)
-  || (quotedMessageIsProtected({ isViewOnce: now.isViewOnce, isBlurred: now.isBlurred, effectFlags: now.effectFlags }) && !quotedMessageIsProtected(quote));
+  || (!isWithinMessageLifetime(now, new Date()) && !quote.deletedAt)
+  || (quotedMessageIsProtected({ lifetimeEndsAt: null, isViewOnce: now.isViewOnce, isBlurred: now.isBlurred, effectFlags: now.effectFlags }) && !quotedMessageIsProtected(quote));
 
 /**
  * CE QU'UNE ENTRÉE REJOUÉE CITE ENCORE. Une charge attend jusqu'à 48 h ; l'entrée part toujours, sa citation est rejugée :

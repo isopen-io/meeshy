@@ -1,3 +1,4 @@
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import { hasPerReaderEphemeralDeadline } from '@meeshy/shared/utils/ephemeral-countdown';
 import { PARTICIPATION_VIVANTE } from '../routes/conversations/utils/access-control';
 import { loadPreviewReaderDeadlines } from './utils/previewReaderDeadlines';
@@ -312,7 +313,7 @@ export async function emitConversationPreviewUpdate(
       withOrphanedSenderRepair({ prisma: realPrisma, conversationIds: [conversationId] }, () =>
         prisma.message.findFirst({
           // #9630 — un avis de capture n'est jamais l'aperçu poussé.
-          where: withoutCaptureNotices({ conversationId, deletedAt: null }),
+          where: withoutCaptureNotices({ conversationId, deletedAt: null, AND: [messageLifetimeOpen()] }),
           orderBy: { createdAt: 'desc' },
           select: PREVIEW_MESSAGE_SELECT,
         })

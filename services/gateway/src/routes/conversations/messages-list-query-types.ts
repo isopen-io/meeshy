@@ -155,6 +155,10 @@ export type MessageProtectionRow = {
   expiresAt?: Date | null;
   /** #7451 — la DURÉE d'un éphémère. Servie partout ; l'échéance, elle, est par lecteur. */
   ephemeralDuration?: number | null;
+  /** #26334 — la durée de vie gravée à l'envoi, son départ et son échéance. */
+  lifetimeSeconds?: number | null;
+  lifetimeStartedAt?: Date | null;
+  lifetimeEndsAt?: Date | null;
 };
 
 /** Le message CITÉ (`message.replyTo`) — `QuotedMessageRow` plus ce que ce module lit en plus. */

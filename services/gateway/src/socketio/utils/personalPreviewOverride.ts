@@ -1,3 +1,4 @@
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { logger } from '../../utils/logger';
 import {
@@ -150,7 +151,7 @@ export async function resolvePersonalPreviewOverrides<M>(
         const hiding = (reader.userId !== null ? hidingByUser.get(reader.userId) : undefined) ?? NO_PERSONAL_HIDING;
         const replacement = (await prisma.message.findFirst({
           where: applyPersonalHistoryHiding(
-            applyHistoryFloor(withoutCaptureNotices({ conversationId, deletedAt: null }), reader.historyFloor ?? null),
+            applyHistoryFloor(withoutCaptureNotices({ conversationId, deletedAt: null, AND: [messageLifetimeOpen()] }), reader.historyFloor ?? null),
             hiding,
           ),
           orderBy: { createdAt: 'desc' },

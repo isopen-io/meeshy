@@ -68,6 +68,7 @@
  *
  * @jest-environment node
  */
+import { withoutLifetime } from '../../helpers/lifetime-where';
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
 import Fastify, { type FastifyInstance } from 'fastify';
 
@@ -151,7 +152,8 @@ let frozen: string[] = [];
  * LÈVE : un double qui accepte ce que la production ne produit pas ment par ce
  * qu'il ACCEPTE, et le témoin qu'il sert passe.
  */
-function resolveMessageWhere(where: any): ReturnType<typeof messagesFor> {
+function resolveMessageWhere(posed: any): ReturnType<typeof messagesFor> {
+  const where = withoutLifetime(posed);
   let rows = messagesFor(CONVERSATION_ID).filter(
     (m) => m.conversationId === (where?.conversationId ?? m.conversationId)
   );

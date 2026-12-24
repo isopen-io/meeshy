@@ -1,3 +1,4 @@
+import { isWithinMessageLifetime } from '@meeshy/shared/utils/message-lifetime';
 import { resolveParticipantDisplayName } from '@meeshy/shared/utils/participant-helpers';
 import type { ConversationLastReaction } from '@meeshy/shared/types/conversation-preview';
 import { buildLastMessagePreviewTranslations, truncateMessagePreview } from './last-message-preview';
@@ -26,6 +27,7 @@ export const LAST_REACTION_SELECT = {
       senderId: true,
       createdAt: true,
       deletedAt: true,
+      lifetimeEndsAt: true,
       content: true,
       originalLanguage: true,
       translations: true,
@@ -55,6 +57,7 @@ export interface LastReactionRow {
     readonly senderId?: string | null;
     readonly createdAt: Date;
     readonly deletedAt?: Date | null;
+    readonly lifetimeEndsAt: Date | null;
     readonly content?: string | null;
     readonly originalLanguage?: string | null;
     readonly translations?: unknown;
@@ -106,7 +109,7 @@ export function resolveConversationLastReaction(
   reader: LastReactionReader,
   now: Date = new Date(),
 ): ConversationLastReaction | null {
-  if (!row || row.message.deletedAt) return null;
+  if (!row || row.message.deletedAt || !isWithinMessageLifetime(row.message, new Date())) return null;
   if (reader.historyFloor && row.message.createdAt < reader.historyFloor) return null;
   // #20986 — fail-CLOSED, et l'arbitrage se dit plutôt que se copier.
   //

@@ -86,6 +86,7 @@
  * fallback strictement INTACT. Voir `enrichWithAgentSummaries`.
  */
 
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { READ_FLOOR_SELECT, readFloorOf, type ReadFloorCursor } from './messaging/readFloor';
 import {
@@ -408,7 +409,7 @@ export class ConversationBridgeService {
           return applyPersonalHistoryHiding(
             {
               conversationId,
-              deletedAt: null,
+              deletedAt: null, AND: [messageLifetimeOpen()],
               senderId: { not: participant.id },
               ...(floor ? { createdAt: { gt: floor } } : {}),
             },
@@ -722,7 +723,7 @@ export class ConversationBridgeService {
           this.prisma.message.findMany({
             where: {
               conversationId: params.conversationId,
-              deletedAt: null,
+              deletedAt: null, AND: [messageLifetimeOpen()],
               ...(minFloorMs !== null ? { createdAt: { gt: new Date(minFloorMs) } } : {}),
             },
             orderBy: { createdAt: 'asc' },

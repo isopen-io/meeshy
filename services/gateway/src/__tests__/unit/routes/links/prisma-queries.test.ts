@@ -7,6 +7,7 @@
  * @jest-environment node
  */
 
+import { LIFETIME_OPEN } from '../../../helpers/lifetime-where';
 import { describe, it, expect, jest } from '@jest/globals';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { PARTICIPATION_VIVANTE } from '../../../../routes/conversations/utils/access-control';
@@ -439,7 +440,7 @@ describe('countConversationMessages', () => {
 
     expect(count).toHaveBeenCalledTimes(1);
     expect(count).toHaveBeenCalledWith({
-      where: { conversationId: OBJECT_ID, deletedAt: null },
+      where: { conversationId: OBJECT_ID, deletedAt: null, AND: LIFETIME_OPEN },
     });
   });
 

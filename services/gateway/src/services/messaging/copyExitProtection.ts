@@ -1,3 +1,4 @@
+import { isWithinMessageLifetime } from '@meeshy/shared/utils/message-lifetime';
 import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
 import {
   contentExitLawOfSource,
@@ -70,6 +71,8 @@ export interface CopyRequest extends CopyDeclaredProtection {
 export interface DiffusionSourceRow extends ContentExitProjection {
   /** Non nul ⇒ la source est elle-même une copie transférée. */
   readonly forwardedFromId: string | null;
+  /** #26334 — un message que sa conversation ne sert plus ne se recopie pas. */
+  readonly lifetimeEndsAt: Date | null;
 }
 
 export interface CopySourceReader {
@@ -82,6 +85,7 @@ export interface CopySourceReader {
         effectFlags: true;
         ephemeralDuration: true;
         expiresAt: true;
+        lifetimeEndsAt: true;
         forwardedFromId: true;
         attachments: { select: { isViewOnce: true; isBlurred: true; effectFlags: true } };
       };
@@ -189,11 +193,12 @@ async function diffusionSource(prisma: CopySourceReader, id: string): Promise<Di
       effectFlags: true,
       ephemeralDuration: true,
       expiresAt: true,
+      lifetimeEndsAt: true,
       forwardedFromId: true,
       attachments: { select: { isViewOnce: true, isBlurred: true, effectFlags: true } },
     },
   });
-  if (!source) throw new Error('copy-attachments:source-unavailable');
+  if (!source || !isWithinMessageLifetime(source, new Date())) throw new Error('copy-attachments:source-unavailable');
   if (source.forwardedFromId !== null && contentExitLawOfSource(source).nature !== 'ordinary') {
     throw new Error('copy-attachments:forwarded-protected-source');
   }

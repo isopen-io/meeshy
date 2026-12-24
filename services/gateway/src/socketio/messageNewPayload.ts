@@ -1,3 +1,4 @@
+import { servedMessageLifetime } from '@meeshy/shared/utils/message-lifetime';
 import type { Message } from '@meeshy/shared/types/index';
 import { e2eeUpgradeRequired } from '../services/e2ee/e2ee-upgrade-required';
 import { hasPerReaderEphemeralDeadline } from '@meeshy/shared/utils/ephemeral-countdown';
@@ -194,6 +195,8 @@ export function buildMessageNewPayload(
     })
       ? undefined
       : message.expiresAt || undefined,
+    // #26334 — la durée de vie de la conversation est COMMUNE : elle peut, elle, voyager vers la room.
+    ...servedMessageLifetime(raw as Parameters<typeof servedMessageLifetime>[0]),
     isEdited: Boolean(message.isEdited),
     deletedAt: message.deletedAt || undefined,
     createdAt: message.createdAt || new Date(),
@@ -219,7 +222,7 @@ export function buildMessageNewPayload(
     replyTo: message.replyTo
       ? {
           ...(inputs.replyTo as Record<string, unknown>),
-          ...servedQuotedMessage(message.replyTo, {
+          ...servedQuotedMessage({ ...message.replyTo, lifetimeEndsAt: (message.replyTo as { lifetimeEndsAt?: Date | null }).lifetimeEndsAt ?? null }, {
             attachmentReplyTo: attachmentReplyToFromMetadata(message.metadata),
           }),
         }

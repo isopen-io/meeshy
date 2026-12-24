@@ -1,3 +1,4 @@
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { servedLinkMetadata, type LinkSenderFacts } from '../../services/messaging/linkTrackingAuthor';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
@@ -132,6 +133,7 @@ const threadMessageSelect = {
       // colonne brute n'est jamais resservie pour un éphémère.
       ephemeralDuration: true,
       expiresAt: true,
+      lifetimeEndsAt: true,
       sender: {
         select: {
           id: true,
@@ -373,7 +375,7 @@ export function registerThreadsRoutes(
       const parent = await withOrphanedSenderRepair({ prisma, conversationIds: [conversationId] }, () =>
         prisma.message.findFirst({
           where: applyPersonalHistoryHiding(
-            applyHistoryFloor({ id: messageId, conversationId, deletedAt: null }, historyFloor),
+            applyHistoryFloor({ id: messageId, conversationId, deletedAt: null, AND: [messageLifetimeOpen()] }, historyFloor),
             hiding
           ),
           select: threadMessageSelect
@@ -442,7 +444,7 @@ function findReplies(
   return withOrphanedSenderRepair({ prisma, conversationIds: [conversationId] }, () =>
     prisma.message.findMany({
       where: applyPersonalHistoryHiding(
-        applyHistoryFloor({ conversationId, replyToId: { in: parentIds }, deletedAt: null }, historyFloor),
+        applyHistoryFloor({ conversationId, replyToId: { in: parentIds }, deletedAt: null, AND: [messageLifetimeOpen()] }, historyFloor),
         hiding
       ),
       select: threadMessageSelect,

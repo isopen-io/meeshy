@@ -18,6 +18,7 @@
  * l'appartenance de quelqu'un à une conversation. Une lecture qui échoue LÈVE : le relais
  * ferme (`TOGETHER_UNAVAILABLE`).
  */
+import { isWithinMessageLifetime } from '@meeshy/shared/utils/message-lifetime';
 import type { RelationLevel } from '@meeshy/shared/types/relation';
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import type { TogetherMediaKind } from '@meeshy/shared/types/together';
@@ -65,12 +66,12 @@ async function playableMedia(prisma: TogetherGateDb, subject: TogetherSubject): 
     select: {
       mimeType: true,
       isViewOnce: true,
-      message: { select: { conversationId: true, deletedAt: true, expiresAt: true, isViewOnce: true } },
+      message: { select: { conversationId: true, deletedAt: true, expiresAt: true, lifetimeEndsAt: true, isViewOnce: true } },
     },
   });
   const message = attachment?.message;
   if (!attachment || !message || attachment.isViewOnce || message.isViewOnce) return null;
-  if (message.conversationId !== subject.conversationId || message.deletedAt || message.expiresAt) return null;
+  if (message.conversationId !== subject.conversationId || message.deletedAt || message.expiresAt || !isWithinMessageLifetime(message, new Date())) return null;
   return togetherMediaOf(attachment.mimeType);
 }
 

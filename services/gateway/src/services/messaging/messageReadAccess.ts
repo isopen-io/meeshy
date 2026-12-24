@@ -95,6 +95,7 @@
  * ({@link NO_CONVERSATION}). Ce qui suit la participation n'est payé que par
  * qui lit déjà la conversation du message.
  */
+import { isWithinMessageLifetime } from '@meeshy/shared/utils/message-lifetime';
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import {
   hasPerReaderEphemeralDeadline,
@@ -121,6 +122,8 @@ export type ReadableMessageRow = {
   readonly conversationId: string;
   readonly createdAt: Date;
   readonly deletedAt: Date | null;
+  /** #26334 — requis : une colonne non lue rouvrirait un message échu sans rien dire. */
+  readonly lifetimeEndsAt: Date | null;
 };
 
 /** Celles dont dépend, en plus, ce que le contenu est encore POUR lui. */
@@ -139,6 +142,7 @@ export const READER_VISIBLE_MESSAGE_SELECT = {
   conversationId: true,
   createdAt: true,
   deletedAt: true,
+  lifetimeEndsAt: true,
   replyToId: true,
   senderId: true,
   ephemeralDuration: true,
@@ -177,6 +181,7 @@ const unknownMessage = (id: string): ReadableMessageRow => ({
   conversationId: NO_CONVERSATION,
   createdAt: new Date(0),
   deletedAt: null,
+  lifetimeEndsAt: null,
 });
 
 /** Ce que vaut un masquage personnel ILLISIBLE — chaque appelant le dit. */
@@ -240,8 +245,8 @@ async function readingLawOf(
 }
 
 /** Où et quand un message a été écrit : tout ce que la garde d'un geste en lit. */
-export type PlacedMessage = { readonly conversationId: string; readonly createdAt: Date };
-export type OpenedMessage = PlacedMessage & { readonly participantId: string };
+export type PlacedMessage = { readonly conversationId: string; readonly createdAt: Date; readonly lifetimeEndsAt: Date | null };
+export type OpenedMessage = Omit<PlacedMessage, 'lifetimeEndsAt'> & { readonly participantId: string };
 type HistoryGatePrisma = Pick<PrismaClient, 'participant' | 'conversationShareLink'>;
 
 /**
@@ -266,7 +271,7 @@ export async function openedByHistory(
   if (!reader) return null;
   const { conversationId, createdAt } = message ?? unknownMessage('');
   const floor = await historyFloorOfLivingReader(prisma, reader, conversationId, now);
-  if (!message || floor === 'closed' || isBelow(message, floor.at)) return null;
+  if (!message || floor === 'closed' || isBelow(message, floor.at) || !isWithinMessageLifetime(message, now)) return null;
   return { conversationId, createdAt, participantId: floor.participantId };
 }
 
@@ -323,7 +328,7 @@ export async function idsOpenedByHistory(
   const opened = await Promise.all(
     conversationIds.map(async (conversationId) => {
       const floor = await historyFloorOfLivingReader(prisma, reader, conversationId, now);
-      return floor === 'closed' ? [] : messages.filter((message) => message.conversationId === conversationId && !isBelow(message, floor.at));
+      return floor === 'closed' ? [] : messages.filter((message) => message.conversationId === conversationId && !isBelow(message, floor.at) && isWithinMessageLifetime(message, now));
     }),
   );
   return new Set(opened.flat().map(({ id }) => id));
@@ -336,7 +341,7 @@ export async function messageOpenedByHistory(
   messageId: string,
 ): Promise<OpenedMessage | null> {
   if (!reader || !isValidMongoId(messageId)) return null;
-  const message = await prisma.message.findUnique({ where: { id: messageId }, select: { conversationId: true, createdAt: true } });
+  const message = await prisma.message.findUnique({ where: { id: messageId }, select: { conversationId: true, createdAt: true, lifetimeEndsAt: true } });
   return openedByHistory(prisma, reader, message);
 }
 
@@ -377,7 +382,7 @@ async function readerParticipation(
 
   const participation = await findReaderParticipation(prisma, reader, message.conversationId);
   if (!participation) return null;
-  if (message.deletedAt) return null;
+  if (message.deletedAt || !isWithinMessageLifetime(message, now)) return null;
 
   const law = await readingLawOf(prisma, {
     reader,
@@ -430,7 +435,7 @@ export async function readerMayReadMessages(
 ): Promise<ReadonlySet<string>> {
   const { reader, conversationId, messages, now, whenHidingUnreadable } = params;
 
-  const candidates = messages.filter((message) => message.conversationId === conversationId && !message.deletedAt);
+  const candidates = messages.filter((message) => message.conversationId === conversationId && !message.deletedAt && isWithinMessageLifetime(message, now));
   if (candidates.length === 0) return new Set();
 
   const participation = await findReaderParticipation(prisma, reader, conversationId);

@@ -1,3 +1,4 @@
+import { isWithinMessageLifetime } from '@meeshy/shared/utils/message-lifetime';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { ROOMS, SERVER_EVENTS, type TranslationEvent } from '@meeshy/shared/types/socketio-events';
 import { isServerAtRestMode } from '../services/messaging/serverAtRest';
@@ -214,10 +215,12 @@ export async function deliverTextTranslation(
           // Trois colonnes de plus sur une lecture DÉJÀ payée — « avant de
           // conclure qu'une garde coûterait une requête, regarder ce que le
           // site lit déjà » (§ Une garde d'admission se pose sur CHAQUE chemin).
-          isViewOnce: true, isBlurred: true, expiresAt: true, replyToId: true,
+          isViewOnce: true, isBlurred: true, expiresAt: true, lifetimeEndsAt: true, replyToId: true,
           ...MASKED_READERS_SELECT,
         }
       });
+      // #26334 — un message que sa conversation ne sert plus n'a plus de traduction à livrer.
+      if (msg && !isWithinMessageLifetime(msg, new Date())) return;
       conversationIdForBroadcast = msg?.conversationId || null;
       messageCreatedAt = msg?.createdAt ?? null;
       maskedReaders = maskedReadersOf(msg);

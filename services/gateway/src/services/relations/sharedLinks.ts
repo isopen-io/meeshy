@@ -18,6 +18,7 @@
  * la fenêtre des {@link SHARED_LINKS_COUNT_SCAN} messages les plus récents qui
  * en portent (`countsCapped` le dit).
  */
+import { withinMessageLifetime } from '@meeshy/shared/utils/message-lifetime';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { segmentText, type TextSegment } from '@meeshy/shared/utils/text-segments';
 import { buildCursorPaginationMeta } from '../../utils/pagination';
@@ -80,7 +81,7 @@ const linksOf = (row: LinkMessageRow): readonly SharedLinkItem[] =>
 const servable = (row: LinkMessageRow, hiding: ReadonlyMap<string, PersonalHistoryHiding>): boolean =>
   !messageIsProtected(row) && !hiddenFromReader(hiding, row);
 
-const linkWhere = (scope: SharedScope): Record<string, unknown> => ({
+const linkWhere = (scope: SharedScope): Record<string, unknown> => withinMessageLifetime({
   conversationId: { in: [...scope.conversationIds] },
   deletedAt: null,
   messageSource: 'user',

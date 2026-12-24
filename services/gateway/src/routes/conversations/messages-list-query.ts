@@ -8,6 +8,7 @@
  * `messages-list.ts`. Voir `messages.ts` pour le composeur
  * (`registerMessagesRoutes`).
  */
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import { e2eeUpgradeRequired } from '../../services/e2ee/e2ee-upgrade-required';
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import type { EphemeralReaderResolution } from './ephemeralReaderDeadlines';
@@ -369,6 +370,7 @@ export function buildMessageListSelect(options: {
             // #7927 — la suppression garde `content` en base : sans ce champ,
             // `servedQuotedMessage` ne peut pas savoir qu'il doit le taire.
             deletedAt: true,
+            lifetimeEndsAt: true, // #26334 — la citation d'un message échu se scelle.
             originalLanguage: true,
             createdAt: true,
             senderId: true,
@@ -761,7 +763,7 @@ export async function enrichForwardedMessagesForList(
           { prisma, conversationIds: discoverConversationIdsByMessageIds(prisma, uniqueForwardedIds) },
           () =>
             prisma.message.findMany({
-              where: { id: { in: uniqueForwardedIds } },
+              where: { id: { in: uniqueForwardedIds }, AND: [messageLifetimeOpen()] },
               select: {
                 id: true,
                 content: true,

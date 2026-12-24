@@ -44,7 +44,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { inheritedEphemeralExpiresAt } from '@meeshy/shared/utils/ephemeral-countdown';
 
 import {
-  CONVERSATION_LAST_MESSAGE_PREVIEW_QUERY,
+  conversationLastMessagePreviewQuery,
   conversationLastMessagePreviewSelect,
 } from '../conversations/core-selects';
 import { loadListEphemeralExpiries, loadListInheritedExpiries } from '../conversations/utils/list-ephemeral-expiry';
@@ -61,7 +61,7 @@ import { enhancedLogger } from '../../utils/logger-enhanced';
 
 const logger = enhancedLogger.child({ module: 'dashboardRecentPreview' });
 
-export { CONVERSATION_LAST_MESSAGE_PREVIEW_QUERY };
+export { conversationLastMessagePreviewQuery };
 
 /** Une conversation de la page, telle que la route l'a lue. */
 export interface DashboardConversationRow {
@@ -84,7 +84,7 @@ const asRow = (value: unknown): PreviewRow | null => {
  * Le dernier message SERVABLE à ce lecteur, par conversation de la page.
  *
  * `conversations` porte les lignes déjà lues avec
- * {@link CONVERSATION_LAST_MESSAGE_PREVIEW_QUERY} : la lecture d'aperçu
+ * {@link conversationLastMessagePreviewQuery} : la lecture d'aperçu
  * elle-même n'est pas refaite. Toutes les lectures de ce module sont bornées
  * par la page (cinq conversations), et un lecteur qui n'a rien masqué ni aucun
  * éphémère en aperçu n'en paie aucune qui rende quelque chose.

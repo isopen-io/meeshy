@@ -16,6 +16,7 @@
  * hors budget à 5264 lignes) — cadrage #7199.
  */
 
+import { LIFETIME_OPEN } from '../../helpers/lifetime-where';
 import { MessageReadStatusService } from '../../../services/MessageReadStatusService';
 import {
   computeUnreadCounts,
@@ -204,7 +205,7 @@ describe('unread counts — parité getUnreadCountsForParticipants / getUnreadCo
 
     expect(counts.get(CONVERSATION_ID)).toBe(2);
     expect(mockPrisma.message.findMany).toHaveBeenCalledWith({
-      where: { conversationId: CONVERSATION_ID, deletedAt: null, createdAt: { gt: lastReadMessageCreatedAt } },
+      where: { conversationId: CONVERSATION_ID, deletedAt: null, AND: LIFETIME_OPEN, createdAt: { gt: lastReadMessageCreatedAt } },
       select: { id: true, createdAt: true, senderId: true, messageSource: true, messageType: true, expiresAt: true },
       orderBy: { createdAt: 'asc' },
     });

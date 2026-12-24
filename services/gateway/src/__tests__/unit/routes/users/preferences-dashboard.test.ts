@@ -5,6 +5,7 @@
  * @jest-environment node
  */
 
+import { LIFETIME_OPEN } from '../../../helpers/lifetime-where';
 import { describe, it, expect, jest, beforeAll, afterAll } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
 
@@ -15,7 +16,7 @@ jest.mock('../../../../utils/logger', () => ({ logError: jest.fn() }));
 // ─── Import after mocks ───────────────────────────────────────────────────────
 
 import { getDashboardStats } from '../../../../routes/users/preferences';
-import { CONVERSATION_LAST_MESSAGE_PREVIEW_QUERY } from '../../../../routes/users/dashboardRecentPreview';
+import { conversationLastMessagePreviewQuery } from '../../../../routes/users/dashboardRecentPreview';
 import { withoutCaptureNotices } from '../../../../services/messaging/captureNoticeVisibility';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -254,8 +255,10 @@ describe('GET /users/me/dashboard-stats (last-message preview excludes soft-dele
     expect(res.statusCode).toBe(200);
 
     const queryArg = (findMany.mock.calls[0] as any[])[0];
-    expect(queryArg.select.messages).toBe(CONVERSATION_LAST_MESSAGE_PREVIEW_QUERY);
-    expect(queryArg.select.messages.where).toEqual(withoutCaptureNotices({ deletedAt: null }));
+    const partage = conversationLastMessagePreviewQuery();
+    expect(queryArg.select.messages.select).toEqual(partage.select);
+    expect(queryArg.select.messages.orderBy).toEqual(partage.orderBy);
+    expect(queryArg.select.messages.where).toEqual(withoutCaptureNotices({ deletedAt: null, AND: LIFETIME_OPEN }));
     // Et le bloc de protection est bien dans ce que la route LIT : sans lui,
     // aucun client ne peut masquer une vue unique, un flouté ou un éphémère.
     for (const cle of ['isViewOnce', 'isBlurred', 'effectFlags', 'expiresAt', 'ephemeralDuration', 'translations', 'originalLanguage']) {

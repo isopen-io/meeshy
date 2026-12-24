@@ -11,6 +11,7 @@
  * les exécutait avant le découpage. Voir `messages.ts` pour le composeur
  * (`registerMessagesRoutes`), qui appelle `registerMessagesListRoute`.
  */
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import { FastifyInstance } from 'fastify';
 import { servedPeopleForSurface } from '../identity-ref-surfaces';
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
@@ -364,7 +365,7 @@ export function registerMessagesListRoute(
       // Construire la requête avec pagination
       const whereClause: Prisma.MessageWhereInput = {
         conversationId: conversationId, // Utiliser l'ID résolu
-        deletedAt: null,
+        deletedAt: null, AND: [messageLifetimeOpen()],
         // Le prédicat de la vue s'AJOUTE, il ne remplace rien — et il est posé
         // à l'identique sur le COUNT plus bas : un prédicat appliqué à la page
         // et pas au total est le défaut que #4177 a corrigé pour `replyToId`,
@@ -492,7 +493,7 @@ export function registerMessagesListRoute(
                   // `view=pinned`. La recherche, elle, ne compte pas : son
                   // ensemble est déjà borné, et `GET .../messages/search` ne
                   // sert pas non plus de `pagination`.
-                  { conversationId: conversationId, deletedAt: null, ...vue.predicate },
+                  { conversationId: conversationId, deletedAt: null, AND: [messageLifetimeOpen()], ...vue.predicate },
                   historyStartDate
                 ),
                 personalHiding
@@ -935,7 +936,7 @@ export function registerMessagesListRoute(
           const olderCount = await prisma.message.count({
             where: applyPersonalHistoryHiding(
               applyHistoryFloor(
-                { conversationId, deletedAt: null, createdAt: { lt: new Date(firstMsg.createdAt) } },
+                { conversationId, deletedAt: null, AND: [messageLifetimeOpen()], createdAt: { lt: new Date(firstMsg.createdAt) } },
                 historyStartDate
               ),
               personalHiding
@@ -954,7 +955,7 @@ export function registerMessagesListRoute(
           const newerCount = await prisma.message.count({
             where: applyPersonalHistoryHiding(
               applyHistoryFloor(
-                { conversationId, deletedAt: null, createdAt: { gt: new Date(lastMsg.createdAt) } },
+                { conversationId, deletedAt: null, AND: [messageLifetimeOpen()], createdAt: { gt: new Date(lastMsg.createdAt) } },
                 historyStartDate
               ),
               personalHiding
