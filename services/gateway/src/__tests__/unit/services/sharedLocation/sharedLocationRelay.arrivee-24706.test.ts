@@ -26,7 +26,7 @@ import { AMI, demarrer, EMETTEUR, HEURE, monde, PARIS, PROCHE, SANG, T0, TOUS } 
 
 const KEY = 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=';
 afterEach(() => {
-  delete process.env.SECRETS_AT_REST_KEY;
+  process.env.SECRETS_AT_REST_KEY = KEY;
 });
 
 const EN_ROUTE = { ...PARIS, arrival: { etaSeconds: 12 * 60, remainingMeters: 2_437 } } as const;
@@ -184,12 +184,16 @@ describe('un point choisi à la main n\'a pas d\'arrivée', () => {
 });
 
 describe('le repos — l\'arrivée est scellée avec la position', () => {
+  // Les clés et les valeurs de l'arrivée telles que le JSON les écrit : « 720 » ou « eta » seuls se trouvent
+  // aussi, par hasard, dans l'identifiant et le scellé tirés au sort que le cache range à côté.
+  const EN_CLAIR = /"(arrival|etaSeconds|remainingMeters)"|:(720|2437)\b/;
+
   it('ni l\'heure ni la distance n\'apparaissent en clair dans le cache, et elles se relisent', async () => {
     process.env.SECRETS_AT_REST_KEY = KEY;
     const m = monde();
     await startSharedLocation(m.deps, EMETTEUR, { recipients: TOUS, durationMinutes: 480, position: EN_ROUTE });
 
-    [...m.cache.entries.values()].forEach(({ value }) => expect(value).not.toMatch(/arrival|eta|2437|720/));
+    [...m.cache.entries.values()].forEach(({ value }) => expect(value).not.toMatch(EN_CLAIR));
     expect((await readSharedLocation(m.cache, EMETTEUR, T0))?.position.arrival).toEqual({ etaSeconds: 720, remainingMeters: 2_437 });
   });
 });

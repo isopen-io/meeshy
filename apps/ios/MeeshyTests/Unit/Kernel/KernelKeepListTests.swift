@@ -96,6 +96,24 @@ final class KernelKeepListTests: XCTestCase {
         }
     }
 
+    /// Le premier ajout d'un appareil neuf : la phrase de plus tient au-dessus des points, touches et liste restent.
+    func test_sheet_onANewDevice_saysTheCodeServesOnce_andKeepsItsPlace() async throws {
+        let gateway = KernelGatewayDouble()
+        for look in Look.all {
+            for count in [1, 5] {
+                let model = KernelPhone(gateway).model()
+                await model.refresh()
+                let screen = mount(sheet(KernelKeepBatch(items: try Self.items(count)), model: model), look: look)
+                await model.refresh()
+                try await settle()
+                try check(screen, "une fois \(count)\(look.suffix)", look: look)
+                XCTAssertTrue(screen.says(KernelKeepCopy.codeOnce), "\(count)\(look.suffix)")
+                photograph(screen, "une-fois-\(count)", look)
+                screen.dismount()
+            }
+        }
+    }
+
     /// Vingt éléments : le dernier s'atteint au doigt et à VoiceOver, sans que les touches bougent.
     func test_sheet_twenty_theLastOneIsReached_byFingerAndByVoiceOver() async throws {
         let items = try Self.items(20)

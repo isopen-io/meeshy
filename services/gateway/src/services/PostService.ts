@@ -10,6 +10,7 @@ import { NOT_DELETED } from './posts/postIncludes';
 import { postWebUrl } from './posts/postWebUrl';
 import { STORY_VIEW_RESET } from './posts/postCounters';
 import { readPostViews, readViewerInteractions, type ViewerListRequest } from './posts/viewerEngagement';
+import { publicationVoice, type PublicationVoice } from './posts/publicationVoice';
 import { claimableMediaWhere, describeClaimShortfall } from './posts/mediaOwnership';
 import { requirePublishableMedia } from './posts/unpublishableMedia';
 import { claimPublicationMedia, publishableMedia } from './posts/siblingPublicationMedia';
@@ -147,6 +148,7 @@ export class PostService {
     communityId?: string;
     storyEffects?: Record<string, unknown>;
     moodEmoji?: string;
+    /** Gardé pour les clients publiés : dit que la republication reprend la voix de sa source. */
     audioUrl?: string;
     audioDuration?: number;
     mediaIds?: string[];
@@ -205,6 +207,7 @@ export class PostService {
 
     let repostOfId: string | undefined;
     let originalRepostOfId: string | undefined;
+    let voice: PublicationVoice | null = null;
 
     // #10524 (aucune puce « Reposté de ») et #9853 (aucun son retiré dans un post neuf),
     // AVANT toute lecture du canvas : traductions, signaux et réel compris.
@@ -217,7 +220,7 @@ export class PostService {
         where: { id: data.repostOfId, deletedAt: NOT_DELETED },
         // `visibility`/`visibilityUserIds` sont lus pour la LOI D'AUDIENCE
         // ci-dessous — sans eux ce chemin ne pouvait rien vérifier.
-        select: { id: true, repostOfId: true, originalRepostOfId: true, visibility: true, visibilityUserIds: true, communityId: true },
+        select: { id: true, repostOfId: true, originalRepostOfId: true, visibility: true, visibilityUserIds: true, communityId: true, audioUrl: true, audioDuration: true, media: { select: { fileUrl: true } } },
       });
       if (!sourcePost) {
         const err: any = new Error('Repost source not found');
@@ -251,6 +254,7 @@ export class PostService {
 
       data = { ...data, communityId: repostCommunityId(sourcePost, data.communityId) };
       repostOfId = sourcePost.id;
+      if (data.audioUrl) voice = await publicationVoice(this.prisma, sourcePost);
       originalRepostOfId = (sourcePost.originalRepostOfId as string | null)
         ?? (sourcePost.repostOfId as string | null)
         ?? sourcePost.id;
@@ -325,8 +329,8 @@ export class PostService {
         allowSoundExtraction: videoSoundExtractionAllowed(data.allowSoundExtraction),
         commentsDisabled: data.commentsDisabled ?? false,
         moodEmoji: data.moodEmoji,
-        audioUrl: data.audioUrl,
-        audioDuration: data.audioDuration,
+        audioUrl: voice?.audioUrl,
+        audioDuration: voice ? voice.audioDuration : data.audioDuration,
         expiresAt,
         ...(sharedPlace ? { metadata: { location: sharedPlace } as unknown as Prisma.InputJsonValue } : {}),
         ...geoColumnsWritten(geo),
@@ -1935,15 +1939,15 @@ export class PostService {
           });
         }
 
-        const audioUrl = original.audioUrl as string | null | undefined;
-        if (audioUrl) {
-          const dupAudio = await trackedDuplicate(audioUrl);
+        const sourceVoice = await publicationVoice(this.prisma, original);
+        if (sourceVoice) {
+          const dupAudio = await trackedDuplicate(sourceVoice.audioUrl);
           duplicatedAudioUrl = dupAudio.fileUrl;
           snapshotAudioUrl = dupAudio.fileUrl;
           // `audioDuration` décrit CES octets-là : la copie dure exactement
           // aussi longtemps que la source. Sans elle le lecteur de note vocale
           // affiche 0:00 jusqu'à ce que le fichier entier soit téléchargé.
-          snapshotAudioDuration = (original.audioDuration as number | null | undefined) ?? undefined;
+          snapshotAudioDuration = sourceVoice.audioDuration;
         }
 
         snapshotMedia = duplicatedMedia;

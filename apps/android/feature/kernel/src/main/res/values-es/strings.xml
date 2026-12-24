@@ -15,5 +15,4 @@
     <string name="kernel_error_interrupted">Se interrumpió una apertura. Vuelve a intentarlo un poco más tarde.</string>
     <string name="kernel_error_in_progress">Ya hay otra apertura en curso. Vuelve a intentarlo un poco más tarde.</string>
     <string name="kernel_error_full">Tu Kernel está lleno. Quita elementos antes de añadir más.</string>
-    <string name="kernel_keep_codeOnce">Una vez en este dispositivo; después, ya no para añadir.</string>
 </resources>

@@ -261,7 +261,7 @@ function parseRawEntries(raw: string[], userId: string, context: 'drain'): Queue
     try {
       return [JSON.parse(entry) as QueuedMessagePayload];
     } catch {
-      logger.error(`RedisDeliveryQueue: malformed entry in ${context}, dropping`, { userId, raw: entry.substring(0, 120) });
+      logger.error(`RedisDeliveryQueue: malformed entry in ${context}, dropping`, { userId, length: entry.length });
       return [];
     }
   });
@@ -816,7 +816,7 @@ export class RedisDeliveryQueue {
                 const parsed = JSON.parse(raw) as QueuedMessagePayload;
                 return isPastRetention(parsed, cutoff);
               } catch {
-                logger.error('RedisDeliveryQueue: malformed entry in cleanup, dropping', { key, raw: raw.substring(0, 120) });
+                logger.error('RedisDeliveryQueue: malformed entry in cleanup, dropping', { key, length: raw.length });
                 return true;
               }
             });

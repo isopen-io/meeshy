@@ -17,6 +17,7 @@ internal fun composerPanelPages(
     place: (@Composable (current: Boolean, onDone: () -> Unit) -> Unit)?,
     contact: @Composable (current: Boolean) -> Unit,
     stickers: (@Composable (current: Boolean) -> Unit)?,
+    files: (@Composable (current: Boolean) -> Unit)?,
     onDone: () -> Unit,
 ): Map<ComposerDrawerTab, @Composable (current: Boolean) -> Unit> = buildMap {
     poll?.let { page -> put(ComposerDrawerTab.Poll) { current -> page(current, onDone) } }
@@ -24,6 +25,7 @@ internal fun composerPanelPages(
     place?.let { page ->
         put(ComposerDrawerTab.Location) { current -> Searched(searches, ComposerDrawerTab.Location, tint) { page(current, onDone) } }
     }
+    files?.let { page -> put(ComposerDrawerTab.Meeshy, page) }
     put(ComposerDrawerTab.Contact, contact)
 }
 

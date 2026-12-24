@@ -1860,6 +1860,12 @@
 		4E866BAFE12995C8337AAC53 /* CallsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33BB4DCFAC6C3B01C40E1EBB /* CallsViewModel.swift */; };
 		4EA0FDB1D1178CA2F5F4B1B4 /* GamePhotoInvitationSlotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9F7D87A18021ACEC02F774B /* GamePhotoInvitationSlotTests.swift */; };
 		4EB4D9059CB81D319CA1886B /* KernelSetupLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4B822701FCCB82B94FA083E /* KernelSetupLifecycleTests.swift */; };
+		DE19082919A0E5E3694D45A8 /* AuthManagerLogoutKernelPinTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 632114166EC85811FC6A3A51 /* AuthManagerLogoutKernelPinTests.swift */; };
+		4415282B4FAAD519C85DBC57 /* KernelAddRoutingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11A31D3FC5E8FA39CE98859 /* KernelAddRoutingTests.swift */; };
+		B987114A801BD7DE9339E2A1 /* KernelDepositorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C1EE7FDC329326129D38C01 /* KernelDepositorTests.swift */; };
+		C97312ADD21FEAE33026CC40 /* KernelAddWithoutCodeDevicesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80CF132D86809E28B1100194 /* KernelAddWithoutCodeDevicesTests.swift */; };
+		BA5C6960AA6989188D6A4B04 /* KernelAddWithoutCodeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94E59FA4E85A1F67F8279D8E /* KernelAddWithoutCodeTests.swift */; };
+		4AB778AB9ADBC9E6BC6A924F /* KernelPhone.swift in Sources */ = {isa = PBXBuildFile; fileRef = E41D161BE6533FA61824C716 /* KernelPhone.swift */; };
 		4EBAEFEFF893A45CF2EA2E4A /* ComposerWandMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF6EA101EEC118D0DDC654CB /* ComposerWandMenu.swift */; };
 		4EBC4050A28A520D3B73702A /* ComposerCaptureChromeLegibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DB87F4F9D8F0B1882A8C9E9 /* ComposerCaptureChromeLegibility.swift */; };
 		4EC2CAE9AC53881AE8D619F4 /* VitrineReel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020C2A7B4D6B6CB3BE13CABA /* VitrineReel.swift */; };
@@ -11572,6 +11578,12 @@
 		F4A425348D9511F85E5EEE7E /* StreakReminderScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreakReminderScheduler.swift; sourceTree = "<group>"; };
 		F4B39D20BB08C6CEB5323EB4 /* MeeshyComposerHostGuardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeeshyComposerHostGuardTests.swift; sourceTree = "<group>"; };
 		F4B822701FCCB82B94FA083E /* KernelSetupLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelSetupLifecycleTests.swift; sourceTree = "<group>"; };
+		632114166EC85811FC6A3A51 /* AuthManagerLogoutKernelPinTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthManagerLogoutKernelPinTests.swift; sourceTree = "<group>"; };
+		D11A31D3FC5E8FA39CE98859 /* KernelAddRoutingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelAddRoutingTests.swift; sourceTree = "<group>"; };
+		8C1EE7FDC329326129D38C01 /* KernelDepositorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelDepositorTests.swift; sourceTree = "<group>"; };
+		80CF132D86809E28B1100194 /* KernelAddWithoutCodeDevicesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelAddWithoutCodeDevicesTests.swift; sourceTree = "<group>"; };
+		94E59FA4E85A1F67F8279D8E /* KernelAddWithoutCodeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelAddWithoutCodeTests.swift; sourceTree = "<group>"; };
+		E41D161BE6533FA61824C716 /* KernelPhone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelPhone.swift; sourceTree = "<group>"; };
 		F4BB7B7A1F5C0177DDDB8408 /* GameMintPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameMintPreviewView.swift; sourceTree = "<group>"; };
 		F4D50CC2AAD1A71B64317392 /* NotificationCallBackActionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationCallBackActionTests.swift; sourceTree = "<group>"; };
 		F4E0EC5B08971FDE0D61E95C /* EndToEndLifecycleQueueTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EndToEndLifecycleQueueTests.swift; sourceTree = "<group>"; };
@@ -17636,6 +17648,12 @@
 				18D9CBB768E71C39A0792245 /* KernelSearchTests.swift */,
 				EEA1934031149F8ED710A4E2 /* KernelSetupFlowTests.swift */,
 				F4B822701FCCB82B94FA083E /* KernelSetupLifecycleTests.swift */,
+				632114166EC85811FC6A3A51 /* AuthManagerLogoutKernelPinTests.swift */,
+				D11A31D3FC5E8FA39CE98859 /* KernelAddRoutingTests.swift */,
+				8C1EE7FDC329326129D38C01 /* KernelDepositorTests.swift */,
+				80CF132D86809E28B1100194 /* KernelAddWithoutCodeDevicesTests.swift */,
+				94E59FA4E85A1F67F8279D8E /* KernelAddWithoutCodeTests.swift */,
+				E41D161BE6533FA61824C716 /* KernelPhone.swift */,
 				5CE8A6C73B1302176908629F /* KernelTapeGateway.swift */,
 				B2845DFFA6E9A9CA7A1C60E1 /* KernelThumbnailTests.swift */,
 				D9ADA5985FEC067785DEA1BD /* KernelVaultDoorPhotoTests.swift */,
@@ -24666,6 +24684,12 @@
 				868184279805F293651B7896 /* KernelSetupFlowTests.swift in Sources */,
 				4B2862C97D2DFA00CB4BA243 /* KernelSetupKitGuardTests.swift in Sources */,
 				4EB4D9059CB81D319CA1886B /* KernelSetupLifecycleTests.swift in Sources */,
+				DE19082919A0E5E3694D45A8 /* AuthManagerLogoutKernelPinTests.swift in Sources */,
+				4415282B4FAAD519C85DBC57 /* KernelAddRoutingTests.swift in Sources */,
+				B987114A801BD7DE9339E2A1 /* KernelDepositorTests.swift in Sources */,
+				C97312ADD21FEAE33026CC40 /* KernelAddWithoutCodeDevicesTests.swift in Sources */,
+				BA5C6960AA6989188D6A4B04 /* KernelAddWithoutCodeTests.swift in Sources */,
+				4AB778AB9ADBC9E6BC6A924F /* KernelPhone.swift in Sources */,
 				8CC83523E065D6D6845C458E /* KernelSetupPhotoTests.swift in Sources */,
 				E130F763B35E939FE1B32D75 /* KernelTapeGateway.swift in Sources */,
 				9F3F9B601CB0E3B7076972D9 /* KernelThumbnailTests.swift in Sources */,

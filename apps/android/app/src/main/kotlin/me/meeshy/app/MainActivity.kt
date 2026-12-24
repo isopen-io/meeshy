@@ -68,6 +68,7 @@ import me.meeshy.app.inactivity.WellnessTapAnswer
 import me.meeshy.app.battery.BatteryAskTapRoute
 import me.meeshy.sdk.fall.FallSettingsGateway
 import me.meeshy.sdk.fall.FallStore
+import me.meeshy.sdk.composer.SessionComposerFiles
 import me.meeshy.sdk.friend.SessionComposerFriends
 import me.meeshy.sdk.inactivity.InactivitySettingsGateway
 import me.meeshy.sdk.inactivity.InactivityStore
@@ -120,6 +121,7 @@ import me.meeshy.ui.component.battery.LocalBatteryStore
 import me.meeshy.ui.component.avatar.LocalAvatarCircleStore
 import me.meeshy.sdk.relation.AvatarCircleStore
 import me.meeshy.ui.component.circles.LocalRelationSettingsChanges
+import me.meeshy.ui.component.composer.LocalComposerFiles
 import me.meeshy.ui.component.composer.LocalComposerFriends
 import me.meeshy.ui.component.fall.LocalFallSettings
 import me.meeshy.ui.component.fall.LocalFallStore
@@ -322,6 +324,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var composerFriends: SessionComposerFriends
 
+    @Inject
+    lateinit var composerFiles: SessionComposerFiles
+
     /** Le toucher de « Tu as la charge ? » ouvre la modale de la demande. */
     @Inject
     lateinit var batteryAskTap: BatteryAskTapRoute
@@ -459,6 +464,7 @@ class MainActivity : ComponentActivity() {
                         LocalBatteryStore provides batteryStore,
                         LocalAvatarCircleStore provides avatarCircles,
                         LocalComposerFriends provides composerFriends,
+                        LocalComposerFiles provides composerFiles,
                         LocalBatterySettings provides batterySettings,
                         LocalBatteryAsk provides batteryAsk,
                         LocalBatteryConsentLedger provides batteryConsent,
