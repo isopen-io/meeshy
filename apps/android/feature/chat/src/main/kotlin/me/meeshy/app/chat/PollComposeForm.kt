@@ -32,7 +32,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -77,7 +78,8 @@ internal fun PollComposePage(current: Boolean, polls: ChatPollController, accent
 
 /**
  * LE FORMULAIRE D'UN SONDAGE (#21277) — miroir de `PollComposeSheet` en ligne (iOS) : la question, de deux à dix options,
- * « Plusieurs réponses » et « Vote anonyme », qui défilent ; « Envoyer » et ce qui l'empêche restent posés dessous. Toute
+ * « Plusieurs réponses » et « Vote anonyme », qui défilent sans blanc ajouté, chaque champ portant le sien et
+ * se nommant lui-même (« Options » ne se dit qu'à TalkBack) ; « Envoyer » et ce qui l'empêche restent posés dessous. Toute
  * décision (bornes, doublon, envoi possible, échec à dire) vient de [PollComposition] ; le formulaire ne fait que la rendre.
  */
 @Composable
@@ -97,7 +99,6 @@ internal fun PollComposeForm(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = MeeshySpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
         ) {
             OutlinedTextField(
                 value = draft.question,
@@ -108,23 +109,18 @@ internal fun PollComposeForm(
                 placeholder = { Text(stringResource(R.string.poll_compose_question_placeholder)) },
                 maxLines = QUESTION_MAX_LINES,
             )
-            Text(
-                text = stringResource(R.string.poll_compose_options),
-                style = MaterialTheme.typography.labelLarge,
-                color = MeeshyTheme.tokens.textSecondary,
-                modifier = Modifier
-                    .padding(top = MeeshySpacing.sm)
-                    .semantics { heading() },
-            )
-            draft.options.forEachIndexed { index, option ->
-                PollOptionField(
-                    position = index + 1,
-                    value = option,
-                    enabled = editable,
-                    removable = draft.canRemoveOption,
-                    onChange = { value -> onEdit { it.withOption(index, value) } },
-                    onRemove = { onEdit { it.withoutOption(index) } },
-                )
+            val optionsLabel = stringResource(R.string.poll_compose_options)
+            Column(Modifier.semantics { contentDescription = optionsLabel; isTraversalGroup = true }) {
+                draft.options.forEachIndexed { index, option ->
+                    PollOptionField(
+                        position = index + 1,
+                        value = option,
+                        enabled = editable,
+                        removable = draft.canRemoveOption,
+                        onChange = { value -> onEdit { it.withOption(index, value) } },
+                        onRemove = { onEdit { it.withoutOption(index) } },
+                    )
+                }
             }
             if (draft.canAddOption) {
                 TextButton(onClick = { onEdit { it.withOptionAdded() } }, enabled = editable) {
@@ -167,7 +163,7 @@ internal fun PollComposeForm(
             colors = ButtonDefaults.buttonColors(containerColor = accent),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.xs)
+                .padding(horizontal = MeeshySpacing.lg)
                 .testTag(POLL_COMPOSE_SEND_TAG),
         ) {
             Text(stringResource(if (composition.sending) R.string.poll_compose_sending else R.string.common_send))

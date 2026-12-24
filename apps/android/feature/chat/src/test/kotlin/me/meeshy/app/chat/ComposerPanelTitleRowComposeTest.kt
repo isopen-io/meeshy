@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
@@ -143,7 +144,23 @@ class ComposerPanelTitleRowComposeTest {
         assertThat(left.right.value).isLessThan(right.left.value)
         assertThat(right.right.value).isGreaterThan(330f)
         val library = compose.onNodeWithContentDescription(string(R.string.composer_a11y_openFullLibrary)).getUnclippedBoundsInRoot()
-        assertThat(library.top.value - maxOf(left.bottom, right.bottom).value).isLessThan(60f)
+        val chip = CHIP_INSET_DP
+        assertThat((left.bottom - left.top).value).isAtLeast(48f)
+        assertThat((right.bottom - right.top).value).isAtLeast(48f)
+        assertThat(library.top.value - (left.bottom.value - chip)).isWithin(1f).of(8f)
+        val bar = compose.onNodeWithTag(COMPOSER_PANEL_BAR_TAG, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertThat(left.top.value + chip - bar.bottom.value).isWithin(1f).of(8f)
+    }
+
+    @Test
+    fun `la rangée garde toute sa cible, même là où les photos passent dessous`() {
+        openPanel(photos = true)
+        waitForPhotos()
+
+        select().performTouchInput { click(Offset(centerX, bottom - 2.dp.toPx())) }
+        compose.waitForIdle()
+
+        compose.onNodeWithText(string(R.string.composer_recent_cancelSelection)).assertExists()
     }
 
     @Test
@@ -189,5 +206,10 @@ class ComposerPanelTitleRowComposeTest {
         val bar = compose.onNodeWithTag(COMPOSER_PANEL_BAR_TAG, useUnmergedTree = true).getUnclippedBoundsInRoot()
         val plate = compose.onNodeWithTag(COMPOSER_PLATE_TAG, useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertThat((bar.top - plate.top).value).isAtLeast(8f)
+    }
+
+    private companion object {
+        /** Le blanc entre la cible de 48 dp d'une puce compacte et son dessin de 24 dp. */
+        const val CHIP_INSET_DP = 12f
     }
 }
