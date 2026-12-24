@@ -2,7 +2,7 @@ import type { CallReactionEmoji } from '@meeshy/shared/types/call-control-law';
 import type { DecodedPerson } from './call-decode';
 import type { CallReports } from './call-analytics';
 import type { Facing, MediaFailure } from './call-media';
-import type { ActiveCall, CallStoreApi } from './call-store';
+import type { ActiveCall, CallMedia, CallStoreApi } from './call-store';
 import type { CaptionsContext, CaptionsPort } from './call-captions-controller';
 import type { CameraEffectsPort } from './camera-effects';
 import type { CallFeedbackIssue, CallFeedbackRating } from './call-feedback';
@@ -16,13 +16,28 @@ import type { EngineConnectWatch, EngineConnectWatchDeps } from './engine-connec
 import type { CallPreviewConsentStore } from './call-preview-consent';
 import type { EnginePreview, EnginePreviewDeps } from './engine-preview';
 import type { PeerLink, PeerLinkDeps } from './peer-link';
-import type { AcceptOptions, StartCallRequest, JoinCallRequest } from './engine';
 
 /**
  * **LE CONTRAT DU MOTEUR** (#26280) — ce que `engine.ts` reçoit (ses
  * dépendances) et ce qu'il offre à l'écran. Types seuls : rien ici ne pèse
  * dans le chunk.
  */
+
+/** Décrocher (P17) : caméra coupée (« Sans vidéo »), micro coupé — choisis AVANT de décrocher, rien ne part avant. */
+export type AcceptOptions = { readonly audioOnly?: boolean; readonly micMuted?: boolean };
+
+export type StartCallRequest = {
+  readonly conversationId: string;
+  readonly media: CallMedia;
+  readonly title: string;
+  readonly avatar: string | null;
+  readonly isGroup: boolean;
+  /** Le compte du pair d'un appel direct (#10956) ; absent pour un groupe. */
+  readonly peerKey?: string | null;
+};
+
+/** `resuming` : la bannière « Reprendre l'appel » — un appel que la passerelle tient encore pour le lecteur (#24459). */
+export type JoinCallRequest = StartCallRequest & { readonly callId: string | null; readonly resuming?: boolean };
 
 export type CallEngineDeps = {
   readonly store: CallStoreApi;
