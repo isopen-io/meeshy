@@ -82,7 +82,7 @@ final class VoiceTranscriptionDeskTests: XCTestCase {
         XCTAssertTrue(underway)
         XCTAssertEqual(f.server.asked, ["att-1"])
         XCTAssertNil(f.sut.refusal)
-        XCTAssertTrue(f.engine.onDeviceOnlyFiles.isEmpty)
+        XCTAssertTrue(f.engine.transcribedFiles.isEmpty)
     }
 
     func test_transcribe_refusedForConsent_asksOnTheScreenThatAsked() async {
@@ -177,8 +177,7 @@ final class VoiceTranscriptionDeskTests: XCTestCase {
         let underway = await f.sut.transcribe(voice(sealed: true), on: thread).value
 
         XCTAssertTrue(underway)
-        XCTAssertEqual(f.engine.onDeviceOnlyFiles, [file])
-        XCTAssertEqual(f.engine.transcribeCallCount, 0, "la reconnaissance ouverte peut passer par un service distant")
+        XCTAssertEqual(f.engine.transcribedFiles, [file])
         XCTAssertEqual(heard.map(\.text), ["Bonjour à tous"])
         XCTAssertTrue(f.server.asked.isEmpty)
         token.cancel()
@@ -203,7 +202,7 @@ final class VoiceTranscriptionDeskTests: XCTestCase {
         _ = await f.sut.transcribe(voice(), on: thread).value
 
         XCTAssertTrue(f.server.asked.isEmpty)
-        XCTAssertEqual(f.engine.onDeviceOnlyFiles, [file])
+        XCTAssertEqual(f.engine.transcribedFiles, [file])
     }
 
     func test_action_sealed_languageTheDeviceLacks_isAbsent() {

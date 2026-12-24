@@ -423,11 +423,10 @@ public final class AudioEditorController: ObservableObject {
 
     // MARK: - Transcription
 
-    public var transcribableLanguageCodes: Set<String> {
-        Set(EdgeTranscriptionService.shared.supportedLocales.compactMap {
-            $0.language.languageCode?.identifier
-        })
-    }
+    /// Read once per session: asking every recognizer is too slow for a view body.
+    public private(set) lazy var transcribableLanguageCodes: Set<String> = Set(
+        EdgeTranscriptionService.shared.availableLocales.compactMap { $0.language.languageCode?.identifier }
+    )
 
     /// All app languages, the single source of truth for linguistic idiom.
     public var languageCatalog: [LanguageInfo] { LanguageData.allLanguages }

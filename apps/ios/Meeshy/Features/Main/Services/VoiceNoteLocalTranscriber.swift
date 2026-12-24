@@ -14,11 +14,10 @@ protocol VoiceNoteTranscriptionEngineProviding: AnyObject {
     /// La boîte SYSTÈME de Speech — qu'iOS ne montre qu'une fois, puis rend
     /// le statut mémorisé sans rien afficher.
     func requestAuthorization() async -> Bool
-    func transcribe(audioURL: URL, locale: Locale, timeout: TimeInterval) async throws -> OnDeviceTranscription
     /// La locale que l'appareil reconnaît SEUL pour cette langue, sinon `nil`.
     func onDeviceLocale(for languageCode: String) -> Locale?
     /// Échoue plutôt que de confier le son à un service distant.
-    func transcribeOnDeviceOnly(audioURL: URL, locale: Locale, timeout: TimeInterval) async throws -> OnDeviceTranscription
+    func transcribe(audioURL: URL, locale: Locale, timeout: TimeInterval) async throws -> OnDeviceTranscription
 }
 
 extension EdgeTranscriptionService: VoiceNoteTranscriptionEngineProviding {}
@@ -50,9 +49,9 @@ extension EdgeTranscriptionService: VoiceNoteTranscriptionEngineProviding {}
 @MainActor
 protocol VoiceNoteLocalTranscribing: AnyObject {
     /// Lance la reconnaissance en tâche de fond ; rend immédiatement.
-    /// Idempotent par `attachmentId`. `onDeviceOnly` : un vocal chiffré de bout
-    /// en bout ne quitte pas l'appareil — sans modèle local, pas de texte.
-    func beginTranscription(attachmentId: String, audioURL: URL, durationMs: Int, languageCode: String, onDeviceOnly: Bool)
+    /// Idempotent par `attachmentId`. Le son ne quitte pas
+    /// l'appareil : une langue qu'il ne reconnaît pas seul ne donne aucun texte.
+    func beginTranscription(attachmentId: String, audioURL: URL, durationMs: Int, languageCode: String)
     /// Résultat déjà connu, sans attendre — ce que le slice optimiste peut poser.
     func transcription(for attachmentId: String) -> MessageTranscription?
     /// Attend la fin de la reconnaissance (bornée par le délai du moteur).
@@ -146,14 +145,11 @@ final class VoiceNoteLocalTranscriber: VoiceNoteLocalTranscribing {
     }
 
     func beginTranscription(
-        attachmentId: String, audioURL: URL, durationMs: Int, languageCode: String, onDeviceOnly: Bool = false
+        attachmentId: String, audioURL: URL, durationMs: Int, languageCode: String
     ) {
         guard inFlight[attachmentId] == nil, results[attachmentId] == nil else { return }
         let engine = self.engine
-        guard let locale = onDeviceOnly
-            ? engine.onDeviceLocale(for: languageCode)
-            : EdgeTranscriptionService.normalizedLocale(for: Locale(identifier: languageCode))
-        else { return }
+        guard let locale = engine.onDeviceLocale(for: languageCode) else { return }
         let timeout = self.timeout
         inFlight[attachmentId] = Task { [weak self] in
             guard await Self.ensureAuthorized(engine, attachmentId: attachmentId) else {
@@ -162,8 +158,7 @@ final class VoiceNoteLocalTranscriber: VoiceNoteLocalTranscribing {
             }
             let outcome = await Self.recognize(
                 engine: engine, attachmentId: attachmentId, audioURL: audioURL,
-                locale: locale, timeout: timeout, durationMs: durationMs, languageCode: languageCode,
-                onDeviceOnly: onDeviceOnly
+                locale: locale, timeout: timeout, durationMs: durationMs, languageCode: languageCode
             )
             self?.complete(attachmentId: attachmentId, with: outcome)
             return outcome
@@ -206,12 +201,10 @@ final class VoiceNoteLocalTranscriber: VoiceNoteLocalTranscribing {
     private static func recognize(
         engine: any VoiceNoteTranscriptionEngineProviding,
         attachmentId: String, audioURL: URL, locale: Locale, timeout: TimeInterval,
-        durationMs: Int, languageCode: String, onDeviceOnly: Bool
+        durationMs: Int, languageCode: String
     ) async -> MessageTranscription? {
         do {
-            let result = onDeviceOnly
-                ? try await engine.transcribeOnDeviceOnly(audioURL: audioURL, locale: locale, timeout: timeout)
-                : try await engine.transcribe(audioURL: audioURL, locale: locale, timeout: timeout)
+            let result = try await engine.transcribe(audioURL: audioURL, locale: locale, timeout: timeout)
             guard !Task.isCancelled else { return nil }
             return messageTranscription(from: result, attachmentId: attachmentId, durationMs: durationMs, languageCode: languageCode)
         } catch {

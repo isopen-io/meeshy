@@ -68,8 +68,7 @@ extension ConversationView {
         if let url {
             voiceNoteTranscriber.beginTranscription(
                 attachmentId: audioAttachment.id, audioURL: url,
-                durationMs: durationMs, languageCode: composerState.selectedLanguage,
-                onDeviceOnly: viewModel.endToEndSealer.requiresSeal
+                durationMs: durationMs, languageCode: composerState.selectedLanguage
             )
         }
         return true

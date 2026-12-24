@@ -113,7 +113,11 @@ final class VoiceTranscriptionDesk: ObservableObject {
     }
 
     func offers(_ voice: TranscribableVoice) -> Bool {
-        !staysOnDevice(voice) || onDeviceLocale(for: voice.languageCode) != nil
+        !staysOnDevice(voice) || recognizesOnDevice(voice.languageCode)
+    }
+
+    func recognizesOnDevice(_ languageCode: String) -> Bool {
+        onDeviceLocale(for: languageCode) != nil
     }
 
     /// L'action du bouton, ou `nil` : un bouton sans effet n'existe pas.
@@ -128,7 +132,7 @@ final class VoiceTranscriptionDesk: ObservableObject {
         return action(for: TranscribableVoice(attachment, of: message), on: .thread(conversationId: message.conversationId))
     }
 
-    private func onDeviceLocale(for languageCode: String) -> Locale? {
+    func onDeviceLocale(for languageCode: String) -> Locale? {
         if let known = localesByLanguage[languageCode] { return known }
         if let since = unavailableSince[languageCode], now().timeIntervalSince(since) < Self.unavailableMemory { return nil }
         guard let locale = engine.onDeviceLocale(for: languageCode) else {
@@ -220,7 +224,7 @@ final class VoiceTranscriptionDesk: ObservableObject {
         var authorized = engine.isAuthorized
         if !authorized { authorized = await engine.requestAuthorization() }
         guard authorized,
-              let result = try? await engine.transcribeOnDeviceOnly(audioURL: file, locale: locale, timeout: Self.engineTimeout)
+              let result = try? await engine.transcribe(audioURL: file, locale: locale, timeout: Self.engineTimeout)
         else { return nil }
         return VoiceNoteLocalTranscriber.messageTranscription(
             from: result, attachmentId: voice.attachmentId, durationMs: voice.durationMs, languageCode: voice.languageCode

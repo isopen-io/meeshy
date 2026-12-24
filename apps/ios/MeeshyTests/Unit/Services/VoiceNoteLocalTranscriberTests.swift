@@ -33,6 +33,7 @@ final class MockVoiceNoteTranscriptionEngine: VoiceNoteTranscriptionEngineProvid
 
     func transcribe(audioURL: URL, locale: Locale, timeout: TimeInterval) async throws -> OnDeviceTranscription {
         transcribeCallCount += 1
+        transcribedFiles.append(audioURL)
         receivedLocales.append(locale)
         receivedTimeouts.append(timeout)
         if latency > .zero {
@@ -42,18 +43,13 @@ final class MockVoiceNoteTranscriptionEngine: VoiceNoteTranscriptionEngineProvid
     }
 
     /// Les langues que l'appareil reconnaît seul.
-    var onDeviceLanguages: Set<String> = ["fr"]
+    var onDeviceLanguages: Set<String> = ["fr", "en"]
     private(set) var onDeviceLocaleCallCount = 0
-    private(set) var onDeviceOnlyFiles: [URL] = []
+    private(set) var transcribedFiles: [URL] = []
 
     func onDeviceLocale(for languageCode: String) -> Locale? {
         onDeviceLocaleCallCount += 1
         return onDeviceLanguages.contains(languageCode) ? Locale(identifier: languageCode) : nil
-    }
-
-    func transcribeOnDeviceOnly(audioURL: URL, locale: Locale, timeout: TimeInterval) async throws -> OnDeviceTranscription {
-        onDeviceOnlyFiles.append(audioURL)
-        return try transcribeResult.get()
     }
 }
 
@@ -71,7 +67,7 @@ final class MockVoiceNoteLocalTranscriber: VoiceNoteLocalTranscribing {
     private(set) var discardedAttachmentIds: [String] = []
     private(set) var lookupCount = 0
 
-    func beginTranscription(attachmentId: String, audioURL: URL, durationMs: Int, languageCode: String, onDeviceOnly: Bool) {
+    func beginTranscription(attachmentId: String, audioURL: URL, durationMs: Int, languageCode: String) {
         beginCallCount += 1
         beganAttachmentIds.append(attachmentId)
     }
@@ -180,29 +176,19 @@ final class VoiceNoteLocalTranscriberTests: XCTestCase {
         XCTAssertEqual(engine.transcribeCallCount, 1)
     }
 
-    // MARK: - Chiffré de bout en bout : l'appareil seul (#26306)
+    // MARK: - L'appareil seul (#26306)
 
-    func test_beginTranscription_onDeviceOnly_neverUsesTheOpenRecognition() async {
-        let (sut, engine) = makeSUT()
-
-        sut.beginTranscription(attachmentId: "att-1", audioURL: makeAudioURL(), durationMs: 900, languageCode: "fr", onDeviceOnly: true)
-        let transcription = await sut.awaitTranscription(for: "att-1")
-
-        XCTAssertEqual(transcription?.text, "Bonjour à tous")
-        XCTAssertEqual(engine.transcribeCallCount, 0)
-        XCTAssertEqual(engine.onDeviceOnlyFiles.count, 1)
-    }
-
-    func test_beginTranscription_onDeviceOnly_languageTheDeviceLacks_doesNothing() async {
+    func test_beginTranscription_languageTheDeviceLacks_doesNothingAndAsksNothing() async {
         let (sut, engine) = makeSUT()
         engine.onDeviceLanguages = []
+        engine.isAuthorized = false
 
-        sut.beginTranscription(attachmentId: "att-1", audioURL: makeAudioURL(), durationMs: 900, languageCode: "fr", onDeviceOnly: true)
+        sut.beginTranscription(attachmentId: "att-1", audioURL: makeAudioURL(), durationMs: 900, languageCode: "fr")
         let transcription = await sut.awaitTranscription(for: "att-1")
 
         XCTAssertNil(transcription)
         XCTAssertEqual(engine.transcribeCallCount, 0)
-        XCTAssertTrue(engine.onDeviceOnlyFiles.isEmpty)
+        XCTAssertEqual(engine.requestAuthorizationCallCount, 0)
     }
 
     // MARK: - L'autorisation se DEMANDE — une fois, au premier vocal

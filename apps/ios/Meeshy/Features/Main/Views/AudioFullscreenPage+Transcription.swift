@@ -160,10 +160,12 @@ extension AudioFullscreenPage {
             button
         } else {
             button.contextMenu {
-                Button {
-                    runLocalTranscription()
-                } label: {
-                    Label(String(localized: "audio.fullscreen.transcription.local", defaultValue: "Transcrire sur l'appareil", bundle: .main), systemImage: "iphone")
+                if VoiceTranscriptionDesk.shared.recognizesOnDevice(item.originalLanguage) {
+                    Button {
+                        runLocalTranscription()
+                    } label: {
+                        Label(String(localized: "audio.fullscreen.transcription.local", defaultValue: "Transcrire sur l'appareil", bundle: .main), systemImage: "iphone")
+                    }
                 }
                 Button {
                     requestServerTranscription()
@@ -176,9 +178,13 @@ extension AudioFullscreenPage {
 
     /// Transcription on-device (Apple Speech via `EdgeTranscriptionService`) —
     /// quand aucune transcription serveur n'est disponible. Instantanée, hors
-    /// ligne. Produit des segments horodatés → lecture synchronisée.
+    /// ligne. Produit des segments horodatés → lecture synchronisée. Une langue
+    /// que l'appareil ne reconnaît pas seul se demande au serveur, hors bout en bout.
     func runLocalTranscription() {
         guard !isRequestingTranscription else { return }
+        let desk = VoiceTranscriptionDesk.shared
+        let onDeviceLocale = desk.onDeviceLocale(for: item.originalLanguage)
+        guard onDeviceLocale != nil || desk.staysOnDevice(item.transcribable) else { return requestServerTranscription() }
         isRequestingTranscription = true
         guard !VoiceTranscriptionDesk.shared.staysOnDevice(item.transcribable) else {
             VoiceTranscriptionDesk.shared.transcribe(item.transcribable, on: .page(attachmentId: attachment.id))
@@ -195,7 +201,7 @@ extension AudioFullscreenPage {
                     await MainActor.run { isRequestingTranscription = false; HapticFeedback.error() }
                     return
                 }
-                let locale = EdgeTranscriptionService.normalizedLocale(for: Locale(identifier: item.originalLanguage))
+                let locale = onDeviceLocale ?? Locale(identifier: item.originalLanguage)
                 let result = try await EdgeTranscriptionService.shared.transcribe(audioURL: localURL, locale: locale)
                 await MainActor.run {
                     let segments = result.segments.map {

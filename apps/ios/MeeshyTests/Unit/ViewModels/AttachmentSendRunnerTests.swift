@@ -97,7 +97,7 @@ private final class FakeVoiceTranscriber: VoiceNoteLocalTranscribing {
     var known: [String: MessageTranscription] = [:]
     var discarded: [String] = []
 
-    func beginTranscription(attachmentId: String, audioURL: URL, durationMs: Int, languageCode: String, onDeviceOnly: Bool) {}
+    func beginTranscription(attachmentId: String, audioURL: URL, durationMs: Int, languageCode: String) {}
     func transcription(for attachmentId: String) -> MessageTranscription? { known[attachmentId] }
     func awaitTranscription(for attachmentId: String) async -> MessageTranscription? { known[attachmentId] }
     func discard(attachmentId: String) { discarded.append(attachmentId) }

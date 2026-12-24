@@ -53,7 +53,8 @@ public final class EdgeTranscriptionService: ObservableObject {
 
     // MARK: - Transcribe Audio File
 
-    /// Transcribes an audio / video file on-device.
+    /// Transcribes an audio / video file on-device, and only there: a language
+    /// this device cannot recognize by itself fails with `unsupportedLocale`.
     ///
     /// Hardened against the historical "transcription crash": the work is
     /// bounded by `timeout`, every code path resumes the continuation exactly
@@ -63,18 +64,6 @@ public final class EdgeTranscriptionService: ObservableObject {
     public func transcribe(audioURL: URL,
                            locale: Locale = Locale(identifier: "fr-FR"),
                            timeout: TimeInterval = 45) async throws -> OnDeviceTranscription {
-        try await transcribe(audioURL: audioURL, locale: locale, timeout: timeout, onDeviceOnly: false)
-    }
-
-    /// La même reconnaissance, IMPOSÉE sur l'appareil : si la langue ne s'y
-    /// reconnaît pas, elle échoue au lieu de confier le son au service d'Apple.
-    public func transcribeOnDeviceOnly(audioURL: URL, locale: Locale,
-                                       timeout: TimeInterval = 45) async throws -> OnDeviceTranscription {
-        try await transcribe(audioURL: audioURL, locale: locale, timeout: timeout, onDeviceOnly: true)
-    }
-
-    private func transcribe(audioURL: URL, locale: Locale, timeout: TimeInterval,
-                            onDeviceOnly: Bool) async throws -> OnDeviceTranscription {
         if !isAuthorized {
             let granted = await requestAuthorization()
             if !granted { throw EdgeTranscriptionError.notAuthorized }
@@ -84,9 +73,10 @@ public final class EdgeTranscriptionService: ObservableObject {
             throw EdgeTranscriptionError.fileMissing
         }
 
-        let resolvedLocale = Self.normalizedLocale(for: locale)
-        guard let candidate = SFSpeechRecognizer(locale: resolvedLocale),
-              !onDeviceOnly || candidate.supportsOnDeviceRecognition else {
+        let resolvedLocale = locale.region == nil
+            ? onDeviceLocale(for: locale.identifier) ?? Self.normalizedLocale(for: locale)
+            : locale
+        guard Self.recognizesOnDevice(resolvedLocale) else {
             throw EdgeTranscriptionError.unsupportedLocale(locale.identifier)
         }
 
@@ -100,7 +90,7 @@ public final class EdgeTranscriptionService: ObservableObject {
         do {
             return try await withThrowingTaskGroup(of: OnDeviceTranscription.self) { group in
                 group.addTask {
-                    try await self.runRecognition(audioURL: audioURL, localeIdentifier: identifier, onDeviceOnly: onDeviceOnly)
+                    try await self.runRecognition(audioURL: audioURL, localeIdentifier: identifier)
                 }
                 group.addTask {
                     try await Task.sleep(for: .seconds(max(1, timeout)))
@@ -121,8 +111,7 @@ public final class EdgeTranscriptionService: ObservableObject {
     /// is cancelled the `SFSpeechRecognitionTask` is cancelled, its callback
     /// fires, and the continuation is always resumed exactly once.
     private func runRecognition(audioURL: URL,
-                                localeIdentifier: String,
-                                onDeviceOnly: Bool) async throws -> OnDeviceTranscription {
+                                localeIdentifier: String) async throws -> OnDeviceTranscription {
         guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: localeIdentifier)) else {
             throw EdgeTranscriptionError.unsupportedLocale(localeIdentifier)
         }
@@ -133,9 +122,7 @@ public final class EdgeTranscriptionService: ObservableObject {
         let request = SFSpeechURLRecognitionRequest(url: audioURL)
         request.shouldReportPartialResults = false
         request.addsPunctuation = true
-        if onDeviceOnly || recognizer.supportsOnDeviceRecognition {
-            request.requiresOnDeviceRecognition = true
-        }
+        request.requiresOnDeviceRecognition = true
 
         let box = RecognitionBox()
         return try await withTaskCancellationHandler {
@@ -235,12 +222,17 @@ public final class EdgeTranscriptionService: ObservableObject {
         SFSpeechRecognizer.supportedLocales().sorted { $0.identifier < $1.identifier }
     }
 
-    /// Locales whose recognizer is currently available — model present and
-    /// reachable. Filtered subset of `supportedLocales`.
+    /// Locales this device can transcribe right now, by itself: model present
+    /// and recognizer available. Filtered subset of `supportedLocales`.
     public var availableLocales: [Locale] {
         supportedLocales.filter { locale in
-            SFSpeechRecognizer(locale: locale)?.isAvailable == true
+            guard let recognizer = SFSpeechRecognizer(locale: locale) else { return false }
+            return recognizer.supportsOnDeviceRecognition && recognizer.isAvailable
         }
+    }
+
+    private static func recognizesOnDevice(_ locale: Locale) -> Bool {
+        SFSpeechRecognizer(locale: locale)?.supportsOnDeviceRecognition == true
     }
 
     /// La locale qui reconnaît `languageCode` SUR CET APPAREIL, sans aucun
@@ -252,7 +244,7 @@ public final class EdgeTranscriptionService: ObservableObject {
         let sameLanguage = supportedLocales.filter { $0.language.languageCode?.identifier == language }
         let preferred = Self.normalizedLocale(for: requested)
         return ([preferred] + sameLanguage).first { locale in
-            sameLanguage.contains(locale) && SFSpeechRecognizer(locale: locale)?.supportsOnDeviceRecognition == true
+            sameLanguage.contains(locale) && Self.recognizesOnDevice(locale)
         }
     }
 

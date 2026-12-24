@@ -189,6 +189,23 @@ final class EdgeTranscriptionServiceTests: XCTestCase {
         XCTAssertTrue(available.isSubset(of: supported))
     }
 
+    func test_availableLocales_neverNeedARemoteService() {
+        for locale in EdgeTranscriptionService.shared.availableLocales {
+            XCTAssertEqual(SFSpeechRecognizer(locale: locale)?.supportsOnDeviceRecognition, true, locale.identifier)
+        }
+    }
+
+    /// Le son ne part jamais ailleurs : la garantie est posée sur CHAQUE demande, sans condition (#26306).
+    func test_recognitionRequest_alwaysRequiresTheDevice() throws {
+        let package = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(
+            contentsOf: package.appendingPathComponent("Sources/MeeshySDK/Services/EdgeTranscriptionService.swift"), encoding: .utf8
+        )
+        XCTAssertEqual(source.components(separatedBy: "SFSpeechURLRecognitionRequest(url:").count, 2)
+        XCTAssertTrue(source.contains("\n        request.requiresOnDeviceRecognition = true\n"))
+    }
+
     // MARK: - onDeviceLocale
 
     func test_onDeviceLocale_unknownOrEmptyLanguage_isAbsent() {
