@@ -1,8 +1,6 @@
 package me.meeshy.app.calls
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -21,11 +19,16 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 
-/** La durée du passage de la carte étirée au plein écran ; les transitions de navigation la tiennent. */
-const val CALL_BANNER_REVEAL_MILLIS = 350
+/**
+ * Le temps que la navigation tient l'écran d'en dessous pendant que l'écran d'appel grandit depuis la carte : au moins
+ * celui du ressort [CallBannerReveal.expansion], sans quoi un trou paraîtrait autour du cadre avant qu'il se pose.
+ */
+const val CALL_BANNER_REVEAL_MILLIS = 600
 
 /**
  * **Le relais de la carte étirée vers l'écran d'appel** (iOS `CallFormHandoff`). La bannière le [post]e juste avant
@@ -49,8 +52,9 @@ object CallBannerHandoff {
 }
 
 /**
- * L'écran d'appel découpé au cadre où le doigt a laissé la bannière, puis grandi jusqu'à la fenêtre (iOS
- * `playExpansion`). Sans relais en attente, il montre [content] tel quel.
+ * L'écran d'appel découpé au cadre où le doigt a laissé la bannière, son contenu rempli dans ce cadre, puis grandi
+ * jusqu'à la fenêtre sur le ressort d'iOS (`playExpansion`, [CallBannerReveal.shape]). Sans relais en attente, il
+ * montre [content] tel quel.
  */
 @Composable
 fun CallBannerRevealHost(content: @Composable () -> Unit) {
@@ -60,7 +64,7 @@ fun CallBannerRevealHost(content: @Composable () -> Unit) {
     val outline = remember { Path() }
     if (origin != null) {
         LaunchedEffect(Unit) {
-            progress.animateTo(1f, tween(CALL_BANNER_REVEAL_MILLIS, easing = FastOutSlowInEasing))
+            progress.animateTo(1f, CallBannerReveal.expansion())
             CallBannerHandoff.finish()
         }
         DisposableEffect(Unit) { onDispose { CallBannerHandoff.finish() } }
@@ -78,13 +82,17 @@ fun CallBannerRevealHost(content: @Composable () -> Unit) {
                 val local = origin.copy(
                     frame = origin.frame.copy(x = origin.frame.x - position.x, y = origin.frame.y - position.y),
                 )
-                val frame = CallBannerReveal.frame(local, size.width, size.height, reached)
-                val radius = CallBannerReveal.cornerRadius(local, reached)
+                val shape = CallBannerReveal.shape(local, size.width, size.height, reached)
+                val frame = shape.frame
                 outline.rewind()
                 outline.addRoundRect(
-                    RoundRect(Rect(Offset(frame.x, frame.y), Size(frame.width, frame.height)), CornerRadius(radius)),
+                    RoundRect(Rect(Offset(frame.x, frame.y), Size(frame.width, frame.height)), CornerRadius(shape.cornerRadius)),
                 )
-                clipPath(outline) { this@drawWithContent.drawContent() }
+                clipPath(outline) {
+                    translate(shape.offsetX, shape.offsetY) {
+                        scale(shape.scale, pivot = center) { this@drawWithContent.drawContent() }
+                    }
+                }
             },
     ) { content() }
 }

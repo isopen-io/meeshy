@@ -1,5 +1,6 @@
 package me.meeshy.app.calls
 
+import androidx.compose.animation.core.SpringSpec
 import me.meeshy.sdk.model.call.CallDockMorph
 import me.meeshy.sdk.model.call.CallElastic
 import me.meeshy.sdk.model.call.DockRect
@@ -8,6 +9,7 @@ import me.meeshy.sdk.model.call.IncomingCallChoices
 import me.meeshy.sdk.model.call.IncomingPreAnswer
 import me.meeshy.sdk.model.call.VideoFilterPreset
 import me.meeshy.sdk.model.call.effects.CallEffectsModeRule
+import me.meeshy.ui.theme.MeeshyMotion
 
 /** Les contrôles de la grande bannière d'appel (iOS `CallInAppBannerControl`, phase entrante). */
 enum class CallBannerControl { Microphone, Camera, Filter, Message, Decline, Answer }
@@ -33,6 +35,7 @@ object CallInAppBannerRule {
     const val STOW_PREDICTED_DP = 80f
     const val FLICK_HORIZON_SECONDS = 0.25f
     const val UP_LIMIT_DP = 140f
+    private const val UP_RESISTANCE = 1.2f
 
     /**
      * Les contrôles d'un appel entrant, de gauche à droite : la caméra et le filtre n'existent qu'en vidéo. Sur Android
@@ -72,8 +75,18 @@ object CallInAppBannerRule {
     fun predicted(translationDp: Float, velocityDpPerSecond: Float): Float =
         translationDp + velocityDpPerSecond * FLICK_HORIZON_SECONDS
 
-    /** Vers le haut la carte suit le doigt jusqu'à sa butée ; vers le bas elle ne se déplace pas : elle s'étire. */
-    fun dragOffsetDp(translationDp: Float): Float = translationDp.coerceIn(-UP_LIMIT_DP, 0f)
+    /**
+     * Vers le haut la carte suit le doigt jusqu'à une butée élastique (iOS `dragOffset`) ; vers le bas elle ne se déplace
+     * pas : elle s'étire ([CallInAppBannerStretch]).
+     */
+    fun dragOffsetDp(translationDp: Float): Float =
+        if (translationDp >= 0f) 0f else -CallElastic.rubberBand(-translationDp, UP_LIMIT_DP, coefficient = UP_RESISTANCE)
+
+    /**
+     * Lâchée sans rien décider, la carte revient sur un ressort, d'en haut comme d'en bas (iOS `settle`) ; sèche sous
+     * « Réduire les animations ».
+     */
+    fun settlesBySpring(translationDp: Float, reduceMotion: Boolean): Boolean = !reduceMotion && translationDp != 0f
 
     fun dragOutcome(translationDp: Float, predictedTranslationDp: Float): CallBannerDrag = when {
         translationDp >= OPEN_LONG_PULL_DP || predictedTranslationDp - translationDp >= OPEN_FLICK_SURPLUS_DP -> CallBannerDrag.Open
@@ -128,14 +141,45 @@ object CallInAppBannerStretch {
 /** Le cadre (px de la fenêtre) et le rayon où le doigt a laissé la carte. */
 data class CallBannerOrigin(val frame: DockRect, val cornerRadiusPx: Float)
 
+/**
+ * Ce que l'écran d'appel applique à une progression du passage : la découpe ([frame], [cornerRadius]) et le contenu
+ * agrandi de [scale] depuis le centre de la fenêtre puis déplacé de ([offsetX], [offsetY]) sur le centre du cadre.
+ */
+data class CallBannerRevealShape(
+    val frame: DockRect,
+    val cornerRadius: Float,
+    val scale: Float,
+    val offsetX: Float,
+    val offsetY: Float,
+)
+
 /** **L'écran d'appel part du cadre étiré** (iOS `CallPipMorph.handOff` + `playExpansion`) : loi pure du passage. */
 object CallBannerReveal {
+    private const val EXPANSION_RESPONSE = 0.45f
+    private const val EXPANSION_DAMPING = 0.82f
+
     /** « Réduire les animations » : rien ne se relaie, l'écran arrive par sa transition ordinaire. */
     fun handOff(origin: CallBannerOrigin, reduceMotion: Boolean): CallBannerOrigin? = origin.takeUnless { reduceMotion }
 
-    fun frame(origin: CallBannerOrigin, width: Float, height: Float, progress: Float): DockRect =
-        CallDockMorph.frame(origin.frame, DockRect(0f, 0f, width, height), progress)
+    /** iOS `CallPipMorph.expansionSpring` : l'amorti franc qui pose l'écran sans saut final. */
+    fun expansion(): SpringSpec<Float> = MeeshyMotion.springFor(EXPANSION_RESPONSE, EXPANSION_DAMPING)
 
-    fun cornerRadius(origin: CallBannerOrigin, progress: Float): Float =
-        CallDockMorph.cornerRadius(origin.cornerRadiusPx, 0f, progress)
+    /**
+     * iOS `CallFormMorph.shape` : le cadre et le rayon vont de la carte (0) à la fenêtre (1), et le contenu remplit le
+     * cadre, centré sur lui, sur la même progression. Bornée aux deux bouts : le ressort ne dépasse jamais la fenêtre.
+     */
+    fun shape(origin: CallBannerOrigin, width: Float, height: Float, progress: Float): CallBannerRevealShape {
+        val frame = CallDockMorph.frame(origin.frame, DockRect(0f, 0f, width, height), progress)
+        return CallBannerRevealShape(
+            frame = frame,
+            cornerRadius = CallDockMorph.cornerRadius(origin.cornerRadiusPx, 0f, progress),
+            scale = contentScale(frame, width, height),
+            offsetX = frame.x + frame.width / 2f - width / 2f,
+            offsetY = frame.y + frame.height / 2f - height / 2f,
+        )
+    }
+
+    /** L'échelle qui couvre [frame] sans bande vide, comme une vidéo qui remplit son cadre (iOS `contentScale`). */
+    fun contentScale(frame: DockRect, width: Float, height: Float): Float =
+        if (width <= 0f || height <= 0f) 1f else maxOf(frame.width / width, frame.height / height)
 }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -66,6 +67,7 @@ import me.meeshy.sdk.model.call.VideoFilterPreset
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.theme.MeeshyOpacity
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -74,6 +76,9 @@ import me.meeshy.ui.theme.MeeshyTheme
 internal val CALL_BANNER_TARGET = 48.dp
 private val CALL_BANNER_ANSWER = 52.dp
 private val CALL_BANNER_MAX_WIDTH = 560.dp
+
+/** Le voile sur la vidéo de l'appelant : celui d'iOS (`MeeshyOpacity.medium`) plus le verre profond qu'iOS pose dessus. */
+private const val CALL_BANNER_BACKDROP_VEIL = MeeshyOpacity.strong
 
 /** L'aperçu de l'appelant garde le cadre portrait d'iOS (`CallInAppBannerMetrics.previewSize`, 76 × 104). */
 private val CALL_BANNER_PREVIEW_WIDTH = 76.dp
@@ -125,6 +130,8 @@ internal fun CallInAppBanner(
     callerPreview: (@Composable () -> Unit)? = null,
     soundOffered: Boolean = false,
     soundAudible: Boolean = false,
+    /** La vidéo de l'appelant qui tapisse la carte (iOS `CallPreviewBackdrop`) : tirée, la carte la découvre. */
+    callerBackdrop: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val reduceMotion = LocalReduceMotion.current
     // L'écran d'appel prend le relais de la carte étirée : elle s'en va d'un coup, sans glisser par-dessus lui.
@@ -145,6 +152,7 @@ internal fun CallInAppBanner(
                 callerName, peerAvatarUrl, isVideo, choice, actions, selectedFilter, callerPreview, soundOffered, soundAudible,
                 reduceMotion = reduceMotion,
                 onHandOff = { handingOff = true },
+                callerBackdrop = callerBackdrop,
             )
         }
     }
@@ -163,6 +171,7 @@ private fun CallInAppBannerCard(
     soundAudible: Boolean,
     reduceMotion: Boolean,
     onHandOff: () -> Unit,
+    callerBackdrop: (@Composable (Modifier) -> Unit)?,
 ) {
     var filterTrayOpen by remember { mutableStateOf(false) }
     val pull = rememberCallBannerPull()
@@ -211,6 +220,7 @@ private fun CallInAppBannerCard(
             },
         shape = RoundedCornerShape(pull.radiusDp.dp),
     ) {
+        callerBackdrop?.let { BannerBackdrop(it) }
         // La marge latérale est posée par chaque rangée : celle des contrôles la rogne en fenêtre étroite.
         Column(
             modifier = Modifier.padding(top = MeeshySpacing.md),
@@ -424,6 +434,16 @@ private fun AnswerDisc(answersInVideo: Boolean, onClick: () -> Unit) {
             modifier = Modifier.align(Alignment.Center),
         )
     }
+}
+
+/**
+ * iOS `CallPreviewBackdrop` — derrière la sonnerie, la vidéo de l'appelant tapisse toute la carte, voilée pour que les
+ * contrôles restent lisibles : la carte tirée la découvre de plus en plus (#24325). Décorative, comme sur iOS.
+ */
+@Composable
+private fun BoxScope.BannerBackdrop(backdrop: @Composable (Modifier) -> Unit) {
+    backdrop(Modifier.matchParentSize())
+    Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = CALL_BANNER_BACKDROP_VEIL)))
 }
 
 @Composable

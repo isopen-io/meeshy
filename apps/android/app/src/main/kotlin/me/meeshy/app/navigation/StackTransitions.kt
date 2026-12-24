@@ -8,10 +8,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.navigation.NavBackStackEntry
+import me.meeshy.app.calls.CallBannerHandoff
 import me.meeshy.sdk.model.chrome.RevealGeometry
 import me.meeshy.ui.motion.meeshyReducedFadeIn
 import me.meeshy.ui.motion.meeshyReducedFadeOut
-import me.meeshy.app.calls.CallBannerHandoff
 
 private const val PUSH_MILLIS = 280
 private const val FADE_MILLIS = 200

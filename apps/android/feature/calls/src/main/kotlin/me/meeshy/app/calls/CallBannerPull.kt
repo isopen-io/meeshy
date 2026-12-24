@@ -60,14 +60,14 @@ internal class CallBannerPull(
         travelled = 0f
     }
 
-    /** Lâchée sans rien décider : la carte revient, sur un ressort sauf « Réduire les animations » ou vers le haut. */
+    /** Lâchée sans rien décider : la carte revient sur le ressort ordinaire d'iOS (`MeeshyAnimation.springDefault`). */
     fun settle(reduceMotion: Boolean) {
-        if (reduceMotion || travelled <= 0f) {
+        if (!CallInAppBannerRule.settlesBySpring(travelledDp, reduceMotion)) {
             rest()
             return
         }
         settling = scope.launch {
-            animate(initialValue = travelled, targetValue = 0f, animationSpec = MeeshyMotion.callUndock()) { value, _ ->
+            animate(initialValue = travelled, targetValue = 0f, animationSpec = MeeshyMotion.springDefault()) { value, _ ->
                 travelled = value
             }
         }

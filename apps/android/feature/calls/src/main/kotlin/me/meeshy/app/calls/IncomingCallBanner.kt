@@ -58,6 +58,13 @@ fun IncomingCallBanner(
     val callerPreview: (@Composable () -> Unit)? = previewTrack?.let { track ->
         @Composable { VideoRenderer(track = track, eglContext = viewModel.eglBaseContext, modifier = Modifier.fillMaxSize(), overlay = true) }
     }
+    // Le même visage tapisse la carte (iOS `CallPreviewBackdrop`) : une `TextureView`, qui prend la forme et le voile de
+    // la carte là où une `SurfaceView` percerait la fenêtre.
+    val callerBackdrop: (@Composable (Modifier) -> Unit)? = previewTrack?.let { track ->
+        @Composable { backdropModifier: Modifier ->
+            CallLiveFrameVideo(CallLiveFrameVideoSource(track, isMirrored = false), viewModel.eglBaseContext, backdropModifier)
+        }
+    }
 
     val answer: (then: (CallBannerReduction) -> Unit) -> Unit = { then ->
         val asked = choice
@@ -97,6 +104,7 @@ fun IncomingCallBanner(
         ),
         selectedFilter = CallEffectsModeRule.colorSelection(filterConfig),
         callerPreview = callerPreview,
+        callerBackdrop = callerBackdrop,
         soundOffered = preview.offersSound,
         soundAudible = preview.isAudible,
         modifier = modifier.statusBarsPadding(),
