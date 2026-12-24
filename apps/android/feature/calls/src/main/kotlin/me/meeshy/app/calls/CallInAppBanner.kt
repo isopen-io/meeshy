@@ -62,6 +62,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.calls.R
+import me.meeshy.sdk.model.call.CallBannerAnswerMorph
+import me.meeshy.sdk.model.call.CallBannerExit
 import me.meeshy.sdk.model.call.IncomingPreAnswer
 import me.meeshy.sdk.model.call.VideoFilterPreset
 import me.meeshy.ui.accessibility.LocalReduceMotion
@@ -88,7 +90,8 @@ internal const val CALL_BANNER_PREVIEW_TAG = "call-banner-preview"
 
 /** Ce que la bannière remonte à son hôte. [onMessage] nul : le refus n'a nulle part où écrire, « Message » disparaît. */
 internal class CallInAppBannerActions(
-    val onAnswer: () -> Unit,
+    /** Le bouton vert, avec le cadre de la carte à cet instant : la vignette d'un appel vidéo en part (#24402). */
+    val onAnswer: (CallBannerOrigin) -> Unit,
     val onDecline: () -> Unit,
     val onStow: () -> Unit,
     /**
@@ -115,7 +118,9 @@ internal class CallInAppBannerActions(
  * plein écran ([CallInAppBannerStretch]) et l'écran d'appel part de ce cadre ; touchée à l'aperçu, elle
  * [CallInAppBannerActions.onExpand] (plein écran, l'appel sonne encore) ; poussée vers le haut, elle
  * [CallInAppBannerActions.onStow] (ranger SANS refuser) ; TalkBack lit la même chose en action « Ranger l'appel ».
- * « Réduire les animations » : elle paraît et part en fondu, sans glisser. Toute décision vit dans [CallInAppBannerRule].
+ * « Réduire les animations » : elle paraît et part en fondu, sans glisser. Décrochée en vidéo par le bouton vert, elle
+ * part d'un coup : la vignette reprend son cadre ([CallBannerAnswerHandoff]). Toute décision vit dans
+ * [CallInAppBannerRule] et [CallBannerAnswerMorph].
  */
 @Composable
 internal fun CallInAppBanner(
@@ -142,10 +147,15 @@ internal fun CallInAppBanner(
             visible = visible,
             modifier = modifier,
             enter = if (reduceMotion) fadeIn() else slideInVertically { -it } + fadeIn(),
-            exit = when {
-                handingOff -> ExitTransition.None
-                reduceMotion -> fadeOut()
-                else -> slideOutVertically { -it } + fadeOut()
+            exit = when (
+                CallBannerAnswerMorph.bannerExit(
+                    handingOff = handingOff || CallBannerAnswerHandoff.arrival != null,
+                    reduceMotion = reduceMotion,
+                )
+            ) {
+                CallBannerExit.HandOff -> ExitTransition.None
+                CallBannerExit.Fade -> fadeOut()
+                CallBannerExit.Slide -> slideOutVertically { -it } + fadeOut()
             },
         ) {
             CallInAppBannerCard(
@@ -231,7 +241,11 @@ private fun CallInAppBannerCard(
             if (filterTrayOpen) {
                 BannerFilterTray(isVideo, selectedFilter, actions.onApplyFilter, onClose = { filterTrayOpen = false })
             } else {
-                BannerControls(isVideo, choice, selectedFilter, actions, onOpenFilters = { filterTrayOpen = true })
+                BannerControls(
+                    isVideo, choice, selectedFilter, actions,
+                    onAnswer = { actions.onAnswer(pull.origin()) },
+                    onOpenFilters = { filterTrayOpen = true },
+                )
             }
             BannerGrabber(
                 stowLabel = stowLabel,
@@ -329,6 +343,7 @@ private fun BannerControls(
     choice: IncomingPreAnswer,
     selectedFilter: VideoFilterPreset,
     actions: CallInAppBannerActions,
+    onAnswer: () -> Unit,
     onOpenFilters: () -> Unit,
 ) {
     val controls = CallInAppBannerRule.shown(isVideo, canReply = actions.onMessage != null)
@@ -342,7 +357,7 @@ private fun BannerControls(
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = inset), verticalAlignment = Alignment.CenterVertically) {
             controls.forEach { control ->
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    BannerControl(control, isVideo, choice, selectedFilter, actions, onOpenFilters)
+                    BannerControl(control, isVideo, choice, selectedFilter, actions, onAnswer, onOpenFilters)
                 }
             }
         }
@@ -356,6 +371,7 @@ private fun BannerControl(
     choice: IncomingPreAnswer,
     selectedFilter: VideoFilterPreset,
     actions: CallInAppBannerActions,
+    onAnswer: () -> Unit,
     onOpenFilters: () -> Unit,
 ) {
     when (control) {
@@ -393,7 +409,7 @@ private fun BannerControl(
             diameter = CALL_BANNER_TARGET,
             onClick = actions.onDecline,
         )
-        CallBannerControl.Answer -> AnswerDisc(answersInVideo = CallInAppBannerRule.asksCamera(choice, isVideo), onClick = actions.onAnswer)
+        CallBannerControl.Answer -> AnswerDisc(answersInVideo = CallInAppBannerRule.asksCamera(choice, isVideo), onClick = onAnswer)
         CallBannerControl.Filter -> {
             // Le look en cours se dit comme un état (iOS `accessibilityValue(presetName)`), le nom du contrôle reste.
             val look = stringResource(presetName(selectedFilter))
