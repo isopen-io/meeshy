@@ -176,7 +176,7 @@ class TranslationStage:
         original_sender_id: Optional[str] = None,
         existing_voice_profile: Optional[Dict[str, Any]] = None,
         use_original_voice: bool = True,
-        generate_voice_clone: bool = True,
+        generate_voice_clone: bool = False,
         learn_from_audio: bool = True
     ) -> Tuple[Optional[VoiceModel], str]:
         """
