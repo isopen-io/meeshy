@@ -10,6 +10,7 @@ import me.meeshy.sdk.model.reading.summary.LivingSummaryInput
 import me.meeshy.sdk.model.reading.summary.SummaryProtectionFacts
 import me.meeshy.sdk.model.reading.summary.SummarySourceMessage
 import me.meeshy.ui.component.bubble.BubbleContent
+import me.meeshy.ui.component.bubble.isTrace
 
 /** Le lecteur tel que le Résumé le lit : son id (invité : participant) et son pseudo. */
 data class SummaryViewer(val id: String, val username: String?)
@@ -33,7 +34,8 @@ internal object LivingSummaryProjection {
         now: Instant = Instant.now(),
     ): LivingSummary = LivingSummaryAssembly.assemble(
         LivingSummaryInput(
-            messages = bubbles.mapNotNull { sourceOf(it, viewer) },
+            // Une trace n'est la parole de personne (#26335) : ni comptée dans un épisode, ni parmi ses voix.
+            messages = bubbles.filterNot { it.isTrace }.mapNotNull { sourceOf(it, viewer) },
             viewerId = viewer.id,
             viewerUsername = viewer.username,
             windowCoversUnread = windowCoversUnread,

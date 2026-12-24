@@ -3,6 +3,7 @@ package me.meeshy.app.chat
 import com.google.common.truth.Truth.assertThat
 import java.time.Instant
 import java.time.ZoneOffset
+import me.meeshy.sdk.model.ThreadNoticeKind
 import me.meeshy.sdk.model.reading.summary.AwaitingKind
 import me.meeshy.sdk.model.reading.summary.SummaryProtectionBadge
 import me.meeshy.ui.component.bubble.BubbleBlurRevealSpec
@@ -77,6 +78,19 @@ class LivingSummaryProjectionTest {
     fun `the blur reveal spec protects a message as well`() {
         val spec = bubble("m1", text = "@meeshy secret").copy(blurReveal = BubbleBlurRevealSpec(isViewOnce = false))
         assertThat(assemble(spec).digest.awaitingYou).isEmpty()
+    }
+
+    @Test
+    fun `a trace is no one's word, neither counted in an episode nor among its voices`() {
+        val summary = assemble(
+            bubble("m1", sender = "awa", at = "2026-10-27T10:00:00Z"),
+            bubble("t1", sender = "samira", text = "Samira a épié la conversation", at = "2026-10-27T10:01:00Z")
+                .copy(isSystem = true, threadNotice = ThreadNoticeKind.PEEK),
+            bubble("m2", sender = "kofi", at = "2026-10-27T10:02:00Z"),
+        )
+        val episode = summary.digest.episodes.single()
+        assertThat(episode.messageIds).containsExactly("m1", "m2").inOrder()
+        assertThat(episode.participantIds).containsExactly("awa", "kofi")
     }
 
     @Test
