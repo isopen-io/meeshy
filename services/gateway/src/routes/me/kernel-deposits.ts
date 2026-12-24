@@ -60,8 +60,8 @@ export const KERNEL_DEPOSIT_SCHEMAS = {
 };
 
 /** Le corps d'une route, lu par son schéma partagé ; mal formé, il se refuse avant toute lecture du coffre. */
-function read<T>(schema: { safeParse(value: unknown): { success: boolean; data?: T } }, body: unknown): T {
-  const { success, data } = schema.safeParse(body);
+function read<T>(contract: { safeParse(value: unknown): { success: boolean; data?: T } }, body: unknown): T {
+  const { success, data } = contract.safeParse(body);
   if (!success) throw new KernelServiceError('INVALID_INPUT', { reason: 'body' });
   return data!;
 }

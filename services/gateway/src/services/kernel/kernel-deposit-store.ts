@@ -101,20 +101,23 @@ type NewItem = Omit<Prisma.KernelItemUncheckedCreateInput, 'id' | 'storageKey' |
  * Crée une ligne avec son `_id` tiré d'avance et son `storageKey`, en UNE
  * écriture. `replacing` : le dépôt en cours qu'elle remplace, tel qu'il a été LU,
  * supprimé dans la même transaction ; ses parts partent ensuite. `null` : une
- * autre requête est passée avant, il faut relire.
+ * autre requête est passée avant, il faut relire. `sameLease` : seulement si son
+ * jeton n'a pas été renouvelé depuis.
  */
 export async function placeItem(
   prisma: KernelPrisma,
   item: NewItem,
-  { replacing, removeFiles }: { readonly replacing: { readonly item: KernelItem; readonly only?: Prisma.KernelItemWhereInput } | null; readonly removeFiles: RemoveFiles },
+  { replacing, removeFiles }: { readonly replacing: { readonly item: KernelItem; readonly sameLease?: boolean } | null; readonly removeFiles: RemoveFiles },
 ): Promise<KernelItem | null> {
   const id = new ObjectId().toHexString();
   const data = { ...item, id, storageKey: kernelStorageKey(item.vaultId, id), state: 'PENDING' };
   try {
     if (!replacing) return await prisma.kernelItem.create({ data });
-    const { item: old, only } = replacing;
+    const { item: old, sameLease } = replacing;
     const replaced = await settledWrite(prisma, async (tx) => {
-      const gone = await tx.kernelItem.deleteMany({ where: { ...only, id: old.id, vaultId: old.vaultId, state: 'PENDING', depositSeal: old.depositSeal } });
+      const gone = await tx.kernelItem.deleteMany({
+        where: { id: old.id, vaultId: old.vaultId, state: 'PENDING', depositSeal: old.depositSeal, ...(sameLease ? { depositTokenHash: old.depositTokenHash, depositExpiresAt: old.depositExpiresAt } : {}) },
+      });
       if (gone.count === 1) await tx.kernelItem.create({ data });
       return gone;
     });

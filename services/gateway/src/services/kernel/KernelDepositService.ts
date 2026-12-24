@@ -182,7 +182,7 @@ export class KernelDepositService {
       ...this.lease(token),
     }, {
       // Repris entre la lecture et l'effacement, il a de nouveau un écrivain vivant.
-      replacing: existing && { item: existing, only: { depositTokenHash: existing.depositTokenHash, depositExpiresAt: existing.depositExpiresAt } },
+      replacing: existing && { item: existing, sameLease: true },
       removeFiles: this.removeFiles,
     });
     return item && this.started(item, token);
