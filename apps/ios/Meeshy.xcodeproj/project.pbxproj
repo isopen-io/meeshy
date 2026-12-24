@@ -1856,6 +1856,11 @@
 		1CEBCDE060ED60A37E90BF61 /* KernelTapeGateway.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AC9CA80FE04F88F22F90B0A /* KernelTapeGateway.swift */; };
 		1FEC34EEF0DE23482B672F89 /* KernelDepositVaultTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC0200F2F38D56BA3981D7FD /* KernelDepositVaultTests.swift */; };
 		E8B0F78BA9DB26DF70EE829D /* KernelDepositBench.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22FB06B47EBA41286C14045C /* KernelDepositBench.swift */; };
+		4415282B4FAAD519C85DBC57 /* KernelAddRoutingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11A31D3FC5E8FA39CE98859 /* KernelAddRoutingTests.swift */; };
+		B987114A801BD7DE9339E2A1 /* KernelDepositorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C1EE7FDC329326129D38C01 /* KernelDepositorTests.swift */; };
+		C97312ADD21FEAE33026CC40 /* KernelAddWithoutCodeDevicesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80CF132D86809E28B1100194 /* KernelAddWithoutCodeDevicesTests.swift */; };
+		BA5C6960AA6989188D6A4B04 /* KernelAddWithoutCodeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94E59FA4E85A1F67F8279D8E /* KernelAddWithoutCodeTests.swift */; };
+		4AB778AB9ADBC9E6BC6A924F /* KernelPhone.swift in Sources */ = {isa = PBXBuildFile; fileRef = E41D161BE6533FA61824C716 /* KernelPhone.swift */; };
 		A128B98ED3BD6049A7C601C7 /* KernelGatewayDouble.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A0942756B8955EF98C13DBA /* KernelGatewayDouble.swift */; };
 		4EBAEFEFF893A45CF2EA2E4A /* ComposerWandMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF6EA101EEC118D0DDC654CB /* ComposerWandMenu.swift */; };
 		4EBC4050A28A520D3B73702A /* ComposerCaptureChromeLegibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DB87F4F9D8F0B1882A8C9E9 /* ComposerCaptureChromeLegibility.swift */; };
@@ -11546,6 +11551,11 @@
 		6AC9CA80FE04F88F22F90B0A /* KernelTapeGateway.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelTapeGateway.swift; sourceTree = "<group>"; };
 		FC0200F2F38D56BA3981D7FD /* KernelDepositVaultTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelDepositVaultTests.swift; sourceTree = "<group>"; };
 		22FB06B47EBA41286C14045C /* KernelDepositBench.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelDepositBench.swift; sourceTree = "<group>"; };
+		D11A31D3FC5E8FA39CE98859 /* KernelAddRoutingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelAddRoutingTests.swift; sourceTree = "<group>"; };
+		8C1EE7FDC329326129D38C01 /* KernelDepositorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelDepositorTests.swift; sourceTree = "<group>"; };
+		80CF132D86809E28B1100194 /* KernelAddWithoutCodeDevicesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelAddWithoutCodeDevicesTests.swift; sourceTree = "<group>"; };
+		94E59FA4E85A1F67F8279D8E /* KernelAddWithoutCodeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelAddWithoutCodeTests.swift; sourceTree = "<group>"; };
+		E41D161BE6533FA61824C716 /* KernelPhone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelPhone.swift; sourceTree = "<group>"; };
 		8A0942756B8955EF98C13DBA /* KernelGatewayDouble.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelGatewayDouble.swift; sourceTree = "<group>"; };
 		F4BB7B7A1F5C0177DDDB8408 /* GameMintPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameMintPreviewView.swift; sourceTree = "<group>"; };
 		F4D50CC2AAD1A71B64317392 /* NotificationCallBackActionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationCallBackActionTests.swift; sourceTree = "<group>"; };
@@ -17597,6 +17607,11 @@
 				6AC9CA80FE04F88F22F90B0A /* KernelTapeGateway.swift */,
 				FC0200F2F38D56BA3981D7FD /* KernelDepositVaultTests.swift */,
 				22FB06B47EBA41286C14045C /* KernelDepositBench.swift */,
+				D11A31D3FC5E8FA39CE98859 /* KernelAddRoutingTests.swift */,
+				8C1EE7FDC329326129D38C01 /* KernelDepositorTests.swift */,
+				80CF132D86809E28B1100194 /* KernelAddWithoutCodeDevicesTests.swift */,
+				94E59FA4E85A1F67F8279D8E /* KernelAddWithoutCodeTests.swift */,
+				E41D161BE6533FA61824C716 /* KernelPhone.swift */,
 				8A0942756B8955EF98C13DBA /* KernelGatewayDouble.swift */,
 				B2845DFFA6E9A9CA7A1C60E1 /* KernelThumbnailTests.swift */,
 				D9ADA5985FEC067785DEA1BD /* KernelVaultDoorPhotoTests.swift */,
@@ -24611,6 +24626,11 @@
 				1CEBCDE060ED60A37E90BF61 /* KernelTapeGateway.swift in Sources */,
 				1FEC34EEF0DE23482B672F89 /* KernelDepositVaultTests.swift in Sources */,
 				E8B0F78BA9DB26DF70EE829D /* KernelDepositBench.swift in Sources */,
+				4415282B4FAAD519C85DBC57 /* KernelAddRoutingTests.swift in Sources */,
+				B987114A801BD7DE9339E2A1 /* KernelDepositorTests.swift in Sources */,
+				C97312ADD21FEAE33026CC40 /* KernelAddWithoutCodeDevicesTests.swift in Sources */,
+				BA5C6960AA6989188D6A4B04 /* KernelAddWithoutCodeTests.swift in Sources */,
+				4AB778AB9ADBC9E6BC6A924F /* KernelPhone.swift in Sources */,
 				A128B98ED3BD6049A7C601C7 /* KernelGatewayDouble.swift in Sources */,
 				8CC83523E065D6D6845C458E /* KernelSetupPhotoTests.swift in Sources */,
 				9F3F9B601CB0E3B7076972D9 /* KernelThumbnailTests.swift in Sources */,
