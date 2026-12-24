@@ -317,7 +317,7 @@ class AudioMessagePipeline:
         user_language: Optional[str] = None,
         metadata: Optional[AudioMessageMetadata] = None,
         target_languages: Optional[List[str]] = None,
-        generate_voice_clone: bool = True,
+        generate_voice_clone: bool = False,
         model_type: str = "medium",
         original_sender_id: Optional[str] = None,
         existing_voice_profile: Optional[Dict[str, Any]] = None,
@@ -368,7 +368,7 @@ class AudioMessagePipeline:
         # (m4a/mp3 non supportés par soundfile/pyannote)
         original_path = audio_path
         try:
-            audio_path = convert_to_wav_if_needed(audio_path)
+            audio_path = await asyncio.to_thread(convert_to_wav_if_needed, audio_path)
             if audio_path != original_path:
                 logger.info(f"[PIPELINE] Converti {Path(original_path).suffix} -> WAV: {audio_path}")
         except Exception as e:

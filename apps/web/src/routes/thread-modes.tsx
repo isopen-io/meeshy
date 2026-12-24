@@ -749,9 +749,11 @@ export function ThreadModes({
                      Mesuré : `elementFromPoint` au centre du drapeau de la bande
                      rendait la rangée d'APRÈS — le contrôle était INATTEIGNABLE
                      au doigt et à la souris, quoique présent et fonctionnel
-                     (correction de revue #5648). Élever la SEULE rangée élue
-                     suffit ; aucune autre ne porte de débord. */
-                  ...(isElected ? { zIndex: 1 } : {}),
+                     (correction de revue #5648). L'élue passe devant ;
+                     entre elle et les autres, une rangée qui porte l'action de
+                     traduction, dont la zone tactile déborde
+                     (`message-translation.css`). */
+                  ...(isElected ? { zIndex: 2 } : {}),
                 }}
               >
                 {p.opensDay ? (

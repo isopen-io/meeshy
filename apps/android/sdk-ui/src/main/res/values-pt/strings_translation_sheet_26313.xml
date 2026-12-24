@@ -24,12 +24,12 @@
     <string name="kit_translation_sheet_failure_unsupported_pair">Este idioma não está disponível para este conteúdo.</string>
     <string name="kit_translation_sheet_failure_timeout">A tradução demorou demais.</string>
     <string name="kit_translation_sheet_failure_offline">Não havia conexão durante o pedido.</string>
-    <string name="kit_translation_sheet_failure_consent_required">O autor não autorizou o processamento da sua voz.</string>
+    <string name="kit_translation_sheet_failure_consent_required">O processamento da voz não está ativado nesta conta.</string>
     <string name="kit_translation_sheet_failure_not_allowed">Você não tem mais acesso a este conteúdo.</string>
     <string name="kit_translation_sheet_failure_content_gone">Este conteúdo não existe mais.</string>
     <string name="kit_translation_sheet_refusal_deleted">Este conteúdo não existe mais.</string>
     <string name="kit_translation_sheet_refusal_protected">Este conteúdo é protegido e não pode ser traduzido.</string>
-    <string name="kit_translation_sheet_refusal_encrypted">Esta conversa é criptografada de ponta a ponta e este aparelho não sabe traduzir para outros idiomas.</string>
+    <string name="kit_translation_sheet_refusal_encrypted">Conversa criptografada: este aparelho não traduz para outros idiomas.</string>
     <string name="kit_translation_sheet_refusal_offline">Você está sem conexão. As versões já prontas continuam disponíveis.</string>
     <string name="kit_translation_sheet_privacy_on_device">Traduzido neste aparelho. Nada é enviado.</string>
     <string name="kit_translation_sheet_privacy_meeshy_server">Traduzido pelo Meeshy, sem serviço de terceiros. O texto é processado nos nossos servidores.</string>
