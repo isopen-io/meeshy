@@ -19,7 +19,7 @@ class SharedMediaTest {
         assertThat(item.asShareableFile()).isEqualTo(
             ShareableFile(
                 "p1", "c1", "lea", "Léa", "Plage.jpg", "image/jpeg", "/f/p1", 12, ConversationMediaKind.VISUAL,
-                Instant.parse("2026-12-03T10:00:00Z").toEpochMilli(), "Vacances", "/t/p1",
+                Instant.parse("2026-12-03T10:00:00Z").toEpochMilli(), "Vacances", "/t/p1", "m1",
             ),
         )
     }

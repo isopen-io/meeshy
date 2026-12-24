@@ -30,6 +30,8 @@ data class ShareableFile(
     /** Servis avec les pièces de mes conversations : où elle est passée, et sa miniature. */
     val conversationTitle: String? = null,
     val thumbnailUrl: String? = null,
+    /** Le message qui la porte : supprimé, il emporte la copie gardée. Sans lui, aucune copie ne se garde. */
+    val messageId: String? = null,
 ) {
     /** Ce que la ligne offre à la recherche, replié une fois : son nom, et qui l'a envoyé. */
     val folded: String = ComposerPanelQuery.haystack(name, senderName)
@@ -101,6 +103,7 @@ data class ShareableFile(
                 fileSize = (fileSize ?: 0).toLong(),
                 kind = kind,
                 passedAtMillis = isoToEpochMillisOrNull(message.createdAt) ?: 0L,
+                messageId = message.id,
             )
         }
 

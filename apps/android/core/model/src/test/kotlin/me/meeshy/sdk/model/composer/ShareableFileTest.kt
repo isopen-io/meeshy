@@ -32,7 +32,7 @@ class ShareableFileTest {
             ShareableFile(
                 attachmentId = "p1", conversationId = "c1", senderId = "lea", senderName = "Léa", name = "Contrat.pdf", mimeType = "application/pdf",
                 fileUrl = "/api/v1/attachments/file/p1", fileSize = 1_000L, kind = ConversationMediaKind.DOCUMENT,
-                passedAtMillis = Instant.parse("2026-12-03T10:00:00Z").toEpochMilli(),
+                passedAtMillis = Instant.parse("2026-12-03T10:00:00Z").toEpochMilli(), messageId = "m1",
             ),
         )
         assertThat(ShareableFile.of(message(piece(name = " "))).single().name).isEqualTo("stored-p1")

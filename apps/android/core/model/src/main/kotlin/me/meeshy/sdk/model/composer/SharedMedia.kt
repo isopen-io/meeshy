@@ -41,6 +41,7 @@ data class SharedMediaItem(
             passedAtMillis = isoToEpochMillisOrNull(createdAt) ?: 0L,
             conversationTitle = conversationTitle?.takeIf(String::isNotBlank),
             thumbnailUrl = thumbnailUrl?.takeIf(String::isNotEmpty),
+            messageId = messageId?.takeIf(String::isNotEmpty),
         )
     }
 }

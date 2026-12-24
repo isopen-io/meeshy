@@ -70,7 +70,10 @@ internal class SharedMediaShelf(
 @Singleton
 class ComposerFilesCache @Inject constructor(@ApplicationContext context: Context, seal: CallRecordsSeal) : PerAccountCache {
     internal val lists = SharedMediaShelf(seal.documents("composer-shared-media", "composer-shared-media", SharedMediaShelf.POLICY))
-    internal val copies = ComposerCopyShelf(File(context.cacheDir, "composer-shelf"))
+    internal val copies = ComposerCopyShelf(
+        root = File(context.cacheDir, "composer-shelf"),
+        pieces = SealedCopiedPieces(seal.documents("composer-copies", "composer-copies", SealedCopiedPieces.POLICY)),
+    )
 
     override suspend fun clear() = withContext(Dispatchers.IO) {
         lists.clear()

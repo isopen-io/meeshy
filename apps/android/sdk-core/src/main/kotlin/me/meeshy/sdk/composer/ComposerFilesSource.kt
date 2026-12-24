@@ -163,6 +163,7 @@ internal class ShareableFilesReader(
 
     private fun filesOf(row: MessageEntity): List<ShareableFile> =
         runCatching { ShareableFile.of(MeeshyApi.json.decodeFromString<ApiMessage>(row.payload)) }.getOrDefault(emptyList())
+            .map { it.copy(messageId = row.serverId) }
 
     companion object {
         const val LIMIT = 60
@@ -191,7 +192,9 @@ internal class ComposerFileCopier(
         root.listFiles()?.forEach(File::delete)
         val folder = File(root, UUID.randomUUID().toString()).apply { mkdirs() }
         val outcome = try {
-            fill(File(folder, file.leafName ?: UNNAMED), file).takeUnless { isSealed(file) } ?: ComposerFileCopy.Sealed
+            fill(File(folder, file.leafName ?: UNNAMED), file).takeUnless { isSealed(file) } ?: ComposerFileCopy.Sealed.also {
+                shelf.remove(file.attachmentId)
+            }
         } catch (gone: MediaGoneException) {
             ComposerFileCopy.Gone
         } catch (refused: MediaHttpException) {
@@ -223,7 +226,7 @@ internal class ComposerFileCopier(
         val url = served?.let(resolve) ?: return ComposerFileCopy.Unreachable
         val staged = downloader.download(url, target.parentFile ?: root, file.fileSize) { _, _ -> }.file
         if (!staged.renameTo(target)) return ComposerFileCopy.Unreachable
-        shelf.keep(file.attachmentId, target)
+        file.messageId?.let { shelf.keep(CopiedPiece(file.attachmentId, file.conversationId, it), target) }
         return ComposerFileCopy.Ready(target)
     }
 

@@ -25,7 +25,18 @@ class ComposerFilesSourceTest {
     private val server = MockWebServer().apply { start() }
     private val root by lazy { File(folder.root, "composer-files") }
     private var kept: File? = null
-    private val shelf by lazy { ComposerCopyShelf(File(folder.root, "shelf")) }
+    private val shelf by lazy {
+        ComposerCopyShelf(
+            File(folder.root, "shelf"),
+            object : CopiedPieces {
+                private var list = emptyList<CopiedPiece>()
+                override fun read() = list
+                override fun write(pieces: List<CopiedPiece>) {
+                    list = pieces
+                }
+            },
+        )
+    }
     private var slow: CompletableDeferred<Unit>? = null
     private var seals: () -> ConversationSeal = { ConversationSeal.OPEN }
     private var answer: AttachmentAddress = AttachmentAddress.Fresh("/neuve/contrat.pdf")
@@ -35,6 +46,7 @@ class ComposerFilesSourceTest {
 
     private val contrat = ShareableFile(
         "att", "c1", "lea", "Léa", "Contrat.pdf", "application/pdf", "/api/v1/attachments/file/att", 4, ConversationMediaKind.DOCUMENT, 0L,
+        messageId = "m1",
     )
 
     private fun signed(deadline: Long) = contrat.copy(fileUrl = "/api/v1/attachments/signed/att.part.$deadline.mac/Contrat.pdf")
@@ -183,6 +195,29 @@ class ComposerFilesSourceTest {
         assertThat(leftovers()).isEmpty()
     }
 
+    @Test
+    fun `verrouillée pendant le téléchargement, la conversation ne laisse pas de copie gardée`() {
+        val answers = ArrayDeque(listOf(ConversationSeal.OPEN, ConversationSeal.LOCKED))
+        seals = { answers.removeFirst() }
+        server.enqueue(MockResponse().setBody("data"))
+        copy()
+        assertThat(shelf.kept()).isEmpty()
+    }
+
+    @Test
+    fun `la copie gardée retient sa conversation et son message`() {
+        server.enqueue(MockResponse().setBody("data"))
+        copy()
+        assertThat(shelf.kept()).containsExactly(CopiedPiece("att", "c1", "m1"))
+    }
+
+    @Test
+    fun `sans message connu, la pièce se joint mais ne se garde pas`() {
+        server.enqueue(MockResponse().setBody("data"))
+        assertThat(copy(contrat.copy(messageId = null))).isInstanceOf(ComposerFileCopy.Ready::class.java)
+        assertThat(shelf.kept()).isEmpty()
+    }
+
     private fun row(id: Int, name: String = "f$id.pdf", conversation: String = "c1") = MessageEntity(
         id = "m$id", conversationId = conversation, seq = null, createdAt = id.toLong(), cachedAt = 0L, serverId = "m$id",
         payload = """{"id":"m$id","conversationId":"$conversation","createdAt":"2026-12-03T10:00:00.000Z","attachments":[{"id":"p$id","originalName":"$name","mimeType":"application/pdf","fileUrl":"/f/$id","fileSize":$id,"isViewOnce":false,"isBlurred":false,"effectFlags":0}]}""",
@@ -216,6 +251,7 @@ class ComposerFilesSourceTest {
     fun `la lecture passe à la page suivante jusqu'à soixante fichiers, et s'arrête à la fin de la base`() {
         assertThat(read((1..300).map(::row)).map { it.attachmentId }).isEqualTo((1..60).map { "p$it" })
         assertThat(read((1..3).map(::row))).hasSize(3)
+        assertThat(read(listOf(row(1))).single().messageId).isEqualTo("m1")
         val onlyLate = read((1..200).map(::row)) { it.attachmentId.drop(1).toInt() > 150 }
         assertThat(onlyLate.map { it.attachmentId }).isEqualTo((151..200).map { "p$it" })
     }

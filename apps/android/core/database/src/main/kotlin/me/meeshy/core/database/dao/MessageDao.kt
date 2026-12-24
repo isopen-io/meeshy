@@ -130,6 +130,10 @@ public interface MessageDao {
     @Query("SELECT * FROM messages WHERE serverId IN (:serverIds)")
     public suspend fun findByServerIds(serverIds: List<String>): List<MessageEntity>
 
+    /** Among these messages, those this device knows deleted: a kept copy of their pieces leaves with them (#26286). */
+    @Query("SELECT serverId FROM messages WHERE serverId IN (:serverIds) AND deletedAt IS NOT NULL")
+    public suspend fun deletedAmong(serverIds: List<String>): List<String>
+
     /** Rows written before the queryable columns existed, oldest first, for the Kotlin backfill. */
     @Query("SELECT * FROM messages WHERE columnsBackfilled = 0 ORDER BY createdAt ASC LIMIT :limit")
     public suspend fun unbackfilled(limit: Int): List<MessageEntity>

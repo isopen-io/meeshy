@@ -343,6 +343,14 @@ class MessageDaoTest {
     }
 
     @Test
+    fun `parmi des messages nommés, seuls les supprimés se rendent`() = runTest {
+        fun row(id: String, deletedAt: Long? = null) = messageRow(id, "c1", 6).copy(serverId = "s-$id", deletedAt = deletedAt)
+        dao.upsertAll(listOf(row("vivant"), row("supprime", 7), row("autre", 7)))
+
+        assertThat(dao.deletedAmong(listOf("s-vivant", "s-supprime", "inconnu"))).containsExactly("s-supprime")
+    }
+
+    @Test
     fun `le fichier d'un message supprimé ne se cherche plus`() = runTest {
         fun row(id: String) = messageRow(id, "c1", 6).copy(serverId = id, payload = """{"attachments":[{"id":"p","mimeType":"application/pdf"}]}""")
         dao.upsertAll(listOf(row("garde"), row("supprime").copy(deletedAt = 7)))
