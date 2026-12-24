@@ -7,6 +7,7 @@ import { attachmentFileAtRestIndexes } from './attachment-file-at-rest-indexes';
 import { externalConversationPeerIndexes } from './external-conversation-peer-indexes';
 import { kernelContactAliasFriendSuggestionIndexes } from './kernel-contact-alias-friend-suggestion-indexes';
 import { messageLifetimeIndexes } from './message-lifetime-indexes';
+import { sealedMessageCopyIndexes } from './sealed-message-copy-indexes';
 import type { NamedMigration } from './types';
 
 export type { NamedMigration, NamedMigrationContext } from './types';
@@ -26,4 +27,5 @@ export const NAMED_MIGRATIONS: readonly NamedMigration[] = [
   externalConversationPeerIndexes,
   kernelContactAliasFriendSuggestionIndexes,
   messageLifetimeIndexes,
+  sealedMessageCopyIndexes,
 ];
