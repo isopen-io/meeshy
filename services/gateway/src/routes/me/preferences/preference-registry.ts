@@ -185,6 +185,9 @@ export const PREFERENCE_REGISTRY: Readonly<Record<PreferenceCategory, Preference
   application: {
     schema: ApplicationPreferenceSchema,
     defaults: APPLICATION_PREFERENCE_DEFAULTS,
+    // #26312 — une app d'avant ce réglage remplace le bloc entier sans le nommer :
+    // la traduction automatique choisie ailleurs ne s'éteint pas, ni ne s'allume.
+    keptWhenUnnamed: ['translationDisplay', 'translationLanguage'],
   },
 };
 

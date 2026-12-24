@@ -12,6 +12,7 @@ import { NoticePill } from '@/components/thread-chrome';
 import { MessageExcerpt } from '@/components/message-excerpt';
 import { StarredMoreMenu } from '@/components/starred-more-menu';
 import { apiDeps } from '@/lib/api/deps';
+import { translationDisplayIn } from '@/lib/api/preferences';
 import type { StarredPage } from '@/lib/api/starred-messages-cache';
 import { STARRED_LIST_PAGE_SIZE, starredListInfiniteOptions } from '@/lib/api/starred-messages-list';
 import { translate } from '@/lib/i18n-catalog';
@@ -23,7 +24,7 @@ import { THREAD_ANCHOR_PARAM } from '@/lib/view/thread-anchor';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { starMessageAction } from '@/lib/view/use-message-star';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
-import { useReaderLanguages } from '@/lib/view/use-reader';
+import { useDisplayPrism } from '@/lib/view/use-display-languages';
 import { useConversationPreferences } from '@/lib/view/use-conversation-preferences';
 import { useScrollportMemory } from '@/lib/view/use-scrollport-memory';
 import { href, Link, navigate } from '@/routes/route-table';
@@ -186,7 +187,7 @@ export default function StarredMessagesScreen() {
   useScrollportMemory(frame);
   const language = currentInterfaceLanguage();
   const online = useOnline();
-  const { languages: readerLanguages } = useReaderLanguages();
+  const displayPrismOf = useDisplayPrism();
   const { text: announcement, announce } = useLiveAnnouncer();
   const preferencesOf = useConversationPreferences();
 
@@ -198,8 +199,8 @@ export default function StarredMessagesScreen() {
   const paginationState = paginationStateOf(corpus);
 
   const models = useMemo(
-    () => items.map((item) => starredRowModel(item, { preferredLanguages: readerLanguages, locale: language, preferencesOf })),
-    [items, readerLanguages, language, preferencesOf],
+    () => items.map((item) => starredRowModel(item, { preferredLanguages: displayPrismOf(translationDisplayIn(preferencesOf(item.message.conversationId))), locale: language, preferencesOf })),
+    [items, displayPrismOf, language, preferencesOf],
   );
 
   const onRemove = useCallback(

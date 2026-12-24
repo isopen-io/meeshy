@@ -1878,10 +1878,26 @@ describe('PostService', () => {
     it('does not touch originalLanguage/translations when language is unchanged', async () => {
       prisma.post.findFirst.mockResolvedValue(makePost({ authorId: '0a0a0a0a0a0a0a0a0a0a0a01', originalLanguage: 'en', media: [] }));
       prisma.post.update.mockResolvedValue(makePost());
-      await service.updatePost('post-1', '0a0a0a0a0a0a0a0a0a0a0a01', { originalLanguage: 'en', content: 'updated' });
+      await service.updatePost('post-1', '0a0a0a0a0a0a0a0a0a0a0a01', { originalLanguage: 'en', visibility: PostVisibility.FRIENDS });
       const call = prisma.post.update.mock.calls[0][0];
       expect(call.data.originalLanguage).toBeUndefined();
       expect(call.data.translations).toBeUndefined();
+    });
+
+    it('#8826 — réécrire le texte d’un post retire les traductions de l’ancien et traduit le nouveau', async () => {
+      const translate = jest.spyOn(service as unknown as { triggerStoryTextTranslation: (...args: unknown[]) => Promise<void> }, 'triggerStoryTextTranslation').mockResolvedValue();
+      prisma.post.findFirst.mockResolvedValue(makePost({ authorId: '0a0a0a0a0a0a0a0a0a0a0a01', type: 'POST', originalLanguage: 'fr', content: 'avant', media: [] }));
+      prisma.post.update.mockResolvedValue(makePost());
+      await service.updatePost('post-1', '0a0a0a0a0a0a0a0a0a0a0a01', { content: 'après' });
+      expect(prisma.post.update.mock.calls[0][0].data.translations).toEqual({});
+      expect(translate).toHaveBeenCalledWith('post-1', 'après', '0a0a0a0a0a0a0a0a0a0a0a01', 'fr');
+    });
+
+    it('#8826 — renvoyer le même texte garde ses traductions', async () => {
+      prisma.post.findFirst.mockResolvedValue(makePost({ authorId: '0a0a0a0a0a0a0a0a0a0a0a01', type: 'POST', originalLanguage: 'fr', content: 'avant', media: [] }));
+      prisma.post.update.mockResolvedValue(makePost());
+      await service.updatePost('post-1', '0a0a0a0a0a0a0a0a0a0a0a01', { content: 'avant' });
+      expect(prisma.post.update.mock.calls[0][0].data.translations).toBeUndefined();
     });
 
     // A regional variant of the stored language (fr-FR vs stored fr) must NOT be

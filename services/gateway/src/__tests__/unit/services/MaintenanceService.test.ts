@@ -152,6 +152,9 @@ function makePrisma(overrides: {
     communityJoinRequest: {
       deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
     },
+    translationRequest: {
+      deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
+    },
     ...Object.fromEntries(ACCOUNT_SCOPED_MODELS.map((model) => [model, { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) }])),
     friendRequest: {
       deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }),

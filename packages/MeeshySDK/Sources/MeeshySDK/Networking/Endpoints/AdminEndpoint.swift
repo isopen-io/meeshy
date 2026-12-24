@@ -116,6 +116,7 @@ public enum AdminEndpoint: MeeshyEndpoint, Sendable {
     case shareLinksByIdReveal(id: String)
     case trackingLinks
     case trackingLinksByLinkId(linkId: String)
+    case translationDisplay
     case translations
     case users
     case usersByUserId(userId: String)
@@ -263,6 +264,7 @@ public enum AdminEndpoint: MeeshyEndpoint, Sendable {
         case .shareLinksByIdReveal(let id): return "/api/v1/admin/share-links/\(id)/reveal"
         case .trackingLinks: return "/api/v1/admin/tracking-links"
         case .trackingLinksByLinkId(let linkId): return "/api/v1/admin/tracking-links/\(linkId)"
+        case .translationDisplay: return "/api/v1/admin/translation-display"
         case .translations: return "/api/v1/admin/translations"
         case .users: return "/api/v1/admin/users"
         case .usersByUserId(let userId): return "/api/v1/admin/users/\(userId)"

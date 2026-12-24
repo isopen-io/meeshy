@@ -13,6 +13,7 @@ import threading
 # pickle non utilisé - supprimé pour éviter risques de sécurité
 import json
 import hashlib
+import shutil
 import struct
 from typing import Optional, List, Dict, Any, Tuple
 from dataclasses import dataclass, field, asdict
@@ -47,6 +48,8 @@ try:
 except ImportError:
     logger.warning("⚠️ [VOICE_CLONE] numpy/pydub/soundfile non disponibles")
     import numpy as np  # numpy should be available
+
+from utils.voice_cache_guard import voice_cache_user_dir
 
 # Import PerformanceOptimizer for device detection
 try:
@@ -413,6 +416,14 @@ class VoiceCloneService:
             current_audio_path=current_audio_path,
             current_audio_duration_ms=current_audio_duration_ms
         )
+
+    async def forget_voice_model(self, user_id: str) -> None:
+        """Efface la voix gardée sous cet identifiant : ses fichiers et son profil en cache."""
+        user_dir = voice_cache_user_dir(self.voice_cache_dir, user_id)
+        try:
+            await asyncio.to_thread(shutil.rmtree, user_dir, ignore_errors=True)
+        finally:
+            await self._get_audio_cache().delete_voice_profile(user_id)
 
     async def create_voice_model_from_gateway_profile(
         self,

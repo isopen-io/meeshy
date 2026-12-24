@@ -3719,6 +3719,11 @@ model UserConversationPreferences {
   /// key/value store entry (E9).
   readingMode String @default("auto")
 
+  /// Ce que cette conversation montre d'elle-même (`ConversationTranslationDisplay`,
+  /// packages/shared/utils/translation-display.ts) : inherit|original|translated.
+  /// `inherit` suit le réglage du compte. Validée par la route PUT (#26312).
+  translationDisplay String @default("inherit")
+
   /// L'apparence PERSONNELLE de la conversation (#10631) : `ConversationAppearance`
   /// (packages/shared/types/conversation-appearance.ts), validée par Zod à l'écriture.
   /// Absente = Signature + accent calculé. Jamais servie à un autre membre.
@@ -6659,6 +6664,51 @@ model EngagementScaleConfig {
   updatedById String?  @db.ObjectId
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+}
+
+/// Les paires de langues passées en traduction automatique PAR DÉFAUT (#26312) :
+/// singleton (`key = "default"`). `rules` porte des `TranslationDefaultRule`
+/// (`@meeshy/shared/types/translation-display-config`), relues à chaque
+/// chargement : une ligne illisible vaut « aucune règle », donc l'original.
+/// Absente ⇒ aucune règle. Le choix explicite d'une personne gagne toujours.
+model TranslationDisplayConfig {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  key         String   @unique @default("default")
+  rules       Json
+  /// L'ADMIN/BIGBOSS qui a écrit la dernière version.
+  updatedById String?  @db.ObjectId
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+/// Une traduction ou une transcription demandée par UNE personne (#26312) : elle
+/// survit à la fermeture de la feuille, de l'écran et de l'app. Jamais de texte ici,
+/// seulement ce qui est demandé et où cela en est (`TranslationRequest`,
+/// `@meeshy/shared/types/translation-request`). Effacée 7 jours après sa dernière
+/// nouvelle, et avec le compte.
+model TranslationRequest {
+  id              String   @id @default(auto()) @map("_id") @db.ObjectId
+  requesterId     String   @db.ObjectId
+  /// `translationRequestKey` : même contenu, même version, même langue, une demande.
+  key             String
+  targetKind      String
+  targetId        String
+  targetPart      String?
+  contentVersion  String
+  sourceLanguage  String?
+  targetLanguage  String
+  engine          String   @default("meeshy")
+  /// `TranslationStage[]`, relu par le schéma partagé à chaque lecture.
+  stages          Json
+  state           String
+  failure         String?
+  requestedAt     DateTime @default(now())
+  updatedAt       DateTime @default(now())
+
+  @@unique([requesterId, key])
+  @@index([requesterId, updatedAt])
+  @@index([state, updatedAt])
+  @@index([updatedAt])
 }
 
 /// Ce qu'une conversation a rapporté à UN utilisateur (#8906) — « N (M) 🔥 »

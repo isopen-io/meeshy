@@ -115,7 +115,6 @@ const renderBubble = (msg: Message) =>
       viewerId={VIEWER_ID}
       ephemeralDeadline={{ state: 'none' }}
       onJumpToMessage={() => {}}
-      onPickLanguage={() => {}}
     />,
   );
 
@@ -128,7 +127,6 @@ const renderFocal = (msg: Message) =>
       viewerId={VIEWER_ID}
       ephemeralDeadline={{ state: 'none' }}
       onJumpToMessage={() => {}}
-      onPickLanguage={() => {}}
     />,
   );
 

@@ -71,7 +71,7 @@ describe('chaque clé des *_PREFERENCE_DEFAULTS est étiquetée', () => {
       notification: [],
       video: ['videoBitrate', 'defaultCamera', 'virtualBackgroundUrl'],
       document: ['downloadPath'],
-      application: [],
+      application: ['translationDisplay', 'translationLanguage'],
     };
     for (const category of CATEGORIES) {
       const known = new Set([...Object.keys(DEFAULTS[category]), ...optional[category]]);

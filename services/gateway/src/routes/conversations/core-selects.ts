@@ -103,6 +103,9 @@ export const conversationUserPreferencesSelect = {
   // aucun client ne lit `readingMode` via CETTE route, `GET
   // /user-preferences/conversations/:id` reste l'unique surface qui l'expose.
   readingMode: true,
+  // #26312 — ce que la conversation montre d'elle-même : la ligne de liste en a
+  // besoin pour choisir l'original ou la traduction de son aperçu.
+  translationDisplay: true,
   // #10631 — le fond et l'accent PERSONNELS du lecteur. Servi au lecteur SEUL
   // (le `where: { userId: viewerId }, take: 1` de l'appelant), et DÉCLARÉ dans
   // le schema wire (`userPreferences`, api-schemas/conversation.ts), sinon

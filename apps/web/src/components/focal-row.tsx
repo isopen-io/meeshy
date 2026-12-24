@@ -3,7 +3,7 @@ import { memo, useRef } from 'react';
 
 import type { EphemeralDeadline } from '@meeshy/shared/utils/ephemeral-deadline';
 
-import { checkStatusOf, isMineOf, servedRowLanguage, translatedLanguagesOf } from '@/lib/view/message';
+import { checkStatusOf, isMineOf, servedRowLanguage } from '@/lib/view/message';
 import type { LocalDelivery } from '@/lib/view/message';
 import type { AuthorStoryRing } from '@/lib/view/author-story-ring';
 import type { FlagMotionKind } from '@/lib/view/flag-handoff';
@@ -20,7 +20,7 @@ import { carriesGroupFlags, type PlacedMessage } from '@/lib/grouping';
 import { endToEndSealed } from '@/lib/view/end-to-end-sealed';
 import { time } from '@/lib/grouping';
 import type { FlatRowMode } from '@/lib/reading-mode/decision';
-import { languageBand, mountsBottomLine } from '@/lib/reading-mode/meta';
+import { mountsBottomLine } from '@/lib/reading-mode/meta';
 import { protectionOf } from '@/lib/reading-mode/protection';
 import {
   AVATAR_FRAME,
@@ -61,6 +61,7 @@ import { Badges, Check, EditedMark, ExternalOriginMark, Quote, reactionEntries, 
 import { carriesExternalOrigin } from '@/lib/view/content-origin';
 import { messageTextScaleStyle } from '@/lib/view/message-text-scale';
 import { FailedSendBand } from './failed-send-band';
+import { useMessageTranslation } from './message-translation-mark';
 
 const defaultNow = (): number => Date.now();
 
@@ -145,8 +146,6 @@ export const FocalRow = memo(function FocalRow({
   onEphemeralExpired,
   now = defaultNow,
   displayLanguage,
-  onPickLanguage,
-  onPickGroupLanguage,
   flagMotion,
   myReactions,
   onReact,
@@ -165,20 +164,6 @@ export const FocalRow = memo(function FocalRow({
    * ⇒ la résolution ordinaire (`languages`) décide seule. UN résolveur,
    * `resolvePrismTranslation` (D-14) : jamais une seconde loi. */
   displayLanguage?: string;
-  /**
-   * LE GESTE QUI POSE `displayLanguage` (revue #5814, défaut majeur 12) — le
-   * pied de CETTE rangée (pastille + drapeaux) appelle CE prop, exactement
-   * comme le sous-menu « Traduire » du menu du message appelle
-   * `useMessageMenu.onPickLanguage` : UNE seule loi de « quelle langue pour
-   * CE message », jamais une révélation locale qui répondrait autrement que
-   * le menu. `undefined` ⇒ le pied garde son effet (loi 4 : pas de bouton
-   * inerte) via l'appel optionnel — mais l'hôte (`routes/thread.tsx`) le
-   * fournit TOUJOURS en production.
-   */
-  onPickLanguage?: (code: string) => void;
-  /** LE PIED DU PORTEUR CHOISIT POUR SA SUITE (#24663, iOS `onSetActiveDisplayLanguageForGroup`) —
-   * la loupe (`FocusStrip`) et le menu restent à CE message. Absent ⇒ `onPickLanguage`. */
-  onPickGroupLanguage?: (code: string) => void;
   /** Le passage des drapeaux de la suite (#25180, `lib/view/flag-handoff.ts`). */
   flagMotion?: FlagMotionKind;
   /** Les emojis que CE lecteur a posés sur CE message (`reaction-store.ts`)
@@ -272,6 +257,7 @@ export const FocalRow = memo(function FocalRow({
   const senderPresence = usePresence(message.sender, { now });
   const kind = expired ? 'expired' : protectionOf(message, nowMs);
   const isMine = isMineOf(message, viewerId);
+  const ownTranslation = useMessageTranslation({ message, chosen: displayLanguage, languages, isProtected: kind !== 'standard' });
 
   /** LA LOUPE ET SON CADRE (#6586/#6588, #8506) — avant tout retour anticipé
    * (règle des Hooks) : un message expiré/système/supprimé n'est jamais élu,
@@ -347,11 +333,6 @@ export const FocalRow = memo(function FocalRow({
     );
   }
 
-  // Texte ET pistes AUDIO traduites (#5805) — miroir `BubbleContentBuilder
-  // .buildAvailableFlags(translations:translatedAudios:)` (`:365-395`) : un
-  // vocal traduit SANS traduction texte monte lui aussi la bande de drapeaux,
-  // une image dont seul l'`alt` est traduit ne la monte PAS (revue #5805).
-  const translatedLanguages = translatedLanguagesOf(message);
   /** `displayLanguage` est une INSERTION au rang 0 (#5814, § 5 étape 4) —
    * UN résolveur (`resolvePrismTranslation`, D-14), jamais un second, et
    * depuis la revue #5805 UNE SEULE composition : `prismFor` (`api/prism.ts`). */
@@ -362,31 +343,6 @@ export const FocalRow = memo(function FocalRow({
     translations: message.translations,
     original: message.content,
   });
-  /**
-   * LA RÉSOLUTION NATURELLE, SANS `displayLanguage` (revue #5814, correction
-   * après gate — `check-reading-mode.mjs` § 9 bis) — `PrismPastille` se
-   * MONTE quand une traduction existe naturellement pour CE message,
-   * jamais quand l'override ACTIF la rend égale à l'original. Utiliser
-   * `rendered.language` pour cette garde était le défaut : cliquer la
-   * pastille pose `displayLanguage = originalLanguage`, ce qui fait
-   * `rendered.language === originalLanguage` — et un `PrismPastille` gardé
-   * par CETTE égalité se DÉMONTE au clic qui vient de le presser, avant
-   * même que le doigt ne se relève. Le bouton doit rester monté tant que
-   * l'ORIGINE offre quelque chose à explorer, quel que soit ce qui est
-   * actuellement affiché.
-   */
-  const naturalServedLanguage = servedRowLanguage({
-    served: served({
-      preferredLanguages: languages,
-      originalLanguage: message.originalLanguage,
-      translations: message.translations,
-      original: message.content,
-    }),
-    preferredLanguages: languages,
-    attachments: message.attachments,
-    fallbackLanguage: message.originalLanguage,
-  });
-
   /**
    * LA LANGUE ACTIVE DU PIED (revue #5814, défaut majeur 12) — la langue
    * RÉELLEMENT servie par la rangée, jamais un état local, et jamais
@@ -406,13 +362,6 @@ export const FocalRow = memo(function FocalRow({
   /* LA PASTILLE DE LANGUE SUR L'AVATAR DE 22 PX (#10004) — la langue SERVIE
      est celle que la rangée vient de résoudre, jamais une seconde descente. */
   const languageChip = authorLanguageChip({ originalLanguage: message.originalLanguage, servedLanguage: activeLanguage, isMine });
-
-  const footerLanguages = languageBand({
-    originalLanguage: message.originalLanguage,
-    preferredLanguages: languages,
-    translations: translatedLanguages,
-    servedLanguage: activeLanguage,
-  });
 
   /* L'IDENTITÉ DE L'AUTEUR — `focalSenderOf` (`lib/view/focal-sender.ts`), partagée avec la tête supprimée (#24664). */
   const {
@@ -434,6 +383,7 @@ export const FocalRow = memo(function FocalRow({
   // (voir le commentaire ci-dessus sur le tombstone plat).
   const sealedEndToEnd = endToEndSealed(message);
   const isProtected = kind !== 'standard' || !revealable || sealedEndToEnd;
+  const translation = isProtected ? null : ownTranslation;
 
   /**
    * LA LIGNE BASSE — miroir de `FocalMetaColumn.mountsBottomLine` (défaut 7) :
@@ -445,7 +395,7 @@ export const FocalRow = memo(function FocalRow({
    * couvre désormais TOUTE protection (D-23), pas seulement `isBlurred`.
    */
   const showsBottomLine = mountsBottomLine({
-    hasTranslation: translatedLanguages.length > 0,
+    hasTranslation: translation !== null,
     isVeiled: isProtected,
     isLastInGroup: carriesGroupFlags(place),
     hasReactions: reactions.length > 0,
@@ -855,15 +805,13 @@ export const FocalRow = memo(function FocalRow({
 
             <FocalBottomLine
               mounts={showsBottomLine}
-              messageId={message.id}
+              message={message}
               elected={elected}
-              originalLanguage={message.originalLanguage}
-              naturalServedLanguage={naturalServedLanguage}
-              activeLanguage={activeLanguage}
-              footerLanguages={footerLanguages}
+              translation={translation}
+              isCarrier={carriesGroupFlags(place)}
+              members={place.flagGroup ?? undefined}
               reactions={reactions}
               {...(myReactions === undefined ? {} : { myReactions })}
-              {...(onPickLanguage === undefined ? {} : { onPickLanguage: onPickGroupLanguage ?? onPickLanguage })}
               {...(flagMotion === undefined ? {} : { flagMotion })}
               {...(onReact === undefined ? {} : { onReact, reactorsFor: message.id })}
             />
@@ -949,17 +897,8 @@ export const FocalRow = memo(function FocalRow({
                   que la surface transporte). */}
               {showsBottomLine ? (
                 <FocusStrip
-                  messageId={message.id}
-                  servedLanguage={naturalServedLanguage}
-                  originalLanguage={message.originalLanguage}
-                  footerLanguages={footerLanguages}
-                  active={activeLanguage}
-                  {...(onPickLanguage === undefined
-                    ? {}
-                    : {
-                        onToggleOriginal: () => onPickLanguage(message.originalLanguage),
-                        onPickLanguage,
-                      })}
+                  message={message}
+                  translation={translation}
                   reactions={reactions}
                   {...(myReactions === undefined ? {} : { myReactions })}
                   {...(onReact === undefined ? {} : { onToggleReaction: onReact, reactorsFor: message.id })}

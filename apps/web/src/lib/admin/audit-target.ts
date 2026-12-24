@@ -49,6 +49,7 @@ const KNOWN_TYPES = [
   'AgentLlmConfig',
   'Agent',
   'EngagementScaleConfig',
+  'TranslationDisplayConfig',
 ] as const;
 
 type KnownType = (typeof KNOWN_TYPES)[number];

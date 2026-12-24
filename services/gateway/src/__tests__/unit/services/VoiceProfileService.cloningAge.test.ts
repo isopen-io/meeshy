@@ -75,9 +75,21 @@ describe('VoiceProfileService.updateConsent — clonage vocal à 18 ans révolus
     expect(updateMany).not.toHaveBeenCalled();
   });
 
-  it('refuse sans aucune date de naissance (fail-closed)', async () => {
+  it('accorde sans aucune date de naissance : l’âge n’est pas demandé (#26323)', async () => {
     const { service, update } = setup(null);
     const result = await service.updateConsent('u1', { voiceRecordingConsent: true, voiceCloningConsent: true });
+
+    expect(result.success).toBe(true);
+    expect(written(update)?.voiceCloningEnabledAt).toBeInstanceOf(Date);
+  });
+
+  it('refuse quand la requête déclare une date trop jeune pour être enregistrée', async () => {
+    const { service, update } = setup(null);
+    const result = await service.updateConsent('u1', {
+      voiceRecordingConsent: true,
+      voiceCloningConsent: true,
+      birthDate: '2020-01-01',
+    });
 
     expect(result).toMatchObject({ success: false, errorCode: 'VOICE_CLONING_AGE_REQUIRED' });
     expect(update).not.toHaveBeenCalled();

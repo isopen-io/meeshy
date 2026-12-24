@@ -564,6 +564,12 @@ export const SERVER_EVENTS = {
    * Payload: `TranslationFailedEventData`
    */
   TRANSLATION_FAILED: 'translation:failed',
+
+  /**
+   * L'état d'une demande de traduction (#26312), au demandeur SEUL
+   * (`user:<id>`). La charge est `TranslationRequest` : jamais de texte.
+   */
+  TRANSLATION_REQUEST_UPDATED: 'translation:request-updated',
   /**
    * Emitted when audio translation processing has permanently failed for a
    * specific attachment (ZMQ translator returned an error code after all

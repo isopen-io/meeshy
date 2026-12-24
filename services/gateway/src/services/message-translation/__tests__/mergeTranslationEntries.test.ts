@@ -22,6 +22,12 @@ describe('la fusion des traductions d’une pièce', () => {
     expect(merged.fr).toMatchObject({ transcription: 'salut', path: '/p', url: '/u' });
   });
 
+  it('la piste gardée reste clonée : l’échec d’une nouvelle synthèse ne la fait pas passer pour générique (#26323)', () => {
+    const before = { fr: entry({ path: '/p', url: '/u', cloned: true, quality: 0.8, voiceModelId: 'auteur' }) } as AttachmentTranslations;
+    const merged = mergeTranslationEntries(before, { fr: entry({ transcription: 'salut', cloned: false, quality: 0 }) } as AttachmentTranslations);
+    expect(merged.fr).toMatchObject({ transcription: 'salut', url: '/u', cloned: true, quality: 0.8, voiceModelId: 'auteur' });
+  });
+
   it('jamais celle d’une piste supprimée', () => {
     const merged = mergeTranslationEntries({ fr: entry({ path: '/p', url: '/u', deletedAt: at }) } as AttachmentTranslations, { fr: entry() } as AttachmentTranslations);
     expect(merged.fr.url).toBeUndefined();

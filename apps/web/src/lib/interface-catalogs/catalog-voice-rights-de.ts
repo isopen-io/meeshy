@@ -15,7 +15,7 @@ const de = {
   'voiceRights.right.voice-translation': 'Meine Sprachnachrichten als Audio übersetzen',
   'voiceRights.caption.voice-translation': 'Ihre Sprachnachrichten sind in der Sprache jedes Empfängers zu hören.',
   'voiceRights.right.voice-cloning': 'Meine Stimme in Übersetzungen behalten',
-  'voiceRights.caption.voice-cloning': 'Übersetzte Sprachnachrichten verwenden Ihre eigene Stimme. Ab 18 Jahren.',
+  'voiceRights.caption.voice-cloning': 'Übersetzte Sprachnachrichten verwenden Ihre eigene Stimme.',
   'voiceRights.loading': 'Wird geladen…',
   'voiceRights.unavailable': 'Ihre Sprachrechte konnten nicht gelesen werden.',
   'voiceRights.retry': 'Erneut versuchen',
