@@ -111,7 +111,7 @@ public nonisolated struct MeeshyTranslationSheetWords: Sendable {
         switch refusal {
         case .deleted: String(localized: "kit.translation_sheet.refusal_deleted", defaultValue: "Ce contenu n’existe plus.", bundle: bundle ?? .module, locale: locale)
         case .protected: String(localized: "kit.translation_sheet.refusal_protected", defaultValue: "Ce contenu est protégé : il ne se traduit pas.", bundle: bundle ?? .module, locale: locale)
-        case .encrypted: String(localized: "kit.translation_sheet.refusal_encrypted", defaultValue: "Cette conversation est chiffrée de bout en bout et cet appareil ne sait pas traduire dans d’autres langues.", bundle: bundle ?? .module, locale: locale)
+        case .encrypted: String(localized: "kit.translation_sheet.refusal_encrypted", defaultValue: "Conversation chiffrée : cet appareil ne traduit pas dans d’autres langues.", bundle: bundle ?? .module, locale: locale)
         case .offline: String(localized: "kit.translation_sheet.refusal_offline", defaultValue: "Vous êtes hors ligne. Les versions déjà prêtes restent disponibles.", bundle: bundle ?? .module, locale: locale)
         }
     }

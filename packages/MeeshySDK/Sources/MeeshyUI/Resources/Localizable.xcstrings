@@ -104165,43 +104165,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "هذه المحادثة مشفّرة من طرف إلى طرف، ولا يستطيع هذا الجهاز الترجمة إلى لغات أخرى."
+            "value": "محادثة مشفّرة: لا يستطيع هذا الجهاز الترجمة إلى لغات أخرى."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Unterhaltung ist Ende-zu-Ende-verschlüsselt, und dieses Gerät kann nicht in andere Sprachen übersetzen."
+            "value": "Verschlüsselt: Dieses Gerät übersetzt nicht in andere Sprachen."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This conversation is end-to-end encrypted, and this device can’t translate into other languages."
+            "value": "Encrypted conversation: this device can’t translate into other languages."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esta conversación está cifrada de extremo a extremo y este dispositivo no sabe traducir a otros idiomas."
+            "value": "Conversación cifrada: este dispositivo no traduce a otros idiomas."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cette conversation est chiffrée de bout en bout et cet appareil ne sait pas traduire dans d’autres langues."
+            "value": "Conversation chiffrée : cet appareil ne traduit pas dans d’autres langues."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Questa conversazione è crittografata end-to-end e questo dispositivo non sa tradurre in altre lingue."
+            "value": "Conversazione cifrata: questo dispositivo non traduce in altre lingue."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esta conversa é criptografada de ponta a ponta e este aparelho não sabe traduzir para outros idiomas."
+            "value": "Conversa criptografada: este aparelho não traduz para outros idiomas."
           }
         }
       }
