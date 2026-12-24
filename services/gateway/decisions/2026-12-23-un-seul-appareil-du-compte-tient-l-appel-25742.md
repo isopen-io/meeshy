@@ -6,7 +6,7 @@
 
 **Limites.** La désignation vivait en mémoire du processus ; #26106 la porte dans le magasin partagé. Une socket née APRÈS le décroché et qui ne marque pas `onRing` (iOS) ne se distingue pas d'une reconnexion : le protocole ne porte aucune identité d'appareil.
 
-## Complément (#26202) — la tenue vaut aussi pour le raccroché
+### Complément (#26202) — la tenue vaut aussi pour le raccroché
 
 `call:end` et `call:leave` étaient autorisés par COMPTE : l'appareil perdant qui
 refusait ou raccrochait coupait l'appel du tenant. Ils consultent désormais la
