@@ -117,6 +117,8 @@ export interface LastMessageCallSummary {
  * - `system.member-left` — params `{ actor }` : départ volontaire
  * - `system.conversation-renamed` — params `{ actor }` : le titre a changé
  * - `system.conversation-image` — params `{ actor }` : l'image a changé
+ * - `system.message-lifetime` — params `{ actor, seconds }` (#26334) : la durée
+ *   de vie des messages a changé ; `seconds` vaut 0 quand elle est désactivée
  * - `system.encryption-enabled` — params `{ mode }` (`e2ee` | `server` | `hybrid`)
  * - `system.encryption-disabled` — params `{ actor }` : le chiffrement a été
  *   désactivé (#12522) ; un client qui ne connaît pas la clé rend `system.generic`
@@ -132,6 +134,7 @@ export type SystemEventKey =
   | 'system.member-left'
   | 'system.conversation-renamed'
   | 'system.conversation-image'
+  | 'system.message-lifetime'
   | 'system.encryption-enabled'
   | 'system.encryption-disabled'
   | 'system.generic';

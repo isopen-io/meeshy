@@ -1,3 +1,4 @@
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { isValidMongoId } from '@meeshy/shared/utils/conversation-helpers';
 import { attachmentMediaSelect, attachmentSideContentSelect, MESSAGE_ATTACHMENT_ORDER } from '../../../services/attachments/attachmentIncludes';
@@ -300,7 +301,7 @@ export async function getConversationMessages(
   options: LinkMessageReadOptions = {}
 ): Promise<any[]> {
   return withOrphanedSenderRepair({ prisma, conversationIds: [conversationId] }, () => prisma.message.findMany({
-    where: applyHistoryFloor({ conversationId, deletedAt: null }, options.historyFloor ?? null),
+    where: applyHistoryFloor({ conversationId, deletedAt: null, AND: [messageLifetimeOpen()] }, options.historyFloor ?? null),
     orderBy: { createdAt: 'desc' },
     take: limit,
     skip: offset,
@@ -337,7 +338,7 @@ export async function getConversationMessagesWithDetails(
   options: LinkMessageReadOptions = {}
 ): Promise<any[]> {
   return withOrphanedSenderRepair({ prisma, conversationIds: [conversationId] }, () => prisma.message.findMany({
-    where: applyHistoryFloor({ conversationId, deletedAt: null }, options.historyFloor ?? null),
+    where: applyHistoryFloor({ conversationId, deletedAt: null, AND: [messageLifetimeOpen()] }, options.historyFloor ?? null),
     orderBy: { createdAt: 'desc' },
     take: limit,
     skip: offset,
@@ -388,6 +389,6 @@ export async function countConversationMessages(
   options: LinkMessageReadOptions = {}
 ): Promise<number> {
   return prisma.message.count({
-    where: applyHistoryFloor({ conversationId, deletedAt: null }, options.historyFloor ?? null)
+    where: applyHistoryFloor({ conversationId, deletedAt: null, AND: [messageLifetimeOpen()] }, options.historyFloor ?? null)
   });
 }

@@ -28,6 +28,7 @@ export const CONVERSATION_METADATA_SELECT = {
   defaultWriteRole: true,
   isAnnouncementChannel: true,
   slowModeSeconds: true,
+  messageLifetimeSeconds: true,
   autoTranslateEnabled: true,
   encryptionMode: true,
   // Même règle que `GET /conversations` : la colonne `memberCount` n'est écrite
@@ -50,6 +51,7 @@ export function serveConversationMetadata(conv: ConversationMetadataRow) {
     defaultWriteRole,
     isAnnouncementChannel,
     slowModeSeconds,
+    messageLifetimeSeconds,
     autoTranslateEnabled,
     encryptionMode,
     ...metadonnees
@@ -58,6 +60,6 @@ export function serveConversationMetadata(conv: ConversationMetadataRow) {
     ...metadonnees,
     memberCount: _count?.participants ?? 0,
     messageCount: conversationMessageStats?.totalMessages ?? null,
-    settings: { defaultWriteRole, isAnnouncementChannel, slowModeSeconds, autoTranslateEnabled, encryptionMode },
+    settings: { defaultWriteRole, isAnnouncementChannel, slowModeSeconds, messageLifetimeSeconds, autoTranslateEnabled, encryptionMode },
   };
 }

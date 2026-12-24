@@ -25,6 +25,7 @@
  * special case.
  */
 
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { logger } from '../utils/logger';
 import { applyPersonalHistoryHiding, loadPersonalHistoryHiding, NO_PERSONAL_HIDING } from './personalHistoryFilter';
@@ -146,7 +147,7 @@ export async function resolveVisibleLastMessages(
         const next = await prisma.message.findFirst({
           where: applyPersonalHistoryHiding(
             applyHistoryFloor(
-              withoutCaptureNotices({ conversationId: candidate.conversationId, deletedAt: null }),
+              withoutCaptureNotices({ conversationId: candidate.conversationId, deletedAt: null, AND: [messageLifetimeOpen()] }),
               floorOf(candidate)
             ),
             hiding

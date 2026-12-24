@@ -12,9 +12,10 @@ import { respectsConversationMute } from './mutedRecipients';
  *  - `replace` : bannière non consommée, bien poussée, conversation audible. Le
  *    remplacement part et annule lui-même la bannière d'avant ;
  *  - `revoke`  : une bannière a été posée mais ne doit pas re-sonner (ligne
- *    lue, conversation mise en sourdine depuis — pour les seuls types que la
- *    sourdine fait taire à la création, `respectsConversationMute`). Elle porte
- *    un texte périmé : elle est retirée en silence ;
+ *    lue ou échue avec son message (#26334), conversation mise en sourdine
+ *    depuis — pour les seuls types que la sourdine fait taire à la création,
+ *    `respectsConversationMute`). Elle porte un texte périmé : elle est retirée
+ *    en silence ;
  *  - `none`    : aucune bannière n'a jamais été posée, il n'y a rien à
  *    remplacer ni à retirer.
  *
@@ -24,6 +25,8 @@ import { respectsConversationMute } from './mutedRecipients';
  */
 export type ReproducedPushAudience = 'replace' | 'revoke' | 'none';
 
+const hasEnded = (expiresAt: unknown): boolean => expiresAt instanceof Date && expiresAt.getTime() <= Date.now();
+
 export async function reproducedPushAudience(
   row: Readonly<Record<string, unknown>>,
   isConversationMuted: (conversationId: string) => Promise<boolean>
@@ -32,7 +35,7 @@ export async function reproducedPushAudience(
   const pushed = delivery !== null && typeof delivery === 'object'
     && (delivery as { readonly pushSent?: unknown }).pushSent === true;
   if (!pushed) return 'none';
-  if (row.isRead !== false) return 'revoke';
+  if (row.isRead !== false || hasEnded(row.expiresAt)) return 'revoke';
 
   const context = row.context !== null && typeof row.context === 'object' ? (row.context as Record<string, unknown>) : {};
   const conversationId = typeof context.conversationId === 'string' && context.conversationId !== '' ? context.conversationId : null;

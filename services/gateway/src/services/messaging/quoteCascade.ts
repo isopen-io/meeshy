@@ -1,3 +1,4 @@
+import { isWithinMessageLifetime } from '@meeshy/shared/utils/message-lifetime';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import {
   hasPerReaderEphemeralDeadline,
@@ -196,6 +197,8 @@ export function withInheritedExpiry<T extends { readonly id: string; readonly ex
 }
 
 type ReaderPageRow = QuotingRow & {
+  /** #26334 — REQUIS : le second verrou de toute page, donc chaque `select` doit la lire. */
+  readonly lifetimeEndsAt: Date | null;
   readonly senderId?: string | null;
   readonly ephemeralDuration?: number | null;
   readonly effectFlags?: number | null;
@@ -271,8 +274,9 @@ export async function keepAliveForReader<T extends ReaderPageRow>(
   now: Date = new Date(),
   options: ReaderPageOptions = {},
 ): Promise<ReaderPage<T>> {
-  const deadlines = await loadEphemeralReaderDeadlines(prisma, rows, readerParticipantId);
-  const rootAlive = rows.filter((row) => isEphemeralServableToReader(row, deadlines.get(row.id), now));
+  const within = rows.filter((row) => isWithinMessageLifetime(row, now));
+  const deadlines = await loadEphemeralReaderDeadlines(prisma, within, readerParticipantId);
+  const rootAlive = within.filter((row) => isEphemeralServableToReader(row, deadlines.get(row.id), now));
   const inherited = await loadInheritedEphemeralDeadlines(prisma, rootAlive, readerParticipantId);
   const served = rootAlive.filter((row) => isServableThroughQuotes(inherited, row.id, now));
   const lapsed = (row: T) => isLapsedForReader(row, deadlines.get(row.id), inherited.get(row.id), now);

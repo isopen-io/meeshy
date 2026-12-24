@@ -478,13 +478,14 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
       "expiration, sans lecteur, et les réponses qui les citent (#8630). Masquer une ligne à la destruction la ferait " +
       'survivre indéfiniment à la préférence d\'affichage d\'un seul utilisateur.',
   },
+  // #26334 — la fin de vie COMMUNE : rien n'est servi, et le masquage d'un seul ne la décide pas.
+  'MessageLifetimeSweepService.ts': { kind: 'exempt', reads: 1, why: "Balayage serveur sans lecteur : il annonce à toute la conversation la fin d'un message échu." },
+  'messaging/messageLifetime.ts': { kind: 'exempt', reads: 1, why: "Arme l'échéance commune des messages en attente : aucun contenu lu ni servi." },
 
   // #7451 — les deux moitiés du décompte éphémère. Aucune des deux ne SERT de
   // contenu : le masquage protège ce qu'un lecteur VOIT, et ces lectures ne
   // rendent rien à personne.
-  // #7578 — la purge du contenu d'une vue unique : balayage serveur, sans
-  // lecteur et de portée GLOBALE (filtré par `viewOnceBurnAt`), qui ne sélectionne
-  // ni expéditeur ni contenu servi. Même famille qu'ExpiredMessagesCleanupService.
+  // #7578 — la purge du contenu d'une vue unique : même famille qu'ExpiredMessagesCleanupService.
   'messaging/purgeViewOnceContent.ts': {
     kind: 'exempt',
     reads: 1,
@@ -493,8 +494,7 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
       "et de portée globale (`viewOnceBurnAt`) : elle ne sert rien à personne. " +
       "Masquer ou réparer ici laisserait survivre un contenu que tous ont ouvert.",
   },
-  // #11269 — le rattrapage des médias à vue unique lus par tous : même famille
-  // que la purge, dont il ne fait que réarmer l'échéance.
+  // #11269 — le rattrapage des médias à vue unique lus par tous : il ne fait que réarmer cette purge.
   'messaging/viewOnceMediaCatchUp.ts': {
     kind: 'exempt',
     reads: 1,

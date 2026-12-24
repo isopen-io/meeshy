@@ -134,6 +134,10 @@ describe('#4173 c.5(a) — `fields` réduit la REQUÊTE de chaque collection', (
       'isBlurred',
       'isEncrypted',
       'isViewOnce',
+      // #26334 — la durée de vie de la conversation, même bloc que l’éphémère.
+      'lifetimeEndsAt',
+      'lifetimeSeconds',
+      'lifetimeStartedAt',
       'maxViewOnceCount',
       // #9629 — la marque d'un avis de capture, épinglée pour le classer.
       'messageSource',

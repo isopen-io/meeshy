@@ -26,10 +26,19 @@ describe('parseConversationNotice', () => {
     }
   });
 
-  it('les quatre familles sont déclarées une fois', () => {
+  it('les cinq familles sont déclarées une fois', () => {
     expect([...CONVERSATION_NOTICE_KINDS].sort()).toEqual(
-      ['conversation-image', 'conversation-renamed', 'member-left', 'member-removed'],
+      ['conversation-image', 'conversation-renamed', 'member-left', 'member-removed', 'message-lifetime'],
     );
+  });
+
+  it('#26334 — lit toute durée de vie qui se dit, désactivation comprise, même au-delà de ce qu’un réglage accepte', () => {
+    for (const seconds of [60, 6_000_000, 157_680_000, 2 * 157_680_000, null]) {
+      expect(parseConversationNotice({ kind: 'message-lifetime', actor: demo, seconds })).toEqual({ kind: 'message-lifetime', actor: demo, seconds });
+    }
+    for (const seconds of [0, 59, 61, -60, '3600', undefined]) {
+      expect(parseConversationNotice({ kind: 'message-lifetime', actor: demo, seconds })).toBeNull();
+    }
   });
 
   it('rend null pour une forme partielle, un autre kind ou un non-objet', () => {

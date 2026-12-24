@@ -13,6 +13,7 @@
  * @jest-environment node
  */
 
+import { LIFETIME_OPEN } from '../../../helpers/lifetime-where';
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
 import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
@@ -311,6 +312,7 @@ describe('GET /attachments/search — plancher d\'historique (#5170 critère 2)'
       const call = prisma.messageAttachment.findMany.mock.calls[0][0];
       expect(call.where.message.AND).toEqual([
         { OR: [{ conversationId: CONV_A, createdAt: { gte: grantedFrom } }] },
+        ...LIFETIME_OPEN,
       ]);
     } finally {
       await app.close();

@@ -866,6 +866,11 @@ model Conversation {
   isAnnouncementChannel Boolean  @default(false)
   /// Slow mode - minimum seconds between messages per user (0 = disabled)
   slowModeSeconds       Int      @default(0)
+  /// #26334 — durée de vie COMMUNE des messages, en secondes ; nul = désactivée.
+  /// Valeurs admises : `isMessageLifetimeSeconds` (minutes entières, de 1 minute à 5 ans).
+  /// Changer la durée ne vaut que pour les messages suivants.
+  /// @see packages/shared/utils/message-lifetime.ts
+  messageLifetimeSeconds Int?
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
 
@@ -1288,6 +1293,20 @@ model Message {
   ephemeralDuration           Int?
 
   // ============================================
+  // DURÉE DE VIE DE LA CONVERSATION (#26334) — distincte de la flamme ci-dessus :
+  // l'échéance passée, le message n'est plus SERVI, son contenu n'est PAS détruit.
+  // ============================================
+  /// `Conversation.messageLifetimeSeconds` gravée à l'envoi (null = aucune).
+  lifetimeSeconds             Int?
+  /// Départ du minuteur ; null = une réception est encore attendue (directe).
+  lifetimeStartedAt           DateTime?
+  /// Échéance COMMUNE, lue par toute lecture (`withinMessageLifetime`). Tant que
+  /// `lifetimeStartedAt` est nul, le plus tard possible : envoi + 30 jours + durée.
+  lifetimeEndsAt              DateTime?
+  /// Quand le balayage a annoncé la fin (`message:expired`), une seule fois.
+  lifetimeAnnouncedAt         DateTime?
+
+  // ============================================
   // CLIENT-GENERATED IDEMPOTENCY KEY (Phase 4 §6.2)
   // ============================================
   /// Client-generated UUID v4 for offline-queue dedup, format
@@ -1443,6 +1462,10 @@ model Message {
   @@index([storyReplyToId]) // Retrait d'un post cité : conversations à prévenir, en une requête (#7969)
   @@index([createdAt])
   @@index([viewOnceBurnAt]) // Balayage de purge des vues uniques (#7578)
+  // Balayage des échéances de durée de vie (#26334) : index PARTIEL
+  // `Message_lifetimeEndsAt_partial_idx`, posé par la migration nommée
+  // `2026-12-24-message-lifetime-indexes` — Prisma ne sait pas dire « partiel »
+  // et indexerait les millions de lignes qui n'ont pas la clé.
 }
 
 /// La traduction d'un message qu'un MEMBRE a faite sur son appareil et PARTAGÉE

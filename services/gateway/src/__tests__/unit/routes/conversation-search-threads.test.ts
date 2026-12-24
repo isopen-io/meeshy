@@ -1,3 +1,4 @@
+import { LIFETIME_OPEN } from '../../helpers/lifetime-where';
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import { threadCollectionCalls } from './thread-collection-calls';
 
@@ -1160,11 +1161,7 @@ describe('registerThreadsRoutes — GET /conversations/:id/threads/:messageId', 
 
     expect(prisma.message.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: {
-          id: VALID_MSG_ID,
-          conversationId: VALID_CONV_ID,
-          deletedAt: null,
-        },
+        where: { id: VALID_MSG_ID, conversationId: VALID_CONV_ID, deletedAt: null, AND: LIFETIME_OPEN },
       })
     );
   });

@@ -225,7 +225,7 @@ export function registerCoreRoutes(
             sender: { select: { userId: true } },
             conversation: { select: { identifier: true } },
             messageType: true, isViewOnce: true, isBlurred: true, isEncrypted: true,
-            effectFlags: true, expiresAt: true, createdAt: true, deletedAt: true,
+            effectFlags: true, expiresAt: true, createdAt: true, deletedAt: true, lifetimeEndsAt: true,
             // #9572 — la loi de sortie lit la durée ET chaque pièce du message :
             // publier la pièce ordinaire d'un message dont une AUTRE pièce est
             // à vue unique reste une sortie de ce message.

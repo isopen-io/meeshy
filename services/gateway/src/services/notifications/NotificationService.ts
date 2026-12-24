@@ -276,7 +276,8 @@ export class NotificationService {
         // #18030 — la colonne entrait déjà par `MESSAGE_LIVENESS_SELECT` et ne
         // ressortait pas : seul le VERDICT en sortait. Elle ressort désormais,
         // pour que l'échéance servie se relise CHEZ ELLE.
-        expiresAt: message?.expiresAt instanceof Date ? message.expiresAt : null,
+        // #26334 — la durée de vie de la conversation borne la bannière au même titre.
+        expiresAt: servedMessageDeadline(message?.expiresAt, message?.lifetimeEndsAt) ?? null,
         // #17195 — ce que la base dit de la protection, pour le second verrou.
         // Une ligne ABSENTE rend `null`, qui se lit « protégé » : l'arbitrage
         // INVERSE de la vivacité juste en dessous, et les deux sont justes —
@@ -1073,6 +1074,7 @@ export class NotificationService {
               body: pushBody,
               link,
               collapseId: params.collapseId,
+              ...(params.expiresAt ? { endsAt: params.expiresAt } : {}),
               ...pushThreadFields({ type: params.type, conversationId: params.context.conversationId }),
               ...(pushCategory ? { category: pushCategory } : {}),
               ...(unreadBadge !== undefined ? { badge: unreadBadge } : {}),
@@ -1510,7 +1512,7 @@ export class NotificationService {
       // La notification ne survit pas au message qu'elle annonce. La valeur
       // vient de la relecture VIVANTE ci-dessus, pas de l'appelant : celui-ci
       // ne pourrait que rapporter ce qu'il croyait savoir à l'envoi.
-      expiresAt: liveMessage.expiresAt ?? undefined,
+      expiresAt: servedMessageDeadline(liveMessage.expiresAt, liveMessage.lifetimeEndsAt),
 
       // #17195 — la relecture VIVANTE de ce lot est AUSSI son second verrou.
       liveProtection: messageProtectionRow(liveMessage),
@@ -1912,7 +1914,7 @@ export class NotificationService {
         // qu'UN appelant de production dans tout le dépôt (l'éventail d'un
         // message) — tout ce qui relit `Message.content` ailleurs le servait nu.
         select: {
-          content: true, expiresAt: true, messageType: true, createdAt: true,
+          content: true, expiresAt: true, lifetimeEndsAt: true, messageType: true, createdAt: true,
           isViewOnce: true, isBlurred: true, isEncrypted: true, effectFlags: true,
           attachments: { select: { mimeType: true, fileName: true, originalName: true, pageCount: true, lineCount: true }, orderBy: MESSAGE_ATTACHMENT_ORDER },
         },
@@ -1930,7 +1932,7 @@ export class NotificationService {
       priority: 'low',
       content: reactionBody(lang, params.reactionEmoji, synthesis),
       lang,
-      expiresAt: message?.expiresAt ?? undefined,
+      expiresAt: servedMessageDeadline(message?.expiresAt, message?.lifetimeEndsAt),
 
       actor: {
         id: params.reactorUserId,
@@ -3385,6 +3387,7 @@ export class NotificationService {
         // `data.replacesNotificationId` annule la bannière d'AVANT ; la
         // coalescence native sur la même identité en est le second filet.
         collapseId: row.id as string,
+        ...(live.expiresAt ? { endsAt: live.expiresAt } : {}),
         ...pushThreadFields({ type: row.type as NotificationType, conversationId }),
         ...(category ? { category } : {}),
         ...(unreadBadge !== undefined ? { badge: unreadBadge } : {}),

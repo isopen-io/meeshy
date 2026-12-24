@@ -11,6 +11,7 @@
  * @jest-environment node
  */
 
+import { LIFETIME_OPEN } from '../../helpers/lifetime-where';
 import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals';
 import Fastify, { FastifyInstance } from 'fastify';
 
@@ -360,7 +361,7 @@ describe('PUT /messages/:messageId — l\'admission à l\'édition est celle des
     // n'arrive jamais jusqu'à la décision. La politique se décide, elle ne se
     // cache pas dans un `where`.
     const where = (app as any).prisma.message.findFirst.mock.calls[0][0].where;
-    expect(where).toEqual({ id: MSG_ID, deletedAt: null });
+    expect(where).toEqual({ id: MSG_ID, deletedAt: null, AND: LIFETIME_OPEN });
   });
 
   it('refuse un simple membre sur le message de quelqu\'un d\'autre — 404, comme avant, sans révéler que le message existe', async () => {

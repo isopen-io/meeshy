@@ -5,6 +5,7 @@
  * responsabilité — aucun changement de comportement). Point d'entrée :
  * `messages-advanced.ts`.
  */
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import { FastifyInstance } from 'fastify';
 import { softDeleteMessage } from '../../services/messaging/softDeleteMessage';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
@@ -105,7 +106,7 @@ export function registerDeleteMessageRoute(
           where: {
             id: messageId,
             conversationId: conversationId,
-            deletedAt: null
+            deletedAt: null, AND: [messageLifetimeOpen()]
           },
           include: {
             sender: {

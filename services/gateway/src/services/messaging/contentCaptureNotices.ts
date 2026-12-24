@@ -200,6 +200,7 @@ const CAPTURED_MESSAGE_SELECT = {
   conversationId: true,
   createdAt: true,
   deletedAt: true,
+  lifetimeEndsAt: true,
   senderId: true,
   messageType: true,
   isViewOnce: true,

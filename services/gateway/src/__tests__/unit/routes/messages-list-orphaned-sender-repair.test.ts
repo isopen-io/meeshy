@@ -143,6 +143,7 @@ function champCorrespond(valeur: unknown, contrainte: unknown): boolean {
   if (contrainte instanceof Date) return valeur instanceof Date && valeur.getTime() === contrainte.getTime();
   if (typeof contrainte !== 'object') return valeur === contrainte;
   const c = contrainte as Record<string, unknown>;
+  if ('isSet' in c) return (valeur !== undefined) === c.isSet;
   if ('in' in c) return (c.in as unknown[]).includes(valeur);
   if ('notIn' in c) return !(c.notIn as unknown[]).includes(valeur);
   const bornes = ['gte', 'gt', 'lt', 'lte'];

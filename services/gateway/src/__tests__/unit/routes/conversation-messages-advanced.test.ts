@@ -1,3 +1,4 @@
+import { LIFETIME_OPEN } from '../../helpers/lifetime-where';
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 
 // ─── Module mocks (hoisted before imports) ────────────────────────────────────
@@ -2187,6 +2188,7 @@ describe('registerMessagesAdvancedRoutes', () => {
         expect(prisma.reaction.findMany.mock.calls[0][0].where.message).toEqual({
           conversationId: CONV_ID,
           deletedAt: null,
+          AND: LIFETIME_OPEN,
         });
       });
     });
@@ -2372,6 +2374,7 @@ describe('registerMessagesAdvancedRoutes', () => {
         expect(prisma.message.findMany.mock.calls[0][0].where).toEqual({
           conversationId: CONV_ID,
           deletedAt: null,
+          AND: LIFETIME_OPEN,
         });
       });
     });

@@ -426,6 +426,20 @@ describe('GET /links/:identifier/messages — ce que le schéma laisse passer', 
       expect(served.expiresAt).toBe('2026-09-05T00:00:00.000Z');
     });
 
+    it('sert la durée de vie de la conversation et son échéance (#26334)', async () => {
+      const lifetimeEndsAt = new Date('2999-01-01T01:00:00.000Z');
+      const [served] = await serveMessages([
+        formatLinkMessageWithDetails({
+          ...makeRawMessage(anonymousParticipant),
+          lifetimeSeconds: 3600,
+          lifetimeStartedAt: new Date('2999-01-01T00:00:00.000Z'),
+          lifetimeEndsAt,
+        }),
+      ]);
+
+      expect(served).toMatchObject({ lifetimeSeconds: 3600, lifetimeEndsAt: lifetimeEndsAt.toISOString() });
+    });
+
     it("sert `isViewOnce: false` sur un message ordinaire — pas d'omission ambiguë", async () => {
       const raw = {
         ...makeRawMessage(anonymousParticipant),

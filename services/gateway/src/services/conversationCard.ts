@@ -8,6 +8,7 @@
  * de participants, aucun id d'utilisateur, aucun id du créateur du lien.
  */
 
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { isValidMongoId, generateDefaultConversationTitle } from '@meeshy/shared/utils/conversation-helpers';
 import { normalizeLanguageForDedup } from '@meeshy/shared/utils/language-normalize';
@@ -194,7 +195,7 @@ async function loadStats(params: {
   const [memberCount, sample, messageCount] = await Promise.all([
     prisma.participant.count({ where: { conversationId, isActive: true } }),
     loadParticipantSample(prisma, conversationId),
-    withMessageCount ? prisma.message.count({ where: { conversationId, deletedAt: null } }) : Promise.resolve(null)
+    withMessageCount ? prisma.message.count({ where: { conversationId, deletedAt: null, AND: [messageLifetimeOpen()] } }) : Promise.resolve(null)
   ]);
   return {
     stats: { memberCount, onlineCount: null, messageCount, languages: spokenLanguagesOf(sample) },

@@ -98,7 +98,8 @@ export function registerMessageViewOnceRoutes(
       const message = await prisma.message.findFirst({
         where: { id: messageId, conversationId }
       });
-      if (!message || !(await openedByHistory(prisma, historyReaderFromAuthContext(authRequest.authContext), message))) {
+      // #26334 — ouvrir une vue unique est une promesse de destruction : la durée de vie ne la suspend pas.
+      if (!message || !(await openedByHistory(prisma, historyReaderFromAuthContext(authRequest.authContext), { ...message, lifetimeEndsAt: null }))) {
         return sendNotFound(reply, 'Message not found', { code: 'MESSAGE_NOT_FOUND' });
       }
 

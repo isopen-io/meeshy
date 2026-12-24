@@ -29,7 +29,7 @@
  * dit rien de la LIVRAISON). Le badge a désormais sa clé, `unreadCount`, APRÈS
  * le marquage.
  */
-
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import type { FastifyInstance, FastifyReply, FastifyRequest, RouteGenericInterface } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { z } from 'zod';
@@ -249,7 +249,7 @@ export async function vetReportedMessages(
   const unique = [...new Set(messageIds)];
   const rows =
     (await ctx.prisma.message.findMany({
-      where: { id: { in: unique }, conversationId: reader.conversationId, deletedAt: null },
+      where: { id: { in: unique }, conversationId: reader.conversationId, deletedAt: null, AND: [messageLifetimeOpen()] },
       select: { id: true, senderId: true, createdAt: true },
       // La borne est DÉJÀ portée par le `in` (`unique` est refusé au-dessus de
       // RECEIPTS_MAX_WRITE_MESSAGE_IDS, juste au-dessus). Le `take` la rend
@@ -355,7 +355,7 @@ export async function applyReceipt(
   // l'exclusion « expéditeur » ne s'applique donc pas ici.
   if (params.caughtUpToMessageId !== undefined) {
     const belongs = await ctx.prisma.message.findFirst({
-      where: { id: params.caughtUpToMessageId, conversationId, deletedAt: null },
+      where: { id: params.caughtUpToMessageId, conversationId, deletedAt: null, AND: [messageLifetimeOpen()] },
       select: { id: true, createdAt: true },
     });
     if (!belongs) return failure(404, 'Message non trouvé');
@@ -585,7 +585,7 @@ async function resolveRequestedMessageIds(
     const rows = await ctx.prisma.message.findMany({
       where: {
         conversationId: reader.conversationId,
-        deletedAt: null,
+        deletedAt: null, AND: [messageLifetimeOpen()],
         ...(floor ? { createdAt: { gte: floor } } : {}),
       },
       orderBy: { createdAt: 'desc' },
@@ -629,7 +629,7 @@ async function readPeople(
   // liste NOMINATIVE (qui a reçu/lu, et quand) d'un message appartenant à
   // une conversation dont il n'est pas membre.
   const belongs = await ctx.prisma.message.findFirst({
-    where: { id: messageIds[0], conversationId: reader.conversationId, deletedAt: null },
+    where: { id: messageIds[0], conversationId: reader.conversationId, deletedAt: null, AND: [messageLifetimeOpen()] },
     select: { id: true },
   });
   if (!belongs) return failure(404, 'Message non trouvé');

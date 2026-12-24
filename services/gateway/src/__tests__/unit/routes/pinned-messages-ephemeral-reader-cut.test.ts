@@ -167,7 +167,13 @@ function messageRow(overrides: Row): Row {
 }
 
 const ROWS: Row[] = [
-  messageRow({ id: PLAIN_ID, content: 'Rappel : réunion déplacée' }),
+  messageRow({
+    id: PLAIN_ID,
+    content: 'Rappel : réunion déplacée',
+    lifetimeSeconds: 3600,
+    lifetimeStartedAt: NOW,
+    lifetimeEndsAt: new Date(NOW.getTime() + 3_600_000),
+  }),
   messageRow({
     id: EXPIRED_ID,
     content: 'Le code du coffre est 4719',
@@ -328,7 +334,8 @@ describe('GET /conversations/:id/pinned-messages — la protection servie est ce
 
     for (const key of protectionKeys) {
       expect(captured.pageSelect).toHaveProperty(key);
-      expect(byId(rows, PLAIN_ID)).toHaveProperty(key);
+      // Le départ du minuteur décide de l’échéance servie, il ne se sert pas.
+      if (key !== 'lifetimeStartedAt') expect(byId(rows, PLAIN_ID)).toHaveProperty(key);
     }
   });
 

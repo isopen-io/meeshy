@@ -61,6 +61,8 @@ const BLOOD_ENTRIES = [
 const BLOOD = new RegExp(`\\b(?:bloodBondedAmong|${BLOOD_ENTRIES.join('|')})\\s*(?:\\?\\.\\s*)?\\(`);
 
 const DETTE_SANG: Readonly<Record<string, string>> = {
+  'services/messaging/messageLifetime.ts':
+    "durée de vie en directe (#26334) : la loi décide qui un minuteur ATTEND, elle ne sert aucun accusé ; #26334 pose qu'un fantôme ne compte pas, l'échéance étant la même pour tous",
   'socketio/autoDeliveryReceipt.ts':
     "accusé AUTOMATIQUE de remise d'un destinataire en ligne : il décide si l'accusé s'ÉCRIT, avant toute diffusion, et la diffusion qui suit passe par `broadcastReadStatus` qui sert le Sang",
   'routes/conversations/shared-translations.ts':

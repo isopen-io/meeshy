@@ -27,6 +27,10 @@
  * cliquet en bruit (règle du balayage des schémas de réponse).
  */
 export const DELIBERATELY_WIDE: Readonly<Record<string, string>> = {
+  'services/conversations/conversationUpdateRights.ts#0':
+    "Le PAIR d'une directe, pas une audience (#26334) : on lit son compte pour REFUSER un réglage " +
+    "entre deux personnes dont l'une a bloqué l'autre. Un pair parti ou banni compte autant : " +
+    "l'écarter rouvrirait le réglage, et sa ligne de fil, malgré le blocage.",
   'routes/conversations/participants-banned.ts#1':
     "Les BANNIS, pas une audience à servir (#23697) : la liste que le modérateur lit pour " +
     "lever un bannissement ne sélectionne QUE les lignes dont `bannedAt` est posé, actives ou " +

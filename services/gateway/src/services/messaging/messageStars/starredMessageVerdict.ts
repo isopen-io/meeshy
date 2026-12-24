@@ -30,6 +30,7 @@
  * La colonne garde son mot quand il n'y a PAS d'échéance par lecteur : c'est
  * alors la seule horloge du message (vue unique, éphémère d'un client ancien).
  */
+import { isWithinMessageLifetime } from '@meeshy/shared/utils/message-lifetime';
 import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
 import { hasPerReaderEphemeralDeadline } from '@meeshy/shared/utils/ephemeral-countdown';
 
@@ -47,6 +48,8 @@ export type StarredMessageProtectionRow = {
   readonly createdAt: Date;
   readonly deletedAt: Date | null;
   readonly expiresAt: Date | null;
+  /** #26334 — l'échéance commune de la conversation. */
+  readonly lifetimeEndsAt: Date | null;
   /** La DURÉE déclarée — avec le bit flamme-œil, ce qui fait l'échéance par lecteur. */
   readonly ephemeralDuration: number | null;
   readonly isViewOnce: boolean;
@@ -83,7 +86,7 @@ function goneForReader(
   now: Date,
   ephemeralReader: EphemeralReaderResolution | undefined,
 ): boolean {
-  if (message.deletedAt != null) return true;
+  if (message.deletedAt != null || !isWithinMessageLifetime(message, now)) return true;
   return hasPerReaderEphemeralDeadline(message)
     ? !isEphemeralServableToReader(message, ephemeralReader, now)
     : hasExpired(message.expiresAt, now);

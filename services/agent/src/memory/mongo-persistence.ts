@@ -1,3 +1,4 @@
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import type { PrismaClient, UserRole } from '@meeshy/shared/prisma/client';
 import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import type { ToneProfile, ControlledUser, TraitValue } from '../graph/state';
@@ -758,7 +759,7 @@ export class MongoPersistence {
       where: {
         conversationId,
         createdAt: { gte: since },
-        deletedAt: null,
+        deletedAt: null, AND: [messageLifetimeOpen()],
         ...(excludeAgent ? { messageSource: { not: 'agent' } } : {}),
       },
     });
@@ -770,7 +771,7 @@ export class MongoPersistence {
       where: {
         conversationId,
         createdAt: { gte: since },
-        deletedAt: null,
+        deletedAt: null, AND: [messageLifetimeOpen()],
         ...(excludeAgent ? { messageSource: { not: 'agent' } } : {}),
       },
       select: { senderId: true },
@@ -823,7 +824,7 @@ export class MongoPersistence {
         conversationId,
         messageSource: 'agent',
         createdAt: { gte: since },
-        deletedAt: null,
+        deletedAt: null, AND: [messageLifetimeOpen()],
       },
       select: {
         id: true,
@@ -865,7 +866,7 @@ export class MongoPersistence {
     return this.prisma.message.findMany({
       where: {
         conversationId,
-        deletedAt: null,
+        deletedAt: null, AND: [messageLifetimeOpen()],
       },
       include: {
         sender: {

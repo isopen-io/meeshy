@@ -2,6 +2,7 @@
  * Metadata and management routes for attachments
  */
 
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { AttachmentService } from '../../services/attachments';
@@ -219,7 +220,7 @@ export async function registerMetadataRoutes(
     // NOMMÉ plutôt qu'à une page.
     const visible = await prisma.message.findFirst({
       where: applyPersonalHistoryHiding(
-        applyHistoryFloor({ id: message.id, conversationId: message.conversationId }, historyFloor),
+        applyHistoryFloor({ id: message.id, conversationId: message.conversationId, AND: [messageLifetimeOpen()] }, historyFloor),
         personalHiding
       ),
       select: { id: true },
@@ -521,7 +522,7 @@ export async function registerMetadataRoutes(
         const messageId = attachment.messageId ?? null;
         if (!hasPermission) {
           // #26215 — une pièce que l'historique ne lui ouvre pas répond comme une pièce inconnue.
-          const placed = messageId ? await prisma.message.findUnique({ where: { id: messageId }, select: { conversationId: true, createdAt: true } }) : null;
+          const placed = messageId ? await prisma.message.findUnique({ where: { id: messageId }, select: { conversationId: true, createdAt: true, lifetimeEndsAt: true } }) : null;
           if (placed && await hiddenFromMember(prisma, historyReaderFromAuthContext(authContext), placed)) return sendNotFound(reply, 'Attachment not found');
           return sendForbidden(reply, 'Insufficient permissions - You can only delete your own attachments');
         }

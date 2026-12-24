@@ -353,6 +353,11 @@ export const conversationSchema = {
       description: 'Minimum seconds between messages per user (0 = disabled)',
       default: 0
     },
+    messageLifetimeSeconds: {
+      type: 'integer',
+      nullable: true,
+      description: 'Common message lifetime in seconds (null = disabled) — #26334'
+    },
 
     // Configuration
     encryptionProtocol: {
@@ -671,6 +676,11 @@ export const conversationMinimalSchema = {
       type: 'number',
       nullable: true,
       description: 'Minimum seconds between messages per user (0 = disabled)'
+    },
+    messageLifetimeSeconds: {
+      type: 'integer',
+      nullable: true,
+      description: 'Common message lifetime in seconds (null = disabled) — #26334'
     },
     autoTranslateEnabled: {
       type: 'boolean',

@@ -46,7 +46,7 @@ import { shouldProcessAudioAttachment } from '../../utils/transcription';
 import { capturePostReplyTo } from './capturePostReplyTo';
 import { clientDeclaredMetadata } from './clientDeclaredMetadata';
 import { E2EE_PLAINTEXT_LOCATION_WITHHELD } from '../location/sharedPlace';
-import { LIVE_MESSAGE_MARK } from './liveMessage';
+import { LIVE_MESSAGE_MARK, lifetimeAtSend } from './liveMessage';
 import { announcesAsBringReply, bornMaskedFor, bringMetadataOf, envelopesFor, notifyBringLinkReply } from './bringLinkedMessage';
 import type { AdmittedBringLink } from '../bring/bringSendLink';
 import { writtenHiddenFrom } from '../../socketio/maskedReaders';
@@ -449,7 +449,7 @@ export class MessageProcessor {
       effectFlags,
       isViewOnce: data.isViewOnce || false,
       maxViewOnceCount: data.maxViewOnceCount ?? null,
-      ...LIVE_MESSAGE_MARK,
+      ...LIVE_MESSAGE_MARK, ...(await lifetimeAtSend(this.prisma, { conversationId: data.conversationId, senderId: data.senderId, conversation: regime })),
       ...bornMaskedFor(request.bringLink),
       ...(data.clientMessageId ? { clientMessageId: data.clientMessageId } : {})
     } as const;

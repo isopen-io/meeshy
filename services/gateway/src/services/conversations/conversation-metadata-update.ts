@@ -26,8 +26,8 @@ import { participationEstVivante } from '../../routes/conversations/utils/access
 import { SecuritySanitizer } from '../../utils/sanitize.js';
 
 /**
- * Les huit réglages que `conversation:updated` peut annoncer, DÉRIVÉS du
- * contrat plutôt que redéclarés : un neuvième réglage ajouté ici ne compile
+ * Les neuf réglages que `conversation:updated` peut annoncer, DÉRIVÉS du
+ * contrat plutôt que redéclarés : un dixième réglage ajouté ici ne compile
  * pas tant qu'il n'est pas déclaré sur `ConversationUpdatedEventData`.
  *
  * Une clé ABSENTE veut dire « ce réglage n'a pas bougé », jamais « remets-le à
@@ -37,6 +37,7 @@ export type ConversationMetadataChanges = Partial<Pick<
   ConversationUpdatedEventData,
   'title' | 'description' | 'avatar' | 'banner' | 'defaultWriteRole'
   | 'isAnnouncementChannel' | 'slowModeSeconds' | 'autoTranslateEnabled'
+  | 'messageLifetimeSeconds'
 >>;
 
 /** Le corps tel que les deux routes le reçoivent — tous les champs facultatifs. */
@@ -49,6 +50,8 @@ export type ConversationMetadataBody = {
   readonly isAnnouncementChannel?: boolean;
   readonly slowModeSeconds?: number;
   readonly autoTranslateEnabled?: boolean;
+  /** #26334 — `null` désactive ; vaut pour les messages SUIVANTS. */
+  readonly messageLifetimeSeconds?: number | null;
 };
 
 /**
@@ -77,6 +80,7 @@ export function composeConversationUpdate(body: ConversationMetadataBody): {
     ...(body.isAnnouncementChannel !== undefined && { isAnnouncementChannel: body.isAnnouncementChannel }),
     ...(body.slowModeSeconds !== undefined && { slowModeSeconds: body.slowModeSeconds }),
     ...(body.autoTranslateEnabled !== undefined && { autoTranslateEnabled: body.autoTranslateEnabled }),
+    ...(body.messageLifetimeSeconds !== undefined && { messageLifetimeSeconds: body.messageLifetimeSeconds }),
   };
 
   return { updateData: { ...changes }, changedFields: { ...changes } };

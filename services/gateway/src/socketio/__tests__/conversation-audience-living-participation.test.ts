@@ -111,7 +111,9 @@ describe('audiences de diffusion — l’appartenance VIVANTE, par la même cons
     // `where` ne portait aucun étalement, le relevé l'écartait EN SILENCE ;
     // l'épellation de la loi par spread la fait publier en
     // `portée-indirecte`. Ce plafond borne la dette, il ne la nie pas.
-    expect(unjudgeable.length).toBeLessThanOrEqual(53);
+    // 54 depuis #26334 : les directes d'UN compte (`userId` + la loi étalée),
+    // lues quand il devient fantôme — ses appartenances, pas une audience.
+    expect(unjudgeable.length).toBeLessThanOrEqual(54);
     for (const read of unjudgeable) {
       expect(read.form).toMatch(/^(variable|appel|ternaire|absent|portée-indirecte|clé-indirecte|modèle-indécidable)$/);
     }

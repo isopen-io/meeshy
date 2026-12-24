@@ -4,6 +4,7 @@
  * découpage #4284. Aucune logique de route ici : uniquement les constantes
  * `select`/`include` et leurs doc-comments d'origine, déplacés verbatim.
  */
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import type { Prisma } from '@meeshy/shared/prisma/client';
 import { MESSAGE_ATTACHMENT_ORDER } from '../../services/attachments/attachmentIncludes';
 import { conversationActiveMemberCountSelect } from './utils/active-member-count';
@@ -356,6 +357,7 @@ export const conversationListQuerySelect = (viewerId: string) => ({
   defaultWriteRole: true,
   isAnnouncementChannel: true,
   slowModeSeconds: true,
+  messageLifetimeSeconds: true,
   autoTranslateEnabled: true,
   // #10720 — le chiffrement est optionnel par conversation : la fiche le lit ici.
   encryptionMode: true,
@@ -385,7 +387,7 @@ export const conversationListQuerySelect = (viewerId: string) => ({
     take: 1,
     select: conversationUserPreferencesSelect
   },
-  messages: CONVERSATION_LAST_MESSAGE_PREVIEW_QUERY
+  messages: conversationLastMessagePreviewQuery()
 }) as const;
 
 /**
@@ -400,12 +402,13 @@ export const conversationListQuerySelect = (viewerId: string) => ({
  *
  * #9630 — un avis de capture est une ligne silencieuse : jamais l'aperçu.
  */
-export const CONVERSATION_LAST_MESSAGE_PREVIEW_QUERY = {
-  where: withoutCaptureNotices({ deletedAt: null }),
+export const conversationLastMessagePreviewQuery = () => ({
+  // #26334 — une FONCTION : l'échéance se juge à l'instant de la requête.
+  where: withoutCaptureNotices({ deletedAt: null, AND: [messageLifetimeOpen()] }),
   orderBy: { createdAt: 'desc' as const },
   take: 1,
   select: conversationLastMessagePreviewSelect,
-} as const;
+}) as const;
 
 /** La forme d'une ligne rendue par `prisma.conversation.findMany({ select: conversationListQuerySelect(...) })`. */
 export type ConversationListRow = Prisma.ConversationGetPayload<{

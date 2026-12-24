@@ -59,6 +59,7 @@ const reglages = {
     defaultWriteRole: chaineNulle,
     isAnnouncementChannel: booleenNul,
     slowModeSeconds: { type: 'number', nullable: true },
+    messageLifetimeSeconds: { type: 'integer', nullable: true },
     autoTranslateEnabled: booleenNul,
     encryptionMode: chaineNulle,
   },

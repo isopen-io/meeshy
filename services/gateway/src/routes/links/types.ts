@@ -442,6 +442,8 @@ export const messageSchema = {
     isBlurred: { type: 'boolean', description: 'Content blurred until tap to reveal' },
     effectFlags: { type: 'number', description: 'Bitfield for message effects (blurred / ephemeral / view-once)' },
     expiresAt: { type: 'string', format: 'date-time', nullable: true, description: 'Self-destruct timestamp' },
+    lifetimeSeconds: { type: 'integer', nullable: true, description: 'Conversation message lifetime, in seconds (#26334)' },
+    lifetimeEndsAt: { type: 'string', format: 'date-time', nullable: true, description: 'When the message stops being served; null while delivery is awaited' },
     // Le SENS des messages système (avis d'arrivée, résumé d'appel) vit dans
     // `metadata` + `messageSource` — sans eux, le visiteur anonyme ne peut pas
     // les rendre dans SA langue et retombe sur le repli français stocké.

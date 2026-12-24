@@ -4,6 +4,7 @@
  * GET /attachments/:attachmentId/status-details. Issue #4284. Point d'entrée :
  * messages.ts.
  */
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import { signReaderAttachmentsIn, type ReaderBoundMessage, type SignableAttachment } from '../services/attachments/signedAttachmentUrls';
 import { readerFileUrlSignerFromEnv } from '../services/attachments/readerFileSignature';
 import { withServedEditAttribution } from '@meeshy/shared/utils/message-edit-attribution';
@@ -216,7 +217,7 @@ export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: Messa
       prisma.message.findFirst({
         where: {
           id: messageId,
-          deletedAt: null
+          deletedAt: null, AND: [messageLifetimeOpen()]
         },
         select: {
           id: true,
@@ -545,7 +546,7 @@ export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: Messa
       const message = await prisma.message.findFirst({
         where: {
           id: messageId,
-          deletedAt: null
+          deletedAt: null, AND: [messageLifetimeOpen()]
         },
         select: {
           id: true,
@@ -554,7 +555,7 @@ export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: Messa
           translations: true,
           conversationId: true,
           createdAt: true,
-          deletedAt: true,
+          deletedAt: true, lifetimeEndsAt: true,
           senderId: true,
           isViewOnce: true,
           messageType: true,
@@ -647,7 +648,7 @@ export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: Messa
       const message = await prisma.message.findFirst({
         where: {
           id: messageId,
-          deletedAt: null
+          deletedAt: null, AND: [messageLifetimeOpen()]
         },
         include: {
           conversation: {
@@ -746,7 +747,7 @@ export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: Messa
         // lève `PrismaClientValidationError` à chaque appel.
         where: {
           id: attachmentId,
-          message: { is: { deletedAt: null } }
+          message: { is: { deletedAt: null, AND: [messageLifetimeOpen()] } }
         },
         include: {
           message: {

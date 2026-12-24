@@ -10,6 +10,7 @@
  * d'enregistrement Fastify original (`route-manifest.json` en dépend). Voir
  * `messages.ts` pour le composeur (`registerMessagesRoutes`).
  */
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import { FastifyInstance } from 'fastify';
 import { apiPath } from '@meeshy/shared/api/prefix';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
@@ -209,7 +210,7 @@ export function registerMarkUnreadRoute(
       const latestMessage = await prisma.message.findFirst({
         where: {
           conversationId,
-          deletedAt: null,
+          deletedAt: null, AND: [messageLifetimeOpen()],
           senderId: { not: currentParticipant.id }
         },
         orderBy: { createdAt: 'desc' },
@@ -229,7 +230,7 @@ export function registerMarkUnreadRoute(
       const previousMessage = await prisma.message.findFirst({
         where: {
           conversationId,
-          deletedAt: null,
+          deletedAt: null, AND: [messageLifetimeOpen()],
           createdAt: { lt: latestMessage.createdAt }
         },
         orderBy: { createdAt: 'desc' },
@@ -266,7 +267,7 @@ export function registerMarkUnreadRoute(
       const fresherOtherMessage = await prisma.message.findFirst({
         where: {
           conversationId,
-          deletedAt: null,
+          deletedAt: null, AND: [messageLifetimeOpen()],
           senderId: { not: currentParticipant.id },
           createdAt: { gt: latestMessage.createdAt }
         },

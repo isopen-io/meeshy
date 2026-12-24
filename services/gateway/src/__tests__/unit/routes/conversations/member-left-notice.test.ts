@@ -36,6 +36,7 @@ function makePrisma(role: string, remaining: Array<Record<string, unknown>>) {
     },
     notification: { findMany: jest.fn<any>().mockResolvedValue([]) },
     conversation: {
+      findUnique: jest.fn<any>().mockResolvedValue(null),
       update: jest.fn<any>().mockResolvedValue({ id: CONV_ID, isActive: false, participants: [] }),
       count: jest.fn<any>().mockResolvedValue(0),
     },

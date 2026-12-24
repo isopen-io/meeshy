@@ -34,6 +34,7 @@
  * d'être committé, et une lecture servie par un secondaire en retard sur le jeu
  * de réplicas rend `null` pour un message parfaitement vivant.
  */
+import { isWithinMessageLifetime } from '@meeshy/shared/utils/message-lifetime';
 export type MessageLiveness = 'live' | 'gone' | 'unknown';
 
 /**
@@ -50,6 +51,7 @@ export const MESSAGE_LIVENESS_SELECT = {
   deletedAt: true,
   expiresAt: true,
   viewOnceBurnedAt: true,
+  lifetimeEndsAt: true,
 } as const;
 
 /** La forme minimale sur laquelle la loi se prononce. */
@@ -57,6 +59,8 @@ export type MessageLivenessRow = {
   readonly deletedAt?: Date | null;
   readonly expiresAt?: Date | null;
   readonly viewOnceBurnedAt?: Date | null;
+  /** #26334 — échéance COMMUNE de la durée de vie de la conversation. */
+  readonly lifetimeEndsAt?: Date | null;
 };
 
 /**
@@ -82,6 +86,7 @@ export const messageLivenessRowOf = (row: MessageLivenessRow): Required<MessageL
   deletedAt: row.deletedAt ?? null,
   expiresAt: row.expiresAt ?? null,
   viewOnceBurnedAt: row.viewOnceBurnedAt ?? null,
+  lifetimeEndsAt: row.lifetimeEndsAt ?? null,
 });
 
 /**
@@ -108,7 +113,7 @@ export const messageLivenessRowOf = (row: MessageLivenessRow): Required<MessageL
  * l'effacement du contenu. Sa présence est donc une DÉCLARATION que le clair
  * n'existe plus, jamais un indice.
  */
-export type MessageDeathCause = 'soft-deleted' | 'expired' | 'view-once-burned';
+export type MessageDeathCause = 'soft-deleted' | 'expired' | 'view-once-burned' | 'lifetime-ended';
 
 /**
  * Le verdict, avec sa CAUSE quand il y en a une.
@@ -154,5 +159,7 @@ export function messageLivenessOf(
   // d'une vue unique SURVIT à sa purge (c'est la raison d'être du module), donc
   // rien d'autre dans la ligne ne dit que son contenu est parti.
   if (message.viewOnceBurnedAt) return { liveness: 'gone', cause: 'view-once-burned' };
+  // #26334 — la durée de vie de la conversation est close : plus servi, contenu conservé.
+  if (!isWithinMessageLifetime(message, now)) return { liveness: 'gone', cause: 'lifetime-ended' };
   return { liveness: 'live' };
 }

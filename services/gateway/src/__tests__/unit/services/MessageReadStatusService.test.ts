@@ -12,6 +12,7 @@
  * @jest-environment node
  */
 
+import { LIFETIME_OPEN } from '../../helpers/lifetime-where';
 import { MessageReadStatusService, buildCursorFreshnessGuard } from '../../../services/MessageReadStatusService';
 import { clearPrivacyPreferencesCache } from '../../../services/preferences/privacy-cache';
 
@@ -226,6 +227,7 @@ describe('MessageReadStatusService', () => {
         where: {
           conversationId: testConversationId,
           deletedAt: null,
+          AND: LIFETIME_OPEN,
           senderId: { not: testParticipantId },
           createdAt: { gt: lastReadAt },
         },
@@ -254,6 +256,7 @@ describe('MessageReadStatusService', () => {
         where: {
           conversationId: testConversationId,
           deletedAt: null,
+          AND: LIFETIME_OPEN,
           senderId: { not: testParticipantId },
           createdAt: { gt: joinedAt },
         },
@@ -279,6 +282,7 @@ describe('MessageReadStatusService', () => {
         where: {
           conversationId: testConversationId,
           deletedAt: null,
+          AND: LIFETIME_OPEN,
           senderId: { not: testParticipantId },
           createdAt: { gt: joinedAt },
         },
@@ -321,6 +325,7 @@ describe('MessageReadStatusService', () => {
         where: {
           conversationId: testConversationId,
           deletedAt: null,
+          AND: LIFETIME_OPEN,
           senderId: { not: realParticipantId },
           createdAt: { gt: lastReadAt },
         },
@@ -380,6 +385,7 @@ describe('MessageReadStatusService', () => {
         where: {
           conversationId: testConversationId,
           deletedAt: null,
+          AND: LIFETIME_OPEN,
           senderId: { not: testParticipantId },
           createdAt: { gt: lastReadMessageCreatedAt },
         },
@@ -507,7 +513,7 @@ describe('MessageReadStatusService', () => {
       await service.markMessagesAsReceived(testParticipantId, testConversationId);
 
       expect(mockPrisma.message.findFirst).toHaveBeenCalledWith({
-        where: { conversationId: testConversationId, deletedAt: null },
+        where: { conversationId: testConversationId, deletedAt: null, AND: LIFETIME_OPEN },
         orderBy: { createdAt: 'desc' },
         select: { id: true }
       });

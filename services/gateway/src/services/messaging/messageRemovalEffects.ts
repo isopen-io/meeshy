@@ -1,3 +1,4 @@
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import {
@@ -283,7 +284,7 @@ export async function recomputeConversationLastMessageAt(
  */
 async function latestLines(prisma: PrismaClient, conversationId: string, { authorId, skip = 0 }: { readonly authorId?: string; readonly skip?: number } = {}): Promise<{ readonly shared?: Date; readonly masked?: Date }> {
   const line = await prisma.message.findFirst({
-    where: withoutCaptureNotices({ conversationId, deletedAt: null }),
+    where: withoutCaptureNotices({ conversationId, deletedAt: null, AND: [messageLifetimeOpen()] }),
     orderBy: { createdAt: 'desc' },
     select: { createdAt: true, senderId: true, ...BORN_MASKED_SELECT },
     ...(skip > 0 ? { skip } : {}),
@@ -322,6 +323,11 @@ export async function applyMessageRemovalEffects(
      * appelant de production ne le passe, donc aucun ne peut l'oublier.
      */
     readonly deliveryQueue?: QueuedMessagePurger;
+    /**
+     * #26334 — la fin de vie d'un message le TAIT sans le détruire : ses
+     * traductions partagées restent, avec le reste de son contenu (#26336).
+     */
+    readonly keepsContent?: boolean;
   } = {}
 ): Promise<void> {
   // La copie EN MÉMOIRE de ses traductions (#16557). L'écrivain vient de vider
@@ -338,7 +344,7 @@ export async function applyMessageRemovalEffects(
   // qu'elle ne lit que `message.id` : rien de ce qui suit ne peut l'invalider.
   // BEST-EFFORT à l'intérieur de l'unité même (`eraseSharedTranslations`) :
   // elle ne lève jamais, donc aucun `try` ici.
-  await eraseSharedTranslations(prisma, { messageIds: [message.id] });
+  if (!options.keepsContent) await eraseSharedTranslations(prisma, { messageIds: [message.id] });
 
   // La QUATRIÈME copie résiduelle du texte, et la seule qui vivait hors de
   // Mongo (#16706). Cette unité en balayait déjà trois — le cache du

@@ -16,6 +16,7 @@
  * avant ce service : il reçoit un participant ACTIF d'une conversation qui
  * n'est pas chiffrée de bout en bout.
  */
+import { messageLifetimeOpen, type MessageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import {
   admitPollChoice,
   pollIsClosed,
@@ -79,7 +80,7 @@ export type PollPrisma = {
   };
   readonly message: {
     findFirst(args: {
-      where: { id: string; conversationId: string; deletedAt: null };
+      where: { id: string; conversationId: string; deletedAt: null; AND: MessageLifetimeOpen[] };
       select: { id: true };
     }): Promise<{ id: string } | null>;
   };
@@ -183,7 +184,7 @@ export async function loadPoll(
   const row = await prisma.poll.findUnique({ where: { messageId: key.messageId } });
   if (!row || row.conversationId !== key.conversationId) return null;
   const message = await prisma.message.findFirst({
-    where: { id: key.messageId, conversationId: key.conversationId, deletedAt: null },
+    where: { id: key.messageId, conversationId: key.conversationId, deletedAt: null, AND: [messageLifetimeOpen()] },
     select: { id: true },
   });
   return message ? recordOf(row) : null;

@@ -5,6 +5,7 @@
  * dans les messages, ainsi que la suggestion d'utilisateurs pour l'autocomplete.
  */
 
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import { PrismaClient, User } from '@meeshy/shared/prisma/client';
 import { getCacheStore } from './CacheStore';
 import { enhancedLogger } from '../utils/logger-enhanced';
@@ -494,7 +495,7 @@ export class MentionService {
       where: {
         mentionedUserId: userId,
         message: {
-          deletedAt: null,
+          deletedAt: null, AND: [messageLifetimeOpen()],
           conversation: {
             participants: {
               // #20969 — la LOI, pas `isActive` nu : un banni-mais-actif lisait

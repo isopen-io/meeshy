@@ -35,7 +35,7 @@ import { fireAndForget } from './calls/fireAndForget';
 import { notifyMissedCallAfterEndDetached } from './calls/missedCallAfterEnd';
 import { LoneSurvivorGrace } from './calls/loneSurvivorGrace';
 import { isDuoCall } from './calls/answeredCallRoster';
-import { LIVE_MESSAGE_MARK } from './messaging/liveMessage';
+import { LIVE_MESSAGE_MARK, lifetimeAtSend } from './messaging/liveMessage';
 import { isConversationClosed } from './messaging/conversationWriteAdmission';
 import type { CallHistoryItem } from './callHistory';
 import { listCallHistory } from './calls/callHistoryList';
@@ -2815,7 +2815,7 @@ export class CallService {
           messageSource: 'system',
           metadata: (callMetadata ?? undefined) as unknown as Prisma.InputJsonValue | undefined,
           clientMessageId: callSummaryClientMessageId(call.id),
-          ...LIVE_MESSAGE_MARK
+          ...LIVE_MESSAGE_MARK, ...(await lifetimeAtSend(this.prisma, { conversationId: call.conversationId, senderId: initiatorParticipant.id }))
         },
         include: CALL_SUMMARY_MESSAGE_INCLUDE
       });
@@ -2909,7 +2909,7 @@ export class CallService {
           messageSource: 'system',
           metadata: callMetadata as unknown as Prisma.InputJsonValue,
           clientMessageId: callSummaryClientMessageId(call.id),
-          ...LIVE_MESSAGE_MARK
+          ...LIVE_MESSAGE_MARK, ...(await lifetimeAtSend(this.prisma, { conversationId: call.conversationId, senderId: initiatorParticipant.id }))
         },
         include: CALL_SUMMARY_MESSAGE_INCLUDE
       });

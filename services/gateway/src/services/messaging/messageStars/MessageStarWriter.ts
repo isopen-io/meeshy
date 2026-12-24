@@ -51,6 +51,7 @@ const STAR_ADMISSION_MESSAGE_SELECT = {
   createdAt: true,
   deletedAt: true,
   expiresAt: true,
+  lifetimeEndsAt: true,
   ephemeralDuration: true,
   isViewOnce: true,
   isBlurred: true,

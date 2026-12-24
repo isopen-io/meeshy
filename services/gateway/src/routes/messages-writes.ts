@@ -4,6 +4,7 @@
  * /attachments/:attachmentId/status (marquage écouté/vu/téléchargé). Issue
  * #4284. Point d'entrée : messages.ts.
  */
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import { FastifyInstance } from 'fastify';
 import { sharesTrace } from '@meeshy/shared/utils/trace-visibility';
 import { normalizeLanguageCode } from '@meeshy/shared/utils/language-normalize';
@@ -187,7 +188,7 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
           prisma.message.findFirst({
             where: {
               id: messageId,
-              deletedAt: null
+              deletedAt: null, AND: [messageLifetimeOpen()]
             },
             include: {
               sender: { select: { userId: true } },
@@ -560,7 +561,7 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
           prisma.message.findFirst({
             where: {
               id: messageId,
-              deletedAt: null
+              deletedAt: null, AND: [messageLifetimeOpen()]
             },
             include: {
               sender: {

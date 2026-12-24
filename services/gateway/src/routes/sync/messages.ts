@@ -1,3 +1,4 @@
+import { withinMessageLifetime } from '@meeshy/shared/utils/message-lifetime';
 import type { FastifyInstance } from 'fastify';
 import { withServedEditAttribution, type EditAttributionReader } from '@meeshy/shared/utils/message-edit-attribution';
 import { servedClientMessageId } from '../../services/messaging/clientMessageIdOwnership';
@@ -447,6 +448,8 @@ const syncMessageSchema = {
     effectFlags: { type: 'number' },
     expiresAt: { type: 'string', format: 'date-time', nullable: true },
     ephemeralDuration: { type: 'integer', nullable: true },
+    lifetimeSeconds: { type: 'integer', nullable: true },
+    lifetimeEndsAt: { type: 'string', format: 'date-time', nullable: true },
     location: {
       ...sharedPlaceResponseSchema,
       description: 'Lieu partagé — hissé depuis metadata.location par hoistLocationOnto, la même projection que messages-list',
@@ -600,7 +603,7 @@ export async function syncMessages(opts: {
   // portée faisait rejeter TOUTE la page de synchro (#6516).
   const changedRows = await withOrphanedSenderRepair({ prisma, conversationIds }, () =>
     prisma.message.findMany({
-      where: {
+      where: withinMessageLifetime({
         conversationId: { in: [...conversationIds] },
         deletedAt: null,
         ...historyFloor,
@@ -612,7 +615,7 @@ export async function syncMessages(opts: {
               ],
             }
           : { updatedAt: { gt: sinceDate } }),
-      },
+      }),
       select: selectForFields(syncMessagePlan, fields),
       orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
       take: cap + 1,

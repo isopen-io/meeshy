@@ -1,3 +1,4 @@
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import { FastifyInstance } from 'fastify';
 import { createUnifiedAuthMiddleware, UnifiedAuthRequest } from '../middleware/auth.js';
 import { MentionService } from '../services/MentionService.js';
@@ -142,7 +143,7 @@ export default async function mentionRoutes(fastify: FastifyInstance) {
       const message = await prisma.message.findFirst({
         where: {
           id: messageId,
-          deletedAt: null,
+          deletedAt: null, AND: [messageLifetimeOpen()],
           conversation: {
             participants: {
               some: { ...PARTICIPATION_VIVANTE, userId }

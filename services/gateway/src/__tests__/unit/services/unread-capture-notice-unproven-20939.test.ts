@@ -22,6 +22,7 @@
  * @jest-environment node
  */
 
+import { withoutLifetime } from '../../helpers/lifetime-where';
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 
 import { CAPTURE_NOTICE_KIND } from '@meeshy/shared/utils/capture-notice';
@@ -103,15 +104,15 @@ const WINDOW_ROWS = [
  * témoin.
  */
 const isCaptureNoticeRead = (args: any): boolean =>
-  Array.isArray(args?.where?.AND) && Array.isArray(args?.where?.id?.in);
+  Array.isArray(withoutLifetime(args?.where)?.AND) && Array.isArray(args?.where?.id?.in);
 
 /** Le relevé des candidats de l'axe 1 : `AND`, mais porté par la conversation. */
 const isCandidateSweep = (args: any): boolean =>
-  Array.isArray(args?.where?.AND) && args?.where?.id?.in === undefined;
+  Array.isArray(withoutLifetime(args?.where)?.AND) && args?.where?.id?.in === undefined;
 
 /** Ce que l'avis NOMME : `id.in` SANS `AND`. La lecture qui décide de QUI il compte. */
 const isCapturedRead = (args: any): boolean =>
-  !Array.isArray(args?.where?.AND) && Array.isArray(args?.where?.id?.in);
+  !Array.isArray(withoutLifetime(args?.where)?.AND) && Array.isArray(args?.where?.id?.in);
 
 function prismaWhereOnlyTheCaptureReadFalls(options: {
   readonly candidates: boolean;

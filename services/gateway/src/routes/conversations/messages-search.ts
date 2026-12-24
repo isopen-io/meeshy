@@ -6,6 +6,7 @@
  * plancher d'historique). Voir `messages.ts` pour le composeur
  * (`registerMessagesRoutes`), qui appelle `registerMessageSearchRoute`.
  */
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import { servedLinkMetadata } from '../../services/messaging/linkTrackingAuthor';
 import { withNoticeUsernames } from '../../services/messaging/noticeUsernames';
 import { withCallSummaryParticipantNames } from '../../services/calls/callSummaryParticipantNames';
@@ -171,7 +172,7 @@ export function registerMessageSearchRoute(
       const queryLower = q.toLowerCase().trim();
 
       // #25192 — le texte OU le nom d'une pièce jointe (`searchTermMatch`).
-      const whereClause: any = withSearchTerm({ conversationId, deletedAt: null }, queryLower);
+      const whereClause: any = withSearchTerm({ conversationId, deletedAt: null, AND: [messageLifetimeOpen()] }, queryLower);
 
       if (cursor) {
         // Oracle d'horodatage fermé (#4177) — même défaut, même correctif que
@@ -268,6 +269,7 @@ export function registerMessageSearchRoute(
                   {
                     conversationId,
                     deletedAt: null,
+                    AND: [messageLifetimeOpen()],
                     NOT: { content: { contains: queryLower, mode: 'insensitive' } },
                     translations: { not: { equals: null } },
                     ...(cursor ? { createdAt: whereClause.createdAt } : {})

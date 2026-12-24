@@ -9,7 +9,7 @@
 import type { PrismaClient, Message } from '@meeshy/shared/prisma/client';
 import { generateConversationIdentifier } from '@meeshy/shared/utils/conversation-helpers';
 import { enhancedLogger } from '../../utils/logger-enhanced';
-import { LIVE_MESSAGE_MARK } from '../messaging/liveMessage';
+import { LIVE_MESSAGE_MARK, lifetimeAtSend } from '../messaging/liveMessage';
 import { assertPlaintextAdmitted, E2eePlaintextRefusedError } from '../messaging/e2eePlaintextAdmission';
 import { settleWrittenMessage } from '../messaging/writtenRegimeSettlement';
 import { implicitConversationRegime } from '../conversations/creationRegime';
@@ -60,7 +60,7 @@ export async function saveTranslationPathMessage(
         originalLanguage: messageData.originalLanguage,
         messageType: messageData.messageType || 'text',
         replyToId: messageData.replyToId || null,
-        ...LIVE_MESSAGE_MARK
+        ...LIVE_MESSAGE_MARK, ...(await lifetimeAtSend(prisma, { conversationId: messageData.conversationId, senderId: messageData.senderId, conversation: existingConversation }))
       }
     });
 

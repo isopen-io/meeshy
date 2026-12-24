@@ -18,6 +18,7 @@
  *
  * Une lecture qui échoue LÈVE : l'appelant ferme.
  */
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { relationPairKey, type RelationLevel, type RelationTransition } from '@meeshy/shared/types/relation';
 import {
@@ -97,7 +98,7 @@ async function messageFacts(prisma: PrismaClient, viewerId: string, targetId: st
     conversationId: { in: conversationIds },
     senderId: { in: authorIds },
     messageSource: 'user',
-    deletedAt: null,
+    deletedAt: null, AND: [messageLifetimeOpen()],
   };
   const [first, total] = await Promise.all([
     prisma.message.findFirst({ where, orderBy: { createdAt: 'asc' }, select: { createdAt: true } }),

@@ -221,6 +221,39 @@ describe('PATCH /admin/conversations/:conversationId', () => {
     await app.close();
   });
 
+  it('#26334 — la durée de vie d\'un tête-à-tête appartient à ses deux membres (403 codé)', async () => {
+    const { app, prisma } = await monter('ADMIN', fauxPrisma({ type: 'direct' }));
+    const res = await patchConv(app, { messageLifetimeSeconds: 3600, reason: MOTIF });
+    expect(res.statusCode).toBe(403);
+    expect(res.json().code).toBe('MESSAGE_LIFETIME_FORBIDDEN');
+    expect(prisma.conversation.update).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('#26334 — la durée de vie d\'un groupe s\'écrit, s\'annonce et se trace', async () => {
+    const { app, prisma } = await monter('ADMIN');
+    const res = await patchConv(app, { messageLifetimeSeconds: 3600, reason: MOTIF });
+    expect(res.statusCode).toBe(200);
+    expect((prisma.conversation.update.mock.calls[0] as unknown as [{ data: AnyRecord }])[0].data).toEqual({ messageLifetimeSeconds: 3600 });
+    const trace = (prisma.adminAuditLog.create.mock.calls[0] as unknown as [{ data: AnyRecord }])[0].data;
+    expect(JSON.stringify(trace)).toContain('messageLifetimeSeconds');
+    await app.close();
+  });
+
+  it.each([60, 5400, 157_680_000])('#26334 — la route d\'administration admet la même durée que celle des membres (%p s)', async (value) => {
+    const { app, prisma } = await monter('ADMIN');
+    expect((await patchConv(app, { messageLifetimeSeconds: value, reason: MOTIF })).statusCode).toBe(200);
+    expect((prisma.conversation.update.mock.calls[0] as unknown as [{ data: AnyRecord }])[0].data).toEqual({ messageLifetimeSeconds: value });
+    await app.close();
+  });
+
+  it.each([0, 59, 61, 157_680_060, -60, 90.5])('#26334 — et refuse les mêmes (%p : 400, rien d\'écrit)', async (value) => {
+    const { app, prisma } = await monter('ADMIN');
+    expect((await patchConv(app, { messageLifetimeSeconds: value, reason: MOTIF })).statusCode).toBe(400);
+    expect(prisma.conversation.update).not.toHaveBeenCalled();
+    await app.close();
+  });
+
   it('refuse la traduction automatique sur une conversation chiffrée de bout en bout (400)', async () => {
     const { app, prisma } = await monter('ADMIN', fauxPrisma({ encryptionMode: 'e2ee' }));
     const res = await patchConv(app, { autoTranslateEnabled: true, reason: MOTIF });

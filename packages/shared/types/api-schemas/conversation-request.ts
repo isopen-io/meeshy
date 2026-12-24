@@ -9,6 +9,8 @@
  * @module @meeshy/shared/types/api-schemas/conversation-request
  */
 
+import { MESSAGE_LIFETIME_BOUNDS_SECONDS } from '../../utils/message-lifetime.js';
+
 // =============================================================================
 // CONVERSATION REQUEST SCHEMAS
 // =============================================================================
@@ -117,6 +119,16 @@ export const updateConversationRequestSchema = {
     autoTranslateEnabled: {
       type: 'boolean',
       description: 'Auto-translation for this conversation (creator/admin only)'
+    },
+    messageLifetimeSeconds: {
+      type: 'integer',
+      nullable: true,
+      minimum: MESSAGE_LIFETIME_BOUNDS_SECONDS.min,
+      maximum: MESSAGE_LIFETIME_BOUNDS_SECONDS.max,
+      multipleOf: MESSAGE_LIFETIME_BOUNDS_SECONDS.step,
+      description:
+        'Message lifetime in seconds (#26334): whole minutes, from 1 minute to 5 years; null disables. Applies to later messages only. ' +
+        'Creator/admin in a group, either member in a direct conversation; refused on the global conversation.'
     }
     // `type` a été RETIRÉ : il n'était accepté que par la route jumelle
     // supprimée de `sharing.ts`, aucun client ne l'envoie, et muter le type

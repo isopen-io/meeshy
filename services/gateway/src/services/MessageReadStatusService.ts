@@ -13,6 +13,7 @@
  * - AttachmentStatusEntry est conservé pour le suivi granulaire des médias (audio écouté, vidéo vue).
  */
 
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import { readDedupKey, receivedDedupKey } from './messaging/readStatusDedupKey';
 import { nominativeTraceOptOuts, nominativeTraceOptOutsByKind } from './traces/traceSharing';
 import { readMessageReadStatus, type MessageReadStatusSheet } from './messaging/messageReadStatusSheet';
@@ -703,7 +704,7 @@ export class MessageReadStatusService {
       let messageId = latestMessageId;
       if (!messageId) {
         const latestMessage = await this.prisma.message.findFirst({
-          where: { conversationId, deletedAt: null },
+          where: { conversationId, deletedAt: null, AND: [messageLifetimeOpen()] },
           orderBy: { createdAt: "desc" },
           select: { id: true },
         });
@@ -996,7 +997,7 @@ export class MessageReadStatusService {
       let messageId = latestMessageId;
       if (!messageId) {
         const latestMessage = await this.prisma.message.findFirst({
-          where: { conversationId, deletedAt: null },
+          where: { conversationId, deletedAt: null, AND: [messageLifetimeOpen()] },
           orderBy: { createdAt: "desc" },
           select: { id: true },
         });
@@ -1452,7 +1453,7 @@ export class MessageReadStatusService {
       const candidates = await this.prisma.message.findMany({
         where: {
           conversationId,
-          deletedAt: null,
+          deletedAt: null, AND: [messageLifetimeOpen()],
           senderId: { not: participantId },
           ...(since ? { createdAt: { gt: since } } : {}),
         },
@@ -1531,7 +1532,7 @@ export class MessageReadStatusService {
       const candidates = await this.prisma.message.findMany({
         where: {
           conversationId,
-          deletedAt: null,
+          deletedAt: null, AND: [messageLifetimeOpen()],
           // Un participant ne se remet pas ses propres messages à lui-même : les
           // inclure poserait un trou PERMANENT à chaque message qu'il envoie.
           senderId: { not: participantId },
@@ -2261,7 +2262,7 @@ export class MessageReadStatusService {
       const existingMessages = await this.prisma.message.findMany({
         where: {
           id: { in: messageIds },
-          deletedAt: null,
+          deletedAt: null, AND: [messageLifetimeOpen()],
         },
         select: { id: true },
       });

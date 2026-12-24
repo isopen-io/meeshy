@@ -29,7 +29,8 @@ type MockFn = jest.Mock<any>;
 
 const createMockPrisma = () => ({
   callSession: { findUnique: jest.fn() as MockFn, update: (jest.fn() as MockFn).mockResolvedValue(undefined) },
-  participant: { findFirst: jest.fn() as MockFn },
+  conversation: { findUnique: async () => null },
+    participant: { findFirst: jest.fn() as MockFn },
   message: { create: jest.fn() as MockFn }
 });
 

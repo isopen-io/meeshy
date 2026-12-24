@@ -61,6 +61,7 @@
  * n'est pas accidentelle, c'est son objet. La typer ici plutôt qu'au site
  * d'appel évite un `as` chez chaque surface qui l'utilise.
  */
+import { isWithinMessageLifetime, messageLifetimeOpen, type MessageLifetimeRow } from '@meeshy/shared/utils/message-lifetime';
 import type { Prisma } from '@meeshy/shared/prisma/client';
 import { unsetOrNull } from '../../utils/prisma-unset';
 
@@ -80,6 +81,12 @@ export interface CarrierMessageLifecycle {
    * échéances.
    */
   readonly viewOnceBurnedAt?: Date | string | null;
+  /**
+   * #26334 — la durée de vie de la conversation. Hors de
+   * {@link CARRIER_DEADLINE_COLUMNS} : sa loi, ses deux formes et son repli
+   * (illisible ⇒ tu) vivent dans `@meeshy/shared/utils/message-lifetime`.
+   */
+  readonly lifetimeEndsAt?: MessageLifetimeRow['lifetimeEndsAt'];
 }
 
 /**
@@ -92,6 +99,7 @@ export const CARRIER_LIFECYCLE_SELECT = {
   expiresAt: true,
   viewOnceBurnAt: true,
   viewOnceBurnedAt: true,
+  lifetimeEndsAt: true,
 } as const satisfies Prisma.MessageSelect;
 
 /**
@@ -135,6 +143,7 @@ export function carrierMessageStillServesBytes(
   if (!message) return false;
   if (message.deletedAt) return false;
   if (message.viewOnceBurnedAt) return false;
+  if (!isWithinMessageLifetime(message, now)) return false;
 
   return !deadlinePassed(message.expiresAt, now) && !deadlinePassed(message.viewOnceBurnAt, now);
 }
@@ -169,6 +178,7 @@ export function carrierMessageStillServesWhere(now: Date): Prisma.MessageWhereIn
         OR: [{ [column]: null }, { [column]: { gt: now } }],
       })),
       unsetOrNull('viewOnceBurnedAt'),
+      messageLifetimeOpen(now),
     ],
   };
 }

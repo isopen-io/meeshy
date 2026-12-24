@@ -1,3 +1,4 @@
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { callSummaryClientMessageId } from '@meeshy/shared/utils/call-summary';
 import type { ReactionService } from '../ReactionService';
@@ -58,7 +59,7 @@ export async function reflectCallReactionOnBubble(
   const { conversationId } = call;
 
   const bubble = await deps.prisma.message.findFirst({
-    where: { conversationId, clientMessageId: callSummaryClientMessageId(input.callId), deletedAt: null },
+    where: { conversationId, clientMessageId: callSummaryClientMessageId(input.callId), deletedAt: null, AND: [messageLifetimeOpen()] },
     select: { id: true },
   });
   if (!bubble) return false;

@@ -3,6 +3,7 @@ import type { QuoteCascadePrisma } from '../services/messaging/quoteCascade';
 import { loadMaskedReaders } from './maskedReaders';
 import { withDeadReplyReaders } from './quotedEphemeralAudience';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
+import { isWithinMessageLifetime } from '@meeshy/shared/utils/message-lifetime';
 
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 import { translationReaders, type TranslationReaders } from './translationReaders';
@@ -158,7 +159,10 @@ async function resolveReadership(
   // `undefined` : la ligne n'a pas pu se lire, on ne sait pas ce qu'elle cite.
   let replyToId: string | null | undefined;
   try {
-    const row = await prisma.message.findUnique({ where: { id: messageId }, select: { createdAt: true, replyToId: true } });
+    const row = await prisma.message.findUnique({ where: { id: messageId }, select: { createdAt: true, replyToId: true, lifetimeEndsAt: true } });
+    // #26334 — échu, il n'a plus aucun lecteur : ni en direct, ni en file. Une
+    // lecture ratée ne prouve pas une échéance, et suit la loi ci-dessous.
+    if (row && !isWithinMessageLifetime(row, now)) return { kind: 'unknown' };
     createdAt = row?.createdAt ?? null;
     replyToId = row?.replyToId ?? null;
   } catch (error) {

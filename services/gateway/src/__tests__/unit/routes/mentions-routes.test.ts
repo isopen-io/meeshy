@@ -414,13 +414,16 @@ describe('GET /mentions/me', () => {
       effectFlags: 0,
       ephemeralDuration: null,
       expiresAt: null,
+      lifetimeSeconds: 3600,
+      lifetimeStartedAt: '2999-01-01T10:00:00.000Z',
+      lifetimeEndsAt: '2999-01-01T11:00:00.000Z',
     });
     mockGetRecentMentionsForUser.mockResolvedValue([mention]);
 
     const res = await app.inject({ method: 'GET', url: '/mentions/me', headers: AUTH_HEADER });
     const body = JSON.parse(res.body) as { data: any[] };
 
-    for (const field of Object.keys(MESSAGE_PROTECTION_SELECT)) {
+    for (const field of Object.keys(MESSAGE_PROTECTION_SELECT).filter((key) => key !== 'lifetimeStartedAt')) {
       expect(body.data[0].message).toHaveProperty(field);
     }
     expect(body.data[0].message.isViewOnce).toBe(true);
