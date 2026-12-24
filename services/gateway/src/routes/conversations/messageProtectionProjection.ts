@@ -1,4 +1,9 @@
-import { type ServedMessageLifetime, servedMessageLifetime, SERVED_MESSAGE_LIFETIME_SELECT } from '@meeshy/shared/utils/message-lifetime';
+import {
+  servedMessageLifetimeFor,
+  SERVED_MESSAGE_LIFETIME_SELECT,
+  WITHOUT_RAW_LIFETIME,
+  type ServedMessageLifetime,
+} from '@meeshy/shared/utils/message-lifetime';
 import { servedEphemeralExpiresAt } from '@meeshy/shared/utils/ephemeral-countdown';
 import type { MessageProtectionRow } from './messages-list-query-types';
 import type { EphemeralReaderResolution } from './ephemeralReaderDeadlines';
@@ -27,7 +32,10 @@ export const MESSAGE_PROTECTION_SELECT = {
   ...SERVED_MESSAGE_LIFETIME_SELECT,
 } as const;
 
-export type ServedMessageProtection = Omit<MessageProtectionRow, 'lifetimeSeconds' | 'lifetimeStartedAt' | 'lifetimeEndsAt'> & ServedMessageLifetime;
+/** S'étale aussi sur une ligne brute : les colonnes de durée y sont effacées, pas seulement omises. */
+export type ServedMessageProtection = Omit<MessageProtectionRow, keyof typeof WITHOUT_RAW_LIFETIME>
+  & Pick<typeof WITHOUT_RAW_LIFETIME, 'lifetimeStartedAt'>
+  & ServedMessageLifetime;
 
 /**
  * Projette les mêmes champs depuis une ligne Prisma déjà chargée — le pendant
@@ -54,10 +62,20 @@ export type ServedMessageProtection = Omit<MessageProtectionRow, 'lifetimeSecond
  *
  * Un message NON éphémère (`ephemeralDuration` nul) garde la colonne intacte :
  * c'est le chemin de la grâce de vue unique, que ce lot ne touche pas.
+ *
+ * ─── LA DURÉE DE VIE : MÊME LOI, MÊME DÉFAUT FERMÉ (#26334) ─────────────────
+ *
+ * En directe, l'échéance dit quand l'autre a reçu. `readsDeadline` est le
+ * verdict de `lifetimeDeadlineView` pour CE lecteur et CETTE ligne ; un appelant
+ * qui ne l'a pas résolu sert `null`, « on attend ».
  */
 export function mapMessageProtectionFields(
-  message: MessageProtectionRow & { readonly createdAt?: Date | string | null },
+  message: MessageProtectionRow & {
+    readonly createdAt?: Date | string | null;
+    readonly messageSource: string | null | undefined;
+  },
   reader?: EphemeralReaderResolution,
+  readsDeadline = false,
 ): ServedMessageProtection {
   return {
     isViewOnce: message.isViewOnce,
@@ -66,7 +84,8 @@ export function mapMessageProtectionFields(
     isBlurred: message.isBlurred,
     effectFlags: message.effectFlags,
     ephemeralDuration: message.ephemeralDuration ?? null,
-    ...servedMessageLifetime(message),
+    ...WITHOUT_RAW_LIFETIME,
+    ...servedMessageLifetimeFor(message, { readsDeadline }),
     expiresAt: servedEphemeralExpiresAt({
       ephemeralDuration: message.ephemeralDuration,
       effectFlags: message.effectFlags,

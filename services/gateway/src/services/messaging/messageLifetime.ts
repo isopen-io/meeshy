@@ -29,17 +29,18 @@
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import {
+  isMessageLifetimeRunning,
   LATEST_DIRECT_LIFETIME_START_SECONDS,
   lifetimeEndsAfterReception,
   lifetimeStartsAtReception,
   messageLifetimeAtSend,
-  servedMessageLifetime,
   withinMessageLifetime,
   type MessageLifetimeStamp,
 } from '@meeshy/shared/utils/message-lifetime';
 import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import { unsetOrNull } from '../../utils/prisma-unset';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
+import { rawCommandNumber } from '../engagement/rawCommandNumber';
 import { subjectTraceVerdicts, traceVerdictsOf, type ReaderTraceDb, type TraceVerdict } from '../traces/traceSharing';
 
 const logger = enhancedLogger.child({ module: 'messageLifetime' });
@@ -48,8 +49,11 @@ const logger = enhancedLogger.child({ module: 'messageLifetime' });
 export const CONVERSATION_LIFETIME_SELECT = { type: true, messageLifetimeSeconds: true } as const;
 export type ConversationLifetimeSetting = { readonly type?: string | null; readonly messageLifetimeSeconds?: number | null };
 
-type LifetimeAtSendDb = ReaderTraceDb & Pick<PrismaClient, 'conversation' | 'participant'>;
-type LifetimeTimerDb = ReaderTraceDb & Pick<PrismaClient, 'participant' | 'message' | 'messageStatusEntry' | 'notification'>;
+/** Ce que graver une échéance lit. */
+export type LifetimeAtSendDb = ReaderTraceDb & Pick<PrismaClient, 'conversation' | 'participant'>;
+/** Ce que faire partir un minuteur lit et écrit. */
+export type LifetimeTimerDb = ReaderTraceDb
+  & Pick<PrismaClient, 'participant' | 'message' | 'messageStatusEntry' | 'notification' | '$runCommandRaw'>;
 
 type Member = { readonly id: string; readonly userId: string | null };
 
@@ -141,36 +145,59 @@ export type AwaitingLifetimeRow = {
 type Awaiting = { readonly id: string; readonly senderId: string; readonly lifetimeSeconds: number };
 
 /** Une réception est-elle encore attendue ? Un minuteur parti, par elle ou au plus tard, ne coûte plus rien. */
-const awaitsReceptionAt = (at: Date) => (row: AwaitingLifetimeRow): row is AwaitingLifetimeRow & Awaiting =>
+export const awaitsReceptionAt = (at: Date) => (row: AwaitingLifetimeRow): row is AwaitingLifetimeRow & Awaiting =>
   typeof row.lifetimeSeconds === 'number'
   && typeof row.senderId === 'string'
-  && row.lifetimeStartedAt == null
-  && servedMessageLifetime(row, at).lifetimeEndsAt == null;
+  && !isMessageLifetimeRunning(row, at);
 
 type StartedTimer = {
   readonly messageIds: readonly string[];
   readonly startedAt: Date;
   readonly endsAt: Date;
-  readonly members: readonly Member[];
+  /** Les membres dont les notifications s'arrêtent avec ces messages : tous, sauf leur auteur. */
+  readonly recipients: readonly Member[];
 };
+
+/** `@@map` absent du modèle : la collection porte son nom. */
+const MESSAGE_COLLECTION = 'Message';
+
+const rawDate = (date: Date) => ({ $date: date.toISOString() });
+
+/**
+ * Grave le départ. Une commande, jamais un `updateMany` de Prisma : il avancerait
+ * `updatedAt`, que l'auteur reçoit avec son message — l'instant même de la
+ * réception. Elle est aussi atomique par message : de deux réceptions au même
+ * instant, une seule le fait partir.
+ */
+async function engraveStart(prisma: Pick<PrismaClient, '$runCommandRaw'>, timer: StartedTimer): Promise<number> {
+  const { messageIds, startedAt, endsAt } = timer;
+  const written = await prisma.$runCommandRaw({
+    update: MESSAGE_COLLECTION,
+    updates: [{
+      q: { _id: { $in: messageIds.map((id) => ({ $oid: id })) }, lifetimeStartedAt: null, lifetimeEndsAt: { $gt: rawDate(endsAt) } },
+      u: { $set: { lifetimeStartedAt: rawDate(startedAt), lifetimeEndsAt: rawDate(endsAt) } },
+      multi: true,
+    }],
+  });
+  if (Array.isArray(written.writeErrors) && written.writeErrors.length > 0) throw new Error('message lifetime start refused by the database');
+  return rawCommandNumber(written.nModified) ?? 0;
+}
 
 /**
  * Le minuteur part, une seule fois, et ne peut que RAPPROCHER l'échéance gravée
  * à l'envoi : une réception venue après le départ au plus tard ne repousse rien,
  * et un message échu ne se rouvre pas. Les notifications qui citent le message
- * s'arrêtent avec lui ; si leur écriture échoue, le balayage les retire.
+ * s'arrêtent avec lui ; si leur écriture échoue, le balayage les retire. Celles
+ * de l'AUTEUR ne bougent pas : leur échéance se sert, elle dirait la réception.
  */
-async function startTimer(prisma: Pick<PrismaClient, 'message' | 'notification'>, timer: StartedTimer): Promise<number> {
-  const { startedAt, endsAt, members } = timer;
+async function startTimer(prisma: Pick<PrismaClient, '$runCommandRaw' | 'notification'>, timer: StartedTimer): Promise<number> {
+  const { endsAt, recipients } = timer;
   const messageIds = [...timer.messageIds];
-  const { count } = await prisma.message.updateMany({
-    where: { id: { in: messageIds }, lifetimeEndsAt: { gt: endsAt }, ...unsetOrNull('lifetimeStartedAt') },
-    data: { lifetimeStartedAt: startedAt, lifetimeEndsAt: endsAt },
-  });
+  const count = await engraveStart(prisma, timer);
   try {
     await prisma.notification.updateMany({
       where: {
-        userId: { in: members.flatMap((member) => (member.userId ? [member.userId] : [])) },
+        userId: { in: recipients.flatMap((member) => (member.userId ? [member.userId] : [])) },
         messageId: { in: messageIds },
         expiresAt: { gt: endsAt },
       },
@@ -206,7 +233,7 @@ async function startThoseNobodyAwaits(prisma: LifetimeTimerDb, { conversationId,
         messageIds: due.filter((message) => message.lifetimeSeconds === lifetimeSeconds).map((message) => message.id),
         startedAt: at,
         endsAt: lifetimeEndsAfterReception({ lifetimeSeconds, receivedAt: at }),
-        members: living,
+        recipients: living.filter((member) => member.id !== authorId),
       })));
     return sum(started);
   };

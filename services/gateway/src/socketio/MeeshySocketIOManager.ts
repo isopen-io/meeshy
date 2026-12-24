@@ -26,7 +26,8 @@ import { LocationHandler } from './handlers/LocationHandler';
 import { sharedPlaceFromMetadata, hoistLocationOnto } from '../services/location/sharedPlace';
 import { AuthHandler } from './handlers/AuthHandler';
 import { MessageHandler } from './handlers/MessageHandler';
-import type { DeliveredMessage } from './autoDeliveryReceipt';
+import { startRewrittenLineLifetime, type DeliveredMessage } from './autoDeliveryReceipt';
+import type { AwaitingLifetimeRow } from '../services/messaging/messageLifetime';
 import { StatusHandler } from './handlers/StatusHandler';
 import { ConversationViewingHandler } from './handlers/ConversationViewingHandler';
 import { ConversationPeekingHandler } from './handlers/ConversationPeekingHandler';
@@ -135,6 +136,7 @@ import { wireCallMessageBroadcasters } from './callMessageBroadcasters';
 import { attachSocketIORedisAdapter, type SocketIORedisAdapterHandle } from './redis-adapter';
 import { creditTranslationRequest, lazyTranslationRequestEngagement } from '../services/messaging/translationRequestCredit';
 import { loadTranslatableMessage } from '../services/messaging/atRestTranslationSource';
+import { authorReadsDeadline, withAuthorLifetime } from '../services/messaging/lifetimeDeadlineView';
 import { historyReaderFromAuthContext } from '../services/historyFloor';
 import { readerMayTranslateMessage } from '../services/messaging/translationReadGate';
 
@@ -1152,6 +1154,10 @@ export class MeeshySocketIOManager {
     conversationId: string
   ): Promise<void> {
     await this.messageHandler.autoDeliverToOnlineRecipients(message, conversationId);
+  }
+
+  async startRewrittenLineLifetime(line: AwaitingLifetimeRow, conversationId: string): Promise<void> {
+    await startRewrittenLineLifetime({ prisma: this.prisma, connectedUsers: this.connectedUsers }, line, conversationId);
   }
 
   private async _enqueueForOfflineParticipants(params: OfflineParticipantQueueParams): Promise<void> {
@@ -2897,8 +2903,7 @@ export class MeeshySocketIOManager {
       //     messages système que seul ce transport-ci produit.
       const messagePayload = {
         ...buildMessageNewPayload(message, {
-          conversationId: normalizedId,
-          translations: messageTranslations,
+          conversationId: normalizedId, translations: messageTranslations, readsDeadline: true,
           // #7070 — les DEUX chemins normalisent désormais par la MÊME
           // fonction. Ce chemin-ci diffusait tel quel le tableau brut du
           // message : la ligne Prisma COMPLÈTE que `MessageProcessor.saveMessage`
@@ -2979,7 +2984,7 @@ export class MeeshySocketIOManager {
       // Pas de cast en `Record<string, unknown>` : `stripClientMessageId` est
       // générique et préservant (cycle 7), donc les deux payloads gardent le
       // type du littéral et l'emit typé `message:new` reste vérifié.
-      const senderPayload = messagePayload;
+      const senderPayload = await withAuthorLifetime(this.prisma, messagePayload, message);
       const broadcastPayload = stripClientMessageId(messagePayload);
       // `Participant.userId` — null pour un invité de lien partagé, qui n'a
       // aucune `ROOMS.user(User.id)` à adresser (son unique room personnelle est
@@ -3217,7 +3222,7 @@ export class MeeshySocketIOManager {
   public async broadcastMessageEdited(message: Message, conversationId: string): Promise<void> {
     try {
       const normalizedId = await this.normalizeConversationId(conversationId);
-      const editedPayload = callSummaryEditedPayload(message, normalizedId);
+      const editedPayload = callSummaryEditedPayload(message, normalizedId, await authorReadsDeadline(this.prisma, message));
 
       await deliverCallSummaryEdit({
         io: this.io,
@@ -3227,6 +3232,7 @@ export class MeeshySocketIOManager {
         payload: editedPayload,
         enqueue: (queued) => this.enqueueOfflineMessageMutation(queued),
       });
+      await this.startRewrittenLineLifetime(message, normalizedId);
 
       await emitConversationPreviewUpdate(
         this.prisma, this.io, normalizedId, resolveWireSenderId(message) ?? '',

@@ -1,12 +1,10 @@
-import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { normalizeLanguageCode } from '@meeshy/shared/utils/language-normalize';
 import { withinMessageLifetime } from '@meeshy/shared/utils/message-lifetime';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { unsetOrNull } from '../../utils/prisma-unset';
 import { ACCOUNTABLE_REGIME_SELECT, languagesAdmittedIn, MAX_VIEWED_LANGUAGES, mergeViewedLanguages } from '../../utils/viewed-languages';
-import type { ReaderTraceDb } from '../traces/traceSharing';
 import { startEphemeralCountdowns } from './ephemeralCountdown';
-import { AWAITING_LIFETIME_SELECT, startMessageLifetimes } from './messageLifetime';
+import { AWAITING_LIFETIME_SELECT, startMessageLifetimes, type LifetimeTimerDb } from './messageLifetime';
 
 const logger = enhancedLogger.child({ module: 'freezeMessageStatus' });
 
@@ -35,8 +33,8 @@ const logger = enhancedLogger.child({ module: 'freezeMessageStatus' });
  * chaque ouverture de conversation.
  */
 
-/** La surface Prisma du gel — `message` pour la fenêtre, `messageStatusEntry` pour les lignes, `notification` pour celles qui s'arrêtent avec leur message. */
-export type FreezeStatusPrisma = Pick<PrismaClient, 'message' | 'messageStatusEntry' | 'participant' | 'notification'> & ReaderTraceDb;
+/** La surface Prisma du gel — `message` pour la fenêtre, `messageStatusEntry` pour les lignes, et ce qu'armer une durée de vie demande. */
+export type FreezeStatusPrisma = LifetimeTimerDb;
 
 export interface FreezeMessageStatusParams {
   readonly participantId: string;

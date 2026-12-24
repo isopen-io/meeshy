@@ -611,6 +611,8 @@ export function registerMessagePinRoutes(
           // `messageSchema` déclare tous les trois. Une cinquième famille de
           // protection ajoutée demain arrive ici sans qu'on y pense.
           ...MESSAGE_PROTECTION_SELECT,
+          // #26334 — lue par la même projection, qui ne sert pas l'attente d'une ligne système.
+          messageSource: true,
           translations: true,
           createdAt: true,
           updatedAt: true,
@@ -751,7 +753,7 @@ export function registerMessagePinRoutes(
           // plafond de rétention de sept jours tant que personne n'a reçu —
           // « ce message disparaît dans 7 jours » sous un éphémère de trente
           // secondes.
-          ...mapMessageProtectionFields(message, pinnedReaderPage.deadlines.get(message.id)),
+          ...mapMessageProtectionFields(message, pinnedReaderPage.deadlines.get(message.id), pinnedReaderPage.readsDeadline(message)),
           // `Message.translations` est une CARTE Mongo, jamais un tableau — et
           // le schéma de cette réponse déclare `translations: { type: 'array' }`
           // (`messageSchema`). `fast-json-stringify` ne coerce pas : la carte

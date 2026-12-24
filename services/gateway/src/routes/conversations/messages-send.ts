@@ -13,6 +13,7 @@ import { HISTORY_FLOOR_PARTICIPANT_SELECT, loadHistoryFloor, loadReaderHistoryFl
 import { withoutQuoteBelowReaderFloor } from '../../services/messaging/quoteHistoryFloor';
 import { protectionOfFullMessageRow, quotedRowOf, signedQuotedReply } from '../../socketio/readerSignedDelivery';
 import type { QuotedMessageRow } from '../../services/messaging/servedQuotedMessage';
+import { withAuthorLifetime } from '../../services/messaging/lifetimeDeadlineView';
 import { FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { MessagingService } from '../../services/messaging/MessagingService';
@@ -613,7 +614,8 @@ export function registerSendMessageRoute(
       // clientMessageId », si bien que la seconde bulle était absorbée par la
       // ligne du premier message et disparaissait. Une réponse d'envoi ne nomme
       // que le message qu'on lui a soumis.
-      return sendSuccess(reply, served ? withSubmittedClientMessageId(withAttachmentsSignedForSender(served, rawQuote), clientMessageId) : served);
+      // #26334 — l'échéance que SON auteur a le droit de lire ; `result.data`, lui, part en diffusion tel quel.
+      return sendSuccess(reply, served ? await withAuthorLifetime(prisma, withSubmittedClientMessageId(withAttachmentsSignedForSender(served, rawQuote), clientMessageId), result.data) : served);
 
     } catch (error) {
       logger.error('Error in REST send message:', error);

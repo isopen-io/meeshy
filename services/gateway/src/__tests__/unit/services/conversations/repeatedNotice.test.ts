@@ -13,9 +13,11 @@ import { postRepeatableNotice, rewriteSystemNotice } from '../../../../services/
 import { postConversationNotice } from '../../../../services/conversations/conversationNotice';
 import { startMessageLifetimes } from '../../../../services/messaging/messageLifetime';
 import { clearPrivacyPreferencesCache } from '../../../../services/preferences/privacy-cache';
+import { startRewrittenLineLifetime } from '../../../../socketio/autoDeliveryReceipt';
 import { BORN_MASKED_AT } from '../../../../socketio/maskedReaders';
 import { EVERYTHING_BUT_THE_DATE } from '../../../helpers/date-only-clock';
 import { findManyIn, findUniqueIn, matchesMongoWhere, updateIn, type MongoDocument } from '../../../helpers/mongo-where';
+import { startsTimersIn } from '../../message-lifetime/fixtures';
 
 const CONV = '507f1f77bcf86cd7994390bb';
 const START = new Date('2026-12-24T10:00:00.000Z');
@@ -33,7 +35,15 @@ const plain = (text: unknown) => String(text).replace(/\s/g, ' ');
 beforeEach(() => { jest.useFakeTimers({ doNotFake: [...EVERYTHING_BUT_THE_DATE], now: START }); });
 afterEach(() => { jest.useRealTimers(); });
 
-function thread(options: { readonly type?: 'group' | 'direct'; readonly silent?: boolean; readonly gateway?: boolean } = {}) {
+type ThreadOptions = {
+  readonly type?: 'group' | 'direct';
+  readonly silent?: boolean;
+  readonly gateway?: boolean;
+  readonly online?: readonly Person[];
+  readonly ghosts?: readonly Person[];
+};
+
+function thread(options: ThreadOptions = {}) {
   clearPrivacyPreferencesCache();
   let written = 0;
   const now = () => new Date();
@@ -49,6 +59,7 @@ function thread(options: { readonly type?: 'group' | 'direct'; readonly silent?:
   const members: MongoDocument[] = [awa, bob].map((person) => ({
     ...person, conversationId: CONV, isActive: true, bannedAt: null, role: person === awa ? 'creator' : 'member', joinedAt: new Date(0),
     shareLinkId: null, historyVisibleFrom: null, permissions: null, anonymousSession: null, type: 'user', nickname: null, avatar: null,
+    conversation: { type: conversation.type },
     user: { id: person.userId, username: person.displayName.toLowerCase(), role: 'USER', systemLanguage: 'fr', regionalLanguage: null, customDestinationLanguage: null, deviceLocale: null },
   }));
   const newestFirst = (where: MongoDocument) => messages
@@ -92,9 +103,14 @@ function thread(options: { readonly type?: 'group' | 'direct'; readonly silent?:
     userMessageDeletion: { findMany: async () => [] },
     userConversationPreferences: { findMany: async () => [] },
     conversationShareLink: { findMany: async () => [] },
-    userPreferences: { findMany: async () => [] },
+    userPreferences: { findMany: async () => (options.ghosts ?? []).map(({ userId }) => ({ userId, privacy: { showDeliveryReceipts: false } })) },
     userPreference: { findMany: async () => [] },
+    userRelation: { findMany: async () => [] },
+    friendRequest: { findMany: async () => [] },
+    user: { findMany: async () => [], findUnique: async () => null },
+    $runCommandRaw: startsTimersIn(messages),
   };
+  const connectedUsers = new Map((options.online ?? []).map(({ userId }) => [userId, {}])) as never;
 
   const wire: Wire[] = [];
   const queued: Array<Record<string, any>> = [];
@@ -107,6 +123,7 @@ function thread(options: { readonly type?: 'group' | 'direct'; readonly silent?:
     broadcastMessage: async (message: Record<string, any>) => { wire.push({ event: SERVER_EVENTS.MESSAGE_NEW, rooms: [`conversation:${CONV}`], payload: message }); },
     getIO: () => { guarded('getIO'); return target([]) as { to(rooms: string | string[]): unknown }; },
     enqueueOfflineMessageMutation: async (params: Record<string, any>) => { queued.push(params); },
+    startRewrittenLineLifetime: (line: never, conversationId: string) => startRewrittenLineLifetime({ prisma: prisma as never, connectedUsers }, line, conversationId),
   };
   const deps = { prisma: prisma as never, gateway: options.gateway === false ? null : ({ getManager: () => manager } as never) };
 
@@ -308,7 +325,8 @@ describe('la ligne suit le réglage qu’elle annonce', () => {
     t.wait(60);
     await t.sets(awa, 12 * HOUR);
     expect(t.lines()[0]).toMatchObject({ lifetimeSeconds: 12 * HOUR, lifetimeStartedAt: null, lifetimeEndsAt: t.at(60 + 30 * DAY + 12 * HOUR) });
-    expect(t.heard(EDITED)[0].payload).toMatchObject({ lifetimeSeconds: 12 * HOUR, lifetimeEndsAt: null });
+    // Elle ne dit pas sa durée sans son échéance : un client la compterait depuis la version d'avant, et la retirerait trop tôt.
+    expect(t.heard(EDITED)[0].payload).toMatchObject({ lifetimeSeconds: null, lifetimeEndsAt: null });
 
     t.wait(60);
     await t.receives(bob, 'sys-1');
@@ -323,6 +341,39 @@ describe('la ligne suit le réglage qu’elle annonce', () => {
     t.wait(50);
     await t.sets(awa, 12 * HOUR);
     expect(t.lines()[0]).toMatchObject({ lifetimeStartedAt: null, lifetimeEndsAt: t.at(60 + 30 * DAY + 12 * HOUR) });
+  });
+});
+
+describe('en directe, une ligne réécrite repart quand le pair EN LIGNE la reçoit', () => {
+  const rewrites = async (options: ThreadOptions) => {
+    const t = thread({ type: 'direct', ...options });
+    await t.sets(awa, HOUR);
+    t.wait(10);
+    await t.receives(bob, 'sys-1');
+    t.wait(50);
+    await t.sets(awa, 12 * HOUR);
+    return t;
+  };
+
+  it('Bob a l’application ouverte : la durée court de l’instant où la nouvelle version l’atteint', async () => {
+    const t = await rewrites({ online: [awa, bob] });
+    expect(t.lines()[0]).toMatchObject({ lifetimeSeconds: 12 * HOUR, lifetimeStartedAt: t.at(60), lifetimeEndsAt: t.at(60 + 12 * HOUR) });
+  });
+
+  it('seule Awa l’a ouverte : la ligne attend toujours', async () => {
+    const t = await rewrites({ online: [awa] });
+    expect(t.lines()[0]).toMatchObject({ lifetimeStartedAt: null, lifetimeEndsAt: t.at(60 + 30 * DAY + 12 * HOUR) });
+  });
+});
+
+describe('ce que la réécriture dit de la réception (#26334)', () => {
+  it('Bob retient ses accusés : l’échéance, partie du changement, ne se dit pas à la conversation', async () => {
+    const t = thread({ type: 'direct', ghosts: [bob] });
+    await t.sets(awa, HOUR);
+    t.wait(60);
+    await t.sets(awa, 12 * HOUR);
+    expect(t.lines()[0]).toMatchObject({ lifetimeStartedAt: t.at(60), lifetimeEndsAt: t.at(60 + 12 * HOUR) });
+    expect(t.heard(EDITED)[0].payload).toMatchObject({ lifetimeSeconds: null, lifetimeEndsAt: null });
   });
 });
 

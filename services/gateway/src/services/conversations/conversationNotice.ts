@@ -9,6 +9,7 @@ import { buildMessageNewPayload } from '../../socketio/messageNewPayload';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { stripClientMessageId } from '../../socketio/utils/message-ack-shaping';
 import { BORN_MASKED_AT, MASKED_READERS_SELECT } from '../../socketio/maskedReaders';
+import { authorReadsDeadline } from '../messaging/lifetimeDeadlineView';
 import { LIVE_MESSAGE_MARK, lifetimeAtSend } from '../messaging/liveMessage';
 import { servedClearAtRest } from '../messaging/serverAtRest';
 import type { ReaderTraceDb } from '../traces/traceSharing';
@@ -35,8 +36,9 @@ export type SystemNoticeDeps = {
    * #14659 — la remise d'un avis d'une conversation encore SILENCIEUSE : à ses
    * seuls destinataires nommés, sur leur room personnelle, jamais à la room.
    * Absent = rien en direct dans une conversation silencieuse (fail-closed).
+   * `readsDeadline` : l'échéance de la ligne peut-elle y être dite (#26334) ?
    */
-  readonly deliverTo?: (message: unknown, conversationId: string, recipients: readonly NoticeRecipient[]) => Promise<void>;
+  readonly deliverTo?: (message: unknown, conversationId: string, recipients: readonly NoticeRecipient[], readsDeadline: boolean) => Promise<void>;
 };
 
 export type SystemNoticeInput = {
@@ -99,10 +101,10 @@ export function noticeBroadcast(gateway: SocketNoticeGateway): SystemNoticeDeps[
 }
 
 /** La ligne d'un avis telle qu'elle part, ENTIÈRE — à sa naissance comme à sa réécriture (`repeatedNotice.ts`). */
-export function noticePayload(notice: Message, conversationId: string) {
+export function noticePayload(notice: Message, conversationId: string, readsDeadline: boolean) {
   const translations = transformTranslationsToArray(notice.id, (notice as { translations?: unknown }).translations as Record<string, MessageTranslationJSON> | null);
   return stripClientMessageId({
-    ...buildMessageNewPayload(notice, { conversationId, translations, attachments: [], replyTo: undefined }),
+    ...buildMessageNewPayload(notice, { conversationId, translations, attachments: [], replyTo: undefined, readsDeadline }),
     originalContent: notice.content,
     metadata: notice.metadata || undefined,
   });
@@ -118,10 +120,10 @@ export function noticePayload(notice: Message, conversationId: string) {
 export function noticeDelivery(gateway: SocketNoticeGateway): Pick<SystemNoticeDeps, 'broadcast' | 'deliverTo'> {
   return {
     broadcast: noticeBroadcast(gateway),
-    deliverTo: async (message, conversationId, recipients) => {
+    deliverTo: async (message, conversationId, recipients, readsDeadline) => {
       const io = gateway?.getManager()?.getIO?.();
       if (!io) return;
-      const payload = noticePayload(message as Message, conversationId);
+      const payload = noticePayload(message as Message, conversationId, readsDeadline);
       for (const { room } of participantUserRoomTargets(recipients)) {
         io.to(room).emit(SERVER_EVENTS.MESSAGE_NEW, payload);
       }
@@ -339,8 +341,8 @@ async function deliver(deps: SystemNoticeDeps, message: unknown, conversationId:
     return message;
   }
   try {
-    if (audience.kind === 'named') await deps.deliverTo?.(message, conversationId, audience.recipients);
-    else await deps.broadcast?.(message, conversationId);
+    if (audience.kind === 'room') await deps.broadcast?.(message, conversationId);
+    else if (deps.deliverTo) await deps.deliverTo(message, conversationId, audience.recipients, await authorReadsDeadline(deps.prisma, message as Message));
   } catch (error) {
     logger.warn('system notice written but not broadcast', {
       conversationId,

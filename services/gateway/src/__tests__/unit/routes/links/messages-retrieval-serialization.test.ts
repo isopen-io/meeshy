@@ -236,6 +236,7 @@ describe('GET /links/:identifier/messages — ce que le schéma laisse passer', 
       const readers = {
         deadlines: new Map([['m0', { isSender: false, readerDeadline: consumed, latestRecipientDeadline: consumed }]]),
         now: new Date(),
+        readsDeadline: () => true,
       };
 
       const [served] = await serveMessages([formatLinkMessageWithDetails(raw, readers)]);
@@ -426,18 +427,20 @@ describe('GET /links/:identifier/messages — ce que le schéma laisse passer', 
       expect(served.expiresAt).toBe('2026-09-05T00:00:00.000Z');
     });
 
-    it('sert la durée de vie de la conversation et son échéance (#26334)', async () => {
+    it('sert la durée de vie de la conversation, et son échéance au visiteur qui la lit (#26334)', async () => {
       const lifetimeEndsAt = new Date('2999-01-01T01:00:00.000Z');
-      const [served] = await serveMessages([
-        formatLinkMessageWithDetails({
-          ...makeRawMessage(anonymousParticipant),
-          lifetimeSeconds: 3600,
-          lifetimeStartedAt: new Date('2999-01-01T00:00:00.000Z'),
-          lifetimeEndsAt,
-        }),
-      ]);
+      const row = {
+        ...makeRawMessage(anonymousParticipant),
+        lifetimeSeconds: 3600,
+        lifetimeStartedAt: new Date('2999-01-01T00:00:00.000Z'),
+        lifetimeEndsAt,
+      };
+      const readers = { deadlines: new Map(), now: new Date(), readsDeadline: () => true };
 
-      expect(served).toMatchObject({ lifetimeSeconds: 3600, lifetimeEndsAt: lifetimeEndsAt.toISOString() });
+      const [read, untold] = await serveMessages([formatLinkMessageWithDetails(row, readers), formatLinkMessageWithDetails(row)]);
+
+      expect(read).toMatchObject({ lifetimeSeconds: 3600, lifetimeEndsAt: lifetimeEndsAt.toISOString() });
+      expect(untold).toMatchObject({ lifetimeSeconds: 3600, lifetimeEndsAt: null });
     });
 
     it("sert `isViewOnce: false` sur un message ordinaire — pas d'omission ambiguë", async () => {

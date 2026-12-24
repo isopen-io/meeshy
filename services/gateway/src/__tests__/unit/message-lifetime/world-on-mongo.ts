@@ -46,6 +46,12 @@ export const awaiting = (seconds: number, sentAt: Date) => ({
   lifetimeEndsAt: new Date(sentAt.getTime() + 30 * DAY + seconds * 1000),
 });
 
+/** Le même, dont le minuteur court depuis `receivedAt`. */
+export const received = (seconds: number, receivedAt: Date) => ({
+  createdAt: receivedAt, lifetimeSeconds: seconds, lifetimeStartedAt: receivedAt,
+  lifetimeEndsAt: new Date(receivedAt.getTime() + seconds * 1000),
+});
+
 export const withholdsReceipts = (prisma: RealPrisma, userId: string) =>
   prisma.userPreferences.create({ data: { userId, privacy: { showDeliveryReceipts: false, showReadReceipts: false } } as never });
 

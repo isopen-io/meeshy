@@ -1,4 +1,4 @@
-import { servedMessageLifetime } from '@meeshy/shared/utils/message-lifetime';
+import { servedMessageLifetimeFor } from '@meeshy/shared/utils/message-lifetime';
 import type { Message } from '@meeshy/shared/types/index';
 import { e2eeUpgradeRequired } from '../services/e2ee/e2ee-upgrade-required';
 import { hasPerReaderEphemeralDeadline } from '@meeshy/shared/utils/ephemeral-countdown';
@@ -75,6 +75,12 @@ export type MessageNewPayloadInputs = {
   readonly attachments: unknown;
   /** Forme propre au transport (cf. en-tête). */
   readonly replyTo: unknown;
+  /**
+   * #26334 — les destinataires de CETTE charge lisent-ils l'échéance ? Vrai pour
+   * celle des autres membres ; l'auteur lit la sienne par `withAuthorLifetime`.
+   * Tu, elle vaut `null` : « on attend ».
+   */
+  readonly readsDeadline?: boolean;
 };
 
 /**
@@ -195,8 +201,7 @@ export function buildMessageNewPayload(
     })
       ? undefined
       : message.expiresAt || undefined,
-    // #26334 — la durée de vie de la conversation est COMMUNE : elle peut, elle, voyager vers la room.
-    ...servedMessageLifetime(raw as Parameters<typeof servedMessageLifetime<Date>>[0]),
+    ...servedMessageLifetimeFor(raw as Parameters<typeof servedMessageLifetimeFor<Date>>[0], { readsDeadline: inputs.readsDeadline ?? false }),
     isEdited: Boolean(message.isEdited),
     deletedAt: message.deletedAt || undefined,
     createdAt: message.createdAt || new Date(),

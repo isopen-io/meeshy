@@ -6,6 +6,7 @@ import { servedSideContent } from '../../../services/attachments/mediaSideConten
 import { servedLinkMetadata } from '../../../services/messaging/linkTrackingAuthor';
 import { attachmentReplyToFromMetadata } from '../../../services/messaging/attachmentReplySnapshot';
 import type { EphemeralReaderResolution } from '../../conversations/ephemeralReaderDeadlines';
+import type { DeadlineView } from '../../../services/messaging/lifetimeDeadlineView';
 
 /**
  * Extracts sender info from unified Participant model
@@ -125,7 +126,12 @@ export type LinkQuotedReaders = {
   readonly now: Date;
 };
 
-export function formatLinkMessageWithDetails(message: any, readers?: LinkQuotedReaders) {
+export type LinkReaders = LinkQuotedReaders & {
+  /** #26334 — le visiteur lit-il l'échéance de cette ligne ? */
+  readonly readsDeadline: DeadlineView;
+};
+
+export function formatLinkMessageWithDetails(message: any, readers?: LinkReaders) {
   // #10286 — la carte de liens suivis d'un invité anonyme n'en sort pas.
   const servedMetadata = servedLinkMetadata(message.metadata, message.sender);
   return {
@@ -138,7 +144,7 @@ export function formatLinkMessageWithDetails(message: any, readers?: LinkQuotedR
     replyToId: message.replyToId,
     createdAt: message.createdAt,
     updatedAt: message.updatedAt,
-    ...mapMessageProtectionFields(message),
+    ...mapMessageProtectionFields(message, undefined, readers?.readsDeadline(message)),
     // Messages système : leur sens vit dans `metadata` (rendu localisé côté
     // client), jamais dans le texte. Clés ABSENTES sur un message ordinaire.
     ...(message.messageSource ? { messageSource: message.messageSource } : {}),

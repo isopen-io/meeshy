@@ -24,11 +24,12 @@ import { broadcastMessageMutation, type MessageMutationManager } from '../../soc
 import type { PreviewPrisma } from '../../socketio/emitConversationPreviewUpdate';
 import { participantUserRoomTargets } from '../../socketio/emitToConversationParticipants';
 import { BORN_MASKED_SELECT, isBornMasked } from '../../socketio/maskedReaders';
-import { buildMessageEditedCore } from '../../socketio/messageEditedPayload';
+import { buildMessageEditedCore, rewrittenLineLifetime } from '../../socketio/messageEditedPayload';
 import { KeyedMutex } from '../../utils/keyed-mutex';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { withoutCaptureNotices } from '../messaging/captureNoticeVisibility';
-import { lifetimeAtRewrite } from '../messaging/messageLifetime';
+import { authorReadsDeadline } from '../messaging/lifetimeDeadlineView';
+import { lifetimeAtRewrite, type AwaitingLifetimeRow } from '../messaging/messageLifetime';
 import {
   noticeAudience,
   noticeDelivery,
@@ -41,12 +42,14 @@ import {
 
 const logger = enhancedLogger.child({ module: 'RepeatedNotice' });
 
-type NoticeManager = NonNullable<ReturnType<NonNullable<SocketNoticeGateway>['getManager']>>;
+type NoticeManager = NonNullable<ReturnType<NonNullable<SocketNoticeGateway>['getManager']>> & MessageMutationManager & {
+  startRewrittenLineLifetime?(line: AwaitingLifetimeRow, conversationId: string): Promise<void>;
+};
 
 export type RepeatedNoticeDeps = {
   readonly prisma: SystemNoticeDeps['prisma'] & PreviewPrisma;
   /** Absente, la ligne reste persistée : personne n'est prévenu en direct. */
-  readonly gateway: { getManager(): (NoticeManager & MessageMutationManager) | null | undefined } | null | undefined;
+  readonly gateway: { getManager(): NoticeManager | null | undefined } | null | undefined;
 };
 
 /** Un avis qui dit un ÉTAT, que le suivant remplace. Retirer Bob puis Chloé sont deux faits, donc deux lignes. */
@@ -172,11 +175,12 @@ async function announceRewrite(deps: RepeatedNoticeDeps, input: RewrittenNoticeI
     const manager = deps.gateway?.getManager();
     if (!manager) return;
     const audience = await noticeAudience(deps.prisma, conversationId);
-    const payload = rewrittenPayload(line, conversationId, at);
+    const payload = rewrittenPayload(line, conversationId, at, await authorReadsDeadline(deps.prisma, line, at));
     if (audience.kind === 'room') {
       await broadcastMessageMutation({
         eventType: 'edited', atRest: false, manager, prisma: deps.prisma, conversationId, actorUserId, messageId, payload, onError: notAnnounced,
       });
+      await manager.startRewrittenLineLifetime?.(line, conversationId);
       return;
     }
     const io = manager.getIO();
@@ -186,18 +190,13 @@ async function announceRewrite(deps: RepeatedNoticeDeps, input: RewrittenNoticeI
   }
 }
 
-/**
- * La ligne ENTIÈRE sous sa nouvelle forme : un client qui remplace la sienne par
- * la trame n'y perd rien. Une durée de vie retirée se dit par des `null` : une clé
- * absente laisserait l'ancienne échéance chez un client qui fusionne.
- */
-function rewrittenPayload(line: Message, conversationId: string, at: Date) {
+/** La ligne ENTIÈRE sous sa nouvelle forme : un client qui remplace la sienne par la trame n'y perd rien. */
+function rewrittenPayload(line: Message, conversationId: string, at: Date, readsDeadline: boolean) {
   const systemEvent = systemEventFromMessage({ messageType: line.messageType, messageSource: 'system', metadata: line.metadata });
   return {
-    lifetimeSeconds: null,
-    lifetimeEndsAt: null,
-    ...noticePayload(line, conversationId),
+    ...noticePayload(line, conversationId, readsDeadline),
     ...buildMessageEditedCore(line, { conversationId, content: line.content, isEdited: false, editedAt: at }),
+    ...rewrittenLineLifetime(line, readsDeadline),
     ...(systemEvent ? { systemEvent } : {}),
   };
 }

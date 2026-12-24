@@ -4,6 +4,7 @@ import vectors from '../../fixtures/message-lifetime.vectors.json';
 import { composeConversationPreview } from '../conversation-preview';
 import { formatMessageLifetime } from '../conversation-preview-strings';
 import {
+  isMessageLifetimeRunning,
   isMessageLifetimeSeconds,
   isWithinMessageLifetime,
   lifetimeEndsAfterReception,
@@ -13,6 +14,7 @@ import {
   MESSAGE_LIFETIME_BOUNDS_SECONDS,
   MESSAGE_LIFETIME_PRESETS_SECONDS,
   servedMessageLifetime,
+  servedMessageLifetimeFor,
   withinMessageLifetime,
 } from '../message-lifetime';
 
@@ -159,6 +161,36 @@ describe('#26334 — le filtre Prisma', () => {
     expect(one.AND[0]).toEqual({ senderId: 's' });
     const many = withinMessageLifetime({ AND: [{ id: 'a' }, { id: 'b' }] }, sentAt);
     expect(many.AND).toHaveLength(3);
+  });
+});
+
+describe('#26334 — ce que CE lecteur reçoit', () => {
+  const written = { messageSource: 'user', lifetimeSeconds: HOUR };
+  const running = { ...written, lifetimeStartedAt: sentAt, lifetimeEndsAt: after(HOUR) };
+  const waiting = { ...written, lifetimeStartedAt: null, lifetimeEndsAt: after(30 * DAY + HOUR) };
+  const readerAt = (now: Date) => ({ readsDeadline: true, now });
+
+  it('l’échéance d’un minuteur qui court, à qui a le droit de la lire', () => {
+    expect(servedMessageLifetimeFor(running, readerAt(sentAt))).toEqual({ lifetimeSeconds: HOUR, lifetimeEndsAt: after(HOUR) });
+    expect(servedMessageLifetimeFor(waiting, readerAt(after(30 * DAY)))).toEqual({ lifetimeSeconds: HOUR, lifetimeEndsAt: after(30 * DAY + HOUR) });
+  });
+
+  it('`null` tant que la réception est attendue, et à qui n’a pas le droit de savoir quand l’autre a reçu', () => {
+    expect(servedMessageLifetimeFor(waiting, readerAt(after(30 * DAY - 1)))).toEqual({ lifetimeSeconds: HOUR, lifetimeEndsAt: null });
+    expect(servedMessageLifetimeFor(running, { readsDeadline: false, now: sentAt })).toEqual({ lifetimeSeconds: HOUR, lifetimeEndsAt: null });
+    expect([30 * DAY - 1, 30 * DAY].map((seconds) => isMessageLifetimeRunning(waiting, after(seconds)))).toEqual([false, true]);
+  });
+
+  it('une ligne système ne dit sa durée que si son échéance se lit : réécrite, elle compterait depuis sa première réception', () => {
+    const line = { messageSource: 'system' };
+    expect(servedMessageLifetimeFor({ ...running, ...line }, readerAt(sentAt))).toEqual({ lifetimeSeconds: HOUR, lifetimeEndsAt: after(HOUR) });
+    expect(servedMessageLifetimeFor({ ...waiting, ...line }, readerAt(sentAt))).toEqual({ lifetimeSeconds: null, lifetimeEndsAt: null });
+    expect(servedMessageLifetimeFor({ ...running, ...line }, { readsDeadline: false, now: sentAt })).toEqual({ lifetimeSeconds: null, lifetimeEndsAt: null });
+  });
+
+  it('aucune clé sur un message sans durée', () => {
+    expect(servedMessageLifetimeFor({ messageSource: 'system' }, readerAt(sentAt))).toEqual({});
+    expect(servedMessageLifetimeFor({ messageSource: 'user', lifetimeSeconds: null, lifetimeEndsAt: null }, readerAt(sentAt))).toEqual({});
   });
 });
 

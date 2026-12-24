@@ -10,6 +10,7 @@ import { freezeMessageStatus } from '../../../services/messaging/freezeMessageSt
 import { lifetimeAtSend, startLifetimesNobodyAwaits } from '../../../services/messaging/messageLifetime';
 import { clearPrivacyPreferencesCache } from '../../../services/preferences/privacy-cache';
 import { findManyIn, findUniqueIn, matchesMongoWhere, type MongoDocument } from '../../helpers/mongo-where';
+import { startsTimersIn } from './fixtures';
 
 const SENT = new Date('2026-12-24T10:00:00.000Z');
 const MINUTE = 60;
@@ -43,7 +44,8 @@ async function directMessage(lifetimeSeconds: number) {
   const prisma = {
     conversation: { findUnique: findUniqueIn([{ id: 'c1', type: 'direct', messageLifetimeSeconds: lifetimeSeconds }]) },
     participant: { findMany: readIn(members) },
-    message: { findMany: readIn(messages), updateMany: updateManyOf(messages) },
+    message: { findMany: readIn(messages) },
+    $runCommandRaw: startsTimersIn(messages),
     messageStatusEntry: {
       findMany: findManyIn(entries).findMany,
       createMany: async ({ data }: { data: Row[] }) => { entries.push(...data); return { count: data.length }; },
@@ -131,11 +133,11 @@ describe('une durée d’une minute', () => {
 });
 
 describe('les notifications du message', () => {
-  it('s’arrêtent avec lui dès que le minuteur part — jamais plus tard qu’elles ne devaient', async () => {
+  it('s’arrêtent avec lui dès que le minuteur part — celle de l’auteur ne le dit pas', async () => {
     const sent = await directMessage(MINUTE);
     const before = sent.message.lifetimeEndsAt;
     await sent.receivedAt(5);
-    expect(sent.notified()).toEqual({ annonce: at(5 + MINUTE), reaction: at(5 + MINUTE), flamme: at(1), 'autre message': before });
+    expect(sent.notified()).toEqual({ annonce: at(5 + MINUTE), reaction: before, flamme: at(1), 'autre message': before });
   });
 
   it('de même quand le pair cesse de partager sa réception', async () => {
@@ -143,7 +145,7 @@ describe('les notifications du message', () => {
     const before = sent.message.lifetimeEndsAt;
     await sent.peerBecomesGhostAt(DAY);
     expect(sent.message.lifetimeEndsAt).toEqual(at(DAY + MINUTE));
-    expect(sent.notified()).toEqual({ annonce: at(DAY + MINUTE), reaction: at(DAY + MINUTE), flamme: at(1), 'autre message': before });
+    expect(sent.notified()).toEqual({ annonce: at(DAY + MINUTE), reaction: before, flamme: at(1), 'autre message': before });
   });
 
   it('une réception tardive ne les touche pas', async () => {

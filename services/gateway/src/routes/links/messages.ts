@@ -9,6 +9,7 @@ import { isClientMessageIdTakenError } from '../../services/messaging/clientMess
 import { AUTH_ERROR_CODES } from '../../utils/auth-error-codes.js';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { normalizeLanguageCode } from '@meeshy/shared/utils/language-normalize';
+import { servedMessageLifetimeFor } from '@meeshy/shared/utils/message-lifetime';
 import { parseSharedPlace, sharedPlaceFromMetadata } from '../../services/location/sharedPlace';
 import { stickerFromMetadata } from '../../services/stickers/messageSticker';
 import { stripClientMessageId } from '../../socketio/utils/message-ack-shaping.js';
@@ -119,6 +120,8 @@ function buildLinkMessagePayload(params: {
     replyToId: string | null;
     createdAt: Date;
     updatedAt: Date;
+    lifetimeSeconds?: number | null;
+    lifetimeEndsAt?: Date | null;
     sender?: unknown;
   };
   conversationId: string;
@@ -150,6 +153,8 @@ function buildLinkMessagePayload(params: {
     replyToId: message.replyToId,
     createdAt: message.createdAt,
     updatedAt: message.updatedAt,
+    // #26334 — un lien ne s'ouvre jamais sur une directe : l'échéance ne dit que l'heure de l'envoi, l'auteur la lit aussi.
+    ...servedMessageLifetimeFor({ ...message, messageSource: 'user' }, { readsDeadline: true }),
     sender: message.sender,
     validatedMentions: [...validatedMentions],
     ...(place ? { location: place } : {})

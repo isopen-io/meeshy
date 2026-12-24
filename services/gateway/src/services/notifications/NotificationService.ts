@@ -40,9 +40,9 @@ import { isInDndNow } from './dndClock';
 import { isNotificationTypeEnabledByPreference } from './type-preference';
 import { settleWithConcurrency } from '../../utils/settle-with-concurrency';
 import { NOTIFICATION_FANOUT_CONCURRENCY } from './notificationFanOutBudget';
-import {
-  resolveUserLanguage,
-} from '@meeshy/shared/utils/conversation-helpers';
+import { resolveUserLanguage } from '@meeshy/shared/utils/conversation-helpers';
+import { SERVED_MESSAGE_LIFETIME_SELECT } from '@meeshy/shared/utils/message-lifetime';
+import { authorNotificationDeadline } from '../messaging/lifetimeDeadlineView';
 import { notificationString, buildNotificationDisplay } from '@meeshy/shared/utils/notification-strings';
 import { pushMediaFields } from './push-media-fields';
 import { metadataPushFields, pickMetadataString } from './push-metadata-fields';
@@ -1914,7 +1914,7 @@ export class NotificationService {
         // qu'UN appelant de production dans tout le dépôt (l'éventail d'un
         // message) — tout ce qui relit `Message.content` ailleurs le servait nu.
         select: {
-          content: true, expiresAt: true, lifetimeEndsAt: true, messageType: true, createdAt: true,
+          id: true, senderId: true, content: true, expiresAt: true, ...SERVED_MESSAGE_LIFETIME_SELECT, messageType: true, createdAt: true,
           isViewOnce: true, isBlurred: true, isEncrypted: true, effectFlags: true,
           attachments: { select: { mimeType: true, fileName: true, originalName: true, pageCount: true, lineCount: true }, orderBy: MESSAGE_ATTACHMENT_ORDER },
         },
@@ -1932,7 +1932,7 @@ export class NotificationService {
       priority: 'low',
       content: reactionBody(lang, params.reactionEmoji, synthesis),
       lang,
-      expiresAt: servedMessageDeadline(message?.expiresAt, message?.lifetimeEndsAt),
+      expiresAt: servedMessageDeadline(message?.expiresAt, await authorNotificationDeadline(this.prisma, message)),
 
       actor: {
         id: params.reactorUserId,

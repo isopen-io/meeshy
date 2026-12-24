@@ -155,7 +155,7 @@ describe('postSystemNotice — un groupe encore SILENCIEUX ne s’annonce pas pa
       where: expect.objectContaining({ conversationId: CONV_ID, role: 'creator', isActive: true }),
     }));
     expect(h.broadcast).not.toHaveBeenCalled();
-    expect(h.deliverTo).toHaveBeenCalledWith(expect.objectContaining({ id: 'msg-1' }), CONV_ID, [creator]);
+    expect(h.deliverTo).toHaveBeenCalledWith(expect.objectContaining({ id: 'msg-1' }), CONV_ID, [creator], false);
   });
 
   it('un groupe démarré ou né avant #14644 (count nul) : la diffusion ordinaire, inchangée', async () => {
@@ -198,7 +198,7 @@ describe('postSystemNotice — un groupe encore SILENCIEUX ne s’annonce pas pa
     const broadcastMessage = jest.fn<any>().mockResolvedValue(undefined);
     const delivery = noticeDelivery({ getManager: () => ({ broadcastMessage, getIO: () => ({ to }) }) } as never);
 
-    await delivery.deliverTo?.({ id: 'msg-1', conversationId: CONV_ID, content: 'x', createdAt: CREATED_AT, metadata: rename }, CONV_ID, [creator]);
+    await delivery.deliverTo?.({ id: 'msg-1', conversationId: CONV_ID, content: 'x', createdAt: CREATED_AT, metadata: rename }, CONV_ID, [creator], false);
 
     expect(broadcastMessage).not.toHaveBeenCalled();
     expect(to).toHaveBeenCalledTimes(1);

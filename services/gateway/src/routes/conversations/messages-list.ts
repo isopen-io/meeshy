@@ -93,6 +93,7 @@ import {
 import { loadViewOnceReaderStates, projectViewOnceForReader } from '../../services/messaging/viewOnceAudience';
 import { cursorRawWindow, keepOnlyWindowRows } from './cursorRawWindow';
 import { acknowledgeServedPage } from './servedPageReceipt';
+import { lifetimeDeadlineView } from '../../services/messaging/lifetimeDeadlineView';
 import { isLapsedForReader, projectEphemeralTombstonePage, type TombstoneRow } from './ephemeralTombstone';
 import {
   isServableThroughQuotes,
@@ -717,6 +718,9 @@ export function registerMessagesListRoute(
         readerParticipantIds: currentParticipantId ? [currentParticipantId] : [],
       });
 
+      // #26334 — en directe, mon message ne me dit son échéance que si l'accusé de réception m'est servi.
+      const readsDeadline = await lifetimeDeadlineView(prisma, { rows: messages, readerParticipantIds: [currentParticipantId] });
+
       // Mapper les messages avec les champs alignés au type GatewayMessage de @meeshy/shared/types
       // `mappedMessages` reste non annoté (any[], hérité du retour `any` DÉLIBÉRÉ
       // de `mapMessageRowForList` — voir son doc-comment) : `firstMsg`/`lastMsg`
@@ -734,6 +738,7 @@ export function registerMessagesListRoute(
         listMissingEntry,
         consumptionMap,
         ephemeralDeadlines,
+        readsDeadline,
         readerReactions,
         readerFileUrlSigner: readerFileUrlSignerFromEnv(new Date()),
         editAttributionReader: editAttributionReaderOf(authRequest.authContext),

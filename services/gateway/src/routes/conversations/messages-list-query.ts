@@ -51,6 +51,7 @@ import { logger } from './messages-shared';
 import { discoverConversationIdsByMessageIds, withOrphanedSenderRepair } from '../../services/messaging/withOrphanedSenderRepair';
 import { servedLinkMetadata } from '../../services/messaging/linkTrackingAuthor';
 import { servedEditAttribution, type EditAttributionReader } from '@meeshy/shared/utils/message-edit-attribution';
+import type { DeadlineView } from '../../services/messaging/lifetimeDeadlineView';
 import { servedClientMessageId } from '../../services/messaging/clientMessageIdOwnership';
 import { accountIdentityVersion, authorProfileDecor } from '../../services/appearance/authorProfileDecor';
 import { quotedRowOf, signedQuotedReply } from '../../socketio/readerSignedDelivery';
@@ -484,6 +485,8 @@ export type MessageRowMappingContext = {
    * colonne, qui porte l'heure interne de destruction.
    */
   ephemeralDeadlines?: Map<string, EphemeralReaderResolution>;
+  /** #26334 — ce lecteur lit-il l'échéance de cette ligne ? Absent ⇒ non. */
+  readsDeadline?: DeadlineView;
   /** #7936 — les emojis que CE lecteur a posés, par message. Absente ⇒ `[]`. */
   readerReactions?: ReadonlyMap<string, readonly string[]>;
   /**
@@ -563,7 +566,7 @@ export function mapMessageRowForList(message: RawMessageRow, ctx: MessageRowMapp
 
           // View-once / Blur / Expiration — l'échéance est celle du LECTEUR
           // pour un éphémère (#7451), jamais la colonne.
-          ...mapMessageProtectionFields(message, ephemeralDeadlines?.get(message.id)),
+          ...mapMessageProtectionFields(message, ephemeralDeadlines?.get(message.id), ctx.readsDeadline?.(message)),
 
           // Épinglage
           pinnedAt: message.pinnedAt,

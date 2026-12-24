@@ -35,7 +35,7 @@ import type { SocketUser } from './utils/socket-helpers';
 import type { MeeshyIOServer } from './typed-socket';
 import type { MessageReadStatusService } from '../services/MessageReadStatusService';
 import type { PrivacyPreferencesService } from '../services/PrivacyPreferencesService';
-import { startMessageLifetimes, type AwaitingLifetimeRow } from '../services/messaging/messageLifetime';
+import { awaitsReceptionAt, startMessageLifetimes, type AwaitingLifetimeRow, type LifetimeTimerDb } from '../services/messaging/messageLifetime';
 import { broadcastReadStatus } from './broadcastReadStatus';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 
@@ -275,4 +275,30 @@ conversationId: string
     }
   );
   handlerLogger.debug('auto-deliver read-status:updated emitted', { conversationId, messageId: message.id });
+}
+
+/**
+ * Une ligne système RÉÉCRITE vient d'atteindre les appareils en ligne (#26334) :
+ * en directe, elle attendait de nouveau, et sa durée de vie part de là. Rien
+ * d'autre à accuser : sa première version l'a été. Un absent la recevra par une
+ * page, qui l'arme aussi. Best-effort.
+ */
+export async function startRewrittenLineLifetime(
+  deps: Pick<AutoDeliveryReceiptDeps, 'connectedUsers'> & { readonly prisma: LifetimeTimerDb },
+  line: AwaitingLifetimeRow,
+  conversationId: string
+): Promise<void> {
+  const at = new Date();
+  if (!awaitsReceptionAt(at)(line)) return;
+  try {
+    const participants = await deps.prisma.participant.findMany({
+      where: { conversationId, ...PARTICIPATION_VIVANTE },
+      select: { id: true, userId: true }
+    });
+    const receivers = participants.filter((p) => !isSender(p, line.senderId) && deps.connectedUsers.has(presenceKey(p)));
+    await Promise.all(receivers.map(({ id: participantId }) =>
+      startMessageLifetimes(deps.prisma, { conversationId, participantId, messages: [line], at })));
+  } catch (error) {
+    handlerLogger.warn('rewritten line lifetime not started — the deadline set with it stands', { conversationId, messageId: line.id, error });
+  }
 }

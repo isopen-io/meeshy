@@ -1,4 +1,4 @@
-import { isWithinMessageLifetime } from '@meeshy/shared/utils/message-lifetime';
+import { isWithinMessageLifetime, WITHOUT_RAW_LIFETIME } from '@meeshy/shared/utils/message-lifetime';
 import { maskedAttachment, protectedPreview } from '../notifications/notification-preview';
 import { mediaSideContentMayTravel } from '../attachments/mediaSideContent';
 import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
@@ -265,7 +265,8 @@ export function servedQuotedMessage(
   if (quotesCaptureNotice(quoted)) return redactedCaptureNoticeQuote(options?.languages);
   const isProtected = quotedMessageIsProtected(quoted);
   // #26215 — ce que le cité citait lui-même reste chez lui : ce lecteur peut n'y avoir pas droit.
-  const served: Record<string, unknown> = { replyToId: undefined };
+  // #26334 — et sa durée de vie : en directe, elle dirait quand l'autre l'a reçu.
+  const served: Record<string, unknown> = { replyToId: undefined, ...WITHOUT_RAW_LIFETIME };
   // Toujours POSÉE pour un éphémère, même absente : elle écrase la colonne
   // brute que le site d'appel vient de répandre.
   if (ephemeral) served['expiresAt'] = ephemeral.expiresAt ?? undefined;
@@ -396,6 +397,7 @@ function redactedCaptureNoticeQuote(languages: readonly string[] | undefined): R
  */
 function servedDeletedQuote(deletedAt: Date | string): Record<string, unknown> {
   return {
+    ...WITHOUT_RAW_LIFETIME,
     deletedAt,
     replyToId: undefined,
     content: '',
