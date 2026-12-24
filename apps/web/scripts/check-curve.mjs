@@ -202,8 +202,18 @@ const FOCAL_MAPPINGS = [
   ['identityAvatarSize', 'IDENTITY_AVATAR_SIZE', "taille de l'avatar du chip d'identité (FocusStrip.identityAvatarSize)"],
   ['identityChipHeight', 'IDENTITY_CHIP_HEIGHT', "hauteur du chip d'identité (FocusStrip.identityChipHeight)"],
   ['identityNameSize', 'IDENTITY_NAME_SIZE', "taille du nom dans le chip d'identité (FocusStrip.identityNameSize)"],
-  ['flagLimitPlain', 'FLAG_LIMIT_PLAIN', 'plafond de drapeaux sur une rangée ordinaire (FocusStrip.flagLimitPlain)'],
-  ['flagLimitMagnified', 'FLAG_LIMIT_MAGNIFIED', 'plafond de drapeaux sur la bande de la rangée élue (FocusStrip.flagLimitMagnified)'],
+  // --- #26314 : `flagLimitPlain`/`flagLimitMagnified` (et `flagLineTuck`) ont
+  // quitté `FocalMetrics.swift` avec #26360 — iOS a retiré le plafond de
+  // drapeaux de la bande de focus en même temps que le sélecteur multi-langue
+  // par message, remplacé par la marque « Voir en français » à un geste
+  // (#26315/#26360). `focal-bottom-line.tsx`/`focal-focus-overlays.tsx`
+  // gardent encore leur propre plafond (`FLAG_LIMIT_PLAIN`/`FLAG_LIMIT_MAGNIFIED`,
+  // `apps/web/src/lib/reading-mode/metrics.ts`) tant que le lot web des
+  // messages/bulles de #26314 (« Lot 4 », prévu 2027-01-02 → 01-06) n'a pas
+  // migré le Focal vers la même marque à un geste : un aval qui diverge par
+  // calendrier, pas par dérive. Retirer ces deux lignes au lieu de les
+  // comparer ferait rougir le gate pour la mauvaise raison — comme pour
+  // `emojiBandLengthFactor` (#9043/#25182/#25196, PARTIE 7 plus bas).
   ['fadeDurationMs', 'REVEAL_FADE_DURATION_MS', 'durée du fondu du révélé (Pill.fadeDurationMs)'],
   // --- #5774 (travail 3/3) : le CHROME du fil (HiddenChrome).
   ['edgeTravel', 'HIDDEN_CHROME_EDGE_TRAVEL', "course de l'escamotage vers le bord (HiddenChrome.edgeTravel)"],
