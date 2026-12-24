@@ -101,7 +101,7 @@ class VoiceRegistrationResponse(BaseModel):
 class VoiceMessageRequest(BaseModel):
     """Requête pipeline complet"""
     target_language: str
-    generate_voice_clone: bool = True
+    generate_voice_clone: bool = False
 
 
 class VoiceMessageResponse(BaseModel):
@@ -387,7 +387,7 @@ def create_audio_router(
         user_id: str = Form(..., description="Sender user ID"),
         conversation_id: str = Form("", description="Conversation ID"),
         target_language: str = Form(..., description="Target language for translation"),
-        generate_voice_clone: bool = Form(True, description="Clone sender's voice")
+        generate_voice_clone: bool = Form(False, description="Clone sender's voice")
     ):
         """
         Process a voice message through the complete translation pipeline.
@@ -400,7 +400,7 @@ def create_audio_router(
             user_id: Sender's user ID for voice profile lookup
             conversation_id: Conversation ID for context (optional)
             target_language: Target language code for translation
-            generate_voice_clone: Clone sender's voice for TTS (default: True)
+            generate_voice_clone: Clone sender's voice for TTS (default: False)
 
         Returns:
             VoiceMessageResponse with:

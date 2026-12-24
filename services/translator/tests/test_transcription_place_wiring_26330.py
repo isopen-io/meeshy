@@ -48,3 +48,28 @@ async def test_a_vocal_is_transcribed_while_another_one_waits_for_its_voices(tmp
     await asyncio.gather(*tasks)
 
     assert seen == ["a" * 24, "d" * 24]
+
+
+@pytest.mark.asyncio
+async def test_a_vocal_abandoned_when_the_service_stops_leaves_no_file(tmp_path, monkeypatch):
+    audio, forgotten, started = tmp_path / "in.m4a", [], asyncio.Event()
+
+    async def process(**_):
+        started.set()
+        await asyncio.Event().wait()
+
+    fetcher = SimpleNamespace(acquire_audio=AsyncMock(return_value=(str(audio), "binary")), cleanup_temp_file=forgotten.append)
+    pipeline = SimpleNamespace(translation_service=object(), database_service=object(), process_audio_message=process)
+    monkeypatch.setattr(mod, "AUDIO_FETCHER_AVAILABLE", True)
+    monkeypatch.setattr(mod, "get_audio_fetcher", lambda: fetcher)
+    monkeypatch.setattr(mod, "_retry_audio_pipeline_import", lambda: True)
+    monkeypatch.setattr(mod, "get_audio_pipeline", lambda: pipeline, raising=False)
+    handler = mod.AudioHandler.__new__(mod.AudioHandler)
+    task = asyncio.create_task(handler._handle_audio_process_request(
+        {"messageId": "b" * 24, "attachmentId": "a" * 24, "senderId": "c" * 24, "audioDurationMs": 1000}))
+    await started.wait()
+    task.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert forgotten == [str(audio)]

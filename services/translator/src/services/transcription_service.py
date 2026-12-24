@@ -15,6 +15,7 @@ import logging
 import time
 import asyncio
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from typing import Optional, List, Dict, Any
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -64,9 +65,13 @@ except ImportError:
 
 
 from utils.audio_utils import get_audio_duration as _get_librosa_duration
+from utils.audio_admission import audio_process_concurrency
 from utils.audio_pipeline_metrics import timed_audio_stage
 from .audio_pipeline.speaker_probe import ProbeDecision, diarization_mode, probe_multi_speaker, should_diarize
 from services.task_privacy import shown
+
+# #26330 — la transcription a ses fils, en nombre borné : ni la synthèse ni une rafale ne les prennent aux autres.
+_DECODERS = ThreadPoolExecutor(max_workers=audio_process_concurrency(os.environ), thread_name_prefix="whisper")
 
 # La sonde n'a entendu qu'une voix : la transcription part sans diarization (#11268).
 DIARIZATION_SKIPPED = object()
@@ -503,7 +508,7 @@ class TranscriptionService:
                 if hallucinations_removed:
                     logger.info(
                         f"[TRANSCRIPTION] 🧹 Filtré {len(hallucinations_removed)} hallucination(s) Whisper: "
-                        f"{hallucinations_removed}"
+                        f"{shown(hallucinations_removed)}"
                     )
 
                 # Recalculer full_text après filtrage
@@ -571,7 +576,7 @@ class TranscriptionService:
             # #26342 — le générateur est paresseux : c'est sa lecture qui décode, elle reste dans ce fil.
             return list(segments), info
 
-        return await loop.run_in_executor(None, decode)
+        return await loop.run_in_executor(_DECODERS, decode)
 
     async def _run_diarization_if_several_voices(self, audio_path: str):
         """La diarization complète, seulement si la sonde entend plusieurs voix (#11268) ; sinon `DIARIZATION_SKIPPED`."""
@@ -831,7 +836,7 @@ class TranscriptionService:
 
             unassigned = [s for s in sorted_segments if not s.speaker_id]
             if unassigned:
-                logger.info(f"[?] ({len(unassigned)} seg): \"{' '.join([s.text for s in unassigned])}\"")
+                logger.info(f"[?] ({len(unassigned)} seg): \"{shown(' '.join([s.text for s in unassigned]))}\"")
 
             logger.info("─" * 60)
 

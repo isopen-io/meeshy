@@ -225,7 +225,6 @@ const DETTE_HERITEE: Readonly<Record<string, number>> = {
   'services/PostFeedService.ts': 1199,
   'services/messaging/MessageProcessor.ts': 1110,
   'dma-interoperability/signal-protocol/SignalProtocolEngine.ts': 1027,
-  'services/AudioTranslateService.ts': 1017,
 };
 
 const NOMBRE_HERITE = Object.keys(DETTE_HERITEE).length;
