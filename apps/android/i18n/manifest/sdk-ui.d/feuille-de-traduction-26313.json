@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        {
+          "androidName": "kit_translation_sheet_title",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kit_translation_sheet_original",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kit_translation_sheet_available",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kit_translation_sheet_running",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kit_translation_sheet_others",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kit_translation_sheet_all_languages",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kit_translation_sheet_search",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kit_translation_sheet_no_result",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kit_translation_sheet_retry",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kit_translation_sheet_retry_in",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kit_translation_sheet_translate_into",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kit_translation_sheet_partial",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kit_translation_sheet_loading",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kit_translation_sheet_transcribe",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kit_translation_sheet_correct_spoken_language",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kit_translation_sheet_report",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kit_translation_sheet_stage_transcription",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kit_translation_sheet_stage_text",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kit_translation_sheet_stage_voice",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kit_translation_sheet_failure_generic",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kit_translation_sheet_failure_unsupported_pair",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kit_translation_sheet_failure_timeout",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kit_translation_sheet_failure_offline",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kit_translation_sheet_failure_consent_required",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kit_translation_sheet_failure_not_allowed",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kit_translation_sheet_failure_content_gone",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kit_translation_sheet_refusal_deleted",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kit_translation_sheet_refusal_protected",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kit_translation_sheet_refusal_encrypted",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kit_translation_sheet_refusal_offline",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kit_translation_sheet_privacy_on_device",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kit_translation_sheet_privacy_meeshy_server",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}
