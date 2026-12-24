@@ -191,11 +191,14 @@ final class KernelVaultModel: ObservableObject {
 
     // MARK: - État
 
+    /// L'état demandé sous un compte qui a changé depuis ne dit rien de sûr, ni de l'un ni de l'autre : rien ne s'en écrit.
     func refresh() async {
         guard opaque != nil else { phase = .unavailable; return }
+        let owner = account()
         do {
             let status = try await service.status()
-            deposits.read(status, account: account())
+            guard account() == owner else { return }
+            deposits.read(status, account: owner)
             self.status = status
             phase = Self.phase(for: status, isOpen: masterKey != nil && sessionToken != nil)
         } catch KernelServiceError.unavailable {

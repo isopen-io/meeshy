@@ -94,6 +94,8 @@ final class KernelDepositBench {
     let messages: FakeKeptGateway
     let pins = InMemoryDepositPins()
     let box = KernelDepositBox()
+    /// Le compte de l'app à l'instant.
+    var activeAccount: String? = KernelDepositBench.account
     private(set) var service: MockKernelService!
     private(set) var ring: KernelDepositRing!
     private(set) var model: KernelVaultModel!
@@ -125,7 +127,7 @@ final class KernelDepositBench {
         model = KernelVaultModel(service: service, opaque: MockKernelOpaque(exportKey: exportKey.base64URLEncodedKernel()),
                                  thumbnails: KernelThumbnailCache(), backgroundTasks: RecordingBackgroundTasks(),
                                  keptService: messages, keptAvailability: KernelKeptVaultTests.availability(), revocations: KernelRevocations(),
-                                 deposits: ring, account: { Self.account })
+                                 deposits: ring, account: { [weak self] in self?.activeAccount })
         return model
     }
 
