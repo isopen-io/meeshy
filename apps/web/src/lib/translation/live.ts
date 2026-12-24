@@ -87,6 +87,8 @@ export const translationRequests = createTranslationRequests({
   transport: apiDeps.transport,
   queryClient: appQueryClient,
   announce,
+  refreshPublication: async (entry) =>
+    (await import('./refresh-publication')).refreshTranslatedPublication(entry, { source: apiDeps.source, transport: apiDeps.transport, queryClient: appQueryClient }),
 });
 
 const followAccount = (): void => {

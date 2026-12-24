@@ -2,7 +2,7 @@ import { createContext } from 'react';
 
 import type { TranslationRequest } from '@meeshy/shared/types/translation-request';
 import { isSameLanguage } from '@meeshy/shared/utils/language-normalize';
-import { translationAction, type TranslationAction, type TranslationDefaultRule } from '@meeshy/shared/utils/translation-display';
+import { translationAction, type TranslatableContentKind, type TranslationAction, type TranslationDefaultRule } from '@meeshy/shared/utils/translation-display';
 
 import type { Message } from '@/lib/api/types';
 
@@ -36,32 +36,42 @@ export const messageCarriesVoice = (message: Message): boolean => (message.attac
 
 const isRunning = (request: Pick<TranslationRequest, 'state'>): boolean => request.state === 'pending' || request.state === 'running';
 
-export function messageTranslationAction(input: {
-  readonly message: Message;
+/** L'action d'un contenu quelconque : ce qui est là, ce qui est en route, ce qu'on y a choisi. */
+export function contentTranslationAction(input: {
+  readonly content: { readonly kind: TranslatableContentKind; readonly originalLanguage: string; readonly languages: readonly string[] };
   readonly settings: TranslationSettings;
-  /** La langue choisie sur CE message, ou celle d'origine. */
+  /** La langue choisie sur CE contenu, ou celle d'origine. */
   readonly chosen: string | undefined;
   readonly requests: readonly Pick<TranslationRequest, 'targetLanguage' | 'state'>[];
   readonly canRequest: boolean;
 }): TranslationAction {
-  const { message, settings, chosen, requests, canRequest } = input;
-  const available = translatedLanguagesOf(message);
-  const isOriginal = chosen !== undefined && isSameLanguage(chosen, message.originalLanguage);
+  const { content, settings, chosen, requests, canRequest } = input;
+  const { kind, originalLanguage, languages } = content;
+  const isOriginal = chosen !== undefined && isSameLanguage(chosen, originalLanguage);
   /* Une langue choisie qui n'est ni là ni en route n'attend plus rien : la demande a échoué, elle se repropose. */
   const isLive =
     chosen !== undefined &&
-    (available.some((language) => isSameLanguage(language, chosen)) || requests.some((request) => isRunning(request) && isSameLanguage(request.targetLanguage, chosen)));
+    (languages.some((language) => isSameLanguage(language, chosen)) || requests.some((request) => isRunning(request) && isSameLanguage(request.targetLanguage, chosen)));
   const action = translationAction({
     ...settings,
-    kind: message.content.trim() === '' ? 'voice' : 'message',
-    originalLanguage: message.originalLanguage,
-    translations: Object.fromEntries(available.map((language) => [language, { text: language }])),
+    kind,
+    originalLanguage,
+    translations: Object.fromEntries(languages.map((language) => [language, { text: language }])),
     choice: chosen === undefined ? null : isOriginal ? { kind: 'original' } : isLive ? { kind: 'language', language: chosen } : null,
     canRequest,
   });
   if (action.action !== 'translate' || action.state !== 'request') return action;
   return requests.some((request) => isRunning(request) && isSameLanguage(request.targetLanguage, action.language)) ? { ...action, state: 'pending' } : action;
 }
+
+export const messageTranslationAction = ({
+  message,
+  ...input
+}: Omit<Parameters<typeof contentTranslationAction>[0], 'content'> & { readonly message: Message }): TranslationAction =>
+  contentTranslationAction({
+    ...input,
+    content: { kind: message.content.trim() === '' ? 'voice' : 'message', originalLanguage: message.originalLanguage, languages: translatedLanguagesOf(message) },
+  });
 
 /** Ce message porte-t-il une action ? — décide, avant le rendu, qui la porte pour sa suite. */
 export const offersMessageTranslation = (input: { readonly message: Message; readonly settings: TranslationSettings; readonly chosen: string | undefined; readonly canRequest: boolean }): boolean =>

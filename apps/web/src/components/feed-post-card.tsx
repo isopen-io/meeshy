@@ -32,7 +32,7 @@ import { imagerReel } from '@/lib/reels/reel-imager';
 import { RichText } from './rich-text';
 import { CAPTION_SCRIM } from './feed-media-mosaic';
 import { ViewerCaption } from './viewer-caption';
-import { PrismPastille } from './message-blocks';
+import { ContentTranslation } from './content-translation';
 import { PostPointsMark } from './publication-points-mark';
 import { feedCardBody, reelPosterOf, type FeedCardMedia, type FeedCardModel, type FeedCardText } from '@/lib/feed/card-model';
 import { isPagedLayout, type TiledLayoutMode } from '@/lib/feed/mosaic-layout';
@@ -265,29 +265,17 @@ function FeedPostText({
   const textId = useId();
   const language = currentInterfaceLanguage();
 
-  /**
-   * **CE QUI EST RÉELLEMENT RENDU** (#7141) — le Prisme sert la traduction par
-   * défaut ; ce drapeau ne dit que le GESTE du lecteur, qui a demandé l'original.
-   *
-   * Il gouverne le TEXTE **et** `lang` ensemble : les séparer ferait prononcer
-   * l'espagnol avec une voix anglaise — le défaut que `lang` existe pour
-   * empêcher, déplacé d'un cran (motif `showContent={false}`, cycle 123 du
-   * `CLAUDE.md` racine). Et il passe AVANT la troncature : c'est le texte LU
-   * qu'on coupe, jamais la traduction pendant qu'on lit l'original.
-   */
-  const [showingOriginal, setShowingOriginal] = useState(false);
-  const swaps = usePopsOn(showingOriginal);
+  /* La version lue change sur place, en fondu ; `lang` et la troncature la suivent. */
+  const swaps = usePopsOn(text.language);
   /* LA CARTE REMPLACE SON LIEN (#21307) — l'adresse que la carte de dessous
      représente quitte le texte lu ; le texte publié n'est pas réécrit. */
   const candidates = useMemo(() => contentLinksIn(text.original, { trackingLinks: text.trackingLinks, excludePostId: postId }), [text.original, text.trackingLinks, postId]);
-  const read = showingOriginal ? { full: text.original, language: text.originalLanguage } : { full: text.full, language: text.language };
 
   return (
-    <EmbeddedLinkText candidates={candidates} served={read.full} trackingLinks={text.trackingLinks} excludePostId={postId}>
+    <EmbeddedLinkText candidates={candidates} served={text.full} trackingLinks={text.trackingLinks} excludePostId={postId}>
       {(full) => {
-        const lu = { ...read, full };
-        const truncated = truncateWords(lu.full, FEED_TEXT_TRUNCATION_LIMIT);
-        const shown = !truncated.truncated || expanded ? lu.full : truncated.text;
+        const truncated = truncateWords(full, FEED_TEXT_TRUNCATION_LIMIT);
+        const shown = !truncated.truncated || expanded ? full : truncated.text;
         return (
           <div className="px-3">
             <div className="flex items-start gap-1">
@@ -297,25 +285,11 @@ function FeedPostText({
                 id={textId}
                 text={shown}
                 className={`min-w-0 flex-1 whitespace-pre-wrap text-bubble${swaps === 0 ? '' : ' kit-fade-in'}`}
-                {...(lu.language !== '' ? { lang: lu.language } : {})}
+                {...(text.language !== '' ? { lang: text.language } : {})}
                 style={{ color: 'var(--color-ios-ink)' }}
                 hashtags
                 mentions={mentions}
                 trackingLinks={text.trackingLinks}
-              />
-              {/* LA PASTILLE SE GARDE ELLE-MÊME (`servedLanguage === originalLanguage`
-                  ⇒ `null`) : une publication non traduite n'annonce rien, et aucune
-                  condition n'est tenue en double ici. */}
-              <PrismPastille
-                servedLanguage={text.language}
-                originalLanguage={text.originalLanguage}
-                active={showingOriginal ? text.originalLanguage : null}
-                language={language}
-                subject="post"
-                onToggle={() => {
-                  readingTelemetry.recordV2(interactionOf(postId, showingOriginal ? 'translation_toggle' : 'original_view'));
-                  setShowingOriginal(!showingOriginal);
-                }}
               />
             </div>
             {truncated.truncated ? (
@@ -485,7 +459,7 @@ function FeedReelCard({ model, impressionRef, openOrigin, ...hosts }: { readonly
         </div>
         {model.text !== undefined ? (
           <div className="pointer-events-none">
-            <ReelCaption text={model.text} mentions={model.validatedMentions} language={language} expandable={false} clampLines={2} className="text-check" ink="var(--color-on-media-2)" />
+            <ReelCaption text={model.text} translatable={model.translatable} mentions={model.validatedMentions} language={language} expandable={false} clampLines={2} className="text-check" ink="var(--color-on-media-2)" />
           </div>
         ) : null}
         <div className="pointer-events-auto">
@@ -753,6 +727,15 @@ export function FeedPostCard({ model, preferredLanguages, onOpenScene, registerS
   const body = feedCardBody(model);
   const soleMedia = body.visual && model.scene === undefined && model.media.length === 1 ? model.media[0] : undefined;
   const bodyText = model.text !== undefined && soleMedia?.caption === model.text.full ? undefined : model.text;
+  /* « VOIR EN FRANÇAIS » (#26315) — sous le texte, ou sous le média quand le texte y est peint en légende. */
+  const translation =
+    model.translatable === undefined ? null : (
+      <ContentTranslation
+        className="px-3"
+        content={model.translatable}
+        onSwitch={(to) => readingTelemetry.recordV2(interactionOf(postId, to === 'translation' ? 'translation_toggle' : 'original_view'))}
+      />
+    );
   /* LA CARTE DU PREMIER LIEN DE CONTENU DU TEXTE (#19334) — sous le texte, à la
      place de la façade vidéo d'iOS ; sous le visuel quand le texte y est peint
      en légende. L'ORIGINAL, jamais la traduction : une URL ne se traduit pas. */
@@ -781,6 +764,7 @@ export function FeedPostCard({ model, preferredLanguages, onOpenScene, registerS
           <FeedPostText postId={model.id} text={bodyText} mentions={model.validatedMentions} />
         </FeedPostOpenZone>
       ) : null}
+      {bodyText === undefined ? null : translation}
       {bodyText === undefined ? null : linkCard}
       {/* Un post à SCÈNES SANS média (cas réel, § 3 de la spécification) ne
           doit plus rester nu sous son texte (D-78) : `body.visual` porte donc
@@ -796,6 +780,7 @@ export function FeedPostCard({ model, preferredLanguages, onOpenScene, registerS
           />
         </div>
       ) : null}
+      {bodyText === undefined ? translation : null}
       {bodyText === undefined ? linkCard : null}
       {/* LA PUBLICATION CITÉE (#6278 c) — miroir `FeedPostCard.swift:822-910`,
           APRÈS le visuel (`:668-678`). Sa propre porte (`/post/<original>`)

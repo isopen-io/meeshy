@@ -4,7 +4,7 @@ import { openLinkProps } from '@/lib/view/reading-telemetry';
 import { PeerAvatar } from './peer-avatar';
 import { GlyphSvg } from './glyph';
 import { FEED_GLYPHS } from './glyphs-feed';
-import { PrismPastille } from './message-blocks';
+import { ContentTranslation } from './content-translation';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { Link } from '@/routes/route-table';
@@ -37,13 +37,8 @@ import '@/styles/content-press.css';
  * IMBRIQUÉES, et un lecteur d'écran qui les annoncerait pareil ne saurait pas
  * laquelle est laquelle — miroir `FeedPostCard.swift:905-906`.
  *
- * **LE CORPS CITÉ PORTE SA PROPRE PASTILLE DE PRISME** (#6278 c, G6, D-99) —
- * une surface de contenu SANS elle est un défaut : le corps de la carte
- * EXTÉRIEURE en porte une (`FeedPostText`), et le contenu cité, résolu par le
- * MÊME Prisme (`resolveFeedText`, D-14), n'a pas moins besoin d'annoncer sa
- * traduction. Sans `onToggle` (l'exploration de l'original reste HORS
- * tranche ici, #7463) : un indicateur SEUL, jamais un bouton qui promettrait
- * un geste que cette carte n'offre pas encore.
+ * **LE CORPS CITÉ SE TRADUIT POUR LUI-MÊME** (#26315) — « Voir en français »
+ * se pose SOUS la carte citée, hors de sa porte : un bouton ne vit pas dans un lien.
  */
 export function FeedRepostEmbed({ repost, openOrigin = null }: { readonly repost: FeedCardRepostEmbed; readonly openOrigin?: OpenOrigin | null }) {
   const language = currentInterfaceLanguage();
@@ -99,13 +94,6 @@ export function FeedRepostEmbed({ repost, openOrigin = null }: { readonly repost
             {repost.moodEmoji !== undefined ? <span aria-hidden="true">{repost.moodEmoji} </span> : null}
             {repost.text.full}
           </p>
-          <PrismPastille
-            servedLanguage={repost.text.language}
-            originalLanguage={repost.text.originalLanguage}
-            active={null}
-            language={language}
-            subject="post"
-          />
         </div>
       ) : null}
       {/* La vignette est DÉCORATIVE (`repostMediaPreview`, `.accessibilityHidden(true)`,
@@ -149,6 +137,7 @@ export function FeedRepostEmbed({ repost, openOrigin = null }: { readonly repost
   if (repost.id === undefined) return body;
 
   return (
+    <div className="flex flex-col gap-1">
     <Link
       to="post"
       params={{ post: repost.id }}
@@ -161,5 +150,7 @@ export function FeedRepostEmbed({ repost, openOrigin = null }: { readonly repost
     >
       {body}
     </Link>
+    {repost.translatable === undefined ? null : <ContentTranslation className="px-3" content={repost.translatable} />}
+    </div>
   );
 }
