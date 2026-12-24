@@ -58,12 +58,6 @@ data class StoryComment(
 /** Le cœur d'un commentaire : la première des quatre réactions de la rangée (parité iOS `heartEmoji`). */
 const val STORY_COMMENT_HEART: String = "❤️"
 
-/** Vrai quand une traduction a été appliquée : la bascule « voir l'original » a quelque chose à montrer. */
-val StoryComment.canShowOriginal: Boolean get() = isTranslated && originalContent != content
-
-/** Le texte à afficher : l'original quand le lecteur l'a demandé, le texte servi par le Prisme sinon. */
-fun StoryComment.displayedText(showOriginal: Boolean): String = if (showOriginal) originalContent else content
-
 /** Re-résout le texte par le Prisme du lecteur, depuis les traductions gardées. */
 fun StoryComment.resolved(prefs: ContentLanguagePreferences): StoryComment {
     val match = translations.preferredEntry(prefs, originalLanguage, ContentKind.COMMENT)

@@ -16,7 +16,6 @@
     <string name="attachment_stage_loading">Caricamento</string>
     <string name="attachment_stage_thumbnailing">Anteprima</string>
     <string name="attachment_sticker">Sticker</string>
-    <string name="audio_fullscreen_language_choose">Traduci l\'audio</string>
     <string name="banned_members_lift">Revoca l\'espulsione</string>
     <string name="banned_members_title">Espulsi (%1$d)</string>
     <string name="chat_act_advance">%1$s · %2$d su %3$d</string>
@@ -672,7 +671,6 @@
     <string name="message_detail_views_read_empty">Nessuno ha letto questo messaggio</string>
     <string name="message_detail_views_sent">Inviato</string>
     <string name="message_menu_more">Altro…</string>
-    <string name="message_translation_e2ee_serverRefused">Crittografata end-to-end: tradotta sul tuo dispositivo, mai dal server.</string>
     <string name="participant_profile_capabilities">In questa conversazione</string>
     <string name="participant_profile_entry_link_expires">Scade il</string>
     <string name="participant_profile_entry_link_inactive">Questo link è stato disattivato</string>
@@ -854,7 +852,6 @@
     <string name="transcription_fiche_speakers">%1$d parlanti rilevati</string>
     <string name="transcription_fiche_transcribe">Trascrivi</string>
     <string name="transcription_fiche_translations">Traduzioni audio</string>
-    <string name="translation_audio_error">La traduzione audio non è riuscita. Riprova.</string>
     <string name="unban_withheld_community_admission_failed">Ingresso nella community non riuscito: la persona non rientra. Riprova.</string>
     <string name="unban_withheld_community_budget">Troppe aggiunte recenti nella community: la persona non rientra ancora.</string>
     <string name="unban_withheld_community_invite_forbidden">Solo gli admin di questa community privata possono far rientrare qualcuno.</string>

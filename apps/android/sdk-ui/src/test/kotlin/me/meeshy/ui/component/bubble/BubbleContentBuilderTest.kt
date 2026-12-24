@@ -294,7 +294,7 @@ class BubbleContentBuilderTest {
         assertThat(content.isShowingOriginal).isTrue()
         assertThat(content.isTranslated).isTrue()
         assertThat(content.originalText).isNull()
-        assertThat(content.displayedLanguage).isEqualTo("en")
+        assertThat(content.displayedLanguage).isNull()
     }
 
     @Test

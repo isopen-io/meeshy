@@ -397,8 +397,8 @@ public object BubbleContentBuilder {
     /**
      * True when [this] normalized language code has renderable content in [message]
      * — either it is the original language or a translation targets it with
-     * non-blank content. Mirrors `LanguageFlagTapResolver`'s has-content rule so a
-     * flag-tap override can never point the bubble at an empty language.
+     * non-blank content. So a flag-tap
+     * override can never point the bubble at an empty language.
      */
     private fun String.hasContentIn(message: ApiMessage, originalCode: String?): Boolean =
         this == originalCode || message.translations.any {

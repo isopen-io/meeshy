@@ -8,6 +8,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import java.time.Instant
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -16,6 +17,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import me.meeshy.app.feed.SocialTranslations
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.model.ApiAuthor
 import me.meeshy.sdk.model.ApiPost
@@ -46,6 +48,7 @@ import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.SocialSocketManager
 import me.meeshy.sdk.story.StoryRepository
 import me.meeshy.sdk.translation.AutomaticTranslationRule
+import me.meeshy.sdk.translation.TranslationDisplaySettings
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -117,6 +120,7 @@ class StoryViewerViewModelTest {
         posts: List<ApiPost>,
         user: MeeshyUser? = null,
         allowAnalytics: Boolean = true,
+        translations: SocialTranslations? = null,
     ): StoryViewerViewModel {
         every { session.currentUser } returns MutableStateFlow(user)
         every { session.currentUserId } returns null
@@ -129,7 +133,7 @@ class StoryViewerViewModelTest {
         )
         return StoryViewerViewModel(
             storyRepository, postRepository, session, socialSocket, config, reportRepository, dwellClock,
-            privacyStore, handle,
+            privacyStore, handle, translations = translations,
         )
     }
 
@@ -1385,182 +1389,6 @@ class StoryViewerViewModelTest {
         assertThat(vm.state.value.canAutoAdvance).isTrue()
     }
 
-    @Test
-    fun `available languages list the slide translations with flags`() = runTest {
-        val vm = viewModel(
-            startUserId = "a1",
-            posts = listOf(
-                storyPost(
-                    id = "s1", authorId = "a1", hoursAgo = 1,
-                    translations = mapOf(
-                        "fr" to ApiPostTranslationEntry(text = "bonjour"),
-                        "es" to ApiPostTranslationEntry(text = "hola"),
-                    ),
-                ),
-            ),
-        )
-        val languages = vm.state.value.availableLanguages
-        assertThat(languages.map { it.code }).containsExactly("fr", "es")
-        assertThat(languages.first { it.code == "fr" }.flag).isNotEmpty()
-    }
-
-    @Test
-    fun `toggling a language override re-resolves the current slide text`() = runTest {
-        val vm = viewModel(
-            startUserId = "a1",
-            posts = listOf(
-                storyPost(
-                    id = "s1", authorId = "a1", hoursAgo = 1,
-                    translations = mapOf("es" to ApiPostTranslationEntry(text = "hola")),
-                ),
-            ),
-        )
-        vm.toggleLanguageOverride("es")
-        assertThat(vm.state.value.current?.text).isEqualTo("hola")
-        assertThat(vm.state.value.languageOverride).isEqualTo("es")
-    }
-
-    @Test
-    fun `selecting the Original entry shows the source text and never announces the sentinel as a language`() = runTest {
-        val vm = viewModel(
-            startUserId = "a1",
-            user = viewer(systemLanguage = "es"),
-            posts = listOf(
-                storyPost(
-                    id = "s1", authorId = "a1", hoursAgo = 1,
-                    translations = mapOf("es" to ApiPostTranslationEntry(text = "hola")),
-                ),
-            ),
-        )
-        assertThat(vm.state.value.current?.text).isEqualTo("hola")
-
-        vm.selectLanguage(StoryLanguageOverride.ORIGINAL)
-
-        assertThat(vm.state.value.current?.text).isEqualTo("text-s1")
-        assertThat(vm.state.value.current?.languageCode).isNull()
-        assertThat(vm.state.value.activeLanguageCode).isNull()
-    }
-
-    @Test
-    fun `selecting a language twice keeps it - the explorer never toggles back`() = runTest {
-        val vm = viewModel(
-            startUserId = "a1",
-            posts = listOf(
-                storyPost(
-                    id = "s1", authorId = "a1", hoursAgo = 1,
-                    translations = mapOf("es" to ApiPostTranslationEntry(text = "hola")),
-                ),
-            ),
-        )
-        vm.selectLanguage("es")
-        vm.selectLanguage("es")
-
-        assertThat(vm.state.value.current?.text).isEqualTo("hola")
-        assertThat(vm.state.value.activeLanguageCode).isEqualTo("es")
-    }
-
-    @Test
-    fun `the explorer is built only while it is open and follows the served language`() = runTest {
-        val vm = viewModel(
-            startUserId = "a1",
-            posts = listOf(
-                storyPost(
-                    id = "s1", authorId = "a1", hoursAgo = 1,
-                    translations = mapOf("es" to ApiPostTranslationEntry(text = "hola")),
-                ),
-            ),
-        )
-        assertThat(vm.state.value.languageExplorer).isNull()
-
-        vm.openLanguageExplorer()
-        vm.selectLanguage("es")
-
-        val explorer = vm.state.value.languageExplorer!!
-        assertThat(explorer.current?.text).isEqualTo("hola")
-        assertThat(explorer.rows.first { it.isSelected }.code).isEqualTo("es")
-
-        vm.closeLanguageExplorer()
-        assertThat(vm.state.value.languageExplorer).isNull()
-    }
-
-    @Test
-    fun `re-toggling the same language clears the override`() = runTest {
-        val vm = viewModel(
-            startUserId = "a1",
-            posts = listOf(
-                storyPost(
-                    id = "s1", authorId = "a1", hoursAgo = 1,
-                    translations = mapOf("es" to ApiPostTranslationEntry(text = "hola")),
-                ),
-            ),
-        )
-        vm.toggleLanguageOverride("es")
-        vm.toggleLanguageOverride("es")
-        assertThat(vm.state.value.current?.text).isEqualTo("text-s1")
-        assertThat(vm.state.value.languageOverride).isNull()
-    }
-
-    @Test
-    fun `advancing to another slide resets the override`() = runTest {
-        val vm = viewModel(
-            startUserId = "a1",
-            posts = listOf(
-                storyPost(
-                    id = "s1", authorId = "a1", hoursAgo = 2,
-                    translations = mapOf("es" to ApiPostTranslationEntry(text = "hola")),
-                ),
-                storyPost(id = "s2", authorId = "a1", hoursAgo = 1),
-            ),
-        )
-        vm.toggleLanguageOverride("es")
-        vm.advance()
-        assertThat(vm.state.value.languageOverride).isNull()
-        vm.back()
-        assertThat(vm.state.value.current?.text).isEqualTo("text-s1")
-    }
-
-    @Test
-    fun `toggling a language override re-resolves the current slide's text objects`() = runTest {
-        val post = storyPost("s1", "a1", hoursAgo = 1).copy(
-            storyEffects = StoryEffects(
-                textObjects = listOf(
-                    StoryTextObject(
-                        id = "txt",
-                        text = "Hello",
-                        translations = mapOf("fr" to "Bonjour", "es" to "Hola"),
-                    ),
-                ),
-            ),
-        )
-        val vm = viewModel(startUserId = "a1", user = viewer(systemLanguage = "fr"), posts = listOf(post))
-
-        // Default projection follows the reader's chain (fr).
-        assertThat(vm.state.value.current?.textObjects?.first()?.text).isEqualTo("Bonjour")
-
-        vm.toggleLanguageOverride("es")
-        assertThat(vm.state.value.current?.textObjects?.first()?.text).isEqualTo("Hola")
-
-        // Re-tapping clears the override, returning the object to the automatic resolution.
-        vm.toggleLanguageOverride("es")
-        assertThat(vm.state.value.current?.textObjects?.first()?.text).isEqualTo("Bonjour")
-    }
-
-    @Test
-    fun `a language override with no matching text-object translation falls back to the preferred chain`() = runTest {
-        val post = storyPost("s1", "a1", hoursAgo = 1).copy(
-            storyEffects = StoryEffects(
-                textObjects = listOf(
-                    StoryTextObject(id = "txt", text = "Hello", translations = mapOf("fr" to "Bonjour")),
-                ),
-            ),
-        )
-        val vm = viewModel(startUserId = "a1", user = viewer(systemLanguage = "fr"), posts = listOf(post))
-
-        vm.toggleLanguageOverride("de")
-        // No "de" text-object translation exists, so the reader's fr chain still resolves.
-        assertThat(vm.state.value.current?.textObjects?.first()?.text).isEqualTo("Bonjour")
-    }
-
     // --- Realtime overlay translation merge (story:translation-updated) ---
 
     @Test
@@ -1585,31 +1413,6 @@ class StoryViewerViewModelTest {
 
         // The reader prefers fr, so the freshly-merged overlay translation repaints — no tap.
         assertThat(vm.state.value.current?.textObjects?.first()?.text).isEqualTo("Bonjour")
-    }
-
-    @Test
-    fun `a realtime overlay translation surfaces as a present content chip`() = runTest {
-        val post = storyPost("s1", "a1", hoursAgo = 1).copy(
-            storyEffects = StoryEffects(
-                textObjects = listOf(StoryTextObject(id = "txt", text = "Hello")),
-            ),
-        )
-        val vm = viewModel(startUserId = "a1", user = viewer(systemLanguage = "en"), posts = listOf(post))
-
-        // No translations anywhere → no language strip.
-        assertThat(vm.state.value.availableLanguages).isEmpty()
-
-        translationUpdatedFlow.emit(
-            SocketStoryTranslationUpdatedData(
-                postId = "s1",
-                textObjectIndex = 0,
-                translations = mapOf("es" to "Hola"),
-            ),
-        )
-
-        val languages = vm.state.value.availableLanguages
-        assertThat(languages.map { it.code }).contains("es")
-        assertThat(languages.first { it.code == "es" }.isTranslatable).isFalse()
     }
 
     @Test
@@ -1762,240 +1565,48 @@ class StoryViewerViewModelTest {
         assertThat(vm.state.value.current?.text).isEqualTo("text-b1")
     }
 
-    // --- On-demand story translation (the flag strip's request arm) ---
+    // --- Translation chosen by the reader ---
 
     private fun viewer(systemLanguage: String) =
         MeeshyUser(id = "me", username = "me", systemLanguage = systemLanguage)
 
     @Test
-    fun `a configured absent language surfaces as a translatable option once the story is translated`() =
-        runTest {
-            val vm = viewModel(
-                startUserId = "a1",
-                user = viewer(systemLanguage = "en"),
-                posts = listOf(
-                    storyPost(
-                        id = "s1", authorId = "a1", hoursAgo = 1,
-                        translations = mapOf("es" to ApiPostTranslationEntry(text = "hola")),
-                    ),
-                ),
-            )
-            val languages = vm.state.value.availableLanguages
-            assertThat(languages.map { it.code }).containsExactly("es", "en").inOrder()
-            assertThat(languages.first { it.code == "es" }.isTranslatable).isFalse()
-            assertThat(languages.first { it.code == "en" }.isTranslatable).isTrue()
-        }
-
-    @Test
-    fun `no translatable options are offered when the story has no translations at all`() = runTest {
-        val vm = viewModel(
-            startUserId = "a1",
-            user = viewer(systemLanguage = "en"),
-            posts = listOf(storyPost(id = "s1", authorId = "a1", hoursAgo = 1)),
+    fun `the original shows until the reader asks, then the scene and the caption take the language together`() = runTest {
+        TranslationDisplaySettings.reset()
+        val translations = SocialTranslations(CoroutineScope(dispatcher), MutableStateFlow(viewer(systemLanguage = "fr")))
+        val post = storyPost("s1", "a1", hoursAgo = 1, translations = mapOf("fr" to ApiPostTranslationEntry(text = "légende"))).copy(
+            originalLanguage = "en",
+            storyEffects = StoryEffects(textObjects = listOf(StoryTextObject(id = "txt", text = "Hello", translations = mapOf("fr" to "Bonjour")))),
         )
-        assertThat(vm.state.value.availableLanguages).isEmpty()
-    }
-
-    @Test
-    fun `a present preferred language is never re-offered as translatable`() = runTest {
-        val vm = viewModel(
-            startUserId = "a1",
-            user = viewer(systemLanguage = "es"),
-            posts = listOf(
-                storyPost(
-                    id = "s1", authorId = "a1", hoursAgo = 1,
-                    translations = mapOf("es" to ApiPostTranslationEntry(text = "hola")),
-                ),
-            ),
-        )
-        val languages = vm.state.value.availableLanguages
-        assertThat(languages.map { it.code }).containsExactly("es")
-        assertThat(languages.single().isTranslatable).isFalse()
-    }
-
-    // Requesting a SECONDARY configured language while the PRIMARY is already present:
-    // Prisme auto-resolution would keep showing the primary, so the viewer only lands on
-    // the requested language because the request switches the exploration override to it.
-    @Test
-    fun `requesting a translation for an absent language translates, merges, and switches to it`() =
-        runTest {
-            coEvery { storyRepository.translateStory(any(), "de") } answers {
-                me.meeshy.sdk.model.StoryTranslationMerge.mergeTranslation(firstArg(), "de", "hallo")
-            }
-            val vm = viewModel(
-                startUserId = "a1",
-                user = MeeshyUser(
-                    id = "me", username = "me",
-                    systemLanguage = "en", regionalLanguage = "de",
-                ),
-                posts = listOf(
-                    storyPost(
-                        id = "s1", authorId = "a1", hoursAgo = 1,
-                        translations = mapOf("en" to ApiPostTranslationEntry(text = "hi")),
-                    ),
-                ),
-            )
-            // Primary (en) is present, so the story already reads "hi"; de is the translatable arm.
-            assertThat(vm.state.value.current?.text).isEqualTo("hi")
-            assertThat(vm.state.value.availableLanguages.first { it.code == "de" }.isTranslatable).isTrue()
-
-            vm.requestStoryTranslation("de")
-
-            assertThat(vm.state.value.current?.text).isEqualTo("hallo")
-            assertThat(vm.state.value.languageOverride).isEqualTo("de")
-            assertThat(vm.state.value.availableLanguages.first { it.code == "de" }.isTranslatable).isFalse()
-        }
-
-    @Test
-    fun `a failed translation request leaves the displayed text unchanged`() = runTest {
-        coEvery { storyRepository.translateStory(any(), any()) } returns null
-        val vm = viewModel(
-            startUserId = "a1",
-            user = viewer(systemLanguage = "en"),
-            posts = listOf(
-                storyPost(
-                    id = "s1", authorId = "a1", hoursAgo = 1,
-                    translations = mapOf("es" to ApiPostTranslationEntry(text = "hola")),
-                ),
-            ),
-        )
-
-        vm.requestStoryTranslation("en")
-
+        val vm = viewModel("a1", user = viewer(systemLanguage = "fr"), posts = listOf(post), translations = translations)
         assertThat(vm.state.value.current?.text).isEqualTo("text-s1")
-        assertThat(vm.state.value.languageOverride).isNull()
-    }
-
-    @Test
-    fun `a second in-flight request for the same language does not fire a duplicate`() = runTest {
-        val gate = kotlinx.coroutines.CompletableDeferred<me.meeshy.sdk.model.StoryItem?>()
-        coEvery { storyRepository.translateStory(any(), "en") } coAnswers { gate.await() }
-        val vm = viewModel(
-            startUserId = "a1",
-            user = viewer(systemLanguage = "en"),
-            posts = listOf(
-                storyPost(
-                    id = "s1", authorId = "a1", hoursAgo = 1,
-                    translations = mapOf("es" to ApiPostTranslationEntry(text = "hola")),
-                ),
-            ),
-        )
-
-        vm.requestStoryTranslation("en")
-        vm.requestStoryTranslation("en")
-        gate.complete(null)
-
-        coVerify(exactly = 1) { storyRepository.translateStory(any(), "en") }
-    }
-
-    // --- The language bar descends the Prisme over ALL slide content (§Cohérence) ---
-    // A slide's translatable content is not just its caption: on-canvas text overlays
-    // carry their own per-language translations. The exploration bar must surface every
-    // language present across caption AND text objects, or a slide whose overlays are
-    // translated but whose caption is not offers the reader no way to reach them.
-
-    private fun storyWithTextObjectTranslations(
-        captionTranslations: Map<String, ApiPostTranslationEntry>? = null,
-        textObjectTranslations: Map<String, String>?,
-    ) = storyPost(id = "s1", authorId = "a1", hoursAgo = 1, translations = captionTranslations).copy(
-        storyEffects = StoryEffects(
-            textObjects = listOf(
-                StoryTextObject(id = "txt", text = "Hello", translations = textObjectTranslations),
-            ),
-        ),
-    )
-
-    @Test
-    fun `a text-object-only translation language surfaces as a present content chip`() = runTest {
-        val vm = viewModel(
-            startUserId = "a1",
-            user = viewer(systemLanguage = "fr"),
-            posts = listOf(
-                storyWithTextObjectTranslations(
-                    textObjectTranslations = mapOf("es" to "Hola", "de" to "Hallo"),
-                ),
-            ),
-        )
-
-        val languages = vm.state.value.availableLanguages
-        assertThat(languages.map { it.code }).containsAtLeast("es", "de")
-        assertThat(languages.first { it.code == "es" }.isTranslatable).isFalse()
-        assertThat(languages.first { it.code == "de" }.isTranslatable).isFalse()
-    }
-
-    @Test
-    fun `caption and text-object languages are unioned with the caption first and no duplicates`() =
-        runTest {
-            val vm = viewModel(
-                startUserId = "a1",
-                user = viewer(systemLanguage = "fr"),
-                posts = listOf(
-                    storyWithTextObjectTranslations(
-                        captionTranslations = mapOf("es" to ApiPostTranslationEntry(text = "hola")),
-                        textObjectTranslations = mapOf("es" to "Hola", "de" to "Hallo"),
-                    ),
-                ),
-            )
-
-            val present = vm.state.value.availableLanguages.filter { !it.isTranslatable }
-            // es (caption + overlay) appears once, ahead of the overlay-only de.
-            assertThat(present.map { it.code }).containsExactly("es", "de").inOrder()
-        }
-
-    @Test
-    fun `a blank text-object translation value is not offered as a language`() = runTest {
-        val vm = viewModel(
-            startUserId = "a1",
-            user = viewer(systemLanguage = "fr"),
-            posts = listOf(
-                storyWithTextObjectTranslations(
-                    textObjectTranslations = mapOf("de" to "   ", "es" to "Hola"),
-                ),
-            ),
-        )
-
-        val codes = vm.state.value.availableLanguages.map { it.code }
-        assertThat(codes).contains("es")
-        assertThat(codes).doesNotContain("de")
-    }
-
-    @Test
-    fun `an overlay-only translated story still offers a configured absent language as translatable`() =
-        runTest {
-            val vm = viewModel(
-                startUserId = "a1",
-                user = viewer(systemLanguage = "en"),
-                posts = listOf(
-                    storyWithTextObjectTranslations(
-                        textObjectTranslations = mapOf("es" to "Hola"),
-                    ),
-                ),
-            )
-
-            val languages = vm.state.value.availableLanguages
-            assertThat(languages.first { it.code == "es" }.isTranslatable).isFalse()
-            assertThat(languages.first { it.code == "en" }.isTranslatable).isTrue()
-        }
-
-    @Test
-    fun `tapping an overlay-only present language re-resolves the overlays into it`() = runTest {
-        val vm = viewModel(
-            startUserId = "a1",
-            user = viewer(systemLanguage = "fr"),
-            posts = listOf(
-                storyWithTextObjectTranslations(
-                    textObjectTranslations = mapOf("de" to "Hallo"),
-                ),
-            ),
-        )
-        // The chip is offered even though no caption or fr translation exists…
-        assertThat(vm.state.value.availableLanguages.map { it.code }).contains("de")
         assertThat(vm.state.value.current?.textObjects?.first()?.text).isEqualTo("Hello")
 
-        vm.toggleLanguageOverride("de")
+        translations.show(vm.translation.content.value!!, "fr")
+        assertThat(vm.state.value.current?.text).isEqualTo("légende")
+        assertThat(vm.state.value.current?.textObjects?.first()?.text).isEqualTo("Bonjour")
 
-        // …and it is actionable: the overlay repaints in the tapped language.
-        assertThat(vm.state.value.current?.textObjects?.first()?.text).isEqualTo("Hallo")
+        translations.show(vm.translation.content.value!!, null)
+        assertThat(vm.state.value.current?.text).isEqualTo("text-s1")
+        assertThat(vm.state.value.current?.textObjects?.first()?.text).isEqualTo("Hello")
+    }
+
+    @Test
+    fun `a choice belongs to its story - the next one still shows its original`() = runTest {
+        TranslationDisplaySettings.reset()
+        val translations = SocialTranslations(CoroutineScope(dispatcher), MutableStateFlow(viewer(systemLanguage = "fr")))
+        val french = mapOf("fr" to ApiPostTranslationEntry(text = "traduit"))
+        val vm = viewModel(
+            "a1", user = viewer(systemLanguage = "fr"), translations = translations,
+            posts = listOf(
+                storyPost("s1", "a1", hoursAgo = 2, translations = french).copy(originalLanguage = "en"),
+                storyPost("s2", "a1", hoursAgo = 1, translations = french).copy(originalLanguage = "en"),
+            ),
+        )
+        translations.show(vm.translation.content.value!!, "fr")
+        assertThat(vm.state.value.current?.text).isEqualTo("traduit")
+        vm.advance()
+        assertThat(vm.state.value.current?.text).isEqualTo("text-s2")
     }
 
     // --- Suppression optimiste et retrait par la modération ---

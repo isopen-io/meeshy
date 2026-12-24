@@ -7,13 +7,17 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.conversation.LocalMessage
 import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.conversation.MessageTranslationsFetcher
@@ -50,12 +54,17 @@ class ChatTranslationControllerTest {
     private val viewer = MeeshyUser(id = "me", username = "atabeth", systemLanguage = "fr", regionalLanguage = "es")
 
     @Before
-    fun setUp() = TranslationDisplaySettings.adoptInterfaceLanguage("fr")
+    fun setUp() {
+        // Les réglages sont un objet du processus : un modèle de vue d'une autre suite peut encore les suivre sur Main.
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        TranslationDisplaySettings.adoptInterfaceLanguage("fr")
+    }
 
     @After
     fun tearDown() {
         TranslationDisplaySettings.reset()
         TranslationDisplaySettings.adoptInterfaceLanguage(null)
+        Dispatchers.resetMain()
     }
 
     private fun hello(id: String = "m1", translations: List<String> = listOf("es"), content: String = "Hello there") = LocalMessage(
@@ -70,7 +79,7 @@ class ChatTranslationControllerTest {
             id = "v1", conversationId = "c1", senderId = "other", content = "", originalLanguage = "en", isViewOnce = isViewOnce,
             attachments = listOf(
                 ApiMessageAttachment(
-                    id = "a1", mimeType = "audio/mp4", fileUrl = "https://cdn.test/a1.m4a",
+                    id = "a1", mimeType = "audio/mp4", fileUrl = "https://cdn.test/a1.m4a", isViewOnce = false, isBlurred = false,
                     transcription = if (transcribed) ApiAttachmentTranscription(text = "Hello", language = "en") else null,
                     translations = translated.associateWith { ApiAttachmentTranslation(url = "https://cdn.test/$it.mp3") },
                 ),

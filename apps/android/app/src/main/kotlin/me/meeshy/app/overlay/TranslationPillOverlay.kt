@@ -12,9 +12,11 @@ import dagger.multibindings.IntoSet
 import javax.inject.Inject
 import me.meeshy.app.navigation.LocalAppNavigator
 import me.meeshy.app.navigation.Routes
+import me.meeshy.app.navigation.graph.StoryRoutes
 import me.meeshy.app.navigation.navigateSingleTop
 import me.meeshy.app.startup.AppOverlay
 import me.meeshy.sdk.feedback.FeedbackToastCenter
+import me.meeshy.sdk.model.StoryViewerInitialAction
 import me.meeshy.sdk.model.feedback.FeedbackToastKind
 import me.meeshy.sdk.translation.TranslationAnnouncement
 import me.meeshy.sdk.translation.TranslationPillCenter
@@ -48,6 +50,13 @@ class TranslationPillOverlay @Inject constructor(
                     is TranslationPlace.Message -> navigator?.openConversation(place.conversationId, place.messageId)
                     is TranslationPlace.Post -> navController.navigateSingleTop(
                         Routes.postDetail(place.postId, showComments = place.commentId != null, commentId = place.commentId),
+                    )
+                    is TranslationPlace.Story -> navController.navigateSingleTop(
+                        StoryRoutes.storyPost(
+                            place.storyId,
+                            action = StoryViewerInitialAction.COMMENTS.takeIf { place.commentId != null },
+                            commentId = place.commentId,
+                        ),
                     )
                 }
             }

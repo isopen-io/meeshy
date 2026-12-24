@@ -16,7 +16,6 @@
     <string name="attachment_stage_loading">Carregando</string>
     <string name="attachment_stage_thumbnailing">Prévia</string>
     <string name="attachment_sticker">Figurinha</string>
-    <string name="audio_fullscreen_language_choose">Traduzir o áudio</string>
     <string name="banned_members_lift">Remover banimento</string>
     <string name="banned_members_title">Banidos (%1$d)</string>
     <string name="chat_act_advance">%1$s · %2$d de %3$d</string>
@@ -672,7 +671,6 @@
     <string name="message_detail_views_read_empty">Ninguém leu esta mensagem</string>
     <string name="message_detail_views_sent">Enviado</string>
     <string name="message_menu_more">Mais…</string>
-    <string name="message_translation_e2ee_serverRefused">Criptografada de ponta a ponta: traduzida no seu aparelho, nunca pelo servidor.</string>
     <string name="participant_profile_capabilities">Nesta conversa</string>
     <string name="participant_profile_entry_link_expires">Expira a</string>
     <string name="participant_profile_entry_link_inactive">Esta ligação foi desativada</string>
@@ -854,7 +852,6 @@
     <string name="transcription_fiche_speakers">%1$d falantes detectados</string>
     <string name="transcription_fiche_transcribe">Transcrever</string>
     <string name="transcription_fiche_translations">Traduções de áudio</string>
-    <string name="translation_audio_error">A tradução do áudio falhou. Tente novamente.</string>
     <string name="unban_withheld_community_admission_failed">A entrada na comunidade falhou: a pessoa não volta. Tente novamente.</string>
     <string name="unban_withheld_community_budget">Muitas adições recentes na comunidade: a pessoa ainda não volta.</string>
     <string name="unban_withheld_community_invite_forbidden">Só admins desta comunidade privada podem trazer alguém de volta.</string>

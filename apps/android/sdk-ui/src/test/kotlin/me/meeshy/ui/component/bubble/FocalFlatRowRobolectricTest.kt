@@ -144,7 +144,7 @@ class FocalFlatRowRobolectricTest {
 
     @Test
     fun `#24663 the message that speaks for its group offers the translation even when it does not close the group`() {
-        show(content(isLastInGroup = false, bearsGroupTranslation = true, translation = inFrench))
+        show(content(isLastInGroup = false, bearsGroupTranslation = true, translation = inFrench), BubbleCallbacks(onShowGroupLanguage = {}))
         compose.onNodeWithText(verb, useUnmergedTree = true).assertIsDisplayed()
     }
 

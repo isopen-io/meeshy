@@ -65,7 +65,7 @@ struct SocialTranslated: ViewModifier {
             )
             .onAppear { translation.appear(content) }
             .onDisappear { translation.leave() }
-            .adaptiveOnChange(of: content) { _, new in translation.follow(new) }
+            .adaptiveOnChange(of: content) { _, new in translation.appear(new) }
     }
 }
 

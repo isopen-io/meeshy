@@ -50,6 +50,10 @@ data class SocialTranslationView(
     val action: TranslationAction = TranslationAction.None,
     /** La feuille a quelque chose à dire de ce contenu. */
     val canExplore: Boolean = false,
+    /** La personne a choisi cette version ; faux : ses réglages décident. */
+    val isChosen: Boolean = false,
+    /** La langue choisie, quand sa version n'est pas encore ici et que rien ne la prépare. */
+    val missing: String? = null,
 )
 
 /** Le contenu dont la feuille est ouverte, et les textes qui suivent son choix. */
@@ -109,12 +113,15 @@ class SocialTranslations(
         val current = content.adding(arrivedOf(content))
         val offer = offerFor(content)
         val language = displayedLanguage(current, offer)
+        val choice = known.value.choices[content.place.contentId]
         return SocialTranslationView(
             text = current.textIn(language),
             language = language,
             companions = companions.associate { it.target to version(it) },
             action = current.action(chosenOf(content), offer),
             canExplore = content.hasText && (offer.canRequest || current.translations.isNotEmpty()),
+            isChosen = choice != null,
+            missing = choice?.language?.takeIf { it !in offer.runningLanguages && current.isMissing(it) },
         )
     }
 
@@ -212,7 +219,8 @@ class SocialTranslations(
     }
 
     fun sheetLaws(content: TranslatableContent): Flow<TranslationSheetLaw> =
-        combine(changes, isOnline) { _, online -> sheetLaw(content, online) }.distinctUntilChanged()
+        combine(changes, isOnline, shown) { _, online, contents -> sheetLaw(contents[content.target]?.content ?: content, online) }
+            .distinctUntilChanged()
 
     internal fun sheetLaw(content: TranslatableContent, isOnline: Boolean): TranslationSheetLaw {
         val current = content.adding(arrivedOf(content))

@@ -12,16 +12,13 @@ import java.io.File
 class ReaderPrismDisplaySurfacesGuardTest {
 
     private val proposing = setOf(
-        "sdk-ui/src/main/kotlin/me/meeshy/ui/component/bubble/MessageLanguageStrip.kt",
-        "core/model/src/main/kotlin/me/meeshy/sdk/model/LanguageExplorerOrder.kt",
         "core/model/src/main/kotlin/me/meeshy/sdk/model/scene/SceneReaderLanguages.kt",
         "core/model/src/main/kotlin/me/meeshy/sdk/model/legal/LegalDocumentCatalog.kt",
         "feature/calls/src/main/kotlin/me/meeshy/app/calls/CallCaptionsCapability.kt",
         "feature/calls/src/main/kotlin/me/meeshy/app/calls/CallDetailTranscriptViewModel.kt",
         "feature/chat/src/main/kotlin/me/meeshy/app/chat/ChatTranslationController.kt",
         "feature/chat/src/main/kotlin/me/meeshy/app/chat/ChatRealtimeController.kt",
-        "feature/feed/src/main/kotlin/me/meeshy/app/feed/PostLanguageExplorer.kt",
-        "feature/stories/src/main/kotlin/me/meeshy/app/stories/StoryViewerViewModel.kt",
+        "feature/feed/src/main/kotlin/me/meeshy/app/feed/SocialTranslations.kt",
     )
 
     private val androidRoot: File =

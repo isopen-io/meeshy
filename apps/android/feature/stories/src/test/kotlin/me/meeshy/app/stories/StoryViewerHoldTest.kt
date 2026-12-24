@@ -240,7 +240,7 @@ class StoryViewerHoldTest {
         val vm = viewer()
         vm.pauseByHold()
 
-        vm.toggleLanguageOverride("en")
+        vm.react("❤️")
 
         assertThat(vm.isHoldPaused.value).isTrue()
     }
@@ -250,7 +250,7 @@ class StoryViewerHoldTest {
         val vm = viewer()
         vm.pauseByHold()
 
-        vm.toggleLanguageOverride("en")
+        vm.react("❤️")
 
         assertThat(vm.state.value.isPaused).isTrue()
     }

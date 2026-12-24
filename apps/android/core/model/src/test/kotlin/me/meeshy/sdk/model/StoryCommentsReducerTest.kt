@@ -161,8 +161,7 @@ class StoryCommentsReducerTest {
         val row = next.find("r1")!!
         assertThat(row.content).isEqualTo("hello")
         assertThat(row.isTranslated).isTrue()
-        assertThat(row.canShowOriginal).isTrue()
-        assertThat(row.displayedText(showOriginal = true)).isEqualTo("texte r1")
+        assertThat(row.originalContent).isEqualTo("texte r1")
     }
 
     @Test

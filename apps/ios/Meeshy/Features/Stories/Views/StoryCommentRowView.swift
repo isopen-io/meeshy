@@ -35,7 +35,7 @@ struct StoryCommentRowView: View, Equatable {
     /// Les commentaires de la story sont fermés : « Modifier » quitte le menu (#16930).
     var commentsClosed: Bool = false
     /// La story commentée : c'est par elle que ce commentaire se traduit (#26315).
-    var translationPostId: String? = nil
+    var translationStoryId: String? = nil
     /// Ouvre la fiche de l'auteur, quand sa story n'est pas à voir (#24911).
     var onViewProfile: (() -> Void)? = nil
     /// Lieu du commentaire ouvert plein écran (tap sur le sticker).
@@ -55,7 +55,7 @@ struct StoryCommentRowView: View, Equatable {
         lhs.comment.trackedLinkMap == rhs.comment.trackedLinkMap &&
         lhs.comment.translatedContent == rhs.comment.translatedContent &&
         lhs.comment.translations?.mapValues(\.text) == rhs.comment.translations?.mapValues(\.text) &&
-        lhs.translationPostId == rhs.translationPostId &&
+        lhs.translationStoryId == rhs.translationStoryId &&
         (lhs.onViewProfile == nil) == (rhs.onViewProfile == nil) &&
         lhs.comment.media.first?.id == rhs.comment.media.first?.id &&
         lhs.comment.media.first?.transcription?.text == rhs.comment.media.first?.transcription?.text &&
@@ -88,7 +88,7 @@ struct StoryCommentRowView: View, Equatable {
     }
 
     private var translatable: TranslatableContent? {
-        translationPostId.map { TranslatableContent(comment: comment, postId: $0) }
+        translationStoryId.map { TranslatableContent(comment: comment, in: .story(storyId: $0, commentId: comment.id)) }
     }
 
     /// La version affichée quand ce n'est pas l'original — ce qu'« Imager » emporte.

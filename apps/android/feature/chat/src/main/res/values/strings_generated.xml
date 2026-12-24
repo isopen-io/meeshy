@@ -16,7 +16,6 @@
     <string name="attachment_stage_loading">Loading</string>
     <string name="attachment_stage_thumbnailing">Preview</string>
     <string name="attachment_sticker">Sticker</string>
-    <string name="audio_fullscreen_language_choose">Translate audio</string>
     <string name="banned_members_lift">Unban</string>
     <string name="banned_members_title">Banned (%1$d)</string>
     <string name="chat_act_advance">%1$s · %2$d of %3$d</string>
@@ -664,7 +663,6 @@
     <string name="message_detail_views_read_empty">No one has read this message</string>
     <string name="message_detail_views_sent">Sent</string>
     <string name="message_menu_more">More…</string>
-    <string name="message_translation_e2ee_serverRefused">End-to-end encrypted: translated on your device, never by the server.</string>
     <string name="participant_profile_capabilities">In this conversation</string>
     <string name="participant_profile_entry_link_expires">Expires on</string>
     <string name="participant_profile_entry_link_inactive">This link has been deactivated</string>
@@ -846,7 +844,6 @@
     <string name="transcription_fiche_speakers">%1$d speakers detected</string>
     <string name="transcription_fiche_transcribe">Transcribe</string>
     <string name="transcription_fiche_translations">Audio translations</string>
-    <string name="translation_audio_error">The audio translation failed. Please try again.</string>
     <string name="unban_withheld_community_admission_failed">Joining the community failed: the person is not back. Try again.</string>
     <string name="unban_withheld_community_budget">Too many recent additions to the community: the person is not back yet.</string>
     <string name="unban_withheld_community_invite_forbidden">Only admins of this private community can bring someone back into it.</string>

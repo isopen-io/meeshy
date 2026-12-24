@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.meeshy.ui.R
@@ -161,7 +162,8 @@ public fun MeeshyTranslationMark(
     }
 }
 
-private val ACTION_HEIGHT = 22.dp
+/** La hauteur dessinée d'une marque qui agit : ce qu'un hôte lui réserve sur une scène. */
+public val TRANSLATION_ACTION_HEIGHT: Dp = 22.dp
 
 /** Une seule cible, glyphe compris. Compose étend d'elle-même la zone touchée au-delà du dessin : la rangée ne grandit pas. */
 @Composable
@@ -169,7 +171,7 @@ private fun MarkAction(verb: String, values: MeeshyTranslationMarkValues, accent
     Row(
         Modifier
             .then(gesture)
-            .heightIn(min = ACTION_HEIGHT)
+            .heightIn(min = TRANSLATION_ACTION_HEIGHT)
             .graphicsLayer { scaleX = values.toggleScale; scaleY = values.toggleScale }
             .alpha(values.toggleOpacity * values.toggleInkOpacity),
         horizontalArrangement = Arrangement.spacedBy(4.dp),

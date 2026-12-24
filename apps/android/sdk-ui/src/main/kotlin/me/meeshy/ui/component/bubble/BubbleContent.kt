@@ -253,7 +253,7 @@ public data class BubbleContent(
 public val BubbleContent.greetsArrivals: Boolean get() = isArrivalsNotice || joinNotice?.greetHandle != null
 
 /** Ce message a un geste de traduction à montrer. */
-public val BubbleContent.offersTranslation: Boolean get() = translation != TranslationAction.None
+public val BubbleContent.offersTranslation: Boolean get() = blurReveal == null && translation != TranslationAction.None
 
 /**
  * Conceal spec for a blurred / view-once ("tap to reveal") message — port of the

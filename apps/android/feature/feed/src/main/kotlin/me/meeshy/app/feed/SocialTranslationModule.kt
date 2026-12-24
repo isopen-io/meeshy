@@ -31,8 +31,12 @@ import me.meeshy.sdk.translation.TranslationRequestCenter
 class SocialTranslationReread @Inject constructor(private val posts: PostRepository) {
 
     suspend fun version(content: TranslatableContent, language: String): String? {
-        val place = content.place as? TranslationPlace.Post ?: return null
-        val versions = place.commentId?.let { commentVersions(place.postId, it) } ?: postVersions(place.postId, content.target)
+        val versions = when (val place = content.place) {
+            is TranslationPlace.Post -> place.commentId?.let { commentVersions(place.postId, it) } ?: postVersions(place.postId, content.target)
+            // Les textes d'une story vivent dans sa scène : le lecteur de stories la relit lui-même.
+            is TranslationPlace.Story -> place.commentId?.let { commentVersions(place.storyId, it) } ?: return null
+            is TranslationPlace.Message -> return null
+        }
         return versions.versionIn(language)
     }
 

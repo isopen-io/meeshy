@@ -300,7 +300,6 @@ final class LocalizationConsistencyTests: XCTestCase {
         "apps/ios/Meeshy/Features/Main/Views/MessageListViewController+DayOverlays.swift",
         "apps/ios/Meeshy/Features/Main/Views/MessageListViewController+Rows.swift",
         "apps/ios/Meeshy/Features/Main/ViewModels/ConversationViewModel.swift",  // 7
-        "apps/ios/Meeshy/Features/Stories/Views/StoryLanguageDetailView.swift",  // 7
         "apps/ios/Meeshy/Features/River/View/RiverBubbleView.swift",  // 6
         "apps/ios/Meeshy/Features/Settings/ViewModels/VoiceProfileManageViewModel.swift",  // 6
         "apps/ios/Meeshy/Features/Main/Views/ConversationListHelpers.swift",  // 6
@@ -369,7 +368,6 @@ final class LocalizationConsistencyTests: XCTestCase {
         "apps/ios/Meeshy/Features/Main/Views/Bubble/BubbleFailedRetryBar.swift",  // 2
         "apps/ios/Meeshy/Features/Main/Views/ConversationMediaViews.swift",
         "apps/ios/Meeshy/Features/Main/Views/DownloadBadgeView.swift",  // 2
-        "apps/ios/Meeshy/Features/Stories/Views/StoryLanguageQuickBar.swift",  // 2
         "apps/ios/Meeshy/Features/Main/Views/iPadRootView.swift",  // 2
         "apps/ios/Meeshy/Features/Stories/Notifications/StoryNotificationOfflineContent.swift",  // 2
         // #6508 — les mots d'un échec d'ouverture ont QUITTÉ l'écran ci-dessus

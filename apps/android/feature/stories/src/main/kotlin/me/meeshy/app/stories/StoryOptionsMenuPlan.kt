@@ -55,6 +55,7 @@ internal fun StoryOptionsMenu(
             canCompose = composable,
             canRemove = mayRemove,
             canToggleComments = onToggleComments != null,
+            canTranslate = StoryOptionsMenuEntry.Translate in actions.entryHandlers,
         )
         .onlyWired(wired)
     Box {
@@ -121,6 +122,7 @@ private fun StoryOptionsMenuItem(
         // Branchées par leur lot : l'action porte son libellé et son icône (`entryHandlers`).
         StoryOptionsMenuEntry.Fullscreen,
         StoryOptionsMenuEntry.Transcript,
+        StoryOptionsMenuEntry.Translate,
         StoryOptionsMenuEntry.Imager,
         StoryOptionsMenuEntry.MakePrivate,
         -> handler?.let { action -> StoryMenuRow(action.labelRes, action.icon) { act(action.onClick) } }

@@ -54,6 +54,17 @@ final class SocialTranslation: ObservableObject {
         content.adding(arrived).displayedLanguage(chosen: chosen, offer: offer(for: content), automatic: automaticLanguages(as: content.kind))
     }
 
+    private func isChosen(for content: TranslatableContent) -> Bool {
+        offer(for: content).standingChoice(
+            chosen, originalLanguage: content.originalLanguage, languages: Array(content.adding(arrived).translations.keys)
+        ) != nil
+    }
+
+    /// La version choisie pour CE contenu, `original` quand c'est l'original ; `nil` : les réglages décident.
+    func chosenVersion(of content: TranslatableContent, original: String) -> String? {
+        isChosen(for: content) ? displayedLanguage(of: content) ?? original : nil
+    }
+
     func text(of content: TranslatableContent) -> String {
         content.adding(arrived).text(in: displayedLanguage(of: content))
     }
@@ -234,8 +245,16 @@ nonisolated enum SocialTranslationReread {
     private static let commentPage = 50
 
     static let version: @Sendable (TranslatableContent, String) async -> String? = { content, language in
-        guard case .post(let postId, let commentId) = content.place else { return nil }
-        return await text(in: versions(of: content.target, postId: postId, commentId: commentId), language: language)
+        switch content.place {
+        case .post(let postId, let commentId):
+            await text(in: versions(of: content.target, postId: postId, commentId: commentId), language: language)
+        case .story(let storyId, let commentId?):
+            await text(in: versions(of: content.target, postId: storyId, commentId: commentId), language: language)
+        case .story(let storyId, nil):
+            await text(in: versions(ofStory: storyId), language: language)
+        case .message:
+            nil
+        }
     }
 
     private static func versions(of target: TranslationRequest.Target, postId: String, commentId: String?) async -> [String: String] {
@@ -246,6 +265,13 @@ nonisolated enum SocialTranslationReread {
         guard let post = try? await PostService.shared.getPost(postId: postId) else { return [:] }
         guard target.kind == .mediaCaption else { return post.translations?.mapValues(\.text) ?? [:] }
         return post.media?.first { $0.id == target.id }?.captionTranslations?.mapValues(\.text) ?? [:]
+    }
+
+    /// La lecture unitaire garde aussi la story en cache : le lecteur y reprend ses textes un à un.
+    private static func versions(ofStory storyId: String) async -> [String: String] {
+        guard let post = try? await StoryService.shared.fetchPost(id: storyId),
+              let story = [post].toStoryGroups().first?.stories.first else { return [:] }
+        return TranslatableContent(story: story)?.translations ?? [:]
     }
 
     private static func text(in versions: [String: String], language: String) -> String? {

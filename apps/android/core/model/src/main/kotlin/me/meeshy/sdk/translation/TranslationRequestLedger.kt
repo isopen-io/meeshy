@@ -23,6 +23,12 @@ sealed interface TranslationPlace {
     data class Post(val postId: String, val commentId: String? = null) : TranslationPlace {
         override val contentId: String get() = commentId ?: postId
     }
+
+    @Serializable
+    @SerialName("story")
+    data class Story(val storyId: String, val commentId: String? = null) : TranslationPlace {
+        override val contentId: String get() = commentId ?: storyId
+    }
 }
 
 /**

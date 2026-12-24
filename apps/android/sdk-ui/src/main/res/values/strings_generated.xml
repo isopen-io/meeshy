@@ -108,7 +108,6 @@
     <string name="bubble_contact_card_shared">Shared contact</string>
     <string name="bubble_edited">edited</string>
     <string name="bubble_ephemeral_expires_a11y">Ephemeral message, disappears in %1$s</string>
-    <string name="bubble_footer_translation_request">Request translation</string>
     <string name="bubble_forwarded">Forwarded</string>
     <string name="bubble_forwarded_from">Forwarded from %1$s</string>
     <string name="bubble_forwarded_from_person">Fwd. from %1$s</string>
@@ -148,7 +147,6 @@
     <string name="bubble_story_citation_answer">reply to their story</string>
     <string name="bubble_story_citation_open_hint">Opens the quoted story</string>
     <string name="bubble_story_citation_unavailable">Story unavailable</string>
-    <string name="bubble_translated">Translated</string>
     <string name="call_card_participants_you">you</string>
     <string name="capture_microphone_denied">Microphone denied — the video will be silent. Tap to open Settings</string>
     <string name="code_viewer_load_error">Unable to load file</string>
@@ -275,7 +273,6 @@
     <string name="focal_call_video_missed">Missed video call</string>
     <string name="focal_call_video_ongoing">Video call in progress</string>
     <string name="focal_focus_add_reaction">Add a reaction</string>
-    <string name="focal_focus_translation_detail">Translation details</string>
     <string name="focal_row_anonymousSender">No account</string>
     <string name="focal_row_conversationStart">Start of the conversation with %1$s</string>
     <string name="focal_row_you">You</string>
@@ -334,7 +331,6 @@
     <string name="kit_translation_pill_ready">%1$s translation ready</string>
     <string name="kit_translation_pill_see">View</string>
     <string name="kit_translation_sheet_configure_voice">Set up my voice</string>
-    <string name="language_strip_more">Other languages</string>
     <string name="lentille_mode_menu_selected">selected</string>
     <string name="listening_category_browsing">Browsing</string>
     <string name="listening_category_music">Listening to music</string>

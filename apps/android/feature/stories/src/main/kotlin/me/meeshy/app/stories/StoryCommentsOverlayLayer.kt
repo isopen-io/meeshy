@@ -53,7 +53,6 @@ internal fun StoryCommentsOverlayLayer(
                     commentThread?.beginReply(comment.id)
                 },
                 onReact = viewModel::react,
-                onToggleOriginal = viewModel::toggleOriginal,
                 onCommitEdit = { id, text -> viewModel.edit(id, text) { commentThread?.setCommentsClosed(true) } },
                 onDelete = viewModel::delete,
                 onRequestRemove = { removing = it },
