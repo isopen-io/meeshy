@@ -190,15 +190,8 @@ public struct AudioPlayerView: View {
     /// reste de la vie de cette vue. Internal — lu et posé par
     /// `transcriptionBlock` (AudioPlayerView+Transcription.swift).
     @State internal var hasManuallyRevealedTranscription = false
-    /// `true` pendant le drag de scrub sur la waveform. Publié via
-    /// `MediaScrubbingPreferenceKey` pour que l'hôte (conteneur de swipe de
-    /// bulle côté app) désengage ses gestes horizontaux le temps du scrub.
-    /// `@GestureState` (pas `@State`) : SwiftUI le remet à `false`
-    /// automatiquement si le drag est interrompu (appel entrant, arbitrage
-    /// perdu face au parent) même quand `.onEnded` ne se déclenche jamais —
-    /// un `@State` manuel resterait bloqué à `true` et désengagerait le swipe
-    /// reply/forward de la bulle indéfiniment.
-    @GestureState private var isUserScrubbing = false
+    /// `true` pendant qu'un doigt fait glisser la lecture sur l'onde (`AudioScrubSurface`).
+    @State private var isUserScrubbing = false
 
     // isDark/accent/chromePlan: internal (not `private`) — read from both
     // this file's own player/waveform/chips sections AND from
@@ -737,38 +730,9 @@ public struct AudioPlayerView: View {
         )
         .equatable()
         .overlay(
-            GeometryReader { geo in
-                Color.clear
-                    .contentShape(Rectangle())
-                    // Swipe-to-scrub. `DragGesture(minimumDistance: 0)` claims the
-                    // touch the instant it lands on the strip, so dragging here
-                    // scrubs the playback position INSTEAD of scrolling the
-                    // enclosing conversation list / post detail or triggering the
-                    // bubble's own tap/long-press. `.highPriorityGesture` makes the
-                    // waveform win over those outer components — the user expects
-                    // the waveform to own the swipe. A plain tap is the
-                    // zero-distance case: it seeks to the tapped point on `.onEnded`.
-                    .highPriorityGesture(
-                        DragGesture(minimumDistance: 0)
-                            .updating($isUserScrubbing) { _, state, _ in
-                                state = true
-                            }
-                            .onChanged { value in
-                                player.seek(to: AudioProgressCapsuleGeometry.scrubFraction(
-                                    locationX: value.location.x, width: geo.size.width, isRightToLeft: isRightToLeft))
-                            }
-                            .onEnded { value in
-                                player.seek(to: AudioProgressCapsuleGeometry.scrubFraction(
-                                    locationX: value.location.x, width: geo.size.width, isRightToLeft: isRightToLeft))
-                            }
-                    )
-            }
-            .allowsHitTesting(availability == .ready)
+            AudioScrubSurface(isRightToLeft: isRightToLeft, isScrubbing: $isUserScrubbing) { player.seek(to: $0) }
+                .allowsHitTesting(availability == .ready)
         )
-        // Signale le scrub en cours à l'hôte (voir MediaScrubbingPreferenceKey) :
-        // le conteneur de swipe de la bulle désengage reply/forward tant que le
-        // doigt manipule la waveform.
-        .preference(key: MediaScrubbingPreferenceKey.self, value: isUserScrubbing)
         .overlay(alignment: .center) { if showsProgressText, kindPresentation.ornaments.showsCenterCounter { waveformCounter } }
         .environment(\.layoutDirection, track == .progressCapsule ? .leftToRight : layoutDirection)
         .accessibilityElement(children: .ignore)
