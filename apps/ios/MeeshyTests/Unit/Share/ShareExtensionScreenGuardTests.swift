@@ -74,4 +74,36 @@ final class ShareExtensionScreenGuardTests: XCTestCase {
             }
         }
     }
+
+    // MARK: - Une seule matière (#26364)
+
+    private func screenSource(_ file: String) throws -> String {
+        ShareSourceCommentStripping.strippingComments(try read("Meeshy/Features/Share/\(file)"))
+    }
+
+    /// La zone de saisie et le bouton font corps avec la feuille : la barre n'a
+    /// ni verre ni fond à elle, sinon elle se lit comme une plaque qui flotte.
+    func test_theSendBar_carriesNoMaterialOfItsOwn() throws {
+        let bar = try screenSource("ShareSendBar.swift")
+        XCTAssertFalse(bar.isEmpty)
+        for separate in ["meeshyGlass(", "adaptiveGlass(", "Material", ".background(.bar", "backgroundPrimary", "inputBackground"] {
+            XCTAssertFalse(bar.contains(separate), "« \(separate) » détache la barre de la feuille.")
+        }
+        XCTAssertTrue(bar.contains("MeeshyColors.hairline("), "Un filet sépare la barre de la liste.")
+    }
+
+    /// Posée sur la liste (`safeAreaInset`), une barre sans fond laisserait les
+    /// lignes défiler sous la saisie : la liste s'arrête au-dessus d'elle.
+    func test_theList_stopsAboveTheSendBar() throws {
+        let screen = try screenSource("ShareSheetView.swift")
+        XCTAssertFalse(screen.contains("safeAreaInset(edge: .bottom"))
+        XCTAssertTrue(screen.contains("ShareSendBar("))
+    }
+
+    /// L'écran pose sa translucidité lui-même : aucun de ses hôtes n'a à y penser.
+    func test_theScreen_makesItsOwnSheetTranslucent_andTheExtensionStaysOpaque() throws {
+        XCTAssertTrue(try screenSource("ShareSheetView.swift").contains(".modifier(ShareSheetSurface("))
+        let controller = ShareSourceCommentStripping.strippingComments(try read("MeeshyShareExtension/ShareViewController.swift"))
+        XCTAssertTrue(controller.contains("actions.ownsItsSheet = false"), "La feuille de l'extension appartient au système.")
+    }
 }

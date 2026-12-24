@@ -35,7 +35,7 @@ Il faut un Mac Apple Silicon de 48 Go, 120 Go libres, Xcode et Homebrew. L'insta
 | `agent` | `opencode`, `claude`, `codex` | `opencode` |
 | `choix` | `auto` : les issues étiquetées `agent-local`, puis toute issue prête et sans risque ; `etiquette` : les étiquetées seulement | `auto` |
 | `fusion` | `brouillon` : tu fusionnes ; `auto` : un lot prouvé, non sensible, vu à l'écran, entre seul dans `dev` | `brouillon` |
-| `natif` | `accord` : tu lis le diff iOS ou Android avant son exécution ; `auto` : le pilote l'exécute, sauf ligne suspecte | `accord` |
+| `natif` | `accord` : tu lis le diff iOS ou Android avant son exécution ; `auto` : le pilote l'exécute, sauf ligne suspecte. Avec `accord`, la boucle ne choisit pas seule un lot iOS ou Android : ajoute-le par `ajouter` | `accord` |
 
 ## Le cycle
 

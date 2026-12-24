@@ -76,6 +76,7 @@ final class ShareViewController: UIViewController {
 
         var actions = ShareSheetHostActions()
         actions.navigationTitle = ShareSheetCopy.sendWithMeeshy
+        actions.ownsItsSheet = false
         // « Modifier dans le studio » (#5056, vue `2a`) : l'extension ne compose
         // pas — elle DÉCRIT (les fichiers sont déjà copiés) et rend la main.
         // Une préparation échouée le retire : composer une pièce qui n'a pas été
