@@ -36,6 +36,7 @@ const SHARED_LAUNCH_WINDOW_MS = 5 * 60 * 1000;
 const SWEEP_AFTER_MS = 60 * 1000;
 const SWEEP_BATCH = 200;
 const LISTED_REQUESTS = 50;
+const REREADS_AT_ONCE = 8;
 /** Un événement part avant l'écriture qu'il annonce : on relit après chacun de ces délais. */
 const REREAD_DELAYS_MS: readonly number[] = [300, 1_500, 5_000];
 const OPEN_STATES: TranslationRequestState[] = ['pending', 'running'];
@@ -148,29 +149,50 @@ export class TranslationRequestService {
       orderBy: { updatedAt: 'desc' },
       take: LISTED_REQUESTS,
     });
-    const current = await Promise.all(rows.map((row) => this.reread(row)));
-    return current.flatMap((row) => servedTranslationRequest(row) ?? []);
+    const current = await this.rereadAll(rows);
+    return current.flatMap((row) => (row ? servedTranslationRequest(row) ?? [] : [])).filter(({ state }) => state !== 'cancelled');
   }
 
-  async signal({ targetId, language, outcome, failure }: PipelineSignal): Promise<void> {
-    const ids = this.openIds(targetId, language);
-    if (ids.length === 0) return;
-    await Promise.all(ids.map((id) => this.follow(id, outcome, failure)));
+  async signal(signal: PipelineSignal): Promise<void> {
+    const { targetId, language, failure } = signal;
+    const open = this.openFor(targetId, language);
+    if (open.length === 0) return;
+    // Un échec qui ne dit pas sa langue peut être celui d'une autre : il ne conclut
+    // que si une seule langue est attendue, sinon le contenu ou le délai tranchera.
+    const isAmbiguous =
+      signal.outcome === 'failed' && language === undefined && !signal.isForEveryLanguage
+      && new Set(open.map(([, wanted]) => wanted)).size > 1;
+    const outcome = isAmbiguous ? 'progressed' : signal.outcome;
+    await Promise.all(open.map(([id]) => this.follow(id, outcome, failure)));
   }
 
   async sweep(): Promise<void> {
-    const { prisma, onError } = this.deps;
+    const { prisma } = this.deps;
     const now = this.now().getTime();
     const rows = await prisma.translationRequest.findMany({
       where: { state: { in: OPEN_STATES }, updatedAt: { lt: new Date(now - SWEEP_AFTER_MS) } },
       orderBy: { updatedAt: 'asc' },
       take: SWEEP_BATCH,
     });
-    const settled = await Promise.allSettled(rows.map((row) => this.reread(row)));
-    settled.forEach((result) => result.status === 'rejected' && onError(result.reason));
+    await this.rereadAll(rows);
     await prisma.translationRequest.deleteMany({
       where: { updatedAt: { lt: new Date(now - TRANSLATION_REQUEST_RETENTION_MS) } },
     });
+  }
+
+  /** Par petits groupes ; une lecture en panne n'emporte ni les autres ni la réponse. */
+  private async rereadAll(rows: readonly TranslationRequestRow[]): Promise<(TranslationRequestRow | null)[]> {
+    const batch = rows.slice(0, REREADS_AT_ONCE);
+    if (batch.length === 0) return [];
+    const reread = await Promise.all(
+      batch.map((row) =>
+        this.reread(row).catch((error: unknown) => {
+          this.deps.onError(error);
+          return null;
+        }),
+      ),
+    );
+    return [...reread, ...(await this.rereadAll(rows.slice(REREADS_AT_ONCE)))];
   }
 
   private accepted(row: TranslationRequestRow, isNew: boolean): RequestOutcome {
@@ -223,7 +245,7 @@ export class TranslationRequestService {
       if (!isUniqueViolation(error)) throw error;
     }
     const existing = await translationRequest.findUniqueOrThrow({ where: { requesterId_key: { requesterId, key } } });
-    const isOver = existing.state === 'failed' || existing.state === 'partial' || existing.state === 'cancelled';
+    const isOver = existing.state === 'failed' || existing.state === 'partial';
     const isStale = existing.state === 'ready' && progressOf(content.stages).state !== 'ready';
     if (!isOver && !isStale) return { row: await this.reread(existing), isNew: false };
 
@@ -237,9 +259,11 @@ export class TranslationRequestService {
   }
 
   private async start(row: TranslationRequestRow, content: RequestedContent): Promise<TranslationRequestRow> {
-    const isLaunched = (await this.isAlreadyRunning(row)) || (await this.launch(row));
-    if (!isLaunched) return this.save(row, progressOf(failWaiting(content.stages, 'unavailable')));
-    return this.save(row, progressOf(startFirstWaiting(content.stages)));
+    const isShared = await this.isAlreadyRunning(row);
+    if (!isShared && !(await this.launch(row))) return this.save(row, progressOf(failWaiting(content.stages, 'unavailable')));
+    const started = await this.save(row, progressOf(startFirstWaiting(content.stages)));
+    // La tâche partagée a pu finir pendant l'inscription : son événement est déjà passé.
+    return isShared ? this.reread(started) : started;
   }
 
   private launch(row: TranslationRequestRow): Promise<boolean> {
@@ -271,7 +295,9 @@ export class TranslationRequestService {
       const row = await this.deps.prisma.translationRequest.findUnique({ where: { id } });
       if (!row) return this.untrack(id);
       const isLast = index === REREAD_DELAYS_MS.length - 1;
-      const verdict = outcome === 'failed' ? failure : outcome === 'finished' && isLast ? 'unavailable' : undefined;
+      // La légende d'une story finit souvent avant ses textes de scène : sa fin n'est pas la leur.
+      const isWholeContent = outcome === 'finished' && row.targetKind !== 'story-text';
+      const verdict = outcome === 'failed' ? failure : isWholeContent && isLast ? 'unavailable' : undefined;
       const current = await this.reread(row, verdict ? { failure: verdict } : {});
       if (isTranslationRequestSettled(current.state as TranslationRequestState)) return;
     }
@@ -289,7 +315,7 @@ export class TranslationRequestService {
 
     // Le texte a changé : la demande visait l'ancien, elle s'éteint sans annonce.
     if (loaded.content.contentVersion !== row.contentVersion) {
-      return this.save(row, { stages: request.stages, state: 'cancelled', failure: null });
+      return this.forget(row, null);
     }
     const stored = loaded.content.stages;
     if (stored.every((stage) => !isWaiting(stage))) return this.save(row, progressOf(stored));
@@ -307,9 +333,19 @@ export class TranslationRequestService {
    */
   private close(row: TranslationRequestRow, request: TranslationRequest, refusal: RequestRefusal): Promise<TranslationRequestRow> {
     const failure = REFUSAL_FAILURES[refusal];
-    if (SILENT_REFUSALS.has(refusal)) return this.save(row, { stages: request.stages, state: 'cancelled', failure });
+    if (SILENT_REFUSALS.has(refusal)) return this.forget(row, failure);
     if (isTranslationRequestSettled(request.state)) return Promise.resolve(row);
     return this.save(row, progressOf(failWaiting(request.stages, failure)));
+  }
+
+  /** La ligne part avec son contenu ; l'app de la personne apprend seulement qu'il n'y a plus rien à attendre. */
+  private async forget(row: TranslationRequestRow, failure: TranslationFailureCode | null): Promise<TranslationRequestRow> {
+    this.untrack(row.id);
+    const { count } = await this.deps.prisma.translationRequest.deleteMany({ where: { id: row.id } });
+    const cancelled = { ...row, state: 'cancelled', failure, updatedAt: this.now() };
+    const served = servedTranslationRequest(cancelled);
+    if (count === 1 && served) this.deps.notify(row.requesterId, served);
+    return cancelled;
   }
 
   private written({ stages, state, failure }: Progress) {
@@ -348,9 +384,7 @@ export class TranslationRequestService {
     });
   }
 
-  private openIds(targetId: string, language: string | undefined): string[] {
-    return [...(this.open.get(targetId) ?? [])]
-      .filter(([, wanted]) => language === undefined || wanted === language)
-      .map(([id]) => id);
+  private openFor(targetId: string, language: string | undefined): (readonly [id: string, language: string])[] {
+    return [...(this.open.get(targetId) ?? [])].filter(([, wanted]) => language === undefined || wanted === language);
   }
 }

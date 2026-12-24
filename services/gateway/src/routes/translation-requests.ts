@@ -32,7 +32,7 @@ import { guardedInterval } from '../utils/guarded-timer';
 import { enhancedLogger } from '../utils/logger-enhanced';
 import { sendBadRequest, sendError, sendForbidden, sendInternalError, sendSuccess } from '../utils/response';
 import { broadcastToUser } from '../utils/socket-broadcast';
-import { createSocialTranslateRateLimitConfig } from './posts/socialRateLimit';
+import { createSocialTranslateRateLimitConfig, createTranslationRequestsReadRateLimitConfig } from './posts/socialRateLimit';
 
 const logger = enhancedLogger.child({ module: 'routes/translation-requests' });
 
@@ -182,6 +182,7 @@ export async function translationRequestRoutes(fastify: FastifyInstance): Promis
 
   fastify.get('/translation-requests', {
     onRequest: [fastify.authenticate],
+    config: { rateLimit: createTranslationRequestsReadRateLimitConfig() },
     schema: {
       description: 'Les traductions demandées par la personne connectée, la plus récente d’abord',
       summary: 'List the translations you requested',

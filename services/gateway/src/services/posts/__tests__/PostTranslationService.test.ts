@@ -583,6 +583,13 @@ describe('PostTranslationService', () => {
       expect(context).toBe('comment_context:post-1');
     });
 
+    it.each([['éphémère', 1], ['flouté', 2], ['à vue unique', 4]])('#26312 — un commentaire %s ne part jamais au traducteur', async (_name, effectFlags) => {
+      const { service, zmqClient } = makeService({ postComment: commentFixture({ effectFlags }) });
+      await service.translateCommentOnDemand('comment-1', 'de', { force: true });
+      await service.translateComment('comment-1', 'post-1', 'Hello world', 'en', effectFlags);
+      expect(zmqClient.translateToMultipleLanguages).not.toHaveBeenCalled();
+    });
+
     it('skips when the translation is already cached — unless force replays it', async () => {
       const cached = commentFixture({ translations: { de: { text: 'Hallo' } } });
       const { service, zmqClient } = makeService({ postComment: cached });

@@ -211,6 +211,13 @@ describe('une publication', () => {
     expect(await load({ postComment }, 'comment')).toEqual({ found: false, refusal: 'gone' });
   });
 
+  it.each([['éphémère', 1], ['flouté', 2], ['à vue unique', 4]])('un commentaire %s ne se traduit pas, sa légende non plus', async (_name, effectFlags) => {
+    const postComment = { content: 'Bravo à vous', originalLanguage: 'fr', translations: null, effectFlags };
+    const postMedia = { postId: null, commentId: 'c', caption: 'Au bord de la mer', captionLanguage: 'fr', captionTranslations: null, comment: { effectFlags } };
+    expect(await load({ postComment }, 'comment')).toEqual({ found: false, refusal: 'protected' });
+    expect(await load({ postMedia }, 'media-caption')).toEqual({ found: false, refusal: 'protected' });
+  });
+
   it('une légende suit le droit de sa publication', async () => {
     const postMedia = { postId: 'p', commentId: null, caption: 'Au bord de la mer', captionLanguage: 'fr', captionTranslations: null };
     expect(await load({ postMedia }, 'media-caption')).toMatchObject({ content: { stages: [{ state: 'pending' }] } });

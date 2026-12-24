@@ -14,6 +14,7 @@ import { enhancedLogger } from '../../utils/logger-enhanced';
 import { isUrlOnly } from '../../utils/url-content';
 import { isContentDerivedFromTextObjects, storyTextObjectText } from './storyContentComposition';
 import { storyTranslatableTexts } from './storyEffectsV3';
+import { messageProtection } from '@meeshy/shared/utils/message-protection';
 import { translationTargetId, translationTargetNamespace } from '../zmq-translation/utils/zmq-helpers';
 import { detectContentLanguage } from '../../utils/content-language';
 
@@ -29,6 +30,12 @@ const TOP_LANGUAGES = ['fr', 'en', 'es', 'ar', 'pt'];
  */
 const refusedBySourceGuard = (written: unknown): boolean =>
   (written as { n?: unknown } | null)?.n === 0;
+
+/** Un commentaire flouté, éphémère ou à vue unique ne laisse aucune traduction derrière lui (#26312). */
+const isVeiled = (effectFlags: number | null | undefined): boolean => {
+  const { viewOnce, blurred, ephemeral } = messageProtection({ effectFlags });
+  return viewOnce || blurred || ephemeral;
+};
 
 export class PostTranslationService {
   private static _shared: PostTranslationService | null = null;
@@ -245,7 +252,9 @@ export class PostTranslationService {
    * Translate a comment's content to top 5 languages (minus original).
    * Fire-and-forget: results arrive via ZMQ events.
    */
-  async translateComment(commentId: string, postId: string, content: string, originalLanguage?: string): Promise<void> {
+  async translateComment(commentId: string, postId: string, content: string, originalLanguage?: string, effectFlags?: number): Promise<void> {
+    if (isVeiled(effectFlags)) return;
+
     // Skip URL-only comments: links carry no translatable text and must be
     // preserved verbatim (NLLB would corrupt them). Mirrors the translatePost guard.
     if (isUrlOnly(content)) {
@@ -294,13 +303,15 @@ export class PostTranslationService {
     const force = options.force === true;
     const comment = await this.prisma.postComment.findUnique({
       where: { id: commentId },
-      select: { content: true, originalLanguage: true, translations: true, postId: true },
+      select: { content: true, originalLanguage: true, translations: true, postId: true, effectFlags: true },
     });
 
     if (!comment || !comment.content) {
       log.warn('CommentTranslation: comment not found or empty', { commentId });
       return;
     }
+
+    if (isVeiled(comment.effectFlags)) return;
 
     if (isUrlOnly(comment.content)) {
       log.info('CommentTranslation: skipping URL-only comment on-demand', { commentId, targetLanguage });

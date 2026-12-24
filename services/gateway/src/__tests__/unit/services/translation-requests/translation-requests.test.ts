@@ -201,6 +201,30 @@ describe('aboutir', () => {
     expect(notify).toHaveBeenLastCalledWith(ALICE, expect.objectContaining({ state: 'failed', failure: 'rejected' }));
   });
 
+  it('un échec sans langue ne conclut pas quand plusieurs langues sont attendues', async () => {
+    const { service, table } = setup();
+    await accepted(service);
+    await service.request(ALICE, { ...INPUT, targetLanguage: 'es' });
+    await service.signal({ targetId: MESSAGE, outcome: 'failed', failure: 'unavailable' });
+    expect(table.rows.map(({ state }) => state)).toEqual(['running', 'running']);
+    await service.signal({ targetId: MESSAGE, outcome: 'failed', failure: 'rejected', isForEveryLanguage: true });
+    expect(table.rows.map(({ state }) => state)).toEqual(['failed', 'failed']);
+  });
+
+  it('la légende d’une story qui finit la première ne fait pas échouer ses textes', async () => {
+    const { service, table } = setup();
+    await service.request(ALICE, { ...INPUT, target: { kind: 'story-text', id: MESSAGE } });
+    await service.signal({ targetId: MESSAGE, language: 'en', outcome: 'finished' });
+    expect(table.rows[0]).toMatchObject({ state: 'running' });
+  });
+
+  it('rattrape une tâche partagée qui a fini pendant l’inscription', async () => {
+    const { service } = setup();
+    await accepted(service, ALICE);
+    mockLoad.mockResolvedValueOnce(content()).mockResolvedValue(content('ready'));
+    expect((await accepted(service, BOB)).request.state).toBe('ready');
+  });
+
   it('une voix qui n’arrive pas laisse un résultat partiel : le texte reste', async () => {
     const waiting = content('pending', { kinds: ['transcription', 'text', 'voice'] });
     mockLoad.mockResolvedValue(waiting);
@@ -238,6 +262,22 @@ describe('revenir', () => {
     expect(notify).toHaveBeenCalledTimes(1);
   });
 
+  it('une lecture en panne n’emporte pas les autres', async () => {
+    const errors: unknown[] = [];
+    const { service, table } = setup();
+    await accepted(service);
+    await service.request(ALICE, { ...INPUT, targetLanguage: 'es' });
+    const listing = new TranslationRequestService({
+      prisma: { translationRequest: table.delegate } as unknown as PrismaClient,
+      launch: async () => true,
+      notify: () => undefined,
+      onError: (error) => void errors.push(error),
+    });
+    mockLoad.mockRejectedValueOnce(new Error('base')).mockResolvedValue(content('ready'));
+    expect(await listing.list(ALICE)).toHaveLength(1);
+    expect(errors).toHaveLength(1);
+  });
+
   it('ne montre jamais les demandes de quelqu’un d’autre', async () => {
     const { service } = setup();
     await accepted(service, ALICE);
@@ -252,18 +292,20 @@ describe('revenir', () => {
     expect(notify).toHaveBeenLastCalledWith(ALICE, expect.objectContaining({ state: 'failed', failure: 'timeout' }));
   });
 
-  it.each(['gone', 'protected', 'encrypted'] as const)('un contenu devenu « %s » éteint la demande sans l’annoncer comme un échec', async (refusal) => {
-    const { service } = setup();
+  it.each(['gone', 'protected', 'encrypted'] as const)('un contenu devenu « %s » efface la demande sans l’annoncer comme un échec', async (refusal) => {
+    const { service, table, notify } = setup();
     await accepted(service);
     mockLoad.mockResolvedValue({ found: false, refusal });
-    expect(await service.list(ALICE)).toEqual([expect.objectContaining({ state: 'cancelled' })]);
+    expect(await service.list(ALICE)).toEqual([]);
+    expect(table.rows).toEqual([]);
+    expect(notify).toHaveBeenLastCalledWith(ALICE, expect.objectContaining({ state: 'cancelled' }));
   });
 
   it('un texte réécrit éteint la demande de l’ancien et accepte celle du nouveau', async () => {
     const { service, launch } = setup();
     await accepted(service);
     mockLoad.mockResolvedValue(content('pending', { version: '2026-12-24T11:00:00.000Z' }));
-    expect((await service.list(ALICE))[0]).toMatchObject({ state: 'cancelled' });
+    expect(await service.list(ALICE)).toEqual([]);
     expect((await accepted(service)).request.state).toBe('running');
     expect(launch).toHaveBeenCalledTimes(2);
   });

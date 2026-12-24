@@ -18,7 +18,7 @@ export type LaunchParams = {
 };
 export type LaunchTranslation = (params: LaunchParams) => Promise<boolean>;
 
-type MessagePipeline = Pick<MessageTranslationService, 'handleNewMessage' | 'translateAttachment'>;
+type MessagePipeline = Pick<MessageTranslationService, 'handleNewMessage' | 'translateAttachment' | 'getZmqClient'>;
 
 export function translationLauncher(prisma: PrismaClient, pipeline: MessagePipeline): LaunchTranslation {
   const launchMessage = async ({ target, targetLanguage }: LaunchParams): Promise<boolean> => {
@@ -55,5 +55,7 @@ export function translationLauncher(prisma: PrismaClient, pipeline: MessagePipel
     },
     'post-media': async () => false,
   };
-  return (params) => launchers[params.target.kind](params);
+  // Les services d'envoi avalent leurs pannes : un traducteur injoignable se lit ici.
+  return async (params) =>
+    pipeline.getZmqClient()?.isAcceptingRequests() === true && launchers[params.target.kind](params);
 }

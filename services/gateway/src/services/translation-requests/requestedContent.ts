@@ -12,7 +12,7 @@
  * hors d'atteinte rend le même `gone`. Un contenu chiffré de bout en bout, à vue
  * unique, flouté ou éphémère ne se traduit pas ici : rien de lui ne doit lui survivre.
  */
-import { createHash } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { TranslationStage, TranslationTarget } from '@meeshy/shared/types/translation-request';
 import { isServerTranslatableLanguage } from '@meeshy/shared/utils/server-translatable-language';
@@ -32,6 +32,7 @@ import { MESSAGE_PROTECTION_SELECT } from '../messages/push-envelope-protection'
 import { gatewayKeyring, translatableTextOf } from '../messaging/atRestTranslationSource';
 import { AT_REST_MESSAGE_SELECT } from '../messaging/serverAtRest';
 import { readerMayTranslateMessage } from '../messaging/translationReadGate';
+import { readerKeySecret } from '../posts/readerKey';
 import { admitCommentThread } from '../posts/commentThreadGate';
 import { isContentDerivedFromTextObjects, storyTextObjectText } from '../posts/storyContentComposition';
 import { storyTranslatableTexts } from '../posts/storyEffectsV3';
@@ -122,11 +123,12 @@ const versionOf = (editedAt: Date | null | undefined): string => sharedTranslati
 
 /**
  * Une publication, un commentaire et une légende n'ont pas de date d'édition de
- * leur texte : leur version est l'empreinte courte de ce texte. Une édition change
- * la version, et la demande d'avant s'éteint.
+ * leur texte : leur version est l'empreinte de ce texte, à clé SECRÈTE — sans la
+ * clé, un texte court ne se retrouve pas depuis une copie de la base. Une édition
+ * change la version, et la demande d'avant s'éteint.
  */
 const versionOfTexts = (...texts: readonly (string | null)[]): string =>
-  `text-${createHash('sha256').update(JSON.stringify(texts)).digest('hex').slice(0, 16)}`;
+  `text-${createHmac('sha256', readerKeySecret()).update(`translation-request:${JSON.stringify(texts)}`).digest('hex').slice(0, 16)}`;
 
 const CARRIER_SELECT = {
   isEncrypted: true,
@@ -135,6 +137,11 @@ const CARRIER_SELECT = {
   ...MESSAGE_PROTECTION_SELECT,
   conversation: { select: { encryptionMode: true } },
 } as const;
+
+const isProtected = (row: Parameters<typeof messageProtection>[0]): boolean => {
+  const protection = messageProtection(row);
+  return protection.viewOnce || protection.blurred || protection.ephemeral;
+};
 
 type CarrierRow = {
   readonly isEncrypted: boolean;
@@ -149,8 +156,7 @@ const carrierRefusal = (carrier: CarrierRow): RequestRefusal | null => {
     messageEncryptionMode: carrier.encryptionMode,
   });
   if (!isServerReadable) return 'encrypted';
-  const protection = messageProtection(carrier);
-  return protection.viewOnce || protection.blurred || protection.ephemeral ? 'protected' : null;
+  return isProtected(carrier) ? 'protected' : null;
 };
 
 const mayRead = (prisma: PrismaClient, { requesterId, now }: LoadParams, messageId: string) =>
@@ -290,9 +296,10 @@ const loadComment: Loader = async (prisma, { target, requesterId, targetLanguage
   if (!(await admitCommentThread(prisma, target.id, requesterId, 'read'))) return refused('gone');
   const comment = await prisma.postComment.findUnique({
     where: { id: target.id },
-    select: { content: true, originalLanguage: true, translations: true },
+    select: { content: true, originalLanguage: true, translations: true, effectFlags: true },
   });
   if (!comment) return refused('gone');
+  if (isProtected(comment)) return refused('protected');
   return textContent(
     { text: comment.content, language: comment.originalLanguage, translations: comment.translations, contentVersion: versionOfTexts(comment.content) },
     targetLanguage,
@@ -302,13 +309,17 @@ const loadComment: Loader = async (prisma, { target, requesterId, targetLanguage
 const loadMediaCaption: Loader = async (prisma, { target, requesterId, targetLanguage }) => {
   const media = await prisma.postMedia.findUnique({
     where: { id: target.id },
-    select: { postId: true, commentId: true, caption: true, captionLanguage: true, captionTranslations: true },
+    select: {
+      postId: true, commentId: true, caption: true, captionLanguage: true, captionTranslations: true,
+      comment: { select: { effectFlags: true } },
+    },
   });
   if (!media) return refused('gone');
   const isReadable = media.commentId
     ? (await admitCommentThread(prisma, media.commentId, requesterId, 'read')) !== null
     : media.postId !== null && (await mayConsumePost(prisma, media.postId, requesterId));
   if (!isReadable) return refused('gone');
+  if (media.comment && isProtected(media.comment)) return refused('protected');
   return textContent(
     { text: media.caption, language: media.captionLanguage, translations: media.captionTranslations, contentVersion: versionOfTexts(media.caption) },
     targetLanguage,

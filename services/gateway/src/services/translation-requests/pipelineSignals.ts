@@ -16,6 +16,8 @@ export type PipelineSignal = {
   /** Absente : l'événement ne dit pas laquelle, toutes les langues attendues sont concernées. */
   readonly language?: string;
   readonly outcome: 'progressed' | 'finished' | 'failed';
+  /** Vrai pour toutes les langues : le texte lui-même ne se traduit pas. */
+  readonly isForEveryLanguage?: true;
   readonly failure?: TranslationFailureCode;
 };
 
@@ -68,7 +70,10 @@ const CLIENT_EVENTS: Readonly<Record<string, ReadSignal>> = {
       'failed',
       UNSUPPORTED_FAILURES[text(event.errorCode) ?? ''] ?? 'unavailable',
     ),
-  translationSkipped: (event) => signal(targetIdOf(event.messageId), undefined, 'failed', 'rejected'),
+  translationSkipped: (event) => {
+    const skipped = signal(targetIdOf(event.messageId), undefined, 'failed', 'rejected');
+    return skipped && { ...skipped, isForEveryLanguage: true };
+  },
 };
 
 const SERVICE_EVENTS: Readonly<Record<string, ReadSignal>> = {
