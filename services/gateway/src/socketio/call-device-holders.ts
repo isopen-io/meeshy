@@ -382,12 +382,13 @@ export function createCallDeviceHolders(
       return stored ? !(await admits(claim, stored, room)) : false;
     },
     refusesSignal: async (claim) => {
-      // L'initiateur n'a de tenue qu'après une reprise : ce que ce nœud en sait suffit, sans lecture par candidat.
+      // Un candidat ICE s'en tient à ce que ce nœud sait ; une offre relit, la reprise a pu se faire sur un autre nœud (#26247).
       if (claim.userId === claim.initiatorId) {
-        const hold = known.get(keyOf(claim))?.hold;
+        const stored = claim.candidate ? undefined : await read(claim);
+        const hold = stored === undefined ? known.get(keyOf(claim))?.hold : stored?.hold;
         return !!hold && (await dispossessedBy(claim, hold));
       }
-      if (surelyAdmitted(claim)) return false;
+      if (claim.candidate && surelyAdmitted(claim)) return false;
       const key = keyOf(claim);
       if (claim.candidate && !known.has(key) && (absent.get(key) ?? 0) > now()) return false;
       const stored = await (claim.candidate ? readOnce(claim) : read(claim));

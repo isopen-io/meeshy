@@ -99,7 +99,7 @@ describe('createCallDeviceHolders (#25742)', () => {
     await holders.refusesAnswer({ ...claim('socket-A'), alreadyAnswered: false });
     const getStrict = jest.spyOn(store, 'getStrict');
 
-    expect(await holders.refusesSignal(claim('socket-A'))).toBe(false);
+    expect(await holders.refusesSignal(candidate('socket-A'))).toBe(false);
     expect(getStrict).not.toHaveBeenCalled();
     expect(await holders.refusesSignal(claim('socket-B'))).toBe(true);
   });
@@ -364,6 +364,23 @@ describe("createCallDeviceHolders — l'appel repris à un appareil (#26247)", (
     expect(await holding.refusesHangup(seat('socket-B'))).toBe(false);
     expect(holding.wasTakenFrom(seat('socket-A'))).toBe(true);
     expect(holding.wasTakenFrom(seat('socket-B'))).toBe(false);
+  });
+
+  it("une offre de l'ancien tenant est refusée sur le nœud qui se croit encore tenant : elle relit le magasin", async () => {
+    const { holding } = await takenByB();
+
+    expect(await holding.refusesSignal(claim('socket-A', { io: room }))).toBe(true);
+    expect(holding.wasTakenFrom(seat('socket-A'))).toBe(true);
+    expect(await holding.refusesSignal(claim('socket-B', { io: room }))).toBe(false);
+  });
+
+  it("une offre de l'initiateur dépossédé sur un autre nœud est refusée", async () => {
+    const store = new RedisCacheStore('');
+    const stale = createCallDeviceHolders({ store, now: clock(0).now });
+    await createCallDeviceHolders({ store, now: clock(0).now }).takeOver(seat('socket-B', CALLER_ID), ['socket-A']);
+
+    expect(await stale.refusesSignal(claim('socket-A', { userId: CALLER_ID, io: room }))).toBe(true);
+    expect(await stale.refusesSignal(claim('socket-B', { userId: CALLER_ID, io: room }))).toBe(false);
   });
 
   it("repreneur disparu : l'ancien tenant raccroche de nouveau", async () => {
