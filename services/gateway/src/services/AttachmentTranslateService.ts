@@ -11,6 +11,7 @@
 import { readStoredFileBytes } from './attachments/atRest/atRestFiles';
 import { gatedVoiceClone, reusableVoiceTracks, userIdOfParticipant, voiceOwnerOfAttachment } from './voice-cloning-gate';
 import { PrismaClient, type Prisma } from '@meeshy/shared/prisma/client';
+import { randomUUID } from 'crypto';
 import path from 'path';
 import { AudioTranslateService } from './AudioTranslateService';
 import { ZmqTranslationClient } from './zmq-translation';
@@ -419,8 +420,21 @@ export class AttachmentTranslateService {
     // ET la transcription existante si disponible (évite de refaire la transcription)
     try {
       if (options.async) {
+        // La tâche s'inscrit AVANT de partir : sa fin peut arriver avant son accusé, ou l'accusé ne jamais venir (#26330).
+        const jobId = randomUUID();
+        const jobMapping = attachment.message ? {
+          messageId: attachment.messageId,
+          attachmentId: attachment.id,
+          conversationId: attachment.message.conversationId,
+          userId,
+          jobType: 'voice' as const,
+          timestamp: Date.now()
+        } : null;
+        if (this.jobMappingService && jobMapping) await this.jobMappingService.saveJobMapping(jobId, jobMapping);
+
         // Async mode - returns job info
         const asyncResult = await this.audioTranslateService.translateAsync(userId, {
+          jobId,
           audioBase64,
           targetLanguages: languagesToTranslate,
           sourceLanguage: options.sourceLanguage,
@@ -439,16 +453,9 @@ export class AttachmentTranslateService {
           } : undefined
         });
 
-        // Sauvegarder le mapping jobId -> metadata dans Redis pour diffusion frontend
-        if (this.jobMappingService && attachment.message) {
-          await this.jobMappingService.saveJobMapping((asyncResult as AsyncJobSubmitResult).jobId, {
-            messageId: attachment.messageId,
-            attachmentId: attachment.id,
-            conversationId: attachment.message.conversationId,
-            userId,
-            jobType: 'voice',
-            timestamp: Date.now()
-          });
+        // Un translator d'avant #26330 numérote la tâche lui-même.
+        if (this.jobMappingService && jobMapping && asyncResult.jobId !== jobId) {
+          await this.jobMappingService.saveJobMapping(asyncResult.jobId, jobMapping);
         }
 
         return {

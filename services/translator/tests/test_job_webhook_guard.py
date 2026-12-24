@@ -27,6 +27,7 @@ import aiohttp
 import pytest
 
 from services import job_webhook
+from services.audio_pipeline.translation_stage import TranslatedAudioVersion
 from services.job_webhook import admitted_webhook_url, open_webhook_session, send_job_webhook
 from services.translation_pipeline_service import JobStatus, TranslationJob, TranslationPipelineService
 from utils.audio_url_guard import (
@@ -259,7 +260,9 @@ async def _run_job(service, tmp_path, webhook_url):
     transcription = MagicMock()
     transcription.transcribe = AsyncMock(return_value=_Transcription())
     service.transcription_service = transcription
-    service.translation_stage.process_languages = AsyncMock(return_value={})
+    service.translation_stage.process_languages = AsyncMock(
+        return_value={"fr": TranslatedAudioVersion.text_only_version("fr", "Bonjour")}
+    )
     published = []
 
     async def on_completed(job):

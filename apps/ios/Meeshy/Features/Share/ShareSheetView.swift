@@ -30,6 +30,38 @@ struct ShareSheetHostActions {
     /// ne montre alors ni destinataires ni barre d'envoi, et garde ce qu'on
     /// peut en faire — « Partager » en tête.
     var sendsInMeeshy = true
+    /// L'écran est-il monté dans une feuille de l'app, qu'il rend translucide
+    /// (#26364) ? Faux dans l'extension, dont la feuille appartient au système.
+    var ownsItsSheet = true
+}
+
+/// **La matière de l'écran** (#26364) : UNE surface pour l'en-tête, la liste, la
+/// saisie et le bouton. Le contexte présentant se devine sous un voile du thème.
+/// Pleine sous « Réduire la transparence » et « Augmenter le contraste », avant
+/// iOS 16.4, et dans l'extension de partage.
+struct ShareSheetSurface: ViewModifier {
+    let ownsItsSheet: Bool
+    let fill: Color
+
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    nonisolated static func veilOpacity(ownsItsSheet: Bool, canSeeThrough: Bool,
+                                        reduceTransparency: Bool, increasedContrast: Bool) -> Double {
+        guard ownsItsSheet, canSeeThrough, !reduceTransparency, !increasedContrast else { return 1 }
+        return MeeshyOpacity.heavy
+    }
+
+    private var canSeeThrough: Bool {
+        if #available(iOS 16.4, *) { return true } else { return false }
+    }
+
+    func body(content: Content) -> some View {
+        content.background(fill.opacity(Self.veilOpacity(
+            ownsItsSheet: ownsItsSheet, canSeeThrough: canSeeThrough,
+            reduceTransparency: reduceTransparency, increasedContrast: contrast == .increased
+        )))
+    }
 }
 
 /// « Ajouter au Kernel », dans les mots et sous l'icône de l'hôte : l'extension de partage, qui compile cet écran, n'a
@@ -98,7 +130,7 @@ struct ShareSheetView: View {
     var body: some View {
         let plan = model.plan
         NavigationStack {
-            Group {
+            VStack(spacing: 0) {
                 if let blocked = plan.blocked {
                     blockedCard(blocked)
                 } else {
@@ -111,14 +143,13 @@ struct ShareSheetView: View {
                         .padding(.vertical, MeeshySpacing.md)
                     }
                     .scrollDismissesKeyboard(.interactively)
-                    .safeAreaInset(edge: .bottom) {
-                        if actions.signIn == nil && actions.sendsInMeeshy {
-                            ShareSendBar(model: model, plan: plan, accentColor: accentColor, onSend: send)
-                        }
+                    if actions.signIn == nil && actions.sendsInMeeshy {
+                        ShareSendBar(model: model, plan: plan, accentColor: accentColor, onSend: send)
                     }
                 }
             }
-            .background(theme.backgroundPrimary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .modifier(ShareSheetSurface(ownsItsSheet: actions.ownsItsSheet, fill: theme.backgroundPrimary))
             .navigationTitle(actions.navigationTitle ?? ShareSheetCopy.title(plan.title))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -134,6 +165,7 @@ struct ShareSheetView: View {
             .modifier(ShareRecipientSearch(isOffered: actions.sendsInMeeshy, text: $searchText))
             .adaptiveOnChange(of: searchText) { _, value in Task { await model.search(value) } }
         }
+        .adaptiveSheetGlassBackground()
         .task { await model.load() }
         .adaptiveOnChange(of: model.isFinished) { _, finished in
             guard finished, model.failedIds.isEmpty else { return }

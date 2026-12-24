@@ -1,0 +1,35 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "local/muse",
+  "share": "disabled",
+  "autoupdate": false,
+  "compaction": { "auto": true, "keep": { "tokens": 12000 }, "buffer": "18%" },
+  "tool_output": { "max_lines": 400, "max_bytes": 24000 },
+  "providers": {
+    "local": {
+      "name": "Modèle local (Splash)",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": { "baseURL": "http://127.0.0.1:8010/v1", "apiKey": "local" },
+      "models": { "muse": { "name": "Muse Glimmer 1.5", "modelID": "__MODELE__", "limit": { "context": 131072, "output": 16384 } } }
+    }
+  },
+  "policies": [
+    { "action": "provider.use", "resource": "*", "effect": "deny" },
+    { "action": "provider.use", "resource": "local", "effect": "allow" },
+    { "action": "tool.use", "resource": "webfetch:*", "effect": "deny" },
+    { "action": "tool.use", "resource": "websearch:*", "effect": "deny" },
+    { "action": "tool.use", "resource": "question:*", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:git push *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:git commit *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:git checkout *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:git reset *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:git stash *", "effect": "deny" }
+  ],
+  "agents": {
+    "relecteur": {
+      "description": "Relit un lot sans pouvoir le modifier",
+      "mode": "primary",
+      "permissions": [{ "action": "edit", "resource": "*", "effect": "deny" }]
+    }
+  }
+}
