@@ -5,6 +5,7 @@ export type EligibleConversation = {
   conversationType: string;
   title: string | null;
   description: string | null;
+  messageLifetimeSeconds: number | null;
   lastMessageAt: Date;
   memberCount: number;
   scanIntervalMinutes: number;
@@ -62,6 +63,7 @@ export async function findEligibleConversations(
       conversationType: conv.type,
       title: conv.title,
       description: conv.description,
+      messageLifetimeSeconds: conv.messageLifetimeSeconds,
       lastMessageAt: conv.lastMessageAt,
       memberCount: conv.memberCount,
       scanIntervalMinutes: Math.max(1, config?.scanIntervalMinutes ?? 3),

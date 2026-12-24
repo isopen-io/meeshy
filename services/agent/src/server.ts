@@ -145,7 +145,7 @@ async function start() {
     topicCatalog: topicCatalogService,
     topicUsage: topicUsageService,
   });
-  const stateManager = new RedisStateManager(redis);
+  const stateManager = new RedisStateManager(redis, (messageIds) => persistence.readWindowRows(messageIds));
   // #10288 — le PULL n'accepte que les messages signés par la passerelle (même secret que le HTTP).
   const zmqListener = new ZmqAgentListener(env.ZMQ_HOST, env.ZMQ_PULL_PORT, env.AGENT_INTERNAL_TOKEN);
   const zmqPublisher = new ZmqAgentPublisher(env.ZMQ_HOST, env.ZMQ_PUB_PORT);
@@ -212,7 +212,6 @@ async function start() {
     const msg = event as AgentNewMessage;
 
     // 1. Update sliding window (always)
-    const messages = await stateManager.getMessages(msg.conversationId);
     const newEntry: MessageEntry = {
       id: msg.messageId,
       senderId: msg.senderId,
@@ -223,11 +222,9 @@ async function start() {
       replyToId: msg.replyToId,
       originalLanguage: msg.originalLanguage,
     };
-    messages.push(newEntry);
     const config = await persistence.getAgentConfig(msg.conversationId);
     const windowSize = config?.useFullHistory ? 250 : (config?.contextWindowSize ?? env.AGENT_SLIDING_WINDOW_SIZE);
-    const window = messages.slice(-windowSize);
-    await stateManager.setMessages(msg.conversationId, window);
+    const window = await stateManager.appendMessage(msg.conversationId, newEntry, windowSize);
 
     // 2. Check for interpellation (reactive mode)
     const globalCfg = await configCache.getGlobalConfig();

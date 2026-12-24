@@ -29,6 +29,7 @@ import {
 } from './core-selects';
 import { loadReadCursorBoundaries } from './read-cursor-projection';
 import { loadViewerBirthDate } from './viewerWriteRestriction';
+import { storedAnalysisIsReadable } from '../../services/conversations/conversationAnalysis';
 import { loadViewerCapabilities, obsoleteViewerOf } from '../../services/conversations/obsoleteCapability';
 import { servedMessageRequest, type ServedMessageRequest } from '../../services/messaging/messageRequests';
 import { memberCountServedToViewer, membersServedToViewer } from '../../services/guests/guestMemberVisibility';
@@ -730,6 +731,10 @@ export function registerConversationAnalysisRoute(
       const canAccess = await canAccessConversation(prisma, authRequest.authContext, conversationId, id);
       if (!canAccess) {
         return refuserCommeIntrouvable(reply);
+      }
+
+      if (!(await storedAnalysisIsReadable(prisma, conversationId))) {
+        return sendSuccess(reply, { conversationId, summary: null, participantProfiles: [], history: [] });
       }
 
       const TRAIT_FIELDS_MAP: Record<string, string[]> = {

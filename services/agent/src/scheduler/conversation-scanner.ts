@@ -6,9 +6,11 @@ import type { RedisDeliveryQueue } from '../delivery/redis-delivery-queue';
 import type { ConfigCache } from '../config/config-cache';
 import type { DailyBudgetManager } from './daily-budget';
 import type { PendingMessage, ToneProfile } from '../graph/state';
+import { analysisTopicsWithinLifetime, conversationMayKeepAnalysis } from '@meeshy/shared/utils/conversation-analysis';
+import { windowEntryOf } from '../memory/message-window';
 import { findEligibleConversations, type EligibleConversation } from './eligible-conversations';
 import { detectActivity } from './activity-detector';
-import { toneProfileToGlobalFields } from '../memory/profile-merger';
+import { forgetStoredAnalysis, scanMayKeepAnalysis, storeScanAnalysis } from './scan-analysis';
 import { ScanTracer } from '../tracing/scan-tracer';
 import { resolveDailyBudgetUsd } from '../llm/budgeted-llm';
 import type { TracerRef } from '../graph/graph';
@@ -130,6 +132,7 @@ export class ConversationScanner {
       conversationType: conversation?.type ?? 'group',
       title: conversation?.title ?? null,
       description: conversation?.description ?? null,
+      messageLifetimeSeconds: conversation?.messageLifetimeSeconds ?? null,
       lastMessageAt: new Date(),
       memberCount: 0,
       scanIntervalMinutes: config?.scanIntervalMinutes ?? 3,
@@ -381,10 +384,16 @@ export class ConversationScanner {
       return false;
     }
 
-    const [messages, summary, toneProfiles, manualControlledUsers, agentHistory, todayActiveUserIds, lastAgentUserId, engagementData] = await Promise.all([
+    // #26374 — une conversation à durée de vie n'a pas d'analyse : ce qu'un scan d'avant avait rangé
+    // ne repart pas vers le modèle, il s'efface.
+    const stores = { persistence: this.persistence, stateManager: this.stateManager };
+    const analysisIsKept = conversationMayKeepAnalysis(conv);
+    if (!analysisIsKept) await forgetStoredAnalysis(stores, conversationId);
+
+    const [messages, summary, toneProfiles, manualControlledUsers, storedHistory, todayActiveUserIds, lastAgentUserId, engagementData] = await Promise.all([
       this.stateManager.getMessages(conversationId),
-      this.stateManager.getSummary(conversationId),
-      this.stateManager.getToneProfiles(conversationId),
+      analysisIsKept ? this.stateManager.getSummary(conversationId) : '',
+      analysisIsKept ? this.stateManager.getToneProfiles(conversationId) : Promise.resolve<Record<string, ToneProfile>>({}),
       this.persistence.getControlledUsers(conversationId),
       this.stateManager.getAgentHistory(conversationId),
       this.stateManager.getTodayActiveUserIds(conversationId),
@@ -394,6 +403,8 @@ export class ConversationScanner {
         return [];
       }),
     ]);
+
+    const agentHistory = analysisTopicsWithinLifetime(storedHistory, conv, new Date());
 
     const scheduledActions = await this.deliveryQueue.getScheduledTopicsForConversation(conversationId);
 
@@ -552,19 +563,7 @@ export class ConversationScanner {
     let effectiveMessages = messages;
     if (effectiveMessages.length === 0) {
       const dbMessages = await this.persistence.getRecentMessages(conversationId, 50);
-      const reversed = dbMessages.reverse();
-      effectiveMessages = reversed
-        .filter((m: any) => m.senderId !== null)
-        .map((m: any) => ({
-          id: m.id,
-          senderId: m.senderId!,
-          senderName: m.sender?.displayName ?? m.sender?.user?.username ?? m.senderId!,
-          senderUsername: m.sender?.user?.username ?? m.senderId!,
-          content: m.content ?? '',
-          timestamp: m.createdAt.getTime(),
-          replyToId: m.replyToId ?? undefined,
-          originalLanguage: m.originalLanguage ?? undefined,
-        }));
+      effectiveMessages = dbMessages.reverse().filter((m: { senderId: string | null }) => m.senderId !== null).map(windowEntryOf);
 
       if (effectiveMessages.length > 0) {
         await this.stateManager.setMessages(conversationId, effectiveMessages);
@@ -628,6 +627,8 @@ export class ConversationScanner {
         console.error(`[Scanner] Error persisting scan log:`, err));
       return false;
     }
+
+    const mayKeepAnalysis = () => scanMayKeepAnalysis(stores, { conversationId, messages: effectiveMessages });
 
     let result: Record<string, unknown>;
     const stopFlagKey = `agent:scan-stop:${conversationId}`;
@@ -704,6 +705,7 @@ export class ConversationScanner {
     } catch (graphError) {
       const isInterrupt = graphError instanceof Error && graphError.message === 'Scan interrupted by user';
       console.error(`[Scanner] Graph invocation ${isInterrupt ? 'interrupted' : 'failed'} for conv=${conversationId}:`, graphError);
+      if (!(await mayKeepAnalysis())) tracer.withoutText();
       tracer.setOutcome({ outcome: isInterrupt ? 'skipped' : 'error', messagesSent: 0, reactionsSent: 0, messagesRejected: 0, userIdsUsed: [] });
       await Promise.all([
         this.persistence.createScanLog(tracer.finalize()).catch(err =>
@@ -713,63 +715,23 @@ export class ConversationScanner {
       return false;
     }
 
-    try {
-      if (result.summary) await this.stateManager.setSummary(conversationId, result.summary as string);
-    } catch (err) { console.error(`[Scanner] Error persisting summary for conv=${conversationId}:`, err); }
-
-    try {
-      if (result.toneProfiles) await this.stateManager.setToneProfiles(conversationId, result.toneProfiles as Record<string, any>);
-    } catch (err) { console.error(`[Scanner] Error persisting tone profiles for conv=${conversationId}:`, err); }
-
-    // Persist summary + conversation-level metrics to MongoDB
-    try {
-      if (result.summary) {
-        const observerExtra = tracer.getNodeExtra('observe') ?? {};
-        const lastMsg = effectiveMessages[effectiveMessages.length - 1];
-        this.persistence.upsertSummary(
-          conversationId,
-          result.summary as string,
-          (result.toneProfiles ? Object.values(result.toneProfiles as Record<string, ToneProfile>).flatMap((p) => p.topicsOfExpertise).slice(0, 20) : []),
-          (observerExtra.overallTone as string) ?? 'neutre',
-          lastMsg?.id ?? '',
-          effectiveMessages.length,
-          {
-            healthScore: typeof observerExtra.healthScore === 'number' ? observerExtra.healthScore : undefined,
-            engagementLevel: typeof observerExtra.engagementLevel === 'string' ? observerExtra.engagementLevel : undefined,
-            conflictLevel: typeof observerExtra.conflictLevel === 'string' ? observerExtra.conflictLevel : undefined,
-            dynamique: typeof observerExtra.dynamique === 'string' ? observerExtra.dynamique : undefined,
-            dominantEmotions: Array.isArray(observerExtra.dominantEmotions) ? observerExtra.dominantEmotions as string[] : undefined,
-          },
-        ).catch((err) => console.error(`[Scanner] Error persisting summary to MongoDB for conv=${conversationId}:`, err));
-      }
-    } catch (err) { console.error(`[Scanner] Error building summary data for conv=${conversationId}:`, err); }
-
-    // P1.1: Persist global profiles for non-controlled users (enables auto-pickup)
-    // P3.2: Persist updated Observer profiles for controlled users
-    if (result.toneProfiles) {
-      const observedProfiles = result.toneProfiles as Record<string, ToneProfile>;
-      const controlledUserIds = new Set(controlledUsers.map((u) => u.userId));
-
-      for (const [userId, profile] of Object.entries(observedProfiles)) {
-        if (controlledUserIds.has(userId)) {
-          if (profile.messagesAnalyzed > (controlledUsers.find((u) => u.userId === userId)?.role.messagesAnalyzed ?? 0)) {
-            this.persistence.upsertUserRole(conversationId, profile).catch((err) =>
-              console.error(`[Scanner] Error persisting controlled user profile ${userId}:`, err));
-          }
-        } else if (profile.messagesAnalyzed >= 1) {
-          // Lowered from >= 3 to >= 1: keep global profiles fresh even for
-          // users who only spoke once recently. The profile-refresh cron then
-          // tops them up periodically from the per-conversation roles.
-          this.persistence.upsertGlobalProfile(userId, toneProfileToGlobalFields(profile)).catch((err) =>
-            console.error(`[Scanner] Error persisting global profile ${userId}:`, err));
-        }
-      }
+    if (await mayKeepAnalysis()) {
+      await storeScanAnalysis(stores, {
+        conversationId,
+        messages: effectiveMessages,
+        controlledUsers,
+        summary: result.summary as string | undefined,
+        toneProfiles: result.toneProfiles as Record<string, ToneProfile> | undefined,
+        observed: tracer.getNodeExtra('observe') ?? {},
+      });
+    } else {
+      tracer.withoutText();
     }
 
     try {
       const updatedHistory = result.agentHistory as Array<{ userId: string; topic: string; contentHash: string; timestamp: number }> | undefined;
       if (updatedHistory && updatedHistory.length > 0) {
-        const merged = [...agentHistory, ...updatedHistory].slice(-100);
+        const merged = analysisTopicsWithinLifetime([...agentHistory, ...updatedHistory], conv, new Date()).slice(-100);
         await this.stateManager.setAgentHistory(conversationId, merged);
       }
     } catch (err) { console.error(`[Scanner] Error persisting agent history for conv=${conversationId}:`, err); }

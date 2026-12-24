@@ -2906,6 +2906,7 @@ describe('registerCoreRoutes', () => {
 
   describe('GET /conversations/:id/analysis', () => {
     const getAnalysisHandler = (f: any) => getHandler(f, 'GET', 'analysis');
+    beforeEach(() => prisma.conversation.findUnique.mockResolvedValue({ messageLifetimeSeconds: null }));
 
     it('returns sendNotFound when resolveConversationId returns null', async () => {
       mockResolveConversationId.mockResolvedValue(null);
@@ -3828,6 +3829,7 @@ describe('registerCoreRoutes', () => {
 
   describe('GET /conversations/:id/analysis - additional branch coverage', () => {
     const getAnalysisHandler = (f: any) => getHandler(f, 'GET', 'analysis');
+    beforeEach(() => prisma.conversation.findUnique.mockResolvedValue({ messageLifetimeSeconds: null }));
 
     it('participant with null firstName and lastName uses username for displayName', async () => {
       prisma.agentConversationSummary.findUnique.mockResolvedValue(null);

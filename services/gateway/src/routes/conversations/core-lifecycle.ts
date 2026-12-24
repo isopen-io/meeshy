@@ -56,7 +56,7 @@ import { cutTalkiesOnEndToEnd, talkieCutDepsOf } from '../../services/talkie/tal
 import { FOUNDING_MEMBER_PERMISSIONS } from '../../services/participantRights';
 import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../../utils/recipient-language';
 import { postConversationNotice, noticeActor, noticeDelivery } from '../../services/conversations/conversationNotice';
-import { postRepeatableNotice } from '../../services/conversations/repeatedNotice';
+import { settleMessageLifetime } from '../../services/conversations/messageLifetimeSetting';
 import { directLookupWheres, firstFound } from '../../services/conversations/directPair';
 import { nommerDepuisLeCarnet } from '../../services/friendship/addressBookName';
 import { highestRankedConversation } from '../../services/conversations/highestRanked';
@@ -830,20 +830,17 @@ export function registerUpdateConversationRoute(
         const notices: readonly ConversationNotice[] = [
           ...(title !== undefined && title !== before?.title ? [{ kind: 'conversation-renamed' as const, actor: by }] : []),
           ...(avatar !== undefined && avatar !== before?.avatar ? [{ kind: 'conversation-image' as const, actor: by }] : []),
-          ...(messageLifetimeSeconds !== undefined && messageLifetimeSeconds !== (before?.messageLifetimeSeconds ?? null)
-            ? [{ kind: 'message-lifetime' as const, actor: by, seconds: messageLifetimeSeconds }]
-            : []),
         ];
         for (const notice of notices) {
-          if (notice.kind === 'message-lifetime') {
-            await postRepeatableNotice({ prisma, gateway: fastify.socketIOHandler }, { conversationId, notice, actorUserId: userId });
-            continue;
-          }
           await postConversationNotice(
             { prisma, ...noticeDelivery(fastify.socketIOHandler) },
             { conversationId, notice },
           );
         }
+        await settleMessageLifetime(
+          { prisma, gateway: fastify.socketIOHandler },
+          { conversationId, userId, actor: by, before: before?.messageLifetimeSeconds, after: messageLifetimeSeconds },
+        );
         await settleSharedBackground(fastify, { conversationId, userId, actor: by, before: before?.sharedBackground, after: background.value });
       }
 
