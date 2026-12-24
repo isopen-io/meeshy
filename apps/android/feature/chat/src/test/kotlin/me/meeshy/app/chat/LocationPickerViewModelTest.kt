@@ -120,32 +120,34 @@ class LocationPickerViewModelTest {
         val vm = vm()
         vm.onQueryChange("zzz")
         advanceTimeBy(100)
-        assertThat(vm.foundNothing.value).isFalse()
+        assertThat(vm.searchEnd.value).isNull()
         advanceUntilIdle()
-        assertThat(vm.foundNothing.value).isTrue()
+        assertThat(vm.searchEnd.value).isEqualTo(LocationSearchEnd.NOTHING)
         vm.onQueryChange("zzzz")
-        assertThat(vm.foundNothing.value).isFalse()
+        assertThat(vm.searchEnd.value).isNull()
         advanceUntilIdle()
         vm.clearQuery()
-        assertThat(vm.foundNothing.value).isFalse()
+        assertThat(vm.searchEnd.value).isNull()
     }
 
     @Test
-    fun `une panne n'est pas une reponse, et un resultat choisi n'est pas une recherche vaine`() = runTest(dispatcher) {
+    fun `une panne se dit et se reessaie avec le meme texte, et un resultat choisi n'est pas une recherche vaine`() = runTest(dispatcher) {
         val geocoder = FakeGeocoder().apply { failure = java.io.IOException("hors connexion") }
         val vm = vm(geocoder)
         vm.onQueryChange("Louvre")
         advanceUntilIdle()
         assertThat(geocoder.searched).containsExactly("Louvre")
-        assertThat(vm.foundNothing.value).isFalse()
+        assertThat(vm.searchEnd.value).isEqualTo(LocationSearchEnd.FAILED)
+        assertThat(vm.query.value).isEqualTo("Louvre")
 
         geocoder.failure = null
         geocoder.results = listOf(LocationSearchResult(paris, "Louvre", "Paris"))
-        vm.onQueryChange("Louvr")
+        vm.retrySearch()
         advanceUntilIdle()
+        assertThat(vm.searchEnd.value).isNull()
         vm.choose(vm.state.value.results.single())
         advanceUntilIdle()
-        assertThat(vm.foundNothing.value).isFalse()
+        assertThat(vm.searchEnd.value).isNull()
     }
 
     @Test

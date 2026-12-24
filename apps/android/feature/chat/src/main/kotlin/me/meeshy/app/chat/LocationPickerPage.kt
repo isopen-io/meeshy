@@ -70,6 +70,10 @@ import me.meeshy.sdk.model.location.PlaceLabels
 import me.meeshy.sdk.model.location.SlippyMap
 import me.meeshy.ui.component.composer.ComposerPanelPageSearch
 import me.meeshy.ui.component.composer.LocalComposerPanelPageSearch
+import me.meeshy.ui.component.kit.MeeshyStateBlock
+import me.meeshy.ui.component.kit.MeeshyStateBlockAction
+import me.meeshy.ui.component.kit.MeeshyStateBlockKind
+import me.meeshy.ui.component.kit.MeeshyStateBlockSize
 import me.meeshy.ui.component.location.MapAttribution
 import me.meeshy.ui.component.location.MapCenterPin
 import me.meeshy.ui.component.location.TileMapView
@@ -116,11 +120,10 @@ internal fun LocationPickerPage(
     val locating by viewModel.isLocating.collectAsStateWithLifecycle()
     val locateFailed by viewModel.locateFailed.collectAsStateWithLifecycle()
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
-    val foundNothing by viewModel.foundNothing.collectAsStateWithLifecycle()
+    val searchEnd by viewModel.searchEnd.collectAsStateWithLifecycle()
     val search = LocalComposerPanelPageSearch.current
     val focus = LocalFocusManager.current
     val permissions = rememberPermissionFlow()
-    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     var center by remember { mutableStateOf(WORLD_CENTER) }
     var zoom by remember { mutableStateOf(WORLD_ZOOM) }
@@ -141,14 +144,13 @@ internal fun LocationPickerPage(
     val title = stringResource(R.string.location_title)
     Column(if (current) Modifier.fillMaxSize().semantics { paneTitle = title } else Modifier.fillMaxSize()) {
         if (search == null) SearchBar(query, accent, onQueryChange = viewModel::onQueryChange, onClear = viewModel::clearQuery)
-        if (search != null && foundNothing) {
+        if (search != null && searchEnd == LocationSearchEnd.NOTHING) {
             Box(Modifier.weight(1f).fillMaxWidth()) { search.nothing(ComposerPanelSearchOutcome.NOTHING, "") }
         } else Column(
             modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = MeeshySpacing.sm),
             verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
         ) {
-            if (state.isLocationRefused) DeniedBanner(onClick = { context.openAppSettings() })
-            if (locateFailed && !state.isLocationRefused) LocateFailedBanner()
+            PlaceNotices(state.isLocationRefused, locateFailed, searchEnd == LocationSearchEnd.FAILED, accent, viewModel::retrySearch)
             if (state.results.isNotEmpty()) {
                 ResultsList(state.results, accent, onChoose = { result ->
                     viewModel.choose(result)
@@ -340,6 +342,27 @@ private fun ResultsList(results: List<me.meeshy.sdk.model.location.LocationSearc
             }
         }
     }
+}
+
+/** Ce qui manque au sélecteur, au-dessus de la carte : l'accès refusé, le relevé sans réponse, la recherche en panne. */
+@Composable
+private fun PlaceNotices(refused: Boolean, locateFailed: Boolean, searchFailed: Boolean, accent: Color, onRetrySearch: () -> Unit) {
+    val context = LocalContext.current
+    if (refused) DeniedBanner(onClick = { context.openAppSettings() })
+    if (locateFailed && !refused) LocateFailedBanner()
+    if (searchFailed) SearchFailed(accent, onRetrySearch)
+}
+
+/** La recherche en panne, au-dessus de la carte, qui reste utilisable à la main. */
+@Composable
+private fun SearchFailed(accent: Color, onRetry: () -> Unit) {
+    MeeshyStateBlock(
+        kind = MeeshyStateBlockKind.Error,
+        title = stringResource(R.string.chat_search_failed),
+        size = MeeshyStateBlockSize.Compact,
+        primary = MeeshyStateBlockAction(title = stringResource(R.string.chat_search_retry), perform = onRetry),
+        tint = accent,
+    )
 }
 
 @Composable

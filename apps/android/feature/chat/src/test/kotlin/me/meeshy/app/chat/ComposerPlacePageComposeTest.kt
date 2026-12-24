@@ -67,9 +67,11 @@ class ComposerPlacePageComposeTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private class Geocoder : PlaceGeocoder {
+        var offline = false
         override suspend fun reverse(point: GeoPoint) = GeocodedAddress("Rue X, Paris", PlaceCoarseNames(locality = "Paris", country = "France"))
         override suspend fun search(query: String, near: GeoPoint?, limit: Int) =
-            if (query == "gare") listOf(LocationSearchResult(GeoPoint(45.76, 4.83), "Gare de Lyon", "Lyon")) else emptyList()
+            if (offline) throw java.io.IOException("hors connexion")
+            else if (query == "gare") listOf(LocationSearchResult(GeoPoint(45.76, 4.83), "Gare de Lyon", "Lyon")) else emptyList()
     }
 
     private class Fixes : LiveLocationFixSource {
@@ -79,7 +81,8 @@ class ComposerPlacePageComposeTest {
     }
 
     private val fixes = Fixes()
-    private val picker = LocationPickerViewModel(Geocoder(), fixes, InMemoryLocationSharingPreferencesStore())
+    private val places = Geocoder()
+    private val picker = LocationPickerViewModel(places, fixes, InMemoryLocationSharingPreferencesStore())
     private val chosen = mutableListOf<SharedPlace>()
 
     private val everything = ComposerAffordances(
@@ -228,6 +231,24 @@ class ComposerPlacePageComposeTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(LocationSearchPlan.SEARCH_DEBOUNCE_MS))
         compose.waitForIdle()
         map().assertIsDisplayed()
+    }
+
+    @Test
+    fun `une recherche en panne se dit avec « Réessayer », la carte reste, et réessayer trouve le lieu`() {
+        openPanel()
+        openTab(TAB)
+        enlarge()
+        places.offline = true
+        search("gare")
+        waitFor { shown(string(R.string.chat_search_retry)) }
+        compose.onNodeWithContentDescription(string(R.string.chat_search_failed)).assertIsDisplayed()
+        map().assertIsDisplayed()
+        assertThat(shown(string(R.string.composer_panel_search_no_results))).isFalse()
+
+        places.offline = false
+        compose.onNodeWithText(string(R.string.chat_search_retry)).performClick()
+        waitFor { shown("Gare de Lyon") }
+        assertThat(shown(string(R.string.chat_search_retry))).isFalse()
     }
 
     private fun pushUp(node: SemanticsNodeInteraction) {
