@@ -8,6 +8,7 @@ import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.audio.AudioPreferencesSyncRepository
 import me.meeshy.sdk.audio.InMemoryAudioPreferencesStore
 import me.meeshy.sdk.model.ApiResponse
+import me.meeshy.sdk.model.AudioPreferences
 import me.meeshy.sdk.model.voice.ConsentEntry
 import me.meeshy.sdk.model.voice.ConsentPurpose
 import me.meeshy.sdk.model.voice.ConsentsSnapshot
@@ -24,10 +25,10 @@ class VoiceConsentGateTest {
         val gate: VoiceConsentGate,
     )
 
-    private fun fixture(known: Set<ConsentPurpose> = emptySet()): Fixture {
+    private fun fixture(known: Set<ConsentPurpose> = emptySet(), local: AudioPreferences = AudioPreferences()): Fixture {
         val consentsApi = mockk<ConsentsApi>()
         val store = InMemoryGrantedConsentsStore(known)
-        val audio = InMemoryAudioPreferencesStore()
+        val audio = InMemoryAudioPreferencesStore(local)
         val sync = mockk<AudioPreferencesSyncRepository>(relaxed = true)
         val consents = ConsentsRepository(consentsApi, store)
         return Fixture(consentsApi, store, audio, sync, VoiceConsentGate(consents, store, audio, sync))
@@ -93,6 +94,26 @@ class VoiceConsentGateTest {
         val audio = f.audio.preferences.value
         assertThat(audio).isEqualTo(before.copy(transcriptionEnabled = true, audioTranslationEnabled = true))
         coVerify { f.sync.enqueueSync(audio) }
+    }
+
+    @Test
+    fun `transcription that was off is written before the grant returns, so the retry finds it on`() = runTest {
+        val f = fixture(local = AudioPreferences(transcriptionEnabled = false))
+        coEvery { f.consentsApi.setConsent("voice-data", any()) } returns entry(ConsentPurpose.VOICE_DATA)
+
+        f.gate.grant()
+
+        coVerify(exactly = 1) { f.sync.pushNow(match { it.transcriptionEnabled }) }
+    }
+
+    @Test
+    fun `transcription already on needs no direct write`() = runTest {
+        val f = fixture(local = AudioPreferences(transcriptionEnabled = true))
+        coEvery { f.consentsApi.setConsent("voice-data", any()) } returns entry(ConsentPurpose.VOICE_DATA)
+
+        f.gate.grant()
+
+        coVerify(exactly = 0) { f.sync.pushNow(any()) }
     }
 
     @Test

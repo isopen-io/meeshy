@@ -1,5 +1,6 @@
 package me.meeshy.app.chat
 
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -21,13 +22,14 @@ class ChatVoiceConsentDialogTest {
 
     private val taps = mutableListOf<String>()
 
-    private fun show() = compose.setContent {
+    private fun show(granting: Boolean = false) = compose.setContent {
         MeeshyTheme(darkTheme = false) {
             ChatVoiceConsentDialog(
                 onAccept = { taps += "accept" },
                 onLater = { taps += "later" },
                 onConfigure = { taps += "configure" },
                 onDismiss = { taps += "dismiss" },
+                granting = granting,
             )
         }
     }
@@ -58,5 +60,11 @@ class ChatVoiceConsentDialogTest {
         show()
         compose.onNodeWithText("Configure").performClick()
         assertThat(taps).containsExactly("configure")
+    }
+
+    @Test
+    fun `pendant l'accord, plus aucun choix ne se prend`() {
+        show(granting = true)
+        listOf("Enable", "Later", "Configure").forEach { compose.onNodeWithText(it).assertIsNotEnabled() }
     }
 }

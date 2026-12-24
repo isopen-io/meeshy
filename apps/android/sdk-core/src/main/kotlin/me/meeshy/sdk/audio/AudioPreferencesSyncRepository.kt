@@ -47,6 +47,15 @@ public class AudioPreferencesSyncRepository @Inject constructor(
     }
 
     /**
+     * Écrit le bloc tout de suite, pour une demande qui en dépend dès maintenant ; la file ([enqueueSync]) reste
+     * l'écriture durable. Sans session : inerte. @return `true` si la passerelle l'a pris.
+     */
+    public suspend fun pushNow(preferences: AudioPreferences): Boolean {
+        if (sessionRepository.currentUserId.isNullOrBlank()) return false
+        return apiCall { preferencesApi.updateAudio(AudioPreferenceSyncBody.from(preferences)) } is NetworkResult.Success
+    }
+
+    /**
      * Replace le bloc local sur la valeur de la passerelle — ce qu'un autre appareil a changé, ou
      * le retour arrière d'un envoi refusé. Saute la relecture tant qu'un envoi attend : elle
      * écraserait un choix que cet appareil n'a pas encore poussé. Une file illisible vaut « attend ».

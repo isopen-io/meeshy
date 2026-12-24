@@ -144,11 +144,14 @@ private fun ChatComposerDock(host: ChatHostContext) {
     val send: () -> Unit = {
         if (voiceConsent.claimSendPrompt(pending.hasAudio)) voiceConsentPromptOpen = true else actions.send()
     }
-    if (voiceConsentPromptOpen) {
+    if (voiceConsentPromptOpen || voiceConsent.granting) {
         ChatVoiceConsentDialog(
+            granting = voiceConsent.granting,
             onAccept = {
-                voiceConsentPromptOpen = false
-                voiceConsent.grantThenSend(actions.send)
+                voiceConsent.grantThenSend {
+                    voiceConsentPromptOpen = false
+                    actions.send()
+                }
             },
             onLater = {
                 voiceConsentPromptOpen = false

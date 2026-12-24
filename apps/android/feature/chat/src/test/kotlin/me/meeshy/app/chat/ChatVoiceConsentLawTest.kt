@@ -2,6 +2,7 @@ package me.meeshy.app.chat
 
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.emptyFlow
+import me.meeshy.sdk.model.MessageTranscriptionFiche
 import me.meeshy.sdk.model.MessageTranscriptionFiche.Request
 import me.meeshy.sdk.model.composer.PendingAttachment
 import me.meeshy.sdk.model.composer.PendingAttachmentType
@@ -58,6 +59,14 @@ class ChatVoiceConsentLawTest {
 
         assertThat(requests.offeredIn(isEndToEnd = true)).isNull()
         assertThat(requests.offeredIn(isEndToEnd = false)).isSameInstanceAs(requests)
+    }
+
+    @Test
+    fun `la fiche d'un fil chiffre de bout en bout ne demande rien au serveur`() {
+        val empty = MessageTranscriptionFiche.State.Empty(media = emptyList(), transcribable = "a1", request = Request.IDLE)
+
+        assertThat(empty.offeredIn(isEndToEnd = true)).isEqualTo(empty.copy(transcribable = null))
+        assertThat(empty.offeredIn(isEndToEnd = false)).isEqualTo(empty)
     }
 
     private fun pending(type: PendingAttachmentType) = PendingAttachment(id = type.name, type = type, fileName = null)

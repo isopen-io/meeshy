@@ -70,6 +70,17 @@ class AudioPreferencesSyncRepositoryTest {
     }
 
     @Test
+    fun `pushNow écrit tout de suite, et dit si la passerelle l'a pris`() = runTest {
+        val f = fixture()
+        coEvery { f.api.updateAudio(match { it.transcriptionEnabled == true }) } returns ApiResponse(success = true, data = Unit)
+        assertThat(f.repository.pushNow(AudioPreferences(transcriptionEnabled = true))).isTrue()
+
+        coEvery { f.api.updateAudio(any()) } throws java.io.IOException("offline")
+        assertThat(f.repository.pushNow(AudioPreferences(transcriptionEnabled = true))).isFalse()
+        assertThat(fixture(userId = null).repository.pushNow(AudioPreferences())).isFalse()
+    }
+
+    @Test
     fun `refresh replace le bloc local sur la valeur de la passerelle`() = runTest {
         val f = fixture(local = AudioPreferences(autoTranscribeIncoming = false, ttsSpeed = 1.5))
         coEvery { f.api.getAudio() } returns ApiResponse(success = true, data = AudioPreferenceSyncBody(true))

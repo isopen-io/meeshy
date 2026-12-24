@@ -53,6 +53,11 @@ class ChatVoiceConsentViewModel @Inject constructor(
     /** La transcription qui attend l'accord ; `null` : aucune. */
     val refusal: StateFlow<TranscriptionConsentRefusal?> = refusals.refusal
 
+    private val _granting = MutableStateFlow(false)
+
+    /** L'accord donné depuis l'envoi se règle : le popup reste ouvert et muet, l'envoi est déjà décidé. */
+    val granting: StateFlow<Boolean> = _granting.asStateFlow()
+
     private var promptedThisSession = false
     private var reading: Job? = null
 
@@ -74,12 +79,15 @@ class ChatVoiceConsentViewModel @Inject constructor(
 
     /**
      * Accorde, puis [andSend] : la passerelle lit l'accord en traitant le vocal, il doit donc l'y précéder. L'envoi n'en
-     * dépend pas — refus, panne ou silence au-delà de [SEND_WAITS_AT_MOST_MS], le vocal part.
+     * dépend pas — refus, panne ou silence au-delà de [SEND_WAITS_AT_MOST_MS], le vocal part. Un seul envoi attend à la
+     * fois : le popup reste devant le fil ([granting]), qu'on ne quitte ni ne modifie avant que le vocal soit parti.
      */
     fun grantThenSend(andSend: () -> Unit) {
-        val granting = grant()
+        if (!_granting.compareAndSet(expect = false, update = true)) return
+        val granted = grant()
         viewModelScope.launch {
-            withTimeoutOrNull(SEND_WAITS_AT_MOST_MS) { granting.join() }
+            withTimeoutOrNull(SEND_WAITS_AT_MOST_MS) { granted.join() }
+            _granting.value = false
             andSend()
         }
     }
@@ -121,7 +129,8 @@ class ChatVoiceConsentViewModel @Inject constructor(
 
 /**
  * Ce que l'écran du fil sait du consentement vocal : [missing] alimente la note sous MES vocaux, [openSettings] ouvre la
- * configuration de la voix (gestion du profil, ou l'assistant), [claimSendPrompt] et [grantThenSend] portent le popup d'envoi.
+ * configuration de la voix (gestion du profil, ou l'assistant), [claimSendPrompt], [grantThenSend] et [granting] portent le
+ * popup d'envoi.
  * Un fil chiffré de bout en bout reçoit [NONE] : le serveur n'y transcrit rien, il n'y a aucun accord à demander.
  */
 @Immutable
@@ -130,6 +139,7 @@ internal class ChatVoiceConsentBinding(
     val openSettings: () -> Unit,
     val claimSendPrompt: (hasAudio: Boolean) -> Boolean,
     val grantThenSend: (andSend: () -> Unit) -> Unit,
+    val granting: Boolean = false,
 ) {
     companion object {
         val NONE = ChatVoiceConsentBinding(missing = false, openSettings = {}, claimSendPrompt = { false }, grantThenSend = { send -> send() })
@@ -145,7 +155,8 @@ internal val PendingAttachmentsState.hasAudio: Boolean get() = items.any { it.ty
 /**
  * Le popup de l'envoi d'un audio sans consentement (iOS `ConversationVoiceConsentAlert`) : « Activer » accorde puis envoie,
  * « Plus tard » envoie tel quel, « Configurer » ouvre la configuration de la voix sans rien envoyer — le plateau reste
- * intact, le vocal attend. Refermé sans choix ([onDismiss]), rien ne part : le prochain envoi part sans popup.
+ * intact, le vocal attend. Refermé sans choix ([onDismiss]), rien ne part : le prochain envoi part sans popup. [granting] :
+ * l'accord est en route, plus aucun choix ne se prend et le popup ne se ferme pas.
  */
 @Composable
 internal fun ChatVoiceConsentDialog(
@@ -153,17 +164,18 @@ internal fun ChatVoiceConsentDialog(
     onLater: () -> Unit,
     onConfigure: () -> Unit,
     onDismiss: () -> Unit,
+    granting: Boolean = false,
 ) {
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!granting) onDismiss() },
         title = { Text(stringResource(R.string.chat_voice_consent_title)) },
         text = { Text(stringResource(R.string.chat_voice_consent_message)) },
         confirmButton = {
-            TextButton(onClick = onAccept) { Text(stringResource(R.string.chat_voice_consent_accept)) }
+            TextButton(onClick = onAccept, enabled = !granting) { Text(stringResource(R.string.chat_voice_consent_accept)) }
         },
         dismissButton = {
-            TextButton(onClick = onConfigure) { Text(stringResource(R.string.chat_voice_consent_configure)) }
-            TextButton(onClick = onLater) { Text(stringResource(R.string.chat_voice_consent_later)) }
+            TextButton(onClick = onConfigure, enabled = !granting) { Text(stringResource(R.string.chat_voice_consent_configure)) }
+            TextButton(onClick = onLater, enabled = !granting) { Text(stringResource(R.string.chat_voice_consent_later)) }
         },
     )
 }

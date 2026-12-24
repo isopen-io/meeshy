@@ -66,16 +66,18 @@ internal fun MessageTranscriptionSheet(
     messageId: String,
     attachments: List<ApiMessageAttachment>,
     isProtected: Boolean,
+    /** De bout en bout, le serveur ne transcrit rien : la fiche ne le lui demande pas. */
+    isEndToEnd: Boolean,
     accentColor: Color,
     modifier: Modifier = Modifier,
     viewModel: MessageTranscriptionViewModel = hiltViewModel(),
 ) {
-    val transcribable = (MessageTranscriptionFiche.of(attachments, viewModel.preferences, Request.IDLE) as? State.Empty)?.transcribable
+    val transcribable = (MessageTranscriptionFiche.of(attachments, viewModel.preferences, Request.IDLE).offeredIn(isEndToEnd) as? State.Empty)?.transcribable
     val requests = remember(viewModel, messageId, transcribable) {
         transcribable?.let { viewModel.requestState(messageId, it) } ?: flowOf(Request.IDLE)
     }
     val request by requests.collectAsStateWithLifecycle(initialValue = Request.IDLE)
-    val state = MessageTranscriptionFiche.of(attachments, viewModel.preferences, request)
+    val state = MessageTranscriptionFiche.of(attachments, viewModel.preferences, request).offeredIn(isEndToEnd)
     val haptics = rememberMeeshyHaptics()
     var requestedByTap by remember { mutableStateOf(false) }
     LaunchedEffect(request, state is State.Ready, requestedByTap) {
@@ -113,6 +115,9 @@ internal fun MessageTranscriptionSheet(
         }
     }
 }
+
+/** La fiche d'un fil chiffré de bout en bout n'a aucune pièce à faire transcrire par le serveur (fail-closed). */
+internal fun State.offeredIn(isEndToEnd: Boolean): State = if (isEndToEnd && this is State.Empty) copy(transcribable = null) else this
 
 @Composable
 private fun TranscriptionReady(state: State.Ready, accentColor: Color, onPlay: (MessageTranscriptionFiche.Translation, String) -> Unit) {

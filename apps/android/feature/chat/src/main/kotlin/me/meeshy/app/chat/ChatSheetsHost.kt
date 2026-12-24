@@ -438,6 +438,7 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
                             messageId = route.messageId,
                             attachments = actions.attachmentsOf(route.messageId),
                             isProtected = actions.transcriptionPlaybackProtected(route.messageId),
+                            isEndToEnd = state.isEndToEnd,
                             accentColor = accentColor,
                             modifier = sheetModifier,
                         )

@@ -391,6 +391,7 @@ private fun rememberChatVoiceConsent(
         viewModel.grantFailures.collect { Toast.makeText(context, failed, Toast.LENGTH_LONG).show() }
     }
     val missing by viewModel.missing.collectAsStateWithLifecycle()
+    val granting by viewModel.granting.collectAsStateWithLifecycle()
     val open by rememberUpdatedState(onOpenVoiceSettings)
     val refusal by viewModel.refusal.collectAsStateWithLifecycle()
     refusal?.takeIf { !isEndToEnd }?.let { waiting ->
@@ -404,12 +405,13 @@ private fun rememberChatVoiceConsent(
             onDismiss = viewModel::dismissRefusal,
         )
     }
-    return remember(viewModel, missing, isEndToEnd) {
+    return remember(viewModel, missing, granting, isEndToEnd) {
         if (isEndToEnd) ChatVoiceConsentBinding.NONE else ChatVoiceConsentBinding(
             missing = missing,
             openSettings = { open() },
             claimSendPrompt = viewModel::claimSendPrompt,
             grantThenSend = viewModel::grantThenSend,
+            granting = granting,
         )
     }
 }

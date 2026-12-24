@@ -110,6 +110,23 @@ class ChatVoiceConsentViewModelTest {
     }
 
     @Test
+    fun `un second appui pendant l'accord n'envoie pas deux fois, et le popup reste devant le fil`() = runTest(dispatcher) {
+        val gate = FakeGate().apply { pendingGrant = CompletableDeferred() }
+        val viewModel = ChatVoiceConsentViewModel(gate, FakeRefusals())
+        var sends = 0
+        viewModel.grantThenSend { sends++ }
+        viewModel.grantThenSend { sends++ }
+        runCurrent()
+        assertThat(viewModel.granting.value).isTrue()
+
+        gate.pendingGrant?.complete(Unit)
+        advanceUntilIdle()
+        assertThat(sends).isEqualTo(1)
+        assertThat(gate.grants).isEqualTo(1)
+        assertThat(viewModel.granting.value).isFalse()
+    }
+
+    @Test
     fun `le vocal part aussi quand l'accord est refuse ou reste sans reponse`() = runTest(dispatcher) {
         var sends = 0
         ChatVoiceConsentViewModel(FakeGate(grantFailure = VoiceConsentNotGrantedException("refused")), FakeRefusals()).grantThenSend { sends++ }

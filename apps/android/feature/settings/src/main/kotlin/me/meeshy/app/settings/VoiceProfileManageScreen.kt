@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -127,6 +128,14 @@ internal fun VoiceProfileManageContent(
     }
 }
 
+/** Un fait du profil : son nom, et sa valeur dessinée en fin de rangée (`value` seul ne fait que l'annoncer). */
+@Composable
+private fun ProfileFactRow(icon: ImageVector, title: String, value: String, tint: Color) {
+    SettingsRow(icon = icon, title = title, color = tint, value = value) {
+        Text(text = value, style = MaterialTheme.typography.bodyMedium, color = MeeshyTheme.tokens.textSecondary)
+    }
+}
+
 @Composable
 private fun LoadedProfile(
     profile: VoiceProfile,
@@ -142,27 +151,12 @@ private fun LoadedProfile(
         SettingsRow(icon = MeeshyIcons.Info, title = statusDescription(profile.status), color = tint)
         profile.quality?.let { quality ->
             SettingsSeparator(tint)
-            SettingsRow(
-                icon = MeeshyIcons.Sparkles,
-                title = stringResource(R.string.voice_profile_quality),
-                color = tint,
-                value = NumberFormat.getPercentInstance().format(quality),
-            )
+            ProfileFactRow(MeeshyIcons.Sparkles, stringResource(R.string.voice_profile_quality), NumberFormat.getPercentInstance().format(quality), tint)
         }
         SettingsSeparator(tint)
-        SettingsRow(
-            icon = MeeshyIcons.Waveform,
-            title = stringResource(R.string.voice_profile_samples),
-            color = tint,
-            value = profile.sampleCount.toString(),
-        )
+        ProfileFactRow(MeeshyIcons.Waveform, stringResource(R.string.voice_profile_samples), profile.sampleCount.toString(), tint)
         SettingsSeparator(tint)
-        SettingsRow(
-            icon = MeeshyIcons.Timer,
-            title = stringResource(R.string.voice_profile_total_duration),
-            color = tint,
-            value = clockLabel(profile.totalDurationSeconds),
-        )
+        ProfileFactRow(MeeshyIcons.Timer, stringResource(R.string.voice_profile_total_duration), clockLabel(profile.totalDurationSeconds), tint)
     }
     SettingsGroup(stringResource(R.string.voice_profile_cloning_enabled), MeeshyIcons.RecordVoice, tint) {
         NotificationToggleRow(
