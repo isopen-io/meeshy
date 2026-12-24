@@ -3,6 +3,7 @@ package me.meeshy.app.kernel
 import android.content.Context
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.core.kernel.keep.KernelKeepRefusal
+import me.meeshy.core.kernel.vault.KernelProblem
 import me.meeshy.feature.kernel.R
 import me.meeshy.sdk.feedback.FeedbackToastCenter
 import org.junit.Test
@@ -30,6 +31,14 @@ class KernelKeepToastsTest {
         val said = center.current.value?.message
         assertThat(said).isEqualTo(context.getString(R.string.kernel_keep_device_memory))
         assertThat(said).isNotEqualTo(context.getString(R.string.kernel_keep_tooLarge))
+    }
+
+    @Test
+    fun `une validation sans reponse dit que le media est peut-etre deja garde`() {
+        toasts.stopped(KernelProblem.MAYBE_KEPT, kept = 0, total = 1) {}
+
+        assertThat(center.current.value?.message).startsWith(context.getString(R.string.kernel_keep_maybeKept))
+        assertThat(center.current.value?.isTappable).isTrue()
     }
 
     @Test

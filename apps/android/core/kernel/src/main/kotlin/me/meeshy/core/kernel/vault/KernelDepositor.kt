@@ -30,7 +30,10 @@ public sealed interface KernelDepositOutcome {
     /** La passerelle a refusé : l'élément se garde par le code. [required] : le réglage du compte l'exige désormais. */
     public data class NeedsCode(val required: Boolean = false) : Failure
 
-    /** Rien à demander à l'utilisateur que de réessayer : pas de réponse, session du compte perdue, ou Kernel plein. */
+    /**
+     * Rien à demander à l'utilisateur que de réessayer : pas de réponse ([KernelProblem.MAYBE_KEPT] si c'est celle de la
+     * validation qui manque), session du compte perdue, ou Kernel plein.
+     */
     public data class Stopped(val problem: KernelProblem) : Failure
 }
 
@@ -70,7 +73,9 @@ public class KernelDepositor(
         currentCoroutineContext().ensureActive()
         KernelDepositOutcome.Stopped(KernelProblem.GENERIC)
     } catch (error: Exception) {
-        failure(error)
+        val mayBeKept = (incoming.provenance as? KernelProvenance.Deposit)?.mayBeKept == true
+        val failure = failure(error)
+        if (mayBeKept && failure == KernelDepositOutcome.Stopped(KernelProblem.GENERIC)) KernelDepositOutcome.Stopped(KernelProblem.MAYBE_KEPT) else failure
     }
 
     /** On ne gardera pas [items] : ce qui était parti sans être validé se retire. Au mieux — la passerelle efface seule ce qui reste en plan. */
@@ -120,6 +125,7 @@ public class KernelDepositor(
         val started = withContext(NonCancellable) {
             service.startDeposit(deposit.sealed).also {
                 deposit.started = it
+                deposit.mayBeKept = it.token == null
                 item.started(it)
             }
         }
@@ -128,8 +134,18 @@ public class KernelDepositor(
         if (token != null) sendParts(item, started.id, token, deposit.sealed.partCount, dek)
         item.beforeKept(commits = token != null)
         currentCoroutineContext().ensureActive()
-        if (token != null) withContext(NonCancellable) { service.commitDeposit(started.id, token) }
+        if (token != null) withContext(NonCancellable) { commit(deposit, started.id, token) }
         return started.id
+    }
+
+    private suspend fun commit(deposit: KernelProvenance.Deposit, id: String, token: String) {
+        deposit.mayBeKept = true
+        try {
+            service.commitDeposit(id, token)
+        } catch (error: Exception) {
+            deposit.mayBeKept = KernelPhases.mayHaveBeenApplied(error)
+            throw error
+        }
     }
 
     /** Une part scellée à la fois : la mémoire reste bornée à une part. */

@@ -28,8 +28,11 @@ public data class KernelLockInfo(
     val nextFailureDestroys: Boolean,
 )
 
-/** Ce qu'un échec dit à l'utilisateur ; l'écran le traduit dans sa langue. */
-public enum class KernelProblem { UNAVAILABLE, LOCKED, PASSWORD, PASSWORD_NOT_SET, TOO_MANY_ATTEMPTS, CATEGORY_CLOSED, DESTROYED, INTERRUPTED, OPENING_IN_PROGRESS, FULL, GENERIC }
+/**
+ * Ce qu'un échec dit à l'utilisateur ; l'écran le traduit dans sa langue. [MAYBE_KEPT] : la réponse de la validation s'est
+ * perdue ; réessayer ne garde pas deux fois.
+ */
+public enum class KernelProblem { UNAVAILABLE, LOCKED, PASSWORD, PASSWORD_NOT_SET, TOO_MANY_ATTEMPTS, CATEGORY_CLOSED, DESTROYED, INTERRUPTED, OPENING_IN_PROGRESS, FULL, MAYBE_KEPT, GENERIC }
 
 /**
  * L'issue d'une création (N1). `UNCONFIRMED` : la requête finale est partie et sa réponse s'est perdue — seul cas

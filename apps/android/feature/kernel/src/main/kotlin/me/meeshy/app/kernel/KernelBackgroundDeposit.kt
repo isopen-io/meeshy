@@ -111,7 +111,7 @@ class KernelBackgroundDeposit @Inject constructor(
                 if (failure.required) pins.of(run.owner).update { it.requiringCode() }
                 askCode(rest)
             }
-            else -> announcer.stopped((failure as? KernelDepositOutcome.Stopped)?.problem, kept, run.items.size) { retry(rest) }
+            else -> announcer.stopped((failure as? KernelDepositOutcome.Stopped)?.problem, kept, run.items.size) { account.resume(run.owner, rest, retry) }
         }
     }
 }

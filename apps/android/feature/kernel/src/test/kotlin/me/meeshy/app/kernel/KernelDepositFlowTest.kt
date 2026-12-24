@@ -276,6 +276,25 @@ class KernelDepositFlowTest {
     }
 
     @Test
+    fun `reessayer touche sous un autre compte ne garde rien chez lui`() = runBlocking<Unit> {
+        val gateway = Gateway().apply { refusal = 1 to IOException("coupure") }
+        val parts = KeepParts(gateway, appScope, pins = pinned()).ready()
+        parts.pins.of("elle").update { parts.pins.of("me").read() }
+        val item = keptMedia("a.jpg")
+        parts.coordinator.resumer(listOf(item))
+        until { parts.announcer.stops.isNotEmpty() }
+        val stop = parts.announcer.stops.single()
+        gateway.calls.clear()
+        parts.account.state.value = "elle"
+
+        stop.retry()
+
+        until { item.isReleased }
+        assertThat(gateway.calls).isEmpty()
+        assertThat(parts.navigator.navigation.value).isNull()
+    }
+
+    @Test
     fun `fermer la feuille d'un lot refuse retire ce qui etait parti sans code`() = runBlocking<Unit> {
         val gateway = Gateway()
         val parts = KeepParts(gateway, appScope, pins = pinned()).ready()

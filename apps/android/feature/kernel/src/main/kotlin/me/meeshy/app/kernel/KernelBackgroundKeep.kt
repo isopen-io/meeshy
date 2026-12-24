@@ -28,6 +28,11 @@ interface KernelKeepAccount {
     fun current(): String?
 }
 
+/** « Réessayer » ne vaut que pour le compte qui l'a vu naître : sous un autre, [rest] se jette et rien ne part. */
+internal fun KernelKeepAccount.resume(owner: String?, rest: List<KernelIncoming>, retry: (List<KernelIncoming>) -> Unit) {
+    if (current() == owner) retry(rest) else KernelKeepRun.discard(rest)
+}
+
 class SessionKernelKeepAccount @Inject constructor(private val session: SessionRepository) : KernelKeepAccount {
     override val owners: Flow<String?> = session.currentUser.map { it?.takeIf { user -> user.isAnonymous != true }?.id }.distinctUntilChanged()
 
@@ -152,6 +157,6 @@ class KernelBackgroundKeep @Inject constructor(
         val rest = items.drop(kept)
         if (run.silenced || account.current() != run.owner) return KernelKeepRun.discard(rest)
         if (rest.isEmpty()) return announcer.kept(items)
-        announcer.stopped(problem, kept, items.size) { retry(rest) }
+        announcer.stopped(problem, kept, items.size) { account.resume(run.owner, rest, retry) }
     }
 }

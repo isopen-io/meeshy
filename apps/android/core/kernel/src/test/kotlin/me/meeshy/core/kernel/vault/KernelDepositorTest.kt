@@ -2,6 +2,7 @@ package me.meeshy.core.kernel.vault
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -117,13 +118,30 @@ class KernelDepositorTest {
         val rig = closed()
         val item = incoming()
         rig.gateway.commitAnswersToDrop = 1
-        assertThat(rig.deposit(item)).isEqualTo(KernelDepositOutcome.Stopped(KernelProblem.GENERIC))
+        assertThat(rig.deposit(item)).isEqualTo(KernelDepositOutcome.Stopped(KernelProblem.MAYBE_KEPT))
         rig.gateway.tape.clear()
 
         assertThat(rig.deposit(item)).isEqualTo(KernelDepositOutcome.Kept)
 
         assertThat(rig.gateway.tape).containsExactly("POST me/kernel/deposits $BODY")
         assertThat(rig.gateway.items).hasSize(1)
+    }
+
+    @Test
+    fun `le doute dure tant que la passerelle n'a pas repondu, et tombe a sa reponse`() = runTest {
+        val rig = closed()
+        val item = incoming()
+        rig.gateway.commitAnswersToDrop = 1
+        rig.deposit(item)
+        rig.gateway.beforeAnswer = { throw IOException("hors ligne") }
+        assertThat(rig.deposit(item)).isEqualTo(KernelDepositOutcome.Stopped(KernelProblem.MAYBE_KEPT))
+
+        val refused = incoming()
+        rig.gateway.beforeAnswer = {}
+        rig.gateway.refusals["me/kernel/deposits/it1/commit"] = 401 to "UNAUTHORIZED"
+        assertThat(rig.deposit(refused)).isEqualTo(KernelDepositOutcome.Stopped(KernelProblem.GENERIC))
+        rig.gateway.beforeAnswer = { throw IOException("hors ligne") }
+        assertThat(rig.deposit(refused)).isEqualTo(KernelDepositOutcome.Stopped(KernelProblem.GENERIC))
     }
 
     @Test

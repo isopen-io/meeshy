@@ -51,6 +51,7 @@
     <string name="kernel_keep_done_many">%1$d mídias guardadas no Kernel</string>
     <string name="kernel_keep_filedIn">Fica em %1$s.</string>
     <string name="kernel_keep_interrupted">Guarda interrompida: você saiu do Kernel.</string>
+    <string name="kernel_keep_maybeKept">Talvez já esteja guardada. Toque em Tentar novamente: não será duplicada.</string>
     <string name="kernel_keep_mediaCount">%1$d mídias</string>
     <string name="kernel_keep_offline">Sem conexão. Tente de novo quando estiver online.</string>
     <string name="kernel_keep_open">Abrir</string>

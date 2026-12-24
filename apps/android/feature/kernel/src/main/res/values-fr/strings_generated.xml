@@ -51,6 +51,7 @@
     <string name="kernel_keep_done_many">%1$d médias gardés dans le Kernel</string>
     <string name="kernel_keep_filedIn">Se range dans %1$s.</string>
     <string name="kernel_keep_interrupted">Garde interrompue : tu es sorti du Kernel.</string>
+    <string name="kernel_keep_maybeKept">Média peut-être déjà gardé. Touche Réessayer : il ne sera pas gardé deux fois.</string>
     <string name="kernel_keep_mediaCount">%1$d médias</string>
     <string name="kernel_keep_offline">Pas de connexion. Réessaie une fois en ligne.</string>
     <string name="kernel_keep_open">Ouvrir</string>

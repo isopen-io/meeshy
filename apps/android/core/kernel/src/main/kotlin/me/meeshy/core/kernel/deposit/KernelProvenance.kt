@@ -15,5 +15,9 @@ internal sealed interface KernelProvenance {
     class Deposit(val sealed: KernelSealedDeposit) : KernelProvenance {
         @Volatile
         var started: KernelDepositStarted? = null
+
+        /** La validation est partie sans réponse : la passerelle garde peut-être déjà l'élément. */
+        @Volatile
+        var mayBeKept = false
     }
 }

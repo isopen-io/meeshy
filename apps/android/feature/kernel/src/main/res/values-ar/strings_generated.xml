@@ -51,6 +51,7 @@
     <string name="kernel_keep_done_many">حُفظت %1$d وسائط في Kernel</string>
     <string name="kernel_keep_filedIn">يُحفظ في %1$s.</string>
     <string name="kernel_keep_interrupted">توقف الحفظ: لقد خرجت من الـ Kernel.</string>
+    <string name="kernel_keep_maybeKept">ربما حُفظ هذا الوسيط بالفعل. المس «إعادة المحاولة»: لن يُحفظ مرتين.</string>
     <string name="kernel_keep_mediaCount">%1$d وسائط</string>
     <string name="kernel_keep_offline">لا يوجد اتصال. أعد المحاولة عند الاتصال بالإنترنت.</string>
     <string name="kernel_keep_open">فتح</string>
