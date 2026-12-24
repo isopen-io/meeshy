@@ -79,6 +79,7 @@
  */
 
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
+import { expireConversationRooms } from './conversationRooms';
 import { cutTogetherWhere } from '../services/together/togetherDeps';
 
 /** Un socket, réduit au seul verbe dont cette unité a besoin. */
@@ -169,7 +170,7 @@ export async function endConversationMembership(
 
   if (io) {
     const userSockets = await io.in(ROOMS.user(userId)).fetchSockets();
-    await Promise.all(userSockets.map(socket => socket.leave(ROOMS.conversation(conversationId))));
+    await Promise.all(userSockets.map(socket => expireConversationRooms(socket, conversationId)));
   }
 
   // Le cache d'appartenance (5 min) laisserait sinon le partant écrire dans le

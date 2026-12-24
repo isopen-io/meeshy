@@ -7,8 +7,9 @@
  * L'AUDIENCE est celle de `ConversationViewingHandler`, par les mêmes gardes
  * (`conversationViewingAudience`) : membres seulement, blocages exclus dans les
  * deux sens, réglages de présence respectés (illisibles, ils retiennent),
- * exemption des Sangs (`BloodViewings`). La portée aussi : la room de la
- * conversation, ou la room personnelle de chaque Sang d'un fantôme.
+ * exemption des Sangs (`BloodViewings`). La portée est plus large : la room de la
+ * conversation ET les membres qui en ont fermé l'écran (`everyMemberRooms`), car
+ * 👀 se lit sur la liste ; ou la room personnelle de chaque Sang d'un fantôme.
  *
  * LA LOI, tenue par (compte, conversation) et non par socket :
  *
@@ -21,8 +22,12 @@
  * - « Est dans la conversation » l'emporte, sur tous les appareils du compte :
  *   ouvrir éteint l'épiage (`opened`), et un aperçu d'une conversation déjà
  *   ouverte ailleurs ne s'annonce pas.
- * - L'arrêt ne part qu'à ceux que la dernière annonce n'excluait pas : un compte
- *   bloqué n'apprend rien, pas même une fin.
+ *   Refermée, l'aperçu resté ouvert est rejugé aussitôt (`closed`).
+ * - L'arrêt ne part qu'à ceux à qui l'épiage a pu être montré : un compte bloqué
+ *   n'apprend rien, pas même une fin. L'instantané qui nomme l'épieur à un
+ *   lecteur le sort de l'exclusion.
+ * - Les annonces neuves ont un budget par (compte, conversation) ; ni les relais
+ *   ni les arrêts n'en dépendent.
  *
  * AU-DELÀ D'UN NŒUD : annonces et exclusions traversent la grappe (rooms) ; « un
  * autre de mes appareils épie-t-il encore ? » s'y lit (`SOCKET_PEEKING`).
@@ -33,8 +38,9 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { CLIENT_EVENTS, PEEKING_TIMING, ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import type { PeekingEvent } from '@meeshy/shared/types/socketio-events';
+import { everyMemberRooms } from '../conversationRooms';
 import type { MeeshySocket as Socket } from '../typed-socket';
-import { getConnectedUser, type SocketUser } from '../utils/socket-helpers';
+import { getConnectedUser, knownConversationId, type SocketUser } from '../utils/socket-helpers';
 import { resolveParticipant } from '../utils/participant-resolver';
 import { validateSocketEvent } from '../../middleware/validation.js';
 import { SocketViewingSchema } from '../../validation/socket-event-schemas.js';
@@ -72,19 +78,20 @@ type Peek = {
   readonly conversationId: string;
   readonly socket: Socket;
   expiry?: NodeJS.Timeout;
-  /** Le dernier jugement ABOUTI ; nul tant qu'aucun ne l'est, donc rejugé au battement suivant. */
+  /** Le dernier jugement ABOUTI ; nul tant qu'aucun ne l'est ou que la conversation est ouverte, donc rejugé au battement suivant. */
   judgedAt: number;
 };
 
-/** Ce que les membres savent de l'épiage d'un compte. `excluded` : ceux qui n'ont PAS reçu la dernière annonce. */
+/** Ce que les membres savent de l'épiage d'un compte. `excluded` : ceux à qui il n'a PAS été montré. */
 type Announcement = { readonly excluded: ReadonlySet<string>; readonly at: number };
+type PublicAnnouncement = Announcement & PeekingEvent;
 
 const accountKey = (userId: string, conversationId: string): string => `${conversationId}:${userId}`;
 
 export class ConversationPeekingHandler {
   private readonly bySocket = new Map<string, Map<string, Peek>>();
   /** Les épiages annoncés à toute la conversation ; ceux des fantômes sont dans `blood`. */
-  private readonly announced = new Map<string, Announcement & { readonly userId: string; readonly conversationId: string }>();
+  private readonly announced = new Map<string, PublicAnnouncement>();
   private readonly pendingBySocket = new Map<string, ReadonlySet<string>>();
   /** Les gestes d'une socket s'appliquent dans l'ordre où elle les a envoyés, expiration comprise (#9052). */
   private readonly queueBySocket = new SerialQueue();
@@ -135,7 +142,9 @@ export class ConversationPeekingHandler {
       const requested = validation.data.conversationId;
       this.setPending(socket.id, withoutPendingOpening(this.pendingBySocket.get(socket.id), requested));
       if (!this.bySocket.has(socket.id)) return;
-      await this.retract(socket.id, [await normalizedConversationId(this.deps.prisma, requested)]);
+      // Sans lecture : un épiage tenu a été résolu, et ce verbe n'a pas de budget de débit.
+      const conversationId = knownConversationId(requested);
+      if (conversationId) await this.retract(socket.id, [conversationId]);
     });
   }
 
@@ -165,6 +174,20 @@ export class ConversationPeekingHandler {
   opened({ socketId, userId, conversationId }: { readonly socketId: string; readonly userId: string; readonly conversationId: string }): void {
     this.forget(socketId, conversationId);
     this.silence(userId, conversationId);
+  }
+
+  /** Un écran de ces conversations vient de se fermer : les aperçus qu'il faisait taire se rejugent sans attendre. */
+  closed(conversationIds: readonly string[]): void {
+    const muted = [...this.bySocket.values()]
+      .flatMap(peeks => conversationIds.flatMap(id => peeks.get(id) ?? []))
+      .filter(peek => peek.judgedAt === 0);
+    for (const peek of muted) {
+      this.queueBySocket
+        .inOrder(peek.socket.id, async () => {
+          if (this.stillHeld(peek) && peek.judgedAt === 0) await this.judge(peek);
+        })
+        .catch(error => logger.error('peeking rejudgement failed', { error, conversationId: peek.conversationId }));
+    }
   }
 
   /** Fin d'appartenance (#16654) : éteint sans consulter les autres appareils. Ne rejette jamais. */
@@ -227,18 +250,25 @@ export class ConversationPeekingHandler {
       sharesConversationPresence(privacyPreferencesService, userId, peek.isAnonymous),
       viewing.isOpen(userId, conversationId),
     ]);
+    if (shared && !open && blockRelated !== null && !(await this.mayAnnounce(userId, conversationId))) return;
     // Après chaque lecture : l'épiage a pu finir, ou la conversation s'ouvrir, entre-temps.
     if (!this.stillHeld(peek)) return;
+    peek.judgedAt = Date.now();
     if (open || viewing.isOpenHere(userId, conversationId)) {
       this.silence(userId, conversationId);
     } else if (!shared) {
       await this.announceToBlood(peek);
     } else if (blockRelated === null) {
-      return;
+      peek.judgedAt = 0;
     } else {
       await this.announceToMembers(peek, blockRelated);
     }
-    peek.judgedAt = Date.now();
+  }
+
+  /** Un relais est gratuit ; seule une annonce NEUVE se dépense. */
+  private async mayAnnounce(userId: string, conversationId: string): Promise<boolean> {
+    const key = accountKey(userId, conversationId);
+    return this.announced.has(key) || this.rateLimiter.checkLimit(key, SOCKET_RATE_LIMITS.CONVERSATION_PEEKING_ANNOUNCED);
   }
 
   private async announceToMembers(peek: Peek, blockRelated: ReadonlySet<string>): Promise<void> {
@@ -312,9 +342,12 @@ export class ConversationPeekingHandler {
     }
   }
 
-  /** Plus personne ne voit ce compte épier ; ses appareils restent tenus, et se rejugent à leur battement. */
+  /** Plus personne ne voit ce compte épier ; ses appareils restent tenus, et se rejugent dès que la conversation se ferme. */
   private silence(userId: string, conversationId: string): void {
-    this.localPeeks(userId, conversationId).forEach(peek => noteViewingStopped(peek.socket, [conversationId], SOCKET_PEEKING));
+    this.localPeeks(userId, conversationId).forEach(peek => {
+      peek.judgedAt = 0;
+      noteViewingStopped(peek.socket, [conversationId], SOCKET_PEEKING);
+    });
     this.retire(userId, conversationId);
     this.blood.closeDeparted(conversationId, userId);
   }
@@ -366,14 +399,23 @@ export class ConversationPeekingHandler {
     const ghostly = this.blood.conversations().filter(inRooms);
     if (ghostly.length === 0 && ![...this.announced.values()].some(({ conversationId }) => inRooms(conversationId))) return;
 
-    const { prisma, connectedUsers } = this.deps;
+    const { prisma, connectedUsers, viewing } = this.deps;
     const blockRelated = await blockRelatedOf({
       prisma, connectedUsers, userId: readerId, onError: error => logger.error('peeking block lookup failed', { error, userId: readerId }),
     });
     if (blockRelated === null) return;
     const ghosts = await this.blood.visibleTo(readerId, ghostly);
-    // Les annonces se lisent APRÈS les lectures : un épiage fini entre-temps n'est plus nommé.
-    const publicly = [...this.announced.values()].filter(({ conversationId }) => inRooms(conversationId));
+    // `opened` n'agit que sur le nœud où la conversation s'ouvre : ailleurs, on le demande avant de nommer.
+    const candidates = [...this.announced.values()].filter(a => inRooms(a.conversationId) && a.userId !== readerId && !blockRelated.has(a.userId));
+    const open = new Set<string>();
+    await Promise.all(candidates.map(async ({ userId, conversationId }) => {
+      if (await viewing.isOpen(userId, conversationId)) open.add(accountKey(userId, conversationId));
+    }));
+    // Les annonces se relisent APRÈS les lectures : un épiage fini entre-temps n'est plus nommé.
+    const publicly = candidates
+      .flatMap(a => this.announced.get(accountKey(a.userId, a.conversationId)) ?? [])
+      .filter(a => !open.has(accountKey(a.userId, a.conversationId)) && !viewing.isOpenHere(a.userId, a.conversationId));
+    publicly.forEach(announcement => this.shownTo(readerId, announcement));
     const conversationIds = new Set([...publicly.map(({ conversationId }) => conversationId), ...ghosts.keys()]);
     for (const conversationId of conversationIds) {
       const stillGhostly = (ghosts.get(conversationId) ?? []).filter(id => this.blood.isHere(id, conversationId));
@@ -382,6 +424,13 @@ export class ConversationPeekingHandler {
       ].filter(id => id !== readerId && !blockRelated.has(id));
       if (userIds.length > 0) socket.emit(SERVER_EVENTS.PEEKING_SNAPSHOT, { conversationId, userIds });
     }
+  }
+
+  /** Ce lecteur voit 👀 : il en recevra la fin, même si l'annonce l'excluait (blocage levé depuis). */
+  private shownTo(readerId: string, announcement: PublicAnnouncement): void {
+    if (!announcement.excluded.has(readerId)) return;
+    const excluded = new Set([...announcement.excluded].filter(id => id !== readerId));
+    this.announced.set(accountKey(announcement.userId, announcement.conversationId), { ...announcement, excluded });
   }
 
   private localPeeks(userId: string, conversationId: string): Peek[] {
@@ -399,13 +448,13 @@ export class ConversationPeekingHandler {
 
   private toMembers(event: PeekingEventName, payload: PeekingEvent, excluded: ReadonlySet<string>): void {
     this.emit(event, payload, {
-      room: ROOMS.conversation(payload.conversationId),
+      room: everyMemberRooms(payload.conversationId),
       except: [payload.userId, ...excluded].map(id => ROOMS.user(id)),
     });
   }
 
   /** L'exclusion se compose de rooms PERSONNELLES, que chaque nœud résout chez lui (#21081). */
-  private emit(event: PeekingEventName, payload: PeekingEvent, { room, except }: { readonly room: string; readonly except: string[] }): void {
+  private emit(event: PeekingEventName, payload: PeekingEvent, { room, except }: { readonly room: string | string[]; readonly except: string[] }): void {
     try {
       this.deps.io.to(room).except(except).emit(event, payload);
     } catch (error) {

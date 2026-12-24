@@ -50,6 +50,7 @@ jest.mock('../../../utils/logger-enhanced.js', () => ({
   enhancedLogger: { child: () => ({ debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() }) },
 }));
 
+import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import { ConversationHandler } from '../ConversationHandler';
 import { readSocketReachability } from '../../socketReachability';
 
@@ -69,8 +70,9 @@ function makeWorld() {
     id: SOCKET_ID,
     data: {},
     emit: jest.fn(),
-    join: jest.fn(async () => undefined),
-    leave: jest.fn(async () => undefined),
+    rooms: new Set<string>([SOCKET_ID, ROOMS.conversation(CONV_ID)]),
+    join: jest.fn(async (room: string) => { socket.rooms.add(room); }),
+    leave: jest.fn(async (room: string) => { socket.rooms.delete(room); }),
     nsp: { sockets },
   };
   sockets.set(SOCKET_ID, socket);
@@ -132,5 +134,33 @@ describe('#23892 — le départ du salon du fil', () => {
     await handler.handleConversationLeave(socket, { conversationId: CONV_ID });
 
     expect(connectedUsers.get(USER_ID)?.leftConversations?.has(CONV_ID) ?? false).toBe(false);
+  });
+});
+
+/**
+ * #26256 — sortir de la room n'est pas sortir de la conversation : la liste la
+ * montre encore, et 👀 s'y lit.
+ */
+describe('#26256 — le membre qui ferme le fil reste joignable pour sa liste', () => {
+  const inRooms = (socket: any) => ({
+    open: socket.rooms.has(ROOMS.conversation(CONV_ID)),
+    closed: socket.rooms.has(ROOMS.conversationClosed(CONV_ID)),
+  });
+
+  it('fermer le fil échange une room contre l’autre, le rouvrir les échange à nouveau', async () => {
+    const { handler, socket } = makeWorld();
+    await handler.handleConversationLeave(socket, { conversationId: CONV_ID });
+    expect(inRooms(socket)).toEqual({ open: false, closed: true });
+    await handler.handleConversationLeave(socket, { conversationId: CONV_ID });
+    expect(inRooms(socket)).toEqual({ open: false, closed: true });
+    await handler.handleConversationJoin(socket, { conversationId: CONV_ID });
+    expect(inRooms(socket)).toEqual({ open: true, closed: false });
+  });
+
+  it('une socket qui n’était pas dans la room n’y gagne rien', async () => {
+    const { handler, socket } = makeWorld();
+    socket.rooms.delete(ROOMS.conversation(CONV_ID));
+    await handler.handleConversationLeave(socket, { conversationId: CONV_ID });
+    expect(inRooms(socket)).toEqual({ open: false, closed: false });
   });
 });
