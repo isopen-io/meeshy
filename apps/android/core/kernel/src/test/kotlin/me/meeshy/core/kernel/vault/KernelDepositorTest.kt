@@ -207,8 +207,10 @@ class KernelDepositorTest {
         assertThat(vault.library.add(item)).isFalse()
         vault.leave().join()
 
-        assertThat(KernelDepositLot.of(listOf(item)).startedWithCode).isTrue()
+        rig.gateway.tape.clear()
         assertThat(rig.deposit(item)).isEqualTo(KernelDepositOutcome.NeedsCode())
+        assertThat(rig.gateway.tape).isEmpty()
+        assertThat(KernelDepositLot.of(listOf(item)).startedWithCode).isTrue()
         assertThat(rig.gateway.items.single().depositSeal).isNull()
     }
 

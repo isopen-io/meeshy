@@ -95,17 +95,23 @@ public class KernelKeptDepositor(private val depositor: KernelDepositor, private
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (refused: Refused) {
-        withContext(NonCancellable) { renounced(draft) }
-        draft.refuse()
-        KernelKeepOutcome.Refused(refused.refusal)
+        refuse(draft, refused.refusal)
     } catch (error: Exception) {
-        when (val failure = depositor.failure(error)) {
+        // Peut-être gardé : si le message a disparu depuis, son retrait se note tant que l'appareil le sait.
+        val refusal = if (draft.mayBeKept) recheck() else null
+        if (refusal != null) refuse(draft, refusal) else when (val failure = depositor.failure(error)) {
             is KernelDepositOutcome.Stopped -> KernelKeepOutcome.Failed(failure.problem)
             is KernelDepositOutcome.NeedsCode -> {
                 if (failure.required) pins.update { it.requiringCode() }
                 KernelKeepOutcome.CodeNeeded
             }
         }
+    }
+
+    private suspend fun refuse(draft: KernelKeptDraft, refusal: KernelKeptRefusal): KernelKeepOutcome {
+        withContext(NonCancellable) { renounced(draft) }
+        draft.refuse()
+        return KernelKeepOutcome.Refused(refusal)
     }
 
     /** L'ajout pas encore validé se retire ; validé, ou peut-être, il se retirera avec le code. */

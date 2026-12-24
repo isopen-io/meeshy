@@ -1,5 +1,6 @@
 package me.meeshy.core.kernel.vault
 
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -89,6 +90,7 @@ public class KernelDepositor(
 
     /** Rend l'identifiant de l'élément gardé. Un jeton mort se redemande UNE fois, avec le même sceau. */
     internal suspend fun send(item: KernelDepositItem, pin: KernelDepositPin): String {
+        if (item.provenance == KernelProvenance.Session) throw KernelServiceError.SessionRequired
         val key = pin.key(item.folder) ?: throw KernelCryptoException(KernelCryptoException.Failure.AUTHENTICATION)
         val dek = item.itemKey.copy() ?: throw CancellationException("released")
         return dek.use {
@@ -114,9 +116,14 @@ public class KernelDepositor(
     )
 
     private suspend fun attempt(item: KernelDepositItem, deposit: KernelProvenance.Deposit, dek: ByteArray): String {
-        val started = service.startDeposit(deposit.sealed)
-        deposit.started = started
-        item.started(started)
+        // Hors d'atteinte de l'annulation : une ligne créée sans réponse lue ne pourrait plus être retirée.
+        val started = withContext(NonCancellable) {
+            service.startDeposit(deposit.sealed).also {
+                deposit.started = it
+                item.started(it)
+            }
+        }
+        currentCoroutineContext().ensureActive()
         val token = started.token
         if (token != null) sendParts(item, started.id, token, deposit.sealed.partCount, dek)
         item.beforeKept(commits = token != null)
@@ -151,7 +158,7 @@ public class KernelDepositor(
 
     internal fun failure(error: Exception): KernelDepositOutcome.Failure = when (error) {
         is KernelServiceError.VaultFull, is KernelServiceError.AccountSessionExpired -> KernelDepositOutcome.Stopped(KernelPhases.problem(error))
-        is KernelServiceError, is KernelCryptoException -> KernelDepositOutcome.NeedsCode(required = error == KernelServiceError.DepositCodeRequired)
-        else -> KernelDepositOutcome.Stopped(KernelProblem.GENERIC)
+        is IOException -> KernelDepositOutcome.Stopped(KernelProblem.GENERIC)
+        else -> KernelDepositOutcome.NeedsCode(required = error == KernelServiceError.DepositCodeRequired)
     }
 }

@@ -33,6 +33,7 @@ class KernelBackgroundDeposit @Inject constructor(
 ) {
     private class Run(val owner: String, val items: List<KernelIncoming>) {
         var job: Job? = null
+        var silenced = false
     }
 
     private val lock = Any()
@@ -87,7 +88,11 @@ class KernelBackgroundDeposit @Inject constructor(
     }
 
     private fun accountChanged(owner: String?) {
-        synchronized(lock) { runs.filter { it.owner != owner } }.forEach { it.job?.cancel() }
+        val others = synchronized(lock) { runs.filter { it.owner != owner }.onEach { it.silenced = true } }
+        others.forEach { run ->
+            run.job?.cancel()
+            KernelKeepRun.discard(run.items)
+        }
     }
 
     private fun finish(
@@ -100,7 +105,7 @@ class KernelBackgroundDeposit @Inject constructor(
         synchronized(lock) { runs.remove(run) }
         val rest = run.items.drop(kept)
         when {
-            account.current() != run.owner -> KernelKeepRun.discard(rest)
+            run.silenced || account.current() != run.owner -> KernelKeepRun.discard(rest)
             rest.isEmpty() -> announcer.kept(run.items)
             failure is KernelDepositOutcome.NeedsCode -> {
                 if (failure.required) pins.of(run.owner).update { it.requiringCode() }

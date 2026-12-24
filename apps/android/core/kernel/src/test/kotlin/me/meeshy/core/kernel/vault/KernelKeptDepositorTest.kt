@@ -96,6 +96,18 @@ class KernelKeptDepositorTest {
     }
 
     @Test
+    fun `supprime pendant la validation sans reponse - le retrait du se note aussitot`() = runTest {
+        val rig = closed()
+        var isGone = false
+        rig.gateway.commitAnswersToDrop = 1
+
+        val outcome = rig.keep(draft()) { (if (isGone) KernelKeptRefusal.GONE else null).also { isGone = true } }
+
+        assertThat(outcome).isEqualTo(KernelKeepOutcome.Refused(KernelKeptRefusal.GONE))
+        assertThat(rig.owed.map { it.id }).containsExactly("it0")
+    }
+
+    @Test
     fun `renoncer apres une validation sans reponse laisse un retrait du`() = runTest {
         val rig = closed()
         val draft = draft()
