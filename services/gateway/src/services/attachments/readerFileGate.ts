@@ -15,7 +15,9 @@
  *    route montée, une plateforme et une version normalisées comme celles du
  *    compteur d'accès (#4275). Jamais la clé de stockage (elle porte le
  *    `User.id` de l'auteur), jamais l'adresse, jamais l'IP. Quand ce journal
- *    tombe à zéro, `ATTACHMENT_URL_SIGNATURE_ENFORCE=true` la fait refuser.
+ *    tombe à zéro, `ATTACHMENT_URL_SIGNATURE_ENFORCE=true` la fait refuser. Le
+ *    fichier d'un fond de conversation (#26356) la perd dès qu'il est choisi :
+ *    elle est refusée sans attendre la bascule, et hors mesure.
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
@@ -31,7 +33,7 @@ const log = enhancedLogger.child({ module: 'AttachmentReaderFileGate' });
 /** Le nom STABLE de la ligne de journal que la transition compte. */
 export const UNSIGNED_READER_BOUND_FILE_EVENT = 'attachment-file:unsigned-reader-bound';
 
-export type SignedFilePrisma = Pick<PrismaClient, 'message' | 'participant' | 'messageStatusEntry' | 'messageAttachment' | 'conversationShareLink'>;
+export type SignedFilePrisma = Pick<PrismaClient, 'message' | 'participant' | 'messageStatusEntry' | 'messageAttachment' | 'conversation' | 'conversationShareLink'>;
 
 export type SignedFileAccess =
   | { readonly kind: 'serve'; readonly cacheControl: string }
@@ -85,7 +87,9 @@ export function admitUnsignedFile(input: {
   readonly enforced: boolean;
   readonly storageKey: string;
 }): 'serve' | 'refuse' {
-  if (input.verdict.kind !== 'serve' || !input.verdict.readerBound) return 'serve';
+  if (input.verdict.kind !== 'serve') return 'serve';
+  if (input.verdict.background) return 'refuse';
+  if (!input.verdict.readerBound) return 'serve';
   log.info(UNSIGNED_READER_BOUND_FILE_EVENT, {
     route: input.request.route ?? 'unknown',
     keyShape: signableStorageKeyShape(input.storageKey),

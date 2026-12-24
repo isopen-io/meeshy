@@ -41,7 +41,9 @@
  * donc servi tant qu'UN porteur vit : rappeler l'original ne doit pas vider la
  * bulle de la conversation où il a été transféré. Une ligne pas encore
  * rattachée (envoi en cours) vit par définition, sans lever pour autant le
- * régime de cache d'une vue unique qui partagerait le fichier.
+ * régime de cache d'une vue unique qui partagerait le fichier. Une ligne qui
+ * n'est que le FOND d'une conversation (#26356) vit aussi, mais n'ouvre à
+ * personne l'adresse nue.
  *
  * Une clé dont les lignes ont DÉJÀ été effacées (le chemin nominal de
  * `deleteAttachment` efface la ligne avant les fichiers) n'est plus
@@ -55,6 +57,7 @@ import { attachmentIsReaderBound } from './signedAttachmentUrls';
 import { prefixRange } from '../../utils/prefix-range';
 import { isRefusedPostTrackKey } from './postTranslatedTrack';
 import { isEndToEndAttachment } from '@meeshy/shared/types/e2ee-attachment';
+import { isBackgroundFile } from './backgroundFileReading';
 
 /**
  * `readerBound` (#9600) : TOUS les porteurs vivants de ce fichier sont des
@@ -64,11 +67,16 @@ import { isEndToEndAttachment } from '@meeshy/shared/types/e2ee-attachment';
  * l'adresse NUE de ce fichier est celle que la transition mesure, puis refuse.
  * Un seul porteur ordinaire vivant suffit à le délier : ses lecteurs ont
  * légitimement l'adresse nue des mêmes octets.
+ *
+ * `background` (#26356) : aucun message vivant ni envoi en cours ne porte ce
+ * fichier, il n'est que le fond d'une conversation. Qui le lit se juge à
+ * chaque lecture (`backgroundFileReading.ts`) : son adresse nue se refuse
+ * TOUJOURS, sans attendre la bascule.
  */
 export type FileRouteVerdict =
   | { readonly kind: 'not-an-attachment' }
   | { readonly kind: 'gone' }
-  | { readonly kind: 'serve'; readonly cacheControl: string; readonly readerBound: boolean };
+  | { readonly kind: 'serve'; readonly cacheControl: string; readonly readerBound: boolean; readonly background?: true };
 
 export type FileRouteVerdictPrisma = {
   readonly messageAttachment: Pick<PrismaClient['messageAttachment'], 'findMany' | 'findUnique'>;
@@ -117,9 +125,10 @@ type OwnerRow = {
   readonly isBlurred?: boolean | null;
   readonly effectFlags?: number | null;
   readonly encryptionMode?: string | null;
+  readonly wallpaperConversationId?: string | null;
 };
 
-const OWNER_SELECT = { messageId: true, isViewOnce: true, isBlurred: true, effectFlags: true, encryptionMode: true } as const;
+const OWNER_SELECT = { messageId: true, isViewOnce: true, isBlurred: true, effectFlags: true, encryptionMode: true, wallpaperConversationId: true } as const;
 
 const CARRIER_SELECT = {
   id: true,
@@ -235,14 +244,17 @@ async function verdictFor(
   prisma: FileRouteVerdictPrisma,
   now: Date
 ): Promise<FileRouteVerdict> {
-  const pending = owners.some((row) => row.messageId === null);
+  const background = owners.some(isBackgroundFile);
+  const pending = owners.some((row) => row.messageId === null && !isBackgroundFile(row));
   const messageIds = [...new Set(owners.flatMap((row) => (row.messageId ? [row.messageId] : [])))];
   const carriers = messageIds.length === 0 ? [] : await prisma.message.findMany({
     where: { id: { in: messageIds } },
     select: CARRIER_SELECT,
   });
   const living = carriers.filter((carrier) => carrierMessageStillServesBytes(carrier, now));
-  if (living.length === 0 && !pending) return { kind: 'gone' };
+  if (living.length === 0 && !pending) {
+    return background ? { kind: 'serve', cacheControl: EPHEMERAL_ATTACHMENT_CACHE, readerBound: false, background } : { kind: 'gone' };
+  }
 
   const readerBound =
     !pending &&
@@ -258,6 +270,6 @@ async function verdictFor(
     owners.some((row) => row.isViewOnce && (row.messageId === null || livingIds.has(row.messageId)));
   if (viewOnce) return { kind: 'serve', cacheControl: VIEW_ONCE_ATTACHMENT_CACHE, readerBound };
 
-  const ephemeral = living.some((carrier) => carrier.expiresAt || carrier.lifetimeEndsAt);
+  const ephemeral = background || living.some((carrier) => carrier.expiresAt || carrier.lifetimeEndsAt);
   return { kind: 'serve', cacheControl: ephemeral ? EPHEMERAL_ATTACHMENT_CACHE : ORDINARY_ATTACHMENT_CACHE, readerBound };
 }

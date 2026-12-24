@@ -380,6 +380,17 @@ describe("adresses de média servies par l'export", () => {
     });
   });
 
+  it.each([
+    ['le fichier d’un fond de conversation, que l’adresse nue ne sert plus', { messageId: null }, `${BASE}/api/v1/attachments/a6`],
+    ['le même, parti depuis dans un message', { messageId: 'msg-1' }, `${BASE}/api/v1/attachments/file/2026%2F09%2F507f1f77bcf86cd799439011%2Fphoto.jpeg`],
+  ])('%s : une adresse que la session de son expéditeur ouvre (#26356)', async (_label, over, fileUrl) => {
+    const findMany = jest.fn<any>().mockResolvedValue([{ id: 'a6', fileUrl: CLE_NUE, wallpaperConversationId: 'conv-1', ...over }]);
+    const prisma = fakePrisma({ messageAttachment: { findMany, count: jest.fn<any>().mockResolvedValue(1) } });
+    const sections = await exportMedia(prisma, [], USER_ID, { limit: 500, offset: 0 });
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ select: expect.objectContaining({ wallpaperConversationId: true }) }));
+    expect(sections.attachments.items).toEqual([{ id: 'a6', fileUrl, ...over }]);
+  });
+
   it("n'altère ni le total ni hasMore de la section", async () => {
     const prisma = fakePrisma({
       messageAttachment: {
