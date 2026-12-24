@@ -383,6 +383,23 @@ describe("createCallDeviceHolders — l'appel repris à un appareil (#26247)", (
     expect(await stale.refusesSignal(claim('socket-B', { userId: CALLER_ID, io: room }))).toBe(false);
   });
 
+  it("une réponse SDP de l'ancien tenant ne lui rend pas l'appel, même sur le nœud qui se croit encore tenant", async () => {
+    const { holding, other } = await takenByB();
+
+    expect(await holding.refusesAnswer({ ...claim('socket-A', { io: room }), alreadyAnswered: true })).toBe(true);
+    expect(await other.refusesHangup(seat('socket-A'))).toBe(true);
+    expect(await other.refusesHangup(seat('socket-B'))).toBe(false);
+  });
+
+  it("une réponse SDP de l'initiateur dépossédé est refusée, celle du repreneur passe", async () => {
+    const store = new RedisCacheStore('');
+    const stale = createCallDeviceHolders({ store, now: clock(0).now });
+    await createCallDeviceHolders({ store, now: clock(0).now }).takeOver(seat('socket-B', CALLER_ID), ['socket-A']);
+
+    expect(await stale.refusesAnswer({ ...claim('socket-A', { userId: CALLER_ID, io: room }), alreadyAnswered: true })).toBe(true);
+    expect(await stale.refusesAnswer({ ...claim('socket-B', { userId: CALLER_ID, io: room }), alreadyAnswered: true })).toBe(false);
+  });
+
   it("repreneur disparu : l'ancien tenant raccroche de nouveau", async () => {
     const { other } = await takenByB();
 

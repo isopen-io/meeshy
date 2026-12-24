@@ -393,6 +393,36 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
     expect(signalsOf(callerDevice)).toEqual(['answer']);
   }, 20_000);
 
+  it('l’ancien tenant dépossédé qui renvoie une RÉPONSE SDP ne reprend pas l’appel et n’atteint pas l’appelant', async () => {
+    const { callId, caller, callee, callerDevice, phones: [first, second] } = await ringing();
+    await send(first, callId, signal(callee, caller, 'answer'));
+    await settle();
+    skewMs += LOSING_DEVICE_WINDOW_MS + 1_000;
+    await join(second, callId);
+    await settle();
+
+    await send(first, callId, signal(callee, caller, 'answer'));
+    await settle();
+
+    expect(signalsOf(callerDevice)).toEqual(['answer']);
+    expect(takenOverMarks(second)).toBe(0);
+  }, 20_000);
+
+  it('l’appareil de l’APPELANT dépossédé qui renvoie une RÉPONSE SDP n’atteint pas l’appelé', async () => {
+    const { callId, caller, callee, callerDevice, phones: [first] } = await ringing({ callees: 1 });
+    await send(first, callId, signal(callee, caller, 'answer'));
+    await settle();
+    const laptop = await device(caller);
+    await join(laptop, callId);
+    await settle();
+    const before = signalsOf(first).length;
+
+    await send(callerDevice, callId, signal(caller, callee, 'answer'));
+    await settle();
+
+    expect(signalsOf(first)).toHaveLength(before);
+  }, 20_000);
+
   it('l’ancien tenant qui REJOINT de lui-même reprend l’appel : c’est l’autre qui est prévenu, et son raccroché redevient inoffensif', async () => {
     const { callId, caller, callee, phones: [first, second] } = await ringing();
     await send(first, callId, signal(callee, caller, 'answer'));

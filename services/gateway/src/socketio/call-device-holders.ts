@@ -269,6 +269,13 @@ export function createCallDeviceHolders(
     return present?.some((s) => s.id === hold.holder) === true;
   };
 
+  /** `fresh` relit le magasin : la reprise a pu se faire sur un autre nœud. Sinon, ce que ce nœud sait. */
+  const refusesDispossessed = async (claim: CallDeviceSeat, fresh: boolean): Promise<boolean> => {
+    const stored = fresh ? await read(claim) : undefined;
+    const hold = stored === undefined ? known.get(keyOf(claim))?.hold : stored?.hold;
+    return !!hold && (await dispossessedBy(claim, hold));
+  };
+
   const takeOver = async (
     seat: Pick<CallDeviceClaim, 'callId' | 'userId' | 'socketId'>,
     from: ReadonlyArray<string>,
@@ -368,7 +375,8 @@ export function createCallDeviceHolders(
 
   return {
     refusesAnswer: async (claim) => {
-      if (claim.userId === claim.initiatorId) return false;
+      // Une réponse d'un appareil dépossédé ne reprend rien : reprendre, c'est rejoindre (#26247).
+      if (claim.userId === claim.initiatorId) return refusesDispossessed(claim, true);
       const room = ROOMS.user(claim.userId);
       absent.delete(keyOf(claim));
       lookups.delete(keyOf(claim));
@@ -378,16 +386,13 @@ export function createCallDeviceHolders(
         if (claimed === 'unavailable') return refusesInMemory(claim, room, true);
       }
       const stored = await read(claim);
+      if (await refusesDispossessed(claim, false)) return true;
       if (stored === undefined) return refusesInMemory(claim, room, !claim.alreadyAnswered);
       return stored ? !(await admits(claim, stored, room)) : false;
     },
     refusesSignal: async (claim) => {
       // Un candidat ICE s'en tient à ce que ce nœud sait ; une offre relit, la reprise a pu se faire sur un autre nœud (#26247).
-      if (claim.userId === claim.initiatorId) {
-        const stored = claim.candidate ? undefined : await read(claim);
-        const hold = stored === undefined ? known.get(keyOf(claim))?.hold : stored?.hold;
-        return !!hold && (await dispossessedBy(claim, hold));
-      }
+      if (claim.userId === claim.initiatorId) return refusesDispossessed(claim, !claim.candidate);
       if (claim.candidate && surelyAdmitted(claim)) return false;
       const key = keyOf(claim);
       if (claim.candidate && !known.has(key) && (absent.get(key) ?? 0) > now()) return false;
