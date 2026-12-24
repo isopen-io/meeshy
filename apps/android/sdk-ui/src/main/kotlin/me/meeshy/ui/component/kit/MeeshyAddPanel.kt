@@ -109,25 +109,35 @@ public fun <T> MeeshyAddPanel(
                 isTraversalGroup = true
             },
     ) {
-        val served = current?.let { filters[it] }?.takeIf { it.chips.isNotEmpty() }
+        val served = current?.let { filters[it] }?.takeIf { it.chips.isNotEmpty() || it.trailing != null }
         val row: (@Composable () -> Unit)? = if (served == null) {
             null
         } else {
             {
                 key(current) {
-                    MeeshyChipRow(
-                        chips = served.chips,
-                        selection = served.selection,
-                        label = served.label,
-                        onChange = served.onChange,
-                        mode = served.mode,
-                        surface = surface,
-                        size = MeeshyChipRowSize.Compact,
-                        inset = MeeshySpacing.md,
-                        onAction = served.onAction,
-                        modifier = Modifier.fillMaxWidth()
+                    Row(
+                        Modifier.fillMaxWidth()
                             .padding(top = if (header == null) MeeshySpacing.sm else 0.dp, bottom = MeeshySpacing.md),
-                    )
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (served.chips.isEmpty()) {
+                            Spacer(Modifier.weight(1f))
+                        } else {
+                            MeeshyChipRow(
+                                chips = served.chips,
+                                selection = served.selection,
+                                label = served.label,
+                                onChange = served.onChange,
+                                mode = served.mode,
+                                surface = surface,
+                                size = MeeshyChipRowSize.Compact,
+                                inset = MeeshySpacing.md,
+                                onAction = served.onAction,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        served.trailing?.invoke()
+                    }
                 }
             }
         }

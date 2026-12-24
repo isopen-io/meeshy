@@ -85,6 +85,7 @@ class CallRecordingControllerTest {
         endToEnd: Boolean = false,
         val encryptionGate: CompletableDeferred<Unit>? = null,
     ) {
+        var now = 0L
         val controller = CallRecordingController(
             signals, capturer, uploader, linker, { "me" },
             object : CallRecordingEncryptionGate {
@@ -94,6 +95,7 @@ class CallRecordingControllerTest {
                 }
             },
             scope.backgroundScope, {}, { File(System.getProperty("java.io.tmpdir")!!) },
+            clock = { now },
         ).also { it.host = host }
     }
 
@@ -316,6 +318,20 @@ class CallRecordingControllerTest {
         encryption.complete(Unit)
 
         assertThat(rig.signals.requests).isEmpty()
+        assertThat(rig.signals.stops).isEmpty()
+    }
+
+    @Test
+    fun `a request asked long after a cancelled one lost its ack is not withdrawn`() = runTest(UnconfinedTestDispatcher()) {
+        val rig = rig { signals.requestResult = Result.failure(CallRecordingRefusal("TIMEOUT")) }
+        rig.cancelBeforeTheAck().complete(Unit)
+
+        rig.now = 60_000L
+        rig.signals.ackGate = CompletableDeferred()
+        rig.controller.request(CallRecordingKind.AUDIO)
+        rig.signals.flow.emit(requested(requester = "me"))
+
+        assertThat(rig.controller.state.value.phase).isInstanceOf(CallRecordingPhase.Pending::class.java)
         assertThat(rig.signals.stops).isEmpty()
     }
 

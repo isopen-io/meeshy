@@ -83,7 +83,7 @@ class ComposerPanelFreeHeightComposeTest {
             clipboardContent = null, languageCode = "fr", accentColor = Color.Blue,
             onDraftChange = {}, onPickLanguage = {}, onSend = {}, onCancelEdit = {},
             onCancelReply = {}, onRemoveClipboard = {}, onPickFile = { _, _, _ -> },
-            onPollRequest = {}, panelLink = link,
+            pollPage = { _, onSent -> PollComposeProbe(onSent) }, panelLink = link,
         )
     }
 
@@ -338,7 +338,7 @@ class ComposerPanelFreeHeightComposeTest {
         openPollTab()
         carryTo(0.6f)
         lift()
-        val page = compose.onNodeWithText(string(UiR.string.composer_drawer_door_poll))
+        val page = compose.onNodeWithText(string(R.string.poll_compose_options))
         val start = handleTop()
         page.performTouchInput { down(center); moveBy(Offset(0f, 30.dp.toPx()), delayMillis = 16) }
         repeat(8) {

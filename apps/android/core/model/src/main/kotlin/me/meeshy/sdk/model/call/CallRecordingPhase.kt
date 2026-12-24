@@ -63,12 +63,15 @@ sealed interface CallRecordingCapture {
     data object Finish : CallRecordingCapture
 }
 
+/** Une demande annulée avant son accusé ; [forgetAtMillis] n'est posé qu'une fois cet accusé abandonné. */
+data class CallRecordingCancelledAsk(val callId: String, val forgetAtMillis: Long? = null)
+
 /**
  * L'état du contrôleur : la phase, le type demandé, l'avis, la capture réellement en cours, et les
  * demandes que ce lecteur a retirées (#26197).
  *
  * [askTicket] numérote les demandes, pour qu'un accusé tardif ne soit jamais adopté par la suivante ;
- * [cancelledAsks] garde (numéro → appel) celles annulées avant leur accusé ; [withdrawnRecordingIds]
+ * [cancelledAsks] garde (numéro → demande) celles annulées avant leur accusé ; [withdrawnRecordingIds]
  * les identifiants dont l'arrêt est parti et qu'aucune diffusion ne doit rallumer.
  */
 data class CallRecordingState(
@@ -77,7 +80,7 @@ data class CallRecordingState(
     val notice: CallRecordingNotice? = null,
     val capturingRecordingId: String? = null,
     val askTicket: Int = 0,
-    val cancelledAsks: Map<Int, String> = emptyMap(),
+    val cancelledAsks: Map<Int, CallRecordingCancelledAsk> = emptyMap(),
     val withdrawnRecordingIds: Set<String> = emptySet(),
 ) {
     /** R1.5 · #24255 — la seule capsule de la pile est « Enregistrement en cours » (la question et l'attente sont dans la plaque) : ma vignette lui fait place. */
