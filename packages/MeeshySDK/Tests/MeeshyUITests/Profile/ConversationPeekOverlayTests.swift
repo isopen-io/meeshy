@@ -40,6 +40,49 @@ final class ConversationPeekOverlayTests: XCTestCase {
         XCTAssertNil(EnvironmentValues().conversationPeekSource)
     }
 
+    // MARK: - Ce qui se touche (#26295)
+
+    func test_overlay_isAMereSign_unlessTheHostOpensIt() {
+        XCTAssertNil(ConversationPeekOverlay(conversationId: "c1", avatarSize: 44).onOpen,
+                     "une surface de sélection garde son geste")
+
+        var opened = 0
+        ConversationPeekOverlay(conversationId: "c1", avatarSize: 44, onOpen: { opened += 1 }).onOpen?()
+        XCTAssertEqual(opened, 1)
+    }
+
+    func test_target_isLargeEnoughForAFinger_andLeavesTheRestOfTheAvatar() {
+        XCTAssertGreaterThanOrEqual(ConversationPeekTarget.side, 44)
+        for footprint: CGFloat in [44, 52] {
+            let layout = AvatarBadgeLayout(footprint: footprint)
+            let reach = ConversationPeekTarget.side / 2
+
+            XCTAssertGreaterThan(layout.footprint, layout.peekCenter.y + reach, "le bas de l'avatar garde son toucher")
+            XCTAssertGreaterThan(layout.peekCenter.x - reach, 0, "le côté début de l'avatar garde son toucher")
+        }
+    }
+
+    /// Le doigt posé au milieu de l'avatar ouvre la fiche, posé sur 👀 il dit qui épie — en lecture de droite à gauche aussi.
+    func test_touchShape_takesTheGlyph_neverTheMiddleOfTheAvatar() {
+        for footprint: CGFloat in [44, 52] {
+            let layout = AvatarBadgeLayout(footprint: footprint)
+            let side = ConversationPeekTarget.side
+            for isMirrored in [false, true] {
+                let glyph = CGPoint(x: isMirrored ? footprint - layout.peekCenter.x : layout.peekCenter.x, y: layout.peekCenter.y)
+                let zone = CGRect(x: glyph.x - side / 2, y: glyph.y - side / 2, width: side, height: side)
+                let shape = ConversationPeekTouchShape(footprint: footprint, isMirrored: isMirrored).path(in: zone)
+                let half = layout.peekDiameter / 2 - 1
+
+                XCTAssertTrue(shape.contains(glyph))
+                for corner in [CGPoint(x: glyph.x - half, y: glyph.y), CGPoint(x: glyph.x + half, y: glyph.y),
+                               CGPoint(x: glyph.x, y: glyph.y - half), CGPoint(x: glyph.x, y: glyph.y + half)] {
+                    XCTAssertTrue(shape.contains(corner), "👀 se touche jusqu'à son bord")
+                }
+                XCTAssertFalse(shape.contains(CGPoint(x: footprint / 2, y: footprint / 2)), "le visage garde son geste")
+            }
+        }
+    }
+
     // MARK: - Le banc
 
     private enum Corner: Equatable { case topLeading, topTrailing, bottomLeading, bottomTrailing }

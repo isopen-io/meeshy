@@ -64,6 +64,11 @@ test('Android : famille = module, libellé long et explication comptés', () => 
   assert.deepEqual(measured, { 'android:feature/settings': counters(2, 46, 1, 1) });
 });
 
+test('Android : un indice TalkBack (`_a11y_`) ne fait pas une explication — il ne s’affiche pas à l’écran', () => {
+  const measured = measureAndroidFiles([{ module: 'feature/chat', xml: `<resources><string name="sync_pill_a11y_retry_hint">Touchez pour réessayer.</string><string name="a11y_menu_item_hint">Ouvre le menu</string><string name="sync_pill_retry_hint">Réessayer plus tard</string></resources>` }]);
+  assert.deepEqual(measured, { 'android:feature/chat': counters(3, 9, 0, 1) });
+});
+
 const budgetsOf = (families) => ({ families });
 
 test('dépassement : plus de libellés longs ou d’explications que le budget échoue', () => {

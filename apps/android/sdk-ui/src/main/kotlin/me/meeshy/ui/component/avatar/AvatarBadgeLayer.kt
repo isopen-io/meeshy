@@ -9,6 +9,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.meeshy.sdk.model.appearance.AvatarRingDesign
@@ -58,6 +60,15 @@ public fun AvatarBadgeLayer(
  */
 public fun Modifier.avatarBadge(frame: AvatarBadgeFrame): Modifier =
     offset(x = frame.x.dp, y = frame.y.dp).requiredSize(width = frame.width.dp, height = frame.height.dp)
+
+/**
+ * Pose la zone tactile d'un badge, plus GRANDE que l'empreinte s'il le faut : [avatarBadge] la recentrerait dans les
+ * bornes de la couche. Sans taille propre, elle ne déplace rien ; Compose la mire en RTL comme le badge.
+ */
+internal fun Modifier.avatarTouchZone(frame: AvatarBadgeFrame): Modifier = layout { measurable, _ ->
+    val zone = measurable.measure(Constraints.fixed(frame.width.dp.roundToPx(), frame.height.dp.roundToPx()))
+    layout(0, 0) { zone.placeRelative(frame.x.dp.roundToPx(), frame.y.dp.roundToPx()) }
+}
 
 /**
  * Le décalage d'un badge ancré au coin bas-FIN de l'empreinte [nominal] (le point, l'humeur) : ce que son rectangle
