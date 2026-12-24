@@ -5,7 +5,6 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import type { DeviceTranslationCapability } from '@meeshy/shared/utils/message-action-policy';
 
 import { message, minutesAgo, translation } from '@/lib/api/fixtures-base';
-import { appQueryClient } from '@/lib/api/query-client';
 import type { Conversation, Message } from '@/lib/api/types';
 import { clearTranslationChoices, translationChoiceStore } from '@/lib/translation/choices';
 import { createActMounter } from '@/test-support/act-mount';
@@ -23,8 +22,6 @@ beforeAll(() => {
 beforeEach(() => {
   document.documentElement.lang = 'fr';
   clearTranslationChoices();
-  /* Le réglage du compte se lit dans le cache de l'app : un autre fichier peut l'y avoir laissé. */
-  appQueryClient.clear();
 });
 const mounter = createActMounter();
 afterEach(() => mounter.unmountAll());
@@ -33,8 +30,9 @@ afterAll(async () => {
   await releaseHappyDomIfRegistered();
 });
 
+/* Écrit en espagnol : l'anglais est la langue d'appareil de happy-dom, donc une langue que ce lecteur sait parfois lire. */
 const row = (id: string, over: Partial<Message> = {}): Message =>
-  message({ id, conversationId: 'c-a', senderId: 'u-other', content: `Hello ${id}`, originalLanguage: 'en', translations: [translation(id, 'fr', `Bonjour ${id}`)], createdAt: minutesAgo(1), ...over });
+  message({ id, conversationId: 'c-a', senderId: 'u-other', content: `Hola ${id}`, originalLanguage: 'es', translations: [translation(id, 'fr', `Bonjour ${id}`)], createdAt: minutesAgo(1), ...over });
 const conversationOf = (encryptionMode: string | null): Conversation => ({ id: 'c-a', type: 'group', encryptionMode }) as unknown as Conversation;
 
 type Api = ReturnType<typeof useThreadTranslation>;
