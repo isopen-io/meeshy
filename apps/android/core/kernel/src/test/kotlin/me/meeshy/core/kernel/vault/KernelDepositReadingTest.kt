@@ -132,6 +132,21 @@ class KernelDepositReadingTest {
     }
 
     @Test
+    fun `un ajout converti dont l'enveloppe ne s'ouvre plus se retire du meme geste`() = runTest {
+        val gateway = ready()
+        gateway.deposit("IMAGE", photo)
+        gateway.items.single().wrappedDek = "alteree"
+        val vault = KernelDepositDevice(this, gateway).opened()
+        vault.lists(image)
+        assertThat(vault.library.discardable(image)).containsExactly("it0")
+
+        assertThat(vault.library.discardUnreadable(image)).isTrue()
+
+        assertThat(gateway.items).isEmpty()
+        assertThat(vault.library.state.value.unreadable[image].orEmpty()).isEmpty()
+    }
+
+    @Test
     fun `sans la cle de depot du dossier, rien ne se declare illisible a la passerelle`() = runTest {
         val gateway = ready()
         gateway.deposit("IMAGE", photo)

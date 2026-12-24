@@ -14,4 +14,5 @@
     <string name="kernel_pause_interrupted">Diverse aperture sono state interrotte. I tentativi rimasti non cambiano.</string>
     <string name="kernel_error_interrupted">Un\'apertura è stata interrotta. Riprova un po\' più tardi.</string>
     <string name="kernel_error_in_progress">È già in corso un\'altra apertura. Riprova un po\' più tardi.</string>
+    <string name="kernel_error_full">Il tuo Kernel è pieno. Rimuovi elementi prima di aggiungerne altri.</string>
 </resources>

@@ -125,6 +125,7 @@ private fun KernelVaultContent(vault: KernelVault, viewModel: KernelViewModel, l
             lockInfo = state.status?.let(KernelPhases::lockInfo) ?: NO_FAILURE,
             isWorking = state.isWorking,
             statusReads = state.statusReads,
+            discardable = KernelCategory.entries.filterTo(HashSet()) { vault.library.discardable(it).isNotEmpty() },
         )
         val actions = remember(viewModel) {
             KernelHomeActions(
@@ -132,6 +133,7 @@ private fun KernelVaultContent(vault: KernelVault, viewModel: KernelViewModel, l
                 read = { entry, progress -> viewModel.content(entry, progress) },
                 unlockCategory = { code, category -> viewModel.unlock(code, category, KernelUnlockLaw.warmsRecents(category)) },
                 delete = { viewModel.delete(it) },
+                discardUnreadable = { viewModel.discardUnreadable(it) },
                 categoryEntered = viewModel::categoryEntered,
                 categoryLeft = viewModel::categoryLeft,
                 openSettings = { settings = KernelSettingsPage.Main },
@@ -145,6 +147,7 @@ private fun KernelVaultContent(vault: KernelVault, viewModel: KernelViewModel, l
                 removeOwnCode = viewModel::removeOwnCode,
                 attempts = viewModel::attempts,
                 requestDestroy = requestDestroy,
+                setCodeOnAdd = viewModel::setCodeOnAdd,
             )
         }
         val reduce = LocalReduceMotion.current
@@ -164,6 +167,7 @@ private fun KernelVaultContent(vault: KernelVault, viewModel: KernelViewModel, l
                         modes = KernelCategory.entries.associateWith(vault::mode),
                         isWorking = state.isWorking,
                         problem = state.lastError,
+                        codeOnAdd = vault.deposits.requiresCode.takeIf { vault.deposits.isAvailable },
                     ),
                     actions = settingsActions,
                     onPage = { next -> settings = next?.takeIf { vault.isOpen } },

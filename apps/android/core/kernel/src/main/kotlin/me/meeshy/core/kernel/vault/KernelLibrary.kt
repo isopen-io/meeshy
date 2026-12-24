@@ -276,10 +276,10 @@ public class KernelLibrary internal constructor(
         }
     }
 
-    /** Les ajouts illisibles qu'un geste peut retirer : ceux que cette session sait juger, ou qu'un appareil a déjà jugés. */
+    /** Les ajouts illisibles qu'un geste peut retirer : convertis, ou que cette session sait juger, ou qu'un appareil a déjà jugés. */
     public fun discardable(category: KernelCategory): List<String> {
         val judges = vault.deposits.mayJudge(category.name)
-        return state.value.unreadable[category].orEmpty().filter { it.depositSeal != null && (judges || it.unreadable) }.map { it.id }
+        return state.value.unreadable[category].orEmpty().filter { it.depositSeal == null || judges || it.unreadable }.map { it.id }
     }
 
     /** « Retirer les ajouts illisibles » : un geste pour tout le dossier. Un ajout qu'un autre appareil a su lire reste. */
@@ -287,9 +287,14 @@ public class KernelLibrary internal constructor(
         vault.working {
             val startedAt = vault.epoch
             try {
-                val ids = discardable(category)
-                val unmarked = state.value.unreadable[category].orEmpty().filter { !it.unreadable && it.id in ids }.map { it.id }
-                val gone = vault.deposits.discard(ids, unmarked, vault.session())
+                val token = vault.session()
+                val ids = discardable(category).toSet()
+                val (converted, sealed) = state.value.unreadable[category].orEmpty().filter { it.id in ids }.partition { it.depositSeal == null }
+                val gone = vault.deposits.discard(sealed.map { it.id }, sealed.filterNot { it.unreadable }.map { it.id }, token).toMutableSet()
+                converted.forEach { row ->
+                    service.deleteItem(row.id, token)
+                    gone += row.id
+                }
                 vault.publishIfInside(startedAt, category) {
                     mutable.update { s -> s.copy(unreadable = s.unreadable + (category to s.unreadable[category].orEmpty().filter { it.id !in gone })) }
                 }

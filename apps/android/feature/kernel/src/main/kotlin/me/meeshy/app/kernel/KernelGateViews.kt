@@ -168,6 +168,7 @@ internal fun problemRes(problem: KernelProblem): Int = when (problem) {
     KernelProblem.DESTROYED -> R.string.kernel_error_destroyed
     KernelProblem.INTERRUPTED -> R.string.kernel_error_interrupted
     KernelProblem.OPENING_IN_PROGRESS -> R.string.kernel_error_in_progress
+    KernelProblem.FULL -> R.string.kernel_error_full
     KernelProblem.GENERIC -> R.string.kernel_error_generic
 }
 

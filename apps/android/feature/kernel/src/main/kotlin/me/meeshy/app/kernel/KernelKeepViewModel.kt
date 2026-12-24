@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.meeshy.core.kernel.deposit.KernelDepositPins
 import me.meeshy.core.kernel.keep.KernelKeepRun
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelServiceProviding
@@ -35,6 +36,8 @@ class KernelKeepViewModel @Inject constructor(
     private val background: KernelBackgroundKeep,
     @KernelAppScope private val appScope: CoroutineScope,
     private val clock: KernelClock,
+    private val pins: KernelDepositPins,
+    private val account: KernelKeepAccount,
 ) : ViewModel() {
 
     private val mutableItems = MutableStateFlow(coordinator.take()?.items.orEmpty())
@@ -60,7 +63,7 @@ class KernelKeepViewModel @Inject constructor(
 
     private suspend fun start() {
         val client = clients.client() ?: return run { mutableHost.value = KernelHost.Unavailable }
-        val vault = KernelVault(service, client, appScope, clock = clock::now)
+        val vault = KernelVault(service, client, appScope, clock = clock::now, depositPins = pins.of(account.current()), isPanel = false)
         mutableHost.value = KernelHost.Ready(vault)
         stopObserving = foreground.observe(
             onBackground = { if (!background.holds(vault)) vault.wentToBackground() },

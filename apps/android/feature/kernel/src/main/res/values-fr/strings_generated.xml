@@ -17,6 +17,7 @@
     <string name="kernel_created_locked">Ton Kernel est créé. Ouvre-le avec ton code.</string>
     <string name="kernel_created_unconfirmed">Création non confirmée. Si ce Kernel vient d\'un autre appareil, saisis le code choisi là-bas.</string>
     <string name="kernel_delete">Supprimer</string>
+    <string name="kernel_deposit_unreadable_remove">Retirer les ajouts illisibles</string>
     <string name="kernel_destroy_body">Tout le contenu de ton Kernel sera effacé, sans récupération possible.</string>
     <string name="kernel_destroy_confirm">Détruire mon Kernel</string>
     <string name="kernel_destroy_incomplete">Tape le mot et ton mot de passe</string>
@@ -42,6 +43,8 @@
     <string name="kernel_home_exit">Sortir</string>
     <string name="kernel_home_recents">Récents</string>
     <string name="kernel_home_settings">Réglages</string>
+    <string name="kernel_item_addedWithoutCode">Ajouté sans code</string>
+    <string name="kernel_item_unreadableDeposit">Ajout illisible</string>
     <string name="kernel_keep_action">Ajouter au Kernel</string>
     <string name="kernel_keep_done">Gardé dans %1$s</string>
     <string name="kernel_keep_done_many">%1$d médias gardés dans le Kernel</string>
@@ -83,6 +86,7 @@
     <string name="kernel_settings">Réglages du Kernel</string>
     <string name="kernel_settings_categoryCode">Code de %1$s</string>
     <string name="kernel_settings_changeCode">Changer le code du Kernel</string>
+    <string name="kernel_settings_codeOnAdd">Demander le code à chaque ajout</string>
     <string name="kernel_settings_destroyAll">Détruire mon Kernel et tout son contenu</string>
     <string name="kernel_settings_journal">Journal des tentatives</string>
     <string name="kernel_settings_newCode">Nouveau code</string>
