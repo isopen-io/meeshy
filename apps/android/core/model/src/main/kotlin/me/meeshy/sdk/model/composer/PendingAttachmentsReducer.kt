@@ -41,6 +41,10 @@ object PendingAttachmentsReducer {
         if (storeId != null && state.items.any { it.mediaStoreId == storeId }) {
             return PendingAttachmentsReduction(state, PendingAttachmentsOutcome.DUPLICATE)
         }
+        val source = item.sourceKey
+        if (source != null && state.items.any { it.sourceKey == source }) {
+            return PendingAttachmentsReduction(state, PendingAttachmentsOutcome.DUPLICATE)
+        }
         if (state.items.size >= limit) {
             return PendingAttachmentsReduction(state, PendingAttachmentsOutcome.CAP_REACHED)
         }
