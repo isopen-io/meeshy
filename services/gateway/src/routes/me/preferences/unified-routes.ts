@@ -70,6 +70,7 @@ import {
 import {
   PREFERENCE_REGISTRY,
   applyCategoryWriteEffects,
+  sharedDeliveryBeforeWrite,
   keepUnnamedKeys,
   resetDocumentFor,
   isPreferenceCategory,
@@ -390,6 +391,7 @@ export async function unifiedPreferenceRoutes(fastify: FastifyInstance): Promise
           ...Object.fromEntries(writes.map((w) => [w.category, true])),
         };
 
+        const sharedDelivery = await sharedDeliveryBeforeWrite(fastify.prisma, userId, categories);
         const updated = await withMutationLog({
           request,
           fastify,
@@ -421,7 +423,7 @@ export async function unifiedPreferenceRoutes(fastify: FastifyInstance): Promise
           },
         });
 
-        await applyCategoryWriteEffects(fastify, userId, categories);
+        await applyCategoryWriteEffects(fastify, userId, categories, sharedDelivery);
 
         const row = (updated ?? {}) as Record<string, unknown>;
         const data = Object.fromEntries(
@@ -525,6 +527,7 @@ export async function unifiedPreferenceRoutes(fastify: FastifyInstance): Promise
         // à l'inscription — ses seuls créateurs sont les `upsert` d'écriture.
         // `update` y lève `P2025`, rendu en 500, exactement pour l'utilisateur
         // qui n'a jamais rien écrit, donc qui EST déjà aux valeurs par défaut.
+        const sharedDelivery = await sharedDeliveryBeforeWrite(fastify.prisma, userId, categories);
         await fastify.prisma.userPreferences.updateMany({
           where: { userId },
           data: Object.fromEntries(
@@ -532,7 +535,7 @@ export async function unifiedPreferenceRoutes(fastify: FastifyInstance): Promise
           ),
         });
 
-        await applyCategoryWriteEffects(fastify, userId, categories);
+        await applyCategoryWriteEffects(fastify, userId, categories, sharedDelivery);
 
         return sendSuccess(
           reply,

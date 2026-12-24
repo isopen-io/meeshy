@@ -67,7 +67,7 @@ import {
 } from '../../../services/preferences/preferences-broadcast';
 import { submittedKeysOnly } from '../../../utils/partial-update';
 import { enhancedLogger } from '../../../utils/logger-enhanced';
-import { TRACE_PREFERENCE_KEY } from '@meeshy/shared/utils/trace-visibility';
+import { sharesTrace, TRACE_PREFERENCE_KEY } from '@meeshy/shared/utils/trace-visibility';
 
 const logger = enhancedLogger.child({ module: 'PreferenceRegistry' });
 
@@ -367,6 +367,26 @@ export function parseSubmittedKeys(
 }
 
 /**
+ * Montrait-il jusqu'ici qu'il reçoit ? Lu AVANT l'écriture, et rendu à
+ * {@link applyCategoryWriteEffects} (#26334) : seule la BASCULE en fantôme fait
+ * partir un minuteur, pas un réglage voisin écrit par un fantôme de longue date.
+ * `true` au moindre doute : c'est la lecture d'après qui tranche.
+ */
+export async function sharedDeliveryBeforeWrite(
+  prisma: PrismaClient,
+  userId: string,
+  categories: readonly PreferenceCategory[]
+): Promise<boolean> {
+  if (!categories.includes('privacy')) return false;
+  try {
+    return sharesTrace(await resolveStoredPrivacyPreferences(prisma, userId), 'delivery');
+  } catch (error) {
+    logger.warn('delivery trace unreadable before a privacy write', { userId, error });
+    return true;
+  }
+}
+
+/**
  * **LES TROIS GESTES qui suivent toute écriture de préférence.**
  *
  * En perdre un est le défaut le plus silencieux du module, et chacun a déjà
@@ -395,7 +415,8 @@ export function parseSubmittedKeys(
 export async function applyCategoryWriteEffects(
   fastify: FastifyInstance,
   userId: string,
-  categories: readonly PreferenceCategory[]
+  categories: readonly PreferenceCategory[],
+  sharedDeliveryBefore = true
 ): Promise<void> {
   for (const category of categories) {
     const afterWrite = PREFERENCE_REGISTRY[category].storage?.afterWrite;
@@ -404,9 +425,11 @@ export async function applyCategoryWriteEffects(
 
   if (categories.includes('privacy')) {
     invalidatePrivacyPreferences(userId);
-    // #26334 — devenu fantôme, il n'est plus attendu : ses messages reçus en directe partent de leur envoi.
-    startLifetimesNobodyAwaits(fastify.prisma, userId)
-      .catch((error) => logger.error('message lifetimes not started after a privacy write', { userId, error }));
+    // #26334 — devenu fantôme, il n'est plus attendu : ce qui n'attendait que lui part de cet instant.
+    if (sharedDeliveryBefore) {
+      startLifetimesNobodyAwaits(fastify.prisma, userId)
+        .catch((error) => logger.error('message lifetimes not started after a privacy write', { userId, error }));
+    }
   }
   // #14474 — « Recevoir des Bring » coupé arrête aussi ce qui sonne déjà.
   if (categories.includes('notification')) stopBringsAfterReceptionWrite(fastify, userId);

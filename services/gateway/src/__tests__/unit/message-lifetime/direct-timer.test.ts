@@ -52,6 +52,9 @@ async function directMessage(lifetimeSeconds: number) {
     notification: { updateMany: updateManyOf(notifications) },
     userPreferences: { findMany: async () => ghosts.map((userId) => ({ userId, privacy: { showDeliveryReceipts: false } })) },
     userPreference: { findMany: async () => [] },
+    userRelation: { findMany: async () => [] },
+    friendRequest: { findMany: async () => [] },
+    user: { findMany: async () => [], findUnique: async () => null },
   } as never;
 
   const stamp = await lifetimeAtSend(prisma, { conversationId: 'c1', senderId: 'p-awa', now: SENT });
@@ -71,10 +74,10 @@ async function directMessage(lifetimeSeconds: number) {
     notified: () => Object.fromEntries(notifications.map((row) => [row.id, row.expiresAt])),
     receivedAt: (seconds: number) =>
       freezeMessageStatus(prisma, { participantId: 'p-bob', conversationId: 'c1', since: null, at: at(seconds), field: 'deliveredAt', messageIds: ['m1'] }),
-    peerBecomesGhost: async () => {
+    peerBecomesGhostAt: async (seconds: number) => {
       ghosts.push('u-bob');
       clearPrivacyPreferencesCache();
-      await startLifetimesNobodyAwaits(prisma, 'u-bob');
+      await startLifetimesNobodyAwaits(prisma, 'u-bob', at(seconds));
     },
   };
 }
@@ -138,9 +141,9 @@ describe('les notifications du message', () => {
   it('de même quand le pair cesse de partager sa réception', async () => {
     const sent = await directMessage(MINUTE);
     const before = sent.message.lifetimeEndsAt;
-    await sent.peerBecomesGhost();
-    expect(sent.message.lifetimeEndsAt).toEqual(at(MINUTE));
-    expect(sent.notified()).toEqual({ annonce: at(MINUTE), reaction: at(MINUTE), flamme: at(1), 'autre message': before });
+    await sent.peerBecomesGhostAt(DAY);
+    expect(sent.message.lifetimeEndsAt).toEqual(at(DAY + MINUTE));
+    expect(sent.notified()).toEqual({ annonce: at(DAY + MINUTE), reaction: at(DAY + MINUTE), flamme: at(1), 'autre message': before });
   });
 
   it('une réception tardive ne les touche pas', async () => {

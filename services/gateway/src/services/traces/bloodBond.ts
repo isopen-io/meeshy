@@ -37,23 +37,32 @@ export type BloodBondQuery = {
 
 const NONE: ReadonlySet<string> = new Set();
 
-export async function bloodBondedAmong(prisma: BloodBondDb, query: BloodBondQuery): Promise<ReadonlySet<string>> {
+/**
+ * Le même ensemble, dont la PANNE se propage : pour qui doit distinguer « aucun
+ * lien » de « lien inconnu ». Tout autre appelant passe par
+ * {@link bloodBondedAmong}, qui se ferme.
+ */
+export async function readBloodBondsAmong(prisma: BloodBondDb, query: BloodBondQuery): Promise<ReadonlySet<string>> {
   const anchor = query.anchorUserId;
   const others = [...new Set(query.otherUserIds)].filter((id) => id && id !== anchor);
   if (!anchor || others.length === 0) return NONE;
+  const [levels, blocked, accounts] = await Promise.all([
+    Promise.resolve().then(() => niveauxParmi(prisma, anchor, others)),
+    Promise.resolve().then(() => getBlockedUserIdsAmong(prisma, anchor, others)),
+    Promise.resolve().then(() =>
+      prisma.user.findMany({ where: { id: { in: [anchor, ...others] } }, select: { id: true, ...ACCOUNT_STATE_SELECT } }),
+    ),
+  ]);
+  const usable = new Set(accounts.filter((account) => isUsableAccount(account)).map((account) => account.id));
+  if (!usable.has(anchor)) return NONE;
+  return new Set(others.filter((other) => usable.has(other) && levels.get(other) === 'BLOOD' && !blocked.has(other)));
+}
+
+export async function bloodBondedAmong(prisma: BloodBondDb, query: BloodBondQuery): Promise<ReadonlySet<string>> {
   try {
-    const [levels, blocked, accounts] = await Promise.all([
-      Promise.resolve().then(() => niveauxParmi(prisma, anchor, others)),
-      Promise.resolve().then(() => getBlockedUserIdsAmong(prisma, anchor, others)),
-      Promise.resolve().then(() =>
-        prisma.user.findMany({ where: { id: { in: [anchor, ...others] } }, select: { id: true, ...ACCOUNT_STATE_SELECT } }),
-      ),
-    ]);
-    const usable = new Set(accounts.filter((account) => isUsableAccount(account)).map((account) => account.id));
-    if (!usable.has(anchor)) return NONE;
-    return new Set(others.filter((other) => usable.has(other) && levels.get(other) === 'BLOOD' && !blocked.has(other)));
+    return await readBloodBondsAmong(prisma, query);
   } catch (error) {
-    logger.warn('blood bonds unreadable — ghost mode applies', { count: others.length, error });
+    logger.warn('blood bonds unreadable — ghost mode applies', { count: query.otherUserIds.length, error });
     return NONE;
   }
 }

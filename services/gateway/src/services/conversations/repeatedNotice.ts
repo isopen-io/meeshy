@@ -148,7 +148,7 @@ export async function rewriteSystemNotice(deps: RepeatedNoticeDeps, input: Rewri
   const { conversationId, messageId, senderParticipantId, content, metadata } = input;
   const at = new Date();
   try {
-    const lifetime = await lifetimeAtRewrite(deps.prisma, { conversationId, messageId, senderId: senderParticipantId, now: at });
+    const lifetime = await lifetimeAtRewrite(deps.prisma, { conversationId, senderId: senderParticipantId, now: at });
     const line = await deps.prisma.message.update({
       where: {
         id: messageId, conversationId, senderId: senderParticipantId, messageSource: 'system',

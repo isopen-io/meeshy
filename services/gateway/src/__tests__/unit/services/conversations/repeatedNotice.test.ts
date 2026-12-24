@@ -315,14 +315,14 @@ describe('la ligne suit le réglage qu’elle annonce', () => {
     expect(t.lines()[0]).toMatchObject({ lifetimeStartedAt: t.at(120), lifetimeEndsAt: t.at(120 + 12 * HOUR) });
   });
 
-  it('en directe, déjà reçue, elle n’attend plus personne : elle repart tout de suite', async () => {
+  it('en directe, déjà reçue, elle attend de nouveau : personne n’a encore reçu ce qu’elle dit maintenant', async () => {
     const t = thread({ type: 'direct' });
     await t.sets(awa, HOUR);
     t.wait(10);
     await t.receives(bob, 'sys-1');
     t.wait(50);
     await t.sets(awa, 12 * HOUR);
-    expect(t.lines()[0]).toMatchObject({ lifetimeStartedAt: t.at(60), lifetimeEndsAt: t.at(60 + 12 * HOUR) });
+    expect(t.lines()[0]).toMatchObject({ lifetimeStartedAt: null, lifetimeEndsAt: t.at(60 + 30 * DAY + 12 * HOUR) });
   });
 });
 

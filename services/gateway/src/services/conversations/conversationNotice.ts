@@ -11,6 +11,7 @@ import { stripClientMessageId } from '../../socketio/utils/message-ack-shaping';
 import { BORN_MASKED_AT, MASKED_READERS_SELECT } from '../../socketio/maskedReaders';
 import { LIVE_MESSAGE_MARK, lifetimeAtSend } from '../messaging/liveMessage';
 import { servedClearAtRest } from '../messaging/serverAtRest';
+import type { ReaderTraceDb } from '../traces/traceSharing';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { transformTranslationsToArray, type MessageTranslationJSON } from '../../utils/translation-transformer';
 import type { SealedNotice } from './noticeAtRest';
@@ -27,7 +28,7 @@ export type SystemNoticeDeps = {
    * `conversation` pour avancer l'horloge du fil : l'avis DEVIENT son dernier message (#5914).
    * `participant` pour nommer le créateur d'un groupe encore silencieux (#14659).
    */
-  readonly prisma: Pick<PrismaClient, 'message' | 'conversation' | 'participant' | 'ownConversationClock' | 'userPreferences' | 'userPreference'>;
+  readonly prisma: Pick<PrismaClient, 'message' | 'conversation' | 'participant' | 'ownConversationClock'> & ReaderTraceDb;
   /** `MeeshySocketIOManager.broadcastMessage` (`message:new` + `conversation:updated`). Absent = l'avis reste persisté. */
   readonly broadcast?: (message: unknown, conversationId: string) => Promise<void>;
   /**

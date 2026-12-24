@@ -40,6 +40,10 @@ function fakePrisma(setup: Setup) {
         (setup.ghosts ?? []).map((userId) => ({ userId, privacy: { showDeliveryReceipts: false } }))),
     },
     userPreference: { findMany: jest.fn(async () => []) },
+    // Personne n'est du Sang de personne : le lien réel est prouvé sur un MongoDB (`direct-timer-on-mongo.test.ts`).
+    userRelation: { findMany: jest.fn(async () => []) },
+    friendRequest: { findMany: jest.fn(async () => []) },
+    user: { findMany: jest.fn(async () => []), findUnique: jest.fn(async () => null) },
   };
 }
 
@@ -126,14 +130,14 @@ describe('startMessageLifetimes', () => {
 });
 
 describe('startLifetimesNobodyAwaits', () => {
-  const waiting = [{ id: 'm1', senderId: AWA.id, conversationId: 'c1', lifetimeSeconds: HOUR, createdAt: plus(-60) }];
+  const waiting = [{ id: 'm1', senderId: AWA.id, conversationId: 'c1', lifetimeSeconds: HOUR, lifetimeStartedAt: null, createdAt: plus(-60) }];
 
-  it('le pair devient fantôme : ce qui l’attendait part de l’envoi', async () => {
+  it('le pair devient fantôme : ce qui l’attendait part de la bascule, et vit sa durée entière', async () => {
     const prisma = fakePrisma({ ghosts: [BOB.userId], waiting });
-    await startLifetimesNobodyAwaits(prisma as never, BOB.userId);
+    await startLifetimesNobodyAwaits(prisma as never, BOB.userId, NOW);
     expect(prisma.message.updateMany).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({ id: { in: ['m1'] } }),
-      data: { lifetimeStartedAt: plus(-60), lifetimeEndsAt: plus(HOUR - 60) },
+      data: { lifetimeStartedAt: NOW, lifetimeEndsAt: plus(HOUR) },
     }));
   });
 
