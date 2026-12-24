@@ -65,6 +65,7 @@ import { reproducedPushAudience } from './reproducedPushAudience';
 import { visibleNotificationsWhere } from './visibleNotificationsWhere';
 import type { ServerEmitIOWithRooms } from '../../socketio/serverEmit';
 import { PushNotificationService } from '../PushNotificationService';
+import { pushEndOf, rewrittenPushEndOf } from '../push-deadline';
 import { EmailService } from '../EmailService';
 import { loadPostAcl, canUserConsumePost } from '../posts/postVisibility';
 import { MESSAGE_ATTACHMENT_ORDER } from '../attachments/attachmentOrder';
@@ -262,7 +263,7 @@ export class NotificationService {
           translations: true,
           originalLanguage: true,
           createdAt: true,
-          messageType: true,
+          messageType: true, lifetimeSeconds: true,
           ...MESSAGE_LIVENESS_SELECT,
           ...MESSAGE_PROTECTION_SELECT },
       });
@@ -277,7 +278,7 @@ export class NotificationService {
         // ressortait pas : seul le VERDICT en sortait. Elle ressort désormais,
         // pour que l'échéance servie se relise CHEZ ELLE.
         // #26334 — la durée de vie de la conversation borne la bannière au même titre.
-        expiresAt: servedMessageDeadline(message?.expiresAt, message?.lifetimeEndsAt) ?? null,
+        expiresAt: servedMessageDeadline(message?.expiresAt, message?.lifetimeEndsAt) ?? null, lifetimeSeconds: message?.lifetimeSeconds,
         // #17195 — ce que la base dit de la protection, pour le second verrou.
         // Une ligne ABSENTE rend `null`, qui se lit « protégé » : l'arbitrage
         // INVERSE de la vivacité juste en dessous, et les deux sont justes —
@@ -788,6 +789,8 @@ export class NotificationService {
     context: NotificationContext;
     metadata: NotificationMetadata;
     expiresAt?: Date;
+    /** #26334 — la durée réglée du message annoncé : elle borne le PUSH quand l'échéance attend encore une réception. */
+    lifetimeSeconds?: number | null;
     /**
      * Forwarded to APNs `apns-collapse-id` / FCM `collapseKey` so undelivered
      * pushes pile up into one banner instead of spamming the device when it
@@ -1074,7 +1077,7 @@ export class NotificationService {
               body: pushBody,
               link,
               collapseId: params.collapseId,
-              ...(params.expiresAt ? { endsAt: params.expiresAt } : {}),
+              ...pushEndOf(params),
               ...pushThreadFields({ type: params.type, conversationId: params.context.conversationId }),
               ...(pushCategory ? { category: pushCategory } : {}),
               ...(unreadBadge !== undefined ? { badge: unreadBadge } : {}),
@@ -1394,7 +1397,7 @@ export class NotificationService {
       // #17208 — les deux LOIS sont spreadées, jamais retapées : l'énumération
       // à la main manquait `viewOnceBurnedAt`, et #17195 ajoute les deux
       // colonnes booléennes de la préséance. Aucune requête de plus.
-      select: { createdAt: true, messageType: true, translations: true, originalLanguage: true, ...MESSAGE_LIVENESS_SELECT, ...MESSAGE_PROTECTION_SELECT },
+      select: { createdAt: true, messageType: true, translations: true, originalLanguage: true, lifetimeSeconds: true, ...MESSAGE_LIVENESS_SELECT, ...MESSAGE_PROTECTION_SELECT },
     });
     // La ligne ABSENTE est la politique PROPRE à ce lot, et elle lui reste :
     // `messageLiveness` ne se prononce que sur ce qu'une ligne PROUVE (cf.
@@ -1512,7 +1515,7 @@ export class NotificationService {
       // La notification ne survit pas au message qu'elle annonce. La valeur
       // vient de la relecture VIVANTE ci-dessus, pas de l'appelant : celui-ci
       // ne pourrait que rapporter ce qu'il croyait savoir à l'envoi.
-      expiresAt: servedMessageDeadline(liveMessage.expiresAt, liveMessage.lifetimeEndsAt),
+      expiresAt: servedMessageDeadline(liveMessage.expiresAt, liveMessage.lifetimeEndsAt), lifetimeSeconds: liveMessage.lifetimeSeconds,
 
       // #17195 — la relecture VIVANTE de ce lot est AUSSI son second verrou.
       liveProtection: messageProtectionRow(liveMessage),
@@ -1719,7 +1722,7 @@ export class NotificationService {
       lang: prism.lang,
       // #18030 — la plus PROCHE des deux : la bannière ne survit pas au message
       // qu'elle annonce, et un `null` d'un côté ne retire rien à l'autre.
-      expiresAt: servedMessageDeadline(prismSource.expiresAt, params.messageExpiresAt),
+      expiresAt: servedMessageDeadline(prismSource.expiresAt, params.messageExpiresAt), lifetimeSeconds: prismSource.lifetimeSeconds,
 
       actor: {
         id: params.mentionerUserId,
@@ -2407,7 +2410,7 @@ export class NotificationService {
       collapseId: `conv-${params.conversationId}`,
       lang: prism.lang,
       // #18030 — cf. `createMentionNotification` : la plus PROCHE des deux.
-      expiresAt: servedMessageDeadline(prismSource.expiresAt, params.messageExpiresAt),
+      expiresAt: servedMessageDeadline(prismSource.expiresAt, params.messageExpiresAt), lifetimeSeconds: prismSource.lifetimeSeconds,
 
       actor: {
         id: params.replierUserId,
@@ -3387,7 +3390,7 @@ export class NotificationService {
         // `data.replacesNotificationId` annule la bannière d'AVANT ; la
         // coalescence native sur la même identité en est le second filet.
         collapseId: row.id as string,
-        ...(live.expiresAt ? { endsAt: live.expiresAt } : {}),
+        ...(await rewrittenPushEndOf(live, async () => (messageId ? this.prisma.message.findUnique({ where: { id: messageId }, select: { lifetimeSeconds: true } }) : null))),
         ...pushThreadFields({ type: row.type as NotificationType, conversationId }),
         ...(category ? { category } : {}),
         ...(unreadBadge !== undefined ? { badge: unreadBadge } : {}),
