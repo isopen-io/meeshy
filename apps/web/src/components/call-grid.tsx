@@ -220,7 +220,7 @@ function Tile({ kit, subject, held, onPress, label, portrait, press }: TileProps
   const act = Tag === 'div' ? {} : { type: 'button' as const, 'aria-label': label, onClick: onPress ?? undefined, onPointerDownCapture: press.press, onKeyDown: press.clear };
   const marks = { ...(subject.self ? { 'data-call-tile-self': '' } : { 'data-call-tile': subject.id }), ...(subject.ringing ? { 'data-call-ringing': '' } : {}) };
   return (
-    <Tag className="relative grid min-h-0 min-w-0 place-items-center overflow-hidden rounded-card border-2" style={{ background: TILE, borderColor: subject.color }} {...act} {...marks}>
+    <Tag className="relative grid min-h-0 min-w-0 place-items-center call-frame-edge overflow-hidden rounded-card" style={{ background: TILE }} {...act} {...marks}>
       {body}
     </Tag>
   );
