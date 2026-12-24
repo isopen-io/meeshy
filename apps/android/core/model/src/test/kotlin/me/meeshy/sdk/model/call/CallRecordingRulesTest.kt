@@ -22,8 +22,13 @@ class CallRecordingRulesTest {
     private fun stopped(reason: String = "refused", wasRecording: Boolean = false, id: String = "r1", callId: String = "c1") =
         CallRecordingSocketEvent.Stopped(CallRecordingStopped(callId, id, reason, null, wasRecording))
 
-    private fun receive(state: CallRecordingState, event: CallRecordingSocketEvent, call: String? = "c1", viewer: String? = "me") =
-        CallRecordingRules.onSocketEvent(state, event, call, viewer)
+    private fun receive(
+        state: CallRecordingState,
+        event: CallRecordingSocketEvent,
+        call: String? = "c1",
+        viewer: String? = "me",
+        now: Long = 0L,
+    ) = CallRecordingRules.onSocketEvent(state, event, call, viewer, now)
 
     @Test
     fun `a request naming me as a required consenter asks me to answer`() {
@@ -122,7 +127,7 @@ class CallRecordingRulesTest {
     @Test
     fun `a refused request returns to idle with the refusal code`() {
         val asking = CallRecordingRules.ask(idle, "c1", CallRecordingKind.AUDIO)!!
-        val refused = CallRecordingRules.askRefused(asking, "c1", asking.askTicket, "NO_PEER_TO_CONSENT")
+        val refused = CallRecordingRules.askRefused(asking, "c1", asking.askTicket, "NO_PEER_TO_CONSENT", nowMillis = 0L)
         assertThat(refused.phase).isEqualTo(CallRecordingPhase.Idle)
         assertThat(refused.notice).isEqualTo(CallRecordingNotice.Unavailable("NO_PEER_TO_CONSENT"))
     }
@@ -239,7 +244,7 @@ class CallRecordingRulesTest {
     @Test
     fun `a negative ack after the cancellation sends nothing`() {
         val cancelled = cancelledAsk()
-        val refused = CallRecordingRules.askRefused(cancelled, "c1", cancelled.askTicket, "NO_PEER_TO_CONSENT")
+        val refused = CallRecordingRules.askRefused(cancelled, "c1", cancelled.askTicket, "NO_PEER_TO_CONSENT", nowMillis = 0L)
         assertThat(refused.phase).isEqualTo(CallRecordingPhase.Idle)
         assertThat(refused.notice).isNull()
         assertThat(refused.cancelledAsks).isEmpty()
@@ -248,7 +253,7 @@ class CallRecordingRulesTest {
     @Test
     fun `a lost ack leaves the broadcast able to withdraw the cancelled request`() {
         val cancelled = cancelledAsk()
-        val lost = CallRecordingRules.askRefused(cancelled, "c1", cancelled.askTicket, "TIMEOUT")
+        val lost = CallRecordingRules.askRefused(cancelled, "c1", cancelled.askTicket, "TIMEOUT", nowMillis = 0L)
         assertThat(receive(lost, requested(requester = "me", required = listOf("peer"))).emitStopFor).isEqualTo("c1" to "r1")
     }
 
@@ -264,7 +269,7 @@ class CallRecordingRulesTest {
     @Test
     fun `the end of the call forgets what it withdrew but never reuses an ask number`() {
         val cancelled = cancelledAsk()
-        val lost = CallRecordingRules.askRefused(cancelled, "c1", cancelled.askTicket, "TIMEOUT")
+        val lost = CallRecordingRules.askRefused(cancelled, "c1", cancelled.askTicket, "TIMEOUT", nowMillis = 0L)
         val withdrawn = receive(lost, requested(requester = "me", required = listOf("peer"))).state
 
         val ended = CallRecordingRules.callEnded(withdrawn).state
@@ -279,7 +284,7 @@ class CallRecordingRulesTest {
 
     private fun cancelledThenAskedAgain(): CallRecordingState {
         val cancelled = cancelledAsk()
-        val lost = CallRecordingRules.askRefused(cancelled, "c1", cancelled.askTicket, "TIMEOUT")
+        val lost = CallRecordingRules.askRefused(cancelled, "c1", cancelled.askTicket, "TIMEOUT", nowMillis = 0L)
         return CallRecordingRules.ask(lost, "c1", CallRecordingKind.VIDEO)!!
     }
 
@@ -315,7 +320,7 @@ class CallRecordingRulesTest {
     @Test
     fun `a cancelled request is withdrawn once and never blocks the asks that follow`() {
         val withdrawn = receive(cancelledThenAskedAgain(), mineRequested("r1")).state
-        val refused = CallRecordingRules.askRefused(withdrawn, "c1", withdrawn.askTicket, "RECORDING_ALREADY_PENDING")
+        val refused = CallRecordingRules.askRefused(withdrawn, "c1", withdrawn.askTicket, "RECORDING_ALREADY_PENDING", nowMillis = 0L)
         val third = CallRecordingRules.ask(refused, "c1", CallRecordingKind.AUDIO)!!
         val heard = receive(third, mineRequested("r3"))
         assertThat(heard.emitStopFor).isNull()
@@ -328,6 +333,50 @@ class CallRecordingRulesTest {
         val withdrawn = receive(again, mineRequested("r2")).state
         val late = CallRecordingRules.askAccepted(withdrawn, "c1", withdrawn.askTicket, "r2", "me")
         assertThat(late.state.phase).isEqualTo(CallRecordingPhase.Idle)
+    }
+
+    private val graceMillis = 5_000L
+
+    private fun lifetime() = sharedConsentWindowMillis() + graceMillis
+
+    @Test
+    fun `a request asked after a lost one can no longer be alive shows and records`() {
+        val again = cancelledThenAskedAgain()
+        val heard = receive(again, mineRequested("r2"), now = lifetime())
+        assertThat(heard.emitStopFor).isNull()
+        assertThat((heard.state.phase as CallRecordingPhase.Pending).recordingId).isEqualTo("r2")
+
+        val acked = CallRecordingRules.askAccepted(heard.state, "c1", again.askTicket, "r2", "me").state
+        val recording = receive(acked, mineStarted("r2"), now = lifetime())
+        assertThat(recording.capture).isEqualTo(CallRecordingCapture.Begin("c1", "r2", CallRecordingKind.AUDIO))
+        assertThat(recording.emitStopFor).isNull()
+        assertThat(recording.state.cancelledAsks).isEmpty()
+    }
+
+    @Test
+    fun `a lost cancelled request is still withdrawn while the gateway may hold it`() {
+        val heard = receive(cancelledThenAskedAgain(), mineStarted("r1"), now = lifetime() - 1)
+        assertThat(heard.capture).isEqualTo(CallRecordingCapture.None)
+        assertThat(heard.emitStopFor).isEqualTo("c1" to "r1")
+    }
+
+    @Test
+    fun `the window of a lost ask opens when its ack is given up, not before`() {
+        val cancelled = cancelledAsk()
+        val heard = receive(cancelled, mineRequested("r1"), now = 10 * lifetime())
+        assertThat(heard.emitStopFor).isEqualTo("c1" to "r1")
+
+        val lost = CallRecordingRules.askRefused(cancelled, "c1", cancelled.askTicket, "TIMEOUT", nowMillis = 10_000L)
+        assertThat(receive(lost, mineStarted("r1"), now = 10_000L + lifetime() - 1).emitStopFor).isEqualTo("c1" to "r1")
+    }
+
+    @Test
+    fun `a new request withdrawn by precaution says so instead of vanishing`() {
+        val again = cancelledThenAskedAgain()
+        val heard = receive(again, mineRequested("r2"))
+        val acked = CallRecordingRules.askAccepted(heard.state, "c1", again.askTicket, "r2", "me").state
+        assertThat(acked.phase).isEqualTo(CallRecordingPhase.Idle)
+        assertThat(acked.notice).isEqualTo(CallRecordingNotice.Stopped("stopped", false))
     }
 
     @Test
