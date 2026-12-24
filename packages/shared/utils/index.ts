@@ -47,6 +47,7 @@ export * from './arrivals-notice.js';
 export * from './conversation-notice.js';
 export * from './message-lifetime.js';
 export * from './conversation-analysis.js';
+export * from './lapsed-message-retention.js';
 export * from './message-liveness.js';
 export * from './conversation-common-settings.js';
 export * from './conversation-join-error.js';
