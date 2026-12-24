@@ -90,6 +90,13 @@ const accountKey = (userId: string, conversationId: string): string => `${conver
 
 export class ConversationPeekingHandler {
   private readonly bySocket = new Map<string, Map<string, Peek>>();
+  /**
+   * L'alias sous lequel CE socket a commencé chaque épiage tenu : forme reçue
+   * → forme canonique (#26267, même règle que `viewing:stop`). Le cache global
+   * est borné et évince en FIFO ; sans cet alias par socket, un arrêt par
+   * l'identifiant lisible échouait dès que l'entrée avait été évincée.
+   */
+  private readonly aliasesBySocket = new Map<string, Map<string, string>>();
   /** Les épiages annoncés à toute la conversation ; ceux des fantômes sont dans `blood`. */
   private readonly announced = new Map<string, PublicAnnouncement>();
   private readonly pendingBySocket = new Map<string, ReadonlySet<string>>();
@@ -143,7 +150,12 @@ export class ConversationPeekingHandler {
       this.setPending(socket.id, withoutPendingOpening(this.pendingBySocket.get(socket.id), requested));
       if (!this.bySocket.has(socket.id)) return;
       // Sans lecture : un épiage tenu a été résolu, et ce verbe n'a pas de budget de débit.
-      const conversationId = knownConversationId(requested);
+      // L'alias par socket d'abord (le cache global peut l'avoir évincé), puis
+      // le cache ; dans les deux cas, seulement si la forme canonique est tenue.
+      const heldIds = [...(this.bySocket.get(socket.id)?.keys() ?? [])];
+      const aliased = this.aliasFor(socket.id, requested);
+      const known = knownConversationId(requested);
+      const conversationId = aliased !== undefined && heldIds.includes(aliased) ? aliased : known !== undefined && heldIds.includes(known) ? known : undefined;
       if (conversationId) await this.retract(socket.id, [conversationId]);
     });
   }
@@ -215,7 +227,10 @@ export class ConversationPeekingHandler {
 
     const conversationId = await normalizedConversationId(this.deps.prisma, validation.data.conversationId);
     const held = this.bySocket.get(socket.id)?.get(conversationId);
-    if (held && Date.now() - held.judgedAt < PEEKING_TIMING.relayMs) return this.armExpiry(held);
+    if (held && Date.now() - held.judgedAt < PEEKING_TIMING.relayMs) {
+      this.rememberAlias(socket.id, validation.data.conversationId, conversationId);
+      return this.armExpiry(held);
+    }
 
     const participant = await resolveParticipant({
       prisma: this.deps.prisma, userIdOrToken, conversationId, connectedUsers: this.deps.connectedUsers,
@@ -223,6 +238,7 @@ export class ConversationPeekingHandler {
     if (!participant) return this.dropNonMember(connected.realUserId, conversationId, held);
 
     const peek = held ?? (await this.hold(socket, connected.realUserId, connected.user.isAnonymous, conversationId));
+    this.rememberAlias(socket.id, validation.data.conversationId, conversationId);
     this.armExpiry(peek);
     await this.judge(peek);
   }
@@ -368,7 +384,26 @@ export class ConversationPeekingHandler {
     const remaining = [...(this.bySocket.get(socketId) ?? [])].filter(([id]) => id !== conversationId);
     if (remaining.length > 0) this.bySocket.set(socketId, new Map(remaining));
     else this.bySocket.delete(socketId);
+    this.forgetAliases(socketId, conversationId);
     this.blood.close(socketId, [conversationId]);
+  }
+
+  private rememberAlias(socketId: string, requested: string, conversationId: string): void {
+    if (requested === conversationId) return;
+    const aliases = this.aliasesBySocket.get(socketId) ?? new Map<string, string>();
+    aliases.set(requested, conversationId);
+    this.aliasesBySocket.set(socketId, aliases);
+  }
+
+  private aliasFor(socketId: string, requested: string): string | undefined {
+    return this.aliasesBySocket.get(socketId)?.get(requested);
+  }
+
+  private forgetAliases(socketId: string, conversationId: string): void {
+    const aliases = this.aliasesBySocket.get(socketId);
+    if (!aliases) return;
+    for (const [alias, target] of aliases) if (target === conversationId) aliases.delete(alias);
+    if (aliases.size === 0) this.aliasesBySocket.delete(socketId);
   }
 
   /** Une socket muette n'épie plus : le client a pu mourir sans rien dire. */

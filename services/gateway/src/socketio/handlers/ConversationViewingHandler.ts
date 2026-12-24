@@ -140,6 +140,15 @@ export class ConversationViewingHandler {
   private readonly queueBySocket = new SerialQueue();
   private readonly rateLimiter = getSocketRateLimiter();
   private readonly blood: BloodViewings;
+  /**
+   * L'alias sous lequel CE socket a ouvert chaque conversation tenue : forme
+   * reçue → forme canonique résolue (#26267). Le cache global
+   * `conversationIdCache` est borné à 2000 entrées en FIFO : un `viewing:stop`
+   * qui ne le consultait que lui pouvait perdre l'entrée entre l'ouverture et
+   * la fermeture, et le point restait allumé. Cet alias, retenu par socket et
+   * purgé dès que la conversation cesse d'être tenue, survit à cette éviction.
+   */
+  private readonly aliasesBySocket = new Map<string, Map<string, string>>();
 
   constructor(deps: ConversationViewingHandlerDependencies) {
     this.io = deps.io;
@@ -251,6 +260,9 @@ export class ConversationViewingHandler {
     try {
       this.blood.closeDeparted(conversationId, userId);
       this.blood.forgetReader(conversationId, userId);
+      // L'alias de la conversation ne survit pas à sa rétractation, fantôme
+      // compris : le registre des regards ne le nommerait pas.
+      for (const socketId of [...this.aliasesBySocket.keys()]) this.forgetAliases(socketId, [conversationId]);
       const socketIds = this.registry.socketIdsFor(conversationId, userId);
       if (socketIds.length === 0) return;
 
@@ -300,6 +312,7 @@ export class ConversationViewingHandler {
     return this.inOrder(socketId, async () => {
       this.pendingBySocket.delete(socketId);
       await this.retractAll(socketId);
+      this.aliasesBySocket.delete(socketId);
     });
   }
 
@@ -356,6 +369,7 @@ export class ConversationViewingHandler {
     const opening = { socketId: socket.id, userId, conversationId };
     if (!(await sharesConversationPresence(this.privacyPreferencesService, userId, user.isAnonymous))) {
       await this.blood.open(socket.id, userId, conversationId);
+      this.rememberAlias(socket.id, validation.data.conversationId, conversationId);
       this.onOpened(opening);
       return;
     }
@@ -381,6 +395,7 @@ export class ConversationViewingHandler {
     await this.evictViewedBeyondCap(socket.id, conversationId);
     const wasHere = this.registry.isHereLocally(userId, conversationId);
     this.registry.track(socket, userId, conversationId, blockRelated);
+    this.rememberAlias(socket.id, validation.data.conversationId, conversationId);
     this.onOpened(opening);
     if (wasHere) return;
     this.broadcast(SERVER_EVENTS.VIEWING_START, { userId, conversationId }, blockRelated);
@@ -392,14 +407,18 @@ export class ConversationViewingHandler {
     const requested = validation.data.conversationId;
     this.release(socket.id, requested);
     // Regarder d'abord ce que la socket tient, sans lecture (#26267) : ce qui
-    // a été ouvert a forcément été résolu — ObjectId rendu en minuscules, ou
-    // `identifier` mis en cache par `start` — sauf quand la résolution a rendu
-    // l'entrée telle quelle, forme brute alors retenue par `track`. Un arrêt
-    // sur un identifiant que la socket ne tient pas, dans aucune de ces deux
-    // formes, ne lit donc pas la base, quel que soit son nom.
+    // a été ouvert a forcément été résolu — `start` ne retient que l'ObjectId
+    // canonique, après `resolveParticipant` sur cette forme ; une résolution
+    // rendant l'entrée telle quelle échoue donc avant tout `track`/`blood.open`,
+    // et aucune forme brute n'est jamais retenue. L'alias retenu par socket au
+    // `start` rend la fermeture possible même quand le cache global a évincé
+    // l'entrée ; `knownConversationId` ne sert que de repli. Un arrêt sur un
+    // identifiant que la socket ne tient pas, dans aucune de ces formes, ne
+    // lit donc pas la base, quel que soit son nom.
     const held = this.heldBy(socket.id);
+    const aliased = this.aliasFor(socket.id, requested);
     const known = knownConversationId(requested);
-    const conversationId = known !== undefined && held.includes(known) ? known : held.includes(requested) ? requested : undefined;
+    const conversationId = aliased !== undefined && held.includes(aliased) ? aliased : known !== undefined && held.includes(known) ? known : undefined;
     if (!conversationId) return;
     await this.retract(socket.id, [conversationId]);
   }
@@ -589,7 +608,30 @@ export class ConversationViewingHandler {
     const closing = conversationIds.filter(id => held.includes(id));
     if (closing.length === 0) return;
     await this.retractHeld(socketId, closing);
+    this.forgetAliases(socketId, closing);
     this.onClosed(closing);
+  }
+
+  /** Retient l'alias d'ouverture, borné aux conversations que la socket tient encore. */
+  private rememberAlias(socketId: string, requested: string, conversationId: string): void {
+    if (requested === conversationId) return;
+    const aliases = this.aliasesBySocket.get(socketId) ?? new Map<string, string>();
+    aliases.set(requested, conversationId);
+    const held = this.heldBy(socketId);
+    for (const [alias, target] of aliases) if (!held.includes(target)) aliases.delete(alias);
+    if (aliases.size > 0) this.aliasesBySocket.set(socketId, aliases);
+    else this.aliasesBySocket.delete(socketId);
+  }
+
+  private aliasFor(socketId: string, requested: string): string | undefined {
+    return this.aliasesBySocket.get(socketId)?.get(requested);
+  }
+
+  private forgetAliases(socketId: string, conversationIds: readonly string[]): void {
+    const aliases = this.aliasesBySocket.get(socketId);
+    if (!aliases) return;
+    for (const [alias, target] of aliases) if (conversationIds.includes(target)) aliases.delete(alias);
+    if (aliases.size === 0) this.aliasesBySocket.delete(socketId);
   }
 
   /**

@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals
 import { CLIENT_EVENTS, PEEKING_TIMING, ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { ConversationPeekingHandler } from '../ConversationPeekingHandler';
 import { ConversationViewingHandler } from '../ConversationViewingHandler';
+import { normalizeConversationId } from '../../utils/socket-helpers';
 import { makeViewingCluster, type Emission } from './viewing-cluster-fixture';
 import { ADULT_BIRTH, circleLink, messagingWorld } from '../../../__tests__/helpers/messaging-circle-world';
 import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../../utils/socket-rate-limiter';
@@ -234,6 +235,30 @@ describe('annoncer, renouveler, finir', () => {
     Object.assign(w.base.prisma, { conversation: { findUnique: async () => ({ id: CONV, identifier: 'amis-26256' }) } });
     await w.beat(ana, 'amis-26256');
     await w.peeking.handleStop(ana.socket, { conversationId: 'amis-26256' });
+    expect(peeks(w.emissions)).toEqual([roomWide(SERVER_EVENTS.PEEKING_START), roomWide(SERVER_EVENTS.PEEKING_STOP)]);
+  });
+
+  it('un épiage nommé par l’identifiant lisible s’éteint par ce même nom après éviction du cache global', async () => {
+    const w = setup();
+    const ana = w.connect(ANA);
+    const findUnique = jest.fn(async () => ({ id: CONV, identifier: 'amis-26256-eviction' }));
+    Object.assign(w.base.prisma, { conversation: { findUnique } });
+    await w.beat(ana, 'amis-26256-eviction');
+    expect(findUnique).toHaveBeenCalledTimes(1);
+
+    // Le trafic résout 4000 autres identifiants : l'entrée du `start` est évincée.
+    for (let i = 0; i < 4000; i++) {
+      const identifier = `eviction-26256-${i}`;
+      await normalizeConversationId(identifier, async ({ identifier: wanted }) => ({
+        id: (Number(wanted.slice('eviction-26256-'.length)) + 1).toString(16).padStart(24, '0'),
+        identifier: wanted,
+      }));
+    }
+    findUnique.mockClear();
+
+    await w.peeking.handleStop(ana.socket, { conversationId: 'amis-26256-eviction' });
+
+    expect(findUnique).not.toHaveBeenCalled();
     expect(peeks(w.emissions)).toEqual([roomWide(SERVER_EVENTS.PEEKING_START), roomWide(SERVER_EVENTS.PEEKING_STOP)]);
   });
 });
