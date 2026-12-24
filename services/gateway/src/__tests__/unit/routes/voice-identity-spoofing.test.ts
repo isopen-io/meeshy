@@ -133,8 +133,12 @@ function buildApp() {
   const audioService = makeAudioService();
   // translationService est `undefined` ici (aucun test de ce fichier n'exerce
   // le chemin `attachmentId`) : la garde d'appartenance (#3624) n'est donc
-  // jamais atteinte et `prisma` n'a besoin d'être qu'un objet opaque.
-  registerVoiceRoutes(app, audioService as any, undefined, {} as any);
+  // jamais atteinte ; `prisma` ne porte que les consentements de l'appelant.
+  const prisma = {
+    user: { findUnique: async () => ({ dataProcessingConsentAt: new Date(0), voiceDataConsentAt: new Date(0) }) },
+    userPreferences: { findUnique: async () => null },
+  };
+  registerVoiceRoutes(app, audioService as any, undefined, prisma as any);
   return { app, audioService };
 }
 

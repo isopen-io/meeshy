@@ -50,6 +50,10 @@ async function ask(url: string, world: World = {}) {
     translateAttachment: jest.fn(async (_id: string, _options: Row) => ({ taskId: 't', attachment: { id: PIECE } })),
     transcribeAttachment: jest.fn(async () => ({ taskId: 't', attachment: { id: PIECE } })),
   };
+  const direct = {
+    translateSync: jest.fn(async (_user: string, _options: Row) => ({ translations: [] })),
+    translateAsync: jest.fn(async (_user: string, _options: Row) => ({ jobId: 'j', status: 'pending' })),
+  };
   const message = {
     ...PLAIN, id: 'm', conversationId: 'c', senderId: 'p2', createdAt: new Date(), deletedAt: null, expiresAt: null, ephemeralDuration: null,
     conversation: { encryptionMode: null }, ...world.message,
@@ -73,11 +77,12 @@ async function ask(url: string, world: World = {}) {
   app.decorate('authenticate', async (request) => {
     (request as { user?: unknown }).user = { userId: READER };
   });
-  registerTranslationRoutes(app, {} as never, service as never, '/voice', prisma as never);
-  const response = await app.inject({ method: 'POST', url, payload: { attachmentId: PIECE, targetLanguages: ['fr'], ...world.payload } });
+  registerTranslationRoutes(app, direct as never, service as never, '/voice', prisma as never);
+  const response = await app.inject({ method: 'POST', url, payload: { ...(world.payload?.audioBase64 ? {} : { attachmentId: PIECE }), targetLanguages: ['fr'], ...world.payload } });
   await app.close();
   const asked = [service.getAttachmentWithTranscription, service.translateAttachment, service.transcribeAttachment].reduce((total, call) => total + call.mock.calls.length, 0);
-  return { status: response.statusCode, body: response.json() as Row, text: response.body, asked, translated: service.translateAttachment.mock.calls };
+  const sent = [...direct.translateSync.mock.calls, ...direct.translateAsync.mock.calls];
+  return { status: response.statusCode, body: response.json() as Row, text: response.body, asked, translated: service.translateAttachment.mock.calls, sent };
 }
 
 describe.each(ROUTES)('%s', (url, code, accepted) => {
@@ -155,6 +160,33 @@ describe.each(ROUTES.slice(0, 2))('%s, avant d’envoyer un vocal à traduire', 
     const { status, asked } = await ask(url, { failing: 'user' });
     expect(status).toBe(500);
     expect(asked).toBe(0);
+  });
+});
+
+describe.each(ROUTES.slice(0, 2))('%s, avec le son dans la requête', (url, _code, accepted) => {
+  const audioBase64 = 'dGVzdA==';
+
+  it('un compte consentant est servi', async () => {
+    const { status, sent } = await ask(url, { payload: { audioBase64 } });
+    expect(status).toBe(accepted);
+    expect(sent).toMatchObject([[READER, { audioBase64, generateVoiceClone: false }]]);
+  });
+
+  it.each<[string, World, string]>([
+    ['la transcription', { user: { voiceDataConsentAt: null }, payload: { audioBase64 } }, 'AUDIO_TRANSCRIPTION_NOT_ENABLED'],
+    ['la traduction', { audio: { audioTranslationEnabled: false }, payload: { audioBase64 } }, 'AUDIO_TRANSLATION_NOT_ENABLED'],
+    ['le clonage qu’il demande', { payload: { audioBase64, generateVoiceClone: true } }, 'VOICE_CLONING_NOT_ENABLED'],
+  ])('sans consentement à %s, rien ne part', async (_name, world, error) => {
+    const { status, body, sent } = await ask(url, world);
+    expect(status).toBe(403);
+    expect(body).toMatchObject({ success: false, error });
+    expect(sent).toEqual([]);
+  });
+
+  it('un consentement illisible ne vaut pas accord', async () => {
+    const { status, sent } = await ask(url, { failing: 'user', payload: { audioBase64 } });
+    expect(status).toBe(500);
+    expect(sent).toEqual([]);
   });
 });
 

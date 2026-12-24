@@ -104,9 +104,10 @@ async function ensureVoiceAttachmentTranscribable(
 
 /**
  * Traduire un vocal le transcrit d'abord : les deux consentements, et celui du clonage quand l'appelant le demande.
- * Mêmes gardes, même ordre et mêmes réponses que `POST /attachments/:id/translate`.
+ * Mêmes gardes, même ordre et mêmes réponses que `POST /attachments/:id/translate`, que le son arrive dans la
+ * requête ou par une pièce déjà envoyée.
  */
-async function ensureVoiceAttachmentTranslatable(
+async function ensureVoiceTranslationConsented(
   reply: FastifyReply,
   prisma: PrismaClient,
   userId: string,
@@ -282,6 +283,10 @@ export function registerTranslationRoutes(
       }
 
       if (audioBase64) {
+        if (!(await ensureVoiceTranslationConsented(reply, prisma, userId, generateVoiceClone))) {
+          return;
+        }
+
         const result = await audioTranslateService.translateSync(userId, {
           audioBase64,
           targetLanguages,
@@ -312,7 +317,7 @@ export function registerTranslationRoutes(
         return;
       }
 
-      if (!(await ensureVoiceAttachmentTranslatable(reply, prisma, userId, generateVoiceClone))) {
+      if (!(await ensureVoiceTranslationConsented(reply, prisma, userId, generateVoiceClone))) {
         return;
       }
 
@@ -489,6 +494,10 @@ export function registerTranslationRoutes(
       }
 
       if (audioBase64) {
+        if (!(await ensureVoiceTranslationConsented(reply, prisma, userId, generateVoiceClone))) {
+          return;
+        }
+
         const result = await audioTranslateService.translateAsync(userId, {
           audioBase64,
           targetLanguages,
@@ -515,7 +524,7 @@ export function registerTranslationRoutes(
         return;
       }
 
-      if (!(await ensureVoiceAttachmentTranslatable(reply, prisma, userId, generateVoiceClone))) {
+      if (!(await ensureVoiceTranslationConsented(reply, prisma, userId, generateVoiceClone))) {
         return;
       }
 

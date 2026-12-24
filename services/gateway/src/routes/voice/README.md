@@ -68,16 +68,16 @@ l'appartenance de l'appelant à la conversation de la pièce jointe
 `routes/attachments/*`) avant toute lecture, traduction ou transcription —
 d'où le paramètre `prisma` de `registerTranslationRoutes`.
 
-Réponses du chemin `attachmentId` :
+Réponses du chemin `attachmentId`, et des consentements sur le chemin `audioBase64` :
 
 | Cas | Routes | Réponse |
 |---|---|---|
 | pièce inconnue, d'une autre conversation, ou qui n'est plus lisible par l'appelant | les trois | 404 `NOT_FOUND`, même corps |
 | message chiffré de bout en bout | `/translate`, `/translate/async` | 403 `E2EE_NOT_TRANSLATABLE` |
 | message chiffré de bout en bout | `/transcribe` | 403 `E2EE_NOT_TRANSCRIBABLE` |
-| transcription audio non consentie par l'appelant | les trois | 403 `AUDIO_TRANSCRIPTION_NOT_ENABLED` |
-| traduction audio non consentie par l'appelant | `/translate`, `/translate/async` | 403 `AUDIO_TRANSLATION_NOT_ENABLED` |
-| clonage demandé sans consentement au clonage | `/translate`, `/translate/async` | 403 `VOICE_CLONING_NOT_ENABLED` |
+| transcription audio non consentie par l'appelant | `/transcribe` par `attachmentId`, `/translate` et `/translate/async` par les deux chemins | 403 `AUDIO_TRANSCRIPTION_NOT_ENABLED` |
+| traduction audio non consentie par l'appelant | `/translate`, `/translate/async`, par les deux chemins | 403 `AUDIO_TRANSLATION_NOT_ENABLED` |
+| clonage demandé sans consentement au clonage | `/translate`, `/translate/async`, par les deux chemins | 403 `VOICE_CLONING_NOT_ENABLED` |
 | vocal à vue unique, flouté ou éphémère | `/transcribe` | 403 `PROTECTED_NOT_TRANSCRIBABLE` |
 
 ### `analysis.ts`

@@ -917,9 +917,14 @@ describe('POST /voice/translate[/async] — clonage vocal à 18 ans révolus (#1
     expect(await sentClone('/translate', new Date('1990-06-15T00:00:00.000Z'))).toBe(true);
   });
 
-  it('ne clone pas la voix d’un mineur, même demandé explicitement', async () => {
-    expect(await sentClone('/translate', MINOR, true)).toBe(false);
-    expect(await sentClone('/translate/async', MINOR, true)).toBe(false);
+  it('ne clone pas la voix d’un mineur', async () => {
+    expect(await sentClone('/translate', MINOR)).toBe(false);
+    expect(await sentClone('/translate/async', MINOR)).toBe(false);
+  });
+
+  it('le clone demandé explicitement pour un mineur ne part pas', async () => {
+    expect(await sentClone('/translate', MINOR, true)).toBeUndefined();
+    expect(await sentClone('/translate/async', MINOR, true)).toBeUndefined();
   });
 
   it('ne clone pas sans date de naissance (fail-closed)', async () => {
