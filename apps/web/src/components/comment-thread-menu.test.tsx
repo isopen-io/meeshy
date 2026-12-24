@@ -98,7 +98,7 @@ describe('le fil exécute le menu « … » et en annonce l’issue', () => {
     try {
       const host = await mountThread('st-amie-2');
       await pick(host, 'cm-st-2', 'copy');
-      expect(written).toEqual(['C’est quel lac ?']);
+      expect(written).toEqual(['Which lake is this?']);
       expect(notice(host)).toBe('Texte copié');
     } finally {
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: previous });

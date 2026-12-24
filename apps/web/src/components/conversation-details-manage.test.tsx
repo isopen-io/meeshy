@@ -288,7 +288,7 @@ describe('mes options (#7836)', () => {
 
 /**
  * ÉPURE #18361 — la fiche du groupe nomme au lieu d'expliquer (règles 1 et 3) : le titre de section porte le verbe,
- * les rangées sont des noms, le Prisme se dit en une phrase visible, la consigne du surnom est derrière un (i).
+ * les rangées sont des noms, ce que prépare la traduction se dit en une phrase visible, la consigne du surnom est derrière un (i).
  */
 describe('la fiche du groupe, épurée (#18361)', () => {
   test('la section garde le mot d’iOS (« Permissions ») et le choix du rôle se comprend hors de son titre', async () => {
@@ -298,11 +298,11 @@ describe('la fiche du groupe, épurée (#18361)', () => {
     expect($('[data-conversation-write-role] legend')?.textContent).toBe('Qui peut écrire');
   });
 
-  test('le Prisme se dit en une phrase visible : « Chacun lit dans sa langue. »', async () => {
+  test('ce que prépare la traduction se dit en une phrase visible : « Prépare les traductions. Chacun choisit ce qu’il lit. »', async () => {
     await mount(conversation());
     const row = $('[data-conversation-auto-translate]')?.closest('div');
     expect(row?.textContent).toContain('Traduction automatique');
-    expect(row?.textContent).toContain('Chacun lit dans sa langue.');
+    expect(row?.textContent).toContain('Prépare les traductions. Chacun choisit ce qu’il lit.');
     expect(row?.textContent).not.toContain('Les messages sont traduits automatiquement');
   });
 

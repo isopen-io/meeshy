@@ -8,6 +8,7 @@ import { callStore } from '@/lib/calls/call-store';
 import { baseCall } from '@/lib/calls/engine-session';
 import { navigate } from '@/lib/router';
 import { mediaCoordinator } from '@/lib/view/media-coordinator';
+import { withAutomaticTranslation } from '@/test-support/automatic-translation';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { Router } from './route-table';
@@ -103,6 +104,8 @@ const legendText = (host: HTMLDivElement): { readonly text: string; readonly lan
 };
 
 describe('/story/st-amie-1 — le lecteur français d’une story anglaise', () => {
+  withAutomaticTranslation();
+
   test('les trois gardes vraies : le bouton Traductions est dans le DOM, nommé, badgé', async () => {
     const host = await mountAt('/story/st-amie-1');
     const button = host.querySelector('[data-story-action="translations"]');

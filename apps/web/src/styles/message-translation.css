@@ -1,6 +1,13 @@
-/* « VOIR EN FRANÇAIS » SUR UNE BULLE À MOI (#26314) — le fond est la couleur de la
+/* La marque d'une rangée paraît AVEC elle : un fil virtualisé remonte ses rangées au
+   défilement, et l'entrée du kit (K51) y rejouerait à chaque passage.
+
+   « VOIR EN FRANÇAIS » SUR UNE BULLE À MOI (#26314) — le fond est la couleur de la
    marque : la marque de traduction (K51) y prend l'encre du pied de la bulle. */
 @layer components {
+  .kit-translation.message-translation[data-enters] {
+    animation: none;
+  }
+
   .translation-on-brand {
     --color-ios-ink-2: currentColor;
     --color-ios-ink-3: currentColor;
