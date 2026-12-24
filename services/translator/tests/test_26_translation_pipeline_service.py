@@ -1496,19 +1496,11 @@ class TestTranslationPipelineServiceTranslationStage:
 
         await pipeline_service._process_job("job_error", 0)
 
-        # Job should complete with error fallback entries in translations
+        # Aucune langue traduite : la tâche s'annonce en échec, jamais comme une traduction vide (#26330)
         result_job = await pipeline_service.get_job("job_error")
-        assert result_job.status == JobStatus.COMPLETED
-        assert result_job.result is not None
-
-        # The error fallback creates entries with success: False in result.translations
-        translations = result_job.result.get('translations', [])
-        assert len(translations) >= 1
-        # Find the fr entry - translations is now an array
-        fr_entry = next((t for t in translations if t.get('targetLanguage') == 'fr'), None)
-        assert fr_entry is not None
-        # The error fallback in to_dict creates entries from the error dict
-        # which may not have translatedText but should have the error info
+        assert result_job.status == JobStatus.FAILED
+        assert result_job.result is None
+        assert result_job._pipeline_result.translations["fr"]["success"] is False
 
         await pipeline_service.close()
         logger.info("translation_stage error handling OK")
@@ -1882,20 +1874,10 @@ class TestTranslationPipelineServiceProcessJob:
         await pipeline_service._process_job("multi_lang_job", 0)
 
         result_job = await pipeline_service.get_job("multi_lang_job")
-        # When process_languages raises, the fallback creates error entries for all languages
-        assert result_job.status == JobStatus.COMPLETED
-        assert result_job.result is not None
-
-        # translations is now an array from to_dict()
-        translations = result_job.result.get('translations', [])
-        assert len(translations) == 3
-
-        # Each entry should have the error info (success: False in the internal dict
-        # gets converted to the array format by to_dict with empty translatedText)
-        target_langs_in_result = [t.get('targetLanguage') for t in translations]
-        assert 'fr' in target_langs_in_result
-        assert 'de' in target_langs_in_result
-        assert 'es' in target_langs_in_result
+        assert result_job.status == JobStatus.FAILED
+        assert result_job.result is None
+        served = result_job._pipeline_result.translations
+        assert {lang: entry["success"] for lang, entry in served.items()} == {"fr": False, "de": False, "es": False}
 
         await pipeline_service.close()
         logger.info("process_job translation fails for language OK")
