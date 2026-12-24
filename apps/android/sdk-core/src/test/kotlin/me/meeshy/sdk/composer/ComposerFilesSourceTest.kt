@@ -2,6 +2,7 @@ package me.meeshy.sdk.composer
 
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import me.meeshy.core.database.entity.MessageEntity
 import me.meeshy.sdk.attachment.AttachmentAddress
@@ -24,6 +25,8 @@ class ComposerFilesSourceTest {
     private val server = MockWebServer().apply { start() }
     private val root by lazy { File(folder.root, "composer-files") }
     private var kept: File? = null
+    private val shelf by lazy { ComposerCopyShelf(File(folder.root, "shelf")) }
+    private var slow: CompletableDeferred<Unit>? = null
     private var seals: () -> ConversationSeal = { ConversationSeal.OPEN }
     private var answer: AttachmentAddress = AttachmentAddress.Fresh("/neuve/contrat.pdf")
 
@@ -39,8 +42,9 @@ class ComposerFilesSourceTest {
     private fun copy(file: ShareableFile = contrat): ComposerFileCopy = runBlocking {
         ComposerFileCopier(
             root = root,
+            shelf = shelf,
             cached = { kept },
-            address = { answer },
+            address = { slow?.await(); answer },
             resolve = { server.url(it).toString() },
             downloader = MediaFileDownloader(OkHttpClient()),
             seal = { seals() },
@@ -60,9 +64,50 @@ class ComposerFilesSourceTest {
     }
 
     @Test
+    fun `un fichier déjà copié ne se télécharge pas deux fois`() {
+        server.enqueue(MockResponse().setBody("data"))
+        val first = (copy() as ComposerFileCopy.Ready).file
+        first.delete()
+        assertThat((copy() as ComposerFileCopy.Ready).file.readText()).isEqualTo("data")
+        assertThat(server.requestCount).isEqualTo(1)
+    }
+
+    @Test
+    fun `hors ligne, un fichier déjà copié se joint encore`() {
+        server.enqueue(MockResponse().setBody("data"))
+        copy()
+        answer = AttachmentAddress.Unavailable
+        assertThat((copy(signed(1_795_990_000)) as ComposerFileCopy.Ready).file.readText()).isEqualTo("data")
+    }
+
+    @Test
+    fun `une pièce disparue ne sort pas de ce qui est gardé, et s'en efface`() {
+        server.enqueue(MockResponse().setBody("data"))
+        copy()
+        answer = AttachmentAddress.Gone
+        assertThat(copy()).isEqualTo(ComposerFileCopy.Gone)
+        assertThat(shelf.file("att")).isNull()
+    }
+
+    @Test
+    fun `un son gardé dont la pièce a disparu ne se joint pas`() {
+        kept = folder.newFile().apply { writeText("gardé") }
+        answer = AttachmentAddress.Gone
+        assertThat(copy()).isEqualTo(ComposerFileCopy.Gone)
+    }
+
+    @Test
+    fun `un réseau muet ne retient pas une copie gardée`() {
+        kept = folder.newFile().apply { writeText("gardé") }
+        slow = CompletableDeferred()
+        assertThat(copy()).isInstanceOf(ComposerFileCopy.Ready::class.java)
+    }
+
+    @Test
     fun `deux copies du même fichier ne s'écrasent pas`() {
         repeat(2) { server.enqueue(MockResponse().setBody("v$it")) }
         val first = (copy() as ComposerFileCopy.Ready).file
+        shelf.clear()
         val second = (copy() as ComposerFileCopy.Ready).file
         assertThat(listOf(first, second).map { it.readText() }).containsExactly("v0", "v1").inOrder()
     }
@@ -90,7 +135,7 @@ class ComposerFilesSourceTest {
         answer = AttachmentAddress.Unavailable
         server.enqueue(MockResponse().setBody("data"))
         assertThat(copy(signed(1_796_010_000))).isInstanceOf(ComposerFileCopy.Ready::class.java)
-        assertThat(copy(signed(1_795_990_000))).isEqualTo(ComposerFileCopy.Unreachable)
+        assertThat(copy(signed(1_795_990_000).copy(attachmentId = "autre"))).isEqualTo(ComposerFileCopy.Unreachable)
         assertThat(server.requestCount).isEqualTo(1)
     }
 

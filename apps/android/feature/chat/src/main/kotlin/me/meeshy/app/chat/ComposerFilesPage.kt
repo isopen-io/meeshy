@@ -87,6 +87,10 @@ internal fun ComposerFilesPage(
     onBrowse: () -> Unit,
 ) {
     LaunchedEffect(current, state) { if (current) state.load() }
+    LaunchedEffect(current, state, state.ask, state.shared.turn) {
+        if (current) state.ask?.let { state.shared.answer(it) }
+    }
+    if (state.chosen.isServed) return ComposerSharedMediaPage(state, accent, onBrowse) { FilesList(state, accent, rank, onToggle) }
     when (state.outcome) {
         ComposerPanelSearchOutcome.ELSEWHERE -> ComposerPanelFoundElsewhere(state.chosen.label(), accent, state::searchEverywhere)
         ComposerPanelSearchOutcome.NOTHING -> ComposerPanelNothingFound(accent, state::clearSearch)
@@ -173,7 +177,7 @@ private fun FileRow(file: ShareableFile, meta: String, accent: Color, rank: Int?
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
     ) {
-        FileBadge(file)
+        if (file.kind == ConversationMediaKind.VISUAL) SharedMediaThumb(file) else FileBadge(file)
         Column(Modifier.weight(1f).clearAndSetSemantics {}) {
             Text(file.name, color = MeeshyTheme.tokens.textPrimary, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(meta, color = MeeshyTheme.tokens.textSecondary, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -217,7 +221,7 @@ private fun fileMeta(file: ShareableFile, me: String?, zone: ZoneId, locale: Loc
         file.isSentBy(me) -> stringResource(R.string.composer_files_sent)
         sender != null -> stringResource(R.string.composer_files_received_from, sender)
         else -> stringResource(R.string.composer_files_received)
-    }
+    } + file.conversationTitle?.let { " · $it" }.orEmpty()
     val at = Instant.ofEpochMilli(file.passedAtMillis).atZone(zone)
     val today = LocalDate.now(zone)
     val day = at.toLocalDate()

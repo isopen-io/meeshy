@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import me.meeshy.core.database.dao.MessageDao
 import me.meeshy.core.database.entity.MessageEntity
 import me.meeshy.sdk.attachment.AttachmentAddress
@@ -28,20 +29,26 @@ import me.meeshy.sdk.media.MediaHttpException
 import me.meeshy.sdk.media.TypedMediaCache
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.composer.ShareableFile
+import me.meeshy.sdk.model.composer.SharedMediaAsk
 import me.meeshy.sdk.model.mediacache.MediaCacheCategory
 import me.meeshy.sdk.model.mediahub.ConversationMediaKind
 import me.meeshy.sdk.model.push.PushTrustedOrigin
 import me.meeshy.sdk.net.MediaDownloadClient
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.net.MeeshyConfig
+import me.meeshy.sdk.net.api.MediaApi
+import me.meeshy.sdk.net.pagedApiCall
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.util.resolveSafeMediaUrl
 import okhttp3.OkHttpClient
 
 /** Les fichiers déjà passés par Meeshy, que l'onglet Meeshy du panneau d'ajout propose de rejoindre (#23090). */
-interface ComposerFilesSource {
+interface ComposerFilesSource : SharedMediaSearching {
     /** Le compte connecté : ce qu'il a envoyé se dit « Envoyé ». */
     val me: String?
+
+    /** Un compte inscrit cherche dans ses conversations par le serveur ; un invité, non. */
+    val searchesConversations: Boolean get() = me != null
 
     /** Les conversations verrouillées, suivies : ce qu'elles portent quitte une liste déjà montrée. */
     val lockedConversations: Flow<Set<String>>
@@ -67,21 +74,34 @@ sealed interface ComposerFileCopy {
     data object Unreachable : ComposerFileCopy
 }
 
-/** Les fichiers du compte connecté : la base de l'appareil, et les sons que l'écoute a déjà gardés entiers. */
+/** Les fichiers du compte connecté : la base de l'appareil, le serveur, et ce que l'appareil garde déjà entier. */
 @Singleton
 class SessionComposerFiles @Inject constructor(
     @ApplicationContext context: Context,
-    messages: MessageDao,
+    private val messages: MessageDao,
     attachments: AttachmentRepository,
+    kept: ComposerFilesCache,
+    media: MediaApi,
     private val cache: TypedMediaCache,
     @MediaDownloadClient client: OkHttpClient,
     private val config: MeeshyConfig,
     private val session: SessionRepository,
     private val locks: ConversationLockStore,
 ) : ComposerFilesSource {
+    private val shared = SharedMediaSearch(
+        fetch = { ask, cursor ->
+            pagedApiCall { media.search(ask.text.ifEmpty { null }, ask.filter.family, cursor, SharedMediaSearch.LIMIT) }
+        },
+        shelf = kept.lists,
+        owner = session::currentUserId,
+        seal = locks::sealOf,
+        withheld = ::withheld,
+        lists = { addressOf(it.fileUrl) != null },
+    )
     private val reader = ShareableFilesReader(messages::fileCandidates, locks::sealOf) { addressOf(it.fileUrl) != null }
     private val copier = ComposerFileCopier(
         root = File(context.cacheDir, "composer-files"),
+        shelf = kept.copies,
         cached = { file -> addressOf(file.fileUrl)?.takeIf { file.kind == ConversationMediaKind.AUDIO }?.let { cache.file(MediaCacheCategory.AUDIO, it) } },
         address = attachments::address,
         resolve = ::addressOf,
@@ -96,12 +116,24 @@ class SessionComposerFiles @Inject constructor(
 
     override suspend fun recent(): List<ShareableFile>? = withContext(Dispatchers.IO) { reader.read() }
 
+    override suspend fun kept(ask: SharedMediaAsk): KeptSharedMedia? = shared.kept(ask)
+
+    override suspend fun search(ask: SharedMediaAsk): SharedMediaAnswer = shared.search(ask)
+
     override suspend fun copy(file: ShareableFile): ComposerFileCopy = copier.copy(file)
+
+    private suspend fun withheld(messageIds: List<String>): Set<String> = withheldAmong(messages.findByServerIds(messageIds))
 
     /** `null` pour un fichier de l'appareil ou un hôte étranger : une pièce ne se cherche que chez nous. */
     private fun addressOf(served: String): String? = resolveSafeMediaUrl(served, config.apiBaseUrl)
         ?.takeIf { it.startsWith(config.serverOrigin.trimEnd('/') + "/") || PushTrustedOrigin.isTrustedMediaUrl(it) }
 }
+
+/** Parmi ces messages, ceux dont rien ne sort ; un message que l'appareil ne sait pas relire en fait partie. */
+internal fun withheldAmong(rows: List<MessageEntity>): Set<String> = rows.filter { row ->
+    row.deletedAt != null ||
+        runCatching { ShareableFile.withholds(MeeshyApi.json.decodeFromString<ApiMessage>(row.payload)) }.getOrDefault(true)
+}.mapNotNull { it.serverId }.toSet()
 
 /**
  * La lecture de la base, page après page, jusqu'à [LIMIT] fichiers ou la fin (iOS `ShareableFileAttachments.read`). Une
@@ -139,11 +171,13 @@ internal class ShareableFilesReader(
 }
 
 /**
- * La copie locale d'un fichier choisi (iOS `ComposerFileCopier`) : celle que l'appareil a déjà, sinon téléchargée depuis une
- * adresse redemandée. L'adresse gardée ne sert que si la passerelle ne répond pas et qu'elle vaut encore.
+ * La copie locale d'un fichier choisi (iOS `ComposerFileCopier`). La passerelle dit d'abord si la pièce se sert encore ; puis
+ * vient celle que l'appareil garde, sinon un téléchargement, gardé à son tour. Sans réponse, la copie gardée sert, ou l'adresse
+ * gardée tant qu'elle vaut encore.
  */
 internal class ComposerFileCopier(
     private val root: File,
+    private val shelf: ComposerCopyShelf,
     private val cached: (ShareableFile) -> File?,
     private val address: suspend (attachmentId: String) -> AttachmentAddress,
     private val resolve: (String) -> String?,
@@ -176,18 +210,29 @@ internal class ComposerFileCopier(
     private fun isSealed(file: ShareableFile): Boolean = seal(file.conversationId) != ConversationSeal.OPEN
 
     private suspend fun fill(target: File, file: ShareableFile): ComposerFileCopy {
-        cached(file)?.let { return ComposerFileCopy.Ready(it.copyTo(target)) }
-        val served = when (val answer = address(file.attachmentId)) {
+        val held = shelf.file(file.attachmentId) ?: cached(file)
+        val served = when (val answer = addressOf(file, waits = held == null)) {
             is AttachmentAddress.Fresh -> answer.url
-            AttachmentAddress.Gone -> return ComposerFileCopy.Gone
+            AttachmentAddress.Gone -> {
+                shelf.remove(file.attachmentId)
+                return ComposerFileCopy.Gone
+            }
             AttachmentAddress.Unavailable -> file.fileUrl.takeUnless { file.isAddressExpired(now()) }
         }
+        held?.let { return ComposerFileCopy.Ready(it.copyTo(target)) }
         val url = served?.let(resolve) ?: return ComposerFileCopy.Unreachable
         val staged = downloader.download(url, target.parentFile ?: root, file.fileSize) { _, _ -> }.file
-        return if (staged.renameTo(target)) ComposerFileCopy.Ready(target) else ComposerFileCopy.Unreachable
+        if (!staged.renameTo(target)) return ComposerFileCopy.Unreachable
+        shelf.keep(file.attachmentId, target)
+        return ComposerFileCopy.Ready(target)
     }
+
+    /** Une copie gardée n'attend pas un réseau lent : la question lui laisse [ASK_MILLIS]. */
+    private suspend fun addressOf(file: ShareableFile, waits: Boolean): AttachmentAddress =
+        if (waits) address(file.attachmentId) else withTimeoutOrNull(ASK_MILLIS) { address(file.attachmentId) } ?: AttachmentAddress.Unavailable
 
     private companion object {
         const val UNNAMED = "file"
+        const val ASK_MILLIS = 3_000L
     }
 }

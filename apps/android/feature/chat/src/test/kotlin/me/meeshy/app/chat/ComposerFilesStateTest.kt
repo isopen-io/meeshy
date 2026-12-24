@@ -14,9 +14,12 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import me.meeshy.sdk.composer.ComposerFileCopy
 import me.meeshy.sdk.composer.ComposerFilesSource
+import me.meeshy.sdk.composer.KeptSharedMedia
+import me.meeshy.sdk.composer.SharedMediaAnswer
 import me.meeshy.sdk.model.composer.ComposerFilesFilter
 import me.meeshy.sdk.model.composer.ComposerPanelSearchOutcome
 import me.meeshy.sdk.model.composer.ShareableFile
+import me.meeshy.sdk.model.composer.SharedMediaAsk
 import me.meeshy.sdk.model.mediahub.ConversationMediaKind
 import me.meeshy.ui.component.composer.ComposerDrawerTab
 import org.junit.Test
@@ -42,6 +45,11 @@ class ComposerFilesStateTest {
             if (fails) throw IOException("base occupée")
             return files.filterNot { it.conversationId in locks.value }.takeIf { knowsLocks }
         }
+        var registered = true
+        override val searchesConversations: Boolean get() = registered
+        override suspend fun kept(ask: SharedMediaAsk): KeptSharedMedia? = null
+        var served: List<ShareableFile> = emptyList()
+        override suspend fun search(ask: SharedMediaAsk): SharedMediaAnswer = SharedMediaAnswer.Served(served)
         override suspend fun copy(file: ShareableFile) = answer()
     }
 
@@ -159,6 +167,64 @@ class ComposerFilesStateTest {
             yield()
             assertThat(files.ids()).contains("secret")
         }
+    }
+
+    private fun served(filter: ComposerFilesFilter = ComposerFilesFilter.MEDIA) = state().also { files ->
+        files.choose(filter)
+        runBlocking { files.shared.answer(files.ask!!) }
+    }
+
+    private fun photo(id: String, conversation: String = "c1") = file(id, "$id.jpg", "image/jpeg").copy(conversationId = conversation)
+
+    @Test
+    fun `une puce servie montre la réponse du serveur, de sa famille seulement`() {
+        source.served = listOf(photo("plage"), file("pdf", "a.pdf"))
+        assertThat(served().ids()).containsExactly("plage")
+        assertThat(served(ComposerFilesFilter.DOCUMENTS).ids()).containsExactly("pdf")
+    }
+
+    @Test
+    fun `verrouiller une conversation retire ses pièces d'une puce servie, et la redemande`() = runBlocking<Unit> {
+        source.served = listOf(photo("plage"), photo("secret", "secrete"))
+        val files = served()
+        assertThat(files.ids()).containsExactly("plage", "secret")
+        val turn = files.shared.turn
+        files.follow {
+            source.locks.value = setOf("secrete")
+            yield()
+            assertThat(files.ids()).containsExactly("plage")
+            assertThat(files.shared.turn).isGreaterThan(turn)
+        }
+    }
+
+    @Test
+    fun `verrous pas encore lus, une puce servie attend`() = runBlocking<Unit> {
+        source.served = listOf(photo("plage"))
+        val files = ComposerFilesState(searches, source) { clock }
+        files.choose(ComposerFilesFilter.MEDIA)
+        files.shared.answer(files.ask!!)
+        assertThat(files.ids()).isEmpty()
+        assertThat(files.phase).isEqualTo(SharedMediaPhase.READING)
+    }
+
+    @Test
+    fun `une pièce servie que la copie refuse quitte la puce`() = runBlocking<Unit> {
+        source.served = listOf(photo("plage"), photo("mer", "c2"))
+        val files = served()
+        source.answer = { ComposerFileCopy.Gone }
+        files.copy(files.found.first())
+        assertThat(files.ids()).containsExactly("mer")
+        source.answer = { ComposerFileCopy.Sealed }
+        files.copy(files.found.first())
+        assertThat(files.ids()).isEmpty()
+    }
+
+    @Test
+    fun `un invité n'a pas les puces de ses conversations`() {
+        source.registered = false
+        assertThat(state().filters).containsExactly(ComposerFilesFilter.RECENTS, ComposerFilesFilter.PDF, ComposerFilesFilter.ARCHIVES)
+        source.registered = true
+        assertThat(state().filters).containsExactlyElementsIn(ComposerFilesFilter.entries).inOrder()
     }
 
     @Test
