@@ -597,7 +597,8 @@ class TestAudioMessagePipelineCache:
             conversation_id="conv_456",
             message_id="msg_789",
             attachment_id="att_001",
-            target_languages=["fr"]
+            target_languages=["fr"],
+            generate_voice_clone=True
         )
 
         # Should use cached translation

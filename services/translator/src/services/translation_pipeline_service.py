@@ -61,7 +61,7 @@ class TranslationJob:
     audio_base64: Optional[str] = None
     source_language: Optional[str] = None
     target_languages: List[str] = field(default_factory=list)
-    generate_voice_clone: bool = True
+    generate_voice_clone: bool = False
     original_sender_id: Optional[str] = None  # L'auteur de la voix, quand il n'est pas le demandeur (#26323)
 
     # Options
@@ -405,7 +405,7 @@ class TranslationPipelineService:
         audio_base64: Optional[str] = None,
         source_language: Optional[str] = None,
         target_languages: List[str] = None,
-        generate_voice_clone: bool = True,
+        generate_voice_clone: bool = False,
         webhook_url: Optional[str] = None,
         priority: JobPriority = JobPriority.NORMAL,
         callback_metadata: Dict[str, Any] = None,
@@ -574,6 +574,7 @@ class TranslationPipelineService:
                         audio_path=audio_path,
                         audio_duration_ms=result.original_duration_ms,
                         original_sender_id=job.original_sender_id,
+                        generate_voice_clone=job.generate_voice_clone,
                         existing_voice_profile=None,
                         learn_from_audio=voice_owner_is_the_only_or_main_speaker(
                             getattr(transcription, 'speaker_count', None),
@@ -854,7 +855,7 @@ class TranslationPipelineService:
         user_id: str,
         audio_path: str,
         target_languages: List[str],
-        generate_voice_clone: bool = True,
+        generate_voice_clone: bool = False,
         source_language: Optional[str] = None,
         mobile_transcription: Optional[Dict[str, Any]] = None,
         original_sender_id: Optional[str] = None
