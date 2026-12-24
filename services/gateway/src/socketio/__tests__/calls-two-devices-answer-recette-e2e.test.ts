@@ -33,7 +33,7 @@ const SDP = 'v=0\r\no=- 0 0 IN IP4 127.0.0.1\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111'
 const SETTLE_MS = 250;
 
 type Signal = { readonly type: string; readonly from: string; readonly candidate?: string };
-type Received = { readonly event: string; readonly payload: { readonly signal?: Signal } };
+type Received = { readonly event: string; readonly payload: { readonly signal?: Signal; readonly takenOver?: boolean } };
 type Line = { readonly userId: string; answeredAt: Date | null };
 type CallState = { readonly caller: string; readonly type: 'direct' | 'group'; readonly lines: Line[]; answeredAt: Date | null; readonly joined: Set<string> };
 
@@ -139,6 +139,7 @@ const signalsOf = (device: Device) =>
 const answersOf = (device: Device) => signalsOf(device).filter((type) => type === 'answer').length;
 const answeredElsewhereCount = (device: Device) => device.received.filter((r) => r.event === CALL_EVENTS.ALREADY_ANSWERED).length;
 const toldAnsweredElsewhere = (device: Device) => answeredElsewhereCount(device) > 0;
+const takenOverMarks = (device: Device) => device.received.filter((r) => r.event === CALL_EVENTS.ALREADY_ANSWERED && r.payload.takenOver === true).length;
 
 const candidateLine = (n: number) => `candidate:${n} 1 udp 2122260223 10.0.0.${n} 5000${n} typ host`;
 const signal = (from: string, to: string, type: 'offer' | 'answer') => ({ type, from, to, sdp: SDP });
@@ -239,6 +240,7 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
       expect(answersOf(callerDevice)).toBe(1);
       expect([web, android].filter(toldAnsweredElsewhere)).toHaveLength(1);
       const [winner, loser] = toldAnsweredElsewhere(web) ? [android, web] : [web, android];
+      expect([web, android, callerDevice].map(takenOverMarks)).toEqual([0, 0, 0]);
 
       await send(winner, callId, candidate(callee, caller, 1));
       await send(loser, callId, candidate(callee, caller, 2));
@@ -295,7 +297,7 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
     expect(signalsOf(iphone)).toEqual([]);
   }, 20_000);
 
-  it('LIMITE (#24484) — l’iPhone dont la socket naît APRÈS le décroché et rejoint sans `onRing` prend l’appel, sans que le web l’apprenne', async () => {
+  it('l’iPhone dont la socket naît APRÈS le décroché et rejoint sans `onRing` prend l’appel : le web l’apprend, et son raccroché ne coupe rien (#24484, #26247)', async () => {
     const { callId, caller, callee, callerDevice, phones: [web] } = await ringing({ callees: 1 });
     await send(web, callId, signal(callee, caller, 'answer'));
     await settle();
@@ -305,10 +307,20 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
     await send(callerDevice, callId, candidate(caller, callee, 1));
     await settle();
 
+    expect(takenOverMarks(web)).toBe(1);
     expect(toldAnsweredElsewhere(iphone)).toBe(false);
-    expect(toldAnsweredElsewhere(web)).toBe(false);
     expect(signalsOf(web)).toEqual(['offer']);
     expect(signalsOf(iphone)).toContain(candidateLine(1));
+
+    skewMs += LOSING_DEVICE_WINDOW_MS + 1_000; // sous le battement engine.io (45 s) : au-delà, le client se coupe tout seul
+    const hangup = await ack(web.socket, CALL_EVENTS.END, { callId, reason: 'completed' });
+    web.socket.emit(CALL_EVENTS.LEAVE, { callId });
+    await settle();
+
+    expect(hangup.success).toBe(true);
+    expect(ended).not.toContain(callId);
+    expect(callerDevice.received.some((r) => r.event === CALL_EVENTS.ENDED)).toBe(false);
+    expect(callerDevice.received.some((r) => r.event === CALL_EVENTS.PARTICIPANT_LEFT)).toBe(false);
   }, 20_000);
 
   it.each([['la passerelle a vu la coupure', true], ['la passerelle tient encore l’ancienne socket', false]])(
@@ -354,22 +366,97 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
     expect(signalsOf(second)).toContain(candidateLine(2));
     expect(signalsOf(callerDevice)).toEqual(['answer', candidateLine(1)]);
     expect(signalsOf(first)).toEqual(['offer']);
-    expect(toldAnsweredElsewhere(first)).toBe(false);
+    expect(takenOverMarks(first)).toBe(1);
   }, 20_000);
 
-  it('LIMITE (#26247) — l’ancien tenant, évincé sans avertissement, termine encore l’appel repris en raccrochant', async () => {
+  it('l’ancien tenant évincé est prévenu avec la marque de reprise, et son call:end comme son call:leave ne terminent rien', async () => {
     const { callId, caller, callee, callerDevice, phones: [first, second] } = await ringing();
     await send(first, callId, signal(callee, caller, 'answer'));
     await settle();
     skewMs += LOSING_DEVICE_WINDOW_MS + 1_000;
     await join(second, callId);
+    await settle();
+
+    expect(takenOverMarks(first)).toBe(1);
+    expect(takenOverMarks(second)).toBe(0);
+    expect(takenOverMarks(callerDevice)).toBe(0);
 
     const hangup = await ack(first.socket, CALL_EVENTS.END, { callId, reason: 'completed' });
+    first.socket.emit(CALL_EVENTS.LEAVE, { callId });
+    await send(first, callId, candidate(callee, caller, 9));
+    await send(first, callId, signal(callee, caller, 'offer'));
     await settle();
 
     expect(hangup.success).toBe(true);
+    expect(ended).not.toContain(callId);
+    expect(callerDevice.received.some((r) => r.event === CALL_EVENTS.ENDED)).toBe(false);
+    expect(signalsOf(callerDevice)).toEqual(['answer']);
+  }, 20_000);
+
+  it('l’ancien tenant dépossédé qui renvoie une RÉPONSE SDP ne reprend pas l’appel et n’atteint pas l’appelant', async () => {
+    const { callId, caller, callee, callerDevice, phones: [first, second] } = await ringing();
+    await send(first, callId, signal(callee, caller, 'answer'));
+    await settle();
+    skewMs += LOSING_DEVICE_WINDOW_MS + 1_000;
+    await join(second, callId);
+    await settle();
+
+    await send(first, callId, signal(callee, caller, 'answer'));
+    await settle();
+
+    expect(signalsOf(callerDevice)).toEqual(['answer']);
+    expect(takenOverMarks(second)).toBe(0);
+  }, 20_000);
+
+  it('l’appareil de l’APPELANT dépossédé qui renvoie une RÉPONSE SDP n’atteint pas l’appelé', async () => {
+    const { callId, caller, callee, callerDevice, phones: [first] } = await ringing({ callees: 1 });
+    await send(first, callId, signal(callee, caller, 'answer'));
+    await settle();
+    const laptop = await device(caller);
+    await join(laptop, callId);
+    await settle();
+    const before = signalsOf(first).length;
+
+    await send(callerDevice, callId, signal(caller, callee, 'answer'));
+    await settle();
+
+    expect(signalsOf(first)).toHaveLength(before);
+  }, 20_000);
+
+  it('l’ancien tenant qui REJOINT de lui-même reprend l’appel : c’est l’autre qui est prévenu, et son raccroché redevient inoffensif', async () => {
+    const { callId, caller, callee, phones: [first, second] } = await ringing();
+    await send(first, callId, signal(callee, caller, 'answer'));
+    await settle();
+    skewMs += LOSING_DEVICE_WINDOW_MS + 1_000;
+    await join(second, callId);
+    await join(first, callId);
+    await settle();
+
+    expect(takenOverMarks(second)).toBe(1);
+    const secondHangup = await ack(second.socket, CALL_EVENTS.END, { callId, reason: 'completed' });
+    await settle();
+    expect(secondHangup.success).toBe(true);
+    expect(ended).not.toContain(callId);
+
+    await ack(first.socket, CALL_EVENTS.END, { callId, reason: 'completed' });
+    await settle();
     expect(ended).toContain(callId);
-    expect(callerDevice.received.some((r) => r.event === CALL_EVENTS.ENDED)).toBe(true);
+  }, 20_000);
+
+  it('l’APPELANT qui reprend son appel depuis un autre appareil : l’ancien est prévenu et son raccroché ne coupe rien', async () => {
+    const { callId, caller, callee, callerDevice, phones: [first] } = await ringing({ callees: 1 });
+    await send(first, callId, signal(callee, caller, 'answer'));
+    await settle();
+
+    const laptop = await device(caller);
+    await join(laptop, callId);
+    await settle();
+    expect(takenOverMarks(callerDevice)).toBe(1);
+    const hangup = await ack(callerDevice.socket, CALL_EVENTS.END, { callId, reason: 'completed' });
+    await settle();
+
+    expect(hangup.success).toBe(true);
+    expect(ended).not.toContain(callId);
   }, 20_000);
 
   it('en groupe, le décroché d’un autre membre ne refuse personne', async () => {
