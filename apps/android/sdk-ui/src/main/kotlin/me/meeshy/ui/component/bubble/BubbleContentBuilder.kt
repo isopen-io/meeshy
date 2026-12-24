@@ -18,6 +18,7 @@ import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.AudioKind
 import me.meeshy.sdk.model.TranscriptSecondaryTexts
 import me.meeshy.sdk.model.contacts.ContactCardResolutionScope
+import me.meeshy.sdk.model.imageableOpenedPieceIds
 import me.meeshy.sdk.model.isEndToEndBlob
 import me.meeshy.sdk.model.piece.MessagePieceTarget
 import me.meeshy.sdk.model.EndToEndRegimeMemory
@@ -220,6 +221,7 @@ public object BubbleContentBuilder {
             endToEndSeal = message.endToEndSeal ?: EndToEndSeal.PENDING,
             isEndToEndOpened = !isDeleted && !isEndToEndSealed && EndToEndRegime.isEndToEnd(message.encryptionMode),
             isReadByServer = PlainSignalAdmission.rowReadByServer(message),
+            openedPieceIds = if (viewOnceSealed) emptyList() else message.imageableOpenedPieceIds,
             sealedPieceIds = if (isEndToEndSealed && !isDeleted) message.attachments.map { it.id } else emptyList(),
             holdsEndToEndSend = isEndToEndSealed || EndToEndRegimeMemory.messageHoldsSend(message),
             createdAtIso = message.createdAt,

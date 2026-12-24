@@ -11,6 +11,7 @@ import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -20,23 +21,24 @@ import me.meeshy.ui.component.media.MeeshyMediaCache
 
 /**
  * Les médias d'une carte en FICHIERS, ce qu'un décodeur demande. Chacun se lit une fois, par le cache des lecteurs — déjà
- * écouté ou regardé, il ne se télécharge pas —, et [clear] efface les copies avec l'atelier.
+ * écouté ou regardé, il ne se télécharge pas —, et [clear] efface les copies avec l'atelier. Ce qu'un processus mort a laissé
+ * part au lancement suivant ([sweepOrphans]) : le clair d'une pièce chiffrée ne reste pas sur le disque (#26305).
  */
-internal class CardMediaFiles(context: Context) {
+class CardMediaFiles internal constructor(context: Context) {
     private val context = context.applicationContext
 
     /** Tout ce que l'atelier écrit de provisoire ; [clear] l'efface. */
-    val directory = File(this.context.cacheDir, "imager/${UUID.randomUUID()}")
+    internal val directory = File(root(this.context.cacheDir), UUID.randomUUID().toString())
     private val gate = Mutex()
     private val held = HashMap<String, File>()
 
     /** `null` : le fichier ne se lit pas. */
-    suspend fun file(url: String, isVideo: Boolean): File? = gate.withLock {
+    internal suspend fun file(url: String, isVideo: Boolean): File? = gate.withLock {
         held[url]?.takeIf { it.isFile } ?: fetch(url, isVideo)?.also { held[url] = it }
     }
 
     /** La durée que le FICHIER dit, en secondes. */
-    suspend fun seconds(file: File): Double? = withContext(Dispatchers.IO) {
+    internal suspend fun seconds(file: File): Double? = withContext(Dispatchers.IO) {
         val retriever = MediaMetadataRetriever()
         try {
             runCatching {
@@ -48,7 +50,7 @@ internal class CardMediaFiles(context: Context) {
         }
     }
 
-    fun clear() {
+    internal fun clear() {
         directory.deleteRecursively()
     }
 
@@ -67,7 +69,10 @@ internal class CardMediaFiles(context: Context) {
         } catch (_: SecurityException) {
             false
         }
-        currentCoroutineContext().ensureActive()
+        val leaving = currentCoroutineContext()
+        // L'atelier s'est fermé pendant la copie : `clear` est peut-être déjà passé.
+        if (!leaving.isActive) clear()
+        leaving.ensureActive()
         return target.takeIf { copied }
     }
 
@@ -80,5 +85,13 @@ internal class CardMediaFiles(context: Context) {
     private fun copyServed(url: String, isVideo: Boolean, target: File) {
         val category = if (isVideo) MediaCacheCategory.VIDEO else MediaCacheCategory.AUDIO
         MeeshyMediaCache.get(context).exporter(category).export(url, target)
+    }
+
+    companion object {
+        internal fun root(cacheDir: File): File = File(cacheDir, "imager")
+
+        /** Aucune copie ne survit à son processus : tout ce qui précède [processStartedAt] est un orphelin. */
+        fun sweepOrphans(cacheDir: File, processStartedAt: Long): Int =
+            root(cacheDir).listFiles().orEmpty().filter { it.lastModified() < processStartedAt }.count { it.deleteRecursively() }
     }
 }

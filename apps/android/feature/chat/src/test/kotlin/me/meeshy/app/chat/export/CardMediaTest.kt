@@ -115,4 +115,35 @@ class CardMediaTest {
         assertThat(card.ops.filterIsInstance<CardOp.Picture>()).hasSize(1)
         assertThat(card.ops.filterIsInstance<CardOp.Text>().map { it.text }).containsExactly("Awa")
     }
+
+    private fun document(id: String, mimeType: String?) = BubbleFile(attachmentId = id, name = "$id.bin", url = "https://cdn.test/$id", mimeType = mimeType)
+
+    @Test
+    fun `an encrypted piece opened here is painted, the same piece unlisted refuses the message`() {
+        val sound = BubbleAudio(attachmentId = "s1", url = "content://e2ee/s1", durationSeconds = 3, isProtected = true)
+        val sealed = bubble(images = listOf(photo().copy(isProtected = true)), files = listOf(video.copy(isProtected = true))).copy(audios = listOf(sound))
+        val opened = sealed.copy(openedPieceIds = listOf("a1", "v1", "s1"))
+
+        assertThat(CardSubjects.refusal(opened, now)).isNull()
+        assertThat(CardMediaPicking.paintable(opened).map { it.id }).containsExactly("a1", "v1").inOrder()
+        assertThat(CardMediaPicking.sound(opened)?.id).isEqualTo("s1")
+        assertThat(CardSubjects.refusal(sealed, now)).isEqualTo(CardRefusal.PROTECTED)
+        assertThat(CardSubjects.refusal(opened.copy(openedPieceIds = listOf("a1", "s1")), now)).isEqualTo(CardRefusal.PROTECTED)
+    }
+
+    @Test
+    fun `a document that reads without another app shows its page, the others are left out`() {
+        val files = listOf(
+            document("pdf", "application/pdf"), document("txt", "text/plain; charset=utf-8"), document("csv", "text/csv"), document("json", "application/json"),
+            document("doc", "application/msword"), document("zip", "application/zip"), document("vcf", "text/vcard"), document("rtf", "text/rtf"), document("none", null),
+        )
+        val painted = CardMediaPicking.paintable(bubble(files = files))
+
+        assertThat(painted.map { it.id to it.document }).containsExactly(
+            "pdf" to CardDocumentKind.PDF, "txt" to CardDocumentKind.TEXT, "csv" to CardDocumentKind.TEXT, "json" to CardDocumentKind.TEXT,
+        ).inOrder()
+        assertThat(painted.map { it.aspect }.toSet()).containsExactly(CardDocumentKind.PAGE_ASPECT)
+        assertThat(CardSubjects.refusal(bubble(files = listOf(document("doc", "application/msword"))), now)).isEqualTo(CardRefusal.EMPTY)
+        assertThat(CardSubjects.refusal(bubble(files = listOf(document("pdf", "application/pdf").copy(isProtected = true))), now)).isEqualTo(CardRefusal.PROTECTED)
+    }
 }

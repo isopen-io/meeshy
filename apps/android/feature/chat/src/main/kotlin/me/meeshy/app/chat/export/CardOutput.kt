@@ -16,6 +16,7 @@ import java.util.TimeZone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.meeshy.sdk.media.MediaSaveLedgers
+import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.model.MediaFingerprint
 import me.meeshy.sdk.model.MediaSaveLedger
 import me.meeshy.sdk.model.MediaSaveOutcome
@@ -134,6 +135,11 @@ object CardOutput {
 
     private const val ALBUM = "Meeshy"
     private const val MIME = "image/png"
+
+    /** La carte pour l'écran d'envoi (#26305) : ses octets restent en mémoire, aucun fichier ne les garde en clair. */
+    suspend fun item(input: CardInput, pictures: Map<String, Bitmap> = emptyMap()): Result<MediaUploadItem> = withContext(Dispatchers.IO) {
+        runCatching { MediaUploadItem(encode(CardRenderer.render(input, pictures = pictures).bitmap), fileName(), MIME) }
+    }
 
     /** L'IMAGE, jamais le chemin d'un fichier temporaire : la feuille de partage la reçoit comme une photo. */
     suspend fun share(context: Context, input: CardInput, chooserTitle: String, pictures: Map<String, Bitmap> = emptyMap()): Result<Unit> = withContext(Dispatchers.IO) {

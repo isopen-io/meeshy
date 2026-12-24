@@ -27,6 +27,14 @@ public enum LocalMediaReadCage {
         return try? Data(contentsOf: URL(fileURLWithPath: path))
     }
 
+    /// `urlString` désigne-t-il un fichier de ces racines, présent ou pas encore ? Seul le DOSSIER se compare, liens
+    /// résolus : un fichier attendu n'a pas encore de chemin à résoudre.
+    public static func holds(_ urlString: String) -> Bool {
+        guard let url = URL(string: urlString), url.isFileURL else { return false }
+        let folder = canonicalPath(of: url.standardizedFileURL.deletingLastPathComponent()) + "/"
+        return roots.read { $0 }.contains { folder.hasPrefix(canonicalPath(of: $0) + "/") }
+    }
+
     private static func canonicalPath(of url: URL) -> String {
         url.standardizedFileURL.resolvingSymlinksInPath().path
     }

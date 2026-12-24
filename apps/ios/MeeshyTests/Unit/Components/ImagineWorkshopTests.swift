@@ -233,6 +233,15 @@ final class ImagineWorkshopTests: XCTestCase {
         XCTAssertFalse(MessageCardExportSheet.cancels(.share, running: nil, launchedTo: .gallery))
     }
 
+    func test_motion_exactlyOneButtonCancels_whicheverLaunchedIt() {
+        let all: [MessageCardExportSheet.Destination] = [.gallery, .share, .send]
+        for launched in all {
+            let cancellers = all.filter { MessageCardExportSheet.cancels($0, running: 0.2, launchedTo: launched) }
+            XCTAssertEqual(cancellers.count, 1, "\(launched)")
+            XCTAssertFalse(cancellers.contains(launched), "\(launched)")
+        }
+    }
+
     func test_motion_aCancelledRunNeverMovesTheNextOne() {
         let motion = MessageCardMotionProgress()
         _ = motion.begin(for: .gallery)

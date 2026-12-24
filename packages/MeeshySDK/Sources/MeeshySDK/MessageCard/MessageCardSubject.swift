@@ -8,8 +8,12 @@ public struct MessageCardSubjectMedia: Equatable, Sendable {
     public let posterURL: String?
     /// Qui l'a posté (#9235) — `nil` : inconnu, la carte ne le signe pas.
     public let author: MessageCardMediaAuthor?
+    /// Le type d'un DOCUMENT dont la carte peint la première page (#26305) — `nil` : une photo, une vidéo, un son.
+    public let documentMimeType: String?
 
-    public init(media: MessageCardMedia, fileURL: String, posterURL: String? = nil, author: MessageCardMediaAuthor? = nil) {
+    public init(media: MessageCardMedia, fileURL: String, posterURL: String? = nil, author: MessageCardMediaAuthor? = nil,
+                documentMimeType: String? = nil) {
+        self.documentMimeType = documentMimeType
         self.media = media
         self.fileURL = fileURL
         self.posterURL = MessageCardText.nonBlank(posterURL)
@@ -18,7 +22,7 @@ public struct MessageCardSubjectMedia: Equatable, Sendable {
 
     /// La même pièce, attribuée à `author`.
     public func by(_ author: MessageCardMediaAuthor?) -> MessageCardSubjectMedia {
-        MessageCardSubjectMedia(media: media, fileURL: fileURL, posterURL: posterURL, author: author)
+        MessageCardSubjectMedia(media: media, fileURL: fileURL, posterURL: posterURL, author: author, documentMimeType: documentMimeType)
     }
 }
 
@@ -57,8 +61,10 @@ public struct MessageCardMediaAuthor: Equatable, Sendable {
 /// servie), et la citation garde le Prisme du lecteur.
 ///
 /// LES MÉDIAS (#8692) : une photo, une vidéo (sa première image) ou un son se
-/// peignent — sauf une pièce CHIFFRÉE, dont le fichier n'est pas lisible
-/// hors de la bulle. Une pièce floutée ou à vue unique rend le message
+/// peignent, et la première page d'un document qui se lit sans autre app
+/// (PDF, texte — #26305). Une pièce CHIFFRÉE se peint si CET appareil l'a
+/// ouverte : le message porte le clair que le coffre a authentifié, et son
+/// adresse est dans le coffre. Une pièce floutée ou à vue unique rend le message
 /// entier inexportable : la protection d'une pièce protège son message. Le
 /// message CITÉ apporte aussi ses médias, après ceux de la réponse (#8901).
 ///
@@ -137,21 +143,25 @@ public struct MessageCardSubject: Equatable, Sendable {
     /// - Parameter audioLanguages: la langue de la piste SERVIE de chaque son, par
     ///   identifiant de pièce — absente : l'original.
     public static func paintableMedia(of message: MeeshyMessage, audioLanguages: [String: String] = [:]) -> [MessageCardSubjectMedia] {
-        paintableMedia(of: message.attachments, audioLanguages: audioLanguages, stickerMessage: message.sticker != nil)
+        paintableMedia(of: message.attachments, audioLanguages: audioLanguages, stickerMessage: message.sticker != nil,
+                       openedOnDevice: message.isContentDecryptedOnDevice)
     }
 
     /// - Parameter stickerMessage: le message porte un `MessageSticker` — ses images
     ///   transparentes SONT le sticker, quelle que soit leur taille (#10915).
+    /// - Parameter openedOnDevice: le message est le clair que cet appareil a déchiffré ; sans cela, aucune pièce
+    ///   chiffrée ne se peint, où que son adresse mène.
     static func paintableMedia(of attachments: [MeeshyMessageAttachment], audioLanguages: [String: String] = [:],
-                               stickerMessage: Bool = false) -> [MessageCardSubjectMedia] {
+                               stickerMessage: Bool = false, openedOnDevice: Bool = false) -> [MessageCardSubjectMedia] {
         attachments.compactMap { attachment in
-            guard !attachment.isEncrypted, !attachment.declaresBlur, !attachment.declaresViewOnce else { return nil }
+            guard !attachment.declaresBlur, !attachment.declaresViewOnce,
+                  !attachment.isEncrypted || (openedOnDevice && LocalMediaReadCage.holds(attachment.fileUrl)) else { return nil }
             let kind: MessageCardMediaKind
             switch AttachmentKind(mimeType: attachment.mimeType) {
             case .image: kind = .image
             case .video: kind = .video
             case .audio: kind = .audio
-            default: return nil
+            default: return documentPage(of: attachment)
             }
             let file = MessageCardText.nonBlank(attachment.fileUrl) ?? MessageCardText.nonBlank(attachment.thumbnailUrl)
             guard let file else { return nil }
@@ -172,9 +182,26 @@ public struct MessageCardSubject: Equatable, Sendable {
                     aspectKnown: declared != nil
                 ),
                 fileURL: served.flatMap { MessageCardText.nonBlank($0.url) } ?? file,
-                posterURL: kind == .audio ? nil : attachment.thumbnailUrl
+                posterURL: kind == .audio ? nil : poster(of: attachment)
             )
         }
+    }
+
+    /// La vignette d'une pièce chiffrée ne se lit qu'au coffre : une adresse servie montrerait l'image de quelqu'un d'autre.
+    private static func poster(of attachment: MeeshyMessageAttachment) -> String? {
+        guard attachment.isEncrypted, let thumbnail = attachment.thumbnailUrl else { return attachment.thumbnailUrl }
+        return LocalMediaReadCage.holds(thumbnail) ? thumbnail : nil
+    }
+
+    /// La première page d'un document qui se lit sur les deux plateformes sans autre application. Un document Word, un
+    /// tableur, une archive n'ont pas de page à peindre : ils se transfèrent, ils ne s'imagent pas.
+    private static func documentPage(of attachment: MeeshyMessageAttachment) -> MessageCardSubjectMedia? {
+        guard MessageCardDocument.isPaintable(mimeType: attachment.mimeType),
+              let file = MessageCardText.nonBlank(attachment.fileUrl) else { return nil }
+        return MessageCardSubjectMedia(
+            media: MessageCardMedia(id: attachment.id.isEmpty ? file : attachment.id, kind: .image, aspect: MessageCardDocument.pageAspect),
+            fileURL: file, documentMimeType: attachment.mimeType
+        )
     }
 
     /// La piste traduite d'un son dans `language` — `nil` : l'original sert.

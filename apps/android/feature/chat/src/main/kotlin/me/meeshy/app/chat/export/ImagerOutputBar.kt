@@ -24,6 +24,7 @@ import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import me.meeshy.feature.chat.R
+import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.model.PermissionNature
 import me.meeshy.ui.component.export.ExportAnnouncer
 import me.meeshy.ui.component.kit.MeeshyButton
@@ -60,7 +61,7 @@ internal fun ImagerNotice(state: CardExportState) {
 }
 
 /**
- * LA SORTIE — image, GIF ou vidéo selon ce que la carte anime, puis partager ou enregistrer. Demandée avant que la carte soit prête, elle
+ * LA SORTIE — image, GIF ou vidéo selon ce que la carte anime, puis envoyer dans Meeshy, enregistrer ou partager. Demandée avant que la carte soit prête, elle
  * est RETENUE et part d'elle-même : l'aperçu d'une adresse ne la retient jamais plus de deux secondes. Une sortie
  * animée dit où elle en est et s'annule.
  */
@@ -92,13 +93,22 @@ internal fun ImagerOutputBar(
             return@Column
         }
         val enabled = state.pending == null && !state.failed
+        MeeshyButton(
+            title = stringResource(R.string.common_send),
+            onClick = { send(CardOutcome.SENT) },
+            icon = MeeshyIcons.Send,
+            kind = MeeshyButtonKind.Accent,
+            isPending = state.pending == CardOutcome.SENT,
+            enabled = enabled,
+            width = MeeshyButtonWidth.Fill,
+        )
         MeeshyButtonPair(
             primary = { m ->
                 MeeshyButton(
                     title = stringResource(R.string.export_card_save),
                     onClick = { send(CardOutcome.GALLERY) },
                     icon = MeeshyIcons.Download,
-                    kind = MeeshyButtonKind.Accent,
+                    kind = MeeshyButtonKind.Tinted,
                     isPending = state.pending == CardOutcome.GALLERY,
                     enabled = enabled,
                     modifier = m,
@@ -156,6 +166,8 @@ private fun rememberSend(
     fun finish(outcome: CardOutcome) {
         state.pending = null
         state.progress = null
+        // La carte est faite, pas encore partie : l'atelier reste ouvert derrière l'écran d'envoi.
+        if (outcome == CardOutcome.SENT) return
         if (outcome != CardOutcome.GALLERY && outcome != CardOutcome.SHARED) {
             state.outcome = outcome
             return
@@ -165,21 +177,26 @@ private fun rememberSend(
         cardExportAnnouncement(outcome, savedMessage, sharedMessage)?.let(announcer::announce)
         onDismiss()
     }
+    fun propose(made: Result<MediaUploadItem>): Result<Unit> = made.map { state.sending = it }
     suspend fun deliver(wanted: CardOutcome): Result<Unit> {
         val format = when (output) {
             CardOutputKind.IMAGE -> {
                 val input = state.inputFor(state.format)
-                return if (wanted == CardOutcome.GALLERY) CardOutput.saveToGallery(context, input, state.painted) else CardOutput.share(context, input, shareTitle, state.painted)
+                return when (wanted) {
+                    CardOutcome.GALLERY -> CardOutput.saveToGallery(context, input, state.painted)
+                    CardOutcome.SENT -> propose(CardOutput.item(input, state.painted))
+                    else -> CardOutput.share(context, input, shareTitle, state.painted)
+                }
             }
             CardOutputKind.GIF -> CardMotionFormat.GIF
             CardOutputKind.VIDEO -> CardMotionFormat.VIDEO
         }
         val built = job() ?: return Result.failure(IllegalStateException("media"))
         val onProgress: (Double) -> Unit = { done -> scope.launch { if (state.pending != null) state.progress = done } }
-        return if (wanted == CardOutcome.GALLERY) {
-            CardMotionOutput.saveToGallery(context, built, format, onProgress)
-        } else {
-            CardMotionOutput.share(context, built, format, shareTitle, onProgress)
+        return when (wanted) {
+            CardOutcome.GALLERY -> CardMotionOutput.saveToGallery(context, built, format, onProgress)
+            CardOutcome.SENT -> propose(CardMotionOutput.item(context, built, format, onProgress))
+            else -> CardMotionOutput.share(context, built, format, shareTitle, onProgress)
         }
     }
     return { wanted ->

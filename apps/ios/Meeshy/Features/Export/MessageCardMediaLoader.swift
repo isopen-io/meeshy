@@ -32,12 +32,12 @@ nonisolated struct MessageCardLoadedMedia: Sendable {
     }
 
     /// Les médias tels qu'on les peint : chaque son avec l'onde et la durée de SA piste ;
-    /// chaque sticker (et le hero `heroID`) dont les côtés n'étaient pas déclarés, avec
+    /// chaque sticker, chaque page de document (et le hero `heroID`) dont les côtés n'étaient pas déclarés, avec
     /// le rapport LU SUR SES PIXELS — jamais un carré par défaut (#10915). Une photo
     /// du corps garde son cadre d'avant.
     func media(of items: [MessageCardSubjectMedia], heroID: String? = nil) -> [MessageCardMedia] {
         items.map { item in
-            if item.media.kind.isVisual, item.media.isSticker || item.media.id == heroID, let image = pictures.images[item.media.id] {
+            if item.media.kind.isVisual, item.media.isSticker || item.media.id == heroID || item.documentMimeType != nil, let image = pictures.images[item.media.id] {
                 return item.media.with(pixelWidth: image.width, pixelHeight: image.height)
             }
             guard item.media.kind == .audio, let sound = sounds[item.fileURL] else { return item.media }
@@ -50,7 +50,7 @@ nonisolated struct MessageCardLoadedMedia: Sendable {
     /// tout de suite. Ils ne dispensent pas de charger les vrais.
     static func glance(at items: [MessageCardSubjectMedia]) -> MessageCardPictures {
         let images = items.compactMap { item -> (String, CGImage)? in
-            guard item.media.kind != .audio else { return nil }
+            guard item.media.kind != .audio, item.documentMimeType == nil else { return nil }
             let addresses = item.media.kind == .image ? [item.fileURL, item.posterURL] : [item.posterURL]
             return addresses.compactMap { $0 }.filter { !$0.isEmpty }.lazy
                 .compactMap { DiskCacheStore.cachedImage(for: MessageCardMediaLoader.resolved($0), maxPixelSize: 128)?.cgImage }
@@ -169,6 +169,7 @@ nonisolated enum MessageCardMediaLoader {
     /// Une PHOTO dont le fichier ne se charge pas retombe sur sa vignette (`posterURL`) —
     /// jamais sur `AVAssetImageGenerator`, qui ne lit que des vidéos (#10915).
     private static func picture(_ item: MessageCardSubjectMedia) async -> CGImage? {
+        if let mimeType = item.documentMimeType { return await documentPage(item, mimeType: mimeType) }
         if let local = localURL(item.fileURL) {
             guard item.media.kind == .video else { return UIImage(contentsOfFile: local.path)?.cgImage }
             return await VideoThumbnailGenerator.shared.image(for: .firstFrame(of: local, maxDimension: 1080))?.cgImage
@@ -184,6 +185,16 @@ nonisolated enum MessageCardMediaLoader {
         }
         guard !item.fileURL.isEmpty, let url = URL(string: resolved(item.fileURL)) else { return nil }
         return await VideoThumbnailGenerator.shared.image(for: .firstFrame(of: url, maxDimension: 1080))?.cgImage
+    }
+
+    /// Un document n'a pas de cache typé : il se télécharge comme pour « Enregistrer », et sa copie s'efface une fois lue.
+    private static func documentPage(_ item: MessageCardSubjectMedia, mimeType: String) async -> CGImage? {
+        if let local = localURL(item.fileURL) { return MessageCardDocumentPage.image(of: local, mimeType: mimeType) }
+        let request = await MediaSaveRequest(kind: AttachmentKind(mimeType: mimeType), origin: .transmitted, remoteURLString: item.fileURL,
+                                             suggestedFileName: nil, attachmentId: item.media.id, mimeType: mimeType)
+        guard let file = try? await AttachmentMediaSaveResolver().resolveLocalFile(for: request) else { return nil }
+        defer { AttachmentMediaSaveResolver.discardOwnedTemporary(file) }
+        return MessageCardDocumentPage.image(of: file, mimeType: mimeType)
     }
 
     /// Le fichier d'un son ou d'une vidéo, copié avec son EXTENSION : AVFoundation

@@ -93,9 +93,14 @@ internal object CardPictureLoader {
         media.forEach { item -> launch { picture(context, item)?.let { onPicture(item.id, it) } } }
     }
 
-    private fun stillOf(item: CardMedia): String? = if (item.kind == CardMediaKind.IMAGE) item.url else item.posterUrl
+    private fun stillOf(item: CardMedia): String? = when {
+        item.document != null -> null
+        item.kind == CardMediaKind.IMAGE -> item.url
+        else -> item.posterUrl
+    }
 
     private suspend fun picture(context: Context, item: CardMedia): Bitmap? {
+        item.document?.let { return CardDocumentPage.picture(context, item.url, it) }
         return stillOf(item)?.let { fetch(context, it) } ?: if (item.kind == CardMediaKind.VIDEO) firstFrame(context, item.url) else null
     }
 

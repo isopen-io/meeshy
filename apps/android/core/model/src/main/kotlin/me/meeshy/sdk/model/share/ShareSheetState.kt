@@ -50,6 +50,9 @@ data class ShareSheetState(
 ) {
     val hasSent: Boolean get() = deliveries.values.any { it != ShareDelivery.Sending }
 
+    /** Parti, ou en chemin, chez au moins un destinataire et sans échec à reprendre. */
+    val hasLeft: Boolean get() = deliveries.isNotEmpty() && deliveries.values.none { it is ShareDelivery.Failed }
+
     val isSending: Boolean get() = deliveries.values.any { it == ShareDelivery.Sending }
 
     fun isSelected(recipient: ShareRecipient): Boolean = selection.any { it.id == recipient.id }

@@ -200,6 +200,8 @@ public data class BubbleContent(
      * dit pas ce qu'elle ne peut pas lire, mais ne se présente jamais comme un document téléchargeable.
      */
     val sealedPieceIds: List<String> = emptyList(),
+    /** Les pièces chiffrées ouvertes ici qu'« Imager » peut peindre (#26305), alors même que `isProtected` les retient ailleurs. */
+    val openedPieceIds: List<String> = emptyList(),
     /**
      * Shown, this message holds the send of its thread (#13099): end-to-end encrypted, or
      * encrypted with no mode or an unknown one — `EndToEndRegimeMemory.messageHoldsSend`.

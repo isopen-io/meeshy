@@ -86,7 +86,8 @@ enum MessageCardDiscussion {
             conversationTitle: conversationTitle,
             accentColor: accentColor,
             quick: false,
-            isEndToEndEncrypted: isEndToEndEncrypted || window.contains { DeviceTranslationEligibility.isEndToEnd($0, conversationEncryptionMode: nil) }
+            isEndToEndEncrypted: isEndToEndEncrypted || window.contains { DeviceTranslationEligibility.isEndToEnd($0, conversationEncryptionMode: nil) },
+            openPieces: MessageCardExportRequest.opening(window)
         )
     }
 

@@ -102,5 +102,6 @@ class BubbleEndToEndAttachmentTest {
         assertThat(file.opensInMeeshy).isTrue()
         assertThat(file.opensOnTap).isTrue()
         assertThat(content.images.single().url).isEqualTo("content://me.meeshy.app.e2ee-pieces/t")
+        assertThat(content.openedPieceIds).containsExactly("a1", "a2").inOrder()
     }
 }

@@ -3,7 +3,7 @@ import UIKit
 import MeeshySDK
 import MeeshyUI
 
-// MARK: - Ce que « Sauvegarder » et « Partager » produisent (#8692)
+// MARK: - Ce que « Envoyer », « Enregistrer » et « Partager » produisent (#8692, #26305)
 
 extension MessageCardExportSheet {
 
@@ -103,18 +103,23 @@ extension MessageCardExportSheet {
                                         pixelWidth: even(width), pixelHeight: even(width * Double(size.height / size.width))))
     }
 
-    // MARK: - Enregistrer et partager
+    // MARK: - Envoyer, enregistrer et partager
 
-    /// Enregistrer et Partager : la progression d'une animation se lit SUR le
+    /// Envoyer (dans Meeshy, #26305), Enregistrer et Partager : la progression d'une animation se lit SUR le
     /// bouton qui l'a lancée, nulle part ailleurs (#25399) ; pendant ce temps,
-    /// l'autre annule la création (#26087).
+    /// un voisin annule la création (#26087).
     var actions: some View {
-        MeeshyButtonPair {
-            actionButton(.gallery, title: MessageCardExportText.text("export.card.save", "Enregistrer"),
-                         systemImage: "square.and.arrow.down", kind: .accent) { save() }
-        } secondary: {
-            actionButton(.share, title: MessageCardExportText.text("export.card.share", "Partager"),
-                         systemImage: "square.and.arrow.up", kind: .glass) { share() }
+        VStack(spacing: MeeshySpacing.sm) {
+            actionButton(.send, title: MessageCardExportText.text("common.send", "Envoyer"),
+                         systemImage: "paperplane", kind: .accent) { send() }
+                .accessibilityIdentifier("imager.send")
+            MeeshyButtonPair {
+                actionButton(.gallery, title: MessageCardExportText.text("export.card.save", "Enregistrer"),
+                             systemImage: "square.and.arrow.down", kind: .glass) { save() }
+            } secondary: {
+                actionButton(.share, title: MessageCardExportText.text("export.card.share", "Partager"),
+                             systemImage: "square.and.arrow.up", kind: .glass) { share() }
+            }
         }
         // « Partager » s'écrit en blanc : son verre reste foncé dans les deux apparences.
         .meeshyGlassTone(.deep)
@@ -142,9 +147,10 @@ extension MessageCardExportSheet {
         }
     }
 
-    /// Le bouton qui n'a PAS lancé l'animation en cours l'annule.
+    /// UN bouton qui n'a pas lancé l'animation en cours l'annule : Partager, ou Enregistrer quand Partager l'a lancée.
     static func cancels(_ destination: Destination, running: Double?, launchedTo: Destination?) -> Bool {
-        running != nil && launchedTo != nil && launchedTo != destination
+        guard running != nil, let launchedTo else { return false }
+        return destination == (launchedTo == .share ? .gallery : .share)
     }
 
     /// Tout s'arrête sans un mot : ni avis, ni fichier.
@@ -167,9 +173,9 @@ extension MessageCardExportSheet {
         ready && !leadPending && !clipAwaited && (output != .video || scrollPlan != nil || loadedMedia.hearsThePaintedSound(of: subject.media))
     }
 
-    enum Destination { case gallery, share }
+    enum Destination { case gallery, share, send }
 
-    enum Outcome { case gallery, shared, cancelled, denied, failed }
+    enum Outcome { case gallery, shared, sent, cancelled, denied, failed }
 
     /// Un export est parti, ou attend l'aperçu du lien.
     var isLeaving: Bool { busy || pendingExport != nil }
@@ -177,6 +183,8 @@ extension MessageCardExportSheet {
     func save() { leave(to: .gallery) }
 
     func share() { leave(to: .share) }
+
+    func send() { leave(to: .send) }
 
     /// La carte part telle qu'on la voit : si l'aperçu de son lien est encore en
     /// chemin, l'export l'attend — deux secondes au plus.
@@ -211,6 +219,7 @@ extension MessageCardExportSheet {
         switch destination {
         case .gallery: saveToGallery()
         case .share: presentShare()
+        case .send: presentSend()
         }
     }
 
@@ -236,6 +245,30 @@ extension MessageCardExportSheet {
             return
         }
         sharePayload = payload
+    }
+
+    /// La carte est faite ici, puis part comme un média neuf, sous le régime de
+    /// chaque destination : une conversation chiffrée la reçoit chiffrée (#26305).
+    private func presentSend() {
+        guard ready, !busy, let rendered else { return }
+        guard output == .image else { return animate(to: .send) }
+        notice = nil
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(MessageCardSubject.fileName(at: Date()))
+        do {
+            try rendered.png.write(to: file, options: [.atomic, .completeFileProtection])
+            sending = ImagerSending(file: file, output: .image)
+        } catch {
+            notice = MessageCardExportText.text("export.announce.failed", "Impossible de créer l’image")
+        }
+    }
+
+    var sendingBinding: Binding<ImagerSending?> {
+        Binding(get: { sending }, set: { next in
+            guard next == nil, let closed = sending else { return }
+            sending = nil
+            if closed.hasLeft { finish(.sent) }
+            closed.discardFile()
+        })
     }
 
     /// Peint la carte image par image, hors du MainActor, puis l'enregistre ou la
@@ -315,6 +348,9 @@ extension MessageCardExportSheet {
         case .share:
             busy = false
             sharePayload = .file(url)
+        case .send:
+            busy = false
+            sending = ImagerSending(file: url, output: output)
         case .gallery:
             let saved: Bool
             if output == .gif, let data = try? Data(contentsOf: url) {
@@ -332,6 +368,10 @@ extension MessageCardExportSheet {
     func finish(_ outcome: Outcome) {
         let moving = output != .image
         switch outcome {
+        // L'écran d'envoi l'a déjà dit, avec le nom de qui le reçoit.
+        case .sent:
+            MessageCardUsage.record(format.template, in: store)
+            onClose()
         case .gallery, .shared:
             MessageCardUsage.record(format.template, in: store)
             HapticFeedback.success()

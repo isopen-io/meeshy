@@ -26,6 +26,8 @@ struct MessageCardExportRequest {
     /// Un commentaire de post (#9686) : les compositions offertes au-dessus de l'aperçu.
     var composition: MessageCardCommentComposition? = nil
     var lead: MessageCardLead? = nil
+    /// Ouvre les pièces chiffrées qui ne sont pas encore sur le disque (#26305), avant que l'atelier les lise.
+    var openPieces: (@MainActor () async -> Void)? = nil
 }
 
 /// **« IMAGINE » — UN MESSAGE OU UN COMMENTAIRE DEVIENT UNE IMAGE, UN GIF OU
@@ -64,6 +66,8 @@ struct MessageCardExportSheet: View {
     @State var busy = false
     @State var notice: String?
     @State var sharePayload: MessageCardSharePayload?
+    /// La carte faite, devant l'écran d'envoi unique (#26305).
+    @State var sending: ImagerSending?
     @State var quickSent = false
     @State var loaded = false
     @State var navigation = ImagerTrayNavigation()
@@ -347,6 +351,11 @@ struct MessageCardExportSheet: View {
                 sharePayload = nil
                 finish(completed ? .shared : .cancelled)
             }
+        }
+        .sheet(item: sendingBinding) { sending in
+            ShareSheetView(model: sending.model, accentColor: request.accentColor, onDismiss: {})
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
         }
     }
 
@@ -669,6 +678,7 @@ struct MessageCardExportSheet: View {
         // L'œuvre qui se rend n'a pas encore de fichier : sans vignette, rien à lire.
         let wanted = loadedMedia.missing(items).filter { !$0.fileURL.isEmpty || $0.posterURL != nil }
         guard loaded, !wanted.isEmpty else { return }
+        await request.openPieces?()
         let result = await Task.detached(priority: .userInitiated) {
             await MessageCardMediaLoader.load(wanted)
         }.value

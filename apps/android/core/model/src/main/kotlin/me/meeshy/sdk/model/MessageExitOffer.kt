@@ -42,7 +42,10 @@ data class MessageExitOffer(
     val isEncrypted: Boolean,
     /** Le message cite un contenu protégé (flamme, vue unique, flou, nature illisible). */
     val quotesProtectedContent: Boolean = false,
-    /** Une pièce chiffrée de bout en bout est ouverte sur l'appareil : elle ne s'emporte pas, son texte se copie (#13047). */
+    /**
+     * Une pièce chiffrée de bout en bout est ouverte sur l'appareil : son fichier ne s'enregistre ni ne se partage hors de
+     * Meeshy (#13047) ; son texte se copie, et « Imager » en fait une image (#26305).
+     */
     val holdsOpenedPiece: Boolean = false,
     /** L'appareil a ouvert tout ce message chiffré : son transfert est une NOUVELLE copie qu'il envoie (#26305). */
     val copiesOnDevice: Boolean = false,
@@ -63,7 +66,7 @@ data class MessageExitOffer(
 
     fun offers(exit: MessageExit): Boolean {
         if (exit == MessageExit.FORWARD) return law.forward.isAllowed && !isUncopyable
-        if (holdsBlur || (holdsOpenedPiece && exit != MessageExit.COPY)) return false
+        if (holdsBlur || (holdsOpenedPiece && exit != MessageExit.COPY && exit != MessageExit.IMAGINE)) return false
         return when (exit) {
             MessageExit.FORWARD -> false
             MessageExit.COPY, MessageExit.SAVE, MessageExit.SHARE -> law.exportable
@@ -162,6 +165,19 @@ val ApiMessage.isSealedFromServer: Boolean
 val ApiMessage.isCopyableFromDevice: Boolean
     get() = deletedAt == null && isEncrypted != true && !isEndToEndSealed && EndToEndRegime.isEndToEnd(encryptionMode) &&
         attachments.all { it.openedOnDevice }
+
+/**
+ * Les pièces chiffrées que CET appareil a ouvertes et qu'« Imager » peut peindre (#26305). Une pièce ou un message à vue
+ * unique, flouté ou éphémère n'en donne aucune : l'ouverture lève le chiffrement, jamais une autre protection.
+ */
+val ApiMessage.imageableOpenedPieceIds: List<String>
+    get() = if (deletedAt != null || isEndToEndSealed || !exitOffer().offers(MessageExit.IMAGINE)) {
+        emptyList()
+    } else {
+        attachments
+            .filter { it.openedOnDevice && it.isEncrypted != true && !it.isEndToEndBlob && it.protectionVerdict != AttachmentProtectionVerdict.Masked }
+            .map { it.id }
+    }
 
 /** Ce que la loi de sortie lit de ce message. Une vue unique déjà ouverte par ce lecteur reste une vue unique. */
 val ApiMessage.contentExitSubject: ContentExitLaw.Subject

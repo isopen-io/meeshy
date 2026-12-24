@@ -18,6 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.model.imagine.CardBox
 import me.meeshy.sdk.model.imagine.CardClipOutput
 import me.meeshy.sdk.model.imagine.CardClipWindow
@@ -34,7 +35,7 @@ import me.meeshy.sdk.model.imagine.ImagerParts
 import me.meeshy.sdk.model.imagine.ImagerSection
 import me.meeshy.ui.component.export.ExportAnnouncement
 
-internal enum class CardOutcome { GALLERY, SHARED, DENIED, FAILED }
+internal enum class CardOutcome { GALLERY, SHARED, SENT, DENIED, FAILED }
 
 /**
  * L'état de l'atelier : ce que l'utilisateur a choisi et ce que la peinture en a fait. Le FORMAT se garde d'une carte à
@@ -66,6 +67,9 @@ internal class CardExportState(
     var failed by mutableStateOf(false)
     var pending by mutableStateOf<CardOutcome?>(null)
     var outcome by mutableStateOf<CardOutcome?>(null)
+
+    /** La carte faite, tenue en MÉMOIRE, que l'écran d'envoi unique propose à ses destinataires (#26305). */
+    var sending by mutableStateOf<MediaUploadItem?>(null)
     var savedDefault by mutableStateOf(CardFormat.readDefault(store))
     var usage by mutableStateOf(CardUsage.read(store))
     private var renderedKey by mutableStateOf<String?>(null)
@@ -129,7 +133,7 @@ internal class CardExportState(
     val preparing: Boolean get() = source.preparing
 
     fun cardOf(from: CardSubject, shown: CardFormat = format): ImagerCard =
-        ImagerCards.of(from, choices, shown, linkImage = linkPicture != null, backdrop = backdrop != null, linkContent = linkPreview?.content != null)
+        ImagerCards.of(from.withPagesOf(pictures), choices, shown, linkImage = linkPicture != null, backdrop = backdrop != null, linkContent = linkPreview?.content != null)
 
     fun movingOf(card: ImagerCard): CardMoving = motion.moving(card, scrolls = scrollPlan != null, backdrop)
 
@@ -378,6 +382,15 @@ internal class CardExportState(
     }
 }
 
+/** Une page de document prend le rapport de SES pixels dès qu'elle est lue : un PDF couché ne se rogne pas en page debout. */
+internal fun CardSubject.withPagesOf(pictures: Map<String, Bitmap>): CardSubject =
+    if (media.none { it.document != null }) this else copy(
+        media = media.map { item ->
+            val page = item.document?.let { pictures[item.id] } ?: return@map item
+            item.copy(aspect = CardMediaPicking.aspectOf(page.width, page.height))
+        },
+    )
+
 /** L'atelier tel qu'il s'ouvre : ce qu'on image tel qu'il était à l'ouverture, le format par défaut de l'appareil. */
 @Composable
 internal fun rememberCardExportState(source: CardSource, viewer: CardViewer, conversationTitle: String?): CardExportState {
@@ -396,5 +409,5 @@ internal fun rememberCardExportState(source: CardSource, viewer: CardViewer, con
 internal fun cardExportAnnouncement(outcome: CardOutcome, saved: String, shared: String): ExportAnnouncement? = when (outcome) {
     CardOutcome.GALLERY -> ExportAnnouncement(saved)
     CardOutcome.SHARED -> ExportAnnouncement(shared)
-    CardOutcome.DENIED, CardOutcome.FAILED -> null
+    CardOutcome.SENT, CardOutcome.DENIED, CardOutcome.FAILED -> null
 }

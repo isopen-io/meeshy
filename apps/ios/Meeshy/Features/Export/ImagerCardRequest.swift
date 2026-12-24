@@ -87,6 +87,16 @@ extension MessageCardExportRequest {
         MessageCardExportRequest(subject: subject, languages: languages, subjectIn: subjectIn, handle: handle,
                                  conversationTitle: conversationTitle, accentColor: accentColor, quick: true,
                                  isEndToEndEncrypted: isEndToEndEncrypted,
-                                 composition: composition, lead: lead)
+                                 composition: composition, lead: lead, openPieces: openPieces)
+    }
+
+    /// Une pièce chiffrée ne se lit qu'au coffre : ce que l'appareil n'a pas encore déchiffré l'est ici, par la voie du
+    /// transfert, qui ne connaît que ce que le coffre a authentifié. `nil` : rien n'est chiffré.
+    static func opening(_ messages: [Message], with copier: @escaping @MainActor () -> ShareDeviceCopier = { ShareDeviceCopier() }) -> (@MainActor () async -> Void)? {
+        let sealed = messages.filter { $0.isCopyableFromDevice && $0.attachments.contains(where: \.isEncrypted) }
+        guard !sealed.isEmpty else { return nil }
+        return {
+            for message in sealed { _ = await copier().content(of: message, piece: nil) }
+        }
     }
 }

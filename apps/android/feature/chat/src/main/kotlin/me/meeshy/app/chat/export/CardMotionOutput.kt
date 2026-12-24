@@ -10,9 +10,11 @@ import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import java.io.File
 import java.util.TimeZone
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import me.meeshy.sdk.media.MediaUploadItem
 
 /** Le fichier d'une sortie animée : son type, son extension et l'album qui le reçoit. */
 internal enum class CardMotionFormat(val mime: String, val extension: String) {
@@ -52,6 +54,20 @@ internal object CardMotionOutput {
         val chooser = Intent.createChooser(send, chooserTitle)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
         withContext(Dispatchers.Main) { context.startActivity(chooser) }
+    }
+
+    /** L'animation pour l'écran d'envoi (#26305) : l'encodeur écrit un fichier, qui s'efface dès que ses octets sont en mémoire. */
+    suspend fun item(context: Context, job: CardMotionJob, format: CardMotionFormat, onProgress: (Double) -> Unit): Result<MediaUploadItem> = withContext(Dispatchers.IO) {
+        runCatching {
+            val file = File(CardMediaFiles.root(context.cacheDir), "${UUID.randomUUID()}.${format.extension}")
+            try {
+                file.parentFile?.mkdirs()
+                CardMotionEncoder.encode(job, gif = format == CardMotionFormat.GIF, target = file, onProgress = onProgress)
+                MediaUploadItem(file.readBytes(), fileName(format), format.mime)
+            } finally {
+                file.delete()
+            }
+        }.onFailure { if (it is CancellationException) throw it }
     }
 
     /** Un échec se rend ; une annulation remonte, elle n'est pas un échec. */

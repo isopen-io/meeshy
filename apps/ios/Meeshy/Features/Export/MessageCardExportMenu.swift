@@ -73,7 +73,8 @@ enum MessageCardExportMenu {
             conversationTitle: conversationTitle,
             accentColor: accentColor,
             quick: quick,
-            isEndToEndEncrypted: isEndToEndEncrypted || DeviceTranslationEligibility.isEndToEnd(message, conversationEncryptionMode: nil)
+            isEndToEndEncrypted: isEndToEndEncrypted || DeviceTranslationEligibility.isEndToEnd(message, conversationEncryptionMode: nil),
+            openPieces: MessageCardExportRequest.opening([message, quotedMessage].compactMap { $0 })
         )
     }
 

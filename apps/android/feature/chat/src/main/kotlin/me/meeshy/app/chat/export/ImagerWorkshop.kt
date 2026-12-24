@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import me.meeshy.app.chat.LinkPreviewStore
+import me.meeshy.app.chat.MadeMediaShareSheetHost
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.imagine.ImagerFacet
 import me.meeshy.ui.component.export.ExportAnnouncer
@@ -80,6 +81,15 @@ internal fun ImagerWorkshop(source: CardSource, viewer: CardViewer, conversation
         ExportAnnouncerHost(sheetAnnouncer)
     }
     if (state.galleryOpen) Gallery(state, subject, thumbnails)
+    state.sending?.let { made ->
+        MadeMediaShareSheetHost(made, onClose = { hasLeft ->
+            state.sending = null
+            if (hasLeft) {
+                state.recordUse()
+                onDismiss()
+            }
+        })
+    }
 }
 
 @Composable

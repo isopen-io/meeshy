@@ -18,22 +18,26 @@ data class CardMedia(
     val aspect: Double? = null,
     val durationSeconds: Double? = null,
     val author: CardMediaAuthor? = null,
+    /** Ce média est un DOCUMENT, dont la carte peint la première page (#26305). */
+    val document: CardDocumentKind? = null,
 )
 
 /**
- * **CE QU'UNE CARTE PEINT D'UN MESSAGE** (#14330, iOS `MessageCardSubject.paintableMedia`) : ses photos puis ses vidéos,
- * jamais une pièce chiffrée ni une pièce protégée — et une pièce protégée protège son message entier ([isProtected]).
+ * **CE QU'UNE CARTE PEINT D'UN MESSAGE** (#14330, iOS `MessageCardSubject.paintableMedia`) : ses photos, ses vidéos, puis la
+ * première page de ses documents. Une pièce chiffrée se peint si CET appareil l'a ouverte (#26305) ; une pièce protégée ne se
+ * peint jamais, et protège son message entier ([isProtected]).
  */
 object CardMediaPicking {
 
     fun paintable(bubble: BubbleContent): List<CardMedia> {
         val sealed = bubble.sealedPieceIds.toSet()
+        val opened = bubble.openedPieceIds.toSet()
         val photos = bubble.images
-            .filter { !it.isProtected && it.attachmentId !in sealed && it.url.isNotBlank() }
+            .filter { (!it.isProtected || it.attachmentId in opened) && it.attachmentId !in sealed && it.url.isNotBlank() }
             .map { CardMedia(it.attachmentId, CardMediaKind.IMAGE, it.url, aspect = aspectOf(it.width, it.height)) }
         val lengths = bubble.videos.associate { it.attachmentId to it.durationSeconds?.toDouble() }
         val videos = bubble.files
-            .filter { it.isVideo && !it.isSealed && !it.isProtected && it.attachmentId !in sealed }
+            .filter { it.isVideo && !it.isSealed && (!it.isProtected || it.attachmentId in opened) && it.attachmentId !in sealed }
             .mapNotNull { file ->
                 CardText.nonBlank(file.url)?.let { url ->
                     CardMedia(
@@ -42,13 +46,21 @@ object CardMediaPicking {
                     )
                 }
             }
-        return photos + videos
+        return photos + videos + documents(bubble, sealed, opened)
     }
+
+    private fun documents(bubble: BubbleContent, sealed: Set<String>, opened: Set<String>): List<CardMedia> = bubble.files
+        .filter { !it.isVideo && !it.isContactCard && !it.isSealed && (!it.isProtected || it.attachmentId in opened) && it.attachmentId !in sealed }
+        .mapNotNull { file ->
+            val kind = CardDocumentKind.of(file.mimeType) ?: return@mapNotNull null
+            CardText.nonBlank(file.url)?.let { CardMedia(file.attachmentId, CardMediaKind.IMAGE, it, aspect = CardDocumentKind.PAGE_ASPECT, document = kind) }
+        }
 
     /** Le premier son qui se joue : la piste SERVIE et la transcription de cette piste, jamais l'une sans l'autre. */
     fun sound(bubble: BubbleContent): CardSound? {
         val sealed = bubble.sealedPieceIds.toSet()
-        return bubble.audios.firstOrNull { !it.isProtected && it.attachmentId !in sealed && it.isPlayable }?.let { audio ->
+        val opened = bubble.openedPieceIds.toSet()
+        return bubble.audios.firstOrNull { (!it.isProtected || it.attachmentId in opened) && it.attachmentId !in sealed && it.isPlayable }?.let { audio ->
             CardSound(
                 id = audio.attachmentId, url = audio.url, name = CardText.nonBlank(audio.fileName),
                 durationSeconds = audio.durationSeconds?.takeIf { it > 0 }?.toDouble(),
@@ -62,10 +74,10 @@ object CardMediaPicking {
 
     /** Une pièce protégée (vue unique, floutée, éphémère, retenue) rend le message entier inexportable ; une pièce chiffrée ne se peint pas, sans plus. */
     fun isProtected(bubble: BubbleContent): Boolean {
-        val sealed = bubble.sealedPieceIds.toSet()
-        return bubble.images.any { it.isProtected && it.attachmentId !in sealed } ||
-            bubble.files.any { it.isProtected && !it.isSealed && it.attachmentId !in sealed } ||
-            bubble.audios.any { it.isProtected && it.attachmentId !in sealed }
+        val spared = bubble.sealedPieceIds.toSet() + bubble.openedPieceIds
+        return bubble.images.any { it.isProtected && it.attachmentId !in spared } ||
+            bubble.files.any { it.isProtected && !it.isSealed && it.attachmentId !in spared } ||
+            bubble.audios.any { it.isProtected && it.attachmentId !in spared }
     }
 
     internal fun aspectOf(width: Int?, height: Int?): Double? =

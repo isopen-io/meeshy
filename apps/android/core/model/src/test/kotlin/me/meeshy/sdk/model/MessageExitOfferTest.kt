@@ -175,4 +175,28 @@ class MessageExitOfferTest {
         assertThat(message(replyTo = ordinary.copy(deletedAt = "2026-10-23T10:00:00Z", isViewOnce = true)).quotesProtectedContent).isFalse()
         assertThat(message().quotesProtectedContent).isFalse()
     }
+
+    @Test
+    fun `an opened end to end piece is copied and imagined, its file never leaves Meeshy`() {
+        val opened = offer(encrypted = true).copy(copiesOnDevice = true, holdsOpenedPiece = true)
+        assertThat(exits(opened)).containsExactly(MessageExit.FORWARD, MessageExit.COPY, MessageExit.IMAGINE)
+        assertThat(exits(opened.copy(holdsBlur = true))).containsExactly(MessageExit.FORWARD)
+        assertThat(exits(opened.copy(quotesProtectedContent = true))).doesNotContain(MessageExit.IMAGINE)
+    }
+
+    @Test
+    fun `only the pieces opened here and otherwise ordinary may be painted`() {
+        val piece = ApiMessageAttachment(id = "a", openedOnDevice = true, isViewOnce = false, isBlurred = false, effectFlags = 0)
+        fun ids(vararg pieces: ApiMessageAttachment, change: ApiMessage.() -> ApiMessage = { this }) =
+            message(encrypted = false).copy(encryptionMode = "e2ee", attachments = pieces.toList()).change().imageableOpenedPieceIds
+
+        assertThat(ids(piece, ApiMessageAttachment(id = "sealed", isEncrypted = true))).containsExactly("a")
+        assertThat(ids(piece.copy(openedOnDevice = false))).isEmpty()
+        assertThat(ids(piece.copy(isBlurred = true))).isEmpty()
+        assertThat(ids(piece.copy(isViewOnce = true))).isEmpty()
+        assertThat(ids(piece) { copy(isViewOnce = true) }).isEmpty()
+        assertThat(ids(piece) { copy(expiresAt = "2027-01-01T00:00:00.000Z") }).isEmpty()
+        assertThat(ids(piece) { copy(deletedAt = "2026-12-24T00:00:00.000Z") }).isEmpty()
+        assertThat(ids(piece) { copy(isEncrypted = true) }).isEmpty()
+    }
 }

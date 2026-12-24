@@ -82,6 +82,21 @@ fun IncomingShareSheetHost(
     ShareSheetSurface(viewModel, onDismiss, onOpenConversation, accentColor, modifier, onEditInStudio, announce, onSendAttempted, onKeepInKernel)
 }
 
+/**
+ * Un média FAIT dans Meeshy — la carte d'« Imager » (#26305) : un média neuf, sans lien avec ce qu'il montre, sous le régime
+ * de chaque destination. [onClose] dit s'il est parti sans échec à reprendre.
+ */
+@Composable
+internal fun MadeMediaShareSheetHost(item: MediaUploadItem, onClose: (hasLeft: Boolean) -> Unit) {
+    val viewModel: ShareSheetViewModel = hiltViewModel()
+    LaunchedEffect(item) { viewModel.bindIncoming(null, listOf(item)) }
+    DisposableEffect(viewModel) { onDispose { viewModel.reset() } }
+    ShareSheetSurface(
+        viewModel, onDismiss = { onClose(viewModel.state.value.sheet.hasLeft) }, onOpenConversation = {}, accentColor = MeeshyPalette.Indigo500,
+        modifier = Modifier, announce = { context, message -> Toast.makeText(context, message, Toast.LENGTH_SHORT).show() },
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ShareSheetSurface(

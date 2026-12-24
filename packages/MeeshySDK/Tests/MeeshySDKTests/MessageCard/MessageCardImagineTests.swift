@@ -310,9 +310,9 @@ struct MessageCardImagineTests {
             MeeshyMessageAttachment(id: "snd", mimeType: "audio/mp4", fileUrl: "https://x/a.m4a", duration: 12_000),
         ])
         let subject = try #require(MessageCardSubject.of(message: message, servedText: nil, translations: [:], viewer: Self.viewer, now: Self.now))
-        #expect(subject.media.map(\.media.id) == ["img", "snd"])
+        #expect(subject.media.map(\.media.id) == ["img", "doc", "snd"])
         #expect(subject.media[0].media.aspect == 4.0 / 3.0)
-        #expect(subject.media[1].media.duration == 12)
+        #expect(subject.media[2].media.duration == 12)
         #expect(subject.reply.text.isEmpty && subject.reply.handle == "awa")
     }
 

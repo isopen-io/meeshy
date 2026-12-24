@@ -65,4 +65,13 @@ class ShareSheetStateTest {
         assertThat(sending.hasSent).isFalse()
         assertThat(sending.withDelivery(a.id, ShareDelivery.Queued).hasSent).isTrue()
     }
+
+    @Test
+    fun `what was made has left once every row is on its way, never while one is to retry`() {
+        val state = ShareSheetState()
+        assertThat(state.hasLeft).isFalse()
+        val sending = state.withDelivery("conv:1", ShareDelivery.Sending)
+        assertThat(sending.hasLeft).isTrue()
+        assertThat(sending.withDelivery("conv:2", ShareDelivery.Failed(ShareFailure.GENERIC)).hasLeft).isFalse()
+    }
 }
