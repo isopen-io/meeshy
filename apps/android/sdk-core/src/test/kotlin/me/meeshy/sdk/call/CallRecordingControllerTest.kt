@@ -6,7 +6,9 @@ import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -15,8 +17,10 @@ import me.meeshy.sdk.model.call.CallRecordingNotice
 import me.meeshy.sdk.model.call.CallRecordingPhase
 import me.meeshy.sdk.model.call.CallRecordingRefusal
 import me.meeshy.sdk.model.call.CallRecordingRequested
+import me.meeshy.sdk.model.call.CallRecordingRules
 import me.meeshy.sdk.model.call.CallRecordingSocketEvent
 import me.meeshy.sdk.model.call.CallRecordingStarted
+import me.meeshy.sdk.model.call.CallRecordingState
 import me.meeshy.sdk.model.call.CallRecordingStopped
 import me.meeshy.sdk.model.call.CallRecordingLink
 import me.meeshy.sdk.net.NetworkResult
@@ -24,7 +28,7 @@ import me.meeshy.sdk.net.api.CallRecordingApi
 import org.junit.Test
 import java.io.File
 
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, ExperimentalForInheritanceCoroutinesApi::class)
 class CallRecordingControllerTest {
 
     private class FakeHost(
@@ -75,6 +79,29 @@ class CallRecordingControllerTest {
         override suspend fun upload(file: File, mimeType: String): Result<String> = result
     }
 
+    /** Un autre fil écrit entre la première lecture qui suit [interleave] et l'écriture qu'elle prépare. */
+    private class InterleavedState(
+        private val delegate: MutableStateFlow<CallRecordingState> = MutableStateFlow(CallRecordingState()),
+    ) : MutableStateFlow<CallRecordingState> by delegate {
+        private var pending: ((CallRecordingState) -> CallRecordingState)? = null
+
+        fun interleave(write: (CallRecordingState) -> CallRecordingState) {
+            pending = write
+        }
+
+        override var value: CallRecordingState
+            get() {
+                val read = delegate.value
+                val write = pending ?: return read
+                pending = null
+                delegate.value = write(read)
+                return read
+            }
+            set(next) {
+                delegate.value = next
+            }
+    }
+
     private class Rig(
         val scope: TestScope,
         val host: FakeHost = FakeHost(),
@@ -86,6 +113,7 @@ class CallRecordingControllerTest {
         val encryptionGate: CompletableDeferred<Unit>? = null,
     ) {
         var now = 0L
+        val state = InterleavedState()
         val controller = CallRecordingController(
             signals, capturer, uploader, linker, { "me" },
             object : CallRecordingEncryptionGate {
@@ -96,6 +124,7 @@ class CallRecordingControllerTest {
             },
             scope.backgroundScope, {}, { File(System.getProperty("java.io.tmpdir")!!) },
             clock = { now },
+            _state = state,
         ).also { it.host = host }
     }
 
@@ -333,6 +362,40 @@ class CallRecordingControllerTest {
 
         assertThat(rig.controller.state.value.phase).isInstanceOf(CallRecordingPhase.Pending::class.java)
         assertThat(rig.signals.stops).isEmpty()
+    }
+
+    @Test
+    fun `a peer question reduced while asking is not overwritten and nothing is requested`() = runTest(UnconfinedTestDispatcher()) {
+        val rig = rig()
+        rig.state.interleave { CallRecordingRules.onSocketEvent(it, requested(), "c1", "me", 0L).state }
+
+        val job = rig.controller.request(CallRecordingKind.AUDIO)
+
+        val phase = rig.controller.state.value.phase as CallRecordingPhase.Pending
+        assertThat(phase.mustAnswer).isTrue()
+        assertThat(job).isNull()
+        assertThat(rig.signals.requests).isEmpty()
+    }
+
+    @Test
+    fun `a write landing while asking is kept and the ticket followed is the one written`() = runTest(UnconfinedTestDispatcher()) {
+        val rig = rig()
+        rig.state.interleave { it.copy(askTicket = 5, withdrawnRecordingIds = setOf("r0")) }
+
+        rig.controller.request(CallRecordingKind.AUDIO)
+
+        val written = rig.controller.state.value
+        assertThat(written.askTicket).isEqualTo(6)
+        assertThat(written.withdrawnRecordingIds).containsExactly("r0")
+        assertThat(written.phase).isInstanceOf(CallRecordingPhase.Pending::class.java)
+    }
+
+    @Test
+    fun `the controller never assigns its state directly`() {
+        val source = File("src/main/kotlin/me/meeshy/sdk/call/CallRecordingController.kt").readText()
+
+        assertThat(source).contains("compareAndSet")
+        assertThat(Regex("""_state\s*\.\s*value\s*=(?!=)""").findAll(source).map { it.value }.toList()).isEmpty()
     }
 
     @Test
