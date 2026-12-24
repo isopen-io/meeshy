@@ -66,6 +66,7 @@ const engine = {
   accept: (): void => callStore.setState((state) => ({ call: state.call === null ? null : { ...state.call, phase: { kind: 'connecting' } } })),
   collapse: (): void => callStore.setState((state) => ({ call: state.call === null ? null : { ...state.call, display: 'bubble' } })),
   minimize: (): void => callStore.setState((state) => ({ call: state.call === null ? null : { ...state.call, display: 'pill' } })),
+  dock: (): void => callStore.setState((state) => ({ call: state.call === null ? null : { ...state.call, display: 'pill' } })),
 };
 
 beforeAll(async () => {
@@ -137,10 +138,20 @@ describe('décrocher depuis la bannière (#24401)', () => {
 
   test('audio : la bannière se retire sans relève, comme sur iOS (`answersInVideo`) — le bandeau paraît à sa place', async () => {
     await ringAndShow(ringing({ media: 'audio' }));
-    Object.assign(callActions, { minimize: () => undefined });
+    Object.assign(callActions, { dock: () => undefined });
     await answer();
     expect(takeForm('pill', Date.now(), 'call-releve')).toBeNull();
     expect(bannerHandoffStore.getState().held).toBeNull();
+    expect(banner()).toBeNull();
+  });
+
+  test('vidéo décrochée caméra coupée (#26271) : ni relève ni carte retenue, l’appel part au bandeau', async () => {
+    await ringAndShow(ringing());
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-call-banner-control="camera"]')?.click());
+    await answer();
+    expect(takeForm('bubble', Date.now(), 'call-releve')).toBeNull();
+    expect(bannerHandoffStore.getState().held).toBeNull();
+    expect(callStore.getState().call?.display).toBe('pill');
     expect(banner()).toBeNull();
   });
 
