@@ -256,7 +256,7 @@ final class UserPreferencesManagerTests: XCTestCase {
         XCTAssertEqual(prefs.patchedAudio.map(\.transcriptionEnabled), [true])
     }
 
-    func test_grantVoiceAutoTranslationConsent_whenTranscriptionWasOn_writesNothingDirectly() async throws {
+    func test_grantVoiceAutoTranslationConsent_whenAlreadyOnHere_writesItToo_anotherDeviceMayHaveCutIt() async throws {
         let prefs = MockPreferenceService()
         manager.service = prefs
         manager.isAuthenticatedOverride = { true }
@@ -264,7 +264,7 @@ final class UserPreferencesManagerTests: XCTestCase {
 
         try await manager.grantVoiceAutoTranslationConsent()
 
-        XCTAssertTrue(prefs.patchedAudio.isEmpty)
+        XCTAssertEqual(prefs.patchedAudio.map(\.transcriptionEnabled), [true])
     }
 
     func test_refreshVoiceDataConsent_readsTheServedConsents() async throws {

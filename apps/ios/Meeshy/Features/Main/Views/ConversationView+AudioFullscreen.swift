@@ -58,9 +58,11 @@ enum QuotedAudioFullscreen {
     /// conversation ne repasse jamais en clair, donc citer en clair, c'est citer
     /// du clair. Ni l'un ni l'autre : tenu pour chiffré (#26306).
     private static func isSealed(_ start: MessageAttachment, among messages: [Message]) -> Bool {
-        let witness = messages.first { $0.id == start.messageId }
-            ?? messages.first { $0.replyTo?.messageId == start.messageId }
-        return witness.map(BubbleContent.LinkExposure.isReadOnlyOnDevice) ?? true
+        guard let carrierId = start.messageId,
+              let witness = messages.first(where: { $0.id == carrierId })
+                ?? messages.first(where: { $0.replyTo?.messageId == carrierId })
+        else { return true }
+        return BubbleContent.LinkExposure.isReadOnlyOnDevice(witness)
     }
 
     private static func standalone(_ start: MessageAttachment,

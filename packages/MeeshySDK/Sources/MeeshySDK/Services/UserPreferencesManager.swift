@@ -218,8 +218,8 @@ public final class UserPreferencesManager: ObservableObject {
     /// rendait la catégorie entière inenregistrable (#6624).
     ///
     /// La demande qui suit l'accord relit `transcriptionEnabled` côté serveur :
-    /// coupé jusqu'ici, il s'écrit AVANT de rendre la main, sans attendre la
-    /// synchronisation différée. Celle-ci reste l'écriture durable ; une
+    /// il s'écrit AVANT de rendre la main, sans attendre la synchronisation
+    /// différée, et même déjà actif ici : un autre appareil a pu le couper. Celle-ci reste l'écriture durable ; une
     /// écriture directe en échec ne retire pas l'accord.
     ///
     /// Un octroi refusé LÈVE avant toute écriture locale : ni consentement
@@ -228,12 +228,11 @@ public final class UserPreferencesManager: ObservableObject {
         let entry = try await consentService.setConsent(.voiceData, granted: true)
         guard entry.granted else { throw ConsentServiceError.notGranted(.voiceData) }
         recordGrantedConsents(grantedConsents.union(ConsentPurpose.voiceData.lineage))
-        let wasTranscribing = audio.transcriptionEnabled
         updateAudio { audio in
             audio.transcriptionEnabled = true
             audio.audioTranslationEnabled = true
         }
-        guard !wasTranscribing, isUserAuthenticated else { return }
+        guard isUserAuthenticated else { return }
         try? await service.patchPreferences(category: .audio, body: audio)
     }
 
