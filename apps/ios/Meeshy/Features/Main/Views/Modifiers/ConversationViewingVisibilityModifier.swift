@@ -87,3 +87,20 @@ extension View {
         }
     }
 }
+
+/// « Épie la conversation » (#26257) : l'aperçu qui porte ce marqueur montre le CONTENU d'une conversation sans l'ouvrir.
+/// `isShown` suit l'aperçu quand sa vue lui survit : carte qui redevient la ligne, ou morphée en pastille qu'on range.
+struct ConversationPeekVisibilityModifier: ViewModifier {
+    let conversationId: String?
+    var isShown = true
+    @State private var session = ConversationPeekSession()
+
+    private var shown: String? { isShown ? conversationId : nil }
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { session.show(shown) }
+            .adaptiveOnChange(of: shown) { _, shown in session.show(shown) }
+            .onDisappear { session.show(nil) }
+    }
+}
