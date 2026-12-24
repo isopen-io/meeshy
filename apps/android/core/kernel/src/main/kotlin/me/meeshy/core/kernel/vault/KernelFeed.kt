@@ -4,6 +4,7 @@ import java.util.UUID
 import me.meeshy.core.kernel.KernelItemKey
 import me.meeshy.core.kernel.KernelManifest
 import me.meeshy.core.kernel.KernelPlainSource
+import me.meeshy.core.kernel.deposit.KernelProvenance
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelCategoryMode
 import me.meeshy.core.kernel.service.KernelItemRow
@@ -39,6 +40,14 @@ public class KernelIncoming(
      */
     public val clientItemId: String = UUID.randomUUID().toString().uppercase()
     internal val itemKey: KernelItemKey = KernelItemKey()
+
+    @Volatile
+    internal var provenance: KernelProvenance = KernelProvenance.None
+
+    internal fun manifest(addedAtEpochMillis: Long) = KernelManifest(
+        name = name, mimeType = mimeType, plainSize = source.size, width = width, height = height, durationMs = durationMs,
+        thumbnail = thumbnail, addedAtEpochMillis = addedAtEpochMillis, source = origin,
+    )
 
     /**
      * La clé quitte la mémoire une fois l'élément CONFIRMÉ déposé, par celui qui DÉTIENT l'instance (#24445) — jamais à la

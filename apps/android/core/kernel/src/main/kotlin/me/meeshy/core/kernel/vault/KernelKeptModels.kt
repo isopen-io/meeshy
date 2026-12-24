@@ -60,6 +60,9 @@ public sealed interface KernelKeepOutcome {
      */
     public data object Unconfirmed : KernelKeepOutcome
 
+    /** La passerelle refuse de le garder sans code ([KernelKeptDepositor]) : le même brouillon se garde Kernel ouvert. */
+    public data object CodeNeeded : KernelKeepOutcome
+
     /** Le même brouillon peut repartir ; il n'a pas été validé, ou sa validation n'a pas été confirmée. Kernel fermé entre-temps : il se recompose. */
     public data class Failed(val problem: KernelProblem) : KernelKeepOutcome
 }

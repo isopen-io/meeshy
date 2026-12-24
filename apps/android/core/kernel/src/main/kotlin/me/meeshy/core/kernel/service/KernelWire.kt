@@ -155,6 +155,10 @@ public sealed class KernelServiceError : Exception() {
     public data object VaultFull : KernelServiceError()
     /** Un autre appareil a changé le réglage : [current] est celui de la base, à vérifier avant de le croire. */
     public data class DepositSettingConflict(val current: KernelDepositSettingReply) : KernelServiceError()
+    /** « Demander le code à chaque ajout » est activé : cet ajout ne se fait qu'avec le code. */
+    public data object DepositCodeRequired : KernelServiceError()
+    /** Le jeton de cet ajout ne vaut plus rien : échu, remplacé, ou l'ajout est déjà validé. */
+    public data object DepositTokenInvalid : KernelServiceError()
     public data class Invalid(val code: String?, val reason: String? = null) : KernelServiceError()
     public data class Server(val status: Int) : KernelServiceError()
     public data object AccountSessionExpired : KernelServiceError()

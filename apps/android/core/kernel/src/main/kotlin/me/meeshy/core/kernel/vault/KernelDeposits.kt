@@ -51,6 +51,9 @@ public class KernelDeposits internal constructor(
     /** Cette passerelle sait garder sans code, et la fonction est ouverte. */
     public val isAvailable: Boolean get() = service != null && vault.state.value.status?.deposit?.available == true
 
+    /** Le code ne se redemandera plus ici pour ajouter à [folders] : cette ouverture posera la clé qui y manque. */
+    public fun asksForTheLastTime(folders: Set<String>): Boolean = isAvailable && !requiresCode && !pins.read().keys.keys.containsAll(folders)
+
     // Ouvrir
 
     internal fun read(grant: KernelSessionGrant, masterKey: ByteArray, folders: Map<String, ByteArray>): KernelDepositOpening =
@@ -61,7 +64,7 @@ public class KernelDeposits internal constructor(
         val scope = opening.vault
         val verdict = opening.verdict
         if (scope == null || verdict == null) {
-            if (opening.requiresCode) harden()
+            if (opening.requiresCode) pins.update { it.requiringCode() }
             return opening.erase()
         }
         val earlier = context?.takeIf { it.startedAt == startedAt && it.vault == scope }?.refused.orEmpty()
@@ -131,12 +134,8 @@ public class KernelDeposits internal constructor(
 
     /** Seul un état RELU décide de l'épingle ; aucun événement ne l'efface de lui-même. */
     internal fun statusRead(status: KernelStatus) {
-        val current = status.takeIf { it.state == KernelStatus.State.ACTIVE }?.vaultId?.let { id -> status.epoch?.let { KernelDepositVault.of(id, it) } }
-        pins.update { pin -> if (current != null && pin.isOf(current)) pin else pin.withoutKeys() }
-        if (status.deposit?.requiresCode == true) harden()
+        pins.update { it.after(status) }
     }
-
-    private fun harden() = pins.update { it.copy(setting = it.setting.copy(requiresCode = true)) }
 
     // Lire
 

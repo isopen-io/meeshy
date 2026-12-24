@@ -19,6 +19,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.meeshy.core.kernel.KernelCrypto
 import me.meeshy.core.kernel.KernelCryptoException
+import me.meeshy.core.kernel.deposit.KernelProvenance
 import me.meeshy.core.kernel.kept.KernelKept
 import me.meeshy.core.kernel.kept.KernelKeptDraft
 import me.meeshy.core.kernel.kept.KernelKeptMessage
@@ -240,6 +241,7 @@ public class KernelKeptShelf internal constructor(
         }
         stillInside(startedAt)
         currentCoroutineContext().ensureActive()
+        draft.provenance = KernelProvenance.Session
         val created = withContext(NonCancellable) {
             remote.createKeptItem(sealed, token).also {
                 draft.depositId = it.id
@@ -335,6 +337,7 @@ public class KernelKeptShelf internal constructor(
             }
             val remote = keptService ?: throw KernelServiceError.Unavailable
             val token = vault.session()
+            if (fromStart) vault.owed.beforeListing()
             val asked = if (fromStart) null else cursor
             val page = remote.keptItems(asked, token)
             if (asked != null && page.nextCursor == asked) throw KernelKeptCursorRepeated()

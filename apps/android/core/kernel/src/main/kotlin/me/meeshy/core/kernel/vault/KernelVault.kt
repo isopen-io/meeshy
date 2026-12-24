@@ -85,6 +85,7 @@ public class KernelVault(
 
     /** L'ajout sans code (#25158). */
     public val deposits: KernelDeposits = KernelDeposits(this, depositService, depositPins, crypto)
+    internal val owed = KernelOwedWithdrawals(this, service, depositPins)
 
     public val isAvailable: Boolean get() = opaque != null
     public val isOpen: Boolean get() = state.value.phase == KernelPhase.Open
@@ -225,6 +226,7 @@ public class KernelVault(
                 refresh()
                 if (ring.isOpen() && state.value.phase is KernelPhase.Locked) mutable.update { it.copy(phase = KernelPhase.Open) }
                 deposits.convertAfterOpening(startedAt, isPanel)
+                owed.afterOpening(isPanel)
                 KernelUnlockOutcome.Opened
             } catch (error: KernelServiceError) {
                 outcome(error)

@@ -41,7 +41,7 @@ public interface KernelServiceProviding {
  * Les appels de `/me/kernel` et `/me/media-library`, sans décision produit — miroir de `KernelService.swift`. Un
  * refus devient un [KernelServiceError] typé, lu dans le corps servi, dans le même ordre qu'iOS.
  */
-public class KernelService(private val transport: KernelTransport) : KernelServiceProviding, KernelKeptServiceProviding, KernelDepositServiceProviding, KernelSceneMediaProviding {
+public class KernelService(private val transport: KernelTransport) : KernelServiceProviding, KernelKeptServiceProviding, KernelDepositServiceProviding, KernelDepositingServiceProviding, KernelSceneMediaProviding {
 
     /** L'élément que la passerelle tient pour ce `clientItemId` : le dépôt est IDEMPOTENT. */
     public data class CreatedItem(val id: String, val isCommitted: Boolean)
@@ -167,6 +167,25 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
     override suspend fun discardDeposits(ids: List<String>, session: String): List<String> =
         data(DiscardedWire.serializer(), send("POST", KernelRoute.DEPOSITS_DISCARD.path(), json = json.encodeToString(DiscardBody.serializer(), DiscardBody(ids)), session = session)).discarded
 
+    override suspend fun startDeposit(deposit: KernelSealedDeposit): KernelDepositStarted {
+        val out = data(StartedDepositWire.serializer(), send("POST", KernelRoute.DEPOSITS.path(), json = json.encodeToString(KernelSealedDeposit.serializer(), deposit)))
+        if (out.state in KEPT_STATES) return KernelDepositStarted(out.id, token = null)
+        return KernelDepositStarted(out.id, out.depositToken ?: throw KernelServiceError.Invalid("DECODE"))
+    }
+
+    override suspend fun uploadDepositPart(itemId: String, index: Int, bytes: ByteArray, token: String) {
+        send("PUT", KernelRoute.DEPOSIT_PART.path("id" to itemId, "n" to index.toString()), raw = bytes, deposit = token)
+    }
+
+    override suspend fun commitDeposit(itemId: String, token: String) {
+        val out = data(StartedDepositWire.serializer(), send("POST", KernelRoute.DEPOSIT_COMMIT.path("id" to itemId), json = "{}", deposit = token))
+        if (out.state !in KEPT_STATES) throw KernelServiceError.Invalid("DECODE")
+    }
+
+    override suspend fun abandonDeposit(itemId: String, token: String) {
+        send("DELETE", KernelRoute.DEPOSIT.path("id" to itemId), deposit = token)
+    }
+
     // Source « Scènes »
 
     /** Une page de MES scènes d'un genre ; la recherche taillée ne part que non vide (écran P4). */
@@ -186,8 +205,9 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
         json: String? = null,
         raw: ByteArray? = null,
         session: String? = null,
+        deposit: String? = null,
     ): ByteArray {
-        val response = transport.send(KernelRequest(method, path, query, json, raw, session))
+        val response = transport.send(KernelRequest(method, path, query, json, raw, session, deposit))
         if (isRouteAbsent(response)) throw KernelServiceError.Unavailable
         if (response.status !in 200..299) throw refusal(response.status, response.body, path)
         return response.body
@@ -210,6 +230,8 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
             code == "KERNEL_DEPOSIT_SETTING_CONFLICT" -> KernelServiceError.DepositSettingConflict(
                 KernelDepositSettingReply(err.requiresCode ?: true, err.settingSeal, err.settingVersion ?: 0),
             )
+            code == "KERNEL_DEPOSIT_CODE_REQUIRED" -> KernelServiceError.DepositCodeRequired
+            code == "KERNEL_DEPOSIT_TOKEN_INVALID" -> KernelServiceError.DepositTokenInvalid
             code == "INVALID_PASSWORD" || code == "PASSWORD_REQUIRED" -> KernelServiceError.InvalidPassword
             code == "PASSWORD_NOT_SET" -> KernelServiceError.PasswordNotSet
             status == 429 && path in ERASING -> KernelServiceError.TooManyAttempts
@@ -256,6 +278,7 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
     @Serializable private data class CreatedKeptWire(val id: String, val state: String? = null, val wrappedDek: String = "")
     @Serializable private data class KeptPageWire(val data: List<KernelKeptRow>, val pagination: Pagination? = null)
     @Serializable private data class CreateKeptBody(val clientItemId: String, val category: String, val encryptedManifest: String, val wrappedDek: String, val cipherSize: Long, val partCount: Int)
+    @Serializable private data class StartedDepositWire(val id: String, val state: String? = null, val depositToken: String? = null)
     @Serializable private data class DepositSettingBody(val requiresCode: Boolean, val settingSeal: String, val version: Int, val origin: String)
     @Serializable private data class ConvertBody(val items: List<KernelDepositConversion>, val unreadable: List<String>)
     @Serializable private data class DiscardBody(val ids: List<String>)

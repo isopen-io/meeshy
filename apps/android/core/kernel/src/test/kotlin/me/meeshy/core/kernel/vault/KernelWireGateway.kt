@@ -60,6 +60,8 @@ internal class KernelWireGateway : KernelTransport {
         var vaultId = VAULT_ID
         var epoch = EPOCH
         var beforeKeyIsStored: () -> Unit = {}
+        /** Le jeton de chaque ajout sans code en cours. */
+        val tokens = mutableMapOf<String, String>()
     }
 
     private class Refused(val status: Int, val body: JsonObject) : Exception()
@@ -71,6 +73,9 @@ internal class KernelWireGateway : KernelTransport {
     val ownCodes = mutableSetOf<String>()
     var wrappedMasterKey: String? = null
     var uploadsToDrop = 0
+    /** Les validations gardées dont la réponse se perd. */
+    var commitAnswersToDrop = 0
+    private var served = 0
     var deposits: Deposits? = null
     /** Les codes `HTTP code` que la prochaine requête de ce chemin reçoit. */
     val refusals = mutableMapOf<String, Pair<Int, String>>()
@@ -86,7 +91,7 @@ internal class KernelWireGateway : KernelTransport {
         val body = request.json?.let { Json.parseToJsonElement(it).jsonObject } ?: JsonObject(emptyMap())
         tape += line(request, body)
         return try {
-            refusals.remove(request.path)?.let { (status, code) -> throw Refused(status, buildJsonObject { put("success", false); put("code", code) }) }
+            refusals.remove(request.path)?.let { (status, code) -> refuse(status, code) }
             answer(request, body)
         } catch (refused: Refused) {
             KernelResponse(refused.status, refused.body.toString().encodeToByteArray())
@@ -97,6 +102,7 @@ internal class KernelWireGateway : KernelTransport {
         "${request.method} ${request.path}",
         request.query.takeIf { it.isNotEmpty() }?.joinToString("&", prefix = "?") { (name, value) -> "$name=$value" },
         "session".takeIf { request.session != null },
+        "jeton".takeIf { request.deposit != null },
         request.json?.let { body.keys.joinToString(",", "{", "}") },
         request.raw?.let { "<octets>" },
     ).joinToString(" ")
@@ -113,11 +119,20 @@ internal class KernelWireGateway : KernelTransport {
             "GET items" -> items(request, path)
             "POST items" -> ok(if (path.size == 1) created(body) else committed(path[1]))
             "PUT items" -> uploaded(path[1], path[3].toInt(), request)
-            "DELETE items" -> ok(JsonObject(emptyMap())).also { items.removeAll { it.id == path[1] } }
+            "DELETE items" -> if (items.removeAll { it.id == path[1] }) ok(JsonObject(emptyMap())) else refuse(400, "INVALID_INPUT", "not-found")
             "POST deposit-keys" -> ok(posted(body))
             "PUT deposit-setting" -> ok(set(body))
             "GET deposits" -> envelope { put("data", JsonArray(unconverted(request).map(::sealedRow))) }
-            "POST deposits" -> ok(if (path[1] == "convert") converted(body) else discarded(body))
+            "POST deposits" -> ok(
+                when (path.getOrNull(1)) {
+                    null -> deposited(body)
+                    "convert" -> converted(body)
+                    "discard" -> discarded(body)
+                    else -> validated(path[1], request)
+                },
+            )
+            "PUT deposits" -> uploaded(leased(path[1], request).id, path[3].toInt(), request)
+            "DELETE deposits" -> ok(JsonObject(emptyMap())).also { items.remove(leased(path[1], request)) }
             else -> error("route inattendue : ${request.method} ${request.path}")
         }
     }
@@ -249,6 +264,48 @@ internal class KernelWireGateway : KernelTransport {
         return buildJsonObject { put("discarded", JsonArray(gone.map(::JsonPrimitive))) }
     }
 
+    private fun refuse(status: Int, code: String, reason: String? = null): Nothing =
+        throw Refused(status, buildJsonObject { put("success", false); put("code", code); reason?.let { put("reason", it) } })
+
+    /** La route C : même sceau, même élément, jeton neuf ; une ligne posée avec le code ne se touche pas. */
+    private fun deposited(body: JsonObject): JsonObject {
+        val served = deposits ?: refuse(503, "KERNEL_UNAVAILABLE")
+        if (served.requiresCode) refuse(403, "KERNEL_DEPOSIT_CODE_REQUIRED")
+        if (served.pairs[body.text("folder")]?.keyId != body.text("keyId")) refuse(409, "KERNEL_DEPOSIT_KEY_MISMATCH")
+        val known = items.firstOrNull { it.clientItemId == body.text("clientItemId") }
+        if (known != null && known.state != "PENDING") return buildJsonObject { put("id", known.id); put("state", known.state); put("partCount", known.partCount) }
+        if (known != null && known.depositSeal != body.text("depositSeal")) refuse(409, "KERNEL_DEPOSIT_IN_PROGRESS")
+        val item = known ?: Item(
+            id = nextId(), folder = body.text("folder"), clientItemId = body.text("clientItemId"),
+            cipherSize = body.text("cipherSize").toLong(), partCount = body.text("partCount").toInt(),
+            encryptedManifest = body.text("encryptedManifest"), wrappedDek = null, createdAt = createdAt(),
+            depositSeal = body.text("depositSeal"), depositKeyId = body.text("keyId"),
+        ).also { items += it }
+        val token = "j${served.tokens.size}-${tape.size}"
+        served.tokens[item.id] = token
+        return buildJsonObject { put("id", item.id); put("state", item.state); put("partCount", item.partCount); put("depositToken", token); put("depositExpiresAt", FAR) }
+    }
+
+    private fun leased(id: String, request: KernelRequest): Item =
+        items.firstOrNull { it.id == id && it.state == "PENDING" && request.deposit != null && deposits?.tokens?.get(id) == request.deposit }
+            ?: refuse(403, "KERNEL_DEPOSIT_TOKEN_INVALID")
+
+    private fun validated(id: String, request: KernelRequest): JsonObject {
+        val item = leased(id, request)
+        if ((0 until item.partCount).sumOf { parts[id to it]?.size?.toLong() ?: 0L } != item.cipherSize) refuse(400, "INVALID_INPUT", "size")
+        item.state = "DEPOSITED"
+        checkNotNull(deposits).tokens.remove(id)
+        if (commitAnswersToDrop > 0) {
+            commitAnswersToDrop -= 1
+            throw IOException("coupure")
+        }
+        return buildJsonObject { put("id", id); put("state", item.state) }
+    }
+
+    private fun nextId(): String = "it${served++}"
+
+    private fun createdAt(): String = "2026-12-24T10:%02d:00.000Z".format(items.size)
+
     private fun sealedRow(item: Item): JsonObject = buildJsonObject {
         put("id", item.id)
         put("folder", item.folder)
@@ -266,11 +323,11 @@ internal class KernelWireGateway : KernelTransport {
         val dek = KernelCrypto.randomKey()
         val source = KernelPlainSource.of(plain)
         val item = Item(
-            id = "it${items.size}", folder = folder, clientItemId = clientItemId,
+            id = nextId(), folder = folder, clientItemId = clientItemId,
             cipherSize = KernelCrypto.cipherSize(source.size), partCount = KernelCrypto.partCount(source.size),
             encryptedManifest = manifestJson?.let { KernelCrypto.sealManifestJson(it, dek) }
                 ?: KernelCrypto.sealManifest(KernelManifest(name = name, mimeType = "image/jpeg", plainSize = source.size, addedAtEpochMillis = 1), dek),
-            wrappedDek = null, createdAt = "2026-12-24T10:%02d:00.000Z".format(items.size), state = "DEPOSITED",
+            wrappedDek = null, createdAt = createdAt(), state = "DEPOSITED",
             depositSeal = KernelDepositBox.seal(dek, KernelBase64Url.decode(pair.publicKey)!!, scope.sealAad(clientItemId)),
             depositKeyId = pair.keyId,
         )
@@ -298,11 +355,12 @@ internal class KernelWireGateway : KernelTransport {
 
     private fun created(body: JsonObject): JsonObject {
         val known = items.firstOrNull { it.clientItemId == body.text("clientItemId") }
+            ?.takeUnless { pending -> (pending.state == "PENDING" && pending.depositSeal != null).also { if (it) items.remove(pending) } }
         val item = known ?: Item(
-            id = "it${items.size}", folder = body.text("category"), clientItemId = body.text("clientItemId"),
+            id = nextId(), folder = body.text("category"), clientItemId = body.text("clientItemId"),
             cipherSize = body.text("cipherSize").toLong(), partCount = body.text("partCount").toInt(),
             encryptedManifest = body.text("encryptedManifest"), wrappedDek = body.text("wrappedDek"),
-            createdAt = "2026-12-24T10:%02d:00.000Z".format(items.size),
+            createdAt = createdAt(),
         ).also { items += it }
         return buildJsonObject {
             put("id", item.id)

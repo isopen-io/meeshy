@@ -104,6 +104,48 @@ class KernelDepositServiceTest {
     }
 
     @Test
+    fun `l'ajout sans code part sous son jeton, jamais sous une session du Kernel`() = runTest {
+        val sealed = KernelSealedDeposit("c", "IMAGE", 1, "k", "seal", "m", 29, 1)
+        val started = ok("""{"id":"i","state":"PENDING","partCount":1,"depositToken":"t","depositExpiresAt":"2999-01-01T00:00:00Z"}""")
+        val reply = KernelService(started).startDeposit(sealed)
+        assertThat(reply.id to reply.token).isEqualTo("i" to "t")
+        assertThat(started.request.method to started.request.path).isEqualTo("POST" to "me/kernel/deposits")
+        assertThat(started.sent.keys).containsExactly("clientItemId", "folder", "epoch", "keyId", "depositSeal", "encryptedManifest", "cipherSize", "partCount")
+
+        val part = ok("{}")
+        KernelService(part).uploadDepositPart("i", 2, byteArrayOf(1), "t")
+        val commit = ok("""{"id":"i","state":"DEPOSITED"}""")
+        KernelService(commit).commitDeposit("i", "t")
+        val gone = ok("""{"deleted":true}""")
+        KernelService(gone).abandonDeposit("i", "t")
+
+        val requests = listOf(started, part, commit, gone).map { it.request }
+        assertThat(requests.map { "${it.method} ${it.path}" }).containsExactly(
+            "POST me/kernel/deposits", "PUT me/kernel/deposits/i/parts/2", "POST me/kernel/deposits/i/commit", "DELETE me/kernel/deposits/i",
+        ).inOrder()
+        assertThat(requests.map { it.deposit }).containsExactly(null, "t", "t", "t").inOrder()
+        assertThat(requests.mapNotNull { it.session }).isEmpty()
+    }
+
+    @Test
+    fun `sans jeton, l'element est deja garde, en attente sans jeton, la reponse ne vaut rien`() = runTest {
+        val sealed = KernelSealedDeposit("c", "IMAGE", 1, "k", "seal", "m", 29, 1)
+        assertThat(KernelService(ok("""{"id":"i","state":"DEPOSITED","partCount":1}""")).startDeposit(sealed).token).isNull()
+        assertThat(KernelService(ok("""{"id":"i","state":"COMMITTED","partCount":1}""")).startDeposit(sealed).token).isNull()
+        assertThat(runCatching { KernelService(ok("""{"id":"i","state":"PENDING","partCount":1}""")).startDeposit(sealed) }.isFailure).isTrue()
+        assertThat(runCatching { KernelService(ok("""{"id":"i","state":"PENDING"}""")).commitDeposit("i", "t") }.isFailure).isTrue()
+    }
+
+    @Test
+    fun `les deux refus propres a l'ajout sans code ont leur nom`() = runTest {
+        suspend fun refused(code: String) = runCatching {
+            KernelService(Recorder(403, """{"success":false,"error":"x","code":"$code"}""")).commitDeposit("i", "t")
+        }.exceptionOrNull()
+        assertThat(refused("KERNEL_DEPOSIT_CODE_REQUIRED")).isEqualTo(KernelServiceError.DepositCodeRequired)
+        assertThat(refused("KERNEL_DEPOSIT_TOKEN_INVALID")).isEqualTo(KernelServiceError.DepositTokenInvalid)
+    }
+
+    @Test
     fun `un Kernel plein se dit plein, sans redemander le code`() = runTest {
         val full = Recorder(409, """{"success":false,"error":"x","code":"KERNEL_QUOTA_EXCEEDED"}""")
         val error = runCatching { KernelService(full).createItem("c", KernelCategory.IMAGE, "m", "w", 29, 1, "s") }.exceptionOrNull()!!

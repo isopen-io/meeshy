@@ -17,7 +17,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import me.meeshy.core.kernel.KernelCrypto
-import me.meeshy.core.kernel.KernelManifest
+import me.meeshy.core.kernel.deposit.KernelProvenance
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelItemRow
 import me.meeshy.core.kernel.service.KernelServiceError
@@ -117,17 +117,14 @@ public class KernelLibrary internal constructor(
         return try {
             if (incoming.source.size > KernelCrypto.MAX_PLAIN_SIZE) throw KernelServiceError.Unavailable
             val token = vault.session()
-            val manifest = KernelManifest(
-                name = incoming.name, mimeType = incoming.mimeType, plainSize = incoming.source.size,
-                width = incoming.width, height = incoming.height, durationMs = incoming.durationMs,
-                thumbnail = incoming.thumbnail, addedAtEpochMillis = vault.now(), source = incoming.origin,
-            )
+            val manifest = incoming.manifest(vault.now())
             val partCount = KernelCrypto.partCount(incoming.source.size)
             val (sealedManifest, wrappedDek) = withContext(crypto) {
                 vault.categoryKey(incoming.category).use { ck ->
                     KernelCrypto.sealManifest(manifest, dek) to KernelCrypto.wrapItemKey(dek, ck, incoming.clientItemId)
                 }
             }
+            incoming.provenance = KernelProvenance.Session
             val created = service.createItem(
                 incoming.clientItemId, incoming.category, sealedManifest, wrappedDek,
                 KernelCrypto.cipherSize(incoming.source.size), partCount, token,
