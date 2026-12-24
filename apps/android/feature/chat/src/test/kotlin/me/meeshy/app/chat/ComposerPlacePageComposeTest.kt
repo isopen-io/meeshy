@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -145,6 +146,7 @@ class ComposerPlacePageComposeTest {
         assertThat(fixes.calls).isEqualTo(0)
 
         openTab(TAB)
+        compose.waitUntil(5_000) { fixes.calls > 0 }
         compose.waitForIdle()
         assertThat(fixes.calls).isEqualTo(1)
     }
@@ -156,6 +158,7 @@ class ComposerPlacePageComposeTest {
         compose.onNodeWithText(string(WHY)).assertDoesNotExist()
 
         openTab(TAB)
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(string(WHY)).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText(string(WHY)).assertExists()
         assertThat(fixes.calls).isEqualTo(0)
     }
