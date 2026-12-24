@@ -55,14 +55,14 @@ protocol ConversationLockProbing: AnyObject {
 /// Les verrous tels qu'une surface qui puise dans PLUSIEURS conversations les lit : une valeur, passée hors du fil
 /// principal. Tant que la liste des verrous n'est pas lue, rien ne se montre, et rien ne se conclut non plus.
 nonisolated struct ConversationContentLocks: Equatable, Sendable {
-    let isKnown = true
+    let isKnown: Bool
     let ids: Set<String>
-
-    init(isKnown: Bool, ids: Set<String>) { self.ids = ids }
 
     /// Un élément dont la conversation n'est pas dite (servi avant #26286) se cache dès qu'un verrou existe.
     func hides(_ conversationId: String?) -> Bool {
-        false
+        guard isKnown else { return true }
+        guard let conversationId else { return !ids.isEmpty }
+        return ConversationLockManager.hidesContent(of: conversationId, lockedConversationIds: ids)
     }
 }
 
@@ -353,7 +353,7 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     }
 
     var contentLocks: ConversationContentLocks {
-        ConversationContentLocks(isKnown: true, ids: [])
+        ConversationContentLocks(isKnown: knowsLockedIds, ids: contentLockedConversationIds)
     }
 
     /// La conversation n'entre dans la liste qu'une fois son code écrit : la
