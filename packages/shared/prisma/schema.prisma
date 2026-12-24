@@ -1310,6 +1310,10 @@ model Message {
   lifetimeEndsAt              DateTime?
   /// Quand le balayage a annoncé la fin (`message:expired`), une seule fois.
   lifetimeAnnouncedAt         DateTime?
+  /// #26336 — quand le contenu d'un message échu a quitté cette ligne, sa copie
+  /// scellée prise ou non (`SealedMessageCopy`). Tant qu'il est nul, le règlement
+  /// de l'échéance (`LapsedMessageSettlementService`) reste à faire.
+  lifetimeSettledAt           DateTime?
 
   // ============================================
   // CLIENT-GENERATED IDEMPOTENCY KEY (Phase 4 §6.2)
@@ -7968,4 +7972,58 @@ model KernelSession {
 
   @@index([vaultId])
   @@index([expiresAt])
+}
+
+/// #26336 — la copie SCELLÉE d'un message, hors de toute lecture ordinaire : celle
+/// d'un message échu (`lifetime`), ou celle qu'un signalement a jointe (`report`).
+///
+/// Aucune relation, et c'est voulu : une copie survit au message, à ses pièces
+/// jointes, à la conversation et au signalement qui l'a fait naître. Seul
+/// `services/evidence/messageVault.ts` lit et écrit cette collection.
+model SealedMessageCopy {
+  id                  String    @id @default(auto()) @map("_id") @db.ObjectId
+  messageId           String    @db.ObjectId
+  conversationId      String    @db.ObjectId
+  senderParticipantId String    @db.ObjectId
+  /// Nul pour un invité de lien, qui n'a pas de compte.
+  senderUserId        String?   @db.ObjectId
+  sentAt              DateTime
+  /// `lifetime` | `report`.
+  origin              String
+  /// Le signalement qui l'a jointe ; nul pour `lifetime`.
+  reportId            String?   @db.ObjectId
+  /// Faux quand le texte est celui que le signalant a déclaré (conversation
+  /// chiffrée de bout en bout) : Meeshy n'a pas pu le vérifier.
+  proven              Boolean   @default(true)
+  /// Texte, langue, nom de l'auteur et clés des fichiers, scellés par
+  /// `SECRETS_AT_REST_KEY` (`utils/secret-at-rest.ts`). Jamais servi tel quel.
+  payload             String
+  /// Combien de fichiers scellés vivent dans le dossier de cette copie.
+  fileCount           Int       @default(0)
+  /// Nul tant que le signalement est ouvert ; toujours écrit, jamais absent.
+  destroyAfter        DateTime?
+  createdAt           DateTime  @default(now())
+
+  @@unique([messageId, origin, reportId])
+  @@index([conversationId, sentAt])
+  @@index([senderUserId])
+  @@index([reportId])
+  @@index([destroyAfter])
+}
+
+/// #26336 — une demande de lecture des messages joints à un signalement : une
+/// personne la motive, une AUTRE l'accorde ou la refuse, et l'accès accordé se
+/// ferme seul à `expiresAt`.
+model ReportEvidenceAccess {
+  id          String    @id @default(auto()) @map("_id") @db.ObjectId
+  reportId    String    @db.ObjectId
+  requesterId String    @db.ObjectId
+  reason      String
+  deciderId   String?   @db.ObjectId
+  approvedAt  DateTime?
+  refusedAt   DateTime?
+  expiresAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([reportId, createdAt])
 }

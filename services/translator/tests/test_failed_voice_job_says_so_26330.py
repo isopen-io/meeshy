@@ -10,6 +10,7 @@ import pytest
 from services import translation_pipeline_service as pipeline_module
 from services.audio_pipeline.translation_stage import TranslatedAudioVersion
 from services.translation_pipeline_service import JobStatus, TranslationJob, TranslationPipelineService
+from services.voice_api.operation_handlers import OperationHandlers
 from services.zmq_voice_handler import VoiceHandler
 
 
@@ -88,6 +89,32 @@ async def test_the_translated_sound_travels_with_its_text(service, tmp_path):
     assert base64.b64decode(entry["audioBase64"]) == b"voix anglaise"
     assert entry["audioMimeType"] == "audio/opus"
     assert job.result["translations"][0]["audioBase64"] is None
+
+
+@pytest.mark.parametrize("sent_to_gateway,kept", [(True, False), (False, True)])
+async def test_a_track_the_gateway_received_leaves_the_translator(service, tmp_path, sent_to_gateway, kept):
+    track = tmp_path / "piste.opus"
+    track.write_bytes(b"voix")
+    spoken = TranslatedAudioVersion(
+        language="en", translated_text="Hello", audio_path=str(track), audio_url="/x", duration_ms=1, format="opus",
+        voice_cloned=False, voice_quality=0.0, processing_time_ms=1, audio_mime_type="audio/opus",
+    )
+
+    _, message, _ = await run(service, tmp_path, ["en"], {"en": spoken}, forgets_tracks=sent_to_gateway)
+
+    assert base64.b64decode(message["result"]["translations"][0]["audioBase64"]) == b"voix"
+    assert track.exists() is kept
+
+
+async def test_a_job_received_from_the_gateway_forgets_what_it_sent_back():
+    submit_job = AsyncMock(return_value=SimpleNamespace(id="j"))
+    handler = OperationHandlers.__new__(OperationHandlers)
+    handler.translation_pipeline = SimpleNamespace(submit_job=submit_job)
+
+    await handler.handle_translate_async("/a", ["en"], "fr", "u1", False, None, 1, job_id="j", owns_audio=True)
+
+    assert submit_job.await_args.kwargs["owns_audio"] is True
+    assert submit_job.await_args.kwargs["forgets_tracks"] is True
 
 
 async def test_the_job_carries_the_id_its_requester_recorded(service):

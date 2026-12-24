@@ -8,6 +8,7 @@ import { externalConversationPeerIndexes } from './external-conversation-peer-in
 import { kernelContactAliasFriendSuggestionIndexes } from './kernel-contact-alias-friend-suggestion-indexes';
 import { messageLifetimeIndexes } from './message-lifetime-indexes';
 import { conversationBackgroundFileIndex } from './conversation-background-file-index';
+import { sealedMessageCopyIndexes } from './sealed-message-copy-indexes';
 import type { NamedMigration } from './types';
 
 export type { NamedMigration, NamedMigrationContext } from './types';
@@ -28,4 +29,5 @@ export const NAMED_MIGRATIONS: readonly NamedMigration[] = [
   kernelContactAliasFriendSuggestionIndexes,
   messageLifetimeIndexes,
   conversationBackgroundFileIndex,
+  sealedMessageCopyIndexes,
 ];
