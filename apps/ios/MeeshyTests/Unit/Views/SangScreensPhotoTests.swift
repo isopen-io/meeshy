@@ -428,13 +428,14 @@ final class SangScreensPhotoTests: XCTestCase {
     /// La rangée sous la main : une réponse est coupée par le bord, donc elle se devine défilante ; la dernière s'atteint,
     /// et faire défiler n'envoie rien.
     func test_sonnerie_laRangeeDepasseDuBord_etDefilerNEnvoieRien() throws {
-        for size in [Self.small, Self.screen, Self.large] {
+        let sizes = [Self.small, CGSize(width: 393, height: 852), Self.screen, CGSize(width: 430, height: 932), Self.large]
+        for (size, type) in sizes.flatMap({ size in [DynamicTypeSize.large, .xxLarge, .xxxLarge].map { (size, $0) } }) {
             var played: [String] = []
             let ring = BringRing(bringId: "bring", fromUserId: "awa", toUserId: "moi", sentAt: "", expiresAt: "", message: nil)
             let screen = RenderedScreen(BringRingView(
                 incoming: BringIncoming(ring: ring, name: "Awa", avatarURL: nil, bannerURL: nil, deadline: Date().addingTimeInterval(120)),
                 isChoosing: false, onStop: { played.append("stop") }, onReply: { played.append($0.rawValue) }, loadImage: { _ in nil }
-            ).environment(\.scenePhase, .active), size: size)
+            ).environment(\.scenePhase, .active).dynamicTypeSize(type), size: size)
             defer { screen.dismount() }
             func rows(in view: UIView) -> [UIScrollView] { [view as? UIScrollView].compactMap { $0 } + view.subviews.flatMap(rows) }
             let row = try XCTUnwrap(rows(in: screen.root).first { $0.contentSize.width > $0.bounds.width + 1 }, "rien ne défile")
@@ -445,6 +446,31 @@ final class SangScreensPhotoTests: XCTestCase {
             XCTAssertLessThanOrEqual(try XCTUnwrap(screen.frame(labeled: BringPhrases.spoken(.yep))).maxX, size.width)
             XCTAssertEqual(played, [])
         }
+    }
+
+    /// Dans chaque langue, à chaque taille de texte et sur chaque iPhone, le bord coupe une réponse sans que les tuiles
+    /// s'élargissent à vue d'œil.
+    func test_sonnerie_leBordCoupeUneReponse_dansToutesLesLangues() throws {
+        let sizes: [UIContentSizeCategory] = [.small, .large, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge]
+        for language in ["fr", "en", "de", "es", "it", "pt-BR", "ar"] {
+            let bundle = try XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:)), language)
+            for category in sizes {
+                for visible in [CGFloat(375), 393, 402, 430, 440] {
+                    let isCompact = visible < 390
+                    let style = UIFont.preferredFont(forTextStyle: isCompact ? .subheadline : .body,
+                                                     compatibleWith: UITraitCollection(preferredContentSizeCategory: category))
+                    let font = UIFont.systemFont(ofSize: style.pointSize, weight: .semibold)
+                    let widths = BringPhrases.quickReplies.map { reply in
+                        (BringPhrases.text(reply, bundle: bundle) as NSString).size(withAttributes: [.font: font]).width.rounded(.up)
+                            + 14 + (isCompact ? 26 : 32)
+                    }
+                    let stretch = BringReplyRowRule.stretch(widths: widths, visibleWidth: visible)
+                    XCTAssertTrue(BringReplyRowRule.cutsAReply(widths: widths.map { $0 + stretch }, visibleWidth: visible),
+                                  "\(language) \(category.rawValue) \(visible) : \(stretch)")
+                }
+            }
+        }
+        XCTAssertEqual(BringReplyRowRule.stretch(widths: [40, 40], visibleWidth: 402), 0, "tout tient : rien à élargir")
     }
 
     func test_sonnerie_chaqueReponse_envoieLaSienne_dansLaRangeeCommeDansLePanneau() {
