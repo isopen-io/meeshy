@@ -10,19 +10,9 @@ describe('storyPrism — le prisme du lecteur, le choix en tête', () => {
     expect(storyPrism({ readerLanguages, choice: AUTO_CHOICE })).toBe(readerLanguages);
   });
 
-  test('explore "de" sur ["fr", "en"] => ["de", "fr", "en"], jamais une seconde insertion', () => {
-    expect(storyPrism({ readerLanguages: ['fr', 'en'], choice: { kind: 'explore', language: 'de' } })).toEqual([
-      'de',
-      'fr',
-      'en',
-    ]);
-  });
-
-  test('explore "fr" sur ["fr", "en"] => ["fr", "en"] — DÉDUPLIQUÉ', () => {
-    expect(storyPrism({ readerLanguages: ['fr', 'en'], choice: { kind: 'explore', language: 'fr' } })).toEqual([
-      'fr',
-      'en',
-    ]);
+  test('explore rend la seule langue choisie : elle ou l’original, jamais une troisième (#26314)', () => {
+    expect(storyPrism({ readerLanguages: ['fr', 'en'], choice: { kind: 'explore', language: 'de' } })).toEqual(['de']);
+    expect(storyPrism({ readerLanguages: ['fr', 'en'], choice: { kind: 'explore', language: 'fr' } })).toEqual(['fr']);
   });
 
   test('original => [] — la sentinelle iOS est une chaîne VIDE', () => {
@@ -47,10 +37,10 @@ describe('la descente sur st-amie-1 — le rang 0 n’est PAS un court-circuit',
     });
   };
 
-  test('témoin de RANG — explore "de" (aucune traduction allemande) sur lecteur ["fr"] => "Bonjour depuis le parc !", langue "fr"', () => {
+  test('explore "de" sans traduction allemande => l’original "Hello from the park!", langue "en"', () => {
     const result = servedFor({ kind: 'explore', language: 'de' });
-    expect(result.text).toBe('Bonjour depuis le parc !');
-    expect(result.language).toBe('fr');
+    expect(result.text).toBe('Hello from the park!');
+    expect(result.language).toBe('en');
   });
 
   test('explore "en" => l’ORIGINAL "Hello from the park!", langue "en", translated:false', () => {

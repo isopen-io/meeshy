@@ -52,7 +52,9 @@ import { emitMessageNewBestEffort, messageNewLiveAudience } from './messageNewEm
 import { emitMessageNewByLanguage } from './messageNewByLanguage';
 import { readerSignedPlanBestEffort } from './readerSignedDelivery';
 import { offlineSignedPayload } from './offlineSignedPayload';
-import { flooredAudience, flooredMessageContext, flooredTarget } from './flooredAudience';
+import { flooredMessageContext, flooredTarget, pieceTextAudience } from './flooredAudience';
+import { mediaSideContentMayTravel } from '../services/attachments/mediaSideContent';
+import { emitOpenedPieceUpdated, emitPieceProcessingFailed } from './protectedPieceEvents';
 import { emitAttachmentUpdated } from './emitAttachmentUpdated';
 import { buildTranslationEvent } from './buildTranslationEvent';
 import { deliverTextTranslation, type TextTranslationReady } from './deliverTextTranslation';
@@ -98,8 +100,6 @@ import type {
   SocketIOResponse,
   MessageType,
   TranslationFailedEventData,
-  AudioTranslationFailedEventData,
-  TranscriptionFailedEventData,
   AudioTranslationEventData,
   SocketIOMessage,
 } from '@meeshy/shared/types/socketio-events';
@@ -2213,30 +2213,11 @@ export class MeeshySocketIOManager {
     error: string;
     errorCode?: string;
   }): Promise<void> {
-    try {
-      const msg = await this.prisma.message.findUnique({
-        where: { id: data.messageId },
-        select: { conversationId: true },
-      });
-      if (!msg) return;
-      const payload: AudioTranslationFailedEventData = {
-        messageId: data.messageId,
-        attachmentId: data.attachmentId,
-        conversationId: msg.conversationId,
-        error: data.error,
-        errorCode: data.errorCode,
-        taskId: data.taskId,
-      };
-      this.io.to(ROOMS.conversation(msg.conversationId)).emit(SERVER_EVENTS.AUDIO_TRANSLATION_FAILED, payload);
-      logger.warn('audio:translation-failed broadcast', {
-        messageId: data.messageId,
-        attachmentId: data.attachmentId,
-        conversationId: msg.conversationId,
-        error: data.error,
-      });
-    } catch (error) {
-      logger.error('failed to broadcast audio:translation-failed', { data, error });
-    }
+    logger.warn('audio_translation_failed', { messageId: data.messageId, attachmentId: data.attachmentId, error: data.error });
+    await emitPieceProcessingFailed({
+      io: this.io, prisma: this.prisma, event: SERVER_EVENTS.AUDIO_TRANSLATION_FAILED, failure: data,
+      onError: (error) => logger.error('failed to announce audio_translation_failed', { messageId: data.messageId, error }),
+    });
   }
 
   private async _handleTranscriptionFailed(data: {
@@ -2246,30 +2227,11 @@ export class MeeshySocketIOManager {
     error: string;
     errorCode?: string;
   }): Promise<void> {
-    try {
-      const msg = await this.prisma.message.findUnique({
-        where: { id: data.messageId },
-        select: { conversationId: true },
-      });
-      if (!msg) return;
-      const payload: TranscriptionFailedEventData = {
-        messageId: data.messageId,
-        attachmentId: data.attachmentId,
-        conversationId: msg.conversationId,
-        error: data.error,
-        errorCode: data.errorCode,
-        taskId: data.taskId,
-      };
-      this.io.to(ROOMS.conversation(msg.conversationId)).emit(SERVER_EVENTS.TRANSCRIPTION_FAILED, payload);
-      logger.warn('audio:transcription-failed broadcast', {
-        messageId: data.messageId,
-        attachmentId: data.attachmentId,
-        conversationId: msg.conversationId,
-        error: data.error,
-      });
-    } catch (error) {
-      logger.error('failed to broadcast audio:transcription-failed', { data, error });
-    }
+    logger.warn('transcription_failed', { messageId: data.messageId, attachmentId: data.attachmentId, error: data.error });
+    await emitPieceProcessingFailed({
+      io: this.io, prisma: this.prisma, event: SERVER_EVENTS.TRANSCRIPTION_FAILED, failure: data,
+      onError: (error) => logger.error('failed to announce transcription_failed', { messageId: data.messageId, error }),
+    });
   }
 
   /**
@@ -2374,8 +2336,8 @@ export class MeeshySocketIOManager {
       // qui a le droit de LIRE ce message. `_broadcastAttachmentUpdated`, sept
       // lignes plus bas, applique déjà cette loi (#17025) ; ce canal-ci partait
       // nu à toute la room, donc une milliseconde AVANT elle.
-      const audience = await flooredAudience(
-        this.prisma, normalizedId, data.messageId,
+      const audience = await pieceTextAudience(
+        this.prisma, normalizedId, data,
         (error) => logger.error('transcription:ready readership unresolvable — not broadcast', error, { messageId: data.messageId, conversationId: normalizedId }),
         { protection },
       );
@@ -2425,8 +2387,13 @@ export class MeeshySocketIOManager {
         // Whisper ou le TTS finissait de l'enrichir.
         select: attachmentSocketSelect,
       });
-      if (!fresh) {
-        logger.warn(`⚠️ [SocketIOManager] Cannot broadcast attachment-updated: attachment ${attachmentId} not found`);
+      if (!fresh) return;
+      // #21818 — le texte d'une pièce protégée n'arrive, et ne s'annonce, qu'à qui l'a ouverte.
+      if (!mediaSideContentMayTravel(fresh, fresh.message)) {
+        await emitOpenedPieceUpdated({
+          io: this.io, prisma: this.prisma, conversationId: normalizedConversationId, messageId, attachment: fresh,
+          onError: (error) => logger.error('protected attachment-updated withheld', error, { messageId, attachmentId }),
+        });
         return;
       }
       await emitAttachmentUpdated({
@@ -2536,8 +2503,8 @@ export class MeeshySocketIOManager {
       // #18623 — la jumelle de `transcription:ready` : la charge porte le TEXTE
       // traduit, ses `segments`, ET l'URL de la piste TTS. Même loi, même
       // arbitrage.
-      const audience = await flooredAudience(
-        this.prisma, normalizedId, data.messageId,
+      const audience = await pieceTextAudience(
+        this.prisma, normalizedId, data,
         (error) => logger.error('audio-translation readership unresolvable — not broadcast', error, { messageId: data.messageId, conversationId: normalizedId }),
         { protection },
       );

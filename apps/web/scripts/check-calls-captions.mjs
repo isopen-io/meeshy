@@ -48,6 +48,7 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { readTranslated } from './lib/automatic-translation.mjs';
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { auRepos } from './lib/reach-at-rest.mjs';
@@ -210,6 +211,7 @@ try {
   ]) {
     const label = `${width}×${height}${withSpeech ? '' : ' sans reconnaissance vocale'}`;
     const context = await browser.newContext({ viewport: { width, height }, locale: 'fr-FR', colorScheme: process.env.CAPTURE_SCHEME === 'dark' ? 'dark' : 'light', permissions: ['camera', 'microphone'] });
+    await readTranslated(context);
     await context.addInitScript(ARM_PEER_AND_SPEECH, withSpeech);
     const page = await context.newPage();
     page.setDefaultTimeout(10_000);

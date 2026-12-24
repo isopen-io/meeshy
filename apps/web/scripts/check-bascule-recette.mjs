@@ -122,8 +122,8 @@ check(
 );
 
 const deadLink = await settle('/chat/mshy_recette_inexistant');
-await page.waitForSelector('[role="alert"]', { timeout: SETTLE_MS }).catch(() => {});
-const deadLinkAlert = await page.locator('[role="alert"]').count();
+await page.waitForSelector('[role="alert"]:not(.sr-only)', { timeout: SETTLE_MS }).catch(() => {});
+const deadLinkAlert = await page.locator('[role="alert"]:not(.sr-only)').count();
 check(
   deadLink.pathname === '/chat/mshy_recette_inexistant' && deadLinkAlert >= 1,
   `/chat/:lien inconnu reste sur l'invitation et dit son refus (alertes : ${deadLinkAlert}, chemin : ${deadLink.pathname})`,
@@ -136,8 +136,8 @@ check(
 );
 
 const deletion = await settle('/account/deletion?token=recette_invalide&action=confirm');
-await page.waitForSelector('button, [role="alert"]', { timeout: SETTLE_MS }).catch(() => {});
-const deletionControls = await page.locator('button, [role="alert"]').count();
+await page.waitForSelector('button, [role="alert"]:not(.sr-only)', { timeout: SETTLE_MS }).catch(() => {});
+const deletionControls = await page.locator('button, [role="alert"]:not(.sr-only)').count();
 check(
   deletion.pathname === '/account/deletion' && deletionControls >= 1,
   `le lien d'e-mail de suppression de compte s'ouvre sans session sur sa page (chemin : ${deletion.pathname}, contrôles : ${deletionControls})`,
