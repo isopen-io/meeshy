@@ -44,11 +44,12 @@ type PickerProps = {
   readonly language: InterfaceLanguage;
   readonly kit: CallRowsKit;
   readonly glyph: ReactNode;
-  readonly captioned: boolean;
+  /** Le diamètre du disque dans un rail ; absent, celui d’une rangée. */
+  readonly size?: 44;
   readonly data: Readonly<Record<`data-${string}`, string>>;
 };
 
-export function CallCameraPicker({ call, language, kit, glyph, captioned, data }: PickerProps) {
+export function CallCameraPicker({ call, language, kit, glyph, size, data }: PickerProps) {
   const [cameras, setCameras] = useState<readonly CameraOption[] | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const open = cameras !== null;
@@ -86,7 +87,7 @@ export function CallCameraPicker({ call, language, kit, glyph, captioned, data }
 
   return (
     <>
-      <kit.Button label={label} glyph={glyph} onPress={toggle} tone={open ? 'active' : 'disc'} expanded={open} controls={CAMERA_PICKER_ID} popup {...(captioned ? { caption: translateCallControls(language, 'callControls.cameraPicker') } : { size: 44 })} data={data} />
+      <kit.Button label={label} glyph={glyph} onPress={toggle} tone={open ? 'active' : 'disc'} expanded={open} controls={CAMERA_PICKER_ID} popup {...(size === undefined ? {} : { size })} caption={translateCallControls(language, 'callControls.cameraPicker')} data={data} />
       {open && typeof document !== 'undefined'
         ? createPortal(
             <div className="fixed inset-0 z-[230] flex items-end justify-center p-4 pb-safe" data-call-camera-picker="">

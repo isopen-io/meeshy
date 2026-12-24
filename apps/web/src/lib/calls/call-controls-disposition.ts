@@ -67,6 +67,9 @@ const familyRows = (set: CallControlSet): readonly CallFamilyRow[] =>
 /** Le menu ouvert, ou la feuille des personnes (G3.5), montrent les rangées ; une option de la pilule les remplace. */
 const showsFamilyRows = (layer: CallScreenLayer): boolean => layer.kind === 'menu' || (layer.kind === 'panel' && !panelInThePill(layer.panel));
 
+/** La rangée de base se légende dès que `(…)` déploie ses familles, en duo comme à plusieurs (#24247, miroir de `captionsBaseRow(for:)` d'iOS) — jamais au repos ni sous une option dessinée dans la pilule. */
+export const captionsBaseRow = (layer: CallScreenLayer): boolean => showsFamilyRows(layer);
+
 /** Les rails à l'écran : ceux que le `(…)` ouvert fait sortir, à deux seulement. */
 export function railRows(disposition: CallControlsDisposition, set: CallControlSet, layer: CallScreenLayer): readonly CallFamilyRow[] {
   return disposition === 'rails' && showsFamilyRows(layer) ? familyRows(set) : [];

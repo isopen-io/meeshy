@@ -89,7 +89,7 @@ export function CallButton({ label, glyph, onPress, tone = 'disc', prominent = f
   return (
     <button ref={host} type="button" {...aria} onClick={press} disabled={disabled} {...data} className="call-button-press flex shrink-0 flex-col items-center gap-1 rounded-2xl">
       {face}
-      <span aria-hidden className="max-w-[4.5rem] truncate text-mini text-on-media">
+      <span aria-hidden className="max-w-[4.5rem] truncate text-mini leading-4 text-on-media" data-call-caption="">
         {caption}
       </span>
     </button>

@@ -25,9 +25,9 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
  * qu'elles se posent (`call-controls-disposition.ts`) :
  *
  * - À DEUX, un RAIL vertical par famille sur les bords de l'écran (`CallActionRail`) :
- *   « Mon image » au début, « L'appel » à la fin, des boutons de 44 sans
- *   légende dans une capsule de verre, que le doigt fait défiler quand l'écran
- *   est court. ↑ et ↓ vont au voisin ;
+ *   « Mon image » au début, « L'appel » à la fin, des boutons de 44 légendés
+ *   comme dans les rangées (#24247) dans une capsule de verre, que le doigt fait
+ *   défiler quand l'écran est court. ↑ et ↓ vont au voisin ;
  * - À PLUSIEURS, la pilule GRANDIT vers le haut et monte une RANGÉE par famille
  *   (`CallActionRows`) — « Mon image », puis « L'appel » —, légendée en petites
  *   capitales, qui DÉFILE À L'HORIZONTALE (accrochage aux boutons, jamais de
@@ -225,7 +225,7 @@ function captionsAction({ call, language }: ActionContext): ActionView {
   };
 }
 
-/** Une rangée de la pilule légende ses boutons ; un rail n'en porte pas et tient des cibles de 44. */
+/** Une rangée de la pilule et un rail légendent leurs boutons ; le rail garde un disque de 44 dans une cellule de 64 (`RAIL_CELL`). */
 type Variant = 'row' | 'rail';
 
 const RAIL_BUTTON = 44;
@@ -240,7 +240,8 @@ function ActionButton({ view, kit, variant }: { readonly view: ActionView; reado
       {...(view.pressed === undefined ? {} : { pressed: view.pressed })}
       {...(view.expanded === undefined || view.panel === undefined ? {} : { expanded: view.expanded, controls: kit.panelIds[view.panel], popup: true })}
       {...(view.disabled === undefined ? {} : { disabled: view.disabled })}
-      {...(variant === 'rail' ? { size: RAIL_BUTTON } : { caption: view.caption })}
+      {...(variant === 'rail' ? { size: RAIL_BUTTON } : {})}
+      caption={view.caption}
       data={{ ...view.data, [ROW_ITEM]: '' }}
     />
   );
@@ -264,7 +265,8 @@ function RecordButton({ language, panels, kit, variant }: { readonly language: I
       tone={idle ? (choosing ? 'active' : 'disc') : 'danger'}
       {...(idle ? { expanded: choosing, controls: kit.panelIds.record, popup: true } : { pressed: kind === 'recording' })}
       disabled={kind === 'asking'}
-      {...(variant === 'rail' ? { size: RAIL_BUTTON } : { caption: translate(language, 'call.record.short') })}
+      {...(variant === 'rail' ? { size: RAIL_BUTTON } : {})}
+      caption={translate(language, 'call.record.short')}
       data={{ 'data-call-record': kind, [ROW_ITEM]: '' }}
     />
   );
@@ -280,7 +282,7 @@ function Family({ actions, context, variant }: { readonly actions: readonly (Min
           {action === 'record' ? (
             <RecordButton language={context.language} panels={context.panels} kit={context.kit} variant={variant} />
           ) : action === 'camera-picker' ? (
-            <CallCameraPicker call={context.call} language={context.language} kit={context.kit} glyph={pickerGlyph(context.kit)} captioned={variant === 'row'} data={{ 'data-call-control': 'camera-picker', [ROW_ITEM]: '' }} />
+            <CallCameraPicker call={context.call} language={context.language} kit={context.kit} glyph={pickerGlyph(context.kit)} {...(variant === 'rail' ? { size: RAIL_BUTTON } : {})} data={{ 'data-call-control': 'camera-picker', [ROW_ITEM]: '' }} />
           ) : action === 'camera' || action === 'flip' || action === 'effects' || action === 'screen' ? (
             <ActionButton view={mineAction(action, context)} kit={context.kit} variant={variant} />
           ) : (
@@ -312,7 +314,7 @@ const RAIL_FADE = { maskImage: edgeFadeMask('to bottom') } as const;
 
 /**
  * UN RAIL (#17327) — une famille en colonne de verre sur le bord de l'écran :
- * des boutons de 44 sans légende, qui défilent DANS la capsule quand l'écran
+ * des boutons de 44 légendés, qui défilent DANS la capsule quand l'écran
  * est court (paysage), en s'effaçant en fondu en haut comme en bas (facture
  * #17406) — le verre, lui, reste entier : le fondu est posé sur ce qui défile,
  * jamais sur la capsule, et les disques des boutons n'ont pas de flou qu'il
@@ -327,10 +329,10 @@ export function CallActionRail({ call, row, language, panels, kit }: { readonly 
       aria-label={translate(language, FAMILY_LEGEND[row.family])}
       aria-orientation="vertical"
       onKeyDown={onRowKeyDown}
-      className="glass-call pointer-events-auto flex max-h-full flex-col overflow-hidden rounded-full"
+      className="glass-call pointer-events-auto flex max-h-full flex-col overflow-hidden rounded-[28px]"
       data-call-rail={row.family}
     >
-      <div className="flex min-h-0 flex-col items-center gap-2 overflow-y-auto overscroll-contain p-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0" style={RAIL_FADE} data-call-rail-scroll="">
+      <div className="flex min-h-0 flex-col items-center gap-2 overflow-y-auto overscroll-contain p-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:w-16 [&>*]:shrink-0" style={RAIL_FADE} data-call-rail-scroll="">
         <Family actions={row.actions} context={context} variant="rail" />
       </div>
     </div>

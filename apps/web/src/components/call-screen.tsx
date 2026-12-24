@@ -22,7 +22,7 @@ import { PREVIEW_EXPOSURE_KEY, previewExposure } from '@/lib/calls/call-preview-
 import type { EffectsCategory } from '@/lib/calls/call-effects-mode-rule';
 import { once, preloadedView } from '@/lib/calls/preloaded-view';
 import { callControlSet, cameraSwitchOf, isVideoScene, tapStowsChrome, type CameraSwitch } from '@/lib/calls/call-controls';
-import { controlsDisposition, participantCountOf, pillRows, railRows, railsBySide, unfoldsPill } from '@/lib/calls/call-controls-disposition';
+import { captionsBaseRow, controlsDisposition, participantCountOf, pillRows, railRows, railsBySide, unfoldsPill } from '@/lib/calls/call-controls-disposition';
 import { JOURNAL_COLUMN_PLACE, useEscapeFolds, useJournalDock } from '@/lib/calls/call-journal-dock';
 import { browserPipSupport, requestCallPip, shouldOfferPip } from '@/lib/calls/call-pip';
 import { callPillText, PILL_TEXT_WIDTH_CLASS, pillCompactsAudioStage, pillStaysWhenChromeStowed, type CallPillText } from '@/lib/calls/call-pill-text';
@@ -821,6 +821,7 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
                     language={language}
                     rows={pillRows(disposition, set, shown)}
                     expanded={expanded}
+                    captioned={captionsBaseRow(shown)}
                     grown={grown}
                     onToggle={() => send({ type: 'toggle-menu' })}
                     prominent={sharedScreenShown}

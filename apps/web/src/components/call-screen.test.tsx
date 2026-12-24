@@ -362,6 +362,45 @@ describe('CallScreen — les gestes de la vue « C adapté » (#8391)', () => {
     view.done();
   });
 
+  const captionOf = (button: Element) => button.querySelector('[data-call-caption]')?.textContent ?? null;
+
+  test('en duo, chaque bouton des deux rails porte sous son icône la légende de sa rangée de groupe (#24247)', async () => {
+    const group = mount({ isGroup: true, cameraOn: true, members: peers }, { color: true, blur: false });
+    group.press('[data-call-more]');
+    await act(async () => {});
+    const rows = [...group.host.querySelectorAll('[data-call-row-scroll] button')].map((button) => [button.getAttribute('aria-label'), captionOf(button)] as const);
+    group.done();
+    const duo = mount({ cameraOn: true, members: { 'u-peer': member() } }, { color: true, blur: false });
+    duo.press('[data-call-more]');
+    await frame();
+    const rails = [...duo.host.querySelectorAll('[data-call-rail] button')].map((button) => [button.getAttribute('aria-label'), captionOf(button)] as const);
+    expect(rails.map(([, caption]) => caption)).not.toContain(null);
+    expect(rails).toEqual(rows);
+    expect(rails.slice(0, 4).map(([, caption]) => caption)).toEqual(['Caméra', 'Retourner', 'Effets', 'Écran']);
+    expect(duo.find('[data-call-rail="mine"] [data-call-control="camera"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(duo.find('[data-call-rail="mine"] [data-call-control="camera"] [data-kit-btn-kind]')?.getAttribute('data-kit-btn-kind')).toBe('active');
+    duo.done();
+  });
+
+  const baseRowCaptions = (host: HTMLElement) => [...host.querySelectorAll('[data-call-base-row] button')].map(captionOf);
+
+  for (const [label, overrides] of [
+    ['en duo', { members: { 'u-peer': member() } }],
+    ['en groupe', { isGroup: true, members: peers }],
+  ] as const) {
+    test(`la rangée de base se légende quand (…) est ouvert, ${label}, et reste nue au repos comme sous une option de la pilule (#24247)`, async () => {
+      const view = mount(overrides);
+      expect(baseRowCaptions(view.host)).toEqual([null, null, null, null]);
+      view.press('[data-call-more]');
+      await frame();
+      await act(async () => {});
+      expect(baseRowCaptions(view.host)).toEqual(['Plus', 'Micro', 'Sortie', 'Raccrocher']);
+      view.press('[data-call-control="react"]');
+      expect(baseRowCaptions(view.host)).toEqual([null, null, null, null]);
+      view.done();
+    });
+  }
+
   test('en duo, ranger (…) renvoie chaque rail vers SON bord, puis le démonte : rien ne disparaît d’un coup (#17327)', async () => {
     const view = mount({ members: { 'u-peer': member() } });
     view.press('[data-call-more]');

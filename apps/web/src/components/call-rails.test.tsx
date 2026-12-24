@@ -144,7 +144,7 @@ describe('CallScreen — les rails du duo laissent ma vignette visible (#17429)'
     view.done();
   });
 
-  test('la zone des rails est celle que la loi mesure : 3,5 rem sous la zone sûre, 6,5 rem au-dessus d’elle, jusqu’en bas dès 35 rem', () => {
+  test('la zone des rails est celle que la loi mesure : 3,5 rem sous la zone sûre, 7 rem au-dessus d’elle, jusqu’en bas dès 35 rem', () => {
     const view = mount();
     const zone = view.host.querySelector('[data-call-rails]')?.className ?? '';
     expect(zone).toContain(`top-${RAILS_TOP / 4}`);
