@@ -90,6 +90,114 @@ final class ComposerPanelSearchTests: XCTestCase {
     private func write(_ text: String) {
         ComposerDrawerSelection.search(.contact, prompt: "p", in: binding, onFocusChange: nil).text.wrappedValue = text
     }
+
+    func test_outcome_whileAListIsStillRead_neverSaysNothing() {
+        XCTAssertEqual(ComposerPanelSearchOutcome.of(isSearching: true, inFilter: 0, isReading: true, inTab: 0), .reading)
+        XCTAssertEqual(ComposerPanelSearchOutcome.of(isSearching: true, inFilter: 0, isReading: true, inTab: 2), .elsewhere,
+                       "ce qui est déjà trouvé ailleurs se propose sans attendre")
+        XCTAssertEqual(ComposerPanelSearchOutcome.of(isSearching: true, inFilter: 1, isReading: true, inTab: 1), .list)
+    }
+
+    // MARK: Le texte du panneau, remis aux pages
+
+    private func query(_ tab: ComposerDrawerTab, _ box: SelectionBox) throws -> ComposerPanelQuery {
+        try XCTUnwrap(ComposerDrawerSelection.query(tab, in: box.binding))
+    }
+
+    private final class SelectionBox {
+        var value = ComposerDrawerSelection()
+        var binding: Binding<ComposerDrawerSelection> { Binding(get: { self.value }, set: { self.value = $0 }) }
+    }
+
+    func test_query_clearingTheText_alsoLeavesEverywhere() throws {
+        let box = SelectionBox()
+        try query(.emoji, box).write("coeur")
+        try query(.emoji, box).onEverywhere(true)
+        XCTAssertTrue(try query(.emoji, box).everywhere)
+        XCTAssertEqual(try query(.stickers, box).text, "", "chaque onglet a son texte")
+
+        try query(.emoji, box).write("")
+        XCTAssertFalse(try query(.emoji, box).everywhere)
+        XCTAssertFalse(try query(.emoji, box).isSearching)
+    }
+
+    /// Le geste gardé d'AVANT « Chercher partout » est celui que la puce joue après.
+    func test_chip_drawnBeforeEverywhere_stillBringsBackToItsFilter() throws {
+        let box = SelectionBox()
+        var chosen: String?
+        let filters = MeeshyAddPanelFilters(chips: [MeeshyChip(id: "gif", title: "GIF")], selection: ["recents"], label: "") { chosen = $1 }
+        let before = filters.searched(try query(.stickers, box))
+        XCTAssertEqual(before.selection, ["recents"])
+        try query(.stickers, box).onEverywhere(true)
+        XCTAssertEqual(filters.searched(try query(.stickers, box)).selection, [])
+
+        before.onChange(["gif"], "gif")
+        XCTAssertFalse(try query(.stickers, box).everywhere)
+        XCTAssertEqual(chosen, "gif")
+    }
+
+    func test_query_everywhereInMeeshy_goesToTheChipThatShowsEveryFile_andKeepsTheText() throws {
+        let box = SelectionBox()
+        box.value.meeshyChip = .file(.documents)
+        try query(.meeshy, box).write("contrat")
+        try query(.meeshy, box).onEverywhere(true)
+        XCTAssertEqual(box.value.meeshyChip, .file(.recents))
+        XCTAssertEqual(try query(.meeshy, box).text, "contrat")
+    }
+
+    func test_kernel_hasNoField_untilItSaysItCanBeSearched() throws {
+        let box = SelectionBox()
+        XCTAssertFalse(box.value.isSearchable(.kernel), "fermé : rien à y chercher")
+        XCTAssertTrue(box.value.isSearchable(.stickers))
+        try query(.kernel, box).onSearchable(true)
+        XCTAssertTrue(box.value.isSearchable(.kernel))
+        try query(.kernel, box).onSearchable(false)
+        XCTAssertFalse(box.value.isSearchable(.kernel))
+    }
+
+    func test_emoji_searchAddsToTheChosenCategory() {
+        let faces = EmojiCategory(name: "Visages", icon: "face.smiling", emojis: ["😀", "😢"])
+        let symbols = EmojiCategory(name: "Symboles", icon: "heart", emojis: ["❤️", "💔"])
+        let state = ComposerEmojiDrawerState(recents: ["❤️"], chosen: .category(0), categories: [faces, symbols]) { _ in }
+        XCTAssertEqual(state.found("cœur", everywhere: false), [], "aucun cœur parmi les visages")
+        XCTAssertEqual(state.found("Cœur", everywhere: true), ["❤️", "💔"], "la ligature aussi")
+        XCTAssertEqual(state.found("coeu", everywhere: true), ["❤️", "💔"], "un début de mot suffit, chacun paraît une fois")
+        XCTAssertEqual(state.found("TRISTE", everywhere: false), ["😢"])
+        XCTAssertEqual(state.found("grinning", everywhere: false), ["😀"], "le nom Unicode répond aussi")
+        XCTAssertEqual(state.found("  ", everywhere: false), ["😀", "😢"], "rien d'écrit : la catégorie entière")
+    }
+
+    // MARK: Chercher par nom
+
+    private func file(_ name: String, from sender: String) -> ShareableFileAttachment {
+        ShareableFileAttachment(attachmentId: name, conversationId: "conv", senderId: "s", senderName: sender,
+                                name: name, mimeType: "application/pdf", fileUrl: "", fileSize: 10,
+                                kind: .document, passedAt: Date(timeIntervalSince1970: 0))
+    }
+
+    func test_files_areFoundByTheirName_orByWhoSentThem() {
+        let files = [file("Contrat été.pdf", from: "Awa"), file("Notes.pdf", from: "Kaï")]
+        func names(_ text: String) -> [String] {
+            ComposerFilesShelf.matching(files, words: ComposerContactQuery(text)).map(\.name)
+        }
+        XCTAssertEqual(names("ete"), ["Contrat été.pdf"])
+        XCTAssertEqual(names("kai"), ["Notes.pdf"])
+        XCTAssertEqual(names("absent"), [])
+        XCTAssertEqual(names("").count, 2)
+    }
+
+    func test_kernel_isFoundByName_amongWhatIsAlreadyDecoded() throws {
+        let entries = [try KernelVaultModelTests.entry(id: "Plage"), try KernelVaultModelTests.entry(id: "Forêt")]
+        XCTAssertEqual(KernelSearch.found(entries, words: ComposerContactQuery("foret")).map(\.id), ["Forêt"])
+        XCTAssertEqual(KernelSearch.found(entries, words: ComposerContactQuery("")).count, 2)
+    }
+
+    func test_prompt_followsTheChip_andStaysTheOneKlipyRequires() {
+        XCTAssertEqual(StickerFlatHostSearch.prompt(for: .gif), "Search KLIPY")
+        XCTAssertNotEqual(StickerFlatHostSearch.prompt(for: .duo), "Search KLIPY")
+        XCTAssertNotEqual(ComposerMeeshyChip.file(.recents).searchPrompt, ComposerMeeshyChip.space(.stories).searchPrompt)
+        XCTAssertNotEqual(ComposerMeeshyChip.space(.stories).searchPrompt, ComposerMeeshyChip.space(.media).searchPrompt)
+    }
 }
 
 /// **Toucher le champ ne fige pas l'app** (#26246) : le clavier fait rapetisser le panneau, la recherche se refermait

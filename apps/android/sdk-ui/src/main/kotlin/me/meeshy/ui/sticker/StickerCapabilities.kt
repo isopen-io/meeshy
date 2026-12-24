@@ -20,7 +20,8 @@ public data class StickerEmojiCategory(
  *
  * - [emojiCategories] / [emojiSearch] : le catalogue d'emoji (les huit catégories) et la recherche par
  *   mots-clés, surplus assumé d'Android sur la recherche par titre.
- * - [installedPacks] : `null` tant qu'on ne sait pas ; [packContent] est la page d'un pack (slug donné).
+ * - [installedPacks] : `null` tant qu'on ne sait pas, et [isReadingPacks] tant qu'on les demande ; [packContent] est la page d'un pack (slug donné), [packImage] l'image
+ *   d'un de ses stickers, d'après l'adresse servie.
  * - [custom] : l'onglet Personnalisés ; [shop] : la Boutique ; [onOpenShop] : le lien « Plus dans la boutique ».
  * - [entryContent] : le dessin d'une entrée non-emoji des Favoris/Récents ; sans lui, ces entrées sont des
  *   orphelines (ignorées à l'affichage, jamais purgées).
@@ -31,6 +32,8 @@ public class StickerCapabilities(
     public val emojiSearch: (String) -> List<String> = { emptyList() },
     public val installedPacks: List<StickerPackSummary>? = null,
     public val hasMee: Boolean = false,
+    public val isReadingPacks: Boolean = false,
+    public val packImage: (String) -> Any? = { null },
     public val packContent: (@Composable (slug: String) -> Unit)? = null,
     public val custom: (@Composable () -> Unit)? = null,
     public val shop: (@Composable () -> Unit)? = null,

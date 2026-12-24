@@ -22,7 +22,7 @@ const LAWS = [
   'messageOpenedByHistory', 'openedByHistory', 'idsOpenedByHistory', 'hiddenFromMember',
   'readerMayReadMessage', 'readerMayReadMessages', 'readerParticipationForMessage',
   'loadMessageReadableByReader', 'loadMessageReadableByParticipant',
-  'loadHistoryFloor', 'loadReaderHistoryFloor', 'applyHistoryFloor',
+  'resolveAttachmentReadVerdict', 'loadHistoryFloor', 'loadReaderHistoryFloor', 'applyHistoryFloor',
 ] as const;
 type Law = (typeof LAWS)[number];
 
@@ -54,6 +54,7 @@ const PIECE_DETAIL: Guarded = { law: 'loadHistoryFloor', at: 'routes/attachments
 const VOICE_TRANSLATION: Guarded = { law: 'resolveAttachmentReadVerdict', at: 'routes/voice/translation.ts#ensureVoiceAttachmentAccessible' };
 const OWN_UPLOAD: Exempt = { exempt: 'une pièce que l’appelant a lui-même téléversée ; toute autre rend la réponse d’une pièce inconnue' };
 const REPLIED_PIECE = reply(REST_SEND);
+const PAGE_CURSOR: Exempt = { exempt: 'un curseur, qui ne sert pas ce qu’il désigne ; pas encore résolu dans les bornes de sa page : #26252' };
 const VOICE_ANALYSIS: Exempt = { exempt: 'pas encore alignée sur les droits du message : #26234' };
 /** Modifier et supprimer : le plancher se juge dans l'admission partagée, avant tout rôle ; sa date y est un champ exigé. */
 const EDIT: Guarded = { law: 'hiddenFromParticipation', at: 'services/messaging/messageEditAdmission.ts#readLiveMembership', via: 'admitMessageEdit' };
@@ -108,9 +109,11 @@ const FIELDS: Readonly<Record<string, Declaration>> = {
   'routes/conversations/types.ts SendMessageBody.attachmentId': REPLIED_PIECE,
   'routes/conversations/types.ts SendMessageBody.attachmentIds': OWN_UPLOAD,
   'routes/posts/types.ts CreateCommentSchema.attachmentIds': OWN_UPLOAD,
-  'routes/posts/types.ts PublishAttachmentSchema.attachmentId': { exempt: 'pas encore alignée sur les droits du message : #26239' },
+  'routes/posts/types.ts PublishAttachmentSchema.attachmentId': { law: 'openedByHistory', at: 'routes/posts/core.ts' },
   'routes/voice-analysis.ts AnalyzeAttachmentsBatchBody.attachmentId': VOICE_ANALYSIS,
   'routes/voice/translation.ts request.attachmentId': VOICE_TRANSLATION,
+  'validation/call-recording-schemas.ts callRecordingLinkSchema.attachmentId': SHAPE,
+  'validation/forwarded-attachments.ts FORWARDED_ATTACHMENT_IDS_SHAPE.forwardedAttachmentIds': SHAPE,
   'validation/messages-schemas.ts AttachmentParamsSchema.attachmentId': SHAPE,
   'validation/socket-event-schemas.ts SocketAttachmentReactionAddSchema.attachmentId': SHAPE,
   'validation/socket-event-schemas.ts SocketAttachmentReactionRemoveSchema.attachmentId': SHAPE,
@@ -131,6 +134,7 @@ const FIELDS: Readonly<Record<string, Declaration>> = {
   'routes/conversations/types.ts MessagesQuery.around': AROUND,
   'routes/conversations/types.ts MessagesQuery.replyToId': THREAD_FILTER,
   'routes/conversations/types.ts SendMessageBody.copyAttachmentsFromMessageId': OWN_COPY,
+  'routes/conversations/types.ts SendMessageBody.forwardedAttachmentIds': FORWARD,
   'routes/conversations/types.ts SendMessageBody.forwardedFromId': FORWARD,
   'routes/conversations/types.ts SendMessageBody.replyToId': reply(REST_SEND),
   'routes/me/starred-messages.ts StarParamsRequest.messageId': SHAPE,
@@ -175,6 +179,10 @@ const SOCKET: Readonly<Record<string, Declaration>> = {
   'MESSAGE_CAPTURE_DETECTED.messageIds': { law: 'readerMayReadMessages', at: 'services/messaging/contentCaptureNotices.ts' },
   'MESSAGE_DELETE.messageId': { ...DELETE, from: 'socketio/handlers/MessageHandler.ts#handleMessageDelete' },
   'MESSAGE_EDIT.messageId': { ...EDIT, from: 'socketio/handlers/MessageHandler.ts#handleMessageEdit' },
+  'MESSAGE_SEND.attachmentReplyTo.attachmentId': reply(SERVICE),
+  'MESSAGE_SEND.forwardedAttachmentIds': FORWARD,
+  'MESSAGE_SEND_WITH_ATTACHMENTS.attachmentReplyTo.attachmentId': reply(SERVICE),
+  'MESSAGE_SEND_WITH_ATTACHMENTS.forwardedAttachmentIds': FORWARD,
   'MESSAGE_SEND.copyAttachmentsFromMessageId': OWN_COPY,
   'MESSAGE_SEND.forwardedFromId': FORWARD,
   'MESSAGE_SEND.replyToId': reply(SERVICE),
@@ -186,9 +194,14 @@ const SOCKET: Readonly<Record<string, Declaration>> = {
   'REQUEST_TRANSLATION.messageId': translation('socketio/MeeshySocketIOManager.ts#_handleTranslationRequest'),
 };
 
-/** Les portes dont le champ ne NOMME pas un message : le relevé ne les voit pas, leur garde se vérifie ici. */
+/** Les portes dont le champ ne NOMME ni un message ni une pièce, ou que porte un schéma partagé : le relevé ne les voit pas, leur garde se vérifie ici. */
 const UNNAMED: Readonly<Record<string, Declaration>> = {
   'POST /reports reportedEntityId': { law: 'openedByHistory', at: 'routes/reports/target.ts' },
+  'PUT /user-preferences/conversations/:conversationId appearance.background.attachmentId': { law: 'readerMayReadMessage', at: 'services/appearance/conversationAppearanceGuard.ts#photoAvailable', via: 'validateConversationAppearance', from: 'routes/conversation-preferences.ts' },
+  'GET /attachments/file/* adresse signée': { law: 'loadHistoryFloor', at: 'services/attachments/attachmentReadVerdict.ts#memberReadVerdict', via: 'resolveSignedReaderVerdict', from: 'services/attachments/readerFileGate.ts' },
+  'GET /attachments/search cursor': PAGE_CURSOR,
+  'médias et liens partagés cursor': PAGE_CURSOR,
+  'routes/links/types.ts attachments': { exempt: 'accepté puis ignoré : aucune route d’envoi par lien ne lit ce champ' },
 };
 
 const isSource = (name: string) => name.endsWith('.ts') && !name.endsWith('.test.ts') && !name.endsWith('.d.ts');
@@ -204,7 +217,7 @@ const code = (file: string): string =>
   readFileSync(path.join(SRC, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/ .*$/gm, '');
 
 /** `clientMessageId` n'y est pas : c'est l'identifiant que l'appelant donne à SON envoi. */
-const FIELD = '(?!clientMessageId)(?:\\w*[mM]essageIds?|message_ids?|replyToId|forwardedFromId|around|attachmentIds?)';
+const FIELD = '(?!clientMessageId)(?:\\w*[mM]essageIds?|message_ids?|replyToId|forwardedFromId|around|\\w*[aA]ttachmentIds?)';
 
 type RouteDoor = { readonly key: string; readonly segment: string };
 
@@ -222,13 +235,17 @@ function fieldDoors(file: string, text: string): string[] {
   const all = (pattern: string) => [...text.matchAll(new RegExp(pattern, 'g'))];
   const named = (body: string) => [...body.matchAll(new RegExp(`(?<=^|[\\s;,{])(${FIELD})\\??\\s*:`, 'g'))].map((match) => match[1]);
   return [
-    ...all(`\\b(${FIELD})\\??:\\s*(?:z\\s*\\.|mongoId|objectId)`).map((match) => `${file} ${owner(match.index)}.${match[1]}`),
+    ...all(`\\b(${FIELD})\\??:\\s*(?:z\\s*\\.|(?:CommonSchemas\\.)?mongoId|objectId)`).map((match) => `${file} ${owner(match.index)}.${match[1]}`),
     ...all('\\b(?:interface|type)\\s+(\\w*(?:Body|Query|Querystring|Request))\\b[^{;]*\\{([^\\n]*\\}[ \\t;]*(?=\\n)|[\\s\\S]*?\\n\\})').flatMap((match) => named(match[2] ?? '').map((name) => `${file} ${match[1]}.${name}`)),
     ...all('\\b(?:Querystring|Body)\\s*:\\s*\\{([^{}]*)\\}').flatMap((match) => named(match[1] ?? '').map((name) => `${file} request.${name}`)),
     ...all('\\{([^{}]*)\\}\\s*=\\s*\\(?request\\.(?:body|query)\\b').flatMap((match) => [...(match[1] ?? '').matchAll(new RegExp(`\\b${FIELD}\\b`, 'g'))].map(([name]) => `${file} request.${name}`)),
     ...all(`\\brequest\\.(?:body|query)[?!]?\\.(${FIELD})\\b`).map((match) => `${file} request.${match[1]}`),
   ];
 }
+
+/** Un objet de la charge, à ouvrir : ni liste, ni fonction, ni primitive. */
+const isPlainObject = (checker: ts.TypeChecker, type: ts.Type): boolean =>
+  (type.flags & ts.TypeFlags.Object) !== 0 && !checker.isArrayLikeType(type) && type.getCallSignatures().length === 0;
 
 /** Les événements du client dont la charge — ou l'argument nu — porte un identifiant de message. Lu au TYPE. */
 function socketDoors(): string[] {
@@ -244,7 +261,15 @@ function socketDoors(): string[] {
       if (!payload) continue;
       const event = member.name.getText().replace(/^\[CLIENT_EVENTS\.|\]$/g, '');
       if (named.test(payload.name.getText())) doors.push(`${event}(${payload.name.getText()})`);
-      for (const property of checker.getTypeAtLocation(payload).getProperties()) if (named.test(property.name)) doors.push(`${event}.${property.name}`);
+      const visit = (type: ts.Type, trail: string): void => {
+        for (const property of type.getProperties()) {
+          const door = `${trail}.${property.name}`;
+          if (named.test(property.name)) doors.push(door);
+          const inner = checker.getNonNullableType(checker.getTypeOfSymbolAtLocation(property, payload));
+          if (isPlainObject(checker, inner) && door.split('.').length < 5) visit(inner, door);
+        }
+      };
+      visit(checker.getTypeAtLocation(payload), event);
     }
   });
   return doors;

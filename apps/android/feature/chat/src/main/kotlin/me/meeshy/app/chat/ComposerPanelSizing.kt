@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import me.meeshy.sdk.model.composer.ComposerPanelDetent
 import me.meeshy.sdk.model.composer.ComposerPanelDetents
 import me.meeshy.sdk.model.composer.ComposerPanelMorph
 
@@ -81,6 +82,9 @@ internal class ComposerPanelSizeState {
     /** `null` : la hauteur du clavier, celle de l'ouverture. Gardée telle quelle, ramenée dans les bornes à la lecture. */
     private var chosen by mutableStateOf<Float?>(null)
     private var live by mutableStateOf<Float?>(null)
+
+    /** Ouvert en grand (#26281) : la barre reste visible au-dessus. Vaut tant qu'aucune hauteur n'est choisie. */
+    private var opensLarge by mutableStateOf(false)
     var detents by mutableStateOf<ComposerPanelDetents?>(null)
         private set
     private var motion: Job? = null
@@ -110,7 +114,7 @@ internal class ComposerPanelSizeState {
     fun heightDp(served: ComposerPanelDetents): Float = live ?: restingDp(served)
 
     /** La hauteur posée : elle ne change pas pendant le geste. */
-    fun restingDp(served: ComposerPanelDetents): Float = chosen?.let(served::kept) ?: served.compact
+    fun restingDp(served: ComposerPanelDetents): Float = chosen?.let(served::kept) ?: if (opensLarge) served.height(ComposerPanelDetent.LARGE) else served.compact
 
     /** De combien le haut du panneau est descendu depuis que le doigt l'a pris, en px ; nul sans doigt. */
     fun travelPx(density: Float): Int {
@@ -215,6 +219,18 @@ internal class ComposerPanelSizeState {
         live = null
     }
 
+    /** La prochaine ouverture se fait en grand ; la hauteur se lit à la première mesure. */
+    fun openLarge() {
+        reset()
+        opensLarge = true
+    }
+
+    /** Le panneau déjà ouvert monte jusqu'à la grande hauteur ; plus haut, il ne bouge pas. */
+    suspend fun growToLarge(spec: AnimationSpec<Float>?) {
+        val large = detents?.height(ComposerPanelDetent.LARGE) ?: return
+        if (heightDp(detents ?: return) < large) moveTo(large, spec, openLibrary = null)
+    }
+
     /** Caché sous la photothèque, le panneau reprend la hauteur d'où il était parti : il ne redescend jamais sous les yeux. */
     fun foldUnderLibrary() {
         if (!handedOver) return
@@ -229,6 +245,7 @@ internal class ComposerPanelSizeState {
         halt()
         live = null
         chosen = null
+        opensLarge = false
         beforeTop = null
     }
 

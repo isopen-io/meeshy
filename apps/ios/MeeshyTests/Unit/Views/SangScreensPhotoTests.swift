@@ -473,6 +473,61 @@ final class SangScreensPhotoTests: XCTestCase {
         XCTAssertEqual(BringReplyRowRule.stretch(widths: [40, 40], visibleWidth: 402), 0, "tout tient : rien à élargir")
     }
 
+    /// En sombre, une réponse et l'annonce d'un second Bring se voient sur le fond, et leurs mots s'y lisent (#26264).
+    func test_sonnerie_enSombre_lesSurfacesSeDetachentDuFond() throws {
+        let theme = ThemeManager.shared, before = theme.mode
+        theme.mode = .dark
+        defer { theme.mode = before }
+        func incoming(_ id: String) -> BringIncoming {
+            BringIncoming(ring: BringRing(bringId: id, fromUserId: "awa", toUserId: "moi", sentAt: "", expiresAt: "", message: nil), name: "Awa",
+                          deadline: Date().addingTimeInterval(120))
+        }
+        for isChoosing in [false, true] {
+            let ring = BringRingView(incoming: incoming("a"), isChoosing: isChoosing, announced: incoming("b"), onStop: {}, onReply: { _ in }, loadImage: { _ in nil })
+            let screen = RenderedScreen(ring.environment(\.scenePhase, .active).environment(\.colorScheme, .dark).preferredColorScheme(.dark), size: Self.screen)
+            defer { screen.dismount() }
+            RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+            let picture = try Pixels(XCTUnwrap(screen.snapshotPNG().flatMap(UIImage.init(data:))?.cgImage), width: Self.screen.width)
+            let reply = try XCTUnwrap(screen.frame(labeled: BringPhrases.spoken(.ok)))
+            let announced = try XCTUnwrap(screen.frame(of: "bring.announced"))
+            for (name, frame) in [("réponse", reply), ("annonce", announced)] {
+                let fill = picture.color(frame.minX + 5, frame.midY)
+                // Tout le long du bord : un seul point pouvait tomber sur le halo animé ou sur un motif du fond.
+                let edge = stride(from: frame.minX + 20, to: frame.maxX - 20, by: 1).map { MeeshyKitRGB.contrast(fill, picture.color($0, frame.maxY + 4)) }.sorted()
+                XCTAssertGreaterThanOrEqual(edge[edge.count / 2], 1.4, "\(name) \(isChoosing)")
+                let ink = stride(from: frame.minX + 8, to: frame.maxX - 8, by: 0.5).flatMap { x in
+                    stride(from: frame.midY - 10, to: frame.midY + 10, by: 0.5).map { MeeshyKitRGB.contrast(picture.color(x, $0), fill) }
+                }.max() ?? 0
+                XCTAssertGreaterThanOrEqual(ink, 4.5, "\(name) \(isChoosing)")
+            }
+        }
+    }
+
+    private struct Pixels {
+        private let bytes: [UInt8]
+        private let width: Int
+        private let scale: CGFloat
+
+        init(_ image: CGImage, width points: CGFloat) throws {
+            let (width, height) = (image.width, image.height)
+            var bytes = [UInt8](repeating: 0, count: width * height * 4)
+            let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+            try bytes.withUnsafeMutableBytes { buffer in
+                let context = try XCTUnwrap(CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                                      space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            }
+            self.bytes = bytes
+            self.width = width
+            scale = CGFloat(width) / points
+        }
+
+        func color(_ x: CGFloat, _ y: CGFloat) -> MeeshyKitRGB {
+            let start = (Int(y * scale) * width + Int(x * scale)) * 4
+            return MeeshyKitRGB(red: Double(bytes[start]) / 255, green: Double(bytes[start + 1]) / 255, blue: Double(bytes[start + 2]) / 255)
+        }
+    }
+
     func test_sonnerie_chaqueReponse_envoieLaSienne_dansLaRangeeCommeDansLePanneau() {
         for isChoosing in [false, true] { for reply in BringPhrases.quickReplies {
             var played: [String] = []
