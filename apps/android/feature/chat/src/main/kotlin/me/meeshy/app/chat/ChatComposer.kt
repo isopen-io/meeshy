@@ -278,7 +278,7 @@ internal fun ChatComposer(
         )
     }
     val drawerTabs = remember(attachmentOffer) { ComposerDrawerTabs.tabs(attachmentOffer) }
-    val pickContactCard = rememberContactCardPicker(onCard = onPickFile)
+    val contactCards = rememberContactCardPicker(onCard = onPickFile)
     // Cursor-aware mirror of `draft` so the Emoji tile inserts at the caret; `draft` stays the source of truth.
     var fieldValue by remember { mutableStateOf(TextFieldValue(draft, selection = TextRange(draft.length))) }
     LaunchedEffect(draftRevision) { fieldValue = TextFieldValue(draft, selection = TextRange(draft.length)) }
@@ -647,7 +647,19 @@ internal fun ChatComposer(
                         emoji = { ComposerEmojiPanel(accentColor = accentColor, onSelect = { interact(); insertEmoji(it) }) },
                         cover = panelSize::cover,
                         galleryAction = selectDoor.open?.let { open -> { RecentMediaSelectButton(accentColor) { interact(); open() } } },
-                        pages = composerPanelPages(poll = pollPage, place = placePage, onDone = dock::closePanels),
+                        pages = composerPanelPages(
+                        poll = pollPage,
+                        place = placePage,
+                        contact = { current ->
+                            ComposerContactsPage(
+                                current = current,
+                                accent = accentColor,
+                                onPick = { uri -> interact(); contactCards.join(uri) },
+                                onSystemPicker = { interact(); contactCards.open() },
+                            )
+                        },
+                        onDone = dock::closePanels,
+                    ),
                         handle = { tab, tabTitle, filters ->
                             ComposerPanelHandle(
                                 size = panelSize,
@@ -664,7 +676,7 @@ internal fun ChatComposer(
                                 AttachmentTileKind.File ->
                                     if (guestAllowance.isRestricted) guestSheetOpen = true else filePicker.launch("*/*")
                                 AttachmentTileKind.Location -> Unit
-                                AttachmentTileKind.Contact -> pickContactCard()
+                                AttachmentTileKind.Contact -> contactCards.open()
                                 AttachmentTileKind.Poll -> Unit
                                 AttachmentTileKind.Sticker -> openStickers?.invoke()
                                 AttachmentTileKind.Camera -> openCamera?.invoke()
