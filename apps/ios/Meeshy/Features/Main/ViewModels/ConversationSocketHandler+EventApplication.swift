@@ -28,7 +28,10 @@ extension ConversationSocketHandler {
             await persistCallNoticeEdit(apiMsg, callSummary: callSummary, in: persistence)
         } else if apiMsg.threadNotice != nil {
             // #26333 — un avis réécrit est servi ENTIER : sa phrase, son décompte et sa durée de vie changent ensemble.
-            await persistence.bufferIncomingAPIMessages([apiMsg], preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser))
+            await persistence.bufferIncomingAPIMessages(
+                [apiMsg],
+                preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message, in: apiMsg.conversationId)
+            )
         } else {
             await persistContentEdit(apiMsg, in: persistence)
         }
