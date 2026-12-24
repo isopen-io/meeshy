@@ -411,22 +411,26 @@ public class KernelKeptShelf internal constructor(
     public suspend fun open(entry: KernelKeptEntry): KernelKeptOpening {
         val startedAt = vault.epoch
         return try {
-            val remote = keptService ?: throw KernelServiceError.Unavailable
-            val token = vault.session()
-            val row = remote.keptItem(entry.id, token)
-            val reading = folderKey(startedAt, token).use { key -> withContext(crypto) { reading(row, key) } }
-            stillInside(startedAt)
-            when {
-                row.id != entry.id || row.clientItemId != entry.clientItemId -> KernelKeptOpening.Unreadable
-                reading is KernelKeptReading.Message -> KernelKeptOpening.Opened(KernelKeptContents(reading.message, row, reading.plainSize))
-                reading is KernelKeptReading.Link -> KernelKeptOpening.Link(reading.link)
-                reading is KernelKeptReading.Newer -> KernelKeptOpening.Newer
-                else -> KernelKeptOpening.Unreadable
-            }
+            reopened(entry, startedAt)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             KernelKeptOpening.Failed(failed(error, startedAt))
+        }
+    }
+
+    private suspend fun reopened(entry: KernelKeptEntry, startedAt: Int): KernelKeptOpening {
+        val remote = keptService ?: throw KernelServiceError.Unavailable
+        val token = vault.session()
+        val row = remote.keptItem(entry.id, token)
+        val reading = folderKey(startedAt, token).use { key -> withContext(crypto) { reading(row, key) } }
+        stillInside(startedAt)
+        return when {
+            row.id != entry.id || row.clientItemId != entry.clientItemId -> KernelKeptOpening.Unreadable
+            reading is KernelKeptReading.Message -> KernelKeptOpening.Opened(KernelKeptContents(reading.message, row, reading.plainSize))
+            reading is KernelKeptReading.Link -> KernelKeptOpening.Link(reading.link)
+            reading is KernelKeptReading.Newer -> KernelKeptOpening.Newer
+            else -> KernelKeptOpening.Unreadable
         }
     }
 
@@ -459,10 +463,32 @@ public class KernelKeptShelf internal constructor(
 
     // Supprimer
 
-    /** Le seul geste qui efface un message gardé. Un élément déjà absent de la passerelle quitte aussi la liste. */
+    /** Gardé sans code, et pas ouvert par la clé d'ajout qu'on tenait en le lisant. */
+    private val KernelKeptEntry.isUnreadableDeposit: Boolean get() = isDeposit && summary == KernelKeptSummary.Unreadable
+
+    /** Une ligne gardée sans code ne se supprime comme illisible que d'un appareil qui a pu la juger. */
+    public fun canDelete(entry: KernelKeptEntry): Boolean = !entry.isUnreadableDeposit || vault.deposits.mayJudge(KernelKept.FOLDER)
+
+    /** La clé tenue À CET INSTANT ouvre-t-elle cette ligne ? Une ligne absente de la passerelle, non. */
+    private suspend fun opensNow(entry: KernelKeptEntry, startedAt: Int): Boolean = try {
+        reopened(entry, startedAt) != KernelKeptOpening.Unreadable
+    } catch (error: KernelServiceError.Invalid) {
+        if (error.reason != "not-found") throw error
+        false
+    }
+
+    /**
+     * Le seul geste qui efface un message gardé. Un élément déjà absent de la passerelle quitte aussi la liste. Une ligne montrée
+     * illisible est rejugée d'abord : si elle s'ouvre, ou si la relecture échoue, rien ne s'efface (`false`).
+     */
     public suspend fun delete(entry: KernelKeptEntry): Boolean = vault.working {
+        if (!canDelete(entry)) return@working false
         val startedAt = vault.epoch
         try {
+            if (entry.isUnreadableDeposit && opensNow(entry, startedAt)) {
+                reload()
+                return@working false
+            }
             remove(entry.id, vault.session())
             vault.publishIfInside(startedAt) { mutable.update { s -> s.copy(entries = s.entries.filter { it.id != entry.id }) } }
             vault.refresh()

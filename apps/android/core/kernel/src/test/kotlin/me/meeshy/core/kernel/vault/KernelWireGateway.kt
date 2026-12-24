@@ -353,7 +353,7 @@ internal class KernelWireGateway : KernelTransport {
             val folder = request.query.toMap().getValue("category")
             envelope { put("data", JsonArray(kept(folder).asReversed().map(::row))) }
         }
-        2 -> ok(row(items.first { it.id == path[1] }))
+        2 -> ok(row(items.firstOrNull { it.id == path[1] } ?: refuse(400, "INVALID_INPUT", "not-found")))
         else -> KernelResponse(200, parts.getValue(path[1] to path[3].toInt()))
     }
 
