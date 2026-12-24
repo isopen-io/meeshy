@@ -354,6 +354,25 @@ describe('revenir', () => {
       expect(table.rows).toHaveLength(0);
     });
 
+    it('illisible, il ne retient pas la fin de conservation des autres', async () => {
+      const table = makeTable();
+      const onError = jest.fn();
+      const clock = { now: START };
+      const service = new TranslationRequestService({
+        prisma: { translationRequest: table.delegate, messageAttachment: { findMany: async () => { throw new Error('injoignable'); } } } as unknown as PrismaClient,
+        launch: async () => true,
+        notify: () => undefined,
+        onError,
+        now: () => new Date(clock.now),
+      });
+      mockLoad.mockResolvedValue(content('ready'));
+      await service.request(ALICE, VOICE);
+      clock.now += 8 * 24 * 60 * MINUTE;
+      await service.sweep();
+      expect(onError).toHaveBeenCalled();
+      expect(table.rows).toHaveLength(0);
+    });
+
     it('ordinaire, il ne se relit pas à chaque balayage', async () => {
       const { service, table } = await settledVoice({});
       mockLoad.mockClear();

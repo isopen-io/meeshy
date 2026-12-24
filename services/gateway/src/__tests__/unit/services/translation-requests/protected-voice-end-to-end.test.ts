@@ -64,7 +64,8 @@ describe('par les vraies portes', () => {
   it.each<[string, World, string]>([
     ['à vue unique jamais ouvert', { message: { isViewOnce: true } }, 'protected'],
     ['à vue unique refermé', { message: { isViewOnce: true }, viewedOnceAt: minutes(-10) }, 'protected'],
-    ['à vue unique brûlé', { message: { isViewOnce: true, viewOnceBurnedAt: minutes(-1) }, viewedOnceAt: minutes(-10) }, 'protected'],
+    ['à vue unique brûlé juste après son ouverture', { message: { isViewOnce: true, viewOnceBurnedAt: minutes(-1) }, viewedOnceAt: minutes(-1) }, 'gone'],
+    ['à vue unique brûlé, même pour son auteur', { message: { isViewOnce: true, viewOnceBurnedAt: minutes(-1), senderId: 'p-reader' } }, 'gone'],
     ['flouté jamais écouté', { message: { isBlurred: true } }, 'protected'],
     ['supprimé', { message: { deletedAt: minutes(-1) } }, 'gone'],
     ['à vue unique ouvert, puis retiré de sa vue', { message: { isViewOnce: true }, viewedOnceAt: minutes(-1), isHiddenForMe: true }, 'gone'],

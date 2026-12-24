@@ -11,17 +11,27 @@ import { MESSAGE_SIDE_PROTECTION_SELECT, sideContentAccess } from '../attachment
 const SETTLED_STATES = ['ready', 'partial', 'failed'];
 const SETTLED_BATCH = 1_000;
 
-export async function settledRequestsOnFadingPieces(prisma: PrismaClient): Promise<TranslationRequestRow[]> {
+export type FadingPage = {
+  readonly requests: readonly TranslationRequestRow[];
+  /** D'où repartir au prochain passage ; `null` : le tour est fini, on recommence. */
+  readonly next: string | null;
+};
+
+/** Un passage relit une page, le suivant la suite : aucune demande n'échappe au tour. */
+export async function settledRequestsOnFadingPieces(prisma: PrismaClient, after: string | null): Promise<FadingPage> {
   const settled = await prisma.translationRequest.findMany({
-    where: { targetKind: 'attachment', state: { in: SETTLED_STATES } },
-    orderBy: { updatedAt: 'desc' },
+    where: { targetKind: 'attachment', state: { in: SETTLED_STATES }, ...(after ? { id: { gt: after } } : {}) },
+    orderBy: { id: 'asc' },
     take: SETTLED_BATCH,
   });
-  if (settled.length === 0) return [];
+  if (settled.length === 0) return { requests: [], next: null };
   const pieces = await prisma.messageAttachment.findMany({
     where: { id: { in: [...new Set(settled.map(({ targetId }) => targetId))] } },
     select: { ...attachmentSideContentSelect, id: true, message: { select: MESSAGE_SIDE_PROTECTION_SELECT } },
   });
   const lasting = new Set(pieces.filter((piece) => sideContentAccess(piece, piece.message) === 'open').map(({ id }) => id));
-  return settled.filter(({ targetId }) => !lasting.has(targetId));
+  return {
+    requests: settled.filter(({ targetId }) => !lasting.has(targetId)),
+    next: settled.length < SETTLED_BATCH ? null : (settled[settled.length - 1]?.id ?? null),
+  };
 }

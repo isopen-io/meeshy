@@ -62,7 +62,8 @@ export async function readerMayTranslateVoiceOfMessage(
   if (!reader) return false;
   try {
     const message = await prisma.message.findUnique({ where: { id: messageId }, select: READER_VISIBLE_MESSAGE_SELECT });
-    if (!message) return false;
+    // `isViewOnce: false` ci-dessous tait aussi la garde d'une vue unique brûlée : elle se juge ici.
+    if (!message || message.viewOnceBurnedAt) return false;
     const participation = await readerParticipationForMessage(prisma, { reader, message, now, whenHidingUnreadable: 'refuse' });
     if (!participation) return false;
     return await contentStillVisibleToReader(prisma, { readerParticipantId: participation.id, message: { ...message, isViewOnce: false }, now });
