@@ -132,7 +132,7 @@ struct KernelDepositVectorsTests {
         let pair = KernelDepositPair(folder: secret.folder, keyId: secret.keyId, publicKey: secret.publicKey, sealedPrivateKey: secret.sealed)
         let key = try KernelDepositKey(proving: pair, in: vault, folderKey: Self.key(secret.categoryKeyHex), box: KernelDepositBox())
         #expect(key.publicKey == secret.publicKey)
-        #expect(!v.depositSeal.isEmpty)
+        #expect(Set(v.depositSeal.map(\.sealedBy)).isSuperset(of: ["node", "hpke-js", "ios", "android"]))
         for seal in v.depositSeal {
             let dek = try key.itemKey(sealed: seal.sealed, keyId: seal.keyId, clientItemId: seal.clientItemId)
             #expect(dek == Self.key(seal.dekHex), "\(seal.sealedBy)")
