@@ -88,6 +88,8 @@ data class CallParticipantPayload(
     val callId: String,
     val participant: CallParticipantRef? = null,
     val mode: String? = null,
+    /** #19792 — what the arriving peer declared in `call:join`; absent from an older gateway or peer. */
+    val mediaConnectionKept: Boolean? = null,
 )
 
 /** The nested participant object a `call:participant-joined` frame carries. */

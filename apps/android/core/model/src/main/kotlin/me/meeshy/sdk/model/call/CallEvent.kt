@@ -18,8 +18,10 @@ sealed interface CallEvent {
      * Carries the joiner's [peerId] (their userId) so the caller can address its SDP
      * offer + ICE `to` field at them — an outgoing call has no peerId threaded through
      * the route, so this is where the caller first learns who to answer.
+     * [mediaConnectionKept] relays the joiner's own `call:join` declaration (#19792): it came back from a socket
+     * cut and still holds its media connection.
      */
-    data class ParticipantJoined(val peerId: String? = null) : CallEvent
+    data class ParticipantJoined(val peerId: String? = null, val mediaConnectionKept: Boolean = false) : CallEvent
 
     /** Incoming: the local user taps Accept (`call:answer` is sent). */
     data object LocalAnswer : CallEvent

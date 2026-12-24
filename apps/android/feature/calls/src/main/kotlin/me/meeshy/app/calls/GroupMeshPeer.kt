@@ -4,6 +4,7 @@ import me.meeshy.sdk.call.CallMeshPeer
 import me.meeshy.sdk.call.CallMeshPeerConfig
 import me.meeshy.sdk.call.CallMeshPeerListener
 import me.meeshy.sdk.call.WebRtcEngine
+import me.meeshy.sdk.model.call.CallLinkState
 import me.meeshy.sdk.model.call.CallSignalPayload
 import me.meeshy.sdk.model.call.CallVideoBudget
 import me.meeshy.sdk.model.call.SocketIceServer
@@ -43,6 +44,24 @@ internal data class GroupMeshSignal(
 
 /** L'état d'une connexion du maillage, tel que libwebrtc le rapporte. */
 internal enum class GroupMeshPeerState { New, Connecting, Connected, Disconnected, Failed, Closed }
+
+internal fun GroupMeshPeerState.asLinkState(): CallLinkState = when (this) {
+    GroupMeshPeerState.New -> CallLinkState.NEW
+    GroupMeshPeerState.Connecting -> CallLinkState.CONNECTING
+    GroupMeshPeerState.Connected -> CallLinkState.CONNECTED
+    GroupMeshPeerState.Disconnected -> CallLinkState.DISCONNECTED
+    GroupMeshPeerState.Failed -> CallLinkState.FAILED
+    GroupMeshPeerState.Closed -> CallLinkState.CLOSED
+}
+
+internal fun PeerConnection.PeerConnectionState.asLinkState(): CallLinkState = when (this) {
+    PeerConnection.PeerConnectionState.NEW -> CallLinkState.NEW
+    PeerConnection.PeerConnectionState.CONNECTING -> CallLinkState.CONNECTING
+    PeerConnection.PeerConnectionState.CONNECTED -> CallLinkState.CONNECTED
+    PeerConnection.PeerConnectionState.DISCONNECTED -> CallLinkState.DISCONNECTED
+    PeerConnection.PeerConnectionState.FAILED -> CallLinkState.FAILED
+    PeerConnection.PeerConnectionState.CLOSED -> CallLinkState.CLOSED
+}
 
 /** Ce qu'une connexion du maillage rapporte à son lien, sur le fil de l'appel. */
 internal interface GroupMeshPeerCallbacks {

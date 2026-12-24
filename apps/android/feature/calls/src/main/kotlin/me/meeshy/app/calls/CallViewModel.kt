@@ -354,7 +354,7 @@ class CallViewModel @Inject constructor(
      * The signalling socket came back during a call (#13765, iOS `CallSignalingRouter.observeSocketReconnect`):
      * the gateway took the dropped socket out of the room and forgot its media, so the call joins again WITH the
      * ACK and only then says its camera and microphone and takes the ACK's fresh TURN set
-     * ([CallSignalingRejoinLaw]). The media path is the ICE restart's; the screen share re-announces itself.
+     * ([CallSignalingRejoinLaw]). The media path is the ICE restart's (held: said so, #26279); the share re-announces.
      */
     private fun onSocketConnection(connected: Boolean) {
         val returned = CallSignalingRejoinLaw.returns(socketWasConnected, connected)
@@ -363,7 +363,7 @@ class CallViewModel @Inject constructor(
         val joining = callId
         rejoinJob?.cancel()
         rejoinJob = viewModelScope.launch {
-            val result = signalManager.emitJoinAwaitingAck(joining)
+            val result = signalManager.emitJoinAwaitingAck(joining, mediaConnectionKept = coordinator.holdsConnection)
             if (!callState.isActive || callId != joining) return@launch
             CallSignalingRejoinLaw.plan(result, rejoinMedia())
                 .forEach { applyRejoin(joining, it) }
@@ -473,7 +473,7 @@ class CallViewModel @Inject constructor(
         if (event == CallEvent.ReceiveIncoming) return
         extensions.controllers.notifyRemoteEvent(event, session())
         dispatch(event)
-        if (event is CallEvent.ParticipantJoined) coordinator.onParticipantJoined(event.peerId)
+        if (event is CallEvent.ParticipantJoined) coordinator.onParticipantJoined(event.peerId, event.mediaConnectionKept)
     }
 
     /**
