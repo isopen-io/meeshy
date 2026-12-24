@@ -6,7 +6,6 @@ import { chosenLanguages, hasOtherLanguages, type TranslatableContent } from '@/
 import type { StoryPlaybackStory } from '@/lib/stories/playback';
 import { translatableStory } from '@/lib/stories/translatable-story';
 import { translationChoiceStore } from '@/lib/translation/choices';
-import { openTranslationSheet } from '@/lib/translation/sheet-opener';
 
 export type StoryTranslation = {
   readonly content: TranslatableContent | undefined;
@@ -39,7 +38,7 @@ export function useStoryTranslation({
   const chosen = useStore(translationChoiceStore, (state) => (storyId === undefined ? undefined : state.byContent.get(storyId)));
   const languages = useMemo(() => chosenLanguages(chosen, content?.originalLanguage, displayLanguages), [chosen, content?.originalLanguage, displayLanguages]);
   const explore = useCallback(() => {
-    if (storyId !== undefined) openTranslationSheet(storyId);
+    if (storyId !== undefined) void import('@/lib/translation/sheet-opener').then(({ openTranslationSheet }) => openTranslationSheet(storyId));
   }, [storyId]);
   useEffect(() => setSheetOpen(false), [storyId]);
   return { content, languages, isSheetOpen, setSheetOpen, open: hasOtherLanguages(content, hasAccount) ? explore : undefined };

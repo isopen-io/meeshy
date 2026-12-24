@@ -3,7 +3,6 @@ import { useStore } from 'zustand/react';
 import { trackingLinksOf } from '@meeshy/shared/utils/text-segments';
 
 import type { SceneScrubPainter } from '@/components/scene-scrub-bar';
-import { ContentTranslation } from '@/components/content-translation';
 import { PlaybackStallIndicator } from '@/components/playback-stall-indicator';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { CommentsSheetPortal, preloadCommentsSheet } from '@/components/publication-comments-sheet-lazy';
@@ -97,6 +96,8 @@ import '@/styles/story-reader.css';
 /** L'hôte des scènes v3 (#6899) — chargé À LA DEMANDE, motif D-54 : une story
  * v1 ne paie ni ses lois (image seule, bandes, son de fond), ni le moteur. */
 const StorySceneLayer = lazy(() => import('./story-scene-layer'));
+/** « Voir en … » sous la légende (#26316) — n'est pas du premier média. */
+const ContentTranslation = lazy(() => import('@/components/content-translation').then((module) => ({ default: module.ContentTranslation })));
 /** La loupe du lecteur (#23000) — chargée au premier objet ouvert en grand, et
  * nommée HORS du préfixe `story-` : le motif du chunk `story_reader` compterait
  * sinon un fichier que l'ouverture du lecteur ne charge jamais. */
@@ -928,7 +929,7 @@ export default function StoryScreen() {
             held={chromeHeld}
             language={interfaceLanguage}
             showsCaption={hasMedia}
-            translation={translation.content === undefined ? undefined : <ContentTranslation key={currentStory.id} content={translation.content} onMedia onSheetOpenChange={translation.setSheetOpen} />}
+            translation={translation.content === undefined ? undefined : <Suspense fallback={null}><ContentTranslation key={currentStory.id} content={translation.content} onMedia onSheetOpenChange={translation.setSheetOpen} /></Suspense>}
             content={resolvedContent}
             mediaCaption={resolvedMediaCaption}
             storyId={currentStory.id}
