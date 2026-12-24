@@ -66,8 +66,7 @@ internal fun SettingsAppearanceSection(
                     color = tint,
                     checked = state.translatesAutomatically,
                     onCheckedChange = viewModel::setAutomaticTranslation,
-                    subtitle = listOf(R.string.settings_auto_translation_note, R.string.settings_auto_translation_note_original)
-                        .map { stringResource(it) }.joinToString(" "),
+                    subtitle = stringResource(R.string.settings_auto_translation_info),
                 )
                 SettingsHubRowId.PACKS -> SettingsChevronRow(MeeshyIcons.Shopping, stringResource(R.string.settings_packs_title), tint, onOpenShop)
                 else -> Unit

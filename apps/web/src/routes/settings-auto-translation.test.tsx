@@ -47,7 +47,7 @@ describe('« Traduire automatiquement » (#26314)', () => {
   test('la phrase sous le réglage dit la limite et le retour à l’original', async () => {
     const { text } = await mount(undefined);
     expect(text).toContain('Traduire automatiquement en français');
-    expect(text).toContain('Les traductions s’améliorent encore et peuvent contenir des erreurs. L’original reste à un geste.');
+    expect(text).toContain('Une traduction peut contenir des erreurs. L’original reste à un geste.');
   });
 
   test('chaque langue nomme la sienne', async () => {

@@ -12,14 +12,8 @@
         },
         {
           "catalog": "app",
-          "iosKey": "settings.auto_translation.note",
-          "androidName": "settings_auto_translation_note",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "settings.auto_translation.note.original",
-          "androidName": "settings_auto_translation_note_original",
+          "iosKey": "settings.auto_translation.info",
+          "androidName": "settings_auto_translation_info",
           "status": "adopted"
         }
       ]

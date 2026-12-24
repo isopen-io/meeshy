@@ -241,8 +241,7 @@
     <string name="settings_annex_title">إعدادات إضافية</string>
     <string name="settings_annex_unfolded">موسّعة</string>
     <string name="settings_auto_translation">الترجمة تلقائيًا إلى %1$s</string>
-    <string name="settings_auto_translation_note">ما زالت الترجمات تتحسن وقد تحتوي على أخطاء.</string>
-    <string name="settings_auto_translation_note_original">النص الأصلي دائمًا على بُعد لمسة.</string>
+    <string name="settings_auto_translation_info">قد تحتوي الترجمة على أخطاء. النص الأصلي دائمًا على بُعد لمسة.</string>
     <string name="settings_back">رجوع</string>
     <string name="settings_blocked_users">المستخدمون المحظورون</string>
     <string name="settings_data_export_button_done">اكتمل التصدير</string>
