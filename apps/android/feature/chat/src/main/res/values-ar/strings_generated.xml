@@ -240,7 +240,7 @@
     <string name="composer_files_sent">مُرسَل</string>
     <string name="composer_files_yesterday">أمس</string>
     <string name="composer_mention_door">إشارة</string>
-    <string name="composer_panel_attach_hint">يرفقه بالرسالة</string>
+    <string name="composer_panel_attach_a11y">يرفقه بالرسالة</string>
     <string name="composer_panel_joined_rank">مرفق، رقم %1$d</string>
     <string name="composer_panel_search_empty_in_filter">لا شيء في «%1$s»</string>
     <string name="composer_panel_search_everywhere">البحث في كل مكان</string>

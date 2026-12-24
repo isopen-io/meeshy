@@ -216,7 +216,7 @@
     <string name="composer_files_sent">Sent</string>
     <string name="composer_files_yesterday">yesterday</string>
     <string name="composer_mention_door">Mention</string>
-    <string name="composer_panel_attach_hint">Attaches it to the message</string>
+    <string name="composer_panel_attach_a11y">Attaches it to the message</string>
     <string name="composer_panel_joined_rank">Attached, number %1$d</string>
     <string name="composer_panel_search_empty_in_filter">Nothing in “%1$s”</string>
     <string name="composer_panel_search_everywhere">Search everywhere</string>
