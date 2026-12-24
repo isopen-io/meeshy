@@ -11,7 +11,7 @@ enum KernelDepositCopy {
     static var codeOnAdd: String { String(localized: "kernel.settings.codeOnAdd", defaultValue: "Demander le code à chaque ajout") }
     static var codeOnAddFooter: String {
         String(localized: "kernel.settings.codeOnAdd.footer",
-               defaultValue: "Désactivé : ajouter ne demande pas le code. Voir, envoyer et retirer le demandent toujours.")
+               defaultValue: "Désactivé : ajout sans code. Voir, envoyer et retirer le demandent toujours.")
     }
     static func unreadable(_ count: Int) -> String { count > 1 ? "\(unreadable) · \(count.formatted())" : unreadable }
 }

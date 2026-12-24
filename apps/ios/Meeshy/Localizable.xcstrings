@@ -432643,7 +432643,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Désactivé : ajouter ne demande pas le code. Voir, envoyer et retirer le demandent toujours."
+            "value": "Désactivé : ajout sans code. Voir, envoyer et retirer le demandent toujours."
           }
         },
         "it": {
