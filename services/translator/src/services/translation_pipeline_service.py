@@ -65,6 +65,7 @@ class TranslationJob:
     audio_url: Optional[str] = None
     audio_base64: Optional[str] = None
     owns_audio: bool = False  # Fichier écrit pour cette seule tâche : effacé avec elle (#26330)
+    forgets_tracks: bool = False  # Les pistes partent vers le Gateway, qui les garde : rien n'en reste ici (#26330)
     source_language: Optional[str] = None
     target_languages: List[str] = field(default_factory=list)
     generate_voice_clone: bool = False
@@ -223,6 +224,11 @@ class PipelineResult:
                 entry["audioBase64"] = base64.b64encode(audio).decode("ascii")
                 entry["audioMimeType"] = translation.get("audio_mime_type") or mime_type_for(None)
         return published
+
+    def forget_tracks(self) -> None:
+        for translation in self.translations.values():
+            if translation.get("audio_path"):
+                Path(translation["audio_path"]).unlink(missing_ok=True)
 
 
 class TranslationPipelineService:
@@ -431,7 +437,8 @@ class TranslationPipelineService:
         mobile_transcription: Optional[Dict[str, Any]] = None,
         original_sender_id: Optional[str] = None,
         job_id: Optional[str] = None,
-        owns_audio: bool = False
+        owns_audio: bool = False,
+        forgets_tracks: bool = False
     ) -> TranslationJob:
         """
         Soumet un nouveau job de traduction async.
@@ -450,6 +457,7 @@ class TranslationPipelineService:
             original_sender_id: Compte de l'auteur de la voix (défaut : le demandeur)
             job_id: Identifiant choisi par le demandeur, un UUID ; tout autre est remplacé
             owns_audio: `audio_path` n'appartient qu'à cette tâche et s'efface avec elle
+            forgets_tracks: les pistes s'effacent une fois publiées vers le Gateway
 
         Returns:
             TranslationJob créé
@@ -469,6 +477,7 @@ class TranslationPipelineService:
             audio_url=audio_url,
             audio_base64=audio_base64,
             owns_audio=owns_audio,
+            forgets_tracks=forgets_tracks,
             source_language=source_language,
             target_languages=target_languages,
             generate_voice_clone=generate_voice_clone,
