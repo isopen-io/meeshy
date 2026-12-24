@@ -1,5 +1,6 @@
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
 
+import { attachmentSideContentSelect, MESSAGE_ATTACHMENT_ORDER } from '../services/attachments/attachmentIncludes';
 import { MESSAGE_SIDE_PROTECTION_SELECT, mediaSideContentMayTravel } from '../services/attachments/mediaSideContent';
 import { blockedReaderKeys, messageTextReadership, type MessageReadership } from './editedAudience';
 import type { EditAudiencePrisma } from './editedAudience';
@@ -136,10 +137,20 @@ export type FlooredAudience =
 /** La protection du message PORTEUR, telle que la jumelle la lit. */
 export const FLOORED_PROTECTION_SELECT = MESSAGE_SIDE_PROTECTION_SELECT;
 
-export type FlooredProtection = Parameters<typeof mediaSideContentMayTravel>[0];
+/**
+ * La PIÈCE et le message qui la PORTE, jugés chacun pour ce qu'il est (#21818) :
+ * `isEncrypted: true` est la forme normale d'un message `server` qui a une
+ * légende, et ferme une pièce dans tous les modes. Lire l'un pour l'autre
+ * taisait le vocal légendé.
+ */
+export type FlooredProtection = {
+  readonly piece: Parameters<typeof mediaSideContentMayTravel>[0];
+  readonly carrier: NonNullable<Parameters<typeof mediaSideContentMayTravel>[1]>;
+};
 
 /**
- * La conversation du message ET la protection de son porteur, en UNE lecture.
+ * La conversation du message ET la protection de sa pièce et de son porteur, en
+ * UNE lecture.
  *
  * Les deux canaux frères écrivaient ce bloc à l'identique, à la phrase de
  * journal près — et le module qui les sert proclame dans son en-tête que « la
@@ -148,21 +159,26 @@ export type FlooredProtection = Parameters<typeof mediaSideContentMayTravel>[0];
  * (#20857) consommait la marge du gel de taille de `MeeshySocketIOManager.ts`,
  * un fichier que le dépôt interdit de grossir.
  *
- * **`protection: undefined` quand la lecture n'a rien prouvé** — ligne absente
- * ou requête tombée — et `flooredAudience` traite `undefined` comme PROTÉGÉ.
+ * **`protection: undefined` quand la lecture n'a rien prouvé** — ligne absente,
+ * pièce qui n'est pas de ce message, ou requête tombée — et `flooredAudience` traite `undefined` comme PROTÉGÉ.
  * Une lecture tombée n'ouvre donc aucune surface.
  */
 export async function flooredMessageContext(
   prisma: Pick<EditAudiencePrisma, 'message'>,
-  messageId: string,
+  source: { readonly messageId: string; readonly attachmentId: string },
   onError?: (error: unknown) => void,
 ): Promise<{ readonly conversationId: string | null; readonly protection?: FlooredProtection }> {
   try {
     const msg = await prisma.message.findUnique({
-      where: { id: messageId },
-      select: { conversationId: true, ...FLOORED_PROTECTION_SELECT },
+      where: { id: source.messageId },
+      select: {
+        conversationId: true,
+        ...FLOORED_PROTECTION_SELECT,
+        attachments: { where: { id: source.attachmentId }, select: attachmentSideContentSelect, orderBy: MESSAGE_ATTACHMENT_ORDER, take: 1 },
+      },
     });
-    return { conversationId: msg?.conversationId ?? null, ...(msg ? { protection: msg } : {}) };
+    const piece = msg?.attachments?.[0];
+    return { conversationId: msg?.conversationId ?? null, ...(msg && piece ? { protection: { piece, carrier: msg } } : {}) };
   } catch (error) {
     onError?.(error);
     return { conversationId: null };
@@ -176,8 +192,8 @@ export async function flooredAudience(
   onError?: (error: unknown) => void,
   options?: {
     /**
-     * La protection du message PORTEUR, lue par l'appelant sur la ligne
-     * `Message` qu'il charge déjà (`FLOORED_PROTECTION_SELECT`).
+     * La protection de la pièce et du message PORTEUR, lue par l'appelant
+     * (`flooredMessageContext`).
      *
      * **`undefined` vaut PROTÉGÉ**, et c'est délibéré : un appelant qui ne la
      * passe pas n'élargit pas. Une garde dont l'absence de paramètre désactive
@@ -196,7 +212,7 @@ export async function flooredAudience(
   // `undefined` ⇒ protégé ⇒ pas d'élargissement. `mediaSideContentMayTravel`
   // est la porte de la jumelle, pas une seconde écriture de la règle.
   const mayWiden = protection !== undefined && protection !== null
-    && mediaSideContentMayTravel(protection, protection as never);
+    && mediaSideContentMayTravel(protection.piece, protection.carrier);
 
   const audience = await readershipAudienceRooms({
     prisma,

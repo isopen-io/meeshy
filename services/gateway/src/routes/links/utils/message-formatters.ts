@@ -121,7 +121,8 @@ export function formatMessageWithUnifiedSender(message: any) {
 function servedLinkAttachments(attachments: unknown): unknown[] {
   if (!Array.isArray(attachments)) return [];
   return attachments.map((att) => {
-    const { message: _carrier, ...row } = (att ?? {}) as Record<string, unknown> & { message?: unknown };
+    // #21818 — le porteur et le chiffrement de la pièce sont lus pour la loi, pas servis.
+    const { message: _carrier, isEncrypted: _isEncrypted, encryptionMode: _encryptionMode, ...row } = (att ?? {}) as Record<string, unknown>;
     return { ...row, ...servedSideContent(att as Parameters<typeof servedSideContent>[0]) };
   });
 }
