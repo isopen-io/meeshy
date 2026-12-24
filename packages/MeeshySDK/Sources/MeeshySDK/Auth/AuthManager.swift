@@ -323,10 +323,7 @@ public final class AuthManager: ObservableObject, AuthManaging {
 
     public func removeSavedAccount(userId: String) {
         let removedKey = savedAccounts.first { $0.id == userId }?.cacheKey ?? accountKey(for: userId)
-        keychain.delete(forKey: tokenKey(for: userId), account: nil)
-        keychain.delete(forKey: sessionTokenKey(for: userId), account: nil)
-        keychain.delete(forKey: userKey(for: userId), account: nil)
-        keychain.delete(forKey: tokenDateUDKey(for: userId), account: nil)
+        AuthProfileKeychainStore(keychain: keychain).eraseSession(userId: userId)
         keychain.delete(forKey: pendingProfileKey(for: userId), account: nil)
         removeFromSavedAccounts(userId: userId)
         // Retiré de l'appareil : son cache part, qu'il soit vivant ou

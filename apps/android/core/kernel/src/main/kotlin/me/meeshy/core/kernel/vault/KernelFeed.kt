@@ -4,6 +4,7 @@ import java.util.UUID
 import me.meeshy.core.kernel.KernelItemKey
 import me.meeshy.core.kernel.KernelManifest
 import me.meeshy.core.kernel.KernelPlainSource
+import me.meeshy.core.kernel.deposit.KernelProvenance
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelCategoryMode
 import me.meeshy.core.kernel.service.KernelItemRow
@@ -12,6 +13,9 @@ import me.meeshy.core.kernel.service.KernelItemRow
 public data class KernelEntry(val id: String, val row: KernelItemRow, val manifest: KernelManifest) {
     /** L'instant de dépôt, pour trier du plus récent au plus ancien. */
     val createdAtEpochMs: Long get() = KernelPhases.epochMs(row.createdAt) ?: 0L
+
+    /** Ajouté sans code (#25158) : le détail le dit, la grille non. */
+    val isDeposit: Boolean get() = row.isDeposit
 }
 
 /**
@@ -37,13 +41,21 @@ public class KernelIncoming(
     public val clientItemId: String = UUID.randomUUID().toString().uppercase()
     internal val itemKey: KernelItemKey = KernelItemKey()
 
+    @Volatile
+    internal var provenance: KernelProvenance = KernelProvenance.None
+
+    internal fun manifest(addedAtEpochMillis: Long) = KernelManifest(
+        name = name, mimeType = mimeType, plainSize = source.size, width = width, height = height, durationMs = durationMs,
+        thumbnail = thumbnail, addedAtEpochMillis = addedAtEpochMillis, source = origin,
+    )
+
     /**
      * La clé quitte la mémoire une fois l'élément CONFIRMÉ déposé, par celui qui DÉTIENT l'instance (#24445) — jamais à la
      * fin d'un `add` : une reprise en a encore besoin. Une instance relâchée ne se range plus.
      */
     internal fun release(): Unit = itemKey.release()
 
-    internal val isReleased: Boolean get() = itemKey.isReleased
+    public val isReleased: Boolean get() = itemKey.isReleased
 
     override fun toString(): String = "KernelIncoming($mimeType, ${source.size} o)"
 }

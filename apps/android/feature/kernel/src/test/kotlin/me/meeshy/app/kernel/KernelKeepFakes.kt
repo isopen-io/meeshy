@@ -6,17 +6,32 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import me.meeshy.core.kernel.deposit.KernelDepositPins
 import me.meeshy.core.kernel.keep.KernelKeepIncoming
 import me.meeshy.core.kernel.keep.KernelKeepRefusal
 import me.meeshy.core.kernel.keep.KernelKeepRequest
 import me.meeshy.core.kernel.keep.KernelKeepSource
 import me.meeshy.core.kernel.opaque.KernelOpaqueClient
 import me.meeshy.core.kernel.service.KernelCategory
+import me.meeshy.core.kernel.service.KernelDepositConversion
+import me.meeshy.core.kernel.service.KernelDepositGrant
+import me.meeshy.core.kernel.service.KernelDepositPair
+import me.meeshy.core.kernel.service.KernelDepositServiceProviding
+import me.meeshy.core.kernel.service.KernelDepositSettingReply
+import me.meeshy.core.kernel.service.KernelDepositStarted
+import me.meeshy.core.kernel.service.KernelDepositStatus
+import me.meeshy.core.kernel.service.KernelDepositingServiceProviding
+import me.meeshy.core.kernel.service.KernelSealedDeposit
 import me.meeshy.core.kernel.service.KernelService
 import me.meeshy.core.kernel.service.KernelServiceError
 import me.meeshy.core.kernel.service.KernelServiceProviding
+import me.meeshy.core.kernel.service.KernelStatus
+import me.meeshy.core.kernel.service.KernelUnconvertedDeposit
+import me.meeshy.core.kernel.service.KernelWrappedCategory
+import me.meeshy.core.kernel.vault.KernelDepositor
 import me.meeshy.core.kernel.vault.KernelIncoming
 import me.meeshy.core.kernel.vault.KernelProblem
+import me.meeshy.sdk.model.security.InMemorySecureStore
 
 internal const val KEEP_CODE = "246813"
 
@@ -131,6 +146,47 @@ internal fun keepRequest(url: String, name: String? = null, mimeType: String? = 
 internal fun keptMedia(name: String, mimeType: String = "image/jpeg", size: Int = 32): KernelIncoming =
     KernelKeepIncoming.of(ByteArray(size) { it.toByte() }, keepRequest("https://cdn.meeshy.me/$name", name, mimeType), "stamp", { "Photo" })
 
+/** Les épingles de l'appareil, en mémoire. */
+internal fun memoryPins() = KernelDepositPins(InMemorySecureStore())
+
+/** Une passerelle qui sait garder sans code (#25158) ; la clé d'un dossier ne s'y pose que lorsque [keyStored] se complète. */
+internal class DepositKeepGateway(val inner: KeepGateway = KeepGateway()) : KernelServiceProviding by inner, KernelDepositServiceProviding {
+    val keyStored = CompletableDeferred<Unit>()
+
+    override suspend fun status(): KernelStatus = inner.status().let { status ->
+        if (status.state == KernelStatus.State.ACTIVE) status.copy(vaultId = VAULT_ID, deposit = KernelDepositStatus(available = true)) else status
+    }
+
+    override suspend fun setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: List<KernelWrappedCategory>, origin: String?, epoch: Int?) =
+        inner.setupFinish(registrationRecord, wrappedMasterKey, categories, origin, epoch).copy(deposit = KernelDepositGrant(VAULT_ID, epoch = 1))
+
+    override suspend fun postDepositKey(folder: String, publicKey: String, sealedPrivateKey: String, session: String): KernelDepositPair {
+        keyStored.await()
+        return KernelDepositPair(folder, "key-$folder", publicKey, sealedPrivateKey)
+    }
+
+    override suspend fun putDepositSetting(requiresCode: Boolean, settingSeal: String, version: Int, session: String, origin: String) =
+        KernelDepositSettingReply(requiresCode, settingSeal, version)
+
+    override suspend fun unconvertedDeposits(after: String?, session: String): List<KernelUnconvertedDeposit> = emptyList()
+
+    override suspend fun convertDeposits(items: List<KernelDepositConversion>, unreadable: List<String>, session: String) = Unit
+
+    override suspend fun discardDeposits(ids: List<String>, session: String): List<String> = ids
+
+    private companion object {
+        const val VAULT_ID = "0123456789abcdef01234567"
+    }
+}
+
+/** Une passerelle qui ne garde pas sans code : l'appeler est une faute de la garde. */
+internal object NoDeposits : KernelDepositingServiceProviding {
+    override suspend fun startDeposit(deposit: KernelSealedDeposit): KernelDepositStarted = error("aucun ajout sans code ici")
+    override suspend fun uploadDepositPart(itemId: String, index: Int, bytes: ByteArray, token: String) = error("aucun ajout sans code ici")
+    override suspend fun commitDeposit(itemId: String, token: String) = error("aucun ajout sans code ici")
+    override suspend fun abandonDeposit(itemId: String, token: String) = error("aucun ajout sans code ici")
+}
+
 /** La garde de toute l'application, câblée sur une passerelle et un compte de témoin. */
 internal class KeepParts(
     val gateway: KernelServiceProviding,
@@ -138,15 +194,20 @@ internal class KeepParts(
     val account: FakeKeepAccount = FakeKeepAccount(),
     val fetcher: KernelKeepFetching = MapFetcher(emptyMap()),
     val clients: KernelClientProviding = HostClients(),
+    val pins: KernelDepositPins = memoryPins(),
+    val stateEvents: KernelStateEvents = SilentStateEvents,
+    val clock: KernelClock = SystemKernelClock(),
 ) {
     val announcer = RecordingAnnouncer()
     val navigator = KernelKeepNavigator()
-    val coordinator = KernelKeepCoordinator(
-        gateway, clients, account, fetcher, PlainLabels, announcer, navigator, SystemKernelClock(), appScope,
+    val router = KernelDepositRouter(gateway, pins, stateEvents, clock, appScope)
+    val deposits = KernelBackgroundDeposit(
+        KernelDepositor(gateway as? KernelDepositingServiceProviding ?: NoDeposits, clock::now), pins, account, announcer, appScope,
     )
+    val coordinator = KernelKeepCoordinator(router, deposits, clients, account, fetcher, PlainLabels, announcer, navigator, clock, appScope)
     val background = KernelBackgroundKeep(account, announcer, SilentStateEvents, StillForeground, appScope)
 
     fun viewModel() = KernelKeepViewModel(
-        gateway, clients, SilentStateEvents, StillForeground, coordinator, background, appScope, SystemKernelClock(),
+        gateway, clients, SilentStateEvents, StillForeground, coordinator, background, deposits, appScope, clock, pins, account,
     )
 }

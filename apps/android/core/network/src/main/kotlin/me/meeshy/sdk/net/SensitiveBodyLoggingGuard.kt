@@ -156,11 +156,12 @@ class SensitiveBodyLoggingGuard(
         /**
          * Les en-tetes qui portent un secret sur la requete elle-meme, rediges sur
          * les trois loggers sans condition de route : `Authorization` (le jeton
-         * porteur), `Cookie` (la session anonyme) et `X-Kernel-Session` (la
-         * session du coffre My Kernel, audit #23850) — un en-tete secret part
+         * porteur), `Cookie` (la session anonyme), `X-Kernel-Session` (la
+         * session du coffre My Kernel, audit #23850) et `X-Kernel-Deposit` (le
+         * jeton d'un ajout sans code, #25158) — un en-tete secret part
          * sur une route que la liste des chemins sensibles ne nomme peut-etre pas.
          */
-        val SECRET_HEADERS: List<String> = listOf("Authorization", "Cookie", "X-Kernel-Session")
+        val SECRET_HEADERS: List<String> = listOf("Authorization", "Cookie", "X-Kernel-Session", "X-Kernel-Deposit")
 
         fun HttpLoggingInterceptor.redactSecretHeaders(): HttpLoggingInterceptor =
             apply { SECRET_HEADERS.forEach(::redactHeader) }

@@ -109,6 +109,34 @@ class KernelKeepSheetHostTest {
     }
 
     @Test
+    fun `the first add on this device says the code is asked once`() {
+        val parts = KeepParts(DepositKeepGateway(lockedKernel()), appScope)
+        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("beach.jpg"))))
+
+        sheet(parts, AtomicInteger(0))
+
+        settle { shows(CODE_ONCE) }
+    }
+
+    @Test
+    fun `nothing is promised when the code is asked at every add`() {
+        val asking = KeepParts(DepositKeepGateway(lockedKernel()), appScope).also { it.pins.of("me").update { pin -> pin.requiringCode() } }
+        asking.coordinator.present(KernelKeepBatch(listOf(keptMedia("beach.jpg"))))
+        lockedVault(sheet(asking, AtomicInteger(0)))
+        compose.waitForIdle()
+        assertThat(shows(CODE_ONCE)).isFalse()
+    }
+
+    @Test
+    fun `an older gateway promises nothing`() {
+        val parts = KeepParts(lockedKernel(), appScope)
+        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("beach.jpg"))))
+        lockedVault(sheet(parts, AtomicInteger(0)))
+        compose.waitForIdle()
+        assertThat(shows(CODE_ONCE)).isFalse()
+    }
+
+    @Test
     fun `the code given, the sheet closes and the keep ends in the background, out of the Kernel`() {
         val gateway = lockedKernel()
         val parts = KeepParts(gateway, appScope)
@@ -184,5 +212,9 @@ class KernelKeepSheetHostTest {
         sheet(parts, closes)
 
         settle { closes.get() == 1 }
+    }
+
+    private companion object {
+        const val CODE_ONCE = "Once on this device, then never again to add."
     }
 }

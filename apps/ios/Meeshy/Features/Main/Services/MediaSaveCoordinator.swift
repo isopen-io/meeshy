@@ -206,6 +206,8 @@ final class MediaSaveCoordinator: ObservableObject {
     private let branding: MediaSaveBranding
     private let origins: GalleryOriginLinking
     private let originProbe: GalleryOriginProbing
+    /// `true` : le lot part au Kernel sans code, aucune feuille ne s'ouvre.
+    private let keepsWithoutCode: @MainActor (KernelKeepBatch) async -> Bool
 
     init(exitGate: ContentExitGate? = nil,
          resolver: MediaSaveSourceResolving = AttachmentMediaSaveResolver(),
@@ -213,7 +215,8 @@ final class MediaSaveCoordinator: ObservableObject {
          downloadReporter: MediaSaveDownloadReporting = AttachmentStatusDownloadReporter(),
          branding: MediaSaveBranding = MeeshyMediaSaveBranding(),
          origins: GalleryOriginLinking? = nil,
-         originProbe: GalleryOriginProbing = PhotosOriginAssetProbe()) {
+         originProbe: GalleryOriginProbing = PhotosOriginAssetProbe(),
+         keepsWithoutCode: @escaping @MainActor (KernelKeepBatch) async -> Bool = { await KernelBackgroundKeep.shared.takes($0) }) {
         self.exitGate = exitGate
         self.resolver = resolver
         self.photoSaver = photoSaver
@@ -221,6 +224,12 @@ final class MediaSaveCoordinator: ObservableObject {
         self.branding = branding
         self.origins = origins ?? SentMediaOriginLedger.shared
         self.originProbe = originProbe
+        self.keepsWithoutCode = keepsWithoutCode
+    }
+
+    /// Le passage obligé de tout lot vers le Kernel : sans code quand la porte le permet, sinon la feuille.
+    private func routeKernelBatch(_ batch: KernelKeepBatch) async {
+        if await !keepsWithoutCode(batch) { kernelBatch = batch }
     }
 
     func requestSave(_ request: MediaSaveRequest) {
@@ -283,7 +292,7 @@ final class MediaSaveCoordinator: ObservableObject {
             }
             items.append(incoming)
         }
-        kernelBatch = KernelKeepBatch(items: items)
+        await routeKernelBatch(KernelKeepBatch(items: items))
     }
 
     /// **Un MESSAGE entier** (#26055) : `prepare` le fige et lit ses fichiers par le résolveur de ce coordinateur. Un
@@ -294,15 +303,15 @@ final class MediaSaveCoordinator: ObservableObject {
                       preparing prepare: (any MediaSaveSourceResolving) async -> KernelKeptPreparation) async {
         guard !isProcessing, kernelBatch == nil else { return }
         lastOutcome = nil
-        switch keeper.pending(messageId: messageId) {
-        case .inProgress: return lastOutcome = .failed(KernelKeptCopy.inProgress)
-        case .doubtful(let parcel): return kernelBatch = KernelKeepBatch(items: [], message: parcel, isRetry: true)
-        case .none: break
-        }
         isProcessing = true
         defer { isProcessing = false }
+        switch keeper.pending(messageId: messageId) {
+        case .inProgress: return lastOutcome = .failed(KernelKeptCopy.inProgress)
+        case .doubtful(let parcel): return await routeKernelBatch(KernelKeepBatch(items: [], message: parcel, isRetry: true))
+        case .none: break
+        }
         switch await prepare(resolver) {
-        case .ready(let parcel): kernelBatch = KernelKeepBatch(items: [], message: parcel)
+        case .ready(let parcel): await routeKernelBatch(KernelKeepBatch(items: [], message: parcel))
         case .refused(let reason): lastOutcome = .failed(reason)
         }
     }
@@ -325,7 +334,7 @@ final class MediaSaveCoordinator: ObservableObject {
             lastOutcome = .failed(Self.message(for: failure))
             return
         }
-        kernelBatch = KernelKeepBatch(items: items)
+        await routeKernelBatch(KernelKeepBatch(items: items))
     }
 
     /// **#23117 : des fichiers de l'appareil** — les pièces en attente de la zone (ce que rendent l'app Fichiers et
@@ -381,7 +390,7 @@ final class MediaSaveCoordinator: ObservableObject {
             items.append(incoming)
         }
         if let text { items.append(.fromSharedText(text, at: now)) }
-        kernelBatch = KernelKeepBatch(items: items)
+        await routeKernelBatch(KernelKeepBatch(items: items))
     }
 
     /// Hors du fil principal (#25159) : la projection du fichier, le type que ses octets disent et la vignette.

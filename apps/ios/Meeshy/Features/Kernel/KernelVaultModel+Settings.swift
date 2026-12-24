@@ -54,6 +54,28 @@ extension KernelVaultModel {
         }
     }
 
+    /// « Demander le code à chaque ajout ». La mémoire de l'appareil compte autant que la parole du serveur : la plus stricte gagne.
+    var asksCodeOnAdd: Bool { pendingCodeOnAdd ?? (deposits.requiresCode || status?.deposit?.requiresCode == true) }
+
+    var offersCodeOnAdd: Bool { status?.deposit?.available == true }
+
+    /// Un autre appareil a tranché entre-temps : son choix s'affiche, celui-ci ne repart pas.
+    func setCodeOnAdd(_ required: Bool) async {
+        guard pendingCodeOnAdd == nil, required != asksCodeOnAdd else { return }
+        pendingCodeOnAdd = required
+        defer { pendingCodeOnAdd = nil }
+        do {
+            _ = try session()
+            try await withOwnEcho("deposit-setting-changed") { origin in
+                try await self.deposits.requireCode(required, above: self.status?.deposit, origin: origin)
+            }
+        } catch KernelServiceError.depositSettingConflict {
+        } catch {
+            return handle(error)
+        }
+        await refresh()
+    }
+
     /// Une requête dont la passerelle diffusera l'écho : l'origine est attendue
     /// AVANT l'envoi (l'événement peut précéder la réponse) et retirée si elle échoue.
     func withOwnEcho(_ reason: String, _ request: (String) async throws -> Void) async throws {

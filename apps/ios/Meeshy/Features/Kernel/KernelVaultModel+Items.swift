@@ -36,6 +36,8 @@ nonisolated struct KernelIncoming: Identifiable {
     let id = UUID()
     let clientItemId = UUID().uuidString
     let itemKey = KernelCrypto.randomKey()
+    /// Le parcours qui l'a commencé, avec ou sans le code : il ne change plus de sens.
+    let origin = KernelDepositOrigin()
     let data: Data
     var name: String
     let mimeType: String
@@ -47,6 +49,12 @@ nonisolated struct KernelIncoming: Identifiable {
     var source: String?
     /// Un essai précédent l'a peut-être déjà rangé : sa validation est partie, la réponse s'est perdue.
     var mayBeKept = false
+
+    /// Une vidéo reçoit son affiche ici, tirée du clair en mémoire (#23119) : toutes les entrées passent par là.
+    func manifest() async -> KernelManifest {
+        KernelManifest(name: name, mimeType: mimeType, plainSize: data.count, width: width, height: height, durationMs: durationMs,
+                       thumbnail: await KernelThumbnail.make(from: data, mimeType: mimeType, existing: thumbnail), source: source)
+    }
 }
 
 /// Une ligne ouverte hors du fil principal : son manifeste et sa vignette décodée.
@@ -54,6 +62,12 @@ nonisolated struct KernelOpenedRow: Sendable {
     let row: KernelItemRow
     let manifest: KernelManifest
     let image: UIImage?
+}
+
+/// Une page ouverte. Un ajout sans code qui résiste ne se tait pas : il est à part.
+nonisolated struct KernelOpenedPage: Sendable {
+    var opened: [KernelOpenedRow] = []
+    var unreadable: [KernelItemRow] = []
 }
 
 /// La copie pour envoi (#23824) : quelques parts lues EN MÊME TEMPS, et une progression qui garde le dernier
@@ -82,21 +96,25 @@ extension KernelVaultModel {
         do {
             let token = try session()
             let ck = try key(for: category)
+            let depositKey = deposits.keys[category.rawValue]
             var collected: [KernelEntry] = []
+            var unreadable: [KernelItemRow] = []
             var cursor: String?
             var pages = 0
             repeat {
                 let page = try await service.items(category: category, cursor: cursor, session: token)
                 guard epoch == startedAt else { return }
-                let opened = await Self.openRows(page.items, categoryKey: ck)
+                let rows = await Self.openRows(page.items, categoryKey: ck, depositKey: depositKey)
                 guard epoch == startedAt else { return }
-                opened.forEach { if let image = $0.image { thumbnails.store(image, for: $0.row.id) } }
-                collected += opened.map { KernelEntry(id: $0.row.id, row: $0.row, manifest: $0.manifest) }
+                rows.opened.forEach { if let image = $0.image { thumbnails.store(image, for: $0.row.id) } }
+                collected += rows.opened.map { KernelEntry(id: $0.row.id, row: $0.row, manifest: $0.manifest) }
+                unreadable += rows.unreadable
                 if (entries[category]?.count ?? 0) <= collected.count { setEntries(collected, for: category) }
                 cursor = page.nextCursor
                 pages += 1
-            } while cursor != nil && pages < pageLimit && collected.count < Self.listingCeiling
+            } while cursor != nil && pages < pageLimit && collected.count + unreadable.count < Self.listingCeiling
             setEntries(collected, for: category)
+            setUnreadableDeposits(unreadable, for: category)
         } catch {
             guard epoch == startedAt, !Self.isCancellation(error) else { return }
             handle(error)
@@ -112,7 +130,7 @@ extension KernelVaultModel {
     func decodeEverything(firstPagesOnly: Bool = false, progress: @MainActor (Int, Int) -> Void = { _, _ in }) async {
         let folders = KernelCategory.allCases.filter {
             isReadable($0) && !listing.contains($0)
-                && KernelFeed.needsListing(listed: entries[$0]?.count, served: servedCount(of: $0))
+                && KernelFeed.needsListing(listed: listedCount(of: $0), served: servedCount(of: $0))
         }
         let pageLimit = firstPagesOnly ? 1 : Int.max
         await withTaskGroup(of: Void.self) { group in
@@ -127,17 +145,24 @@ extension KernelVaultModel {
         }
     }
 
+    private func listedCount(of category: KernelCategory) -> Int? {
+        entries[category].map { $0.count + (unreadableDeposits[category]?.count ?? 0) }
+    }
+
     nonisolated static func isCancellation(_ error: Error) -> Bool {
         if error is CancellationError { return true }
         if let urlError = error as? URLError { return urlError.code == .cancelled }
         return false
     }
 
-    @concurrent nonisolated private static func openRows(_ rows: [KernelItemRow],
-                                                         categoryKey: SymmetricKey) async -> [KernelOpenedRow] {
-        rows.compactMap { row in
-            guard let manifest = try? manifest(of: row, categoryKey: categoryKey) else { return nil }
-            return KernelOpenedRow(row: row, manifest: manifest, image: manifest.thumbnail.flatMap(UIImage.init(data:)))
+    @concurrent nonisolated private static func openRows(_ rows: [KernelItemRow], categoryKey: SymmetricKey,
+                                                         depositKey: KernelDepositKey?) async -> KernelOpenedPage {
+        rows.reduce(into: KernelOpenedPage()) { page, row in
+            if let manifest = try? manifest(of: row, categoryKey: categoryKey, depositKey: depositKey) {
+                page.opened.append(KernelOpenedRow(row: row, manifest: manifest, image: manifest.thumbnail.flatMap(UIImage.init(data:))))
+            } else if row.isDeposit {
+                page.unreadable.append(row)
+            }
         }
     }
 
@@ -150,8 +175,8 @@ extension KernelVaultModel {
 
     /// La DEK d'un élément est scellée sous son identifiant CLIENT : une DEK
     /// ne passe pas d'un élément à l'autre.
-    nonisolated static func manifest(of row: KernelItemRow, categoryKey: SymmetricKey) throws -> KernelManifest {
-        let dek = try KernelCrypto.unwrapItemKey(row.wrappedDek, categoryKey: categoryKey, clientItemId: row.clientItemId)
+    nonisolated static func manifest(of row: KernelItemRow, categoryKey: SymmetricKey, depositKey: KernelDepositKey?) throws -> KernelManifest {
+        let dek = try KernelCrypto.itemKey(of: row, folderKey: categoryKey, depositKey: depositKey)
         return try KernelCrypto.openManifest(row.encryptedManifest, dek: dek)
     }
 
@@ -173,15 +198,11 @@ extension KernelVaultModel {
             let ck = try key(for: incoming.category)
             let dek = incoming.itemKey
             guard Self.fitsTheKernel(plainSize: incoming.data.count) else { throw KernelServiceError.unavailable }
-            // Une vidéo reçoit son affiche ici, tirée du clair en mémoire (#23119) : toutes les entrées passent par là.
-            let thumbnail = await KernelThumbnail.make(from: incoming.data, mimeType: incoming.mimeType,
-                                                       existing: incoming.thumbnail)
-            let manifest = KernelManifest(name: incoming.name, mimeType: incoming.mimeType, plainSize: incoming.data.count,
-                                          width: incoming.width, height: incoming.height, durationMs: incoming.durationMs,
-                                          thumbnail: thumbnail, source: incoming.source)
+            let manifest = await incoming.manifest()
             let partCount = KernelCrypto.partCount(plainSize: incoming.data.count)
             let clientItemId = incoming.clientItemId
             let wrappedDek = try KernelCrypto.wrapItemKey(dek, categoryKey: ck, clientItemId: clientItemId)
+            incoming.origin.startsWithCode()
             let created = try await service.createItem(
                 clientItemId: clientItemId, category: incoming.category,
                 encryptedManifest: try KernelCrypto.sealManifest(manifest, dek: dek),
@@ -242,7 +263,7 @@ extension KernelVaultModel {
         let startedAt = epoch
         let token = try session()
         let ck = try key(for: entry.row.category)
-        let dek = try KernelCrypto.unwrapItemKey(entry.row.wrappedDek, categoryKey: ck, clientItemId: entry.row.clientItemId)
+        let dek = try KernelCrypto.itemKey(of: entry.row, folderKey: ck, depositKey: deposits.keys[entry.row.category.rawValue])
         let interval = KernelSignpost.begin(.read)
         defer { KernelSignpost.end(interval) }
         let total = entry.row.partCount

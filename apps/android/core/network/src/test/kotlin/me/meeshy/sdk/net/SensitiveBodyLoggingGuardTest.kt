@@ -161,6 +161,16 @@ class SensitiveBodyLoggingGuardTest {
         )
     }
 
+    /** (#25158) Le jeton d'un ajout sans code valide cet element a lui seul : il suit la meme regle. */
+    @Test
+    fun `l'en-tete X-Kernel-Deposit ne fuit jamais, meme sur une route ordinaire`() {
+        val jeton = "jeton-de-depot-jamais-vu"
+        val lignes = mutableListOf<String>()
+        gardeQuiEcritDans(lignes).intercept(chain("/conversations", enTetes = mapOf("X-Kernel-Deposit" to jeton)))
+
+        assertTrue("le jeton d'un ajout a fuite : ${lignes.joinToString(" | ")}", lignes.none { it.contains(jeton) })
+    }
+
     /**
      * (#4843) `/auth/login/2fa` porte le code de second facteur au corps —
      * absent de `SENSITIVE_PATHS` avant ce correctif. Ce temoin cible LA

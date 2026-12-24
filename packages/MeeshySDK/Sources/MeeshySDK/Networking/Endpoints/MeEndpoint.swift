@@ -79,6 +79,15 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
     case kernelAttempts
     case kernelCodeFinish
     case kernelCodeStart
+    case kernelDepositKeys
+    case kernelDeposits
+    case kernelDepositsById(id: String)
+    case kernelDepositsByIdCommit(id: String)
+    case kernelDepositsByIdPartsByN(id: String, n: String)
+    case kernelDepositsConvert
+    case kernelDepositsDiscard
+    case kernelDepositSetting
+    case kernelDepositsUnconverted
     case kernelDestroy
     case kernelDestroyConfirm
     case kernelFolders
@@ -199,6 +208,15 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
         case .kernelAttempts: return "/api/v1/me/kernel/attempts"
         case .kernelCodeFinish: return "/api/v1/me/kernel/code/finish"
         case .kernelCodeStart: return "/api/v1/me/kernel/code/start"
+        case .kernelDepositKeys: return "/api/v1/me/kernel/deposit-keys"
+        case .kernelDeposits: return "/api/v1/me/kernel/deposits"
+        case .kernelDepositsById(let id): return "/api/v1/me/kernel/deposits/\(id)"
+        case .kernelDepositsByIdCommit(let id): return "/api/v1/me/kernel/deposits/\(id)/commit"
+        case .kernelDepositsByIdPartsByN(let id, let n): return "/api/v1/me/kernel/deposits/\(id)/parts/\(n)"
+        case .kernelDepositsConvert: return "/api/v1/me/kernel/deposits/convert"
+        case .kernelDepositsDiscard: return "/api/v1/me/kernel/deposits/discard"
+        case .kernelDepositSetting: return "/api/v1/me/kernel/deposit-setting"
+        case .kernelDepositsUnconverted: return "/api/v1/me/kernel/deposits/unconverted"
         case .kernelDestroy: return "/api/v1/me/kernel/destroy"
         case .kernelDestroyConfirm: return "/api/v1/me/kernel/destroy/confirm"
         case .kernelFolders: return "/api/v1/me/kernel/folders"

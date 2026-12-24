@@ -10,7 +10,7 @@ import me.meeshy.core.kernel.service.KernelKeptRow
 import me.meeshy.core.kernel.service.KernelSessionGrant
 
 /** Une ligne du dossier : jamais le corps entier, qui se relit à l'ouverture. Aucune ligne n'est écartée en silence. */
-public data class KernelKeptEntry(val id: String, val createdAtEpochMs: Long?, val summary: KernelKeptSummary, internal val clientItemId: String)
+public data class KernelKeptEntry(val id: String, val createdAtEpochMs: Long?, val summary: KernelKeptSummary, internal val clientItemId: String, val isDeposit: Boolean = false)
 
 public sealed interface KernelKeptSummary {
     public data class Message(
@@ -59,6 +59,9 @@ public sealed interface KernelKeepOutcome {
      * message est gardé ; la liste relue le dit. [KernelKeptShelf.abandon] réessaie le retrait.
      */
     public data object Unconfirmed : KernelKeepOutcome
+
+    /** La passerelle refuse de le garder sans code ([KernelKeptDepositor]) : le même brouillon se garde Kernel ouvert. */
+    public data object CodeNeeded : KernelKeepOutcome
 
     /** Le même brouillon peut repartir ; il n'a pas été validé, ou sa validation n'a pas été confirmée. Kernel fermé entre-temps : il se recompose. */
     public data class Failed(val problem: KernelProblem) : KernelKeepOutcome

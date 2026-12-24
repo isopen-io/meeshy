@@ -646,4 +646,22 @@ struct KernelKeptFolderTests {
 
         #expect(try await folder.keep(kept) { nil } == kept.discard())
     }
+
+    /// Un message commencé avec le code ne se dépose plus jamais : sa ligne sur la passerelle porte déjà l'autre enveloppe.
+    @Test func aDraftSentWithTheCode_saysSo_evenCut() async throws {
+        let gateway = FakeKeptGateway(), draft = try KeptSample.draft()
+        #expect(draft.provenance == .none)
+        await gateway.failUploads(1)
+        let folder = try await folder(gateway)
+        await #expect(throws: (any Error).self) { try await folder.keep(draft) { nil } }
+        #expect(draft.provenance == .session)
+    }
+
+    @Test func dueWithdrawals_leaveOnlyTheOnesTheGatewayStillHolds() async throws {
+        let gateway = FakeKeptGateway()
+        let folder = try await folder(gateway)
+        for rank in 0..<2 { _ = try await folder.keep(KeptSample.draft(KeptSample.message("n\(rank)"))) { nil } }
+        await gateway.failDeletes(1)
+        #expect(await folder.withdraw(due: ["k0", "k1", "parti"]) == ["k1", "parti"])
+    }
 }

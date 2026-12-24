@@ -1,0 +1,404 @@
+import CryptoKit
+import Foundation
+import XCTest
+@testable import Meeshy
+import MeeshyE2EE
+@testable import MeeshySDK
+
+/// La passerelle du Kernel en mémoire, sous le VRAI `KernelService` : un coffre, ses éléments ajoutés avec et sans code, et les
+/// règles qui les départagent (conception § 6.4). Plusieurs appareils peuvent s'y brancher.
+final class KernelGatewayDouble: @unchecked Sendable {
+    /// Une panne ou un refus, au prochain appel de cette adresse. `isDone` : la passerelle a quand même agi.
+    struct Fault {
+        let status: Int?
+        let code: String
+        let isDone: Bool
+    }
+
+    struct Item {
+        let id: String
+        let clientItemId: String
+        let folder: String
+        let isDeposit: Bool
+        var state = "PENDING"
+        var manifest: String
+        var wrappedDek: String?
+        var depositSeal: String?
+        var depositKeyId: String?
+        var token: String?
+        let partCount: Int
+        var parts: [Int: Data] = [:]
+        let createdAt: String
+    }
+
+    static let code = "code-du-kernel-1"
+    static let ownCode = "code-du-dossier-1"
+
+    private let lock = NSLock()
+    private var recorded: [String] = []
+    private var faults: [String: [Fault]] = [:]
+    private var acts: [String: @Sendable () -> Void] = [:]
+    private var stored: [Item] = []
+    private var born = 0
+
+    private(set) var vaultId = "0123456789abcdef01234567"
+    private(set) var epoch = 1
+    private(set) var masterKey = KernelCrypto.randomKey()
+    private(set) var folderKeys = Dictionary(uniqueKeysWithValues: KernelCategory.allCases.map { ($0.rawValue, KernelCrypto.randomKey()) })
+    private var wrappedKeptKey: String?
+    private var pairs: [String: KernelDepositPair] = [:]
+    private var exports = [KernelGatewayDouble.code: Data((0..<64).map { UInt8($0) }), KernelGatewayDouble.ownCode: Data(repeating: 9, count: 64)]
+    private let ownCodes: Set<KernelCategory>
+    private var setting: (requiresCode: Bool, seal: String?, version: Int) = (false, nil, 0)
+    private var available = true
+
+    init(ownCodes: Set<KernelCategory> = []) { self.ownCodes = ownCodes }
+
+    // MARK: - Lire et régler
+
+    /// Les requêtes reçues depuis `forgetTape`, dans l'ordre : méthode et adresse.
+    var tape: [String] { lock.withLock { recorded } }
+    /// Celles d'un ajout sans code.
+    var depositCalls: [String] { tape.filter { $0.contains(" /me/kernel/deposits") && !$0.contains("unconverted") && !$0.contains("convert") } }
+    var items: [Item] { lock.withLock { stored } }
+    var depositPairs: [String: KernelDepositPair] { lock.withLock { pairs } }
+    func forgetTape() { lock.withLock { recorded = [] } }
+
+    func refuse(_ call: String, _ status: Int, _ code: String, times: Int = 1) {
+        add(Fault(status: status, code: code, isDone: false), to: call, times: times)
+    }
+
+    /// Le réseau tombe. `afterActing` : la réponse seule s'est perdue.
+    func cut(_ call: String, afterActing: Bool = false, times: Int = 1) {
+        add(Fault(status: nil, code: "", isDone: afterActing), to: call, times: times)
+    }
+
+    /// Une fois, pendant cet appel.
+    func during(_ call: String, _ act: @escaping @Sendable () -> Void) { lock.withLock { acts[call] = act } }
+
+    private func add(_ fault: Fault, to call: String, times: Int) {
+        lock.withLock { faults[call, default: []] += Array(repeating: fault, count: times) }
+    }
+
+    func turnOff() { lock.withLock { available = false } }
+
+    /// Un autre appareil a activé le réglage.
+    func requireCode() throws {
+        try lock.withLock {
+            let vault = try KernelDepositVault(vaultId: vaultId, epoch: epoch)
+            let version = setting.version + 1
+            let seal = try KernelCrypto.sealDepositSetting(KernelDepositSetting(vault: vault, version: version, mode: .codeRequired), masterKey: masterKey)
+            setting = (true, seal, version)
+        }
+    }
+
+    /// Un autre appareil a changé le code : la clé maîtresse et celles des dossiers ne bougent pas.
+    func changeCode(to code: String) { lock.withLock { exports[code] = exports.removeValue(forKey: Self.code) } }
+
+    /// Le coffre est effacé puis recréé.
+    func recreate() {
+        lock.withLock {
+            vaultId = "abcdef0123456789abcdef01"
+            epoch = 2
+            masterKey = KernelCrypto.randomKey()
+            folderKeys = Dictionary(uniqueKeysWithValues: KernelCategory.allCases.map { ($0.rawValue, KernelCrypto.randomKey()) })
+            (wrappedKeptKey, pairs, stored, setting) = (nil, [:], [], (false, nil, 0))
+        }
+    }
+
+    // MARK: - Se brancher
+
+    func service() -> KernelService {
+        KernelDoubleProtocol.gateway = self
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [KernelDoubleProtocol.self]
+        let api = APIClient(urlSession: URLSession(configuration: configuration))
+        api.setTokens(auth: "jeton-du-compte", anonymous: nil)
+        let defaults = UserDefaults(suiteName: "kernel-double-\(UUID().uuidString)") ?? .standard
+        return KernelService(api: api, capabilities: GatewayCapabilityMemory(defaults: defaults))
+    }
+
+    func export(for code: String) -> Data? { lock.withLock { exports[code] } }
+
+    // MARK: - Répondre
+
+    fileprivate func answer(_ request: URLRequest, body: Data) throws -> (status: Int, data: Data) {
+        let url = try XCTUnwrap(request.url)
+        let path = url.path.components(separatedBy: "/api/v1").last ?? url.path
+        let method = request.httpMethod ?? "GET"
+        let call = "\(method) \(Self.shape(path))"
+        let (fault, act) = lock.withLock {
+            recorded.append("\(method) \(path)")
+            var waiting = faults[call] ?? []
+            let fault = waiting.isEmpty ? nil : waiting.removeFirst()
+            faults[call] = waiting
+            return (fault, acts.removeValue(forKey: call))
+        }
+        act?()
+        if let fault, !fault.isDone { return try Self.reply(to: fault) }
+        let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
+        let reply = try lock.withLock { try route(method, path, url.query ?? "", json, body, request.value(forHTTPHeaderField: "X-Kernel-Deposit")) }
+        if let fault { return try Self.reply(to: fault) }
+        return reply
+    }
+
+    /// `/me/kernel/items/i1/parts/0` → `/me/kernel/items/:id/parts/:n`.
+    private static func shape(_ path: String) -> String {
+        path.replacingOccurrences(of: "/i[0-9]+", with: "/:id", options: .regularExpression)
+            .replacingOccurrences(of: "/parts/[0-9]+", with: "/parts/:n", options: .regularExpression)
+    }
+
+    private static func reply(to fault: Fault) throws -> (Int, Data) {
+        guard let status = fault.status else { throw URLError(.networkConnectionLost) }
+        return refusal(status, fault.code)
+    }
+
+    private static func refusal(_ status: Int, _ code: String) -> (Int, Data) {
+        (status, Data(#"{"success":false,"error":"non","code":"\#(code)"}"#.utf8))
+    }
+
+    private static func ok(_ data: String) -> (Int, Data) { (200, Data("{\"success\":true,\"data\":\(data)}".utf8)) }
+
+    private func route(_ method: String, _ path: String, _ query: String, _ json: [String: Any], _ body: Data, _ token: String?) throws -> (Int, Data) {
+        let steps = path.split(separator: "/").map(String.init)
+        switch (method, steps.dropFirst(2).first, steps.count) {
+        case ("GET", nil, _): return Self.ok(status)
+        case ("POST", "unlock", _): return try unlock(steps[3], json)
+        case ("POST", "folders", _):
+            wrappedKeptKey = wrappedKeptKey ?? (json["wrappedKey"] as? String)
+            return Self.ok(#"{"wrappedKey":"\#(wrappedKeptKey ?? "")"}"#)
+        case ("POST", "deposit-keys", _): return try keepPair(json)
+        case (_, "deposits", _): return try deposit(method, steps, json, body, token)
+        case (_, "items", _): return try item(method, steps, query, json, body)
+        default: return Self.ok("{}")
+        }
+    }
+
+    // MARK: - L'état et l'ouverture
+
+    private var status: String {
+        let categories = KernelCategory.allCases.map {
+            #"{"category":"\#($0.rawValue)","mode":"\#(ownCodes.contains($0) ? "OWN_CODE" : "INHERITED")","itemCount":\#(count(in: $0.rawValue))}"#
+        }
+        let folders = pairs.values.map { #"{"folder":"\#($0.folder)","keyId":"\#($0.keyId)"}"# }
+        let unconverted = stored.filter { $0.state == "DEPOSITED" && $0.depositKeyId != nil }.count
+        return """
+        {"state":"ACTIVE","vaultId":"\(vaultId)","epoch":\(epoch),"ready":true,"consecutiveFailures":0,"attemptsBeforeNextConsequence":3,
+         "nextConsequence":"pause","nextPauseMs":3600000,"nextFailureDestroys":false,"supportedFolders":["KEPT"],
+         "folders":[{"folder":"KEPT","ready":\(wrappedKeptKey != nil),"itemCount":\(count(in: "KEPT"))}],
+         "categories":[\(categories.joined(separator: ","))],
+         "deposit":{"available":\(available),"requiresCode":\(setting.requiresCode),"settingVersion":\(setting.version),
+                    "unconverted":\(unconverted),"folders":[\(folders.joined(separator: ","))]}}
+        """
+    }
+
+    private func count(in folder: String) -> Int { stored.filter { $0.folder == folder && $0.state != "PENDING" }.count }
+
+    private func unlock(_ step: String, _ json: [String: Any]) throws -> (Int, Data) {
+        let target = json["target"] as? String ?? json["loginId"] as? String ?? ""
+        switch step {
+        case "start": return Self.ok(#"{"loginId":"\#(target)","loginResponse":"r","expiresAt":"2099-01-01T00:00:00.000Z"}"#)
+        case "finish": return Self.ok(try grant(for: target))
+        default: return Self.refusal(403, "KERNEL_WRONG_CODE")
+        }
+    }
+
+    private func grant(for target: String) throws -> String {
+        let own = Set(ownCodes.map(\.rawValue))
+        let opened = target == "VAULT" ? Set(folderKeys.keys).union(["KEPT"]).subtracting(own) : [target]
+        let served = String(decoding: try JSONEncoder().encode(pairs.values.filter { opened.contains($0.folder) }), as: UTF8.self)
+        let deposit = """
+        {"vaultId":"\(vaultId)","epoch":\(epoch),"requiresCode":\(setting.requiresCode),
+         "settingSeal":\(setting.seal.map { "\"\($0)\"" } ?? "null"),"settingVersion":\(setting.version),"keys":\(served)}
+        """
+        let head = #""sessionToken":"session-1","expiresAt":"2099-01-01T00:00:00.000Z","epoch":\#(epoch),"target":"\#(target)""#
+        guard target == "VAULT" else {
+            let export = try XCTUnwrap(exports[Self.ownCode])
+            let wrapping = KernelCrypto.ownCategoryWrappingKey(masterKey: masterKey, categoryExportKey: export, category: target)
+            let wrapped = try KernelCrypto.wrapCategoryKey(XCTUnwrap(folderKeys[target]), with: wrapping, category: target)
+            return #"{\#(head),"categories":[{"category":"\#(target)","mode":"OWN_CODE","wrappedKey":"\#(wrapped)"}],"deposit":\#(deposit)}"#
+        }
+        let categories = try folderKeys.map { folder, key in
+            guard !own.contains(folder) else { return #"{"category":"\#(folder)","mode":"OWN_CODE","wrappedKey":null}"# }
+            return #"{"category":"\#(folder)","mode":"INHERITED","wrappedKey":"\#(try KernelCrypto.wrapCategoryKey(key, with: masterKey, category: folder))"}"#
+        }
+        let export = try XCTUnwrap(exports.first { $0.key != Self.ownCode }?.value)
+        let master = try KernelCrypto.wrapMasterKey(masterKey, kek: KernelCrypto.kek(exportKey: export, target: "VAULT"))
+        let kept = wrappedKeptKey.map { #","folders":[{"folder":"KEPT","wrappedKey":"\#($0)"}]"# } ?? ""
+        return #"{\#(head),"wrappedMasterKey":"\#(master)","categories":[\#(categories.joined(separator: ","))]\#(kept),"deposit":\#(deposit)}"#
+    }
+
+    private func keepPair(_ json: [String: Any]) throws -> (Int, Data) {
+        let publicKey = json["publicKey"] as? String ?? "", folder = json["folder"] as? String ?? ""
+        let own = KernelDepositPair(folder: folder, keyId: KernelCrypto.depositKeyId(of: try KernelCrypto.decode(publicKey)),
+                                    publicKey: publicKey, sealedPrivateKey: json["sealedPrivateKey"] as? String ?? "")
+        let kept = pairs[folder] ?? own
+        pairs[folder] = kept
+        return Self.ok(String(decoding: try JSONEncoder().encode(kept), as: UTF8.self))
+    }
+
+    // MARK: - Un ajout sans code
+
+    private func deposit(_ method: String, _ steps: [String], _ json: [String: Any], _ body: Data, _ token: String?) throws -> (Int, Data) {
+        if steps.count == 3 { return startDeposit(json) }
+        if steps[3] == "unconverted" { return Self.ok(waiting(json)) }
+        if steps[3] == "convert" { return convert(json) }
+        guard let index = stored.firstIndex(where: { $0.id == steps[3] }), let token, stored[index].token == token else {
+            return Self.refusal(403, "KERNEL_DEPOSIT_TOKEN_INVALID")
+        }
+        if setting.requiresCode { return Self.refusal(403, "KERNEL_DEPOSIT_CODE_REQUIRED") }
+        switch method {
+        case "PUT": stored[index].parts[Int(steps[5]) ?? 0] = body
+        case "DELETE": stored.remove(at: index)
+        default:
+            guard stored[index].parts.count == stored[index].partCount else { return Self.refusal(400, "KERNEL_INVALID_INPUT") }
+            stored[index].state = "DEPOSITED"
+            stored[index].token = nil
+        }
+        return Self.ok("{}")
+    }
+
+    private func startDeposit(_ json: [String: Any]) -> (Int, Data) {
+        guard !setting.requiresCode else { return Self.refusal(403, "KERNEL_DEPOSIT_CODE_REQUIRED") }
+        let folder = json["folder"] as? String ?? "", clientItemId = json["clientItemId"] as? String ?? ""
+        let seal = json["depositSeal"] as? String
+        guard json["epoch"] as? Int == epoch, let pair = pairs[folder], json["keyId"] as? String == pair.keyId else {
+            return Self.refusal(409, "KERNEL_DEPOSIT_KEY_MISMATCH")
+        }
+        let token = UUID().uuidString
+        if let index = stored.firstIndex(where: { $0.clientItemId == clientItemId }) {
+            let known = stored[index]
+            if known.state != "PENDING" { return Self.ok(#"{"id":"\#(known.id)","state":"\#(known.state)"}"#) }
+            guard known.isDeposit, known.depositSeal == seal else { return Self.refusal(409, "KERNEL_DEPOSIT_IN_PROGRESS") }
+            stored[index].token = token
+            return Self.ok(#"{"id":"\#(known.id)","state":"PENDING","depositToken":"\#(token)"}"#)
+        }
+        var item = newItem(json, folder: folder, isDeposit: true)
+        (item.depositSeal, item.depositKeyId, item.token) = (seal, pair.keyId, token)
+        stored.append(item)
+        return Self.ok(#"{"id":"\#(item.id)","state":"PENDING","depositToken":"\#(token)"}"#)
+    }
+
+    private func newItem(_ json: [String: Any], folder: String, isDeposit: Bool) -> Item {
+        born += 1
+        return Item(id: "i\(born)", clientItemId: json["clientItemId"] as? String ?? "", folder: folder, isDeposit: isDeposit,
+                    manifest: json["encryptedManifest"] as? String ?? "", partCount: json["partCount"] as? Int ?? 1,
+                    createdAt: "2026-12-24T10:\(String(format: "%02d", born % 60)):00.000Z")
+    }
+
+    private func waiting(_ json: [String: Any]) -> String {
+        "[" + stored.filter { $0.state == "DEPOSITED" && $0.depositKeyId != nil }.map {
+            #"{"id":"\#($0.id)","folder":"\#($0.folder)","clientItemId":"\#($0.clientItemId)","depositSeal":"\#($0.depositSeal ?? "")","depositKeyId":"\#($0.depositKeyId ?? "")","unreadable":false}"#
+        }.joined(separator: ",") + "]"
+    }
+
+    private func convert(_ json: [String: Any]) -> (Int, Data) {
+        for converted in json["items"] as? [[String: String]] ?? [] {
+            guard let index = stored.firstIndex(where: { $0.id == converted["id"] }) else { continue }
+            (stored[index].wrappedDek, stored[index].depositSeal, stored[index].depositKeyId) = (converted["wrappedDek"], nil, nil)
+        }
+        return Self.ok("{}")
+    }
+
+    // MARK: - Avec le code
+
+    private func item(_ method: String, _ steps: [String], _ query: String, _ json: [String: Any], _ body: Data) throws -> (Int, Data) {
+        guard steps.count > 3 else {
+            if method == "POST" { return create(json) }
+            let folder = query.components(separatedBy: "category=").last?.components(separatedBy: "&").first
+            return Self.ok("[" + stored.reversed().filter { $0.folder == folder && $0.state != "PENDING" }.map(row).joined(separator: ",") + "]")
+        }
+        guard let index = stored.firstIndex(where: { $0.id == steps[3] }) else {
+            return (400, Data(#"{"success":false,"error":"non","code":"KERNEL_INVALID_INPUT","reason":"not-found"}"#.utf8))
+        }
+        switch (method, steps.count) {
+        case ("DELETE", _): stored.remove(at: index)
+        case ("GET", 4): return Self.ok(row(stored[index]))
+        case ("GET", _): return (200, try XCTUnwrap(stored[index].parts[Int(steps[5]) ?? 0]))
+        case _ where stored[index].isDeposit: return Self.refusal(400, "KERNEL_INVALID_INPUT")
+        case ("PUT", _): stored[index].parts[Int(steps[5]) ?? 0] = body
+        default: stored[index].state = "COMMITTED"
+        }
+        return Self.ok("{}")
+    }
+
+    private func create(_ json: [String: Any]) -> (Int, Data) {
+        let clientItemId = json["clientItemId"] as? String ?? ""
+        if let known = stored.first(where: { $0.clientItemId == clientItemId }), !known.isDeposit || known.state != "PENDING" {
+            return Self.ok(#"{"id":"\#(known.id)","state":"\#(known.state)","wrappedDek":"\#(known.isDeposit ? "" : known.wrappedDek ?? "")"}"#)
+        }
+        // Le code gagne : l'ajout sans code en cours cède sa place à une ligne neuve.
+        stored.removeAll { $0.clientItemId == clientItemId }
+        var item = newItem(json, folder: json["category"] as? String ?? "", isDeposit: false)
+        item.wrappedDek = json["wrappedDek"] as? String
+        stored.append(item)
+        return Self.ok(#"{"id":"\#(item.id)","state":"PENDING","wrappedDek":"\#(item.wrappedDek ?? "")"}"#)
+    }
+
+    private func row(_ item: Item) -> String {
+        var fields = [#""id":"\#(item.id)""#, #""clientItemId":"\#(item.clientItemId)""#, #""category":"\#(item.folder)""#, #""cipherSize":64"#,
+                      #""partCount":\#(item.partCount)"#, #""encryptedManifest":"\#(item.manifest)""#, #""createdAt":"\#(item.createdAt)""#]
+        if item.isDeposit { fields.append(#""origin":"deposit""#) }
+        if let wrappedDek = item.wrappedDek { fields.append(#""wrappedDek":"\#(wrappedDek)""#) }
+        if let seal = item.depositSeal, let keyId = item.depositKeyId {
+            fields.append(#""depositSeal":"\#(seal)","depositKeyId":"\#(keyId)","unreadable":false"#)
+        }
+        return "{" + fields.joined(separator: ",") + "}"
+    }
+}
+
+/// OPAQUE, réduit à ce qui compte ici : un code connu rend sa clé, un code faux ne rend rien.
+struct KernelCodeDouble: KernelOpaqueClient {
+    let gateway: KernelGatewayDouble
+
+    func startRegistration(code: String) async throws -> (state: String, request: String) { (code, "q") }
+    func finishRegistration(code: String, state: String, response: String) async throws -> (record: String, exportKey: String) { ("record", "") }
+    func startLogin(code: String) async throws -> (state: String, request: String) { (code, "q") }
+    func finishLogin(code: String, state: String, response: String) async throws -> (finishRequest: String, exportKey: String)? {
+        gateway.export(for: code).map { ("finish", $0.base64URLEncodedKernel()) }
+    }
+}
+
+final class KernelDoubleProtocol: URLProtocol, @unchecked Sendable {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var current: KernelGatewayDouble?
+
+    static var gateway: KernelGatewayDouble? {
+        get { lock.withLock { current } }
+        set { lock.withLock { current = newValue } }
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        do {
+            let (status, data) = try XCTUnwrap(Self.gateway).answer(request, body: Self.body(of: request))
+            let url = try XCTUnwrap(request.url)
+            let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1",
+                                                         headerFields: ["Content-Type": "application/json"]))
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: data)
+            client?.urlProtocolDidFinishLoading(self)
+        } catch {
+            client?.urlProtocol(self, didFailWithError: error)
+        }
+    }
+
+    override func stopLoading() {}
+
+    /// `URLProtocol` vide `httpBody` au profit de `httpBodyStream`.
+    private static func body(of request: URLRequest) -> Data {
+        if let body = request.httpBody { return body }
+        guard let stream = request.httpBodyStream else { return Data() }
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 64 * 1_024)
+        while true {
+            let count = stream.read(&buffer, maxLength: buffer.count)
+            guard count > 0 else { return data }
+            data.append(contentsOf: buffer.prefix(count))
+        }
+    }
+}

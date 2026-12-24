@@ -9,6 +9,7 @@ import me.meeshy.core.kernel.KernelCrypto
 import me.meeshy.core.kernel.KernelCryptoException
 import me.meeshy.core.kernel.KernelItemKey
 import me.meeshy.core.kernel.KernelPlainSource
+import me.meeshy.core.kernel.deposit.KernelProvenance
 
 /** Les pièces bout à bout, puis des zéros jusqu'à [size], lues par fenêtres : aucun clair n'est assemblé sur le disque. */
 internal class KernelKeptContent(private val files: List<KernelPlainSource>, override val size: Long) : KernelPlainSource {
@@ -63,6 +64,9 @@ public class KernelKeptDraft private constructor(
         private set
 
     internal val itemKey: KernelItemKey = KernelItemKey()
+
+    @Volatile
+    internal var provenance: KernelProvenance = KernelProvenance.None
 
     /** Une seule garde à la fois : la suivante attend, et trouve l'issue de la première. */
     internal val turn: Mutex = Mutex()

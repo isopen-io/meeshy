@@ -45,6 +45,7 @@ internal fun KernelVaultFlow(
     onSettingUp: (Boolean) -> Unit,
     actions: KernelFlowActions,
     padModifier: Modifier = Modifier.fillMaxSize(),
+    hint: String? = null,
     open: @Composable (requestDestroy: () -> Unit) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -80,6 +81,7 @@ internal fun KernelVaultFlow(
             onUnlock = actions.unlock,
             onCancel = actions.leave,
             padModifier = padModifier,
+            hint = hint,
         )
         is KernelPhase.PausedUntil -> KernelLockout(
             untilEpochMs = phase.untilEpochMs,

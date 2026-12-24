@@ -18,7 +18,7 @@ export function unset<F extends string>(field: F): { OR: Array<Record<F, null | 
 }
 
 /** P2034 : MongoDB a annulé la transaction sur un conflit d'écriture — une autre requête a gagné. */
-function isWriteConflict(error: unknown): boolean {
+export function isWriteConflict(error: unknown): boolean {
   return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'P2034';
 }
 

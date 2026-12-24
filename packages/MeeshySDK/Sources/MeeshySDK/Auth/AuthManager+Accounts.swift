@@ -284,8 +284,7 @@ extension AuthManager {
         Task { await SyncSeqTracker.shared.reset() }
 
         if endingIt {
-            [tokenKey(for: userId), sessionTokenKey(for: userId), userKey(for: userId), tokenDateUDKey(for: userId)]
-                .forEach { keychain.delete(forKey: $0, account: nil) }
+            AuthProfileKeychainStore(keychain: keychain).eraseSession(userId: userId)
         }
         // La file des réglages vient d'être vidée : une édition optimiste en
         // attente ne sera jamais confirmée, sa garde ne doit pas survivre.

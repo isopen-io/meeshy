@@ -22,6 +22,7 @@ struct KernelUnlockView: View {
     @Environment(\.kernelUnlockIsForKeeping) private var forKeeping
     @Environment(\.kernelUnlockChromeMeasured) private var chromeMeasured
     @Environment(\.kernelUnlockIsAbandoned) private var isAbandoned
+    @Environment(\.kernelUnlockIsAskedOnce) private var isAskedOnce
     @Environment(\.dynamicTypeSize) private var typeSize
     /// La place du coffre et du pavé ensemble : le coffre prend ce que le pavé laisse (#26080).
     @State private var available: CGSize = .zero
@@ -31,7 +32,8 @@ struct KernelUnlockView: View {
     var body: some View {
         let line = Self.lockLine(host: info, lastFailure: lastFailure)
         let title = Self.title(category: category)
-        let subtitle = Self.remaining(line) ?? Self.createdNotice(createdWhileLeaving: model.createdWhileLeaving, unconfirmed: model.creationUnconfirmed) ?? Self.reservedLine
+        let subtitle = Self.remaining(line) ?? Self.createdNotice(createdWhileLeaving: model.createdWhileLeaving, unconfirmed: model.creationUnconfirmed)
+            ?? (isAskedOnce ? KernelKeepCopy.codeOnce : Self.reservedLine)
         Group {
             if line.nextFailureDestroys && !confirmedLastChance {
                 KernelFinalWarningView(onContinue: { confirmedLastChance = true }, onCancel: onCancel)
@@ -159,7 +161,7 @@ struct KernelUnlockView: View {
         Task {
             defer { submitting = false }
             let outcome = await model.unlock(code: code, category: category,
-                                             warmsRecents: Self.warmsRecents(category: category, forKeeping: forKeeping))
+                                             warmsRecents: Self.warmsRecents(category: category, forKeeping: forKeeping), forKeeping: forKeeping)
             if outcome == .opened { onOpened(); return }
             if let line = Self.warning(for: outcome) { warning = line }
             if let next = Self.failure(after: outcome) { lastFailure = next }
@@ -302,7 +304,17 @@ private struct KernelUnlockIsForKeepingKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+private struct KernelUnlockIsAskedOnceKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
+    /// Le code ouvre l'ajout sans code sur cet appareil : le pavé le dit.
+    var kernelUnlockIsAskedOnce: Bool {
+        get { self[KernelUnlockIsAskedOnceKey.self] }
+        set { self[KernelUnlockIsAskedOnceKey.self] = newValue }
+    }
+
     /// Le pavé s'ouvre dans la feuille G6 « Ajouter au Kernel ».
     var kernelUnlockIsForKeeping: Bool {
         get { self[KernelUnlockIsForKeepingKey.self] }
