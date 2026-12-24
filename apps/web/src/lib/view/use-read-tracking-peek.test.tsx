@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { stubGlobal, type RendreGlobal } from '@/test-support/global-patch';
 
 import { useBackDismiss } from './use-back-dismiss';
 import { useReadTracking } from './use-read-tracking';
@@ -16,7 +17,7 @@ import { useReadTracking } from './use-read-tracking';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 let enter: (intersecting: boolean) => void = () => undefined;
-let nativeObserver: typeof IntersectionObserver | undefined;
+let restoreObserver: RendreGlobal = () => undefined;
 
 class HandObserver {
   constructor(callback: IntersectionObserverCallback) {
@@ -41,8 +42,7 @@ let root: Root;
 let marks: readonly string[] = [];
 
 beforeEach(() => {
-  nativeObserver = globalThis.IntersectionObserver;
-  globalThis.IntersectionObserver = HandObserver as unknown as typeof IntersectionObserver;
+  restoreObserver = stubGlobal(globalThis, 'IntersectionObserver', HandObserver);
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -51,7 +51,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
-  if (nativeObserver !== undefined) globalThis.IntersectionObserver = nativeObserver;
+  restoreObserver();
 });
 
 type Shown = { readonly peeking: boolean; readonly last?: string; readonly summary?: boolean; readonly viewer?: boolean };
