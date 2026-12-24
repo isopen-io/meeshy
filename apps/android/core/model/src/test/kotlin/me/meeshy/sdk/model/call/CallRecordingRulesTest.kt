@@ -31,6 +31,13 @@ class CallRecordingRulesTest {
     ) = CallRecordingRules.onSocketEvent(state, event, call, viewer, now)
 
     @Test
+    fun `only a regime read as clear opens the recording, sealed or unread it is refused (#22294)`() {
+        assertThat(CallRecordingRules.regimeOf(endToEnd = false)).isEqualTo(CallRecordingRegime.Open)
+        assertThat(CallRecordingRules.regimeOf(endToEnd = true)).isEqualTo(CallRecordingRegime.Refused)
+        assertThat(CallRecordingRules.regimeOf(endToEnd = null)).isEqualTo(CallRecordingRegime.Refused)
+    }
+
+    @Test
     fun `a request naming me as a required consenter asks me to answer`() {
         val reduction = receive(idle, requested())
         val phase = reduction.state.phase as CallRecordingPhase.Pending
