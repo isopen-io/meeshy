@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- « Qui épie ? » (#26295) : la ligne de l'en-tête, puis la feuille que 👀 ouvre. -->
+    <string name="conversation_peek_line_two">%1$s e %2$s stanno sbirciando la conversazione</string>
+    <plurals name="conversation_peek_line_count">
+        <item quantity="one">%1$d persona sta sbirciando</item>
+        <item quantity="many">%1$d persone stanno sbirciando</item>
+        <item quantity="other">%1$d persone stanno sbirciando</item>
+    </plurals>
+    <!-- La feuille d'un groupe : le nombre s'écrit en grand, `_rest` est ce qui le suit ; TalkBack lit la phrase entière. -->
+    <plurals name="conversation_peek_sheet_count">
+        <item quantity="one">%1$d persona sta sbirciando in questo momento</item>
+        <item quantity="many">%1$d persone stanno sbirciando in questo momento</item>
+        <item quantity="other">%1$d persone stanno sbirciando in questo momento</item>
+    </plurals>
+    <plurals name="conversation_peek_sheet_count_rest">
+        <item quantity="one">persona sta sbirciando in questo momento</item>
+        <item quantity="many">persone stanno sbirciando in questo momento</item>
+        <item quantity="other">persone stanno sbirciando in questo momento</item>
+    </plurals>
+    <string name="conversation_peek_sheet_nobody">Nessuno sta sbirciando in questo momento</string>
+    <string name="conversation_peek_sheet_unknown_member">Un membro</string>
+    <!-- La feuille d'une conversation privée. -->
+    <string name="conversation_peek_sheet_peer_now">%1$s sta sbirciando in questo momento</string>
+    <string name="conversation_peek_sheet_peer_gone">%1$s non sta più sbirciando</string>
+    <string name="conversation_peek_sheet_started">Ha iniziato</string>
+    <string name="conversation_peek_sheet_stopped">Ha smesso</string>
+    <string name="conversation_peek_sheet_ongoing">In corso</string>
+    <string name="conversation_peek_sheet_kept_here">Conservato solo su questo telefono, cancellato quando esci da Meeshy.</string>
+</resources>

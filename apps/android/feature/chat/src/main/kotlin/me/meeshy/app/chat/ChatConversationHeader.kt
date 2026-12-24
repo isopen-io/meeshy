@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -304,7 +305,8 @@ internal fun ChatHeaderCallButton(
 /**
  * L'avatar de l'en-tête (#10300) : le TOUCHER ouvre la fiche (profil du pair d'un direct,
  * détails de la conversation sinon) ; l'APPUI LONG d'un direct ouvre le menu « Voir le profil » /
- * « Conversation ». Un seul élément pour TalkBack, avec les entrées du menu en actions nommées.
+ * « Conversation ». Un seul élément pour TalkBack, avec les entrées du menu en actions nommées — et, quand
+ * quelqu'un épie ([peek], #26295), 👀 à côté : un bouton à lui, dont le toucher n'ouvre jamais la fiche.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -322,6 +324,7 @@ internal fun ChatHeaderAvatar(
     context: AvatarContext = AvatarContext.ConversationHeaderCollapsed,
     mood: PeerMood? = null,
     onOpenMood: (PeerMood) -> Unit = {},
+    peek: ChatHeaderPeek? = null,
 ) {
     val haptic = LocalHapticFeedback.current
     var menuOpen by remember { mutableStateOf(false) }
@@ -348,6 +351,7 @@ internal fun ChatHeaderAvatar(
     }
     Box {
         Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
                 .pressable()
                 .combinedClickable(
@@ -363,7 +367,7 @@ internal fun ChatHeaderAvatar(
                         null
                     },
                 )
-                .clearAndSetSemantics {
+                .semantics(mergeDescendants = true) {
                     contentDescription = label
                     role = Role.Button
                     onClick { open(); true }
@@ -391,8 +395,11 @@ internal fun ChatHeaderAvatar(
                 imageUrl = imageUrl,
                 moodEmoji = mood?.emoji,
                 onMoodTap = openMood,
-                modifier = Modifier.shadow(ChatHeaderMetrics.AVATAR_SHADOW, CircleShape, clip = false),
+                modifier = Modifier
+                    .shadow(ChatHeaderMetrics.AVATAR_SHADOW, CircleShape, clip = false)
+                    .clearAndSetSemantics { },
             )
+            if (peek != null) ChatHeaderPeekBadge(peek, footprint = context.size.dp)
         }
         DropdownMenu(
             expanded = menuOpen,
@@ -434,7 +441,7 @@ internal fun GradientIcon(icon: ImageVector, brush: Brush, modifier: Modifier = 
 /**
  * La bande DÉPLIÉE de l'en-tête iOS (`ConversationExpandedHeaderBand`) : un bloc de verre du kit de
  * rayon 22 teinté de l'accent, avec le retour compact, le NOM de la conversation (13, gras
- * arrondi, deux lignes), la rangée des puces (chiffrement, frappe ou effectif) et l'avatar
+ * arrondi, deux lignes), la rangée des puces (qui épie d'abord, puis chiffrement, frappe ou effectif) et l'avatar
  * identité à droite. Aucune action : appel et recherche n'existent que replié (arbitrage iOS
  * du 2026-08-18). Toucher le nom ouvre la fiche Conversation ; la zone libre replie.
  */
@@ -450,6 +457,7 @@ internal fun ChatConversationExpandedBand(
     subtitle: @Composable () -> Unit,
     avatar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    peekLine: @Composable () -> Unit = {},
 ) {
     val shape = RoundedCornerShape(22.dp)
     MeeshyGlass(
@@ -492,6 +500,7 @@ internal fun ChatConversationExpandedBand(
                     horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    peekLine()
                     if (encryption != null) {
                         ChatHeaderEncryptionChip(encryption, accentColor)
                     }

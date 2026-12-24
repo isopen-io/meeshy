@@ -188,6 +188,7 @@ internal fun ConversationRowContainer(
                 joinInTheCall = inTheCall,
                 engagement = engagement,
                 avatarGestures = avatarGestures,
+                onPeekTap = actions.onPeekTap,
             )
             if (model.isSelected) {
                 Box(

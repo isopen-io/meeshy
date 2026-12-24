@@ -17,6 +17,7 @@ import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.conversationlist.ConversationRowMenuCapabilities
 import me.meeshy.sdk.model.conversationlist.ObsoleteRefusal
 import me.meeshy.sdk.model.isDirect
+import me.meeshy.sdk.model.presence.ConversationPeekSubject
 import me.meeshy.sdk.model.report.ReportReason
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.theme.displayTitle
@@ -241,6 +242,14 @@ internal class ConversationListDialogController(
 
     /** L'administration est-elle joignable d'ici ? Une origine web inconnue retire l'entrée. */
     val canOpenAdminConsole: Boolean get() = deps.webOrigin.isNotBlank()
+
+    // ── Qui épie ? ──
+
+    fun openPeekers(conversationId: String) {
+        val conversation = conversationOf(conversationId) ?: return
+        val reader = state.value.currentUserId
+        show(ConversationListDialog.Peekers(ConversationPeekSubject.of(conversation, conversation.displayTitle(reader), reader)))
+    }
 
     // ── Infos, inviter ──
 
