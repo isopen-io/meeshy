@@ -108,8 +108,8 @@ public final class UserPreferencesManager: ObservableObject {
         video = (Self.load(.video) as VideoPreferences?) ?? .defaults
         document = (Self.load(.document) as DocumentPreferences?) ?? .defaults
         application = (Self.load(.application) as ApplicationPreferences?) ?? .defaults
-        TranslationDisplayStore.shared.adoptAccount(application.translationDisplay)
         grantedConsents = Self.loadGrantedConsents()
+        TranslationDisplayStore.shared.adoptAccount(application.translationDisplay)
 
         if let ts = UserDefaults.standard.object(forKey: Self.lastSyncKey) as? Date {
             lastSyncDate = ts
