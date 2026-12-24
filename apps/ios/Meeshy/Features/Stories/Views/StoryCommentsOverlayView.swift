@@ -24,7 +24,6 @@ struct StoryCommentsOverlayView: View {
     /// le bouton « Voir plus de réponses » de chaque `StoryCommentThread`.
     var storyCommentRepliesHasMore: [String: Bool] = [:]
     let isLoadingComments: Bool
-    let readerLanguages: [String]
     /// Vrai quand la story consultée est expirée. Affiche une bannière au-dessus
     /// de la liste pour que les commentaires/réactions restent visibles tout en
     /// indiquant que la story n'est plus accessible.
@@ -64,7 +63,7 @@ struct StoryCommentsOverlayView: View {
     /// transaction — même courbe, même durée que le composeur.
     let zone: StoryCommentsZone.Frame
 
-    let makeStoryCommentRow: (FeedComment, [String]) -> StoryCommentRowView
+    let makeStoryCommentRow: (FeedComment) -> StoryCommentRowView
     let toggleStoryCommentThread: @MainActor (String) async -> Void
 
     private var topLevelComments: [FeedComment] {
@@ -182,7 +181,6 @@ struct StoryCommentsOverlayView: View {
                             replies: storyCommentRepliesMap[comment.id] ?? [],
                             isExpanded: storyCommentExpandedThreads.contains(comment.id),
                             isLoadingReplies: storyCommentLoadingReplies.contains(comment.id),
-                            readerLanguages: readerLanguages,
                             makeRow: makeStoryCommentRow,
                             onToggleThread: { Task { await toggleStoryCommentThread(comment.id) } },
                             hasMoreReplies: storyCommentExpandedThreads.contains(comment.id)

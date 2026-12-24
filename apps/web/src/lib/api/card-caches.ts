@@ -202,6 +202,32 @@ export function updateCardPost(queryClient: QueryClient, postId: string, apply: 
   writeCard(queryClient, CARD_LISTS, postId, apply);
 }
 
+/** Les champs de TEXTE qu'une publication et la carte qui la cite portent tous deux. */
+export type CardText = Pick<FeedPost, 'content' | 'originalLanguage' | 'translations' | 'media'>;
+
+/**
+ * LES TRADUCTIONS D'UNE PUBLICATION, PARTOUT OÙ SON TEXTE SE LIT (#26315) — sa
+ * carte, et la carte de chaque republication qui la CITE.
+ */
+export function updateCardText(queryClient: QueryClient, postId: string, apply: (text: CardText) => CardText): void {
+  const update = (post: FeedPost): FeedPost => {
+    if (post.id === postId) {
+      const next = apply(post);
+      return next === post ? post : { ...post, ...next };
+    }
+    const cited = post.repostOf;
+    if (cited == null || cited.id !== postId) return post;
+    const text = { content: cited.content ?? '', originalLanguage: cited.originalLanguage, translations: cited.translations, media: cited.media } as CardText;
+    const next = apply(text);
+    return next === text ? post : { ...post, repostOf: { ...cited, ...next } };
+  };
+  writeLists(queryClient, CARD_LISTS, (data) => mapCardPosts(data, update));
+  queryClient.setQueriesData<FeedPost>(
+    { queryKey: ['posts'], predicate: ({ queryKey }) => queryKey.length === postQueryKey(postId).length },
+    unlessSame((post) => (post === undefined ? post : update(post))),
+  );
+}
+
 /** LE CONTENU que l'auteur a écrit (`post:updated`) — partout, sauf le fil
  * GELÉ des Réels (voir `frozen`). */
 export function replaceCardContent(queryClient: QueryClient, postId: string, apply: (post: FeedPost) => FeedPost): void {

@@ -32,7 +32,7 @@ extension StoryViewerView {
         let window = StoryPlaybackWindow(
             stories: currentGroup?.stories ?? [],
             index: currentIndex ?? currentStoryIndex,
-            languages: ReaderPrism.resolve(for: AuthManager.shared.currentUser),
+            languages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .story),
             mute: isGlobalMuted,
             duration: currentSlideDuration,
             warmItems: StoryNeighborWindow.authorSwipeLandings(from: currentGroupIndex, groups: storyGroupShapes)

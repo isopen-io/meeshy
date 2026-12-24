@@ -309,7 +309,7 @@ final class SceneCaptionTests: XCTestCase {
                 .deletingLastPathComponent().deletingLastPathComponent()
                 .appendingPathComponent("Meeshy/Features/Main/Views/\(fichier)")
             let source = AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
-            XCTAssertTrue(source.contains("carrierFallback: false, preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser)"),
+            XCTAssertTrue(source.contains("carrierFallback: false, preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post)"),
                           "\(fichier) sert la légende de scène par le Prisme")
         }
     }

@@ -136,8 +136,7 @@ final class ViewOnceDeliveryStatusTests: XCTestCase {
         XCTAssertFalse(carried.contains("4242"), "ni la durée")
         XCTAssertFalse(carried.contains("staging.meeshy.me"), "ni l'URL")
         XCTAssertNil(footer.sender, "ni l'identité")
-        XCTAssertTrue(footer.flags.isEmpty, "ni les langues du message")
-        XCTAssertFalse(footer.showsTranslateGlyph, "ni la porte de la traduction")
+        XCTAssertEqual(footer.translation, .none, "ni la porte de la traduction")
         XCTAssertNil(footer.edit)
         XCTAssertNil(footer.integrity)
     }

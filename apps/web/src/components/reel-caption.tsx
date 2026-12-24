@@ -1,11 +1,12 @@
 import { lazy, Suspense, useId, useState, type CSSProperties, type SyntheticEvent } from 'react';
 
 import type { FeedCardText } from '@/lib/feed/card-model';
+import type { TranslatableContent } from '@/lib/feed/content-translation';
 import { collapseCaption } from '@/lib/feed/text';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 
-import { PrismPastille } from './message-blocks';
+import { ContentTranslation } from './content-translation';
 import { mayCarryLink, ViewerCaption } from './viewer-caption';
 
 /**
@@ -21,6 +22,7 @@ const HALT = { onPointerDown: stop, onPointerUp: stop } as const;
 const CLAMPED = (lines: number): CSSProperties => ({ display: '-webkit-box', WebkitLineClamp: lines, WebkitBoxOrient: 'vertical', overflow: 'hidden' });
 
 type CaptionLook = {
+  readonly translatable?: TranslatableContent | undefined;
   readonly mentions?: readonly string[] | undefined;
   readonly language: InterfaceLanguage;
   readonly expandable: boolean;
@@ -45,29 +47,24 @@ export function ReelCaption({
   readonly text: FeedCardText;
   readonly contentCard?: { readonly excludePostId: string } | undefined;
 }) {
-  const [showingOriginal, setShowingOriginal] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const captionId = useId();
-  const read = showingOriginal ? { full: text.original, language: text.originalLanguage } : { full: text.full, language: text.language };
   const body = (full: string) => (
     <ReelCaptionBody
       {...look}
       full={full}
-      readLanguage={read.language}
       text={text}
       captionId={captionId}
       expanded={expanded}
       onExpand={() => setExpanded(!expanded)}
-      showingOriginal={showingOriginal}
-      onToggleOriginal={() => setShowingOriginal(!showingOriginal)}
     />
   );
-  if (contentCard === undefined || !mayCarryLink(text.original)) return body(read.full);
+  if (contentCard === undefined || !mayCarryLink(text.original)) return body(text.full);
   return (
-    <Suspense fallback={body(read.full)}>
+    <Suspense fallback={body(text.full)}>
       <CaptionWithContentCard
         linkSource={text.original}
-        served={read.full}
+        served={text.full}
         trackingLinks={text.trackingLinks}
         excludePostId={contentCard.excludePostId}
         cardProbe={{ 'data-reel-content-card': '' }}
@@ -80,8 +77,8 @@ export function ReelCaption({
 
 function ReelCaptionBody({
   full,
-  readLanguage,
   text,
+  translatable,
   mentions,
   language,
   expandable,
@@ -91,17 +88,12 @@ function ReelCaptionBody({
   captionId,
   expanded,
   onExpand,
-  showingOriginal,
-  onToggleOriginal,
 }: CaptionLook & {
   readonly full: string;
-  readonly readLanguage: string;
   readonly text: FeedCardText;
   readonly captionId: string;
   readonly expanded: boolean;
   readonly onExpand: () => void;
-  readonly showingOriginal: boolean;
-  readonly onToggleOriginal: () => void;
 }) {
   const collapse = expandable ? collapseCaption(full) : { head: full, collapsed: false };
   const shown = collapse.collapsed && !expanded ? collapse.head : full;
@@ -123,21 +115,11 @@ function ReelCaptionBody({
             trackingLinks={text.trackingLinks}
             hashtags
             mentions={mentions}
-            lang={readLanguage}
+            lang={text.language}
             className={className}
             style={{ color: ink, ...(clampLines === undefined ? {} : CLAMPED(clampLines)) }}
           />
         </div>
-        <span data-reel-caption-prism="" className="pointer-events-auto shrink-0" {...HALT}>
-          <PrismPastille
-            servedLanguage={text.language}
-            originalLanguage={text.originalLanguage}
-            active={showingOriginal ? text.originalLanguage : null}
-            language={language}
-            subject="post"
-            onToggle={onToggleOriginal}
-          />
-        </span>
       </div>
       {collapse.collapsed ? (
         <button
@@ -156,6 +138,11 @@ function ReelCaptionBody({
           {translate(language, expanded ? 'feed.post.see_less' : 'feed.post.see_more')}
         </button>
       ) : null}
+      {translatable === undefined ? null : (
+        <div className="pointer-events-auto text-on-media-2" data-reel-caption-translation="" {...HALT}>
+          <ContentTranslation content={translatable} onMedia />
+        </div>
+      )}
     </div>
   );
 }

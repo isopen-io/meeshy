@@ -340,6 +340,19 @@ final class SocketInboundRouteTableTests: XCTestCase {
         }
     }
 
+    func test_translationRequestUpdated_reachesItsChannel() async {
+        let registrar = installed(MessageSocketRoutes.all(for: .shared))
+        let payload: [String: Any] = [
+            "target": ["kind": "message", "id": "m-route"], "sourceLanguage": "es", "targetLanguage": "fr",
+            "contentVersion": "v1", "engine": "meeshy", "stages": [["kind": "text", "state": "ready"]], "state": "ready",
+            "failure": NSNull(), "requestedAt": "2026-12-24T08:15:30.000Z", "updatedAt": "2026-12-24T08:15:31.000Z",
+        ]
+
+        await expectOneValue(from: MessageSocketManager.shared.translationRequestUpdated, where: { $0.target.id == "m-route" && $0.state == .ready }) {
+            registrar.deliver("translation:request-updated", payload)
+        }
+    }
+
     func test_postLiked_reachesSocialPostLiked() async {
         let registrar = installed(SocialSocketRoutes.all(for: .shared))
         let payload: [String: Any] = ["postId": "p-route", "userId": "u1", "emoji": "❤️", "likeCount": 1, "reactionSummary": ["❤️": 1]]

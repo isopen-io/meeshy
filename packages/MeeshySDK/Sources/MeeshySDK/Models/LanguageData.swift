@@ -151,6 +151,13 @@ public enum LanguageData {
     // code ici sans traduire les catalogues afficherait un panachage de deux
     // langues — la traduction vient d'abord, la déclaration ensuite.
 
+    /// Les langues vers lesquelles Meeshy traduit : toutes, sauf celles que le modèle du serveur n'écrit pas.
+    /// Miroir de `getLanguagesWithTranslation` (`packages/shared/utils/languages.ts`, `supportsTranslation`).
+    public static let serverTranslationCodes: [String] = {
+        let unsupported: Set<String> = ["bas", "ksf", "nnh", "dua", "ewo", "byv", "fan"]
+        return allLanguages.map(\.code).filter { !unsupported.contains($0) }
+    }()
+
     public static let interfaceLanguageCodes: [String] = ["en", "es", "fr", "pt", "de", "it", "ar"]
 
     public static let interfaceLanguages: [LanguageInfo] =

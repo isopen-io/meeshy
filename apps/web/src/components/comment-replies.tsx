@@ -101,6 +101,7 @@ export function CommentReplies({
                 <CommentRow
                   key={reply.id}
                   comment={reply}
+                  postId={postId}
                   language={language}
                   preferredLanguages={preferredLanguages}
                   locale={locale}

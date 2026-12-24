@@ -16,7 +16,6 @@ struct MessageCellHandlers {
     let openProfile: (ProfileSheetUser) -> Void
     let scrollToMessage: (String) -> Void
     let setActiveDisplayLanguage: (String?) -> Void
-    let setSecondaryLanguage: (String?) -> Void
     let quotedAuthorTap: (ReplyReference) -> Void
     let quotedMediaTap: (ReplyReference) -> Void
     let playAudio: (String) -> Void
@@ -50,7 +49,6 @@ struct MessageCellCallbacks {
     let greetArrivals: ((String) -> Void)?
     let mediaTap: ((MessageAttachment) -> Void)?
     let consumeViewOnce: ((String, @escaping (Bool) -> Void) -> Void)?
-    let requestTranslation: ((String, String) -> Void)?
     /// L'écran de partage avec ces messages (#24913) ; `nil` hors du fil.
     var forwardMessages: (([String]) -> Void)? = nil
 }
@@ -130,10 +128,7 @@ extension MessageListViewController {
                 self?.scrollToMessage(localId: targetId)
             },
             setActiveDisplayLanguage: { [weak self] code in
-                self?.conversationViewModel?.setBubbleActiveDisplayLanguage(code, for: messageId)
-            },
-            setSecondaryLanguage: { [weak self] code in
-                self?.conversationViewModel?.setBubbleSecondaryLanguage(code, for: messageId)
+                self?.conversationViewModel?.showLanguage(code, for: messageId)
             },
             quotedAuthorTap: quotedAuthorTapHandler,
             quotedMediaTap: quotedMediaTapHandler,
@@ -176,7 +171,6 @@ extension MessageListViewController {
             greetArrivals: onGreetArrivals,
             mediaTap: onMediaTap,
             consumeViewOnce: onConsumeViewOnce,
-            requestTranslation: onRequestTranslation,
             forwardMessages: onForwardMessages
         )
     }

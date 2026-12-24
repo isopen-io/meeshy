@@ -489,9 +489,9 @@ async function runScheme({ browser, base, scheme, check }) {
      CORPS de la publication et la RANGÉE de commentaire — parce qu'elles
      portent deux composants différents et que l'une pourrait être câblée sans
      l'autre. */
-  const prismeCorps = await page.evaluate(async () => {
+  const prismeCorps = await page.evaluate(async (id) => {
     const noeud = () => document.querySelector('[data-feed-text]');
-    const bouton = noeud()?.closest('div')?.querySelector('[data-prism-toggle]') ?? null;
+    const bouton = noeud()?.closest('[data-feed-card-id], main')?.querySelector(`[data-content-translation="${id}"] button`) ?? null;
     const avant = noeud()?.textContent?.trim() ?? '';
     const langueAvant = noeud()?.getAttribute('lang') ?? null;
     bouton?.click();
@@ -506,15 +506,15 @@ async function runScheme({ browser, base, scheme, check }) {
     bouton?.click();
     await new Promise((r) => setTimeout(r, 60));
     return {
-      pastille: bouton !== null,
+      marque: bouton !== null,
       avant,
       apres,
       langueAvant,
       langueApres,
       rendu: noeud()?.textContent?.trim() ?? '',
     };
-  });
-  check(prismeCorps.pastille, say(`le CORPS de la publication porte la pastille du Prisme — ${JSON.stringify(prismeCorps)}`));
+  }, POST_ID);
+  check(prismeCorps.marque, say(`le CORPS de la publication porte la marque de traduction (K51) — ${JSON.stringify(prismeCorps)}`));
   check(
     prismeCorps.avant !== '' && prismeCorps.apres !== '' && prismeCorps.avant !== prismeCorps.apres,
     say(`… et cliquer CHANGE le texte lu — ${JSON.stringify(prismeCorps)}`),
@@ -524,42 +524,40 @@ async function runScheme({ browser, base, scheme, check }) {
     say(`… la voix suit le texte : \`lang\` change avec lui — ${JSON.stringify(prismeCorps)}`),
   );
 
-  /* LA RANGÉE porte les DRAPEAUX du Prisme, comme une bulle de message
-     (#16541) : les AUTRES langues disponibles, l'original en tête, jamais
-     celle déjà servie. Même loi 4 que le corps : toucher un drapeau CHANGE
-     le texte lu, et toucher la langue servie le rend. */
+  /* LA RANGÉE porte la MÊME marque que le corps et que les messages (#26315) :
+     une action nommée par son verbe, qui change le texte lu puis le rend. */
   const prismeRangee = await page.evaluate(async (id) => {
     const rangee = () => document.querySelector(`[data-comment-row="${id}"]`);
     const texte = () => rangee()?.querySelector('p')?.textContent?.trim() ?? '';
-    const drapeaux = () => [...(rangee()?.querySelectorAll('[data-comment-prism-flags] [data-prism-flag]') ?? [])];
-    const offerts = drapeaux().map((b) => b.getAttribute('data-prism-flag'));
+    const marque = () => rangee()?.querySelector('[data-content-translation] button') ?? null;
+    const action = () => marque()?.textContent?.trim() ?? '';
+    const actionAvant = action();
     const avant = texte();
-    drapeaux()[0]?.click();
+    marque()?.click();
     await new Promise((r) => setTimeout(r, 60));
     const apres = texte();
-    const offertsApres = drapeaux().map((b) => b.getAttribute('data-prism-flag'));
-    /* ON REFERME — la langue servie revient dans la bande : la toucher rend l'écran. */
-    drapeaux().find((b) => b.getAttribute('data-prism-flag') !== offerts[0])?.click();
+    const actionApres = action();
+    marque()?.click();
     await new Promise((r) => setTimeout(r, 60));
-    return { drapeaux: offerts, drapeauxApres: offertsApres, pastille: rangee()?.querySelector('[data-prism-toggle]') !== null, avant, apres, rendu: texte() };
+    return { actionAvant, actionApres, avant, apres, rendu: texte() };
   }, MINE);
   check(
-    prismeRangee.drapeaux.length > 0 && !prismeRangee.drapeaux.includes('fr') && !prismeRangee.pastille,
-    say(`la RANGÉE traduite porte les DRAPEAUX du Prisme, sans celui de la langue servie ni pastille — ${JSON.stringify(prismeRangee)}`),
+    prismeRangee.actionAvant === 'Voir l’original' && prismeRangee.actionApres === 'Voir en français',
+    say(`la RANGÉE traduite offre « Voir l’original », puis « Voir en français » — ${JSON.stringify(prismeRangee)}`),
   );
   check(
     prismeRangee.avant !== '' && prismeRangee.apres !== '' && prismeRangee.avant !== prismeRangee.apres,
-    say(`… et toucher un drapeau CHANGE le texte lu — ${JSON.stringify(prismeRangee)}`),
+    say(`… et la toucher CHANGE le texte lu — ${JSON.stringify(prismeRangee)}`),
   );
 
   /* LE CONTRE-TÉMOIN — une rangée DÉJÀ dans la langue du lecteur ne porte
-     ni drapeau ni pastille. Sans lui, les deux verdicts ci-dessus resteraient
-     verts sur des drapeaux posés INCONDITIONNELLEMENT, qui mentiraient partout. */
+     aucune marque. Sans lui, les deux verdicts ci-dessus resteraient
+     verts sur une marque posée INCONDITIONNELLEMENT, qui mentirait partout. */
   const sansPrisme = await page.evaluate((id) => {
     const rangee = document.querySelector(`[data-comment-row="${id}"]`);
-    return rangee?.querySelector('[data-prism-toggle]') !== null || rangee?.querySelector('[data-comment-prism-flags] [data-prism-flag]') !== null;
+    return rangee?.querySelector('[data-content-translation] button') !== null;
   }, OTHER);
-  check(!sansPrisme, say(`… et une rangée NON traduite n'annonce rien — drapeau ou pastille présent : ${sansPrisme}`));
+  check(!sansPrisme, say(`… et une rangée NON traduite n'annonce rien — marque présente : ${sansPrisme}`));
   check(
     prismeCorps.rendu === prismeCorps.avant && prismeRangee.rendu === prismeRangee.avant,
     say(`… et le geste REFERMÉ rend l'écran à son état — ${JSON.stringify({ corps: prismeCorps.rendu, rangee: prismeRangee.rendu })}`),

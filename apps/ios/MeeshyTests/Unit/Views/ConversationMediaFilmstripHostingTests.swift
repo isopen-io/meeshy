@@ -280,7 +280,8 @@ final class ConversationMediaFilmstripHostingTests: XCTestCase {
         return own + view.subviews.flatMap { scrollViews(in: $0) }
     }
 
-    private static func settle(bound: TimeInterval = 1.5, until condition: () -> Bool) {
+    /// La borne ne sert qu'à l'échec : l'attente s'arrête dès que l'écran y est. 1,5 s ne suffisait pas à un Mac chargé.
+    private static func settle(bound: TimeInterval = 10, until condition: () -> Bool) {
         let deadline = Date().addingTimeInterval(bound)
         while Date() < deadline, !condition() {
             RunLoop.current.run(until: Date().addingTimeInterval(0.02))

@@ -64,12 +64,10 @@ struct ConversationMediaGalleryView: View {
     /// que l'utilisateur n'a pas demandé à lire, et masquerait le média qu'il
     /// vient d'atteindre.
     @State var captionExpanded = false
-    /// La langue choisie PAR MÉDIA. Par média et non globale : deux pièces d'un
-    /// même lot peuvent porter des légendes de provenances différentes, et une
-    /// langue choisie sur l'une ne dit rien de l'autre.
+    /// Le texte que chaque légende traduisible AFFICHE, dit par elle : VoiceOver le lit aussi.
     /// `internal` — la légende servie se lit depuis `+Captions.swift`, et
     /// `private` est une portée de FICHIER.
-    @State var captionLanguage: [String: String] = [:]
+    @State var servedCaptions: [String: String] = [:]
     /// Le sélecteur complet d'émojis, ouvert par le « + » de la rangée. Un `Bool`
     /// et non la pièce elle-même : la rangée ne s'affiche QUE pour la page
     /// courante, donc la cible se relit au moment du choix — deux états
@@ -651,29 +649,12 @@ struct ConversationMediaGalleryView: View {
                 // parce qu'elle n'a pas le même voisinage : la scène se FLOUTE
                 // (`StoryViewerView+Canvas`).
                 bottomMetadataOverlay(att)
-                // **La légende d'une SCÈNE se traduit par sa propre source** : texte du
-                // post ou légende du média, chacun par
-                // sa route, avec LA feuille de traduction des messages. Montée
-                // avec l'identité de la pièce : la langue choisie ne suit pas le
-                // lecteur sur la page suivante, qui porte un autre contenu.
-                if let context = sceneContext, let anchor = context.captions[att.id],
-                   let texte = captionMap[att.id] {
-                    GallerySceneCaptionBlock(
-                        post: context.post,
-                        anchor: anchor,
-                        fallbackText: texte,
-                        preferredLanguages: context.captionLanguages,
-                        isExpanded: captionExpanded,
-                        maxExpandedHeight: cadreCaptionMaxHeight,
-                        onToggle: {
-                            meeshyWithMotion(.rise, reduceMotion: motionReduced) {
-                                captionExpanded.toggle()
-                            }
-                        }
-                    )
-                    .id(att.id)
+                // Montée avec l'identité de la pièce : la langue choisie ne suit
+                // pas le lecteur sur la page suivante, qui porte un autre contenu.
+                if captionMap[att.id] != nil || captionServings[att.id] != nil, let content = translatableCaption(att.id) {
+                    translatedCaptionBlock(content, of: att.id)
                 } else if let caption = servedCaption(att.id) {
-                    captionOverlay(caption, links: captionLinks[att.id] ?? [:], accessory: captionTranslationRow(att.id))
+                    captionOverlay(caption, links: captionLinks[att.id] ?? [:])
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

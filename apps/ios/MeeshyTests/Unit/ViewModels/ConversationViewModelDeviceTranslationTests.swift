@@ -36,6 +36,7 @@ final class ConversationViewModelDeviceTranslationTests: XCTestCase {
     }
 
     private func makeRig(user: MeeshyUser? = nil) throws -> ConversationRig {
+        translateAutomatically()
         let pool = try DatabaseQueue()
         try MessageDatabaseMigrations.runAll(on: pool)
         let auth = MockAuthManager()

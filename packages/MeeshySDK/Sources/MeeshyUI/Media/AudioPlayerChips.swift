@@ -44,56 +44,6 @@ struct AudioPlayerSpeedChip: View {
     }
 }
 
-// MARK: - Language Selector
-
-/// Bandeau de pastilles de langue audio (original + pistes traduites), une rangée de CHOIX du kit (K04,
-/// `MeeshyChipRow`, #21694) teintée à l'accent de la conversation. `onSelect` porte l'effet complet d'un tap
-/// (bascule, relais externe, haptique) — le propriétaire reste seul maître de l'état de langue ; la rangée ne joue
-/// donc pas de retour à son tour.
-struct AudioLanguageStrip: View {
-    let translatedAudios: [MessageTranslatedAudio]
-    let selectedAudioLanguage: String
-    let isDark: Bool
-    let accent: Color
-    let onSelect: (String) -> Void
-
-    var body: some View {
-        MeeshyChipRow(
-            chips,
-            selection: [selectedChipId],
-            label: String(localized: "media.audio.languages", defaultValue: "Langue de l'audio", bundle: .module),
-            surface: .theme,
-            size: .compact,
-            inset: MeeshySpacing.sm,
-            haptic: .none,
-            onChange: { _, tapped in onSelect(tapped) }
-        )
-    }
-
-    /// La sentinelle « orig » d'abord, puis une puce par piste traduite ; le drapeau ouvre le titre, le nom de la
-    /// langue est ce que le lecteur d'écran dit.
-    private var chips: [MeeshyChip<String>] {
-        let original = MeeshyChip(
-            id: "orig",
-            title: "\u{1F50A} " + String(localized: "media.audio.original", defaultValue: "Original", bundle: .module),
-            tint: accent,
-            accessibilityLabel: String(localized: "media.audio.original", defaultValue: "Original", bundle: .module))
-        return [original] + translatedAudios.map { audio in
-            let lang = DetectedLanguage.find(code: audio.targetLanguage)
-            let name = lang?.name ?? audio.targetLanguage
-            return MeeshyChip(id: audio.targetLanguage, title: (lang?.flag ?? "\u{1F310}") + " " + name,
-                              tint: accent, accessibilityLabel: name)
-        }
-    }
-
-    /// La puce choisie : la sentinelle, ou la piste dont le code égale la langue sans tenir compte de la casse.
-    private var selectedChipId: String {
-        guard selectedAudioLanguage != "orig" else { return "orig" }
-        return translatedAudios.first { $0.targetLanguage.lowercased() == selectedAudioLanguage.lowercased() }?
-            .targetLanguage ?? selectedAudioLanguage
-    }
-}
-
 /// La porte du plein écran là où aucun pourcentage ne s'écrit (#25948).
 struct AudioExpandButton: View {
     let isDark: Bool
