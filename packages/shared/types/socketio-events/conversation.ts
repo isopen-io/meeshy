@@ -474,6 +474,8 @@ export interface ConversationUpdatedEventData {
   readonly defaultWriteRole?: string;
   readonly isAnnouncementChannel?: boolean;
   readonly slowModeSeconds?: number;
+  /** #26334 — durée de vie des messages, en secondes ; `null` = désactivée. */
+  readonly messageLifetimeSeconds?: number | null;
   readonly autoTranslateEnabled?: boolean;
   /*
    * PAS de `readonly [key: string]: unknown` ici, et la raison mérite d'être

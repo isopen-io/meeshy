@@ -573,6 +573,8 @@ export interface Conversation {
   readonly defaultWriteRole?: ConversationWriteRole;
   readonly isAnnouncementChannel?: boolean;
   readonly slowModeSeconds?: number;
+  /** #26334 — durée de vie COMMUNE des messages, en secondes ; `null` ou absente = désactivée. */
+  readonly messageLifetimeSeconds?: number | null;
 
   // ===== STATISTIQUES =====
   readonly stats?: ConversationStats;

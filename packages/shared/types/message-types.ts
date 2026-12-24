@@ -186,6 +186,14 @@ export interface GatewayMessage {
    * depuis SA réception locale.
    */
   readonly ephemeralDuration?: number;
+  /** #26334 — durée de vie gravée à l'envoi (réglage de la conversation), en secondes. */
+  readonly lifetimeSeconds?: number | null;
+  /**
+   * #26334 — échéance COMMUNE à tous, distincte de {@link expiresAt} : passé ce
+   * moment, le message n'est plus servi. Absente ou `null` avec une
+   * `lifetimeSeconds` : le minuteur attend la réception (conversation directe).
+   */
+  readonly lifetimeEndsAt?: Date | null;
 
   // ===== ÉPINGLAGE =====
   /** Date à laquelle le message a été épinglé (null = non épinglé) */

@@ -101,6 +101,8 @@ export const CONVERSATION_PREVIEW_STRING_KEYS = [
   'system.members.arrived.many',
   'system.conversation.renamed',
   'system.conversation.image',
+  'system.lifetime.set',
+  'system.lifetime.off',
   'system.encryption.e2ee',
   'system.encryption.enabled',
   'system.encryption.disabled',
@@ -200,6 +202,8 @@ const FR: Catalog = {
   'system.members.arrived.many': '{first}, {second} et {others} autres viennent d’arriver — dis-leur salut',
   'system.conversation.renamed': 'Nom du groupe modifié',
   'system.conversation.image': 'Photo du groupe modifiée',
+  'system.lifetime.set': '{actor} : les messages s’effacent désormais après {duration}',
+  'system.lifetime.off': '{actor} a désactivé l’effacement des messages',
   'system.encryption.e2ee': 'Chiffrement de bout en bout activé',
   'system.encryption.enabled': 'Chiffrement activé',
   'system.encryption.disabled': '{actor} a désactivé le chiffrement de bout en bout',
@@ -296,6 +300,8 @@ const EN: Catalog = {
   'system.members.arrived.many': '{first}, {second} and {others} others just arrived — say hi',
   'system.conversation.renamed': 'Group name changed',
   'system.conversation.image': 'Group photo changed',
+  'system.lifetime.set': '{actor}: messages now disappear after {duration}',
+  'system.lifetime.off': '{actor} turned off disappearing messages',
   'system.encryption.e2ee': 'End-to-end encryption enabled',
   'system.encryption.enabled': 'Encryption enabled',
   'system.encryption.disabled': '{actor} turned off end-to-end encryption',
@@ -392,6 +398,8 @@ const ES: Catalog = {
   'system.members.arrived.many': '{first}, {second} y {others} más acaban de llegar — salúdalos',
   'system.conversation.renamed': 'Nombre del grupo cambiado',
   'system.conversation.image': 'Foto del grupo cambiada',
+  'system.lifetime.set': '{actor}: los mensajes desaparecen ahora tras {duration}',
+  'system.lifetime.off': '{actor} desactivó la desaparición de mensajes',
   'system.encryption.e2ee': 'Cifrado de extremo a extremo activado',
   'system.encryption.enabled': 'Cifrado activado',
   'system.encryption.disabled': '{actor} desactivó el cifrado de extremo a extremo',
@@ -488,6 +496,8 @@ const PT: Catalog = {
   'system.members.arrived.many': '{first}, {second} e mais {others} acabaram de chegar — diz olá',
   'system.conversation.renamed': 'Nome do grupo alterado',
   'system.conversation.image': 'Foto do grupo alterada',
+  'system.lifetime.set': '{actor}: as mensagens agora desaparecem após {duration}',
+  'system.lifetime.off': '{actor} desativou o desaparecimento de mensagens',
   'system.encryption.e2ee': 'Criptografia de ponta a ponta ativada',
   'system.encryption.enabled': 'Criptografia ativada',
   'system.encryption.disabled': '{actor} desativou a criptografia de ponta a ponta',
@@ -584,6 +594,8 @@ const DE: Catalog = {
   'system.members.arrived.many': '{first}, {second} und {others} weitere sind gerade angekommen — sag hallo',
   'system.conversation.renamed': 'Gruppenname geändert',
   'system.conversation.image': 'Gruppenfoto geändert',
+  'system.lifetime.set': '{actor}: Nachrichten verschwinden jetzt nach {duration}',
+  'system.lifetime.off': '{actor} hat das Verschwinden von Nachrichten deaktiviert',
   'system.encryption.e2ee': 'Ende-zu-Ende-Verschlüsselung aktiviert',
   'system.encryption.enabled': 'Verschlüsselung aktiviert',
   'system.encryption.disabled': '{actor} hat die Ende-zu-Ende-Verschlüsselung deaktiviert',
@@ -680,6 +692,8 @@ const IT: Catalog = {
   'system.members.arrived.many': 'Nuovi arrivi: {first}, {second} e altri {others} — fai un saluto',
   'system.conversation.renamed': 'Nome del gruppo modificato',
   'system.conversation.image': 'Foto del gruppo modificata',
+  'system.lifetime.set': '{actor}: i messaggi ora scompaiono dopo {duration}',
+  'system.lifetime.off': '{actor} ha disattivato la scomparsa dei messaggi',
   'system.encryption.e2ee': 'Crittografia end-to-end attivata',
   'system.encryption.enabled': 'Crittografia attivata',
   'system.encryption.disabled': '{actor} ha disattivato la crittografia end-to-end',
@@ -776,6 +790,8 @@ const AR: Catalog = {
   'system.members.arrived.many': 'وصل {first} و{second} و{others} آخرون للتو — قل مرحبًا',
   'system.conversation.renamed': 'تم تغيير اسم المجموعة',
   'system.conversation.image': 'تم تغيير صورة المجموعة',
+  'system.lifetime.set': '{actor}: تختفي الرسائل الآن بعد {duration}',
+  'system.lifetime.off': 'أوقف {actor} اختفاء الرسائل',
   'system.encryption.e2ee': 'تم تفعيل التشفير التام بين الطرفين',
   'system.encryption.enabled': 'تم تفعيل التشفير',
   'system.encryption.disabled': 'أوقف {actor} التشفير التام بين الطرفين',
@@ -868,4 +884,11 @@ export function formatPreviewRemaining(lang: string | null | undefined, remainin
   const hours = Math.ceil(minutes / 60);
   if (hours < 24) return conversationPreviewString(lang, 'unit.hour', { count: hours });
   return conversationPreviewString(lang, 'unit.day', { count: Math.ceil(hours / 24) });
+}
+
+/** La durée de vie d'une conversation (#26334) : « 1 h », « 24 h », « 7 j » — les valeurs du réglage. */
+export function formatMessageLifetime(lang: string | null | undefined, seconds: number): string {
+  const hours = Math.round(seconds / 3600);
+  if (hours <= 24) return conversationPreviewString(lang, 'unit.hour', { count: hours });
+  return conversationPreviewString(lang, 'unit.day', { count: Math.round(hours / 24) });
 }

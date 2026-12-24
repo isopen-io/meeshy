@@ -12,6 +12,8 @@
  * carte d'arrivée continuent de la dessiner.
  */
 
+import { isMessageLifetimeSeconds, type MessageLifetimeSeconds } from './message-lifetime.js';
+
 /** Qui a fait le geste, ou qui l'a subi — `Participant.id` et nom affiché. */
 export type NoticeActor = {
   readonly participantId: string;
@@ -23,6 +25,7 @@ export const CONVERSATION_NOTICE_KINDS = [
   'member-left',
   'conversation-renamed',
   'conversation-image',
+  'message-lifetime',
 ] as const;
 
 export type ConversationNoticeKind = (typeof CONVERSATION_NOTICE_KINDS)[number];
@@ -38,7 +41,14 @@ export type ActorOnlyNotice = {
   readonly actor: NoticeActor;
 };
 
-export type ConversationNotice = MemberRemovedNotice | ActorOnlyNotice;
+/** #26334 — qui a réglé la durée de vie des messages, et sur quoi (`null` = désactivée). */
+export type MessageLifetimeNotice = {
+  readonly kind: 'message-lifetime';
+  readonly actor: NoticeActor;
+  readonly seconds: MessageLifetimeSeconds | null;
+};
+
+export type ConversationNotice = MemberRemovedNotice | ActorOnlyNotice | MessageLifetimeNotice;
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -69,6 +79,10 @@ export function parseConversationNotice(metadata: unknown): ConversationNotice |
   if (!raw || !isNoticeKind(raw.kind)) return null;
   const actor = parseNoticeActor(raw.actor);
   if (!actor) return null;
+  if (raw.kind === 'message-lifetime') {
+    const { seconds } = raw;
+    return seconds === null || isMessageLifetimeSeconds(seconds) ? { kind: raw.kind, actor, seconds } : null;
+  }
   if (raw.kind !== 'member-removed') return { kind: raw.kind, actor };
   const target = parseNoticeActor(raw.target);
   return target ? { kind: 'member-removed', actor, target } : null;

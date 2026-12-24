@@ -452,6 +452,8 @@ export const messageSchema = {
     // Expiration & View-once
     expiresAt: { type: 'string', format: 'date-time', nullable: true, description: 'Échéance SERVIE À CE LECTEUR pour un éphémère (#7451) : D(lecteur) pour un destinataire, la plus tardive des D connues pour l\'expéditeur, null tant que rien n\'a démarré. Pour un non-éphémère, la grâce de vue unique.' },
     ephemeralDuration: { type: 'integer', nullable: true, description: 'Durée d\'un éphémère, en secondes. Le décompte part de la RÉCEPTION de chaque destinataire (#7451).' },
+    lifetimeSeconds: { type: 'integer', nullable: true, description: 'Durée de vie de la conversation gravée à l\'envoi, en secondes (#26334) ; null = aucune.' },
+    lifetimeEndsAt: { type: 'string', format: 'date-time', nullable: true, description: 'Échéance COMMUNE du message (#26334), distincte d\'expiresAt : ensuite il n\'est plus servi. null avec une lifetimeSeconds : le minuteur attend la réception (directe).' },
     isViewOnce: { type: 'boolean', description: 'View-once message (disappears after view)' },
     viewOnceCount: { type: 'number', description: 'Vue unique (#7578) : destinataires ACTIFS (auteur exclu) qui l\'ont ouverte' },
     consumedByMe: { type: 'boolean', description: 'Vue unique (#7578) : CE lecteur l\'a déjà ouverte (auteur compris). Vrai ⇒ ni texte, ni traduction, ni pièce jointe ne sont servis ; la bulle reste « ouverte »' },
@@ -618,6 +620,8 @@ export const messageMinimalSchema = {
     // lots avaient posé la même déclaration ; celui-ci en avait la forme juste.
     expiresAt: { type: 'string', format: 'date-time', nullable: true, description: 'Échéance SERVIE À CE LECTEUR pour un éphémère (#7451) : D(lecteur) pour un destinataire, la plus tardive des D connues pour l\'expéditeur, null tant que rien n\'a démarré. Pour un non-éphémère, la grâce de vue unique.' },
     ephemeralDuration: { type: 'integer', nullable: true, description: 'Durée d\'un éphémère, en secondes. Le décompte part de la RÉCEPTION de chaque destinataire (#7451).' },
+    lifetimeSeconds: { type: 'integer', nullable: true, description: 'Durée de vie de la conversation gravée à l\'envoi, en secondes (#26334) ; null = aucune.' },
+    lifetimeEndsAt: { type: 'string', format: 'date-time', nullable: true, description: 'Échéance COMMUNE du message (#26334), distincte d\'expiresAt : ensuite il n\'est plus servi. null avec une lifetimeSeconds : le minuteur attend la réception (directe).' },
     isViewOnce: { type: 'boolean', nullable: true, description: 'View-once message (disappears after view)' },
     isBlurred: { type: 'boolean', nullable: true, description: 'Content blurred until tap to reveal' },
     effectFlags: { type: 'number', nullable: true, description: 'Bitfield for message effects (blurred / ephemeral / view-once)' },

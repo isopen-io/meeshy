@@ -44,6 +44,7 @@ import { contactCardNameFromFileName, isContactCardAttachment } from './vcard.js
 import { behavioralEffects, messageProtection, type BehavioralEffect } from './message-protection.js';
 import {
   conversationPreviewString,
+  formatMessageLifetime,
   formatPreviewFileSize,
   formatPreviewRemaining,
   type ConversationPreviewStringKey,
@@ -817,6 +818,7 @@ const SYSTEM_KEYS: Readonly<Record<string, (params: Readonly<Record<string, stri
   'system.member-left': () => 'system.member.left',
   'system.conversation-renamed': () => 'system.conversation.renamed',
   'system.conversation-image': () => 'system.conversation.image',
+  'system.message-lifetime': (params) => (Number(params['seconds'] ?? 0) > 0 ? 'system.lifetime.set' : 'system.lifetime.off'),
 };
 
 /**
@@ -832,7 +834,13 @@ function systemLine(message: ConversationPreviewMessage, input: ConversationPrev
     const raw = event.params ?? {};
     const key = SYSTEM_KEYS[event.key]?.(raw) ?? 'system.generic';
     const someone = str('message.author.unknown');
-    const params = { actor: raw['name'] ?? someone, target: someone, ...raw };
+    const seconds = Number(raw['seconds'] ?? 0);
+    const params = {
+      actor: raw['name'] ?? someone,
+      target: someone,
+      ...(seconds > 0 ? { duration: formatMessageLifetime(input.language, seconds) } : {}),
+      ...raw,
+    };
     return preview({ kind: 'system', tone: 'system', segments: [label(str(key, params))] });
   }
   const text = servedText(message, input);
