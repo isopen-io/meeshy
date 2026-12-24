@@ -1,6 +1,7 @@
 package me.meeshy.app.calls
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -11,10 +12,10 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,8 +33,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,6 +43,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -64,6 +67,7 @@ import me.meeshy.sdk.model.call.VideoFilterPreset
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.theme.MeeshyOpacity
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -72,9 +76,9 @@ import me.meeshy.ui.theme.MeeshyTheme
 internal val CALL_BANNER_TARGET = 48.dp
 private val CALL_BANNER_ANSWER = 52.dp
 private val CALL_BANNER_MAX_WIDTH = 560.dp
-private val CALL_BANNER_UP_LIMIT = 140.dp
-private val CALL_BANNER_DOWN_LIMIT = 56.dp
-private const val CALL_BANNER_DOWN_RESISTANCE = 0.35f
+
+/** Le voile sur la vidéo de l'appelant : celui d'iOS (`MeeshyOpacity.medium`) plus le verre profond qu'iOS pose dessus. */
+private const val CALL_BANNER_BACKDROP_VEIL = MeeshyOpacity.strong
 
 /** L'aperçu de l'appelant garde le cadre portrait d'iOS (`CallInAppBannerMetrics.previewSize`, 76 × 104). */
 private val CALL_BANNER_PREVIEW_WIDTH = 76.dp
@@ -87,8 +91,11 @@ internal class CallInAppBannerActions(
     val onAnswer: () -> Unit,
     val onDecline: () -> Unit,
     val onStow: () -> Unit,
-    /** La poignée tirée loin (iOS `openStep`) : décrocher puis plein écran — décrocher en grand se décide. */
-    val onOpen: () -> Unit,
+    /**
+     * La poignée tirée loin (iOS `openStep`) : décrocher puis plein écran — décrocher en grand se décide. Porte le cadre
+     * étiré d'où l'écran d'appel part (`null` : mouvement réduit).
+     */
+    val onOpen: (CallBannerOrigin?) -> Unit,
     /** Le toucher de l'aperçu ou de l'avatar (iOS `expand`) : l'appel qui sonne passe en grand, SANS être décroché. */
     val onExpand: () -> Unit,
     val onToggleMicrophone: () -> Unit,
@@ -104,7 +111,8 @@ internal class CallInAppBannerActions(
  * **La grande bannière d'un appel entrant au premier plan** (#23185, iOS `CallInAppBannerView`) : un verre qui porte
  * l'appelant, puis la rangée de ses contrôles — micro et caméra (des CHOIX d'avant le décroché, rien ne part au pair),
  * « Message », refuser, répondre — et la poignée en bas. L'écran d'en dessous reste utilisable. Tirée vers le bas de
- * ≥ 200 dp, la carte [CallInAppBannerActions.onOpen] (répondre et plein écran) ; touchée à l'aperçu, elle
+ * ≥ 200 dp, la carte [CallInAppBannerActions.onOpen] (répondre et plein écran) ; sous le doigt elle s'ÉTIRE vers le
+ * plein écran ([CallInAppBannerStretch]) et l'écran d'appel part de ce cadre ; touchée à l'aperçu, elle
  * [CallInAppBannerActions.onExpand] (plein écran, l'appel sonne encore) ; poussée vers le haut, elle
  * [CallInAppBannerActions.onStow] (ranger SANS refuser) ; TalkBack lit la même chose en action « Ranger l'appel ».
  * « Réduire les animations » : elle paraît et part en fondu, sans glisser. Toute décision vit dans [CallInAppBannerRule].
@@ -122,16 +130,30 @@ internal fun CallInAppBanner(
     callerPreview: (@Composable () -> Unit)? = null,
     soundOffered: Boolean = false,
     soundAudible: Boolean = false,
+    /** La vidéo de l'appelant qui tapisse la carte (iOS `CallPreviewBackdrop`) : tirée, la carte la découvre. */
+    callerBackdrop: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val reduceMotion = LocalReduceMotion.current
+    // L'écran d'appel prend le relais de la carte étirée : elle s'en va d'un coup, sans glisser par-dessus lui.
+    var handingOff by remember { mutableStateOf(false) }
+    LaunchedEffect(visible) { if (visible) handingOff = false }
     MeeshyTheme(darkTheme = true) {
         AnimatedVisibility(
             visible = visible,
             modifier = modifier,
             enter = if (reduceMotion) fadeIn() else slideInVertically { -it } + fadeIn(),
-            exit = if (reduceMotion) fadeOut() else slideOutVertically { -it } + fadeOut(),
+            exit = when {
+                handingOff -> ExitTransition.None
+                reduceMotion -> fadeOut()
+                else -> slideOutVertically { -it } + fadeOut()
+            },
         ) {
-            CallInAppBannerCard(callerName, peerAvatarUrl, isVideo, choice, actions, selectedFilter, callerPreview, soundOffered, soundAudible)
+            CallInAppBannerCard(
+                callerName, peerAvatarUrl, isVideo, choice, actions, selectedFilter, callerPreview, soundOffered, soundAudible,
+                reduceMotion = reduceMotion,
+                onHandOff = { handingOff = true },
+                callerBackdrop = callerBackdrop,
+            )
         }
     }
 }
@@ -147,41 +169,47 @@ private fun CallInAppBannerCard(
     callerPreview: (@Composable () -> Unit)?,
     soundOffered: Boolean,
     soundAudible: Boolean,
+    reduceMotion: Boolean,
+    onHandOff: () -> Unit,
+    callerBackdrop: (@Composable (Modifier) -> Unit)?,
 ) {
     var filterTrayOpen by remember { mutableStateOf(false) }
+    val pull = rememberCallBannerPull()
     val density = LocalDensity.current.density
-    var travelled by remember { mutableFloatStateOf(0f) }
-    val upLimit = CALL_BANNER_UP_LIMIT.value * density
-    val downLimit = CALL_BANNER_DOWN_LIMIT.value * density
     val typeLabel = stringResource(if (isVideo) R.string.call_incoming_video else R.string.call_incoming_audio)
     val announcement = stringResource(R.string.call_incoming_a11y, typeLabel, callerName)
     val stowLabel = stringResource(R.string.call_banner_stow)
     val fullScreenLabel = stringResource(R.string.call_group_fullscreen_enter)
-    val drag = rememberDraggableState { delta -> travelled += delta }
     CallGlassPlate(
         modifier = Modifier
-            .padding(horizontal = MeeshySpacing.sm)
-            .padding(top = MeeshySpacing.xs)
+            .padding(horizontal = MeeshySpacing.sm * pull.margins)
+            .padding(top = MeeshySpacing.xs * pull.margins)
             .widthIn(max = CALL_BANNER_MAX_WIDTH)
             .fillMaxWidth()
-            .graphicsLayer {
-                translationY = if (travelled < 0f) maxOf(travelled, -upLimit) else minOf(travelled * CALL_BANNER_DOWN_RESISTANCE, downLimit)
-            }
+            .onGloballyPositioned { pull.bounds = it.boundsInWindow() }
+            .graphicsLayer { translationY = pull.offsetPx }
             .draggable(
-                state = drag,
+                state = pull.drag,
                 orientation = Orientation.Vertical,
+                onDragStarted = { pull.start() },
                 onDragStopped = { velocity ->
-                    val toDp = 1f / density
-                    val translation = travelled * toDp
+                    val translation = pull.travelledDp
                     val outcome = CallInAppBannerRule.dragOutcome(
                         translationDp = translation,
-                        predictedTranslationDp = CallInAppBannerRule.predicted(translation, velocity * toDp),
+                        predictedTranslationDp = CallInAppBannerRule.predicted(translation, velocity / density),
                     )
-                    travelled = 0f
                     when (outcome) {
-                        CallBannerDrag.Open -> actions.onOpen()
-                        CallBannerDrag.Stow -> actions.onStow()
-                        CallBannerDrag.Settle -> Unit
+                        // La carte reste étirée : l'écran d'appel part d'elle.
+                        CallBannerDrag.Open -> {
+                            val origin = CallBannerReveal.handOff(pull.origin(), reduceMotion)
+                            if (origin != null) onHandOff()
+                            actions.onOpen(origin)
+                        }
+                        CallBannerDrag.Stow -> {
+                            pull.rest()
+                            actions.onStow()
+                        }
+                        CallBannerDrag.Settle -> pull.settle(reduceMotion)
                     }
                 },
             )
@@ -190,8 +218,9 @@ private fun CallInAppBannerCard(
                 liveRegion = LiveRegionMode.Assertive
                 customActions = listOf(CustomAccessibilityAction(stowLabel) { actions.onStow(); true })
             },
-        shape = RoundedCornerShape(MeeshyRadius.xl),
+        shape = RoundedCornerShape(pull.radiusDp.dp),
     ) {
+        callerBackdrop?.let { BannerBackdrop(it) }
         // La marge latérale est posée par chaque rangée : celle des contrôles la rogne en fenêtre étroite.
         Column(
             modifier = Modifier.padding(top = MeeshySpacing.md),
@@ -204,7 +233,12 @@ private fun CallInAppBannerCard(
             } else {
                 BannerControls(isVideo, choice, selectedFilter, actions, onOpenFilters = { filterTrayOpen = true })
             }
-            BannerGrabber(stowLabel = stowLabel, hint = stringResource(R.string.call_banner_stow_hint), onStow = actions.onStow)
+            BannerGrabber(
+                stowLabel = stowLabel,
+                hint = stringResource(R.string.call_banner_stow_hint),
+                onStow = actions.onStow,
+                modifier = Modifier.padding(top = pull.stretchDp.dp),
+            )
         }
     }
 }
@@ -238,6 +272,7 @@ private fun BannerHeader(
         val showsAvatar = CallInAppBannerRule.showsAvatar(previewPlaysVideo = callerPreview != null)
         Box(
             modifier = Modifier
+                .then(if (showsAvatar) Modifier else Modifier.callFrameEdgeShadow(RoundedCornerShape(MeeshyRadius.lg)))
                 .clip(if (showsAvatar) CircleShape else RoundedCornerShape(MeeshyRadius.lg))
                 .clickable(role = Role.Button, onClick = onExpand)
                 .clearAndSetSemantics { contentDescription = fullScreenLabel },
@@ -401,10 +436,20 @@ private fun AnswerDisc(answersInVideo: Boolean, onClick: () -> Unit) {
     }
 }
 
+/**
+ * iOS `CallPreviewBackdrop` — derrière la sonnerie, la vidéo de l'appelant tapisse toute la carte, voilée pour que les
+ * contrôles restent lisibles : la carte tirée la découvre de plus en plus (#24325). Décorative, comme sur iOS.
+ */
 @Composable
-private fun BannerGrabber(stowLabel: String, hint: String, onStow: () -> Unit) {
+private fun BoxScope.BannerBackdrop(backdrop: @Composable (Modifier) -> Unit) {
+    backdrop(Modifier.matchParentSize())
+    Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = CALL_BANNER_BACKDROP_VEIL)))
+}
+
+@Composable
+private fun BannerGrabber(stowLabel: String, hint: String, onStow: () -> Unit, modifier: Modifier = Modifier) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .height(CALL_BANNER_TARGET)
             .clickable(onClickLabel = hint, role = Role.Button, onClick = onStow)

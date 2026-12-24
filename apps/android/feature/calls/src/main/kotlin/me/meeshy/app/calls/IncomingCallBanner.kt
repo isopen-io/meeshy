@@ -24,7 +24,7 @@ import me.meeshy.ui.theme.hexColor
  * `IncomingCallAnswer`). Il tient les choix d'avant le décroché (micro, caméra : rien ne part au pair avant la
  * réponse) et DÉCROCHE EN PLACE — permissions tranchées ici, sans détour par l'écran plein ni sonde réseau : l'appel
  * part aussitôt et prend sa forme réduite ([onAnswered] : audio ⇒ bandeau, vidéo ⇒ vignette). Tirée vers le bas,
- * la bannière décroche de même puis [onOpenFullScreen] ; touchée à l'aperçu de l'appelant, elle [onOpenFullScreen] SANS
+ * la bannière décroche de même puis [onOpenFullScreen], l'écran d'appel partant du cadre étiré ([CallBannerHandoff]) ; touchée à l'aperçu de l'appelant, elle [onOpenFullScreen] SANS
  * décrocher (iOS `expand` : l'appel sonne en grand, l'écran entrant tranche) ; poussée vers le haut, elle [onStow] sans refuser.
  * « Message » refuse en écrivant dans la conversation de l'appel, sous son régime (#13832), comme l'écran entrant.
  */
@@ -58,6 +58,13 @@ fun IncomingCallBanner(
     val callerPreview: (@Composable () -> Unit)? = previewTrack?.let { track ->
         @Composable { VideoRenderer(track = track, eglContext = viewModel.eglBaseContext, modifier = Modifier.fillMaxSize(), overlay = true) }
     }
+    // Le même visage tapisse la carte (iOS `CallPreviewBackdrop`) : une `TextureView`, qui prend la forme et le voile de
+    // la carte là où une `SurfaceView` percerait la fenêtre.
+    val callerBackdrop: (@Composable (Modifier) -> Unit)? = previewTrack?.let { track ->
+        @Composable { backdropModifier: Modifier ->
+            CallLiveFrameVideo(CallLiveFrameVideoSource(track, isMirrored = false), viewModel.eglBaseContext, backdropModifier)
+        }
+    }
 
     val answer: (then: (CallBannerReduction) -> Unit) -> Unit = { then ->
         val asked = choice
@@ -82,7 +89,12 @@ fun IncomingCallBanner(
             onAnswer = { answer(onAnswered) },
             onDecline = viewModel::decline,
             onStow = onStow,
-            onOpen = { answer { onOpenFullScreen() } },
+            onOpen = { origin ->
+                answer {
+                    origin?.let(CallBannerHandoff::post)
+                    onOpenFullScreen()
+                }
+            },
             onExpand = onOpenFullScreen,
             onToggleMicrophone = { choice = choice.togglingMicrophone() },
             onToggleCamera = { choice = choice.togglingCamera() },
@@ -92,6 +104,7 @@ fun IncomingCallBanner(
         ),
         selectedFilter = CallEffectsModeRule.colorSelection(filterConfig),
         callerPreview = callerPreview,
+        callerBackdrop = callerBackdrop,
         soundOffered = preview.offersSound,
         soundAudible = preview.isAudible,
         modifier = modifier.statusBarsPadding(),
