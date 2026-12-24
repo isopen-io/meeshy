@@ -39,6 +39,7 @@ import { resolveParticipant } from '../utils/participant-resolver';
 import { validateSocketEvent } from '../../middleware/validation.js';
 import { SocketViewingSchema } from '../../validation/socket-event-schemas.js';
 import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../utils/socket-rate-limiter.js';
+import { guardedTimeout } from '../../utils/guarded-timer';
 import { SerialQueue } from '../utils/serial-queue';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { noteViewing, noteViewingStopped, SOCKET_PEEKING, viewingPeerDevices } from '../viewingDeviceRegistry';
@@ -272,7 +273,7 @@ export class ConversationPeekingHandler {
         conversationId: payload.conversationId,
         connectedUsers: this.deps.connectedUsers,
       });
-      if (member) this.emit(ROOMS.user(blockedId), [ROOMS.user(payload.userId)], SERVER_EVENTS.PEEKING_STOP, payload);
+      if (member) this.emit(SERVER_EVENTS.PEEKING_STOP, payload, { room: ROOMS.user(blockedId), except: [ROOMS.user(payload.userId)] });
     }
   }
 
@@ -341,14 +342,16 @@ export class ConversationPeekingHandler {
   private armExpiry(peek: Peek): void {
     clearTimeout(peek.expiry);
     const socketId = peek.socket.id;
-    const expiry = setTimeout(() => {
-      this.queueBySocket
-        .inOrder(socketId, async () => {
+    const expiry = guardedTimeout({
+      name: 'peeking-expiry',
+      afterMs: PEEKING_TIMING.serverExpiryMs,
+      logger,
+      run: () =>
+        this.queueBySocket.inOrder(socketId, async () => {
           // Un battement arrivé avant ce tour a réarmé : cette échéance n'est plus la sienne.
           if (peek.expiry === expiry && this.stillHeld(peek)) await this.retract(socketId, [peek.conversationId]);
-        })
-        .catch(error => logger.error('peeking expiry failed', { error, socketId }));
-    }, PEEKING_TIMING.serverExpiryMs);
+        }),
+    });
     expiry.unref();
     peek.expiry = expiry;
   }
@@ -395,11 +398,14 @@ export class ConversationPeekingHandler {
   }
 
   private toMembers(event: PeekingEventName, payload: PeekingEvent, excluded: ReadonlySet<string>): void {
-    this.emit(ROOMS.conversation(payload.conversationId), [payload.userId, ...excluded].map(id => ROOMS.user(id)), event, payload);
+    this.emit(event, payload, {
+      room: ROOMS.conversation(payload.conversationId),
+      except: [payload.userId, ...excluded].map(id => ROOMS.user(id)),
+    });
   }
 
   /** L'exclusion se compose de rooms PERSONNELLES, que chaque nœud résout chez lui (#21081). */
-  private emit(room: string, except: string[], event: PeekingEventName, payload: PeekingEvent): void {
+  private emit(event: PeekingEventName, payload: PeekingEvent, { room, except }: { readonly room: string; readonly except: string[] }): void {
     try {
       this.deps.io.to(room).except(except).emit(event, payload);
     } catch (error) {

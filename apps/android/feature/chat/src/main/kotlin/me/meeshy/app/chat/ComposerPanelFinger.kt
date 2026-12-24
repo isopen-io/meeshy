@@ -33,6 +33,9 @@ import me.meeshy.ui.haptics.rememberMeeshyHaptics
 internal class ComposerPanelGrip(
     val travelPx: () -> Int,
     val onGrab: () -> Unit,
+    /** Une page tirée vers le haut prend-elle le panneau ? Puis elle le prend, avec la course déjà faite. */
+    val grows: () -> Boolean,
+    val onPageGrab: (leadPx: Float) -> Unit,
     val onDrag: (deltaPx: Float) -> Unit,
     val onRelease: () -> Unit,
 )
@@ -49,7 +52,9 @@ internal fun composerPanelGrip(
     val morph: (ComposerPanelMorph) -> Unit = { scope.launch { size.play(it, spring, onOpenLibrary()) } }
     return ComposerPanelGrip(
         travelPx = { size.travelPx(density) },
-        onGrab = size::grab,
+        onGrab = { size.grab() },
+        grows = size::growsByPage,
+        onPageGrab = { lead -> size.grab(lead / density) },
         onDrag = { delta -> size.drag(delta / density, morph) },
         onRelease = {
             if (size.release(onOpenLibrary(), morph)) {
@@ -60,7 +65,10 @@ internal fun composerPanelGrip(
     )
 }
 
-/** Une liste du panneau défilée tout en haut et tirée encore vers le bas fait descendre le panneau (#26178). */
+/**
+ * Une liste du panneau tire le panneau (#26178) : défilée tout en haut et tirée encore vers le bas, elle le fait descendre ;
+ * panneau posé, tirée vers le haut, elle le fait monter au lieu de défiler. L'élan ne compte pas.
+ */
 @Composable
 internal fun Modifier.pullsComposerPanel(size: ComposerPanelSizeState, onClose: () -> Unit): Modifier {
     val haptics = rememberMeeshyHaptics()
@@ -94,24 +102,27 @@ internal fun Modifier.followsFinger(grip: ComposerPanelGrip): Modifier = heldUnd
 }
 
 /**
- * La liste défile d'abord ; quand elle n'a plus rien à rendre vers le haut, le doigt passe au panneau pour le reste du geste.
+ * La liste défile d'abord ; quand elle n'a plus rien à rendre vers le haut, ou dès que son premier pas monte et que le panneau
+ * peut grandir, le doigt passe au panneau pour le reste du geste.
  * Il est lu AVANT la liste (passe initiale), qui ne défile donc plus.
  */
 private fun Modifier.followsListPull(grip: ComposerPanelGrip): Modifier = composed {
-    val pull = remember { ListPull() }
+    val latestGrip by rememberUpdatedState(grip)
+    val pull = remember { ListPull(grows = { latestGrip.grows() }) }
     nestedScroll(pull).heldUnderFinger(grip) { served, rootY ->
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            pull.exhausted = false
+            pull.touched()
             var grabbed = false
-            var last = rootY(down) ?: return@awaitEachGesture
+            val start = rootY(down) ?: return@awaitEachGesture
+            var last = start
             try {
                 while (true) {
                     val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
                     val now = rootY(change) ?: break
-                    if (!grabbed && pull.exhausted && change.pressed) {
+                    if (!grabbed && change.pressed && (pull.pushed || pull.exhausted)) {
                         grabbed = true
-                        served().onGrab()
+                        if (pull.pushed) served().onPageGrab(start - last) else served().onGrab()
                     }
                     if (grabbed) {
                         if (now != last) served().onDrag(now - last)
@@ -121,18 +132,44 @@ private fun Modifier.followsListPull(grip: ComposerPanelGrip): Modifier = compos
                     if (!change.pressed) break
                 }
             } finally {
+                pull.left()
                 if (grabbed) served().onRelease()
             }
         }
     }
 }
 
-/** Dit que la liste sous le doigt est tout en haut et qu'on la tire encore vers le bas. */
-private class ListPull : NestedScrollConnection {
+/** Dit que la liste sous le doigt est tout en haut et qu'on la tire encore vers le bas, ou que son premier pas monte et [grows]. */
+private class ListPull(private val grows: () -> Boolean) : NestedScrollConnection {
     var exhausted = false
+        private set
+    var pushed = false
+        private set
+    private var scrolled = false
+
+    /** Un doigt est posé : TalkBack ou le clavier défilent aussi la liste, et eux ne portent jamais le panneau. */
+    private var underFinger = false
+
+    fun left() {
+        underFinger = false
+    }
+
+    fun touched() {
+        underFinger = true
+        exhausted = false
+        pushed = false
+        scrolled = false
+    }
+
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (source != NestedScrollSource.UserInput || available.y == 0f || exhausted || !underFinger) return Offset.Zero
+        if (!pushed && !scrolled) pushed = available.y < 0f && grows()
+        scrolled = true
+        return if (pushed) Offset(0f, available.y) else Offset.Zero
+    }
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-        if (source == NestedScrollSource.UserInput && consumed.y == 0f && available.y > 0f) exhausted = true
+        if (underFinger && source == NestedScrollSource.UserInput && consumed.y == 0f && available.y > 0f) exhausted = true
         return Offset.Zero
     }
 }

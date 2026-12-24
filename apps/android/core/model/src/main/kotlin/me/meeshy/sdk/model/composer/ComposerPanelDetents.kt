@@ -80,13 +80,17 @@ data class ComposerPanelDetents(
 
     /**
      * Sous le doigt, parti d'un panneau posé à [from] : la forme que lance l'arrivée à [height], ou `null`. Vers le bas depuis
-     * toute la fenêtre, un dixième de fenêtre ; vers le haut, un dixième de fenêtre au-delà du seuil.
+     * toute la fenêtre, un dixième de fenêtre ; vers le haut, un dixième de fenêtre au-delà du seuil. [byPage] : une page ne
+     * porte pas le panneau, elle le lance ; sa course part de la hauteur posée.
      */
-    fun carried(from: Float, height: Float, up: Boolean): ComposerPanelMorph? = when {
+    fun carried(from: Float, height: Float, up: Boolean, byPage: Boolean = false): ComposerPanelMorph? = when {
         whole == null -> null
         isTop(from) -> ComposerPanelMorph.ATTACHED.takeIf { !up && height <= fallsAt }
-        else -> ComposerPanelMorph.WHOLE.takeIf { up && height >= risesAt(from) }
+        else -> ComposerPanelMorph.WHOLE.takeIf { up && height >= if (byPage) min(from + window * MORPH_RATIO, top) else risesAt(from) }
     }
+
+    /** Le panneau posé à [height] peut encore prendre toute la fenêtre. */
+    fun grows(height: Float): Boolean = whole != null && !isTop(height)
 
     /**
      * Le relâcher à [height] : la forme à rejoindre, ou `null` quand le panneau reste où est le doigt. Rien ne se pose à

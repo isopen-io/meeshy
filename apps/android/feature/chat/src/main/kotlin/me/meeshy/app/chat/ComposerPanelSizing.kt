@@ -95,6 +95,9 @@ internal class ComposerPanelSizeState {
     /** La hauteur où le doigt a pris le panneau, le temps du geste. */
     private var grabbedAt by mutableStateOf<Float?>(null)
 
+    /** Une page a pris le panneau vers le haut (#26178) : ce que le doigt avait parcouru avant, en dp ; `null` par la poignée. */
+    private var pageLead: Float? = null
+
     /** La hauteur d'où le panneau est monté tout en haut : celle que rend le retour système. */
     private var beforeTop: Float? = null
 
@@ -124,8 +127,11 @@ internal class ComposerPanelSizeState {
         if (detents != served) detents = served
     }
 
+    /** Une page tirée vers le haut prend le panneau au lieu de défiler. */
+    val growsByPage: Boolean get() = detents?.let { it.grows(restingDp(it)) } == true
+
     /** Le doigt arrête le pas en cours et reprend le panneau où il est : aucun saut. */
-    fun grab() {
+    fun grab(lead: Float? = null) {
         val served = detents ?: return
         val from = heightDp(served)
         val rest = restingDp(served)
@@ -133,6 +139,7 @@ internal class ComposerPanelSizeState {
         origin = rest
         grabbedAt = from
         live = from
+        pageLead = lead
         held = true
     }
 
@@ -142,14 +149,15 @@ internal class ComposerPanelSizeState {
         if (!held) return
         val next = served.dragged(heightDp(served), deltaDp)
         live = next
-        val launched = served.carried(origin ?: next, next, up = deltaDp < 0) ?: return
+        val launched = served.carried(origin ?: next, next + (pageLead ?: 0f), up = deltaDp < 0, byPage = pageLead != null) ?: return
         held = false
         morph(launched)
     }
 
     /**
      * Le panneau reste où le doigt s'arrête. Rend `true` quand il se ferme, depuis cette hauteur. [openLibrary] : ce
-     * qu'ouvre l'arrivée tout en haut ; `null`, l'onglet grandit seulement. [morph] : la forme à rejoindre depuis ici.
+     * qu'ouvre l'arrivée tout en haut ; `null`, l'onglet grandit seulement. [morph] : la forme à rejoindre depuis ici ; une
+     * page qui n'a pas fait son dixième rend toujours la hauteur de départ.
      */
     fun release(openLibrary: (() -> Unit)?, morph: (ComposerPanelMorph) -> Unit): Boolean {
         grabbedAt = null
@@ -158,7 +166,7 @@ internal class ComposerPanelSizeState {
         held = false
         val height = heightDp(served)
         val from = origin ?: height
-        served.dropped(from, height)?.let {
+        (ComposerPanelMorph.ATTACHED.takeIf { pageLead != null } ?: served.dropped(from, height))?.let {
             morph(it)
             return false
         }
@@ -237,6 +245,7 @@ internal class ComposerPanelSizeState {
         motion = null
         origin = null
         grabbedAt = null
+        pageLead = null
         held = false
         handedOver = false
     }
