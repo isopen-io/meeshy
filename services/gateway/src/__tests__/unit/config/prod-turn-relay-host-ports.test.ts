@@ -75,6 +75,13 @@ describe('le relais TURN de production ne joint pas les autres ports de son hôt
     expect(section.indexOf(reservation)).toBeLessThan(section.indexOf('iptables -I ufw-before-output'));
   });
 
+  it('ajoute la seule ligne no-tcp-relay à la configuration de l’hôte, sans la remplacer par le gabarit', () => {
+    const step = productionSection().split('\n').find((line) => line.startsWith('3. ')) ?? '';
+    const block = productionSection().slice(productionSection().indexOf(step), productionSection().indexOf('\n4. '));
+    expect(block).not.toMatch(/`cp`|cp du gabarit/);
+    expect(block).toContain("grep -qx no-tcp-relay /opt/meeshy/production/config/turnserver.conf || echo no-tcp-relay >> /opt/meeshy/production/config/turnserver.conf");
+  });
+
   it('retire la réservation en dernier au retour arrière, en gardant celle du staging', () => {
     const rollback = productionSection().split(/^### Retour arrière$/m)[1] ?? '';
     expect(rollback).toMatch(/ip_local_reserved_ports=40000-40099/);
