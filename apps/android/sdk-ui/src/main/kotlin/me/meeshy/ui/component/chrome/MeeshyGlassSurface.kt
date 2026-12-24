@@ -47,6 +47,7 @@ import me.meeshy.ui.theme.MeeshyTheme
  *
  * @param tint teinte optionnelle (accent de conversation, passe en parametre par l'appelant).
  * @param liquid ajoute le reflet et le liseré clair de la recette liquid glass.
+ * @param solid aucun verre : la couleur de surface du thème, pleine et d'un seul tenant. Rien de ce qui passe derrière ne se lit.
  * @param scene le contenu vivant que ce verre laisse deviner, flouté, sous un remplissage plus léger ; `null` : le décor seul.
  */
 @Composable
@@ -55,6 +56,7 @@ fun MeeshyGlassSurface(
     shape: Shape = RoundedCornerShape(MeeshyRadius.xl),
     tint: Color? = null,
     liquid: Boolean = false,
+    solid: Boolean = false,
     scene: GlassScene? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -62,7 +64,7 @@ fun MeeshyGlassSurface(
     val backdrop = LocalGlassBackdrop.current
     val rendering = resolveGlassRendering(
         sdkInt = Build.VERSION.SDK_INT,
-        reduceTransparency = rememberReduceTransparency(),
+        reduceTransparency = rememberReduceTransparency() || solid,
         hasBackdrop = backdrop != null,
     )
     val base = MeeshyTheme.tokens.backgroundSecondary
@@ -72,7 +74,7 @@ fun MeeshyGlassSurface(
         GlassRendering.Opaque -> base
         else -> base.copy(alpha = if (dark) GlassSurfaceValues.FILL_ALPHA_DARK else GlassSurfaceValues.FILL_ALPHA_LIGHT)
     }
-    val wash = tint ?: if (rendering == GlassRendering.Opaque) MeeshyPalette.Indigo500 else null
+    val wash = tint ?: if (rendering == GlassRendering.Opaque && !solid) MeeshyPalette.Indigo500 else null
     var position by remember { mutableStateOf<Offset?>(null) }
     val blurLayer = if (rendering == GlassRendering.Blurred) rememberGraphicsLayer() else null
 
@@ -117,7 +119,7 @@ fun MeeshyGlassSurface(
                     Modifier
                 },
             )
-            .then(if (liquid && seen == null) Modifier.background(MeeshyGradients.liquidGlassSheen(dark)) else Modifier)
+            .then(if (liquid && !solid && seen == null) Modifier.background(MeeshyGradients.liquidGlassSheen(dark)) else Modifier)
             .border(
                 1.dp,
                 if (liquid) MeeshyGradients.liquidGlassRim(dark, tint != null) else MeeshyGradients.glassBorder(dark),
