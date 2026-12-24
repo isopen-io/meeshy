@@ -315,7 +315,10 @@ describe('ROUTE_TABLE (#4278)', () => {
     // (`GET /api/v1/e2ee/relay-features`). Aucun alias, aucune route retirée ni renommée.
     // 113 : #25968 ajoute `link-preview` — l'aperçu Open Graph d'un site externe
     // (`GET /api/v1/link-preview`). Aucun alias, aucune route retirée ni renommée.
-    expect(ROUTE_TABLE.length).toBe(113);
+    // 116 : #26312 ajoute `translation-display` (`GET /api/v1/translation-display`), `admin-translation-display`
+    // (`GET`/`PUT /api/v1/admin/translation-display`) et `translation-requests` (les demandes de traduction
+    // qui durent). Aucun alias, aucune route retirée ni renommée.
+    expect(ROUTE_TABLE.length).toBe(116);
   });
 });
 
