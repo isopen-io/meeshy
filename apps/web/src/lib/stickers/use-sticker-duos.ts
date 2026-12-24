@@ -45,8 +45,10 @@ export function useThreadStickerDuos(params: {
   readonly readerLanguage: string | undefined;
   readonly viewerId: string;
   readonly load?: (language: string) => Promise<StickerSearchIndex>;
+  /** Voir `PlaceOptions.offersTranslation` (#26314). */
+  readonly offersTranslation?: (message: Message) => boolean;
 }): { readonly placed: readonly PlacedMessage[]; readonly stickerReplyTarget: (sticker: MessageSticker) => string | null } {
-  const { messages, interfaceLanguage, viewerId, load = stickerCatalogue } = params;
+  const { messages, interfaceLanguage, viewerId, load = stickerCatalogue, offersTranslation } = params;
   const language = params.readerLanguage ?? interfaceLanguage;
   const [index, setIndex] = useState<StickerSearchIndex | null>(null);
   const wanted = index === null && carriesCatalogueSticker(messages);
@@ -69,11 +71,11 @@ export function useThreadStickerDuos(params: {
   );
   const placed = useMemo(
     () =>
-      place(duos.visible, { locale: interfaceLanguage }).map((row) => {
+      place(duos.visible, { locale: interfaceLanguage, ...(offersTranslation === undefined ? {} : { offersTranslation }) }).map((row) => {
         const fusion = duos.fusions.get(row.message.id);
         return fusion === undefined ? row : { ...row, fusion };
       }),
-    [duos, interfaceLanguage],
+    [duos, interfaceLanguage, offersTranslation],
   );
 
   const awaited = duos.awaited;

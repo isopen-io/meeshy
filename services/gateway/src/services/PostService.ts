@@ -1027,10 +1027,10 @@ export class PostService {
         : undefined;
     const languageChanged =
       requestedCanonical !== undefined && requestedCanonical !== post.originalLanguage;
-    if (languageChanged) {
-      updateData.originalLanguage = requestedCanonical;
-      updateData.translations = {};
-    }
+    // Un texte réécrit périme ses traductions aussi (#8826) ; une story les vide plus bas.
+    const contentRewritten = post.type !== PostType.STORY && data.content !== undefined && data.content !== post.content;
+    if (languageChanged) updateData.originalLanguage = requestedCanonical;
+    if (languageChanged || contentRewritten) updateData.translations = {};
 
     // Modifier une story en cours met l'EXISTANT à jour (directive porteur
     // 2026-11-05, #16386, qui remplace celle du 2026-07-29) : ses vues, ses
@@ -1149,10 +1149,10 @@ export class PostService {
       log.warn('[PostService] updatePost: notification reproduction failed', { postId, err });
     });
 
-    if (languageChanged) {
+    if (languageChanged || contentRewritten) {
       const content = data.content ?? post.content;
       if (content) {
-        this.triggerStoryTextTranslation(postId, content, userId, requestedCanonical).catch((err: unknown) => {
+        this.triggerStoryTextTranslation(postId, content, userId, requestedCanonical ?? post.originalLanguage ?? undefined).catch((err: unknown) => {
           log.error('triggerStoryTextTranslation failed on update', err instanceof Error ? err : new Error(String(err)));
         });
       }

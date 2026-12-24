@@ -29,6 +29,7 @@ export const AUDIT_ENTITIES = [
   'AgentLlmConfig',
   'Agent',
   'EngagementScaleConfig',
+  'TranslationDisplayConfig',
 ] as const;
 
 export const AUDIT_LIST_SPEC = defineListSpec({

@@ -73,11 +73,6 @@ const placeOf = (message: Message, tail = true): PlacedMessage => ({
   opensDay: null,
 });
 
-/**
- * `onPickLanguage` EST FOURNI ICI, comme le fil le fournit toujours (#6862,
- * revue-correction) — voir la jumelle de `focal-row.test.tsx` : les contrôles
- * du pied n'existent que par cette capacité.
- */
 const render = (message: Message, opts: { tail?: boolean; now?: () => number } = {}) =>
   renderToStaticMarkup(
     <Bubble
@@ -87,7 +82,6 @@ const render = (message: Message, opts: { tail?: boolean; now?: () => number } =
       viewerId="u-viewer"
       ephemeralDeadline={{ state: 'none' }}
       onJumpToMessage={() => {}}
-      onPickLanguage={() => {}}
       {...(opts.now ? { now: opts.now } : {})}
     />,
   );
@@ -101,20 +95,6 @@ const renderAvecEcheance = (message: Message, deadline: EphemeralDeadline) =>
       isGrouped
       viewerId="u-viewer"
       ephemeralDeadline={deadline}
-      onJumpToMessage={() => {}}
-      onPickLanguage={() => {}}
-    />,
-  );
-
-/** LA LECTURE SEULE — l'administration (#6862) : aucune langue à explorer. */
-const renderSansPrise = (message: Message) =>
-  renderToStaticMarkup(
-    <Bubble
-      place={placeOf(message, true)}
-      languages={['fr', 'en']}
-      isGrouped
-      viewerId="u-viewer"
-      ephemeralDeadline={{ state: 'none' }}
       onJumpToMessage={() => {}}
     />,
   );
@@ -211,29 +191,6 @@ describe('Bubble — protection (D-23, #5676)', () => {
     expect(html).not.toContain('data-protected="hidden"');
   });
 
-  test('traduit, tail, non voilé ⇒ au moins un drapeau (aria-pressed) ; le MÊME message tail:false ⇒ aucun (#3919)', () => {
-    const translated: Message = {
-      ...BASE_MESSAGE,
-      originalLanguage: 'en',
-      content: 'Hello there!',
-      translations: [
-        {
-          id: 't1',
-          messageId: BASE_MESSAGE.id,
-          targetLanguage: 'fr',
-          translatedContent: 'Bonjour !',
-          translationModel: 'medium',
-          createdAt: new Date('2026-09-08T09:00:00.000Z'),
-        },
-      ],
-    };
-    const tailHtml = render(translated, { tail: true });
-    expect(tailHtml).toContain('aria-pressed');
-
-    const headOnlyHtml = render(translated, { tail: false });
-    expect(headOnlyHtml).not.toContain('aria-pressed');
-  });
-
   test('supprimé : le HTML ne contient PAS le contenu, contient « Message supprimé »', () => {
     const html = render({ ...BASE_MESSAGE, deletedAt: new Date('2026-09-08T09:05:00.000Z'), content: 'JAMAIS' });
     expect(html).not.toContain('JAMAIS');
@@ -313,34 +270,6 @@ describe('Bubble — protection (D-23, #5676)', () => {
    * que la loi du pied interdit précisément (« jamais de drapeau en clair sur
    * un message voilé »).
    */
-  test('voilé ET traduit, tail ⇒ AUCUN drapeau (la garde isVeiled de mountsBottomLine est bien appelée)', () => {
-    const veiledAndTranslated: Message = {
-      ...BASE_MESSAGE,
-      isBlurred: true,
-      originalLanguage: 'en',
-      content: 'Door code 5531',
-      translations: [
-        {
-          id: 't2',
-          messageId: BASE_MESSAGE.id,
-          targetLanguage: 'fr',
-          translatedContent: 'Code de la porte 5531',
-          translationModel: 'medium',
-          createdAt: new Date('2026-09-08T09:00:00.000Z'),
-        },
-      ],
-    };
-    const html = render(veiledAndTranslated, { tail: true });
-    expect(html).not.toContain('aria-pressed');
-    expect(html).not.toContain('Door code 5531');
-    expect(html).not.toContain('Code de la porte 5531');
-
-    /* LE MÊME message, voile RETIRÉ : la bande revient. Sans ce second volet
-       le premier passerait aussi sur un composant qui ne monterait JAMAIS de
-       drapeau — un témoin qui ne peut distinguer « gardé » de « absent ». */
-    const { isBlurred: _removed, ...unveiled } = veiledAndTranslated;
-    expect(render({ ...unveiled, isBlurred: false }, { tail: true })).toContain('aria-pressed');
-  });
 });
 
 /**
@@ -1080,77 +1009,12 @@ describe('Bubble — contenu retenu au serveur (#6862)', () => {
 });
 
 /**
- * **AUCUN CONTRÔLE DE LANGUE SANS CAPACITÉ DE LANGUE** (#6862,
- * revue-correction) — jumelle du témoin de `focal-row.test.tsx`, la loi ayant
- * DEUX peaux. La pastille et les drapeaux sont de vrais boutons ; sans
- * `onPickLanguage`, leur clic appelait `undefined` et le texte lu ne changeait
- * pas. L'administration est le premier hôte qui n'a pas cette capacité.
- */
-describe('Bubble — la prise de langue absente retire le GESTE, pas le fait (#6862)', () => {
-  const TRADUIT: Message = {
-    ...BASE_MESSAGE,
-    originalLanguage: 'en',
-    content: 'Hello there!',
-    translations: [
-      {
-        id: 't1',
-        messageId: BASE_MESSAGE.id,
-        targetLanguage: 'fr',
-        translatedContent: 'Bonjour !',
-        translationModel: 'medium',
-        createdAt: new Date('2026-09-08T09:00:00.000Z'),
-      },
-    ],
-  };
-
-  test('sans `onPickLanguage` : AUCUN bouton de prise de langue', () => {
-    const html = renderSansPrise(TRADUIT);
-    expect(html).not.toContain('data-prism-toggle');
-    expect(html).not.toContain('data-prism-flag');
-    expect(html).not.toContain('langue d’origine');
-  });
-
-  test('sans `onPickLanguage` : le FAIT de la traduction reste dit', () => {
-    const html = renderSansPrise(TRADUIT);
-    expect(html).toContain('data-prism-indicator');
-  });
-
-  test('CONTRASTE — le fil, lui, porte la capacité : les drapeaux sont là, et la pastille se tait devant eux (#7599)', () => {
-    const html = render(TRADUIT, { tail: true });
-    expect(html).not.toContain('data-prism-toggle');
-    expect(html).toContain('data-prism-flag');
-  });
-});
-
-/**
  * CHAQUE ÉTAT UNE SEULE FOIS, PAR SA COULEUR (#7599) — aligné sur l'inventaire
  * iOS (#7603) : « modifié » et « épinglé » se réduisent à leur pictogramme (le
  * mot reste dans le nom accessible de la rangée), et un message traduit montre
  * ses drapeaux SANS la pastille 🌐, qui n'apparaît que s'il n'y a aucun drapeau.
  */
 describe('un état est dit UNE fois (#7599)', () => {
-  const translatedMessage = (): Message => ({
-    ...BASE_MESSAGE,
-    originalLanguage: 'en',
-    content: 'Hello there!',
-    translations: [
-      {
-        id: 't1',
-        messageId: BASE_MESSAGE.id,
-        targetLanguage: 'fr',
-        translatedContent: 'Bonjour !',
-        translationModel: 'medium',
-        createdAt: new Date('2026-09-08T09:00:00.000Z'),
-      },
-    ],
-  });
-
-  test('traduit : les drapeaux, SANS la pastille de traduction à côté', () => {
-    const html = render(translatedMessage());
-    expect(html).toContain('data-prism-flag');
-    expect(html).not.toContain('data-prism-toggle');
-  });
-
   test('modifié : le crayon seul, sans le mot', () => {
     const html = render({ ...BASE_MESSAGE, isEdited: true });
     expect(html).toContain('data-badge="edited"');

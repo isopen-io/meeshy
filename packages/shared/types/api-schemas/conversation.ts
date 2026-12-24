@@ -723,7 +723,8 @@ export const conversationMinimalSchema = {
           version: { type: 'number', description: 'Monotonic version of the reader preferences (optimistic-concurrency arbiter for user:preferences-updated). Does NOT cover orderInCategory (a reorder never bumps it) nor isArchived of a Global conversation served to a minor (overlaid at read time): for those two, the REST row is authoritative' },
           mentionsOnly: { type: 'boolean', description: 'Only notify for mentions and @everyone' },
           orderInCategory: { type: 'number', nullable: true, description: 'Manual order within the category (null = no manual order)' },
-          clearHistoryBefore: { type: 'string', format: 'date-time', nullable: true, description: 'Messages before this instant are hidden for the reader (clear history); null = nothing hidden' }
+          clearHistoryBefore: { type: 'string', format: 'date-time', nullable: true, description: 'Messages before this instant are hidden for the reader (clear history); null = nothing hidden' },
+          translationDisplay: { type: 'string', enum: ['inherit', 'original', 'translated'], description: 'What this conversation shows by itself: inherit follows the account setting' }
         }
       },
       description: 'User preferences for this conversation'

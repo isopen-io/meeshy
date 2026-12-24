@@ -18,6 +18,7 @@ import { currentHistory, reelsExitOf } from '@/lib/reels/exit';
 import { useParams } from '@/lib/router';
 import { useReadingSession } from '@/lib/view/reading-telemetry';
 import { useComposeLanguage } from '@/lib/view/use-compose-language';
+import { useDisplayLanguages } from '@/lib/view/use-display-languages';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 import { useViewer } from '@/lib/view/use-viewer';
 import { href, navigate } from '@/routes/route-table';
@@ -64,7 +65,8 @@ function SignedInMood({ postId, viewerId }: { readonly postId: string; readonly 
   const moods = useStatusMoods();
   const { languages } = useReaderLanguages();
   const corpus = useMemo(() => moods.data?.find((entry) => entry.id === postId), [moods.data, postId]);
-  const view = useMemo(() => moodPageView({ postId, post: post.data, corpus, languages }), [postId, post.data, corpus, languages]);
+  const displayLanguages = useDisplayLanguages();
+  const view = useMemo(() => moodPageView({ postId, post: post.data, corpus, languages: displayLanguages }), [postId, post.data, corpus, displayLanguages]);
 
   const handle = view?.handle ?? '';
   const profile = useQuery({ ...publicProfileQueryOptions({ ...apiDeps, handle }), enabled: handle !== '' }, appQueryClient);

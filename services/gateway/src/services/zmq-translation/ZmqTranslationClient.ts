@@ -254,6 +254,11 @@ export class ZmqTranslationClient extends EventEmitter {
     return true;
   }
 
+  /** `false` : le disjoncteur est ouvert, une requête envoyée maintenant serait refusée. */
+  isAcceptingRequests(): boolean {
+    return !this._cbIsOpen();
+  }
+
   private _cbRecordSuccess(): void {
     this.cbConsecutiveErrors = 0;
     this.cbOpenedAt = null;

@@ -60,6 +60,7 @@ type Choice =
   | 'theme'
   | 'lineHeight'
   | 'sidebarPosition'
+  | 'translationDisplay'
   | 'circleAudience';
 
 type Count = 'fileTypes' | 'tutorials';
@@ -272,6 +273,8 @@ const APPLICATION: Kinds<ApplicationPreference> = {
   accentColor: 'text',
   interfaceLanguage: 'language',
   autoTranslateEnabled: 'flag',
+  translationDisplay: { choice: 'translationDisplay' },
+  translationLanguage: 'language',
   fontSize: { choice: 'fontSize' },
   fontFamily: 'text',
   lineHeight: { choice: 'lineHeight' },
@@ -343,6 +346,7 @@ export const PREFERENCE_CHOICES: Readonly<Record<Choice, readonly string[]>> = {
   theme: ['light', 'dark', 'auto'],
   lineHeight: ['tight', 'normal', 'relaxed', 'loose'],
   sidebarPosition: ['left', 'right'],
+  translationDisplay: ['original', 'translated'],
   circleAudience: ['NOBODY', 'BLOOD', 'CLOSE', 'FRIEND', 'ACQUAINTANCE', 'COMMUNITY', 'PUBLIC'],
 };
 

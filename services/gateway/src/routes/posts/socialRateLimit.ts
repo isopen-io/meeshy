@@ -285,3 +285,20 @@ export function createSharedWriteRateLimitPreHandler() {
     }
   };
 }
+
+/** `GET /translation-requests` relit jusqu'à 50 contenus : une app le lit à son retour, pas en boucle (#26312). */
+export function createTranslationRequestsReadRateLimitConfig(): object {
+  return withUserKeyedFailClosed({
+    max: 30,
+    timeWindow: '1 minute',
+    keyGenerator: (request: FastifyRequest) => {
+      const authContext = (request as UnifiedAuthRequest).authContext;
+      return `translation-requests:read:${authContext?.userId ?? `ip:${request.ip}`}`;
+    },
+    errorResponseBuilder: () => ({
+      success: false,
+      error: 'Trop de lectures de vos traductions. Veuillez patienter.',
+      statusCode: 429,
+    }),
+  });
+}

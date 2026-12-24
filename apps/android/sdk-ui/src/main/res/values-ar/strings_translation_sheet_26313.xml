@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K58 — la feuille de traduction, la même pour tout contenu (#26313). -->
+<resources>
+    <string name="kit_translation_sheet_title">ترجمة</string>
+    <string name="kit_translation_sheet_original">النص الأصلي</string>
+    <string name="kit_translation_sheet_available">متاحة</string>
+    <string name="kit_translation_sheet_running">قيد التنفيذ</string>
+    <string name="kit_translation_sheet_others">الترجمة إلى</string>
+    <string name="kit_translation_sheet_all_languages">كل اللغات</string>
+    <string name="kit_translation_sheet_search">البحث عن لغة</string>
+    <string name="kit_translation_sheet_no_result">لا توجد لغة مطابقة.</string>
+    <string name="kit_translation_sheet_retry">إعادة المحاولة</string>
+    <string name="kit_translation_sheet_retry_in">إعادة المحاولة بـ%1$s</string>
+    <string name="kit_translation_sheet_translate_into">الترجمة إلى %1$s</string>
+    <string name="kit_translation_sheet_partial">تُرجم جزئيًا</string>
+    <string name="kit_translation_sheet_loading">جارٍ تحميل اللغات</string>
+    <string name="kit_translation_sheet_transcribe">تفريغ الصوت كتابةً</string>
+    <string name="kit_translation_sheet_correct_spoken_language">تصحيح اللغة المنطوقة</string>
+    <string name="kit_translation_sheet_report">ترجمة غير صحيحة</string>
+    <string name="kit_translation_sheet_stage_transcription">جارٍ تفريغ الصوت</string>
+    <string name="kit_translation_sheet_stage_text">جارٍ ترجمة النص</string>
+    <string name="kit_translation_sheet_stage_voice">جارٍ ترجمة الصوت</string>
+    <string name="kit_translation_sheet_failure_generic">لم تكتمل الترجمة.</string>
+    <string name="kit_translation_sheet_failure_unsupported_pair">هذه اللغة غير مدعومة لهذا المحتوى.</string>
+    <string name="kit_translation_sheet_failure_timeout">استغرقت الترجمة وقتًا طويلًا.</string>
+    <string name="kit_translation_sheet_failure_offline">لم يكن هناك اتصال أثناء الطلب.</string>
+    <string name="kit_translation_sheet_failure_consent_required">لم يسمح صاحب المحتوى بمعالجة صوته.</string>
+    <string name="kit_translation_sheet_failure_not_allowed">لم يعد بإمكانك الوصول إلى هذا المحتوى.</string>
+    <string name="kit_translation_sheet_failure_content_gone">لم يعد هذا المحتوى موجودًا.</string>
+    <string name="kit_translation_sheet_refusal_deleted">لم يعد هذا المحتوى موجودًا.</string>
+    <string name="kit_translation_sheet_refusal_protected">هذا المحتوى محمي ولا يمكن ترجمته.</string>
+    <string name="kit_translation_sheet_refusal_encrypted">هذه المحادثة مشفّرة من طرف إلى طرف، ولا يستطيع هذا الجهاز الترجمة إلى لغات أخرى.</string>
+    <string name="kit_translation_sheet_refusal_offline">أنت غير متصل. تبقى النسخ الجاهزة متاحة.</string>
+    <string name="kit_translation_sheet_privacy_on_device">تُرجم على هذا الجهاز. لا يُرسل أي شيء.</string>
+    <string name="kit_translation_sheet_privacy_meeshy_server">ترجمة Meeshy من دون خدمة خارجية. يُعالَج النص على خوادمنا.</string>
+</resources>

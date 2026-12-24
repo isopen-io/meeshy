@@ -319,6 +319,19 @@ describe('PostTranslationService', () => {
       );
     });
 
+    it('#26312 — traduit aussi les textes d’une story v3, rangés dans ses scènes', async () => {
+      const text = (id: string, value: string) => ({ id, kind: 'text', locale: 'en', payload: { text: value } });
+      const { service, zmqClient } = makeService({
+        post: storyWithCanvasText({
+          content: null,
+          storyEffects: { v: 3, scenes: [{ objects: [{ id: 'i', kind: 'image', payload: {} }, text('a', 'Good morning')] }, { objects: [text('b', 'See you soon')] }] },
+        }),
+      });
+      await service.translateOnDemand('post-1', 'fr');
+      const calls = (zmqClient.translateTextObject as jest.Mock).mock.calls as Array<[{ text: string; textObjectIndex: number }]>;
+      expect(calls.map(([sent]) => [sent.textObjectIndex, sent.text])).toEqual([[0, 'Good morning'], [1, 'See you soon']]);
+    });
+
     it('asks only for the language the reader picked, not the whole audience', async () => {
       const { service, zmqClient } = makeService({ post: storyWithCanvasText() });
       await service.translateOnDemand('post-1', 'de');
@@ -568,6 +581,13 @@ describe('PostTranslationService', () => {
       expect(targets).toEqual(['de']);
       expect(messageId).toBe('comment:comment-1');
       expect(context).toBe('comment_context:post-1');
+    });
+
+    it.each([['éphémère', 1], ['flouté', 2], ['à vue unique', 4]])('#26312 — un commentaire %s ne part jamais au traducteur', async (_name, effectFlags) => {
+      const { service, zmqClient } = makeService({ postComment: commentFixture({ effectFlags }) });
+      await service.translateCommentOnDemand('comment-1', 'de', { force: true });
+      await service.translateComment('comment-1', 'post-1', 'Hello world', 'en', effectFlags);
+      expect(zmqClient.translateToMultipleLanguages).not.toHaveBeenCalled();
     });
 
     it('skips when the translation is already cached — unless force replays it', async () => {

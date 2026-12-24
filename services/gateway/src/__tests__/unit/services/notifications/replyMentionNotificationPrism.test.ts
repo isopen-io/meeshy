@@ -85,8 +85,8 @@ const makePrismaMock = (opts: Scenario) => ({
   conversation: {
     findUnique: jest.fn().mockResolvedValue({ id: CONVERSATION_ID, title: 'Test Conv', type: 'group', avatar: null }),
   },
-  userPreferences: { findUnique: jest.fn().mockResolvedValue(null) },
-  userConversationPreferences: { findMany: jest.fn().mockResolvedValue([]) },
+  userPreferences: { findUnique: jest.fn().mockResolvedValue({ application: { translationDisplay: 'translated' } }) },
+  userConversationPreferences: { findUnique: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]) },
 }) as any;
 
 const makeIO = () => ({

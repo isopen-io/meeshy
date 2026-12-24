@@ -57,6 +57,7 @@ const ARCHIVED_DEFAULT_PREFERENCES = {
   mentionsOnly: CONVERSATION_PREFERENCES_DEFAULTS.mentionsOnly,
   orderInCategory: CONVERSATION_PREFERENCES_DEFAULTS.orderInCategory,
   clearHistoryBefore: CONVERSATION_PREFERENCES_DEFAULTS.clearHistoryBefore,
+  translationDisplay: CONVERSATION_PREFERENCES_DEFAULTS.translationDisplay,
 } as const;
 
 export function servedListRowRestriction<P extends object>(params: {

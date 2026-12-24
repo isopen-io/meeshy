@@ -25,6 +25,7 @@ import { gatewayKeyring, translatableTextOf, translationRequestRegime } from '..
 import { manualAudioRegime, MANUAL_AUDIO_REGIME_SELECT } from '../messaging/manualAudioRegime';
 import type { AtRestKeyring } from '../messaging/serverAtRest';
 import { ConsentValidationService } from '../ConsentValidationService';
+import { voiceCloningAllowedFor, voiceOwnerOfAttachment } from '../voice-cloning-gate';
 import { MultiLevelJobMappingCache } from '../MultiLevelJobMappingCache';
 import type { AttachmentTranscription, AttachmentTranslations, TranscriptionSegment } from '@meeshy/shared/types/attachment-audio';
 import { toSocketIOTranslation } from '@meeshy/shared/types/attachment-audio';
@@ -1836,7 +1837,7 @@ export class MessageTranslationService extends EventEmitter {
         translatedText: string;
         audioUrl?: string;
         audioBase64?: string;
-        durationMs: number;
+        _audioBinary?: Buffer | null; durationMs: number;
         voiceCloned: boolean;
         voiceQuality: number;
         segments?: TranscriptionSegment[];  // Segments de la transcription de l'audio traduit
@@ -1914,7 +1915,9 @@ export class MessageTranslationService extends EventEmitter {
           // Cela garantit que l'URL du translator (/outputs/audio/translated/) n'est jamais exposée
           const trackLocation = await saveTranslatedTrack(this.prisma, {
             translatedDir, filename: `${jobMetadata.attachmentId}_${translation.targetLanguage}.mp3`, attachmentId: jobMetadata.attachmentId,
-            language: translation.targetLanguage, binary: (translation as any)._audioBinary, base64: translation.audioBase64,
+            language: translation.targetLanguage, binary: translation._audioBinary, base64: translation.audioBase64,
+            // Ni octets ni adresse : la synthèse a échoué, aucune piste ne suivra.
+            textOnly: !translation._audioBinary && !translation.audioBase64 && !translation.audioUrl,
           });
 
           // Ajouter/mettre à jour la traduction dans le map avec segments (format BD)
@@ -2193,6 +2196,13 @@ export class MessageTranslationService extends EventEmitter {
         hasVoiceProfileConsent = false;
       }
 
+      // #26323 — la voix d'un vocal transféré est celle de son AUTEUR : son accord, son profil, ses réglages.
+      const voiceOwner = await voiceOwnerOfAttachment(this.prisma, params.attachmentId);
+      const voiceOwnerId = voiceOwner.forwarded ? voiceOwner.userId : params.senderId;
+      if (voiceOwner.forwarded) {
+        hasVoiceCloningConsent = await voiceCloningAllowedFor(this.prisma, [voiceOwner.userId]);
+      }
+
       // Déterminer si on génère le clonage vocal
       const shouldGenerateVoiceClone = (params.generateVoiceClone ?? true) && hasVoiceCloningConsent;
 
@@ -2228,8 +2238,8 @@ export class MessageTranslationService extends EventEmitter {
       // 2. Récupérer le profil vocal existant de l'utilisateur (si disponible)
       let existingVoiceProfile: any = null;
       try {
-        const voiceModel = await this.prisma.userVoiceModel.findUnique({
-          where: { userId: params.senderId },
+        const voiceModel = voiceOwnerId === null ? null : await this.prisma.userVoiceModel.findUnique({
+          where: { userId: voiceOwnerId },
           select: {
             userId: true,
             profileId: true,
@@ -2297,7 +2307,7 @@ export class MessageTranslationService extends EventEmitter {
       if (shouldGenerateVoiceClone) {
         try {
           const audioPrefs = await this.prisma.userPreferences.findUnique({
-            where: { userId: params.senderId },
+            where: { userId: voiceOwnerId ?? params.senderId },
             select: { audio: true }
           });
           const audio = audioPrefs?.audio as Record<string, unknown> | null | undefined;
@@ -2364,7 +2374,7 @@ export class MessageTranslationService extends EventEmitter {
         targetLanguages: targetLanguages,
         generateVoiceClone: shouldGenerateVoiceClone,
         modelType: params.modelType || 'medium',
-        originalSenderId: params.senderId,
+        originalSenderId: voiceOwnerId ?? undefined,
         existingVoiceProfile: shouldGenerateVoiceClone ? existingVoiceProfile : undefined,
         useOriginalVoice: shouldGenerateVoiceClone,
         userLanguage: userLanguage,  // Langue de l'utilisateur pour fallback sur messages courts

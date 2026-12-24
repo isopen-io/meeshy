@@ -60,6 +60,7 @@ const f = {
   'admin.audit.target.AgentLlmConfig': 'Modèle de l’agent',
   'admin.audit.target.Agent': 'Agent',
   'admin.audit.target.EngagementScaleConfig': 'Barème de points',
+  'admin.audit.target.TranslationDisplayConfig': 'Langues traduites par défaut',
   'admin.audit.target.unknown': 'Élément',
 
   // ── Journal d’audit : le vocabulaire des actions ───────────────────────────
@@ -183,6 +184,8 @@ const f = {
   'admin.audit.action.ADMIN_REPORT_SELF_MODERATION_REFUSED.explain': 'Un modérateur a tenté de traiter un signalement qui vise son propre compte, sa publication ou son commentaire ; rien n’a été écrit sur le signalement.',
   'admin.audit.action.UPDATE_ENGAGEMENT_SCALE': 'Barème de points modifié',
   'admin.audit.action.UPDATE_ENGAGEMENT_SCALE.explain': 'Le barème des points d’engagement — points par opération, multiplicateur et plafonds — a été réglé par un administrateur.',
+  'admin.audit.action.UPDATE_TRANSLATION_DISPLAY': 'Langues traduites par défaut modifiées',
+  'admin.audit.action.UPDATE_TRANSLATION_DISPLAY.explain': 'Un administrateur a changé la liste des langues traduites automatiquement pour les comptes qui n’ont rien réglé.',
   'admin.audit.action.TRIGGER_SERVER_OPERATION': 'Opération lancée sur le serveur',
   'admin.audit.action.TRIGGER_SERVER_OPERATION.explain': 'Une sauvegarde ou une purge des images Docker a été demandée depuis l’écran Opérations ; le détail garde l’opération, l’environnement et le motif.',
   'admin.audit.action.SERVER_OPERATION_REFUSED': 'Opération serveur refusée',

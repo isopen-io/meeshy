@@ -7,10 +7,9 @@ import { message, minutesAgo } from '@/lib/api/fixtures-base';
 import type { ApiResult, HttpRequest } from '@/lib/api/http';
 import { messagesQueryKey } from '@/lib/api/messages';
 import type { Message } from '@/lib/api/types';
-import { loadInterfaceCatalog, translate } from '@/lib/i18n-catalog';
+import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadMessagePiecesCatalog } from '@/lib/i18n-message-pieces-catalog';
-import { languageName } from '@/lib/languages';
-import { messageMenuItems, translationChoices } from '@/lib/view/message-actions';
+import { messageMenuItems } from '@/lib/view/message-actions';
 import { useMessageMenu } from '@/lib/view/use-message-menu';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { menuConversation, menuViewer } from '@/test-support/menu-viewer';
@@ -123,14 +122,6 @@ function mountMenu({
   root = createRoot(container);
   const closed: string[] = [];
   const controls = { reopen: () => {} };
-  const choices = translationChoices({
-    message: {
-      originalLanguage: 'fr',
-      translations: [{ id: 't', messageId: 'm1', targetLanguage: 'en', translatedContent: 'Hello', translationModel: 'medium', createdAt: new Date() }],
-    },
-    preferredLanguages: ['en'],
-    servedLanguage: 'en',
-  });
   function Harness() {
     const [open, setOpen] = useState(true);
     controls.reopen = () => setOpen(true);
@@ -138,7 +129,6 @@ function mountMenu({
       <MessageMenu
         target={{ messageId: 'm1', element: row, isMine: false }}
         items={messageMenuItems({ hasText: true, isProtected: false, languageCount: 2, canForward: true })}
-        choices={choices}
         canReact={canReact}
         subjectLabel="Actions du message"
         onClose={() => {
@@ -148,7 +138,6 @@ function mountMenu({
         onReact={() => {}}
         onExpandReactions={() => {}}
         onAction={() => {}}
-        onPickLanguage={() => {}}
       />
     ) : null;
   }
@@ -254,14 +243,12 @@ describe('l’appui long sur un message que la passerelle refuse de réactions n
             <MessageMenu
               target={target}
               items={data.items}
-              choices={data.choices}
               canReact={data.canReact}
               subjectLabel={data.subjectLabel}
               onClose={menu.onCloseMenu}
               onReact={() => {}}
               onExpandReactions={() => {}}
               onAction={() => {}}
-              onPickLanguage={() => {}}
             />
           )}
         </div>
@@ -389,20 +376,5 @@ describe('un aperçu tronqué garde son élévation (#11206)', () => {
     const clip = host().querySelector<HTMLElement>(':scope > [data-message-menu-preview-clip]')!;
     expect(clip.getAttribute('style') ?? '').not.toContain('mask-image');
     expect(clip.querySelector('[data-message-preview]')).not.toBe(null);
-  });
-});
-
-describe('le sous-menu Traduire dit « original » dans la langue d’interface (#11206)', () => {
-  test('interface DE : « (Original) », par la clé du catalogue', () => {
-    document.documentElement.lang = 'de';
-    mountMenu({ laidOut: false });
-    const translateEntry = document.querySelector<HTMLButtonElement>('.message-menu-list [data-action="translate"]')!;
-    act(() => {
-      translateEntry.click();
-    });
-    const labels = [...document.querySelectorAll('[role="menuitemradio"]')].map((choice) => choice.textContent ?? '');
-    const expected = translate('de', 'message.detail.language.original', { language: languageName('fr') });
-    expect(expected).toContain('(Original)');
-    expect(labels.some((label) => label.includes(expected))).toBe(true);
   });
 });

@@ -34,30 +34,6 @@ export const deviceTranslationPorts: DeviceTranslationPorts = {
   openSettings: () => navigate(settingFocusPath('deviceTranslation')),
 };
 
-export type DeviceTranslationOutcome = 'queued' | 'consent-needed';
-
-/**
- * LE GESTE DU MENU (#11210) — accordée, la traduction de l'appareil reçoit CE
- * message (`offerToDevice` : la même file que le fil, la même loi de ce qui
- * voyage, `offeredMessagesOf`) et la traduction revient par le puits des
- * traductions. Sans accord, rien ne se télécharge : le geste mène aux réglages
- * où l'accord se donne en connaissance de cause. Aucun appel au serveur de
- * traduction, jamais.
- */
-export async function requestDeviceTranslation(input: {
-  readonly ports: DeviceTranslationPorts;
-  readonly queryClient: QueryClient;
-  readonly params: OfferParams;
-}): Promise<DeviceTranslationOutcome> {
-  const { ports, queryClient, params } = input;
-  if (!(await ports.granted())) {
-    ports.openSettings();
-    return 'consent-needed';
-  }
-  await ports.offer(queryClient, params);
-  return 'queued';
-}
-
 /**
  * L'APPAREIL A-T-IL UNE RAISON DE TRADUIRE CE MESSAGE ? (#11372) — la loi de
  * la file, et elle seule : ce que le fil confie (`offeredMessagesOf` : ni les

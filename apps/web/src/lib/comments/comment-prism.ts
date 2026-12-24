@@ -72,7 +72,7 @@ export function commentPrism(params: {
 }): CommentPrism {
   const { comment, readerLanguages, displayLanguage } = params;
   const prism = prismFor({ readerLanguages, displayLanguage: displayLanguage ?? undefined });
-  const text = resolveFeedText({ preferredLanguages: prism, originalLanguage: comment.originalLanguage, translations: comment.translations, content: comment.content });
+  const text = resolveFeedText({ preferredLanguages: prism, originalLanguage: comment.originalLanguage, translations: comment.translations, content: comment.content, kind: 'comment' });
   const commentLanguage = comment.originalLanguage ?? '';
   const voice = text.text.trim() === '' ? (comment.media ?? []).find(isAudio) : undefined;
   const described =

@@ -42,8 +42,6 @@ import { settleWithConcurrency } from '../../utils/settle-with-concurrency';
 import { NOTIFICATION_FANOUT_CONCURRENCY } from './notificationFanOutBudget';
 import {
   resolveUserLanguage,
-  resolveUserLanguagesOrdered,
-  resolvePrismTranslation,
 } from '@meeshy/shared/utils/conversation-helpers';
 import { notificationString, buildNotificationDisplay } from '@meeshy/shared/utils/notification-strings';
 import { pushMediaFields } from './push-media-fields';
@@ -147,6 +145,7 @@ import {
 } from './builders/account-security';
 import { sliceCodePoints } from '@meeshy/shared/utils/text-truncate';
 import { consumePairNotificationBudget, pairNotificationBudgetAllows } from './pair-notification-budget';
+import { electForRecipient, resolveRecipientPrism, type RecipientPrism } from './recipient-prism';
 import { refusesActorContent } from './blocked-actor-content';
 import { blockerContentMatch } from './blockerContentMatch';
 import { isPushOnlyNotificationType } from './push-only-types';
@@ -200,41 +199,10 @@ export class NotificationService {
     deviceLocale: true,
   } as const;
 
-  /**
-   * Le PRISME d'un destinataire, sous ses DEUX formes — elles ne servent pas la
-   * même chose et les confondre coûte dans les deux sens :
-   *
-   * - `lang` est la langue de **CADRAGE** : l'interface. « Alice vous a envoyé
-   *   une photo » se dit dans la langue applicative du lecteur, et une seule.
-   *   C'est le rang le plus haut renseigné, ce que rend `resolveUserLanguage`.
-   * - `ordered` est la liste dans laquelle le **CONTENU** se résout. Le contenu
-   *   n'a pas de langue d'interface : il a des traductions, et le Prisme dit de
-   *   les chercher rang par rang (cf. `resolvePrismTranslation`).
-   *
-   * Les rendre ensemble depuis UNE lecture est ce qui empêche un appelant de
-   * réutiliser la langue de cadrage comme clé de contenu — le défaut du
-   * cycle 121, qui appariait la carte `Message.translations` au seul rang 1 et
-   * servait donc l'original chaque fois qu'une traduction n'existait qu'à un
-   * rang inférieur. La ligne de liste de la même application, elle, descendait.
-   */
-  private async resolveRecipientPrism(
-    userId: string
-  ): Promise<{ readonly lang: string; readonly ordered: readonly string[] }> {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: this.LANG_SELECT,
-    });
-    if (!user) return { lang: 'fr', ordered: [] };
-    const opts = { deviceLocale: user.deviceLocale ?? undefined };
-    return {
-      lang: resolveUserLanguage(user, opts),
-      ordered: resolveUserLanguagesOrdered(user, opts),
-    };
-  }
-
   /** Langue de CADRAGE d'un destinataire (Prisme-first, fallback 'fr'). */
   private async resolveRecipientLang(userId: string): Promise<string> {
-    return (await this.resolveRecipientPrism(userId)).lang;
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: this.LANG_SELECT });
+    return user ? resolveUserLanguage(user, { deviceLocale: user.deviceLocale ?? undefined }) : 'fr';
   }
 
   /**
@@ -476,24 +444,6 @@ export class NotificationService {
   }
 
   /**
-   * La descente NUE — le couple `{ language, text }` élu, ou `null` ⇒ servir
-   * l'original. Les deux consommateurs en sont des projections :
-   * `servedPreview` (`served-banner-body.ts`) pour le corps affiché (cycle 122) et
-   * {@link servedTranslationFields} pour le contexte persisté. Une descente,
-   * deux projections — c'est ce qui les empêche de diverger (cycle 123).
-   */
-  private prismTranslation(
-    source: MessagePrismSource,
-    preferredLanguages: readonly string[]
-  ): { readonly language: string; readonly text: string } | null {
-    return resolvePrismTranslation({
-      translations: source.translations,
-      originalLanguage: source.originalLanguage,
-      preferredLanguages,
-    });
-  }
-
-  /**
    * Le média que la bannière ATTACHE, élu par le Prisme — cycle 128.
    *
    * Le cycle 123 a fait descendre le prisme au TEXTE de la bannière d'un vocal
@@ -617,7 +567,7 @@ export class NotificationService {
    */
   private replyOrMentionBanner(params: {
     readerId: string;
-    prism: { readonly lang: string; readonly ordered: readonly string[] };
+    prism: RecipientPrism;
     source: MessageBannerSource;
     preview: string;
     basis?: PreviewPrismBasis;
@@ -632,13 +582,14 @@ export class NotificationService {
     const basis = params.basis ?? MESSAGE_CONTENT_BASIS;
     const protectedByLocKey = !!params.notificationLocKey;
 
-    const servedTranslation = this.prismTranslation(
+    const servedTranslation = electForRecipient(
       this.previewPrismSource({
         basis,
         messageSource: params.source,
         protectedByLocKey,
       }),
-      params.prism.ordered
+      params.prism,
+      basis.kind === 'transcript' ? 'transcript' : 'message'
     );
 
     // #14309 — la SYNTHÈSE du message, jamais son texte : cf. `servedBannerBody`.
@@ -774,7 +725,7 @@ export class NotificationService {
       prisma: this.prisma,
       createNotification: (params) => this.createNotification(params),
       resolveRecipientLang: (userId) => this.resolveRecipientLang(userId),
-      resolveRecipientPrism: (userId) => this.resolveRecipientPrism(userId),
+      resolveRecipientPrism: (userId) => resolveRecipientPrism(this.prisma, userId),
       canNotifyAboutPost: (postId, recipientId) => this.canNotifyAboutPost(postId, recipientId),
       shouldCreateReactionNotification: (s, r) => this.shouldCreateReactionNotification(s, r),
       isConversationMutedFor: (u, c, t) => this.isConversationMutedFor(u, c, t),
@@ -1483,8 +1434,8 @@ export class NotificationService {
       return null;
     }
 
-    const { lang: recipientLang, ordered: recipientPrism } =
-      await this.resolveRecipientPrism(params.recipientUserId);
+    const recipientPrism = await resolveRecipientPrism(this.prisma, params.recipientUserId, params.conversationId);
+    const recipientLang = recipientPrism.lang;
 
     // Cycle 121 — Prisme : DESCENDRE les langues du destinataire dans l'ordre,
     // la première servie gagne. `recipientLang` est la langue de CADRAGE et ne
@@ -1496,7 +1447,7 @@ export class NotificationService {
     // l'APERÇU. Le corps affiché et les champs du fil en sont deux projections :
     // c'est ce qui garantit que la charge remise à APNs décrit le texte que la
     // bannière montre, et rien d'autre.
-    const servedTranslation = this.prismTranslation(
+    const servedTranslation = electForRecipient(
       this.previewPrismSource({
         basis: params.previewBasis ?? MESSAGE_CONTENT_BASIS,
         messageSource: {
@@ -1505,7 +1456,8 @@ export class NotificationService {
         },
         protectedByLocKey: !!params.notificationLocKey,
       }),
-      recipientPrism
+      recipientPrism,
+      params.previewBasis?.kind === 'transcript' ? 'transcript' : 'message'
     );
     const prismContext = this.servedTranslationFields(servedTranslation);
 
@@ -1725,7 +1677,7 @@ export class NotificationService {
         where: { id: params.conversationId },
         select: { title: true, type: true, avatar: true, encryptionMode: true },
       }),
-      this.resolveRecipientPrism(params.mentionedUserId),
+      resolveRecipientPrism(this.prisma, params.mentionedUserId, params.conversationId),
       params.prismSource
         ? Promise.resolve(params.prismSource)
         : this.loadMessagePrismSource(params.messageId),
@@ -2418,7 +2370,7 @@ export class NotificationService {
         // servent. Un témoin de rendu ne pouvait pas le voir.
         select: { title: true, type: true, avatar: true, encryptionMode: true },
       }),
-      this.resolveRecipientPrism(params.recipientUserId),
+      resolveRecipientPrism(this.prisma, params.recipientUserId, params.conversationId),
       this.loadMessagePrismSource(params.messageId),
     ]);
 

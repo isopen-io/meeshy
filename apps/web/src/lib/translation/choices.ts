@@ -1,0 +1,32 @@
+import { createStore, type StoreApi } from 'zustand/vanilla';
+
+import { pickDisplayLanguage } from '../view/display-language-pick';
+
+/**
+ * LA VERSION QU'ON A CHOISIE DE LIRE (#26314), contenu par contenu — la langue
+ * demandée, ou celle d'origine pour « Voir l'original ». Elle passe avant tout
+ * réglage. En mémoire seulement : elle suit la personne d'un écran à l'autre
+ * tant que l'app est ouverte, et disparaît au changement de compte.
+ */
+export type TranslationChoices = { readonly byContent: ReadonlyMap<string, string> };
+
+const NONE: ReadonlyMap<string, string> = new Map();
+
+export const createTranslationChoiceStore = (): StoreApi<TranslationChoices> => createStore<TranslationChoices>(() => ({ byContent: NONE }));
+
+export const translationChoiceStore = createTranslationChoiceStore();
+
+/** Toucher la langue déjà choisie l'efface ; `members` porte la suite dont on touche le pied. */
+export const toggleContentLanguage = (
+  pick: { readonly contentId: string; readonly language: string; readonly members?: readonly string[] | undefined },
+  store = translationChoiceStore,
+): void =>
+  store.setState(({ byContent }) => ({
+    byContent: pickDisplayLanguage(byContent, { messageId: pick.contentId, code: pick.language, ...(pick.members === undefined ? {} : { members: pick.members }) }),
+  }));
+
+/** Choisir une version, sans bascule : rechoisir la même ne change rien. */
+export const chooseContentLanguage = (contentId: string, language: string, store = translationChoiceStore): void =>
+  store.setState(({ byContent }) => (byContent.get(contentId) === language ? { byContent } : { byContent: new Map([...byContent, [contentId, language]]) }));
+
+export const clearTranslationChoices = (store = translationChoiceStore): void => store.setState({ byContent: NONE });

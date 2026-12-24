@@ -48,7 +48,6 @@ const surfaceOf = (highlighted: boolean) => {
       viewerId="u-viewer"
       ephemeralDeadline={{ state: 'none' }}
       onJumpToMessage={() => {}}
-      onPickLanguage={() => {}}
       highlighted={highlighted}
     />,
   );
