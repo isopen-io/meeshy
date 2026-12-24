@@ -191,9 +191,7 @@ extension ConversationSyncEngine {
         await cache.messages.upsert(item: msg, for: msg.conversationId) { existing, new in
             // Le plafond de la politique (600) ne s'appliquait qu'à `save` : une conversation active jamais
             // ouverte gagnait chaque message reçu, et chaque ajout recopiait et ré-encodait tout le tableau.
-            existing.contains(where: { $0.id == new.id })
-                ? existing
-                : Array((existing + [new]).suffix(CachePolicy.messages.maxItemCount ?? Int.max))
+            ThreadNoticeRewrite.admitting(new, into: existing)
         }
         // Persist into the app's GRDB message store too — this is the ONLY
         // global `message:new` sink, so without it a broadcast for a CLOSED
@@ -208,6 +206,9 @@ extension ConversationSyncEngine {
             await apiMessagePersistor?([apiMessage])
         }
         _messagesDidChange.send(msg.conversationId)
+        if !isMe { scheduleMarkAsReceived(for: msg.conversationId) }
+        // Une trace et un avis de capture restent au fil (#26335) : ni aperçu, ni remontée, ni ligne neuve.
+        guard !msg.staysInTheThread else { return }
 
         // Facette COMPLÈTE du nouveau dernier message. Les onze champs
         // `lastMessage*` décrivent un seul message : n'en écrire que trois
@@ -249,45 +250,15 @@ extension ConversationSyncEngine {
                 ) ?? conversations
             }
         } else {
-            // First time this device sees the conversation (brand-new
-            // DM, group invite the user just got added to, or a record
-            // missed by `fullSync()`'s parallel page fetches). Pull the
-            // full conversation row from the API and prepend it so the
-            // list surfaces the new chat in real time instead of
-            // waiting for the next manual refresh.
-            do {
-                let apiConv = try await ConversationService.shared.getById(msg.conversationId)
-                let userId = await currentUserId()
-                let domainConv = apiConv.toConversation(currentUserId: userId)
-                await cache.conversations.update(for: "list") { conversations in
-                    var updated = conversations
-                    // Defensive dedup: a concurrent handleNewMessage
-                    // for the same conversation could have raced ahead.
-                    updated.removeAll { $0.id == domainConv.id }
-                    updated.insert(domainConv, at: 0)
-                    return updated
-                }
-                // The freshly-fetched conversation may carry an `unreadCount`
-                // > 0 (group the user was added to, missed during fullSync).
-                // Recompute now so the back-button pill is correct before
-                // the next `conversation:unread-updated` arrives.
-                await recomputeTotalUnread()
-            } catch {
-                Self.logger.error("[SyncEngine] Failed to fetch missing conversation \(msg.conversationId): \(error.localizedDescription)")
-            }
+            await UnlistedConversation(engine: self).insertAtTop(msg.conversationId)
         }
         _conversationsDidChange.send()
-
-        // Auto mark-as-received for messages from other users — coalescé par
-        // conversation (voir `OpenConversationLedger.markAsReceivedTasks`).
-        if !isMe {
-            scheduleMarkAsReceived(for: msg.conversationId)
-        }
     }
 
-    /// Ouvre (ou rejoint) la fenêtre de coalescence d'une conversation. Le
-    /// PREMIER message de la rafale arme l'envoi ; les suivants tombent sur une
-    /// fenêtre déjà ouverte et ne coûtent rien.
+    /// Ouvre (ou rejoint) la fenêtre de coalescence d'une conversation
+    /// (`OpenConversationLedger.markAsReceivedTasks`). Le PREMIER message de la
+    /// rafale arme l'envoi ; les suivants tombent sur une fenêtre déjà ouverte
+    /// et ne coûtent rien.
     private func scheduleMarkAsReceived(for conversationId: String) {
         let window = markAsReceivedWindow
         // La table des tâches EST la fenêtre : une entrée présente signifie
@@ -320,10 +291,14 @@ extension ConversationSyncEngine {
         let preferredLanguages = await currentPreferredLanguages()
         let msg = apiMessage.toMessage(
             currentUserId: userId, currentUsername: username, currentUserDisplayName: displayName, preferredLanguages: preferredLanguages)
-        await cache.messages.upsertPatch(for: msg.conversationId, itemId: msg.id) { existing in
-            existing = Self.edit(msg, keepingLocalStateOf: existing)
+        if apiMessage.threadNotice != nil {
+            await ThreadNoticeRewrite(engine: self).apply(apiMessage, as: msg, for: userId)
+        } else {
+            await cache.messages.upsertPatch(for: msg.conversationId, itemId: msg.id) { existing in
+                existing = Self.edit(msg, keepingLocalStateOf: existing)
+            }
+            await realtimeMessagePersistor?(Self.mutation(for: apiMessage, content: msg.content))
         }
-        await realtimeMessagePersistor?(Self.mutation(for: apiMessage, content: msg.content))
         _messagesDidChange.send(msg.conversationId)
         // If the edited message is the conversation's last message, the list-row
         // preview still shows the pre-edit text — refresh it in place.
@@ -521,12 +496,13 @@ extension ConversationSyncEngine {
     /// The most recent non-deleted message in a conversation, excluding the one
     /// just deleted — i.e. the message that should become the list-row preview
     /// after a deletion. `nil` when every message is gone. Pure + testable.
+    /// Ce qui reste au fil (#26335) n'y prend jamais place.
     nonisolated static func mostRecentSurvivor(
         in messages: [MeeshyMessage],
         excluding deletedMessageId: String
     ) -> MeeshyMessage? {
         messages
-            .filter { $0.deletedAt == nil && $0.id != deletedMessageId }
+            .filter { $0.deletedAt == nil && $0.id != deletedMessageId && !$0.staysInTheThread }
             .max(by: { $0.createdAt < $1.createdAt })
     }
 

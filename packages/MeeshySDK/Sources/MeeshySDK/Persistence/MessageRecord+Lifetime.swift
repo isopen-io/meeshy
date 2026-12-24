@@ -14,8 +14,14 @@ extension MessageRecord {
     /// réécrit fait foi, durée retirée comprise ; la même version servie deux
     /// fois garde son décompte.
     mutating func adoptServedLifetime(of api: APIMessage) {
-        let rewritten = api.threadNotice != nil && api.updatedAt != updatedAt
+        let rewritten = api.threadNotice != nil && isAnotherVersion(api.updatedAt)
         lifetime = ServedMessageLifetime.adopted(api.lifetime, over: lifetime, rewritten: rewritten)
+    }
+
+    /// La base arrondit à la milliseconde : en deçà, c'est la même version.
+    private func isAnotherVersion(_ served: Date?) -> Bool {
+        guard let served else { return false }
+        return abs(served.timeIntervalSince(updatedAt)) > 0.000_5
     }
 
     /// En privé, la commune n'est servie qu'une fois la réception connue du
