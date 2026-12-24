@@ -5,6 +5,7 @@ import SwiftUI
 /// L'entrée du Kernel : rend la phase courante. En mode « choisir » (onglet
 /// My Kernel), un élément envoyé est annoncé à l'hôte, déchiffré, puis remis.
 struct KernelRootView: View {
+    @Environment(\.meeshyPanelExit) private var panelExit
     enum Mode {
         case browse
         /// Chaque pièce envoyée, de son annonce à son arrivée (#23822, #23823).
@@ -38,13 +39,22 @@ struct KernelRootView: View {
         if KernelRootView.showsSetup(phase: model.phase, settingUp: model.setupInProgress) {
             KernelSetupView(model: model, showsClose: !hostOwnsExit, onClose: onLeave)
         } else {
-            phaseContent
+            phaseContent.overlay(alignment: .topTrailing) { closedExit }
         }
     }
 
     /// L'assistant N0 → N2d : un Kernel à créer, ou une création en cours.
     nonisolated static func showsSetup(phase: KernelPhase, settingUp: Bool) -> Bool {
         settingUp || phase == .intro
+    }
+
+    /// Fermé, le Kernel n'a pas de puces : la croix du panneau étendu se pose au coin de l'écran du code.
+    @ViewBuilder private var closedExit: some View {
+        if case .open = model.phase {
+            EmptyView()
+        } else if let panelExit {
+            MeeshyPanelExitButton(panelExit)
+        }
     }
 
     @ViewBuilder private var phaseContent: some View {

@@ -101,7 +101,7 @@ describe('une porte de trace consulte le Sang (#25217)', () => {
       'socketio/broadcastReadStatus.ts',
       'services/PrivacyPreferencesService.ts',
       'socketio/handlers/StatusHandler.ts',
-      'socketio/handlers/ConversationViewingHandler.ts',
+      'socketio/handlers/conversationViewingAudience.ts',
       'routes/messages-writes.ts',
     ].forEach((door) =>
       expect(verdicts.get(door)).toBe('sang'),

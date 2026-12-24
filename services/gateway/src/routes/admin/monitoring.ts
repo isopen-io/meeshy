@@ -102,6 +102,8 @@ type ZmqClientStatsLike = {
   readonly errors_received?: number;
   readonly pool_full_rejections?: number;
   readonly translation_skipped?: number;
+  readonly translation_rejected?: number;
+  readonly translation_retried?: number;
 };
 
 type FastifyWithLiveServices = {
@@ -203,6 +205,8 @@ function readTranslatorClient(fastify: FastifyInstance) {
       errorsReceived: count(stats.errors_received),
       poolFullRejections: count(stats.pool_full_rejections),
       translationSkipped: count(stats.translation_skipped),
+      translationRejected: count(stats.translation_rejected),
+      translationRetried: count(stats.translation_retried),
     };
   } catch {
     return null;
@@ -290,6 +294,8 @@ const monitoringSchema = {
         errorsReceived: nombre,
         poolFullRejections: nombre,
         translationSkipped: nombre,
+        translationRejected: nombre,
+        translationRetried: nombre,
       },
     },
     circuitBreakers: {

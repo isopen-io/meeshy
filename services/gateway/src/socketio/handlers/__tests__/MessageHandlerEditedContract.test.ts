@@ -219,7 +219,7 @@ function makePrisma(): jest.Mocked<PrismaClient> {
   return {
     conversation: { findUnique: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
     userMessageDeletion: { findMany: async () => [] },
-    participant: { findMany: jest.fn(), findFirst: jest.fn() },
+    participant: { findMany: jest.fn(), findFirst: jest.fn(async () => ({ id: PARTICIPANT_ID, user: { role: 'USER' } })) },
     message: { findUnique: jest.fn(), findFirst: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
     user: { findUnique: jest.fn(), findMany: jest.fn() },
     mention: { findMany: jest.fn(), deleteMany: jest.fn() },
@@ -424,7 +424,7 @@ describe('message:edited — le transport socket respecte le PLANCHER D\'HISTORI
   const HOTE: MongoDocument = {
     id: PARTICIPANT_ID, userId: USER_ID, conversationId: VALID_CONV_ID, isActive: true,
     role: 'creator', joinedAt: new Date(CREATED_AT.getTime() - 86_400_000),
-    shareLinkId: null, historyVisibleFrom: null, permissions: null,
+    shareLinkId: null, historyVisibleFrom: null, permissions: {},
     anonymousSession: null, user: { role: 'USER' },
   };
 
@@ -432,7 +432,7 @@ describe('message:edited — le transport socket respecte le PLANCHER D\'HISTORI
   const invite = (overrides: MongoDocument = {}): MongoDocument => ({
     id: 'p-invite', userId: null, conversationId: VALID_CONV_ID, isActive: true,
     role: 'member', joinedAt: new Date(CREATED_AT.getTime() + 60_000),
-    shareLinkId: 'lnk-ferme', historyVisibleFrom: null, permissions: null,
+    shareLinkId: 'lnk-ferme', historyVisibleFrom: null, permissions: {},
     anonymousSession: { rights: null }, user: null, ...overrides,
   });
 
@@ -558,6 +558,47 @@ describe('message:edited — le transport socket respecte le PLANCHER D\'HISTORI
       expect(queued.resolvePayloadForReader(other, 'p-other-reader')).toMatchObject({ content: 'SECRET APRÈS ÉDITION' });
     });
 
+    it('#26098 — la citation voyage avec l’édition, vidée pour qui le cité est échu, en direct comme dans la file', async () => {
+      const enqueue = citer({ dead: 'peer-user' });
+      (deps.prisma.message.findUnique as jest.Mock<any>).mockImplementation(async (args: any) => args?.where?.id === QUOTED_ID
+        ? { id: QUOTED_ID, conversationId: VALID_CONV_ID, senderId: 'p-other', content: 'le texte cité', createdAt: CREATED_AT, sender: { id: 'p-other', displayName: 'Bob' }, attachments: [] }
+        : { createdAt: CREATED_AT });
+
+      await editer();
+
+      const expected = { replyToId: QUOTED_ID, replyTo: { id: QUOTED_ID, content: 'le texte cité', sender: { displayName: 'Bob' } } };
+      expect(editedFor(USER_ID)[0]).toMatchObject(expected);
+      const { resolvePayloadForReader } = enqueue.mock.calls[0]![0];
+      expect(resolvePayloadForReader(USER_ID, PARTICIPANT_ID)).toMatchObject(expected);
+      for (const served of [editedFor('peer-user')[0], resolvePayloadForReader('peer-user', 'p-peer')]) {
+        expect(served).toMatchObject({ content: '', replyTo: { id: QUOTED_ID, content: '', deletedAt: DIED_AT } });
+        expect(JSON.stringify(served)).not.toContain('le texte cité');
+      }
+    });
+
+    it('#26098 — une pièce citée scellée au repos part signée pour chacun, et la file scelle sa charge', async () => {
+      process.env.ATTACHMENT_URL_SIGNING_KEY = Buffer.alloc(32, 9).toString('base64');
+      try {
+        const enqueue = citer({});
+        const file = '2026/11/6987351d1bfc89fdaac7aa3a/49a295770bef21e4920ffe72eb50da35.webp';
+        (deps.prisma.message.findUnique as jest.Mock<any>).mockImplementation(async (args: any) => args?.where?.id === QUOTED_ID
+          ? { id: QUOTED_ID, conversationId: VALID_CONV_ID, senderId: 'p-other', content: 'ouvert', encryptionMode: 'server', isEncrypted: false, createdAt: CREATED_AT, attachments: [{ id: 'a1b2c3d4e5f6a1b2c3d4e5aa', mimeType: 'image/webp', fileUrl: file, thumbnailUrl: null }] }
+          : { createdAt: CREATED_AT });
+
+        await editer();
+
+        const { resolvePayloadForReader, atRest } = enqueue.mock.calls[0]![0];
+        const live = [USER_ID, 'peer-user'].map((key) => editedFor(key));
+        expect(live.map((sent) => sent.length)).toEqual([1, 1]);
+        const urls = [...live.map(([served]) => served), resolvePayloadForReader('peer-user', 'p-peer')].map((served: any) => served.replyTo.attachments[0].fileUrl);
+        for (const url of urls) expect(url).toMatch(/^\/api\/v1\/attachments\/signed\//);
+        expect(urls[0]).not.toBe(urls[1]);
+        expect(atRest).toBe(true);
+      } finally {
+        delete process.env.ATTACHMENT_URL_SIGNING_KEY;
+      }
+    });
+
     it('masqué à un pair : l’édition lui part sans l’identifiant de la ligne masquée', async () => {
       const enqueue = citer({ masked: 'peer-user' });
 
@@ -570,6 +611,31 @@ describe('message:edited — le transport socket respecte le PLANCHER D\'HISTORI
       expect(JSON.stringify(enqueue.mock.calls[0]![0].resolvePayloadForReader('peer-user', 'p-peer'))).not.toContain(QUOTED_ID);
       expect(JSON.stringify(editedFor(USER_ID))).toContain(QUOTED_ID);
     });
+  });
+
+  it('#26215 — arrivé entre le message cité et la réponse : l’édition lui part sans la citation, en direct comme dans la file', async () => {
+    const quotedId = 'b1b2c3d4e5f6a1b2c3d4e5f6';
+    const quoted = {
+      id: quotedId, conversationId: VALID_CONV_ID, senderId: 'p-other', replyToId: null, content: 'le texte cité', effectFlags: 0,
+      createdAt: new Date(CREATED_AT.getTime() - 3_600_000), sender: { id: 'p-other', displayName: 'Bob' }, attachments: [],
+    };
+    armer([HOTE, invite({ id: 'p-late', userId: 'late-user', joinedAt: new Date(CREATED_AT.getTime() - 60_000), permissions: { canViewHistory: false } })]);
+    const { message } = deps.prisma as unknown as Record<string, Record<string, unknown>>;
+    message.findFirst = jest.fn(async () => makeMessageRecord({ replyToId: quotedId }));
+    message.findMany = jest.fn(async (args: any) => (args?.where?.id?.in?.includes(quotedId) ? [quoted] : []));
+    message.findUnique = jest.fn(async (args: any) => (args?.where?.id === quotedId ? quoted : { createdAt: CREATED_AT }));
+    const enqueue = jest.fn(async (_params: any) => undefined);
+    (handler as unknown as Record<string, unknown>)._enqueueOfflineEventForParticipants = enqueue;
+
+    await editer();
+
+    const live = reaching(deps.io, SERVER_EVENTS.MESSAGE_EDITED, ROOMS.user('late-user'));
+    expect(live).toHaveLength(1);
+    for (const served of [live, enqueue.mock.calls[0]![0].resolvePayloadForReader('late-user', 'p-late')]) {
+      expect(JSON.stringify(served)).toContain('SECRET APRÈS ÉDITION');
+      expect(JSON.stringify(served)).not.toMatch(new RegExp(`${quotedId}|le texte cité`));
+    }
+    expect(JSON.stringify(reaching(deps.io, SERVER_EVENTS.MESSAGE_EDITED, ROOMS.user(USER_ID)))).toContain('le texte cité');
   });
 
   it('un invité entré après le message mais par un lien OUVERT reçoit son édition', async () => {

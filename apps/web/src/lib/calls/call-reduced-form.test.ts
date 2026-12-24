@@ -6,8 +6,6 @@ import {
   UNDOCKED_FRACTION,
   UNDOCK_COURSE,
   arrivalKeyframes,
-  leaveForm,
-  takeForm,
   bandFaceOpacity,
   dockFrame,
   dockProgress,
@@ -22,6 +20,7 @@ import {
   vignetteFaceOpacity,
   vignetteRelease,
 } from './call-reduced-form';
+import { leaveForm, takeForm } from './call-bubble-handoff';
 
 /* Les vecteurs de `CallReducedFormTests.swift` (#24156, #24309, #24365). */
 
@@ -139,7 +138,7 @@ describe('la forme qui part laisse son cadre à celle qui arrive', () => {
 
   test('l’arrivée part du cadre quitté, et n’est qu’un fondu sous « Réduire les animations »', () => {
     const to = { left: 0, top: 0, width: 200, height: 50 };
-    expect(arrivalKeyframes(frame, to, false)[0]).toEqual({ transform: 'translate(-40px, 20px) scale(0.5, 1)' });
+    expect(arrivalKeyframes(frame, to, false)[0]).toEqual({ transformOrigin: 'center', transform: 'translate(-40px, 20px) scale(0.5, 1)' });
     expect(arrivalKeyframes(frame, to, true)).toEqual([{ opacity: 0 }, { opacity: 1 }]);
   });
 });

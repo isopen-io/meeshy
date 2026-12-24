@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="composer_contacts_ask">شارك جهة اتصال من دفتر العناوين</string>
+    <string name="composer_contacts_allow">السماح بالوصول إلى جهات الاتصال</string>
+    <string name="composer_contacts_refused">تم رفض الوصول إلى جهات الاتصال</string>
+    <string name="composer_contacts_empty">لا توجد جهات اتصال في دفتر العناوين</string>
+</resources>

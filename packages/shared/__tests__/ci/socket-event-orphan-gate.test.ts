@@ -47,6 +47,9 @@ import { readContractPayloads } from './socket-payload-shape/mirror-contract';
 import { eventsNamedByClients } from './socket-payload-shape/client-event-readers';
 
 const SANS_LECTEUR: ReadonlyMap<string, string> = new Map([
+  ['peeking:start', "ÉMIS — `ConversationPeekingHandler` vers la room de la conversation, ou les Sangs d'un fantôme (#26256). Lecteurs À VENIR : iOS #26257, web #26258, Android #26259."],
+  ['peeking:stop', "ÉMIS — `ConversationPeekingHandler`, à la fin d'un épiage (#26256). Lecteurs À VENIR : #26257, #26258, #26259."],
+  ['peeking:snapshot', "ÉMIS — `ConversationPeekingHandler`, à la connexion, vers la seule socket qui arrive (#26256). Lecteurs À VENIR : #26257, #26258, #26259."],
   ['user:preferences-community-reordered', "ÉMIS — `routes/community-preferences.ts` après chaque réordonnancement, sur la room personnelle (#18915, cycle 128 : un nom NEUF plutôt qu'un élargissement de `user:preferences-reordered`, dont le décodeur iOS est strict). Mesuré au cycle 207 (#20267) : AUCUN client ne le cite. Android passait pour son lecteur parce que `PreferencesSocketManager.kt` écrit « `user:preferences-community-reordered` stays unheard: measured, nothing under `apps/android` caches a community-preference row » — une NÉGATION que le relevé comptait comme une citation. Décision à prendre (#20268) : écrire le lecteur là où la ligne est cachée, ou retirer l'émission."],
   ['agent:admin-event', 'ÉMIS — `AgentAdminRelay` vers la room des agents admin. Aucune surface cliente ne le lit.'],
   ['link:message:new', "ÉMIS — `linkMessageEmissions` et le rejeu hors ligne. `services/gateway/CLAUDE.md` lui prêtait « son unique auditeur (le web) » ; la prémisse est CORRIGÉE depuis le cycle 161 — aucun client ne cite ce nom ni sa constante, et le raisonnement du cycle 114 tient pour une raison plus forte."],

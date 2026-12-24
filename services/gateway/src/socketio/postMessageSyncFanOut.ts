@@ -4,7 +4,7 @@ import type { ServerEmitIO } from './serverEmit';
 import { enqueueForOfflineParticipants, type OfflineParticipantQueueDeps } from './offlineParticipantQueue';
 import type { OfflineSignedDecision } from './offlineSignedPayload';
 import type { LiveAudienceAddress } from './offlineParticipantQueue';
-import { fetchParticipantSuperset } from './participant-superset';
+import { fetchParticipantSuperset, type ParticipantSuperset } from './participant-superset';
 import {
   emitUnreadCountsToRecipients,
   type UnreadCountReader,
@@ -75,6 +75,8 @@ export interface PostMessageSyncFanOutParams {
   readonly liveAudience?: LiveAudienceAddress;
   /** #8686 — par clé de room personnelle, la mort de la chaîne citée : sa ligne de liste part « expirée ». */
   readonly quotedDeaths?: SealedQuoteAudience;
+  /** Les participants, quand l'appelant les a déjà lus (une réponse, #26215). Absents : lus ici. */
+  readonly participants?: ParticipantSuperset;
 }
 
 /**
@@ -113,7 +115,7 @@ export async function syncConversationListOnNewMessage(
   // Site UNIQUE, partagé avec le chemin socket (`MessageHandler`) :
   // `participant-superset.ts` tient le `select`, la sémantique
   // `undefined` ≠ `[]` et la raison de cette asymétrie.
-  const allParticipants = await fetchParticipantSuperset(ctx.prisma, normalizedId, 'rest-zmq', { without: maskedReadersOf(message) });
+  const allParticipants = params.participants ?? await fetchParticipantSuperset(ctx.prisma, normalizedId, 'rest-zmq', { without: maskedReadersOf(message) });
 
   // File hors ligne — la TROISIÈME porte de sortie de ce message, et la
   // seule DURABLE. `message:new` ci-dessus ne sert que les sockets du

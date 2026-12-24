@@ -40,6 +40,7 @@ import {
   createPoll,
   loadPoll,
   pollEmitterFromIO,
+  type PollAudiencePrisma,
   PollClosesAtPastError,
   pollClosesAtIsPast,
   readPollResults,
@@ -64,6 +65,8 @@ import {
 } from '../../utils/response';
 import { logger } from './messages-shared';
 import { CLIENT_MESSAGE_ID_TAKEN } from '../../services/messaging/clientMessageIdOwnership';
+import { historyReaderFromAuthContext } from '../../services/historyFloor';
+import { messageOpenedByHistory } from '../../services/messaging/messageReadAccess';
 import { AUTH_ERROR_CODES } from '../../utils/auth-error-codes';
 
 export type PollSocketHandler = {
@@ -71,7 +74,7 @@ export type PollSocketHandler = {
   getManager(): { getIO(): ServerEmitIO | null | undefined } | null | undefined;
 };
 
-type PollPrismaClient = Pick<PrismaClient, 'poll' | 'pollVote' | 'message' | 'participant' | 'conversation'>;
+type PollPrismaClient = Pick<PrismaClient, 'poll' | 'pollVote' | 'conversation'> & PollAudiencePrisma;
 
 type ConversationParams = { Params: { id: string } };
 type PollParams = { Params: { id: string; messageId: string } };
@@ -172,7 +175,7 @@ export function registerPollRoutes(
 ): void {
   const deps = (): PollDeps => ({
     prisma: prisma as unknown as PollDeps['prisma'],
-    emit: pollEmitterFromIO(socketIOHandler?.getManager()?.getIO(), (error) => logger.error('poll broadcast failed', error)),
+    emit: pollEmitterFromIO(prisma, socketIOHandler?.getManager()?.getIO(), (error) => logger.error('poll broadcast failed', error)),
     now: () => new Date(),
   });
 
@@ -198,7 +201,9 @@ export function registerPollRoutes(
   async function admitPoll(request: FastifyRequest<PollParams>, reply: FastifyReply): Promise<(Admitted & { readonly poll: PollRecord }) | null> {
     const admitted = await admit(request, reply);
     if (!admitted) return null;
-    const poll = await loadPoll(deps().prisma, { conversationId: admitted.conversationId, messageId: request.params.messageId });
+    const reader = historyReaderFromAuthContext((request as UnifiedAuthRequest).authContext);
+    const opened = await messageOpenedByHistory(prisma, reader, request.params.messageId);
+    const poll = opened && (await loadPoll(deps().prisma, { conversationId: admitted.conversationId, messageId: request.params.messageId }));
     if (!poll) {
       sendNotFound(reply, 'Poll not found', { code: POLL_ERROR_CODES.NOT_FOUND });
       return null;

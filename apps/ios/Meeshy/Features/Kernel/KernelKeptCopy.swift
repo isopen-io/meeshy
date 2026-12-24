@@ -118,7 +118,7 @@ enum KernelKeptCopy {
 
     /// La date d'un instant gardé, dans la langue de l'appareil ; le texte tel quel s'il ne se lit pas.
     static func day(_ instant: String) -> String {
-        guard let date = try? Date(instant, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)) else { return instant }
+        guard let date = WireDate.date(from: instant) else { return instant }
         return date.formatted(date: .abbreviated, time: .shortened)
     }
 }

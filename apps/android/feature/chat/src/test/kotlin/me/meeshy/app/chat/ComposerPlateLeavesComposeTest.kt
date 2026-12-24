@@ -53,7 +53,7 @@ class ComposerPlateLeavesComposeTest {
                     clipboardContent = null, languageCode = "fr", accentColor = Color.Blue,
                     onDraftChange = {}, onPickLanguage = {}, onSend = {}, onCancelEdit = {},
                     onCancelReply = {}, onRemoveClipboard = {}, onPickFile = { _, _, _ -> },
-                    onPollRequest = {}, panelLink = ComposerPanelHostLink(),
+                    pollPage = { _, onSent -> PollComposeProbe(onSent) }, panelLink = ComposerPanelHostLink(),
                 )
             }
         }

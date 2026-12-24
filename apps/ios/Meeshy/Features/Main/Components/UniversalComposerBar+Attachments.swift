@@ -38,8 +38,9 @@ extension UniversalComposerBar {
                                  selection: $drawerSelection.tab,
                                  surface: style == .dark ? .onMedia : .theme, tint: servedAccent,
                                  accentHex: servedAccentHex, isDark: style == .dark, isWhole: panelDetent == .whole, isUnderLibrary: panelDetent == .whole && panelStage.library != nil,
+                                 restingHeight: attachmentPanelDetents.openingHeight,
                                  onClosePanel: { closeAttachMenu() }) {
-                mediaPanelGrabHandle
+                ComposerPanelGrabHandle(stage: panelStage, color: mutedColor, onClose: { closeAttachMenu() })
             } recents: {
                 recentMediaPage
             }
@@ -73,7 +74,8 @@ extension UniversalComposerBar {
                 collections: gallery.collections, selection: $drawerSelection)),
             files: .bar(offer: offer, model: recentMediaHolder.files, onIngest: onIngest, onInteraction: onAnyInteraction),
             meeshy: .bar(offer: offer, selection: $drawerSelection),
-            contacts: .bar(offer: offer, selection: $drawerSelection, isGuest: addPanelSeed.isGuest)
+            contacts: .bar(offer: offer, selection: $drawerSelection, isGuest: addPanelSeed.isGuest),
+            searching: $drawerSelection
         )
     }
 
@@ -119,11 +121,6 @@ extension UniversalComposerBar {
     }
 
     // MARK: - Grab Handle
-
-    /// La poignée porte le panneau, qui reste où le doigt s'arrête (`ComposerPanelGrabHandle`, #22694, #26155).
-    var mediaPanelGrabHandle: some View {
-        ComposerPanelGrabHandle(stage: panelStage, color: mutedColor, onClose: { closeAttachMenu() })
-    }
 
     var panelStage: ComposerPanelStage {
         .init(drag: panelDrag, detent: $panelDetent, detents: attachmentPanelDetents,

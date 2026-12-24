@@ -66,6 +66,27 @@ final class PollComposeViewModelTests: XCTestCase {
         XCTAssertNil(sut.failure)
     }
 
+    /// La croix du panneau effaçait le sondage commencé (#26178).
+    func test_draft_pageClosedThenReopened_isTheSameDraftInTheLanguageOfTheMoment() {
+        let keeper = PollDraftKeeper()
+        let first = keeper.draft(originalLanguage: "fr") { makeSUT(service: makeService()) }
+        first.question = "Où dîner ?"
+
+        let reopened = keeper.draft(originalLanguage: "es") { makeSUT(service: makeService()) }
+
+        XCTAssertEqual(reopened.question, "Où dîner ?")
+        XCTAssertEqual(reopened.request.originalLanguage, "es")
+    }
+
+    func test_draft_sentThenReopened_startsEmpty() {
+        let keeper = PollDraftKeeper()
+        let sent = keeper.draft(originalLanguage: "fr") { makeSUT(service: makeService(), question: "Où dîner ?") }
+
+        keeper.clear(sent)
+
+        XCTAssertEqual(keeper.draft(originalLanguage: "fr") { makeSUT(service: makeService()) }.question, "")
+    }
+
     func test_canSend_questionAndTwoOptions_isTrue() {
         let sut = makeSUT(service: makeService(), question: "Où dîner ?", options: ["Pizza", "Sushi"])
         XCTAssertTrue(sut.canSend)

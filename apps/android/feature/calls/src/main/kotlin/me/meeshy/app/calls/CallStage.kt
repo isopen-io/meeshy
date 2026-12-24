@@ -71,8 +71,8 @@ private val CAMERA_RAIL_TOP = 56.dp
  *
  * [layout] — mon image en plein écran ou dans la vignette — est décidé par l'écran (`CallDuoStageLaw`) : il dit où vit le
  * ZOOM de ma caméra (les pastilles en haut au centre, ou le bouton dans la vignette). Les commandes de ma caméra n'ont plus
- * de place ici (#17327) : ce sont le rail « Mon image » du (…). La vignette porte le liseré de qui elle montre
- * ([selfUserId], ou [peerUserId] après permutation — loi 4).
+ * de place ici (#17327) : ce sont le rail « Mon image » du (…). La vignette n'a aucun contour (#24304), sa plaque dit qui
+ * elle montre.
  */
 @Composable
 internal fun CallDuoVideoStage(
@@ -94,8 +94,6 @@ internal fun CallDuoVideoStage(
     selfCamera: CallSelfCameraActions? = null,
     controlsVisible: Boolean = true,
     framed: Boolean = false,
-    selfUserId: String = "",
-    peerUserId: String = "",
     peerSpeech: CallPeerSpeechSource = CallPeerSpeechSource.NONE,
 ) {
     Box(modifier.fillMaxSize()) {
@@ -147,8 +145,6 @@ internal fun CallDuoVideoStage(
                 selfTileMemory = selfTileMemory,
                 selfCamera = selfCamera,
                 controlsVisible = controlsVisible,
-                selfUserId = selfUserId,
-                peerUserId = peerUserId,
                 peerSpeech = peerSpeech,
             )
         }
@@ -229,8 +225,6 @@ private fun BoxScope.CallDuoStageOverlays(
     selfTileMemory: CallSelfTileMemory,
     selfCamera: CallSelfCameraActions?,
     controlsVisible: Boolean,
-    selfUserId: String,
-    peerUserId: String,
     peerSpeech: CallPeerSpeechSource,
 ) {
     // Loi 17.1 — le micro coupé de l'autre paraît et repart en fondu (iOS `.transition(.opacity)`), court sous
@@ -256,7 +250,6 @@ private fun BoxScope.CallDuoStageOverlays(
                 onSwap = onSwap,
                 onReveal = onRevive,
                 controlsVisible = controlsVisible,
-                rimHex = CallTileRim.duoSelfTile(selfUserId, peerUserId, showsPeer = featuresLocal),
                 // #17982 : la plaque dit qui la vignette montre ; permutée, le micro coupé de l'autre y précède son nom,
                 // comme sur une tuile de groupe (P11.6).
                 plate = CallSelfTileLaw.plate(showsPeer = featuresLocal, peerName = state.peerName),

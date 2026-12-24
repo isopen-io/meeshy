@@ -9,6 +9,8 @@
 import { signReaderAttachmentsIn, type SignableAttachment } from '../../services/attachments/signedAttachmentUrls';
 import { withSubmittedClientMessageId } from '../../socketio/utils/message-ack-shaping.js';
 import { readerFileUrlSignerFromEnv } from '../../services/attachments/readerFileSignature';
+import { HISTORY_FLOOR_PARTICIPANT_SELECT, loadHistoryFloor, loadReaderHistoryFloor, type HistoryFloorJoin } from '../../services/historyFloor';
+import { withoutQuoteBelowReaderFloor } from '../../services/messaging/quoteHistoryFloor';
 import { protectionOfFullMessageRow, quotedRowOf, signedQuotedReply } from '../../socketio/readerSignedDelivery';
 import type { QuotedMessageRow } from '../../services/messaging/servedQuotedMessage';
 import { FastifyInstance } from 'fastify';
@@ -344,17 +346,20 @@ export function registerSendMessageRoute(
 
       const userId = authRequest.authContext.userId;
       let participantId: string;
+      // #26215 — le plancher de l'expéditeur : lu avec sa ligne, résolu seulement si sa réponse cite.
+      let senderJoin: HistoryFloorJoin | null = null;
       if (authRequest.authContext.isAnonymous) {
         participantId = authRequest.authContext.participantId!;
       } else {
         const participant = await prisma.participant.findFirst({
           where: { userId, conversationId, isActive: true },
-          select: { id: true }
+          select: { id: true, ...HISTORY_FLOOR_PARTICIPANT_SELECT }
         });
         if (!participant) {
           return sendForbidden(reply, 'You are not a participant of this conversation');
         }
         participantId = participant.id;
+        senderJoin = participant;
       }
 
       if (!participantId) {
@@ -432,7 +437,7 @@ export function registerSendMessageRoute(
       // message. Les deux bornes vivent au site unique `admitAttachmentReply` —
       // tout transport qui porte ces champs passe par elle, jamais par une
       // transcription locale.
-      const citation = await admitAttachmentReply(prisma, { conversationId, replyToId, attachmentReplyTo });
+      const citation = await admitAttachmentReply(prisma, { conversationId, senderParticipantId: participantId, replyToId, attachmentReplyTo });
       if (!citation.ok) {
         return sendBadRequest(reply, citation.reason ?? 'Pièce jointe citée invalide');
       }
@@ -595,7 +600,12 @@ export function registerSendMessageRoute(
       // #8562 — la citation, telle que CET expéditeur a le droit de la lire.
       // #13100 — et ses pièces protégées ou scellées au repos, sous SES adresses signées.
       const rawQuote = result.data ? quotedRowOf(result.data) : null;
-      const served = await withQuoteServedToReader(prisma, result.data, result.data?.senderId ?? undefined);
+      const quotable = result.data
+        ? await withoutQuoteBelowReaderFloor(prisma, result.data, () => senderJoin
+            ? loadHistoryFloor(prisma, senderJoin)
+            : loadReaderHistoryFloor(prisma, { conversationId, reader: { kind: 'anonymous', participantId } }))
+        : result.data;
+      const served = await withQuoteServedToReader(prisma, quotable, result.data?.senderId ?? undefined);
       // #17058 — SECOND transport du même défaut, que l'issue ne nommait pas.
       // La réponse rend la LIGNE, donc son `clientMessageId` : sur un hit de
       // déduplication par contenu la ligne est celle du PREMIER message, et la

@@ -54,14 +54,6 @@ class IncomingCallChoicesTest {
     }
 
     @Test
-    fun `P17_4 - la graine de ma couleur est mon identifiant, sans identifiant aucune couleur n'est inventee`() {
-        assertThat(IncomingCallChoices.selfColorKey("u-42")).isEqualTo("u-42")
-        assertThat(IncomingCallChoices.selfColorKey("")).isNull()
-        assertThat(IncomingCallChoices.selfColorKey("  ")).isNull()
-        assertThat(IncomingCallChoices.selfColorKey(null)).isNull()
-    }
-
-    @Test
     fun `P17_11 - Repondre annonce un telephone des que la reponse part sans video`() {
         assertThat(IncomingCallChoices.acceptGlyph(isVideoCall = true, route = IncomingPreAnswer.Route.AsOffered)).isEqualTo(IncomingAcceptGlyph.Video)
         assertThat(IncomingCallChoices.acceptGlyph(isVideoCall = true, route = IncomingPreAnswer.Route.WithoutVideo)).isEqualTo(IncomingAcceptGlyph.Phone)

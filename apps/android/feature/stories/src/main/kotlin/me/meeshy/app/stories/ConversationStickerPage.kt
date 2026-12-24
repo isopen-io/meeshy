@@ -5,21 +5,20 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
@@ -38,57 +37,95 @@ import me.meeshy.sdk.model.MessageSticker
 import me.meeshy.sdk.model.sticker.MeeInstantCatalog
 import me.meeshy.sdk.model.sticker.MeeSlot
 import me.meeshy.ui.component.composer.ComposerStickerPick
+import me.meeshy.ui.component.composer.LocalComposerPanelPageSearch
 import me.meeshy.ui.sticker.MeeInstantStill
 import me.meeshy.ui.sticker.StickerPlacementDestination
 import me.meeshy.ui.sticker.StickerSheet
 import me.meeshy.ui.sticker.StickerTemplateArtwork
 
-/** Un choix de la feuille, routé, et la recette qu'il emporte : ce qui reste à peindre avant l'envoi. */
-private class PendingConversationSticker(val route: StickerChoiceRoute, val sticker: MessageSticker?)
+/** Un choix de la page, routé, la recette qu'il emporte et celui qui l'attend : ce qui reste à peindre avant l'envoi. */
+internal class PendingConversationSticker(
+    val route: StickerChoiceRoute,
+    val sticker: MessageSticker?,
+    val onPick: (ComposerStickerPick) -> Unit,
+)
 
 /**
- * La feuille de stickers que le composeur universel ouvre (#14320, #14334) : la MÊME que la scène des stories, avec
- * toutes ses capacités — Smileys, Mee, Meo, packs, Personnalisés (gabarits, Mes stickers, Instants de Mee) et Boutique. Un choix ferme
- * la feuille, puis son image se peint (emoji, gabarit, image fixe du film, sticker de pack, vignette) et le sticker
- * PRÊT remonte par [onPick] avec sa recette `MessageSticker` (iOS `ConversationView+Sticker`). Un choix qui ne peint
- * rien rend la main par [onDismiss].
+ * Les stickers choisis dont l'image reste à peindre. Elle se peint à la racine de l'application
+ * ([ConversationStickerPainterHost]), jamais dans l'onglet : fermer le panneau juste après avoir touché un sticker, dont
+ * l'image peut venir du réseau, ne perd pas l'envoi.
  */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ConversationStickerSheet(onPick: (ComposerStickerPick) -> Unit, onDismiss: () -> Unit) {
-    val kit = rememberStoryStickerKit()
-    val baseUrl = remember(kit) { kit.entryPoint.meeshyConfig().apiBaseUrl }
-    val imageModel: (String) -> Any? = { url -> url.takeIf { it.isNotBlank() }?.let { ComposerMediaAddress.of(it, baseUrl) } }
-    val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
-    var pending by remember { mutableStateOf<PendingConversationSticker?>(null) }
-    val chosen = pending
-    if (chosen != null) {
-        PaintConversationSticker(chosen, kit, imageModel) { pick -> if (pick != null) onPick(pick) else onDismiss() }
-        return
+@Stable
+class ConversationStickerPainter {
+    private val waiting = mutableStateListOf<PendingConversationSticker>()
+    internal val next: PendingConversationSticker? get() = waiting.firstOrNull()
+
+    internal fun enqueue(chosen: PendingConversationSticker) {
+        waiting += chosen
     }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
-        containerColor = Color.Transparent,
-        dragHandle = { BottomSheetDefaults.DragHandle() },
-    ) {
-        val capabilities = rememberStoryStickerCapabilities(kit, imageModel)
-        val destination = remember(kit, locale) {
-            StickerPlacementDestination { choice ->
-                val packs = kit.entryPoint.stickerPackStore().packs.value
-                val route = StickerChoiceRoute.of(choice, packs, Instant.now(), ZoneId.systemDefault(), locale)
-                if (route != null) pending = PendingConversationSticker(route, ConversationStickerRecipe.of(choice, route))
-            }
-        }
-        StickerSheet(
-            capabilities = capabilities,
-            usage = kit.entryPoint.stickerUsageStore(),
-            destination = destination,
-            onDismiss = { if (pending == null) onDismiss() },
-            accountId = kit.entryPoint.sessionRepository().currentUserId,
-        )
+
+    internal fun painted(chosen: PendingConversationSticker, pick: ComposerStickerPick?) {
+        waiting.remove(chosen)
+        if (pick != null) chosen.onPick(pick)
     }
 }
+
+/**
+ * Les stickers dans l'onglet du panneau d'ajout (#24440, #14334) : les MÊMES que la scène des stories, avec toutes leurs
+ * capacités — Smileys, Mee, Meo, packs, Personnalisés (gabarits, Mes stickers, Instants de Mee) et Boutique. Un choix laisse
+ * la page ouverte : [painter] peint son image (emoji, gabarit, image fixe du film, sticker de pack, vignette) et le sticker
+ * PRÊT remonte par [onPick] avec sa recette `MessageSticker` (iOS `ConversationView+Sticker`). Rien ne se lit avant que la
+ * page soit [current] une première fois.
+ */
+@Composable
+fun ConversationStickerPage(current: Boolean, painter: ConversationStickerPainter, onPick: (ComposerStickerPick) -> Unit) {
+    var opened by remember { mutableStateOf(current) }
+    LaunchedEffect(current) { if (current) opened = true }
+    if (!opened) return
+    val kit = rememberStoryStickerKit()
+    val baseUrl = remember(kit) { kit.entryPoint.meeshyConfig().apiBaseUrl }
+    val imageModel: (String) -> Any? = { url -> conversationStickerAddress(url, baseUrl) }
+    val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
+    val latestOnPick by rememberUpdatedState(onPick)
+    val destination = remember(kit, locale, painter) {
+        StickerPlacementDestination { choice ->
+            val packs = kit.entryPoint.stickerPackStore().packs.value
+            val route = StickerChoiceRoute.of(choice, packs, Instant.now(), ZoneId.systemDefault(), locale)
+            if (route != null) painter.enqueue(PendingConversationSticker(route, ConversationStickerRecipe.of(choice, route), latestOnPick))
+        }
+    }
+    StickerSheet(
+        capabilities = rememberStoryStickerCapabilities(kit, imageModel),
+        usage = kit.entryPoint.stickerUsageStore(),
+        destination = destination,
+        onDismiss = {},
+        accountId = kit.entryPoint.sessionRepository().currentUserId,
+        embedded = true,
+        search = LocalComposerPanelPageSearch.current,
+    )
+}
+
+/** Peint, l'un après l'autre, les stickers que [painter] tient ; ne monte rien tant qu'il n'y en a pas. */
+@Composable
+fun ConversationStickerPainterHost(painter: ConversationStickerPainter) {
+    ConversationStickerPainterHost(painter) { chosen, onPainted ->
+        val kit = rememberStoryStickerKit()
+        val baseUrl = remember(kit) { kit.entryPoint.meeshyConfig().apiBaseUrl }
+        PaintConversationSticker(chosen, kit, { url -> conversationStickerAddress(url, baseUrl) }, onPainted)
+    }
+}
+
+@Composable
+internal fun ConversationStickerPainterHost(
+    painter: ConversationStickerPainter,
+    paint: @Composable (PendingConversationSticker, (ComposerStickerPick?) -> Unit) -> Unit,
+) {
+    val chosen = painter.next ?: return
+    key(chosen) { paint(chosen) { pick -> painter.painted(chosen, pick) } }
+}
+
+private fun conversationStickerAddress(url: String, baseUrl: String): Any? =
+    url.takeIf { it.isNotBlank() }?.let { ComposerMediaAddress.of(it, baseUrl) }
 
 /** Peint l'image du sticker choisi, hors du fil principal, puis la rend prête — `null` si rien ne se peint. */
 @Composable

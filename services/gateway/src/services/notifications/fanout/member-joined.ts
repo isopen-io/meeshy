@@ -64,7 +64,7 @@ export async function createMemberJoinedNotification(
  * identiques, et le surcoût grandissait avec le groupe.
  *
  * Rend le nombre de notifications réellement créées : une préférence de type
- * ou un DND côté destinataire peut en écarter sans que ce soit une erreur.
+ * côté destinataire peut en écarter sans que ce soit une erreur.
  */
 export async function createMemberJoinedNotificationsBatch(
   deps: FanoutDependencies,

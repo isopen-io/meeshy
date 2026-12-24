@@ -22,6 +22,7 @@ struct LocationPickerView: View {
     @Environment(\.meeshySheetClose) private var hostClose
     @Environment(\.composerPanelPageIsCurrent) private var isCurrentPage
     @Environment(\.composerPanelFieldFocus) private var panelFieldFocus
+    @Environment(\.composerPanelQuery) private var panelQuery
     /// Le partage EN DIRECT, servi par la conversation seule (#23886).
     @Environment(\.liveLocationShareOffer) private var liveShareOffer
     @FocusState private var searchFocused: Bool
@@ -107,6 +108,8 @@ struct LocationPickerView: View {
                 LocationSharingSettingsSheet(accentColor: accentColor)
             }
             .onAppear { askPermissionIfShown() }
+            .modifier(ComposerPanelQueryFollowing(query: $searchText))
+            .adaptiveOnChange(of: searchText) { _, text in searchTyped(text) }
             .adaptiveOnChange(of: isCurrentPage) { _, current in
                 if !current { searchFocused = false }
                 askPermissionIfShown()
@@ -143,7 +146,15 @@ struct LocationPickerView: View {
     /// envoyer, puis les lieux proches SOUS la carte. Pendant une recherche, les résultats prennent la place de
     /// la carte : le champ et la liste restent au-dessus du clavier, que le panneau laisse monter. Le champ FLOTTE
     /// (#23181) : posé en marge haute du défilement, la carte et les lieux passent dessous, il ne défile pas.
-    private var compactPicker: some View {
+    @ViewBuilder private var compactPicker: some View {
+        if let panelQuery, viewModel.foundNothing(for: searchText) {
+            ComposerPanelNothingFound(outcome: .nothing, filterName: "", tint: Color(hex: accentColor), query: panelQuery)
+        } else {
+            compactContent
+        }
+    }
+
+    private var compactContent: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(spacing: MeeshySpacing.sm) {
                 if viewModel.isLocationRefused {
@@ -158,6 +169,9 @@ struct LocationPickerView: View {
                     }
                     .frame(height: Self.compactMapHeight)
                     .overlay(alignment: .topTrailing) { floatingControls }
+                    .overlay(alignment: .topLeading) {
+                        if panelQuery != nil { nearbyButton(over: .regularMaterial).padding(MeeshySpacing.sm) }
+                    }
                     .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous))
                     .padding(.horizontal, MeeshySpacing.md)
                     liveShareRow
@@ -170,7 +184,7 @@ struct LocationPickerView: View {
             .padding(.top, MeeshySpacing.sm)
             .padding(.bottom, MeeshySpacing.sm)
         }
-        .safeAreaInset(edge: .top, spacing: 0) { searchBar }
+        .safeAreaInset(edge: .top, spacing: 0) { if panelQuery == nil { searchBar } }
         .scrollDismissesKeyboard(.interactively)
     }
 
@@ -409,6 +423,37 @@ struct LocationPickerView: View {
 
     // MARK: - Search Bar
 
+    /// La recherche suit la frappe, 300 ms après la dernière touche : assez pour ne pas lancer une requête par lettre,
+    /// assez peu pour que la liste réponde avant qu'on cherche « Entrée ». Un résultat choisi écrit son nom dans le
+    /// champ : ce n'est pas une nouvelle requête, la liste ne doit pas se rouvrir.
+    private func searchTyped(_ text: String) {
+        searchTask?.cancel()
+        guard !text.isEmpty else { return viewModel.search(query: "") }
+        guard text != viewModel.selectedName else { return }
+        searchTask = Task { @MainActor in
+            guard await cancellableSleep(for: .milliseconds(300)), !Task.isCancelled else { return }
+            viewModel.search(query: text)
+        }
+    }
+
+    /// « Autour de moi » : dans le champ, ou posé sur la carte quand le panneau tient le champ.
+    private func nearbyButton(over fill: some ShapeStyle) -> some View {
+        Button {
+            if inline { viewModel.listNearby() } else { viewModel.searchNearby() }
+        } label: {
+            Label(String(localized: "location.nearby", defaultValue: "Autour de moi", bundle: .main),
+                  systemImage: "location.circle.fill")
+                .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
+                .labelStyle(.titleAndIcon)
+                .lineLimit(1)
+                .foregroundColor(Color(hex: accentColor))
+                .padding(.horizontal, MeeshySpacing.smPlus)
+                .frame(minHeight: 30)
+                .background(fill, in: Capsule())
+        }
+        .accessibilityHint(String(localized: "location.nearby.hint", defaultValue: "Liste les lieux nommés autour de toi", bundle: .main))
+    }
+
     private var searchBar: some View {
         HStack(spacing: MeeshySpacing.sm) {
             Image(systemName: "magnifyingglass")
@@ -422,37 +467,9 @@ struct LocationPickerView: View {
                 .autocorrectionDisabled()
                 .focused($searchFocused)
                 .onSubmit { viewModel.search(query: searchText) }
-                // La recherche suit la frappe, 300 ms après la dernière touche :
-                // assez pour ne pas lancer une requête par lettre, assez peu
-                // pour que la liste réponde avant qu'on cherche « Entrée ».
-                .adaptiveOnChange(of: searchText) { _, requête in
-                    searchTask?.cancel()
-                    // Un résultat choisi écrit son nom dans le champ : ce n'est
-                    // pas une nouvelle requête, la liste ne doit pas se rouvrir.
-                    guard requête != viewModel.selectedName else { return }
-                    searchTask = Task { @MainActor in
-                        guard await cancellableSleep(for: .milliseconds(300)), !Task.isCancelled else { return }
-                        viewModel.search(query: requête)
-                    }
-                }
 
             if searchText.isEmpty {
-                Button {
-                    if inline { viewModel.listNearby() } else { viewModel.searchNearby() }
-                } label: {
-                    Label(String(localized: "location.nearby", defaultValue: "Autour de moi", bundle: .main),
-                          systemImage: "location.circle.fill")
-                        .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-                        .labelStyle(.titleAndIcon)
-                        .lineLimit(1)
-                        .foregroundColor(Color(hex: accentColor))
-                        .padding(.horizontal, MeeshySpacing.smPlus)
-                        .frame(minHeight: 30)
-                        .background(Capsule().fill(Color(hex: accentColor).opacity(MeeshyOpacity.light)))
-                }
-                .accessibilityHint(String(localized: "location.nearby.hint",
-                                          defaultValue: "Liste les lieux nommés autour de vous",
-                                          bundle: .main))
+                nearbyButton(over: Color(hex: accentColor).opacity(MeeshyOpacity.light))
             } else {
                 Button {
                     searchText = ""
@@ -504,6 +521,10 @@ struct LocationPickerView: View {
                     move(to: coord, meters: 500)
                     searchText = item.name ?? ""
                     searchFocused = false
+                    if let panelQuery {
+                        panelQuery.write(searchText)
+                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    }
                     viewModel.searchResults.removeAll()
                 } label: {
                     HStack(spacing: MeeshySpacing.smPlus) {

@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -89,6 +90,7 @@ internal fun ComposerRecentMedia(
     modifier: Modifier = Modifier,
     onPickUri: ((Uri) -> Unit)? = null,
     onEdit: ((PickedAttachment) -> Unit)? = null,
+    selectDoor: RecentMediaSelectDoor? = null,
 ) {
     if (!canCapture) return
     RecentMediaGrid(
@@ -96,6 +98,7 @@ internal fun ComposerRecentMedia(
         onPick = { _, picked -> onPickFile(picked.file, picked.fileName, picked.mimeType) },
         modifier = modifier,
         onEdit = onEdit,
+        selectDoor = selectDoor,
         onPickUri = onPickUri?.let { stage -> { _: RecentMediaItem?, uri: Uri -> stage(uri) } },
     )
 }
@@ -108,7 +111,8 @@ internal fun ComposerRecentMedia(
  * (ask, or open the settings once refused); under Android 14 partial access it works and
  * offers to extend the selection. [attachedAssetIds] are the assets already in the
  * attachment zone, derived by the host through [RecentMediaAttachmentLink]: their tile is
- * veiled, ticked and refuses (warning haptic) to be taken twice.
+ * veiled, ticked and refuses (warning haptic) to be taken twice. With [selectDoor] the host
+ * shows « Sélectionner » itself (the panel's title row); without it the grid keeps its own row.
  */
 @Composable
 internal fun RecentMediaGrid(
@@ -119,6 +123,7 @@ internal fun RecentMediaGrid(
     onEdit: ((PickedAttachment) -> Unit)? = null,
     onSelectionChanged: ((List<String>) -> Unit)? = null,
     onPickUri: ((item: RecentMediaItem?, uri: Uri) -> Unit)? = null,
+    selectDoor: RecentMediaSelectDoor? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -245,6 +250,18 @@ internal fun RecentMediaGrid(
         libraryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
     }
 
+    val offersSelection = !selection.isActive && canRead && items.isNotEmpty()
+    fun beginSelection() {
+        haptics.light()
+        selection = selection.activate()
+    }
+    if (selectDoor != null) {
+        DisposableEffect(selectDoor, offersSelection) {
+            selectDoor.open = if (offersSelection) ::beginSelection else null
+            onDispose { selectDoor.open = null }
+        }
+    }
+
     Column(modifier = modifier.fillMaxSize()) {
         AnimatedVisibility(visible = selection.isActive) {
             SelectionBar(
@@ -258,12 +275,7 @@ internal fun RecentMediaGrid(
                 onConfirm = ::confirmSelection,
             )
         }
-        if (!selection.isActive && canRead && items.isNotEmpty()) {
-            SelectButtonRow(accentColor) {
-                haptics.light()
-                selection = selection.activate()
-            }
-        }
+        if (offersSelection && selectDoor == null) SelectButtonRow(accentColor, ::beginSelection)
         if (access == MediaPermissionState.LIMITED) LimitedAccessRow(accentColor) { context.openAppSettings() }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (access != null && !canRead) {
@@ -357,7 +369,9 @@ private fun MediaGrid(
             columns = GridCells.Fixed(columns),
             horizontalArrangement = Arrangement.spacedBy(GRID_SPACING),
             verticalArrangement = Arrangement.spacedBy(GRID_SPACING),
-            contentPadding = PaddingValues(horizontal = GRID_HORIZONTAL_PADDING, vertical = MeeshySpacing.smPlus),
+            contentPadding = PaddingValues(
+                start = GRID_HORIZONTAL_PADDING, end = GRID_HORIZONTAL_PADDING, top = MeeshySpacing.sm, bottom = MeeshySpacing.smPlus,
+            ),
             modifier = Modifier.fillMaxSize(),
         ) {
             item(key = "open-library", contentType = "open-library") {
@@ -406,24 +420,33 @@ private fun SelectButtonRow(accentColor: Color, onClick: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = GRID_HORIZONTAL_PADDING, vertical = MeeshySpacing.xs),
         horizontalArrangement = Arrangement.End,
+    ) { RecentMediaSelectButton(accentColor, onClick) }
+}
+
+/** « Sélectionner », que la grille ouvre et que l'hôte pose où il veut : `null` tant qu'il n'y a rien à choisir. */
+@Stable
+internal class RecentMediaSelectDoor {
+    var open: (() -> Unit)? by mutableStateOf(null)
+}
+
+@Composable
+internal fun RecentMediaSelectButton(accentColor: Color, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(MeeshyRadius.pill))
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = MeeshySpacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
     ) {
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(MeeshyRadius.pill))
-                .clickable(role = Role.Button, onClick = onClick)
-                .heightIn(min = 48.dp)
-                .padding(horizontal = MeeshySpacing.md),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
-        ) {
-            Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
-            Text(
-                text = stringResource(R.string.composer_recent_select),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = accentColor,
-            )
-        }
+        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
+        Text(
+            text = stringResource(R.string.composer_recent_select),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = accentColor,
+        )
     }
 }
 

@@ -901,7 +901,8 @@ export class MessageTranslationService extends EventEmitter {
 
     } catch (error) {
       logger.error(`❌ [TranslationService] Erreur traitement: ${error}`);
-      logger.error(`📋 [TranslationService] Données reçues: ${JSON.stringify(data, null, 2)}`);
+      // #26284 — les identifiants, jamais la charge : elle porte le texte traduit.
+      logger.error(`📋 [TranslationService] Résultat non traité: ${data.result?.messageId} (task ${data.taskId}, ${data.targetLanguage})`);
       this.stats.incrementErrors();
     }
   }

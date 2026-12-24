@@ -46,6 +46,7 @@ import { emitMentionCreated } from '../../socketio/emitMentionCreated';
 import { messageReadership } from '../../socketio/editedAudience';
 import { resolveConversationId } from '../../utils/conversation-id-cache';
 import { broadcastMessageMutation } from '../../socketio/broadcastMessageMutation';
+import { loadEditedQuote, withEditedQuoteForEditor } from '../../socketio/editedQuote';
 import { assertEditStoodOutsideEndToEnd } from '../../services/messaging/writtenRegimeSettlement';
 import { isE2eePlaintextRefusal } from '../../services/messaging/e2eePlaintextAdmission';
 import { isServerAtRestUnavailable, queuedEventSealsAtRest } from '../../services/messaging/serverAtRest';
@@ -57,7 +58,6 @@ import type {
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { sendSuccess, sendBadRequest, sendForbidden, sendNotFound, sendInternalError, sendError } from '../../utils/response';
 import { refuserCommeIntrouvable } from './utils/access-control';
-import { servedQuotedMessage } from '../../services/messaging/servedQuotedMessage';
 import { loadSealedQuoteAudience, sealedQuoteVariant } from '../../socketio/quotedEphemeralAudience';
 import { z } from 'zod';
 import { CommonSchemas } from '@meeshy/shared/utils/validation';
@@ -255,6 +255,9 @@ export function registerEditMessagePutRoute(
       });
 
       if (isEditRefused(admission)) {
+        if (admission.reason === 'hidden-by-history') {
+          return sendNotFound(reply, 'Message not found', { code: 'MESSAGE_NOT_FOUND' });
+        }
         // 410 pour le fil terminé — le même statut et la même phrase que les
         // portes d'entrée du cycle 70. Un 403 dirait « pas vous », quand le
         // sujet est « plus personne, plus jamais ».
@@ -372,28 +375,6 @@ export function registerEditMessagePutRoute(
                 }
               }
             }
-          },
-          replyTo: {
-            include: {
-              sender: {
-                select: {
-                  id: true,
-                  userId: true,
-                  displayName: true,
-                  avatar: true,
-                  type: true,
-                  language: true,
-                  user: {
-                    select: {
-                      id: true,
-                      username: true,
-                      displayName: true,
-                      avatar: true
-                    }
-                  }
-                }
-              }
-            }
           }
         }
       });
@@ -420,7 +401,7 @@ export function registerEditMessagePutRoute(
       // #8562 — la citation d'un éphémère déjà échu pour un lecteur lui part
       // scellée ; l'éditeur, lecteur du message cité comme les autres, aussi.
       // #26183 — chargée AVANT la bannière et la mention des nouveaux nommés, qui portent le texte modifié ; `message:edited` la réutilise.
-      const sealedQuoteAudience = await loadSealedQuoteAudience(prisma, updatedMessage.replyTo, { keys: [updatedMessage.senderId, updatedMessage.sender?.userId] });
+      const sealedQuoteAudience = await loadSealedQuoteAudience(prisma, { id: updatedMessage.replyToId }, { keys: [updatedMessage.senderId, updatedMessage.sender?.userId], conversationId: updatedMessage.conversationId });
       const editedMentions = await reconcileEditedMentions({
         prisma,
         quote: sealedQuoteAudience,
@@ -540,15 +521,6 @@ export function registerEditMessagePutRoute(
         // diffusion (le noyau, étalé après) la mention seule.
         ...withServedEditAttribution(updatedMessage, editAttributionReaderOf(authRequest.authContext)),
         conversationId,
-        // #7927 — la citation passe par la garde UNIQUE : l'`include` sert la
-        // ligne CITÉE entière, texte d'un parent supprimé ou protégé compris,
-        // et cette réponse est aussi la charge `message:edited`.
-        replyTo: updatedMessage.replyTo
-          ? {
-              ...updatedMessage.replyTo,
-              ...servedQuotedMessage(updatedMessage.replyTo, { includeTranslations: false }),
-            }
-          : updatedMessage.replyTo,
         translations: transformTranslationsToArray(
           messageId,
           (updatedMessage as unknown as { translations?: Record<string, MessageTranslationJSON> | null }).translations
@@ -556,6 +528,9 @@ export function registerEditMessagePutRoute(
         validatedMentions: updatedMessage.validatedMentions || [],
         meta: { conversationStats: stats }
       };
+
+      // #26209 — la citation, par la même unité que les trois autres transports : jamais composée ici.
+      const editedQuote = await loadEditedQuote({ prisma, message: updatedMessage, audience: sealedQuoteAudience, keyring: editCrypto });
 
       logger.info(`Edit - Response includes ${(updatedMessage.validatedMentions || []).length} validated mentions`);
 
@@ -570,6 +545,7 @@ export function registerEditMessagePutRoute(
         messageId,
         atRest: queuedEventSealsAtRest(existingMessage),
         sealedQuoteAudience,
+        editedQuote,
         // Le NOYAU du contrat vient de `buildMessageEditedCore` (voir le
         // sibling `PUT /messages/:messageId`) : le `as unknown as
         // Record<string, unknown>` qui vivait ici n'était pas une commodité de
@@ -594,7 +570,7 @@ export function registerEditMessagePutRoute(
       // ne le porte pas — un lecteur tiers n'a rien à faire d'une mention non
       // résolue, et la diffuser la lui apprendrait.
       return sendSuccess(reply, {
-        ...sealedQuoteVariant(sealedQuoteAudience, userId, messageResponse),
+        ...sealedQuoteVariant(sealedQuoteAudience, userId, await withEditedQuoteForEditor(messageResponse, { prisma, quote: editedQuote, conversationId, userId })),
         ...mentionsResolutionField(editedMentions),
       });
 
@@ -725,12 +701,8 @@ export function registerEditMessagePatchRoute(
       // et n'admettait aucun modérateur, là où la route conversation-scopée fait
       // les deux — pour le même geste, sur le même message.
       //
-      // L'appartenance à la conversation n'est plus vérifiée pour l'AUTEUR : les
-      // trois autres entrées tiennent l'authorship pour suffisant, et rendre la
-      // règle commune plus stricte que les trois transports vivants serait une
-      // restriction neuve déguisée en unification. « Un auteur qui a quitté la
-      // conversation peut-il encore éditer ? » est une question produit à
-      // trancher pour les quatre à la fois, pas en passant sur celle-ci.
+      // Un auteur parti ou banni n'édite plus : tranché pour les quatre entrées
+      // à la fois, dans cette règle commune (#26215).
       const admission = await admitMessageEdit({
         prisma,
         editorUserId: userId,
@@ -753,6 +725,9 @@ export function registerEditMessagePatchRoute(
       });
 
       if (isEditRefused(admission)) {
+        if (admission.reason === 'hidden-by-history') {
+          return sendNotFound(reply, 'Message introuvable', { code: 'MESSAGE_NOT_FOUND' });
+        }
         if (admission.reason === 'conversation-closed') {
           return sendError(reply, 410, CONVERSATION_CLOSED_EDIT_MESSAGE, { code: 'CONVERSATION_CLOSED' });
         }
@@ -859,7 +834,7 @@ export function registerEditMessagePatchRoute(
       // éditer « salut @alice » en « salut @bob » depuis le web laissait Alice
       // mentionnée et ne nommait jamais Bob.
       // #26183 — chargée AVANT la bannière et la mention des nouveaux nommés, qui portent le texte modifié ; `message:edited` la réutilise.
-      const sealedQuoteAudience = await loadSealedQuoteAudience(prisma, { id: updatedMessage.replyToId }, { keys: [updatedMessage.senderId, updatedMessage.sender?.userId] });
+      const sealedQuoteAudience = await loadSealedQuoteAudience(prisma, { id: updatedMessage.replyToId }, { keys: [updatedMessage.senderId, updatedMessage.sender?.userId], conversationId: updatedMessage.conversationId });
       const editedMentions = await reconcileEditedMentions({
         prisma,
         quote: sealedQuoteAudience,
@@ -939,10 +914,14 @@ export function registerEditMessagePatchRoute(
         )
       };
 
+      // #26098 — la citation, sous la forme de `message:new` : un Android déjà livré remplace sa ligne par cette charge.
+      const editedQuote = await loadEditedQuote({ prisma, message, audience: sealedQuoteAudience, keyring: editCrypto });
+
       // Diffuser la mise à jour via Socket.IO (parité avec le sibling PUT :
       // room + aperçu de liste + file de livraison hors ligne)
       await broadcastMessageMutation({
         sealedQuoteAudience,
+        editedQuote,
         prisma,
         manager: socketIOHandler?.getManager(),
         conversationId: message.conversationId,
@@ -969,7 +948,7 @@ export function registerEditMessagePatchRoute(
       // C'est le transport qu'ANDROID emprunte (`@PATCH("messages/{id}")`) :
       // sans cette ligne, l'éditeur Android resterait le seul des trois à ne
       // jamais savoir que son `@Alice` n'a atteint personne.
-      return sendSuccess(reply, { ...sealedQuoteVariant(sealedQuoteAudience, userId, messageResponse), ...mentionsResolutionField(editedMentions) });
+      return sendSuccess(reply, { ...sealedQuoteVariant(sealedQuoteAudience, userId, await withEditedQuoteForEditor(messageResponse, { prisma, quote: editedQuote, conversationId: message.conversationId, userId })), ...mentionsResolutionField(editedMentions) });
 
     } catch (error) {
       // P2025 = la garde `deletedAt: null` de l'écriture a mordu : le message a

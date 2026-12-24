@@ -16,22 +16,24 @@ nonisolated enum ComposerPanelFormLaw {
     static let warmUp: CGFloat = 140
 
     /// D'où la course se compte en montant : des trois quarts, ou de là où le panneau reposait déjà plus haut.
-    static func start(resting: CGFloat, in detents: ComposerPanelDetents) -> CGFloat {
-        max(detents.startZone(ratio: startRatio), detents.zone(at: resting))
+    /// Un défilement ne porte pas le panneau, il le lance : sa course part toujours d'où le panneau repose.
+    static func start(resting: CGFloat, scrolling: Bool = false, in detents: ComposerPanelDetents) -> CGFloat {
+        let rested = detents.zone(at: resting)
+        return scrolling ? rested : max(detents.startZone(ratio: startRatio), rested)
     }
 
     /// La forme que le doigt vient de lancer ; `nil`, il garde la main.
     static func launch(height: CGFloat, from detent: ComposerPanelDetent, resting: CGFloat,
-                       in detents: ComposerPanelDetents) -> ComposerPanelForm? {
+                       scrolling: Bool = false, in detents: ComposerPanelDetents) -> ComposerPanelForm? {
         guard detents.offered.contains(.whole) else { return nil }
         let travel = detents.startZone(ratio: travelRatio)
         if detent == .whole { return resting - height >= travel ? .attachment : nil }
-        let threshold = min(start(resting: resting, in: detents) + travel, detents.zone(.whole))
+        let threshold = min(start(resting: resting, scrolling: scrolling, in: detents) + travel, detents.zone(.whole))
         return height > resting && detents.zone(at: height) >= threshold ? .whole : nil
     }
 
-    static func warmsUp(height: CGFloat, resting: CGFloat, in detents: ComposerPanelDetents) -> Bool {
-        detents.offered.contains(.whole) && detents.zone(at: height) >= start(resting: resting, in: detents) - warmUp
+    static func warmsUp(height: CGFloat, resting: CGFloat, scrolling: Bool = false, in detents: ComposerPanelDetents) -> Bool {
+        detents.offered.contains(.whole) && detents.zone(at: height) >= start(resting: resting, scrolling: scrolling, in: detents) - warmUp
     }
 
     /// VoiceOver ne glisse pas : au-dessus de la moyenne, le plein écran ; en descendant, la forme d'avant.

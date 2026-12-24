@@ -1,0 +1,32 @@
+package me.meeshy.app.chat
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Color
+import me.meeshy.ui.component.composer.ComposerDrawerTab
+import me.meeshy.ui.component.composer.LocalComposerPanelPageSearch
+
+/**
+ * Ce que l'hôte monte DANS les onglets du panneau d'ajout (#24440) ; un onglet absent de la carte garde sa porte. Stickers et Position
+ * reçoivent la recherche du panneau (#26246) : [searches] tient leur texte.
+ */
+internal fun composerPanelPages(
+    searches: ComposerPanelSearches,
+    tint: Color,
+    poll: (@Composable (current: Boolean, onSent: () -> Unit) -> Unit)?,
+    place: (@Composable (current: Boolean, onDone: () -> Unit) -> Unit)?,
+    contact: @Composable (current: Boolean) -> Unit,
+    stickers: (@Composable (current: Boolean) -> Unit)?,
+    onDone: () -> Unit,
+): Map<ComposerDrawerTab, @Composable (current: Boolean) -> Unit> = buildMap {
+    poll?.let { page -> put(ComposerDrawerTab.Poll) { current -> page(current, onDone) } }
+    stickers?.let { page -> put(ComposerDrawerTab.Stickers) { current -> Searched(searches, ComposerDrawerTab.Stickers, tint) { page(current) } } }
+    place?.let { page ->
+        put(ComposerDrawerTab.Location) { current -> Searched(searches, ComposerDrawerTab.Location, tint) { page(current, onDone) } }
+    }
+    put(ComposerDrawerTab.Contact, contact)
+}
+
+@Composable
+private fun Searched(searches: ComposerPanelSearches, tab: ComposerDrawerTab, tint: Color, page: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalComposerPanelPageSearch provides searches.rememberPageSearch(tab, tint), content = page)

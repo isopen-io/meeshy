@@ -544,6 +544,8 @@ export interface CallTranscriptionResultEvent {
 
 export interface CallAlreadyAnsweredEvent {
   readonly callId: string
+  /** #26247 — posé quand un appel TENU par cet appareil lui est repris ; absent d'une course au décroché. */
+  readonly takenOver?: true
 }
 
 export interface CallQualityFeedback {

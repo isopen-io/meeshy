@@ -195,10 +195,12 @@ struct KernelSelectionBar: View {
 /// K2 — les puces du Kernel ouvert : les filtres défilent, « Réglages » reste ÉPINGLÉE au bout, hors du
 /// défilement, quelle que soit la largeur ou la taille du texte.
 struct KernelHomeChipsBar: View {
-    let selected: KernelHomeChip
+    /// `nil` : la recherche porte partout, aucune puce n'est choisie.
+    let selected: KernelHomeChip?
     let onShow: (KernelHomeChip) -> Void
     let onSettings: () -> Void
     var servesMessages = false
+    @Environment(\.meeshyPanelExit) private var exit
 
     static let settingsIdentifier = "kernel.home.settings"
 
@@ -206,7 +208,7 @@ struct KernelHomeChipsBar: View {
         HStack(spacing: MeeshySpacing.xsPlus) {
             MeeshyChipRow(
                 KernelHomeChip.scrolling(servesMessages: servesMessages).map(Self.chip),
-                selection: [selected],
+                selection: selected.map { [$0] } ?? [],
                 label: KernelHomeCopy.chips,
                 surface: .theme,
                 size: .compact,
@@ -225,7 +227,8 @@ struct KernelHomeChipsBar: View {
                 onAction: { _ in onSettings() }
             )
             .fixedSize()
-            .padding(.trailing, MeeshySpacing.lg)
+            .padding(.trailing, exit == nil ? MeeshySpacing.lg : 0)
+            if let exit { MeeshyPanelExitButton(exit) }
         }
         .contentShape(Rectangle())
         .meeshyPanelTitleHandle()

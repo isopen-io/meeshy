@@ -97,7 +97,11 @@ extension StickerPickerView {
         ScrollView(.vertical, showsIndicators: false) {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if isSearching && displayedChip != .gif {
-                    searchResults
+                    if let search = flatHost?.search, !search.everywhere {
+                        chipResults(displayedChip, search: search)
+                    } else {
+                        searchResults
+                    }
                 } else {
                     chipContent(displayedChip)
                 }
@@ -112,15 +116,18 @@ extension StickerPickerView {
         // Changer de puce repart du début : une liste qu'on découvre ne garde pas l'offset d'une autre.
         .id(displayedChip)
         .safeAreaInset(edge: .top, spacing: 0) {
-            StickerFlatFloatingSearch(query: $searchQuery, isGif: displayedChip == .gif)
+            if flatHost?.search == nil { StickerFlatFloatingSearch(query: $searchQuery, isGif: displayedChip == .gif) }
         }
         // Sans filtre (celui d'une puce ne restreint pas la suivante) ; une puce qui quitte l'offre s'oublie (#23326).
         .adaptiveOnChange(of: displayedChip) { _, _ in category = nil }
         .adaptiveOnChange(of: offeredChips) { chosenChip = StickerFlatChip.kept(chosenChip, before: $0, after: $1) }
     }
 
+    /// Le texte cherché : celui de l'hôte s'il tient le champ, sinon celui de la vue.
+    private var soughtText: String { flatHost?.search?.text ?? searchQuery }
+
     var isSearching: Bool {
-        !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !soughtText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     @ViewBuilder
@@ -135,7 +142,7 @@ extension StickerPickerView {
             complementSection
             kindContent(.duo, chip: chip)
         case .gif:
-            if let gifShelf { StickerGifContent(shelf: gifShelf, query: searchQuery, accent: accent) }
+            if let gifShelf { StickerGifContent(shelf: gifShelf, query: soughtText, accent: accent) }
         }
     }
 
@@ -211,22 +218,66 @@ extension StickerPickerView {
     /// installés, et les familles de construction dont le nom répond.
     @ViewBuilder
     private var searchResults: some View {
-        let hits = (catalogueShelf?.search(searchQuery) ?? []).union(revisionShelf?.hits(for: searchQuery) ?? [])
-        let packItems = thirdPartyPacks.flatMap { pack in pack.sendableItems.map { StickerShelfItem.pack(slug: pack.slug, item: $0) } }
-        let found = StickerFlatListing.matching(shelfItems + packItems, query: searchQuery, catalogueHits: hits)
+        let found = matching(shelfItems + packShelfItems)
         let families = (StickerFlatChip.families(of: .normal, offered: offeredTabs)
             + StickerFlatChip.families(of: .instant, offered: offeredTabs))
-            .filter { $0.matches(searchQuery) }
-        let elsewhere = catalogueShelf?.elsewhere(searchQuery) ?? []
+            .filter { $0.matches(soughtText) }
+        let elsewhere = catalogueShelf?.elsewhere(soughtText) ?? []
         if found.isEmpty && families.isEmpty && elsewhere.isEmpty {
-            emptyState(symbole: "magnifyingglass",
+            if let search = flatHost?.search { nothingFound(search, isElsewhere: false) } else { emptyState(symbole: "magnifyingglass",
                        texte: String(localized: "sticker.flat.search.empty",
-                                     defaultValue: "Aucun sticker ne répond à cette recherche", bundle: .module))
+                                     defaultValue: "Aucun sticker ne répond à cette recherche", bundle: .module)) }
         } else {
             moodSections(StickerFlatListing.sections(found, moods: moods, category: nil))
             familySections(families, includesTemplatesPackSection: false)
             elsewhereSections(elsewhere)
         }
+    }
+
+    private var packShelfItems: [StickerShelfItem] {
+        thirdPartyPacks.flatMap { pack in pack.sendableItems.map { StickerShelfItem.pack(slug: pack.slug, item: $0) } }
+    }
+
+    private func matching(_ items: [StickerShelfItem]) -> [StickerShelfItem] {
+        let hits = (catalogueShelf?.search(soughtText) ?? []).union(revisionShelf?.hits(for: soughtText) ?? [])
+        return StickerFlatListing.matching(items, query: soughtText, catalogueHits: hits)
+    }
+
+    /// Ce qu'une puce montre de stickers, avant toute recherche.
+    private func items(of chip: StickerFlatChip) -> [StickerShelfItem] {
+        switch chip {
+        case .suggested: flatHost?.suggested ?? []
+        case .favorites: usedStickers(revisionShelf?.resolving(usage.favorites, usage) ?? usage.favorites)
+        case .recents: usedStickers(revisionShelf?.resolving(usage.recents, usage) ?? usage.recents)
+        case .normal: StickerShelfItem.shown(by: chip, in: shelfItems) + packShelfItems
+        case .instant, .vivant, .duo, .gif: StickerShelfItem.shown(by: chip, in: shelfItems)
+        }
+    }
+
+    /// La recherche AJOUTÉE à la puce : ses stickers et ses constructions, rien des autres puces — sinon l'hôte le dit.
+    @ViewBuilder
+    private func chipResults(_ chip: StickerFlatChip, search: StickerFlatHostSearch) -> some View {
+        let found = matching(items(of: chip))
+        let families = StickerFlatChip.families(of: chip, offered: offeredTabs).filter { $0.matches(soughtText) }
+        if found.isEmpty && families.isEmpty {
+            nothingFound(search, isElsewhere: answersElsewhere)
+        } else {
+            moodSections(StickerFlatListing.sections(found, moods: moods, category: nil))
+            familySections(families, includesTemplatesPackSection: false)
+        }
+    }
+
+    private func nothingFound(_ search: StickerFlatHostSearch, isElsewhere: Bool) -> some View {
+        let nothing = search.nothing(isElsewhere)
+        return MeeshyStateBlock(kind: .empty, title: nothing.title, primary: nothing.action, art: .none, tint: accent,
+                                announces: false, systemImage: "magnifyingglass")
+            .padding(.vertical, MeeshySpacing.lg)
+    }
+
+    private var answersElsewhere: Bool {
+        !matching(shelfItems + packShelfItems).isEmpty || !(catalogueShelf?.elsewhere(soughtText) ?? []).isEmpty
+            || (StickerFlatChip.families(of: .normal, offered: offeredTabs)
+                + StickerFlatChip.families(of: .instant, offered: offeredTabs)).contains { $0.matches(soughtText) }
     }
 
     /// Les packs qu'on n'a pas encore, après les siens (#23737), chacun sous son nom clair.
@@ -240,14 +291,15 @@ extension StickerPickerView {
 
 /// **La recherche FLOTTANTE** (#23181) : posée en `safeAreaInset` au-dessus de la liste, qui défile dessous, et
 /// hors de l'identité de la puce — le champ garde sa saisie et son focus quand la puce change.
+/// Seule sa capsule floute la liste : une bande d'un bord à l'autre couperait le fond de l'hôte.
 struct StickerFlatFloatingSearch: View {
     @Binding var query: String
     let isGif: Bool
 
     var body: some View {
         StickerFlatSearchField(query: $query, prompt: isGif ? StickerGifShelf.searchPrompt : nil)
+            .background(.regularMaterial, in: Capsule())
             .padding(.horizontal, MeeshySpacing.xl)
             .padding(.vertical, MeeshySpacing.sm)
-            .background { Rectangle().fill(.ultraThinMaterial).opacity(MeeshyOpacity.heavy) }
     }
 }

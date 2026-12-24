@@ -1,4 +1,6 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import type { HistoryReader } from '../../services/historyFloor';
+import { openedByHistory } from '../../services/messaging/messageReadAccess';
 import { amitieAcceptee } from '../../services/friendship';
 import { circleAudienceAdmits } from '../../services/posts/postVisibility';
 
@@ -196,7 +198,7 @@ export async function verifierCible(options: {
     case 'message': {
       const message = await prisma.message.findUnique({
         where: { id: entityId },
-        select: { conversationId: true, senderId: true, sender: { select: { userId: true } } },
+        select: { conversationId: true, createdAt: true, senderId: true, sender: { select: { userId: true } } },
       });
       if (!message) return INTROUVABLE;
       // #11220 — signaler son propre message n'a pas de sens, comme pour un
@@ -204,7 +206,11 @@ export async function verifierCible(options: {
       // expéditrice : par son `userId` pour un inscrit, par son `id` pour un
       // invité, qui n'a pas de compte.
       if (estAuteurDuMessage(message, signalant)) return INACCESSIBLE;
-      return (await participe(prisma, message.conversationId, signalant)) ? ATTEIGNABLE : INACCESSIBLE;
+      if (!(await participe(prisma, message.conversationId, signalant))) return INACCESSIBLE;
+      const lecteur: HistoryReader = signalant.userId
+        ? { kind: 'user', userId: signalant.userId }
+        : { kind: 'anonymous', participantId: signalant.participantId as string };
+      return (await openedByHistory(prisma, lecteur, message)) ? ATTEIGNABLE : INTROUVABLE;
     }
 
     case 'conversation': {

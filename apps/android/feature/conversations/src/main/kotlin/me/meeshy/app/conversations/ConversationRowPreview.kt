@@ -23,6 +23,8 @@ data class RowPreview(
     val effect: PreviewEffect? = null,
     /** The last message id, keying the one-shot entrance of [effect]. */
     val messageId: String? = null,
+    /** Set when the line says the call in progress (#24314): [text] is then its name, painted in the success green. */
+    val call: RowCallLine? = null,
 )
 
 private fun DraftPreview.asRowPreview(): RowPreview =
@@ -61,14 +63,20 @@ fun conversationRowPreview(
  * the Compose layer for kind-specific styling. Typing and draft still supersede
  * the summary; their kind stays STANDARD (their accent styling is the isAccent
  * flag, not the kind).
+ *
+ * A [call] in progress replaces the last message only (shared contract, priority 1 of
+ * `composeConversationPreview`): as on iOS (`ConversationRowLine2Kind`), typing and draft are decided by
+ * the row BEFORE the composed preview, so they keep line 2.
  */
 fun conversationRowPreview(
     typingLine: String?,
     draft: DraftPreview?,
     summary: SummaryLine,
+    call: RowCallLine? = null,
 ): RowPreview = when {
     typingLine != null -> RowPreview(typingLine, isAccent = true, kind = MessageSummaryKind.STANDARD)
     draft != null -> draft.asRowPreview()
+    call != null -> RowPreview(call.text, isAccent = false, call = call)
     else -> RowPreview(
         summary.text,
         isAccent = false,

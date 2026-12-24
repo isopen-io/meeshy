@@ -134,6 +134,23 @@ class ComposerPanelDetentsTest {
     }
 
     @Test
+    fun `par une page, la course part de la hauteur posée, et un dixième de fenêtre suffit`() {
+        val detents = bar()
+        assertThat(detents.carried(336f, 423f, up = true, byPage = true)).isNull()
+        assertThat(detents.carried(336f, 423.5f, up = true, byPage = true)).isEqualTo(ComposerPanelMorph.WHOLE)
+        assertThat(detents.carried(740f, 812f, up = true, byPage = true)).isEqualTo(ComposerPanelMorph.WHOLE)
+        assertThat(detents.carried(336f, 423.5f, up = true)).isNull()
+        assertThat(bar(whole = false).carried(336f, 726f, up = true, byPage = true)).isNull()
+    }
+
+    @Test
+    fun `une page tire le panneau posé vers le haut, jamais l'onglet déjà en plein écran`() {
+        assertThat(bar().grows(336f)).isTrue()
+        assertThat(bar().grows(812f)).isFalse()
+        assertThat(bar(whole = false).grows(336f)).isFalse()
+    }
+
+    @Test
     fun `un geste qui reprend une redescente en route ne pose rien à mi-chemin`() {
         assertThat(bar().dropped(336f, 780f)).isEqualTo(ComposerPanelMorph.ATTACHED)
     }

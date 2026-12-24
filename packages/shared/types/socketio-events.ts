@@ -44,6 +44,7 @@
 
 export * from './socketio-events/event-names.js';
 export * from './socketio-events/viewing-event-names.js';
+export * from './socketio-events/peeking-event-names.js';
 export * from './socketio-events/admin-metrics-event-names.js';
 export * from './socketio-events/session-event-names.js';
 export * from './socketio-events/call-recording-event-names.js';
@@ -74,3 +75,4 @@ export * from './socketio-events/link-activity.js';
 export * from './socketio-events/agent.js';
 export * from './socketio-events/socket.js';
 export * from './socketio-events/event-maps.js';
+export * from './socketio-events/ack-types.js';

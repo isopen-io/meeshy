@@ -167,4 +167,13 @@ class CallVignetteWiringTest {
         assertThat(farewell).contains("val endProposes = callStatus == CallStatus.ENDED && callViewModel.endProposes()")
         assertThat(app).contains("SettleEndedMinimisedCall(callStatus, onCallScreen, callViewModel, navController)")
     }
+
+    @Test
+    fun `the vignette host claims the banner relay of this call, and draws the peer on a texture (24402)`() {
+        val host = source("src/main/kotlin/me/meeshy/app/navigation/MinimizedCallPillHost.kt")
+        assertThat(host).contains(
+            "arrival = CallBannerAnswerMorph.accepts(CallBannerAnswerHandoff.arrival, callViewModel.activeConfig.callId)",
+        )
+        assertThat(host).contains("CallVignettePeerVideo(live, callViewModel.eglBaseContext, modifier)")
+    }
 }

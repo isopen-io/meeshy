@@ -53,7 +53,7 @@ const deleteNotice = (prisma: ReturnType<typeof buildPrisma>, deleterUserId: str
   admitMessageDelete({
     prisma: prisma as never,
     deleterUserId,
-    message: { authorUserId: CAPTURER_USER, conversationId: CONV, ...notice },
+    message: { authorUserId: CAPTURER_USER, conversationId: CONV, createdAt: new Date(), ...notice },
   });
 
 describe('admitMessageDelete — l’avis de capture (#9641)', () => {
@@ -103,7 +103,7 @@ describe('admitMessageDelete — l’avis de capture (#9641)', () => {
     const decision = await admitMessageDelete({
       prisma: prisma as never,
       deleterUserId: AUTHOR_USER,
-      message: { authorUserId: CAPTURER_USER, conversationId: CONV, ...NOTICE },
+      message: { authorUserId: CAPTURER_USER, conversationId: CONV, createdAt: new Date(), ...NOTICE },
       onError,
     });
     expect(decision.admitted).toBe(false);

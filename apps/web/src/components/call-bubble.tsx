@@ -1,6 +1,6 @@
 import '@/styles/call-button-press.css';
 import '@/styles/kit-motion.css';
-import { useEffect, useId, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { useStore } from 'zustand/react';
 
 import { GlyphSvg } from '@/components/glyph';
@@ -59,8 +59,7 @@ import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 
 /* Le verre du kit (loi 18.1, #18223), celui de la capsule de l'appel réduit : la recette, pas le composant, pour que l'étiquette posée sur l'image garde son propre verre au lieu de devenir un verre imbriqué transparent. */
 const BUBBLE_GLASS = meeshyGlassRecipe({ tone: 'deep', density: 'dense' });
-/** Le liseré à la couleur de l'autre (P18.4) et le fondu qui efface la bulle pendant l'image dans l'image (P18.9) : la transformation et l'opacité seules ; « Réduire les animations » garde ce fondu court. */
-const RING_WIDTH = 2;
+/** Le fondu qui efface la bulle pendant l'image dans l'image (P18.9) : la transformation et l'opacité seules ; « Réduire les animations » garde ce fondu court. */
 const DOCK_RADIUS = 24;
 const AWAY_FADE = 'opacity 200ms ease-out';
 const AVATAR: Readonly<Record<BubbleTier, number>> = { small: 48, medium: 60, large: 72 };
@@ -125,7 +124,7 @@ function BubbleShare({ language }: { readonly language: InterfaceLanguage }) {
  * navigateur la refuse, elle reste à l'étage de l'appel (`CALL_LAYER_Z`), au-dessus de toute la page.
  */
 function useTopLayer(ref: RefObject<HTMLDivElement | null>, lifted: boolean): void {
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = ref.current;
     if (!lifted) return undefined;
     if (element === null || typeof element.showPopover !== 'function' || typeof MutationObserver === 'undefined') {
@@ -211,6 +210,7 @@ function bubbleStyle({ gestures, origin, size, edge, away, leaving, exit }: {
     margin: 0,
     padding: 0,
     border: 0,
+    ...(onEdge ? {} : { boxShadow: 'var(--call-frame-edge)' }),
     translate: pose !== null ? edgeTranslate(pose.frame) : morph === null ? bubbleTranslate({ origin, drag: held2d }) : bubbleTranslate({ origin: morph, drag: null }),
     color: 'var(--color-on-media)',
     transform: leaving ? `scale(${exit.scale})` : pinch === null ? undefined : `scale(${Math.min(1.6, Math.max(0.6, pinch))})`,
@@ -233,6 +233,13 @@ function BubbleBody({ call, gestures, tier, title, ending, language, faceId }: {
 }) {
   const hintId = useId();
   const source = remoteSource(call);
+  /* Jamais de vignette vide (#24401) : l'avatar tient la place tant que la première image de CE flux n'est pas là — et de nouveau quand l'image s'en va. */
+  const [painted, setPainted] = useState<MediaStream | null>(null);
+  const shownStream = source?.stream ?? null;
+  useEffect(() => {
+    if (shownStream === null) setPainted(null);
+  }, [shownStream]);
+  const waiting = source === null || painted !== source.stream;
   const { handlers, onEdge, vignetteShows } = gestures;
   return (
     <button
@@ -251,10 +258,9 @@ function BubbleBody({ call, gestures, tier, title, ending, language, faceId }: {
       data-call-bubble-body=""
       style={vignetteShows === 1 ? undefined : { opacity: vignetteShows }}
     >
-      {source === null ? (
-        <PeerAvatar presenceKey={call.peerKey ?? undefined} initials={initialsOf(call.title)} color={peerColor(call)} size={AVATAR[tier]} {...(call.avatar === null ? {} : { src: call.avatar })} />
-      ) : (
-        <StreamVideo stream={source.stream} mirrored={source.mirrored} fit={source.fit} className="absolute inset-0 size-full" label={title} />
+      {waiting ? <PeerAvatar presenceKey={call.peerKey ?? undefined} initials={initialsOf(call.title)} color={peerColor(call)} size={AVATAR[tier]} {...(call.avatar === null ? {} : { src: call.avatar })} /> : null}
+      {source === null ? null : (
+        <StreamVideo stream={source.stream} mirrored={source.mirrored} fit={source.fit} className={`absolute inset-0 size-full${waiting ? ' opacity-0' : ''}`} label={title} onFirstFrame={() => setPainted(source.stream)} />
       )}
       <span id={hintId} className="sr-only">
         {onEdge ? translateCallControls(language, 'callControls.edge.pillHint') : `${translate(language, 'call.bubble.moveHint')}. ${translate(language, 'call.bubble.resizeHint')}. ${translateCallControls(language, 'callControls.edge.stowHint')}`}
@@ -283,7 +289,7 @@ function BubbleOverlays({ call, gestures, title, farewell, language, faceId }: {
       )}
       {edging === 0 || farewell !== null ? null : <CallEdgePillFace id={faceId} call={call} signal={pillSignalStrength({ level: call.quality?.level ?? null, phase: call.phase.kind })} language={language} opacity={edging} />}
       {shown.self === null || docking > 0 || edging > 0 ? null : (
-        <span aria-hidden="true" className="pointer-events-none absolute bottom-1 end-1 z-10 aspect-[3/4] w-[34%] overflow-hidden rounded-chip shadow-md" data-call-bubble-self="">
+        <span aria-hidden="true" className="pointer-events-none absolute bottom-1 end-1 z-10 aspect-[3/4] w-[34%] call-frame-edge overflow-hidden rounded-chip" data-call-bubble-self="">
           <StreamVideo stream={shown.self.stream} mirrored={shown.self.mirrored} className="size-full" self />
         </span>
       )}
@@ -301,7 +307,7 @@ export function CallBubble({ call, away = false, held = false }: { readonly call
   const { placement, place } = useBubblePlacement();
   const frame = useRef<HTMLDivElement | null>(null);
   useTopLayer(frame, !held);
-  useFormArrival(frame, 'bubble');
+  useFormArrival(frame, 'bubble', call.callId);
   const farewell = endingFarewell(call);
   const exit = endingExit({ edge: placement.edge, reduce: prefersReducedMotion() });
   const { leaving, gone } = useFarewellExit(farewell !== null, exit.ms);
@@ -336,7 +342,6 @@ export function CallBubble({ call, away = false, held = false }: { readonly call
         data-call-edge-pill={onEdge ? placement.edge : undefined}
         data-call-edge-morph={edging > 0 && edging < 1 ? edging.toFixed(2) : undefined}
       >
-        <span aria-hidden className="pointer-events-none absolute inset-0 z-10" style={{ borderRadius: 'inherit', boxShadow: `inset 0 0 0 ${RING_WIDTH}px ${peerColor(call)}`, ...(edging === 0 ? {} : { opacity: 1 - edging }) }} data-call-bubble-ring="" />
         <BubbleBody call={call} gestures={gestures} tier={tier} title={title} ending={farewell !== null} language={language} faceId={faceId} />
         <BubbleOverlays call={call} gestures={gestures} title={title} farewell={farewell} language={language} faceId={faceId} />
       </div>

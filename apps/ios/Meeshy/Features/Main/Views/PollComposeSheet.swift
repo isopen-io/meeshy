@@ -10,13 +10,14 @@ struct PollComposeContext {
     let conversationId: String
     let originalLanguage: String
     let mayCreate: () -> Bool
+    let drafts: PollDraftKeeper
 }
 
 /// Les libellés de la feuille, ceux du web (`catalog-poll-*.ts`).
 enum PollComposeCopy {
     static var title: String { String(localized: "poll.compose.title", defaultValue: "Nouveau sondage", bundle: .main) }
     static var question: String { String(localized: "poll.compose.question", defaultValue: "Question", bundle: .main) }
-    static var questionPlaceholder: String { String(localized: "poll.compose.questionPlaceholder", defaultValue: "Posez votre question", bundle: .main) }
+    static var questionPlaceholder: String { String(localized: "poll.compose.questionPlaceholder", defaultValue: "Pose ta question", bundle: .main) }
     static var options: String { String(localized: "poll.compose.options", defaultValue: "Options", bundle: .main) }
     static var addOption: String { String(localized: "poll.compose.addOption", defaultValue: "Ajouter une option", bundle: .main) }
     static var multiple: String { String(localized: "poll.compose.multiple", defaultValue: "Plusieurs réponses", bundle: .main) }
@@ -76,6 +77,7 @@ struct PollComposeSheet: View {
     let inline: Bool
 
     @StateObject private var viewModel: PollComposeViewModel
+    private let drafts: PollDraftKeeper
     @Environment(\.dismiss) private var dismiss
     @Environment(\.meeshySheetClose) private var hostClose
     @Environment(\.composerPanelFieldFocus) private var panelFieldFocus
@@ -86,12 +88,15 @@ struct PollComposeSheet: View {
          service: PollServiceProviding = PollService.shared) {
         self.accentColor = accentColor
         self.inline = inline
-        _viewModel = StateObject(wrappedValue: PollComposeViewModel(
-            conversationId: context.conversationId,
-            originalLanguage: context.originalLanguage,
-            service: service,
-            mayCreate: context.mayCreate
-        ))
+        drafts = context.drafts
+        _viewModel = StateObject(wrappedValue: context.drafts.draft(originalLanguage: context.originalLanguage) {
+            PollComposeViewModel(
+                conversationId: context.conversationId,
+                originalLanguage: context.originalLanguage,
+                service: service,
+                mayCreate: context.mayCreate
+            )
+        })
     }
 
     var body: some View {
@@ -127,7 +132,10 @@ struct PollComposeSheet: View {
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button(PollComposeCopy.cancel) { close() }
+                            Button(PollComposeCopy.cancel) {
+                                drafts.clear(viewModel)
+                                close()
+                            }
                         }
                         ToolbarItem(placement: .confirmationAction) { sendButton }
                     }
@@ -257,6 +265,7 @@ struct PollComposeSheet: View {
     private func send() {
         Task {
             guard await viewModel.send() else { return }
+            drafts.clear(viewModel)
             HapticFeedback.success()
             close()
         }

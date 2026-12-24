@@ -75,6 +75,33 @@ struct MeeshyAddPanelTests {
         #expect(!MeeshyAddPanelRule.selectionGlides(row: .filters))
     }
 
+    @Test("le champ de recherche s'ouvre avec le panneau, et un texte écrit le garde ouvert (#26246)")
+    func search_followsTheVectors() throws {
+        for row in try KitAtomVectors.rows(Self.file, "recherche") {
+            let measure = { (key: String) throws -> CGFloat in CGFloat(try #require(row[key] as? NSNumber).doubleValue) }
+            let reveal = MeeshyAddPanelRule.searchReveal(panelHeight: try measure("panneau"), restingHeight: try measure("pose"),
+                                                         bandHeight: try measure("bande"), searchHeight: try measure("champ"),
+                                                         hasText: try #require(row["texte"] as? Bool))
+            #expect(abs(reveal - (try measure("part"))) < 0.001, "\(row)")
+        }
+    }
+
+    @Test("le texte cherché s'écrit dans l'encre du panneau : celle du thème, ou celle du média sur un panneau sombre")
+    func search_inkFollowsThePanel() {
+        #expect(MeeshyFieldRecipe.ink(for: MeeshyAddPanelSearchField.tone(on: .theme)) == .themeInk)
+        #expect(MeeshyFieldRecipe.ink(for: MeeshyAddPanelSearchField.tone(on: .onMedia)) == .onMedia)
+    }
+
+    @Test("un champ qui tient la frappe n'est jamais désactivé, même refermé d'une fraction par l'arrivée du clavier")
+    func search_focusedFieldStaysReachable() {
+        for share in [0, 0.4, 0.98, 1] as [CGFloat] {
+            #expect(MeeshyAddPanelRule.searchIsReachable(share: share, isFocused: true))
+        }
+        #expect(MeeshyAddPanelRule.searchIsReachable(share: 1, isFocused: false))
+        #expect(!MeeshyAddPanelRule.searchIsReachable(share: 0.4, isFocused: false))
+        #expect(!MeeshyAddPanelRule.searchIsReachable(share: 0, isFocused: false))
+    }
+
     // MARK: - La sélection numérotée
 
     @Test("le numéro d'un choix : la zone de l'hôte d'abord, puis l'ordre du choix")
@@ -244,6 +271,12 @@ struct MeeshyAddPanelTests {
         #expect(inset(chip, 34) - MeeshyChipRowSize.compact.verticalSlack > homeIndicatorTop)
     }
 
+    @Test("Étendu, les pages s'arrêtent au-dessus de l'indicateur d'accueil (#26237)")
+    func pageBottomInset_onlyWhenThePageReachesTheIndicator() {
+        #expect(MeeshyAddPanelRule.pageBottomInset(showsTabs: false, homeOverlap: 30) == 30)
+        #expect(MeeshyAddPanelRule.pageBottomInset(showsTabs: true, homeOverlap: 30) == 0)
+    }
+
     @Test("ce que le panneau recouvre de la zone de l'indicateur : rien en feuille, toute la zone sous la barre")
     func homeIndicatorOverlap_measuresWhatThePanelCovers() {
         #expect(MeeshyAddPanelRule.homeIndicatorOverlap(panelMaxY: 852, windowHeight: 852, windowSafeBottom: 34) == 34)
@@ -275,6 +308,8 @@ struct MeeshyAddPanelTests {
         let source = try KitAtomVectors.code("MeeshyAddPanel.swift")
         #expect(!source.contains("Material"))
         #expect(source.contains(".mask { pageFade }"))
+        #expect(source.contains("Color.black.opacity(filtered ? 0 : 1)\n                .frame(height: bandHeight)"),
+                "une page a fini de s'effacer avant la bande des filtres")
     }
 
     @Test("les filtres flottent sur le haut des pages, et chaque page monte sa marge, pas le pager")

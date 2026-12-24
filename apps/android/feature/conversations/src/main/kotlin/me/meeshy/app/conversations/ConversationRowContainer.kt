@@ -84,6 +84,12 @@ internal fun ConversationRowContainer(
     val draftLine = draftPreview(model.draft, previewLabels)
     val typingLine = typingPreview(model.typingDisplayName, stringResource(R.string.conversations_preview_typing))
     val rowPreview = conversationRowPreview(
+        call = RowCallLine.of(
+            call = conversation.activeCall,
+            isLocked = model.isLocked,
+            audioName = stringResource(R.string.row_call_live_audio),
+            videoName = stringResource(R.string.row_call_live_video),
+        ),
         typingLine = typingLine,
         draft = draftLine,
         summary = messageSummaryLine(
@@ -119,12 +125,7 @@ internal fun ConversationRowContainer(
     val inTheCall = ConversationRowJoinCall.isInTheCall(joinPresence)
     val returnToCall = LocalReturnToActiveCall.current
     val joinCallDescription = stringResource(ConversationRowJoinCall.chipDescription(inTheCall))
-    val showsJoin = ConversationRowJoinCall.isVisible(
-        callInProgress = model.callInProgress,
-        isLocked = model.isLocked,
-        isTyping = line2 == RowLine2.TYPING,
-        presence = joinPresence,
-    )
+    val showsJoin = ConversationRowJoinCall.isVisible(callLine = rowPreview.call, presence = joinPresence)
     val onJoinOrReturn = if (inTheCall) returnToCall else actions.onJoinCall
     val scale by animateFloatAsState(
         targetValue = ConversationRowAppearance.dragScale(model.isDragging),

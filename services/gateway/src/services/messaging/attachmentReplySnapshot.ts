@@ -37,7 +37,9 @@
  */
 
 import { isValidMongoId } from '@meeshy/shared/utils/conversation-helpers';
+import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { refusesContentGesture } from './captureNoticeVisibility';
+import { openedByHistory } from './messageReadAccess';
 
 /** La NATURE du média cité — le seul fait, avec l'ancre, qui a le droit d'être figé. */
 export type AttachmentReplyKind = 'image' | 'video' | 'audio' | 'location' | 'file';
@@ -115,6 +117,16 @@ export function attachmentReplyToFromMetadata(metadata: unknown): AttachmentRepl
 }
 
 /**
+ * La carte sans sa pièce nommée. Elle désigne un AUTRE message : qui n'a pas droit à la citation n'a pas droit à
+ * l'identifiant de sa pièce, et une citation ne dit rien de ce que le cité citait lui-même (#26215).
+ */
+export function withoutAttachmentReplyTo(metadata: unknown): unknown {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata) || !('attachmentReplyTo' in metadata)) return metadata;
+  const { attachmentReplyTo: _named, ...rest } = metadata as Record<string, unknown>;
+  return rest;
+}
+
+/**
  * PLAT, pas une union discriminée : le `tsconfig` du gateway pose
  * `strictNullChecks: false`, sous lequel un `if (!verdict.ok)` ne restreint PAS
  * une union sur un littéral booléen — le site d'appel ne verrait jamais
@@ -131,7 +143,7 @@ export type AttachmentReplyAdmission = {
 };
 
 /** Le strict nécessaire de Prisma : la ligne de la pièce, son porteur, et le message cité. */
-type AttachmentOwnerReader = {
+type AttachmentOwnerReader = Pick<PrismaClient, 'participant' | 'conversationShareLink'> & {
   readonly messageAttachment: {
     findUnique: (args: {
       where: { id: string };
@@ -141,8 +153,8 @@ type AttachmentOwnerReader = {
   readonly message: {
     findUnique: (args: {
       where: { id: string };
-      select: { id: true; conversationId: true; deletedAt: true; messageType: true; metadata: true };
-    }) => Promise<{ id: string; conversationId: string; deletedAt: Date | null; messageType: string | null; metadata: unknown } | null>;
+      select: { id: true; conversationId: true; createdAt: true; deletedAt: true; messageType: true; metadata: true };
+    }) => Promise<{ id: string; conversationId: string; createdAt: Date; deletedAt: Date | null; messageType: string | null; metadata: unknown } | null>;
   };
 };
 
@@ -183,6 +195,8 @@ export async function admitAttachmentReply(
   prisma: AttachmentOwnerReader,
   params: {
     readonly conversationId: string;
+    /** `Participant.id` de qui cite : il ne cite que ce que son historique lui ouvre (#26215). */
+    readonly senderParticipantId: string;
     readonly replyToId?: string | null;
     readonly attachmentReplyTo?: unknown;
   }
@@ -207,13 +221,17 @@ export async function admitAttachmentReply(
     }
     const cited = await prisma.message.findUnique({
       where: { id: replyToId },
-      select: { id: true, conversationId: true, deletedAt: true, messageType: true, metadata: true },
+      select: { id: true, conversationId: true, createdAt: true, deletedAt: true, messageType: true, metadata: true },
     });
     if (!cited || cited.deletedAt) {
       return { ok: false, reason: 'La lecture n’a pas confirmé le message cité' };
     }
     if (cited.conversationId !== params.conversationId) {
       return { ok: false, reason: 'Le message cité n’appartient pas à cette conversation' };
+    }
+    // Avant toute autre règle : un message que l'historique ne lui ouvre pas n'existe pas pour qui cite.
+    if (!(await openedByHistory(prisma, { kind: 'anonymous', participantId: params.senderParticipantId }, cited))) {
+      return { ok: false, reason: 'La lecture n’a pas confirmé le message cité' };
     }
     // #9629 — un avis de capture ne se cite pas : la citation le recopierait
     // dans la réponse, servie à des lecteurs hors de son audience.

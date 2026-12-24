@@ -429,7 +429,7 @@ describe('Notifications Integration - Sans Firebase', () => {
   });
 
   describe('Préférences utilisateur sans Firebase', () => {
-    it('Respecte Do Not Disturb', async () => {
+    it('Ne pas déranger garde la notification dans la liste (#26130)', async () => {
       // `isWithinDnd` borne la fin de fenêtre par une comparaison STRICTE
       // (`currentTime < end`). `00:00`–`23:59` n'est donc PAS « toute la
       // journée » : la minute 23:59 en est exclue, et ce témoin tombait
@@ -471,9 +471,8 @@ describe('Notifications Integration - Sans Firebase', () => {
         content: 'Message'
       });
 
-      // La notification ne doit pas être créée
-      expect(result).toBeNull();
-      expect(prisma.notification.create).not.toHaveBeenCalled();
+      expect(result).not.toBeNull();
+      expect(prisma.notification.create).toHaveBeenCalledTimes(1);
     });
 
     it('Respecte les préférences par type de notification', async () => {

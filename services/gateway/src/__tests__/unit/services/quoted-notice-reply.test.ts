@@ -13,6 +13,7 @@
  * @jest-environment node
  */
 
+import { OPEN_HISTORY_READER, openHistoryPrisma } from '../../helpers/open-history-reader';
 import { describe, it, expect, afterAll } from '@jest/globals';
 import Fastify from 'fastify';
 import { messageSchema } from '@meeshy/shared/types/api-schemas';
@@ -34,6 +35,7 @@ const CAPTURE = { kind: 'content-capture', capturedMessageId: '507f1f77bcf86cd79
 const systemRow = (metadata: Record<string, unknown>) => ({
   id: CITE,
   conversationId: CONVERSATION,
+  createdAt: new Date(),
   deletedAt: null,
   messageType: 'system',
   content: 'repli français',
@@ -42,6 +44,7 @@ const systemRow = (metadata: Record<string, unknown>) => ({
 
 const prismaWith = (row: Record<string, unknown>) =>
   ({
+    ...openHistoryPrisma(),
     message: { findUnique: async () => row },
     messageAttachment: { findUnique: async () => null },
   }) as never;
@@ -53,12 +56,12 @@ describe('#17441 — la garde d’envoi admet la citation d’un avis affiché',
     ['des arrivées regroupées', ARRIVED],
     ['un départ annoncé', LEFT],
   ])('%s se cite', async (_label, metadata) => {
-    const verdict = await admitAttachmentReply(prismaWith(systemRow(metadata)), { conversationId: CONVERSATION, replyToId: CITE });
+    const verdict = await admitAttachmentReply(prismaWith(systemRow(metadata)), { conversationId: CONVERSATION, senderParticipantId: OPEN_HISTORY_READER.id, replyToId: CITE });
     expect(verdict).toEqual({ ok: true, snapshot: null });
   });
 
   it('un avis de capture reste refusé (#9629)', async () => {
-    const verdict = await admitAttachmentReply(prismaWith(systemRow(CAPTURE)), { conversationId: CONVERSATION, replyToId: CITE });
+    const verdict = await admitAttachmentReply(prismaWith(systemRow(CAPTURE)), { conversationId: CONVERSATION, senderParticipantId: OPEN_HISTORY_READER.id, replyToId: CITE });
     expect(verdict.ok).toBe(false);
   });
 });

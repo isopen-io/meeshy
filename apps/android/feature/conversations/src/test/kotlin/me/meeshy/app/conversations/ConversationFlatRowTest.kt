@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ApiConversationPreferences
+import me.meeshy.sdk.model.preview.ConversationActiveCall
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.StoryRingState
 import me.meeshy.ui.theme.MeeshyTheme
@@ -36,19 +37,22 @@ class ConversationFlatRowTest {
     private fun conversation(
         unreadCount: Int = 0,
         prefs: ApiConversationPreferences? = null,
+        activeCall: ConversationActiveCall? = null,
     ) = ApiConversation(
         id = "c1",
         title = "Team",
         type = "group",
         unreadCount = unreadCount,
         userPreferences = listOfNotNull(prefs),
+        activeCall = activeCall,
     )
+
+    private val call = ConversationActiveCall("call-1", "video", 2, "2026-09-23T09:58:00.000Z")
 
     private fun show(
         conversation: ApiConversation,
         isSelected: Boolean = false,
         typing: String? = null,
-        callInProgress: Boolean = false,
         hasPendingSync: Boolean = false,
         actions: ConversationRowActions = ConversationRowActions(),
     ) {
@@ -71,7 +75,6 @@ class ConversationFlatRowTest {
                         isLocked = false,
                         nowMillis = 0L,
                         isSelected = isSelected,
-                        callInProgress = callInProgress,
                         hasPendingSync = hasPendingSync,
                     ),
                     actions = actions,
@@ -129,10 +132,10 @@ class ConversationFlatRowTest {
     }
 
     @Test
-    fun `a call in progress offers Join in place of the unread badge`() {
-        show(conversation(unreadCount = 250), callInProgress = true)
+    fun `a call in progress offers Join on its line, and the unread badge stays (#24314, as on iOS)`() {
+        show(conversation(unreadCount = 250, activeCall = call))
         compose.onNodeWithText("Join", useUnmergedTree = true).assertIsDisplayed()
-        compose.onNodeWithText("99+", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("99+", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
@@ -144,7 +147,7 @@ class ConversationFlatRowTest {
     @Test
     fun `joining the call is a custom accessibility action of the row`() {
         var joined = 0
-        show(conversation(), callInProgress = true, actions = ConversationRowActions(onJoinCall = { joined++ }))
+        show(conversation(activeCall = call), actions = ConversationRowActions(onJoinCall = { joined++ }))
         val config = compose.onNodeWithTag(ROW_TEST_TAG, useUnmergedTree = false).fetchSemanticsNode().config
         val join = config[SemanticsActions.CustomActions].single()
         assertThat(join.label).isEqualTo("Call in progress, tap to rejoin")

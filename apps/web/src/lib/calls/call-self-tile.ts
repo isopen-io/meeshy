@@ -54,7 +54,7 @@ export function selfTileSize(scale: SelfTileScale, viewport: TileSize): TileSize
  */
 export const selfTileRestingFactor = (chosen: SelfTileScale, chromeVisible: boolean, viewport: TileSize): number => (chromeVisible ? 1 : selfTileSize(1, viewport).width / selfTileSize(chosen, viewport).width);
 
-/** Ce qui ne doit pas rapetisser avec la vignette rangée (liseré, coins) : divisé par le facteur, dessiné à sa taille de petite vignette. */
+/** Ce qui ne doit pas rapetisser avec la vignette rangée (coins, plaque) : divisé par le facteur, dessiné à sa taille de petite vignette. */
 export const selfTileCounterScaled = (length: number, factor: number): number => (Number.isFinite(factor) && factor > 0 ? length / factor : length);
 
 /**

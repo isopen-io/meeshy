@@ -205,6 +205,13 @@ const SANS_EMETTEUR: readonly {
   },
   {
     raison:
+      "ÉCOUTEUR VIVANT, appelants À VENIR — l'épiage d'une conversation (#26255). La passerelle (#26256) est "
+      + "livrée avant ses clients ; iOS (#26257), web (#26258) et Android (#26259) l'émettent. L'entrée sort "
+      + "de l'inventaire dans le lot qui pose le premier émetteur.",
+    events: ['peeking:start', 'peeking:stop'],
+  },
+  {
+    raison:
       "ÉCOUTEUR VIVANT, aucun appelant — l'abonnement d'une console d'administration au flux d'un "
       + "agent. Aucune des trois plateformes ne le cite : si une console existe, elle n'est pas dans ce "
       + "dépôt, et c'est précisément ce qu'un inventaire doit faire dire à voix haute plutôt que laisser "
@@ -351,6 +358,8 @@ describe('the twelve served-without-caller channels are what makes this gate dis
     'e2ee:send-verification',
     'message:delete',
     'message:edit',
+    'peeking:start',
+    'peeking:stop',
     'reaction:add',
     'reaction:remove',
     'reaction:request-sync',

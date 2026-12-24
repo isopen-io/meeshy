@@ -180,8 +180,8 @@ async function memberReadVerdict(
  * plus tard, quand le balayage aura `unlink` le fichier — aucun client ne voit
  * son comportement changer selon qu'il arrive avant ou après.
  */
-export function denyAttachmentRead(reply: FastifyReply, verdict: 'forbidden' | 'gone', notFoundMessage: string) {
+export function denyAttachmentRead(reply: FastifyReply, verdict: 'forbidden' | 'gone', notFoundError: string, message?: string) {
   return verdict === 'gone'
-    ? sendNotFound(reply, notFoundMessage)
+    ? sendNotFound(reply, notFoundError, message ? { message } : undefined)
     : sendForbidden(reply, 'Access denied to this attachment');
 }

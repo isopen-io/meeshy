@@ -70,11 +70,11 @@ struct ComposerStickerDrawerState {
 
     /// Ce que la vue à plat reçoit du panneau : sa puce, les suggérés, le sticker mis en valeur, le message de la
     /// zone de saisie (#23188), l'accent.
-    func host(accent: Color) -> StickerFlatHost {
+    func host(accent: Color, search: StickerFlatHostSearch? = nil) -> StickerFlatHost {
         StickerFlatHost(chip: chip, suggested: suggested?.items.map(\.shelfItem) ?? [],
                         suggestedWord: suggested?.word, suggestedFromText: suggested?.fromText == true,
                         highlighted: highlighted,
-                        fromRecent: pick?.origin == .recent, draft: reading.text, accent: accent)
+                        fromRecent: pick?.origin == .recent, draft: reading.text, search: search, accent: accent)
     }
 }
 
@@ -103,6 +103,13 @@ struct ComposerDrawerSelection: Equatable {
     var meeshyChip: ComposerMeeshyChip?
     /// La puce de l'onglet Contact (#22494) ; `nil` : la première servie.
     var contactsFilter: ComposerContactsFilter?
+    /// Les cercles où j'ai un ami, sus au chargement de la page Contact (#26246).
+    var circles: [RelationLevel] = []
+    /// Le texte cherché dans chaque onglet, le temps du panneau ouvert, et les onglets où l'on cherche partout.
+    var searches: [ComposerDrawerTab: String] = [:]
+    var searchesEverywhere: Set<ComposerDrawerTab> = []
+    /// Ce que les pages ont dit d'elles-mêmes : `false`, rien à y chercher.
+    var searchable: [ComposerDrawerTab: Bool] = [:]
     /// La puce de l'onglet Emoji (#22112) ; `nil` : Récents s'il y en a, sinon la première catégorie.
     var emojiFilter: ComposerEmojiShelf.Filter?
     /// Ce que Récents a lu à l'ouverture du panneau : l'ordre de ses sections
@@ -110,6 +117,11 @@ struct ComposerDrawerSelection: Equatable {
     var recents = ComposerRecentsSnapshot()
     /// Ce que le panneau sait du Kernel, lu à son ouverture (`ComposerKernelVerdictWatch`, #23181).
     var kernelVerdict: GatewayCapabilityVerdict = .unknown
+
+    mutating func clearSearch(_ tab: ComposerDrawerTab) {
+        searches[tab] = nil
+        searchesEverywhere.remove(tab)
+    }
 
     /// Le sticker de la barre ouvre Stickers sur « Suggérés », qu'il mène (#23097) ; un panneau déjà ouvert
     /// garde ce qu'il a lu.

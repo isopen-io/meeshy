@@ -3741,7 +3741,7 @@ describe('POST /conversations/:id/messages/:messageId/consume — null value bra
     await getHandler()(makeReqWithMsg(), reply);
     expect(prisma.messageStatusEntry.updateMany).not.toHaveBeenCalled();
     expect(prisma.message.update).not.toHaveBeenCalled();
-    expect(mockSendForbidden).toHaveBeenCalled();
+    expect(mockSendNotFound).toHaveBeenCalled();
   });
 
   it('socketIOHandler=null: consume without broadcast (line 2274 false)', async () => {

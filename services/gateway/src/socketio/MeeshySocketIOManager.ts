@@ -28,6 +28,7 @@ import { AuthHandler } from './handlers/AuthHandler';
 import { MessageHandler } from './handlers/MessageHandler';
 import { StatusHandler } from './handlers/StatusHandler';
 import { ConversationViewingHandler } from './handlers/ConversationViewingHandler';
+import { ConversationPeekingHandler } from './handlers/ConversationPeekingHandler';
 import { captureNoticeDelivery, listenContentCapture } from './handlers/ContentCaptureHandler';
 import type { AfterReadDepartureTracker } from './AfterReadDepartureTracker';
 import { createAfterReadDepartureTracker } from './afterReadDepartureWiring';
@@ -61,7 +62,8 @@ import { enqueueOfflineReactionEvent, type ReactionOfflineQueueParams } from './
 import { wireCallEvents } from './callEventsWiring';
 import { enqueueForOfflineParticipants, type OfflineParticipantQueueParams } from './offlineParticipantQueue';
 import { maskedReadersOf } from './maskedReaders';
-import { commonQuoteVariant, loadSealedQuoteAudience, sealedQuoteReaders, sealedQuoteVariant } from './quotedEphemeralAudience';
+import { fetchParticipantSuperset } from './participant-superset';
+import { authorQuoteVariant, commonQuoteVariant, loadSealedQuoteAudience, peerQuoteReaders, sealedQuoteVariant, withheldFromReply } from './quotedEphemeralAudience';
 import { emitUnreadCountsToRecipients } from './emitUnreadCountsToRecipients';
 import { bridgeComputed, bridgeNotComputed } from './unreadBridgeField.js';
 import { stripClientMessageId } from './utils/message-ack-shaping.js';
@@ -286,6 +288,7 @@ export class MeeshySocketIOManager {
   private messageHandler!: MessageHandler;
   private statusHandler!: StatusHandler;
   private conversationViewingHandler!: ConversationViewingHandler;
+  private conversationPeekingHandler!: ConversationPeekingHandler;
   private afterReadDepartures!: AfterReadDepartureTracker;
   private reactionHandler!: ReactionHandler;
   private attachmentReactionHandler!: AttachmentReactionHandler;
@@ -503,6 +506,7 @@ export class MeeshySocketIOManager {
       emitViewingSnapshots: (socket) =>
         this.conversationViewingHandler
           .afterAuthentication(socket)
+          .finally(() => this.conversationPeekingHandler.afterAuthentication(socket))
           .finally(() => this.afterReadDepartures.afterAuthentication(socket.id)),
       // CALL-RESILIENCE (Vague 44) — lets AuthHandler's anonymous-guest
       // disconnect leave reuse CallEventsHandler's PARTICIPANT_LEFT/
@@ -572,7 +576,9 @@ export class MeeshySocketIOManager {
       privacyPreferencesService: this.privacyPreferencesService,
       connectedUsers: this.connectedUsers,
       socketToUser: this.socketToUser,
+      onOpened: (opening) => this.conversationPeekingHandler.opened(opening),
     });
+    this.conversationPeekingHandler = new ConversationPeekingHandler({ io: this.io, prisma: this.prisma, privacyPreferencesService: this.privacyPreferencesService, connectedUsers: this.connectedUsers, socketToUser: this.socketToUser, viewing: this.conversationViewingHandler });
 
     // #18556 — « vu puis quitté » constaté par le serveur quand le client ne l'a pas dit.
     this.afterReadDepartures = createAfterReadDepartureTracker({
@@ -1273,6 +1279,7 @@ export class MeeshySocketIOManager {
    * Ne rejette jamais : le handler absorbe ses propres échecs.
    */
   public async retractViewingForDepartedMember(conversationId: string, userId: string): Promise<void> {
+    this.conversationPeekingHandler?.retractPeekingForDepartedMember(conversationId, userId);
     await this.conversationViewingHandler?.retractViewingForDepartedMember(conversationId, userId);
   }
 
@@ -1833,6 +1840,7 @@ export class MeeshySocketIOManager {
 
       // « Est dans la conversation » (#8892) — l'écran ouvert au premier plan, et l'arrière-plan.
       this.conversationViewingHandler.listen(socket);
+      this.conversationPeekingHandler.listen(socket);
       this.afterReadDepartures.listen(socket);
       // #9617 — une capture d'écran d'un contenu qui disparaît, annoncée au fil.
       listenContentCapture(socket, { prisma: this.prisma, socketToUser: this.socketToUser, connectedUsers: this.connectedUsers, deliver: captureNoticeDelivery({ io: this.io, prisma: this.prisma, readStatusService: this.readStatusService, bridgeService: this.bridgeService }) });
@@ -3022,8 +3030,11 @@ export class MeeshySocketIOManager {
       // de la room : une diffusion commune ne peut pas porter leur échéance.
       // Leur exclusion désactive le filtre de langue, qui ne sait pas exclure
       // de room utilisateur (même règle que le chemin WS).
-      const sealedQuote = await loadSealedQuoteAudience(this.prisma, message.replyTo, { keys: [senderUserId, message.senderId, (message as { senderParticipantId?: string }).senderParticipantId] });
-      const sealedKeys = [...sealedQuoteReaders(sealedQuote)].filter((key) => key !== senderUserId && key !== message.senderId && !sealedQuote.authorOnly?.has(key));
+      // #26215 — une réponse avance la lecture des participants que la synchro de liste ferait de toute façon.
+      const participants = message.replyTo ? await fetchParticipantSuperset(this.prisma, normalizedId, 'rest-zmq', { without: maskedReadersOf(message) }) : undefined;
+      const senderKeys = [senderUserId, message.senderId, (message as { senderParticipantId?: string }).senderParticipantId];
+      const sealedQuote = await loadSealedQuoteAudience(this.prisma, message.replyTo, { keys: senderKeys, conversationId: normalizedId, participants });
+      const sealedKeys = peerQuoteReaders(sealedQuote, { userId: senderUserId, keys: senderKeys });
       // L'émission — la même cascade que le chemin socket, et la remise par
       // destinataire avec adresses signées pour un message dont une pièce se
       // lit par lecteur (#9646) : `messageNewEmission.ts`. Aucun socket
@@ -3057,13 +3068,13 @@ export class MeeshySocketIOManager {
       emitMessageNewBestEffort({
         io: this.io,
         room,
-        senderPayload,
+        senderPayload: authorQuoteVariant(sealedQuote, senderKeys, senderPayload),
         peerPayload: commonQuoteVariant(sealedQuote, broadcastPayload),
         senderUserId,
         senderParticipantId: message.senderId,
         senderSocket: null,
         hiddenKeys: sealedKeys,
-        withheldKeys: maskedReadersOf(message),
+        withheldKeys: withheldFromReply(sealedQuote, maskedReadersOf(message)),
         payloadForKey: (key) => sealedQuoteVariant(sealedQuote, key, broadcastPayload),
         emitByLanguage: process.env.SOCKET_LANG_FILTER === 'true'
           ? (payload, exclusion) => this._emitMessageNewByLanguage(room, payload, exclusion, onLiveEmissionError)
@@ -3083,7 +3094,7 @@ export class MeeshySocketIOManager {
         // (cycle 84).
         safeBroadcast(
           'message:new (sender socket)',
-          () => senderSocket.emit(SERVER_EVENTS.MESSAGE_NEW, senderPayload),
+          () => senderSocket.emit(SERVER_EVENTS.MESSAGE_NEW, authorQuoteVariant(sealedQuote, senderKeys, senderPayload)),
           (error) => logger.error('message:new sender-socket emission failed — offline replay unaffected', { conversationId: normalizedId, messageId: message.id, error }),
         );
       }
@@ -3134,7 +3145,7 @@ export class MeeshySocketIOManager {
           },
           {
             normalizedId,
-            message,
+            message, participants,
             broadcastPayload: commonQuoteVariant(sealedQuote, broadcastPayload),
             resolvedSenderId, quotedDeaths: sealedQuote,
             // UN seul hook par lecteur : la décision a composé le scellement et

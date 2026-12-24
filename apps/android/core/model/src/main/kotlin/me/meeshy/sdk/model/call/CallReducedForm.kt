@@ -108,8 +108,8 @@ object CallDockMorph {
 object CallElastic {
     private const val COEFFICIENT = 0.55f
 
-    fun rubberBand(distance: Float, dimension: Float): Float =
-        if (distance <= 0f || dimension <= 0f) 0f else (1f - 1f / (distance * COEFFICIENT / dimension + 1f)) * dimension
+    fun rubberBand(distance: Float, dimension: Float, coefficient: Float = COEFFICIENT): Float =
+        if (distance <= 0f || dimension <= 0f) 0f else (1f - 1f / (distance * coefficient / dimension + 1f)) * dimension
 }
 
 /** Un glissé sur le bandeau se lit une fois, à son départ : vers le bas il TIRE, de côté il replie. */

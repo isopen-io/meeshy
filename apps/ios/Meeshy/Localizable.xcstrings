@@ -142,7 +142,53 @@
         }
       }
     },
-    "composer.gestureTip.emoji": {
+    "composer.files.search": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "البحث عن ملف"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datei suchen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search for a file"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar un archivo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechercher un fichier"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerca un file"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar um arquivo"
+          }
+        }
+      }
+    },    "composer.gestureTip.emoji": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
@@ -1176,7 +1222,53 @@
         }
       }
     },
-    "meeshySpace.filter.links": {
+    "kernel.search": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "البحث في Kernel"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Kernel suchen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search the Kernel"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar en el Kernel"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chercher dans le Kernel"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerca nel Kernel"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar no Kernel"
+          }
+        }
+      }
+    },    "meeshySpace.filter.links": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
@@ -1770,7 +1862,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ces contacts ne sont plus dans votre carnet"
+            "value": "Ces contacts ne sont plus dans ton carnet"
           }
         },
         "it": {
@@ -1864,7 +1956,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hors ligne : vos amis s’afficheront au retour du réseau"
+            "value": "Hors ligne : tes amis s’afficheront au retour du réseau"
           }
         },
         "it": {
@@ -1911,7 +2003,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vos amis n’ont pas pu être chargés"
+            "value": "Tes amis n’ont pas pu être chargés"
           }
         },
         "it": {
@@ -1958,7 +2050,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chargement de vos amis"
+            "value": "Chargement de tes amis"
           }
         },
         "it": {
@@ -11718,6 +11810,53 @@
         }
       }
     },
+    "composer.panel.search.emptyInFilter": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا شيء في «%@»"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts in „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing in “%@”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nada en «%@»"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rien dans « %@ »"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niente in «%@»"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nada em “%@”"
+          }
+        }
+      }
+    },
     "composer.panel.detent.compact": {
       "extractionState": "manual",
       "localizations": {
@@ -11889,7 +12028,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Partager un contact de votre carnet"
+            "value": "Partager un contact de ton carnet"
           }
         },
         "it": {
@@ -54780,7 +54919,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Liste les lieux nommés autour de vous"
+            "value": "Liste les lieux nommés autour de toi"
           }
         },
         "it": {
@@ -185775,7 +185914,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Posez votre question"
+            "value": "Pose ta question"
           }
         },
         "it": {
@@ -186950,7 +187089,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hors ligne : votre vote n’est pas parti"
+            "value": "Hors ligne : ton vote n’est pas parti"
           }
         },
         "it": {
@@ -358641,13 +358780,13 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fotos, Videos, Dateien, Sprachnachrichten und Standorte verschlüsselt Ihr Gerät."
+            "value": "Fotos, Videos, Dateien, Sprachnachrichten und Orte verschlüsselt Ihr Gerät."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Photos, videos, files, voice messages and locations are encrypted on your device."
+            "value": "Photos, videos, files, voice messages and places are encrypted on your device."
           }
         },
         "es": {
@@ -358665,7 +358804,7 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Foto, video, file, vocali e posizioni vengono crittografati sul tuo dispositivo."
+            "value": "Foto, video, file, vocali e luoghi vengono crittografati sul tuo dispositivo."
           }
         },
         "pt-BR": {

@@ -48,6 +48,8 @@ class CallRecordingController internal constructor(
     private val scope: CoroutineScope,
     private val wait: suspend (Long) -> Unit,
     private val fileDirectory: () -> File,
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
+    private val _state: MutableStateFlow<CallRecordingState> = MutableStateFlow(CallRecordingState()),
 ) {
     @Inject
     constructor(
@@ -64,7 +66,6 @@ class CallRecordingController internal constructor(
         { File(System.getProperty("java.io.tmpdir") ?: ".") },
     )
 
-    private val _state = MutableStateFlow(CallRecordingState())
     val state: StateFlow<CallRecordingState> = _state.asStateFlow()
 
     @Volatile
@@ -81,7 +82,7 @@ class CallRecordingController internal constructor(
         scope.launch {
             signals.events.collect { event ->
                 try {
-                    reduce { CallRecordingRules.onSocketEvent(it, event, host?.recordingCallId, viewer.id()) }
+                    reduce { CallRecordingRules.onSocketEvent(it, event, host?.recordingCallId, viewer.id(), clock()) }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
@@ -98,9 +99,8 @@ class CallRecordingController internal constructor(
         val callHost = host ?: return null
         val callId = callHost.recordingCallId
         if (callId == null || !callHost.isEstablished) return null
-        val asking = CallRecordingRules.ask(_state.value, callId, kind) ?: return null
-        _state.value = asking
-        val ticket = asking.askTicket
+        val asked = commit { CallRecordingRules.ask(it, callId, kind)?.let(::CallRecordingReduction) } ?: return null
+        val ticket = asked.state.askTicket
         return scope.launch {
             val admission = CallRecordingRules.admission(
                 connected = true,
@@ -127,7 +127,7 @@ class CallRecordingController internal constructor(
                 },
                 onFailure = { failure ->
                     val code = (failure as? CallRecordingRefusal)?.code ?: "INTERNAL_ERROR"
-                    _state.update { CallRecordingRules.askRefused(it, callId, ticket, code) }
+                    _state.update { CallRecordingRules.askRefused(it, callId, ticket, code, clock()) }
                 },
             )
         }
@@ -150,15 +150,18 @@ class CallRecordingController internal constructor(
         reduce(CallRecordingRules::callEnded)
     }
 
+    private fun reduce(transform: (CallRecordingState) -> CallRecordingReduction): Job? = applyEffects(commit(transform))
+
     /**
-     * Applique une réduction sans écraser une écriture venue d'un autre fil (la diffusion, le
-     * geste et l'accusé se croisent) : une annulation perdue laisserait la demande vivante.
+     * Écrit une réduction sans écraser une écriture venue d'un autre fil (la diffusion, le geste
+     * et l'accusé se croisent) : l'état a changé entre-temps, [transform] est rejouée sur le
+     * courant ; `null`, elle renonce et rien n'est écrit.
      */
-    private fun reduce(transform: (CallRecordingState) -> CallRecordingReduction): Job? {
+    private fun <R : CallRecordingReduction?> commit(transform: (CallRecordingState) -> R): R {
         while (true) {
             val current = _state.value
             val reduction = transform(current)
-            if (_state.compareAndSet(current, reduction.state)) return applyEffects(reduction)
+            if (reduction == null || _state.compareAndSet(current, reduction.state)) return reduction
         }
     }
 

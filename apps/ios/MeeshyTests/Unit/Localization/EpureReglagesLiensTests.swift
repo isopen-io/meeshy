@@ -60,7 +60,7 @@ final class EpureReglagesLiensTests: XCTestCase {
     // MARK: - Le nouveau français de chaque libellé (règles 1, 2, 4, 6 et 7)
 
     private static let french: [String: String] = [
-        "settings.notifications.game": "Jeu : duo, joute, voyage",
+        "settings.notifications.game": "Jeu : Alliance, joute, voyage",
         "settings.tools.progression.hint": "Vos médailles, votre niveau et votre Flamme",
         "settings.notifications.email": "E-mail",
         "settings.security.email": "E-mail",

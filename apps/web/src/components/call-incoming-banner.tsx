@@ -1,5 +1,5 @@
 import '@/styles/call-button-press.css';
-import { lazy, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { lazy, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { useStore } from 'zustand/react';
 
 import { StreamVideo } from '@/components/call-media-elements';
@@ -12,7 +12,20 @@ import { meeshyMotionRecipe } from '@/components/kit/meeshy-motion';
 import { OptionalChunk } from '@/components/optional-chunk';
 import { PeerAvatar } from '@/components/peer-avatar';
 import { callActions } from '@/lib/calls/call-actions';
-import { bannerAnswerLanding, bannerDragOutcome, bannerPredicted, bannerShownControls, type BannerControl } from '@/lib/calls/call-incoming-banner';
+import { bannerHandoffStore, holdBanner, leaveBanner, leaveForm, releaseBannerHold } from '@/lib/calls/call-bubble-handoff';
+import {
+  bannerAnswerLanding,
+  bannerClip,
+  bannerDragOffset,
+  bannerDragOutcome,
+  bannerPredicted,
+  bannerReleasedClip,
+  bannerShownControls,
+  bannerStretch,
+  bannerStretchInsets,
+  bannerStretchRoom,
+  type BannerControl,
+} from '@/lib/calls/call-incoming-banner';
 import { personTint } from '@/lib/calls/call-speaker-color';
 import type { ActiveCall } from '@/lib/calls/call-store';
 import { callStatusKey } from '@/lib/calls/call-view';
@@ -32,8 +45,12 @@ import { prefersReducedMotion } from '@/lib/view/reduced-motion';
  * son nom et l'état, puis les contrôles de la loi `call-incoming-banner.ts` ; l'écran d'en dessous reste
  * utilisable. Avant le décroché, micro et caméra sont des CHOIX locaux : rien ne part avant la réponse.
  *
- * - « Répondre » décroche ET réduit l'appel : audio ⇒ bandeau, vidéo ⇒ vignette ;
- * - la poignée (et le corps de la carte) tirée vers le bas décroche en plein écran, vers le haut RANGE l'appel
+ * - « Répondre » décroche ET réduit l'appel : audio ⇒ bandeau, vidéo ⇒ vignette, qui PART du cadre de la carte
+ *   (#24401, `CallBannerAnswerMorph` d'iOS) ; la carte reste, muette, jusqu'à ce que la vignette en soit partie, puis
+ *   son verre s'efface ;
+ * - la poignée (et le corps de la carte) tirée vers le bas ÉTIRE la carte vers le plein écran (#24324 ; la surface
+ *   grandit une fois, seule sa découpe suit le doigt) et décroche au lâcher, d'où l'écran d'appel part ; vers le haut
+ *   elle RANGE l'appel
  *   dans le bandeau réduit sans raccrocher ni refuser — il sonne encore, le toucher ramène la bannière ;
  * - Échap, ou la poignée au clavier, range l'appel ; « Réduire les animations » : la carte paraît en fondu, sans
  *   glisser, et ne suit pas le doigt.
@@ -44,6 +61,8 @@ import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 const INK = 'var(--color-on-media)';
 const INK_2 = 'var(--color-on-media-3)';
 const PREVIEW = { width: 76, height: 104 } as const;
+/** Le voile de la vidéo qui tapisse la carte : le noir à 30 % d'iOS (`MeeshyOpacity.medium`). */
+const BACKDROP_VEIL = 'color-mix(in srgb, var(--color-media-backdrop) 30%, transparent)';
 
 /* Le refus avec message : la même feuille que l'écran d'appel, dans son relais (chunk à part, chargé au toucher). */
 const DeclineSheet = lazy(() => import('./call-decline-relay').then((relay) => relay.loadConnectedCallDeclineSheet()));
@@ -67,7 +86,7 @@ const stageRaisedOverModal = (element: Element | null): boolean => {
 function Preview({ call }: { readonly call: ActiveCall }) {
   const playing = hasLiveVideo(call.preview);
   return (
-    <div aria-hidden="true" className="relative grid shrink-0 place-items-center overflow-hidden rounded-card" style={{ ...PREVIEW, background: 'var(--color-scrim-soft)' }} data-call-banner-preview="">
+    <div aria-hidden="true" className="relative grid shrink-0 place-items-center call-frame-edge overflow-hidden rounded-card" style={{ ...PREVIEW, background: 'var(--color-scrim-soft)' }} data-call-banner-preview="">
       {playing && call.preview !== null ? (
         <StreamVideo stream={call.preview} mirrored={false} className="size-full" />
       ) : (
@@ -134,6 +153,20 @@ function FilterTray({ language, onClose }: { readonly language: InterfaceLanguag
   );
 }
 
+/**
+ * La vidéo de l'appelant tapisse la carte (`CallPreviewBackdrop` d'iOS), voilée pour que le nom et les contrôles
+ * restent lisibles : tirée vers le bas, la carte agrandie la découvre de plus en plus (#24324).
+ */
+function PreviewBackdrop({ call }: { readonly call: ActiveCall }) {
+  if (call.preview === null || !hasLiveVideo(call.preview)) return null;
+  return (
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden" style={{ borderRadius: 'inherit' }} data-call-banner-backdrop="">
+      <StreamVideo stream={call.preview} mirrored={false} className="size-full" />
+      <div className="absolute inset-0" style={{ background: BACKDROP_VEIL }} data-call-banner-veil="" />
+    </div>
+  );
+}
+
 type Drag = {
   readonly y: number;
   readonly at: number;
@@ -144,16 +177,79 @@ type Drag = {
 /** En deçà, une pression reste un toucher : la poignée garde son clic (« ranger »). */
 const TAP_SLOP = 8;
 
+/** Les marges de la carte au repos (`inset-x-3`, `top + 0.5rem`, `px-3 pt-3`) : elles s'effacent en grandissant. */
+const SIDE_MARGIN = 12;
+const TOP_MARGIN = 8;
+const PADDING = 12;
+/** La largeur maximale de la carte (`max-w-[35rem]`) : au-delà, elle ne s'élargit pas. */
+const MAX_WIDTH = 560;
+
+/** La forme de la surface au départ d'un tirage : mesurée UNE fois, la hauteur ne se repose plus à chaque image. */
+type Grown = { readonly rest: number; readonly room: number; readonly side: number };
+type Pull = Grown & { readonly stretch: number };
+
+const insetsOf = ({ stretch, room, side }: Pull) => bannerStretchInsets({ stretch, room, side, top: TOP_MARGIN });
+
+const measureGrown = (surface: HTMLElement): Grown => {
+  const box = surface.getBoundingClientRect();
+  return { rest: box.height, room: bannerStretchRoom(window.innerHeight, box.bottom), side: Math.max(0, Math.min(SIDE_MARGIN, (Math.min(MAX_WIDTH, window.innerWidth) - box.width) / 2)) };
+};
+
+/**
+ * La surface agrandie et découpée : sa hauteur est celle de la carte plus toute la place sous elle, et seule la
+ * DÉCOUPE suit le doigt — aucune mise en page par image. Le contenu reste où il était (les marges reprises en
+ * remplissage).
+ */
+const grownStyle = (pull: Pull): CSSProperties => ({
+  height: pull.rest + TOP_MARGIN + pull.room,
+  marginTop: -TOP_MARGIN,
+  marginInline: -pull.side,
+  paddingTop: PADDING + TOP_MARGIN,
+  paddingInline: PADDING + pull.side,
+  clipPath: bannerClip(insetsOf(pull)),
+});
+
 /**
  * Le glissé de la carte : sa course et sa vitesse au lâcher, jamais sur un contrôle (le toucher y reste un toucher).
  * Le pointeur n'est capturé qu'au-delà de `TAP_SLOP` : capturé dès la pression, le clic partirait au cadre (cible
- * commune de la pression et du lâcher) et toucher la poignée ne la rangerait plus.
+ * commune de la pression et du lâcher) et toucher la poignée ne la rangerait plus. Vers le haut la carte suit,
+ * vers le bas elle s'étire (#24324).
  */
-function useBannerDrag({ onOpen, onStow }: { readonly onOpen: () => void; readonly onStow: () => void }) {
+function useBannerDrag({ frame, handle, onOpen, onStow }: { readonly frame: RefObject<HTMLElement | null>; readonly handle: RefObject<HTMLElement | null>; readonly onOpen: () => void; readonly onStow: () => void }) {
   const [offset, setOffset] = useState(0);
+  const [pull, setPull] = useState<Pull | null>(null);
   const drag = useRef<Drag | null>(null);
+  const grown = useRef<Grown | null>(null);
+  const settling = useRef<readonly Animation[]>([]);
+  const surface = (): HTMLElement | null => (frame.current?.firstElementChild as HTMLElement | null) ?? null;
+  const release = (): void => {
+    grown.current = null;
+    setPull(null);
+  };
+  const stopSettling = (): void => {
+    settling.current.forEach((animation) => animation.cancel());
+    settling.current = [];
+  };
+  /** Lâchée sans conclure : la découpe et la poignée reviennent au ressort, puis la surface reprend sa taille. */
+  const settle = (): void => {
+    const element = surface();
+    if (pull === null || element === null || typeof element.animate !== 'function') return release();
+    const recipe = meeshyMotionRecipe('morph', false);
+    const timing = { duration: recipe.durationMs, easing: recipe.easing, fill: 'forwards' as const };
+    const animations = [
+      element.animate([{ clipPath: bannerClip(insetsOf(pull)) }, { clipPath: bannerClip(insetsOf({ ...pull, stretch: 0 })) }], timing),
+      ...(handle.current === null ? [] : [handle.current.animate([{ transform: `translateY(${pull.stretch}px)` }, { transform: 'translateY(0px)' }], timing)]),
+    ];
+    settling.current = animations;
+    Promise.all(animations.map((animation) => animation.finished)).then(release, () => undefined);
+  };
+  /* La dernière image tenue ne se lâche qu'une fois la surface revenue à sa taille : annulée avant, la découpe étirée reparaîtrait le temps d'une image. */
+  useLayoutEffect(() => {
+    if (pull === null) stopSettling();
+  }, [pull === null]);
   const onPointerDown = (event: PointerEvent<HTMLElement>): void => {
     if ((event.target as HTMLElement).closest('button, input, textarea, a') !== null && (event.target as HTMLElement).closest('[data-call-banner-handle]') === null) return;
+    stopSettling();
     drag.current = {
       y: event.clientY,
       at: event.timeStamp,
@@ -166,30 +262,49 @@ function useBannerDrag({ onOpen, onStow }: { readonly onOpen: () => void; readon
     if (current === null) return;
     const captures = !current.captured && Math.abs(event.clientY - current.y) > TAP_SLOP;
     if (captures) event.currentTarget.setPointerCapture?.(event.pointerId);
+    const captured = current.captured || captures;
     drag.current = {
       ...current,
       last: { y: event.clientY, at: event.timeStamp },
-      captured: current.captured || captures,
+      captured,
     };
-    if (prefersReducedMotion()) return;
+    if (prefersReducedMotion() || !captured) return;
     const dy = event.clientY - current.y;
-    setOffset(dy < 0 ? dy : Math.min(dy * 0.25, 36));
+    const element = surface();
+    if (dy > 0 && grown.current === null && element !== null) grown.current = measureGrown(element);
+    setOffset(bannerDragOffset(dy));
+    const shape = grown.current;
+    setPull(shape === null ? null : { ...shape, stretch: bannerStretch(dy, shape.room) });
+  };
+  /** L'écran d'appel part du cadre où le doigt a laissé la carte : elle reste étirée jusqu'à ce qu'il la recouvre. */
+  const handOff = (): void => {
+    const element = surface();
+    if (element === null || pull === null) return;
+    leaveBanner(bannerReleasedClip(element.getBoundingClientRect(), { width: window.innerWidth, height: window.innerHeight }, insetsOf(pull)));
   };
   const finish = (event: PointerEvent<HTMLElement>, cancelled: boolean): void => {
     const current = drag.current;
     drag.current = null;
     setOffset(0);
-    if (current === null || cancelled) return;
+    if (current === null) return;
+    if (cancelled) return settle();
     const translation = event.clientY - current.y;
     const span = Math.max(event.timeStamp - current.last.at, 1);
     const velocity = ((event.clientY - current.last.y) / span) * 1000;
     const outcome = bannerDragOutcome(translation, bannerPredicted(translation, velocity));
-    if (outcome === 'open') onOpen();
-    else if (outcome === 'stow') onStow();
+    if (outcome === 'open') {
+      handOff();
+      return onOpen();
+    }
+    if (outcome === 'stow') {
+      release();
+      return onStow();
+    }
+    settle();
   };
   return {
     offset,
-    moved: () => drag.current !== null,
+    pull,
     handlers: {
       onPointerDown,
       onPointerMove,
@@ -216,6 +331,26 @@ function useArrival(card: { readonly current: HTMLElement | null }): void {
   }, []);
 }
 
+/** Le cadre de la carte, laissé à la vignette qui la remplace (`leaveForm`, `takeForm`) ; décrochée en audio, rien ne relève, comme sur iOS. */
+function handToVignette(card: HTMLElement | null, call: ActiveCall): void {
+  if (card === null || call.callId === null) return;
+  const { left, top, width, height } = card.getBoundingClientRect();
+  leaveForm('bubble', { left, top, width, height }, Date.now(), call.callId);
+  holdBanner(call);
+}
+
+/** La forme partie, le verre de la carte se fond sous elle, puis la carte se démonte. */
+function useHandedFade(card: { readonly current: HTMLElement | null }, arrived: boolean): void {
+  useLayoutEffect(() => {
+    if (!arrived) return;
+    const surface = card.current?.firstElementChild;
+    if (!(surface instanceof HTMLElement) || typeof surface.animate !== 'function') return releaseBannerHold();
+    const recipe = meeshyMotionRecipe('morph', prefersReducedMotion());
+    const fade = surface.animate([{ opacity: 1 }, { opacity: 0 }], { duration: recipe.durationMs, easing: recipe.easing, fill: 'forwards' });
+    fade.finished.then(releaseBannerHold, releaseBannerHold);
+  }, [arrived]);
+}
+
 export default function CallIncomingBanner({ call, screenCovered }: { readonly call: ActiveCall; readonly screenCovered?: () => boolean }) {
   const language = currentInterfaceLanguage();
   const video = call.media === 'video';
@@ -227,6 +362,9 @@ export default function CallIncomingBanner({ call, screenCovered }: { readonly c
   const [answered, setAnswered] = useState(false);
   const card = useRef<HTMLDivElement>(null);
   useArrival(card);
+  const handed = useStore(bannerHandoffStore, (state) => state.held !== null && state.held.call.callId === call.callId);
+  const arrived = useStore(bannerHandoffStore, (state) => state.held !== null && state.held.call.callId === call.callId && state.held.arrived);
+  useHandedFade(card, arrived);
   useEffect(() => {
     const active = document.activeElement;
     if (active === null || active === document.body) card.current?.focus({ preventScroll: true });
@@ -243,9 +381,10 @@ export default function CallIncomingBanner({ call, screenCovered }: { readonly c
     if (answered) return;
     setAnswered(true);
     impact('medium');
+    const landing = full ? 'full' : bannerAnswerLanding({ isVideo: video, screenCovered: screenCovered?.() ?? stageRaisedOverModal(card.current) });
+    /* Le cadre se relève AVANT le décroché : la sonnerie finie, la carte n'est plus rendue que par la relève. */
+    if (landing === 'bubble') handToVignette(card.current, call);
     callActions.accept(incomingAcceptOptions(choice));
-    if (full) return;
-    const landing = bannerAnswerLanding({ isVideo: video, screenCovered: screenCovered?.() ?? stageRaisedOverModal(card.current) });
     if (landing === 'full') return;
     if (landing === 'bubble') callActions.collapse();
     else callActions.minimize();
@@ -256,7 +395,10 @@ export default function CallIncomingBanner({ call, screenCovered }: { readonly c
     impact('medium');
     callActions.decline();
   };
-  const { offset, handlers } = useBannerDrag({
+  const handle = useRef<HTMLButtonElement>(null);
+  const { offset, pull, handlers } = useBannerDrag({
+    frame: card,
+    handle,
     onOpen: () => answer(true),
     onStow: stow,
   });
@@ -357,7 +499,11 @@ export default function CallIncomingBanner({ call, screenCovered }: { readonly c
           top: 'calc(env(safe-area-inset-top) + 0.5rem)',
           touchAction: 'none',
           transform: `translateY(${offset}px)`,
+          ...(handed ? { pointerEvents: 'none' } : {}),
         }}
+        inert={handed}
+        aria-hidden={handed ? true : undefined}
+        data-call-banner-handed={arrived ? '' : undefined}
         onKeyDown={onKeyDown}
         {...handlers}
         data-call-banner-frame=""
@@ -369,9 +515,10 @@ export default function CallIncomingBanner({ call, screenCovered }: { readonly c
           tone="deep"
           density="dense"
           data-call-banner=""
-          className="flex flex-col gap-3 rounded-[1.75rem] px-3 pt-3 pb-1"
-          style={{ color: INK }}
+          className={`relative isolate flex flex-col gap-3 rounded-[1.75rem] px-3 pt-3 pb-1${arrived ? ' [&>*:not([data-call-banner-backdrop])]:invisible' : ''}`}
+          style={{ color: INK, ...(pull === null ? {} : grownStyle(pull)) }}
         >
+          <PreviewBackdrop call={call} />
           <div className="flex items-center gap-3">
             <Preview call={call} />
             <div className="min-w-0 flex-1" aria-live="polite">
@@ -390,7 +537,15 @@ export default function CallIncomingBanner({ call, screenCovered }: { readonly c
               {bannerShownControls(video).map(controlButton)}
             </div>
           )}
-          <button type="button" onClick={stow} aria-label={translateCallControls(language, 'callControls.banner.stow')} className="call-button-press grid min-h-11 w-full place-items-center" data-call-banner-handle="">
+          <button
+            ref={handle}
+            type="button"
+            onClick={stow}
+            aria-label={translateCallControls(language, 'callControls.banner.stow')}
+            className="call-button-press grid min-h-11 w-full shrink-0 place-items-center"
+            {...(pull === null ? {} : { style: { transform: `translateY(${pull.stretch}px)` } })}
+            data-call-banner-handle=""
+          >
             <span aria-hidden="true" className="h-1 w-10 rounded-full" style={{ background: INK_2 }} />
           </button>
           <span id="call-banner-hint" className="sr-only">

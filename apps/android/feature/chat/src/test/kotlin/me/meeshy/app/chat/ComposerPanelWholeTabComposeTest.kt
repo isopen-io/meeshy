@@ -102,7 +102,7 @@ class ComposerPanelWholeTabComposeTest {
             clipboardContent = null, languageCode = "fr", accentColor = Color.Blue,
             onDraftChange = {}, onPickLanguage = {}, onSend = {}, onCancelEdit = {},
             onCancelReply = {}, onRemoveClipboard = {}, onPickFile = { _, _, _ -> },
-            onPollRequest = {}, panelLink = link,
+            pollPage = { _, onSent -> PollComposeProbe(onSent) }, panelLink = link,
         )
     }
 
@@ -181,7 +181,7 @@ class ComposerPanelWholeTabComposeTest {
         assertThat(link.whole).isTrue()
         assertThat(link.moving).isFalse()
         assertThat(handleTop().value).isWithin(8f).of(0f)
-        compose.onNodeWithText(string(UiR.string.composer_drawer_door_poll)).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.poll_compose_question)).assertIsDisplayed()
         compose.onNode(hasContentDescription(string(UiR.string.poll_tile)) and isTab).assertIsNotDisplayed()
         compose.onNodeWithText("Bonjour").assertIsNotDisplayed()
     }
@@ -196,7 +196,7 @@ class ComposerPanelWholeTabComposeTest {
 
         assertThat(link.whole).isFalse()
         compose.onNodeWithText("Bonjour").assertIsDisplayed()
-        compose.onNodeWithText(string(UiR.string.composer_drawer_door_poll)).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.poll_compose_question)).assertIsDisplayed()
 
         drag(500.dp)
         handle().assertDoesNotExist()
@@ -420,7 +420,7 @@ class ComposerPanelWholeTabComposeTest {
                             Column { BasicTextField(typed, { typed = it }, Modifier.testTag("kernel-field")) }
                         },
                         cover = size::cover,
-                        handle = { _, title, filters -> ComposerPanelHandle(size, title, onClose = {}, filters = filters) },
+                        handle = { _, title, search, filters -> ComposerPanelHandle(size, title, onClose = {}, search = search, filters = filters) },
                     )
                 }) { Text("barre") }
             }

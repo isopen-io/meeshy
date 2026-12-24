@@ -20,10 +20,10 @@ public data class ComposerStickerPick(
 )
 
 /**
- * La feuille de stickers du composeur universel (#14320, iOS `onRequestStickerPicker`) : l'application la fournit (la
- * feuille vit avec les stickers de la scène, qu'aucun module de conversation ne connaît). [onPick] rend le sticker prêt ;
- * sans fournisseur, la porte sticker ne s'affiche pas.
+ * Les stickers dans leur onglet du panneau d'ajout (#24440) : l'application fournit la page (elle vit avec les stickers de
+ * la scène, qu'aucun module de conversation ne connaît). `current` : la page est à l'écran, une page montée d'avance ne lit
+ * rien. `onPick` rend le sticker prêt, le panneau restant ouvert ; sans fournisseur, l'onglet ne s'affiche pas.
  */
-public typealias ComposerStickerSheet = @Composable (onPick: (ComposerStickerPick) -> Unit, onDismiss: () -> Unit) -> Unit
+public typealias ComposerStickerPage = @Composable (current: Boolean, onPick: (ComposerStickerPick) -> Unit) -> Unit
 
-public val LocalComposerStickerSheet = staticCompositionLocalOf<ComposerStickerSheet?> { null }
+public val LocalComposerStickerPage = staticCompositionLocalOf<ComposerStickerPage?> { null }

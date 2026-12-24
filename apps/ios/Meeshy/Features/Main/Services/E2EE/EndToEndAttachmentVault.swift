@@ -233,7 +233,7 @@ nonisolated struct EndToEndPendingPieces: Sendable {
     }
 
     func release(of attachments: [MeeshyMessageAttachment]) {
-        release(attachments.flatMap { [$0.fileUrl, $0.thumbnailUrl].compactMap { $0 } }.compactMap { URL(string: $0) })
+        release(attachments.flatMap { [$0.fileUrl, $0.thumbnailUrl].compactMap { $0 } }.compactMap { MeeshyConfig.resolveMediaURL($0) })
     }
 
     func sweep(_ files: [URL], now: Date = Date()) {

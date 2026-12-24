@@ -424,6 +424,83 @@ final class PlayerBannerTests: XCTestCase {
         XCTAssertTrue(host.contains("hosted: isHosted"), "le retour sur un écran principal relance la lecture")
     }
 
+    /// Une source dont la lecture réseau attend qu'on la libère : le temps d'ouvrir un fil pendant qu'elle court.
+    @MainActor
+    private final class HeldSource: PlayerBannerSourcing {
+        private let block: GameBlock
+        private var waiting: CheckedContinuation<Void, Never>?
+        private(set) var isFetching = false
+
+        init(block: GameBlock) { self.block = block }
+
+        func cached() async -> GameBlock? { block }
+
+        func fetch() async -> GameBlock? {
+            isFetching = true
+            await withCheckedContinuation { waiting = $0 }
+            return block
+        }
+
+        func release() {
+            waiting?.resume()
+            waiting = nil
+        }
+    }
+
+    @MainActor
+    private final class SlotScreen: ObservableObject {
+        @Published var isHosted = true
+        @Published var isFree = true
+        var surface: Color?
+    }
+
+    private struct SlotHarness: View {
+        @ObservedObject var screen: SlotScreen
+        let store: PlayerBannerStore
+
+        var body: some View {
+            PlayerBannerSlot(isHosted: screen.isHosted, isFree: screen.isFree, topInset: 0, onSelect: { _ in },
+                             onSurfaceChange: { screen.surface = $0 }, store: store)
+        }
+    }
+
+    /// Le bandeau monté dans une fenêtre, sa lecture réseau en vol ; `leave` se joue pendant, la réponse arrive après.
+    private func surfaceAfter(_ leave: (SlotScreen) -> Void) async throws -> Color? {
+        let source = HeldSource(block: GameFixture.game(score: 121_800))
+        let store = PlayerBannerStore(source: source, settings: FakeSettings())
+        let screen = SlotScreen()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: SlotHarness(screen: screen, store: store))
+        window.isHidden = false
+        defer {
+            source.release()
+            window.rootViewController = nil
+            window.isHidden = true
+        }
+        for _ in 0..<60 where !(source.isFetching && screen.surface != nil) { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertTrue(source.isFetching, "la revalidation est en vol")
+        XCTAssertNotNil(screen.surface, "la bannière est à l'écran")
+
+        leave(screen)
+        for _ in 0..<60 where screen.surface != nil { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertNil(screen.surface, "elle part aussitôt")
+
+        source.release()
+        try await Task.sleep(for: .milliseconds(500))
+        return screen.surface
+    }
+
+    func test_aThreadOpenedWhileTheNetworkAnswers_neverGetsTheBannerBack() async throws {
+        let surface = try await surfaceAfter { $0.isHosted = false }
+        XCTAssertNil(surface, "la réponse arrivée après coup ne repose pas la bannière sur le fil (#26270)")
+    }
+
+    func test_anAudioStartedWhileTheNetworkAnswers_keepsTheTopForItself() async throws {
+        let surface = try await surfaceAfter { $0.isFree = false }
+        XCTAssertNil(surface, "ni sur l'audio ou l'appel qui vient de prendre le haut")
+    }
+
     func test_theSlotNeverReadsTheWindowInsetsItself() throws {
         let host = try source("Meeshy/Features/Game/PlayerBannerHost.swift")
         XCTAssertFalse(host.contains("DeviceLayout.safeAreaTop"), "lire l'encart de la fenêtre clé depuis l'intérieur fige la vue (#8772) : il est mesuré par préférence")

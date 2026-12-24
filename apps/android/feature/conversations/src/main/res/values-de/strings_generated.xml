@@ -263,6 +263,8 @@
         <item quantity="one">1 ungelesene Nachricht</item>
         <item quantity="other">%1$d ungelesene Nachrichten</item>
     </plurals>
+    <string name="row_call_live_audio">Im Sprachanruf</string>
+    <string name="row_call_live_video">Im Videoanruf</string>
     <string name="row_in_call_a11y">Du bist im Anruf</string>
     <string name="row_in_call_back_hint">Doppeltippen, um zum Anruf zurückzukehren</string>
     <string name="row_in_call_chip">Drin</string>

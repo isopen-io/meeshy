@@ -4,6 +4,7 @@ import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { getCacheStore, type CacheStore } from '../services/CacheStore';
 import { buildCallSilentPush, type CallSilentPush } from '../services/call-push-mirroring';
 import { logger } from '../utils/logger';
+import type { CallAlreadyAnsweredEvent } from '@meeshy/shared/types/video-call';
 import type { MeeshyIOServer, MeeshySocket } from './typed-socket';
 
 const MAX_REMEMBERED = 2000;
@@ -19,12 +20,16 @@ const BEAT_EVERY_MS = CALL_HEARTBEAT_TIMEOUT_MS / 4;
  * aussitôt ; prise sur un autre nœud, elle se voit au plus tard à cette échéance.
  */
 export const ABSENT_HOLD_KEPT_MS = 2_000;
+/** Appareils dépossédés retenus par tenue (#26247). */
+const MAX_DISPOSSESSED = 16;
 
 type CallHold = {
   readonly holder: string;
   /** `null` tant que les sockets du compte n'ont pas été listées (ou que le listage a échoué). */
   readonly losers: ReadonlyArray<string> | null;
   readonly claimedAt: number;
+  /** #26247 — les sockets à qui l'appel a été repris : elles ne le raccrochent ni ne le signalent plus. */
+  readonly dispossessed?: ReadonlyArray<string>;
 };
 
 type Stored = { readonly raw: string; readonly hold: CallHold };
@@ -46,6 +51,8 @@ export type CallDeviceClaim = {
   readonly candidate?: boolean;
 };
 
+export type CallDeviceSeat = Pick<CallDeviceClaim, 'io' | 'callId' | 'userId' | 'socketId' | 'onRing'>;
+
 export type CallDeviceHolders = {
   /** Vrai quand cette réponse SDP vient d'un appareil perdant : elle ne se relaie pas. */
   readonly refusesAnswer: (claim: CallDeviceClaim & { readonly alreadyAnswered: boolean }) => Promise<boolean>;
@@ -53,6 +60,15 @@ export type CallDeviceHolders = {
   readonly refusesSignal: (claim: CallDeviceClaim) => Promise<boolean>;
   /** Vrai quand ce `call:join` vient d'un appareil perdant : il n'entre pas dans la salle. */
   readonly refusesJoin: (claim: CallDeviceClaim) => Promise<boolean>;
+  /** Vrai quand ce `call:end` / `call:leave` vient d'un appareil perdant (#26202) : il ne coupe rien. */
+  readonly refusesHangup: (seat: CallDeviceSeat) => Promise<boolean>;
+  /**
+   * #26247 — `seat` reprend l'appel aux sockets `from` du même compte : la tenue
+   * lui passe (l'initiateur compris), quel que soit le temps écoulé.
+   */
+  readonly takeOver: (seat: Pick<CallDeviceClaim, 'callId' | 'userId' | 'socketId'>, from: ReadonlyArray<string>) => Promise<void>;
+  /** Vrai quand l'appel a été repris à cette socket, au su de ce nœud : sa sortie se dit comme une reprise. */
+  readonly wasTakenFrom: (seat: Pick<CallDeviceClaim, 'callId' | 'userId' | 'socketId'>) => boolean;
   /** Le battement de cœur du détenteur repousse l'expiration de sa tenue. */
   readonly beat: (beat: Pick<CallDeviceClaim, 'callId' | 'userId' | 'socketId'>) => Promise<void>;
   /**
@@ -79,7 +95,12 @@ const parseHold = (raw: string): CallHold | null => {
   try {
     const value = JSON.parse(raw) as Partial<CallHold>;
     return typeof value.holder === 'string' && typeof value.claimedAt === 'number'
-      ? { holder: value.holder, claimedAt: value.claimedAt, losers: Array.isArray(value.losers) ? value.losers : null }
+      ? {
+          holder: value.holder,
+          claimedAt: value.claimedAt,
+          losers: Array.isArray(value.losers) ? value.losers : null,
+          ...(Array.isArray(value.dispossessed) ? { dispossessed: value.dispossessed } : {}),
+        }
       : null;
   } catch {
     return null;
@@ -146,7 +167,7 @@ export function createCallDeviceHolders(
     mark(unsynced, key);
   };
 
-  const socketsIn = async (claim: CallDeviceClaim, room: string): Promise<ReadonlyArray<ListedSocket> | null> => {
+  const socketsIn = async (claim: CallDeviceSeat, room: string): Promise<ReadonlyArray<ListedSocket> | null> => {
     try {
       return await claim.io.in(room).fetchSockets();
     } catch (error) {
@@ -208,7 +229,7 @@ export function createCallDeviceHolders(
     return lookup;
   };
 
-  const replace = async (claim: CallDeviceClaim, from: string, hold: CallHold): Promise<boolean> => {
+  const replace = async (claim: Pick<CallDeviceClaim, 'callId' | 'userId'>, from: string, hold: CallHold): Promise<boolean> => {
     const raw = JSON.stringify(hold);
     const moved = await store.advanceStrict(keyOf(claim), from, raw, CALL_DEVICE_HOLD_TTL_SECONDS);
     if (moved) keep(keyOf(claim), hold, raw);
@@ -216,7 +237,7 @@ export function createCallDeviceHolders(
   };
 
   /** Échec de lecture de la salle ⇒ faux : un appel n'est jamais refusé sur un doute. */
-  const losesTo = async (claim: CallDeviceClaim, hold: CallHold, room: string): Promise<boolean> => {
+  const losesTo = async (claim: CallDeviceSeat, hold: CallHold, room: string): Promise<boolean> => {
     if (hold.holder === claim.socketId) return false;
     if (!claim.onRing) {
       if (now() - hold.claimedAt > LOSING_DEVICE_WINDOW_MS) return false;
@@ -231,14 +252,64 @@ export function createCallDeviceHolders(
     return account !== null && !(issued !== undefined && issued > hold.claimedAt);
   };
 
+  const wasTakenFrom = (seat: Pick<CallDeviceClaim, 'callId' | 'userId' | 'socketId'>): boolean =>
+    known.get(keyOf(seat))?.hold.dispossessed?.includes(seat.socketId) === true;
+
+  const handedTo = (hold: CallHold | undefined, socketId: string, from: ReadonlyArray<string>): CallHold => ({
+    holder: socketId,
+    claimedAt: hold?.claimedAt ?? now(),
+    losers: hold ? hold.losers : [],
+    dispossessed: [...new Set([...(hold?.dispossessed ?? []), ...from])].filter((id) => id !== socketId).slice(-MAX_DISPOSSESSED),
+  });
+
+  /** Un appareil dépossédé ne coupe ni ne signale rien tant que celui qui a repris l'appel est là. */
+  const dispossessedBy = async (claim: CallDeviceSeat, hold: CallHold): Promise<boolean> => {
+    if (hold.holder === claim.socketId || !hold.dispossessed?.includes(claim.socketId)) return false;
+    const present = await socketsIn(claim, ROOMS.user(claim.userId));
+    return present?.some((s) => s.id === hold.holder) === true;
+  };
+
+  /** `fresh` relit le magasin : la reprise a pu se faire sur un autre nœud. Sinon, ce que ce nœud sait. */
+  const refusesDispossessed = async (claim: CallDeviceSeat, fresh: boolean): Promise<boolean> => {
+    const stored = fresh ? await read(claim) : undefined;
+    const hold = stored === undefined ? known.get(keyOf(claim))?.hold : stored?.hold;
+    return !!hold && (await dispossessedBy(claim, hold));
+  };
+
+  const takeOver = async (
+    seat: Pick<CallDeviceClaim, 'callId' | 'userId' | 'socketId'>,
+    from: ReadonlyArray<string>,
+    attempt = 1
+  ): Promise<void> => {
+    if (from.length === 0) return;
+    const key = keyOf(seat);
+    const stored = await read(seat);
+    const current = stored === undefined ? known.get(key)?.hold : stored?.hold;
+    const hold = handedTo(current, seat.socketId, from);
+    if (stored === undefined) return keepUnwritten(key, hold);
+    try {
+      if (stored) {
+        if (await replace(seat, stored.raw, hold)) return;
+      } else {
+        const raw = JSON.stringify(hold);
+        if (await store.setnxStrict(key, raw, CALL_DEVICE_HOLD_TTL_SECONDS)) return keep(key, hold, raw);
+      }
+    } catch (error) {
+      warn('📞 #26247 — call device hold not taken over', seat, error);
+      return keepUnwritten(key, hold, stored?.raw ?? null);
+    }
+    if (attempt >= MAX_WRITE_ATTEMPTS) return keepUnwritten(key, hold);
+    return takeOver(seat, from, attempt + 1);
+  };
+
   /** Ce que ce nœud sait déjà admet sans aller au magasin : les candidats ICE du détenteur n'attendent jamais Redis. */
-  const surelyAdmitted = (claim: CallDeviceClaim): boolean => {
+  const surelyAdmitted = (claim: CallDeviceSeat): boolean => {
     const hold = known.get(keyOf(claim))?.hold;
-    if (!hold || claim.onRing) return false;
+    if (!hold || claim.onRing || wasTakenFrom(claim)) return false;
     return now() - hold.claimedAt > LOSING_DEVICE_WINDOW_MS || (hold.losers !== null && !hold.losers.includes(claim.socketId));
   };
 
-  const refuses = async (claim: CallDeviceClaim, hold: CallHold, room: string): Promise<boolean> => {
+  const refuses = async (claim: CallDeviceSeat, hold: CallHold, room: string): Promise<boolean> => {
     if (!(await losesTo(claim, hold, room))) return false;
     logger.info('📞 #25742 — losing device kept out of an answered call', {
       callId: claim.callId, userId: claim.userId, socketId: claim.socketId, holderSocketId: hold.holder
@@ -304,7 +375,8 @@ export function createCallDeviceHolders(
 
   return {
     refusesAnswer: async (claim) => {
-      if (claim.userId === claim.initiatorId) return false;
+      // Une réponse d'un appareil dépossédé ne reprend rien : reprendre, c'est rejoindre (#26247).
+      if (claim.userId === claim.initiatorId) return refusesDispossessed(claim, true);
       const room = ROOMS.user(claim.userId);
       absent.delete(keyOf(claim));
       lookups.delete(keyOf(claim));
@@ -314,17 +386,28 @@ export function createCallDeviceHolders(
         if (claimed === 'unavailable') return refusesInMemory(claim, room, true);
       }
       const stored = await read(claim);
+      if (await refusesDispossessed(claim, false)) return true;
       if (stored === undefined) return refusesInMemory(claim, room, !claim.alreadyAnswered);
       return stored ? !(await admits(claim, stored, room)) : false;
     },
     refusesSignal: async (claim) => {
-      if (claim.userId === claim.initiatorId || surelyAdmitted(claim)) return false;
+      // Un candidat ICE s'en tient à ce que ce nœud sait ; une offre relit, la reprise a pu se faire sur un autre nœud (#26247).
+      if (claim.userId === claim.initiatorId) return refusesDispossessed(claim, !claim.candidate);
+      if (claim.candidate && surelyAdmitted(claim)) return false;
       const key = keyOf(claim);
       if (claim.candidate && !known.has(key) && (absent.get(key) ?? 0) > now()) return false;
       const stored = await (claim.candidate ? readOnce(claim) : read(claim));
       if (stored === null && !known.has(key)) remember(absent, key, now() + ABSENT_HOLD_KEPT_MS);
       const hold = stored === undefined ? known.get(key)?.hold : stored?.hold;
-      return !!hold && (await losesTo(claim, hold, ROOMS.user(claim.userId)));
+      return !!hold && ((await dispossessedBy(claim, hold)) || (await losesTo(claim, hold, ROOMS.user(claim.userId))));
+    },
+    takeOver,
+    wasTakenFrom,
+    refusesHangup: async (seat) => {
+      // Toujours lu : une reprise a pu se faire sur un autre nœud (#26247), et un raccroché est rare.
+      const stored = await read(seat);
+      const hold = stored === undefined ? known.get(keyOf(seat))?.hold : stored?.hold;
+      return !!hold && ((await dispossessedBy(seat, hold)) || (await refuses(seat, hold, ROOMS.user(seat.userId))));
     },
     refusesJoin: async (claim) => {
       if (claim.userId === claim.initiatorId) return false;
@@ -360,6 +443,17 @@ export function createCallDeviceHolders(
         .catch(failed);
     },
   };
+}
+
+/** L'appareil perdant sort de la salle et apprend, seul, que l'appel est pris — ou repris (`takenOver`, #26247). */
+export function dismissLosingDevice(
+  socket: { readonly leave: (room: string) => unknown; readonly emit: MeeshySocket['emit'] },
+  callId: string,
+  { takenOver }: { readonly takenOver?: boolean } = {}
+): void {
+  socket.leave(ROOMS.call(callId));
+  const event: CallAlreadyAnsweredEvent = takenOver ? { callId, takenOver: true } : { callId };
+  socket.emit(SERVER_EVENTS.CALL_ALREADY_ANSWERED, event);
 }
 
 /**
