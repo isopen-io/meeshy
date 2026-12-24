@@ -30,9 +30,11 @@ import me.meeshy.sdk.model.conversationlist.ConversationLivePatch
 import me.meeshy.sdk.model.conversationlist.ConversationPreviewOnSend
 import me.meeshy.sdk.model.conversationlist.LastMessageFacet
 import me.meeshy.sdk.model.conversationlist.applyingLastMessage
+import me.meeshy.sdk.model.conversationlist.lastMessageFacet
 import me.meeshy.sdk.model.conversationlist.revertingDeletion
 import me.meeshy.sdk.model.sync.ConversationPatch
 import me.meeshy.sdk.model.sync.ParticipantFold
+import me.meeshy.sdk.model.sync.ThreadOnlyLine
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.net.api.ConversationApi
@@ -69,14 +71,13 @@ class ConversationLivePatcher @Inject constructor(
 ) {
     private val discoveries: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
-    /** `message:new` : la ligne remonte en tête avec la facette COMPLÈTE du message, si elle est plus récente. */
+    /**
+     * `message:new` : la ligne remonte en tête avec la facette COMPLÈTE du message, si elle est plus récente. Une ligne qui
+     * ne sort pas du fil ([ThreadOnlyLine] : trace, avis de capture) ne la touche pas — ni aperçu, ni rang, ni non-lu (#26335).
+     */
     suspend fun applyMessage(message: ApiMessage): Boolean {
-        val facet = LastMessageFacet.of(
-            message = message,
-            readerId = readerId(),
-            youLabel = readerLabel.youLabel(),
-            viewerLanguages = viewerLanguages(),
-        )
+        if (ThreadOnlyLine.staysInTheThread(message)) return false
+        val facet = facetOf(message)
         val alias = message.clientMessageId?.let(::listOf).orEmpty()
         val me = readerId()
         val mine = !me.isNullOrBlank() && (message.senderId == me || message.sender?.resolvedUserId == me)
@@ -93,12 +94,7 @@ class ConversationLivePatcher @Inject constructor(
      * comprise. Le non-lu ne bouge pas (c'est mon message) ; un aperçu plus récent n'est pas reculé.
      */
     suspend fun applyStaged(message: ApiMessage): Boolean {
-        val facet = LastMessageFacet.of(
-            message = message,
-            readerId = readerId(),
-            youLabel = readerLabel.youLabel(),
-            viewerLanguages = viewerLanguages(),
-        )
+        val facet = facetOf(message)
         return mutate(message.conversationId) { row -> ConversationPreviewOnSend.staging(row, facet) } != Known.ABSENT
     }
 
@@ -110,15 +106,30 @@ class ConversationLivePatcher @Inject constructor(
         val previous = messageDao.recentForConversation(conversationId, ROLLBACK_LOOKBACK)
             .firstOrNull { it.id != sentId && it.sendState != LocalSendState.FAILED.name }
             ?.toLocalMessage()?.message
-        val facet = previous?.let {
-            LastMessageFacet.of(
-                message = it,
-                readerId = readerId(),
-                youLabel = readerLabel.youLabel(),
-                viewerLanguages = viewerLanguages(),
-            )
-        }
+        val facet = previous?.let(::facetOf)
         mutate(conversationId) { row -> ConversationPreviewOnSend.rollingBack(row, sentId, facet) }
+    }
+
+    /**
+     * Les messages [endedIds] sont au bout de leur durée de vie (#26334) : quand l'un d'eux était l'aperçu, la ligne reprend
+     * le message d'avant encore en cache, hors ligne compris, sans dire que l'autre est parti. Rend `false` quand le cache
+     * n'en tient plus aucun : la ligne est vidée, [refillPreview] la complète.
+     */
+    suspend fun applyEnded(conversationId: String, endedIds: Set<String>, nowMillis: Long): Boolean {
+        val shown = cached(conversationId)?.lastMessage?.id?.takeIf { it in endedIds } ?: return true
+        val previous = messageDao.latestLiving(conversationId, nowMillis, endedIds.size + PREVIOUS_LOOKBACK).asSequence()
+            .filter { it.id !in endedIds && it.serverId !in endedIds }
+            .mapNotNull { row -> runCatching { row.toLocalMessage().message }.getOrNull() }
+            .firstOrNull { !ThreadOnlyLine.staysInTheThread(it) }
+        val facet = previous?.let(::facetOf)
+        mutate(conversationId) { row -> ConversationPreviewOnSend.rollingBack(row, shown, facet) }
+        return facet != null
+    }
+
+    /** Une ligne restée sans aperçu prend celui que le serveur sert ; hors ligne, elle attend la prochaine synchro. */
+    suspend fun refillPreview(conversationId: String) {
+        val facet = served(conversationId)?.lastMessageFacet()?.takeIf { it.id != null } ?: return
+        mutate(conversationId) { row -> if (row.lastMessage == null) row.applyingLastMessage(facet) else row }
     }
 
     /**
@@ -126,12 +137,7 @@ class ConversationLivePatcher @Inject constructor(
      * (jamais l'auteur de l'ancien état sous le texte du nouveau) ; sinon la ligne ne bouge pas.
      */
     suspend fun applyEdited(message: ApiMessage): Boolean {
-        val facet = LastMessageFacet.of(
-            message = message,
-            readerId = readerId(),
-            youLabel = readerLabel.youLabel(),
-            viewerLanguages = viewerLanguages(),
-        )
+        val facet = facetOf(message)
         val known = mutate(message.conversationId) { row ->
             if (row.lastMessage?.id != message.id) row else row.applyingLastMessage(facet)
         }
@@ -143,16 +149,8 @@ class ConversationLivePatcher @Inject constructor(
      * (vide seulement si la relecture échoue) ; un `conversation:updated` plus récent n'est pas écrasé.
      */
     suspend fun applyDeleted(event: MessageDeletedEvent) {
-        val current = conversationDao.find(event.conversationId)
-            ?.let { runCatching { MeeshyApi.json.decodeFromString<ApiConversation>(it.payload) }.getOrNull() }
-        if (current?.lastMessage?.id != event.messageId) return
-        val server = try {
-            conversationApi.getById(event.conversationId).data
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            null
-        }
+        if (cached(event.conversationId)?.lastMessage?.id != event.messageId) return
+        val server = served(event.conversationId)
         mutate(event.conversationId) { row -> row.revertingDeletion(event.messageId, server) ?: row }
     }
 
@@ -261,9 +259,7 @@ class ConversationLivePatcher @Inject constructor(
 
     /** Le mode de la ligne en cache : une conversation servie e2ee avant que le registre ne l'apprenne est scellée aussi. */
     private suspend fun isCachedEndToEnd(conversationId: String): Boolean =
-        conversationDao.find(conversationId)
-            ?.let { runCatching { MeeshyApi.json.decodeFromString<ApiConversation>(it.payload) }.getOrNull() }
-            ?.let { EndToEndRegime.isEndToEnd(it.encryptionMode) } == true
+        cached(conversationId)?.let { EndToEndRegime.isEndToEnd(it.encryptionMode) } == true
 
     /** Sans registre ni mode : un fil dont une ligne récente est scellée, ou ne se relit pas, est tenu pour scellé. */
     private suspend fun holdsSealedRows(conversationId: String): Boolean =
@@ -331,6 +327,26 @@ class ConversationLivePatcher @Inject constructor(
         )
     }
 
+    /** La ligne en cache, `null` inconnue ou illisible. */
+    private suspend fun cached(conversationId: String): ApiConversation? = conversationDao.find(conversationId)
+        ?.let { runCatching { MeeshyApi.json.decodeFromString<ApiConversation>(it.payload) }.getOrNull() }
+
+    /** La ligne telle que le serveur la sert, `null` s'il ne répond pas. */
+    private suspend fun served(conversationId: String): ApiConversation? = try {
+        conversationApi.getById(conversationId).data
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun facetOf(message: ApiMessage): LastMessageFacet = LastMessageFacet.of(
+        message = message,
+        readerId = readerId(),
+        youLabel = readerLabel.youLabel(),
+        viewerLanguages = viewerLanguages(),
+    )
+
     private fun readerId(): String? = session.currentUser.value?.id
 
     private fun viewerLanguages(): List<String> =
@@ -338,6 +354,9 @@ class ConversationLivePatcher @Inject constructor(
 
     private companion object {
         const val ROLLBACK_LOOKBACK = 8
+
+        /** Large : des lignes qui restent dans le fil peuvent suivre le dernier message. */
+        const val PREVIOUS_LOOKBACK = 32
         const val SEALED_LOOKBACK = 32
         val DISCOVERY_PUSH_TYPES = setOf("new_conversation_direct", "new_conversation_group", "added_to_conversation")
     }

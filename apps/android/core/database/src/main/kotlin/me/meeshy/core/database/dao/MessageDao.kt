@@ -142,6 +142,21 @@ public interface MessageDao {
     public suspend fun expiredBefore(nowMillis: Long): List<MessageEntity>
 
     /**
+     * La première échéance après [afterMillis], toutes conversations confondues, `null` sans aucune (#26334). Lue par l'index
+     * `expiresAt` : chaque écriture de la table la réévalue pour le prix d'une recherche.
+     */
+    @Query("SELECT MIN(expiresAt) FROM messages WHERE expiresAt > :afterMillis")
+    public fun observeNextDeadline(afterMillis: Long): Flow<Long?>
+
+    /** Les [limit] derniers messages du fil encore LÀ à [nowMillis], le plus récent d'abord : ni partis, ni en échec d'envoi. */
+    @Query(
+        "SELECT * FROM messages WHERE conversationId = :conversationId AND deletedAt IS NULL " +
+            "AND (expiresAt IS NULL OR expiresAt > :nowMillis) AND (sendState IS NULL OR sendState != 'FAILED') " +
+            "ORDER BY createdAt DESC LIMIT :limit",
+    )
+    public suspend fun latestLiving(conversationId: String, nowMillis: Long, limit: Int): List<MessageEntity>
+
+    /**
      * The rows that may hold a view-once THIS reader opened: the opening column is set, or the payload says
      * `consumedByMe` (rows written before the column was derived on every write). The caller decides from the decoded
      * payload; a row stays a candidate after it is sealed, so the pass that reads this must be idempotent.

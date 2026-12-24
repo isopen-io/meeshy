@@ -20,6 +20,7 @@ import me.meeshy.sdk.model.MessageWindowMode
 import me.meeshy.sdk.model.MessageEffectFlags
 import me.meeshy.sdk.model.MessageWindowReducer
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
+import me.meeshy.sdk.model.lifetime.MessageLifetimeDeadline
 
 /** Ce que l'ouverture du fil SUR un message a trouvé (miroir de `ConversationViewModel+JumpToMessage` iOS). */
 internal sealed interface WindowLanding {
@@ -79,7 +80,8 @@ internal class MessageWindowSource(
 
     /**
      * Le flux du fil, ancien -> récent. Un snapshot identique au précédent n'est pas republié. Un éphémère montré qui
-     * vient de mourir reste à sa place, allumé, le temps de sa combustion ([EphemeralBurnHold], #18556), puis part.
+     * vient de mourir reste à sa place, allumé, le temps de sa combustion ([EphemeralBurnHold], #18556), puis part. Un
+     * message au bout de sa durée de vie part sans feu, même s'il portait aussi une flamme (#26334).
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observe(): Flow<List<LocalMessage>> {
@@ -89,11 +91,12 @@ internal class MessageWindowSource(
             Triple(mode, rows, hidden)
         }.transformLatest { (mode, rows, hidden) ->
             val now = nowMillis()
+            val unlit = hidden + endedByLifetime(now)
             val alive = rows.filter { it.id !in hidden && !it.isGone(now) }
             val bubblesNow = alive.map { bubble(it) }.also { bubbles.keys.retainAll(alive.map(MessageEntity::id).toSet()) }
             if (mode != heldMode) hold = hold.reset()
             heldMode = mode
-            val step = hold.next(bubblesNow, now, EphemeralBurnRules, hidden)
+            val step = hold.next(bubblesNow, now, EphemeralBurnRules, unlit)
             hold = step.hold
             emit(step.shown)
             var at = now
@@ -107,6 +110,11 @@ internal class MessageWindowSource(
             }
         }.distinctUntilChanged()
     }
+
+    /** Ce que la dernière image montrait et dont la durée de vie est arrivée à son terme, purgé de Room ou non. */
+    private fun endedByLifetime(nowMillis: Long): Set<String> = bubbles.values
+        .filter { (row, local) -> MessageLifetimeDeadline.hasEnded(local.message, row.expiresAt, nowMillis) }
+        .mapTo(HashSet()) { (_, local) -> local.message.id }
 
     /** La conversion en bulle est mémoïsée : une ligne inchangée (même `changeVersion`) garde sa bulle. */
     private fun bubble(row: MessageEntity): LocalMessage {

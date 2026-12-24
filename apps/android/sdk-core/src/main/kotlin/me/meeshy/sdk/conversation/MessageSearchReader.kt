@@ -52,7 +52,7 @@ internal class MessageSearchReader(
         }
         val now = clock.nowMillis()
         fence.commitOrWrite(ticket) {
-            MessageIngestPipeline(database, regime = regime, events = events, erasures = erasures).ingest(page, now)
+            MessageIngestPipeline(database, regime = regime, events = events, erasures = erasures, fence = fence).ingest(page, now)
         }
         val paging = response.cursorPagination
         return MessageSearchPage(page, paging?.nextCursor, paging?.hasMore ?: false)

@@ -57,9 +57,12 @@ public class MessageRetentionPurger @Inject internal constructor(
     private val ephemeralReceiptDao: EphemeralReceiptDao,
     private val outbox: OutboxRepository,
     private val mediaIndex: ConversationMediaHubIndex? = null,
+    private val ended: EndedMessages? = null,
 ) {
 
     public suspend fun run(nowMillis: Long = System.currentTimeMillis()): RetentionReport {
+        // Avant la purge des éphémères échus : elle retirerait la ligne sans rendre l'aperçu ni sceller les citations.
+        ended?.sweep(nowMillis)
         val aged = purge { messageDao.retentionKeysOlderThan(MessageRetention.cutoff(nowMillis), BATCH) }
         val expired = purge { messageDao.retentionKeysExpired(nowMillis, BATCH) }
         val overCap = messageDao.conversationsOverCap(MessageRetention.MAX_PER_CONVERSATION).sumOf { conversationId ->

@@ -71,6 +71,7 @@ class IncomingMessageIngestBinding internal constructor(
             events = events,
             erasures = erasures,
             media = AcknowledgedBubbleMedia(adoption, previews, AcknowledgedBubbleMedia.ORIGIN_MESSAGE_NEW),
+            fence = fence,
         ),
         clock = clock,
         signal = signal,

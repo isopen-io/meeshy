@@ -42,7 +42,7 @@ internal class MessageTombstoneWriter(
         revisions?.forget(listOf(messageId))
         mediaIndex?.forgetMessage(updated.conversationId, messageId, ticket)
         if (updated.deletedAt != null) {
-            followQuotes(ticket, updated) { reply -> QuotePropagation.sealDeleted(reply, parentIds(updated), deletedAtIso) }
+            followQuotes(ticket, updated) { reply -> QuotePropagation.sealRemoved(reply, updated, parentIds(updated), deletedAtIso) }
         }
         return true
     }

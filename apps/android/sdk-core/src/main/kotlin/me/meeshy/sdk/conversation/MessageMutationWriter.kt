@@ -5,12 +5,12 @@ import kotlinx.serialization.encodeToString
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.mediahub.ConversationMediaHubIndex
 import me.meeshy.sdk.model.ApiMessage
-import me.meeshy.sdk.model.MessageEditOrdering
 import me.meeshy.sdk.model.MessageReactionRows
 import me.meeshy.sdk.model.PendingEdit
 import me.meeshy.sdk.model.PendingReaction
 import me.meeshy.sdk.model.QuotePropagation
 import me.meeshy.sdk.model.ReactionSummaryShift
+import me.meeshy.sdk.model.sync.ServedEdit
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.net.api.EditMessageRequest
 import me.meeshy.sdk.outbox.OutboxKind
@@ -75,8 +75,8 @@ internal class MessageMutationWriter(
     }
 
     /**
-     * Applies a `message:edited` frame — the gateway's FULL message, edited in place
-     * (a text edit, or a live call notice turned terminal) — over the cached row. A
+     * Applies a `message:edited` frame — a member's text edit, or a line the gateway completes
+     * in place (a call, a trace, a setting) — over the cached row ([ServedEdit]). A
      * refresh only re-reads the recent window (#18915): beyond it, and between two
      * refreshes, this frame is what reaches the cached copy. Returns `false` (nothing
      * written) when this device never cached the message or only holds its optimistic
@@ -85,20 +85,17 @@ internal class MessageMutationWriter(
     suspend fun applyServerEdit(message: ApiMessage): Boolean {
         val ticket = updater.ticket()
         var previous: ApiMessage? = null
-        val updated = updater.update(ticket, message.id, requireSynced = true) { current ->
+        val updated = updater.update(ticket, message.id, requireSynced = true, receivedAt = clock.nowMillis()) { current ->
             previous = current
-            // Garde d'ordre : une livraison retardée ou en double ne régresse pas une édition plus récente.
-            if (MessageEditOrdering.acceptsIso(current.editedAt, message.editedAt)) message else current
+            ServedEdit.applied(current, message)
         }
         if (updated == null) {
             // Un message encore inconnu : l'édition attend sa ligne. Une bulle locale non acquittée n'attend rien.
-            if (updater.find(message.id) == null) {
-                events?.rememberEdit(message.id, PendingEdit(message.content, message.editedAt, marksEdited = message.isEdited))
-            }
+            if (updater.find(message.id) == null) events?.rememberEdit(message.id, waiting(message))
             return false
         }
         val before = previous
-        if (before != null && updated === message && before.content != message.content) {
+        if (before != null && before.content != updated.content) {
             val parentIds = listOfNotNull(updated.id, updated.clientMessageId)
             updater.updateCiting(ticket, updated.conversationId, parentIds) { reply ->
                 QuotePropagation.followEdit(reply, parentIds, updated.content, QuotePropagation.holdsProtectedContent(updated))
@@ -106,6 +103,14 @@ internal class MessageMutationWriter(
         }
         return true
     }
+
+    /** L'édition d'un message pas encore arrivé ; une ligne que la passerelle réécrit garde sa version entière. */
+    private fun waiting(message: ApiMessage): PendingEdit = PendingEdit(
+        newContent = message.content,
+        editedAtIso = ServedEdit.revisionIso(message),
+        marksEdited = message.isEdited,
+        row = message.takeIf(ServedEdit::isCompletedInPlace),
+    )
 
     /** Une suppression annoncée par le SERVEUR ; voir [MessageTombstoneWriter.markDeleted]. */
     suspend fun markDeleted(
@@ -204,7 +209,7 @@ internal class MessageMutationWriter(
         if (deletedAt != null) {
             val parentIds = listOfNotNull(updated.id, updated.clientMessageId)
             updater.updateCiting(updater.ticket(), updated.conversationId, parentIds) { reply ->
-                QuotePropagation.sealDeleted(reply, parentIds, deletedAt)
+                QuotePropagation.sealRemoved(reply, updated, parentIds, deletedAt)
             }
         }
         outboxRepository.enqueue(

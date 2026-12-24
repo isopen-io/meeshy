@@ -48,7 +48,8 @@ internal class RoomMessagePrefetchStore @Inject constructor(
         val now = clock.nowMillis()
         return fence.commitOrWrite(ticket) {
             database.withTransaction {
-                MessageIngestPipeline(database, regime = regime, erasures = erasures).mergeInTransaction(page, now, conversationId)
+                MessageIngestPipeline(database, regime = regime, erasures = erasures, fence = fence)
+                    .mergeInTransaction(page, now, conversationId)
             }
             true
         } ?: false

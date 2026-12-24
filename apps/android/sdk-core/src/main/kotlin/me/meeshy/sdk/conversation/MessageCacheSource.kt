@@ -90,7 +90,7 @@ internal class MessageCacheSource(
      * regresses, pending outbox mutations protected, unchanged rows left unwritten — and the
      * echoed `cid_` bridged to its server id, the optimistic bubble replaced in place.
      */
-    private val ingestion = MessageIngestPipeline(database, regime = regime, events = events, erasures = erasures)
+    private val ingestion = MessageIngestPipeline(database, regime = regime, events = events, erasures = erasures, fence = fence)
 
     /**
      * #5189 — bounded to [historyWindow] rather than the conversation's whole

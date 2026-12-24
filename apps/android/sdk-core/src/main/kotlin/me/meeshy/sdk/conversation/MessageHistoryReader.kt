@@ -174,7 +174,7 @@ internal class MessageHistoryReader(
                 ?.let { it.createdAt >= window.fromMillis && it.createdAt <= (window.throughMillis ?: Long.MAX_VALUE) } == true
         }
 
-    private fun ingestion() = MessageIngestPipeline(database, regime = regime, events = events, erasures = erasures)
+    private fun ingestion() = MessageIngestPipeline(database, regime = regime, events = events, erasures = erasures, fence = fence)
 
     /** Explicit refresh of a conversation's messages (pull / retry): always reads, joining a flight in progress. Throws on failure. */
     suspend fun refresh(conversationId: String) {

@@ -16,6 +16,7 @@ import me.meeshy.sdk.model.ServedSignalAdmission
 import me.meeshy.sdk.model.PendingRowEventReplay
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
 import me.meeshy.sdk.net.MeeshyApi
+import me.meeshy.sdk.session.AccountFence
 
 /**
  * L'unique porte d'écriture d'un message SERVI (REST, socket, notification) dans Room — miroir de
@@ -42,6 +43,8 @@ internal class MessageIngestPipeline(
     private val erasures: PlaintextErasureLedger? = null,
     /** #16012 — les fichiers locaux d'une ligne réécrite avec ses adresses servies : adoptés, puis libérés. */
     private val media: AcknowledgedBubbleMedia? = null,
+    /** #26334 — le compte qui lit ici : la durée de vie d'un message reçu se compte de sa réception sur cet appareil. */
+    private val fence: AccountFence? = null,
 ) {
 
     /** Fusionne [messages] dans sa propre transaction ; rend les conversations réellement écrites. */
@@ -96,6 +99,7 @@ internal class MessageIngestPipeline(
         val rowIdOfMessage = HashMap<String, String>()
         val baseOfRow = HashMap<String, MessageEntity>()
         val latest = latestPerId(messages)
+        val readerId = fence?.currentTicket()?.ownerId
         for (served in latest) {
             val filedUnder = conversationId ?: served.conversationId
             val direct = messageDao.find(served.id) ?: messageDao.findByServerId(served.id)
@@ -112,10 +116,10 @@ internal class MessageIngestPipeline(
             } else {
                 served
             }
-            val fresh = MessageEntityFactory.cached(incoming, cachedAt = nowMillis, conversationId = filedUnder)
+            val fresh = MessageEntityFactory.cached(incoming, cachedAt = nowMillis, conversationId = filedUnder, readerId = readerId)
             // Conversation apprise chiffrée : réactions et épingle de chaque ligne sont locales, celles d'avant l'activation aussi (#24343).
             val guards = pending.guardsFor(incoming.id).copy(signalsAreLocal = conversationSealed)
-            val merge = base?.let { merged(it, incoming, fresh, guards, heldBefore?.movedSince(it) == true) }
+            val merge = base?.let { merged(it, incoming, fresh, guards, heldBefore?.movedSince(it) == true, readerId) }
             val row = merge?.row ?: fresh
             if (merge?.disavowed == true) disavowed += incoming.id
             rowIdOfMessage[incoming.id] = row.id
@@ -134,7 +138,7 @@ internal class MessageIngestPipeline(
                 MessageIdReconciliation.recordAck(database, localId, incoming.id, filedUnder, nowMillis)
             }
         }
-        events?.let { replayPendingEvents(it, latest, rowIdOfMessage, writes, replacedLocalIds, nowMillis) }
+        events?.let { replayPendingEvents(it, latest, rowIdOfMessage, writes, replacedLocalIds, nowMillis, readerId) }
         replacedLocalIds -= writes.keys
         // La jumelle serveur s'écrit AVANT le retrait de la bulle optimiste : la cascade des traductions retenues
         // (RetainedTranslationCascade) épargne alors les lignes rangées sous l'id serveur, que la jumelle porte déjà.
@@ -163,6 +167,7 @@ internal class MessageIngestPipeline(
         writes: MutableMap<String, MessageEntity>,
         removed: MutableSet<String>,
         nowMillis: Long,
+        readerId: String?,
     ) {
         for (message in incoming) {
             val rowId = rowIdOfMessage[message.id] ?: continue
@@ -175,7 +180,8 @@ internal class MessageIngestPipeline(
                 writes.remove(rowId)
                 removed += rowId
             } else if (replayed != current) {
-                writes[rowId] = MessageEntityFactory.refreshed(row, replayed).copy(changeVersion = row.changeVersion + 1, cachedAt = nowMillis)
+                val counted = MessageEntityFactory.recounted(row, current, replayed, readerId, nowMillis)
+                writes[rowId] = MessageEntityFactory.refreshed(counted, replayed).copy(changeVersion = row.changeVersion + 1, cachedAt = nowMillis)
             }
         }
     }
@@ -185,7 +191,7 @@ internal class MessageIngestPipeline(
      * le message fusionné, colonnes locales gardées. Une bulle optimiste (autre clé primaire)
      * devient la ligne serveur : seul l'état « vue unique ouverte » la suit, ses tentatives d'envoi
      * appartenaient à l'envoi désormais acquitté. [overFlightWrite] : une autre écriture a touché
-     * [base] pendant le vol de la page (#18915).
+     * [base] pendant le vol de la page (#18915). Le décompte d'une durée de vie déjà commencé suit la ligne.
      */
     private fun merged(
         base: MessageEntity,
@@ -193,6 +199,7 @@ internal class MessageIngestPipeline(
         fresh: MessageEntity,
         guards: MessageMergeGuards,
         overFlightWrite: Boolean,
+        readerId: String?,
     ): MergedRow {
         val openedHere = base.viewOnceOpenedAt != null
         val cached = runCatching { MeeshyApi.json.decodeFromString<ApiMessage>(base.payload) }.getOrNull()
@@ -209,7 +216,8 @@ internal class MessageIngestPipeline(
             MessageMergePolicy.merge(cached, incoming, guards)
         }
         val sameRow = base.id == fresh.id
-        val rebuilt = MessageEntityFactory.refreshed(fresh, sealedIfOpened(outcome.message, openedHere)).copy(
+        val counted = MessageEntityFactory.recounted(fresh.copy(expiresAt = base.expiresAt), cached, outcome.message, readerId, fresh.cachedAt)
+        val rebuilt = MessageEntityFactory.refreshed(counted, sealedIfOpened(outcome.message, openedHere)).copy(
             createdAt = isoToEpochMillisOrNull(outcome.message.createdAt) ?: base.createdAt,
             seq = fresh.seq ?: base.seq,
             viewOnceOpenedAt = base.viewOnceOpenedAt ?: fresh.viewOnceOpenedAt,

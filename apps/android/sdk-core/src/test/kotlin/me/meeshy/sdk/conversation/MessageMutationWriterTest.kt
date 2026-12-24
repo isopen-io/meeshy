@@ -320,4 +320,55 @@ class MessageMutationWriterTest {
         assertThat(applied).isFalse()
         assertThat(harness.database.messageDao().find("unknown")).isNull()
     }
+
+    private fun trace(count: Int?, updatedAt: String) = message().copy(
+        messageType = "system",
+        messageSource = "system",
+        updatedAt = updatedAt,
+        metadata = buildJsonObject {
+            put("kind", "conversation-trace")
+            put("action", "peek")
+            if (count != null) put("count", count)
+            put(
+                "actor",
+                buildJsonObject {
+                    put("participantId", "p1")
+                    put("displayName", "Awa")
+                    put("isAnonymous", false)
+                },
+            )
+        },
+    )
+
+    @Test
+    fun `a trace the gateway completes in place counts one more and never reads as edited (26335)`() = runHarnessTest { harness ->
+        harness.seedSynced(trace(count = null, updatedAt = "2026-06-01T10:00:00Z"))
+        val writer = writer(harness)
+
+        writer.applyServerEdit(trace(count = 3, updatedAt = "2026-06-01T10:05:00Z").copy(isEdited = true))
+        writer.applyServerEdit(trace(count = 2, updatedAt = "2026-06-01T10:03:00Z"))
+
+        val cached = harness.cachedMessage("m1")
+        assertThat(cached.conversationTrace?.count).isEqualTo(3)
+        assertThat(cached.isEdited).isFalse()
+    }
+
+    @Test
+    fun `a member's edit leaves the message its deadlines (26334)`() = runHarnessTest { harness ->
+        harness.seedSynced(
+            message().copy(
+                lifetimeSeconds = 3_600,
+                lifetimeEndsAt = "2026-06-01T11:00:00Z",
+                expiresAt = "2026-06-01T10:30:00Z",
+            ),
+        )
+
+        writer(harness).applyServerEdit(message().copy(content = "bonjour", isEdited = true, editedAt = "2026-06-01T10:10:00Z"))
+
+        val cached = harness.cachedMessage("m1")
+        assertThat(cached.content).isEqualTo("bonjour")
+        assertThat(cached.lifetimeEndsAt).isEqualTo("2026-06-01T11:00:00Z")
+        assertThat(harness.database.messageDao().find("m1")!!.expiresAt)
+            .isEqualTo(Instant.parse("2026-06-01T10:30:00Z").toEpochMilli())
+    }
 }
