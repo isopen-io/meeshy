@@ -89,10 +89,12 @@ const makePrismaMock = (opts: {
     findUnique: jest.fn().mockResolvedValue({ id: 'conv_x', title: 'Test Conv', type: 'group', avatar: null }),
   },
   userPreferences: {
-    findUnique: jest.fn().mockResolvedValue(
-      opts.notificationPrefs ? { notification: opts.notificationPrefs } : null
-    ),
+    findUnique: jest.fn().mockResolvedValue({
+      application: { translationDisplay: 'translated' },
+      ...(opts.notificationPrefs ? { notification: opts.notificationPrefs } : {}),
+    }),
   },
+  userConversationPreferences: { findUnique: jest.fn().mockResolvedValue(null) },
 }) as any;
 
 const makeIO = () => ({

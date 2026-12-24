@@ -111,6 +111,7 @@ import { reportCreationRoutes } from './reports';
 import * as AdminInvitations from './admin/invitations';
 import { analyticsRoutes } from './admin/analytics';
 import { languagesRoutes } from './admin/languages';
+import { translationDisplayAdminRoutes, translationDisplayRoutes } from './translation-display';
 import { engagementScaleAdminRoutes } from './admin/engagement-scale';
 import * as AdminMessages from './admin/messages';
 import { registerContentRoutes } from './admin/content';
@@ -331,6 +332,7 @@ export const ROUTE_TABLE_BEFORE_ATTACHMENTS: readonly RouteRegistrationEntry[] =
   // fichiers lui-même, pour que la table dise « une surface », pas quatre.
   { name: 'admin-oversight', prefix: `${API_PREFIX}/admin`, module: adminOversightRoutes },
   // Le barème d'engagement (#8906) — ADMIN/BIGBOSS, lecture et réglage.
+  { name: 'admin-translation-display', prefix: `${API_PREFIX}/admin`, module: translationDisplayAdminRoutes },
   { name: 'admin-engagement-scale', prefix: `${API_PREFIX}/admin`, module: engagementScaleAdminRoutes },
 
   // ── Utilisateur, annuaire ────────────────────────────────────────────
@@ -389,6 +391,7 @@ export const ROUTE_TABLE_BEFORE_ATTACHMENTS: readonly RouteRegistrationEntry[] =
   { name: 'gifs', prefix: `${API_PREFIX}/gifs`, module: gifsRoutes },
   // La configuration des services tiers que le CLIENT emploie lui-même (#22989) :
   // la passerelle DISTRIBUE une clé par plateforme, elle ne relaie rien.
+  { name: 'translation-display', prefix: API_PREFIX, module: translationDisplayRoutes },
   { name: 'client-integrations', prefix: API_PREFIX, module: clientIntegrationRoutes },
   // L'aperçu Open Graph d'un site externe (#25968), lu par la passerelle à la place
   // du lecteur : `GET /link-preview?url=`, comptes inscrits seulement.

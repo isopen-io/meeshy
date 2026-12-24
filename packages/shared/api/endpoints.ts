@@ -87,6 +87,7 @@ import * as talkieGroup from './endpoints/talkie.js';
 import * as trackingLinksGroup from './endpoints/tracking-links.js';
 import * as translateGroup from './endpoints/translate.js';
 import * as translateBlockingGroup from './endpoints/translate-blocking.js';
+import * as translationDisplayGroup from './endpoints/translation-display.js';
 import * as uGroup from './endpoints/u.js';
 import * as uploadsGroup from './endpoints/uploads.js';
 import * as userGroup from './endpoints/user.js';
@@ -160,6 +161,7 @@ export const API_ENDPOINTS = {
   trackingLinks: trackingLinksGroup,
   translate: translateGroup,
   translateBlocking: translateBlockingGroup,
+  translationDisplay: translationDisplayGroup,
   u: uGroup,
   uploads: uploadsGroup,
   user: userGroup,
@@ -291,6 +293,7 @@ export const API_PATH_TEMPLATES = [
   '/api/v1/admin/share-links/:id/reveal',
   '/api/v1/admin/tracking-links',
   '/api/v1/admin/tracking-links/:linkId',
+  '/api/v1/admin/translation-display',
   '/api/v1/admin/translations',
   '/api/v1/admin/users',
   '/api/v1/admin/users/:userId',
@@ -903,6 +906,7 @@ export const API_PATH_TEMPLATES = [
   '/api/v1/translate',
   '/api/v1/translate-blocking',
   '/api/v1/translate/jobs/:jobId',
+  '/api/v1/translation-display',
   '/api/v1/u/:username',
   '/api/v1/uploads',
   '/api/v1/uploads/*',
@@ -1110,6 +1114,7 @@ export const API_PATH_METHODS: Readonly<Record<ApiPath, readonly HttpMethod[]>> 
   '/api/v1/admin/share-links/:id/reveal': ['POST'],
   '/api/v1/admin/tracking-links': ['GET'],
   '/api/v1/admin/tracking-links/:linkId': ['GET', 'PATCH'],
+  '/api/v1/admin/translation-display': ['GET', 'PUT'],
   '/api/v1/admin/translations': ['GET'],
   '/api/v1/admin/users': ['GET', 'POST'],
   '/api/v1/admin/users/:userId': ['GET', 'PATCH', 'DELETE'],
@@ -1722,6 +1727,7 @@ export const API_PATH_METHODS: Readonly<Record<ApiPath, readonly HttpMethod[]>> 
   '/api/v1/translate': ['POST'],
   '/api/v1/translate-blocking': ['POST'],
   '/api/v1/translate/jobs/:jobId': ['GET', 'DELETE'],
+  '/api/v1/translation-display': ['GET'],
   '/api/v1/u/:username': ['GET'],
   '/api/v1/uploads': ['POST'],
   '/api/v1/uploads/*': ['POST', 'PATCH', 'DELETE'],

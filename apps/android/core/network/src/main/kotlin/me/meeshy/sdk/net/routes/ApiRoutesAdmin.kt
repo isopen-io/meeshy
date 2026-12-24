@@ -116,6 +116,7 @@ public object ApiRoutesAdmin {
     public const val SHARE_LINKS_BY_ID_REVEAL: String = "admin/share-links/{id}/reveal"
     public const val TRACKING_LINKS: String = "admin/tracking-links"
     public const val TRACKING_LINKS_BY_LINK_ID: String = "admin/tracking-links/{linkId}"
+    public const val TRANSLATION_DISPLAY: String = "admin/translation-display"
     public const val TRANSLATIONS: String = "admin/translations"
     public const val USERS: String = "admin/users"
     public const val USERS_BY_USER_ID: String = "admin/users/{userId}"

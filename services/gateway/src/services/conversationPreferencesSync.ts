@@ -27,6 +27,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { Prisma } from '@meeshy/shared/prisma/client';
 import { readConversationAppearance, type ConversationAppearance } from '@meeshy/shared/types/conversation-appearance';
+import type { ConversationTranslationDisplay } from '@meeshy/shared/utils/translation-display';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import type {
   ConversationPreferencesPayload,
@@ -49,6 +50,8 @@ export interface ConversationPrefRow {
   clearHistoryBefore: Date | null;
   /** #10631 : le fond et l'accent PERSONNELS (JSON validé à l'écriture) ; absent des lignes d'avant. */
   appearance?: unknown;
+  /** #26312 — absent des lignes d'avant. */
+  translationDisplay?: string | null;
   version: number;
 }
 
@@ -66,6 +69,7 @@ export const toPreferencesPayload = (row: ConversationPrefRow): ConversationPref
   clearHistoryBefore: row.clearHistoryBefore ? row.clearHistoryBefore.toISOString() : null,
   // Additif (#10631) : lu tolérant, jamais bloquant ; `null` = Signature + accent calculé.
   ...(row.appearance === undefined ? {} : { appearance: row.appearance === null ? null : readConversationAppearance(row.appearance) }),
+  ...(row.translationDisplay == null ? {} : { translationDisplay: row.translationDisplay }),
 });
 
 /**
@@ -86,6 +90,7 @@ export interface ConversationPreferencesWrite {
   readonly clearHistoryBefore?: Date | null;
   /** #10631 : déjà validé par `validateConversationAppearance` ; `null` remet Signature + accent calculé. */
   readonly appearance?: ConversationAppearance | null;
+  readonly translationDisplay?: ConversationTranslationDisplay;
 }
 
 export interface WriteConversationPreferencesParams {

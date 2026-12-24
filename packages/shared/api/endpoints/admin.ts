@@ -336,6 +336,9 @@ export const trackingLinks = '/api/v1/admin/tracking-links';
 /** GET · PATCH /api/v1/admin/tracking-links/:linkId */
 export const trackingLinksByLinkId = (linkId: string): string => `/api/v1/admin/tracking-links/${encodeURIComponent(linkId)}`;
 
+/** GET · PUT /api/v1/admin/translation-display */
+export const translationDisplay = '/api/v1/admin/translation-display';
+
 /** GET /api/v1/admin/translations */
 export const translations = '/api/v1/admin/translations';
 
