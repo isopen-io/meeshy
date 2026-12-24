@@ -141849,53 +141849,6 @@
         }
       }
     },
-    "conversation.peek.sheet.footer": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "محفوظ على هذا الهاتف فقط، ويُمحى عند مغادرتك Meeshy."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nur auf diesem Telefon gespeichert und gelöscht, wenn du Meeshy verlässt."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kept on this phone only, erased when you leave Meeshy."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Guardado solo en este teléfono, se borra cuando sales de Meeshy."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gardé sur ce téléphone seulement, effacé quand tu quittes Meeshy."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Conservato solo su questo telefono, cancellato quando esci da Meeshy."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Guardado só neste telefone, apagado quando você sai do Meeshy."
-          }
-        }
-      }
-    },
     "conversation.peek.sheet.group.count": {
       "extractionState": "manual",
       "localizations": {
