@@ -73,7 +73,8 @@ async function visitorPage(browser, { requests }) {
     const seen = { retry: false, alert: false };
     Object.defineProperty(window, '__visitorFailureSeen', { value: seen });
     new MutationObserver(() => {
-      if (document.querySelector('[role="alert"]') !== null) seen.alert = true;
+      /* Une alerte DIT quelque chose : la région d'annonce des pastilles vit vide dans toute la page. */
+      if ([...document.querySelectorAll('[role="alert"]')].some((n) => (n.textContent ?? '').trim() !== '')) seen.alert = true;
       for (const button of document.querySelectorAll('button')) {
         if (/Réessayer|Retry/.test(button.textContent ?? '')) seen.retry = true;
       }
