@@ -642,6 +642,8 @@ final class KernelVaultModel: ObservableObject {
             return String(localized: "kernel.error.passwordAttempts.later", defaultValue: "Trop d'essais. Rien n'a été effacé. Réessaie plus tard.")
         case KernelServiceError.destroyUnavailable:
             return String(localized: "kernel.error.destroyUnavailable", defaultValue: "Rien n'a été effacé. Réessaie dans quelques minutes.")
+        case KernelServiceError.quotaExceeded:
+            return String(localized: "kernel.error.full", defaultValue: "Ton Kernel est plein. Retire des éléments avant d'en ajouter.")
         case KernelServiceError.destroyed:
             return String(localized: "kernel.error.destroyed", defaultValue: "Ce Kernel a été détruit.")
         default:

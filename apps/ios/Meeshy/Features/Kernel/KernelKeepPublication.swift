@@ -174,6 +174,9 @@ struct KernelKeepBatch: Identifiable {
     /// Un second essai : ce lot a déjà été coupé une fois.
     var isRetry = false
 
+    /// Les dossiers que ce lot remplit ; un message entier va au sien.
+    var folders: Set<String> { message == nil ? Set(items.map(\.category.rawValue)) : [KernelKept.folder] }
+
     init(items: [KernelIncoming], message: KernelKeptParcel? = nil, isRetry: Bool = false) {
         self.items = KernelIncomingName.distinct(items)
         self.message = message
@@ -222,6 +225,11 @@ extension KernelKeepCopy {
 
     static var unconfirmed: String {
         String(localized: "kernel.keep.unconfirmed", defaultValue: "Impossible de vérifier si le média est gardé. Regarde dans ton Kernel.")
+    }
+
+    /// Sous la phrase du code, la fois où il sert à ne plus le demander.
+    static var codeOnce: String {
+        String(localized: "kernel.keep.codeOnce", defaultValue: "Une fois sur cet appareil, puis plus pour ajouter.")
     }
 
     static func reason(lastError: String?) -> String {

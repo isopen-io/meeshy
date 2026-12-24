@@ -117,15 +117,19 @@ public struct KernelDepositSender: Sendable {
 
     /// Ce que l'appelant dit et apprend en route.
     public struct Steps: Sendable {
-        /// Lève quand l'envoi n'est plus à faire : le compte a changé.
+        /// Lève quand plus rien ne doit partir, pas même un abandon : le compte a changé.
         let goOn: @Sendable () async throws -> Void
+        /// `false` : on y a renoncé en route.
+        let isWanted: @Sendable () -> Bool
         let started: @Sendable (KernelDepositTicket) -> Void
         /// Relu juste avant de valider. `false` : rien n'est gardé.
         let mayCommit: @Sendable () async -> Bool
 
-        public init(goOn: @escaping @Sendable () async throws -> Void = {}, started: @escaping @Sendable (KernelDepositTicket) -> Void = { _ in },
+        public init(goOn: @escaping @Sendable () async throws -> Void = {}, isWanted: @escaping @Sendable () -> Bool = { true },
+                    started: @escaping @Sendable (KernelDepositTicket) -> Void = { _ in },
                     mayCommit: @escaping @Sendable () async -> Bool = { true }) {
             self.goOn = goOn
+            self.isWanted = isWanted
             self.started = started
             self.mayCommit = mayCommit
         }
@@ -155,10 +159,15 @@ public struct KernelDepositSender: Sendable {
         }
     }
 
-    /// Hors d'atteinte de l'annulation : une ligne créée sans réponse lue ne pourrait plus être abandonnée.
-    private func start(_ job: Job, _ steps: Steps) async throws -> KernelDepositTicket {
+    private func check(_ steps: Steps) async throws {
         try await steps.goOn()
         try Task.checkCancellation()
+        if !steps.isWanted() { throw CancellationError() }
+    }
+
+    /// Hors d'atteinte de l'annulation : une ligne créée sans réponse lue ne pourrait plus être abandonnée.
+    private func start(_ job: Job, _ steps: Steps) async throws -> KernelDepositTicket {
+        try await check(steps)
         let ticket = try await Task { [service] in try await service.startDeposit(job.request) }.value
         steps.started(ticket)
         return ticket
@@ -167,14 +176,12 @@ public struct KernelDepositSender: Sendable {
     private func finish(_ job: Job, _ steps: Steps, id: String, token: String) async throws -> Outcome {
         do {
             for part in 0..<job.request.partCount {
-                try await steps.goOn()
-                try Task.checkCancellation()
+                try await check(steps)
                 try await service.uploadDepositPart(id: id, index: part, bytes: try job.sealPart(part), token: token)
             }
-            try await steps.goOn()
-            try Task.checkCancellation()
+            try await check(steps)
         } catch {
-            if Task.isCancelled { await abandon(id, token: token, steps) }
+            if Task.isCancelled || !steps.isWanted() { await abandon(id, token: token, steps) }
             throw error
         }
         guard await steps.mayCommit() else {

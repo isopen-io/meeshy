@@ -35,10 +35,7 @@ public struct KernelKeptDepositor: Sendable {
         let refusal = OSAllocatedUnfairLock<KernelKeptRefusal?>(initialState: nil)
         let wasAnswered = OSAllocatedUnfairLock(initialState: false)
         let steps = KernelDepositSender.Steps(
-            goOn: {
-                try await goOn()
-                if draft.isAbandoned { throw CancellationError() }
-            },
+            goOn: goOn, isWanted: { !draft.isAbandoned },
             started: { ticket in
                 // La passerelle vient de dire où en est l'élément : le doute d'un essai précédent est levé.
                 wasAnswered.withLock { $0 = true }

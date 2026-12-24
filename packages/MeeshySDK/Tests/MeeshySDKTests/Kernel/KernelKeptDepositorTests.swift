@@ -90,7 +90,7 @@ struct KernelKeptDepositorTests {
         let draft = try KeptSample.draft()
         await route.whenStarting { draft.discard() }
         await #expect(throws: CancellationError.self) { try await keep(draft) }
-        #expect(await !route.calls.contains(.commit))
+        #expect(await route.calls == [.start, .abandon])
     }
 
     @Test func aDraftStartedWithTheCode_isNeverDeposited() async throws {

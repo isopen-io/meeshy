@@ -34265,6 +34265,53 @@
         }
       }
     },
+    "kernel.keep.codeOnce": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مرة واحدة على هذا الجهاز، ثم لا حاجة له للإضافة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einmal auf diesem Gerät, danach nicht mehr zum Hinzufügen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Once on this device, then never again to add."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una vez en este dispositivo; después, ya no para añadir."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une fois sur cet appareil, puis plus pour ajouter."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una volta su questo dispositivo, poi non più per aggiungere."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uma vez neste aparelho; depois, não mais para adicionar."
+          }
+        }
+      }
+    },
     "kernel.keep.done": {
       "extractionState": "manual",
       "localizations": {
@@ -166975,6 +167022,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "Muitas tentativas. Nada foi apagado. Tente novamente mais tarde."
+          }
+        }
+      }
+    },
+    "kernel.error.full": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الـ Kernel ممتلئ. أزل بعض العناصر قبل إضافة غيرها."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Kernel ist voll. Entferne Einträge, bevor du weitere hinzufügst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your Kernel is full. Remove items before adding more."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu Kernel está lleno. Quita elementos antes de añadir más."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton Kernel est plein. Retire des éléments avant d'en ajouter."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il tuo Kernel è pieno. Rimuovi elementi prima di aggiungerne altri."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seu Kernel está cheio. Remova itens antes de adicionar outros."
           }
         }
       }

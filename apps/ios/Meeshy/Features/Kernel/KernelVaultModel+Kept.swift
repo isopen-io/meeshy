@@ -168,7 +168,9 @@ extension KernelVaultModel {
                 if epoch == startedAt { keptShelf = KernelKeptShelf(entries: []) }
                 return
             }
-            let page = try await openKeptFolder().page(after: fromStart ? nil : keptShelf.cursor, preferredLanguages: Self.readerLanguages)
+            let folder = try await openKeptFolder()
+            if fromStart { await deposits.withdraw(from: folder, account: sessionAccount) }
+            let page = try await folder.page(after: fromStart ? nil : keptShelf.cursor, preferredLanguages: Self.readerLanguages)
             guard epoch == startedAt else { return }
             if fromStart {
                 keptShelf.entries = nil
