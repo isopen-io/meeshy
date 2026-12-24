@@ -627,9 +627,10 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
   // pour la même raison : un balayage de purge de compte supprimé, sans
   // lecteur, qui détruit les messages du compte plutôt que de les masquer
   // pour un utilisateur en particulier.
+  // 1 → 2 (#26372) : une seconde passe vide les messages déjà supprimés ou échus.
   'messaging/anonymizeDeletedAccountMessages.ts': {
     kind: 'exempt',
-    reads: 1,
+    reads: 2,
     why:
       "Balayage de purge de compte supprimé, à la fin de sa période de grâce : " +
       'il détruit le contenu des messages du compte (destination fixée par ' +

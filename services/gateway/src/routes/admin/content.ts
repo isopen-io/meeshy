@@ -9,6 +9,7 @@ import {
   type TranslationListQuery
 } from './types';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import { attachmentSocketSelect, MESSAGE_ATTACHMENT_ORDER } from '../../services/attachments/attachmentIncludes';
 import { servedAttachmentTranslations } from '../../services/attachments/servedAttachmentTranslations';
 import { UnifiedAuthRequest } from '../../middleware/auth';
@@ -246,7 +247,7 @@ export async function registerContentRoutes(fastify: FastifyInstance) {
       const { offset: offsetNum, limit: limitNum } = validatePagination(offset, limit);
 
       // Construire les filtres
-      const where: any = { deletedAt: null };
+      const where: any = { deletedAt: null, AND: [messageLifetimeOpen()] };
 
       if (search) {
         where.content = { contains: search, mode: 'insensitive' };
@@ -412,17 +413,17 @@ export async function registerContentRoutes(fastify: FastifyInstance) {
       // #4333 bonus — un média à vue unique / flouté / éphémère-expiré ne
       // sort plus entier par cette liste platefome-entière : même prédicat,
       // même forme que #4157 c.4 sur `GET /admin/users/:userId/media`. Les
-      // cinq colonnes de protection du MESSAGE (`...messageProtectionSelect`
+      // six colonnes de protection du MESSAGE (`...messageProtectionSelect`
       // ci-dessus) ne servent qu'à ce calcul et ne sont pas déclarées dans
       // `adminMessageRowSchema` : elles sont retirées ici, à la SOURCE,
       // plutôt que laissées à une omission de schéma pour les taire.
       const data = messages.map((message) => {
         const {
-          isViewOnce, isBlurred, effectFlags, expiresAt, deletedAt,
+          isViewOnce, isBlurred, effectFlags, expiresAt, deletedAt, lifetimeEndsAt,
           isEncrypted, encryptionMode,
           attachments, ...rest
         } = message;
-        const messageContext: MessageProtectionContext = { isViewOnce, isBlurred, effectFlags, expiresAt, deletedAt };
+        const messageContext: MessageProtectionContext = { isViewOnce, isBlurred, effectFlags, expiresAt, deletedAt, lifetimeEndsAt };
         // #4384, #4388 — le TEXTE, gardé par le prédicat PARTAGÉ
         // (`media-protection.ts`), au même régime que la lecture souveraine
         // qui l'applique à la même colonne. La ligne reste LISTÉE (auteur,
@@ -675,7 +676,7 @@ export async function registerContentRoutes(fastify: FastifyInstance) {
       // jumelle `GET /admin/messages`, trente lignes plus haut dans ce fichier,
       // porte ce filtre depuis toujours. Aucune finalité de traduction ne
       // demande de relire un message effacé.
-      const where: any = { deletedAt: null };
+      const where: any = { deletedAt: null, AND: [messageLifetimeOpen()] };
 
       if (sourceLanguage) {
         where.originalLanguage = sourceLanguage;

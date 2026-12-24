@@ -7,10 +7,13 @@
  * Un lecteur ajouté demain avec la première et sans la seconde servirait un
  * message que sa conversation a cessé de montrer.
  *
- * Deux balayages, parce qu'aucun ne voit tout : les APPELS
- * `….message.<lecture>(…)`, et les CLAUSES construites ailleurs (`whereClause`,
- * `base`, `message: { … }` d'une relation) — le second a trouvé les réactions
- * d'une conversation, que le premier ne pouvait pas voir.
+ * Trois balayages, parce qu'aucun ne voit tout : les APPELS
+ * `….message.<lecture>(…)`, les CLAUSES construites ailleurs (`whereClause`,
+ * `base`, `message: { … }` d'une relation) — le deuxième a trouvé les réactions
+ * d'une conversation, que le premier ne pouvait pas voir —, et la clause NOMMÉE
+ * avant l'appel (`const where = { deletedAt: null }`), que le deuxième ne prend
+ * pas pour une clause de message tant qu'aucune de ses clés ne le dit : la liste
+ * des messages de la plateforme y échappait (#26371).
  */
 import { withinMessageLifetime } from '@meeshy/shared/utils/message-lifetime';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -56,6 +59,12 @@ const DECLARED_CLAUSES: Readonly<Record<string, { readonly clauses: number; read
   'services/messaging/consumeAfterReadMessages.ts': { clauses: 1, reason: 'une flamme se consomme encore : sa destruction est promise' },
   'services/messaging/messageDedupProjection.ts': { clauses: 1, reason: 'doublon des dernières secondes, bien avant la plus courte durée' },
   'services/messaging/quoteCascade.ts': { clauses: 1, reason: 'cascade de purge, pas une lecture servie' },
+};
+
+/** Les clauses nommées avant l'appel qui gardent les échus. */
+const DECLARED_NAMED: Readonly<Record<string, string>> = {
+  'routes/admin/conversation-messages-sovereign.ts': 'lecture souveraine, tracée ; son régime est #26336',
+  'routes/user-stats.ts': 'statistiques de l’auteur : ce qu’il a envoyé reste envoyé',
 };
 
 const sources = (dir: string): string[] =>
@@ -123,6 +132,20 @@ const FILTERED = /messageLifetimeOpen\(|withinMessageLifetime\(/;
 const isFiltered = (source: string, start: number, end: number): boolean =>
   FILTERED.test(source.slice(start, end + 1)) || /withinMessageLifetime\(\s*$/.test(source.slice(Math.max(0, start - 40), start));
 
+/** Le littéral que porte le `where` nommé d'un appel : sa dernière déclaration avant lui, suivie d'un nom à l'autre. */
+const namedWhere = (source: string, call: string, before: number): string | null => {
+  const name = /\{\s*(?:[^{}]*,\s*)?where(?:\s*:\s*(\w+))?\s*[,}]/.exec(call);
+  const literalOf = (variable: string, until: number): string | null => {
+    const declared = [...source.slice(0, until).matchAll(new RegExp(`(?:const|let) ${variable}(?:\\s*:[^=]+)?\\s*=\\s*`, 'g'))].at(-1);
+    if (declared === undefined) return null;
+    const at = (declared.index ?? 0) + declared[0].length;
+    if (source[at] === '{') return source.slice(at, objectAround(source, at + 1).end + 1);
+    const alias = /^(\w+);/.exec(source.slice(at));
+    return alias === null ? null : literalOf(alias[1], declared.index ?? 0);
+  };
+  return name === null ? null : literalOf(name[1] ?? 'where', before);
+};
+
 const reads = corpus.flatMap(({ file, source }) => {
   return [...source.matchAll(READ)].map((match) => {
     const start = (match.index ?? 0) + match[0].length - 1;
@@ -162,6 +185,17 @@ describe('les lectures de messages vivants', () => {
     );
     const byFile = open.reduce<Record<string, number>>((counts, file) => ({ ...counts, [file]: (counts[file] ?? 0) + 1 }), {});
     expect(byFile).toEqual(Object.fromEntries(Object.entries(DECLARED_CLAUSES).map(([file, { clauses }]) => [file, clauses])));
+  });
+
+  it('la clause nommée avant l’appel aussi, quelles que soient ses clés', () => {
+    const sourceOf = new Map(corpus.map(({ file, source }) => [file, source]));
+    const named = reads.flatMap(({ file, call, start }) => {
+      const literal = namedWhere(sourceOf.get(file) ?? '', call, start);
+      return literal === null ? [] : [{ file, literal }];
+    });
+    expect(named.length).toBeGreaterThan(10);
+    const open = named.filter(({ literal }) => /deletedAt:\s*null/.test(literal) && !FILTERED.test(literal)).map(({ file }) => file);
+    expect([...new Set(open)].sort()).toEqual(Object.keys(DECLARED_NAMED).sort());
   });
 
   it('aucune clause ne perd son `AND` à un étalement voisin qui porterait le sien', () => {

@@ -52,6 +52,7 @@ import { requireUserViewAccess } from '../../middleware/admin-user-auth.middlewa
 import { requirePermission } from '../../middleware/authorize';
 import { permissionsService } from '../../services/admin/permissions.service';
 import { UnifiedAuthContext, UnifiedAuthRequest } from '../../middleware/auth';
+import { conversationObsolescenceSelect, reportedMessageReading, reportedMessageReadingSelect, reportExcerpt } from './reported-message-reading';
 import { validatePagination } from '../../utils/pagination';
 import { sendNotFound, sendInternalError, sendPaginatedSuccess } from '../../utils/response';
 import { logError } from '../../utils/logger.js';
@@ -264,16 +265,11 @@ export function registerUserReportsRoutes(fastify: FastifyInstance): void {
       const messages = reportedMessageIds.length > 0
         ? await fastify.prisma.message.findMany({
             where: { id: { in: reportedMessageIds } },
-            select: { id: true, content: true, conversationId: true, messageType: true, createdAt: true, deletedAt: true },
+            select: { id: true, content: true, conversationId: true, messageType: true, createdAt: true, ...reportedMessageReadingSelect },
             take: reportedMessageIds.length
           })
         : [];
-      // La ligne reste : un AUDIT doit pouvoir constater qu'un message a été
-      // signalé, par qui, pourquoi. Seul `content` — le texte écrit par
-      // l'utilisateur — tombe à `null` pour qui n'a pas canModerateContent.
-      const messageMap = new Map(
-        messages.map((m) => [m.id, canSeeReportedContent ? m : { ...m, content: null }])
-      );
+      const messageMap = new Map(messages.map((m) => [m.id, m]));
 
       // #8876 — la conversation est NOMMÉE : « Message dans Famille », pas « dans
       // 66e… ». Un seul lot pour la page, et un titre est une métadonnée — AUDIT
@@ -282,20 +278,26 @@ export function registerUserReportsRoutes(fastify: FastifyInstance): void {
       const conversations = conversationIds.length > 0
         ? await fastify.prisma.conversation.findMany({
             where: { id: { in: conversationIds } },
-            select: { id: true, title: true },
+            select: { id: true, title: true, ...conversationObsolescenceSelect },
             take: conversationIds.length
           })
         : [];
-      const titleByConversation = new Map(conversations.map((c) => [c.id, c.title?.trim() || null]));
+      const conversationById = new Map(conversations.map((c) => [c.id, c]));
 
       const data = reports.map((r) => {
-        const message = messageMap.get(r.reportedEntityId) ?? null;
+        const row = messageMap.get(r.reportedEntityId);
+        if (row === undefined) return { ...r, message: null, conversation: null };
+        const conversation = conversationById.get(row.conversationId);
+        const { id, conversationId, messageType, createdAt, deletedAt } = row;
+        // La ligne reste : un AUDIT doit pouvoir constater qu'un message a été
+        // signalé, par qui, pourquoi. Seul `content` tombe à `null`, pour qui n'a
+        // pas canModerateContent, et pour tous quand la loi ne l'ouvre pas (#26371).
+        const reading = canSeeReportedContent ? reportedMessageReading({ message: row, conversation, reportStatus: r.status }) : 'none';
+        const content = { whole: () => row.content, excerpt: () => reportExcerpt(row.content), none: () => null }[reading]();
         return {
           ...r,
-          message,
-          conversation: message
-            ? { id: message.conversationId, title: titleByConversation.get(message.conversationId) ?? null }
-            : null
+          message: { id, content, conversationId, messageType, createdAt, deletedAt },
+          conversation: { id: conversationId, title: conversation?.title?.trim() || null }
         };
       });
 
