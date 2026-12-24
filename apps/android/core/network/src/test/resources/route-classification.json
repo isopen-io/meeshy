@@ -308,7 +308,6 @@
     "GET /api/v1/app/shell-version",
     "GET /api/v1/attachments/:attachmentId",
     "GET /api/v1/attachments/:attachmentId/analysis",
-    "GET /api/v1/attachments/:attachmentId/metadata",
     "GET /api/v1/attachments/:attachmentId/subtitles/:lang",
     "GET /api/v1/attachments/:attachmentId/thumbnail",
     "GET /api/v1/attachments/file/*",

@@ -104,6 +104,20 @@ public interface MessageDao {
     @Query("SELECT * FROM messages WHERE id IN (:ids)")
     public suspend fun findAll(ids: List<String>): List<MessageEntity>
 
+    /**
+     * Les messages servis de TOUTES les conversations qui peuvent porter un fichier (#23090), les plus récents d'abord, page
+     * après page. Le tri se fait sur le type écrit dans la charge : une rafale de photos ne se décode pas pour rien, et ne
+     * cache jamais un document plus ancien. L'appelant juge chaque pièce.
+     */
+    @Query(
+        "SELECT * FROM messages WHERE deletedAt IS NULL AND serverId IS NOT NULL AND (" +
+            "payload LIKE '%\"mimeType\":\"application/%' OR payload LIKE '%\"mimeType\":\"text/%' " +
+            "OR payload LIKE '%\"mimeType\":\"font/%' OR payload LIKE '%\"mimeType\":\"model/%' " +
+            "OR payload LIKE '%\"mimeType\":\"message/%' OR payload LIKE '%\"audioKind\":\"file\"%') " +
+            "ORDER BY createdAt DESC, id DESC LIMIT :limit OFFSET :offset",
+    )
+    public suspend fun fileCandidates(limit: Int, offset: Int): List<MessageEntity>
+
     /** Combien de ces messages (par l'une de leurs deux clés) ont une ligne ; réémis quand la table bouge (#14618). */
     @Query("SELECT COUNT(*) FROM messages WHERE id IN (:messageIds) OR serverId IN (:messageIds)")
     public fun observeKnownCount(messageIds: List<String>): Flow<Int>

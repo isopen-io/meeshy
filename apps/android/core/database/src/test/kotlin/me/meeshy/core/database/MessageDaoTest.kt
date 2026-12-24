@@ -314,4 +314,31 @@ class MessageDaoTest {
         assertThat(row.lastError).isEqualTo("timeout")
         assertThat(row.payload).isEqualTo("{}")
     }
+
+    @Test
+    fun `les fichiers se cherchent dans toutes les conversations, les plus récents d'abord, sans message non servi`() = runTest {
+        fun row(id: String, at: Long, mime: String, conversation: String = "c1", extra: String = "") =
+            messageRow(id, conversation, at).copy(serverId = id, payload = """{"attachments":[{"id":"p","mimeType":"$mime"$extra}]}""")
+        dao.upsertAll(
+            listOf(
+                row("vieux", 1, "application/pdf", "c2"),
+                row("photo", 2, "image/jpeg"),
+                row("vocal", 3, "audio/mp4", extra = ""","audioKind":"voice""""),
+                row("son", 4, "audio/mpeg", extra = ""","audioKind":"file""""),
+                row("note", 5, "text/plain"),
+                row("en-attente", 8, "application/pdf").copy(serverId = null),
+            ),
+        )
+
+        assertThat(dao.fileCandidates(limit = 2, offset = 0).map { it.id }).containsExactly("note", "son").inOrder()
+        assertThat(dao.fileCandidates(limit = 2, offset = 2).map { it.id }).containsExactly("vieux")
+    }
+
+    @Test
+    fun `le fichier d'un message supprimé ne se cherche plus`() = runTest {
+        fun row(id: String) = messageRow(id, "c1", 6).copy(serverId = id, payload = """{"attachments":[{"id":"p","mimeType":"application/pdf"}]}""")
+        dao.upsertAll(listOf(row("garde"), row("supprime").copy(deletedAt = 7)))
+
+        assertThat(dao.fileCandidates(limit = 5, offset = 0).map { it.id }).containsExactly("garde")
+    }
 }

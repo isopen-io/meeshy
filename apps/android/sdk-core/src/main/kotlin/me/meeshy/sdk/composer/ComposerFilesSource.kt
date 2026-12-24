@@ -1,0 +1,161 @@
+package me.meeshy.sdk.composer
+
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
+import java.io.IOException
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import me.meeshy.core.database.dao.MessageDao
+import me.meeshy.core.database.entity.MessageEntity
+import me.meeshy.sdk.attachment.AttachmentAddress
+import me.meeshy.sdk.attachment.AttachmentRepository
+import me.meeshy.sdk.media.MediaFileDownloader
+import me.meeshy.sdk.media.MediaGoneException
+import me.meeshy.sdk.media.MediaHttpException
+import me.meeshy.sdk.media.TypedMediaCache
+import me.meeshy.sdk.model.ApiMessage
+import me.meeshy.sdk.model.composer.ShareableFile
+import me.meeshy.sdk.model.mediacache.MediaCacheCategory
+import me.meeshy.sdk.model.mediahub.ConversationMediaKind
+import me.meeshy.sdk.model.push.PushTrustedOrigin
+import me.meeshy.sdk.net.MediaDownloadClient
+import me.meeshy.sdk.net.MeeshyApi
+import me.meeshy.sdk.net.MeeshyConfig
+import me.meeshy.sdk.session.SessionRepository
+import me.meeshy.sdk.util.resolveSafeMediaUrl
+import okhttp3.OkHttpClient
+
+/** Les fichiers déjà passés par Meeshy, que l'onglet Meeshy du panneau d'ajout propose de rejoindre (#23090). */
+interface ComposerFilesSource {
+    /** Le compte connecté : ce qu'il a envoyé se dit « Envoyé ». */
+    val me: String?
+
+    /** Lus sur l'appareil, jamais par le réseau. */
+    suspend fun recent(): List<ShareableFile>
+
+    suspend fun copy(file: ShareableFile): ComposerFileCopy
+}
+
+/** Ce qu'a donné la copie d'un fichier choisi. */
+sealed interface ComposerFileCopy {
+    /** Dans un dossier à nous, sous son nom d'origine ; l'appelant en devient propriétaire. */
+    data class Ready(val file: File) : ComposerFileCopy
+
+    /** La pièce n'est plus servie : elle quitte la liste. */
+    data object Gone : ComposerFileCopy
+
+    /** Pas pour l'instant : la ligne reste. */
+    data object Unreachable : ComposerFileCopy
+}
+
+/** Les fichiers du compte connecté : la base de l'appareil, et les sons que l'écoute a déjà gardés entiers. */
+@Singleton
+class SessionComposerFiles @Inject constructor(
+    @ApplicationContext context: Context,
+    messages: MessageDao,
+    attachments: AttachmentRepository,
+    private val cache: TypedMediaCache,
+    @MediaDownloadClient client: OkHttpClient,
+    private val config: MeeshyConfig,
+    private val session: SessionRepository,
+) : ComposerFilesSource {
+    private val reader = ShareableFilesReader(messages::fileCandidates) { addressOf(it.fileUrl) != null }
+    private val copier = ComposerFileCopier(
+        root = File(context.cacheDir, "composer-files"),
+        cached = { file -> addressOf(file.fileUrl)?.takeIf { file.kind == ConversationMediaKind.AUDIO }?.let { cache.file(MediaCacheCategory.AUDIO, it) } },
+        address = attachments::address,
+        resolve = ::addressOf,
+        downloader = MediaFileDownloader(client),
+    )
+
+    override val me: String? get() = session.currentUserId
+
+    override suspend fun recent(): List<ShareableFile> = withContext(Dispatchers.IO) { reader.read() }
+
+    override suspend fun copy(file: ShareableFile): ComposerFileCopy = copier.copy(file)
+
+    /** `null` pour un fichier de l'appareil ou un hôte étranger : une pièce ne se cherche que chez nous. */
+    private fun addressOf(served: String): String? = resolveSafeMediaUrl(served, config.apiBaseUrl)
+        ?.takeIf { it.startsWith(config.serverOrigin.trimEnd('/') + "/") || PushTrustedOrigin.isTrustedMediaUrl(it) }
+}
+
+/** La lecture de la base, page après page, jusqu'à [LIMIT] fichiers ou la fin (iOS `ShareableFileAttachments.read`). */
+internal class ShareableFilesReader(
+    private val page: suspend (limit: Int, offset: Int) -> List<MessageEntity>,
+    private val lists: (ShareableFile) -> Boolean,
+) {
+    suspend fun read(): List<ShareableFile> {
+        var files = emptyList<ShareableFile>()
+        var offset = 0
+        while (files.size < LIMIT) {
+            val rows = page(PAGE, offset)
+            files = ShareableFile.distinct(files + rows.flatMap(::filesOf).filter(lists))
+            if (rows.size < PAGE) break
+            offset += PAGE
+        }
+        return files.take(LIMIT)
+    }
+
+    private fun filesOf(row: MessageEntity): List<ShareableFile> =
+        runCatching { ShareableFile.of(MeeshyApi.json.decodeFromString<ApiMessage>(row.payload)) }.getOrDefault(emptyList())
+
+    companion object {
+        const val LIMIT = 60
+        const val PAGE = 120
+    }
+}
+
+/**
+ * La copie locale d'un fichier choisi (iOS `ComposerFileCopier`) : celle que l'appareil a déjà, sinon téléchargée depuis une
+ * adresse redemandée. L'adresse gardée ne sert que si la passerelle ne répond pas et qu'elle vaut encore.
+ */
+internal class ComposerFileCopier(
+    private val root: File,
+    private val cached: (ShareableFile) -> File?,
+    private val address: suspend (attachmentId: String) -> AttachmentAddress,
+    private val resolve: (String) -> String?,
+    private val downloader: MediaFileDownloader,
+    private val now: () -> Long = System::currentTimeMillis,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+) {
+    suspend fun copy(file: ShareableFile): ComposerFileCopy = withContext(io) {
+        root.listFiles()?.forEach(File::delete)
+        val folder = File(root, UUID.randomUUID().toString()).apply { mkdirs() }
+        val outcome = try {
+            fill(File(folder, file.leafName ?: UNNAMED), file)
+        } catch (gone: MediaGoneException) {
+            ComposerFileCopy.Gone
+        } catch (refused: MediaHttpException) {
+            if (refused.statusCode in AttachmentRepository.GONE_STATUSES) ComposerFileCopy.Gone else ComposerFileCopy.Unreachable
+        } catch (down: IOException) {
+            ComposerFileCopy.Unreachable
+        } catch (cancelled: CancellationException) {
+            folder.deleteRecursively()
+            throw cancelled
+        }
+        if (outcome !is ComposerFileCopy.Ready) folder.deleteRecursively()
+        outcome
+    }
+
+    private suspend fun fill(target: File, file: ShareableFile): ComposerFileCopy {
+        cached(file)?.let { return ComposerFileCopy.Ready(it.copyTo(target)) }
+        val served = when (val answer = address(file.attachmentId)) {
+            is AttachmentAddress.Fresh -> answer.url
+            AttachmentAddress.Gone -> return ComposerFileCopy.Gone
+            AttachmentAddress.Unavailable -> file.fileUrl.takeUnless { file.isAddressExpired(now()) }
+        }
+        val url = served?.let(resolve) ?: return ComposerFileCopy.Unreachable
+        val staged = downloader.download(url, target.parentFile ?: root, file.fileSize) { _, _ -> }.file
+        return if (staged.renameTo(target)) ComposerFileCopy.Ready(target) else ComposerFileCopy.Unreachable
+    }
+
+    private companion object {
+        const val UNNAMED = "file"
+    }
+}
