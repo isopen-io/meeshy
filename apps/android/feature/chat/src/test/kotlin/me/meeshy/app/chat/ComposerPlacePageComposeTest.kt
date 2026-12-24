@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -124,6 +125,9 @@ class ComposerPlacePageComposeTest {
     private fun map() = compose.onNodeWithTag(PLACE_MAP_TAG)
     private fun confirm() = compose.onNodeWithText(string(R.string.common_confirm))
 
+    /** Une réponse venue d'un autre fil passe par la boucle principale, que `waitUntil` seul ne fait pas tourner ici. */
+    private fun waitFor(condition: () -> Boolean) = compose.waitUntil(5_000) { compose.waitForIdle(); condition() }
+
     @Test
     fun `l'onglet Position montre la recherche et la carte tout de suite, sans bouton intermédiaire`() {
         grantLocation()
@@ -145,6 +149,7 @@ class ComposerPlacePageComposeTest {
         assertThat(fixes.calls).isEqualTo(0)
 
         openTab(TAB)
+        waitFor { fixes.calls > 0 }
         compose.waitForIdle()
         assertThat(fixes.calls).isEqualTo(1)
     }
@@ -156,7 +161,7 @@ class ComposerPlacePageComposeTest {
         compose.onNodeWithText(string(WHY)).assertDoesNotExist()
 
         openTab(TAB)
-        compose.onNodeWithText(string(WHY)).assertExists()
+        waitFor { compose.onAllNodesWithText(string(WHY)).fetchSemanticsNodes().isNotEmpty() }
         assertThat(fixes.calls).isEqualTo(0)
     }
 
@@ -165,7 +170,7 @@ class ComposerPlacePageComposeTest {
         grantLocation()
         openPanel()
         openTab(TAB)
-        compose.waitUntil(5_000) { picker.state.value.address != null }
+        waitFor { picker.state.value.address != null }
 
         confirm().performScrollTo().assertIsEnabled().performClick()
         compose.waitForIdle()
@@ -181,7 +186,7 @@ class ComposerPlacePageComposeTest {
         openTab(TAB)
         compose.onNodeWithText(string(R.string.location_search_placeholder)).performTextInput("gare")
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(LocationSearchPlan.SEARCH_DEBOUNCE_MS))
-        compose.waitUntil(5_000) { picker.state.value.results.isNotEmpty() }
+        waitFor { picker.state.value.results.isNotEmpty() }
         compose.waitForIdle()
 
         map().assertDoesNotExist()
