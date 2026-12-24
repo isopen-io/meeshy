@@ -36,6 +36,7 @@ LEGACY_CAPTION_ID = "call-call-1-1200"
 ERROR_RESULT_KEYS = {
     'messageId', 'translatedText', 'sourceLanguage', 'targetLanguage',
     'confidenceScore', 'processingTime', 'modelType', 'error',
+    'conversationId', 'acceptedErrorCodes',
 }
 
 # Lu par le publieur pour dire un échec (#26284), jamais recopié sur le fil.

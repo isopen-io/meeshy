@@ -82,7 +82,10 @@ class CallRecordingFeatureController @Inject constructor(
     override fun onTransition(previous: CallState, next: CallState, session: CallSessionInfo) {
         when (next) {
             is CallState.Ended, CallState.Idle -> end()
-            else -> host.update(session.callId, session.config.conversationId, established = next is CallState.Connected)
+            else -> {
+                host.update(session.callId, session.config.conversationId, established = next is CallState.Connected)
+                if (next is CallState.Connected && previous !is CallState.Connected) recording.verifyRegime()
+            }
         }
     }
 

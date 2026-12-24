@@ -285,6 +285,7 @@
     <string name="call_recording_kind_hint">Choisissez ce qui sera enregistré ; chaque participant doit ensuite accepter</string>
     <string name="call_recording_kind_video">Vidéo</string>
     <string name="call_recording_refuse">Refuser</string>
+    <string name="call_recording_refused_e2ee">Pas d’enregistrement : chiffrement de bout en bout actif ou non vérifié</string>
     <string name="call_recording_saveFailed">L’enregistrement n’a pas pu être ajouté</string>
     <string name="call_recording_saved">L’enregistrement a été ajouté à la conversation</string>
     <string name="call_recording_someone">Un participant</string>
