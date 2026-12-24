@@ -1,0 +1,125 @@
+/* LA FEUILLE DE TRADUCTION (K58, #26313) — des rangées de 44, un titre par groupe, rien d'autre. */
+@layer components {
+  .kit-translate {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ios-space-md);
+    padding-inline: var(--ios-space-lg);
+  }
+
+  .kit-translate__heading {
+    margin: 0;
+    font-size: var(--text-caption);
+    font-weight: 600;
+    color: var(--color-ios-ink-2);
+    text-align: start;
+  }
+
+  .kit-translate__list {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .kit-translate__row {
+    display: flex;
+    align-items: center;
+    gap: var(--ios-space-md);
+    min-block-size: var(--target-min);
+  }
+
+  .kit-translate__choice {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: var(--ios-space-md);
+    min-inline-size: 0;
+    min-block-size: var(--target-min);
+    border-radius: var(--ios-radius-sm);
+    text-align: start;
+    color: inherit;
+  }
+
+  .kit-translate__choice:active {
+    background: color-mix(in srgb, currentColor 8%, transparent);
+  }
+
+  @media (hover: hover) {
+    .kit-translate__choice:hover {
+      background: color-mix(in srgb, currentColor 5%, transparent);
+    }
+  }
+
+  .kit-translate__texts {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-inline-size: 0;
+    padding-block: var(--ios-space-xs);
+  }
+
+  .kit-translate__name {
+    display: block;
+    font-size: var(--text-body);
+    overflow-wrap: anywhere;
+  }
+
+  /* Les noms viennent en minuscule (« français ») ; en tête de rangée, une capitale. */
+  .kit-translate__name::first-letter {
+    text-transform: uppercase;
+  }
+
+  .kit-translate__choice[aria-current] .kit-translate__name {
+    font-weight: 700;
+  }
+
+  .kit-translate__detail,
+  .kit-translate__empty {
+    font-size: var(--text-caption);
+    color: var(--color-ios-ink-2);
+    overflow-wrap: anywhere;
+  }
+
+  .kit-translate__detail[data-tone='error'] {
+    color: var(--color-error);
+  }
+
+  [data-surface='dark'] .kit-translate__detail[data-tone='error'] {
+    color: inherit;
+  }
+
+  .kit-translate__check {
+    flex: none;
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    color: var(--color-ios-ink-2);
+  }
+
+  [data-surface='dark'] .kit-translate__check {
+    color: inherit;
+  }
+
+  .kit-translate__verb,
+  .kit-translate__retry {
+    font-size: var(--text-body);
+    font-weight: 600;
+    color: var(--color-ios-ink-2);
+  }
+
+  [data-surface='dark'] .kit-translate__verb,
+  [data-surface='dark'] .kit-translate__retry {
+    color: inherit;
+  }
+
+  .kit-translate__retry {
+    flex: none;
+    min-block-size: var(--target-min);
+    padding-inline: var(--ios-space-sm);
+  }
+
+  .kit-translate__empty {
+    margin: 0;
+  }
+}

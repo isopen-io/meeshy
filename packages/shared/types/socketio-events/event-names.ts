@@ -52,6 +52,12 @@ import { VIEWING_CLIENT_EVENTS, VIEWING_SERVER_EVENTS } from './viewing-event-na
 
 export const ROOMS = {
   conversation: (id: string) => `conversation:${id}`,
+  /**
+   * Les sockets SORTIES de la room d'une conversation dont elles sont toujours
+   * membres : l'écran du fil s'est fermé, la liste la montre encore (#26256).
+   * Seul ce qui se voit sur la liste s'y adresse, jamais le contenu du fil.
+   */
+  conversationClosed: (id: string) => `conversation-closed:${id}`,
   user: (id: string) => `user:${id}`,
   /**
    * Un appareil E2EE enrôlé (#3706) : seule sa socket, liée à sa session, y entre.
@@ -558,6 +564,12 @@ export const SERVER_EVENTS = {
    * Payload: `TranslationFailedEventData`
    */
   TRANSLATION_FAILED: 'translation:failed',
+
+  /**
+   * L'état d'une demande de traduction (#26312), au demandeur SEUL
+   * (`user:<id>`). La charge est `TranslationRequest` : jamais de texte.
+   */
+  TRANSLATION_REQUEST_UPDATED: 'translation:request-updated',
   /**
    * Emitted when audio translation processing has permanently failed for a
    * specific attachment (ZMQ translator returned an error code after all

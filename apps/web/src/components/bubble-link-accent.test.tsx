@@ -71,7 +71,6 @@ const render = (message: Message, onReact: (glyph: string) => void = () => {}) =
         viewerId="u-viewer"
         ephemeralDeadline={{ state: 'none' }}
         onJumpToMessage={() => {}}
-        onPickLanguage={() => {}}
         onReact={onReact}
       />,
     ),
@@ -103,7 +102,6 @@ describe('la rangée plate du mode Focal peint aussi ses liens à l’accent', (
         viewerId="u-viewer"
         ephemeralDeadline={{ state: 'none' }}
         onJumpToMessage={() => {}}
-        onPickLanguage={() => {}}
       />,
     );
     expect(html).toMatch(/<a[^>]*href="https:\/\/meeshy\.me\/c"[^>]*style="color:var\(--accent, var\(--color-ios-brand\)\)"/);

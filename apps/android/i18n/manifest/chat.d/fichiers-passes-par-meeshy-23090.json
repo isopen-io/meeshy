@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:chat": {
+      "resDir": "feature/chat/src/main/res",
+      "entries": [
+        { "catalog": "app", "iosKey": "composer.files.filter.recents", "androidName": "composer_files_filter_recents", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.files.filter.pdf", "androidName": "composer_files_filter_pdf", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.files.filter.archives", "androidName": "composer_files_filter_archives", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.files.filters", "androidName": "composer_files_filter_row", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.files.browse", "androidName": "composer_files_browse", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.files.search", "androidName": "composer_files_search", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.files.empty", "androidName": "composer_files_empty", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.files.emptyType", "androidName": "composer_files_empty_type", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.files.marks", "androidName": "composer_files_marks", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.files.sent", "androidName": "composer_files_sent", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.files.receivedFrom", "androidName": "composer_files_received_from", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.files.received", "androidName": "composer_files_received", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.files.yesterday", "androidName": "composer_files_yesterday", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.files.preparing", "androidName": "composer_files_preparing", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.files.badge.sound", "androidName": "composer_files_badge_sound", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.files.badge.document", "androidName": "composer_files_badge_document", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.panel.attachHint", "androidName": "composer_panel_attach_a11y_hint", "status": "adopted" },
+        { "catalog": "app", "iosKey": "meeshySpace.tile.rank", "androidName": "composer_panel_joined_rank", "status": "adopted" }
+      ]
+    }
+  }
+}

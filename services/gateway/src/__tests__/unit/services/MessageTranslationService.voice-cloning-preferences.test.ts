@@ -62,7 +62,8 @@ const createMockPrisma = () => ({
   participant: { findMany: jest.fn() as MockFn },
   user: { findUnique: jest.fn() as MockFn },
   userVoiceModel: { findUnique: jest.fn() as MockFn },
-  userPreferences: { findUnique: jest.fn() as MockFn }
+  userPreferences: { findUnique: jest.fn() as MockFn },
+  messageAttachment: { findUnique: (jest.fn() as MockFn).mockResolvedValue({ forwardedFromAttachmentId: null, message: { senderId: 'p-1' } }) }
 });
 
 describe('MessageTranslationService.processAudioAttachment — lecture des réglages de clonage vocal (#3735)', () => {

@@ -60,6 +60,8 @@ struct ConversationSourceView: View {
         /// Servis depuis #22448 ; absents d'une passerelle plus ancienne.
         let senderName: String?
         let conversationTitle: String?
+        /// La conversation d'où il vient : ce que le verrou juge (#26286).
+        var conversationId: String? = nil
 
         /// Le fichier se lit par son identifiant : l'adresse nue de sa clé refuse un fichier scellé au repos (#13100).
         var fileAddress: String { AttachmentsEndpoint.byAttachmentId(attachmentId: id).path }
@@ -110,6 +112,7 @@ struct ConversationSourceView: View {
     private func keepAction(_ item: Item, offered: Bool) -> (() -> Void)? {
         guard offered else { return nil }
         return {
+            guard model.mayTake(item) else { return }
             Task {
                 await kernelKeep.keepInKernel(fetching: {
                     let name = item.originalName ?? item.id
@@ -197,6 +200,7 @@ struct ConversationSourceView: View {
         case .busy:
             return
         case .join:
+            guard model.mayTake(item) else { return }
             await SourcesJoining.join(item.id, address: item.fileAddress, name: item.originalName ?? item.id,
                                       mimeType: item.mimeType, key: pieces == nil ? nil : key, state: $join, onPick: onPick)
         }

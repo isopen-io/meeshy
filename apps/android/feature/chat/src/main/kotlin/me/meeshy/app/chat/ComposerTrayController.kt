@@ -94,7 +94,7 @@ class ComposerTrayController @Inject constructor(
      * Ajoute un fichier enregistré par l'app (un vocal) : copié en arrière-plan, sans passer
      * par la mémoire ni par le fil principal, puis sa source est supprimée.
      */
-    fun stageFile(file: File, declaredMimeType: String?, fileName: String? = null, provenance: UploadProvenance = UploadProvenance.NONE) {
+    fun stageFile(file: File, declaredMimeType: String?, fileName: String? = null, provenance: UploadProvenance = UploadProvenance.NONE, sourceKey: String? = null) {
         val scope = host?.scope ?: run {
             file.delete()
             return
@@ -104,7 +104,7 @@ class ComposerTrayController @Inject constructor(
         val info = AttachmentSourceInfo(name, mime, 0L)
         scope.launch {
             try {
-                admitSource(info, provenance)?.let { placeholder -> prepareFrom(Uri.fromFile(file), placeholder, info) }
+                admitSource(info, provenance, sourceKey)?.let { placeholder -> prepareFrom(Uri.fromFile(file), placeholder, info) }
             } finally {
                 ingestor.delete(listOf(file.path))
             }
@@ -120,7 +120,7 @@ class ComposerTrayController @Inject constructor(
     }
 
     /** Une source trop lourde est refusée avant sa copie, avec un message qui le dit. */
-    private fun admitSource(info: AttachmentSourceInfo, provenance: UploadProvenance): PendingAttachment? {
+    private fun admitSource(info: AttachmentSourceInfo, provenance: UploadProvenance, sourceKey: String? = null): PendingAttachment? {
         if (!ComposerAttachmentLimits.admitsUpload(info.sizeBytes)) {
             reportTooLarge(info.fileName)
             return null
@@ -128,7 +128,7 @@ class ComposerTrayController @Inject constructor(
         if (refusedForGuest(info.fileName, info.sizeBytes)) return null
         val declared = provenance.withAudioKindFor(info.mimeType)
         return placeholderFor(info)
-            .copy(origin = declared.origin, audioKind = declared.audioKind, voicemailCallId = declared.declaredVoicemailCallId)
+            .copy(origin = declared.origin, audioKind = declared.audioKind, voicemailCallId = declared.declaredVoicemailCallId, sourceKey = sourceKey)
             .takeIf(::admit)
     }
 
@@ -299,6 +299,7 @@ class ComposerTrayController @Inject constructor(
             audioKind = original?.audioKind,
             voicemailCallId = original?.voicemailCallId,
             capturedInApp = original?.capturedInApp == true,
+            sourceKey = original?.sourceKey,
         )
     }
 

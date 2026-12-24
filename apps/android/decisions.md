@@ -1579,3 +1579,29 @@ mouvement, passe au-dessus du verre et montre un rectangle noir avant la premiè
 **Décision.** La vignette et le bandeau tiré montrent l'autre par `CallVignettePeerVideo` (la `TextureView` du cadre en
 direct, 30 images par seconde), et l'avatar reste composé dessous. Ma propre vidéo reste une surface : elle est cachée
 tant que la forme arrive. En audio, aucun relais : le bandeau paraît comme avant, comme sur iOS.
+
+## ADR-054 — 👀 « quelqu'un épie cette conversation » : un signal à côté de « est dans la conversation », jamais un second (2026-12-24, #26259, parent #26255)
+
+**Décision.**
+- **Deux lois pures, deux classes socket.** `PeekingLedger` dit qui épie, `PeekingReporterLaw` dit quoi annoncer (`:core:model`) ; `ConversationPeekingBinding` et `ConversationPeekingReporter` ne font que brancher. « Est dans la conversation » l'emporte dans le registre, quel que soit l'ordre d'arrivée.
+- **Un aperçu ne marque rien lu.** Écrire depuis la bannière tirée, c'est entrer : `ConversationPeekEntry` arrête l'épiage, annonce le regard et marque lu. Une conversation verrouillée, dont l'aperçu ne montre rien, n'annonce rien.
+- **La liste lit 👀 dans les signaux de ligne** ; les autres surfaces par `rememberConversationPeekers(id)`, au plus bas niveau. Un renouvellement ne change pas la valeur : aucune ligne ne se redessine.
+- **L'emoji se pose par `conversationPeekSlot` ou `ConversationPeekOverlay`** : l'hôte n'écrit ni taille ni position, `AvatarBadgeLayout.peek` les donne.
+- **Les écouteurs se reposent à chaque session** : `SocketManager.disconnect` oublie ceux qui y sont inscrits.
+
+**Écarté.** Un `LocalConversationPeekers` lu par `MeeshyAvatar` lui-même : l'atome ne sait pas si l'avatar est celui d'une conversation ou d'une personne, et 👀 serait apparu sur des profils.
+
+**Preuve.** `ConversationPeekingTest`, `PeekingReporterLawTest`, `SocketEventsPeekingTest`, `AvatarBadgeLayoutTest` (`:core:model`) ; `ConversationPeekingBindingTest`, `ConversationPeekingReporterTest`, `ConversationPeekEntryTest` (`:sdk-core`) ; `ConversationPeekSurfacesTest` (`:sdk-ui`) ; `ConversationRowRecompositionTest`, `ConversationPeekViewModelTest` (`:feature:conversations`).
+
+## ADR-055 — Toucher 👀 dit qui épie ; l'historique d'une conversation privée vit dans la mémoire du téléphone (2026-12-24, #26295, suite d'ADR-054)
+
+**Décision.**
+- **Le journal est dérivé, jamais reçu.** `PeekingJournal` compare ce que l'écran montrait avant et après chaque événement, à l'horloge du téléphone : un renouvellement ne change rien, donc n'écrit rien. Il tient en mémoire (50 épiages par conversation, 200 conversations) ; ni disque, ni réseau, ni champ de contrat.
+- **`SessionEnded` devient deux événements.** `LinkLost` (notre socket coupe) ferme les épiages et laisse la même ligne se rouvrir si la personne revient dans les 45 s ; `AccountLeft` (déconnexion, changement de compte) efface tout.
+- **👀 est un bouton là où l'hôte le demande** (`onTap` de `AvatarPeekBadge` et `ConversationPeekOverlay`) : la liste et l'en-tête. Ailleurs il reste un signe, sans zone ni geste.
+- **48 dp centrés sur 👀, partagés avec le visage au plus proche des deux centres.** Sur un avatar de 44 dp, cette zone couvre le centre du visage ; la donner entière à 👀 volerait le profil. Le doigt posé n'est pas consommé : l'appui long et le balayage restent à l'avatar et à la ligne.
+- **La feuille vit au niveau de l'écran** (`ConversationListDialog.Peekers`, `ChatHeaderHost`) : une ligne qui remonte dans la liste, ou un en-tête qui se replie, ne la ferme pas.
+
+**Écarté.** Un historique servi par la passerelle (il deviendrait une trace de surveillance) ; un `combinedClickable` sur 👀, qui consomme le doigt posé et retire l'appui long à l'avatar.
+
+**Preuve.** `PeekingJournalTest`, `ConversationPeekSubjectTest`, `ConversationPeekingTest`, `AvatarBadgeLayoutTest` (`:core:model`) ; `ConversationPeekingBindingTest` (`:sdk-core`) ; `ConversationPeekersSheetTest` (`:sdk-ui`) ; `ChatHeaderPeekTest`, `ChatHeaderAvatarDoorTest` (`:feature:chat`) ; `ConversationRowAvatarTest`, `ConversationListDialogsTest` (`:feature:conversations`).

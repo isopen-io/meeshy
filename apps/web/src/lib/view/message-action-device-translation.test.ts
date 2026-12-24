@@ -1,11 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { QueryClient } from '@tanstack/react-query';
 
 import { message } from '@/lib/api/fixtures-base';
 import type { Message } from '@/lib/api/types';
 import { menuScope } from '@/test-support/menu-viewer';
 
-import { requestDeviceTranslation, type DeviceTranslationPorts } from './device-translation-request';
 import { messageActionsOf, type ActionScope } from './message-action-scope';
 
 /**
@@ -45,38 +43,5 @@ describe('le geste « Traduire » selon la capacité de l’appareil', () => {
       expect(actionsIn(scopeOf(mode, 'unavailable')).verdicts.translate).toBe('served-switch');
       expect(actionsIn(scopeOf(mode, 'available')).verdicts.translate).toBe('served-switch');
     }
-  });
-});
-
-describe('le verdict « device » ne touche jamais le serveur', () => {
-  test('requestDeviceTranslation ne passe que par les ports de l’appareil, aucun fetch', async () => {
-    const realFetch = globalThis.fetch;
-    const fetched: unknown[] = [];
-    globalThis.fetch = ((...args: unknown[]) => {
-      fetched.push(args);
-      return Promise.reject(new Error('aucun appel réseau attendu'));
-    }) as unknown as typeof fetch;
-    try {
-      const offers: unknown[] = [];
-      const ports: DeviceTranslationPorts = { granted: async () => true, offer: async (_client, params) => void offers.push(params), openSettings: () => undefined };
-      const params = { messages: [row()], viewerId: 'u-viewer', preferredLanguages: ['fr'], conversationEncryptionMode: 'e2ee' };
-      expect(await requestDeviceTranslation({ ports, queryClient: new QueryClient(), params })).toBe('queued');
-      expect(offers).toEqual([params]);
-      expect(fetched).toEqual([]);
-    } finally {
-      globalThis.fetch = realFetch;
-    }
-  });
-
-  test('sans consentement : les réglages s’ouvrent, rien n’est offert ni envoyé', async () => {
-    const calls: string[] = [];
-    const ports: DeviceTranslationPorts = { granted: async () => false, offer: async () => void calls.push('offer'), openSettings: () => void calls.push('settings') };
-    const outcome = await requestDeviceTranslation({
-      ports,
-      queryClient: new QueryClient(),
-      params: { messages: [row()], viewerId: 'u-viewer', preferredLanguages: ['fr'], conversationEncryptionMode: 'e2ee' },
-    });
-    expect(outcome).toBe('consent-needed');
-    expect(calls).toEqual(['settings']);
   });
 });

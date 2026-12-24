@@ -82,6 +82,10 @@ function makePrismaMock(overrides: {
     messageAttachment: { findUnique: jest.fn<any>().mockResolvedValue(messageAttachment) },
     message: { findUnique: jest.fn<any>().mockResolvedValue(message) },
     participant: { findFirst: jest.fn<any>().mockResolvedValue(participant) },
+    user: {
+      findUnique: jest.fn<any>().mockResolvedValue({ dataProcessingConsentAt: new Date(0), voiceDataConsentAt: new Date(0) }),
+    },
+    userPreferences: { findUnique: jest.fn<any>().mockResolvedValue(null) },
   } as any;
 }
 
@@ -230,7 +234,7 @@ describe('POST /api/v1/voice/translate — attachmentId with existing translatio
     translationService.getAttachmentWithTranscription = jest.fn<any>().mockResolvedValue({
       attachment: { id: 'att-1' },
       transcription: { text: 'hello' },
-      translatedAudios: [{ language: 'fr' }],
+      translatedAudios: [{ targetLanguage: 'fr' }],
     });
     const { app } = await buildApp({ translationService });
     const res = await app.inject({
@@ -244,6 +248,51 @@ describe('POST /api/v1/voice/translate — attachmentId with existing translatio
 });
 
 describe('POST /api/v1/voice/translate — attachmentId kicks off translation', () => {
+  it('la langue parlée ne manque jamais : la demander ne relance rien (#26323)', async () => {
+    const translationService = makeTranslationService();
+    translationService.getAttachmentWithTranscription = jest.fn<any>().mockResolvedValue({
+      attachment: { id: 'att-1' },
+      transcription: { text: 'bonjour', language: 'fr' },
+      translatedAudios: [{ targetLanguage: 'en', voiceCloned: false }],
+    });
+    const { app } = await buildApp({ translationService });
+    const res = await app.inject({ method: 'POST', url: `${PREFIX}/translate`, payload: { attachmentId: 'att-1', targetLanguages: ['fr', 'en'] } });
+    expect(res.json().data.status).toBe('completed');
+    expect(translationService.translateAttachment).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('refait la langue demandée quand seule une AUTRE langue reste servable (#26323)', async () => {
+    const translationService = makeTranslationService();
+    translationService.getAttachmentWithTranscription = jest.fn<any>().mockResolvedValue({
+      attachment: { id: 'att-1' },
+      transcription: { text: 'hello' },
+      translatedAudios: [{ targetLanguage: 'fr', voiceCloned: true }, { targetLanguage: 'es', voiceCloned: false }],
+    });
+    const { app } = await buildApp({ translationService });
+    const res = await app.inject({ method: 'POST', url: `${PREFIX}/translate`, payload: { attachmentId: 'att-1', targetLanguages: ['fr', 'es'] } });
+    expect(translationService.translateAttachment).toHaveBeenCalledWith('att-1', expect.objectContaining({ targetLanguages: ['fr'] }));
+    expect(res.json().data.translatedAudios).toEqual([expect.objectContaining({ targetLanguage: 'es' })]);
+    await app.close();
+  });
+
+  it('ne ressert pas une piste clonée sans l’accord actuel de la personne qui parle (#26323)', async () => {
+    const translationService = makeTranslationService();
+    translationService.getAttachmentWithTranscription = jest.fn<any>().mockResolvedValue({
+      attachment: { id: 'att-1' },
+      transcription: { text: 'hello' },
+      translatedAudios: [{ targetLanguage: 'fr', voiceCloned: true }],
+    });
+    const { app } = await buildApp({ translationService });
+    const res = await app.inject({
+      method: 'POST', url: `${PREFIX}/translate`,
+      payload: { attachmentId: 'att-1', targetLanguages: ['fr'] },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(translationService.translateAttachment).toHaveBeenCalled();
+    await app.close();
+  });
+
   it('returns 200 with taskId when translation starts', async () => {
     const translationService = makeTranslationService();
     translationService.getAttachmentWithTranscription = jest.fn<any>().mockResolvedValue({
@@ -597,7 +646,7 @@ describe('les charges utiles `attachment` / `transcription` traversent le séria
       audioUrl: '/uploads/translated/att-1_en.mp3',
       durationMs: 8000,
       format: 'mp3',
-      voiceCloned: true,
+      voiceCloned: false,
       voiceQuality: 0.82,
       createdAt: '2026-08-22T09:00:00.000Z',
     };
@@ -788,7 +837,7 @@ const CONVERSATION_ID = 'ccccccccccccccccccccccc';
 const OTHER_USER_ID = '507f1f77bcf86cd799439099';
 
 describe('POST /api/v1/voice/translate — #3624 appartenance à la conversation', () => {
-  it("refuse un compte authentifié qui n'est PAS membre de la conversation — 403, sans déclencher AUCUNE traduction", async () => {
+  it("refuse un compte authentifié qui n'est PAS membre de la conversation — 404 comme une pièce inconnue, sans déclencher AUCUNE traduction", async () => {
     const getAttachmentWithTranscription = jest.fn<any>();
     const translateAttachment = jest.fn<any>();
     const translationService = makeTranslationService({ getAttachmentWithTranscription, translateAttachment });
@@ -804,7 +853,7 @@ describe('POST /api/v1/voice/translate — #3624 appartenance à la conversation
       payload: { attachmentId: 'att-1', targetLanguages: ['fr'] },
     });
 
-    expect(res.statusCode).toBe(403);
+    expect(res.statusCode).toBe(404);
     expect(getAttachmentWithTranscription).not.toHaveBeenCalled();
     expect(translateAttachment).not.toHaveBeenCalled();
     await app.close();
@@ -862,7 +911,7 @@ describe('POST /api/v1/voice/translate — #3624 appartenance à la conversation
       payload: { attachmentId: 'att-1', targetLanguages: ['fr'] },
     });
 
-    expect(res.statusCode).toBe(403);
+    expect(res.statusCode).toBe(404);
     expect(getAttachmentWithTranscription).not.toHaveBeenCalled();
     await app.close();
   });
@@ -891,7 +940,7 @@ describe('POST /api/v1/voice/translate — #3624 appartenance à la conversation
 });
 
 describe('POST /api/v1/voice/translate/async — #3624 appartenance à la conversation', () => {
-  it("refuse un compte authentifié qui n'est PAS membre de la conversation — 403, sans déclencher AUCUNE traduction", async () => {
+  it("refuse un compte authentifié qui n'est PAS membre de la conversation — 404 comme une pièce inconnue, sans déclencher AUCUNE traduction", async () => {
     const translateAttachment = jest.fn<any>();
     const translationService = makeTranslationService({ translateAttachment });
     const prisma = makePrismaMock({
@@ -906,14 +955,14 @@ describe('POST /api/v1/voice/translate/async — #3624 appartenance à la conver
       payload: { attachmentId: 'att-1', targetLanguages: ['fr'] },
     });
 
-    expect(res.statusCode).toBe(403);
+    expect(res.statusCode).toBe(404);
     expect(translateAttachment).not.toHaveBeenCalled();
     await app.close();
   });
 });
 
 describe('POST /api/v1/voice/transcribe — #3624 appartenance à la conversation', () => {
-  it("refuse un compte authentifié qui n'est PAS membre de la conversation — 403, sans déclencher AUCUNE transcription", async () => {
+  it("refuse un compte authentifié qui n'est PAS membre de la conversation — 404 comme une pièce inconnue, sans déclencher AUCUNE transcription", async () => {
     const getAttachmentWithTranscription = jest.fn<any>();
     const transcribeAttachment = jest.fn<any>();
     const translationService = makeTranslationService({ getAttachmentWithTranscription, transcribeAttachment });
@@ -929,7 +978,7 @@ describe('POST /api/v1/voice/transcribe — #3624 appartenance à la conversatio
       payload: { attachmentId: 'att-1' },
     });
 
-    expect(res.statusCode).toBe(403);
+    expect(res.statusCode).toBe(404);
     expect(getAttachmentWithTranscription).not.toHaveBeenCalled();
     expect(transcribeAttachment).not.toHaveBeenCalled();
     await app.close();

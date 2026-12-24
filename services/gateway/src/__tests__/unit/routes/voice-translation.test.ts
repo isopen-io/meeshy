@@ -132,6 +132,10 @@ function makePrismaMock(overrides: Record<string, any> = {}) {
     participant: {
       findFirst: jest.fn<any>().mockResolvedValue({ id: 'participant-1' }),
     },
+    user: {
+      findUnique: jest.fn<any>().mockResolvedValue({ dataProcessingConsentAt: new Date(0), voiceDataConsentAt: new Date(0) }),
+    },
+    userPreferences: { findUnique: jest.fn<any>().mockResolvedValue(null) },
     ...overrides,
   };
 }
@@ -330,7 +334,7 @@ describe('POST /api/v1/voice/translate', () => {
       getAttachmentWithTranscription: jest.fn<any>().mockResolvedValue({
         attachment: { id: 'att-1' },
         transcription: { text: 'bonjour', language: 'fr' },
-        translatedAudios: [{ language: 'en', audioUrl: 'http://example.com/audio.mp3' }],
+        translatedAudios: [{ targetLanguage: 'en', audioUrl: 'http://example.com/audio.mp3' }],
       }),
     });
     const cachedApp = await buildApp({ translationService: translSvc });
@@ -918,8 +922,8 @@ describe('POST /voice/translate[/async] — clonage vocal à 18 ans révolus (#1
     expect(await sentClone('/translate/async', MINOR, true)).toBe(false);
   });
 
-  it('ne clone pas sans date de naissance (fail-closed)', async () => {
-    expect(await sentClone('/translate/async', null)).toBe(false);
+  it('clone sur le seul accord, sans date de naissance (#26323)', async () => {
+    expect(await sentClone('/translate/async', null)).toBe(true);
   });
 
   it('un clone refusé par l’appelant reste refusé', async () => {

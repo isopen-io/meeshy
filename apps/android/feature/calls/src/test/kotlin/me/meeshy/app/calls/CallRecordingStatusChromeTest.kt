@@ -51,7 +51,7 @@ class CallRecordingStatusChromeTest {
             override suspend fun upload(file: File, mimeType: String): Result<String> = Result.success("att")
         }
         val encryption = object : CallRecordingEncryptionGate {
-            override suspend fun isEndToEnd(conversationId: String?): Boolean = false
+            override suspend fun isEndToEnd(conversationId: String?): Boolean? = false
         }
         val controller = CallRecordingController(signals, capturer, uploader, mockk(relaxed = true), { "me" }, encryption)
         controller.host = CallRecordingCallHost().apply { update("c1", "conv1", established = true) }

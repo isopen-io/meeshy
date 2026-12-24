@@ -36,7 +36,11 @@ LEGACY_CAPTION_ID = "call-call-1-1200"
 ERROR_RESULT_KEYS = {
     'messageId', 'translatedText', 'sourceLanguage', 'targetLanguage',
     'confidenceScore', 'processingTime', 'modelType', 'error',
+    'conversationId', 'acceptedErrorCodes',
 }
+
+# Lu par le publieur pour dire un échec (#26284), jamais recopié sur le fil.
+REPLY_CONTEXT_KEYS = {'conversationId', 'acceptedErrorCodes'}
 
 SILENT_TASKS = [
     pytest.param(False, CAPTION_ID, id="sous-titre"),
@@ -181,7 +185,7 @@ async def test_the_error_result_published_keeps_its_shape():
     await _single(_task(CAPTION_ID), _Service(), publisher)
 
     _, _, error_result = publisher.calls[1]
-    assert set(error_result) == ERROR_RESULT_KEYS
+    assert set(error_result) == ERROR_RESULT_KEYS | REPLY_CONTEXT_KEYS
     assert error_result['translatedText'] == SPOKEN
     assert error_result['messageId'] == CAPTION_ID
 
@@ -237,7 +241,7 @@ async def test_a_failing_batch_with_a_silent_task_never_logs_its_text(caplog, at
     await _batch(tasks, _Service(fail=True), publisher)
 
     assert SPOKEN not in _logged(caplog)
-    assert [set(result) for _, _, result in publisher.calls] == [ERROR_RESULT_KEYS] * 2
+    assert [set(result) for _, _, result in publisher.calls] == [ERROR_RESULT_KEYS | REPLY_CONTEXT_KEYS] * 2
 
 
 @pytest.mark.unit
@@ -314,6 +318,17 @@ async def test_the_handler_still_sends_the_same_payload_once_under_a_caption_reg
     assert sent['type'] == 'translation_completed'
     assert sent['result']['translatedText'] == "The safe code is 4471, door B."
     assert sent['result']['messageId'] == CAPTION_ID
+
+
+@pytest.mark.unit
+async def test_the_reply_context_never_reaches_the_wire():
+    handler, pub_socket = _handler(None)
+    context = {'conversationId': 'conv-1', 'acceptedErrorCodes': ('TRANSLATION_FAILED',)}
+
+    await handler._publish_translation_result("task-1", {**_valid_result(MESSAGE_ID), **context}, "en")
+
+    sent = json.loads(pub_socket.send.call_args.args[0].decode("utf-8"))
+    assert REPLY_CONTEXT_KEYS.isdisjoint({*sent, *sent['result']})
 
 
 def _translation_service(engine):

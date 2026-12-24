@@ -255,6 +255,7 @@ describe('tri, filtres et pagination — dans l’adresse, dans la liste blanche
       'Modèle de l’agent',
       'Agent',
       'Barème de points',
+      'Langues traduites par défaut',
     ]);
     expect(names('period')).toEqual(['Toute la période', '24 heures', '7 jours', '30 jours', '90 jours']);
   });

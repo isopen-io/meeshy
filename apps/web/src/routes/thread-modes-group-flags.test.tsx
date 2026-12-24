@@ -1,3 +1,4 @@
+import { act } from 'react';
 import type { Virtualizer } from '@tanstack/react-virtual';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
@@ -7,13 +8,14 @@ import { place } from '@/lib/grouping';
 import type { ThreadScene } from '@/lib/reading-mode/scene';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { translationHostOf, WithTranslation, type TranslationGesture } from '@/test-support/message-translation';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 
 import { ThreadModes } from './thread-modes';
 
 /**
  * #24663, SUR LE CHEMIN PRODUIT — `place()` élit le dernier message
- * TRADUISIBLE d'une suite qui finit par un sticker, et le drapeau de son pied
+ * TRADUISIBLE d'une suite qui finit par un sticker, et l’action « Voir en français » de son pied
  * remet au fil le choix de TOUTE la suite, dans les trois modes de lecture.
  */
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -82,7 +84,7 @@ const messageOf = (id: string, minute: number, overrides: Partial<Message> = {})
 
 const PLACED = place(
   [messageOf('m-1', 1), messageOf('m-2', 2), messageOf('m-3', 3, { content: '', translations: [] })],
-  { locale: 'fr', now: Date.parse('2026-12-18T12:00:00.000Z') },
+  { locale: 'fr', now: Date.parse('2026-12-18T12:00:00.000Z'), offersTranslation: (message) => message.content !== '' },
 );
 
 const virtualizerOf = (count: number): Virtualizer<HTMLElement, Element> =>
@@ -96,17 +98,18 @@ const virtualizerOf = (count: number): Virtualizer<HTMLElement, Element> =>
 const VIEWER: Viewer = { id: 'u-viewer', username: 'viewer', displayName: 'Vous' } as unknown as Viewer;
 const SCENE: ThreadScene = { elected: null, noteProgrammaticScroll: () => {} } as unknown as ThreadScene;
 
-for (const mode of ['bubbles', 'focal', 'script'] as const) describe(`les drapeaux d’une suite qui finit par un sticker — ${mode}`, () => {
-  test('le pied du dernier message traduisible porte les drapeaux, et son choix vaut pour la suite', async () => {
-    const picks: Array<readonly [string, string, readonly string[] | undefined]> = [];
+for (const mode of ['bubbles', 'focal', 'script'] as const) describe(`l’action de traduction d’une suite qui finit par un sticker — ${mode}`, () => {
+  test('le pied du dernier message traduisible porte l’action, et elle vaut pour la suite', async () => {
+    const journal: TranslationGesture[] = [];
     const host = await mounter.mount(
+      <WithTranslation host={translationHostOf(journal)}>
       <ThreadModes
         mode={mode}
         viewer={VIEWER}
         placed={PLACED}
         virtualizer={virtualizerOf(PLACED.length)}
         scene={SCENE}
-        readerLanguages={['fr']}
+        readerLanguages={[]}
         group
         highlightedId={null}
         expiredIds={new Set()}
@@ -115,15 +118,13 @@ for (const mode of ['bubbles', 'focal', 'script'] as const) describe(`les drapea
         unreadSeparatorMessageId={null}
         unreadCount={0}
         selection={null}
-        onPickLanguage={(id, code, members) => picks.push([id, code, members])}
-      />,
+      />
+      </WithTranslation>,
     );
-    const flags = [...host.querySelectorAll<HTMLButtonElement>('[data-row-bottom-line] [data-prism-flag], [data-message] [data-prism-flag]')];
-    const carrierFlag = host.querySelector<HTMLButtonElement>('[data-message="m-2"] [data-prism-flag="en"]');
-    expect(carrierFlag).not.toBeNull();
-    expect(host.querySelector('[data-message="m-1"] [data-prism-flag]')).toBeNull();
-    expect(flags.length).toBeGreaterThan(0);
-    carrierFlag?.click();
-    expect(picks).toEqual([['m-2', 'en', ['m-1', 'm-2', 'm-3']]]);
+    const action = host.querySelector<HTMLButtonElement>('[data-message="m-2"] [data-kit-translation-mark] button');
+    expect(action?.textContent).toBe('Voir en français');
+    expect(host.querySelector('[data-message="m-1"] [data-kit-translation-mark]')).toBeNull();
+    act(() => action?.click());
+    expect(journal).toEqual([['show', 'm-2', 'fr', ['m-1', 'm-2', 'm-3']]]);
   });
 });

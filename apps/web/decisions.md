@@ -6728,3 +6728,20 @@ Un appel GSM déjà en cours livre une piste micro muette dès son acquisition :
 **La réouverture.** L'écran grandit depuis le centre mesuré de la bulle en partant transparent au dixième : démontée à l'instant, la bulle laissait voir la liste nue pendant les 220 ms de l'arrivée. `lib/calls/call-bubble-handoff.ts` retient l'appel dont la bulle reste montée, sous l'écran, inerte, cachée au lecteur d'écran et SORTIE de la couche supérieure (un popover resterait au-dessus de l'écran). L'arrivée de l'écran la rend (`useViewMotion`) ; la replier de nouveau, raccrocher ou changer d'appel aussi. Sans mouvement possible (moteur absent), elle part à l'instant où l'écran est là.
 
 **Écartée.** Une durée fixe (220 ms) : elle mesurerait le mouvement, pas l'arrivée de l'écran, dont le chunk peut suspendre.
+
+## D-280 — Épier une conversation n'est pas y être : l'aperçu annonce `peeking:*`, ne marque rien lu, et 👀 se lit sur l'avatar de la conversation partout où elle se liste (2026-12-24, #26258)
+
+- **Le signe vit sur la CONVERSATION, pas sur la personne.** `ConversationAvatar` (`components/conversation-avatar.tsx`) est l'avatar de toute liste de conversations ; il lit ses propres épieurs (`peekersIn`, liste vide stable), donc lui seul se redessine. Une nouvelle liste le monte à la place d'`Avatar`, avec `PeekSpoken` dans le nom de la ligne.
+- **Un fil a deux façons d'exister** (`useThreadPresence`) : ouvert, il dit `viewing:*` ; en aperçu, `peeking:*`. Jamais les deux.
+- **Rien n'est marqué lu tant qu'on épie**, y compris quand l'aperçu se ferme sur le Résumé — ce chemin marquait. Envoyer ou réagir (`peek-engagement.ts`) met fin à l'épiage : la frontière part à l'instant, comme `ConversationReadGate` sur iOS. Défiler, écouter, ouvrir une image n'y mettent pas fin.
+- **Les phrases sont un module à la demande** (`interface-catalogs/peeking-texts.ts`), chargé au premier épiage servi : le catalogue commun est à son plafond.
+- **Écarté** : `aria-live` (la liste parlerait toute seule) et une marque à 24 px (sous le plancher de `resolveAvatarAdornments`).
+
+## D-281 — On voit qui épie en touchant 👀 : l'en-tête et la liste ouvrent une modale, et le journal des épiages ne vit qu'en mémoire (2026-12-24, #26295 ; complète D-280)
+
+- **Le journal se dérive de l'état montré** (`lib/api/peek-journal.ts`) : `peekingStore` l'écrit dans le même changement que ses épieurs, donc il ne peut pas les contredire. Aucun événement, aucune requête, rien sur l'appareil. 50 épiages par conversation, 200 conversations, la moins récemment touchée part.
+- **Couper n'est pas arrêter, et n'est pas changer de compte.** `cut()` sert à la coupure ET à la connexion refaite pour un jeton renouvelé (même compte) : l'épiage se ferme, et la même ligne reprend sous 45 s. `clear()` efface tout, et seul le changement d'identité l'appelle (`identity-scoped-stores.ts`).
+- **La cible est le frère de l'avatar** (`AvatarPeekTarget`, 44 px centrés sur le signe) : l'avatar est déjà un lien ou un bouton. Les listes de choix ne la posent pas, 👀 y reste un signe. Dans la liste, elle est hors du parcours `Tab` et s'atteint aux flèches (#11227).
+- **La modale est montée par le chrome différé** (`peekers-sheet-mount.tsx`), pas par la ligne qui l'ouvre : une liste virtualisée peut démonter sa ligne. 👀 peut partir pendant la lecture : `Sheet.restoreFocusTo` accepte une fonction, et le focus revient alors à l'avatar.
+- **Un épieur que la conversation ne nomme pas** (la passerelle n'y sert que cinq participants) se cherche dans la liste des membres, à l'ouverture de la modale seulement, quatre pages au plus ; au-delà, « Quelqu'un ». Un visiteur sans compte ne la demande pas (#10205).
+- **Écart avec la planche** : la croix reste au début de l'en-tête, comme toutes les feuilles du web, et la note dit « cet appareil », le web n'étant pas toujours un téléphone.

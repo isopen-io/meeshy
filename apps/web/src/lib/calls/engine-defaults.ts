@@ -15,15 +15,15 @@ import type { CaptionsContext, CaptionsPort } from './call-captions-controller';
 import { callLensStore } from './call-lens-store';
 import { createCameraEffects } from './camera-effects';
 import { repairEndedCall } from './ended-call-repair';
-import { browserConnection, dataProfileOf, negotiatedProfile, opusShapeFor, type PathProfile } from './call-data-profile';
+import { browserConnection, dataProfileOf, type PathProfile } from './call-data-profile';
 import { browserPreferenceStorage, preferredInputs, writeDevicePreference } from './call-devices';
 import { acquireCallMedia, acquireCamera, acquireChosenInput, acquireDisplay } from './call-media';
 import { createJournalRecorder, type JournalRecorder } from './call-network-journal-recorder';
 import { createCallJournalStore } from './call-network-journal-store';
-import { shapeOpusSdp, type OpusShape } from './call-opus-sdp';
-import { shapeVideoSdp, videoShapeFor } from './call-video-sdp';
 import type { QualityLoop, QualityLoopDeps } from './call-quality-loop';
 import { callPreviewConsents } from './call-preview-consent';
+import type { VideoCodecFamily } from './call-codec-probe';
+import type { shapeSentSdp, videoCodecProbe } from './call-negotiation';
 import { callStore } from './call-store';
 import { playCue, primeTones, startTone, stopTone } from './call-tones';
 import { currentCallTransport } from './call-transport';
@@ -33,7 +33,7 @@ import type { EngineExtras, EngineExtrasDeps } from './engine-extras';
 import type { EnginePreview, EnginePreviewDeps } from './engine-preview';
 import type { EngineQuality, EngineQualityDeps } from './engine-quality';
 import { browserMediaGranted } from './media-granted';
-import { createPeerLink } from './peer-link';
+import { createPeerLink, type OutgoingSignal, type PeerLinkDeps } from './peer-link';
 import { selfZoomStore, sentZoom } from './self-zoom';
 import { browserColorSupport, videoEffectsStore } from './video-effects';
 
@@ -62,9 +62,6 @@ function watchBrowserNetwork(onChange: () => void): () => void {
 
 /** Le profil de données du moment (#8697) : relu à chaque négociation, capture et relevé. */
 const currentProfile = (): PathProfile => dataProfileOf(browserConnection());
-
-/** La voix demandée au pair : le profil dégradé que la boucle tient passe dans la description suivante (#24467). */
-const negotiatedOpus = (): OpusShape => opusShapeFor(negotiatedProfile({ path: currentProfile(), live: callStore.getState().call?.quality?.profile }));
 
 const viewerId = (): string => resolveViewer({ source: apiDeps.source, session: sessionStore.getState().session }).id ?? '';
 
@@ -230,6 +227,67 @@ export function lazyPreview(ctx: EnginePreviewDeps, load: () => Promise<PreviewM
 }
 
 /**
+ * La négociation (`call-negotiation.ts` : codec matériel, réglage des descriptions envoyées)
+ * est un chunk à part (`budgets.json` › `call_negotiation`, #26280), chargé dès que le moteur
+ * se construit. Une description prête avant lui l'ATTEND : elle ne part jamais non réglée tant
+ * que le chunk arrive. S'il ne charge pas, elle part telle quelle (l'appel prime) et la suivante
+ * retente. Un candidat ICE n'attend que la description qui le précède : le pair reçoit toujours
+ * l'offre avant ses candidats. Un renvoi repart à l'identique, réglé ou non : le pair reconnaît
+ * une offre à son SDP. La sonde des codecs, elle, ne s'attend jamais (ordre statique sinon).
+ */
+type NegotiationModule = { readonly shapeSentSdp: typeof shapeSentSdp; readonly videoCodecProbe: typeof videoCodecProbe };
+
+export type Negotiation = {
+  readonly shaped: (send: PeerLinkDeps['send']) => PeerLinkDeps['send'];
+  readonly videoCodecEfficiency: () => ReadonlySet<VideoCodecFamily> | null;
+};
+
+export function lazyNegotiation(load: () => Promise<NegotiationModule> = () => import('./call-negotiation')): Negotiation {
+  let ready: NegotiationModule | null = null;
+  let loading: Promise<void> | null = null;
+  const sent = new WeakMap<OutgoingSignal, OutgoingSignal>();
+  const ensure = (): Promise<void> =>
+    (loading ??= load().then(
+      (module) => {
+        ready = module;
+        module.videoCodecProbe.prime();
+      },
+      () => void (loading = null),
+    ));
+  void ensure();
+  return {
+    videoCodecEfficiency: () => ready?.videoCodecProbe.current() ?? null,
+    shaped: (send) => {
+      let waiting: Promise<unknown> | null = null;
+      const deliver = (signal: Exclude<OutgoingSignal, { readonly type: 'ice-candidate' }>) => {
+        let shaped = sent.get(signal);
+        if (shaped === undefined) {
+          shaped = ready === null ? signal : { ...signal, sdp: ready.shapeSentSdp(signal.sdp, currentProfile(), callStore.getState().call?.quality?.profile) };
+          sent.set(signal, shaped);
+        }
+        return send(shaped);
+      };
+      return (signal) => {
+        if (signal.type === 'ice-candidate') {
+          if (waiting === null) return send(signal);
+          void waiting.then((): unknown => send(signal));
+          return;
+        }
+        if (ready !== null) return deliver(signal);
+        const handed = ensure().then(() => ({ outcome: deliver(signal) }));
+        const settled = handed.then(
+          () => undefined,
+          () => undefined,
+        );
+        waiting = settled;
+        void settled.then(() => void (waiting === settled && (waiting = null)));
+        return handed.then(async ({ outcome }) => (await outcome) ?? 'acked');
+      };
+    },
+  };
+}
+
+/**
  * Les effets de ma vidéo (#8442) : le traitement des images est un chunk à
  * part (`budgets.json` › `call_video_effects`), chargé au premier effet qui
  * change l'image — couleur, visage, flou sans caméra qui le fasse, zoom
@@ -252,6 +310,7 @@ const reports = lazyCallReports(() => import('./call-analytics-report').then((mo
 
 export function loadDefaultEngineDeps(): Omit<CallEngineDeps, 'store'> {
   journalRecorder();
+  const negotiation = lazyNegotiation();
   return {
     transport: currentCallTransport,
     viewerId,
@@ -264,7 +323,7 @@ export function loadDefaultEngineDeps(): Omit<CallEngineDeps, 'store'> {
     acquireMicrophone: () => acquireChosenInput({ kind: 'microphone', deviceId: null }),
     rememberCamera: (deviceId) => void writeDevicePreference(browserPreferenceStorage(), 'camera', deviceId),
     acquireDisplay: () => acquireDisplay(),
-    createLink: (link) => createPeerLink({ ...link, shapeSdp: (sdp) => shapeVideoSdp(shapeOpusSdp(sdp, negotiatedOpus()), videoShapeFor(currentProfile())) }),
+    createLink: (link) => createPeerLink({ ...link, send: negotiation.shaped(link.send), videoCodecEfficiency: negotiation.videoCodecEfficiency }),
     cameraEffects,
     createStream: defaultCreateStream,
     now: Date.now,

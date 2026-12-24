@@ -47,9 +47,9 @@ interface CallRecordingUploader {
     suspend fun upload(file: File, mimeType: String): Result<String>
 }
 
-/** La conversation de l'appel est-elle chiffrée de bout en bout ? Inconnue vaut non : la passerelle reste l'autorité. */
+/** La conversation de l'appel est-elle chiffrée de bout en bout ? `null` : illisible, ce qui refuse comme chiffrée. */
 interface CallRecordingEncryptionGate {
-    suspend fun isEndToEnd(conversationId: String?): Boolean
+    suspend fun isEndToEnd(conversationId: String?): Boolean?
 }
 
 internal object UnavailableCallRecordingCapturer : CallRecordingCapturer {

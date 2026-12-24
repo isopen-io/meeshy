@@ -68,6 +68,7 @@ import me.meeshy.app.inactivity.WellnessTapAnswer
 import me.meeshy.app.battery.BatteryAskTapRoute
 import me.meeshy.sdk.fall.FallSettingsGateway
 import me.meeshy.sdk.fall.FallStore
+import me.meeshy.sdk.composer.SessionComposerFiles
 import me.meeshy.sdk.friend.SessionComposerFriends
 import me.meeshy.sdk.inactivity.InactivitySettingsGateway
 import me.meeshy.sdk.inactivity.InactivityStore
@@ -78,6 +79,8 @@ import me.meeshy.sdk.sleep.SleepSettingsGateway
 import me.meeshy.sdk.sleep.SleepStore
 import me.meeshy.sdk.callavailability.CallAvailabilitySettingsGateway
 import me.meeshy.sdk.callavailability.CallAvailabilityStore
+import me.meeshy.sdk.socket.ConversationPeekReporting
+import me.meeshy.sdk.socket.ConversationPeekingBinding
 import me.meeshy.sdk.unwell.UnwellSettingsGateway
 import me.meeshy.sdk.unwell.UnwellStore
 import me.meeshy.sdk.dailyactivity.DailyActivitySettingsGateway
@@ -104,6 +107,9 @@ import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.ConversationViewingBinding
 import me.meeshy.sdk.socket.PresenceStore
 import me.meeshy.sdk.socket.RelationSocketEventsManager
+import me.meeshy.ui.component.LocalConversationPeekJournal
+import me.meeshy.ui.component.LocalConversationPeekReporting
+import me.meeshy.ui.component.LocalConversationPeekers
 import me.meeshy.ui.component.LocalMediaBaseUrl
 import me.meeshy.ui.component.LocalConversationViewers
 import me.meeshy.ui.component.LocalPresenceStore
@@ -115,6 +121,7 @@ import me.meeshy.ui.component.battery.LocalBatteryStore
 import me.meeshy.ui.component.avatar.LocalAvatarCircleStore
 import me.meeshy.sdk.relation.AvatarCircleStore
 import me.meeshy.ui.component.circles.LocalRelationSettingsChanges
+import me.meeshy.ui.component.composer.LocalComposerFiles
 import me.meeshy.ui.component.composer.LocalComposerFriends
 import me.meeshy.ui.component.fall.LocalFallSettings
 import me.meeshy.ui.component.fall.LocalFallStore
@@ -317,6 +324,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var composerFriends: SessionComposerFriends
 
+    @Inject
+    lateinit var composerFiles: SessionComposerFiles
+
     /** Le toucher de « Tu as la charge ? » ouvre la modale de la demande. */
     @Inject
     lateinit var batteryAskTap: BatteryAskTapRoute
@@ -324,6 +334,14 @@ class MainActivity : ComponentActivity() {
     /** Qui a l'écran de quelle conversation ouvert : [LocalConversationViewers] le fournit aux avatars. */
     @Inject
     lateinit var conversationViewing: ConversationViewingBinding
+
+    /** 👀 Qui épie quelle conversation : [LocalConversationPeekers] le fournit aux avatars de conversation. */
+    @Inject
+    lateinit var conversationPeeking: ConversationPeekingBinding
+
+    /** Ce qui dit au serveur qu'un aperçu est à l'écran : [LocalConversationPeekReporting] le fournit aux aperçus. */
+    @Inject
+    lateinit var conversationPeekReporting: ConversationPeekReporting
 
     /** Le Picture-in-Picture de l'appel vidéo : l'activité fournit le geste, le coordinateur la règle. */
     @Inject
@@ -446,6 +464,7 @@ class MainActivity : ComponentActivity() {
                         LocalBatteryStore provides batteryStore,
                         LocalAvatarCircleStore provides avatarCircles,
                         LocalComposerFriends provides composerFriends,
+                        LocalComposerFiles provides composerFiles,
                         LocalBatterySettings provides batterySettings,
                         LocalBatteryAsk provides batteryAsk,
                         LocalBatteryConsentLedger provides batteryConsent,
@@ -478,6 +497,9 @@ class MainActivity : ComponentActivity() {
                         LocalStepCounterSource provides stepCounterSource,
                         LocalDailyStepsReporting provides dailyStepsReporting,
                         LocalConversationViewers provides conversationViewing.viewers,
+                        LocalConversationPeekers provides conversationPeeking.peekers,
+                        LocalConversationPeekJournal provides conversationPeeking.journal,
+                        LocalConversationPeekReporting provides conversationPeekReporting,
                         // Le niveau et le rang d'un membre, posés sur sa bannière (iOS `ProfileSheetEnvironment`).
                         LocalProfileGameSlot provides gameSlot,
                         LocalVideoPictureInPicture provides videoPictureInPicture,

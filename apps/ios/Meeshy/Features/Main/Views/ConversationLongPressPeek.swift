@@ -40,6 +40,9 @@ struct ConversationLongPressPeek<Card: View, Menu: View>: View {
     /// La progression du morphisme de la carte depuis la ligne (#18722) : le
     /// menu n'apparaît qu'à son seuil (`ConversationPreviewMenuReveal`).
     var morphProgress: CGFloat = 1
+    /// La conversation dont la carte montre les messages : on l'ÉPIE tant que l'aperçu est ouvert (#26257). `nil` quand la
+    /// carte n'est plus que la pastille qu'on range.
+    var peekedConversationId: String? = nil
     /// La carte, construite pour les hauteurs servies — ses gestes de toucher
     /// et ses transformations d'émergence sont posés par la liste.
     let card: (ConversationPeekCardHeights) -> Card
@@ -104,6 +107,7 @@ struct ConversationLongPressPeek<Card: View, Menu: View>: View {
             presence.update(isOpen: visible)
         }
         .onDisappear { presence.update(isOpen: false) }
+        .modifier(ConversationPeekVisibilityModifier(conversationId: peekedConversationId, isShown: isVisible))
     }
 
     private func layout(in size: CGSize) -> ConversationPeekLayout {

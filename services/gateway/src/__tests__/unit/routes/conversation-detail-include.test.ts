@@ -160,6 +160,8 @@ describe('conversationUserPreferencesSelect (titre DM stable)', () => {
       'readingMode',
       'tags',
       // #18925 — l'arbitre des diffusions (`incoming.version <= local -> drop`).
+      // #26312 — l'aperçu de la ligne suit ce réglage, donc elle le reçoit.
+      'translationDisplay',
       'version'
     ]);
   });

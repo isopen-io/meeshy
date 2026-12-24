@@ -134,9 +134,7 @@ struct ConversationRowItem: View {
                 // tap plein-ligne laisse la priorité aux gestes de l'avatar.
                 countedRowCore
                     .contentShape(Rectangle())
-                    .onTapGesture {
-                        onTap()
-                    }
+                    .onTapGesture { onTap() }
                     .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(.isButton)
                     .accessibilityHint(String(localized: "conversation.row.hint", bundle: .main)).accessibilityAction { onTap() }
@@ -162,9 +160,8 @@ struct ConversationRowItem: View {
                     .contextMenu {
                         nativeContextMenu()
                     } preview: {
-                        // Aperçu = la carte des DERNIERS MESSAGES, drapeau Lentille
-                        // ON comme OFF, dessinés dans le mode
-                        // que le fil ouvrirait (#11213). STATIQUE dans un menu
+                        // Aperçu = la carte des DERNIERS MESSAGES, drapeau Lentille ON comme OFF,
+                        // dessinés dans le mode que le fil ouvrirait (#11213). STATIQUE dans un menu
                         // natif : sans boutons (`isInteractive: false`), qui y
                         // seraient inertes. Long-press-only (portillon `.equatable()`).
                         ConversationPreviewView(
@@ -185,11 +182,13 @@ struct ConversationRowItem: View {
                         // servi reste à l'écran, la section des messages
                         // observe le chargeur et suit le réseau d'elle-même.
                         .task { await onLoadPreview(.open) }
+                        .modifier(ConversationPeekVisibilityModifier(conversationId: conversation.id))
                     }
                     .task {
                         guard enableAutoPreviewLoad else { return }
                         await onLoadPreview(.prefetch)
                     }
+                    .modifier(ConversationRowPeekDoor(conversation: conversation))
             } else {
                 countedRowCore
                     .accessibilityElement(children: .combine)
@@ -221,8 +220,9 @@ struct ConversationRowItem: View {
                     // AUCUN DragGesture custom ici — jamais (régression ff5d5649 : il figeait le scroll ; le
                     // LongPressGesture, distance max 10 pt, s'annule dès que le scroll démarre).
                     .modifier(RowPressBounceModifier(onTap: onTap, onTrigger: onLongPress, onPressBegan: ConversationOpeningWindowStore.preparing(conversation), conversationId: conversation.id))
-                    // « Rejoindre » passe AU-DESSUS de la couche de gestes (#21692).
+                    // « Rejoindre » (#21692) et 👀 (#26295) passent AU-DESSUS de la couche de gestes.
                     .overlayPreferenceValue(LiveCallJoinBoundsKey.self) { LiveCallJoinHitTarget(anchor: $0, join: joinLiveCall) }
+                    .modifier(ConversationRowPeekDoor(conversation: conversation))
                     .task {
                         guard enableAutoPreviewLoad else { return }
                         await onLoadPreview(.prefetch)

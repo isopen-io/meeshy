@@ -29,7 +29,7 @@ import {
 import { personTint } from '@/lib/calls/call-speaker-color';
 import type { ActiveCall } from '@/lib/calls/call-store';
 import { callStatusKey } from '@/lib/calls/call-view';
-import { hasLiveVideo, incomingAcceptOptions, type IncomingChoice } from '@/lib/calls/incoming-self-preview';
+import { cameraDenied, hasLiveVideo, incomingAcceptOptions, type IncomingChoice } from '@/lib/calls/incoming-self-preview';
 import { setVideoEffects, VIDEO_PRESET_CATALOG, videoEffectsStore, type VideoPreset } from '@/lib/calls/video-effects';
 import { loadCallStudioCatalog, translateCallStudio } from '@/lib/i18n-call-studio-catalog';
 import { translateCallControls } from '@/lib/i18n-call-controls-catalog';
@@ -45,8 +45,8 @@ import { prefersReducedMotion } from '@/lib/view/reduced-motion';
  * son nom et l'état, puis les contrôles de la loi `call-incoming-banner.ts` ; l'écran d'en dessous reste
  * utilisable. Avant le décroché, micro et caméra sont des CHOIX locaux : rien ne part avant la réponse.
  *
- * - « Répondre » décroche ET réduit l'appel : audio ⇒ bandeau, vidéo ⇒ vignette, qui PART du cadre de la carte
- *   (#24401, `CallBannerAnswerMorph` d'iOS) ; la carte reste, muette, jusqu'à ce que la vignette en soit partie, puis
+ * - « Répondre » décroche ET réduit l'appel : ma vidéo part ⇒ vignette, qui PART du cadre de la carte
+ *   (#24401, `CallBannerAnswerMorph` d'iOS) ; audio ou caméra coupée ⇒ bandeau (#26271) ; la carte reste, muette, jusqu'à ce que la vignette en soit partie, puis
  *   son verre s'efface ;
  * - la poignée (et le corps de la carte) tirée vers le bas ÉTIRE la carte vers le plein écran (#24324 ; la surface
  *   grandit une fois, seule sa découpe suit le doigt) et décroche au lâcher, d'où l'écran d'appel part ; vers le haut
@@ -331,12 +331,24 @@ function useArrival(card: { readonly current: HTMLElement | null }): void {
   }, []);
 }
 
-/** Le cadre de la carte, laissé à la vignette qui la remplace (`leaveForm`, `takeForm`) ; décrochée en audio, rien ne relève, comme sur iOS. */
+/** Le cadre de la carte, laissé à la vignette qui la remplace (`leaveForm`, `takeForm`) ; décroché au bandeau, rien ne relève, comme sur iOS. */
 function handToVignette(card: HTMLElement | null, call: ActiveCall): void {
   if (card === null || call.callId === null) return;
   const { left, top, width, height } = card.getBoundingClientRect();
   leaveForm('bubble', { left, top, width, height }, Date.now(), call.callId);
   holdBanner(call);
+}
+
+/** La caméra que le navigateur refuse déjà ne partira pas : la forme du décroché le sait avant le toucher (#26271). */
+function useCameraRefusal(video: boolean): { readonly current: boolean } {
+  const refused = useRef(false);
+  useEffect(() => {
+    if (video)
+      void cameraDenied().then((denied) => {
+        refused.current = denied;
+      });
+  }, [video]);
+  return refused;
 }
 
 /** La forme partie, le verre de la carte se fond sous elle, puis la carte se démonte. */
@@ -360,6 +372,7 @@ export default function CallIncomingBanner({ call, screenCovered }: { readonly c
   });
   const [tray, setTray] = useState<Tray>(null);
   const [answered, setAnswered] = useState(false);
+  const cameraRefused = useCameraRefusal(video);
   const card = useRef<HTMLDivElement>(null);
   useArrival(card);
   const handed = useStore(bannerHandoffStore, (state) => state.held !== null && state.held.call.callId === call.callId);
@@ -381,13 +394,13 @@ export default function CallIncomingBanner({ call, screenCovered }: { readonly c
     if (answered) return;
     setAnswered(true);
     impact('medium');
-    const landing = full ? 'full' : bannerAnswerLanding({ isVideo: video, screenCovered: screenCovered?.() ?? stageRaisedOverModal(card.current) });
+    const landing = full ? 'full' : bannerAnswerLanding({ isVideo: video, choice, cameraRefused: cameraRefused.current, screenCovered: screenCovered?.() ?? stageRaisedOverModal(card.current) });
     /* Le cadre se relève AVANT le décroché : la sonnerie finie, la carte n'est plus rendue que par la relève. */
     if (landing === 'bubble') handToVignette(card.current, call);
     callActions.accept(incomingAcceptOptions(choice));
     if (landing === 'full') return;
     if (landing === 'bubble') callActions.collapse();
-    else callActions.minimize();
+    else callActions.dock();
   };
   const decline = (): void => {
     if (answered) return;

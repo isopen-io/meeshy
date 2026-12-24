@@ -82,6 +82,7 @@ jest.mock('@meeshy/shared/prisma/client', () => {
     },
     // GW3 — reaction/reply fan-out consults the per-conversation mute.
     userConversationPreferences: {
+      findUnique: jest.fn().mockResolvedValue(null),
       findMany: jest.fn().mockResolvedValue([]),
     },
   };
@@ -611,6 +612,7 @@ describe('NotificationService — message push title/body', () => {
     }
 
     function mockRecipientLanguage(systemLanguage: string) {
+      (prisma.userPreferences.findUnique as jest.Mock).mockResolvedValue({ application: { translationDisplay: 'translated' } });
       (prisma.user.findUnique as jest.Mock).mockImplementation(({ where }: any) => {
         if (where.id === RECIPIENT_ID) {
           return Promise.resolve({

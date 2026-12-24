@@ -23,4 +23,5 @@ export const callRecording = createCallRecording({
   loadRecorder: () => import('./call-recording-runtime').then((module) => module.startBrowserCallRecorder),
   // Fail-closed, la même porte que les sous-titres (#13720) : régime connu du cache ET en clair.
   serverMayRecord: (conversationId) => quickReplyAllowed(conversationId, appQueryClient),
+  now: () => Date.now(),
 });

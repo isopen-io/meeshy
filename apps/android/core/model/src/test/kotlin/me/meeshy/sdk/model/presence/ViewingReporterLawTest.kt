@@ -90,6 +90,35 @@ class ViewingReporterLawTest {
     }
 
     @Test
+    fun `closing a conversation opened above another gives the announcement back to the one beneath`() {
+        val (_, commands) = run(
+            ViewingInput.Opened("c1"),
+            ViewingInput.ScreenAppeared("c1"),
+            ViewingInput.Opened("c2"),
+            ViewingInput.Closed("c2"),
+        )
+        assertThat(commands).containsExactly(
+            ViewingCommand.Start("c1"),
+            ViewingCommand.Stop("c1"),
+            ViewingCommand.Start("c2"),
+            ViewingCommand.Stop("c2"),
+            ViewingCommand.Start("c1"),
+        ).inOrder()
+    }
+
+    @Test
+    fun `closing a conversation does not announce another one whose screen is gone`() {
+        val (state, _) = run(
+            ViewingInput.Opened("c1"),
+            ViewingInput.ScreenAppeared("c1"),
+            ViewingInput.ScreenDisappeared("c1"),
+            ViewingInput.Opened("c2"),
+            ViewingInput.Closed("c2"),
+        )
+        assertThat(state.announced).isNull()
+    }
+
+    @Test
     fun `a late close of a replaced screen keeps the conversation announced`() {
         val (state, _) = run(ViewingInput.Opened("c1"), ViewingInput.Opened("c1"))
         val step = ViewingReporterLaw.reduce(state, ViewingInput.Closed("c1"), 0L)

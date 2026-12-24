@@ -50,7 +50,7 @@ import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { useMinute } from '@/lib/view/use-minute';
 import { PULL_THRESHOLD, pullTransform } from '@/lib/view/pull-to-refresh';
 import { usePullToRefresh } from '@/lib/view/use-pull-to-refresh';
-import { useReaderLanguages } from '@/lib/view/use-reader';
+import { useDisplayLanguages } from '@/lib/view/use-display-languages';
 import { useScrollportMemory } from '@/lib/view/use-scrollport-memory';
 import { useStoryRailProps } from '@/lib/view/use-story-rail';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
@@ -304,7 +304,7 @@ export default function FeedScreen() {
   useScrollportMemory(frame);
   const online = useOnline();
   const feed = useFeed();
-  const { languages: readerLanguages } = useReaderLanguages();
+  const displayLanguages = useDisplayLanguages();
   /** `minute` force le recalcul de l'heure relative à chaque minute — même
    * discipline que la Lentille (`useMinute`, `conversations.tsx`). */
   const minute = useMinute();
@@ -357,12 +357,12 @@ export default function FeedScreen() {
 
 
   const models = useMemo(
-    () => posts.map((post) => resolveFeedCardModel(post, { preferredLanguages: readerLanguages, now: new Date() })),
+    () => posts.map((post) => resolveFeedCardModel(post, { preferredLanguages: displayLanguages, now: new Date() })),
     // `minute` n'entre dans AUCUNE expression du calcul : c'est volontaire —
     // elle y est la clé qui fait réévaluer `new Date()` (même motif que
     // `conversations.tsx`).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [posts, readerLanguages, minute],
+    [posts, displayLanguages, minute],
   );
 
   /* COMMENTER DEPUIS LE FIL — `onComment` vient du MÊME hôte que les deux
@@ -454,7 +454,7 @@ export default function FeedScreen() {
                   onComment={onComment}
                   onRepost={onRepost}
                   menu={menu}
-                  preferredLanguages={readerLanguages}
+                  preferredLanguages={displayLanguages}
                   onOpenScene={sceneGallery.onOpenScene}
                   registerScene={registerScene}
                 />
@@ -474,7 +474,7 @@ export default function FeedScreen() {
       <SceneFullscreenGallery
         request={sceneGallery.open}
         models={models}
-        preferredLanguages={readerLanguages}
+        preferredLanguages={displayLanguages}
         onClose={sceneGallery.close}
       />
       <CommentsSheetPortal host={comments} presentation="list" commentCount={models.find((model) => model.id === comments.postId)?.stats.commentCount} />

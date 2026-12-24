@@ -175,7 +175,9 @@ final class KernelVaultDoorTests: XCTestCase {
             guard let side = KernelVaultDoorLayout.side(in: CGSize(width: 402, height: height), isAccessibilitySize: false) else { continue }
             let pad = CGSize(width: 402, height: height - side - KernelVaultDoorLayout.margin(side: side) - KernelVaultDoorLayout.spacing)
             XCTAssertGreaterThanOrEqual(KernelPinPadLook.keySide(in: pad), KernelVaultDoorLayout.comfortableKey - 0.01, "\(height)")
+            XCTAssertEqual(KernelVaultDoorLayout.padHeight(in: height, below: side), pad.height, accuracy: 0.01, "\(height)")
         }
+        XCTAssertEqual(KernelVaultDoorLayout.padHeight(in: 400, below: nil), 400)
     }
 
     /// Sur la feuille « Ajouter au Kernel » d'un grand iPhone, un petit coffre tient au-dessus du pavé.

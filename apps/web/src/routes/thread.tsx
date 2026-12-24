@@ -24,6 +24,7 @@ import { apiConfig } from '@/lib/api/config';
 import { appearanceReadingModeOf } from '@/lib/reading-mode/appearance-reading-mode';
 import { apiDeps } from '@/lib/api/deps';
 import { useConversationsSnapshot, useSealedThread, useThreadData } from '@/lib/api/query';
+import { noteConversationEngaged } from '@/lib/api/peek-engagement';
 import { markCaughtUp } from '@/lib/api/receipts';
 import { clearConversationBanners } from '@/lib/notifications/conversation-banners';
 import { consumeViewOnceOptimistic, type ConsumeViewOnceHandler } from '@/lib/api/view-once';
@@ -41,6 +42,9 @@ import { isGroup, titleOf, unreadOf } from '@/lib/view/conversation';
 import { useOptionalRoute } from '@/lib/router';
 import { mergeTimeline } from '@/lib/grouping';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+import { useThreadDisplayLanguages } from '@/lib/view/use-conversation-display-languages';
+import { MessageTranslationContext } from '@/lib/view/message-translation';
+import { useThreadTranslation } from '@/lib/view/use-thread-translation';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 import { useDeviceTranslation } from '@/lib/device-translation/use-device-translation';
 import { useSharedTranslations } from '@/lib/device-translation/use-shared-translations';
@@ -59,10 +63,10 @@ import {
   HerePeersContext,
   useActiveIn,
   useConversationActivity,
-  useConversationViewing,
   useFocusedIn,
   useHereIn,
 } from '@/lib/view/use-conversation-viewing';
+import { useThreadPresence } from '@/lib/view/use-conversation-peeking';
 import { useEphemeralDestruction } from '@/lib/view/ephemeral-destruction';
 import { useLivingMessages } from '@/lib/view/ephemeral-gone';
 import { isMineOf } from '@/lib/view/message';
@@ -257,10 +261,8 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
    * CHAQUE rendu de l'écran — dont ceux que la scène du fil provoque à
    * chaque changement d'élu — donnait une nouvelle identité à `place` sur
    * les cinquante rangées montées, et le `memo` de `FocalRow` ne
-   * court-circuitait JAMAIS (correction de revue #5648 : la promesse « deux
-   * rangées re-rendent, jamais toutes » était écrite dans un commentaire et
-   * démentie par ce seul appel). `messages` est un état, donc son identité
-   * ne bouge qu'à l'arrivée d'un message.
+   * court-circuitait JAMAIS (#5648). `messages` est un état, donc son
+   * identité ne bouge qu'à l'arrivée d'un message.
    */
   /**
    * `conversationType`/`memberCount` — accesseurs SÛRS, `conversation`
@@ -272,6 +274,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
    * une seule résolution, jamais recopiée.
    */
   const { languages: readerLanguages, locale: readerLocale } = useReaderLanguages();
+  const displayLanguages = useThreadDisplayLanguages(conversation);
   const scope = useMemo(() => readingModeScopeOf(viewer), [viewer.id]);
   /** L'EN-TÊTE DÉPLIÉ ET LA FLAMME MASQUÉE, retenus par conversation (#9031). */
   const header = useHeaderMemory({ scope, conversationId, preview: preview !== undefined });
@@ -323,10 +326,11 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
   const isMine = useCallback((message: Message) => isMineOf(message, viewer.id ?? ''), [viewer.id]);
   const messages = useLivingMessages({ messages: timeline, isMine, destroyingIds, expiredIds });
   const conversationEncryptionMode = conversation?.encryptionMode ?? null;
-  useDeviceTranslation({ messages: threadData.messages, readerLanguages, viewerId: viewer.id ?? '', conversationEncryptionMode });
+  useDeviceTranslation({ messages: threadData.messages, readerLanguages: displayLanguages, viewerId: viewer.id ?? '', conversationEncryptionMode });
   useSharedTranslations({ conversationId, messages: threadData.messages, readerLanguages, viewerId: viewer.id ?? '', conversationEncryptionMode });
   const interfaceLanguage = currentInterfaceLanguage();
-  const { placed, stickerReplyTarget } = useThreadStickerDuos({ messages, interfaceLanguage, readerLanguage: readerLanguages[0], viewerId: viewer.id ?? '' });
+  const translation = useThreadTranslation({ conversationId, conversation, messages, viewerId: viewer.id ?? '', hasAccount: signedIn });
+  const { placed, stickerReplyTarget } = useThreadStickerDuos({ messages, offersTranslation: translation.offers, interfaceLanguage, readerLanguage: readerLanguages[0], viewerId: viewer.id ?? '' });
   const group = conversation !== undefined && isGroup(conversation);
   /** LES TROIS QUI PARLENT LE PLUS dans ce qui est chargé (#7830) — groupe seulement. */
   const activeMembers = useMemo(() => (group ? topActiveMembers(messages, viewer.id ?? '') : []), [group, messages, viewer.id]);
@@ -417,7 +421,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
     messages,
     viewerId: viewer.id ?? '',
     group,
-    readerLanguages,
+    readerLanguages: displayLanguages,
     noteProgrammaticScroll: scene.noteProgrammaticScroll,
     detached: threadData.detached,
     onReturnToPresent: threadData.returnToPresent,
@@ -425,8 +429,9 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
   });
   /* Les réserves du défileur s'écrivent sur CET hôte, sans rendu (#22414). */
   const { bottomEdgeRef } = useThreadInsets(chrome.host);
-  /* « EST DANS LA CONVERSATION » (#8892) — le fil ouvert s'annonce aux pairs. */
-  useConversationViewing(conversationId);
+  /* « EST DANS LA CONVERSATION » (#8892) — le fil ouvert s'annonce aux pairs ;
+     en aperçu, il ÉPIE et rien n'y est marqué lu avant une réponse (#26258). */
+  const peeking = useThreadPresence({ conversationId, preview: preview !== undefined });
   /* … et chaque avatar d'auteur du fil dit qui l'a ouvert — et qui y regarde,
      écoute ou agit en ce moment (#9061), ou regarde en plein écran (#9065). */
   const herePeers = useHereIn(conversationId);
@@ -480,7 +485,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
     scope,
     conversation,
     messages,
-    readerLanguages,
+    readerLanguages: displayLanguages,
     send,
     announce: announcer.announce,
     replyable: (m) => webRepliesToMessage(m, actionScope, { now: Date.now(), failed: sendFailed(m.id) }),
@@ -493,9 +498,10 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
       /* Un envoi depuis une fenêtre ancrée revient au présent, où il paraît (#7420). */
       returnToPresent();
       composeSend(input);
+      noteConversationEngaged(conversationId);
       setFlameReplay((count) => count + 1);
     },
-    [composeSend, returnToPresent],
+    [composeSend, returnToPresent, conversationId],
   );
 
   /**
@@ -510,9 +516,11 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
     conversationId,
     messages,
     readerLanguages,
+    displayLanguages,
     readerLocale,
     viewer: actionScope.viewer,
     conversation: actionScope.conversation,
+    canTranslate: translation.host.canRequest,
     send: { retry, discard, failed: (id) => deliveryOf(id) === 'failed', permanent: permanentOf },
     reply: compose,
     announce: announcer.announce,
@@ -611,6 +619,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
     enabled: placed.length > 0,
     /* Le Résumé ne monte aucune sentinelle : il accuse en partant (#10812). */
     summaryShown: reading.readingDecision.mode === 'summary',
+    peeking, layersBeneath: preview === undefined ? 0 : 1,
     onMark: onMarkCaughtUp,
   });
 
@@ -811,8 +820,9 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
           ni au type-check ni à l'œil, seulement à la mesure.
         */}
         <ConversationDetailsContext.Provider value={openDetails}>
-          <AfterReadSeenContext.Provider value={afterRead.noteSeen}>
+          <AfterReadSeenContext.Provider value={peeking ? null : afterRead.noteSeen}>
           <WorldParticipantCardHost conversationIdentifier={conversation?.identifier}>
+          <MessageTranslationContext.Provider value={translation.host}>
           <ThreadModes
             mode={reading.readingDecision.mode}
             viewer={viewer}
@@ -826,7 +836,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
             placed={placed}
             virtualizer={virtualizer}
             scene={scene}
-            readerLanguages={readerLanguages}
+            readerLanguages={displayLanguages}
             group={group}
             storyRingOf={storyRingOf}
             highlightedId={jump.highlightedId}
@@ -848,7 +858,6 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
             longPress={messageMenu.longPress}
             swipeActionsOf={messageMenu.swipeActionsOf}
             onSwipeAction={messageMenu.onMenuAction}
-            onPickLanguage={messageMenu.onPickLanguage}
             onReact={messageMenu.onMenuReact} reactableOf={messageMenu.reactableOf} onExpandReactions={messageMenu.setReactionSheetFor}
             onOpenDetail={messageMenu.setDetailFor}
             typists={typing.typists}
@@ -860,6 +869,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
             unreadSeparatorMessageId={unreadBoundary?.firstUnreadId ?? null}
             unreadCount={unreadBoundary?.unreadCount ?? 0}
           />
+          </MessageTranslationContext.Provider>
           </WorldParticipantCardHost>
           </AfterReadSeenContext.Provider>
         </ConversationDetailsContext.Provider>
@@ -969,7 +979,8 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
       <ThreadMessageSheets
         messageMenu={messageMenu}
         messages={messages}
-        readerLanguages={readerLanguages}
+        translation={translation.host}
+        encryptionMode={conversationEncryptionMode}
         conversationId={conversationId}
         viewerId={viewer.id ?? ''}
         viewerName={viewer.displayName}

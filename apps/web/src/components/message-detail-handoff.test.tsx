@@ -68,7 +68,6 @@ function Harness() {
         <MessageMenu
           target={target}
           items={items}
-          choices={[]}
           subjectLabel="Actions du message de Amina Diallo : Bonjour"
           onClose={() => setTarget(null)}
           onReact={() => undefined}
@@ -76,12 +75,10 @@ function Harness() {
           onAction={(id) => {
             if (id === 'more') setDetailFor('m1');
           }}
-          onPickLanguage={() => undefined}
         />
       ) : null}
       {detailFor !== null ? (
         <MessageDetailSheet
-          choices={[]}
           reactions={[]}
           /* #7378 — ce témoin garde le PASSAGE de main vers la feuille, pas le
              favori : `null` dit « état inconnu », et l'étoile ne s'affiche pas. */
@@ -92,7 +89,6 @@ function Harness() {
           conversationId="c-witness"
           messageId={detailFor}
           attachments={[]}
-          onPickLanguage={() => undefined}
           onClose={() => setDetailFor(null)}
         />
       ) : null}

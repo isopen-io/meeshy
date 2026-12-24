@@ -90,7 +90,15 @@ export type AppPreferencesDeps = { readonly source: DataSource; readonly transpo
 
 const ThemeMode = z.enum(['light', 'dark', 'auto']);
 
-const Application = z.object({ theme: ThemeMode });
+/**
+ * `application.translationDisplay` (#26314) — « Traduire automatiquement ». Absent :
+ * personne n'a choisi, les paires servies par le serveur puis l'original. Gardé TEL
+ * QUEL, même inconnu : la loi `translation-display` lit l'illisible « original »,
+ * et une valeur venue d'une app plus récente ne rend pas les autres réglages illisibles.
+ * `translationLanguage` est la langue vers laquelle ce mode traduit, pour ce que le
+ * serveur compose seul (notifications).
+ */
+const Application = z.object({ theme: ThemeMode, translationDisplay: z.optional(z.string()), translationLanguage: z.optional(z.string()) });
 /**
  * Les réceptions OPTIONNELLES à la lecture : un serveur qui ne les sert pas
  * (avant #9490, #10175, #14407, #17023, #20540, #21180, ou un document écrit
@@ -216,6 +224,8 @@ export type PreferenceCategory = 'application' | 'notification' | 'privacy';
 
 /** Chaque réglage, et la catégorie de la passerelle qui le range. */
 export const APP_PREFERENCE_FIELDS = {
+  translationDisplay: 'application',
+  translationLanguage: 'application',
   theme: 'application',
   pushEnabled: 'notification',
   soundEnabled: 'notification',
@@ -296,12 +306,18 @@ const doNotDisturbServed = (served: z.infer<typeof Notification>): Partial<Pick<
 
 const alwaysServed = ({ pushEnabled, soundEnabled, contactActivityEnabled }: z.infer<typeof Notification>) => ({ pushEnabled, soundEnabled, contactActivityEnabled });
 
+const applicationServed = ({ theme, translationDisplay, translationLanguage }: z.infer<typeof Application>) => ({
+  theme,
+  ...(translationDisplay === undefined ? {} : { translationDisplay }),
+  ...(translationLanguage === undefined ? {} : { translationLanguage }),
+});
+
 export function decodeAppPreferences(raw: unknown): AppPreferences | null {
   const parsed = Complete.safeParse(raw);
   if (!parsed.success) return null;
   const { allowAnalytics, attachCityToPublications, ...privacy } = parsed.data.privacy;
   return {
-    ...parsed.data.application,
+    ...applicationServed(parsed.data.application),
     ...alwaysServed(parsed.data.notification),
     ...receivedOrDefault(parsed.data.notification),
     ...doNotDisturbServed(parsed.data.notification),
@@ -318,7 +334,7 @@ export function decodeServedPreferences(raw: unknown): PreferencesPatch | null {
   const notification = parsed.data.notification;
   const { allowAnalytics, saveMediaToGallery, attachCityToPublications, ...privacy } = parsed.data.privacy ?? {};
   return {
-    ...parsed.data.application,
+    ...(parsed.data.application === undefined ? {} : applicationServed(parsed.data.application)),
     ...(notification === undefined ? {} : { ...alwaysServed(notification), ...servedOnly(notification), ...doNotDisturbServed(notification) }),
     ...privacy,
     ...(allowAnalytics === undefined ? {} : { allowAnalytics }),

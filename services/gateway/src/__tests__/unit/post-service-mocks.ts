@@ -55,12 +55,13 @@ export function createMockPrisma() {
     postImpression: {
       deleteMany: jest.fn(),
     },
+    messageAttachment: { findFirst: jest.fn().mockResolvedValue(null) },
     postMedia: {
       // `{ count }` par défaut : le code compare le nombre de médias
       // effectivement rattachés à celui demandé pour ne jamais écarter un
       // média en silence. Un mock qui rend `undefined` casserait sur `.count`.
       updateMany: jest.fn().mockResolvedValue({ count: 2 }),
-      findFirst: jest.fn(),
+      findFirst: jest.fn().mockResolvedValue(null),
       // `[]` par défaut : la règle de composition REEL (`qualifiesAsReel`)
       // matérialise les mimeTypes des médias à classifier via findMany.
       findMany: jest.fn().mockResolvedValue([]),

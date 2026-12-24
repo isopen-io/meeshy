@@ -20,8 +20,8 @@ public struct KernelKeptDepositor: Sendable {
     /// l'élément était déjà gardé. `owes` reçoit l'élément gardé d'un message supprimé entre-temps : son retrait attend le code.
     ///
     /// Un échec lève : `KernelDepositObstacle` en dit la suite, avec le MÊME brouillon.
-    @concurrent public func keep(_ draft: KernelKeptDraft, goOn: @escaping @Sendable () async throws -> Void = {},
-                                 recheck: @escaping @Sendable () async -> KernelKeptRefusal?,
+    @concurrent public func keep(_ draft: KernelKeptDraft, goOn: @escaping @Sendable @concurrent () async throws -> Void = {},
+                                 recheck: @escaping @Sendable @concurrent () async -> KernelKeptRefusal?,
                                  owes: @Sendable (String) async -> Void) async throws -> KernelKeptOutcome {
         guard draft.account == account else {
             draft.discard()

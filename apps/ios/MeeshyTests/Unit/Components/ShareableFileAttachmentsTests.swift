@@ -13,6 +13,8 @@ final class ShareableFileAttachmentsTests: XCTestCase {
     private static let me = "6a9e11d7c2b84f0193ac55e1"
     private static let lea = "6a9e11d7c2b84f0193ac55e2"
 
+    private static let noLock = ConversationContentLocks(isKnown: true, ids: [])
+
     private func makeActor() throws -> MessagePersistenceActor {
         let queue = try DatabaseQueue()
         try MessageDatabaseMigrations.runAll(on: queue)
@@ -53,7 +55,7 @@ final class ShareableFileAttachmentsTests: XCTestCase {
                                            extra: ["audioKind": "file"])]),
         ])
 
-        let files = try ShareableFileAttachments.rejoinable(in: actor)
+        let files = try ShareableFileAttachments.rejoinable(in: actor, locks: Self.noLock)
 
         XCTAssertEqual(files.map(\.attachmentId), ["att-interview", "att-billet"])
         XCTAssertEqual(files.first?.name, "Interview.m4a")
@@ -76,7 +78,7 @@ final class ShareableFileAttachmentsTests: XCTestCase {
             ]),
         ])
 
-        XCTAssertTrue(try ShareableFileAttachments.rejoinable(in: actor).isEmpty)
+        XCTAssertTrue(try ShareableFileAttachments.rejoinable(in: actor, locks: Self.noLock).isEmpty)
     }
 
     func test_read_neverServesAProtectedMessageOrPiece() async throws {
@@ -96,7 +98,7 @@ final class ShareableFileAttachmentsTests: XCTestCase {
             try message("6ab3e5ac5654dc8abab48f00", at: "2026-12-01T10:00:00.000Z", attachments: [pdf("a0")]),
         ])
 
-        XCTAssertEqual(try ShareableFileAttachments.rejoinable(in: actor).map(\.attachmentId), ["a0"])
+        XCTAssertEqual(try ShareableFileAttachments.rejoinable(in: actor, locks: Self.noLock).map(\.attachmentId), ["a0"])
     }
 
     /// Une rafale de photos plus récentes ne cache jamais un document plus ancien : l'état vide ne ment pas.
@@ -111,7 +113,7 @@ final class ShareableFileAttachmentsTests: XCTestCase {
                         attachments: [file("att-bail", mime: "application/pdf", name: "Bail.pdf")]),
         ])
 
-        XCTAssertEqual(try ShareableFileAttachments.rejoinable(in: actor).map(\.attachmentId), ["att-bail"])
+        XCTAssertEqual(try ShareableFileAttachments.rejoinable(in: actor, locks: Self.noLock).map(\.attachmentId), ["att-bail"])
     }
 
     /// La lecture tourne les pages (ici de deux messages) tant que la limite n'est pas atteinte : des vocaux plus
@@ -128,7 +130,7 @@ final class ShareableFileAttachmentsTests: XCTestCase {
                         attachments: [file("att-devis", mime: "application/pdf", name: "Devis.pdf")]),
         ])
 
-        XCTAssertEqual(try ShareableFileAttachments.rejoinable(in: actor, pageSize: 2).map(\.attachmentId), ["att-devis"])
+        XCTAssertEqual(try ShareableFileAttachments.rejoinable(in: actor, pageSize: 2, locks: Self.noLock).map(\.attachmentId), ["att-devis"])
     }
 
     func test_read_sameFileForwardedTwice_isServedOnce_atItsNewestPassage() async throws {
@@ -141,7 +143,7 @@ final class ShareableFileAttachmentsTests: XCTestCase {
                         attachments: [file("att-new", mime: "application/pdf", name: "Contrat.pdf", url: url)]),
         ])
 
-        XCTAssertEqual(try ShareableFileAttachments.rejoinable(in: actor).map(\.attachmentId), ["att-new"])
+        XCTAssertEqual(try ShareableFileAttachments.rejoinable(in: actor, locks: Self.noLock).map(\.attachmentId), ["att-new"])
     }
 
     /// Le même document envoyé trois fois (trois téléversements, trois adresses) ne fait qu'une ligne.
@@ -154,7 +156,7 @@ final class ShareableFileAttachmentsTests: XCTestCase {
                         attachments: [file("att-b", mime: "application/pdf", name: "Recette-billets.pdf")]),
         ])
 
-        XCTAssertEqual(try ShareableFileAttachments.rejoinable(in: actor).map(\.attachmentId), ["att-b"])
+        XCTAssertEqual(try ShareableFileAttachments.rejoinable(in: actor, locks: Self.noLock).map(\.attachmentId), ["att-b"])
     }
 
     func test_read_keepsTheLimit() async throws {
@@ -164,6 +166,35 @@ final class ShareableFileAttachmentsTests: XCTestCase {
                          attachments: [file("att-\(index)", mime: "application/zip", name: "\(index).zip")])
         })
 
-        XCTAssertEqual(try ShareableFileAttachments.rejoinable(in: actor, limit: 2).map(\.attachmentId), ["att-4", "att-3"])
+        XCTAssertEqual(try ShareableFileAttachments.rejoinable(in: actor, limit: 2, locks: Self.noLock).map(\.attachmentId), ["att-4", "att-3"])
+    }
+
+    // MARK: - Les conversations verrouillées (#26286)
+
+    /// Cinq fichiers plus récents d'une conversation verrouillée ne prennent la place de rien : le verrou se juge avant
+    /// la limite et la page.
+    func test_read_lockedConversation_neverServed_andNeverFillsTheLimit() async throws {
+        let actor = try makeActor()
+        let locked = try (0..<5).map { index in
+            try message("6ab3e5ac5654dc8abab48f3\(index)", at: "2026-12-0\(index + 3)T10:00:00.000Z",
+                        attachments: [file("secret-\(index)", mime: "application/pdf", name: "secret-\(index).pdf")],
+                        extra: ["conversationId": "6ab16c0b67c87be0efa9a5ff"])
+        }
+        try await actor.upsertFromAPIMessages(locked + [
+            try message("6ab3e5ac5654dc8abab48f3f", at: "2026-12-01T10:00:00.000Z",
+                        attachments: [file("att-devis", mime: "application/pdf", name: "Devis.pdf")]),
+        ])
+        let locks = ConversationContentLocks(isKnown: true, ids: ["6ab16c0b67c87be0efa9a5ff"])
+
+        XCTAssertEqual(try ShareableFileAttachments.rejoinable(in: actor, limit: 2, pageSize: 2, locks: locks).map(\.attachmentId), ["att-devis"])
+    }
+
+    func test_read_locksNotReadYet_servesNothing() async throws {
+        let actor = try makeActor()
+        try await actor.upsertFromAPIMessages([
+            try message("6ab3e5ac5654dc8abab48f40", attachments: [file("att-devis", mime: "application/pdf", name: "Devis.pdf")]),
+        ])
+
+        XCTAssertTrue(try ShareableFileAttachments.rejoinable(in: actor, locks: ConversationContentLocks(isKnown: false, ids: [])).isEmpty)
     }
 }

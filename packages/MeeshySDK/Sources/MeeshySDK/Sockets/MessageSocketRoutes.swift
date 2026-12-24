@@ -9,6 +9,7 @@ enum MessageSocketRoutes {
             messages(manager),
             manager.markRoutes,
             manager.activityRoutes,
+            peeking(manager),
             manager.translationRoutes,
             manager.viewOnceRoutes,
             manager.citedPostRoutes,

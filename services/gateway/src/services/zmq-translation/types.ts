@@ -68,6 +68,30 @@ export const TRANSLATION_POOL_FULL_ERROR_CODE = 'TRANSLATION_POOL_FULL';
 /** Libellé historique du même refus, seul émis par un translator plus ancien. */
 export const LEGACY_POOL_FULL_ERROR = 'translation pool full';
 
+/**
+ * Refus TERMINAL d'UNE langue : la sortie du modèle est inutilisable (#26284).
+ * Relancer rendrait la même ; le lecteur garde l'original.
+ */
+export const TRANSLATION_REJECTED_ERROR_CODE = 'TRANSLATION_REJECTED';
+
+/** Échec PASSAGER d'UNE langue (délai d'inférence, modèle indisponible) : à redemander (#26284). */
+export const TRANSLATION_FAILED_ERROR_CODE = 'TRANSLATION_FAILED';
+
+/** Réponse à un renvoi : le translator tient toujours la tâche, en file ou en cours (#26284). */
+export const TRANSLATION_IN_PROGRESS_ERROR_CODE = 'TRANSLATION_IN_PROGRESS';
+
+/**
+ * Les codes que cette passerelle ANNONCE savoir lire. Le translator n'émet
+ * chacun que vers qui l'annonce : une passerelle plus ancienne le compterait à
+ * son disjoncteur.
+ */
+export const ACCEPTED_ERROR_CODES: readonly string[] = [
+  UNSUPPORTED_LANGUAGE_ERROR_CODE,
+  TRANSLATION_REJECTED_ERROR_CODE,
+  TRANSLATION_FAILED_ERROR_CODE,
+  TRANSLATION_IN_PROGRESS_ERROR_CODE,
+];
+
 export interface TranslationErrorEvent {
   type: 'translation_error';
   taskId: string;

@@ -124,13 +124,11 @@ function mount(
             <MessageMenu
               target={target}
               items={data.items}
-              choices={data.choices}
               subjectLabel={data.subjectLabel}
               onClose={latest!.onCloseMenu}
               onReact={() => {}}
               onExpandReactions={() => {}}
               onAction={() => {}}
-              onPickLanguage={() => {}}
               {...(data.piece === undefined
                 ? {}
                 : { piece: { data: data.piece, onIndex: () => {}, onWholeMessage: () => {}, onAction: () => {} } })}

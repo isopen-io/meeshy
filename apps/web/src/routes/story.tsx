@@ -89,7 +89,7 @@ import { useElementSize } from '@/lib/view/use-element-size';
 import { useStoryObjectZoom } from '@/lib/view/use-story-object-zoom';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { leaveDepartureNotice } from '@/lib/view/departure-notice';
-import { useReaderLanguages } from '@/lib/view/use-reader';
+import { useAccountDisplayLanguages } from '@/lib/view/use-reader';
 import { useParams, useSearch } from '@/lib/router';
 import { currentHistory, reelsExitOf } from '@/lib/reels/exit';
 import { useMediaSystemBars } from '@/lib/use-media-system-bars';
@@ -169,7 +169,7 @@ export default function StoryScreen() {
      (`requiredAuth`) ne se lit pas : il est VIDE d'office, ce qui arme la
      troisième marche (`useStoryPost`, `GET /posts/:id`) sur la story nommée. */
   const visitor = viewer.id === null || viewer.isAnonymous;
-  const reader = useReaderLanguages();
+  const displayLanguages = useAccountDisplayLanguages();
   const online = useOnline();
   const interfaceLanguage = currentInterfaceLanguage();
   const feed = useStoryFeed({ enabled: !visitor });
@@ -294,7 +294,7 @@ export default function StoryScreen() {
   const language = useStoryLanguage({
     story: currentStory,
     document: sceneDocument,
-    readerLanguages: reader.languages,
+    readerLanguages: displayLanguages,
     canRequestTranslation: false,
   });
   /** La scène a-t-elle un son à couper ? Appris de la couche de scène (chargée
@@ -715,7 +715,7 @@ export default function StoryScreen() {
   }, [currentStory, language.prism]);
 
   /* LA PASTILLE DU PRISME (D-99, #7114) — dit la langue SERVIE par l'AUTO
-     (`reader.languages`, jamais le choix courant : sinon la pastille
+     (`displayLanguages`, jamais le choix courant : sinon la pastille
      disparaîtrait dès qu'on montre l'original et ne pourrait plus revenir). */
   const languageIndicator = useMemo(
     () =>
@@ -726,9 +726,9 @@ export default function StoryScreen() {
             originalLanguage: currentStory.originalLanguage,
             translations: currentStory.translations,
             document: sceneDocument,
-            prism: reader.languages,
+            prism: displayLanguages,
           }),
-    [currentStory, sceneDocument, reader.languages],
+    [currentStory, sceneDocument, displayLanguages],
   );
 
   /**

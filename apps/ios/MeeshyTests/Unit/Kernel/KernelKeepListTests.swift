@@ -118,6 +118,24 @@ final class KernelKeepListTests: XCTestCase {
         XCTAssertNotNil(screen.frame(labeled: KernelVaultDoor.closed.spoken), "le coffre absorbe la place, il ne disparaît pas")
     }
 
+    /// Le premier ajout d'un appareil neuf : la phrase de plus tient au-dessus des points, touches et liste restent.
+    func test_sheet_onANewDevice_saysTheCodeServesOnce_andKeepsItsPlace() async throws {
+        let gateway = KernelGatewayDouble()
+        for look in Look.all {
+            for count in [1, 5] {
+                let model = KernelPhone(gateway).model()
+                await model.refresh()
+                let screen = mount(sheet(KernelKeepBatch(items: try Self.items(count)), model: model), look: look)
+                await model.refresh()
+                try await settle()
+                try check(screen, "une fois \(count)\(look.suffix)", look: look)
+                XCTAssertTrue(screen.says(KernelKeepCopy.codeOnce), "\(count)\(look.suffix)")
+                photograph(screen, "une-fois-\(count)", look)
+                screen.dismount()
+            }
+        }
+    }
+
     /// Vingt éléments : le dernier s'atteint au doigt et à VoiceOver, sans que les touches bougent.
     func test_sheet_twenty_theLastOneIsReached_byFingerAndByVoiceOver() async throws {
         let items = try Self.items(20)
@@ -216,6 +234,26 @@ final class KernelKeepListTests: XCTestCase {
             let content = kernel.first?.content ?? ""
             XCTAssertEqual(content.components(separatedBy: "\n\n").count, 4, language)
             for words in expected[language] ?? [] {
+                XCTAssertTrue(content.contains(words), "\(language) \(words)")
+            }
+        }
+    }
+
+    /// #26309 : transmettre un audio donne le droit d'en demander la traduction, et accepter le clonage de sa voix
+    /// couvre la traduction avec elle. Le même texte sur les trois applications.
+    func test_termsOfService_voiceSection_saysWhatSendingAnAudioAllows() {
+        let expected = [
+            "fr": (title: "Vocaux et voix", words: ["le droit d'en demander la transcription et la traduction", "traduits avec votre voix", "n'est jamais reproduite", "retirer l'accord de clonage à tout moment", "ne les transcrivent pas"]),
+            "en": (title: "Voice Messages and Voice", words: ["the right to request its transcription and translation", "translated with your voice", "never reproduced", "withdraw the cloning agreement at any time", "neither transcribe nor translate"])
+        ]
+        XCTAssertEqual(Set(TermsOfServiceView.sections.keys), Set(expected.keys))
+        for (language, sections) in TermsOfServiceView.sections {
+            guard let voice = expected[language] else { continue }
+            let found = sections.filter { $0.title == voice.title }
+            XCTAssertEqual(found.count, 1, language)
+            let content = found.first?.content ?? ""
+            XCTAssertEqual(content.components(separatedBy: "\n\n").count, 4, language)
+            for words in voice.words {
                 XCTAssertTrue(content.contains(words), "\(language) \(words)")
             }
         }

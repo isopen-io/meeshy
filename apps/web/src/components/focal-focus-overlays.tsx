@@ -1,15 +1,15 @@
 import { AuthorAvatar } from './author-avatar';
 import { PersonName } from './person-name';
-import { Check, Flags, PrismPastille, ReactionChip } from './message-blocks';
+import { Check, ReactionChip } from './message-blocks';
+import { MessageTranslationMark, type MessageTranslation } from './message-translation-mark';
 import {
-  FLAG_LIMIT_MAGNIFIED,
   IDENTITY_AVATAR_SIZE,
   IDENTITY_CHIP_HEIGHT,
   IDENTITY_NAME_SIZE,
 } from '@/lib/reading-mode/metrics';
 import { dayLabelsFor } from '@/lib/grouping';
 import { focusStampLabel } from '@/lib/reading-mode/stamp';
-import type { UserPresenceStatus } from '@/lib/api/types';
+import type { Message, UserPresenceStatus } from '@/lib/api/types';
 import type { Delivery } from '@/lib/view/message';
 import type { AuthorStoryRing } from '@/lib/view/author-story-ring';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
@@ -147,32 +147,16 @@ export function FocusIdentity({
 }
 
 export function FocusStrip({
-  messageId,
-  servedLanguage,
-  originalLanguage,
-  footerLanguages,
-  active,
-  onToggleOriginal,
-  onPickLanguage,
+  message,
+  translation,
   reactions,
   myReactions,
   onToggleReaction,
   reactorsFor,
 }: {
-  readonly messageId: string;
-  readonly servedLanguage: string;
-  readonly originalLanguage: string;
-  readonly footerLanguages: readonly string[];
-  readonly active: string | null;
-  /**
-   * LES DEUX PRISES DE LANGUE SONT OPTIONNELLES (#6862, revue-correction) —
-   * la bande de focus est montée par la rangée ÉLUE, y compris chez un hôte en
-   * LECTURE SEULE (l'administration). Sans elles, la pastille reste en
-   * indicateur muet et les drapeaux ne se montent pas : un drapeau qui ne
-   * change pas le texte lu est le contrôle sans effet de la loi 4.
-   */
-  readonly onToggleOriginal?: () => void;
-  readonly onPickLanguage?: (code: string) => void;
+  readonly message: Message;
+  /** `null` chez un hôte en lecture seule, ou sur un message que le lecteur sait lire. */
+  readonly translation: MessageTranslation | null;
   readonly reactions: readonly (readonly [string, number])[];
   /** Les emojis que CE lecteur a posés sur ce message — la capsule `mine`. */
   readonly myReactions?: readonly string[];
@@ -187,34 +171,15 @@ export function FocusStrip({
   /** Le message dont une capsule maintenue ouvre « qui a réagi » (#10583). */
   readonly reactorsFor?: string;
 }) {
-  /* `PrismPastille` rend `null` quand la langue servie EST la langue
-     d'origine (rien à basculer) : sans cette garde, sa capsule restait
-     montée, VIDE — une pilule de 32×24 teintée à l'accent, sans contenu ni
-     effet, mesurée sur la capture `thread-focal-scene.dark.png` (correction
-     de revue #5648). La capsule est le CADRE d'un contrôle, jamais une
-     décoration autonome. */
-  const fresh = useFreshReactions(messageId, reactions);
-  const showsPastille = servedLanguage !== originalLanguage;
-  if (!showsPastille && footerLanguages.length === 0 && reactions.length === 0) return null;
+  const fresh = useFreshReactions(message.id, reactions);
+  if (translation === null && reactions.length === 0) return null;
   return (
     <div className="focus-strip flex items-center gap-1">
-      {showsPastille ? (
+      {translation === null ? null : (
         <span className="focus-chip">
-          <PrismPastille
-                  language={currentInterfaceLanguage()}
-                  subject="message"
-            servedLanguage={servedLanguage}
-            originalLanguage={originalLanguage}
-            active={active}
-            {...(onToggleOriginal === undefined ? {} : { onToggle: onToggleOriginal })}
-          />
+          <MessageTranslationMark translation={translation} message={message} />
         </span>
-      ) : null}
-      {footerLanguages.length > 0 && onPickLanguage !== undefined ? (
-        <span className="focus-chip">
-          <Flags languages={footerLanguages} active={active} onPick={onPickLanguage} limit={FLAG_LIMIT_MAGNIFIED} />
-        </span>
-      ) : null}
+      )}
       {reactions.map(([glyph, count]) => (
         <span key={glyph} className="focus-chip">
           <ReactionChip

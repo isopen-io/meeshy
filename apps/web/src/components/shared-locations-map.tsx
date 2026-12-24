@@ -44,7 +44,7 @@ import { RELATION_LEVELS } from '@meeshy/shared/types/relation';
 import { createBrowserLocationEngine, type LocationEngine } from '@/lib/view/use-location-request';
 import { moodsByAuthor } from '@/lib/view/story-tray';
 import { useAuthorStoryRings } from '@/lib/view/use-author-story-rings';
-import { useReaderLanguages } from '@/lib/view/use-reader';
+import { useDisplayLanguages } from '@/lib/view/use-display-languages';
 import { sharedLocationsStore, type SharedLocationsStoreApi } from '@/lib/shared-locations/shared-locations-live';
 import { SHARED_LOCATIONS_WORLD as WORLD, useSharedLocationsUpkeep } from '@/lib/shared-locations/use-shared-locations-upkeep';
 import { initialsOf } from '@/lib/view/conversation';
@@ -228,7 +228,7 @@ export function SharedLocationsMap({
   framed.current = { publications: nearby.publications, radiusKm: liveRadiusKm };
   const [namer] = useState<PlaceNamer>(() => placeNamer ?? (async (at) => (await loadPlaceParts(aroundDeps, at)) ?? partsFromPublications({ ...framed.current, center: at })));
   const placeTitle = useMapPlaceTitle({ namer, center: view.center, radiusKm: liveRadiusKm });
-  const { languages: readerLanguages } = useReaderLanguages();
+  const displayLanguages = useDisplayLanguages();
   const own = useOwnPosition(locate);
   const myPosition = located ?? own.position;
   const me = useStore(sessionStore, (state) => (state.session.status === 'authenticated' ? state.session.user : null));
@@ -359,7 +359,7 @@ export function SharedLocationsMap({
   const searchRows = found.map((result): MapSearchRow => {
     if (result.kind === 'person') return { kind: 'person', id: result.id, name: result.person.name ?? someone, avatar: result.person.avatar, presence: personOf(result.id).presence, ring: profileOf(result.id)?.profile.decor?.avatarRing ?? null };
     const post = result.publication.post;
-    const text = resolveFeedText({ preferredLanguages: readerLanguages, originalLanguage: post.originalLanguage, translations: post.translations, content: post.content ?? '' }).text;
+    const text = resolveFeedText({ preferredLanguages: displayLanguages, originalLanguage: post.originalLanguage, translations: post.translations, content: post.content ?? '' }).text;
     return { kind: 'publication', id: result.id, type: result.publication.kind, caption: publicationSearchCaption({ text, publication: result.publication }) };
   });
   const typeSearch = (text: string): void => {
@@ -506,7 +506,7 @@ export function SharedLocationsMap({
   ) : personLocated && choices.focus === 'friends' ? (
     cards
   ) : choices.mode === 'list' && nearby.rows.length > 0 ? (
-    <MapPublicationsList language={language} rows={nearby.rows} preferredLanguages={readerLanguages} onOpen={openPublication} />
+    <MapPublicationsList language={language} rows={nearby.rows} preferredLanguages={displayLanguages} onOpen={openPublication} />
   ) : (
     cards
   );
@@ -635,7 +635,7 @@ export function SharedLocationsMap({
           zone={zone}
           placement={zoneLayout}
           deps={aroundDeps}
-          preferredLanguages={readerLanguages}
+          preferredLanguages={displayLanguages}
           enabled={choices.kinds}
           me={myPosition}
           people={locations.map((location) => {

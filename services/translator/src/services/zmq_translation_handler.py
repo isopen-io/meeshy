@@ -30,6 +30,10 @@ TRANSLATION_POOL_FULL = 'TRANSLATION_POOL_FULL'
 POOL_FULL_ERROR = 'translation pool full'
 
 
+# Au-delà, une réserve jamais libérée tombe même si la passerelle insiste (#26284).
+INFLIGHT_MAX_HOLD_S = 1800.0
+
+
 def _accepted_error_codes(request_data: dict) -> tuple:
     """Les codes terminaux que la passerelle ANNONCE savoir lire. Une passerelle
     qui n'annonce rien les compterait comme des erreurs ordinaires."""
@@ -48,6 +52,12 @@ except ImportError:
 
 # Import de la configuration des limites
 from config.message_limits import MessageLimits, can_translate_message
+from services.translation_failure import (
+    TRANSLATION_FAILED,
+    TRANSLATION_IN_PROGRESS,
+    TRANSLATION_REJECTED,
+    failure_message,
+)
 from services.task_privacy import shown, text_may_be_logged, under_declared_regime
 
 # Import des constantes de disponibilité des pipelines
@@ -96,7 +106,7 @@ class TranslationHandler:
         self._hostname = socket.gethostname()
         self._process = psutil.Process()
 
-        # Tâches en vol (taskId → échéance time.monotonic()). Le gateway
+        # Tâches en vol (taskId → échéance et plafond, time.monotonic()). Le gateway
         # re-pushe la même tâche toutes les ~30 s tant qu'aucun résultat
         # n'est publié : sans déduplication, chaque re-push empile une
         # exécution concurrente du même texte sur le même lock modèle et
@@ -109,6 +119,12 @@ class TranslationHandler:
         register_rejections = getattr(pool_manager, 'set_rejection_handler', None)
         if callable(register_rejections):
             register_rejections(self.publish_pool_full, at_shutdown=self.publish_refused_at_shutdown)
+
+        # #26284 — une tâche finie redevient relançable tout de suite : sans
+        # cela, la relance d'une langue ratée était ignorée « déjà en vol ».
+        register_completion = getattr(pool_manager, 'set_completion_handler', None)
+        if callable(register_completion):
+            register_completion(self.release_inflight)
 
         # Cache Redis si disponible
         if CACHE_AVAILABLE:
@@ -148,15 +164,27 @@ class TranslationHandler:
         from .zmq_pool.translation_processor import inference_timeout_for
         return max(1, language_count) * inference_timeout_for(text_length) + 30.0
 
-    def claim_inflight(self, task_id: str, ttl_s: float, now_s: float = None) -> bool:
-        """Réserve task_id pour ttl_s secondes. False si déjà en vol."""
+    def claim_inflight(self, task_id: str, ttl_s: float, now_s: float = None, extend: bool = False) -> bool:
+        """Réserve task_id pour ttl_s secondes. False si déjà en vol.
+
+        Avec `extend`, un renvoi PROLONGE la réserve (#26284) : `ttl_s` compte
+        le calcul, pas l'attente en file, et une langue seule était traduite
+        deux fois dès que la file dépassait 75 s. `INFLIGHT_MAX_HOLD_S` borne la
+        prolongation : une tâche perdue sans avoir été libérée redevient
+        relançable. Réservé aux passerelles qui lisent `TRANSLATION_IN_PROGRESS` :
+        une plus ancienne épuiserait ses cinq renvois sur une réserve prolongée,
+        et la langue qui échoue ensuite n'aurait plus personne pour la redemander."""
         now = time.monotonic() if now_s is None else now_s
         self._inflight_tasks = {
-            tid: exp for tid, exp in self._inflight_tasks.items() if exp > now
+            tid: claim for tid, claim in self._inflight_tasks.items() if claim[0] > now
         }
-        if task_id in self._inflight_tasks:
+        held = self._inflight_tasks.get(task_id)
+        if held is not None:
+            expires_at, ceiling = held
+            if extend:
+                self._inflight_tasks[task_id] = (max(expires_at, min(now + ttl_s, ceiling)), ceiling)
             return False
-        self._inflight_tasks[task_id] = now + ttl_s
+        self._inflight_tasks[task_id] = (now + ttl_s, now + max(ttl_s, INFLIGHT_MAX_HOLD_S))
         return True
 
     async def _handle_translation_request_multipart(self, frames: list[bytes]):
@@ -367,11 +395,14 @@ class TranslationHandler:
                     text_length=len(message_text),
                     language_count=len(request_data.get('targetLanguages', [])),
                 )
-                if not self.claim_inflight(incoming_task_id, ttl_s=ttl):
+                reads_progress = TRANSLATION_IN_PROGRESS in _accepted_error_codes(request_data)
+                if not self.claim_inflight(incoming_task_id, ttl_s=ttl, extend=reads_progress):
                     logger.info(
                         f"🔁 [TRANSLATOR] Re-push ignoré, tâche déjà en vol: "
                         f"{incoming_task_id} (ttl {ttl:.0f}s)"
                     )
+                    if reads_progress:
+                        await self._reply_in_progress(request_data)
                     return
                 claimed_task_id = incoming_task_id
 
@@ -405,6 +436,18 @@ class TranslationHandler:
             logger.error(f"[TRANSLATOR] Erreur lors du traitement de la requête: {type(e).__name__}")
             if not outcome_owned:
                 await self._report_unprocessed(task, claimed_task_id)
+
+    async def _reply_in_progress(self, request_data: dict) -> None:
+        """#26284 — un renvoi ignoré se dit : la passerelle comptait ce silence
+        comme une panne et abandonnait une tâche qui allait aboutir."""
+        if not self.pub_socket:
+            return
+        await self.pub_socket.send(json.dumps(failure_message(
+            TRANSLATION_IN_PROGRESS,
+            request_data.get('taskId'),
+            request_data.get('messageId'),
+            request_data.get('conversationId', 'unknown'),
+        )).encode('utf-8'))
 
     async def _report_unprocessed(self, task, claimed_task_id) -> None:
         """#17174 — une requête que son traitement a fait lever avant que la
@@ -549,6 +592,7 @@ class TranslationHandler:
                 logger.error(f"   📋 Modèle utilisé: {result.get('modelType', 'unknown')}")
                 logger.error(f"   📋 Worker: {result.get('workerName', 'unknown')}")
                 logger.error(f"   📋 Raison: {self._get_translation_error_reason(translated_text)}")
+                await self._report_lost_language(task_id, result, target_language)
                 return  # Sortir sans envoyer à la Gateway
             
             # Traduction valide - SAUVEGARDE ET ENVOI
@@ -602,6 +646,19 @@ class TranslationHandler:
                 exc_info=text_may_be_logged()
             )
     
+    async def _report_lost_language(self, task_id: str, result: dict, target_language: str) -> None:
+        """#26284 — une langue qui ne part pas se DIT, avec de quoi décider :
+        un refus de qualité est définitif, un échec passager se redemande. Un
+        texte vide ou un texte-témoin sans `error` vient du modèle : refus."""
+        rejected = result.get('errorCode') == TRANSLATION_REJECTED or not result.get('error')
+        code = TRANSLATION_REJECTED if rejected else TRANSLATION_FAILED
+        if code not in result.get('acceptedErrorCodes', ()) or not self.pub_socket:
+            return
+        await self.pub_socket.send(json.dumps(failure_message(
+            code, task_id, result.get('messageId'), result.get('conversationId'), target_language
+        )).encode('utf-8'))
+        logger.info(f"📣 [TRANSLATOR] Langue perdue signalée: {task_id} -> {target_language} ({code})")
+
     async def _publish_unsupported_language(self, task_id: str, result: dict, target_language: str):
         """Refus TERMINAL d'une langue sans code NLLB-200 : la passerelle solde
         cette langue sans relance et sert l'original. Il ne part que vers une

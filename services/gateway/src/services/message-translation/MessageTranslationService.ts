@@ -22,8 +22,10 @@ import { ArrivalHistoryBackfill } from './ArrivalHistoryBackfill';
 import { TranslationStats, TranslationServiceStats } from './TranslationStats';
 import { EncryptionHelper } from './EncryptionHelper';
 import { gatewayKeyring, translatableTextOf, translationRequestRegime } from '../messaging/atRestTranslationSource';
+import { manualAudioRegime, MANUAL_AUDIO_REGIME_SELECT } from '../messaging/manualAudioRegime';
 import type { AtRestKeyring } from '../messaging/serverAtRest';
 import { ConsentValidationService } from '../ConsentValidationService';
+import { voiceCloningAllowedFor, voiceOwnerOfAttachment } from '../voice-cloning-gate';
 import { MultiLevelJobMappingCache } from '../MultiLevelJobMappingCache';
 import type { AttachmentTranscription, AttachmentTranslations, TranscriptionSegment } from '@meeshy/shared/types/attachment-audio';
 import { toSocketIOTranslation } from '@meeshy/shared/types/attachment-audio';
@@ -901,7 +903,8 @@ export class MessageTranslationService extends EventEmitter {
 
     } catch (error) {
       logger.error(`❌ [TranslationService] Erreur traitement: ${error}`);
-      logger.error(`📋 [TranslationService] Données reçues: ${JSON.stringify(data, null, 2)}`);
+      // #26284 — les identifiants, jamais la charge : elle porte le texte traduit.
+      logger.error(`📋 [TranslationService] Résultat non traité: ${data.result?.messageId} (task ${data.taskId}, ${data.targetLanguage})`);
       this.stats.incrementErrors();
     }
   }
@@ -1004,7 +1007,7 @@ export class MessageTranslationService extends EventEmitter {
 
       logger.info(
         `🎤 [TranslationService] Audio process completed: ${data.attachmentId} | ` +
-        (data.transcription?.text ? `Transcription: "${data.transcription.text.substring(0, 50)}..." | ` : '') +
+        (data.transcription?.text ? `Transcription: ${data.transcription.text.length} caractères | ` : '') +
         `Traductions: ${data.translatedAudios.length} | ` +
         `Temps: ${data.processingTimeMs}ms | TaskID: ${data.taskId}`
       );
@@ -1041,7 +1044,7 @@ export class MessageTranslationService extends EventEmitter {
 
       if (data.transcription.segments && data.transcription.segments.length > 0) {
         const firstSeg = data.transcription.segments[0];
-        logger.debug(`transcription segments`, { count: data.transcription.segments.length, lang: data.transcription.language, firstText: firstSeg.text, startMs: firstSeg.startMs });
+        logger.debug(`transcription segments`, { count: data.transcription.segments.length, lang: data.transcription.language, startMs: firstSeg.startMs });
       } else {
         logger.warn('transcription received without segments', { attachmentId: data.attachmentId });
       }
@@ -1297,7 +1300,7 @@ export class MessageTranslationService extends EventEmitter {
 
       logger.info(
         `📝 [TranslationService] Transcription only completed: ${data.attachmentId} | ` +
-        (data.transcription?.text ? `Text: "${data.transcription.text.substring(0, 50)}..." | ` : '') +
+        (data.transcription?.text ? `Text: ${data.transcription.text.length} caractères | ` : '') +
         `Lang: ${data.transcription.language}`
       );
 
@@ -1452,7 +1455,7 @@ export class MessageTranslationService extends EventEmitter {
 
       logger.info(
         `🎯 [TranslationService] Transcription READY (avant traduction): ${data.attachmentId} | ` +
-        (data.transcription?.text ? `Text: "${data.transcription.text.substring(0, 50)}..." | ` : '') +
+        (data.transcription?.text ? `Text: ${data.transcription.text.length} caractères | ` : '') +
         `Lang: ${data.transcription.language} | Segments: ${data.transcription.segments?.length || 0}`
       );
 
@@ -1834,7 +1837,7 @@ export class MessageTranslationService extends EventEmitter {
         translatedText: string;
         audioUrl?: string;
         audioBase64?: string;
-        durationMs: number;
+        _audioBinary?: Buffer | null; durationMs: number;
         voiceCloned: boolean;
         voiceQuality: number;
         segments?: TranscriptionSegment[];  // Segments de la transcription de l'audio traduit
@@ -1855,7 +1858,7 @@ export class MessageTranslationService extends EventEmitter {
       logger.info(
         `🎙️ [TranslationService] Voice job completed: ${data.jobId} | ` +
         `User: ${data.userId} | ` +
-        (transcription ? `Original: "${transcription.substring(0, 50)}..." (${data.result.originalAudio.language}) | ` : '') +
+        (transcription ? `Original: ${transcription.length} caractères (${data.result.originalAudio.language}) | ` : '') +
         (langs ? `Traductions: ${data.result.translations.length} (${langs}) | ` : '') +
         (voiceProfile ? `Voice: ${voiceProfile.profileId} (quality: ${voiceProfile.quality.toFixed(2)})` : '')
       );
@@ -1912,7 +1915,9 @@ export class MessageTranslationService extends EventEmitter {
           // Cela garantit que l'URL du translator (/outputs/audio/translated/) n'est jamais exposée
           const trackLocation = await saveTranslatedTrack(this.prisma, {
             translatedDir, filename: `${jobMetadata.attachmentId}_${translation.targetLanguage}.mp3`, attachmentId: jobMetadata.attachmentId,
-            language: translation.targetLanguage, binary: (translation as any)._audioBinary, base64: translation.audioBase64,
+            language: translation.targetLanguage, binary: translation._audioBinary, base64: translation.audioBase64,
+            // Ni octets ni adresse : la synthèse a échoué, aucune piste ne suivra.
+            textOnly: !translation._audioBinary && !translation.audioBase64 && !translation.audioUrl,
           });
 
           // Ajouter/mettre à jour la traduction dans le map avec segments (format BD)
@@ -2191,6 +2196,13 @@ export class MessageTranslationService extends EventEmitter {
         hasVoiceProfileConsent = false;
       }
 
+      // #26323 — la voix d'un vocal transféré est celle de son AUTEUR : son accord, son profil, ses réglages.
+      const voiceOwner = await voiceOwnerOfAttachment(this.prisma, params.attachmentId);
+      const voiceOwnerId = voiceOwner.forwarded ? voiceOwner.userId : params.senderId;
+      if (voiceOwner.forwarded) {
+        hasVoiceCloningConsent = await voiceCloningAllowedFor(this.prisma, [voiceOwner.userId]);
+      }
+
       // Déterminer si on génère le clonage vocal
       const shouldGenerateVoiceClone = (params.generateVoiceClone ?? true) && hasVoiceCloningConsent;
 
@@ -2226,8 +2238,8 @@ export class MessageTranslationService extends EventEmitter {
       // 2. Récupérer le profil vocal existant de l'utilisateur (si disponible)
       let existingVoiceProfile: any = null;
       try {
-        const voiceModel = await this.prisma.userVoiceModel.findUnique({
-          where: { userId: params.senderId },
+        const voiceModel = voiceOwnerId === null ? null : await this.prisma.userVoiceModel.findUnique({
+          where: { userId: voiceOwnerId },
           select: {
             userId: true,
             profileId: true,
@@ -2295,7 +2307,7 @@ export class MessageTranslationService extends EventEmitter {
       if (shouldGenerateVoiceClone) {
         try {
           const audioPrefs = await this.prisma.userPreferences.findUnique({
-            where: { userId: params.senderId },
+            where: { userId: voiceOwnerId ?? params.senderId },
             select: { audio: true }
           });
           const audio = audioPrefs?.audio as Record<string, unknown> | null | undefined;
@@ -2362,7 +2374,7 @@ export class MessageTranslationService extends EventEmitter {
         targetLanguages: targetLanguages,
         generateVoiceClone: shouldGenerateVoiceClone,
         modelType: params.modelType || 'medium',
-        originalSenderId: params.senderId,
+        originalSenderId: voiceOwnerId ?? undefined,
         existingVoiceProfile: shouldGenerateVoiceClone ? existingVoiceProfile : undefined,
         useOriginalVoice: shouldGenerateVoiceClone,
         userLanguage: userLanguage,  // Langue de l'utilisateur pour fallback sur messages courts
@@ -2423,7 +2435,8 @@ export class MessageTranslationService extends EventEmitter {
           fileUrl: true,
           duration: true,
           mimeType: true,
-          metadata: true
+          metadata: true,
+          message: { select: MANUAL_AUDIO_REGIME_SELECT }
         }
       });
 
@@ -2469,7 +2482,8 @@ export class MessageTranslationService extends EventEmitter {
       const taskId = await this.zmqClient.sendTranscriptionOnlyRequest({
         messageId: attachment.messageId,
         attachmentId: attachment.id,
-        audioPath: audioPath
+        audioPath: audioPath,
+        ...manualAudioRegime(attachment.message)
       });
 
       logger.info(`🔍 [GATEWAY-TRACE] ✅ Requête ZMQ envoyée avec succès`);
@@ -2562,7 +2576,8 @@ export class MessageTranslationService extends EventEmitter {
           message: {
             select: {
               conversationId: true,
-              senderId: true
+              senderId: true,
+              ...MANUAL_AUDIO_REGIME_SELECT
             }
           }
         }
@@ -2611,7 +2626,8 @@ export class MessageTranslationService extends EventEmitter {
         audioDurationMs: attachment.duration || 0,
         targetLanguages: options.targetLanguages,
         generateVoiceClone: options.generateVoiceClone ?? false,
-        modelType: options.modelType || 'medium'
+        modelType: options.modelType || 'medium',
+        ...manualAudioRegime(attachment.message)
       });
 
       if (!taskId) {

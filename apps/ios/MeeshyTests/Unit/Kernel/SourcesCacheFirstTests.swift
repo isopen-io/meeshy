@@ -106,6 +106,124 @@ final class SourcesCacheFirstTests: XCTestCase {
         XCTAssertNil(ConversationSourceThumb.address(of: item("d", thumb: "/t/d")))
     }
 
+    // MARK: - Les conversations verrouillées (#26286)
+
+    nonisolated private func piece(_ id: String, in conversation: String?) -> ConversationSourceView.Item {
+        var made = item(id)
+        made.conversationId = conversation
+        return made
+    }
+
+    private func makeModel(_ locks: LocksDouble, store: FakeConversationSourceStore? = nil,
+                           pages: @escaping ConversationSourceModel.FetchPage) -> ConversationSourceModel {
+        ConversationSourceModel(fetchPage: pages, store: store ?? FakeConversationSourceStore(), owner: { "me" }, locks: { locks.value }, notificationCenter: locks.center)
+    }
+
+    /// Chaque puce qui cherche dans mes conversations, avec et sans texte.
+    func test_lockedConversation_isInNoServedChip_norInItsSearch() async {
+        let served = [piece("secret", in: "verrou"), piece("a", in: "ouverte")]
+        for (family, query) in [(MeeshySpaceFilter.media, ""), (.audios, ""), (.documents, ""), (.conversations, "bill"), (.documents, "bill")] {
+            let store = FakeConversationSourceStore()
+            let model = makeModel(LocksDouble(ids: ["verrou"]), store: store) { _ in .init(items: served, next: nil) }
+            await model.search(query: query, family: family, debounced: false)
+            XCTAssertEqual(model.phase.items.map(\.id), ["a"], "\(family.rawValue) « \(query) »")
+            let saved = await store.saved(ConversationSourceKey(owner: "me", family: family, query: query))
+            XCTAssertEqual(saved?.map(\.id), ["a"], "\(family.rawValue) : le cache n'en garde rien")
+        }
+    }
+
+    /// Le cache d'avant le verrou, frais ou vieilli, et la mémoire du premier rendu.
+    func test_lockedSince_theCacheAndTheMemo_neverShowIt() async {
+        let key = ConversationSourceKey(owner: "me", family: .documents, query: "")
+        let kept = [piece("secret", in: "verrou"), piece("ancien", in: nil), piece("a", in: "ouverte")]
+        for stale in [true, false] {
+            let store = FakeConversationSourceStore()
+            await store.seed(kept, key: key, stale: stale)
+            let model = makeModel(LocksDouble(ids: ["verrou"]), store: store) { _ in throw URLError(.notConnectedToInternet) }
+            await model.search(query: "", family: .documents, debounced: false)
+            XCTAssertEqual(model.phase.items.map(\.id), ["a"], stale ? "vieilli" : "frais")
+        }
+        let memo = ConversationSourceMemo()
+        memo.keep(kept, for: key)
+        let locks = ConversationContentLocks(isKnown: true, ids: ["verrou"])
+        let primed = ConversationSourceModel.primed(family: .documents, store: FakeConversationSourceStore(), owner: { "me" }, memo: memo, locks: { locks })
+        XCTAssertEqual(primed.phase.items.map(\.id), ["a"], "au premier rendu")
+    }
+
+    /// Une page entière de la conversation verrouillée : la suivante se lit, l'écran ne dit pas « rien ».
+    func test_aWholeLockedPage_readsTheNextOne() async {
+        let asked = CursorLog()
+        let locked = piece("secret", in: "verrou"), open = piece("a", in: "ouverte")
+        let model = makeModel(LocksDouble(ids: ["verrou"])) { query in
+            await asked.note(query.first { $0.name == "cursor" }?.value)
+            return query.contains { $0.name == "cursor" } ? .init(items: [open], next: nil) : .init(items: [locked], next: "suite")
+        }
+        await model.search(query: "", family: .documents, debounced: false)
+        XCTAssertEqual(model.phase.items.map(\.id), ["a"])
+        let cursors = await asked.cursors
+        XCTAssertEqual(cursors, [nil, "suite"])
+    }
+
+    /// La première page suffit quand rien n'y est caché.
+    func test_nothingLocked_asksOnePageOnly() async {
+        let asked = CursorLog()
+        let open = piece("a", in: "ouverte")
+        let model = makeModel(LocksDouble(ids: ["verrou"])) { query in
+            await asked.note(query.first { $0.name == "cursor" }?.value)
+            return .init(items: [open], next: "suite")
+        }
+        await model.search(query: "", family: .documents, debounced: false)
+        let cursors = await asked.cursors
+        XCTAssertEqual(cursors, [nil])
+    }
+
+    /// Page après page de verrouillé, sans fin : on s'arrête, et l'écran propose de réessayer au lieu de dire « rien ».
+    func test_endlessLockedPages_stop_withoutConcludingNothing() async {
+        let asked = CursorLog()
+        let locked = piece("secret", in: "verrou")
+        let model = makeModel(LocksDouble(ids: ["verrou"])) { _ in
+            await asked.note(nil)
+            return .init(items: [locked], next: "encore")
+        }
+        await model.search(query: "", family: .documents, debounced: false)
+        let count = await asked.cursors.count
+        XCTAssertEqual(count, ConversationSourceModel.mostPages)
+        guard case .failed = model.phase else { return XCTFail("\(model.phase)") }
+    }
+
+    func test_locksNotReadYet_neitherShowsNorConcludes_thenServes() async throws {
+        let locks = LocksDouble(ids: [], isKnown: false)
+        let served = [piece("secret", in: "verrou"), piece("a", in: "ouverte")]
+        let model = makeModel(locks) { _ in .init(items: served, next: nil) }
+        await model.search(query: "", family: .documents, debounced: false)
+        guard case .loading = model.phase else { return XCTFail("\(model.phase)") }
+        XCTAssertFalse(model.answers(query: "", family: .documents))
+
+        locks.set(["verrou"])
+        for _ in 0..<400 where model.phase.items.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertEqual(model.phase.items.map(\.id), ["a"])
+    }
+
+    func test_lockingAConversation_removesItsRowsAtOnce_andTheTouchRereadsTheLock() async {
+        let locks = LocksDouble(ids: [])
+        let served = [piece("secret", in: "verrou"), piece("a", in: "ouverte")]
+        let model = makeModel(locks) { _ in .init(items: served, next: nil) }
+        await model.search(query: "", family: .documents, debounced: false)
+        XCTAssertEqual(model.phase.items.count, 2)
+
+        locks.value = ConversationContentLocks(isKnown: true, ids: ["verrou"])
+        XCTAssertFalse(model.mayTake(served[0]), "avant même l'annonce")
+        XCTAssertTrue(model.mayTake(served[1]))
+        locks.set(["verrou"])
+        XCTAssertEqual(model.phase.items.map(\.id), ["a"], "sans attendre la passerelle")
+    }
+
+    /// La passerelle dit de quelle conversation vient chaque fichier : l'app le lit.
+    func test_servedItem_keepsItsConversation() throws {
+        let json = #"{"id":"x","mimeType":"application/pdf","fileUrl":"/f/x","conversationId":"verrou"}"#
+        XCTAssertEqual(try JSONDecoder().decode(ConversationSourceView.Item.self, from: Data(json.utf8)).conversationId, "verrou")
+    }
+
     // MARK: - Déconnexion
 
     func test_logout_purgesConversationSearches_scenes_andKeptFiles_fromMemoryAndDisk() async throws {
@@ -265,6 +383,11 @@ actor ConversationFetchGate {
         pending?.resume(returning: items)
         pending = nil
     }
+}
+
+private actor CursorLog {
+    private(set) var cursors: [String?] = []
+    func note(_ cursor: String?) { cursors.append(cursor) }
 }
 
 actor ConversationAskCount {

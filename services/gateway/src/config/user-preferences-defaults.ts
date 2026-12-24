@@ -77,6 +77,8 @@ export interface ConversationPreferencesDefaults {
   reaction: string | null;
   /** `ReadingModePreference` (`@meeshy/shared/types/reading-modes`) : `auto` rend la main à l'orchestrateur. */
   readingMode: string;
+  /** `ConversationTranslationDisplay` : `inherit` suit le réglage du compte (#26312). */
+  translationDisplay: string;
   /** #10631 — fond et accent personnels ; `null` = Signature + accent calculé. Le reset l'efface comme le reste. */
   appearance: null;
 }
@@ -93,6 +95,7 @@ export const CONVERSATION_PREFERENCES_DEFAULTS: ConversationPreferencesDefaults 
   customName: null,
   reaction: null,
   readingMode: 'auto',
+  translationDisplay: 'inherit',
   appearance: null,
 };
 

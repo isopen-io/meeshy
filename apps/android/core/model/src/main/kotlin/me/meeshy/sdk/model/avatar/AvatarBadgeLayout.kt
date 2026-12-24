@@ -1,5 +1,7 @@
 package me.meeshy.sdk.model.avatar
 
+import kotlin.math.hypot
+
 /**
  * Le rectangle d'un badge dans l'EMPREINTE de l'avatar, en dp : origine en haut, côté DÉBUT de ligne. Un [x] ou un [y]
  * négatif déborde l'empreinte ; le miroir RTL se fait UNE fois, par celui qui pose (jamais ici).
@@ -73,6 +75,25 @@ public data class AvatarBadgeLayout(val nominal: Float, val outerRadius: Float? 
     /** La pastille de cercle, liseré COMPRIS, en bas côté début ; `null` sous le seuil de la loi. */
     public val circle: AvatarBadgeFrame?
         get() = if (law.circle.drawn) rimmed(law.circle.center, law.circle.diameter) else null
+
+    public val peekGlyph: Float get() = law.peek.glyph.toFloat()
+
+    /** 👀 « quelqu'un épie cette conversation », liseré COMPRIS, en haut côté FIN ; `null` sous le seuil de la loi. */
+    public val peek: AvatarBadgeFrame?
+        get() = if (law.peek.drawn) rimmed(law.peek.center, law.peek.diameter) else null
+
+    /** La zone tactile de 👀 : un carré d'au moins [minimum] centré sur lui, qui déborde l'empreinte ; `null` sans 👀. */
+    public fun peekTouchZone(minimum: Float): AvatarBadgeFrame? = peek?.touchTarget(minimum)
+
+    /**
+     * Le point ([x], [y]) de l'empreinte est-il à 👀 ? Seulement s'il en est plus près que du centre du visage : sur un
+     * petit avatar la zone de 👀 couvre ce centre, qui reste à son hôte (profil, story, détails).
+     */
+    public fun peekOwnsTouch(x: Float, y: Float): Boolean {
+        val badge = peek ?: return false
+        val centre = nominal / 2f
+        return hypot(x - badge.centerX, y - badge.centerY) < hypot(x - centre, y - centre)
+    }
 
     /** La pile, en haut côté début, en léger débord ; `null` sous le seuil de la loi. */
     public val battery: AvatarBadgeFrame?

@@ -18,6 +18,8 @@ interface VoiceTranslateOptions {
   targetLanguages: string[];
   sourceLanguage?: string;
   generateVoiceClone: boolean;
+  /** Compte de l'AUTEUR de la voix quand il n'est pas le demandeur : c'est sous lui que le translator la modélise (#26323). */
+  originalSenderId?: string;
   webhookUrl?: string;
   priority?: number;
   callbackMetadata?: Record<string, unknown>;

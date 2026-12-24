@@ -13,6 +13,8 @@ import type { SocialEventsHandler } from '../../socketio/handlers/SocialEventsHa
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { isUrlOnly } from '../../utils/url-content';
 import { isContentDerivedFromTextObjects, storyTextObjectText } from './storyContentComposition';
+import { storyTranslatableTexts } from './storyEffectsV3';
+import { messageProtection } from '@meeshy/shared/utils/message-protection';
 import { translationTargetId, translationTargetNamespace } from '../zmq-translation/utils/zmq-helpers';
 import { detectContentLanguage } from '../../utils/content-language';
 
@@ -28,6 +30,12 @@ const TOP_LANGUAGES = ['fr', 'en', 'es', 'ar', 'pt'];
  */
 const refusedBySourceGuard = (written: unknown): boolean =>
   (written as { n?: unknown } | null)?.n === 0;
+
+/** Un commentaire flouté, éphémère ou à vue unique ne laisse aucune traduction derrière lui (#26312). */
+const isVeiled = (effectFlags: number | null | undefined): boolean => {
+  const { viewOnce, blurred, ephemeral } = messageProtection({ effectFlags });
+  return viewOnce || blurred || ephemeral;
+};
 
 export class PostTranslationService {
   private static _shared: PostTranslationService | null = null;
@@ -146,7 +154,7 @@ export class PostTranslationService {
     // le 2026-07-27. L'index se recompose désormais à partir des traductions
     // des overlays (`StoryTextObjectTranslationService`), il n'a plus rien à
     // demander pour lui-même. Une VRAIE légende, elle, garde son pipeline.
-    if (isContentDerivedFromTextObjects(post.content, (post.storyEffects as { textObjects?: unknown } | null)?.textObjects)) {
+    if (isContentDerivedFromTextObjects(post.content, storyTranslatableTexts(post.storyEffects))) {
       log.info('PostTranslation: content is the text-objects index — derived, not translated', { postId, targetLanguage });
       return;
     }
@@ -204,7 +212,7 @@ export class PostTranslationService {
    * langue que personne n'avait encore. Une seule cible, donc, et on saute
    * tout ce qui est déjà couvert.
    *
-   * L'index passé au traducteur est la position dans `textObjects` : c'est la
+   * L'index passé au traducteur est la position dans `storyTranslatableTexts` : c'est la
    * clé que `StoryTextObjectTranslationService` utilise pour reposer le
    * résultat au bon endroit.
    */
@@ -214,15 +222,9 @@ export class PostTranslationService {
     targetLanguage: string,
     force = false,
   ): Promise<void> {
-    const effects = storyEffects as { textObjects?: unknown } | null | undefined;
-    const textObjects = Array.isArray(effects?.textObjects) ? effects.textObjects : [];
-    if (textObjects.length === 0) return;
-
-    textObjects.forEach((raw, index) => {
-      const obj = raw as {
-        text?: unknown; content?: unknown;
-        sourceLanguage?: unknown; translations?: unknown;
-      };
+    // Les deux formes de story (`textObjects` v1, `scenes[].objects` v3) : l'index
+    // est celui de cette énumération, le même que relit la persistance.
+    (storyTranslatableTexts(storyEffects) ?? []).forEach((obj, index) => {
       // `text` est la clé canonique du composer iOS ; `content` l'alias legacy
       // pré-renommage, encore présent en base et accepté par le décodeur SDK.
       const text = (storyTextObjectText(obj) ?? '').trim();
@@ -250,7 +252,9 @@ export class PostTranslationService {
    * Translate a comment's content to top 5 languages (minus original).
    * Fire-and-forget: results arrive via ZMQ events.
    */
-  async translateComment(commentId: string, postId: string, content: string, originalLanguage?: string): Promise<void> {
+  async translateComment(commentId: string, postId: string, content: string, originalLanguage?: string, effectFlags?: number): Promise<void> {
+    if (isVeiled(effectFlags)) return;
+
     // Skip URL-only comments: links carry no translatable text and must be
     // preserved verbatim (NLLB would corrupt them). Mirrors the translatePost guard.
     if (isUrlOnly(content)) {
@@ -299,13 +303,15 @@ export class PostTranslationService {
     const force = options.force === true;
     const comment = await this.prisma.postComment.findUnique({
       where: { id: commentId },
-      select: { content: true, originalLanguage: true, translations: true, postId: true },
+      select: { content: true, originalLanguage: true, translations: true, postId: true, effectFlags: true },
     });
 
     if (!comment || !comment.content) {
       log.warn('CommentTranslation: comment not found or empty', { commentId });
       return;
     }
+
+    if (isVeiled(comment.effectFlags)) return;
 
     if (isUrlOnly(comment.content)) {
       log.info('CommentTranslation: skipping URL-only comment on-demand', { commentId, targetLanguage });

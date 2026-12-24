@@ -15,6 +15,7 @@ import { ARRIVAL_COURSE_MIN_PX, ARRIVAL_MOTION_CURVE, ARRIVAL_MOTION_MS, ARRIVAL
 import { FLAG_HANDOFF_IN_START, FLAG_HANDOFF_OUT_END } from '@/lib/view/flag-handoff';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { translationHostOf, WithTranslation } from '@/test-support/message-translation';
 import { stubPrototype } from '@/test-support/prototype-patch';
 
 import { ThreadModes } from './thread-modes';
@@ -82,6 +83,8 @@ const scrollerOf = (stage: Stage) => {
 };
 
 const VIEWER = { id: 'u-viewer', username: 'viewer', displayName: 'Vous' } as unknown as Viewer;
+/** Seul ce qui est déjà traduit porte l'action : la traduction qui arrive la fait paraître. */
+const TRANSLATION = translationHostOf([], { canRequest: () => false });
 const SCENE = { elected: null, noteProgrammaticScroll: () => {} } as unknown as ThreadScene;
 
 const view = (params: {
@@ -91,7 +94,7 @@ const view = (params: {
   readonly mode?: ConversationReadingMode;
   readonly starts?: readonly number[];
 }) => {
-  const placed = place(params.messages, { locale: 'fr' });
+  const placed = place(params.messages, { locale: 'fr', offersTranslation: (message) => (message.translations ?? []).length > 0 });
   const starts = params.starts ?? placed.map((_unused, index) => index * ROW);
   params.stage.total = (starts.at(-1) ?? 0) + ROW;
   const virtualizer = {
@@ -101,6 +104,7 @@ const view = (params: {
     measureElement: () => {},
   } as unknown as Virtualizer<HTMLElement, Element>;
   return (
+    <WithTranslation host={TRANSLATION}>
     <ThreadModes
       mode={params.mode ?? 'script'}
       viewer={VIEWER}
@@ -112,9 +116,9 @@ const view = (params: {
       highlightedId={null}
       expiredIds={new Set()}
       jumpToMessage={() => {}}
-      onPickLanguage={() => {}}
       typists={[]}
     />
+    </WithTranslation>
   );
 };
 
@@ -242,7 +246,7 @@ const vanishing = (host: HTMLElement): readonly string[] =>
   [...host.querySelectorAll('[data-flags-vanishing]')].map((node) => node.closest('[data-row]')?.getAttribute('data-row') ?? '');
 const appearing = (host: HTMLElement): readonly string[] =>
   [...host.querySelectorAll('[data-flags-appearing]')].map((node) => node.closest('[data-row]')?.getAttribute('data-row') ?? '');
-const flagsOf = (host: HTMLElement, row: string): number => host.querySelectorAll(`[data-row="${row}"] [data-prism-flag]`).length;
+const flagsOf = (host: HTMLElement, row: string): number => host.querySelectorAll(`[data-row="${row}"] [data-kit-translation-mark]`).length;
 const waited = (ms: number): Promise<void> => act(async () => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 const pastTheFadeOut = (): Promise<void> => waited(ARRIVAL_MOTION_MS * FLAG_HANDOFF_OUT_END + 60);
 const pastTheHold = (): Promise<void> => waited(ARRIVAL_MOTION_MS + 60);

@@ -35,6 +35,7 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
     public let typingStarted = PassthroughSubject<TypingEvent, Never>()
     public let typingStopped = PassthroughSubject<TypingEvent, Never>()
     public let conversationViewing = PassthroughSubject<ConversationViewingEvent, Never>()
+    public let conversationPeeking = PassthroughSubject<ConversationPeekingEvent, Never>()
     public let conversationEngagementUpdated = PassthroughSubject<ConversationEngagementSnapshot, Never>()
 
     // Combine publishers — presence

@@ -7,6 +7,7 @@ import { isContactCardAttachment } from '@meeshy/shared/utils/vcard';
 import { useStore } from 'zustand/react';
 
 import { prismFor, served, type Served } from '@/lib/api/prism';
+import { noteConversationEngaged } from '@/lib/api/peek-engagement';
 import { reactAction } from '@/lib/api/query';
 import { findCachedConversation } from '@/lib/api/conversations';
 import { appQueryClient } from '@/lib/api/query-client';
@@ -16,6 +17,8 @@ import { conversationEncrypted } from '@/lib/send/share-entry';
 import { apiDeps } from '@/lib/api/deps';
 import type { DataSource } from '@/lib/api/config';
 import type { ApiResult, HttpRequest } from '@/lib/api/http';
+import { translationChoiceStore } from '@/lib/translation/choices';
+import { openTranslationSheet } from '@/lib/translation/sheet-opener';
 import { reactionStore } from '@/lib/api/reaction-store';
 import type { Message } from '@/lib/api/types';
 import { discussionCardSubjectOf } from '@/lib/export/discussion-card-subject';
@@ -43,15 +46,12 @@ import {
   messageMenuContextOf,
   messageMenuItems,
   transcribablePieceOf,
-  translationChoices,
   type MenuViewer,
   type MessageActionId,
   type MessageMenuItem,
-  type TranslationChoice,
 } from './message-actions';
 import { useDeviceTranslationCapability } from '@/lib/device-translation/use-device-translation-capability';
 import { menuViewerRegistered, messageActionsOf, webRepliesToMessage, webSendsHere, type ActionScope } from './message-action-scope';
-import { deviceTranslationPorts, deviceTranslationWanted, requestDeviceTranslation, type DeviceTranslationPorts } from './device-translation-request';
 import { contentExitOf, exitOffers } from './content-exit';
 import { doubleTapReactable } from './double-tap';
 import { admitForward, forwardRefusalOf, forwardRequestOf, type ForwardRefusal } from './forward';
@@ -69,7 +69,6 @@ import { useMessagePin, type MessagePinEntry } from './use-message-pin';
 import { useMessageReport } from './use-message-report';
 import { useMessageStar, type MessageStarEntry } from './use-message-star';
 import { focusTargetAfterRemoval } from './removal-focus';
-import { pickDisplayLanguage } from './display-language-pick';
 
 /**
  * LE HOOK DU MENU DU MESSAGE (#5814) — porte l'ÉTAT et les EFFETS (menu
@@ -143,6 +142,8 @@ export function useMessageMenu(params: {
   readonly conversationId: string;
   readonly messages: readonly Message[];
   readonly readerLanguages: readonly string[];
+  /** Ce que le fil AFFICHE sans choix fait sur le message (#26314) : vide sous « original par défaut ». Absent : les langues du lecteur. */
+  readonly displayLanguages?: readonly string[];
   readonly readerLocale: string;
   /**
    * QUI LIT (#11210) — explicite : son compte, son rôle de plateforme, son rôle
@@ -180,12 +181,13 @@ export function useMessageMenu(params: {
   readonly transport?: PieceMenuTransport;
   /** La source servie au signalement (`reports.ts` se tait sur les fixtures) — celle de l'application par défaut. */
   readonly source?: DataSource;
-  /** « Traduire sur l'appareil » (#11210) — le consentement et le moteur de l'application par défaut. */
-  readonly deviceTranslation?: DeviceTranslationPorts;
+  /** Un moteur a le droit de traduire ce message pour ce lecteur (#26314). */
+  readonly canTranslate?: (message: Message) => boolean;
   /** Ce que l'appareil sait traduire (#24612) — la sonde de l'application par défaut ; en bout en bout, « Traduire » ne s'offre que `available`. */
   readonly deviceCapability?: DeviceTranslationCapability;
 }) {
   const { conversationId, messages, readerLanguages, announce, viewer, send } = params;
+  const shownLanguages = params.displayLanguages ?? readerLanguages;
   const viewerId = viewer.id;
   /**
    * LE RÉGIME QUE LE FIL DIT (#11373) — l'avis d'activation du bout en bout,
@@ -225,7 +227,7 @@ export function useMessageMenu(params: {
   );
 
   const [menuTarget, setMenuTarget] = useState<MessageMenuTargetState | null>(null);
-  const [displayLanguages, setDisplayLanguages] = useState<ReadonlyMap<string, string>>(new Map());
+  const displayLanguages = useStore(translationChoiceStore, (state) => state.byContent);
   const [selection, setSelection] = useState<SelectionState | null>(null);
   const [detailFor, setDetailFor] = useState<string | null>(null);
   const [reactionSheetFor, setReactionSheetFor] = useState<string | null>(null);
@@ -313,13 +315,13 @@ export function useMessageMenu(params: {
       return served({
         // `prismFor` (`api/prism.ts`) — SITE UNIQUE de l'insertion au rang 0
         // depuis la revue #5805 ; ce ternaire en était la troisième copie.
-        preferredLanguages: prismFor({ readerLanguages, displayLanguage: displayLanguages.get(messageId) }),
+        preferredLanguages: prismFor({ readerLanguages: shownLanguages, displayLanguage: displayLanguages.get(messageId) }),
         originalLanguage: message.originalLanguage,
         translations: message.translations,
         original: message.content,
       });
     },
-    [messageOf, displayLanguages, readerLanguages],
+    [messageOf, displayLanguages, shownLanguages],
   );
   /** Le sticker qu'on peut construire de ce message (#22985) — jamais dans une conversation chiffrée de bout en bout. */
   const buildSubjectOf = useCallback(
@@ -496,6 +498,7 @@ export function useMessageMenu(params: {
         onPieceReact(messageId, pieceId, emoji);
         return;
       }
+      noteConversationEngaged(conversationId);
       void reactAction(conversationId, messageId, emoji).then((result) => {
         if (!result.ok) announce(result.message);
         // `notice` (revue #5814, défaut majeur 3) — l'optimiste RESTE
@@ -571,16 +574,6 @@ export function useMessageMenu(params: {
       },
     };
   }, [gesture, doubleTap]);
-
-  /**
-   * BASCULE (revue #5814, défaut majeur 12) — c'est le SEUL geste qui pose
-   * `displayLanguage`, qu'il vienne du sous-menu « Traduire » ou du pied
-   * d'une rangée/bulle (`FocalRow`/`Bubble`) : une loi, deux portes. Le pied
-   * du porteur passe `members`, sa suite (#24663). Loi : `pickDisplayLanguage`.
-   */
-  const onPickLanguage = useCallback((messageId: string, code: string, members?: readonly string[]) => {
-    setDisplayLanguages((prev) => pickDisplayLanguage(prev, { messageId, code, ...(members === undefined ? {} : { members }) }));
-  }, []);
 
   /**
    * LES GESTES DU TYPE (#11210) — un lien s'ouvre ou se copie, un lieu s'ouvre
@@ -672,24 +665,8 @@ export function useMessageMenu(params: {
         send?.discard?.(messageId);
         return;
       }
-      if (id === 'translateOnDevice') {
-        const message = messageOf(messageId);
-        if (message === undefined || actionsOf(message).verdicts.translate !== 'device') return;
-        if (!deviceTranslationWanted(message, { viewerId, languages: readerLanguages, conversationEncryptionMode: encryptionMode ?? null })) return;
-        void requestDeviceTranslation({
-          ports: params.deviceTranslation ?? deviceTranslationPorts,
-          queryClient: params.queryClient ?? appQueryClient,
-          params: { messages: [message], viewerId, preferredLanguages: readerLanguages, conversationEncryptionMode: encryptionMode ?? null },
-        })
-          .then((outcome) =>
-            announce(
-              translateMessagePieces(
-                currentInterfaceLanguage(),
-                outcome === 'queued' ? 'message.menu.translateOnDevice.queued' : 'message.menu.translateOnDevice.consent',
-              ),
-            ),
-          )
-          .catch(() => undefined);
+      if (id === 'translate') {
+        openTranslationSheet(messageId);
         return;
       }
       if (id === 'transcribe') {
@@ -773,7 +750,7 @@ export function useMessageMenu(params: {
       // `translate` ne passe jamais ici — `MessageMenu` l'intercepte en
       // interne et bascule sur son sous-menu (`onPickLanguage`).
     },
-    [copyableTextOf, params, announce, messageOf, discussionImageableOf, editOf, onPieceAction, stickerLibrary, failedOf, send, runTypeAction, pinOf, askDelete, askRemove, actionsOf, viewerId, readerLanguages, encryptionMode, replyableOf, retryableOf, discardableOf, menuContextOf, transcribe, buildSubjectOf],
+    [copyableTextOf, params, announce, messageOf, discussionImageableOf, editOf, onPieceAction, stickerLibrary, failedOf, send, runTypeAction, pinOf, askDelete, askRemove, actionsOf, viewerId, replyableOf, retryableOf, discardableOf, menuContextOf, transcribe, buildSubjectOf],
   );
 
   /** Le tap d'une rangée EN MODE SÉLECTION — bascule la coche ; le 101ᵉ id
@@ -917,7 +894,6 @@ export function useMessageMenu(params: {
     | {
         readonly items: readonly MessageMenuItem[];
         readonly forwardItems: readonly MessageMenuItem[];
-        readonly choices: readonly TranslationChoice[];
         readonly subjectLabel: string;
         /** RÉAGIR EST-IL PERMIS (#11206) — la loi du double toucher, appliquée
          * au rail du menu : ni supprimé, ni éphémère échu, ni envoi local, ni système. */
@@ -933,7 +909,7 @@ export function useMessageMenu(params: {
       ...menuContextOf(message),
       canRetry: retryableOf(menuTarget.messageId),
       canDiscard: discardableOf(menuTarget.messageId),
-      deviceTranslationWanted: deviceTranslationWanted(message, { viewerId, languages: readerLanguages, conversationEncryptionMode: encryptionMode ?? null }),
+      canTranslate: params.canTranslate?.(message) === true,
       piecesLabels: isMessagePiecesCatalogLoaded(lang),
       hasDefaultExportFormat: readDefaultMessageCardFormat(safeLocalStorage()) !== null,
       discussionImageable: discussionImageableOf(menuTarget.messageId),
@@ -942,7 +918,6 @@ export function useMessageMenu(params: {
       ...stickerContextOf(message, stickerLibrary),
       buildsSticker: buildSubjectOf(message) !== null,
     };
-    const servedLanguage = servedOf(menuTarget.messageId)?.language ?? '';
     const author = message.sender?.displayName ?? translate(lang, 'message.author.self');
     const text = copyableTextOf(menuTarget.messageId);
     const excerpt =
@@ -951,7 +926,6 @@ export function useMessageMenu(params: {
     return {
       items: messageMenuItems(ctx),
       forwardItems: forwardMenuItems(ctx),
-      choices: translationChoices({ message, preferredLanguages: readerLanguages, servedLanguage }),
       subjectLabel: translate(lang, 'a11y.message.menu.subject', { author, excerpt }),
       canReact: reactableOf(message),
       ...(pieceData === undefined ? {} : { piece: pieceData }),
@@ -969,7 +943,6 @@ export function useMessageMenu(params: {
     onMenuAction,
     onPieceChange,
     onPieceAction,
-    onPickLanguage,
     displayLanguageOf: (id: string) => displayLanguages.get(id),
     myReactionsOf: (id: string) => mine[id],
     selection,

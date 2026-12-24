@@ -385,6 +385,7 @@ export function registerCommentRoutes(
             targetPostId,
             written.content,
             (comment as any).originalLanguage,
+            (comment as { effectFlags?: number }).effectFlags,
           ).catch((err) => enhancedLogger.warn('[POST /posts/:postId/comments]: translate comment failed', { err }));
         } catch {
           // PostTranslationService not initialized — skip silently
@@ -575,6 +576,7 @@ export function registerCommentRoutes(
             comment.postId,
             sanitizedContent,
             (comment as { originalLanguage?: string | null }).originalLanguage ?? undefined,
+            (comment as { effectFlags?: number }).effectFlags,
           ).catch((err) => enhancedLogger.warn('[PATCH /posts/:postId/comments/:commentId]: translate comment failed', { err }));
         } catch {
           // PostTranslationService not initialized — skip silently

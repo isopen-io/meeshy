@@ -36,7 +36,7 @@ final class KernelGatewayDouble: @unchecked Sendable {
 
     private let lock = NSLock()
     private var recorded: [String] = []
-    private var faults: [String: [Fault]] = [:]
+    private var faults: [String: [Fault?]] = [:]
     private var acts: [String: @Sendable () -> Void] = [:]
     private var stored: [Item] = []
     private var born = 0
@@ -51,20 +51,27 @@ final class KernelGatewayDouble: @unchecked Sendable {
     private let ownCodes: Set<KernelCategory>
     private var setting: (requiresCode: Bool, seal: String?, version: Int) = (false, nil, 0)
     private var available = true
+    private var isCreated: Bool
 
-    init(ownCodes: Set<KernelCategory> = []) { self.ownCodes = ownCodes }
+    /// `isCreated: false` : aucun Kernel encore, un appareil le crée.
+    init(ownCodes: Set<KernelCategory> = [], isCreated: Bool = true) {
+        self.ownCodes = ownCodes
+        self.isCreated = isCreated
+    }
 
     // MARK: - Lire et régler
 
     /// Les requêtes reçues depuis `forgetTape`, dans l'ordre : méthode et adresse.
     var tape: [String] { lock.withLock { recorded } }
     /// Celles d'un ajout sans code.
-    var depositCalls: [String] { tape.filter { $0.contains(" /me/kernel/deposits") && !$0.contains("unconverted") && !$0.contains("convert") } }
+    var depositCalls: [String] { tape.filter { $0.contains(" /me/kernel/deposits") && !$0.hasSuffix("convert") && !$0.hasSuffix("unconverted") } }
     var items: [Item] { lock.withLock { stored } }
     var depositPairs: [String: KernelDepositPair] { lock.withLock { pairs } }
     func forgetTape() { lock.withLock { recorded = [] } }
 
-    func refuse(_ call: String, _ status: Int, _ code: String, times: Int = 1) {
+    /// `after` : les premiers appels passent.
+    func refuse(_ call: String, _ status: Int, _ code: String, times: Int = 1, after: Int = 0) {
+        lock.withLock { faults[call, default: []] += Array(repeating: nil, count: after) }
         add(Fault(status: status, code: code, isDone: false), to: call, times: times)
     }
 
@@ -81,6 +88,7 @@ final class KernelGatewayDouble: @unchecked Sendable {
     }
 
     func turnOff() { lock.withLock { available = false } }
+    func turnOn() { lock.withLock { available = true } }
 
     /// Un autre appareil a activé le réglage.
     func requireCode() throws {
@@ -163,6 +171,7 @@ final class KernelGatewayDouble: @unchecked Sendable {
         let steps = path.split(separator: "/").map(String.init)
         switch (method, steps.dropFirst(2).first, steps.count) {
         case ("GET", nil, _): return Self.ok(status)
+        case ("POST", "setup", _): return try setUp(steps[3], json)
         case ("POST", "unlock", _): return try unlock(steps[3], json)
         case ("POST", "folders", _):
             wrappedKeptKey = wrappedKeptKey ?? (json["wrappedKey"] as? String)
@@ -177,6 +186,7 @@ final class KernelGatewayDouble: @unchecked Sendable {
     // MARK: - L'état et l'ouverture
 
     private var status: String {
+        guard isCreated else { return #"{"state":"NONE","supportedFolders":["KEPT"]}"# }
         let categories = KernelCategory.allCases.map {
             #"{"category":"\#($0.rawValue)","mode":"\#(ownCodes.contains($0) ? "OWN_CODE" : "INHERITED")","itemCount":\#(count(in: $0.rawValue))}"#
         }
@@ -193,6 +203,18 @@ final class KernelGatewayDouble: @unchecked Sendable {
     }
 
     private func count(in folder: String) -> Int { stored.filter { $0.folder == folder && $0.state != "PENDING" }.count }
+
+    private func setUp(_ step: String, _ json: [String: Any]) throws -> (Int, Data) {
+        guard step == "finish" else { return Self.ok(#"{"registrationResponse":"r","epoch":\#(epoch)}"#) }
+        let export = try XCTUnwrap(exports[Self.code])
+        masterKey = try KernelCrypto.unwrapMasterKey(XCTUnwrap(json["wrappedMasterKey"] as? String), kek: KernelCrypto.kek(exportKey: export, target: "VAULT"))
+        for entry in json["categories"] as? [[String: String]] ?? [] {
+            let folder = try XCTUnwrap(entry["category"])
+            folderKeys[folder] = try KernelCrypto.unwrapCategoryKey(XCTUnwrap(entry["wrappedKey"]), with: masterKey, category: folder)
+        }
+        isCreated = true
+        return Self.ok(try grant(for: "VAULT"))
+    }
 
     private func unlock(_ step: String, _ json: [String: Any]) throws -> (Int, Data) {
         let target = json["target"] as? String ?? json["loginId"] as? String ?? ""
@@ -352,7 +374,7 @@ struct KernelCodeDouble: KernelOpaqueClient {
     let gateway: KernelGatewayDouble
 
     func startRegistration(code: String) async throws -> (state: String, request: String) { (code, "q") }
-    func finishRegistration(code: String, state: String, response: String) async throws -> (record: String, exportKey: String) { ("record", "") }
+    func finishRegistration(code: String, state: String, response: String) async throws -> (record: String, exportKey: String) { ("record", gateway.export(for: code)?.base64URLEncodedKernel() ?? "") }
     func startLogin(code: String) async throws -> (state: String, request: String) { (code, "q") }
     func finishLogin(code: String, state: String, response: String) async throws -> (finishRequest: String, exportKey: String)? {
         gateway.export(for: code).map { ("finish", $0.base64URLEncodedKernel()) }

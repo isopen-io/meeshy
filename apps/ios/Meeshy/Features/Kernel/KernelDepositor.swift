@@ -46,7 +46,7 @@ final class KernelDepositor {
         var isUnsure = false
     }
 
-    private let status: @Sendable () async throws -> KernelStatus
+    private let status: @Sendable @concurrent () async throws -> KernelStatus
     private let sender: KernelDepositSender
     private let box: any KernelDepositSealing
     private let pins: any KernelDepositPinStoring
@@ -57,7 +57,7 @@ final class KernelDepositor {
     private var reading: Reading?
     private var watch: (any NSObjectProtocol)?
 
-    init(status: @escaping @Sendable () async throws -> KernelStatus = { try await KernelService.shared.status() },
+    init(status: @escaping @Sendable @concurrent () async throws -> KernelStatus = { try await KernelService.shared.status() },
          service: any KernelDepositSending = KernelService.shared, box: any KernelDepositSealing = KernelDepositBox(),
          pins: any KernelDepositPinStoring = KernelDepositPinKeychain(),
          account: @escaping @MainActor () -> String? = { AuthManager.shared.activeAccountId },
@@ -78,12 +78,15 @@ final class KernelDepositor {
 
     // MARK: - La porte
 
-    /// L'épingle d'abord : sans clé d'ici, ou le code exigé, la passerelle n'est même pas interrogée.
+    /// L'épingle d'abord : sans clé d'ici, ou le code exigé, la passerelle n'est même pas interrogée. Un état en mémoire ne sert que s'il
+    /// laisse ajouter ; s'il mène au code, il se relit.
     func decide(_ batch: KernelKeepBatch) async -> KernelDepositGate.Decision {
         guard let account = account() else { return .code(.neverOpenedHere) }
         let first = decide(batch, for: account, status: nil)
         guard first == .code(.statusUnknown) else { return first }
-        return decide(batch, for: account, status: await currentStatus(for: account))
+        if let reading, reading.account == account, !reading.isStale, now().timeIntervalSince(reading.date) < Self.freshness,
+           case .deposit(let pin) = decide(batch, for: account, status: reading.status) { return .deposit(pin) }
+        return decide(batch, for: account, status: await readStatus(for: account))
     }
 
     private func decide(_ batch: KernelKeepBatch, for account: String, status: KernelStatus?) -> KernelDepositGate.Decision {
@@ -92,8 +95,7 @@ final class KernelDepositor {
     }
 
     /// Une lecture, bornée. Sans réponse, le dernier état connu ; sans lui, rien.
-    private func currentStatus(for account: String) async -> KernelStatus? {
-        if let reading, reading.account == account, !reading.isStale, now().timeIntervalSince(reading.date) < Self.freshness { return reading.status }
+    private func readStatus(for account: String) async -> KernelStatus? {
         let read = Task { [weak self, status] in
             guard let served = try? await status(), let self, !Task.isCancelled else { return }
             learn(served, for: account)
@@ -148,7 +150,7 @@ final class KernelDepositor {
 
     /// Rien ne part sous un autre compte que celui du lot. Rien ne se lit téléphone verrouillé : ces octets sont projetés depuis des
     /// fichiers que le système scelle alors, et les lire arrêterait l'app. Le lot se reprend au retour.
-    private func stays(_ owner: String) -> @Sendable () async throws -> Void {
+    private func stays(_ owner: String) -> @Sendable @concurrent () async throws -> Void {
         { [account, isUnlocked] in guard await account() == owner, await isUnlocked() else { throw CancellationError() } }
     }
 

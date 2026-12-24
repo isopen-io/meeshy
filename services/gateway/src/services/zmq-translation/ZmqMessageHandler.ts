@@ -38,6 +38,7 @@ import type {
   StoryTextObjectTranslationCompletedEvent,
   CacheForgetDoneEvent
 } from './types';
+import { TRANSLATION_IN_PROGRESS_ERROR_CODE } from './types';
 import { extractAudioBinaryFrames } from './utils/binary-frames';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 // Logger dédié pour ZmqMessageHandler
@@ -321,7 +322,11 @@ export class ZmqMessageHandler extends EventEmitter {
       metadata: isPlainObject(event.metadata) ? event.metadata : {}
     };
 
-    logger.error(`❌ Erreur traduction: ${payload.error} pour ${payload.messageId}`);
+    if (payload.errorCode === TRANSLATION_IN_PROGRESS_ERROR_CODE) {
+      logger.info(`⏳ Traduction encore en cours pour ${payload.messageId}`);
+    } else {
+      logger.error(`❌ Erreur traduction: ${payload.error} pour ${payload.messageId}`);
+    }
 
     this.emit('translationError', payload);
   }
@@ -375,7 +380,7 @@ export class ZmqMessageHandler extends EventEmitter {
 
     logger.info(`🎤 Audio process terminé: ${event.messageId}`);
     if (event.transcription?.text) {
-      logger.info(`   📝 Transcription: ${event.transcription.text.substring(0, 50)}...`);
+      logger.info(`   📝 Transcription: ${event.transcription.text.length} caractères`);
     }
     logger.info(`   🌍 Traductions audio: ${event.translatedAudios?.length || 0} versions`);
 
@@ -562,7 +567,7 @@ export class ZmqMessageHandler extends EventEmitter {
   private handleTranscriptionCompleted(event: TranscriptionCompletedEvent): void {
     logger.info(`📝 Transcription terminée: ${event.messageId}`);
     if (event.transcription?.text) {
-      logger.info(`   📝 Texte: ${event.transcription.text.substring(0, 50)}...`);
+      logger.info(`   📝 Texte: ${event.transcription.text.length} caractères`);
     }
     if (event.transcription?.language) {
       logger.info(`   🌍 Langue: ${event.transcription.language}`);
@@ -588,7 +593,7 @@ export class ZmqMessageHandler extends EventEmitter {
   private handleTranscriptionReady(event: TranscriptionReadyEvent): void {
     logger.info(`📤 Transcription READY (avant traduction): ${event.messageId}`);
     if (event.transcription?.text) {
-      logger.info(`   📝 Texte: ${event.transcription.text.substring(0, 50)}...`);
+      logger.info(`   📝 Texte: ${event.transcription.text.length} caractères`);
     }
     if (event.transcription?.language) {
       logger.info(`   🌍 Langue: ${event.transcription.language}`);
@@ -762,7 +767,7 @@ export class ZmqMessageHandler extends EventEmitter {
     if (event.result) {
       const transcription = event.result.originalAudio?.transcription;
       if (transcription) {
-        logger.info(`   📝 Original: ${transcription.substring(0, 50)}...`);
+        logger.info(`   📝 Original: ${transcription.length} caractères`);
         logger.info(`   🌍 Langue: ${event.result.originalAudio.language}`);
       }
       if (event.result.translations?.length) {

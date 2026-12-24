@@ -12,6 +12,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import me.meeshy.ui.component.conversationPeekSpoken
+import me.meeshy.ui.component.peekerName
 import me.meeshy.ui.theme.LentilleMetrics
 import me.meeshy.ui.theme.MeeshySpacing
 
@@ -41,6 +43,7 @@ internal fun ConversationFlatRow(
     joinInTheCall: Boolean = false,
     engagement: ConversationEngagementSnapshot? = null,
     avatarGestures: ConversationRowAvatarGestures? = null,
+    onPeekTap: (() -> Unit)? = null,
 ) {
     Row(
         modifier = modifier
@@ -61,6 +64,9 @@ internal fun ConversationFlatRow(
             storyRing = model.storyRing,
             moodEmoji = model.moodEmoji,
             here = model.here,
+            isPeeked = model.peekers.isNotEmpty(),
+            peekSpoken = conversationPeekSpoken(model.peekers, model.conversation::peekerName),
+            onPeekTap = onPeekTap,
             imageUrl = model.conversation.displayedAvatar(model.currentUserId),
             decorRing = model.conversation.displayedAvatarRing(model.currentUserId),
             gestures = avatarGestures,

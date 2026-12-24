@@ -67,6 +67,28 @@ class AvatarBadgeLayoutTest {
     }
 
     @Test
+    fun `le regard se pose en haut cote fin des 28, sur le cercle de l'empreinte, face a la pastille de cercle`() {
+        assertThat(layout(27.9f).peek).isNull()
+        listOf(28f, 40f, 44f, 48f, 88f).forEach { nominal ->
+            val at = layout(nominal)
+            val peek = checkNotNull(at.peek)
+            val half = nominal / 2f
+
+            assertThat(hypot(peek.centerX - half, peek.centerY - half)).isWithin(0.01f).of(half)
+            assertThat(peek.centerX).isGreaterThan(half)
+            assertThat(peek.centerY).isLessThan(half)
+        }
+    }
+
+    @Test
+    fun `a 44 le regard fait 17,6 et son emoji 11,97, lisere de 2 en plus`() {
+        val at = layout(44f)
+
+        assertThat(checkNotNull(at.peek).width).isWithin(0.001f).of(21.6f)
+        assertThat(at.peekGlyph).isWithin(0.001f).of(11.968f)
+    }
+
+    @Test
     fun `presence et humeur se posent a toutes les tailles, meme la plus petite`() {
         val tiny = layout(20f)
 
@@ -242,5 +264,24 @@ class AvatarBadgeLayoutTest {
         assertThat(none.battery).isNull()
         assertThat(none.phone).isNull()
         assertThat(none.orbit).isNull()
+    }
+
+    @Test
+    fun `la zone de toucher de l'oeil est centree sur lui, et le centre du visage reste a l'avatar`() {
+        val at = layout(44f)
+        val eye = at.peek!!
+        val zone = at.peekTouchZone(48f)!!
+
+        assertThat(zone.width).isEqualTo(48f)
+        assertThat(zone.height).isEqualTo(48f)
+        assertThat(zone.centerX).isWithin(0.001f).of(eye.centerX)
+        assertThat(zone.centerY).isWithin(0.001f).of(eye.centerY)
+
+        assertThat(at.peekOwnsTouch(22f, 22f)).isFalse()
+        listOf(eye.x to eye.centerY, eye.centerX to eye.y + eye.height, eye.centerX to eye.centerY, 60f to -10f).forEach { (x, y) ->
+            assertThat(at.peekOwnsTouch(x, y)).isTrue()
+        }
+        assertThat(layout(12f).peekTouchZone(48f)).isNull()
+        assertThat(layout(12f).peekOwnsTouch(12f, 0f)).isFalse()
     }
 }

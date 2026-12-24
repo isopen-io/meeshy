@@ -8,7 +8,28 @@ import {
   transcriptTranslationTracks,
 } from '@meeshy/shared/types/attachment-audio';
 
+import type { TranslatableContentKind } from '@meeshy/shared/utils/translation-display';
+
 import type { Attachment } from './types';
+
+/** Ce qu'une liste de langues laisse passer d'un contenu — absent : tout. */
+export type PrismAdmission = (content: {
+  readonly originalLanguage: string | null | undefined;
+  readonly kind: TranslatableContentKind;
+  readonly target: string;
+}) => boolean;
+
+const ADMISSION_OF = new WeakMap<readonly string[], PrismAdmission>();
+
+/**
+ * UNE LISTE QUI NE VAUT QUE POUR CERTAINES PAIRES (#26314) : posée par la porte
+ * d'affichage (`lib/view/display-prism.ts`), lue par `served`. Les lecteurs
+ * n'emportent pas la loi pour un cas que le serveur seul ouvre.
+ */
+export function limitPrism(languages: readonly string[], admits: PrismAdmission): readonly string[] {
+  ADMISSION_OF.set(languages, admits);
+  return languages;
+}
 
 /**
  * LE PRISME LINGUISTIQUE — servi par `@meeshy/shared`, jamais réécrit ici.
@@ -50,21 +71,22 @@ export type Served = {
  * site oublié — la forme exacte des trois familles de résolveurs qui ont
  * divergé sur trois clients (CLAUDE.md § Prisme, cycle 120).
  *
- * Le rang 0 n'est PAS un court-circuit : la langue explorée prend la tête du
- * prisme et concourt comme les autres — si elle n'a pas de traduction, la
- * descente continue, et si elle est la langue d'ORIGINE, `served()` rend
- * l'original à son rang (règle 3 du Prisme, `CLAUDE.md`).
+ * LE CHOIX NE DESCEND PAS (#26314, loi `translation-display`) : une langue
+ * choisie qui n'est pas là laisse l'original, jamais une autre traduction que
+ * personne n'a demandée. La langue d'ORIGINE choisie rend l'original.
  */
 export const prismFor = (params: {
   readonly readerLanguages: readonly string[];
   /** La langue EXPLORÉE au geste (« Traduire », pastille, drapeau du pied) — absente au repos. */
   readonly displayLanguage?: string | undefined;
 }): readonly string[] =>
-  params.displayLanguage === undefined ? params.readerLanguages : [params.displayLanguage, ...params.readerLanguages];
+  params.displayLanguage === undefined ? params.readerLanguages : [params.displayLanguage];
 
 /**
- * @param preferredLanguages le prisme du LECTEUR, ordonné — la sortie de
- *   `resolveUserLanguagesOrdered`, jamais une liste reconstruite à la main.
+ * @param preferredLanguages ce que l'écran a le droit d'afficher, ordonné — la
+ *   sortie de `useDisplayLanguages` (`lib/view/display-prism.ts`), jamais une
+ *   liste reconstruite à la main. Vide : l'original.
+ * @param kind le contenu servi, que lisent les paires ouvertes par le serveur.
  * @param translations soit le tableau d'un message, soit la carte
  *   `{ langue: texte }` que la passerelle précalcule pour une ligne de liste.
  */
@@ -73,17 +95,24 @@ export function served(params: {
   readonly originalLanguage: string | null | undefined;
   readonly translations: unknown;
   readonly original: string;
+  readonly kind?: TranslatableContentKind;
 }): Served {
-  const { preferredLanguages, originalLanguage, translations, original } = params;
+  const { preferredLanguages, originalLanguage, translations, original, kind = 'message' } = params;
   const record = Array.isArray(translations)
     ? buildTranslationRecord(translations)
     : ((translations ?? {}) as Readonly<Record<string, string>>);
+
+  const admits = ADMISSION_OF.get(preferredLanguages);
+  const admitted =
+    admits === undefined
+      ? record
+      : Object.fromEntries(Object.entries(record).filter(([target]) => admits({ originalLanguage, kind, target })));
 
   // `exactOptionalPropertyTypes` : `shared` déclare `originalLanguage?: string
   // | null`, donc passer explicitement `undefined` est refusé — on n'écrit la
   // clé que lorsqu'elle a une valeur.
   const resolved = resolvePrismTranslation({
-    translations: record,
+    translations: admitted,
     ...(originalLanguage === undefined ? {} : { originalLanguage }),
     preferredLanguages,
   });
@@ -120,6 +149,7 @@ export function resolveMediaCaption(params: {
     originalLanguage: params.captionLanguage,
     translations: buildPostTranslationRecord(params.captionTranslations),
     original: params.caption,
+    kind: 'caption',
   });
 }
 
@@ -167,6 +197,7 @@ export function resolveMediaAlt(params: {
     originalLanguage: params.altLanguage,
     translations: buildPostTranslationRecord(params.altTranslations),
     original: params.alt,
+    kind: 'caption',
   });
 }
 
@@ -247,6 +278,7 @@ export function servedTranscript(params: {
     originalLanguage,
     translations: transcriptTranslationTexts(attachment.translations),
     original,
+    kind: 'voice',
   });
 }
 

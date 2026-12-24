@@ -218,10 +218,7 @@ export async function registerTranslationRoutes(
           if (!consentStatus.canTranslateAudio) {
             return sendForbidden(reply, 'AUDIO_TRANSLATION_NOT_ENABLED', { message: 'You must enable audio translation consent to translate audio' });
           }
-
-          if (body.generateVoiceClone && !consentStatus.canUseVoiceCloning) {
-            return sendForbidden(reply, 'VOICE_CLONING_NOT_ENABLED', { message: 'You must enable voice cloning consent to use this feature' });
-          }
+          // Le clonage suit l'accord de l'AUTEUR, lu par `AttachmentTranslateService`, pas celui de qui demande (#26323).
         }
 
         const result = await translateService.translate(userId, attachmentId, {
