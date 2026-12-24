@@ -37,7 +37,7 @@ extension UniversalComposerBar {
             ComposerAddPanelView(seed: addPanelSeed, wiring: addPanelWiring(gallery: gallery), verb: panelSendVerb,
                                  selection: $drawerSelection.tab,
                                  surface: style == .dark ? .onMedia : .theme, tint: servedAccent,
-                                 accentHex: servedAccentHex, isDark: style == .dark, isWhole: panelDetent == .whole,
+                                 accentHex: servedAccentHex, isDark: style == .dark, isWhole: panelDetent == .whole, isUnderLibrary: panelDetent == .whole && panelStage.library != nil,
                                  onClosePanel: { closeAttachMenu() }) {
                 mediaPanelGrabHandle
             } recents: {
@@ -48,7 +48,7 @@ extension UniversalComposerBar {
         .modifier(ComposerKernelVerdictWatch(verdict: $drawerSelection.kernelVerdict, seedOffers: addPanelSeed.offer.kernel, servedInline: drawerPages?.serves(.kernel) == true))
         // Top-aligned and filling the height its host gives it (#8869).
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .modifier(ComposerLibraryMorphStage(stage: panelStage))
+        .modifier(ComposerLibraryMorphStage(stage: panelStage, onClose: { closeAttachMenu() }))
         .opacity(panelFades ? 0 : 1)
     }
 

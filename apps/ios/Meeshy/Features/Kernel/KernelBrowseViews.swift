@@ -227,6 +227,8 @@ struct KernelHomeChipsBar: View {
             .fixedSize()
             .padding(.trailing, MeeshySpacing.lg)
         }
+        .contentShape(Rectangle())
+        .meeshyPanelTitleHandle()
     }
 
     private static func chip(_ chip: KernelHomeChip) -> MeeshyChip<KernelHomeChip> {
