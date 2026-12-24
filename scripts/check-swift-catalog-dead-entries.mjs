@@ -657,6 +657,17 @@ const PENDING_CLIENT_ENTRIES = {
   'AdminEndpoint.rateLimitsReset': { issue: 24173, reason: 'POST /admin/rate-limits/reset — remettre à zéro les limites de toute l’application, console web seulement' },
   'AdminEndpoint.rateLimitsUsersByUserIdReset': { issue: 24173, reason: 'POST /admin/rate-limits/users/:userId/reset — remettre à zéro les limites d’un compte, console web seulement' },
   // Les dossiers gardés du Kernel (#26055) : le serveur est en ligne, l'écran « Messages » de l'iPhone l'appellera.
+  // Ajouter au Kernel sans code (#25158) : la passerelle déclare ses routes de dépôt, fermées (503), avant le lot
+  // iOS (KernelDepositor et la conversion au déverrouillage) qui les appellera.
+  'MeEndpoint.kernelDepositKeys': { issue: 25158, reason: 'POST /me/kernel/deposit-keys — la clé de dépôt d’un dossier (lot client iOS)' },
+  'MeEndpoint.kernelDepositSetting': { issue: 25158, reason: 'PUT /me/kernel/deposit-setting — « Demander le code à chaque ajout » (lot client iOS)' },
+  'MeEndpoint.kernelDeposits': { issue: 25158, reason: 'POST /me/kernel/deposits — commencer un ajout sans code (lot client iOS)' },
+  'MeEndpoint.kernelDepositsById': { issue: 25158, reason: 'DELETE /me/kernel/deposits/:id — abandonner un ajout (lot client iOS)' },
+  'MeEndpoint.kernelDepositsByIdCommit': { issue: 25158, reason: 'POST /me/kernel/deposits/:id/commit — finir un ajout (lot client iOS)' },
+  'MeEndpoint.kernelDepositsByIdPartsByN': { issue: 25158, reason: 'PUT /me/kernel/deposits/:id/parts/:n — envoyer une partie (lot client iOS)' },
+  'MeEndpoint.kernelDepositsConvert': { issue: 25158, reason: 'POST /me/kernel/deposits/convert — réemballer ce qu’on a ouvert (lot client iOS)' },
+  'MeEndpoint.kernelDepositsDiscard': { issue: 25158, reason: 'POST /me/kernel/deposits/discard — retirer ce qui ne s’ouvre pas (lot client iOS)' },
+  'MeEndpoint.kernelDepositsUnconverted': { issue: 25158, reason: 'GET /me/kernel/deposits/unconverted — les dépôts à convertir (lot client iOS)' },
 };
 
 // 326 -> 325 (#20649) : `MeEndpoint.gamePhotoMomentsPresented` gagne son appelant iOS (l'accusé d'une invitation
