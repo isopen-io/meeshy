@@ -474,6 +474,7 @@
     <string name="export_card_decor_ornament_none">No ornament</string>
     <string name="export_card_decor_ornament_quoteMark">Quote mark</string>
     <string name="export_card_default_save">Use as default format</string>
+    <string name="export_card_forwarded_by">Forwarded by %1$s · %2$s</string>
     <string name="export_card_gallery_close">Close the gallery</string>
     <string name="export_card_gallery_count">%1$d styles</string>
     <string name="export_card_gallery_placeholder">Quill, dark, bubbles…</string>
@@ -507,6 +508,7 @@
     <string name="export_card_names_above">Names above</string>
     <string name="export_card_names_after">Names at the end</string>
     <string name="export_card_option_date">Date</string>
+    <string name="export_card_option_forwarder">Forwarded by</string>
     <string name="export_card_option_times">Message times</string>
     <string name="export_card_option_title">Conversation title</string>
     <string name="export_card_output_image">Image</string>

@@ -49,6 +49,7 @@ internal fun ImagerWorkshop(source: CardSource, viewer: CardViewer, conversation
     state.anonymousLabel = stringResource(R.string.export_card_anonymous)
     val card = state.cardOf(subject)
     val context = LocalContext.current
+    state.forwardedLine = { who, on -> context.getString(R.string.export_card_forwarded_by, who, on) }
     val files = remember(state) { CardMediaFiles(context) }
     CardExportEffects(state, subject, card, previews, tools, files, source.sealed)
     val preview = rememberCardPreviewPlayer(state)

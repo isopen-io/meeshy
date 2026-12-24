@@ -120,6 +120,8 @@ data class CardInput(
     val transcriptTypeface: CardTypefaceId? = null,
     /** Le passage que la carte joue ; `null` : une image fixe, qui montre tout. */
     val clip: CardClipWindow? = null,
+    /** « Transféré par @pseudo · date », déjà composée (#26305) ; `null` : non affichée. */
+    val forwardedBy: String? = null,
 ) {
     fun framingOf(media: CardMedia): CardFraming = framings[media.id] ?: CardFraming.CENTERED
 
@@ -139,6 +141,7 @@ data class CardInput(
             kind: CardKindInput? = null,
             /** Le contenu ENTIER : un nom tu l'est aussi dans le titre quand la ligne qui le portait est masquée. */
             whole: CardSubject = subject,
+            forwardedBy: String? = null,
         ): CardInput {
             val naming = CardNaming(subject, format, anonymousLabel, whole)
             return CardInput(
@@ -166,6 +169,7 @@ data class CardInput(
                 headerOrientation = format.headerOrientation,
                 mediaPlace = format.mediaPlace,
                 mediaArrangement = format.mediaArrangement,
+                forwardedBy = forwardedBy.takeIf { format.showForwarder },
             )
         }
     }

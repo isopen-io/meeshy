@@ -499,6 +499,7 @@ struct MessageCardExportSheet: View {
             stylesRow: stylesRow,
             links: currentModel?.offeredLinks ?? MessageCardLinkID.allCases,
             hasTitle: title != nil,
+            hasHandle: MessageCardForwarder.mention(request.handle) != nil,
             hasMediaAuthors: card.subject.hasMediaAuthors,
             media: currentMedia,
             kinds: Dictionary(whole.media.map { ($0.media.id, $0.media.kind) }, uniquingKeysWith: { first, _ in first }),
@@ -624,7 +625,8 @@ struct MessageCardExportSheet: View {
             formatDate: { Self.dateFormatter.string(from: $0) },
             formatTime: { Self.timeFormatter.string(from: $0) },
             kindLabel: { ImagerWords.kind($0) },
-            media: currentMedia
+            media: currentMedia,
+            forwardedBy: MessageCardExportText.forwardedBy(request.handle, on: Self.dateFormatter.string(from: Date()))
         ).clipped(to: motionPlan?.clip)
         card.backdrop = chosenBackdrop?.backdrop
         // L'aperçu d'une autre adresse n'habille jamais ce lien.

@@ -481,6 +481,7 @@
     <string name="export_card_decor_ornament_none">Sans ornement</string>
     <string name="export_card_decor_ornament_quoteMark">Guillemet</string>
     <string name="export_card_default_save">Utiliser comme format par défaut</string>
+    <string name="export_card_forwarded_by">Transféré par %1$s · %2$s</string>
     <string name="export_card_gallery_close">Fermer la galerie</string>
     <string name="export_card_gallery_count">%1$d styles</string>
     <string name="export_card_gallery_placeholder">Plume, sombre, bulles…</string>
@@ -514,6 +515,7 @@
     <string name="export_card_names_above">Noms au-dessus</string>
     <string name="export_card_names_after">Noms à la fin</string>
     <string name="export_card_option_date">Date</string>
+    <string name="export_card_option_forwarder">Transféré par</string>
     <string name="export_card_option_times">Heures des messages</string>
     <string name="export_card_option_title">Titre de la conversation</string>
     <string name="export_card_output_image">Image</string>

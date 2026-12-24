@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:chat": {
+      "resDir": "feature/chat/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "export.card.option.forwarder",
+          "androidName": "export_card_option_forwarder",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "export.card.forwarded_by",
+          "androidName": "export_card_forwarded_by",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

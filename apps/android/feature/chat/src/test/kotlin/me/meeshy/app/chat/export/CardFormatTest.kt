@@ -38,6 +38,7 @@ class CardFormatTest {
             headerOrientation = CardHeaderOrientation.STACKED, mediaPlace = CardMediaPlace.LEFT, mediaArrangement = CardMediaArrangement.WAVE,
             linkForm = CardLinkForm.BANNER, linkPlace = CardLinkPlace.ABOVE,
             showsMediaAuthor = true, soundStyle = CardSoundStyle.SPECTRUM, showsTranscript = false, showsTimer = false, transcriptTypeface = CardTypefaceId.MACHINE,
+            showForwarder = true,
         )
         assertThat(CardFormat.parse(format.serialized)).isEqualTo(format)
     }
@@ -159,7 +160,7 @@ class CardFormatTest {
     @Test
     fun `every toggle keeps a place in the workshop`() {
         val format = CardFormat.initial
-        val offered = format.elementToggles(hasConversationTitle = true) + format.nameToggles(hasMediaAuthors = true) + format.soundToggles(hasTranscript = true)
+        val offered = format.elementToggles(hasConversationTitle = true, hasForwarder = true) + format.nameToggles(hasMediaAuthors = true) + format.soundToggles(hasTranscript = true)
         assertThat(offered).containsExactlyElementsIn(CardToggle.entries)
     }
 

@@ -81,6 +81,8 @@ public struct MessageCardInput: Equatable, Sendable {
     public var webLink: MessageCardWebLink?
     /// La pastille du type, en tête de carte (#26087) — `nil` : aucune.
     public var kind: MessageCardKindMark?
+    /// « Transféré par @pseudo · date », déjà composée (#26305) — `nil` : non affichée.
+    public var forwardedBy: String?
 
     public init(quoted: MessageCardPart?, reply: MessageCardPart, template: MessageCardTemplateID, handle: String?,
                 title: String? = nil, date: String? = nil, showAuthors: Bool = true,
@@ -131,6 +133,7 @@ public struct MessageCardInput: Equatable, Sendable {
         copy.framings = framings
         copy.webLink = webLink
         copy.kind = kind
+        copy.forwardedBy = forwardedBy
         return copy
     }
 }
@@ -307,7 +310,7 @@ public struct MessageCardLayout: Equatable, Sendable {
     public let height: Double
     /// Ce qui se peint SOUS le filigrane — le média posé en fond et son voile.
     public let backdrop: [MessageCardOp]
-    public let ops: [MessageCardOp]
+    public internal(set) var ops: [MessageCardOp]
     /// Les zones touchables, de haut en bas — seules les parties PEINTES en ont une.
     public let regions: [MessageCardRegion]
     /// Le motif du filigrane diagonal.
@@ -339,7 +342,8 @@ public struct MessageCardLayout: Equatable, Sendable {
     }
 
     public static func make(_ input: MessageCardInput, measure: @escaping MessageCardMeasure) -> MessageCardLayout {
-        MessageCardDecorator(input: input).decorated(MessageCardLayoutEngine(input: input, measure: measure).layout())
+        MessageCardForwarder(input: input, measure: measure)
+            .signed(MessageCardDecorator(input: input).decorated(MessageCardLayoutEngine(input: input, measure: measure).layout()))
     }
 
     /// **La même carte, LISIBLE à petite échelle** — la vignette d'un template

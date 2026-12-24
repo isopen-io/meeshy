@@ -173,6 +173,7 @@ internal object CardLabels {
             CardToggle.SHOWS_MEDIA_AUTHOR -> R.string.imager_media_author
             CardToggle.SHOWS_TRANSCRIPT -> R.string.imager_sound_transcript
             CardToggle.SHOWS_TIMER -> R.string.imager_sound_timer
+            CardToggle.SHOW_FORWARDER -> R.string.export_card_option_forwarder
         },
     )
 

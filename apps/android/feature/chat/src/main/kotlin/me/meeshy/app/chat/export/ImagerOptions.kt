@@ -237,7 +237,7 @@ private fun PartOptions(state: CardExportState, card: ImagerCard, label: String)
     }
     ImagerStrip(
         ChipGroup(label, chips, card.visible.toSet(), MeeshyChipRowMode.Multiple) { state.togglePart(card, it) },
-        toggles(state, state.format.elementToggles(state.title != null), label),
+        toggles(state, state.format.elementToggles(state.title != null, state.canSign), label),
     )
 }
 

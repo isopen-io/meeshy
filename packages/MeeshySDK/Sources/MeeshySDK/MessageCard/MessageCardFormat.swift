@@ -26,6 +26,8 @@ public struct MessageCardFormat: Equatable, Sendable {
     public var kindBadge: ImagerKindBadge
     /// L'heure de chaque message, sur la ligne de son nom (onglet « Frame », #8692).
     public var showTimes: Bool
+    /// « Transféré par @pseudo · date », au pied de la carte (#26305) — éteint par défaut.
+    public var showForwarder = false
     /// Le format de l'image, l'en-tête, la place des noms, l'inclinaison, les médias (#8692).
     public var disposition: MessageCardDisposition
     /// La maquette dont le format est parti (#18673) — `nil` : un format d'avant les maquettes.
@@ -81,7 +83,7 @@ public struct MessageCardFormat: Equatable, Sendable {
     public static let storageKey = "meeshy.export.message-card.default-format"
 
     public enum Toggle: String, CaseIterable, Sendable {
-        case showConversationTitle, showAuthors, showDate, anonymizeQuoted, anonymizeReply, showTimes, useHandles
+        case showConversationTitle, showAuthors, showDate, anonymizeQuoted, anonymizeReply, showTimes, useHandles, showForwarder
     }
 
     public subscript(toggle: Toggle) -> Bool {
@@ -94,6 +96,7 @@ public struct MessageCardFormat: Equatable, Sendable {
             case .anonymizeReply: return anonymizeReply
             case .showTimes: return showTimes
             case .useHandles: return useHandles
+            case .showForwarder: return showForwarder
             }
         }
         set {
@@ -105,6 +108,7 @@ public struct MessageCardFormat: Equatable, Sendable {
             case .anonymizeReply: anonymizeReply = newValue
             case .showTimes: showTimes = newValue
             case .useHandles: useHandles = newValue
+            case .showForwarder: showForwarder = newValue
             }
         }
     }
@@ -164,6 +168,7 @@ public struct MessageCardFormat: Equatable, Sendable {
         let quotedIdentity: String?
         let kindBadge: String?
         let clip: String?
+        let showForwarder: Bool?
     }
 
     public static func parse(_ raw: String?) -> MessageCardFormat? {
@@ -174,7 +179,7 @@ public struct MessageCardFormat: Equatable, Sendable {
         // Avant #9235, la mosaïque était une POSITION : elle se relit au-dessus, en mosaïque.
         let legacyMosaic = stored.mediaLayout == "mosaic"
         let arrangement = stored.mediaArrangement.flatMap(MessageCardMediaArrangement.init(rawValue:))
-        return MessageCardFormat(
+        var format = MessageCardFormat(
             template: template,
             showConversationTitle: stored.showConversationTitle,
             showAuthors: stored.showAuthors,
@@ -210,6 +215,8 @@ public struct MessageCardFormat: Equatable, Sendable {
             quotedIdentity: stored.quotedIdentity.flatMap(ImagerIdentity.init(rawValue:)),
             kindBadge: stored.kindBadge.flatMap(ImagerKindBadge.init(rawValue:)) ?? .default
         )
+        format.showForwarder = stored.showForwarder ?? false
+        return format
     }
 
     public var serialized: String {
@@ -244,7 +251,8 @@ public struct MessageCardFormat: Equatable, Sendable {
             replyIdentity: replyIdentity.rawValue,
             quotedIdentity: quotedIdentity.rawValue,
             kindBadge: kindBadge.rawValue,
-            clip: disposition.clip.rawValue
+            clip: disposition.clip.rawValue,
+            showForwarder: showForwarder ? true : nil
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys

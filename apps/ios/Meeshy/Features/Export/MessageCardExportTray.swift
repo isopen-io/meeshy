@@ -23,6 +23,8 @@ struct MessageCardExportTray: View {
     /// Les liaisons que la maquette offre.
     let links: [MessageCardLinkID]
     let hasTitle: Bool
+    /// Le pseudo de qui exporte est connu : « Transféré par » s'offre (#26305).
+    let hasHandle: Bool
     /// Un visuel au moins dit qui l'a posté : « Auteur du média » s'offre (#9235).
     let hasMediaAuthors: Bool
     /// Les médias peints, et la nature de TOUS ceux du contenu, retirés compris.
@@ -221,6 +223,7 @@ struct MessageCardExportTray: View {
             if hasTitle { toggle(.showConversationTitle) }
             toggle(.showDate)
             toggle(.showTimes)
+            if hasHandle { toggle(.showForwarder) }
         }
     }
 

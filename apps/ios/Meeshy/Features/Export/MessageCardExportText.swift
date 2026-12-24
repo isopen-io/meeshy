@@ -73,6 +73,13 @@ enum MessageCardExportText {
         }
     }
 
+    /// « Transféré par @pseudo · date » — `nil` sans pseudo (#26305).
+    static func forwardedBy(_ handle: String?, on date: String) -> String? {
+        MessageCardForwarder.mention(handle).map {
+            String(format: text("export.card.forwarded_by", "Transféré par %1$@ · %2$@"), $0, date)
+        }
+    }
+
     static func toggleLabel(_ toggle: MessageCardFormat.Toggle) -> String {
         switch toggle {
         case .showConversationTitle: return text("export.card.option.title", "Titre de la conversation")
@@ -82,6 +89,7 @@ enum MessageCardExportText {
         case .anonymizeReply: return text("export.card.option.anonymizeReply", "Anonymiser la réponse")
         case .showTimes: return text("export.card.option.times", "Heures des messages")
         case .useHandles: return text("export.card.option.handles", "Pseudo au lieu du nom")
+        case .showForwarder: return text("export.card.option.forwarder", "Transféré par")
         }
     }
 

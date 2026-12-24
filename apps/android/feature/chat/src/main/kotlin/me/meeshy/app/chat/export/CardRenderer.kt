@@ -81,7 +81,7 @@ object CardRenderer {
     }
 
     fun layout(input: CardInput, fonts: Fonts = Fonts()): CardLayout =
-        CardDecorator(input).decorated(CardLayoutEngine.layout(input, fonts.measure))
+        CardForwarder(input, fonts.measure).signed(CardDecorator(input).decorated(CardLayoutEngine.layout(input, fonts.measure)))
 
     /**
      * L'aperçu et l'export : la carte peinte à [targetWidth] pixels de large (la taille de la carte si `null`). [pictures] porte

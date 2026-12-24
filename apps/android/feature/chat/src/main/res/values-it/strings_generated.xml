@@ -481,6 +481,7 @@
     <string name="export_card_decor_ornament_none">Senza ornamento</string>
     <string name="export_card_decor_ornament_quoteMark">Virgolette</string>
     <string name="export_card_default_save">Usa come formato predefinito</string>
+    <string name="export_card_forwarded_by">Inoltrato da %1$s · %2$s</string>
     <string name="export_card_gallery_close">Chiudi la galleria</string>
     <string name="export_card_gallery_count">%1$d stili</string>
     <string name="export_card_gallery_placeholder">Piuma, scuro, bolle…</string>
@@ -514,6 +515,7 @@
     <string name="export_card_names_above">Nomi sopra</string>
     <string name="export_card_names_after">Nomi alla fine</string>
     <string name="export_card_option_date">Data</string>
+    <string name="export_card_option_forwarder">Inoltrato da</string>
     <string name="export_card_option_times">Orari dei messaggi</string>
     <string name="export_card_option_title">Titolo della conversazione</string>
     <string name="export_card_output_image">Immagine</string>

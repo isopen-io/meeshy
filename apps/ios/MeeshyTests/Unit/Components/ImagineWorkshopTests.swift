@@ -393,6 +393,7 @@ final class ImagineWorkshopTests: XCTestCase {
         var keys = ["message.menu.export", "export.card.title", "message.action.create",
                     "export.card.tab.format", "export.card.part.media",
                     "export.card.option.times", "export.card.option.handles", "export.card.output.label",
+                    "export.card.option.forwarder", "export.card.forwarded_by",
                     "export.card.tabs.label", "export.card.backdrop.loading", "export.card.gallery.suggestions",
                     "export.announce.galleryMotion", "export.announce.sharedMotion",
                     "export.announce.motionFailed", "export.card.names.above", "export.card.names.after",

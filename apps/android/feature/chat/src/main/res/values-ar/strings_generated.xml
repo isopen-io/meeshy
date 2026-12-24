@@ -502,6 +502,7 @@
     <string name="export_card_decor_ornament_none">بدون زخرفة</string>
     <string name="export_card_decor_ornament_quoteMark">علامة اقتباس</string>
     <string name="export_card_default_save">استخدام كتنسيق افتراضي</string>
+    <string name="export_card_forwarded_by">أعاد التوجيه %1$s · %2$s</string>
     <string name="export_card_gallery_close">إغلاق المعرض</string>
     <string name="export_card_gallery_count">%1$d نمطًا</string>
     <string name="export_card_gallery_placeholder">ريشة، داكن، فقاعات…</string>
@@ -535,6 +536,7 @@
     <string name="export_card_names_above">الأسماء في الأعلى</string>
     <string name="export_card_names_after">الأسماء في النهاية</string>
     <string name="export_card_option_date">التاريخ</string>
+    <string name="export_card_option_forwarder">أعاد التوجيه</string>
     <string name="export_card_option_times">أوقات الرسائل</string>
     <string name="export_card_option_title">عنوان المحادثة</string>
     <string name="export_card_output_image">صورة</string>

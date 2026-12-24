@@ -474,6 +474,7 @@
     <string name="export_card_decor_ornament_none">Ohne Verzierung</string>
     <string name="export_card_decor_ornament_quoteMark">Anführungszeichen</string>
     <string name="export_card_default_save">Als Standardformat verwenden</string>
+    <string name="export_card_forwarded_by">Weitergeleitet von %1$s · %2$s</string>
     <string name="export_card_gallery_close">Galerie schließen</string>
     <string name="export_card_gallery_count">%1$d Stile</string>
     <string name="export_card_gallery_placeholder">Feder, dunkel, Blasen …</string>
@@ -507,6 +508,7 @@
     <string name="export_card_names_above">Namen oben</string>
     <string name="export_card_names_after">Namen am Ende</string>
     <string name="export_card_option_date">Datum</string>
+    <string name="export_card_option_forwarder">Weitergeleitet von</string>
     <string name="export_card_option_times">Uhrzeiten der Nachrichten</string>
     <string name="export_card_option_title">Titel der Unterhaltung</string>
     <string name="export_card_output_image">Bild</string>

@@ -35,7 +35,7 @@ enum class CardTilt(val key: String, val degrees: Double) {
 }
 
 enum class CardToggle {
-    SHOW_CONVERSATION_TITLE, SHOW_DATE, SHOW_TIMES, SHOWS_MEDIA_AUTHOR, SHOWS_TRANSCRIPT, SHOWS_TIMER,
+    SHOW_CONVERSATION_TITLE, SHOW_DATE, SHOW_TIMES, SHOWS_MEDIA_AUTHOR, SHOWS_TRANSCRIPT, SHOWS_TIMER, SHOW_FORWARDER,
 }
 
 /** Le stockage des préférences de présentation — aucun contenu n'y entre. */
@@ -78,6 +78,8 @@ data class CardFormat(
     val showsTimer: Boolean = true,
     /** `null` : la police du template. */
     val transcriptTypeface: CardTypefaceId? = null,
+    /** « Transféré par @pseudo · date », au pied de la carte (#26305) — éteint par défaut. */
+    val showForwarder: Boolean = false,
 ) {
     operator fun get(toggle: CardToggle): Boolean = when (toggle) {
         CardToggle.SHOW_CONVERSATION_TITLE -> showConversationTitle
@@ -86,6 +88,7 @@ data class CardFormat(
         CardToggle.SHOWS_MEDIA_AUTHOR -> showsMediaAuthor
         CardToggle.SHOWS_TRANSCRIPT -> showsTranscript
         CardToggle.SHOWS_TIMER -> showsTimer
+        CardToggle.SHOW_FORWARDER -> showForwarder
     }
 
     fun with(toggle: CardToggle, value: Boolean): CardFormat = when (toggle) {
@@ -95,13 +98,15 @@ data class CardFormat(
         CardToggle.SHOWS_MEDIA_AUTHOR -> copy(showsMediaAuthor = value)
         CardToggle.SHOWS_TRANSCRIPT -> copy(showsTranscript = value)
         CardToggle.SHOWS_TIMER -> copy(showsTimer = value)
+        CardToggle.SHOW_FORWARDER -> copy(showForwarder = value)
     }
 
-    /** À côté des éléments du corps : le titre s'il existe, la date, les heures. */
-    fun elementToggles(hasConversationTitle: Boolean): List<CardToggle> = buildList {
+    /** À côté des éléments du corps : le titre s'il existe, la date, les heures, et qui transfère quand son pseudo est connu. */
+    fun elementToggles(hasConversationTitle: Boolean, hasForwarder: Boolean = false): List<CardToggle> = buildList {
         if (hasConversationTitle) add(CardToggle.SHOW_CONVERSATION_TITLE)
         add(CardToggle.SHOW_DATE)
         add(CardToggle.SHOW_TIMES)
+        if (hasForwarder) add(CardToggle.SHOW_FORWARDER)
     }
 
     /** Avec le lecteur d'un son : sa transcription quand il en a une, son minuteur. */
@@ -146,6 +151,7 @@ data class CardFormat(
             put("showsTimer", showsTimer)
             transcriptTypeface?.let { put("transcriptTypeface", it.key) }
             model?.let { put("model", it) }
+            if (showForwarder) put("showForwarder", true)
             if (!decor.isNone) {
                 put("alignment", decor.alignment.key)
                 put("frame", decor.frame.key)
@@ -201,6 +207,7 @@ data class CardFormat(
                 showsTranscript = flag("showsTranscript") ?: true,
                 showsTimer = flag("showsTimer") ?: true,
                 transcriptTypeface = CardTypefaceId.entries.firstOrNull { it.key == text("transcriptTypeface") },
+                showForwarder = flag("showForwarder") ?: false,
             )
         }
 

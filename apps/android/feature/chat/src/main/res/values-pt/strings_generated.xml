@@ -481,6 +481,7 @@
     <string name="export_card_decor_ornament_none">Sem ornamento</string>
     <string name="export_card_decor_ornament_quoteMark">Aspas</string>
     <string name="export_card_default_save">Usar como formato predefinido</string>
+    <string name="export_card_forwarded_by">Encaminhado por %1$s · %2$s</string>
     <string name="export_card_gallery_close">Fechar a galeria</string>
     <string name="export_card_gallery_count">%1$d estilos</string>
     <string name="export_card_gallery_placeholder">Pena, escuro, bolhas…</string>
@@ -514,6 +515,7 @@
     <string name="export_card_names_above">Nomes acima</string>
     <string name="export_card_names_after">Nomes no final</string>
     <string name="export_card_option_date">Data</string>
+    <string name="export_card_option_forwarder">Encaminhado por</string>
     <string name="export_card_option_times">Horários das mensagens</string>
     <string name="export_card_option_title">Título da conversa</string>
     <string name="export_card_output_image">Imagem</string>

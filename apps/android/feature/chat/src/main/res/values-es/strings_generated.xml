@@ -481,6 +481,7 @@
     <string name="export_card_decor_ornament_none">Sin adorno</string>
     <string name="export_card_decor_ornament_quoteMark">Comillas</string>
     <string name="export_card_default_save">Usar como formato predeterminado</string>
+    <string name="export_card_forwarded_by">Reenviado por %1$s · %2$s</string>
     <string name="export_card_gallery_close">Cerrar la galería</string>
     <string name="export_card_gallery_count">%1$d estilos</string>
     <string name="export_card_gallery_placeholder">Pluma, oscuro, burbujas…</string>
@@ -514,6 +515,7 @@
     <string name="export_card_names_above">Nombres arriba</string>
     <string name="export_card_names_after">Nombres al final</string>
     <string name="export_card_option_date">Fecha</string>
+    <string name="export_card_option_forwarder">Reenviado por</string>
     <string name="export_card_option_times">Horas de los mensajes</string>
     <string name="export_card_option_title">Título de la conversación</string>
     <string name="export_card_output_image">Imagen</string>

@@ -433,7 +433,8 @@ public extension MessageCardInput {
         formatDate: (Date) -> String,
         formatTime: (Date) -> String = { _ in "" },
         kindLabel: (ImagerKind) -> String = { $0.rawValue },
-        media: [MessageCardMedia]? = nil
+        media: [MessageCardMedia]? = nil,
+        forwardedBy: String? = nil
     ) -> MessageCardInput {
         let named: (MessageCardPart, ImagerIdentity) -> MessageCardPart = { part, identity in
             part.named(identity, reply: format.replyIdentity, quoted: format.quotedIdentity, anonymousLabel: anonymousLabel)
@@ -463,6 +464,7 @@ public extension MessageCardInput {
             replyTime: format.showTimes ? formatTime(subject.sentAt) : nil
         )
         input.kind = format.kindBadge.painted(subject.kind).map { MessageCardKindMark($0, word: kindLabel($0.kind)) }
+        input.forwardedBy = format.showForwarder ? forwardedBy : nil
         return input
     }
 }

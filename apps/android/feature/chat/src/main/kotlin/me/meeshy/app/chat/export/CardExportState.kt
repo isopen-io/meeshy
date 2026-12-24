@@ -54,6 +54,10 @@ internal class CardExportState(
 ) {
     var anonymousLabel: String = "Anonyme"
     var kindLabel: (CardKind) -> String = { "" }
+    var forwardedLine: (String, String) -> String = { who, on -> "$who · $on" }
+
+    /** Le pseudo de qui exporte est connu : « Transféré par » s'offre (#26305). */
+    val canSign: Boolean get() = CardForwarder.mention(viewer.username) != null
 
     var format by mutableStateOf(initialFormat)
     var choices by mutableStateOf(ImagerChoices())
@@ -173,6 +177,7 @@ internal class CardExportState(
             card.subject, next, handle = viewer.username, conversationTitle = title, anonymousLabel = anonymousLabel,
             formatDate = { dateFormat.format(Date(it)) }, formatTime = { timeFormat.format(Date(it)) },
             kind = CardKindInput.of(card.kind, next, kindLabel), whole = from,
+            forwardedBy = CardForwarder.mention(viewer.username)?.let { forwardedLine(it, dateFormat.format(Date())) },
         )
         return card.input(base, next, choices, linkPreview, backdrop).copy(clip = movingOf(card).soundWindow)
     }
