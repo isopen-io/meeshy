@@ -449,7 +449,8 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // #16557 — la troisième lecture est celle de `loadMessageReadableByReader` (la forme « demande »), même projection sans contenu.
   'messaging/messageReadAccess.ts': { kind: 'exempt', reads: 4, why: DOES_NOT_SELECT_SENDER },
   'messaging/messageNotificationFanOut.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
-  'messaging/messageRemovalEffects.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  // #26334, #26336 — la seconde demande si une copie transférée du message échu existe : son identifiant, rien d'autre.
+  'messaging/messageRemovalEffects.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
   // #7377 — la pose d'une étoile : `STAR_ADMISSION_MESSAGE_SELECT`, les seules
   // colonnes du verdict (identifiant, conversation, type, dates, protection),
   // jamais `sender`.
@@ -488,6 +489,7 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // #26334 — l'expéditeur est lu À PART (`accountsOf`), jamais par la relation.
   'e2ee/E2EEEnvelopeRelay.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'MessageLifetimeSweepService.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  'evidence/LapsedMessageSettlementService.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'messaging/messageLifetime.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'CallService.ts': {
     kind: 'exempt',

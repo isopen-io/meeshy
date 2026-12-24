@@ -1,6 +1,7 @@
 import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { enhancedLogger } from '../../utils/logger-enhanced';
+import { unsetOrNull } from '../../utils/prisma-unset';
 import {
   conversationMessageStatsService,
   statsAuthorKey,
@@ -104,13 +105,13 @@ export interface RemovedMessageRecord {
 const TOKEN_CHARSET = /^[A-Za-z0-9_-]{2,50}$/;
 
 /** `m+<token>` tel que la réécriture des syntaxes explicites le laisse dans le contenu. */
-const SHORT_LINK_PATTERN = /m\+([A-Za-z0-9_-]{2,50})/gi;
+export const SHORT_LINK_PATTERN = /m\+([A-Za-z0-9_-]{2,50})/gi;
 
 /**
  * Les tokens qu'un contenu porte EN CLAIR (`[[url]]` et `<url>` réécrits en
  * `m+<token>` par `processExplicitLinks`).
  */
-function tokensInContent(content: string | null | undefined): string[] {
+export function tokensInContent(content: string | null | undefined): string[] {
   if (!content) return [];
   SHORT_LINK_PATTERN.lastIndex = 0;
   return [...content.matchAll(SHORT_LINK_PATTERN)].map((match) => match[1]);
@@ -133,8 +134,10 @@ function tokensInMetadata(metadata: unknown): string[] {
     .filter((token): token is string => typeof token === 'string');
 }
 
+type LinkBearer = Pick<RemovedMessageRecord, 'id' | 'conversationId' | 'content' | 'metadata'>;
+
 /** Les deux représentations réunies, dédupliquées, débarrassées de l'improbable. */
-export function trackingTokensOfMessage(message: RemovedMessageRecord): string[] {
+export function trackingTokensOfMessage(message: Pick<LinkBearer, 'content' | 'metadata'>): string[] {
   const all = [...tokensInContent(message.content), ...tokensInMetadata(message.metadata)];
   return [...new Set(all)].filter((token) => TOKEN_CHARSET.test(token));
 }
@@ -146,7 +149,8 @@ interface SurvivorDocument {
 }
 
 /**
- * Les tokens qu'un AUTRE message vivant de la même conversation porte encore.
+ * Les tokens qu'un AUTRE message de la même conversation porte encore : vivant
+ * (`live`), ou toute ligne qui garde son texte (`any`).
  *
  * C'est la question que `messageId` ne peut pas trancher — voir
  * `deactivateOrphanedTrackingLinks`. La requête Mongo n'est qu'un PRÉFILTRE
@@ -158,13 +162,14 @@ interface SurvivorDocument {
  */
 async function tokensStillReferenced(
   prisma: PrismaClient,
-  message: RemovedMessageRecord,
-  tokens: string[]
+  message: LinkBearer,
+  tokens: string[],
+  among: 'live' | 'any'
 ): Promise<Set<string>> {
   const survivors = (await prisma.message.findRaw({
     filter: {
       conversationId: { $oid: message.conversationId },
-      deletedAt: null,
+      ...(among === 'live' ? { deletedAt: null } : {}),
       _id: { $ne: { $oid: message.id } },
       $or: [
         { 'metadata.trackingLinks.token': { $in: tokens } },
@@ -223,7 +228,7 @@ async function deactivateOrphanedTrackingLinks(
   const tokens = trackingTokensOfMessage(message);
   if (tokens.length === 0) return;
 
-  const referenced = await tokensStillReferenced(prisma, message, tokens);
+  const referenced = await tokensStillReferenced(prisma, message, tokens, 'live');
   const orphaned = tokens.filter((token) => !referenced.has(token));
   if (orphaned.length === 0) return;
 
@@ -236,6 +241,41 @@ async function deactivateOrphanedTrackingLinks(
     },
     data: { isActive: false },
   });
+}
+
+/**
+ * #26336 — L'ADRESSE qu'un message écrivait survit à son texte : le suivi en
+ * garde une copie par lien, avec qui l'a ouvert. Un message dont le contenu est
+ * détruit emporte les liens qu'aucune autre ligne ne porte. Celui que son auteur
+ * a nommé reste : c'est devenu un objet à lui, que cette personne gère.
+ *
+ * Une copie TRANSFÉRÉE garde le `m+<token>` dans une autre conversation, et rien
+ * n'y mène depuis le lien. Il quitte donc celle-ci : ni cette passe ni la fin
+ * d'un autre message d'ici ne le trouvera plus. Une adresse brute n'est pas
+ * concernée, elle prend un lien à elle dans chaque conversation.
+ */
+export async function eraseOrphanedTrackingLinks(prisma: PrismaClient, message: LinkBearer): Promise<void> {
+  const tokens = trackingTokensOfMessage(message);
+  if (tokens.length === 0) return;
+  const linksOfThisConversation = { targetType: 'EXTERNAL', conversationId: message.conversationId } as const;
+  const travelling = tokensInContent(message.content);
+  if (travelling.length > 0 && (await prisma.message.findFirst({ where: { forwardedFromId: message.id }, select: { id: true } }))) {
+    await prisma.trackingLink.updateMany({
+      where: { token: { in: travelling }, ...linksOfThisConversation },
+      data: { conversationId: null, messageId: null },
+    });
+  }
+
+  const referenced = await tokensStillReferenced(prisma, message, tokens, 'any');
+  const orphaned = await prisma.trackingLink.findMany({
+    where: { token: { in: tokens.filter((token) => !referenced.has(token)) }, ...linksOfThisConversation, ...unsetOrNull('name') },
+    select: { id: true },
+    take: tokens.length,
+  });
+  const ids = orphaned.map(({ id }) => id);
+  if (ids.length === 0) return;
+  await prisma.trackingLinkClick.deleteMany({ where: { trackingLinkId: { in: ids } } });
+  await prisma.trackingLink.deleteMany({ where: { id: { in: ids } } });
 }
 
 /**

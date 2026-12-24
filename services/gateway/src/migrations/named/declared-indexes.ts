@@ -22,7 +22,7 @@ const keyOf = (fields: readonly string[]): Key => Object.fromEntries(fields.map(
 export const unique = (collection: string, ...fields: string[]): DeclaredIndex => ({ collection, key: keyOf(fields), unique: true });
 export const plain = (collection: string, ...fields: string[]): DeclaredIndex => ({ collection, key: keyOf(fields), unique: false });
 
-const prismaName = (spec: DeclaredIndex) => `${spec.collection}_${Object.keys(spec.key).join('_')}_${spec.unique ? 'key' : 'idx'}`;
+export const prismaName = (spec: DeclaredIndex) => `${spec.collection}_${Object.keys(spec.key).join('_')}_${spec.unique ? 'key' : 'idx'}`;
 const sameKey = (a: object, b: object) => JSON.stringify(a) === JSON.stringify(b);
 
 type ExistingIndex = {

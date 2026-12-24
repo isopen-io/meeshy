@@ -1,12 +1,14 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { AttachmentService } from '../attachments/AttachmentService';
+import { destroyLapsedCopiesOf } from '../evidence/messageVault';
 import {
   applyMessageRemovalEffects,
   type RetractedNotificationAnnouncer,
 } from './messageRemovalEffects';
 import { getSharedNotificationService } from '../notifications/notification-service-registry';
 import { DELETED_ACCOUNT_DISPLAY_NAME } from './deletedAccountDisplayName';
+import { uploadRootFromEnv } from './sealMessageAttachments';
 import { eraseSharedTranslations } from './sharedTranslationErasure';
 
 const log = enhancedLogger.child({ module: 'anonymizeDeletedAccountMessages' });
@@ -61,6 +63,10 @@ const log = enhancedLogger.child({ module: 'anonymizeDeletedAccountMessages' });
  * balayage tourne chaque minute — est fermé par lui, et serait manqué par les
  * deux dans l'ordre inverse.
  *
+ * Ce que le coffre garde de ses messages échus (#26336) part ensuite, sauf ce
+ * qu'un signalement a pris. Une copie qui résiste a déjà son échéance : chaque
+ * passe du coffre y revient.
+ *
  * ─── `Participant.displayName` — la décision produit ouverte de l'issue ──
  *
  * `Participant.displayName` est une copie dénormalisée par conversation,
@@ -81,6 +87,8 @@ export interface AnonymizeDeletedAccountMessagesOptions {
   batchSize?: number;
   /** Injecté par les tests ; en production c'est `AttachmentService`. */
   attachmentRemover?: DeletedAccountMessageAttachmentRemover;
+  /** Le dossier des fichiers, où vit aussi le coffre ; celui du processus par défaut. */
+  uploadRoot?: string;
 }
 
 export { DELETED_ACCOUNT_DISPLAY_NAME };
@@ -96,7 +104,7 @@ interface DeletedAccountMessageRow {
 }
 
 /** Ce que la purge retire d'une ligne `Message` — jamais la ligne elle-même : le fil des autres survit. */
-const DESTROYED_CONTENT = {
+export const DESTROYED_CONTENT = {
   content: '',
   encryptedContent: null,
   encryptionMetadata: null,
@@ -274,6 +282,9 @@ export async function anonymizeMessagesOfDeletedAccount(
 
     await emptyClosedMessages(prisma, participantIds, batchSize, attachmentRemover);
   }
+
+  await destroyLapsedCopiesOf({ prisma, uploadRoot: options.uploadRoot ?? uploadRootFromEnv() }, userId)
+    .catch((err) => log.warn('deleted-account lapsed copies not destroyed', { userId, err }));
 
   // Réécrit le nom affiché sur TOUTES les lignes du compte, y compris celles
   // des conversations sans aucun message vivant à anonymiser.

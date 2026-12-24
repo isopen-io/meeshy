@@ -152,7 +152,6 @@ export * from './errors.js';
 
 // Export des types signalement
 export * from './report.js';
-export * from './report-evidence.js';
 
 // Export des types encryption (E2EE / Signal Protocol)
 export * from './encryption.js';
