@@ -43,6 +43,7 @@ import me.meeshy.ui.component.composer.ComposerDrawerTabs
 import me.meeshy.ui.component.composer.ComposerPlusBadge
 import me.meeshy.ui.component.composer.ComposerStickerPick
 import me.meeshy.ui.component.composer.LocalComposerStickerPage
+import me.meeshy.ui.component.kit.MeeshyAddPanelRequest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.meeshy.sdk.composer.ComposerAffordances
@@ -223,12 +224,15 @@ internal fun ChatComposer(
     if (panelLink != null) ComposerPanelHostLinkEffect(panelSize, open = attachmentTrayOpen, link = panelLink, onClose = dock::closePanels)
     val panelSearches = remember { ComposerPanelSearches() }
     val panelContacts = rememberComposerContacts(panelSearches)
+    // L'onglet Emoji ne vient que demandé (#23181), le temps que le panneau reste ouvert (#26281).
+    var tabRequest by remember { mutableStateOf<MeeshyAddPanelRequest<ComposerDrawerTab>?>(null) }
     val panelRoom = remember(panelSize) { panelSize.searchRoom() }
     LaunchedEffect(attachmentTrayOpen) {
         if (attachmentTrayOpen) return@LaunchedEffect
         panelSize.reset()
         panelSearches.reset()
         panelContacts.reset()
+        tabRequest = null
     }
     BackHandler(enabled = attachmentTrayOpen) {
         if (panelSize.isWhole) ioScope.launch { panelSize.leaveTop(panelSpring) } else dock.closePanels()
@@ -286,7 +290,7 @@ internal fun ChatComposer(
             emoji = affordances.canSendText && configuration.offers(ComposerCapability.EMOJI),
         )
     }
-    val drawerTabs = remember(attachmentOffer) { ComposerDrawerTabs.tabs(attachmentOffer) }
+    val drawerTabs = remember(attachmentOffer, tabRequest) { ComposerDrawerTabs.tabs(attachmentOffer, asking = tabRequest?.tab) }
     val contactCards = rememberContactCardPicker(onCard = onPickFile)
     // Cursor-aware mirror of `draft` so the Emoji tile inserts at the caret; `draft` stays the source of truth.
     var fieldValue by remember { mutableStateOf(TextFieldValue(draft, selection = TextRange(draft.length))) }
@@ -546,7 +550,13 @@ internal fun ChatComposer(
         interact()
         emojiRailOpen = false
         focusManager.clearFocus()
-        dock.openEmojiPanel()
+        if (joinsPieces) {
+            if (attachmentTrayOpen) ioScope.launch { panelSize.growToLarge(panelSpring) } else panelSize.openLarge()
+            tabRequest = MeeshyAddPanelRequest(ComposerDrawerTab.Emoji)
+            if (!attachmentTrayOpen) dock.toggleAttachmentPanel()
+        } else {
+            dock.openEmojiPanel()
+        }
     }
     val toggleEmojiRail: () -> Unit = {
         interact()
@@ -667,6 +677,7 @@ internal fun ChatComposer(
                             ),
                         ),
                         searchRoom = panelRoom,
+                        request = tabRequest,
                         handle = { tab, tabTitle, search, filters ->
                             ComposerPanelHandle(
                                 size = panelSize,

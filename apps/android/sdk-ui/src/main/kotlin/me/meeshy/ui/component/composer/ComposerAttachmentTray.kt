@@ -43,6 +43,7 @@ import me.meeshy.ui.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.kit.MeeshyAddPanel
 import me.meeshy.ui.component.kit.MeeshyAddPanelFilters
+import me.meeshy.ui.component.kit.MeeshyAddPanelRequest
 import me.meeshy.ui.component.kit.MeeshyAddPanelRoom
 import me.meeshy.ui.component.kit.MeeshyAddPanelSearch
 import me.meeshy.ui.component.kit.MeeshyAddPanelTab
@@ -74,7 +75,8 @@ import me.meeshy.ui.theme.hexColor
  * [pages] : le contenu que l'hôte monte DANS un onglet (#24440) ; sans lui, l'onglet garde sa porte. `current` : la page est
  * celle qu'on montre, pas une voisine montée d'avance. Quitter un onglet rend le clavier que tenait un de ses champs.
  * [tabFilters] et [search] : les puces et la recherche qu'un onglet pose en haut du panneau (#26246) ; [searchRoom] dit quand
- * le panneau a dépassé sa hauteur d'ouverture.
+ * le panneau a dépassé sa hauteur d'ouverture. [request] : l'onglet demandé d'ailleurs que de la rangée (#26281) ; un onglet
+ * retenu doit alors figurer dans [tabs].
  *
  * Le tiroir du studio (#23034) garde la grille des tuiles ([ComposerAttachmentTileGrid]) jusqu'au lot qui le porte sur K56.
  */
@@ -94,10 +96,11 @@ public fun ComposerAttachmentTray(
     tabFilters: Map<ComposerDrawerTab, MeeshyAddPanelFilters> = emptyMap(),
     search: Map<ComposerDrawerTab, MeeshyAddPanelSearch> = emptyMap(),
     searchRoom: MeeshyAddPanelRoom? = null,
+    request: MeeshyAddPanelRequest<ComposerDrawerTab>? = null,
     handle: (@Composable (tab: ComposerDrawerTab, tabTitle: String, search: (@Composable () -> Unit)?, filters: (@Composable () -> Unit)?) -> Unit)? = null,
 ) {
     if (tabs.isEmpty()) return
-    var remembered by rememberSaveable { mutableStateOf<ComposerDrawerTab?>(null) }
+    var remembered by rememberSaveable { mutableStateOf(request?.tab) }
     val galleryDoor = ComposerDrawerTabs.galleryDoor(offer)
     val cameraChip = stringResource(R.string.composer_attach_camera_tile)
     val filtersLabel = stringResource(R.string.composer_recent_filter_label)
@@ -136,6 +139,7 @@ public fun ComposerAttachmentTray(
         },
         search = searches,
         searchRoom = searchRoom,
+        request = request,
         header = handle?.let { grip -> { field, served -> shown?.let { grip(it, shownTitle, field, served) } } },
     ) { tab ->
         when (tab) {

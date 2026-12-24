@@ -60,7 +60,8 @@ import me.meeshy.ui.theme.MeeshyTheme
  * [tabsShare] : la part que garde la rangée d'onglets (1 entière, 0 retirée), lue sans recomposer ; les pages restent montées
  * (l'onglet en entier, #26155). Quand l'hôte passe un [header], il reçoit la recherche et les filtres de l'onglet courant et
  * les pose lui-même, à la place du nom (#26178). [search] : les onglets qui savent chercher ; leur champ s'ouvre au-dessus des
- * filtres quand le panneau dépasse sa hauteur d'ouverture, lue dans [searchRoom] (#26246).
+ * filtres quand le panneau dépasse sa hauteur d'ouverture, lue dans [searchRoom] (#26246). [request] : l'onglet que l'hôte
+ * demande, panneau déjà ouvert (#26281).
  *
  * Pendant iOS : `MeeshyAddPanel`.
  */
@@ -82,6 +83,7 @@ public fun <T> MeeshyAddPanel(
     onSelectionChange: (T) -> Unit = {},
     search: Map<T, MeeshyAddPanelSearch> = emptyMap(),
     searchRoom: MeeshyAddPanelRoom? = null,
+    request: MeeshyAddPanelRequest<T>? = null,
     header: (@Composable (search: (@Composable () -> Unit)?, filters: (@Composable () -> Unit)?) -> Unit)? = null,
     page: @Composable (T) -> Unit,
 ) {
@@ -103,6 +105,7 @@ public fun <T> MeeshyAddPanel(
             }
         }
     }
+    LaunchedEffect(request) { request?.let { select(it.tab) } }
     val band = remember { MeeshyAddPanelBand() }
     val density = LocalDensity.current.density
     LaunchedEffect(Unit) {
@@ -145,6 +148,10 @@ public fun <T> MeeshyAddPanel(
         }
     }
 }
+
+/** L'onglet demandé par l'hôte. Chaque demande est un objet neuf : redemander le même onglet y ramène. */
+@Stable
+public class MeeshyAddPanelRequest<T>(public val tab: T)
 
 /** Les deux rangées de puces du panneau : ce qui n'est pas la liste, en pixels. */
 @Stable

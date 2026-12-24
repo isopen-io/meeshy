@@ -12,7 +12,7 @@ import me.meeshy.ui.component.EmojiFullPicker
 import me.meeshy.ui.component.EmojiPanelPicker
 import me.meeshy.ui.component.composer.ComposerPanelPageSearch
 
-/** Le panneau emoji inline (260 dp) : il prend la place du clavier, sous la barre de saisie, et insère à la sélection. */
+/** Les emojis sous la barre (260 dp) quand le panneau d'ajout n'existe pas, en modification ; sinon l'onglet Emoji les porte (#26281). */
 @Composable
 internal fun ComposerEmojiPanel(accentColor: Color, onSelect: (String) -> Unit) {
     EmojiFullPicker(
