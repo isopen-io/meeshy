@@ -56,14 +56,16 @@ describe('ce que fait le lâcher de la poignée', () => {
 
 describe('la forme réduite d’un appel décroché depuis la bannière', () => {
   /** La forme suit la vidéo que J'ÉMETS (iOS `IncomingCallAnswer`, Android `CallInAppBannerRule.landing`), pas le type annoncé (#26271). */
-  test.each([
+  for (const { isVideo, cameraOn, landing } of [
     { isVideo: false, cameraOn: false, landing: 'pill' },
     { isVideo: false, cameraOn: true, landing: 'pill' },
     { isVideo: true, cameraOn: true, landing: 'bubble' },
     { isVideo: true, cameraOn: false, landing: 'pill' },
-  ] as const)('vidéo $isVideo, ma caméra $cameraOn ⇒ $landing', ({ isVideo, cameraOn, landing }) => {
-    expect(bannerAnswerLanding({ isVideo, cameraOn, screenCovered: false })).toBe(landing);
-  });
+  ] as const) {
+    test(`vidéo ${isVideo}, ma caméra ${cameraOn} ⇒ ${landing}`, () => {
+      expect(bannerAnswerLanding({ isVideo, cameraOn, screenCovered: false })).toBe(landing);
+    });
+  }
 
   /**
    * #25914 — une modale (la recherche globale) couvre l'écran : bandeau et vignette se peindraient SOUS elle, et
