@@ -78,7 +78,7 @@ struct ConversationBodySheets<Anchor: View, Picker: View>: ViewModifier {
                 onAccept: onVoiceConsentAccept,
                 onLater: onVoiceConsentLater,
                 onConfigure: { VoiceSetupLauncher.open(.voice) { router.push(.settings) } }))
-            .modifier(VoiceTranscriptionConsentPrompt(surface: .thread(conversationId: conversation.id)))
+            .modifier(VoiceTranscriptionConsentPrompt(surface: conversation.map { .thread(conversationId: $0.id) }))
             .overlay { deleteAnchor() }
             .modifier(ConversationForwardSheet(composerState: $composerState, onKeepInKernel: onKeepInKernel, picker: forwardPicker))
     }

@@ -32,19 +32,20 @@ enum VoiceConsentCopy {
 /// L'invite d'accord vocal, posée sur chaque écran qui offre « Transcrire » :
 /// une feuille ou un plein écran couvre le fil, l'invite doit s'ouvrir dessus.
 struct VoiceTranscriptionConsentPrompt: ViewModifier {
-    let surface: VoiceTranscriptionSurface
+    /// `nil` : aucun écran où transcrire (conversation pas encore créée), donc rien à demander.
+    let surface: VoiceTranscriptionSurface?
     @State private var isAsking = false
     private let desk = VoiceTranscriptionDesk.shared
 
-    init(surface: VoiceTranscriptionSurface) {
+    init(surface: VoiceTranscriptionSurface?) {
         self.surface = surface
     }
 
     func body(content: Content) -> some View {
         content
             .environment(\.voiceTranscriptionSurface, surface)
-            .onReceive(desk.$refusal) { isAsking = $0?.surface == surface }
-            .onDisappear { desk.leave(surface) }
+            .onReceive(desk.$refusal) { refusal in isAsking = refusal.map { $0.surface == surface } ?? false }
+            .onDisappear { if let surface { desk.leave(surface) } }
             .alert(VoiceConsentCopy.title, isPresented: $isAsking) {
                 Button(VoiceConsentCopy.accept) { desk.accept() }
                 Button(VoiceConsentCopy.later, role: .cancel) { desk.decline() }

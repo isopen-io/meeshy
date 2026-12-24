@@ -159,7 +159,7 @@ internal fun NavGraphBuilder.settingsNavGraph(
         VoiceProfileManageScreen(
             onClose = dismiss,
             onCreate = {
-                navController.navigate(VoiceProfileWizardDestinations.ROUTE) {
+                navController.navigateSingleTop(VoiceProfileWizardDestinations.ROUTE) {
                     if (openWizardWhenEmpty) popUpTo(entry.destination.id) { inclusive = true }
                 }
             },
