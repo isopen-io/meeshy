@@ -1,5 +1,8 @@
 package me.meeshy.app.calls
 
+import me.meeshy.sdk.model.call.CallDockMorph
+import me.meeshy.sdk.model.call.CallElastic
+import me.meeshy.sdk.model.call.DockRect
 import me.meeshy.sdk.model.call.IncomingCallAnswer
 import me.meeshy.sdk.model.call.IncomingCallChoices
 import me.meeshy.sdk.model.call.IncomingPreAnswer
@@ -29,6 +32,7 @@ object CallInAppBannerRule {
     const val STOW_COURSE_DP = 24f
     const val STOW_PREDICTED_DP = 80f
     const val FLICK_HORIZON_SECONDS = 0.25f
+    const val UP_LIMIT_DP = 140f
 
     /**
      * Les contrôles d'un appel entrant, de gauche à droite : la caméra et le filtre n'existent qu'en vidéo. Sur Android
@@ -68,6 +72,9 @@ object CallInAppBannerRule {
     fun predicted(translationDp: Float, velocityDpPerSecond: Float): Float =
         translationDp + velocityDpPerSecond * FLICK_HORIZON_SECONDS
 
+    /** Vers le haut la carte suit le doigt jusqu'à sa butée ; vers le bas elle ne se déplace pas : elle s'étire. */
+    fun dragOffsetDp(translationDp: Float): Float = translationDp.coerceIn(-UP_LIMIT_DP, 0f)
+
     fun dragOutcome(translationDp: Float, predictedTranslationDp: Float): CallBannerDrag = when {
         translationDp >= OPEN_LONG_PULL_DP || predictedTranslationDp - translationDp >= OPEN_FLICK_SURPLUS_DP -> CallBannerDrag.Open
         translationDp <= -STOW_COURSE_DP || predictedTranslationDp <= -STOW_PREDICTED_DP -> CallBannerDrag.Stow
@@ -96,4 +103,39 @@ object CallInAppBannerRule {
     /** Rangé, l'appel qui sonne reste dans le bandeau d'appel réduit ; le toucher y ramène la bannière. */
     fun showsStowedPill(status: CallStatus, onCallScreen: Boolean, stowed: Boolean): Boolean =
         status == CallStatus.INCOMING && !onCallScreen && stowed
+}
+
+/**
+ * **La poignée tirée vers le bas ÉTIRE la bannière vers le plein écran** (#24325, iOS `CallInAppBannerStretch`, #24303).
+ * Son bas suit le doigt puis résiste, sans jamais dépasser la place qui reste sous elle ; en grandissant elle prend la
+ * forme de l'écran : son rayon se redresse et ses marges s'effacent.
+ */
+object CallInAppBannerStretch {
+    fun stretchDp(translationDp: Float, roomDp: Float): Float =
+        CallElastic.rubberBand(translationDp, roomDp, coefficient = 1f)
+
+    fun progress(stretchDp: Float, roomDp: Float): Float =
+        if (roomDp <= 0f) 0f else (stretchDp / roomDp).coerceIn(0f, 1f)
+
+    /** La part des marges de la carte qui reste : 1 au repos, 0 à la forme de l'écran. */
+    fun marginScale(progress: Float): Float = 1f - progress.coerceIn(0f, 1f)
+
+    fun cornerRadiusDp(progress: Float, restingDp: Float): Float = restingDp * marginScale(progress)
+
+    fun roomDp(windowHeightDp: Float, cardBottomDp: Float): Float = (windowHeightDp - cardBottomDp).coerceAtLeast(0f)
+}
+
+/** Le cadre (px de la fenêtre) et le rayon où le doigt a laissé la carte. */
+data class CallBannerOrigin(val frame: DockRect, val cornerRadiusPx: Float)
+
+/** **L'écran d'appel part du cadre étiré** (iOS `CallPipMorph.handOff` + `playExpansion`) : loi pure du passage. */
+object CallBannerReveal {
+    /** « Réduire les animations » : rien ne se relaie, l'écran arrive par sa transition ordinaire. */
+    fun handOff(origin: CallBannerOrigin, reduceMotion: Boolean): CallBannerOrigin? = origin.takeUnless { reduceMotion }
+
+    fun frame(origin: CallBannerOrigin, width: Float, height: Float, progress: Float): DockRect =
+        CallDockMorph.frame(origin.frame, DockRect(0f, 0f, width, height), progress)
+
+    fun cornerRadius(origin: CallBannerOrigin, progress: Float): Float =
+        CallDockMorph.cornerRadius(origin.cornerRadiusPx, 0f, progress)
 }

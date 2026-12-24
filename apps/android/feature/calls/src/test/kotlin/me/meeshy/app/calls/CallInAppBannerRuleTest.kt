@@ -1,6 +1,7 @@
 package me.meeshy.app.calls
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.call.DockRect
 import me.meeshy.sdk.model.call.IncomingCallAnswer
 import me.meeshy.sdk.model.call.IncomingPreAnswer
 import me.meeshy.sdk.model.call.VideoFilterPreset
@@ -130,5 +131,59 @@ class CallInAppBannerRuleTest {
         assertThat(CallInAppBannerRule.showsStowedPill(CallStatus.INCOMING, onCallScreen = false, stowed = true)).isTrue()
         assertThat(CallInAppBannerRule.showsStowedPill(CallStatus.INCOMING, onCallScreen = false, stowed = false)).isFalse()
         assertThat(CallInAppBannerRule.showsStowedPill(CallStatus.ENDED, onCallScreen = false, stowed = true)).isFalse()
+    }
+
+    // #24325 — la poignée tirée vers le bas ÉTIRE la carte : mêmes vecteurs qu'iOS (`CallInAppBannerRuleTests`, #24303).
+
+    @Test fun `the card never moves downward, it stretches`() {
+        assertThat(CallInAppBannerRule.dragOffsetDp(40f)).isEqualTo(0f)
+        assertThat(CallInAppBannerRule.dragOffsetDp(200f)).isEqualTo(0f)
+    }
+
+    @Test fun `upward the card follows the finger up to its stop, as before`() {
+        assertThat(CallInAppBannerRule.dragOffsetDp(-80f)).isEqualTo(-80f)
+        assertThat(CallInAppBannerRule.dragOffsetDp(-400f)).isEqualTo(-140f)
+    }
+
+    @Test fun `stretch follows the finger then resists, bounded by the room left`() {
+        val room = 600f
+        assertThat(CallInAppBannerStretch.stretchDp(20f, room)).isGreaterThan(18f)
+        assertThat(CallInAppBannerStretch.stretchDp(400f, room)).isLessThan(300f)
+        assertThat(CallInAppBannerStretch.stretchDp(120f, room)).isLessThan(CallInAppBannerStretch.stretchDp(200f, room))
+        assertThat(CallInAppBannerStretch.stretchDp(10_000f, room)).isLessThan(room)
+        assertThat(CallInAppBannerStretch.stretchDp(-80f, room)).isEqualTo(0f)
+    }
+
+    @Test fun `the stretched card takes the full screen shape as it grows`() {
+        assertThat(CallInAppBannerStretch.progress(0f, 600f)).isEqualTo(0f)
+        assertThat(CallInAppBannerStretch.progress(300f, 600f)).isEqualTo(0.5f)
+        assertThat(CallInAppBannerStretch.progress(900f, 600f)).isEqualTo(1f)
+        assertThat(CallInAppBannerStretch.progress(50f, 0f)).isEqualTo(0f)
+        assertThat(CallInAppBannerStretch.cornerRadiusDp(0f, restingDp = 20f)).isEqualTo(20f)
+        assertThat(CallInAppBannerStretch.cornerRadiusDp(1f, restingDp = 20f)).isEqualTo(0f)
+        assertThat(CallInAppBannerStretch.marginScale(0f)).isEqualTo(1f)
+        assertThat(CallInAppBannerStretch.marginScale(0.25f)).isEqualTo(0.75f)
+    }
+
+    @Test fun `the room is what separates the card from the bottom of the window`() {
+        assertThat(CallInAppBannerStretch.roomDp(windowHeightDp = 800f, cardBottomDp = 260f)).isEqualTo(540f)
+        assertThat(CallInAppBannerStretch.roomDp(windowHeightDp = 200f, cardBottomDp = 260f)).isEqualTo(0f)
+    }
+
+    // #24325 — l'écran d'appel part du cadre étiré (iOS `CallPipMorph.handOff`).
+
+    @Test fun `the call screen grows from the stretched card to the whole window`() {
+        val origin = CallBannerOrigin(DockRect(x = 8f, y = 40f, width = 344f, height = 400f), cornerRadiusPx = 10f)
+
+        assertThat(CallBannerReveal.frame(origin, width = 360f, height = 800f, progress = 0f)).isEqualTo(origin.frame)
+        assertThat(CallBannerReveal.frame(origin, width = 360f, height = 800f, progress = 1f)).isEqualTo(DockRect(0f, 0f, 360f, 800f))
+        assertThat(CallBannerReveal.cornerRadius(origin, progress = 0.5f)).isEqualTo(5f)
+    }
+
+    @Test fun `reduced motion hands off nothing, the screen simply arrives`() {
+        val origin = CallBannerOrigin(DockRect(0f, 0f, 10f, 10f), cornerRadiusPx = 1f)
+
+        assertThat(CallBannerReveal.handOff(origin, reduceMotion = true)).isNull()
+        assertThat(CallBannerReveal.handOff(origin, reduceMotion = false)).isEqualTo(origin)
     }
 }
