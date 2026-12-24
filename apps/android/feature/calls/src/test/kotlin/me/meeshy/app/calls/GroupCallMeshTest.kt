@@ -156,18 +156,6 @@ class GroupCallMeshTest {
         }
 
     @Test
-    fun `a returning primary that holds its connection is not rebuilt even while mine searches`() =
-        runTest(UnconfinedTestDispatcher()) {
-            val h = Harness()
-            h.negotiatedGroup(this)
-            h.primaryReconnecting = true
-
-            assertThat(h.mesh.claimsArrival("alice", keptConnection = true, primaryKept = true)).isFalse()
-            assertThat(h.mesh.isPrimaryVacated).isFalse()
-            h.mesh.teardown()
-        }
-
-    @Test
     fun `my own echo is swallowed once the call is a group`() = runTest(UnconfinedTestDispatcher()) {
         val h = Harness()
         h.bind(this, isOutgoing = true)

@@ -178,6 +178,18 @@ class CallViewModelSocketRejoinTest {
     }
 
     @Test
+    fun `the answer's join never declares a kept connection, even one the media holds`() {
+        every { coordinator.holdsConnection } returns true
+        val vm = vm()
+        vm.start(incomingAudio)
+
+        vm.accept()
+
+        coVerify(exactly = 1) { signalManager.emitJoinAwaitingAck("call-9", mediaConnectionKept = false) }
+        coVerify(exactly = 0) { signalManager.emitJoinAwaitingAck(any(), mediaConnectionKept = true) }
+    }
+
+    @Test
     fun `the returning peer's declaration reaches the media with its id`() {
         connectedOutgoingVideo()
 

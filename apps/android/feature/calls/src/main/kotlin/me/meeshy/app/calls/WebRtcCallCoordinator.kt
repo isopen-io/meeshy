@@ -445,20 +445,23 @@ class WebRtcCallCoordinator @Inject constructor(
     /**
      * Caller only: the peer joined the room → create and send the SDP offer. Un pair qui déclare tenir sa connexion
      * ([mediaConnectionKept]), sur un lien qui tient, n'est pas renégocié tant que le média revient à temps (#26279).
+     *
+     * Deux questions, deux réponses : le principal GARDE son siège dès qu'un échange a établi la connexion de
+     * l'appel — l'offre de relance ICE posée pendant la coupure est justement ce qui la fait « se chercher » ; il
+     * n'est ÉPARGNÉ d'offre que si aucune des miennes n'attend sa réponse, sinon il la reçoit sur la même connexion.
      */
     fun onParticipantJoined(joinerId: String? = null, mediaConnectionKept: Boolean = false) {
         val cs = callScope ?: return
         // Un membre d'un appel de groupe autre que le principal : le maillage lui offre, la connexion de l'appel
         // ne change ni de destinataire ni d'offre.
         val wasVacated = mesh.isPrimaryVacated
-        val primaryKept = mediaConnectionKept &&
-            CallKeptConnectionLaw.spares(true, negotiator.hasExchanged, primaryLinkState)
-        if (mesh.claimsArrival(joinerId, mediaConnectionKept, primaryKept)) {
+        val keepsSeat = CallKeptConnectionLaw.spares(mediaConnectionKept, negotiator.hasExchanged, primaryLinkState)
+        if (mesh.claimsArrival(joinerId, mediaConnectionKept, primaryKept = keepsSeat)) {
             if (!wasVacated && mesh.isPrimaryVacated) vacatePrimary()
             return
         }
         keptPrimaryFallback?.cancel()
-        if (mediaConnectionKept && CallKeptConnectionLaw.spares(true, negotiator.holdsExchange, primaryLinkState)) {
+        if (CallKeptConnectionLaw.spares(mediaConnectionKept, negotiator.holdsExchange, primaryLinkState)) {
             keptPrimaryFallback = cs.launch {
                 delay(CallKeptConnectionLaw.FALLBACK_DELAY_MS)
                 if (CallKeptConnectionLaw.fallsBack(primaryLinkState)) negotiator.restartIce(cs)

@@ -883,6 +883,20 @@ class WebRtcCallCoordinatorTest {
         }
 
     @Test
+    fun `a returning peer that keeps its connection is offered while one of my offers awaits its answer`() =
+        runTest(UnconfinedTestDispatcher()) {
+            startNegotiatedCaller()
+            peerState.value = PeerConnectionState.CONNECTED
+            renegotiations.emit(Unit)
+            coVerify(exactly = 2) { engine.createOffer() }
+
+            coordinator.onParticipantJoined("peer", mediaConnectionKept = true)
+
+            coVerify(exactly = 3) { engine.createOffer() }
+            coordinator.end()
+        }
+
+    @Test
     fun `a kept declaration over a link never negotiated is offered`() = runTest(UnconfinedTestDispatcher()) {
         startAsCaller()
 
