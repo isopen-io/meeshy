@@ -66,7 +66,7 @@ async function ensureVoiceAttachmentAccessible(
   );
 
   if (verdict !== 'allow') {
-    denyAttachmentRead(reply, verdict, 'Attachment not found');
+    denyAttachmentRead(reply, verdict, 'NOT_FOUND', 'Attachment not found');
     return false;
   }
 

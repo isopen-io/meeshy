@@ -109,6 +109,12 @@ public nonisolated enum MeeshyAddPanelRule {
         chipHeight + 2 * MeeshySpacing.xs
     }
 
+    /// Ce que les pages laissent sous elles : l'indicateur d'accueil quand elles descendent jusqu'à lui, rien au-dessus
+    /// des onglets.
+    static func pageBottomInset(showsTabs: Bool, homeOverlap: CGFloat) -> CGFloat {
+        showsTabs ? 0 : homeOverlap
+    }
+
     /// Les filtres FLOTTENT sur le haut des pages : une page dont l'onglet en
     /// sert démarre sous la bande (son défilement passe dessous) ; les autres
     /// gardent leur haut. Entre la capsule des filtres et la page, `filtersGap` (#26168),

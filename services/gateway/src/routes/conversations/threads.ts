@@ -34,6 +34,7 @@ import { AT_REST_MESSAGE_SELECT, revealAtRestRowsForWire } from '../../services/
 import { gatewayKeyring } from '../../services/messaging/atRestTranslationSource';
 import { withCallSummaryParticipantNames } from '../../services/calls/callSummaryParticipantNames';
 import { withoutBornMaskedQuotes } from '../../services/messaging/bornMaskedLines';
+import { withoutQuotesBelowFloor } from '../../services/messaging/quoteHistoryFloor';
 
 const logger = enhancedLogger.child({ module: 'ThreadsRoute' });
 
@@ -405,7 +406,7 @@ export function registerThreadsRoutes(
       };
       const served = (m: ThreadMessage) =>
         withInheritedExpiry(formatThreadMessage(m as unknown as Record<string, unknown>, readers) as Record<string, unknown> & { id: string }, readerPage.inherited);
-      const quotable = await withoutBornMaskedQuotes(prisma, authContext.type === 'anonymous' ? null : authContext.userId, [servedRoot, ...replies]);
+      const quotable = await withoutQuotesBelowFloor(prisma, await withoutBornMaskedQuotes(prisma, authContext.type === 'anonymous' ? null : authContext.userId, [servedRoot, ...replies]), () => historyFloor);
       const opened = await revealAtRestRowsForWire(quotable, gatewayKeyring(prisma));
       const [servedParent, ...servedReplies] = await servePostReplyCitations(prisma, opened.map((m) => served(m as unknown as ThreadMessage)));
       // #9646 — les pièces d'un message protégé du fil, signées pour CE lecteur.

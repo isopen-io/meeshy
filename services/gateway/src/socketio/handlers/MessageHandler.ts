@@ -75,9 +75,10 @@ import { resolvePeerBroadcastSplit } from '../peerBroadcastSplit.js';
 import { safeBroadcast } from '../serverEmit';
 import { emitMessageNewBestEffort, messageNewLiveAudience } from '../messageNewEmission';
 import { emitMessageNewByLanguage } from '../messageNewByLanguage';
-import { readerSignedPlanBestEffort, readerSignedPlanForMessageIdBestEffort } from '../readerSignedDelivery';
+import { readerSignedPlanBestEffort } from '../readerSignedDelivery';
+import { loadEditedQuote, planEditedDelivery, withEditedQuote } from '../editedQuote';
 import { messageReadership, blockedReaderKeys, emitEditedToReaders } from '../editedAudience';
-import { commonQuoteVariant, loadSealedQuoteAudience, sealedForEveryone, sealedQuoteReaders, sealedQuoteVariant } from '../quotedEphemeralAudience';
+import { commonQuoteVariant, loadSealedQuoteAudience, sealedForEveryone, sealedQuoteReaders, sealedQuoteVariant, withheldFromReply } from '../quotedEphemeralAudience';
 import { buildMessageAckData, buildMessageFailureAck, messageRateLimitRefusal, messageRefusalEvent, stripClientMessageId, type MessageAckSource } from '../utils/message-ack-shaping.js';
 import { messageTypeFromMimeTypes } from '../../services/messaging/attachmentMessageType.js';
 import { admitLoadedMessageAttachments } from '../../services/messaging/attachmentSendAdmission';
@@ -849,7 +850,7 @@ export class MessageHandler {
       // conditions : la réconciliation ne détruit rien qu'elle n'ait pu lire,
       // et seuls les ENTRANTS sont notifiés.
       // #26183 — chargée AVANT la bannière et la mention des nouveaux nommés, qui portent le texte modifié ; `message:edited` la réutilise.
-      const quote = await loadSealedQuoteAudience(this.prisma, { id: message.replyToId }, { keys: [message.senderId, message.sender?.userId] });
+      const quote = await loadSealedQuoteAudience(this.prisma, { id: message.replyToId }, { keys: [message.senderId, message.sender?.userId], conversationId: message.conversationId });
       const editedMentions = await reconcileEditedMentions({
         prisma: this.prisma, quote,
         mentionService: this.mentionService,
@@ -935,29 +936,33 @@ export class MessageHandler {
       // payload l'effacement que l'unité vient d'empêcher en base : les clients
       // écrasent leur message caché avec `{ ...cached, ...editedPayload }`, et
       // un `[]` venu d'une panne transitoire effacerait un surlignage vivant.
-      const editedPayload = {
+      // #7028 — sérialisé DIRECTEMENT (type Prisma exact du `select`
+      // ci-dessus), jamais via `serializeMessageAttachmentsForSocket`, dont
+      // le paramètre `unknown` érode vers `any` et rendrait un
+      // `attachmentMediaSelect` nu invisible (TS2345). Le cliquet de type
+      // est ici la seule garde — ce chemin ne passe par aucune source qui le
+      // pose en amont, contrairement à `_buildMessagePayload` (#7070).
+      const attachments = message.attachments.map((att) => serializeAttachmentForSocket(att));
+      // Plan signé par destinataire, plancher d'historique, et enrobage
+      // best-effort : les trois raisons vivent à leur site, `editedAudience.ts`.
+      const { plan: editPlan, quote: editedQuote } = await planEditedDelivery(
+        this.prisma,
+        {
+          conversationId: message.conversationId, messageId: validated.messageId, attachments,
+          quote: await loadEditedQuote({ prisma: this.prisma, message, audience: quote, keyring: gatewayKeyring(this.prisma) }),
+        },
+        (error) => handlerLogger.error('reader-signed plan failed (socket edit) — no live per-reader delivery', { conversationId: message.conversationId, messageId: validated.messageId, error }),
+      );
+      const editedPayload = withEditedQuote({
         ...updatedMessage,
         conversationId: message.conversationId,
         translations: [],
         ...(editedMentions.reconciled ? { validatedMentions: [...editedMentions.validatedUsernames] } : {}),
-        // #7028 — sérialisé DIRECTEMENT (type Prisma exact du `select`
-        // ci-dessus), jamais via `serializeMessageAttachmentsForSocket`, dont
-        // le paramètre `unknown` érode vers `any` et rendrait un
-        // `attachmentMediaSelect` nu invisible (TS2345). Le cliquet de type
-        // est ici la seule garde — ce chemin ne passe par aucune source qui le
-        // pose en amont, contrairement à `_buildMessagePayload` (#7070).
-        attachments: message.attachments.map((att) => serializeAttachmentForSocket(att)),
+        attachments,
         ...(message.replyToId ? { replyToId: message.replyToId } : {}),
-      };
+      }, editedQuote);
       const commonPayload = commonQuoteVariant(quote, editedPayload);
 
-      // Plan signé par destinataire, plancher d'historique, et enrobage
-      // best-effort : les trois raisons vivent à leur site, `editedAudience.ts`.
-      const editPlan = await readerSignedPlanForMessageIdBestEffort(
-        this.prisma,
-        { conversationId: message.conversationId, messageId: validated.messageId, attachments: editedPayload.attachments },
-        (error) => handlerLogger.error('reader-signed plan failed (socket edit) — no live per-reader delivery', { conversationId: message.conversationId, messageId: validated.messageId, error }),
-      );
       // L'audience ADMISE rend AUSSI l'ensemble à taire, que la file lit (#20855).
       const editAudience = editReaders.kind === 'unknown'
         ? null
@@ -1017,7 +1022,7 @@ export class MessageHandler {
           eventType: 'edited',
           messageId: validated.messageId,
           payload: commonPayload,
-          atRest: queuedEventSealsAtRest(message),
+          atRest: queuedEventSealsAtRest(message) || editedQuote?.atRest === true,
           ...(editBlocked.size > 0 ? { excludedQueueKeys: editBlocked } : {}),
           ...queueSigningFields(signedEdit),
           // #23892 — `readershipAudienceRooms` porte les rooms personnelles : tout pair CONNECTÉ est servi en direct.
@@ -1086,7 +1091,7 @@ export class MessageHandler {
             where: { id: validated.messageId, deletedAt: null },
             select: {
               id: true,
-              conversationId: true,
+              conversationId: true, createdAt: true,
               senderId: true,
               sender: { select: { id: true, userId: true } },
               // L'appartenance n'est plus jointe : `admitMessageDelete` la lit
@@ -1120,13 +1125,13 @@ export class MessageHandler {
         deleterUserId: userId,
         message: {
           authorUserId: message.sender?.userId,
-          conversationId: message.conversationId, messageType: message.messageType, metadata: message.metadata,
+          conversationId: message.conversationId, createdAt: message.createdAt, messageType: message.messageType, metadata: message.metadata,
         },
         onError: (err) => handlerLogger.warn('delete admission read failed', { messageId: validated.messageId, error: err }),
       });
 
       if (!admission.admitted) {
-        this._sendGenericError(callback, 'You are not authorized to delete this message', socket);
+        this._sendGenericError(callback, admission.hidden ? 'Message not found' : 'You are not authorized to delete this message', socket);
         return;
       }
       // #13142 — un message scellé au serveur se supprime pour tous par signal
@@ -1423,11 +1428,13 @@ export class MessageHandler {
       // `visible ⇔ auteur ET lecteur`, fail-CLOSED si la liste des lecteurs est
       // inconnue — composée avec le scellement de la citation d'un éphémère
       // déjà échu pour un lecteur (#8562) dans `resolvePeerBroadcastSplit`.
-      const { quote, peerPayload, hiddenKeys, payloadForKey, quotedDeathOf } =
+      const { quote, peerPayload, senderPayload: authorPayload, hiddenKeys, payloadForKey, quotedDeathOf } =
         await resolvePeerBroadcastSplit(this.prisma, {
           senderUserId,
+          conversationId: normalizedId,
           sharedParticipants,
           broadcastPayload,
+          senderPayload,
           userRoom: (key) => ROOMS.user(key),
           quoted: message.replyTo,
           senderKeys: [senderUserId, message.senderId, (message as { senderParticipantId?: string }).senderParticipantId],
@@ -1465,13 +1472,13 @@ export class MessageHandler {
       emitMessageNewBestEffort({
         io: this.io,
         room,
-        senderPayload,
+        senderPayload: authorPayload,
         peerPayload,
         senderUserId,
         senderParticipantId: message.senderId,
         senderSocket,
         hiddenKeys,
-        withheldKeys: maskedReadersOf(message),
+        withheldKeys: withheldFromReply(quote, maskedReadersOf(message)),
         payloadForKey,
         emitByLanguage: process.env.SOCKET_LANG_FILTER === 'true'
           ? (payload, exclusion) => this._emitMessageNewByLanguage(room, payload, exclusion, onLiveEmissionError)

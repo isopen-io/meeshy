@@ -185681,7 +185681,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Posez votre question"
+            "value": "Pose ta question"
           }
         },
         "it": {
@@ -186856,7 +186856,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hors ligne : votre vote n’est pas parti"
+            "value": "Hors ligne : ton vote n’est pas parti"
           }
         },
         "it": {
@@ -358547,13 +358547,13 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fotos, Videos, Dateien, Sprachnachrichten und Standorte verschlüsselt Ihr Gerät."
+            "value": "Fotos, Videos, Dateien, Sprachnachrichten und Orte verschlüsselt Ihr Gerät."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Photos, videos, files, voice messages and locations are encrypted on your device."
+            "value": "Photos, videos, files, voice messages and places are encrypted on your device."
           }
         },
         "es": {
@@ -358571,7 +358571,7 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Foto, video, file, vocali e posizioni vengono crittografati sul tuo dispositivo."
+            "value": "Foto, video, file, vocali e luoghi vengono crittografati sul tuo dispositivo."
           }
         },
         "pt-BR": {

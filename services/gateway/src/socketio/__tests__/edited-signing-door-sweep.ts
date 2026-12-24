@@ -64,7 +64,7 @@ const QUEUES_EDITED = /eventType\s*:\s*'edited'/;
 const MENTIONS_ATTACHMENTS = /\battachments\b/;
 
 /** Le canal VIVANT : un plan à trois valeurs, lu avant toute émission. */
-const LIVE_PLAN = /\breaderSignedPlan[A-Za-z]*\s*\(/;
+const LIVE_PLAN = /\b(?:readerSignedPlan[A-Za-z]*|planEditedDelivery)\s*\(/;
 /** Le canal DURABLE : la décision `withhold` / `as-is` / `per-reader`. */
 const QUEUE_DECISION = /\bofflineSigned[A-Za-z]*\s*\(/;
 

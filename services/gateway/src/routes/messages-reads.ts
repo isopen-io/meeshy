@@ -16,6 +16,7 @@ import { attachmentFullSelect, MESSAGE_ATTACHMENT_ORDER } from '../services/atta
 import { hoistLocationOnto } from '../services/location/sharedPlace';
 import { hoistStickerOnto } from '../services/stickers/messageSticker';
 import { loadViewOnceReaderStates, projectViewOnceForReader } from '../services/messaging/viewOnceAudience';
+import { withoutQuotesBelowFloor } from '../services/messaging/quoteHistoryFloor';
 import { HISTORY_FLOOR_PARTICIPANT_SELECT, loadHistoryFloor, loadReaderHistoryFloor, historyReaderFromAuthContext, type HistoryFloorJoin } from '../services/historyFloor';
 import { transformTranslationsToArray, type MessageTranslationJSON } from '../utils/translation-transformer';
 import { validatePagination } from '../utils/pagination';
@@ -40,7 +41,8 @@ import {
   sendInternalError,
 } from '../utils/response.js';
 import { logger, type MessageParams, type MessagesRouteDeps } from './messages-shared';
-import { callerParticipantWhere } from './conversations/utils/access-control';
+import { callerParticipantWhere, PARTICIPATION_VIVANTE } from './conversations/utils/access-control';
+import { readerMayReadMessage } from '../services/messaging/messageReadAccess';
 import { readDeviceServedTo } from '../utils/read-device-visibility';
 import { discoverConversationIdsByMessageIds, withOrphanedSenderRepair } from '../services/messaging/withOrphanedSenderRepair';
 import { servePostReplyCitations } from '../services/messaging/servedPostReply';
@@ -450,7 +452,8 @@ export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: Messa
 
       // #7950 — la citation d'une story retirée sort expurgée de `metadata`.
       // #11381 — un message `server`/`hybrid` sort en clair, ses traductions comprises.
-      const opened = await revealAtRest(message, lazyKeyring(() => getEncryptionService(prisma)));
+      const [quotable] = await withoutQuotesBelowFloor(prisma, [message], () => historyFloor);
+      const opened = await revealAtRest(quotable ?? message, lazyKeyring(() => getEncryptionService(prisma)));
       const [citedMessage] = await withCallSummaryParticipantNames(prisma, await withNoticeUsernames(prisma, await servePostReplyCitations(prisma, [opened])));
       // #18556 — échu pour ce lecteur, encore dans sa grâce : la bulle seule.
       // L'extension de notification la dépose pour le démarrage à froid ; elle
@@ -550,6 +553,8 @@ export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: Messa
           originalLanguage: true,
           translations: true,
           conversationId: true,
+          createdAt: true,
+          deletedAt: true,
           senderId: true,
           isViewOnce: true,
           messageType: true,
@@ -571,12 +576,17 @@ export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: Messa
         where: {
           conversationId: message.conversationId,
           userId: userId,
-          isActive: true
+          ...PARTICIPATION_VIVANTE
         }
       });
 
       if (!membership) {
         return sendForbidden(reply, 'Accès non autorisé à cette conversation');
+      }
+
+      const reader = historyReaderFromAuthContext(authRequest.authContext);
+      if (!reader || !(await readerMayReadMessage(prisma, { reader, message, now: new Date(), whenHidingUnreadable: 'serve' }))) {
+        return sendNotFound(reply, 'Message non trouvé');
       }
 
       // #7578 — ni texte ni traduction d'une vue unique déjà ouverte par ce lecteur.

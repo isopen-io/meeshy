@@ -128,6 +128,8 @@ export type DrainFloorRefusal = {
 export type DrainFloorOutcome = {
   readonly kept: QueuedMessagePayload[];
   readonly refused: readonly DrainFloorRefusal[];
+  /** Les planchers lus, par conversation : la citation des entrées gardées les relit (#26215). */
+  readonly floors: ReadonlyMap<string, Date>;
 };
 
 export type DrainFloorPrisma = Pick<PrismaClient, 'conversationShareLink'>;
@@ -151,14 +153,14 @@ export async function dropQueuedEntriesBelowHistoryFloor(params: {
 
   // Le lot ne porte aucun texte : rien à borner, et pas une requête de liens.
   if (!entries.some((entry) => carriesMessageText(entry.eventType))) {
-    return { kept: entries, refused: [] };
+    return { kept: entries, refused: [], floors: new Map() };
   }
   const { floors, unreadableConversationIds } = await loadHistoryFloorsOrFail(prisma, participations);
   const unreadable = new Set(unreadableConversationIds);
   // Le cas DOMINANT : aucune participation bornée et aucun plancher illisible.
   // La garde sort ici sans avoir regardé une seule date — c'est ce qui rend son
   // fail-closed payable.
-  if (floors.size === 0 && unreadable.size === 0) return { kept: entries, refused: [] };
+  if (floors.size === 0 && unreadable.size === 0) return { kept: entries, refused: [], floors };
 
   const kept: QueuedMessagePayload[] = [];
   const refused: DrainFloorRefusal[] = [];
@@ -167,7 +169,7 @@ export async function dropQueuedEntriesBelowHistoryFloor(params: {
     if (reason) refused.push({ entry, reason });
     else kept.push(entry);
   }
-  return { kept, refused };
+  return { kept, refused, floors };
 }
 
 function refusalFor(

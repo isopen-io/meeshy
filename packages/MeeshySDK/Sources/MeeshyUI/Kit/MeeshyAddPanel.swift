@@ -244,14 +244,26 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
     }
 
     /// Un seul fond, celui de l'hôte, porte le titre, les filtres et les pages (#26168) : une page qui passe
-    /// sous les filtres s'efface au lieu de rencontrer une seconde matière.
+    /// sous les filtres s'efface au lieu de rencontrer une seconde matière. Elle a fini de s'effacer AVANT leur bande :
+    /// un fondu étalé dessous laissait lire un sticker à travers un filtre.
     private var pageFade: some View {
         let filtered = current.map(servesFilters) ?? false
         return VStack(spacing: 0) {
+            Color.black.opacity(filtered ? 0 : 1)
+                .frame(height: bandHeight)
             LinearGradient(colors: [.black.opacity(filtered ? 0 : 1), .black], startPoint: .top, endPoint: .bottom)
-                .frame(height: MeeshyAddPanelRule.pageTopInset(hasFilters: true, bandHeight: bandHeight))
+                .frame(height: MeeshyAddPanelRule.pageTopInset(hasFilters: true, bandHeight: bandHeight) - bandHeight)
             Color.black
+            if pageBottomInset > 0 {
+                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                    .frame(height: MeeshySpacing.lg)
+                Color.clear.frame(height: pageBottomInset)
+            }
         }
+    }
+
+    private var pageBottomInset: CGFloat {
+        MeeshyAddPanelRule.pageBottomInset(showsTabs: showsTabs, homeOverlap: homeOverlap)
     }
 
     // MARK: - Au milieu : les pages qui se balayent
@@ -274,8 +286,17 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
                                                                         bandHeight: bandHeight))
                         .accessibilityHidden(true)
                 }
+                // La dernière ligne d'une longue liste remonte au-dessus du fondu du bas.
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    Color.clear
+                        .frame(height: pageBottomInset > 0 ? MeeshySpacing.lg : 0)
+                        .accessibilityHidden(true)
+                }
             }
+            // Le pager s'arrête au-dessus de l'indicateur d'accueil : sa collection le retire à sa propre hauteur sans
+            // réduire la page, qui se retrouvait centrée, donc trop haute de la moitié (#26237).
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.bottom, pageBottomInset)
         }
     }
 

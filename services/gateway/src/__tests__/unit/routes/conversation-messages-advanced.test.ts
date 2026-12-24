@@ -193,7 +193,7 @@ const makePrisma = (): any => ({
   },
   userMessageDeletion: { findMany: jest.fn(async () => []) },
   participant: {
-    findFirst: jest.fn().mockResolvedValue(null),
+    findFirst: jest.fn().mockResolvedValue({ id: PART_ID, user: { role: 'USER' } }),
     findMany: jest.fn().mockImplementation(async (args: unknown) => namedMentionMembers(args)),
     // #14066 — l'auteur de l'édition est un membre ACTIF : sinon il ne cite personne.
     findUnique: jest.fn().mockResolvedValue({ userId: USER_ID, isActive: true, conversationId: CONV_ID }),
@@ -431,7 +431,7 @@ describe('registerMessagesAdvancedRoutes', () => {
         sender: { id: PART_ID, userId: USER_ID, role: 'member' },
       }));
       // Bypass keys on the author's GLOBAL role (User.role), not the participant role.
-      prisma.user.findUnique.mockResolvedValue({ role: 'USER' });
+      prisma.participant.findFirst.mockResolvedValue({ id: PART_ID, user: { role: 'USER' } });
 
       const req = makeRequest({
         params: { id: CONV_ID, messageId: MSG_ID },
@@ -454,7 +454,7 @@ describe('registerMessagesAdvancedRoutes', () => {
         // Realistic: merely a "member" of this conversation; privilege is global.
         sender: { id: PART_ID, userId: USER_ID, role: 'member' },
       }));
-      prisma.user.findUnique.mockResolvedValue({ role: 'MODERATOR' });
+      prisma.participant.findFirst.mockResolvedValue({ id: PART_ID, user: { role: 'MODERATOR' } });
       prisma.message.update.mockResolvedValue({
         id: MSG_ID,
         content: 'New content',
@@ -480,7 +480,7 @@ describe('registerMessagesAdvancedRoutes', () => {
         createdAt: oldDate,
         sender: { id: PART_ID, userId: USER_ID, role: 'member' },
       }));
-      prisma.user.findUnique.mockResolvedValue({ role: 'ADMIN' });
+      prisma.participant.findFirst.mockResolvedValue({ id: PART_ID, user: { role: 'ADMIN' } });
       prisma.message.update.mockResolvedValue({
         id: MSG_ID,
         content: 'New content',
@@ -1845,7 +1845,7 @@ describe('registerMessagesAdvancedRoutes', () => {
         sender: { userId: USER_ID },
         conversation: { identifier: 'some-conv', participants: [{ userId: USER_ID, isActive: true }] },
       });
-      prisma.user.findUnique.mockResolvedValue({ role: 'USER' });
+      prisma.participant.findFirst.mockResolvedValue({ id: PART_ID, user: { role: 'USER' } });
 
       const reply = makeReply();
       await getPatchHandler(fastify)(
@@ -1866,7 +1866,7 @@ describe('registerMessagesAdvancedRoutes', () => {
         sender: { userId: USER_ID },
         conversation: { identifier: 'some-conv', participants: [{ userId: USER_ID, isActive: true }] },
       });
-      prisma.user.findUnique.mockResolvedValue({ role: 'BIGBOSS' });
+      prisma.participant.findFirst.mockResolvedValue({ id: PART_ID, user: { role: 'BIGBOSS' } });
       prisma.message.update.mockResolvedValue({
         id: MSG_ID, content: 'correction', validatedMentions: [], translations: null,
         sender: { id: PART_ID, userId: USER_ID, displayName: 'Alice', avatar: null, role: 'USER', user: { username: 'alice' } },

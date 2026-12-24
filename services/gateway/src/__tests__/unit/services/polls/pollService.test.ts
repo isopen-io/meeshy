@@ -31,8 +31,8 @@ function makeDeps(options: { readonly now?: Date; readonly messageAlive?: boolea
   const deps: PollDeps = {
     prisma: store.prisma,
     emit: {
-      voted: (conversationId, data) => { expect(conversationId).toBe(CONVERSATION_ID); voted.push(data); },
-      closed: (conversationId, data) => { expect(conversationId).toBe(CONVERSATION_ID); closed.push(data); },
+      voted: async ({ conversationId }, results) => { expect(conversationId).toBe(CONVERSATION_ID); const data = await results(); if (data) voted.push(data); },
+      closed: async ({ conversationId }, results) => { expect(conversationId).toBe(CONVERSATION_ID); closed.push(await results()); },
     },
     now: () => options.now ?? NOW,
   };

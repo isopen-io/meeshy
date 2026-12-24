@@ -193,7 +193,7 @@ export async function registerTranslationRoutes(
 
         const verdict = await resolveAttachmentReadVerdict(request, attachment, prisma);
         if (verdict !== 'allow') {
-          return denyAttachmentRead(reply, verdict, 'Attachment not found');
+          return denyAttachmentRead(reply, verdict, 'ATTACHMENT_NOT_FOUND', 'Attachment not found');
         }
 
         const mimeType = attachment.mimeType || '';
@@ -390,7 +390,7 @@ export async function registerTranslationRoutes(
         // Même verdict que le détail (#4923) et les octets, source unique.
         const verdict = await resolveAttachmentReadVerdict(request, attachment, prisma);
         if (verdict !== 'allow') {
-          return denyAttachmentRead(reply, verdict, 'Attachment not found');
+          return denyAttachmentRead(reply, verdict, 'ATTACHMENT_NOT_FOUND', 'Attachment not found');
         }
 
         if (!attachment.mimeType?.startsWith('audio/')) {

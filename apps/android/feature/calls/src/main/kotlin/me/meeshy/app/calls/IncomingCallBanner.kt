@@ -3,6 +3,7 @@ package me.meeshy.app.calls
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -10,8 +11,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import me.meeshy.sdk.model.call.CallBannerAnswerMorph
 import me.meeshy.sdk.model.call.IncomingPreAnswer
 import me.meeshy.sdk.model.call.effects.CallEffectsModeRule
 import me.meeshy.sdk.theme.DynamicColorGenerator
@@ -26,6 +29,7 @@ import me.meeshy.ui.theme.hexColor
  * part aussitôt et prend sa forme réduite ([onAnswered] : audio ⇒ bandeau, vidéo ⇒ vignette). Tirée vers le bas,
  * la bannière décroche de même puis [onOpenFullScreen], l'écran d'appel partant du cadre étiré ([CallBannerHandoff]) ; touchée à l'aperçu de l'appelant, elle [onOpenFullScreen] SANS
  * décrocher (iOS `expand` : l'appel sonne en grand, l'écran entrant tranche) ; poussée vers le haut, elle [onStow] sans refuser.
+ * Décroché en vidéo par le bouton vert, elle remet le cadre de sa carte à la vignette ([CallBannerAnswerHandoff], #24402).
  * « Message » refuse en écrivant dans la conversation de l'appel, sous son régime (#13832), comme l'écran entrant.
  */
 @Composable
@@ -66,16 +70,37 @@ fun IncomingCallBanner(
         }
     }
 
-    val answer: (then: (CallBannerReduction) -> Unit) -> Unit = { then ->
+    val reduceMotion = LocalReduceMotion.current
+    // Un relais que la vignette n'a pas pris à sa parution ne doit pas servir une réduction plus tardive du même appel.
+    val relayed = CallBannerAnswerHandoff.arrival
+    LaunchedEffect(relayed) {
+        if (relayed != null) {
+            delay(CallBannerAnswerMorph.DURATION_MILLIS)
+            CallBannerAnswerHandoff.clear()
+        }
+    }
+
+    val answer: (card: CallBannerOrigin?, then: (CallBannerReduction) -> Unit) -> Unit = { card, then ->
         val asked = choice
         viewModel.answerWithMicrophoneMuted(asked.answersMuted)
         permissionGate.answerIncoming(isVideo = CallInAppBannerRule.asksCamera(asked, isVideo)) { decision ->
+            val landing = CallInAppBannerRule.landing(asked, isVideo, decision)
+            // Posé AVANT de décrocher : la carte s'en va et la vignette paraît dans la même image.
+            card?.let {
+                CallBannerAnswerMorph.arrival(
+                    callId = config.callId,
+                    bannerFrame = it.frame,
+                    cornerRadiusPx = it.cornerRadiusPx,
+                    answersInVideo = landing == CallBannerReduction.Vignette,
+                    reduceMotion = reduceMotion,
+                )
+            }?.let(CallBannerAnswerHandoff::post)
             if (asked.route(isVideo) == IncomingPreAnswer.Route.WithoutVideo) {
                 answerWithoutVideo(viewModel, decision)
             } else {
                 answerIncoming(viewModel, decision)
             }
-            CallInAppBannerRule.landing(asked, isVideo, decision)?.let(then)
+            landing?.let(then)
         }
     }
 
@@ -86,11 +111,11 @@ fun IncomingCallBanner(
         isVideo = isVideo,
         choice = choice,
         actions = CallInAppBannerActions(
-            onAnswer = { answer(onAnswered) },
+            onAnswer = { card -> answer(card, onAnswered) },
             onDecline = viewModel::decline,
             onStow = onStow,
             onOpen = { origin ->
-                answer {
+                answer(null) {
                     origin?.let(CallBannerHandoff::post)
                     onOpenFullScreen()
                 }
@@ -112,7 +137,7 @@ fun IncomingCallBanner(
 
     if (shown && replying && replyTarget != null) {
         CallDeclineSheet(
-            reduceMotion = LocalReduceMotion.current,
+            reduceMotion = reduceMotion,
             onSend = { text ->
                 replying = false
                 declineReply.send(replyTarget.peerId, replyTarget.conversationId, text)

@@ -14,7 +14,7 @@ type Charge = Readonly<Record<string, unknown>>;
 const recordOf = (value: unknown): Charge => (value !== null && typeof value === 'object' ? (value as Charge) : {});
 
 /** Une charge `link-message` enveloppe son message ; les autres le sont. */
-const messageIn = (entry: QueuedMessagePayload): Charge => {
+export const messageIn = (entry: QueuedMessagePayload): Charge => {
   const payload = recordOf(entry.payload);
   return entry.eventType === 'link-message' ? recordOf(payload['message']) : payload;
 };

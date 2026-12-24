@@ -27,6 +27,7 @@
  */
 
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
+import { openHistoryPrisma } from '../../helpers/open-history-reader';
 import Fastify from 'fastify';
 
 jest.mock('../../../utils/logger-enhanced', () => ({
@@ -70,9 +71,11 @@ async function buildApp(options: { pinnedAt?: Date | null; pinnedBy?: string | n
   const manager = { getIO: () => io, enqueueOfflineMessageMutation: enqueue };
   app.decorate('socketIOHandler', { getManager: () => manager } as never);
   const prisma = {
+    ...openHistoryPrisma(),
     message: {
       findFirst: jest.fn<any>().mockResolvedValue({
         id: MESSAGE_ID,
+        createdAt: new Date('2026-10-01T00:00:00.000Z'),
         pinnedAt: options.pinnedAt ?? null,
         pinnedBy: options.pinnedBy ?? null,
       }),
