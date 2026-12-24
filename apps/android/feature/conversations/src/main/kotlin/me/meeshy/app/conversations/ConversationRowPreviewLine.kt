@@ -5,10 +5,12 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -59,7 +61,7 @@ internal fun ConversationRowPreviewLine(
     val textMuted = MeeshyTheme.tokens.textSecondary.copy(alpha = 0.65f)
     val standardColor = if (preview.isAccent) primaryAccent else textSecondary
 
-    val (icon, contentDescriptionRes, tint, italic) = when (preview.kind) {
+    val (icon, contentDescriptionRes, tint, italic) = preview.call?.let(::activeCallStyle) ?: when (preview.kind) {
         MessageSummaryKind.EXPIRED -> RowPreviewKindStyle(
             icon = Icons.Filled.HourglassEmpty,
             contentDescriptionRes = R.string.conversations_preview_expired_content_description,
@@ -159,6 +161,14 @@ private fun PreviewText(
         Text(text = text, style = finished, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
+
+/** La ligne d'un appel en cours : son logo et le vert de succès (iOS `tone: .success`), sans italique. */
+private fun activeCallStyle(call: RowCallLine): RowPreviewKindStyle = RowPreviewKindStyle(
+    icon = if (call.isVideo) Icons.Filled.Videocam else Icons.Filled.Call,
+    contentDescriptionRes = null,
+    tint = MeeshyPalette.Success,
+    italic = false,
+)
 
 private data class RowPreviewKindStyle(
     val icon: androidx.compose.ui.graphics.vector.ImageVector?,
