@@ -23,6 +23,7 @@ import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
+import retrofit2.http.Headers
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.QueryMap
@@ -34,6 +35,7 @@ import retrofit2.http.Url
  * brute : [KernelService] lit lui-même les refus.
  */
 internal interface KernelHttpRoutes {
+    @Headers(READS_DEPOSITS)
     @GET
     suspend fun get(
         @Url path: String,
@@ -41,18 +43,24 @@ internal interface KernelHttpRoutes {
         @Header(SESSION_HEADER) session: String?,
     ): Response<ResponseBody>
 
+    @Headers(READS_DEPOSITS)
     @POST
     suspend fun post(@Url path: String, @Body body: RequestBody, @Header(SESSION_HEADER) session: String?): Response<ResponseBody>
 
+    @Headers(READS_DEPOSITS)
     @PUT
     suspend fun put(@Url path: String, @Body body: RequestBody, @Header(SESSION_HEADER) session: String?): Response<ResponseBody>
 
+    @Headers(READS_DEPOSITS)
     @DELETE
     suspend fun delete(@Url path: String, @Header(SESSION_HEADER) session: String?): Response<ResponseBody>
 
     companion object {
         /** Le jeton de session du coffre ; il ne remplace jamais la session du compte. */
         const val SESSION_HEADER: String = "X-Kernel-Session"
+
+        /** Cette version lit les ajouts sans code (#25158) : sans lui, la passerelle ne sert que ceux déjà convertis. */
+        const val READS_DEPOSITS: String = "X-Kernel-Deposits: 1"
     }
 }
 

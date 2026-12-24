@@ -61,6 +61,20 @@ class RetrofitKernelTransportTest {
     }
 
     @Test
+    fun `chaque verbe du coffre dit que cette version lit les ajouts sans code`() = runTest {
+        repeat(4) { server.enqueue(MockResponse().setResponseCode(200).setBody("""{"success":true,"data":{"state":"NONE"}}""")) }
+
+        service.status()
+        service.commitItem("it42", session = "ks")
+        service.uploadPart("it42", 0, ByteArray(1), session = "ks")
+        service.deleteItem("it42", session = "ks")
+
+        val sent = List(4) { server.takeRequest() }
+        assertThat(sent.map { it.method }).containsExactly("GET", "POST", "PUT", "DELETE").inOrder()
+        assertThat(sent.map { it.getHeader("X-Kernel-Deposits") }.toSet()).containsExactly("1")
+    }
+
+    @Test
     fun `un refus est lu dans le corps de l'erreur`() = runTest {
         server.enqueue(
             MockResponse().setResponseCode(423)
