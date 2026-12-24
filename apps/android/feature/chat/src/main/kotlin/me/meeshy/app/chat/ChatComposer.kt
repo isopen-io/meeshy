@@ -38,11 +38,10 @@ import me.meeshy.ui.component.composer.AttachmentTileKind
 import me.meeshy.ui.component.composer.ComposerAttachmentLadder
 import me.meeshy.ui.component.composer.ComposerAttachmentOffer
 import me.meeshy.ui.component.composer.ComposerAttachmentTray
-import me.meeshy.ui.component.composer.ComposerDrawerTab
 import me.meeshy.ui.component.composer.ComposerDrawerTabs
 import me.meeshy.ui.component.composer.ComposerPlusBadge
 import me.meeshy.ui.component.composer.ComposerStickerPick
-import me.meeshy.ui.component.composer.LocalComposerStickerSheet
+import me.meeshy.ui.component.composer.LocalComposerStickerPage
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.meeshy.sdk.composer.ComposerAffordances
@@ -141,8 +140,8 @@ internal fun ChatComposer(
      * envoi. Le vocal envoyé pendant sa prise attend qu'elle soit en place (I8).
      */
     pendingPreparing: Boolean = false,
-    /** Ouvre le sélecteur de lieu ; `null` = la tuile « Lieu » n'est pas offerte. */
-    onLocationRequest: (() -> Unit)? = null,
+    /** La carte que l'onglet Position montre (#24440), `onDone` refermant le panneau ; `null` = l'onglet n'est pas offert. */
+    placePage: (@Composable (current: Boolean, onDone: () -> Unit) -> Unit)? = null,
     /** Le formulaire que l'onglet Sondage montre (#24440), `onSent` refermant le panneau ; `null` = l'onglet n'est pas offert. */
     pollPage: (@Composable (current: Boolean, onSent: () -> Unit) -> Unit)? = null,
     /** Les familles que le lien d'un invité ouvre ; restreintes, la porte « Fichier » ouvre la feuille de l'invité (#10006). */
@@ -245,9 +244,9 @@ internal fun ChatComposer(
     var pendingCountAtVoiceSend by remember { mutableStateOf(0) }
     var cameraChooserOpen by remember { mutableStateOf(false) }
     me.meeshy.app.chat.camera.ComposerCameraPrewarm(offered = configuration.offers(ComposerCapability.CAMERA))
-    val stickerSheet = LocalComposerStickerSheet.current
+    val stickerPage = LocalComposerStickerPage.current
     // La feuille de stickers a UNE porte, à tout palier : l'onglet Stickers du panneau de (+) (iOS : l'onglet Stickers du tiroir).
-    val offersStickers = stickerSheet != null && affordances.canSendImages && configuration.offers(ComposerCapability.STICKER)
+    val offersStickers = stickerPage != null && affordances.canSendImages && configuration.offers(ComposerCapability.STICKER)
     val canCapture = affordances.canSendImages || affordances.canSendVideos
     // Une modification n'enregistre que son texte (`ChatComposerController.send`) : rien ne s'y joint, donc ni (+), ni
     // caméra, ni photothèque tant qu'elle dure — une pièce ajoutée partirait en silence avec le message suivant.
@@ -258,12 +257,12 @@ internal fun ChatComposer(
     // champ a cédé sa place au texte d'une ligne étroite ou à la langue du champ en focus.
     val panelOffersCamera = offersCamera &&
         ComposerVoiceBandLaw.photoDoor(voice.isRecording) == ComposerVoiceBandLaw.PhotoDoor.CAMERA
-    val ladderTiles = remember(affordances, onLocationRequest != null, guestAllowance, configuration, pollPage != null, offersStickers, panelOffersCamera) {
+    val ladderTiles = remember(affordances, placePage != null, guestAllowance, configuration, pollPage != null, offersStickers, panelOffersCamera) {
         ComposerAttachmentLadder.tiles(
             affordances,
             hasRecentMediaStrip = true,
             showContact = guestAllowance.offersContactsAndPlaces,
-            showLocation = onLocationRequest != null,
+            showLocation = placePage != null,
             showPoll = pollPage != null,
             showSticker = offersStickers,
             configuration = configuration,
@@ -279,7 +278,7 @@ internal fun ChatComposer(
         )
     }
     val drawerTabs = remember(attachmentOffer) { ComposerDrawerTabs.tabs(attachmentOffer) }
-    val pickContactCard = rememberContactCardPicker(onCard = onPickFile)
+    val contactCards = rememberContactCardPicker(onCard = onPickFile)
     // Cursor-aware mirror of `draft` so the Emoji tile inserts at the caret; `draft` stays the source of truth.
     var fieldValue by remember { mutableStateOf(TextFieldValue(draft, selection = TextRange(draft.length))) }
     LaunchedEffect(draftRevision) { fieldValue = TextFieldValue(draft, selection = TextRange(draft.length)) }
@@ -487,38 +486,20 @@ internal fun ChatComposer(
             sendVoiceWhenStaged = false
         }
     }
-    var stickerSheetOpen by rememberSaveable { mutableStateOf(false) }
-    // Seul un sticker qui EMPORTE le texte en est l'envoi : au-delà de la limite, sa porte vibre et la feuille ne s'ouvre pas.
+    // Seul un sticker qui EMPORTE le texte en est l'envoi : au-delà de la limite, le choix vibre et rien ne part.
     // Celui d'une conversation part seul, et celui qui rejoint les pièces part plus tard par Envoyer. iOS n'éteint de même
     // qu'Envoyer et la coche (`isEnabled: !blocksSend`) ; son sticker de commentaire rejoint les pièces, puis `handleSend`.
     fun stickerRefused(): Boolean = stickerCarriesDraft && onSendSticker != null && refusedOverLimit()
-    val openStickers: (() -> Unit)? = if (offersStickers) {
-        {
-            interact()
-            if (!stickerRefused()) {
-                haptics.light()
-                stickerSheetOpen = true
-            }
+    val pickSticker: (ComposerStickerPick) -> Unit = { pick ->
+        interact()
+        val send = onSendSticker
+        when {
+            send == null -> onPickFile(pick.file, pick.file.name, pick.mimeType)
+            stickerRefused() -> pick.file.delete()
+            else -> send(pick)
         }
-    } else {
-        null
     }
-    if (stickerSheetOpen && stickerSheet != null) {
-        stickerSheet(
-            { pick ->
-                stickerSheetOpen = false
-                val send = onSendSticker
-                when {
-                    send == null -> onPickFile(pick.file, pick.file.name, pick.mimeType)
-                    stickerRefused() -> pick.file.delete()
-                    else -> send(pick)
-                }
-            },
-            { stickerSheetOpen = false },
-        )
-    }
-    val panelOpen = attachmentTrayOpen || emojiPickerOpen || wandPage != null || cameraChooserOpen ||
-        stickerSheetOpen || voice.isRecording
+    val panelOpen = attachmentTrayOpen || emojiPickerOpen || wandPage != null || cameraChooserOpen || voice.isRecording
     val reportPanelOpen by rememberUpdatedState(onPanelOpenChange)
     LaunchedEffect(panelOpen) { reportPanelOpen(panelOpen) }
     // Le ⌄ (iOS `CommentComposerFoldModifier.fold`) : ferme le clavier et ce qui est ouvert dans le
@@ -591,7 +572,7 @@ internal fun ChatComposer(
             val bandAvailable = !isEndToEnd && !affordances.isReadOnly
             val bandOccupant = ComposerFieldBandOccupant.resolve(
                 recording = voice.isRecording,
-                panelOpen = attachmentTrayOpen || emojiPickerOpen || cameraChooserOpen || stickerSheetOpen,
+                panelOpen = attachmentTrayOpen || emojiPickerOpen || cameraChooserOpen,
                 optionsOpen = !isEditing && wandPage != null,
                 mentionsOpen = false,
                 mentionTyped = MentionComposer.extractQuery(fieldValue.text) != null,
@@ -648,7 +629,20 @@ internal fun ChatComposer(
                         emoji = { ComposerEmojiPanel(accentColor = accentColor, onSelect = { interact(); insertEmoji(it) }) },
                         cover = panelSize::cover,
                         galleryAction = selectDoor.open?.let { open -> { RecentMediaSelectButton(accentColor) { interact(); open() } } },
-                        pages = pollPage?.let { page -> mapOf(ComposerDrawerTab.Poll to @Composable { current: Boolean -> page(current) { dock.closePanels() } }) }.orEmpty(),
+                        pages = composerPanelPages(
+                            poll = pollPage,
+                            stickers = stickerPage?.let { page -> { current -> page(current, pickSticker) } },
+                            place = placePage,
+                            contact = { current ->
+                                ComposerContactsPage(
+                                    current = current,
+                                    accent = accentColor,
+                                    onPick = { uri -> interact(); contactCards.join(uri) },
+                                    onSystemPicker = { interact(); contactCards.open() },
+                                )
+                            },
+                            onDone = dock::closePanels,
+                        ),
                         handle = { tab, tabTitle, filters ->
                             ComposerPanelHandle(
                                 size = panelSize,
@@ -664,10 +658,10 @@ internal fun ChatComposer(
                                 AttachmentTileKind.Photo -> openPhotos()
                                 AttachmentTileKind.File ->
                                     if (guestAllowance.isRestricted) guestSheetOpen = true else filePicker.launch("*/*")
-                                AttachmentTileKind.Location -> onLocationRequest?.invoke()
-                                AttachmentTileKind.Contact -> pickContactCard()
+                                AttachmentTileKind.Location -> Unit
+                                AttachmentTileKind.Contact -> contactCards.open()
                                 AttachmentTileKind.Poll -> Unit
-                                AttachmentTileKind.Sticker -> openStickers?.invoke()
+                                AttachmentTileKind.Sticker -> Unit
                                 AttachmentTileKind.Camera -> openCamera?.invoke()
                             }
                         },

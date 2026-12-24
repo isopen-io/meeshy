@@ -8,15 +8,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -25,7 +26,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -33,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,15 +47,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.feature.chat.R
@@ -65,8 +64,8 @@ import me.meeshy.sdk.model.location.GeoPoint
 import me.meeshy.sdk.model.location.LocationPickerState
 import me.meeshy.sdk.model.location.PlaceLabels
 import me.meeshy.sdk.model.location.SlippyMap
-import me.meeshy.ui.component.location.MapCenterPin
 import me.meeshy.ui.component.location.MapAttribution
+import me.meeshy.ui.component.location.MapCenterPin
 import me.meeshy.ui.component.location.TileMapView
 import me.meeshy.ui.component.permission.PermissionFlowHost
 import me.meeshy.ui.component.permission.openAppSettings
@@ -81,20 +80,24 @@ import me.meeshy.ui.theme.MeeshyTheme
 private val WORLD_CENTER = GeoPoint(20.0, 0.0)
 private const val WORLD_ZOOM = 3
 private val CONTROL_SIZE = 44.dp
+private val COMPACT_MAP_HEIGHT = 170.dp
+
+internal const val PLACE_MAP_TAG = "place-page-map"
 
 /**
- * Le sélecteur de lieu (iOS `LocationPickerView`) : une carte que l'on glisse sous un pin fixe,
- * une recherche, un recentrage, la précision appliquée affichée avant l'envoi, un bandeau si
- * la localisation est refusée (la sélection manuelle reste possible). La permission n'est
- * demandée qu'ici, au tap sur « Lieu » — jamais au démarrage ; le relevé est unique et rien ne
- * suit la position une fois la feuille fermée.
+ * L'onglet Position du panneau d'ajout (#24440, iOS `LocationPickerView(inline:)`) : la recherche, une carte que l'on
+ * glisse sous un pin fixe, puis le lieu à envoyer avec la précision appliquée. Une recherche prend la place de la carte.
+ *
+ * L'accès n'est demandé que si l'onglet est MONTRÉ ([current]) : le panneau monte une page voisine d'avance, et elle ne
+ * demande rien. Refusé, un bandeau le dit et le choix à la main reste possible. Le relevé est unique : rien ne suit la
+ * position une fois l'onglet quitté. TalkBack annonce la page quand elle se montre.
  */
 @Composable
-internal fun LocationPickerDialog(
+internal fun LocationPickerPage(
     accent: Color,
+    current: Boolean,
     settingsSheet: @Composable (accent: Color, onDismiss: () -> Unit) -> Unit,
     onSelect: (SharedPlace) -> Unit,
-    onDismiss: () -> Unit,
     viewModel: LocationPickerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -106,14 +109,19 @@ internal fun LocationPickerDialog(
     val permissions = rememberPermissionFlow()
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val latestOnSelect by rememberUpdatedState(onSelect)
     var center by remember { mutableStateOf(WORLD_CENTER) }
     var zoom by remember { mutableStateOf(WORLD_ZOOM) }
     var moving by remember { mutableStateOf(false) }
+    var asked by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
-        viewModel.open()
-        viewModel.onAccessResolved(permissions.ensure(PermissionNature.LOCATION, announcesRefusal = false))
+    LaunchedEffect(Unit) { viewModel.open() }
+    LaunchedEffect(current) {
+        if (!current || asked) return@LaunchedEffect
+        val granted = permissions.ensure(PermissionNature.LOCATION, announcesRefusal = false)
+        asked = true
+        viewModel.onAccessResolved(granted)
     }
     LaunchedEffect(target?.nonce) {
         val t = target ?: return@LaunchedEffect
@@ -124,45 +132,47 @@ internal fun LocationPickerDialog(
     LaunchedEffect(Unit) {
         viewModel.confirmed.collect { place ->
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            onSelect(place)
-            onDismiss()
+            latestOnSelect(place)
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-            TileMapView(
-                center = center,
-                zoom = zoom,
-                style = preferences.mapStyle,
-                interactive = true,
-                onCenterChange = { center = it; viewModel.onMapMoved(it) },
-                onZoomChange = { zoom = SlippyMap.clampZoom(it) },
-                onInteractionChange = { moving = it },
-                modifier = Modifier.fillMaxSize(),
-                showAttribution = false,
-            )
-            MapCenterPin(lifted = moving, color = accent, modifier = Modifier.align(Alignment.Center))
-
-            Column(Modifier.fillMaxSize()) {
-                PickerHeader(accent = accent, onCancel = onDismiss)
-                SearchBar(
-                    query = query,
-                    accent = accent,
-                    onQueryChange = viewModel::onQueryChange,
-                    onClear = viewModel::clearQuery,
-                )
-                if (state.results.isNotEmpty()) {
-                    ResultsList(state.results, accent, onChoose = viewModel::choose)
-                }
-                if (state.isLocationRefused) {
-                    DeniedBanner(onClick = { context.openAppSettings() })
-                }
-                if (locateFailed && !state.isLocationRefused) LocateFailedBanner()
-                if (state.results.isEmpty()) {
+    val title = stringResource(R.string.location_title)
+    Column(if (current) Modifier.fillMaxSize().semantics { paneTitle = title } else Modifier.fillMaxSize()) {
+        SearchBar(
+            query = query,
+            accent = accent,
+            onQueryChange = viewModel::onQueryChange,
+            onClear = viewModel::clearQuery,
+        )
+        Column(
+            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = MeeshySpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
+        ) {
+            if (state.isLocationRefused) DeniedBanner(onClick = { context.openAppSettings() })
+            if (locateFailed && !state.isLocationRefused) LocateFailedBanner()
+            if (state.results.isNotEmpty()) {
+                ResultsList(state.results, accent, onChoose = viewModel::choose)
+            } else {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = MeeshySpacing.md)
+                        .height(COMPACT_MAP_HEIGHT)
+                        .clip(RoundedCornerShape(MeeshyRadius.lg))
+                        .testTag(PLACE_MAP_TAG),
+                ) {
+                    TileMapView(
+                        center = center,
+                        zoom = zoom,
+                        style = preferences.mapStyle,
+                        interactive = true,
+                        onCenterChange = { center = it; viewModel.onMapMoved(it) },
+                        onZoomChange = { zoom = SlippyMap.clampZoom(it) },
+                        onInteractionChange = { moving = it },
+                        modifier = Modifier.fillMaxSize(),
+                        showAttribution = false,
+                    )
+                    MapCenterPin(lifted = moving, color = accent, modifier = Modifier.align(Alignment.Center))
                     FloatingControls(
                         accent = accent,
                         locating = locating,
@@ -172,9 +182,7 @@ internal fun LocationPickerDialog(
                             viewModel.recenter()
                         },
                     )
-                }
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomEnd) {
-                    MapAttribution(preferences.mapStyle)
+                    Box(Modifier.align(Alignment.BottomEnd)) { MapAttribution(preferences.mapStyle) }
                 }
                 BottomCard(
                     state = state,
@@ -183,40 +191,10 @@ internal fun LocationPickerDialog(
                     onConfirm = viewModel::confirm,
                 )
             }
-            if (showSettings) settingsSheet(accent) { showSettings = false }
-            PermissionFlowHost(permissions, accent = accent)
         }
     }
-}
-
-internal const val PICKER_HEADER_TAG = "location-picker-header"
-
-/**
- * L'en-tête de la feuille sur un FOND (surface opaque), barre d'état comprise : « Annuler » et le titre se lisent
- * sur n'importe quelle carte et le fil de la conversation ne se voit plus sous l'heure (#13388, iOS : en-tête de feuille).
- */
-@Composable
-internal fun PickerHeader(accent: Color, onCancel: () -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth().testTag(PICKER_HEADER_TAG)) {
-        Column(Modifier.statusBarsPadding()) { PickerTopBar(accent = accent, onCancel = onCancel) }
-    }
-}
-
-@Composable
-private fun PickerTopBar(accent: Color, onCancel: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TextButton(onClick = onCancel) { Text(stringResource(R.string.common_cancel), color = accent) }
-        Text(
-            stringResource(R.string.location_title),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.weight(1f).padding(end = 64.dp).semantics { heading() },
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
-    }
+    if (showSettings) settingsSheet(accent) { showSettings = false }
+    PermissionFlowHost(permissions, accent = accent)
 }
 
 @Composable
@@ -373,7 +351,7 @@ private fun BottomCard(state: LocationPickerState, precision: LocationPrecision,
         shape = RoundedCornerShape(MeeshyRadius.xl),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
         shadowElevation = 8.dp,
-        modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.md),
     ) {
         Column(Modifier.padding(MeeshySpacing.lg), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.smPlus)) {

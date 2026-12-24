@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
 import { callActions } from '@/lib/calls/call-actions';
+import { takeBanner } from '@/lib/calls/call-bubble-handoff';
 import { forgetIncomingForm, incomingFormOf } from '@/lib/calls/call-store';
 import { callStore, type ActiveCall } from '@/lib/calls/call-store';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
@@ -263,6 +264,81 @@ describe('le glissé de la poignée', () => {
     act(() => void decline.dispatchEvent(pointer('pointerdown', 300, 0)));
     act(() => void decline.dispatchEvent(pointer('pointerup', 80, 50)));
     expect(names()).toEqual([]);
+  });
+});
+
+describe('tirée vers le bas, la carte s’étire au lieu de se déplacer (#24324)', () => {
+  const surface = (): HTMLElement => host.querySelector('[data-call-banner]') as HTMLElement;
+  const frame = (): HTMLElement => host.querySelector('[data-call-banner-frame]') as HTMLElement;
+  const handle = (): HTMLElement => host.querySelector('[data-call-banner-handle]') as HTMLElement;
+  const pull = (dy: number): void => {
+    act(() => void handle().dispatchEvent(pointer('pointerdown', 300, 0)));
+    act(() => void handle().dispatchEvent(pointer('pointermove', 300 + dy, 200)));
+  };
+  const bottomInset = (): number => Number(/^inset\([^ ]+ [^ ]+ ([\d.]+)px/.exec(surface().style.clipPath)?.[1]);
+
+  test('la découpe recule du bas à mesure qu’on tire, la poignée descend, rien ne se déplace', () => {
+    mount(ringing());
+    expect(surface().style.clipPath).toBe('');
+    pull(60);
+    const first = bottomInset();
+    const sixty = handle().style.transform;
+    expect(frame().style.transform).toBe('translateY(0px)');
+    act(() => void handle().dispatchEvent(pointer('pointermove', 460, 260)));
+    expect(bottomInset()).toBeLessThan(first);
+    expect(handle().style.transform).not.toBe(sixty);
+    expect(frame().style.transform).toBe('translateY(0px)');
+  });
+
+  test('la hauteur de la carte se pose UNE fois au départ du tirage, jamais à chaque image', () => {
+    mount(ringing());
+    pull(60);
+    const height = surface().style.height;
+    expect(height).not.toBe('');
+    act(() => void handle().dispatchEvent(pointer('pointermove', 460, 260)));
+    expect(surface().style.height).toBe(height);
+  });
+
+  test('lâché sans conclure, la carte reprend sa forme au ressort, par la découpe et la poignée seules', async () => {
+    const played: Keyframe[][] = [];
+    const rendre = patchPrototype(HTMLElement.prototype, 'animate', { configurable: true, value: (frames: Keyframe[]) => (played.push(frames), { finished: Promise.resolve(), cancel: () => undefined }) });
+    mount(ringing());
+    played.length = 0;
+    pull(120);
+    await act(async () => void handle().dispatchEvent(pointer('pointerup', 420, 600)));
+    rendre();
+    expect(played.map((frames) => Object.keys(frames[0] ?? {}))).toEqual([['clipPath'], ['transform']]);
+    expect(surface().style.clipPath).toBe('');
+    expect(surface().style.height).toBe('');
+  });
+
+  test('lâché qui décroche, la carte reste étirée et laisse son cadre à l’écran d’appel', () => {
+    mount(ringing());
+    pull(230);
+    act(() => void handle().dispatchEvent(pointer('pointerup', 530, 400)));
+    expect(names()).toEqual(['accept']);
+    expect(surface().style.clipPath).not.toBe('');
+    expect(takeBanner()).toMatch(/^inset\(.* round [\d.]+px\)$/);
+  });
+
+  test('tirée vers le haut, elle suit avec une résistance et ne s’étire pas', () => {
+    mount(ringing());
+    pull(-80);
+    const moved = Number(/translateY\((-?[\d.]+)px\)/.exec(frame().style.transform)?.[1]);
+    expect(moved).toBeLessThan(-30);
+    expect(moved).toBeGreaterThan(-80);
+    expect(surface().style.clipPath).toBe('');
+  });
+
+  test('« Réduire les animations » : elle ne s’étire ni ne se déplace', () => {
+    const media = Object.getOwnPropertyDescriptor(window, 'matchMedia');
+    Object.defineProperty(window, 'matchMedia', { configurable: true, value: () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }) });
+    mount(ringing());
+    pull(160);
+    expect(surface().style.clipPath).toBe('');
+    expect(frame().style.transform).toBe('translateY(0px)');
+    if (media === undefined) Reflect.deleteProperty(window, 'matchMedia');
+    else Object.defineProperty(window, 'matchMedia', media);
   });
 });
 

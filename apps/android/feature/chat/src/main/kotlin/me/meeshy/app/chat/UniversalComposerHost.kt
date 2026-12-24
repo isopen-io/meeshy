@@ -9,7 +9,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -31,11 +30,9 @@ public fun UniversalComposerHost(
 ) {
     val revision = remember { ExternalDraftRevision() }
     val draftRevision = revision.of(spec.draft)
-    var placePickerOpen by rememberSaveable { mutableStateOf(false) }
     var composerPanelOpen by remember { mutableStateOf(false) }
     val reportPanelOpen by rememberUpdatedState(spec.onPanelOpenChange)
-    val panelOpen = composerPanelOpen || placePickerOpen
-    LaunchedEffect(panelOpen) { reportPanelOpen(panelOpen) }
+    LaunchedEffect(composerPanelOpen) { reportPanelOpen(composerPanelOpen) }
     DisposableEffect(Unit) { onDispose { reportPanelOpen(false) } }
     Box(modifier) {
         ChatComposer(
@@ -70,19 +67,19 @@ public fun UniversalComposerHost(
             effects = spec.effects,
             onToggleEffect = spec.onToggleEffect ?: {},
             onClearEffects = spec.onClearEffects,
-            onLocationRequest = spec.onPickPlace?.let { { placePickerOpen = true } },
+            placePage = spec.onPickPlace?.let { onPick ->
+                { current, onDone ->
+                    LocationPickerPage(
+                        accent = spec.accentColor,
+                        current = current,
+                        settingsSheet = locationSettingsSheet,
+                        onSelect = { place -> onPick(place); onDone() },
+                    )
+                }
+            },
             onSendSticker = spec.onSendSticker,
             stickerCarriesDraft = spec.stickerCarriesDraft,
             onPanelOpenChange = { composerPanelOpen = it },
-        )
-    }
-    val onPickPlace = spec.onPickPlace
-    if (placePickerOpen && onPickPlace != null) {
-        LocationPickerDialog(
-            accent = spec.accentColor,
-            settingsSheet = locationSettingsSheet,
-            onSelect = onPickPlace,
-            onDismiss = { placePickerOpen = false },
         )
     }
 }
