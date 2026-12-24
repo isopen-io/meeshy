@@ -23,6 +23,7 @@ import me.meeshy.sdk.model.composer.ComposerPanelQuery
 import me.meeshy.sdk.model.composer.ComposerPanelSearchOutcome
 import me.meeshy.sdk.model.composer.PendingAttachment
 import me.meeshy.sdk.model.composer.ShareableFile
+import me.meeshy.sdk.model.composer.SharedMediaAsk
 import me.meeshy.ui.component.composer.ComposerDrawerTab
 import me.meeshy.ui.component.composer.LocalComposerFiles
 import me.meeshy.ui.component.kit.MeeshyAddPanelFilters
@@ -80,18 +81,40 @@ internal class ComposerFilesState(
     private var gone = emptySet<String>()
     private var readAt: Long? = null
 
+    /** Ce que le serveur sert pour Conversations, Médias, Audios et Documents. */
+    val shared = ComposerSharedMedia(source)
+
     val isLoaded: Boolean get() = isRead && locks != null
     val offered: Boolean get() = source != null
     val me: String? get() = source?.me
 
+    /** Un invité ne cherche pas dans ses conversations : ces puces n'existent pas pour lui. */
+    val filters: List<ComposerFilesFilter> get() = ComposerFilesFilter.entries.filter { !it.isServed || source?.searchesConversations == true }
+
+    /** Ce que la puce choisie demande au serveur ; `null` pour une puce que l'appareil sert seul. */
+    val ask: SharedMediaAsk? by derivedStateOf { SharedMediaAsk.of(chosen, searches.text(TAB)) }
+
     private val query by derivedStateOf { ComposerPanelQuery(searches.text(TAB)) }
     private val listed by derivedStateOf { locks?.let { ids -> files.filterNot { it.conversationId in ids } }.orEmpty() }
     private val matching by derivedStateOf { listed.filter { query.matches(it.folded) } }
-    val found: List<ShareableFile> by derivedStateOf { matching.filter(chosen::admits) }
+    val found: List<ShareableFile> by derivedStateOf { if (chosen.isServed) servedNow else matching.filter(chosen::admits) }
+    private val servedNow by derivedStateOf {
+        val shown = shared.shown.takeIf { it.ask == ask }
+        locks?.let { ids -> shown?.files?.filter { it.conversationId !in ids && chosen.admits(it) } }.orEmpty()
+    }
+
+    /** Où en est la puce servie : rien ne se conclut avant que les verrous soient lus et que le serveur ait répondu. */
+    val phase: SharedMediaPhase by derivedStateOf {
+        when {
+            shared.shown.ask != ask -> SharedMediaPhase.LOOKING
+            locks == null -> SharedMediaPhase.READING
+            else -> shared.shown.phase
+        }
+    }
     val outcome: ComposerPanelSearchOutcome by derivedStateOf {
         ComposerPanelSearchOutcome.of(!query.isEmpty, found.size, !isLoaded) { matching.size }
     }
-    val servesSearch: Boolean by derivedStateOf { listed.isNotEmpty() || !query.isEmpty }
+    val servesSearch: Boolean by derivedStateOf { chosen.isServed || listed.isNotEmpty() || !query.isEmpty }
 
     fun choose(filter: ComposerFilesFilter) {
         chosen = filter
@@ -110,6 +133,7 @@ internal class ComposerFilesState(
             val changed = locks != null && locks != ids
             locks = ids
             if (changed) {
+                shared.locksChanged()
                 readAt = null
                 refresh()
             }
@@ -153,13 +177,18 @@ internal class ComposerFilesState(
         }
         if (copy == ComposerFileCopy.Gone) {
             gone = gone + file.attachmentId
-            files = files.filterNot { it.attachmentId == file.attachmentId }
+            drop { it.attachmentId == file.attachmentId }
         }
         if (copy == ComposerFileCopy.Sealed) {
-            files = files.filterNot { it.conversationId == file.conversationId }
+            drop { it.conversationId == file.conversationId }
             readAt = null
         }
         return copy
+    }
+
+    private fun drop(leaves: (ShareableFile) -> Boolean) {
+        files = files.filterNot(leaves)
+        shared.drop(leaves)
     }
 
     private companion object {
@@ -196,6 +225,10 @@ internal suspend fun ComposerFilesState.toggle(
 internal fun ComposerFilesFilter.label(): String = stringResource(
     when (this) {
         ComposerFilesFilter.RECENTS -> R.string.composer_files_filter_recents
+        ComposerFilesFilter.CONVERSATIONS -> R.string.composer_files_filter_conversations
+        ComposerFilesFilter.MEDIA -> R.string.composer_files_filter_media
+        ComposerFilesFilter.AUDIOS -> R.string.composer_files_filter_audios
+        ComposerFilesFilter.DOCUMENTS -> R.string.composer_files_filter_documents
         ComposerFilesFilter.PDF -> R.string.composer_files_filter_pdf
         ComposerFilesFilter.ARCHIVES -> R.string.composer_files_filter_archives
     },
@@ -211,7 +244,7 @@ internal fun ComposerFilesState.filters(onBrowse: () -> Unit): MeeshyAddPanelFil
     if (!offered) return null
     val browse = MeeshyChip(id = BROWSE_CHIP, title = stringResource(R.string.composer_files_browse), kind = MeeshyChipKind.Action)
     return MeeshyAddPanelFilters(
-        chips = ComposerFilesFilter.entries.map { MeeshyChip(id = it.name, title = it.label()) } + browse,
+        chips = filters.map { MeeshyChip(id = it.name, title = it.label()) } + browse,
         selection = setOf(chosen.name),
         label = stringResource(R.string.composer_files_filter_row),
         onChange = { _, tapped -> ComposerFilesFilter.entries.firstOrNull { it.name == tapped }?.let(::choose) },

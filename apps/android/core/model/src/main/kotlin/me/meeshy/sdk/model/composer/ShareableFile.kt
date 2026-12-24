@@ -27,6 +27,9 @@ data class ShareableFile(
     val fileSize: Long,
     val kind: ConversationMediaKind,
     val passedAtMillis: Long,
+    /** Servis avec les pièces de mes conversations : où elle est passée, et sa miniature. */
+    val conversationTitle: String? = null,
+    val thumbnailUrl: String? = null,
 ) {
     /** Ce que la ligne offre à la recherche, replié une fois : son nom, et qui l'a envoyé. */
     val folded: String = ComposerPanelQuery.haystack(name, senderName)
@@ -60,9 +63,12 @@ data class ShareableFile(
     companion object {
         /** Ce que [message] laisse re-joindre ailleurs : rien s'il est supprimé, protégé, ou illisible par le serveur. */
         fun of(message: ApiMessage): List<ShareableFile> {
-            if (message.deletedAt != null || !message.mayRejoinPieces()) return emptyList()
+            if (withholds(message)) return emptyList()
             return message.attachments.mapNotNull { it.asShareableFile(message) }
         }
+
+        /** Rien ne sort de ce message : supprimé, protégé, ou illisible par le serveur. */
+        fun withholds(message: ApiMessage): Boolean = message.deletedAt != null || !message.mayRejoinPieces()
 
         /** Un par fichier : même adresse, ou même nom et même taille. Le premier reste. */
         fun distinct(files: List<ShareableFile>): List<ShareableFile> {
@@ -113,15 +119,26 @@ data class ShareableFile(
     }
 }
 
-/** Les puces de fichier de l'onglet Meeshy. « Documents » viendra avec le serveur, qui les connaît tous. */
-enum class ComposerFilesFilter {
+/**
+ * Les puces de fichier de l'onglet Meeshy. Récents, PDF et Archives se lisent sur l'appareil ; les autres cherchent dans toutes
+ * mes conversations par le serveur (#23090), [family] étant la famille qu'il filtre.
+ */
+enum class ComposerFilesFilter(val isServed: Boolean = false, val family: String? = null) {
     RECENTS,
+    CONVERSATIONS(isServed = true),
+    MEDIA(isServed = true, family = "media"),
+    AUDIOS(isServed = true, family = "audio"),
+    DOCUMENTS(isServed = true, family = "document"),
     PDF,
     ARCHIVES,
     ;
 
+    /** Une passerelle d'avant les familles sert tout : la page se filtre encore ici. */
     fun admits(file: ShareableFile): Boolean = when (this) {
-        RECENTS -> true
+        RECENTS, CONVERSATIONS -> true
+        MEDIA -> file.kind == ConversationMediaKind.VISUAL
+        AUDIOS -> file.kind == ConversationMediaKind.AUDIO
+        DOCUMENTS -> file.kind != ConversationMediaKind.VISUAL && file.kind != ConversationMediaKind.AUDIO
         PDF -> file.isPdf
         ARCHIVES -> file.isArchive
     }

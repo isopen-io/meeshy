@@ -335,6 +335,14 @@ class MessageDaoTest {
     }
 
     @Test
+    fun `une page de pièces servies retrouve ses messages par leur identifiant serveur`() = runTest {
+        fun row(id: String, server: String?) = messageRow(id, "c1", 6).copy(serverId = server)
+        dao.upsertAll(listOf(row("local", "s1"), row("autre", "s2"), row("attente", null)))
+
+        assertThat(dao.findByServerIds(listOf("s1", "inconnu")).map { it.id }).containsExactly("local")
+    }
+
+    @Test
     fun `le fichier d'un message supprimé ne se cherche plus`() = runTest {
         fun row(id: String) = messageRow(id, "c1", 6).copy(serverId = id, payload = """{"attachments":[{"id":"p","mimeType":"application/pdf"}]}""")
         dao.upsertAll(listOf(row("garde"), row("supprime").copy(deletedAt = 7)))

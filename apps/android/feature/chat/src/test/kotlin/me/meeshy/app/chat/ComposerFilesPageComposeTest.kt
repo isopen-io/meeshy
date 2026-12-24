@@ -45,7 +45,10 @@ import me.meeshy.sdk.composer.ComposerAffordances
 import me.meeshy.sdk.composer.ComposerFileCopy
 import me.meeshy.sdk.composer.ComposerFilesSource
 import me.meeshy.sdk.composer.SlowModeState
+import me.meeshy.sdk.composer.KeptSharedMedia
+import me.meeshy.sdk.composer.SharedMediaAnswer
 import me.meeshy.sdk.model.composer.ShareableFile
+import me.meeshy.sdk.model.composer.SharedMediaAsk
 import me.meeshy.sdk.model.mediahub.ConversationMediaKind
 import me.meeshy.ui.R as UiR
 import me.meeshy.ui.accessibility.LocalReduceMotion
@@ -76,6 +79,10 @@ class ComposerFilesPageComposeTest {
     )
     private val locks = MutableStateFlow(emptySet<String>())
     private var knowsLocks = true
+    private val asks = mutableListOf<SharedMediaAsk>()
+    private var kept: KeptSharedMedia? = null
+    private var served: suspend () -> SharedMediaAnswer = { SharedMediaAnswer.Served(listOf(photo)) }
+    private val photo get() = file("plage", "Plage.jpg", "lea", "image/jpeg", days = 1).copy(conversationTitle = "Vacances")
     private var answer: suspend () -> ComposerFileCopy = { ComposerFileCopy.Ready(File.createTempFile("copie", null)) }
 
     private fun file(id: String, name: String, sender: String, mime: String = "application/pdf", days: Long) = ShareableFile(
@@ -87,6 +94,8 @@ class ComposerFilesPageComposeTest {
         override val me = "moi"
         override val lockedConversations = locks
         override suspend fun recent() = files.filterNot { it.conversationId in locks.value }.takeIf { knowsLocks }
+        override suspend fun kept(ask: SharedMediaAsk) = kept
+        override suspend fun search(ask: SharedMediaAsk): SharedMediaAnswer { asks += ask; return served() }
         override suspend fun copy(file: ShareableFile) = answer()
     }
 
@@ -268,6 +277,66 @@ class ComposerFilesPageComposeTest {
         assertThat(rows("Contrat.pdf")).isEqualTo(0)
         knowsLocks = true
         waitFor { rows("Contrat.pdf") == 1 }
+    }
+
+    private fun openChip(id: Int) {
+        openMeeshy()
+        chip(id).performScrollTo().performClick()
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `Médias liste les pièces de mes conversations, dit où, et un toucher les joint`() {
+        openChip(R.string.composer_files_filter_media)
+        waitFor { rows("Plage.jpg") == 1 }
+        compose.onNode(hasContentDescription("Vacances", substring = true)).assertIsDisplayed()
+        row("Plage.jpg").performClick()
+        waitFor { joined == listOf("Plage.jpg image/jpeg") }
+    }
+
+    @Test
+    fun `Conversations attend un nom, puis cherche partout`() {
+        openChip(R.string.composer_files_filter_conversations)
+        waitFor { shown(string(R.string.composer_files_conversations_hint)) }
+        assertThat(asks).isEmpty()
+        drag(-120)
+        field().performTextInput("plage")
+        waitFor { rows("Plage.jpg") == 1 }
+        assertThat(asks.last().text).isEqualTo("plage")
+    }
+
+    @Test
+    fun `hors ligne, ce qui est gardé reste et le dit, sans rien conclure`() {
+        kept = KeptSharedMedia(listOf(photo), isFresh = false)
+        served = { SharedMediaAnswer.Offline }
+        openChip(R.string.composer_files_filter_media)
+        waitFor { shown(string(R.string.media_hub_offline)) }
+        assertThat(rows("Plage.jpg")).isEqualTo(1)
+    }
+
+    @Test
+    fun `hors ligne sans rien de gardé, la page le dit, et réessayer redemande`() {
+        served = { SharedMediaAnswer.Offline }
+        openChip(R.string.composer_files_filter_media)
+        waitFor { shown(string(R.string.composer_files_offline)) }
+        assertThat(shown(string(R.string.composer_files_empty_family))).isFalse()
+        served = { SharedMediaAnswer.Served(listOf(photo)) }
+        compose.onNode(hasText(string(R.string.media_hub_retry)) and hasClickAction()).performScrollTo().performClick()
+        waitFor { rows("Plage.jpg") == 1 }
+    }
+
+    @Test
+    fun `une panne se dit autrement que hors ligne`() {
+        served = { SharedMediaAnswer.Failed }
+        openChip(R.string.composer_files_filter_audios)
+        waitFor { shown(string(R.string.composer_files_error)) }
+    }
+
+    @Test
+    fun `répondu et vide, la famille le dit`() {
+        served = { SharedMediaAnswer.Served(emptyList()) }
+        openChip(R.string.composer_files_filter_documents)
+        waitFor { shown(string(R.string.composer_files_empty_family)) }
     }
 
     @Test

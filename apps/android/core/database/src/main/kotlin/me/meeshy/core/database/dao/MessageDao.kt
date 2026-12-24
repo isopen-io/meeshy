@@ -126,6 +126,10 @@ public interface MessageDao {
     @Query("SELECT * FROM messages WHERE serverId = :serverId LIMIT 1")
     public suspend fun findByServerId(serverId: String): MessageEntity?
 
+    /** The same lookup for a page of served pieces: what this device already knows of their messages (#23090). */
+    @Query("SELECT * FROM messages WHERE serverId IN (:serverIds)")
+    public suspend fun findByServerIds(serverIds: List<String>): List<MessageEntity>
+
     /** Rows written before the queryable columns existed, oldest first, for the Kotlin backfill. */
     @Query("SELECT * FROM messages WHERE columnsBackfilled = 0 ORDER BY createdAt ASC LIMIT :limit")
     public suspend fun unbackfilled(limit: Int): List<MessageEntity>

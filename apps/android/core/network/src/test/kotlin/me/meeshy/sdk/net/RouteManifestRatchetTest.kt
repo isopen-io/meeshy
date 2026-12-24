@@ -225,8 +225,9 @@ class RouteManifestRatchetTest {
          * par la passerelle et fermées (503) avant leurs clients ; #25158 les portera.
          * 196 : moins ces neuf routes, portées (#25158) : `KernelService` les appelle à travers `KernelTransport`.
          * 195 : moins `GET /attachments/:attachmentId/metadata`, portée (#23090) : l'adresse d'un fichier se redemande avant sa copie.
+         * 194 : moins `GET /attachments/search`, portée (#23090) : les pièces de mes conversations, dans le panneau d'ajout.
          */
-        const val TO_PORT_CEILING = 195
+        const val TO_PORT_CEILING = 194
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur", "implementee-par-transport")
     }
 
