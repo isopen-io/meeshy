@@ -1,7 +1,10 @@
 package me.meeshy.sdk.auth
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import me.meeshy.core.kernel.deposit.KernelDepositPins
 import me.meeshy.sdk.model.AuthSession
 import me.meeshy.sdk.model.AvailabilityResult
 import me.meeshy.sdk.model.LoginRequest
@@ -57,6 +60,7 @@ class AuthRepository @Inject constructor(
     private val sessionClosing: me.meeshy.sdk.session.SessionClosing? = null,
     private val serverLogout: ServerLogout? = null,
     private val linkDevice: LinkDeviceBindingProviding = NoLinkDeviceBinding,
+    private val kernelPins: KernelDepositPins? = null,
 ) {
     val isAuthenticated: Boolean get() = tokenStore.isAuthenticated
 
@@ -549,6 +553,7 @@ class AuthRepository @Inject constructor(
         if (userId == tokenStore.userId) return
         val tokens = tokenStore.tokensOf(userId) ?: return
         tokenStore.forgetDormant(userId)
+        kernelPins?.forget(userId)
         if (reachesItsServer) serverLogout?.closeInBackground(tokens.jwt, tokens.sessionToken)
     }
 
@@ -557,7 +562,11 @@ class AuthRepository @Inject constructor(
         if (keepTokens) tokenStore.detach() else tokenStore.clear()
         sessionRepository.clear()
         // Le profil gardé dans le coffre survit à la purge des caches : seul le compte qui part l'efface (#14840).
-        if (!keepTokens) leaving?.let { sessionRepository.forgetIdentity(it) }
+        // Comme l'épingle du Kernel (#25158) : à la prochaine connexion, le premier ajout redemandera le code.
+        if (!keepTokens) leaving?.let {
+            sessionRepository.forgetIdentity(it)
+            withContext(Dispatchers.IO) { kernelPins?.forget(it) }
+        }
         // Un seul plan de fermeture (surfaces d'extension d'abord), comme iOS : jetons deja vides, donc widgets et
         // raccourcis se repeignent deconnectes.
         sessionClosing?.closeSession()
