@@ -52,6 +52,7 @@ import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import type { ComposerDraftReport } from '@/lib/view/use-draft';
 import { useDraftPieces, type DraftPiecesPort } from '@/lib/view/use-draft-pieces';
+import { useHeldSend, type BeforeSend } from '@/lib/view/use-held-send';
 import type { ReplyToPreview } from '@/lib/view/use-reply-preview';
 import { useComposerInserts } from '@/lib/view/composer-insert';
 import { useComposeLanguage } from '@/lib/view/use-compose-language';
@@ -160,6 +161,7 @@ export const Composer = memo(function Composer({
   refill,
   voicemail,
   draftPieces,
+  beforeSend,
 }: {
   /** LE PRISME DU LECTEUR (#5828) — repli de la langue d'écriture quand
    * aucune détection ne tranche : `useComposeLanguage` lit `preferred[0]`,
@@ -223,6 +225,8 @@ export const Composer = memo(function Composer({
   voicemail?: ComposerVoicemail;
   /** Les pièces du brouillon (#24425) : reprises au montage, rangées à chaque sélection. Absent ⇒ rien de durable. */
   draftPieces?: DraftPiecesPort | undefined;
+  /** Ce qui doit se régler avant un envoi (#16352) : le composeur garde tout tant que la promesse court. */
+  beforeSend?: BeforeSend | undefined;
   /**
    * LA GRAINE DU BROUILLON RESTAURÉ (#6175) — lue UNE fois au montage
    * (`useState` paresseux ci-dessous), jamais relue après : c'est l'hôte
@@ -509,10 +513,11 @@ export const Composer = memo(function Composer({
     locator.clear();
   };
 
-  const send = (value: string, attachments: readonly PendingAttachment[] = draftNow.current.pending, textScaleStep = 0) => {
+  const send = (value: string, attachments: readonly PendingAttachment[] = draftNow.current.pending, textScaleStep = 0, settled = false) => {
     const own = value.trim();
     const { place } = draftNow.current;
     if (!own && attachments.length === 0 && place === null) return;
+    if (!settled && held(attachments, textScaleStep)) return;
     const keepFocus = document.activeElement === field.current;
     // LA VALEUR AFFICHÉE EST CELLE QUI PART (#5828, Q2) — capturée AVANT
     // `resetAfterSend`, qui vide le texte et donc changerait ce que
@@ -527,6 +532,25 @@ export const Composer = memo(function Composer({
     compose.noteSent(); // Le choix cesse d'être ÉPINGLÉ, mais reste COLLANT (Q3).
     resetAfterSend({ keepFocus });
   };
+
+  const sendLatest = useRef(send);
+  sendLatest.current = send;
+  /* CE QUI PRÉCÈDE L'ENVOI (#16352) se règle sur un plateau intact : le vocal tenu y monte, donc entre au brouillon. */
+  const held = useHeldSend({
+    before: beforeSend,
+    hold: (attachments) => {
+      draftNow.current = { ...draftNow.current, pending: attachments };
+      setPending(() => attachments);
+    },
+    release: (textScaleStep, left) => {
+      const { text: now, pending: pieces } = draftNow.current;
+      sendLatest.current(now, pieces, textScaleStep, true);
+      if (left) {
+        onDraftChange?.({ text: '', language: compose.language, protection });
+        void draftPieces?.save([], effective).catch(() => undefined);
+      }
+    },
+  });
 
   const sendSlot = useRef<HTMLDivElement>(null);
   /* L'APERÇU DE LA TAILLE (#23153) : le glissé sur Envoyer la prévisualise dans le champ, à la taille qui partira. */
@@ -683,8 +707,6 @@ export const Composer = memo(function Composer({
 
   /* LE MICRO TENU (#24424, § I) — relâcher envoie, glisser annule, toucher lance un vocal mains libres. Envoyer pendant
      la prise emporte TOUT (texte + tiroir + ce vocal), lu au retour de l'arrêt : le brouillon tel qu'il est alors. */
-  const sendLatest = useRef(send);
-  sendLatest.current = send;
   const voice = useComposerVoice({
     recorder,
     attach: (attachment) => setPending((prev) => addPendingAttachment(prev, attachment)),

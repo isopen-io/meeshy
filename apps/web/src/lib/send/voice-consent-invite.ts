@@ -19,6 +19,8 @@ export type VoiceConsentInviteDeps = {
   readonly account: () => string | null;
   /** `true` si l'accord MANQUE ; un échec de lecture rend `false`, jamais un manque deviné. */
   readonly missing: () => Promise<boolean>;
+  /** L'accord est déjà connu ici, sans rien lire : l'envoi n'attend rien. */
+  readonly knownGranted?: () => boolean;
   readonly ask: () => Promise<VoiceInviteAnswer>;
   readonly grant: () => Promise<VoiceRightOutcome>;
   readonly onNotSaved: () => void;
@@ -59,7 +61,7 @@ export function createVoiceConsentInvite(deps: VoiceConsentInviteDeps): VoiceCon
     before: ({ attachments, endToEnd }) => {
       if (endToEnd || !carriesVoice(attachments)) return null;
       const account = deps.account();
-      return account === null || invited.has(account) ? null : propose(account);
+      return account === null || invited.has(account) || deps.knownGranted?.() === true ? null : propose(account);
     },
   };
 }

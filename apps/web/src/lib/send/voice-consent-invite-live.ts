@@ -1,5 +1,5 @@
 import { askVoiceConsent } from '@/components/voice-consent-invite';
-import { consentsQueryOptions } from '@/lib/api/consents';
+import { CONSENTS_QUERY_KEY, consentsQueryOptions, type GrantedConsents } from '@/lib/api/consents';
 import { apiDeps } from '@/lib/api/deps';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
@@ -23,6 +23,10 @@ const said: { announce: Announce } = { announce: () => undefined };
 const deps: VoiceConsentInviteDeps = {
   account: consentingAccount,
   missing: async () => missingVoiceRight(await appQueryClient.ensureQueryData(consentsQueryOptions(apiDeps))) !== null,
+  knownGranted: () => {
+    const granted = appQueryClient.getQueryData<GrantedConsents>(CONSENTS_QUERY_KEY);
+    return granted !== undefined && missingVoiceRight(granted) === null;
+  },
   ask: () => askVoiceConsent(currentInterfaceLanguage()),
   grant: () =>
     performVoiceRightEdit({

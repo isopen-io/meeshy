@@ -53,6 +53,12 @@ describe('l’invite au premier vocal', () => {
     expect(seen.asked).toBe(1);
   });
 
+  test('un accord déjà connu ne retient rien et ne lit rien', () => {
+    const { invite, seen } = rig({ knownGranted: () => true });
+    expect(invite.before({ attachments: [vocal], endToEnd: false })).toBeNull();
+    expect(seen).toEqual({ asked: 0, granted: 0, notSaved: 0, read: 0 });
+  });
+
   test('un autre compte de la même session est invité à son tour', async () => {
     let account = 'u1';
     const { invite, seen } = rig({ account: () => account, answer: 'later' });

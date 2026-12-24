@@ -492,7 +492,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
     stickerReplyTarget,
   });
   const replayFlame = useCallback(() => setFlameReplay((count) => count + 1), []);
-  const sendFromThread = useThreadSend({ composeSend: compose.onSend, returnToPresent: threadData.returnToPresent, conversationId, servedMode: conversationEncryptionMode, announce: announcer.announce, onSent: replayFlame });
+  const threadSend = useThreadSend({ composeSend: compose.onSend, returnToPresent: threadData.returnToPresent, conversationId, servedMode: conversationEncryptionMode, announce: announcer.announce, onSent: replayFlame });
 
   /**
    * LE MENU DU MESSAGE (#5814) — appui long / clic droit / `ContextMenu` sur
@@ -928,7 +928,8 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
           <MessageEditDock edit={compose.edit}>
           <Composer
             preferred={readerLanguages}
-            onSend={sendFromThread}
+            onSend={threadSend.send}
+            beforeSend={threadSend.beforeSend}
             onTextChange={typing.onTextChange}
             draft={compose.initialDraft}
             stickyProtection={compose.stickyProtection}

@@ -1,14 +1,13 @@
-import { act } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { pendingAttachmentOf } from '@/lib/send/attachments';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import type { ThreadComposeSendInput } from './use-thread-compose';
-import { useVoiceConsentSend } from './use-voice-consent-send';
+import type { BeforeSend } from './use-held-send';
+import { useVoiceConsentBeforeSend } from './use-voice-consent-send';
 
-/** L'envoi du fil et l'invite au premier vocal (#16352) : elle précède le vocal, elle ne le retient jamais. */
+/** L'invite au premier vocal (#16352) : ce qui l'attend, et ce qui n'attend rien. */
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const { mount, unmountAll } = createActMounter();
 
@@ -22,77 +21,59 @@ afterAll(async () => {
   await releaseHappyDomIfRegistered();
 });
 
-const messageWith = (type: string | null): ThreadComposeSendInput => ({
-  text: 'x',
-  attachments: type === null ? [] : [pendingAttachmentOf(new File(['a'], 'piece', { type }))],
-  language: 'fr',
-  protection: {},
-  place: null,
-});
+const pieces = (type: string) => [pendingAttachmentOf(new File(['a'], 'piece', { type }))];
 
-type Load = NonNullable<Parameters<typeof useVoiceConsentSend>[0]['load']>;
+type Load = NonNullable<Parameters<typeof useVoiceConsentBeforeSend>[0]['load']>;
+type Invite = Awaited<ReturnType<Load>>;
 
-async function rig(params: { readonly sealed?: boolean; readonly load: Load }) {
-  const sent: ThreadComposeSendInput[] = [];
-  let send!: (input: ThreadComposeSendInput) => void;
-  const collect = (input: ThreadComposeSendInput) => void sent.push(input);
+async function rig(params: { readonly sealed?: boolean; readonly invite: Invite }) {
+  let before!: BeforeSend;
+  let loads = 0;
+  const isSealed = () => params.sealed === true;
+  const announce = () => undefined;
+  const load: Load = async () => {
+    loads += 1;
+    return params.invite;
+  };
   function Host() {
-    send = useVoiceConsentSend({ send: collect, isSealed: () => params.sealed === true, announce: () => undefined, load: params.load });
+    before = useVoiceConsentBeforeSend({ isSealed, announce, load });
     return null;
   }
   await mount(<Host />);
-  return { sent, send: (input: ThreadComposeSendInput) => send(input) };
+  return { before: (type: string) => before(pieces(type)), loads: () => loads };
 }
 
-const settle = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
-
-describe('useVoiceConsentSend', () => {
-  test('le vocal attend que l’invite se règle, puis part une seule fois', async () => {
-    let release: () => void = () => undefined;
-    const asked = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const { sent, send } = await rig({ load: async () => () => asked });
-    send(messageWith('audio/webm'));
-    await settle();
-    expect(sent).toHaveLength(0);
-    release();
-    await settle();
-    expect(sent).toHaveLength(1);
-  });
-
-  test('l’invite en panne ne retient pas le vocal', async () => {
-    const { sent, send } = await rig({ load: () => Promise.reject(new Error('chunk')) });
-    send(messageWith('audio/webm'));
-    await settle();
-    expect(sent).toHaveLength(1);
-  });
-
-  test('sans vocal, l’envoi part aussitôt et rien ne se charge', async () => {
-    let loads = 0;
-    const { sent, send } = await rig({
-      load: async () => {
-        loads += 1;
-        return () => null;
+describe('useVoiceConsentBeforeSend', () => {
+  test('un vocal attend que l’invite se règle', async () => {
+    const asked: boolean[] = [];
+    const { before } = await rig({
+      invite: ({ endToEnd }) => {
+        asked.push(endToEnd);
+        return Promise.resolve();
       },
     });
-    send(messageWith(null));
-    send(messageWith('image/jpeg'));
-    expect(sent).toHaveLength(2);
-    expect(loads).toBe(0);
+    const waiting = before('audio/webm');
+    expect(waiting).not.toBeNull();
+    await waiting;
+    expect(asked).toEqual([false]);
+  });
+
+  test('une fois l’invite chargée, un accord déjà connu n’attend plus rien', async () => {
+    const { before, loads } = await rig({ invite: () => null });
+    await before('audio/webm');
+    expect(before('audio/webm')).toBeNull();
+    expect(loads()).toBe(1);
+  });
+
+  test('sans vocal, rien n’attend et rien ne se charge', async () => {
+    const { before, loads } = await rig({ invite: () => null });
+    expect(before('image/jpeg')).toBeNull();
+    expect(loads()).toBe(0);
   });
 
   test('conversation chiffrée de bout en bout : aucune invite, rien ne se charge', async () => {
-    let loads = 0;
-    const { sent, send } = await rig({
-      sealed: true,
-      load: async () => {
-        loads += 1;
-        return () => null;
-      },
-    });
-    send(messageWith('audio/webm'));
-    expect(sent).toHaveLength(1);
-    expect(loads).toBe(0);
+    const { before, loads } = await rig({ sealed: true, invite: () => Promise.resolve() });
+    expect(before('audio/webm')).toBeNull();
+    expect(loads()).toBe(0);
   });
 });
