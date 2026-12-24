@@ -268,12 +268,26 @@ describe("CallEventsHandler — le raccroché de l'appareil perdant ne coupe rie
     const { roomEmit, connect } = await heldByA();
     const b = connect('socket-B');
 
-    await b.handlers[CALL_EVENTS.LEAVE]({ callId: CALL_ID });
+    const ack = jest.fn();
 
+    await b.handlers[CALL_EVENTS.LEAVE]({ callId: CALL_ID }, ack);
+
+    expect(ack).toHaveBeenCalledWith({ success: true });
     expect(mockLeaveCall).not.toHaveBeenCalled();
     expect(endedSeenByPeers(b, roomEmit)).toHaveLength(0);
     expect(toldAnsweredElsewhere(b)).toHaveLength(1);
     expect(b.socket.leave).toHaveBeenCalledWith(`call:${CALL_ID}`);
+  });
+
+  it('call:leave de A, qui tient l’appel : acquitté, le compte quitte', async () => {
+    const { connect } = await heldByA();
+    const a = connect('socket-A');
+    const ack = jest.fn();
+
+    await a.handlers[CALL_EVENTS.LEAVE]({ callId: CALL_ID }, ack);
+
+    expect(mockLeaveCall).toHaveBeenCalledTimes(1);
+    expect(ack).toHaveBeenCalledWith({ success: true });
   });
 
   it('en groupe, B ne retire pas le compte que A tient', async () => {
