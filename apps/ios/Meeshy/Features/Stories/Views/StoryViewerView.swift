@@ -577,7 +577,7 @@ struct StoryViewerView: View {
             storyCommentExpandedThreads: commentSession.thread.expandedThreads,
             storyCommentLoadingReplies: commentSession.thread.loadingReplies,
             isLoadingComments: commentSession.isLoadingRoots,
-            commentsReaderLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser),
+            commentsReaderLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .comment),
             isContentReady: $isContentReady,
             showEmojiStrip: $showEmojiStrip,
             showFullEmojiPicker: $showFullEmojiPicker,
@@ -691,7 +691,7 @@ struct StoryViewerView: View {
     /// documented in apps/ios/CLAUDE.md.
     var resolvedViewerLanguageChain: [String] {
         Self.viewerLanguageChain(
-            base: ReaderPrism.resolve(for: AuthManager.shared.currentUser),
+            base: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .story),
             override: sessionLanguageOverride
         )
     }

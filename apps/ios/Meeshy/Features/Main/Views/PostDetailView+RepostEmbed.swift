@@ -188,7 +188,7 @@ extension PostDetailView {
                 storyCanvasOrPlaceholder(renderedItem: renderedItem) {
                     StoryReaderRepresentable(
                         repost: repost,
-                        preferredContentLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser),
+                        preferredContentLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post),
                         mute: isCanvasMuted,
                         isPaused: StoryDetailPlaybackPolicy.isPaused(visible: storyCanvasVisible,
                                                                     callActive: isCallActive,
@@ -297,7 +297,7 @@ extension PostDetailView {
 
     private func repostEffectiveContent(_ repost: RepostContent) -> String {
         guard let code = repostActiveDisplayLangCode else {
-            return repost.resolved(preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser)).displayContent
+            return repost.resolved(preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post)).displayContent
         }
         if code == repost.originalLanguage?.lowercased() { return repost.content }
         return repostSecondaryContent(repost, code: code) ?? repost.content

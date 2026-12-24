@@ -302,6 +302,14 @@ extension ConversationViewModel {
                 self?.preferredLanguageRevision &+= 1
             }
             .store(in: &cancellables)
+        // #26314 — le réglage du compte ou de la conversation, ou une paire ouverte par le serveur.
+        NotificationCenter.default.publisher(for: TranslationDisplayStore.didChange)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self, self._cachedDisplayedLanguages != self.displayedLanguages else { return }
+                self.preferredLanguageRevision &+= 1
+            }
+            .store(in: &cancellables)
     }
 
     // MARK: - Typing Emission (delegated to socketHandler)

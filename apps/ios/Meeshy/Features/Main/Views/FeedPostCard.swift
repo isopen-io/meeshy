@@ -309,7 +309,7 @@ struct FeedPostCard: View {
                         document: cardSceneDocument,
                         accentColor: accentColor,
                         preferredContentLanguages:
-                            ReaderPrism.resolve(for: AuthManager.shared.currentUser),
+                            ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post),
                         // **L'index VOYAGE** : la tuile touchée ouvre SA scène.
                         onTapScene: { index in
                             if cardSceneOpensFullscreen { openSceneFullscreen(at: index) }
@@ -375,7 +375,7 @@ struct FeedPostCard: View {
                     StoryRepostSurface(
                         coordinator: reelAutoplay,
                         post: post,
-                        preferredContentLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser),
+                        preferredContentLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post),
                         onTap: { post.repost.map { onTapRepost?($0.id) } })
                 } else if isReelRepost {
                     // Repost-of-REEL: a reel's content lives in media/caption, never
@@ -531,7 +531,7 @@ struct FeedPostCard: View {
             startMediaId: fullscreenMediaId,
             startSceneIndex: fullscreenSceneIndex,
             accentColor: accentColor,
-            preferredContentLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser),
+            preferredContentLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post),
             zoomSourceID: SceneZoomTransition.destinationID(postId: post.id, hasScene: cardSceneDocument != nil,
                                                             startMediaId: fullscreenMediaId)
         )

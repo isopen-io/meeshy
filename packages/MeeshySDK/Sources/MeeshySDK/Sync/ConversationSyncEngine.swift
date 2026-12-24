@@ -499,6 +499,13 @@ public final class ConversationSyncEngine: ConversationSyncEngineProviding, @unc
         await MainActor.run { ReaderPrism.resolve(for: AuthManager.shared.currentUser) }
     }
 
+    /// Ce que CETTE conversation montre sans geste (#26314) : les citations se gravent ainsi, l'original par défaut.
+    /* partagé entre les fichiers du moteur (#4172) */ func currentDisplayedLanguages(in conversationId: String) async -> [String] {
+        await MainActor.run {
+            ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message, in: conversationId)
+        }
+    }
+
     /// Persist a conversation list pre-sorted by `lastMessageAt` DESC. Centralising
     /// the sort here keeps the cache invariant consistent across every save site
     /// (full sync, delta sync, parallel pages, sequential tail) so any cold-start

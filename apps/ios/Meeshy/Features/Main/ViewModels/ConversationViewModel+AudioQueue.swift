@@ -128,7 +128,7 @@ extension ConversationViewModel {
             of: attachment,
             manualOverride: bubbleLanguageSelections[message.id]?.activeDisplayLangCode,
             originalLanguage: trackOriginLanguage(for: attachment, message: message),
-            preferredLanguages: ConversationLanguagePreferences(user: authManager.currentUser).resolved,
+            preferredLanguages: displayedLanguages,
             translatedAudios: translatedAudioTracks(for: attachment, messageId: message.id),
             originalTranscript: transcript?.text ?? attachment.transcription?.text
         )

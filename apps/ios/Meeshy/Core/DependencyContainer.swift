@@ -94,7 +94,7 @@ final class DependencyContainer {
             // libre, et les réconciliations en file derrière lui attendaient
             // avec.
             await session.messagePersistence.bufferIncomingAPIMessages(
-                messages, preferredLanguages: MessagePersistenceActor.readerPrism()
+                messages, preferredLanguages: MessagePersistenceActor.readerPrism(in: messages.first?.conversationId)
             )
         }
 

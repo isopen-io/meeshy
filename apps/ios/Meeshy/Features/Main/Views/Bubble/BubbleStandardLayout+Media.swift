@@ -500,7 +500,7 @@ fileprivate struct BubbleGridCell: View {
     /// par rang). `nil` sous protection : la loi du SDK ne décrit pas une pièce
     /// à vue unique, floutée ou chiffrée, et la passerelle ne la sert pas.
     private var spokenDescription: String? {
-        attachment.servedDescription(preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser))?.text
+        attachment.servedDescription(preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message))?.text
     }
 
     /// #25195 — ce que VoiceOver dit de la tuile : son rang dans le lot, puis

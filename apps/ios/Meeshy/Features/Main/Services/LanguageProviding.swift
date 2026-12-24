@@ -27,7 +27,7 @@ protocol LanguageProviding {
 @MainActor
 struct AuthManagerLanguageProvider: LanguageProviding {
     var preferredLanguages: [String] {
-        ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+        ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post)
     }
 }
 

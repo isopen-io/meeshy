@@ -13,7 +13,9 @@ import XCTest
 final class ReaderPrismReadingSurfacesGuardTests: XCTestCase {
 
     private static let featuresDirectory = "apps/ios/Meeshy/Features/"
-    private static let strictPrism = "ReaderPrism.resolve(for:"
+    /// `resolve` dit ce que la personne sait lire, `displayed` ce qu'un écran montre sans geste (#26314) ;
+    /// les deux descendent le même Prisme strict.
+    private static let strictPrism = ["ReaderPrism.resolve(for:", "ReaderPrism.displayed(for:"]
     private static let compositionDefaults = ["currentUser?.preferredContentLanguages", "user?.preferredContentLanguages"]
     private static let compositionMarker = "Défaut de COMPOSITION"
 
@@ -87,7 +89,7 @@ final class ReaderPrismReadingSurfacesGuardTests: XCTestCase {
     private func assertReadsTheStrictPrism(_ family: [String], name: String) throws {
         for path in family {
             let code = try source(path)
-            XCTAssertTrue(code.contains(Self.strictPrism),
+            XCTAssertTrue(Self.strictPrism.contains(where: code.contains),
                           "\(name) — \(path) doit lire le Prisme strict du lecteur (ReaderPrism.resolve(for:))")
             for defaults in Self.compositionDefaults {
                 XCTAssertFalse(code.contains(defaults),
@@ -112,8 +114,36 @@ final class ReaderPrismReadingSurfacesGuardTests: XCTestCase {
         try assertReadsTheStrictPrism(Self.conversations, name: "conversations")
         let sync = try String(contentsOf: Self.repoRoot.appendingPathComponent(
             "packages/MeeshySDK/Sources/MeeshySDK/Sync/ConversationSyncEngine.swift"), encoding: .utf8)
-        XCTAssertTrue(sync.contains(Self.strictPrism), "le moteur de synchro grave les aperçus par le Prisme strict")
+        XCTAssertTrue(Self.strictPrism.contains(where: sync.contains), "le moteur de synchro grave les aperçus par le Prisme strict")
         XCTAssertFalse(sync.contains("currentUser?.preferredContentLanguages"))
+    }
+
+    /// **L'original par défaut (#26314) : ce qui AFFICHE passe par la porte d'affichage.** Un site qui lit encore ce que
+    /// la personne sait lire doit PROPOSER une langue, choisir un visuel ou demander une traduction — et figurer ici.
+    private static let proposingSites: Set<String> = [
+        "Call/Views/CallTranscriptSection.swift", "Call/Views/CallView+Transcript.swift",
+        "LiveActivity/CallLiveActivityCoordinator.swift", "Kernel/KernelVaultModel+Kept.swift",
+        "Main/Components/MeeshyStickerSheet.swift", "Main/Components/StickerCataloguePick.swift",
+        "Main/Services/StickerSendRoute.swift", "Main/ViewModels/Conversation/SealedStickerProofs.swift",
+        "Main/Views/Bubble/BubbleContentBuilder.swift", "Main/Views/Bubble/BubbleProfileLinkCard.swift",
+        "Main/Views/Bubble/CatalogueStickerArtwork.swift", "Main/Views/CommentAttachmentIntake.swift",
+        "Main/Views/CommentSheetRules.swift", "Main/Views/CommentStickerFace.swift",
+        "Main/Views/ConversationListView.swift", "Main/Views/FeedPostCard+Prism.swift",
+        "Main/Views/PostDetailView+Prism.swift", "Main/Views/PostDetailView+RepostEmbed.swift",
+        "Main/Views/PostTranslationSheet.swift",
+    ]
+
+    func test_whatIsDisplayed_goesThroughTheDisplayGate() throws {
+        let readers = try featureSources()
+            .filter { url in
+                try String(contentsOf: url, encoding: .utf8).components(separatedBy: "\n").contains { line in
+                    line.contains("ReaderPrism.resolve(for:")
+                        && !line.trimmingCharacters(in: .whitespaces).hasPrefix("//")
+                }
+            }
+            .map { $0.path.components(separatedBy: Self.featuresDirectory).last ?? $0.path }
+        XCTAssertEqual(Set(readers).subtracting(Self.proposingSites), [],
+                       "ces sites affichent sans passer par ReaderPrism.displayed(for:as:) : l'original n'y est plus le défaut")
     }
 
     func test_commentRows_nameTheServedLanguage_fromTheOrderedPrism() throws {

@@ -61,7 +61,7 @@ extension FeedPostCard {
                 // pas.
                 captions: SocialMediaCaption.map(
                     for: mediaList, carrierText: post.displayContent,
-                    preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+                    preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post)
                 ),
                 accentColor: accentColor,
                 onOpen: { openFullscreen($0) },
@@ -117,7 +117,7 @@ extension FeedPostCard {
     /// selon la largeur et le corps de texte.
     func singleMediaCaption(_ media: FeedMedia) -> some View {
         FeedCaptionOverlay(caption: media.resolvedCaption(
-            preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+            preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post)
         ))
     }
 

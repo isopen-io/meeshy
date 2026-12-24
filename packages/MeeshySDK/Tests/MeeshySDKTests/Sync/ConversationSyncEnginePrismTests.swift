@@ -179,7 +179,7 @@ final class ConversationSyncEnginePrismTests: XCTestCase {
         let persistenceUnit = try Self.unit(of: "Persistence/MessagePersistenceActor")
         XCTAssertTrue(persistenceUnit.contains("func upsertFromAPIMessages("),
                       "l'unité doit porter le puits — une lecture qui ne le voit pas ne garde rien")
-        XCTAssertFalse(persistenceUnit.contains("Self.readerPrism()"),
+        XCTAssertFalse(persistenceUnit.contains("Self.readerPrism("),
                        "aucune lecture du MainActor dans la boucle d'écriture — le prisme se résout à la mise en file")
 
         // Et le prisme mis en file est LA descente de la bulle (`ReaderPrism`),
@@ -187,7 +187,7 @@ final class ConversationSyncEnginePrismTests: XCTestCase {
         // gravent deux citations pour un même message, et chaque ouverture
         // rejoue un changement de ligne pour un contenu identique.
         let readerPrism = try Self.source("Persistence/MessagePersistenceActor+ReaderPrism.swift")
-        XCTAssertTrue(readerPrism.contains("ReaderPrism.resolve(for: AuthManager.shared.currentUser)"),
+        XCTAssertTrue(readerPrism.contains("ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message, in: conversationId)"),
                       "`readerPrism()` doit servir la descente stricte du lecteur — celle que la bulle affiche")
         XCTAssertFalse(readerPrism.contains("preferredContentLanguages"),
                        "`preferredContentLanguages` replie sur « fr » et ignore la locale de l'appareil : deux prismes graveraient deux citations")

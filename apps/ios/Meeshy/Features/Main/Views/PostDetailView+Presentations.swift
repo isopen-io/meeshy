@@ -49,7 +49,7 @@ extension PostDetailView {
                 startMediaId: fullscreenMediaId,
                 startSceneIndex: detailSceneIndex,
                 accentColor: accentColor,
-                preferredContentLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser),
+                preferredContentLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post),
                 zoomSourceID: MediaZoomLaw.id(.detail, fullscreenMediaId ?? Self.zoomedScene),
                 zoomSurface: .detail
             )

@@ -14,7 +14,7 @@ extension FeedPostCard {
     /// flag tap (`activeDisplayLangCode`) always overrides the auto-resolution.
     var currentDisplayLangCode: String {
         activeDisplayLangCode
-            ?? post.resolvedLanguageCode(preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser))
+            ?? post.resolvedLanguageCode(preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post))
             ?? "fr"
     }
 

@@ -122,7 +122,7 @@ extension FeedPostCard {
                         if let origLang = comment.originalLanguage, comment.translatedContent != nil {
                             MetaSeparator().font(.caption2).foregroundStyle(theme.textMuted)
 
-                            let userLangs = ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+                            let userLangs = ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .comment)
                             let targetLang = comment.servedLanguage(preferredLanguages: userLangs)?.lowercased() ?? userLangs.first?.lowercased() ?? "fr"
                             // Ces trois glyphes ne disent qu'UNE chose : « ce
                             // commentaire a été traduit, de là vers ici ». Lus un

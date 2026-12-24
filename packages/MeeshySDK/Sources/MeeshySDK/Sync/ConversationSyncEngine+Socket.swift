@@ -187,7 +187,8 @@ extension ConversationSyncEngine {
         let preferredLanguages = await currentPreferredLanguages()
         let isMe = apiMessage.senderId == userId
         let msg = apiMessage.toMessage(
-            currentUserId: userId, currentUsername: username, currentUserDisplayName: displayName, preferredLanguages: preferredLanguages)
+            currentUserId: userId, currentUsername: username, currentUserDisplayName: displayName,
+            preferredLanguages: await currentDisplayedLanguages(in: apiMessage.conversationId))
         await cache.messages.upsert(item: msg, for: msg.conversationId) { existing, new in
             // Le plafond de la politique (600) ne s'appliquait qu'à `save` : une conversation active jamais
             // ouverte gagnait chaque message reçu, et chaque ajout recopiait et ré-encodait tout le tableau.
@@ -317,7 +318,7 @@ extension ConversationSyncEngine {
     private func handleEditedMessage(_ apiMessage: APIMessage) async {
         let userId = await currentUserId(); let username = await currentUsername()
         let displayName = await currentUserDisplayName()
-        let preferredLanguages = await currentPreferredLanguages()
+        let preferredLanguages = await currentDisplayedLanguages(in: apiMessage.conversationId)
         let msg = apiMessage.toMessage(
             currentUserId: userId, currentUsername: username, currentUserDisplayName: displayName, preferredLanguages: preferredLanguages)
         await cache.messages.upsertPatch(for: msg.conversationId, itemId: msg.id) { existing in

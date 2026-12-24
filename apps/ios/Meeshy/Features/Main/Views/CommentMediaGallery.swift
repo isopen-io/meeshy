@@ -235,7 +235,7 @@ enum CommentMediaGallery {
         var senders: [String: ConversationViewModel.MediaSenderInfo] = [:]
         var seen = Set<String>()
 
-        let preferred = ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+        let preferred = ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .comment)
         for comment in comments {
             for media in comment.media where pageableTypes.contains(media.type) {
                 guard seen.insert(media.id).inserted else { continue }

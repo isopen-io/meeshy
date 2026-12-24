@@ -35,6 +35,12 @@ extension ConversationListViewModel {
                 self?.mergeUserStateFromStore(snapshot)
             }
             .store(in: &cancellables)
+
+        // #26314 — ce que les aperçus montrent traduit a changé : la liste se relit, sans attendre un message.
+        NotificationCenter.default.publisher(for: TranslationDisplayStore.didChange)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &cancellables)
     }
 
     /// Subscribe to the category store and mirror its snapshot into

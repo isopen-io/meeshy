@@ -31,7 +31,7 @@ extension PostDetailView {
     /// en sortir doit en sortir.
     static func captionServings(for post: FeedPost) -> [String: SocialMediaCaptionServing] {
         SocialMediaCaption.serving(for: post.media, carrier: .from(post: post),
-                                   preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser))
+                                   preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post))
     }
 
     struct DetailMediaAuthor {

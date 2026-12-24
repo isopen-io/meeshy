@@ -126,6 +126,9 @@ class FeedViewModel: ObservableObject {
                 && old?.customDestinationLanguage == new?.customDestinationLanguage
             }
             .dropFirst()
+            .map { _ in () }
+            .merge(with: NotificationCenter.default.publisher(for: TranslationDisplayStore.didChange)
+                .receive(on: DispatchQueue.main).map { _ in () })
             .sink { [weak self] _ in
                 guard let self else { return }
                 let langs = self.preferredLanguages

@@ -121,7 +121,7 @@ extension StoryViewerView {
             loadingReplies: commentSession.thread.loadingReplies,
             repliesHasMore: commentSession.thread.repliesHasMore,
             isLoading: commentSession.isLoadingRoots,
-            readerLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser),
+            readerLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .comment),
             isStoryExpired: currentStory?.isExpired() ?? false,
             targetCommentId: targetCommentId,
             targetParentCommentId: targetParentCommentId,

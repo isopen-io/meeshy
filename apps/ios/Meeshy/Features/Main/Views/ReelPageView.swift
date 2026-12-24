@@ -417,7 +417,7 @@ struct ReelPageView: View {
         guard selectedLanguage == nil, let audioMedia else { return }
         selectedLanguage = ReelAudioLanguageResolver.preferredAudioLanguage(
             original: metaOriginalLanguage,
-            preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser),
+            preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post),
             availableLanguages: audioMedia.translatedAudios.map(\.targetLanguage)
         )
     }

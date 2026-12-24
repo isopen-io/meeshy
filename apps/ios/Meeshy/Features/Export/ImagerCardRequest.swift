@@ -36,7 +36,7 @@ enum ImagerCardRequest {
             prism: ConversationLanguagePreferences(user: AuthManager.shared.currentUser).resolved)
         guard let subject = MessageCardSubject.of(
             post: painted, viewer: viewer,
-            preferredLanguages: preferredLanguages ?? ReaderPrism.resolve(for: AuthManager.shared.currentUser),
+            preferredLanguages: preferredLanguages ?? ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post),
             read: MessageTextRenderer.plainText, audioLanguages: audio,
             leadMedia: lead.map { [$0.placeholder] } ?? []
         ) else { return nil }

@@ -216,7 +216,7 @@ extension ConversationViewModel {
         // #9191 — le prisme se lit AVANT le cache : un profil arrivé après une
         // première résolution (connexion neuve) change le prisme, et la lecture
         // de `preferredLanguages` vide alors les résolutions faites sans lui.
-        let readerPrism = preferredLanguages
+        let readerPrism = displayedLanguages
         switch translationResolutionCache[messageId] {
         case .some(let cached):
             return cached
@@ -275,7 +275,7 @@ extension ConversationViewModel {
         return ConsumedLanguageResolver.resolve(
             originalLanguage: messages[index].originalLanguage,
             availableTranslations: startupDependencies.encryptedEra.servedTranslations(for: messageId, in: self).map(\.targetLanguage),
-            preferredLanguages: preferredLanguages,
+            preferredLanguages: displayedLanguages,
             manualSelection: manual
         )
     }

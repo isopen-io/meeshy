@@ -41,7 +41,12 @@ extension MessagePersistenceActor {
     /// session, la locale de l'appareil seule (rang 4).
     ///
     /// `nonisolated` : elle ne lit rien de l'actor.
-    nonisolated public static func readerPrism() async -> [String] {
-        await MainActor.run { ReaderPrism.resolve(for: AuthManager.shared.currentUser) }
+    ///
+    /// La citation se grave comme elle s'AFFICHE (#26314) : dans la langue de l'original tant que ni la personne
+    /// ni le serveur n'a voulu l'automatique pour `conversationId`.
+    nonisolated public static func readerPrism(in conversationId: String?) async -> [String] {
+        await MainActor.run {
+            ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message, in: conversationId)
+        }
     }
 }

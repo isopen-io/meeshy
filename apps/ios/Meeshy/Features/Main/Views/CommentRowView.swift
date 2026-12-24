@@ -136,7 +136,7 @@ struct CommentRowView: View, Equatable {
     @State private var chosenLanguage: String?
     @State private var translationSheetOpen = false
 
-    private var readerLanguages: [String] { ReaderPrism.resolve(for: AuthManager.shared.currentUser) }
+    private var readerLanguages: [String] { ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .comment) }
     private var contentFont: CGFloat { isReply ? 14 : 15 }
     private var scaledContentFont: CGFloat {
         CommentTextLaw.fontSize(base: contentFont, text: effectiveCommentContent, effectFlags: comment.effectFlags)

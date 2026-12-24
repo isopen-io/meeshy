@@ -27,7 +27,7 @@ final class ConversationListDeviceTranslations {
 
     init(
         engine: any DeviceTranslationEngineProviding = DeviceTranslationEngineFactory.makeDefault(),
-        readerLanguages: @escaping @MainActor () -> [String] = { ReaderPrism.resolve(for: AuthManager.shared.currentUser) },
+        readerLanguages: @escaping @MainActor () -> [String] = { ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message) },
         willChange: @escaping @MainActor () -> Void
     ) {
         self.engine = engine

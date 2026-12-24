@@ -11,7 +11,7 @@ extension PostDetailView {
         guard let post = displayPost else { return "fr" }
         return activeDisplayLangCode ?? PostDisplayLanguage.code(
             originalLanguage: post.originalLanguage, translations: post.translations,
-            prism: ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+            prism: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post)
         ) ?? "fr"
     }
 

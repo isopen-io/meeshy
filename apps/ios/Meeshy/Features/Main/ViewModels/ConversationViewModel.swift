@@ -816,4 +816,22 @@ class ConversationViewModel: ObservableObject, AttachmentSendHosting, Transcript
         translationResolutionCache.removeAll()
         return prefs.resolved
     }
+
+    /// Ce que la personne et le serveur ont décidé de montrer traduit (#26314).
+    var translationDisplays: TranslationDisplayStore = .shared
+    var _cachedDisplayedLanguages: [String]?
+
+    /// Les langues que ce fil AFFICHE, joue et grave sans geste : aucune par défaut, l'original se montre.
+    /// `preferredLanguages` dit ce que la personne sait lire, donc ce qu'on lui propose.
+    var displayedLanguages: [String] {
+        let languages = ReaderPrism.displayed(
+            readerLanguages: preferredLanguages, kind: .message,
+            settings: translationDisplays.settings(for: conversationId),
+            interfaceLanguage: AppGroupInterfaceLanguageStore().publishedCode)
+        if _cachedDisplayedLanguages != languages {
+            _cachedDisplayedLanguages = languages
+            translationResolutionCache.removeAll()
+        }
+        return languages
+    }
 }

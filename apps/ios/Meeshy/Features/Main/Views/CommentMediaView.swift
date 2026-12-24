@@ -381,7 +381,7 @@ struct CommentMediaView: View {
         let attachment = media.toMessageAttachment()
         let caption = CommentMediaGallery.caption(
             of: media, carrierText: carrierText,
-            preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+            preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .comment)
         )
         return CommentMediaGallerySnapshot(
             attachments: [attachment],
