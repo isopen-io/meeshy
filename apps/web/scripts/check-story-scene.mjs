@@ -1286,6 +1286,23 @@ async function runAuthorRail(colorScheme) {
   await context.close();
 }
 
+/* « Voir en français » SOUS LE DOIGT (#26316) : la marque vit dans une barre qui laisse passer les gestes, au-dessus d'une
+   story de texte plein écran. Peinte mais recouverte, elle ne se voit pas d'un témoin de DOM : seul un vrai clic le dit. */
+{
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR', serviceWorkers: 'block' });
+  const page = await context.newPage();
+  await page.goto(`${BASE}/story/st-amie-1`, { waitUntil: 'load' });
+  const toggle = page.getByRole('button', { name: 'Voir en français' });
+  const original = await page.getByText('Hello from the park!').waitFor({ timeout: FACT_CEILING_MS }).then(() => true, () => false);
+  check(original, '#26316 : la story anglaise se lit d’abord dans sa langue');
+  const clicked = await toggle.click({ timeout: 4000 }).then(() => true, () => false);
+  check(clicked, '#26316 : « Voir en français » est peinte mais ne reçoit pas le toucher');
+  const translated = await page.getByText('Bonjour depuis le parc !').waitFor({ timeout: 4000 }).then(() => true, () => false);
+  check(translated, '#26316 : « Voir en français » ne montre pas la traduction de la story');
+  check(/\/story\/st-amie-1$/.test(new URL(page.url()).pathname), '#26316 : toucher la traduction fait quitter la story');
+  await context.close();
+}
+
 const clair = await runScheme('light');
 const sombre = await runScheme('dark');
 check(

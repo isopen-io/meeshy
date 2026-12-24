@@ -443,6 +443,11 @@ describe('la barre basse de la story : légende, rail, « Répondre… »', () =
     expect(calls).toEqual(['reply']);
   });
 
+  test('la marque de traduction reçoit le toucher dans une barre qui le laisse passer (#26316)', () => {
+    const el = mount(bottomBar({ showsCaption: false, translation: <button type="button">Voir en français</button> }));
+    expect(el.querySelector('[data-story-translation]')?.className).toContain('pointer-events-auto');
+  });
+
   test('loi 4 — la story d’autrui seule offre la réponse : sans rappel, aucune capsule', () => {
     const el = mount(bottomBar());
     expect(el.querySelector('[data-viewer-reply]')).toBeNull();

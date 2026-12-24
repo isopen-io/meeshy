@@ -334,7 +334,7 @@ export function StoryBottomBar({
                   />
                 )}
               </CaptionFold> : null}
-              {mark}
+              {mark === null ? null : <div data-story-translation="" className="pointer-events-auto self-start">{mark}</div>}
               </>
             ),
           }
