@@ -240,6 +240,7 @@ private fun ConversationListRow(
             nowMillis = now,
             hasPendingSync = signals.hasPendingSync(conversation.id),
             here = signals.peerHere(conversation, currentUserId).toAvatarHere(),
+            peekers = signals.peekers.usersIn(conversation.id),
             isDragging = isDragging,
         ),
         actions = actions,

@@ -46,6 +46,7 @@ extension MeeshyApp {
             // VoIP push / CallKit.
             MessageSocketManager.shared.emitAppForeground(true)
             ConversationViewingReporter.shared.setForeground(true)
+            ConversationPeekReporter.shared.setForeground(true)
             Task { await AuthManager.shared.refreshCurrentUserProfile() }
             // Only rearm the socket + backfill if we ACTUALLY backgrounded.
             // A transient .inactive→.active (Control Center, notification
@@ -72,6 +73,7 @@ extension MeeshyApp {
             // a VoIP push (CallKit) — a suspended socket can't ring.
             MessageSocketManager.shared.emitAppForeground(false)
             ConversationViewingReporter.shared.setForeground(false)
+            ConversationPeekReporter.shared.setForeground(false)
             LastScreenKeeper.shared.markProven()
             // Delegate the whole background entry to a single
             // coordinator guarded by a beginBackgroundTask. The

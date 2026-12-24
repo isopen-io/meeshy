@@ -102,4 +102,21 @@ class ConversationRoomRegistryTest {
         assertThat(h.registry.joinedRooms).isEmpty()
         job.cancel()
     }
+
+    @Test
+    fun `quitter une salle tenue se dit une fois, une salle inconnue jamais`() = runTest {
+        val h = Harness(testScheduler)
+        h.registry.attach()
+        val left = mutableListOf<String>()
+        backgroundScope.launch { h.registry.left.collect { left += it } }
+        runCurrent()
+
+        h.opens.open("a")
+        h.opens.close("a")
+        h.registry.leave("a")
+        h.registry.leave("b")
+        runCurrent()
+
+        assertThat(left).containsExactly("a")
+    }
 }

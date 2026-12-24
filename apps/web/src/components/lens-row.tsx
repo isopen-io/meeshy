@@ -42,13 +42,14 @@ import { currentInterfaceLanguage, interfaceLanguageOf } from '@/lib/interface-l
 import { avatarOf, initialsOf, isGroup, peerOf, presenceKeyOf, titleOf } from '@/lib/view/conversation';
 import { servedRingOf, useRingDesign } from '@/lib/profile-decor/author-ring';
 import { usePresence } from '@/lib/view/use-presence';
+import { peekerNameIn } from '@/lib/view/use-peek-spoken';
 import { useListeningBand } from '@/lib/now-playing/listening-band';
 import { usePersonAvatarSignals } from '@/lib/view/use-person-avatar-signals';
 import { useConversationPreview } from '@/lib/view/use-conversation-preview';
 import { navigate, useIsCurrentPath } from '@/lib/router';
 import { Link, href } from '@/routes/route-table';
 
-import { Avatar } from './avatar';
+import { ConversationAvatar, PeekSpoken } from './conversation-avatar';
 import { Glyph } from './glyph';
 import { LensJoinCallButton, LensPreviewLine } from './lens-preview-line';
 import { LensCategoryPill } from './lens-category-pill';
@@ -569,7 +570,8 @@ function LensRowImpl({
             data-lens-avatar-door
             className="flex shrink-0 rounded-full"
           >
-            <Avatar
+            <ConversationAvatar
+              conversationId={conversation.id}
               initials={initialsOf(title)}
               color={accent}
               size={44}
@@ -590,7 +592,8 @@ function LensRowImpl({
             aria-hidden
             tabIndex={-1}
           >
-            <Avatar
+            <ConversationAvatar
+              conversationId={conversation.id}
               initials={initialsOf(title)}
               color={accent}
               size={44}
@@ -601,7 +604,8 @@ function LensRowImpl({
             />
           </Link>
         ) : (
-          <Avatar
+          <ConversationAvatar
+            conversationId={conversation.id}
             initials={initialsOf(title)}
             color={accent}
             size={44}
@@ -710,6 +714,7 @@ function LensRowImpl({
                 {peerListening.spoken}
               </span>
             )}
+            <PeekSpoken conversationId={conversation.id} language={labelLanguage} nameOf={peekerNameIn(conversation, viewerId)} />
             {/* LA SOURDINE SE VOIT (#10598) — la cloche barrée après le nom,
                 miroir du 🔕 d'iOS (`LentilleConversationRow.swift:262`) : le
                 fondu du chrome seul ne se lisait pas. Le glyphe porte le mot,

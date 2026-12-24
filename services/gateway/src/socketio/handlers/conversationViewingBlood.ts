@@ -86,6 +86,10 @@ export class BloodViewings {
     return conversationId === undefined || held.has(conversationId);
   }
 
+  heldBy(socketId: string): readonly string[] {
+    return [...(this.bySocket.get(socketId)?.conversationIds ?? [])];
+  }
+
   async open(socketId: string, userId: string, conversationId: string): Promise<void> {
     const before = [...(this.bySocket.get(socketId)?.conversationIds ?? [])];
     if (!before.includes(conversationId)) {

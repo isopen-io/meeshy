@@ -20,6 +20,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { ConversationPeekingHandler } from '../handlers/ConversationPeekingHandler';
 import { ConversationViewingHandler } from '../handlers/ConversationViewingHandler';
 import { getSocketRateLimiter } from '../../utils/socket-rate-limiter';
+import { closeConversationScreen, expireConversationRooms } from '../conversationRooms';
 import type { SocketUser } from '../utils/socket-helpers';
 
 const CONV = '507f1f77bcf86cd799439021';
@@ -27,6 +28,7 @@ const ALICE = '507f1f77bcf86cd7994391a1';
 const BOB = '507f1f77bcf86cd7994391b2';
 const CAROL = '507f1f77bcf86cd7994391c3';
 const MALLORY = '507f1f77bcf86cd7994391d4';
+const DAVE = '507f1f77bcf86cd7994391e5';
 const MEMBERS = [ALICE, BOB, CAROL, MALLORY];
 
 const prismaStub = {
@@ -65,7 +67,7 @@ describe('« Épie la conversation » — e2e sur de vraies sockets', () => {
       socketToUser,
     };
     const later: { peeking?: ConversationPeekingHandler } = {};
-    const viewing = new ConversationViewingHandler({ ...deps, onOpened: opening => later.peeking?.opened(opening) });
+    const viewing = new ConversationViewingHandler({ ...deps, onOpened: opening => later.peeking?.opened(opening), onClosed: ids => later.peeking?.closed(ids) });
     const peeking = new ConversationPeekingHandler({ ...deps, viewing });
     later.peeking = peeking;
 
@@ -73,9 +75,10 @@ describe('« Épie la conversation » — e2e sur de vraies sockets', () => {
       const userId = socket.handshake.auth.userId as string;
       viewing.listen(socket as never);
       peeking.listen(socket as never);
+      socket.on(CLIENT_EVENTS.CONVERSATION_LEAVE, () => closeConversationScreen(socket as never, CONV));
       connectedUsers.set(userId, { id: userId, socketId: socket.id, isAnonymous: false, language: 'fr' } as SocketUser);
       socketToUser.set(socket.id, userId);
-      await socket.join([ROOMS.user(userId), ROOMS.conversation(CONV)]);
+      await socket.join(MEMBERS.includes(userId) ? [ROOMS.user(userId), ROOMS.conversation(CONV)] : [ROOMS.user(userId)]);
       socket.emit(SERVER_EVENTS.AUTHENTICATED, { success: true, user: { id: userId } });
       await peeking.afterAuthentication(socket as never);
     });
@@ -142,5 +145,40 @@ describe('« Épie la conversation » — e2e sur de vraies sockets', () => {
     ]);
     const peeksOf = ({ received }: { received: readonly Received[] }) => received.filter(({ event }) => event.startsWith('peeking:'));
     expect([mallory, lateMallory, bob, bobTablet].flatMap(peeksOf)).toEqual([]);
+  });
+
+  it('un membre qui a fermé le fil et revient à sa liste voit 👀 naître et finir ; un étranger ou un membre retiré, jamais', async () => {
+    const seen = { userId: BOB, conversationId: CONV };
+    const bob = await connect(BOB);
+    const alice = await connect(ALICE);
+    const carol = await connect(CAROL);
+    const mallory = await connect(MALLORY);
+    const outsider = await connect(DAVE);
+    [alice, carol, mallory, outsider].forEach(({ socket }) => socket.emit(CLIENT_EVENTS.CONVERSATION_LEAVE, { conversationId: CONV }));
+    await settle();
+    const removed = await io.in(ROOMS.user(CAROL)).fetchSockets();
+    await Promise.all(removed.map(socket => expireConversationRooms(socket, CONV)));
+
+    bob.socket.emit(CLIENT_EVENTS.PEEKING_START, { conversationId: CONV });
+    await settle();
+    bob.socket.emit(CLIENT_EVENTS.PEEKING_STOP, { conversationId: CONV });
+    await settle();
+    expect(alice.received).toEqual([
+      { event: SERVER_EVENTS.PEEKING_START, data: seen },
+      { event: SERVER_EVENTS.PEEKING_STOP, data: seen },
+    ]);
+    expect([carol, mallory, outsider].flatMap(({ received }) => received)).toEqual([]);
+  });
+
+  it('un membre qui ferme le fil PENDANT l’épiage en reçoit la fin', async () => {
+    const bob = await connect(BOB);
+    const alice = await connect(ALICE);
+    bob.socket.emit(CLIENT_EVENTS.PEEKING_START, { conversationId: CONV });
+    await settle();
+    alice.socket.emit(CLIENT_EVENTS.CONVERSATION_LEAVE, { conversationId: CONV });
+    await settle();
+    bob.socket.disconnect();
+    await settle();
+    expect(alice.received.map(({ event }) => event)).toEqual([SERVER_EVENTS.PEEKING_START, SERVER_EVENTS.PEEKING_STOP]);
   });
 });

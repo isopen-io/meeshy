@@ -1579,3 +1579,16 @@ mouvement, passe au-dessus du verre et montre un rectangle noir avant la premiè
 **Décision.** La vignette et le bandeau tiré montrent l'autre par `CallVignettePeerVideo` (la `TextureView` du cadre en
 direct, 30 images par seconde), et l'avatar reste composé dessous. Ma propre vidéo reste une surface : elle est cachée
 tant que la forme arrive. En audio, aucun relais : le bandeau paraît comme avant, comme sur iOS.
+
+## ADR-054 — 👀 « quelqu'un épie cette conversation » : un signal à côté de « est dans la conversation », jamais un second (2026-12-24, #26259, parent #26255)
+
+**Décision.**
+- **Deux lois pures, deux classes socket.** `PeekingLedger` dit qui épie, `PeekingReporterLaw` dit quoi annoncer (`:core:model`) ; `ConversationPeekingBinding` et `ConversationPeekingReporter` ne font que brancher. « Est dans la conversation » l'emporte dans le registre, quel que soit l'ordre d'arrivée.
+- **Un aperçu ne marque rien lu.** Écrire depuis la bannière tirée, c'est entrer : `ConversationPeekEntry` arrête l'épiage, annonce le regard et marque lu. Une conversation verrouillée, dont l'aperçu ne montre rien, n'annonce rien.
+- **La liste lit 👀 dans les signaux de ligne** ; les autres surfaces par `rememberConversationPeekers(id)`, au plus bas niveau. Un renouvellement ne change pas la valeur : aucune ligne ne se redessine.
+- **L'emoji se pose par `conversationPeekSlot` ou `ConversationPeekOverlay`** : l'hôte n'écrit ni taille ni position, `AvatarBadgeLayout.peek` les donne.
+- **Les écouteurs se reposent à chaque session** : `SocketManager.disconnect` oublie ceux qui y sont inscrits.
+
+**Écarté.** Un `LocalConversationPeekers` lu par `MeeshyAvatar` lui-même : l'atome ne sait pas si l'avatar est celui d'une conversation ou d'une personne, et 👀 serait apparu sur des profils.
+
+**Preuve.** `ConversationPeekingTest`, `PeekingReporterLawTest`, `SocketEventsPeekingTest`, `AvatarBadgeLayoutTest` (`:core:model`) ; `ConversationPeekingBindingTest`, `ConversationPeekingReporterTest`, `ConversationPeekEntryTest` (`:sdk-core`) ; `ConversationPeekSurfacesTest` (`:sdk-ui`) ; `ConversationRowRecompositionTest`, `ConversationPeekViewModelTest` (`:feature:conversations`).

@@ -162,6 +162,7 @@ struct ProfileSharedConversationTile: View {
                     accentColor: conversation.accentColor,
                     avatarURL: conversation.avatar ?? conversation.participantAvatarURL
                 )
+                .overlay { ConversationPeekOverlay(conversationId: conversation.id, avatarSize: AvatarContext.userListItem.size) }
                 VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                     Text(conversation.name)
                         .meeshyScaledFont(MeeshyFont.labelSize, weight: .medium)
@@ -185,5 +186,6 @@ struct ProfileSharedConversationTile: View {
         .buttonStyle(MeeshyPointerPlainButtonStyle(shape: .rectangle))
         .disabled(access == .closed)
         .opacity(access == .closed ? 0.35 : 1)
+        .conversationPeekSpeech(conversationId: conversation.id)
     }
 }

@@ -61,6 +61,7 @@ internal fun ConversationFlatRow(
             storyRing = model.storyRing,
             moodEmoji = model.moodEmoji,
             here = model.here,
+            isPeeked = model.peekers.isNotEmpty(),
             imageUrl = model.conversation.displayedAvatar(model.currentUserId),
             decorRing = model.conversation.displayedAvatarRing(model.currentUserId),
             gestures = avatarGestures,

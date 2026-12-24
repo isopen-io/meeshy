@@ -74,7 +74,7 @@ const HOOK_NAMES = [
   'useThreadInsets',
   'useThreadChromeSignals',
   'useThreadTyping',
-  'useConversationViewing',
+  'useThreadPresence',
   'useHereIn',
   'useActiveIn',
   'useFocusedIn',

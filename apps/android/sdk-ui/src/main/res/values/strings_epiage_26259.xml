@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- TalkBack : ce que dit 👀 sur une conversation que quelqu'un regarde sans l'ouvrir (#26259). -->
+    <string name="conversation_peek_a11y_named">%1$s is peeking at the conversation</string>
+    <plurals name="conversation_peek_a11y_count">
+        <item quantity="one">%1$d person is peeking at the conversation</item>
+        <item quantity="other">%1$d people are peeking at the conversation</item>
+    </plurals>
+</resources>

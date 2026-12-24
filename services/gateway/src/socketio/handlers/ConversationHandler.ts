@@ -8,7 +8,7 @@
 import type { MeeshySocket as Socket } from '../typed-socket';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
 import { normalizeConversationId, type SocketUser } from '../utils/socket-helpers';
-import { SERVER_EVENTS, ROOMS, type ReadStatusUpdatedEventData } from '@meeshy/shared/types/socketio-events';
+import { SERVER_EVENTS, type ReadStatusUpdatedEventData } from '@meeshy/shared/types/socketio-events';
 import { conversationStatsService, type OnlineUserInfo } from '../../services/ConversationStatsService';
 import type { PresenceViewer, PresenceVisibilityService } from '../../services/PresenceVisibilityService';
 import { validateSocketEvent } from '../../middleware/validation.js';
@@ -16,6 +16,7 @@ import { SocketConversationJoinSchema, SocketConversationLeaveSchema } from '../
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import type { MessageReadStatusService } from '../../services/MessageReadStatusService.js';
 import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../utils/socket-rate-limiter.js';
+import { closeConversationScreen, openConversationScreen } from '../conversationRooms.js';
 import { bridgeComputed } from '../unreadBridgeField.js';
 import {
   liveSocketsOf,
@@ -233,8 +234,7 @@ export class ConversationHandler {
         }
       }
 
-      const room = ROOMS.conversation(normalizedId);
-      await socket.join(room);
+      await openConversationScreen(socket, normalizedId);
       // #23892 — la socket est DANS la room : tout départ antérieur est caduc.
       // Posé juste après la jonction, avant les rattrapages qui suivent : ceux-ci
       // peuvent échouer sans que le fait cesse d'être vrai, et un fait de départ
@@ -483,8 +483,7 @@ export class ConversationHandler {
         }
       }
 
-      const room = ROOMS.conversation(normalizedId);
-      await socket.leave(room);
+      await closeConversationScreen(socket, normalizedId);
       // #23892 — la SEULE inscription d'un départ délibéré. Sans elle, la socket
       // est hors de la room pour `io.to(ROOMS.conversation(...))` et tenue pour
       // joignable par `offlineParticipantQueue` : les deux canaux manquent le

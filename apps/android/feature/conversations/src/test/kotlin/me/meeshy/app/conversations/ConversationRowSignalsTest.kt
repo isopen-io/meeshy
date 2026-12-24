@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ApiParticipant
 import me.meeshy.sdk.model.presence.ConversationHere
+import me.meeshy.sdk.model.presence.ConversationPeekers
 import me.meeshy.sdk.model.presence.ConversationViewers
 import me.meeshy.sdk.model.presence.ViewingChange
 import me.meeshy.sdk.model.presence.ViewingEvent
@@ -74,5 +75,21 @@ class ConversationRowSignalsTest {
         val signals = ConversationRowSignals(viewers = viewersWith("a", "g1"))
 
         assertThat(signals.peerHere(group("g1"), "me")).isEqualTo(ConversationHere.ABSENT)
+    }
+
+    @Test
+    fun `peekers reach the rows of a direct conversation and of a group alike`() = runTest {
+        val peekers = MutableStateFlow(ConversationPeekers())
+        val source = rowSignalsSource(MutableStateFlow(emptySet()), MutableStateFlow(ConversationViewers()), peekers)
+
+        source.observe().test {
+            assertThat(awaitItem().peekers.usersIn("g1")).isEmpty()
+
+            peekers.value = ConversationPeekers(mapOf("g1" to setOf("a", "b"), "c1" to setOf("peer")))
+            val signals = awaitItem()
+            assertThat(signals.peekers.usersIn("g1")).containsExactly("a", "b")
+            assertThat(signals.peekers.usersIn("c1")).containsExactly("peer")
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 }

@@ -110,10 +110,14 @@ public object ViewingReporterLaw {
             openings = openings,
             visibleScreens = state.visibleScreens - id,
             covers = if (openings.isEmpty()) 0 else state.covers,
-            viewingConversationId = state.viewingConversationId.takeIf { it != id },
+            viewingConversationId = state.viewingConversationId.takeIf { it != id } ?: beneath(state, openings.keys),
         )
         return transition(state, next).copy(wasLastScreen = true)
     }
+
+    /** La conversation restée à l'écran SOUS celle qui se ferme (l'aperçu tiré d'une bannière, où l'on vient d'écrire). */
+    private fun beneath(state: ViewingReporterState, stillOpen: Set<String>): String? =
+        stillOpen.lastOrNull { (state.visibleScreens[it] ?: 1) > 0 }
 
     private fun screenAppeared(state: ViewingReporterState, id: String): ViewingStep {
         if (id.isEmpty()) return ViewingStep(state)

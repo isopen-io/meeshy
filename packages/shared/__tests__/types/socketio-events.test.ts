@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import { CLIENT_EVENTS, SERVER_EVENTS } from '../../types/socketio-events';
 import { CALL_RECORDING_CLIENT_EVENTS, CALL_RECORDING_SERVER_EVENTS } from '../../types/socketio-events/call-recording-event-names';
@@ -147,6 +148,20 @@ describe('les délais de l’épiage tiennent ensemble (#26255)', () => {
     expect(PEEKING_TIMING).toEqual({ renewMs: 10_000, relayMs: 15_000, serverExpiryMs: 30_000, clientExpiryMs: 45_000 });
     expect(serverExpiryMs).toBeGreaterThan(2 * renewMs);
     expect(clientExpiryMs).toBeGreaterThan(relayMs + 2 * renewMs);
+  });
+
+  it('iOS et Android tiennent les deux délais du client, à l’identique du contrat', () => {
+    const constantIn = (path: string, declaration: RegExp): number =>
+      Number(declaration.exec(readFileSync(new URL(`../../../../${path}`, import.meta.url), 'utf8'))?.[1]?.replaceAll('_', ''));
+    const swift = 'packages/MeeshySDK/Sources/MeeshySDK/Models/ConversationPeekers.swift';
+    const kotlin = 'apps/android/core/model/src/main/kotlin/me/meeshy/sdk/model/presence/ConversationPeeking.kt';
+    const { renewMs, clientExpiryMs } = PEEKING_TIMING;
+    expect({
+      iosRenew: constantIn(swift, /let renewal: TimeInterval = (\d+)/) * 1_000,
+      iosExpiry: constantIn(swift, /let clientExpiry: TimeInterval = (\d+)/) * 1_000,
+      androidRenew: constantIn(kotlin, /RENEW_MS: Long = ([\d_]+)L/),
+      androidExpiry: constantIn(kotlin, /CLIENT_EXPIRY_MS: Long = ([\d_]+)L/),
+    }).toEqual({ iosRenew: renewMs, iosExpiry: clientExpiryMs, androidRenew: renewMs, androidExpiry: clientExpiryMs });
   });
 
   it('un nom distinct de « regarde » : une version livrée ne lit jamais l’épiage comme une ouverture', () => {
