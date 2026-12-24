@@ -137,7 +137,8 @@ const signalsOf = (device: Device) =>
     .filter((r) => r.event === CALL_EVENTS.SIGNAL)
     .map((r) => (r.payload.signal?.type === 'ice-candidate' ? r.payload.signal.candidate : r.payload.signal?.type));
 const answersOf = (device: Device) => signalsOf(device).filter((type) => type === 'answer').length;
-const toldAnsweredElsewhere = (device: Device) => device.received.some((r) => r.event === CALL_EVENTS.ALREADY_ANSWERED);
+const answeredElsewhereCount = (device: Device) => device.received.filter((r) => r.event === CALL_EVENTS.ALREADY_ANSWERED).length;
+const toldAnsweredElsewhere = (device: Device) => answeredElsewhereCount(device) > 0;
 
 const candidateLine = (n: number) => `candidate:${n} 1 udp 2122260223 10.0.0.${n} 5000${n} typ host`;
 const signal = (from: string, to: string, type: 'offer' | 'answer') => ({ type, from, to, sdp: SDP });
@@ -256,11 +257,16 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
     await send(winner, callId, signal(callee, caller, 'answer'));
     await settle();
 
+    const mirrored = answeredElsewhereCount(loser);
     const hangup = await ack(loser.socket, CALL_EVENTS.END, { callId, reason: 'rejected' });
+    const toldAtHangup = answeredElsewhereCount(loser) - mirrored;
     const rejoin = await join(loser, callId);
+    const toldAtRejoin = answeredElsewhereCount(loser) - mirrored - toldAtHangup;
     await send(callerDevice, callId, candidate(caller, callee, 1));
     await settle();
 
+    expect(mirrored).toBe(1);
+    expect([toldAtHangup, toldAtRejoin]).toEqual([1, 1]);
     expect(hangup.success).toBe(true);
     expect(rejoin.success).toBe(true);
     expect(rejoin.data?.callSession).toBeDefined();
@@ -277,11 +283,14 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
     await send(web, callId, signal(callee, caller, 'answer'));
     await settle();
 
+    const mirrored = answeredElsewhereCount(iphone);
     await join(iphone, callId);
+    const toldAtJoin = answeredElsewhereCount(iphone) - mirrored;
     await send(callerDevice, callId, candidate(caller, callee, 1));
     await settle();
 
-    expect(toldAnsweredElsewhere(iphone)).toBe(true);
+    expect(mirrored).toBe(1);
+    expect(toldAtJoin).toBe(1);
     expect(signalsOf(web)).toEqual(['offer', candidateLine(1)]);
     expect(signalsOf(iphone)).toEqual([]);
   }, 20_000);
@@ -302,27 +311,32 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
     expect(signalsOf(iphone)).toContain(candidateLine(1));
   }, 20_000);
 
-  it('l’appareil gagnant perd son réseau puis revient sur une socket neuve : il reprend l’appel', async () => {
-    const { callId, caller, callee, callerDevice, phones: [winner, loser] } = await ringing();
-    await send(winner, callId, signal(callee, caller, 'answer'));
-    await settle();
+  it.each([['la passerelle a vu la coupure', true], ['la passerelle tient encore l’ancienne socket', false]])(
+    'l’appareil gagnant perd son réseau 5 s puis revient sur une socket neuve (%s) : il reprend l’appel',
+    async (_label, dropSeen) => {
+      const { callId, caller, callee, callerDevice, phones: [winner, loser] } = await ringing();
+      await send(winner, callId, signal(callee, caller, 'answer'));
+      await settle();
 
-    winner.socket.disconnect();
-    await settle();
-    skewMs += 5_000;
-    const back = await device(callee);
-    await join(back, callId);
-    await send(back, callId, candidate(callee, caller, 1));
-    await send(callerDevice, callId, candidate(caller, callee, 2));
-    await join(loser, callId);
-    await send(loser, callId, candidate(callee, caller, 3));
-    await settle();
+      if (dropSeen) winner.socket.disconnect();
+      await settle();
+      skewMs += 5_000;
+      const back = await device(callee);
+      await join(back, callId);
+      await send(back, callId, candidate(callee, caller, 1));
+      await send(callerDevice, callId, candidate(caller, callee, 2));
+      await join(loser, callId);
+      await send(loser, callId, candidate(callee, caller, 3));
+      await settle();
 
-    expect(toldAnsweredElsewhere(back)).toBe(false);
-    expect(signalsOf(back)).toContain(candidateLine(2));
-    expect(signalsOf(callerDevice)).toEqual(['answer', candidateLine(1)]);
-    expect(signalsOf(loser)).toEqual(['offer']);
-  }, 20_000);
+      expect(toldAnsweredElsewhere(back)).toBe(false);
+      expect(signalsOf(back)).toContain(candidateLine(2));
+      expect(signalsOf(callerDevice)).toEqual(['answer', candidateLine(1)]);
+      expect(signalsOf(loser)).toEqual(['offer']);
+      expect(signalsOf(winner)).toEqual(['offer']);
+    },
+    20_000,
+  );
 
   it('plus de 30 s après le décroché, l’autre appareil rejoint volontairement et reprend l’appel', async () => {
     const { callId, caller, callee, callerDevice, phones: [first, second] } = await ringing();
@@ -343,7 +357,7 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
     expect(toldAnsweredElsewhere(first)).toBe(false);
   }, 20_000);
 
-  it('LIMITE — l’ancien tenant, évincé sans avertissement, termine encore l’appel repris en raccrochant', async () => {
+  it('LIMITE (#26247) — l’ancien tenant, évincé sans avertissement, termine encore l’appel repris en raccrochant', async () => {
     const { callId, caller, callee, callerDevice, phones: [first, second] } = await ringing();
     await send(first, callId, signal(callee, caller, 'answer'));
     await settle();
