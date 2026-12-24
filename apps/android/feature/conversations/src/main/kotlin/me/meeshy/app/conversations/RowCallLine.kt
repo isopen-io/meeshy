@@ -1,6 +1,5 @@
 package me.meeshy.app.conversations
 
-import me.meeshy.sdk.model.call.ActiveCallIdentity.Presence
 import me.meeshy.sdk.model.preview.ConversationActiveCall
 
 /**
@@ -19,18 +18,18 @@ data class RowCallLine(val text: String, val isVideo: Boolean) {
         private const val COUNT_SHOWN_ABOVE = 2
 
         /**
-         * `null` quand la ligne ne dit rien de l'appel : aucun appel servi (ou sans identifiant), ligne
-         * verrouillée (son contenu est masqué), ou appel qui vient de finir sur CET appareil — la pastille
-         * « Joindre » disparaît alors aussi.
+         * `null` quand la ligne ne dit rien de l'appel : aucun appel servi (ou sans identifiant), ou ligne
+         * verrouillée (son contenu est masqué). La fin locale de l'appel ne la retire pas : comme sur iOS
+         * (`ActiveCallIdentity.Presence.endedHere`), seule la pastille s'en va, le temps que le serveur
+         * retire l'appel.
          */
         fun of(
             call: ConversationActiveCall?,
             isLocked: Boolean,
-            presence: Presence,
             audioName: String,
             videoName: String,
         ): RowCallLine? {
-            if (call == null || call.id.isBlank() || isLocked || presence == Presence.EndedHere) return null
+            if (call == null || call.id.isBlank() || isLocked) return null
             val isVideo = call.kind == VIDEO_KIND
             val named = if (isVideo) videoName else audioName
             val text = if (call.participantCount > COUNT_SHOWN_ABOVE) "$named ${call.participantCount} 👥" else named

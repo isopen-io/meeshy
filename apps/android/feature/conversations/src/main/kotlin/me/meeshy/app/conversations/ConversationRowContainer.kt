@@ -83,20 +83,13 @@ internal fun ConversationRowContainer(
     val previewLabels = lastMessagePreviewLabels()
     val draftLine = draftPreview(model.draft, previewLabels)
     val typingLine = typingPreview(model.typingDisplayName, stringResource(R.string.conversations_preview_typing))
-    val line2 = ConversationRowPrecedence.line2(hasTyping = typingLine != null, hasDraft = draftLine != null)
-    val callIdentity = LocalActiveCallIdentity.current
-    val joinPresence = remember(callIdentity, conversation.id) { callIdentity.presenceInConversation(conversation.id) }
-    // Comme la rangée iOS (`ConversationRowLine2Kind`), la frappe et le brouillon gardent la ligne 2 : la ligne
-    // d'appel ne prend la place que de l'aperçu du dernier message.
-    val callLine = RowCallLine.of(
-        call = conversation.activeCall,
-        isLocked = model.isLocked,
-        presence = joinPresence,
-        audioName = stringResource(R.string.row_call_live_audio),
-        videoName = stringResource(R.string.row_call_live_video),
-    ).takeIf { line2 == RowLine2.PREVIEW }
     val rowPreview = conversationRowPreview(
-        call = callLine,
+        call = RowCallLine.of(
+            call = conversation.activeCall,
+            isLocked = model.isLocked,
+            audioName = stringResource(R.string.row_call_live_audio),
+            videoName = stringResource(R.string.row_call_live_video),
+        ),
         typingLine = typingLine,
         draft = draftLine,
         summary = messageSummaryLine(
@@ -112,6 +105,7 @@ internal fun ConversationRowContainer(
             ),
         ),
     )
+    val line2 = ConversationRowPrecedence.line2(hasTyping = typingLine != null, hasDraft = draftLine != null)
     val capabilities = remember(conversation, model.currentUserPrefs) {
         ConversationRowMenuCapabilities.make(conversation, model.currentUserPrefs)
     }
@@ -126,15 +120,12 @@ internal fun ConversationRowContainer(
     val spokenPoints = engagement?.let { conversationEngagementDescription(it) }
     val label = rowAccessibilityLabel(model, title, rowPreview, timeLabel, isPinned, isMuted, spokenPoints)
     val opensHint = stringResource(R.string.conversations_row_opens_conversation)
+    val callIdentity = LocalActiveCallIdentity.current
+    val joinPresence = remember(callIdentity, conversation.id) { callIdentity.presenceInConversation(conversation.id) }
     val inTheCall = ConversationRowJoinCall.isInTheCall(joinPresence)
     val returnToCall = LocalReturnToActiveCall.current
     val joinCallDescription = stringResource(ConversationRowJoinCall.chipDescription(inTheCall))
-    val showsJoin = ConversationRowJoinCall.isVisible(
-        callInProgress = model.callInProgress,
-        isLocked = model.isLocked,
-        isTyping = line2 == RowLine2.TYPING,
-        presence = joinPresence,
-    )
+    val showsJoin = ConversationRowJoinCall.isVisible(callLine = rowPreview.call, presence = joinPresence)
     val onJoinOrReturn = if (inTheCall) returnToCall else actions.onJoinCall
     val scale by animateFloatAsState(
         targetValue = ConversationRowAppearance.dragScale(model.isDragging),

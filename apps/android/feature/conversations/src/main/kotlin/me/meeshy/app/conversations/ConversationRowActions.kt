@@ -180,6 +180,4 @@ internal data class ConversationRowModel(
     val spokenPoints: String? = null,
     /** Une mutation de la conversation (épingle, muet, archive, section) n'est pas encore livrée. */
     val hasPendingSync: Boolean = false,
-    /** Un appel est en cours et rejoignable dans cette conversation. */
-    val callInProgress: Boolean = false,
 )

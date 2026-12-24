@@ -68,7 +68,7 @@ class ConversationRowActiveCallCasesTest {
     }
 
     @Test
-    fun `chaque cas d'appel en cours rend le texte, l'icône et le ton du contrat`() {
+    fun `chaque cas d'appel en cours rend le texte et l'icône du contrat`() {
         cases.forEach { case ->
             val id = case.text("id")
             val input = case.getValue("input").jsonObject

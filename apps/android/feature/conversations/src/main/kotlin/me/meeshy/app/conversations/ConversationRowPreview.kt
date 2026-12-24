@@ -64,7 +64,9 @@ fun conversationRowPreview(
  * the summary; their kind stays STANDARD (their accent styling is the isAccent
  * flag, not the kind).
  *
- * A [call] in progress outranks everything (shared contract, priority 1 of `composeConversationPreview`).
+ * A [call] in progress replaces the last message only (shared contract, priority 1 of
+ * `composeConversationPreview`): as on iOS (`ConversationRowLine2Kind`), typing and draft are decided by
+ * the row BEFORE the composed preview, so they keep line 2.
  */
 fun conversationRowPreview(
     typingLine: String?,
@@ -72,9 +74,9 @@ fun conversationRowPreview(
     summary: SummaryLine,
     call: RowCallLine? = null,
 ): RowPreview = when {
-    call != null -> RowPreview(call.text, isAccent = false, call = call)
     typingLine != null -> RowPreview(typingLine, isAccent = true, kind = MessageSummaryKind.STANDARD)
     draft != null -> draft.asRowPreview()
+    call != null -> RowPreview(call.text, isAccent = false, call = call)
     else -> RowPreview(
         summary.text,
         isAccent = false,
