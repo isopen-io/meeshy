@@ -394,7 +394,7 @@ export default function CallIncomingBanner({ call, screenCovered }: { readonly c
     if (answered) return;
     setAnswered(true);
     impact('medium');
-    const landing = full ? 'full' : bannerAnswerLanding({ isVideo: video, cameraOn: choice.cameraOn && !cameraRefused.current, screenCovered: screenCovered?.() ?? stageRaisedOverModal(card.current) });
+    const landing = full ? 'full' : bannerAnswerLanding({ isVideo: video, choice, cameraRefused: cameraRefused.current, screenCovered: screenCovered?.() ?? stageRaisedOverModal(card.current) });
     /* Le cadre se relève AVANT le décroché : la sonnerie finie, la carte n'est plus rendue que par la relève. */
     if (landing === 'bubble') handToVignette(card.current, call);
     callActions.accept(incomingAcceptOptions(choice));

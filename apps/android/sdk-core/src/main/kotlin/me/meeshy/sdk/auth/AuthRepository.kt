@@ -565,7 +565,7 @@ class AuthRepository @Inject constructor(
         // Comme l'épingle du Kernel (#25158) : à la prochaine connexion, le premier ajout redemandera le code.
         if (!keepTokens) leaving?.let {
             sessionRepository.forgetIdentity(it)
-            withContext(Dispatchers.IO) { kernelPins?.forget(it) }
+            kernelPins?.let { pins -> withContext(Dispatchers.IO) { pins.forget(it) } }
         }
         // Un seul plan de fermeture (surfaces d'extension d'abord), comme iOS : jetons deja vides, donc widgets et
         // raccourcis se repeignent deconnectes.

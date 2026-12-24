@@ -9,6 +9,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.call.CallRecordingKind
+import me.meeshy.sdk.model.call.CallRecordingRegime
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -75,7 +76,7 @@ class CallRecordingConsentCardSemanticsTest {
     @Test
     fun `the kind panel offers audio and video`() {
         val picked = mutableListOf<CallRecordingKind>()
-        rule.setContent { MeeshyTheme { CallRecordingKindPanel(onPick = { picked += it }) } }
+        rule.setContent { MeeshyTheme { CallRecordingKindPanel(regime = CallRecordingRegime.Open, onPick = { picked += it }) } }
         rule.onNodeWithContentDescription("Video").performClick()
         rule.onNodeWithContentDescription("Audio").performClick()
         assertThat(picked).containsExactly(CallRecordingKind.VIDEO, CallRecordingKind.AUDIO).inOrder()
@@ -84,11 +85,36 @@ class CallRecordingConsentCardSemanticsTest {
     @Test
     fun `the kind panel says everyone must accept, and each chip starts the request at once`() {
         val picked = mutableListOf<CallRecordingKind>()
-        rule.setContent { MeeshyTheme { CallRecordingKindPanel(onPick = { picked += it }) } }
+        rule.setContent { MeeshyTheme { CallRecordingKindPanel(regime = CallRecordingRegime.Open, onPick = { picked += it }) } }
         rule.onNodeWithText("Everyone must accept. Recording stops if someone joins.").assertIsDisplayed()
         rule.onNodeWithText("Audio").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         rule.onNodeWithText("Video").assertIsDisplayed().performClick()
         assertThat(picked).containsExactly(CallRecordingKind.VIDEO)
+    }
+
+    @Test
+    fun `a refused regime writes why in place of the two choices (#22294)`() {
+        rule.setContent { MeeshyTheme { CallRecordingKindPanel(regime = CallRecordingRegime.Refused, onPick = {}) } }
+        rule.onNodeWithText("No recording: end-to-end encryption is on or could not be verified").assertIsDisplayed()
+        rule.onNodeWithText("Everyone must accept. Recording stops if someone joins.").assertDoesNotExist()
+        rule.onNodeWithText("Audio").assertDoesNotExist()
+        rule.onNodeWithText("Video").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a regime not read yet offers no choice and claims no refusal`() {
+        rule.setContent { MeeshyTheme { CallRecordingKindPanel(regime = CallRecordingRegime.Unread, onPick = {}) } }
+        rule.onNodeWithText("Everyone must accept. Recording stops if someone joins.").assertIsDisplayed()
+        rule.onNodeWithText("Audio").assertDoesNotExist()
+        rule.onNodeWithText("Video").assertDoesNotExist()
+    }
+
+    @Test
+    fun `opening the panel reads the regime once`() {
+        var reads = 0
+        rule.setContent { MeeshyTheme { CallRecordingKindPanel(regime = CallRecordingRegime.Unread, onPick = {}, onOpen = { reads++ }) } }
+        rule.waitForIdle()
+        assertThat(reads).isEqualTo(1)
     }
 
     @Test
