@@ -3,6 +3,8 @@ import type { PrismaClient, UserRole } from '@meeshy/shared/prisma/client';
 import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import type { ToneProfile, ControlledUser, TraitValue } from '../graph/state';
 import { toneProfileToGlobalFields } from './profile-merger';
+import { CONVERSATION_LIFETIME_SELECT } from '@meeshy/shared/utils/conversation-analysis';
+import { WINDOW_ROW_SELECT, type WindowRow } from './message-window';
 
 // Single inactivity delay shared by pickup and pool cleanup: a user is only
 // controllable after this many hours without connecting, and is released as
@@ -10,6 +12,9 @@ import { toneProfileToGlobalFields } from './profile-merger';
 const DEFAULT_INACTIVITY_THRESHOLD_HOURS = 72;
 // Upper bound of the configurable delay (see agentConfigSchema in the gateway).
 const MAX_INACTIVITY_THRESHOLD_HOURS = 720;
+
+/** Un identifiant que MongoDB accepte ; la mémoire peut porter ceux d'un essai manuel. */
+const OBJECT_ID = /^[0-9a-f]{24}$/i;
 
 /** Jours d'oisiveté par défaut au-delà desquels un rôle AUTO rend sa place. */
 const DEFAULT_ROLE_MAX_IDLE_DAYS = 14;
@@ -749,8 +754,20 @@ export class MongoPersistence {
   async getConversationWithType(conversationId: string) {
     return this.prisma.conversation.findUnique({
       where: { id: conversationId },
-      select: { title: true, description: true, type: true },
+      select: { title: true, description: true, type: true, ...CONVERSATION_LIFETIME_SELECT },
     });
+  }
+
+  /** L'état présent des messages que la mémoire garde (`readableWindow`). */
+  async readWindowRows(messageIds: readonly string[]): Promise<readonly WindowRow[]> {
+    const ids = messageIds.filter((id) => OBJECT_ID.test(id));
+    return ids.length === 0 ? [] : this.prisma.message.findMany({ where: { id: { in: ids } }, select: WINDOW_ROW_SELECT });
+  }
+
+  /** #26374 — ce qu'une conversation à durée de vie ne garde pas : son résumé et ses instantanés. */
+  async forgetAnalysis(conversationId: string): Promise<void> {
+    await this.prisma.agentConversationSummary.deleteMany({ where: { conversationId } });
+    await this.prisma.agentAnalysisSnapshot.deleteMany({ where: { conversationId } });
   }
 
   async getRecentMessageCount(conversationId: string, withinMinutes: number, excludeAgent = false): Promise<number> {

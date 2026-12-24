@@ -120,6 +120,7 @@ function makePrisma(): any {
     },
     conversation: {
       findMany: jest.fn<any>().mockResolvedValue([]),
+      findUnique: jest.fn<any>().mockResolvedValue({ messageLifetimeSeconds: null }),
       count: jest.fn<any>().mockResolvedValue(0),
     },
     message: {

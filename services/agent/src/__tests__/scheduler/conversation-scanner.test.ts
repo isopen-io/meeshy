@@ -65,7 +65,7 @@ function makePersistence(overrides: Record<string, jest.Mock> = {}) {
       reactionBoostFactor: 1.5,
     }),
     getConversationContext: jest.fn().mockResolvedValue({ title: 'Test', description: null }),
-    getConversationWithType: jest.fn().mockResolvedValue({ type: 'group', title: 'Test' }),
+    getConversationWithType: jest.fn().mockResolvedValue({ type: 'group', title: 'Test', messageLifetimeSeconds: null }),
     getAgentMessageEngagement: jest.fn().mockResolvedValue([]),
     getRecentMessages: jest.fn().mockResolvedValue([]),
     getPotentialControlledUsers: jest.fn().mockResolvedValue([]),

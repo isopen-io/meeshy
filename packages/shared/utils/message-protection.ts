@@ -43,6 +43,26 @@ export function messageProtection(input: MessageProtectionInput): MessageProtect
   };
 }
 
+/** Les colonnes où un message déclare sa protection. À lire ENSEMBLE : l'une d'elles absente, la loi répond « ordinaire ». */
+export const MESSAGE_PROTECTION_SELECT = {
+  isViewOnce: true,
+  isBlurred: true,
+  effectFlags: true,
+  expiresAt: true,
+  ephemeralDuration: true,
+} as const;
+
+/**
+ * Le message promet de disparaître ou de se cacher : son contenu ne sort pas de
+ * Meeshy (#9572), donc il n'atteint ni l'assistant ni un fournisseur (#26387).
+ * Le CHIFFREMENT répond à une autre question et ne compte pas ici : une ligne
+ * chiffrée au repos se lit côté serveur, une ligne de bout en bout n'y a aucun clair.
+ */
+export function contentStaysInMeeshy(input: MessageProtectionInput): boolean {
+  const { ephemeral, viewOnce, blurred } = messageProtection(input);
+  return ephemeral || viewOnce || blurred;
+}
+
 /**
  * Les effets COMPORTEMENTAUX d'un message — apparition et persistance, jamais
  * le cycle de vie (éphémère, flou, vue unique), qui est une protection.

@@ -86,4 +86,20 @@ describe('ScanTracer', () => {
     const log = tracer.finalize();
     expect(log.nodeResults.generator.extra.perMessage).toHaveLength(2);
   });
+
+  it('sans texte, garde les mesures, les oui ou non et la décision (#26374)', () => {
+    const tracer = new ScanTracer('conv-123', 'auto');
+    tracer.recordNode('strategist', {
+      inputTokens: 800, outputTokens: 300, latencyMs: 200, model: 'gpt-4o-mini',
+      extra: { decision: 'intervene', reason: 'Alice démissionne', plannedMessages: 2, skipped: false, dominantEmotions: ['tristesse'], errorMessage: null },
+    });
+    tracer.withoutText();
+    tracer.recordNode('generator', { inputTokens: 1, outputTokens: 1, latencyMs: 1, model: 'gpt-4o-mini', extra: { decision: 'je démissionne lundi', messagesGenerated: 1 } });
+
+    const { nodeResults, totalInputTokens } = tracer.finalize();
+    expect(nodeResults.strategist.extra).toEqual({ decision: 'intervene', plannedMessages: 2, skipped: false });
+    expect(nodeResults.generator.extra).toEqual({ messagesGenerated: 1 });
+    expect(totalInputTokens).toBe(801);
+    expect(tracer.getNodeExtra('strategist')?.reason).toBe('Alice démissionne');
+  });
 });
