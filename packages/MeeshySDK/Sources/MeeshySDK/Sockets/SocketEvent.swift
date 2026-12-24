@@ -272,6 +272,7 @@ public enum SocketEvent: String, CaseIterable, Sendable {
     case togetherSynced = "together:synced"
     case translationFailed = "translation:failed"
     case translationRequest = "translation:request"
+    case translationRequestUpdated = "translation:request-updated"
     case typingStart = "typing:start"
     case typingStop = "typing:stop"
     case unwellCleared = "unwell:cleared"

@@ -22,12 +22,8 @@ extension ConversationMediaGalleryView {
     /// `reference_one_string_for_sight_and_for_voiceover_serves_one_of_them`,
     /// prise par l'autre bout.
     func servedCaption(_ id: String) -> String? {
-        if let serving = captionServings[id] {
-            if let chosen = captionLanguage[id], let texte = serving.alternatives[chosen] {
-                return texte.isEmpty ? nil : texte
-            }
-            return serving.text.isEmpty ? nil : serving.text
-        }
+        if let affichee = servedCaptions[id] { return affichee }
+        if let serving = captionServings[id] { return serving.text.isEmpty ? nil : serving.text }
         guard let simple = captionMap[id], !simple.isEmpty else { return nil }
         return simple
     }
@@ -47,13 +43,28 @@ extension ConversationMediaGalleryView {
         MediaPieceSpeech.galleryVideo(caption: servedCaption(attachment.id), durationMs: attachment.duration)
     }
 
-    /// **La rangée de langues, à l'emplacement de la légende** — le contrôle et la
-    /// place d'une scène (#21858) ; sans route de demande, pas de pastille (loi 4).
-    func captionTranslationRow(_ id: String) -> AnyView? {
-        MediaCaptionTranslationRow(offer: captionServings[id]?.translationOffer(chosen: captionLanguage[id]) ?? .none,
-                                   isRequesting: false,
-                                   onSelectLanguage: { captionLanguage[id] = $0 },
-                                   onOpenTranslations: nil).captionAccessory
+    /// Le texte que cette légende montre se traduit, et par quoi : la légende d'une scène par sa propre source, celle
+    /// d'un média de publication par ce que le lot en sait. `nil` : une légende de message, qui ne se traduit pas d'ici.
+    func translatableCaption(_ id: String) -> TranslatableContent? {
+        if let context = sceneContext, let anchor = context.captions[id] { return anchor.content(in: context.post) }
+        return captionServings[id]?.content
+    }
+
+    func translatedCaptionBlock(_ content: TranslatableContent, of id: String) -> some View {
+        GalleryCaptionBlock(
+            content: content,
+            trackedLinks: sceneContext?.post.trackedLinkMap ?? captionLinks[id] ?? [:],
+            validUsernames: sceneContext?.post.validMentionUsernames,
+            isExpanded: captionExpanded,
+            maxExpandedHeight: cadreCaptionMaxHeight,
+            onToggle: {
+                meeshyWithMotion(.rise, reduceMotion: motionReduced) {
+                    captionExpanded.toggle()
+                }
+            },
+            onServe: { servedCaptions[id] = $0 }
+        )
+        .id(id)
     }
 
     /// **La légende du plein écran rejoint la couche PARTAGÉE.**
@@ -71,7 +82,7 @@ extension ConversationMediaGalleryView {
     /// l'invite, l'ancrage bas-gauche déplié. Le retrait reste 16 pt, celui de
     /// `bottomMetadataOverlay` juste au-dessus : la légende s'aligne sur sa
     /// colonne, comme en réel.
-    func captionOverlay(_ text: String, links: [String: String], accessory: AnyView?) -> some View {
+    func captionOverlay(_ text: String, links: [String: String]) -> some View {
         MediaCaptionOverlay(caption: text,
                             isExpanded: captionExpanded,
                             trackedLinks: links,
@@ -84,7 +95,6 @@ extension ConversationMediaGalleryView {
                             // l'ombre suffit, et le voile masquait le média
                             // que l'utilisateur est venu regarder.
                             dimsBackgroundWhenExpanded: false,
-                            accessory: accessory,
                             onToggle: {
                                 meeshyWithMotion(.rise, reduceMotion: motionReduced) {
                                     captionExpanded.toggle()

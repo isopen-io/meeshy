@@ -61,8 +61,7 @@ struct FocalFocusChrome {
     }
 
     /// Sur la ligne BASSE de la carte du message en focus, dans CET ordre
-    /// le (+) emoji tout à gauche (#25759), l'icône de traduction (détails),
-    /// les drapeaux (afficher le contenu dans cette langue), puis
+    /// le (+) emoji tout à gauche (#25759), l'action de traduction, puis
     /// les réactions — fond PLEIN quand j'ai réagi. Superposition : aucune
     /// hauteur réservée, donc affichage instantané au tick d'élection.
     private var focusStrip: some View {
@@ -77,44 +76,12 @@ struct FocalFocusChrome {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(String(localized: "focal.focus.add_reaction", defaultValue: "Ajouter une réaction", bundle: .main))
-            if let translation = content.translation, !content.requiresVeil {
-                Button {
-                    actions.onShowTranslationDetail?(content.messageId)
-                } label: {
-                    focusChip {
-                        Image(systemName: "translate")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(focusAccent)
-                    }
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(String(localized: "focal.focus.translation_detail", defaultValue: "Détails de traduction", bundle: .main))
-                ForEach(
-                    FocalRow.focusFlagCodes(
-                        originalLangCode: translation.originalLangCode,
-                        availableFlags: translation.availableFlags,
-                        activeLangCode: translation.activeLangCode,
-                        limit: FocalMetrics.FocusStrip.flagLimitMagnified
-                    ),
-                    id: \.self
-                ) { code in
-                    // DIXIÈME copie (252i, #4260). Elle garde sa VUE — le fond
-                    // `focusChip` n'existe que sur la bande magnifiée, et
-                    // `LanguageFlagChip` étant un `Button`, l'adopter ici
-                    // imbriquerait un bouton dans un bouton. Elle prend donc le
-                    // VOCABULAIRE : même table, même repli, étiquette d'action,
-                    // état porté par un trait et non par le seul fond de puce.
-                    Button {
-                        actions.onSetActiveDisplayLanguage?(content.messageId, code)
-                    } label: {
-                        focusChip(isActive: code.lowercased() == translation.activeLangCode.lowercased()) {
-                            Text(LanguageFlagChip.flag(for: code)).font(MeeshyFont.relative(MeeshyFont.smallSize))
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .languageFlagAccessibility(
-                        code: code,
-                        isActive: code.lowercased() == translation.activeLangCode.lowercased()
+            if let translation = content.translation, !content.requiresVeil, translation.action != .none {
+                focusChip {
+                    TranslationActionMark(
+                        action: translation.action, tint: focusAccent,
+                        onToggle: { actions.onSetActiveDisplayLanguage?(content.messageId, $0) },
+                        onExplore: actions.onShowTranslationDetail.map { open in { open(content.messageId) } }
                     )
                 }
             }

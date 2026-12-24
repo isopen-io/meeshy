@@ -8,12 +8,6 @@ enum BubbleFooterStyle: Equatable, Sendable {
     case compact  // inline next to emoji-only messages — timestamp + delivery only
 }
 
-/// One language flag in the footer's language switcher.
-struct FooterFlag: Equatable, Sendable {
-    let code: String
-    let isActive: Bool
-}
-
 /// Identity shown on the leading edge of a `.row` footer. Populated for a
 /// received message that heads a group; nil for sent messages and for
 /// intermediate received messages.
@@ -48,8 +42,7 @@ struct SenderIdentity: Equatable, Sendable {
 /// `Equatable` so `BubbleFooter` can be `.equatable()` and skip re-render.
 struct BubbleFooterModel: Equatable, Sendable {
     var sender: SenderIdentity?
-    var flags: [FooterFlag]
-    var showsTranslate: Bool
+    var translation: TranslationAction = .none
     var timestamp: String?
     var delivery: MeeshyMessage.DeliveryStatus?
     var isOffline: Bool
@@ -65,11 +58,6 @@ struct BubbleFooterModel: Equatable, Sendable {
     /// #14369 — le verdict de la couche appareil d'un message hybride.
     var integrity: HybridDeviceLayerIntegrity? = nil
     var isExternal: Bool = false
-
-    /// L'icône de traduction ne se montre que si AUCUN drapeau ne la dit déjà
-    /// (#7599). Lue par la VUE : un site qui plie ses drapeaux après `make`
-    /// (le widget audio) reste soumis à la même règle.
-    var showsTranslateGlyph: Bool { showsTranslate && flags.isEmpty }
 
     /// A send still in flight — clock territory (excludes `.failed`).
     var isPending: Bool {
@@ -89,7 +77,7 @@ struct BubbleFooterModel: Equatable, Sendable {
     var isFailed: Bool { delivery == .failed }
 
     static let empty = BubbleFooterModel(
-        sender: nil, flags: [], showsTranslate: false,
+        sender: nil,
         timestamp: nil, delivery: nil, isOffline: false, isMe: false, sendStartedAt: nil
     )
 }
@@ -98,8 +86,10 @@ struct BubbleFooterModel: Equatable, Sendable {
 /// cleanly `Equatable`. Every callback is optional and independent — a
 /// consumer wires only the elements it wants to be interactive.
 struct BubbleFooterActions {
-    var onFlagTap: ((String) -> Void)?
-    var onTranslate: (() -> Void)?
+    /// La langue à montrer ; `nil` : l'original.
+    var onToggleTranslation: ((String?) -> Void)?
+    /// L'appui long : la feuille de traduction.
+    var onExploreTranslation: (() -> Void)?
     var onRetry: (() -> Void)?
     var onSenderTap: (() -> Void)?
     var onViewStory: (() -> Void)?
@@ -112,15 +102,15 @@ struct BubbleFooterActions {
     var onShowReadStatus: (() -> Void)?
 
     init(
-        onFlagTap: ((String) -> Void)? = nil,
-        onTranslate: (() -> Void)? = nil,
+        onToggleTranslation: ((String?) -> Void)? = nil,
+        onExploreTranslation: (() -> Void)? = nil,
         onRetry: (() -> Void)? = nil,
         onSenderTap: (() -> Void)? = nil,
         onViewStory: (() -> Void)? = nil,
         onShowReadStatus: (() -> Void)? = nil
     ) {
-        self.onFlagTap = onFlagTap
-        self.onTranslate = onTranslate
+        self.onToggleTranslation = onToggleTranslation
+        self.onExploreTranslation = onExploreTranslation
         self.onRetry = onRetry
         self.onSenderTap = onSenderTap
         self.onViewStory = onViewStory
@@ -138,18 +128,15 @@ extension BubbleFooterModel {
     /// premier rang, jamais un détail conditionnel.
     /// `delivery` reste non-nil uniquement pour les messages sortants (`isMe`).
     ///
-    /// #7599 — un état se dit UNE fois. Des drapeaux affichés disent déjà
-    /// qu'une traduction existe : l'icône 🌐 ne reste que là où elle est la
-    /// seule porte vers la demande. Et un échec d'envoi que la bande de renvoi
-    /// porte ne se redit pas par la coche rouge.
+    /// #7599 — un état se dit UNE fois : un échec d'envoi que la bande de
+    /// renvoi porte ne se redit pas par la coche rouge.
     static func make(
         timeString: String,
         deliveryStatus: MeeshyMessage.DeliveryStatus,
         isMe: Bool,
         isOnline: Bool,
         sender: SenderIdentity?,
-        flags: [FooterFlag],
-        showsTranslate: Bool,
+        translation: TranslationAction = .none,
         sendStartedAt: Date? = nil,
         retryBandShown: Bool = false,
         edit: BubbleEditMark? = nil,
@@ -158,8 +145,7 @@ extension BubbleFooterModel {
     ) -> BubbleFooterModel {
         BubbleFooterModel(
             sender: sender,
-            flags: flags,
-            showsTranslate: showsTranslate && flags.isEmpty,
+            translation: translation,
             timestamp: timeString,
             delivery: isMe ? glyphStatus(deliveryStatus, retryBandShown: retryBandShown) : nil,
             isOffline: !isOnline,
@@ -169,13 +155,6 @@ extension BubbleFooterModel {
             integrity: integrity,
             isExternal: isExternal
         )
-    }
-
-    /// #7620 — une bulle n'offre la traduction que si elle porte un TEXTE à
-    /// traduire (ou un audio, dont la transcription se traduit). Une position,
-    /// un fichier, un média seul ou un émoji n'ont rien à traduire.
-    static func offersTranslation(hasText: Bool, isEmojiOnly: Bool, hasAudio: Bool) -> Bool {
-        !isEmojiOnly && (hasText || hasAudio)
     }
 }
 

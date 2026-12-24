@@ -94,12 +94,8 @@ extension ConversationViewModel {
     /// Prisme) jusqu'à la prochaine `translation:completed`, qui réalimente le
     /// dictionnaire langue par langue.
     ///
-    /// La bascule MANUELLE tombe avec eux : `activeTranslationOverrides`
-    /// COURT-CIRCUITE les quatre autres dans `preferredTranslation(for:)`, un
-    /// override survivant afficherait donc le texte d'avant l'édition alors
-    /// même que tout le reste est vide. La clé est RETIRÉE, jamais écrasée par
-    /// `nil` — une clé présente valant `nil` signifie « le lecteur a demandé
-    /// l'ORIGINAL », un choix qu'il n'a pas fait ici.
+    /// La langue CHOISIE sur le message reste : elle ne porte aucun texte, et
+    /// sans version servie l'original se montre.
     ///
     /// Les deux ESPACES D'IDS sont évincés : une bulle optimiste vit sous son
     /// `temp_…` pendant que les deux caches persistants sont déjà keyés par
@@ -111,104 +107,19 @@ extension ConversationViewModel {
         let resolved = serverId(for: messageId)
         messageTranslations.removeValue(forKey: messageId)
         translationResolutionCache.removeValue(forKey: messageId)
-        activeTranslationOverrides.removeValue(forKey: messageId)
         if resolved != messageId {
             messageTranslations.removeValue(forKey: resolved)
             translationResolutionCache.removeValue(forKey: resolved)
-            activeTranslationOverrides.removeValue(forKey: resolved)
         }
         let source = translationSource
         let ids = resolved == messageId ? [messageId] : [messageId, resolved]
         Task { await source.purge(ids: ids) }
     }
 
-    func setActiveTranslation(for messageId: String, translation: MessageTranslation?) {
-        activeTranslationOverrides[messageId] = translation
-    }
-
-    /// Sélection de langue AUDIO (vue Langue du menu d'appui long, fin d'une
-    /// traduction audio à la demande) — DÉLÈGUE au canal unique du message
-    /// (`bubbleLanguageSelections`), le seul que l'hôte observe et que
-    /// `playAudio`/`syncActiveTrack` lisent. `activeAudioLanguageOverrides`
-    /// était un canal MORT (écrit ici): sélectionner une langue dans la vue Langue ne changeait
-    /// ni la piste, ni le karaoké, ni le drapeau.
-    func setActiveAudioLanguage(for messageId: String, language: String?) {
-        setBubbleActiveDisplayLanguage(language, for: messageId)
-    }
-
-    /// On-demand text translation, triggered by "Traduire" in the language
-    /// detail view. Owning the in-flight flag AND the network call here
-    /// (rather than in the view) is what lets the loader survive the sheet
-    /// being dismissed and re-presented.
-    /// Fail-closed en E2EE (#11214) : `ServerTranslationAdmission`.
-    func requestTextTranslation(
-        messageId: String, content: String, sourceLanguage: String, targetLanguage: String, conversationEncryptionMode: String?
-    ) async {
-        guard ServerTranslationAdmission.admits(messageIndex(for: messageId).map { messages[$0] }, conversationEncryptionMode: startupDependencies.encryptedEra.encryptionMode(conversationEncryptionMode, in: self)) else { return translationRequestFailed.send(.serverRefused(messageId: messageId, language: targetLanguage, kind: .text)) }
-        guard !(translatingTextLanguages[messageId]?.contains(targetLanguage) ?? false) else { return }
-        translatingTextLanguages[messageId, default: []].insert(targetLanguage)
-        defer { translatingTextLanguages[messageId]?.remove(targetLanguage) }
-
-        do {
-            let response = try await translationService.translate(
-                text: content, sourceLanguage: sourceLanguage,
-                targetLanguage: targetLanguage, messageId: messageId
-            )
-            let translation = MessageTranslation(
-                id: "\(messageId)-\(targetLanguage)", messageId: messageId, sourceLanguage: sourceLanguage, targetLanguage: targetLanguage,
-                translatedContent: response.translatedText, translationModel: "on-demand", confidenceScore: nil
-            )
-            var existing = messageTranslations[messageId] ?? []
-            if let idx = existing.firstIndex(where: { $0.targetLanguage == targetLanguage }) {
-                existing[idx] = translation
-            } else {
-                existing.append(translation)
-            }
-            messageTranslations[messageId] = existing
-            setActiveTranslation(for: messageId, translation: translation)
-        } catch {
-            translationRequestFailed.send(.init(
-                messageId: messageId, language: targetLanguage, kind: .text,
-                message: error.localizedDescription
-            ))
-        }
-    }
-
-    /// On-demand audio translation (transcription+NLLB+TTS pipeline behind
-    /// `POST /attachments/:id/translate`). Same in-flight-in-the-VM rationale
-    /// as `requestTextTranslation`; additionally persists the result into
-    /// `messageTranslatedAudios` so a second open of the language sheet
-    /// never re-triggers the full pipeline for a language already fetched.
-    func requestAudioTranslation(
-        messageId: String, attachmentId: String, sourceLanguage: String, targetLanguage: String, conversationEncryptionMode: String?
-    ) async {
-        guard ServerTranslationAdmission.admits(messageIndex(for: messageId).map { messages[$0] }, conversationEncryptionMode: startupDependencies.encryptedEra.encryptionMode(conversationEncryptionMode, in: self)) else { return translationRequestFailed.send(.serverRefused(messageId: messageId, language: targetLanguage, kind: .audio)) }
-        guard !(translatingAudioLanguages[messageId]?.contains(targetLanguage) ?? false) else { return }
-        translatingAudioLanguages[messageId, default: []].insert(targetLanguage)
-        defer { translatingAudioLanguages[messageId]?.remove(targetLanguage) }
-
-        do {
-            let response = try await attachmentTranslationService.translate(
-                attachmentId: attachmentId, targetLanguages: [targetLanguage],
-                sourceLanguage: sourceLanguage, generateVoiceClone: true
-            )
-            messageTranslatedAudios[messageId] = MessageLanguageDetailView.mergeAudioTranslations(
-                existing: messageTranslatedAudios[messageId] ?? [],
-                incoming: response.translations,
-                attachmentId: attachmentId
-            )
-            setActiveAudioLanguage(for: messageId, language: targetLanguage)
-        } catch {
-            translationRequestFailed.send(.audio(messageId: messageId, language: targetLanguage, error: error))
-        }
-    }
-
     // MARK: - Résolution du Prisme (traduction préférée)
 
     func preferredTranslation(for messageId: String) -> MessageTranslation? {
-        if let override = activeTranslationOverrides[messageId], startupDependencies.encryptedEra.serves(override, for: messageId, in: self) {
-            return override
-        }
+        if let chosen = chosenTranslation(for: messageId) { return chosen }
         if cachedRevisionForTranslation != preferredLanguageRevision {
             translationResolutionCache.removeAll()
             cachedRevisionForTranslation = preferredLanguageRevision
@@ -216,7 +127,7 @@ extension ConversationViewModel {
         // #9191 — le prisme se lit AVANT le cache : un profil arrivé après une
         // première résolution (connexion neuve) change le prisme, et la lecture
         // de `preferredLanguages` vide alors les résolutions faites sans lui.
-        let readerPrism = preferredLanguages
+        let readerPrism = displayedLanguages
         switch translationResolutionCache[messageId] {
         case .some(let cached):
             return cached
@@ -271,11 +182,11 @@ extension ConversationViewModel {
     /// version-là.
     func consumedLanguage(for messageId: String) -> String? {
         guard let index = messageIndex(for: messageId) else { return nil }
-        let manual = activeTranslationOverrides[messageId].flatMap { $0?.targetLanguage }
+        let manual = chosenTranslation(for: messageId).flatMap { $0?.targetLanguage }
         return ConsumedLanguageResolver.resolve(
             originalLanguage: messages[index].originalLanguage,
             availableTranslations: startupDependencies.encryptedEra.servedTranslations(for: messageId, in: self).map(\.targetLanguage),
-            preferredLanguages: preferredLanguages,
+            preferredLanguages: displayedLanguages,
             manualSelection: manual
         )
     }

@@ -108,7 +108,7 @@ final class CommentThreadViewModel: ObservableObject {
         embedded: [FeedComment] = [],
         postService: PostServiceProviding = PostService.shared,
         preferredLanguages: @escaping @MainActor () -> [String] = {
-            ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+            ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .comment)
         },
         store: CommentThreadStore = .cache,
         transport: CommentSendTransport = .live

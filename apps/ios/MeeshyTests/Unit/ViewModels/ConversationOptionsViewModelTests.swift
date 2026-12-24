@@ -174,6 +174,18 @@ final class ConversationOptionsViewModelTests: XCTestCase {
         XCTAssertEqual(stored?.userState.mentionsOnly, true)
     }
 
+    func test_setTranslationDisplay_persistsViaStore() async {
+        let conv = makeConversation(id: "conv-1")
+        let s = makeSUT(conversation: conv)
+        await s.store.hydrateMetadata([conv])
+
+        await s.vm.setTranslationDisplay("translated").value
+
+        XCTAssertEqual(s.vm.prefs.translationDisplay, "translated")
+        let stored = await s.store.conversation(id: "conv-1")
+        XCTAssertEqual(stored?.userState.translationDisplay, "translated")
+    }
+
     func test_setReaction_persistsViaStore() async {
         let conv = makeConversation(id: "conv-1")
         let s = makeSUT(conversation: conv)

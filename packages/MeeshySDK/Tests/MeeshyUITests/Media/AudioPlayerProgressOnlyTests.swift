@@ -13,7 +13,6 @@ struct AudioPlayerProgressOnlyPlanTests {
         let plan = AudioPlayerChromePlan.plan(for: chrome).progressOnly()
         #expect(plan.showsOnlyProgress)
         #expect(!plan.showsRightChips)
-        #expect(!plan.showsLanguageStrip)
         #expect(!plan.showsTranscribeCTA)
         #expect(!plan.rendersTranscription)
         #expect(!plan.showsSpeedChip(forcesSpeed: false))

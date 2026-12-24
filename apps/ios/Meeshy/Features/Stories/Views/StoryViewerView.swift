@@ -577,7 +577,7 @@ struct StoryViewerView: View {
             storyCommentExpandedThreads: commentSession.thread.expandedThreads,
             storyCommentLoadingReplies: commentSession.thread.loadingReplies,
             isLoadingComments: commentSession.isLoadingRoots,
-            commentsReaderLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser),
+            commentsReaderLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .comment),
             isContentReady: $isContentReady,
             showEmojiStrip: $showEmojiStrip,
             showFullEmojiPicker: $showFullEmojiPicker,
@@ -626,8 +626,8 @@ struct StoryViewerView: View {
             sendComment: { text, effectFlags, parentId, pendingMedia, location, sticker in
                 sendComment(text: text, effectFlags: effectFlags, parentId: parentId, pendingMedia: pendingMedia, location: location, sticker: sticker)
             },
-            makeStoryCommentRow: { comment, readerLanguages in
-                makeStoryCommentRow(comment, readerLanguages: readerLanguages)
+            makeStoryCommentRow: { comment in
+                makeStoryCommentRow(comment)
             },
             toggleStoryCommentThread: { await commentSession.toggleThread($0) },
             storyWithdrawal: StoryWithdrawalActions(delete: { deleteCurrentStory(reason: $0) }, makePrivate: { StoryPrivatization.makePrivate(currentStory, of: currentGroup, reason: $0, viewModel: viewModel, dismiss: dismissViewer) }, toggleComments: StoryCommentSettings.action(for: currentStory, of: currentGroup, in: viewModel)),
@@ -691,7 +691,7 @@ struct StoryViewerView: View {
     /// documented in apps/ios/CLAUDE.md.
     var resolvedViewerLanguageChain: [String] {
         Self.viewerLanguageChain(
-            base: ReaderPrism.resolve(for: AuthManager.shared.currentUser),
+            base: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .story),
             override: sessionLanguageOverride
         )
     }

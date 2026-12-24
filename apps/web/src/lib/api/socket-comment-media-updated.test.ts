@@ -138,7 +138,7 @@ const rowOf = (queryClient: QueryClient, commentId: string, key: readonly unknow
     .find((comment) => comment.id === commentId);
 
 const servedLanguageOf = (comment: PostComment | undefined): string | undefined =>
-  comment === undefined ? undefined : commentPrism({ comment, readerLanguages: PRISM, displayLanguage: null }).servedLanguage;
+  comment === undefined ? undefined : commentPrism({ comment, displayLanguages: PRISM, chosen: undefined }).servedLanguage;
 
 describe('`comment:media-updated` — le vocal d’un commentaire reçoit sa transcription en direct (#18921)', () => {
   test('la transcription et les pistes se posent sur le média en cache, et la rangée sert la piste de RANG 2', async () => {

@@ -383,7 +383,7 @@ final class ConversationListMessagePrefetcherTests: XCTestCase {
     func test_store_persist_gravesThePageInGRDB_andTheWindowThenHoldsIt() async throws {
         let conversationId = "prefetch-\(UUID().uuidString)"
         let persistence = MessagePersistenceActor(dbWriter: try MessageStoreObservationHelper.makeInMemoryDatabase())
-        let store = ConversationListPrefetchStore(persistenceOwnedBy: { _ in persistence }, readerPrism: { [] })
+        let store = ConversationListPrefetchStore(persistenceOwnedBy: { _ in persistence }, readerPrism: { _ in [] })
         let served = page(["m1", "m2", "m3"], conversationId: conversationId).data
 
         let graved = await store.persist(served, conversationId: conversationId, owner: owner)
@@ -396,7 +396,7 @@ final class ConversationListMessagePrefetcherTests: XCTestCase {
     }
 
     func test_store_whenTheOwnerDatabaseIsNoLongerActive_neitherReadsNorWrites() async {
-        let store = ConversationListPrefetchStore(persistenceOwnedBy: { _ in nil }, readerPrism: { [] })
+        let store = ConversationListPrefetchStore(persistenceOwnedBy: { _ in nil }, readerPrism: { _ in [] })
 
         let held = await store.heldWindow(conversationId: "a", ownerId: "user-A", limit: 30)
         let graved = await store.persist(page(["m1"], conversationId: "a").data, conversationId: "a", owner: owner)

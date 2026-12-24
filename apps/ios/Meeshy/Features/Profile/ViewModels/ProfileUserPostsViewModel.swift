@@ -525,20 +525,6 @@ final class ProfileUserPostsViewModel: ObservableObject {
         }
     }
 
-    // MARK: - On-demand translation (mirrors FeedViewModel)
-
-    /// Requests a translation for `postId` into `language`. The computed
-    /// translation is delivered asynchronously via the social socket and patched
-    /// into `posts` by `subscribeToSocketUpdates` (so the flag lights up).
-    func requestTranslation(postId: String, language: String) async {
-        do {
-            try await postService.requestTranslation(postId: postId, targetLanguage: language)
-        } catch {
-            // On failure the flag simply stays "untranslated" — no toast (the
-            // tap is exploratory, not a committed user action).
-        }
-    }
-
     // MARK: - Real-time sync (parité FeedViewModel, périmètre listing profil)
     //
     // Sans ces sinks, le listing du profil était un instantané mort : un like

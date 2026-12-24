@@ -202,12 +202,10 @@ extension FeedViewModel {
                 )
                 let langs = self.preferredLanguages
                 let language = data.language
-                let preserveOverride = self.manualTranslationOverrides.contains(data.postId)
                 // Batch mutations into a single array assignment
                 var post = self.posts[index]
                 Self.applyPostTranslation(translation, language: language,
-                                          preferredLanguages: langs,
-                                          preserveManualOverride: preserveOverride, to: &post)
+                                          preferredLanguages: langs, to: &post)
                 self.posts[index] = post
                 // Un post vit sous PLUSIEURS clés (main-feed, sa clé détail,
                 // bookmarks, pager reels) : `debouncedCacheSave` ne réécrit que
@@ -217,8 +215,7 @@ extension FeedViewModel {
                 Task.detached(priority: .utility) { [feedCache = self.feedCache] in
                     await feedCache.patchEverywhere(itemId: postId) {
                         Self.applyPostTranslation(translation, language: language,
-                                                  preferredLanguages: langs,
-                                                  preserveManualOverride: preserveOverride, to: &$0)
+                                                  preferredLanguages: langs, to: &$0)
                     }
                 }
                 self.debouncedCacheSave()
@@ -272,21 +269,15 @@ extension FeedViewModel {
     /// N'IMPORTE OÙ dans le Prisme devenait le texte affiché : arrivée dans le
     /// désordre (`pt` avant `en` avec Prisme `[en, pt]`), ou langue d'origine
     /// de rang 1 détrônée par une traduction de rang inférieur.
-    ///
-    /// `preserveManualOverride` protège un choix EXPLICITE du lecteur (tap
-    /// d'un drapeau, `setTranslationOverride`) : la traduction est mergée,
-    /// mais l'affichage courant n'est pas touché.
     nonisolated static func applyPostTranslation(
         _ translation: PostTranslation,
         language: String,
         preferredLanguages: [String],
-        preserveManualOverride: Bool = false,
         to post: inout FeedPost
     ) {
         var translations = post.translations ?? [:]
         translations[language] = translation
         post.translations = translations
-        guard !preserveManualOverride else { return }
         post = post.resolved(preferredLanguages: preferredLanguages)
     }
 

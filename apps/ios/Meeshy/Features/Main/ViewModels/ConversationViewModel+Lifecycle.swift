@@ -211,6 +211,7 @@ extension ConversationViewModel {
         subscribeToQueueReconciliation()
         subscribeToLanguagePreferenceChanges()
         subscribeToMessagesForAudioQueue()
+        followTranslationRequests()
         subscribeToAudioCoordinatorFinishedEvents()
         mirrorMessagesIntoStateStore()
         hydrateCurrentConversationFromCache()
@@ -300,6 +301,14 @@ extension ConversationViewModel {
                 // this, the bubble keeps showing the old translation
                 // until a new translation event arrives.
                 self?.preferredLanguageRevision &+= 1
+            }
+            .store(in: &cancellables)
+        // #26314 — le réglage du compte ou de la conversation, ou une paire ouverte par le serveur.
+        NotificationCenter.default.publisher(for: TranslationDisplayStore.didChange)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self, self._cachedDisplayedLanguages != self.displayedLanguages else { return }
+                self.preferredLanguageRevision &+= 1
             }
             .store(in: &cancellables)
     }

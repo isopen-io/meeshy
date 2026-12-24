@@ -10,17 +10,21 @@ public struct MeeshyTranslationSheetActions {
     public let transcribe: (() -> Void)?
     public let correctSpokenLanguage: (() -> Void)?
     public let report: (() -> Void)?
+    /// Donner l'accord de traiter sa voix, quand c'est lui qui manque.
+    public let configureVoice: (() -> Void)?
 
     public init(display: @escaping (String?) -> Void,
                 request: @escaping (String) -> Void,
                 transcribe: (() -> Void)? = nil,
                 correctSpokenLanguage: (() -> Void)? = nil,
-                report: (() -> Void)? = nil) {
+                report: (() -> Void)? = nil,
+                configureVoice: (() -> Void)? = nil) {
         self.display = display
         self.request = request
         self.transcribe = transcribe
         self.correctSpokenLanguage = correctSpokenLanguage
         self.report = report
+        self.configureVoice = configureVoice
     }
 }
 
@@ -59,6 +63,87 @@ public extension View {
             maxWidth: MeeshyTranslationSheetMetrics.maximumWidth
         ) {
             MeeshyTranslationSheetContent(law: law, usesMediaInk: surface != .theme, actions: actions)
+        }
+    }
+}
+
+public extension View {
+    /// La même feuille pour une RANGÉE d'une liste : elle s'ancre au bas de l'écran entier, jamais au bas de la rangée,
+    /// et l'écran reste visible derrière elle. Avant iOS 16.4, elle paraît dans une feuille du système.
+    func meeshyTranslationSheetCover(isPresented: Binding<Bool>,
+                                     law: TranslationSheetLaw?,
+                                     surface: MeeshyAnchoredSheetSurface = .theme,
+                                     actions: MeeshyTranslationSheetActions) -> some View {
+        modifier(MeeshyTranslationSheetCover(isPresented: isPresented, law: law, surface: surface, actions: actions))
+    }
+}
+
+private struct MeeshyTranslationSheetCover: ViewModifier {
+    @Binding var isPresented: Bool
+    let law: TranslationSheetLaw?
+    let surface: MeeshyAnchoredSheetSurface
+    let actions: MeeshyTranslationSheetActions
+    @State private var isShown = false
+
+    func body(content: Content) -> some View {
+        if #available(iOS 16.4, *) {
+            content
+                .fullScreenCover(isPresented: relay) {
+                    MeeshyTranslationSheetPage(law: law, surface: surface, actions: actions, onFinish: { quietly { relay.wrappedValue = false } })
+                        .presentationBackground(.clear)
+                }
+                .adaptiveOnChange(of: isPresented, initial: true) { _, value in
+                    guard value != isShown else { return }
+                    quietly { isShown = value }
+                }
+        } else {
+            content.sheet(isPresented: $isPresented) {
+                MeeshyTranslationSheetContent(law: law, usesMediaInk: false, actions: actions)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
+        }
+    }
+
+    private var relay: Binding<Bool> {
+        Binding(get: { isShown }, set: { value in
+            isShown = value
+            if !value { isPresented = false }
+        })
+    }
+
+    /// La feuille a sa propre entrée : la page qui la porte paraît et se retire sans la sienne.
+    private func quietly(_ change: () -> Void) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction, change)
+    }
+}
+
+/// La page transparente qui ancre la feuille : elle la lève en paraissant, et se retire quand elle est redescendue.
+private struct MeeshyTranslationSheetPage: View {
+    let law: TranslationSheetLaw?
+    let surface: MeeshyAnchoredSheetSurface
+    let actions: MeeshyTranslationSheetActions
+    let onFinish: () -> Void
+    @State private var isRaised = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Color.clear
+            .meeshyTranslationSheet(isPresented: Binding(get: { isRaised }, set: { if !$0 { lower() } }),
+                                    law: law, surface: surface, actions: actions)
+            .onAppear { isRaised = true }
+            .accessibilityAction(.escape) { lower() }
+    }
+
+    private func lower() {
+        guard isRaised else { return }
+        isRaised = false
+        let exit = MeeshyAnchoredSheetMetrics.motion(reduceMotion: reduceMotion).durationMilliseconds
+        Task {
+            do { try await Task.sleep(for: .milliseconds(exit)) } catch { return }
+            onFinish()
         }
     }
 }
@@ -199,7 +284,11 @@ struct MeeshyTranslationSheetRow: View {
             case .failed: texts(detail: words.failure(row.failure), detailColor: isDark ? MeeshyColors.error : MeeshyColors.errorInk)
             case .original, .available, .offered: choice
             }
-            if row.canRetry { retry }
+            if row.failure == .consentRequired, let configureVoice = actions.configureVoice {
+                remedy(words.configureVoice, spoken: words.configureVoice, action: configureVoice)
+            } else if row.canRetry {
+                remedy(words.retry, spoken: words.retry(in: name)) { actions.request(row.language) }
+            }
         }
         .frame(minHeight: MeeshyControlSize.tapTarget)
     }
@@ -246,16 +335,16 @@ struct MeeshyTranslationSheetRow: View {
         }
     }
 
-    private var retry: some View {
-        Button { actions.request(row.language) } label: {
-            Text(verbatim: words.retry)
+    private func remedy(_ title: String, spoken: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(verbatim: title)
                 .font(MeeshyFont.relative(MeeshyFont.calloutSize, weight: .semibold))
                 .foregroundStyle(accent)
                 .frame(minWidth: MeeshyControlSize.tapTarget, minHeight: MeeshyControlSize.tapTarget)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(verbatim: words.retry(in: name)))
+        .accessibilityLabel(Text(verbatim: spoken))
     }
 
     private func texts(detail: String?, detailColor: Color) -> some View {

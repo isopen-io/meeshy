@@ -44,8 +44,6 @@ struct BubbleViewOnceSealedView: View, Equatable {
             isMe: content.isMe,
             isOnline: isOnline,
             sender: nil,
-            flags: [],
-            showsTranslate: false,
             sendStartedAt: content.meta.sendStartedAt
         )
     }
