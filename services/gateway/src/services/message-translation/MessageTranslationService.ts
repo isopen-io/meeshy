@@ -22,6 +22,7 @@ import { ArrivalHistoryBackfill } from './ArrivalHistoryBackfill';
 import { TranslationStats, TranslationServiceStats } from './TranslationStats';
 import { EncryptionHelper } from './EncryptionHelper';
 import { gatewayKeyring, translatableTextOf, translationRequestRegime } from '../messaging/atRestTranslationSource';
+import { manualAudioRegime, MANUAL_AUDIO_REGIME_SELECT } from '../messaging/manualAudioRegime';
 import type { AtRestKeyring } from '../messaging/serverAtRest';
 import { ConsentValidationService } from '../ConsentValidationService';
 import { MultiLevelJobMappingCache } from '../MultiLevelJobMappingCache';
@@ -2424,7 +2425,8 @@ export class MessageTranslationService extends EventEmitter {
           fileUrl: true,
           duration: true,
           mimeType: true,
-          metadata: true
+          metadata: true,
+          message: { select: MANUAL_AUDIO_REGIME_SELECT }
         }
       });
 
@@ -2470,7 +2472,8 @@ export class MessageTranslationService extends EventEmitter {
       const taskId = await this.zmqClient.sendTranscriptionOnlyRequest({
         messageId: attachment.messageId,
         attachmentId: attachment.id,
-        audioPath: audioPath
+        audioPath: audioPath,
+        ...manualAudioRegime(attachment.message)
       });
 
       logger.info(`🔍 [GATEWAY-TRACE] ✅ Requête ZMQ envoyée avec succès`);
@@ -2563,7 +2566,8 @@ export class MessageTranslationService extends EventEmitter {
           message: {
             select: {
               conversationId: true,
-              senderId: true
+              senderId: true,
+              ...MANUAL_AUDIO_REGIME_SELECT
             }
           }
         }
@@ -2612,7 +2616,8 @@ export class MessageTranslationService extends EventEmitter {
         audioDurationMs: attachment.duration || 0,
         targetLanguages: options.targetLanguages,
         generateVoiceClone: options.generateVoiceClone ?? false,
-        modelType: options.modelType || 'medium'
+        modelType: options.modelType || 'medium',
+        ...manualAudioRegime(attachment.message)
       });
 
       if (!taskId) {
