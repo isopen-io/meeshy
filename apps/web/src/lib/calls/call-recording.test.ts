@@ -293,6 +293,18 @@ describe('une demande annulée dont l’accusé a expiré reste retirée tant qu
     expect(stops(h)).toEqual([]);
   });
 
+  test('l’appel quitté puis rejoint oublie la marque : la passerelle a clos la demande d’un demandeur parti', async () => {
+    let sentRequests = 0;
+    const { h } = await cancelledAndLost(() => (++sentRequests === 1 ? lost() : Promise.resolve({ success: true, recordingId: 'rec-next' })));
+    h.calls.setState({ call: activeCall({ phase: { kind: 'ended', reason: 'local', detail: null } }) });
+    h.calls.setState({ call: activeCall() });
+    const next = h.recording.request('audio');
+    h.recording.receive(SERVER_EVENTS.CALL_RECORDING_REQUESTED, { ...requested(ME), recordingId: 'rec-next' });
+    await next;
+    expect(h.view()).toMatchObject({ kind: 'pending', mine: true, recordingId: 'rec-next' });
+    expect(stops(h)).toEqual([]);
+  });
+
   test('diffusée AVANT son accusé dans la fenêtre, la nouvelle demande est retirée par précaution, et l’écran le dit', async () => {
     let sentRequests = 0;
     const { h } = await cancelledAndLost(() => (++sentRequests === 1 ? lost() : Promise.resolve({ success: true, recordingId: REC })));

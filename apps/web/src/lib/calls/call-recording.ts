@@ -82,7 +82,7 @@ export type CallRecordingDeps = {
 export const CALL_RECORDING_SERVER_EVENT_NAMES: readonly string[] = Object.values(CALL_RECORDING_SERVER_EVENTS);
 
 const ACK_TIMEOUT_MS = 8_000;
-/** Ce que la passerelle peut tenir ouverte une demande dont l'accusé s'est perdu, plus la marge de sa diffusion (#26236, iso iOS et Android). */
+/** Ce que la passerelle peut tenir ouverte une demande dont l'accusé s'est perdu, plus la marge de sa diffusion (#26236, iso Android `CallRecordingRules.LOST_ASK_LIFETIME_MILLIS`). */
 const LOST_ASK_LIFETIME_MS = CALL_RECORDING_CONSENT_TIMEOUT_MS + 5_000;
 
 type Payload = Readonly<Record<string, unknown>>;
@@ -233,7 +233,10 @@ export function createCallRecording(deps: CallRecordingDeps) {
     await emitStop(callId, recordingId);
   };
 
-  /** Une diffusion d'une demande retirée dit que la passerelle la tient peut-être encore ouverte (arrêt perdu) : elle renvoie l'arrêt, sans rien rallumer. */
+  /**
+   * Une diffusion d'une demande retirée dit que la passerelle la tient peut-être encore ouverte (arrêt perdu) : elle renvoie l'arrêt, sans rien rallumer.
+   * Une diffusion à mon nom pendant qu'une demande annulée attend encore son identifiant est retirée aussi : la plus ancienne annulée la prend (fail-closed).
+   */
   const retracted = (recordingId: string, requesterId: string): boolean => {
     const callId = liveCallId();
     if (callId === null) return false;
@@ -295,7 +298,12 @@ export function createCallRecording(deps: CallRecordingDeps) {
     running = { recordingId: wanted, handle: deps.loadRecorder().then((start) => start(target)) };
   };
 
+  /** Ce que l'appel avait retiré s'oublie avec lui, iso Android (`CallRecordingRules.callEnded`) : la passerelle clôt la demande d'un demandeur parti (`requester-left`). */
   const followCall = (): void => {
+    if (liveCallId() === null) {
+      cancelledAsks = [];
+      withdrawn.clear();
+    }
     const view = store.getState().view;
     if (view.kind === 'idle' || view.callId === liveCallId()) return;
     set({ view: { kind: 'idle' }, notice: null });
