@@ -119,11 +119,8 @@ describe('un envoi que je viens de faire', () => {
     expect((await fs.readFile(absolute('muette.mp4'))).equals(before)).toBe(true);
   });
 
-  it.each([
-    ['sans la clé messageId (dépôt d’avant #19801)', () => { const { messageId: _absent, ...row } = upload('photo.jpg'); return row; }],
-    ['la marque écrite à null', () => upload('photo.jpg', { wallpaperConversationId: null })],
-  ])('%s : admis et marqué pareillement', async (_label, make) => {
-    const row = make();
+  it('la marque écrite à null : admis et marqué pareillement', async () => {
+    const row = upload('photo.jpg', { wallpaperConversationId: null });
     expect(await choose(base(row), 'photo', PERSONAL)).toBeNull();
     expect(row.wallpaperConversationId).toBe(CONVERSATION);
   });
@@ -137,6 +134,7 @@ describe('un envoi que je viens de faire', () => {
     ['à vue unique', () => upload('photo.jpg', { isViewOnce: true })],
     ['flouté', () => upload('photo.jpg', { effectFlags: MESSAGE_EFFECT_FLAGS.BLURRED })],
     ['dont le message a disparu', () => upload('photo.jpg', { messageId: message().id })],
+    ['sans la clé messageId (d’avant #19801) : le ménage ne le verrait jamais, il ne s’effacerait pas', () => { const { messageId: _absent, ...row } = upload('photo.jpg'); return row; }],
     ['dont le fichier a disparu', () => upload('absente.jpg')],
   ])('%s : 404, et rien n’est marqué', async (_label, make) => {
     for (const [, use] of BOTH) {

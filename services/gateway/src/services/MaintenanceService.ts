@@ -6,6 +6,7 @@
 import { PrismaClient } from '@meeshy/shared/prisma/client';
 import { logger } from '../utils/logger';
 import { AttachmentService } from './attachments';
+import { backgroundFileInUse } from './appearance/backgroundFileLife';
 import { EmailService } from './EmailService';
 import { recomputeConversationLastMessageAt } from './messaging/messageRemovalEffects';
 import { anonymizeMessagesOfDeletedAccount } from './messaging/anonymizeDeletedAccountMessages';
@@ -517,7 +518,9 @@ export class MaintenanceService {
 
       for (const attachment of orphanedAttachments) {
         try {
-          if (await this.isReferencedAsProfileMedia(attachment.fileUrl)) {
+          // #26356 — un fond de conversation n'a pas de message non plus. Demandé en
+          // premier : deux lectures par clé, là où un avatar se cherche dans trois collections.
+          if ((await backgroundFileInUse(this.prisma, attachment.id)) || (await this.isReferencedAsProfileMedia(attachment.fileUrl))) {
             skippedCount++;
             continue;
           }
@@ -534,7 +537,7 @@ export class MaintenanceService {
       }
 
       const totalSizeMB = (totalSize / (1024 * 1024)).toFixed(2);
-      logger.info(`✅ [CLEANUP] Nettoyage terminé: ${successCount} attachments supprimés (${totalSizeMB} MB libérés), ${skippedCount} médias de profil conservés, ${failCount} échecs`);
+      logger.info(`✅ [CLEANUP] Nettoyage terminé: ${successCount} attachments supprimés (${totalSizeMB} MB libérés), ${skippedCount} médias de profil ou fonds de conversation conservés, ${failCount} échecs`);
 
     } catch (error) {
       logger.error('❌ [CLEANUP] Erreur lors du nettoyage des attachments orphelins:', error);

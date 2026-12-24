@@ -5,7 +5,8 @@
  * rend le contenu illisible tout de suite et pose `purgeAfter`. Ce balayage
  * efface ensuite, en cascade : fichiers et pièces (par `AttachmentService.
  * deleteAttachment`, qui n'efface des octets que lorsque plus aucune ligne ne
- * les désigne), lignes de scellement, réactions, mentions, accusés, enveloppes
+ * les désigne), ceux de ses fonds compris, qu'aucun message ne porte (#26356),
+ * lignes de scellement, réactions, mentions, accusés, enveloppes
  * E2EE, traductions partagées, messages, liens de suivi et de partage, appels,
  * préférences, résumés d'agent, participants, enregistrements d'appel (sans
  * relation Prisma) et clés serveur qu'aucune autre conversation n'utilise. La ligne `Conversation` reste,
@@ -34,6 +35,7 @@
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
+import { backgroundFileIds } from '../services/appearance/backgroundFileLife';
 import { isProtectedFromObsolescence, OBSOLETE_PURGE_DELAY_MS } from '../services/conversations/obsoleteConversation';
 import { messageScopedDelegates, type MessageScopedPrisma } from '../services/messaging/messageScopedRows';
 
@@ -114,6 +116,12 @@ async function eraseAttachments(remover: ObsoleteAttachmentRemover, attachmentId
   if (resisted.length > 0) throw new Error(`${resisted.length} attachment(s) could not be erased`);
 }
 
+async function purgeAttachments(prisma: ObsoletePurgePrisma, remover: ObsoleteAttachmentRemover, attachmentIds: readonly string[]): Promise<void> {
+  if (attachmentIds.length === 0) return;
+  await eraseAttachments(remover, attachmentIds);
+  await prisma.attachmentFileAtRest.deleteMany({ where: { attachmentId: { in: [...attachmentIds] } } });
+}
+
 async function purgeMessagePage(
   prisma: ObsoletePurgePrisma,
   remover: ObsoleteAttachmentRemover,
@@ -122,11 +130,7 @@ async function purgeMessagePage(
 ): Promise<void> {
   const ids = [...messageIds];
   const attachments = await prisma.messageAttachment.findMany({ where: { messageId: { in: ids } }, select: { id: true } });
-  const attachmentIds = attachments.map((attachment) => attachment.id);
-  if (attachmentIds.length > 0) {
-    await eraseAttachments(remover, attachmentIds);
-    await prisma.attachmentFileAtRest.deleteMany({ where: { attachmentId: { in: attachmentIds } } });
-  }
+  await purgeAttachments(prisma, remover, attachments.map((attachment) => attachment.id));
   for (const delegate of messageScoped(prisma)) {
     await delegate.deleteMany({ where: { messageId: { in: ids } } });
   }
@@ -134,7 +138,7 @@ async function purgeMessagePage(
   await prisma.message.deleteMany({ where: { conversationId, id: { in: ids } } });
 }
 
-/** Rend `true` si la conversation est entièrement purgée, `false` si ses messages dépassent la passe. */
+/** Rend `true` si la conversation est entièrement purgée, `false` si ses messages ou ses fonds dépassent la passe. */
 async function purgeConversation(
   prisma: ObsoletePurgePrisma,
   remover: ObsoleteAttachmentRemover,
@@ -147,11 +151,16 @@ async function purgeConversation(
       orderBy: { id: 'asc' },
       take: MESSAGE_PAGE,
     });
-    if (messages.length === 0) {
+    if (messages.length > 0) {
+      await purgeMessagePage(prisma, remover, conversationId, messages.map((message) => message.id));
+      continue;
+    }
+    const backgrounds = await backgroundFileIds(prisma, { conversationId, take: MESSAGE_PAGE });
+    if (backgrounds.length === 0) {
       await purgeConversationScoped(prisma, conversationId);
       return true;
     }
-    await purgeMessagePage(prisma, remover, conversationId, messages.map((message) => message.id));
+    await purgeAttachments(prisma, remover, backgrounds);
   }
   return false;
 }
@@ -202,7 +211,7 @@ async function purgeConversationScoped(prisma: ObsoletePurgePrisma, conversation
   await purgeServerEncryptionKeys(prisma, conversationId);
   await prisma.conversation.update({
     where: { id: conversationId },
-    data: { purgeAfter: null, title: null, description: null, avatar: null, banner: null, serverEncryptionKeyId: null },
+    data: { purgeAfter: null, title: null, description: null, avatar: null, banner: null, serverEncryptionKeyId: null, sharedBackground: null },
   });
 }
 

@@ -102,7 +102,10 @@ async function claimUpload(prisma: PrismaClient, { userId, conversationId, backg
     where: {
       id: piece.id,
       uploadedBy: userId,
-      AND: [unsetOrNull('messageId'), { OR: [...unsetOrNull('wallpaperConversationId').OR, { wallpaperConversationId: conversationId }] }],
+      // Une ÉGALITÉ, celle du ménage quotidien : un dépôt sans la clé (d'avant #19801) lui
+      // échappe, il ne s'effacerait donc jamais une fois remplacé.
+      messageId: null,
+      OR: [...unsetOrNull('wallpaperConversationId').OR, { wallpaperConversationId: conversationId }],
     },
     data: { wallpaperConversationId: conversationId, fileSize: media.bytes, ...(media.durationMs === null ? {} : { duration: media.durationMs }) },
   });

@@ -66,6 +66,8 @@ export type BackgroundWorld = {
   /** Remplace la ligne d'un lecteur (`null` : il n'en a plus). */
   readonly seats?: Readonly<Record<string, MongoDocument | null>>;
   readonly conversations?: readonly MongoDocument[];
+  /** Les réglages PERSONNELS (`UserConversationPreferences`). */
+  readonly preferences?: readonly MongoDocument[];
 };
 
 type Query = { readonly where?: MongoDocument; readonly select?: MongoDocument };
@@ -81,8 +83,12 @@ function project(row: MongoDocument, select?: MongoDocument): MongoDocument {
   );
 }
 
+/** `{ userId_conversationId: { userId, conversationId } }` : une clé composée se lit colonne par colonne. */
+const byUniqueKey = (where: MongoDocument = {}): MongoDocument =>
+  Object.fromEntries(Object.entries(where).flatMap(([key, value]) => (key.includes('_') ? Object.entries(value as MongoDocument) : [[key, value]])));
+
 const table = (rows: readonly MongoDocument[]) => ({
-  findUnique: async ({ where, select }: Query) => one(rows, where, select),
+  findUnique: async ({ where, select }: Query) => one(rows, byUniqueKey(where), select),
   findFirst: async ({ where, select }: Query) => one(rows, where, select),
   findMany: async ({ where, select }: Query) => rows.filter((row) => matchesMongoWhere(row, where)).map((row) => project(row, select)),
 });
@@ -112,7 +118,7 @@ export function backgroundPrisma(world: BackgroundWorld = {}) {
     messageStatusEntry: table([]),
     user: table([]),
     userMessageDeletion: table([]),
-    userConversationPreferences: table([]),
+    userConversationPreferences: table(world.preferences ?? []),
   };
 }
 
