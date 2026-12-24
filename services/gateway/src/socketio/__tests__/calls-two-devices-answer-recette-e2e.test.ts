@@ -1,0 +1,380 @@
+/**
+ * DEUX APPAREILS DU MÊME COMPTE DÉCROCHENT (#26105, recette de #25742 et #26202).
+ *
+ * Les témoins de #25742 jouent sur des doubles de `fetchSockets`. Ici, VRAIES
+ * sockets (client et serveur Socket.IO, salles réelles, validation Zod réelle,
+ * tenue réelle dans le magasin) : un scénario par critère de l'issue. Seuls le
+ * CallService et Prisma sont simulés, et ils tiennent l'état que la base
+ * tiendrait. Ce harnais ne remplace pas la recette sur appareils : il ne joue
+ * ni le média, ni la push, ni le comportement des applications.
+ */
+
+import { describe, it, expect, beforeAll, afterAll, jest } from '@jest/globals';
+
+jest.mock('../../utils/logger', () => ({
+  logger: { info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() },
+}));
+
+import { createServer, Server as HTTPServer } from 'http';
+import { AddressInfo } from 'net';
+import { Server as SocketIOServer } from 'socket.io';
+import { io as ioClient, Socket as ClientSocket } from 'socket.io-client';
+import { CallEventsHandler } from '../CallEventsHandler';
+import { LOSING_DEVICE_WINDOW_MS } from '../call-device-holders';
+import { getSocketRateLimiter } from '../../utils/socket-rate-limiter';
+import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
+import { ROOMS } from '@meeshy/shared/types/socketio-events';
+import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import type { CallService } from '../../services/CallService';
+import { openCallRingTables } from '../../__tests__/helpers/call-ring-policy-tables';
+
+const CONV_ID = '507f1f77bcf86cd799439062';
+const SDP = 'v=0\r\no=- 0 0 IN IP4 127.0.0.1\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111';
+const SETTLE_MS = 250;
+
+type Signal = { readonly type: string; readonly from: string; readonly candidate?: string };
+type Received = { readonly event: string; readonly payload: { readonly signal?: Signal } };
+type Line = { readonly userId: string; answeredAt: Date | null };
+type CallState = { readonly caller: string; readonly type: 'direct' | 'group'; readonly lines: Line[]; answeredAt: Date | null; readonly joined: Set<string> };
+
+const calls = new Map<string, CallState>();
+const ended: string[] = [];
+let nextCallId = '';
+
+const stateOf = (callId: string): CallState => {
+  const state = calls.get(callId);
+  if (!state) throw new Error(`unknown call ${callId}`);
+  return state;
+};
+
+const row = (callId: string, line: Line) => ({
+  id: `${callId}:${line.userId}`,
+  callSessionId: callId,
+  participantId: `p-${line.userId}`,
+  role: 'participant',
+  joinedAt: new Date(),
+  leftAt: null,
+  answeredAt: line.answeredAt,
+  isAudioEnabled: true,
+  isVideoEnabled: false,
+  connectionQuality: null,
+  participant: { userId: line.userId, displayName: line.userId, user: { username: line.userId, displayName: line.userId, avatar: null } },
+});
+
+const session = (callId: string) => {
+  const state = stateOf(callId);
+  return {
+    id: callId,
+    conversationId: CONV_ID,
+    mode: 'p2p',
+    status: state.answeredAt ? 'active' : 'ringing',
+    metadata: { type: 'audio' },
+    initiatorId: state.caller,
+    answeredAt: state.answeredAt,
+    initiator: { id: state.caller, username: state.caller, displayName: state.caller, avatar: null },
+    conversation: { type: state.type },
+    participants: state.lines.map((line) => row(callId, line)),
+  };
+};
+
+const callServiceStub = {
+  initiateCall: async () => session(nextCallId),
+  joinCall: async ({ callId, userId }: { callId: string; userId: string }) => {
+    const rejoined = stateOf(callId).joined.has(userId);
+    stateOf(callId).joined.add(userId);
+    return { callSession: session(callId), iceServers: [], rejoined };
+  },
+  getCallSession: async (callId: string) => session(callId),
+  endCall: async (callId: string) => {
+    ended.push(callId);
+    return { ...session(callId), status: 'ended', duration: 0, endReason: 'completed' };
+  },
+  resolveEndReason: () => 'completed',
+  generateIceServers: () => [],
+  getIceServerTtl: () => 86400,
+  scheduleRingingTimeout: () => undefined,
+  clearRingingTimeout: () => undefined,
+  updateCallStatus: async (callId: string, status: string) => {
+    if (status === 'active' && !stateOf(callId).answeredAt) stateOf(callId).answeredAt = new Date();
+  },
+  createCallSummaryMessage: async () => null,
+  createLiveCallMessage: async () => null,
+  persistCallStats: async () => undefined,
+} as unknown as CallService;
+
+const prismaStub = {
+  ...openCallRingTables(),
+  participant: {
+    findFirst: async ({ where }: { where: { userId?: string } }) => ({ id: `p-${where.userId}` }),
+    findMany: async () => [],
+  },
+  callSession: { findUnique: async () => ({ conversationId: CONV_ID }) },
+  callParticipant: {
+    findMany: async () => [],
+    updateMany: async ({ where }: { where: { id: { in: string[] } } }) => {
+      where.id.in.forEach((id) => {
+        const [callId, userId] = id.split(':');
+        const line = stateOf(callId).lines.find((candidate) => candidate.userId === userId);
+        if (line) line.answeredAt = new Date();
+      });
+      return { count: where.id.in.length };
+    },
+  },
+  user: { findMany: async () => [] },
+} as unknown as PrismaClient;
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const settle = () => sleep(SETTLE_MS);
+
+function ack<T = { success?: boolean; data?: { callSession?: unknown; iceServers?: unknown } }>(socket: ClientSocket, event: string, payload: unknown): Promise<T> {
+  return new Promise<T>((resolve) => socket.emit(event, payload, resolve));
+}
+
+type Device = { readonly socket: ClientSocket; readonly received: Received[] };
+
+const signalsOf = (device: Device) =>
+  device.received
+    .filter((r) => r.event === CALL_EVENTS.SIGNAL)
+    .map((r) => (r.payload.signal?.type === 'ice-candidate' ? r.payload.signal.candidate : r.payload.signal?.type));
+const answersOf = (device: Device) => signalsOf(device).filter((type) => type === 'answer').length;
+const toldAnsweredElsewhere = (device: Device) => device.received.some((r) => r.event === CALL_EVENTS.ALREADY_ANSWERED);
+
+const candidateLine = (n: number) => `candidate:${n} 1 udp 2122260223 10.0.0.${n} 5000${n} typ host`;
+const signal = (from: string, to: string, type: 'offer' | 'answer') => ({ type, from, to, sdp: SDP });
+const candidate = (from: string, to: string, n: number) => ({ type: 'ice-candidate', from, to, candidate: candidateLine(n), sdpMid: '0', sdpMLineIndex: 0 });
+
+describe('#26105 — deux appareils du même compte décrochent, sur de vraies sockets', () => {
+  let httpServer: HTTPServer;
+  let io: SocketIOServer;
+  let handler: CallEventsHandler;
+  let port: number;
+  let skewMs = 0;
+  let sequence = 0;
+  const clients: ClientSocket[] = [];
+  const userBySocket = new Map<string, string>();
+
+  beforeAll(async () => {
+    const realNow = Date.now.bind(Date);
+    jest.spyOn(Date, 'now').mockImplementation(() => realNow() + skewMs);
+    httpServer = createServer();
+    io = new SocketIOServer(httpServer);
+    handler = new CallEventsHandler(prismaStub, callServiceStub);
+    io.on('connection', (socket) => {
+      const userId = socket.handshake.auth.userId as string;
+      userBySocket.set(socket.id, userId);
+      void socket.join(ROOMS.user(userId));
+      handler.setupCallEvents(socket, io, (socketId) => userBySocket.get(socketId));
+    });
+    await new Promise<void>((resolve) => httpServer.listen(0, () => {
+      port = (httpServer.address() as AddressInfo).port;
+      resolve();
+    }));
+  });
+
+  afterAll(async () => {
+    clients.forEach((c) => c.disconnect());
+    handler?.destroy();
+    getSocketRateLimiter().destroy();
+    io?.close();
+    await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+    jest.restoreAllMocks();
+  });
+
+  const device = async (userId: string): Promise<Device> => {
+    const socket = ioClient(`http://localhost:${port}`, { transports: ['websocket'], auth: { userId }, reconnection: false });
+    clients.push(socket);
+    const received: Received[] = [];
+    socket.onAny((event: string, payload: Received['payload']) => received.push({ event, payload }));
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('connect timeout')), 5_000);
+      socket.on('connect', () => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
+    return { socket, received };
+  };
+
+  /** Un appel qui sonne : l'appelant a invité, et `rejoint` chaque appareil donné. */
+  const ringing = async (options: { readonly callees?: number; readonly others?: number } = {}) => {
+    const n = ++sequence;
+    const callId = `507f1f77bcf86cd7994390${String(70 + n)}`;
+    const caller = `caller-${n}`;
+    const callee = `callee-${n}`;
+    const others = Array.from({ length: options.others ?? 0 }, (_, i) => `member${i}-${n}`);
+    calls.set(callId, {
+      caller,
+      type: others.length > 0 ? 'group' : 'direct',
+      lines: [caller, callee, ...others].map((userId) => ({ userId, answeredAt: null })),
+      answeredAt: null,
+      joined: new Set([caller]),
+    });
+    nextCallId = callId;
+    const callerDevice = await device(caller);
+    const phones: Device[] = [];
+    for (let i = 0; i < (options.callees ?? 2); i += 1) phones.push(await device(callee));
+    await ack(callerDevice.socket, CALL_EVENTS.INITIATE, { conversationId: CONV_ID, type: 'audio' });
+    for (const phone of phones) await ack(phone.socket, CALL_EVENTS.JOIN, { callId, onRing: true });
+    await ack(callerDevice.socket, CALL_EVENTS.SIGNAL, { callId, signal: signal(caller, callee, 'offer') });
+    await settle();
+    return { callId, caller, callee, others, callerDevice, phones };
+  };
+
+  const send = (from: Device, callId: string, payload: unknown) => ack(from.socket, CALL_EVENTS.SIGNAL, { callId, signal: payload });
+  const join = (who: Device, callId: string) => ack(who.socket, CALL_EVENTS.JOIN, { callId });
+
+  it.each([['dans le même instant', 0], ['à 400 ms d’écart', 400]])(
+    'web + Android décrochent %s : un seul flux atteint l’appelant, l’autre apprend « décroché ailleurs »',
+    async (_label, gapMs) => {
+      const { callId, caller, callee, callerDevice, phones: [web, android] } = await ringing();
+
+      const first = send(web, callId, signal(callee, caller, 'answer'));
+      if (gapMs > 0) await sleep(gapMs);
+      const second = send(android, callId, signal(callee, caller, 'answer'));
+      const acks = await Promise.all([first, second]);
+      await settle();
+
+      expect(acks.map((a) => a.success)).toEqual([true, true]);
+      expect(answersOf(callerDevice)).toBe(1);
+      expect([web, android].filter(toldAnsweredElsewhere)).toHaveLength(1);
+      const [winner, loser] = toldAnsweredElsewhere(web) ? [android, web] : [web, android];
+
+      await send(winner, callId, candidate(callee, caller, 1));
+      await send(loser, callId, candidate(callee, caller, 2));
+      await send(callerDevice, callId, candidate(caller, callee, 3));
+      await settle();
+
+      expect(signalsOf(callerDevice)).toEqual(['answer', candidateLine(1)]);
+      expect(signalsOf(winner)).toEqual(['offer', candidateLine(3)]);
+      expect(signalsOf(loser)).toEqual(['offer']);
+    },
+    20_000,
+  );
+
+  it('l’appareil perdant qui refuse, raccroche ou rejoint ne coupe rien et reste hors de la salle', async () => {
+    const { callId, caller, callee, callerDevice, phones: [winner, loser] } = await ringing();
+    await send(winner, callId, signal(callee, caller, 'answer'));
+    await settle();
+
+    const hangup = await ack(loser.socket, CALL_EVENTS.END, { callId, reason: 'rejected' });
+    const rejoin = await join(loser, callId);
+    await send(callerDevice, callId, candidate(caller, callee, 1));
+    await settle();
+
+    expect(hangup.success).toBe(true);
+    expect(rejoin.success).toBe(true);
+    expect(rejoin.data?.callSession).toBeDefined();
+    expect(rejoin.data?.iceServers).toBeDefined();
+    expect(ended).not.toContain(callId);
+    expect(callerDevice.received.some((r) => r.event === CALL_EVENTS.ENDED)).toBe(false);
+    expect(signalsOf(winner)).toEqual(['offer', candidateLine(1)]);
+    expect(signalsOf(loser)).toEqual(['offer']);
+  }, 20_000);
+
+  it('iOS + web : l’iPhone déjà connecté au décroché, qui rejoint APRÈS sans `onRing`, est refusé', async () => {
+    const { callId, caller, callee, callerDevice, phones: [web] } = await ringing({ callees: 1 });
+    const iphone = await device(callee);
+    await send(web, callId, signal(callee, caller, 'answer'));
+    await settle();
+
+    await join(iphone, callId);
+    await send(callerDevice, callId, candidate(caller, callee, 1));
+    await settle();
+
+    expect(toldAnsweredElsewhere(iphone)).toBe(true);
+    expect(signalsOf(web)).toEqual(['offer', candidateLine(1)]);
+    expect(signalsOf(iphone)).toEqual([]);
+  }, 20_000);
+
+  it('LIMITE (#24484) — l’iPhone dont la socket naît APRÈS le décroché et rejoint sans `onRing` prend l’appel, sans que le web l’apprenne', async () => {
+    const { callId, caller, callee, callerDevice, phones: [web] } = await ringing({ callees: 1 });
+    await send(web, callId, signal(callee, caller, 'answer'));
+    await settle();
+
+    const iphone = await device(callee);
+    await join(iphone, callId);
+    await send(callerDevice, callId, candidate(caller, callee, 1));
+    await settle();
+
+    expect(toldAnsweredElsewhere(iphone)).toBe(false);
+    expect(toldAnsweredElsewhere(web)).toBe(false);
+    expect(signalsOf(web)).toEqual(['offer']);
+    expect(signalsOf(iphone)).toContain(candidateLine(1));
+  }, 20_000);
+
+  it('l’appareil gagnant perd son réseau puis revient sur une socket neuve : il reprend l’appel', async () => {
+    const { callId, caller, callee, callerDevice, phones: [winner, loser] } = await ringing();
+    await send(winner, callId, signal(callee, caller, 'answer'));
+    await settle();
+
+    winner.socket.disconnect();
+    await settle();
+    skewMs += 5_000;
+    const back = await device(callee);
+    await join(back, callId);
+    await send(back, callId, candidate(callee, caller, 1));
+    await send(callerDevice, callId, candidate(caller, callee, 2));
+    await join(loser, callId);
+    await send(loser, callId, candidate(callee, caller, 3));
+    await settle();
+
+    expect(toldAnsweredElsewhere(back)).toBe(false);
+    expect(signalsOf(back)).toContain(candidateLine(2));
+    expect(signalsOf(callerDevice)).toEqual(['answer', candidateLine(1)]);
+    expect(signalsOf(loser)).toEqual(['offer']);
+  }, 20_000);
+
+  it('plus de 30 s après le décroché, l’autre appareil rejoint volontairement et reprend l’appel', async () => {
+    const { callId, caller, callee, callerDevice, phones: [first, second] } = await ringing();
+    await send(first, callId, signal(callee, caller, 'answer'));
+    await settle();
+
+    skewMs += LOSING_DEVICE_WINDOW_MS + 1_000;
+    const toldBefore = second.received.filter((r) => r.event === CALL_EVENTS.ALREADY_ANSWERED).length;
+    await join(second, callId);
+    await send(second, callId, candidate(callee, caller, 1));
+    await send(callerDevice, callId, candidate(caller, callee, 2));
+    await settle();
+
+    expect(second.received.filter((r) => r.event === CALL_EVENTS.ALREADY_ANSWERED)).toHaveLength(toldBefore);
+    expect(signalsOf(second)).toContain(candidateLine(2));
+    expect(signalsOf(callerDevice)).toEqual(['answer', candidateLine(1)]);
+    expect(signalsOf(first)).toEqual(['offer']);
+    expect(toldAnsweredElsewhere(first)).toBe(false);
+  }, 20_000);
+
+  it('LIMITE — l’ancien tenant, évincé sans avertissement, termine encore l’appel repris en raccrochant', async () => {
+    const { callId, caller, callee, callerDevice, phones: [first, second] } = await ringing();
+    await send(first, callId, signal(callee, caller, 'answer'));
+    await settle();
+    skewMs += LOSING_DEVICE_WINDOW_MS + 1_000;
+    await join(second, callId);
+
+    const hangup = await ack(first.socket, CALL_EVENTS.END, { callId, reason: 'completed' });
+    await settle();
+
+    expect(hangup.success).toBe(true);
+    expect(ended).toContain(callId);
+    expect(callerDevice.received.some((r) => r.event === CALL_EVENTS.ENDED)).toBe(true);
+  }, 20_000);
+
+  it('en groupe, le décroché d’un autre membre ne refuse personne', async () => {
+    const { callId, caller, callee, others: [member], callerDevice, phones: [web, android] } = await ringing({ others: 1 });
+    const memberDevice = await device(member);
+    await join(memberDevice, callId);
+    await send(memberDevice, callId, signal(member, caller, 'answer'));
+    await settle();
+
+    await join(web, callId);
+    await join(android, callId);
+    expect([web, android].some(toldAnsweredElsewhere)).toBe(false);
+
+    await send(web, callId, signal(callee, caller, 'answer'));
+    await settle();
+
+    expect(answersOf(callerDevice)).toBe(2);
+    expect(toldAnsweredElsewhere(web)).toBe(false);
+    expect(toldAnsweredElsewhere(memberDevice)).toBe(false);
+    expect(toldAnsweredElsewhere(android)).toBe(true);
+  }, 20_000);
+});
