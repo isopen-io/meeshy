@@ -49,6 +49,7 @@ class CallRecordingController internal constructor(
     private val wait: suspend (Long) -> Unit,
     private val fileDirectory: () -> File,
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
+    private val _state: MutableStateFlow<CallRecordingState> = MutableStateFlow(CallRecordingState()),
 ) {
     @Inject
     constructor(
@@ -65,7 +66,6 @@ class CallRecordingController internal constructor(
         { File(System.getProperty("java.io.tmpdir") ?: ".") },
     )
 
-    private val _state = MutableStateFlow(CallRecordingState())
     val state: StateFlow<CallRecordingState> = _state.asStateFlow()
 
     @Volatile
