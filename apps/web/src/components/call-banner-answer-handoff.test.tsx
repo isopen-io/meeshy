@@ -65,7 +65,6 @@ const RECT = { left: 12, top: 8, width: 366, height: 220, right: 378, bottom: 22
 const engine = {
   accept: (): void => callStore.setState((state) => ({ call: state.call === null ? null : { ...state.call, phase: { kind: 'connecting' } } })),
   collapse: (): void => callStore.setState((state) => ({ call: state.call === null ? null : { ...state.call, display: 'bubble' } })),
-  minimize: (): void => callStore.setState((state) => ({ call: state.call === null ? null : { ...state.call, display: 'pill' } })),
   dock: (): void => callStore.setState((state) => ({ call: state.call === null ? null : { ...state.call, display: 'pill' } })),
 };
 

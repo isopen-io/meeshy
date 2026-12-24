@@ -46,14 +46,19 @@ export function startSelfPreview<S extends PreviewStream>(deps: SelfPreviewDeps<
   };
 }
 
-const cameraGranted = async (): Promise<boolean> => {
+const cameraPermission = async (): Promise<PermissionState | null> => {
   try {
     const status = await navigator.permissions?.query({ name: 'camera' });
-    return status?.state === 'granted';
+    return status?.state ?? null;
   } catch {
-    return false;
+    return null;
   }
 };
+
+const cameraGranted = async (): Promise<boolean> => (await cameraPermission()) === 'granted';
+
+/** Le refus DÉJÀ connu du navigateur, sans jamais poser la question ; un navigateur qui n'en dit rien n'a rien refusé. */
+export const cameraDenied = async (): Promise<boolean> => (await cameraPermission()) === 'denied';
 
 export const browserSelfPreview: SelfPreviewDeps<MediaStream> = {
   granted: cameraGranted,
