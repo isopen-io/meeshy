@@ -45,6 +45,15 @@ describe("l'acte qui avance en démonstration (#19761)", () => {
     expect(fixtureGameBlock(true)).toEqual(gameBlockAfterSends(2));
   });
 
+  test("le bloc se bâtit quand l'envoi est COMPTÉ, comme la passerelle : la relecture le lit sans le rebâtir", () => {
+    stepActAdvanceOnSend(true);
+    const read = fixtureGameBlock(true);
+    expect(fixtureGameBlock(true)).toBe(read);
+    expect(read).toEqual(gameBlockAfterSends(1));
+    stepActAdvanceOnSend(true);
+    expect(fixtureGameBlock(true)).toEqual(gameBlockAfterSends(2));
+  });
+
   test("un envoi fait avancer le premier acte inachevé du jour, jamais un acte déjà fait", () => {
     const missions = missionsAfterSends(gameFactsFixture().missions, 1);
     expect(missions.map((m) => [m.id, m.progress])).toEqual([
