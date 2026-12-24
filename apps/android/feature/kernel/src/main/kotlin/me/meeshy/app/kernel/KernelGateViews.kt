@@ -65,6 +65,9 @@ private val GATE_GLYPH = 48.dp
 private const val HOUR_MS = 3_600_000L
 private const val TICK_MS = 1_000L
 
+/** La place d'un avertissement sous la phrase, tenue même vide : au premier refus les touches ne bougent pas (#26179). */
+private const val RESERVED_LINE = "\u00A0"
+
 /**
  * N3 + N5, miroir de `KernelUnlockView` d'iOS : le pavé, les essais restants, et l'écran rouge avant l'essai qui
  * détruirait le Kernel. Les essais restants se lisent sur la réponse du dernier échec tant que l'hôte n'a pas relu
@@ -97,9 +100,9 @@ internal fun KernelUnlockGate(
     }
     val subtitle = remainingLine(KernelUnlockLaw.remaining(line))
         ?: createdLine(KernelUnlockLaw.createdNotice(createdWhileLeaving, creationUnconfirmed))
-        ?: stringResource(R.string.kernel_unlock_prompt)
+        ?: RESERVED_LINE
     KernelPinPad(
-        title = category?.let { stringResource(R.string.kernel_unlock_category, categoryTitle(it)) } ?: stringResource(R.string.kernel_unlock_title),
+        title = category?.let { stringResource(R.string.kernel_unlock_category, categoryTitle(it)) } ?: stringResource(R.string.kernel_unlock_prompt),
         subtitle = subtitle,
         warning = warning?.let { warningLine(it) },
         isWorking = submitting || isWorking,

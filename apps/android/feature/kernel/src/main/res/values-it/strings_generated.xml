@@ -121,9 +121,8 @@
     <string name="kernel_unavailable">My Kernel non è ancora disponibile su questo dispositivo.</string>
     <string name="kernel_unlock_beforeDestroy">Ancora %1$d tentativo/i prima che il Kernel venga distrutto.</string>
     <string name="kernel_unlock_beforePause">Ancora %1$d tentativo/i prima di una pausa di %2$s.</string>
-    <string name="kernel_unlock_category">Codice di %1$s</string>
-    <string name="kernel_unlock_prompt">Inserisci il tuo codice</string>
-    <string name="kernel_unlock_title">Il tuo Kernel</string>
+    <string name="kernel_unlock_category">Inserisci il codice della cartella %1$s</string>
+    <string name="kernel_unlock_prompt">Inserisci il tuo codice Kernel</string>
     <string name="kernel_unlock_wrong">Codice errato.</string>
     <string name="kernel_viewer_error">Impossibile aprire questo file</string>
     <string name="kernel_viewer_noPreview">Anteprima non disponibile per questo tipo di file</string>

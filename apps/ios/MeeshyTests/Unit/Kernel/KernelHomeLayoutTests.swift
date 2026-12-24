@@ -107,10 +107,66 @@ final class KernelHomeLayoutTests: XCTestCase {
         try await super.tearDown()
     }
 
-    func test_unlockTitle_planche_tonKernel_whateverTheDeviceLanguage() throws {
-        let french = try XCTUnwrap(Bundle.main.path(forResource: "fr", ofType: "lproj").flatMap(Bundle.init(path:)))
-        XCTAssertEqual(french.localizedString(forKey: "kernel.unlock.title", value: nil, table: nil), "Ton Kernel")
-        XCTAssertEqual(KernelUnlockView.title(category: nil), String(localized: "kernel.unlock.title"))
+    /// #26179 — la phrase de la porte, dans chaque langue : elle dit de SAISIR le code KERNEL.
+    func test_unlockPhrase_asksForTheKernelCode_inEveryLanguage() throws {
+        let phrases = try ["ar", "de", "en", "es", "fr", "it", "pt-BR"].map { language in
+            let bundle = try XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:)), language)
+            let phrase = bundle.localizedString(forKey: "kernel.unlock.prompt", value: nil, table: nil)
+            XCTAssertTrue(phrase.contains("Kernel"), "\(language) : \(phrase)")
+            if language == "fr" { XCTAssertEqual(phrase, "Saisis ton code Kernel") }
+            return phrase
+        }
+        XCTAssertEqual(Set(phrases).count, phrases.count)
+        XCTAssertEqual(KernelUnlockView.title(category: nil), String(localized: "kernel.unlock.prompt"))
+    }
+
+    /// Au repos, la porte ne dit qu'une phrase, lue une fois, à l'ouverture comme à l'ajout ; aucun élément vide.
+    func test_unlockPage_atRest_saysOnePhrase_once() throws {
+        for forKeeping in [false, true] {
+            for category in [KernelCategory?.none, .video] {
+                let above = try Self.linesAboveThePad(failures: 0, category: category, forKeeping: forKeeping)
+                XCTAssertEqual(above, [KernelUnlockView.title(category: category)], "garder : \(forKeeping)")
+            }
+        }
+        XCTAssertTrue(KernelUnlockView.title(category: .video).contains(KernelCategoryLabel.title(.video)))
+    }
+
+    /// Après un échec, la seconde ligne dit les essais restants, et les touches ne bougent pas.
+    func test_unlockPage_afterAFailure_warnsUnderThePhrase_withoutMovingTheKeys() throws {
+        let failed = try KernelVaultModelTests.status(failures: 1, before: 2)
+        let model = KernelVaultModel(service: MockKernelService(status: failed), opaque: MockKernelOpaque(),
+                                     backgroundTasks: RecordingBackgroundTasks())
+        let info = Self.lockInfo(failures: 1)
+        let warning = try XCTUnwrap(KernelUnlockView.remaining(info))
+        let calm = Self.unlockScreen(model: model, info: Self.lockInfo(failures: 0), category: nil, forKeeping: false)
+        let warned = Self.unlockScreen(model: model, info: info, category: nil, forKeeping: false)
+
+        XCTAssertTrue(warned.labels.contains(KernelUnlockView.title(category: nil)))
+        XCTAssertTrue(warned.labels.contains(warning), "\(warned.labels)")
+        XCTAssertEqual(try XCTUnwrap(calm.frame(labeled: "5")).minY, try XCTUnwrap(warned.frame(labeled: "5")).minY, accuracy: 0.5)
+        calm.dismount()
+        warned.dismount()
+    }
+
+    private static func unlockScreen(model: KernelVaultModel, info: KernelLockInfo, category: KernelCategory?,
+                                     forKeeping: Bool) -> RenderedScreen {
+        RenderedScreen(KernelUnlockView(model: model, info: info, category: category, onCancel: {})
+            .environment(\.kernelUnlockIsForKeeping, forKeeping), size: CGSize(width: 402, height: 780))
+    }
+
+    /// Ce que VoiceOver lit de la phrase à la première touche, hors des points du code (14 pt de haut).
+    private static func linesAboveThePad(failures: Int, category: KernelCategory?, forKeeping: Bool) throws -> [String] {
+        let model = KernelVaultModel(service: MockKernelService(status: try KernelVaultModelTests.status(failures: failures, before: 3)),
+                                     opaque: MockKernelOpaque(), backgroundTasks: RecordingBackgroundTasks())
+        let screen = unlockScreen(model: model, info: lockInfo(failures: failures), category: category, forKeeping: forKeeping)
+        defer { screen.dismount() }
+        let phrase = try XCTUnwrap(screen.frame(labeled: KernelUnlockView.title(category: category)))
+        let key = try XCTUnwrap(screen.frame(labeled: "1"))
+        let nodes = screen.nodes.filter { $0.frame.minY >= phrase.minY - 1 && $0.frame.maxY <= key.minY && $0.frame.height > 15 }
+        // L'outil rend un même élément deux fois, au même cadre ; un autre cadre serait une seconde lecture.
+        return nodes.enumerated().filter { index, node in
+            !nodes[..<index].contains { $0.label == node.label && $0.frame == node.frame }
+        }.compactMap(\.element.label)
     }
 
     // MARK: - K2 · les puces filtrent un seul contenu (#23820)

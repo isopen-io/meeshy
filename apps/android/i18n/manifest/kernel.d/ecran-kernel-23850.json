@@ -470,11 +470,6 @@
         },
         {
           "catalog": "app",
-          "iosKey": "kernel.unlock.title",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
           "iosKey": "kernel.unlock.wrong",
           "status": "adopted"
         },

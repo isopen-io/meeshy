@@ -123,12 +123,6 @@ final class KernelKeepSceneTests: XCTestCase {
         XCTAssertEqual(KernelKeepCopy.reason(lastError: "Refusé"), "Refusé")
     }
 
-    func test_unlockTitle_inTheKeepSheet_namesTheCode() {
-        XCTAssertEqual(KernelUnlockView.title(category: nil, forKeeping: true), String(localized: "kernel.unlock.title.keep"))
-        XCTAssertNotEqual(KernelUnlockView.title(category: nil, forKeeping: true), KernelUnlockView.title(category: nil))
-        XCTAssertEqual(KernelUnlockView.title(category: .video, forKeeping: true), KernelUnlockView.title(category: .video))
-    }
-
     // MARK: - L'appui long suit le verdict APPRIS du serveur
 
     func test_sceneKeep_followsTheVerdictLearntAfterOpening() {

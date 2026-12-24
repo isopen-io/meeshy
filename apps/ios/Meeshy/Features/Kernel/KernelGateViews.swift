@@ -30,8 +30,8 @@ struct KernelUnlockView: View {
 
     var body: some View {
         let line = Self.lockLine(host: info, lastFailure: lastFailure)
-        let title = Self.title(category: category, forKeeping: forKeeping)
-        let subtitle = Self.remaining(line) ?? Self.createdNotice(createdWhileLeaving: model.createdWhileLeaving, unconfirmed: model.creationUnconfirmed) ?? String(localized: "kernel.unlock.prompt", defaultValue: "Saisis ton code")
+        let title = Self.title(category: category)
+        let subtitle = Self.remaining(line) ?? Self.createdNotice(createdWhileLeaving: model.createdWhileLeaving, unconfirmed: model.creationUnconfirmed) ?? Self.reservedLine
         Group {
             if line.nextFailureDestroys && !confirmedLastChance {
                 KernelFinalWarningView(onContinue: { confirmedLastChance = true }, onCancel: onCancel)
@@ -50,16 +50,19 @@ struct KernelUnlockView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(alignment: .top) {
-                    if forKeeping {
+                    // Mesuré une fois la place connue, et de nouveau à chaque largeur : la feuille s'ouvre étroite, la phrase
+                    // y prend deux lignes, et cette mesure-là restait.
+                    if forKeeping, available.height > 0 {
                         KernelPinPadChrome(title: title, subtitle: subtitle, warning: warning)
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                                 chrome = height
                                 chromeMeasured?(height)
                             }
+                            .id(available.width)
                     }
                 }
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { available = $0 }
-                .dynamicTypeSize(...(forKeeping ? Self.largestTextAboveTheList : .accessibility5))
+                .dynamicTypeSize(...(forKeeping ? Self.largestTextAboveTheList(width: available.width) : .accessibility5))
                 // K1 — le pavé entier tient dans le panneau : il monte à sa grande hauteur.
                 .onAppear {
                     panelNeeds?(.large)
@@ -85,15 +88,18 @@ struct KernelUnlockView: View {
         category == nil && !forKeeping
     }
 
-    /// G6 nomme le CODE qu'on saisit pour garder (« Ton code Kernel ») ; N3,
-    /// le coffre qu'on ouvre (« Ton Kernel »).
-    static func title(category: KernelCategory?, forKeeping: Bool = false) -> String {
+    /// La page du code ne dit qu'UNE phrase (#26179), à l'ouverture comme à l'ajout ; un dossier à code propre y met
+    /// son nom.
+    static func title(category: KernelCategory?) -> String {
         if let category {
-            return String(localized: "kernel.unlock.category", defaultValue: "Code de \(KernelCategoryLabel.title(category))")
+            return String(localized: "kernel.unlock.category", defaultValue: "Saisis le code du dossier \(KernelCategoryLabel.title(category))")
         }
-        guard forKeeping else { return String(localized: "kernel.unlock.title", defaultValue: "Ton Kernel") }
-        return String(localized: "kernel.unlock.title.keep", defaultValue: "Ton code Kernel")
+        return String(localized: "kernel.unlock.prompt", defaultValue: "Saisis ton code Kernel")
     }
+
+    /// Sous la phrase, la place d'un avertissement, tenue même vide : au premier refus les touches ne descendent pas
+    /// sous le doigt.
+    static let reservedLine = "\u{00A0}"
 
     /// Une création non confirmée ne se dit jamais « la tienne » : le Kernel
     /// trouvé peut avoir été créé sur un autre appareil au même moment, et
@@ -141,7 +147,10 @@ struct KernelUnlockView: View {
     }
 
     /// Au-dessus de la liste, le texte s'arrête là : plus grand, « Code alphanumérique » passe sur deux lignes et se coupe.
-    private static let largestTextAboveTheList = DynamicTypeSize.accessibility2
+    static func largestTextAboveTheList(width: CGFloat) -> DynamicTypeSize {
+        // Sur un petit iPhone la phrase prendrait deux lignes, et la liste n'aurait plus sa seconde rangée.
+        width > 0 && width < 340 ? .xxxLarge : .accessibility2
+    }
 
     private func submit(_ code: String) {
         // Fermée pendant le battement du dernier point : le code ne part pas, aucun essai ne se compte.
