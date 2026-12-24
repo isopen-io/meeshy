@@ -483,6 +483,19 @@ class MessageActionMenuTest {
     }
 
     @Test
+    fun `an end-to-end message is forwarded only once this device has opened it (#26305)`() {
+        fun forwards(copiesOnDevice: Boolean) = MessageAction.Forward in MessageActionMenu.actions(
+            ctx().copy(
+                isEndToEndRegime = true,
+                exitOffer = MessageExitOffer(ContentExitLaw.Ordinary, holdsBlur = false, isEncrypted = true, copiesOnDevice = copiesOnDevice),
+            ),
+        )
+
+        assertThat(forwards(copiesOnDevice = true)).isTrue()
+        assertThat(forwards(copiesOnDevice = false)).isFalse()
+    }
+
+    @Test
     fun `an end-to-end conversation offers no reaction, no pin and no deletion for everyone, only for me (#13790)`() {
         listOf(PinAction.Pin, PinAction.Unpin).forEach { pin ->
             val context = ctx(isOutgoing = true, canDeleteForEveryone = true, pinAction = pin, signalClearance = ConversationClearance.END_TO_END)

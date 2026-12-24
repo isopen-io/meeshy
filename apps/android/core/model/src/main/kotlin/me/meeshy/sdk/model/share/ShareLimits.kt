@@ -47,7 +47,8 @@ data class ShareMedia(
 /**
  * Un message source, tel que le client le connaît — miroir de `ShareMessage` (iOS).
  * [encrypted] : sa conversation est chiffrée, ou il porte un contenu chiffré ;
- * [citesProtected] : il cite un contenu protégé. [expiresAt] ne déclare qu'un éphémère,
+ * [citesProtected] : il cite un contenu protégé ; [unreadable] : chiffré de bout en bout, et cet
+ * appareil n'en a pas ouvert tout le contenu — il n'a rien à copier (#26305). [expiresAt] ne déclare qu'un éphémère,
  * jamais une durée.
  */
 data class ShareMessage(
@@ -60,6 +61,7 @@ data class ShareMessage(
     val expiresAt: String? = null,
     val encrypted: Boolean = false,
     val citesProtected: Boolean = false,
+    val unreadable: Boolean = false,
     val pieces: List<ShareMedia> = emptyList(),
 ) {
     /** Ce que la loi de sortie lit du message, avec ses pièces — ou seulement celles [chosen]. */

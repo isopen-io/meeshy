@@ -36,12 +36,6 @@
         },
         {
           "catalog": "app",
-          "iosKey": "share.sheet.encryption.warning",
-          "androidName": "share_encryption_warning",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
           "iosKey": "share.sheet.limits.too-heavy",
           "androidName": "share_limits_too_heavy",
           "status": "adopted"

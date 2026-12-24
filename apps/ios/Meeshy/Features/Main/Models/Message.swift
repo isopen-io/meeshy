@@ -39,7 +39,8 @@ nonisolated enum MessageExit: String, CaseIterable, Sendable {
 /// | nature | transférer | copier, enregistrer, partager, imager, publier |
 /// |---|---|---|
 /// | ordinaire | oui | oui |
-/// | chiffré de bout en bout | non | oui (jamais publier) |
+/// | chiffré, ouvert sur l'appareil | oui, nouvelle copie (#26305) | oui (jamais publier) |
+/// | chiffré, pas ouvert | non | oui (jamais publier) |
 /// | flamme à durée | oui, durée ≤ source | non |
 /// | flamme après lecture, vue unique | non | non |
 ///
@@ -55,16 +56,20 @@ nonisolated struct MessageExitOffer: Equatable, Sendable {
     let holdsBlur: Bool
     /// Le message ou l'une de ses pièces est chiffré.
     let isEncrypted: Bool
+    /// L'appareil a ouvert tout ce message chiffré : son transfert est une NOUVELLE
+    /// copie qu'il envoie (`MeeshyMessage.isCopyableFromDevice`, #26305).
+    let copiesOnDevice: Bool
     /// Le message cite un contenu protégé — flamme, flamme après lecture, vue
     /// unique, flou, ou citation dont la nature ne se lit pas
     /// (`MeeshyMessage.quotesProtectedContent`).
     let quotesProtectedContent: Bool
 
-    init(law: ContentExitLaw, holdsBlur: Bool, isEncrypted: Bool, quotesProtectedContent: Bool = false) {
+    init(law: ContentExitLaw, holdsBlur: Bool, isEncrypted: Bool, quotesProtectedContent: Bool = false, copiesOnDevice: Bool = false) {
         self.law = law
         self.holdsBlur = holdsBlur
         self.isEncrypted = isEncrypted
         self.quotesProtectedContent = quotesProtectedContent
+        self.copiesOnDevice = copiesOnDevice
     }
 
     static let unrestricted = MessageExitOffer(law: .ordinary, holdsBlur: false, isEncrypted: false)
@@ -84,13 +89,14 @@ nonisolated struct MessageExitOffer: Equatable, Sendable {
     func offers(_ exit: MessageExit) -> Bool {
         // D8 (#10949): un flouté se TRANSFÈRE, son flou
         // hérité par la copie (la passerelle l'impose) ; rien d'autre ne sort.
-        // E2EE ⇒ pas de transfert (`MessageActionPolicy.forward`) : le texte déchiffré
-        // sur l'appareil partirait EN CLAIR vers le serveur et la cible. Une seule
-        // loi pour toutes les portes (menu, Plus…, glissé, double toucher, sélection).
-        if exit == .forward { return law.forward.isAllowed && !isEncrypted }
+        // Un chiffré se transfère s'il est OUVERT ici : la copie suit le régime de sa
+        // destination (`MessageActionPolicy.forward`, #26305). Une seule loi pour
+        // toutes les portes (menu, Plus…, glissé, double toucher, sélection).
+        let mayForward = law.forward.isAllowed && (!isEncrypted || copiesOnDevice)
+        if exit == .forward { return mayForward }
         guard !holdsBlur else { return false }
         switch exit {
-        case .forward: return law.forward.isAllowed && !isEncrypted
+        case .forward: return mayForward
         case .copy, .save, .share: return law.exportable
         case .imagine: return law.exportable && !quotesProtectedContent
         case .publish: return law.exportable && !isEncrypted
@@ -129,7 +135,8 @@ extension Message {
             law: contentExitLaw,
             holdsBlur: holdsBlur,
             isEncrypted: isEncrypted || attachments.contains { $0.isEncrypted },
-            quotesProtectedContent: quotesProtectedContent
+            quotesProtectedContent: quotesProtectedContent,
+            copiesOnDevice: isCopyableFromDevice
         )
     }
 

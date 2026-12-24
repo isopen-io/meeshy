@@ -43,13 +43,15 @@ export type ShareMessagePiece = ShareMedia & ContentExitAttachment & { readonly 
 /**
  * Un message source, tel que le client le connaît. Ses drapeaux de protection
  * sont ceux de la loi de sortie ; `encrypted` dit que sa conversation est
- * chiffrée (ou qu'il porte un contenu chiffré) ; `citesProtected` qu'il cite un
- * contenu protégé.
+ * chiffrée (ou qu'il porte un contenu chiffré) ; `unreadable` que CET appareil
+ * ne l'a pas ouvert — il n'en a rien à copier (#26305) ; `citesProtected` qu'il
+ * cite un contenu protégé.
  */
 export type ShareMessage = Omit<ContentExitSubject, 'attachments'> & {
   readonly id: string;
   readonly text?: string | null;
   readonly encrypted?: boolean;
+  readonly unreadable?: boolean;
   readonly citesProtected?: boolean;
   readonly pieces?: readonly ShareMessagePiece[];
 };
@@ -182,7 +184,8 @@ const lawOf = (message: ShareMessage, pieces: readonly ShareMessagePiece[] = mes
 
 const withdrawReasonOf = (message: ShareMessage, pieces?: readonly ShareMessagePiece[]): ShareWithdrawReason | null => {
   const { forward } = lawOf(message, pieces);
-  return forward.allowed ? null : forward.reason;
+  if (!forward.allowed) return forward.reason;
+  return message.unreadable === true ? 'unavailable' : null;
 };
 
 /** Ce que la NATURE retire de ce que l'entrée offrirait — la plus restrictive des sources gagne. */

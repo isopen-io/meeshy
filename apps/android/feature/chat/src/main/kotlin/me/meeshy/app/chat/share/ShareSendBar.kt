@@ -117,7 +117,6 @@ private fun ShareSendBanner(banner: ShareSendBarState.Banner) {
 
 private fun bannerStyle(banner: ShareSendBarState.Banner): Pair<ImageVector, Color> = when (banner) {
     ShareSendBarState.Banner.Offline -> MeeshyIcons.WifiOff to MeeshyPalette.Warning
-    is ShareSendBarState.Banner.EncryptionExit -> MeeshyIcons.LockOpen to MeeshyPalette.Warning
     is ShareSendBarState.Banner.TooHeavy -> MeeshyIcons.Warning to MeeshyPalette.Error
     ShareSendBarState.Banner.TooManyRecipients -> MeeshyIcons.Groups to MeeshyPalette.Error
 }
@@ -125,7 +124,6 @@ private fun bannerStyle(banner: ShareSendBarState.Banner): Pair<ImageVector, Col
 @Composable
 private fun bannerText(banner: ShareSendBarState.Banner): String = when (banner) {
     ShareSendBarState.Banner.Offline -> stringResource(R.string.share_offline)
-    is ShareSendBarState.Banner.EncryptionExit -> stringResource(R.string.share_encryption_warning, banner.names.joinToString(", "))
     is ShareSendBarState.Banner.TooHeavy -> stringResource(
         R.string.share_limits_too_heavy,
         banner.files,

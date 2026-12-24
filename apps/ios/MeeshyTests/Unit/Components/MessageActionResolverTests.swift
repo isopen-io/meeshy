@@ -793,6 +793,27 @@ final class MessageExitOfferTests: XCTestCase {
         XCTAssertFalse(MessageExitOffer.selectionOffersForward([message(isEncrypted: true)]))
     }
 
+    /// #26305 — un message chiffré OUVERT ici se transfère : l'appareil en envoie
+    /// une nouvelle copie. Une pièce qu'il n'a pas ouverte ferme le transfert, et
+    /// la loi de protection garde le dernier mot.
+    func test_matrix_openedEncryptedMessage_isForwardableButNeverPublished() {
+        var opened = message(isEncrypted: true)
+        opened.adoptDecryptedContent("Bonjour")
+        XCTAssertEqual(offered(opened.exitOffer), Set(MessageExit.allCases).subtracting([.publish]))
+        XCTAssertTrue(opened.isForwardable)
+        XCTAssertTrue(MessageExitOffer.selectionOffersForward([opened]))
+        XCTAssertFalse(MessageExitOffer.selectionOffersForward([opened, message(isEncrypted: true)]))
+
+        var unopenedPiece = message(attachments: [MeeshyMessageAttachment(id: "p9", mimeType: "image/jpeg", isEncrypted: true)], isEncrypted: true)
+        unopenedPiece.adoptDecryptedContent("Bonjour")
+        XCTAssertFalse(unopenedPiece.exitOffer.offers(.forward))
+
+        var viewOnce = message(of: .viewOnce)
+        viewOnce.isEncrypted = true
+        viewOnce.adoptDecryptedContent("Bonjour")
+        XCTAssertEqual(offered(viewOnce.exitOffer), [])
+    }
+
     /// Le verdict de capture voyage tel que la loi le rend (#9574, #9617).
     func test_capture_followsTheLaw() {
         XCTAssertEqual(message(of: .ordinary).exitOffer.capture, .free)

@@ -65,22 +65,18 @@ class ShareSendBarStateTest {
     }
 
     @Test
-    fun `leaving the encryption names the unencrypted destinations of the selection`() {
+    fun `a copy that leaves the encryption shows no warning and still sends`() {
         val sealed = plan(
             entry = ShareEntry.Messages(listOf(ShareMessage(id = "m1", text = "hi", encrypted = true))),
             destinations = listOf(ShareDestination("conv:1"), ShareDestination("conv:2")),
         )
-        val encryption = sealed.encryption
-        assertThat(encryption).isNotNull()
         val state = bar(plan = sealed, selection = listOf(conv(1, "Léa"), conv(2, "Zoé")))
-        val warning = state.banners.filterIsInstance<ShareSendBarState.Banner.EncryptionExit>().single()
-        assertThat(warning.names).containsExactlyElementsIn(
-            listOf(conv(1, "Léa"), conv(2, "Zoé")).filter { it.id in encryption!!.warnDestinationIds }.map { it.title },
-        )
+        assertThat(state.banners).isEmpty()
+        assertThat(state.button!!.enabled).isTrue()
     }
 
     @Test
-    fun `banners keep the iOS order offline then encryption then heavy then recipients`() {
+    fun `banners keep the iOS order offline then heavy then recipients`() {
         val kinds = bar(plan = plan(entry = ShareEntry.Media(media(ShareLimits.MAX_FILES + 1)), destinations = (1..11).map { ShareDestination("conv:$it") }), online = false)
             .banners.map { it::class }
         assertThat(kinds).containsExactly(

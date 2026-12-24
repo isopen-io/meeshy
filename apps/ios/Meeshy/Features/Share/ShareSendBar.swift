@@ -30,7 +30,6 @@ struct ShareSendBar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
             if !network.isOnline { banner(ShareSheetCopy.offline, symbol: "wifi.slash", color: MeeshyColors.warning) }
-            if let warning = encryptionWarning { banner(warning, symbol: "lock.open", color: MeeshyColors.warning) }
             if plan.limits.trimCount > 0 {
                 banner(ShareSheetCopy.tooHeavy(files: plan.limits.files, bytes: plan.limits.bytes), symbol: "exclamationmark.triangle", color: MeeshyColors.error)
             }
@@ -56,14 +55,6 @@ struct ShareSendBar: View {
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.vertical, MeeshySpacing.sm)
         .meeshyGlass(in: Rectangle(), tone: .theme)
-    }
-
-    /// V8 : les destinations NON chiffrées d'une source chiffrée, nommées.
-    private var encryptionWarning: String? {
-        guard let encryption = plan.encryption, !encryption.warnDestinationIds.isEmpty, !model.hasSent else { return nil }
-        let names = model.selection.filter { encryption.warnDestinationIds.contains($0.id) }.map(\.title)
-        guard !names.isEmpty else { return nil }
-        return ShareSheetCopy.encryptionWarning(names.joined(separator: ", "))
     }
 
     private var sendButton: some View {

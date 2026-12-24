@@ -44,6 +44,26 @@ class MessageExitOfferTest {
     }
 
     @Test
+    fun `an encrypted message opened on this device forwards as a new copy and is still not published`() {
+        val opened = offer(encrypted = true).copy(copiesOnDevice = true)
+        assertThat(exits(opened)).contains(MessageExit.FORWARD)
+        assertThat(exits(opened)).doesNotContain(MessageExit.PUBLISH)
+        assertThat(ForwardRefusalReason.local(opened)).isNull()
+        assertThat(exits(offer(ContentExitLaw.ViewOnce, encrypted = true).copy(copiesOnDevice = true))).isEmpty()
+    }
+
+    @Test
+    fun `message projection - only an end to end message opened here copies on the device`() {
+        val open = message(encrypted = false).copy(encryptionMode = "e2ee")
+        assertThat(open.exitOffer(conversationIsEncrypted = true).isForwardable).isTrue()
+        val piece = ApiMessageAttachment(id = "a", openedOnDevice = true)
+        assertThat(open.copy(attachments = listOf(piece)).exitOffer().isForwardable).isTrue()
+        assertThat(open.copy(attachments = listOf(piece, ApiMessageAttachment(id = "b", isEncrypted = true))).exitOffer().isForwardable).isFalse()
+        assertThat(message(encrypted = true).copy(encryptionMode = "e2ee").exitOffer().isForwardable).isFalse()
+        assertThat(message().exitOffer(conversationIsEncrypted = true).isForwardable).isFalse()
+    }
+
+    @Test
     fun `a message quoting protected content is not imagined but may still be copied`() {
         val quoting = exits(offer(quotes = true))
         assertThat(quoting).doesNotContain(MessageExit.IMAGINE)

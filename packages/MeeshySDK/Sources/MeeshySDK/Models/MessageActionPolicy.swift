@@ -11,8 +11,8 @@ import Foundation
 /// ce qu'ils refusent et peut offrir MOINS (E2EE, vue unique, message système).
 /// Rôle de plateforme comparé EXACTEMENT pour modérer ; rang de conversation
 /// exact, inconnu ⇒ 0. Réagir n'est pas écrire. E2EE au sens de
-/// `sharedTranslationServerReadsMessage` : ni édition ni transfert, traduction
-/// sur l'appareil, services qui lisent le clair ABSENTS. Transférer, copier,
+/// `sharedTranslationServerReadsMessage` : pas d'édition, un transfert seulement par
+/// copie faite sur l'appareil (#26305), traduction sur l'appareil, services qui lisent le clair ABSENTS. Transférer, copier,
 /// enregistrer : la loi de sortie, flou compris (D8, #10949).
 public enum MessageActionPolicy {
 
@@ -97,19 +97,23 @@ public enum MessageActionPolicy {
         public let now: Date
         /// L'appareil sait-il traduire seul ? Absent ⇒ `.unavailable` (fail-closed) : en bout en bout, la traduction n'est offerte que s'il le peut (#24612).
         public let deviceTranslation: DeviceTranslationCapability
+        /// L'appareil a ouvert ce message chiffré et sait en envoyer une NOUVELLE copie (#26305). Fermé par défaut.
+        public let copiesOnDevice: Bool
 
         public init(
             message: Message,
             conversation: Conversation,
             viewer: ConversationViewerAuthority,
             now: Date,
-            deviceTranslation: DeviceTranslationCapability = .unavailable
+            deviceTranslation: DeviceTranslationCapability = .unavailable,
+            copiesOnDevice: Bool = false
         ) {
             self.message = message
             self.conversation = conversation
             self.viewer = viewer
             self.now = now
             self.deviceTranslation = deviceTranslation
+            self.copiesOnDevice = copiesOnDevice
         }
     }
 
@@ -303,7 +307,7 @@ public enum MessageActionPolicy {
             translate: translatable ? translateVerdict(context) : nil,
             transcribe: serverFeature(kind == .audio),
             sentiment: serverFeature(context.hasText),
-            forward: context.live && !context.notice && !context.e2ee && !context.piecesNotServerCopyable && context.forwardable,
+            forward: context.live && !context.notice && context.copyable && context.forwardable,
             copy: context.hasText && !context.gone && context.exportable,
             save: context.live && context.exportable && saveableKinds.contains(kind),
             serverFeatureAbsence: context.e2ee ? ServerFeatureAbsence.e2eeServerFeatureAbsent : nil
@@ -387,6 +391,10 @@ private struct MessageActionContext {
     let readable: Bool
     /// `sourceIsEncrypted` de `forwardAdmission` : des pièces sous régime `server`/`hybrid` ne se recopient pas côté serveur.
     let piecesNotServerCopyable: Bool
+    let copiesOnDevice: Bool
+
+    /// La passerelle recopie la source, ou l'appareil en envoie une nouvelle (#26305).
+    var copyable: Bool { copiesOnDevice || (!e2ee && !piecesNotServerCopyable) }
 
     private static let noticeKinds: Set<MessageContentKind> = [.system, .call]
 
@@ -419,6 +427,7 @@ private struct MessageActionContext {
         self.exportable = exportable
         self.e2ee = flags.encrypted || input.conversation.isEndToEnd
         self.deviceTranslation = input.deviceTranslation
+        self.copiesOnDevice = input.copiesOnDevice
         self.gone = gone
         self.live = !gone && !flags.optimistic && !flags.failed
         self.isAuthor = isAuthor

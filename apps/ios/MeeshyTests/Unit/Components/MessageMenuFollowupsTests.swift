@@ -532,6 +532,13 @@ final class MessageMenuRecetteTests: XCTestCase {
         XCTAssertTrue(MessageRowOffer(menu: menu()).canForward)
     }
 
+    /// #26305 — un chiffré ouvert ici se transfère par toutes les portes.
+    func test_rowOffer_openedEncryptedMessage_armsTheForwardSwipe() {
+        let opened = MessageExitOffer(law: .ordinary, holdsBlur: false, isEncrypted: true, copiesOnDevice: true)
+        XCTAssertTrue(MessageRowOffer(menu: menu(exits: opened)).canForward)
+        XCTAssertTrue(moreActions(menu(exits: opened)).contains(.forward))
+    }
+
     func test_composerForward_singleMessageLeavingOnlyOutside_opensTheSendSheet() {
         var state = ConversationComposerState()
         var encrypted = message()

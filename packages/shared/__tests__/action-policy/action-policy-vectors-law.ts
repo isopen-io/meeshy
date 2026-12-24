@@ -67,7 +67,7 @@ const vocal = { content: '', messageType: 'audio', attachments: [{ mimeType: 'au
 
 const photoOf = (overrides: Partial<MessageActionSubject> = {}): Partial<MessageActionSubject> => ({ content: '', messageType: 'image', attachments: [{ mimeType: 'image/jpeg' }], ...overrides });
 
-type MessageCase = readonly [string, Partial<MessageActionSubject>, Partial<ActionConversation>, Partial<ActionViewer>, DeviceTranslationCapability?];
+type MessageCase = readonly [string, Partial<MessageActionSubject>, Partial<ActionConversation>, Partial<ActionViewer>, DeviceTranslationCapability?, boolean?];
 
 const MESSAGE_CASES: readonly MessageCase[] = [
   ['groupe-membre-texte-d-autrui', {}, {}, {}],
@@ -128,6 +128,10 @@ const MESSAGE_CASES: readonly MessageCase[] = [
   ['vocal-en-conversation-serveur-transcriptible', vocal, { encryptionMode: 'server' }, {}],
   ['e2ee-texte-d-autrui-sans-capacite-declaree-ne-se-traduit-pas', {}, { encryptionMode: 'e2ee' }, {}],
   ['e2ee-texte-d-autrui-appareil-capable-se-traduit-sur-l-appareil', {}, { encryptionMode: 'e2ee' }, {}, 'available'],
+  ['e2ee-texte-ouvert-se-transfere-par-copie-sur-l-appareil', { isEncrypted: true, encryptionMode: 'e2ee' }, { encryptionMode: 'e2ee' }, {}, undefined, true],
+  ['e2ee-photo-ouverte-se-transfere-par-copie-sur-l-appareil', photoOf({ isEncrypted: true, encryptionMode: 'e2ee' }), { encryptionMode: 'e2ee' }, {}, undefined, true],
+  ['e2ee-photo-non-ouverte-ne-se-transfere-pas', photoOf({ isEncrypted: true, encryptionMode: 'e2ee' }), { encryptionMode: 'e2ee' }, {}, undefined, false],
+  ['e2ee-photo-ouverte-vue-unique-ne-se-transfere-pas', photoOf({ isEncrypted: true, encryptionMode: 'e2ee', isViewOnce: true }), { encryptionMode: 'e2ee' }, {}, undefined, true],
   ['e2ee-texte-d-autrui-appareil-incapable-ne-se-traduit-pas', {}, { encryptionMode: 'e2ee' }, {}, 'unavailable'],
   ['serveur-texte-d-autrui-appareil-incapable-se-traduit-par-bascule', {}, { encryptionMode: 'server' }, {}, 'unavailable'],
   ['hybride-texte-d-autrui-appareil-incapable-se-traduit-par-bascule', {}, { encryptionMode: 'hybrid' }, {}, 'unavailable'],
@@ -229,10 +233,11 @@ function stricterOf(input: MessageActionInput): readonly StricterVerdict[] {
 }
 
 export function buildMessageActionVectors(): readonly MessageActionVector[] {
-  return MESSAGE_CASES.map(([label, subject, room, reader, deviceTranslation]) => {
+  return MESSAGE_CASES.map(([label, subject, room, reader, deviceTranslation, copiesOnDevice]) => {
     const input: MessageActionInput = {
       message: message(subject), conversation: conversation(room), viewer: viewer(reader), now: NOW,
       ...(deviceTranslation ? { deviceTranslation } : {}),
+      ...(copiesOnDevice === undefined ? {} : { copiesOnDevice }),
     };
     const clientStricter = stricterOf(input);
     return { _label: label, input, expected: messageActionsFor(input), ...(clientStricter.length > 0 ? { clientStricter } : {}) };

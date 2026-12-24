@@ -2,7 +2,7 @@ package me.meeshy.sdk.model.share
 
 /**
  * **Ce que la barre Envoyer dit et permet** (zone 4, iOS `ShareSendBar`) — pur : bannières dans l'ordre
- * (hors ligne, sortie du chiffrement, trop lourd, trop de destinataires), légende et « Ensemble /
+ * (hors ligne, trop lourd, trop de destinataires), légende et « Ensemble /
  * Séparément » selon le plan, bouton qui compte les destinataires. Une fois quelque chose parti, la barre
  * ne garde que ce qui se lit : plus de légende, de choix ni de bouton.
  */
@@ -14,9 +14,6 @@ data class ShareSendBarState(
 ) {
     sealed interface Banner {
         data object Offline : Banner
-
-        /** Les destinations NON chiffrées d'une source chiffrée, nommées (V8). */
-        data class EncryptionExit(val names: List<String>) : Banner
 
         data class TooHeavy(val files: Int, val bytes: Long) : Banner
 
@@ -40,7 +37,6 @@ data class ShareSendBarState(
             val limits = plan.limits
             val banners = buildList {
                 if (!online) add(Banner.Offline)
-                encryptionExit(plan, selection, hasSent)?.let(::add)
                 if (limits.trimCount > 0) add(Banner.TooHeavy(files = limits.files, bytes = limits.bytes))
                 if (limits.overRecipients > 0) add(Banner.TooManyRecipients)
             }
@@ -50,13 +46,6 @@ data class ShareSendBarState(
                 showsGrouping = plan.grouping != null && !hasSent,
                 button = if (hasSent) null else Button(label(plan), limits.recipients, plan.canSend),
             )
-        }
-
-        private fun encryptionExit(plan: SharePlan, selection: List<ShareRecipient>, hasSent: Boolean): Banner.EncryptionExit? {
-            val encryption = plan.encryption ?: return null
-            if (hasSent || encryption.warnDestinationIds.isEmpty()) return null
-            val names = selection.filter { it.id in encryption.warnDestinationIds }.map { it.title }
-            return names.takeIf { it.isNotEmpty() }?.let(Banner::EncryptionExit)
         }
 
         private fun label(plan: SharePlan): ButtonLabel = when {

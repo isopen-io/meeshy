@@ -31,7 +31,7 @@ enum class MessageExit {
  * LIT. Aucun ne relit un drapeau. Une entrée refusée est ABSENTE, jamais grisée.
  *
  * Un message FLOUTÉ se transfère (flou hérité) et ne laisse rien d'autre sortir ; un message
- * CHIFFRÉ ne se transfère ni ne se publie ; un message qui CITE un contenu protégé ne s'image
+ * CHIFFRÉ ne se publie pas et ne se transfère que si l'appareil l'a ouvert ([copiesOnDevice], #26305) ; un message qui CITE un contenu protégé ne s'image
  * pas. Le serveur fait foi et refusera.
  */
 data class MessageExitOffer(
@@ -44,6 +44,8 @@ data class MessageExitOffer(
     val quotesProtectedContent: Boolean = false,
     /** Une pièce chiffrée de bout en bout est ouverte sur l'appareil : elle ne s'emporte pas, son texte se copie (#13047). */
     val holdsOpenedPiece: Boolean = false,
+    /** L'appareil a ouvert tout ce message chiffré : son transfert est une NOUVELLE copie qu'il envoie (#26305). */
+    val copiesOnDevice: Boolean = false,
 ) {
     val nature: ContentExitLaw.Nature get() = law.nature
 
@@ -60,7 +62,7 @@ data class MessageExitOffer(
         }
 
     fun offers(exit: MessageExit): Boolean {
-        if (exit == MessageExit.FORWARD) return law.forward.isAllowed && !isEncrypted
+        if (exit == MessageExit.FORWARD) return law.forward.isAllowed && !isUncopyable
         if (holdsBlur || (holdsOpenedPiece && exit != MessageExit.COPY)) return false
         return when (exit) {
             MessageExit.FORWARD -> false
@@ -69,6 +71,9 @@ data class MessageExitOffer(
             MessageExit.PUBLISH -> law.exportable && !isEncrypted
         }
     }
+
+    /** Chiffré, et sans clair à recopier sur cet appareil. */
+    val isUncopyable: Boolean get() = isEncrypted && !copiesOnDevice
 
     /** « Ce message peut-il être transféré ? » */
     val isForwardable: Boolean get() = offers(MessageExit.FORWARD)
@@ -123,7 +128,7 @@ enum class ForwardRefusalReason {
             if (verdict is ContentExitLaw.ForwardVerdict.Refused) {
                 return if (verdict.reason == ContentExitLaw.ForwardRefusal.VIEW_ONCE) VIEW_ONCE else AFTER_READ
             }
-            return if (offer.isEncrypted) ENCRYPTED_SOURCE else null
+            return if (offer.isUncopyable) ENCRYPTED_SOURCE else null
         }
 
         /** La raison que porte le code de refus de la passerelle, ou `null` si ce n'en est pas un. */
@@ -143,7 +148,20 @@ enum class ForwardRefusalReason {
 val ApiMessageAttachment.contentExitPiece: ContentExitLaw.Piece
     get() = ContentExitLaw.Piece(isViewOnce = isViewOnce, isBlurred = isBlurred, effectFlags = effectFlags)
 
-private fun ApiMessageAttachment.isCipher(): Boolean = isEncrypted == true || openedOnDevice
+private fun ApiMessageAttachment.isCipher(): Boolean = isEncrypted == true || isEndToEndBlob || openedOnDevice
+
+/** Le serveur ne lit pas ce message, ou l'une de ses pièces : il ne peut pas le recopier ailleurs. */
+val ApiMessage.isSealedFromServer: Boolean
+    get() = EndToEndRegime.sealsRow(this) || attachments.any { it.isCipher() }
+
+/**
+ * Cet appareil a ouvert ce message chiffré de bout en bout EN ENTIER et peut en envoyer une NOUVELLE copie (#26305).
+ * Le recouvrement du clair lève `isEncrypted` et garde le mode ; il marque [ApiMessageAttachment.openedOnDevice] chaque
+ * pièce qu'il sait ouvrir. Un message servi en clair, sans ce mode, ne prouve rien et reste non copiable.
+ */
+val ApiMessage.isCopyableFromDevice: Boolean
+    get() = deletedAt == null && isEncrypted != true && !isEndToEndSealed && EndToEndRegime.isEndToEnd(encryptionMode) &&
+        attachments.all { it.openedOnDevice }
 
 /** Ce que la loi de sortie lit de ce message. Une vue unique déjà ouverte par ce lecteur reste une vue unique. */
 val ApiMessage.contentExitSubject: ContentExitLaw.Subject
@@ -192,7 +210,8 @@ val ApiMessage.holdsBlur: Boolean
 fun ApiMessage.exitOffer(conversationIsEncrypted: Boolean = false): MessageExitOffer = MessageExitOffer(
     law = contentExitLaw,
     holdsBlur = holdsBlur,
-    isEncrypted = conversationIsEncrypted || isEncrypted == true || attachments.any { it.isCipher() },
+    isEncrypted = conversationIsEncrypted || isEncrypted == true || isSealedFromServer,
     quotesProtectedContent = quotesProtectedContent,
     holdsOpenedPiece = attachments.any { it.openedOnDevice },
+    copiesOnDevice = isCopyableFromDevice,
 )

@@ -2,7 +2,10 @@ package me.meeshy.sdk.model.share
 
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
+import me.meeshy.sdk.model.EndToEndRegime
 import me.meeshy.sdk.model.contentExitSubject
+import me.meeshy.sdk.model.isCopyableFromDevice
+import me.meeshy.sdk.model.isSealedFromServer
 import me.meeshy.sdk.model.quotesProtectedContent
 
 /*
@@ -41,8 +44,9 @@ fun ApiMessage.shareMessage(conversationIsEncrypted: Boolean = false): ShareMess
         effectFlags = subject.effectFlags,
         ephemeralDuration = subject.ephemeralDuration,
         expiresAt = expiresAt?.takeIf { it.isNotBlank() },
-        encrypted = conversationIsEncrypted || isEncrypted == true || attachments.any { it.isEncrypted == true },
+        encrypted = conversationIsEncrypted || isEncrypted == true || isSealedFromServer,
         citesProtected = quotesProtectedContent,
+        unreadable = isSealedFromServer && !isCopyableFromDevice,
         pieces = attachments.filterNot { it.isPlace }.map { it.shareMedia },
     )
 }

@@ -774,7 +774,6 @@
     <string name="share_detail_friend">Amigo · ainda sem conversa</string>
     <string name="share_detail_group_unsized">Grupo</string>
     <string name="share_empty_title">Ninguém aqui ainda</string>
-    <string name="share_encryption_warning">“%1$s” não é criptografada: lá esta mensagem sairá da criptografia de ponta a ponta.</string>
     <string name="share_error_generic">Erro ao compartilhar</string>
     <string name="share_flame_note">A cópia desaparece no máximo após a duração da mensagem original e não poderá ser encaminhada novamente.</string>
     <string name="share_flame_title">Desaparece após</string>

@@ -774,7 +774,6 @@
     <string name="share_detail_friend">Ami · pas encore de conversation</string>
     <string name="share_detail_group_unsized">Groupe</string>
     <string name="share_empty_title">Personne ici pour l’instant</string>
-    <string name="share_encryption_warning">« %1$s » n’est pas chiffrée : ce message y sortira du chiffrement de bout en bout.</string>
     <string name="share_error_generic">Erreur lors du partage</string>
     <string name="share_flame_note">La copie disparaît au plus tard après la durée du message d’origine, et ne pourra pas être transférée à son tour.</string>
     <string name="share_flame_title">Disparaît après</string>

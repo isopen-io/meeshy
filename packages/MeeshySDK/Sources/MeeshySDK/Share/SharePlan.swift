@@ -56,7 +56,8 @@ public struct ShareMedia: Equatable, Sendable {
 
 /// Un message source, tel que le client le connaît. `encrypted` : sa
 /// conversation est chiffrée, ou il porte un contenu chiffré ; `citesProtected` :
-/// il cite un contenu protégé.
+/// il cite un contenu protégé ; `unreadable` : chiffré de bout en bout, et cet
+/// appareil n'en a pas ouvert tout le contenu — il n'a rien à copier (#26305).
 public struct ShareMessage: Equatable, Sendable {
     public var id: String
     public var text: String?
@@ -67,6 +68,7 @@ public struct ShareMessage: Equatable, Sendable {
     public var expiresAt: Date?
     public var encrypted: Bool
     public var citesProtected: Bool
+    public var unreadable: Bool
     public var pieces: [ShareMedia]
 
     public init(
@@ -79,6 +81,7 @@ public struct ShareMessage: Equatable, Sendable {
         expiresAt: Date? = nil,
         encrypted: Bool = false,
         citesProtected: Bool = false,
+        unreadable: Bool = false,
         pieces: [ShareMedia] = []
     ) {
         self.id = id
@@ -90,6 +93,7 @@ public struct ShareMessage: Equatable, Sendable {
         self.expiresAt = expiresAt
         self.encrypted = encrypted
         self.citesProtected = citesProtected
+        self.unreadable = unreadable
         self.pieces = pieces
     }
 
@@ -345,7 +349,7 @@ public enum SharePlanner {
 
     private static func withdrawReason(of message: ShareMessage, pieces: [ShareMedia]? = nil) -> ShareWithdrawReason? {
         switch ContentExitLaw.of(message.exitSubject(pieces: pieces)).forward {
-        case .allowed: return nil
+        case .allowed: return message.unreadable ? .unavailable : nil
         case .refused(.viewOnce): return .viewOnce
         case .refused(.afterRead): return .afterRead
         }

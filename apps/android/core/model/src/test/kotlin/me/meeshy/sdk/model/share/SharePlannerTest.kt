@@ -126,6 +126,31 @@ class SharePlannerTest {
     }
 
     @Test
+    fun `every kind of piece leaves an encrypted source the device opened`() {
+        listOf(image("a"), video("a"), audio("a"), file("a"), ShareMedia(id = "a", mimeType = "application/zip")).forEach { piece ->
+            val source = message(encrypted = true, pieces = listOf(piece))
+            listOf(ShareEntry.Messages(listOf(source)), ShareEntry.Piece(source, "a")).forEach { entry ->
+                val plan = SharePlanner.plan(entry, listOf(ShareDestination("x")))
+                assertThat(plan.canSend).isTrue()
+                assertThat(plan.encryption?.copyOnDevice).isTrue()
+            }
+        }
+    }
+
+    @Test
+    fun `an unreadable message is withdrawn as unavailable, its protection said first`() {
+        val sealed = message(id = "s", encrypted = true).copy(unreadable = true)
+        assertThat(SharePlanner.plan(ShareEntry.Messages(listOf(sealed)), listOf(ShareDestination("x"))).canSend).isFalse()
+        val plan = SharePlanner.plan(
+            ShareEntry.Messages(listOf(sealed, sealed.copy(id = "v", isViewOnce = true), message(id = "ok"))),
+            listOf(ShareDestination("x")),
+        )
+        assertThat(plan.canSend).isTrue()
+        assertThat(plan.withdrawn.map { it.reason })
+            .containsExactly(ShareWithdrawReason.UNAVAILABLE, ShareWithdrawReason.VIEW_ONCE).inOrder()
+    }
+
+    @Test
     fun `a message that quotes a protected content cannot be imaged`() {
         val plan = SharePlanner.plan(ShareEntry.Messages(listOf(message(cites = true))))
         assertThat(plan.actions).doesNotContain(ShareAction.IMAGER)

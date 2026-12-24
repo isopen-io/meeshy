@@ -798,7 +798,6 @@
     <string name="share_detail_friend">صديق · لا توجد محادثة بعد</string>
     <string name="share_detail_group_unsized">مجموعة</string>
     <string name="share_empty_title">لا أحد هنا بعد</string>
-    <string name="share_encryption_warning">«%1$s» غير مشفّرة: ستخرج هذه الرسالة هناك من التشفير التام بين الطرفين.</string>
     <string name="share_error_generic">خطأ أثناء المشاركة</string>
     <string name="share_flame_note">تختفي النسخة في موعد أقصاه مدة الرسالة الأصلية، ولا يمكن إعادة توجيهها مرة أخرى.</string>
     <string name="share_flame_title">يختفي بعد</string>

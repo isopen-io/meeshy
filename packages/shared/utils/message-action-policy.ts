@@ -78,6 +78,11 @@ export type MessageActionInput = {
   readonly viewer: ActionViewer;
   readonly now: number;
   readonly deviceTranslation?: DeviceTranslationCapability;
+  /**
+   * L'appareil a ouvert ce message chiffré et sait en envoyer une NOUVELLE copie (#26305) : la passerelle, elle,
+   * refuse toujours de recopier la source. Absent ⇒ non (fail-closed) : un client qui ne déchiffre pas n'offre rien.
+   */
+  readonly copiesOnDevice?: boolean;
 };
 
 export type MessageActionId =
@@ -301,7 +306,7 @@ function verdictsOf(ctx: Context): MessageActionVerdicts {
     translate: ctx.hasText && ctx.readable && ctx.live ? (ctx.e2ee ? (ctx.deviceTranslation === 'available' ? 'device' : null) : 'served-switch') : null,
     transcribe: serverFeature(kind === 'audio'),
     sentiment: serverFeature(ctx.hasText),
-    forward: ctx.live && !notice && !ctx.e2ee && !ctx.piecesNotServerCopyable && exit.forward.allowed,
+    forward: ctx.live && !notice && (ctx.copiesOnDevice === true || (!ctx.e2ee && !ctx.piecesNotServerCopyable)) && exit.forward.allowed,
     copy: ctx.hasText && !ctx.gone && exit.exportable,
     save: ctx.live && exit.exportable && SAVEABLE_KINDS.has(kind),
     serverFeatureAbsence: ctx.e2ee ? 'e2ee-server-feature-absent' : null,

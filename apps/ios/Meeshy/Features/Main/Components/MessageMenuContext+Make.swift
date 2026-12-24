@@ -173,7 +173,8 @@ extension MessageMenuContext {
             conversation: authority.conversation,
             viewer: authority.viewer,
             now: now,
-            deviceTranslation: facts.deviceTranslation
+            deviceTranslation: facts.deviceTranslation,
+            copiesOnDevice: message.isCopyableFromDevice
         ))
         let verdicts = law.verdicts
         let kind = law.content.kind

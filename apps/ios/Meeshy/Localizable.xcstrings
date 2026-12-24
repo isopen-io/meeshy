@@ -354283,53 +354283,6 @@
         }
       }
     },
-    "share.sheet.encryption.warning": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "«%@» غير مشفّرة: ستخرج هذه الرسالة هناك من التشفير التام بين الطرفين."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "„%@“ ist nicht verschlüsselt: Dort verlässt diese Nachricht die Ende-zu-Ende-Verschlüsselung."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“%@” isn’t encrypted: this message will leave end-to-end encryption there."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "«%@» no está cifrada: allí este mensaje saldrá del cifrado de extremo a extremo."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "« %@ » n’est pas chiffrée : ce message y sortira du chiffrement de bout en bout."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "«%@» non è cifrata: lì questo messaggio uscirà dalla crittografia end-to-end."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“%@” não é criptografada: lá esta mensagem sairá da criptografia de ponta a ponta."
-          }
-        }
-      }
-    },
     "share.refused.encrypted-destination": {
       "extractionState": "manual",
       "localizations": {
@@ -354373,53 +354326,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Esta conversa é criptografada: por enquanto, o compartilhamento não envia nada para ela."
-          }
-        }
-      }
-    },
-    "share.refused.encrypted-pieces": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "لا تُنسخ مرفقات رسالة مشفّرة من هذا الجهاز بعد."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Anhänge einer verschlüsselten Nachricht lassen sich noch nicht von diesem Gerät kopieren."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The attachments of an encrypted message can’t be copied from this device yet."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Los adjuntos de un mensaje cifrado aún no se copian desde este dispositivo."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les pièces d’un message chiffré ne se copient pas encore depuis cet appareil."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gli allegati di un messaggio cifrato non si copiano ancora da questo dispositivo."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Os anexos de uma mensagem criptografada ainda não são copiados deste dispositivo."
           }
         }
       }

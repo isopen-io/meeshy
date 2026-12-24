@@ -72,6 +72,8 @@ object MessageActionPolicy {
         val nowMillis: Long,
         /** Absent ⇒ indisponible (fail-closed) : en bout en bout, « Traduire » n'est offert que si l'appareil sait traduire (#24612). */
         val deviceTranslation: DeviceTranslationCapability = DeviceTranslationCapability.UNAVAILABLE,
+        /** L'appareil a ouvert ce message chiffré et sait en envoyer une NOUVELLE copie (#26305). Fermé par défaut. */
+        val copiesOnDevice: Boolean = false,
     )
 
     enum class Action(val wireValue: String) {
@@ -286,8 +288,7 @@ object MessageActionPolicy {
             },
             transcribe = serverFeature(kind == MessageContentKind.AUDIO),
             sentiment = serverFeature(context.hasText),
-            forward = context.live && !context.notice && !context.e2ee &&
-                !context.piecesNotServerCopyable && context.forwardable,
+            forward = context.live && !context.notice && context.copyable && context.forwardable,
             copy = context.hasText && !context.gone && context.exportable,
             save = context.live && context.exportable && kind in SAVEABLE_KINDS,
             serverFeatureAbsence = if (context.e2ee) ServerFeatureAbsence.E2EE_SERVER_FEATURE_ABSENT else null,
@@ -384,7 +385,11 @@ internal class MessageActionContext(
     val readable: Boolean,
     /** `sourceIsEncrypted` de `forwardAdmission` : des pièces sous régime `server`/`hybrid` ne se recopient pas. */
     val piecesNotServerCopyable: Boolean,
+    val copiesOnDevice: Boolean,
 ) {
+    /** La passerelle recopie la source, ou l'appareil en envoie une nouvelle (#26305). */
+    val copyable: Boolean get() = copiesOnDevice || (!e2ee && !piecesNotServerCopyable)
+
     companion object {
         private val NOTICE_KINDS: Set<MessageContentKind> = setOf(MessageContentKind.SYSTEM, MessageContentKind.CALL)
 
@@ -426,6 +431,7 @@ internal class MessageActionContext(
                 piecesNotServerCopyable = subject.pieces.isNotEmpty() &&
                     (hasRegime(input.conversation.encryptionMode) || hasRegime(subject.encryptionMode) ||
                         subject.isEncrypted == true),
+                copiesOnDevice = input.copiesOnDevice,
             )
         }
 

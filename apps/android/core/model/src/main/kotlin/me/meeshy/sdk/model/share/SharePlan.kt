@@ -156,7 +156,7 @@ object SharePlanner {
 
     private fun withdrawReason(message: ShareMessage, pieces: List<ShareMedia>? = null): ShareWithdrawReason? =
         when (val verdict = message.exitLaw(pieces).forward) {
-            is ContentExitLaw.ForwardVerdict.Allowed -> null
+            is ContentExitLaw.ForwardVerdict.Allowed -> ShareWithdrawReason.UNAVAILABLE.takeIf { message.unreadable }
             is ContentExitLaw.ForwardVerdict.Refused -> when (verdict.reason) {
                 ContentExitLaw.ForwardRefusal.VIEW_ONCE -> ShareWithdrawReason.VIEW_ONCE
                 ContentExitLaw.ForwardRefusal.AFTER_READ -> ShareWithdrawReason.AFTER_READ

@@ -4900,6 +4900,364 @@
       ]
     },
     {
+      "_label": "e2ee-texte-ouvert-se-transfere-par-copie-sur-l-appareil",
+      "input": {
+        "message": {
+          "id": "65f000000000000000000001",
+          "senderId": "part-author",
+          "authorUserId": "user-author",
+          "content": "Bonjour à tous",
+          "messageType": "text",
+          "createdAt": "2026-10-20T11:00:00.000Z",
+          "isEncrypted": true,
+          "encryptionMode": "e2ee"
+        },
+        "conversation": {
+          "type": "group",
+          "encryptionMode": "e2ee",
+          "isActive": true,
+          "closedAt": null,
+          "isAnnouncementChannel": false,
+          "defaultWriteRole": "everyone"
+        },
+        "viewer": {
+          "id": "user-viewer",
+          "participantId": "part-viewer",
+          "hasAccount": true,
+          "isAnonymous": false,
+          "platformRole": "USER",
+          "conversationRole": "member",
+          "isActiveMember": true,
+          "canSendMessages": true,
+          "isDeclaredMinor": false
+        },
+        "now": 1792497600000,
+        "copiesOnDevice": true
+      },
+      "expected": {
+        "content": {
+          "kind": "text",
+          "flags": {
+            "viewOnce": false,
+            "blurred": false,
+            "encrypted": true,
+            "ephemeral": false,
+            "optimistic": false,
+            "failed": false,
+            "captureNotice": false
+          }
+        },
+        "groups": {
+          "primary": [
+            "reply",
+            "copy",
+            "forward"
+          ],
+          "organize": [
+            "pin"
+          ],
+          "more": [
+            "report"
+          ],
+          "moderation": [],
+          "destructive": [
+            "deleteForMe"
+          ]
+        },
+        "verdicts": {
+          "edit": null,
+          "deleteForEveryone": false,
+          "deleteForMe": true,
+          "remove": null,
+          "pin": "pin",
+          "report": true,
+          "canReact": true,
+          "canReply": true,
+          "translate": null,
+          "transcribe": null,
+          "sentiment": null,
+          "forward": true,
+          "copy": true,
+          "save": false,
+          "serverFeatureAbsence": "e2ee-server-feature-absent"
+        }
+      },
+      "clientStricter": [
+        "edit"
+      ]
+    },
+    {
+      "_label": "e2ee-photo-ouverte-se-transfere-par-copie-sur-l-appareil",
+      "input": {
+        "message": {
+          "id": "65f000000000000000000001",
+          "senderId": "part-author",
+          "authorUserId": "user-author",
+          "content": "",
+          "messageType": "image",
+          "createdAt": "2026-10-20T11:00:00.000Z",
+          "attachments": [
+            {
+              "mimeType": "image/jpeg"
+            }
+          ],
+          "isEncrypted": true,
+          "encryptionMode": "e2ee"
+        },
+        "conversation": {
+          "type": "group",
+          "encryptionMode": "e2ee",
+          "isActive": true,
+          "closedAt": null,
+          "isAnnouncementChannel": false,
+          "defaultWriteRole": "everyone"
+        },
+        "viewer": {
+          "id": "user-viewer",
+          "participantId": "part-viewer",
+          "hasAccount": true,
+          "isAnonymous": false,
+          "platformRole": "USER",
+          "conversationRole": "member",
+          "isActiveMember": true,
+          "canSendMessages": true,
+          "isDeclaredMinor": false
+        },
+        "now": 1792497600000,
+        "copiesOnDevice": true
+      },
+      "expected": {
+        "content": {
+          "kind": "image",
+          "flags": {
+            "viewOnce": false,
+            "blurred": false,
+            "encrypted": true,
+            "ephemeral": false,
+            "optimistic": false,
+            "failed": false,
+            "captureNotice": false
+          }
+        },
+        "groups": {
+          "primary": [
+            "reply",
+            "forward",
+            "save"
+          ],
+          "organize": [
+            "pin"
+          ],
+          "more": [
+            "report"
+          ],
+          "moderation": [],
+          "destructive": [
+            "deleteForMe"
+          ]
+        },
+        "verdicts": {
+          "edit": null,
+          "deleteForEveryone": false,
+          "deleteForMe": true,
+          "remove": null,
+          "pin": "pin",
+          "report": true,
+          "canReact": true,
+          "canReply": true,
+          "translate": null,
+          "transcribe": null,
+          "sentiment": null,
+          "forward": true,
+          "copy": false,
+          "save": true,
+          "serverFeatureAbsence": "e2ee-server-feature-absent"
+        }
+      },
+      "clientStricter": [
+        "edit"
+      ]
+    },
+    {
+      "_label": "e2ee-photo-non-ouverte-ne-se-transfere-pas",
+      "input": {
+        "message": {
+          "id": "65f000000000000000000001",
+          "senderId": "part-author",
+          "authorUserId": "user-author",
+          "content": "",
+          "messageType": "image",
+          "createdAt": "2026-10-20T11:00:00.000Z",
+          "attachments": [
+            {
+              "mimeType": "image/jpeg"
+            }
+          ],
+          "isEncrypted": true,
+          "encryptionMode": "e2ee"
+        },
+        "conversation": {
+          "type": "group",
+          "encryptionMode": "e2ee",
+          "isActive": true,
+          "closedAt": null,
+          "isAnnouncementChannel": false,
+          "defaultWriteRole": "everyone"
+        },
+        "viewer": {
+          "id": "user-viewer",
+          "participantId": "part-viewer",
+          "hasAccount": true,
+          "isAnonymous": false,
+          "platformRole": "USER",
+          "conversationRole": "member",
+          "isActiveMember": true,
+          "canSendMessages": true,
+          "isDeclaredMinor": false
+        },
+        "now": 1792497600000,
+        "copiesOnDevice": false
+      },
+      "expected": {
+        "content": {
+          "kind": "image",
+          "flags": {
+            "viewOnce": false,
+            "blurred": false,
+            "encrypted": true,
+            "ephemeral": false,
+            "optimistic": false,
+            "failed": false,
+            "captureNotice": false
+          }
+        },
+        "groups": {
+          "primary": [
+            "reply",
+            "save"
+          ],
+          "organize": [
+            "pin"
+          ],
+          "more": [
+            "report"
+          ],
+          "moderation": [],
+          "destructive": [
+            "deleteForMe"
+          ]
+        },
+        "verdicts": {
+          "edit": null,
+          "deleteForEveryone": false,
+          "deleteForMe": true,
+          "remove": null,
+          "pin": "pin",
+          "report": true,
+          "canReact": true,
+          "canReply": true,
+          "translate": null,
+          "transcribe": null,
+          "sentiment": null,
+          "forward": false,
+          "copy": false,
+          "save": true,
+          "serverFeatureAbsence": "e2ee-server-feature-absent"
+        }
+      },
+      "clientStricter": [
+        "edit"
+      ]
+    },
+    {
+      "_label": "e2ee-photo-ouverte-vue-unique-ne-se-transfere-pas",
+      "input": {
+        "message": {
+          "id": "65f000000000000000000001",
+          "senderId": "part-author",
+          "authorUserId": "user-author",
+          "content": "",
+          "messageType": "image",
+          "createdAt": "2026-10-20T11:00:00.000Z",
+          "attachments": [
+            {
+              "mimeType": "image/jpeg"
+            }
+          ],
+          "isEncrypted": true,
+          "encryptionMode": "e2ee",
+          "isViewOnce": true
+        },
+        "conversation": {
+          "type": "group",
+          "encryptionMode": "e2ee",
+          "isActive": true,
+          "closedAt": null,
+          "isAnnouncementChannel": false,
+          "defaultWriteRole": "everyone"
+        },
+        "viewer": {
+          "id": "user-viewer",
+          "participantId": "part-viewer",
+          "hasAccount": true,
+          "isAnonymous": false,
+          "platformRole": "USER",
+          "conversationRole": "member",
+          "isActiveMember": true,
+          "canSendMessages": true,
+          "isDeclaredMinor": false
+        },
+        "now": 1792497600000,
+        "copiesOnDevice": true
+      },
+      "expected": {
+        "content": {
+          "kind": "image",
+          "flags": {
+            "viewOnce": true,
+            "blurred": false,
+            "encrypted": true,
+            "ephemeral": false,
+            "optimistic": false,
+            "failed": false,
+            "captureNotice": false
+          }
+        },
+        "groups": {
+          "primary": [],
+          "organize": [],
+          "more": [
+            "report"
+          ],
+          "moderation": [],
+          "destructive": [
+            "deleteForMe"
+          ]
+        },
+        "verdicts": {
+          "edit": null,
+          "deleteForEveryone": false,
+          "deleteForMe": true,
+          "remove": null,
+          "pin": null,
+          "report": true,
+          "canReact": true,
+          "canReply": false,
+          "translate": null,
+          "transcribe": null,
+          "sentiment": null,
+          "forward": false,
+          "copy": false,
+          "save": false,
+          "serverFeatureAbsence": "e2ee-server-feature-absent"
+        }
+      },
+      "clientStricter": [
+        "edit",
+        "pin"
+      ]
+    },
+    {
       "_label": "e2ee-texte-d-autrui-appareil-incapable-ne-se-traduit-pas",
       "input": {
         "message": {

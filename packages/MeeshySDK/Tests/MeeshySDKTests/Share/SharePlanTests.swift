@@ -29,11 +29,12 @@ struct SharePlanTests {
         ephemeralDuration: Double? = nil,
         encrypted: Bool = false,
         citesProtected: Bool = false,
+        unreadable: Bool = false,
         pieces: [ShareMedia] = []
     ) -> ShareMessage {
         ShareMessage(
             id: id, text: text, isViewOnce: isViewOnce, isBlurred: isBlurred, effectFlags: effectFlags,
-            ephemeralDuration: ephemeralDuration, encrypted: encrypted, citesProtected: citesProtected, pieces: pieces
+            ephemeralDuration: ephemeralDuration, encrypted: encrypted, citesProtected: citesProtected, unreadable: unreadable, pieces: pieces
         )
     }
 
@@ -207,6 +208,71 @@ struct SharePlanTests {
         #expect(plan.actions.contains(.save))
         #expect(plan.withheld.contains(ShareWithheld(action: .publishStory, reason: .encrypted)))
         #expect(plan.encryption?.copyOnDevice == true)
+    }
+
+    // MARK: - Transfert d'un contenu chiffré ouvert sur l'appareil (#26305)
+
+    @Test func everyKindOfPieceLeavesAnEncryptedSourceTheDeviceOpened() {
+        for piece in [Self.image("a"), Self.video("a"), Self.audio("a"), Self.file("a"), ShareMedia(id: "a", mimeType: "application/zip")] {
+            let source = Self.message(encrypted: true, pieces: [piece])
+            for entry in [ShareEntry.messages([source]), .piece(message: source, attachmentId: "a")] {
+                let plan = SharePlanner.plan(entry: entry, destinations: [ShareDestination(id: "x")])
+                #expect(plan.canSend, "\(piece.mimeType)")
+                #expect(plan.encryption?.copyOnDevice == true, "\(piece.mimeType)")
+            }
+        }
+    }
+
+    @Test func anUnreadableMessageIsWithdrawnAsUnavailable() {
+        let sealed = Self.message(id: "s", encrypted: true, unreadable: true)
+        #expect(!SharePlanner.plan(entry: .messages([sealed]), destinations: [ShareDestination(id: "x")]).canSend)
+        let plan = SharePlanner.plan(entry: .messages([sealed, Self.message(id: "ok")]), destinations: [ShareDestination(id: "x")])
+        #expect(plan.canSend)
+        #expect(plan.withdrawn == [ShareWithdrawal(id: "s", reason: .unavailable)])
+    }
+
+    @Test func theProtectionIsSaidBeforeTheEncryption() {
+        let plan = SharePlanner.plan(entry: .messages([
+            Self.message(id: "v", isViewOnce: true, encrypted: true, unreadable: true), Self.message(id: "ok"),
+        ]))
+        #expect(plan.withdrawn == [ShareWithdrawal(id: "v", reason: .viewOnce)])
+    }
+
+    private static func opened(_ attachments: [MeeshyMessageAttachment] = [], text: String = "Bonjour") -> MeeshyMessage {
+        var message = MeeshyMessage(id: "m1", conversationId: "c1", senderId: "u1", content: "[Encrypted]")
+        message.isEncrypted = true
+        message.encryptionMode = "e2ee"
+        message.attachments = attachments
+        message.adoptDecryptedContent(text)
+        return message
+    }
+
+    private static func sealedPiece(fileUrl: String) -> MeeshyMessageAttachment {
+        MeeshyMessageAttachment(id: "p", mimeType: "image/jpeg", fileUrl: fileUrl, isEncrypted: true, encryptionMode: "e2ee")
+    }
+
+    @Test func aMessageOpenedHereIsCopiedFromTheDevice() {
+        #expect(Self.opened().isCopyableFromDevice)
+        #expect(!Self.opened().shareMessage().unreadable)
+        let photo = Self.opened([Self.sealedPiece(fileUrl: "file:///vault/p.jpg")], text: "")
+        #expect(photo.isCopyableFromDevice)
+        #expect(!photo.shareMessage().unreadable)
+    }
+
+    @Test func aMessageOrAPieceNotOpenedHereIsUnreadable() {
+        var sealed = MeeshyMessage(id: "m1", conversationId: "c1", senderId: "u1", content: "[Encrypted]")
+        sealed.isEncrypted = true
+        #expect(!sealed.isCopyableFromDevice)
+        #expect(sealed.shareMessage().unreadable)
+        #expect(Self.opened([Self.sealedPiece(fileUrl: "")]).shareMessage().unreadable)
+    }
+
+    @Test func aMessageTheServerReadsIsNeverUnreadable() {
+        var served = MeeshyMessage(id: "m1", conversationId: "c1", senderId: "u1", content: "Bonjour")
+        #expect(!served.shareMessage().unreadable)
+        served.isEncrypted = true
+        served.encryptionMode = "server"
+        #expect(!served.shareMessage().unreadable)
     }
 
     @Test func aClearSourceWarnsOfNothing() {

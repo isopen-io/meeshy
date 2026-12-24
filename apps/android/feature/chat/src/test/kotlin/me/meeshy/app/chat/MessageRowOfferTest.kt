@@ -141,6 +141,14 @@ class MessageRowOfferTest {
     }
 
     @Test
+    fun an_encrypted_message_opened_on_the_device_is_forwarded_like_any_other() {
+        val opened = MessageExitOffer(ContentExitLaw.Ordinary, holdsBlur = false, isEncrypted = true, copiesOnDevice = true)
+
+        assertThat(offer(bubble(exitOffer = opened)).accessibilityActions)
+            .containsExactly(MessageRowAction.Reply, MessageRowAction.Forward).inOrder()
+    }
+
+    @Test
     fun deleted_pending_and_failed_messages_offer_nothing() {
         listOf(
             bubble(isDeleted = true),

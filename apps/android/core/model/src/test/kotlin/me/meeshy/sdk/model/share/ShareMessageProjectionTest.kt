@@ -99,6 +99,27 @@ class ShareMessageProjectionTest {
         assertThat(message().shareMessage(conversationIsEncrypted = true).encrypted).isTrue()
     }
 
+    private fun opened(vararg pieces: ApiMessageAttachment) =
+        message(encrypted = false, attachments = pieces.toList()).copy(encryptionMode = "e2ee")
+
+    @Test
+    fun `a message opened on this device stays encrypted and is copied from here`() {
+        val piece = ApiMessageAttachment(id = "a", mimeType = "image/jpeg", openedOnDevice = true)
+        listOf(opened(), opened(piece)).forEach {
+            assertThat(it.shareMessage().encrypted).isTrue()
+            assertThat(it.shareMessage().unreadable).isFalse()
+        }
+    }
+
+    @Test
+    fun `an encrypted message or piece this device has not opened is unreadable`() {
+        val sealed = message(content = "[Encrypted]", encrypted = true).copy(encryptionMode = "e2ee")
+        assertThat(sealed.shareMessage().unreadable).isTrue()
+        val blob = ApiMessageAttachment(id = "a", isEncrypted = true, encryptionMode = "e2ee")
+        assertThat(opened(blob).shareMessage().unreadable).isTrue()
+        assertThat(message().shareMessage(conversationIsEncrypted = true).unreadable).isFalse()
+    }
+
     @Test
     fun `quoting a protected message is carried as cites protected`() {
         val quoted = ApiMessageReplyPreview(id = "q", isViewOnce = true)

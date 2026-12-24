@@ -766,7 +766,6 @@
     <string name="share_detail_friend">Freund · noch keine Unterhaltung</string>
     <string name="share_detail_group_unsized">Gruppe</string>
     <string name="share_empty_title">Noch niemand hier</string>
-    <string name="share_encryption_warning">„%1$s“ ist nicht verschlüsselt: Dort verlässt diese Nachricht die Ende-zu-Ende-Verschlüsselung.</string>
     <string name="share_error_generic">Fehler beim Teilen</string>
     <string name="share_flame_note">Die Kopie verschwindet spätestens nach der Dauer der ursprünglichen Nachricht und kann nicht erneut weitergeleitet werden.</string>
     <string name="share_flame_title">Verschwindet nach</string>

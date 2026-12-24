@@ -186,6 +186,47 @@ describe('planShare — nature du contenu × actions', () => {
     expect(plan.encryption?.copyOnDevice).toBe(true);
   });
 
+  it.each([
+    ['photo', image('a')],
+    ['vidéo', video('a')],
+    ['vocal', audio('a')],
+    ['document', file('a')],
+    ['archive', { id: 'a', mimeType: 'application/zip', bytes: MB }],
+  ])('%s d’une source chiffrée : part, seule ou avec son message, en copie faite sur l’appareil (#26305)', (_label, piece) => {
+    const source = withPieces([piece], { encrypted: true });
+    const entries: readonly ShareEntry[] = [
+      { kind: 'piece', message: source, attachmentId: 'a' },
+      { kind: 'messages', messages: [source] },
+    ];
+    entries.forEach((entry) => {
+      const plan = planShare({ entry, destinations: [{ id: 'ana' }] });
+      expect(plan.canSend).toBe(true);
+      expect(plan.encryption?.copyOnDevice).toBe(true);
+    });
+  });
+
+  it('un message chiffré que l’appareil n’a pas ouvert est retiré, le reste part (#26305)', () => {
+    const plan = planShare({
+      entry: { kind: 'messages', messages: [message({ id: 'a' }), message({ id: 'b', encrypted: true, unreadable: true })] },
+      destinations: [{ id: 'ana' }],
+    });
+    expect(plan.kept).toEqual(['a']);
+    expect(plan.withdrawn).toEqual([{ id: 'b', reason: 'unavailable' }]);
+    expect(plan.canSend).toBe(true);
+    expect(plan.encryption).toBeNull();
+  });
+
+  it('une pièce chiffrée non ouverte ne part pas, seule ou dans son message (#26305)', () => {
+    const source = withPieces([image('a')], { encrypted: true, unreadable: true });
+    expect(planShare({ entry: { kind: 'piece', message: source, attachmentId: 'a' } }).blocked).toBe('unavailable');
+    expect(planShare({ entry: { kind: 'messages', messages: [source] } }).blocked).toBe('unavailable');
+  });
+
+  it('la protection de l’auteur se dit avant le chiffrement', () => {
+    const plan = planShare({ entry: { kind: 'messages', messages: [message({ encrypted: true, unreadable: true, isViewOnce: true })] } });
+    expect(plan.blocked).toBe('view-once');
+  });
+
   it('une source en clair n’avertit de rien', () => {
     expect(planShare({ entry: { kind: 'messages', messages: [message()] }, destinations: [{ id: 'x' }] }).encryption).toBeNull();
   });

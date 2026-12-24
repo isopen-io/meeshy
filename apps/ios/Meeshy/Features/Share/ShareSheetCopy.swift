@@ -174,9 +174,6 @@ enum ShareSheetCopy {
     static func sendAccessibility(_ count: Int) -> String {
         String(format: String(localized: "share.sheet.button.a11y", defaultValue: "Envoyer à %d destinataires", bundle: .meeshyShare), count)
     }
-    static func encryptionWarning(_ names: String) -> String {
-        String(format: String(localized: "share.sheet.encryption.warning", defaultValue: "« %@ » n’est pas chiffrée : ce message y sortira du chiffrement de bout en bout.", bundle: .meeshyShare), names)
-    }
     static func tooHeavy(files: Int, bytes: Int) -> String {
         String(format: String(localized: "share.sheet.limits.too-heavy", defaultValue: "%1$d fichiers, %2$@. Un partage emporte au plus %3$d fichiers et %4$@.", bundle: .meeshyShare), files, limitSize(bytes), ShareLimits.maxFiles, limitSize(ShareLimits.maxTotalBytes))
     }

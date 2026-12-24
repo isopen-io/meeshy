@@ -31,13 +31,14 @@ const message = (overrides: Partial<MessageActionSubject> = {}): MessageActionSu
 
 const mine = { senderId: 'part-viewer', authorUserId: 'user-viewer' } as const;
 
-const actions = (parts: { message?: Partial<MessageActionSubject>; conversation?: Partial<ActionConversation>; viewer?: Partial<ActionViewer>; now?: number; deviceTranslation?: DeviceTranslationCapability } = {}) =>
+const actions = (parts: { message?: Partial<MessageActionSubject>; conversation?: Partial<ActionConversation>; viewer?: Partial<ActionViewer>; now?: number; deviceTranslation?: DeviceTranslationCapability; copiesOnDevice?: boolean } = {}) =>
   messageActionsFor({
     message: message(parts.message),
     conversation: conversation(parts.conversation),
     viewer: viewer(parts.viewer),
     now: parts.now ?? NOW,
     ...(parts.deviceTranslation ? { deviceTranslation: parts.deviceTranslation } : {}),
+    ...(parts.copiesOnDevice === undefined ? {} : { copiesOnDevice: parts.copiesOnDevice }),
   });
 
 describe('messageActionsFor — les verdicts alignés sur la passerelle (#11205)', () => {
@@ -278,6 +279,37 @@ describe('messageActionsFor — ce que la passerelle accorde sans le droit d’�
   });
 
   const photo = { content: '', messageType: 'image', attachments: [{ mimeType: 'image/jpeg' }] } as const;
+
+  describe('transfert d’un contenu chiffré que l’appareil lit (#26305)', () => {
+    const sealed = { ...photo, isEncrypted: true, encryptionMode: 'e2ee' } as const;
+    const e2ee = { encryptionMode: 'e2ee' } as const;
+
+    it('un appareil qui a ouvert le message en envoie une nouvelle copie : « Transférer » est offert', () => {
+      const { verdicts, groups } = actions({ message: sealed, conversation: e2ee, copiesOnDevice: true });
+      expect(verdicts.forward).toBe(true);
+      expect([...groups.primary, ...groups.more]).toContain('forward');
+      expect(actions({ message: photo, conversation: { encryptionMode: 'server' }, copiesOnDevice: true }).verdicts.forward).toBe(true);
+    });
+
+    it.each([false, undefined])('sans copie possible sur l’appareil (%j), rien ne change', (copiesOnDevice) => {
+      expect(actions({ message: sealed, conversation: e2ee, copiesOnDevice }).verdicts.forward).toBe(false);
+      expect(actions({ conversation: e2ee, copiesOnDevice }).verdicts.forward).toBe(false);
+    });
+
+    it('la copie sur l’appareil n’ouvre ni la vue unique, ni un message échu, ni un avis', () => {
+      const offered = (message: Parameters<typeof actions>[0]['message']) =>
+        actions({ message, conversation: e2ee, copiesOnDevice: true }).verdicts.forward;
+      expect(offered({ ...sealed, isViewOnce: true })).toBe(false);
+      expect(offered({ ...sealed, expiresAt: '2020-01-01T00:00:00.000Z' })).toBe(false);
+      expect(offered({ messageType: 'system' })).toBe(false);
+    });
+
+    it('la copie sur l’appareil n’ouvre que le transfert', () => {
+      const without = actions({ message: sealed, conversation: e2ee }).verdicts;
+      const with_ = actions({ message: sealed, conversation: e2ee, copiesOnDevice: true }).verdicts;
+      expect(with_).toEqual({ ...without, forward: true });
+    });
+  });
 
   it.each(['server', 'hybrid'])('transfert en conversation %s : le texte se transfère, les pièces non (ENCRYPTED_SOURCE de la passerelle)', (encryptionMode) => {
     expect(actions({ conversation: { encryptionMode } }).verdicts.forward).toBe(true);

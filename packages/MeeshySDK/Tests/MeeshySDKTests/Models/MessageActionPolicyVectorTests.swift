@@ -30,6 +30,7 @@ struct MessageActionPolicyVectorTests {
         let viewer: WireViewer
         let now: Double
         let deviceTranslation: String?
+        let copiesOnDevice: Bool?
 
         var policyInput: MessageActionPolicy.Input {
             MessageActionPolicy.Input(
@@ -37,7 +38,8 @@ struct MessageActionPolicyVectorTests {
                 conversation: conversation.conversation,
                 viewer: viewer.authority,
                 now: ActionPolicyVectorFixtures.instant(milliseconds: now),
-                deviceTranslation: deviceTranslation.flatMap(DeviceTranslationCapability.init(rawValue:)) ?? .unavailable
+                deviceTranslation: deviceTranslation.flatMap(DeviceTranslationCapability.init(rawValue:)) ?? .unavailable,
+                copiesOnDevice: copiesOnDevice ?? false
             )
         }
     }
