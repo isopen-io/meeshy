@@ -33,6 +33,8 @@ final class EndToEndAttachmentThreadTests: XCTestCase {
 
     private func installation(_ userId: String, on gateway: LibsignalTestGateway) async throws -> EndToEndMessagingRuntime {
         let runtime = EndToEndMessagingRuntime(provisioning: try LibsignalDeviceProvisioning.inMemory(on: gateway, userId: userId))
+        // Le coffre des clairs ne se lit que pour la session ouverte, comme le fait le pont de session de l'app.
+        await runtime.open(session: userId)
         _ = try await runtime.ready(for: userId)
         return runtime
     }

@@ -29,10 +29,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -42,6 +44,7 @@ import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.kit.MeeshyAddPanel
 import me.meeshy.ui.component.kit.MeeshyAddPanelFilters
 import me.meeshy.ui.component.kit.MeeshyAddPanelTab
+import me.meeshy.ui.component.kit.MeeshyButton
 import me.meeshy.ui.component.kit.MeeshyChip
 import me.meeshy.ui.component.kit.MeeshyChipKind
 import me.meeshy.ui.component.kit.MeeshyChipRowMode
@@ -65,7 +68,9 @@ import me.meeshy.ui.theme.hexColor
  *
  * [cover] : ce que l'onglet ouvert a pris à ce qui l'entoure (#26155), de 0 à 1 (toute la fenêtre) — la rangée d'onglets
  * cède d'autant ; aucune page n'est refaite. [handle] reçoit l'onglet ouvert, son nom, celui que la poignée agrandit, et ses
- * filtres, qu'elle pose à la place du nom (#26178).
+ * filtres, qu'elle pose à la place du nom (#26178). [galleryAction] : le bouton de la Galerie, au bout de cette même rangée.
+ * [pages] : le contenu que l'hôte monte DANS un onglet (#24440) ; sans lui, l'onglet garde sa porte. `current` : la page est
+ * celle qu'on montre, pas une voisine montée d'avance. Quitter un onglet rend le clavier que tenait un de ses champs.
  *
  * Le tiroir du studio (#23034) garde la grille des tuiles ([ComposerAttachmentTileGrid]) jusqu'au lot qui le porte sur K56.
  */
@@ -80,6 +85,8 @@ public fun ComposerAttachmentTray(
     emoji: (@Composable () -> Unit)? = null,
     kernel: (@Composable () -> Unit)? = null,
     cover: () -> Float = { 0f },
+    galleryAction: (@Composable () -> Unit)? = null,
+    pages: Map<ComposerDrawerTab, @Composable (current: Boolean) -> Unit> = emptyMap(),
     handle: (@Composable (tab: ComposerDrawerTab, tabTitle: String, filters: (@Composable () -> Unit)?) -> Unit)? = null,
 ) {
     if (tabs.isEmpty()) return
@@ -87,18 +94,23 @@ public fun ComposerAttachmentTray(
     val galleryDoor = ComposerDrawerTabs.galleryDoor(offer)
     val cameraChip = stringResource(R.string.composer_attach_camera_tile)
     val filtersLabel = stringResource(R.string.composer_recent_filter_label)
+    val focus = LocalFocusManager.current
+    var focusedTab by remember { mutableStateOf<ComposerDrawerTab?>(null) }
     val latestOnDoor by rememberUpdatedState(onDoor)
-    val filters = remember(offer, galleryDoor, cameraChip, filtersLabel) {
-        if (!offer.camera || galleryDoor == AttachmentTileKind.Camera) {
+    val filters = remember(offer, galleryDoor, cameraChip, filtersLabel, galleryAction) {
+        val camera = offer.camera && galleryDoor != AttachmentTileKind.Camera
+        if (!camera && galleryAction == null) {
             emptyMap()
         } else {
             mapOf(
                 ComposerDrawerTab.Gallery to MeeshyAddPanelFilters(
-                    chips = listOf(MeeshyChip(id = CAMERA_CHIP, title = cameraChip, icon = MeeshyIcons.Camera, kind = MeeshyChipKind.Action)),
+                    chips = listOf(MeeshyChip(id = CAMERA_CHIP, title = cameraChip, icon = MeeshyIcons.Camera, kind = MeeshyChipKind.Action))
+                        .filter { camera },
                     selection = emptySet(),
                     label = filtersLabel,
                     mode = MeeshyChipRowMode.Actions,
                     onAction = { latestOnDoor(AttachmentTileKind.Camera) },
+                    trailing = galleryAction,
                 ),
             )
         }
@@ -117,7 +129,11 @@ public fun ComposerAttachmentTray(
         tabsShare = { 1f - cover() },
         tint = tint,
         filters = filters,
-        onSelectionChange = { remembered = it },
+        onSelectionChange = {
+            if (it != shown && focusedTab != null) focus.clearFocus()
+            focusedTab = null
+            remembered = it
+        },
         header = handle?.let { grip -> { served -> shown?.let { grip(it, shownTitle, served) } } },
     ) { tab ->
         when (tab) {
@@ -126,13 +142,20 @@ public fun ComposerAttachmentTray(
                 if (offer.recentMediaStrip && recentMedia != null) {
                     recentMedia()
                 } else {
-                    galleryDoor?.let { door -> ComposerDrawerDoorPage(tab, door, tint) { latestOnDoor(door) } }
+                    galleryDoor?.let { door -> ComposerDrawerDoorPage(tab, door, tint, titled = handle == null) { latestOnDoor(door) } }
                 }
             ComposerDrawerTab.Emoji -> emoji?.invoke()
             ComposerDrawerTab.Kernel -> kernel?.invoke()
             ComposerDrawerTab.Meeshy, ComposerDrawerTab.Stickers, ComposerDrawerTab.Poll, ComposerDrawerTab.Location,
             ComposerDrawerTab.Contact,
-            -> tab.door?.let { door -> ComposerDrawerDoorPage(tab, door, tint) { latestOnDoor(door) } }
+            -> pages[tab]?.let { page ->
+                Box(
+                    Modifier.fillMaxSize().onFocusChanged {
+                        if (it.hasFocus) focusedTab = tab else if (focusedTab == tab) focusedTab = null
+                    },
+                ) { page(tab == shown) }
+            }
+                ?: tab.door?.let { door -> ComposerDrawerDoorPage(tab, door, tint, titled = handle == null) { latestOnDoor(door) } }
         }
     }
 }
@@ -141,11 +164,19 @@ private const val CAMERA_CHIP = "camera"
 
 /**
  * La page d'un onglet-PORTE (iOS `ComposerDrawerDoorPage`) : le nom de l'onglet et le verbe qui ouvre la feuille ou le
- * sélecteur d'aujourd'hui. Le panneau reste ouvert pendant qu'on choisit (#22110).
+ * sélecteur d'aujourd'hui. [titled] : `false` quand la poignée porte déjà ce nom, qui ne s'écrit qu'une fois. Le panneau reste ouvert pendant qu'on choisit (#22110).
  */
 @Composable
-private fun ComposerDrawerDoorPage(tab: ComposerDrawerTab, door: AttachmentTileKind, tint: Color, onOpen: () -> Unit) {
+private fun ComposerDrawerDoorPage(tab: ComposerDrawerTab, door: AttachmentTileKind, tint: Color, titled: Boolean, onOpen: () -> Unit) {
     Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+        if (!titled) {
+            MeeshyButton(
+                title = stringResource(door.doorVerbRes()),
+                onClick = onOpen,
+                modifier = Modifier.padding(vertical = MeeshySpacing.xl),
+            )
+            return@Box
+        }
         MeeshyStateBlock(
             kind = MeeshyStateBlockKind.Empty,
             title = stringResource(tab.labelRes()),

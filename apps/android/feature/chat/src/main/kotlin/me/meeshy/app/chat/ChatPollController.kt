@@ -26,8 +26,8 @@ import me.meeshy.sdk.model.poll.PollVoteOutcome
 import me.meeshy.sdk.poll.PollGateway
 
 /**
- * LE SONDAGE DANS LE FIL (#21277) — ce que l'écran de conversation fait d'un sondage : la tuile du « + » n'existe que
- * hors bout en bout ([offered]), et la feuille de création tient son brouillon ici ([composition]) pour survivre à une
+ * LE SONDAGE DANS LE FIL (#21277) — ce que l'écran de conversation fait d'un sondage : l'onglet Sondage du panneau d'ajout n'existe que
+ * hors bout en bout ([offered]), et son formulaire tient son brouillon ici ([composition]) pour survivre à une
  * rotation. L'envoi passe par [PollGateway.create] ; la bulle arrive ensuite par `message:new`, comme tout message.
  *
  * Sous la bulle, la carte lit [polls] (cache d'abord, décomptes en direct) ; une bulle qui apparaît relit son sondage une
@@ -74,7 +74,7 @@ class ChatPollController @Inject constructor(
 
     private val _composition = MutableStateFlow<PollComposition?>(null)
 
-    /** La feuille de création ouverte, ou `null`. */
+    /** Le brouillon en cours, ou `null` tant que l'onglet n'a pas été ouvert et une fois le sondage parti. */
     val composition: StateFlow<PollComposition?> = _composition.asStateFlow()
 
     override fun attach(host: ChatControllerHost) {
@@ -140,7 +140,7 @@ class ChatPollController @Inject constructor(
         }
     }
 
-    /** La tuile « Sondage » : ouvre la feuille sur un brouillon vide ; une feuille déjà ouverte garde le sien. */
+    /** L'onglet « Sondage » s'ouvre : un brouillon vide, ou celui déjà commencé. */
     fun open() {
         if (!_offered.value) return
         _composition.update { it ?: PollComposition(clientMessageId = newClientMessageId()) }

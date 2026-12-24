@@ -69,6 +69,8 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
     private let presentation: MeeshyAddPanelPresentation
     private let title: String?
     private let verb: MeeshyAddPanelVerb?
+    /// La croix au bout des filtres ; `nil`, le panneau posé se ferme par sa poignée.
+    private let exit: MeeshyPanelExit?
     private let surface: MeeshyChipRowSurface
     private let tint: Color
     private let filters: [ID: MeeshyAddPanelFilters]
@@ -97,6 +99,7 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
                 selection: Binding<ID?>? = nil,
                 title: String? = nil,
                 verb: MeeshyAddPanelVerb? = nil,
+                exit: MeeshyPanelExit? = nil,
                 surface: MeeshyChipRowSurface = .theme,
                 tint: Color = MeeshyColors.brandPrimary,
                 filters: [ID: MeeshyAddPanelFilters] = [:],
@@ -111,6 +114,7 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
         self.presentation = presentation
         self.title = title
         self.verb = verb
+        self.exit = exit
         self.surface = surface
         self.tint = tint
         self.filters = filters
@@ -132,6 +136,7 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
                     .zIndex(1)
                 pager
                     .mask { pageFade }
+                    .meeshyPanelScrollPulls()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             tabRow
@@ -222,12 +227,15 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
     @ViewBuilder
     private var filterRow: some View {
         if let tab = current, let served = filters[tab], !served.chips.isEmpty {
-            MeeshyChipRow(served.chips, selection: served.selection, label: served.label, mode: served.mode,
-                          layout: .scroll, semantics: .choice, surface: surface, size: .compact,
-                          inset: MeeshySpacing.md, onChange: served.onChange)
-                .glidingSelection(MeeshyAddPanelRule.selectionGlides(row: .filters))
-                .id(tab)
-                .padding(.vertical, MeeshySpacing.xs)
+            HStack(spacing: 0) {
+                MeeshyChipRow(served.chips, selection: served.selection, label: served.label, mode: served.mode,
+                              layout: .scroll, semantics: .choice, surface: surface, size: .compact,
+                              inset: MeeshySpacing.md, onChange: served.onChange)
+                    .glidingSelection(MeeshyAddPanelRule.selectionGlides(row: .filters))
+                    .id(tab)
+                    .padding(.vertical, MeeshySpacing.xs)
+                if let exit { MeeshyPanelExitButton(exit).transition(.opacity) }
+            }
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
                 .meeshyPanelTitleHandle()

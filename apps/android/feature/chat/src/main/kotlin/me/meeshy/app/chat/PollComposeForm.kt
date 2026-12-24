@@ -3,8 +3,8 @@ package me.meeshy.app.chat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -13,7 +13,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -21,78 +20,85 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.poll.PollComposition
 import me.meeshy.sdk.model.poll.PollCreateOutcome
 import me.meeshy.sdk.model.poll.PollDraft
-import me.meeshy.ui.component.presentation.MeeshyModalSheet
-import me.meeshy.ui.component.presentation.MeeshySheetPresence
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
-/** La feuille de création d'un sondage, montée tant que le contrôleur tient une composition (#21277). */
+/**
+ * L'onglet Sondage du panneau d'ajout (#24440) : le formulaire, tout de suite. Le brouillon est à [polls], donc il survit à
+ * l'onglet, à la hauteur et à la rotation. [current] : l'onglet est montré,
+ * TalkBack l'annonce. [onSent] : le sondage est parti, un brouillon neuf attend la prochaine ouverture.
+ */
 @Composable
-internal fun PollComposeSheetHost(polls: ChatPollController?, accent: Color) {
-    if (polls == null) return
+internal fun PollComposePage(current: Boolean, polls: ChatPollController, accent: Color, onSent: () -> Unit) {
     val composition by polls.composition.collectAsStateWithLifecycle()
-    MeeshySheetPresence(item = composition) { shown ->
-        PollComposeSheet(
-            composition = shown,
+    val latestOnSent by rememberUpdatedState(onSent)
+    val drafting = remember { booleanArrayOf(false) }
+    LaunchedEffect(composition == null) {
+        if (composition == null) {
+            if (drafting[0]) latestOnSent()
+            polls.open()
+        }
+        drafting[0] = true
+    }
+    val title = stringResource(R.string.poll_compose_title)
+    composition?.let {
+        PollComposeForm(
+            composition = it,
             accent = accent,
             onEdit = polls::edit,
             onSend = polls::send,
-            onDismiss = polls::dismiss,
+            modifier = if (current) Modifier.semantics { paneTitle = title } else Modifier,
         )
     }
 }
 
 /**
- * LA FEUILLE « NOUVEAU SONDAGE » (#21277) — miroir de `poll-compose-sheet.tsx` (`apps/web`) : la question, de deux à dix
- * options, « Plusieurs réponses » et « Vote anonyme ». Toute décision (bornes, doublon, envoi possible, échec à dire) vient
- * de [PollComposition] ; la feuille ne fait que la rendre.
+ * LE FORMULAIRE D'UN SONDAGE (#21277) — miroir de `PollComposeSheet` en ligne (iOS) : la question, de deux à dix options,
+ * « Plusieurs réponses » et « Vote anonyme », qui défilent ; « Envoyer » et ce qui l'empêche restent posés dessous. Toute
+ * décision (bornes, doublon, envoi possible, échec à dire) vient de [PollComposition] ; le formulaire ne fait que la rendre.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PollComposeSheet(
+internal fun PollComposeForm(
     composition: PollComposition,
     accent: Color,
     onEdit: ((PollDraft) -> PollDraft) -> Unit,
     onSend: () -> Unit,
-    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val draft = composition.draft
     val editable = !composition.sending
-    MeeshyModalSheet(onDismissRequest = onDismiss, containerColor = MeeshyTheme.tokens.backgroundPrimary) {
-        val sheet = this
+    Column(modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
+                .weight(1f)
                 .fillMaxWidth()
-                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = MeeshySpacing.lg)
-                .padding(bottom = MeeshySpacing.xl),
+                .padding(horizontal = MeeshySpacing.lg),
             verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
         ) {
-            Text(
-                text = stringResource(R.string.poll_compose_title),
-                style = MaterialTheme.typography.titleMedium,
-                color = MeeshyTheme.tokens.textPrimary,
-                modifier = Modifier.semantics { heading() },
-            )
             OutlinedTextField(
                 value = draft.question,
                 onValueChange = { value -> onEdit { it.withQuestion(value) } },
@@ -144,34 +150,32 @@ internal fun PollComposeSheet(
                 accent = accent,
                 onChange = { checked -> onEdit { it.copy(anonymous = checked) } },
             )
-            val notice = composeNotice(duplicate = draft.verdict().duplicate, failure = composition.failure)
-            if (notice != null) {
-                Text(
-                    text = stringResource(notice),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MeeshyPalette.Error,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm, Alignment.End),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(onClick = { sheet.dismiss() }) {
-                    Text(stringResource(R.string.common_cancel), color = MeeshyTheme.tokens.textSecondary)
-                }
-                Button(
-                    onClick = onSend,
-                    enabled = composition.canSend,
-                    colors = ButtonDefaults.buttonColors(containerColor = accent),
-                ) {
-                    Text(stringResource(if (composition.sending) R.string.poll_compose_sending else R.string.common_send))
-                }
-            }
+        }
+        composeNotice(duplicate = draft.verdict().duplicate, failure = composition.failure)?.let { notice ->
+            Text(
+                text = stringResource(notice),
+                style = MaterialTheme.typography.bodySmall,
+                color = MeeshyPalette.Error,
+                modifier = Modifier
+                    .padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.xs)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+        Button(
+            onClick = onSend,
+            enabled = composition.canSend,
+            colors = ButtonDefaults.buttonColors(containerColor = accent),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.xs)
+                .testTag(POLL_COMPOSE_SEND_TAG),
+        ) {
+            Text(stringResource(if (composition.sending) R.string.poll_compose_sending else R.string.common_send))
         }
     }
 }
+
+internal const val POLL_COMPOSE_SEND_TAG = "poll-compose-send"
 
 /** Le texte à dire sous le formulaire : le doublon d'abord (il empêche l'envoi), sinon ce qui a manqué au dernier envoi. */
 internal fun composeNotice(duplicate: Boolean, failure: PollCreateOutcome?): Int? = when {

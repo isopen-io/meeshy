@@ -48,6 +48,7 @@ class CallRecordingController internal constructor(
     private val scope: CoroutineScope,
     private val wait: suspend (Long) -> Unit,
     private val fileDirectory: () -> File,
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     @Inject
     constructor(
@@ -81,7 +82,7 @@ class CallRecordingController internal constructor(
         scope.launch {
             signals.events.collect { event ->
                 try {
-                    reduce { CallRecordingRules.onSocketEvent(it, event, host?.recordingCallId, viewer.id()) }
+                    reduce { CallRecordingRules.onSocketEvent(it, event, host?.recordingCallId, viewer.id(), clock()) }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
@@ -127,7 +128,7 @@ class CallRecordingController internal constructor(
                 },
                 onFailure = { failure ->
                     val code = (failure as? CallRecordingRefusal)?.code ?: "INTERNAL_ERROR"
-                    _state.update { CallRecordingRules.askRefused(it, callId, ticket, code) }
+                    _state.update { CallRecordingRules.askRefused(it, callId, ticket, code, clock()) }
                 },
             )
         }
