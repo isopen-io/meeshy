@@ -39,6 +39,7 @@ import {
 // masque.
 import { protectedPreview, maskedAttachment } from '../../services/notifications/notification-preview';
 import { contentExitLawOfSource } from '@meeshy/shared/utils/content-exit-law';
+import { openedByHistory } from '../../services/messaging/messageReadAccess';
 import { canAccessConversation } from '../conversations/utils/access-control';
 import { mayServePostToAnonymous } from './anonymousPostGate';
 import { noteRepostInteraction, notifyRepostedAuthor, readRepostedSource, repostedAuthorToNotify } from './repostedAuthorNotification';
@@ -224,7 +225,7 @@ export function registerCoreRoutes(
             sender: { select: { userId: true } },
             conversation: { select: { identifier: true } },
             messageType: true, isViewOnce: true, isBlurred: true, isEncrypted: true,
-            effectFlags: true, expiresAt: true, createdAt: true,
+            effectFlags: true, expiresAt: true, createdAt: true, deletedAt: true,
             // #9572 — la loi de sortie lit la durée ET chaque pièce du message :
             // publier la pièce ordinaire d'un message dont une AUTRE pièce est
             // à vue unique reste une sortie de ce message.
@@ -267,8 +268,14 @@ export function registerCoreRoutes(
           )
         : false;
 
+      // #26239 — la pièce suit les droits du message qui la porte : cachée au membre par son historique, ou d'un
+      // message supprimé, elle n'existe pas pour cette porte. Jugé avant la protection, dont le refus la nommerait.
+      const carrier = attachment?.message;
+      const unknownToCaller = isMember && carrier != null && (carrier.deletedAt != null
+        || (await openedByHistory(prisma, { kind: 'user', userId: authContext.registeredUser.id }, carrier)) === null);
+
       const plan = planAttachmentPublication({
-        attachment: attachment
+        attachment: attachment && !unknownToCaller
           ? { ...attachment, messageId: attachment.messageId ?? null }
           : null,
         callerIsMemberOfConversation: isMember,

@@ -36,10 +36,11 @@ struct ComposerLinksPage: View {
     @FocusState private var fieldFocused: Bool
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.composerPanelTint) private var tint
+    @Environment(\.composerPanelQuery) private var panelQuery
 
-    init(links: ComposerConversationLinks) {
+    init(links: ComposerConversationLinks, model: ConversationMediaHubViewModel? = nil) {
         self.links = links
-        _model = StateObject(wrappedValue: ConversationMediaHubViewModel(conversationId: links.conversationId))
+        _model = StateObject(wrappedValue: model ?? ConversationMediaHubViewModel(conversationId: links.conversationId))
     }
 
     private var isDark: Bool { colorScheme == .dark }
@@ -48,7 +49,7 @@ struct ComposerLinksPage: View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .safeAreaInset(edge: .top, spacing: 0) {
-                MeeshySpaceSearchRow(showsField: true) {
+                MeeshySpaceSearchRow(showsField: panelQuery == nil) {
                     ContactsSearchField(placeholder: ComposerLinksCopy.search, query: $query)
                         .focused($fieldFocused)
                         .submitLabel(.search)
@@ -57,6 +58,7 @@ struct ComposerLinksPage: View {
             }
             .task { model.select(.link) }
             .adaptiveOnChange(of: query) { _, text in model.updateQuery(text) }
+            .modifier(ComposerPanelQueryFollowing(query: $query))
             .modifier(ComposerPanelFieldFocusReport(focused: fieldFocused))
             .onDisappear { model.close() }
     }
@@ -91,6 +93,10 @@ struct ComposerLinksPage: View {
         }
     }
 
+    private var panelAnswered: Bool {
+        panelQuery.map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) == model.activeQuery } ?? false
+    }
+
     @ViewBuilder
     private func emptyContent(_ phase: ConversationMediaHubPhase) -> some View {
         switch phase {
@@ -102,6 +108,8 @@ struct ComposerLinksPage: View {
         case .failed:
             MediaHubStateView(icon: "exclamationmark.triangle", message: ConversationMediaHubCopy.error, isDark: isDark,
                               actionTitle: ConversationMediaHubCopy.retry, action: model.retry)
+        case .loaded where ComposerMeeshyNothingFound.concludes(panelQuery, answered: panelAnswered):
+            ComposerMeeshyNothingFound(filter: .links)
         case .loaded:
             MediaHubStateView(icon: ConversationMediaHubCopy.icon(.link),
                               message: model.activeQuery.map(ConversationMediaHubCopy.emptySearch)

@@ -204,6 +204,25 @@ extension View {
 /// l'hôte tient lui-même (le panneau d'ajout porte ses puces EN HAUT, la vue
 /// n'en dessine alors aucune), les stickers que le texte appelle et celui qu'il
 /// a mis en avant, et l'accent de l'hôte.
+/// **La recherche que l'hôte tient** (#26246) : son texte s'ajoute à la puce montrée, ou porte partout. `nothing` dit
+/// ce qu'il montre quand rien ne répond (`true` : une autre puce, elle, répond).
+public struct StickerFlatHostSearch {
+    public let text: String
+    public let everywhere: Bool
+    public let nothing: (Bool) -> (title: String, action: MeeshyStateBlockAction)
+
+    public init(text: String, everywhere: Bool, nothing: @escaping (Bool) -> (title: String, action: MeeshyStateBlockAction)) {
+        self.text = text
+        self.everywhere = everywhere
+        self.nothing = nothing
+    }
+
+    /// L'invite du champ : celle que KLIPY impose sous sa puce, sinon celle des stickers.
+    public static func prompt(for chip: StickerFlatChip) -> String {
+        chip == .gif ? StickerGifShelf.searchPrompt : StickerFlatSearchField.stickersPrompt
+    }
+}
+
 public struct StickerFlatHost {
     /// La puce montrée, quand l'hôte dessine la rangée ; `nil` : la vue a la sienne.
     public let chip: StickerFlatChip?
@@ -221,12 +240,16 @@ public struct StickerFlatHost {
     public let draft: String
     /// L'onglet des Instants que la rangée de l'hôte montre ; `nil` : la vue dessine la sienne (#23220).
     public let instantTab: StickerInstantTab?
+    /// Le champ de recherche de l'hôte ; `nil` : la vue garde le sien.
+    public let search: StickerFlatHostSearch?
     public let accent: Color
 
     public init(chip: StickerFlatChip? = nil, suggested: [StickerShelfItem] = [], suggestedWord: String? = nil,
                 suggestedFromText: Bool = false, highlighted: String? = nil, fromRecent: Bool = false,
-                draft: String = "", instantTab: StickerInstantTab? = nil, accent: Color) {
+                draft: String = "", instantTab: StickerInstantTab? = nil, search: StickerFlatHostSearch? = nil,
+                accent: Color) {
         self.instantTab = instantTab
+        self.search = search
         self.chip = chip
         self.suggested = suggested
         self.suggestedWord = suggestedWord

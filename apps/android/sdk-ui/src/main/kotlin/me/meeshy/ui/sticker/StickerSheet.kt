@@ -46,6 +46,7 @@ import me.meeshy.sdk.sticker.StickerUsageStore
 import me.meeshy.ui.R
 import me.meeshy.ui.component.BrandLogo
 import me.meeshy.ui.component.MeeshyEmptyState
+import me.meeshy.ui.component.composer.ComposerPanelPageSearch
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.theme.MeeshyGradients
 import me.meeshy.ui.theme.MeeshyPalette
@@ -60,6 +61,9 @@ import me.meeshy.ui.theme.MeeshyTheme
  *
  * [embedded] : la feuille vit déjà dans un panneau qui a son fond, son nom et sa fermeture ; elle n'en pose pas d'autres.
  *
+ * [search] : la recherche du panneau d'ajout (#26246). La feuille n'a alors ni champ ni onglet « Recherche » : le texte du panneau
+ * s'ajoute à l'onglet choisi.
+ *
  * [accent] est l'accent du contexte (celui de la conversation, passé en paramètre — jamais calculé ici).
  */
 @Composable
@@ -72,25 +76,26 @@ public fun StickerSheet(
     accountId: String? = null,
     accent: Color = MeeshyPalette.Indigo500,
     embedded: Boolean = false,
+    search: ComposerPanelPageSearch? = null,
 ) {
     remember(accountId) { usage.adopt(accountId) }
     val haptics = rememberMeeshyHaptics()
     val recents by usage.recents.collectAsState()
     val favorites by usage.favorites.collectAsState()
 
-    val pages = remember(capabilities) {
+    val hosted = search != null
+    val pages = remember(capabilities, hosted) {
         StickerSheetPageModel.offered(
             hasMee = capabilities.hasMee,
             installed = capabilities.installedPacks?.map { it.toInfo() },
             hasPackPick = capabilities.packContent != null,
             hasShop = capabilities.shop != null,
             hasCustom = capabilities.custom != null,
-        )
+        ).filter { !hosted || it != StickerSheetPage.Fixed(StickerSheetTab.SEARCH) }
     }
-    var chosenId by rememberSaveable { mutableStateOf(StickerSheetPage.Fixed(StickerSheetTab.SEARCH).id) }
+    var chosenId by rememberSaveable { mutableStateOf(openingPage(pages, recents.any(capabilities::knows), hosted).id) }
     val selected = StickerSheetPageModel.resolved(pages.firstOrNull { it.id == chosenId } ?: pages.first(), pages)
     val entries = stickerSheetTabEntries(pages, capabilities)
-    var query by rememberSaveable { mutableStateOf("") }
 
     val actions = remember(usage, destination, haptics) {
         StickerCellActions(
@@ -104,16 +109,7 @@ public fun StickerSheet(
             haptics = haptics,
         )
     }
-    val picker = remember(actions) {
-        StickerSheetPicker(
-            pick = { choice ->
-                choice.usageEntry?.let(usage::noteUse)
-                destination.place(choice)
-                onDismiss()
-            },
-            actions = actions,
-        )
-    }
+    val picker = remember(actions) { stickerSheetPicker(usage, destination, onDismiss, actions) }
 
     Column(
         modifier = modifier
@@ -121,29 +117,108 @@ public fun StickerSheet(
             .then(if (embedded) Modifier else Modifier.background(MeeshyGradients.mainBackground(MeeshyTheme.isDark))),
     ) {
         if (!embedded) StickerSheetHeader(onDismiss)
-        StickerSheetTabBar(entries, selected, onSelect = { chosenId = it.id })
+        val select: (StickerSheetPage) -> Unit = {
+            chosenId = it.id
+            search?.onEverywhere(false)
+        }
+        StickerSheetTabBar(entries, selected.takeUnless { search?.isEverywhere() == true }, onSelect = select)
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            val packContent = capabilities.packContent
             CompositionLocalProvider(LocalStickerSheetPicker provides picker) {
-                when {
-                    selected is StickerSheetPage.Pack && packContent != null -> packContent(selected.slug)
-                    selected == StickerSheetPage.Fixed(StickerSheetTab.CUSTOM) && capabilities.custom != null -> capabilities.custom.invoke()
-                    selected == StickerSheetPage.Shop && capabilities.shop != null -> capabilities.shop.invoke()
-                    else -> StickerSheetGrid(
+                val page: @Composable () -> Unit = {
+                    StickerSheetPageContent(
                         page = selected,
                         capabilities = capabilities,
                         actions = actions,
                         recents = recents,
                         favorites = favorites,
-                        query = query,
-                        onQueryChange = { query = it },
                         packEntries = entries.filter { it.page.isPack },
-                        onSelectPage = { chosenId = it.id },
+                        onSelectPage = select,
                         accent = accent,
                     )
                 }
+                if (search == null) page() else HostedStickerPage(selected, pages, entries, search, capabilities, actions, recents, favorites, page)
             }
         }
+    }
+}
+
+private fun stickerSheetPicker(
+    usage: StickerUsageStore,
+    destination: StickerPlacementDestination,
+    onDismiss: () -> Unit,
+    actions: StickerCellActions,
+) = StickerSheetPicker(
+    pick = { choice ->
+        choice.usageEntry?.let(usage::noteUse)
+        destination.place(choice)
+        onDismiss()
+    },
+    actions = actions,
+)
+
+/** L'onglet à l'ouverture : la recherche de la feuille ; dans le panneau, qui a la sienne, les récents ou le premier pack. */
+private fun openingPage(pages: List<StickerSheetPage>, hasRecents: Boolean, hosted: Boolean): StickerSheetPage {
+    if (!hosted) return StickerSheetPage.Fixed(StickerSheetTab.SEARCH)
+    if (hasRecents) return StickerSheetPage.Fixed(StickerSheetTab.RECENTS)
+    return pages.firstOrNull { it.isPack } ?: StickerSheetPage.Fixed(StickerSheetTab.SMILEYS)
+}
+
+/** La page dans le panneau : elle-même, ou ce que la recherche du panneau y trouve. */
+@Composable
+private fun HostedStickerPage(
+    selected: StickerSheetPage,
+    pages: List<StickerSheetPage>,
+    entries: List<StickerSheetTabEntry>,
+    search: ComposerPanelPageSearch,
+    capabilities: StickerCapabilities,
+    actions: StickerCellActions,
+    recents: List<StickerUsageEntry>,
+    favorites: List<StickerUsageEntry>,
+    page: @Composable () -> Unit,
+) {
+    if (search.text().isBlank()) return page()
+    val index = remember(capabilities.installedPacks, pages) { StickerPanelIndex(capabilities, pages) }
+    StickerPanelSearchPage(
+        page = selected,
+        title = entries.firstOrNull { it.page == selected }?.title.orEmpty(),
+        search = search,
+        index = index,
+        used = if (selected == StickerSheetPage.Fixed(StickerSheetTab.FAVORITES)) favorites else recents,
+        capabilities = capabilities,
+        actions = actions,
+        shop = page,
+    )
+}
+
+@Composable
+private fun StickerSheetPageContent(
+    page: StickerSheetPage,
+    capabilities: StickerCapabilities,
+    actions: StickerCellActions,
+    recents: List<StickerUsageEntry>,
+    favorites: List<StickerUsageEntry>,
+    packEntries: List<StickerSheetTabEntry>,
+    onSelectPage: (StickerSheetPage) -> Unit,
+    accent: Color,
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val packContent = capabilities.packContent
+    when {
+        page is StickerSheetPage.Pack && packContent != null -> packContent(page.slug)
+        page == StickerSheetPage.Fixed(StickerSheetTab.CUSTOM) && capabilities.custom != null -> capabilities.custom.invoke()
+        page == StickerSheetPage.Shop && capabilities.shop != null -> capabilities.shop.invoke()
+        else -> StickerSheetGrid(
+            page = page,
+            capabilities = capabilities,
+            actions = actions,
+            recents = recents,
+            favorites = favorites,
+            query = query,
+            onQueryChange = { query = it },
+            packEntries = packEntries,
+            onSelectPage = onSelectPage,
+            accent = accent,
+        )
     }
 }
 
