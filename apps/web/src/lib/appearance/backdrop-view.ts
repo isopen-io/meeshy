@@ -93,6 +93,9 @@ export function backdropViewOf(args: {
       return design === undefined
         ? signature
         : designView({ pack: background.pack, design, scheme, accent });
+    /* La lecture d'une vidéo arrive avec son lecteur (#26340) ; d'ici là, le fond du type. */
+    case 'video':
+      return signature;
     case 'photo':
       return photoSrc === undefined
         ? signature

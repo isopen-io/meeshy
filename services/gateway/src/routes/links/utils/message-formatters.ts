@@ -105,18 +105,11 @@ export function formatMessageWithUnifiedSender(message: any) {
  * Les pièces d'un message de lien, passées par la loi UNIQUE du contenu latéral
  * (#20017).
  *
- * Trois choses sortent sous protection — la transcription ORIGINALE, la
- * description et ses traductions — et deux restent, chacune pour sa raison :
- *
- * - **l'ADRESSE du fichier** (`fileUrl`, `thumbnailUrl`) a sa propre loi, plus
- *   forte : la route qui la sert re-juge le droit du lecteur à chaque appel.
- *   C'est l'arbitrage écrit de #19978, et il vaut ici mot pour mot.
- * - **les MOTS des pistes traduites**, et c'est une dette, pas un choix :
- *   `messageAttachmentSchema.translations.additionalProperties.required` vaut
- *   `['type', 'transcription', 'createdAt']`, et `fast-json-stringify` LÈVE sur
- *   une requise absente — la page ENTIÈRE en 500, pas la pièce. Mesuré sur ce
- *   chemin, pas hérité : le chemin de la CITATION a pu les retirer (#20018)
- *   parce que SON schéma ne les déclare pas. Suivi : #20015.
+ * Sous protection sortent la transcription ORIGINALE, la carte des pistes
+ * traduites en bloc, la transcription déclarée dans `metadata`, la description
+ * et ses traductions. **L'ADRESSE du fichier** (`fileUrl`, `thumbnailUrl`) reste :
+ * elle a sa propre loi, plus forte — la route qui la sert re-juge le droit du
+ * lecteur à chaque appel (#19978).
  */
 function servedLinkAttachments(attachments: unknown): unknown[] {
   if (!Array.isArray(attachments)) return [];

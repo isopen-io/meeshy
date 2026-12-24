@@ -129,6 +129,16 @@ export const updateConversationRequestSchema = {
       description:
         'Message lifetime in seconds (#26334): whole minutes, from 1 minute to 5 years; null disables. Applies to later messages only. ' +
         'Creator/admin in a group, either member in a direct conversation; refused on the global conversation.'
+    },
+    // Ouvert : `parseSharedBackground` juge seul. Un schéma fermé ferait RETIRER
+    // par Fastify la clé inconnue qu'il doit refuser.
+    sharedBackground: {
+      type: 'object',
+      nullable: true,
+      additionalProperties: true,
+      description:
+        'Background shown to every member (#26356): { v: 1, background } — a design, a colour, an image or a short video; null removes it. ' +
+        'Creator/admin in a group, either member in a direct conversation; refused on the global conversation.'
     }
     // `type` a été RETIRÉ : il n'était accepté que par la route jumelle
     // supprimée de `sharing.ts`, aucun client ne l'envoie, et muter le type

@@ -28,7 +28,7 @@ describe('parseConversationAppearance — strict, à l’écriture', () => {
   });
 
   it.each([
-    ['kind inconnu', valid({ background: { kind: 'video' } })],
+    ['kind inconnu', valid({ background: { kind: 'hologram' } })],
     ['voile > 0,8', valid({ background: { kind: 'photo', attachmentId: ATTACHMENT, veil: 0.85, blur: 0 } })],
     ['voile hors pas de 0,05', valid({ background: { kind: 'photo', attachmentId: ATTACHMENT, veil: 0.33, blur: 0 } })],
     ['flou > 24', valid({ background: { kind: 'photo', attachmentId: ATTACHMENT, veil: 0.2, blur: 25 } })],

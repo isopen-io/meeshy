@@ -785,6 +785,15 @@ Le pilotage est sur GitHub (§ « Pilotage du développement ») — aucun `task
 
 ## Critical Rules
 
+### Ce que Meeshy envoie, garde ou détruit se dit dans les CGU, jamais dans l'interface (directive porteur 2026-12-24, #26346)
+« Les détails sur l'envoi, la préservation par Meeshy se mettent dans les CGU et non dans l'interface. » La règle vaut pour TOUTE feature, existante ou à venir, sur le web, iOS et Android.
+- **L'interface montre le réglage, sa valeur et le résultat du geste.** Elle n'explique ni quand un délai commence, ni ce que Meeshy reçoit, transmet, garde ou détruit, ni combien de temps, ni qui peut le lire. Aucune note, aucun sous-titre, bandeau ou (i) ne porte ce texte ; les réponses d'API, les codes d'erreur et les lignes système du fil non plus.
+- **Le fait s'écrit une fois, dans les conditions d'utilisation** (et dans la politique de confidentialité pour une donnée personnelle), le même sur les trois plateformes : `apps/web/src/institutional/terms.ts` et `apps/web/src/institutional/privacy.ts`, `apps/ios/Meeshy/Features/Settings/Views/TermsOfServiceView.swift`, `strings_legal_pages.xml` d'Android dans ses sept langues. La date affichée et `CURRENT_TERMS_VERSION` (`packages/shared/types/terms.ts`) avancent ensemble.
+- **Ce texte part dans le lot qui livre le comportement**, ni avant ni après. Le porteur le relit.
+- **Se taire ne permet pas de dire le contraire** : l'interface n'écrit ni « effacé », ni « supprimé », ni « détruit » d'un contenu dont Meeshy garde une copie.
+- **Restent à l'écran** (limite posée en écrivant la règle, à confirmer par le porteur sur #26346) : la confirmation d'un geste irréversible, un échec, le texte d'un consentement que la loi exige au moment où il se donne (santé, position), et ce que le bout en bout retire à une conversation (#9228).
+- Précédents : KLIPY (#23190), l'inscription (#24003), le Cercle de Sang (#25220), le Kernel (#26100).
+
 ### Clés des services tiers : la passerelle les DISTRIBUE, elle ne les relaie pas (décision porteur 2026-12-08, #22989)
 Un service tiers que le CLIENT appelle lui-même (KLIPY pour les GIF et les stickers, et tout service à venir du même genre) voit sa clé servie par **`GET /api/v1/integrations`**. La réponse est `{ <service>: { key } | null }`, pour la plateforme déclarée par `X-Meeshy-Platform`.
 - **Aucune clé ne s'embarque dans une livraison** (ni binaire, ni bundle, ni `config.json`). Une clé par plateforme dans le `.env` du serveur (`<SERVICE>_IOS_API_KEY`, `<SERVICE>_WEB_API_KEY`, `<SERVICE>_ANDROID_API_KEY`) : changer une valeur atteint tous les clients livrés, sans nouvelle version. **Il n'existe aucune clé sans plateforme** (pas de `KLIPY_API_KEY`, décision porteur du 2026-12-09) : ni dans le `.env`, ni dans un compose, ni dans le code.

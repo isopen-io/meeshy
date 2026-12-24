@@ -9,6 +9,7 @@ import {
   parseConversationNotice,
   CONVERSATION_NOTICE_KINDS,
 } from '../utils/conversation-notice.js';
+import { composeConversationPreview } from '../utils/conversation-preview.js';
 import { parseJoinNotice, JOIN_NOTICE_KIND } from '../utils/join-notice.js';
 
 const demo = { participantId: 'p-demo', displayName: 'Demo' };
@@ -26,10 +27,39 @@ describe('parseConversationNotice', () => {
     }
   });
 
-  it('les cinq familles sont déclarées une fois', () => {
+  it('les six familles sont déclarées une fois', () => {
     expect([...CONVERSATION_NOTICE_KINDS].sort()).toEqual(
-      ['conversation-image', 'conversation-renamed', 'member-left', 'member-removed', 'message-lifetime'],
+      ['conversation-background', 'conversation-image', 'conversation-renamed', 'member-left', 'member-removed', 'message-lifetime'],
     );
+  });
+
+  it('#26356 — lit un fond commun changé ou rétabli, et rien d’autre', () => {
+    for (const change of ['set', 'reset'] as const) {
+      expect(parseConversationNotice({ kind: 'conversation-background', actor: demo, change })).toEqual({ kind: 'conversation-background', actor: demo, change });
+    }
+    for (const change of [undefined, null, 'blurred']) {
+      expect(parseConversationNotice({ kind: 'conversation-background', actor: demo, change })).toBeNull();
+    }
+  });
+
+  it('#26356 — la ligne de liste dit qui a changé le fond, dans la langue du lecteur', () => {
+    const line = (language: string, state: string) => composeConversationPreview({
+      viewerId: 'u-me',
+      language,
+      preferredLanguages: [language],
+      now: new Date('2026-12-24T10:00:00.000Z'),
+      lastMessage: {
+        id: 'm-1',
+        senderId: 'u-awa',
+        createdAt: new Date('2026-12-24T09:59:00.000Z'),
+        messageType: 'system',
+        systemEvent: { key: 'system.conversation-background', params: { actor: 'Awa', state } },
+      },
+    } as never).segments.map((segment) => ('text' in segment ? segment.text : '')).join('');
+    expect(line('fr', 'set')).toBe('Awa a changé le fond');
+    expect(line('fr', 'reset')).toBe('Awa a rétabli le fond d’origine');
+    expect(line('en', 'set')).toBe('Awa changed the background');
+    expect(line('ar', 'reset')).toBe('أعاد Awa الخلفية الأصلية');
   });
 
   it('#26334 — lit toute durée de vie qui se dit, désactivation comprise, même au-delà de ce qu’un réglage accepte', () => {

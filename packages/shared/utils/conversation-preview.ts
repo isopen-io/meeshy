@@ -819,6 +819,7 @@ const SYSTEM_KEYS: Readonly<Record<string, (params: Readonly<Record<string, stri
   'system.conversation-renamed': () => 'system.conversation.renamed',
   'system.conversation-image': () => 'system.conversation.image',
   'system.message-lifetime': (params) => (Number(params['seconds'] ?? 0) > 0 ? 'system.lifetime.set' : 'system.lifetime.off'),
+  'system.conversation-background': (params) => (params['state'] === 'reset' ? 'system.background.reset' : 'system.background.set'),
 };
 
 /**

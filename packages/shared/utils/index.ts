@@ -46,6 +46,7 @@ export * from './join-notice.js';
 export * from './arrivals-notice.js';
 export * from './conversation-notice.js';
 export * from './message-lifetime.js';
+export * from './conversation-common-settings.js';
 export * from './conversation-join-error.js';
 export * from './last-message-protection.js';
 export * from './ephemeral-countdown.js';
@@ -66,6 +67,7 @@ export {
 export * from './message-protection.js';
 export * from './content-exit-law.js';
 export * from './capture-notice.js';
+export * from './conversation-trace.js';
 export * from './conversation-preview-strings.js';
 export * from './conversation-preview.js';
 export * from './conversation-list-rank.js';

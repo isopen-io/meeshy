@@ -12,6 +12,7 @@ import type { BringMessageMark } from '../../utils/bring-message.js';
 import type { ConversationJoinErrorReason } from '../../utils/conversation-join-error.js';
 
 // Le pont ✦ (G-123) — payload optionnel de `conversation:unread-updated`
+import type { SharedBackground } from '../conversation-appearance.js';
 import type { ConversationBridge } from '../conversation-bridge.js';
 import type { ConversationViewerCapabilities } from '../conversation-viewer-capabilities.js';
 
@@ -476,6 +477,8 @@ export interface ConversationUpdatedEventData {
   readonly slowModeSeconds?: number;
   /** #26334 — durée de vie des messages, en secondes ; `null` = désactivée. */
   readonly messageLifetimeSeconds?: number | null;
+  /** #26356 — le fond de tous ; `null` = retiré. */
+  readonly sharedBackground?: SharedBackground | null;
   readonly autoTranslateEnabled?: boolean;
   /*
    * PAS de `readonly [key: string]: unknown` ici, et la raison mérite d'être

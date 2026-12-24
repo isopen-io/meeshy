@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CONTENT_CAPTURE_MAX_MESSAGES,
+  contentCaptureBodySchema,
   contentCaptureReportSchema,
   contentCaptureRequestJsonSchema,
 } from '../types/content-capture.js';
@@ -65,6 +66,17 @@ describe('le contrat client → serveur de la capture (#9617)', () => {
     expect(contentCaptureReportSchema.safeParse(report({ captureId: 'short' })).success).toBe(false);
     expect(contentCaptureReportSchema.safeParse(report({ captureId: 'x'.repeat(65) })).success).toBe(false);
     expect(contentCaptureReportSchema.safeParse(report({ captureId: 'cap:0123456789' })).success).toBe(false);
+  });
+
+  it('#26335 — déclare le fil lui-même, sous un identifiant de capture', () => {
+    const thread = { messageIds: [], threadVisible: true };
+    expect(contentCaptureReportSchema.parse(report(thread))).toMatchObject(thread);
+    expect(contentCaptureBodySchema.safeParse({ ...thread, kind: 'recording', captureId: 'cap-0123456789' }).success).toBe(true);
+    expect(contentCaptureReportSchema.safeParse(report({ ...thread, captureId: undefined })).success).toBe(false);
+    expect(contentCaptureReportSchema.safeParse(report({ ...thread, threadVisible: false })).success).toBe(false);
+    expect(contentCaptureReportSchema.safeParse(report({ threadVisible: 'oui' })).success).toBe(false);
+    expect(contentCaptureRequestJsonSchema.properties).toHaveProperty('threadVisible');
+    expect(contentCaptureRequestJsonSchema.properties.messageIds).not.toHaveProperty('minItems');
   });
 
   it('dédoublonne les identifiants déclarés', () => {

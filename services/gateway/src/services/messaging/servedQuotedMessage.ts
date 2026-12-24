@@ -164,10 +164,10 @@ export const quotedMessageIsProtected = (quoted: QuotedMessageRow | null | undef
  *
  * ─── Pourquoi on retire ICI plus que `servedSideContent` ne retire ──────────
  *
- * `servedSideContent` laisse les MOTS des pistes traduites, et ce n'est pas un
- * oubli : le contrat partagé déclare `transcription` REQUISE sur chaque piste,
+ * `servedSideContent` ne retire pas les mots d'UNE piste, il rend la carte nulle
+ * en bloc sous protection : le contrat partagé déclare `transcription` REQUISE sur chaque piste,
  * `fast-json-stringify` LÈVE sur une requise absente, et retirer la clé rendait
- * la liste REST et `/sync` en 500 (dette écrite, #20015).
+ * la liste REST et `/sync` en 500 (#20015).
  *
  * **Ce blocage n'existe pas sur ce chemin-ci, et c'est mesuré** :
  * `messageSchema.replyTo.attachments.items`

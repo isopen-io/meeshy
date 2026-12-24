@@ -5,4 +5,5 @@ Meeshy 1.3.1 — os avatares levam aos stories e aos perfis, e os comentários f
 • Comentários: o texto aparece logo abaixo do autor, as reações e "Responder" cabem em uma só linha, e o ícone de tradução abre a escolha do idioma do comentário.
 • Stories: a barra de stories coloca no fim os já vistos e mostra cada moldura por inteiro.
 • Conversas: um fio mais compacto; durante a rolagem, uma varinha ao lado do nome do autor oferece "Criar imagem", "Responder" e "Encaminhar".
+• Painel de adicionar: contatos, stickers, emojis, localização e enquetes são escolhidos em um só lugar. Amplie-o para pesquisar; um X o fecha.
 • Correções: exibir as publicações do feed não fecha mais o app, e outros erros foram corrigidos.
