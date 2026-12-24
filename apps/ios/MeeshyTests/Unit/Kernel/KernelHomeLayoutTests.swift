@@ -148,6 +148,41 @@ final class KernelHomeLayoutTests: XCTestCase {
         warned.dismount()
     }
 
+    /// Petit iPhone, plus grand texte : la page dépasse l'écran, et défile jusqu'au 0 et au code alphanumérique, entiers.
+    func test_unlockPage_smallScreenAtTheLargestText_scrollsToItsEnd() throws {
+        let size = CGSize(width: 320, height: 568)
+        let last = String(localized: "kernel.pin.useAlphanumeric")
+        for category in [KernelCategory?.none, .image] {
+            let name = category.map { "\($0)" } ?? "Kernel"
+            let model = KernelVaultModel(service: MockKernelService(status: try KernelVaultModelTests.status(failures: 0, before: 3)),
+                                         opaque: MockKernelOpaque(), backgroundTasks: RecordingBackgroundTasks())
+            let screen = RenderedScreen(KernelUnlockView(model: model, info: Self.lockInfo(failures: 0), category: category, onCancel: {})
+                .dynamicTypeSize(.accessibility5), size: size)
+            let window = try XCTUnwrap(screen.root.window, name)
+            let page = try XCTUnwrap(Self.tallestScroll(in: window), "\(name) : rien ne défile")
+            XCTAssertGreaterThan(try XCTUnwrap(screen.frame(labeled: last), name).maxY, size.height, "\(name) : tout tient déjà, le témoin ne prouve rien")
+
+            XCTAssertTrue(page.isScrollEnabled, name)
+            page.setContentOffset(CGPoint(x: 0, y: page.contentSize.height - page.bounds.height + page.adjustedContentInset.bottom), animated: false)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+
+            for label in ["0", last] {
+                let frame = try XCTUnwrap(screen.frame(labeled: label), "\(name) : \(label)")
+                XCTAssertGreaterThanOrEqual(frame.minY, 0, "\(name) : \(label)")
+                XCTAssertLessThanOrEqual(frame.maxY, size.height, "\(name) : \(label)")
+                XCTAssertGreaterThanOrEqual(frame.minX, 0, "\(name) : \(label)")
+                XCTAssertLessThanOrEqual(frame.maxX, size.width, "\(name) : \(label)")
+            }
+            try Self.keepCapture(of: screen, named: "kernel-ax5-au-bout-\(name)")
+            screen.dismount()
+        }
+    }
+
+    private static func tallestScroll(in view: UIView) -> UIScrollView? {
+        let mine = (view as? UIScrollView).map { [$0] } ?? []
+        return (mine + view.subviews.compactMap(tallestScroll)).max { $0.contentSize.height < $1.contentSize.height }
+    }
+
     private static func unlockScreen(model: KernelVaultModel, info: KernelLockInfo, category: KernelCategory?,
                                      forKeeping: Bool) -> RenderedScreen {
         RenderedScreen(KernelUnlockView(model: model, info: info, category: category, onCancel: {})
