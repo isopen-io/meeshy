@@ -106,6 +106,7 @@ import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.ConversationViewingBinding
 import me.meeshy.sdk.socket.PresenceStore
 import me.meeshy.sdk.socket.RelationSocketEventsManager
+import me.meeshy.ui.component.LocalConversationPeekJournal
 import me.meeshy.ui.component.LocalConversationPeekReporting
 import me.meeshy.ui.component.LocalConversationPeekers
 import me.meeshy.ui.component.LocalMediaBaseUrl
@@ -491,6 +492,7 @@ class MainActivity : ComponentActivity() {
                         LocalDailyStepsReporting provides dailyStepsReporting,
                         LocalConversationViewers provides conversationViewing.viewers,
                         LocalConversationPeekers provides conversationPeeking.peekers,
+                        LocalConversationPeekJournal provides conversationPeeking.journal,
                         LocalConversationPeekReporting provides conversationPeekReporting,
                         // Le niveau et le rang d'un membre, posés sur sa bannière (iOS `ProfileSheetEnvironment`).
                         LocalProfileGameSlot provides gameSlot,

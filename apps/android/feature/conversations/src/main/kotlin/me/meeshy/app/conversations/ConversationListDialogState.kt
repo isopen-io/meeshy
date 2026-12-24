@@ -3,6 +3,7 @@ package me.meeshy.app.conversations
 import androidx.compose.runtime.Immutable
 import me.meeshy.sdk.feedback.HapticKind
 import me.meeshy.sdk.model.conversationlist.ConversationRowMenuCapabilities
+import me.meeshy.sdk.model.presence.ConversationPeekSubject
 import me.meeshy.ui.component.FeedbackToastRequest
 
 /**
@@ -35,6 +36,11 @@ sealed interface ConversationListDialog {
 
     /** Champ « Nom » prérempli du titre affiché. */
     data class Rename(override val conversationId: String, val initialName: String) : ConversationListDialog
+
+    /** « Qui épie ? » (#26295) : la feuille que le toucher de 👀 ouvre, avec les noms connus à cet instant. */
+    data class Peekers(val subject: ConversationPeekSubject) : ConversationListDialog {
+        override val conversationId: String get() = subject.conversationId
+    }
 
     /** Feuille de signalement : motif + détails facultatifs. */
     data class Report(override val conversationId: String) : ConversationListDialog

@@ -84,7 +84,7 @@ class ConversationPeekingTest {
 
     @Test
     fun `la deconnexion efface tout`() {
-        assertThat(ledger(started("u1"), PeekingEvent.Opened("c2", setOf("u2")), PeekingEvent.SessionEnded)).isEqualTo(PeekingLedger())
+        assertThat(ledger(started("u1"), PeekingEvent.Opened("c2", setOf("u2")), PeekingEvent.LinkLost)).isEqualTo(PeekingLedger())
     }
 
     @Test
