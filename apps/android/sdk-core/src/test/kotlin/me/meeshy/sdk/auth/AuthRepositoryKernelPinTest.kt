@@ -57,4 +57,12 @@ class AuthRepositoryKernelPinTest {
         assertThat(remembered("B")).isFalse()
         assertThat(remembered("A")).isTrue()
     }
+
+    @Test
+    fun `un compte endormi dont la session est deja partie oublie quand meme son epingle`() = runTest {
+        repository.closeKeptSession("B", reachesItsServer = false)
+
+        assertThat(remembered("B")).isFalse()
+        assertThat(remembered("A")).isTrue()
+    }
 }

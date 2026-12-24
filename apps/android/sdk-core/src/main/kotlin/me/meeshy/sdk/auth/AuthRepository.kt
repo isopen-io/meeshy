@@ -551,9 +551,9 @@ class AuthRepository @Inject constructor(
      */
     fun closeKeptSession(userId: String, reachesItsServer: Boolean) {
         if (userId == tokenStore.userId) return
+        kernelPins?.forget(userId)
         val tokens = tokenStore.tokensOf(userId) ?: return
         tokenStore.forgetDormant(userId)
-        kernelPins?.forget(userId)
         if (reachesItsServer) serverLogout?.closeInBackground(tokens.jwt, tokens.sessionToken)
     }
 
