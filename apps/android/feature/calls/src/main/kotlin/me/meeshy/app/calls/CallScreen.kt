@@ -247,8 +247,6 @@ fun CallScreen(
                     selfCamera = selfCamera,
                     controlsVisible = chromeVisibility.isVisible(CallChromeElement.Controls) && !inPip,
                     framed = duo.framed,
-                    selfUserId = viewModel.selfUserId,
-                    peerUserId = config.peerId.ifBlank { viewModel.activeConfig.peerId },
                     peerSpeech = peerSpeech,
                 )
             } else if ((groupShown || !duo.videoStage) && chromeState.layer.activeMode == null) {

@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.ui.graphics.TransformOrigin
+import me.meeshy.app.calls.CALL_BANNER_REVEAL_MILLIS
 import me.meeshy.sdk.model.call.CallShareCapsuleMotion
 import me.meeshy.sdk.model.call.CallWindowMotion
 
@@ -22,6 +23,8 @@ import me.meeshy.sdk.model.call.CallWindowMotion
  * tenu à jour par l'hôte de la capsule (`AnimatedMinimizedCallPill`), comme `FeedOverlayTransition.reduceMotion`.
  */
 internal object CallCapsuleTransitions {
+
+    private const val HELD_ALPHA = 0.99f
 
     /** Un appel vivant, que la capsule porte dès qu'on quitte son écran (`CallPillPresenter.isMinimizable`). */
     @Volatile
@@ -63,6 +66,14 @@ internal object CallCapsuleTransitions {
 
     fun underlayExit(reduceMotion: Boolean): ExitTransition =
         fadeOut(tween(CallShareCapsuleMotion.windowFadeMillis(reduceMotion, appearing = false)))
+
+    /**
+     * #24325 — parti de la bannière étirée, l'écran ne glisse ni ne fond : il se découpe lui-même depuis son cadre
+     * (`CallBannerRevealHost`). Les deux fondus quasi nuls tiennent l'écran d'en dessous le temps de ce passage.
+     */
+    fun bannerEnter(): EnterTransition = fadeIn(tween(CALL_BANNER_REVEAL_MILLIS), initialAlpha = HELD_ALPHA)
+
+    fun bannerUnderlayExit(): ExitTransition = fadeOut(tween(CALL_BANNER_REVEAL_MILLIS), targetAlpha = HELD_ALPHA)
 
     private fun CallWindowMotion.isFadeOnly(): Boolean = scale == 1f
 

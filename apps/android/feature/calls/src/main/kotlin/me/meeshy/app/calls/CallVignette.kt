@@ -2,7 +2,6 @@ package me.meeshy.app.calls
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -315,15 +314,14 @@ fun CallVignette(
     val spoken = callVignetteSpeech(state, names, frame, farewell, farewellTitle)
     val reopenLabel = stringResource(R.string.call_pill_reopen)
     val accent = hexColor(CallTileRim.peerAvatar(peerUserId, state.peerName))
-    val rim = CallTileRim.reducedRim(peerUserId, state.peerName, MeeshyTheme.tokens.warning)
     val outline = shape ?: RoundedCornerShape(cornerRadius)
     Box(modifier = modifier.size(width, height)) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .callFrameEdgeShadow(outline)
                 .clip(outline)
                 .background(MeeshyTheme.tokens.backgroundSecondary)
-                .border(rim, outline)
                 .then(if (farewell == null) Modifier.clickable(onClickLabel = reopenLabel, onClick = onClick) else Modifier)
                 .semantics {
                     contentDescription = spoken
@@ -406,8 +404,8 @@ private fun BoxScope.CallVignetteSelfInset(width: Dp, selfVideo: @Composable (Mo
             .align(Alignment.BottomEnd)
             .padding(INSET_MARGIN)
             .size(width * INSET_SHARE, width * INSET_SHARE * 4f / 3f)
+            .callFrameEdgeShadow(RoundedCornerShape(INSET_RADIUS))
             .clip(RoundedCornerShape(INSET_RADIUS))
-            .border(1.dp, Color.White.copy(alpha = INSET_RIM_ALPHA), RoundedCornerShape(INSET_RADIUS))
             .clearAndSetSemantics { },
     )
 }
@@ -472,7 +470,6 @@ private const val AVATAR_SHARE = 0.62f
 private const val INSET_SHARE = 0.34f
 private val INSET_MARGIN = 6.dp
 private val INSET_RADIUS = 8.dp
-private const val INSET_RIM_ALPHA = 0.8f
 private val BADGE_SIZE = 24.dp
 private val BADGE_ICON = 14.dp
 private val BADGE_MARGIN = 6.dp
