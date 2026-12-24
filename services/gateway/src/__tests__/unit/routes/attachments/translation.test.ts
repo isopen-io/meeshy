@@ -204,8 +204,8 @@ describe('POST /attachments/:id/translate — audio translation consent required
   });
 });
 
-describe('POST /attachments/:id/translate — voice cloning consent required', () => {
-  it('returns 403 when generateVoiceClone=true but consent missing', async () => {
+describe('POST /attachments/:id/translate — le clonage suit l\'accord de l\'auteur (#26323)', () => {
+  it('n\'exige pas de celui qui demande son propre accord de clonage', async () => {
     mockGetConsentStatus.mockResolvedValueOnce({
       canTranscribeAudio: true,
       canTranslateAudio: true,
@@ -216,7 +216,7 @@ describe('POST /attachments/:id/translate — voice cloning consent required', (
       method: 'POST', url: `/attachments/${ATTACHMENT_ID}/translate`,
       payload: { targetLanguages: ['fr'], generateVoiceClone: true },
     });
-    expect(res.statusCode).toBe(403);
+    expect(res.statusCode).toBe(200);
     await app.close();
   });
 });
