@@ -71,6 +71,7 @@ const HOOK_NAMES = [
   'useSealedThread',
   'useVirtualizer',
   'useThreadScene',
+  'useThreadSend',
   'useThreadInsets',
   'useThreadChromeSignals',
   'useThreadTyping',
