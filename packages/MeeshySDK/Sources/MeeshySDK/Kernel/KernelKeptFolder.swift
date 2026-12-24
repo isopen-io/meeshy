@@ -19,12 +19,15 @@ public struct KernelKeptEntry: Equatable, Identifiable, Sendable, KernelKeptPriv
     public let id: String
     public let createdAt: Date
     public let summary: Summary
+    /// Ajouté sans code : le détail le dit.
+    public let isDeposit: Bool
     let clientItemId: String
 
-    public init(id: String, createdAt: Date, summary: Summary, clientItemId: String) {
+    public init(id: String, createdAt: Date, summary: Summary, clientItemId: String, isDeposit: Bool = false) {
         self.id = id
         self.createdAt = createdAt
         self.summary = summary
+        self.isDeposit = isDeposit
         self.clientItemId = clientItemId
     }
 }
@@ -90,15 +93,19 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
 
     private let account: String
     private let key: SymmetricKey
+    private let depositKey: KernelDepositKey?
     private let session: String
     private let service: any KernelKeptServiceProviding
     private let isInside: @concurrent @Sendable () async -> Bool
 
     /// `account` : le compte connecté ; un brouillon préparé pour un autre se refuse.
-    public init(account: String, key: SymmetricKey, session: String, service: any KernelKeptServiceProviding = KernelService.shared,
+    /// `depositKey` : la clé prouvée du dossier, pour lire ce qui s'y est ajouté sans code.
+    public init(account: String, key: SymmetricKey, depositKey: KernelDepositKey? = nil, session: String,
+                service: any KernelKeptServiceProviding = KernelService.shared,
                 isInside: @escaping @concurrent @Sendable () async -> Bool) {
         self.account = account
         self.key = key
+        self.depositKey = depositKey
         self.session = session
         self.service = service
         self.isInside = isInside
@@ -209,7 +216,8 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
     /// Les parts se scellent sous la clé que la passerelle TIENT pour cet élément, relue dans l'enveloppe qu'elle rend.
     private func send(_ draft: KernelKeptDraft, _ body: KernelKeptDraft.Body, as created: KernelKeptCreated,
                       progress: @Sendable (Double) -> Void) async throws {
-        let dek = try KernelCrypto.unwrapItemKey(created.wrappedDek, categoryKey: key, clientItemId: draft.clientItemId)
+        guard let held = created.wrappedDek else { throw KernelCrypto.Failure.malformed }
+        let dek = try KernelCrypto.unwrapItemKey(held, categoryKey: key, clientItemId: draft.clientItemId)
         let count = KernelCrypto.partCount(plainSize: body.content.size)
         for part in 0..<count {
             try await goOn(draft)
@@ -287,7 +295,8 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
         let rows = try await service.keptItems(cursor: cursor, session: session)
         let entries = rows.items.map { row in
             KernelKeptEntry(id: row.id, createdAt: row.createdAt,
-                            summary: Self.summary(of: reading(row), preferredLanguages), clientItemId: row.clientItemId)
+                            summary: Self.summary(of: reading(row), preferredLanguages), clientItemId: row.clientItemId,
+                            isDeposit: row.isDeposit)
         }
         try await stayInside()
         if let cursor, rows.nextCursor == cursor { throw CursorRepeated() }
@@ -310,7 +319,7 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
 
     /// Une clé, un manifeste ou un corps refusés : illisible.
     private func reading(_ row: KernelKeptRow) -> KernelKeptReading {
-        guard let dek = try? KernelCrypto.unwrapItemKey(row.wrappedDek, categoryKey: key, clientItemId: row.clientItemId),
+        guard let dek = try? KernelCrypto.itemKey(of: row, folderKey: key, depositKey: depositKey),
               let json = try? KernelCrypto.openManifestJSON(row.encryptedManifest, dek: dek) else { return .unreadable }
         return KernelKept.read(json, partCount: row.partCount)
     }
@@ -336,7 +345,7 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
     public func read(_ piece: KernelKeptPiece, of contents: KernelKeptContents, progress: @Sendable (Double) -> Void = { _ in },
                      into sink: @Sendable (Data) async throws -> Void) async throws {
         guard contents.message.pieces.contains(piece) else { throw KernelCrypto.Failure.malformed }
-        let dek = try KernelCrypto.unwrapItemKey(contents.row.wrappedDek, categoryKey: key, clientItemId: contents.row.clientItemId)
+        let dek = try KernelCrypto.itemKey(of: contents.row, folderKey: key, depositKey: depositKey)
         let partBytes = KernelCrypto.segmentsPerPart * KernelCrypto.segmentSize
         let count = KernelCrypto.partCount(plainSize: contents.plainSize)
         let start = piece.offset, end = piece.offset + piece.size
