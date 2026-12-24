@@ -221,8 +221,10 @@ class RouteManifestRatchetTest {
          * conversation e2ee), servies par la passerelle et appelées par iOS ; l'E2EE Android ne les vise pas encore.
          * 196 : plus `GET /me/kernel/items/:id` et `POST /me/kernel/folders` (#26055 : les dossiers gardés du
          * Kernel), servies par la passerelle avant ses clients ; #26055 les portera.
+         * 205 : plus les neuf routes de dépôt du Kernel (`/me/kernel/deposit…`, #25158 : ajouter sans code), déclarées
+         * par la passerelle et fermées (503) avant leurs clients ; #25158 les portera.
          */
-        const val TO_PORT_CEILING = 196
+        const val TO_PORT_CEILING = 205
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
     }
 

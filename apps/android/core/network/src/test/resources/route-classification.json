@@ -544,6 +544,21 @@
    ]
   },
   {
+   "status": "a-porter",
+   "reason": "Ajouter au Kernel sans code (#25158) : la passerelle déclare les neuf routes de dépôt, fermées (503) tant que la fonction n'est pas ouverte. Android les portera par KernelDepositor et par la lecture des dépôts.",
+   "routes": [
+    "POST /api/v1/me/kernel/deposit-keys",
+    "PUT /api/v1/me/kernel/deposit-setting",
+    "POST /api/v1/me/kernel/deposits",
+    "PUT /api/v1/me/kernel/deposits/:id/parts/:n",
+    "POST /api/v1/me/kernel/deposits/:id/commit",
+    "DELETE /api/v1/me/kernel/deposits/:id",
+    "POST /api/v1/me/kernel/deposits/convert",
+    "GET /api/v1/me/kernel/deposits/unconverted",
+    "POST /api/v1/me/kernel/deposits/discard"
+   ]
+  },
+  {
    "status": "implementee-par-url-serveur",
    "reason": "Reprise tus.io : TusApi PATCH l'URL de location rendue par le serveur (@Url), exception nommée dans retrofitExceptions.",
    "routes": [
