@@ -43,6 +43,13 @@ internal class CallNegotiator(
     /** Mon offre est posée en local et sa réponse n'est pas revenue : une offre entrante serait une collision. */
     private var localOfferPending: Boolean = false
 
+    /** Une offre et sa réponse ont abouti au moins une fois : la connexion a de quoi tenir sans renégociation. */
+    var hasExchanged: Boolean = false
+        private set
+
+    /** La connexion est établie par un échange complet, et aucune de mes offres n'attend sa réponse. */
+    val holdsExchange: Boolean get() = hasExchanged && !localOfferPending
+
     /** La dernière offre distante répondue : un rejeu exact reçoit la même réponse, sans renégociation. */
     private val answered = AnsweredRemoteOffer()
 
@@ -125,6 +132,7 @@ internal class CallNegotiator(
         epoch.reset()
         answered.clear()
         localOfferPending = false
+        hasExchanged = false
         this.isCaller = isCaller
         this.remoteOfferSeen = false
         holdsSignals = false
@@ -302,6 +310,7 @@ internal class CallNegotiator(
                 engine.setRemoteDescription(SessionDescription(SessionDescription.Type.OFFER, sdp))
                 val answer = engine.createAnswer()
                 engine.setLocalDescription(answer)
+                hasExchanged = true
                 answered.remember(sdp, answer.description, negotiationId)
                 answerAcked(answer.description, negotiationId)
             }
@@ -310,6 +319,7 @@ internal class CallNegotiator(
                 if (!epoch.accept(signal.negotiationId, isOffer = false)) return
                 engine.setRemoteDescription(SessionDescription(SessionDescription.Type.ANSWER, sdp))
                 localOfferPending = false
+                hasExchanged = true
                 offerRedelivery?.cancel()
                 offerRedelivery = null
             }
