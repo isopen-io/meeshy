@@ -72,11 +72,11 @@ async function authorsServedReceptions(prisma: LifetimeDeadlineDb, authors: read
   return served.flat().map((author) => author.id);
 }
 
-async function authorsReadingDeadlines(prisma: LifetimeDeadlineDb, authorIds: readonly string[]): Promise<ReadonlySet<string>> {
+async function authorsReadingDeadlines(prisma: LifetimeDeadlineDb, authorIds: string[]): Promise<ReadonlySet<string>> {
   if (authorIds.length === 0) return new Set();
   try {
     const authors = await prisma.participant.findMany({
-      where: { id: { in: [...authorIds] } },
+      where: { id: { in: authorIds } },
       select: { id: true, userId: true, conversationId: true, conversation: { select: { type: true } } },
       take: authorIds.length,
     });

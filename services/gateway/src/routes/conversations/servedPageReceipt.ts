@@ -25,16 +25,14 @@ type ServedPage = {
 };
 
 async function markReceived(prisma: PrismaClient, participantId: string, conversationId: string): Promise<void> {
-  try {
-    const { MessageReadStatusService } = await import('../../services/MessageReadStatusService');
-    await new MessageReadStatusService(prisma).markMessagesAsReceived(participantId, conversationId);
-  } catch (error) {
-    logger.warn('Error marking messages as received:', error);
-  }
+  const { MessageReadStatusService } = await import('../../services/MessageReadStatusService');
+  await new MessageReadStatusService(prisma).markMessagesAsReceived(participantId, conversationId);
 }
 
 export function acknowledgeServedPage(prisma: PrismaClient, { conversationId, participantId, rows }: ServedPage): void {
   if (!participantId || rows.length === 0) return;
-  void markReceived(prisma, participantId, conversationId);
-  void startMessageLifetimes(prisma, { conversationId, participantId, messages: rows, at: new Date() });
+  void markReceived(prisma, participantId, conversationId)
+    .catch((error) => logger.warn('Error marking messages as received:', error));
+  void startMessageLifetimes(prisma, { conversationId, participantId, messages: rows, at: new Date() })
+    .catch((error) => logger.warn('Error starting message lifetimes:', error));
 }
