@@ -7,6 +7,7 @@
  * chez son auteur, lui seul peut la citer, donc seule une autre personne qui se cite elle-même est en doute, ou une
  * citation dont un auteur manque.
  */
+import { withoutAttachmentReplyTo } from './attachmentReplySnapshot';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { BORN_MASKED_AT } from '../../socketio/maskedReaders';
 import { loadQuotedAuthors } from './quoteCascade';
@@ -38,23 +39,31 @@ async function quotedAuthors(prisma: Pick<PrismaClient, 'message'>, rows: readon
   }
 }
 
+/** L'identifiant du message que la ligne cite, en liste vide ou d'un élément. */
+export const quotedIdOf = (row: unknown): string[] => {
+  const { replyToId, replyTo } = row as QuotingRow;
+  const id = replyToId ?? (replyTo as { readonly id?: unknown } | null | undefined)?.id;
+  return typeof id === 'string' ? [id] : [];
+};
+
+/** La ligne sans sa citation, pièce nommée comprise : seules les clés qu'elle porte déjà changent. */
+export const rowWithoutQuote = <T>(row: T): T => ({
+  ...row,
+  ...('replyToId' in (row as object) ? { replyToId: null } : {}),
+  ...('replyTo' in (row as object) ? { replyTo: null } : {}),
+  ...('metadata' in (row as object) ? { metadata: withoutAttachmentReplyTo((row as { metadata?: unknown }).metadata) } : {}),
+});
+
 /** Les mêmes lignes, sans citation là où le message cité est né masqué à ce lecteur. Une lecture, si la page cite. */
 export async function withoutBornMaskedQuotes<T>(
   prisma: Pick<PrismaClient, 'userMessageDeletion' | 'message'>,
   userId: string | null | undefined,
   rows: readonly T[],
 ): Promise<T[]> {
-  const quotedIdOf = (row: T): string[] => {
-    const { replyToId, replyTo } = row as QuotingRow;
-    const id = replyToId ?? (replyTo as { readonly id?: unknown } | null | undefined)?.id;
-    return typeof id === 'string' ? [id] : [];
-  };
   const quoted = [...new Set(rows.flatMap(quotedIdOf))];
   if (!userId || quoted.length === 0) return [...rows];
   const withoutQuotesOf = (hidden: (id: string, row: T) => boolean): T[] => rows.map((row) =>
-    quotedIdOf(row).some((id) => hidden(id, row))
-      ? { ...row, ...('replyToId' in (row as object) ? { replyToId: null } : {}), ...('replyTo' in (row as object) ? { replyTo: null } : {}) }
-      : row);
+    quotedIdOf(row).some((id) => hidden(id, row)) ? rowWithoutQuote(row) : row);
   try {
     const masks = await prisma.userMessageDeletion.findMany({ where: { userId, deletedAt: BORN_MASKED_AT, messageId: { in: quoted } }, select: { messageId: true } });
     const masked = new Set(masks.map(({ messageId }) => messageId));

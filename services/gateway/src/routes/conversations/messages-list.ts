@@ -98,6 +98,7 @@ import {
   withInheritedExpiry,
 } from '../../services/messaging/quoteCascade';
 import { withoutBornMaskedQuotes } from '../../services/messaging/bornMaskedLines';
+import { withoutQuotesBelowFloor } from '../../services/messaging/quoteHistoryFloor';
 
 /**
  * LES DEUX REFUS DE CETTE ROUTE NE SONT PAS LE MÊME REFUS (#4792).
@@ -684,12 +685,10 @@ export function registerMessagesListRoute(
         }
       }
 
-      const readStatusMap = await loadMessageReadStatusMap(
-        prisma,
-        conversationId,
-        messages,
-        authRequest.authContext
-      );
+      // #26215 — APRÈS l'héritage : une réponse privée trop tôt de son `replyToId` ne mourrait plus avec ce qu'elle cite.
+      messages.splice(0, messages.length, ...(await withoutQuotesBelowFloor(prisma, messages, () => historyStartDate)));
+
+      const readStatusMap = await loadMessageReadStatusMap(prisma, conversationId, messages, authRequest.authContext);
 
       // Présence des expéditeurs : régime STRICT (2026-08-25) — self/ADMIN+/
       // ami seuls, jamais la seule co-participation.

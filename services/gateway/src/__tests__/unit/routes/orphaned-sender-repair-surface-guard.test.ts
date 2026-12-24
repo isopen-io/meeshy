@@ -215,6 +215,7 @@ const SOCKETIO_SURFACES: Record<string, Classification> = {
   // elle-même jusqu'ici (#16685) et est redevenue PURE. Jamais `sender` :
   // aucune des deux questions ne porte sur un expéditeur.
   'queuedMessageFacts.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  'drainServedQuote.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #12822 — relit le seul régime du message enrichi (`encryptionMode`, et
   // celui de sa conversation) pour sceller son entrée de file hors ligne.
   'emitAttachmentUpdated.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
@@ -403,6 +404,7 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // #8630 — la chaîne citée (vers le haut) et les réponses (vers le bas) :
   // `senderId` en COLONNE, jamais la relation `sender`.
   'messaging/quoteCascade.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
+  'messaging/quoteHistoryFloor.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'messaging/ephemeralCountdown.ts': {
     kind: 'exempt',
     reads: 1,

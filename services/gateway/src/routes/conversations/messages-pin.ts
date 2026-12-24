@@ -23,6 +23,7 @@ import {
   historyReaderFromAuthContext,
   loadReaderHistoryFloor
 } from '../../services/historyFloor';
+import { withoutQuotesBelowFloor } from '../../services/messaging/quoteHistoryFloor';
 import { resolveParticipantAvatar, resolveParticipantDisplayName } from '@meeshy/shared/utils/participant-helpers';
 import { resolveConversationId } from '../../utils/conversation-id-cache';
 import { attachmentForwardPreviewSelect, MESSAGE_ATTACHMENT_ORDER } from '../../services/attachments/attachmentIncludes';
@@ -710,7 +711,7 @@ export function registerMessagePinRoutes(
       const pinnedReaderParticipantId = await readerParticipantIdOf(prisma, conversationId, authRequest.authContext);
       const pinnedReaderPage = await keepAliveForReader(prisma, pinnedMessages, pinnedReaderParticipantId);
 
-      const openedPins = await revealAtRestRows(pinnedReaderPage.alive, gatewayKeyring(prisma));
+      const openedPins = await revealAtRestRows(await withoutQuotesBelowFloor(prisma, pinnedReaderPage.alive, () => pinnedFloor), gatewayKeyring(prisma));
       const formattedMessages = openedPins.map((message: any) => {
         const sender = message.sender;
         const place = sharedPlaceFromMetadata(message.metadata);

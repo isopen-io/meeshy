@@ -115,6 +115,16 @@ export function attachmentReplyToFromMetadata(metadata: unknown): AttachmentRepl
 }
 
 /**
+ * La carte sans sa pièce nommée. Elle désigne un AUTRE message : qui n'a pas droit à la citation n'a pas droit à
+ * l'identifiant de sa pièce, et une citation ne dit rien de ce que le cité citait lui-même (#26215).
+ */
+export function withoutAttachmentReplyTo(metadata: unknown): unknown {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata) || !('attachmentReplyTo' in metadata)) return metadata;
+  const { attachmentReplyTo: _named, ...rest } = metadata as Record<string, unknown>;
+  return rest;
+}
+
+/**
  * PLAT, pas une union discriminée : le `tsconfig` du gateway pose
  * `strictNullChecks: false`, sous lequel un `if (!verdict.ok)` ne restreint PAS
  * une union sur un littéral booléen — le site d'appel ne verrait jamais

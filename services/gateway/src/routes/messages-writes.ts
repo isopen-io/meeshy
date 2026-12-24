@@ -373,7 +373,7 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
       // valeur précédente — qui est la bonne, et qu'un `[]` recopié aurait
       // effacée.
       // #26183 — chargée AVANT la bannière et la mention des nouveaux nommés, qui portent le texte modifié ; `message:edited` la réutilise.
-      const sealedQuoteAudience = await loadSealedQuoteAudience(prisma, { id: message.replyToId }, { keys: [message.senderId, message.sender?.userId] });
+      const sealedQuoteAudience = await loadSealedQuoteAudience(prisma, { id: message.replyToId }, { keys: [message.senderId, message.sender?.userId], conversationId: message.conversationId });
       const editedMentions = await reconcileEditedMentions({
         prisma,
         quote: sealedQuoteAudience,

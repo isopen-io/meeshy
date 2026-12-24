@@ -166,8 +166,10 @@ export function emitMessageNew<P extends MessageNewPayload>(input: MessageNewEmi
     // CALCULE, et un calcul qui lève pour un lecteur privait tous les suivants.
     // C'est le constat que le second passage de l'audit a exigé sur le chemin
     // par lecteur ; il valait mot pour mot ici.
+    // Un auteur sans compte sous plancher (#26215) : sa socket d'envoi a déjà son écho, seules ses autres sockets restent.
+    const echoed = senderSocket && !senderUserId && key === input.senderParticipantId ? [senderSocket.id] : [];
     safeBroadcast(`message:new (masqué ${hiddenRoom})`, () => {
-      io.to(hiddenRoom).emit(SERVER_EVENTS.MESSAGE_NEW, input.payloadForKey(key));
+      exceptHidden(io.to(hiddenRoom), echoed).emit(SERVER_EVENTS.MESSAGE_NEW, input.payloadForKey(key));
     }, onError);
   }
 }

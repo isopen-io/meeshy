@@ -219,7 +219,7 @@ function makePrisma(): jest.Mocked<PrismaClient> {
   return {
     conversation: { findUnique: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
     userMessageDeletion: { findMany: async () => [] },
-    participant: { findMany: jest.fn(), findFirst: jest.fn() },
+    participant: { findMany: jest.fn(), findFirst: jest.fn(async () => ({ id: PARTICIPANT_ID, user: { role: 'USER' } })) },
     message: { findUnique: jest.fn(), findFirst: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
     user: { findUnique: jest.fn(), findMany: jest.fn() },
     mention: { findMany: jest.fn(), deleteMany: jest.fn() },
@@ -424,7 +424,7 @@ describe('message:edited — le transport socket respecte le PLANCHER D\'HISTORI
   const HOTE: MongoDocument = {
     id: PARTICIPANT_ID, userId: USER_ID, conversationId: VALID_CONV_ID, isActive: true,
     role: 'creator', joinedAt: new Date(CREATED_AT.getTime() - 86_400_000),
-    shareLinkId: null, historyVisibleFrom: null, permissions: null,
+    shareLinkId: null, historyVisibleFrom: null, permissions: {},
     anonymousSession: null, user: { role: 'USER' },
   };
 
@@ -432,7 +432,7 @@ describe('message:edited — le transport socket respecte le PLANCHER D\'HISTORI
   const invite = (overrides: MongoDocument = {}): MongoDocument => ({
     id: 'p-invite', userId: null, conversationId: VALID_CONV_ID, isActive: true,
     role: 'member', joinedAt: new Date(CREATED_AT.getTime() + 60_000),
-    shareLinkId: 'lnk-ferme', historyVisibleFrom: null, permissions: null,
+    shareLinkId: 'lnk-ferme', historyVisibleFrom: null, permissions: {},
     anonymousSession: { rights: null }, user: null, ...overrides,
   });
 
@@ -611,6 +611,31 @@ describe('message:edited — le transport socket respecte le PLANCHER D\'HISTORI
       expect(JSON.stringify(enqueue.mock.calls[0]![0].resolvePayloadForReader('peer-user', 'p-peer'))).not.toContain(QUOTED_ID);
       expect(JSON.stringify(editedFor(USER_ID))).toContain(QUOTED_ID);
     });
+  });
+
+  it('#26215 — arrivé entre le message cité et la réponse : l’édition lui part sans la citation, en direct comme dans la file', async () => {
+    const quotedId = 'b1b2c3d4e5f6a1b2c3d4e5f6';
+    const quoted = {
+      id: quotedId, conversationId: VALID_CONV_ID, senderId: 'p-other', replyToId: null, content: 'le texte cité', effectFlags: 0,
+      createdAt: new Date(CREATED_AT.getTime() - 3_600_000), sender: { id: 'p-other', displayName: 'Bob' }, attachments: [],
+    };
+    armer([HOTE, invite({ id: 'p-late', userId: 'late-user', joinedAt: new Date(CREATED_AT.getTime() - 60_000), permissions: { canViewHistory: false } })]);
+    const { message } = deps.prisma as unknown as Record<string, Record<string, unknown>>;
+    message.findFirst = jest.fn(async () => makeMessageRecord({ replyToId: quotedId }));
+    message.findMany = jest.fn(async (args: any) => (args?.where?.id?.in?.includes(quotedId) ? [quoted] : []));
+    message.findUnique = jest.fn(async (args: any) => (args?.where?.id === quotedId ? quoted : { createdAt: CREATED_AT }));
+    const enqueue = jest.fn(async (_params: any) => undefined);
+    (handler as unknown as Record<string, unknown>)._enqueueOfflineEventForParticipants = enqueue;
+
+    await editer();
+
+    const live = reaching(deps.io, SERVER_EVENTS.MESSAGE_EDITED, ROOMS.user('late-user'));
+    expect(live).toHaveLength(1);
+    for (const served of [live, enqueue.mock.calls[0]![0].resolvePayloadForReader('late-user', 'p-late')]) {
+      expect(JSON.stringify(served)).toContain('SECRET APRÈS ÉDITION');
+      expect(JSON.stringify(served)).not.toMatch(new RegExp(`${quotedId}|le texte cité`));
+    }
+    expect(JSON.stringify(reaching(deps.io, SERVER_EVENTS.MESSAGE_EDITED, ROOMS.user(USER_ID)))).toContain('le texte cité');
   });
 
   it('un invité entré après le message mais par un lien OUVERT reçoit son édition', async () => {

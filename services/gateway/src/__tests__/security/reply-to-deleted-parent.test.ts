@@ -129,17 +129,18 @@ describe('les select nommés du message cité demandent deletedAt', () => {
   });
 
   /**
-   * Le CINQUIÈME site : `PUT /conversations/:id/messages/:messageId` répand
-   * la ligne mise à jour, `replyTo` inclus (`include`), dans la réponse HTTP ET
-   * dans la charge `message:edited`. Éditer une réponse republiait donc le
-   * texte d'un parent supprimé — ou protégé — sans passer par la garde.
+   * Le CINQUIÈME site : la MODIFICATION d'une réponse. Depuis #26209, `PUT /conversations/:id/messages/:messageId` ne
+   * charge plus le cité lui-même : l'unité des quatre transports (`socketio/editedQuote.ts`) passe par la garde.
    */
   it('édition — la réponse et message:edited passent la citation par servedQuotedMessage', () => {
-    const source = readFileSync(join(GATEWAY_SRC, 'routes/conversations/messages-advanced-edit.ts'), 'utf-8');
-    expect(source).toMatch(/\bimport\s*\{[^}]*\bservedQuotedMessage\b[^}]*\}\s*from\s*['"][^'"]*servedQuotedMessage['"]/);
-    const reponse = blocApres(source, 'const messageResponse = {');
-    expect(reponse).toMatch(/replyTo:/);
-    expect(reponse).toMatch(/servedQuotedMessage\(/);
+    const route = readFileSync(join(GATEWAY_SRC, 'routes/conversations/messages-advanced-edit.ts'), 'utf-8');
+    expect(blocApres(route, 'const messageResponse = {')).not.toMatch(/replyTo:/);
+    expect(route).not.toMatch(/\breplyTo:\s*\{/);
+    expect(route.match(/await loadEditedQuote\(/g)).toHaveLength(2);
+
+    const unite = readFileSync(join(GATEWAY_SRC, 'socketio/editedQuote.ts'), 'utf-8');
+    expect(blocApres(unite, 'const QUOTED_ROW_SELECT = {')).toContain('deletedAt: true');
+    expect(unite).toMatch(/\.\.\.quotedIdentity\(row\),\s*\.\.\.servedQuotedMessage\(row,/);
   });
 
   it('lien de partage — le formateur sert deletedAt', () => {

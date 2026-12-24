@@ -149,15 +149,13 @@ const SURFACES: Record<string, Classification> = {
       "L'exemption porte donc sur le CONTENU, jamais sur l'admission.",
   },
   // conversations/messages-advanced.ts → messages-advanced-reads.ts (#4284,
-  // découpage par responsabilité). Même lecture, même raison ; seul le
-  // chemin a changé.
+  // découpage par responsabilité). Même lecture, même raison ; seul le chemin a changé.
   'conversations/messages-advanced-reads.ts': {
     kind: 'exempt',
     reads: 1,
     why:
-      'Agrégat de statuts de lecture (id/senderId/createdAt/statusEntries) — ne ' +
-      "rend aucun contenu de message. Masquer un message de SA propre vue ne le " +
-      'retire pas de la comptabilité de lecture des autres participants.',
+      'Agrégat de statuts de lecture (id/senderId/createdAt/statusEntries) — ne rend aucun contenu de message. ' +
+      'Masquer un message de SA propre vue ne le retire pas de la comptabilité de lecture des autres participants.',
   },
   'me/export-sections.ts': {
     kind: 'exempt',
@@ -569,6 +567,7 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
       'Un masquage personnel empêcherait ce lecteur de faire disparaître ' +
       'chez lui ce qu\'il a vu — le contraire de la directive.',
   },
+  'messaging/quoteHistoryFloor.ts': { kind: 'exempt', reads: 1, why: "Citation d'avant le plancher (#26215) : elle lit l'identifiant et la date des messages CITÉS pour retirer leur citation, et ne rend aucun contenu." },
   'messaging/quoteCascade.ts': {
     kind: 'exempt',
     reads: 2,
