@@ -15,10 +15,10 @@ const launchWith = (client: { isAcceptingRequests: () => boolean } | null) => {
 };
 
 describe('translationLauncher', () => {
-  it('envoie le vocal vers la seule langue demandée', async () => {
+  it('envoie le vocal vers la seule langue demandée, dans la voix de son auteur s’il l’accepte', async () => {
     const { launched, translateAttachment } = launchWith({ isAcceptingRequests: () => true });
     expect(await launched).toBe(true);
-    expect(translateAttachment).toHaveBeenCalledWith('a1', { targetLanguages: ['en'] });
+    expect(translateAttachment).toHaveBeenCalledWith('a1', { targetLanguages: ['en'], generateVoiceClone: true });
   });
 
   it.each([['absent', null], ['en panne', { isAcceptingRequests: () => false }]])('un traducteur %s ne reçoit rien', async (_name, client) => {

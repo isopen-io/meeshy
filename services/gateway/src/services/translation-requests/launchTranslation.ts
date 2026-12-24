@@ -41,8 +41,9 @@ export function translationLauncher(prisma: PrismaClient, pipeline: MessagePipel
   };
   const launchers: Readonly<Record<TranslationTarget['kind'], LaunchTranslation>> = {
     message: launchMessage,
+    // Demandé, pas accordé : `processAudioAttachment` ne clone qu'avec l'accord de l'auteur (#26323).
     attachment: async ({ target, targetLanguage }) =>
-      (await pipeline.translateAttachment(target.id, { targetLanguages: [targetLanguage] })) !== null,
+      (await pipeline.translateAttachment(target.id, { targetLanguages: [targetLanguage], generateVoiceClone: true })) !== null,
     post: launchPost,
     'story-text': launchPost,
     comment: async ({ target, targetLanguage }) => {
