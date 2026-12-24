@@ -1,0 +1,641 @@
+# My Kernel : ajouter sans code, lire avec le code
+
+Spécification du 2026-12-24, **révision 2** (audit adversarial intégré). Issue : #25158. Source : `docs/superpowers/specs/2026-12-23-kernel-messages-conversations-design.md` (D5, lot 5) et `docs/product/kernel-attachements/conception.md` (§ 5.3, § 5.4).
+
+Ce document prescrit. Trois développeurs (passerelle, iOS, Android) doivent pouvoir travailler sans se parler : chaque octet, chaque route et chaque écran est fixé ici. L'état des tâches vit dans les issues, pas ici.
+
+Convention : **[lu]** = lu dans le code à la date du document. **[mesuré]** = exécuté. **[supposé]** = à prouver par le témoin nommé avant de s'y fier.
+
+**Statut de la révision.** L'audit adversarial de la révision 1 a rendu « accepté sous conditions » : quatre bloquants (B1 à B4) et vingt-trois autres points. Les quatre bloquants sont corrigés dans le corps (§ 3, § 4, § 6.3, § 6.4, § 7, § 9.1). Chaque autre point a sa ligne en annexe A. **Ces corrections sont écrites, pas encore relues par l'auditeur** : la révision 2 lui repasse avant la première ligne de code. Aucun fichier de code n'est modifié par ce document.
+
+Le web n'a pas de client Kernel (seulement la page de destruction) : hors périmètre, #25160.
+
+## 0. La demande
+
+1. Ajouter au Kernel sans taper le code. Voir, lire, envoyer et retirer demandent toujours le code.
+2. Un réglage « Demander le code à chaque ajout ». Activé, le flux actuel est gardé à l'identique : pavé à chaque ajout, mêmes écrans, mêmes appels, même scellement sous CK.
+3. Sur un autre appareil du même compte, on réutilise LE MÊME code. Jamais un second coffre, jamais une seconde clé. Ce qu'un appareil dépose se lit sur tous les autres après ce code. Un mauvais code ne donne accès à rien.
+
+## 1. Spécification suivie et modèle de menace
+
+| Sujet | Référence |
+|---|---|
+| Scellement du dépôt | HPKE, RFC 9180, mode base (§ 5.1.1), API à un coup (§ 6.1). Suite : DHKEM(X25519, HKDF-SHA256) `0x0020`, HKDF-SHA256 `0x0001`, AES-256-GCM `0x0002` |
+| Implémentation | libsignal 0.106.2 : `PublicKey.seal` / `PrivateKey.open` (Swift), `ECPublicKey.seal` / `ECPrivateKey.open` (Kotlin). Aucune primitive maison |
+| Scellements symétriques | AES-256-GCM déjà en place (`KernelCrypto.seal`, nonce 12 ‖ chiffré ‖ étiquette 16) [lu] |
+| Racine | code → OPAQUE (RFC 9807) → KEK → MK → CK(dossier) → DEK [lu `conception.md` § 5.3] |
+
+**Mesuré le 2026-12-24** avec `@signalapp/libsignal-client` 0.106.2 sous Node 22 (même cœur Rust que Swift et Kotlin ; hors dépôt) :
+
+- clé publique sérialisée = 33 octets, premier octet `0x05` ; clé privée = 32 octets ; scellé d'une DEK de 32 octets = **81 octets**, premier octet `0x01` (octet de type), soit 1 + 32 (`enc`) + 32 + 16 ; la clé publique se recalcule depuis la privée ;
+- `info` changé, `associatedData` changé, un octet changé, octet de type changé : l'ouverture est refusée ;
+- **vecteur officiel** : l'entrée `mode 0, kem_id 32, kdf_id 1, aead_id 2` de `test-vectors.json` du CFRG (dépôt `cfrg/draft-irtf-cfrg-hpke`, commit `b1f7cb0c`, SHA-256 du fichier `61fc662f…b3ede6`) s'ouvre : `0x01 ‖ enc ‖ ct` de la première encryption, avec `skRm`, `info`, `aad`, rend `pt`. La deuxième encryption (séquence 1) est refusée : l'API est bien à un coup ;
+- **implémentation indépendante** (`@hpke/core` 1.10.1 + `@hpke/dhkem-x25519` 1.8.1) : ce qu'elle scelle, libsignal l'ouvre, et l'inverse, avec la même composition `0x01 ‖ enc ‖ ct`.
+
+Ces mesures valent pour Node. La parité Swift et Kotlin reste [supposé] : c'est le fichier de vecteurs de § 2.3 qui la prouve, sur chaque plateforme.
+
+| Attaquant | Ce qu'il peut | Couvert ? |
+|---|---|---|
+| Serveur compromis ou malveillant | Lire la base, remplacer une clé, forger un dépôt LISIBLE (il connaît la clé publique), changer le réglage, mentir sur le coffre ou l'époque, rejouer, retenir | Lecture : oui. Substitution de clé : oui (§ 3). Bascule du réglage : oui pour un appareil qui a vu la version récente (§ 7). Faux dépôt : marqué, pas empêché (§ 11). Rétention : non |
+| Téléphone volé déverrouillé, sans le code | Ajouter (mode par défaut). Rien lire, rien lister, rien retirer | Oui : l'appareil ne garde aucun secret du Kernel |
+| Voleur du jeton de compte, sans l'appareil | Déposer des éléments ILLISIBLES jusqu'aux plafonds (il n'a que `keyId`, pas la clé publique). Rien lire | Borné (§ 6.6), nettoyé d'un geste (§ 8) |
+| Attaquant réseau | Rien de plus que TLS ne laisse | Oui |
+| Appareil compromis (root, jailbreak) | Remplacer l'épingle | Non |
+
+## 2. Hiérarchie des clés
+
+```
+code ─OPAQUE→ KEK → MK → CK(dossier) ──AES-GCM──→ dsk(dossier)      clé privée de dépôt, scellée
+                           │                       dpk(dossier)      clé publique, servie puis ÉPINGLÉE
+                           │
+   ajout avec code :       └─AES-GCM→ DEK          `wrappedDek`, AAD `dek:<clientItemId>:v1`   (inchangé)
+   ajout sans code :  dpk ──HPKE──→ DEK            `depositSeal`
+   dépôt converti :   CK ──AES-GCM→ DEK            `wrappedDek`, AAD `dek-deposited:<clientItemId>:v1`
+```
+
+Une paire de dépôt par dossier (`IMAGE`, `VIDEO`, `DOCUMENT`, `AUDIO`, `KEPT`) et par époque du coffre. « Époque » désigne partout `KernelVault.epoch` (`status.epoch`, `grant.epoch`), jamais le compteur local `KernelVaultModel.epoch` d'iOS, que ce document appelle « compteur local ».
+
+**Écart assumé avec D5.** La spécification du 2026-12-23 demande une clé publique « authentifiée sous MK ». Ici la clé privée est scellée sous **CK**, et c'est CK qui authentifie la publique. Raison : un dossier à code propre a sa CK sous MK + code du dossier. Sous MK seule, qui connaît le code du coffre sans celui du dossier pourrait poser une paire et lire les dépôts de ce dossier. CK étant elle-même sous MK (ou sous MK + code du dossier), l'exigence de D5 est tenue, par un chaînon de plus.
+
+**Hors périmètre : la copie automatique de D5.** Elle veut un `clientItemId` déterministe (HMAC sous une clé dérivée de MK) et un état `REMOVED`. MK n'existe pas sur un appareil verrouillé : un dépôt sans code ne peut pas calculer cet identifiant. Ce document ne traite que l'ajout VOULU par l'utilisateur, à identifiant aléatoire (§ 6.4). La copie automatique sans code est un autre lot, avec sa propre issue.
+
+### 2.1 Octets exacts
+
+Tout est en base64url sans remplissage. Les chaînes d'AAD sont en UTF-8, champs dans l'ordre, séparés par `|`. Aucun champ ne peut contenir `|` : `vaultId` = 24 hexadécimaux minuscules ; `epoch` = entier décimal sans zéro de tête ; `folder` = l'une des cinq valeurs en majuscules ; `clientItemId` = `^[A-Za-z0-9_-]{1,128}$` [lu `kernel-kept-store.ts`] ; `keyId` = 43 caractères base64url.
+
+**`vaultId` et `epoch` d'une AAD viennent TOUJOURS du bloc `deposit` du grant de l'ouverture en cours (§ 6.3), ou de l'épingle pour sceller un dépôt.** Jamais du statut en mémoire, jamais d'une valeur vide ou par défaut : un constructeur d'AAD qui reçoit un `vaultId` hors du format ci-dessus lève une erreur.
+
+| Objet | Octets | Sur le fil |
+|---|---|---|
+| `publicKey` (dpk) | `PublicKey.serialize()` : 33 octets, `0x05` ‖ X25519 | 44 caractères |
+| `keyId` (empreinte) | SHA-256 des 33 octets de `publicKey`, entier, non tronqué | 43 caractères |
+| `sealedPrivateKey` | `KernelCrypto.seal(PrivateKey.serialize() (32 octets), clé = CK, AAD = "deposit-sk:v1\|<vaultId>\|<epoch>\|<folder>\|<keyId>")` : 60 octets | 80 caractères |
+| `depositSeal` | `dpk.seal(DEK (32 octets), info = "meeshy-kernel/deposit-dek/v1", associatedData = "deposit-dek:v1\|<vaultId>\|<epoch>\|<folder>\|<clientItemId>\|<keyId>")` : 81 octets | **108 caractères** |
+| `wrappedDek` d'un dépôt converti | `KernelCrypto.seal(DEK, clé = CK, AAD = "dek-deposited:<clientItemId>:v1")` : 60 octets | 80 caractères |
+| `settingSeal` | `KernelCrypto.seal("deposit-setting:v1\|<vaultId>\|<epoch>\|<version>\|<ALLOWED ou CODE_REQUIRED>", clé = MK, AAD = "deposit-setting:v1")` | ≤ 256 caractères |
+
+Le manifeste et les parts ne changent pas : scellés sous la DEK, AAD `manifest:v1` et `seg:<index>:<isLast>:v1` [lu].
+
+### 2.2 Distinguer un dépôt d'un `wrappedDek`
+
+Trois verrous, aucun ne remplace l'autre :
+
+1. **Le champ.** Un dépôt porte `depositSeal` et `depositKeyId` ; un élément ajouté avec le code porte `wrappedDek`. Jamais les deux.
+2. **La longueur.** `depositSeal` = 108 caractères, `wrappedDek` = 80. La passerelle refuse toute autre longueur (`^[A-Za-z0-9_-]{108}$`, et `isSealedKey` inchangé).
+3. **L'état.** Un élément déposé a `state = 'DEPOSITED'`, pour toujours. Un élément ajouté avec le code a `state = 'COMMITTED'`. **Aucune écriture ne fait passer une ligne de `DEPOSITED` à `COMMITTED`** (§ 6.4, table des routes existantes). L'AAD du dépôt converti (`dek-deposited:`) diffère de celle d'un ajout avec code (`dek:`) : la passerelle ne peut pas faire passer un dépôt pour un ajout fait avec le code, elle n'a pas CK.
+
+### 2.3 Vecteurs communs
+
+Fichier unique : `packages/shared/fixtures/kernel-deposit.vectors.json`, lu par les trois plateformes comme `kernel-crypto.vectors.json` l'est déjà [lu].
+
+- `keyId` : `publicKeyHex` → `keyId`.
+- `aad` : champs → chaîne exacte, pour les trois AAD et le texte du réglage. Un `vaultId` vide ou mal formé → erreur.
+- `sealedPrivateKey` : `categoryKeyHex`, champs, `sealed` → `privateKeyHex`.
+- `depositSeal` : `privateKeyHex`, champs, `sealed` → `dekHex`. Une entrée par plateforme qui a scellé (`sealedBy: node | ios | android`), plus une entrée `sealedBy: hpke-js` figée, produite par l'implémentation indépendante de § 1. Chaque plateforme ouvre TOUTES les entrées : c'est le test croisé iOS ↔ Android.
+- Négatifs : chaque champ de l'AAD changé un par un, `info` changé, un octet du scellé changé, octet de type changé → l'ouverture échoue.
+- `convertedWrap` et `settingSeal` : entrée, `sealed` → clair.
+- **Vecteur officiel** : l'entrée `mode 0, kem_id 32, kdf_id 1, aead_id 2` de `test-vectors.json` du CFRG, première encryption, recopiée avec le commit et l'empreinte du fichier (§ 1). On compose `0x01 ‖ enc ‖ ct` et on appelle `open` avec `skRm`, `info`, `aad` → `pt`. Cette combinaison n'est PAS dans l'annexe A de la RFC 9180 : la source du brouillon n'y porte que sept suites, dont aucune X25519 + AES-256-GCM [lu `draft-irtf-cfrg-hpke.md` au même commit ; le texte publié de la RFC n'a pas été relu]. [mesuré sur Node ; supposé sur Swift et Kotlin. Si le vecteur échoue sur une plateforme, on s'arrête et on le dit.]
+
+## 3. Substitution de clé : l'épingle
+
+Le serveur sert les clés publiques. Un serveur malveillant peut en servir une à lui. Règle :
+
+> **Un appareil ne scelle un dépôt que pour une clé ÉPINGLÉE. Il n'épingle qu'à une ouverture, après avoir prouvé que la clé publique servie est celle de la clé privée scellée sous CK.**
+
+La preuve, pour un dossier dont CK est en mémoire :
+
+1. ouvrir `sealedPrivateKey` sous CK avec l'AAD de § 2.1 (elle contient `keyId`, et le `vaultId` et l'`epoch` du grant) ;
+2. recalculer la clé publique depuis la privée, la comparer en temps constant à `publicKey` ;
+3. vérifier `keyId == SHA-256(publicKey)`.
+
+Les trois réussissent → on épingle. Une seule échoue → on n'épingle pas, on efface l'épingle de ce dossier, on journalise sans secret, et ce dossier retombe sur le code (puis § 4, « réparation »). Seul qui connaît le code peut fabriquer un `sealedPrivateKey` qui s'ouvre sous CK : la clé publique est donc authentifiée par le code.
+
+Une clé servie par `GET /me/kernel` ne sert JAMAIS à sceller. Le statut ne sert que `keyId`, pour comparer.
+
+**Où vit l'épingle.** Une entrée par compte, clé `kernel.deposit.pin.v1`, en deux moitiés qui n'ont pas la même durée de vie :
+
+```json
+{ "vaultId": "…", "epoch": 3,
+  "keys": { "IMAGE": "<publicKey>", "VIDEO": "…", "KEPT": "…" },
+  "setting": { "seal": "<dernier settingSeal vérifié, ou null>", "requiresCode": false, "version": 2 } }
+```
+
+- iOS : Keychain, par `KeychainManager.shared.save(_:forKey:account:)` (espace de noms par compte [lu]), accessibilité `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` [lu `KeychainManager.swift:97`] : l'épingle ne part ni dans une sauvegarde ni vers un autre appareil.
+- Android : `KeystoreSecureStore` (`apps/android/core/datastore/…/KeystoreSecureStore.kt`) [lu ; son isolement par compte est supposé, témoin en § 12].
+
+Ce n'est pas un secret. Le Keychain et le Keystore sont choisis pour l'INTÉGRITÉ : qui remplace l'épingle lit les dépôts futurs.
+
+**Les clés (`vaultId`, `epoch`, `keys`) s'effacent** : à la déconnexion du compte ; quand un statut RELU dit `state != ACTIVE`, ou un `vaultId` ou une `epoch` différents de l'épingle ; quand un grant porte un autre `vaultId` ou une autre `epoch` (les clés de l'ancien couple sont effacées AVANT d'épingler celles du nouveau, jamais mélangées) ; pour un dossier dont la preuve échoue.
+
+**Aucun événement socket n'efface l'épingle par lui-même.** `kernel:state` ne fait qu'invalider le statut en mémoire (§ 9.1) et provoquer sa relecture ; c'est la relecture qui décide. L'appareil qui crée un coffre reçoit son propre écho `created`, parfois après avoir épinglé : il l'absorbe (`expectOwnEcho`) [lu `KernelPanelLock.swift`], et même un écho non absorbé ne détruit rien, puisque le statut relu porte le `vaultId` et l'époque de l'épingle.
+
+**La mémoire du réglage (`setting`) survit à l'effacement des clés.** Elle ne s'efface qu'à la déconnexion du compte, ou à une ouverture où son `seal` ne s'ouvre plus sous la MK de cette ouverture : c'est alors un autre coffre (§ 7).
+
+**Elle ne s'efface pas** : au verrouillage, à l'arrière-plan, au changement de code du coffre ou d'un dossier (CK ne change pas : la passerelle met à jour la même ligne, les clients réenveloppent la même CK [lu `finishCodeChange`]).
+
+**À chaque ouverture**, la paire vérifiée du grant remplace l'épingle du dossier. L'ouverture est la seule source de vérité.
+
+## 4. Approvisionnement
+
+**Première écriture gagne, le perdant adopte.** Même intention que `ensureKeptFolderKey` [lu] ; le mécanisme d'écriture est prescrit en § 6.4, route A.
+
+À chaque ouverture (grant du coffre, grant d'un dossier à code propre, fin de création), pour chaque dossier dont CK est en mémoire :
+
+1. **Avant `narrowKeys`, sans réseau.** Lire `vaultId` et `epoch` dans `grant.deposit` (§ 6.3). Si `grant.deposit` manque, si son `epoch` diffère de `grant.epoch` ou si son `vaultId` est mal formé : ne rien épingler, flux du code. Appliquer la règle du réglage (§ 7). Pour chaque paire portée par le grant : preuve de § 3, puis épingle.
+2. **Dossier sans paire, réglage qui n'exige pas le code.** Toujours avant `narrowKeys`, sans réseau : tirer une paire (`PrivateKey.generate()`), sceller la privée sous CK. Puis, en tâche détachée : `POST /me/kernel/deposit-keys`. La réponse est TOUJOURS la paire que la base porte.
+   - C'est la nôtre (`publicKey` et `sealedPrivateKey` égaux, octet pour octet, à ce qu'on a envoyé) : on épingle sans rouvrir.
+   - C'est celle d'un autre appareil : preuve de § 3 si CK est encore en mémoire, puis épingle ; sinon rien, la prochaine ouverture le fera.
+3. **Le réglage exige le code** → l'étape 1 seulement (locale). On ne tire rien et on n'envoie rien (§ 9.3).
+
+**L'approvisionnement ne fait jamais échouer ni attendre l'ouverture ou la garde.** Un échec de la route A (réseau, `429`, `503`) se journalise et s'arrête là : le dossier reste sur le code jusqu'à la prochaine ouverture. **On n'épingle pas après un verrouillage** : la tâche relève le compteur local du modèle au départ et n'écrit l'épingle que s'il n'a pas bougé. Pour que la promesse « une fois sur cet appareil » tienne, la fermeture d'une garde attend la tâche d'approvisionnement en vol, 3 secondes au plus, avant `lock` ; ce délai n'existe pas en mode code, où rien n'est en vol.
+
+| Cas | Ce qui se passe |
+|---|---|
+| Coffre neuf | `setupFinish` ne change pas d'appel. Son grant porte `deposit.vaultId` et `deposit.epoch` : l'étape ci-dessus tourne juste après `adopt`, AVANT `refresh` [lu : `create` appelle `adopt` puis `refresh`], sans lire le statut |
+| Coffre existant | Approvisionné à la prochaine ouverture par un client à jour |
+| Dossier à code propre | Approvisionné à l'ouverture de SON code. Avant, pas d'épingle : l'ajout vers ce dossier demande les codes |
+| Dossier `KEPT` | Approvisionné quand sa clé de dossier existe et est en mémoire |
+| Deux appareils en même temps | Une seule paire est écrite (transaction, § 6.4). L'autre reçoit la gagnante et l'adopte. Les deux épingles sont égales |
+| Changement de code (coffre ou dossier) | Rien. CK ne change pas, la paire et les épingles restent |
+| Réglage désactivé depuis cet appareil | Dès la réussite de la route B, coffre ouvert : étapes 1 et 2 pour chaque dossier dont CK est en mémoire. Le prochain ajout ne demande pas le code |
+| Destruction puis recréation | Époque + 1, même `vaultId` [lu `startSetup`]. Les lignes de clés de l'ancienne époque sont déjà effacées [lu `finishSetup`, `kernel-erase.ts`]. Les clés épinglées s'effacent (§ 3). Code une fois dans le nouveau coffre |
+
+**Pas de rotation de la paire dans une époque. Une seule exception : la réparation.** Quand la paire servie par le grant ne passe pas la preuve, que CK est en mémoire et que le réglage n'exige pas le code, l'appareil tire une paire neuve et appelle la route A avec `replaces: <keyId servi>`. La passerelle ne remplace que si **aucun dépôt non converti ne dépend de l'ancienne paire** (§ 6.4). Refus `409 KERNEL_DEPOSIT_KEY_IN_USE` : le dossier reste sur le code jusqu'à ce que ces dépôts soient convertis par un appareil qui sait les lire, ou retirés comme « Ajout illisible » (§ 8). Une tentative par ouverture et par dossier, pas plus. La réparation ne perd donc jamais un élément lisible.
+
+## 5. Multi-appareil : un coffre, un code, une clé par dossier
+
+Cinq invariants, chacun tenu par la passerelle ET vérifié par l'appareil :
+
+1. **Un compte a UN coffre.** `startSetup` refuse `VAULT_EXISTS` s'il existe un coffre actif [lu]. Un second appareil voit `ACTIVE` + `ready` et montre le pavé du code, jamais l'assistant de création [lu `KernelVaultModel.phase`].
+2. **Le second appareil ne tire jamais de MK ni de CK.** Il les reçoit scellées et les ouvre avec le code. Le même code, donc la même MK, donc les mêmes CK.
+3. **Une paire de dépôt par dossier et par époque, écrite une fois.** Tout appareil la reçoit dans son grant et la prouve sous la CK du dossier. Ce qu'un appareil dépose est scellé pour cette clé unique, donc lisible par tous les appareils qui ouvrent avec le code.
+4. **Un dépôt nomme sa clé.** `keyId` et `epoch` sont contrôlés à la création ET à la validation du dépôt (§ 6.4, routes C et E) contre la ligne du dossier : aucun élément ne devient `DEPOSITED` sous une clé que la base ne porte plus.
+5. **Mauvais code : rien.** OPAQUE échoue, rien n'est servi, l'échelle des échecs s'applique comme aujourd'hui.
+
+Avant sa première ouverture, un appareil n'a pas d'épingle : son premier ajout demande le code UNE fois, avec la ligne « Une fois sur cet appareil, puis plus pour ajouter. ». Ensuite il dépose sans code.
+
+## 6. Passerelle
+
+### 6.1 Prisma (`packages/shared/prisma/schema.prisma`)
+
+Que des champs optionnels. Aucune donnée à migrer.
+
+| Modèle | Champ | Sens |
+|---|---|---|
+| `KernelVault` | `depositRequiresCodeAt DateTime?` | absent = ajout sans code permis (défaut) ; présent = code exigé depuis |
+| | `depositSettingSeal String?`, `depositSettingVersion Int?` | le réglage authentifié sous MK et son compteur |
+| `KernelCategoryKey` | `depositPublicKey String?`, `depositSealedPrivateKey String?`, `depositKeyId String?` | la paire du dossier et son empreinte. Sur la ligne existante : l'effacement d'époque la couvre sans site à ajouter |
+| | `depositKeyTouch DateTime?` | écrit à chaque validation de dépôt, pour que validation et réparation se heurtent (§ 6.4) |
+| `KernelItem` | `depositSeal String?`, `depositKeyId String?` | DEK scellée HPKE et l'empreinte visée. **`depositKeyId` présent = dépôt non converti** : c'est le discriminant de tous les filtres |
+| | `depositTokenHash String?`, `depositExpiresAt DateTime?`, `depositPartWrites Int?`, `depositPartSizes Int[]` | jeton de dépôt (SHA-256), échéance, compteur d'écritures, octets reçus par part |
+| | `depositUnreadableAt DateTime?` | un appareil ouvert n'a pas su l'ouvrir (§ 8) |
+
+Un index `[vaultId, depositKeyId]` s'ajoute sur `KernelItem` (comptes de la boîte et de la réparation). Il se pose au déploiement. [supposé : la façon dont les index arrivent sur staging et production ; #22266 dit que certains manquent. Le lot 2 relève `getIndexes` sur staging et l'écrit dans son issue.] L'unicité `[vaultId, clientItemId]` porte « un seul élément par identifiant » [lu `insertItem`] : le lot 2 n'est pas promu sur une base où cet index manque.
+
+`KernelItem.state` reçoit la valeur `'DEPOSITED'`. `wrappedDek` reste requis ; une ligne de dépôt non convertie y porte `""`, que personne n'ouvre et qu'aucune liste ne sert (`isSealedKey("")` est faux).
+
+| Ligne | `state` | `depositKeyId` | `wrappedDek` |
+|---|---|---|---|
+| Ajout avec code, en cours | `PENDING` | absent | 80 caractères |
+| Ajout avec code, gardé | `COMMITTED` | absent | 80 caractères |
+| Dépôt en cours | `PENDING` | présent | `""` |
+| Déposé, non converti | `DEPOSITED` | présent | `""` |
+| Déposé, converti | `DEPOSITED` | absent | 80 caractères |
+
+Toutes les lectures actuelles filtrent `state: 'COMMITTED'` [lu `kernel-kept-store.ts`, `KernelVaultService.status`] : une ligne `DEPOSITED` leur est invisible par construction.
+
+### 6.2 Fichiers, écritures, interrupteur
+
+`KernelVaultService.ts` fait 988 lignes : on n'y touche que le statut, le grant, et les trois méthodes de la table « routes existantes » de § 6.4, dont le corps part dans `kernel-deposit-store.ts`. Nouveaux : `services/kernel/KernelDepositService.ts`, `services/kernel/kernel-deposit-store.ts`, `routes/me/kernel-deposits.ts`, `utils/kernel-deposit-budget.ts`. Constantes, schémas Zod et constructeurs d'AAD : `packages/shared/types/kernel-deposit.ts`.
+
+**Toute écriture conditionnelle de ce document suit UNE règle** (`services/kernel/kernel-writes.ts` [lu]) :
+
+1. Elle passe par **`settledWrite`** : une transaction, dont les conflits (`P2034`) se rejouent. Jamais un `updateMany` hors transaction : Prisma 6 sur MongoDB y lit les `_id` puis écrit sans refiltrer, donc deux écritures « conditionnelles » réussissent toutes les deux [lu, #22272].
+2. « Ce champ n'a pas de valeur » s'écrit **`unset('champ')`**. `{ champ: null }` ne trouve pas un champ ABSENT, et un champ optionnel jamais écrit est absent [lu, #22267]. « Ce champ a telle valeur » s'écrit par égalité avec la valeur LUE, jamais par « non nul ».
+3. **Après l'écriture, on RELIT la ligne et on répond ce que la base porte.** Le compte rendu par l'écriture ne sert qu'à choisir le code de retour.
+4. Rien à relire (ligne partie, conflits épuisés) : erreur rejouable, `503 KERNEL_UNAVAILABLE` + `Retry-After: 2`, ou l'erreur d'état qui convient (`404`, `410`). **Jamais une réponse fabriquée.**
+
+**Quelle ligne fait foi.** L'unicité `[vaultId, category]` peut manquer sur une base déployée (#22266). Une fonction unique, `depositKeyRow(vaultId, folder, epoch)`, sert TOUS les sites (statut, grant, routes A, C, E, réparation) : les lignes `KernelCategoryKey` de ce coffre, de ce dossier et de cette époque. Une seule : c'est elle. Plusieurs avec le même `wrappedKey` : celle de plus petit `_id`. Plusieurs avec des `wrappedKey` différents : aucune ne fait foi, le dossier n'a pas de dépôt (`409 KERNEL_DEPOSIT_NOT_READY`, aucune paire servie), on journalise, il reste sur le code. La paire n'est écrite et lue que sur la ligne qui fait foi.
+
+**Interrupteur : `KERNEL_DEPOSIT_ENABLED`** (sans guillemets dans les composes, plus le gabarit `.env` de staging). **Il coupe la création de dépôts, jamais leur lecture.**
+
+| À `false` | |
+|---|---|
+| Routes A, C, D, E | `503 KERNEL_UNAVAILABLE` |
+| `status.deposit.available` | `false` : les appareils passent par le code |
+| Grant (`deposit.keys`), listes (lignes `DEPOSITED`), routes B, F, G, H, I | **inchangés** : ce qui est déposé reste lisible, convertible, retirable |
+
+**Retour arrière.** C'est l'interrupteur, jamais l'image. Une passerelle antérieure au lot 2 filtre `COMMITTED` partout : elle cacherait les éléments déposés sans rien dire. On ne revient à une telle image que si `kernelItem.count({ state: 'DEPOSITED' })` vaut 0 sur l'environnement ; sinon on corrige en avançant. Le compte se relève par une commande, et son résultat est écrit dans l'issue avant tout retour arrière.
+
+### 6.3 Statut, grant, capacité
+
+Signal de capacité du client : en-tête **`X-Kernel-Deposits: 1`**, posé par les clients à jour sur toutes leurs requêtes Kernel. Un client sans l'en-tête est « ancien ».
+
+`GET /me/kernel` (coffre actif et prêt) sert déjà `vaultId` et `epoch` [lu]. Il gagne :
+
+```json
+"deposit": { "available": true, "requiresCode": false, "settingVersion": 2, "unconverted": 0,
+  "folders": [{ "folder": "IMAGE", "keyId": "…" }] }
+```
+
+Son absence dit « serveur ancien » (même motif que `supportedFolders` [lu]). `unconverted` = nombre de lignes `DEPOSITED` à `depositKeyId` présent et `depositUnreadableAt` absent.
+
+`categories[].itemCount` et `folders[].itemCount` : **le compte servi est le nombre de lignes que CE client recevrait**. Avec l'en-tête : `COMMITTED` + `DEPOSITED`. Sans : `COMMITTED` seul. Raison : iOS relit tant que le compte servi dépasse le nombre de lignes lues (`KernelFeed.needsListing`) [lu].
+
+**Le grant** de `setup/finish` et de `unlock/finish` — cible coffre ET cible dossier — gagne :
+
+```json
+"deposit": { "vaultId": "…", "epoch": 3,
+  "requiresCode": false, "settingSeal": "…", "settingVersion": 2,
+  "keys": [{ "folder": "IMAGE", "keyId": "…", "publicKey": "…", "sealedPrivateKey": "…" }] }
+```
+
+- **`deposit.vaultId` et `deposit.epoch` sont l'unique source des AAD pendant une ouverture** (§ 2.1). Le grant d'aujourd'hui ne porte que `sessionToken`, `expiresAt`, `epoch` [lu passerelle, `KernelService.swift`, `KernelWire.kt`] : sans ce bloc, un coffre neuf n'a aucun `vaultId` à sa portée avant `refresh`.
+- L'appareil exige `deposit.epoch == grant.epoch`. Le `refresh` qui suit toute ouverture [lu] compare le statut à l'épingle : un écart efface les clés (§ 3).
+- `keys`, cible coffre : les paires des dossiers hérités et de `KEPT`. **La paire d'un dossier à code propre ne sort qu'à l'ouverture de CE dossier**, comme sa clé aujourd'hui [lu]. Cible dossier : la paire de ce dossier.
+- Les anciens clients ignorent ces champs [lu : `ignoreUnknownKeys` côté Kotlin ; Swift ignore les clés inconnues].
+
+### 6.4 Routes
+
+Toutes sous `/api/v1`, `fastify.authenticate`, `sendSuccess` / `sendError`, `Cache-Control: no-store`. Code d'erreur = `KERNEL_<ERREUR>`. Jamais de 401 pour le coffre. Toute écriture conditionnelle suit la règle de § 6.2.
+
+**A. `POST /me/kernel/deposit-keys`** — session Kernel requise (`X-Kernel-Session`), accès au dossier requis (`requireCategoryAccess` ; `KEPT` : clé du dossier prête).
+Corps : `{ folder, publicKey (44), sealedPrivateKey (80), replaces? (43) }`.
+Refus : réglage « code exigé » → `403 KERNEL_DEPOSIT_CODE_REQUIRED` ; pas de ligne qui fait foi → `409 KERNEL_DEPOSIT_NOT_READY`.
+- Sans `replaces` : `settledWrite` sur la ligne qui fait foi, filtre `{ id, vaultId, category, epoch }` + `unset('depositPublicKey')`, pose `depositPublicKey`, `depositSealedPrivateKey`, `depositKeyId`.
+- Avec `replaces` (réparation, § 4) : dans UNE transaction, (1) écrire la paire neuve sur la ligne, filtre `depositKeyId` égal à `replaces` ; (2) compter les `KernelItem` de ce coffre et de cette époque dont `depositKeyId` égale `replaces` ; un seul → la transaction est annulée, `409 KERNEL_DEPOSIT_KEY_IN_USE`.
+- Puis, toujours : relire la ligne. Réponse 200 : `{ folder, keyId, publicKey, sealedPrivateKey, created }`, lus dans la base ; `created` = « c'est la paire du corps ». La ligne relue n'a pas de paire → `503` rejouable.
+
+Débit : 30 par heure et par compte. Aucun événement socket.
+
+**B. `PUT /me/kernel/deposit-setting`** — session du COFFRE requise.
+Corps : `{ requiresCode, settingSeal, version, origin? }`. `settledWrite` sur le coffre, filtre `{ id, state: 'ACTIVE', epoch }` + `depositSettingVersion` égal à `version − 1` (pour `version = 1` : absent, par `unset`, ou 0).
+Réponse 200, relue : `{ requiresCode, settingSeal, settingVersion }`. Condition fausse : `409 KERNEL_DEPOSIT_SETTING_CONFLICT` avec les mêmes trois champs, courants.
+Effet, seulement si le mode a changé : `kernel:state` avec `reason: 'deposit-setting-changed'`, `epoch`, `origin`.
+
+**C. `POST /me/kernel/deposits`** — authentification du COMPTE seule. Aucune session Kernel.
+Corps : `{ clientItemId, folder, epoch, keyId, depositSeal (108), encryptedManifest, cipherSize, partCount }`. Mêmes validations que `createItem` pour les quatre champs communs [lu].
+Réponse 200 : `{ id, state, partCount, depositToken?, depositExpiresAt? }`. **Jamais** de `wrappedDek`, de `depositSeal` ni de manifeste dans une réponse de dépôt.
+
+| Situation | Réponse |
+|---|---|
+| Fonction coupée | `503 KERNEL_UNAVAILABLE` |
+| Réglage « code exigé » | `403 KERNEL_DEPOSIT_CODE_REQUIRED` |
+| `epoch` ≠ époque du coffre, ou `keyId` ≠ `depositKeyId` de la ligne qui fait foi | `409 KERNEL_DEPOSIT_KEY_MISMATCH` |
+| Dossier sans paire, ou `KEPT` pas prêt | `409 KERNEL_DEPOSIT_NOT_READY` |
+| Coffre en pause après des échecs | `423 KERNEL_LOCKED` |
+| Pas de coffre / détruit | `404 KERNEL_NO_VAULT` / `410 KERNEL_VAULT_DESTROYED` |
+| Plafonds de § 6.6 | `429 KERNEL_DEPOSIT_BUDGET_EXCEEDED` + `Retry-After`, ou `409 KERNEL_DEPOSIT_INBOX_FULL` |
+| `clientItemId` neuf | crée `PENDING`, rend un jeton. Deux créations simultanées : l'unicité tranche, le perdant relit la gagnante et retombe sur une ligne ci-dessous |
+| Existe, dépôt en cours, **même** `depositSeal` (chaîne égale) | même élément, jeton NEUF (écriture conditionnelle sur l'empreinte lue : l'ancien meurt), les parts déjà écrites restent |
+| Existe, dépôt en cours, autre `depositSeal`, jeton encore valide | `409 KERNEL_DEPOSIT_IN_PROGRESS` avec `{ owner: "deposit", retryAfterSeconds }` |
+| Existe, dépôt en cours, autre `depositSeal`, jeton expiré | **remplacement** (ci-dessous), jeton neuf |
+| Existe, ajout avec code en cours (`PENDING`, `depositKeyId` absent) | `409 KERNEL_DEPOSIT_IN_PROGRESS` avec `{ owner: "session" }`, sans délai. **La ligne n'est jamais touchée par un dépôt.** L'appareil reprend par le code (§ 7) |
+| Existe, `DEPOSITED` ou `COMMITTED`, même dossier | `200 { id, state }` sans jeton : déjà gardé |
+| Existe, autre dossier | `400 KERNEL_INVALID_INPUT` |
+
+**Le remplacement d'une ligne de dépôt en cours.** Dans UNE transaction : supprimer la ligne (filtre `{ id, vaultId, state: 'PENDING', depositSeal: <la chaîne lue> }`), puis créer la ligne nouvelle sous le même `clientItemId`. Elle a un `_id` neuf, donc un préfixe de stockage neuf (`kernel/<vaultId>/<id>`) [lu : `storageKey` se déduit de l'`_id`]. Après la transaction seulement, les parts de l'ancienne ligne sont retirées. Conséquences voulues : l'ancien écrivain, qui tient l'ancien `id` et l'ancien jeton, ne trouve plus rien ; une écriture en vol ne peut pas se poser sous le nouveau préfixe ; un élément validé ne mêle jamais deux DEK. Compte nul (la ligne a changé entre-temps) : on relit et on répond selon la table.
+
+Un seul écrivain vivant par élément. Le client garde le `depositSeal` qu'il a calculé à côté de la DEK pour ses nouveaux essais (HPKE est aléatoire : resceller donne un autre sceau).
+
+**`clientItemId` d'un dépôt = UUID tiré au hasard sur l'appareil**, comme aujourd'hui [lu `KernelVaultModel+Items.swift`, `KernelKeptDraft.swift:95`, `KernelFeed.kt`]. Un identifiant dérivé d'une donnée publique y est interdit : la réponse « déjà gardé » deviendrait un oracle de présence dans le coffre.
+
+**D. `PUT /me/kernel/deposits/:id/parts/:n`**, **E. `POST /me/kernel/deposits/:id/commit`**, **F. `DELETE /me/kernel/deposits/:id`** — authentification du compte + en-tête **`X-Kernel-Deposit: <depositToken>`**.
+
+**Deux conditions, toujours les deux** : l'élément appartient au coffre du compte authentifié (recherche par `{ id, vaultId: <coffre de l'appelant> }`, jamais par `id` seul), ET l'empreinte du jeton est celle de la ligne (comparaison en temps constant). Un jeton présenté sous un autre compte ne trouve rien.
+
+Le jeton : 32 octets aléatoires en base64url, rendu une fois, gardé en SHA-256 sur l'élément. Il vaut 15 minutes, repoussées à chaque part acceptée, **sans jamais dépasser 6 heures après son émission** (un envoi plus long redemande un jeton par la route C, même sceau). Il n'autorise QUE : écrire les parts de CET élément tant qu'il est un dépôt en cours, le valider, l'abandonner. Il ne lit rien, ne liste rien, ne retire rien de validé. La validation le tue.
+
+**D et E relisent l'état à chaque appel** : coffre `ACTIVE`, époque du coffre égale à celle de la ligne, réglage qui n'exige pas le code, fonction ouverte. Sinon les refus de la route C (`410`, `409 KERNEL_DEPOSIT_KEY_MISMATCH`, `403 KERNEL_DEPOSIT_CODE_REQUIRED`, `503`). Un jeton obtenu avant l'activation du réglage, ou avant une destruction, n'écrit et ne valide plus rien.
+
+- **D.** Mêmes bornes que les parts actuelles (8 Mio, `n < partCount`). Avant d'écrire le fichier, une réservation (`settledWrite`, filtre sur l'empreinte du jeton et sur `depositPartWrites` lu) : `depositPartWrites + 1 ≤ 2 × partCount` ; `depositPartSizes[n]` = octets reçus ; **la somme des parts reçues ne dépasse jamais `cipherSize`**, le palier gardé par la ligne. Dépassement : `400 KERNEL_INVALID_INPUT`. Après l'écriture du fichier, on relit la ligne : si elle n'est plus ce dépôt en cours sous ce jeton, le fichier écrit est retiré et la réponse est `403`.
+- **E.** Toutes les parts présentes. Dans UNE transaction : (1) écrire `depositKeyTouch` (valeur neuve) sur la ligne du dossier qui fait foi, filtre `depositKeyId` égal à celui de l'élément — compte nul : `409 KERNEL_DEPOSIT_KEY_MISMATCH`, la clé a été remplacée ; (2) passer l'élément à `DEPOSITED`, filtre `{ id, vaultId, epoch, state: 'PENDING', depositTokenHash }`, poser `committedAt`, effacer le jeton. Réponse relue : `{ id, state }`. Aucun événement socket, aucune notification. Si la réponse se perd, le jeton est mort : l'appareil rappelle la route C, qui répond « déjà gardé ».
+- **F.** Dépôt en cours seulement ; efface la ligne, puis les parts.
+- Jeton absent, faux, expiré, d'un autre coffre, ou ligne qui n'est plus un dépôt en cours : `403 KERNEL_DEPOSIT_TOKEN_INVALID`.
+
+**G. `POST /me/kernel/deposits/convert`** — session requise, accès au dossier de chaque élément.
+Corps : `{ items: [{ id, wrappedDek (80) }], unreadable: [id] }`, 100 au plus de chaque. Par élément, `settledWrite`, filtre `{ id, vaultId, epoch, state: 'DEPOSITED', depositKeyId: <valeur lue> }` : pose `wrappedDek`, efface `depositSeal`, `depositKeyId`, `depositUnreadableAt`. L'état reste `DEPOSITED`. `unreadable` : pose `depositUnreadableAt` sur les lignes encore non converties.
+Réponse relue : `{ converted: [id…], already: [id…] }`. `already` = converti par un autre appareil, dont l'enveloppe est restée (les deux valent).
+
+**H. `GET /me/kernel/deposits/unconverted?limit=100&after=<id>`** — session requise.
+Les dépôts non convertis des dossiers que la session peut ouvrir, par `_id` croissant : `[{ id, folder, clientItemId, depositSeal, depositKeyId, unreadable }]`. Rien d'autre (ni manifeste, ni taille).
+
+**I. `POST /me/kernel/deposits/discard`** — session requise, accès au dossier de chaque élément.
+Corps : `{ ids }`, 100 au plus. Ne retire QUE des lignes `DEPOSITED` non converties ET marquées illisibles (`depositUnreadableAt` présent) : les parts, puis la ligne. Réponse : `{ discarded: [id…] }`.
+
+**Routes existantes face à une ligne de dépôt.** Le parcours du code ne change ni ses appels ni leurs corps. Ce qui change est ce que la passerelle fait quand ces appels rencontrent une ligne née d'un dépôt. Règle d'ensemble : **le code gagne toujours sur le dépôt, et jamais l'inverse.**
+
+| Appel (sous session) | Ligne trouvée | Ce que fait la passerelle |
+|---|---|---|
+| `POST /me/kernel/items` (`createItem`) | Aucune, ou ajout avec code (`PENDING` ou `COMMITTED`) | Inchangé [lu] |
+| | **Dépôt en cours** | **Remplacement**, comme ci-dessus : la ligne du dépôt est supprimée et une ligne de session est créée dans la même transaction, avec le `wrappedDek`, le manifeste, la taille et le nombre de parts REÇUS. Réponse identique à une création : `{ id (neuf), state: "PENDING", partCount, wrappedDek }`. Compte nul → relire : devenue `DEPOSITED` entre-temps → ligne suivante |
+| | **`DEPOSITED`**, même dossier | Aucune écriture. « Déjà gardé ». Client à jour (en-tête présent) : `{ id, state: "DEPOSITED", partCount, wrappedDek: "" }`. Client sans l'en-tête : `{ id, state: "COMMITTED", partCount, wrappedDek: "" }` — le seul mot que ce client lit comme « rien à envoyer » [lu : `isCommitted = state == "COMMITTED"`, et aucun client n'ouvre `wrappedDek` d'une ligne validée]. La ligne reste `DEPOSITED` en base |
+| | Autre dossier | `400 KERNEL_INVALID_INPUT`, inchangé |
+| `PUT /me/kernel/items/:id/parts/:n` (`itemForWrite`) | Ajout avec code `PENDING` | Inchangé |
+| | Toute ligne à `depositKeyId` présent, ou `DEPOSITED` | `400 KERNEL_INVALID_INPUT`. Une session n'écrit jamais dans le préfixe d'un dépôt |
+| `POST /me/kernel/items/:id/commit` (`commitItem`) | `COMMITTED` | Rendue telle quelle, inchangé |
+| | `PENDING` | **Écriture conditionnelle** : `isSealedKey(wrappedDek)` vrai sur la ligne lue, puis `settledWrite`, filtre `{ id, vaultId, epoch, state: 'PENDING', wrappedDek: <valeur lue> }` + `unset('depositKeyId')`. Réponse relue. Aujourd'hui l'écriture est inconditionnelle et validerait n'importe quelle ligne non validée [lu] |
+| | **`DEPOSITED`**, ou dépôt en cours | `400 KERNEL_INVALID_INPUT`, ligne intacte. **`DEPOSITED` ne devient jamais `COMMITTED`** |
+| `DELETE /me/kernel/items/:id` | Toute ligne du coffre et de l'époque | Inchangé : retire sous session, quel que soit l'état [lu `itemOf`] |
+| `GET /me/kernel/items`, `…/items/:id`, `…/parts/:n` | | Avec l'en-tête `X-Kernel-Deposits: 1` : servent aussi les lignes `DEPOSITED`. Sans : `COMMITTED` seul, comme aujourd'hui |
+
+Une ligne déposée servie par une liste porte `origin: "deposit"`, et soit `depositSeal` + `depositKeyId` + `unreadable` (sans `wrappedDek`), soit `wrappedDek` (convertie).
+
+Après toute route ajoutée : `npm run route-manifest:generate` (Node ≥ 22.19), puis `api-endpoints:generate`, `ios-endpoints:generate`, `android-endpoints:generate`. Le lot passerelle livre les trois catalogues : les clients n'écrivent aucun chemin à la main.
+
+### 6.5 Anciens clients
+
+- Ils n'appellent aucune route nouvelle.
+- Ils ne reçoivent **jamais** une ligne `DEPOSITED` dans une liste : filtre d'état, plus un second verrou dans le sérialiseur de page (une ligne non `COMMITTED` ne sort que si la requête porte l'en-tête). Leur compte servi exclut ces lignes : pas de relecture sans fin, pas de ligne muette.
+- S'ils rejouent un `clientItemId` déjà déposé (application rétrogradée), `createItem` leur répond « déjà gardé » dans leur vocabulaire (§ 6.4) : ni échec sans fin, ni seconde copie.
+- **On le leur dit.** Quand un client sans l'en-tête ouvre le coffre (`unlock/finish`, cible coffre) et que l'époque contient au moins une ligne `DEPOSITED`, la passerelle crée une notification `system` (`systemType: 'feature'`), dans la langue du destinataire (`recipientLanguage`), au plus une par compte et par 24 h (`SET NX EX 86400` ; Redis absent → mémoire du processus : on préfère dire deux fois que jamais). Texte en § 10. [supposé : les natifs livrés affichent une notification `system` avec son texte. Témoin : recette sur une version livrée. Si elle ne l'affiche pas, le lot passerelle n'est pas promu et le même texte part par le courriel d'alerte Kernel.]
+- `kernel:state` avec la raison nouvelle : un ancien client verrouille puis relit l'état [lu `KernelPanelLock.swift`, `stateChanged` : `reason` est une chaîne, toute raison qui n'est pas son propre écho verrouille]. C'est voulu : le réglage est un réglage de sécurité, comme le code. L'approvisionnement des clés, la réparation, la conversion et le retrait groupé n'émettent RIEN.
+
+### 6.6 Plafonds (`KERNEL_DEPOSIT_LIMITS`, `packages/shared/types/kernel-deposit.ts`)
+
+Le serveur ne voit que du chiffré. La ligne ne garde que le PALIER de la taille déclarée (`kernelSizeBucket` [lu]) : tout se compte en paliers, et **ce sont les octets réellement reçus que la route D borne par ce palier**. On ne peut pas déclarer 28 octets et en envoyer 8 Mio.
+
+| Plafond | Valeur | Refus |
+|---|---|---|
+| Créations de dépôt par compte | 60 par heure, 300 par jour | `429` + `Retry-After` |
+| Dépôts en cours en même temps par coffre | 20 | `429` |
+| Boîte : dépôts qu'aucune ouverture n'a encore vus (`DEPOSITED`, `depositKeyId` présent, `depositUnreadableAt` absent) | 200 éléments et 4 Gio par coffre | `409 KERNEL_DEPOSIT_INBOX_FULL` |
+| Écritures de parts par élément | `2 × partCount` | `403` |
+| Octets reçus par élément | le palier de `cipherSize` | `400` |
+| Quota total du coffre | celui de #21490 (lot 0), débité à la création, rendu si le dépôt est abandonné, remplacé ou balayé. Les illisibles y comptent | celui de #21490 |
+
+**La boîte se vide à TOUTE ouverture** (§ 8), pas seulement quand une liste est lue. Un dépôt marqué illisible par un appareil ouvert a été vu : il sort de la boîte, reste dans le quota, et se retire d'un geste. C'est ce qui borne ce qu'un voleur de jeton de compte peut poser : au pire 300 éléments illisibles par jour, jusqu'au quota, effacés en une action.
+
+Les seaux de débit suivent `utils/contact-identifier-budget.ts` (`createCustomRateLimiter`, Redis puis mémoire du processus) [lu]. Ce sont des bornes de RESSOURCE : Redis muet ne laisse pas passer sans compter (doctrine #21946).
+
+**Balayage.** Un dépôt en cours dont le jeton a expiré depuis 1 heure est effacé (ligne, puis parts) ; un ajout avec code resté `PENDING` l'est après 24 h, comme le prévoit `sweep()`. Or `sweep()` n'a AUCUN appelant aujourd'hui [lu, relevé le 2026-12-24]. **Le lot 0 le planifie, et il précède le lot passerelle partout, staging compris** (§ 13). Aucune règle de ce document ne compte sur le balayage pour débloquer un utilisateur : il ne fait que rendre de la place.
+
+Rien de sensible dans les journaux : ni jeton, ni `depositSeal`, ni manifeste. Identifiants seulement.
+
+## 7. Le réglage « Demander le code à chaque ajout »
+
+| Question | Réponse |
+|---|---|
+| Où vit-il ? | Sur le coffre, côté serveur (`depositRequiresCodeAt`), plus sa forme authentifiée (`settingSeal` sous MK), plus sa mémoire sur chaque appareil (`setting` de l'épingle) |
+| Défaut | **Désactivé** (ajout sans code), pour les coffres neufs ET existants. Un coffre dont le réglage n'a jamais été touché n'a pas de sceau : `ALLOWED`, version 0 |
+| Qui le fait respecter ? | Le serveur refuse le dépôt sans session, à la création ET à chaque part et à la validation (`403 KERNEL_DEPOSIT_CODE_REQUIRED`). L'appareil aussi, d'après sa mémoire |
+| Qui le change ? | Un appareil dont le coffre est OUVERT (MK en mémoire) : route B, version = la plus haute connue + 1 |
+| Synchronisation | `kernel:state` `deposit-setting-changed`. L'appareil qui a agi absorbe son écho (`expectOwnEcho`). Les autres verrouillent et relisent |
+
+**Contre un serveur qui le bascule en silence — le plus strict gagne :**
+
+```
+exigeLeCode = mémoire.requiresCode OU statut.deposit.requiresCode
+```
+
+- **Durcir** s'applique tout de suite, sans preuve : un statut ou un grant qui dit « code exigé », ou un `403 KERNEL_DEPOSIT_CODE_REQUIRED`, pose `mémoire.requiresCode = true`. Au pire on tape le code.
+- **Relâcher ne se fait qu'à une ouverture, et seulement par un sceau.** Une mémoire durcie ne se relâche jamais sur une simple valeur servie.
+
+**La règle à l'ouverture** (MK en mémoire, `G` = `grant.deposit`, `M` = `setting` de l'épingle) :
+
+1. `M.seal` existe et **s'ouvre sous MK** : c'est le même coffre que celui dont on se souvient. Son clair donne `(vaultId, epoch, version, mode)` mémorisés.
+   - `G.vaultId` ou `G.epoch` diffèrent de ce clair : le serveur présente le même coffre sous un autre nom ou une autre époque. **Code exigé, rien n'est épinglé, rien n'est approvisionné**, on journalise. `M` reste.
+   - Sinon `G.settingSeal` doit s'ouvrir sous MK, porter le `vaultId` et l'`epoch` de `G`, et une `version` ≥ celle mémorisée. Oui : `M` prend ce sceau, sa version et son mode (version égale et modes différents : le plus strict). Non — sceau absent, illisible, d'un autre coffre, ou de version plus basse : **code exigé**, `M` reste.
+2. `M.seal` existe et **ne s'ouvre pas sous MK** : c'est un autre coffre (recréé, donc une MK neuve [lu : `create` tire une MK au hasard]). `M` est effacée, on passe à 3.
+3. Pas de `M.seal` :
+   - `G.settingSeal` présent : il doit s'ouvrir sous MK et porter le `vaultId` et l'`epoch` de `G`. Oui → `M` le prend. Non → code exigé.
+   - `G.settingSeal` absent et `M.requiresCode` faux (ou pas de `M`) : `ALLOWED`, version 0.
+   - `G.settingSeal` absent et `M.requiresCode` vrai : code exigé. L'utilisateur en sort en désactivant le réglage, ce qui écrit un sceau.
+
+Ce que la règle ferme : un serveur qui émet `destroyed`, ou qui sert un autre `vaultId` ou une autre époque, pour faire oublier « code exigé » puis omettre le sceau. La mémoire survit à l'effacement des clés, et elle se reconnaît à la CLÉ du coffre (son sceau s'ouvre ou non sous MK), pas au nom que le serveur donne au coffre. Aucune valeur dérivée de MK n'est gardée sur l'appareil : seulement un sceau que le serveur connaît déjà.
+
+Conflit sur la route B (`409`) : l'appareil vérifie le sceau courant rendu, comme ci-dessus, met `M` à jour et montre l'état réel. Il ne réessaie pas seul.
+
+| Repli | Ce que fait l'appareil |
+|---|---|
+| **Un élément du lot, pas encore gardé, a été commencé avec le code** (provenance « session », § 9.1) | Flux du code pour le lot, avant toute autre règle |
+| Pas de clé épinglée (appareil jamais ouvert, ou clés effacées) | Flux du code, avec la ligne « Une fois sur cet appareil… ». L'ouverture approvisionne et épingle |
+| `status.deposit` absent (serveur ancien) ou `available: false` (fonction coupée), ou `503` | Flux du code, comme aujourd'hui, sans la ligne |
+| Statut illisible (hors ligne, délai) et aucun statut en mémoire | Flux du code, comme aujourd'hui |
+| Époque ou `vaultId` servis ≠ épingle | Clés effacées, flux du code |
+| `keyId` servi ≠ empreinte de la clé épinglée, ou `409 KERNEL_DEPOSIT_KEY_MISMATCH` | Pas de dépôt, flux du code ; l'ouverture tranche |
+| `403 KERNEL_DEPOSIT_CODE_REQUIRED` | Mémoire durcie. Le MÊME lot est aussitôt présenté dans la feuille du code, sans message d'erreur |
+| `409 KERNEL_DEPOSIT_NOT_READY`, `409 KERNEL_DEPOSIT_INBOX_FULL`, `423` | Flux du code |
+| **`409 KERNEL_DEPOSIT_IN_PROGRESS`, `owner: "session"`** | La provenance de l'élément devient « session » et le lot passe par le flux du code : `createItem` retrouve sa ligne et la reprise continue comme aujourd'hui |
+| **`409 KERNEL_DEPOSIT_IN_PROGRESS`, `owner: "deposit"`** | Un autre envoi du même élément vit encore. Attendre `retryAfterSeconds`, puis UN nouvel essai automatique. Encore refusé : « Un ajout est déjà en cours. Réessaie dans un instant. », le lot reste proposé |
+| `403 KERNEL_DEPOSIT_TOKEN_INVALID` | Rappeler la route C avec le même sceau. « Déjà gardé » → terminé. Jeton neuf → reprendre les parts. Autre réponse → sa ligne dans ce tableau |
+| `429` | « Réessaie plus tard », rien n'est perdu (le lot reste proposé) |
+
+Quand un élément commencé SANS code retombe sur le flux du code (réglage activé entre-temps, boîte pleine, clé remplacée, fonction coupée), `createItem` rencontre sa ligne de dépôt et la remplace (§ 6.4) : l'élément finit `COMMITTED`, lisible, sous CK. S'il était déjà `DEPOSITED`, la réponse dit « déjà gardé » et l'appareil s'arrête là : **`state` ∈ { `COMMITTED`, `DEPOSITED` } veut dire « gardé, rien à envoyer »** pour un client à jour, dans les deux parcours.
+
+## 8. Lire, convertir, nettoyer
+
+À l'ouverture, l'appareil garde en mémoire la clé privée de dépôt de chaque dossier ouvert, à côté de CK. Même durée de vie : elle s'efface dans `forgetKeys` et `narrowKeys`.
+
+Pour une ligne `origin: "deposit"` :
+
+- avec `depositSeal` : vérifier `depositKeyId` == empreinte de la paire vérifiée, reconstruire l'AAD (`vaultId` et `epoch` de `grant.deposit`, `folder` = dossier de la ligne, `clientItemId`, `keyId`), `open` → DEK ;
+- avec `wrappedDek` : ouvrir sous CK avec l'AAD `dek-deposited:<clientItemId>:v1`.
+
+Puis manifeste et parts comme aujourd'hui.
+
+Une ligne déposée qui ne s'ouvre pas n'est PAS jetée en silence : elle s'affiche « Ajout illisible », sans contenu. (Les lignes `COMMITTED` gardent le comportement actuel.)
+
+**Mention.** Le détail d'un élément déposé dit « Ajouté sans code ». Pas sur la grille. Elle est utile : le mode base n'authentifie pas le déposant, donc le serveur peut forger un dépôt (§ 11). Elle est sûre : l'état `DEPOSITED` et l'AAD `dek-deposited:` la portent ; le serveur ne peut pas la retirer sans rendre l'élément illisible.
+
+**Conversion, à toute ouverture.** Dès qu'une session est ouverte et que `status.deposit.unconverted > 0`, pour les dossiers dont la clé privée de dépôt est en mémoire, en arrière-plan et sans retarder ce pour quoi on a ouvert :
+
+1. route H, par 100 ;
+2. pour chaque ligne : ouvrir `depositSeal` → DEK ; sceller la DEK sous CK (AAD `dek-deposited:`) ; **rouvrir l'enveloppe qu'on vient de calculer et comparer la DEK** avant de l'envoyer — la route G efface le `depositSeal`, une enveloppe fausse y serait définitive ;
+3. route G : `items` = ce qui s'est ouvert, `unreadable` = ce qui ne s'est pas ouvert ;
+4. recommencer tant que la session vit et qu'il en reste.
+
+Cela vaut pour le panneau du Kernel ET pour la feuille d'ajout, qui ouvre sans lister puis réduit ses clés : la conversion capture ce dont elle a besoin avant `narrowKeys` et s'arrête à `lock`. Raisons : X25519 n'est pas post-quantique, le sceau HPKE ne doit pas rester en base ; et la boîte de § 6.6 se vide. **En mode code**, la conversion ne tourne que depuis le panneau du Kernel, jamais depuis la feuille d'ajout : le parcours d'ajout y reste exactement celui d'aujourd'hui (§ 9.3).
+
+**Retrait groupé.** Quand des lignes « Ajout illisible » existent, le dossier montre UNE action « Retirer les ajouts illisibles » : route I, par 100, sous session. Un geste, pas un retrait par élément.
+
+**Message gardé puis supprimé (`KEPT`).** Le contrôle « ce message peut-il encore être gardé ? » se fait juste AVANT la route E, comme il se fait aujourd'hui avant `commitItem` ; refus → route F. Si la réponse de E se perd et que le message est supprimé entre-temps, l'élément est `DEPOSITED` et rien ne le retire sans le code : l'appareil note un retrait dû (`clientItemId` et `id`, à côté de ses brouillons, sans secret) et l'exécute par `DELETE /me/kernel/items/:id` à la prochaine ouverture où la clé `KEPT` est en mémoire, avant de lister. Limite écrite en § 11.
+
+Retirer, envoyer, voir : sous session, inchangé.
+
+## 9. Flux iOS et Android
+
+Référence : iOS. Android est son miroir, mêmes états, mêmes textes.
+
+### 9.1 Où le pavé est sauté
+
+Une loi pure décide, avant toute feuille :
+
+```
+KernelDepositGate.decide(statut, épingle, lot) → .deposit(épingle) | .code(raison)
+```
+
+**La provenance d'abord.** Chaque élément d'un lot porte sa provenance : `aucune`, `session` ou `dépôt(sceau)`. Elle est posée au moment où le premier appel part (`createItem` → `session` ; route C → `dépôt`, avec le sceau calculé), avant sa réponse. Elle vit avec le `clientItemId` : en mémoire dans `KernelIncoming`, et persistée partout où un `clientItemId` l'est. **Un lot dont un élément pas encore gardé est de provenance `session` rend `.code`, quelles que soient les autres conditions.** Un lot commencé avec le code se reprend avec le code. C'est le parcours du tout premier ajout d'un appareil : pas d'épingle, pavé, ouverture (qui épingle), envoi coupé, « Réessayer » — sans cette règle, l'épingle fraîche enverrait la reprise vers le dépôt, que la route C refuserait sans fin.
+
+Ensuite, `.deposit` exige TOUT : `statut.deposit` présent et `available` ; coffre `ACTIVE`, prêt, pas en pause ; épingle du compte avec le même `vaultId` et la même époque ; `exigeLeCode` faux ; une clé épinglée pour CHAQUE dossier du lot, dont le `keyId` égale celui du statut. Un seul dossier manque → tout le lot passe par le code.
+
+**Fraîcheur du statut.** La loi est pure ; c'est son appelant qui fournit le statut. Il prend le statut en mémoire s'il a moins de 30 secondes et qu'aucun `kernel:state` ne l'a invalidé ; sinon il le relit (un appel, 3 secondes au plus). Relecture impossible : le statut en mémoire s'il existe, sinon `.code`. Un statut périmé ne fuit rien : le serveur refuse, et l'utilisateur voit seulement sa feuille du code apparaître un instant plus tard (§ 7, `403`).
+
+| | iOS | Android |
+|---|---|---|
+| Point d'entrée | `MediaSaveCoordinator.swift`, les sites qui posent `kernelBatch` (l. 286, 299, 305, 328, 384) passent par UNE fonction `routeKernelBatch(_:)`, qui rend `présenté`, `déposé` ou `refusé` ; « Réessayer » : `KernelKeepRetryPresenter.present` (`KernelBackgroundKeep.swift`) | `KernelKeepCoordinator.kt` : les deux `present(KernelKeepBatch(…))` (l. 134 la reprise, l. 202 `prepare`) passent par `route(batch)` |
+| `.deposit` | `KernelBackgroundKeep.shared.deposit(batch, pin)` : pas de feuille | `KernelBackgroundKeep.deposit(items, pin, retry)` : pas de feuille |
+| `.code` | `kernelBatch = batch` → `KernelKeepSheet` (`MediaSaveFlowHost.swift:117`), inchangée | `present(batch)` → feuille, inchangée |
+| Exécution | `KernelDepositor` (nouveau) : DEK = `incoming.itemKey`, manifeste scellé, `depositSeal`, routes C, D, E. Ne tient ni session ni clé du coffre | `KernelDepositor` (`:core:kernel`), pareil |
+| Ouverture | `KernelVaultModel.unlock` après `open(grant:…)`, et `create` après `adopt` : § 4, AVANT `narrowKeys` et sans attendre `refresh` | `KernelVault.open` et `create`, avant `narrowKeys` |
+| Partage vers le Kernel | `ShareRelayConsumer.openInKernel` lit le résultat de `routeKernelBatch`, plus « `kernelBatch` non nul ». `settle` (qui efface les copies du groupe d'apps) n'est appelé qu'à la FIN : dépôt terminé, ou lot abandonné par l'utilisateur. Aujourd'hui, sans feuille, `kernelBatch` resterait nul et `settle` partirait aussitôt [lu]. Les octets sont en mémoire dans `KernelIncoming.data` [lu] ; la copie du groupe d'apps reste le filet tant que rien n'est gardé | Le relais de partage Android, pareil |
+| Message gardé (`KEPT`) | `KernelKeptFolder` gagne un dépôt (routes C à F) ; abandon d'un brouillon = route F ; « gardé » se lit sur `COMMITTED` ou `DEPOSITED`, et l'enveloppe rendue n'est ouverte que pour une ligne `PENDING` [lu : c'est déjà le cas] | `KernelKeptShelf`, pareil |
+| Réglage | `KernelSettingsView.swift`, une section au-dessus des codes de dossier, visible si `status.deposit.available` ; action dans `KernelVaultModel+Settings.swift` ; à la désactivation réussie, § 4 | `KernelSettingsView.kt`, loi dans `screen/KernelSettingsLaws.kt` |
+
+Le retour à l'utilisateur ne change pas : le toast vert dit où c'est rangé (`KernelKeepCopy.keptToast`) ; un arrêt propose « Réessayer ». Un geste, aucune feuille.
+
+**Ce que la feuille offrait et que le dépôt n'offre pas.** La feuille montre la liste du lot et permet d'en retirer un élément avant de garder. Sans feuille, cette étape disparaît : le choix s'est fait à la source (galerie, message, partage). En v1 le dépôt n'a pas de liste préalable. Tant qu'un élément n'est pas validé, « Réessayer » ou l'abandon du lot appelle la route F ; une fois validé, le retirer demande le code — c'est la demande du porteur. Faut-il une liste avant un dépôt de plusieurs éléments ? C'est une décision produit, à trancher par le porteur dans une issue `décision-produit` avant le lot 5.
+
+**L'ajout depuis le Kernel OUVERT ne change pas** (`KernelVaultModel.add`, `KernelLibrary.add`) : la session et CK sont là, la DEK est scellée sous CK, état `COMMITTED`. C'est la meilleure provenance, on la garde.
+
+### 9.2 Où va le code
+
+- iOS. `MeeshySDK` ne lie pas libsignal (« l'app et l'extension de notification seules » [lu `project.yml`]). Dans `packages/MeeshySDK/Sources/MeeshySDK/Kernel/` : `KernelDeposit.swift` (formats, AAD, `keyId` par CryptoKit, `KernelDepositPin`, `KernelDepositGate`, la règle du réglage de § 7, protocoles `KernelDepositSealing` et `KernelDepositPinStoring`), `KernelCrypto+Deposit.swift`, `KernelService+Deposit.swift`. Dans `Sources/MeeshyE2EE/` : `KernelDepositBox.swift`, la seule implémentation de `KernelDepositSealing`, sur `PrivateKey.generate()`, `seal`, `open`. Elle s'injecte dans `KernelVaultModel.init` comme `KernelOpaqueClient` [lu]. Dans `apps/ios/Meeshy/Features/Kernel/` : `KernelDepositor.swift`, `KernelVaultModel+Deposit.swift`, `KernelBackgroundKeep+Deposit.swift`.
+- Android. `:core:kernel` prend `implementation(libs.libsignal.android)` et `testImplementation(libs.libsignal.client)`, comme `:core:e2ee/build.gradle.kts:34-40` [lu], sans dépendre du module `:core:e2ee`. Nouveaux : `KernelDeposit.kt`, `vault/KernelDepositor.kt`. Le magasin d'épingles est une interface de `:core:kernel`, implémentée dans `:feature:kernel` (`KernelSeams.kt`, `KernelModule.kt`) sur `KeystoreSecureStore`.
+- L'extension de partage iOS ne dépose pas : elle relaie vers l'app, comme aujourd'hui.
+
+### 9.3 Invariants du mode code (réglage activé)
+
+Chacun a son témoin.
+
+1. Aucun appel aux routes A, C, D, E, F. Jamais. Aucun appel aux routes G, H, I depuis la feuille d'ajout ; depuis le panneau, seulement tant que `status.deposit.unconverted > 0` ou que des illisibles restent (restes du mode sans code, qui s'épuisent).
+2. Mêmes écrans, même ordre : `KernelKeepSheet`, étapes `.vault` → `.categoryCode` → `.keep`, fermeture, garde en arrière-plan, toast.
+3. Mêmes appels, même ordre, mêmes corps : `unlockStart`, `unlockFinish`, `createItem`, `uploadPart`, `commitItem`, `lock`. Les réponses ont la même forme. La reprise après coupure (« Réessayer ») rejoue exactement la suite d'aujourd'hui.
+4. Même scellement : `wrapItemKey`, AAD `dek:<clientItemId>:v1`. État `COMMITTED`. Visible des anciens clients.
+5. Seul ajout, local et sans réseau : à l'ouverture, lire `deposit` du grant, appliquer la règle du réglage (§ 7), prouver et épingler les paires déjà servies (§ 4, étape 1).
+6. La ligne « Une fois sur cet appareil… » ne s'affiche pas.
+7. **La suite exacte des requêtes est comparée à celle d'avant le lot** (§ 12, « bande témoin »).
+
+## 10. Textes (7 langues)
+
+Clés iOS (`Localizable.xcstrings`) ; Android : `apps/android/i18n/manifest/kernel.d/depot-sans-code-25158.json`, mêmes textes. L'arabe est à relire par un locuteur natif avant la production ; les six autres traductions sont à relire aussi, aucune ne l'a été.
+
+| Clé | fr | en | es | de | it | pt-BR | ar |
+|---|---|---|---|---|---|---|---|
+| `kernel.settings.codeOnAdd` | Demander le code à chaque ajout | Ask for the code on every add | Pedir el código al añadir | Code bei jedem Hinzufügen verlangen | Chiedi il codice a ogni aggiunta | Pedir o código a cada adição | طلب الرمز عند كل إضافة |
+| `kernel.settings.codeOnAdd.footer` | Désactivé : ajouter ne demande pas le code. Voir, envoyer et retirer le demandent toujours. | Off: adding doesn't ask for the code. Viewing, sending and removing always do. | Desactivado: añadir no pide el código. Ver, enviar y quitar siempre lo piden. | Aus: Hinzufügen verlangt keinen Code. Ansehen, Senden und Entfernen immer. | Disattivato: aggiungere non chiede il codice. Vedere, inviare e rimuovere sempre. | Desativado: adicionar não pede o código. Ver, enviar e remover sempre pedem. | متوقف: الإضافة لا تطلب الرمز. العرض والإرسال والإزالة تطلبه دائمًا. |
+| `kernel.keep.codeOnce` | Une fois sur cet appareil, puis plus pour ajouter. | Once on this device, then never again to add. | Una vez en este dispositivo; después, ya no para añadir. | Einmal auf diesem Gerät, danach nicht mehr zum Hinzufügen. | Una volta su questo dispositivo, poi non più per aggiungere. | Uma vez neste aparelho; depois, não mais para adicionar. | مرة واحدة على هذا الجهاز، ثم لا حاجة له للإضافة. |
+| `kernel.keep.inProgress` | Un ajout est déjà en cours. Réessaie dans un instant. | An add is already in progress. Try again in a moment. | Ya hay una adición en curso. Inténtalo de nuevo en un momento. | Ein Hinzufügen läuft bereits. Versuch es gleich noch einmal. | Un'aggiunta è già in corso. Riprova tra un attimo. | Uma adição já está em andamento. Tente de novo em instantes. | هناك إضافة جارية بالفعل. أعد المحاولة بعد قليل. |
+| `kernel.item.addedWithoutCode` | Ajouté sans code | Added without the code | Añadido sin código | Ohne Code hinzugefügt | Aggiunto senza codice | Adicionado sem código | أُضيف بدون رمز |
+| `kernel.item.unreadableDeposit` | Ajout illisible | Unreadable addition | Adición ilegible | Unlesbarer Eintrag | Aggiunta illeggibile | Adição ilegível | إضافة غير مقروءة |
+| `kernel.deposit.unreadable.remove` | Retirer les ajouts illisibles | Remove unreadable additions | Quitar las adiciones ilegibles | Unlesbare Einträge entfernen | Rimuovi le aggiunte illeggibili | Remover adições ilegíveis | إزالة الإضافات غير المقروءة |
+| notification (ancien client) | Des éléments ajoutés sans code t'attendent. Mets Meeshy à jour sur cet appareil pour les voir. | Items added without the code are waiting. Update Meeshy on this device to see them. | Hay elementos añadidos sin código. Actualiza Meeshy en este dispositivo para verlos. | Ohne Code hinzugefügte Elemente warten. Aktualisiere Meeshy auf diesem Gerät, um sie zu sehen. | Ci sono elementi aggiunti senza codice. Aggiorna Meeshy su questo dispositivo per vederli. | Há itens adicionados sem código. Atualize o Meeshy neste aparelho para vê-los. | هناك عناصر أُضيفت بدون رمز. حدّث Meeshy على هذا الجهاز لرؤيتها. |
+
+## 11. Ce qui n'est PAS protégé
+
+1. **Le déposant n'est pas authentifié** (HPKE mode base). Le SERVEUR connaît la clé publique : il peut poser un élément forgé et LISIBLE. Un téléphone déverrouillé le peut aussi, c'est la fonction. Qui n'a que le jeton du compte ne le peut pas : le statut ne sert que `keyId`, la clé publique ne sort que dans un grant, donc après le code ; il ne pose que de l'illisible. Tout élément déposé porte « Ajouté sans code ». Personne, dans ces trois cas, ne lit quoi que ce soit.
+2. **X25519 n'est pas post-quantique.** Un `depositSeal` enregistré aujourd'hui s'ouvrira avec un ordinateur quantique. La conversion réduit la fenêtre face à un serveur honnête, pas face à un serveur qui a tout gardé. Un scellement hybride (ML-KEM) n'est pas offert par cette API de libsignal [supposé] : issue de suivi.
+3. **Disponibilité.** Le serveur peut jeter un dépôt, le retenir, servir des vues différentes à deux appareils, ou faire échouer une preuve pour ramener un dossier au code. On ne lit pas, on ne fuit pas.
+4. **Retour en arrière du réglage** vers un appareil qui n'a jamais vu la version récente : il n'a aucune mémoire à opposer. Et un appareil hors ligne, épinglé « sans code », continue de déposer sans code face à un serveur malveillant jusqu'à sa prochaine ouverture.
+5. **Rejeu d'un coffre détruit.** Un serveur qui a gardé les données d'une époque détruite peut les resservir ; si le code n'a pas changé, elles s'ouvrent. C'est vrai du coffre entier aujourd'hui, pas seulement des dépôts.
+6. **Appareil compromis** : qui écrit dans le Keychain ou le Keystore remplace l'épingle.
+7. **Métadonnées** vues du serveur : dossier, paliers de taille, octets reçus, heures, appareil, le fait que c'est un dépôt, le fait qu'un appareil l'a trouvé illisible.
+8. **Téléphone déverrouillé dans d'autres mains** : il peut ajouter (mode par défaut). C'est la demande. Le réglage activé le referme.
+9. **Le clair d'origine** reste où il était (conversation, galerie) : inchangé.
+10. **L'opérateur qui tient la base et la clé OPRF** peut toujours essayer les codes hors ligne [lu `conception.md` § 5.4] ; un code trouvé ouvre aussi les dépôts.
+11. **Pas de secret persistant** : une CK apprise plus tard ouvre tous les dépôts de l'époque, comme le reste du coffre.
+12. **Les anciens clients** ne voient pas les éléments déposés avant leur mise à jour. Ils sont prévenus (§ 6.5).
+13. **Un message gardé sans code puis supprimé** peut rester gardé si l'appareil qui l'a déposé ne rouvre jamais le Kernel (§ 8).
+14. **Fichiers orphelins.** Une part écrite pendant qu'une ligne est supprimée peut rester dans le stockage sans ligne qui la porte : du chiffré, sans clé, que rien ne sert. La route D le rattrape dans le cas courant ; le reste relève du quota et du balayage (#21490).
+15. **La route de parts sous session ne compte pas les octets reçus** non plus [lu `routes/me/kernel.ts`]. Ce document ne corrige que la route de dépôt ; l'autre appartient à #21490, dont le quota en dépend.
+
+**Revue externe.** Un audit cryptographique tiers est requis avant la production, et avant de présenter Meeshy comme une messagerie chiffrée : composition HPKE, épingle, AAD, règle du réglage, table des reprises. Il n'est pas fait. Aucune vérification formelle n'est faite ni revendiquée. libsignal est sous AGPL-3.0 : l'avis juridique #11548 couvre aussi cet usage, et il reste dû. Chaque lot marqué « audit » passe par l'agent `auditeur-adversarial` avant fusion ; cela ne remplace ni l'audit tiers ni l'avis juridique.
+
+## 12. Témoins
+
+**Communs (lot 1, `packages/shared`)** : tous les vecteurs de § 2.3, dont le vecteur CFRG, l'entrée `hpke-js` et les négatifs ; longueurs 44, 43, 80, 108 ; un témoin de schéma par corps de route.
+
+**Passerelle**
+- Deux appareils (`__tests__/kernel-deposit-two-devices.test.ts`, vraie libsignal Node) : A crée le coffre et approvisionne ; B dépose un clair portant un marqueur ; le marqueur n'apparaît dans AUCUNE écriture MongoDB, commande Redis, ligne de journal ni charge de notification ou de push ; A ouvre et relit le marqueur.
+- Dépôt sans session accepté ; les mêmes identifiants ne lisent, ne listent ni ne retirent rien ; le jeton de dépôt refusé sur toute route de lecture, sur un autre élément, et **sous un autre compte** (changement de compte pendant l'envoi).
+- **Croisements dépôt ↔ code (B1)**, une ligne de témoin par ligne de la table « routes existantes » : dépôt coupé puis `createItem` → ligne remplacée, parts renvoyées, `COMMITTED`, **contenu relu et égal** ; `commitItem` direct sur une ligne `DEPOSITED` → `400`, ligne intacte ; `commitItem` sur un dépôt en cours → `400` ; part de session vers une ligne de dépôt → `400` ; `createItem` sur `DEPOSITED` avec et sans l'en-tête ; écriture de dépôt en vol après le remplacement → `403`, aucun fichier sous le préfixe neuf.
+- **Reprise du premier ajout (B2)** : ligne de session `PENDING`, puis route C → `409` `owner: "session"`, ligne intacte ; `createItem` ensuite reprend et valide.
+- **Une seule clé (B3), sur un MongoDB RÉEL en jeu de réplicas** : N `POST deposit-keys` simultanés → N réponses égales et une seule paire en base ; un dépôt validé entre deux de ces écritures reste lisible ; approvisionnement pendant un changement de code → une réponse lue dans la base ou un `503`, jamais une paire inventée ; base à lignes de clé en double → tous les sites lisent la même ; réparation refusée tant qu'un dépôt en dépend, et validation refusée après une réparation. Un double de Prisma ne prouve rien ici. La CI n'a pas de MongoDB en jeu de réplicas aujourd'hui [lu `ci.yml`] : le lot 2 l'ajoute, sur le modèle de `describeWithRedisServer` (#21126) — hors CI la suite se saute en le disant, sous CI son absence rougit.
+- **Grant (B4)** : `deposit.vaultId` et `deposit.epoch` présents dans `setup/finish` et `unlock/finish`, cibles coffre et dossier ; la paire d'un dossier à code propre absente du grant du coffre.
+- Réglage : activé → `403` à la création, **à une part et à la validation** d'un dépôt commencé avant ; le changer sans session → refus ; conflit de version → `409` avec le sceau courant ; coffre détruit puis recréé pendant un envoi → la validation est refusée.
+- Idempotence : chaque ligne du tableau de la route C. Octets : déclarer petit et envoyer gros → `400`.
+- Interrupteur à `false` : création refusée ; grant, listes, conversion, retrait groupé inchangés.
+- Ancien client : jamais de ligne `DEPOSITED` ; compte servi = lignes servies, avec et sans en-tête ; la notification part une fois ; témoin de PROJECTION et témoin de VALEUR à travers le sérialiseur.
+- Plafonds : chaque ligne de § 6.6, Redis muet compris ; un illisible sort de la boîte et reste dans le quota. Époque : dépôt d'une ancienne époque → `409`, rien n'arrive dans le nouveau coffre ; l'effacement emporte paires et dépôts.
+- Balayage : la tâche planifiée du lot 0 appelle `sweep()` (témoin qui rougit si l'appelant disparaît).
+- Cliquets : manifeste des routes, catalogues, budget de taille, `tsc` des tests (`gates-transverses.mjs gateway`).
+
+**iOS et Android (mêmes témoins, mêmes noms)**
+- Vecteurs communs ouverts ; entrée `sealedBy` de la plateforme ajoutée.
+- Preuve de § 3 : clé publique remplacée → pas d'épingle ; privée d'une autre paire → pas d'épingle ; `keyId` faux → pas d'épingle. Une clé servie par le statut n'est jamais utilisée pour sceller.
+- **AAD (B4)** : création puis ajout sans code IMMÉDIAT, avant tout `refresh`, relu depuis un second appareil ; recréation sans relecture du statut → les AAD portent la nouvelle époque ; `vaultId` vide → erreur, rien n'est scellé.
+- **Provenance (B2)** : premier ajout (pavé), passage en arrière-plan, « Réessayer » → flux du code, élément lisible ; la porte rend `.code` pour un lot de provenance `session` même avec une épingle valide.
+- **Reprise par le code d'un dépôt coupé (B1)** : dépôt coupé, réglage activé (puis, séparément : `KEY_MISMATCH`, boîte pleine, `423`, épingle effacée, fonction coupée), « Réessayer » → pavé, élément `COMMITTED`, **contenu relu et égal**. Variante : déjà `DEPOSITED`, réponse perdue → « gardé », aucun envoi. Variante `KEPT` : aucune enveloppe vide n'est ouverte.
+- `KernelDepositGate` : une ligne de témoin par condition et par repli de § 7, fraîcheur du statut comprise.
+- Réglage : chaque branche de la règle d'ouverture de § 7 ; un `destroyed` forgé puis un sceau omis → code exigé ; même MK sous une autre époque → code exigé, rien d'épinglé ; coffre réellement recréé → mémoire effacée, défaut appliqué ; l'écho `created` de l'appareil créateur n'efface pas l'épingle.
+- Approvisionnement : échec de la route A → l'ouverture et la garde réussissent ; réponse après un verrouillage → pas d'épingle ; désactivation du réglage → ajout suivant sans code.
+- **Bande témoin du mode code** : la suite exacte des requêtes (méthode, chemin, clés du corps) est enregistrée AVANT le lot, sur quatre scénarios — un ajout ; un ajout vers un dossier à code propre ; un ajout coupé puis repris ; un message gardé — et comparée APRÈS, réglage activé et `unconverted` à 0. Écart : rouge.
+- Mode code : les invariants de § 9.3 (compteurs d'appels à zéro sur le service de dépôt, ordre des appels).
+- Dépôt : nouvel essai avec le même sceau ; jeton expiré ; `IN_PROGRESS` des deux propriétaires ; « déjà gardé » ; jeton invalide après une validation dont la réponse s'est perdue.
+- Lecture : dépôt lu ; converti lu ; illisible affiché ; mention présente ; clés privées effacées par `forgetKeys` et `narrowKeys`. Conversion : depuis la feuille d'ajout ; l'enveloppe est rouverte avant l'envoi (une enveloppe fausse n'est pas envoyée) ; retrait groupé en un geste.
+- Partage : dépôt refusé tardivement → la copie du groupe d'apps existe encore, le lot se rejoue.
+- Multi-appareil : même code sur B → lit le dépôt de A ; mauvais code → rien ; approvisionnement concurrent → épingles égales ; changement de code → épingle gardée ; dossier à code propre jamais ouvert ici → codes demandés ; recréation → clés épinglées effacées, code une fois.
+- Android : deux comptes sur un appareil → deux épingles distinctes.
+- Garde de source : aucun `seal(` de dépôt hors de `KernelDepositBox`.
+
+## 13. Lots
+
+Ordre imposé : **le balayage tourne avant que la passerelle accepte un dépôt, et tout le monde sait lire avant que quiconque dépose.**
+
+| Lot | Contenu | Fichiers | Audit |
+|---|---|---|---|
+| 0 | Quota et balayage planifié (#21490). **Préalable au lot 2 sur staging comme en production** | (issue #21490) | — |
+| 1 | Formats, constantes, vecteurs (dont le vecteur CFRG) | `packages/shared/types/kernel-deposit.ts`, `fixtures/kernel-deposit.vectors.json`, raison `deposit-setting-changed` dans `socketio-events/kernel.ts` | oui |
+| 2 | Passerelle : Prisma, routes A à I, table des routes existantes, statut, grant, listes, plafonds, notification, interrupteur, catalogues, MongoDB en jeu de réplicas dans la CI | § 6.2, `schema.prisma`, composes, `route-manifest.json`, `ci.yml` | oui |
+| 3 | iOS : bande témoin du mode code (premier commit), ouverture (approvisionner, prouver, épingler, règle du réglage), lecture, conversion, retrait groupé, mention, réglage | § 9.2, `KernelSettingsView.swift`, `KernelVaultModel+Settings.swift`, `KernelVaultModel+Items.swift` | oui |
+| 4 | Android : le même que 3 | § 9.2, `KernelVault.kt`, `KernelLibrary.kt`, `KernelSettingsView.kt`, `KernelWire.kt` | oui |
+| 5 | iOS : déposer sans code (porte, provenance, `KernelDepositor`, routage, partage), puis `KEPT` | `MediaSaveCoordinator.swift`, `ShareRelayConsumer.swift`, `KernelBackgroundKeep*.swift`, `KernelKeptFolder.swift` | oui |
+| 6 | Android : le même que 5 | `KernelKeepCoordinator.kt`, `KernelBackgroundKeep.kt`, `KernelKeptShelf.kt` | oui |
+| 7 | Recette staging à deux téléphones (iOS + Android, une version livrée comme « ancien client »), témoin B3 rejoué sur la base de staging, audit d'ensemble, puis audit tiers avant la production | — | oui + tiers |
+
+Chaque lot : issue, branche poussée tôt, TDD, `dev` fusionnée dans la branche, gardes rejouées sur l'arbre fusionné. Tout se valide sur staging ; la production suit #9223.
+
+## 14. Ce qui n'est pas vérifié
+
+Aucune compilation, aucun test du dépôt, aucune concurrence rejouée sur un MongoDB réel : B1 à B4 et leurs corrections sont établis par lecture du code, pas par un test rouge. Les seules exécutions sont celles de § 1, sous Node, hors dépôt.
+
+- **iOS** : ni compilation ni tests sans Mac. Preuve = `./apps/ios/meeshy.sh test` sur un poste, ou la CI iOS lancée à la main. L'API Swift de `seal` / `open` et sa parité avec Node sont [supposé].
+- **Android** : `dl.google.com` est refusé par le proxy. Preuve = `assembleDebug` + `testDebugUnitTest` verts dans `android.yml`. Les tests JVM de `:core:kernel` chargent le natif de bureau de libsignal [supposé : comme `:core:e2ee`]. L'API Kotlin et l'isolement par compte de `KeystoreSecureStore` sont [supposé].
+- **Passerelle** : la suite qui exige un `redis-server` réel se saute hors CI ; les chiffres se mesurent sous bun 1.3.14 ; le manifeste des routes exige Node ≥ 22.19. Le comportement de `deleteMany` puis `create` sous la même clé unique dans UNE transaction Prisma sur MongoDB est [supposé] : c'est le premier témoin du lot 2.
+- **Index** : la présence des index uniques sur les bases déployées (#22266) n'est pas relevée.
+- **Keychain et Keystore** : l'accessibilité réelle et la survie à un redémarrage se constatent sur un appareil.
+- **Anciens clients** : l'affichage de la notification `system` se constate sur une version livrée.
+- **Traductions** : aucune n'est relue, l'arabe en premier.
+- **Le serveur malveillant** se simule par des doubles ; aucun test local ne vaut l'audit tiers.
+
+## Annexe A. Réponses à l'audit adversarial de la révision 1
+
+Verdict reçu : accepté sous conditions. Les bloquants sont traités dans le corps : **B1** → § 6.4 (table « routes existantes », remplacement), § 7 (dernier paragraphe) ; **B2** → § 9.1 (provenance), § 7 (`IN_PROGRESS`), § 6.6 et § 13 (lot 0) ; **B3** → § 6.2 (règle d'écriture, ligne qui fait foi), § 6.4 (routes A, B, C, E, G) ; **B4** → § 2.1, § 6.3 (grant), § 4 (coffre neuf, réparation).
+
+| # | Point | Réponse |
+|---|---|---|
+| 1 | Portée du verdict | Retenu : le statut en tête dit que les corrections ne sont pas encore relues ; la révision 2 repasse à l'auditeur avant tout code |
+| 2 | L'épingle s'efface sur son propre écho `created` | Retenu, plus large : aucun événement n'efface l'épingle, seuls un statut relu ou un grant le font (§ 3) |
+| 3 | Contournement du réglage par effacement de l'épingle | Retenu et renforcé : la mémoire du réglage survit aux clés, et se reconnaît à la MK plutôt qu'au couple (coffre, époque) servi, qu'un serveur peut changer (§ 7) |
+| 4 | Réglage et époque contrôlés à la création seulement | Retenu : D et E relisent coffre, époque, réglage ; E est conditionnelle ; un jeton ne vit pas plus de 6 h (§ 6.4) |
+| 5 | D, E, F sans contrôle du propriétaire | Retenu : jeton ET coffre de l'appelant, témoin de changement de compte (§ 6.4, § 12) |
+| 6 | Boîte pleine | Retenu : conversion à toute ouverture, illisibles marqués et hors boîte, retrait groupé (§ 6.6, § 8, routes G, H, I) |
+| 7 | L'interrupteur ne doit pas couper la lecture | Retenu : il coupe A, C, D, E seulement ; le retour arrière par l'image est encadré (§ 6.2) |
+| 8 | « `cipherSize` exact » est faux | Retenu : la ligne ne garde que le palier ; la route D compte les octets reçus et les borne par lui (§ 6.4, § 6.6) |
+| 9 | Deux DEK mêlées après une reprise | Retenu : une reprise crée une ligne neuve, donc un préfixe neuf ; l'ancien écrivain n'a plus de ligne (§ 6.4) |
+| 10 | `KEPT` : commit perdu puis message supprimé | Retenu : contrôle avant E, retrait dû à la prochaine ouverture ; la limite est écrite (§ 8, § 11.13). Écarté : laisser le jeton retirer un élément validé, contraire à « retirer demande le code » |
+| 11 | Un échec d'approvisionnement ne doit rien bloquer | Retenu : tâche détachée, pas d'épingle après un verrouillage, attente bornée à 3 s avant `lock` (§ 4) |
+| 12 | Fraîcheur du statut lu par la porte | Retenu : 30 s ou relecture ; ce que voit l'utilisateur est écrit (§ 9.1, § 7) |
+| 13 | Lot sans feuille ; `settle` du partage | Retenu pour le partage : `settle` à la fin seulement (§ 9.1). La liste avant dépôt est renvoyée à une décision produit, dite comme telle (§ 9.1) |
+| 14 | Désactiver le réglage n'approvisionne rien | Retenu : approvisionnement et épingle dès la réussite de la route B (§ 4) |
+| 15 | Authentification sous CK et non MK ; copie automatique | Retenu : l'écart est écrit et motivé ; la copie automatique est déclarée hors périmètre, avec la raison (§ 2) |
+| 16 | § 11.1 trop pessimiste | Retenu : le porteur du seul jeton de compte ne forge que de l'illisible ; le serveur forge du lisible (§ 1, § 11.1) |
+| 17 | Rouvrir l'enveloppe de conversion avant l'envoi | Retenu (§ 8) |
+| 18 | « Annexe A de la RFC 9180 » | Retenu et mesuré : la combinaison n'est que dans `test-vectors.json` du CFRG ; le vecteur s'ouvre avec libsignal sous Node (§ 1, § 2.3) |
+| 19 | Témoin de la suite exacte des requêtes | Retenu : bande témoin enregistrée avant le lot, reprise comprise (§ 9.3, § 12) |
+| 20 | Faits vérifiés vrais | Pris tels quels ; deux relus ici (`vaultId` servi par le statut, `clientItemId` aléatoire des brouillons `KEPT`) |
+| 21 | Tailles mesurées sous Node | Confirmé par une seconde mesure, étendue au vecteur CFRG et à une implémentation indépendante (§ 1) |
+| 22 | Non vérifié | Retenu : chaque point est en § 14, marqué [supposé], avec son témoin en § 12 ; seul le vecteur CFRG en sort, pour Node |
+| 23 | Ce n'est pas un audit tiers | Retenu : § 11 le redit, pour l'audit cryptographique externe comme pour l'avis juridique #11548 |
+
+**Ajouts de la révision 2 que l'audit ne demandait pas**, à relire avec le même soin : la réparation d'une paire (route A, `replaces`) et le heurt validation ↔ réparation par `depositKeyTouch` ; la paire d'un dossier à code propre retirée du grant du coffre ; la règle du réglage reconnue à la MK ; le plafond de 6 h du jeton ; les routes H et I.
