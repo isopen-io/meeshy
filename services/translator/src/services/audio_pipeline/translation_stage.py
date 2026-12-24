@@ -523,6 +523,12 @@ class TranslationStage:
                 message_id=message_id
             )
 
+            # Le texte se lit tout de suite ; sa voix prend près d'une minute (#26330).
+            await self._notify_translation_ready(
+                on_translation_ready, target_languages, target_lang, message_id, attachment_id,
+                TranslatedAudioVersion.text_only_version(target_lang, translated_text), None, sound_follows=True,
+            )
+
             # 2. Generate TTS audio — une synthèse en échec garde le TEXTE (#16340)
             try:
                 tts_result = await self._synthesize_translation(
@@ -654,6 +660,7 @@ class TranslationStage:
         attachment_id: str,
         translation_result: "TranslatedAudioVersion",
         fine_segments: Optional[List[Dict[str, Any]]],
+        sound_follows: bool = False,
     ) -> None:
         if on_translation_ready and target_languages:
             try:
@@ -673,7 +680,9 @@ class TranslationStage:
                     'is_single_language': is_single_language,
                     'is_last_language': is_last_language,
                     'current_index': current_index,
-                    'total_languages': total_languages
+                    'total_languages': total_languages,
+                    # Le texte seul, en avance : l'annonce de la voix, ou de son échec, viendra ensuite
+                    'sound_follows': sound_follows
                 }
 
                 # Appeler le callback (peut être async)

@@ -435,6 +435,7 @@ export class AttachmentTranslateService {
         // Async mode - returns job info
         const asyncResult = await this.audioTranslateService.translateAsync(userId, {
           jobId,
+          ...(jobMapping ? { announcesTo: { messageId: jobMapping.messageId, attachmentId: jobMapping.attachmentId } } : {}),
           audioBase64,
           targetLanguages: languagesToTranslate,
           sourceLanguage: options.sourceLanguage,

@@ -74,6 +74,7 @@ class TranslationJob:
     # Options
     webhook_url: Optional[str] = None
     callback_metadata: Dict[str, Any] = field(default_factory=dict)
+    announces_to: Optional[Dict[str, str]] = None  # messageId et attachmentId, posés par le Gateway seul (#26330)
     mobile_transcription: Optional[Dict[str, Any]] = None  # Transcription existante pour optimisation
 
     # Progress
@@ -309,6 +310,7 @@ class TranslationPipelineService:
         # CRITIQUE: Callback pour notifier quand un job est complété
         # Utilisé pour publier via ZMQ PUB vers le Gateway
         self.on_job_completed = on_job_completed
+        self.on_text_ready = None
 
         # Queue de jobs (OrderedDict pour maintenir l'ordre)
         self._jobs: OrderedDict[str, TranslationJob] = OrderedDict()
@@ -438,7 +440,8 @@ class TranslationPipelineService:
         original_sender_id: Optional[str] = None,
         job_id: Optional[str] = None,
         owns_audio: bool = False,
-        forgets_tracks: bool = False
+        forgets_tracks: bool = False,
+        announces_to: Optional[Dict[str, str]] = None
     ) -> TranslationJob:
         """
         Soumet un nouveau job de traduction async.
@@ -458,6 +461,7 @@ class TranslationPipelineService:
             job_id: Identifiant choisi par le demandeur, un UUID ; tout autre est remplacé
             owns_audio: `audio_path` n'appartient qu'à cette tâche et s'efface avec elle
             forgets_tracks: les pistes s'effacent une fois publiées vers le Gateway
+            announces_to: la pièce à qui annoncer chaque texte traduit avant sa voix
 
         Returns:
             TranslationJob créé
@@ -484,6 +488,7 @@ class TranslationPipelineService:
             webhook_url=admitted_webhook_url(webhook_url),
             priority=priority,
             callback_metadata=callback_metadata or {},
+            announces_to=announces_to,
             mobile_transcription=mobile_transcription,
             original_sender_id=original_sender_id
         )
@@ -536,6 +541,17 @@ class TranslationPipelineService:
                 await self._run_job(job, worker_id)
         finally:
             self._discard_owned_audio(job)
+
+    def _announce_text(self, job: TranslationJob):
+        """L'annonce d'un texte traduit avant sa voix ; la voix, elle, voyage avec la fin de la tâche."""
+        if not (self.on_text_ready and job.announces_to):
+            return None
+
+        async def announce(translation: Dict[str, Any]) -> None:
+            if translation.get('sound_follows'):
+                await self.on_text_ready(job, translation)
+
+        return announce
 
     def _discard_owned_audio(self, job: TranslationJob) -> None:
         job.audio_base64 = None
@@ -718,7 +734,7 @@ class TranslationPipelineService:
                         cloning_params=None,
                         max_workers=min(len(job.target_languages), 4),
                         source_audio_path=audio_path,
-                        on_translation_ready=None
+                        on_translation_ready=self._announce_text(job)
                     )
 
                     logger.info(f"[PIPELINE] ✅ Mono-speaker: {len(translations)} langues traduites")

@@ -42,6 +42,8 @@ export interface VoiceTranslateRequest extends VoiceTranslateOptions {
 
 export interface VoiceTranslateAsyncRequest extends VoiceTranslateOptions {
   type: 'voice_translate_async';
+  /** La pièce que chaque texte traduit complète avant sa voix ; la passerelle seule la désigne (#26330). */
+  announcesTo?: { messageId: string; attachmentId: string };
 }
 
 export interface VoiceAnalyzeRequest {

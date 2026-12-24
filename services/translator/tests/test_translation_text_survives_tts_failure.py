@@ -77,7 +77,8 @@ async def test_the_text_only_translation_is_published_as_soon_as_it_is_ready():
 
     await _run(_stage(DictRedis(), _broken_tts), published)
 
-    assert sorted(data["language"] for data in published) == ["en", "es"]
+    ended = [data for data in published if not data["sound_follows"]]
+    assert sorted(data["language"] for data in ended) == ["en", "es"]
     assert all(data["translation"].text_only for data in published)
 
 
@@ -139,3 +140,22 @@ async def test_an_untranslated_language_is_missing_never_the_original_under_its_
     assert await _run(stage, []) == {}
     assert spoken == []
     assert not any(TEXT in str(value) for value in vars(redis).values())
+
+
+@pytest.mark.unit
+async def test_the_text_is_announced_before_its_voice_is_made(tmp_path):
+    order = []
+    track = tmp_path / "piste.opus"
+    track.write_bytes(b"onde")
+
+    async def speak(**_):
+        order.append("voix")
+        return SimpleNamespace(
+            audio_path=str(track), audio_url="/x", duration_ms=1_000, format="opus", voice_cloned=False,
+            voice_quality=0.0, processing_time_ms=1, audio_data_base64=None, audio_mime_type="audio/ogg",
+        )
+
+    published = SimpleNamespace(append=lambda data: order.append((data["sound_follows"], data["translation"].text_only)))
+    await _run(_stage(DictRedis(), speak), published, languages=("en",))
+
+    assert order == [(True, True), "voix", (False, False)]
