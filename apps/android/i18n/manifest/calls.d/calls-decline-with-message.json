@@ -83,7 +83,13 @@
           "status": "adopted"
         },
         {
-          "androidName": "call_decline_end_to_end_refused",
+          "catalog": "app",
+          "iosKey": "conversation.send.e2ee.unkeptOutsideConversation",
+          "androidName": "call_decline_e2ee_unkept",
+          "status": "adopted"
+        },
+        {
+          "androidName": "call_decline_e2ee_kept",
           "status": "android-only"
         }
       ]

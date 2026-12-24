@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="call_decline_end_to_end_refused">Message not sent: this conversation is end-to-end encrypted. Reply from the Meeshy app on iPhone.</string>
+    <string name="call_decline_e2ee_kept">Encrypted message not sent: it is kept on this device, in the conversation.</string>
 </resources>

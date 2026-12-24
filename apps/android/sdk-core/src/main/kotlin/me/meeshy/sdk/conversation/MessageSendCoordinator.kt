@@ -10,6 +10,7 @@ import kotlinx.serialization.encodeToString
 import me.meeshy.core.database.MeeshyDatabase
 import me.meeshy.core.database.dao.MessageDao
 import me.meeshy.core.database.entity.OutboxEntity
+import me.meeshy.sdk.model.EndToEndRegime
 import me.meeshy.sdk.model.ContentOrigin
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.lang.LanguageResolver
@@ -329,6 +330,11 @@ internal class MessageSendCoordinator(
         messageDao.updateSendState(cmid, LocalSendState.SENDING.name)
         if (outboxRepository.retryWithPrerequisites(cmid)) return
         val message = MeeshyApi.json.decodeFromString<ApiMessage>(row.payload)
+        // #22297 — une bulle scellée sans ligne d'envoi n'a que le littéral : il ne se remet jamais en file en clair.
+        if (EndToEndRegime.sealsRow(message)) {
+            messageDao.updateSendState(cmid, LocalSendState.FAILED.name)
+            return
+        }
         val trace = SendTrace.read(message)
         if (message.expectsUploadedPiece(trace)) {
             resendFromUploads(cmid, row.retryCount)

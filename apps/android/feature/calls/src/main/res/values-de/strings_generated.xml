@@ -88,6 +88,7 @@
     <string name="call_decline_custom_label">Deine Nachricht</string>
     <string name="call_decline_custom_placeholder">Nachricht schreiben…</string>
     <string name="call_decline_custom_send">Senden und ablehnen</string>
+    <string name="call_decline_e2ee_unkept">Verschlüsselte Nachricht nicht gespeichert: Öffne die Unterhaltung, um sie neu zu schreiben.</string>
     <string name="call_decline_open">Nachricht</string>
     <string name="call_decline_open_hint">Bietet Schnellantworten, die den Anruf ablehnen</string>
     <string name="call_decline_open_label">Mit Nachricht ablehnen</string>

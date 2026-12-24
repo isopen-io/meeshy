@@ -117,6 +117,20 @@ class MessageSendCoordinatorTest {
     }
 
     @Test
+    fun `#22297 retrying a sealed bubble that has no outbox row never queues its placeholder in clear`() = runHarnessTest { harness ->
+        val sealed = ApiMessage(
+            id = "cid_kept", conversationId = "c1", senderId = "me", content = "[Encrypted]",
+            clientMessageId = "cid_kept", isEncrypted = true, encryptionMode = "e2ee",
+        )
+        harness.database.messageDao().upsertAll(listOf(MessageEntityFactory.local(sealed, harness.clock.now, LocalSendState.FAILED)))
+
+        coordinator(harness).retrySend("cid_kept")
+
+        assertThat(harness.cachedSendState("cid_kept")).isEqualTo(LocalSendState.FAILED.name)
+        assertThat(harness.outbox.deliverable("message:c1")).isEmpty()
+    }
+
+    @Test
     fun `#14334 a message without sticker sends no sticker key`() = runHarnessTest { harness ->
         coordinator(harness).sendOptimistic("c1", "salut", "fr", sender)
         assertThat(harness.outbox.deliverable("message:c1").single().payload).doesNotContain("sticker")

@@ -88,6 +88,7 @@
     <string name="call_decline_custom_label">رسالتك</string>
     <string name="call_decline_custom_placeholder">اكتب رسالة…</string>
     <string name="call_decline_custom_send">إرسال ورفض</string>
+    <string name="call_decline_e2ee_unkept">الرسالة المشفّرة لم تُحفظ: افتح المحادثة لإعادة كتابتها.</string>
     <string name="call_decline_open">رسالة</string>
     <string name="call_decline_open_hint">يعرض ردودًا سريعة ترفض المكالمة</string>
     <string name="call_decline_open_label">الرفض مع رسالة</string>
