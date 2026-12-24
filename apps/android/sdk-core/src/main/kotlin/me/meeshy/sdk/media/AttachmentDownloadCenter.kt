@@ -158,15 +158,15 @@ class AttachmentDownloadCenter(
         category: MediaCacheCategory,
         profile: MediaTransferProfile,
         origin: DownloadOrigin,
-    ): Boolean {
-        if (key.isEmpty()) return false
+    ) {
+        if (key.isEmpty()) return
         val job: Job
         val gen: Long
         synchronized(lock) {
             if (tasks.containsKey(key)) {
                 requestedProfiles[key] = requestedProfiles[key]?.merged(profile) ?: profile
                 if (origin == DownloadOrigin.MANUAL) origins[key] = DownloadOrigin.MANUAL
-                return false
+                return
             }
             gen = ++generation
             requestedProfiles[key] = profile
@@ -178,7 +178,6 @@ class AttachmentDownloadCenter(
         // Avant de lancer : un fichier très court finirait, et vibrerait, avant ce départ.
         if (origin == DownloadOrigin.MANUAL) haptics.play(DownloadHaptic.LIGHT)
         job.start()
-        return true
     }
 
     private suspend fun run(key: String, gen: Long, expectedSize: Long, category: MediaCacheCategory, profile: MediaTransferProfile) {
