@@ -529,6 +529,7 @@ export class MentionService {
             // à vue unique ou flouté arrivait en clair au mentionné, sans un seul
             // drapeau — et la garde cliente lit `isViewOnce`.
             ...MESSAGE_PROTECTION_SELECT,
+            messageSource: true,
             sender: {
               select: {
                 id: true,

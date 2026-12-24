@@ -74,7 +74,7 @@ const COMMON_SETTINGS = {
     ...LIFETIME_REFUSALS,
     refuse: (conversationType, actor) => {
       if (conversationType === 'direct') return actor.isLivingMember ? null : LIFETIME_REFUSALS.directMembersOnly;
-      if (!actorHasMinimumRole(actor, MemberRole.ADMIN)) return LIFETIME_REFUSALS.adminOnly;
+      if (!actor.isLivingMember || !actorHasMinimumRole(actor, MemberRole.ADMIN)) return LIFETIME_REFUSALS.adminOnly;
       return messageLifetimeAppliesTo(conversationType) ? null : LIFETIME_REFUSALS.notApplicable;
     },
   },

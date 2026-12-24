@@ -39,7 +39,6 @@ const DECLARED: Readonly<Record<string, { readonly reads: number; readonly reaso
   'services/battery/batteryContext.ts': { reads: 1, reason: 'qui a parlé, jamais quoi' },
   'services/engagement/engagementAxisHistory.ts': { reads: 1, reason: 'historique d’activité, sans contenu' },
   'services/messaging/anonymizeDeletedAccountMessages.ts': { reads: 1, reason: 'maintenance : l’échu, conservé, s’anonymise aussi' },
-  'services/messaging/freezeMessageStatus.ts': { reads: 1, reason: 'maintenance : arme les échéances' },
   'services/messaging/messagePostSaveEffects.ts': { reads: 1, reason: 'répétition dans la conversation globale, qui n’a pas de durée de vie' },
   'services/onboarding/OnboardingService.ts': { reads: 1, reason: 'conversation globale, qui n’a pas de durée de vie' },
   'services/posts/directContactVisibility.ts': { reads: 1, reason: 'qui a parlé, jamais quoi' },
@@ -51,7 +50,6 @@ const MAINTENANCE = 'maintenance ou écriture : ne sert aucun message';
 const DECLARED_CLAUSES: Readonly<Record<string, { readonly clauses: number; readonly reason: string }>> = {
   'routes/admin/conversation-attachments-sovereign.ts': { clauses: 1, reason: 'lecture souveraine, tracée ; son régime est #26336' },
   'routes/admin/conversation-messages-sovereign.ts': { clauses: 1, reason: 'lecture souveraine, tracée ; son régime est #26336' },
-  'services/calls/callSummaryLateRefresh.ts': { clauses: 1, reason: MAINTENANCE },
   'services/conversations/obsoleteConversation.ts': { clauses: 1, reason: MAINTENANCE },
   'services/messaging/afterReadDeparture.ts': { clauses: 1, reason: 'une flamme se consomme encore : sa destruction est promise' },
   'services/messaging/captureNoticeRetention.ts': { clauses: 1, reason: MAINTENANCE },
@@ -196,6 +194,11 @@ describe('les lectures de messages vivants', () => {
     expect(named.length).toBeGreaterThan(10);
     const open = named.filter(({ literal }) => /deletedAt:\s*null/.test(literal) && !FILTERED.test(literal)).map(({ file }) => file);
     expect([...new Set(open)].sort()).toEqual(Object.keys(DECLARED_NAMED).sort());
+  });
+
+  it('aucune ne sert l’échéance sans dire qui la lit : en directe, elle dit quand l’autre a reçu', () => {
+    const unread = corpus.filter(({ source }) => /\bservedMessageLifetime\b/.test(source)).map(({ file }) => file);
+    expect(unread).toEqual([]);
   });
 
   it('aucune clause ne perd son `AND` à un étalement voisin qui porterait le sien', () => {

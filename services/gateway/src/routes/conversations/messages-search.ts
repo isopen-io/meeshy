@@ -212,6 +212,8 @@ export function registerMessageSearchRoute(
         // FORWARDABLE : le garde web/iOS qui interdit le transfert lit
         // `isViewOnce`, absent de cette réponse.
         ...MESSAGE_PROTECTION_SELECT,
+        // #26334 — lue par la même projection, qui ne sert pas l'attente d'une ligne système.
+        messageSource: true,
         ...SEARCH_EXIT_LAW_SELECT,
         sender: {
           // `sender` is a `Participant`, which has no `username`/`isOnline` of
@@ -341,7 +343,7 @@ export function registerMessageSearchRoute(
       // flatten the participant `sender` (username/isOnline come from the nested
       // `user` relation) so the userMinimalSchema serializer keeps them.
       const mappedResults = results.map((msg: any) => {
-        const { sender, attachments: _exitLawProjection, ...row } = msg;
+        const { sender, attachments: _exitLawProjection, messageSource: _lifetimeProjection, ...row } = msg;
         // Lot 1 : hoistLocationOnto hisse metadata.location en `location`
         // top-level — un résultat de recherche géolocalisé le perdait sinon.
         // hoistStickerOnto (#4823) : même hoist pour `metadata.sticker`.
@@ -352,7 +354,7 @@ export function registerMessageSearchRoute(
           // #4885 — les quatre drapeaux de protection, servis à l'identique
           // de `GET .../messages` (même source, `mapMessageProtectionFields`).
           ...withInheritedExpiry(
-            { id: msg.id, ...mapMessageProtectionFields(msg, readerPage.deadlines.get(msg.id)) },
+            { id: msg.id, ...mapMessageProtectionFields(msg, readerPage.deadlines.get(msg.id), readerPage.readsDeadline(msg)) },
             readerPage.inherited
           ),
           // #4177 — même résolution que `GET .../messages` : `msg.senderId`

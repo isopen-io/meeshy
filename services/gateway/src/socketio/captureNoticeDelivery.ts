@@ -25,6 +25,7 @@ import type { Message } from '@meeshy/shared/types/index';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 
 import type { CaptureNoticeDeliver } from '../services/messaging/contentCaptureNotices';
+import { authorReadsDeadline } from '../services/messaging/lifetimeDeadlineView';
 import { MessageReadStatusService } from '../services/MessageReadStatusService';
 import { enhancedLogger } from '../utils/logger-enhanced';
 import { participantUserRoomTargets } from './emitToConversationParticipants';
@@ -46,9 +47,9 @@ export type CaptureNoticeDeliveryContext = {
   readonly bridgeService?: UnreadBridgeBuilder;
 };
 
-function noticePayload(message: Message, conversationId: string) {
+function noticePayload(message: Message, conversationId: string, readsDeadline: boolean) {
   return stripClientMessageId({
-    ...buildMessageNewPayload(message, { conversationId, translations: [], attachments: [], replyTo: undefined }),
+    ...buildMessageNewPayload(message, { conversationId, translations: [], attachments: [], replyTo: undefined, readsDeadline }),
     originalContent: message.content,
     metadata: message.metadata || undefined,
   });
@@ -57,7 +58,7 @@ function noticePayload(message: Message, conversationId: string) {
 export function captureNoticeDelivery(ctx: CaptureNoticeDeliveryContext): CaptureNoticeDeliver {
   return async ({ message, conversationId, recipients, unreadRecipients }) => {
     const notice = message as Message;
-    const payload = noticePayload(notice, conversationId);
+    const payload = noticePayload(notice, conversationId, await authorReadsDeadline(ctx.prisma, notice));
     for (const { room } of participantUserRoomTargets(recipients)) {
       ctx.io.to(room).emit(SERVER_EVENTS.MESSAGE_NEW, payload);
     }

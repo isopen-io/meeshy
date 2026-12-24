@@ -392,7 +392,7 @@ export default async function mentionRoutes(fastify: FastifyInstance) {
        */
       const servedProtection = (row: (typeof mentionRows)[number]) => {
         const { id: _addressedById, ...protection } = withInheritedExpiry(
-          { id: row.id, ...mapMessageProtectionFields(row, mentionReaderPage.deadlines.get(row.id)) },
+          { id: row.id, ...mapMessageProtectionFields(row, mentionReaderPage.deadlines.get(row.id), mentionReaderPage.readsDeadline(row)) },
           mentionReaderPage.inherited,
         );
         return protection;

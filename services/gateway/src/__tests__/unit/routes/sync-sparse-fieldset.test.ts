@@ -190,9 +190,12 @@ describe('#4173 c.5(a) — `fields` réduit la REQUÊTE de chaque collection', (
     // sous TOUTE projection — y compris celle qui ne nomme que `id`. Elles sont
     // LUES, jamais servies ici (`servedPinnedFor` n'ouvre le bloc de protection
     // que quand `content` est servi).
+    // #26334 — les trois colonnes de la durée de vie aussi, et pour la même
+    // raison : l'échéance se sert par lecteur, jamais telle que la base la porte.
     expect(Object.keys(changedSelect(prisma.message.findMany)).sort())
       .toEqual([
         'conversationId', 'createdAt', 'effectFlags', 'ephemeralDuration', 'expiresAt', 'id',
+        'lifetimeEndsAt', 'lifetimeSeconds', 'lifetimeStartedAt',
         // #19960 — `senderId` est épinglé : il est la matière de la garde qui
         // ne sert la clé d'idempotence qu'à son auteur.
         'messageSource', 'messageType', 'replyToId', 'senderId', 'updatedAt', 'viewOnceBurnedAt',

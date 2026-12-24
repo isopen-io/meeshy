@@ -29,6 +29,7 @@ import { mergeCategoriesAtomically, type PreferenceRow } from './preference-atom
 import { depreciee, type AdresseDepreciee } from '../../../utils/deprecation';
 import {
   applyCategoryWriteEffects,
+  sharedDeliveryBeforeWrite,
   readJsonPreferenceColumn,
   resolveComplete,
   keepUnnamedKeys,
@@ -117,8 +118,9 @@ export function createPreferenceRouter(
      * (`preference-registry.ts`) — en perdre un d'un seul côté est le défaut le
      * plus silencieux du module.
      */
-    const afterWrite = (userId: string) =>
-      applyCategoryWriteEffects(fastify, userId, [category]);
+    const beforeWrite = (userId: string) => sharedDeliveryBeforeWrite(fastify.prisma, userId, [category]);
+    const afterWrite = (userId: string, sharedDelivery: boolean) =>
+      applyCategoryWriteEffects(fastify, userId, [category], sharedDelivery);
     // GET /me/preferences/{category}
     fastify.get(
       '/',
@@ -245,6 +247,7 @@ export function createPreferenceRouter(
           // route `like` (`routes/posts/interactions.ts`), même remède
           // disponible (`withMutationOutcome`, verdict `replayed`), non porté
           // ici — hors du fil rouge du repost.
+          const sharedDelivery = await beforeWrite(userId);
           const updated = await withMutationLog({
             request,
             fastify,
@@ -275,7 +278,7 @@ export function createPreferenceRouter(
             },
           });
 
-          await afterWrite(userId);
+          await afterWrite(userId, sharedDelivery);
 
           return sendSuccess(reply, (updated as Record<string, unknown> | null)?.[category]);
         } catch (error: any) {
@@ -421,6 +424,7 @@ export function createPreferenceRouter(
           }
 
           // Idempotent via clientMutationId — same reasoning as PUT.
+          const sharedDelivery = await beforeWrite(userId);
           const updated = await withMutationLog({
             request,
             fastify,
@@ -459,7 +463,7 @@ export function createPreferenceRouter(
             },
           });
 
-          await afterWrite(userId);
+          await afterWrite(userId, sharedDelivery);
 
           return sendSuccess(reply, (updated as Record<string, unknown> | null)?.[category]);
         } catch (error: any) {
@@ -519,12 +523,13 @@ export function createPreferenceRouter(
           // exactement pour l'utilisateur qui n'a jamais rien écrit, donc qui
           // EST déjà aux valeurs par défaut. `updateMany` rend `{ count: 0 }`
           // sans lever, et ne crée aucune ligne vide pour le dire.
+          const sharedDelivery = await beforeWrite(userId);
           await fastify.prisma.userPreferences.updateMany({
             where: { userId },
             data: { [category]: await resetDocumentFor(fastify.prisma, userId, category) }
           });
 
-          await afterWrite(userId);
+          await afterWrite(userId, sharedDelivery);
 
           return sendSuccess(reply, undefined, { message: `${category} preferences reset to defaults` });
         } catch (error: any) {

@@ -36,6 +36,7 @@ import { notifyMissedCallAfterEndDetached } from './calls/missedCallAfterEnd';
 import { LoneSurvivorGrace } from './calls/loneSurvivorGrace';
 import { isDuoCall } from './calls/answeredCallRoster';
 import { LIVE_MESSAGE_MARK, lifetimeAtSend } from './messaging/liveMessage';
+import { lifetimeAtRewrite } from './messaging/messageLifetime';
 import { isConversationClosed } from './messaging/conversationWriteAdmission';
 import type { CallHistoryItem } from './callHistory';
 import { listCallHistory } from './calls/callHistoryList';
@@ -54,7 +55,7 @@ import { accountParticipantIds, LIVE_CALL_PARTICIPATION } from './calls/liveCall
 import { prismaCallCaptureJournal, toTranscriptCaptures } from './calls/callCaptureJournal';
 import type { CallTranscriptCapture } from '@meeshy/shared/types/call-capture';
 import { persistCallStats as persistCallStatsOn, type CallStatsReport } from './calls/callStatsPersistence';
-import { CALL_SUMMARY_FACTS_SELECT, callSummaryFacts } from './calls/callSummaryFacts';
+import { CALL_SUMMARY_FACTS_SELECT, callSummaryFacts, isLiveCallBubble } from './calls/callSummaryFacts';
 
 // Mirror of `CALL_TERMINAL_STATUSES` (@meeshy/shared/types/video-call),
 // typed on the Prisma enum — keep both lists in sync.
@@ -2719,20 +2720,19 @@ export class CallService {
         conversationId: call.conversationId,
         clientMessageId: callSummaryClientMessageId(call.id)
       },
-      select: { id: true, metadata: true }
+      select: { id: true, senderId: true, metadata: true }
     });
-    const isLiveMessage = (existing: { metadata: unknown } | null): boolean =>
-      (existing?.metadata as Record<string, unknown> | null)?.kind === 'call-live';
     const applyUpdate = async (
-      messageId: string,
+      bubble: { readonly id: string; readonly senderId: string },
       content: string,
       metadata: unknown
     ): Promise<{ kind: 'updated'; message: Prisma.MessageGetPayload<{ include: typeof CALL_SUMMARY_MESSAGE_INCLUDE }> }> => {
       const message = await this.prisma.message.update({
-        where: { id: messageId },
+        where: { id: bubble.id },
         data: {
           content,
-          metadata: metadata as Prisma.InputJsonValue
+          metadata: metadata as Prisma.InputJsonValue,
+          ...(await lifetimeAtRewrite(this.prisma, { conversationId: call.conversationId, senderId: bubble.senderId }))
         },
         include: CALL_SUMMARY_MESSAGE_INCLUDE
       });
@@ -2764,7 +2764,7 @@ export class CallService {
         return null;
       }
       const existing = await findExisting();
-      if (!existing || !isLiveMessage(existing)) {
+      if (!isLiveCallBubble(existing?.metadata)) {
         return null;
       }
       const conversion = buildGarbageCollectedConversion({
@@ -2773,16 +2773,16 @@ export class CallService {
         callType,
         participantUserIds: await readParticipantIds()
       });
-      return applyUpdate(existing.id, conversion.summary.content, conversion.metadata);
+      return applyUpdate(existing, conversion.summary.content, conversion.metadata);
     }
     const existing = await findExisting();
-    if (existing && !isLiveMessage(existing)) {
+    if (existing && !isLiveCallBubble(existing.metadata)) {
       // A concurrent terminal path already posted the final summary.
       return null;
     }
     const { summary, metadata: callMetadata } = buildCallSummaryWithMetadata({ ...facts, participantUserIds: await readParticipantIds() }) ?? terminal;
     if (existing) {
-      const updated = await applyUpdate(existing.id, summary.content, callMetadata);
+      const updated = await applyUpdate(existing, summary.content, callMetadata);
       this.creditCallEngagement(call.id);
       return updated;
     }
@@ -2834,8 +2834,8 @@ export class CallService {
         // else will ever edit that message — convert it here. If the winner
         // was another terminal path, stay idempotent.
         const raced = await findExisting();
-        if (raced && isLiveMessage(raced)) {
-          const updated = await applyUpdate(raced.id, summary.content, callMetadata);
+        if (isLiveCallBubble(raced?.metadata)) {
+          const updated = await applyUpdate(raced, summary.content, callMetadata);
           this.creditCallEngagement(call.id);
           return updated;
         }
@@ -2909,7 +2909,7 @@ export class CallService {
           messageSource: 'system',
           metadata: callMetadata as unknown as Prisma.InputJsonValue,
           clientMessageId: callSummaryClientMessageId(call.id),
-          ...LIVE_MESSAGE_MARK, ...(await lifetimeAtSend(this.prisma, { conversationId: call.conversationId, senderId: initiatorParticipant.id }))
+          ...LIVE_MESSAGE_MARK // #26334 — l'appel vit : l'échéance se grave avec son résumé
         },
         include: CALL_SUMMARY_MESSAGE_INCLUDE
       });

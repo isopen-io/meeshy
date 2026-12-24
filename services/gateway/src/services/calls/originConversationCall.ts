@@ -2,6 +2,8 @@ import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { CALL_TERMINAL_STATUSES } from '@meeshy/shared/types/video-call';
 import { callSummaryClientMessageId } from '@meeshy/shared/utils/call-summary';
 import { CALL_SUMMARY_MESSAGE_INCLUDE } from '../CallService';
+import { lifetimeAtRewrite, type LifetimeAtSendDb } from '../messaging/messageLifetime';
+import { isLiveCallBubble } from './callSummaryFacts';
 
 /**
  * LE TÊTE-À-TÊTE D'ORIGINE D'UN APPEL PARTI DANS SON GROUPE (#19650).
@@ -45,7 +47,7 @@ function terminalCallMessage(message: unknown): CallMessage | null {
   const metadata = record(row?.metadata);
   if (!row || !metadata || typeof row.content !== 'string') return null;
   const callId = metadata.callId;
-  if (typeof callId !== 'string' || metadata.kind === 'call-live') return null;
+  if (typeof callId !== 'string' || isLiveCallBubble(metadata)) return null;
   if (row.clientMessageId !== undefined && row.clientMessageId !== callSummaryClientMessageId(callId)) return null;
   return { callId, content: row.content, metadata };
 }
@@ -60,10 +62,11 @@ export type MirroredCallMessage = {
  * d'origine rend la réservation qu'il gardait pour cet appel, puis sa bulle
  * « en cours » passe au même état (`message` vaut `null` quand elle n'existe pas
  * ou est déjà terminale). `null` quand l'appel n'a pas d'origine ou que le
- * message n'est pas un résumé d'appel.
+ * message n'est pas un résumé d'appel. Son échéance suit le réglage du
+ * TÊTE-À-TÊTE, pas celui du groupe (#26334).
  */
 export async function finishOriginConversation(
-  prisma: Pick<PrismaClient, 'callSession' | 'message' | 'conversation'>,
+  prisma: LifetimeAtSendDb & Pick<PrismaClient, 'callSession' | 'message'>,
   message: unknown
 ): Promise<MirroredCallMessage | null> {
   const terminal = terminalCallMessage(message);
@@ -74,12 +77,16 @@ export async function finishOriginConversation(
   await prisma.conversation.updateMany({ where: { id: origin, activeCallId: terminal.callId }, data: { activeCallId: null } });
   const live = await prisma.message.findFirst({
     where: { conversationId: origin, clientMessageId: callSummaryClientMessageId(terminal.callId) },
-    select: { id: true, metadata: true },
+    select: { id: true, senderId: true, metadata: true },
   });
-  if (!live || record(live.metadata)?.kind !== 'call-live') return { conversationId: origin, message: null };
+  if (!isLiveCallBubble(live?.metadata)) return { conversationId: origin, message: null };
   const updated = await prisma.message.update({
     where: { id: live.id },
-    data: { content: terminal.content, metadata: terminal.metadata as Prisma.InputJsonValue },
+    data: {
+      content: terminal.content,
+      metadata: terminal.metadata as Prisma.InputJsonValue,
+      ...(await lifetimeAtRewrite(prisma, { conversationId: origin, senderId: live.senderId })),
+    },
     include: CALL_SUMMARY_MESSAGE_INCLUDE,
   });
   return { conversationId: origin, message: updated };

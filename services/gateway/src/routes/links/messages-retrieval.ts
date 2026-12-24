@@ -222,7 +222,8 @@ export async function registerMessagesRetrievalRoutes(fastify: FastifyInstance) 
       // #8562 — la citation d'un éphémère échu pour CE lecteur sort scellée.
       const readers = {
         deadlines: await loadQuotedEphemeralReaders(fastify.prisma, readerPage.alive, async () => readerParticipantId),
-        now
+        now,
+        readsDeadline: readerPage.readsDeadline
       };
       // #12822 — le participant du lien lit le clair d'un message `server`/`hybrid` et de ses traductions.
       const quotable = await withoutQuotesBelowFloor(fastify.prisma, readerPage.alive, () => historyFloor);

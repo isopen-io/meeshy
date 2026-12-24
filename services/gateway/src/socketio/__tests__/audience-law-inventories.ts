@@ -31,6 +31,11 @@ export const DELIBERATELY_WIDE: Readonly<Record<string, string>> = {
     "Le PAIR d'une directe, pas une audience (#26334) : on lit son compte pour REFUSER un réglage " +
     "entre deux personnes dont l'une a bloqué l'autre. Un pair parti ou banni compte autant : " +
     "l'écarter rouvrirait le réglage, et sa ligne de fil, malgré le blocage.",
+  'services/messaging/lifetimeDeadlineView.ts#0':
+    "L'AUTRE d'une directe, pas une audience (#26334) : l'auteur ne lit l'échéance de son message " +
+    "que si la réception de CHAQUE autre participant lui est servie, car elle la dit. Un participant " +
+    "parti ou banni a pu recevoir avant de partir : l'écarter donnerait l'heure de sa réception à " +
+    "qui n'y a pas droit. Une liste qui fait TAIRE se construit sur le sur-ensemble.",
   'routes/conversations/participants-banned.ts#1':
     "Les BANNIS, pas une audience à servir (#23697) : la liste que le modérateur lit pour " +
     "lever un bannissement ne sélectionne QUE les lignes dont `bannedAt` est posé, actives ou " +

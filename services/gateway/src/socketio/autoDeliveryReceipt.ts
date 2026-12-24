@@ -35,6 +35,7 @@ import type { SocketUser } from './utils/socket-helpers';
 import type { MeeshyIOServer } from './typed-socket';
 import type { MessageReadStatusService } from '../services/MessageReadStatusService';
 import type { PrivacyPreferencesService } from '../services/PrivacyPreferencesService';
+import { awaitsReceptionAt, startMessageLifetimes, type AwaitingLifetimeRow, type LifetimeTimerDb } from '../services/messaging/messageLifetime';
 import { broadcastReadStatus } from './broadcastReadStatus';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 
@@ -64,6 +65,10 @@ export interface AutoDeliveryReceiptDeps {
   readonly readStatusService: MessageReadStatusService;
   readonly privacyPreferencesService: PrivacyPreferencesService;
 }
+
+/** Ce que la remise lit d'un message : qui l'a écrit, et le minuteur qu'elle arme en directe (#26334). */
+export type DeliveredMessage = { readonly id: string; readonly senderId: string | null }
+  & Pick<AwaitingLifetimeRow, 'lifetimeSeconds' | 'lifetimeStartedAt' | 'lifetimeEndsAt'>;
 
 /**
  * Sender-exclusion predicate robust to which identity `senderId` carries.
@@ -119,7 +124,7 @@ export function presenceKey(p: { id: string; userId: string | null }): string {
  * et les mêmes services, donc le comportement est identique quel que soit le
  * transport (parité receipt).
  *
- * Le paramètre est structural et minimal — les deux seuls champs lus — et non
+ * Le paramètre est structural et minimal — les seuls champs lus — et non
  * un `Message` Prisma : les routes de lien ne construisent pas d'entité
  * complète, et demander ce dont on n'a pas besoin est précisément ce qui
  * rendait cette unité inatteignable depuis une route. Même raison et même
@@ -127,7 +132,7 @@ export function presenceKey(p: { id: string; userId: string | null }): string {
  */
 export async function autoDeliverToOnlineRecipients(
 deps: AutoDeliveryReceiptDeps,
-message: { id: string; senderId: string | null },
+message: DeliveredMessage,
 conversationId: string
 ): Promise<void> {
   const senderId = message.senderId;
@@ -183,6 +188,13 @@ conversationId: string
       });
     }
   });
+
+  // #26334 — l'accusé ci-dessus vaut pour une PLAGE, qui n'arme aucune durée de
+  // vie ; ce message-ci, lui, vient d'atteindre leurs appareils.
+  const authorId = participants.find((p) => isSender(p, senderId))?.id ?? senderId;
+  const at = new Date();
+  await Promise.all(onlineRecipients.map(({ id: participantId }) =>
+    startMessageLifetimes(deps.prisma, { conversationId, participantId, messages: [{ ...message, senderId: authorId }], at })));
 
   // L'acteur NOMMÉ par l'accusé doit, lui, partager les siens : diffuser au nom
   // d'un opt-out publierait précisément ce qu'il a demandé de taire. Le
@@ -263,4 +275,30 @@ conversationId: string
     }
   );
   handlerLogger.debug('auto-deliver read-status:updated emitted', { conversationId, messageId: message.id });
+}
+
+/**
+ * Une ligne système RÉÉCRITE vient d'atteindre les appareils en ligne (#26334) :
+ * en directe, elle attendait de nouveau, et sa durée de vie part de là. Rien
+ * d'autre à accuser : sa première version l'a été. Un absent la recevra par une
+ * page, qui l'arme aussi. Best-effort.
+ */
+export async function startRewrittenLineLifetime(
+  deps: Pick<AutoDeliveryReceiptDeps, 'connectedUsers'> & { readonly prisma: LifetimeTimerDb },
+  line: AwaitingLifetimeRow,
+  conversationId: string
+): Promise<void> {
+  const at = new Date();
+  if (!awaitsReceptionAt(at)(line)) return;
+  try {
+    const participants = await deps.prisma.participant.findMany({
+      where: { conversationId, ...PARTICIPATION_VIVANTE },
+      select: { id: true, userId: true }
+    });
+    const receivers = participants.filter((p) => !isSender(p, line.senderId) && deps.connectedUsers.has(presenceKey(p)));
+    await Promise.all(receivers.map(({ id: participantId }) =>
+      startMessageLifetimes(deps.prisma, { conversationId, participantId, messages: [line], at })));
+  } catch (error) {
+    handlerLogger.warn('rewritten line lifetime not started — the deadline set with it stands', { conversationId, messageId: line.id, error });
+  }
 }

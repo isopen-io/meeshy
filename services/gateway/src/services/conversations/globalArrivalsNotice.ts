@@ -1,4 +1,3 @@
-import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { Message } from '@meeshy/shared/types/index';
 import type { LastMessageSystemEvent } from '@meeshy/shared/types/conversation-preview';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
@@ -10,7 +9,7 @@ import {
   withArrival,
   type ArrivalsNoticeMetadata,
 } from '@meeshy/shared/utils/arrivals-notice';
-import { postSystemNotice } from './conversationNotice';
+import { postSystemNotice, type SystemNoticeDeps } from './conversationNotice';
 import { buildMessageEditedCore } from '../../socketio/messageEditedPayload';
 import { systemEventFromMessage } from '../../routes/conversations/utils/last-message-nature';
 import type { ConversationRoomEmitter } from '../../socketio/emitToConversationParticipants';
@@ -22,7 +21,7 @@ const logger = enhancedLogger.child({ module: 'GlobalArrivalsNotice' });
 const OPEN_LINE_LOOKUP_LIMIT = 20;
 
 export type GlobalArrivalsDeps = {
-  readonly prisma: Pick<PrismaClient, 'message' | 'conversation' | 'participant' | 'ownConversationClock' | 'userPreferences' | 'userPreference'>;
+  readonly prisma: SystemNoticeDeps['prisma'];
   /** Diffusion d'une ligne NEUVE (`message:new` + `conversation:updated`). */
   readonly broadcast?: (message: unknown, conversationId: string) => Promise<void>;
   /** Diffusion d'une ligne MISE À JOUR (`message:edited`). */

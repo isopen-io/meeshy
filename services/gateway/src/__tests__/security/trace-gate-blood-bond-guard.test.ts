@@ -4,7 +4,7 @@
  *
  * Le site unique du lien est `services/traces/bloodBond.ts`, et la passerelle le
  * compose dans `services/traces/traceSharing.ts` (`readerTraceGate`,
- * `nominativeTraceOptOuts…`, `subjectTraceReaches`), pour la frappe dans
+ * `nominativeTraceOptOuts…`, `subjectTraceReaches`, `subjectTraceVerdicts`), pour la frappe dans
  * `socketio/typingBloodAudience.ts` (`bloodTypingRooms`, #25240), et pour une
  * trace dont l'audience nominale est la room d'une conversation (présence dans
  * la conversation, média consulté en direct) dans
@@ -40,6 +40,7 @@ const RAW = [
   /import\s*(?:type\s*)?\{[^}]*\bsharesTrace\b[^}]*\}\s*from\s*['"]@meeshy\/shared\/utils\/trace-visibility['"]/,
   /\btraceSharingOf\s*\(/,
   /\btraceSharingByKind\s*\(/,
+  /\btraceVerdictsOf\s*\(/,
   /\busersWithholdingTrace\s*\(/,
   /\bpartySharesTrace\s*\(/,
   /\breadersWithholdingTrace\s*\(/,
@@ -53,6 +54,7 @@ const BLOOD_ENTRIES = [
   'nominativeTraceOptOuts',
   'nominativeTraceOptOutsByKind',
   'subjectTraceReaches',
+  'subjectTraceVerdicts',
   'readersBloodBondedTo',
   'bloodTypingRooms',
   'conversationBloodReaders',
@@ -61,8 +63,8 @@ const BLOOD_ENTRIES = [
 const BLOOD = new RegExp(`\\b(?:bloodBondedAmong|${BLOOD_ENTRIES.join('|')})\\s*(?:\\?\\.\\s*)?\\(`);
 
 const DETTE_SANG: Readonly<Record<string, string>> = {
-  'services/messaging/messageLifetime.ts':
-    "durée de vie en directe (#26334) : la loi décide qui un minuteur ATTEND, elle ne sert aucun accusé ; #26334 pose qu'un fantôme ne compte pas, l'échéance étant la même pour tous",
+  'routes/me/preferences/preference-registry.ts':
+    "le réglage de la personne ELLE-MÊME, lu avant et après son écriture (#26334) : il dit si elle bascule en fantôme, il ne retient aucune trace envers personne",
   'socketio/autoDeliveryReceipt.ts':
     "accusé AUTOMATIQUE de remise d'un destinataire en ligne : il décide si l'accusé s'ÉCRIT, avant toute diffusion, et la diffusion qui suit passe par `broadcastReadStatus` qui sert le Sang",
   'routes/conversations/shared-translations.ts':
@@ -105,6 +107,7 @@ describe('une porte de trace consulte le Sang (#25217)', () => {
       'socketio/handlers/StatusHandler.ts',
       'socketio/handlers/conversationViewingAudience.ts',
       'routes/messages-writes.ts',
+      'services/messaging/messageLifetime.ts',
     ].forEach((door) =>
       expect(verdicts.get(door)).toBe('sang'),
     );

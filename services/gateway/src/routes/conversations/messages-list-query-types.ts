@@ -182,7 +182,8 @@ export type RawMessageRow = MessageProtectionRow & {
   content?: string | null;
   originalLanguage?: string | null;
   messageType?: string | null;
-  messageSource?: string | null;
+  /** #26334 — dit si la ligne est du système : sa durée de vie ne se lit pas de même. */
+  messageSource: string | null | undefined;
   origin?: string | null;
   metadata?: unknown;
   isEdited?: boolean | null;

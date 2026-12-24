@@ -52,6 +52,7 @@ import { assertEditStoodOutsideEndToEnd } from '../../services/messaging/written
 import { isE2eePlaintextRefusal } from '../../services/messaging/e2eePlaintextAdmission';
 import { isServerAtRestUnavailable, queuedEventSealsAtRest } from '../../services/messaging/serverAtRest';
 import { buildMessageEditedCore } from '../../socketio/messageEditedPayload';
+import { withAuthorLifetime } from '../../services/messaging/lifetimeDeadlineView';
 import type {
   ConversationParams,
   EditMessageBody
@@ -520,7 +521,8 @@ export function registerEditMessagePutRoute(
         // #11375 — les colonnes de l'éditeur tiers ne partent jamais brutes : ce
         // lecteur reçoit ce que `servedEditAttribution` lui accorde, et la
         // diffusion (le noyau, étalé après) la mention seule.
-        ...withServedEditAttribution(updatedMessage, editAttributionReaderOf(authRequest.authContext)),
+        // #26334 — et l'échéance se lit comme l'auteur du message la lit.
+        ...await withAuthorLifetime(prisma, withServedEditAttribution(updatedMessage, editAttributionReaderOf(authRequest.authContext)), updatedMessage),
         conversationId,
         translations: transformTranslationsToArray(
           messageId,
@@ -907,7 +909,8 @@ export function registerEditMessagePatchRoute(
         // #11375 — les colonnes de l'éditeur tiers ne partent jamais brutes : ce
         // lecteur reçoit ce que `servedEditAttribution` lui accorde, et la
         // diffusion (le noyau, étalé après) la mention seule.
-        ...withServedEditAttribution(updatedMessage, editAttributionReaderOf(authRequest.authContext)),
+        // #26334 — et l'échéance se lit comme l'auteur du message la lit.
+        ...await withAuthorLifetime(prisma, withServedEditAttribution(updatedMessage, editAttributionReaderOf(authRequest.authContext)), updatedMessage),
         conversationId: message.conversationId,
         translations: transformTranslationsToArray(
           messageId,

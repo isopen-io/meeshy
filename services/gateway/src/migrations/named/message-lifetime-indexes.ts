@@ -9,10 +9,10 @@ import type { NamedMigration } from './types';
  * dire un index PARTIEL.
  *
  * Partiel : seuls y entrent les messages d'une conversation à durée de vie dont
- * la fin reste à annoncer. Les autres ne coûtent ni place ni écriture, et les
- * échus conservés n'allongent aucune passe. Son expression EST celle que le
- * balayage demande : `services/messaging/lapsedMessages.ts` dit pourquoi.
- * Additive et idempotente.
+ * la fin reste à annoncer. Les autres ne coûtent ni place ni écriture, et ni les
+ * échus conservés ni les supprimés n'allongent une passe. Son expression EST
+ * celle que le balayage demande : `services/messaging/lapsedMessages.ts` dit
+ * pourquoi. Additive et idempotente.
  */
 
 export const MESSAGE_LIFETIME_INDEX = {

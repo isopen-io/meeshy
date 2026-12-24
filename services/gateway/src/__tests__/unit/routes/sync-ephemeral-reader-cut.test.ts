@@ -54,6 +54,7 @@ import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { EPHEMERAL_UNAVAILABILITY_GRACE_MS } from '@meeshy/shared/utils/ephemeral-countdown';
 import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
+import { LATEST_DIRECT_LIFETIME_START_SECONDS, messageLifetimeAtSend } from '@meeshy/shared/utils/message-lifetime';
 
 const USER_ID = '507f1f77bcf86cd799439000';
 const CONV_A = '507f1f77bcf86cd799439a01';
@@ -282,16 +283,22 @@ describe('GET /sync/messages — la coupure de service par lecteur de l’éphé
     expect(served.ephemeralDuration).toBe(EPHEMERAL_SECONDS);
   });
 
-  it('sert la durée de vie de la conversation et son échéance, à travers le schéma (#26334)', async () => {
-    const lifetimeEndsAt = new Date(NOW.getTime() + 3_600_000);
+  // Un message que personne n'a reçu n'attend plus une fois passé son départ au plus tard : son échéance est alors ferme.
+  it('sert la durée de vie de la conversation, et l’échéance une fois le minuteur parti, à travers le schéma (#26334)', async () => {
+    const lifetimeSeconds = 3600;
+    const sent = (sentAt: Date, awaitsReception: boolean) =>
+      messageLifetimeAtSend({ conversationType: 'direct', lifetimeSeconds, sentAt, awaitsReception });
     const rows = [
-      base('m-armed', CONV_A, { lifetimeSeconds: 3600, lifetimeStartedAt: NOW, lifetimeEndsAt }),
-      base('m-waiting', CONV_A, { lifetimeSeconds: 3600, lifetimeStartedAt: null, lifetimeEndsAt }),
+      base('m-armed', CONV_A, { ...sent(NOW, false) }),
+      base('m-waiting', CONV_A, { ...sent(NOW, true) }),
+      base('m-never-received', CONV_A, { ...sent(new Date(NOW.getTime() - LATEST_DIRECT_LIFETIME_START_SECONDS * 1000), true) }),
     ];
     const res = await injectMessages(makePrisma({ message: { findMany: messageStore(rows) } }));
 
-    expect(servedById(res, 'm-armed')).toMatchObject({ lifetimeSeconds: 3600, lifetimeEndsAt: lifetimeEndsAt.toISOString() });
-    expect(servedById(res, 'm-waiting')).toMatchObject({ lifetimeSeconds: 3600, lifetimeEndsAt: null });
+    const anHourFromNow = new Date(NOW.getTime() + lifetimeSeconds * 1000).toISOString();
+    expect(servedById(res, 'm-armed')).toMatchObject({ lifetimeSeconds, lifetimeEndsAt: anHourFromNow });
+    expect(servedById(res, 'm-waiting')).toMatchObject({ lifetimeSeconds, lifetimeEndsAt: null });
+    expect(servedById(res, 'm-never-received')).toMatchObject({ lifetimeSeconds, lifetimeEndsAt: anHourFromNow });
   });
 
   it('résout la clé de lecteur PAR CONVERSATION — trois verdicts sur deux conversations', async () => {

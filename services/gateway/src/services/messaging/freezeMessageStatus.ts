@@ -1,11 +1,10 @@
-import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { normalizeLanguageCode } from '@meeshy/shared/utils/language-normalize';
+import { withinMessageLifetime } from '@meeshy/shared/utils/message-lifetime';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { unsetOrNull } from '../../utils/prisma-unset';
 import { ACCOUNTABLE_REGIME_SELECT, languagesAdmittedIn, MAX_VIEWED_LANGUAGES, mergeViewedLanguages } from '../../utils/viewed-languages';
-import type { TraceSharingDb } from '../traces/traceSharing';
 import { startEphemeralCountdowns } from './ephemeralCountdown';
-import { AWAITING_LIFETIME_SELECT, startMessageLifetimes } from './messageLifetime';
+import { AWAITING_LIFETIME_SELECT, startMessageLifetimes, type LifetimeTimerDb } from './messageLifetime';
 
 const logger = enhancedLogger.child({ module: 'freezeMessageStatus' });
 
@@ -34,8 +33,8 @@ const logger = enhancedLogger.child({ module: 'freezeMessageStatus' });
  * chaque ouverture de conversation.
  */
 
-/** La surface Prisma du gel — `message` pour la fenêtre, `messageStatusEntry` pour les lignes, `notification` pour celles qui s'arrêtent avec leur message. */
-export type FreezeStatusPrisma = Pick<PrismaClient, 'message' | 'messageStatusEntry' | 'participant' | 'notification'> & TraceSharingDb;
+/** La surface Prisma du gel — `message` pour la fenêtre, `messageStatusEntry` pour les lignes, et ce qu'armer une durée de vie demande. */
+export type FreezeStatusPrisma = LifetimeTimerDb;
 
 export interface FreezeMessageStatusParams {
   readonly participantId: string;
@@ -103,17 +102,21 @@ export async function freezeMessageStatus(
   const declaresLanguage = Boolean(defaultLanguage) || Boolean(perMessage && Object.keys(perMessage).length);
   try {
     const messages = await prisma.message.findMany({
-      where: {
-        // Ces trois gardes tiennent dans les deux modes : une liste d'ids
-        // forgée par un client ne permet pas de marquer lu un message d'une
-        // autre conversation, supprimé, ou émis par le participant lui-même.
-        conversationId,
-        deletedAt: null,
-        senderId: { not: participantId },
-        ...(messageIds
-          ? { id: { in: [...messageIds] } }
-          : { createdAt: { lte: until ?? at, ...(since ? { gt: since } : {}) } }),
-      },
+      // Ces quatre gardes tiennent dans les deux modes : une liste d'ids
+      // forgée par un client ne permet pas de marquer lu un message d'une
+      // autre conversation, supprimé, échu (#26334), ou émis par le
+      // participant lui-même.
+      where: withinMessageLifetime(
+        {
+          conversationId,
+          deletedAt: null,
+          senderId: { not: participantId },
+          ...(messageIds
+            ? { id: { in: [...messageIds] } }
+            : { createdAt: { lte: until ?? at, ...(since ? { gt: since } : {}) } }),
+        },
+        at,
+      ),
       select: { id: true, ...AWAITING_LIFETIME_SELECT, ...(declaresLanguage ? ACCOUNTABLE_REGIME_SELECT : {}) },
     });
 
@@ -260,15 +263,12 @@ export async function freezeMessageStatus(
           messageIds: received,
           at,
         });
-        // #26334 — la durée de vie d'une conversation directe s'arme ici aussi.
-        const firstReceived = new Set(received);
-        await startMessageLifetimes(prisma, {
-          participantId,
-          conversationId,
-          messages: messages.filter((message) => firstReceived.has(message.id)),
-          at,
-        });
       }
+      // #26334 — la durée de vie d'une directe ne s'arme que sur les messages
+      // NOMMÉS, donc remis : une plage couvre aussi ce qu'aucun appareil n'a
+      // reçu. Et sur tous, pas sur les seuls `received` : une plage a pu en
+      // compter un reçu avant qu'il n'arrive.
+      if (messageIds) await startMessageLifetimes(prisma, { participantId, conversationId, messages, at });
     }
 
     return frozen;

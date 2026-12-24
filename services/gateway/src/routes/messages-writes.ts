@@ -50,6 +50,7 @@ import { isE2eePlaintextRefusal } from '../services/messaging/e2eePlaintextAdmis
 import { isServerAtRestUnavailable, queuedEventSealsAtRest } from '../services/messaging/serverAtRest';
 import { editedLinksFor, editSealsAtRest, gatewayEditCrypto, prepareEditedText, servedEditedRow } from '../services/messaging/atRestEdit';
 import { buildMessageEditedCore } from '../socketio/messageEditedPayload';
+import { withAuthorLifetime } from '../services/messaging/lifetimeDeadlineView';
 import type { Message } from '@meeshy/shared/types/index';
 import { transformTranslationsToArray, type MessageTranslationJSON } from '../utils/translation-transformer';
 import { validateParams, validateBody } from '../validation/helpers.js';
@@ -474,7 +475,8 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
         // #11375 — les colonnes de l'éditeur tiers ne partent jamais brutes : ce
         // lecteur reçoit ce que `servedEditAttribution` lui accorde, et la
         // diffusion (le noyau, étalé après) la mention seule.
-        ...withServedEditAttribution(updatedMessage, editAttributionReaderOf(authRequest.authContext)),
+        // #26334 — et l'échéance se lit comme l'auteur du message la lit.
+        ...await withAuthorLifetime(prisma, withServedEditAttribution(updatedMessage, editAttributionReaderOf(authRequest.authContext)), updatedMessage),
         translations: transformTranslationsToArray(
           messageId,
           (updatedMessage as unknown as { translations?: Record<string, MessageTranslationJSON> | null }).translations

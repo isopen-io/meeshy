@@ -38,6 +38,7 @@ import { isDirectMessageBlocked } from '../../utils/direct-message-block';
 import { bringSendDepsOf, bringSentGoesThrough } from '../../services/bring/bringSendLink';
 import { MessagingService } from '../../services/MessagingService';
 import { serveNewMessagePostReply } from '../../services/messaging/servedPostReply';
+import { withAuthorLifetime } from '../../services/messaging/lifetimeDeadlineView';
 import { sharedPlaceFromMetadata, hoistLocationOnto } from '../../services/location/sharedPlace';
 import { carriesNonTextBody } from '../../services/messaging/nonTextBody';
 import { mentionsResolutionField } from '../../services/messaging/mentionsResolutionField';
@@ -57,7 +58,7 @@ import { emitUnreadCountsToRecipients } from '../emitUnreadCountsToRecipients';
 import { ConversationBridgeService } from '../../services/ConversationBridgeService';
 import { participantUserRoomTargets } from '../emitToConversationParticipants';
 import { maskedReadersOf } from '../maskedReaders';
-import { autoDeliverToOnlineRecipients } from '../autoDeliveryReceipt';
+import { autoDeliverToOnlineRecipients, type DeliveredMessage } from '../autoDeliveryReceipt';
 import { fetchParticipantSuperset } from '../participant-superset';
 import { toIsoOrNull } from '../utils/lastMessagePreviewPrism';
 import { resolveLastMessagePreviewGroup } from '../utils/lastMessagePreviewGroup';
@@ -1403,7 +1404,7 @@ export class MessageHandler {
       // Pas de cast : `stripClientMessageId` est générique et préservant, donc
       // les deux payloads gardent le type du littéral composé ci-dessus et les
       // cinq émissions `message:new` de cette méthode restent vérifiées.
-      const senderPayload = messagePayload;
+      const senderPayload = await withAuthorLifetime(this.prisma, messagePayload, message);
       const broadcastPayload = stripClientMessageId(messagePayload);
 
       // Resolve the sender's USER id (not the participant id) so we can
@@ -1748,7 +1749,7 @@ export class MessageHandler {
    * nom ne se dédouble pas.
    */
   async autoDeliverToOnlineRecipients(
-    message: { id: string; senderId: string | null },
+    message: DeliveredMessage,
     conversationId: string
   ): Promise<void> {
     await autoDeliverToOnlineRecipients(
@@ -1944,8 +1945,7 @@ export class MessageHandler {
     translations: unknown[]
   ) {
     return buildMessageNewPayload(message, {
-      conversationId,
-      translations,
+      conversationId, translations, readsDeadline: true,
       // #7070 — le site UNIQUE des DEUX producteurs de `message:new`. Ce
       // handler portait ici sa propre boucle privée (`_serializeAttachmentsField`),
       // jumelle exacte du helper partagé : c'est cette duplication qui a laissé
