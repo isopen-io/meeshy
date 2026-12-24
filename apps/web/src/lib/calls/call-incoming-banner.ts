@@ -85,11 +85,12 @@ export function bannerDragOutcome(translation: number, predicted: number): Banne
 }
 
 /**
- * Décroché depuis la bannière, l'appel se réduit : audio ⇒ bandeau, vidéo ⇒ vignette (`CallReducedForm`, iOS). Sauf
- * sous une modale qui couvre l'écran (#25914) : réduit, il se peindrait sous elle, vivant et invisible — l'écran
+ * Décroché depuis la bannière, l'appel se réduit, et la forme suit la vidéo que J'ÉMETS, pas le type annoncé (#26271 ;
+ * iOS `IncomingCallAnswer`, Android `CallInAppBannerRule.landing`) : ma caméra part ⇒ vignette ; appel audio, caméra
+ * coupée ou refusée ⇒ bandeau. Sauf sous une modale qui couvre l'écran (#25914) : réduit, il se peindrait sous elle, vivant et invisible — l'écran
  * d'appel est alors le seul point de retour qui passe au-dessus (iOS : `CallReturnPoint.showsBubble`).
  */
-export const bannerAnswerLanding = ({ isVideo, screenCovered }: { readonly isVideo: boolean; readonly screenCovered: boolean }): Extract<CallDisplay, 'pill' | 'bubble' | 'full'> => {
+export const bannerAnswerLanding = ({ isVideo, cameraOn, screenCovered }: { readonly isVideo: boolean; readonly cameraOn: boolean; readonly screenCovered: boolean }): Extract<CallDisplay, 'pill' | 'bubble' | 'full'> => {
   if (screenCovered) return 'full';
-  return isVideo ? 'bubble' : 'pill';
+  return isVideo && cameraOn ? 'bubble' : 'pill';
 };

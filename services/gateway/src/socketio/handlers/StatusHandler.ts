@@ -45,6 +45,7 @@ import { createEndToEndRegimeReader } from '../../services/e2ee/e2ee-signal-chan
 import { TypingAnnounceThrottle } from './typingAnnounceThrottle';
 import { TypingVerbQueue } from './typingVerbQueue';
 import { TypingIdentityCache } from './typingIdentityCache';
+import { expireConversationRooms } from '../conversationRooms';
 import { socketStillAlive } from '../utils/socketStillAlive';
 import { bloodTypingRooms, reachOfTyping, widerTypingReach, type TypingReach, type TypingTargets } from '../typingBloodAudience';
 
@@ -726,7 +727,7 @@ export class StatusHandler {
         // (`isMembershipDeniedJoinError`). L'échec du premier ne peut pas
         // emporter le second.
         try {
-          await socket.leave(ROOMS.conversation(normalizedId));
+          await expireConversationRooms(socket, normalizedId);
         } catch (error) {
           logger.error('typing:start — expiration de la room échouée, le refus est signalé quand même', {
             error, userId: userIdOrToken, conversationId: normalizedId

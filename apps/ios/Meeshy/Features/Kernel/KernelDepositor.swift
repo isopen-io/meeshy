@@ -46,7 +46,7 @@ final class KernelDepositor {
         var isUnsure = false
     }
 
-    private let status: @Sendable () async throws -> KernelStatus
+    private let status: @Sendable @concurrent () async throws -> KernelStatus
     private let sender: KernelDepositSender
     private let box: any KernelDepositSealing
     private let pins: any KernelDepositPinStoring
@@ -57,7 +57,7 @@ final class KernelDepositor {
     private var reading: Reading?
     private var watch: (any NSObjectProtocol)?
 
-    init(status: @escaping @Sendable () async throws -> KernelStatus = { try await KernelService.shared.status() },
+    init(status: @escaping @Sendable @concurrent () async throws -> KernelStatus = { try await KernelService.shared.status() },
          service: any KernelDepositSending = KernelService.shared, box: any KernelDepositSealing = KernelDepositBox(),
          pins: any KernelDepositPinStoring = KernelDepositPinKeychain(),
          account: @escaping @MainActor () -> String? = { AuthManager.shared.activeAccountId },
@@ -150,7 +150,7 @@ final class KernelDepositor {
 
     /// Rien ne part sous un autre compte que celui du lot. Rien ne se lit téléphone verrouillé : ces octets sont projetés depuis des
     /// fichiers que le système scelle alors, et les lire arrêterait l'app. Le lot se reprend au retour.
-    private func stays(_ owner: String) -> @Sendable () async throws -> Void {
+    private func stays(_ owner: String) -> @Sendable @concurrent () async throws -> Void {
         { [account, isUnlocked] in guard await account() == owner, await isUnlocked() else { throw CancellationError() } }
     }
 

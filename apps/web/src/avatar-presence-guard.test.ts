@@ -113,6 +113,8 @@ const RELAIS = [
   { fichier: 'components/author-avatar.tsx', balise: '<AuthorAvatar' },
   /* L'AVATAR QUI RÉSOUT SON CONTOUR (#10946) : son hôte dit la présence. */
   { fichier: 'components/peer-avatar.tsx', balise: '<RingedAvatar' },
+  /* L'AVATAR D'UNE CONVERSATION LISTÉE (#26258) : il n'ajoute que 👀. */
+  { fichier: 'components/conversation-avatar.tsx', balise: '<ConversationAvatar' },
 ] as const;
 /** `AvatarFace` (#25659) : le corps d'`Avatar` sans le module du contour, il dit sa présence comme lui. */
 const BALISES = ['<Avatar', '<AvatarFace', ...RELAIS.map((relais) => relais.balise)];

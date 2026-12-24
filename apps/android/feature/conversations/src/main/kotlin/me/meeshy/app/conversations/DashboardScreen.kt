@@ -52,10 +52,14 @@ import me.meeshy.sdk.theme.displayTitle
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.MeeshyUnreadBadge
+import me.meeshy.ui.component.avatar.conversationPeekSlot
+import me.meeshy.ui.component.conversationPeekSpoken
 import me.meeshy.ui.component.kit.MeeshyMedallion
 import me.meeshy.ui.component.kit.MeeshyMedallionFill
 import me.meeshy.ui.component.kit.MeeshyMedallionKind
 import me.meeshy.ui.component.kit.MeeshyMedallionSize
+import me.meeshy.ui.component.peekerName
+import me.meeshy.ui.component.rememberConversationPeekers
 import me.meeshy.ui.motion.meeshyContentTransform
 import me.meeshy.ui.motion.pressable
 import me.meeshy.ui.motion.staggeredAppear
@@ -270,7 +274,14 @@ private fun RecentConversationRow(
             modifier = Modifier.padding(MeeshySpacing.md),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            MeeshyAvatar(name = title, size = 40.dp, imageUrl = avatarUrl)
+            val peekers = rememberConversationPeekers(conversation.id)
+            val spokenPeek = conversationPeekSpoken(peekers, conversation::peekerName)
+            MeeshyAvatar(
+                name = title,
+                size = 40.dp,
+                imageUrl = avatarUrl,
+                badges = conversationPeekSlot(peekers.isNotEmpty(), spokenPeek),
+            )
             Spacer(Modifier.width(MeeshySpacing.md))
             Column(modifier = Modifier.weight(1f)) {
                 Text(

@@ -52,6 +52,12 @@ import { VIEWING_CLIENT_EVENTS, VIEWING_SERVER_EVENTS } from './viewing-event-na
 
 export const ROOMS = {
   conversation: (id: string) => `conversation:${id}`,
+  /**
+   * Les sockets SORTIES de la room d'une conversation dont elles sont toujours
+   * membres : l'écran du fil s'est fermé, la liste la montre encore (#26256).
+   * Seul ce qui se voit sur la liste s'y adresse, jamais le contenu du fil.
+   */
+  conversationClosed: (id: string) => `conversation-closed:${id}`,
   user: (id: string) => `user:${id}`,
   /**
    * Un appareil E2EE enrôlé (#3706) : seule sa socket, liée à sa session, y entre.
