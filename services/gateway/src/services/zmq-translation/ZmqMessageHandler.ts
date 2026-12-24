@@ -38,6 +38,7 @@ import type {
   StoryTextObjectTranslationCompletedEvent,
   CacheForgetDoneEvent
 } from './types';
+import { TRANSLATION_IN_PROGRESS_ERROR_CODE } from './types';
 import { extractAudioBinaryFrames } from './utils/binary-frames';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 // Logger dédié pour ZmqMessageHandler
@@ -321,7 +322,11 @@ export class ZmqMessageHandler extends EventEmitter {
       metadata: isPlainObject(event.metadata) ? event.metadata : {}
     };
 
-    logger.error(`❌ Erreur traduction: ${payload.error} pour ${payload.messageId}`);
+    if (payload.errorCode === TRANSLATION_IN_PROGRESS_ERROR_CODE) {
+      logger.info(`⏳ Traduction encore en cours pour ${payload.messageId}`);
+    } else {
+      logger.error(`❌ Erreur traduction: ${payload.error} pour ${payload.messageId}`);
+    }
 
     this.emit('translationError', payload);
   }
