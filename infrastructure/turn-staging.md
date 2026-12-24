@@ -234,22 +234,52 @@ adresse :
 -A ufw6-before-output -p udp --sport 49152:65535 -d <IPv6 publique de l’hôte> ! --dport 49152:65535 -m comment --comment meeshy-26141-relais-prod-vers-hote-v6 -j DROP
 ```
 
+### La plage de relais se réserve au noyau, AVANT les règles
+
+Sans `-s`, la règle 1 ne lit que le port source. Or 49152-60999 est dans la plage
+éphémère du noyau (`32768 60999`) : toute socket de l'hôte ouverte sans port qui vise
+l'adresse publique y tombe quatre fois sur dix et est jetée. La première est connue :
+la sonde de santé de coturn-staging, `turnutils_stunclient -p 3480 $TURN_EXTERNAL_IP`
+(`docker-compose.staging.yml`, réseau hôte). Elle passerait au rouge par intermittence.
+
+Comme au staging (§ « Plage réservée au noyau »), la réservation retire la plage du
+tirage éphémère sans gêner le `bind` explicite de coturn. La clé est **une seule
+valeur** et le dernier fichier de `/etc/sysctl.d` lu l'emporte : le fichier de
+production porte donc la valeur entière, réservation du staging comprise, et se lit
+après `60-meeshy-staging-turn.conf` :
+
+```
+# /etc/sysctl.d/61-meeshy-production-turn.conf
+net.ipv4.ip_local_reserved_ports = 40000-40099,49152-65535
+```
+
+Si la valeur relevée (`sysctl net.ipv4.ip_local_reserved_ports`) porte autre chose que
+`40000-40099`, la garder dans la ligne. La plage éphémère utile de l'hôte tombe à
+32768-49151, moins le staging (environ 16 300 ports) ; seul l'espace réseau de l'hôte est
+concerné, pas celui des conteneurs en pont.
+
 ### Procédure, après le feu vert du porteur
 
 1. Sauvegarder dans `/opt/meeshy/backups/` (mode 600) :
    `/opt/meeshy/production/config/turnserver.conf`, `iptables-save`, `ip6tables-save`,
-   `/etc/ufw/before.rules`, `/etc/ufw/before6.rules`. Vérifier que chaque copie n'est
+   `/etc/ufw/before.rules`, `/etc/ufw/before6.rules`, et la valeur de
+   `sysctl net.ipv4.ip_local_reserved_ports`. Vérifier que chaque copie n'est
    pas vide et la comparer à l'original (`cmp`).
-2. Mesurer avant : gate.meeshy.me, meeshy.me, staging.meeshy.me (5 requêtes chacun) et
-   la sonde `relais` en `udp`, `tcp` et `tls`. Relever `ss -lnup` : un service de
-   l'hôte qui parle en UDP à l'adresse publique depuis un port 49152-65535 serait coupé.
+2. Mesurer avant : gate.meeshy.me, meeshy.me, staging.meeshy.me (5 requêtes chacun),
+   la sonde `relais` en `udp`, `tcp` et `tls`, l'état de santé de `meeshy-coturn-staging`
+   et `ss -s`. Relever `ss -lnup` : hors de coturn, une socket liée à un port
+   49152-65535 qui parle à l'adresse publique serait coupée.
 3. Ajouter la ligne `no-tcp-relay` à la configuration de l'hôte (`cp` du gabarit, qui
    garde l'inode monté, seulement si `diff` ne montre que les écarts attendus), puis
    `docker restart meeshy-coturn` **hors des appels en cours** (un redémarrage les coupe).
-4. Poser les règles à chaud avec `iptables -I ufw-before-output <n> …`, puis les écrire
+4. Réserver la plage (§ ci-dessus) : écrire `61-meeshy-production-turn.conf`, puis
+   `sysctl -p /etc/sysctl.d/61-meeshy-production-turn.conf`. Vérifier, depuis l'hôte,
+   qu'aucune de 6 000 sockets UDP ouvertes sans port ne reçoit un port 49152-65535.
+5. Poser les règles à chaud avec `iptables -I ufw-before-output <n> …`, puis les écrire
    dans `before.rules` (et `before6.rules`), et vérifier sans recharger :
-   `iptables-restore --test --noflush < /etc/ufw/before.rules`.
-5. Prouver, depuis une machine hors de l'hôte, identifiants par l'environnement :
+   `iptables-restore --test --noflush < /etc/ufw/before.rules`. La sonde de santé de
+   `meeshy-coturn-staging` doit rester `healthy` sur dix intervalles (5 minutes).
+6. Prouver, depuis une machine hors de l'hôte, identifiants par l'environnement :
 
 ```sh
 python3 -I infrastructure/scripts/turn-allocate-probe.py turn.meeshy.me 3478 udp relais
@@ -269,7 +299,11 @@ python3 -I infrastructure/scripts/turn-allocate-probe.py turn.meeshy.me 3478 udp
    (idem `ip6tables -D ufw6-before-output`), puis restaurer `before.rules` et
    `before6.rules` depuis les sauvegardes et les vérifier par `iptables-restore --test`.
 2. Restaurer `config/turnserver.conf`, puis `docker restart meeshy-coturn`.
-3. Rejouer la sonde `relais` et les mesures de l'étape 2.
+3. La réservation se retire en dernier, une fois les règles ôtées :
+   `rm /etc/sysctl.d/61-meeshy-production-turn.conf`, puis
+   `sysctl -w net.ipv4.ip_local_reserved_ports=40000-40099` (la valeur relevée à
+   l'étape 1 : celle du staging reste).
+4. Rejouer la sonde `relais` et les mesures de l'étape 2.
 
 ### Mesuré en local le 2026-12-24 (coturn 4.6.1, espace réseau isolé)
 
@@ -285,9 +319,15 @@ sur son port 39990.
 Règle 2, même jour, port UDP redirigé par `nat OUTPUT` : avec la seule règle `-d`, le
 paquet est **arrivé** ; avec la règle conntrack, il est coupé.
 
-**Limites.** La plage de production recouvre la plage éphémère du noyau : un relais joint
-encore une socket qu'un autre processus de l'hôte aurait ouverte sur un port
-49152-65535. L'adresse est en dur dans les règles (même conséquence qu'au § précédent
+Réservation, même jour : 2 000 envois UDP depuis une socket sans port vers
+`203.0.113.10:3480`, règle 1 posée. Sans réservation, 849 sources tirées dans 49152+ et
+849 paquets perdus ; avec `40000-40099,49152-65535`, 0 et 0, et le `bind` explicite d'un
+port de la plage réussit toujours. `turnutils_stunclient -p 3480` tire bien sa source au
+hasard (6 essais : 2 dans 49152+).
+
+**Limites.** La réservation n'empêche pas un `bind` explicite : un processus de l'hôte
+qui se lierait lui-même à un port 49152-65535 resterait joignable par un relais (d'où
+`ss -lnup`, étape 2). L'adresse est en dur dans les règles (même conséquence qu'au § précédent
 en cas de changement d'adresse). Non vérifié sur l'hôte : ports réellement publiés,
 présence d'une IPv6 publique.
 
@@ -443,7 +483,9 @@ lignes `meeshy-24188` de `/etc/ufw/before.rules` (ou restauration de
 
 La plage réservée se retire en dernier : `rm /etc/sysctl.d/60-meeshy-staging-turn.conf`
 puis `sysctl -w net.ipv4.ip_local_reserved_ports=<valeur relevée>` (vide le
-2026-12-17, lue dans la sauvegarde).
+2026-12-17, lue dans la sauvegarde). Si la production a posé
+`61-meeshy-production-turn.conf` (#26141), sa plage reste : y retirer `40000-40099,`
+et poser `sysctl -w net.ipv4.ip_local_reserved_ports=49152-65535`.
 
 Retirer `turn-tls-staging` retire seul le routeur 443 : Traefik l'oublie à chaud.
 La production n'est touchée ni par la mise en place, ni par le retour arrière.

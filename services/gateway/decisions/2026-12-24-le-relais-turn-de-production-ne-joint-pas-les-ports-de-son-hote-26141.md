@@ -11,6 +11,10 @@ par le relais de production, les autres ports de l'hôte, staging compris.
   seconde sur la destination d'origine (conntrack), parce que Docker réécrit la
   destination d'un port publié avant la table `filter`.
 - Les règles de production ne filtrent aucune source : le gabarit ne pose pas `relay-ip`.
+- Parce qu'elles ne lisent que le port source, la plage de relais (49152-65535) se
+  réserve au noyau AVANT de les poser (`ip_local_reserved_ports`, avec celle du
+  staging) : sinon une socket éphémère de l'hôte qui vise son adresse publique est
+  jetée quatre fois sur dix, à commencer par la sonde de santé de coturn-staging.
 - Rien n'est appliqué à la production sans le feu vert du porteur (#9223).
 
 ### Rétrocompatibilité
