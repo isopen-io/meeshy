@@ -100,11 +100,13 @@ final class TranslationRequestCenter: ObservableObject {
 
     // MARK: - Les écrans
 
-    func attach(_ host: any TranslationContentHost) {
+    /// - Parameter refreshes: un écran qui s'ouvre redemande où en sont les demandes ; une rangée qui défile, non.
+    func attach(_ host: any TranslationContentHost, refreshes: Bool = true) {
         hosts.removeAll { $0.value == nil || $0.value === host }
         hosts.append(WeakHost(value: host))
         bindAccount()
         for (contentId, language) in awaitedLanguages { host.display(language: language, contentId: contentId) }
+        guard refreshes || lastSync == nil else { return }
         Task { await sync() }
     }
 
@@ -235,16 +237,17 @@ final class TranslationRequestCenter: ObservableObject {
         let language = entry.request.targetLanguage
         awaitedLanguages[entry.contentId] = language
         hosts.compactMap(\.value).forEach { $0.display(language: language, contentId: entry.contentId) }
-        navigate(to: entry.place)
+        navigate(to: entry)
     }
 
     private func openSheet(_ entry: TranslationRequestLedger.Entry) {
         sheetContentId = entry.contentId
-        navigate(to: entry.place)
+        navigate(to: entry)
     }
 
-    private func navigate(to place: TranslationRequestLedger.Place?) {
-        guard let place else { return }
+    /// Un contenu déjà sous les yeux ne s'ouvre pas une seconde fois.
+    private func navigate(to entry: TranslationRequestLedger.Entry) {
+        guard let place = entry.place, !hosts.contains(where: { $0.value?.shows(contentId: entry.contentId) == true }) else { return }
         NotificationCenter.default.post(name: .meeshyOpenTranslatedContent, object: place)
     }
 

@@ -356,8 +356,7 @@ struct SocialMediaGalleryContent: View {
                 post: affiche,
                 scenes: lot.scenes,
                 captions: lot.sceneCaptions,
-                playerLanguages: playerLanguages.isEmpty ? langues : playerLanguages,
-                captionLanguages: langues
+                playerLanguages: playerLanguages.isEmpty ? langues : playerLanguages
             )
         )
         // Une pièce de publication n'est pas un contenu de conversation qui

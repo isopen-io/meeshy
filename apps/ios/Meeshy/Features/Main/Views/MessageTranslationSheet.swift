@@ -9,6 +9,7 @@ struct MessageTranslationSheet: ViewModifier {
     @Binding var messageId: String?
     @ObservedObject var requests: TranslationRequestCenter
     @ObservedObject var network: NetworkMonitor
+    @State private var voiceSetup: VoiceSetupDestination?
 
     private var message: Message? {
         messageId.flatMap { viewModel.messageIndex(for: $0) }.map { viewModel.messages[$0] }
@@ -21,6 +22,7 @@ struct MessageTranslationSheet: ViewModifier {
                 law: message.map { viewModel.translationDesk.sheetLaw(for: $0, isOnline: network.isOnline) },
                 actions: actions
             )
+            .sheet(item: $voiceSetup) { VoiceSetupSheet(destination: $0) }
             .onAppear {
                 requests.attach(viewModel)
                 openAwaitedSheet(requests.sheetContentId)
@@ -47,7 +49,11 @@ struct MessageTranslationSheet: ViewModifier {
                 guard let messageId else { return }
                 viewModel.showLanguage(language, for: messageId)
             },
-            transcribe: message.map { message in { viewModel.translationDesk.transcribe(message) } }
+            transcribe: message.map { message in { viewModel.translationDesk.transcribe(message) } },
+            configureVoice: {
+                messageId = nil
+                voiceSetup = VoiceSetupDestination.resolve(.voice, state: .current())
+            }
         )
     }
 }

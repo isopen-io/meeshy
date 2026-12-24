@@ -58,9 +58,8 @@ struct ReelPageView: View {
     @State private var visibleCarouselMediaId: String?
     /// Lieu du réel ouvert plein écran (tap sur le sticker de position).
     @State var reelFullscreenPlace: BubbleFullscreenPlace?
-    /// Prisme: the language the viewer explicitly picked via a flag / the
-    /// translate toggle. `nil` = the auto-resolved preferred translation.
-    @State var selectedLanguage: String?
+    /// Ce que le lecteur a choisi de lire ou d'entendre sur CE réel (#26315).
+    @StateObject var translation = SocialTranslation()
     /// Réel composé (#6745) — voir `ReelsPlayerView+Scene.swift`.
     @State var scenePaused = false
     @State var sceneSoundMuted = false
@@ -89,24 +88,26 @@ struct ReelPageView: View {
     /// défilement arrêté ; perdre l'élection désengage tout de suite.
     var isEngaged: Bool { ReelSwitchWork.engages(isElected: isActive, isSettled: isSettled) }
 
-    /// Description text for the currently-explored language (Prisme): preferred
-    /// by default, the original when the translate toggle is on, or a specific
-    /// available translation when a flag is tapped.
-    var displayedDescription: String {
-        guard let sel = selectedLanguage?.lowercased() else { return servedDescription }
-        if sel == reel.originalLanguage?.lowercased() {
-            return ReelCaptionMemo.shared.caption(text: reel.content, captions: reel.media.map(\.caption))
+    /// Ce qui se traduit ici : la voix d'un réel audio, sinon le texte publié.
+    var translatable: TranslatableContent? {
+        if let audioMedia {
+            guard !audioMedia.translatedAudios.isEmpty else { return nil }
+            return TranslatableContent(voiceOf: audioMedia, carrierLanguage: reel.originalLanguage,
+                                       in: .post(postId: reel.id, commentId: nil))
         }
-        if let t = reel.translations?.first(where: { $0.key.lowercased() == sel })?.value {
-            return t.text
-        }
-        return servedDescription
+        let content = TranslatableContent(post: reel)
+        return content.hasText ? content : nil
     }
 
-    /// Un réel publié sans texte montre sa légende de scène (#9179), calculée
-    /// une fois par texte servi (#10354).
-    private var servedDescription: String {
-        ReelCaptionMemo.shared.caption(text: reel.displayContent, captions: reel.media.map(\.caption))
+    /// La langue de la piste et de la transcription d'un réel audio ; `nil` : la voix d'origine.
+    var voiceLanguage: String? {
+        audioMedia == nil ? nil : translatable.flatMap { translation.displayedLanguage(of: $0) }
+    }
+
+    /// Un réel publié sans texte montre sa légende de scène (#9179), calculée une fois par texte servi (#10354).
+    var displayedDescription: String {
+        let text = translatable.map { translation.text(of: $0) } ?? reel.content
+        return ReelCaptionMemo.shared.caption(text: text, captions: reel.media.map(\.caption))
     }
 
     /// True when this active reel is a video so the scrub bar shows only where
@@ -127,22 +128,6 @@ struct ReelPageView: View {
     /// déjà ce fond (#6745) ; la règle vit dans `ReelSceneRouting`.
     var borrowedSoundTrack: StoryAudioPlayerObject? {
         ReelSceneRouting.borrowedSoundTrack(for: reel)
-    }
-
-    /// The "original" language for the meta-row flag strip: the audio
-    /// transcription language for an audio reel, else the post's original
-    /// language. Listed first in the strip.
-    var metaOriginalLanguage: String? {
-        if let audioMedia { return audioMedia.transcription?.language ?? reel.originalLanguage }
-        return reel.originalLanguage
-    }
-
-    /// The translation languages for the meta-row flag strip: the translated
-    /// audio (TTS) target languages for an audio reel, else the post-body
-    /// translation languages.
-    var metaTranslationLanguages: [String] {
-        if let audioMedia { return audioMedia.translatedAudios.map(\.targetLanguage) }
-        return Array(reel.translations?.keys ?? Dictionary<String, PostTranslation>().keys)
     }
 
     var body: some View {
@@ -192,12 +177,11 @@ struct ReelPageView: View {
 
                 // Audio reel: the play/scrub control sits in the chrome (on top
                 // of the transcript hero) just above the author/flags row, so it
-                // is tappable and fades in immersive mode. Driven by
-                // `selectedLanguage` so a flag tap plays that language's TTS.
+                // is tappable and fades in immersive mode.
                 if let audioMedia, isEngaged {
                     ReelAudioControl(
                         media: audioMedia,
-                        selectedLanguage: $selectedLanguage,
+                        language: voiceLanguage,
                         player: audioPlayer,
                         accentColor: accentColor,
                         onFullscreen: {
@@ -246,7 +230,6 @@ struct ReelPageView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear {
-            autoSelectPreferredAudioLanguage()
             startActiveAudioIfNeeded()
         }
         // Cut the previous reel's audio the moment we page away from it (the
@@ -357,7 +340,7 @@ struct ReelPageView: View {
     /// The audio URL to play for the active audio reel, honoring the explored
     /// language (translated TTS) — mirrors `AudioPlayerView.currentAudioUrl`.
     private func resolvedAudioUrl(for media: FeedMedia) -> String {
-        if let sel = selectedLanguage?.lowercased(),
+        if let sel = voiceLanguage?.lowercased(),
            let translated = media.translatedAudios.first(where: { $0.targetLanguage.lowercased() == sel }) {
             return translated.url
         }
@@ -408,20 +391,6 @@ struct ReelPageView: View {
         audioPlayer.play(urlString: url)
     }
 
-    /// Prisme — for an audio reel, default to the viewer's preferred language if a
-    /// translated audio (TTS) exists for it, so the right transcript/audio is
-    /// applied automatically. No-op for text/image reels or when no TTS matches
-    /// (the user can still tap a flag). Only sets when the viewer has not already
-    /// chosen a language.
-    private func autoSelectPreferredAudioLanguage() {
-        guard selectedLanguage == nil, let audioMedia else { return }
-        selectedLanguage = ReelAudioLanguageResolver.preferredAudioLanguage(
-            original: metaOriginalLanguage,
-            preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post),
-            availableLanguages: audioMedia.translatedAudios.map(\.targetLanguage)
-        )
-    }
-
     // MARK: Immersive mode
 
     /// Long-press confirmed → hide all chrome for distraction-free viewing.
@@ -460,7 +429,7 @@ struct ReelPageView: View {
             case .image:
                 ReelImageView(reel: reel, safeAreaTop: safeAreaTop) { visibleCarouselMediaId = $0 }
             case .audio:
-                ReelAudioView(media: media, accentColor: accentColor, selectedLanguage: $selectedLanguage, player: audioPlayer)
+                ReelAudioView(media: media, accentColor: accentColor, language: voiceLanguage, player: audioPlayer)
             default:
                 accentBackground
             }

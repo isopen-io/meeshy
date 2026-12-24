@@ -27,6 +27,11 @@ struct MessageTranslationDesk {
                 message, conversationEncryptionMode: thread.startupDependencies.encryptedEra.encryptionMode(thread.currentConversation?.encryptionMode, in: thread))
     }
 
+    /// Le serveur peut transcrire ce vocal ou en produire une version.
+    func serverMayHear(_ message: Message) -> Bool {
+        serverMayTranslate(message) && DeviceTranslationEligibility.isUnprotected(message)
+    }
+
     private func deviceMayTranslate(_ message: Message, to language: String) -> Bool {
         devices.requester(for: thread.conversationId)?.offersOnDemand(messageId: message.id, to: language) == true
     }

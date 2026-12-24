@@ -63,43 +63,13 @@ nonisolated enum SocialMediaCaption {
 nonisolated struct SocialCarrierText {
     /// Le texte servi par le Prisme — celui que la carte affiche aujourd'hui.
     let served: String
-    /// `langue → texte`, l'ORIGINAL compris. Vide ⇒ aucune bascule possible.
-    let byLanguage: [String: String]
+    /// Le texte du porteur, tel qu'il se traduit ; `nil` : rien à traduire.
+    let content: TranslatableContent?
 
-    static let none = SocialCarrierText(served: "", byLanguage: [:])
+    static let none = SocialCarrierText(served: "", content: nil)
 
-    /// **Depuis un POST — le seul porteur qui transporte ses traductions.**
-    ///
-    /// `FeedPost.translations` est une carte `langue → texte` complète, et
-    /// `content` + `originalLanguage` en fournissent la clé manquante : celle de
-    /// l'original, qui n'est jamais dans la carte des traductions.
-    ///
-    /// Sans `originalLanguage`, l'original n'entre PAS dans la carte : une
-    /// entrée sous une clé inventée serait un drapeau qui ment sur ce qu'il
-    /// sert. Mieux vaut une bascule qui ignore l'original qu'une bascule qui
-    /// l'étiquette au hasard.
     static func from(post: FeedPost) -> SocialCarrierText {
-        var carte = (post.translations ?? [:]).mapValues(\.text)
-        if let origine = post.originalLanguage?.lowercased(), !origine.isEmpty {
-            carte[origine] = post.content
-        }
-        return SocialCarrierText(served: post.displayContent, byLanguage: carte)
-    }
-
-    /// **Un COMMENTAIRE n'offre AUCUNE bascule, et ce n'est pas un oubli.**
-    ///
-    /// `FeedComment` ne transporte pas de carte de traductions : il porte
-    /// `content`, `translatedContent` et `originalLanguage` — c'est-à-dire le
-    /// texte d'ORIGINE et le texte SERVI, sans jamais dire dans quelle langue ce
-    /// dernier est écrit. Le fil ne permet donc pas de nommer la seconde langue,
-    /// et un drapeau sans nom sûr est un drapeau qui ment.
-    ///
-    /// > La bascule d'un commentaire n'est pas « à faire côté client » : elle
-    /// > demande que le fil transporte `translations`, comme le post. Tant que
-    /// > ce n'est pas le cas, la déclarer impossible est plus honnête que de
-    /// > deviner la langue du texte servi.
-    static func from(comment: FeedComment) -> SocialCarrierText {
-        SocialCarrierText(served: comment.displayContent, byLanguage: [:])
+        SocialCarrierText(served: post.displayContent, content: TranslatableContent(post: post))
     }
 }
 
@@ -113,20 +83,8 @@ nonisolated struct SocialCarrierText {
 /// — le défaut que le § Prisme du `CLAUDE.md` racine décrit au cycle 123.
 nonisolated struct SocialMediaCaptionServing: Equatable {
     let text: String
-    /// `langue → texte`. **VIDE ⇒ aucun contrôle de langue n'est peint**
-    /// (loi 4 : un contrôle sans effet est ABSENT, jamais grisé).
-    let alternatives: [String: String]
-
-    /// **Les langues que la galerie offre pour cette légende** (#21858) — ce que
-    /// `MediaCaptionTranslationRow` rend. Rien à basculer ⇒ `.none` (loi 4).
-    /// Ordre stable : un dictionnaire n'en a pas, et une rangée de drapeaux qui
-    /// se réarrange à chaque rendu serait illisible. L'active est celle qu'on a
-    /// choisie, sinon celle dont le texte est SERVI — jamais supposée.
-    func translationOffer(chosen: String?) -> CaptionTranslationOffer {
-        guard alternatives.count > 1 else { return .none }
-        let active = chosen ?? alternatives.first(where: { $0.value == text })?.key
-        return .languages(codes: alternatives.keys.sorted(), active: active)
-    }
+    /// Ce qui se traduit sous cette légende (#26315) : le texte SERVI, jamais son voisin.
+    let content: TranslatableContent?
 }
 
 nonisolated extension SocialMediaCaption {
@@ -162,17 +120,10 @@ nonisolated extension SocialMediaCaption {
         return visuals.reduce(into: [String: SocialMediaCaptionServing]()) { result, item in
             let ownResolved = item.resolvedCaption(preferredLanguages: preferredLanguages)
             guard let texte = resolve(own: ownResolved, carrierText: fallback) else { return }
-            // Les alternatives du PORTEUR n'existent QUE si le texte servi EST
-            // celui du porteur. Une légende propre non vide gagne sur le
-            // porteur, donc sort du champ des traductions du porteur — et
-            // porte À LA PLACE ses propres traductions, si le pipeline
-            // ZMQ en a produit (#6280).
-            let ownIsServed = (ownResolved ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
-            let ownAlternatives = ownIsServed ? (item.captionTranslations ?? [:]) : [:]
-            let alternatives = !ownAlternatives.isEmpty
-                ? ownAlternatives
-                : ((carrierApplies && !ownIsServed && carrier.byLanguage.count > 1) ? carrier.byLanguage : [:])
-            result[item.id] = SocialMediaCaptionServing(text: texte, alternatives: alternatives)
+            // Une légende propre gagne sur le porteur, et se traduit par ses
+            // propres versions ; sinon c'est le texte du porteur (#6280).
+            let own = carrier.content.flatMap { TranslatableContent(captionOf: item, in: $0.place) }
+            result[item.id] = SocialMediaCaptionServing(text: texte, content: own ?? carrier.content)
         }
     }
 }

@@ -11,15 +11,12 @@ import MeeshyUI
 ///
 /// **Le découpage suit la responsabilité, pas la tranche.** Ce fichier porte tout
 /// ce qui rend un contenu REPUBLIÉ à l'intérieur du détail — l'attribution
-/// compacte d'une story republiée, l'embed complet, et la résolution de langue
-/// qui décide quel texte du post cité s'affiche. Les deux `@State` de cette
-/// responsabilité (`repostSecondaryLangCode`, `repostActiveDisplayLangCode`)
-/// restent dans le type : Swift n'autorise pas de propriété stockée en
-/// extension. C'est la seule raison pour laquelle ils ne sont pas ici.
+/// compacte d'une story republiée, l'embed complet et sa traduction
+/// (`repostTranslation`, propre au post cité, #26315), stockée dans le type.
 ///
-/// Six membres ont perdu leur `private` pour que cette extension les voie —
-/// `router`, `detailFullscreenPlace`, `accentColor`, `detailMediaSection` et les
-/// deux `@State` ci-dessus. Ils restent INTERNES au module ; aucun n'est exposé
+/// Cinq membres ont perdu leur `private` pour que cette extension les voie —
+/// `router`, `detailFullscreenPlace`, `accentColor`, `detailMediaSection` et
+/// `repostTranslation`. Ils restent INTERNES au module ; aucun n'est exposé
 /// hors de l'app.
 ///
 /// > Ce fichier avait déjà été découpé une fois (`PostDetailView+Canvas.swift`)
@@ -79,16 +76,9 @@ extension PostDetailView {
                         Text(repost.author)
                             .font(.footnote.weight(.semibold))
                             .foregroundColor(theme.accentText(repost.authorColor))
-                        HStack(spacing: MeeshySpacing.xs) {
-                            Text(repost.timestamp, style: .relative)
-                                .font(.caption2)
-                                .foregroundStyle(theme.textMuted)
-                            // Language flags for repost translations
-                            if let translations = repost.translations, !translations.isEmpty {
-                                repostLanguageFlags(repost)
-                                    .accessibilityHidden(true)
-                            }
-                        }
+                        Text(repost.timestamp, style: .relative)
+                            .font(.caption2)
+                            .foregroundStyle(theme.textMuted)
                     }
                     Spacer()
                 }
@@ -109,7 +99,7 @@ extension PostDetailView {
             // plain body here to avoid showing the same text twice, mirroring
             // the main-post guard (`if !post.isStory`) and `StoryRepostEmbedCell`.
             if !isStoryRepost, !repost.content.isEmpty {
-                let repostDisplayContent = repostEffectiveContent(repost)
+                let repostDisplayContent = repostTranslation.text(of: TranslatableContent(repost: repost))
                 Text(repostDisplayContent)
                     .font(.subheadline)
                     .foregroundColor(theme.textPrimary)
@@ -119,42 +109,10 @@ extension PostDetailView {
                     .padding(.horizontal, MeeshySpacing.md)
                     .padding(.bottom, MeeshySpacing.xsPlus)
                     .accessibilityLabel(String(format: String(localized: "a11y.post.repost_content", defaultValue: "Contenu repartagé : %@", bundle: .main), repostDisplayContent))
+                    .modifier(SocialTranslated(content: TranslatableContent(repost: repost), translation: repostTranslation))
 
-                // Inline secondary translation for repost
-                if let code = repostSecondaryLangCode,
-                   let secondaryText = repostSecondaryContent(repost, code: code) {
-                    let langColor = Color(hex: LanguageDisplay.colorHex(for: code))
-                    let display = LanguageDisplay.from(code: code)
-                    VStack(spacing: 0) {
-                        HStack(spacing: MeeshySpacing.xsPlus) {
-                            Rectangle().fill(langColor.opacity(0.4)).frame(height: 1)
-                            Circle().fill(langColor).frame(width: 3, height: 3)
-                            Rectangle().fill(langColor.opacity(0.4)).frame(height: 1)
-                        }
-                        VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
-                            if let display {
-                                HStack(spacing: MeeshySpacing.xxs) {
-                                    Text(display.flag).font(.caption2)
-                                    Text(display.name)
-                                        .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(langColor)
-                                }
-                            }
-                            Text(secondaryText)
-                                .font(.footnote)
-                                .foregroundStyle(theme.textPrimary.opacity(0.8))
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .padding(.vertical, MeeshySpacing.xsPlus)
-                        .padding(.horizontal, MeeshySpacing.sm)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(langColor.opacity(0.08))
-                        .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.xs))
-                    }
+                SocialTranslationMark(content: TranslatableContent(repost: repost), translation: repostTranslation, tint: theme.textMuted)
                     .padding(.horizontal, MeeshySpacing.md)
-                    .padding(.bottom, MeeshySpacing.xsPlus)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-                }
             }
 
             // Story-type repost — render the canvas. Unmuted by default to match
@@ -291,57 +249,5 @@ extension PostDetailView {
         )
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.top, MeeshySpacing.sm)
-    }
-
-    // MARK: - Repost Language Support
-
-    private func repostEffectiveContent(_ repost: RepostContent) -> String {
-        guard let code = repostActiveDisplayLangCode else {
-            return repost.resolved(preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post)).displayContent
-        }
-        if code == repost.originalLanguage?.lowercased() { return repost.content }
-        return repostSecondaryContent(repost, code: code) ?? repost.content
-    }
-
-    private func repostSecondaryContent(_ repost: RepostContent, code: String) -> String? {
-        if code == repost.originalLanguage?.lowercased() { return repost.content }
-        return repost.translations?.first(where: { $0.key.lowercased() == code })?.value.text
-    }
-
-    @ViewBuilder
-    private func repostLanguageFlags(_ repost: RepostContent) -> some View {
-        let origLang = repost.originalLanguage?.lowercased() ?? ""
-        let activeLang = repostActiveDisplayLangCode ?? origLang
-        let user = AuthManager.shared.currentUser
-        let flags: [String] = {
-            var all: [String] = origLang.isEmpty ? [] : [origLang]
-            var seen = Set(all)
-            for lang in ReaderPrism.resolve(for: user) {
-                let l = lang.lowercased()
-                if !seen.contains(l), repost.translations?.keys.contains(where: { $0.lowercased() == l }) == true {
-                    all.append(l); seen.insert(l)
-                }
-            }
-            return all.filter { $0 != activeLang }
-        }()
-
-        if !flags.isEmpty {
-            MetaSeparator().font(.caption2).foregroundStyle(theme.textMuted)
-            ForEach(flags, id: \.self) { code in
-                LanguageFlagChip(code: code, isActive: code == repostSecondaryLangCode) {
-                    if code == origLang {
-                        meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
-                            repostActiveDisplayLangCode = code
-                            repostSecondaryLangCode = nil
-                        }
-                    } else {
-                        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { repostSecondaryLangCode = repostSecondaryLangCode == code ? nil : code }
-                    }
-                }
-            }
-            // Décorative ici : le repartage n'ouvre pas la liste des langues,
-            // et les drapeaux voisins portent déjà l'information « traduit ».
-            TranslationsBadge()
-        }
     }
 }

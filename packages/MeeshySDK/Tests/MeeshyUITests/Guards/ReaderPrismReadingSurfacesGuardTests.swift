@@ -33,18 +33,17 @@ final class ReaderPrismReadingSurfacesGuardTests: XCTestCase {
 
     private static let feed = [
         "Main/Views/FeedSceneAutoplay.swift", "Main/Views/FeedPostCard.swift", "Main/Views/FeedPostEngagementState.swift",
-        "Main/Views/PostDetailView+Canvas.swift", "Main/Views/PostDetailView+Presentations.swift", "Main/Views/PostDetailView+Prism.swift",
-        "Main/Views/PostDetailView+RepostEmbed.swift", "Main/Views/PostTranslationSheet.swift", "Main/Services/NSEPendingPostConsumer.swift",
+        "Main/Views/PostDetailView+Canvas.swift", "Main/Views/PostDetailView+Presentations.swift",
+        "Main/Views/PostDetailView+RepostEmbed.swift", "Main/Services/NSEPendingPostConsumer.swift",
     ]
     private static let stories = [
         "Stories/Views/StoryViewerView.swift", "Stories/Views/StoryViewerView+PrefetchPipeline.swift",
-        "Stories/Views/StoryViewerView+Content+Comments.swift", "Stories/Views/StoryCommentsOverlayHost.swift", "Stories/Views/MyStoriesView.swift",
+        "Stories/Views/MyStoriesView.swift",
     ]
     private static let comments = [
-        // La feuille et le détail de post chargent par le fil partagé (`CommentThreadViewModel`, #13133)
-        // et demandent une traduction par `CommentSheetRules` : c'est là que le Prisme se lit.
-        "Main/Views/CommentRowView.swift", "Main/Views/CommentsSheetLiveSync.swift",
-        "Main/ViewModels/CommentThreadViewModel.swift", "Main/Views/CommentSheetRules.swift",
+        // La feuille et le détail de post chargent par le fil partagé (`CommentThreadViewModel`, #13133).
+        "Main/Views/CommentsSheetLiveSync.swift",
+        "Main/ViewModels/CommentThreadViewModel.swift",
         "Main/Views/FeedPostCard+CommentsPreview.swift", "Main/Services/ThreadRepliesLoader.swift",
     ]
 
@@ -62,7 +61,6 @@ final class ReaderPrismReadingSurfacesGuardTests: XCTestCase {
     /// du fil directement, les lignes de post et de story par la bascule
     /// partagée (#13133), dont `FeedCommentTranslationDisplayTests` prouve la règle.
     /// Les deux lignes montent la ligne méta commune `CommentMetaLine`, qui porte la bascule (#24936).
-    private static let commentChips = ["Main/Views/FeedPostCard+CommentsPreview.swift"]
     private static let sharedToggleRows = ["Stories/Views/StoryCommentRowView.swift", "Main/Views/CommentRowView.swift"]
     private static let sharedCommentHeader = "Main/Views/CommentRowParts.swift"
 
@@ -127,10 +125,8 @@ final class ReaderPrismReadingSurfacesGuardTests: XCTestCase {
         "Main/Services/StickerSendRoute.swift", "Main/ViewModels/Conversation/SealedStickerProofs.swift",
         "Main/Views/Bubble/BubbleContentBuilder.swift", "Main/Views/Bubble/BubbleProfileLinkCard.swift",
         "Main/Views/Bubble/CatalogueStickerArtwork.swift", "Main/Views/CommentAttachmentIntake.swift",
-        "Main/Views/CommentSheetRules.swift", "Main/Views/CommentStickerFace.swift",
-        "Main/Views/ConversationListView.swift", "Main/Views/FeedPostCard+Prism.swift",
-        "Main/Views/PostDetailView+Prism.swift", "Main/Views/PostDetailView+RepostEmbed.swift",
-        "Main/Views/PostTranslationSheet.swift",
+        "Main/Views/CommentStickerFace.swift", "Main/Views/ConversationListView.swift",
+        "Main/Services/SocialTranslation.swift",
     ]
 
     func test_whatIsDisplayed_goesThroughTheDisplayGate() throws {
@@ -146,22 +142,13 @@ final class ReaderPrismReadingSurfacesGuardTests: XCTestCase {
                        "ces sites affichent sans passer par ReaderPrism.displayed(for:as:) : l'original n'y est plus le défaut")
     }
 
-    func test_commentRows_nameTheServedLanguage_fromTheOrderedPrism() throws {
-        for path in Self.commentChips {
-            let code = try source(path)
-            XCTAssertTrue(code.contains("servedLanguage(preferredLanguages:"),
-                          "\(path) : la puce dit la langue SERVIE, pas le rang 1")
-            XCTAssertFalse(code.contains("let userLang: String"),
-                           "\(path) : une seule langue ne descend pas le Prisme")
-        }
+    func test_commentRows_carryTheOneTranslationMark() throws {
         for path in Self.sharedToggleRows {
             XCTAssertTrue(try source(path).contains("CommentMetaLine("),
-                          "\(path) : la ligne monte la ligne méta commune qui porte la bascule")
+                          "\(path) : la ligne monte la ligne méta commune qui porte la marque")
         }
-        XCTAssertTrue(try source(Self.sharedCommentHeader).contains("CommentTranslationChoice.translatedLanguage("),
-                      "\(Self.sharedCommentHeader) : la puce passe par la loi partagée")
-        XCTAssertTrue(try source("Main/Views/CommentRowAnatomy.swift").contains("translatedChipLanguage(readerLanguages:"),
-                      "la loi partagée nomme la langue servie")
+        XCTAssertTrue(try source(Self.sharedCommentHeader).contains("SocialTranslationMark("),
+                      "\(Self.sharedCommentHeader) : la marque de traduction est la seule (#26315)")
     }
 
     /// Aucun site de l'app, hors composition déclarée, ne lit les défauts de

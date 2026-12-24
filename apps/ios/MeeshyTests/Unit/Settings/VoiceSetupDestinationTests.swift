@@ -80,7 +80,5 @@ final class VoiceSetupDestinationTests: XCTestCase {
         XCTAssertTrue(notice.contains("VoiceSetupLauncher.open(.voice)"))
         let popup = try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Main/Views/ConversationLayers/ConversationBodyPresentations.swift")
         XCTAssertTrue(popup.contains("onConfigure: { VoiceSetupLauncher.open(.voice)"))
-        let language = try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Main/Components/MessageDetail/MessageLanguageDetailView.swift")
-        XCTAssertTrue(language.contains("VoiceSetupDestination.resolve(gap"))
     }
 }

@@ -67,13 +67,6 @@ class FeedViewModel: ObservableObject {
     /// Tracks postIds whose comments are currently being prefetched, to coalesce
     /// duplicate calls triggered by repeated cell .onAppear events.
     var prefetchingComments: Set<String> = []
-    /// PostIds dont le texte affiché a été fixé par une bascule MANUELLE du
-    /// lecteur (`setTranslationOverride`, tap sur un drapeau). Une traduction
-    /// arrivant ensuite par socket (#6531) merge dans `translations` mais ne
-    /// doit PAS re-résoudre l'affichage — sinon le choix explicite du lecteur
-    /// serait écrasé par la prochaine langue reçue. `clearTranslationOverride`
-    /// (retour au Prisme) retire le postId de cet ensemble.
-    var manualTranslationOverrides: Set<String> = []
 
     // MARK: - Persistence Layer
 

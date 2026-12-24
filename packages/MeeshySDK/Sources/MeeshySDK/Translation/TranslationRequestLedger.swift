@@ -48,6 +48,11 @@ public struct TranslationRequestLedger: Codable, Equatable, Sendable {
         entries.values.filter { $0.contentId == contentId }.map(\.request).sorted { $0.requestedAt < $1.requestedAt }
     }
 
+    /// Les demandes d'UN texte : une légende et le texte de sa publication se lisent au même endroit sans se mélanger.
+    public func requests(for target: TranslationRequest.Target) -> [TranslationRequest] {
+        entries.values.filter { $0.request.target == target }.map(\.request).sorted { $0.requestedAt < $1.requestedAt }
+    }
+
     public func runningLanguages(forContent contentId: String) -> [String] {
         requests(forContent: contentId).filter { !$0.state.isSettled }.map(\.targetLanguage)
     }

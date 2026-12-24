@@ -196,6 +196,7 @@ extension FeedPostCard {
             }
         }
         .modifier(MediaZoomSource(id: MediaZoomLaw.id(.audio, attachment.id), cornerRadius: MeeshyRadius.smPlus))
+        .modifier(SocialVoiceTranslated(voice: voice, place: .post(postId: post.id, commentId: nil), tint: Color(hex: accentColor)))
     }
 
     func documentMediaView(_ media: FeedMedia) -> some View {

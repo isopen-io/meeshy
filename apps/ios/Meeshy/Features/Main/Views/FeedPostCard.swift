@@ -49,7 +49,6 @@ struct FeedPostCard: View {
     var onRepost: ((String) -> Void)? = nil
     var onQuote: ((String) -> Void)? = nil
     var onBookmark: ((String) -> Void)? = nil
-    var onSelectLanguage: ((String, String) -> Void)? = nil // (postId, language)
     var onTapPost: ((FeedPost) -> Void)? = nil
     var onTapRepost: ((String) -> Void)? = nil
     /// Fired when the user taps "voir plus" to expand the truncated text. Lets a
@@ -91,14 +90,13 @@ struct FeedPostCard: View {
         get { commentsReplyTargetCell.wrappedValue }
         nonmutating set { commentsReplyTargetCell = Indirect(wrappedValue: newValue) }
     }
-    @State var showTranslationSheet = false
+    /// La langue choisie sur ce post, ses demandes et sa feuille (#26315).
+    @StateObject var translation = SocialTranslation()
     /// La feuille « Vues » de l'auteur — qui a vu, et ce que chacun a fait (#9727).
     @State var showViewersSheet = false
     @State var selectedProfileUser: ProfileSheetUser?
     @State var audioFullscreen: AudioFullscreenSource?
     @State var chosenAudioLanguages: [String: String] = [:]
-    @State var secondaryLangCode: String? = nil
-    @State var activeDisplayLangCode: String? = nil
     @State var fullscreenMediaId: String? = nil
     /// La scène par laquelle on ENTRE en plein écran — posée par le doigt sur
     /// une tuile de mosaïque ou une page de carrousel.
@@ -251,12 +249,6 @@ struct FeedPostCard: View {
                                 .accessibilityAddTraits(.isButton)
                                 .accessibilityHint(String(localized: "a11y.feed.post.see_more.hint", defaultValue: "Affiche le texte complet", bundle: .main))
                         }
-                    }
-
-                    if let content = secondaryContent, let code = secondaryLangCode {
-                        FeedPostSecondaryTranslationPanel(
-                            content: content, code: code, textFont: .footnote, horizontalInset: 0
-                        )
                     }
 
                 }
@@ -482,24 +474,7 @@ struct FeedPostCard: View {
         .sheet(isPresented: $showCommentsSheet, onDismiss: { commentsReplyTarget = nil }) {
             CommentsSheetView(post: post, accentColor: accentColor, initialReplyTarget: commentsReplyTarget)
         }
-        .sheet(isPresented: $showTranslationSheet) {
-            PostTranslationSheet(
-                post: post,
-                onSelectLanguage: { language in
-                    let langLower = language.lowercased()
-                    let isOriginal = langLower == post.originalLanguage?.lowercased()
-                    let hasTranslation = isOriginal || post.translations?.keys.contains(where: { $0.lowercased() == langLower }) == true
-                    if hasTranslation {
-                        meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
-                            activeDisplayLangCode = langLower
-                            secondaryLangCode = nil
-                        }
-                    } else {
-                        onSelectLanguage?(post.id, language)
-                    }
-                }
-            )
-        }
+        .modifier(SocialTranslated(content: translatable, translation: translation))
         .profileCover(item: $selectedProfileUser) { user in
             let mood = moodLookup?(user.userId ?? "")
             let isPostAuthor = user.userId == post.authorId

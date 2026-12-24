@@ -7,68 +7,28 @@ import MeeshyUI
 // 1 200 lignes et le préchauffage du pager devait y entrer. Le CHROME d'une
 // page de réel — rangée méta, barre de lecture, poster.
 
-// MARK: - Reel Language Flags (Prisme Linguistique)
+// MARK: - Rangée méta
 
-/// Meta row for a reel — mirrors the conversation message-bubble footer
-/// (`BubbleFooter.metaLeading`): the timestamp, then the translate toggle
-/// (`🌐`, stable position), then the available-language flag pills. Tapping a
-/// flag reads that language; the active one is underlined in its language color.
-/// The translate toggle flips between the viewer's preferred translation and the
-/// original. (Per-language is a LOCAL switch over the post's pre-loaded
-/// translations — iOS has no on-demand post-translation request path.)
+/// La date du réel et « Voir en français » ou « Voir l'original » quand son contenu se traduit (#26315).
 struct ReelMetaRow: View {
     let timestamp: String
-    let originalLanguage: String?
-    let translationLanguages: [String]
-    let selectedLanguage: String?
-    var onSelectLanguage: (String) -> Void
-
-    /// Deduped, ordered (original first), capped at 4 to stay discreet.
-    private var codes: [String] {
-        var seen = Set<String>()
-        var ordered: [String] = []
-        func add(_ raw: String?) {
-            guard let code = raw, !code.isEmpty, !seen.contains(code.lowercased()) else { return }
-            seen.insert(code.lowercased())
-            ordered.append(code)
-        }
-        add(originalLanguage)
-        translationLanguages.sorted().forEach { add($0) }
-        return Array(ordered.prefix(4))
-    }
+    let content: TranslatableContent?
+    @ObservedObject var translation: SocialTranslation
 
     var body: some View {
         HStack(spacing: MeeshySpacing.sm) {
             Text(timestamp)
                 .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
                 .foregroundColor(MeeshyColors.mediaChromeTertiary)
-
-            if !codes.isEmpty {
-                // Translation flags only (the translate toggle is disabled for now):
-                // tap a flag to read that language; the active one is underlined.
-                HStack(spacing: MeeshySpacing.xsPlus) {
-                    ForEach(codes, id: \.self) { code in
-                        // Registre `.overlay` : la rangée flotte au-dessus de la
-                        // vidéo, dont le tap pilote la lecture. Des cibles de
-                        // 44 pt y prendraient une bande de 44 pt au geste de
-                        // lecture — 32 pt suffisent et restent au-dessus des
-                        // ~16 pt que servait la puce d'origine.
-                        LanguageFlagChip(
-                            code: code,
-                            isActive: selectedLanguage?.lowercased() == code.lowercased(),
-                            metrics: .overlay
-                        ) {
-                            onSelectLanguage(code)
-                        }
-                    }
-                }
+            if let content {
+                SocialTranslationMark(content: content, translation: translation, tint: MeeshyColors.mediaChromeForeground)
             }
         }
-        // Une ombre pour la rangée, pas une par horodatage, drapeau et
-        // soulignement (#9702) : au-dessus d'une vidéo qui joue, chaque passe
-        // se recompose à chaque image. Les feuilles ne se chevauchent pas.
+        // Une ombre pour la rangée, pas une par feuille (#9702) : au-dessus d'une vidéo qui joue, chaque passe se
+        // recompose à chaque image.
         .compositingGroup()
         .shadow(color: .black.opacity(0.4), radius: 3, y: 1)
+        .modifier(SocialTranslated(content: content, translation: translation, surface: .dark))
     }
 }
 

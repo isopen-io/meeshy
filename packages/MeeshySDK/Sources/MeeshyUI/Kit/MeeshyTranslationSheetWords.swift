@@ -86,6 +86,11 @@ public nonisolated struct MeeshyTranslationSheetWords: Sendable {
         String(localized: "kit.translation_sheet.report", defaultValue: "Traduction incorrecte", bundle: bundle, locale: locale)
     }
 
+    /// Le seul remède à un refus de consentement vocal.
+    public var configureVoice: String {
+        String(localized: "kit.translation_sheet.configure_voice", defaultValue: "Configurer ma voix", bundle: bundle, locale: locale)
+    }
+
     public func retry(in language: String) -> String {
         String(format: String(localized: "kit.translation_sheet.retry_in", defaultValue: "Réessayer en %@", bundle: bundle, locale: locale), language)
     }

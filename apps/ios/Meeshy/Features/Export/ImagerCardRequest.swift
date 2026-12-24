@@ -33,7 +33,7 @@ enum ImagerCardRequest {
         if lead != nil { painted.media = [] }
         let audio = MessageCardExportMenu.servedAudioLanguages(
             of: painted.media, originalLanguage: post.originalLanguage,
-            prism: ConversationLanguagePreferences(user: AuthManager.shared.currentUser).resolved)
+            prism: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .voice))
         guard let subject = MessageCardSubject.of(
             post: painted, viewer: viewer,
             preferredLanguages: preferredLanguages ?? ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post),
