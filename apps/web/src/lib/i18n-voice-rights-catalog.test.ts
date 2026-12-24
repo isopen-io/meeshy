@@ -37,7 +37,7 @@ describe('le catalogue « Voix »', () => {
 
   test('le réglage ne parle pas d’âge, dans aucune langue (#26323)', async () => {
     for (const [language, catalog] of await loadAll()) {
-      expect({ language, caption: catalog['voiceRights.caption.voice-cloning'] }).not.toEqual({ language, caption: expect.stringMatching(/18/) });
+      expect({ language, ditUnAge: /18/.test(String(catalog['voiceRights.caption.voice-cloning'])) }).toEqual({ language, ditUnAge: false });
     }
   });
 

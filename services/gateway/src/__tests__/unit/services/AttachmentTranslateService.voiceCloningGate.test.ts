@@ -83,7 +83,7 @@ function setup(births: { requester: Date | null; sender: Date | null }, senderUs
           : null),
     },
     userPreferences: { findUnique: jest.fn(async () => null) },
-    userVoiceModel: { findUnique: jest.fn(async () => null) },
+    userVoiceModel: { findUnique: jest.fn(async (_query: { where: { userId: string } }) => null) },
   };
   translateSync.mockClear();
   translateAsync.mockClear();

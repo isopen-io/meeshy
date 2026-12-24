@@ -176,7 +176,8 @@ class TranslationStage:
         original_sender_id: Optional[str] = None,
         existing_voice_profile: Optional[Dict[str, Any]] = None,
         use_original_voice: bool = True,
-        generate_voice_clone: bool = True
+        generate_voice_clone: bool = True,
+        learn_from_audio: bool = True
     ) -> Tuple[Optional[VoiceModel], str]:
         """
         Create or retrieve voice model for TTS.
@@ -194,6 +195,7 @@ class TranslationStage:
             existing_voice_profile: Voice profile from Gateway
             use_original_voice: Use original sender's voice
             generate_voice_clone: Enable voice cloning
+            learn_from_audio: False when the main speaker may be someone else
 
         Returns:
             Tuple of (VoiceModel, effective_user_id)
@@ -227,6 +229,10 @@ class TranslationStage:
                             f"user={voice_owner_id}, quality={voice_model.quality_score:.2f}"
                         )
                         return voice_model, voice_owner_id
+
+            if not learn_from_audio:
+                logger.info("[TRANSLATION_STAGE] Several speakers, author not recognised: no voice learned")
+                return None, voice_owner_id
 
             # Option 2: Create from audio source
             logger.info(

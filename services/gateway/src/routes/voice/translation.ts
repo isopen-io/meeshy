@@ -11,6 +11,7 @@ import { attachmentSideContentIsProducible } from '../../services/attachments/at
 import { ConsentValidationService } from '../../services/ConsentValidationService';
 import { serverReadsAttachmentCarrier } from '../../services/attachments/attachmentCarrierServerReadable';
 import { gatedVoiceClone, reusableVoiceTracks } from '../../services/voice-cloning-gate';
+import { diffTranslationTargets } from '../../utils/translation-targets';
 import { logger } from '../../utils/logger';
 import { sendSuccess, sendError, sendForbidden, sendInternalError, sendNotFound, sendUnauthorized, sendBadRequest } from '../../utils/response';
 import { toServedJob, toCancelOutcome, isTranslatorNotFound } from './servedJob';
@@ -319,7 +320,9 @@ export function registerTranslationRoutes(
 
       const reusableAudios = await reusableVoiceTracks(prisma, attachmentId!, existingData.translatedAudios ?? []);
 
-      if (reusableAudios.length > 0) {
+      const missingLanguages = diffTranslationTargets(targetLanguages ?? [], reusableAudios.map((track) => track.targetLanguage)).missing;
+
+      if (reusableAudios.length > 0 && missingLanguages.length === 0) {
         return sendSuccess(reply, {
           taskId: null,
           status: 'completed',
@@ -330,7 +333,7 @@ export function registerTranslationRoutes(
       }
 
       const result = await translationService.translateAttachment(attachmentId!, {
-        targetLanguages,
+        targetLanguages: missingLanguages.length > 0 ? missingLanguages : targetLanguages,
         generateVoiceClone: generateVoiceClone ?? true
       });
 

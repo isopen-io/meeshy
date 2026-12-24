@@ -234,7 +234,7 @@ describe('POST /api/v1/voice/translate — attachmentId with existing translatio
     translationService.getAttachmentWithTranscription = jest.fn<any>().mockResolvedValue({
       attachment: { id: 'att-1' },
       transcription: { text: 'hello' },
-      translatedAudios: [{ language: 'fr' }],
+      translatedAudios: [{ targetLanguage: 'fr' }],
     });
     const { app } = await buildApp({ translationService });
     const res = await app.inject({
@@ -248,6 +248,19 @@ describe('POST /api/v1/voice/translate — attachmentId with existing translatio
 });
 
 describe('POST /api/v1/voice/translate — attachmentId kicks off translation', () => {
+  it('refait la langue demandée quand seule une AUTRE langue reste servable (#26323)', async () => {
+    const translationService = makeTranslationService();
+    translationService.getAttachmentWithTranscription = jest.fn<any>().mockResolvedValue({
+      attachment: { id: 'att-1' },
+      transcription: { text: 'hello' },
+      translatedAudios: [{ targetLanguage: 'fr', voiceCloned: true }, { targetLanguage: 'es', voiceCloned: false }],
+    });
+    const { app } = await buildApp({ translationService });
+    await app.inject({ method: 'POST', url: `${PREFIX}/translate`, payload: { attachmentId: 'att-1', targetLanguages: ['fr', 'es'] } });
+    expect(translationService.translateAttachment).toHaveBeenCalledWith('att-1', expect.objectContaining({ targetLanguages: ['fr'] }));
+    await app.close();
+  });
+
   it('ne ressert pas une piste clonée sans l’accord actuel de la personne qui parle (#26323)', async () => {
     const translationService = makeTranslationService();
     translationService.getAttachmentWithTranscription = jest.fn<any>().mockResolvedValue({

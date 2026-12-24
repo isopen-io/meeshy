@@ -334,7 +334,7 @@ describe('POST /api/v1/voice/translate', () => {
       getAttachmentWithTranscription: jest.fn<any>().mockResolvedValue({
         attachment: { id: 'att-1' },
         transcription: { text: 'bonjour', language: 'fr' },
-        translatedAudios: [{ language: 'en', audioUrl: 'http://example.com/audio.mp3' }],
+        translatedAudios: [{ targetLanguage: 'en', audioUrl: 'http://example.com/audio.mp3' }],
       }),
     });
     const cachedApp = await buildApp({ translationService: translSvc });

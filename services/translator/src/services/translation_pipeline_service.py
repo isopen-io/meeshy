@@ -556,6 +556,11 @@ class TranslationPipelineService:
             # ═══════════════════════════════════════════════════════════════
             # ÉTAPE 3: CLONAGE VOCAL (si activé)
             # ═══════════════════════════════════════════════════════════════
+            from .audio_pipeline.voice_cloning_guards import (
+                takes_multi_speaker_path,
+                voice_owner_is_the_only_or_main_speaker,
+            )
+
             voice_model = None
             voice_model_user_id = job.original_sender_id or job.user_id
 
@@ -569,7 +574,12 @@ class TranslationPipelineService:
                         audio_path=audio_path,
                         audio_duration_ms=result.original_duration_ms,
                         original_sender_id=job.original_sender_id,
-                        existing_voice_profile=None
+                        existing_voice_profile=None,
+                        learn_from_audio=voice_owner_is_the_only_or_main_speaker(
+                            getattr(transcription, 'speaker_count', None),
+                            getattr(transcription, 'sender_speaker_id', None),
+                            getattr(transcription, 'primary_speaker_id', None),
+                        )
                     )
                     if voice_model:
                         result.voice_cloned = True
@@ -598,7 +608,6 @@ class TranslationPipelineService:
             logger.info(f"   └─ has segments: {segments_count > 0}")
 
             # #17309 — un modèle de voix par locuteur : seulement si la passerelle autorise le clonage.
-            from .audio_pipeline.voice_cloning_guards import takes_multi_speaker_path
             is_multi_speaker = takes_multi_speaker_path(
                 speaker_count=speaker_count,
                 segments=result.transcription_segments,

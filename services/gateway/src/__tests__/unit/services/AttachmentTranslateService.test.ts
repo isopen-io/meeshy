@@ -964,6 +964,23 @@ describe('AttachmentTranslateService', () => {
       );
     });
 
+    it('garde les langues que la copie portait déjà (#26323)', async () => {
+      const already = createMockTranslationsJSON(['es']);
+      const copy = createMockAttachment({
+        id: 'att-forwarded', isForwarded: true, forwardedFromAttachmentId: 'att-original', translations: already,
+        message: { id: 'msg-forwarded', conversationId: 'conv-123', senderId: 'user-forwarder' },
+      });
+      const french = createMockTranslationsJSON(['fr']);
+      servePieces(prisma, copy, createMockAttachment({ id: 'att-original', translations: french, message: { senderId: 'user-original' } }));
+      prisma.messageAttachment.update.mockResolvedValue({});
+
+      await service.translate('user-forwarder', 'att-forwarded', { targetLanguages: ['fr'] });
+
+      expect(prisma.messageAttachment.update).toHaveBeenCalledWith({
+        where: { id: 'att-forwarded' }, data: { translations: { ...already, ...french } },
+      });
+    });
+
     it('should handle errors gracefully during copy', async () => {
       const cachedTranslationsJSON = createMockTranslationsJSON(['fr']);
 

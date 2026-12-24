@@ -623,8 +623,8 @@ export class AttachmentTranslateService {
    * Les fichiers audio ne sont PAS dupliqués - on référence les mêmes URLs.
    *
    * IMPORTANT: Ceci préserve les traductions existantes sans retraduire.
-   * Pour les nouvelles langues demandées, elles seront traitées avec le profil vocal
-   * du forwarder (userId actuel) et non de l'émetteur original.
+   * Les langues déjà portées par la copie y restent ; la voix est toujours celle de
+   * l'AUTEUR du vocal (#26323), jamais celle de qui le transfère.
    */
   private async _copyTranslationsForForward(
     originalAttachmentId: string,
@@ -676,9 +676,11 @@ export class AttachmentTranslateService {
         ? Object.fromEntries(Object.entries(allTranslations).filter(([language]) => reusableLanguages.has(language)))
         : undefined;
       if (sourceTranslations) {
+        const target = await this.prisma.messageAttachment.findUnique({ where: { id: targetAttachmentId }, select: { translations: true } });
+        const kept = (target?.translations as unknown as AttachmentTranslations | null) ?? {};
         await this.prisma.messageAttachment.update({
           where: { id: targetAttachmentId },
-          data: { translations: sourceTranslations as unknown as Prisma.InputJsonValue }
+          data: { translations: { ...kept, ...sourceTranslations } as unknown as Prisma.InputJsonValue }
         });
 
         const translationCount = Object.keys(sourceTranslations).length;

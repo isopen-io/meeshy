@@ -1916,6 +1916,8 @@ export class MessageTranslationService extends EventEmitter {
           const trackLocation = await saveTranslatedTrack(this.prisma, {
             translatedDir, filename: `${jobMetadata.attachmentId}_${translation.targetLanguage}.mp3`, attachmentId: jobMetadata.attachmentId,
             language: translation.targetLanguage, binary: (translation as any)._audioBinary, base64: translation.audioBase64,
+            // Ni octets ni adresse : la synthèse a échoué, aucune piste ne suivra.
+            textOnly: !(translation as any)._audioBinary && !translation.audioBase64 && !translation.audioUrl,
           });
 
           // Ajouter/mettre à jour la traduction dans le map avec segments (format BD)
