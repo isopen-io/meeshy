@@ -23,6 +23,8 @@ type World = {
   readonly user?: Row;
   readonly audio?: Row;
   readonly payload?: Row;
+  readonly author?: { readonly id: string; readonly accepts: boolean };
+  readonly stored?: readonly Row[];
   readonly failing?: 'messageAttachment' | 'message' | 'participant' | 'user';
 };
 
@@ -46,7 +48,7 @@ const ROUTES = [
 
 async function ask(url: string, world: World = {}) {
   const service = {
-    getAttachmentWithTranscription: jest.fn(async () => ({ attachment: { id: PIECE }, transcription: null, translatedAudios: [] })),
+    getAttachmentWithTranscription: jest.fn(async () => ({ attachment: { id: PIECE }, transcription: null, translatedAudios: world.stored ?? [] })),
     translateAttachment: jest.fn(async (_id: string, _options: Row) => ({ taskId: 't', attachment: { id: PIECE } })),
     transcribeAttachment: jest.fn(async () => ({ taskId: 't', attachment: { id: PIECE } })),
   };
@@ -56,7 +58,7 @@ async function ask(url: string, world: World = {}) {
   };
   const message = {
     ...PLAIN, id: 'm', conversationId: 'c', senderId: 'p2', createdAt: new Date(), deletedAt: null, expiresAt: null, ephemeralDuration: null,
-    conversation: { encryptionMode: null }, ...world.message,
+    conversation: { encryptionMode: null }, sender: { userId: world.author?.id ?? null }, ...world.message,
   };
   const attached = { ...PLAIN, messageId: 'm', uploadedBy: 'autre', ...world.piece };
   const piece = world.piece === null ? null : { ...attached, message: attached.messageId === null ? null : message };
@@ -70,7 +72,12 @@ async function ask(url: string, world: World = {}) {
     message: { findUnique: read('message', (query) => selected(message, query)) },
     participant: { findFirst: read('participant', () => (world.member === false ? null : { id: 'p1', userId: READER, joinedAt: new Date(0) })) },
     messageStatusEntry: { findFirst: jest.fn(async () => world.status ?? null) },
-    user: { findUnique: read('user', (query) => selected({ ...CONSENTED, ...world.user }, query)) },
+    user: {
+      findUnique: read('user', (query: Selection & { readonly where?: { readonly id?: string } }) => {
+        const refused = world.author !== undefined && query.where?.id === world.author.id && !world.author.accepts;
+        return selected({ ...CONSENTED, ...(refused ? { voiceDataConsentAt: null } : {}), ...world.user }, query);
+      }),
+    },
     userPreferences: { findUnique: jest.fn(async () => (world.audio ? { audio: world.audio } : null)) },
   };
   const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
@@ -161,6 +168,37 @@ describe.each(ROUTES.slice(0, 2))('%s, avant d’envoyer un vocal à traduire', 
     expect(status).toBe(500);
     expect(asked).toBe(0);
   });
+});
+
+describe.each(ROUTES.slice(0, 2))('%s, selon le message qui porte le vocal', (url, _code, accepted) => {
+  const AUTHOR = '507f1f77bcf86cd799439012';
+
+  it('un vocal que le serveur ne traite pas répond un refus neutre, et rien ne part', async () => {
+    const { status, body, text, translated } = await ask(url, { author: { id: AUTHOR, accepts: false } });
+    expect(status).toBe(403);
+    expect(body).toMatchObject({ success: false, code: 'AUDIO_NOT_PROCESSABLE' });
+    expect(body).not.toHaveProperty('requiredConsents');
+    expect(text).not.toMatch(/author|sender|consent|enable/i);
+    expect(translated).toEqual([]);
+  });
+
+  it.each<[string, World]>([
+    ['d’un auteur qui accepte', { author: { id: AUTHOR, accepts: true } }],
+    ['de l’appelant lui-même', { author: { id: READER, accepts: true } }],
+    ['d’un auteur sans compte', {}],
+  ])('un vocal %s part au service', async (_name, world) => {
+    const { status, translated } = await ask(url, world);
+    expect(status).toBe(accepted);
+    expect(translated).toHaveLength(1);
+  });
+});
+
+it('/voice/translate rend une traduction déjà enregistrée, sans rien relancer', async () => {
+  const stored = [{ targetLanguage: 'fr', translatedText: 'à demain' }];
+  const { status, text, translated } = await ask('/voice/translate', { author: { id: '507f1f77bcf86cd799439012', accepts: false }, stored });
+  expect(status).toBe(200);
+  expect(text).toContain('à demain');
+  expect(translated).toEqual([]);
 });
 
 describe.each(ROUTES.slice(0, 2))('%s, avec le son dans la requête', (url, _code, accepted) => {

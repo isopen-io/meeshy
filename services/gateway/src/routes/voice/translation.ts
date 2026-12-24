@@ -19,6 +19,7 @@ import {
   creditAcceptedTranslationRequest,
   lazyTranslationRequestEngagement
 } from '../../services/messaging/translationRequestCredit';
+import { AUDIO_NOT_PROCESSABLE, audioProcessableForAuthor } from '../../services/attachments/audioServerProcessing';
 import {
   voiceTranslationResultSchema,
   voiceTranslatedAudioSchema,
@@ -244,7 +245,7 @@ export function registerTranslationRoutes(
           ...errorResponseSchema
         },
         403: {
-          description: 'End-to-end encrypted attachment (E2EE_NOT_TRANSLATABLE), or consent missing: audio transcription (AUDIO_TRANSCRIPTION_NOT_ENABLED), audio translation (AUDIO_TRANSLATION_NOT_ENABLED), voice cloning when requested (VOICE_CLONING_NOT_ENABLED)',
+          description: 'End-to-end encrypted attachment (E2EE_NOT_TRANSLATABLE), or consent missing: audio transcription (AUDIO_TRANSCRIPTION_NOT_ENABLED), audio translation (AUDIO_TRANSLATION_NOT_ENABLED), voice cloning when requested (VOICE_CLONING_NOT_ENABLED), or audio the server does not process (AUDIO_NOT_PROCESSABLE)',
           ...errorResponseSchema
         },
         404: {
@@ -335,6 +336,10 @@ export function registerTranslationRoutes(
           transcription: existingData.transcription,
           translatedAudios: existingData.translatedAudios
         });
+      }
+
+      if (!(await audioProcessableForAuthor(prisma, { attachmentId: attachmentId!, requesterUserId: userId }))) {
+        return sendForbidden(reply, AUDIO_NOT_PROCESSABLE.code, AUDIO_NOT_PROCESSABLE);
       }
 
       const result = await translationService.translateAttachment(attachmentId!, {
@@ -443,7 +448,7 @@ export function registerTranslationRoutes(
           ...errorResponseSchema
         },
         403: {
-          description: 'End-to-end encrypted attachment (E2EE_NOT_TRANSLATABLE), or consent missing: audio transcription (AUDIO_TRANSCRIPTION_NOT_ENABLED), audio translation (AUDIO_TRANSLATION_NOT_ENABLED), voice cloning when requested (VOICE_CLONING_NOT_ENABLED)',
+          description: 'End-to-end encrypted attachment (E2EE_NOT_TRANSLATABLE), or consent missing: audio transcription (AUDIO_TRANSCRIPTION_NOT_ENABLED), audio translation (AUDIO_TRANSLATION_NOT_ENABLED), voice cloning when requested (VOICE_CLONING_NOT_ENABLED), or audio the server does not process (AUDIO_NOT_PROCESSABLE)',
           ...errorResponseSchema
         },
         404: {
@@ -526,6 +531,10 @@ export function registerTranslationRoutes(
 
       if (!(await ensureVoiceTranslationConsented(reply, prisma, userId, generateVoiceClone))) {
         return;
+      }
+
+      if (!(await audioProcessableForAuthor(prisma, { attachmentId: attachmentId!, requesterUserId: userId }))) {
+        return sendForbidden(reply, AUDIO_NOT_PROCESSABLE.code, AUDIO_NOT_PROCESSABLE);
       }
 
       const result = await translationService.translateAttachment(attachmentId!, {

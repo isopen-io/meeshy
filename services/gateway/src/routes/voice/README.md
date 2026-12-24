@@ -78,6 +78,7 @@ Réponses du chemin `attachmentId`, et des consentements sur le chemin `audioBas
 | transcription audio non consentie par l'appelant | `/transcribe` par `attachmentId`, `/translate` et `/translate/async` par les deux chemins | 403 `AUDIO_TRANSCRIPTION_NOT_ENABLED` |
 | traduction audio non consentie par l'appelant | `/translate`, `/translate/async`, par les deux chemins | 403 `AUDIO_TRANSLATION_NOT_ENABLED` |
 | clonage demandé sans consentement au clonage | `/translate`, `/translate/async`, par les deux chemins | 403 `VOICE_CLONING_NOT_ENABLED` |
+| vocal que le serveur ne traite pas, sans traduction déjà enregistrée | `/translate`, `/translate/async` | 403 `AUDIO_NOT_PROCESSABLE`, sans raison |
 | vocal à vue unique, flouté ou éphémère | `/transcribe` | 403 `PROTECTED_NOT_TRANSCRIBABLE` |
 
 ### `analysis.ts`
