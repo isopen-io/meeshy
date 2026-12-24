@@ -1,0 +1,99 @@
+/** Les plafonds des dépôts (#25158, § 6.6) : chacun mène au parcours du code, sauf le quota, qui vaut pour les deux. */
+import { KERNEL_DEPOSIT_LIMITS } from '@meeshy/shared/types/kernel-deposit';
+import { KERNEL_VAULT_QUOTA } from '../KernelVaultService';
+import { EPOCH, kernelWorld, sealOf } from './kernel-deposit-world';
+
+const GIB = 1024 ** 3;
+type World = Awaited<ReturnType<typeof kernelWorld>>;
+
+const rows = (w: World, count: number, change: Record<string, unknown> = {}) => {
+  for (let n = 0; n < count; n += 1) {
+    w.prisma.kernelItem.rows.push({
+      id: `${n}`.padStart(24, 'f'), vaultId: w.vaultId, clientItemId: `x${n}`, category: 'VIDEO', cipherSize: 65_536, epoch: EPOCH, state: 'DEPOSITED', depositKeyId: 'k', ...change,
+    });
+  }
+};
+const INBOX_FULL = { status: 409, code: 'KERNEL_DEPOSIT_INBOX_FULL' };
+const codeStillWorks = async (w: World) => expect((await w.addWithCode('par-le-code')).data.state).toBe('COMMITTED');
+
+describe('les jetons', () => {
+  const redisDown = { pipeline: () => { throw new Error('redis muet'); } };
+
+  it.each([['Redis absent', null], ['Redis muet', redisDown]])('%s : 300 par heure, reprises au même sceau comprises', async (_what, redis) => {
+    const w = await kernelWorld({ redis });
+    for (let n = 0; n < KERNEL_DEPOSIT_LIMITS.tokensPerHour; n += 1) expect((await w.start('un')).status).toBe(200);
+    const refused = await w.start('un');
+    expect(refused).toMatchObject({ status: 429, code: 'KERNEL_DEPOSIT_BUDGET_EXCEEDED' });
+    expect(refused.json.retryAfter).toBe(Number(refused.headers['retry-after']));
+    expect(Number(refused.headers['retry-after'])).toBeGreaterThan(0);
+    await codeStillWorks(w);
+  });
+
+  it('un élément déjà gardé n’en prend pas', async () => {
+    const w = await kernelWorld();
+    await w.deposit('garde');
+    for (let n = 1; n < KERNEL_DEPOSIT_LIMITS.tokensPerHour; n += 1) await w.start('un');
+    expect((await w.start('garde')).status).toBe(200);
+    expect((await w.start('un')).status).toBe(429);
+  });
+});
+
+describe('la place', () => {
+  it('20 dépôts en cours', async () => {
+    const w = await kernelWorld();
+    rows(w, KERNEL_DEPOSIT_LIMITS.pendingPerVault - 1, { state: 'PENDING' });
+    expect((await w.start('un')).status).toBe(200);
+    expect(await w.start('deux')).toMatchObject({ status: 429, code: 'KERNEL_DEPOSIT_BUDGET_EXCEEDED' });
+    expect((await w.start('un')).status).toBe(200);
+    await codeStillWorks(w);
+  });
+
+  it('la boîte : 200 éléments ; un illisible en sort, un converti aussi', async () => {
+    const w = await kernelWorld();
+    rows(w, KERNEL_DEPOSIT_LIMITS.inboxItems);
+    expect(await w.start('un')).toMatchObject(INBOX_FULL);
+    await codeStillWorks(w);
+    w.prisma.kernelItem.rows[0].depositUnreadableAt = new Date();
+    expect((await w.start('un')).status).toBe(200);
+    expect(await w.start('deux')).toMatchObject(INBOX_FULL);
+    delete w.prisma.kernelItem.rows[1].depositKeyId;
+    expect((await w.start('deux')).status).toBe(200);
+  });
+
+  it('la boîte : 4 Gio, dépôts en cours compris', async () => {
+    const w = await kernelWorld();
+    rows(w, 3, { cipherSize: GIB });
+    rows(w, 1, { cipherSize: GIB - 65_536, state: 'PENDING', id: 'e'.repeat(24), clientItemId: 'en-cours' });
+    expect((await w.start('un')).status).toBe(200);
+    expect(await w.start('deux')).toMatchObject(INBOX_FULL);
+  });
+
+  it('le quota du coffre vaut pour les deux chemins, illisibles compris', async () => {
+    const w = await kernelWorld();
+    rows(w, KERNEL_VAULT_QUOTA.bytes / GIB, { cipherSize: GIB, depositUnreadableAt: new Date() });
+    const full = { status: 409, code: 'KERNEL_QUOTA_EXCEEDED' };
+    expect(await w.start('un')).toMatchObject(full);
+    expect(await w.addWithCode('un')).toMatchObject(full);
+  });
+
+  it('coffre plein : le code reprend un dépôt coupé à taille égale, pas en plus gros', async () => {
+    const w = await kernelWorld();
+    await w.start('un');
+    rows(w, KERNEL_VAULT_QUOTA.items - 1, { state: 'COMMITTED', depositKeyId: undefined });
+    expect((await w.addWithCode('un')).data.state).toBe('COMMITTED');
+    const heavy = await kernelWorld();
+    await heavy.start('un');
+    rows(heavy, KERNEL_VAULT_QUOTA.bytes / GIB - 1, { cipherSize: GIB, state: 'COMMITTED', depositKeyId: undefined });
+    rows(heavy, 1, { cipherSize: GIB - 65_536, state: 'COMMITTED', depositKeyId: undefined, id: 'e'.repeat(24), clientItemId: 'y' });
+    expect(await heavy.addWithCode('un', undefined, { cipherSize: 200_000 })).toMatchObject({ code: 'KERNEL_QUOTA_EXCEEDED' });
+    expect((await heavy.addWithCode('un')).data.state).toBe('COMMITTED');
+  });
+
+  it('remplacer un dépôt expiré ne compte pas deux fois', async () => {
+    const w = await kernelWorld();
+    await w.start('un');
+    rows(w, KERNEL_DEPOSIT_LIMITS.inboxItems - 1);
+    w.advance(KERNEL_DEPOSIT_LIMITS.tokenTtlMs);
+    expect((await w.start('un', { depositSeal: sealOf('autre') })).status).toBe(200);
+  });
+});

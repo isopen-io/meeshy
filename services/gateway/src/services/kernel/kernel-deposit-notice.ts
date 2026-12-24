@@ -52,8 +52,8 @@ export async function announceWaitingDeposits(fastify: FastifyInstance, { userId
     try {
       const user = await fastify.prisma.user.findUnique({ where: { id: userId }, select: RECIPIENT_LANG_SELECT });
       const lang = recipientLanguage(user, 'fr');
-      const content = WAITING_DEPOSITS_TEXT[lang.split('-')[0]!] ?? WAITING_DEPOSITS_TEXT.en!;
-      await notificationService.createSystemNotification({ recipientUserId: userId, content, systemType: 'feature', lang });
+      const content = WAITING_DEPOSITS_TEXT[lang] ?? WAITING_DEPOSITS_TEXT.en!;
+      if (!(await notificationService.createSystemNotification({ recipientUserId: userId, content, systemType: 'feature', lang }))) await releaseDay(fastify, userId);
     } catch (error) {
       await releaseDay(fastify, userId);
       throw error;
