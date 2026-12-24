@@ -191,6 +191,15 @@ const quoteSkinIsNeutral = (page) =>
 /** `contrastOf` vit désormais dans `./lib/contrast.mjs` (source unique,
  *  #5559 revue-correction — voir son en-tête pour la méthode). */
 
+/** Une rangée réagie du Salon Rivière : sa bande de focus porte toujours un contrôle. */
+const STRIP_ROW = 'riv-18';
+/** La hauteur d'une rangée sans sa ligne basse (traduction, réactions, réserve de la bande). */
+const rowBodyHeight = (node) => {
+  const li = node.closest('li');
+  const line = li?.querySelector('[data-row-bottom-line]') ?? li?.querySelector('[data-focus-reserve]')?.parentElement;
+  return Math.round((li?.getBoundingClientRect().height ?? 0) - (line?.getBoundingClientRect().height ?? 0));
+};
+
 /**
  * LE GESTE SOUTENU (#5648) — `page.mouse.wheel` toutes les 100 ms, la même
  * cadence que la porte DURÉE de `FocalMagnificationLaw` (`sustainedMs`,
@@ -455,6 +464,14 @@ const noRowCarriesContinuousPerspective = (page) =>
   // la hauteur de la rangée élue (correction de revue #5648, défaut
   // bloquant 3 : la ligne basse était DÉMONTÉE plutôt qu'effacée, ce
   // qu'aucun témoin d'AVANT cette correction n'attrapait).
+  await scrollRowIntoView(page, STRIP_ROW);
+  const restingBodyHeight = await page.locator(`main [data-row="${STRIP_ROW}"]`).first().evaluate(rowBodyHeight);
+  await page.evaluate(() => {
+    const m = document.querySelector('main');
+    if (m) m.scrollTop = m.scrollHeight;
+  });
+  await page.waitForTimeout(100);
+
   // (2) DÉFILEMENT SOUTENU (4 200 ms ≥ SUSTAINED_SCROLL_MS, jamais ≥ 1 200 px/s
   // sur un seul pas) : EXACTEMENT une rangée élue, avec sa carte, son chip
   // d’identité et son tampon.
@@ -462,7 +479,7 @@ const noRowCarriesContinuousPerspective = (page) =>
   // L'HORLOGE DU REPOS part du DERNIER `wheel`, pas de la fin des assertions
   // qui suivent : sans ce repère, l'échantillonnage du fondu (plus bas)
   // tombait entièrement AVANT le passage à `idle` et ne mesurait rien.
-  const lastGestureAt = Date.now();
+  let lastGestureAt = Date.now();
   const electedCount = await page.locator('main li [data-elected="true"]').count();
   expect(electedCount === 1, `après un défilement soutenu, EXACTEMENT une rangée est élue (${electedCount})`);
 
@@ -599,6 +616,9 @@ const noRowCarriesContinuousPerspective = (page) =>
    * c) `PrismPastille` rend `null` quand la langue servie EST l'originale —
    *    sa capsule restait montée, VIDE.
    */
+  /* Seules les rangées réagies ou traduisibles portent une bande : on en ÉLIT une, le geste libre pouvant s'arrêter sur une voisine nue. */
+  await electTarget(page, STRIP_ROW);
+  lastGestureAt = Date.now();
   const overlayHealth = await elected.evaluate((row) => {
     const strip = row.querySelector('.focus-strip');
     const buttons = [...(strip?.querySelectorAll('button') ?? [])];
@@ -646,28 +666,15 @@ const noRowCarriesContinuousPerspective = (page) =>
 
   /**
    * WITNESS DÉFAUT BLOQUANT 3 (#5648, correction de revue) — ÉLIRE une
-   * rangée ne change JAMAIS sa hauteur : comparée à la hauteur COMMUNE des
-   * rangées NON élues actuellement rendues (le corpus est de « densité
-   * uniforme du premier au dernier message », fixture dédiée), jamais à un
-   * relevé « au repos » — le virtualiseur ne rendait pas encore cette
-   * rangée avant le défilement, donc rien à y comparer temporellement. Ni
+   * rangée ne change JAMAIS sa hauteur : comparée à SA hauteur au repos,
+   * relevée avant le premier geste (ligne basse à part). Ni
    * la bande ni le tampon ne recouvrent JAMAIS le `<p>` du message qu'ils
    * élisent. `FocalRow.swift:317-322` efface la ligne basse par opacité —
    * « la bande SUR la ligne basse remplace visuellement cette ligne, QUI
    * GARDE SA PLACE » — jamais en la démontant.
    */
+  const electedBodyHeight = await elected.evaluate(rowBodyHeight);
   const heightAndOverlap = await elected.evaluate((row) => {
-    const li = row.closest('li');
-    /* La ligne basse (action de traduction, réactions, réserve de la bande) n'est
-       pas commune à toutes les rangées : elle se retire des deux côtés. */
-    const bodyHeight = (n) => {
-      const line = n.querySelector('[data-row-bottom-line]') ?? n.querySelector('[data-focus-reserve]')?.parentElement;
-      return Math.round(n.getBoundingClientRect().height - (line?.getBoundingClientRect().height ?? 0));
-    };
-    const others = [...document.querySelectorAll('main li[data-index]')]
-      .filter((n) => n !== li)
-      .map(bodyHeight);
-    const commonHeight = others.length > 0 ? others.sort((a, b) => a - b)[Math.floor(others.length / 2)] : null;
     const textEl = [...row.querySelectorAll('p')].find((e) => (e.textContent ?? '').trim().length > 0);
     const strip = row.querySelector('.focus-strip');
     const stamp = row.querySelector('.focus-stamp');
@@ -676,15 +683,13 @@ const noRowCarriesContinuousPerspective = (page) =>
       !!a && !!b && a.top < b.bottom && b.top < a.bottom && a.left < b.right && b.left < a.right;
     const T = box(textEl);
     return {
-      liH: li ? bodyHeight(li) : null,
-      commonHeight,
       stripOverText: overlaps(box(strip), T),
       stampOverText: overlaps(box(stamp), T),
     };
   });
   expect(
-    heightAndOverlap.liH === heightAndOverlap.commonHeight,
-    `élire une rangée ne change pas sa hauteur, ligne basse à part, comparée à ses voisines non élues — ${JSON.stringify(heightAndOverlap)}`,
+    electedBodyHeight > 0 && electedBodyHeight === restingBodyHeight,
+    `élire une rangée ne change pas sa hauteur, ligne basse à part (au repos ${restingBodyHeight} px, élue ${electedBodyHeight} px)`,
   );
   expect(
     !heightAndOverlap.stripOverText,
