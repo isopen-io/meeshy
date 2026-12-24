@@ -1,4 +1,4 @@
-# La durée de vie d'une conversation tait ses messages sans les détruire (2026-12-24, #26334)
+## La durée de vie d'une conversation tait ses messages sans les détruire (2026-12-24, #26334)
 
 **Statut** : Accepté (contrat décidé par le porteur, #26333)
 

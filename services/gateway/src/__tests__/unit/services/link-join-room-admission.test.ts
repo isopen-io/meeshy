@@ -72,7 +72,7 @@ function fakePrisma(options: { readonly existingMembership?: { id: string; isAct
       update: jest.fn(async ({ data }: { data: Record<string, unknown> }) => ({ id: 'participant-1', avatar: null, ...data })),
     },
     message: { create: jest.fn(async () => { order.push('system-message'); return { id: 'msg-1' }; }) },
-    conversation: { update: jest.fn(async () => ({})) },
+    conversation: { update: jest.fn(async () => ({})), findUnique: jest.fn(async () => ({ type: 'group', messageLifetimeSeconds: null })) },
   };
 }
 

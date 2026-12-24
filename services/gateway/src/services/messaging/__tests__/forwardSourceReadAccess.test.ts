@@ -258,7 +258,7 @@ describe('loadMessageReadableByParticipant — la loi de lecture d’UN message'
     raw.userMessageDeletion.findMany = async () => {
       throw new Error('mongo down');
     };
-    const message = { id: SOURCE, conversationId: SOURCE_CONVERSATION, createdAt: new Date('2026-09-20T10:00:00.000Z'), deletedAt: null };
+    const message = { id: SOURCE, conversationId: SOURCE_CONVERSATION, createdAt: new Date('2026-09-20T10:00:00.000Z'), deletedAt: null, lifetimeEndsAt: null };
     const reader = { kind: 'user', userId: USER_ID } as const;
 
     // Le favori (décision #7377) : une courtoisie illisible sert.

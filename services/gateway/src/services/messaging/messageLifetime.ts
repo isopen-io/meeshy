@@ -39,11 +39,15 @@ type LifetimeAtReceptionDb = TraceSharingDb & Pick<PrismaClient, 'participant' |
 
 type Member = { readonly id: string; readonly userId: string | null };
 
+/** Un tête-à-tête a deux membres ; la borne protège la lecture d'une donnée malformée, sans jamais en taire un. */
+const DIRECT_MEMBERS_CEILING = 50;
+
 /** Les membres vivants dont la réception est partagée — ceux qu'un minuteur attend. */
 async function awaitedMembers(prisma: TraceSharingDb & Pick<PrismaClient, 'participant'>, conversationId: string): Promise<readonly Member[]> {
   const members = await prisma.participant.findMany({
     where: { conversationId, ...PARTICIPATION_VIVANTE },
     select: { id: true, userId: true },
+    take: DIRECT_MEMBERS_CEILING,
   });
   const withheld = await usersWithholdingTrace(prisma, members, 'delivery');
   return members.filter((member) => !member.userId || !withheld.has(member.userId));

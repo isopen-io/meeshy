@@ -1,3 +1,4 @@
+import { MESSAGE_ATTACHMENT_ORDER } from './attachments/attachmentOrder';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
 import { hasPerReaderEphemeralDeadline } from '@meeshy/shared/utils/ephemeral-countdown';
@@ -56,7 +57,7 @@ const LAPSED_SELECT = {
   effectFlags: true,
   ephemeralDuration: true,
   lifetimeEndsAt: true,
-  attachments: { select: { mimeType: true, isViewOnce: true } },
+  attachments: { select: { mimeType: true, isViewOnce: true }, orderBy: MESSAGE_ATTACHMENT_ORDER },
 } as const;
 
 type LapsedRow = {

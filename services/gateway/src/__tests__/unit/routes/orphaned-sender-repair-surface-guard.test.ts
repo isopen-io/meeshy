@@ -478,6 +478,9 @@ const SERVICE_SURFACES: Record<string, Classification> = {
       'elle-même. Le balayage nocturne de maintenance répare les orphelins AVANT ce nettoyage. ' +
       "La lecture des réponses emportées (#8630) suit la passe qui les découvre, avec le même `select`.",
   },
+  // #26334 — l'expéditeur est lu À PART (`accountsOf`), jamais par la relation.
+  'MessageLifetimeSweepService.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  'messaging/messageLifetime.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'CallService.ts': {
     kind: 'exempt',
     reads: 1,

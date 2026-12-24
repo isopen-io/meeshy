@@ -15,7 +15,6 @@
  * réception est attendue) et `lifetimeEndsAt` — la seule colonne que la lecture
  * interroge.
  */
-import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 
 const HOUR_S = 60 * 60;
 const DAY_S = 24 * HOUR_S;
