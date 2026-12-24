@@ -9,7 +9,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -39,8 +38,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -79,7 +76,6 @@ import me.meeshy.sdk.model.call.CallTopBannerStack
 import me.meeshy.sdk.model.call.GroupStageTapRule
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
-import me.meeshy.ui.theme.MeeshyTheme
 import kotlin.math.roundToInt
 
 /** La mémoire des paliers de la vignette, tenue pour le processus : un appel y retrouve SON palier. */
@@ -101,7 +97,6 @@ internal class CallSelfTileNeighbours {
 
 internal val LocalCallSelfTileNeighbours = staticCompositionLocalOf<CallSelfTileNeighbours?> { null }
 
-private val TileShadow = 8.dp
 
 /**
  * La vignette locale (portrait 1,4 ; couchée en 130 × 96 dans une fenêtre plus large que haute, L1.5) : on la glisse, elle s'accroche au coin le plus proche en
@@ -109,16 +104,15 @@ private val TileShadow = 8.dp
  * appel ; un toucher permute les deux vidéos quand les contrôles sont montrés, et les rend d'abord quand ils sont
  * rangés ([GroupStageTapRule], loi 15, [onReveal]). Rangée, elle se range par une TRANSFORMATION (G1.11) : son cadre reste
  * celui du palier choisi, une échelle ancrée à son coin d'écran la ramène à sa petite taille (immédiate avec « Réduire
- * les animations »), et son liseré, ses coins et sa plaque gardent ceux d'une petite vignette. Pour TalkBack elle est ajustable (petite, moyenne,
+ * les animations »), et son ombre, ses coins et sa plaque gardent ceux d'une petite vignette. Pour TalkBack elle est ajustable (petite, moyenne,
  * grande) et dit son état de survie quand [paused].
  *
  * Elle ne porte AUCUNE commande autour d'elle (#17327) : Caméra, Retourner, Effets et Écran sont le rail « Mon image » du
  * (…) ([CallActionRails]), si bien qu'au repos elle ne réserve plus la place d'une rangée sous l'en-tête ni au-dessus de la
  * pilule.
  *
- * [content] est le flux qu'elle montre ; [overlay] se pose par-dessus, au coin (le zoom de ma caméra). [rimHex] est la
- * couleur de qui elle montre (loi 4, [CallTileRim]) : son liseré la porte, sauf en pause où l'ambre prime ; sans couleur
- * connue, le liseré reste blanc et fin. [plate] est sa plaque (#17982) : « Vous », ou qui elle montre une fois permutée,
+ * [content] est le flux qu'elle montre ; [overlay] se pose par-dessus, au coin (le zoom de ma caméra). Elle n'a aucun
+ * contour (#24304), seulement l'ombre de sa bordure ([callFrameEdgeShadow]). [plate] est sa plaque (#17982) : « Vous », ou qui elle montre une fois permutée,
  * [plateLeading] ce que la plaque porte avant le nom (le micro coupé de l'autre), comme une tuile de groupe.
  *
  * En paysage, elle garde son coin à côté de la pile des bannières bornée à 560 (L1.8) et le cède aux rails du (…), vers
@@ -135,7 +129,6 @@ internal fun CallSelfTile(
     controlsVisible: Boolean = true,
     /** Le toucher d'une vignette dont les contrôles sont rangés : ils reviennent d'abord (G1.9). */
     onReveal: () -> Unit = {},
-    rimHex: String? = null,
     plate: CallSelfTilePlate? = null,
     plateLeading: @Composable RowScope.() -> Unit = {},
     /** Posé par-dessus, au coin ; reçoit le facteur de rangement pour garder sa taille de petite vignette. */
@@ -225,7 +218,6 @@ internal fun CallSelfTile(
             },
         )
 
-        val rim = CallTileRim.selfTileBorder(paused, rimHex, MeeshyTheme.tokens.warning)
         val pivot = CallSelfTileLaw.anchor(corner).transformOrigin(rtl)
         val speech = rememberCallSelfTileSpeech(scale, paused)
 
@@ -234,7 +226,7 @@ internal fun CallSelfTile(
                 .callSelfTileOffset(CallSelfTilePlacement(center, size, container, corner, rtl), { drag }, railGlide, insets.railDp)
                 .size(size.widthDp.dp, size.heightDp.dp)
                 .callSelfTileRotating(rotation, pivot)
-                .callSelfTileStowed(stowFactor, pivot, rim)
+                .callSelfTileStowed(stowFactor, pivot)
                 .callSelfTileGestures(handlers)
                 .callSelfTileSemantics(speech, scale, onSwap, ::settle),
             contentAlignment = Alignment.Center,
@@ -408,19 +400,18 @@ private fun callSelfTilePlateText(plate: CallSelfTilePlate): String = when (plat
 }
 
 /**
- * G1.11 — ma vignette rangée par une échelle ancrée à [pivot], jamais relayoutée ; ses coins, son ombre et son liseré
- * (loi 4) gardent ceux d'une petite vignette.
+ * G1.11 — ma vignette rangée par une échelle ancrée à [pivot], jamais relayoutée ; ses coins et son ombre gardent ceux
+ * d'une petite vignette.
  */
-private fun Modifier.callSelfTileStowed(stowFactor: Float, pivot: TransformOrigin, rim: BorderStroke): Modifier {
+private fun Modifier.callSelfTileStowed(stowFactor: Float, pivot: TransformOrigin): Modifier {
     val shape = RoundedCornerShape(CallSelfTileLaw.counterScaled(MeeshyRadius.smPlus.value, stowFactor).dp)
     return graphicsLayer {
         scaleX = stowFactor
         scaleY = stowFactor
         transformOrigin = pivot
     }
-        .shadow(CallSelfTileLaw.counterScaled(TileShadow.value, stowFactor).dp, shape)
+        .callFrameEdgeShadow(shape, CallSelfTileLaw.counterScaled(CALL_FRAME_SHADOW.value, stowFactor).dp)
         .clip(shape)
-        .border(BorderStroke(CallSelfTileLaw.counterScaled(rim.width.value, stowFactor).dp, rim.brush), shape)
 }
 
 /** L1.5 — la transition d'une rotation : d'où part la taille ([start], rapport de l'ancienne) et où elle en est ([progress], 0 → 1). */

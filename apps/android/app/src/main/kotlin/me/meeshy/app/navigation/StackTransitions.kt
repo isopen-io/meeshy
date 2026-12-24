@@ -11,6 +11,7 @@ import androidx.navigation.NavBackStackEntry
 import me.meeshy.sdk.model.chrome.RevealGeometry
 import me.meeshy.ui.motion.meeshyReducedFadeIn
 import me.meeshy.ui.motion.meeshyReducedFadeOut
+import me.meeshy.app.calls.CallBannerHandoff
 
 private const val PUSH_MILLIS = 280
 private const val FADE_MILLIS = 200
@@ -58,7 +59,8 @@ internal fun stackedExit(reduce: Boolean, slide: () -> ExitTransition): ExitTran
  */
 internal fun AnimatedContentTransitionScope<NavBackStackEntry>.stackEnter(): EnterTransition =
     if (targetState.isCall()) {
-        CallCapsuleTransitions.windowEnter(reduceMotion, capsuleLive)
+        if (CallBannerHandoff.isPending) CallCapsuleTransitions.bannerEnter()
+        else CallCapsuleTransitions.windowEnter(reduceMotion, capsuleLive)
     } else if (initialState.isCall()) {
         CallCapsuleTransitions.underlayEnter(reduceMotion)
     } else if (targetState.isStoryCover()) {
@@ -77,7 +79,8 @@ internal fun AnimatedContentTransitionScope<NavBackStackEntry>.stackExit(): Exit
     if (initialState.isCall()) {
         CallCapsuleTransitions.windowExit(reduceMotion, capsuleLive)
     } else if (targetState.isCall()) {
-        CallCapsuleTransitions.underlayExit(reduceMotion)
+        if (CallBannerHandoff.isPending) CallCapsuleTransitions.bannerUnderlayExit()
+        else CallCapsuleTransitions.underlayExit(reduceMotion)
     } else if (targetState.isStoryCover()) {
         StoryCoverTransitions.underlayExit(reduceMotion)
     } else if (targetState.isReels()) {
