@@ -67,7 +67,7 @@ function makePreloadedAttachment(overrides: Record<string, unknown> = {}) {
     forwardedFromAttachmentId: null,
     duration: null,
     filePath: 'docs/x.bin',
-    message: { id: 'msg-1', conversationId: 'conv-1' },
+    message: { id: 'msg-1', conversationId: 'conv-1', deletedAt: null, expiresAt: null, viewOnceBurnAt: null, viewOnceBurnedAt: null, lifetimeEndsAt: null },
     ...overrides,
   };
 }

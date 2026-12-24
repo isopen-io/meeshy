@@ -133,8 +133,10 @@ function tokensInMetadata(metadata: unknown): string[] {
     .filter((token): token is string => typeof token === 'string');
 }
 
+type LinkBearer = Pick<RemovedMessageRecord, 'id' | 'conversationId' | 'content' | 'metadata'>;
+
 /** Les deux représentations réunies, dédupliquées, débarrassées de l'improbable. */
-export function trackingTokensOfMessage(message: RemovedMessageRecord): string[] {
+export function trackingTokensOfMessage(message: Pick<LinkBearer, 'content' | 'metadata'>): string[] {
   const all = [...tokensInContent(message.content), ...tokensInMetadata(message.metadata)];
   return [...new Set(all)].filter((token) => TOKEN_CHARSET.test(token));
 }
@@ -146,7 +148,8 @@ interface SurvivorDocument {
 }
 
 /**
- * Les tokens qu'un AUTRE message vivant de la même conversation porte encore.
+ * Les tokens qu'un AUTRE message de la même conversation porte encore : vivant
+ * (`live`), ou toute ligne qui garde son texte (`any`).
  *
  * C'est la question que `messageId` ne peut pas trancher — voir
  * `deactivateOrphanedTrackingLinks`. La requête Mongo n'est qu'un PRÉFILTRE
@@ -158,13 +161,14 @@ interface SurvivorDocument {
  */
 async function tokensStillReferenced(
   prisma: PrismaClient,
-  message: RemovedMessageRecord,
-  tokens: string[]
+  message: LinkBearer,
+  tokens: string[],
+  among: 'live' | 'any'
 ): Promise<Set<string>> {
   const survivors = (await prisma.message.findRaw({
     filter: {
       conversationId: { $oid: message.conversationId },
-      deletedAt: null,
+      ...(among === 'live' ? { deletedAt: null } : {}),
       _id: { $ne: { $oid: message.id } },
       $or: [
         { 'metadata.trackingLinks.token': { $in: tokens } },
@@ -184,6 +188,18 @@ async function tokensStillReferenced(
     }
   }
   return referenced;
+}
+
+/**
+ * Les mêmes, pour un message ÉCHU (#26334), copies transférées comprises : une
+ * copie garde le `m+<token>` de l'original dans une AUTRE conversation, et le
+ * lien reste celui de la première. L'index dit qu'une copie existe, pas si elle
+ * vit encore ; et une ligne échue du même lien a pu être transférée elle aussi.
+ * Dans le doute le lien reste ouvert, seul sens où l'erreur ne se voit pas.
+ */
+async function tokensPossiblyCopied(prisma: PrismaClient, message: LinkBearer, tokens: string[]): Promise<Set<string>> {
+  const copy = await prisma.message.findFirst({ where: { forwardedFromId: message.id }, select: { id: true } });
+  return copy ? new Set(tokens) : tokensStillReferenced(prisma, message, tokens, 'any');
 }
 
 /**
@@ -218,12 +234,15 @@ async function tokensStillReferenced(
  */
 async function deactivateOrphanedTrackingLinks(
   prisma: PrismaClient,
-  message: RemovedMessageRecord
+  message: RemovedMessageRecord,
+  { keepsContent = false }: { readonly keepsContent?: boolean }
 ): Promise<void> {
   const tokens = trackingTokensOfMessage(message);
   if (tokens.length === 0) return;
 
-  const referenced = await tokensStillReferenced(prisma, message, tokens);
+  const referenced = keepsContent
+    ? await tokensPossiblyCopied(prisma, message, tokens)
+    : await tokensStillReferenced(prisma, message, tokens, 'live');
   const orphaned = tokens.filter((token) => !referenced.has(token));
   if (orphaned.length === 0) return;
 
@@ -409,7 +428,7 @@ export async function applyMessageRemovalEffects(
   }
 
   try {
-    await deactivateOrphanedTrackingLinks(prisma, message);
+    await deactivateOrphanedTrackingLinks(prisma, message, options);
   } catch (err) {
     // Échouer ICI laisse le lien ACTIF : c'est le sens sûr. Le couper à tort
     // casserait un message vivant, et rien ne le rouvrirait.

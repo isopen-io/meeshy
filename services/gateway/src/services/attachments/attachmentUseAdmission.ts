@@ -1,13 +1,20 @@
-import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
+import { CARRIER_LIFECYCLE_SELECT, carrierMessageStillServesBytes, type CarrierMessageLifecycle } from './carrierMessageLifecycle';
 
 /** Ce que cette porte demande à Prisma, et rien de plus. */
 export type AttachmentUsePrisma = Pick<PrismaClient, 'participant'>;
+
+/** Ce que cette porte lit du message porteur : sa conversation, et s'il vit encore. */
+export const ATTACHMENT_USE_CARRIER_SELECT = {
+  conversationId: true,
+  ...CARRIER_LIFECYCLE_SELECT,
+} as const satisfies Prisma.MessageSelect;
 
 /** La forme minimale qu'un appelant doit avoir chargée pour poser la question. */
 export type AttachmentUseRow = {
   readonly uploadedBy?: string | null;
   readonly messageId?: string | null;
-  readonly message?: { readonly conversationId?: string | null } | null;
+  readonly message?: ({ readonly conversationId?: string | null } & CarrierMessageLifecycle) | null;
 };
 
 /**
@@ -41,6 +48,11 @@ export type AttachmentUseRow = {
  * posée, donc rien ne peut l'autoriser. Répondre `true` sur la foi du déposant
  * ferait d'un `select` oublié une porte ouverte — l'inverse exact de ce que
  * cette fonction garde.
+ *
+ * ─── UN PORTEUR MORT REFUSE (#26334) ───────────────────────────────────────
+ *
+ * La pièce d'un message supprimé, brûlé ou échu ne se traduit plus et ne se
+ * clone plus : ses octets ne se servent plus non plus, par la même loi.
  */
 export async function callerMayUseAttachment(
   prisma: AttachmentUsePrisma,
@@ -50,7 +62,7 @@ export async function callerMayUseAttachment(
   const conversationId = attachment.message?.conversationId ?? null;
 
   if (attachment.messageId || conversationId) {
-    if (!conversationId) return false;
+    if (!conversationId || !carrierMessageStillServesBytes(attachment.message, new Date())) return false;
     const member = await prisma.participant.findFirst({
       where: { conversationId, userId, isActive: true },
     });

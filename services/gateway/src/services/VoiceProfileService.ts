@@ -44,7 +44,7 @@ import { consentBirthDate } from './voice-cloning-gate';
 import { writeBirthDateOnce } from './auth/birth-date-write';
 import { EngagementService } from './engagement/EngagementService';
 import { guardedTimeout } from '../utils/guarded-timer';
-import { callerMayUseAttachment } from './attachments/attachmentUseAdmission';
+import { ATTACHMENT_USE_CARRIER_SELECT, callerMayUseAttachment, type AttachmentUseRow } from './attachments/attachmentUseAdmission';
 // Logger dédié pour VoiceProfileService
 const logger = enhancedLogger.child({ module: 'VoiceProfileService' });
 
@@ -226,14 +226,7 @@ export class VoiceProfileService extends EventEmitter {
     if (input.attachmentId) {
       const attachment = await this.prisma.messageAttachment.findUnique({
         where: { id: input.attachmentId },
-        include: {
-          message: {
-            select: {
-              conversationId: true,
-              senderId: true
-            }
-          }
-        }
+        include: { message: { select: { ...ATTACHMENT_USE_CARRIER_SELECT, senderId: true } } }
       });
 
       if (!attachment) {
@@ -274,7 +267,7 @@ export class VoiceProfileService extends EventEmitter {
    * conversation et à un bannissement. La règle, son ordre et sa raison vivent
    * désormais à un seul endroit.
    */
-  private async verifyAttachmentAccess(userId: string, attachment: any): Promise<boolean> {
+  private async verifyAttachmentAccess(userId: string, attachment: AttachmentUseRow): Promise<boolean> {
     return callerMayUseAttachment(this.prisma, userId, attachment);
   }
 

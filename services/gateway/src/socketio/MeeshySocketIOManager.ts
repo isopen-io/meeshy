@@ -1236,9 +1236,9 @@ export class MeeshySocketIOManager {
    * Éteint le partage de position qu'un membre tenait dans un fil dont il vient
    * de SORTIR — le fil, lui, continue de vivre.
    *
-   * Unique appelant : `endConversationMembership`, le point de convergence des
-   * quatre chemins de fin d'appartenance — c'est là qu'est écrit POURQUOI
-   * l'extinction précède l'éviction des rooms.
+   * Appelants : `endConversationMembership`, où est écrit POURQUOI l'extinction précède
+   * l'éviction des rooms ; et `MessageLifetimeSweepService`, quand la carte du partage
+   * arrive à la fin de sa durée de vie (#26334).
    */
   public endLiveLocationForDepartedMember(conversationId: string, userId: string): void {
     this.locationHandler.endSessionsForDepartedMember(conversationId, userId);
