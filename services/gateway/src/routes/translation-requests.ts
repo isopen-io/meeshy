@@ -99,7 +99,6 @@ const REFUSED: Readonly<Record<RequestRefusal, { readonly status: number; readon
   'unsupported-target': { status: 422, error: 'Ce contenu ne se traduit pas' },
   'unsupported-pair': { status: 422, error: 'Cette langue n’est pas encore disponible' },
   'requester-consent-required': { status: 403, error: 'Autorisez d’abord le traitement de la voix dans vos réglages' },
-  'author-consent-required': { status: 403, error: 'L’auteur de ce message vocal n’a pas autorisé sa transcription' },
 };
 
 const codeOf = (refusal: RequestRefusal): string => `TRANSLATION_${refusal.replaceAll('-', '_').toUpperCase()}`;
