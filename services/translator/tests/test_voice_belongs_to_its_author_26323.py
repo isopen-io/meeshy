@@ -36,7 +36,7 @@ def stage(gateway_model=None):
 
 
 async def model_owner(subject, **kwargs):
-    _, owner = await subject.create_voice_model(sender_id=OTHER, audio_path="/a", audio_duration_ms=1, **kwargs)
+    _, owner = await subject.create_voice_model(sender_id=OTHER, audio_path="/a", audio_duration_ms=1, generate_voice_clone=True, **kwargs)
     return owner, subject.voice_clone_service.get_or_create_voice_model.await_args.kwargs["user_id"]
 
 
@@ -100,6 +100,7 @@ class TestJobVoiceOwner:
 
         assert service.translation_stage.create_voice_model.await_args.kwargs["original_sender_id"] == AUTHOR
         assert service.translation_stage.create_voice_model.await_args.kwargs["learn_from_audio"] is learned
+        assert service.translation_stage.create_voice_model.await_args.kwargs["generate_voice_clone"] is True
 
 
 @pytest.mark.unit
@@ -199,5 +200,5 @@ class TestSeveralVoices:
     async def test_un_profil_deja_enregistre_sert_toujours(self):
         subject = stage(gateway_model=MODEL)
         model, _ = await subject.create_voice_model(
-            sender_id=AUTHOR, audio_path="/a", audio_duration_ms=1, learn_from_audio=False, existing_voice_profile={"embedding": "x"})
+            sender_id=AUTHOR, audio_path="/a", audio_duration_ms=1, generate_voice_clone=True, learn_from_audio=False, existing_voice_profile={"embedding": "x"})
         assert model is MODEL
