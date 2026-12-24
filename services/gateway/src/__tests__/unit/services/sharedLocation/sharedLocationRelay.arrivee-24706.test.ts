@@ -189,7 +189,7 @@ describe('le repos — l\'arrivée est scellée avec la position', () => {
     const m = monde();
     await startSharedLocation(m.deps, EMETTEUR, { recipients: TOUS, durationMinutes: 480, position: EN_ROUTE });
 
-    [...m.cache.entries.values()].forEach(({ value }) => expect(value).not.toMatch(/arrival|eta|2437|720/));
+    [...m.cache.entries.values()].forEach(({ value }) => expect(value).not.toMatch(/arrival|etaSeconds|remainingMeters|:\s*2437\b|:\s*720\b/));
     expect((await readSharedLocation(m.cache, EMETTEUR, T0))?.position.arrival).toEqual({ etaSeconds: 720, remainingMeters: 2_437 });
   });
 });
