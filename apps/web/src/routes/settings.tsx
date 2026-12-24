@@ -28,6 +28,7 @@ import { currentThemePreference, setThemePreference, type ThemePreference } from
 import { href, navigate } from '@/routes/route-table';
 import { AccountSwitcherSheet, SwitchAccountButton } from '@/routes/settings-accounts';
 import { loadE2eeDevicesPanel, loadLicencesPanel, loadPacksPanel, loadSecurityPanel, loadVoletsPanel } from '@/routes/settings-panel-modules';
+import { AutoTranslationRow } from '@/routes/settings-auto-translation';
 import { preferenceActionDeps, useSettingsPreferences } from '@/routes/settings-preferences';
 import { SettingsStrata } from '@/routes/settings-strata';
 import { VoiceEntrySection } from '@/routes/settings-voice';
@@ -197,7 +198,7 @@ function SettingsHome() {
    */
   const droits = useQuery(adminIdentityQueryOptions(apiDeps));
   const peutAdministrer = canEnterAdmin(droits.data?.permissions ?? null);
-  const { online, sessionUser, enabled, notice, setNotice } = useSettingsPreferences(language);
+  const { online, sessionUser, enabled, view, edit, notice, setNotice } = useSettingsPreferences(language);
 
   const [theme, setTheme] = useState<ThemePreference>(currentThemePreference);
   const [interfaceChoice, setInterfaceChoice] = useState<InterfaceLanguage | null>(interfaceLanguageChoice);
@@ -262,6 +263,9 @@ function SettingsHome() {
                   interfaceChoice={interfaceChoice}
                   onInterfaceLanguage={chooseInterfaceLanguage}
                   primaryLanguage={sessionUser?.systemLanguage ?? null}
+                  autoTranslation={
+                    view.kind === 'ready' ? <AutoTranslationRow language={language} display={view.preferences.translationDisplay} disabled={!online} onEdit={edit} /> : null
+                  }
                 />
               ),
               voice: sessionUser !== null && apiDeps.source !== 'fixtures' ? <VoiceEntrySection language={language} /> : null,

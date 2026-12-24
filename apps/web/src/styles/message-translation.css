@@ -1,0 +1,9 @@
+/* « VOIR EN FRANÇAIS » SUR UNE BULLE À MOI (#26314) — le fond est la couleur de la
+   marque : la marque de traduction (K51) y prend l'encre du pied de la bulle. */
+@layer components {
+  .translation-on-brand {
+    --color-ios-ink-2: currentColor;
+    --color-ios-ink-3: currentColor;
+    --kit-translation-tint: currentColor;
+  }
+}

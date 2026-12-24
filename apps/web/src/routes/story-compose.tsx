@@ -85,6 +85,7 @@ import type { StoryFrame } from '@/lib/stories/story-document';
 import type { StudioTextLayer } from '@/lib/stories/studio-text';
 import { studioWritingStyle } from '@/lib/stories/studio-writing';
 import { useComposeLanguage } from '@/lib/view/use-compose-language';
+import { useDisplayLanguages } from '@/lib/view/use-display-languages';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 import { PublishSplitButton } from '@/components/publish-split-button';
 import { href, navigate } from '@/routes/route-table';
@@ -297,6 +298,7 @@ function StoryStudio({
   const retouching = retouch !== undefined;
   const lang = currentInterfaceLanguage();
   const reader = useReaderLanguages();
+  const displayLanguages = useDisplayLanguages();
   const online = useOnline();
 
   const [draft, setDraft] = useState<StudioDraft>(() => {
@@ -965,7 +967,7 @@ function StoryStudio({
           pageId={page.id}
           writtenText={writtenText}
           locked={publishing}
-          preview={{ document: previewDocument, carrier: PREVIEW_CARRIER, preferredLanguages: reader.languages, onContentReady: remeasureText, onClock: setClock }}
+          preview={{ document: previewDocument, carrier: PREVIEW_CARRIER, preferredLanguages: displayLanguages, onContentReady: remeasureText, onClock: setClock }}
           sound={{ src: soundSrc, muted: soundMuted, audioRef: soundAudioRef, onToggle: () => setSoundMuted((current) => !current) }}
           timeline={{ open: timelineOpen, playing: timelinePlaying, onEnded: () => clock?.seek(0) }}
           writing={
@@ -1170,7 +1172,7 @@ function StoryStudio({
             lang={lang}
             document={previewDocument}
             carrier={PREVIEW_CARRIER}
-            preferredLanguages={reader.languages}
+            preferredLanguages={displayLanguages}
             muted={soundMuted}
             onClose={() => setPreviewOpen(false)}
           />

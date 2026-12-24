@@ -41,7 +41,6 @@ const renderRow = (message: Message, mode: 'script' | 'focal'): HTMLElement => {
       viewerId="u-viewer"
       ephemeralDeadline={{ state: 'none' }}
       onJumpToMessage={() => {}}
-      onPickLanguage={() => {}}
     />,
   );
   return host;
@@ -104,7 +103,6 @@ describe('FocalRow — avatar seul dans sa marge, contenu et citations sur la co
         viewerId="u-viewer"
         ephemeralDeadline={{ state: 'none' }}
         onJumpToMessage={() => {}}
-        onPickLanguage={() => {}}
         selected={false}
         onToggleSelect={() => {}}
       />,

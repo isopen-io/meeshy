@@ -37,6 +37,13 @@ const arTranslationSheet = {
   'translation_sheet.refusal.offline': 'أنت غير متصل. تبقى النسخ الجاهزة متاحة.',
   'translation_sheet.privacy.on-device': 'تُرجم على هذا الجهاز. لا يُرسل أي شيء.',
   'translation_sheet.privacy.meeshy-server': 'ترجمة Meeshy من دون خدمة خارجية. يُعالَج النص على خوادمنا.',
+  'translation_sheet.pill.ready': 'الترجمة إلى {language} جاهزة',
+  'translation_sheet.pill.partial': 'الترجمة إلى {language} جاهزة جزئيًا',
+  'translation_sheet.pill.failed': 'تعذّرت الترجمة إلى {language}',
+  'translation_sheet.pill.manyReady': '{count} ترجمات جاهزة',
+  'translation_sheet.pill.manyFailed': 'تعذّرت {count} ترجمات',
+  'translation_sheet.pill.see': 'عرض',
+  'translation_sheet.pill.retry': 'إعادة المحاولة',
 } satisfies TranslationSheetCatalog;
 
 export default arTranslationSheet;

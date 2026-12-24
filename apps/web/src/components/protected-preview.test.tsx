@@ -95,7 +95,6 @@ function Thread({ skin, subject, onConsume }: { readonly skin: Skin; readonly su
     viewerId: 'u-viewer',
     ephemeralDeadline: { state: 'none' } as const,
     onJumpToMessage: () => {},
-    onPickLanguage: () => {},
     onConsumeViewOnce: onConsume,
   };
   return (
@@ -107,13 +106,11 @@ function Thread({ skin, subject, onConsume }: { readonly skin: Skin; readonly su
         <MessageMenu
           target={target}
           items={messageMenuItems(messageMenuContextOf(subject, { now: Date.now() }))}
-          choices={[]}
           subjectLabel="Actions du message"
           onClose={() => setTarget(null)}
           onReact={() => {}}
           onExpandReactions={() => {}}
           onAction={() => {}}
-          onPickLanguage={() => {}}
         />
       ) : null}
     </div>

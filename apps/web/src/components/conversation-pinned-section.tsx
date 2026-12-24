@@ -13,7 +13,7 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { impact } from '@/lib/view/haptics';
 import { pinnedRowModel } from '@/lib/view/pinned-row';
 import { useConversationManageCatalog } from '@/lib/view/use-conversation-manage-catalog';
-import { useReaderLanguages } from '@/lib/view/use-reader';
+import { useConversationDisplayLanguages } from '@/lib/view/use-conversation-display-languages';
 
 import { Glyph } from './glyph';
 import { MessageExcerpt } from './message-excerpt';
@@ -61,7 +61,7 @@ export function ConversationPinnedSection({
 }) {
   const language = currentInterfaceLanguage();
   const headingId = useId();
-  const { languages } = useReaderLanguages();
+  const languages = useConversationDisplayLanguages(conversationId);
   const query = useQuery(pinnedMessagesQueryOptions(deps, conversationId));
   const [sheetOpen, setSheetOpen] = useState(false);
   const manageReady = useConversationManageCatalog(language);

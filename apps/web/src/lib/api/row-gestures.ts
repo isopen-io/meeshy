@@ -57,7 +57,7 @@ export type RowGestureDeps = ConversationsDeps & {
 };
 
 const FLAG_FIELDS = ['isPinned', 'isMuted', 'isArchived'] as const;
-const PREFERENCE_FIELDS = ['reaction', 'categoryId', 'customName'] as const satisfies readonly PreferenceKey[];
+const PREFERENCE_FIELDS = ['reaction', 'categoryId', 'customName', 'translationDisplay'] as const satisfies readonly PreferenceKey[];
 
 export const overrideKeyOf = (gesture: RowGesture): OverrideKey => (gesture.kind === 'read' ? 'unreadCount' : gesture.field);
 

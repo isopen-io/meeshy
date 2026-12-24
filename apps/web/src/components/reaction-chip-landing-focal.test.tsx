@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
+import { message } from '@/lib/api/fixtures-base';
 import { FocalBottomLine } from './focal-bottom-line';
 import { FocusStrip } from './focal-focus-overlays';
 
@@ -43,15 +44,15 @@ const mount = (node: ReactNode) => {
 const freshGlyphs = (el: HTMLElement) =>
   Array.from(el.querySelectorAll('[data-reaction-impact]')).map((chip) => chip.querySelector('[aria-hidden]')?.textContent);
 
+const rowMessage = (id: string) => message({ id, senderId: 'u-1', content: 'Bonjour', originalLanguage: 'fr', translations: [], createdAt: new Date('2026-12-24T09:00:00.000Z') });
+
 const bottomLine = (messageId: string, reactions: readonly (readonly [string, number])[]) => (
   <FocalBottomLine
     mounts
+    isCarrier={false}
     elected={false}
-    messageId={messageId}
-    originalLanguage="fr"
-    naturalServedLanguage="fr"
-    activeLanguage="fr"
-    footerLanguages={[]}
+    message={rowMessage(messageId)}
+    translation={null}
     reactions={reactions}
     onReact={() => {}}
   />
@@ -59,11 +60,8 @@ const bottomLine = (messageId: string, reactions: readonly (readonly [string, nu
 
 const strip = (messageId: string, reactions: readonly (readonly [string, number])[]) => (
   <FocusStrip
-    messageId={messageId}
-    servedLanguage="fr"
-    originalLanguage="fr"
-    footerLanguages={[]}
-    active="fr"
+    message={rowMessage(messageId)}
+    translation={null}
     reactions={reactions}
     onToggleReaction={() => {}}
   />

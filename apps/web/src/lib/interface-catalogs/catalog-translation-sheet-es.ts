@@ -37,6 +37,13 @@ const esTranslationSheet = {
   'translation_sheet.refusal.offline': 'Sin conexión. Las versiones ya listas siguen disponibles.',
   'translation_sheet.privacy.on-device': 'Traducido en este dispositivo. No se envía nada.',
   'translation_sheet.privacy.meeshy-server': 'Traducido por Meeshy, sin servicios de terceros. El texto se procesa en nuestros servidores.',
+  'translation_sheet.pill.ready': 'Traducción a {language} lista',
+  'translation_sheet.pill.partial': 'Traducción a {language} lista en parte',
+  'translation_sheet.pill.failed': 'La traducción a {language} no se completó',
+  'translation_sheet.pill.manyReady': '{count} traducciones están listas',
+  'translation_sheet.pill.manyFailed': '{count} traducciones no se completaron',
+  'translation_sheet.pill.see': 'Ver',
+  'translation_sheet.pill.retry': 'Reintentar',
 } satisfies TranslationSheetCatalog;
 
 export default esTranslationSheet;

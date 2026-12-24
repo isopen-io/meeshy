@@ -18,7 +18,7 @@ import { impact } from '@/lib/view/haptics';
 import { messageSearchRowModel } from '@/lib/view/message-search-row';
 import { useEverywhereCommunities, useEverywhereMessages, useEverywherePeople, useEverywherePosts } from '@/lib/view/use-global-search';
 import { useMinute } from '@/lib/view/use-minute';
-import { useReaderLanguages } from '@/lib/view/use-reader';
+import { useDisplayLanguages } from '@/lib/view/use-display-languages';
 
 /**
  * **LA RECHERCHE GÉNÉRALE** (#14619, #14620) — miroir de `GlobalSearchView`
@@ -76,7 +76,7 @@ function MessagesTab({ language, query }: { readonly language: InterfaceLanguage
 
 function PostsTab({ language, query }: { readonly language: InterfaceLanguage; readonly query: string }) {
   const search = useEverywherePosts(query);
-  const { languages } = useReaderLanguages();
+  const languages = useDisplayLanguages();
   const minute = useMinute();
   const now = useMemo(() => new Date(), [minute]);
   return (

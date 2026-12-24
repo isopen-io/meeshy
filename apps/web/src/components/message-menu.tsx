@@ -2,7 +2,6 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 
-import { flag, languageName } from '@/lib/languages';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { translate } from '@/lib/i18n-catalog';
 import { translateMessagePieces } from '@/lib/i18n-message-pieces-catalog';
@@ -19,7 +18,7 @@ import { safeAreaInsets } from '@/lib/view/safe-area';
 import { isProgrammaticScroll } from '@/lib/view/programmatic-scroll';
 import { useRovingMenu } from '@/lib/view/roving-menu';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
-import type { MessageActionId, MessageMenuItem, TranslationChoice } from '@/lib/view/message-actions';
+import type { MessageActionId, MessageMenuItem } from '@/lib/view/message-actions';
 import { dragArmed, dragDisplayOffset, dragOutcome, predictedTranslation, revealFloor, revealRestingFactor, revealRise, revealSplit } from '@/lib/view/message-menu-reveal';
 import { impact } from '@/lib/view/haptics';
 import {
@@ -167,13 +166,11 @@ const restTransform = (scale: number): string | undefined => (scale === 1 ? unde
 export function MessageMenu({
   target,
   items,
-  choices,
   subjectLabel,
   onClose,
   onReact,
   onExpandReactions,
   onAction,
-  onPickLanguage,
   forwardItems = [],
   piece,
   canReact = true,
@@ -185,7 +182,6 @@ export function MessageMenu({
   readonly canReact?: boolean;
   readonly piece?: MessageMenuPiece;
   readonly items: readonly MessageMenuItem[];
-  readonly choices: readonly TranslationChoice[];
   /**
    * LE SOUS-MENU DE « TRANSFÉRER » (#9039, `forwardMenuItems`) — plus d'une
    * entrée : le tap sur Transférer l'ouvre, comme Traduire ouvre ses
@@ -201,9 +197,8 @@ export function MessageMenu({
   readonly onReact: (emoji: string) => void;
   readonly onExpandReactions: () => void;
   readonly onAction: (id: MessageActionId) => void;
-  readonly onPickLanguage: (code: string) => void;
 }) {
-  const [panel, setPanel] = useState<'actions' | 'translate' | 'forward'>('actions');
+  const [panel, setPanel] = useState<'actions' | 'forward'>('actions');
   /* LA LANGUE D'INTERFACE, LUE UNE FOIS PAR RENDU (#7555) — `message-actions.ts`
      rend des CLÉS, ce composant les DIT. Même porte que le reste de l'écran
      (`currentInterfaceLanguage()`), jamais une seconde résolution. */
@@ -220,9 +215,9 @@ export function MessageMenu({
   const shownItems: readonly ListItem[] = piece !== undefined ? piece.data.items : panel === 'forward' ? forwardItems : items;
   const listItems = shownItems.filter((item) => !isNotice(item));
   const notice = panel === 'actions' && piece === undefined ? items.find(isNotice) : undefined;
-  const listRows = panel === 'translate' && piece === undefined ? choices.length : listItems.length;
+  const listRows = listItems.length;
   /* Les traits et la mention prennent leur place : la loi de placement la reçoit en lignes de menu. */
-  const extraHeight = panel === 'translate' ? 0 : separatorsOf(shownItems) * SEPARATOR_HEIGHT + (notice === undefined ? 0 : MENU_ROW_HEIGHT);
+  const extraHeight = separatorsOf(shownItems) * SEPARATOR_HEIGHT + (notice === undefined ? 0 : MENU_ROW_HEIGHT);
   /* LA BOÎTE D'UNE PIÈCE (#9907) — stable pour tout le défilement, centrée. */
   const pieceBox =
     piece === undefined || typeof window === 'undefined'
@@ -491,12 +486,7 @@ export function MessageMenu({
     };
   }, [target.element, pieceMode]);
 
-  const onTranslateChosen = (code: string) => {
-    onPickLanguage(code);
-    close();
-  };
-
-  const showPanel = (next: 'actions' | 'translate' | 'forward') => {
+  const showPanel = (next: 'actions' | 'forward') => {
     setPanel(next);
     roving.setActiveIndex(railCount);
     requestAnimationFrame(() => {
@@ -514,10 +504,6 @@ export function MessageMenu({
       }
       piece.onAction(item.id);
       close();
-      return;
-    }
-    if (item.id === 'translate') {
-      showPanel('translate');
       return;
     }
     if (item.id === 'forward' && panel === 'actions' && forwardItems.length > 1) {
@@ -880,131 +866,65 @@ export function MessageMenu({
         </div>
         )}
 
-        {panel !== 'translate' ? (
-          <div
-            ref={listRef}
-            className="message-menu-list"
-            {...(panel === 'forward' ? { 'data-message-menu-forward': '' } : {})}
-            onFocus={onListFocus}
-            style={{
-              position: 'fixed',
-              top: listTop(committed),
-              left: placement.menuLeft,
-              width: MENU_WIDTH,
-              maxHeight: listMaxHeight(committed),
-              overflowY: 'auto',
-              paddingBlock: MENU_PADDING_Y,
-              pointerEvents: 'auto',
-            }}
-          >
-            {listItems.map((item, i) => {
-              const index = railCount + i;
-              const previous = listItems[i - 1];
-              const tone = isDestructive(item) ? 'var(--color-error)' : undefined;
-              return (
-                <Fragment key={item.id}>
-                  {previous !== undefined && groupOf(previous) !== groupOf(item) ? (
-                    <div role="separator" aria-hidden data-message-menu-separator className="message-menu-separator" />
-                  ) : null}
-                  <button
-                    ref={(el) => {
-                      roving.itemRefs.current[index] = el;
-                    }}
-                    type="button"
-                    role="menuitem"
-                    data-action={item.id}
-                    {...(groupOf(item) === null ? {} : { 'data-group': groupOf(item) })}
-                    {...(tone === undefined ? {} : { 'data-variant': 'destructive' })}
-                    tabIndex={index === roving.activeIndex ? 0 : -1}
-                    className="flex w-full items-center gap-2.5 px-3 text-start text-title font-medium"
-                    style={{ minHeight: MENU_ROW_HEIGHT, color: tone ?? 'var(--color-ios-ink)' }}
-                    onClick={() => onListItemChosen(item)}
-                  >
-                    <GlyphSvg glyph={THREAD_MENU_GLYPHS[item.glyph]} size={18} style={{ color: tone ?? 'var(--accent)' }} />
-                    <span className="flex-1">{labelOf(language, item)}</span>
-                    {item.id === 'more' || (item.id === 'forward' && panel === 'actions' && forwardItems.length > 1) ? (
-                      <GlyphSvg
-                        glyph={{ viewBox: '0 0 256 256', body: '<path d="M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z"/>' }}
-                        size={14}
-                        style={{ color: 'var(--color-ios-ink-3)' }}
-                      />
-                    ) : null}
-                  </button>
-                </Fragment>
-              );
-            })}
-            {notice === undefined ? null : (
-              <p data-message-menu-notice className="message-menu-notice flex items-center gap-2.5 px-3 text-caption" style={{ minHeight: MENU_ROW_HEIGHT }}>
-                {isPieceItem(notice) ? null : <GlyphSvg glyph={THREAD_MENU_GLYPHS[notice.glyph]} size={14} />}
-                <span className="flex-1">{labelOf(language, notice)}</span>
-              </p>
-            )}
-          </div>
-        ) : (
-          /* UN SEUL `role="menu"` DANS LE DOCUMENT (revue #5814) — un `menu`
-             IMBRIQUÉ dans un `menu` est invalide en ARIA (un sous-menu doit
-             pendre d'un `menuitem` porteur d'`aria-haspopup`) et faisait de
-             plus mentir le critère de fin (« UN menu `role=menu` »). Le
-             panneau de langues est un GROUPE de `menuitemradio` — la
-             structure que la norme attend pour un ensemble de choix
-             exclusifs, et celle que la liste d'actions remplace le temps du
-             sous-menu. */
-          <div
-            role="group"
-            aria-label={translate(language, 'message.menu.translate')}
-            ref={listRef}
-            data-message-menu-languages
-            className="message-menu-list"
-            onFocus={onListFocus}
-            style={{
-              position: 'fixed',
-              top: listTop(committed),
-              left: placement.menuLeft,
-              width: MENU_WIDTH,
-              maxHeight: listMaxHeight(committed),
-              overflowY: 'auto',
-              paddingBlock: MENU_PADDING_Y,
-              pointerEvents: 'auto',
-            }}
-          >
-            {choices.map((choice, i) => {
-              const index = railCount + i;
-              return (
+        <div
+          ref={listRef}
+          className="message-menu-list"
+          {...(panel === 'forward' ? { 'data-message-menu-forward': '' } : {})}
+          onFocus={onListFocus}
+          style={{
+            position: 'fixed',
+            top: listTop(committed),
+            left: placement.menuLeft,
+            width: MENU_WIDTH,
+            maxHeight: listMaxHeight(committed),
+            overflowY: 'auto',
+            paddingBlock: MENU_PADDING_Y,
+            pointerEvents: 'auto',
+          }}
+        >
+          {listItems.map((item, i) => {
+            const index = railCount + i;
+            const previous = listItems[i - 1];
+            const tone = isDestructive(item) ? 'var(--color-error)' : undefined;
+            return (
+              <Fragment key={item.id}>
+                {previous !== undefined && groupOf(previous) !== groupOf(item) ? (
+                  <div role="separator" aria-hidden data-message-menu-separator className="message-menu-separator" />
+                ) : null}
                 <button
-                  key={choice.code}
                   ref={(el) => {
                     roving.itemRefs.current[index] = el;
                   }}
                   type="button"
-                  role="menuitemradio"
-                  aria-checked={choice.isServed}
+                  role="menuitem"
+                  data-action={item.id}
+                  {...(groupOf(item) === null ? {} : { 'data-group': groupOf(item) })}
+                  {...(tone === undefined ? {} : { 'data-variant': 'destructive' })}
                   tabIndex={index === roving.activeIndex ? 0 : -1}
                   className="flex w-full items-center gap-2.5 px-3 text-start text-title font-medium"
-                  style={{ minHeight: MENU_ROW_HEIGHT, color: 'var(--color-ios-ink)' }}
-                  onClick={() => onTranslateChosen(choice.code)}
+                  style={{ minHeight: MENU_ROW_HEIGHT, color: tone ?? 'var(--color-ios-ink)' }}
+                  onClick={() => onListItemChosen(item)}
                 >
-                  <span aria-hidden>{flag(choice.code)}</span>
-                  <span className="flex-1">
-                    {choice.isOriginal
-                      ? translate(language, 'message.detail.language.original', { language: languageName(choice.code) })
-                      : languageName(choice.code)}
-                  </span>
-                  {/* LA LANGUE SERVIE SE VOIT (revue #5814) — `aria-checked`
-                      seul ne dit rien à l'ŒIL : le panneau montrait deux
-                      langues sans jamais désigner celle qu'on lit, alors que
-                      la feuille « Détails du message » la coche déjà. Un
-                      radio dont l'état courant est invisible n'est pas un
-                      choix, c'est une devinette. */}
-                  {choice.isServed ? (
-                    <span aria-hidden style={{ color: 'var(--accent)' }}>
-                      ✓
-                    </span>
+                  <GlyphSvg glyph={THREAD_MENU_GLYPHS[item.glyph]} size={18} style={{ color: tone ?? 'var(--accent)' }} />
+                  <span className="flex-1">{labelOf(language, item)}</span>
+                  {item.id === 'more' || (item.id === 'forward' && panel === 'actions' && forwardItems.length > 1) ? (
+                    <GlyphSvg
+                      glyph={{ viewBox: '0 0 256 256', body: '<path d="M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z"/>' }}
+                      size={14}
+                      style={{ color: 'var(--color-ios-ink-3)' }}
+                    />
                   ) : null}
                 </button>
-              );
-            })}
-          </div>
-        )}
+              </Fragment>
+            );
+          })}
+          {notice === undefined ? null : (
+            <p data-message-menu-notice className="message-menu-notice flex items-center gap-2.5 px-3 text-caption" style={{ minHeight: MENU_ROW_HEIGHT }}>
+              {isPieceItem(notice) ? null : <GlyphSvg glyph={THREAD_MENU_GLYPHS[notice.glyph]} size={14} />}
+              <span className="flex-1">{labelOf(language, notice)}</span>
+            </p>
+          )}
+        </div>
       </div>
     </div>,
     document.body,

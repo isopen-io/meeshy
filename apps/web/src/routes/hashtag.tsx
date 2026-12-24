@@ -26,7 +26,7 @@ import { useSceneGallery } from '@/lib/feed/use-scene-gallery';
 import { SceneFullscreenGallery } from '@/components/scene-fullscreen-gallery';
 import { useCommentsSheetHost } from '@/lib/view/use-comments-sheet-host';
 import { CommentsSheetPortal } from '@/components/publication-comments-sheet-lazy';
-import { useReaderLanguages } from '@/lib/view/use-reader';
+import { useDisplayLanguages } from '@/lib/view/use-display-languages';
 import { href, Link } from '@/routes/route-table';
 
 import { FeedSkeleton } from './feed';
@@ -65,7 +65,7 @@ export default function HashtagScreen() {
   const { tag } = useParams<'/hashtag/$tag'>();
   const canonical = normalizeHashtag(tag);
   const online = useOnline();
-  const { languages: readerLanguages } = useReaderLanguages();
+  const displayLanguages = useDisplayLanguages();
   const minute = useMinute();
   /* COMMENTER DEPUIS UN HASHTAG (#7113) — cet écran montait la MÊME carte que
      le Flux sans jamais porter `onComment` : son compteur de commentaires y
@@ -93,11 +93,11 @@ export default function HashtagScreen() {
   const models = useMemo(
     () =>
       modelsOf(page.data?.pages ?? []).map((post) =>
-        resolveFeedCardModel(post, { preferredLanguages: readerLanguages, now: new Date() }),
+        resolveFeedCardModel(post, { preferredLanguages: displayLanguages, now: new Date() }),
       ),
     // `minute` réévalue `new Date()` — même motif que `feed.tsx`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [page.data, readerLanguages, minute],
+    [page.data, displayLanguages, minute],
   );
 
   return (
@@ -127,7 +127,7 @@ export default function HashtagScreen() {
                   onComment={onComment}
                   onRepost={onRepost}
                   menu={menu}
-                  preferredLanguages={readerLanguages}
+                  preferredLanguages={displayLanguages}
                   onOpenScene={sceneGallery.onOpenScene}
                   registerScene={registerScene}
                 />
@@ -143,7 +143,7 @@ export default function HashtagScreen() {
           </ul>
         )}
       </main>
-      <SceneFullscreenGallery request={sceneGallery.open} models={models} preferredLanguages={readerLanguages} onClose={sceneGallery.close} />
+      <SceneFullscreenGallery request={sceneGallery.open} models={models} preferredLanguages={displayLanguages} onClose={sceneGallery.close} />
       <CommentsSheetPortal host={comments} presentation="list" commentCount={models.find((model) => model.id === comments.postId)?.stats.commentCount} />
       {repostConfirm}
     </div>

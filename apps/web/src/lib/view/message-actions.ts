@@ -64,7 +64,6 @@ export type MessageActionId =
   | 'copy'
   | 'forward'
   | 'translate'
-  | 'translateOnDevice'
   | 'save'
   | 'transcribe'
   | 'select'
@@ -139,7 +138,6 @@ const PIECES_LABELS = {
   addSticker: 'message.sticker.add',
   buildSticker: 'message.sticker.build',
   retry: 'message.menu.retry',
-  translateOnDevice: 'message.menu.translateOnDevice',
   openLink: 'message.link.open',
   copyLink: 'message.link.copy',
   openInMaps: 'message.location.open',
@@ -177,7 +175,6 @@ const GLYPHS: Readonly<Record<MessageActionId, MessageMenuGlyph>> = {
   copy: 'copy',
   forward: 'arrowBendUpRight',
   translate: 'globe',
-  translateOnDevice: 'globe',
   save: 'downloadSimple',
   transcribe: 'chatText',
   select: 'checkCircle',
@@ -257,12 +254,8 @@ export type MessageMenuContext = {
   readonly regimeKnown?: boolean;
   /** LE MESSAGE A UN CLAIR SUR CET APPAREIL — le web ne déchiffre pas le bout en bout (`offeredMessagesOf`). */
   readonly deviceClear?: boolean;
-  /**
-   * L'APPAREIL A UNE RAISON DE LE TRADUIRE (#11372, posé par l'hôte,
-   * `deviceTranslationWanted`) : le message voyage (`translationMayTravel`) et
-   * n'est pas déjà écrit dans la langue primaire du lecteur. Absent ⇒ non.
-   */
-  readonly deviceTranslationWanted?: boolean;
+  /** Un moteur a le droit de traduire ce message pour ce lecteur (#26314, `useThreadTranslation`). */
+  readonly canTranslate?: boolean;
   /** UN VOCAL QUE LE SERVEUR PEUT TRANSCRIRE (#11370, `transcribablePieceOf`) — pas encore transcrit, ni local, ni voilé. */
   readonly transcribable?: boolean;
 };
@@ -407,7 +400,7 @@ const SERVABLE: Readonly<Partial<Record<PolicyActionId, Servable>>> = {
   edit: { id: 'edit', offered: (ctx) => ctx.canEdit === true && ctx.hasText && editsHere(ctx) },
   copy: { id: 'copy', offered: copyableOf },
   forward: { id: 'forward', offered: (ctx) => ctx.canForward },
-  translate: { id: 'translate', offered: (ctx) => ctx.hasText && !ctx.isProtected && (ctx.languageCount > 1 || deviceTranslatable(ctx)) },
+  translate: { id: 'translate', offered: (ctx) => !ctx.isProtected && (ctx.canTranslate === true || (ctx.hasText && ctx.languageCount > 1)) },
   save: { id: 'save', offered: (ctx) => ctx.canSave === true && ctx.sticker === undefined && exportsOut(ctx) },
   transcribe: { id: 'transcribe', offered: (ctx) => ctx.transcribable === true && ctx.actions?.verdicts.transcribe === true },
 };
@@ -415,47 +408,21 @@ const SERVABLE: Readonly<Partial<Record<PolicyActionId, Servable>>> = {
 /** Sans la loi, seuls les gestes que la loi de SORTIE gouverne — aucun rôle, aucun auteur. */
 const EXIT_ONLY: readonly PolicyActionId[] = ['copy', 'forward', 'translate', 'save'];
 
-/**
- * L'APPAREIL PEUT TRADUIRE CE MESSAGE (#11210) — le verdict de la loi le dit
- * (`translate: 'device'`), le régime est CONNU, le message a un clair ici
- * (`content.flags.encrypted`, la loi partagée), l'hôte dit qu'il voyage et
- * n'est pas déjà dans la langue du lecteur (#11372), et aucune traduction
- * n'est encore là : « Traduire sur l'appareil » la demande
- * (`device-translation-request.ts`). Une traduction déjà présente se BASCULE.
- */
-const deviceTranslatable = (ctx: MessageMenuContext): boolean =>
-  ctx.actions?.verdicts.translate === 'device' &&
-  ctx.regimeKnown === true &&
-  ctx.deviceClear === true &&
-  ctx.deviceTranslationWanted === true &&
-  ctx.languageCount <= 1 &&
-  labels(ctx);
-
-/**
- * « Traduire » BASCULE entre les traductions présentes, servies ou faites par
- * l'appareil — il ne demande rien au serveur. Sans traduction, en bout en
- * bout, il DEMANDE à l'appareil.
- */
-const translateEntry = (ctx: MessageMenuContext): readonly MessageMenuItem[] => {
-  if (ctx.languageCount > 1) return [entry('translate', 'primary')];
-  return deviceTranslatable(ctx) ? [entry('translateOnDevice', 'primary')] : [];
-};
-
 function policyCandidates(ctx: MessageMenuContext): readonly MessageMenuItem[] {
   const order = ctx.actions === undefined ? EXIT_ONLY : [...ctx.actions.groups.primary, ...ctx.actions.groups.more];
   return order.flatMap((id): readonly MessageMenuItem[] => {
     const servable = SERVABLE[id];
     if (servable === undefined || !servable.offered(ctx)) return [];
-    return servable.id === 'translate' ? translateEntry(ctx) : [entry(servable.id, 'primary')];
+    return [entry(servable.id, 'primary')];
   });
 }
 
 type MenuId = MessageMenuItem['id'];
 
 const SELECT_AFTER: readonly MenuId[] = ['edit', 'viewResults', 'saveContact', 'copyAddress', 'openInMaps', 'copyLink', 'openLink', 'reply', 'retry'];
-const EXPORT_AFTER: readonly MenuId[] = ['copy', 'translate', 'translateOnDevice', 'select'];
-const STICKER_AFTER: readonly MenuId[] = ['save', 'transcribe', 'translate', 'translateOnDevice', 'forward', 'export', 'exportQuick'];
-const OVERFLOW_ORDER: readonly MenuId[] = ['exportQuick', 'export', 'copy', 'translate', 'translateOnDevice', 'edit'];
+const EXPORT_AFTER: readonly MenuId[] = ['copy', 'translate', 'select'];
+const STICKER_AFTER: readonly MenuId[] = ['save', 'transcribe', 'translate', 'forward', 'export', 'exportQuick'];
+const OVERFLOW_ORDER: readonly MenuId[] = ['exportQuick', 'export', 'copy', 'translate', 'edit'];
 
 type Insertion = { readonly after: readonly MenuId[]; readonly otherwise: 'start' | 'end'; readonly added: readonly MessageMenuItem[] };
 
@@ -619,53 +586,3 @@ export const EXTENDED_REACTIONS = [
   '🫶', '💪',
 ] as const;
 
-export type TranslationChoice = {
-  readonly code: string;
-  readonly isOriginal: boolean;
-  readonly isServed: boolean;
-};
-
-/**
- * Les langues offertes par le sous-menu « Traduire » — l'ORIGINAL d'abord,
- * puis les rangs du PRISME du lecteur (dans SON ordre, jamais celui du
- * tableau de traductions), puis le reste des traductions disponibles.
- *
- * Témoin de RANG (leçon 261) : un lecteur `['es','en']` sur un message `fr`
- * traduit en `en` sert l'anglais au RANG 2 (« es » n'a pas de traduction) —
- * la servie n'est donc jamais celle du rang 1, et le verdict distingue une
- * loi juste d'une loi qui s'arrêterait au premier rang.
- *
- * GARDE (#7526, rendue EFFECTIVE #7527) : `translations` est OPTIONNEL ici,
- * hors du `Pick` — voir `messageMenuContextOf` ci-dessus.
- */
-export function translationChoices(params: {
-  readonly message: Pick<Message, 'originalLanguage'> & { readonly translations?: readonly MessageTranslation[] };
-  readonly preferredLanguages: readonly string[];
-  readonly servedLanguage: string;
-}): readonly TranslationChoice[] {
-  const { message, preferredLanguages, servedLanguage } = params;
-  const translations = translationsOf(message);
-  const available = new Set(translations.map((t) => t.language));
-  const seen = new Set<string>();
-  const choices: TranslationChoice[] = [];
-
-  const original = message.originalLanguage;
-  if (original !== null && original !== undefined) {
-    choices.push({ code: original, isOriginal: true, isServed: servedLanguage === original });
-    seen.add(original);
-  }
-
-  for (const lang of preferredLanguages) {
-    if (seen.has(lang) || !available.has(lang)) continue;
-    choices.push({ code: lang, isOriginal: false, isServed: servedLanguage === lang });
-    seen.add(lang);
-  }
-
-  for (const t of translations) {
-    if (seen.has(t.language)) continue;
-    choices.push({ code: t.language, isOriginal: false, isServed: servedLanguage === t.language });
-    seen.add(t.language);
-  }
-
-  return choices;
-}

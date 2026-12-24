@@ -1,0 +1,113 @@
+import { useMemo } from 'react';
+import { useStore } from 'zustand/react';
+
+import { getLanguagesWithTranslation } from '@meeshy/shared/utils/languages';
+import { isSameLanguage } from '@meeshy/shared/utils/language-normalize';
+import { sharedTranslationServerReadsMessage } from '@meeshy/shared/utils/shared-translation-eligibility';
+import { resolveTranslationEngine, type TranslationEngineDecision } from '@meeshy/shared/utils/translation-engine';
+import { resolveTranslationSheet, type TranslationTranscriptState } from '@meeshy/shared/utils/translation-sheet';
+
+import type { Message } from '@/lib/api/types';
+import { OPUS_MT_LANGUAGES } from '@/lib/device-translation/opus-mt-routes';
+import { interfaceLanguageOf } from '@/lib/interface-language';
+import { useOnline } from '@/lib/net/online';
+import { protectionOf } from '@/lib/reading-mode/protection';
+import { translationChoiceStore } from '@/lib/translation/choices';
+import { translationRequestStore } from '@/lib/translation/request-store';
+import { closeTranslationSheet } from '@/lib/translation/sheet-opener';
+import { spokenLanguageName } from '@/lib/view/language-name';
+import { displayPrism } from '@/lib/view/display-prism';
+import { servedMessageLanguage, translatedLanguagesOf } from '@/lib/view/message';
+import { transcribablePieceOf } from '@/lib/view/message-actions';
+import { messageCarriesVoice, type MessageTranslationHost } from '@/lib/view/message-translation';
+import { useTranslationSheetWords } from '@/lib/view/translation-sheet-words';
+
+import { MeeshyTranslationSheet } from './kit/meeshy-translation-sheet';
+
+const SERVER_LANGUAGES: readonly string[] = getLanguagesWithTranslation().map(({ code }) => code);
+
+/** Rien à demander, sans refus à expliquer : la feuille ne propose que ce qui est déjà là. */
+const ONLY_WHAT_IS_THERE: TranslationEngineDecision = { use: 'available' };
+
+const transcriptOf = (message: Message): TranslationTranscriptState => (!messageCarriesVoice(message) ? 'none' : transcribablePieceOf(message) === null ? 'ready' : 'absent');
+
+/**
+ * LA FEUILLE DE TRADUCTION D'UN MESSAGE (#26314) — la feuille du kit (K58),
+ * nourrie par ce que ce message a, ce qui est en route et ce que ce lecteur
+ * peut demander. Un message que le serveur lit part à Meeshy et la feuille le
+ * dit ; un message chiffré de bout en bout ne se traduit que sur l'appareil.
+ */
+export function MessageTranslationSheet({
+  message,
+  host,
+  encryptionMode,
+  onTranscribe,
+}: {
+  readonly message: Message;
+  readonly host: MessageTranslationHost;
+  readonly encryptionMode: string | null;
+  readonly onTranscribe: () => void;
+}) {
+  const language = interfaceLanguageOf(host.interfaceLanguage) ?? 'fr';
+  const words = useTranslationSheetWords(language);
+  const isOnline = useOnline();
+  const chosen = useStore(translationChoiceStore, (state) => state.byContent.get(message.id));
+  const entries = useStore(translationRequestStore.store, (state) => state.entries);
+
+  const sheet = useMemo(() => {
+    const available = translatedLanguagesOf(message);
+    const displayed = servedMessageLanguage({ message, chosen, languages: displayPrism(host) });
+    const requests = Object.values(entries)
+      .filter(({ request, place }) => (place?.kind === 'message' ? place.messageId === message.id : request.target.id === message.id))
+      .map(({ request }) => request)
+      .filter((request) => message.editedAt == null || Date.parse(request.requestedAt) >= new Date(message.editedAt).getTime());
+    const serverReads = sharedTranslationServerReadsMessage({
+      conversationEncryptionMode: encryptionMode,
+      messageIsEncrypted: message.isEncrypted,
+      messageEncryptionMode: message.encryptionMode,
+    });
+    const canRequest = host.canRequest(message);
+    const engine =
+      serverReads && !canRequest
+        ? ONLY_WHAT_IS_THERE
+        : resolveTranslationEngine({
+            available: false,
+            automatic: false,
+            encryptionMode: serverReads ? null : 'e2ee',
+            isProtected: protectionOf(message, Date.now()) !== 'standard',
+            isDeleted: message.deletedAt != null,
+            /* En clair, une traduction de l'appareil se partage aux autres membres : la feuille ne promet donc pas « rien n'est envoyé ». */
+            device: serverReads ? 'unsupported' : canRequest ? 'ready' : 'unsupported',
+            isOnline,
+          });
+    return resolveTranslationSheet({
+      originalLanguage: message.originalLanguage,
+      displayedLanguage: isSameLanguage(displayed, message.originalLanguage) ? null : displayed,
+      availableLanguages: available,
+      requests,
+      interfaceLanguage: host.interfaceLanguage,
+      profileLanguages: host.readerLanguages,
+      supportedLanguages: serverReads ? SERVER_LANGUAGES : OPUS_MT_LANGUAGES,
+      engine,
+      transcript: transcriptOf(message),
+    });
+  }, [message, chosen, entries, host, encryptionMode, isOnline]);
+
+  if (words === null) return null;
+  const pick = (next: string): void => host.show(message, next);
+  return (
+    <MeeshyTranslationSheet
+      open
+      onDismiss={() => closeTranslationSheet()}
+      sheet={sheet}
+      words={words}
+      languageName={spokenLanguageName}
+      onDisplay={(next) => {
+        pick(next ?? message.originalLanguage);
+        closeTranslationSheet();
+      }}
+      onRequest={pick}
+      onTranscribe={onTranscribe}
+    />
+  );
+}
