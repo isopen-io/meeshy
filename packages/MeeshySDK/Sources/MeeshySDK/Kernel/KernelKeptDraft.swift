@@ -95,6 +95,8 @@ public final class KernelKeptDraft: Sendable, KernelKeptPrivate {
     public let clientItemId = UUID().uuidString
     /// Le compte qui l'a préparé, le seul pour qui il se garde. Il ne part jamais.
     let account: String
+    /// Le parcours qui l'a commencé.
+    let origin = KernelDepositOrigin()
     private let state: OSAllocatedUnfairLock<State>
 
     private init(body: Body, account: String) {
@@ -110,6 +112,8 @@ public final class KernelKeptDraft: Sendable, KernelKeptPrivate {
     var isWithdrawalUnsure: Bool { state.withLock { $0.isWithdrawalUnsure } }
     var isValidated: Bool { state.withLock { $0.isValidated } }
     var depositId: String? { state.withLock { $0.depositId } }
+
+    public var provenance: KernelDepositProvenance { origin.provenance }
 
     func deposited(_ id: String, isValidated: Bool) {
         state.withLock {

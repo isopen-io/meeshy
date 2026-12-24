@@ -3,6 +3,7 @@ package me.meeshy.app.kernel
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
+import java.text.NumberFormat
 import java.util.concurrent.atomic.AtomicReference
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -61,6 +62,10 @@ import me.meeshy.core.kernel.vault.KernelEntry
 import me.meeshy.core.kernel.vault.KernelLibraryState
 import me.meeshy.core.kernel.vault.KernelSelection
 import me.meeshy.feature.kernel.R
+import me.meeshy.ui.component.kit.MeeshyButton
+import me.meeshy.ui.component.kit.MeeshyButtonKind
+import me.meeshy.ui.component.kit.MeeshyNote
+import me.meeshy.ui.component.kit.MeeshyNoteKind
 import me.meeshy.ui.component.kit.MeeshyStateArt
 import me.meeshy.ui.component.kit.MeeshyStateBlock
 import me.meeshy.ui.component.kit.MeeshyStateBlockKind
@@ -298,6 +303,26 @@ internal fun KernelEmptyFolder() {
         art = MeeshyStateArt.None,
         size = MeeshyStateBlockSize.Compact,
         announces = false,
+    )
+}
+
+/** Les ajouts sans code qui ne s'ouvrent pas (#25158) : dits, sans contenu, et retirés d'un seul geste pour tout le dossier. */
+@Composable
+internal fun KernelUnreadableDeposits(count: Int, enabled: Boolean, onRemove: (() -> Unit)?) {
+    val label = stringResource(R.string.kernel_item_unreadableDeposit)
+    val remove: @Composable () -> Unit = {
+        MeeshyButton(
+            title = stringResource(R.string.kernel_deposit_unreadable_remove),
+            onClick = { onRemove?.invoke() },
+            kind = MeeshyButtonKind.Text,
+            enabled = enabled,
+        )
+    }
+    MeeshyNote(
+        text = if (count > 1) "$label · ${NumberFormat.getIntegerInstance().format(count)}" else label,
+        kind = MeeshyNoteKind.Warn,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.sm),
+        action = if (onRemove == null) null else remove,
     )
 }
 

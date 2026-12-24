@@ -26,6 +26,7 @@ struct KernelViewerView: View {
                 if let data { KernelContentView(data: data, manifest: entry.manifest) }
                 else { transfer }
             }
+            .modifier(KernelDepositMention(isDeposit: entry.row.isDeposit))
             .navigationTitle(entry.manifest.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

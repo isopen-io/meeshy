@@ -7748,6 +7748,12 @@ model KernelVault {
   /// "FAILURES" | "USER_REQUEST" | "EMAIL_LINK"
   destroyedReason  String?
 
+  /// Ajout sans code (#25158). Absent : permis (défaut) ; présent : le code est exigé à chaque ajout, depuis cette date.
+  depositRequiresCodeAt DateTime?
+  /// Le même réglage scellé sous MK par l'appareil, et son compteur : un serveur ne peut pas le basculer en silence.
+  depositSettingSeal    String?
+  depositSettingVersion Int?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -7767,6 +7773,13 @@ model KernelCategoryKey {
   /// Enregistrement OPAQUE du code propre de la catégorie (mode OWN_CODE seulement).
   opaqueRecord String?
   epoch        Int    @default(1)
+
+  /// La paire de dépôt du dossier (#25158), écrite UNE fois par époque : X25519 sérialisée par libsignal.
+  depositPublicKey        String?
+  /// La clé privée, scellée sous CK.
+  depositSealedPrivateKey String?
+  /// SHA-256 de la clé publique (base64url).
+  depositKeyId            String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -7789,9 +7802,9 @@ model KernelItem {
   encryptedManifest String
   /// Octets de `encryptedManifest` : borne le poids d'une page. ABSENT des lignes d'avant #26055.
   manifestBytes     Int?
-  /// DEK de l'élément enveloppée par la clé de catégorie (base64url).
+  /// DEK de l'élément enveloppée par la clé de catégorie (base64url). VIDE tant qu'un dépôt n'est pas converti.
   wrappedDek        String
-  /// "PENDING" | "COMMITTED"
+  /// "PENDING" | "COMMITTED" (ajouté avec le code) | "DEPOSITED" (ajouté sans code, #25158 ; ne devient jamais COMMITTED)
   state             String   @default("PENDING")
   /// Idempotence : un client qui renvoie le même identifiant récupère le même élément.
   clientItemId      String
@@ -7799,7 +7812,20 @@ model KernelItem {
   createdAt         DateTime @default(now())
   committedAt       DateTime?
 
+  /// DEK scellée par HPKE pour la paire de dépôt du dossier (#25158) ; effacée à la conversion.
+  depositSeal         String?
+  /// L'empreinte de la paire visée. PRÉSENTE = dépôt non converti : c'est le discriminant de tous les filtres.
+  depositKeyId        String?
+  /// SHA-256 du jeton de dépôt vivant ; effacé à la validation.
+  depositTokenHash    String?
+  depositExpiresAt    DateTime?
+  /// Octets reçus par part.
+  depositPartSizes    Int[]
+  /// Un appareil ouvert n'a pas su ouvrir ce dépôt.
+  depositUnreadableAt DateTime?
+
   @@unique([vaultId, clientItemId])
+  @@index([vaultId, depositKeyId])
   @@index([vaultId, category, state, createdAt])
   @@index([state, createdAt])
 }

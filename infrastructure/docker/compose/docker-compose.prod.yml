@@ -430,6 +430,10 @@ services:
       # les routes /me/kernel/* repondent 503 KERNEL_UNAVAILABLE (fail-closed). La
       # perdre rend tous les coffres inouvrables : une copie HORS du serveur est exigee.
       - KERNEL_OPAQUE_SERVER_SETUP=${KERNEL_OPAQUE_SERVER_SETUP:-}
+      # #25158 — ajouter au Kernel sans code. Tout sauf `true` ferme la CREATION de
+      # depots (503, les appareils passent par le code), jamais leur lecture. Ne
+      # l'ouvrir que lorsque plus aucune passerelle d'avant les depots ne sert.
+      - KERNEL_DEPOSIT_ENABLED=${KERNEL_DEPOSIT_ENABLED:-false}
       # #10499 — clé des EMPREINTES de recherche (searchId scellé AES-256-GCM, clés
       # dérivées par HKDF). PROPRE à cet environnement. Absente : la passerelle
       # démarre, la recherche répond, mais aucune empreinte n'est calculée — d'où

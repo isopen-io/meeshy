@@ -137,6 +137,9 @@ on:
       # comme la passerelle et :core:e2ee — une régénération, ou une montée de la version
       # épinglée, doit rejouer le miroir Swift.
       - 'packages/shared/fixtures/libsignal/**'
+      # Les vecteurs de My Kernel (#25158) : KernelCryptoVectorsTests, KernelKeptVectorsTests et le miroir
+      # du dépôt sans code les rejouent ; une régénération seule doit rejouer Swift.
+      - 'packages/shared/fixtures/kernel-*.vectors.json'
       # Le contrat de ce que libsignal chiffre (#18940) : E2EEContentVectorTests
       # rejoue ses vecteurs — une PR TypeScript seule qui les change doit rejouer
       # le miroir Swift.
@@ -258,6 +261,9 @@ on:
       - 'packages/shared/fixtures/accent-on-media.vectors.json'
       - 'packages/shared/fixtures/lens-v1/**'
       - 'packages/shared/fixtures/libsignal/**'
+      # Les vecteurs de My Kernel (#25158) : KernelCryptoVectorsTests, KernelKeptVectorsTests et le miroir
+      # du dépôt sans code les rejouent ; une régénération seule doit rejouer Swift.
+      - 'packages/shared/fixtures/kernel-*.vectors.json'
       - 'packages/shared/fixtures/e2ee-content/**'
       # Le format des pièces chiffrées sur l'appareil (#10789) : E2EEAttachmentCipherTests rejoue ses vecteurs.
       - 'packages/shared/fixtures/e2ee-attachment/**'

@@ -41,7 +41,7 @@ public interface KernelServiceProviding {
  * Les appels de `/me/kernel` et `/me/media-library`, sans décision produit — miroir de `KernelService.swift`. Un
  * refus devient un [KernelServiceError] typé, lu dans le corps servi, dans le même ordre qu'iOS.
  */
-public class KernelService(private val transport: KernelTransport) : KernelServiceProviding, KernelKeptServiceProviding, KernelSceneMediaProviding {
+public class KernelService(private val transport: KernelTransport) : KernelServiceProviding, KernelKeptServiceProviding, KernelDepositServiceProviding, KernelDepositingServiceProviding, KernelSceneMediaProviding {
 
     /** L'élément que la passerelle tient pour ce `clientItemId` : le dépôt est IDEMPOTENT. */
     public data class CreatedItem(val id: String, val isCommitted: Boolean)
@@ -87,7 +87,7 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
     override suspend fun createItem(clientItemId: String, category: KernelCategory, encryptedManifest: String, wrappedDek: String, cipherSize: Long, partCount: Int, session: String): CreatedItem {
         val body = json.encodeToString(CreateItemBody.serializer(), CreateItemBody(clientItemId, category, encryptedManifest, wrappedDek, cipherSize, partCount))
         val out = data(CreatedItemWire.serializer(), send("POST", KernelRoute.ITEMS.path(), json = body, session = session))
-        return CreatedItem(id = out.id, isCommitted = out.state == "COMMITTED")
+        return CreatedItem(id = out.id, isCommitted = out.state in KEPT_STATES)
     }
 
     override suspend fun uploadPart(itemId: String, index: Int, bytes: ByteArray, session: String) {
@@ -130,7 +130,7 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
     override suspend fun createKeptItem(item: KernelKeptDeposit, session: String): KernelKeptCreated {
         val body = json.encodeToString(CreateKeptBody.serializer(), CreateKeptBody(item.clientItemId, KernelKept.FOLDER, item.encryptedManifest, item.wrappedDek, item.cipherSize, item.partCount))
         val out = data(CreatedKeptWire.serializer(), send("POST", KernelRoute.ITEMS.path(), json = body, session = session))
-        return KernelKeptCreated(out.id, isCommitted = out.state == "COMMITTED", wrappedDek = out.wrappedDek)
+        return KernelKeptCreated(out.id, isCommitted = out.state in KEPT_STATES, wrappedDek = out.wrappedDek)
     }
 
     override suspend fun keptItems(cursor: String?, session: String): KernelKeptPage {
@@ -141,6 +141,50 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
 
     override suspend fun keptItem(itemId: String, session: String): KernelKeptRow =
         data(KernelKeptRow.serializer(), send("GET", KernelRoute.ITEM.path("id" to itemId), session = session))
+
+    // Ajout sans code (#25158)
+
+    override suspend fun postDepositKey(folder: String, publicKey: String, sealedPrivateKey: String, session: String): KernelDepositPair =
+        data(
+            KernelDepositPair.serializer(),
+            send("POST", KernelRoute.DEPOSIT_KEYS.path(), json = obj("folder" to folder, "publicKey" to publicKey, "sealedPrivateKey" to sealedPrivateKey), session = session),
+        )
+
+    override suspend fun putDepositSetting(requiresCode: Boolean, settingSeal: String, version: Int, session: String, origin: String): KernelDepositSettingReply {
+        val body = json.encodeToString(DepositSettingBody.serializer(), DepositSettingBody(requiresCode, settingSeal, version, origin))
+        return data(KernelDepositSettingReply.serializer(), send("PUT", KernelRoute.DEPOSIT_SETTING.path(), json = body, session = session))
+    }
+
+    override suspend fun unconvertedDeposits(after: String?, session: String): List<KernelUnconvertedDeposit> {
+        val query = listOfNotNull("limit" to KernelDepositServiceProviding.BATCH.toString(), after?.let { "after" to it })
+        return data(ListSerializer(KernelUnconvertedDeposit.serializer()), send("GET", KernelRoute.DEPOSITS_UNCONVERTED.path(), query = query, session = session))
+    }
+
+    override suspend fun convertDeposits(items: List<KernelDepositConversion>, unreadable: List<String>, session: String) {
+        send("POST", KernelRoute.DEPOSITS_CONVERT.path(), json = json.encodeToString(ConvertBody.serializer(), ConvertBody(items, unreadable)), session = session)
+    }
+
+    override suspend fun discardDeposits(ids: List<String>, session: String): List<String> =
+        data(DiscardedWire.serializer(), send("POST", KernelRoute.DEPOSITS_DISCARD.path(), json = json.encodeToString(DiscardBody.serializer(), DiscardBody(ids)), session = session)).discarded
+
+    override suspend fun startDeposit(deposit: KernelSealedDeposit): KernelDepositStarted {
+        val out = data(StartedDepositWire.serializer(), send("POST", KernelRoute.DEPOSITS.path(), json = json.encodeToString(KernelSealedDeposit.serializer(), deposit)))
+        if (out.state in KEPT_STATES) return KernelDepositStarted(out.id, token = null)
+        return KernelDepositStarted(out.id, out.depositToken ?: throw KernelServiceError.Invalid("DECODE"))
+    }
+
+    override suspend fun uploadDepositPart(itemId: String, index: Int, bytes: ByteArray, token: String) {
+        send("PUT", KernelRoute.DEPOSIT_PART.path("id" to itemId, "n" to index.toString()), raw = bytes, deposit = token)
+    }
+
+    override suspend fun commitDeposit(itemId: String, token: String) {
+        val out = data(StartedDepositWire.serializer(), send("POST", KernelRoute.DEPOSIT_COMMIT.path("id" to itemId), json = "{}", deposit = token))
+        if (out.state !in KEPT_STATES) throw KernelServiceError.Invalid("DECODE")
+    }
+
+    override suspend fun abandonDeposit(itemId: String, token: String) {
+        send("DELETE", KernelRoute.DEPOSIT.path("id" to itemId), deposit = token)
+    }
 
     // Source « Scènes »
 
@@ -161,8 +205,9 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
         json: String? = null,
         raw: ByteArray? = null,
         session: String? = null,
+        deposit: String? = null,
     ): ByteArray {
-        val response = transport.send(KernelRequest(method, path, query, json, raw, session))
+        val response = transport.send(KernelRequest(method, path, query, json, raw, session, deposit))
         if (isRouteAbsent(response)) throw KernelServiceError.Unavailable
         if (response.status !in 200..299) throw refusal(response.status, response.body, path)
         return response.body
@@ -181,6 +226,12 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
             code == "KERNEL_LOCKED" || status == 423 -> KernelServiceError.Locked(err?.lockedUntil, err?.consecutiveFailures ?: 0)
             code == "KERNEL_ATTEMPT_IN_PROGRESS" -> KernelServiceError.AttemptInProgress(interrupted = err?.reason == "interrupted")
             code == "KERNEL_SESSION_REQUIRED" -> KernelServiceError.SessionRequired
+            code == "KERNEL_QUOTA_EXCEEDED" -> KernelServiceError.VaultFull
+            code == "KERNEL_DEPOSIT_SETTING_CONFLICT" -> KernelServiceError.DepositSettingConflict(
+                KernelDepositSettingReply(err.requiresCode ?: true, err.settingSeal, err.settingVersion ?: 0),
+            )
+            code == "KERNEL_DEPOSIT_CODE_REQUIRED" -> KernelServiceError.DepositCodeRequired
+            code == "KERNEL_DEPOSIT_TOKEN_INVALID" -> KernelServiceError.DepositTokenInvalid
             code == "INVALID_PASSWORD" || code == "PASSWORD_REQUIRED" -> KernelServiceError.InvalidPassword
             code == "PASSWORD_NOT_SET" -> KernelServiceError.PasswordNotSet
             status == 429 && path in ERASING -> KernelServiceError.TooManyAttempts
@@ -224,9 +275,14 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
     @Serializable private data class Pagination(val nextCursor: String? = null)
     @Serializable private data class ItemPageWire(val data: List<KernelItemRow>, val pagination: Pagination? = null)
     @Serializable private data class KeptFolderWire(val wrappedKey: String)
-    @Serializable private data class CreatedKeptWire(val id: String, val state: String? = null, val wrappedDek: String)
+    @Serializable private data class CreatedKeptWire(val id: String, val state: String? = null, val wrappedDek: String = "")
     @Serializable private data class KeptPageWire(val data: List<KernelKeptRow>, val pagination: Pagination? = null)
     @Serializable private data class CreateKeptBody(val clientItemId: String, val category: String, val encryptedManifest: String, val wrappedDek: String, val cipherSize: Long, val partCount: Int)
+    @Serializable private data class StartedDepositWire(val id: String, val state: String? = null, val depositToken: String? = null)
+    @Serializable private data class DepositSettingBody(val requiresCode: Boolean, val settingSeal: String, val version: Int, val origin: String)
+    @Serializable private data class ConvertBody(val items: List<KernelDepositConversion>, val unreadable: List<String>)
+    @Serializable private data class DiscardBody(val ids: List<String>)
+    @Serializable private data class DiscardedWire(val discarded: List<String>)
     @Serializable private data class ScenePageWire(val data: List<SceneMedia>, val pagination: Pagination? = null)
     @Serializable private data class FastifyNotFound(val statusCode: Int, val message: String)
 
@@ -239,6 +295,9 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
         val attemptsBeforeNextConsequence: Int? = null,
         val nextFailureDestroys: Boolean? = null,
         val reason: String? = null,
+        val requiresCode: Boolean? = null,
+        val settingSeal: String? = null,
+        val settingVersion: Int? = null,
     )
 
     /** `origin` : le jeton aléatoire de l'action, que la passerelle rend dans `kernel:state` (écho reconnu). */
@@ -254,6 +313,9 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
     private companion object {
         /** Un 429 n'y parle que des mots de passe essayés ; ailleurs, c'est la limite commune, d'une minute. */
         val ERASING = setOf(KernelRoute.DESTROY.path(), KernelRoute.DESTROY_CONFIRM.path())
+
+        /** Déposé sans code veut dire gardé, comme validé : il n'y a plus rien à envoyer. */
+        val KEPT_STATES = setOf("COMMITTED", "DEPOSITED")
 
         const val PAGE_SIZE = 60
         val json = Json {

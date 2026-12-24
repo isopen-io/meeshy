@@ -55,6 +55,8 @@ internal data class KernelHomeFacts(
     val lockInfo: KernelLockInfo,
     val isWorking: Boolean,
     val statusReads: Int,
+    /** Les dossiers dont des ajouts illisibles peuvent se retirer (#25158). */
+    val discardable: Set<KernelCategory> = emptySet(),
 )
 
 /** Les gestes de l'accueil, rendus à l'écran racine qui tient le coffre. */
@@ -67,6 +69,7 @@ internal class KernelHomeActions(
     val categoryLeft: (KernelCategory) -> Unit,
     val openSettings: () -> Unit,
     val exit: () -> Unit,
+    val discardUnreadable: (KernelCategory) -> Unit = {},
 )
 
 /**
@@ -224,9 +227,8 @@ private fun CategoryContent(
         actions.categoryEntered(category)
         onDispose { actions.categoryLeft(category) }
     }
-    val entries = facts.library.entries[category]
-    when {
-        category !in facts.readable -> KernelUnlockGate(
+    if (category !in facts.readable) {
+        return KernelUnlockGate(
             info = facts.lockInfo,
             statusReads = facts.statusReads,
             isWorking = facts.isWorking,
@@ -236,11 +238,39 @@ private fun CategoryContent(
             onCancel = onBack,
             category = category,
         )
+    }
+    val unreadable = facts.library.unreadable[category].orEmpty().size
+    Column(modifier = Modifier.fillMaxSize()) {
+        if (unreadable > 0) {
+            KernelUnreadableDeposits(
+                count = unreadable,
+                enabled = !facts.isWorking,
+                onRemove = { actions.discardUnreadable(category) }.takeIf { category in facts.discardable },
+            )
+        }
+        Box(modifier = Modifier.weight(1f)) {
+            FolderEntries(category, facts, hasUnreadable = unreadable > 0, selection, thumbnails, onTouch, onHold)
+        }
+    }
+}
+
+@Composable
+private fun FolderEntries(
+    category: KernelCategory,
+    facts: KernelHomeFacts,
+    hasUnreadable: Boolean,
+    selection: KernelSelection,
+    thumbnails: KernelThumbnails,
+    onTouch: (KernelEntry) -> Unit,
+    onHold: (KernelEntry) -> Unit,
+) {
+    val entries = facts.library.entries[category]
+    when {
         !entries.isNullOrEmpty() && KernelHomeChip.entries.first { it.folder == category }.showsGrid ->
             KernelEntryGrid(entries, selection, thumbnails, onTouch, onHold)
         !entries.isNullOrEmpty() -> KernelEntryList(entries, selection, onTouch, onHold)
         entries == null || category in facts.library.listing -> KernelTilePlaceholders()
-        else -> KernelEmptyFolder()
+        !hasUnreadable -> KernelEmptyFolder()
     }
 }
 

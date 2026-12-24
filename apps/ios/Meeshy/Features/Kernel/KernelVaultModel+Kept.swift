@@ -95,7 +95,8 @@ extension KernelVaultModel {
     func heldKeptFolder() throws -> KernelKeptFolder {
         let own = try ownSession()
         guard let key = keptKeyIfOpen else { throw KernelServiceError.sessionRequired }
-        return KernelKeptFolder(account: own.account, key: key, session: own.token, service: keptService, isInside: insideSince(epoch))
+        return KernelKeptFolder(account: own.account, key: key, depositKey: deposits.keys[KernelKept.folder], session: own.token,
+                                service: keptService, isInside: insideSince(epoch))
     }
 
     /// Un autre appareil a pu créer le dossier depuis l'ouverture : la passerelle le dit, et rien ne se crée. `false` : il
@@ -167,7 +168,9 @@ extension KernelVaultModel {
                 if epoch == startedAt { keptShelf = KernelKeptShelf(entries: []) }
                 return
             }
-            let page = try await openKeptFolder().page(after: fromStart ? nil : keptShelf.cursor, preferredLanguages: Self.readerLanguages)
+            let folder = try await openKeptFolder()
+            if fromStart { await deposits.withdraw(from: folder, account: sessionAccount) }
+            let page = try await folder.page(after: fromStart ? nil : keptShelf.cursor, preferredLanguages: Self.readerLanguages)
             guard epoch == startedAt else { return }
             if fromStart {
                 keptShelf.entries = nil

@@ -1,7 +1,7 @@
 /**
  * Un Prisma en mémoire, juste assez pour `KernelVaultService` : égalité,
  * `null`, `isSet`, `lt`/`lte`/`gt`, `in`, `NOT`, `AND`/`OR`, `increment`,
- * `groupBy` par une colonne.
+ * `count`, `groupBy` par une colonne, un tableau par égalité entière.
  *
  * Fidèle à Prisma sur MongoDB (#22267) : un champ optionnel que `create` ne
  * nomme pas n'est PAS écrit (il est absent, pas `null`), et `{ champ: null }`
@@ -46,7 +46,7 @@ export function matches(row: Row, where: Row | undefined): boolean {
         case 'gt': return cmp(value, arg) > 0;
         case 'gte': return cmp(value, arg) >= 0;
         case 'in': return (arg as any[]).includes(value);
-        case 'equals': return cmp(value, arg) === 0;
+        case 'equals': return Array.isArray(arg) ? JSON.stringify(value) === JSON.stringify(arg) : cmp(value, arg) === 0;
         default: throw new Error(`op ${op}`);
       }
     });
@@ -83,6 +83,7 @@ function table(defaults: Row = {}, unique: string[][] = []) {
       if (take) out = out.slice(0, take);
       return out.map((r) => pick(r, select));
     },
+    async count({ where }: any = {}) { return rows.filter((x) => matches(x, where)).length; },
     async create({ data }: any) {
       for (const keys of [...unique, ...('id' in data ? [['id']] : [])]) {
         if (rows.some((r) => keys.every((k) => r[k] === data[k]))) throw new Error('Unique constraint');

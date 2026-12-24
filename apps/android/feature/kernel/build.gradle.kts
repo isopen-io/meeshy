@@ -75,6 +75,8 @@ dependencies {
     testImplementation(libs.truth)
     testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.mockk)
+    // Le sceau d'un ajout sans code (#25158) s'exécute dans ces tests : même natif de bureau que `:core:kernel`.
+    testImplementation(libs.libsignal.client)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
 }

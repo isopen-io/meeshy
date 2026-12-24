@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import me.meeshy.core.kernel.deposit.KernelDepositPins
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.vault.KernelAttemptsRead
@@ -43,6 +44,8 @@ class KernelViewModel @Inject constructor(
     private val foreground: KernelForeground,
     @KernelAppScope private val appScope: CoroutineScope,
     private val clock: KernelClock,
+    private val pins: KernelDepositPins,
+    private val account: KernelKeepAccount,
 ) : ViewModel() {
 
     private val mutableHost = MutableStateFlow<KernelHost>(KernelHost.Probing)
@@ -56,7 +59,7 @@ class KernelViewModel @Inject constructor(
 
     private suspend fun start() {
         val client = clients.client() ?: return run { mutableHost.value = KernelHost.Unavailable }
-        val vault = KernelVault(service, client, appScope, clock = clock::now)
+        val vault = KernelVault(service, client, appScope, clock = clock::now, depositPins = pins.of(account.current()))
         mutableHost.value = KernelHost.Ready(vault)
         stopObserving = foreground.observe(onBackground = { vault.wentToBackground() }, onForeground = vault::becameActive)
         viewModelScope.launch { stateEvents.events.collect { vault.stateChanged(it) } }
@@ -85,7 +88,7 @@ class KernelViewModel @Inject constructor(
     }
 
     /**
-     * Cette écriture et les trois suivantes vont au bout même si l'écran qui les attend part : le coffre les mène sur la
+     * Cette écriture et les quatre suivantes vont au bout même si l'écran qui les attend part : le coffre les mène sur la
      * portée qui survit à l'écran. `viewModelScope` ne suffirait pas — fermer la feuille l'annule.
      */
     suspend fun destroy(accountPassword: String): Boolean = vault?.destroy(accountPassword) ?: false
@@ -95,6 +98,8 @@ class KernelViewModel @Inject constructor(
     suspend fun setOwnCode(code: String, category: KernelCategory): Boolean = vault?.setOwnCode(code, category) ?: false
 
     suspend fun removeOwnCode(category: KernelCategory): Boolean = vault?.removeOwnCode(category) ?: false
+
+    suspend fun setCodeOnAdd(required: Boolean): Boolean = vault?.deposits?.setRequiresCode(required) ?: false
 
     suspend fun attempts(): KernelAttemptsRead = vault?.attempts() ?: KernelAttemptsRead.Failed(KernelProblem.UNAVAILABLE)
 
@@ -117,6 +122,9 @@ class KernelViewModel @Inject constructor(
         val library = vault?.library ?: return@launch
         entries.forEach { library.delete(it) }
     }
+
+    /** « Retirer les ajouts illisibles » d'un dossier (#25158) ; le coffre va au bout même l'écran parti. */
+    fun discardUnreadable(category: KernelCategory): Job = viewModelScope.launch { vault?.library?.discardUnreadable(category) }
 
     /** Envoyer sans confirmation (#23822) : les tuiles paraissent tout de suite, le contenu arrive ensuite. */
     fun send(entries: List<KernelEntry>, decoded: Map<String, ByteArray> = emptyMap(), deliver: (KernelPickEvent) -> Unit): Job? =

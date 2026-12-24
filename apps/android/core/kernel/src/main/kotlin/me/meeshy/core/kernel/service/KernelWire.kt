@@ -45,6 +45,7 @@ public data class KernelStatus(
     val folders: List<Folder>? = null,
     /** Ce que la passerelle sait garder hors des quatre catégories, dans tous les états. Absent : une passerelle plus ancienne. */
     val supportedFolders: List<String>? = null,
+    val deposit: KernelDepositStatus? = null,
 ) {
     /** [folder] reste un texte brut : un dossier d'une version plus récente ne rend pas l'état illisible. */
     @Serializable
@@ -70,6 +71,7 @@ public data class KernelSessionGrant(
     val wrappedMasterKey: String? = null,
     val categories: List<CategoryKey>? = null,
     val folders: List<FolderKey>? = null,
+    val deposit: KernelDepositGrant? = null,
 ) {
     @Serializable
     public data class FolderKey(val folder: String, val wrappedKey: String? = null)
@@ -93,14 +95,21 @@ public data class KernelUnlockFailure(
 public data class KernelItemRow(
     val id: String,
     /** L'identifiant tiré par l'appareil : la DEK est scellée sous lui. */
-    val clientItemId: String,
+    override val clientItemId: String,
     val category: KernelCategory,
     val cipherSize: Long,
     val partCount: Int,
     val encryptedManifest: String,
-    val wrappedDek: String,
+    override val wrappedDek: String = "",
     val createdAt: String,
-)
+    val origin: String? = null,
+    override val depositSeal: String? = null,
+    override val depositKeyId: String? = null,
+    /** Un appareil ouvert n'a pas su l'ouvrir. */
+    val unreadable: Boolean = false,
+) : KernelSealedRow {
+    override val isDeposit: Boolean get() = origin == DEPOSIT_ORIGIN
+}
 
 @Serializable
 public data class KernelAttemptRow(
@@ -142,6 +151,14 @@ public sealed class KernelServiceError : Exception() {
     /** Le compte n'a pas encore de mot de passe : il faut en créer un avant d'effacer (#26091). */
     public data object PasswordNotSet : KernelServiceError()
     public data object TooManyAttempts : KernelServiceError()
+    /** Le Kernel est plein : ni le code ni un nouvel essai n'y changent rien. */
+    public data object VaultFull : KernelServiceError()
+    /** Un autre appareil a changé le réglage : [current] est celui de la base, à vérifier avant de le croire. */
+    public data class DepositSettingConflict(val current: KernelDepositSettingReply) : KernelServiceError()
+    /** « Demander le code à chaque ajout » est activé : cet ajout ne se fait qu'avec le code. */
+    public data object DepositCodeRequired : KernelServiceError()
+    /** Le jeton de cet ajout ne vaut plus rien : échu, remplacé, ou l'ajout est déjà validé. */
+    public data object DepositTokenInvalid : KernelServiceError()
     public data class Invalid(val code: String?, val reason: String? = null) : KernelServiceError()
     public data class Server(val status: Int) : KernelServiceError()
     public data object AccountSessionExpired : KernelServiceError()

@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import me.meeshy.core.kernel.keep.KernelKeepRun
+import me.meeshy.core.kernel.deposit.KernelDepositPins
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
@@ -33,8 +33,11 @@ class KernelKeepViewModel @Inject constructor(
     private val foreground: KernelForeground,
     private val coordinator: KernelKeepCoordinator,
     private val background: KernelBackgroundKeep,
+    private val deposits: KernelBackgroundDeposit,
     @KernelAppScope private val appScope: CoroutineScope,
     private val clock: KernelClock,
+    private val pins: KernelDepositPins,
+    private val account: KernelKeepAccount,
 ) : ViewModel() {
 
     private val mutableItems = MutableStateFlow(coordinator.take()?.items.orEmpty())
@@ -60,7 +63,7 @@ class KernelKeepViewModel @Inject constructor(
 
     private suspend fun start() {
         val client = clients.client() ?: return run { mutableHost.value = KernelHost.Unavailable }
-        val vault = KernelVault(service, client, appScope, clock = clock::now)
+        val vault = KernelVault(service, client, appScope, clock = clock::now, depositPins = pins.of(account.current()), isPanel = false)
         mutableHost.value = KernelHost.Ready(vault)
         stopObserving = foreground.observe(
             onBackground = { if (!background.holds(vault)) vault.wentToBackground() },
@@ -82,7 +85,7 @@ class KernelKeepViewModel @Inject constructor(
         if (rest.size == items.value.size) return false
         if (rest.isEmpty()) return true
         mutableItems.value = rest
-        KernelKeepRun.discard(listOf(item))
+        deposits.discard(listOf(item))
         return false
     }
 
@@ -134,7 +137,7 @@ class KernelKeepViewModel @Inject constructor(
         stopObserving?.invoke()
         stopObserving = null
         vault?.takeUnless(background::holds)?.leave()
-        if (!isHandedOff) KernelKeepRun.discard(items.value)
+        if (!isHandedOff) deposits.discard(items.value)
         coordinator.sheetClosed()
         super.onCleared()
     }

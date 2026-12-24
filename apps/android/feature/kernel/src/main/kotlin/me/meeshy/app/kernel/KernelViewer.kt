@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -33,6 +35,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -68,12 +71,22 @@ private sealed interface Viewing {
  */
 @Composable
 internal fun KernelViewer(entry: KernelEntry, read: suspend (KernelEntry, (Double) -> Unit) -> ByteArray?, onClose: () -> Unit) {
-    KernelViewer(entry.id, entry.manifest.name, entry.manifest.mimeType, read = { progress -> read(entry, progress) }, onClose = onClose)
+    KernelViewer(entry.id, entry.manifest.name, entry.manifest.mimeType, read = { progress -> read(entry, progress) }, onClose = onClose, addedWithoutCode = entry.isDeposit)
 }
 
-/** La même visionneuse, pour un clair que [read] rend sans passer par le coffre : ce qu'on s'apprête à y ajouter (#26100). */
+/**
+ * La même visionneuse, pour un clair que [read] rend sans passer par le coffre : ce qu'on s'apprête à y ajouter (#26100).
+ * [addedWithoutCode] se dit (#25158) : qui tenait l'appareil déverrouillé a pu l'y mettre.
+ */
 @Composable
-internal fun KernelViewer(id: String, name: String, mimeType: String, read: suspend ((Double) -> Unit) -> ByteArray?, onClose: () -> Unit) {
+internal fun KernelViewer(
+    id: String,
+    name: String,
+    mimeType: String,
+    read: suspend ((Double) -> Unit) -> ByteArray?,
+    onClose: () -> Unit,
+    addedWithoutCode: Boolean = false,
+) {
     BackHandler(onBack = onClose)
     val holder = remember(id) { KernelPlainHolder() }
     DisposableEffect(id) { onDispose { holder.wipe() } }
@@ -126,6 +139,19 @@ internal fun KernelViewer(id: String, name: String, mimeType: String, read: susp
             )
             Viewing.NoPreview -> ViewerMessage(stringResource(R.string.kernel_viewer_noPreview), Modifier.align(Alignment.Center))
             Viewing.Failed -> ViewerMessage(stringResource(R.string.kernel_viewer_error), Modifier.align(Alignment.Center))
+        }
+        if (addedWithoutCode) {
+            Text(
+                text = stringResource(R.string.kernel_item_addedWithoutCode),
+                color = Color.White,
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(MeeshySpacing.md)
+                    .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.xs),
+            )
         }
         IconButton(onClick = onClose, modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(MeeshySpacing.sm)) {
             Icon(MeeshyIcons.Close, contentDescription = stringResource(R.string.kernel_close), tint = Color.White)
