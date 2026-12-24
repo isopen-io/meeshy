@@ -326,6 +326,7 @@ extension ConversationSyncEngine {
         if let callId {
             await CallTranscriptStore.shared.invalidate(for: callId)
         }
+        await DepartedMessageCaches(engine: self).withdrawSilent(event.messageId, conversationId: event.conversationId)
         _messagesDidChange.send(event.conversationId)
         // If the deleted message was the conversation's last message, the list-row
         // preview still shows the (now-deleted) text — recompute it from the most
@@ -363,6 +364,7 @@ extension ConversationSyncEngine {
         await dropFromMediaIndex(conversationId: event.conversationId, messageId: event.messageId)
         await realtimeMessagePersistor?(.expired(messageId: event.messageId, expiredAt: expiredAt))
         EphemeralReceiptLedger.shared.noteDestruction(of: event.messageId)
+        await DepartedMessageCaches(engine: self).withdrawSilent(event.messageId, conversationId: event.conversationId)
         _messagesDidChange.send(event.conversationId)
         await recomputeLastMessagePreviewAfterDeletion(
             conversationId: event.conversationId, deletedMessageId: event.messageId)
@@ -496,13 +498,15 @@ extension ConversationSyncEngine {
     /// The most recent non-deleted message in a conversation, excluding the one
     /// just deleted — i.e. the message that should become the list-row preview
     /// after a deletion. `nil` when every message is gone. Pure + testable.
-    /// Ce qui reste au fil (#26335) n'y prend jamais place.
+    /// Ni ce qui reste au fil (#26335), ni un message parti (#26334) n'y prend place.
     nonisolated static func mostRecentSurvivor(
         in messages: [MeeshyMessage],
-        excluding deletedMessageId: String
+        excluding deletedMessageId: String,
+        now: Date = Date()
     ) -> MeeshyMessage? {
         messages
             .filter { $0.deletedAt == nil && $0.id != deletedMessageId && !$0.staysInTheThread }
+            .filter { !$0.hasLeftWithItsLifetime(at: now) }
             .max(by: { $0.createdAt < $1.createdAt })
     }
 

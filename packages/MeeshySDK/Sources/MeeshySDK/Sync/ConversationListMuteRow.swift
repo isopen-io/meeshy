@@ -61,7 +61,7 @@ enum ConversationListMuteRow {
         for row in rows where isMute(row) {
             guard let id = row.lastMessageId,
                   let message = await engine.cache.messages.load(for: row.id).snapshot()?
-                      .first(where: { $0.id == id && $0.deletedAt == nil })
+                      .first(where: { $0.id == id && $0.deletedAt == nil && !$0.hasLeftWithItsLifetime(at: Date()) })
             else { continue }
             facets[row.id] = await engine.survivorFacet(message)
         }
