@@ -13,10 +13,9 @@
  * Pour un VOCAL à vue unique, #19939 signe désormais l'adresse du fichier — et
  * la même entrée Redis gardait 48 h, EN CLAIR, tout le texte prononcé.
  *
- * Ce lot ferme la transcription ORIGINALE. Le texte TRADUIT reste servi, et
- * c'est une dette écrite (#20015) : le contrat partagé déclare `transcription`
- * REQUISE sur chaque piste, et `fast-json-stringify` lève sur une requise
- * absente — retirer la clé rendait la liste et `/sync` en 500.
+ * La carte des pistes traduites suit, EN BLOC (#20015) : le contrat partagé
+ * déclare `transcription` REQUISE sur chaque piste, et `fast-json-stringify`
+ * lève sur une requise absente ; retirer la clé rendait la liste et `/sync` en 500.
  *
  * @jest-environment node
  */
@@ -71,16 +70,19 @@ describe('servedSideContent — le texte qui accompagne un média protégé ne v
    * Ce témoin garde la dette À L'ENDROIT où quelqu'un voudra la solder : s'il
    * retire les mots sans toucher au schéma partagé, il tombe.
    */
-  it('laisse la carte des pistes traduites INTACTE, clé disque exceptée (dette #20015)', () => {
-    const servi = servedSideContent({ ...ordinaire, isViewOnce: true });
-    const pistes = servi.translations as Record<string, Record<string, unknown>>;
+  it.each([{ isViewOnce: true }, { isBlurred: true }, { message: { expiresAt: new Date() } }])(
+    'retire EN BLOC la carte des pistes traduites d’une pièce protégée (%o)',
+    (protection) => {
+      expect(servedSideContent({ ...ordinaire, ...protection }).translations).toBeNull();
+    },
+  );
 
-    // Le contrat partagé exige cette clé — la retirer fait LEVER le sérialiseur.
-    expect(pistes.fr).toHaveProperty('transcription');
-    expect(pistes.fr?.url).toBe('/f/fr.mp3');
-    expect(pistes.fr?.durationMs).toBe(12_000);
-    // La seule chose que ce chemin retirait déjà avant le lot.
-    expect(pistes.en).not.toHaveProperty('path');
+  it('retire la transcription déclarée par le client dans `metadata`, et garde le reste', () => {
+    const metadata = { transcription: { text: 'le secret' }, waveform: [1, 2] };
+
+    expect(servedSideContent({ ...ordinaire, isBlurred: true, metadata })).toMatchObject({ metadata: { waveform: [1, 2] } });
+    expect(JSON.stringify(servedSideContent({ ...ordinaire, isBlurred: true, metadata }))).not.toContain('le secret');
+    expect(servedSideContent({ ...ordinaire, metadata })).not.toHaveProperty('metadata');
   });
 
   it('obéit à la protection du MESSAGE PORTEUR, pas seulement à celle de la pièce', () => {

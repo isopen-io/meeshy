@@ -90,7 +90,7 @@ import { checkLivingSummary } from './lib/check-summary.mjs';
 import { checkEligibleRiverRow } from './lib/check-river-menu.mjs';
 import { checkModeChoice } from './lib/check-mode-choice.mjs';
 import { chooseReadingMode } from './lib/reading-mode-choice.mjs';
-import { checkFocalElectedControls } from './lib/check-focal-elected.mjs';
+import { checkFocalElectedControls, electTarget } from './lib/check-focal-elected.mjs';
 import { contrastOf } from './lib/contrast.mjs';
 import { scrollRowIntoView } from './lib/scroll-row.mjs';
 import { waitForFlattenFade, waitForRevealedOpacity } from './lib/scene-polling.mjs';
@@ -224,38 +224,9 @@ const electedMessageId = (page) =>
   });
 
 /**
- * ÉLIT UNE RANGÉE PRÉCISE (#5648, défaut 1) — plutôt que « celle qui
- * tombe » d'un défilement soutenu depuis le bas du fil (ce que fait le
- * geste ci-dessus), on la vise EXPLICITEMENT, en deux temps.
- *
- * (1) LA RANGÉE EST VIRTUALISÉE (`@tanstack/react-virtual`,
- * `routes/thread.tsx`) : `[data-row="…"]` n'existe dans le DOM que si son
- * index est dans (ou proche de) la fenêtre visible. `scrollIntoView` sur un
- * nœud pas encore monté est un NO-OP silencieux (`?.`) — un défilement
- * RÉEL (`wheel`), gradué, fait avancer la fenêtre virtualisée jusqu'à ce
- * que la cible apparaisse.
- *
- * (2) UNE FOIS RENDUE, on la CENTRE (`scrollIntoView`, un défilement
- * PROGRAMMÉ : aucune intention ouverte, `scene.ts` l'ignore) puis on arme
- * la scène par la porte DURÉE avec une amplitude quasi NULLE (alternance du
- * signe à chaque tick : dérive nette ≈ 0, bien en-deçà de l'hystérésis de
- * 95 px, `election.ts::THREAD_FOCUS_BAND_HYSTERESIS`) — la rangée déjà
- * centrée reste donc la plus proche de la ligne de focus tout au long du
- * geste, quoi que la phase (1) ait pu élire en passant.
- */
-const electRow = async (page, rowId, { ms = 4200, step = 3, tick = 100 } = {}) => {
-  await scrollRowIntoView(page, rowId);
-  const ticks = Math.ceil(ms / tick);
-  for (let i = 0; i < ticks; i += 1) {
-    await page.mouse.wheel(0, i % 2 === 0 ? -step : step);
-    await page.waitForTimeout(tick);
-  }
-};
-
-/**
  * NON-RECOUVREMENT DU TEXTE PAR LA BANDE/LE TAMPON DE FOCUS (#5648, défaut
  * 1) — même mesure que `heightAndOverlap` ci-dessous (§10), extraite pour
- * être appliquée à une rangée CHOISIE (`electRow`) plutôt qu'à celle qu'un
+ * être appliquée à une rangée CHOISIE (`electTarget`) plutôt qu'à celle qu'un
  * défilement générique élit. Rend aussi si un réservoir (`[data-focus-
  * reserve]`, un attribut plutôt qu'une classe — `check-utilities.mjs`
  * exige une RÈGLE CSS pour toute classe utilisée, et ce marqueur n'en a
@@ -316,7 +287,7 @@ const noRowCarriesContinuousPerspective = (page) =>
 
 // --- 1 : le défaut est SCRIPT (#8147, directive porteur 2026-09-26), mesuré au DOM.
 {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR' });
   await setScheme(context, 'dark');
   const page = await pageÀInstantFigé(context);
   await page.goto(`${BASE}/c/c-deploiement`, { waitUntil: 'load' });
@@ -396,38 +367,25 @@ const noRowCarriesContinuousPerspective = (page) =>
    * (`closest('[data-reading-mode]')`, jamais un compte document-large qui
    * confondrait les rangées), pas un compte d'éléments.
    */
-  /* VISÉE PAR SON MARQUEUR, PLUS PAR SON LIBELLÉ (#7141). La forme précédente
-     cherchait le texte FRANÇAIS du libellé. Depuis que la pastille lit le
-     catalogue d'interface, ce libellé suit la langue du LECTEUR : en
-     intégration continue, où la locale du navigateur n'est pas le français, le
-     sélecteur ne trouvait plus RIEN et le gate rendait « un message traduit
-     porte la pastille du Prisme » en échec — alors que la pastille était là,
-     correcte, dans une autre langue. Un gate n'épingle pas une chaîne
-     TRADUISIBLE : `data-prism-toggle` est posé pour être trouvé, et il ne
-     change avec aucune langue. */
-  /* LES DRAPEAUX PORTENT LE GESTE (#7599) — un message traduit montre ses
-     drapeaux, et la pastille 🌐 se tait devant eux (chaque état dit une fois,
-     miroir iOS #7603). Le contrôle mesuré est donc le drapeau NON pressé de
-     la rangée, puis le drapeau qui l'était, pour revenir. */
-  const row = page.locator('main li [data-reading-mode]:has(button[data-prism-flag][aria-pressed="false"])').first();
-  expect((await row.count()) > 0, 'un message traduit porte ses drapeaux');
-  const otherFlag = row.locator('button[data-prism-flag][aria-pressed="false"]').first();
-  const servedFlag = row.locator('button[data-prism-flag][aria-pressed="true"]').first();
-  const servedCode = (await servedFlag.count()) > 0 ? await servedFlag.getAttribute('data-prism-flag') : null;
+  /* LA MARQUE PORTE LE GESTE (#26314) — un message se lit dans sa langue
+     d'origine ; « Voir en français » montre la traduction, le même endroit
+     ramène à l'original. Visée par sa classe : son libellé suit la langue de
+     l'interface, un gate n'épingle pas une chaîne traduisible (#7141). */
+  const row = page.locator('main li [data-reading-mode]:has(.message-translation button)').first();
+  expect((await row.count()) > 0, 'un message traduisible porte son action de traduction');
+  const mark = row.locator('.message-translation button').first();
   const langOf = async () => row.evaluate((el) => el.querySelector('p[lang]')?.getAttribute('lang') ?? null);
   const beforeLang = await langOf();
-  await otherFlag.click();
+  await mark.click();
   await page.waitForTimeout(200);
   const afterLang = await langOf();
   expect(
     afterLang !== null && afterLang !== beforeLang,
-    `toucher un autre drapeau CHANGE la langue lue (le contrôle a un effet) — ${beforeLang} → ${afterLang}`,
+    `toucher la marque CHANGE la langue lue (le contrôle a un effet) — ${beforeLang} → ${afterLang}`,
   );
-  if (servedCode !== null) {
-    await row.locator(`button[data-prism-flag="${servedCode}"]`).first().click();
-    await page.waitForTimeout(200);
-    expect((await langOf()) === beforeLang, 'retoucher le drapeau servi ramène la langue d’avant');
-  }
+  await mark.click();
+  await page.waitForTimeout(200);
+  expect((await langOf()) === beforeLang, 'la toucher de nouveau ramène la langue d’avant');
 
   /**
    * --- défaut 10 : le SAUT de citation a un EFFET (le bouton ne faisait
@@ -465,7 +423,7 @@ const noRowCarriesContinuousPerspective = (page) =>
  * rien).
  */
 {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR' });
   await setScheme(context, 'dark');
   await preferFocal(context);
   const page = await pageÀInstantFigé(context);
@@ -700,9 +658,15 @@ const noRowCarriesContinuousPerspective = (page) =>
    */
   const heightAndOverlap = await elected.evaluate((row) => {
     const li = row.closest('li');
+    /* La ligne basse (action de traduction, réactions, réserve de la bande) n'est
+       pas commune à toutes les rangées : elle se retire des deux côtés. */
+    const bodyHeight = (n) => {
+      const line = n.querySelector('[data-row-bottom-line]') ?? n.querySelector('[data-focus-reserve]')?.parentElement;
+      return Math.round(n.getBoundingClientRect().height - (line?.getBoundingClientRect().height ?? 0));
+    };
     const others = [...document.querySelectorAll('main li[data-index]')]
       .filter((n) => n !== li)
-      .map((n) => Math.round(n.getBoundingClientRect().height));
+      .map(bodyHeight);
     const commonHeight = others.length > 0 ? others.sort((a, b) => a - b)[Math.floor(others.length / 2)] : null;
     const textEl = [...row.querySelectorAll('p')].find((e) => (e.textContent ?? '').trim().length > 0);
     const strip = row.querySelector('.focus-strip');
@@ -712,7 +676,7 @@ const noRowCarriesContinuousPerspective = (page) =>
       !!a && !!b && a.top < b.bottom && b.top < a.bottom && a.left < b.right && b.left < a.right;
     const T = box(textEl);
     return {
-      liH: li ? Math.round(li.getBoundingClientRect().height) : null,
+      liH: li ? bodyHeight(li) : null,
       commonHeight,
       stripOverText: overlaps(box(strip), T),
       stampOverText: overlaps(box(stamp), T),
@@ -720,7 +684,7 @@ const noRowCarriesContinuousPerspective = (page) =>
   });
   expect(
     heightAndOverlap.liH === heightAndOverlap.commonHeight,
-    `élire une rangée ne change JAMAIS sa hauteur, comparée à celle des rangées voisines non élues — ${JSON.stringify(heightAndOverlap)}`,
+    `élire une rangée ne change pas sa hauteur, ligne basse à part, comparée à ses voisines non élues — ${JSON.stringify(heightAndOverlap)}`,
   );
   expect(
     !heightAndOverlap.stripOverText,
@@ -800,24 +764,15 @@ const noRowCarriesContinuousPerspective = (page) =>
    * ne pouvait donc JAMAIS rendre `false`, et le témoin `heightAndOverlap`
    * ci-dessus ne pouvait faire échouer AUCUNE garde sur une rangée SANS
    * ligne basse — exactement la forme où le recouvrement de 9 px a été
-   * mesuré. `RIVER_CONTINUATION_WITNESS_ID` (`riv-5`, miroir de la
-   * constante EXPORTÉE `apps/web/src/lib/api/fixtures.ts`) est une
-   * CONTINUATION (`tail === false`, traduite, sans réaction) ;
-   * `RIVER_NO_TRANSLATION_WITNESS_ID` (`riv-12`) ne porte NI traduction NI
-   * réaction. `electRow` les ÉLIT explicitement (défilement gradué jusqu'à
-   * ce que la rangée virtualisée apparaisse, puis `scrollIntoView` et un
-   * défilement soutenu d'amplitude quasi nulle) plutôt que d'espérer que
-   * l'un d'eux tombe sous le geste générique du bloc ci-dessus — les deux
-   * index sont d'ailleurs choisis LOIN de la zone que ce geste générique
-   * élit (`fixtures.ts`, commentaire de `RIVER_NO_TRANSLATION_INDEX`), pour
-   * que ses propres witnesses (bande de focus AVEC contrôles, etc.)
-   * restent déterministes.
+   * mesuré. Depuis #26314, un message que le lecteur sait lire n'offre rien :
+   * `riv-7` (français, traduit) et `riv-12` (français, sans traduction) n'ont
+   * donc aucune ligne basse. `electTarget` les pose sur la ligne de focus.
    */
-  for (const witnessId of ['riv-5', 'riv-12']) {
+  for (const witnessId of ['riv-7', 'riv-12']) {
     await page.goto(`${BASE}/c/c-salon-riviere`, { waitUntil: 'load' });
     await page.waitForSelector('main li');
     await page.waitForTimeout(400);
-    await electRow(page, witnessId);
+    await electTarget(page, witnessId);
 
     const electedId = await electedMessageId(page);
     expect(electedId === witnessId, `l'élection cible bien la rangée-témoin « ${witnessId} » (élue : « ${electedId} »)`);
@@ -918,7 +873,7 @@ const noRowCarriesContinuousPerspective = (page) =>
  * reste à 0 (remplacé par `.focus-stamp`, toujours à 1).
  */
 {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR' });
   await setScheme(context, 'dark');
   await preferFocal(context);
   const page = await pageÀInstantFigé(context);
@@ -988,7 +943,7 @@ const noRowCarriesContinuousPerspective = (page) =>
 
 // --- 4 : le second schéma, capturé et LU (outil Read, hors de ce script).
 {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR' });
   await setScheme(context, 'light');
   await preferFocal(context);
   const page = await pageÀInstantFigé(context);
@@ -1021,7 +976,7 @@ const noRowCarriesContinuousPerspective = (page) =>
  * boutons « Appeler » et « Rechercher » tombaient à 35 px de large.
  */
 {
-  const context = await browser.newContext({ viewport: { width: 320, height: 780 } });
+  const context = await browser.newContext({ viewport: { width: 320, height: 780 }, locale: 'fr-FR' });
   await setScheme(context, 'dark');
   await preferFocal(context);
   const page = await pageÀInstantFigé(context);
@@ -1053,7 +1008,7 @@ const noRowCarriesContinuousPerspective = (page) =>
 
 // --- 5 : `prefers-reduced-motion: reduce` — aucune perspective posée.
 {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', locale: 'fr-FR' });
   await setScheme(context, 'dark');
   await preferFocal(context);
   const page = await pageÀInstantFigé(context);
@@ -1123,110 +1078,41 @@ const noRowCarriesContinuousPerspective = (page) =>
    * 22 px littéraux dans le contexte FOCAL dépendrait de la position de
    * défilement et confondrait deux défauts distincts.
    *
-   * Le fil s'ouvre PINNÉ EN BAS (§ mission) : l'UNIQUE message porteur d'une
-   * drapeau (`m1`, langue d'origine anglaise servie en français) est alors
+   * Le fil s'ouvre PINNÉ EN BAS (§ mission) : `m1`
+   * (langue d'origine anglaise, traduit en français) est alors
    * scrollé HORS de la zone visible de `<main>` (clippée par
    * `overflow-y-auto`) — un `elementFromPoint` à cet endroit répond
    * légitimement l'EN-TÊTE, qui occupe l'écran par-dessus. On remonte donc en
-   * haut du fil avant de mesurer, pour tester un drapeau RÉELLEMENT visible.
+   * haut du fil avant de mesurer, pour tester une marque RÉELLEMENT visible.
    */
   await page.evaluate(() => {
     const main = document.querySelector('main');
     if (main) main.scrollTop = 0;
   });
   await page.waitForTimeout(200);
-  /* LE DRAPEAU, PLUS LA PASTILLE (#7599) — un message traduit ne montre plus
-     la pastille 🌐 à côté de ses drapeaux (chaque état se dit une fois) : le
-     premier contrôle `tap-target-22` de la ligne basse de m1 est désormais
-     son drapeau d'origine, et c'est lui dont la zone tactile se mesure. */
-  const pastille = page.locator('main li [data-row="m1"] button[data-prism-flag]').first();
-  expect((await pastille.count()) > 0, 'un message traduit porte son drapeau (mouvement réduit)');
-  const tapTarget = await pastille.evaluate((el) => {
+  /* La marque de traduction (#26314) dessine une ligne de texte ; sa zone
+     tactile, elle, fait 44 px de haut, et rien ne lui prend l'intérieur de sa boîte. */
+  const mark = page.locator('main li [data-row="m1"] .message-translation button').first();
+  expect((await mark.count()) > 0, 'un message traduisible porte son action (mouvement réduit)');
+  const tapTarget = await mark.evaluate((el) => {
     const r = el.getBoundingClientRect();
-    const probe = (dx, dy) => {
-      const hit = document.elementFromPoint(r.left + r.width / 2 + dx, r.top + r.height / 2 + dy);
+    const resolvesSelf = (x, y) => {
+      const hit = document.elementFromPoint(x, y);
       return hit === el || hit?.closest('button') === el;
     };
-    /**
-     * Vertical PLEIN (débord -11px, rien ne le dispute) : 18 px au-dessus
-     * du centre reste hors de la boîte (rayon 11 px) et dans le débord
-     * (rayon 22 px). Horizontal BORNÉ à la moitié du gap réel vers `Flags`
-     * (-2px, défaut 1 de la revue-correction #5566) : 12 px à gauche du
-     * centre est hors de la boîte propre (rayon 11) mais dans le débord
-     * borné (rayon 13) — la pastille est le PREMIER contrôle de sa rangée,
-     * rien ne la dispute non plus à gauche.
-     */
+    const middle = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     return {
       w: Math.round(r.width),
       h: Math.round(r.height),
-      hitsAbove: probe(0, -18),
-      hitsLeft: probe(-12, 0),
+      above: resolvesSelf(middle.x, middle.y - 20),
+      below: resolvesSelf(middle.x, middle.y + 20),
+      inside: resolvesSelf(r.left + 2, middle.y) && resolvesSelf(r.right - 2, middle.y),
     };
   });
   expect(
-    tapTarget.w < 44 && tapTarget.hitsAbove && tapTarget.hitsLeft,
-    `la pastille dessine ${tapTarget.w}×${tapTarget.h} mais sa zone TACTILE réelle excède sa boîte visuelle vers le haut et la gauche (${JSON.stringify(tapTarget)})`,
+    tapTarget.above && tapTarget.below && tapTarget.inside,
+    `la marque dessine ${tapTarget.w}×${tapTarget.h} et se touche sur 44 px de haut, bords compris (${JSON.stringify(tapTarget)})`,
   );
-
-  /**
-   * --- défaut 1 de la revue-correction #5566 : AUCUN débord de
-   * `tap-target-22` ne vole le clic d'un VOISIN.
-   *
-   * Le débord symétrique -11px d'origine dépassait le gap réel (4px) entre
-   * la pastille et chaque drapeau : le `::after` du bouton SUIVANT en ordre
-   * DOM peignait par-dessus jusqu'à 7 des 22 px du bouton PRÉCÉDENT (~32 %
-   * de sa surface dessinée), et un clic dans CETTE zone — pourtant à
-   * l'INTÉRIEUR de la boîte visuelle du bouton visé — se résolvait sur le
-   * voisin. Le témoin ci-dessus ne l'aurait jamais vu : il ne mesure que
-   * l'extérieur de la boîte de la pastille, jamais l'intérieur d'un voisin.
-   *
-   * Pour CHAQUE bouton `tap-target-22` de la ligne basse (pastille +
-   * drapeaux), les quatre points à 2 px À L'INTÉRIEUR de sa propre boîte
-   * doivent donc résoudre sur LUI-MÊME — l'assertion qui rougissait avant
-   * le correctif (borne horizontale à -2px + gap `Flags` porté à 4px).
-   */
-  /* La ligne basse de m1, et ELLE SEULE : `.tap-target-22` existe sur
-     CHAQUE message traduit du fil, et les autres sont scrollés hors de
-     `<main>` (clippé par `overflow-y-auto`) — `elementFromPoint` y répond
-     l'en-tête ou rien du tout, un faux positif qui n'a rien à voir avec le
-     défaut mesuré ici. On repart du conteneur direct de la pastille. */
-  const rowButtons = pastille.locator('xpath=..').locator('.tap-target-22');
-  const rowButtonCount = await rowButtons.count();
-  /**
-   * `>= 2`, PAS `>= 3` (correction D-23, #5676) : la bande de drapeaux
-   * (`languageBand`, `reading-mode/meta.ts`) exclut désormais la langue
-   * SERVIE (leçon 261, témoin de RANG) — un drapeau qui rebasculerait sur la
-   * langue déjà à l'écran n'aurait aucun effet observable (loi 4). `m1`
-   * (original `en`, traduit `fr`, servi `fr`) ne porte donc plus qu'UN
-   * drapeau (`en`, l'original) plus la pastille : exactement les deux
-   * contrôles que les deux témoins de débord ci-dessous ciblent nommément
-   * (« Afficher…langue d'origine » et « English »).
-   */
-  /* `>= 1` depuis #7599 : la pastille ne coexiste plus avec les drapeaux,
-     donc la frontière pastille/drapeau que ce témoin gardait n'existe plus ;
-     chaque bouton présent doit toujours posséder l'intérieur de sa boîte. */
-  expect(rowButtonCount >= 1, `la ligne basse porte au moins le drapeau de la langue d’origine (${rowButtonCount} trouvés)`);
-  for (let i = 0; i < rowButtonCount; i += 1) {
-    const btn = rowButtons.nth(i);
-    const label = (await btn.getAttribute('aria-label')) ?? (await btn.getAttribute('title')) ?? `#${i}`;
-    const insideEdges = await btn.evaluate((el) => {
-      const r = el.getBoundingClientRect();
-      const resolvesSelf = (x, y) => {
-        const hit = document.elementFromPoint(x, y);
-        return hit === el || hit?.closest('button') === el;
-      };
-      return {
-        left: resolvesSelf(r.left + 2, r.top + r.height / 2),
-        right: resolvesSelf(r.right - 2, r.top + r.height / 2),
-        top: resolvesSelf(r.left + r.width / 2, r.top + 2),
-        bottom: resolvesSelf(r.left + r.width / 2, r.bottom - 2),
-      };
-    });
-    expect(
-      insideEdges.left && insideEdges.right && insideEdges.top && insideEdges.bottom,
-      `bouton « ${label} » (ligne basse) : un point à 2 px à l'intérieur de sa propre boîte se résout sur un AUTRE contrôle — le débord d'un voisin lui vole son clic (${JSON.stringify(insideEdges)})`,
-    );
-  }
 
   await context.close();
 }

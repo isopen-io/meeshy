@@ -33,7 +33,7 @@ const esTranslationSheet = {
   'translation_sheet.failure.content-gone': 'Este contenido ya no existe.',
   'translation_sheet.refusal.deleted': 'Este contenido ya no existe.',
   'translation_sheet.refusal.protected': 'Este contenido está protegido y no se puede traducir.',
-  'translation_sheet.refusal.encrypted': 'Esta conversación está cifrada de extremo a extremo y este dispositivo no sabe traducir a otros idiomas.',
+  'translation_sheet.refusal.encrypted': 'Conversación cifrada: este dispositivo no traduce a otros idiomas.',
   'translation_sheet.refusal.offline': 'Sin conexión. Las versiones ya listas siguen disponibles.',
   'translation_sheet.privacy.on-device': 'Traducido en este dispositivo. No se envía nada.',
   'translation_sheet.privacy.meeshy-server': 'Traducido por Meeshy, sin servicios de terceros. El texto se procesa en nuestros servidores.',

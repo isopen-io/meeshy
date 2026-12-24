@@ -29,6 +29,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { readTranslated } from './lib/automatic-translation.mjs';
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { pageÀInstantFigé } from './lib/instant.mjs';
@@ -110,6 +111,7 @@ const press = async (page, id) => {
 
 for (const scheme of ['dark', 'light']) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR' });
+  await readTranslated(context);
   await setScheme(context, scheme);
   const page = await openThread(context);
   const url = page.url();
@@ -165,6 +167,7 @@ for (const scheme of ['dark', 'light']) {
 
 {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', locale: 'fr-FR' });
+  await readTranslated(context);
   await setScheme(context, 'dark');
   const page = await openThread(context);
   await press(page, 'lm-2');
@@ -175,6 +178,7 @@ for (const scheme of ['dark', 'light']) {
 
 for (const scheme of ['dark', 'light']) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR' });
+  await readTranslated(context);
   await setScheme(context, scheme);
   await setMode(context, 'focal');
   const page = await openThread(context);

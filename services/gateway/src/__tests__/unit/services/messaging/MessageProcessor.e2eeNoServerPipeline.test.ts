@@ -378,3 +378,27 @@ describe('conversation e2ee — réponse à une story (#26120)', () => {
     expect(data.metadata?.postReplyTo).toBeUndefined();
   });
 });
+
+describe('conversation en clair — un vocal protégé attend son ouverture (#21818)', () => {
+  const sendVoice = async (protection: Record<string, unknown>, carrier: Record<string, unknown> = {}) => {
+    const { prisma, processor, processAudioAttachment } = harness(CLEAR);
+    prisma.messageAttachment.findMany.mockResolvedValue([{ ...VOICE_NOTE, ...protection, message: { effectFlags: 0, ...carrier } }]);
+    await processor.saveMessage({ ...send, attachmentIds: ['audio-att'] });
+    await flush();
+    return processAudioAttachment.mock.calls.length;
+  };
+
+  it('un vocal ordinaire part au traducteur dès l’envoi', async () => {
+    await expect(sendVoice({})).resolves.toBe(1);
+  });
+
+  it.each([
+    ['à vue unique', { isViewOnce: true }, {}],
+    ['flouté', { isBlurred: true }, {}],
+    ['d’un message à vue unique', {}, { isViewOnce: true }],
+    ['d’un message flouté', {}, { isBlurred: true }],
+    ['d’un message éphémère', {}, { expiresAt: new Date(Date.now() + 60_000) }],
+  ])('un vocal %s ne part pas', async (_name, protection, carrier) => {
+    await expect(sendVoice(protection, carrier)).resolves.toBe(0);
+  });
+});
