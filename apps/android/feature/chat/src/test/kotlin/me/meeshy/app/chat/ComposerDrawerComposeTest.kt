@@ -1,5 +1,11 @@
 package me.meeshy.app.chat
 
+import androidx.core.app.ActivityOptionsCompat
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
@@ -49,7 +55,7 @@ class ComposerDrawerComposeTest {
     private fun string(id: Int, vararg args: Any): String = RuntimeEnvironment.getApplication().getString(id, *args)
 
     @Composable
-    private fun Composer(pendingAttachmentCount: Int = 0, onPollRequest: () -> Unit = {}) {
+    private fun Composer(pendingAttachmentCount: Int = 0) {
         MeeshyTheme(darkTheme = false) {
             ChatComposer(
                 draft = "", draftRevision = 0, canSend = false, isEditing = false,
@@ -59,7 +65,7 @@ class ComposerDrawerComposeTest {
                 onCancelReply = {}, onRemoveClipboard = {}, onPickFile = { _, _, _ -> },
                 pendingAttachmentCount = pendingAttachmentCount,
                 hasPendingAttachments = pendingAttachmentCount > 0,
-                onPollRequest = onPollRequest,
+                pollPage = { _, onSent -> PollComposeProbe(onSent) },
             )
         }
     }
@@ -103,7 +109,8 @@ class ComposerDrawerComposeTest {
         openTab(UiR.string.composer_drawer_tab_meeshy)
         compose.onNodeWithText(string(UiR.string.composer_drawer_door_files)).assertIsDisplayed()
         openTab(UiR.string.poll_tile)
-        compose.onNodeWithText(string(UiR.string.composer_drawer_door_poll)).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.poll_compose_question)).assertIsDisplayed()
+        compose.onNodeWithText(string(UiR.string.composer_drawer_door_poll)).assertDoesNotExist()
         openTab(UiR.string.composer_attach_contact)
         compose.onNodeWithText(string(UiR.string.composer_drawer_door_contact)).assertIsDisplayed()
         tab(UiR.string.composer_drawer_tab_stickers).assertDoesNotExist()
@@ -111,15 +118,22 @@ class ComposerDrawerComposeTest {
 
     @Test
     fun `choisir une porte laisse le panneau ouvert (#22110)`() {
-        var polls = 0
-        compose.setContent { Composer(onPollRequest = { polls += 1 }) }
+        val launched = mutableListOf<Any?>()
+        val owner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
+                    launched += input
+                }
+            }
+        }
+        compose.setContent { CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) { Composer() } }
         openDrawer()
-        openTab(UiR.string.poll_tile)
-        compose.onNodeWithText(string(UiR.string.composer_drawer_door_poll)).performClick()
+        openTab(UiR.string.composer_drawer_tab_meeshy)
+        compose.onNodeWithText(string(UiR.string.composer_drawer_door_files)).performClick()
         compose.waitForIdle()
 
-        assertThat(polls).isEqualTo(1)
-        tab(UiR.string.poll_tile).assertIsDisplayed()
+        assertThat(launched).containsExactly("*/*")
+        tab(UiR.string.composer_drawer_tab_meeshy).assertIsDisplayed()
         compose.onNodeWithContentDescription(string(R.string.composer_show_keyboard), substring = true).assertIsDisplayed()
     }
 

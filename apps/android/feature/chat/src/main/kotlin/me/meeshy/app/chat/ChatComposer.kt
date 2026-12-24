@@ -22,6 +22,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
@@ -36,6 +37,7 @@ import me.meeshy.ui.component.composer.AttachmentTileKind
 import me.meeshy.ui.component.composer.ComposerAttachmentLadder
 import me.meeshy.ui.component.composer.ComposerAttachmentOffer
 import me.meeshy.ui.component.composer.ComposerAttachmentTray
+import me.meeshy.ui.component.composer.ComposerDrawerTab
 import me.meeshy.ui.component.composer.ComposerDrawerTabs
 import me.meeshy.ui.component.composer.ComposerPlusBadge
 import me.meeshy.ui.component.composer.ComposerStickerPick
@@ -140,8 +142,8 @@ internal fun ChatComposer(
     pendingPreparing: Boolean = false,
     /** Ouvre le sélecteur de lieu ; `null` = la tuile « Lieu » n'est pas offerte. */
     onLocationRequest: (() -> Unit)? = null,
-    /** Ouvre la feuille de création d'un sondage (#21277) ; `null` = la tuile « Sondage » n'est pas offerte. */
-    onPollRequest: (() -> Unit)? = null,
+    /** Le formulaire que l'onglet Sondage montre (#24440), `onSent` refermant le panneau ; `null` = l'onglet n'est pas offert. */
+    pollPage: (@Composable (current: Boolean, onSent: () -> Unit) -> Unit)? = null,
     /** Les familles que le lien d'un invité ouvre ; restreintes, la porte « Fichier » ouvre la feuille de l'invité (#10006). */
     guestAllowance: GuestAttachmentAllowance = GuestAttachmentAllowance.UNRESTRICTED,
     conversationTitle: String = "",
@@ -208,6 +210,7 @@ internal fun ChatComposer(
     val reportMinimized by rememberUpdatedState(onMinimizedChange)
     LaunchedEffect(minimized) { reportMinimized(minimized) }
     var fieldFocused by remember { mutableStateOf(false) }
+    var panelFieldFocused by remember { mutableStateOf(false) }
     // Clavier baissé (retour système) = le champ rend la main, comme `resignFirstResponder` sur
     // iOS : sans cela le champ resterait focalisé et le ⌄ ne reviendrait jamais.
     val dock = rememberComposerDock(rememberComposerKeyboardState())
@@ -225,7 +228,7 @@ internal fun ChatComposer(
     var imeWasVisible by remember { mutableStateOf(false) }
     LaunchedEffect(imeVisible) {
         if (imeWasVisible && !imeVisible) dock.keyboardHidden()
-        if (imeWasVisible && !imeVisible && fieldFocused) focusManager.clearFocus()
+        if (imeWasVisible && !imeVisible && (fieldFocused || panelFieldFocused)) focusManager.clearFocus()
         imeWasVisible = imeVisible
     }
     // La baguette ouvre son menu dans la bande au-dessus du champ (E1) ; l'emoji du champ y ouvre sa rangée (F1).
@@ -253,13 +256,13 @@ internal fun ChatComposer(
     // champ a cédé sa place au texte d'une ligne étroite ou à la langue du champ en focus.
     val panelOffersCamera = offersCamera &&
         ComposerVoiceBandLaw.photoDoor(voice.isRecording) == ComposerVoiceBandLaw.PhotoDoor.CAMERA
-    val ladderTiles = remember(affordances, onLocationRequest != null, guestAllowance, configuration, onPollRequest != null, offersStickers, panelOffersCamera) {
+    val ladderTiles = remember(affordances, onLocationRequest != null, guestAllowance, configuration, pollPage != null, offersStickers, panelOffersCamera) {
         ComposerAttachmentLadder.tiles(
             affordances,
             hasRecentMediaStrip = true,
             showContact = guestAllowance.offersContactsAndPlaces,
             showLocation = onLocationRequest != null,
-            showPoll = onPollRequest != null,
+            showPoll = pollPage != null,
             showSticker = offersStickers,
             configuration = configuration,
             showCamera = panelOffersCamera,
@@ -634,11 +637,13 @@ internal fun ChatComposer(
                 ComposerAttachmentTray(
                     tabs = drawerTabs,
                     offer = attachmentOffer,
-                    modifier = Modifier.fillMaxWidth().pullsComposerPanel(panelSize, onClose = dock::closePanels),
+                    modifier = Modifier.fillMaxWidth().pullsComposerPanel(panelSize, onClose = dock::closePanels)
+                        .onFocusChanged { panelFieldFocused = it.hasFocus },
                     tint = accentColor,
                     recentMedia = recentStrip,
                     emoji = { ComposerEmojiPanel(accentColor = accentColor, onSelect = { interact(); insertEmoji(it) }) },
                     cover = panelSize::cover,
+                    pages = pollPage?.let { page -> mapOf(ComposerDrawerTab.Poll to @Composable { current: Boolean -> page(current) { dock.closePanels() } }) }.orEmpty(),
                     handle = { tab, tabTitle, filters ->
                         ComposerPanelHandle(
                             size = panelSize,
@@ -656,7 +661,7 @@ internal fun ChatComposer(
                                 if (guestAllowance.isRestricted) guestSheetOpen = true else filePicker.launch("*/*")
                             AttachmentTileKind.Location -> onLocationRequest?.invoke()
                             AttachmentTileKind.Contact -> pickContactCard()
-                            AttachmentTileKind.Poll -> onPollRequest?.invoke()
+                            AttachmentTileKind.Poll -> Unit
                             AttachmentTileKind.Sticker -> openStickers?.invoke()
                             AttachmentTileKind.Camera -> openCamera?.invoke()
                         }
