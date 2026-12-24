@@ -17,7 +17,7 @@ import type { ContentPage } from './type';
 export const PAGE_TERMS: ContentPage = {
   title: "Conditions d'utilisation",
   hero: 'Bienvenue sur Meeshy. En utilisant notre service, vous acceptez les conditions suivantes :',
-  mention: 'Dernière mise à jour : 23 décembre 2026',
+  mention: 'Dernière mise à jour : 24 décembre 2026',
   description: 'Bienvenue sur Meeshy. En utilisant notre service, vous acceptez les conditions suivantes :',
   mee: { sticker: 'meo-ok', caption: 'Meo a tout lu. L’essentiel tient en quelques règles claires, juste en dessous.' },
   sections: [
@@ -179,6 +179,20 @@ export const PAGE_TERMS: ContentPage = {
             "Meeshy ne reçoit pas votre code et ne peut pas vous le rendre. Si vous l'oubliez, vous ne pourrez plus récupérer le contenu du Kernel. Meeshy voit tout de même que vous avez un Kernel, le nombre d'éléments, leur taille, leur date d'ajout et le dossier où ils sont rangés. Il enregistre aussi les ouvertures et les codes faux, avec l'appareil, l'adresse IP et le lieu approximatif qu'elle indique.",
             "Vous pouvez y garder un média ou, selon votre version de l'application, un message envoyé par quelqu'un d'autre. Cette copie reste dans votre Kernel même si l'original est supprimé ensuite.",
             "Effacer tout le Kernel demande le mot de passe de votre compte et est définitif. Des codes faux répétés mettent le Kernel en pause. Au dixième d'affilée, il est effacé définitivement, sans demander ce mot de passe. Une ouverture interrompue ne compte pas comme un code faux ; des interruptions répétées peuvent imposer une pause.",
+          ],
+        },
+      ],
+    },
+    {
+      title: 'Vocaux et voix',
+      blocks: [
+        {
+          kind: 'paragraphes',
+          body: [
+            "En transmettant un audio à une personne, vous lui donnez le droit d'en demander la transcription et la traduction. Meeshy ne vous redemande pas votre accord à chaque demande.",
+            "Si vous avez accepté le clonage de votre voix, vous acceptez aussi que vos audios soient traduits avec votre voix, à la demande des personnes à qui vous les transmettez. Sans cet accord, votre voix n'est jamais reproduite.",
+            "Vous pouvez retirer l'accord de clonage à tout moment dans les réglages de votre voix ; le retrait vaut pour les traductions demandées ensuite.",
+            "Dans une conversation chiffrée de bout en bout, Meeshy ne peut pas lire vos audios : ses serveurs ne les transcrivent pas et ne les traduisent pas.",
           ],
         },
       ],
