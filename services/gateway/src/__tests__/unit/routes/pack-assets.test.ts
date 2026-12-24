@@ -1,8 +1,9 @@
 /**
  * #10157 (L5) — `GET /api/v1/pack-assets/:file` : le magasin adressé par contenu
  * des packs OFFICIELS, public, immuable, liste blanche calculée au démarrage
- * par `PackIndex`, aucune lecture de base. Et le pack de cadres d'EXEMPLE du
- * staging, servi sous `PACK_SAMPLES=1` SEULEMENT.
+ * par `PackIndex`, aucune lecture de base. Et le pack de cadres d'EXEMPLE :
+ * jamais servi par le registre du dépôt (#26352), il reste le jeu d'essai d'un
+ * contrat de schéma 1, posé ici à la place du registre des cadres.
  *
  * Le VRAI module de route est monté sur un VRAI `@fastify/rate-limit` global :
  * le seau propre se prouve par le comportement, pas par la configuration.
@@ -12,7 +13,7 @@
 import { describe, it, expect } from '@jest/globals';
 import Fastify, { type FastifyInstance } from 'fastify';
 import rateLimit from '@fastify/rate-limit';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import { createHash } from 'crypto';
@@ -20,6 +21,7 @@ import { packAssetsRoutes, PACK_ASSETS_CACHE_CONTROL, PACK_ASSETS_RATE_LIMIT_MAX
 import { buildPackIndex, loadPackIndex, packDesignDirCandidates, type PackIndex } from '../../../services/packs/PackIndex';
 import { gloryFramePackSpec } from '../../../services/packs/gloryFramePackSpec';
 import { stickerPackSpec } from '../../../services/packs/stickerPackSpec';
+import { SAMPLE_GLORY_FRAME_REGISTRY, loadPackIndexFrom } from '../../helpers/pack-sample-index';
 
 const REPO = resolve(__dirname, '../../../../../..');
 const DESIGN = join(REPO, 'packages/shared/design');
@@ -30,13 +32,19 @@ const readOnce = <T,>(read: () => T): (() => T) => {
   const cell: { value?: T } = {};
   return () => (cell.value ??= read());
 };
-const sampleIndex = readOnce((): PackIndex => loadPackIndex([DESIGN], { PACK_SAMPLES: '1' }));
+/** Le jeu d'essai tient lieu de registre des cadres ; le registre des stickers est celui du dépôt. */
+const SAMPLE_DESIGN = {
+  'glory-frames/packs.json': SAMPLE_GLORY_FRAME_REGISTRY,
+  'sticker-packs/packs.json': join(DESIGN, 'sticker-packs/packs.json'),
+  'sticker-packs/retained.json': join(DESIGN, 'sticker-packs/retained.json'),
+};
+const sampleIndex = readOnce((): PackIndex => loadPackIndexFrom(SAMPLE_DESIGN));
 const sampleEntry = () => {
   const entry = sampleIndex().entries('glory-frame').find((candidate) => candidate.slug === 'exemple-savane');
   if (entry === undefined) throw new Error('pack d’exemple absent');
   return entry;
 };
-const realIndex = readOnce((): PackIndex => loadPackIndex([DESIGN], {}));
+const realIndex = readOnce((): PackIndex => loadPackIndex([DESIGN]));
 
 function tempAssets(files: Record<string, string>) {
   const dir = mkdtempSync(join(tmpdir(), 'meeshy-pack-assets-'));
@@ -151,16 +159,17 @@ describe('GET /api/v1/pack-assets/:file — le magasin adressé par contenu', ()
   });
 });
 
-describe('le pack de cadres d’EXEMPLE — servi sous PACK_SAMPLES=1 seulement (fail-closed)', () => {
-  it('absent sans la variable, ou avec toute autre valeur que « 1 »', () => {
-    for (const env of [{}, { PACK_SAMPLES: '' }, { PACK_SAMPLES: 'true' }, { PACK_SAMPLES: '0' }]) {
-      const index = loadPackIndex([DESIGN], env);
-      expect(index.entries('glory-frame').map((e) => e.slug)).not.toContain('exemple-savane');
-      expect(index.isServedAsset(sampleEntry().contract.src)).toBe(false);
-    }
+describe('le pack de cadres d’EXEMPLE — un jeu d’essai, que le registre du dépôt ne sert jamais (#26352)', () => {
+  it('absent du registre du dépôt : ni son entrée, ni sa couverture, ni son contrat, ni ses chaînes ne sont servis', () => {
+    const index = realIndex();
+    const entry = sampleEntry();
+    const files = [entry.cover, entry.contract, ...Object.values(entry.strings)].flatMap((ref) => (ref === undefined ? [] : [ref.src]));
+    expect(index.entries('glory-frame').map((e) => e.slug)).not.toContain('exemple-savane');
+    expect(files.length).toBeGreaterThan(2);
+    expect(files.filter((src) => index.isServedAsset(src))).toEqual([]);
   });
 
-  it('présent avec PACK_SAMPLES=1 : l’entrée, sa couverture, son contrat et ses chaînes sont servis', async () => {
+  it('posé à la place du registre des cadres : l’entrée, sa couverture, son contrat et ses vignettes sont servis', async () => {
     const index = sampleIndex();
     const entry = sampleEntry();
     expect(index.rejected).toBe(0);
@@ -192,19 +201,16 @@ describe('le pack de cadres d’EXEMPLE — servi sous PACK_SAMPLES=1 seulement 
   });
 
   it('un contrat ALTÉRÉ sur le disque n’ouvre aucune de ses vignettes (seule reste la couverture, que le registre nomme lui-même) ; le contrat intègre les ouvre', () => {
-    const design = mkdtempSync(join(tmpdir(), 'meeshy-pack-design-'));
     const honest = mkdtempSync(join(tmpdir(), 'meeshy-pack-honest-'));
     const altered = mkdtempSync(join(tmpdir(), 'meeshy-pack-altered-'));
     try {
-      mkdirSync(join(design, 'packs/samples'), { recursive: true });
-      copyFileSync(join(DESIGN, 'packs/samples/glory-frame.json'), join(design, 'packs/samples/glory-frame.json'));
       const contractSrc = sampleEntry().contract.src;
       const bytes = readFileSync(join(ASSETS, contractSrc), 'utf8');
       writeFileSync(join(honest, contractSrc), bytes);
       writeFileSync(join(altered, contractSrc), `${bytes} `);
       const thumbs = (JSON.parse(bytes) as { frames: { thumb: { src: string } }[] }).frames.map((frame) => frame.thumb.src);
       const servedBy = (assetsDir: string) => {
-        const index = loadPackIndex([design], { PACK_SAMPLES: '1' }, assetsDir);
+        const index = loadPackIndexFrom({ 'glory-frames/packs.json': SAMPLE_GLORY_FRAME_REGISTRY }, assetsDir);
         return thumbs.map((src) => index.isServedAsset(src));
       };
       expect(servedBy(honest)).toEqual([true, true, true, true]);
@@ -212,7 +218,7 @@ describe('le pack de cadres d’EXEMPLE — servi sous PACK_SAMPLES=1 seulement 
       expect(servedBy(altered)).toEqual(thumbs.map((src) => src === cover));
       expect(servedBy(altered).filter(Boolean)).toHaveLength(1);
     } finally {
-      [design, honest, altered].forEach((dir) => rmSync(dir, { recursive: true, force: true }));
+      [honest, altered].forEach((dir) => rmSync(dir, { recursive: true, force: true }));
     }
   });
 
@@ -240,7 +246,7 @@ describe('le registre RÉEL des cadres de gloire (#10154, L3) — servi partout,
       return typeof value === 'object' && value !== null ? (Object.values(value) as StoredRef[]) : [];
     });
 
-  it('dix packs, dans l’ordre éditorial, l’Afrique éternelle d’abord, les hauts faits en dernier ; sans exemple hors PACK_SAMPLES=1', () => {
+  it('dix packs, dans l’ordre éditorial, l’Afrique éternelle d’abord, les hauts faits en dernier ; sans aucun pack d’exemple', () => {
     const index = realIndex();
     expect(index.rejected).toBe(0);
     expect(index.entries('glory-frame').map((entry) => entry.slug)).toEqual(['afrique', 'egypte', 'olympe', 'celeste', 'nord', 'abysses', 'neon', 'moments', 'tresor', 'succes']);
