@@ -13,6 +13,14 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import me.meeshy.core.kernel.KernelBase64Url
+import me.meeshy.core.kernel.KernelCrypto
+import me.meeshy.core.kernel.KernelManifest
+import me.meeshy.core.kernel.KernelPlainSource
+import me.meeshy.core.kernel.deposit.KernelDepositBox
+import me.meeshy.core.kernel.deposit.KernelDepositKeyScope
+import me.meeshy.core.kernel.deposit.KernelDepositVault
+import me.meeshy.core.kernel.service.KernelDepositPair
 import me.meeshy.core.kernel.service.KernelRequest
 import me.meeshy.core.kernel.service.KernelResponse
 import me.meeshy.core.kernel.service.KernelTransport
@@ -34,7 +42,25 @@ internal class KernelWireGateway : KernelTransport {
         var wrappedDek: String?,
         val createdAt: String,
         var state: String = "PENDING",
-    )
+        val depositSeal: String? = null,
+        val depositKeyId: String? = null,
+        var unreadable: Boolean = false,
+    ) {
+        val isConverted: Boolean get() = wrappedDek != null
+    }
+
+    /** Une passerelle qui sert l'ajout sans code (#25158) ; sans lui, elle n'en dit rien, comme une plus ancienne. */
+    class Deposits {
+        var available = true
+        var requiresCode = false
+        var settingSeal: String? = null
+        var settingVersion = 0
+        val pairs = mutableMapOf<String, KernelDepositPair>()
+        /** Le coffre que l'accord nomme ; une passerelle malveillante peut en nommer un autre. */
+        var vaultId = VAULT_ID
+        var epoch = EPOCH
+        var beforeKeyIsStored: () -> Unit = {}
+    }
 
     private class Refused(val status: Int, val body: JsonObject) : Exception()
 
@@ -45,14 +71,19 @@ internal class KernelWireGateway : KernelTransport {
     val ownCodes = mutableSetOf<String>()
     var wrappedMasterKey: String? = null
     var uploadsToDrop = 0
+    var deposits: Deposits? = null
+    /** Les codes `HTTP code` que la prochaine requête de ce chemin reçoit. */
+    val refusals = mutableMapOf<String, Pair<Int, String>>()
 
     private val sessions = mutableMapOf<String, String>()
     private val logins = mutableMapOf<String, String>()
+    private val opened = mutableMapOf<String, MutableSet<String>>()
 
     override suspend fun send(request: KernelRequest): KernelResponse {
         val body = request.json?.let { Json.parseToJsonElement(it).jsonObject } ?: JsonObject(emptyMap())
         tape += line(request, body)
         return try {
+            refusals.remove(request.path)?.let { (status, code) -> throw Refused(status, buildJsonObject { put("success", false); put("code", code) }) }
             answer(request, body)
         } catch (refused: Refused) {
             KernelResponse(refused.status, refused.body.toString().encodeToByteArray())
@@ -80,6 +111,10 @@ internal class KernelWireGateway : KernelTransport {
             "POST items" -> ok(if (path.size == 1) created(body) else committed(path[1]))
             "PUT items" -> uploaded(path[1], path[3].toInt(), request)
             "DELETE items" -> ok(JsonObject(emptyMap())).also { items.removeAll { it.id == path[1] } }
+            "POST deposit-keys" -> ok(posted(body))
+            "PUT deposit-setting" -> ok(set(body))
+            "GET deposits" -> envelope { put("data", JsonArray(unconverted(request).map(::sealedRow))) }
+            "POST deposits" -> ok(if (path[1] == "convert") converted(body) else discarded(body))
             else -> error("route inattendue : ${request.method} ${request.path}")
         }
     }
@@ -101,6 +136,15 @@ internal class KernelWireGateway : KernelTransport {
             put("ready", folder in wrappedKeys)
             put("itemCount", kept(folder).size)
         })
+        deposits?.let { served ->
+            put("deposit", buildJsonObject {
+                put("available", served.available)
+                put("requiresCode", served.requiresCode)
+                put("settingVersion", served.settingVersion)
+                put("unconverted", items.count { it.depositSeal != null && !it.isConverted && !it.unreadable })
+                put("folders", array(served.pairs.keys.toList()) { folder -> put("folder", folder); put("keyId", served.pairs.getValue(folder).keyId) })
+            })
+        }
     }
 
     private fun found(body: JsonObject): JsonObject {
@@ -120,6 +164,7 @@ internal class KernelWireGateway : KernelTransport {
 
     private fun granted(target: String, session: String?): JsonObject = buildJsonObject {
         val token = session ?: "s${sessions.size}".also { sessions[it] = target }
+        if (target != "VAULT") opened.getOrPut(token) { mutableSetOf() } += target
         put("sessionToken", token)
         put("expiresAt", FAR)
         put("epoch", EPOCH)
@@ -134,6 +179,100 @@ internal class KernelWireGateway : KernelTransport {
             put("folder", folder)
             put("wrappedKey", wrappedKeys.getValue(folder))
         })
+        deposits?.let { served -> put("deposit", grantedDeposits(served, target)) }
+    }
+
+    private fun grantedDeposits(served: Deposits, target: String): JsonObject = buildJsonObject {
+        put("vaultId", served.vaultId)
+        put("epoch", served.epoch)
+        put("requiresCode", served.requiresCode)
+        put("settingSeal", served.settingSeal?.let(::JsonPrimitive) ?: JsonNull)
+        put("settingVersion", served.settingVersion)
+        val folders = served.pairs.keys.filter { if (target == "VAULT") it !in ownCodes else it == target }
+        put("keys", JsonArray(folders.map { pair(served.pairs.getValue(it)) }))
+    }
+
+    private fun pair(pair: KernelDepositPair): JsonObject = Json.encodeToJsonElement(KernelDepositPair.serializer(), pair).jsonObject
+
+    private fun posted(body: JsonObject): JsonObject {
+        val served = checkNotNull(deposits)
+        served.beforeKeyIsStored()
+        return pair(
+            served.pairs.getOrPut(body.text("folder")) {
+                val publicKey = body.text("publicKey")
+                KernelDepositPair(body.text("folder"), KernelDepositKeyScope.keyId(KernelBase64Url.decode(publicKey)!!), publicKey, body.text("sealedPrivateKey"))
+            },
+        )
+    }
+
+    private fun set(body: JsonObject): JsonObject {
+        val served = checkNotNull(deposits)
+        if (body.text("version").toInt() != served.settingVersion + 1) {
+            throw Refused(409, JsonObject(setting(served) + mapOf("success" to JsonPrimitive(false), "code" to JsonPrimitive("KERNEL_DEPOSIT_SETTING_CONFLICT"))))
+        }
+        served.requiresCode = body.text("requiresCode").toBoolean()
+        served.settingSeal = body.text("settingSeal")
+        served.settingVersion += 1
+        return setting(served)
+    }
+
+    private fun setting(served: Deposits): JsonObject = buildJsonObject {
+        put("requiresCode", served.requiresCode)
+        put("settingSeal", served.settingSeal?.let(::JsonPrimitive) ?: JsonNull)
+        put("settingVersion", served.settingVersion)
+    }
+
+    private fun unconverted(request: KernelRequest): List<Item> {
+        val query = request.query.toMap()
+        return items.filter { it.depositSeal != null && !it.isConverted }
+            .filter { it.folder !in ownCodes || it.folder in opened[request.session].orEmpty() }
+            .filter { query["after"] == null || it.id > query.getValue("after") }
+            .take(query.getValue("limit").toInt())
+    }
+
+    private fun converted(body: JsonObject): JsonObject {
+        body.getValue("items").jsonArray.map { it.jsonObject }.forEach { sent ->
+            items.first { it.id == sent.text("id") && it.depositSeal != null }.takeUnless { it.isConverted }?.wrappedDek = sent.text("wrappedDek")
+        }
+        body.getValue("unreadable").jsonArray.map { it.jsonPrimitive.content }.forEach { id -> items.first { it.id == id }.unreadable = true }
+        return buildJsonObject { put("converted", JsonArray(emptyList())); put("already", JsonArray(emptyList())) }
+    }
+
+    private fun discarded(body: JsonObject): JsonObject {
+        val gone = body.getValue("ids").jsonArray.map { it.jsonPrimitive.content }
+            .filter { id -> items.any { it.id == id && it.unreadable && !it.isConverted } }
+        items.removeAll { it.id in gone }
+        return buildJsonObject { put("discarded", JsonArray(gone.map(::JsonPrimitive))) }
+    }
+
+    private fun sealedRow(item: Item): JsonObject = buildJsonObject {
+        put("id", item.id)
+        put("folder", item.folder)
+        put("clientItemId", item.clientItemId)
+        put("depositSeal", item.depositSeal)
+        put("depositKeyId", item.depositKeyId)
+        put("unreadable", item.unreadable)
+    }
+
+    /** Un appareil sans code dépose [plain] : il ne connaît que la clé publique du dossier. Rend l'identifiant de l'élément. */
+    fun deposit(folder: String, plain: ByteArray, name: String = "photo.jpg", manifestJson: String? = null, vaultId: String = VAULT_ID): String {
+        val pair = checkNotNull(deposits).pairs.getValue(folder)
+        val clientItemId = "DEPOT-${items.size}"
+        val scope = KernelDepositKeyScope(KernelDepositVault(vaultId, EPOCH), folder, pair.keyId)
+        val dek = KernelCrypto.randomKey()
+        val source = KernelPlainSource.of(plain)
+        val item = Item(
+            id = "it${items.size}", folder = folder, clientItemId = clientItemId,
+            cipherSize = KernelCrypto.cipherSize(source.size), partCount = KernelCrypto.partCount(source.size),
+            encryptedManifest = manifestJson?.let { KernelCrypto.sealManifestJson(it, dek) }
+                ?: KernelCrypto.sealManifest(KernelManifest(name = name, mimeType = "image/jpeg", plainSize = source.size, addedAtEpochMillis = 1), dek),
+            wrappedDek = null, createdAt = "2026-12-24T10:%02d:00.000Z".format(items.size), state = "DEPOSITED",
+            depositSeal = KernelDepositBox.seal(dek, KernelBase64Url.decode(pair.publicKey)!!, scope.sealAad(clientItemId)),
+            depositKeyId = pair.keyId,
+        )
+        items += item
+        repeat(item.partCount) { parts[item.id to it] = KernelCrypto.sealPart(source, it, dek) }
+        return item.id
     }
 
     private fun recoded(body: JsonObject): JsonObject {
@@ -190,6 +329,12 @@ internal class KernelWireGateway : KernelTransport {
         put("cipherSize", item.cipherSize)
         put("partCount", item.partCount)
         put("encryptedManifest", item.encryptedManifest)
+        if (item.depositSeal != null) put("origin", "deposit")
+        if (item.depositSeal != null && !item.isConverted) {
+            put("depositSeal", item.depositSeal)
+            put("depositKeyId", item.depositKeyId)
+            put("unreadable", item.unreadable)
+        }
         item.wrappedDek?.let { put("wrappedDek", it) }
         put("createdAt", item.createdAt)
     }
