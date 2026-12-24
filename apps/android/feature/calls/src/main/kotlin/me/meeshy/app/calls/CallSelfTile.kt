@@ -97,7 +97,6 @@ internal class CallSelfTileNeighbours {
 
 internal val LocalCallSelfTileNeighbours = staticCompositionLocalOf<CallSelfTileNeighbours?> { null }
 
-
 /**
  * La vignette locale (portrait 1,4 ; couchée en 130 × 96 dans une fenêtre plus large que haute, L1.5) : on la glisse, elle s'accroche au coin le plus proche en
  * ressort avec une haptique ; on la pince sur trois paliers (72 / 100 / 150 dp), retenus par
