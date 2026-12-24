@@ -641,6 +641,14 @@ export interface SocketIOMessage {
   readonly expiresAt?: Date;
   /** Secondes entières, > 0 — servi partout : REST, `message:new` et push. */
   readonly ephemeralDuration?: number;
+  /**
+   * Durée de vie de la conversation gravée à l'envoi (#26334), et son échéance :
+   * la même pour tous, donc portée par la room, à la différence d'`expiresAt`.
+   * Une échéance `null` sous une durée attend la réception (conversation
+   * directe) ; une durée `null` dit qu'une ligne réécrite n'en a plus.
+   */
+  readonly lifetimeSeconds?: number | null;
+  readonly lifetimeEndsAt?: Date | null;
   readonly createdAt: Date;
   readonly updatedAt?: Date;
   readonly sender?: SocketIOMessageSender;
