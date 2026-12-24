@@ -4,6 +4,7 @@ import { describe, expect, it, jest } from '@jest/globals';
 const order: string[] = [];
 const translateAsync = jest.fn<(userId: string, options: { jobId: string }) => Promise<{ jobId: string; status: string }>>();
 jest.mock('../../../services/AudioTranslateService', () => ({
+  ...(jest.requireActual('../../../services/AudioTranslateService') as object),
   AudioTranslateService: jest.fn(() => ({ translateAsync })),
 }));
 jest.mock('../../../services/attachments/atRest/atRestFiles', () => ({ readStoredFileBytes: jest.fn(async () => Buffer.from('son')) }));
