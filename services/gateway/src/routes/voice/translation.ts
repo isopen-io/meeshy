@@ -320,7 +320,12 @@ export function registerTranslationRoutes(
 
       const reusableAudios = await reusableVoiceTracks(prisma, attachmentId!, existingData.translatedAudios ?? []);
 
-      const missingLanguages = diffTranslationTargets(targetLanguages ?? [], reusableAudios.map((track) => track.targetLanguage)).missing;
+      // Le translator ne rend jamais la langue parlée : l'attendre relancerait le pipeline à chaque demande.
+      const spokenLanguage = existingData.transcription?.language;
+      const missingLanguages = diffTranslationTargets(targetLanguages ?? [], [
+        ...reusableAudios.map((track) => track.targetLanguage),
+        ...(spokenLanguage ? [spokenLanguage] : []),
+      ]).missing;
 
       if (reusableAudios.length > 0 && missingLanguages.length === 0) {
         return sendSuccess(reply, {
@@ -346,7 +351,7 @@ export function registerTranslationRoutes(
         status: 'processing',
         attachment: result.attachment,
         transcription: null,
-        translatedAudios: []
+        translatedAudios: reusableAudios
       });
     } catch (error) {
       logger.error('[VoiceRoutes] Translate error:', error);

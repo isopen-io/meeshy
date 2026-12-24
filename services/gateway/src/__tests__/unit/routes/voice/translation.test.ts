@@ -248,6 +248,20 @@ describe('POST /api/v1/voice/translate — attachmentId with existing translatio
 });
 
 describe('POST /api/v1/voice/translate — attachmentId kicks off translation', () => {
+  it('la langue parlée ne manque jamais : la demander ne relance rien (#26323)', async () => {
+    const translationService = makeTranslationService();
+    translationService.getAttachmentWithTranscription = jest.fn<any>().mockResolvedValue({
+      attachment: { id: 'att-1' },
+      transcription: { text: 'bonjour', language: 'fr' },
+      translatedAudios: [{ targetLanguage: 'en', voiceCloned: false }],
+    });
+    const { app } = await buildApp({ translationService });
+    const res = await app.inject({ method: 'POST', url: `${PREFIX}/translate`, payload: { attachmentId: 'att-1', targetLanguages: ['fr', 'en'] } });
+    expect(res.json().data.status).toBe('completed');
+    expect(translationService.translateAttachment).not.toHaveBeenCalled();
+    await app.close();
+  });
+
   it('refait la langue demandée quand seule une AUTRE langue reste servable (#26323)', async () => {
     const translationService = makeTranslationService();
     translationService.getAttachmentWithTranscription = jest.fn<any>().mockResolvedValue({
@@ -256,8 +270,9 @@ describe('POST /api/v1/voice/translate — attachmentId kicks off translation', 
       translatedAudios: [{ targetLanguage: 'fr', voiceCloned: true }, { targetLanguage: 'es', voiceCloned: false }],
     });
     const { app } = await buildApp({ translationService });
-    await app.inject({ method: 'POST', url: `${PREFIX}/translate`, payload: { attachmentId: 'att-1', targetLanguages: ['fr', 'es'] } });
+    const res = await app.inject({ method: 'POST', url: `${PREFIX}/translate`, payload: { attachmentId: 'att-1', targetLanguages: ['fr', 'es'] } });
     expect(translationService.translateAttachment).toHaveBeenCalledWith('att-1', expect.objectContaining({ targetLanguages: ['fr'] }));
+    expect(res.json().data.translatedAudios).toEqual([expect.objectContaining({ targetLanguage: 'es' })]);
     await app.close();
   });
 
