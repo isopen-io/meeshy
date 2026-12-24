@@ -77,6 +77,7 @@ import {
   broadcastConversationUpdated,
   type ConversationMetadataBody,
 } from '../../services/conversations/conversation-metadata-update';
+import { refuseMessageLifetime } from '../../services/conversations/conversationUpdateRights';
 import { announceParticipantRoleUpdated } from '../conversations/participant-role-core';
 import { participantListUserSelect } from '../conversations/utils/participant-projection';
 import { CONVERSATION_METADATA_SELECT, serveConversationMetadata } from './conversation-metadata';
@@ -238,6 +239,9 @@ export function registerConversationSettingsSovereignRoutes(fastify: FastifyInst
       if (avant.type === 'direct' && REGLAGES_DE_HIERARCHIE.some((champ) => metadonnees[champ] !== undefined)) {
         return sendForbidden(reply, 'Un tête-à-tête n\'a pas de hiérarchie d\'écriture : ces réglages ne s\'y appliquent pas');
       }
+      // #26334 — un tête-à-tête se règle par ses deux membres, pas depuis l'administration.
+      const refusDeDuree = refuseMessageLifetime({ body: metadonnees, conversationType: avant.type, isLivingMember: false });
+      if (refusDeDuree) return sendForbidden(reply, refusDeDuree.message, { code: refusDeDuree.code });
       if (avant.encryptionMode === 'e2ee' && metadonnees.autoTranslateEnabled === true) {
         return sendBadRequest(reply, 'Auto-translation cannot be enabled on an end-to-end encrypted conversation', {
           code: 'E2EE_NO_TRANSLATION',

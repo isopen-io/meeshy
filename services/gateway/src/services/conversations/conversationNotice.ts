@@ -2,6 +2,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { Message } from '@meeshy/shared/types/index';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import type { ConversationNotice, NoticeActor } from '@meeshy/shared/utils/conversation-notice';
+import { formatMessageLifetime } from '@meeshy/shared/utils/conversation-preview-strings';
 import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import { participantUserRoomTargets } from '../../socketio/emitToConversationParticipants';
 import { buildMessageNewPayload } from '../../socketio/messageNewPayload';
@@ -354,6 +355,10 @@ function fallbackContent(notice: ConversationNotice): string {
       return `${notice.actor.displayName} a modifié le nom du groupe`;
     case 'conversation-image':
       return `${notice.actor.displayName} a modifié la photo du groupe`;
+    case 'message-lifetime':
+      return notice.seconds === null
+        ? `${notice.actor.displayName} a désactivé l’effacement des messages`
+        : `${notice.actor.displayName} : les messages s’effacent désormais après ${formatMessageLifetime('fr', notice.seconds)}`;
   }
 }
 

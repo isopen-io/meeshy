@@ -204,6 +204,8 @@ function conversationNoticeEvent(notice: ConversationNotice): LastMessageSystemE
       return { key: 'system.conversation-renamed', params: { actor: notice.actor.displayName } };
     case 'conversation-image':
       return { key: 'system.conversation-image', params: { actor: notice.actor.displayName } };
+    case 'message-lifetime':
+      return { key: 'system.message-lifetime', params: { actor: notice.actor.displayName, seconds: notice.seconds ?? 0 } };
   }
 }
 

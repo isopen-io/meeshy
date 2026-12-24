@@ -30,7 +30,7 @@ import {
   type DirectOpening
 } from '../../services/messaging/messageRequests';
 import { sendSuccess, sendError, sendForbidden, sendNotFound, sendInternalError } from '../../utils/response';
-import { refuserCommeIntrouvable } from './utils/access-control';
+import { participationEstVivante, refuserCommeIntrouvable } from './utils/access-control';
 import { applyCommunityAdmission, planCommunityAdmission } from '../../services/conversations/communityMembershipSync';
 import { givenBackOnFailure, spendCommunitySalonAdmissionUndoable } from '../../services/conversations/communitySalonAdmissionBudget';
 import { communityAdditionTooManySchema, refuseCommunityAddition } from '../../utils/community-addition-budget';
@@ -80,6 +80,9 @@ import {
   broadcastConversationUpdated,
   type ConversationMetadataBody,
 } from '../../services/conversations/conversation-metadata-update';
+import { refuseConversationUpdate, refuseLifetimeAcrossBlock } from '../../services/conversations/conversationUpdateRights';
+import type { ConversationNotice } from '@meeshy/shared/utils/conversation-notice';
+import type { MessageLifetimeSeconds } from '@meeshy/shared/utils/message-lifetime';
 
 const logger = enhancedLogger.child({ module: 'conversations/core' });
 
@@ -648,7 +651,7 @@ export function registerUpdateConversationRoute(
     method: ['PUT', 'PATCH'],
     url: '/conversations/:id',
     schema: {
-      description: 'Update conversation metadata (title, description, avatar, banner) and container settings - requires creator/admin/moderator role. PUT and PATCH are equivalent: both apply only the fields present in the body.',
+      description: 'Update conversation metadata (title, description, avatar, banner) and container settings - requires creator/admin/moderator role. `messageLifetimeSeconds` (#26334): admin in a group, either member of a direct conversation (403 MESSAGE_LIFETIME_FORBIDDEN otherwise), never the global one (403 MESSAGE_LIFETIME_NOT_APPLICABLE). PUT and PATCH are equivalent: both apply only the fields present in the body.',
       tags: ['conversations'],
       summary: 'Update conversation',
       params: {
@@ -672,7 +675,7 @@ export function registerUpdateConversationRoute(
     try {
       const { id } = request.params;
       const body = request.body as ConversationMetadataBody;
-      const { avatar, defaultWriteRole, isAnnouncementChannel, slowModeSeconds, autoTranslateEnabled } = body;
+      const { avatar, messageLifetimeSeconds } = body;
       // La composition (et l'assainissement de `title`/`description`) est
       // partagée avec la route souveraine (#7845) — voir
       // `services/conversations/conversation-metadata-update.ts`.
@@ -708,7 +711,9 @@ export function registerUpdateConversationRoute(
           id: true,
           role: true,
           displayName: true,
-          conversation: { select: { type: true, title: true, avatar: true } }
+          isActive: true,
+          bannedAt: true,
+          conversation: { select: { type: true, title: true, avatar: true, messageLifetimeSeconds: true } }
         }
       });
 
@@ -719,51 +724,19 @@ export function registerUpdateConversationRoute(
       const actor = {
         conversationRole: membership?.role,
         platformRole: authRequest.authContext.registeredUser?.role,
+        isLivingMember: membership != null && participationEstVivante(membership),
       };
 
-      if (!actorHasMinimumRole(actor, MemberRole.MODERATOR) && id !== "meeshy") {
-        return sendForbidden(reply, 'Vous n\'êtes pas autorisé à modifier cette conversation');
-      }
-
-      // Interdire la modification de la conversation globale
       if (id === "meeshy") {
         return sendForbidden(reply, 'The global conversation cannot be modified');
       }
 
-      // Le rang d'écriture, le canal d'annonces et le mode lent sont des
-      // PERMISSIONS : un modérateur de conversation ne les touche pas. La
-      // restriction lit la même colonne que la garde ci-dessus, en sens
-      // INVERSE — l'une accorde, l'autre retient — et les deux doivent donc
-      // se déplacer ensemble (#4008, #3941).
-      if (!actorHasMinimumRole(actor, MemberRole.ADMIN)) {
-        if (defaultWriteRole !== undefined || isAnnouncementChannel !== undefined ||
-            slowModeSeconds !== undefined || autoTranslateEnabled !== undefined) {
-          return sendForbidden(reply, 'Les modérateurs ne peuvent pas modifier les permissions');
-        }
-      }
-
-      // Le rang d'écriture, le canal d'annonces et le mode lent décrivent la
-      // POLICE d'un conteneur À HIÉRARCHIE. Un tête-à-tête n'en a pas : ses
-      // rôles `creator`/`member` nomment qui a ouvert le fil, pas une autorité
-      // sur l'autre partie (cf. WRITE_HIERARCHY_FREE_TYPES dans
-      // `conversationWriteAdmission`). Les laisser passer permettait à
-      // l'initiateur de faire TAIRE son pair, refusé ensuite à chaque envoi,
-      // et sans recours : ce même PUT lui répond 403 puisqu'il est `member`.
-      //
-      // Le filtre ne porte QUE sur ces trois champs. `autoTranslateEnabled`,
-      // `title`, `description`, `avatar` et `banner` ne décrivent aucune
-      // hiérarchie et restent modifiables sur un tête-à-tête.
-      //
-      // Un type inconnu reste permissif — idiome documenté du module
-      // d'admission. Ce n'est pas un trou : la garde qui protège réellement le
-      // pair est la règle d'admission, qui lit le type sur la ligne AUTORITAIRE
-      // de conversation. Ici on empêche l'écriture d'un réglage sans effet, et
-      // l'événement `conversation:updated` qui l'annoncerait aux clients.
-      if (membership?.conversation?.type === 'direct' &&
-          (defaultWriteRole !== undefined || isAnnouncementChannel !== undefined ||
-           slowModeSeconds !== undefined)) {
-        return sendForbidden(reply, 'Un tête-à-tête n\'a pas de hiérarchie d\'écriture : ces réglages ne s\'y appliquent pas');
-      }
+      // Ce que chaque rang peut écrire, tête-à-tête et durée de vie compris :
+      // `services/conversations/conversationUpdateRights.ts`.
+      const conversationType = membership?.conversation?.type;
+      const refusal = refuseConversationUpdate({ body, conversationType, actor })
+        ?? await refuseLifetimeAcrossBlock(prisma, { body, conversationId, conversationType, userId });
+      if (refusal) return refusal.code ? sendForbidden(reply, refusal.message, { code: refusal.code }) : sendForbidden(reply, refusal.message);
 
       const conversationInclude = {
         participants: {
@@ -840,14 +813,19 @@ export function registerUpdateConversationRoute(
       // propre `conversation:updated` (dernier message), qui ne doit pas être
       // devancé par le titre. Un champ réécrit à l'identique n'annonce rien.
       if (membership) {
-        const notices = [
-          ...(title !== undefined && title !== membership.conversation?.title ? ['conversation-renamed' as const] : []),
-          ...(avatar !== undefined && avatar !== membership.conversation?.avatar ? ['conversation-image' as const] : []),
+        const by = noticeActor(membership);
+        const before = membership.conversation;
+        const notices: readonly ConversationNotice[] = [
+          ...(title !== undefined && title !== before?.title ? [{ kind: 'conversation-renamed' as const, actor: by }] : []),
+          ...(avatar !== undefined && avatar !== before?.avatar ? [{ kind: 'conversation-image' as const, actor: by }] : []),
+          ...(messageLifetimeSeconds !== undefined && messageLifetimeSeconds !== (before?.messageLifetimeSeconds ?? null)
+            ? [{ kind: 'message-lifetime' as const, actor: by, seconds: messageLifetimeSeconds as MessageLifetimeSeconds | null }]
+            : []),
         ];
-        for (const kind of notices) {
+        for (const notice of notices) {
           await postConversationNotice(
             { prisma, ...noticeDelivery(fastify.socketIOHandler) },
-            { conversationId, notice: { kind, actor: noticeActor(membership) } },
+            { conversationId, notice },
           );
         }
       }
