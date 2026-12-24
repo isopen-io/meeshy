@@ -171,8 +171,6 @@ function cornerPlace(corner: SelfTileCorner, size: TileSize, topInset: number, v
   return { left, top };
 }
 
-/** Le liseré de ma vignette, à sa taille de petite vignette quand elle est rangée (`CallSelfTileScale.counterScaled`, iOS). */
-const TILE_RIM = 2;
 
 /** Sous la rangée des pastilles, au centre : entre les rangées d'une vignette de coin. */
 const peerMutedTop = { top: 'calc(env(safe-area-inset-top) + 7rem)' } as const;
@@ -226,8 +224,8 @@ function useSelfTilePlace({ call, language, shown, chromeVisible, topInset, blee
   const seenX = box.x + railShift + (corner.endsWith('left') ? 0 : box.width - seen.width);
   const seenY = corner.startsWith('top') ? box.y : box.y + box.height - seen.height;
   const origin = selfTileOrigin(corner);
-  /* Rangée par une échelle, la vignette contre-met à l'échelle son liseré, ses coins et sa plaque : ils gardent leur taille de petite vignette. */
-  const look = { rim: selfTileCounterScaled(TILE_RIM, restFactor), radius: `calc(var(--radius-card) / ${restFactor})`, plate: selfTileCounterScaled(1, restFactor), origin, avatar: Math.round(size.width / 2) };
+  /* Rangée par une échelle, la vignette contre-met à l'échelle ses coins et sa plaque : ils gardent leur taille de petite vignette. */
+  const look = { radius: `calc(var(--radius-card) / ${restFactor})`, plate: selfTileCounterScaled(1, restFactor), origin, avatar: Math.round(size.width / 2) };
   return {
     scale,
     corner,
