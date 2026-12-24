@@ -2,6 +2,7 @@ package me.meeshy.app.calls
 
 import android.content.Context
 import android.widget.Toast
+import androidx.annotation.StringRes
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -46,6 +47,14 @@ sealed interface CallDeclineOutcome {
     data object Failed : CallDeclineOutcome
 }
 
+/** L'avis qui dit ce qu'est devenu un texte né pour une conversation chiffrée ; `null` : rien à dire hors de l'envoi. */
+@StringRes
+internal fun CallDeclineOutcome.noticeRes(): Int? = when (this) {
+    CallDeclineOutcome.EndToEndKept -> R.string.call_decline_e2ee_kept
+    CallDeclineOutcome.EndToEndLost -> R.string.call_decline_e2ee_unkept
+    CallDeclineOutcome.Queued, CallDeclineOutcome.Failed -> null
+}
+
 /**
  * Envoie le message d'un refus d'appel dans la conversation directe de l'appelant, par la file
  * d'envoi existante (bulle optimiste puis `SEND_MESSAGE` sur la voie de la conversation). Il vit
@@ -81,12 +90,9 @@ class CallDeclineMessenger internal constructor(
         messages, conversations, session, ledger, flush, endToEnd,
         CoroutineScope(SupervisorJob() + Dispatchers.Default),
         notifyRefusal = { outcome ->
-            val notice = if (outcome == CallDeclineOutcome.EndToEndKept) {
-                R.string.call_decline_e2ee_kept
-            } else {
-                R.string.call_decline_e2ee_unkept
+            outcome.noticeRes()?.let { notice ->
+                withContext(Dispatchers.Main) { Toast.makeText(context, notice, Toast.LENGTH_LONG).show() }
             }
-            withContext(Dispatchers.Main) { Toast.makeText(context, notice, Toast.LENGTH_LONG).show() }
         },
     )
 

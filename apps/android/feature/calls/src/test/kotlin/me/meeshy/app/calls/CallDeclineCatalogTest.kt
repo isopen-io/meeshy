@@ -2,6 +2,7 @@ package me.meeshy.app.calls
 
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import me.meeshy.feature.calls.R
 import org.junit.Test
 
 /** #22297 — l'avis d'un refus d'appel ne renvoie vers aucune autre plateforme, dans aucune langue. */
@@ -32,5 +33,13 @@ class CallDeclineCatalogTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun `l'avis dit ce qu'est devenu le texte, et un envoi parti ou rate ailleurs n'en a aucun`() {
+        assertThat(CallDeclineOutcome.EndToEndKept.noticeRes()).isEqualTo(R.string.call_decline_e2ee_kept)
+        assertThat(CallDeclineOutcome.EndToEndLost.noticeRes()).isEqualTo(R.string.call_decline_e2ee_unkept)
+        assertThat(CallDeclineOutcome.Queued.noticeRes()).isNull()
+        assertThat(CallDeclineOutcome.Failed.noticeRes()).isNull()
     }
 }
