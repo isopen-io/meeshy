@@ -121,7 +121,7 @@ export function judgeDeclaredBirthDate(birthDate: Date, now: Date): BirthDateVer
   return 'admitted';
 }
 
-/** Âge révolu exigé pour le clonage vocal : donnée biométrique, ouverte aux seuls majeurs (#17309). */
+/** Âge révolu qu'une date DÉCLARÉE doit atteindre pour le clonage vocal, donnée biométrique (#17309). */
 export const VOICE_CLONING_MINIMUM_AGE = ADULT_AGE;
 
 /**
@@ -138,12 +138,12 @@ export function voiceCloningBirthDateLimit(now: Date): Date {
 }
 
 /**
- * Le clonage vocal est-il ouvert à cette date de naissance ? Admis si née au plus tard à
- * `voiceCloningBirthDateLimit(now)`. Fail-closed : une date absente ou illisible n'est
- * pas une preuve de majorité (#17309).
+ * Le clonage vocal est-il ouvert à cette date de naissance ? L'âge n'est pas demandé : une date
+ * absente ou illisible n'empêche rien (#26323). Une date DÉCLARÉE reste jugée : admise si née au
+ * plus tard à `voiceCloningBirthDateLimit(now)` (#17309).
  */
 export function isVoiceCloningAgeAdmitted(birthDate: Date | null | undefined, now: Date): boolean {
-  if (!birthDate || Number.isNaN(birthDate.getTime())) return false;
+  if (!birthDate || Number.isNaN(birthDate.getTime())) return true;
   const birthDay = Date.UTC(birthDate.getUTCFullYear(), birthDate.getUTCMonth(), birthDate.getUTCDate());
   return birthDay <= voiceCloningBirthDateLimit(now).getTime();
 }

@@ -7,7 +7,6 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import java.io.File
-import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -87,48 +86,37 @@ class VoiceProfileWizardViewModelTest {
 
     @Test
     fun `continue does nothing until the consent is ticked`() = runTest(dispatcher) {
-        val sut = sut()
-        advanceUntilIdle()
-        sut.onEvent(VoiceProfileWizardUiEvent.ContinueFromConsent)
-        assertThat(sut.state.value.step).isEqualTo(VoiceWizardStep.CONSENT)
-        sut.onEvent(VoiceProfileWizardUiEvent.ConsentChanged(true))
-        sut.onEvent(VoiceProfileWizardUiEvent.ContinueFromConsent)
-        assertThat(sut.state.value.step).isEqualTo(VoiceWizardStep.AGE_VERIFICATION)
-    }
-
-    @Test
-    fun `a minor is refused locally and nothing is sent`() = runTest(dispatcher) {
         val repository = repository()
         val sut = sut(repository)
         advanceUntilIdle()
-        sut.onEvent(VoiceProfileWizardUiEvent.BirthDateChanged(LocalDate.now().minusYears(10)))
-        sut.onEvent(VoiceProfileWizardUiEvent.VerifyAge)
+        sut.onEvent(VoiceProfileWizardUiEvent.ContinueFromConsent)
         advanceUntilIdle()
-        assertThat(sut.state.value.error).isEqualTo(VoiceWizardError.UNDER_AGE)
+        assertThat(sut.state.value.step).isEqualTo(VoiceWizardStep.CONSENT)
         coVerify(exactly = 0) { repository.grantConsent(any(), any()) }
     }
 
     @Test
-    fun `an adult sends the strict wire day with the consent and moves to recording`() = runTest(dispatcher) {
+    fun `accepting sends the consent once without any birth date and moves to recording`() = runTest(dispatcher) {
         val repository = repository()
         val sut = sut(repository)
         advanceUntilIdle()
-        sut.onEvent(VoiceProfileWizardUiEvent.BirthDateChanged(LocalDate.of(1990, 3, 7)))
-        sut.onEvent(VoiceProfileWizardUiEvent.VerifyAge)
+        sut.onEvent(VoiceProfileWizardUiEvent.ConsentChanged(true))
+        sut.onEvent(VoiceProfileWizardUiEvent.ContinueFromConsent)
+        sut.onEvent(VoiceProfileWizardUiEvent.ContinueFromConsent)
         advanceUntilIdle()
-        coVerify(exactly = 1) { repository.grantConsent(false, "1990-03-07") }
+        coVerify(exactly = 1) { repository.grantConsent(false, null) }
         assertThat(sut.state.value.step).isEqualTo(VoiceWizardStep.RECORDING)
         assertThat(sut.state.value.isLoading).isFalse()
     }
 
     @Test
-    fun `a consent that fails raises the consent alert and stays on the age step`() = runTest(dispatcher) {
+    fun `a consent that fails raises the consent alert and stays on the consent step`() = runTest(dispatcher) {
         val repository = repository()
         coEvery { repository.grantConsent(any(), any()) } returns NetworkResult.Failure(ApiError(message = "boom", httpStatus = 500))
         val sut = sut(repository)
         advanceUntilIdle()
-        sut.onEvent(VoiceProfileWizardUiEvent.BirthDateChanged(LocalDate.of(1990, 3, 7)))
-        sut.onEvent(VoiceProfileWizardUiEvent.VerifyAge)
+        sut.onEvent(VoiceProfileWizardUiEvent.ConsentChanged(true))
+        sut.onEvent(VoiceProfileWizardUiEvent.ContinueFromConsent)
         advanceUntilIdle()
         assertThat(sut.state.value.error).isEqualTo(VoiceWizardError.CONSENT)
         assertThat(sut.state.value.step).isEqualTo(VoiceWizardStep.CONSENT)

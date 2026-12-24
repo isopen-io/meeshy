@@ -295,8 +295,8 @@ describe('PostAudioService — comprehensive', () => {
       expect(payload.generateVoiceClone).toBe(false);
     });
 
-    it('ne clone pas la voix d’un auteur sans date de naissance (fail-closed)', async () => {
-      expect((await cloneFor(null)).generateVoiceClone).toBe(false);
+    it('clone la voix d’un auteur consentant sans date de naissance (#26323)', async () => {
+      expect((await cloneFor(null)).generateVoiceClone).toBe(true);
     });
   });
 

@@ -133,7 +133,6 @@ describe.each(ROUTES.slice(0, 2))('%s, avant d’envoyer un vocal à traduire', 
   it.each<[string, World, string]>([
     ['la transcription', { user: { voiceDataConsentAt: null } }, 'AUDIO_TRANSCRIPTION_NOT_ENABLED'],
     ['la traduction', { audio: { audioTranslationEnabled: false } }, 'AUDIO_TRANSLATION_NOT_ENABLED'],
-    ['le clonage qu’il demande', { payload: { generateVoiceClone: true } }, 'VOICE_CLONING_NOT_ENABLED'],
   ])('sans consentement à %s, rien ne part', async (_name, world, error) => {
     const { status, body, asked } = await ask(url, world);
     expect(status).toBe(403);
@@ -144,6 +143,7 @@ describe.each(ROUTES.slice(0, 2))('%s, avant d’envoyer un vocal à traduire', 
   it.each<[string, World, boolean]>([
     ['sans rien dire du clonage', {}, true],
     ['sans clonage', { payload: { generateVoiceClone: false } }, false],
+    ['avec un clonage, sans avoir activé le sien (#26323)', { payload: { generateVoiceClone: true } }, true],
     ['avec un clonage consenti', { user: ADULT, payload: { generateVoiceClone: true } }, true],
   ])('un vocal demandé %s part au service', async (_name, world, generateVoiceClone) => {
     const { status, translated } = await ask(url, world);

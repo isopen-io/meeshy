@@ -10,7 +10,8 @@ import { resolveAttachmentReadVerdict } from '../../services/attachments/attachm
 import { attachmentSideContentIsProducible } from '../../services/attachments/attachmentSideContentAdmission';
 import { ConsentValidationService } from '../../services/ConsentValidationService';
 import { serverReadsAttachmentCarrier } from '../../services/attachments/attachmentCarrierServerReadable';
-import { gatedVoiceClone } from '../../services/voice-cloning-gate';
+import { gatedVoiceClone, reusableVoiceTracks } from '../../services/voice-cloning-gate';
+import { diffTranslationTargets } from '../../utils/translation-targets';
 import { logger } from '../../utils/logger';
 import { sendSuccess, sendError, sendForbidden, sendInternalError, sendNotFound, sendUnauthorized, sendBadRequest } from '../../utils/response';
 import { toServedJob, toCancelOutcome, isTranslatorNotFound } from './servedJob';
@@ -103,14 +104,14 @@ async function ensureVoiceAttachmentTranscribable(
 }
 
 /**
- * Traduire un vocal le transcrit d'abord : les deux consentements, et celui du clonage quand l'appelant le demande.
+ * Traduire un vocal le transcrit d'abord : les deux consentements. Le clonage, lui, suit l'accord de l'AUTEUR,
+ * lu là où le vocal part au translator, jamais celui de qui demande (#26323).
  * Mêmes gardes, même ordre et mêmes réponses que `POST /attachments/:id/translate`.
  */
 async function ensureVoiceAttachmentTranslatable(
   reply: FastifyReply,
   prisma: PrismaClient,
-  userId: string,
-  generateVoiceClone: boolean | undefined
+  userId: string
 ): Promise<boolean> {
   const consents = await new ConsentValidationService(prisma).getConsentStatus(userId);
   if (!consents.canTranscribeAudio) {
@@ -120,11 +121,6 @@ async function ensureVoiceAttachmentTranslatable(
 
   if (!consents.canTranslateAudio) {
     sendForbidden(reply, 'AUDIO_TRANSLATION_NOT_ENABLED', { message: 'You must enable audio translation consent to translate audio' });
-    return false;
-  }
-
-  if (generateVoiceClone && !consents.canUseVoiceCloning) {
-    sendForbidden(reply, 'VOICE_CLONING_NOT_ENABLED', { message: 'You must enable voice cloning consent to use this feature' });
     return false;
   }
 
@@ -243,7 +239,7 @@ export function registerTranslationRoutes(
           ...errorResponseSchema
         },
         403: {
-          description: 'End-to-end encrypted attachment (E2EE_NOT_TRANSLATABLE), or consent missing: audio transcription (AUDIO_TRANSCRIPTION_NOT_ENABLED), audio translation (AUDIO_TRANSLATION_NOT_ENABLED), voice cloning when requested (VOICE_CLONING_NOT_ENABLED)',
+          description: 'End-to-end encrypted attachment (E2EE_NOT_TRANSLATABLE), or consent missing: audio transcription (AUDIO_TRANSCRIPTION_NOT_ENABLED), audio translation (AUDIO_TRANSLATION_NOT_ENABLED)',
           ...errorResponseSchema
         },
         404: {
@@ -312,7 +308,7 @@ export function registerTranslationRoutes(
         return;
       }
 
-      if (!(await ensureVoiceAttachmentTranslatable(reply, prisma, userId, generateVoiceClone))) {
+      if (!(await ensureVoiceAttachmentTranslatable(reply, prisma, userId))) {
         return;
       }
 
@@ -322,18 +318,27 @@ export function registerTranslationRoutes(
         return sendNotFound(reply, 'NOT_FOUND', { message: 'Attachment not found' });
       }
 
-      if (existingData.translatedAudios?.length > 0) {
+      const reusableAudios = await reusableVoiceTracks(prisma, attachmentId!, existingData.translatedAudios ?? []);
+
+      // Le translator ne rend jamais la langue parlée : l'attendre relancerait le pipeline à chaque demande.
+      const spokenLanguage = existingData.transcription?.language;
+      const missingLanguages = diffTranslationTargets(targetLanguages ?? [], [
+        ...reusableAudios.map((track) => track.targetLanguage),
+        ...(spokenLanguage ? [spokenLanguage] : []),
+      ]).missing;
+
+      if (reusableAudios.length > 0 && missingLanguages.length === 0) {
         return sendSuccess(reply, {
           taskId: null,
           status: 'completed',
           attachment: existingData.attachment,
           transcription: existingData.transcription,
-          translatedAudios: existingData.translatedAudios
+          translatedAudios: reusableAudios
         });
       }
 
       const result = await translationService.translateAttachment(attachmentId!, {
-        targetLanguages,
+        targetLanguages: missingLanguages.length > 0 ? missingLanguages : targetLanguages,
         generateVoiceClone: generateVoiceClone ?? true
       });
 
@@ -346,7 +351,7 @@ export function registerTranslationRoutes(
         status: 'processing',
         attachment: result.attachment,
         transcription: null,
-        translatedAudios: []
+        translatedAudios: reusableAudios
       });
     } catch (error) {
       logger.error('[VoiceRoutes] Translate error:', error);
@@ -438,7 +443,7 @@ export function registerTranslationRoutes(
           ...errorResponseSchema
         },
         403: {
-          description: 'End-to-end encrypted attachment (E2EE_NOT_TRANSLATABLE), or consent missing: audio transcription (AUDIO_TRANSCRIPTION_NOT_ENABLED), audio translation (AUDIO_TRANSLATION_NOT_ENABLED), voice cloning when requested (VOICE_CLONING_NOT_ENABLED)',
+          description: 'End-to-end encrypted attachment (E2EE_NOT_TRANSLATABLE), or consent missing: audio transcription (AUDIO_TRANSCRIPTION_NOT_ENABLED), audio translation (AUDIO_TRANSLATION_NOT_ENABLED)',
           ...errorResponseSchema
         },
         404: {
@@ -515,7 +520,7 @@ export function registerTranslationRoutes(
         return;
       }
 
-      if (!(await ensureVoiceAttachmentTranslatable(reply, prisma, userId, generateVoiceClone))) {
+      if (!(await ensureVoiceAttachmentTranslatable(reply, prisma, userId))) {
         return;
       }
 
