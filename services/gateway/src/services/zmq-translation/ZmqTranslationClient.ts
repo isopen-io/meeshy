@@ -287,12 +287,17 @@ export class ZmqTranslationClient extends EventEmitter {
    * Une langue a échoué pour une raison passagère (#26284). Elle reste attendue :
    * le deadman déjà armé la redemandera sous le même taskId, que la garde
    * d'ordre des éditions reconnaît. Ses essais épuisés, elle est annoncée une
-   * fois, sans solder les autres langues. Le disjoncteur n'en compte rien : il
+   * fois, sans solder les autres langues. Une tâche qui n'est plus attendue
+   * (abandonnée et déjà annoncée, rendue, ou tenue par une autre passerelle du
+   * même canal) se compte sans rien annoncer. Le disjoncteur n'en compte rien : il
    * mesure un translator injoignable, et celui-ci vient de répondre.
    */
   private _retryOrAnnounce(event: TranslationErrorPayload, taskId: string, language: string): void {
-    const awaited = this.requestSender.hasPendingTranslationRequest(taskId);
-    if (awaited && this.taskProgress.noteFailure(taskId, language)) {
+    if (!this.requestSender.hasPendingTranslationRequest(taskId)) {
+      this.stats.errors_received++;
+      return;
+    }
+    if (this.taskProgress.noteFailure(taskId, language)) {
       this.retryCount.delete(taskId);
       this.stats.translation_retried++;
       return;

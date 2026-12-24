@@ -184,6 +184,33 @@ describe('Un translator plus ancien, qui se tait', () => {
   });
 });
 
+describe('Un échec reçu pour une tâche qui n\'est plus attendue', () => {
+  it('après l\'abandon par délai : compté, jamais annoncé une seconde fois', async () => {
+    const { client, failures } = build();
+    const taskId = await send(client, ['es']);
+    await jest.advanceTimersByTimeAsync(10 * MINUTE);
+    expect(failures).toHaveLength(1);
+    const errorsBefore = client.getStats().errors_received;
+
+    await wire(client, errorFrame(taskId, 'TRANSLATION_FAILED', 'es'));
+
+    expect(failures).toHaveLength(1);
+    expect(client.getStats().errors_received).toBe(errorsBefore + 1);
+    expect(tracked(client)).toBe(0);
+  });
+
+  it('une fois la tâche rendue, ou tenue par une autre passerelle : aucune annonce', async () => {
+    const { client, failures } = build();
+    const taskId = await send(client, ['es']);
+    await wire(client, completedFrame(taskId, 'es'));
+
+    await wire(client, errorFrame(taskId, 'TRANSLATION_FAILED', 'es'));
+    await wire(client, errorFrame('tache-d-une-autre-passerelle', 'TRANSLATION_FAILED', 'es'));
+
+    expect(failures).toHaveLength(0);
+  });
+});
+
 describe('Un résultat arrivé après l\'abandon', () => {
   it('est quand même relayé : l\'abandon ne jette pas une traduction', async () => {
     const { client, failures } = build();
