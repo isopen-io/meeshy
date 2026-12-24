@@ -53,7 +53,6 @@ async function mountSheet(
   extra: {
     readonly star?: MessageStarEntry | null;
     readonly onClose?: () => void;
-    choices?: readonly { code: string; isOriginal: boolean; isServed: boolean }[];
     reactions?: readonly (readonly [string, number])[];
     readonly create?: { readonly onCompose: (() => void) | null; readonly onImage: (() => void) | null };
     readonly act?: {
@@ -68,7 +67,6 @@ async function mountSheet(
   return mounter.mount(
     <QueryClientProvider client={appQueryClient}>
       <MessageDetailSheet
-        choices={extra.choices ?? []}
         reactions={extra.reactions ?? []}
         sentAt={new Date('2026-09-21T10:00:00.000Z')}
         delivery={delivery}
@@ -79,7 +77,6 @@ async function mountSheet(
         star={extra.star ?? null}
         {...(extra.create === undefined ? {} : { create: extra.create })}
         {...(extra.act === undefined ? {} : { act: extra.act })}
-        onPickLanguage={() => undefined}
         onClose={extra.onClose ?? (() => undefined)}
       />
     </QueryClientProvider>,
@@ -184,31 +181,19 @@ describe('MessageDetailSheet — la feuille DÉCLARE qu’elle recouvre (W14, #7
  * littéral d'une clé servie. Seul l'anglais tranche.
  */
 describe('MessageDetailSheet — les libellés viennent du catalogue (#7555)', () => {
-  test('interface EN ⇒ titre, Languages, Reactions, Sent — aucun mot français', async () => {
+  test('interface EN ⇒ titre, Reactions, Sent — aucun mot français', async () => {
     document.documentElement.lang = 'en';
     const host = await mountSheet('sent', SERVER_MESSAGE_ID, {
-      choices: [{ code: 'fr', isOriginal: true, isServed: true }],
       reactions: [['👍', 2]],
     });
     const text = host.textContent ?? '';
     expect(text).toContain(translate('en', 'message.detail.title'));
-    expect(text).toContain(translate('en', 'message.detail.languages'));
     expect(text).toContain(translate('en', 'message.detail.reactions'));
     expect(text).toContain(translate('en', 'message.detail.sent'));
     expect(text).not.toContain('Détails du message');
-    expect(text).not.toContain('Langues');
     expect(text).not.toContain('Réactions');
   });
 
-  test('interface AR ⇒ la mention « original » d’une langue est arabe, pas française', async () => {
-    document.documentElement.lang = 'ar';
-    const host = await mountSheet('sent', SERVER_MESSAGE_ID, {
-      choices: [{ code: 'fr', isOriginal: true, isServed: true }],
-    });
-    const text = host.textContent ?? '';
-    expect(text).toContain(translate('ar', 'message.detail.language.original', { language: 'Français' }));
-    expect(text).not.toContain('(original)');
-  });
 });
 
 describe('« Plus… » déplie Composer ET Imager (#8693)', () => {

@@ -88,7 +88,6 @@ function mountMenu(row: HTMLElement) {
       <MessageMenu
         target={{ messageId: 'm1', element: row, isMine: false }}
         items={messageMenuItems({ hasText: false, isProtected: false, languageCount: 1, canForward: true })}
-        choices={[]}
         subjectLabel="Actions du message"
         onClose={() => {
           closed.push('close');
@@ -97,7 +96,6 @@ function mountMenu(row: HTMLElement) {
         onReact={() => {}}
         onExpandReactions={() => {}}
         onAction={() => {}}
-        onPickLanguage={() => {}}
       />
     ) : null;
   }

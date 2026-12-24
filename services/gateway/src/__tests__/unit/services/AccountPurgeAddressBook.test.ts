@@ -98,6 +98,7 @@ function base() {
     profileAddress: table([]),
     storyHighlight: table([]),
     communityJoinRequest: table([]),
+    translationRequest: table([]),
     // Le coffre My Kernel (#21482) : un compte qui n'en a pas ouvert.
     kernelVault: table([]),
     kernelSession: table([]),

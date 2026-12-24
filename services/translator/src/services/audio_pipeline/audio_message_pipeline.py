@@ -34,7 +34,7 @@ from utils.audio_format_converter import convert_to_wav_if_needed
 
 # Import stages
 from .transcription_guards import is_blank_transcription
-from .voice_cloning_guards import takes_multi_speaker_path
+from .voice_cloning_guards import takes_multi_speaker_path, voice_owner_is_the_only_or_main_speaker
 from .transcription_stage import (
     TranscriptionStage,
     AudioMessageMetadata,
@@ -541,7 +541,10 @@ class AudioMessagePipeline:
             original_sender_id=original_sender_id,
             existing_voice_profile=existing_voice_profile,
             use_original_voice=use_original_voice,
-            generate_voice_clone=final_generate_voice_clone
+            generate_voice_clone=final_generate_voice_clone,
+            learn_from_audio=voice_owner_is_the_only_or_main_speaker(
+                transcription.speaker_count, transcription.sender_speaker_id, transcription.primary_speaker_id
+            )
         )
 
         # ═══════════════════════════════════════════════════════════════

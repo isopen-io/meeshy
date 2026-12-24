@@ -1,3 +1,4 @@
+import { CONVERSATION_TRANSLATION_DISPLAYS, type ConversationTranslationDisplay } from '@meeshy/shared/utils/translation-display';
 import { useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { useStore } from 'zustand/react';
@@ -5,7 +6,7 @@ import { useStore } from 'zustand/react';
 import { appRowGestures } from '@/lib/api/app-row-gestures';
 import { performPreferenceAction, performRowAction } from '@/lib/api/conversation-actions';
 import type { ConversationsDeps } from '@/lib/api/conversations';
-import { customNameOf } from '@/lib/api/preferences';
+import { customNameOf, translationDisplayOf } from '@/lib/api/preferences';
 import type { Conversation } from '@/lib/api/types';
 import { conversationStore, effectiveFlagsOf, withPreferenceOverrides } from '@/lib/conversation-store';
 import { manageText, type ConversationManageCatalogKey } from '@/lib/i18n-conversation-manage-catalog';
@@ -17,7 +18,7 @@ import type { RowFlagActionId } from '@/lib/view/row-actions';
 import { ConversationRenameDialog } from './conversation-rename-dialog';
 import { SETTINGS_GLYPHS } from './glyphs-settings';
 import { InfoHintButton, InfoHintText, useInfoHint } from './info-hint';
-import { SwitchRow } from './conversation-settings-section';
+import { Choices, SwitchRow } from './conversation-settings-section';
 
 /**
  * **MES OPTIONS SUR CETTE CONVERSATION** (#7836) — l'onglet Options d'iOS
@@ -36,6 +37,16 @@ const FLAGS: readonly { readonly action: RowFlagActionId; readonly field: 'isPin
   { action: 'mute', field: 'isMuted', key: 'conversationManage.options.mute' },
   { action: 'archive', field: 'isArchived', key: 'conversationManage.options.archive' },
 ];
+
+const TRANSLATION_KEYS: Readonly<Record<ConversationTranslationDisplay, ConversationManageCatalogKey>> = {
+  inherit: 'conversationManage.options.translation.inherit',
+  translated: 'conversationManage.options.translation.translated',
+  original: 'conversationManage.options.translation.original',
+};
+
+/** Le choix tel que la loi le lit : absent, celui du compte ; illisible, l'original. */
+const translationChoiceOf = (served: unknown): ConversationTranslationDisplay =>
+  served === undefined || served === null ? 'inherit' : (CONVERSATION_TRANSLATION_DISPLAYS.find((display) => display === served) ?? 'original');
 
 export function ConversationOptionsSection({
   conversation,
@@ -100,6 +111,15 @@ export function ConversationOptionsSection({
             marker={`data-conversation-option-${action}`}
           />
         ))}
+        {/* « TRADUCTION » (#26314) — ce que CETTE conversation montre sans geste, pour la personne seule. */}
+        <Choices
+          legend={t('conversationManage.options.translation')}
+          name={`translation-display-${conversation.id}`}
+          options={(['inherit', 'translated', 'original'] as const).map((value) => ({ value, label: t(TRANSLATION_KEYS[value]) }))}
+          value={translationChoiceOf(translationDisplayOf(effective))}
+          onChange={(translationDisplay) => void performPreferenceAction({ conversationId: conversation.id, patch: { translationDisplay }, deps: actionDeps })}
+          marker="data-conversation-translation-display"
+        />
       </div>
       {renaming ? (
         <ConversationRenameDialog

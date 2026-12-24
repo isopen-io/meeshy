@@ -25,7 +25,7 @@ import { returnToOrigin } from '@/lib/view/header-back';
 import { usePublicationRoom } from '@/lib/view/use-publication-room';
 import { READING_COLUMN_STYLE } from '@/lib/view/reading-column';
 import { detailImpressionSourceOf, dwellContentTypeOf, useReadingSession, useViewAttribution } from '@/lib/view/reading-telemetry';
-import { useReaderLanguages } from '@/lib/view/use-reader';
+import { useDisplayLanguages } from '@/lib/view/use-display-languages';
 import { Link, href, navigate } from '@/routes/route-table';
 
 import { FeedSkeleton } from './feed';
@@ -139,7 +139,7 @@ export default function PostDetailScreen() {
      refusé aussi par `post:join`, indistinctement (D-6). */
   usePublicationRoom(postId);
   const online = useOnline();
-  const { languages: readerLanguages } = useReaderLanguages();
+  const displayLanguages = useDisplayLanguages();
   const minute = useMinute();
   /* SUPPRIMÉE, LA FICHE SE QUITTE (revue-correction #7534) — miroir
      `PostDetailView.swift` (`router.pop()` après `deletePost`) ; vers le FIL,
@@ -164,10 +164,10 @@ export default function PostDetailScreen() {
   const onComment = useCallback(() => revealComments(commentsAnchor.current), []);
 
   const model = useMemo(
-    () => (post.data === undefined ? undefined : resolveFeedCardModel(post.data, { preferredLanguages: readerLanguages, now: new Date() })),
+    () => (post.data === undefined ? undefined : resolveFeedCardModel(post.data, { preferredLanguages: displayLanguages, now: new Date() })),
     // `minute` réévalue `new Date()` (même motif que `feed.tsx`).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [post.data, readerLanguages, minute],
+    [post.data, displayLanguages, minute],
   );
   /* LE VISITEUR D'UN LIEN PARTAGÉ (#9149) — la publication en fond, servie
      sans compte si elle est publique, l'invitation par-dessus ; chaque geste
@@ -247,7 +247,7 @@ export default function PostDetailScreen() {
               onRepost={visitor ? ask : onRepost}
               {...(visitor ? {} : { menu })}
               menuHosted={!model.isReel && !visitor}
-              preferredLanguages={readerLanguages}
+              preferredLanguages={displayLanguages}
               onOpenScene={sceneGallery.onOpenScene}
               registerScene={registerScene}
             />
@@ -280,7 +280,7 @@ export default function PostDetailScreen() {
         <SceneFullscreenGallery
           request={sceneGallery.open}
           models={[model]}
-          preferredLanguages={readerLanguages}
+          preferredLanguages={displayLanguages}
           onClose={sceneGallery.close}
         />
       ) : null}

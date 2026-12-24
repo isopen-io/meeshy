@@ -2,7 +2,7 @@ import { useFreshReactions } from '@/lib/view/fresh-reactions';
 import { quotedPieceIdOf } from '@/lib/view/quoted-preview';
 import type { EphemeralDeadline } from '@meeshy/shared/utils/ephemeral-deadline';
 
-import { checkStatusOf, isMineOf, servedRowLanguage, translatedLanguagesOf } from '@/lib/view/message';
+import { checkStatusOf, isMineOf } from '@/lib/view/message';
 import { badgesOf, editedByModeratorOf, editedOf, systemRowOf } from '@/lib/view/message-badges';
 import { bodyKindOf, moodCitationOf, placeOf, storyCitationOf } from '@/lib/view/message-body';
 import { initialsOf, participantAvatarOf } from '@/lib/view/conversation';
@@ -17,7 +17,6 @@ import type { Message } from '@/lib/api/types';
 import { carriesGroupFlags, type PlacedMessage } from '@/lib/grouping';
 import { endToEndSealed } from '@/lib/view/end-to-end-sealed';
 import { time } from '@/lib/grouping';
-import { languageBand, mountsBottomLine } from '@/lib/reading-mode/meta';
 import { protectionOf } from '@/lib/reading-mode/protection';
 import { BUBBLE_STICKER_SIDE } from '@/lib/reading-mode/metrics';
 import { translate } from '@/lib/i18n-catalog';
@@ -43,13 +42,12 @@ import {
   Check,
   EditedMark,
   ExternalOriginMark,
-  Flags,
-  PrismPastille,
   Quote,
   ReactionChip,
   reactionEntries,
 } from './message-blocks';
 import { FailedSendBand } from './failed-send-band';
+import { MessageTranslationMark, useMessageTranslation } from './message-translation-mark';
 
 const defaultNow = (): number => Date.now();
 
@@ -80,10 +78,8 @@ const defaultNow = (): number => Date.now();
  * exactement (`.burned where !isRevealed → BubbleBurnedView`, sinon le
  * contenu) — la bulle iOS montre déjà le contenu PENDANT la fenêtre de
  * révélation et ne bascule sur `BubbleBurnedView` qu'une fois éteinte.
- * Le pied N'AFFICHE `PrismPastille`/`Flags` QUE quand `mountsBottomLine(...)`
- * l'autorise (critère c, #5676 — la bulle APPELLE enfin la loi du pied
- * qu'elle ignorait) : un message voilé ne montre plus JAMAIS sa langue
- * d'origine en clair.
+ * Le pied ne pose « Voir en français » (#26314) que sur un message lu en clair,
+ * une fois par suite : un message voilé ne montre jamais sa langue d'origine.
  */
 
 export function Bubble({
@@ -107,8 +103,6 @@ export function Bubble({
   onEphemeralExpired,
   now = defaultNow,
   displayLanguage,
-  onPickLanguage,
-  onPickGroupLanguage,
   myReactions,
   onReact,
   selected,
@@ -123,16 +117,6 @@ export function Bubble({
   /** Traduire (#5814) — une langue IMPOSÉE au rang 0 du Prisme, `undefined`
    * ⇒ la résolution ordinaire (`languages`) décide seule. */
   displayLanguage?: string;
-  /**
-   * LE GESTE QUI POSE `displayLanguage` (revue #5814, défaut majeur 12) —
-   * même contrat que `focal-row.tsx` : le pied de la bulle (pastille +
-   * drapeaux) appelle CE prop, la MÊME loi que le sous-menu « Traduire » du
-   * menu du message (`useMessageMenu.onPickLanguage`), jamais une
-   * révélation locale divergente. Fourni TOUJOURS par l'hôte en production.
-   */
-  onPickLanguage?: (code: string) => void;
-  /** Le pied du PORTEUR choisit pour sa suite (#24663) — même contrat que `focal-row.tsx`. */
-  onPickGroupLanguage?: (code: string) => void;
   /** Les emojis que CE lecteur a posés sur CE message — marque `ReactionChip
    * mine` (#5814, T12). */
   myReactions?: readonly string[];
@@ -212,6 +196,8 @@ export function Bubble({
    * (`lib/view/message.ts`, site unique partagé avec `FocalRow`). */
   const checkStatus = checkStatusOf(message, localDelivery);
 
+  const ownTranslation = useMessageTranslation({ message, chosen: displayLanguage, languages, isProtected: kind !== 'standard' });
+
   if (kind === 'expired') return null;
 
   /**
@@ -256,11 +242,6 @@ export function Bubble({
     );
   }
 
-  // Texte ET pistes AUDIO traduites (#5805) — miroir `BubbleContentBuilder
-  // .buildAvailableFlags(translations:translatedAudios:)` (`:365-395`) : un
-  // vocal traduit SANS traduction texte monte lui aussi la bande de drapeaux,
-  // une image dont seul l'`alt` est traduit ne la monte PAS (revue #5805).
-  const translatedLanguages = translatedLanguagesOf(message);
   /** `displayLanguage` est une INSERTION au rang 0 (#5814) — UN résolveur
    * (`resolvePrismTranslation`, D-14), jamais un second, et depuis la revue
    * #5805 UNE SEULE composition : `prismFor` (`api/prism.ts`) est le site
@@ -272,22 +253,6 @@ export function Bubble({
     translations: message.translations,
     original: message.content,
   });
-  /** LA RÉSOLUTION NATURELLE, SANS `displayLanguage` — voir `focal-row.tsx`,
-   * même correction, même raison : `PrismPastille` ne doit pas se démonter
-   * en réponse au clic qui vient de le presser. */
-  const naturalServed = served({
-    preferredLanguages: languages,
-    originalLanguage: message.originalLanguage,
-    translations: message.translations,
-    original: message.content,
-  });
-  const naturalServedLanguage = servedRowLanguage({
-    served: naturalServed,
-    preferredLanguages: languages,
-    attachments: message.attachments,
-    fallbackLanguage: message.originalLanguage,
-  });
-
   /**
    * L'identite ne se montre QUE : en groupe, en reception, et sur la QUEUE
    * d'une suite. Trois conditions, et c'est la troisieme qu'on oublie —
@@ -300,25 +265,7 @@ export function Bubble({
   // `kind === 'veiled' | 'burned'` toutes deux passent par `ProtectedContent`.
   const sealedEndToEnd = endToEndSealed(message);
   const isProtected = kind !== 'standard' || !revealable || sealedEndToEnd;
-  /** LA LANGUE ACTIVE DU PIED (revue #5814, défaut majeur 12) — la langue
-   * RÉELLEMENT servie par la rangée, jamais un état local. `servedRowLanguage`
-   * (revue #5805) et non `rendered.language` : sur un message MÉDIA-SEUL le
-   * texte est vide, donc `rendered.language` vaut l'originale alors que la
-   * transcription à l'écran, elle, est traduite — la bande proposait alors
-   * la langue DÉJÀ servie, un contrôle sans effet. */
-  const activeLanguage = servedRowLanguage({
-    served: rendered,
-    preferredLanguages,
-    attachments: message.attachments,
-    fallbackLanguage: message.originalLanguage,
-  });
-  const footerLanguages = languageBand({
-    originalLanguage: message.originalLanguage,
-    preferredLanguages: languages,
-    translations: translatedLanguages,
-    servedLanguage: activeLanguage,
-  });
-
+  const translation = isProtected ? null : ownTranslation;
   const reactions = reactionEntries(message.reactionSummary);
 
   /**
@@ -339,16 +286,6 @@ export function Bubble({
   const sharedPlace = placeOf(message);
   const body = bodyKindOf(message);
   const bareBody = body.kind === 'sticker' || body.kind === 'emoji-only';
-
-  /** LE PIED — la loi (D-23, #5676) : jamais de drapeau en clair sur un message voilé, un seul jeu par suite. */
-  const showsBottomLine = mountsBottomLine({
-    hasTranslation: translatedLanguages.length > 0,
-    isVeiled: isProtected,
-    isLastInGroup: carriesGroupFlags(place),
-    hasReactions: reactions.length > 0,
-  });
-  /** Le pied choisit pour la SUITE (#24663) ; sans capacité de langue, aucun contrôle (#6862). */
-  const footerPick = onPickLanguage === undefined ? undefined : (onPickGroupLanguage ?? onPickLanguage);
 
   const receivedBg = 'color-mix(in srgb, var(--accent) var(--ios-bubble-other-opacity), var(--ios-surface))';
   const receivedHairline = 'color-mix(in srgb, var(--accent) var(--ios-bubble-other-hairline-opacity), transparent)';
@@ -690,37 +627,12 @@ export function Bubble({
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 {showsIdentity ? <BubbleSenderName message={message} storyRing={senderStoryRing} /> : null}
                 <div className="flex items-center gap-1">
-                  {/* PrismPastille/Flags N'APPARAISSENT QUE quand la loi du pied
-                      l'autorise (D-23, critère c) — la bulle IGNORAIT cette loi
-                      avant ce lot et rendait ces contrôles sur CHAQUE message,
-                      voilé compris (`bulle.md` § 9 écart 5). */}
-                  {showsBottomLine ? (
-                    <>
-                      {/* SANS CAPACITÉ DE LANGUE, AUCUN CONTRÔLE DE LANGUE
-                          (#6862) — `onPickLanguage?.(…)` rendait ces deux
-                          boutons INERTES chez l'hôte qui ne la porte pas
-                          (l'administration) : cliquer ne changeait pas le
-                          texte lu. La pastille RESTE, en indicateur muet ; les
-                          drapeaux, eux, ne sont qu'un contrôle. */}
-                      {/* LES DRAPEAUX DISENT DÉJÀ LA TRADUCTION (#7599, miroir iOS #7603) —
-                          la pastille 🌐 ne se pose que s'il n'y a aucun drapeau. */}
-                      {footerPick === undefined || footerLanguages.length === 0 ? (
-                        <PrismPastille
-                    language={currentInterfaceLanguage()}
-                    subject="message"
-                          servedLanguage={naturalServedLanguage}
-                          originalLanguage={message.originalLanguage}
-                          active={activeLanguage}
-                          {...(footerPick === undefined
-                            ? {}
-                            : { onToggle: () => footerPick(message.originalLanguage) })}
-                        />
-                      ) : null}
-                      {footerPick === undefined ? null : (
-                        <Flags languages={footerLanguages} active={activeLanguage} onPick={footerPick} />
-                      )}
-                    </>
-                  ) : null}
+                  {/* « Voir en français » (#26314) — jamais sur un message voilé, une fois par suite. */}
+                  {translation === null || !carriesGroupFlags(place) ? null : (
+                    <span className={isMine ? 'translation-on-brand' : undefined}>
+                      <MessageTranslationMark translation={translation} message={message} members={place.flagGroup ?? undefined} />
+                    </span>
+                  )}
                   <span className="flex-1" />
                   {externalMark}
                   <time

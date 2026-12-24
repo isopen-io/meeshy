@@ -14,6 +14,7 @@ import { sendSheetStore } from '@/lib/send/send-sheet-store';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { menuConversation, menuViewer } from '@/test-support/menu-viewer';
 
+import { chooseContentLanguage, clearTranslationChoices } from '@/lib/translation/choices';
 import { useMessageMenu } from './use-message-menu';
 
 /**
@@ -53,6 +54,7 @@ const viewOnce = (id: string): Message => of(id, { isViewOnce: true });
 let container: HTMLDivElement;
 let root: Root;
 
+afterEach(() => clearTranslationChoices());
 afterEach(() => {
   sendSheetStore.getState().close();
   act(() => root.unmount());
@@ -256,7 +258,7 @@ describe('chaque gestionnaire de sortie, appelé en direct, consulte la loi', ()
 
     test(`${label} : traduire puis copier ne copie pas la traduction`, async () => {
       const { api } = mount([make('x1')]);
-      act(() => api().onPickLanguage('x1', 'en'));
+      act(() => chooseContentLanguage('x1', 'en'));
       act(() => api().onMenuAction('x1', 'copy'));
       await flush();
       expect(written).toEqual([]);

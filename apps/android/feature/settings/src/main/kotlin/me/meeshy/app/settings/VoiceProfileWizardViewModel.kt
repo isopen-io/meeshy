@@ -3,7 +3,6 @@ package me.meeshy.app.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import java.time.LocalDate
 import javax.inject.Inject
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
@@ -16,7 +15,6 @@ import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.voice.VoiceSample
 import me.meeshy.sdk.model.voice.VoiceWizardState
 import me.meeshy.sdk.model.voice.VoiceWizardStep
-import me.meeshy.sdk.model.voice.VoiceWizardRules
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.voice.VoiceProfileRepository
@@ -24,8 +22,6 @@ import me.meeshy.sdk.voice.VoiceProfileRepository
 sealed interface VoiceProfileWizardUiEvent {
     data class ConsentChanged(val given: Boolean) : VoiceProfileWizardUiEvent
     data object ContinueFromConsent : VoiceProfileWizardUiEvent
-    data class BirthDateChanged(val day: LocalDate) : VoiceProfileWizardUiEvent
-    data object VerifyAge : VoiceProfileWizardUiEvent
     data class SamplesReady(val samples: List<VoiceSample>) : VoiceProfileWizardUiEvent
     data object DismissError : VoiceProfileWizardUiEvent
 }
@@ -34,8 +30,7 @@ private const val SETTLE_MILLIS = 1_000L
 private const val MILLIS_PER_SECOND = 1_000.0
 
 /**
- * L'assistant de création du profil vocal (iOS `VoiceProfileWizardViewModel`) : le consentement part AVEC la date de
- * naissance (`YYYY-MM-DD`), puis chaque échantillon est envoyé, n/N, avant la relecture du profil. Toute règle est
+ * L'assistant de création du profil vocal (iOS `VoiceProfileWizardViewModel`) : le consentement part, puis chaque échantillon est envoyé, n/N, avant la relecture du profil. Toute règle est
  * dans [VoiceWizardState] ; ce modèle n'y branche que le réseau.
  */
 @HiltViewModel
@@ -45,7 +40,7 @@ class VoiceProfileWizardViewModel @Inject constructor(
     sessionRepository: SessionRepository,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(VoiceWizardState(birthDate = VoiceWizardRules.defaultBirthDate(LocalDate.now())))
+    private val _state = MutableStateFlow(VoiceWizardState())
     val state: StateFlow<VoiceWizardState> = _state.asStateFlow()
 
     private val _spokenLanguage = MutableStateFlow<String?>(null)
@@ -63,9 +58,7 @@ class VoiceProfileWizardViewModel @Inject constructor(
     fun onEvent(event: VoiceProfileWizardUiEvent) {
         when (event) {
             is VoiceProfileWizardUiEvent.ConsentChanged -> _state.update { it.copy(consentGiven = event.given) }
-            VoiceProfileWizardUiEvent.ContinueFromConsent -> _state.update { it.continueFromConsent() }
-            is VoiceProfileWizardUiEvent.BirthDateChanged -> _state.update { it.copy(birthDate = event.day) }
-            VoiceProfileWizardUiEvent.VerifyAge -> verifyAge()
+            VoiceProfileWizardUiEvent.ContinueFromConsent -> submitConsent()
             is VoiceProfileWizardUiEvent.SamplesReady -> upload(event.samples)
             VoiceProfileWizardUiEvent.DismissError -> _state.update { it.errorDismissed() }
         }
@@ -76,21 +69,16 @@ class VoiceProfileWizardViewModel @Inject constructor(
         if (status.hasConsent) _state.update { if (it.step == VoiceWizardStep.CONSENT) it.copy(step = VoiceWizardStep.RECORDING) else it }
     }
 
-    private fun verifyAge() {
+    private fun submitConsent() {
         val current = _state.value
-        if (current.isLoading) return
-        when (val submission = current.submitAge(LocalDate.now())) {
-            is VoiceWizardState.AgeSubmission.Refused -> _state.value = submission.state
-            is VoiceWizardState.AgeSubmission.Accepted -> {
-                _state.value = submission.state
-                viewModelScope.launch { grantConsent(submission.wireBirthDate) }
-            }
-        }
+        if (!current.canContinueFromConsent) return
+        _state.value = current.consentSubmitted()
+        viewModelScope.launch { grantConsent() }
     }
 
-    private suspend fun grantConsent(wireBirthDate: String) {
+    private suspend fun grantConsent() {
         val granted = try {
-            repository.grantConsent(voiceCloningConsent = false, birthDate = wireBirthDate) is NetworkResult.Success
+            repository.grantConsent(voiceCloningConsent = false) is NetworkResult.Success
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {

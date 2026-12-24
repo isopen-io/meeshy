@@ -232,10 +232,10 @@ describe('confidentialité : le chiffrement dit qu’il ne se défait pas, l’a
   });
 });
 
-describe('apparence : les langues de traduction disent le Prisme', () => {
-  test('la rangée porte, au repos, la phrase qui dit ce que la traduction fait', async () => {
+describe('apparence : les langues de traduction disent à quoi elles servent', () => {
+  test('la rangée porte, au repos, la phrase qui le dit', async () => {
     const host = await mount(<AppearanceSection language="fr" theme="system" onTheme={noop} interfaceChoice={null} onInterfaceLanguage={noop} primaryLanguage="fr" />);
-    expect(atRest(host.querySelector('[data-settings-content-languages]'))).toContain('Tout le contenu se lit dans votre langue, traduit automatiquement.');
+    expect(atRest(host.querySelector('[data-settings-content-languages]'))).toContain('Les langues que vous lisez. Elles sont proposées en premier.');
   });
 
   test('la rangée vise la section des langues du profil, pas le haut du profil', async () => {

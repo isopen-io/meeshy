@@ -113,7 +113,7 @@ function makePrisma() {
       deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
     },
     messageAttachment: { findMany: jest.fn<any>().mockResolvedValue([photoAttachment()]) },
-    userConversationPreferences: { findMany: jest.fn<any>().mockResolvedValue([]) },
+    userConversationPreferences: { findUnique: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
   };
 }
 
@@ -224,8 +224,8 @@ function makeServicePrisma(recipient: Record<string, unknown>) {
     conversation: {
       findUnique: jest.fn<any>().mockResolvedValue({ title: 'Salon', type: 'group', avatar: null }),
     },
-    userPreferences: { findUnique: jest.fn<any>().mockResolvedValue(null) },
-    userConversationPreferences: { findMany: jest.fn<any>().mockResolvedValue([]) },
+    userPreferences: { findUnique: jest.fn<any>().mockResolvedValue({ application: { translationDisplay: 'translated' } }) },
+    userConversationPreferences: { findUnique: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
   } as any;
 }
 

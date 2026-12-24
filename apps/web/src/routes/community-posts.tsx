@@ -16,7 +16,7 @@ import { listingAt } from '@/lib/telemetry/served-listing';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { useMinute } from '@/lib/view/use-minute';
 import { usePostGesture } from '@/lib/view/use-post-gesture';
-import { useReaderLanguages } from '@/lib/view/use-reader';
+import { useDisplayLanguages } from '@/lib/view/use-display-languages';
 import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 import { Link } from '@/routes/route-table';
 
@@ -60,16 +60,16 @@ export default function CommunityPostsPanel({
 }) {
   const minute = useMinute();
   const listingSessionId = useListingSessionId();
-  const { languages: readerLanguages } = useReaderLanguages();
+  const displayLanguages = useDisplayLanguages();
   const { announcement, onGesture, onShare, onComment, onRepost, repostConfirm, menu } = usePostGesture();
 
   const posts = useInfiniteQuery({ ...communityPostsInfiniteOptions({ ...apiDeps, communityId }) }, appQueryClient);
 
   const models = useMemo(
-    () => flattenCommunityPosts(posts.data).map((post) => resolveFeedCardModel(post, { preferredLanguages: readerLanguages, now: new Date() })),
+    () => flattenCommunityPosts(posts.data).map((post) => resolveFeedCardModel(post, { preferredLanguages: displayLanguages, now: new Date() })),
     // `minute` réévalue `new Date()` — même motif que `feed.tsx` et `user-profile-posts.tsx`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [posts.data, readerLanguages, minute],
+    [posts.data, displayLanguages, minute],
   );
 
   const sentinel = useLoadMoreSentinel({
@@ -106,7 +106,7 @@ export default function CommunityPostsPanel({
             onComment={onComment}
             onRepost={onRepost}
             menu={menu}
-            preferredLanguages={readerLanguages}
+            preferredLanguages={displayLanguages}
           />
         ))}
         {posts.hasNextPage ? <span ref={sentinel.observe} aria-hidden="true" style={{ display: 'block', height: 1 }} /> : null}

@@ -83,13 +83,12 @@ describe('PUT /me/consents/voice-cloning — 18 ans révolus au jour près (#173
     expect(prisma.user.update).not.toHaveBeenCalled();
   });
 
-  it('refuse sans date de naissance (fail-closed), sans rien écrire', async () => {
+  it('accorde sans date de naissance : l’âge n’est pas demandé (#26323)', async () => {
     const prisma = makePrisma(null);
     const res = await putVoiceCloning(prisma, true);
 
-    expect(res.statusCode).toBe(403);
-    expect(JSON.parse(res.body).code).toBe('VOICE_CLONING_AGE_REQUIRED');
-    expect(prisma.user.update).not.toHaveBeenCalled();
+    expect(res.statusCode).toBe(200);
+    expect(prisma.user.update.mock.calls[0][0].data.voiceCloningEnabledAt).toBeInstanceOf(Date);
   });
 
   it('demande la date de naissance dans la même lecture', async () => {

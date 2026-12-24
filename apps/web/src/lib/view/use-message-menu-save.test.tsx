@@ -112,13 +112,11 @@ function mount(lot: Message): { api: () => MenuApi; announced: string[]; chosen:
           <MessageMenu
             target={target}
             items={data.items}
-            choices={data.choices}
             subjectLabel={data.subjectLabel}
             onClose={() => {}}
             onReact={() => {}}
             onExpandReactions={() => {}}
             onAction={(id) => chosen.push(id)}
-            onPickLanguage={() => {}}
           />
         )}
       </div>

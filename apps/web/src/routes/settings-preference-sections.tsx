@@ -26,7 +26,7 @@ export type PreferencesView =
   | { readonly kind: 'loading' }
   | { readonly kind: 'error' };
 
-export type BooleanPreference = Exclude<keyof AppPreferences, 'theme' | 'dndStartTime' | 'dndEndTime' | 'dndDays' | 'dndUtcOffsetMinutes'>;
+export type BooleanPreference = Exclude<keyof AppPreferences, 'theme' | 'translationDisplay' | 'translationLanguage' | 'dndStartTime' | 'dndEndTime' | 'dndDays' | 'dndUtcOffsetMinutes'>;
 
 type ToggleSpec = ({ readonly label: SettingsKey } | { readonly circleLabel: CircleNotifyCatalogKey }) & {
   readonly key: BooleanPreference;

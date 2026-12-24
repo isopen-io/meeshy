@@ -146,7 +146,6 @@ describe('Focal : visible au repos, sans révéler la rangée', () => {
         viewerId="u-viewer"
         ephemeralDeadline={{ state: 'none' }}
         onJumpToMessage={() => undefined}
-        onPickLanguage={() => undefined}
         sendProgressKey="cm-1"
       />,
     );

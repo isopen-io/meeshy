@@ -1,9 +1,9 @@
-import { FLAG_LIMIT_PLAIN } from '@/lib/reading-mode/metrics';
-import { currentInterfaceLanguage } from '@/lib/interface-language';
+import type { Message } from '@/lib/api/types';
 import type { FlagMotionKind } from '@/lib/view/flag-handoff';
 import { useFreshReactions } from '@/lib/view/fresh-reactions';
 
-import { Flags, PrismPastille, ReactionChip } from './message-blocks';
+import { ReactionChip } from './message-blocks';
+import { MessageTranslationMark, type MessageTranslation } from './message-translation-mark';
 import { VanishingInPlace } from './vanishing-in-place';
 
 /**
@@ -50,40 +50,35 @@ import { VanishingInPlace } from './vanishing-in-place';
  * quitte le fil à la fin de son fondu. `appearing` : les drapeaux du nouveau
  * porteur paraissent sur place, à la fin du mouvement.
  */
-const noPick = (): void => {};
-
 export function FocalBottomLine({
   mounts,
   elected,
-  messageId,
-  originalLanguage,
-  naturalServedLanguage,
-  activeLanguage,
-  footerLanguages,
+  message,
+  translation,
+  isCarrier,
+  members,
   reactions,
   myReactions,
-  onPickLanguage,
   onReact,
   reactorsFor,
   flagMotion,
 }: {
   readonly mounts: boolean;
   readonly elected: boolean;
-  readonly messageId: string;
-  readonly originalLanguage: string;
-  /** La résolution NATURELLE, sans `displayLanguage` — garde de montage de la pastille (revue #5814). */
-  readonly naturalServedLanguage: string;
-  readonly activeLanguage: string;
-  readonly footerLanguages: readonly string[];
+  readonly message: Message;
+  /** « Voir en français » de ce message (#26314) ; `null` : rien à offrir. */
+  readonly translation: MessageTranslation | null;
+  /** Cette rangée porte l'action de sa suite (#24663). */
+  readonly isCarrier: boolean;
+  readonly members?: readonly string[] | undefined;
   readonly reactions: readonly (readonly [string, number])[];
   readonly myReactions?: readonly string[];
-  readonly onPickLanguage?: (code: string) => void;
   readonly onReact?: (emoji: string) => void;
   /** Le message dont une capsule maintenue ouvre « qui a réagi » (#10583). */
   readonly reactorsFor?: string;
   readonly flagMotion?: FlagMotionKind;
 }) {
-  const fresh = useFreshReactions(messageId, reactions);
+  const fresh = useFreshReactions(message.id, reactions);
   if (!mounts && elected) {
     return (
       <div data-loupe-follow className="flex items-center gap-1 pt-1" aria-hidden>
@@ -92,15 +87,14 @@ export function FocalBottomLine({
     );
   }
   if (!mounts) {
-    return flagMotion === 'vanishing' && footerLanguages.length > 0 ? (
+    return flagMotion === 'vanishing' && translation !== null ? (
       <VanishingInPlace marker="data-flags-vanishing">
         <div className="flex items-center gap-1 pt-1" style={{ color: 'var(--color-meta)' }}>
-          <Flags languages={footerLanguages} active={activeLanguage} onPick={noPick} limit={FLAG_LIMIT_PLAIN} />
+          <MessageTranslationMark translation={translation} message={message} members={members} />
         </div>
       </VanishingInPlace>
     ) : null;
   }
-  const flagged = onPickLanguage !== undefined && footerLanguages.length > 0;
   return (
     <div
       data-row-bottom-line
@@ -108,23 +102,9 @@ export function FocalBottomLine({
       className="flex items-center gap-1 pt-1"
       style={{ color: 'var(--color-meta)', visibility: elected ? 'hidden' : 'visible' }}
     >
-      {/* SANS CAPACITÉ DE LANGUE, AUCUN CONTRÔLE DE LANGUE (#6862) — voir la
-          jumelle de `bubble.tsx`. LES DRAPEAUX DISENT DÉJÀ LA TRADUCTION
-          (#7599, miroir iOS #7603) — la pastille 🌐 ne se pose que s'il n'y a
-          aucun drapeau. Une bande VIDE décalait les réactions de 4 px (#7929). */}
-      {flagged ? null : (
-        <PrismPastille
-          language={currentInterfaceLanguage()}
-          subject="message"
-          servedLanguage={naturalServedLanguage}
-          originalLanguage={originalLanguage}
-          active={activeLanguage}
-          {...(onPickLanguage === undefined ? {} : { onToggle: () => onPickLanguage(originalLanguage) })}
-        />
-      )}
-      {flagged && onPickLanguage !== undefined ? (
+      {translation !== null && isCarrier ? (
         <span className={flagMotion === 'appearing' ? 'thread-flags-appearing flex' : 'flex'} {...(flagMotion === 'appearing' ? { 'data-flags-appearing': '' } : {})}>
-          <Flags languages={footerLanguages} active={activeLanguage} onPick={onPickLanguage} limit={FLAG_LIMIT_PLAIN} />
+          <MessageTranslationMark translation={translation} message={message} members={members} />
         </span>
       ) : null}
       {reactions.map(([glyph, count]) => {

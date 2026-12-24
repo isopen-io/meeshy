@@ -11,6 +11,11 @@ export const MY_PROFILE_QUERY_KEY = ['me', 'profile'] as const;
  * `user:preferences-updated { userId, category }` sans tirer leur port (#18914). */
 export const APP_PREFERENCES_QUERY_KEY = ['me', 'app-preferences'] as const;
 
+/** Les paires de langues traduites par défaut (#26314), servies par la passerelle —
+ * lues par chaque écran de contenu (`use-display-languages.ts`), relues par
+ * `translation-rules.ts` hors du premier rendu. */
+export const TRANSLATION_RULES_QUERY_KEY = ['translation-display', 'rules'] as const;
+
 /** Le JOURNAL D'APPELS du lecteur (#18922) — chaque filtre et chaque raffinement
  * (`callHistoryQueryKey`, `calls.ts`) vit sous ce préfixe. Le pont d'appels
  * (`lib/calls/call-socket-bridge.ts`, morceau du temps réel) le relit quand un

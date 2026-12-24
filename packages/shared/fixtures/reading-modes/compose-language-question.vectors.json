@@ -1,0 +1,23 @@
+{
+  "$format": {"rule": "composeLanguageQuestion : la langue à proposer à l'envoi, ou null (#26317)."},
+  "vectors": [
+    {"_label": "un vrai texte dans une autre langue", "input": {"text": "See you tomorrow at the station", "declared": "fr", "isDeclaredByHand": false, "wasAnswered": false, "detected": {"language": "en", "confidence": 0.97}}, "expected": "en"},
+    {"_label": "la langue déclarée", "input": {"text": "On se voit demain à la gare", "declared": "fr", "isDeclaredByHand": false, "wasAnswered": false, "detected": {"language": "fr", "confidence": 0.97}}, "expected": null},
+    {"_label": "une région de la langue déclarée", "input": {"text": "On se voit demain à la gare", "declared": "fr", "isDeclaredByHand": false, "wasAnswered": false, "detected": {"language": "fr-CA", "confidence": 0.97}}, "expected": null},
+    {"_label": "un code régional se ramène à sa langue", "input": {"text": "Nos vemos mañana en la estación", "declared": "fr", "isDeclaredByHand": false, "wasAnswered": false, "detected": {"language": "es-MX", "confidence": 0.97}}, "expected": "es"},
+    {"_label": "texte court", "input": {"text": "ok cool", "declared": "fr", "isDeclaredByHand": false, "wasAnswered": false, "detected": {"language": "en", "confidence": 0.97}}, "expected": null},
+    {"_label": "emojis seuls", "input": {"text": "🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉", "declared": "fr", "isDeclaredByHand": false, "wasAnswered": false, "detected": {"language": "en", "confidence": 0.97}}, "expected": null},
+    {"_label": "un lien seul", "input": {"text": "https://example.org/a-very-long-path-in-english", "declared": "fr", "isDeclaredByHand": false, "wasAnswered": false, "detected": {"language": "en", "confidence": 0.97}}, "expected": null},
+    {"_label": "une mention seule", "input": {"text": "@jean.dupont-martin-durand", "declared": "fr", "isDeclaredByHand": false, "wasAnswered": false, "detected": {"language": "en", "confidence": 0.97}}, "expected": null},
+    {"_label": "une adresse seule", "input": {"text": "prenom.nom@example-domain.org", "declared": "fr", "isDeclaredByHand": false, "wasAnswered": false, "detected": {"language": "en", "confidence": 0.97}}, "expected": null},
+    {"_label": "mention et lien autour d'un mot", "input": {"text": "@jean-dupont-martin hello https://example.org/page", "declared": "fr", "isDeclaredByHand": false, "wasAnswered": false, "detected": {"language": "en", "confidence": 0.97}}, "expected": null},
+    {"_label": "confiance insuffisante", "input": {"text": "See you tomorrow at the station", "declared": "fr", "isDeclaredByHand": false, "wasAnswered": false, "detected": {"language": "en", "confidence": 0.89}}, "expected": null},
+    {"_label": "aucune détection", "input": {"text": "See you tomorrow at the station", "declared": "fr", "isDeclaredByHand": false, "wasAnswered": false, "detected": null}, "expected": null},
+    {"_label": "langue choisie à la main", "input": {"text": "See you tomorrow at the station", "declared": "fr", "isDeclaredByHand": true, "wasAnswered": false, "detected": {"language": "en", "confidence": 0.97}}, "expected": null},
+    {"_label": "déjà répondu pour ce brouillon", "input": {"text": "See you tomorrow at the station", "declared": "fr", "isDeclaredByHand": false, "wasAnswered": true, "detected": {"language": "en", "confidence": 0.97}}, "expected": null},
+    {"_label": "chinois : peu de signes suffisent", "input": {"text": "我们明天车站见", "declared": "fr", "isDeclaredByHand": false, "wasAnswered": false, "detected": {"language": "zh", "confidence": 0.97}}, "expected": "zh"},
+    {"_label": "chinois : trop court", "input": {"text": "明天见", "declared": "fr", "isDeclaredByHand": false, "wasAnswered": false, "detected": {"language": "zh", "confidence": 0.97}}, "expected": null},
+    {"_label": "arabe", "input": {"text": "نلتقي غدا في المحطة", "declared": "fr", "isDeclaredByHand": false, "wasAnswered": false, "detected": {"language": "ar", "confidence": 0.97}}, "expected": "ar"},
+    {"_label": "langue hors catalogue", "input": {"text": "See you tomorrow at the station", "declared": "fr", "isDeclaredByHand": false, "wasAnswered": false, "detected": {"language": "xx", "confidence": 0.97}}, "expected": null}
+  ]
+}

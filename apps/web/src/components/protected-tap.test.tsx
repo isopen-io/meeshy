@@ -133,7 +133,6 @@ const mountIn = async (
     viewerId: opts.viewerId ?? 'u-viewer',
     ephemeralDeadline: { state: 'none' } as const,
     onJumpToMessage: () => {},
-    onPickLanguage: () => {},
     onConsumeViewOnce: opts.onConsume ?? (async () => true),
   };
   return skin === 'bulles'
