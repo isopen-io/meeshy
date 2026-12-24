@@ -239,7 +239,7 @@ def mock_translation_service():
         ("fr", "en"): "This is a translated test text.",
     }
 
-    async def translate_with_structure(text, source_language, target_language, model_type="medium", source_channel=None):
+    async def translate_with_structure(text, source_language, target_language, model_type="medium", source_channel=None, message_id=None):
         key = (source_language, target_language)
         translated = translations.get(key, f"[{target_language}] {text}")
         return {"translated_text": translated, "confidence": 0.9}
