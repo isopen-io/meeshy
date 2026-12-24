@@ -240,14 +240,15 @@ extension StickerPickerView {
 
 /// **La recherche FLOTTANTE** (#23181) : posée en `safeAreaInset` au-dessus de la liste, qui défile dessous, et
 /// hors de l'identité de la puce — le champ garde sa saisie et son focus quand la puce change.
+/// Seule sa capsule floute la liste : une bande d'un bord à l'autre couperait le fond de l'hôte.
 struct StickerFlatFloatingSearch: View {
     @Binding var query: String
     let isGif: Bool
 
     var body: some View {
         StickerFlatSearchField(query: $query, prompt: isGif ? StickerGifShelf.searchPrompt : nil)
+            .background(.regularMaterial, in: Capsule())
             .padding(.horizontal, MeeshySpacing.xl)
             .padding(.vertical, MeeshySpacing.sm)
-            .background { Rectangle().fill(.ultraThinMaterial).opacity(MeeshyOpacity.heavy) }
     }
 }
