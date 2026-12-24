@@ -1856,6 +1856,7 @@
 		1CEBCDE060ED60A37E90BF61 /* KernelTapeGateway.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AC9CA80FE04F88F22F90B0A /* KernelTapeGateway.swift */; };
 		1FEC34EEF0DE23482B672F89 /* KernelDepositVaultTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC0200F2F38D56BA3981D7FD /* KernelDepositVaultTests.swift */; };
 		E8B0F78BA9DB26DF70EE829D /* KernelDepositBench.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22FB06B47EBA41286C14045C /* KernelDepositBench.swift */; };
+		DE19082919A0E5E3694D45A8 /* AuthManagerLogoutKernelPinTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 632114166EC85811FC6A3A51 /* AuthManagerLogoutKernelPinTests.swift */; };
 		4415282B4FAAD519C85DBC57 /* KernelAddRoutingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11A31D3FC5E8FA39CE98859 /* KernelAddRoutingTests.swift */; };
 		B987114A801BD7DE9339E2A1 /* KernelDepositorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C1EE7FDC329326129D38C01 /* KernelDepositorTests.swift */; };
 		C97312ADD21FEAE33026CC40 /* KernelAddWithoutCodeDevicesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80CF132D86809E28B1100194 /* KernelAddWithoutCodeDevicesTests.swift */; };
@@ -11551,6 +11552,7 @@
 		6AC9CA80FE04F88F22F90B0A /* KernelTapeGateway.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelTapeGateway.swift; sourceTree = "<group>"; };
 		FC0200F2F38D56BA3981D7FD /* KernelDepositVaultTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelDepositVaultTests.swift; sourceTree = "<group>"; };
 		22FB06B47EBA41286C14045C /* KernelDepositBench.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelDepositBench.swift; sourceTree = "<group>"; };
+		632114166EC85811FC6A3A51 /* AuthManagerLogoutKernelPinTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthManagerLogoutKernelPinTests.swift; sourceTree = "<group>"; };
 		D11A31D3FC5E8FA39CE98859 /* KernelAddRoutingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelAddRoutingTests.swift; sourceTree = "<group>"; };
 		8C1EE7FDC329326129D38C01 /* KernelDepositorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelDepositorTests.swift; sourceTree = "<group>"; };
 		80CF132D86809E28B1100194 /* KernelAddWithoutCodeDevicesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelAddWithoutCodeDevicesTests.swift; sourceTree = "<group>"; };
@@ -17607,6 +17609,7 @@
 				6AC9CA80FE04F88F22F90B0A /* KernelTapeGateway.swift */,
 				FC0200F2F38D56BA3981D7FD /* KernelDepositVaultTests.swift */,
 				22FB06B47EBA41286C14045C /* KernelDepositBench.swift */,
+				632114166EC85811FC6A3A51 /* AuthManagerLogoutKernelPinTests.swift */,
 				D11A31D3FC5E8FA39CE98859 /* KernelAddRoutingTests.swift */,
 				8C1EE7FDC329326129D38C01 /* KernelDepositorTests.swift */,
 				80CF132D86809E28B1100194 /* KernelAddWithoutCodeDevicesTests.swift */,
@@ -24626,6 +24629,7 @@
 				1CEBCDE060ED60A37E90BF61 /* KernelTapeGateway.swift in Sources */,
 				1FEC34EEF0DE23482B672F89 /* KernelDepositVaultTests.swift in Sources */,
 				E8B0F78BA9DB26DF70EE829D /* KernelDepositBench.swift in Sources */,
+				DE19082919A0E5E3694D45A8 /* AuthManagerLogoutKernelPinTests.swift in Sources */,
 				4415282B4FAAD519C85DBC57 /* KernelAddRoutingTests.swift in Sources */,
 				B987114A801BD7DE9339E2A1 /* KernelDepositorTests.swift in Sources */,
 				C97312ADD21FEAE33026CC40 /* KernelAddWithoutCodeDevicesTests.swift in Sources */,
