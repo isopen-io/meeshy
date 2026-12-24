@@ -1005,7 +1005,7 @@ export class MessageTranslationService extends EventEmitter {
 
       logger.info(
         `🎤 [TranslationService] Audio process completed: ${data.attachmentId} | ` +
-        (data.transcription?.text ? `Transcription: "${data.transcription.text.substring(0, 50)}..." | ` : '') +
+        (data.transcription?.text ? `Transcription: ${data.transcription.text.length} caractères | ` : '') +
         `Traductions: ${data.translatedAudios.length} | ` +
         `Temps: ${data.processingTimeMs}ms | TaskID: ${data.taskId}`
       );
@@ -1042,7 +1042,7 @@ export class MessageTranslationService extends EventEmitter {
 
       if (data.transcription.segments && data.transcription.segments.length > 0) {
         const firstSeg = data.transcription.segments[0];
-        logger.debug(`transcription segments`, { count: data.transcription.segments.length, lang: data.transcription.language, firstText: firstSeg.text, startMs: firstSeg.startMs });
+        logger.debug(`transcription segments`, { count: data.transcription.segments.length, lang: data.transcription.language, startMs: firstSeg.startMs });
       } else {
         logger.warn('transcription received without segments', { attachmentId: data.attachmentId });
       }
@@ -1298,7 +1298,7 @@ export class MessageTranslationService extends EventEmitter {
 
       logger.info(
         `📝 [TranslationService] Transcription only completed: ${data.attachmentId} | ` +
-        (data.transcription?.text ? `Text: "${data.transcription.text.substring(0, 50)}..." | ` : '') +
+        (data.transcription?.text ? `Text: ${data.transcription.text.length} caractères | ` : '') +
         `Lang: ${data.transcription.language}`
       );
 
@@ -1453,7 +1453,7 @@ export class MessageTranslationService extends EventEmitter {
 
       logger.info(
         `🎯 [TranslationService] Transcription READY (avant traduction): ${data.attachmentId} | ` +
-        (data.transcription?.text ? `Text: "${data.transcription.text.substring(0, 50)}..." | ` : '') +
+        (data.transcription?.text ? `Text: ${data.transcription.text.length} caractères | ` : '') +
         `Lang: ${data.transcription.language} | Segments: ${data.transcription.segments?.length || 0}`
       );
 
@@ -1856,7 +1856,7 @@ export class MessageTranslationService extends EventEmitter {
       logger.info(
         `🎙️ [TranslationService] Voice job completed: ${data.jobId} | ` +
         `User: ${data.userId} | ` +
-        (transcription ? `Original: "${transcription.substring(0, 50)}..." (${data.result.originalAudio.language}) | ` : '') +
+        (transcription ? `Original: ${transcription.length} caractères (${data.result.originalAudio.language}) | ` : '') +
         (langs ? `Traductions: ${data.result.translations.length} (${langs}) | ` : '') +
         (voiceProfile ? `Voice: ${voiceProfile.profileId} (quality: ${voiceProfile.quality.toFixed(2)})` : '')
       );

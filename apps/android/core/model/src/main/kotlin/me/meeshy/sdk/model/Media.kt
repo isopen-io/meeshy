@@ -31,6 +31,13 @@ data class MediaUploadResponse(
     val attachments: List<MediaAttachmentWire> = emptyList(),
 )
 
+/** Ce qu'on lit de `GET /attachments/:id/metadata` : où est la pièce, et si le serveur la garde chiffrée. */
+@Serializable
+data class AttachmentMetadataResponse(val attachment: Piece = Piece()) {
+    @Serializable
+    data class Piece(val fileUrl: String? = null, val isEncrypted: Boolean? = null)
+}
+
 /**
  * Wire shape of one uploaded attachment (a subset of `messageAttachmentSchema`).
  * Only the id matters for referencing; every field is defaulted/nullable so a

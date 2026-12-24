@@ -149,8 +149,10 @@
           "status": "adopted"
         },
         {
-          "androidName": "call_recording_end_to_end_refused",
-          "status": "android-only"
+          "catalog": "app",
+          "iosKey": "call.recording.refused.e2ee",
+          "androidName": "call_recording_refused_e2ee",
+          "status": "adopted"
         },
         {
           "catalog": "app",

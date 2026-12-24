@@ -64,6 +64,12 @@ enum KernelVaultDoorLayout {
             ?? side(in: available.height, chrome: measured, key: KernelPinPadLook.smallestKey)
     }
 
+    /// Ce que le coffre laisse au pavé.
+    static func padHeight(in height: CGFloat, below side: CGFloat?) -> CGFloat {
+        guard let side else { return height }
+        return height - spacing - side - margin(side: side)
+    }
+
     private static func side(in height: CGFloat, chrome: CGFloat, key: CGFloat) -> CGFloat? {
         let side = (height - chrome - key * 4.6 - spacing) / (1 + margin(side: 1))
         return side >= smallest - 0.01 ? min(largest, side) : nil

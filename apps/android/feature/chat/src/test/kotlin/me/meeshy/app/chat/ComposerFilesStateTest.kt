@@ -1,0 +1,299 @@
+package me.meeshy.app.chat
+
+import com.google.common.truth.Truth.assertThat
+import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import me.meeshy.sdk.composer.ComposerFileCopy
+import me.meeshy.sdk.composer.ComposerFilesSource
+import me.meeshy.sdk.composer.KeptSharedMedia
+import me.meeshy.sdk.composer.SharedMediaAnswer
+import me.meeshy.sdk.model.composer.ComposerFilesFilter
+import me.meeshy.sdk.model.composer.ComposerPanelSearchOutcome
+import me.meeshy.sdk.model.composer.ShareableFile
+import me.meeshy.sdk.model.composer.SharedMediaAsk
+import me.meeshy.sdk.model.mediahub.ConversationMediaKind
+import me.meeshy.ui.component.composer.ComposerDrawerTab
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Les puces de fichier de l'onglet Meeshy, leur recherche et leur lecture (#23090), miroir de `ComposerFilesShelfTests`. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ComposerFilesStateTest {
+
+    private class Files(var files: List<ShareableFile>) : ComposerFilesSource {
+        var reads = 0
+        var fails = false
+        var answer: suspend () -> ComposerFileCopy = { ComposerFileCopy.Ready(File("/tmp/x")) }
+        override val me = "moi"
+        val locks = MutableStateFlow(emptySet<String>())
+        var knowsLocks = true
+        override val lockedConversations: Flow<Set<String>> get() = locks
+        override suspend fun recent(): List<ShareableFile>? {
+            reads++
+            if (fails) throw IOException("base occupée")
+            return files.filterNot { it.conversationId in locks.value }.takeIf { knowsLocks }
+        }
+        var registered = true
+        override val searchesConversations: Boolean get() = registered
+        override suspend fun kept(ask: SharedMediaAsk): KeptSharedMedia? = null
+        var served: List<ShareableFile> = emptyList()
+        override suspend fun search(ask: SharedMediaAsk): SharedMediaAnswer = SharedMediaAnswer.Served(served)
+        override suspend fun copy(file: ShareableFile) = answer()
+    }
+
+    private val source = Files(ALL)
+    private val searches = ComposerPanelSearches()
+    private var clock = 1_000_000L
+
+    private fun state() = ComposerFilesState(searches, source) { clock }.also { runBlocking { it.follow { it.refresh() } } }
+    /** L'hôte suit les verrous tant que la barre vit ; [block] tourne pendant ce temps. */
+    private suspend fun ComposerFilesState.follow(block: suspend () -> Unit) = coroutineScope {
+        val following = launch(start = CoroutineStart.UNDISPATCHED) { followLocks() }
+        yield()
+        block()
+        following.cancel()
+    }
+
+    private fun write(text: String) = searches.write(ComposerDrawerTab.Meeshy, text)
+    private fun ComposerFilesState.ids() = found.map { it.attachmentId }
+
+    @Test
+    fun `Récents montre tout dans l'ordre, chaque type ses fichiers`() {
+        val files = state()
+        assertThat(files.ids()).containsExactly("contrat", "note", "photos").inOrder()
+        files.choose(ComposerFilesFilter.PDF)
+        assertThat(files.ids()).containsExactly("contrat")
+        files.choose(ComposerFilesFilter.ARCHIVES)
+        assertThat(files.ids()).containsExactly("photos")
+    }
+
+    @Test
+    fun `la recherche s'ajoute à la puce, et chercher partout mène à Récents en gardant le texte`() {
+        val files = state()
+        files.choose(ComposerFilesFilter.PDF)
+        write("note")
+        assertThat(files.ids()).isEmpty()
+        assertThat(files.outcome).isEqualTo(ComposerPanelSearchOutcome.ELSEWHERE)
+        files.searchEverywhere()
+        assertThat(files.chosen).isEqualTo(ComposerFilesFilter.RECENTS)
+        assertThat(files.ids()).containsExactly("note")
+        assertThat(searches.text(ComposerDrawerTab.Meeshy)).isEqualTo("note")
+        write("introuvable")
+        assertThat(files.outcome).isEqualTo(ComposerPanelSearchOutcome.NOTHING)
+        files.clearSearch()
+        assertThat(files.ids()).hasSize(3)
+    }
+
+    @Test
+    fun `tant que la première lecture n'a pas répondu, chercher attend`() {
+        val files = ComposerFilesState(searches, source) { clock }
+        write("note")
+        assertThat(files.isLoaded).isFalse()
+        assertThat(files.outcome).isEqualTo(ComposerPanelSearchOutcome.READING)
+    }
+
+    @Test
+    fun `le champ ne paraît que s'il y a un fichier à chercher`() {
+        assertThat(state().servesSearch).isTrue()
+        source.files = emptyList()
+        assertThat(state().servesSearch).isFalse()
+    }
+
+    @Test
+    fun `la base ne se relit qu'après trois minutes, et la liste servie reste si la lecture échoue`() = runBlocking<Unit> {
+        val files = state()
+        files.refresh()
+        assertThat(source.reads).isEqualTo(1)
+        clock += 180_000
+        source.files = listOf(file("nouveau", "Nouveau.pdf")) + ALL
+        files.refresh()
+        assertThat(files.ids().first()).isEqualTo("nouveau")
+        clock += 180_000
+        source.fails = true
+        files.refresh()
+        assertThat(files.ids()).hasSize(4)
+    }
+
+    @Test
+    fun `une pièce disparue quitte la liste et n'y revient pas, une panne laisse la ligne`() = runBlocking<Unit> {
+        val files = state()
+        source.answer = { ComposerFileCopy.Unreachable }
+        assertThat(files.copy(ALL.first())).isEqualTo(ComposerFileCopy.Unreachable)
+        assertThat(files.ids()).hasSize(3)
+        source.answer = { ComposerFileCopy.Gone }
+        assertThat(files.copy(ALL.first())).isEqualTo(ComposerFileCopy.Gone)
+        assertThat(files.ids()).containsExactly("note", "photos")
+        clock += 180_000
+        files.refresh()
+        assertThat(files.ids()).containsExactly("note", "photos")
+    }
+
+    @Test
+    fun `une seule préparation à la fois, dite sur sa ligne`() = runBlocking<Unit> {
+        val files = state()
+        val gate = CompletableDeferred<ComposerFileCopy>()
+        source.answer = { gate.await() }
+        val first = async(start = CoroutineStart.UNDISPATCHED) { files.copy(ALL[0]) }
+        assertThat(files.preparing).isEqualTo("contrat")
+        assertThat(files.copy(ALL[1])).isNull()
+        gate.complete(ComposerFileCopy.Unreachable)
+        assertThat(first.await()).isEqualTo(ComposerFileCopy.Unreachable)
+        assertThat(files.preparing).isNull()
+    }
+
+    @Test
+    fun `verrouiller une conversation retire ses fichiers de la liste montrée, la déverrouiller les rend`() = runBlocking<Unit> {
+        source.files = ALL + file("secret", "Secret.pdf").copy(conversationId = "secrete")
+        val files = state()
+        assertThat(files.ids()).contains("secret")
+        files.follow {
+            source.locks.value = setOf("secrete")
+            yield()
+            assertThat(files.ids()).containsExactly("contrat", "note", "photos").inOrder()
+            source.locks.value = emptySet()
+            yield()
+            yield()
+            assertThat(files.ids()).contains("secret")
+        }
+    }
+
+    private fun served(filter: ComposerFilesFilter = ComposerFilesFilter.MEDIA) = state().also { files ->
+        files.choose(filter)
+        runBlocking { files.shared.answer(files.ask!!) }
+    }
+
+    private fun photo(id: String, conversation: String = "c1") = file(id, "$id.jpg", "image/jpeg").copy(conversationId = conversation)
+
+    @Test
+    fun `une puce servie montre la réponse du serveur, de sa famille seulement`() {
+        source.served = listOf(photo("plage"), file("pdf", "a.pdf"))
+        assertThat(served().ids()).containsExactly("plage")
+        assertThat(served(ComposerFilesFilter.DOCUMENTS).ids()).containsExactly("pdf")
+    }
+
+    @Test
+    fun `verrouiller une conversation retire ses pièces d'une puce servie, et la redemande`() = runBlocking<Unit> {
+        source.served = listOf(photo("plage"), photo("secret", "secrete"))
+        val files = served()
+        assertThat(files.ids()).containsExactly("plage", "secret")
+        val turn = files.shared.turn
+        files.follow {
+            source.locks.value = setOf("secrete")
+            yield()
+            assertThat(files.ids()).containsExactly("plage")
+            assertThat(files.shared.turn).isGreaterThan(turn)
+        }
+    }
+
+    @Test
+    fun `verrous pas encore lus, une puce servie attend`() = runBlocking<Unit> {
+        source.served = listOf(photo("plage"))
+        val files = ComposerFilesState(searches, source) { clock }
+        files.choose(ComposerFilesFilter.MEDIA)
+        files.shared.answer(files.ask!!)
+        assertThat(files.ids()).isEmpty()
+        assertThat(files.phase).isEqualTo(SharedMediaPhase.READING)
+    }
+
+    @Test
+    fun `une pièce servie que la copie refuse quitte la puce`() = runBlocking<Unit> {
+        source.served = listOf(photo("plage"), photo("mer", "c2"))
+        val files = served()
+        source.answer = { ComposerFileCopy.Gone }
+        files.copy(files.found.first())
+        assertThat(files.ids()).containsExactly("mer")
+        source.answer = { ComposerFileCopy.Sealed }
+        files.copy(files.found.first())
+        assertThat(files.ids()).isEmpty()
+    }
+
+    @Test
+    fun `un invité n'a pas les puces de ses conversations`() {
+        source.registered = false
+        assertThat(state().filters).containsExactly(ComposerFilesFilter.RECENTS, ComposerFilesFilter.PDF, ComposerFilesFilter.ARCHIVES)
+        source.registered = true
+        assertThat(state().filters).containsExactlyElementsIn(ComposerFilesFilter.entries).inOrder()
+    }
+
+    @Test
+    fun `verrouiller retire la ligne sans attendre la relecture`() = runBlocking<Unit> {
+        val files = state()
+        files.follow {
+            source.fails = true
+            source.locks.value = setOf("c1")
+            yield()
+            assertThat(files.ids()).isEmpty()
+        }
+    }
+
+    @Test
+    fun `verrous pas encore lus, rien ne se montre et rien ne se conclut`() = runBlocking<Unit> {
+        source.knowsLocks = false
+        val files = state()
+        assertThat(files.ids()).isEmpty()
+        assertThat(files.isLoaded).isFalse()
+        source.knowsLocks = true
+        files.refresh()
+        assertThat(files.ids()).hasSize(3)
+        assertThat(files.isLoaded).isTrue()
+    }
+
+    @Test
+    fun `une liste lue ne se montre pas avant la première réponse des verrous`() = runBlocking<Unit> {
+        val files = ComposerFilesState(searches, source) { clock }
+        files.refresh()
+        assertThat(files.ids()).isEmpty()
+        assertThat(files.isLoaded).isFalse()
+        files.follow { assertThat(files.ids()).hasSize(3) }
+    }
+
+    @Test
+    fun `une base qui ne se lit pas ne conclut pas qu'il n'y a aucun fichier`() = runBlocking<Unit> {
+        source.fails = true
+        assertThat(state().isLoaded).isFalse()
+    }
+
+    @Test
+    fun `une copie refusée par un verrou retire les fichiers de la conversation, et ils reviennent une fois ouverte`() = runBlocking<Unit> {
+        val files = state()
+        source.answer = { ComposerFileCopy.Sealed }
+        assertThat(files.copy(ALL.first())).isEqualTo(ComposerFileCopy.Sealed)
+        assertThat(files.ids()).isEmpty()
+        files.refresh()
+        assertThat(files.ids()).hasSize(3)
+    }
+
+    @Test
+    fun `refermer le panneau rend Récents`() {
+        val files = state()
+        files.choose(ComposerFilesFilter.PDF)
+        files.reset()
+        assertThat(files.chosen).isEqualTo(ComposerFilesFilter.RECENTS)
+    }
+
+    @Test
+    fun `un élément porte la place de sa pièce dans la zone, pièces d'ailleurs comptées`() {
+        val joined = ComposerJoinedPieces(listOf(null, "attachment:note"), { _, _, _, _ -> }, {})
+        assertThat(joined.rank("attachment:note")).isEqualTo(2)
+        assertThat(joined.rank("attachment:contrat")).isNull()
+    }
+
+    private companion object {
+        fun file(id: String, name: String, mime: String = "application/pdf") =
+            ShareableFile(id, "c1", "lea", "Léa", name, mime, "/f/$id", 1L, ConversationMediaKind.ofMime(mime), 0L)
+
+        val ALL = listOf(file("contrat", "Contrat.pdf"), file("note", "Note.docx", "application/msword"), file("photos", "Photos.zip", "application/zip"))
+    }
+}

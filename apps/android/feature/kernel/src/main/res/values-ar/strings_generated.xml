@@ -46,6 +46,7 @@
     <string name="kernel_item_addedWithoutCode">أُضيف بدون رمز</string>
     <string name="kernel_item_unreadableDeposit">إضافة غير مقروءة</string>
     <string name="kernel_keep_action">إضافة إلى Kernel</string>
+    <string name="kernel_keep_codeOnce">مرة واحدة على هذا الجهاز، ثم لا حاجة له للإضافة.</string>
     <string name="kernel_keep_done">حُفظ في %1$s</string>
     <string name="kernel_keep_done_many">حُفظت %1$d وسائط في Kernel</string>
     <string name="kernel_keep_filedIn">يُحفظ في %1$s.</string>

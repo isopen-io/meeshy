@@ -355,6 +355,8 @@ internal class ChatHostActions(
     val onForwardDurationChange: (Int) -> Unit = {},
     val sendForward: () -> Unit = {},
     val stageFile: (File, String?) -> Unit = { _, _ -> },
+    /** Un élément du panneau d'ajout rejoint la zone sous sa clé d'origine (#23090) : fichier, nom, type, clé. */
+    val joinFile: (File, String, String?, String) -> Unit = { file, _, _, _ -> file.delete() },
     /** #21177 — un fichier collé dans le champ rejoint le plateau en pièce `pasted`. */
     val pickPastedFile: (File, String, String?) -> Unit = { file, _, _ -> file.delete() },
     /** #21177 — un texte collé fait passer le brouillon à `pasted`. */
@@ -455,6 +457,7 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
         val provenance = controllers.find<VoicemailComposerController>()?.voiceProvenance() ?: UploadProvenance(ContentOrigin.CAPTURED)
         controllers.find<ComposerTrayController>()?.stageFile(file, mime, provenance = provenance)
     },
+    joinFile = { file, name, mime, key -> controllers.find<ComposerTrayController>()?.stageFile(file, mime, name, sourceKey = key) ?: file.delete() },
     pickPastedFile = { file, name, mime ->
         controllers.find<ComposerTrayController>()?.stageFile(file, mime, name, UploadProvenance(ContentOrigin.PASTED))
     },

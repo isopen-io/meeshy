@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,6 +30,7 @@ import me.meeshy.feature.calls.R
 import me.meeshy.sdk.model.call.CallRecordingKind
 import me.meeshy.sdk.model.call.CallRecordingNotice
 import me.meeshy.sdk.model.call.CallRecordingPhase
+import me.meeshy.sdk.model.call.CallRecordingRegime
 import me.meeshy.ui.theme.MeeshyMediaChromeColors
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
@@ -66,7 +68,7 @@ internal object CallRecordingPresenter {
         is CallRecordingNotice.Unavailable -> R.string.call_recording_unavailable
         CallRecordingNotice.Saved -> R.string.call_recording_saved
         CallRecordingNotice.SaveFailed -> R.string.call_recording_saveFailed
-        CallRecordingNotice.EndToEndRefused -> R.string.call_recording_end_to_end_refused
+        CallRecordingNotice.EndToEndRefused -> R.string.call_recording_refused_e2ee
     }
 }
 
@@ -114,31 +116,42 @@ internal fun RecordingDot(modifier: Modifier = Modifier) {
 /**
  * G3.2 — le panneau « Enregistrer » dans la pilule : la phrase d'accord, puis deux puces larges Audio | Vidéo qui
  * LANCENT aussitôt la demande (pas de bouton de lancement). Le titre et les deux disques d'en-tête sont ceux de
- * [CallPillPanel]. Miroir de iOS `CallRecordingPanel`.
+ * [CallPillPanel]. En conversation chiffrée de bout en bout, ou de régime illisible, la phrase du refus prend leur
+ * place (#22294) ; les puces n'existent que pour un régime LU clair. Miroir de iOS `CallRecordingPanel`.
  */
 @Composable
 internal fun CallRecordingKindPanel(
+    regime: CallRecordingRegime,
     onPick: (CallRecordingKind) -> Unit,
     modifier: Modifier = Modifier,
+    onOpen: () -> Unit = {},
 ) {
+    LaunchedEffect(Unit) { onOpen() }
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
         Text(
-            text = stringResource(R.string.call_recording_consent),
+            text = stringResource(
+                if (regime == CallRecordingRegime.Refused) R.string.call_recording_refused_e2ee else R.string.call_recording_consent,
+            ),
             style = MaterialTheme.typography.bodySmall,
             color = MeeshyMediaChromeColors.OnMediaSecondary,
             modifier = Modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.lg),
         )
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.lg).padding(bottom = MeeshySpacing.sm),
-            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm, Alignment.CenterHorizontally),
-        ) {
-            listOf(CallRecordingKind.AUDIO, CallRecordingKind.VIDEO).forEach { kind ->
-                CallRecordingChoiceChip(
-                    label = stringResource(if (kind == CallRecordingKind.VIDEO) R.string.call_recording_kind_video else R.string.call_recording_kind_audio),
-                    hint = stringResource(R.string.call_recording_kind_hint),
-                    onClick = { onPick(kind) },
-                )
-            }
+        if (regime == CallRecordingRegime.Open) CallRecordingKindChips(onPick)
+    }
+}
+
+@Composable
+private fun CallRecordingKindChips(onPick: (CallRecordingKind) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.lg).padding(bottom = MeeshySpacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm, Alignment.CenterHorizontally),
+    ) {
+        listOf(CallRecordingKind.AUDIO, CallRecordingKind.VIDEO).forEach { kind ->
+            CallRecordingChoiceChip(
+                label = stringResource(if (kind == CallRecordingKind.VIDEO) R.string.call_recording_kind_video else R.string.call_recording_kind_audio),
+                hint = stringResource(R.string.call_recording_kind_hint),
+                onClick = { onPick(kind) },
+            )
         }
     }
 }

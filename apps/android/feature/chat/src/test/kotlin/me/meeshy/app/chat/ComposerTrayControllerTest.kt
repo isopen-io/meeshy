@@ -352,4 +352,17 @@ class ComposerTrayControllerTest {
 
         assertThat(r.tray.state.value.items).isEmpty()
     }
+
+    @Test
+    fun `une pièce garde l'élément du panneau dont elle vient, une fois seulement, retouche comprise`() = runTest {
+        val r = rig()
+
+        r.tray.stageFile(java.io.File("/tmp/Contrat.pdf"), "application/pdf", "Contrat.pdf", sourceKey = "attachment:contrat")
+        r.tray.stageFile(java.io.File("/tmp/Contrat.pdf"), "application/pdf", "Contrat.pdf", sourceKey = "attachment:contrat")
+        advanceUntilIdle()
+        r.tray.replace(r.tray.state.value.items.single().id, byteArrayOf(1), "Contrat.pdf", "application/pdf")
+        advanceUntilIdle()
+
+        assertThat(r.tray.state.value.items.map { it.sourceKey }).containsExactly("attachment:contrat")
+    }
 }

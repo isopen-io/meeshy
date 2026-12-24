@@ -1,7 +1,9 @@
+import Foundation
 import XCTest
 @testable import MeeshySDK
 
 /// #25158 — une déconnexion efface ce que l'appareil retenait pour ajouter au Kernel sans code ; changer de compte ne l'efface pas.
+/// Ici et non dans le SDK : une sortie de session touche le centre de notifications, que seul un hôte d'application résout.
 @MainActor
 final class AuthManagerLogoutKernelPinTests: XCTestCase {
 
