@@ -428,12 +428,7 @@ export function Check({
 
 /**
  * La bande de drapeaux du pied — au plus `limit` (4 par défaut, la cote
- * historique de ce composant). La rangée ÉLUE du fil (#5648) passe
- * `FLAG_LIMIT_PLAIN` (3) sur sa ligne basse ordinaire et
- * `FLAG_LIMIT_MAGNIFIED` (5) sur sa bande de focus
- * (`FocalMetrics.FocusStrip.flagLimitPlain/.flagLimitMagnified`,
- * gardées par `scripts/check-curve.mjs`) — deux cotes iOS, un seul
- * composant.
+ * historique de ce composant).
  *
  * `onPick` reste REQUIS, à l'inverse de `PrismPastille.onToggle` (#6862,
  * revue-correction). Ces drapeaux sont un CONTRÔLE et rien d'autre — sans
