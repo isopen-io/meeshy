@@ -36,14 +36,15 @@ struct SceneSourceView: View {
     @Environment(\.composerPanelTint) private var tint
 
     init(onPick: @escaping ([URL]) -> Void, exits: SourcesExits, kinds: [KernelService.SceneKind]? = nil,
-         layout: Layout = .grid, kernelVerdict: GatewayCapabilityVerdict = .unknown, hasKernelClient: Bool = false) {
+         layout: Layout = .grid, kernelVerdict: GatewayCapabilityVerdict = .unknown, hasKernelClient: Bool = false,
+         model: SceneSourceModel? = nil) {
         self.onPick = onPick
         self.exits = exits
         self.kinds = kinds
         self.layout = layout
         self.kernelVerdict = kernelVerdict
         self.hasKernelClient = hasKernelClient
-        _model = StateObject(wrappedValue: SceneSourceModel.primed(kinds ?? [.story]))
+        _model = StateObject(wrappedValue: model ?? SceneSourceModel.primed(kinds ?? [.story]))
     }
 
     private var shownKinds: [KernelService.SceneKind] { kinds ?? [pickedKind] }
@@ -64,6 +65,12 @@ struct SceneSourceView: View {
         guard !query.trimmingCharacters(in: .whitespaces).isEmpty, shown.concluded, case .loaded(let items) = model.phase else { return false }
         return items.isEmpty
     }
+    /// La passerelle a répondu au texte du panneau, sans une seule publication.
+    private var panelAnswered: Bool {
+        guard let panelQuery, case .loaded(let items) = model.phase else { return false }
+        return items.isEmpty && model.servedQuery == panelQuery.text.trimmingCharacters(in: .whitespaces)
+    }
+    private var filter: MeeshySpaceFilter { MeeshySpaceFilter.allCases.first { $0.sceneKinds == shownKinds } ?? .scenes }
     private var offersSearch: Bool { layout == .sections && (!query.isEmpty || MeeshySpaceSearch.isOffered(model.months)) }
     private var searchKey: String { shownKinds.map(\.rawValue).joined(separator: ",") + "|" + query.trimmingCharacters(in: .whitespaces) }
 
@@ -91,6 +98,8 @@ struct SceneSourceView: View {
         switch SourcesBlockPlan.resolve(phase: model.phase) {
         case .skeleton:
             SourcesSkeletonGrid()
+        case .block where ComposerMeeshyNothingFound.concludes(panelQuery, answered: panelAnswered):
+            ComposerMeeshyNothingFound(filter: filter)
         case .block where searchFoundNothing(shown):
             noMatch.padding(.horizontal, MeeshySpacing.md).frame(maxHeight: .infinity, alignment: .top)
         case .block(let block):

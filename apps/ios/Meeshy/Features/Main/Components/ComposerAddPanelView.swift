@@ -362,6 +362,7 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
         ComposerDrawerRoutedPage(tab: tab, inline: inline, tint: tint,
                                  onClosePanel: onClosePanel, onDoor: { wiring.door(tab) })
             .environment(\.composerMeeshyFilter, tab == .meeshy ? shownSpace : nil)
+            .environment(\.composerMeeshyFiles, tab == .meeshy ? wiring.files?.model : nil)
             .environment(\.composerContacts, tab == .contact ? wiring.contacts?.page : nil)
             .environment(\.meeshyPanelExit, isWhole ? wholeExit : nil)
             .environment(\.composerPanelDoor, Self.filesDoor(seed: seed, wiring: wiring))

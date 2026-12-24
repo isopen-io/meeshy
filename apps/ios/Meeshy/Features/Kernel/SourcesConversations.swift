@@ -31,14 +31,15 @@ struct ConversationSourceView: View {
     @Environment(\.composerPanelTint) private var tint
 
     init(onPick: @escaping ([URL]) -> Void, exits: SourcesExits, family: MeeshySpaceFilter = .conversations,
-         inlineField: Bool = false, kernelVerdict: GatewayCapabilityVerdict = .unknown, hasKernelClient: Bool = false) {
+         inlineField: Bool = false, kernelVerdict: GatewayCapabilityVerdict = .unknown, hasKernelClient: Bool = false,
+         model: ConversationSourceModel? = nil) {
         self.onPick = onPick
         self.exits = exits
         self.family = family
         self.inlineField = inlineField
         self.kernelVerdict = kernelVerdict
         self.hasKernelClient = hasKernelClient
-        _model = StateObject(wrappedValue: ConversationSourceModel.primed(family: family))
+        _model = StateObject(wrappedValue: model ?? ConversationSourceModel.primed(family: family))
     }
 
     /// La page que sert `GET /attachments/search` : `{ attachments: [...] }`, jamais un tableau nu.
@@ -125,6 +126,8 @@ struct ConversationSourceView: View {
             switch SourcesBlockPlan.resolve(phase: phase, query: family.searchFamily == nil ? query : nil) {
             case .skeleton:
                 SourcesSkeletonRows()
+            case .block where ComposerMeeshyNothingFound.concludes(panelQuery, answered: panelAnswered):
+                ComposerMeeshyNothingFound(filter: family)
             case .block(let block):
                 SourcesStateBlock(block: block, emptyTitle: emptyTitle(block),
                                   exits: exits, retry: { Task { await search(debounced: false) } })
@@ -139,6 +142,8 @@ struct ConversationSourceView: View {
             }
         }
     }
+
+    private var panelAnswered: Bool { panelQuery.map { model.answers(query: $0.text, family: family) } ?? false }
 
     private func emptyTitle(_ block: SourcesBlock) -> String {
         if block.size == .compact { return String(localized: "sources.conversations.hint", defaultValue: "Cherche par nom") }

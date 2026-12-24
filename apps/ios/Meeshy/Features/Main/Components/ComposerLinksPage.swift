@@ -38,9 +38,9 @@ struct ComposerLinksPage: View {
     @Environment(\.composerPanelTint) private var tint
     @Environment(\.composerPanelQuery) private var panelQuery
 
-    init(links: ComposerConversationLinks) {
+    init(links: ComposerConversationLinks, model: ConversationMediaHubViewModel? = nil) {
         self.links = links
-        _model = StateObject(wrappedValue: ConversationMediaHubViewModel(conversationId: links.conversationId))
+        _model = StateObject(wrappedValue: model ?? ConversationMediaHubViewModel(conversationId: links.conversationId))
     }
 
     private var isDark: Bool { colorScheme == .dark }
@@ -93,6 +93,10 @@ struct ComposerLinksPage: View {
         }
     }
 
+    private var panelAnswered: Bool {
+        panelQuery.map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) == model.activeQuery } ?? false
+    }
+
     @ViewBuilder
     private func emptyContent(_ phase: ConversationMediaHubPhase) -> some View {
         switch phase {
@@ -104,6 +108,8 @@ struct ComposerLinksPage: View {
         case .failed:
             MediaHubStateView(icon: "exclamationmark.triangle", message: ConversationMediaHubCopy.error, isDark: isDark,
                               actionTitle: ConversationMediaHubCopy.retry, action: model.retry)
+        case .loaded where ComposerMeeshyNothingFound.concludes(panelQuery, answered: panelAnswered):
+            ComposerMeeshyNothingFound(filter: .links)
         case .loaded:
             MediaHubStateView(icon: ConversationMediaHubCopy.icon(.link),
                               message: model.activeQuery.map(ConversationMediaHubCopy.emptySearch)
