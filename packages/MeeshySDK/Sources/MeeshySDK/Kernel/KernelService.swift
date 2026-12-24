@@ -127,6 +127,8 @@ public struct KernelItemRow: KernelSealedRow, Decodable, Sendable, Identifiable,
     public let origin: String?
     public let depositSeal: String?
     public let depositKeyId: String?
+    /// Un appareil n'a pas su l'ouvrir, et l'a dit à la passerelle.
+    public let unreadable: Bool?
 }
 
 public struct KernelAttemptRow: Decodable, Sendable, Identifiable, Equatable {

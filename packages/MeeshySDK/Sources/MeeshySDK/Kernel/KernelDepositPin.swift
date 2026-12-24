@@ -29,11 +29,14 @@ public struct KernelDepositPin: Codable, Equatable, Sendable {
     public init() {}
 
     /// Une clé d'un autre coffre efface d'abord toutes les anciennes : deux coffres ne se mélangent jamais.
-    public mutating func pin(_ key: KernelDepositKey) {
-        enter(key.vault)
-        vaultId = key.vault.vaultId
-        epoch = key.vault.epoch
-        keys[key.folder] = key.publicKey
+    public mutating func pin(_ key: KernelDepositKey) { pin(key.publicKey, of: key.folder, in: key.vault) }
+
+    /// `publicKey` : prouvée ici, jamais telle que servie.
+    public mutating func pin(_ publicKey: String, of folder: String, in vault: KernelDepositVault) {
+        enter(vault)
+        vaultId = vault.vaultId
+        epoch = vault.epoch
+        keys[folder] = publicKey
     }
 
     /// Une ouverture dit quel coffre elle ouvre : les clés d'un autre s'effacent.

@@ -286,6 +286,8 @@ extension AuthManager {
         if endingIt {
             [tokenKey(for: userId), sessionTokenKey(for: userId), userKey(for: userId), tokenDateUDKey(for: userId)]
                 .forEach { keychain.delete(forKey: $0, account: nil) }
+            // #25158 — ce que l'appareil retenait pour ajouter au Kernel sans code.
+            KernelDepositPinKeychain(keychain: keychain).erase(for: userId)
         }
         // La file des réglages vient d'être vidée : une édition optimiste en
         // attente ne sera jamais confirmée, sa garde ne doit pas survivre.

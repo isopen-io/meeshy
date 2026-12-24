@@ -328,6 +328,7 @@ public final class AuthManager: ObservableObject, AuthManaging {
         keychain.delete(forKey: userKey(for: userId), account: nil)
         keychain.delete(forKey: tokenDateUDKey(for: userId), account: nil)
         keychain.delete(forKey: pendingProfileKey(for: userId), account: nil)
+        KernelDepositPinKeychain(keychain: keychain).erase(for: userId)
         removeFromSavedAccounts(userId: userId)
         // Retiré de l'appareil : son cache part, qu'il soit vivant ou
         // mis de côté.
