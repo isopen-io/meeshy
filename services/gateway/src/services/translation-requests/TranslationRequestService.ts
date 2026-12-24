@@ -27,6 +27,7 @@ import {
   translationRequestState,
 } from '@meeshy/shared/utils/translation-request';
 import { isValidObjectId } from '@meeshy/shared/utils/object-id';
+import { settledRequestsOnFadingPieces } from './fadingPieces';
 import type { LaunchTranslation } from './launchTranslation';
 import type { PipelineSignal } from './pipelineSignals';
 import { loadRequestedContent, type RequestedContent, type RequestedContentResult, type RequestRefusal } from './requestedContent';
@@ -173,7 +174,7 @@ export class TranslationRequestService {
       orderBy: { updatedAt: 'asc' },
       take: SWEEP_BATCH,
     });
-    await this.rereadAll(rows);
+    await this.rereadAll([...rows, ...(await settledRequestsOnFadingPieces(prisma))]);
     await prisma.translationRequest.deleteMany({
       where: { updatedAt: { lt: new Date(now - TRANSLATION_REQUEST_RETENTION_MS) } },
     });

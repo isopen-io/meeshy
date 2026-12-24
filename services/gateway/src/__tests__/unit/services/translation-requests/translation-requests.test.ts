@@ -82,21 +82,24 @@ const content = (
   content: { sourceLanguage: 'fr', contentVersion: version, stages: kinds.map((kind) => ({ kind, state })) },
 });
 
+const PLAIN = { isViewOnce: false, isBlurred: false, effectFlags: 0, isEncrypted: false, encryptionMode: null };
+
 const setup = () => {
   const table = makeTable();
+  const pieces: object[] = [];
   const clock = { now: START };
   const launch = jest.fn<LaunchTranslation>(async () => true);
   const notify = jest.fn<(requesterId: string, request: TranslationRequest) => void>();
   const build = () =>
     new TranslationRequestService({
-      prisma: { translationRequest: table.delegate } as unknown as PrismaClient,
+      prisma: { translationRequest: table.delegate, messageAttachment: { findMany: async () => pieces } } as unknown as PrismaClient,
       launch,
       notify,
       onError: (error) => { throw error; },
       now: () => new Date((clock.now += 1)),
       wait: async () => undefined,
     });
-  return { table, clock, launch, notify, service: build(), restart: build };
+  return { table, pieces, clock, launch, notify, service: build(), restart: build };
 };
 
 const accepted = async (service: TranslationRequestService, who = ALICE) => {
@@ -325,5 +328,38 @@ describe('revenir', () => {
     clock.now += 8 * 24 * 60 * MINUTE;
     await service.sweep();
     expect(table.rows).toHaveLength(0);
+  });
+
+  describe('un vocal dont la demande est conclue', () => {
+    const VOICE = { target: { kind: 'attachment' as const, id: MESSAGE }, targetLanguage: 'en' };
+    const settledVoice = async (piece: object | null) => {
+      const made = setup();
+      mockLoad.mockResolvedValue(content('ready'));
+      await made.service.request(ALICE, VOICE);
+      if (piece) made.pieces.push({ id: MESSAGE, ...PLAIN, message: { ...PLAIN, expiresAt: null, deletedAt: null, ...piece } });
+      return made;
+    };
+
+    it('effacé avec son message, il emporte sa demande au balayage', async () => {
+      const { service, table } = await settledVoice(null);
+      mockLoad.mockResolvedValue({ found: false, refusal: 'gone' });
+      await service.sweep();
+      expect(table.rows).toHaveLength(0);
+    });
+
+    it('protégé et refermé pour la personne, il emporte sa demande au balayage', async () => {
+      const { service, table } = await settledVoice({ isViewOnce: true });
+      mockLoad.mockResolvedValue({ found: false, refusal: 'protected' });
+      await service.sweep();
+      expect(table.rows).toHaveLength(0);
+    });
+
+    it('ordinaire, il ne se relit pas à chaque balayage', async () => {
+      const { service, table } = await settledVoice({});
+      mockLoad.mockClear();
+      await service.sweep();
+      expect(mockLoad).not.toHaveBeenCalled();
+      expect(table.rows).toHaveLength(1);
+    });
   });
 });

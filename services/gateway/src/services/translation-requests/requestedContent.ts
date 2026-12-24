@@ -33,7 +33,7 @@ import { sideContentProducibleForReader } from '../attachments/protectedPieceOpe
 import { MESSAGE_PROTECTION_SELECT } from '../messages/push-envelope-protection';
 import { gatewayKeyring, translatableTextOf } from '../messaging/atRestTranslationSource';
 import { AT_REST_MESSAGE_SELECT } from '../messaging/serverAtRest';
-import { readerMayTranslateMessage } from '../messaging/translationReadGate';
+import { readerMayTranslateMessage, readerMayTranslateVoiceOfMessage } from '../messaging/translationReadGate';
 import { readerKeySecret } from '../posts/readerKey';
 import { admitCommentThread } from '../posts/commentThreadGate';
 import { isContentDerivedFromTextObjects, storyTextObjectText } from '../posts/storyContentComposition';
@@ -207,7 +207,9 @@ const loadAttachment: Loader = async (prisma, params) => {
     where: { id: target.id },
     select: { messageId: true, mimeType: true, transcription: true, translations: true, message: { select: CARRIER_SELECT } },
   });
-  if (!row?.messageId || !row.message || !(await mayRead(prisma, params, row.messageId))) return refused('gone');
+  if (!row?.messageId || !row.message) return refused('gone');
+  const reader = { kind: 'user', userId: requesterId } as const;
+  if (!(await readerMayTranslateVoiceOfMessage(prisma, { reader, messageId: row.messageId, now: params.now }))) return refused('gone');
   if (!row.mimeType?.startsWith('audio/')) return refused('unsupported-target');
   if (!isServerReadable(row.message)) return refused('encrypted');
   const isOpened = await sideContentProducibleForReader(prisma, { attachmentId: target.id, reader: { userId: requesterId }, now: params.now });

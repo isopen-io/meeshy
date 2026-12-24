@@ -15,10 +15,12 @@ const mockReadsMessage = jest.fn<() => Promise<boolean>>();
 const mockReadsPost = jest.fn<() => Promise<boolean>>();
 const mockReadsComment = jest.fn<() => Promise<unknown>>();
 const mockConsents = jest.fn<(userId: string) => Promise<object>>();
-jest.mock('../../../../services/messaging/translationReadGate', () => ({ readerMayTranslateMessage: () => mockReadsMessage() }));
+jest.mock('../../../../services/messaging/translationReadGate', () => ({
+  readerMayTranslateMessage: () => mockReadsMessage(),
+  readerMayTranslateVoiceOfMessage: () => mockReadsMessage(),
+}));
 jest.mock('../../../../routes/posts/postConsumptionGate', () => ({ mayConsumePost: () => mockReadsPost() }));
 jest.mock('../../../../services/posts/commentThreadGate', () => ({ admitCommentThread: () => mockReadsComment() }));
-jest.mock('../../../../services/attachments/attachmentSideContentAdmission', () => ({ attachmentSideContentIsProducible: async () => true }));
 jest.mock('../../../../services/ConsentValidationService', () => ({
   ConsentValidationService: class {
     getConsentStatus(userId: string) {
