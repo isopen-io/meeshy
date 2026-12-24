@@ -39,8 +39,12 @@ struct KernelPinPad: View {
     @Environment(\.composerPanelTint) private var hostTint
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    @Environment(\.kernelUnlockIsForKeeping) private var forKeeping
 
     private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
+
+    /// Au-dessus de la liste de « Ajouter au Kernel », le pavé s'y pose : l'arrondi de ses rangées reste sous le coffre.
+    private var restsOnTheList: Bool { forKeeping && !alphanumeric }
 
     /// Le code soumis tient ses points : pendant le battement, puis tant que l'hôte travaille.
     private var holdsSubmittedCode: Bool { lastDotBeat != nil || isWorking }
@@ -48,7 +52,7 @@ struct KernelPinPad: View {
     var body: some View {
         // Le panneau compact a la hauteur du clavier : le pavé défile plutôt que de pousser l'en-tête hors de l'écran.
         ScrollView {
-            pinContent.frame(maxWidth: .infinity)
+            pinContent.frame(maxWidth: .infinity, minHeight: restsOnTheList ? viewport?.height : nil, alignment: .bottom)
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { viewport = $0 }
         .modifier(ComposerPanelFieldFocusReport(focused: focus == .code))
