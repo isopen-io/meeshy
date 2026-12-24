@@ -33,16 +33,14 @@ import me.meeshy.ui.theme.MeeshySpacing
 internal object ConversationRowJoinCall {
 
     /**
-     * Visible dès qu'un appel est en cours là, sauf si la ligne est verrouillée (son contenu est
-     * masqué : on ne révèle pas qu'un appel y a lieu) ou si le pair est en train d'écrire (la rangée
-     * dit déjà la frappe : un seul signal vivant à la fois).
+     * La pastille suit la ligne qui dit l'appel (iOS `ConversationPreviewLine` : `offersJoin` et `showsListChip`,
+     * #24314) : sans [callLine] — aucun appel servi, ligne verrouillée, frappe ou brouillon qui gardent la ligne 2 —
+     * rien n'est proposé ; ni pendant la sonnerie de CET appareil, ni juste après la fin locale de l'appel.
      */
     fun isVisible(
-        callInProgress: Boolean,
-        isLocked: Boolean,
-        isTyping: Boolean,
+        callLine: RowCallLine?,
         presence: ActiveCallIdentity.Presence = ActiveCallIdentity.Presence.NotIn,
-    ): Boolean = callInProgress && !isLocked && !isTyping && presence.showsListChip
+    ): Boolean = callLine != null && presence.showsListChip
 
     /** L'appareil est déjà dans l'appel : la ligne le dit (VoiceOver/TalkBack) et le geste ramène l'écran d'appel (#24244). */
     fun isInTheCall(presence: ActiveCallIdentity.Presence): Boolean = presence == ActiveCallIdentity.Presence.InTheCall
@@ -55,13 +53,13 @@ internal object ConversationRowJoinCall {
     @StringRes
     fun chipDescription(inTheCall: Boolean): Int = if (inTheCall) R.string.row_in_call_a11y else R.string.row_join_call_a11y
 
-    /** Le vert de succès dit un état (informatif) ; l'accent de la conversation dit une action. */
-    fun chipColor(inTheCall: Boolean, accent: Color): Color = if (inTheCall) MeeshyPalette.Success else accent
+    /** Le vert de succès dit un état (informatif) ; la couleur primaire dit une action (iOS `brandPrimary`, #24305). */
+    fun chipColor(inTheCall: Boolean): Color = if (inTheCall) MeeshyPalette.Success else MeeshyPalette.Indigo500
 }
 
-/** La pastille « Rejoindre » / « Dedans » à droite de la ligne du titre, à la place des non-lus (iOS `joinLiveCallButton`). */
+/** La pastille « Joindre » / « Dedans » au bord droit de la ligne d'appel (iOS `ConversationPreviewLine`, #24314). */
 @Composable
-internal fun ConversationRowJoinButton(accent: Color, onClick: () -> Unit, inTheCall: Boolean = false) {
+internal fun ConversationRowJoinButton(onClick: () -> Unit, inTheCall: Boolean = false) {
     val description = stringResource(ConversationRowJoinCall.chipDescription(inTheCall))
     val backHint = stringResource(R.string.row_in_call_back_hint)
     Box(
@@ -85,7 +83,7 @@ internal fun ConversationRowJoinButton(accent: Color, onClick: () -> Unit, inThe
             color = MeeshyPalette.White,
             modifier = Modifier
                 .clip(CircleShape)
-                .background(ConversationRowJoinCall.chipColor(inTheCall, accent))
+                .background(ConversationRowJoinCall.chipColor(inTheCall))
                 .padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.xs),
         )
     }

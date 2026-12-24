@@ -323,6 +323,15 @@ export function registerCallsLifecycleRoutes(fastify: FastifyInstance, deps: Cal
         (p) => p.participantId === endParticipantId && !p.leftAt
       );
 
+      // #26202 — le « Refuser » de la notification web part sans socket : si la
+      // ligne du compte est déjà DÉCROCHÉE, c'est un autre appareil qui tient
+      // l'appel, et un refus ne le coupe pas. L'intention (ne pas répondre ici)
+      // tient déjà : 200 avec la session courante, rien d'écrit ni de diffusé.
+      if (request.query.reason === 'rejected' && endingCallParticipant?.answeredAt) {
+        logger.info('📞 #26202 — REST decline after another device answered: no-op', { callId, userId });
+        return sendSuccess(reply, toCallSessionResponse(call));
+      }
+
       const preJoinDecline = !endingCallParticipant && request.query.reason === 'rejected'
         ? await resolvePreJoinDeclineParticipantId({ prisma, callService }, userId, callId)
         : null;

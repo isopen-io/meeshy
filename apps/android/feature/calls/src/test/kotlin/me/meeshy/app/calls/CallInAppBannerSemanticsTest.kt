@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHasClickAction
@@ -21,6 +22,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
@@ -46,10 +48,12 @@ class CallInAppBannerSemanticsTest {
 
     private class Spy {
         var answered = 0
+        var answeredFrom: CallBannerOrigin? = null
         var declined = 0
         var stowed = 0
         var opened = 0
         var expanded = 0
+        var origin: CallBannerOrigin? = null
         var microphone = 0
         var camera = 0
         var message = 0
@@ -65,6 +69,7 @@ class CallInAppBannerSemanticsTest {
         selectedFilter: VideoFilterPreset = VideoFilterPreset.Natural,
         callerPreview: (@androidx.compose.runtime.Composable () -> Unit)? = null,
         soundOffered: Boolean = false,
+        callerBackdrop: (@androidx.compose.runtime.Composable (Modifier) -> Unit)? = null,
     ) {
         rule.setContent {
             MeeshyTheme {
@@ -75,10 +80,16 @@ class CallInAppBannerSemanticsTest {
                     isVideo = isVideo,
                     choice = choice,
                     actions = CallInAppBannerActions(
-                        onAnswer = { spy.answered++ },
+                        onAnswer = { from ->
+                            spy.answered++
+                            spy.answeredFrom = from
+                        },
                         onDecline = { spy.declined++ },
                         onStow = { spy.stowed++ },
-                        onOpen = { spy.opened++ },
+                        onOpen = { origin ->
+                            spy.opened++
+                            spy.origin = origin
+                        },
                         onExpand = { spy.expanded++ },
                         onToggleMicrophone = { spy.microphone++ },
                         onToggleCamera = { spy.camera++ },
@@ -89,6 +100,7 @@ class CallInAppBannerSemanticsTest {
                     selectedFilter = selectedFilter,
                     callerPreview = callerPreview,
                     soundOffered = soundOffered,
+                    callerBackdrop = callerBackdrop,
                 )
             }
         }
@@ -110,6 +122,21 @@ class CallInAppBannerSemanticsTest {
         assertThat(spy.answered).isEqualTo(1)
         assertThat(spy.declined).isEqualTo(1)
         assertThat(spy.stowed).isEqualTo(0)
+    }
+
+    @Test fun `the green button hands over the card as it stands in the window, the vignette leaves from it (24402)`() {
+        val spy = Spy()
+        show(spy, isVideo = true)
+        val card = rule.onNode(hasContentDescription("Incoming video call, Alice")).fetchSemanticsNode().boundsInWindow
+
+        rule.onNodeWithContentDescription("Answer the call").performClick()
+
+        val from = checkNotNull(spy.answeredFrom).frame
+        assertThat(from.x).isWithin(1f).of(card.left)
+        assertThat(from.y).isWithin(1f).of(card.top)
+        assertThat(from.width).isWithin(1f).of(card.width)
+        assertThat(from.height).isWithin(1f).of(card.height)
+        assertThat(checkNotNull(spy.answeredFrom).cornerRadiusPx).isGreaterThan(0f)
     }
 
     @Test fun `microphone and camera are choices before answering, they neither answer nor decline`() {
@@ -280,5 +307,73 @@ class CallInAppBannerSemanticsTest {
     @Test fun `no sound button without a preview to hear`() {
         show(Spy(), isVideo = true)
         rule.onNodeWithContentDescription("Turn sound on").assertDoesNotExist()
+    }
+
+    // #24325 — tirée vers le bas, la carte s'étire sous le doigt (elle ne glisse pas) et remet son cadre étiré.
+
+    @Test fun `pulled down the card grows under the finger, its top staying put`() {
+        show(Spy())
+        val card = rule.onNode(hasContentDescription("Incoming call, Alice"))
+        val resting = card.fetchSemanticsNode().boundsInRoot
+
+        card.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, 60f))
+            moveBy(Offset(0f, 100f))
+        }
+        rule.waitForIdle()
+        val pulled = card.fetchSemanticsNode().boundsInRoot
+
+        assertThat(pulled.height).isGreaterThan(resting.height)
+        assertThat(pulled.top).isAtMost(resting.top)
+        card.performTouchInput { up() }
+    }
+
+    @Test fun `a long pull opens full screen and hands over the stretched frame`() {
+        val spy = Spy()
+        show(spy)
+        val card = rule.onNode(hasContentDescription("Incoming call, Alice"))
+        val resting = card.fetchSemanticsNode().boundsInRoot
+
+        card.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, 60f))
+            moveBy(Offset(0f, 400f))
+        }
+        rule.waitForIdle()
+        card.performTouchInput { up() }
+        rule.waitForIdle()
+
+        assertThat(spy.opened).isEqualTo(1)
+        assertThat(checkNotNull(spy.origin).frame.height).isGreaterThan(resting.height)
+    }
+
+    // #24325 · iOS `CallPreviewBackdrop` — la vidéo de l'appelant tapisse la carte : tirée, la carte la découvre.
+
+    @Test fun `the caller video lines the whole card, and a pull uncovers more of the caller`() {
+        show(Spy(), isVideo = true, callerBackdrop = { modifier -> Box(modifier.testTag("backdrop")) })
+        val card = rule.onNode(hasContentDescription("Incoming call, Alice"))
+        val backdrop = rule.onNodeWithTag("backdrop")
+        val resting = backdrop.fetchSemanticsNode().boundsInRoot
+
+        val plate = card.fetchSemanticsNode().boundsInRoot
+        assertThat(resting.width).isWithin(1f).of(plate.width)
+        assertThat(resting.height).isWithin(1f).of(plate.height)
+        assertThat(resting.top).isWithin(1f).of(plate.top)
+
+        card.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, 60f))
+            moveBy(Offset(0f, 100f))
+        }
+        rule.waitForIdle()
+
+        assertThat(backdrop.fetchSemanticsNode().boundsInRoot.height).isGreaterThan(resting.height)
+        card.performTouchInput { up() }
+    }
+
+    @Test fun `without the caller's consent nothing lines the card`() {
+        show(Spy(), isVideo = true)
+        rule.onNodeWithTag("backdrop").assertDoesNotExist()
     }
 }

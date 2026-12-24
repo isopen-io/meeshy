@@ -40,7 +40,7 @@ import { resolveCallEndedRooms } from '../utils/callEndedFanout';
 import { handleMediaToggle as handleMediaToggleBody, mapMediaToggleError, registerMediaToggleListeners } from './call-media-toggle';
 import { announceRecordingArrival, registerCallRecordingEvents } from './call-recording-events';
 import { evictStaleSameUserSockets } from './call-room-eviction';
-import { createCallDeviceHolders, mirrorAnsweredElsewhere, participantUserIds } from './call-device-holders';
+import { createCallDeviceHolders, dismissLosingDevice, mirrorAnsweredElsewhere, participantUserIds } from './call-device-holders';
 import { CallSignalReplay } from './call-signal-replay';
 import { DISCONNECT_GRACE_MS, GRACE_EXTENSION_MS, MAX_GRACE_EXTENSIONS, alreadyActiveCallDetails, isCallRevenant } from './call-rejoin';
 import { forceLeaveSparesLiveCall } from './call-force-leave-scope';
@@ -81,6 +81,7 @@ import { isInvitedToCall } from '../services/calls/callInvitation';
 import { answeringLines, markCallParticipantsAnswered } from '../services/calls/callParticipantAnswered';
 import { withCallSummaryParticipantNames } from '../services/calls/callSummaryParticipantNames';
 import { createLateCallSummaryRefresher } from '../services/calls/callSummaryLateRefresh';
+import { announceHangUpToRoom } from './call-end-fast-path';
 import { leaveIsRefusal, silenceDecliningAccountDevices } from './call-group-decline';
 import { mayEndBeforePickup, sendMissedCallNotifications, sendNeverJoinedCancellationPushes } from './call-missed-notifications';
 import { createCallInvitationLifecycle, type CallInvitationLifecycle } from './call-invite-lifecycle';
@@ -2383,6 +2384,13 @@ export class CallEventsHandler {
           callId: data.callId
         });
 
+        // #26202 — l'appareil perdant ne quitte pas au nom du compte.
+        if (await this.callHolders.refusesHangup({ io, callId: data.callId, userId, socketId: socket.id })) {
+          dismissLosingDevice(socket, data.callId);
+          await leaveBudget.rendre();
+          return;
+        }
+
         // Find participant before leaving
         const callBefore = await this.callService.getCallSession(data.callId);
         const participant = callBefore.participants.find(
@@ -2951,8 +2959,7 @@ export class CallEventsHandler {
         if (data.signal.type === 'answer'
           ? await this.callHolders.refusesAnswer({ ...deviceClaim, alreadyAnswered })
           : await this.callHolders.refusesSignal(deviceClaim)) {
-          socket.leave(ROOMS.call(data.callId));
-          socket.emit(CALL_EVENTS.ALREADY_ANSWERED, { callId: data.callId });
+          dismissLosingDevice(socket, data.callId);
           ack?.({ success: true });
           return;
         }
@@ -3166,6 +3173,17 @@ export class CallEventsHandler {
           return;
         }
 
+        // #26202 — AVANT toute diffusion : l'appareil perdant ne termine rien.
+        // Un REFUS prouve que cette socket n'a pas décroché, quel que soit son
+        // âge : le refus d'un appareil réveillé par la push VoIP, rejoué sur une
+        // socket ouverte après le décroché, se juge comme une sonnerie (#24453).
+        const declining = data.reason === CallEndReason.rejected;
+        if (await this.callHolders.refusesHangup({ io, callId: data.callId, userId, socketId: socket.id, onRing: declining })) {
+          dismissLosingDevice(socket, data.callId);
+          ack?.({ success: true });
+          return;
+        }
+
         const userInfo = getUserInfo?.(socket.id);
         const isAnonymous = userInfo?.isAnonymous || false;
 
@@ -3250,47 +3268,13 @@ export class CallEventsHandler {
         // pure. Le broadcast autoritatif (durée réelle, raison normalisée,
         // audience élargie conversation + user rooms) suit — les clients
         // dédupliquent sur leur état terminal.
-        if (socket.rooms.has(ROOMS.call(data.callId))) {
-          if (willContinueAsGroupLeave) {
-            // Group call, other participants remain — broadcast the same
-            // PARTICIPANT_LEFT the call:leave handler sends, not ENDED. The
-            // authoritative endCall()→leaveCall() delegation below performs
-            // the actual DB/state cleanup; this is purely the instant,
-            // in-memory notification for the room.
-            //
-            // Identity-space fix (Vague 142, 2026-08-17): `participantId`
-            // here MUST be `CallParticipant.id` (this row's own primary
-            // key) — the same identity space `call:leave`/`call:force-leave`
-            // use (see `participant.id` a few dozen lines above/below) and
-            // the one every client's `removeParticipant`/roster lookup is
-            // keyed on (doc comment above this class, "call:participant-left's
-            // participantId porte authentiquement CallParticipant.id").
-            // `endParticipantId` (used everywhere else in this branch, for
-            // `endCall()`/`clearBufferedOfferFor`) is deliberately the OTHER
-            // identity space — `CallParticipant.participantId`, the FK to
-            // `Participant.id` — and must not be reused here.
-            socket.to(ROOMS.call(data.callId)).emit(CALL_EVENTS.PARTICIPANT_LEFT, {
-              callId: data.callId,
-              participantId: endParticipantDetail!.id,
-              userId,
-              mode: endParticipantDetail!.mode
-            } as CallParticipantLeftEvent);
-          } else {
-            socket.to(ROOMS.call(data.callId)).emit(CALL_EVENTS.ENDED, {
-              callId: data.callId,
-              duration: 0,
-              endedBy: userId,
-              // Must go through the same normalization as the authoritative
-              // broadcast below (endCall() → resolveEndReason()): `data.reason`
-              // is raw client input, gated only by the schema's `[a-z_]+`
-              // charset whitelist, not membership in the CallEndReason enum. A
-              // raw cast here could broadcast a value ("busy", "declined", ...)
-              // the authoritative broadcast a few lines later would normalize
-              // to `completed` — the two would disagree.
-              reason: this.callService.resolveEndReason(data.reason)
-            } as CallEndedEvent);
-          }
-        }
+        announceHangUpToRoom({
+          socket,
+          callId: data.callId,
+          userId,
+          leaving: willContinueAsGroupLeave ? endParticipantDetail : null,
+          endReason: () => this.callService.resolveEndReason(data.reason)
+        });
 
         const callSession = await this.callService.endCall(
           data.callId, userId, endParticipantId, isAnonymous, data.reason,
