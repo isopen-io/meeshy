@@ -27,7 +27,8 @@ enum ConversationAppearancePreviewBackground: Equatable {
         case .signature: return .signature
         case .design(let design): return .design(design)
         case .solid(let hex): return .solid(hex: hex)
-        case .photo(let attachmentId, _, _):
+        // Une vidéo se montre ici par son image fixe : l'aperçu ne monte aucun lecteur.
+        case .photo(let attachmentId, _, _), .video(let attachmentId, _, _):
             let veil = min(max(veilDraft, 0), ConversationBackground.photoVeilMax)
             let blur = min(max(Int(blurDraft.rounded()), 0), ConversationBackground.photoBlurMax)
             return .photo(attachmentId: attachmentId, veil: veil, blur: blur)

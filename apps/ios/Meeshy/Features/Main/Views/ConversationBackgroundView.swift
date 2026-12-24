@@ -10,13 +10,15 @@ import MeeshyUI
 // modèle `AppearanceDesignView`, une couleur unie de la gamme, ou une photo de la
 // conversation avec voile et flou. Le choix arrive de trois sources — la valeur de
 // navigation, le choix local et l'écho d'un autre appareil — par le relais
-// `ConversationAppearanceChange`. Une tuile droite DÉRIVE sous le fil (#24363) : la
+// `ConversationAppearanceChange`. Le fond de TOUS (#26356), lui, est à la conversation :
+// il ne se peint que sans choix à moi. Une tuile droite DÉRIVE sous le fil (#24363) : la
 // liste écrit sa course dans `drift`, la couche UIKit du motif la suit sans qu'aucun
 // body ne se réévalue ; « Réduire les animations » la garde fixe.
 
 struct ConversationBackgroundView: View {
     let conversationId: String
     let signature: ConversationBackgroundConfig
+    let sharedBackground: SharedConversationBackground?
     /// La pièce jointe d'un identifiant, parmi les messages déjà chargés du fil (jamais un chargement).
     let knownAttachment: (String) -> MeeshyMessageAttachment?
     /// La course que la liste du fil écrit à chaque image (`ThreadBackdropDepth`) ; `nil` : le fond reste fixe.
@@ -24,7 +26,9 @@ struct ConversationBackgroundView: View {
 
     @State private var appearance: ConversationAppearance?
     @State private var photo: ConversationBackgroundPhoto?
-    @State private var photoLoadFailed = false
+    /// Les pièces disparues, refusées ou chiffrées sans clé : le fond du type les remplace. Un verdict tardif
+    /// nomme SA pièce, il ne touche pas le fond qui l'a remplacée.
+    @State private var unreadablePieces: Set<String> = []
     /// Suivi en direct par la politique média (#9880) : l'économie d'énergie ou une chaleur sérieuse fige la couche Lottie sur-le-champ.
     @State private var decorationSuspended = !MediaPolicyMonitor.shared.policy.animatesDecoration
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -37,11 +41,13 @@ struct ConversationBackgroundView: View {
     init(
         conversationId: String,
         initialAppearance: ConversationAppearance?,
+        sharedBackground: SharedConversationBackground?,
         signature: ConversationBackgroundConfig,
         knownAttachment: @escaping (String) -> MeeshyMessageAttachment? = { _ in nil },
         drift: AppearanceTileDriftSource? = nil
     ) {
         self.conversationId = conversationId
+        self.sharedBackground = sharedBackground
         self.signature = signature
         self.knownAttachment = knownAttachment
         self.drift = drift
@@ -50,10 +56,19 @@ struct ConversationBackgroundView: View {
 
     private var isDark: Bool { signature.isDarkMode }
 
+    private var elected: ConversationBackground {
+        ConversationBackgroundResolution.elected(appearance, shared: sharedBackground)
+    }
+
+    /// Le fond choisi, avant le verdict de sa pièce.
+    private var chosen: ConversationBackgroundResolution {
+        ConversationBackgroundResolution.resolve(appearance, shared: sharedBackground, conversationType: signature.conversationType, isDark: isDark)
+    }
+
     private var resolution: ConversationBackgroundResolution {
-        let resolved = ConversationBackgroundResolution.resolve(appearance, conversationType: signature.conversationType, isDark: isDark)
-        if case .photo = resolved, photoLoadFailed { return ConversationBackgroundResolution.typeSignature(signature.conversationType) }
-        return resolved
+        let chosen = self.chosen
+        guard let piece = chosen.attachmentId, unreadablePieces.contains(piece) else { return chosen }
+        return ConversationBackgroundResolution.typeSignature(signature.conversationType)
     }
 
     /// La source de dérive que le motif suit : aucune sous « Réduire les animations ».
@@ -69,18 +84,19 @@ struct ConversationBackgroundView: View {
             // Le store relaie depuis son acteur : l'état de la vue ne se touche que sur le fil principal.
             .onReceive(NotificationCenter.default.publisher(for: ConversationAppearanceChange.notification).receive(on: DispatchQueue.main)) { note in
                 guard let changed = ConversationAppearanceChange.appearance(in: note, for: conversationId) else { return }
-                photoLoadFailed = false
                 appearance = changed
             }
+            // Un nouveau choix redemande sa pièce, qu'il vienne de moi ou de tous.
+            .adaptiveOnChange(of: elected) { _, _ in unreadablePieces.removeAll() }
             .onReceive(MediaPolicyMonitor.shared.$policy.dropFirst().receive(on: DispatchQueue.main)) { policy in
                 decorationSuspended = !policy.animatesDecoration
             }
-            .task(id: appearance?.background) { await loadServedWallpaper() }
+            .task(id: elected) { await loadServedWallpaper() }
     }
 
     private func loadServedWallpaper() async {
-        guard ConversationBackgroundResolution.needsServedWallpaper(appearance),
-              case .design(let pack, _)? = appearance?.background else { return }
+        guard ConversationBackgroundResolution.needsServedWallpaper(appearance, shared: sharedBackground),
+              case .design(let pack, _) = elected else { return }
         await ServedAppearanceStore.shared.prepare(domain: .wallpaper, slug: pack)
     }
 
@@ -115,6 +131,18 @@ struct ConversationBackgroundView: View {
                 .accessibilityHidden(true)
         case .photo(let attachmentId, let veil, let blur):
             photoLayer(attachmentId: attachmentId, veil: veil, blur: blur)
+        case .video(let attachmentId, let veil, let blur):
+            ConversationBackgroundVideoLayer(
+                attachmentId: attachmentId,
+                veil: ConversationBackgroundResolution.effectiveVeil(veil, reduceTransparency: reduceTransparency),
+                blur: blur,
+                isDark: isDark,
+                isStill: decorationSuspended,
+                knownAttachment: knownAttachment,
+                onImageFailure: { settleFailedLoad(attachmentId: attachmentId) },
+                onUnreadable: { unreadablePieces.insert(attachmentId) }
+            )
+            .id(attachmentId)
         }
     }
 
@@ -146,10 +174,9 @@ struct ConversationBackgroundView: View {
         .ignoresSafeArea()
         .accessibilityHidden(true)
         .task(id: attachmentId) {
-            photoLoadFailed = false
             if ConversationBackgroundPhotoVerdict.source(for: knownAttachment(attachmentId)) == .needsDeviceKey {
                 photo = nil
-                photoLoadFailed = true
+                unreadablePieces.insert(attachmentId)
                 return
             }
             photo = ConversationBackgroundPhoto.resolve(
@@ -161,16 +188,12 @@ struct ConversationBackgroundView: View {
         }
     }
 
-    /// Une panne passagère garde la dernière photo ; seule une pièce disparue, refusée ou chiffrée
-    /// rend Signature — et seulement si elle est encore la photo du fond quand le verdict revient.
+    /// Une panne passagère garde la dernière image ; seule une pièce disparue, refusée ou chiffrée
+    /// rend Signature.
     private func settleFailedLoad(attachmentId: String) {
         Task {
-            guard await ConversationBackgroundPhotoProbe.live.fallsBackToSignature(attachmentId: attachmentId),
-                  ConversationBackgroundPhotoVerdict.settles(
-                      probed: attachmentId,
-                      current: ConversationBackgroundResolution.resolve(appearance, conversationType: signature.conversationType, isDark: isDark)
-                  ) else { return }
-            photoLoadFailed = true
+            guard await ConversationBackgroundPhotoProbe.live.fallsBackToSignature(attachmentId: attachmentId) else { return }
+            unreadablePieces.insert(attachmentId)
         }
     }
 }

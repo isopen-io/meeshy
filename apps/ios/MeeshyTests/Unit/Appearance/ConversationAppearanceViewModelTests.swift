@@ -69,6 +69,19 @@ final class ConversationAppearanceViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.currentPhotoSettings?.blur, 24)
     }
 
+    /// #26356 — une vidéo se règle comme une photo, et le reste.
+    func test_veilAndBlur_ofAVideo_keepItAVideo() {
+        let (viewModel, _) = makeViewModel(initial: ConversationAppearance(background: .video(attachmentId: "64b7f0c2a1b2c3d4e5f60718", veil: 0.3, blur: 4)))
+        viewModel.setPhotoVeil(0.6)
+        viewModel.setPhotoBlur(9)
+        guard case .video(let attachmentId, let veil, let blur) = viewModel.appearance.background else {
+            return XCTFail("régler le voile d'une vidéo n'en fait pas une photo")
+        }
+        XCTAssertEqual(attachmentId, "64b7f0c2a1b2c3d4e5f60718")
+        XCTAssertEqual(veil, 0.6, accuracy: 1e-9)
+        XCTAssertEqual(blur, 9)
+    }
+
     func test_photoVeil_onTheSameStep_doesNotWriteAgain() async {
         let (viewModel, service) = makeViewModel(initial: ConversationAppearance(background: .photo(attachmentId: "64b7f0c2a1b2c3d4e5f60718", veil: 0.3, blur: 4)))
         // Un curseur rendu à sa place (retour arrière, écho) renvoie la valeur qu'il porte déjà, à l'arrondi près.

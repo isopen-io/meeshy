@@ -58,16 +58,16 @@ final class ConversationAppearanceViewModel: ObservableObject {
 
     /// Le voile se règle par pas de 0,05 (le contrat serveur refuse les autres valeurs).
     func setPhotoVeil(_ veil: Double) {
-        guard case .photo(let id, let current, let blur) = appearance.background else { return }
+        guard let file = appearance.background.file else { return }
         let stepped = (min(max(veil, 0), ConversationBackground.photoVeilMax) / ConversationBackground.photoVeilStep).rounded() * ConversationBackground.photoVeilStep
         // Le même cran, à l'arrondi flottant près, n'est pas un nouveau choix : rien ne repart au serveur.
-        guard abs(stepped - current) >= ConversationBackground.photoVeilStep / 2 else { return }
-        commit { $0.background = .photo(attachmentId: id, veil: stepped, blur: blur) }
+        guard abs(stepped - file.veil) >= ConversationBackground.photoVeilStep / 2 else { return }
+        commit { $0.background = $0.background.settingFile(veil: stepped, blur: file.blur) }
     }
 
     func setPhotoBlur(_ blur: Int) {
-        guard case .photo(let id, let veil, _) = appearance.background else { return }
-        commit { $0.background = .photo(attachmentId: id, veil: veil, blur: min(max(blur, 0), ConversationBackground.photoBlurMax)) }
+        guard let file = appearance.background.file else { return }
+        commit { $0.background = $0.background.settingFile(veil: file.veil, blur: min(max(blur, 0), ConversationBackground.photoBlurMax)) }
     }
 
     /// `nil` = l'accent calculé de la conversation (Automatique).
@@ -85,9 +85,9 @@ final class ConversationAppearanceViewModel: ObservableObject {
         appearance = remote
     }
 
+    /// Le voile et le flou de la photo ou de la vidéo choisie.
     var currentPhotoSettings: (veil: Double, blur: Int)? {
-        guard case .photo(_, let veil, let blur) = appearance.background else { return nil }
-        return (veil, blur)
+        appearance.background.file.map { (veil: $0.veil, blur: $0.blur) }
     }
 
     // MARK: Écriture optimiste

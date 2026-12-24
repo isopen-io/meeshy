@@ -134,6 +134,9 @@ public struct MeeshyConversation: Identifiable, Hashable, Codable, Sendable {
     public var defaultWriteRole: String? = nil
     public var slowModeSeconds: Int? = nil
     public var autoTranslateEnabled: Bool? = nil
+    /// La durée de vie des messages écrits ici et le fond de tous (#26334, #26356) — posés après l'init, comme `bridge`.
+    public var messageLifetimeSeconds: Int? = nil
+    public var sharedBackground: SharedConversationBackground? = nil
 
     public var participantUserId: String? = nil
     public var participantUsername: String? = nil
@@ -200,7 +203,7 @@ public struct MeeshyConversation: Identifiable, Hashable, Codable, Sendable {
         var h = Hasher()
         h.combine(lastMessagePreview)
         h.combine(userState.unreadCount)
-        h.combine(userState.appearance?.accent)
+        combineSettings(into: &h)
         h.combine(lastMessageAt)
         h.combine(lastMessageSenderName)
         h.combine(lastMessageAttachmentCount)
@@ -440,7 +443,7 @@ public struct MeeshyConversation: Identifiable, Hashable, Codable, Sendable {
         case viewerEngagement, viewerWriteRestriction, viewerCapabilities
         case recentMessages, tags
         case bridge
-        case isAnnouncementChannel, defaultWriteRole, slowModeSeconds, autoTranslateEnabled
+        case isAnnouncementChannel, defaultWriteRole, slowModeSeconds, autoTranslateEnabled, messageLifetimeSeconds, sharedBackground
         case participantUserId, participantUsername, participantAvatarURL, participantBanner, participantRing, participantAccountClosed, lastSeenAt
         case closedAt, closedBy, currentUserRole, currentUserJoinedAt
         case language, theme, colorPalette
@@ -513,11 +516,6 @@ public struct MeeshyConversation: Identifiable, Hashable, Codable, Sendable {
         // ligne perdue est un trou dans la liste.
         self.bridge = try? c.decodeIfPresent(ConversationBridge.self, forKey: .bridge)
 
-        self.isAnnouncementChannel = try c.decodeIfPresent(Bool.self, forKey: .isAnnouncementChannel) ?? false
-        self.defaultWriteRole = try c.decodeIfPresent(String.self, forKey: .defaultWriteRole)
-        self.slowModeSeconds = try c.decodeIfPresent(Int.self, forKey: .slowModeSeconds)
-        self.autoTranslateEnabled = try c.decodeIfPresent(Bool.self, forKey: .autoTranslateEnabled)
-
         self.lastSeenAt = try c.decodeIfPresent(Date.self, forKey: .lastSeenAt)
         self.closedAt = try c.decodeIfPresent(Date.self, forKey: .closedAt)
         self.closedBy = try c.decodeIfPresent(String.self, forKey: .closedBy)
@@ -565,6 +563,7 @@ public struct MeeshyConversation: Identifiable, Hashable, Codable, Sendable {
             pendingMutationCount: try c.decodeIfPresent(Int.self, forKey: .pendingMutationCount) ?? 0
         )
         try decodeInterlocutor(from: c)
+        try decodeSettings(from: c)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -609,11 +608,7 @@ public struct MeeshyConversation: Identifiable, Hashable, Codable, Sendable {
         try c.encode(tags, forKey: .tags)
         try c.encodeIfPresent(bridge, forKey: .bridge)
 
-        try c.encode(isAnnouncementChannel, forKey: .isAnnouncementChannel)
-        try c.encodeIfPresent(defaultWriteRole, forKey: .defaultWriteRole)
-        try c.encodeIfPresent(slowModeSeconds, forKey: .slowModeSeconds)
-        try c.encodeIfPresent(autoTranslateEnabled, forKey: .autoTranslateEnabled)
-
+        try encodeSettings(into: &c)
         try encodeInterlocutor(into: &c)
         try c.encodeIfPresent(lastSeenAt, forKey: .lastSeenAt)
         try c.encodeIfPresent(closedAt, forKey: .closedAt)
@@ -705,5 +700,36 @@ extension MeeshyConversation {
         try c.encodeIfPresent(viewerWriteRestriction, forKey: .viewerWriteRestriction)
         try c.encodeIfPresent(viewerCapabilities, forKey: .viewerCapabilities)
         try c.encodeIfPresent(openCommunity, forKey: .openCommunity)
+    }
+}
+
+/// Les réglages de la conversation, écrits par ceux qui la gèrent.
+extension MeeshyConversation {
+    /// `try?` sur les deux derniers : le cache garde un fond écrit par une version plus récente de
+    /// l'application, et une forme inconnue ne jette pas la ligne.
+    private mutating func decodeSettings(from c: KeyedDecodingContainer<CodingKeys>) throws {
+        isAnnouncementChannel = try c.decodeIfPresent(Bool.self, forKey: .isAnnouncementChannel) ?? false
+        defaultWriteRole = try c.decodeIfPresent(String.self, forKey: .defaultWriteRole)
+        slowModeSeconds = try c.decodeIfPresent(Int.self, forKey: .slowModeSeconds)
+        autoTranslateEnabled = try c.decodeIfPresent(Bool.self, forKey: .autoTranslateEnabled)
+        messageLifetimeSeconds = (try? c.decodeIfPresent(Int.self, forKey: .messageLifetimeSeconds)) ?? nil
+        sharedBackground = (try? c.decodeIfPresent(SharedConversationBackground.self, forKey: .sharedBackground)) ?? nil
+    }
+
+    private func encodeSettings(into c: inout KeyedEncodingContainer<CodingKeys>) throws {
+        try c.encode(isAnnouncementChannel, forKey: .isAnnouncementChannel)
+        try c.encodeIfPresent(defaultWriteRole, forKey: .defaultWriteRole)
+        try c.encodeIfPresent(slowModeSeconds, forKey: .slowModeSeconds)
+        try c.encodeIfPresent(autoTranslateEnabled, forKey: .autoTranslateEnabled)
+        try c.encodeIfPresent(messageLifetimeSeconds, forKey: .messageLifetimeSeconds)
+        try c.encodeIfPresent(sharedBackground, forKey: .sharedBackground)
+    }
+
+    /// La ligne de liste CAPTURE la conversation qu'elle ouvre et se compare sur ce hash : sans la durée et le
+    /// fond, un fil ouvert après un changement partirait des valeurs d'avant.
+    private func combineSettings(into h: inout Hasher) {
+        h.combine(userState.appearance?.accent)
+        h.combine(messageLifetimeSeconds)
+        h.combine(sharedBackground)
     }
 }

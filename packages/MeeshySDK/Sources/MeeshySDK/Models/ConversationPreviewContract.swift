@@ -273,6 +273,13 @@ public enum PreviewFieldUpdate<Value: Sendable & Hashable>: Sendable, Hashable {
     case replaced(Value?)
 }
 
+extension PreviewFieldUpdate where Value: Decodable {
+    /// Une forme inattendue de CE champ se lit « il n'y en a plus » : elle ne jette pas l'événement.
+    static func served<Key: CodingKey>(in container: KeyedDecodingContainer<Key>, forKey key: Key) -> PreviewFieldUpdate {
+        container.contains(key) ? .replaced((try? container.decodeIfPresent(Value.self, forKey: key)) ?? nil) : .unchanged
+    }
+}
+
 /// Une pièce jointe telle que le sous-groupe média de `conversation:updated`
 /// la sert : sans `fileUrl` — la ligne ne montre jamais le fichier.
 struct LastMessagePreviewAttachment: Decodable, Sendable {

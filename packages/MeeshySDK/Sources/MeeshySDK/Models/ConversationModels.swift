@@ -254,6 +254,10 @@ public struct APIConversation: Decodable, Sendable {
     /// (#24377, #24604) ? Servi par `GET /conversations/:id` seul ; `nil` ailleurs,
     /// et la portée `@` reste celle des membres. `var` : décodé sans élargir l'init.
     public var openCommunity: Bool? = nil
+    /// Les deux réglages COMMUNS (#26334, #26356). Un fond qu'on ne sait pas lire vaut « aucun »,
+    /// et ne jette pas la conversation. `var` : décodés sans élargir l'init.
+    public var messageLifetimeSeconds: Int? = nil
+    var sharedBackground: LossyBox<SharedConversationBackground>? = nil
     /// Prisme Linguistique de la ligne de liste — `{ langue: aperçu traduit }`,
     /// déjà restreint par le gateway aux langues du prisme du LECTEUR et tronqué
     /// au même plafond que `lastMessage.content`.
@@ -549,7 +553,7 @@ extension APIConversation {
         conversation.lastReactionTargetsReader = lastReaction?.targets(readerId: currentUserId) ?? false
         conversation.listRankAt = listRankAt
         conversation.activeCall = activeCall
-        conversation = conversation.servingViewerFacets(of: self)
+        conversation = conversation.servingViewerFacets(of: self).servingCommonSettings(of: self)
 
         // La frontière de lecture (#7198, #7222) — même idiome que la Prisme
         // ci-dessus : arrivée après l'init memberwise, projetée post-init pour

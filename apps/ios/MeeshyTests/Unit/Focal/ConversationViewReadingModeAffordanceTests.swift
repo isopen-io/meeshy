@@ -149,6 +149,16 @@ final class ConversationViewReadingModeAffordanceTests: XCTestCase {
         XCTAssertEqual(resolved, .photo(attachmentId: "a1", veil: ConversationBackground.photoVeilMax, blur: 12))
     }
 
+    /// #26356 — l'aperçu d'une vidéo est une image fixe, réglée par les mêmes curseurs : aucun lecteur n'y tourne.
+    func test_previewBackground_aVideoIsAStillImage_underTheSameSliders() {
+        let resolved = ConversationAppearancePreviewBackground.resolve(
+            .video(attachmentId: "a1", veil: 0.3, blur: 0),
+            veilDraft: 0.6,
+            blurDraft: 4
+        )
+        XCTAssertEqual(resolved, .photo(attachmentId: "a1", veil: 0.6, blur: 4))
+    }
+
     func test_previewBackground_nonPhotoIgnoresTheDrafts() {
         XCTAssertEqual(ConversationAppearancePreviewBackground.resolve(.solid(hex: "112233"), veilDraft: 0.5, blurDraft: 9), .solid(hex: "112233"))
         XCTAssertEqual(ConversationAppearancePreviewBackground.resolve(.signature, veilDraft: 0.5, blurDraft: 9), .signature)

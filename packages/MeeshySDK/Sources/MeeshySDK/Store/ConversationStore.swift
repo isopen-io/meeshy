@@ -651,7 +651,9 @@ public actor ConversationStore {
     /// d'une conversation déjà connue le lui dit, sinon il garderait le choix d'avant. Le premier
     /// amorçage ne relaie rien — aucun fil n'a encore d'état à corriger.
     private func relayAppearance(from previous: MeeshyConversation?, to next: MeeshyConversation) {
-        guard let previous, previous.userState.appearance != next.userState.appearance else { return }
+        guard let previous else { return }
+        ConversationCommonSettingsChange.relay(from: previous, to: next)
+        guard previous.userState.appearance != next.userState.appearance else { return }
         ConversationAppearanceChange.post(conversationId: next.id, appearance: next.userState.appearance ?? .default)
     }
 

@@ -13,7 +13,7 @@ extension ConversationView {
         let model = viewModel
         return ConversationBackgroundLayer(
             conversationId: conversation?.id ?? "",
-            initialAppearance: liveConversation?.userState.appearance,
+            initialAppearance: liveConversation?.userState.appearance, sharedBackground: liveConversation?.sharedBackground,
             signature: ConversationBackgroundConfig(
                 conversationType: conversation?.type ?? .direct,
                 isEncrypted: conversation?.encryptionMode != nil,
@@ -676,11 +676,13 @@ struct ConversationHeaderAvatarView: View {
 /// direct (#9359) et la bascule du chiffrement (#12522) — seule une annonce qui
 /// CHANGE la conversation affichée écrit l'état —
 /// et l'accent personnel choisi ou rétabli (#10631), qui repeint le fil, ses
-/// bulles, son composeur et son en-tête sans relecture réseau. La traduction
+/// bulles, son composeur et son en-tête sans relecture réseau ; la durée de vie
+/// et le fond de tous (#26334, #26356), annoncés ou rattrapés. La traduction
 /// sur l'appareil (#9899) y vit aussi : la couche n'y peint rien.
 struct ConversationBackgroundLayer: View {
     let conversationId: String
     let initialAppearance: ConversationAppearance?
+    let sharedBackground: SharedConversationBackground?
     let signature: ConversationBackgroundConfig
     let knownAttachment: (String) -> MeeshyMessageAttachment?
     let viewModel: ConversationViewModel
@@ -694,6 +696,7 @@ struct ConversationBackgroundLayer: View {
         ConversationBackgroundView(
             conversationId: conversationId,
             initialAppearance: initialAppearance,
+            sharedBackground: sharedBackground,
             signature: signature,
             knownAttachment: knownAttachment,
             // La course que la liste du fil écrit à chaque image (#24363) : le motif droit la suit.
@@ -711,6 +714,13 @@ struct ConversationBackgroundLayer: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: ConversationAppearanceChange.notification).receive(on: DispatchQueue.main)) { note in
             onAppearanceChange(note)
+        }
+        .onReceive(MessageSocketManager.shared.conversationUpdated.receive(on: DispatchQueue.main)) { event in
+            onRepaint { $0?.adoptingCommonSettings(event) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ConversationCommonSettingsChange.notification).receive(on: DispatchQueue.main)) { note in
+            guard let missed = ConversationCommonSettingsChange.update(in: note, for: conversationId) else { return }
+            onRepaint { $0?.adopting(missed) }
         }
         .deviceTranslationLayer(
             viewModel: viewModel,
