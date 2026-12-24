@@ -65,8 +65,24 @@ describe('le relais TURN de production ne joint pas les autres ports de son hôt
     );
   });
 
+  const productionSection = (): string => RUNBOOK.split(/^## /m).find((part) => part.startsWith('Production : fermer')) ?? '';
+
+  it('réserve au noyau la plage de relais AVANT la règle UDP : une socket éphémère de l’hôte (sonde de santé du staging) n’y tombe plus', () => {
+    const section = productionSection();
+    const reservation = `net.ipv4.ip_local_reserved_ports = 40000-40099,${range.replace(':', '-')}`;
+    expect(section).toContain(reservation);
+    expect(section).toContain('turnutils_stunclient -p 3480');
+    expect(section.indexOf(reservation)).toBeLessThan(section.indexOf('iptables -I ufw-before-output'));
+  });
+
+  it('retire la réservation en dernier au retour arrière, en gardant celle du staging', () => {
+    const rollback = productionSection().split(/^### Retour arrière$/m)[1] ?? '';
+    expect(rollback).toMatch(/ip_local_reserved_ports=40000-40099/);
+    expect(rollback.indexOf('ip_local_reserved_ports')).toBeGreaterThan(rollback.indexOf('iptables -D ufw-before-output'));
+  });
+
   it('annonce que la production attend le feu vert du porteur, avec sauvegarde et retour arrière', () => {
-    const section = RUNBOOK.split(/^## /m).find((part) => part.startsWith('Production : fermer')) ?? '';
+    const section = productionSection();
     expect(section).toContain('feu vert du porteur');
     expect(section).toContain('Sauvegarder');
     expect(section).toContain('Retour arrière');
