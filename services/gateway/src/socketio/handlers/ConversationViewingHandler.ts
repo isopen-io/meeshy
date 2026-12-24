@@ -463,8 +463,17 @@ export class ConversationViewingHandler {
   private async stop(socket: Socket, data: unknown): Promise<void> {
     const validation = validateSocketEvent(SocketViewingSchema, data);
     if (!validation.success) return;
-    this.release(socket.id, validation.data.conversationId);
-    const conversationId = knownConversationId(validation.data.conversationId);
+    const requested = validation.data.conversationId;
+    this.release(socket.id, requested);
+    // Regarder d'abord ce que la socket tient, sans lecture (#26267) : ce qui
+    // a été ouvert a forcément été résolu — ObjectId rendu en minuscules, ou
+    // `identifier` mis en cache par `start` — sauf quand la résolution a rendu
+    // l'entrée telle quelle, forme brute alors retenue par `track`. Un arrêt
+    // sur un identifiant que la socket ne tient pas, dans aucune de ces deux
+    // formes, ne lit donc pas la base, quel que soit son nom.
+    const held = this.heldBy(socket.id);
+    const known = knownConversationId(requested);
+    const conversationId = known !== undefined && held.includes(known) ? known : held.includes(requested) ? requested : undefined;
     if (!conversationId) return;
     await this.retract(socket.id, [conversationId]);
   }
