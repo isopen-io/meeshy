@@ -34,6 +34,9 @@ import me.meeshy.sdk.model.share.ShareRecipient
 import me.meeshy.sdk.model.share.ShareRecipientRowModel
 import me.meeshy.sdk.model.share.ShareRowStatus
 import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.avatar.conversationPeekSlot
+import me.meeshy.ui.component.conversationPeekSpoken
+import me.meeshy.ui.component.rememberConversationPeekers
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
@@ -68,12 +71,14 @@ internal fun ShareRecipientRow(
     val recipient = model.recipient
     val detail = shareDetailText(recipient.detail)
     val statusText = shareStatusText(model)
-    val spoken = model.spokenLabel(
+    val peekers = rememberConversationPeekers(recipient.conversationId)
+    val label = model.spokenLabel(
         detail = detail,
         onlineText = stringResource(R.string.share_a11y_online),
         selectedText = stringResource(R.string.share_a11y_selected),
         statusText = statusText,
     )
+    val spoken = listOfNotNull(label, conversationPeekSpoken(peekers, recipient::peekerName)).joinToString(", ")
     Row(
         modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -99,6 +104,7 @@ internal fun ShareRecipientRow(
                 containerColor = recipient.accentHex?.let { hexColor(it) }?.takeIf { it != Color.Unspecified } ?: accentColor,
                 imageUrl = recipient.avatarUrl,
                 presence = model.presence,
+                badges = conversationPeekSlot(peekers.isNotEmpty()),
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -125,6 +131,9 @@ internal fun ShareRecipientRow(
         }
     }
 }
+
+/** Le seul membre que la ligne sache nommer : le vis-à-vis d'une conversation directe, dont elle porte le nom. */
+internal fun ShareRecipient.peekerName(userId: String): String? = title.takeIf { !isGroup && this.userId == userId }
 
 @Composable
 private fun statusColor(status: ShareRowStatus?): Color = when (status) {

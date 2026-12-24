@@ -77,8 +77,11 @@ import me.meeshy.ui.component.FeedbackToastRequest
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.MeeshyEmptyState
 import me.meeshy.ui.component.MeeshySkeletonBox
+import me.meeshy.ui.component.avatar.ConversationPeekOverlay
 import me.meeshy.ui.component.banner.entityBanner
 import me.meeshy.ui.component.banner.entityBannerAvatarOverlap
+import me.meeshy.ui.component.conversationPeekSpoken
+import me.meeshy.ui.component.rememberConversationPeekers
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
@@ -670,23 +673,31 @@ private fun androidx.compose.foundation.lazy.LazyListScope.channelsSection(
     }
 }
 
+/** L'empreinte du pictogramme d'un canal, sur laquelle se pose aussi 👀. */
+private val ChannelGlyph = 40.dp
+
 @Composable
 private fun ChannelRow(channel: CommunityChannelRow, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val tokens = MeeshyTheme.tokens
     val title = channel.title ?: stringResource(R.string.community_detail_channel_fallback_name)
+    val peekers = rememberConversationPeekers(channel.id)
+    val spoken = listOfNotNull(title, conversationPeekSpoken(peekers)).joinToString(", ")
     Row(
         modifier
             .fillMaxWidth()
             .pressableScale(onClick = onClick, pressedScale = 0.98f)
             .padding(horizontal = 16.dp, vertical = 10.dp)
-            .semantics(mergeDescendants = true) { contentDescription = title },
+            .semantics(mergeDescendants = true) { contentDescription = spoken },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(
-            Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(MeeshyPalette.Indigo500.copy(alpha = 0.1f)),
-            contentAlignment = Alignment.Center,
-        ) { Icon(MeeshyIcons.Tag, null, tint = MeeshyPalette.Indigo500, modifier = Modifier.size(20.dp)) }
+        Box {
+            Box(
+                Modifier.size(ChannelGlyph).clip(RoundedCornerShape(10.dp)).background(MeeshyPalette.Indigo500.copy(alpha = 0.1f)),
+                contentAlignment = Alignment.Center,
+            ) { Icon(MeeshyIcons.Tag, null, tint = MeeshyPalette.Indigo500, modifier = Modifier.size(20.dp)) }
+            ConversationPeekOverlay(peeked = peekers.isNotEmpty(), footprint = ChannelGlyph)
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = tokens.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             channel.description?.let {
