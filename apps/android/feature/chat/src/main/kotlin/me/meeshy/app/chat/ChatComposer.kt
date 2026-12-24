@@ -10,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -173,7 +174,7 @@ internal fun ChatComposer(
     var guestSheetOpen by rememberSaveable { mutableStateOf(false) }
     val ioScope = rememberCoroutineScope()
     val haptics = rememberMeeshyHaptics()
-    val focusManager = LocalFocusManager.current
+    val focusManager = rememberComposerFocusManager()
     val focusRequester = remember { FocusRequester() }
     val receivePicked: (List<Uri>) -> Unit = receive@{ uris ->
         if (uris.isEmpty()) return@receive
@@ -636,40 +637,42 @@ internal fun ChatComposer(
                 }
                 // Le panneau reste ouvert pendant qu'on choisit (#22110) : chaque porte rend sa pièce au panneau ouvert,
                 // seuls la poignée tirée vers le bas et le clavier le referment.
-                ComposerAttachmentTray(
-                    tabs = drawerTabs,
-                    offer = attachmentOffer,
-                    modifier = Modifier.fillMaxWidth().pullsComposerPanel(panelSize, onClose = dock::closePanels)
-                        .onFocusChanged { panelFieldFocused = it.hasFocus },
-                    tint = accentColor,
-                    recentMedia = recentStrip,
-                    emoji = { ComposerEmojiPanel(accentColor = accentColor, onSelect = { interact(); insertEmoji(it) }) },
-                    cover = panelSize::cover,
-                    galleryAction = selectDoor.open?.let { open -> { RecentMediaSelectButton(accentColor) { interact(); open() } } },
-                    pages = pollPage?.let { page -> mapOf(ComposerDrawerTab.Poll to @Composable { current: Boolean -> page(current) { dock.closePanels() } }) }.orEmpty(),
-                    handle = { tab, tabTitle, filters ->
-                        ComposerPanelHandle(
-                            size = panelSize,
-                            tabTitle = tabTitle,
-                            onClose = { dock.closePanels() },
-                            onOpenLibrary = { interact(); openPhotos() }.takeIf { ComposerDrawerTabs.opensLibraryAtTop(tab, attachmentOffer) },
-                            filters = filters,
-                        )
-                    },
-                    onDoor = { kind ->
-                        interact()
-                        when (kind) {
-                            AttachmentTileKind.Photo -> openPhotos()
-                            AttachmentTileKind.File ->
-                                if (guestAllowance.isRestricted) guestSheetOpen = true else filePicker.launch("*/*")
-                            AttachmentTileKind.Location -> onLocationRequest?.invoke()
-                            AttachmentTileKind.Contact -> pickContactCard()
-                            AttachmentTileKind.Poll -> Unit
-                            AttachmentTileKind.Sticker -> openStickers?.invoke()
-                            AttachmentTileKind.Camera -> openCamera?.invoke()
-                        }
-                    },
-                )
+                CompositionLocalProvider(LocalFocusManager provides focusManager) {
+                    ComposerAttachmentTray(
+                        tabs = drawerTabs,
+                        offer = attachmentOffer,
+                        modifier = Modifier.fillMaxWidth().pullsComposerPanel(panelSize, onClose = dock::closePanels)
+                            .onFocusChanged { panelFieldFocused = it.hasFocus },
+                        tint = accentColor,
+                        recentMedia = recentStrip,
+                        emoji = { ComposerEmojiPanel(accentColor = accentColor, onSelect = { interact(); insertEmoji(it) }) },
+                        cover = panelSize::cover,
+                        galleryAction = selectDoor.open?.let { open -> { RecentMediaSelectButton(accentColor) { interact(); open() } } },
+                        pages = pollPage?.let { page -> mapOf(ComposerDrawerTab.Poll to @Composable { current: Boolean -> page(current) { dock.closePanels() } }) }.orEmpty(),
+                        handle = { tab, tabTitle, filters ->
+                            ComposerPanelHandle(
+                                size = panelSize,
+                                tabTitle = tabTitle,
+                                onClose = { dock.closePanels() },
+                                onOpenLibrary = { interact(); openPhotos() }.takeIf { ComposerDrawerTabs.opensLibraryAtTop(tab, attachmentOffer) },
+                                filters = filters,
+                            )
+                        },
+                        onDoor = { kind ->
+                            interact()
+                            when (kind) {
+                                AttachmentTileKind.Photo -> openPhotos()
+                                AttachmentTileKind.File ->
+                                    if (guestAllowance.isRestricted) guestSheetOpen = true else filePicker.launch("*/*")
+                                AttachmentTileKind.Location -> onLocationRequest?.invoke()
+                                AttachmentTileKind.Contact -> pickContactCard()
+                                AttachmentTileKind.Poll -> Unit
+                                AttachmentTileKind.Sticker -> openStickers?.invoke()
+                                AttachmentTileKind.Camera -> openCamera?.invoke()
+                            }
+                        },
+                    )
+                }
             }
             ComposerGlassPlate(foldSlot = foldSlot, protectionTint = protectionTint, shown = plateShown, carriesPanel = trayOffered || emojiPickerOpen) {
                 ComposerPanelStack(
@@ -864,7 +867,7 @@ internal fun ChatComposer(
                                 if (textChanged) onDraftChange(newValue.text)
                                 if (resolved.sends) sendFromLine()
                             },
-                            fieldModifier = returnKey.hardwareKeys { sendFromLine() },
+                            fieldModifier = returnKey.hardwareKeys { sendFromLine() }.yieldsClearedFocus(focusManager),
                         )
                     }
                 }
