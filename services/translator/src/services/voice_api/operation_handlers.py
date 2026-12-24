@@ -171,7 +171,8 @@ class OperationHandlers:
                 mobile_transcription=mobile_transcription,
                 original_sender_id=original_sender_id,
                 job_id=job_id,
-                owns_audio=owns_audio
+                owns_audio=owns_audio,
+                forgets_tracks=True
             )
 
             return VoiceAPIResult(
