@@ -47,20 +47,20 @@ test('aucune traduction du corpus ne répète le texte du message d’origine', 
   expect(offenders).toEqual([]);
 });
 
-test('le Salon Rivière traduit ses 32 messages français par une VRAIE traduction anglaise, sauf le TÉMOIN sans traduction (#5648)', () => {
+test('le Salon Rivière alterne ses langues : chaque message étranger a sa VRAIE traduction française, chaque français son anglaise, sauf le TÉMOIN sans traduction (#5648, #26314)', () => {
   const river = messagesOf('c-salon-riviere');
-  const frenchOriginals = river.filter((m) => m.originalLanguage === 'fr');
-  expect(frenchOriginals.length).toBe(32);
-  // `RIVER_NO_TRANSLATION_WITNESS_ID` viole DÉLIBÉRÉMENT cet invariant — la
-  // forme « message sans traduction ni réaction » que §10 de
-  // `check-reading-mode.mjs` élit pour prouver l'absence de recouvrement du
-  // tampon de focus (défaut 1, correction de revue #5648). Son absence de
-  // traduction est vérifiée à part, ci-dessous.
-  for (const message of frenchOriginals) {
+  expect(river.filter((m) => m.originalLanguage === 'fr').map((m) => m.id)).toEqual([
+    RIVER_CONTINUATION_WITNESS_ID,
+    RIVER_NO_TRANSLATION_WITNESS_ID,
+    'riv-39',
+  ]);
+  for (const [i, message] of river.entries()) {
     if (message.id === RIVER_NO_TRANSLATION_WITNESS_ID) continue;
-    const en = message.translations?.find((t) => t.targetLanguage === 'en');
-    expect(en).toBeDefined();
-    expect(en?.translatedContent.trim()).not.toBe(message.content.trim());
+    const isFrench = message.originalLanguage === 'fr';
+    const translated = message.translations?.find((t) => t.targetLanguage === (isFrench ? 'en' : 'fr'));
+    expect(translated?.translatedContent.trim()).toBeTruthy();
+    expect(translated?.translatedContent.trim()).not.toBe(message.content.trim());
+    if (!isFrench) expect(river[i + 1]?.originalLanguage).not.toBe(message.originalLanguage);
   }
 });
 

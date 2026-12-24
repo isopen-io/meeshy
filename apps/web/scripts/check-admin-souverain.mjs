@@ -32,6 +32,7 @@ import { createServer } from 'node:http';
 import { mkdir, readFile, rm, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 
+import { PREFERENCES_TRADUITES } from './lib/auto-translation.mjs';
 import { launchChromium } from './lib/browser.mjs';
 import { constateLesMedias } from './lib/check-admin-medias.mjs';
 import { constateLePager } from './lib/check-admin-pager.mjs';
@@ -101,6 +102,7 @@ const enveloppe = (data, pagination) => JSON.stringify({ success: true, data, ..
 /** La table des routes SERVIES — chacune existe déjà côté passerelle. */
 function repondre(pathname, search, avecAgent) {
   if (pathname === '/api/v1/me/permissions') return enveloppe(identiteServie(avecAgent));
+  if (pathname === '/api/v1/me/preferences') return enveloppe(PREFERENCES_TRADUITES);
 
   if (pathname === `/api/v1/admin/users/${MEMBRE_ID}/conversations`) {
     return enveloppe(CONVERSATIONS_DU_MEMBRE, { total: CONVERSATIONS_DU_MEMBRE.length, offset: 0, limit: 20, hasMore: false });

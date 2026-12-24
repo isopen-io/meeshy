@@ -135,7 +135,7 @@ import { pageÀInstantFigé } from './instant.mjs';
  */
 export async function checkRowIdentityAndLabel({ browser, BASE, CAPTURES, setScheme, expect }) {
   for (const scheme of ['dark', 'light']) {
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR' });
     await setScheme(context, scheme);
     const page = await pageÀInstantFigé(context);
     await page.goto(`${BASE}/c/c-deploiement`, { waitUntil: 'load' });
@@ -254,12 +254,11 @@ export async function checkRowIdentityAndLabel({ browser, BASE, CAPTURES, setSch
        intégration continue, ce gate rendait « m1 porte la pastille du Prisme »
        en échec alors que la pastille était là, correcte, en anglais.
        `data-prism-toggle` ne change avec aucune langue. */
-    /* LE DRAPEAU PORTE LE GESTE (#7599) — la pastille 🌐 se tait devant les
-       drapeaux. `m1` (original `en`, servi `fr`) porte UN drapeau : `en`, puis,
-       une fois l'anglais servi, `fr`. Le premier drapeau bascule donc, et le
-       premier drapeau suivant ramène. */
-    const pastille = page.locator('main li [data-row="m1"] button[data-prism-flag]').first();
-    expect((await pastille.count()) > 0, `m1 porte son drapeau de langue (${scheme})`);
+    /* LA MARQUE PORTE LE GESTE (#26314) — `m1`, écrit en anglais, se lit dans
+       sa langue d'origine : « Voir en français » sert la traduction, et le même
+       bouton ramène à l'original. */
+    const pastille = page.locator('main li [data-row="m1"] [data-kit-translation-mark] button').first();
+    expect((await pastille.count()) > 0, `m1 porte l'action de traduction (${scheme})`);
     const snapshotM1 = () =>
       page.evaluate(() => {
         const row = document.querySelector('main li [data-row="m1"]');

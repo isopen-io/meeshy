@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import type { StarredMessageItem } from '@meeshy/shared/types/message-star';
 
 import { fixtureStarredRows, resetStarredFixturesForTests } from '@/lib/api/fixtures-starred';
+import { APP_PREFERENCES_QUERY_KEY } from '@/lib/api/me-keys';
 import { appQueryClient } from '@/lib/api/query-client';
 import {
   STARRED_LIST_QUERY_KEY,
@@ -136,7 +137,8 @@ describe('le chargement à cache vide', () => {
 });
 
 describe('une ligne', () => {
-  test('le Prisme : l’extrait de `m1` (écrit en anglais) se lit en FRANÇAIS, langue dite', async () => {
+  test('le Prisme : l’extrait de `m1` (écrit en anglais) se lit en FRANÇAIS quand la traduction automatique est voulue, langue dite', async () => {
+    appQueryClient.setQueryData(APP_PREFERENCES_QUERY_KEY, { translationDisplay: 'translated' });
     const el = mountNow();
     await settle();
     const extrait = row(el, 'm1')?.querySelector('[data-starred-excerpt]');

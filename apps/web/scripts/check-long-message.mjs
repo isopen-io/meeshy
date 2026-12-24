@@ -29,6 +29,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { allumeLaTraductionAutomatique } from './lib/auto-translation.mjs';
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { pageÀInstantFigé } from './lib/instant.mjs';
@@ -111,6 +112,7 @@ const press = async (page, id) => {
 for (const scheme of ['dark', 'light']) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR' });
   await setScheme(context, scheme);
+  await allumeLaTraductionAutomatique(context, BASE);
   const page = await openThread(context);
   const url = page.url();
 

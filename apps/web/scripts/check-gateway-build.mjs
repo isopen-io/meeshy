@@ -950,10 +950,14 @@ async function main() {
     check(attente, "recherche en cours : l'attente est PEINTE, jamais un écran blanc");
     /* 15 s : le budget de `shouldRetry` (3 tentatives, délai doublant) plus la
        marge d'une CI chargée — jamais un nombre choisi au hasard. */
-    await page.waitForSelector('[role="alert"]', { timeout: 15000 }).catch(() => {});
-    const alerte = await page.locator('[role="alert"]').count();
+    /* La section de la RECHERCHE, jamais la première alerte venue : une région
+       d'annonce VIDE (`sr-only`) vit en permanence dans la page, et la liste des
+       amis a la sienne. */
+    const alertes = page.locator('li [role="alert"]');
+    await alertes.first().waitFor({ timeout: 15000 }).catch(() => {});
+    const alerte = await alertes.count();
     check(alerte >= 1, `recherche en échec : une ALERTE est peinte, jamais un écran blanc (obtenu : ${alerte})`);
-    const retry = page.locator('[role="alert"] button');
+    const retry = alertes.locator('button');
     await auRepos(page);
     const retryBox = (await retry.count()) === 0 ? null : await retry.first().boundingBox();
     check(

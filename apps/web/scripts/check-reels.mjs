@@ -54,6 +54,7 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { allumeLaTraductionAutomatique } from './lib/auto-translation.mjs';
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 
@@ -812,6 +813,7 @@ try {
 
       // ------------------------------------------------ 10. lien profond avec graine
       const deep = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, locale: 'fr-FR' });
+      await allumeLaTraductionAutomatique(deep, BASE);
       const deepPage = await deep.newPage();
       deepPage.setDefaultTimeout(10_000);
       const deepErrors = [];

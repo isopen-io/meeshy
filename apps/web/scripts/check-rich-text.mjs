@@ -51,6 +51,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { awaitCondition } from './lib/await-fact.mjs';
+import { allumeLaTraductionAutomatique } from './lib/auto-translation.mjs';
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 
@@ -134,6 +135,7 @@ try {
      doc-comment de `reader.ts` nomme exactement ce piège). L'anglais y est
      servi au rang 2 : le témoin ne peut plus passer par accident. */
   const rangContext = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'en-US' });
+  await allumeLaTraductionAutomatique(rangContext, BASE);
   const rangPage = await rangContext.newPage();
   rangPage.setDefaultTimeout(10_000);
   const rangErrors = [];

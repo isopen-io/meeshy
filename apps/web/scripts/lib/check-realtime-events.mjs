@@ -5,13 +5,10 @@
  * sur la conversation dédiée `c-live` (§5 étape 6 de la spécification).
  *
  * Contexte Playwright : `locale: 'en-US'` — la locale est POSÉE, jamais
- * héritée du runner. Elle résout AUSSI la langue d'INTERFACE (`en`, script
- * d'amorçage de `index.html`) : le libellé de frappe, qui vient du catalogue
- * d'interface (#6206), se lit donc en ANGLAIS pendant que le CONTENU suit le
- * prisme ci-dessous — deux résolveurs, deux langues, sur le même écran. Sous fixtures le prisme est
- * `resolveUserLanguagesOrdered({ systemLanguage: 'fr' }, { deviceLocale })`
- * (`lib/reader.ts:44-52`), donc `['fr','en']` en `en-US` : c'est ce qui rend
- * le RANG 2 (`en`) OBSERVABLE avant que `fr` ne reprenne la main au rang 1.
+ * héritée du runner. La personne y a choisi l'interface FRANÇAISE et la
+ * traduction automatique (#26314) : ce qui s'affiche descend [interface,
+ * langues du lecteur], donc `['fr','en']` — c'est ce qui rend le RANG 2 (`en`)
+ * OBSERVABLE avant que `fr` ne reprenne la main au rang 1.
  *
  * Horloge : `pausedChronology` (`./paused-chronology.mjs`) — `install` PUIS
  * `pauseAt`, JAMAIS `install` seul. Sous `install` seul, l'horloge truquée de
@@ -44,6 +41,7 @@
  */
 import { conversationPreviewString } from '@meeshy/shared/utils/conversation-preview-strings';
 
+import { allumeLaTraductionAutomatique, choisitLaLangueDInterface } from './auto-translation.mjs';
 import { contrastOf } from './contrast.mjs';
 import { INSTANT } from './instant.mjs';
 import { pausedChronology } from './paused-chronology.mjs';
@@ -246,6 +244,9 @@ const holdCode = (context, latencyMs) =>
 export async function checkRealtimeEvents({ browser, BASE, expect, setScheme, AA_THRESHOLD, scheme, codeLatencyMs = 0 }) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'en-US' });
   await setScheme(context, scheme);
+  /* Le mode automatique sert d'abord la langue de l'INTERFACE (#26314) : le français au rang 1, l'anglais du navigateur au rang 2. */
+  await choisitLaLangueDInterface(context, 'fr');
+  await allumeLaTraductionAutomatique(context, BASE);
   if (codeLatencyMs > 0) await holdCode(context, codeLatencyMs);
   const page = await context.newPage();
   const chrono = await pausedChronology(page, { time: INSTANT });
@@ -301,19 +302,14 @@ export async function checkRealtimeEvents({ browser, BASE, expect, setScheme, AA
 
   /**
    * LA PRÉMISSE DES TROIS MESURES DE LANGUE CI-DESSOUS, POSÉE PLUTÔT QUE
-   * SUPPOSÉE (revue-correction #7017). Ce contexte est ouvert en `locale:
-   * 'en-US'`, donc le script d'amorçage de la langue d'INTERFACE
-   * (`inline-interface-language-bootstrap.js`) écrit `<html lang="en">`,
-   * pendant que le CONTENU descend le Prisme du LECTEUR, dont le rang 1 vaut
-   * TOUJOURS `'fr'` (`systemLanguage: 'fr'`, `src/lib/reader.ts`). Les deux
-   * résolveurs DIVERGENT, et c'est cette divergence — le cas NOMINAL d'un
-   * francophone sur un appareil anglais — qui rend les assertions suivantes
-   * falsifiables : sans elle, « annoncer la langue servie » et « ne rien
-   * annoncer » se ressembleraient.
+   * SUPPOSÉE. L'appareil est en `en-US`, la personne a choisi l'interface
+   * FRANÇAISE et la traduction automatique (#26314) : le français est le rang
+   * 1, l'anglais de l'appareil un rang de repli. C'est cet écart entre
+   * l'appareil et l'interface qui rend les deux rangs distinguables.
    */
   expect(
-    (await documentLangOf(page)) === 'en',
-    `${label} le document est en ANGLAIS (langue d'INTERFACE, locale en-US) pendant que le Prisme sert du contenu français (obtenu ${await documentLangOf(page)})`,
+    (await documentLangOf(page)) === 'fr',
+    `${label} le document est dans la langue d'INTERFACE choisie, le français, sur un appareil en-US (obtenu ${await documentLangOf(page)})`,
   );
 
   await chrono.advanceTo(origin + 2500); // T+2,5 s
@@ -406,23 +402,23 @@ export async function checkRealtimeEvents({ browser, BASE, expect, setScheme, AA
   const rank1Lang = await transcriptServedLangOf(page, 'live-3');
   expect(
     rank1Lang === 'fr',
-    `${label} live-3 : la transcription est ANNONCÉE en "fr" au rang 1 — jamais muette dans un document anglais (obtenu ${JSON.stringify(rank1Lang)})`,
+    `${label} live-3 : la transcription est ANNONCÉE en "fr" au rang 1 — jamais muette (obtenu ${JSON.stringify(rank1Lang)})`,
   );
   expect(messageFetches === 0, `${label} le fil n'a jamais été rechargé pour obtenir la transcription (${messageFetches})`);
 
   // ===== 3. LE ROSTER, DANS LE FIL =====
   await chrono.advanceTo(origin + 6300); // T+6,3 s
-  await chrono.factBefore(origin + 7500, async () => /^Kwame Mensah is typing$/.test((await typingCellText(page)) ?? ''));
+  await chrono.factBefore(origin + 7500, async () => /^Kwame Mensah écrit$/.test((await typingCellText(page)) ?? ''));
   expect(
-    /^Kwame Mensah is typing$/.test((await typingCellText(page)) ?? ''),
-    `${label} T+6,3 s : la cellule dit « Kwame Mensah is typing » (obtenu ${await typingCellText(page)})`,
+    /^Kwame Mensah écrit$/.test((await typingCellText(page)) ?? ''),
+    `${label} T+6,3 s : la cellule dit « Kwame Mensah écrit » (obtenu ${await typingCellText(page)})`,
   );
 
   await chrono.advanceTo(origin + 7800); // T+7,8 s
-  await chrono.factBefore(origin + 9000, async () => (await typingCellText(page)) === 'Kwame Mensah and Fatou Bâ are typing');
+  await chrono.factBefore(origin + 9000, async () => (await typingCellText(page)) === 'Kwame Mensah et Fatou Bâ écrivent');
   expect(
-    (await typingCellText(page)) === 'Kwame Mensah and Fatou Bâ are typing',
-    `${label} T+7,8 s : « Kwame Mensah and Fatou Bâ are typing » (obtenu ${await typingCellText(page)})`,
+    (await typingCellText(page)) === 'Kwame Mensah et Fatou Bâ écrivent',
+    `${label} T+7,8 s : « Kwame Mensah et Fatou Bâ écrivent » (obtenu ${await typingCellText(page)})`,
   );
   expect(
     (await typingCellAvatarInitials(page)) === 'KM',
@@ -440,10 +436,10 @@ export async function checkRealtimeEvents({ browser, BASE, expect, setScheme, AA
   await chrono.advanceTo(origin + 9300); // T+9,3 s — keepalive de Kwame à 9 000 ms.
   await chrono.factBefore(
     origin + 10500,
-    async () => (await typingCellText(page)) === 'Kwame Mensah and Fatou Bâ are typing',
+    async () => (await typingCellText(page)) === 'Kwame Mensah et Fatou Bâ écrivent',
   );
   expect(
-    (await typingCellText(page)) === 'Kwame Mensah and Fatou Bâ are typing',
+    (await typingCellText(page)) === 'Kwame Mensah et Fatou Bâ écrivent',
     `${label} T+9,3 s : le keepalive de Kwame ne change PAS l'ordre du roster (obtenu ${await typingCellText(page)})`,
   );
   expect(
@@ -481,7 +477,6 @@ export async function checkRealtimeEvents({ browser, BASE, expect, setScheme, AA
     await context.close();
     return;
   }
-  // Ce contexte est `en-US` par construction (prémisse ci-dessus) : depuis #10645 l'interface y parle anglais.
   const choose = (name) => readingModeChoice(page, name).click();
   /**
    * `.rounded-chip` N'EST PAS LE BON SIGNAL — `Avatar` l'emploie DÉJÀ pour la
@@ -510,9 +505,9 @@ export async function checkRealtimeEvents({ browser, BASE, expect, setScheme, AA
   expect(await closeReadingModeChoices(page, { until: sheetUntil }), `${label} les feuilles du choix se referment, le fil reprend la main`);
 
   await chrono.advanceTo(origin + 13300); // T+13,3 s — Fatou s'arrête à 13 000 ms.
-  await chrono.factBefore(origin + 14000, async () => (await typingCellText(page)) === 'Kwame Mensah is typing');
+  await chrono.factBefore(origin + 14000, async () => (await typingCellText(page)) === 'Kwame Mensah écrit');
   expect(
-    (await typingCellText(page)) === 'Kwame Mensah is typing',
+    (await typingCellText(page)) === 'Kwame Mensah écrit',
     `${label} T+13,3 s : Fatou s'est arrêtée, Kwame reste seul (obtenu ${await typingCellText(page)})`,
   );
 

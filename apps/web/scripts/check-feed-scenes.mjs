@@ -11,6 +11,7 @@
  */
 import { join } from 'node:path';
 
+import { allumeLaTraductionAutomatique } from './lib/auto-translation.mjs';
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { confinementDe } from './lib/chrome-confinement.mjs';
@@ -75,6 +76,7 @@ const browser = await launchChromium();
 
 async function runScheme(colorScheme) {
   const context = await browser.newContext({ colorScheme, locale: 'en-US', viewport: { width: 420, height: 900 } });
+  await allumeLaTraductionAutomatique(context, BASE);
   const pageErrors = [];
   const page = await context.newPage();
   page.on('pageerror', (e) => pageErrors.push(String(e)));

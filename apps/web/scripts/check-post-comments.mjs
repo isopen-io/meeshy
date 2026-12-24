@@ -94,6 +94,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { PREFERENCES_TRADUITES } from './lib/auto-translation.mjs';
 import { launchChromium } from './lib/browser.mjs';
 import { checkCommentVideo, videoComment } from './lib/check-comment-video.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
@@ -310,6 +311,7 @@ async function runScheme({ browser, base, scheme, check }) {
      requête non prévue qui resterait EN VOL ferait expirer le gate sur un
      `waitForSelector` qui ne dirait pas pourquoi. */
   await page.route('**/api/v1/**', (route) => json(route, envelope([])));
+  await page.route((url) => url.pathname.endsWith('/me/preferences'), (route) => json(route, envelope(PREFERENCES_TRADUITES)));
 
   /** Le scénario du `like`, réécrit d'un bloc à l'autre. */
   let likePlan = { kind: 'ok' };

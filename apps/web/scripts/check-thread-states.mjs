@@ -430,11 +430,12 @@ await checkProtectionStates({ browser, BASE, expect });
   const textBefore = await rows.nth(0).innerText();
   await openMenuOnRow(0);
   if (await clickMenuItem('translate')) {
-    const choices = menuPage.locator('[data-message-menu-languages] [role="menuitemradio"]');
-    expect((await choices.count()) >= 2, 'le sous-menu Traduire offre au moins deux langues');
-    // La langue NON servie — un témoin de RANG ne se pose jamais sur le rang 1.
-    const unchecked = choices.and(menuPage.locator('[aria-checked="false"]'));
-    const target = (await unchecked.count()) > 0 ? unchecked.first() : choices.nth(1);
+    /* LA FEUILLE DE TRADUCTION (#26314) a remplacé le sous-menu : une rangée par
+       version déjà là, la version lue portant `displayed`. */
+    const choices = menuPage.locator('[data-translation-sheet] [data-translation-row] button.kit-translate__choice');
+    await awaitFact(choices.first());
+    expect((await choices.count()) >= 2, 'la feuille de traduction offre au moins deux versions');
+    const target = menuPage.locator(`[data-translation-sheet] [data-translation-row]:not([data-language="${langBefore}"]) button.kit-translate__choice`).first();
     await target.click();
     /**
      * ON ATTEND LE CHANGEMENT, ON NE LE « STABILISE » PAS (revue-correction

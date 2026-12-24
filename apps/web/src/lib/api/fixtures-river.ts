@@ -94,42 +94,14 @@ const RIVER_LINES: readonly string[] = [
  * monte pas (`mountsBottomLine`) et la bande de focus de la rangée élue
  * n'existe jamais : le gate §10 « armait, élisait, aplatissait » sans
  * jamais faire naître la moitié de ce que l'élection AJOUTE — un corpus qui
- * ne peut pas faire échouer un témoin ne peut pas le valider. Un sur cinq en
- * anglais fait en plus naître la pastille du Prisme (`servedLanguage ≠
- * originalLanguage`, la seule condition qui la rende).
+ * ne peut pas faire échouer un témoin ne peut pas le valider. L'anglais
+ * et l'espagnol ALTERNENT d'un message à l'autre : « Voir en français »
+ * (#26314) ne paraît qu'une fois par suite de même langue, et jamais sur un
+ * message français — l'alternance donne donc la même ligne basse à chaque
+ * rangée, la densité uniforme que le gate de lecture compare.
  *
- * Les huit lignes ANGLAISES du Salon Rivière (une sur cinq) — la langue
- * D'ORIGINE de ces messages ; leur traduction française est la ligne
- * correspondante de `RIVER_LINES`, celle que le Prisme sert au lecteur
- * francophone.
- */
-const RIVER_ENGLISH: Readonly<Record<number, string>> = {
-  0: 'Opening the room for the v3.1 review.',
-  5: 'Focal opens by default here, on both platforms.',
-  10: "That's expected: velocity arms it on the first firm gesture.",
-  15: 'Script never shows a card, as planned.',
-  20: 'Reactions stay visible outside Bubbles mode, very good.',
-  25: "Let's quickly test the keyboard on the thread, for the scene too.",
-  30: 'The Android hardware back button does return to the list.',
-  // `RIVER_LINES[35]` est « La recherche reste en bas, à portée du pouce. » —
-  // ce libellé (rail de stories) est celui de `RIVER_LINES[34]`, un
-  // décalage d'un cran hérité d'une réécriture antérieure du corpus
-  // (correction de revue #5648, défaut majeur 4). Réutilisé tel quel comme
-  // traduction anglaise de `RIVER_LINES_EN[34]` ci-dessous.
-  35: 'The search stays at the bottom, within thumb’s reach.',
-};
-
-/**
- * LES TRENTE-DEUX TRADUCTIONS ANGLAISES RÉELLES des lignes françaises du
- * Salon Rivière (correction de revue #5648, défaut majeur 4) — table
- * PARALLÈLE à `RIVER_LINES`, symétrique de `RIVER_ENGLISH` : celle-ci porte
- * les huit messages D'ORIGINE anglaise, celle-là la traduction anglaise des
- * trente-deux messages D'ORIGINE française. Avant ce lot, la branche
- * française de `RIVER_MESSAGES` servait `content` (le français) comme SA
- * PROPRE traduction « en » : ouvrir 🇬🇧 sur un message français affichait le
- * français. Les huit indices de `RIVER_ENGLISH` sont ici IGNORÉS (la branche
- * anglaise ne lit jamais cette table), mais renseignés pour que le tableau
- * reste la traduction anglaise de CHAQUE ligne, sans trou.
+ * LA VERSION ANGLAISE DE CHAQUE LIGNE — table PARALLÈLE à `RIVER_LINES`, sans
+ * trou : l'original des messages écrits en anglais, la traduction des autres.
  */
 const RIVER_LINES_EN: readonly string[] = [
   'Opening the room for the v3.1 review.',
@@ -173,6 +145,28 @@ const RIVER_LINES_EN: readonly string[] = [
   'Thanks everyone, see you next week.',
   'See you soon!',
 ];
+
+/** Les messages écrits en ESPAGNOL : les impairs, sauf le témoin de continuation (5) et le dernier (39), restés en français. */
+const RIVER_LINES_ES: Readonly<Record<number, string>> = {
+  1: 'Hola a todas y todos.',
+  3: 'Perfecto, ¿empezamos por el hilo o por la lista?',
+  7: 'Luego miramos la elección al desplazar.',
+  9: 'La mía aparece casi al instante.',
+  11: 'Y en reposo, la tarjeta se va con suavidad.',
+  13: 'La hora y las marcas quedan ocultas, bien visto.',
+  15: 'Script nunca muestra una tarjeta, como previsto.',
+  17: 'Pasemos ahora a la traducción.',
+  19: 'Y la marca hace lo mismo en el mismo sitio.',
+  21: 'Comprobemos el salto de la cita, ya que estamos.',
+  23: 'Un aparte: el campo crece bien con texto largo.',
+  25: 'Probemos rápido el teclado en el hilo.',
+  27: 'Bien visto, es la misma intención con el teclado.',
+  29: 'El área segura inferior se respeta en iOS.',
+  31: 'Y el cambio oscuro/claro se refleja al instante.',
+  33: 'Pasemos a la lista antes de cerrar la revisión.',
+  35: 'La búsqueda queda abajo, al alcance del pulgar.',
+  37: 'Creo que ya lo hemos visto todo por hoy.',
+};
 
 /**
  * DEUX RANGÉES-TÉMOINS DU DÉFAUT 1 (#5648, correction de revue) — avant ce
@@ -250,20 +244,23 @@ const riverMessage = (content: string, i: number, createdAt: Date): Message => {
   const isForcedContinuation = i === RIVER_CONTINUATION_INDEX + 1;
   const author = isForcedContinuation ? amina : i % 2 === 0 ? viewer : amina;
   const id = `riv-${i}`;
-  const speaksEnglish = i % 5 === 0;
   const isNoTranslationWitness = i === RIVER_NO_TRANSLATION_INDEX;
+  const spanish = RIVER_LINES_ES[i];
+  const english = RIVER_LINES_EN[i] ?? content;
+  const original =
+    spanish !== undefined
+      ? { language: 'es', text: spanish }
+      : i % 2 === 0 && !isNoTranslationWitness
+        ? { language: 'en', text: english }
+        : { language: 'fr', text: content };
   return message({
     id,
     conversationId: RIVER_CONVERSATION_ID,
     senderId: author.userId ?? VIEWER_ID,
     sender: author,
-    content: speaksEnglish ? RIVER_ENGLISH[i] ?? content : content,
-    originalLanguage: speaksEnglish ? 'en' : 'fr',
-    translations: isNoTranslationWitness
-      ? []
-      : speaksEnglish
-        ? [translation(id, 'fr', content)]
-        : [translation(id, 'en', RIVER_LINES_EN[i] ?? content)],
+    content: original.text,
+    originalLanguage: original.language,
+    translations: isNoTranslationWitness ? [] : [original.language === 'fr' ? translation(id, 'en', english) : translation(id, 'fr', content)],
     createdAt,
     ...(i === RIVER_REACTION_INDEX ? { reactionSummary: { '👍': 2, '🎉': 1 }, reactionCount: 3 } : {}),
   });

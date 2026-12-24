@@ -234,6 +234,11 @@ export function useThreadScene(
     const onIntent = () => dispatch({ type: 'intent', at: now() });
     const onScroll = () => dispatch({ type: 'scrolled', at: now(), y: element.scrollTop });
 
+    /* Le `touchstart` d'un TOUCHER ouvre une intention qu'aucun défilement ne suit : la
+       refermer, sans quoi le relayout que ce toucher provoque passerait pour un geste. */
+    const onClick = () => dispatch({ type: 'programmatic' });
+
+    element.addEventListener('click', onClick, { passive: true });
     element.addEventListener('wheel', onIntent, { passive: true });
     element.addEventListener('touchstart', onIntent, { passive: true });
     element.addEventListener('keydown', onIntent, { passive: true });
@@ -241,6 +246,7 @@ export function useThreadScene(
 
     return () => {
       dispatchRef.current = null;
+      element.removeEventListener('click', onClick);
       element.removeEventListener('wheel', onIntent);
       element.removeEventListener('touchstart', onIntent);
       element.removeEventListener('keydown', onIntent);

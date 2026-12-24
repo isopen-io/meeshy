@@ -1,3 +1,4 @@
+import { allumeLaTraductionAutomatique, choisitLaLangueDInterface } from './auto-translation.mjs';
 import { awaitCondition, FACT_CEILING_MS } from './await-fact.mjs';
 import { contrastOf } from './contrast.mjs';
 import { rememberReadingMode } from './reading-mode-choice.mjs';
@@ -157,6 +158,8 @@ export async function checkThreadMedia({ browser, BASE, expect, setScheme, AA_TH
   await setScheme(mediaContext, scheme);
   /* La peau Bulles est une PRÉMISSE, mémorisée avant le premier rendu (#24154, `reading-mode-choice.mjs`). */
   if (skin === 'bulles') await rememberReadingMode(mediaContext, 'c-medias', 'bubbles');
+  await choisitLaLangueDInterface(mediaContext, 'fr');
+  await allumeLaTraductionAutomatique(mediaContext, BASE);
   const mediaPage = await mediaContext.newPage();
   await mediaPage.goto(`${BASE}/c/c-medias`, { waitUntil: 'load' });
   await mediaPage.waitForSelector('[data-message]');
@@ -176,7 +179,7 @@ export async function checkThreadMedia({ browser, BASE, expect, setScheme, AA_TH
 
   const attachmentOf = (id) => mediaPage.locator(`[data-attachment="${id}"]`);
   const rowOf = (id) => mediaPage.locator(`[data-message="${id}"]`);
-  const flagOf = (id) => rowOf(id).locator('button[aria-pressed][title]').first();
+  const flagOf = (id) => rowOf(id).locator('[data-kit-translation-mark] button').first();
   const transcriptOf = (id) => rowOf(id).locator('[data-transcript]').first().innerText();
   const trackOf = (id) => rowOf(id).locator('audio').first().getAttribute('data-track-language');
   const srcOf = (id) => rowOf(id).locator('audio').first().getAttribute('src');
@@ -643,9 +646,9 @@ export async function checkThreadMedia({ browser, BASE, expect, setScheme, AA_TH
   const beforePick = { text: await transcriptOf('media-2'), track: await trackOf('media-2'), src: await srcOf('media-2') };
   expect(
     (await flagOf('media-2').count()) > 0,
-    `[${skin}/${scheme}] le pied d'un message MÉDIA-SEUL offre un drapeau (sa piste est traduite)`,
+    `[${skin}/${scheme}] le pied d'un message MÉDIA-SEUL offre l'action de traduction (sa piste est traduite)`,
   );
-  const pickedLabel = await flagOf('media-2').getAttribute('title');
+  const pickedLabel = await flagOf('media-2').innerText();
   await flagOf('media-2').click();
   await mediaPage.waitForTimeout(250);
   const afterPick = { text: await transcriptOf('media-2'), track: await trackOf('media-2'), src: await srcOf('media-2') };

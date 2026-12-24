@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
 import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 
@@ -9,6 +9,7 @@ import { updateCardPost } from '@/lib/api/card-caches';
 import type { FeedPost } from '@/lib/api/feed-pages';
 import { pageOfComments, resetFixtureCommentsForTests } from '@/lib/api/fixtures-comments';
 import { commentsQueryKey, type CommentInfiniteData, type PostComment } from '@/lib/api/publication-comments';
+import { APP_PREFERENCES_QUERY_KEY } from '@/lib/api/me-keys';
 import { appQueryClient } from '@/lib/api/query-client';
 import { createRealtimeConnection, type RealtimeConnection } from '@/lib/api/socket';
 import { createTypingStore } from '@/lib/api/typing-store';
@@ -59,6 +60,11 @@ afterAll(async () => {
 });
 
 type Mounted = { readonly container: HTMLDivElement; readonly root: Root };
+
+/* La traduction poussée en direct ne s'affiche d'elle-même que si la personne l'a voulu (#26314). */
+beforeEach(() => {
+  appQueryClient.setQueryData(APP_PREFERENCES_QUERY_KEY, { translationDisplay: 'translated' });
+});
 
 let screens: readonly Mounted[] = [];
 let realtime: RealtimeConnection | null = null;

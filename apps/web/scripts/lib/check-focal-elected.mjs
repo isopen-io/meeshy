@@ -91,7 +91,7 @@ const geometryOf = (page) =>
 
 async function checkOne({ browser, BASE, setScheme, preferFocal, expect, touch }) {
   const how = touch ? 'au toucher' : 'au clic';
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: touch, isMobile: touch });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR', hasTouch: touch, isMobile: touch });
   await setScheme(context, 'dark');
   await preferFocal(context);
   const page = await pageÀInstantFigé(context);
@@ -184,7 +184,7 @@ async function checkOne({ browser, BASE, setScheme, preferFocal, expect, touch }
   const LANG = '[data-loupe] p[lang]';
   const langOf = () => row.evaluate((el, sel) => el.querySelector(sel)?.getAttribute('lang') ?? null, LANG);
   const before = await langOf();
-  const flagged = await act(row.locator('.focus-strip button[data-prism-flag][aria-pressed="false"]').first(), 'un drapeau sur sa bande');
+  const flagged = await act(row.locator('.focus-strip [data-kit-translation-mark] button').first(), "l'action de traduction sur sa bande");
   const langChanged =
     flagged &&
     (await awaitCondition(
@@ -195,8 +195,8 @@ async function checkOne({ browser, BASE, setScheme, preferFocal, expect, touch }
       },
       { sel: LANG, previous: before },
     ));
-  expect(langChanged, `[${how}] toucher un drapeau de l'élue change la langue lue au premier geste (${before} → ${await langOf()})`);
-  expect((await electedId(page)) === TARGET, `[${how}] le drapeau ne déplace pas l'élection`);
+  expect(langChanged, `[${how}] toucher la traduction de l'élue change la langue lue au premier geste (${before} → ${await langOf()})`);
+  expect((await electedId(page)) === TARGET, `[${how}] la traduction ne déplace pas l'élection`);
 
   const COUNT = '.focus-strip button[aria-label*="👍"] .tabular-nums';
   const countOf = () => row.evaluate((el, sel) => el.querySelector(sel)?.textContent ?? null, COUNT);
@@ -236,7 +236,7 @@ async function checkOne({ browser, BASE, setScheme, preferFocal, expect, touch }
 async function checkBlurredElected({ browser, BASE, setScheme, expect }) {
   const conversation = 'c-medias';
   const target = 'media-8g';
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR', hasTouch: true, isMobile: true });
   await setScheme(context, 'dark');
   await context.addInitScript((id) => {
     try {

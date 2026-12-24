@@ -174,7 +174,7 @@ export function FocusStrip({
   const fresh = useFreshReactions(message.id, reactions);
   if (translation === null && reactions.length === 0) return null;
   return (
-    <div className="focus-strip flex items-center gap-1">
+    <div className="focus-strip flex items-center gap-1" {...(reactions.length === 0 ? {} : { 'data-compact': '' })}>
       {translation === null ? null : (
         <span className="focus-chip">
           <MessageTranslationMark translation={translation} message={message} />

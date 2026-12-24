@@ -87,7 +87,7 @@ const INSTANT = new Date('2026-09-08T12:00:00.000Z').getTime();
 const PROTECTION_BOOT_BUDGET_MS = 15_000;
 
 const runProtectionSuite = async ({ browser, BASE, expect, skin }) => {
-  const protectionContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const protectionContext = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR' });
   if (skin === 'bulles') await rememberReadingMode(protectionContext, 'c-protection', 'bubbles');
   const protectionPage = await protectionContext.newPage();
   const chrono = await pausedChronology(protectionPage, { time: INSTANT });
@@ -138,12 +138,12 @@ const runProtectionSuite = async ({ browser, BASE, expect, skin }) => {
    * le consomme.
    */
   expect(
-    (await rowOf(VIEW_ONCE_WITNESS_ID).locator('button[aria-pressed]').count()) === 0,
-    `[${skin}] aucun drapeau sur la rangée voilée ET TRADUITE`,
+    (await rowOf(VIEW_ONCE_WITNESS_ID).locator('[data-kit-translation-mark]').count()) === 0,
+    `[${skin}] aucune action de traduction sur la rangée voilée ET TRADUITE`,
   );
   expect(
-    (await rowOf(TRANSLATED_UNVEILED_WITNESS_ID).locator('button[aria-pressed]').count()) > 0,
-    `[${skin}] au moins un drapeau sur une rangée traduite non voilée`,
+    (await rowOf(TRANSLATED_UNVEILED_WITNESS_ID).locator('[data-kit-translation-mark]').count()) > 0,
+    `[${skin}] l'action de traduction paraît sur une rangée traduite non voilée`,
   );
 
   // 1 — au repos, aucune fuite du contenu flouté.

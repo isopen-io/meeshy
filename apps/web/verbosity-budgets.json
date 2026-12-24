@@ -105,8 +105,8 @@
       "firstScreen": 28
     },
     "c-conversation": {
-      "total": 128,
-      "firstScreen": 97
+      "total": 134,
+      "firstScreen": 102
     },
     "calls": {
       "total": 48,
@@ -337,7 +337,7 @@
       "firstScreen": 27
     },
     "settings": {
-      "total": 51,
+      "total": 69,
       "firstScreen": 32
     },
     "settings-appareils-chiffres": {
@@ -659,15 +659,15 @@
     },
     "c-conversation": {
       "de": {
-        "total": 136,
-        "firstScreen": 104
+        "total": 128,
+        "firstScreen": 97
       },
       "a": {
-        "total": 137,
-        "firstScreen": 104
+        "total": 134,
+        "firstScreen": 102
       },
-      "motif": "Le vocal dit son avancement par un pourcentage à 12 h de l'anneau du bouton lecture (« 0 % », deux signes que le relevé compte pour deux mots) et son temps sur l'onde ; la vitesse, elle, ne vient plus qu'avec l'écoute : un mot de plus, un repère et le geste qui ouvre le plein écran, pas de la prose. Relèvement précédent (#18392, 103 → 104 au premier écran) : la citation d'un média coule nom et libellé sur une ligne au lieu de trois étages",
-      "issue": 21529
+      "motif": "L'original s'affiche par défaut (#26310) : chaque message écrit dans une langue que la personne ne lit pas porte « Original · Voir en français », le geste qui remplace les drapeaux. C'est la commande elle-même, pas une explication",
+      "issue": 26314
     },
     "me-progression-ligue": {
       "de": {
@@ -755,15 +755,15 @@
     },
     "settings": {
       "de": {
-        "total": 53,
-        "firstScreen": 36
-      },
-      "a": {
-        "total": 57,
+        "total": 51,
         "firstScreen": 32
       },
-      "motif": "« Enregistrer dans la galerie » quitte le volet Confidentialité pour la section Médias de l'accueil, là où MediaDownloadSettingsView.swift:84-96 la pose : quatre mots qui changent de place, aucun texte d'explication ajouté",
-      "issue": 21807
+      "a": {
+        "total": 69,
+        "firstScreen": 32
+      },
+      "motif": "Une bascule de plus, « Traduire automatiquement », éteinte par défaut (#26310), et la phrase qui dit sa limite avant qu'on l'allume : c'est là que la personne choisit de ne plus lire l'original",
+      "issue": 26314
     },
     "home": {
       "de": {

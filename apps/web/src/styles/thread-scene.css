@@ -340,6 +340,31 @@ ol > li:has([data-elected='true']) ~ li {
   inset-inline-start: calc(var(--focus-card-margin) - var(--focus-text-indent) - var(--focus-card-inset-x));
 }
 
+/* LA BANDE PARTAGE SA LIGNE AVEC LE TAMPON (#26314) : « Original · Voir en
+   français » y poussait les réactions SOUS l'heure, où le doigt ne les
+   atteignait plus. Le geste reste, la mention se lit déjà au repos. */
+.focus-strip [data-kit-translation-mention],
+.focus-strip [data-kit-translation-dot] {
+  display: none;
+}
+.focus-strip [data-kit-translation-mark] {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+/* À côté de réactions, le geste se réduit à son glyphe : la capsule entière est le
+   bouton, son libellé reste lu (`font-size: 0` ne le retire pas de l'arbre). */
+.focus-strip[data-compact] .focus-chip:has([data-kit-translation-mark]) {
+  position: relative;
+}
+.focus-strip[data-compact] .kit-translation__toggle {
+  position: absolute;
+  inset: 0;
+  font-size: 0;
+}
+.focus-strip[data-compact] .kit-translation__toggle::after {
+  inset-inline: -2px;
+}
+
 .focus-stamp {
   position: absolute;
   bottom: 0;

@@ -316,7 +316,7 @@ const noRowCarriesContinuousPerspective = (page) =>
 
 // --- 1 : le défaut est SCRIPT (#8147, directive porteur 2026-09-26), mesuré au DOM.
 {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR' });
   await setScheme(context, 'dark');
   const page = await pageÀInstantFigé(context);
   await page.goto(`${BASE}/c/c-deploiement`, { waitUntil: 'load' });
@@ -405,29 +405,24 @@ const noRowCarriesContinuousPerspective = (page) =>
      correcte, dans une autre langue. Un gate n'épingle pas une chaîne
      TRADUISIBLE : `data-prism-toggle` est posé pour être trouvé, et il ne
      change avec aucune langue. */
-  /* LES DRAPEAUX PORTENT LE GESTE (#7599) — un message traduit montre ses
-     drapeaux, et la pastille 🌐 se tait devant eux (chaque état dit une fois,
-     miroir iOS #7603). Le contrôle mesuré est donc le drapeau NON pressé de
-     la rangée, puis le drapeau qui l'était, pour revenir. */
-  const row = page.locator('main li [data-reading-mode]:has(button[data-prism-flag][aria-pressed="false"])').first();
-  expect((await row.count()) > 0, 'un message traduit porte ses drapeaux');
-  const otherFlag = row.locator('button[data-prism-flag][aria-pressed="false"]').first();
-  const servedFlag = row.locator('button[data-prism-flag][aria-pressed="true"]').first();
-  const servedCode = (await servedFlag.count()) > 0 ? await servedFlag.getAttribute('data-prism-flag') : null;
+  /* LA MARQUE PORTE LE GESTE (#26314) — un message étranger s'affiche dans sa
+     langue d'origine, sous « Voir en … » : le toucher sert la traduction, et le
+     même bouton (« Voir l'original ») ramène. */
+  const row = page.locator('main li [data-reading-mode]:has([data-kit-translation-mark] button)').first();
+  expect((await row.count()) > 0, "un message traduisible porte l'action de traduction");
+  const marque = row.locator('[data-kit-translation-mark] button').first();
   const langOf = async () => row.evaluate((el) => el.querySelector('p[lang]')?.getAttribute('lang') ?? null);
   const beforeLang = await langOf();
-  await otherFlag.click();
+  await marque.click();
   await page.waitForTimeout(200);
   const afterLang = await langOf();
   expect(
     afterLang !== null && afterLang !== beforeLang,
-    `toucher un autre drapeau CHANGE la langue lue (le contrôle a un effet) — ${beforeLang} → ${afterLang}`,
+    `toucher la marque CHANGE la langue lue (le contrôle a un effet) — ${beforeLang} → ${afterLang}`,
   );
-  if (servedCode !== null) {
-    await row.locator(`button[data-prism-flag="${servedCode}"]`).first().click();
-    await page.waitForTimeout(200);
-    expect((await langOf()) === beforeLang, 'retoucher le drapeau servi ramène la langue d’avant');
-  }
+  await marque.click();
+  await page.waitForTimeout(200);
+  expect((await langOf()) === beforeLang, "retoucher la marque ramène la langue d'avant");
 
   /**
    * --- défaut 10 : le SAUT de citation a un EFFET (le bouton ne faisait
@@ -465,7 +460,7 @@ const noRowCarriesContinuousPerspective = (page) =>
  * rien).
  */
 {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR' });
   await setScheme(context, 'dark');
   await preferFocal(context);
   const page = await pageÀInstantFigé(context);
@@ -1053,7 +1048,7 @@ const noRowCarriesContinuousPerspective = (page) =>
 
 // --- 5 : `prefers-reduced-motion: reduce` — aucune perspective posée.
 {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR', reducedMotion: 'reduce' });
   await setScheme(context, 'dark');
   await preferFocal(context);
   const page = await pageÀInstantFigé(context);
@@ -1139,8 +1134,8 @@ const noRowCarriesContinuousPerspective = (page) =>
      la pastille 🌐 à côté de ses drapeaux (chaque état se dit une fois) : le
      premier contrôle `tap-target-22` de la ligne basse de m1 est désormais
      son drapeau d'origine, et c'est lui dont la zone tactile se mesure. */
-  const pastille = page.locator('main li [data-row="m1"] button[data-prism-flag]').first();
-  expect((await pastille.count()) > 0, 'un message traduit porte son drapeau (mouvement réduit)');
+  const pastille = page.locator('main li [data-row="m1"] [data-kit-translation-mark] button').first();
+  expect((await pastille.count()) > 0, "un message traduisible porte l'action de traduction (mouvement réduit)");
   const tapTarget = await pastille.evaluate((el) => {
     const r = el.getBoundingClientRect();
     const probe = (dx, dy) => {
@@ -1164,7 +1159,7 @@ const noRowCarriesContinuousPerspective = (page) =>
     };
   });
   expect(
-    tapTarget.w < 44 && tapTarget.hitsAbove && tapTarget.hitsLeft,
+    tapTarget.h < 44 && tapTarget.hitsAbove && tapTarget.hitsLeft,
     `la pastille dessine ${tapTarget.w}×${tapTarget.h} mais sa zone TACTILE réelle excède sa boîte visuelle vers le haut et la gauche (${JSON.stringify(tapTarget)})`,
   );
 
@@ -1190,7 +1185,7 @@ const noRowCarriesContinuousPerspective = (page) =>
      `<main>` (clippé par `overflow-y-auto`) — `elementFromPoint` y répond
      l'en-tête ou rien du tout, un faux positif qui n'a rien à voir avec le
      défaut mesuré ici. On repart du conteneur direct de la pastille. */
-  const rowButtons = pastille.locator('xpath=..').locator('.tap-target-22');
+  const rowButtons = pastille.locator('xpath=ancestor::*[@data-row-bottom-line]').locator('button');
   const rowButtonCount = await rowButtons.count();
   /**
    * `>= 2`, PAS `>= 3` (correction D-23, #5676) : la bande de drapeaux
@@ -1205,7 +1200,7 @@ const noRowCarriesContinuousPerspective = (page) =>
   /* `>= 1` depuis #7599 : la pastille ne coexiste plus avec les drapeaux,
      donc la frontière pastille/drapeau que ce témoin gardait n'existe plus ;
      chaque bouton présent doit toujours posséder l'intérieur de sa boîte. */
-  expect(rowButtonCount >= 1, `la ligne basse porte au moins le drapeau de la langue d’origine (${rowButtonCount} trouvés)`);
+  expect(rowButtonCount >= 1, `la ligne basse porte au moins l’action de traduction (${rowButtonCount} trouvés)`);
   for (let i = 0; i < rowButtonCount; i += 1) {
     const btn = rowButtons.nth(i);
     const label = (await btn.getAttribute('aria-label')) ?? (await btn.getAttribute('title')) ?? `#${i}`;
