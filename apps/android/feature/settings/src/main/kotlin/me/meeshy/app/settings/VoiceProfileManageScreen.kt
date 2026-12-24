@@ -148,20 +148,21 @@ private fun LoadedProfile(
     val tint = MeeshyPalette.TrackingAccent
     var confirmingDelete by rememberSaveable { mutableStateOf(false) }
     SettingsGroup(statusLabel(profile.status), MeeshyIcons.WaveformMic, tint) {
-        SettingsRow(icon = MeeshyIcons.Info, title = statusDescription(profile.status), color = tint)
-        profile.quality?.let { quality ->
+        if (profile.status == VoiceProfileStatus.EXPIRED) {
+            SettingsRow(icon = MeeshyIcons.Info, title = stringResource(R.string.voice_profile_status_expired_action), color = tint)
             SettingsSeparator(tint)
-            ProfileFactRow(MeeshyIcons.Sparkles, stringResource(R.string.voice_profile_quality), NumberFormat.getPercentInstance().format(quality), tint)
         }
-        SettingsSeparator(tint)
+        profile.quality?.let { quality ->
+            ProfileFactRow(MeeshyIcons.Sparkles, stringResource(R.string.voice_profile_quality), NumberFormat.getPercentInstance().format(quality), tint)
+            SettingsSeparator(tint)
+        }
         ProfileFactRow(MeeshyIcons.Waveform, stringResource(R.string.voice_profile_samples), profile.sampleCount.toString(), tint)
         SettingsSeparator(tint)
         ProfileFactRow(MeeshyIcons.Timer, stringResource(R.string.voice_profile_total_duration), clockLabel(profile.totalDurationSeconds), tint)
     }
     SettingsGroup(stringResource(R.string.voice_profile_cloning_enabled), MeeshyIcons.RecordVoice, tint) {
         NotificationToggleRow(
-            label = stringResource(R.string.voice_profile_cloning_enabled),
-            subtitle = stringResource(R.string.voice_profile_cloning_description),
+            label = stringResource(R.string.voice_profile_cloning_toggle),
             checked = state.isCloningEnabled,
             onCheckedChange = onCloningChange,
             icon = MeeshyIcons.RecordVoice,
@@ -214,12 +215,6 @@ private fun EmptyProfile(onCreate: () -> Unit) {
             style = MaterialTheme.typography.titleMedium,
             color = MeeshyTheme.tokens.textPrimary,
         )
-        Text(
-            text = stringResource(R.string.voice_profile_empty_description),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MeeshyTheme.tokens.textSecondary,
-            textAlign = TextAlign.Center,
-        )
         Button(
             onClick = onCreate,
             colors = ButtonDefaults.buttonColors(containerColor = MeeshyPalette.TrackingAccent, contentColor = Color.White),
@@ -271,11 +266,6 @@ private fun VoiceProfileErrorToast(error: VoiceProfileManageError?, onShown: () 
 @Composable
 private fun statusLabel(status: VoiceProfileStatus): String = stringResource(
     if (status == VoiceProfileStatus.EXPIRED) R.string.voice_profile_status_expired_label else R.string.voice_profile_status_ready_label,
-)
-
-@Composable
-private fun statusDescription(status: VoiceProfileStatus): String = stringResource(
-    if (status == VoiceProfileStatus.EXPIRED) R.string.voice_profile_status_expired_description else R.string.voice_profile_status_ready_description,
 )
 
 internal fun clockLabel(totalSeconds: Int): String = String.format(Locale.ROOT, "%d:%02d", totalSeconds / 60, totalSeconds % 60)

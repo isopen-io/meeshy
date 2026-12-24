@@ -59,7 +59,7 @@ class VoiceProfileManageContentTest {
     fun `un profil existant montre le clonage actif et le coupe d'un toucher`() {
         val taps = show(loaded)
 
-        compose.onNodeWithText("Voice cloning active", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Audio translations will use your voice", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("1:15", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Audio translations will use your voice").performScrollTo().performClick()
 

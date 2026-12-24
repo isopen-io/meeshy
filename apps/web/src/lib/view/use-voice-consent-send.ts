@@ -43,7 +43,7 @@ export function useVoiceConsentBeforeSend(params: {
       settle: (attachments) => {
         if (loaded.current === null || isSealed()) return null;
         loaded.current.announceWith(announce);
-        return loaded.current.before({ attachments, endToEnd: false });
+        return loaded.current.before({ attachments, endToEnd: isSealed });
       },
     }),
     [isSealed, announce, load],

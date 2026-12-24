@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { pendingAttachmentOf, type PendingAttachment } from '@/lib/send/attachments';
+import type { ComposeProtection } from '@/lib/send/compose-protection';
 import type { DraftPiecesPort } from '@/lib/view/use-draft-pieces';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -35,10 +36,10 @@ function rig(kept: readonly PendingAttachment[]) {
         settle.fail = () => reject(new Error('panne'));
       }),
   };
-  const elementOf = (binding = 'u_ada\u0000c-1') => (
+  const elementOf = (binding = 'u_ada\u0000c-1', protection: ComposeProtection = {}) => (
     <Composer
       onSend={({ text, attachments }) => sent.push({ text, pieces: attachments.map((one) => one.name) })}
-      draft={{ text: 'Écoute ça', language: 'fr', protection: {} }}
+      draft={{ text: 'Écoute ça', language: 'fr', protection }}
       draftPieces={{ ...port, binding }}
       beforeSend={beforeSend}
     />
@@ -105,6 +106,14 @@ describe('Composer — l’envoi retenu garde le vocal', () => {
     expect(sent).toEqual([{ text: 'Écoute ça', pieces: ['vocal.webm'] }]);
     expect(field().value).toBe('');
     expect(saves.at(-1)).toEqual([]);
+  });
+
+  test('vue unique, que le brouillon ne garde pas : rien ne se retient, le vocal part aussitôt', async () => {
+    const { sent, elementOf } = rig([voice()]);
+    await mountWith(elementOf('u_ada\u0000c-1', { viewOnce: true }));
+    await pressSend();
+
+    expect(sent).toEqual([{ text: 'Écoute ça', pieces: ['vocal.webm'] }]);
   });
 
   test('question en panne : le message part quand même', async () => {

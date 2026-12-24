@@ -36,7 +36,7 @@ import {
   pickContact,
 } from '@/lib/send/contact-card';
 import type { ParsedVCard } from '@meeshy/shared/types/contact-card';
-import { characterCounterOf, type ComposeProtection } from '@/lib/send/compose-protection';
+import { characterCounterOf, isProtectedComposition, type ComposeProtection } from '@/lib/send/compose-protection';
 import { composeWordCount } from '@/lib/send/compose-language';
 import { lineAboveAddRoom, lineCharacterCount, linePlacement, nextLineStage, offersSticker, pendingDot, sendVisible, type LineStage } from '@/lib/send/composer-one-line';
 import { composerAtRest } from '@/lib/send/composer-rest';
@@ -539,6 +539,7 @@ export const Composer = memo(function Composer({
   const held = useHeldSend({
     before: beforeSend,
     binding: draftPieces?.binding,
+    kept: draftPieces !== undefined && !isProtectedComposition(effective),
     pending: () => draftNow.current.pending,
     hold: (attachments) => {
       draftNow.current = { ...draftNow.current, pending: attachments };

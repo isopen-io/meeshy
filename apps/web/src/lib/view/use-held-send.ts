@@ -26,12 +26,16 @@ const gathered = (kept: readonly PendingAttachment[], sent: readonly PendingAtta
  * - **une question en panne libère l'envoi** ;
  * - **composeur quitté, ou repris par un autre lecteur (`binding`)** : rien ne
  *   part d'ici, le brouillon garde tout. Envoyer depuis un écran démonté
- *   laisserait une seconde copie au composeur suivant.
+ *   laisserait une seconde copie au composeur suivant ;
+ * - **ce que le brouillon refuse de garder ne se retient pas** (`kept`) : une
+ *   vue unique ou un flou retenus seraient perdus en quittant l'écran.
  */
 export function useHeldSend(params: {
   readonly before: BeforeSend | undefined;
   /** (lecteur, conversation) du brouillon. */
   readonly binding: string | undefined;
+  /** `false` : cette composition n'entre pas au brouillon. */
+  readonly kept: boolean;
   readonly pending: () => readonly PendingAttachment[];
   readonly hold: (attachments: readonly PendingAttachment[]) => void;
   readonly release: (textScaleStep: number) => void;
@@ -48,12 +52,12 @@ export function useHeldSend(params: {
   }, []);
 
   return useCallback((attachments: readonly PendingAttachment[], textScaleStep: number) => {
-    const { before, binding, pending, hold } = latest.current;
+    const { before, binding, kept, pending, hold } = latest.current;
     if (holding.current) {
       hold(gathered(pending(), attachments));
       return true;
     }
-    const question = before?.settle(attachments) ?? null;
+    const question = kept ? (before?.settle(attachments) ?? null) : null;
     if (question === null) return false;
     holding.current = true;
     hold(attachments);

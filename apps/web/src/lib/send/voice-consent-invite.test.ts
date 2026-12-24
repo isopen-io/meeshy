@@ -27,7 +27,7 @@ function rig(over: Partial<VoiceConsentInviteDeps> & { readonly accepts?: boolea
     waitAtMostMs: 5,
     ...deps,
   });
-  return { before: (piece = vocal, endToEnd = false) => invite.before({ attachments: [photo, piece], endToEnd }), seen };
+  return { invite, before: (piece = vocal, endToEnd = false) => invite.before({ attachments: [photo, piece], endToEnd: () => endToEnd }), seen };
 }
 
 describe('l’invite au premier vocal', () => {
@@ -87,12 +87,33 @@ describe('l’invite au premier vocal', () => {
     expect(rig({ account: () => null }).before()).toBeNull();
   });
 
-  test('accord refusé, en panne ou sans réponse : c’est dit, et le vocal part', async () => {
+  test('la conversation passe en bout en bout pendant la question : rien ne s’accorde', async () => {
+    let sealed = false;
+    const { invite, seen } = rig({
+      ask: async (accept) => {
+        sealed = true;
+        await accept();
+      },
+    });
+    await invite.before({ attachments: [vocal], endToEnd: () => sealed });
+    expect(seen.granted).toBe(0);
+  });
+
+  test('accord lent : le vocal part sans annoncer un échec, qui ne se dit que s’il arrive', async () => {
+    let settle: (outcome: VoiceRightOutcome) => void = () => undefined;
+    const { before, seen } = rig({ grant: () => new Promise((resolve) => void (settle = resolve)) });
+    await before();
+    expect(seen.notSaved).toBe(0);
+    settle({ status: 'refused' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(seen.notSaved).toBe(1);
+  });
+
+  test('accord refusé ou en panne : c’est dit, et le vocal part', async () => {
     const refused = rig({ outcome: { status: 'refused' } });
     const broken = rig({ grant: () => Promise.reject(new Error('réseau')) });
-    const silent = rig({ grant: () => new Promise<VoiceRightOutcome>(() => undefined) });
-    for (const { before } of [refused, broken, silent]) await before();
-    expect([refused.seen.notSaved, broken.seen.notSaved, silent.seen.notSaved]).toEqual([1, 1, 1]);
+    for (const { before } of [refused, broken]) await before();
+    expect([refused.seen.notSaved, broken.seen.notSaved]).toEqual([1, 1]);
   });
 
   test('l’invite ne peut pas s’afficher : le vocal part quand même', async () => {

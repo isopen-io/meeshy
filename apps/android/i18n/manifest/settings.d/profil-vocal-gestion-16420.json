@@ -24,12 +24,6 @@
         },
         {
           "catalog": "app",
-          "iosKey": "voice.profile.status.ready.description",
-          "androidName": "voice_profile_status_ready_description",
-          "status": "candidate"
-        },
-        {
-          "catalog": "app",
           "iosKey": "voice.profile.status.expired.label",
           "androidName": "voice_profile_status_expired_label",
           "status": "candidate"
@@ -37,7 +31,7 @@
         {
           "catalog": "app",
           "iosKey": "voice.profile.status.expired.description",
-          "androidName": "voice_profile_status_expired_description",
+          "androidName": "voice_profile_status_expired_action",
           "status": "candidate"
         },
         {
@@ -67,7 +61,7 @@
         {
           "catalog": "app",
           "iosKey": "voice.profile.cloningDescription",
-          "androidName": "voice_profile_cloning_description",
+          "androidName": "voice_profile_cloning_toggle",
           "status": "candidate"
         },
         {
@@ -110,12 +104,6 @@
           "catalog": "app",
           "iosKey": "voice.profile.empty.title",
           "androidName": "voice_profile_empty_title",
-          "status": "candidate"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "voice.profile.empty.description",
-          "androidName": "voice_profile_empty_description",
           "status": "candidate"
         },
         {

@@ -27,37 +27,46 @@ type SentPiece = { readonly file: { readonly type: string } };
 
 export const carriesVoice = (attachments: readonly SentPiece[]): boolean => attachments.some(({ file }) => file.type.startsWith('audio/'));
 
-function within<T>(ms: number, work: Promise<T>, otherwise: T): Promise<T> {
+function within(ms: number, work: Promise<void>): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const silence = new Promise<T>((resolve) => {
-    timer = setTimeout(() => resolve(otherwise), ms);
+  const silence = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, ms);
   });
-  return Promise.race([work.catch(() => otherwise), silence]).finally(() => clearTimeout(timer));
+  return Promise.race([work, silence]).finally(() => clearTimeout(timer));
 }
 
 export type VoiceConsentInvite = {
   /** Ce qui doit se régler avant l'envoi ; `null` : l'envoi part tout de suite. Ne rejette jamais. */
-  readonly before: (input: { readonly attachments: readonly SentPiece[]; readonly endToEnd: boolean }) => Promise<void> | null;
+  readonly before: (input: { readonly attachments: readonly SentPiece[]; readonly endToEnd: () => boolean }) => Promise<void> | null;
 };
 
 export function createVoiceConsentInvite(deps: VoiceConsentInviteDeps): VoiceConsentInvite {
   const invited = new Set<string>();
   const waitAtMostMs = deps.waitAtMostMs ?? CONSENT_WAITS_AT_MOST_MS;
 
-  /** L'accord est celui du compte à qui la question a été posée : la session passée à un autre, rien ne s'écrit. */
-  const acceptFor = (account: string) => async (): Promise<void> => {
-    if (deps.account() !== account) return;
-    const outcome = await within<VoiceRightOutcome>(waitAtMostMs, deps.grant(), { status: 'refused' });
-    if (outcome.status !== 'saved') deps.onNotSaved();
+  /**
+   * L'accord est celui du compte à qui la question a été posée, dans une
+   * conversation encore en clair : sinon rien ne s'écrit. On ne l'attend qu'un
+   * temps ; seul un échec CONSTATÉ se dit, même s'il arrive après l'envoi.
+   */
+  const acceptFor = (account: string, endToEnd: () => boolean) => async (): Promise<void> => {
+    if (deps.account() !== account || endToEnd()) return;
+    const settled = deps.grant().then(
+      ({ status }) => {
+        if (status !== 'saved') deps.onNotSaved();
+      },
+      () => deps.onNotSaved(),
+    );
+    await within(waitAtMostMs, settled);
   };
 
   return {
     before: ({ attachments, endToEnd }) => {
-      if (endToEnd || !carriesVoice(attachments)) return null;
+      if (endToEnd() || !carriesVoice(attachments)) return null;
       const account = deps.account();
       if (account === null || invited.has(account) || !deps.knownMissing()) return null;
       invited.add(account);
-      return deps.ask(acceptFor(account)).catch(() => undefined);
+      return deps.ask(acceptFor(account, endToEnd)).catch(() => undefined);
     },
   };
 }

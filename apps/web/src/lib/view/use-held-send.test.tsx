@@ -30,6 +30,7 @@ test('un second vocal reçu pendant la question rejoint le plateau, et part avec
     held = useHeldSend({
       before,
       binding: 'u_ada',
+      kept: true,
       pending: () => plate,
       hold: (next) => void (plate = next),
       release: () => void sent.push(plate.map(({ name }) => name)),

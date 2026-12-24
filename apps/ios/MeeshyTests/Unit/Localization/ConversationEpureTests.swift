@@ -354,13 +354,14 @@ final class ConversationEpureTests: XCTestCase {
 
     // MARK: - Le talkie : la phrase qui le dit est visible, le (i) répond à une question
 
-    /// Un consentement ne se raccourcit pas au point de taire ce qu'il autorise (revue #18078) : la transcription,
-    /// la traduction dans la langue de chaque destinataire ET la voix clonée, dans les sept langues.
+    /// Un consentement ne se raccourcit pas au point de taire ce qu'il autorise (revue #18078) : le traitement de la voix,
+    /// pour transcrire ET traduire, dans les sept langues. « Activer » n'accorde rien d'autre (#26306) : le message dit
+    /// que le clonage n'est pas activé, il se demande à part.
     func test_voiceConsent_saysEverythingItAuthorizes_inEveryLanguage() throws {
         let app = try Self.catalog(Self.appCatalogPath)
         let consent = try XCTUnwrap(app["conversation.voiceConsent.message"])
         let french = try XCTUnwrap(consent["fr"])
-        for clause in ["transcrits", "traduits", "la langue de chaque destinataire", "avec votre voix"] {
+        for clause in ["le traitement de votre voix", "transcrire", "traduire", "Le clonage de votre voix n'est pas activé"] {
             XCTAssertTrue(french.contains(clause), "le consentement tait « \(clause) » : \(french)")
         }
         for language in Self.otherLanguages {

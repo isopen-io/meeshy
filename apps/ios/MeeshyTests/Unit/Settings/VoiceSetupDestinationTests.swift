@@ -41,6 +41,14 @@ final class VoiceSetupDestinationTests: XCTestCase {
         XCTAssertEqual(VoiceSetupDestination.resolve(.transcription, state: state(consent: true, transcription: false)), .transcription)
     }
 
+    /// #26306 — la transcription n'exige pas de profil vocal : l'assistant n'a rien à recueillir.
+    func test_resolve_withVoiceDataOnly_transcriptionGap_opensTranscription() {
+        let voiceDataOnly = VoiceSetupState(voiceConsentGranted: false, transcriptionEnabled: false, voiceDataConsentGranted: true)
+
+        XCTAssertEqual(VoiceSetupDestination.resolve(.transcription, state: voiceDataOnly), .transcription)
+        XCTAssertEqual(VoiceSetupDestination.resolve(.voice, state: voiceDataOnly), .createProfile)
+    }
+
     // MARK: - Les Réglages ouvrent la destination d'eux-mêmes
 
     func test_destination_focusesTheSettingThatOpensItsSheet() {
