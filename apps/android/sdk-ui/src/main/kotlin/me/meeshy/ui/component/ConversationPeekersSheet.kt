@@ -109,12 +109,6 @@ internal fun ConversationPeekersSheetContent(subject: ConversationPeekSubject, a
         } else {
             PeerHeader(subject = subject, isPeeking = peer in peekers, accent = accent, onClose = onClose)
             EpisodeList(episodes = rememberPeekEpisodes(subject.conversationId, peer), accent = accent, modifier = Modifier.weight(1f, fill = false))
-            Text(
-                text = stringResource(R.string.conversation_peek_sheet_kept_here),
-                color = MeeshyTheme.tokens.textSecondary,
-                fontSize = MeeshyFontSize.subhead,
-                modifier = Modifier.padding(horizontal = EDGE),
-            )
         }
     }
 }

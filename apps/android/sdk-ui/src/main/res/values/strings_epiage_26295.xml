@@ -23,5 +23,4 @@
     <string name="conversation_peek_sheet_started">Started</string>
     <string name="conversation_peek_sheet_stopped">Stopped</string>
     <string name="conversation_peek_sheet_ongoing">Ongoing</string>
-    <string name="conversation_peek_sheet_kept_here">Kept on this phone only, erased when you leave Meeshy.</string>
 </resources>

@@ -26,5 +26,4 @@
     <string name="conversation_peek_sheet_started">Começou</string>
     <string name="conversation_peek_sheet_stopped">Parou</string>
     <string name="conversation_peek_sheet_ongoing">Em curso</string>
-    <string name="conversation_peek_sheet_kept_here">Guardado só neste telefone, apagado quando você sai do Meeshy.</string>
 </resources>
