@@ -23,6 +23,7 @@ import { ListeningOrbit } from './listening-orbit';
 import type { BatteryBadge } from '@/lib/battery/battery-view';
 import type { PhoneUnreachableBadge } from '@/lib/phone-reachability/phone-reachability-view';
 import { AvatarCircleBadge, type AvatarCircle } from './avatar-circle-badge';
+import { AvatarPeekBadge } from './avatar-peek-badge';
 import { AvatarBatteryBadge } from './battery-glyph';
 import { AvatarPhoneUnreachableBadge } from './phone-reachability-glyph';
 
@@ -266,6 +267,11 @@ export type AvatarProps = {
    * cercle, soi, un groupe) : rien.
    */
   circle?: AvatarCircle;
+  /**
+   * **ON ÉPIE CETTE CONVERSATION** (#26258) — 👀 en haut, côté fin. `ConversationAvatar` seul le pose, pour l'avatar
+   * d'une conversation listée ; la ligne le dit au lecteur d'écran (`PeekSpoken`). Absent : l'avatar d'une personne.
+   */
+  peek?: boolean;
 };
 
 /**
@@ -334,6 +340,7 @@ export function renderAvatar({
   battery,
   unreachable,
   circle,
+  peek: peeked,
 }: Omit<AvatarProps, 'ring' | 'ringRoom' | 'ringDecor' | 'ringOutset'>, storyRingSeparated = false, adornedByFrame = false) {
   const showsImage = src !== undefined && src !== '';
   const resolvedSrc = showsImage ? attachmentSrc(src) : undefined;
@@ -356,7 +363,7 @@ export function renderAvatar({
      le cadre qui la pose AU-DESSUS de ses films, à l'échelle de l'empreinte (`adornmentLayer`). */
   const badges = adornedByFrame
     ? null
-    : adornmentLayer({ size, presence, here, hereActive, hereFocused, name, profileUsername, mood, moodPostId, moodStill, moodAuthorId, outOfTabOrder, listening, battery, unreachable, circle }, false);
+    : adornmentLayer({ size, presence, here, hereActive, hereFocused, name, profileUsername, mood, moodPostId, moodStill, moodAuthorId, outOfTabOrder, listening, battery, unreachable, circle, peek: peeked }, false);
   const corps = (
     /* `block` — et ce n'est pas décoratif : un `<span>` reste INLINE, et un
        élément inline non remplacé IGNORE `width`/`height`. Dans un parent
@@ -496,7 +503,7 @@ export function renderAvatar({
   );
 }
 
-type AdornmentKey = 'presence' | 'here' | 'hereActive' | 'hereFocused' | 'name' | 'profileUsername' | 'mood' | 'moodPostId' | 'moodStill' | 'moodAuthorId' | 'outOfTabOrder' | 'listening' | 'battery' | 'unreachable' | 'circle';
+type AdornmentKey = 'presence' | 'here' | 'hereActive' | 'hereFocused' | 'name' | 'profileUsername' | 'mood' | 'moodPostId' | 'moodStill' | 'moodAuthorId' | 'outOfTabOrder' | 'listening' | 'battery' | 'unreachable' | 'circle' | 'peek';
 type AdornmentProps = { readonly size: number } & { readonly [Key in AdornmentKey]?: AvatarProps[Key] | undefined };
 
 const drawnMoodOf = (mood: string | undefined, size: number): string | undefined =>
@@ -517,7 +524,7 @@ function moodPeekOf({ size, name, profileUsername, mood, moodAuthorId, outOfTabO
  * avec le visage, et deux lignes voisines portent les mêmes badges à la même place.
  */
 export function adornmentLayer(
-  { size, presence, here = false, hereActive = false, hereFocused = false, name, profileUsername, mood, moodPostId, moodStill = false, moodAuthorId, outOfTabOrder, listening, battery, unreachable, circle }: AdornmentProps,
+  { size, presence, here = false, hereActive = false, hereFocused = false, name, profileUsername, mood, moodPostId, moodStill = false, moodAuthorId, outOfTabOrder, listening, battery, unreachable, circle, peek }: AdornmentProps,
   framed: boolean,
 ): ReactElement {
   const adornments = resolveAvatarAdornments({ nominal: size, here });
@@ -532,6 +539,7 @@ export function adornmentLayer(
       {listening === undefined ? null : <ListeningOrbit band={listening} size={size} />}
       {unreachable !== undefined ? <AvatarPhoneUnreachableBadge size={size} /> : battery === undefined ? null : <AvatarBatteryBadge badge={battery} size={size} />}
       {circle === undefined ? null : <AvatarCircleBadge circle={circle} size={size} />}
+      {peek === undefined ? null : <AvatarPeekBadge shown={peek} size={size} />}
       {drawnMood === undefined ? (
         /* `data-presence` — L'ANCRE de la pastille (revue #5935) : elle porte
            l'ÉTAT servi (`here`/`online`/`away`/`idle`), donc « point VERT » se

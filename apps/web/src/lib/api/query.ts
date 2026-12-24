@@ -36,6 +36,7 @@ import { messagesQuery } from './messages';
 import { joinThreadWindows } from './messages-window';
 import { useAnchoredThread } from './use-anchored-thread';
 import { appQueryClient } from './query-client';
+import { noteConversationEngaged } from './peek-engagement';
 import { performReaction, type PerformReactionResult } from './reactions';
 import { reportComment, reportPost, type ReportOutcome, type ReportReason } from './reports';
 import { STORIES_QUERY_PREFIX } from './stories';
@@ -409,6 +410,7 @@ export function discardSendAction(params: { readonly conversationId: string; rea
  * jamais une seconde écriture du plan optimiste.
  */
 export function reactAction(conversationId: string, messageId: string, emoji: string): Promise<PerformReactionResult> {
+  noteConversationEngaged(conversationId);
   return performReaction({ conversationId, messageId, emoji, deps: { ...apiDeps, queryClient: appQueryClient } });
 }
 
