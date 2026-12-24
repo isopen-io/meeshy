@@ -63,6 +63,7 @@ export function MessageTranslationMark({ translation, message, members }: { read
   };
   return (
     <MeeshyTranslationMark
+      className="message-translation"
       isShowingOriginal={isShowingOriginal}
       words={words}
       isPending={isPending}
