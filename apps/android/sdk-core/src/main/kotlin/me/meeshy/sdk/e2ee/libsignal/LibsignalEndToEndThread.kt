@@ -32,6 +32,7 @@ import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.e2ee.piece.EndToEndPieceStore
 import me.meeshy.sdk.outbox.OutboxIds
 import me.meeshy.sdk.outbox.OutboxKind
+import me.meeshy.sdk.outbox.OutboxEnqueueResult
 import me.meeshy.sdk.outbox.OutboxLanes
 import me.meeshy.sdk.outbox.OutboxMutation
 import me.meeshy.sdk.outbox.OutboxRepository
@@ -113,18 +114,34 @@ internal class LibsignalEndToEndThread @Inject constructor(
         database.withTransaction {
             messageDao.upsertAll(listOf(sealedBubble(conversationId, cid, language, sender, replyToId, now, LocalSendState.SENDING)))
         }
-        outboxRepository.enqueue(
-            OutboxMutation(
-                kind = OutboxKind.SEND_E2EE_MESSAGE,
-                lane = OutboxLanes.forMessage(conversationId),
-                targetId = conversationId,
-                payload = MeeshyApi.json.encodeToString(
-                    EndToEndSendPayload(conversationId, peerUserId, cid, effects.takeIf { it != MessageEffects() }, sealedOnly),
-                ),
-                cmid = cid,
+        val mutation = OutboxMutation(
+            kind = OutboxKind.SEND_E2EE_MESSAGE,
+            lane = OutboxLanes.forMessage(conversationId),
+            targetId = conversationId,
+            payload = MeeshyApi.json.encodeToString(
+                EndToEndSendPayload(conversationId, peerUserId, cid, effects.takeIf { it != MessageEffects() }, sealedOnly),
             ),
+            cmid = cid,
         )
+        val accepted = try {
+            outboxRepository.tryEnqueue(mutation) is OutboxEnqueueResult.Accepted
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Timber.w("e2ee send not queued: %s", failure.javaClass.simpleName)
+            false
+        }
+        if (!accepted) {
+            // Audit #22297 — une ligne refusée ne laisse ni bulle « en cours » pour toujours, ni clair au coffre.
+            withdrawUnqueued(sender.id, cid)
+            error("end-to-end send could not be queued")
+        }
         return cid
+    }
+
+    private suspend fun withdrawUnqueued(userId: String, cid: String) {
+        messageDao.deleteByIds(listOf(cid))
+        if (!runtime.erase(userId, listOf(cid))) erasures.recordNamed(listOf(cid))
     }
 
     /** La bulle optimiste d'un envoi scellé : Room n'en porte que le littéral. */

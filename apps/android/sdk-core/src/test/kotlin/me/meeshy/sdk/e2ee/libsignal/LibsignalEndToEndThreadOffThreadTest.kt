@@ -8,7 +8,9 @@ import me.meeshy.sdk.conversation.LocalSendState
 import me.meeshy.sdk.conversation.MessageCollaboratorHarness
 import me.meeshy.sdk.conversation.runHarnessTest
 import me.meeshy.sdk.model.MeeshyUser
+import me.meeshy.sdk.outbox.OutboxEnqueueResult
 import me.meeshy.sdk.outbox.OutboxLanes
+import me.meeshy.sdk.outbox.OutboxRepository
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -23,10 +25,49 @@ class LibsignalEndToEndThreadOffThreadTest {
         coEvery { remember(any(), any(), any()) } returns keeps
     }
 
-    private fun thread(harness: MessageCollaboratorHarness, runtime: EndToEndMessagingRuntime) = LibsignalEndToEndThread(
-        runtime, mockk(relaxed = true), harness.database, harness.database.messageDao(), harness.outbox, harness.clock,
+    private fun thread(
+        harness: MessageCollaboratorHarness,
+        runtime: EndToEndMessagingRuntime,
+        outbox: OutboxRepository = harness.outbox,
+    ) = LibsignalEndToEndThread(
+        runtime, mockk(relaxed = true), harness.database, harness.database.messageDao(), outbox, harness.clock,
         mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
     )
+
+    private fun bubbles(harness: MessageCollaboratorHarness): Int =
+        harness.database.openHelper.readableDatabase.query("SELECT * FROM messages").count
+
+    /** Audit #22297 — une file pleine ne prend pas la ligne : la bulle ne reste pas « en cours » pour toujours, et le refus ne se dit pas parti. */
+    @Test
+    fun `a sealed-only send the outbox refuses leaves no bubble nor plaintext, and is not reported queued`() = runHarnessTest { harness ->
+        val runtime = runtime()
+        val full = mockk<OutboxRepository> {
+            coEvery { enqueue(any(), any()) } returns null
+            coEvery { tryEnqueue(any(), any()) } returns OutboxEnqueueResult.QueueFull(rowCount = 500, limit = 500)
+        }
+
+        val sent = runCatching { thread(harness, runtime, full).sendSealedOnly("c1", "peer", text, "fr", sender) }
+
+        assertThat(sent.isFailure).isTrue()
+        assertThat(bubbles(harness)).isEqualTo(0)
+        coVerify(exactly = 1) { runtime.erase("me", any()) }
+    }
+
+    /** Audit #22297 — une mise en file qui lève ne laisse pas une bulle orpheline que le repli au coffre doublerait. */
+    @Test
+    fun `a sealed-only send whose enqueue throws leaves no orphan bubble behind`() = runHarnessTest { harness ->
+        val runtime = runtime()
+        val broken = mockk<OutboxRepository> {
+            coEvery { enqueue(any(), any()) } throws IllegalStateException("disk")
+            coEvery { tryEnqueue(any(), any()) } throws IllegalStateException("disk")
+        }
+
+        val sent = runCatching { thread(harness, runtime, broken).sendSealedOnly("c1", "peer", text, "fr", sender) }
+
+        assertThat(sent.isFailure).isTrue()
+        assertThat(bubbles(harness)).isEqualTo(0)
+        coVerify(exactly = 1) { runtime.erase("me", any()) }
+    }
 
     @Test
     fun `a sealed-only send queues a row that forbids the redirect and carries no plaintext`() = runHarnessTest { harness ->
