@@ -67,6 +67,17 @@ class CallVignetteArrivalTest {
     }
 
     @Test
+    fun `the vignette appears on the banner card itself, in the window, in the same frame`() {
+        rule.mainClock.autoAdvance = false
+        val arrival = bannerArrival()
+        show(arrival)
+
+        val at = vignette().fetchSemanticsNode().positionInWindow
+        assertThat(at.x).isWithin(1f).of(arrival.frame.x)
+        assertThat(at.y).isWithin(1f).of(arrival.frame.y)
+    }
+
+    @Test
     fun `without a relay the vignette is at its size at once`() {
         rule.mainClock.autoAdvance = false
         show(arrival = null)
