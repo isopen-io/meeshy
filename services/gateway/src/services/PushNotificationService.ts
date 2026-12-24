@@ -14,6 +14,7 @@ import { enhancedLogger, performanceLogger } from '../utils/logger-enhanced';
 import { CircuitBreaker, circuitBreakerManager } from '../utils/circuitBreaker';
 import { webPushFor } from './web-push-config';
 import { androidNotificationConfig } from './android-push-config';
+import { apnsExpirationOf, fcmMessageUntil } from './push-deadline';
 import { withRecipient } from './push-recipient';
 import { withoutCipherKeyMaterial } from './push-cipher-material';
 import {
@@ -106,6 +107,8 @@ export interface PushNotificationPayload {
   criticalSound?: { volume: number };
   /** Durée de vie du push : expiration APNs et TTL FCM Android — une sonnerie périmée ne doit pas sonner. */
   ttlMs?: number;
+  /** La fin de ce que le push annonce : passé elle, aucun transporteur ne le livre (`push-deadline.ts`). */
+  endsAt?: Date;
   /**
    * FCM Android en DATA-ONLY : le client rend lui-même (service au premier plan,
    * flux alarme). Un bloc `notification` serait rendu par le système et le
@@ -618,7 +621,7 @@ export class PushNotificationService {
       const outcome = await this.fcmCircuitBreaker.execute(() =>
         performanceLogger.withTiming(
           'push.sendViaFCM',
-          () => this.sendFcmWithRetry(message, fcmCorr),
+          () => this.sendFcmWithRetry(fcmMessageUntil(message, tokenRecord.platform, payload.endsAt), fcmCorr),
           fcmCorr
         )
       );
@@ -767,6 +770,8 @@ export class PushNotificationService {
         notification.expiry = Math.floor(Date.now() / 1000) + CALL_PUSH_TTL_MS / 1000;
       } else if (payload.ttlMs !== undefined) {
         notification.expiry = Math.floor((Date.now() + payload.ttlMs) / 1000);
+      } else if (payload.endsAt) {
+        notification.expiry = apnsExpirationOf(payload.endsAt);
       }
 
       if (payload.category) {

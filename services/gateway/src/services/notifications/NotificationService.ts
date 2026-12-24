@@ -1074,6 +1074,7 @@ export class NotificationService {
               body: pushBody,
               link,
               collapseId: params.collapseId,
+              ...(params.expiresAt ? { endsAt: params.expiresAt } : {}),
               ...pushThreadFields({ type: params.type, conversationId: params.context.conversationId }),
               ...(pushCategory ? { category: pushCategory } : {}),
               ...(unreadBadge !== undefined ? { badge: unreadBadge } : {}),
@@ -3386,6 +3387,7 @@ export class NotificationService {
         // `data.replacesNotificationId` annule la bannière d'AVANT ; la
         // coalescence native sur la même identité en est le second filet.
         collapseId: row.id as string,
+        ...(live.expiresAt ? { endsAt: live.expiresAt } : {}),
         ...pushThreadFields({ type: row.type as NotificationType, conversationId }),
         ...(category ? { category } : {}),
         ...(unreadBadge !== undefined ? { badge: unreadBadge } : {}),
