@@ -2209,7 +2209,7 @@ export class CallEventsHandler {
           joinerSocketId: socket.id,
           getUserId,
           generateIceServers: (remoteUserId) => this.callService.generateIceServers(remoteUserId),
-          event: joinedEventFor(joinedEvent, data)
+          event: joinedEventFor(joinedEvent, data, joinResult)
         });
         announceRecordingArrival({ io, authority: this.callRecording, journal: this.captureJournal }, callSession.id, userId).catch((error: unknown) => logger.error('call-recording arrival failed', { error }));
 

@@ -98,8 +98,9 @@ function makeParticipant(userId: string) {
   };
 }
 
-async function join(declaration: Record<string, unknown>) {
+async function join(declaration: Record<string, unknown>, { rejoined = true }: { readonly rejoined?: boolean } = {}) {
   mockJoinCall.mockResolvedValue({
+    rejoined,
     callSession: { id: CALL_ID, conversationId: CONV_ID, mode: 'audio', answeredAt: new Date(), participants: [makeParticipant(PEER_ID), makeParticipant(JOINER_ID)] },
     iceServers: [],
   });
@@ -144,6 +145,13 @@ describe('CallEventsHandler — call:join relays a kept media connection (#19792
     const { announced } = await join({ mediaConnectionKept });
 
     expect(announced).toMatchObject({ callId: CALL_ID, mediaConnectionKept });
+  });
+
+  it('never relays a kept connection over a NEW participant row: the peer already tore the old one down', async () => {
+    const { announced } = await join({ mediaConnectionKept: true }, { rejoined: false });
+
+    expect(announced).toBeDefined();
+    expect(announced?.mediaConnectionKept).not.toBe(true);
   });
 
   it.each(['true', 1, null, { kept: true }])('ignores the off-shape value %j and still joins', async (mediaConnectionKept) => {

@@ -7,14 +7,18 @@ import type { ServerEmitSocket } from './serverEmit';
  * La charge `call:participant-joined` : ce que le serveur sait de l'arrivant, plus
  * ce que l'arrivant DÉCLARE de sa connexion média (#19792). La passerelle ne peut
  * pas le déduire : après un rechargement, la ligne de participant peut être la même.
+ * Mais elle peut le RÉFUTER : sur une ligne NEUVE (`rejoined` faux), le pair a déjà
+ * reçu le départ et fermé sa connexion — il n'y a rien à garder, on reconstruit.
  * Aucune déclaration booléenne ⇒ charge inchangée.
  */
 export function joinedEventFor(
   event: CallParticipantJoinedEvent,
-  declared: { readonly mediaConnectionKept?: unknown }
+  declared: { readonly mediaConnectionKept?: unknown },
+  row: { readonly rejoined?: boolean }
 ): CallParticipantJoinedEvent {
   const { mediaConnectionKept } = declared;
-  return typeof mediaConnectionKept === 'boolean' ? { ...event, mediaConnectionKept } : event;
+  if (typeof mediaConnectionKept !== 'boolean') return event;
+  return { ...event, mediaConnectionKept: mediaConnectionKept && row.rejoined === true };
 }
 
 /**
