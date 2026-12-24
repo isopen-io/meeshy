@@ -37,7 +37,7 @@ import { CLIENT_EVENTS, SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socket
 import type { ViewingEvent } from '@meeshy/shared/types/socketio-events';
 import type { MeeshySocket as Socket } from '../typed-socket';
 import type { ServerEmitTarget } from '../serverEmit';
-import { getConnectedUser, type SocketUser } from '../utils/socket-helpers';
+import { getConnectedUser, knownConversationId, type SocketUser } from '../utils/socket-helpers';
 import { resolveParticipant } from '../utils/participant-resolver';
 import { validateSocketEvent } from '../../middleware/validation.js';
 import { SocketViewingActivitySchema, SocketViewingSchema } from '../../validation/socket-event-schemas.js';
@@ -464,7 +464,8 @@ export class ConversationViewingHandler {
     const validation = validateSocketEvent(SocketViewingSchema, data);
     if (!validation.success) return;
     this.release(socket.id, validation.data.conversationId);
-    const conversationId = await normalizedConversationId(this.prisma, validation.data.conversationId);
+    const conversationId = knownConversationId(validation.data.conversationId);
+    if (!conversationId) return;
     await this.retract(socket.id, [conversationId]);
   }
 
