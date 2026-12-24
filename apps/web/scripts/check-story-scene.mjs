@@ -884,8 +884,8 @@ async function runScheme(colorScheme) {
       };
     }, plus);
     check(
-      JSON.stringify(menu.entrees) === '["copy","report"]' && menu.hauteurs.every((h) => h >= 44) && (menu.declencheur?.every((c) => c >= 44) ?? false),
-      `${tag} st-amie-2 : le « … » d'un commentaire d'autrui offre Copier, Signaler, cibles de 44 px (#8734) — ${JSON.stringify(menu)}`,
+      JSON.stringify(menu.entrees) === '["copy","translate","report"]' && menu.hauteurs.every((h) => h >= 44) && (menu.declencheur?.every((c) => c >= 44) ?? false),
+      `${tag} st-amie-2 : le « … » d'un commentaire d'autrui offre Copier, Traduire, Signaler, cibles de 44 px (#8734) — ${JSON.stringify(menu)}`,
     );
     /* « Imager » a quitté le « … » (#16541) : il vit à découvert dans le rail
        de la rangée, en icône seule, cible de 44 px. */
@@ -1063,16 +1063,13 @@ async function runAuthorRail(colorScheme) {
   await figer();
 
   const rail = await page.$$eval('[data-story-action-rail] [data-story-action]', (els) => els.map((e) => e.getAttribute('data-story-action')));
-  /* #7114 — `st-mienne` gagne une traduction (Q7 de la spécification) : le
-     bouton « Traductions » rejoint le rail RÉDUIT, sans gate `isOwnStory`
-     (« le Prisme est un outil de lecture, pas une permission »). Un gate qui
-     ASSERTAIT l'absence d'un bouton que le produit sert désormais se met à
-     jour, jamais l'inverse. #22636 : le MARQUE-PAGE est offert à tout lecteur,
+  /* #26316 : la traduction n'est plus un bouton du rail. Elle vit dans la marque
+     posée sur la story et au menu « … », et ne paraît que si elle sert. #22636 : le MARQUE-PAGE est offert à tout lecteur,
      l'auteur compris (`action-rail.test.ts`), et ouvre le rail avant Envoyer.
      #25787 : « Enregistrer » vit au menu « … » seul, comme iOS. */
   check(
-    JSON.stringify(rail) === JSON.stringify(['bookmark', 'forward', 'views', 'imager', 'comments', 'translations']),
-    `${tag} : le rail de MA story doit porter EXACTEMENT Marque-page, Envoyer, Vues, Imager, Commentaires, Traductions — « Partager » vit dans la feuille d'envoi (#21307), « Enregistrer » au menu (#25787) — reçu ${JSON.stringify(rail)}`,
+    JSON.stringify(rail) === JSON.stringify(['bookmark', 'forward', 'views', 'imager', 'comments']),
+    `${tag} : le rail de MA story doit porter EXACTEMENT Marque-page, Envoyer, Vues, Imager, Commentaires — « Partager » vit dans la feuille d'envoi (#21307), « Enregistrer » au menu (#25787) — reçu ${JSON.stringify(rail)}`,
   );
   const vuesCompte = await page.$eval('[data-story-action="views"] [data-viewer-count]', (el) => el.textContent?.trim() ?? '').catch(() => '');
   check(vuesCompte === '8', `${tag} : « Vues » doit porter le compte SERVI (8) — reçu « ${vuesCompte} »`);
