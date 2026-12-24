@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// **L'onglet ouvert en entier (G3, G4, #24358, #26142).** Au plus haut, continuer de glisser la poignée fait
-/// grandir l'onglet COURANT, de façon continue : ni rangée d'onglets, ni barre — la poignée et le nom de l'onglet.
+/// grandir l'onglet COURANT : ni rangée d'onglets, ni barre — la poignée, puis ses filtres en guise de titre (#26178).
 /// La poignée ne change JAMAIS d'onglet : le Kernel reste le Kernel, à la montée comme à la descente.
 nonisolated enum ComposerWholeGallery {
     /// La barre ne l'offre que si elle sert la grille des médias sur la Galerie.
@@ -9,9 +9,16 @@ nonisolated enum ComposerWholeGallery {
         offer.recentMediaStrip && ComposerDrawerTabs.tabs(offer: offer).contains(.gallery)
     }
 
-    /// Les filtres d'un panneau entier : la Galerie perd les siens (G3), les autres onglets gardent les leurs.
-    static func filters<Served>(_ served: [ComposerDrawerTab: Served], whole: Bool) -> [ComposerDrawerTab: Served] {
-        whole ? served.filter { $0.key != .gallery } : served
+    /// Les filtres d'un panneau entier : sous la photothèque d'Apple, la Galerie perd les siens ; les autres les gardent.
+    static func filters<Served>(_ served: [ComposerDrawerTab: Served], underLibrary: Bool) -> [ComposerDrawerTab: Served] {
+        underLibrary ? served.filter { $0.key != .gallery } : served
+    }
+
+    /// Le nom de l'onglet en plein écran, quand rien ne tient lieu de titre : ses filtres, les puces du Kernel ou le
+    /// choix Photos / Collections d'Apple (#26178).
+    static func title(of tab: ComposerDrawerTab?, whole: Bool, underLibrary: Bool, hasFilters: Bool) -> String? {
+        guard whole, let tab, !underLibrary, !hasFilters, tab != .kernel else { return nil }
+        return tab.label
     }
 }
 

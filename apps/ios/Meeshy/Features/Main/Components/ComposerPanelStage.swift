@@ -26,7 +26,8 @@ struct ComposerPanelStage {
         guard let library, detents.offered.contains(.whole) else { return false }
         library.morph.mount(library.source, selection: ids)
         meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-            library.morph.show(leaving: detent, drag.track)
+            library.morph.remember(leaving: detent, drag.track)
+            library.morph.show()
             drag.track.forget()
             detent = .whole
         }
@@ -59,25 +60,23 @@ struct ComposerPanelStage {
     }
 }
 
-/// La photothèque posée sur le contenu du panneau, quand l'onglet peut le devenir.
+/// La photothèque posée sur le contenu du panneau, quand l'onglet peut le devenir, et la poignée que tire toute la zone
+/// de titre (#26178).
 struct ComposerLibraryMorphStage: ViewModifier {
     let stage: ComposerPanelStage
+    let onClose: () -> Void
+    @Environment(\.composerHostHeader) private var hostHeader
 
     func body(content: Content) -> some View {
+        let motion = ComposerPanelMotion(stage: stage, cover: hostHeader?.cover, onClose: onClose)
         content.overlay {
             if let library = stage.library {
-                ComposerLibraryMorphLayer(drag: stage.drag, morph: library.morph, library: library.source,
-                                          detent: stage.detent, detents: stage.detents, reduceMotion: stage.reduceMotion)
+                ComposerLibraryMorphLayer(morph: library.morph, library: library, wholeHeight: stage.detents.height(.whole),
+                                          motion: motion)
             }
         }
         .environment(\.composerLibraryMorph, stage.drag.library)
-    }
-}
-
-extension ComposerPanelGrabHandle {
-    init(stage: ComposerPanelStage, color: Color, onClose: @escaping () -> Void) {
-        self.init(drag: stage.drag, detent: stage.$detent, detents: stage.detents, grown: stage.grown, color: color,
-                  reduceMotion: stage.reduceMotion, onClose: onClose, library: stage.library)
+        .environment(\.meeshyPanelHandle, motion.handle)
     }
 }
 
