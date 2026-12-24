@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="composer_contacts_ask">Comparte un contacto de tu agenda</string>
+    <string name="composer_contacts_allow">Permitir acceso a los contactos</string>
+    <string name="composer_contacts_refused">El acceso a los contactos está denegado</string>
+    <string name="composer_contacts_empty">No hay contactos en la agenda</string>
+</resources>

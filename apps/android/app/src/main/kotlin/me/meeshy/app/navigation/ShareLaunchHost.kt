@@ -43,9 +43,11 @@ import java.io.File
 import me.meeshy.app.stories.rememberStoryItemExport
 import me.meeshy.sdk.model.share.ShareSubject
 import me.meeshy.ui.component.composer.LocalUniversalComposer
-import me.meeshy.ui.component.composer.ComposerStickerSheet
-import me.meeshy.ui.component.composer.LocalComposerStickerSheet
-import me.meeshy.app.stories.ConversationStickerSheet
+import me.meeshy.ui.component.composer.ComposerStickerPage
+import me.meeshy.ui.component.composer.LocalComposerStickerPage
+import me.meeshy.app.stories.ConversationStickerPage
+import me.meeshy.app.stories.ConversationStickerPainter
+import me.meeshy.app.stories.ConversationStickerPainterHost
 import me.meeshy.ui.component.composer.UniversalComposer
 import me.meeshy.ui.component.export.ExportAnnouncer
 import me.meeshy.ui.component.export.ExportAnnouncerHost
@@ -109,8 +111,9 @@ fun ShareLaunchHost(
     val commentCardExport: CommentCardExporter = remember { { key, card, onDismiss -> CommentCardExportSheet(key, card, onDismiss) } }
     // Les commentaires s'écrivent dans le composeur des conversations, réglé pour un commentaire (#14265).
     val universalComposer: UniversalComposer = remember { { spec, modifier -> UniversalComposerHost(spec, modifier, locationSettingsSheet = { accent, onDismiss -> LocationSharingSettingsSheet(accent = accent, onDismiss = onDismiss) }) } }
-    // Sa porte sticker ouvre la feuille de la scène des stories, que la conversation ne connaît pas (#14320).
-    val composerStickerSheet: ComposerStickerSheet = remember { { onPick, onDismiss -> ConversationStickerSheet(onPick, onDismiss) } }
+    // Son onglet Stickers montre ceux de la scène des stories, que la conversation ne connaît pas (#14320, #24440).
+    val stickerPainter = remember { ConversationStickerPainter() }
+    val composerStickerPage: ComposerStickerPage = remember(stickerPainter) { { current, onPick -> ConversationStickerPage(current, stickerPainter, onPick) } }
     // Toucher une story republiée l'ouvre en plein écran, comme iOS : le lecteur de stories de son auteur, pas la fiche du post.
     // La fin d'un export (compositeur, « Imager ») s'annonce ici, une fois pour l'application : elle survit à l'écran qui l'a dite (#14557).
     val exportAnnouncer = remember { ExportAnnouncer() }
@@ -128,11 +131,12 @@ fun ShareLaunchHost(
         LocalCommentCardExporter provides commentCardExport,
         LocalStoryOpener provides openStory,
         LocalUniversalComposer provides universalComposer,
-        LocalComposerStickerSheet provides composerStickerSheet,
+        LocalComposerStickerPage provides composerStickerPage,
         LocalExportAnnouncer provides exportAnnouncer,
         LocalImagerPresence provides imagerPresence,
     ) {
         content()
+        ConversationStickerPainterHost(stickerPainter)
         imaging?.let { request ->
             SceneCardExportSheet(request.key, request.card, sceneCard, onDismiss = {
                 imaging = null

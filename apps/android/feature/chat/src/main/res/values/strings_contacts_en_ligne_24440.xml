@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="composer_contacts_ask">Share a contact from your address book</string>
+    <string name="composer_contacts_allow">Allow access to contacts</string>
+    <string name="composer_contacts_refused">Access to contacts is denied</string>
+    <string name="composer_contacts_empty">No contacts in your address book</string>
+</resources>

@@ -58,6 +58,8 @@ import me.meeshy.ui.theme.MeeshyTheme
  * section. Les pages injectées (packs, Personnalisés, Boutique) posent par [LocalStickerSheetPicker]. Changer d'onglet repart du haut ; l'onglet choisi retombe sur le premier s'il disparaît (un pack
  * retiré). La [destination] décide ce que devient un choix ; poser alimente les récents.
  *
+ * [embedded] : la feuille vit déjà dans un panneau qui a son fond, son nom et sa fermeture ; elle n'en pose pas d'autres.
+ *
  * [accent] est l'accent du contexte (celui de la conversation, passé en paramètre — jamais calculé ici).
  */
 @Composable
@@ -69,6 +71,7 @@ public fun StickerSheet(
     modifier: Modifier = Modifier,
     accountId: String? = null,
     accent: Color = MeeshyPalette.Indigo500,
+    embedded: Boolean = false,
 ) {
     remember(accountId) { usage.adopt(accountId) }
     val haptics = rememberMeeshyHaptics()
@@ -115,9 +118,9 @@ public fun StickerSheet(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MeeshyGradients.mainBackground(MeeshyTheme.isDark)),
+            .then(if (embedded) Modifier else Modifier.background(MeeshyGradients.mainBackground(MeeshyTheme.isDark))),
     ) {
-        StickerSheetHeader(onDismiss)
+        if (!embedded) StickerSheetHeader(onDismiss)
         StickerSheetTabBar(entries, selected, onSelect = { chosenId = it.id })
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             val packContent = capabilities.packContent

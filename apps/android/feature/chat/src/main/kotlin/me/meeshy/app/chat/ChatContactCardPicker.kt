@@ -43,7 +43,7 @@ import me.meeshy.sdk.model.contacts.vcard.ContactCardExporter
  * Une fiche illisible (refus, fiche vide) le dit par un toast et n'envoie rien.
  */
 @Composable
-internal fun rememberContactCardPicker(onCard: (file: File, fileName: String, mimeType: String) -> Unit): () -> Unit {
+internal fun rememberContactCardPicker(onCard: (file: File, fileName: String, mimeType: String) -> Unit): ContactCardPicker {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var awaitingPermission by rememberSaveable { mutableStateOf<Uri?>(null) }
@@ -70,8 +70,11 @@ internal fun rememberContactCardPicker(onCard: (file: File, fileName: String, mi
             permission.launch(Manifest.permission.READ_CONTACTS)
         }
     }
-    return { picker.launch(null) }
+    return ContactCardPicker(open = { picker.launch(null) }, join = deliver)
 }
+
+/** [open] : le sélecteur du système ; [join] : la carte de la fiche choisie dans l'onglet Contact. */
+internal class ContactCardPicker(val open: () -> Unit, val join: (Uri) -> Unit)
 
 private fun writeContactCard(context: Context, contactUri: Uri): Pair<File, String>? {
     val export = AddressBookContactReader.read(context, contactUri)?.let(ContactCardExporter::export) ?: return null
