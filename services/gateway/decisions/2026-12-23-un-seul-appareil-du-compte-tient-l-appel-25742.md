@@ -12,6 +12,7 @@
 refusait ou raccrochait coupait l'appel du tenant. Ils consultent désormais la
 tenue (`refusesHangup`), avec les mêmes bornes que le signal : fenêtre de 30 s,
 détenteur connecté, socket présente au décroché. La socket perdante est
-acquittée `success: true`, sort de la salle et reçoit seule
-`call:already-answered`. `call:leave` acquitte désormais toutes ses sorties quand
-le client fournit un rappel. `call:force-leave` n'est pas arbitré.
+acquittée `success: true` sur `call:end`, sort de la salle et reçoit seule
+`call:already-answered`. `call:leave` reste sans accusé : aucun client n'en
+demande et le contrat partagé n'en déclare pas (`event-maps.ts`), comme pour les
+bascules de média. `call:force-leave` n'est pas arbitré.

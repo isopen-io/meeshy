@@ -238,6 +238,9 @@ async function heldByA(type: 'direct' | 'group' = 'direct') {
 const toldAnsweredElsewhere = (device: ReturnType<typeof makeSocket>) =>
   device.directEmit.mock.calls.filter(([ev]) => ev === CALL_EVENTS.ALREADY_ANSWERED);
 
+const refusedWithError = (device: ReturnType<typeof makeSocket>) =>
+  device.directEmit.mock.calls.filter(([ev]) => ev === CALL_EVENTS.ERROR);
+
 const endedSeenByPeers = (device: ReturnType<typeof makeSocket>, roomEmit: jest.Mock<SyncFn>) =>
   [...device.toEmit.mock.calls, ...roomEmit.mock.calls].filter(
     ([ev]) => ev === CALL_EVENTS.ENDED || ev === CALL_EVENTS.PARTICIPANT_LEFT
@@ -264,30 +267,28 @@ describe("CallEventsHandler — le raccroché de l'appareil perdant ne coupe rie
     }
   );
 
-  it('call:leave de B : le compte ne quitte pas l’appel que A tient', async () => {
+  it('call:leave de B (sans accusé : aucun client n’en demande) : le compte ne quitte pas l’appel que A tient, sans erreur', async () => {
     const { roomEmit, connect } = await heldByA();
     const b = connect('socket-B');
 
-    const ack = jest.fn();
+    await b.handlers[CALL_EVENTS.LEAVE]({ callId: CALL_ID });
 
-    await b.handlers[CALL_EVENTS.LEAVE]({ callId: CALL_ID }, ack);
-
-    expect(ack).toHaveBeenCalledWith({ success: true });
+    expect(refusedWithError(b)).toHaveLength(0);
     expect(mockLeaveCall).not.toHaveBeenCalled();
     expect(endedSeenByPeers(b, roomEmit)).toHaveLength(0);
     expect(toldAnsweredElsewhere(b)).toHaveLength(1);
     expect(b.socket.leave).toHaveBeenCalledWith(`call:${CALL_ID}`);
   });
 
-  it('call:leave de A, qui tient l’appel : acquitté, le compte quitte', async () => {
+  it('call:leave de A, qui tient l’appel : le compte quitte', async () => {
     const { connect } = await heldByA();
     const a = connect('socket-A');
-    const ack = jest.fn();
 
-    await a.handlers[CALL_EVENTS.LEAVE]({ callId: CALL_ID }, ack);
+    await a.handlers[CALL_EVENTS.LEAVE]({ callId: CALL_ID });
 
     expect(mockLeaveCall).toHaveBeenCalledTimes(1);
-    expect(ack).toHaveBeenCalledWith({ success: true });
+    expect(refusedWithError(a)).toHaveLength(0);
+    expect(toldAnsweredElsewhere(a)).toHaveLength(0);
   });
 
   it('en groupe, B ne retire pas le compte que A tient', async () => {

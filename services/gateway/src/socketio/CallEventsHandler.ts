@@ -2343,7 +2343,7 @@ export class CallEventsHandler {
      * CVE-002: Added rate limiting (20 req/min)
      * CVE-006: Added input validation
      */
-    socket.on(CALL_EVENTS.LEAVE, async (data: { callId: string }, ack?: (response: { success: boolean }) => void) => {
+    socket.on(CALL_EVENTS.LEAVE, async (data: { callId: string }) => {
       try {
         const userId = getUserId(socket.id);
         if (!userId) {
@@ -2352,7 +2352,6 @@ export class CallEventsHandler {
             message: 'User not authenticated',
             callId: data?.callId
           } as CallError);
-          ack?.({ success: false });
           return;
         }
 
@@ -2363,7 +2362,6 @@ export class CallEventsHandler {
         const leaveBudget = await spendCallLeaveBudget({ limiter: this.rateLimiter, actorKey: userId });
         if (!leaveBudget.allowed) {
           emitSocketRateLimitRefusal(socket, leaveBudget.resetInMs, CALL_EVENTS.ERROR);
-          ack?.({ success: false });
           return;
         }
 
@@ -2377,7 +2375,6 @@ export class CallEventsHandler {
             details: validationDetails ? { issues: validationDetails } : undefined,
             callId: data?.callId
           } as CallError);
-          ack?.({ success: false });
           return;
         }
 
@@ -2391,7 +2388,6 @@ export class CallEventsHandler {
         if (await this.callHolders.refusesHangup({ io, callId: data.callId, userId, socketId: socket.id })) {
           dismissLosingDevice(socket, data.callId);
           await leaveBudget.rendre();
-          ack?.({ success: true });
           return;
         }
 
@@ -2406,7 +2402,6 @@ export class CallEventsHandler {
           /* Rien n'a été quitté : le jeton se rend (#23404). Un geste REFUSÉ ou
              une lecture qui a LEVÉ ne passent pas ici — ils ne se rendent pas. */
           await leaveBudget.rendre();
-          ack?.({ success: true });
           return;
         }
 
@@ -2521,7 +2516,6 @@ export class CallEventsHandler {
             userId
           });
         }
-        ack?.({ success: true });
       } catch (error) {
         // Vague 182 — absorb the idempotent no-op (see
         // absorbAlreadyEndedLeave's doc comment) BEFORE the generic
@@ -2530,7 +2524,6 @@ export class CallEventsHandler {
         // a user who, in fact, successfully hung up.
         if (error instanceof CallAlreadyEndedError) {
           await this.absorbAlreadyEndedLeave(io, data.callId, error);
-          ack?.({ success: true });
           return;
         }
 
@@ -2554,7 +2547,6 @@ export class CallEventsHandler {
           message,
           callId: data?.callId
         } as CallError);
-        ack?.({ success: false });
       }
     });
 
