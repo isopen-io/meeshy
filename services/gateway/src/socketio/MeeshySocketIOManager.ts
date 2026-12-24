@@ -26,6 +26,7 @@ import { LocationHandler } from './handlers/LocationHandler';
 import { sharedPlaceFromMetadata, hoistLocationOnto } from '../services/location/sharedPlace';
 import { AuthHandler } from './handlers/AuthHandler';
 import { MessageHandler } from './handlers/MessageHandler';
+import type { DeliveredMessage } from './autoDeliveryReceipt';
 import { StatusHandler } from './handlers/StatusHandler';
 import { ConversationViewingHandler } from './handlers/ConversationViewingHandler';
 import { ConversationPeekingHandler } from './handlers/ConversationPeekingHandler';
@@ -1147,7 +1148,7 @@ export class MeeshySocketIOManager {
    * single shared implementation forbids.
    */
   async autoDeliverToOnlineRecipients(
-    message: { id: string; senderId: string | null },
+    message: DeliveredMessage,
     conversationId: string
   ): Promise<void> {
     await this.messageHandler.autoDeliverToOnlineRecipients(message, conversationId);

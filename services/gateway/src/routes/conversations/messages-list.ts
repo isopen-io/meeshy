@@ -92,6 +92,7 @@ import {
 } from './ephemeralReaderDeadlines';
 import { loadViewOnceReaderStates, projectViewOnceForReader } from '../../services/messaging/viewOnceAudience';
 import { cursorRawWindow, keepOnlyWindowRows } from './cursorRawWindow';
+import { acknowledgeServedPage } from './servedPageReceipt';
 import { isLapsedForReader, projectEphemeralTombstonePage, type TombstoneRow } from './ephemeralTombstone';
 import {
   isServableThroughQuotes,
@@ -802,41 +803,6 @@ export function registerMessagesListRoute(
         });
       }
 
-      // Marquer les messages comme "reçus" — EFFET DE BORD (statut de livraison
-      // propagé aux autres participants via socket). La réponse (mappedMessages)
-      // n'en dépend PAS. Déféré en fire-and-forget : l'awaiter ajoutait
-      // 50-130ms à CHAQUE fetch de messages (l'endpoint le plus appelé).
-      t0 = performance.now();
-      // #17077 — `isAnonymous` ne garde RIEN ici, et il retirait la population
-      // des invités de lien d'un des trois transports du même fait.
-      // `currentParticipantId` est résolu pour les DEUX identités vingt lignes
-      // plus haut (`isAnonymousUser ? authContext.participantId :
-      // currentParticipant?.id`), et `markMessagesAsReceived` prend un
-      // `Participant.id`, pas un `User.id` : la clé était déjà la bonne.
-      //
-      // C'est le cas de référence que le CLAUDE.md du gateway interdit
-      // nommément — « ne JAMAIS enterrer l'incomplétude sous un
-      // `if (!isAnonymous)` au site d'appel : le gate donne l'omission pour une
-      // règle produit » — et le cycle 61 l'a déjà payé sur la pastille de
-      // non-lus, pour la même population et sans recours côté iOS/Android.
-      //
-      // Ce qui restait découvert : l'invité qui lit l'historique par REST sans
-      // socket authentifiée vivante (page de lien avant l'authentification
-      // socket, coque en reprise). Son expéditeur restait à une seule coche.
-      if (messages.length > 0 && currentParticipantId) {
-        const participantIdForReceipt = currentParticipantId;
-        void (async () => {
-          try {
-            const { MessageReadStatusService } = await import('../../services/MessageReadStatusService');
-            const readStatusService = new MessageReadStatusService(prisma);
-            await readStatusService.markMessagesAsReceived(participantIdForReceipt, conversationId);
-          } catch (error) {
-            logger.warn('Error marking messages as received:', error);
-          }
-        })().catch((error: unknown) => logger.warn('Error marking messages as received:', error));
-      }
-      timings.markAsReceived = performance.now() - t0; // ~0 : dispatch non-bloquant désormais
-
       // Construire les métadonnées de cursor pagination
       // Cursor reads (before / after) fetched limit+1 rows. More than `limit`
       // back means the probe row exists and there IS more; trim it away.
@@ -875,6 +841,9 @@ export function registerMessagesListRoute(
         // déplacer.
         cursorHasMore = offset + messages.length < totalCount;
       }
+
+      // Après la coupe : la ligne de sonde n'est pas servie, donc pas remise.
+      acknowledgeServedPage(prisma, { conversationId, participantId: currentParticipantId, rows: messages });
       // `nextCursor` is a message id the client passes back as `before` — a
       // BACKWARD cursor. A forward-watermark page is ASCENDING, so its last row
       // is the NEWEST one: handing it over under that contract pointed the

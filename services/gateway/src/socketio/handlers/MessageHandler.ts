@@ -57,7 +57,7 @@ import { emitUnreadCountsToRecipients } from '../emitUnreadCountsToRecipients';
 import { ConversationBridgeService } from '../../services/ConversationBridgeService';
 import { participantUserRoomTargets } from '../emitToConversationParticipants';
 import { maskedReadersOf } from '../maskedReaders';
-import { autoDeliverToOnlineRecipients } from '../autoDeliveryReceipt';
+import { autoDeliverToOnlineRecipients, type DeliveredMessage } from '../autoDeliveryReceipt';
 import { fetchParticipantSuperset } from '../participant-superset';
 import { toIsoOrNull } from '../utils/lastMessagePreviewPrism';
 import { resolveLastMessagePreviewGroup } from '../utils/lastMessagePreviewGroup';
@@ -1749,7 +1749,7 @@ export class MessageHandler {
    * nom ne se dédouble pas.
    */
   async autoDeliverToOnlineRecipients(
-    message: { id: string; senderId: string | null },
+    message: DeliveredMessage,
     conversationId: string
   ): Promise<void> {
     await autoDeliverToOnlineRecipients(

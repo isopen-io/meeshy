@@ -36,7 +36,6 @@ const DECLARED: Readonly<Record<string, { readonly reads: number; readonly reaso
   'services/battery/batteryContext.ts': { reads: 1, reason: 'qui a parlé, jamais quoi' },
   'services/engagement/engagementAxisHistory.ts': { reads: 1, reason: 'historique d’activité, sans contenu' },
   'services/messaging/anonymizeDeletedAccountMessages.ts': { reads: 1, reason: 'maintenance : l’échu, conservé, s’anonymise aussi' },
-  'services/messaging/freezeMessageStatus.ts': { reads: 1, reason: 'maintenance : arme les échéances' },
   'services/messaging/messagePostSaveEffects.ts': { reads: 1, reason: 'répétition dans la conversation globale, qui n’a pas de durée de vie' },
   'services/onboarding/OnboardingService.ts': { reads: 1, reason: 'conversation globale, qui n’a pas de durée de vie' },
   'services/posts/directContactVisibility.ts': { reads: 1, reason: 'qui a parlé, jamais quoi' },
