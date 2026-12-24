@@ -154,7 +154,7 @@ class KernelLeaveAndCountHostTest {
     }
 
     private fun screen(gateway: HostGateway, closes: AtomicInteger): KernelViewModel {
-        val viewModel = KernelViewModel(gateway, HostClients(), SilentStateEvents, StillForeground, appScope, SystemKernelClock())
+        val viewModel = KernelViewModel(gateway, HostClients(), SilentStateEvents, StillForeground, appScope, SystemKernelClock(), memoryPins(), FakeKeepAccount())
         compose.setContent {
             CompositionLocalProvider(LocalReduceMotion provides true) {
                 MeeshyTheme { KernelScreen(onClose = { closes.incrementAndGet() }, onCreatePassword = {}, viewModel = viewModel) }

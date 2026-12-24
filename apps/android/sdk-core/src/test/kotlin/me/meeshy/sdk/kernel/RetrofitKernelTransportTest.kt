@@ -61,6 +61,37 @@ class RetrofitKernelTransportTest {
     }
 
     @Test
+    fun `chaque verbe du coffre dit que cette version lit les ajouts sans code`() = runTest {
+        repeat(4) { server.enqueue(MockResponse().setResponseCode(200).setBody("""{"success":true,"data":{"state":"NONE"}}""")) }
+
+        service.status()
+        service.commitItem("it42", session = "ks")
+        service.uploadPart("it42", 0, ByteArray(1), session = "ks")
+        service.deleteItem("it42", session = "ks")
+
+        val sent = List(4) { server.takeRequest() }
+        assertThat(sent.map { it.method }).containsExactly("GET", "POST", "PUT", "DELETE").inOrder()
+        assertThat(sent.map { it.getHeader("X-Kernel-Deposits") }.toSet()).containsExactly("1")
+    }
+
+    @Test
+    fun `l'ajout sans code part sous son jeton, et jamais sous une session du coffre`() = runTest {
+        repeat(2) { server.enqueue(MockResponse().setResponseCode(200).setBody("""{"success":true,"data":{}}""")) }
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"success":true,"data":{"id":"it42","state":"DEPOSITED"}}"""))
+
+        service.uploadDepositPart("it42", 0, ByteArray(3), token = "jeton")
+        service.abandonDeposit("it42", token = "jeton")
+        service.commitDeposit("it42", token = "jeton")
+
+        val sent = List(3) { server.takeRequest() }
+        assertThat(sent.map { "${it.method} ${it.path}" }).containsExactly(
+            "PUT /api/v1/me/kernel/deposits/it42/parts/0", "DELETE /api/v1/me/kernel/deposits/it42", "POST /api/v1/me/kernel/deposits/it42/commit",
+        ).inOrder()
+        assertThat(sent.map { it.getHeader("X-Kernel-Deposit") }.toSet()).containsExactly("jeton")
+        assertThat(sent.mapNotNull { it.getHeader("X-Kernel-Session") }).isEmpty()
+    }
+
+    @Test
     fun `un refus est lu dans le corps de l'erreur`() = runTest {
         server.enqueue(
             MockResponse().setResponseCode(423)

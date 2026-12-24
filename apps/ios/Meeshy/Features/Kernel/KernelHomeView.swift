@@ -171,21 +171,32 @@ struct KernelCategoryView: View {
         Group {
             if !model.isReadable(category) {
                 KernelUnlockView(model: model, info: model.lockInfo, category: category, onCancel: onBack)
-            } else if let entries = model.entries[category], !entries.isEmpty {
-                if category == .image || category == .video {
-                    ScrollView {
-                        KernelEntryGrid(entries: entries, selection: selection, onTouch: onTouch, onHold: onHold)
-                    }
-                } else {
-                    KernelEntryList(model: model, entries: entries, selection: selection, onTouch: onTouch, onHold: onHold)
-                }
-            } else if model.entries[category] == nil || model.listing.contains(category) {
-                KernelTilePlaceholders()
             } else {
-                KernelEmptyFolder()
+                VStack(spacing: MeeshySpacing.md) {
+                    KernelUnreadableDeposits(model: model, category: category)
+                    folder.frame(maxHeight: .infinity)
+                }
             }
         }
         .onAppear { model.categoryEntered(category) }
         .onDisappear { model.categoryLeft(category) }
+    }
+
+    @ViewBuilder private var folder: some View {
+        if let entries = model.entries[category], !entries.isEmpty {
+            if category == .image || category == .video {
+                ScrollView {
+                    KernelEntryGrid(entries: entries, selection: selection, onTouch: onTouch, onHold: onHold)
+                }
+            } else {
+                KernelEntryList(model: model, entries: entries, selection: selection, onTouch: onTouch, onHold: onHold)
+            }
+        } else if model.entries[category] == nil || model.listing.contains(category) {
+            KernelTilePlaceholders()
+        } else if model.unreadableDeposits[category]?.isEmpty ?? true {
+            KernelEmptyFolder()
+        } else {
+            Spacer()
+        }
     }
 }

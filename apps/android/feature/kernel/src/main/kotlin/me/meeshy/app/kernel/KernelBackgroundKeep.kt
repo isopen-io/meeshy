@@ -101,6 +101,7 @@ class KernelBackgroundKeep @Inject constructor(
                 KernelKeepRun.resume(items, from) { item ->
                     isActive && vault.library.add(item).also { added -> if (added) kept++ }
                 }
+                vault.deposits.settled()
             } finally {
                 withContext(NonCancellable) {
                     val problem = vault.state.value.lastError

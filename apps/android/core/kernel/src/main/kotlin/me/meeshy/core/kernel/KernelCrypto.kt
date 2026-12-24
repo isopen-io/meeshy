@@ -75,6 +75,13 @@ public object KernelCrypto {
     public fun unwrapItemKey(wrapped: String, categoryKey: ByteArray, clientItemId: String): ByteArray =
         open(decode(wrapped), categoryKey, "dek:$clientItemId:v$VERSION")
 
+    // Ajout sans code (#25158)
+
+    /** Scelle 32 octets de clé, ou un réglage, sous une AAD que [me.meeshy.core.kernel.deposit] compose. */
+    internal fun sealBound(plain: ByteArray, key: ByteArray, aad: String): String = KernelBase64Url.encode(seal(live(plain), key, aad))
+
+    internal fun openBound(sealed: String, key: ByteArray, aad: String): ByteArray = open(decode(sealed), key, aad)
+
     // Manifeste
 
     public fun sealManifest(manifest: KernelManifest, dek: ByteArray): String =

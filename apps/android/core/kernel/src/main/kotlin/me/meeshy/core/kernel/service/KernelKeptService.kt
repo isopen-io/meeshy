@@ -30,11 +30,17 @@ public data class KernelKeptPage(val items: List<KernelKeptRow>, val nextCursor:
 @Serializable
 public data class KernelKeptRow(
     val id: String,
-    val clientItemId: String,
+    override val clientItemId: String,
     val partCount: Int,
     val encryptedManifest: String,
-    val wrappedDek: String,
+    override val wrappedDek: String = "",
     val createdAt: String,
-) {
+    val origin: String? = null,
+    override val depositSeal: String? = null,
+    override val depositKeyId: String? = null,
+    val unreadable: Boolean = false,
+) : KernelSealedRow {
+    override val isDeposit: Boolean get() = origin == DEPOSIT_ORIGIN
+
     override fun toString(): String = "KernelKeptRow($id)"
 }

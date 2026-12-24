@@ -46,7 +46,7 @@ class KernelPauseHostTest {
         gateway.hasVault = true
         gateway.failures = failures
         gateway.lockedUntil = Instant.ofEpochMilli(clock.get() + PAUSE_MS).toString()
-        val viewModel = KernelViewModel(gateway, HostClients(), SilentStateEvents, StillForeground, appScope, KernelClock { clock.get() })
+        val viewModel = KernelViewModel(gateway, HostClients(), SilentStateEvents, StillForeground, appScope, KernelClock { clock.get() }, memoryPins(), FakeKeepAccount())
         compose.setContent {
             CompositionLocalProvider(LocalReduceMotion provides true) {
                 MeeshyTheme { KernelScreen(onClose = {}, onCreatePassword = {}, viewModel = viewModel) }

@@ -14,4 +14,6 @@
     <string name="kernel_pause_interrupted">انقطعت عدة محاولات فتح. لا يتغير عدد محاولاتك المتبقية.</string>
     <string name="kernel_error_interrupted">انقطعت عملية فتح. أعد المحاولة بعد قليل.</string>
     <string name="kernel_error_in_progress">هناك عملية فتح أخرى جارية بالفعل. أعد المحاولة بعد قليل.</string>
+    <string name="kernel_error_full">الـ Kernel ممتلئ. أزل بعض العناصر قبل إضافة غيرها.</string>
+    <string name="kernel_keep_codeOnce">مرة واحدة على هذا الجهاز، ثم لا حاجة له للإضافة.</string>
 </resources>

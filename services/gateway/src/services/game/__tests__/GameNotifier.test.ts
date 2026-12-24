@@ -38,6 +38,7 @@ const world = (options: { recipient?: Record<string, unknown>; declines?: boolea
       taken.set(key, value);
       return true;
     }),
+    del: jest.fn(async (key: string) => void taken.delete(key)),
   };
   const notifier = new GameNotifier(db.prisma, { notifications: () => notifications as never, throttle });
   return { db, sent, notifier, taken, throttle, notifications };
@@ -328,10 +329,23 @@ describe('le créneau du jour ne se brûle pas sur une notification qui n’a pa
     return new GameNotifier(db.prisma, { notifications: () => notifications as never, throttle });
   };
 
-  it('un refus (Ne pas déranger) rend le créneau : l’invitation de duo qui suit le même jour part', async () => {
+  it('un refus du service rend le créneau : l’invitation de duo qui suit le même jour part', async () => {
     const notifier = sequenced(['decline', 'create']);
     expect(await notifier.notify(leagueResult(), NOW)).toBe('skipped:declined');
     expect(await notifier.notify(invited(), new Date(NOW.getTime() + 3600_000))).toBe('sent');
+  });
+
+  it('écrite pendant « Ne pas déranger », le push coupé : le créneau se rend, la notification du matin part (#26130)', async () => {
+    const { db, notifier, taken } = world();
+    const quietNight = { dndEnabled: true, dndStartTime: '00:00', dndEndTime: '08:00', dndUtcOffsetMinutes: 0 };
+    db.userPreferences.rows.push({ id: 'prefs', userId: USER, notification: quietNight });
+    const daySlots = () => [...taken.keys()].filter((key) => key.includes(':day:'));
+
+    expect(await notifier.notify(leagueResult({ zone: 'safe' }), new Date('2026-10-14T01:00:00Z'))).toBe('sent');
+    expect(daySlots()).toEqual([]);
+
+    expect(await notifier.notify(leagueResult({ zone: 'safe', weekKey: '2026-10-12' }), new Date('2026-10-14T09:00:00Z'))).toBe('sent');
+    expect(daySlots()).toHaveLength(1);
   });
 
   it('une panne rend aussi la clé « une seule fois » : le passage suivant réessaie et l’annonce part (revue adversariale #9539)', async () => {
@@ -481,7 +495,7 @@ describe('la mission personnelle du jour (#9539)', () => {
     expect(await empty.notifier.notify(windowEvent(), NOW)).toBe('sent');
   });
 
-  it('un refus du service (Ne pas déranger) est rendu tel quel', async () => {
+  it('un refus du service est rendu tel quel', async () => {
     const { notifier } = world({ declines: true });
     expect(await notifier.notify(windowEvent(), NOW)).toBe('skipped:declined');
   });

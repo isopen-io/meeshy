@@ -20,6 +20,14 @@ enum AuthStorageKeys {
 struct AuthProfileKeychainStore {
     let keychain: any KeychainStoring
 
+    /// La session d'un compte quitte l'appareil : ses jetons, son profil, et ce qui lui permettait d'ajouter au Kernel sans code
+    /// (#25158).
+    func eraseSession(userId: String) {
+        [AuthStorageKeys.token(for: userId), AuthStorageKeys.sessionToken(for: userId), AuthStorageKeys.user(for: userId),
+         AuthStorageKeys.tokenDate(for: userId)].forEach { keychain.delete(forKey: $0, account: nil) }
+        KernelDepositPinKeychain(keychain: keychain).erase(for: userId)
+    }
+
     func saveUser(_ user: MeeshyUser, userId: String) {
         let sanitized = user.droppingDataURIImages()
         do {

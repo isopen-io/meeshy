@@ -14,105 +14,31 @@
  * `KERNEL_SESSION_REQUIRED`, une pause 423, un coffre détruit 410.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import type { UnifiedAuthRequest } from '../../middleware/auth';
-import { processKernelOpaqueServer, type KernelOpaqueServer } from '../../services/kernel/KernelOpaqueServer';
-import {
-  KERNEL_MAX_PART_BYTES,
-  KernelServiceError,
-  KernelVaultService,
-  isKernelFolder,
-  isKernelTarget,
-  kernelOrigin,
-  type KernelSideEffects,
-} from '../../services/kernel/KernelVaultService';
-import { kernelAttemptContextFrom, partialIp, processKernelEffects } from '../../services/kernel/kernel-effects';
+import { KernelServiceError, isKernelFolder, isKernelTarget, kernelOrigin } from '../../services/kernel/KernelVaultService';
+import { kernelAttemptContextFrom, partialIp } from '../../services/kernel/kernel-effects';
+import { readableStates } from '../../services/kernel/kernel-kept-store';
 import { kernelJournalTypes } from '../../services/kernel/kernel-journal';
 import { KERNEL_DESTROY_MAX_PASSWORD_ATTEMPTS, createKernelDestroyAttempts, kernelDestroyRefusal } from '../../services/kernel/kernel-destroy-password';
-import { processMediaObjectStores } from '../../services/storage/objects/mediaObjectStoreFactory';
-import type { MediaObjectStore } from '../../services/storage/objects/MediaObjectStore';
-import { sendError, sendInternalError, sendSuccess } from '../../utils/response.js';
-import { enhancedLogger } from '../../utils/logger-enhanced';
-import { loggablePrismaError } from '../../utils/prisma-error-log';
+import { announceWaitingDeposits } from '../../services/kernel/kernel-deposit-notice';
+import { sendError, sendSuccess } from '../../utils/response.js';
 import { validatePagination } from '../../utils/pagination';
+import { acceptKernelParts, kernelHandler, kernelRuntime, partsArePresent, type KernelRoutesOptions } from './kernel-http';
 
-const logger = enhancedLogger.child({ module: 'KernelRoutes' });
-
-export interface KernelRoutesOptions {
-  /** Injectés par les tests ; sinon ceux du processus. */
-  readonly opaque?: KernelOpaqueServer | null;
-  readonly effects?: KernelSideEffects;
-  readonly store?: MediaObjectStore;
-  readonly destroyAt?: number;
-  readonly now?: () => Date;
-}
-
-const ERROR_STATUS: Record<string, number> = {
-  NO_VAULT: 404,
-  VAULT_EXISTS: 409,
-  VAULT_DESTROYED: 410,
-  LOCKED: 423,
-  ATTEMPT_IN_PROGRESS: 409,
-  NO_ATTEMPT: 409,
-  WRONG_CODE: 400,
-  CATEGORY_NOT_OWN_CODE: 400,
-  SESSION_REQUIRED: 403,
-  INVALID_INPUT: 400,
-};
-
-function kernelSessionOf(request: FastifyRequest): string | null {
-  const raw = request.headers['x-kernel-session'];
-  return typeof raw === 'string' && raw.length > 0 && raw.length <= 256 ? raw : null;
-}
-
-function userIdOf(request: FastifyRequest): string | null {
-  const ctx = (request as unknown as UnifiedAuthRequest).authContext;
-  return ctx?.isAuthenticated && ctx.registeredUser ? ctx.registeredUser.id : null;
-}
+export type { KernelRoutesOptions };
 
 function str(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
 
 export default async function kernelMeRoutes(fastify: FastifyInstance, options: KernelRoutesOptions = {}) {
-  const opaque = options.opaque === undefined ? processKernelOpaqueServer() : options.opaque;
-  const store = options.store ?? processMediaObjectStores().store;
-  const effects = options.effects ?? processKernelEffects(fastify, store);
-  const service = opaque
-    ? new KernelVaultService({ prisma: fastify.prisma as never, opaque, effects, destroyAt: options.destroyAt, now: options.now })
-    : null;
-
+  const { store, effects, service: vaults } = kernelRuntime(fastify, options);
   const destroyAttempts = createKernelDestroyAttempts(fastify.redis ?? undefined);
 
-  // Les parts chiffrées arrivent en octets bruts, 8 Mio au plus chacune.
-  fastify.addContentTypeParser(
-    'application/octet-stream',
-    { parseAs: 'buffer', bodyLimit: KERNEL_MAX_PART_BYTES },
-    (_request, body, done) => done(null, body)
-  );
-
-  /** Enveloppe commune : compte connecté, service disponible, erreurs typées. */
-  const handle = (
-    run: (ctx: { userId: string; session: string | null; service: KernelVaultService; request: FastifyRequest; reply: FastifyReply }) => Promise<unknown>
-  ) => async (request: FastifyRequest, reply: FastifyReply) => {
-    const userId = userIdOf(request);
-    if (!userId) return sendError(reply, 401, 'Authentication required', { code: 'UNAUTHORIZED' });
-    if (!service) return sendError(reply, 503, 'My Kernel is not available', { code: 'KERNEL_UNAVAILABLE' });
-    reply.header('Cache-Control', 'no-store');
-    try {
-      return await run({ userId, session: kernelSessionOf(request), service, request, reply });
-    } catch (error) {
-      if (error instanceof KernelServiceError) {
-        const code = error.code === 'SESSION_REQUIRED' ? 'KERNEL_SESSION_REQUIRED' : `KERNEL_${error.code}`;
-        return sendError(reply, ERROR_STATUS[error.code] ?? 400, error.code, { code, details: error.details });
-      }
-      logger.error('kernel route failed', loggablePrismaError(error));
-      return sendInternalError(reply, 'Kernel operation failed');
-    }
-  };
-
+  acceptKernelParts(fastify);
+  const handle = kernelHandler(vaults);
   const auth = { preValidation: [fastify.authenticate] };
 
-  fastify.get('/kernel', auth, handle(async ({ userId, service, reply }) => sendSuccess(reply, await service.status(userId))));
+  fastify.get('/kernel', auth, handle(async ({ userId, deposits, service, reply }) => sendSuccess(reply, await service.status(userId, deposits))));
 
   fastify.post('/kernel/setup/start', auth, handle(async ({ userId, service, request, reply }) => {
     const body = (request.body ?? {}) as Record<string, unknown>;
@@ -143,11 +69,15 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
     return sendSuccess(reply, await service.startUnlock(userId, target, str(body.startLoginRequest), session));
   }));
 
-  fastify.post('/kernel/unlock/finish', auth, handle(async ({ userId, session, service, request, reply }) => {
+  fastify.post('/kernel/unlock/finish', auth, handle(async ({ userId, session, deposits, service, request, reply }) => {
     const body = (request.body ?? {}) as Record<string, unknown>;
     const context = await kernelAttemptContextFrom(request);
     const result = await service.finishUnlock(userId, str(body.loginId), str(body.finishLoginRequest), context, session);
-    if ('grant' in result) return sendSuccess(reply, result.grant);
+    if ('grant' in result) {
+      const { target, deposit } = result.grant;
+      if (!deposits && target === 'VAULT') void announceWaitingDeposits(fastify, { userId, ...deposit });
+      return sendSuccess(reply, result.grant);
+    }
     const { failure } = result;
     return sendError(reply, failure.destroyed ? 410 : 400, 'WRONG_CODE', {
       code: failure.destroyed ? 'KERNEL_VAULT_DESTROYED' : 'KERNEL_WRONG_CODE',
@@ -177,7 +107,7 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
     return sendSuccess(reply, await service.startCodeChange(userId, session, target, str(body.registrationRequest)));
   }));
 
-  fastify.post('/kernel/code/finish', auth, handle(async ({ userId, session, service, request, reply }) => {
+  fastify.post('/kernel/code/finish', auth, handle(async ({ userId, session, deposits, service, request, reply }) => {
     const body = (request.body ?? {}) as Record<string, unknown>;
     const target = body.target ?? 'VAULT';
     if (!isKernelTarget(target)) throw new KernelServiceError('INVALID_INPUT', { reason: 'target' });
@@ -188,7 +118,7 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
       wrappedKey: str(body.wrappedKey),
       origin: kernelOrigin(body.origin),
     });
-    return sendSuccess(reply, await service.status(userId));
+    return sendSuccess(reply, await service.status(userId, deposits));
   }));
 
   // ── Éléments ───────────────────────────────────────────────────────────────
@@ -198,7 +128,7 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
     return sendSuccess(reply, await service.createFolder(userId, session, { folder: str(body.folder), wrappedKey: str(body.wrappedKey) }));
   }));
 
-  fastify.post('/kernel/items', auth, handle(async ({ userId, session, service, request, reply }) => {
+  fastify.post('/kernel/items', auth, handle(async ({ userId, session, deposits, service, request, reply }) => {
     const body = (request.body ?? {}) as Record<string, unknown>;
     const item = await service.createItem(userId, session, {
       clientItemId: str(body.clientItemId),
@@ -208,7 +138,9 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
       cipherSize: Number(body.cipherSize),
       partCount: Number(body.partCount),
     });
-    return sendSuccess(reply, { id: item.id, state: item.state, partCount: item.partCount, wrappedDek: item.wrappedDek });
+    // « Gardé » se dit `COMMITTED` à un client qui ne connaît pas les dépôts ; la ligne, elle, reste `DEPOSITED`.
+    const state = item.state === 'DEPOSITED' && !deposits ? 'COMMITTED' : item.state;
+    return sendSuccess(reply, { id: item.id, state, partCount: item.partCount, wrappedDek: item.state === 'DEPOSITED' ? '' : item.wrappedDek });
   }));
 
   fastify.put('/kernel/items/:id/parts/:n', auth, handle(async ({ userId, session, service, request, reply }) => {
@@ -218,39 +150,38 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
     if (!Number.isInteger(index) || index < 0 || index >= item.partCount) throw new KernelServiceError('INVALID_INPUT', { reason: 'part' });
     const body = request.body;
     if (!Buffer.isBuffer(body) || body.length === 0) throw new KernelServiceError('INVALID_INPUT', { reason: 'body' });
+    // Le quota a compté la taille annoncée : une part ne peut pas en porter davantage (#21490).
+    if (body.length > item.cipherSize) throw new KernelServiceError('INVALID_INPUT', { reason: 'part-size' });
     await store.write(`${item.storageKey}/${index}`, { body, size: body.length, contentType: 'application/octet-stream' });
     return sendSuccess(reply, { part: index });
   }));
 
   fastify.post('/kernel/items/:id/commit', auth, handle(async ({ userId, session, service, request, reply }) => {
     const { id } = request.params as { id: string };
-    const item = await service.commitItem(userId, session, id, async (it) => {
-      for (let i = 0; i < it.partCount; i++) if (!(await store.head(`${it.storageKey}/${i}`))) return false;
-      return true;
-    });
+    const item = await service.commitItem(userId, session, id, partsArePresent(store));
     return sendSuccess(reply, { id: item.id, state: item.state });
   }));
 
-  fastify.get('/kernel/items', auth, handle(async ({ userId, session, service, request, reply }) => {
+  fastify.get('/kernel/items', auth, handle(async ({ userId, session, deposits, service, request, reply }) => {
     const q = (request.query ?? {}) as Record<string, unknown>;
     if (!isKernelFolder(q.category)) throw new KernelServiceError('INVALID_INPUT', { reason: 'category' });
     // SSOT de la pagination (#21564) : une seule source décode une borne de page.
     const { limit } = validatePagination(undefined, typeof q.limit === 'string' ? q.limit : undefined, { defaultLimit: 50, maxLimit: 100 });
     const cursor = typeof q.cursor === 'string' && /^[a-f0-9]{24}$/.test(q.cursor) ? q.cursor : null;
-    const page = await service.listItems(userId, session, q.category, cursor, limit);
+    const page = await service.listItems(userId, session, q.category, cursor, limit, deposits);
     return sendSuccess(reply, page.items, { pagination: { limit, hasMore: page.hasMore, nextCursor: page.nextCursor } });
   }));
 
-  fastify.get('/kernel/items/:id', auth, handle(async ({ userId, session, service, request, reply }) => {
+  fastify.get('/kernel/items/:id', auth, handle(async ({ userId, session, deposits, service, request, reply }) => {
     const { id } = request.params as { id: string };
-    return sendSuccess(reply, await service.committedItem(userId, session, id));
+    return sendSuccess(reply, await service.keptItem(userId, session, id, deposits));
   }));
 
-  fastify.get('/kernel/items/:id/parts/:n', auth, handle(async ({ userId, session, service, request, reply }) => {
+  fastify.get('/kernel/items/:id/parts/:n', auth, handle(async ({ userId, session, deposits, service, request, reply }) => {
     const { id, n } = request.params as { id: string; n: string };
     const item = await service.itemOf(userId, session, id);
     const index = Number(n);
-    if (item.state !== 'COMMITTED' || !Number.isInteger(index) || index < 0 || index >= item.partCount) {
+    if (!readableStates(deposits).includes(item.state) || !Number.isInteger(index) || index < 0 || index >= item.partCount) {
       throw new KernelServiceError('INVALID_INPUT', { reason: 'part' });
     }
     const stream = await store.read(`${item.storageKey}/${index}`);

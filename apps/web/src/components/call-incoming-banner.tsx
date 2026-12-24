@@ -59,6 +59,8 @@ import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 const INK = 'var(--color-on-media)';
 const INK_2 = 'var(--color-on-media-3)';
 const PREVIEW = { width: 76, height: 104 } as const;
+/** Le voile de la vidéo qui tapisse la carte : le noir à 30 % d'iOS (`MeeshyOpacity.medium`). */
+const BACKDROP_VEIL = 'color-mix(in srgb, var(--color-media-backdrop) 30%, transparent)';
 
 /* Le refus avec message : la même feuille que l'écran d'appel, dans son relais (chunk à part, chargé au toucher). */
 const DeclineSheet = lazy(() => import('./call-decline-relay').then((relay) => relay.loadConnectedCallDeclineSheet()));
@@ -145,6 +147,20 @@ function FilterTray({ language, onClose }: { readonly language: InterfaceLanguag
             ))
           : null}
       </div>
+    </div>
+  );
+}
+
+/**
+ * La vidéo de l'appelant tapisse la carte (`CallPreviewBackdrop` d'iOS), voilée pour que le nom et les contrôles
+ * restent lisibles : tirée vers le bas, la carte agrandie la découvre de plus en plus (#24324).
+ */
+function PreviewBackdrop({ call }: { readonly call: ActiveCall }) {
+  if (call.preview === null || !hasLiveVideo(call.preview)) return null;
+  return (
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden" style={{ borderRadius: 'inherit' }} data-call-banner-backdrop="">
+      <StreamVideo stream={call.preview} mirrored={false} className="size-full" />
+      <div className="absolute inset-0" style={{ background: BACKDROP_VEIL }} data-call-banner-veil="" />
     </div>
   );
 }
@@ -469,9 +485,10 @@ export default function CallIncomingBanner({ call, screenCovered }: { readonly c
           tone="deep"
           density="dense"
           data-call-banner=""
-          className="flex flex-col gap-3 rounded-[1.75rem] px-3 pt-3 pb-1"
+          className="relative isolate flex flex-col gap-3 rounded-[1.75rem] px-3 pt-3 pb-1"
           style={{ color: INK, ...(pull === null ? {} : grownStyle(pull)) }}
         >
+          <PreviewBackdrop call={call} />
           <div className="flex items-center gap-3">
             <Preview call={call} />
             <div className="min-w-0 flex-1" aria-live="polite">

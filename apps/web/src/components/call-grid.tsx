@@ -55,8 +55,8 @@ const CallSelfCamera = lazy(() => import('./call-self-camera').then((module) => 
  * une personne invitée sonne dans sa tuile, portrait pulsé (#8433).
  *
  * La grille suit l'ORDRE D'ARRIVÉE, moi en dernier, et l'orientation de l'écran (2 × 3 en portrait,
- * 3 × 2 en paysage) ; une vignette ne se réagence jamais à la parole, elle s'illumine (liseré renforcé
- * et halo à la couleur de la personne, la mienne comprise). Le bandeau des autres porte des vignettes de
+ * 3 × 2 en paysage) ; une vignette ne se réagence jamais à la parole, elle s'illumine (halo à la couleur
+ * de la personne, la mienne comprise ; aucun contour, l'ombre de sa bordure la détache, #24324). Le bandeau des autres porte des vignettes de
  * 84 × 112, en colonne de 128 à droite en paysage, effacées en fondu à leurs bords. Grille ↔ à la une est
  * un MOUVEMENT : chaque vignette garde son identité (`data-call-slot`) et son `<video>` (déplacé, non
  * recréé). Les commandes rangées, toucher une vignette ne fait que les rendre — décidé à la DESCENTE du
@@ -76,7 +76,7 @@ export type CallGridKit = {
   readonly Portrait: typeof Portrait;
   readonly Button: typeof CallButton;
   readonly ModerationSlot: typeof CallModerationSlot;
-  /** La couleur STABLE d'une personne — `null` : moi sans identifiant, le liseré neutre. */
+  /** La couleur STABLE d'une personne — `null` : moi sans identifiant, la couleur neutre. */
   readonly colorOf: (userId: string | null) => string;
   readonly resolveSpotlight: typeof resolveSpotlight;
   readonly autoSharer: typeof autoSharer;
@@ -101,7 +101,7 @@ export type CallGridProps = {
   readonly members: readonly CallMember[];
   readonly remoteStreams: Readonly<Record<string, MediaStream>>;
   readonly self: {
-    /** Mon identifiant : ma vignette porte MA couleur, celle de mes sous-titres (#16635). Absent : le liseré neutre. */
+    /** Mon identifiant : ma vignette porte MA couleur, celle de mes sous-titres (#16635). Absent : la couleur neutre. */
     readonly id?: string | null;
     readonly stream: MediaStream | null;
     readonly cameraOn: boolean;
@@ -135,7 +135,7 @@ export type CallGridProps = {
 /** Les `<video>` de la grille, tenus par identité : une vignette qui change d'arbre (grille, à la une, bandeau) y retrouve le sien (P14.10). */
 type Held = Map<string, HTMLVideoElement>;
 
-/** Ce qu'une vignette montre d'une personne — la mienne ou celle d'un pair : la couleur de SA personne colore le liseré, l'avatar et le halo (P11.6). */
+/** Ce qu'une vignette montre d'une personne — la mienne ou celle d'un pair : la couleur de SA personne colore l'avatar et le halo (P11.6). */
 type Subject = {
   readonly id: string;
   readonly name: string;

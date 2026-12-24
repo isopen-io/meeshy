@@ -71,7 +71,7 @@ private const val RESERVED_LINE = "\u00A0"
 /**
  * N3 + N5, miroir de `KernelUnlockView` d'iOS : le pavé, les essais restants, et l'écran rouge avant l'essai qui
  * détruirait le Kernel. Les essais restants se lisent sur la réponse du dernier échec tant que l'hôte n'a pas relu
- * d'état ([KernelUnlockLaw.lockLine]).
+ * d'état ([KernelUnlockLaw.lockLine]). [hint] : ce que l'hôte dit du code tant qu'aucun avertissement n'en prend la place.
  */
 @Composable
 internal fun KernelUnlockGate(
@@ -84,6 +84,7 @@ internal fun KernelUnlockGate(
     onCancel: () -> Unit,
     category: KernelCategory? = null,
     padModifier: Modifier = Modifier.fillMaxSize(),
+    hint: String? = null,
 ) {
     val scope = rememberCoroutineScope()
     var rejection by remember { mutableStateOf(0) }
@@ -100,6 +101,7 @@ internal fun KernelUnlockGate(
     }
     val subtitle = remainingLine(KernelUnlockLaw.remaining(line))
         ?: createdLine(KernelUnlockLaw.createdNotice(createdWhileLeaving, creationUnconfirmed))
+        ?: hint
         ?: RESERVED_LINE
     KernelPinPad(
         title = category?.let { stringResource(R.string.kernel_unlock_category, categoryTitle(it)) } ?: stringResource(R.string.kernel_unlock_prompt),
@@ -168,6 +170,7 @@ internal fun problemRes(problem: KernelProblem): Int = when (problem) {
     KernelProblem.DESTROYED -> R.string.kernel_error_destroyed
     KernelProblem.INTERRUPTED -> R.string.kernel_error_interrupted
     KernelProblem.OPENING_IN_PROGRESS -> R.string.kernel_error_in_progress
+    KernelProblem.FULL -> R.string.kernel_error_full
     KernelProblem.GENERIC -> R.string.kernel_error_generic
 }
 

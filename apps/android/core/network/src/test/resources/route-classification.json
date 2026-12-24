@@ -544,6 +544,21 @@
    ]
   },
   {
+   "status": "implementee-par-transport",
+   "reason": "Ajouter au Kernel sans code (#25158) : appelées par KernelService à travers KernelTransport, dont RetrofitKernelTransport reçoit le chemin en @Url. Leurs gabarits vivent dans KernelRoute et KernelRouteParityTest les confronte à ceux du manifeste.",
+   "routes": [
+    "POST /api/v1/me/kernel/deposit-keys",
+    "PUT /api/v1/me/kernel/deposit-setting",
+    "POST /api/v1/me/kernel/deposits",
+    "PUT /api/v1/me/kernel/deposits/:id/parts/:n",
+    "POST /api/v1/me/kernel/deposits/:id/commit",
+    "DELETE /api/v1/me/kernel/deposits/:id",
+    "POST /api/v1/me/kernel/deposits/convert",
+    "GET /api/v1/me/kernel/deposits/unconverted",
+    "POST /api/v1/me/kernel/deposits/discard"
+   ]
+  },
+  {
    "status": "implementee-par-url-serveur",
    "reason": "Reprise tus.io : TusApi PATCH l'URL de location rendue par le serveur (@Url), exception nommée dans retrofitExceptions.",
    "routes": [

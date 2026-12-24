@@ -26,6 +26,7 @@ import me.meeshy.sdk.model.RegisterRequest
 import me.meeshy.sdk.model.RegisterResponse
 import me.meeshy.sdk.model.auth.SavedAccount
 import me.meeshy.sdk.model.auth.ServerEnvironment
+import me.meeshy.sdk.net.AccountTokens
 import me.meeshy.sdk.net.InMemoryServerEnvironmentStore
 import me.meeshy.sdk.net.InMemoryTokenStore
 import me.meeshy.sdk.net.MeeshyConfig
@@ -437,12 +438,15 @@ class AuthViewModelTest {
     @Test
     fun removeAccount_dropsItFromTheStoreAndTheExposedState() = runTest(dispatcher) {
         val store = InMemorySavedAccountsStore(initial = listOf(account("a1"), account("a2")))
-        val vm = viewModel(ApiResponse(success = false), savedAccountsStore = store)
+        val tokens = InMemoryTokenStore().apply { listOf("a1", "a2").forEach { keepDormant(it, AccountTokens("jwt-$it", "s-$it")) } }
+        val vm = viewModel(ApiResponse(success = false), store = tokens, savedAccountsStore = store)
 
         vm.removeAccount("a1")
         advanceUntilIdle()
 
         assertThat(vm.state.value.savedAccounts.map { it.id }).containsExactly("a2")
+        assertThat(tokens.tokensOf("a1")).isNull()
+        assertThat(tokens.tokensOf("a2")).isNotNull()
     }
 
     @Test

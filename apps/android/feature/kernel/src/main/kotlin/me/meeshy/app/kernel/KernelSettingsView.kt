@@ -82,11 +82,15 @@ import me.meeshy.ui.theme.MeeshyTheme
 private const val SKELETON_ROWS = 4
 private const val SKELETON_GLYPH_DP = 24f
 
-/** Ce que les réglages lisent du coffre : le mode de chaque dossier, le travail en cours et sa dernière erreur. */
+/**
+ * Ce que les réglages lisent du coffre : le mode de chaque dossier, le travail en cours et sa dernière erreur.
+ * [codeOnAdd] : « Demander le code à chaque ajout » (#25158) ; `null` quand la passerelle ne sait pas garder sans code.
+ */
 internal data class KernelSettingsFacts(
     val modes: Map<KernelCategory, KernelCategoryMode>,
     val isWorking: Boolean,
     val problem: KernelProblem?,
+    val codeOnAdd: Boolean? = null,
 )
 
 /**
@@ -99,6 +103,7 @@ internal class KernelSettingsActions(
     val removeOwnCode: suspend (KernelCategory) -> Boolean,
     val attempts: suspend () -> KernelAttemptsRead,
     val requestDestroy: () -> Unit,
+    val setCodeOnAdd: suspend (Boolean) -> Boolean = { false },
 )
 
 /**
@@ -219,8 +224,9 @@ private fun SettingsHeader(title: String, enabled: Boolean, onBack: () -> Unit) 
 }
 
 /**
- * N12 : quatre sections, dans l'ordre d'iOS — le code, les codes propres, le journal, la destruction. Le pied d'iOS sous les
- * codes propres n'est pas repris : le module est au plafond de son cliquet de texte natif (#17587), écart consigné sur #24428.
+ * N12 : cinq sections, dans l'ordre d'iOS — le code, le code à chaque ajout (#25158), les codes propres, le journal, la
+ * destruction. Les pieds d'iOS ne sont pas repris : le module est au plafond de son cliquet de texte natif (#17587), écart
+ * consigné sur #24428.
  */
 @Composable
 private fun SettingsMain(
@@ -254,6 +260,7 @@ private fun SettingsMain(
                 enabled = !facts.isWorking,
             )
         }
+        facts.codeOnAdd?.let { CodeOnAddSection(it, facts, actions.setCodeOnAdd, work) }
         Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs)) {
             MeeshySectionHeader(
                 title = stringResource(R.string.kernel_settings_ownCodes),
@@ -273,14 +280,7 @@ private fun SettingsMain(
                     )
                 }
             }
-            if (failed) {
-                Text(
-                    text = problemLine(facts.problem ?: KernelProblem.GENERIC),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MeeshyPalette.Error,
-                    modifier = Modifier.padding(horizontal = MeeshySpacing.lg),
-                )
-            }
+            if (failed) SettingProblem(facts.problem)
         }
         SettingsCard(tint = MeeshyPalette.Indigo500) {
             MeeshyToggleRow(
@@ -301,6 +301,50 @@ private fun SettingsMain(
             )
         }
     }
+}
+
+/** « Demander le code à chaque ajout » : l'interrupteur suit le geste, puis dit l'état réel du coffre, qu'un autre appareil a pu changer. */
+@Composable
+private fun CodeOnAddSection(
+    required: Boolean,
+    facts: KernelSettingsFacts,
+    change: suspend (Boolean) -> Boolean,
+    work: (suspend () -> Unit) -> Unit,
+) {
+    var asked by remember { mutableStateOf<Boolean?>(null) }
+    var refused by remember { mutableStateOf<Boolean?>(null) }
+    Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs)) {
+        SettingsCard(tint = MeeshyPalette.Indigo500) {
+            MeeshyToggleRow(
+                title = stringResource(R.string.kernel_settings_codeOnAdd),
+                onClick = {
+                    work {
+                        asked = !required
+                        refused = null
+                        try {
+                            if (!change(!required)) refused = !required
+                        } finally {
+                            asked = null
+                        }
+                    }
+                },
+                accessory = MeeshyToggleRowAccessory.Toggle(asked ?: required),
+                tone = MeeshyGlassTone.Theme,
+                enabled = !facts.isWorking,
+            )
+        }
+        if (refused != null && refused != required) SettingProblem(facts.problem)
+    }
+}
+
+@Composable
+private fun SettingProblem(problem: KernelProblem?) {
+    Text(
+        text = problemLine(problem ?: KernelProblem.GENERIC),
+        style = MaterialTheme.typography.bodySmall,
+        color = MeeshyPalette.Error,
+        modifier = Modifier.padding(horizontal = MeeshySpacing.lg),
+    )
 }
 
 /**

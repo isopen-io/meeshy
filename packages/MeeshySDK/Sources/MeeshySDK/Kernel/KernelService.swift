@@ -66,6 +66,8 @@ public struct KernelStatus: Decodable, Sendable, Equatable {
     public let supportedFolders: [String]?
     /// L'état de ces dossiers, Kernel actif seulement.
     public let folders: [Folder]?
+    /// L'ajout sans code (#25158). Absent : une passerelle plus ancienne.
+    public let deposit: KernelDepositStatus?
 
     /// `folder` reste un texte brut : un dossier d'une version plus récente ne rend pas l'état illisible.
     public struct Folder: Decodable, Sendable, Equatable {
@@ -95,6 +97,8 @@ public struct KernelSessionGrant: Decodable, Sendable {
     public let wrappedMasterKey: String?
     public let categories: [CategoryKey]?
     public let folders: [FolderKey]?
+    /// Le coffre, le réglage et les paires de l'ajout sans code (#25158).
+    public let deposit: KernelDepositGrant?
 
     public struct FolderKey: Decodable, Sendable {
         public let folder: String
@@ -110,7 +114,7 @@ public struct KernelUnlockFailure: Decodable, Sendable, Equatable {
     public let nextFailureDestroys: Bool
 }
 
-public struct KernelItemRow: Decodable, Sendable, Identifiable, Equatable {
+public struct KernelItemRow: KernelSealedRow, Decodable, Sendable, Identifiable, Equatable {
     public let id: String
     /// L'identifiant tiré par l'appareil : la DEK est scellée sous lui.
     public let clientItemId: String
@@ -118,8 +122,13 @@ public struct KernelItemRow: Decodable, Sendable, Identifiable, Equatable {
     public let cipherSize: Int
     public let partCount: Int
     public let encryptedManifest: String
-    public let wrappedDek: String
+    public let wrappedDek: String?
     public let createdAt: Date
+    public let origin: String?
+    public let depositSeal: String?
+    public let depositKeyId: String?
+    /// Un appareil n'a pas su l'ouvrir, et l'a dit à la passerelle.
+    public let unreadable: Bool?
 }
 
 public struct KernelAttemptRow: Decodable, Sendable, Identifiable, Equatable {
@@ -152,6 +161,14 @@ public enum KernelServiceError: Error, Equatable, Sendable {
     case invalid(code: String?)
     /// L'élément n'existe pas, ou plus, dans ce coffre.
     case itemNotFound
+    /// « Demander le code à chaque ajout » est activé.
+    case depositCodeRequired
+    /// Un autre appareil a changé ce réglage entre-temps : voici où il en est.
+    case depositSettingConflict(KernelDepositSettingReply)
+    /// Le jeton d'un ajout sans code a expiré, ou un autre l'a remplacé.
+    case depositTokenInvalid
+    /// Le coffre est plein : le code n'y changerait rien.
+    case quotaExceeded
     case server(status: Int)
     case accountSessionExpired
 }
@@ -249,7 +266,8 @@ public final class KernelService: KernelServiceProviding {
         json: (any Encodable)? = nil,
         raw: Data? = nil,
         query: [URLQueryItem] = [],
-        session: String? = nil
+        session: String? = nil,
+        depositToken: String? = nil
     ) async throws -> Data {
         guard let token = api.currentTokens().auth, !token.isEmpty else { throw KernelServiceError.accountSessionExpired }
         let apiBaseURL = MeeshyConfig.shared.apiBaseURL
@@ -272,6 +290,9 @@ public final class KernelService: KernelServiceProviding {
             request.httpBody = raw
         }
         if let session { request.setValue(session, forHTTPHeaderField: "X-Kernel-Session") }
+        if let depositToken { request.setValue(depositToken, forHTTPHeaderField: "X-Kernel-Deposit") }
+        // Cette app sait lire un élément ajouté sans code : sans cet en-tête, la passerelle ne lui en sert aucun.
+        request.setValue("1", forHTTPHeaderField: "X-Kernel-Deposits")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
 
         let (data, response) = try await network.data(for: request)
@@ -303,6 +324,12 @@ public final class KernelService: KernelServiceProviding {
         case (_, "KERNEL_ATTEMPT_IN_PROGRESS"): return .attemptInProgress
         case (_, "KERNEL_SESSION_REQUIRED"): return .sessionRequired
         case (_, "INVALID_PASSWORD"): return .invalidPassword
+        case (403, "KERNEL_DEPOSIT_CODE_REQUIRED"): return .depositCodeRequired
+        case (403, "KERNEL_DEPOSIT_TOKEN_INVALID"): return .depositTokenInvalid
+        case (_, "KERNEL_QUOTA_EXCEEDED"): return .quotaExceeded
+        case (409, "KERNEL_DEPOSIT_SETTING_CONFLICT"):
+            guard let setting = try? decoder.decode(KernelDepositSettingReply.self, from: body) else { return .server(status: status) }
+            return .depositSettingConflict(setting)
         case (_, "KERNEL_WRONG_CODE"):
             return .wrongCode(KernelUnlockFailure(
                 consecutiveFailures: err?.consecutiveFailures ?? 0,
@@ -443,13 +470,16 @@ public final class KernelService: KernelServiceProviding {
         }
     }
 
+    /// Gardé, rien à envoyer : ajouté avec le code, ou sans.
+    static func isKept(_ state: String?) -> Bool { state == "COMMITTED" || state == "DEPOSITED" }
+
     public func createItem(clientItemId: String, category: KernelCategory, encryptedManifest: String, wrappedDek: String,
                            cipherSize: Int, partCount: Int, session: String) async throws -> CreatedItem {
         struct In: Encodable { let clientItemId: String; let category: KernelCategory; let encryptedManifest: String; let wrappedDek: String; let cipherSize: Int; let partCount: Int }
         struct Out: Decodable { let id: String; let state: String? }
         let data = try await send(MeEndpoint.kernelItems, method: "POST", json: In(clientItemId: clientItemId, category: category, encryptedManifest: encryptedManifest, wrappedDek: wrappedDek, cipherSize: cipherSize, partCount: partCount), session: session)
         let out = try decode(Out.self, data)
-        return CreatedItem(id: out.id, isCommitted: out.state == "COMMITTED")
+        return CreatedItem(id: out.id, isCommitted: Self.isKept(out.state))
     }
 
     public func uploadPart(itemId: String, index: Int, bytes: Data, session: String) async throws {

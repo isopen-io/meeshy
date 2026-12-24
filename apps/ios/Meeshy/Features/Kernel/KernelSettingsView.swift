@@ -17,6 +17,7 @@ struct KernelSettingsView: View {
             Section {
                 Button(String(localized: "kernel.settings.changeCode", defaultValue: "Changer le code du Kernel")) { changingCode = true }
             }
+            KernelCodeOnAddSection(model: model)
             Section {
                 ForEach(KernelCategory.allCases) { category in
                     Toggle(KernelCategoryLabel.title(category), isOn: ownCodeBinding(category))

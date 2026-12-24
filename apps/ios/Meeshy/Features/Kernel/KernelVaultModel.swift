@@ -71,6 +71,10 @@ final class KernelVaultModel: ObservableObject {
     /// Le pavé N3 y lit qu'une relecture a abouti et que l'hôte fait foi.
     @Published private(set) var statusReads = 0
     @Published private(set) var entries: [KernelCategory: [KernelEntry]] = [:]
+    /// Les ajouts sans code qui ne s'ouvrent pas : sans contenu, mais dits.
+    @Published private(set) var unreadableDeposits: [KernelCategory: [KernelItemRow]] = [:]
+    /// Ce qu'on vient de choisir pour « Demander le code à chaque ajout », tant que la passerelle n'a pas répondu.
+    @Published var pendingCodeOnAdd: Bool?
     @Published private(set) var openedCategories: Set<KernelCategory> = []
     @Published var isWorking = false
     /// La porte du coffre pendant `unlock` (#26080) : posée par chaque étape franchie, refermée à tout refus et à la sortie.
@@ -111,6 +115,7 @@ final class KernelVaultModel: ObservableObject {
     let keptAvailability: KernelKeptAvailability
     let opaque: (any KernelOpaqueClient)?
     let thumbnails: KernelThumbnailCache
+    let deposits: KernelDepositRing
     private var masterKey: SymmetricKey?
     private var categoryKeys: [KernelCategory: SymmetricKey] = [:]
     /// La clé du dossier des messages gardés : il s'ouvre avec le coffre et n'a jamais de code propre.
@@ -144,6 +149,7 @@ final class KernelVaultModel: ObservableObject {
          keptService: any KernelKeptServiceProviding = KernelService.shared,
          keptAvailability: KernelKeptAvailability = .shared,
          revocations: KernelRevocations = .shared,
+         deposits: KernelDepositRing = KernelDepositRing(),
          account: @escaping @MainActor () -> String? = { AuthManager.shared.activeAccountId }) {
         self.service = service
         self.opaque = opaque
@@ -152,7 +158,10 @@ final class KernelVaultModel: ObservableObject {
         self.keptService = keptService
         self.keptAvailability = keptAvailability
         self.revocations = revocations
+        self.deposits = deposits
         self.account = account
+        deposits.masterKey = { [weak self] in self?.masterKey }
+        deposits.folderKeys = { [weak self] in self?.folderKeys ?? [:] }
     }
 
     /// Une deinit isolée au MainActor tue xctest au démontage (Swift #85663).
@@ -185,6 +194,7 @@ final class KernelVaultModel: ObservableObject {
         guard opaque != nil else { phase = .unavailable; return }
         do {
             let status = try await service.status()
+            deposits.read(status, account: account())
             self.status = status
             phase = Self.phase(for: status, isOpen: masterKey != nil && sessionToken != nil)
         } catch KernelServiceError.unavailable {
@@ -302,7 +312,8 @@ final class KernelVaultModel: ObservableObject {
 
     /// `warmsRecents` (#23671, #23824) : le coffre ouvert déchiffre la première page de chaque dossier AVANT de se
     /// dire ouvert — le pavé ondule pendant ce temps, et l'accueil paraît rempli ; il lit le reste ensuite.
-    func unlock(code: String, category: KernelCategory? = nil, warmsRecents: Bool = false) async -> UnlockOutcome {
+    /// `forKeeping` : le code ne sert qu'à garder.
+    func unlock(code: String, category: KernelCategory? = nil, warmsRecents: Bool = false, forKeeping: Bool = false) async -> UnlockOutcome {
         guard let opaque else { return .error(Self.message(for: KernelServiceError.unavailable)) }
         guard !isAway else { return .error(Self.message(for: KernelServiceError.sessionRequired)) }
         isWorking = true
@@ -324,6 +335,7 @@ final class KernelVaultModel: ObservableObject {
             }
             guard let exportKey = Data(base64URLKernel: opened) else { return .error("") }
             try open(grant: grant, exportKey: exportKey, category: category, announces: !warmsRecents)
+            convertDeposits(forKeeping: forKeeping)
             let holdsTheKey = category.map { openedCategories.contains($0) } ?? (masterKey != nil)
             if holdsTheKey { door = .ajar }
             if warmsRecents {
@@ -406,6 +418,7 @@ final class KernelVaultModel: ObservableObject {
             categoryKeys[category] = try KernelCrypto.unwrapCategoryKey(wrapped, with: wrapping, category: category.rawValue)
             openedCategories.insert(category)
             sessionExpiresAt = grant.expiresAt
+            if let sessionToken { deposits.opened(grant, session: sessionToken, account: sessionAccount, opensVault: false) }
             return
         }
         guard let wrappedMk = grant.wrappedMasterKey else { return }
@@ -432,6 +445,7 @@ final class KernelVaultModel: ObservableObject {
         self.openedCategories = Set(categoryKeys.keys)
         createdWhileLeaving = false
         creationUnconfirmed = false
+        deposits.opened(grant, session: grant.sessionToken, account: sessionAccount, opensVault: true)
         if announces { phase = .open }
     }
 
@@ -513,6 +527,8 @@ final class KernelVaultModel: ObservableObject {
         sessionExpiresAt = nil
         openedCategories = []
         entries = [:]
+        unreadableDeposits = [:]
+        deposits.forget()
         listing = []
         categoryGrace.reset()
         graceExpiry?.cancel()
@@ -554,7 +570,17 @@ final class KernelVaultModel: ObservableObject {
     var masterKeyIfOpen: SymmetricKey? { masterKey }
     var keptKeyIfOpen: SymmetricKey? { keptKey }
 
-    func holdKeptKey(_ key: SymmetricKey) { keptKey = key }
+    /// Les clés tenues, sous le nom que la passerelle donne à chaque dossier.
+    private var folderKeys: [String: SymmetricKey] {
+        var keys = Dictionary(uniqueKeysWithValues: categoryKeys.map { ($0.key.rawValue, $0.value) })
+        keys[KernelKept.folder] = keptKey
+        return keys
+    }
+
+    func holdKeptKey(_ key: SymmetricKey) {
+        keptKey = key
+        deposits.provision()
+    }
 
     func didTouchSession(until: Date) { sessionExpiresAt = until }
 
@@ -563,11 +589,18 @@ final class KernelVaultModel: ObservableObject {
         for category in categories {
             categoryKeys[category] = nil
             entries[category] = nil
+            unreadableDeposits[category] = nil
         }
         openedCategories.subtract(categories)
+        deposits.followFolderKeys()
     }
 
     func setEntries(_ list: [KernelEntry], for category: KernelCategory) { entries[category] = list }
+
+    func setUnreadableDeposits(_ rows: [KernelItemRow], for category: KernelCategory) {
+        guard unreadableDeposits[category] ?? [] != rows else { return }
+        unreadableDeposits[category] = rows
+    }
 
     func setListing(_ category: KernelCategory, _ isListing: Bool) {
         if isListing { listing.insert(category) } else { listing.remove(category) }
@@ -582,6 +615,8 @@ final class KernelVaultModel: ObservableObject {
         categoryKeys = categoryKeys.filter { categories.contains($0.key) }
         openedCategories.formIntersection(categories)
         entries = entries.filter { categories.contains($0.key) }
+        unreadableDeposits = unreadableDeposits.filter { categories.contains($0.key) }
+        deposits.followFolderKeys()
     }
 
     func handle(_ error: Error) {
@@ -607,6 +642,8 @@ final class KernelVaultModel: ObservableObject {
             return String(localized: "kernel.error.passwordAttempts.later", defaultValue: "Trop d'essais. Rien n'a été effacé. Réessaie plus tard.")
         case KernelServiceError.destroyUnavailable:
             return String(localized: "kernel.error.destroyUnavailable", defaultValue: "Rien n'a été effacé. Réessaie dans quelques minutes.")
+        case KernelServiceError.quotaExceeded:
+            return String(localized: "kernel.error.full", defaultValue: "Ton Kernel est plein. Retire des éléments avant d'en ajouter.")
         case KernelServiceError.destroyed:
             return String(localized: "kernel.error.destroyed", defaultValue: "Ce Kernel a été détruit.")
         default:

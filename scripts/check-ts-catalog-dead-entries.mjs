@@ -696,6 +696,16 @@ const PENDING_CLIENT_ENTRIES = {
   'webhooks.whatsapp': { issue: 24088, reason: 'GET+POST /webhooks/whatsapp — vérification Meta et remise du message, appelé par Meta seul' },
   // Les dossiers gardés du Kernel (#26055) : le serveur est en ligne, aucun client ne l'appelle encore.
   'me.kernelFolders': { issue: 26055, reason: 'POST /me/kernel/folders — ouvrir le dossier des messages gardés, lot client' },
+  // Ajouter au Kernel sans code (#25158) : iOS et Android appelleront ces routes ; le web n'a pas de client Kernel (#25160).
+  'me.kernelDepositKeys': { issue: 25160, reason: 'route de dépôt du coffre My Kernel, appelée par les natifs seulement' },
+  'me.kernelDepositSetting': { issue: 25160, reason: 'route de dépôt du coffre My Kernel, appelée par les natifs seulement' },
+  'me.kernelDeposits': { issue: 25160, reason: 'route de dépôt du coffre My Kernel, appelée par les natifs seulement' },
+  'me.kernelDepositsById': { issue: 25160, reason: 'route de dépôt du coffre My Kernel, appelée par les natifs seulement' },
+  'me.kernelDepositsByIdCommit': { issue: 25160, reason: 'route de dépôt du coffre My Kernel, appelée par les natifs seulement' },
+  'me.kernelDepositsByIdPartsByN': { issue: 25160, reason: 'route de dépôt du coffre My Kernel, appelée par les natifs seulement' },
+  'me.kernelDepositsConvert': { issue: 25160, reason: 'route de dépôt du coffre My Kernel, appelée par les natifs seulement' },
+  'me.kernelDepositsDiscard': { issue: 25160, reason: 'route de dépôt du coffre My Kernel, appelée par les natifs seulement' },
+  'me.kernelDepositsUnconverted': { issue: 25160, reason: 'route de dépôt du coffre My Kernel, appelée par les natifs seulement' },
 };
 
 // 274 -> 271 (#6375, 2026-11-07) : `communities.byIdMembers`, `.byIdMembersByMemberId` et

@@ -60,6 +60,27 @@ class KernelBackgroundKeepTest {
         assertThat(parts.background.holds(vault)).isFalse()
     }
 
+    /** #25158 : sortir avant que la clé de dépôt soit posée ferait redemander le code au prochain ajout. */
+    @Test
+    fun `the keep waits for the deposit key being stored before it leaves the Kernel`() = runBlocking {
+        val gateway = DepositKeepGateway()
+        val parts = KeepParts(gateway, appScope)
+        val pins = parts.pins.of("me")
+        val vault = KernelVault(gateway, HostOpaque(), appScope, depositPins = pins, isPanel = false)
+        vault.refresh()
+        assertThat(vault.create(KEEP_CODE)).isEqualTo(KernelCreateOutcome.CREATED)
+
+        val job = parts.background.keep(listOf(keptMedia("a.jpg")), from = 0, vault = vault) {}
+        until { gateway.inner.created.size == 1 }
+        assertThat(gateway.inner.inner.revoked).isEmpty()
+        gateway.keyStored.complete(Unit)
+        job.join()
+
+        assertThat(pins.read().keys).containsKey("IMAGE")
+        assertThat(parts.announcer.kept).hasSize(1)
+        until { gateway.inner.inner.revoked.isNotEmpty() }
+    }
+
     @Test
     fun `the keep holds only the keys of the folders it fills`() = runBlocking {
         val gateway = KeepGateway().apply { hold = CompletableDeferred() }

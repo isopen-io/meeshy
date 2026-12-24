@@ -266,6 +266,26 @@ final class EndToEndAttachmentPiecesTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: original.path), "seuls les fichiers en attente s'effacent ici")
     }
 
+    /// Une bulle adresse ses pièces par chaîne : le clair et son affiche partent tous les deux, et une clé de stockage du
+    /// même nom n'efface rien.
+    func test_pending_uneBulleLibereSonClairEtSonAffiche_pasUneCleDeStockage() throws {
+        let dir = try temporaryDirectory().appendingPathComponent("dossier à espaces")
+        let pending = EndToEndPendingPieces(paths: EndToEndMediaPaths(directory: dir))
+        let file = try XCTUnwrap(pending.hold(Data("clair".utf8), extension: "mov"))
+        let poster = try XCTUnwrap(pending.hold(Data("affiche".utf8), extension: "jpg"))
+        func bubble(_ address: String, _ thumbnail: String?) -> MeeshyMessageAttachment {
+            MeeshyMessageAttachment(id: "a", fileName: "v", originalName: "v", mimeType: "video/quicktime", fileSize: 5,
+                                    fileUrl: address, thumbnailUrl: thumbnail, uploadedBy: "moi")
+        }
+
+        pending.release(of: [bubble("2026/02/x/\(file.lastPathComponent)", poster.lastPathComponent)])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path) && FileManager.default.fileExists(atPath: poster.path))
+
+        pending.release(of: [bubble(file.absoluteString, poster.absoluteString)])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: poster.path))
+    }
+
     func test_pending_unFichierOublie_sEffaceAuBalayage_pasUnFichierRecent() async throws {
         let dir = try temporaryDirectory()
         let store = vault(InMemoryBlobGateway(), in: dir)

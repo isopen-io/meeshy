@@ -352,7 +352,7 @@ class CallInAppBannerSemanticsTest {
 
     @Test fun `the caller video lines the whole card, and a pull uncovers more of the caller`() {
         show(Spy(), isVideo = true, callerBackdrop = { modifier -> Box(modifier.testTag("backdrop")) })
-        val card = rule.onNode(hasContentDescription("Incoming call, Alice"))
+        val card = rule.onNode(hasContentDescription("Incoming video call, Alice"))
         val backdrop = rule.onNodeWithTag("backdrop")
         val resting = backdrop.fetchSemanticsNode().boundsInRoot
 

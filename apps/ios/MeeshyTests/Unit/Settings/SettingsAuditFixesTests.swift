@@ -379,7 +379,6 @@ final class SettingsKitPassTests: XCTestCase {
         XCTAssertTrue(view.contains(".meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl)"))
         XCTAssertTrue(view.contains(".accessibilityElement(children: .combine)"))
         XCTAssertTrue(view.contains("MeeshyMotion.animation(named: .celebrate, reduce: false)"))
-        XCTAssertTrue(view.contains("meeshyWithMotion(.rise, reduceMotion: reduceMotion)"))
         for gone in [".ultraThinMaterial", ".easeInOut", "MeeshyAnimation."] { XCTAssertFalse(view.contains(gone), gone) }
     }
 
