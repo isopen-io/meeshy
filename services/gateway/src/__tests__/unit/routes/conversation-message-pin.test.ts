@@ -21,6 +21,7 @@
  */
 
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
+import { OPEN_HISTORY_READER } from '../../helpers/open-history-reader';
 import Fastify, { FastifyInstance } from 'fastify';
 
 // ─── Mocks (avant l'import du module de route) ────────────────────────────────
@@ -126,11 +127,11 @@ function buildPrisma(message: { id: string; conversationId: string; deletedAt?: 
           if (args.where.id !== message.id) return null;
           if (args.where.conversationId !== undefined && args.where.conversationId !== message.conversationId) return null;
           if (args.where.deletedAt === null && (message.deletedAt ?? null) !== null) return null;
-          return { pinnedAt: null, pinnedBy: null, ...message };
+          return { createdAt: new Date('2026-10-01T00:00:00.000Z'), pinnedAt: null, pinnedBy: null, ...message };
         }),
         update,
       },
-      participant: { findFirst: jest.fn().mockResolvedValue(null) },
+      participant: { findFirst: jest.fn<any>().mockResolvedValue(OPEN_HISTORY_READER) },
       user: { findFirst: jest.fn().mockResolvedValue(null) },
     } as any,
   };

@@ -8,6 +8,7 @@
  */
 
 import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals';
+import { openHistoryPrisma } from '../../helpers/open-history-reader';
 import Fastify from 'fastify';
 
 jest.mock('../../../utils/logger-enhanced', () => ({
@@ -55,11 +56,12 @@ async function buildApp(options: { exists?: boolean; withSocket?: boolean; conve
   const manager = { getIO: () => io, enqueueOfflineMessageMutation: jest.fn(async () => undefined) };
   if (options.withSocket) app.decorate('socketIOHandler', { getManager: () => manager } as never);
   const prisma = {
+    ...openHistoryPrisma(),
     message: {
       findFirst: jest.fn<any>().mockResolvedValue(
         options.exists === false
           ? null
-          : { id: MESSAGE_ID, pinnedAt: options.pinnedAt ?? null, pinnedBy: null, ...(options.conversationType ? { conversation: { type: options.conversationType } } : {}) }
+          : { id: MESSAGE_ID, createdAt: new Date('2026-10-01T00:00:00.000Z'), pinnedAt: options.pinnedAt ?? null, pinnedBy: null, ...(options.conversationType ? { conversation: { type: options.conversationType } } : {}) }
       ),
       update: jest.fn<any>().mockResolvedValue({}),
     },

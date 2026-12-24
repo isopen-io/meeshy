@@ -39,6 +39,8 @@ import {
   E2EE_PLAINTEXT_ATTACHMENT_REFUSAL_MESSAGE,
   E2EE_PLAINTEXT_REFUSED,
 } from '../../services/messaging/e2eePlaintextAdmission';
+import { historyReaderFromAuthContext } from '../../services/historyFloor';
+import { messageOpenedByHistory } from '../../services/messaging/messageReadAccess';
 import { refuserCommeIntrouvable } from '../conversations/utils/access-control';
 import { discardFilePart, isFileSizeOverflow, judgeUploadDestination, UPLOAD_DESTINATION_FIELD, type UploadDestinationVerdict } from './uploadDestination';
 import { createUploadQuota, type UploadQuota, type UploadQuotaRedis } from '../../services/attachments/upload-quota';
@@ -474,6 +476,10 @@ export async function registerUploadRoutes(
           } else if (!shareLink.allowAnonymousFiles) {
             return sendForbidden(reply, 'File uploads are not allowed for anonymous users on this conversation');
           }
+        }
+
+        if (messageId && !(await messageOpenedByHistory(prisma, historyReaderFromAuthContext(authContext), messageId))) {
+          return sendNotFound(reply, 'Message not found', { code: 'MESSAGE_NOT_FOUND' });
         }
 
         // #9927 — un fichier rattaché à un message EXISTANT paraît dans sa

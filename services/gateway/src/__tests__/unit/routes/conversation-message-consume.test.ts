@@ -23,6 +23,7 @@
  */
 
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
+import { OPEN_HISTORY_READER } from '../../helpers/open-history-reader';
 import Fastify from 'fastify';
 
 // ─── Mocks (avant l'import du module de route) ────────────────────────────────
@@ -185,7 +186,7 @@ function buildPrisma(options: {
           const found = options.participants.find((p) =>
             args.where.id !== undefined ? p.id === args.where.id : p.userId === args.where.userId
           );
-          return found ? { id: found.id } : null;
+          return found ? { ...OPEN_HISTORY_READER, id: found.id } : null;
         }),
         findMany: jest.fn(async (args: any) =>
           (args.where.id.in as string[])
@@ -376,7 +377,7 @@ describe('POST /conversations/:id/messages/:messageId/consume', () => {
     const { app, socket } = await buildApp(db);
     try {
       const res = await consume(app);
-      expect(res.statusCode).toBe(403);
+      expect(res.statusCode).toBe(404);
       expect(db.messageUpdate).not.toHaveBeenCalled();
       expect(socket.emit).not.toHaveBeenCalled();
     } finally {

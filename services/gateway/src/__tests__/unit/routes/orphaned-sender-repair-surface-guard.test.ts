@@ -133,10 +133,11 @@ const ROUTE_SURFACES: Record<string, Classification> = {
   // #20019 — la quatrième lecture (le `conversationId` du message porteur, pour
   // adresser `attachment:deleted`) a déménagé dans
   // `socketio/broadcastAttachmentDeleted.ts` avec le fan-out.
-  'attachments/metadata.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
+  'attachments/metadata.ts': { kind: 'exempt', reads: 4, why: DOES_NOT_SELECT_SENDER },
   // #9927 — lit le TYPE de la conversation du message visé (règle des 13-17 ans), jamais son expéditeur.
   'attachments/upload.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'conversations/messages-advanced-reads.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  'conversations/messages-after-read.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'conversations/messages-list-views.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
   'conversations/messages-read-status.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
   'conversations/messages-view-once.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
@@ -146,7 +147,7 @@ const ROUTE_SURFACES: Record<string, Classification> = {
   // #20163 — la lecture a déménagé de `me/export.ts` vers `me/export-sections.ts` avec `exportMessages`, qui ouvre le sceau au repos ; `senderId` reste dans le `where`, jamais dans le `select`.
   'me/export-sections.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'mentions.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
-  'reactions.ts': { kind: 'exempt', reads: 5, why: DOES_NOT_SELECT_SENDER },
+  'reactions.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
   'reports/target.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'translation-non-blocking.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'translation.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
@@ -171,14 +172,6 @@ const SOCKETIO_SURFACES: Record<string, Classification> = {
   // #26098 — la citation d'une modification charge l'auteur cité ; portée connue, la conversation de la réponse.
   'editedQuote.ts': { kind: 'applies', reads: 1, applications: 1 },
 
-  // #20991 — 3 → 1 : les DEUX relectures POST-ACK de `{ conversationId }` ont
-  // disparu, pas déménagé. La résolution du réacteur les faisait déjà toutes
-  // les deux pour borner sa recherche de participant, puis jetait la valeur ;
-  // elle la rend désormais, et les trois appelants (ajout, retrait, sync) la
-  // partagent. C'est le cas que le doc de ce cliquet ne nommait pas — un
-  // compte qui baisse parce qu'une lecture a été SUPPRIMÉE, et non parce
-  // qu'elle a changé de fichier.
-  'handlers/ReactionHandler.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // 7 → 6 (#9709) : la livraison d'une traduction texte est partie, entière,
   // dans `deliverTextTranslation.ts` (déclaré juste en dessous) — sa lecture
   // (`conversationId`, `senderId` scalaire, `createdAt`) a changé de fichier,
@@ -198,7 +191,6 @@ const SOCKETIO_SURFACES: Record<string, Classification> = {
   // `MESSAGE_LIVENESS_SELECT` seul (`deletedAt`, `expiresAt`, `viewOnceBurnedAt`)
   // et ne sert aucun expéditeur : rien à réparer, par construction.
   'offlineParticipantQueue.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
-  'utils/participant-resolver.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'utils/personalPreviewOverride.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'announceCitedPostWithdrawal.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #20019 — lit le `conversationId` du message porteur pour adresser le retrait

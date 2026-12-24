@@ -157,6 +157,7 @@ const SURFACES: Record<string, Classification> = {
       'Agrégat de statuts de lecture (id/senderId/createdAt/statusEntries) — ne rend aucun contenu de message. ' +
       'Masquer un message de SA propre vue ne le retire pas de la comptabilité de lecture des autres participants.',
   },
+  'conversations/messages-after-read.ts': { kind: 'exempt', reads: 1, why: "Place les messages nommés par l'appelant (id, date) face à son plancher (#26215), et ne rend aucun contenu." },
   'me/export-sections.ts': {
     kind: 'exempt',
     reads: 1,
