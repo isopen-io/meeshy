@@ -6,7 +6,12 @@ import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import me.meeshy.sdk.composer.ComposerFileCopy
 import me.meeshy.sdk.composer.ComposerFilesSource
 import me.meeshy.sdk.model.composer.ComposerFilesFilter
@@ -29,10 +34,13 @@ class ComposerFilesStateTest {
         var fails = false
         var answer: suspend () -> ComposerFileCopy = { ComposerFileCopy.Ready(File("/tmp/x")) }
         override val me = "moi"
-        override suspend fun recent(): List<ShareableFile> {
+        val locks = MutableStateFlow(emptySet<String>())
+        var knowsLocks = true
+        override val lockedConversations: Flow<Set<String>> get() = locks
+        override suspend fun recent(): List<ShareableFile>? {
             reads++
             if (fails) throw IOException("base occupée")
-            return files
+            return files.filterNot { it.conversationId in locks.value }.takeIf { knowsLocks }
         }
         override suspend fun copy(file: ShareableFile) = answer()
     }
@@ -41,7 +49,15 @@ class ComposerFilesStateTest {
     private val searches = ComposerPanelSearches()
     private var clock = 1_000_000L
 
-    private fun state() = ComposerFilesState(searches, source) { clock }.also { runBlocking { it.refresh() } }
+    private fun state() = ComposerFilesState(searches, source) { clock }.also { runBlocking { it.follow { it.refresh() } } }
+    /** L'hôte suit les verrous tant que la barre vit ; [block] tourne pendant ce temps. */
+    private suspend fun ComposerFilesState.follow(block: suspend () -> Unit) = coroutineScope {
+        val following = launch(start = CoroutineStart.UNDISPATCHED) { followLocks() }
+        yield()
+        block()
+        following.cancel()
+    }
+
     private fun write(text: String) = searches.write(ComposerDrawerTab.Meeshy, text)
     private fun ComposerFilesState.ids() = found.map { it.attachmentId }
 
@@ -127,6 +143,70 @@ class ComposerFilesStateTest {
         gate.complete(ComposerFileCopy.Unreachable)
         assertThat(first.await()).isEqualTo(ComposerFileCopy.Unreachable)
         assertThat(files.preparing).isNull()
+    }
+
+    @Test
+    fun `verrouiller une conversation retire ses fichiers de la liste montrée, la déverrouiller les rend`() = runBlocking<Unit> {
+        source.files = ALL + file("secret", "Secret.pdf").copy(conversationId = "secrete")
+        val files = state()
+        assertThat(files.ids()).contains("secret")
+        files.follow {
+            source.locks.value = setOf("secrete")
+            yield()
+            assertThat(files.ids()).containsExactly("contrat", "note", "photos").inOrder()
+            source.locks.value = emptySet()
+            yield()
+            yield()
+            assertThat(files.ids()).contains("secret")
+        }
+    }
+
+    @Test
+    fun `verrouiller retire la ligne sans attendre la relecture`() = runBlocking<Unit> {
+        val files = state()
+        files.follow {
+            source.fails = true
+            source.locks.value = setOf("c1")
+            yield()
+            assertThat(files.ids()).isEmpty()
+        }
+    }
+
+    @Test
+    fun `verrous pas encore lus, rien ne se montre et rien ne se conclut`() = runBlocking<Unit> {
+        source.knowsLocks = false
+        val files = state()
+        assertThat(files.ids()).isEmpty()
+        assertThat(files.isLoaded).isFalse()
+        source.knowsLocks = true
+        files.refresh()
+        assertThat(files.ids()).hasSize(3)
+        assertThat(files.isLoaded).isTrue()
+    }
+
+    @Test
+    fun `une liste lue ne se montre pas avant la première réponse des verrous`() = runBlocking<Unit> {
+        val files = ComposerFilesState(searches, source) { clock }
+        files.refresh()
+        assertThat(files.ids()).isEmpty()
+        assertThat(files.isLoaded).isFalse()
+        files.follow { assertThat(files.ids()).hasSize(3) }
+    }
+
+    @Test
+    fun `une base qui ne se lit pas ne conclut pas qu'il n'y a aucun fichier`() = runBlocking<Unit> {
+        source.fails = true
+        assertThat(state().isLoaded).isFalse()
+    }
+
+    @Test
+    fun `une copie refusée par un verrou retire les fichiers de la conversation, et ils reviennent une fois ouverte`() = runBlocking<Unit> {
+        val files = state()
+        source.answer = { ComposerFileCopy.Sealed }
+        assertThat(files.copy(ALL.first())).isEqualTo(ComposerFileCopy.Sealed)
+        assertThat(files.ids()).isEmpty()
+        files.refresh()
+        assertThat(files.ids()).hasSize(3)
     }
 
     @Test

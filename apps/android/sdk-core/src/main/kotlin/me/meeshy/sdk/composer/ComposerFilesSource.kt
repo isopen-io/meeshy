@@ -10,11 +10,18 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import me.meeshy.core.database.dao.MessageDao
 import me.meeshy.core.database.entity.MessageEntity
 import me.meeshy.sdk.attachment.AttachmentAddress
 import me.meeshy.sdk.attachment.AttachmentRepository
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.ConversationSeal
+import me.meeshy.sdk.lock.sealOf
 import me.meeshy.sdk.media.MediaFileDownloader
 import me.meeshy.sdk.media.MediaGoneException
 import me.meeshy.sdk.media.MediaHttpException
@@ -36,8 +43,11 @@ interface ComposerFilesSource {
     /** Le compte connecté : ce qu'il a envoyé se dit « Envoyé ». */
     val me: String?
 
-    /** Lus sur l'appareil, jamais par le réseau. */
-    suspend fun recent(): List<ShareableFile>
+    /** Les conversations verrouillées, suivies : ce qu'elles portent quitte une liste déjà montrée. */
+    val lockedConversations: Flow<Set<String>>
+
+    /** Lus sur l'appareil, jamais par le réseau ; `null` tant que les verrous ne se lisent pas : rien ne se montre avant de savoir. */
+    suspend fun recent(): List<ShareableFile>?
 
     suspend fun copy(file: ShareableFile): ComposerFileCopy
 }
@@ -49,6 +59,9 @@ sealed interface ComposerFileCopy {
 
     /** La pièce n'est plus servie : elle quitte la liste. */
     data object Gone : ComposerFileCopy
+
+    /** Sa conversation est verrouillée : rien n'en sort. */
+    data object Sealed : ComposerFileCopy
 
     /** Pas pour l'instant : la ligne reste. */
     data object Unreachable : ComposerFileCopy
@@ -64,19 +77,24 @@ class SessionComposerFiles @Inject constructor(
     @MediaDownloadClient client: OkHttpClient,
     private val config: MeeshyConfig,
     private val session: SessionRepository,
+    private val locks: ConversationLockStore,
 ) : ComposerFilesSource {
-    private val reader = ShareableFilesReader(messages::fileCandidates) { addressOf(it.fileUrl) != null }
+    private val reader = ShareableFilesReader(messages::fileCandidates, locks::sealOf) { addressOf(it.fileUrl) != null }
     private val copier = ComposerFileCopier(
         root = File(context.cacheDir, "composer-files"),
         cached = { file -> addressOf(file.fileUrl)?.takeIf { file.kind == ConversationMediaKind.AUDIO }?.let { cache.file(MediaCacheCategory.AUDIO, it) } },
         address = attachments::address,
         resolve = ::addressOf,
         downloader = MediaFileDownloader(client),
+        seal = locks::sealOf,
     )
 
     override val me: String? get() = session.currentUserId
 
-    override suspend fun recent(): List<ShareableFile> = withContext(Dispatchers.IO) { reader.read() }
+    /** Le coffre s'ouvre à la première lecture : jamais sur le fil principal. */
+    override val lockedConversations: Flow<Set<String>> = flow { emitAll(locks.lockedConversationIdsFlow) }.flowOn(Dispatchers.IO)
+
+    override suspend fun recent(): List<ShareableFile>? = withContext(Dispatchers.IO) { reader.read() }
 
     override suspend fun copy(file: ShareableFile): ComposerFileCopy = copier.copy(file)
 
@@ -85,17 +103,26 @@ class SessionComposerFiles @Inject constructor(
         ?.takeIf { it.startsWith(config.serverOrigin.trimEnd('/') + "/") || PushTrustedOrigin.isTrustedMediaUrl(it) }
 }
 
-/** La lecture de la base, page après page, jusqu'à [LIMIT] fichiers ou la fin (iOS `ShareableFileAttachments.read`). */
+/**
+ * La lecture de la base, page après page, jusqu'à [LIMIT] fichiers ou la fin (iOS `ShareableFileAttachments.read`). Une
+ * conversation verrouillée s'écarte avant la limite (#26286) ; un verrou qui ne se lit pas rend `null`, jamais une liste courte.
+ */
 internal class ShareableFilesReader(
     private val page: suspend (limit: Int, offset: Int) -> List<MessageEntity>,
+    private val seal: (conversationId: String) -> ConversationSeal,
     private val lists: (ShareableFile) -> Boolean,
 ) {
-    suspend fun read(): List<ShareableFile> {
+    suspend fun read(): List<ShareableFile>? {
+        val seals = mutableMapOf<String, ConversationSeal>()
         var files = emptyList<ShareableFile>()
         var offset = 0
         while (files.size < LIMIT) {
             val rows = page(PAGE, offset)
-            files = ShareableFile.distinct(files + rows.flatMap(::filesOf).filter(lists))
+            val served = rows.flatMap(::filesOf).filter { file ->
+                lists(file) && seals.getOrPut(file.conversationId) { seal(file.conversationId) } == ConversationSeal.OPEN
+            }
+            if (ConversationSeal.UNKNOWN in seals.values) return null
+            files = ShareableFile.distinct(files + served)
             if (rows.size < PAGE) break
             offset += PAGE
         }
@@ -121,14 +148,16 @@ internal class ComposerFileCopier(
     private val address: suspend (attachmentId: String) -> AttachmentAddress,
     private val resolve: (String) -> String?,
     private val downloader: MediaFileDownloader,
+    private val seal: (conversationId: String) -> ConversationSeal,
     private val now: () -> Long = System::currentTimeMillis,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     suspend fun copy(file: ShareableFile): ComposerFileCopy = withContext(io) {
+        if (isSealed(file)) return@withContext ComposerFileCopy.Sealed
         root.listFiles()?.forEach(File::delete)
         val folder = File(root, UUID.randomUUID().toString()).apply { mkdirs() }
         val outcome = try {
-            fill(File(folder, file.leafName ?: UNNAMED), file)
+            fill(File(folder, file.leafName ?: UNNAMED), file).takeUnless { isSealed(file) } ?: ComposerFileCopy.Sealed
         } catch (gone: MediaGoneException) {
             ComposerFileCopy.Gone
         } catch (refused: MediaHttpException) {
@@ -142,6 +171,9 @@ internal class ComposerFileCopier(
         if (outcome !is ComposerFileCopy.Ready) folder.deleteRecursively()
         outcome
     }
+
+    /** Relu avant et après la copie : la ligne touchée peut être ancienne, et un téléchargement dure. */
+    private fun isSealed(file: ShareableFile): Boolean = seal(file.conversationId) != ConversationSeal.OPEN
 
     private suspend fun fill(target: File, file: ShareableFile): ComposerFileCopy {
         cached(file)?.let { return ComposerFileCopy.Ready(it.copyTo(target)) }
