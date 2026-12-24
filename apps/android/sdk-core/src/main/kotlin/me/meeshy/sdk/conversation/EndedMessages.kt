@@ -50,9 +50,9 @@ class EndedMessages internal constructor(
         mediaIndex: ConversationMediaHubIndex,
     ) : this(messageDao, CachedMessageUpdater(database, messageDao, fence), patcher, stars, clock, mediaIndex)
 
-    private val departures = MutableSharedFlow<EndedMessage>(extraBufferCapacity = DEPARTURES_BUFFER)
+    private val departures = MutableSharedFlow<EndedMessage>(replay = DEPARTURES_KEPT)
 
-    /** Chaque message que cet appareil vient de retirer. */
+    /** Chaque message que cet appareil vient de retirer ; les derniers se rejouent à qui s'abonne après le balayage du démarrage. */
     val left: SharedFlow<EndedMessage> = departures.asSharedFlow()
 
     /** Retire tout message dont la durée de vie est passée à [nowMillis], toutes conversations confondues. */
@@ -93,6 +93,6 @@ class EndedMessages internal constructor(
     }
 
     private companion object {
-        const val DEPARTURES_BUFFER = 64
+        const val DEPARTURES_KEPT = 64
     }
 }

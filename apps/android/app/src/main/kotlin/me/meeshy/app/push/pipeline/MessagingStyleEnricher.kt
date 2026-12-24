@@ -2,7 +2,6 @@ package me.meeshy.app.push.pipeline
 
 import android.app.NotificationManager
 import android.content.Context
-import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.core.graphics.drawable.IconCompat
@@ -41,10 +40,10 @@ class MessagingStyleEnricher @Inject constructor(
             ?: arrivingConversation(request, text, posted)
             ?: run {
                 builder.setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                builder.addExtras(ConversationBanner.identities(listOf(payload.messageId)))
                 return
             }
-        builder.setStyle(conversation.style())
-        builder.addExtras(Bundle().apply { putStringArrayList(MESSAGE_IDS_KEY, ArrayList(conversation.bubbles.map { it.messageId.orEmpty() })) })
+        conversation.applyTo(builder)
         ConversationShortcutId.of(payload.conversationId)?.let(builder::setShortcutId)
     }
 
@@ -53,7 +52,7 @@ class MessagingStyleEnricher @Inject constructor(
      * CORRECTION qui n'a rien à corriger n'empile aucun historique : son texte devient le seul message. `null` sans
      * expéditeur connu — la bannière se rend alors en texte simple.
      */
-    private suspend fun arrivingConversation(request: EnrichmentRequest, text: String, posted: Conversation?): Conversation? {
+    private suspend fun arrivingConversation(request: EnrichmentRequest, text: String, posted: ConversationBanner?): ConversationBanner? {
         val payload = request.push.payload
         val servedName = PushNotificationActions.senderName(payload) ?: return null
         val showName = request.preferences.showSenderName
@@ -63,16 +62,16 @@ class MessagingStyleEnricher @Inject constructor(
             .setKey(if (showName) payload.senderId ?: servedName else "anonymous")
             .apply { if (showName) avatarOf(request)?.let(::setIcon) }
             .build()
-        val fresh = Bubble(
+        val fresh = BannerBubble(
             payload.messageId,
             NotificationCompat.MessagingStyle.Message(text, PushNotificationActions.timestampMillis(payload, System.currentTimeMillis()), sender),
         )
-        val history = if (payload.isCorrection) emptyList() else posted?.bubbles.orEmpty().takeLast(MAX_HISTORY - 1)
+        val history = if (payload.isCorrection) emptyList() else posted?.bubbles.orEmpty().takeLast(ConversationBanner.MAX_HISTORY - 1)
         val isGroup = !payload.isDirectConversation
         val title = payload.conversationTitle
             ?.let { "${PushPresentationText.groupMarker(payload.conversationType)} $it".trim() }
             ?: request.push.notificationTitle
-        return Conversation(
+        return ConversationBanner(
             user = Person.Builder().setName(context.getString(R.string.push_message_you)).build(),
             title = title.takeIf { isGroup },
             isGroup = isGroup,
@@ -81,23 +80,17 @@ class MessagingStyleEnricher @Inject constructor(
     }
 
     /**
-     * La conversation déjà posée sous cet index, chaque message avec son identité. Sous le scellé d'un verrou PIN, seuls
-     * les messages identiques au libellé survivent : une bannière posée AVANT le verrou porte du texte en clair qui ne
-     * doit pas être recopié. L'identité voyage dans les extras de la NOTIFICATION, jamais dans ceux du message, que la
-     * plateforme ne garde pas sous Android 9.
+     * La conversation déjà posée sous cet index. Sous le scellé d'un verrou PIN, seuls les messages identiques au libellé
+     * survivent : une bannière posée AVANT le verrou porte du texte en clair qui ne doit pas être recopié.
      */
-    private fun postedConversation(request: EnrichmentRequest, served: String): Conversation? {
+    private fun postedConversation(request: EnrichmentRequest, served: String): ConversationBanner? {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return null
         val previous = runCatching { manager.activeNotifications }.getOrNull()
             ?.firstOrNull { it.id == request.notificationId && it.tag == null }
             ?.notification ?: return null
-        val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(previous) ?: return null
-        val ids = previous.extras.getStringArrayList(MESSAGE_IDS_KEY)?.takeIf { it.size == style.messages.size }
-        val sealed = PushConversationLockSeal.isSealed(request.push.payload)
-        val bubbles = style.messages
-            .mapIndexed { index, message -> Bubble(ids?.get(index)?.takeIf(String::isNotEmpty), message) }
-            .filter { !sealed || it.message.text.toString() == served }
-        return Conversation(style.user, style.conversationTitle, style.isGroupConversation, bubbles)
+        val conversation = ConversationBanner.of(previous) ?: return null
+        if (!PushConversationLockSeal.isSealed(request.push.payload)) return conversation
+        return conversation.copy(bubbles = conversation.bubbles.filter { it.message.text.toString() == served })
     }
 
     /** La photo de l'expéditeur ne voyage jamais avec un message protégé : seul son nom est dit, comme le titre servi. */
@@ -115,9 +108,6 @@ class MessagingStyleEnricher @Inject constructor(
     }
 
     companion object {
-        /** Les identités des messages de la bannière, dans leur ordre : la correction retrouve ainsi le texte qu'elle remplace. */
-        private const val MESSAGE_IDS_KEY = "meeshy.messageIds"
-        private const val MAX_HISTORY = 8
         private const val AVATAR_BUDGET_MILLIS = 2_500L
         private const val AVATAR_MIME = "image/jpeg"
 
@@ -131,40 +121,5 @@ class MessagingStyleEnricher @Inject constructor(
                 (request.push.notificationBody ?: payload.body) != null &&
                 (payload.isCorrection || PushNotificationActions.senderName(payload) != null)
         }
-    }
-
-    /** Un message de la bannière et son identité (`null` : posé avant que les messages la portent). */
-    private data class Bubble(val messageId: String?, val message: NotificationCompat.MessagingStyle.Message)
-
-    /** Une conversation de bannière, telle qu'on la lit dans le tiroir ou qu'on va l'y poser. */
-    private data class Conversation(
-        val user: Person,
-        val title: CharSequence?,
-        val isGroup: Boolean,
-        val bubbles: List<Bubble>,
-    ) {
-        /**
-         * Le texte d'après du message [messageId], à sa place et sous son horodatage, sans empiler l'ancien à côté. Message
-         * non reconnu : la conversation reste telle quelle. `null` sans message lisible — rien à corriger.
-         */
-        fun corrected(messageId: String?, text: String): Conversation? {
-            if (bubbles.isEmpty()) return null
-            return copy(
-                bubbles = bubbles.takeLast(MAX_HISTORY).map { bubble ->
-                    if (messageId != null && bubble.messageId == messageId) bubble.copy(message = bubble.message.withText(text)) else bubble
-                },
-            )
-        }
-
-        fun style(): NotificationCompat.MessagingStyle = NotificationCompat.MessagingStyle(user).also { style ->
-            bubbles.forEach { style.addMessage(it.message) }
-            if (isGroup) {
-                style.isGroupConversation = true
-                style.conversationTitle = title
-            }
-        }
-
-        private fun NotificationCompat.MessagingStyle.Message.withText(text: String): NotificationCompat.MessagingStyle.Message =
-            NotificationCompat.MessagingStyle.Message(text, timestamp, person).also { it.extras.putAll(extras) }
     }
 }
