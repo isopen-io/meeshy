@@ -53,10 +53,21 @@ export function ThreadPeekLine({ conversationId, language, nameOf }: { readonly 
 const PEEK_TARGET = 44;
 
 /**
+ * La part du carré qui est à 👀 : tout, moins le coin plus proche du centre de
+ * l'avatar que du signe — le visage garde son geste (même loi sur iOS et
+ * Android). Le signe est sur le cercle, à 45° : l'écart est le même sur les
+ * deux axes. En lecture de droite à gauche, le bouton se retourne.
+ */
+const peekTouchArea = (size: number): string => {
+  const reach = (size * Math.SQRT1_2) / 2;
+  return `polygon(0 0, 100% 0, 100% 100%, calc(100% - ${reach}px) 100%, 0 ${reach}px)`;
+};
+
+/**
  * **👀 SE TOUCHE** (#26295) — un bouton transparent de 44 px, centré sur le
  * signe et nommé par la phrase qui le dit ; il ouvre « qui épie ». C'est le
  * FRÈRE de l'avatar, jamais son enfant : l'avatar est déjà un lien ou un
- * bouton. L'hôte le pose dans une boîte `relative` à la cote de l'avatar ;
+ * bouton, et il lui laisse son visage. L'hôte le pose dans une boîte `relative` à la cote de l'avatar ;
  * sans lui, 👀 reste un simple signe (partage, transfert, communautés).
  * Tant que la phrase n'est pas chargée, il n'existe pas : jamais sans nom.
  */
@@ -85,8 +96,8 @@ export function AvatarPeekTarget({
       {...(outOfTabOrder ? { tabIndex: -1 } : {})}
       aria-haspopup="dialog"
       aria-label={spoken}
-      className="absolute cursor-pointer rounded-chip border-0 bg-transparent p-0 active:bg-[color-mix(in_srgb,var(--color-ios-brand)_16%,transparent)] focus-visible:outline-2 focus-visible:outline-offset-[-10px]"
-      style={{ top: peek.center.y - PEEK_TARGET / 2, insetInlineStart: peek.center.x - PEEK_TARGET / 2, width: PEEK_TARGET, height: PEEK_TARGET, outlineColor: 'var(--color-ios-brand)' }}
+      className="absolute cursor-pointer rounded-chip border-0 bg-transparent p-0 active:bg-[color-mix(in_srgb,var(--color-ios-brand)_16%,transparent)] focus-visible:outline-2 focus-visible:outline-offset-[-13px] rtl:-scale-x-100"
+      style={{ top: peek.center.y - PEEK_TARGET / 2, insetInlineStart: peek.center.x - PEEK_TARGET / 2, width: PEEK_TARGET, height: PEEK_TARGET, clipPath: peekTouchArea(size), outlineColor: 'var(--color-ios-brand)' }}
       onClick={(event) => openPeekersSheet({ conversation, viewerId, opener: event.currentTarget })}
     />
   );

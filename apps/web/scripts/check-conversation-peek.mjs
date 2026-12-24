@@ -228,12 +228,14 @@ try {
           x,
           y,
           atteint: document.elementFromPoint(x, y) === target,
+          visage: document.elementFromPoint(avatar.x + avatar.width / 2, avatar.y + avatar.height / 2) !== target,
           ecart: Math.max(Math.abs(cible.x + cible.width / 2 - x), Math.abs(cible.y + cible.height / 2 - y)),
           cote: [Math.round(cible.width), Math.round(cible.height)],
           reste: loin !== null && loin !== target && loin.closest('a, button') !== null,
         };
       }, portee);
       check(vise.atteint && vise.ecart < 1.5 && vise.cote.join() === '44,44', `${nom} ${portee} : 44 px centrés sur 👀 — ${JSON.stringify(vise)}`);
+      check(vise.visage, `${nom} ${portee} : le milieu du visage garde le geste de l'avatar`);
       check(vise.reste, `${nom} ${portee} : le bas de l'avatar garde son geste — ${JSON.stringify(vise)}`);
       await page.mouse.click(vise.x, vise.y);
       await page.waitForSelector('dialog[data-peekers-sheet][open]', { timeout: 5_000 });
