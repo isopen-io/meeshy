@@ -406,8 +406,12 @@ class TranscriptionService:
             # Appliquer la diarisation si demandé (même pour transcriptions mobiles)
             enable_diarization = os.getenv('ENABLE_DIARIZATION', 'false').lower() == 'true'
             if enable_diarization and return_timestamps and segments:
-                logger.info("[TRANSCRIPTION] 🎯 Application de la diarisation (transcription mobile)")
-                result = await self._apply_diarization(audio_path, result)
+                try:
+                    diarization = await self._run_diarization_if_several_voices(audio_path)
+                    if diarization is not DIARIZATION_SKIPPED:
+                        result = await self._merge_diarization(audio_path, result, diarization)
+                except Exception as error:
+                    logger.warning(f"[TRANSCRIPTION] Diarization d'une transcription fournie échouée: {type(error).__name__}")
 
             return result
 

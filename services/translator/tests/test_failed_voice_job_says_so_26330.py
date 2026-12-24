@@ -11,6 +11,7 @@ from services import translation_pipeline_service as pipeline_module
 from services.audio_pipeline.translation_stage import TranslatedAudioVersion
 from services.translation_pipeline_service import JobStatus, TranslationJob, TranslationPipelineService
 from services.voice_api.operation_handlers import OperationHandlers
+from services.voice_api.voice_api_handler import VoiceAPIHandler
 from services.zmq_voice_handler import VoiceHandler
 
 
@@ -132,3 +133,61 @@ async def test_an_input_the_job_does_not_own_stays(service, tmp_path):
     _, _, audio = await run(service, tmp_path, ["en"], {"en": TranslatedAudioVersion.text_only_version("en", "Hello")})
 
     assert audio.exists()
+
+
+async def _announcements(service, tmp_path, announces_to):
+    audio, frames = tmp_path / "vocal.wav", []
+    audio.write_bytes(b"son")
+
+    async def process_languages(on_translation_ready=None, **_):
+        for follows in (True, False):
+            if on_translation_ready:
+                await on_translation_ready({
+                    "translation": TranslatedAudioVersion.text_only_version("en", "Hello"), "sound_follows": follows,
+                })
+        return {"en": TranslatedAudioVersion.text_only_version("en", "Hello")}
+
+    async def send(frame):
+        frames.append(json.loads(frame))
+
+    service.translation_stage.process_languages = process_languages
+    service.on_job_completed = None
+    service.on_text_ready = lambda job, text: VoiceHandler._on_translated_text_ready(
+        SimpleNamespace(pub_socket=SimpleNamespace(send=send)), job, text
+    )
+    job = TranslationJob(
+        id="j1", user_id="u1", audio_path=str(audio), target_languages=["en"], announces_to=announces_to,
+    )
+    service._jobs[job.id] = job
+    await service._process_job(job.id, 0)
+    return frames
+
+
+async def test_the_translated_text_reaches_its_piece_before_the_voice(service, tmp_path):
+    frames = await _announcements(service, tmp_path, {"messageId": "m1", "attachmentId": "a1"})
+
+    assert [(f["type"], f["messageId"], f["attachmentId"], f["language"]) for f in frames] == [
+        ("audio_translations_progressive", "m1", "a1", "en")
+    ]
+    assert frames[0]["translatedAudio"]["translatedText"] == "Hello"
+    assert frames[0]["translatedAudio"]["textOnly"] is True
+
+
+async def test_a_job_without_a_piece_announces_no_text(service, tmp_path):
+    assert await _announcements(service, tmp_path, None) == []
+
+
+async def test_the_piece_travels_from_the_request_to_the_job():
+    piece = {"messageId": "m1", "attachmentId": "a1"}
+    submit_job = AsyncMock(return_value=SimpleNamespace(id="j"))
+    operations = OperationHandlers.__new__(OperationHandlers)
+    operations.translation_pipeline = SimpleNamespace(submit_job=submit_job)
+    handler = VoiceAPIHandler.__new__(VoiceAPIHandler)
+    handler.operation_handlers = operations
+    handler.request_handler = SimpleNamespace(
+        validate_translate_request=lambda _: (True, None, None), save_audio_base64=AsyncMock(return_value="/a"),
+    )
+
+    await handler._handle_translate_async({"userId": "u1", "audioBase64": "c29u", "targetLanguages": ["en"], "announcesTo": piece})
+
+    assert submit_job.await_args.kwargs["announces_to"] == piece
