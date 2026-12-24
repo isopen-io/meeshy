@@ -922,8 +922,8 @@ describe('POST /voice/translate[/async] — clonage vocal à 18 ans révolus (#1
     expect(await sentClone('/translate/async', MINOR, true)).toBe(false);
   });
 
-  it('ne clone pas sans date de naissance (fail-closed)', async () => {
-    expect(await sentClone('/translate/async', null)).toBe(false);
+  it('clone sur le seul accord, sans date de naissance (#26323)', async () => {
+    expect(await sentClone('/translate/async', null)).toBe(true);
   });
 
   it('un clone refusé par l’appelant reste refusé', async () => {

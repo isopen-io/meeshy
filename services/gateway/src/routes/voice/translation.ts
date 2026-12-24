@@ -103,14 +103,14 @@ async function ensureVoiceAttachmentTranscribable(
 }
 
 /**
- * Traduire un vocal le transcrit d'abord : les deux consentements, et celui du clonage quand l'appelant le demande.
+ * Traduire un vocal le transcrit d'abord : les deux consentements. Le clonage, lui, suit l'accord de l'AUTEUR,
+ * lu là où le vocal part au translator, jamais celui de qui demande (#26323).
  * Mêmes gardes, même ordre et mêmes réponses que `POST /attachments/:id/translate`.
  */
 async function ensureVoiceAttachmentTranslatable(
   reply: FastifyReply,
   prisma: PrismaClient,
-  userId: string,
-  generateVoiceClone: boolean | undefined
+  userId: string
 ): Promise<boolean> {
   const consents = await new ConsentValidationService(prisma).getConsentStatus(userId);
   if (!consents.canTranscribeAudio) {
@@ -120,11 +120,6 @@ async function ensureVoiceAttachmentTranslatable(
 
   if (!consents.canTranslateAudio) {
     sendForbidden(reply, 'AUDIO_TRANSLATION_NOT_ENABLED', { message: 'You must enable audio translation consent to translate audio' });
-    return false;
-  }
-
-  if (generateVoiceClone && !consents.canUseVoiceCloning) {
-    sendForbidden(reply, 'VOICE_CLONING_NOT_ENABLED', { message: 'You must enable voice cloning consent to use this feature' });
     return false;
   }
 
@@ -312,7 +307,7 @@ export function registerTranslationRoutes(
         return;
       }
 
-      if (!(await ensureVoiceAttachmentTranslatable(reply, prisma, userId, generateVoiceClone))) {
+      if (!(await ensureVoiceAttachmentTranslatable(reply, prisma, userId))) {
         return;
       }
 
@@ -515,7 +510,7 @@ export function registerTranslationRoutes(
         return;
       }
 
-      if (!(await ensureVoiceAttachmentTranslatable(reply, prisma, userId, generateVoiceClone))) {
+      if (!(await ensureVoiceAttachmentTranslatable(reply, prisma, userId))) {
         return;
       }
 

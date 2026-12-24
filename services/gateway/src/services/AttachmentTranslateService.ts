@@ -284,13 +284,15 @@ export class AttachmentTranslateService {
 
     // L'utilisateur dont la voix sera utilisée (par défaut: émetteur original)
     const useOriginalVoice = options.useOriginalVoice !== false; // true par défaut
-    const voiceUserId = useOriginalVoice && originalSenderId ? originalSenderId : userId;
+    // `originalSenderId` est un `Participant` ; un profil vocal se range par COMPTE (#26323).
+    const originalSenderUserId = await userIdOfParticipant(this.prisma, originalSenderId);
+    const voiceUserId = useOriginalVoice && originalSenderId ? originalSenderUserId : userId;
 
     // =========================================================================
     // 2. RÉCUPÉRER LE PROFIL VOCAL DE L'ÉMETTEUR ORIGINAL (si disponible)
     // =========================================================================
 
-    const voiceProfile = await this._getVoiceProfile(voiceUserId);
+    const voiceProfile = voiceUserId ? await this._getVoiceProfile(voiceUserId) : null;
 
     // =========================================================================
     // 3. VÉRIFIER LA TRANSCRIPTION EXISTANTE
@@ -399,8 +401,7 @@ export class AttachmentTranslateService {
     logger.debug('Envoi au Translator', { languageCount: languagesToTranslate.length });
 
     // #17309 — la voix de l'audio est celle de l'émetteur ORIGINAL (un `Participant`) ;
-    // sans voix originale, celle du demandeur. Aucune n'est clonée sans 18 ans révolus.
-    const originalSenderUserId = await userIdOfParticipant(this.prisma, originalSenderId);
+    // sans voix originale, celle du demandeur. Aucune n'est clonée sans l'accord de sa personne.
     const generateVoiceClone = await gatedVoiceClone(this.prisma, {
       requested: options.generateVoiceClone,
       voiceOwnerUserIds: useOriginalVoice ? [originalSenderUserId] : [originalSenderUserId, userId],
@@ -423,7 +424,7 @@ export class AttachmentTranslateService {
           generateVoiceClone,
           webhookUrl: options.webhookUrl,
           priority: options.priority,
-          originalSenderId: originalSenderId || undefined,
+          originalSenderId: originalSenderUserId || undefined,
           existingVoiceProfile: voiceProfile || undefined,
           useOriginalVoice,
           existingTranscription: existingTranscription ? {
@@ -463,7 +464,7 @@ export class AttachmentTranslateService {
         targetLanguages: languagesToTranslate,
         sourceLanguage: options.sourceLanguage,
         generateVoiceClone,
-        originalSenderId: originalSenderId || undefined,
+        originalSenderId: originalSenderUserId || undefined,
         existingVoiceProfile: voiceProfile || undefined,
         useOriginalVoice,
         existingTranscription: existingTranscription ? {
@@ -556,16 +557,8 @@ export class AttachmentTranslateService {
 
     logger.warn('Chaîne de transferts trop longue');
 
-    // Récupérer le senderId du dernier attachement atteint
-    const lastAttachment = await this.prisma.messageAttachment.findUnique({
-      where: { id: currentId },
-      select: { message: { select: { senderId: true } } }
-    });
-
-    return {
-      originalAttachmentId: currentId,
-      originalSenderId: lastAttachment?.message?.senderId || null
-    };
+    // L'auteur n'est pas prouvé : aucune voix ne se clone (#26323).
+    return { originalAttachmentId: currentId, originalSenderId: null };
   }
 
   /**

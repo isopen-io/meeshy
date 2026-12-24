@@ -86,7 +86,7 @@ function setup(births: { requester: Date | null; sender: Date | null }, senderUs
   translateSync.mockClear();
   translateAsync.mockClear();
   const service = new AttachmentTranslateService(prisma as never, {} as never);
-  return { service };
+  return { service, prisma };
 }
 
 const sentClone = (mock: jest.Mock) => (mock.mock.calls[0]?.[1] as { generateVoiceClone?: boolean } | undefined)?.generateVoiceClone;
@@ -107,11 +107,11 @@ describe('AttachmentTranslateService — clonage vocal gardé par la voix en jeu
     expect(sentClone(translateSync)).toBe(false);
   });
 
-  it('ne clone pas la voix d’un émetteur sans date de naissance (fail-closed)', async () => {
+  it('clone la voix d’un émetteur consentant sans date de naissance (#26323)', async () => {
     const { service } = setup({ requester: ADULT, sender: null });
     await service.translate(REQUESTER, 'att-1', { targetLanguages: ['fr'], async: true });
 
-    expect(sentClone(translateAsync)).toBe(false);
+    expect(sentClone(translateAsync)).toBe(true);
   });
 
   it('ne clone pas la voix d’un invité sans compte', async () => {
@@ -119,6 +119,13 @@ describe('AttachmentTranslateService — clonage vocal gardé par la voix en jeu
     await service.translate(REQUESTER, 'att-1', { targetLanguages: ['fr'] });
 
     expect(sentClone(translateSync)).toBe(false);
+  });
+
+  it('cherche le profil vocal de l’auteur par son compte, pas par sa place dans la conversation', async () => {
+    const { service, prisma } = setup({ requester: ADULT, sender: ADULT });
+    await service.translate(REQUESTER, 'att-1', { targetLanguages: ['fr'] });
+
+    expect(prisma.userVoiceModel.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: SENDER_USER } }));
   });
 
   it('un clone refusé par l’appelant reste refusé', async () => {

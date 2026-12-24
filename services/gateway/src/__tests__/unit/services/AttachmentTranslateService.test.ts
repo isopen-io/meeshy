@@ -32,7 +32,9 @@ jest.mock('@meeshy/shared/prisma/client', () => {
       update: jest.fn()
     },
     participant: {
-      findFirst: jest.fn()
+      findFirst: jest.fn(),
+      // Le compte derrière un participant : ces témoins nomment les deux pareil.
+      findUnique: jest.fn(async ({ where }: { where: { id: string } }) => ({ userId: where.id }))
     },
     userVoiceModel: {
       findUnique: jest.fn()

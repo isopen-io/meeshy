@@ -2184,6 +2184,7 @@ describe('MessageTranslationService — audio & Prisme supplement', () => {
     });
 
     it('includes existing voice profile when found', async () => {
+      prisma.messageAttachment.findUnique.mockResolvedValue({ forwardedFromAttachmentId: null, message: { senderId: 'p-voice' } } as any);
       const embeddingBuffer = Buffer.from('fake-embedding');
       prisma.userVoiceModel.findUnique.mockResolvedValue({
         userId: 'user-voice',
@@ -2217,6 +2218,7 @@ describe('MessageTranslationService — audio & Prisme supplement', () => {
     });
 
     it('includes chatterbox conditionals from existing voice profile', async () => {
+      prisma.messageAttachment.findUnique.mockResolvedValue({ forwardedFromAttachmentId: null, message: { senderId: 'p-voice' } } as any);
       const embeddingBuffer = Buffer.from('embed');
       const chatterboxBuffer = Buffer.from('chatterbox-data');
 
