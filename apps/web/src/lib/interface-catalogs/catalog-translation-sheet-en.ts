@@ -1,0 +1,42 @@
+import type { TranslationSheetCatalog } from '../i18n-translation-sheet-catalog';
+
+/** Anglais. */
+const enTranslationSheet = {
+  'translation_sheet.title': 'Translate',
+  'translation_sheet.close': 'Close',
+  'translation_sheet.original': 'Original',
+  'translation_sheet.available': 'Available',
+  'translation_sheet.running': 'In progress',
+  'translation_sheet.others': 'Translate into',
+  'translation_sheet.allLanguages': 'All languages',
+  'translation_sheet.search': 'Search for a language',
+  'translation_sheet.clearSearch': 'Clear search',
+  'translation_sheet.noResult': 'No matching language.',
+  'translation_sheet.retry': 'Try again',
+  'translation_sheet.retryIn': 'Try again in {language}',
+  'translation_sheet.translateInto': 'Translate into {language}',
+  'translation_sheet.partial': 'Partly translated',
+  'translation_sheet.loading': 'Loading languages',
+  'translation_sheet.transcribe': 'Transcribe',
+  'translation_sheet.correctSpokenLanguage': 'Correct the spoken language',
+  'translation_sheet.report': 'Incorrect translation',
+  'translation_sheet.progress': '{percent}%',
+  'translation_sheet.stage.transcription': 'Transcribing',
+  'translation_sheet.stage.text': 'Translating the text',
+  'translation_sheet.stage.voice': 'Translating the voice',
+  'translation_sheet.failure.generic': 'The translation didn’t go through.',
+  'translation_sheet.failure.unsupported-pair': 'This language isn’t supported for this content.',
+  'translation_sheet.failure.timeout': 'The translation took too long.',
+  'translation_sheet.failure.offline': 'There was no connection during the request.',
+  'translation_sheet.failure.consent-required': 'The author hasn’t allowed their voice to be processed.',
+  'translation_sheet.failure.not-allowed': 'You no longer have access to this content.',
+  'translation_sheet.failure.content-gone': 'This content no longer exists.',
+  'translation_sheet.refusal.deleted': 'This content no longer exists.',
+  'translation_sheet.refusal.protected': 'This content is protected and can’t be translated.',
+  'translation_sheet.refusal.encrypted': 'This conversation is end-to-end encrypted, and this device can’t translate into other languages.',
+  'translation_sheet.refusal.offline': 'You’re offline. Versions that are ready remain available.',
+  'translation_sheet.privacy.on-device': 'Translated on this device. Nothing is sent.',
+  'translation_sheet.privacy.meeshy-server': 'Translated by Meeshy, with no third-party service. The text is processed on our servers.',
+} satisfies TranslationSheetCatalog;
+
+export default enTranslationSheet;
