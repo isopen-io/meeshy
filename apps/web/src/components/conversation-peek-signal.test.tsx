@@ -1,4 +1,4 @@
-import { act, type ReactElement } from 'react';
+import { act, Profiler, type ReactElement } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { resolveAvatarAdornments } from '@meeshy/shared/utils/avatar-adornments';
@@ -120,16 +120,24 @@ describe('la ligne de la liste', () => {
     }
   });
 
-  test('la ligne d’à côté ne porte rien', async () => {
+  test('la ligne d’à côté ne porte rien et ne se redessine pas', async () => {
+    let drawn: readonly string[] = [];
+    const watched = (id: string) => (
+      <Profiler id={id} onRender={() => (drawn = [...drawn, id])}>
+        {row(conversation('group', { id }))}
+      </Profiler>
+    );
     const host = await mounter.mount(
       <ul>
-        {row(conversation('group'))}
-        {row(conversation('group', { id: 'c-2', title: 'Autre' }))}
+        {watched('c-1')}
+        {watched('c-2')}
       </ul>,
     );
+    drawn = [];
     peek(['u-nour'], 'c-2');
     expect(host.querySelector('[data-row="c-1"] [data-avatar-peek]')).toBeNull();
     expect(host.querySelector('[data-row="c-2"] [data-avatar-peek]')).not.toBeNull();
+    expect(new Set(drawn)).toEqual(new Set(['c-2']));
   });
 });
 

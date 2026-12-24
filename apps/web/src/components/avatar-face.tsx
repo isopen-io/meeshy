@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactElement, type SyntheticEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode, type SyntheticEvent } from 'react';
 
 import '@/styles/avatar.css';
 
@@ -23,7 +23,6 @@ import { ListeningOrbit } from './listening-orbit';
 import type { BatteryBadge } from '@/lib/battery/battery-view';
 import type { PhoneUnreachableBadge } from '@/lib/phone-reachability/phone-reachability-view';
 import { AvatarCircleBadge, type AvatarCircle } from './avatar-circle-badge';
-import { AvatarPeekBadge } from './avatar-peek-badge';
 import { AvatarBatteryBadge } from './battery-glyph';
 import { AvatarPhoneUnreachableBadge } from './phone-reachability-glyph';
 
@@ -268,10 +267,10 @@ export type AvatarProps = {
    */
   circle?: AvatarCircle;
   /**
-   * **ON ÉPIE CETTE CONVERSATION** (#26258) — 👀 en haut, côté fin. `ConversationAvatar` seul le pose, pour l'avatar
-   * d'une conversation listée ; la ligne le dit au lecteur d'écran (`PeekSpoken`). Absent : l'avatar d'une personne.
+   * **ON ÉPIE CETTE CONVERSATION** (#26258) — la place de 👀 (`AvatarPeekBadge`), que l'hôte REMET : seules les listes
+   * de conversations le chargent, l'avatar d'une personne n'en porte ni le signe ni le module.
    */
-  peek?: boolean;
+  peek?: ReactNode;
 };
 
 /**
@@ -539,7 +538,7 @@ export function adornmentLayer(
       {listening === undefined ? null : <ListeningOrbit band={listening} size={size} />}
       {unreachable !== undefined ? <AvatarPhoneUnreachableBadge size={size} /> : battery === undefined ? null : <AvatarBatteryBadge badge={battery} size={size} />}
       {circle === undefined ? null : <AvatarCircleBadge circle={circle} size={size} />}
-      {peek === undefined ? null : <AvatarPeekBadge shown={peek} size={size} />}
+      {peek}
       {drawnMood === undefined ? (
         /* `data-presence` — L'ANCRE de la pastille (revue #5935) : elle porte
            l'ÉTAT servi (`here`/`online`/`away`/`idle`), donc « point VERT » se

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useStore } from 'zustand/react';
 
-import { acquireConversationPeeking, peekersIn, peekingStore } from '@/lib/api/conversation-peeking';
+import { acquireConversationPeeking, peekersIn, peekingStore, suspendConversationPeeking } from '@/lib/api/conversation-peeking';
 import { onConversationEngaged } from '@/lib/api/peek-engagement';
 
-import { useConversationViewing } from './use-conversation-viewing';
+import { useConversationViewing, useConversationViewingSuspension } from './use-conversation-viewing';
 
 /**
  * L'ÉPIAGE, VU DES ÉCRANS (#26258) — l'aperçu TIENT sa conversation tant qu'il
@@ -43,4 +43,10 @@ export function useThreadPresence({ conversationId, preview }: { readonly conver
   useConversationPeeking(peeking ? conversationId : undefined);
   useConversationViewing(peeking ? undefined : conversationId);
   return peeking;
+}
+
+/** Un appel plein écran couvre tout : on n'est plus dans aucune conversation (#9065), et on n'en épie plus aucune. */
+export function useThreadPresenceSuspension(suspended: boolean): void {
+  useConversationViewingSuspension(suspended);
+  useEffect(() => (suspended ? suspendConversationPeeking() : undefined), [suspended]);
 }

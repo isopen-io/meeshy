@@ -4,6 +4,7 @@ import { usePeekSpoken } from '@/lib/view/use-peek-spoken';
 
 import { Avatar } from './avatar';
 import type { AvatarProps } from './avatar-face';
+import { AvatarPeekBadge } from './avatar-peek-badge';
 
 /**
  * **L'AVATAR D'UNE CONVERSATION LISTÉE** (#26258) — `Avatar`, plus 👀 tant
@@ -11,9 +12,9 @@ import type { AvatarProps } from './avatar-face';
  * épieurs, donc lui seul se redessine quand ils changent, jamais la liste ni la
  * ligne.
  */
-export function ConversationAvatar({ conversationId, ...avatar }: Omit<AvatarProps, 'peek'> & { readonly conversationId: string | undefined }) {
+export function ConversationAvatar({ conversationId, ...props }: Omit<AvatarProps, 'peek'> & { readonly conversationId: string | undefined }) {
   const peeked = usePeekersIn(conversationId).length > 0;
-  return <Avatar {...avatar} peek={peeked} />;
+  return <Avatar {...props} peek={<AvatarPeekBadge shown={peeked} size={props.size} />} />;
 }
 
 /** Ce que 👀 dit au lecteur d'écran, dans le nom de la ligne ; rien quand personne n'épie. */

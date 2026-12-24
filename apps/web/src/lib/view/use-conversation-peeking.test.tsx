@@ -11,8 +11,7 @@ import type { SocketClient } from '@/lib/net/socket';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { useThreadPresence } from './use-conversation-peeking';
-import { useConversationViewingSuspension } from './use-conversation-viewing';
+import { useThreadPresence, useThreadPresenceSuspension } from './use-conversation-peeking';
 
 /**
  * L'APERÇU N'EST PAS LA CONVERSATION OUVERTE (#26258) — épier annonce
@@ -65,7 +64,7 @@ const { VIEWING_START, VIEWING_STOP } = CLIENT_EVENTS;
 
 function Thread({ preview, suspended = false }: { readonly preview: boolean; readonly suspended?: boolean }): ReactElement {
   const peeking = useThreadPresence({ conversationId: 'c-1', preview });
-  useConversationViewingSuspension(suspended);
+  useThreadPresenceSuspension(suspended);
   return <output>{String(peeking)}</output>;
 }
 

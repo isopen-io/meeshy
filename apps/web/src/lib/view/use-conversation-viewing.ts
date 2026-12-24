@@ -13,7 +13,6 @@ import {
   viewingStore,
   type ViewingState,
 } from '@/lib/api/conversation-viewing';
-import { suspendConversationPeeking } from '@/lib/api/conversation-peeking';
 import { peerOf } from '@/lib/view/conversation';
 
 /**
@@ -58,17 +57,9 @@ export function useConversationViewingFocus(): void {
 }
 
 /** Tant que `suspended` (l'écran d'appel en grand), l'utilisateur n'est plus
- * « dans la conversation » et n'en épie plus aucune (#26258) ; le lever les rend (#9065). */
+ * « dans la conversation » ; le lever la rend (#9065). */
 export function useConversationViewingSuspension(suspended: boolean): void {
-  useEffect(() => {
-    if (!suspended) return undefined;
-    const resumeViewing = suspendConversationViewing();
-    const resumePeeking = suspendConversationPeeking();
-    return () => {
-      resumeViewing();
-      resumePeeking();
-    };
-  }, [suspended]);
+  useEffect(() => (suspended ? suspendConversationViewing() : undefined), [suspended]);
 }
 
 /** Ce pair a-t-il CETTE conversation ouverte ? Un booléen primitif : l'en-tête

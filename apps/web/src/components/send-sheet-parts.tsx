@@ -7,6 +7,7 @@ import { servedRingOf, useRingDesign } from '@/lib/profile-decor/author-ring';
 import { usePeekersIn } from '@/lib/view/use-conversation-peeking';
 import { usePeekSpoken } from '@/lib/view/use-peek-spoken';
 
+import { AvatarPeekBadge } from './avatar-peek-badge';
 import { Glyph, GlyphSvg } from './glyph';
 import type { GlyphName } from './glyphs';
 import { SEND_SHEET_GLYPHS } from './glyphs-send-sheet';
@@ -186,7 +187,7 @@ export function RowAvatar({ row, size }: { readonly row: RecipientRow; readonly 
   return (
     <PeerAvatar
       presenceKey={row.presenceKey}
-      {...(conversationId === undefined ? {} : { peek: peeked })}
+      {...(conversationId === undefined ? {} : { peek: <AvatarPeekBadge shown={peeked} size={size} /> })}
       initials={row.initials}
       color={row.color}
       size={size}
