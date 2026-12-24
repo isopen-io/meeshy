@@ -45,6 +45,8 @@ data class ChatHeaderState(
     val publicShareUrl: String? = null,
     /** Qui 👀 peut nommer ici (#26295) : les membres que la conversation porte déjà, sans lecture de plus. */
     val peekSubject: ConversationPeekSubject? = null,
+    /** La durée de vie des messages de la conversation (#26334), `null` quand elle est désactivée. */
+    val messageLifetimeSeconds: Int? = null,
 )
 
 /**
@@ -113,6 +115,7 @@ class ChatHeaderController @Inject constructor(
                 peerDisplayName = peer?.name,
                 otherConversationsUnread = (totalUnread - (conversation?.unreadCount ?: 0)).coerceAtLeast(0),
                 peekSubject = conversation?.let { ConversationPeekSubject.of(it, it.displayTitle(readerId), readerId) },
+                messageLifetimeSeconds = conversation?.messageLifetimeSeconds,
                 publicShareUrl = webOrigin.takeIf { it.isNotBlank() }?.let {
                     PublicConversationLink.url(conversation?.type, conversation?.identifier, guestLinkId, world, it)
                 },

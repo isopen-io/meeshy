@@ -74,6 +74,15 @@ internal class ChatSheetVisibility {
     /** La fiche Conversation, ouverte par l'avatar de l'en-tête (parité iOS `ConversationInfoSheet`). */
     var info by mutableStateOf(false)
 
+    /** L'onglet où la fiche s'ouvre : Membres par l'avatar, Options par le sablier de l'en-tête (#26334). */
+    var infoTab by mutableStateOf(ConversationInfoTab.MEMBERS)
+        private set
+
+    fun openInfo(tab: ConversationInfoTab = ConversationInfoTab.MEMBERS) {
+        infoTab = tab
+        info = true
+    }
+
     /** L'écran « Médias, liens et documents », ouvert depuis la fiche Conversation. */
     var media by mutableStateOf(false)
 

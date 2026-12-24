@@ -63,6 +63,19 @@ class ConversationInfoTabsTest {
     }
 
     @Test
+    fun `the sheet opens on the tab it is asked for`() {
+        compose.setContent {
+            MeeshyTheme {
+                ConversationInfoTabbedArea(accentColor = Color.Blue, slots = slots, initialTab = ConversationInfoTab.OPTIONS)
+            }
+        }
+
+        compose.onNodeWithText("contenu-options").assertExists()
+        compose.onNodeWithText("Options").assertIsSelected()
+        compose.onNodeWithText("contenu-membres").assertDoesNotExist()
+    }
+
+    @Test
     fun `the pinned preview shows the two newest pins and no see-all up to two`() {
         val preview = ConversationInfoPinnedPreview.of(listOf(pin("a"), pin("b")))
 

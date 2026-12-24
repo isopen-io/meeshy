@@ -99,7 +99,8 @@ internal object ChatHeaderMetrics {
  * La bande REPLIÉE de l'en-tête iOS : retour (+ non-lus des autres conversations) | zone libre |
  * appel, recherche | avatar de 44 tout à droite. Pas de fond : le fil se voit autour. Le mode d'affichage du fil
  * n'est plus ici : il se règle avec le fond, dans la feuille Apparence (#24154).
- * [callSlot] porte le bouton d'appel (ou la pastille « Rejoindre »), absent pour un invité.
+ * [callSlot] porte le bouton d'appel (ou la pastille « Rejoindre »), absent pour un invité ; [lifetime], le sablier de la
+ * durée de vie (#26334), qui reste pendant le défilement.
  */
 @Composable
 internal fun ChatConversationHeaderBand(
@@ -113,48 +114,54 @@ internal fun ChatConversationHeaderBand(
     avatar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     talkieChrome: TalkieHeaderChrome = TalkieHeaderChrome.resolve(TalkieHeaderVoice.NONE),
+    lifetime: (@Composable () -> Unit)? = null,
 ) {
-    Row(
+    ChatHeaderCollapsedRow(
         modifier = modifier
             .fillMaxWidth()
             .padding(top = MeeshySpacing.sm, start = MeeshySpacing.lg, end = MeeshySpacing.lg + MeeshySpacing.sm),
-        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.yieldingToTalkie(!talkieChrome.showsBackButton)) {
-            ChatHeaderBackButton(unread = otherUnread, accentColor = accentColor, onClick = onBack)
-        }
+        back = {
+            Box(Modifier.yieldingToTalkie(!talkieChrome.showsBackButton)) {
+                ChatHeaderBackButton(unread = otherUnread, accentColor = accentColor, onClick = onBack)
+            }
+        },
+        lifetime = {
+            if (lifetime != null) Box(Modifier.yieldingToTalkie(!talkieChrome.showsIdentity)) { lifetime() }
+        },
         // La zone libre : un toucher y bascule l'en-tête (replié ⇄ déplié), comme iOS.
-        Spacer(
-            Modifier
-                .weight(1f)
-                .height(ChatHeaderMetrics.TAP_TARGET)
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onToggle)
-                .clearAndSetSemantics { },
-        )
-        // La grappe s'efface pendant le défilement et revient à l'arrêt (iOS `hiddenWhileScrolling`).
-        val reduce = LocalReduceMotion.current
-        val actionsAlpha by animateFloatAsState(
-            targetValue = if (actionsHidden) 0f else 1f,
-            animationSpec = MeeshyMotion.spec(MeeshyMotionToken.Rise, reduce),
-            label = "headerActions",
-        )
-        Row(
-            modifier = Modifier
-                .graphicsLayer { alpha = actionsAlpha }
-                .yieldingToTalkie(!talkieChrome.showsActions),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            callSlot()
-            ChatHeaderGlassAction(
-                icon = MeeshyIcons.Search,
-                contentDescription = stringResource(R.string.chat_header_search),
-                accentColor = accentColor,
-                onClick = onSearch,
+        freeZone = {
+            Spacer(
+                Modifier
+                    .height(ChatHeaderMetrics.TAP_TARGET)
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onToggle)
+                    .clearAndSetSemantics { },
             )
-        }
-        Box(Modifier.yieldingToTalkie(!talkieChrome.showsIdentity)) { avatar() }
-    }
+        },
+        actions = {
+            // La grappe s'efface pendant le défilement et revient à l'arrêt (iOS `hiddenWhileScrolling`).
+            val reduce = LocalReduceMotion.current
+            val actionsAlpha by animateFloatAsState(
+                targetValue = if (actionsHidden) 0f else 1f,
+                animationSpec = MeeshyMotion.spec(MeeshyMotionToken.Rise, reduce),
+                label = "headerActions",
+            )
+            Row(
+                modifier = Modifier
+                    .graphicsLayer { alpha = actionsAlpha }
+                    .yieldingToTalkie(!talkieChrome.showsActions),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                callSlot()
+                ChatHeaderGlassAction(
+                    icon = MeeshyIcons.Search,
+                    contentDescription = stringResource(R.string.chat_header_search),
+                    accentColor = accentColor,
+                    onClick = onSearch,
+                )
+            }
+        },
+        avatar = { Box(Modifier.yieldingToTalkie(!talkieChrome.showsIdentity)) { avatar() } },
+    )
 }
 
 /**
@@ -441,7 +448,7 @@ internal fun GradientIcon(icon: ImageVector, brush: Brush, modifier: Modifier = 
 /**
  * La bande DÉPLIÉE de l'en-tête iOS (`ConversationExpandedHeaderBand`) : un bloc de verre du kit de
  * rayon 22 teinté de l'accent, avec le retour compact, le NOM de la conversation (13, gras
- * arrondi, deux lignes), la rangée des puces (qui épie d'abord, puis chiffrement, frappe ou effectif) et l'avatar
+ * arrondi, deux lignes), la rangée des puces (qui épie d'abord, puis chiffrement, durée de vie, frappe ou effectif) et l'avatar
  * identité à droite. Aucune action : appel et recherche n'existent que replié (arbitrage iOS
  * du 2026-08-18). Toucher le nom ouvre la fiche Conversation ; la zone libre replie.
  */
@@ -458,6 +465,7 @@ internal fun ChatConversationExpandedBand(
     avatar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     peekLine: @Composable () -> Unit = {},
+    lifetime: @Composable () -> Unit = {},
 ) {
     val shape = RoundedCornerShape(22.dp)
     MeeshyGlass(
@@ -504,6 +512,7 @@ internal fun ChatConversationExpandedBand(
                     if (encryption != null) {
                         ChatHeaderEncryptionChip(encryption, accentColor)
                     }
+                    lifetime()
                     subtitle()
                 }
             }

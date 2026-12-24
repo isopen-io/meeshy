@@ -335,6 +335,7 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
             pinnedPreview = ConversationInfoPinnedPreview.of(state.pinnedMessages),
             onOpenPinned = openFrom(actions.openPinnedSheet),
             headerActions = options.header,
+            initialTab = sheets.infoTab,
         )
     }
 
