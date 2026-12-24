@@ -15,7 +15,7 @@ import { ConversationPeekingHandler } from '../ConversationPeekingHandler';
 import { ConversationViewingHandler } from '../ConversationViewingHandler';
 import { makeViewingCluster, type Emission } from './viewing-cluster-fixture';
 import { ADULT_BIRTH, circleLink, messagingWorld } from '../../../__tests__/helpers/messaging-circle-world';
-import { getSocketRateLimiter } from '../../../utils/socket-rate-limiter';
+import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../../utils/socket-rate-limiter';
 
 const CONV = 'cccccc0000000000000000f1';
 const AUTRE = 'cccccc0000000000000000f2';
@@ -62,7 +62,11 @@ function setup(options: { readonly members?: readonly string[] } = {}) {
       socketToUser,
     };
     const later: { peeking?: ConversationPeekingHandler } = {};
-    const viewing = new ConversationViewingHandler({ ...deps, onOpened: opening => later.peeking?.opened(opening) });
+    const viewing = new ConversationViewingHandler({
+      ...deps,
+      onOpened: opening => later.peeking?.opened(opening),
+      onClosed: conversationIds => later.peeking?.closed(conversationIds),
+    });
     const peeking = new ConversationPeekingHandler({ ...deps, viewing });
     later.peeking = peeking;
     const authenticate = (userId: string, socketId: string) => {
@@ -89,17 +93,23 @@ const starts = (emissions: readonly Emission[]) => emissions.filter(e => e.event
 const stops = (emissions: readonly Emission[]) => emissions.filter(e => e.event === SERVER_EVENTS.PEEKING_STOP);
 const snapshots = (direct: Direct) => direct.filter(d => d.event === SERVER_EVENTS.PEEKING_SNAPSHOT).map(d => d.data);
 const payload = { userId: ANA, conversationId: CONV };
+/** Toute la conversation : ceux qui sont dans sa room, et ceux qui en ont fermé l'écran et la voient dans leur liste. */
+const everyMember = (conversationId = CONV) => [ROOMS.conversation(conversationId), ROOMS.conversationClosed(conversationId)];
 const roomWide = (event: string, ...excluded: string[]) => ({
-  room: ROOMS.conversation(CONV), except: [ANA, ...excluded].map(id => ROOMS.user(id)), event, data: payload,
+  room: everyMember(), except: [ANA, ...excluded].map(id => ROOMS.user(id)), event, data: payload,
 });
 const wait = (ms: number) => jest.advanceTimersByTimeAsync(ms);
 const T = PEEKING_TIMING;
+const ANNOUNCEMENTS = SOCKET_RATE_LIMITS.CONVERSATION_PEEKING_ANNOUNCED;
 
 beforeEach(() => {
   jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
 });
 afterEach(async () => {
-  await Promise.all([ANA, BOB, SANG, ETRANGER].map(id => getSocketRateLimiter().reset(id, { maxRequests: 60, windowMs: 60_000, keyPrefix: 'socket:peeking' })));
+  await Promise.all([ANA, BOB, SANG, ETRANGER].flatMap(id => [
+    getSocketRateLimiter().reset(id, SOCKET_RATE_LIMITS.CONVERSATION_PEEKING),
+    ...CONVERSATIONS.map(conversationId => getSocketRateLimiter().reset(`${conversationId}:${id}`, ANNOUNCEMENTS)),
+  ]));
   jest.useRealTimers();
 });
 
@@ -188,7 +198,43 @@ describe('annoncer, renouveler, finir', () => {
     const ana = w.connect(ANA);
     for (let i = 0; i < 60; i++) await w.beat(ana, AUTRE);
     await w.beat(ana, CONV);
-    expect(starts(w.emissions).some(e => e.room === ROOMS.conversation(CONV))).toBe(false);
+    expect(starts(w.emissions).some(e => e.room[0] === ROOMS.conversation(CONV))).toBe(false);
+  });
+
+  it('un script qui alterne début et fin épuise ses annonces, jamais ses arrêts ; un battement plus tard, 👀 revient', async () => {
+    const w = setup();
+    const ana = w.connect(ANA);
+    for (let i = 0; i < 40; i++) {
+      await w.beat(ana);
+      await w.peeking.handleStop(ana.socket, { conversationId: CONV });
+    }
+    expect(starts(w.emissions)).toHaveLength(ANNOUNCEMENTS.maxRequests);
+    expect(stops(w.emissions)).toHaveLength(ANNOUNCEMENTS.maxRequests);
+    await w.beat(ana, AUTRE);
+    expect(starts(w.emissions).at(-1)?.room).toEqual(everyMember(AUTRE));
+    await wait(ANNOUNCEMENTS.windowMs);
+    await w.beat(ana);
+    expect(starts(w.emissions)).toHaveLength(ANNOUNCEMENTS.maxRequests + 2);
+  });
+
+  it('un arrêt sur des identifiants inventés ne lit pas la base', async () => {
+    const w = setup();
+    const ana = w.connect(ANA);
+    await w.beat(ana);
+    const findUnique = jest.fn(async () => null);
+    Object.assign(w.base.prisma, { conversation: { findUnique } });
+    for (let i = 0; i < 50; i++) await w.peeking.handleStop(ana.socket, { conversationId: `x${i}` });
+    expect(findUnique).not.toHaveBeenCalled();
+    expect(stops(w.emissions)).toEqual([]);
+  });
+
+  it('un épiage nommé par l’identifiant lisible de la conversation s’éteint par ce même nom', async () => {
+    const w = setup();
+    const ana = w.connect(ANA);
+    Object.assign(w.base.prisma, { conversation: { findUnique: async () => ({ id: CONV, identifier: 'amis-26256' }) } });
+    await w.beat(ana, 'amis-26256');
+    await w.peeking.handleStop(ana.socket, { conversationId: 'amis-26256' });
+    expect(peeks(w.emissions)).toEqual([roomWide(SERVER_EVENTS.PEEKING_START), roomWide(SERVER_EVENTS.PEEKING_STOP)]);
   });
 });
 
@@ -297,8 +343,8 @@ describe('qui a le droit de le voir', () => {
     await wait(2 * T.renewMs);
     await w.beat(ana);
     expect(peeks(w.emissions).map(e => [e.room, e.event])).toEqual([
-      [ROOMS.conversation(CONV), SERVER_EVENTS.PEEKING_START],
-      [ROOMS.conversation(CONV), SERVER_EVENTS.PEEKING_STOP],
+      [everyMember(), SERVER_EVENTS.PEEKING_START],
+      [everyMember(), SERVER_EVENTS.PEEKING_STOP],
       [ROOMS.user(SANG), SERVER_EVENTS.PEEKING_START],
     ]);
   });
@@ -412,14 +458,48 @@ describe('plusieurs appareils et « est dans la conversation »', () => {
     expect(peeks(w.emissions).map(e => [e.room, e.event])).toEqual(seenBySang);
   });
 
-  it('la conversation refermée ailleurs, un aperçu toujours ouvert se rallume au battement jugé suivant', async () => {
+  it.each([
+    ['membres', 'ouverte d’abord', false], ['membres', 'épiée d’abord', false],
+    ['Sangs d’un fantôme', 'ouverte d’abord', true], ['Sangs d’un fantôme', 'épiée d’abord', true],
+  ])('la conversation refermée ailleurs, un aperçu toujours ouvert se rallume aussitôt (%s, %s)', async (_who, order, ghost) => {
+    const w = setup();
+    if (ghost) w.privacy.ghosts.add(ANA);
+    const [phone, tablet] = [w.connect(ANA, 'tel'), w.connect(ANA, 'tab')];
+    if (order === 'épiée d’abord') await w.beat(phone);
+    await w.viewing.handleStart(tablet.socket, { conversationId: CONV });
+    if (order === 'ouverte d’abord') await w.beat(phone);
+    const before = starts(w.emissions).length;
+    await wait(500);
+    await w.viewing.handleStop(tablet.socket, { conversationId: CONV });
+    await wait(10);
+    expect(starts(w.emissions)).toHaveLength(before + 1);
+    expect(w.emissions.at(-2)?.event).toBe(SERVER_EVENTS.VIEWING_STOP);
+    expect(w.emissions.at(-1)?.event).toBe(SERVER_EVENTS.PEEKING_START);
+  });
+
+  it('la tablette qui ouvrait se déconnecte : l’aperçu du téléphone se rallume, et un arrêt sans regard tenu ne rejuge rien', async () => {
     const w = setup();
     const [phone, tablet] = [w.connect(ANA, 'tel'), w.connect(ANA, 'tab')];
     await w.viewing.handleStart(tablet.socket, { conversationId: CONV });
     await w.beat(phone);
-    expect(starts(w.emissions)).toEqual([]);
-    await w.viewing.handleStop(tablet.socket, { conversationId: CONV });
-    await wait(2 * T.renewMs);
+    const judged = jest.spyOn(w.viewing, 'isOpen');
+    for (let i = 0; i < 20; i++) await w.viewing.handleStop(phone.socket, { conversationId: CONV });
+    await wait(10);
+    expect(judged).not.toHaveBeenCalled();
+    await w.viewing.handleSocketDisconnecting(tablet.id);
+    await wait(10);
+    expect(starts(w.emissions)).toHaveLength(1);
+  });
+
+  it('refermée sur une AUTRE passerelle : l’aperçu se rallume au battement suivant, sans attendre le pas de relais', async () => {
+    const w = setup();
+    const other = w.gateway();
+    const phone = w.connect(ANA, 'tel');
+    const tablet = other.connect(ANA, 'tab');
+    await other.viewing.handleStart(tablet.socket, { conversationId: CONV });
+    await w.beat(phone);
+    await other.viewing.handleStop(tablet.socket, { conversationId: CONV });
+    await wait(T.renewMs);
     await w.beat(phone);
     expect(starts(w.emissions)).toHaveLength(1);
   });
@@ -445,6 +525,19 @@ describe('connexion et reconnexion', () => {
     await w.peeking.afterAuthentication(anaTablet.socket);
     expect(snapshots(bob.direct)).toEqual([{ conversationId: CONV, userIds: [ANA] }]);
     expect(snapshots(anaTablet.direct)).toEqual([]);
+  });
+
+  it('un blocage levé, puis l’instantané nomme l’épieur : ce lecteur reçoit ensuite l’arrêt', async () => {
+    const w = setup();
+    await w.block(ANA, BOB);
+    const ana = w.connect(ANA);
+    await w.beat(ana);
+    await w.base.users.updateMany({ where: { id: ANA }, data: { blockedUserIds: [] } });
+    const bob = w.connect(BOB);
+    await w.peeking.afterAuthentication(bob.socket);
+    expect(snapshots(bob.direct)).toEqual([{ conversationId: CONV, userIds: [ANA] }]);
+    await w.peeking.handleStop(ana.socket, { conversationId: CONV });
+    expect(stops(w.emissions)).toEqual([roomWide(SERVER_EVENTS.PEEKING_STOP)]);
   });
 
   it('un aperçu ouvert avant la fin de l’authentification s’annonce ensuite ; fermé entre-temps, non', async () => {
@@ -496,6 +589,17 @@ describe('plusieurs passerelles', () => {
     await wait(2 * T.renewMs);
     await w.beat(phone);
     expect(peeks(w.emissions).map(e => e.event)).toEqual([SERVER_EVENTS.PEEKING_START, SERVER_EVENTS.PEEKING_STOP]);
+  });
+
+  it('l’instantané ne nomme pas un compte qui a la conversation OUVERTE sur une autre passerelle', async () => {
+    const w = setup();
+    const other = w.gateway();
+    await w.beat(w.connect(ANA, 'tel'));
+    await w.beat(w.connect(SANG));
+    await other.viewing.handleStart(other.connect(ANA, 'tab').socket, { conversationId: CONV });
+    const bob = w.connect(BOB);
+    await w.peeking.afterAuthentication(bob.socket);
+    expect(snapshots(bob.direct)).toEqual([{ conversationId: CONV, userIds: [SANG] }]);
   });
 
   it('la lecture de grappe qui tombe éteint : 👀 absent ne ment pas, 👀 de trop si', async () => {

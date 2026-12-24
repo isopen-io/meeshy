@@ -523,6 +523,15 @@ export const SOCKET_RATE_LIMITS = {
     windowMs: 60000,
     keyPrefix: 'socket:peeking'
   },
+  // #26256 — les annonces NEUVES, par compte ET par conversation : chacune atteint
+  // tous les membres connectés, qu'ils soient dix ou dix mille. Un relais n'en
+  // dépense pas, un arrêt non plus ; au-delà, l'épiage se tait jusqu'au battement
+  // suivant. La clé est composée par l'appelant.
+  CONVERSATION_PEEKING_ANNOUNCED: {
+    maxRequests: 10,
+    windowMs: 60000,
+    keyPrefix: 'socket:peeking-announced'
+  },
   // #9061 — `viewing:activity` : le client émet au plus une fois toutes les
   // deux secondes pendant qu'on défile, écoute ou agit (30/min) ; le budget
   // laisse deux appareils actifs et n'arrête que le script.

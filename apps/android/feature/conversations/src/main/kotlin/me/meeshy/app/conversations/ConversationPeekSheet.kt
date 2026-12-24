@@ -23,6 +23,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -39,6 +40,7 @@ import me.meeshy.feature.conversations.R
 import me.meeshy.sdk.model.chrome.ListTailFollow
 import me.meeshy.sdk.model.conversationlist.ConversationPreviewPhase
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.ReportsConversationPeeking
 import me.meeshy.ui.component.kit.MeeshyGlassButton
 import me.meeshy.ui.component.kit.MeeshyGlassButtonKind
 import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
@@ -56,6 +58,8 @@ import me.meeshy.ui.theme.hexColor
  * « ouvrir la conversation complète », en tête, qui FERME la feuille (c'est [onOpenFullConversation] qui diffère la
  * navigation de 100 ms côté hôte, pour qu'aucune course présentation/fermeture ne se joue).
  *
+ * Affichée, elle dit « j'épie » (#26259) : rien n'est marqué lu tant que le lecteur n'écrit pas ou n'ouvre pas vraiment.
+ *
  * Publique : la bannière vit dans `:feature:notifications`, la feuille dans `:feature:conversations` et c'est
  * `:app` qui les marie (jamais feature -> feature).
  */
@@ -69,6 +73,8 @@ fun ConversationPeekSheet(
     viewModel: ConversationPeekViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(conversationId) { viewModel.open(conversationId) }
+    ReportsConversationPeeking(conversationId)
+    DisposableEffect(conversationId, viewModel) { onDispose { viewModel.closed(conversationId) } }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val accent = state.accentHex?.let { hexColor(it, MeeshyPalette.Indigo500) } ?: MeeshyPalette.Indigo500
     ModalBottomSheet(

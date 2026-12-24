@@ -76,7 +76,7 @@ afterAll(async () => {
 
 beforeEach(() => {
   said.length = 0;
-  for (const key of ['accept', 'decline', 'hangup', 'minimize', 'collapse', 'expand', 'toggleMic'] as const) {
+  for (const key of ['accept', 'decline', 'hangup', 'minimize', 'dock', 'collapse', 'expand', 'toggleMic'] as const) {
     (callActions as Record<string, unknown>)[key] = (...args: unknown[]) => void said.push({ name: key, args });
   }
   host = document.createElement('div');
@@ -175,13 +175,35 @@ describe('répondre depuis la bannière réduit l’appel', () => {
   test('audio ⇒ bandeau', () => {
     mount(ringing());
     act(() => control('answer').click());
-    expect(names()).toEqual(['accept', 'minimize']);
+    expect(names()).toEqual(['accept', 'dock']);
   });
 
   test('vidéo ⇒ vignette', () => {
     mount(ringing({ media: 'video' }));
     act(() => control('answer').click());
     expect(names()).toEqual(['accept', 'collapse']);
+  });
+
+  test('vidéo décrochée caméra coupée ⇒ bandeau (#26271) : la forme suit ce que j’émets, pas le type annoncé', () => {
+    mount(ringing({ media: 'video' }));
+    act(() => control('camera').click());
+    act(() => control('answer').click());
+    expect(names()).toEqual(['accept', 'dock']);
+    expect(said[0]?.args[0]).toMatchObject({ audioOnly: true });
+  });
+
+  test('vidéo, caméra déjà refusée au navigateur ⇒ bandeau, comme iOS et Android', async () => {
+    const before = Object.getOwnPropertyDescriptor(navigator, 'permissions');
+    Object.defineProperty(navigator, 'permissions', { configurable: true, value: { query: async () => ({ state: 'denied' }) } });
+    try {
+      mount(ringing({ media: 'video' }));
+      await act(async () => {});
+      act(() => control('answer').click());
+      expect(names()).toEqual(['accept', 'dock']);
+    } finally {
+      if (before === undefined) delete (navigator as { permissions?: unknown }).permissions;
+      else Object.defineProperty(navigator, 'permissions', before);
+    }
   });
 
   test('sous une modale qui couvre l’écran (#25914), l’appel décroché reste en plein écran : rien ne le réduit sous elle', () => {

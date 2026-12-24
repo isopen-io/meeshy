@@ -6728,3 +6728,11 @@ Un appel GSM déjà en cours livre une piste micro muette dès son acquisition :
 **La réouverture.** L'écran grandit depuis le centre mesuré de la bulle en partant transparent au dixième : démontée à l'instant, la bulle laissait voir la liste nue pendant les 220 ms de l'arrivée. `lib/calls/call-bubble-handoff.ts` retient l'appel dont la bulle reste montée, sous l'écran, inerte, cachée au lecteur d'écran et SORTIE de la couche supérieure (un popover resterait au-dessus de l'écran). L'arrivée de l'écran la rend (`useViewMotion`) ; la replier de nouveau, raccrocher ou changer d'appel aussi. Sans mouvement possible (moteur absent), elle part à l'instant où l'écran est là.
 
 **Écartée.** Une durée fixe (220 ms) : elle mesurerait le mouvement, pas l'arrivée de l'écran, dont le chunk peut suspendre.
+
+## D-280 — Épier une conversation n'est pas y être : l'aperçu annonce `peeking:*`, ne marque rien lu, et 👀 se lit sur l'avatar de la conversation partout où elle se liste (2026-12-24, #26258)
+
+- **Le signe vit sur la CONVERSATION, pas sur la personne.** `ConversationAvatar` (`components/conversation-avatar.tsx`) est l'avatar de toute liste de conversations ; il lit ses propres épieurs (`peekersIn`, liste vide stable), donc lui seul se redessine. Une nouvelle liste le monte à la place d'`Avatar`, avec `PeekSpoken` dans le nom de la ligne.
+- **Un fil a deux façons d'exister** (`useThreadPresence`) : ouvert, il dit `viewing:*` ; en aperçu, `peeking:*`. Jamais les deux.
+- **Rien n'est marqué lu tant qu'on épie**, y compris quand l'aperçu se ferme sur le Résumé — ce chemin marquait. Envoyer ou réagir (`peek-engagement.ts`) met fin à l'épiage : la frontière part à l'instant, comme `ConversationReadGate` sur iOS. Défiler, écouter, ouvrir une image n'y mettent pas fin.
+- **Les phrases sont un module à la demande** (`interface-catalogs/peeking-texts.ts`), chargé au premier épiage servi : le catalogue commun est à son plafond.
+- **Écarté** : `aria-live` (la liste parlerait toute seule) et une marque à 24 px (sous le plancher de `resolveAvatarAdornments`).

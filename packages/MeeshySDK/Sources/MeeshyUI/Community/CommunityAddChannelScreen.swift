@@ -97,6 +97,7 @@ public struct CommunityAddChannelScreen<ViewModel: CommunityAddChannelModeling>:
                 } label: {
                     channelRow(conversation)
                 }
+                .conversationPeekSpeech(conversationId: conversation.id)
                 .disabled(viewModel.isAdding != nil)
                 .listRowBackground(theme.backgroundSecondary.opacity(0.3))
             }
@@ -127,6 +128,7 @@ public struct CommunityAddChannelScreen<ViewModel: CommunityAddChannelModeling>:
                 .frame(width: MeeshyControlSize.compact, height: MeeshyControlSize.compact)
                 .background(MeeshyColors.brandPrimary.opacity(0.1))
                 .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.xs))
+                .overlay { ConversationPeekOverlay(conversationId: conversation.id, avatarSize: MeeshyControlSize.compact) }
 
             VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                 Text(title(for: conversation))

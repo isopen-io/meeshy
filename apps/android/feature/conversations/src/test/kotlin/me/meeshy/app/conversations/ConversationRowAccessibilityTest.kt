@@ -15,6 +15,7 @@ class ConversationRowAccessibilityTest {
         locked: String? = null,
         points: String? = null,
         pendingSync: String? = null,
+        peeked: String? = null,
     ) = ConversationRowAccessibility.label(
         title = "Conversation with Ana",
         preview = preview,
@@ -25,6 +26,7 @@ class ConversationRowAccessibilityTest {
         locked = locked,
         points = points,
         pendingSync = pendingSync,
+        peeked = peeked,
     )
 
     @Test
@@ -76,5 +78,11 @@ class ConversationRowAccessibilityTest {
     fun `a plain preview is spoken as is`() {
         assertThat(ConversationRowAccessibility.spokenPreview(RowPreview("Salut", isAccent = false)))
             .isEqualTo("Salut")
+    }
+
+    @Test
+    fun `who is peeking is spoken right after the name`() {
+        assertThat(label(time = null, unread = null, muted = null, pinned = null, peeked = "Ana is peeking"))
+            .isEqualTo("Conversation with Ana, Ana is peeking, last message: hi")
     }
 }

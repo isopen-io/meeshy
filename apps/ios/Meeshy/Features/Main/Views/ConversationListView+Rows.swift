@@ -162,9 +162,8 @@ struct ConversationRowItem: View {
                     .contextMenu {
                         nativeContextMenu()
                     } preview: {
-                        // Aperçu = la carte des DERNIERS MESSAGES, drapeau Lentille
-                        // ON comme OFF, dessinés dans le mode
-                        // que le fil ouvrirait (#11213). STATIQUE dans un menu
+                        // Aperçu = la carte des DERNIERS MESSAGES, drapeau Lentille ON comme OFF,
+                        // dessinés dans le mode que le fil ouvrirait (#11213). STATIQUE dans un menu
                         // natif : sans boutons (`isInteractive: false`), qui y
                         // seraient inertes. Long-press-only (portillon `.equatable()`).
                         ConversationPreviewView(
@@ -185,6 +184,7 @@ struct ConversationRowItem: View {
                         // servi reste à l'écran, la section des messages
                         // observe le chargeur et suit le réseau d'elle-même.
                         .task { await onLoadPreview(.open) }
+                        .modifier(ConversationPeekVisibilityModifier(conversationId: conversation.id))
                     }
                     .task {
                         guard enableAutoPreviewLoad else { return }

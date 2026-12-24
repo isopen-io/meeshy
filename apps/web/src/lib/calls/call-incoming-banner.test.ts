@@ -55,10 +55,17 @@ describe('ce que fait le lâcher de la poignée', () => {
 });
 
 describe('la forme réduite d’un appel décroché depuis la bannière', () => {
-  test('audio ⇒ bandeau, vidéo ⇒ vignette', () => {
-    expect(bannerAnswerLanding({ isVideo: false, screenCovered: false })).toBe('pill');
-    expect(bannerAnswerLanding({ isVideo: true, screenCovered: false })).toBe('bubble');
-  });
+  /** La forme suit la vidéo que J'ÉMETS (iOS `IncomingCallAnswer`, Android `CallInAppBannerRule.landing`), pas le type annoncé (#26271). */
+  for (const { isVideo, cameraOn, landing } of [
+    { isVideo: false, cameraOn: false, landing: 'pill' },
+    { isVideo: false, cameraOn: true, landing: 'pill' },
+    { isVideo: true, cameraOn: true, landing: 'bubble' },
+    { isVideo: true, cameraOn: false, landing: 'pill' },
+  ] as const) {
+    test(`vidéo ${isVideo}, ma caméra ${cameraOn} ⇒ ${landing}`, () => {
+      expect(bannerAnswerLanding({ isVideo, cameraOn, screenCovered: false })).toBe(landing);
+    });
+  }
 
   /**
    * #25914 — une modale (la recherche globale) couvre l'écran : bandeau et vignette se peindraient SOUS elle, et
@@ -67,8 +74,9 @@ describe('la forme réduite d’un appel décroché depuis la bannière', () => 
    * l'écran d'appel lui-même.
    */
   test('écran couvert par une modale ⇒ l’appel décroché reste en plein écran, audio comme vidéo', () => {
-    expect(bannerAnswerLanding({ isVideo: false, screenCovered: true })).toBe('full');
-    expect(bannerAnswerLanding({ isVideo: true, screenCovered: true })).toBe('full');
+    expect(bannerAnswerLanding({ isVideo: false, cameraOn: false, screenCovered: true })).toBe('full');
+    expect(bannerAnswerLanding({ isVideo: true, cameraOn: true, screenCovered: true })).toBe('full');
+    expect(bannerAnswerLanding({ isVideo: true, cameraOn: false, screenCovered: true })).toBe('full');
   });
 });
 

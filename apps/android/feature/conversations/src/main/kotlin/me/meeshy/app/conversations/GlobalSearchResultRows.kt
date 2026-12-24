@@ -47,7 +47,11 @@ import me.meeshy.sdk.theme.accentColorPalette
 import me.meeshy.sdk.theme.displayTitle
 import me.meeshy.sdk.theme.otherParticipantUserId
 import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.avatar.conversationPeekSlot
 import me.meeshy.ui.component.chrome.MeeshyGlassSurface
+import me.meeshy.ui.component.conversationPeekSpoken
+import me.meeshy.ui.component.peekerName
+import me.meeshy.ui.component.rememberConversationPeekers
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.motion.pressable
@@ -91,7 +95,8 @@ internal fun MessageHitRow(
     val sender = hit.message.sender?.displayName ?: hit.message.sender?.username.orEmpty()
     val title = identity.title.ifBlank { sender }
     val excerpt = hit.excerpt
-    val description = GlobalSearchRows.messageLabel(
+    val peekers = rememberConversationPeekers(hit.message.conversationId)
+    val message = GlobalSearchRows.messageLabel(
         template = stringResource(R.string.global_search_message_label),
         sender = sender,
         conversation = title,
@@ -99,12 +104,18 @@ internal fun MessageHitRow(
         veiledLabel = stringResource(R.string.global_search_message_blurred),
         mediaLabel = mediaTranscriptLabel(),
     )
+    val description = listOfNotNull(message, conversationPeekSpoken(peekers)).joinToString(", ")
     ResultCard(
         onClick = onClick,
         description = description,
         hint = stringResource(R.string.global_search_open_conversation_hint),
     ) {
-        MeeshyAvatar(name = title, size = 40.dp, imageUrl = identity.avatarUrl)
+        MeeshyAvatar(
+            name = title,
+            size = 40.dp,
+            imageUrl = identity.avatarUrl,
+            badges = conversationPeekSlot(peekers.isNotEmpty()),
+        )
         Spacer(Modifier.width(MeeshySpacing.md))
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -166,8 +177,10 @@ internal fun ConversationHitRow(
         null
     }
     val lastTemplate = stringResource(R.string.global_search_last_message)
+    val peekers = rememberConversationPeekers(conversation.id)
     val description = listOfNotNull(
         title,
+        conversationPeekSpoken(peekers, conversation::peekerName),
         members,
         conversation.unreadCount.takeIf { it > 0 }?.toString(),
         (protectionText ?: preview)?.let { lastTemplate.format(it) },
@@ -184,6 +197,7 @@ internal fun ConversationHitRow(
             secondaryColor = hexColor(palette.secondary),
             imageUrl = conversation.displayedAvatar(currentUserId),
             presence = rememberPresence(conversation.otherParticipantUserId(currentUserId)),
+            badges = conversationPeekSlot(peekers.isNotEmpty()),
         )
         Spacer(Modifier.width(MeeshySpacing.md))
         Column(modifier = Modifier.weight(1f)) {

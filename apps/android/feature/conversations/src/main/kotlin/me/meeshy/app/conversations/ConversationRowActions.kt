@@ -176,6 +176,8 @@ internal data class ConversationRowModel(
     val isDragging: Boolean = false,
     /** Le pair d'une directe a l'écran de CETTE conversation ouvert (annonce serveur `viewing:*`, point « ici »). */
     val here: ConversationHere = ConversationHere.ABSENT,
+    /** 👀 Les membres qui épient CETTE conversation (annonce serveur `peeking:*`) : un seul suffit à le montrer. */
+    val peekers: Set<String> = emptySet(),
     /** La phrase des points d'engagement, déjà localisée, lue par TalkBack. */
     val spokenPoints: String? = null,
     /** Une mutation de la conversation (épingle, muet, archive, section) n'est pas encore livrée. */

@@ -24,6 +24,7 @@ import { apiConfig } from '@/lib/api/config';
 import { appearanceReadingModeOf } from '@/lib/reading-mode/appearance-reading-mode';
 import { apiDeps } from '@/lib/api/deps';
 import { useConversationsSnapshot, useSealedThread, useThreadData } from '@/lib/api/query';
+import { noteConversationEngaged } from '@/lib/api/peek-engagement';
 import { markCaughtUp } from '@/lib/api/receipts';
 import { clearConversationBanners } from '@/lib/notifications/conversation-banners';
 import { consumeViewOnceOptimistic, type ConsumeViewOnceHandler } from '@/lib/api/view-once';
@@ -59,10 +60,10 @@ import {
   HerePeersContext,
   useActiveIn,
   useConversationActivity,
-  useConversationViewing,
   useFocusedIn,
   useHereIn,
 } from '@/lib/view/use-conversation-viewing';
+import { useThreadPresence } from '@/lib/view/use-conversation-peeking';
 import { useEphemeralDestruction } from '@/lib/view/ephemeral-destruction';
 import { useLivingMessages } from '@/lib/view/ephemeral-gone';
 import { isMineOf } from '@/lib/view/message';
@@ -425,8 +426,9 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
   });
   /* Les réserves du défileur s'écrivent sur CET hôte, sans rendu (#22414). */
   const { bottomEdgeRef } = useThreadInsets(chrome.host);
-  /* « EST DANS LA CONVERSATION » (#8892) — le fil ouvert s'annonce aux pairs. */
-  useConversationViewing(conversationId);
+  /* « EST DANS LA CONVERSATION » (#8892) — le fil ouvert s'annonce aux pairs ;
+     en aperçu, il ÉPIE et rien n'y est marqué lu avant une réponse (#26258). */
+  const peeking = useThreadPresence({ conversationId, preview: preview !== undefined });
   /* … et chaque avatar d'auteur du fil dit qui l'a ouvert — et qui y regarde,
      écoute ou agit en ce moment (#9061), ou regarde en plein écran (#9065). */
   const herePeers = useHereIn(conversationId);
@@ -493,9 +495,10 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
       /* Un envoi depuis une fenêtre ancrée revient au présent, où il paraît (#7420). */
       returnToPresent();
       composeSend(input);
+      noteConversationEngaged(conversationId);
       setFlameReplay((count) => count + 1);
     },
-    [composeSend, returnToPresent],
+    [composeSend, returnToPresent, conversationId],
   );
 
   /**
@@ -611,6 +614,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
     enabled: placed.length > 0,
     /* Le Résumé ne monte aucune sentinelle : il accuse en partant (#10812). */
     summaryShown: reading.readingDecision.mode === 'summary',
+    peeking, layersBeneath: preview === undefined ? 0 : 1,
     onMark: onMarkCaughtUp,
   });
 
@@ -811,7 +815,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
           ni au type-check ni à l'œil, seulement à la mesure.
         */}
         <ConversationDetailsContext.Provider value={openDetails}>
-          <AfterReadSeenContext.Provider value={afterRead.noteSeen}>
+          <AfterReadSeenContext.Provider value={peeking ? null : afterRead.noteSeen}>
           <WorldParticipantCardHost conversationIdentifier={conversation?.identifier}>
           <ThreadModes
             mode={reading.readingDecision.mode}

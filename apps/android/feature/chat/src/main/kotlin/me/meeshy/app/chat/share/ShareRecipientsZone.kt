@@ -47,6 +47,9 @@ import me.meeshy.sdk.model.share.ShareRecipientsZoneState
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.MeeshyEmptyState
 import me.meeshy.ui.component.MeeshySkeletonBox
+import me.meeshy.ui.component.avatar.conversationPeekSlot
+import me.meeshy.ui.component.conversationPeekSpoken
+import me.meeshy.ui.component.rememberConversationPeekers
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -140,7 +143,12 @@ private fun RecentsRow(
         items(recents, key = { it.id }, contentType = { "recent" }) { recipient ->
             val selected = recipient.id in snapshot.selectedIds
             val served = snapshot.deliveries[recipient.id].let { it != null && it !is ShareDelivery.Failed }
-            val label = recipient.title + if (selected) ", " + stringResource(R.string.share_a11y_selected) else ""
+            val peekers = rememberConversationPeekers(recipient.conversationId)
+            val label = listOfNotNull(
+                recipient.title,
+                stringResource(R.string.share_a11y_selected).takeIf { selected },
+                conversationPeekSpoken(peekers, recipient::peekerName),
+            ).joinToString(", ")
             Column(
                 modifier = Modifier
                     .width(64.dp)
@@ -161,6 +169,7 @@ private fun RecentsRow(
                     containerColor = recipient.accentHex?.let { hexColor(it) }?.takeIf { it != Color.Unspecified } ?: accentColor,
                     imageUrl = recipient.avatarUrl,
                     presence = ShareRecipientRowModel.presenceOf(recipient, snapshot.presenceOf),
+                    badges = conversationPeekSlot(peekers.isNotEmpty()),
                 )
                 if (selected) {
                     Icon(MeeshyIcons.CheckCircleFilled, contentDescription = null, tint = accentColor, modifier = Modifier.size(16.dp))

@@ -43,6 +43,9 @@ import me.meeshy.sdk.model.conversationlist.ConversationRowMenuCapabilities
 import me.meeshy.sdk.model.currentUserRole
 import me.meeshy.sdk.model.isMeaningful
 import me.meeshy.sdk.model.resolvedLastMessagePreview
+import me.meeshy.ui.component.ReportsConversationPeeking
+import me.meeshy.ui.component.conversationPeekSpoken
+import me.meeshy.ui.component.peekerName
 import me.meeshy.ui.theme.displayPaletteInTheme
 import me.meeshy.sdk.theme.displayTitle
 import me.meeshy.ui.component.chrome.conversationEngagementDescription
@@ -201,6 +204,8 @@ internal fun ConversationRowContainer(
         }
 
         if (menuExpanded) {
+            // Une conversation verrouillée ne montre rien de son contenu : on ne l'épie pas.
+            if (!model.isLocked) ReportsConversationPeeking(conversation.id)
             val peerBlocked = remember { actions.peerBlocked() }
             val readingModes = rememberConversationReadingModes()
             val readingModeEntries = remember(conversation.id) { readingModes?.entries(conversation) }
@@ -278,5 +283,6 @@ private fun rowAccessibilityLabel(
         locked = stringResource(R.string.conversations_badge_locked).takeIf { model.isLocked },
         points = spokenPoints,
         pendingSync = stringResource(R.string.row_a11y_pending_sync).takeIf { model.hasPendingSync },
+        peeked = conversationPeekSpoken(model.peekers, model.conversation::peekerName),
     )
 }

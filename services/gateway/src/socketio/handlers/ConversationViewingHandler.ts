@@ -54,6 +54,7 @@ import {
   type ViewingDeviceIO,
   type ViewingPeerDevices,
 } from '../viewingDeviceRegistry';
+import { expireConversationRooms } from '../conversationRooms';
 import { MAX_PENDING_OPENINGS, MAX_VIEWED_CONVERSATIONS, withPendingOpening, withoutPendingOpening } from './conversationViewingLimits';
 import { BloodViewings } from './conversationViewingBlood';
 import {
@@ -75,7 +76,7 @@ const logger = enhancedLogger.child({ module: 'ConversationViewingHandler' });
  * SUR-ENSEMBLE de `ViewingDeviceIO` — ce que `tsc` prouve au site d'appel.
  */
 export interface ViewingIO extends ViewingDeviceIO {
-  to(room: string): { except(socketIds: string[]): ServerEmitTarget };
+  to(room: string | string[]): { except(socketIds: string[]): ServerEmitTarget };
 }
 
 export interface ConversationViewingHandlerDependencies {
@@ -88,6 +89,8 @@ export interface ConversationViewingHandlerDependencies {
   now?: () => number;
   /** Ce compte vient d'ouvrir vraiment la conversation, depuis cette socket : son épiage s'éteint (#26256). */
   onOpened?: (opening: { readonly socketId: string; readonly userId: string; readonly conversationId: string }) => void;
+  /** Une socket vient de refermer ces conversations : les aperçus qu'elle faisait taire se rejugent (#26256). */
+  onClosed?: (conversationIds: readonly string[]) => void;
 }
 
 /**
@@ -146,6 +149,7 @@ export class ConversationViewingHandler {
   private readonly socketToUser: Map<string, string>;
   private readonly now: () => number;
   private readonly onOpened: NonNullable<ConversationViewingHandlerDependencies['onOpened']>;
+  private readonly onClosed: NonNullable<ConversationViewingHandlerDependencies['onClosed']>;
   /**
    * **LE REGISTRE DES REGARDS EST PAR PROCESSUS — et le FILTRE ne l'est pas**
    * (#21127, constat C8 de l'audit de #21081).
@@ -220,6 +224,7 @@ export class ConversationViewingHandler {
     this.socketToUser = deps.socketToUser;
     this.now = deps.now ?? (() => Date.now());
     this.onOpened = deps.onOpened ?? (() => undefined);
+    this.onClosed = deps.onClosed ?? (() => undefined);
     // #14147 — la batterie des Proches demande « a-t-il la conversation ouverte ? ».
     setConversationViewingProbe((userId, conversationIds) => this.isViewingAny(userId, conversationIds));
     this.blood = new BloodViewings({
@@ -521,7 +526,7 @@ export class ConversationViewingHandler {
       // sécurité ne doit pas emporter la rétractation qui la précède, ni
       // l'inverse.
       try {
-        await socket.leave(ROOMS.conversation(conversationId));
+        await expireConversationRooms(socket, conversationId);
       } catch (error) {
         logger.error('viewing:activity — expiration de la room échouée, la rétractation a eu lieu', {
           error, userId: viewing?.userId, conversationId,
@@ -635,10 +640,21 @@ export class ConversationViewingHandler {
   }
 
   private async retractAll(socketId: string): Promise<void> {
-    this.blood.close(socketId);
-    const viewing = this.bySocket.get(socketId);
-    if (!viewing) return;
-    await this.retract(socketId, [...viewing.conversationIds]);
+    await this.retract(socketId, this.heldBy(socketId));
+  }
+
+  /** Tout ce que cette socket tient ouvert, regard de fantôme compris. */
+  private heldBy(socketId: string): string[] {
+    return [...new Set([...(this.bySocket.get(socketId)?.conversationIds ?? []), ...this.blood.heldBy(socketId)])];
+  }
+
+  /** Rétracte, puis dit ce qui s'est VRAIMENT refermé : un arrêt sur une conversation non tenue ne réveille rien. */
+  private async retract(socketId: string, conversationIds: readonly string[]): Promise<void> {
+    const held = this.heldBy(socketId);
+    const closing = conversationIds.filter(id => held.includes(id));
+    if (closing.length === 0) return;
+    await this.retractHeld(socketId, closing);
+    this.onClosed(closing);
   }
 
   /**
@@ -683,7 +699,7 @@ export class ConversationViewingHandler {
    * personne regarde), et aucune lecture ne peut le fermer : une lecture
    * répond pour l'instant où elle part. Suivi : #23687.
    */
-  private async retract(socketId: string, conversationIds: readonly string[]): Promise<void> {
+  private async retractHeld(socketId: string, conversationIds: readonly string[]): Promise<void> {
     this.blood.close(socketId, conversationIds);
     const viewing = this.bySocket.get(socketId);
     if (!viewing) return;
