@@ -57,6 +57,8 @@ struct BringPhraseStyle: ButtonStyle {
     let tint: Color
     /// Petit iPhone : la tuile se resserre, et la réponse suivante dépasse nettement du bord.
     var isCompact = false
+    /// Dans la rangée qui défile, la tuile se mesure serrée et `BringReplyRow` lui rend sa marge, répartie de part et d'autre.
+    var isInRow = false
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.isEnabled) private var isEnabled
 
@@ -78,9 +80,9 @@ struct BringPhraseStyle: ButtonStyle {
                 .fixedSize(horizontal: false, vertical: true)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility3)
         }
-        .padding(.horizontal, isCompact ? MeeshySpacing.smPlus : MeeshySpacing.md)
+        .padding(.horizontal, (isCompact ? MeeshySpacing.smPlus : MeeshySpacing.md) - (isInRow ? BringReplyRowRule.lent / 2 : 0))
         .padding(.vertical, MeeshySpacing.xs)
-        .frame(maxWidth: .infinity, minHeight: Self.minHeight, maxHeight: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: Self.minHeight, maxHeight: .infinity, alignment: isInRow ? .center : .leading)
         .background {
             RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous)
                 .fill(MeeshyColors.backgroundSecondary(isDark: isDark))
