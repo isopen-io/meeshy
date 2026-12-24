@@ -4,6 +4,7 @@ import { isReactionAllowed } from '@meeshy/shared/utils/reaction-limit';
 import { emitAttachmentReaction } from '@/lib/api/attachment-reaction-emit';
 import { patchMediaHubMessages } from '@/lib/api/media-hub-cache';
 import { patchThreadMessages } from '@/lib/api/messages';
+import { noteConversationEngaged } from '@/lib/api/peek-engagement';
 import type { Attachment, Message } from '@/lib/api/types';
 
 /**
@@ -55,6 +56,7 @@ export async function performAttachmentReaction(params: {
   const { queryClient, conversationId, messageId, attachmentId, emoji, mine } = params;
   const plan = attachmentReactionPlan(mine, emoji);
   if (plan === 'refused') return 'limit';
+  noteConversationEngaged(conversationId);
   const delta: 1 | -1 = plan === 'add' ? 1 : -1;
   const onPiece = (d: 1 | -1) => (messages: readonly Message[]): readonly Message[] =>
     messages.map((message) =>

@@ -86,6 +86,10 @@ function makePrismaMock(overrides: Record<string, any> = {}) {
     participant: {
       findFirst: jest.fn<any>().mockResolvedValue({ id: 'participant-1' }),
     },
+    user: {
+      findUnique: jest.fn<any>().mockResolvedValue({ dataProcessingConsentAt: new Date(0), voiceDataConsentAt: new Date(0) }),
+    },
+    userPreferences: { findUnique: jest.fn<any>().mockResolvedValue(null) },
     ...overrides,
   } as any;
 }

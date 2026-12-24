@@ -6,10 +6,13 @@ import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { AudioTranslateService, AudioTranslateError } from '../../services/AudioTranslateService';
 import { MessageTranslationService } from '../../services/message-translation/MessageTranslationService';
-import { resolveAttachmentReadVerdict, denyAttachmentRead } from '../../services/attachments/attachmentReadVerdict';
+import { resolveAttachmentReadVerdict } from '../../services/attachments/attachmentReadVerdict';
+import { attachmentSideContentIsProducible } from '../../services/attachments/attachmentSideContentAdmission';
+import { ConsentValidationService } from '../../services/ConsentValidationService';
+import { serverReadsAttachmentCarrier } from '../../services/attachments/attachmentCarrierServerReadable';
 import { gatedVoiceClone } from '../../services/voice-cloning-gate';
 import { logger } from '../../utils/logger';
-import { sendSuccess, sendError, sendInternalError, sendNotFound, sendUnauthorized, sendBadRequest } from '../../utils/response';
+import { sendSuccess, sendError, sendForbidden, sendInternalError, sendNotFound, sendUnauthorized, sendBadRequest } from '../../utils/response';
 import { toServedJob, toCancelOutcome, isTranslatorNotFound } from './servedJob';
 import type { UnifiedAuthRequest } from '../../middleware/auth';
 import {
@@ -25,6 +28,11 @@ import {
   errorResponseSchema,
   getUserId
 } from './types';
+
+const SERVER_UNREADABLE = {
+  translate: { code: 'E2EE_NOT_TRANSLATABLE', message: 'End-to-end encrypted attachments cannot be translated by the server' },
+  transcribe: { code: 'E2EE_NOT_TRANSCRIBABLE', message: 'End-to-end encrypted attachments cannot be transcribed by the server' },
+} as const;
 
 /**
  * #3624 — les trois routes `attachmentId` de ce fichier chargeaient et
@@ -47,26 +55,76 @@ async function ensureVoiceAttachmentAccessible(
   reply: FastifyReply,
   prisma: PrismaClient,
   userId: string,
-  attachmentId: string
+  attachmentId: string,
+  request: keyof typeof SERVER_UNREADABLE
 ): Promise<boolean> {
   const attachment = await prisma.messageAttachment.findUnique({
     where: { id: attachmentId },
-    select: { messageId: true, uploadedBy: true }
+    select: { messageId: true, uploadedBy: true, isViewOnce: true }
   });
 
-  if (!attachment) {
+  const caller = { authContext: { isAuthenticated: true, isAnonymous: false, userId } } as unknown as FastifyRequest;
+  if (!attachment || (await resolveAttachmentReadVerdict(caller, attachment, prisma)) !== 'allow') {
     sendNotFound(reply, 'NOT_FOUND', { message: 'Attachment not found' });
     return false;
   }
 
-  const verdict = await resolveAttachmentReadVerdict(
-    { authContext: { isAuthenticated: true, isAnonymous: false, userId } } as unknown as FastifyRequest,
-    attachment,
-    prisma
-  );
+  if (!(await serverReadsAttachmentCarrier(prisma, attachment.messageId))) {
+    const refusal = SERVER_UNREADABLE[request];
+    sendForbidden(reply, refusal.code, refusal);
+    return false;
+  }
 
-  if (verdict !== 'allow') {
-    denyAttachmentRead(reply, verdict, 'NOT_FOUND', 'Attachment not found');
+  return true;
+}
+
+/**
+ * #20017 — transcrire écrit un texte en clair : le consentement de l'appelant, puis la protection de la pièce, se
+ * lisent avant. Mêmes gardes, même ordre et mêmes réponses que `POST /attachments/:id/transcribe`.
+ */
+async function ensureVoiceAttachmentTranscribable(
+  reply: FastifyReply,
+  prisma: PrismaClient,
+  userId: string,
+  attachmentId: string
+): Promise<boolean> {
+  const { canTranscribeAudio } = await new ConsentValidationService(prisma).getConsentStatus(userId);
+  if (!canTranscribeAudio) {
+    sendForbidden(reply, 'AUDIO_TRANSCRIPTION_NOT_ENABLED', { message: 'You must enable audio transcription consent to use this feature' });
+    return false;
+  }
+
+  if (!(await attachmentSideContentIsProducible(prisma, attachmentId))) {
+    sendForbidden(reply, 'PROTECTED_NOT_TRANSCRIBABLE', { code: 'PROTECTED_NOT_TRANSCRIBABLE', message: 'Protected attachments cannot be transcribed' });
+    return false;
+  }
+
+  return true;
+}
+
+/**
+ * Traduire un vocal le transcrit d'abord : les deux consentements, et celui du clonage quand l'appelant le demande.
+ * Mêmes gardes, même ordre et mêmes réponses que `POST /attachments/:id/translate`.
+ */
+async function ensureVoiceAttachmentTranslatable(
+  reply: FastifyReply,
+  prisma: PrismaClient,
+  userId: string,
+  generateVoiceClone: boolean | undefined
+): Promise<boolean> {
+  const consents = await new ConsentValidationService(prisma).getConsentStatus(userId);
+  if (!consents.canTranscribeAudio) {
+    sendForbidden(reply, 'AUDIO_TRANSCRIPTION_NOT_ENABLED', { message: 'You must enable audio transcription consent to translate audio' });
+    return false;
+  }
+
+  if (!consents.canTranslateAudio) {
+    sendForbidden(reply, 'AUDIO_TRANSLATION_NOT_ENABLED', { message: 'You must enable audio translation consent to translate audio' });
+    return false;
+  }
+
+  if (generateVoiceClone && !consents.canUseVoiceCloning) {
+    sendForbidden(reply, 'VOICE_CLONING_NOT_ENABLED', { message: 'You must enable voice cloning consent to use this feature' });
     return false;
   }
 
@@ -153,8 +211,7 @@ export function registerTranslationRoutes(
           },
           generateVoiceClone: {
             type: 'boolean',
-            default: true,
-            description: 'Whether to clone the original voice in the translated audio'
+            description: 'Whether to clone the original voice in the translated audio. When omitted, the voice is cloned only if its owner allows it'
           }
         }
       },
@@ -186,11 +243,11 @@ export function registerTranslationRoutes(
           ...errorResponseSchema
         },
         403: {
-          description: 'Access denied to this attachment (caller is not a member of its conversation)',
+          description: 'End-to-end encrypted attachment (E2EE_NOT_TRANSLATABLE), or consent missing: audio transcription (AUDIO_TRANSCRIPTION_NOT_ENABLED), audio translation (AUDIO_TRANSLATION_NOT_ENABLED), voice cloning when requested (VOICE_CLONING_NOT_ENABLED)',
           ...errorResponseSchema
         },
         404: {
-          description: 'Attachment not found (when using attachmentId)',
+          description: 'Attachment not found, or not readable by the caller (when using attachmentId)',
           ...errorResponseSchema
         },
         500: {
@@ -251,7 +308,11 @@ export function registerTranslationRoutes(
         return sendInternalError(reply, 'SERVICE_UNAVAILABLE', { message: 'Translation service not available' });
       }
 
-      if (!(await ensureVoiceAttachmentAccessible(reply, prisma, userId, attachmentId!))) {
+      if (!(await ensureVoiceAttachmentAccessible(reply, prisma, userId, attachmentId!, 'translate'))) {
+        return;
+      }
+
+      if (!(await ensureVoiceAttachmentTranslatable(reply, prisma, userId, generateVoiceClone))) {
         return;
       }
 
@@ -273,7 +334,7 @@ export function registerTranslationRoutes(
 
       const result = await translationService.translateAttachment(attachmentId!, {
         targetLanguages,
-        generateVoiceClone
+        generateVoiceClone: generateVoiceClone ?? true
       });
 
       if (!result) {
@@ -331,8 +392,7 @@ export function registerTranslationRoutes(
           },
           generateVoiceClone: {
             type: 'boolean',
-            default: true,
-            description: 'Whether to clone the original voice in the translated audio'
+            description: 'Whether to clone the original voice in the translated audio. When omitted, the voice is cloned only if its owner allows it'
           },
           webhookUrl: {
             type: 'string',
@@ -378,11 +438,11 @@ export function registerTranslationRoutes(
           ...errorResponseSchema
         },
         403: {
-          description: 'Access denied to this attachment (caller is not a member of its conversation)',
+          description: 'End-to-end encrypted attachment (E2EE_NOT_TRANSLATABLE), or consent missing: audio transcription (AUDIO_TRANSCRIPTION_NOT_ENABLED), audio translation (AUDIO_TRANSLATION_NOT_ENABLED), voice cloning when requested (VOICE_CLONING_NOT_ENABLED)',
           ...errorResponseSchema
         },
         404: {
-          description: 'Attachment not found (when using attachmentId)',
+          description: 'Attachment not found, or not readable by the caller (when using attachmentId)',
           ...errorResponseSchema
         },
         500: {
@@ -451,13 +511,17 @@ export function registerTranslationRoutes(
         return sendInternalError(reply, 'SERVICE_UNAVAILABLE', { message: 'Translation service not available' });
       }
 
-      if (!(await ensureVoiceAttachmentAccessible(reply, prisma, userId, attachmentId!))) {
+      if (!(await ensureVoiceAttachmentAccessible(reply, prisma, userId, attachmentId!, 'translate'))) {
+        return;
+      }
+
+      if (!(await ensureVoiceAttachmentTranslatable(reply, prisma, userId, generateVoiceClone))) {
         return;
       }
 
       const result = await translationService.translateAttachment(attachmentId!, {
         targetLanguages,
-        generateVoiceClone
+        generateVoiceClone: generateVoiceClone ?? true
       });
 
       if (!result) {
@@ -686,11 +750,11 @@ export function registerTranslationRoutes(
           ...errorResponseSchema
         },
         403: {
-          description: 'Access denied to this attachment (caller is not a member of its conversation)',
+          description: 'End-to-end encrypted attachment (E2EE_NOT_TRANSCRIBABLE), audio transcription consent missing (AUDIO_TRANSCRIPTION_NOT_ENABLED), or protected attachment: view-once, blurred or ephemeral (PROTECTED_NOT_TRANSCRIBABLE)',
           ...errorResponseSchema
         },
         404: {
-          description: 'Attachment not found (when using attachmentId)',
+          description: 'Attachment not found, or not readable by the caller (when using attachmentId)',
           ...errorResponseSchema
         },
         500: {
@@ -783,7 +847,11 @@ export function registerTranslationRoutes(
         return sendInternalError(reply, 'SERVICE_UNAVAILABLE', { message: 'Translation service not available' });
       }
 
-      if (!(await ensureVoiceAttachmentAccessible(reply, prisma, userId, attachmentId!))) {
+      if (!(await ensureVoiceAttachmentAccessible(reply, prisma, userId, attachmentId!, 'transcribe'))) {
+        return;
+      }
+
+      if (!(await ensureVoiceAttachmentTranscribable(reply, prisma, userId, attachmentId!))) {
         return;
       }
 

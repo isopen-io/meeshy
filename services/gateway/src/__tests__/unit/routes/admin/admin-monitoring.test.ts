@@ -91,6 +91,8 @@ const ZMQ_CLIENT_STATS = {
   errors_received: 4,
   pool_full_rejections: 3,
   translation_skipped: 5,
+  translation_rejected: 7,
+  translation_retried: 6,
   avg_response_time: 210.5,
   uptime_seconds: 7200,
   memory_usage_mb: 256,
@@ -333,6 +335,8 @@ describe('GET /admin/monitoring — les compteurs du client ZMQ (#18064)', () =>
       errorsReceived: 4,
       poolFullRejections: 3,
       translationSkipped: 5,
+      translationRejected: 7,
+      translationRetried: 6,
     });
     expect(data.translatorClient).not.toHaveProperty('avgResponseTimeMs');
     await app.close();
@@ -391,6 +395,8 @@ describe('GET /admin/monitoring — les compteurs du client ZMQ (#18064)', () =>
       errorsReceived: 0,
       poolFullRejections: 0,
       translationSkipped: 2,
+      translationRejected: 0,
+      translationRetried: 0,
     });
     await app.close();
   });

@@ -1,4 +1,5 @@
 import {
+  CALL_RECORDING_CONSENT_TIMEOUT_MS,
   CALL_RECORDING_ERROR_CODES,
   CALL_RECORDING_STOP_REASONS,
   E2EE_RECORDING_REFUSED,
@@ -75,11 +76,14 @@ export type CallRecordingDeps = {
    * ou de régime inconnu ⇒ `false` : ni demande, ni accord, ni capture.
    */
   readonly serverMayRecord: (conversationId: string) => boolean;
+  readonly now: () => number;
 };
 
 export const CALL_RECORDING_SERVER_EVENT_NAMES: readonly string[] = Object.values(CALL_RECORDING_SERVER_EVENTS);
 
 const ACK_TIMEOUT_MS = 8_000;
+/** Ce que la passerelle peut tenir ouverte une demande dont l'accusé s'est perdu, plus la marge de sa diffusion (#26236, iso Android `CallRecordingRules.LOST_ASK_LIFETIME_MILLIS`). */
+const LOST_ASK_LIFETIME_MS = CALL_RECORDING_CONSENT_TIMEOUT_MS + 5_000;
 
 type Payload = Readonly<Record<string, unknown>>;
 
@@ -162,10 +166,19 @@ export function createCallRecording(deps: CallRecordingDeps) {
     else if (event === CALL_RECORDING_SERVER_EVENTS.CALL_RECORDING_STOPPED) onStopped(payload);
   };
 
+  type Ask = { readonly callId: string; cancelled: boolean; forgetAt: number };
   /** La demande partie et pas encore acquittée : annulée avant l'accusé, elle s'arrête dès qu'on connaît son identifiant. */
-  let asking: { cancelled: boolean } | null = null;
-  /** La dernière demande retirée par son auteur, avant ou après son accusé : ses diffusions ne la rallument pas, elles renvoient son arrêt. */
-  let withdrawn: string | null = null;
+  let asking: Ask | null = null;
+  /** Les demandes annulées dont l'identifiant reste inconnu, de la plus ancienne à la plus récente ; accusé perdu, chacune expire. */
+  let cancelledAsks: readonly Ask[] = [];
+  /** Les demandes retirées par leur auteur, avant ou après leur accusé : leurs diffusions ne les rallument pas, elles renvoient leur arrêt. */
+  const withdrawn = new Set<string>();
+  const forget = (ask: Ask): void => {
+    cancelledAsks = cancelledAsks.filter((other) => other !== ask);
+  };
+  const forgetCall = (callId: string): void => {
+    cancelledAsks = cancelledAsks.filter((ask) => ask.callId !== callId);
+  };
 
   const request = async (recordingKind: CallRecordingKind = 'audio'): Promise<void> => {
     const callId = liveCallId();
@@ -173,19 +186,23 @@ export function createCallRecording(deps: CallRecordingDeps) {
     if (callId === null || transport === null || store.getState().view.kind !== 'idle') return;
     if (!allowed()) return set({ notice: SEALED });
     set({ view: { kind: 'asking', callId, recordingKind }, notice: null });
-    const flight = { cancelled: false };
+    const flight: Ask = { callId, cancelled: false, forgetAt: Number.POSITIVE_INFINITY };
     asking = flight;
-    const ack = ackOf(await transport.request(CALL_RECORDING_CLIENT_EVENTS.CALL_RECORDING_REQUEST, { callId, kind: recordingKind }, ACK_TIMEOUT_MS).catch(() => null));
+    const raw = await transport.request(CALL_RECORDING_CLIENT_EVENTS.CALL_RECORDING_REQUEST, { callId, kind: recordingKind }, ACK_TIMEOUT_MS).catch(() => null);
+    const ack = ackOf(raw);
     if (asking === flight) asking = null;
     if (flight.cancelled) {
+      if (raw === null) flight.forgetAt = deps.now() + LOST_ASK_LIFETIME_MS;
+      else forget(flight);
       if (ack.ok) await withdraw(callId, ack.recordingId);
       return;
     }
     const view = store.getState().view;
     if (ack.ok) {
-      if (view.kind === 'asking') {
-        set({ view: { kind: 'pending', callId, recordingKind, recordingId: ack.recordingId, requesterId: deps.viewerId(), mine: true, mustAnswer: false } });
-      }
+      forgetCall(callId);
+      if (view.kind !== 'asking') return;
+      if (withdrawn.has(ack.recordingId)) return set({ view: { kind: 'idle' }, notice: { kind: 'stopped', reason: 'stopped', wasRecording: false } });
+      set({ view: { kind: 'pending', callId, recordingKind, recordingId: ack.recordingId, requesterId: deps.viewerId(), mine: true, mustAnswer: false } });
       return;
     }
     if (view.kind === 'asking') set({ view: { kind: 'idle' }, notice: { kind: 'unavailable', code: ack.code } });
@@ -211,29 +228,43 @@ export function createCallRecording(deps: CallRecordingDeps) {
 
   /** Retirer une demande UNE fois par son accusé, sauf si sa diffusion l'a déjà fait — elle suffit quand l'accusé se perd. */
   const withdraw = async (callId: string, recordingId: string): Promise<void> => {
-    if (withdrawn === recordingId) return;
-    withdrawn = recordingId;
+    if (withdrawn.has(recordingId)) return;
+    withdrawn.add(recordingId);
     await emitStop(callId, recordingId);
   };
 
-  /** Une diffusion d'une demande retirée dit que la passerelle la tient peut-être encore ouverte (arrêt perdu) : elle renvoie l'arrêt, sans rien rallumer. */
+  /**
+   * Une diffusion d'une demande retirée dit que la passerelle la tient peut-être encore ouverte (arrêt perdu) : elle renvoie l'arrêt, sans rien rallumer.
+   * Une diffusion à mon nom pendant qu'une demande annulée attend encore son identifiant est retirée aussi : la plus ancienne annulée la prend (fail-closed).
+   */
   const retracted = (recordingId: string, requesterId: string): boolean => {
-    if (recordingId !== withdrawn && (asking?.cancelled !== true || requesterId !== deps.viewerId())) return false;
-    withdrawn = recordingId;
     const callId = liveCallId();
-    if (callId !== null) void emitStop(callId, recordingId);
+    if (callId === null) return false;
+    if (!withdrawn.has(recordingId)) {
+      if (requesterId !== deps.viewerId()) return false;
+      const now = deps.now();
+      cancelledAsks = cancelledAsks.filter((ask) => now < ask.forgetAt);
+      const ask = cancelledAsks.find((candidate) => candidate.callId === callId);
+      if (ask === undefined) return false;
+      forget(ask);
+      withdrawn.add(recordingId);
+    }
+    void emitStop(callId, recordingId);
     return true;
   };
 
   const stop = async (): Promise<void> => {
     const view = store.getState().view;
     if (view.kind === 'asking') {
-      if (asking !== null) asking.cancelled = true;
+      if (asking !== null) {
+        asking.cancelled = true;
+        cancelledAsks = [...cancelledAsks, asking];
+      }
       set({ view: { kind: 'idle' } });
       return;
     }
     if (view.kind !== 'pending' && view.kind !== 'recording') return;
-    if (view.kind === 'pending' && view.mine) withdrawn = view.recordingId;
+    if (view.kind === 'pending' && view.mine) withdrawn.add(view.recordingId);
     set({ view: { kind: 'idle' }, notice: { kind: 'stopped', reason: 'stopped', wasRecording: view.kind === 'recording' } });
     await emitStop(view.callId, view.recordingId);
   };
@@ -267,7 +298,12 @@ export function createCallRecording(deps: CallRecordingDeps) {
     running = { recordingId: wanted, handle: deps.loadRecorder().then((start) => start(target)) };
   };
 
+  /** Ce que l'appel avait retiré s'oublie avec lui, iso Android (`CallRecordingRules.callEnded`) : la passerelle clôt la demande d'un demandeur parti (`requester-left`). */
   const followCall = (): void => {
+    if (liveCallId() === null) {
+      cancelledAsks = [];
+      withdrawn.clear();
+    }
     const view = store.getState().view;
     if (view.kind === 'idle' || view.callId === liveCallId()) return;
     set({ view: { kind: 'idle' }, notice: null });

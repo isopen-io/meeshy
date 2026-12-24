@@ -23,6 +23,7 @@ type Wired = {
   readonly conversationPeekingHandler: ConversationPeekingHandler;
   readonly conversationViewingHandler: ConversationViewingHandler & {
     readonly onOpened: (opening: { socketId: string; userId: string; conversationId: string }) => void;
+    readonly onClosed: (conversationIds: readonly string[]) => void;
   };
   readonly authHandler: { readonly emitViewingSnapshots: (socket: unknown) => Promise<void> };
 };
@@ -50,6 +51,12 @@ describe('le gestionnaire Socket.IO branche l’épiage', () => {
     const opening = { socketId: 's-1', userId: ANA, conversationId: CONV };
     wired.conversationViewingHandler.onOpened(opening);
     expect(opened).toHaveBeenCalledWith(opening);
+  });
+
+  it('refermer la conversation rejuge les aperçus restés ouverts', () => {
+    const closed = jest.spyOn(wired.conversationPeekingHandler, 'closed').mockReturnValue(undefined);
+    wired.conversationViewingHandler.onClosed([CONV]);
+    expect(closed).toHaveBeenCalledWith([CONV]);
   });
 
   it('la fin d’appartenance éteint l’épiage ET le regard', async () => {

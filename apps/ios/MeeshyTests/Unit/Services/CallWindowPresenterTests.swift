@@ -29,7 +29,8 @@ final class CallWindowPresenterTests: XCTestCase {
 
     private final class RecordingViewing: ConversationViewingReporting {
         var callScreen: [Bool] = []
-        func conversationOpened(_ conversationId: String) {}
+        func conversationOpened(_ conversationId: String, as opening: ConversationOpening) {}
+        func readingStarted(_ conversationId: String) {}
         func conversationClosed(_ conversationId: String) -> Bool { true }
         func setForeground(_ isForeground: Bool) {}
         func screenAppeared(_ conversationId: String) {}

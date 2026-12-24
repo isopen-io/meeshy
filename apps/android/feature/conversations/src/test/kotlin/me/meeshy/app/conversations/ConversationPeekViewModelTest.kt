@@ -6,6 +6,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,6 +15,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.flow.flowOf
+import me.meeshy.sdk.conversation.ConversationPeekEntry
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.model.ApiConversation
@@ -36,6 +38,7 @@ class ConversationPeekViewModelTest {
     private val conversations: ConversationRepository = mockk(relaxed = true)
     private val session: SessionRepository = mockk(relaxed = true)
     private val workManager: WorkManager = mockk(relaxed = true)
+    private val peekEntry: ConversationPeekEntry = mockk(relaxed = true)
 
     @Before
     fun setUp() {
@@ -50,7 +53,7 @@ class ConversationPeekViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun viewModel(ledger: EndToEndRegimeLedger = EndToEndRegimeLedger.None) =
-        ConversationPeekViewModel(messages, conversations, session, workManager, ledger)
+        ConversationPeekViewModel(messages, conversations, session, workManager, ledger, peekEntry)
 
     private fun message(id: String, content: String, senderId: String = "peer", translations: List<ApiTextTranslation> = emptyList()) =
         ApiMessage(id = id, conversationId = "c1", senderId = senderId, content = content, originalLanguage = "en", translations = translations)
@@ -154,5 +157,51 @@ class ConversationPeekViewModelTest {
 
         assertThat(vm.state.value.draft).isEqualTo("salut")
         assertThat(vm.state.value.sendFailed).isTrue()
+    }
+
+    @Test
+    fun `l'apercu ne marque rien lu et n'entre dans rien tant que le lecteur n'ecrit pas`() = runTest {
+        coEvery { messages.recentMessagesFromNetwork("c1", any()) } returns listOf(message("m1", "Hello"))
+        val vm = viewModel().also { it.open("c1") }
+
+        vm.onDraftChange("brouillon")
+        vm.closed("c1")
+
+        verify(exactly = 0) { peekEntry.enter(any()) }
+        verify(exactly = 0) { peekEntry.leave(any()) }
+        coVerify(exactly = 0) { peekEntry.markRead(any()) }
+        coVerify(exactly = 0) { conversations.markRead(any()) }
+        coVerify(exactly = 0) { conversations.markReadLocally(any()) }
+        coVerify(exactly = 0) { conversations.markReadOptimistic(any(), any()) }
+    }
+
+    @Test
+    fun `ecrire depuis l'apercu fait entrer une seule fois, la fermeture fait sortir`() = runTest {
+        coEvery { messages.recentMessagesFromNetwork("c1", any()) } returns null
+        val vm = viewModel().also { it.open("c1") }
+
+        repeat(2) {
+            vm.onDraftChange("salut")
+            vm.send()
+        }
+        vm.closed("c1")
+        vm.closed("c1")
+
+        verify(exactly = 1) { peekEntry.enter("c1") }
+        coVerify(exactly = 2) { peekEntry.markRead("c1") }
+        verify(exactly = 1) { peekEntry.leave("c1") }
+    }
+
+    @Test
+    fun `un envoi qui echoue laisse le lecteur epier`() = runTest {
+        coEvery { messages.recentMessagesFromNetwork("c1", any()) } returns null
+        coEvery { messages.sendOptimistic(any(), any(), any(), any()) } throws IllegalStateException("boom")
+        val vm = viewModel().also { it.open("c1") }
+
+        vm.onDraftChange("salut")
+        vm.send()
+
+        verify(exactly = 0) { peekEntry.enter(any()) }
+        coVerify(exactly = 0) { peekEntry.markRead(any()) }
     }
 }

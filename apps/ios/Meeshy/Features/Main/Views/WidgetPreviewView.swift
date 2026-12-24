@@ -232,6 +232,7 @@ struct WidgetPreviewView: View {
                     accentColor: conv.accentColor,
                     avatarURL: conv.avatar
                 )
+                .overlay { ConversationPeekOverlay(conversationId: conv.id, avatarSize: AvatarContext.conversationList.size) }
 
                 VStack(alignment: .leading, spacing: MeeshySpacing.xs - 1) {
                     HStack {
@@ -276,6 +277,7 @@ struct WidgetPreviewView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(String(localized: "widget.preview.a11y.openConversation", defaultValue: "Ouvrir la conversation avec \(conv.name)", bundle: .main))
+        .conversationPeekSpeech(conversationId: conv.id)
     }
 
     // MARK: - Quick Actions Card

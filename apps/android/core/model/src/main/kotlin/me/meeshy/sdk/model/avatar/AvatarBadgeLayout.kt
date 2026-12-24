@@ -74,6 +74,12 @@ public data class AvatarBadgeLayout(val nominal: Float, val outerRadius: Float? 
     public val circle: AvatarBadgeFrame?
         get() = if (law.circle.drawn) rimmed(law.circle.center, law.circle.diameter) else null
 
+    public val peekGlyph: Float get() = law.peek.glyph.toFloat()
+
+    /** 👀 « quelqu'un épie cette conversation », liseré COMPRIS, en haut côté FIN ; `null` sous le seuil de la loi. */
+    public val peek: AvatarBadgeFrame?
+        get() = if (law.peek.drawn) rimmed(law.peek.center, law.peek.diameter) else null
+
     /** La pile, en haut côté début, en léger débord ; `null` sous le seuil de la loi. */
     public val battery: AvatarBadgeFrame?
         get() = if (law.battery.drawn) {
