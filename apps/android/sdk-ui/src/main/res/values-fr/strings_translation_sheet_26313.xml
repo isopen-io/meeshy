@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- K58 — la feuille de traduction, la même pour tout contenu (#26313). -->
+<resources>
+    <string name="kit_translation_sheet_title">Traduire</string>
+    <string name="kit_translation_sheet_original">Original</string>
+    <string name="kit_translation_sheet_available">Disponibles</string>
+    <string name="kit_translation_sheet_running">En cours</string>
+    <string name="kit_translation_sheet_others">Traduire en</string>
+    <string name="kit_translation_sheet_all_languages">Toutes les langues</string>
+    <string name="kit_translation_sheet_search">Rechercher une langue</string>
+    <string name="kit_translation_sheet_no_result">Aucune langue ne correspond.</string>
+    <string name="kit_translation_sheet_retry">Réessayer</string>
+    <string name="kit_translation_sheet_retry_in">Réessayer en %1$s</string>
+    <string name="kit_translation_sheet_translate_into">Traduire en %1$s</string>
+    <string name="kit_translation_sheet_partial">Traduit en partie</string>
+    <string name="kit_translation_sheet_loading">Chargement des langues</string>
+    <string name="kit_translation_sheet_transcribe">Transcrire</string>
+    <string name="kit_translation_sheet_correct_spoken_language">Corriger la langue parlée</string>
+    <string name="kit_translation_sheet_report">Traduction incorrecte</string>
+    <string name="kit_translation_sheet_stage_transcription">Transcription</string>
+    <string name="kit_translation_sheet_stage_text">Traduction du texte</string>
+    <string name="kit_translation_sheet_stage_voice">Traduction de la voix</string>
+    <string name="kit_translation_sheet_failure_generic">La traduction n’a pas abouti.</string>
+    <string name="kit_translation_sheet_failure_unsupported_pair">Cette langue n’est pas prise en charge pour ce contenu.</string>
+    <string name="kit_translation_sheet_failure_timeout">La traduction a pris trop de temps.</string>
+    <string name="kit_translation_sheet_failure_offline">Pas de connexion pendant la demande.</string>
+    <string name="kit_translation_sheet_failure_consent_required">L’auteur n’a pas autorisé le traitement de sa voix.</string>
+    <string name="kit_translation_sheet_failure_not_allowed">Vous n’avez plus accès à ce contenu.</string>
+    <string name="kit_translation_sheet_failure_content_gone">Ce contenu n’existe plus.</string>
+    <string name="kit_translation_sheet_refusal_deleted">Ce contenu n’existe plus.</string>
+    <string name="kit_translation_sheet_refusal_protected">Ce contenu est protégé : il ne se traduit pas.</string>
+    <string name="kit_translation_sheet_refusal_encrypted">Cette conversation est chiffrée de bout en bout et cet appareil ne sait pas traduire dans d’autres langues.</string>
+    <string name="kit_translation_sheet_refusal_offline">Vous êtes hors ligne. Les versions déjà prêtes restent disponibles.</string>
+    <string name="kit_translation_sheet_privacy_on_device">Traduit sur cet appareil. Rien n’est envoyé.</string>
+    <string name="kit_translation_sheet_privacy_meeshy_server">Traduit par Meeshy, sans service tiers. Le texte est traité sur nos serveurs.</string>
+</resources>
