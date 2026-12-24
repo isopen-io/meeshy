@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="composer_contacts_ask">Condividi un contatto dalla tua rubrica</string>
+    <string name="composer_contacts_allow">Consenti l’accesso ai contatti</string>
+    <string name="composer_contacts_refused">L’accesso ai contatti è negato</string>
+    <string name="composer_contacts_empty">Nessun contatto in rubrica</string>
+</resources>

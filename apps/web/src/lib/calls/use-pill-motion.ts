@@ -1,7 +1,8 @@
 import { createElement, type CSSProperties, type ReactNode, type RefCallback, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 
-import { releaseBubble } from './call-bubble-handoff';
+import { releaseBubble, takeBanner } from './call-bubble-handoff';
 import { LEAVING, type MorphRect, type SwapShape } from './call-pill-motion';
+import { meeshyMotionRecipe } from '@/components/kit/meeshy-motion';
 import type { WindowFrom } from './call-window-motion';
 
 /**
@@ -174,6 +175,19 @@ export type ViewMotion = { readonly leaving: boolean; readonly arrives: boolean;
 
 const CAPSULE: WindowFrom = { kind: 'capsule' };
 
+/** #24324 — le cadre où la bannière d'appel étirée a été lâchée, s'il y en a un. */
+const fromBanner = (): WindowFrom | null => {
+  const clip = takeBanner();
+  return clip === null ? null : { kind: 'banner', clip };
+};
+
+/** L'écran s'ouvre depuis ce cadre et son rayon jusqu'au plein écran, par la découpe seule : ni mise en page par image, ni contenu déformé. */
+const playFromBanner = (element: HTMLElement, clip: string): Animation | null => {
+  if (typeof element.animate !== 'function') return null;
+  const recipe = meeshyMotionRecipe('morph', false);
+  return element.animate([{ clipPath: clip }, { clipPath: 'inset(0px 0px 0px 0px round 0px)' }], { duration: recipe.durationMs, easing: recipe.easing });
+};
+
 /**
  * **L'ÉCRAN D'APPEL ET L'APPEL RÉDUIT S'ÉCHANGENT** (S1.7, S2.1, P18.4, P18.8, #17774) — la vue qui repart reste
  * montée, marquée {@link LEAVING}, jusqu'à la fin de son mouvement (`useViewMotion`) pendant que l'autre arrive.
@@ -189,7 +203,7 @@ export function useViewHold(view: CallView | null, revive: () => void): { readon
   const [, redraw] = useState(0);
   if (view !== last.current) {
     held.current = view !== null && last.current !== null ? last.current : null;
-    bubble.current = view === 'screen' && last.current === null ? (loaded?.bubbleFrom() ?? CAPSULE) : null;
+    bubble.current = view === 'screen' && last.current === null ? (fromBanner() ?? loaded?.bubbleFrom() ?? CAPSULE) : null;
     last.current = view;
   }
   const gone = (which: CallView) => () => {
@@ -233,7 +247,14 @@ export function useViewMotion(root: RefObject<HTMLElement | null>, motion: ViewM
     const landed = motion.from === undefined || motion.leaving ? undefined : releaseBubble;
     if (before === null ? !motion.arrives && !motion.leaving : before === motion.leaving) return void landed?.();
     const entering = !motion.leaving;
-    const played = engine === null ? null : motion.from === undefined ? engine.playViewSwap(element, entering, running.current) : engine.playWindowSwap(element, entering, running.current, motion.from);
+    const played =
+      entering && motion.from?.kind === 'banner'
+        ? playFromBanner(element, motion.from.clip)
+        : engine === null
+          ? null
+          : motion.from === undefined
+            ? engine.playViewSwap(element, entering, running.current)
+            : engine.playWindowSwap(element, entering, running.current, motion.from);
     running.current = played;
     if (!motion.leaving) {
       if (played === null) landed?.();

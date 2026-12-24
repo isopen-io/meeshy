@@ -4,9 +4,6 @@ import { createRoot } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
-import type { AuthenticatedSession } from '@/lib/api/session';
-import { sessionStore } from '@/lib/api/session';
-import { speakerColor } from '@/lib/calls/call-speaker-color';
 import { DEFAULT_SELF_CORNER, DEFAULT_SELF_TILE, selfTileRestingFactor, selfTileSize, selfTileStore } from '@/lib/calls/call-self-tile';
 import type { ActiveCall, CallMember } from '@/lib/calls/call-store';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
@@ -488,18 +485,17 @@ describe('le micro coupé du correspondant se voit en vidéo (#8787)', () => {
   });
 });
 
-describe('la couleur de la vignette du coin (#16635)', () => {
-  const asMe = () => sessionStore.setState({ session: { status: 'authenticated', token: 'jwt', sessionToken: 's', expiresAt: Number.MAX_SAFE_INTEGER, user: { id: 'u-moi', username: 'moi', displayName: 'Moi' } } as unknown as AuthenticatedSession });
-
-  test('ma vignette porte MA couleur ; échangée, elle porte celle du correspondant', () => {
+describe('la vignette du coin n’a aucun contour (#24324)', () => {
+  test('ni sa couleur en liseré ni un trait, permutée ou non : l’ombre de sa bordure la détache', () => {
     fresh();
-    asMe();
     const view = mount();
-    expect(view.tile().style.borderColor).toBe(speakerColor('u-moi'));
-    act(() => view.tile().click());
-    expect(view.tile().style.borderColor).toBe(speakerColor('u-peer'));
+    for (const _ of ['moi', 'pair']) {
+      expect(view.tile().style.borderColor).toBe('');
+      expect(view.tile().style.borderWidth).toBe('');
+      expect(view.tile().className.split(' ')).toContain('call-frame-edge');
+      act(() => view.tile().click());
+    }
     view.done();
-    sessionStore.setState({ session: { status: 'anonymous' } });
   });
 });
 
@@ -522,12 +518,12 @@ describe('un toucher range tout : ma vignette passe à sa petite taille (#16663)
     view.done();
   });
 
-  test('G1.11 — le liseré et les coins gardent leur taille de petite vignette : ils sont contre-mis à l’échelle', () => {
+  test('G1.11 — les coins gardent leur taille de petite vignette : ils sont contre-mis à l’échelle', () => {
     fresh();
     const full = screenOf();
     const view = mount(call(), { chromeVisible: false });
     const factor = selfTileRestingFactor(DEFAULT_SELF_TILE, false, full);
-    expect(parseFloat(view.tile().style.borderWidth) * factor).toBeCloseTo(2, 3);
+    expect(view.tile().style.borderRadius).toBe(`calc(var(--radius-card) / ${factor})`);
     view.done();
   });
 
@@ -583,7 +579,7 @@ describe('toucher ma vignette contrôles cachés rend d’abord les contrôles (
     view.done();
   });
 
-  test('pendant MON partage, ma caméra reste en vignette « moi » au liseré de ma couleur, sans le flux d’écran (S2.8)', () => {
+  test('pendant MON partage, ma caméra reste en vignette « moi », sans le flux d’écran (S2.8)', () => {
     fresh();
     const screen = stream();
     const mine = stream();
@@ -591,7 +587,6 @@ describe('toucher ma vignette contrôles cachés rend d’abord les contrôles (
     const video = view.tile().querySelector('video') as HTMLVideoElement | null;
     expect(video).not.toBeNull();
     expect(video?.srcObject).toBe(mine);
-    expect(view.tile().style.borderColor).not.toBe('');
     view.done();
   });
 
@@ -606,20 +601,20 @@ describe('toucher ma vignette contrôles cachés rend d’abord les contrôles (
 /**
  * **MA VIGNETTE DE DUO PORTE LA PLAQUE « VOUS »** (#17982 ; P1.4, G1.2, W1.18, S2.5, L1.5, P16.8) — la MÊME plaque de
  * verre que les vignettes d'un groupe (`CallTileNameplate`, remise à la grille par son kit), au même mot (`call.you`,
- * sept langues), posée DANS le liseré, et lue par le lecteur d'écran. Elle suit la personne que la vignette montre :
+ * sept langues), posée DANS la vignette, et lue par le lecteur d'écran. Elle suit la personne que la vignette montre :
  * permutée, la vignette montre l'autre et porte son nom, son micro coupé compris. Rangée au toucher (loi 11), elle
- * garde sa taille de petite vignette : contre-mise à l'échelle, comme le liseré.
+ * garde sa taille de petite vignette : contre-mise à l'échelle, comme ses coins.
  */
 describe('P1.4 — ma vignette de duo porte la plaque « Vous »', () => {
   const plate = (view: ReturnType<typeof mount>) => view.find('[data-call-corner] [data-call-tile-plate]');
 
-  test('la plaque de verre du groupe, « Vous », dans le liseré de ma vignette', () => {
+  test('la plaque de verre du groupe, « Vous », dans ma vignette', () => {
     fresh();
     const view = mount();
     expect(plate(view)?.textContent).toBe('Vous');
     expect(plate(view)?.className.split(' ')).toContain('glass-tone');
     expect(plate(view)?.getAttribute('data-glass-tone')).toBe('deep');
-    expect(plate(view)?.closest<HTMLElement>('[data-call-corner]')?.style.borderColor).not.toBe('');
+    expect(plate(view)?.closest('[data-call-corner]')).not.toBeNull();
     view.done();
   });
 

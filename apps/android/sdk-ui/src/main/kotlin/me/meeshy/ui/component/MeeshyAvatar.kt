@@ -130,7 +130,8 @@ public fun meeshyPresenceDotColor(presence: PresenceState?): Color? = when (pres
  *
  * [imageUrl] is the person's photo reference (iOS `avatarURL:`), resolved HERE ([AvatarFace]) so no
  * caller composes an address. ONE face at a time: the initials stand IN PLACE of the photo while it
- * loads or if it fails, and are removed once it shows — never layered under it (#12569).
+ * loads or if it fails, and are removed once it shows — never layered under it (#12569). [localPhotoUri] : la photo que
+ * l'appareil tient lui-même (une fiche du carnet, #24440), jamais une adresse venue du serveur.
  *
  * [here] : le pair a l'ecran de CETTE conversation ouvert ; son point « ici » prime sur la presence.
  *
@@ -154,6 +155,7 @@ public fun MeeshyAvatar(
     here: ConversationHere = ConversationHere.ABSENT,
     decorRing: ServedProfileDecorItem? = null,
     badges: (@Composable AvatarBadgeScope.() -> Unit)? = null,
+    localPhotoUri: String? = null,
 ) {
     val context = AvatarContext.Custom(size.value)
     val hasRing = storyRing != StoryRingState.None
@@ -180,6 +182,7 @@ public fun MeeshyAvatar(
         onDotTap = null,
         listenedUserId = null,
         badges = badges,
+        localPhotoUri = localPhotoUri,
     ) {
         AvatarStillStoryRing(state = storyRing, frame = frame, width = context.ringWidth.dp, accent = containerColor)
     }
@@ -351,11 +354,12 @@ private fun AvatarScene(
     onDotTap: (() -> Unit)?,
     listenedUserId: String?,
     badges: (@Composable AvatarBadgeScope.() -> Unit)?,
+    localPhotoUri: String? = null,
     storyRing: @Composable () -> Unit,
 ) {
     val reduceMotion = LocalReduceMotion.current
     val apiBaseUrl = LocalMediaBaseUrl.current
-    val face = remember(name, imageUrl, apiBaseUrl) { AvatarFace.resolve(name, imageUrl, apiBaseUrl) }
+    val face = remember(name, imageUrl, apiBaseUrl, localPhotoUri) { AvatarFace.resolve(name, imageUrl, apiBaseUrl, localPhotoUri) }
     val density = LocalDensity.current
     val size = context.size.dp
     val gradientEnd = secondaryColor ?: containerColor.copy(alpha = GRADIENT_END_ALPHA)

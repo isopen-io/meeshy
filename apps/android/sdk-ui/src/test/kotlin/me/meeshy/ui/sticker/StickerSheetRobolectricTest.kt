@@ -61,6 +61,7 @@ class StickerSheetRobolectricTest {
         usage: StickerUsageStore = StickerUsageStore(InMemoryStickerUsageStorage()),
         placed: MutableList<StickerSheetChoice> = mutableListOf(),
         dismissed: () -> Unit = {},
+        embedded: Boolean = false,
     ) {
         compose.setContent {
             MeeshyTheme {
@@ -69,9 +70,19 @@ class StickerSheetRobolectricTest {
                     usage = usage,
                     destination = { placed += it },
                     onDismiss = dismissed,
+                    embedded = embedded,
                 )
             }
         }
+    }
+
+    @Test
+    fun `#24440 posée dans un panneau, la feuille ne redit ni son nom ni sa fermeture, et garde ses onglets`() {
+        show(embedded = true)
+        compose.onNodeWithContentDescription("Close").assertDoesNotExist()
+        compose.onNodeWithText("Stickers").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Smileys").performClick()
+        compose.onNodeWithContentDescription("Sticker 😂").assertIsDisplayed()
     }
 
     @Test

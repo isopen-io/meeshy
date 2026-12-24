@@ -364,6 +364,16 @@
   --safe-top: env(safe-area-inset-top, 0px);
 }
 
+/* #24324 — un petit cadre d'appel n'a aucun contour : l'ombre portée de sa bordure le détache du fond, la même
+   partout (`CallFrameEdge` d'iOS : noir à 30 %, rayon 8, décalé de 4). */
+:root {
+  --call-frame-edge: 0 4px 16px rgb(0 0 0 / 0.3);
+}
+
+@utility call-frame-edge {
+  box-shadow: var(--call-frame-edge);
+}
+
 @utility pt-safe {
   padding-top: var(--safe-top);
 }

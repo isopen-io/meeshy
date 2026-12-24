@@ -22,7 +22,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -130,7 +129,6 @@ private fun ChatComposerDock(host: ChatHostContext) {
         state.messages.firstOrNull { it.messageId == id }?.let { it.originalText ?: it.text }
     }
     val context = LocalContext.current
-    var pickerOpen by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(actions.trayNotices) {
         actions.trayNotices.collect { notice -> Toast.makeText(context, notice, Toast.LENGTH_LONG).show() }
     }
@@ -154,7 +152,14 @@ private fun ChatComposerDock(host: ChatHostContext) {
             canSend = composerText.hasText || state.clipboardContent != null || host.pendingPlace != null ||
                 (!pending.isEmpty && !pending.hasPreparing),
             hasPendingAttachments = !pending.isEmpty || host.pendingPlace != null,
-            onLocationRequest = { pickerOpen = true },
+            placePage = { current, onDone ->
+                LocationPickerPage(
+                    accent = accentColor,
+                    current = current,
+                    settingsSheet = host.navigation.locationSettingsSheet,
+                    onSelect = { place -> actions.setPendingPlace(place); onDone() },
+                )
+            },
             pollPage = if (polls != null && pollOffered) { { current, onSent -> PollComposePage(current, polls, accentColor, onSent) } } else null,
             onPickUris = actions.stagePendingUris,
             isEditing = state.isEditing,
@@ -214,14 +219,6 @@ private fun ChatComposerDock(host: ChatHostContext) {
             startsMinimized = actions.composerMinimized?.value ?: false,
             onMinimizedChange = actions.setComposerMinimized,
         ) }
-    }
-    if (pickerOpen) {
-        LocationPickerDialog(
-            accent = accentColor,
-            settingsSheet = host.navigation.locationSettingsSheet,
-            onSelect = actions.setPendingPlace,
-            onDismiss = { pickerOpen = false },
-        )
     }
 }
 
