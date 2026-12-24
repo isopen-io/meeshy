@@ -269,9 +269,11 @@ concerné, pas celui des conteneurs en pont.
    la sonde `relais` en `udp`, `tcp` et `tls`, l'état de santé de `meeshy-coturn-staging`
    et `ss -s`. Relever `ss -lnup` : hors de coturn, une socket liée à un port
    49152-65535 qui parle à l'adresse publique serait coupée.
-3. Ajouter la ligne `no-tcp-relay` à la configuration de l'hôte (`cp` du gabarit, qui
-   garde l'inode monté, seulement si `diff` ne montre que les écarts attendus), puis
-   `docker restart meeshy-coturn` **hors des appels en cours** (un redémarrage les coupe).
+3. Ajouter la seule ligne `no-tcp-relay` à la configuration de l'hôte, sans la
+   remplacer par le gabarit (elle en diffère, § précédent : « copier les quatre
+   lignes ») ; l'ajout garde l'inode monté et se rejoue sans doublon :
+   `grep -qx no-tcp-relay /opt/meeshy/production/config/turnserver.conf || echo no-tcp-relay >> /opt/meeshy/production/config/turnserver.conf`.
+   Puis `docker restart meeshy-coturn` **hors des appels en cours** (un redémarrage les coupe).
 4. Réserver la plage (§ ci-dessus) : écrire `61-meeshy-production-turn.conf`, puis
    `sysctl -p /etc/sysctl.d/61-meeshy-production-turn.conf`. Vérifier, depuis l'hôte,
    qu'aucune de 6 000 sockets UDP ouvertes sans port ne reçoit un port 49152-65535.
