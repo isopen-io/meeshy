@@ -176,5 +176,18 @@ class PackApiTest {
         assertThat(packs.map { it.slug }).containsExactly("essentiels")
         assertThat(packs.single().coverPath).isEqualTo("/api/v1/pack-assets/aaaaaaaaaaaaaaaa.webp")
     }
-}
 
+    @Test
+    fun `the detail of one pack is read from its own address, with its contract, installed or not`() = runTest {
+        val capture = Capture()
+        val sha = "0123456789abcdef".repeat(4)
+        val body = """{"success":true,"data":{"slug":"neige","domain":"wallpaper","installed":false,"owned":false,"price":120,"contract":{"src":"0123456789abcdef.json","bytes":900,"sha256":"$sha"}}}"""
+
+        val pack = apiServing(body, capture).detail(AppearancePackDomain.WALLPAPER, "neige").data!!
+
+        assertThat(capture.request!!.method).isEqualTo("GET")
+        assertThat(capture.request!!.url.encodedPath).isEqualTo("/api/v1/packs/wallpaper/neige")
+        assertThat(pack.contract?.sha256).isEqualTo(sha)
+        assertThat(pack.isServed).isFalse()
+    }
+}

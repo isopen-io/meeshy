@@ -4,6 +4,7 @@ import kotlinx.serialization.json.JsonElement
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.appearance.AppearancePackDomain
 import me.meeshy.sdk.model.appearance.InstalledPackList
+import me.meeshy.sdk.model.appearance.InstalledPackSummary
 import me.meeshy.sdk.model.packs.PackPurchaseRequest
 import me.meeshy.sdk.model.packs.PackPurchaseResponse
 import me.meeshy.sdk.model.packs.PackShopResponse
@@ -33,6 +34,10 @@ import retrofit2.http.Query
 interface PackApi {
     @GET("packs/{domain}/installed")
     suspend fun installed(@Path("domain") domain: String): ApiResponse<InstalledPackList>
+
+    /** La fiche d'UN pack, installé ou non : l'adresse de son contrat, que le fond posé pour tous demande (#26356). 404 s'il est inconnu. */
+    @GET("packs/{domain}/{slug}")
+    suspend fun detail(@Path("domain") domain: String, @Path("slug") slug: String): ApiResponse<InstalledPackSummary>
 
     /** La vitrine unique (`GET /packs/shop`) : les packs des `domains` (virgule), leur prix, leur possession et le solde. */
     @GET("packs/shop")
@@ -67,6 +72,9 @@ interface PackApi {
 
 /** Les packs installés d'un domaine d'apparence. */
 suspend fun PackApi.installed(domain: AppearancePackDomain): ApiResponse<InstalledPackList> = installed(domain.wire)
+
+/** La fiche du pack [slug] d'un domaine d'apparence. */
+suspend fun PackApi.detail(domain: AppearancePackDomain, slug: String): ApiResponse<InstalledPackSummary> = detail(domain.wire, slug)
 
 /** La vitrine des domaines [domains], dans l'ordre demandé. */
 suspend fun PackApi.shop(domains: List<AppearancePackDomain>): ApiResponse<PackShopResponse> =

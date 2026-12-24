@@ -62,4 +62,25 @@ class ConversationVideoBackgroundTest {
         assertThat(ConversationBackgroundPhotoVerdict.settles("v1", current)).isTrue()
         assertThat(ConversationBackgroundPhotoVerdict.settles("v2", current)).isFalse()
     }
+
+    @Test
+    fun `la video tourne, sauf si le lecteur, la batterie ou le forfait demande une image fixe`() {
+        fun plays(reduceMotion: Boolean = false, powerSaver: Boolean = false, dataSaver: Boolean = false) =
+            ConversationBackgroundResolution.playsVideo(reduceMotion, powerSaver, dataSaver)
+
+        assertThat(plays()).isTrue()
+        assertThat(plays(reduceMotion = true)).isFalse()
+        assertThat(plays(powerSaver = true)).isFalse()
+        assertThat(plays(dataSaver = true)).isFalse()
+    }
+
+    @Test
+    fun `regler le voile ou le flou garde le meme contenu a l ecran, changer de fond en montre un autre`() {
+        val video = ConversationBackgroundResolution.Video("v1", 0.2, 4)
+
+        assertThat(video.previewing(veilDraft = 0.55, blurDraft = 12f).contentKey).isEqualTo(video.contentKey)
+        assertThat(ConversationBackgroundResolution.Video("v2", 0.2, 4).contentKey).isNotEqualTo(video.contentKey)
+        assertThat(ConversationBackgroundResolution.Solid("#112233").contentKey).isNotEqualTo(ConversationBackgroundResolution.Solid("#445566").contentKey)
+        assertThat(ConversationBackgroundResolution.Signature.contentKey).isNotEqualTo(video.contentKey)
+    }
 }

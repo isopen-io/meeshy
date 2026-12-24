@@ -22,6 +22,9 @@ sealed interface ConversationBackgroundResolution {
     /** #26356 — muette et en boucle, une image fixe quand rien ne doit bouger. */
     data class Video(override val attachmentId: String, override val veil: Double, override val blur: Int) : Media
 
+    /** Ce qui se DESSINE, son voile et son flou mis à part : les régler ne remonte ni la photo ni le film. */
+    val contentKey: Any get() = (this as? Media)?.attachmentId ?: this
+
     /**
      * Le fond tel que l'aperçu de la feuille le montre PENDANT le glissement du voile et du flou, avant tout
      * enregistrement (#24154). Les brouillons obéissent aux bornes du fichier enregistré ; un fond sans voile
@@ -69,6 +72,16 @@ sealed interface ConversationBackgroundResolution {
             }
         }
 
+        /**
+         * Le pack à emprunter pour peindre le fond de tous (#26356) : son auteur l'a, pas forcément ce lecteur. Un modèle
+         * choisi POUR MOI ne s'emprunte jamais : un pack retiré ne se peint plus.
+         */
+        fun packToLend(appearance: ConversationAppearance?, shared: ConversationBackground?, catalog: AppearanceCatalog): String? {
+            if (appearance != null && appearance.background != ConversationBackground.Signature) return null
+            val design = shared as? ConversationBackground.Design ?: return null
+            return design.pack.takeIf { catalog.wallpaper(design.pack, design.design) == WallpaperDesign.Signature }
+        }
+
         /** Ce qui se peint quand le choix ne se peint pas (un fichier disparu compris) : le fond du type, sinon Signature. */
         fun signatureOf(typeSignature: AppearanceDesign?): ConversationBackgroundResolution =
             typeSignature?.let(::Designed) ?: Signature
@@ -76,6 +89,10 @@ sealed interface ConversationBackgroundResolution {
         /** Quand la couche Lottie d'un fond joue : le réglage « Animer » de la conversation, sauf en économie d'énergie. */
         fun animatesLottieLayer(appearance: ConversationAppearance?, lowPower: Boolean): Boolean =
             (appearance?.animate ?: true) && !lowPower
+
+        /** Une vidéo de fond tourne (#26356) ; sinon elle reste sur une image fixe. */
+        fun playsVideo(reduceMotion: Boolean, powerSaver: Boolean, dataSaver: Boolean): Boolean =
+            !reduceMotion && !powerSaver && !dataSaver
 
         fun effectiveVeil(veil: Double, reduceTransparency: Boolean): Double =
             if (reduceTransparency) maxOf(veil, REDUCED_TRANSPARENCY_VEIL_FLOOR) else veil

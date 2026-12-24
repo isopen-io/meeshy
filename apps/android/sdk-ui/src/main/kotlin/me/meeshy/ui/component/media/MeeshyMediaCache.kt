@@ -142,16 +142,21 @@ public class MeeshyMediaCache private constructor(context: Context) : CachedSpan
     /**
      * Met entière dans le cache de [category] la ressource de [url] (#14652) — par la MÊME source que le lecteur, si
      * bien que la vidéo se rouvre ensuite sans réseau. Déjà là, rien ne part ; un échec ou une annulation n'annonce rien.
+     *
+     * [identity] range la ressource sous une adresse qui ne change pas, quand [url] échoit (la pièce d'un fond, #26356) :
+     * elle se relit, se protège et se retrouve ensuite par cette seule adresse.
      */
-    public suspend fun prefetch(category: MediaCacheCategory, url: String): Boolean = runInterruptible(Dispatchers.IO) {
-        if (holdsWhole(category, url)) return@runInterruptible true
-        try {
-            CacheWriter(dataSourceFactory(category).createDataSource(), DataSpec(Uri.parse(url)), null, null).cache()
-            true
-        } catch (_: IOException) {
-            false
+    public suspend fun prefetch(category: MediaCacheCategory, url: String, identity: String = url): Boolean =
+        runInterruptible(Dispatchers.IO) {
+            if (holdsWhole(category, identity)) return@runInterruptible true
+            val spec = DataSpec.Builder().setUri(Uri.parse(url)).setKey(MeeshyMediaCacheKey.of(identity)).build()
+            try {
+                CacheWriter(dataSourceFactory(category).createDataSource(), spec, null, null).cache()
+                true
+            } catch (_: IOException) {
+                false
+            }
         }
-    }
 
     public fun exporter(category: MediaCacheCategory): MediaFileExporter =
         MediaFileExporter(dataSourceFactory(category))
