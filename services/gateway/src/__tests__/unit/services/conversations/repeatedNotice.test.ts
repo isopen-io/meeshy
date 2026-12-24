@@ -119,8 +119,14 @@ function thread(options: { readonly type?: 'group' | 'direct'; readonly silent?:
     });
   };
 
+  const paints = (person: Person, change: 'set' | 'reset') => postRepeatableNotice(deps, {
+    conversationId: CONV,
+    actorUserId: person.userId,
+    notice: { kind: 'conversation-background', actor: { participantId: person.id, displayName: person.displayName }, change },
+  });
+
   return {
-    wire, queued, touched, deps, sets,
+    wire, queued, touched, deps, sets, paints,
     breaks: (panne: Panne) => { broken.add(panne); },
     wait: (seconds: number) => { jest.setSystemTime(Date.now() + seconds * 1000); },
     at: (seconds: number) => new Date(START.getTime() + seconds * 1000),
@@ -160,7 +166,7 @@ describe('trois réglages de suite', () => {
     t.wait(5);
     await t.sets(awa, 7 * DAY);
 
-    expect(t.said()).toEqual(['Awa a réglé la durée de vie des messages sur 7 jours']);
+    expect(t.said()).toEqual(['Awa a réglé la durée de vie sur 7 jours']);
     expect(t.lines()[0]).toMatchObject({
       id: 'sys-1', createdAt: START, isEdited: false, editedAt: null, senderId: awa.id,
       metadata: { kind: 'message-lifetime', actor: { participantId: awa.id, displayName: 'Awa' }, seconds: 7 * DAY },
@@ -185,7 +191,7 @@ describe('trois réglages de suite', () => {
       sender: { id: awa.id, userId: awa.userId, displayName: 'Awa', username: 'awa' },
       lifetimeSeconds: 12 * HOUR, lifetimeEndsAt: t.at(5 + 12 * HOUR).toISOString(),
     });
-    expect(plain(payload.content)).toBe('Awa a réglé la durée de vie des messages sur 12 h');
+    expect(plain(payload.content)).toBe('Awa a réglé la durée de vie sur 12 h');
     expect(plain(payload.originalContent)).toBe(plain(payload.content));
     expect(payload).not.toHaveProperty('clientMessageId');
   });
@@ -317,6 +323,35 @@ describe('la ligne suit le réglage qu’elle annonce', () => {
     t.wait(50);
     await t.sets(awa, 12 * HOUR);
     expect(t.lines()[0]).toMatchObject({ lifetimeStartedAt: t.at(60), lifetimeEndsAt: t.at(60 + 12 * HOUR) });
+  });
+});
+
+describe('le fond commun suit la même règle (#26356)', () => {
+  it('changé puis rétabli sans rien entre les deux : une ligne, qui dit le dernier geste', async () => {
+    const t = thread();
+    await t.paints(awa, 'set');
+    expect(t.said()).toEqual(['Awa a changé le fond']);
+    t.wait(5);
+    await t.paints(awa, 'reset');
+
+    expect(t.said()).toEqual(['Awa a rétabli le fond d’origine']);
+    expect(t.heard(NEW)).toHaveLength(1);
+    expect(t.heard(EDITED).map(({ payload }) => [payload.id, payload.metadata, payload.systemEvent])).toEqual([[
+      'sys-1',
+      { kind: 'conversation-background', actor: { participantId: awa.id, displayName: 'Awa' }, change: 'reset' },
+      { key: 'system.conversation-background', params: { actor: 'Awa', state: 'reset' } },
+    ]]);
+  });
+
+  it('une ligne de durée ne devient jamais une ligne de fond, ni l’inverse', async () => {
+    const t = thread();
+    await t.sets(awa, HOUR);
+    t.wait(1);
+    await t.paints(awa, 'set');
+    t.wait(1);
+    await t.sets(awa, 12 * HOUR);
+    expect(t.said()).toEqual(['Awa a réglé la durée de vie sur 1 h', 'Awa a changé le fond', 'Awa a réglé la durée de vie sur 12 h']);
+    expect(t.heard(EDITED)).toEqual([]);
   });
 });
 
