@@ -206,7 +206,13 @@ async function checkOne({ browser, BASE, setScheme, preferFocal, expect, touch }
 
   await page.goto(`${BASE}/c/${CONVERSATION}`, { waitUntil: 'load' });
   await page.waitForSelector('main li');
-  await page.waitForTimeout(400);
+  await awaitCondition(page, () => {
+    const main = document.querySelector('main');
+    const place = `${main?.scrollHeight}:${main?.scrollTop}`;
+    window.__stillFor = place === window.__place ? (window.__stillFor ?? 0) + 1 : 0;
+    window.__place = place;
+    return window.__stillFor >= 8;
+  });
   await electTarget(page, TRANSLATABLE);
   const LANG = '[data-loupe] p[lang]';
   const langOf = () => row.evaluate((el, sel) => el.querySelector(sel)?.getAttribute('lang') ?? null, LANG);
