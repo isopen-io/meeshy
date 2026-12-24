@@ -110,7 +110,9 @@ enum CachedThreadSurfacing {
                     effectFlags: message.protectionFlags.rawValue,
                     ephemeralDuration: message.effects.ephemeralDuration,
                     isEncrypted: message.isEncrypted,
-                    encryptionMode: message.encryptionMode
+                    encryptionMode: message.encryptionMode,
+                    lifetime: message.lifetime,
+                    threadNotice: message.threadNotice
                 )
             }
     }

@@ -56,5 +56,6 @@ public enum MessageDatabaseMigrations {
         ConversationContiguityMigration(),
         MessagesOriginMigration(),
         MessagesEndToEndStickerSealMigration(),
+        MessagesLifetimeMigration(),
     ]
 }

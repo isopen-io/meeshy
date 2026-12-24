@@ -39,6 +39,8 @@ public struct APIMessage: Sendable {
     /// Même patron `var`/`= nil` que `location` et `sticker` : l'init
     /// memberwise reste source-compatible avec les fixtures existantes.
     public var ephemeralDuration: Int? = nil
+    /// La durée de vie de la conversation, gravée à l'envoi (#26334).
+    public var lifetime: ServedMessageLifetime? = nil
     /// Vue unique déjà ouverte par CE lecteur (#7578, contrat serveur) : le
     /// serveur ne sert plus son contenu, et le client grave l'état « déjà
     /// ouvert » (`MessageRecord.viewOnceOpenedAt`). `nil` sur une charge
@@ -104,6 +106,8 @@ public struct APIMessage: Sendable {
     /// Avis d'une action faite pendant un appel (`metadata.kind ==
     /// "call-action"`, #24124).
     public var callActionNotice: CallActionNoticeMetadata? = nil
+    /// Une trace, une durée de vie ou un fond réglé pour tous (#26333).
+    public var threadNotice: ThreadNotice? = nil
     /// Indicateur Bring (`metadata.kind == "bring"`, #26042) ; `nil` sur un message modifié ou supprimé.
     public var bringMark: BringMark? = nil
     /// L'événement système d'un avis que le SERVEUR complète sur place (#8565
@@ -152,6 +156,7 @@ extension APIMessage: Decodable {
         case messageType, messageSource, isEdited, editedAt, editedById, deletedAt
         case replyToId, storyReplyToId, postReplyTo, storyReplyTo, forwardedFromId, forwardedFromConversationId
         case pinnedAt, pinnedBy, isViewOnce, isBlurred, expiresAt, ephemeralDuration, location, sticker, consumedByMe
+        case lifetimeSeconds, lifetimeEndsAt
         case isEncrypted, encryptionMode, createdAt, updatedAt
         case sender, attachments, replyTo, forwardedFrom, forwardedFromConversation
         case reactionSummary, reactionCount, currentUserReactions
@@ -212,6 +217,23 @@ extension APIMessage: Decodable {
         return rootSticker?.ifWireWorthy ?? metadataSticker?.ifWireWorthy
     }
 
+    /// Tolérante, comme `metadata` : une forme inattendue laisse le message sans durée.
+    private static func servedLifetime(in c: KeyedDecodingContainer<CodingKeys>) -> ServedMessageLifetime? {
+        ServedMessageLifetime(
+            seconds: (try? c.decodeIfPresent(Int.self, forKey: .lifetimeSeconds)) ?? nil,
+            endsAt: (try? c.decodeIfPresent(Date.self, forKey: .lifetimeEndsAt)) ?? nil
+        )
+    }
+
+    /// Outbound-link tracking: prefer the top-level `trackingLinks` (socket
+    /// `message:new`); otherwise read it from the `metadata` envelope (REST).
+    /// Both decodes are tolerant so a malformed shape leaves the field nil
+    /// (renderer falls back to raw URLs) without failing the message.
+    private static func servedTrackingLinks(in c: KeyedDecodingContainer<CodingKeys>) -> [TrackedLink]? {
+        if let topLevel = try? c.decodeIfPresent([TrackedLink].self, forKey: .trackingLinks), !topLevel.isEmpty { return topLevel }
+        return (try? c.decodeIfPresent(MessageMetadataEnvelope.self, forKey: .metadata))??.trackingLinks
+    }
+
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         // Resilient id: try "id" first, fall back to "_id" (raw MongoDB)
@@ -245,6 +267,7 @@ extension APIMessage: Decodable {
         isBlurred = try c.decodeIfPresent(Bool.self, forKey: .isBlurred)
         expiresAt = try c.decodeIfPresent(Date.self, forKey: .expiresAt)
         ephemeralDuration = Self.boundedEphemeralDuration(try c.decodeIfPresent(Int.self, forKey: .ephemeralDuration))
+        lifetime = Self.servedLifetime(in: c)
         consumedByMe = try c.decodeIfPresent(Bool.self, forKey: .consumedByMe)
         location = Self.servedPlace(in: c)
         sticker = Self.servedSticker(in: c)
@@ -279,16 +302,9 @@ extension APIMessage: Decodable {
         captureNotice = try? c.decodeIfPresent(CaptureNoticeMetadata.self, forKey: .metadata)
         arrivalsNotice = try? c.decodeIfPresent(ArrivalsNoticeMetadata.self, forKey: .metadata); encryptionSwitchNotice = try? c.decodeIfPresent(EncryptionSwitchNoticeMetadata.self, forKey: .metadata)
         callActionNotice = try? c.decodeIfPresent(CallActionNoticeMetadata.self, forKey: .metadata)
+        threadNotice = try? c.decodeIfPresent(ThreadNotice.self, forKey: .metadata)
         bringMark = isEdited == true || deletedAt != nil ? nil : (try? c.decode(BringMetadata.self, forKey: .metadata))?.mark
         systemEvent = try? c.decodeIfPresent(LastMessageSystemEvent.self, forKey: .systemEvent)
-        // Outbound-link tracking: prefer the top-level `trackingLinks` (socket
-        // `message:new`); otherwise read it from the `metadata` envelope (REST).
-        // Both decodes are tolerant so a malformed shape leaves the field nil
-        // (renderer falls back to raw URLs) without failing the message.
-        if let topLevel = try? c.decodeIfPresent([TrackedLink].self, forKey: .trackingLinks), !topLevel.isEmpty {
-            trackingLinks = topLevel
-        } else {
-            trackingLinks = (try? c.decodeIfPresent(MessageMetadataEnvelope.self, forKey: .metadata))??.trackingLinks
-        }
+        trackingLinks = Self.servedTrackingLinks(in: c)
     }
 }

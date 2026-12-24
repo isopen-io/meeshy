@@ -67,6 +67,7 @@ private func writtenFieldsEqual(_ a: MessageRecord, _ b: MessageRecord) -> Bool 
     // n'atteignait jamais la base.
     let ephemeralClock = a.expiresAt == b.expiresAt
         && a.ephemeralDuration == b.ephemeralDuration
+        && a.lifetime == b.lifetime
     let extras = a.mentionedUsersJson == b.mentionedUsersJson
         && a.callSummaryJson == b.callSummaryJson && a.joinNoticeJson == b.joinNoticeJson
         && a.effectFlags == b.effectFlags

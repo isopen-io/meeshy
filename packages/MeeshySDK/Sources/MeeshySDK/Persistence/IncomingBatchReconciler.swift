@@ -35,7 +35,7 @@ enum IncomingBatchReconciler {
                 try existing.update(db)
                 changedConvIds.insert(msg.conversationId)
             } else {
-                let record = MessageRecord(
+                var record = MessageRecord(
                     localId: msg.id, serverId: msg.id,
                     conversationId: msg.conversationId,
                     senderId: msg.senderId,
@@ -68,6 +68,9 @@ enum IncomingBatchReconciler {
                     changeVersion: 0,
                     ephemeralDuration: msg.ephemeralDuration
                 )
+                record.lifetime = msg.lifetime
+                record.joinNoticeJson = SystemNoticeColumn.encode(
+                    join: nil, capture: nil, thread: msg.threadNotice, encoder: JSONEncoder(), id: msg.id)
                 try record.insert(db)
                 changedConvIds.insert(msg.conversationId)
             }

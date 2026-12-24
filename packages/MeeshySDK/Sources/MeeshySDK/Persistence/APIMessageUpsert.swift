@@ -112,14 +112,14 @@ enum APIMessageUpsert {
         if let existing = try existingRecord(for: api, in: db) {
             let updated = merged(
                 existing, api: api, columns: incoming, reply: reply, pending: pending, conversationSealed: conversationSealed
-            )
+            ).countingLifetime(readBy: context.currentUserId)
             let written = try persistMerged(updated, before: existing, api: api, in: db)
             changedConversationId = written ? api.conversationId : nil
             settled = updated
         } else {
             let record = firstServed(
                 inserted(api: api, columns: incoming, reply: reply), api: api, conversationSealed: conversationSealed
-            )
+            ).countingLifetime(readBy: context.currentUserId)
             try persistInserted(record, api: api, in: db)
             changedConversationId = api.conversationId
             settled = record

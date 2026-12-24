@@ -52,6 +52,7 @@ final class DatabaseMigrationTableTests: XCTestCase {
         "conversation_contiguity",
         "messages_origin",
         "messages_e2ee_sticker_sealed_v1",
+        "messages_lifetime",
     ]
 
     static let feedIdentifiers = [

@@ -5,7 +5,8 @@ import Foundation
 /// (`content-capture`, #9617) OU une ligne d'arrivées regroupées
 /// (`members-arrived`, #7759) OU une bascule du chiffrement
 /// (`encryption-enabled` / `encryption-disabled`, #12846) OU une action
-/// faite pendant un appel (`call-action`, #24124) OU l'indicateur Bring d'un
+/// faite pendant un appel (`call-action`, #24124) OU un avis du fil sur la
+/// conversation (`ThreadNotice`, #26333) OU l'indicateur Bring d'un
 /// TEXTE ordinaire (`bring`, #26042), seul hôte qui n'est pas un message
 /// système et le seul qu'une modification efface. Ce sont des `metadata` exclusives (un
 /// message n'a qu'un `kind`), et chaque type GARDE sur son `kind` au décodage :
@@ -26,7 +27,7 @@ enum SystemNoticeColumn {
     static func encode(
         join: JoinNoticeMetadata?, capture: CaptureNoticeMetadata?, arrivals: ArrivalsNoticeMetadata? = nil,
         encryptionSwitch: EncryptionSwitchNoticeMetadata? = nil, callAction: CallActionNoticeMetadata? = nil,
-        bring: BringMark? = nil,
+        bring: BringMark? = nil, thread: ThreadNotice? = nil,
         encoder: JSONEncoder, id: String
     ) -> Data? {
         if let join { return encoder.encodeOrLog(join, field: "joinNoticeJson", id: id) }
@@ -35,6 +36,7 @@ enum SystemNoticeColumn {
         if let encryptionSwitch { return encoder.encodeOrLog(encryptionSwitch, field: "joinNoticeJson", id: id) }
         if let callAction { return encoder.encodeOrLog(callAction, field: "joinNoticeJson", id: id) }
         if let bring { return encoder.encodeOrLog(bring, field: "joinNoticeJson", id: id) }
+        if let thread { return encoder.encodeOrLog(thread, field: "joinNoticeJson", id: id) }
         return nil
     }
 
@@ -53,6 +55,7 @@ enum SystemNoticeColumn {
         var encryptionSwitch: EncryptionSwitchNoticeMetadata?
         var callAction: CallActionNoticeMetadata?
         var bring: BringMark?
+        var thread: ThreadNotice?
     }
 
     /// L'avis relu, selon son `kind` — un `kind` inconnu ne rend rien, sans bruit.
@@ -73,6 +76,8 @@ enum SystemNoticeColumn {
             return Decoded(callAction: decoder.decodeOrLog(CallActionNoticeMetadata.self, from: data, field: "joinNoticeJson", id: id))
         case BringMark.kind:
             return Decoded(bring: decoder.decodeOrLog(BringMark.self, from: data, field: "joinNoticeJson", id: id))
+        case let kind where ThreadNotice.kinds.contains(kind):
+            return Decoded(thread: decoder.decodeOrLog(ThreadNotice.self, from: data, field: "joinNoticeJson", id: id))
         default:
             return Decoded()
         }
@@ -84,7 +89,7 @@ extension APIMessage {
     func systemNoticeJson(encoder: JSONEncoder) -> Data? {
         SystemNoticeColumn.encode(
             join: joinNotice, capture: captureNotice, arrivals: arrivalsNotice,
-            encryptionSwitch: encryptionSwitchNotice, callAction: callActionNotice, bring: bringMark,
+            encryptionSwitch: encryptionSwitchNotice, callAction: callActionNotice, bring: bringMark, thread: threadNotice,
             encoder: encoder, id: id
         )
     }

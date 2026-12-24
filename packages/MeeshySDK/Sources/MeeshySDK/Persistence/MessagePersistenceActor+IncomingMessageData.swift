@@ -40,12 +40,17 @@ public struct IncomingMessageRow: Sendable {
     /// littéral `[Encrypted]` : le fil n'y cherchait jamais le clair.
     public let isEncrypted: Bool
     public let encryptionMode: String?
+    /// La durée de vie et l'avis voyagent avec la ligne, comme la protection :
+    /// sans eux, le message restait pour toujours et l'avis perdait sa phrase.
+    public let lifetime: ServedMessageLifetime?
+    public let threadNotice: ThreadNotice?
 
     public init(id: String, conversationId: String, senderId: String,
                 content: String?, createdAt: Date, computedState: MessageState,
                 messageSource: String = "user", messageType: String = "text",
                 expiresAt: Date? = nil, effectFlags: UInt32 = 0, ephemeralDuration: Int? = nil,
-                isEncrypted: Bool = false, encryptionMode: String? = nil) {
+                isEncrypted: Bool = false, encryptionMode: String? = nil,
+                lifetime: ServedMessageLifetime? = nil, threadNotice: ThreadNotice? = nil) {
         self.id = id
         self.conversationId = conversationId
         self.senderId = senderId
@@ -59,6 +64,8 @@ public struct IncomingMessageRow: Sendable {
         self.ephemeralDuration = ephemeralDuration
         self.isEncrypted = isEncrypted
         self.encryptionMode = encryptionMode
+        self.lifetime = lifetime
+        self.threadNotice = threadNotice
     }
 
     /// Ce que la ligne garde comme texte : jamais un clair pour un message

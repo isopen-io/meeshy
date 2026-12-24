@@ -1,0 +1,30 @@
+import Foundation
+
+extension MessageRecord {
+    /// La durée de vie de cette ligne (#26334).
+    public var lifetime: ServedMessageLifetime? {
+        get { ServedMessageLifetime(seconds: lifetimeSeconds, endsAt: lifetimeEndsAt) }
+        set { (lifetimeSeconds, lifetimeEndsAt) = (newValue?.seconds, newValue?.endsAt) }
+    }
+
+    /// L'instant où cette ligne quitte l'appareil (`MeeshyMessage.leavesAt`).
+    public var leavesAt: Date? { lifetime?.counted(from: deliveredToAllAt).endsAt }
+
+    /// La durée servie par-dessus celle de la ligne. Un avis que le serveur
+    /// réécrit fait foi, durée retirée comprise ; la même version servie deux
+    /// fois garde son décompte.
+    mutating func adoptServedLifetime(of api: APIMessage) {
+        let rewritten = api.threadNotice != nil && api.updatedAt != updatedAt
+        lifetime = ServedMessageLifetime.adopted(api.lifetime, over: lifetime, rewritten: rewritten)
+    }
+
+    /// En privé, la commune n'est servie qu'une fois la réception connue du
+    /// serveur : l'appareil qui vient de recevoir la compte lui-même, pour que
+    /// le message parte à l'heure hors ligne aussi. Le mien attend l'autre.
+    func countingLifetime(readBy readerId: String?, now: Date = Date()) -> MessageRecord {
+        guard let lifetime, leavesAt == nil, let readerId, senderId != readerId else { return self }
+        var next = self
+        next.lifetime = lifetime.counted(from: now)
+        return next
+    }
+}

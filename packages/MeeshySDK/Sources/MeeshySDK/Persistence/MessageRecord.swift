@@ -54,6 +54,12 @@ public struct MessageRecord: Codable, FetchableRecord, PersistableRecord, Sendab
     /// avec sa PREMIÈRE réception locale. Sans elle en base, un éphémère relu
     /// depuis GRDB n'a plus AUCUNE horloge.
     public var ephemeralDuration: Int?
+    /// La durée de vie de la conversation, gravée à l'envoi (#26334), et son
+    /// échéance : servie, ou comptée ici tant qu'elle ne l'est pas. Lues et
+    /// écrites ENSEMBLE par `lifetime` ; deux colonnes pour que le balayage
+    /// filtre l'échéance.
+    public var lifetimeSeconds: Int?
+    public var lifetimeEndsAt: Date?
     public var effectFlags: UInt32
     public var maxViewOnceCount: Int?
     public var viewOnceCount: Int

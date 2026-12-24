@@ -255,7 +255,7 @@ extension APIMessage {
             captureNotice: captureNotice,
             arrivalsNotice: arrivalsNotice, encryptionSwitchNotice: encryptionSwitchNotice, callActionNotice: callActionNotice,
             sticker: sticker,
-            trackedLinkMap: trackedLinkMap, origin: origin, bringMark: bringMark
+            trackedLinkMap: trackedLinkMap, origin: origin, bringMark: bringMark, threadNotice: threadNotice, lifetime: lifetime
         )
     }
 }
