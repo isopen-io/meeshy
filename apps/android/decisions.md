@@ -1569,3 +1569,13 @@ par `android.yml`.
 **Conséquences.** Le fond vidéo choisi ne bouge pas dans l'aperçu, il boucle, muet, dans le fichier. Un GIF n'a pas de son : une carte qui n'a qu'un son n'offre que l'image et la vidéo.
 
 **Preuve.** `CardMotionTest`, `CardGifEncoderTest`, `CardNamingTest`, `CardSoundTest`, `CardLinkSourceTest`, `CardExportStateTest`, `CommentCardReadingTest`, `ImagerDoorSourceGuardTest`. L'encodeur MP4 n'est prouvé que sur un appareil.
+
+## ADR-053 — La vidéo de l'autre dans la vignette d'appel est une `TextureView`, posée sur son avatar (2026-12-24, #24402, jumelle iOS `CallParticipantLayers`)
+
+**Contexte.** Décroché en vidéo depuis la bannière, la vignette part du cadre de la carte, sous le verre de celle-ci. Une
+`SurfaceView` posée au-dessus de la fenêtre (`setZOrderMediaOverlay`) ne suit ni les coins ni la taille d'une forme en
+mouvement, passe au-dessus du verre et montre un rectangle noir avant la première image.
+
+**Décision.** La vignette et le bandeau tiré montrent l'autre par `CallVignettePeerVideo` (la `TextureView` du cadre en
+direct, 30 images par seconde), et l'avatar reste composé dessous. Ma propre vidéo reste une surface : elle est cachée
+tant que la forme arrive. En audio, aucun relais : le bandeau paraît comme avant, comme sur iOS.

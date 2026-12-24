@@ -48,6 +48,7 @@ class CallInAppBannerSemanticsTest {
 
     private class Spy {
         var answered = 0
+        var answeredFrom: CallBannerOrigin? = null
         var declined = 0
         var stowed = 0
         var opened = 0
@@ -79,7 +80,10 @@ class CallInAppBannerSemanticsTest {
                     isVideo = isVideo,
                     choice = choice,
                     actions = CallInAppBannerActions(
-                        onAnswer = { spy.answered++ },
+                        onAnswer = { from ->
+                            spy.answered++
+                            spy.answeredFrom = from
+                        },
                         onDecline = { spy.declined++ },
                         onStow = { spy.stowed++ },
                         onOpen = { origin ->
@@ -118,6 +122,21 @@ class CallInAppBannerSemanticsTest {
         assertThat(spy.answered).isEqualTo(1)
         assertThat(spy.declined).isEqualTo(1)
         assertThat(spy.stowed).isEqualTo(0)
+    }
+
+    @Test fun `the green button hands over the card as it stands in the window, the vignette leaves from it (24402)`() {
+        val spy = Spy()
+        show(spy, isVideo = true)
+        val card = rule.onNode(hasContentDescription("Incoming video call, Alice")).fetchSemanticsNode().boundsInWindow
+
+        rule.onNodeWithContentDescription("Answer the call").performClick()
+
+        val from = checkNotNull(spy.answeredFrom).frame
+        assertThat(from.x).isWithin(1f).of(card.left)
+        assertThat(from.y).isWithin(1f).of(card.top)
+        assertThat(from.width).isWithin(1f).of(card.width)
+        assertThat(from.height).isWithin(1f).of(card.height)
+        assertThat(checkNotNull(spy.answeredFrom).cornerRadiusPx).isGreaterThan(0f)
     }
 
     @Test fun `microphone and camera are choices before answering, they neither answer nor decline`() {
