@@ -8,7 +8,7 @@ import { trimToByteBudget, SYNC_MAX_PAGE_BYTES, MAX_ITEMS_PER_COLLECTION } from 
 import { makeSyncCollectionSchema, type SyncCollectionResult } from './schema-shared';
 import { selectForFields, restrictFields, type ColumnPlan, type FieldSet } from '../../utils/sparse-fieldset';
 import { participantProfileDecor } from '../../services/appearance/profileDecor';
-import { servedSharedBackground } from '../../services/appearance/sharedBackground';
+import { servedSharedBackground, sharedBackgroundJsonSchema } from '../../services/appearance/sharedBackground';
 import { startupPackIndex } from '../../services/packs/PackIndex';
 import { participantProfileDecorSchema } from '@meeshy/shared/types/api-schemas';
 import { EXTERNAL_CONVERSATION_TYPE } from '@meeshy/shared/types/external-conversation';
@@ -140,7 +140,7 @@ const syncConversationSchema = {
     isAnnouncementChannel: { type: 'boolean' },
     slowModeSeconds: { type: 'integer' },
     messageLifetimeSeconds: { type: 'integer', nullable: true },
-    sharedBackground: { type: 'object', nullable: true, additionalProperties: true },
+    sharedBackground: sharedBackgroundJsonSchema,
     encryptionMode: { type: 'string', nullable: true },
     encryptionProtocol: { type: 'string', nullable: true },
     autoTranslateEnabled: { type: 'boolean' },

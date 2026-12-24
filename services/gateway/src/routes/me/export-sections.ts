@@ -37,10 +37,12 @@
  */
 import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { apiPath } from '@meeshy/shared/api/prefix';
 import { validatePagination } from '../../utils/pagination';
 import { AT_REST_MESSAGE_SELECT, revealAtRestRowsForWire, type AtRestKeyring } from '../../services/messaging/serverAtRest';
 import { unsetOrNull } from '../../utils/prisma-unset';
 import { publicMediaUrlFromEnv } from '../../services/attachments/publicMediaUrl';
+import { isBackgroundFile } from '../../services/attachments/backgroundFileReading';
 import { NOT_DELETED } from '../../services/posts/softDelete';
 import { exportPackData } from '../../services/packs/PackPrivacy';
 
@@ -87,6 +89,12 @@ function toSection<T>(items: readonly T[], total: number, page: ExportPage): Exp
  */
 function withServedMediaUrl<T extends { readonly fileUrl: string }>(row: T): T {
   return { ...row, fileUrl: publicMediaUrlFromEnv(row.fileUrl) };
+}
+
+/** Le fichier d'un FOND n'a plus d'adresse nue (#26356) : l'archive donne celle que la session de son expéditeur ouvre. */
+function withServedAttachmentUrl<T extends { readonly id: string; readonly messageId: string | null; readonly fileUrl: string; readonly wallpaperConversationId: string | null }>(attachment: T) {
+  const { wallpaperConversationId, ...row } = attachment;
+  return withServedMediaUrl(isBackgroundFile(attachment) ? { ...row, fileUrl: apiPath(`/attachments/${row.id}`) } : row);
 }
 
 export async function exportPosts(prisma: PrismaClient, userId: string, page: ExportPage) {
@@ -247,7 +255,7 @@ export async function exportMedia(
       where: attachmentWhere,
       select: {
         id: true, messageId: true, originalName: true, mimeType: true, fileSize: true,
-        fileUrl: true, duration: true, width: true, height: true, createdAt: true,
+        fileUrl: true, duration: true, width: true, height: true, createdAt: true, wallpaperConversationId: true,
       },
       orderBy: { createdAt: 'desc' },
       take: page.limit,
@@ -268,7 +276,7 @@ export async function exportMedia(
   ]);
 
   return {
-    attachments: toSection(attachments.map(withServedMediaUrl), attachmentsTotal, page),
+    attachments: toSection(attachments.map(withServedAttachmentUrl), attachmentsTotal, page),
     postMedia: toSection(postMedia.map(withServedMediaUrl), postMediaTotal, page),
   };
 }

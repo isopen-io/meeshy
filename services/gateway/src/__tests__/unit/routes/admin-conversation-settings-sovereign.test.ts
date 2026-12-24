@@ -221,39 +221,6 @@ describe('PATCH /admin/conversations/:conversationId', () => {
     await app.close();
   });
 
-  it('#26334 — la durée de vie d\'un tête-à-tête appartient à ses deux membres (403 codé)', async () => {
-    const { app, prisma } = await monter('ADMIN', fauxPrisma({ type: 'direct' }));
-    const res = await patchConv(app, { messageLifetimeSeconds: 3600, reason: MOTIF });
-    expect(res.statusCode).toBe(403);
-    expect(res.json().code).toBe('MESSAGE_LIFETIME_FORBIDDEN');
-    expect(prisma.conversation.update).not.toHaveBeenCalled();
-    await app.close();
-  });
-
-  it('#26334 — la durée de vie d\'un groupe s\'écrit, s\'annonce et se trace', async () => {
-    const { app, prisma } = await monter('ADMIN');
-    const res = await patchConv(app, { messageLifetimeSeconds: 3600, reason: MOTIF });
-    expect(res.statusCode).toBe(200);
-    expect((prisma.conversation.update.mock.calls[0] as unknown as [{ data: AnyRecord }])[0].data).toEqual({ messageLifetimeSeconds: 3600 });
-    const trace = (prisma.adminAuditLog.create.mock.calls[0] as unknown as [{ data: AnyRecord }])[0].data;
-    expect(JSON.stringify(trace)).toContain('messageLifetimeSeconds');
-    await app.close();
-  });
-
-  it.each([60, 5400, 157_680_000])('#26334 — la route d\'administration admet la même durée que celle des membres (%p s)', async (value) => {
-    const { app, prisma } = await monter('ADMIN');
-    expect((await patchConv(app, { messageLifetimeSeconds: value, reason: MOTIF })).statusCode).toBe(200);
-    expect((prisma.conversation.update.mock.calls[0] as unknown as [{ data: AnyRecord }])[0].data).toEqual({ messageLifetimeSeconds: value });
-    await app.close();
-  });
-
-  it.each([0, 59, 61, 157_680_060, -60, 90.5])('#26334 — et refuse les mêmes (%p : 400, rien d\'écrit)', async (value) => {
-    const { app, prisma } = await monter('ADMIN');
-    expect((await patchConv(app, { messageLifetimeSeconds: value, reason: MOTIF })).statusCode).toBe(400);
-    expect(prisma.conversation.update).not.toHaveBeenCalled();
-    await app.close();
-  });
-
   it('refuse la traduction automatique sur une conversation chiffrée de bout en bout (400)', async () => {
     const { app, prisma } = await monter('ADMIN', fauxPrisma({ encryptionMode: 'e2ee' }));
     const res = await patchConv(app, { autoTranslateEnabled: true, reason: MOTIF });
@@ -383,81 +350,86 @@ describe('PATCH /admin/conversations/:conversationId', () => {
   });
 });
 
-describe('PATCH /admin/conversations/:conversationId — le fond commun (#26356)', () => {
-  const commun = (background: AnyRecord) => ({ v: 1, background });
-  const LAGON = commun({ kind: 'solid', color: 'lagon' });
-  const ZELLIGE = commun({ kind: 'design', pack: 'heritages', design: 'zellige' });
-  const PHOTO = commun({ kind: 'photo', attachmentId: '65f0a1b2c3d4e5f607182930', veil: 0.2, blur: 0 });
+/**
+ * La durée de vie des messages (#26334) et le fond commun (#26356) appartiennent aux
+ * membres : les changer laisse une ligne nommée dans le fil, et cette route n'en poste
+ * aucune. Un réglage venu d'ici changerait la conversation sans que personne sache qui.
+ */
+describe('PATCH /admin/conversations/:conversationId — les deux réglages communs ne se règlent pas d\'ici', () => {
+  const LAGON = { v: 1, background: { kind: 'solid', color: 'lagon' } };
+  const CHAMPS_COMMUNS: ReadonlyArray<[string, unknown]> = [
+    ['messageLifetimeSeconds', 3600],
+    ['messageLifetimeSeconds', null],
+    ['sharedBackground', LAGON],
+    ['sharedBackground', null],
+  ];
 
-  /** La base ne rend que ce que le `select` demande : la colonne oubliée manque ici comme en vrai. */
-  async function regler(sharedBackground: unknown, etat: Etat = {}, range: unknown = null) {
+  /** Ce que la demande a laissé derrière elle : une écriture, une annonce, une ligne du fil, une trace. */
+  async function demander(corps: AnyRecord, { role = 'ADMIN', ...etat }: Etat & { readonly role?: string } = {}) {
     const prisma = fauxPrisma(etat);
-    const base = ligneConversation(etat, { sharedBackground: range });
-    const projeter = (ligne: AnyRecord, select: AnyRecord): AnyRecord =>
-      Object.fromEntries(Object.keys(select).filter((cle) => select[cle]).map((cle) => [cle, ligne[cle]]));
-    const conversation = {
-      findUnique: jest.fn(async (args: { select: AnyRecord }) => projeter(base, args.select)),
-      findFirst: jest.fn(async () => null),
-      update: jest.fn(async (args: { select: AnyRecord; data: AnyRecord }) => projeter({ ...base, ...args.data }, args.select)),
-    };
-    const ecritures = { message: { create: jest.fn() }, userConversationPreferences: { findUnique: jest.fn(), upsert: jest.fn() }, userPackOwnership: { findMany: jest.fn(async () => []) } };
-    const { app, socket } = await monter('ADMIN', { ...prisma, conversation, ...ecritures } as unknown as FauxPrisma);
-    const res = await patchConv(app, { sharedBackground, reason: MOTIF });
+    const fil = { message: { create: jest.fn() }, userConversationPreferences: { findUnique: jest.fn(), upsert: jest.fn() } };
+    const { app, socket } = await monter(role, { ...prisma, ...fil } as unknown as FauxPrisma);
+    const res = await patchConv(app, corps);
     await app.close();
-    const appel = conversation.update.mock.calls[0]?.[0];
-    const trace = prisma.adminAuditLog.create.mock.calls[0]?.[0] as { data: AnyRecord } | undefined;
-    return {
-      res,
-      ecrit: appel?.data,
-      annonce: socket.emissions.find((e) => e.event === SERVER_EVENTS.CONVERSATION_UPDATED)?.payload,
-      changes: trace ? (JSON.parse(String(trace.data.changes)) as AnyRecord) : undefined,
-      ecritures,
-    };
+    const effets = [prisma.conversation.update, prisma.adminAuditLog.create, fil.message.create, fil.userConversationPreferences.upsert];
+    return { res, prisma, traces: [...effets.flatMap((effet) => effet.mock.calls), ...socket.emissions] };
   }
 
+  describe.each(CHAMPS_COMMUNS)('%s = %j', (champ, valeur) => {
+    it.each(['group', 'direct', 'broadcast'])('est refusé dans une conversation « %s » : 400, rien n\'est écrit ni annoncé', async (type) => {
+      const { res, traces } = await demander({ [champ]: valeur, reason: MOTIF }, { type });
+      expect(res.statusCode).toBe(400);
+      expect(traces).toEqual([]);
+    });
+
+    it('est refusé au rang souverain aussi', async () => {
+      const { res, traces } = await demander({ [champ]: valeur, reason: MOTIF }, { role: 'BIGBOSS' });
+      expect(res.statusCode).toBe(400);
+      expect(traces).toEqual([]);
+    });
+
+    it('fait refuser la demande entière : le titre qui l\'accompagne ne s\'écrit pas en silence', async () => {
+      const { res, traces } = await demander({ title: 'Renommé', [champ]: valeur, reason: MOTIF });
+      expect(res.statusCode).toBe(400);
+      expect(traces).toEqual([]);
+    });
+  });
+
   it.each([
-    ['une couleur', LAGON],
-    ['un modèle', ZELLIGE],
-    ['le fond d\'origine', null],
-  ])('%s s\'écrit, s\'annonce, se trace et se sert', async (_quoi, demande) => {
-    const range = commun({ kind: 'solid', color: 'azur' });
-    const { res, ecrit, annonce, changes } = await regler(demande, {}, range);
+    ['title', 'Renommé'],
+    ['description', 'Une description'],
+    ['avatar', null],
+    ['banner', null],
+    ['defaultWriteRole', 'admin'],
+    ['isAnnouncementChannel', true],
+    ['slowModeSeconds', 30],
+    ['autoTranslateEnabled', false],
+  ])('les autres réglages y passent toujours : %s', async (champ, valeur) => {
+    const { res, prisma } = await demander({ [champ]: valeur, reason: MOTIF });
     expect(res.statusCode).toBe(200);
-    expect(ecrit).toEqual({ sharedBackground: demande });
-    expect(annonce).toHaveProperty('sharedBackground', demande);
-    expect(changes).toEqual({ sharedBackground: { before: range, after: demande } });
-    expect(res.json().data.settings).toHaveProperty('sharedBackground', demande);
-  });
-
-  it('n\'écrit ni ligne dans le fil ni préférence : l\'administrateur n\'y a pas de place', async () => {
-    const { ecritures } = await regler(LAGON);
-    expect(ecritures.message.create).not.toHaveBeenCalled();
-    expect(ecritures.userConversationPreferences.findUnique).not.toHaveBeenCalled();
-    expect(ecritures.userConversationPreferences.upsert).not.toHaveBeenCalled();
-  });
-
-  it('ce que cette passerelle ne connaît pas ne sort ni dans la réponse ni dans la trace', async () => {
-    const { changes } = await regler(null, {}, { v: 1, background: { kind: 'hologram' }, by: MEMBER_ID });
-    expect(changes).toEqual({ sharedBackground: { before: null, after: null } });
-    const { app } = await monter('ADMIN', { ...fauxPrisma(), conversation: { ...fauxPrisma().conversation, findUnique: jest.fn(async () => ligneConversation({}, { sharedBackground: { v: 1, background: { kind: 'hologram' } } })) } } as unknown as FauxPrisma);
-    const inchange = await patchConv(app, { reason: MOTIF });
-    expect(inchange.json().data.settings).toHaveProperty('sharedBackground', null);
-    await app.close();
+    expect((prisma.conversation.update.mock.calls[0] as unknown as [{ data: AnyRecord }])[0].data).toEqual({ [champ]: valeur });
   });
 
   it.each([
-    ['un tête-à-tête appartient à ses deux membres', LAGON, { type: 'direct' }, 403, 'SHARED_BACKGROUND_FORBIDDEN'],
-    ['une conversation avec une autre messagerie n\'en a pas', LAGON, { type: 'external' }, 403, 'SHARED_BACKGROUND_NOT_APPLICABLE'],
-    ['un type inconnu n\'en a pas', LAGON, { type: 'hologram' }, 403, 'SHARED_BACKGROUND_NOT_APPLICABLE'],
-    ['aucun fichier depuis l\'administration', PHOTO, {}, 403, 'SHARED_BACKGROUND_FORBIDDEN'],
-    ['un modèle inconnu', commun({ kind: 'design', pack: 'inexistant', design: 'zellige' }), {}, 403, 'PACK_NOT_OWNED'],
-    ['une forme inconnue', commun({ kind: 'hologram' }), {}, 400, 'INVALID_APPEARANCE'],
-    ['un fond sans enveloppe', { kind: 'solid', color: 'lagon' }, {}, 400, 'INVALID_APPEARANCE'],
-  ] as ReadonlyArray<[string, unknown, Etat, number, string]>)('refuse : %s', async (_quoi, demande, etat, statut, code) => {
-    const { res, ecrit, annonce, changes } = await regler(demande, etat);
-    expect(res.statusCode).toBe(statut);
-    expect(res.json().code).toBe(code);
-    expect([ecrit, annonce, changes]).toEqual([undefined, undefined, undefined]);
+    ['le réglage tel qu\'il est rangé', LAGON, LAGON],
+    ['jamais ce que cette passerelle ne connaît pas', { v: 1, background: { kind: 'hologram' }, by: MEMBER_ID }, null],
+  ])('l\'administration les VOIT, sans pouvoir les changer : %s', async (_quoi, range, servi) => {
+    /** La base ne rend que ce que le `select` demande : la colonne oubliée manque ici comme en vrai. */
+    const ligne = ligneConversation({}, { messageLifetimeSeconds: 3600, sharedBackground: range });
+    const projeter = ({ select }: { select: AnyRecord }, surcharge: AnyRecord = {}): AnyRecord =>
+      Object.fromEntries(Object.keys(select).filter((cle) => select[cle]).map((cle) => [cle, { ...ligne, ...surcharge }[cle]]));
+    const conversation = {
+      findUnique: jest.fn(async (args: { select: AnyRecord }) => projeter(args)),
+      findFirst: jest.fn(async () => null),
+      update: jest.fn(async (args: { select: AnyRecord; data: AnyRecord }) => projeter(args, args.data)),
+    };
+    const { app } = await monter('ADMIN', { ...fauxPrisma(), conversation } as unknown as FauxPrisma);
+    for (const corps of [{ reason: MOTIF }, { title: 'Renommé', reason: MOTIF }]) {
+      const { settings } = (await patchConv(app, corps)).json().data;
+      expect(settings).toHaveProperty('messageLifetimeSeconds', 3600);
+      expect(settings).toHaveProperty('sharedBackground', servi);
+    }
+    await app.close();
   });
 });
 

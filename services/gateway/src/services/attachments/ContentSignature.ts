@@ -225,14 +225,21 @@ function isPlausibleWebpFourCc(buffer: Buffer): boolean {
 }
 
 /**
- * Marques `ftyp` d'une image HEIF (#11263) : HEIC d'iPhone (`heic`, `heix`,
- * `mif1`…), séquences (`msf1`, `hevc`…) et AVIF (`avif`, `avis`). La marque
- * majeure suffit, la box elle-même devant être plausible.
+ * Marques `ftyp` d'une image HEIF (#11263), et le type que chacune dit : HEIC
+ * d'iPhone (`heic`, `heix`, `mif1`…), séquences — des images qui s'animent —
+ * (`msf1`, `hevc`…) et AVIF (`avif`, `avis`). La marque majeure suffit, la box
+ * elle-même devant être plausible.
  */
-const HEIF_IMAGE_BRANDS = new Set(['heic', 'heix', 'heim', 'heis', 'hevc', 'hevx', 'hevm', 'hevs', 'mif1', 'msf1', 'avif', 'avis']);
+const HEIF_BRAND_TYPES: Readonly<Record<string, string>> = {
+  heic: 'image/heic', heix: 'image/heic', heim: 'image/heic', heis: 'image/heic',
+  hevc: 'image/heic-sequence', hevx: 'image/heic-sequence', hevm: 'image/heic-sequence', hevs: 'image/heic-sequence',
+  mif1: 'image/heif', msf1: 'image/heif-sequence',
+  avif: 'image/avif', avis: 'image/avif',
+};
 
-function isHeifImage(buffer: Buffer): boolean {
-  return startsWithAscii(buffer, 'ftyp', 4) && isPlausibleFtypBox(buffer) && HEIF_IMAGE_BRANDS.has(buffer.toString('latin1', 8, 12));
+/** La marque majeure d'une box `ftyp` plausible, ou `null`. */
+function ftypBrandOf(buffer: Buffer): string | null {
+  return startsWithAscii(buffer, 'ftyp', 4) && isPlausibleFtypBox(buffer) ? buffer.toString('latin1', 8, 12) : null;
 }
 
 /**
@@ -245,12 +252,15 @@ function isHeifImage(buffer: Buffer): boolean {
  * du module.
  */
 export function matchesImageSignature(buffer: Buffer): boolean {
-  if (startsWithBytes(buffer, [0xff, 0xd8, 0xff]) && isPlausibleJpegMarker(buffer)) return true; // JPEG
-  if (startsWithBytes(buffer, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) && isPlausiblePngIhdr(buffer)) return true; // PNG
-  if (startsWithAscii(buffer, 'GIF87a') || startsWithAscii(buffer, 'GIF89a')) return true; // GIF
-  if (startsWithAscii(buffer, 'RIFF') && startsWithAscii(buffer, 'WEBP', 8) && isPlausibleWebpFourCc(buffer)) return true; // WEBP
-  if (isHeifImage(buffer)) return true; // HEIC / HEIF / AVIF (#11263)
-  return false;
+  return imageMimeTypeOf(buffer) !== null;
+}
+
+function imageMimeTypeOf(buffer: Buffer): string | null {
+  if (startsWithBytes(buffer, [0xff, 0xd8, 0xff]) && isPlausibleJpegMarker(buffer)) return 'image/jpeg';
+  if (startsWithBytes(buffer, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) && isPlausiblePngIhdr(buffer)) return 'image/png';
+  if (startsWithAscii(buffer, 'GIF87a') || startsWithAscii(buffer, 'GIF89a')) return 'image/gif';
+  if (startsWithAscii(buffer, 'RIFF') && startsWithAscii(buffer, 'WEBP', 8) && isPlausibleWebpFourCc(buffer)) return 'image/webp';
+  return HEIF_BRAND_TYPES[ftypBrandOf(buffer) ?? ''] ?? null; // HEIC / HEIF / AVIF (#11263)
 }
 
 // ─── Vidéo (#11266) ─────────────────────────────────────────────────────────
@@ -263,9 +273,17 @@ export function matchesImageSignature(buffer: Buffer): boolean {
 const LEGACY_QUICKTIME_ATOMS = new Set(['moov', 'mdat', 'wide', 'free', 'skip', 'pnot']);
 
 /** DocType EBML d'une vidéo : WebM ou Matroska, dans la fenêtre de tête. */
-function hasEbmlVideoDocType(buffer: Buffer): boolean {
+function ebmlVideoTypeOf(buffer: Buffer): string | null {
   const window = buffer.subarray(0, RECOMMENDED_SIGNATURE_PREFIX_BYTES);
-  return window.indexOf('webm', 4, 'latin1') !== -1 || window.indexOf('matroska', 4, 'latin1') !== -1;
+  if (window.indexOf('webm', 4, 'latin1') !== -1) return 'video/webm';
+  return window.indexOf('matroska', 4, 'latin1') !== -1 ? 'video/x-matroska' : null;
+}
+
+/** Les marques `ftyp` qui ne sont pas un MP4 ordinaire ; toute autre marque en est un. */
+const VIDEO_BRAND_TYPES: Readonly<Record<string, string>> = { 'qt  ': 'video/quicktime', 'M4A ': 'audio/mp4', 'M4B ': 'audio/mp4' };
+
+function isoMediaTypeOf(brand: string): string {
+  return VIDEO_BRAND_TYPES[brand] ?? (/^3g[2a-z]/.test(brand) ? 'video/3gpp' : 'video/mp4');
 }
 
 function isLegacyQuickTime(buffer: Buffer): boolean {
@@ -279,10 +297,25 @@ function isLegacyQuickTime(buffer: Buffer): boolean {
  * contrat : un PRÉFIXE structurel, pas le fichier entier.
  */
 export function matchesVideoSignature(buffer: Buffer): boolean {
-  if (startsWithAscii(buffer, 'ftyp', 4) && isPlausibleFtypBox(buffer)) return true; // MP4 / MOV / 3GP / M4V
-  if (startsWithBytes(buffer, [0x1a, 0x45, 0xdf, 0xa3]) && hasEbmlVideoDocType(buffer)) return true; // WebM / Matroska
-  if (startsWithAscii(buffer, 'OggS') && isPlausibleOggPage(buffer)) return true; // Ogg (Theora / VP8)
-  return isLegacyQuickTime(buffer); // QuickTime sans ftyp
+  return videoMimeTypeOf(buffer) !== null;
+}
+
+function videoMimeTypeOf(buffer: Buffer): string | null {
+  const brand = ftypBrandOf(buffer);
+  if (brand !== null) return isoMediaTypeOf(brand); // MP4 / MOV / 3GP / M4V
+  const ebmlType = startsWithBytes(buffer, [0x1a, 0x45, 0xdf, 0xa3]) ? ebmlVideoTypeOf(buffer) : null;
+  if (ebmlType !== null) return ebmlType; // WebM / Matroska
+  if (startsWithAscii(buffer, 'OggS') && isPlausibleOggPage(buffer)) return 'video/ogg'; // Ogg (Theora / VP8)
+  return isLegacyQuickTime(buffer) ? 'video/quicktime' : null; // QuickTime sans ftyp
+}
+
+/**
+ * Le type EXACT que disent les octets de tête (#26356), `null` si ce n'est ni une
+ * image ni une vidéo connue. Les deux lois ci-dessus jugent une FAMILLE — un GIF
+ * déclaré `image/png` y passe — ; un fond de conversation admet des formats.
+ */
+export function mediaMimeTypeOf(buffer: Buffer): string | null {
+  return imageMimeTypeOf(buffer) ?? videoMimeTypeOf(buffer);
 }
 
 /**

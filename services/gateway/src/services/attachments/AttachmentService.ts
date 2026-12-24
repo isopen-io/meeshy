@@ -373,6 +373,9 @@ export class AttachmentService {
         // à pouvoir la lire) ; déjà déclaré par `messageAttachmentSchema`
         // mais jamais chargé ici, donc jamais servi malgré le contrat.
         uploadedBy: true,
+        // #26356 — le fichier d'un FOND a sa propre fiche (`backgroundFileDetail.ts`) :
+        // la marque l'y conduit, et la route la retire de toute autre réponse.
+        wallpaperConversationId: true,
       },
     });
 

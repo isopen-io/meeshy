@@ -671,6 +671,8 @@ export function registerUpdateConversationRoute(
         401: errorResponseSchema,
         403: errorResponseSchema,
         404: errorResponseSchema,
+        413: errorResponseSchema,
+        415: errorResponseSchema,
         500: errorResponseSchema
       }
     },
@@ -738,8 +740,8 @@ export function registerUpdateConversationRoute(
       if (refusal) return refusal.code ? sendForbidden(reply, refusal.message, { code: refusal.code }) : sendForbidden(reply, refusal.message);
 
       const background = await decideSharedBackground(prisma, {
-        input: body.sharedBackground, conversationId, userId,
-        chooser: { kind: 'member', actor, conversationType, encryptionMode: membership?.conversation?.encryptionMode },
+        input: body.sharedBackground, current: membership?.conversation?.sharedBackground,
+        conversationId, conversationType, encryptionMode: membership?.conversation?.encryptionMode, userId, actor,
       });
       if (background.kind === 'refused') return sendError(reply, background.refusal.status, background.refusal.message, { code: background.refusal.code });
 

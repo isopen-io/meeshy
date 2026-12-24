@@ -65,6 +65,11 @@ const FROZEN: Readonly<Record<string, readonly KeySpace[]>> = {
   // en bout efface AUSSI les fichiers que son expéditeur avait déposés : son
   // `User.id`, ou son `Participant.id` s'il est invité (`uploaderIdsOf`).
   'services/messaging/writtenRegimeSettlement.ts': ['account', 'account', 'account'],
+  // #26356 — un fond de conversation ne se choisit que parmi ses propres dépôts, et
+  // l'appelant est toujours un compte : le dépôt d'un invité est refusé avant la marque.
+  // Une pièce marquée porte donc toujours un `User.id`, la clé des réglages personnels.
+  'services/appearance/backgroundMediaGuard.ts': ['account'],
+  'services/appearance/backgroundFileLife.ts': ['account'],
   // #20129 — les DEUX sites dont une ligne héritée manquante se VOIT
   // apparient désormais les deux espaces : l'export RGPD (art. 15) et la purge
   // de fin de période de grâce (art. 17). Aucune migration n'a été nécessaire,

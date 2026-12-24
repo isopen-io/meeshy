@@ -34,7 +34,6 @@ import { ReadingModePreferenceSchema, type ReadingModePreference } from '@meeshy
 import { CONVERSATION_TRANSLATION_DISPLAYS, type ConversationTranslationDisplay } from '@meeshy/shared/utils/translation-display';
 import { validateConversationAppearance } from '../services/appearance/conversationAppearanceGuard';
 import { startupPackIndex, type PackIndex } from '../services/packs/PackIndex';
-import { PACK_NOT_OWNED_CODE } from './pack-routes';
 
 interface ConversationPreferencesBody {
   isPinned?: boolean;
@@ -368,16 +367,15 @@ export default async function conversationPreferencesRoutes(fastify: FastifyInst
     | { readonly kind: 'write'; readonly value: ConversationAppearance | null }
     | { readonly kind: 'refused'; readonly send: (reply: FastifyReply) => unknown };
 
-  /** #10631 : absent ⇒ rien ; `null` ⇒ remise à Signature ; sinon la garde unique tranche (400 / 403 / 404). */
+  /** #10631 : absent ⇒ rien ; `null` ⇒ remise à Signature ; sinon la garde unique tranche, et son refus porte statut et code. */
   const appearanceGuard = (userId: string, conversationId: string) => async (input: unknown): Promise<AppearanceDecision> => {
     if (input === undefined) return { kind: 'skip' };
     if (input === null) return { kind: 'write', value: null };
     const outcome = await validateConversationAppearance({ prisma: fastify.prisma, index: options.index ?? startupPackIndex(), userId, conversationId, input });
     if (outcome.kind === 'ok') return { kind: 'write', value: outcome.appearance };
-    if (outcome.kind === 'invalid') return { kind: 'refused', send: (reply) => sendError(reply, 400, 'Invalid appearance', { code: 'INVALID_APPEARANCE' }) };
-    if (outcome.kind === 'not-owned') return { kind: 'refused', send: (reply) => sendForbidden(reply, 'Pack not owned', { code: PACK_NOT_OWNED_CODE }) };
     if (outcome.kind === 'not-a-participant') return { kind: 'refused', send: (reply) => sendForbidden(reply, 'Not a member of this conversation') };
-    return { kind: 'refused', send: (reply) => sendNotFound(reply, 'Attachment not available', { code: 'ATTACHMENT_NOT_AVAILABLE' }) };
+    const { status, message, code } = outcome.refusal;
+    return { kind: 'refused', send: (reply) => sendError(reply, status, message, { code }) };
   };
 
   /**
@@ -412,6 +410,8 @@ export default async function conversationPreferencesRoutes(fastify: FastifyInst
           401: errorResponseSchema,
           403: errorResponseSchema,
           404: errorResponseSchema,
+          413: errorResponseSchema,
+          415: errorResponseSchema,
           500: errorResponseSchema
         }
       }

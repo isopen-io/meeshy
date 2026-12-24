@@ -207,6 +207,12 @@ const DISCIPLINE_D_ECRITURE: Readonly<Record<string, { readonly sites: number; r
     + 'SUPPRIME la ligne et ses octets, sans borne ni pagination. C’est une purge de '
     + 'données de production, qui attend le feu vert du porteur (directive du '
     + '2026-10-03). Son sort est la seconde moitié de #19801.' },
+  'services/appearance/backgroundMediaGuard.ts#messageId': { sites: 1, raison:
+    'La MÊME égalité que celle du ménage quotidien ci-dessus, et il le faut : un dépôt '
+    + 'n’est marqué fond de conversation (#26356) que si ce ménage sait le VOIR, sinon il '
+    + 'ne s’effacerait jamais une fois remplacé. La discipline d’écriture est la même, '
+    + 'tenue par `attachment-pending-key-guard`. Une ligne d’avant #19801, sans la clé, '
+    + 'est refusée (404) : le client envoie son fichier de nouveau.' },
   'services/packs/LensPartners.ts#verifiedAt': { sites: 1, raison:
     'PartnerProfile.verifiedAt a TROIS créateurs, et les trois posent la colonne '
     + 'depuis #19802 : `LensPartners` (par le `data` qu’il répand dans son `create`), '

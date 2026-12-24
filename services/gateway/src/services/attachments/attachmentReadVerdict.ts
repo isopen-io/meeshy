@@ -17,7 +17,9 @@
  *
  * Le rattachement passe par le message : `messageId` → conversation →
  * participation. Une pièce jointe pas encore rattachée à un message (envoi en
- * cours) n'est lisible que par la personne qui l'a déposée.
+ * cours) n'est lisible que par la personne qui l'a déposée — sauf le FOND commun
+ * en cours d'une conversation, dont les membres lisent les octets (#26356,
+ * `backgroundFileReading.ts`).
  *
  * L'APPARTENANCE SE JUGE AVANT LE CYCLE DE VIE, délibérément : un étranger
  * doit recevoir le même 403 qu'un message soit vivant ou détruit, sans quoi la
@@ -31,6 +33,7 @@ import { CARRIER_LIFECYCLE_SELECT, carrierMessageStillServesBytes } from './carr
 import { READER_LIFECYCLE_MESSAGE_SELECT, readerStillReadsBytes } from './readerAttachmentLifecycle';
 import { ADMITTED_FILE_READER_WHERE, withoutDeadShareLinks } from './fileReaderAdmission';
 import { HISTORY_FLOOR_PARTICIPANT_SELECT, loadHistoryFloor } from '../historyFloor';
+import { BACKGROUND_FILE_SELECT, backgroundReaderOf, readingOfBackgroundFile, type BackgroundFileQuestion } from './backgroundFileReading';
 
 export type AttachmentReadVerdict = 'allow' | 'forbidden' | 'gone';
 
@@ -68,21 +71,44 @@ export async function resolveAttachmentReadVerdict(
 }
 
 /**
+ * Les OCTETS d'une pièce par son identifiant — l'original et sa miniature : la loi
+ * ci-dessus, et le fond commun en cours pour les membres de sa conversation (#26356).
+ * Traduire, transcrire ou analyser une pièce sans message reste à qui l'a envoyée :
+ * ces portes appellent {@link resolveAttachmentReadVerdict}.
+ */
+export async function resolveAttachmentBytesVerdict(
+  request: FastifyRequest,
+  attachment: { id: string; messageId?: string | null; uploadedBy?: string | null; isViewOnce?: boolean | null },
+  prisma: Pick<PrismaClient, 'message' | 'participant' | 'messageStatusEntry' | 'messageAttachment' | 'conversation' | 'conversationShareLink'>
+): Promise<AttachmentReadVerdict> {
+  const verdict = await resolveAttachmentReadVerdict(request, attachment, prisma);
+  const reader = backgroundReaderOf(request);
+  if (verdict !== 'forbidden' || attachment.messageId || !reader) return verdict;
+  const file = await prisma.messageAttachment.findUnique({ where: { id: attachment.id }, select: BACKGROUND_FILE_SELECT });
+  return file ? backgroundVerdict(prisma, { file, reader, now: new Date() }) : verdict;
+}
+
+const backgroundVerdict = async (prisma: Parameters<typeof readingOfBackgroundFile>[0], question: BackgroundFileQuestion): Promise<AttachmentReadVerdict> =>
+  (await readingOfBackgroundFile(prisma, question)) === null ? 'forbidden' : 'allow';
+
+/**
  * Le lecteur d'une ADRESSE SIGNÉE (#9600) : la même loi, le participant
  * venant de la signature au lieu de la session. Une `<img>` ou un lecteur
  * média n'envoient aucun jeton ; la signature, vérifiée en amont
  * (`readerFileSignature.ts`), est leur seule identité. La pièce est relue ici
- * — son message porteur et sa vue unique propre ne voyagent pas dans l'adresse.
+ * — son message porteur, sa vue unique propre et sa marque de fond ne voyagent
+ * pas dans l'adresse.
  */
 export async function resolveSignedReaderVerdict(
-  prisma: Pick<PrismaClient, 'message' | 'participant' | 'messageStatusEntry' | 'messageAttachment' | 'conversationShareLink'>,
+  prisma: Pick<PrismaClient, 'message' | 'participant' | 'messageStatusEntry' | 'messageAttachment' | 'conversation' | 'conversationShareLink'>,
   input: { readonly attachmentId: string; readonly readerParticipantId: string; readonly now: Date }
 ): Promise<AttachmentReadVerdict> {
   const attachment = await prisma.messageAttachment.findUnique({
     where: { id: input.attachmentId },
-    select: { messageId: true, isViewOnce: true },
+    select: { ...BACKGROUND_FILE_SELECT, isViewOnce: true },
   });
-  if (!attachment?.messageId) return 'forbidden';
+  if (!attachment) return 'forbidden';
+  if (!attachment.messageId) return backgroundVerdict(prisma, { file: attachment, reader: { participantId: input.readerParticipantId }, now: input.now });
 
   return memberReadVerdict(prisma, {
     messageId: attachment.messageId,

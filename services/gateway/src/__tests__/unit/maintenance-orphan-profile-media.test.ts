@@ -52,7 +52,9 @@ function makeMocks(options: {
 }) {
   const prisma = {
     messageAttachment: {
-      findMany: jest.fn(async () => options.orphans)
+      findMany: jest.fn(async () => options.orphans),
+      // #26356 — aucune de ces pièces n'est le fond d'une conversation.
+      findUnique: jest.fn(async () => ({ uploadedBy: 'u1', wallpaperConversationId: null }))
     },
     user: { findFirst: referencedBy(options.userRefs ?? []) },
     conversation: { findFirst: referencedBy(options.conversationRefs ?? []) },

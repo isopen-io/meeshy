@@ -65,7 +65,7 @@ function prismaDouble(candidates: Candidate[], messagePages: string[][] = [['m1'
       count: jest.fn<any>().mockResolvedValue(reportedMessagesInConversation),
     },
     report: { findMany: jest.fn<any>().mockResolvedValue(reports) },
-    messageAttachment: { findMany: jest.fn<any>().mockResolvedValue([{ id: 'a1' }]) },
+    messageAttachment: { findMany: jest.fn<any>().mockResolvedValue([{ id: 'a1' }]), findRaw: jest.fn<any>().mockResolvedValue([]) },
     attachmentFileAtRest: { deleteMany: deleteManyOf('attachmentFileAtRest') },
     trackingLink: {
       findMany: jest.fn<any>().mockResolvedValue([{ id: 't1' }]),
@@ -177,7 +177,7 @@ describe('#14643 — la cascade', () => {
     expect(log[log.length - 1]).toBe('conversation.update');
     expect(prisma.conversation.update).toHaveBeenCalledWith({
       where: { id: CONV },
-      data: { purgeAfter: null, title: null, description: null, avatar: null, banner: null, serverEncryptionKeyId: null },
+      data: { purgeAfter: null, title: null, description: null, avatar: null, banner: null, serverEncryptionKeyId: null, sharedBackground: null },
     });
   });
 
@@ -304,6 +304,36 @@ describe('#14643 — les restes sans relation Prisma', () => {
     const { prisma } = keysDouble({ 'key-own': 2, 'key-linked': 1 });
     await purgeObsoleteConversations(prisma, { now: NOW, apply: true, attachmentRemover: remover() });
     expect(prisma.serverEncryptionKey.deleteMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('#26356 — les fichiers de ses fonds, qu\'aucun message ne porte, partent avec elle', () => {
+  const files = (...ids: string[]) => ids.map((id) => ({ _id: { $oid: id } }));
+
+  /** `findRaw` rend chaque page une fois, puis plus rien, comme la base quand les lignes partent. */
+  function withBackgrounds(...pages: string[][]) {
+    const { prisma, log } = prismaDouble([candidate()]);
+    const left = [...pages];
+    prisma.messageAttachment.findRaw = jest.fn<any>(async () => files(...(left.shift() ?? [])));
+    return { prisma, log };
+  }
+
+  it('fichiers et lignes de scellement, avant que la conversation soit désarmée', async () => {
+    const { prisma, log } = withBackgrounds(['f1', 'f2'], ['f3']);
+    const attachmentRemover = remover();
+    const report = await purgeObsoleteConversations(prisma, { now: NOW, apply: true, attachmentRemover });
+    expect(report).toMatchObject({ purged: 1, failed: 0 });
+    expect(attachmentRemover.deleteAttachment.mock.calls.map(([id]: any) => id)).toEqual(['a1', 'f1', 'f2', 'f3']);
+    expect(prisma.attachmentFileAtRest.deleteMany).toHaveBeenCalledWith({ where: { attachmentId: { in: ['f1', 'f2'] } } });
+    expect(log[log.length - 1]).toBe('conversation.update');
+  });
+
+  it('un fichier qui résiste arrête la conversation : la passe suivante reprend', async () => {
+    const { prisma, log } = withBackgrounds(['f1']);
+    const attachmentRemover = { deleteAttachment: jest.fn<any>(async (id: string) => { if (id === 'f1') throw new Error('disk'); }) };
+    const report = await purgeObsoleteConversations(prisma, { now: NOW, apply: true, attachmentRemover });
+    expect(report).toMatchObject({ purged: 0, failed: 1 });
+    expect(log).not.toContain('participant.deleteMany');
   });
 });
 
