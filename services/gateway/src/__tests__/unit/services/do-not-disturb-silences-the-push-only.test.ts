@@ -1,12 +1,9 @@
 /**
- * Une alerte de sécurité survit à « Ne pas déranger » (#18910, serveur-notifications-2).
+ * « Ne pas déranger » coupe le PUSH, et lui seul : tout reste dans la liste (#26130, décision porteur 2026-12-24).
  *
- * Ne pas déranger est une promesse de SILENCE du téléphone, pas d'effacement :
- * il décide si l'appareil sonne, jamais si la victime d'une intrusion saura un
- * jour qu'on s'est connecté chez elle. Avant le correctif, `shouldCreateNotification`
- * arrêtait la création, donc la ligne in-app, l'événement socket ET l'e-mail
- * « nouvelle connexion » (avec son lien de révocation) disparaissaient pour
- * toujours quand l'intrusion tombait dans la fenêtre.
+ * Il décide si l'appareil sonne, jamais si l'on saura au réveil qu'on a manqué un appel ou reçu une demande d'ami.
+ * L'e-mail immédiat d'une notification sociale garde le même silence que le push ; celui d'une alerte de sécurité
+ * (#18910) et celui de « Tout va bien ? » partent toujours.
  *
  * @jest-environment node
  */
@@ -168,7 +165,7 @@ const makeWorld = () => {
   return { prisma, service, email };
 };
 
-describe('une alerte de sécurité sous Ne pas déranger', () => {
+describe('Ne pas déranger ne coupe que le push', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.useFakeTimers().setSystemTime(NOON_UTC);
@@ -189,15 +186,62 @@ describe('une alerte de sécurité sous Ne pas déranger', () => {
     expect(prisma.notification.create).toHaveBeenCalledTimes(1);
   });
 
-  it('un message ordinaire reste retenu', async () => {
+  it.each([
+    'missed_call', 'friend_request', 'friend_accepted', 'user_mentioned', 'message_reply', 'message_reaction',
+    'new_message', 'contact_recently_active', 'member_joined', 'system',
+  ] as const)('%s est écrite dans la liste pendant la fenêtre', async (type) => {
     const { prisma, service } = makeWorld();
 
     const result = await service.createNotification({
-      userId: 'u1', type: 'friend_accepted', priority: 'normal', content: 'Léa', context: {}, metadata: { action: 'none' } as never,
+      userId: 'u1', type, priority: 'normal', title: 'Léa', content: 'Bonjour', context: {}, metadata: { action: 'none' } as never,
+    });
+
+    expect(result).not.toBeNull();
+    expect(prisma.notification.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('un type que la personne a désactivé reste absent de la liste', async () => {
+    const { prisma, service } = makeWorld();
+    prisma.userPreferences.findUnique.mockResolvedValue({ notification: { ...ALL_DAY_DND, missedCallEnabled: false } });
+
+    const result = await service.createNotification({
+      userId: 'u1', type: 'missed_call', priority: 'high', content: 'Léa', context: {}, metadata: { action: 'none' } as never,
     });
 
     expect(result).toBeNull();
     expect(prisma.notification.create).not.toHaveBeenCalled();
+  });
+
+  it("un appel manqué pendant la fenêtre n'envoie pas d'e-mail et ne consomme pas le seuil", async () => {
+    const { service, email } = makeWorld();
+
+    await service.createNotification({
+      userId: 'u1', type: 'missed_call', priority: 'high', content: 'Léa', context: {}, metadata: { action: 'none' } as never,
+    });
+
+    expect(email.sendNotificationEmail).not.toHaveBeenCalled();
+    expect(mockSetnx).not.toHaveBeenCalled();
+  });
+
+  it("« Tout va bien ? » envoie son e-mail pendant la fenêtre : le push coupé, rien d'autre ne poserait la question à temps", async () => {
+    const { service, email } = makeWorld();
+
+    await service.createNotification({
+      userId: 'u1', type: 'wellness_check', priority: 'high', content: 'Tout va bien ?', context: {}, metadata: { action: 'none' } as never,
+    });
+
+    expect(email.sendNotificationEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it("le même appel manqué hors de la fenêtre envoie son e-mail", async () => {
+    const { prisma, service, email } = makeWorld();
+    prisma.userPreferences.findUnique.mockResolvedValue({ notification: { ...ALL_DAY_DND, dndEnabled: false } });
+
+    await service.createNotification({
+      userId: 'u1', type: 'missed_call', priority: 'high', content: 'Léa', context: {}, metadata: { action: 'none' } as never,
+    });
+
+    expect(email.sendNotificationEmail).toHaveBeenCalledTimes(1);
   });
 
   it('une connexion depuis un appareil inconnu est écrite ; son e-mail part de la porte de connexion (#21220)', async () => {
@@ -247,32 +291,18 @@ describe('une alerte de sécurité sous Ne pas déranger', () => {
     expect(email.sendSecurityAlertEmail).toHaveBeenCalledTimes(1);
   });
 
-  it('le push de l\'alerte ne demande aucun contournement : le transport le garde silencieux', async () => {
+  it('le push ne demande aucun contournement : le transport le garde silencieux', async () => {
     const { service } = makeWorld();
     const sendToUser = jest.fn().mockResolvedValue([]);
     service.setPushNotificationService({ sendToUser } as any);
 
     await service.createLoginNewDeviceNotification({ recipientUserId: 'u1' });
-
-    const requests = sendToUser.mock.calls as Array<[{ bypassDnd?: boolean }]>;
-    expect(requests.length).toBeGreaterThan(0);
-    expect(requests.every(([request]) => request.bypassDnd !== true)).toBe(true);
-  });
-
-  it('un message ordinaire reste retenu par la même fenêtre', async () => {
-    const { prisma, service } = makeWorld();
-
-    const result = await service.createNotification({
-      userId: 'u1',
-      type: 'new_message',
-      priority: 'normal',
-      title: 'Alice',
-      content: 'Salut',
-      context: {},
-      metadata: {},
+    await service.createNotification({
+      userId: 'u1', type: 'missed_call', priority: 'high', content: 'Léa', context: {}, metadata: { action: 'none' } as never,
     });
 
-    expect(result).toBeNull();
-    expect(prisma.notification.create).not.toHaveBeenCalled();
+    const requests = sendToUser.mock.calls as Array<[{ bypassDnd?: boolean }]>;
+    expect(requests).toHaveLength(2);
+    expect(requests.every(([request]) => request.bypassDnd !== true)).toBe(true);
   });
 });

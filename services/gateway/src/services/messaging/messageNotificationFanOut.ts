@@ -746,7 +746,7 @@ export async function notifyMessageRecipients(params: {
 
     // Les trois valeurs ci-dessous disent ce qui est réellement PARTI, pas ce
     // qui était visé — même règle de compte rendu que
-    // `createMemberJoinedNotificationsBatch`. Une préférence, un DND ou une
+    // `createMemberJoinedNotificationsBatch`. Une préférence ou une
     // panne écartent des destinataires sans que l'appelant doive le deviner ;
     // sans cela, un éventail entièrement tombé continuerait d'annoncer son
     // audience comme si elle avait été servie.
