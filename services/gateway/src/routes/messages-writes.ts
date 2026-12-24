@@ -14,6 +14,8 @@ import { messageReadership } from '../socketio/editedAudience';
 import { reconcileEditedMentions } from '../services/messaging/messageMentions';
 import { mentionsResolutionField } from '../services/messaging/mentionsResolutionField';
 import { editedMessageMetadata } from '../services/messaging/editedMessageMetadata';
+import { openedByHistory } from '../services/messaging/messageReadAccess';
+import { historyReaderFromAuthContext } from '../services/historyFloor';
 import {
   admitMessageEdit,
   isEditRefused,
@@ -603,18 +605,20 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
       //     donnait à lire une permission inexistante.
       // Le rôle global se lit désormais en BASE et non dans le jeton : un rôle
       // révoqué depuis l'émission du jeton ne supprime plus.
-      const { admitted: canDelete, actorParticipantId, byModeration } = await admitMessageDelete({
+      const { admitted: canDelete, hidden, actorParticipantId, byModeration } = await admitMessageDelete({
         prisma,
         deleterUserId: userId,
         message: {
           authorUserId: message.sender?.userId,
           conversationId: message.conversationId,
+          createdAt: message.createdAt,
           messageType: message.messageType,
           metadata: message.metadata,
         },
         onError: (err) => logger.error('delete admission read failed', err as Error),
       });
 
+      if (hidden) return sendNotFound(reply, 'Message non trouvé', { code: 'MESSAGE_NOT_FOUND' });
       if (!canDelete) {
         return sendForbidden(reply, 'Vous n\'êtes pas autorisé à supprimer ce message');
       }
@@ -770,7 +774,7 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
 
       // Vérifier que l'attachment existe et que l'utilisateur a accès
       const attachment = await prisma.messageAttachment.findFirst({
-        where: { id: attachmentId },
+        where: { id: attachmentId, message: { is: { deletedAt: null } } },
         include: {
           message: {
             include: {
@@ -792,7 +796,8 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
       });
 
       const participant = attachment?.message.conversation.participants[0];
-      if (!attachment || !participant) {
+      // #26215 — la pièce suit le plancher de son message, comme `status-details`.
+      if (!attachment || !participant || !await openedByHistory(prisma, historyReaderFromAuthContext(authRequest.authContext), attachment.message)) {
         return sendNotFound(reply, 'Attachment non trouvé ou accès non autorisé');
       }
 

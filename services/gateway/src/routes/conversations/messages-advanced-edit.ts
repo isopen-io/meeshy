@@ -255,6 +255,9 @@ export function registerEditMessagePutRoute(
       });
 
       if (isEditRefused(admission)) {
+        if (admission.reason === 'hidden-by-history') {
+          return sendNotFound(reply, 'Message not found', { code: 'MESSAGE_NOT_FOUND' });
+        }
         // 410 pour le fil terminé — le même statut et la même phrase que les
         // portes d'entrée du cycle 70. Un 403 dirait « pas vous », quand le
         // sujet est « plus personne, plus jamais ».
@@ -698,12 +701,8 @@ export function registerEditMessagePatchRoute(
       // et n'admettait aucun modérateur, là où la route conversation-scopée fait
       // les deux — pour le même geste, sur le même message.
       //
-      // L'appartenance à la conversation n'est plus vérifiée pour l'AUTEUR : les
-      // trois autres entrées tiennent l'authorship pour suffisant, et rendre la
-      // règle commune plus stricte que les trois transports vivants serait une
-      // restriction neuve déguisée en unification. « Un auteur qui a quitté la
-      // conversation peut-il encore éditer ? » est une question produit à
-      // trancher pour les quatre à la fois, pas en passant sur celle-ci.
+      // Un auteur parti ou banni n'édite plus : tranché pour les quatre entrées
+      // à la fois, dans cette règle commune (#26215).
       const admission = await admitMessageEdit({
         prisma,
         editorUserId: userId,
@@ -726,6 +725,9 @@ export function registerEditMessagePatchRoute(
       });
 
       if (isEditRefused(admission)) {
+        if (admission.reason === 'hidden-by-history') {
+          return sendNotFound(reply, 'Message introuvable', { code: 'MESSAGE_NOT_FOUND' });
+        }
         if (admission.reason === 'conversation-closed') {
           return sendError(reply, 410, CONVERSATION_CLOSED_EDIT_MESSAGE, { code: 'CONVERSATION_CLOSED' });
         }

@@ -1091,7 +1091,7 @@ export class MessageHandler {
             where: { id: validated.messageId, deletedAt: null },
             select: {
               id: true,
-              conversationId: true,
+              conversationId: true, createdAt: true,
               senderId: true,
               sender: { select: { id: true, userId: true } },
               // L'appartenance n'est plus jointe : `admitMessageDelete` la lit
@@ -1125,13 +1125,13 @@ export class MessageHandler {
         deleterUserId: userId,
         message: {
           authorUserId: message.sender?.userId,
-          conversationId: message.conversationId, messageType: message.messageType, metadata: message.metadata,
+          conversationId: message.conversationId, createdAt: message.createdAt, messageType: message.messageType, metadata: message.metadata,
         },
         onError: (err) => handlerLogger.warn('delete admission read failed', { messageId: validated.messageId, error: err }),
       });
 
       if (!admission.admitted) {
-        this._sendGenericError(callback, 'You are not authorized to delete this message', socket);
+        this._sendGenericError(callback, admission.hidden ? 'Message not found' : 'You are not authorized to delete this message', socket);
         return;
       }
       // #13142 — un message scellé au serveur se supprime pour tous par signal

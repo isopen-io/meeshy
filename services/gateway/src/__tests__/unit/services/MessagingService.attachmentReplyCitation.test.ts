@@ -14,6 +14,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+import { OPEN_HISTORY_READER } from '../../helpers/open-history-reader';
 import type { MessageRequest } from '@meeshy/shared/types';
 
 // Create mock functions first
@@ -124,7 +125,7 @@ describe('#9909 — handleMessage admet la pièce citée, quel que soit le trans
       },
       participant: {
         findUnique: jest.fn().mockResolvedValue({ id: PARTICIPANT, conversationId: CONV, isActive: true, type: 'user', userId: USER }),
-        findFirst: jest.fn(),
+        findFirst: jest.fn().mockResolvedValue(OPEN_HISTORY_READER),
         findMany: jest.fn().mockResolvedValue([]),
       },
       message: {

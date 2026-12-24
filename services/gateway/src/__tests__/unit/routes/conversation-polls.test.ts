@@ -57,7 +57,11 @@ function buildApp(options: {
         const id = where.userId ? members[where.userId] : undefined;
         return id ? { id } : null;
       },
+      findMany: async () => [],
     },
+    userMessageDeletion: { findMany: async () => [] },
+    messageStatusEntry: { findMany: async () => [] },
+    conversationShareLink: { findMany: async () => [], findUnique: async () => null },
     conversation: {
       findUnique: async (args: { select?: { participants?: { take?: number } } }) => {
         conversationSelects.push(args.select);
@@ -73,7 +77,7 @@ function buildApp(options: {
     },
     message: {
       ...store.prisma.message,
-      findUnique: async () => ({ deletedAt: options.replayedMessageWithdrawn ? new Date('2026-11-30T10:00:00Z') : null }),
+      findUnique: async () => ({ conversationId: CONVERSATION_ID, createdAt: new Date('2026-11-30T09:00:00Z'), deletedAt: options.replayedMessageWithdrawn ? new Date('2026-11-30T10:00:00Z') : null }),
       update: jest.fn(async (_args: unknown) => ({})),
       updateMany: jest.fn(async (_args: unknown) => ({ count: 1 })),
       delete: jest.fn(async (_args: unknown) => ({})),

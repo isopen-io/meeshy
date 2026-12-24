@@ -203,6 +203,55 @@ describe('une réponse ne cite que ce que le plancher du lecteur lui ouvre (#262
     expect(served).toEqual([{ id: REPLY, replyToId: null }, { id: REPLY, replyToId: null, replyTo: null }, { id: 'plain', replyToId: null }]);
   });
 
+  describe('citer un message par son seul identifiant', () => {
+    const sendQuoting = async (prisma: any, replyToId: string, attachmentReplyTo?: Row) => {
+      const handleMessage = jest.fn(async () => ({ success: true, data: { ...reply, isDuplicate: true } }));
+      const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
+      registerSendMessageRoute(app as never, prisma, auth as never, () => ({ handleMessage }) as never, null as never);
+      await app.ready();
+      try {
+        const res = await app.inject({ method: 'POST', url: `/conversations/${CONV}/messages`, payload: { content: 'je réponds', replyToId, ...(attachmentReplyTo ? { attachmentReplyTo } : {}) } });
+        return { status: res.statusCode, body: res.body, sent: handleMessage.mock.calls.length };
+      } finally {
+        await app.close();
+      }
+    };
+    const missing = async () => {
+      const prisma = database(FLOORED);
+      prisma.message.findUnique = jest.fn(async () => null);
+      return sendQuoting(prisma, CITED);
+    };
+
+    it('sous le plancher : la réponse d’un message inexistant, rien n’est envoyé', async () => {
+      const refused = await sendQuoting(database(FLOORED), CITED);
+      expect(refused).toEqual(await missing());
+      expect(refused).toMatchObject({ status: 400, sent: 0 });
+    });
+
+    it('sous le plancher, une pièce nommée ne change pas la réponse, et ne se lit pas', async () => {
+      const prisma = database(FLOORED);
+      prisma.messageAttachment.findUnique = jest.fn(async () => ({ id: LINK, messageId: CITED, mimeType: 'image/jpeg' }));
+      expect(await sendQuoting(prisma, CITED, { attachmentId: LINK })).toEqual(await missing());
+      expect(prisma.messageAttachment.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('plancher illisible : rien n’est envoyé, rien n’est rendu', async () => {
+      const prisma = database({ shareLinkId: LINK });
+      prisma.conversationShareLink.findUnique = jest.fn(async () => { throw new Error('base indisponible'); });
+      const refused = await sendQuoting(prisma, CITED);
+      expect(refused).toMatchObject({ status: 500, sent: 0 });
+      expect(refused.body).not.toMatch(new RegExp(`4271|${CITED}`));
+    });
+
+    it.each([
+      ['historique ouvert', {}],
+      ['octroi daté d’avant le cité', { historyVisibleFrom: new Date('2026-09-01T00:00:00.000Z') }],
+      ['administrateur de la conversation', { ...FLOORED, role: 'admin' }],
+    ])('%s : la réponse part', async (_case, join) => {
+      expect(await sendQuoting(database(join), CITED)).toMatchObject({ status: 200, sent: 1 });
+    });
+  });
+
   it('coût : aucune lecture sans plancher, ni quand la ligne porte la date du cité ; une seule sinon', async () => {
     const findMany = jest.fn(async () => [cited]);
     const prisma = { message: { findMany } } as never;
