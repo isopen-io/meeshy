@@ -197,6 +197,8 @@ const mockPrisma = {
   },
   conversation: {
     findFirst: jest.fn(),
+    // #26334 — le réglage de durée de vie que tout avis lit avant de s'écrire.
+    findUnique: jest.fn(),
     // #14659 — une conversation démarrée : l'avis part à la room.
     count: jest.fn()
   },

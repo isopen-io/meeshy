@@ -52,7 +52,9 @@ describe('ce que le traitement rend trop tard', () => {
   it.each(CHANNELS)('%s ne part plus pour un message échu, et part encore avant', async (_name, event, handler, payload) => {
     const deliver = async (lifetimeEndsAt: Date | null) => {
       sent = [];
-      prisma.message.findUnique = jest.fn(async () => ({ conversationId: CONV, createdAt: new Date(0), replyToId: null, lifetimeEndsAt }));
+      prisma.message.findUnique = jest.fn(async () => ({
+        conversationId: CONV, createdAt: new Date(0), replyToId: null, lifetimeEndsAt, attachments: [{ isViewOnce: false, isBlurred: false, effectFlags: 0 }],
+      }));
       await (manager as unknown as Record<string, (data: unknown) => Promise<void>>)[handler](payload);
       return sent.includes(event);
     };

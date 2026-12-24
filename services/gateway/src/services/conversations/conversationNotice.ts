@@ -97,6 +97,16 @@ export function noticeBroadcast(gateway: SocketNoticeGateway): SystemNoticeDeps[
   };
 }
 
+/** La ligne d'un avis telle qu'elle part, ENTIÈRE — à sa naissance comme à sa réécriture (`repeatedNotice.ts`). */
+export function noticePayload(notice: Message, conversationId: string) {
+  const translations = transformTranslationsToArray(notice.id, (notice as { translations?: unknown }).translations as Record<string, MessageTranslationJSON> | null);
+  return stripClientMessageId({
+    ...buildMessageNewPayload(notice, { conversationId, translations, attachments: [], replyTo: undefined }),
+    originalContent: notice.content,
+    metadata: notice.metadata || undefined,
+  });
+}
+
 /**
  * #14659 — la diffusion d'un avis ET sa remise ciblée, par la passerelle de
  * l'instance. La remise ciblée ne porte que `message:new` : ni
@@ -110,13 +120,7 @@ export function noticeDelivery(gateway: SocketNoticeGateway): Pick<SystemNoticeD
     deliverTo: async (message, conversationId, recipients) => {
       const io = gateway?.getManager()?.getIO?.();
       if (!io) return;
-      const notice = message as Message;
-      const translations = transformTranslationsToArray(notice.id, (message as { translations?: Record<string, MessageTranslationJSON> | null }).translations);
-      const payload = stripClientMessageId({
-        ...buildMessageNewPayload(notice, { conversationId, translations, attachments: [], replyTo: undefined }),
-        originalContent: notice.content,
-        metadata: notice.metadata || undefined,
-      });
+      const payload = noticePayload(message as Message, conversationId);
       for (const { room } of participantUserRoomTargets(recipients)) {
         io.to(room).emit(SERVER_EVENTS.MESSAGE_NEW, payload);
       }
@@ -300,7 +304,7 @@ async function sealedByObsolescence(deps: SystemNoticeDeps, message: unknown, co
 /** Un groupe a UN créateur ; la borne tient une donnée anormale sans lire l'effectif (#20020). */
 const CREATOR_READ_BOUND = 8;
 
-type NoticeAudience = { readonly kind: 'room' } | { readonly kind: 'named'; readonly recipients: readonly NoticeRecipient[] };
+export type NoticeAudience = { readonly kind: 'room' } | { readonly kind: 'named'; readonly recipients: readonly NoticeRecipient[] };
 
 /**
  * #14659 — ce que la liste montre (`emptyDirectVisibility`) : une conversation
@@ -308,7 +312,7 @@ type NoticeAudience = { readonly kind: 'room' } | { readonly kind: 'named'; read
  * de son créateur ; sans créateur, de tous. `count` ne matche jamais un
  * document où le champ est ABSENT (groupe d'avant #14644) : il reste diffusé.
  */
-async function noticeAudience(prisma: SystemNoticeDeps['prisma'], conversationId: string): Promise<NoticeAudience> {
+export async function noticeAudience(prisma: Pick<PrismaClient, 'conversation' | 'participant'>, conversationId: string): Promise<NoticeAudience> {
   const silent = await prisma.conversation.count({
     where: { id: conversationId, type: { in: ['direct', 'group'] }, firstMessageSentAt: null },
   });
@@ -345,7 +349,8 @@ async function deliver(deps: SystemNoticeDeps, message: unknown, conversationId:
   return message;
 }
 
-function fallbackContent(notice: ConversationNotice): string {
+/** Le repli FRANÇAIS d'un avis de vie du groupe, pour les surfaces sans rendu dédié ; la vérité est dans `metadata`. */
+export function noticeFallbackContent(notice: ConversationNotice): string {
   switch (notice.kind) {
     case 'member-removed':
       return `${notice.actor.displayName} a retiré ${notice.target.displayName}`;
@@ -359,6 +364,10 @@ function fallbackContent(notice: ConversationNotice): string {
       return notice.seconds === null
         ? `${notice.actor.displayName} a désactivé la durée de vie des messages`
         : `${notice.actor.displayName} a réglé la durée de vie sur ${formatMessageLifetime('fr', notice.seconds)}`;
+    case 'conversation-background':
+      return notice.change === 'reset'
+        ? `${notice.actor.displayName} a rétabli le fond d’origine`
+        : `${notice.actor.displayName} a changé le fond`;
   }
 }
 
@@ -374,7 +383,7 @@ export async function postConversationNotice(
   return postSystemNotice(deps, {
     conversationId: input.conversationId,
     senderParticipantId: input.notice.actor.participantId,
-    content: fallbackContent(input.notice),
+    content: noticeFallbackContent(input.notice),
     metadata: input.notice,
   });
 }

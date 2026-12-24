@@ -35,6 +35,8 @@ type Case = {
   readonly platformRole?: string;
   readonly bannedAt?: Date | null;
   readonly blocked?: boolean;
+  /** La dernière ligne du fil. */
+  readonly lastLine?: Record<string, unknown>;
 };
 
 async function change(payload: Record<string, unknown>, c: Case, method: 'PUT' | 'PATCH' = 'PUT') {
@@ -54,8 +56,16 @@ async function change(payload: Record<string, unknown>, c: Case, method: 'PUT' |
       findUnique: jest.fn<any>(async () => ({ ...row, messageLifetimeSeconds: payload.messageLifetimeSeconds ?? null })),
       count: jest.fn<any>(async () => 0),
     },
-    message: { create: jest.fn<any>(async ({ data }: any) => ({ id: 'sys-1', createdAt: new Date(), ...data })) },
+    message: {
+      create: jest.fn<any>(async ({ data }: any) => ({ id: 'sys-1', createdAt: new Date(), ...data })),
+      findMany: jest.fn<any>(async () => (c.lastLine ? [c.lastLine] : [])),
+      findUnique: jest.fn<any>(async () => c.lastLine ?? null),
+      update: jest.fn<any>(async ({ data }: any) => ({ ...c.lastLine, ...data })),
+    },
+    userMessageDeletion: { findMany: jest.fn<any>(async () => []) },
+    conversationShareLink: { findMany: jest.fn<any>(async () => []) },
   };
+  const queued: unknown[] = [];
   const emitted: Array<{ event: string; payload: any }> = [];
   const room = (): any => ({ to: room, emit: (event: string, data: unknown) => emitted.push({ event, payload: data }) });
   const app = Fastify({ logger: false });
@@ -66,7 +76,11 @@ async function change(payload: Record<string, unknown>, c: Case, method: 'PUT' |
     };
   };
   (app as unknown as Record<string, unknown>).socketIOHandler = {
-    getManager: () => ({ getIO: () => ({ to: room }), broadcastMessage: async () => undefined }),
+    getManager: () => ({
+      getIO: () => ({ to: room }),
+      broadcastMessage: async () => undefined,
+      enqueueOfflineMessageMutation: async (params: unknown) => { queued.push(params); },
+    }),
   };
   const { registerCoreRoutes } = await import('../../../../routes/conversations/core');
   registerCoreRoutes(app, prisma as unknown as PrismaClient, auth, auth);
@@ -79,6 +93,9 @@ async function change(payload: Record<string, unknown>, c: Case, method: 'PUT' |
     written: prisma.conversation.update.mock.calls.map((call: any) => call[0].data).find((data: any) => 'messageLifetimeSeconds' in data),
     updated: emitted.filter((e) => e.event === SERVER_EVENTS.CONVERSATION_UPDATED).map((e) => e.payload),
     notices: prisma.message.create.mock.calls.map((call: any) => call[0].data),
+    rewritten: prisma.message.update.mock.calls.map((call: any) => call[0]),
+    edited: emitted.filter((e) => e.event === SERVER_EVENTS.MESSAGE_EDITED).map((e) => e.payload),
+    queued,
   };
 }
 
@@ -105,6 +122,23 @@ describe('PUT|PATCH /conversations/:id — la durée de vie des messages (#26334
     expect(systemEventFromMessage(notices[0])?.params).toEqual({ actor: 'Awa', seconds: 0 });
     expect(notices[0].metadata).toMatchObject({ kind: 'message-lifetime', seconds: null });
     expect(notices[0].content).toBe('Awa a désactivé la durée de vie des messages');
+  });
+
+  it('réglée de nouveau dans la foulée, la ligne déjà écrite se met à jour au lieu d’en ajouter une', async () => {
+    const actor = { participantId: 'p-me', displayName: 'Awa' };
+    const lastLine = {
+      id: 'sys-0', conversationId: CONV_ID, senderId: 'p-me', messageType: 'system', messageSource: 'system', createdAt: new Date(), userDeletions: [],
+      metadata: { kind: 'message-lifetime', actor, seconds: HOUR },
+    };
+    const { status, notices, rewritten, edited, queued } = await change({ messageLifetimeSeconds: 2 * HOUR }, { type: 'group', role: 'admin', before: HOUR, lastLine });
+    expect(status).toBe(200);
+    expect(notices).toEqual([]);
+    expect(rewritten).toEqual([expect.objectContaining({
+      where: expect.objectContaining({ id: 'sys-0' }),
+      data: expect.objectContaining({ metadata: { kind: 'message-lifetime', actor, seconds: 2 * HOUR }, lifetimeSeconds: 2 * HOUR }),
+    })]);
+    expect(edited).toEqual([expect.objectContaining({ id: 'sys-0', isEdited: false, lifetimeSeconds: 2 * HOUR })]);
+    expect(queued).toEqual([expect.objectContaining({ eventType: 'edited', messageId: 'sys-0', actorUserId: ME })]);
   });
 
   it('une valeur réécrite à l’identique n’écrit aucune ligne', async () => {

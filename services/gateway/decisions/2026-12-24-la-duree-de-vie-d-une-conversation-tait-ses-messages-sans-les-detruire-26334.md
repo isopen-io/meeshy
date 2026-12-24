@@ -19,6 +19,7 @@
 7. **Les lignes système suivent la conversation**, avis du réglage compris. L'avis porte la durée en secondes, jamais une explication : ce que Meeshy garde et combien de temps se dit dans les conditions d'utilisation (#26346).
 8. **Ce qui annonce le message s'arrête avec lui.** Sa notification prend son échéance, se raccourcit quand le minuteur part, et borne le push chez le transporteur (`push-deadline.ts`).
 9. **Aucun minuteur n'est armé sur l'échéance.** À cinq ans, un `setTimeout` dépasse 2 147 483 647 ms et part tout de suite : le serveur balaie, un client borne son attente.
+10. **Un réglage qu'on ajuste tient sur UNE ligne du fil** (`services/conversations/repeatedNotice.ts`). Même personne, même avis, rien de plus récent : la ligne déjà écrite change et part en `message:edited` avec `isEdited: false`, à sa place et à son heure. Elle reprend la durée de vie du moment, `null` compris, et reste quand la valeur revient à celle d'avant. Un avis de capture et une ligne née masquée ne coupent pas le regroupement : une seconde ligne dirait à qui ne les voit pas qu'ils existent. `rewriteSystemNotice` sert seule les avis qui se regroupent selon une autre règle (#26335).
 
 **Alternatives rejetées** :
 - *Réutiliser `expiresAt`* : le balayage des flammes détruit ce qu'il trouve, et un ancien client y lit un décompte par lecteur.
@@ -27,6 +28,6 @@
 - *Plafonner l'échéance d'une directe à 30 jours après l'envoi* : au-delà de 30 jours, un message partirait avant la durée choisie. C'est le DÉPART du minuteur qui est plafonné.
 
 **Conséquences** :
-- L'index partiel `Message_lifetimeEndsAt_partial_idx` se pose par la migration nommée `2026-12-24-message-lifetime-indexes`, AVANT de livrer la passerelle qui balaie.
+- L'index partiel `Message_lifetimeEndsAt_partial_idx` se pose par la migration nommée `2026-12-24-message-lifetime-indexes`, AVANT de livrer la passerelle qui balaie. Il ne garde que les échéances à ANNONCER, et le balayage les demande en filtre natif (`services/messaging/lapsedMessages.ts`) : Prisma envoie ses filtres sous `$expr`, qui ne prend aucun index partiel (mesuré sur MongoDB 8.0.40, `sweep-on-mongo.test.ts`).
 - En directe, la disparition d'un message dit à son auteur qu'il a été reçu : c'est la conséquence du départ à la réception, déjà vraie de la flamme.
 - Un message échu reste SIGNALABLE, et son contenu, ses pièces et ses traductions restent en base jusqu'au régime de conservation de #26336.

@@ -406,7 +406,7 @@ export async function applyCategoryWriteEffects(
     invalidatePrivacyPreferences(userId);
     // #26334 — devenu fantôme, il n'est plus attendu : ses messages reçus en directe partent de leur envoi.
     startLifetimesNobodyAwaits(fastify.prisma, userId)
-      .catch((error) => fastify.log.error({ error, userId }, 'message lifetimes not started after a privacy change'));
+      .catch((error) => logger.error('message lifetimes not started after a privacy write', { userId, error }));
   }
   // #14474 — « Recevoir des Bring » coupé arrête aussi ce qui sonne déjà.
   if (categories.includes('notification')) stopBringsAfterReceptionWrite(fastify, userId);

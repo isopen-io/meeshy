@@ -56,6 +56,7 @@ import { cutTalkiesOnEndToEnd, talkieCutDepsOf } from '../../services/talkie/tal
 import { FOUNDING_MEMBER_PERMISSIONS } from '../../services/participantRights';
 import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../../utils/recipient-language';
 import { postConversationNotice, noticeActor, noticeDelivery } from '../../services/conversations/conversationNotice';
+import { postRepeatableNotice } from '../../services/conversations/repeatedNotice';
 import { directLookupWheres, firstFound } from '../../services/conversations/directPair';
 import { nommerDepuisLeCarnet } from '../../services/friendship/addressBookName';
 import { highestRankedConversation } from '../../services/conversations/highestRanked';
@@ -822,6 +823,10 @@ export function registerUpdateConversationRoute(
             : []),
         ];
         for (const notice of notices) {
+          if (notice.kind === 'message-lifetime') {
+            await postRepeatableNotice({ prisma, gateway: fastify.socketIOHandler }, { conversationId, notice, actorUserId: userId });
+            continue;
+          }
           await postConversationNotice(
             { prisma, ...noticeDelivery(fastify.socketIOHandler) },
             { conversationId, notice },

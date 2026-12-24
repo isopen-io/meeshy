@@ -95,6 +95,8 @@ async function buildApp(): Promise<FastifyInstance> {
       count: jest.fn().mockResolvedValue(0),
       findMany: jest.fn().mockResolvedValue([]),
     },
+    // #26334 — le réglage de durée de vie que tout avis lit avant de s'écrire.
+    conversation: { findUnique: jest.fn().mockResolvedValue({ type: 'group', messageLifetimeSeconds: null }) },
     message: {
       create: jest.fn().mockImplementation(async ({ data }: any) => ({ id: 'sys-1', ...data })),
     },
