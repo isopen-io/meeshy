@@ -1,8 +1,8 @@
 # Réglages d'une conversation : la vue finale
 
-> **La cible que iOS, le web et Android doivent atteindre** pour les réglages d'une conversation, la durée de vie de ses messages et les traces dans le fil. Issue : #26338, chapeau #26333. **Proposition du 2026-12-24, à valider par le porteur.** Une directive postérieure la supplante, et c'est alors l'issue fermée qui fait foi. L'état des tâches vit dans les issues.
+> **La cible que iOS, le web et Android doivent atteindre** pour les réglages d'une conversation, la durée de vie de ses messages et les traces dans le fil. Issue : #26338, chapeau #26333. **Proposition du 2026-12-24, reprise le même jour sur deux retours du porteur, à valider.** Une directive postérieure la supplante, et c'est alors l'issue fermée qui fait foi. L'état des tâches vit dans les issues.
 
-- Planche : [`reglages-conversation-vue-finale/planche.html`](reglages-conversation-vue-finale/planche.html)
+- Planche : [`reglages-conversation-vue-finale/planche.html`](reglages-conversation-vue-finale/planche.html), avec ses fonds `fonds.css`, peints par le peintre de l'application : `bun docs/product/reglages-conversation-vue-finale/fonds.mjs`.
 - Captures : [`reglages-conversation-vue-finale/vues/`](reglages-conversation-vue-finale/vues/), régénérées par `node docs/product/reglages-conversation-vue-finale/capture.mjs`, jamais posées à la main.
 - Témoins : `node --test docs/product/reglages-conversation-vue-finale/planche.test.mjs`
 
@@ -10,70 +10,114 @@
 
 ## Les lois
 
-1. **Une rangée par réglage, sa valeur en cours visible.** Une valeur à choisir porte un chevron et ouvre son écran. Un oui ou un non se règle sur la rangée. La description, plus longue, se lit sous son nom.
-2. **Un choix s'applique dès qu'il est touché.** Pas de bouton « Enregistrer » sur la liste. Titre et description gardent une validation dans leur propre écran.
-3. **Ordre : Infos, Messages, Permissions, Membres, Bannis, Plus**, sur les trois plateformes. Toutes les rangées iOS d'avant sont là. « Qui peut écrire » propose Tout le monde, Membres, Modérateurs, Admins ; en mode annonce, sa rangée devient « Admins », sans chevron. Mode lent : Désactivé, 10 s, 30 s, 1 min, 5 min.
-4. **Qui peut changer quoi.** Groupe : la durée de vie et les permissions aux admins et au créateur ; les modérateurs gardent titre, description et images. Privé : les deux membres changent la durée.
-5. **Une rangée non modifiable se lit sans contrôle** : ni chevron, ni interrupteur, ni voile d'appui, la valeur en toutes lettres.
-6. **La durée se choisit entre Désactivée, 1 h, 24 h, 7 jours, 30 jours et 90 jours.** L'aperçu et sa phrase suivent le choix. Privé : le temps part quand tous ont reçu le message. Groupe : il part à l'envoi.
-7. **Le texte dit la vérité sur la copie.** Un message « quitte la conversation ». Jamais « effacé », « supprimé » ni « détruit ». La copie de 13 mois est dite à l'admin comme au membre.
-8. **Une trace a l'allure d'une arrivée** : l'heure, puis une capsule grise. Une ligne par personne et par geste, avec son compte à partir de deux. Elle suit la durée de la conversation ; sans durée, elle reste.
-9. **L'en-tête du fil rappelle la durée** par un sablier et sa valeur, repli compris. Le toucher ouvre l'écran de la durée. Désactivée : rien. Le sablier dit la conversation, la flamme reste au message éphémère.
-10. **Un échec se voit.** Hors ligne, la coche revient sur la valeur réelle, une note le dit et propose « Réessayer ». Le choix n'est pas mis en file.
-11. **Accessibilité.** Texte agrandi : la valeur passe sous le nom, l'aperçu devient vertical. Arabe : tout se retourne, chronologie comprise.
+1. **Une seule page « Réglages »**, la même en privé et en groupe, ouverte à tout membre. Elle remplace l'onglet « Options » de la fiche.
+2. **L'aperçu reste épinglé en haut** et suit chaque choix sans attendre : affichage, fond, accent, durée.
+3. **Deux faces.** « Pour moi » ne change que mon écran. « Awa et moi » en privé, « Le groupe » en groupe, change la conversation. Une action se range dans la face de ceux qu'elle touche : « Supprimer pour moi » dans la première, « Bloquer », « Rendre obsolète » et « Supprimer pour tous » dans la seconde.
+4. **Un choix s'applique dès qu'il est touché.** Pas de bouton « Enregistrer ». Seul un texte tapé se valide : titre, description, nom personnalisé, durée libre.
+5. **Affichage** : Automatique, Bulles, Script, Focal, Résumé, puis Rivière en groupe. Une vignette dessinée par affichage, toutes visibles sans défiler.
+6. **Fond et accent** : Signature, trois modèles au plus, Couleur, Photo ; « Tout voir » ouvre « Fond et accent », qui existe déjà sur iOS. L'accent commence par « Automatique », puis les seize couleurs de la gamme.
+7. **La traduction est un choix de chacun** : « Comme le réglage général », « Toujours traduire », « Toujours l'original » (`UserConversationPreferences.translationDisplay`, #26314). L'interrupteur « Traduction automatique » quitte les réglages du groupe ; le champ `autoTranslateEnabled` reste servi aux versions déjà installées.
+8. **Le lien entre deux personnes se lit dans « Notre cercle »** : le cercle commun et sa date, ce que chacun accorde, ce que ce cercle ouvre, ce que le suivant ajouterait. « Tout voir » ouvre la feuille « Notre cercle » existante.
+9. **« Je partage » et « Je reçois » ne montrent que ce que le cercle ouvre** (`RELATION_FEATURE_MIN_LEVEL`). Le reste est absent, jamais grisé. Les libellés sont positifs : un interrupteur allumé laisse passer.
+10. **La durée de vie** : Désactivée, 30 min, 1 h, 12 h, 7 j, 1 mois, 1 an, et une zone libre en minutes, de 1 minute à 1 an. La valeur en clair suit la frappe, sur deux unités au plus (an de 365 jours, mois de 30 jours, jour, heure, minute), avec « ≈ » quand le compte ne tombe pas juste. Le bouton rond n'apparaît que si la valeur tapée est valable et différente de celle en vigueur.
+11. **Qui peut changer quoi.** En privé, les deux personnes. En groupe, la durée et les permissions reviennent aux admins et au créateur ; les modérateurs gardent titre, description et images. Les autres voient les mêmes lignes à la même place, sans chevron ni interrupteur.
+12. **L'écran n'explique ni l'envoi, ni la conservation** (règle générale, `CLAUDE.md` racine, #26346). Ce texte est dans les conditions d'utilisation (#26347), relu sur la planche. L'écran n'écrit pas non plus qu'un message est effacé.
+13. **Une trace a l'allure d'une arrivée** : l'heure, puis une capsule grise. Une ligne par personne et par geste, avec son compte à partir de deux. Elle suit la durée de la conversation ; sans durée, elle reste.
+14. **L'en-tête du fil rappelle la durée** par un sablier et sa valeur, repli compris. Le toucher ouvre la durée. Désactivée : rien. Le sablier dit la conversation, la flamme reste au message éphémère.
+15. **Un échec se voit.** Hors ligne, la puce revient sur la durée réelle, une note le dit et propose « Réessayer ». Le choix n'est pas mis en file.
+16. **Accessibilité.** Texte agrandi : les puces passent à la ligne, la valeur descend sous son nom, l'interrupteur reste au bord. Arabe : tout se retourne, cercle compris.
+
+## Où va ce qui existe déjà
+
+La référence est iOS. Rien ne se perd ; chaque plateforme part de sa propre liste dans son issue.
+
+| Aujourd'hui | Demain |
+|---|---|
+| Onglet « Options » : Nom personnalisé, Favori, Épingler, Catégorie, Étiquettes, Archiver, Quitter le groupe, Supprimer pour moi | Pour moi |
+| Onglet « Options » : Fond de la conversation ; feuille « Fond et accent » (Affichage, Modèles, Couleur unie, Photo, Mon accent) | Pour moi, sous l'aperçu ; la feuille reste derrière « Tout voir » |
+| Onglet « Options » : Muet, Mentions seulement | Pour moi, une seule ligne « Notifications » : Toutes, Mentions, Aucune |
+| Onglet « Options » : Sa batterie | Awa et moi, « Je reçois » |
+| Onglet « Options » : Rendre obsolète | Awa et moi, ou Le groupe |
+| Profil et feuille « Notre cercle » : niveaux, partages, blocages Bring, talkie et « ensemble » | Awa et moi ; le profil garde ses accès |
+| Réglages du groupe : bannière, avatar, titre, description, qui peut écrire, mode annonce, mode lent, membres, bannis, Supprimer pour tous | Le groupe |
+| Réglages du groupe : Traduction automatique | Retiré, voir la loi 7 |
+| Écran « Chiffrement » | Une ligne « Chiffrement » dans les deux cas, qui ouvre cet écran |
 
 ## Les textes
 
 | Cas | Texte |
 |---|---|
-| Privé | Les messages quittent la conversation 1 h après que tous les ont reçus. |
-| Groupe | Les messages quittent la conversation 1 h après l'envoi, reçus ou non. |
-| Désactivée | Les messages restent dans la conversation. |
-| Copie | Meeshy en garde une copie 13 mois, consultable seulement si un membre signale un abus. |
-| Copie, chiffré de bout en bout | Meeshy en garde une copie chiffrée 13 mois et ne peut pas la lire. Pour signaler un abus, un membre choisit les messages qu'il remet. |
-| Portée | Le changement vaut pour les messages suivants. |
+| Durée hors limites | 1 an maximum — 1 min minimum |
+| Hors ligne | Pas de connexion. La durée reste sur 1 h. — Réessayer |
 | Avis du fil | Awa a réglé la durée de vie sur 1 h |
 | Traces | Awa a épié la conversation · 3 fois — Kofi a fait une capture d'écran — Kofi a enregistré l'écran |
 
+Les phrases du lien restent à la première personne (« J'accorde », « Je partage avec Awa ») : elles évitent de mêler le « tu » des cercles et le « vous » des réglages.
+
 ## Composants du kit
 
-Rangées `MeeshyToggleRow` (K06), cartes `MeeshyGroupCard` (K43), titres `MeeshySectionHeader` en surtitre (K44), phrases et échec `MeeshyNote` (K46). Les six durées sont des rangées à coche (K06) et non des puces (K04) : elles se lisent d'un trait et tiennent en texte agrandi.
+Faces et notifications `MeeshySegmented` (K03), puces `MeeshyChipRow` (K04), curseurs `MeeshyLabeledSlider` (K05), lignes `MeeshyToggleRow` (K06), pastilles `MeeshyColorDots` (K07), zone libre `MeeshyField` (K08), vignettes `MeeshyTileStrip` (K19), cercle `MeeshyCircleScale` (K33), cartes `MeeshyGroupCard` (K43), titres `MeeshySectionHeader` (K44), échec `MeeshyNote` (K46).
 
 ## Les vues
 
-### La liste des réglages
+### En privé
 
 | Vue | Ce qu'elle montre |
 |---|---|
-| ![R1](reglages-conversation-vue-finale/vues/R1.png) | **R1 · Un groupe, vu par un admin.** Tout ce que l'application propose déjà est là, plus la durée de vie. Titre, description, durée, « Qui peut écrire » et mode lent s'ouvrent au toucher. Un oui ou un non se règle sur place. |
-| ![R2](reglages-conversation-vue-finale/vues/R2.png) | **R2 · Le même groupe, plus bas.** Membres, bannis et gestes rares gardent leur place. « Plus » est ouvert ici. Le créateur y trouve « Supprimer pour tous » au lieu de « Quitter ». |
-| ![R3](reglages-conversation-vue-finale/vues/R3.png) | **R3 · Une conversation privée.** Cette page n'existe pas aujourd'hui. Elle n'a qu'un réglage partagé. La phrase dessous évite d'ouvrir l'écran pour savoir ce que « 1 h » veut dire. |
-| ![R4](reglages-conversation-vue-finale/vues/R4.png) | **R4 · Un groupe, vu par un simple membre.** Les mêmes rangées au même endroit, sans flèche, interrupteur ni crayon. Un modérateur garde ce qu'il a déjà : titre, description et images. La phrase sur la copie gardée est écrite ici aussi, car elle concerne tout le monde. |
+| ![R1](reglages-conversation-vue-finale/vues/R1.png) | **R1 · « Pour moi ».** Ces choix ne changent que mon écran. L'aperçu les montre avant même que je quitte la page. |
+| ![R2](reglages-conversation-vue-finale/vues/R2.png) | **R2 · « Awa et moi ».** Notre cercle d'abord, puis la durée des messages, ce que je partage et ce que je reçois. Un partage que notre cercle n'ouvre pas n'apparaît pas. |
+
+### En groupe
+
+| Vue | Ce qu'elle montre |
+|---|---|
+| ![R3](reglages-conversation-vue-finale/vues/R3.png) | **R3 · « Le groupe », vu par un admin.** Tout ce qui existe déjà est là, plus la durée et le chiffrement. Le créateur a en plus « Supprimer pour tous ». |
+| ![R4](reglages-conversation-vue-finale/vues/R4.png) | **R4 · « Le groupe », vu par un simple membre.** Les mêmes lignes à la même place, à lire seulement. « Pour moi » lui reste entièrement ouvert. |
+| ![R5](reglages-conversation-vue-finale/vues/R5.png) | **R5 · « Pour moi », en groupe et en sombre.** Rivière et « Mentions » n'existent qu'en groupe. Ici, un accent Corail et une photo : mes bulles et l'aperçu suivent. |
+
+### Chaque affichage, avec le même échange
+
+| Vue | Ce qu'elle montre |
+|---|---|
+| ![A1](reglages-conversation-vue-finale/vues/A1.png) | **A1 · Bulles.** Mes messages à droite, les autres à gauche. |
+| ![A2](reglages-conversation-vue-finale/vues/A2.png) | **A2 · Script.** Sans bulle : un nom, puis le texte. |
+| ![A3](reglages-conversation-vue-finale/vues/A3.png) | **A3 · Focal.** Le message lu grandit, ses voisins reculent. |
+| ![A4](reglages-conversation-vue-finale/vues/A4.png) | **A4 · Résumé.** L'essentiel, puis « Reprendre le fil ». |
+| ![A5](reglages-conversation-vue-finale/vues/A5.png) | **A5 · Rivière, en groupe seulement.** Un couloir par personne. |
+| ![A6](reglages-conversation-vue-finale/vues/A6.png) | **A6 · Bulles, photo et accent Lagon.** Le fond, l'accent et l'affichage se combinent. |
+
+### Le fond en grand
+
+| Vue | Ce qu'elle montre |
+|---|---|
+| ![B1](reglages-conversation-vue-finale/vues/B1.png) | **B1 · « Tout voir » : fond et accent.** Cet écran existe déjà sur iPhone. Une photo se voile et se floute avec deux curseurs, et l'aperçu reste en haut. |
+
+### Le lien entre nous
+
+| Vue | Ce qu'elle montre |
+|---|---|
+| ![L1](reglages-conversation-vue-finale/vues/L1.png) | **L1 · Simple connaissance.** Le cercle n'ouvre presque rien. « Je partage » et « Je reçois » ne s'affichent pas encore. |
+| ![L2](reglages-conversation-vue-finale/vues/L2.png) | **L2 · Sang, des deux côtés.** Tout est ouvert. La liste « Je partage » s'allonge d'elle-même. |
 
 ### La durée de vie des messages
 
 | Vue | Ce qu'elle montre |
 |---|---|
-| ![D1](reglages-conversation-vue-finale/vues/D1.png) | **D1 · En privé : le temps part à la réception.** L'exemple change dès qu'on touche une durée. En privé, un message que l'autre n'a pas reçu ne compte pas encore son temps. |
-| ![D2](reglages-conversation-vue-finale/vues/D2.png) | **D2 · En groupe : le temps part à l'envoi.** Une personne absente peut manquer un message. L'exemple la nomme pour que l'admin le comprenne avant de choisir. |
-| ![D3](reglages-conversation-vue-finale/vues/D3.png) | **D3 · Conversation chiffrée de bout en bout.** Meeshy garde une copie, mais ne peut pas la lire. La note le dit, et dit aussi comment un abus peut être signalé. |
-| ![D4](reglages-conversation-vue-finale/vues/D4.png) | **D4 · Désactivée, comme au départ.** C'est l'état de toute conversation tant que personne n'a choisi. Rien ne quitte la conversation, donc rien d'autre à expliquer. |
+| ![D1](reglages-conversation-vue-finale/vues/D1.png) | **D1 · On tape une durée.** La valeur en clair suit la frappe. Le bouton rond l'applique ; d'ici là, « 1 h » reste en vigueur. |
+| ![D2](reglages-conversation-vue-finale/vues/D2.png) | **D2 · Elle est appliquée.** Aucune puce ne correspond, aucune n'est choisie. Quand le compte ne tombe pas juste, « ≈ » le dit. |
+| ![D3](reglages-conversation-vue-finale/vues/D3.png) | **D3 · Trop long.** La limite prend la place de la valeur, et rien ne s'applique. |
+| ![D4](reglages-conversation-vue-finale/vues/D4.png) | **D4 · Sans connexion.** Le choix n'est pas passé : l'ancienne durée reste cochée et l'écran le dit. |
 
 ### Dans la conversation
 
 | Vue | Ce qu'elle montre |
 |---|---|
-| ![F1](reglages-conversation-vue-finale/vues/F1.png) | **F1 · Un groupe : le réglage et les traces.** Une seule ligne par personne et par geste, avec son nombre. Même gris et même place qu'une arrivée. En haut, le sablier et « 1 h » : les toucher ouvre l'écran de la durée. |
-| ![F2](reglages-conversation-vue-finale/vues/F2.png) | **F2 · En privé, en-tête ouvert, mode sombre.** Quand l'en-tête montre le nom, la durée passe dessous, à la suite de ce qui y est déjà. Les traces suivent la durée choisie, comme les messages. Sans durée, elles restent, comme un appel. |
+| ![F1](reglages-conversation-vue-finale/vues/F1.png) | **F1 · Un groupe : le réglage et les traces.** Une seule ligne par personne et par geste, avec son nombre, à la même place qu'une arrivée. Toucher le sablier du haut ouvre la durée. |
+| ![F2](reglages-conversation-vue-finale/vues/F2.png) | **F2 · En privé, en-tête ouvert, en sombre.** Quand l'en-tête montre le nom, la durée passe dessous. |
 
-### Les états
+### Les cas difficiles
 
 | Vue | Ce qu'elle montre |
 |---|---|
-| ![E1](reglages-conversation-vue-finale/vues/E1.png) | **E1 · Réglages en mode sombre.** Mêmes rangées, mêmes valeurs. |
-| ![E2](reglages-conversation-vue-finale/vues/E2.png) | **E2 · Durée en mode sombre, sur 24 h.** L'exemple a suivi le choix : il compte maintenant en jours. |
-| ![E3](reglages-conversation-vue-finale/vues/E3.png) | **E3 · Réglages en texte agrandi.** La valeur passe sous le nom du réglage plutôt que d'être coupée. La page défile. |
-| ![E4](reglages-conversation-vue-finale/vues/E4.png) | **E4 · Durée en texte agrandi.** L'exemple se lit de haut en bas. Les six choix et la note suivent en défilant. |
-| ![E5](reglages-conversation-vue-finale/vues/E5.png) | **E5 · Réglages en arabe.** Tout se lit de droite à gauche : valeurs, flèches et interrupteurs. |
-| ![E6](reglages-conversation-vue-finale/vues/E6.png) | **E6 · Durée en arabe.** Le temps de l'exemple avance lui aussi vers la gauche. |
-| ![E7](reglages-conversation-vue-finale/vues/E7.png) | **E7 · Hors ligne, le choix n'est pas passé.** On avait touché « 24 h ». La coche revient sur la vraie valeur et l'écran le dit. Le choix n'attend pas en secret : il change la conversation de tout le monde, il doit donc partir quand on le demande. |
+| ![E1](reglages-conversation-vue-finale/vues/E1.png) | **E1 · Texte agrandi.** Rien n'est coupé : les puces passent à la ligne et les valeurs descendent sous leur nom. |
+| ![E2](reglages-conversation-vue-finale/vues/E2.png) | **E2 · En arabe.** Tout se lit de droite à gauche, cercle et puces compris. À faire relire par une personne arabophone. |

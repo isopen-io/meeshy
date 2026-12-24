@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Réglages d’une conversation, vue finale</title>
-<meta name="claude:search" content="Planche de design des réglages d'une conversation Meeshy : liste des réglages d'un groupe et d'une conversation privée, écran de la durée de vie des messages, lignes système du fil, états sombre, texte agrandi, arabe et hors ligne. Se lit en faisant défiler des écrans de téléphone dessinés.">
+<meta name="claude:search" content="Planche des réglages d’une conversation Meeshy : faces « Pour moi », « Awa et moi » et « Le groupe », aperçu, affichage bulles ou script, fond, accent, traduction, cercle d’amitié, durée de vie des messages en puces et en minutes, texte des conditions d’utilisation.">
 <style>
 /* Jetons copiés de packages/design-tokens/ios.css. */
 :root{--page:#F1F0F8;--pink:#1e1b4b;--pink2:#4b4872;--paper:#fff;--rule:#d9d6ec;--key:#4f46e5}
@@ -27,8 +27,8 @@ figcaption h3{margin:0 0 4px;font-size:18px;line-height:1.3}
 figcaption p{margin:0;font-size:15px;color:var(--pink2)}
 @media (max-width:480px){
   main{padding:28px 0 64px}
-  main>h1,main>.lead,main>h2,figcaption{padding-inline:16px}
-  .choix{margin-inline:12px;padding:18px 16px}
+  h1,.lead,main h2,figcaption{padding-inline:16px}
+  .choix{margin-inline:12px;padding:18px 16px}.choix h2{padding:0}
   .row{gap:52px}
 }
 
@@ -69,29 +69,11 @@ background:var(--surface);color:var(--ink);display:flex;flex-direction:column;li
 .r .a.plain{margin-inline-end:0}
 .r .v{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:190px}
 .big .r{padding-block:10px}.big .r .m{flex-grow:1000}.big .r .a{flex:1 1 auto;justify-content:space-between}.big .r .v{max-width:260px}
-.r .info{color:var(--ink3)}
 .sw{width:51px;height:31px;border-radius:16px;background:var(--off);position:relative;flex:none;margin-inline-end:4px}
 .sw::after{content:"";position:absolute;top:2px;inset-inline-start:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003}
 .sw.on{background:var(--accent)}.sw.on::after{inset-inline-start:22px}
-.r .ck{color:var(--tone)}
-.r.sel .m b{font-weight:650}
-/* K46 note */
-.note{display:flex;gap:8px;font-size:calc(12.5px*var(--t));line-height:1.4;padding:0 18px;color:var(--ink);flex:none}
-.note svg{color:var(--ink3);margin-top:1px}
-.notes{display:grid;gap:8px;margin-top:14px}
-.band{position:relative;display:flex;align-items:center;gap:8px;padding:6px 10px 6px 18px;border-radius:16px;background:color-mix(in srgb,#fbbf24 14%,var(--surface));font-size:calc(13px*var(--t));line-height:1.4;overflow:hidden;flex:none;margin-top:14px}
-.band::before{content:"";position:absolute;inset-block:0;inset-inline-start:0;width:3px;background:#fbbf24}
-.band p{flex:1}.band b{display:block;font-weight:650}
-.band .act{min-height:44px;display:grid;place-items:center;padding:0 8px;font-weight:650;color:var(--link);font-size:calc(14px*var(--t))}
 /* identité */
-.hero{flex:none;display:flex;flex-direction:column;align-items:center}
-.ban{width:100%;height:112px;border-radius:16px;position:relative;background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 60%,var(--surface)),color-mix(in srgb,var(--accent) 20%,var(--surface)))}
-.pill{position:absolute;inset-inline-end:8px;bottom:8px;display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:16px;font-size:12px;font-weight:600;color:#fff;background:#0e1117b8;border:1px solid #ffffff33}
 .av{border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;flex:none;position:relative;background:var(--c)}
-.hero .av{width:80px;height:80px;font-size:29px;box-shadow:0 0 0 3px var(--surface)}
-.ban+.av{margin-top:-40px}
-.av .pen{position:absolute;inset-inline-end:-5px;bottom:-4px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--card);border:1px solid var(--hair);color:var(--tone)}
-.hero h5{font-size:calc(20px*var(--t));font-weight:700;margin-top:10px}
 /* personnes */
 .p{position:relative;display:flex;align-items:center;gap:12px;min-height:58px;padding-block:6px;padding-inline:18px 8px}
 .p .av{width:40px;height:40px;font-size:15px}
@@ -100,34 +82,6 @@ background:var(--surface);color:var(--ink);display:flex;flex-direction:column;li
 .p .ib{color:var(--ink3)}
 .find{display:flex;align-items:center;gap:10px;min-height:46px;padding:0 18px;font-size:14px;color:var(--ink3)}
 .btnd{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;border-radius:23px;color:var(--danger);font-size:15px;font-weight:650;background:color-mix(in srgb,var(--danger) 8%,transparent);border:1px solid color-mix(in srgb,var(--danger) 34%,transparent)}
-.more{display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:0 18px;font-size:calc(13px*var(--t));font-weight:700;color:var(--ink3);margin-top:6px}
-.more .open{transform:rotate(90deg)}
-/* aperçu */
-.pv{padding:14px 18px 15px;display:grid;gap:14px}
-.bub{max-width:270px;width:fit-content;padding:9px 13px;border-radius:18px;font-size:calc(15px*var(--t));line-height:1.35}
-.bub.me{background:#6366f1;color:#fff;margin-inline-start:auto;border-end-end-radius:6px}
-.bub.him{background:color-mix(in srgb,var(--c) var(--other),transparent);border:1px solid color-mix(in srgb,var(--c) var(--otherline),transparent);border-end-start-radius:6px}
-.tl{display:flex;font-size:calc(12px*var(--t));color:var(--ink2);line-height:1.3;padding-top:12px}
-.tl .s{position:relative;padding-top:21px;flex:1 1 0}
-.tl .s:last-child{flex:none;width:92px}
-.tl .s b{display:block;color:var(--ink);font-size:calc(13px*var(--t));font-weight:700;font-variant-numeric:tabular-nums}
-.tl .s::before{box-sizing:border-box;content:"";position:absolute;top:0;inset-inline-start:0;width:12px;height:12px;border-radius:50%;background:var(--ink3);z-index:1}
-.tl .s:not(:last-child)::after{content:"";position:absolute;top:5px;inset-inline:12px 0;border-top:2px dotted var(--ink3)}
-.tl .run::before{background:var(--tone)}
-.tl .run:not(:last-child)::after{top:4px;border-top:4px solid var(--tone)}
-.tl .out::before{background:var(--card);border:3px solid var(--tone)}
-.tl .run em{position:absolute;top:-6px;inset-inline-start:calc(50% + 6px);transform:translateX(-50%);z-index:2;font-style:normal;font-weight:700;color:var(--surface);background:var(--tone);border-radius:12px;padding:3px 9px;white-space:nowrap}
-[dir=rtl] .tl .run em{transform:translateX(50%)}
-.big .tl{flex-direction:column;gap:0;padding-top:0}
-.big .tl .s,.big .tl .s:last-child{display:flex;flex-direction:column;align-items:flex-start;padding:0 0 14px 28px;width:auto;flex:none}
-.big .tl .s:last-child{padding-bottom:0}
-.big .tl .s::before{top:7px}
-.big .tl .s:not(:last-child)::after{top:19px;bottom:-7px;inset-inline:5px auto;border-top:0;border-inline-start:2px dotted var(--ink3)}
-.big .tl .run:not(:last-child)::after{inset-inline-start:4px;border-inline-start:4px solid var(--tone)}
-.big .tl .run em{position:static;transform:none;order:3;margin-top:6px;border-radius:16px}
-.who{display:flex;gap:9px;align-items:center;font-size:calc(13px*var(--t));line-height:1.35}
-.who .av{width:26px;height:26px;font-size:11px}
-.say{font-size:calc(14px*var(--t));font-weight:600;line-height:1.35;padding-top:13px;border-top:1px solid var(--hair)}
 /* fil */
 .th{display:flex;align-items:center;gap:4px;min-height:58px;padding:0 12px 0 4px;border-bottom:1px solid var(--hair);background:color-mix(in srgb,var(--card) 88%,transparent);flex:none}
 .th .av{width:44px;height:44px;font-size:16px;margin-inline-start:4px}
@@ -149,113 +103,361 @@ background:var(--surface);color:var(--ink);display:flex;flex-direction:column;li
 .cmp .add{width:44px;height:44px;border-radius:50%;border:1px solid var(--hair);display:grid;place-items:center}
 .cmp .fld{flex:1;height:44px;border-radius:22px;background:var(--card);border:1px solid var(--hair);display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 13px}
 .cmp .fld p{flex:1;font-size:16px}
+
+/* téléphone déroulé (toute la page) et carte seule */
+.dev.tall{height:auto;min-height:844px}
+.dev.tall .body{overflow:visible;padding-bottom:58px}
+.dev.mini{height:auto;overflow:visible;border-radius:30px;box-shadow:0 0 0 1px var(--rule);padding:16px;gap:0}
+.dev{--conv:#46BDCA;--sent:#6366f1;--sentink:#fff;--recu:color-mix(in srgb,var(--accent) var(--other),var(--surface))}
+.sec{justify-content:space-between;gap:12px;min-height:44px}
+.sec em{font-style:normal;font-size:calc(13px*var(--t));font-weight:600;letter-spacing:0;text-transform:none;color:var(--ink2);display:flex;align-items:center;gap:3px}
+.sec em.act{color:var(--link)}
+.r .lead{width:22px;color:var(--tone)}
+.r:has(.sw){flex-wrap:nowrap}.r .m{flex:1 1 auto;min-width:0}.r:has(.sw) .m{flex:1 1 0}.big .r:has(.lead) .a{margin-inline-start:34px}
+.r .m:has(small){flex-basis:0;min-width:min(calc(10em*var(--t)),100%)}
+.r.stop b{color:var(--danger)}.r.stop .lead{color:var(--danger)}
+/* aperçu épinglé : la conversation telle qu'elle sera */
+.apv{position:relative;display:flex;flex-direction:column;height:238px;border-radius:26px;overflow:hidden;border:1px solid var(--hair);flex:none;isolation:isolate}
+.apv .fd,.tile .fd{position:absolute;inset:0;z-index:-1;overflow:hidden}
+.fd svg{position:absolute;width:100%;height:100%}
+.fd::after{content:"";position:absolute;inset:0;background:var(--voile,transparent)}
+.apv .top{display:flex;align-items:center;gap:9px;height:48px;padding:0 10px 0 12px;background:color-mix(in srgb,var(--surface) 88%,transparent);border-bottom:1px solid var(--hair);flex:none}
+.apv .top .av{width:30px;height:30px;font-size:11.5px}
+.apv .top b{flex:1;min-width:0;font-size:15.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.apv .scn{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;gap:6px;padding:10px 12px 12px;overflow:hidden}
+.bub{max-width:278px;width:fit-content;padding:7px 12px 8px;border-radius:18px;font-size:calc(15px*var(--t));line-height:1.32;background:var(--recu);border:1px solid color-mix(in srgb,var(--accent) var(--otherline),transparent);border-end-start-radius:6px}
+.bub .q{display:block;font-size:12px;font-weight:700;color:var(--nc)}
+.bub.me{background:var(--sent);color:var(--sentink);border-color:transparent;margin-inline-start:auto;border-radius:18px;border-end-end-radius:6px}
+.bub .h{font-size:10.5px;opacity:.72;margin-inline-start:8px;white-space:nowrap}
+.sc{display:grid;grid-template-columns:22px minmax(0,1fr);gap:1px 8px;align-items:center}
+.sc .av{width:22px;height:22px;font-size:9px}
+.sc b{font-size:13px;font-weight:700;color:var(--ink)}.sc b.moi{color:var(--link)}
+.sc b small{font-weight:500;font-size:11px;color:var(--ink2);margin-inline-start:6px}
+.sc p{grid-column:2;font-size:15px;line-height:1.38}
+.sc.loin{opacity:.42;transform:scale(.93);transform-origin:left center}
+[dir=rtl] .sc.loin{transform-origin:right center}
+.sc.elu{background:color-mix(in srgb,var(--accent) 20%,var(--surface));border:1px solid color-mix(in srgb,var(--accent) 45%,transparent);border-radius:18px;padding:10px 12px;margin-inline:-2px;box-shadow:0 6px 18px #1e1b4b1f}
+.sc.elu p{font-size:18px;font-weight:600;line-height:1.3}
+.rs{flex:1;display:flex;flex-direction:column;gap:7px;padding-top:2px}
+.rs h6{margin:0;font-size:18px;font-weight:800;line-height:1.15}
+.rs small{font-size:13px;color:var(--ink2);margin-top:-4px}
+.rs p{display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-radius:12px;background:color-mix(in srgb,var(--surface) 88%,transparent);border:1px solid var(--hair);font-size:14px;font-weight:600}
+.rs span{margin-top:auto;height:36px;border-radius:18px;background:var(--sent);color:var(--sentink);display:grid;place-items:center;font-size:14px;font-weight:700}
+.rv{flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:7px}
+.rv div{width:212px;background:var(--surface);border:0 solid var(--pc);border-inline-start-width:3px;border-bottom-width:3px;border-start-end-radius:10px;padding:4px 10px 6px;font-size:14px;line-height:1.32}
+.rv div b{display:block;font-size:12px;font-weight:700;color:color-mix(in srgb,var(--pc) 78%,var(--ink))}
+/* K19 vignettes à aperçu */
+.strip{display:flex;gap:8px;margin-inline:-16px;padding:4px 16px 0;overflow:hidden;flex:none;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 40px),transparent)}
+[dir=rtl] .strip{-webkit-mask-image:linear-gradient(to left,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(to left,#000 calc(100% - 40px),transparent)}
+.strip.fin{-webkit-mask-image:none;mask-image:none}
+.tile{width:calc(64px + 14px*(var(--t) - 1));flex:none;text-align:center;font-size:calc(11px*var(--t));letter-spacing:-.01em;white-space:nowrap;font-weight:600;color:var(--ink2);line-height:1.25}
+.tile i{display:grid;place-items:center;position:relative;width:64px;height:84px;margin-inline:auto;border-radius:14px;overflow:hidden;border:1px solid var(--hair);background:var(--card);margin-bottom:7px;isolation:isolate;color:var(--tone)}
+.tile .fd>span{position:absolute;inset:0;width:200%;height:200%;transform:scale(.5);transform-origin:0 0}
+.tile em{display:block;font-style:normal;margin-inline:-8px}
+.strip.large .tile{width:76px}.strip.large .tile i{width:72px;height:96px}
+.strip.six{gap:4.4px}.strip.six .tile{width:56px}.strip.six .tile i,.strip.six .tile svg.m{width:56px;height:74px}.strip.six .tile.on i{outline-width:2px;outline-offset:1.5px}
+.tile.on{color:var(--ink);font-weight:750}.tile.on i{outline:2.5px solid var(--ink);outline-offset:2px}
+.tile svg.m{width:64px;height:84px;fill:none}
+/* K07 pastilles */
+.dots{display:flex;margin-inline:-16px;padding:0 9px;overflow:hidden;flex:none;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 40px),transparent)}
+.dots.wrap{display:grid;grid-template-columns:repeat(6,1fr);justify-items:center;-webkit-mask-image:none;mask-image:none;margin-inline:0;padding:0}
+.dots span{width:44px;height:44px;display:grid;place-items:center;flex:none;position:relative}
+.dots span::before{content:"";width:30px;height:30px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1px #0000001a}
+.dots .on::before{outline:2.5px solid var(--ink);outline-offset:2px}
+.dots .auto::before{background:linear-gradient(135deg,#6366f1 50%,var(--conv) 50%)}
+/* K04 puces, K03 segment */
+.chips{display:flex;flex-wrap:wrap;gap:8px 6px}
+.chip{display:inline-flex;align-items:center;min-height:36px;padding:3px 13px;border-radius:18px;font-size:calc(13.5px*var(--t));font-weight:600;line-height:1.2;background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.chip.on{background:var(--ink);color:var(--surface)}
+.seg{display:flex;padding:4px;border-radius:22px;background:color-mix(in srgb,var(--ink) 9%,transparent);flex:none}
+.seg.faces{margin-top:14px}
+.seg span{flex:1 1 0;min-height:36px;border-radius:18px;display:grid;place-items:center;text-align:center;font-size:calc(14px*var(--t));font-weight:700;line-height:1.15;padding:4px 10px}
+.seg .on{background:var(--ink);color:var(--surface)}
+.pad{padding:14px 16px 16px}
+/* durée de vie */
+.dur{padding:14px 16px 16px;display:grid;gap:13px;position:relative}
+.dur h6{margin:0;display:flex;align-items:center;gap:8px;font-size:calc(15px*var(--t));font-weight:600;line-height:1.25}
+.dur h6 svg{color:var(--tone)}
+.dur label{font-size:calc(12.5px*var(--t));font-weight:600;color:var(--ink2);margin-bottom:-7px}
+.libre{display:flex;flex-wrap:wrap;align-items:center;gap:8px 13px}
+.champ{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:46px;min-width:calc(142px*var(--t));border-radius:14px;padding:0 14px;background:color-mix(in srgb,var(--ink) 8%,transparent);font-size:calc(16px*var(--t));border:1.5px solid transparent}
+.champ b{font-weight:650;font-variant-numeric:tabular-nums}
+.champ b.car::after{content:"";display:inline-block;width:2px;height:1.1em;background:var(--link);vertical-align:-.2em;margin-inline-start:2px}
+.champ small{color:var(--ink2);font-size:calc(13px*var(--t))}
+.champ.vif{border-color:var(--link)}.champ.faux{border-color:var(--danger)}
+.egal{font-size:calc(17px*var(--t));font-weight:700}
+.egal.faux{color:var(--danger);font-size:calc(14px*var(--t))}
+.ok{width:46px;height:46px;border-radius:50%;background:var(--ink);color:var(--surface);display:grid;place-items:center;margin-inline-start:auto}
+.dur+.r::before,.dur+.dur::before{content:"";position:absolute;top:0;inset-inline:18px;height:1px;background:var(--hair)}
+.band{position:relative;display:flex;align-items:center;gap:8px;padding:6px 10px 6px 18px;border-radius:16px;background:color-mix(in srgb,#fbbf24 14%,var(--surface));font-size:calc(13px*var(--t));line-height:1.4;overflow:hidden;flex:none;margin-top:14px}
+.band::before{content:"";position:absolute;inset-block:0;inset-inline-start:0;width:3px;background:#fbbf24}
+.band p{flex:1}.band b{display:block;font-weight:650}
+.band .act{min-height:44px;display:grid;place-items:center;padding:0 8px;font-weight:650;color:var(--link);font-size:calc(14px*var(--t))}
+.dur .band{margin:0}
+/* notre cercle */
+.cer{padding:15px 16px 17px;display:grid;gap:13px}
+.cer h6{margin:0;font-size:calc(15px*var(--t));font-weight:600;line-height:1.3}.cer h6 em{font-style:normal;font-weight:800;color:var(--tone)}
+.bars{display:grid;grid-template-columns:28px repeat(6,minmax(0,1fr));gap:7px 5px;align-items:center;position:relative}
+.bars .l{grid-column:1/-1;display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:calc(13px*var(--t));color:var(--ink2)}
+.bars .l b{font-size:calc(15px*var(--t));color:var(--ink);font-weight:750}
+.bars .av{width:26px;height:26px;font-size:10px}
+.bars u{height:9px;border-radius:5px;background:color-mix(in srgb,var(--ink) 11%,transparent);text-decoration:none}
+.bars u.eux{background:var(--tone)}.bars u.nous{background:var(--link)}
+.bars .g{display:grid;place-items:center;height:24px;color:var(--ink3)}
+.bars .g.on{color:var(--tone)}
+.bars .hl{grid-row:2/5;align-self:stretch;margin:-6px -4px;border-radius:12px;background:color-mix(in srgb,var(--accent) 20%,transparent);border:1.5px solid color-mix(in srgb,var(--tone) 62%,transparent)}
+.cer .t{font-size:calc(13px*var(--t));font-weight:700;margin-bottom:-4px;line-height:1.3}
+.ouvre{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.big .ouvre{grid-template-columns:1fr}
+.ouvre span{display:flex;align-items:center;gap:9px;min-height:44px;padding:5px 9px 5px 6px;border-radius:14px;border:1px solid var(--hair);background:var(--surface);font-size:calc(13px*var(--t));font-weight:600;line-height:1.2}
+.ouvre i{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--accent) 24%,transparent);color:var(--tone)}
+.enplus{border:1.5px dashed color-mix(in srgb,var(--ink3) 45%,transparent);border-radius:14px;padding:10px 12px;font-size:calc(13px*var(--t));line-height:1.45;color:var(--ink2)}
+.manque{display:flex;gap:7px;align-items:center;font-size:calc(13px*var(--t));font-weight:600;line-height:1.35}
+.manque svg{color:var(--tone)}
+.cta{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;border-radius:23px;background:var(--ink);color:var(--surface);font-size:calc(15px*var(--t));font-weight:700}
+.vign{display:flex;gap:6px}
+.vign i{height:32px;border-radius:9px;background:linear-gradient(135deg,var(--accent),color-mix(in srgb,var(--accent) 35%,var(--surface)))}
+.vign i:first-child{width:52px}.vign i:last-child{width:32px;border-radius:50%;display:grid;place-items:center;color:#fff;font-style:normal;font-size:13px;font-weight:700;background:var(--accent2)}
+.fin2{display:grid;gap:10px;margin-top:22px}
+/* K05 curseur */
+.sl{position:relative;display:grid;grid-template-columns:48px 1fr 42px;align-items:center;gap:14px;min-height:48px;padding:0 18px;font-size:14.5px;font-weight:500}
+.sl u{height:4px;border-radius:2px;position:relative;background:linear-gradient(to right,var(--tone) var(--v),var(--off) var(--v))}
+.sl u::after{content:"";position:absolute;inset-inline-start:calc(var(--v) - 13px);top:-11px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 5px #0005}
+.sl b{font-weight:600;color:var(--ink2);text-align:end;font-variant-numeric:tabular-nums}
+.grp>.sl+.sl::before,.grp>.pad+.sl::before{content:"";position:absolute;top:0;inset-inline:18px;height:1px;background:var(--hair)}
+/* texte des conditions */
+.cgu{margin-top:24px;max-width:820px;padding:26px 28px;border-radius:20px;background:var(--paper);border:1px solid var(--rule)}
+.cgu h3{margin:0 0 12px;font-size:20px}.cgu p{margin:0 0 12px;font-size:16.5px;line-height:1.6}.cgu p:last-child{margin:0}
+@media (max-width:480px){.cgu{margin-inline:12px;padding:20px 16px}}
+a{color:var(--key)}
+.dev.duo{--conv:#7B9FB0}
 </style>
+<link rel="stylesheet" href="fonds.css">
 </head>
 <body>
 <main>
 <h1>Réglages d’une conversation</h1>
-<p class="lead">Chaque réglage se lit sans rien ouvrir. La durée de vie des messages a son écran, avec un exemple daté de ce qui va se passer. Les téléphones sont dessinés à taille réelle.</p>
+<p class="lead">L’aperçu reste en haut et change à chaque choix. Dessous, deux faces : ce qui ne concerne que moi, et ce qui concerne l’autre personne ou le groupe. Les téléphones sont dessinés à taille réelle, page déroulée.</p>
 <section class="choix">
 <h2>Ce que vous validez</h2>
 <ol>
-<li>Une rangée par réglage, avec sa valeur à droite. Le choix s’ouvre au toucher et s’applique tout de suite, sans bouton «&nbsp;Enregistrer&nbsp;».</li>
-<li>Une conversation privée a enfin sa page de réglages, et chacun des deux peut y changer la durée.</li>
-<li>Un membre d’un groupe voit les mêmes réglages, sans aucun bouton pour les changer.</li>
-<li>Le texte dit que Meeshy garde une copie 13 mois. Il ne promet jamais une disparition définitive.</li>
-<li>Les lignes «&nbsp;a épié&nbsp;», «&nbsp;a fait une capture&nbsp;» et «&nbsp;a enregistré l’écran&nbsp;» ont l’allure d’une arrivée, sans alarme.</li>
-<li>Un sablier et la durée restent visibles en haut de la conversation.</li>
+<li>Une seule page «&nbsp;Réglages&nbsp;», ouverte à tout le monde, en deux faces : «&nbsp;Pour moi&nbsp;», puis «&nbsp;Awa et moi&nbsp;» en privé ou «&nbsp;Le groupe&nbsp;».</li>
+<li>L’affichage (bulles, script, focal…), le fond, l’accent et la traduction se choisissent dans «&nbsp;Pour moi&nbsp;», sous l’aperçu.</li>
+<li>Le lien d’amitié est dans «&nbsp;Awa et moi&nbsp;» : le cercle, ce que chacun accorde, ce que je partage et ce que je reçois.</li>
+<li>La durée de vie se choisit par puces, ou se tape en minutes avec sa valeur en jours, en mois ou en années juste à côté.</li>
+<li>L’interrupteur «&nbsp;Traduction automatique&nbsp;» quitte les réglages du groupe : la traduction est maintenant un choix de chacun, dans «&nbsp;Pour moi&nbsp;».</li>
+<li>L’écran n’explique plus ce que Meeshy envoie ou garde. Ce texte part dans les conditions d’utilisation : <a href="#cgu">le voici, à relire</a>.</li>
 </ol>
 </section>
 <div id="root"></div>
+<h2 id="cgu">Le texte des conditions d’utilisation, à relire</h2>
+<section class="cgu">
+<h3>Durée de vie des messages</h3>
+<p>Dans une conversation, vous pouvez choisir combien de temps les messages restent affichés. Dans une conversation privée, chacun des deux peut fixer cette durée ; dans un groupe, ce sont les administrateurs. Une nouvelle durée s’applique aux messages envoyés ensuite.</p>
+<p>Dans une conversation privée, la durée commence quand votre correspondant a reçu le message. Une personne en mode fantôme ne déclenche rien : la durée commence alors à l’envoi. Si un message n’est jamais reçu, elle commence au plus tard trente jours après l’envoi. Dans un groupe, elle commence à l’envoi, que les membres aient reçu le message ou non : une personne absente peut donc ne jamais le voir.</p>
+<p>À la fin de cette durée, le message n’est plus affiché ni envoyé à personne. Il n’est pas détruit : Meeshy en garde une copie pendant treize mois, puis la détruit. Cette copie sert à une seule chose : permettre à un membre de la conversation de signaler un abus, comme un harcèlement.</p>
+<p>Personne chez Meeshy ne lit cette copie sans signalement. Quand un membre signale un abus, deux personnes de l’administration doivent donner leur accord avant de lire les messages signalés. Chaque lecture est enregistrée.</p>
+<p>Dans une conversation chiffrée de bout en bout, Meeshy garde la copie chiffrée et ne peut pas la lire. Pour signaler un abus, un membre choisit lui-même les messages qu’il remet à Meeshy.</p>
+<p>Quand vous apercevez une conversation sans l’ouvrir, faites une capture d’écran ou enregistrez l’écran, une ligne avec votre nom peut s’afficher dans la conversation. Le mode fantôme masque l’aperçu, pas la capture. Cette détection dépend des appareils : l’absence de ligne ne prouve pas qu’il n’y a pas eu de capture.</p>
+<p>La durée de vie ne protège pas d’une copie faite par un autre membre : une photo de l’écran, un message recopié ou transféré restent possibles.</p>
+</section>
+<div id="fin"></div>
 </main>
 <script>
-const G={"caretLeft": "<path d=\"M165.66,202.34a8,8,0,0,1-11.32,11.32l-80-80a8,8,0,0,1,0-11.32l80-80a8,8,0,0,1,11.32,11.32L91.31,128Z\"/>", "phone": "<path d=\"M222.37,158.46l-47.11-21.11-.13-.06a16,16,0,0,0-15.17,1.4,8.12,8.12,0,0,0-.75.56L134.87,160c-15.42-7.49-31.34-23.29-38.83-38.51l20.78-24.71c.2-.25.39-.5.57-.77a16,16,0,0,0,1.32-15.06l0-.12L97.54,33.64a16,16,0,0,0-16.62-9.52A56.26,56.26,0,0,0,32,80c0,79.4,64.6,144,144,144a56.26,56.26,0,0,0,55.88-48.92A16,16,0,0,0,222.37,158.46ZM176,208A128.14,128.14,0,0,1,48,80,40.2,40.2,0,0,1,82.87,40a.61.61,0,0,0,0,.12l21,47L83.2,111.86a6.13,6.13,0,0,0-.57.77,16,16,0,0,0-1,15.7c9.06,18.53,27.73,37.06,46.46,46.11a16,16,0,0,0,15.75-1.14,8.44,8.44,0,0,0,.74-.56L168.89,152l47,21.05h0s.08,0,.11,0A40.21,40.21,0,0,1,176,208Z\"/>", "magnifyingGlass": "<path d=\"M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z\"/>", "check": "<path d=\"M229.66,77.66l-128,128a8,8,0,0,1-11.32,0l-56-56a8,8,0,0,1,11.32-11.32L96,188.69,218.34,66.34a8,8,0,0,1,11.32,11.32Z\"/>", "microphone": "<path d=\"M128,176a48.05,48.05,0,0,0,48-48V64a48,48,0,0,0-96,0v64A48.05,48.05,0,0,0,128,176ZM96,64a32,32,0,0,1,64,0v64a32,32,0,0,1-64,0Zm40,143.6V240a8,8,0,0,1-16,0V207.6A80.11,80.11,0,0,1,48,128a8,8,0,0,1,16,0,64,64,0,0,0,128,0,8,8,0,0,1,16,0A80.11,80.11,0,0,1,136,207.6Z\"/>", "plus": "<path d=\"M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z\"/>", "smiley": "<path d=\"M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216ZM80,108a12,12,0,1,1,12,12A12,12,0,0,1,80,108Zm96,0a12,12,0,1,1-12-12A12,12,0,0,1,176,108Zm-1.07,48c-10.29,17.79-27.4,28-46.93,28s-36.63-10.2-46.92-28a8,8,0,1,1,13.84-8c7.47,12.91,19.21,20,33.08,20s25.61-7.1,33.07-20a8,8,0,0,1,13.86,8Z\"/>", "lock": "<path d=\"M208,80H176V56a48,48,0,0,0-96,0V80H48A16,16,0,0,0,32,96V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V96A16,16,0,0,0,208,80ZM96,56a32,32,0,0,1,64,0V80H96ZM208,208H48V96H208V208Zm-68-56a12,12,0,1,1-12-12A12,12,0,0,1,140,152Z\"/>", "caretRight": "<path d=\"M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z\"/>", "hourglass": "<path d=\"M200,75.64V40a16,16,0,0,0-16-16H72A16,16,0,0,0,56,40V76a16.07,16.07,0,0,0,6.4,12.8L114.67,128,62.4,167.2A16.07,16.07,0,0,0,56,180v36a16,16,0,0,0,16,16H184a16,16,0,0,0,16-16V180.36a16.09,16.09,0,0,0-6.35-12.77L141.27,128l52.38-39.6A16.05,16.05,0,0,0,200,75.64ZM184,216H72V180l56-42,56,42.35Zm0-140.36L128,118,72,76V40H184Z\"/>", "info": "<path d=\"M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm16-40a8,8,0,0,1-8,8,16,16,0,0,1-16-16V128a8,8,0,0,1,0-16,16,16,0,0,1,16,16v40A8,8,0,0,1,144,176ZM112,84a12,12,0,1,1,12,12A12,12,0,0,1,112,84Z\"/>", "userPlus": "<path d=\"M256,136a8,8,0,0,1-8,8H232v16a8,8,0,0,1-16,0V144H200a8,8,0,0,1,0-16h16V112a8,8,0,0,1,16,0v16h16A8,8,0,0,1,256,136Zm-57.87,58.85a8,8,0,0,1-12.26,10.3C165.75,181.19,138.09,168,108,168s-57.75,13.19-77.87,37.15a8,8,0,0,1-12.25-10.3c14.94-17.78,33.52-30.41,54.17-37.17a68,68,0,1,1,71.9,0C164.6,164.44,183.18,177.07,198.13,194.85ZM108,152a52,52,0,1,0-52-52A52.06,52.06,0,0,0,108,152Z\"/>", "eye": "<path d=\"M247.31,124.76c-.35-.79-8.82-19.58-27.65-38.41C194.57,61.26,162.88,48,128,48S61.43,61.26,36.34,86.35C17.51,105.18,9,124,8.69,124.76a8,8,0,0,0,0,6.5c.35.79,8.82,19.57,27.65,38.4C61.43,194.74,93.12,208,128,208s66.57-13.26,91.66-38.34c18.83-18.83,27.3-37.61,27.65-38.4A8,8,0,0,0,247.31,124.76ZM128,192c-30.78,0-57.67-11.19-79.93-33.25A133.47,133.47,0,0,1,25,128,133.33,133.33,0,0,1,48.07,97.25C70.33,75.19,97.22,64,128,64s57.67,11.19,79.93,33.25A133.46,133.46,0,0,1,231.05,128C223.84,141.46,192.43,192,128,192Zm0-112a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Z\"/>", "frameCorners": "<path d=\"M200,80v32a8,8,0,0,1-16,0V88H160a8,8,0,0,1,0-16h32A8,8,0,0,1,200,80ZM96,168H72V144a8,8,0,0,0-16,0v32a8,8,0,0,0,8,8H96a8,8,0,0,0,0-16ZM232,56V200a16,16,0,0,1-16,16H40a16,16,0,0,1-16-16V56A16,16,0,0,1,40,40H216A16,16,0,0,1,232,56ZM216,200V56H40V200H216Z\"/>", "record": "<path d=\"M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm0-160a72,72,0,1,0,72,72A72.08,72.08,0,0,0,128,56Zm0,128a56,56,0,1,1,56-56A56.06,56.06,0,0,1,128,184Z\"/>", "pencilSimple": "<path d=\"M227.31,73.37,182.63,28.68a16,16,0,0,0-22.63,0L36.69,152A15.86,15.86,0,0,0,32,163.31V208a16,16,0,0,0,16,16H92.69A15.86,15.86,0,0,0,104,219.31L227.31,96a16,16,0,0,0,0-22.63ZM92.69,208H48V163.31l88-88L180.69,120ZM192,108.68,147.31,64l24-24L216,84.68Z\"/>", "image": "<path d=\"M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40Zm0,16V158.75l-26.07-26.06a16,16,0,0,0-22.63,0l-20,20-44-44a16,16,0,0,0-22.62,0L40,149.37V56ZM40,172l52-52,80,80H40Zm176,28H194.63l-36-36,20-20L216,181.38V200ZM144,100a12,12,0,1,1,12,12A12,12,0,0,1,144,100Z\"/>", "dotsThree": "<path d=\"M140,128a12,12,0,1,1-12-12A12,12,0,0,1,140,128Zm56-12a12,12,0,1,0,12,12A12,12,0,0,0,196,116ZM60,116a12,12,0,1,0,12,12A12,12,0,0,0,60,116Z\"/>", "shield": "<path d=\"M208,40H48A16,16,0,0,0,32,56v56c0,52.72,25.52,84.67,46.93,102.19,23.06,18.86,46,25.27,47,25.53a8,8,0,0,0,4.2,0c1-.26,23.91-6.67,47-25.53C198.48,196.67,224,164.72,224,112V56A16,16,0,0,0,208,40Zm0,72c0,37.07-13.66,67.16-40.6,89.42A129.3,129.3,0,0,1,128,223.62a128.25,128.25,0,0,1-38.92-21.81C61.82,179.51,48,149.3,48,112l0-56,160,0Z\"/>", "shieldCheck": "<path d=\"M208,40H48A16,16,0,0,0,32,56v56c0,52.72,25.52,84.67,46.93,102.19,23.06,18.86,46,25.26,47,25.53a8,8,0,0,0,4.2,0c1-.27,23.91-6.67,47-25.53C198.48,196.67,224,164.72,224,112V56A16,16,0,0,0,208,40Zm0,72c0,37.07-13.66,67.16-40.6,89.42A129.3,129.3,0,0,1,128,223.62a128.25,128.25,0,0,1-38.92-21.81C61.82,179.51,48,149.3,48,112l0-56,160,0ZM82.34,141.66a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35a8,8,0,0,1,11.32,11.32l-56,56a8,8,0,0,1-11.32,0Z\"/>", "handPalm": "<path d=\"M188,88a27.75,27.75,0,0,0-12,2.71V60a28,28,0,0,0-41.36-24.6A28,28,0,0,0,80,44v6.71A27.75,27.75,0,0,0,68,48,28,28,0,0,0,40,76v76a88,88,0,0,0,176,0V116A28,28,0,0,0,188,88Zm12,64a72,72,0,0,1-144,0V76a12,12,0,0,1,24,0v44a8,8,0,0,0,16,0V44a12,12,0,0,1,24,0v68a8,8,0,0,0,16,0V60a12,12,0,0,1,24,0v68.67A48.08,48.08,0,0,0,120,176a8,8,0,0,0,16,0,32,32,0,0,1,32-32,8,8,0,0,0,8-8V116a12,12,0,0,1,24,0Z\"/>", "signOut": "<path d=\"M120,216a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V40a8,8,0,0,1,8-8h64a8,8,0,0,1,0,16H56V208h56A8,8,0,0,1,120,216Zm109.66-93.66-40-40a8,8,0,0,0-11.32,11.32L204.69,120H112a8,8,0,0,0,0,16h92.69l-26.35,26.34a8,8,0,0,0,11.32,11.32l40-40A8,8,0,0,0,229.66,122.34Z\"/>", "eyeSlash": "<path d=\"M53.92,34.62A8,8,0,1,0,42.08,45.38L61.32,66.55C25,88.84,9.38,123.2,8.69,124.76a8,8,0,0,0,0,6.5c.35.79,8.82,19.57,27.65,38.4C61.43,194.74,93.12,208,128,208a127.11,127.11,0,0,0,52.07-10.83l22,24.21a8,8,0,1,0,11.84-10.76Zm47.33,75.84,41.67,45.85a32,32,0,0,1-41.67-45.85ZM128,192c-30.78,0-57.67-11.19-79.93-33.25A133.16,133.16,0,0,1,25,128c4.69-8.79,19.66-33.39,47.35-49.38l18,19.75a48,48,0,0,0,63.66,70l14.73,16.2A112,112,0,0,1,128,192Zm6-95.43a8,8,0,0,1,3-15.72,48.16,48.16,0,0,1,38.77,42.64,8,8,0,0,1-7.22,8.71,6.39,6.39,0,0,1-.75,0,8,8,0,0,1-8-7.26A32.09,32.09,0,0,0,134,96.57Zm113.28,34.69c-.42.94-10.55,23.37-33.36,43.8a8,8,0,1,1-10.67-11.92A132.77,132.77,0,0,0,231.05,128a133.15,133.15,0,0,0-23.12-30.77C185.67,75.19,158.78,64,128,64a118.37,118.37,0,0,0-19.36,1.57A8,8,0,1,1,106,49.79,134,134,0,0,1,128,48c34.88,0,66.57,13.26,91.66,38.35,18.83,18.83,27.3,37.62,27.65,38.41A8,8,0,0,1,247.31,131.26Z\"/>", "camera": "<path d=\"M208,56H180.28L166.65,35.56A8,8,0,0,0,160,32H96a8,8,0,0,0-6.65,3.56L75.71,56H48A24,24,0,0,0,24,80V192a24,24,0,0,0,24,24H208a24,24,0,0,0,24-24V80A24,24,0,0,0,208,56Zm8,136a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V80a8,8,0,0,1,8-8H80a8,8,0,0,0,6.66-3.56L100.28,48h55.43l13.63,20.44A8,8,0,0,0,176,72h32a8,8,0,0,1,8,8ZM128,88a44,44,0,1,0,44,44A44.05,44.05,0,0,0,128,88Zm0,72a28,28,0,1,1,28-28A28,28,0,0,1,128,160Z\"/>", "at": "<path d=\"M128,24a104,104,0,0,0,0,208c21.51,0,44.1-6.48,60.43-17.33a8,8,0,0,0-8.86-13.33C166,210.38,146.21,216,128,216a88,88,0,1,1,88-88c0,26.45-10.88,32-20,32s-20-5.55-20-32V88a8,8,0,0,0-16,0v4.26a48,48,0,1,0,5.93,65.1c6,12,16.35,18.64,30.07,18.64,22.54,0,36-17.94,36-48A104.11,104.11,0,0,0,128,24Zm0,136a32,32,0,1,1,32-32A32,32,0,0,1,128,160Z\"/>", "magicWand": "<path d=\"M48,64a8,8,0,0,1,8-8H72V40a8,8,0,0,1,16,0V56h16a8,8,0,0,1,0,16H88V88a8,8,0,0,1-16,0V72H56A8,8,0,0,1,48,64ZM184,192h-8v-8a8,8,0,0,0-16,0v8h-8a8,8,0,0,0,0,16h8v8a8,8,0,0,0,16,0v-8h8a8,8,0,0,0,0-16Zm56-48H224V128a8,8,0,0,0-16,0v16H192a8,8,0,0,0,0,16h16v16a8,8,0,0,0,16,0V160h16a8,8,0,0,0,0-16ZM219.31,80,80,219.31a16,16,0,0,1-22.62,0L36.68,198.63a16,16,0,0,1,0-22.63L176,36.69a16,16,0,0,1,22.63,0l20.68,20.68A16,16,0,0,1,219.31,80Zm-54.63,32L144,91.31l-96,96L68.68,208ZM208,68.69,187.31,48l-32,32L176,100.69Z\"/>", "cloudSlash": "<path d=\"M53.92,34.62A8,8,0,1,0,42.08,45.38L81.32,88.55l-.06.12A65,65,0,0,0,72,88a64,64,0,0,0,0,128h88a87.34,87.34,0,0,0,31.8-5.93l10.28,11.31a8,8,0,1,0,11.84-10.76ZM160,200H72a48,48,0,0,1,0-96c1.1,0,2.2,0,3.3.12A88.4,88.4,0,0,0,72,128a8,8,0,0,0,16,0,72.25,72.25,0,0,1,5.06-26.54l87,95.7A71.66,71.66,0,0,1,160,200Zm88-72a87.89,87.89,0,0,1-22.35,58.61A8,8,0,0,1,213.71,176,72,72,0,0,0,117.37,70a8,8,0,0,1-9.48-12.89A88,88,0,0,1,248,128Z\"/>", "clock": "<path d=\"M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm64-88a8,8,0,0,1-8,8H128a8,8,0,0,1-8-8V72a8,8,0,0,1,16,0v48h48A8,8,0,0,1,192,128Z\"/>", "archive": "<path d=\"M224,48H32A16,16,0,0,0,16,64V88a16,16,0,0,0,16,16v88a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V104a16,16,0,0,0,16-16V64A16,16,0,0,0,224,48ZM208,192H48V104H208ZM224,88H32V64H224V88ZM96,136a8,8,0,0,1,8-8h48a8,8,0,0,1,0,16H104A8,8,0,0,1,96,136Z\"/>", "crown": "<path d=\"M40 84l44 36 44-68 44 68 44-36-18 108H58z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"16\" stroke-linejoin=\"round\"/>", "unban": "<path d=\"M188,88a27.75,27.75,0,0,0-12,2.71V60a28,28,0,0,0-41.36-24.6A28,28,0,0,0,80,44v6.71A27.75,27.75,0,0,0,68,48,28,28,0,0,0,40,76v76a88,88,0,0,0,176,0V116A28,28,0,0,0,188,88Zm12,64a72,72,0,0,1-144,0V76a12,12,0,0,1,24,0v44a8,8,0,0,0,16,0V44a12,12,0,0,1,24,0v68a8,8,0,0,0,16,0V60a12,12,0,0,1,24,0v68.67A48.08,48.08,0,0,0,120,176a8,8,0,0,0,16,0,32,32,0,0,1,32-32,8,8,0,0,0,8-8V116a12,12,0,0,1,24,0Z\"/><path d=\"M40 40L216 216\" fill=\"none\" stroke=\"var(--card)\" stroke-width=\"40\"/><path d=\"M40 40L216 216\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"16\" stroke-linecap=\"round\"/>"};
+const G={"caretLeft":"<path d=\"M165.66,202.34a8,8,0,0,1-11.32,11.32l-80-80a8,8,0,0,1,0-11.32l80-80a8,8,0,0,1,11.32,11.32L91.31,128Z\"/>","phone":"<path d=\"M222.37,158.46l-47.11-21.11-.13-.06a16,16,0,0,0-15.17,1.4,8.12,8.12,0,0,0-.75.56L134.87,160c-15.42-7.49-31.34-23.29-38.83-38.51l20.78-24.71c.2-.25.39-.5.57-.77a16,16,0,0,0,1.32-15.06l0-.12L97.54,33.64a16,16,0,0,0-16.62-9.52A56.26,56.26,0,0,0,32,80c0,79.4,64.6,144,144,144a56.26,56.26,0,0,0,55.88-48.92A16,16,0,0,0,222.37,158.46ZM176,208A128.14,128.14,0,0,1,48,80,40.2,40.2,0,0,1,82.87,40a.61.61,0,0,0,0,.12l21,47L83.2,111.86a6.13,6.13,0,0,0-.57.77,16,16,0,0,0-1,15.7c9.06,18.53,27.73,37.06,46.46,46.11a16,16,0,0,0,15.75-1.14,8.44,8.44,0,0,0,.74-.56L168.89,152l47,21.05h0s.08,0,.11,0A40.21,40.21,0,0,1,176,208Z\"/>","magnifyingGlass":"<path d=\"M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z\"/>","check":"<path d=\"M229.66,77.66l-128,128a8,8,0,0,1-11.32,0l-56-56a8,8,0,0,1,11.32-11.32L96,188.69,218.34,66.34a8,8,0,0,1,11.32,11.32Z\"/>","microphone":"<path d=\"M128,176a48.05,48.05,0,0,0,48-48V64a48,48,0,0,0-96,0v64A48.05,48.05,0,0,0,128,176ZM96,64a32,32,0,0,1,64,0v64a32,32,0,0,1-64,0Zm40,143.6V240a8,8,0,0,1-16,0V207.6A80.11,80.11,0,0,1,48,128a8,8,0,0,1,16,0,64,64,0,0,0,128,0,8,8,0,0,1,16,0A80.11,80.11,0,0,1,136,207.6Z\"/>","plus":"<path d=\"M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z\"/>","smiley":"<path d=\"M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216ZM80,108a12,12,0,1,1,12,12A12,12,0,0,1,80,108Zm96,0a12,12,0,1,1-12-12A12,12,0,0,1,176,108Zm-1.07,48c-10.29,17.79-27.4,28-46.93,28s-36.63-10.2-46.92-28a8,8,0,1,1,13.84-8c7.47,12.91,19.21,20,33.08,20s25.61-7.1,33.07-20a8,8,0,0,1,13.86,8Z\"/>","lock":"<path d=\"M208,80H176V56a48,48,0,0,0-96,0V80H48A16,16,0,0,0,32,96V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V96A16,16,0,0,0,208,80ZM96,56a32,32,0,0,1,64,0V80H96ZM208,208H48V96H208V208Zm-68-56a12,12,0,1,1-12-12A12,12,0,0,1,140,152Z\"/>","caretRight":"<path d=\"M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z\"/>","hourglass":"<path d=\"M200,75.64V40a16,16,0,0,0-16-16H72A16,16,0,0,0,56,40V76a16.07,16.07,0,0,0,6.4,12.8L114.67,128,62.4,167.2A16.07,16.07,0,0,0,56,180v36a16,16,0,0,0,16,16H184a16,16,0,0,0,16-16V180.36a16.09,16.09,0,0,0-6.35-12.77L141.27,128l52.38-39.6A16.05,16.05,0,0,0,200,75.64ZM184,216H72V180l56-42,56,42.35Zm0-140.36L128,118,72,76V40H184Z\"/>","info":"<path d=\"M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm16-40a8,8,0,0,1-8,8,16,16,0,0,1-16-16V128a8,8,0,0,1,0-16,16,16,0,0,1,16,16v40A8,8,0,0,1,144,176ZM112,84a12,12,0,1,1,12,12A12,12,0,0,1,112,84Z\"/>","userPlus":"<path d=\"M256,136a8,8,0,0,1-8,8H232v16a8,8,0,0,1-16,0V144H200a8,8,0,0,1,0-16h16V112a8,8,0,0,1,16,0v16h16A8,8,0,0,1,256,136Zm-57.87,58.85a8,8,0,0,1-12.26,10.3C165.75,181.19,138.09,168,108,168s-57.75,13.19-77.87,37.15a8,8,0,0,1-12.25-10.3c14.94-17.78,33.52-30.41,54.17-37.17a68,68,0,1,1,71.9,0C164.6,164.44,183.18,177.07,198.13,194.85ZM108,152a52,52,0,1,0-52-52A52.06,52.06,0,0,0,108,152Z\"/>","eye":"<path d=\"M247.31,124.76c-.35-.79-8.82-19.58-27.65-38.41C194.57,61.26,162.88,48,128,48S61.43,61.26,36.34,86.35C17.51,105.18,9,124,8.69,124.76a8,8,0,0,0,0,6.5c.35.79,8.82,19.57,27.65,38.4C61.43,194.74,93.12,208,128,208s66.57-13.26,91.66-38.34c18.83-18.83,27.3-37.61,27.65-38.4A8,8,0,0,0,247.31,124.76ZM128,192c-30.78,0-57.67-11.19-79.93-33.25A133.47,133.47,0,0,1,25,128,133.33,133.33,0,0,1,48.07,97.25C70.33,75.19,97.22,64,128,64s57.67,11.19,79.93,33.25A133.46,133.46,0,0,1,231.05,128C223.84,141.46,192.43,192,128,192Zm0-112a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Z\"/>","frameCorners":"<path d=\"M200,80v32a8,8,0,0,1-16,0V88H160a8,8,0,0,1,0-16h32A8,8,0,0,1,200,80ZM96,168H72V144a8,8,0,0,0-16,0v32a8,8,0,0,0,8,8H96a8,8,0,0,0,0-16ZM232,56V200a16,16,0,0,1-16,16H40a16,16,0,0,1-16-16V56A16,16,0,0,1,40,40H216A16,16,0,0,1,232,56ZM216,200V56H40V200H216Z\"/>","record":"<path d=\"M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm0-160a72,72,0,1,0,72,72A72.08,72.08,0,0,0,128,56Zm0,128a56,56,0,1,1,56-56A56.06,56.06,0,0,1,128,184Z\"/>","pencilSimple":"<path d=\"M227.31,73.37,182.63,28.68a16,16,0,0,0-22.63,0L36.69,152A15.86,15.86,0,0,0,32,163.31V208a16,16,0,0,0,16,16H92.69A15.86,15.86,0,0,0,104,219.31L227.31,96a16,16,0,0,0,0-22.63ZM92.69,208H48V163.31l88-88L180.69,120ZM192,108.68,147.31,64l24-24L216,84.68Z\"/>","image":"<path d=\"M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40Zm0,16V158.75l-26.07-26.06a16,16,0,0,0-22.63,0l-20,20-44-44a16,16,0,0,0-22.62,0L40,149.37V56ZM40,172l52-52,80,80H40Zm176,28H194.63l-36-36,20-20L216,181.38V200ZM144,100a12,12,0,1,1,12,12A12,12,0,0,1,144,100Z\"/>","dotsThree":"<path d=\"M140,128a12,12,0,1,1-12-12A12,12,0,0,1,140,128Zm56-12a12,12,0,1,0,12,12A12,12,0,0,0,196,116ZM60,116a12,12,0,1,0,12,12A12,12,0,0,0,60,116Z\"/>","shield":"<path d=\"M208,40H48A16,16,0,0,0,32,56v56c0,52.72,25.52,84.67,46.93,102.19,23.06,18.86,46,25.27,47,25.53a8,8,0,0,0,4.2,0c1-.26,23.91-6.67,47-25.53C198.48,196.67,224,164.72,224,112V56A16,16,0,0,0,208,40Zm0,72c0,37.07-13.66,67.16-40.6,89.42A129.3,129.3,0,0,1,128,223.62a128.25,128.25,0,0,1-38.92-21.81C61.82,179.51,48,149.3,48,112l0-56,160,0Z\"/>","shieldCheck":"<path d=\"M208,40H48A16,16,0,0,0,32,56v56c0,52.72,25.52,84.67,46.93,102.19,23.06,18.86,46,25.26,47,25.53a8,8,0,0,0,4.2,0c1-.27,23.91-6.67,47-25.53C198.48,196.67,224,164.72,224,112V56A16,16,0,0,0,208,40Zm0,72c0,37.07-13.66,67.16-40.6,89.42A129.3,129.3,0,0,1,128,223.62a128.25,128.25,0,0,1-38.92-21.81C61.82,179.51,48,149.3,48,112l0-56,160,0ZM82.34,141.66a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35a8,8,0,0,1,11.32,11.32l-56,56a8,8,0,0,1-11.32,0Z\"/>","signOut":"<path d=\"M120,216a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V40a8,8,0,0,1,8-8h64a8,8,0,0,1,0,16H56V208h56A8,8,0,0,1,120,216Zm109.66-93.66-40-40a8,8,0,0,0-11.32,11.32L204.69,120H112a8,8,0,0,0,0,16h92.69l-26.35,26.34a8,8,0,0,0,11.32,11.32l40-40A8,8,0,0,0,229.66,122.34Z\"/>","camera":"<path d=\"M208,56H180.28L166.65,35.56A8,8,0,0,0,160,32H96a8,8,0,0,0-6.65,3.56L75.71,56H48A24,24,0,0,0,24,80V192a24,24,0,0,0,24,24H208a24,24,0,0,0,24-24V80A24,24,0,0,0,208,56Zm8,136a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V80a8,8,0,0,1,8-8H80a8,8,0,0,0,6.66-3.56L100.28,48h55.43l13.63,20.44A8,8,0,0,0,176,72h32a8,8,0,0,1,8,8ZM128,88a44,44,0,1,0,44,44A44.05,44.05,0,0,0,128,88Zm0,72a28,28,0,1,1,28-28A28,28,0,0,1,128,160Z\"/>","at":"<path d=\"M128,24a104,104,0,0,0,0,208c21.51,0,44.1-6.48,60.43-17.33a8,8,0,0,0-8.86-13.33C166,210.38,146.21,216,128,216a88,88,0,1,1,88-88c0,26.45-10.88,32-20,32s-20-5.55-20-32V88a8,8,0,0,0-16,0v4.26a48,48,0,1,0,5.93,65.1c6,12,16.35,18.64,30.07,18.64,22.54,0,36-17.94,36-48A104.11,104.11,0,0,0,128,24Zm0,136a32,32,0,1,1,32-32A32,32,0,0,1,128,160Z\"/>","magicWand":"<path d=\"M48,64a8,8,0,0,1,8-8H72V40a8,8,0,0,1,16,0V56h16a8,8,0,0,1,0,16H88V88a8,8,0,0,1-16,0V72H56A8,8,0,0,1,48,64ZM184,192h-8v-8a8,8,0,0,0-16,0v8h-8a8,8,0,0,0,0,16h8v8a8,8,0,0,0,16,0v-8h8a8,8,0,0,0,0-16Zm56-48H224V128a8,8,0,0,0-16,0v16H192a8,8,0,0,0,0,16h16v16a8,8,0,0,0,16,0V160h16a8,8,0,0,0,0-16ZM219.31,80,80,219.31a16,16,0,0,1-22.62,0L36.68,198.63a16,16,0,0,1,0-22.63L176,36.69a16,16,0,0,1,22.63,0l20.68,20.68A16,16,0,0,1,219.31,80Zm-54.63,32L144,91.31l-96,96L68.68,208ZM208,68.69,187.31,48l-32,32L176,100.69Z\"/>","cloudSlash":"<path d=\"M53.92,34.62A8,8,0,1,0,42.08,45.38L81.32,88.55l-.06.12A65,65,0,0,0,72,88a64,64,0,0,0,0,128h88a87.34,87.34,0,0,0,31.8-5.93l10.28,11.31a8,8,0,1,0,11.84-10.76ZM160,200H72a48,48,0,0,1,0-96c1.1,0,2.2,0,3.3.12A88.4,88.4,0,0,0,72,128a8,8,0,0,0,16,0,72.25,72.25,0,0,1,5.06-26.54l87,95.7A71.66,71.66,0,0,1,160,200Zm88-72a87.89,87.89,0,0,1-22.35,58.61A8,8,0,0,1,213.71,176,72,72,0,0,0,117.37,70a8,8,0,0,1-9.48-12.89A88,88,0,0,1,248,128Z\"/>","archive":"<path d=\"M224,48H32A16,16,0,0,0,16,64V88a16,16,0,0,0,16,16v88a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V104a16,16,0,0,0,16-16V64A16,16,0,0,0,224,48ZM208,192H48V104H208ZM224,88H32V64H224V88ZM96,136a8,8,0,0,1,8-8h48a8,8,0,0,1,0,16H104A8,8,0,0,1,96,136Z\"/>","crown":"<path d=\"M40 84l44 36 44-68 44 68 44-36-18 108H58z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"16\" stroke-linejoin=\"round\"/>","unban":"<path d=\"M188,88a27.75,27.75,0,0,0-12,2.71V60a28,28,0,0,0-41.36-24.6A28,28,0,0,0,80,44v6.71A27.75,27.75,0,0,0,68,48,28,28,0,0,0,40,76v76a88,88,0,0,0,176,0V116A28,28,0,0,0,188,88Zm12,64a72,72,0,0,1-144,0V76a12,12,0,0,1,24,0v44a8,8,0,0,0,16,0V44a12,12,0,0,1,24,0v68a8,8,0,0,0,16,0V60a12,12,0,0,1,24,0v68.67A48.08,48.08,0,0,0,120,176a8,8,0,0,0,16,0,32,32,0,0,1,32-32,8,8,0,0,0,8-8V116a12,12,0,0,1,24,0Z\"/><path d=\"M40 40L216 216\" fill=\"none\" stroke=\"var(--card)\" stroke-width=\"40\"/><path d=\"M40 40L216 216\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"16\" stroke-linecap=\"round\"/>","mapPin":"<path d=\"M128,64a40,40,0,1,0,40,40A40,40,0,0,0,128,64Zm0,64a24,24,0,1,1,24-24A24,24,0,0,1,128,128Zm0-112a88.1,88.1,0,0,0-88,88c0,31.4,14.51,64.68,42,96.25a254.19,254.19,0,0,0,41.45,38.3,8,8,0,0,0,9.18,0A254.19,254.19,0,0,0,174,200.25c27.45-31.57,42-64.85,42-96.25A88.1,88.1,0,0,0,128,16Zm0,206c-16.53-13-72-60.75-72-118a72,72,0,0,1,144,0C200,161.23,144.53,209,128,222Z\"/>","battery":"<path d=\"M200,56H32A24,24,0,0,0,8,80v96a24,24,0,0,0,24,24H200a24,24,0,0,0,24-24V80A24,24,0,0,0,200,56Zm8,120a8,8,0,0,1-8,8H32a8,8,0,0,1-8-8V80a8,8,0,0,1,8-8H200a8,8,0,0,1,8,8ZM144,96v64a8,8,0,0,1-16,0V96a8,8,0,0,1,16,0Zm-40,0v64a8,8,0,0,1-16,0V96a8,8,0,0,1,16,0ZM64,96v64a8,8,0,0,1-16,0V96a8,8,0,0,1,16,0Zm192,0v64a8,8,0,0,1-16,0V96a8,8,0,0,1,16,0Z\"/>","moon":"<path d=\"M233.54,142.23a8,8,0,0,0-8-2,88.08,88.08,0,0,1-109.8-109.8,8,8,0,0,0-10-10,104.84,104.84,0,0,0-52.91,37A104,104,0,0,0,136,224a103.09,103.09,0,0,0,62.52-20.88,104.84,104.84,0,0,0,37-52.91A8,8,0,0,0,233.54,142.23ZM188.9,190.34A88,88,0,0,1,65.66,67.11a89,89,0,0,1,31.4-26A106,106,0,0,0,96,56,104.11,104.11,0,0,0,200,160a106,106,0,0,0,14.92-1.06A89,89,0,0,1,188.9,190.34Z\"/>","music":"<path d=\"M212.92,17.69a8,8,0,0,0-6.86-1.45l-128,32A8,8,0,0,0,72,56V166.08A36,36,0,1,0,88,196V110.25l112-28v51.83A36,36,0,1,0,216,164V24A8,8,0,0,0,212.92,17.69ZM52,216a20,20,0,1,1,20-20A20,20,0,0,1,52,216ZM88,93.75V62.25l112-28v31.5ZM180,184a20,20,0,1,1,20-20A20,20,0,0,1,180,184Z\"/>","phoneCall":"<path d=\"M144.27,45.93a8,8,0,0,1,9.8-5.66,86.22,86.22,0,0,1,61.66,61.66,8,8,0,0,1-5.66,9.8A8.23,8.23,0,0,1,208,112a8,8,0,0,1-7.73-5.94,70.35,70.35,0,0,0-50.33-50.33A8,8,0,0,1,144.27,45.93Zm-2.33,41.8c13.79,3.68,22.65,12.54,26.33,26.33A8,8,0,0,0,176,120a8.23,8.23,0,0,0,2.07-.27,8,8,0,0,0,5.66-9.8c-5.12-19.16-18.5-32.54-37.66-37.66a8,8,0,1,0-4.13,15.46Zm81.94,95.35A56.26,56.26,0,0,1,168,232C88.6,232,24,167.4,24,88A56.26,56.26,0,0,1,72.92,32.12a16,16,0,0,1,16.62,9.52l21.12,47.15,0,.12A16,16,0,0,1,109.39,104c-.18.27-.37.52-.57.77L88,129.45c7.49,15.22,23.41,31,38.83,38.51l24.34-20.71a8.12,8.12,0,0,1,.75-.56,16,16,0,0,1,15.17-1.4l.13.06,47.11,21.11A16,16,0,0,1,223.88,183.08Zm-15.88-2s-.07,0-.11,0h0l-47-21.05-24.35,20.71a8.44,8.44,0,0,1-.74.56,16,16,0,0,1-15.75,1.14c-18.73-9.05-37.4-27.58-46.46-46.11a16,16,0,0,1,1-15.7,6.13,6.13,0,0,1,.57-.77L96,95.15l-21-47a.61.61,0,0,1,0-.12A40.2,40.2,0,0,0,40,88,128.14,128.14,0,0,0,168,216,40.21,40.21,0,0,0,208,181.07Z\"/>","handWaving":"<path d=\"M220.17,100,202.86,70a28,28,0,0,0-38.24-10.25,27.69,27.69,0,0,0-9,8.34L138.2,38a28,28,0,0,0-48.48,0A28,28,0,0,0,48.15,74l1.59,2.76A27.67,27.67,0,0,0,38,80.41a28,28,0,0,0-10.24,38.25l40,69.32a87.47,87.47,0,0,0,53.43,41,88.56,88.56,0,0,0,22.92,3,88,88,0,0,0,76.06-132Zm-6.66,62.64A72,72,0,0,1,81.62,180l-40-69.32a12,12,0,0,1,20.78-12L81.63,132a8,8,0,1,0,13.85-8L62,66A12,12,0,1,1,82.78,54L114,108a8,8,0,1,0,13.85-8L103.57,58h0a12,12,0,1,1,20.78-12l33.42,57.9a48,48,0,0,0-5.54,60.6,8,8,0,0,0,13.24-9A32,32,0,0,1,172.78,112a8,8,0,0,0,2.13-10.4L168.23,90A12,12,0,1,1,189,78l17.31,30A71.56,71.56,0,0,1,213.51,162.62ZM184.25,31.71A8,8,0,0,1,194,26a59.62,59.62,0,0,1,36.53,28l.33.57a8,8,0,1,1-13.85,8l-.33-.57a43.67,43.67,0,0,0-26.8-20.5A8,8,0,0,1,184.25,31.71ZM80.89,237a8,8,0,0,1-11.23,1.33A119.56,119.56,0,0,1,40.06,204a8,8,0,0,1,13.86-8,103.67,103.67,0,0,0,25.64,29.72A8,8,0,0,1,80.89,237Z\"/>","globe":"<path d=\"M128,24h0A104,104,0,1,0,232,128,104.12,104.12,0,0,0,128,24Zm88,104a87.61,87.61,0,0,1-3.33,24H174.16a157.44,157.44,0,0,0,0-48h38.51A87.61,87.61,0,0,1,216,128ZM102,168H154a115.11,115.11,0,0,1-26,45A115.27,115.27,0,0,1,102,168Zm-3.9-16a140.84,140.84,0,0,1,0-48h59.88a140.84,140.84,0,0,1,0,48ZM40,128a87.61,87.61,0,0,1,3.33-24H81.84a157.44,157.44,0,0,0,0,48H43.33A87.61,87.61,0,0,1,40,128ZM154,88H102a115.11,115.11,0,0,1,26-45A115.27,115.27,0,0,1,154,88Zm52.33,0H170.71a135.28,135.28,0,0,0-22.3-45.6A88.29,88.29,0,0,1,206.37,88ZM107.59,42.4A135.28,135.28,0,0,0,85.29,88H49.63A88.29,88.29,0,0,1,107.59,42.4ZM49.63,168H85.29a135.28,135.28,0,0,0,22.3,45.6A88.29,88.29,0,0,1,49.63,168Zm98.78,45.6a135.28,135.28,0,0,0,22.3-45.6h35.66A88.29,88.29,0,0,1,148.41,213.6Z\"/>","usersThree":"<path d=\"M244.8,150.4a8,8,0,0,1-11.2-1.6A51.6,51.6,0,0,0,192,128a8,8,0,0,1-7.37-4.89,8,8,0,0,1,0-6.22A8,8,0,0,1,192,112a24,24,0,1,0-23.24-30,8,8,0,1,1-15.5-4A40,40,0,1,1,219,117.51a67.94,67.94,0,0,1,27.43,21.68A8,8,0,0,1,244.8,150.4ZM190.92,212a8,8,0,1,1-13.84,8,57,57,0,0,0-98.16,0,8,8,0,1,1-13.84-8,72.06,72.06,0,0,1,33.74-29.92,48,48,0,1,1,58.36,0A72.06,72.06,0,0,1,190.92,212ZM128,176a32,32,0,1,0-32-32A32,32,0,0,0,128,176ZM72,120a8,8,0,0,0-8-8A24,24,0,1,1,87.24,82a8,8,0,1,0,15.5-4A40,40,0,1,0,37,117.51,67.94,67.94,0,0,0,9.6,139.19a8,8,0,1,0,12.8,9.61A51.6,51.6,0,0,1,64,128,8,8,0,0,0,72,120Z\"/>","handshake":"<path d=\"M254.3,107.91,228.78,56.85a16,16,0,0,0-21.47-7.15L182.44,62.13,130.05,48.27a8.14,8.14,0,0,0-4.1,0L73.56,62.13,48.69,49.7a16,16,0,0,0-21.47,7.15L1.7,107.9a16,16,0,0,0,7.15,21.47l27,13.51,55.49,39.63a8.06,8.06,0,0,0,2.71,1.25l64,16a8,8,0,0,0,7.6-2.1l55.07-55.08,26.42-13.21a16,16,0,0,0,7.15-21.46Zm-54.89,33.37L165,113.72a8,8,0,0,0-10.68.61C136.51,132.27,116.66,130,104,122L147.24,80h31.81l27.21,54.41ZM41.53,64,62,74.22,36.43,125.27,16,115.06Zm116,119.13L99.42,168.61l-49.2-35.14,28-56L128,64.28l9.8,2.59-45,43.68-.08.09a16,16,0,0,0,2.72,24.81c20.56,13.13,45.37,11,64.91-5L188,152.66Zm62-57.87-25.52-51L214.47,64,240,115.06Zm-87.75,92.67a8,8,0,0,1-7.75,6.06,8.13,8.13,0,0,1-1.95-.24L80.41,213.33a7.89,7.89,0,0,1-2.71-1.25L51.35,193.26a8,8,0,0,1,9.3-13l25.11,17.94L126,208.24A8,8,0,0,1,131.82,217.94Z\"/>","flame":"<path d=\"M173.79,51.48a221.25,221.25,0,0,0-41.67-34.34,8,8,0,0,0-8.24,0A221.25,221.25,0,0,0,82.21,51.48C54.59,80.48,40,112.47,40,144a88,88,0,0,0,176,0C216,112.47,201.41,80.48,173.79,51.48ZM96,184c0-27.67,22.53-47.28,32-54.3,9.48,7,32,26.63,32,54.3a32,32,0,0,1-64,0Zm77.27,15.93A47.8,47.8,0,0,0,176,184c0-44-42.09-69.79-43.88-70.86a8,8,0,0,0-8.24,0C122.09,114.21,80,140,80,184a47.8,47.8,0,0,0,2.73,15.93A71.88,71.88,0,0,1,56,144c0-34.41,20.4-63.15,37.52-81.19A216.21,216.21,0,0,1,128,33.54a215.77,215.77,0,0,1,34.48,29.27C193.49,95.5,200,125,200,144A71.88,71.88,0,0,1,173.27,199.93Z\"/>","drop":"<path d=\"M174,47.75a254.19,254.19,0,0,0-41.45-38.3,8,8,0,0,0-9.18,0A254.19,254.19,0,0,0,82,47.75C54.51,79.32,40,112.6,40,144a88,88,0,0,0,176,0C216,112.6,201.49,79.32,174,47.75ZM128,216a72.08,72.08,0,0,1-72-72c0-57.23,55.47-105,72-118,16.53,13,72,60.75,72,118A72.08,72.08,0,0,1,128,216Zm55.89-62.66a57.6,57.6,0,0,1-46.56,46.55A8.75,8.75,0,0,1,136,200a8,8,0,0,1-1.32-15.89c16.57-2.79,30.63-16.85,33.44-33.45a8,8,0,0,1,15.78,2.68Z\"/>","radio":"<path d=\"M104,168a8,8,0,0,1-8,8H64a8,8,0,0,1,0-16H96A8,8,0,0,1,104,168Zm-8-40H64a8,8,0,0,0,0,16H96a8,8,0,0,0,0-16Zm0-32H64a8,8,0,0,0,0,16H96a8,8,0,0,0,0-16ZM232,80V192a16,16,0,0,1-16,16H40a16,16,0,0,1-16-16V72a8,8,0,0,1,5.7-7.66l160-48a8,8,0,0,1,4.6,15.33L86.51,64H216A16,16,0,0,1,232,80ZM216,192V80H40V192H216Zm-16-56a40,40,0,1,1-40-40A40,40,0,0,1,200,136Zm-16,0a24,24,0,1,0-24,24A24,24,0,0,0,184,136Z\"/>","monitorPlay":"<path d=\"M208,40H48A24,24,0,0,0,24,64V176a24,24,0,0,0,24,24H208a24,24,0,0,0,24-24V64A24,24,0,0,0,208,40Zm8,136a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V64a8,8,0,0,1,8-8H208a8,8,0,0,1,8,8Zm-48,48a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,224Zm-3.56-110.66-48-32A8,8,0,0,0,104,88v64a8,8,0,0,0,12.44,6.66l48-32a8,8,0,0,0,0-13.32ZM120,137.05V103l25.58,17Z\"/>","phoneSlash":"<path d=\"M53.93,34.62A8,8,0,1,0,42.09,45.38L69.68,75.74a141.26,141.26,0,0,0-45.27,30.44c-20,20-21.92,49.46-4.69,71.67a16,16,0,0,0,18.38,5.07l49-17.37.29-.11a16,16,0,0,0,9.75-11.72l5.9-29.51a75.89,75.89,0,0,1,8.56-2.4l90.51,99.57a8,8,0,1,0,11.84-10.76Zm43.7,74.52a16,16,0,0,0-10.32,11.94l-5.9,29.5-48.78,17.3c-.1,0-.17.13-.27.17-12.33-15.9-11-36.22,3.36-50.56a125.79,125.79,0,0,1,45.47-29.1l18.3,20.14C98.87,108.73,98.25,108.92,97.63,109.14Zm138.65,68.71a16,16,0,0,1-18.38,5.07l-9.25-3.28A8,8,0,0,1,214,164.56l9.37,3.32.3.12c12.3-15.85,11-36.17-3.39-50.51-25.66-25.66-61.88-39.27-99.35-37.31a8,8,0,1,1-.83-16c42-2.19,82.63,13.1,111.49,42C251.58,126.17,253.51,155.64,236.28,177.85Z\"/>","bring":"<path d=\"M160.22,24V8a8,8,0,0,1,16,0V24a8,8,0,0,1-16,0ZM196.1,41a7.91,7.91,0,0,0,4.17,1.17,8,8,0,0,0,6.84-3.83l8-13.11a8,8,0,0,0-13.68-8.33l-8,13.1A8,8,0,0,0,196.1,41Zm47.51,12.59a8,8,0,0,0-10.08-5.16l-15.06,4.85a8,8,0,0,0,2.46,15.62,8.15,8.15,0,0,0,2.46-.39l15.05-4.85A8,8,0,0,0,243.61,53.55ZM217,97.58a80.22,80.22,0,0,1-10.22,94c-.34,1.73-.72,3.46-1.19,5.18A80.17,80.17,0,0,1,58.77,216L23.5,155a26,26,0,0,1,19.24-38.79l-3-5.2a26,26,0,0,1,19.2-38.78L58.24,71A26,26,0,0,1,95.47,36.53,26.06,26.06,0,0,1,140.3,37l12.26,21.2A26.07,26.07,0,0,1,195.81,61ZM109.07,55l0,0h0l25,43.17a26,26,0,0,1,17.33-10L126.42,45a10,10,0,1,0-17.35,10ZM72.12,63l6.46,11.17a26.05,26.05,0,0,1,17.32-10L89.45,53A10,10,0,1,0,72.12,63Zm111.54,81-20.22-35a10,10,0,0,0-17.74,9.25L158.3,140a8,8,0,0,1-13.87,8l-36.5-63A10,10,0,1,0,90.58,95l26.05,45a8,8,0,0,1-13.87,8L71,93h0l0,0a10,10,0,0,0-17.33,10l35.22,61A8,8,0,0,1,75,172L54.72,137a10,10,0,0,0-17.34,10l35.27,61a64.12,64.12,0,0,0,117.42-15.44A63.52,63.52,0,0,0,183.66,144Zm19.41-38.42L181.93,69A10,10,0,0,0,164.55,79l33,57.05A80.2,80.2,0,0,1,207,161.51,64.23,64.23,0,0,0,203.07,105.58Z\"/>","prohibit":"<path d=\"M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm88,104a87.56,87.56,0,0,1-20.41,56.28L71.72,60.4A88,88,0,0,1,216,128ZM40,128A87.56,87.56,0,0,1,60.41,71.72L184.28,195.6A88,88,0,0,1,40,128Z\"/>","flag":"<path d=\"M42.76,50A8,8,0,0,0,40,56V224a8,8,0,0,0,16,0V179.77c26.79-21.16,49.87-9.75,76.45,3.41,16.4,8.11,34.06,16.85,53,16.85,13.93,0,28.54-4.75,43.82-18a8,8,0,0,0,2.76-6V56A8,8,0,0,0,218.76,50c-28,24.23-51.72,12.49-79.21-1.12C111.07,34.76,78.78,18.79,42.76,50ZM216,172.25c-26.79,21.16-49.87,9.74-76.45-3.41-25-12.35-52.81-26.13-83.55-8.4V59.79c26.79-21.16,49.87-9.75,76.45,3.4,25,12.35,52.82,26.13,83.55,8.4Z\"/>","trash":"<path d=\"M216,48H176V40a24,24,0,0,0-24-24H104A24,24,0,0,0,80,40v8H40a8,8,0,0,0,0,16h8V208a16,16,0,0,0,16,16H192a16,16,0,0,0,16-16V64h8a8,8,0,0,0,0-16ZM96,40a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8v8H96Zm96,168H64V64H192ZM112,104v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm48,0v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Z\"/>","newspaper":"<path d=\"M88,112a8,8,0,0,1,8-8h80a8,8,0,0,1,0,16H96A8,8,0,0,1,88,112Zm8,40h80a8,8,0,0,0,0-16H96a8,8,0,0,0,0,16ZM232,64V184a24,24,0,0,1-24,24H32A24,24,0,0,1,8,184.11V88a8,8,0,0,1,16,0v96a8,8,0,0,0,16,0V64A16,16,0,0,1,56,48H216A16,16,0,0,1,232,64Zm-16,0H56V184a23.84,23.84,0,0,1-1.37,8H208a8,8,0,0,0,8-8Z\"/>","reset":"<path d=\"M224,128a96,96,0,0,1-94.71,96H128A95.38,95.38,0,0,1,62.1,197.8a8,8,0,0,1,11-11.63A80,80,0,1,0,71.43,71.39a3.07,3.07,0,0,1-.26.25L44.59,96H72a8,8,0,0,1,0,16H24a8,8,0,0,1-8-8V56a8,8,0,0,1,16,0V85.8L60.25,60A96,96,0,0,1,224,128Z\"/>","palette":"<path d=\"M200.77,53.89A103.27,103.27,0,0,0,128,24h-1.07A104,104,0,0,0,24,128c0,43,26.58,79.06,69.36,94.17A32,32,0,0,0,136,192a16,16,0,0,1,16-16h46.21a31.81,31.81,0,0,0,31.2-24.88,104.43,104.43,0,0,0,2.59-24A103.28,103.28,0,0,0,200.77,53.89Zm13,93.71A15.89,15.89,0,0,1,198.21,160H152a32,32,0,0,0-32,32,16,16,0,0,1-21.31,15.07C62.49,194.3,40,164,40,128a88,88,0,0,1,87.09-88h.9a88.35,88.35,0,0,1,88,87.25A88.86,88.86,0,0,1,213.81,147.6ZM140,76a12,12,0,1,1-12-12A12,12,0,0,1,140,76ZM96,100A12,12,0,1,1,84,88,12,12,0,0,1,96,100Zm0,56a12,12,0,1,1-12-12A12,12,0,0,1,96,156Zm88-56a12,12,0,1,1-12-12A12,12,0,0,1,184,100Z\"/>","chat":"<path d=\"M128,24A104,104,0,0,0,36.18,176.88L24.83,210.93a16,16,0,0,0,20.24,20.24l34.05-11.35A104,104,0,1,0,128,24Zm0,192a87.87,87.87,0,0,1-44.06-11.81,8,8,0,0,0-6.54-.67L40,216,52.47,178.6a8,8,0,0,0-.66-6.54A88,88,0,1,1,128,216Z\"/>","broadcast":"<path d=\"M128,88a40,40,0,1,0,40,40A40,40,0,0,0,128,88Zm0,64a24,24,0,1,1,24-24A24,24,0,0,1,128,152Zm73.71,7.14a80,80,0,0,1-14.08,22.2,8,8,0,0,1-11.92-10.67,63.95,63.95,0,0,0,0-85.33,8,8,0,1,1,11.92-10.67,80.08,80.08,0,0,1,14.08,84.47ZM69,103.09a64,64,0,0,0,11.26,67.58,8,8,0,0,1-11.92,10.67,79.93,79.93,0,0,1,0-106.67A8,8,0,1,1,80.29,85.34,63.77,63.77,0,0,0,69,103.09ZM248,128a119.58,119.58,0,0,1-34.29,84,8,8,0,1,1-11.42-11.2,103.9,103.9,0,0,0,0-145.56A8,8,0,1,1,213.71,44,119.58,119.58,0,0,1,248,128ZM53.71,200.78A8,8,0,1,1,42.29,212a119.87,119.87,0,0,1,0-168,8,8,0,1,1,11.42,11.2,103.9,103.9,0,0,0,0,145.56Z\"/>","history":"<path d=\"M136,80v43.47l36.12,21.67a8,8,0,0,1-8.24,13.72l-40-24A8,8,0,0,1,120,128V80a8,8,0,0,1,16,0Zm-8-48A95.44,95.44,0,0,0,60.08,60.15C52.81,67.51,46.35,74.59,40,82V64a8,8,0,0,0-16,0v40a8,8,0,0,0,8,8H72a8,8,0,0,0,0-16H49c7.15-8.42,14.27-16.35,22.39-24.57a80,80,0,1,1,1.66,114.75,8,8,0,1,0-11,11.64A96,96,0,1,0,128,32Z\"/>","charge":"<path d=\"M200,56H32A24,24,0,0,0,8,80v96a24,24,0,0,0,24,24H200a24,24,0,0,0,24-24V80A24,24,0,0,0,200,56Zm8,120a8,8,0,0,1-8,8H32a8,8,0,0,1-8-8V80a8,8,0,0,1,8-8H200a8,8,0,0,1,8,8Zm48-80v64a8,8,0,0,1-16,0V96a8,8,0,0,1,16,0ZM138.81,123.79a8,8,0,0,1,.35,7.79l-16,32a8,8,0,0,1-14.32-7.16L119.06,136H100a8,8,0,0,1-7.16-11.58l16-32a8,8,0,1,1,14.32,7.16L112.94,120H132A8,8,0,0,1,138.81,123.79Z\"/>","steps":"<path d=\"M208.06,184H152a8,8,0,0,0-8,8v12a36,36,0,0,0,72.05,0V192A8,8,0,0,0,208.06,184Zm-8,20a20,20,0,0,1-40,0v-4h40ZM104,160h-56a8,8,0,0,0-8,8v12A36,36,0,0,0,112,180V168A8,8,0,0,0,104,160Zm-8,20a20,20,0,0,1-40,0v-4H96ZM76,16C64.36,16,53.07,26.31,44.2,45c-13.93,29.38-18.56,73,.29,96a8,8,0,0,0,6.2,2.93h50.55a8,8,0,0,0,6.2-2.93c18.85-23,14.22-66.65.29-96C98.85,26.31,87.57,16,76,16ZM97.15,128H54.78c-11.4-18.1-7.21-52.7,3.89-76.11C65.14,38.22,72.17,32,76,32s10.82,6.22,17.3,19.89C104.36,75.3,108.55,109.9,97.15,128Zm57.61,40h50.55a8,8,0,0,0,6.2-2.93c18.85-23,14.22-66.65.29-96C202.93,50.31,191.64,40,180,40s-22.89,10.31-31.77,29c-13.93,29.38-18.56,73,.29,96A8.05,8.05,0,0,0,154.76,168Zm8-92.11C169.22,62.22,176.25,56,180,56s10.82,6.22,17.29,19.89c11.1,23.41,15.29,58,3.9,76.11H158.85C147.45,133.9,151.64,99.3,162.74,75.89Z\"/>","walk":"<path d=\"M152,80a32,32,0,1,0-32-32A32,32,0,0,0,152,80Zm0-48a16,16,0,1,1-16,16A16,16,0,0,1,152,32Zm64,112a8,8,0,0,1-8,8c-35.31,0-52.95-17.81-67.12-32.12-2.74-2.77-5.36-5.4-8-7.84l-13.43,30.88,37.2,26.57A8,8,0,0,1,160,176v56a8,8,0,0,1-16,0V180.12l-31.07-22.2L79.34,235.19A8,8,0,0,1,72,240a7.84,7.84,0,0,1-3.19-.67,8,8,0,0,1-4.15-10.52l54.08-124.37c-9.31-1.65-20.92,1.2-34.7,8.58a163.88,163.88,0,0,0-30.57,21.77,8,8,0,0,1-10.95-11.66c2.5-2.35,61.69-57.23,98.72-25.08,3.83,3.32,7.48,7,11,10.57C166.19,122.7,179.36,136,208,136A8,8,0,0,1,216,144Z\"/>","aid":"<path d=\"M216,88H168V40a16,16,0,0,0-16-16H104A16,16,0,0,0,88,40V88H40a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16H88v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V168h48a16,16,0,0,0,16-16V104A16,16,0,0,0,216,88Zm0,64H160a8,8,0,0,0-8,8v56H104V160a8,8,0,0,0-8-8H40V104H96a8,8,0,0,0,8-8V40h48V96a8,8,0,0,0,8,8h56Z\"/>","timer":"<path d=\"M128,40a96,96,0,1,0,96,96A96.11,96.11,0,0,0,128,40Zm0,176a80,80,0,1,1,80-80A80.09,80.09,0,0,1,128,216ZM173.66,90.34a8,8,0,0,1,0,11.32l-40,40a8,8,0,0,1-11.32-11.32l40-40A8,8,0,0,1,173.66,90.34ZM96,16a8,8,0,0,1,8-8h48a8,8,0,0,1,0,16H104A8,8,0,0,1,96,16Z\"/>","pin":"<path d=\"M235.32,81.37,174.63,20.69a16,16,0,0,0-22.63,0L98.37,74.49c-10.66-3.34-35-7.37-60.4,13.14a16,16,0,0,0-1.29,23.78L85,159.71,42.34,202.34a8,8,0,0,0,11.32,11.32L96.29,171l48.29,48.29A16,16,0,0,0,155.9,224c.38,0,.75,0,1.13,0a15.93,15.93,0,0,0,11.64-6.33c19.64-26.1,17.75-47.32,13.19-60L235.33,104A16,16,0,0,0,235.32,81.37ZM224,92.69h0l-57.27,57.46a8,8,0,0,0-1.49,9.22c9.46,18.93-1.8,38.59-9.34,48.62L48,100.08c12.08-9.74,23.64-12.31,32.48-12.31A40.13,40.13,0,0,1,96.81,91a8,8,0,0,0,9.25-1.51L163.32,32,224,92.68Z\"/>","folder":"<path d=\"M216,72H130.67L102.93,51.2a16.12,16.12,0,0,0-9.6-3.2H40A16,16,0,0,0,24,64V200a16,16,0,0,0,16,16H216.89A15.13,15.13,0,0,0,232,200.89V88A16,16,0,0,0,216,72Zm0,128H40V64H93.33L123.2,86.4A8,8,0,0,0,128,88h88Z\"/>","tag":"<path d=\"M243.31,136,144,36.69A15.86,15.86,0,0,0,132.69,32H40a8,8,0,0,0-8,8v92.69A15.86,15.86,0,0,0,36.69,144L136,243.31a16,16,0,0,0,22.63,0l84.68-84.68a16,16,0,0,0,0-22.63Zm-96,96L48,132.69V48h84.69L232,147.31ZM96,84A12,12,0,1,1,84,72,12,12,0,0,1,96,84Z\"/>","heart":"<path d=\"M178,40c-20.65,0-38.73,8.88-50,23.89C116.73,48.88,98.65,40,78,40a62.07,62.07,0,0,0-62,62c0,70,103.79,126.66,108.21,129a8,8,0,0,0,7.58,0C136.21,228.66,240,172,240,102A62.07,62.07,0,0,0,178,40ZM128,214.8C109.74,204.16,32,155.69,32,102A46.06,46.06,0,0,1,78,56c19.45,0,35.78,10.36,42.6,27a8,8,0,0,0,14.8,0c6.82-16.67,23.15-27,42.6-27a46.06,46.06,0,0,1,46,46C224,155.61,146.24,204.15,128,214.8Z\"/>","megaphone":"<path d=\"M248,120a48.05,48.05,0,0,0-48-48H160.2c-2.91-.17-53.62-3.74-101.91-44.24A16,16,0,0,0,32,40V200a16,16,0,0,0,26.29,12.25c37.77-31.68,77-40.76,93.71-43.3v31.72A16,16,0,0,0,159.12,214l11,7.33A16,16,0,0,0,194.5,212l11.77-44.36A48.07,48.07,0,0,0,248,120ZM48,199.93V40h0c42.81,35.91,86.63,45,104,47.24v65.48C134.65,155,90.84,164.07,48,199.93Zm131,8,0,.11-11-7.33V168h21.6ZM200,152H168V88h32a32,32,0,1,1,0,64Z\"/>","flameFill":"<path d=\"M173.79,51.48a221.25,221.25,0,0,0-41.67-34.34,8,8,0,0,0-8.24,0A221.25,221.25,0,0,0,82.21,51.48C54.59,80.48,40,112.47,40,144a88,88,0,0,0,176,0C216,112.47,201.41,80.48,173.79,51.48ZM96,184c0-27.67,22.53-47.28,32-54.3,9.48,7,32,26.63,32,54.3a32,32,0,0,1-64,0Z\"/>","dropFill":"<path d=\"M174,47.75a254.19,254.19,0,0,0-41.45-38.3,8,8,0,0,0-9.18,0A254.19,254.19,0,0,0,82,47.75C54.51,79.32,40,112.6,40,144a88,88,0,0,0,176,0C216,112.6,201.49,79.32,174,47.75Zm9.85,105.59a57.6,57.6,0,0,1-46.56,46.55A8.75,8.75,0,0,1,136,200a8,8,0,0,1-1.32-15.89c16.57-2.79,30.63-16.85,33.44-33.45a8,8,0,0,1,15.78,2.68Z\"/>","checkBold":"<path d=\"M232.49,80.49l-128,128a12,12,0,0,1-17,0l-56-56a12,12,0,1,1,17-17L96,183,215.51,63.51a12,12,0,0,1,17,17Z\"/>"};
 const g=(k,s=20,c='')=>`<svg class="${c}" width="${s}" height="${s}" viewBox="0 0 256 256" aria-hidden="true">${G[k]}</svg>`;
 const COL={Awa:'#6366F1',Kofi:'#0891B2',Lina:'#C026D3',Karim:'#7C3AED','Inès':'#E74C3C',Jules:'#DB2777',Samira:'#16A34A',V:'#46BDCA'};
 const av=(n,ini,x='')=>`<span class="av" style="--c:${COL[n]}">${ini}${x}</span>`;
-const st='<div class="st"><span>9:41</span><i></i></div>';
-const home='<div class="home"></div>';
-const nav=(t,close)=>`<div class="nav"><span class="ib" role="button" aria-label="${close?'Fermer':'Retour'}">${g('caretLeft',22,'flip')}</span><h4>${t}</h4><span></span></div>`;
-const sec=(t)=>`<h5 class="sec">${t}</h5>`;
-const grp=(...r)=>`<div class="grp">${r.join('')}</div>`;
 const go=g('caretRight',16,'flip');
-const main=(t,o={})=>`<span class="m"><b>${t}${o.info?`<span class="info">${g('info',16)}</span>`:''}</b>${o.sub?`<small>${o.sub}</small>`:''}</span>`;
-const val=(t,v,o)=>`<div class="r">${main(t,o)}<span class="a"><span class="v">${v}</span>${go}</span></div>`;
-const lit=(t,v,o)=>`<div class="r">${main(t,o)}<span class="a plain"><span class="v">${v}</span></span></div>`;
-const sw=(t,on,o)=>`<div class="r">${main(t,o)}<span class="sw ${on?'on':''}" role="switch" aria-checked="${!!on}" aria-label="${t}"></span></div>`;
-const opt=(t,on)=>`<div class="r ${on?'sel':''}">${main(t)}${on?`<span class="ck">${g('check',20)}</span>`:''}</div>`;
-const note=(t,k)=>`<p class="note">${k?g(k,16):''}<span>${t}</span></p>`;
-const notes=(...n)=>`<div class="notes">${n.join('')}</div>`;
-const more=(t,open)=>`<div class="more"><span>${t}</span>${g('caretRight',16,open?'open':'flip')}</div>`;
-const stop=(h,t,c='',run)=>`<span class="s ${c}">${run?`<em>${run}</em>`:''}<b>${h}</b>${t}</span>`;
-const tl=(...s)=>`<div class="tl">${s.join('')}</div>`;
-const phone=(o,h)=>`<div class="dev ${o.dark?'dark':'light'} ${o.duo?'duo':''} ${o.big?'big':''}" ${o.big?'style="--t:1.55"':''} ${o.rtl?'dir="rtl" lang="ar"':'dir="ltr"'}>${st}${h}${home}</div>`;
 
-const FR={title:'Réglages',edit:'Modifier',infos:'Infos',name:'Titre',group:'Voyage à Dakar',desc:'Description',descv:'Billets, adresses, bons plans',msgs:'Messages',life:'Durée de vie des messages',tr:'Traduction automatique',trs:'Chacun lit les messages dans sa langue.',perm:'Permissions',write:'Qui peut écrire',all:'Tout le monde',ann:'Mode annonce',anns:'Seuls les admins écrivent.',slow:'Mode lent',more:'Plus',ini:'V',
-ap:'Aperçu',opts:['Désactivée','1 h','24 h','7 jours','30 jours','90 jours'],bub:'Rendez-vous à la gare à 18 h.',sent:'Envoyé',got:'Reçu',out:'Quitte la conversation',
-copy:'Meeshy en garde une copie 13 mois, consultable seulement si un membre signale un abus.',next:'Le changement vaut pour les messages suivants.'};
-const AR={title:'الإعدادات',edit:'تعديل',infos:'معلومات',name:'العنوان',group:'رحلة إلى داكار',desc:'الوصف',descv:'التذاكر والعناوين والنصائح',msgs:'الرسائل',life:'مدة بقاء الرسائل',tr:'الترجمة التلقائية',trs:'يقرأ كل شخص الرسائل بلغته.',perm:'الأذونات',write:'من يمكنه الكتابة',all:'الجميع',ann:'وضع الإعلانات',anns:'المشرفون فقط يكتبون.',slow:'الوضع البطيء',more:'المزيد',ini:'ر',
-ap:'معاينة',opts:['معطّلة','ساعة واحدة','24 ساعة','7 أيام','30 يومًا','90 يومًا'],bub:'موعدنا في المحطة الساعة 18:00.',sent:'أُرسلت',got:'استُلمت',out:'تغادر المحادثة',
-copy:'تحتفظ Meeshy بنسخة منها لمدة 13 شهرًا، ولا يُطّلع عليها إلا إذا أبلغ أحد الأعضاء عن إساءة.',next:'يسري التغيير على الرسائل التالية.'};
+/* la page */
+const st='<div class="st"><span>9:41</span><i></i></div>';
+const nav=(t)=>`<div class="nav"><span class="ib" role="button" aria-label="Retour">${g('caretLeft',22,'flip')}</span><h4>${t}</h4><span></span></div>`;
+const cls=(o)=>['dev',o.dark?'dark':'light',o.duo&&'duo',o.big&&'big',o.tall&&'tall',o.mini&&'mini'].filter(Boolean).join(' ');
+const css=(o)=>[o.big&&'--t:1.5',o.accent&&`--accent:${o.accent};--sent:${o.accent};--sentink:${o.encre}`].filter(Boolean).join(';');
+const dev=(o,h)=>`<div class="${cls(o)}" style="${css(o)}" ${o.rtl?'dir="rtl" lang="ar"':'dir="ltr"'}>${h}</div>`;
+const phone=(o,h)=>dev(o,`${st}${h}<div class="home"></div>`);
+const page=(o,t,...h)=>phone({tall:1,...o},nav(t)+`<div class="body">${h.join('')}</div>`);
 
-const hero=(L,edit)=>`<div class="hero"><div class="ban">${edit?`<span class="pill">${g('image',14)}${L.edit}</span>`:''}</div>${av('V',L.ini,edit?`<span class="pen">${g('pencilSimple',15)}</span>`:'')}</div>`;
-const groupe=(L,o={})=>phone(o,nav(L.title,1)+`<div class="body">${hero(L,1)}${sec(L.infos)}${grp(val(L.name,L.group),`<div class="r">${main(L.desc,{sub:L.descv})}<span class="a">${go}</span></div>`)}${sec(L.msgs)}${grp(val(L.life,L.opts[o.pick??1]),sw(L.tr,1,{sub:L.trs}))}${sec(L.perm)}${grp(val(L.write,L.all),sw(L.ann,0,{sub:L.anns,info:1}),val(L.slow,o.rtl?'30 ثانية':'30 s',{info:1}))}${sec(o.rtl?'الأعضاء (6)':'Membres (6)')}${grp(`<div class="find">${g('magnifyingGlass',16)}${o.rtl?'ابحث عن عضو…':'Rechercher un membre…'}</div>`,o.rtl?pers('Awa','أوا ديوب','أ','creator',null,'المنشئ'):pers('Awa','Awa Diop','AD','creator'))}</div>`);
+/* sections, cartes, lignes */
+const sec=(t,x='',act)=>`<h5 class="sec">${t}${x?`<em class="${act?'act':''}">${x}${act?g('caretRight',13,'flip'):''}</em>`:''}</h5>`;
+const grp=(...r)=>`<div class="grp">${r.join('')}</div>`;
+const lead=(k)=>k?`<span class="lead">${g(k,20)}</span>`:'';
+const nom=(t,s)=>`<span class="m"><b>${t}</b>${s?`<small>${s}</small>`:''}</span>`;
+const val=(t,v,k,s)=>`<div class="r">${lead(k)}${nom(t,s)}<span class="a"><span class="v">${v}</span>${go}</span></div>`;
+const lit=(t,v,k,s)=>`<div class="r">${lead(k)}${nom(t,s)}<span class="a plain"><span class="v">${v}</span></span></div>`;
+const sw=(t,on,k)=>`<div class="r">${lead(k)}${nom(t)}<span class="sw ${on?'on':''}" role="switch" aria-checked="${!!on}" aria-label="${t}"></span></div>`;
+const geste=(t,k,rouge)=>`<div class="r ${rouge?'stop':''}">${lead(k)}${nom(t)}</div>`;
+const chips=(on,...t)=>`<div class="chips" role="radiogroup">${t.map((x,i)=>`<span class="chip ${i===on?'on':''}" role="radio" aria-checked="${i===on}">${x}</span>`).join('')}</div>`;
+const seg=(c,on,...t)=>`<div class="seg ${c}" role="tablist">${t.map((x,i)=>`<span class="${i===on?'on':''}" role="tab" aria-selected="${i===on}">${x}</span>`).join('')}</div>`;
+const bande=(t,s,a)=>`<div class="band" role="status">${g('cloudSlash',18)}<p><b>${t}</b>${s}</p><span class="act" role="button">${a}</span></div>`;
+
+/* fonds */
+const PHOTO='<svg viewBox="0 0 326 190" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="ciel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2a97c"/><stop offset=".6" stop-color="#f5d6b4"/></linearGradient></defs><rect width="326" height="190" fill="url(#ciel)"/><circle cx="238" cy="64" r="22" fill="#fff3dc"/><path d="M0 100h326v44H0z" fill="#4f97a3"/><path d="M0 122c60-12 120 8 180 2s100-14 146-4v26H0z" fill="#78b7bf"/><path d="M0 138c50-18 110-14 170 0s110 14 156-2v54H0z" fill="#e4bf8f"/><path d="M0 164c70-18 150-8 220 4s80 4 106-4v26H0z" fill="#cd9d68"/></svg>';
+const FOND={photo:(o)=>`<div class="fd" style="--voile:color-mix(in srgb,var(--surface) ${o.voile??0}%,transparent)">${PHOTO.replace('<svg',`<svg style="filter:blur(${o.flou??0}px)"`)}</div>`,uni:(o)=>`<div class="fd" style="background:${o.surface}"></div>`};
+const fond=(o)=>(FOND[o.fond]??(()=>`<div class="fd f-${o.fond}"></div>`))(o);
+
+/* l'aperçu : un même échange dans chaque affichage */
+const DIRE={fr:{duo:[['Awa','On se retrouve à 18 h ?','14:05'],['moi',"Parfait, j'apporte les billets.",'14:12'],['Awa','Merci ! Je prends le café.','14:13']],groupe:[['Awa','On se retrouve à 18 h ?','14:05'],['moi',"Parfait, j'apporte les billets.",'14:12'],['Kofi','Gardez-moi une place !','14:26']],toi:'Toi'},
+ar:{duo:[['Awa','نلتقي الساعة 18:00؟','14:05'],['moi','ممتاز، سأحضر التذاكر.','14:12'],['Awa','شكرًا! سأحضر القهوة.','14:13']],toi:'أنت'}};
+const QUI={Awa:['AD','Awa Diop'],Kofi:['KM','Kofi Mensah'],moi:['IM','Toi']};
+const teinte=(k)=>`color-mix(in srgb,${COL[k==='moi'?'Inès':k]} 78%,var(--ink))`;
+const mini=(k,L)=>av(k==='moi'?'Inès':k,L.toi==='Toi'?QUI[k][0]:k==='moi'?'إ':'أ');
+const appelle=(k,L)=>k==='moi'?L.toi:L.toi==='Toi'?QUI[k][1]:'أوا ديوب';
+const ligne=([k,t,h],L,c='')=>`<div class="sc ${c}">${mini(k,L)}<b class="${k==='moi'?'moi':''}">${appelle(k,L)}<small>${h}</small></b><p>${t}</p></div>`;
+const SCENE={
+bulles:(m,L,o)=>m.map(([k,t,h],i)=>`<p class="bub ${k==='moi'?'me':''}">${o.duo||k==='moi'?'':`<span class="q" style="--nc:${teinte(k)}">${appelle(k,L)}</span>`}${t}<span class="h">${h}</span></p>`).join(''),
+script:(m,L)=>m.map((x)=>ligne(x,L)).join(''),
+focal:(m,L)=>m.map((x,i)=>ligne(x,L,i===1?'elu':'loin')).join(''),
+resume:(m,L,o)=>`<div class="rs"><h6>Résumé Vivant</h6><small>40 messages · ${o.duo?2:6} personnes</small><p>Aujourd'hui · 40 messages${go}</p><span>Reprendre le fil</span></div>`,
+riviere:(m,L)=>`<div class="rv">${m.map(([k,t],i)=>`<div style="--pc:${COL[k==='moi'?'Inès':k]};margin-inline-start:${[0,88,44][i]}px"><b>${appelle(k,L)}</b>${t}</div>`).join('')}</div>`};
+const apv=(o)=>{const L=DIRE[o.rtl?'ar':'fr'];const m=(o.duo?L.duo:L.groupe).slice(o.big?-2:0);
+return `<div class="apv" role="img" aria-label="Aperçu de la conversation">${fond(o)}<div class="top">${o.duo?av('Awa',o.rtl?'أ':'AD'):av('V','V')}<b>${o.duo?(o.rtl?'أوا ديوب':'Awa Diop'):'Voyage à Dakar'}</b>${o.vie?`<span class="life">${g('hourglass',13)}${o.vie}</span>`:''}</div><div class="scn">${SCENE[o.mode??'bulles'](m,L,o)}</div></div>`};
+
+/* vignettes d'affichage et de fond */
+const R=(x,y,w,h,r,f)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" style="fill:${f}"/>`;
+const C=(x,y,r,f)=>`<circle cx="${x}" cy="${y}" r="${r}" style="fill:${f}"/>`;
+const [ME,LUI,ENC,GRIS,BOX]=['var(--sent)','color-mix(in srgb,var(--accent) 45%,var(--surface))','var(--ink)','color-mix(in srgb,var(--ink) 30%,transparent)','color-mix(in srgb,var(--ink) 10%,transparent)'];
+const rang=(y,f,p=1)=>`<g opacity="${p}">${C(12,y+3,4,f)}${R(20,y,18,5,2.5,ENC)}${R(20,y+9,34,4,2,GRIS)}</g>`;
+const focal=rang(26,ME,.4)+R(5,41,54,24,7,'color-mix(in srgb,var(--accent) 30%,var(--surface))')+C(14,48,4,LUI)+R(21,45,20,5,2.5,ENC)+R(12,55,40,5,2.5,ENC)+rang(70,ME,.4);
+const MODE={
+auto:['Automatique',R(12,7,40,13,6.5,ENC)+'<text x="32" y="16.6" text-anchor="middle" style="font:700 8px system-ui;fill:var(--surface);letter-spacing:.06em">AUTO</text>'+focal],
+bulles:['Bulles',R(7,12,36,13,6,LUI)+R(7,28,24,13,6,LUI)+R(22,45,35,13,6,ME)+R(7,62,31,13,6,LUI)],
+script:['Script',rang(12,LUI)+rang(34,ME)+rang(56,LUI)],
+focal:['Focal',rang(6,LUI,.4)+focal],
+resume:['Résumé',R(8,12,34,7,3.5,ENC)+R(8,24,24,4,2,GRIS)+R(8,34,48,11,4,BOX)+R(12,38,26,4,2,GRIS)+R(8,61,48,13,6.5,ME)],
+riviere:['Rivière',[[6,9,COL.Awa],[24,31,COL['Inès']],[14,53,COL.Kofi]].map(([x,y,c])=>R(x,y,34,20,3,BOX)+R(x,y,2.6,20,1,c)+R(x,y+17.4,34,2.6,1,c)+R(x+7,y+7,20,4,2,GRIS)).join('')]};
+const tuile=(t,dedans,on)=>`<span class="tile ${on?'on':''}" role="radio" aria-checked="${!!on}"><i>${dedans}</i><em>${t}</em></span>`;
+const modes=(on,o={},noms={})=>`<div class="strip fin ${o.duo?'':'six'}" role="radiogroup">${Object.entries(MODE).filter(([k])=>!o.duo||k!=='riviere').map(([k,[t,d]])=>tuile(noms[k]??t,`<svg class="m" viewBox="0 0 64 84" aria-hidden="true">${d}</svg>`,k===on)).join('')}</div>`;
+const peau=(k)=>`<span class="fd"><span class="f-${k}"></span></span>`;
+const FONDS=(o)=>({signature:['Signature',peau(o.duo?'prisme':'bulles')],aurore:['Aurore',peau('aurore')],maille:['Maillé',peau('maille')],couleur:['Couleur',`<span class="fd" style="background:conic-gradient(from 200deg at 50% 50%,#FDECE9,#FBF3DC,#E3F5EE,#E5F2FC,#F0EDFA,#FDECE9)"></span>${g('palette',24)}`],photo:['Photo',`<span class="fd">${PHOTO}</span>`],
+monogramme:['Monogramme',peau('monogramme')],constellation:['Constellation',peau('constellation')],plume:['Plume',peau('plume')]});
+const fonds=(on,o={},cles=o.duo?['signature','aurore','maille','couleur','photo']:['signature','aurore','maille','plume','couleur','photo'])=>`<div class="strip fin ${cles.length===6&&!o.duo?'six':''}" role="radiogroup">${cles.map((k)=>tuile(FONDS(o)[k][0],FONDS(o)[k][1],k===on)).join('')}</div>`;
+
+/* accents : la gamme de l'application, claire puis sombre */
+const GAMME=[['Indigo Meeshy','#6366F1','#818CF8'],['Bleu nuit','#1E3A5F','#5B8BC4'],['Azur','#2F8FD8','#5AAEEB'],['Lagon','#0E9594','#2CC3C1'],['Émeraude','#0F8A63','#34C38F'],['Olive','#6B7A3A','#A3B46A'],['Moutarde','#9C7100','#E0B43A'],['Sable','#A47E4F','#D2AE7E'],['Terracotta','#C0582F','#E58560'],['Corail','#E0604E','#F38B7B'],['Rose poudré','#C76B7E','#E79AAB'],['Framboise','#C2185B','#EC5C91'],['Prune','#7B3F7D','#B97DBB'],['Lavande','#7C6CC4','#A99BE8'],['Ardoise','#4B5563','#9CA3AF'],['Graphite','#27272A','#D4D4D8']];
+const accents=(on,o={})=>`<div class="dots ${o.tous?'wrap':''}" role="radiogroup"><span class="auto ${on<0?'on':''}" role="radio" aria-checked="${on<0}" aria-label="Automatique"></span>${(o.ordre??GAMME.map((_,i)=>i)).map((i)=>`<span class="${i===on?'on':''}" style="--c:${GAMME[i][o.dark?2:1]}" role="radio" aria-checked="${i===on}" aria-label="${GAMME[i][0]}"></span>`).join('')}</div>`;
+
+/* textes de la face « Awa et moi », en français et en arabe */
+const FR={titre:'Réglages',faces:['Pour moi','Awa et moi'],cercle:'Notre cercle',tout:'Tout voir',niv:['Public','Communauté','Connaissance','Ami','Proche','Sang'],
+commun:(n,d)=>`Cercle commun : <em>${n}</em>, depuis le ${d}`,elle:'Awa accorde',moi:"J'accorde",ouvre:(n)=>`Ce que ${n} ouvre`,plus:(n)=>`Avec ${n}, en plus`,
+msgs:'Messages',vie:'Durée de vie des messages',ch:['Désactivée','30 min','1 h','12 h','7 j','1 mois','1 an'],autre:'Autre durée',min:'min',ok:'Appliquer',chif:'Chiffrement',serveur:'Serveur',
+part:'Je partage avec Awa',recois:"Je reçois d'Awa",pos:'Position',bat:'Batterie',inj:'Téléphone injoignable',som:'Sommeil',eco:"Ce que j'écoute",dispo:'Disponible pour un appel',
+bring:'Bring',talkie:'Talkie',ens:'Invitations « ensemble »',neuf:'Nouveautés',sabat:'Sa batterie',crit:'Le critique seulement',bloq:'Bloquer Awa',sign:'Signaler Awa',obs:'Rendre obsolète',
+O:{ecrire:'Vous écrire',ligne:'Présence « en ligne »',bring:'Bring',pos:'Position partagée',pres:'Présence détaillée',talkie:'Talkie',ens:'Ensemble',bat:'Batterie',inj:'Injoignable',direct:'Position continue',hist:'Historique 30 jours',prox:'Proximité',demande:'Batterie à la demande'}};
+const AR={titre:'الإعدادات',faces:['لي','أنا وأوا'],cercle:'دائرتنا',tout:'عرض الكل',niv:['عام','المجتمع','معرفة','صديق','مقرّب','الدم'],
+commun:(n,d)=>`الدائرة المشتركة: <em>${n}</em>، منذ ${d}`,elle:'أوا تمنح',moi:'أنا أمنح',ouvre:(n)=>`ما يفتحه ${n}`,plus:(n)=>`مع ${n}، إضافةً إلى ذلك`,
+msgs:'الرسائل',vie:'مدة بقاء الرسائل',ch:['معطّلة','30 دقيقة','ساعة','12 ساعة','7 أيام','شهر','سنة'],autre:'مدة أخرى',min:'دقيقة',ok:'تطبيق',chif:'التشفير',serveur:'الخادم',
+part:'ما أشاركه مع أوا',recois:'ما يصلني من أوا',pos:'الموقع',bat:'البطارية',inj:'هاتفي متعذّر الوصول',som:'النوم',eco:'ما أستمع إليه',dispo:'متاح لمكالمة',
+bring:'Bring',talkie:'Talkie',ens:'دعوات «معًا»',neuf:'الجديد',sabat:'بطارية أوا',crit:'الحرج فقط',bloq:'حظر أوا',sign:'الإبلاغ عن أوا',obs:'جعلها متقادمة',
+O:{pres:'الحضور المفصّل',talkie:'Talkie',ens:'معًا',bat:'البطارية',inj:'تعذّر الوصول',bring:'Bring',direct:'الموقع المباشر',hist:'سجل 30 يومًا',prox:'القرب',demande:'البطارية عند الطلب'}};
+const SIGNE={ecrire:'chat',ligne:'handWaving',bring:'handWaving',pos:'mapPin',pres:'eye',talkie:'radio',ens:'monitorPlay',bat:'battery',inj:'phoneSlash',direct:'mapPin',hist:'history',prox:'broadcast',demande:'charge'};
+
+/* notre cercle */
+const NIV=['globe','usersThree','handWaving','handshake','flame','drop'];
+const barres=(L,o,a,b)=>{const c=Math.min(a,b);const rail=(n,k,ini,p,row)=>`<span style="grid-row:${row};grid-column:1">${av(k,ini)}</span>${NIV.map((_,i)=>`<u class="${i<=n?p:''}" style="grid-row:${row};grid-column:${i+2}"></u>`).join('')}`;
+return `<div class="bars" role="img" aria-label="${L.elle} ${L.niv[a]}. ${L.moi} ${L.niv[b]}."><span class="hl" style="grid-column:${c+2}"></span><div class="l" style="grid-row:1">${L.elle}<b>${L.niv[a]}</b></div>${rail(a,'Awa',o.rtl?'أ':'AD','eux',2)}${NIV.map((k,i)=>`<span class="g ${i===c?'on':''}" style="grid-row:3;grid-column:${i+2}">${g(i===c&&G[k+'Fill']?k+'Fill':k,17)}</span>`).join('')}${rail(b,'Inès',o.rtl?'إ':'IM','nous',4)}<div class="l" style="grid-row:5">${L.moi}<b>${L.niv[b]}</b></div></div>`};
+const cercle=(L,o,{a,b,d,ouvre,plus,cta})=>{const c=Math.min(a,b);
+return `<div class="grp"><div class="cer"><h6>${L.commun(L.niv[c],d)}</h6>${barres(L,o,a,b)}<p class="t">${L.ouvre(L.niv[c])}</p><div class="ouvre">${ouvre.map((k)=>`<span><i>${g(SIGNE[k],18)}</i>${L.O[k]}</span>`).join('')}</div>${plus?`<p class="t">${L.plus(L.niv[c+1])}</p><p class="enplus">${plus.map((k)=>L.O[k]).join(' · ')}</p>`:''}${cta?`<span class="cta" role="button">${g(NIV[c+1],18)}${cta}</span>`:''}</div></div>`};
+
+/* durée de vie : puces, zone libre en minutes, valeur en clair */
+const duree=(L,o)=>`<div class="dur"><h6>${g('hourglass',20)}${L.vie}</h6>${chips(o.puce??-1,...L.ch)}<label>${L.autre}</label><div class="libre"><span class="champ ${o.etat??''}" role="textbox"><b class="${o.etat?'car':''}">${o.min}</b><small>${L.min}</small></span><span class="egal ${o.etat==='faux'?'faux':''}">${o.egal}</span>${o.etat==='vif'?`<span class="ok" role="button" aria-label="${L.ok}">${g('checkBold',20)}</span>`:''}</div>${o.bande??''}</div>`;
+
+/* les faces */
+const LIEN={a:4,b:5,d:'19 mars',ouvre:['pres','talkie','ens','bat','inj','bring'],plus:['direct','hist','prox','demande'],cta:'Devenons sang'};
+const nousFace=(o={},L=FR)=>page({duo:1,...o},L.titre,apv({duo:1,fond:'prisme',vie:L.ch[2],...o}),seg('faces',1,...L.faces),
+sec(L.cercle,L.tout,1),cercle(L,o,{...LIEN,...(o.rtl?{d:'19 مارس',cta:'لنصبح دمًا واحدًا'}:{})}),
+sec(L.msgs),grp(duree(L,{puce:2,min:'60',egal:o.rtl?'= ساعة واحدة':'= 1 heure'}),val(L.chif,L.serveur,'lock')),
+sec(L.part),grp(sw(L.pos,0,'mapPin'),sw(L.bat,1,'battery'),sw(L.inj,1,'phoneSlash'),sw(L.som,0,'moon'),sw(L.eco,1,'music'),sw(L.dispo,1,'phoneCall')),
+sec(L.recois),grp(sw(L.bring,1,'handWaving'),sw(L.talkie,1,'radio'),sw(L.ens,0,'monitorPlay'),sw(L.neuf,1,'newspaper'),val(L.sabat,L.crit,'battery')),
+`<div class="fin2">${grp(geste(L.bloq,'prohibit',1),geste(L.sign,'flag',1),geste(L.obs,'trash',1))}</div>`);
+
+const moiFace=(o={})=>{const duo=o.duo;return page(o,'Réglages',apv({vie:'1 h',...o}),seg('faces',0,'Pour moi',duo?'Awa et moi':'Le groupe'),
+sec('Affichage'),modes(o.mode??'bulles',o),
+sec('Fond','Tout voir',1),fonds(o.surFond??'signature',o),
+sec('Accent',o.nomAccent??'Automatique'),accents(o.choixAccent??-1,o),
+sec('Traduction'),chips(0,'Comme le réglage général','Toujours traduire',"Toujours l'original"),
+sec('Notifications'),duo?seg('',0,'Toutes','Aucune'):seg('',1,'Toutes','Mentions','Aucune'),
+sec('Organisation'),grp(val('Nom personnalisé',duo?'Aucun':'Dakar 2027','pencilSimple'),val('Favori',duo?'💜':'Aucun','heart'),sw('Épingler',duo,'pin'),val('Catégorie',duo?'Famille':'Voyages','folder'),val('Étiquettes',duo?'Aucune':'2','tag')),
+`<div class="fin2">${grp(geste('Archiver','archive'),duo?'':geste('Quitter le groupe','signOut',1),geste('Supprimer pour moi','trash',1))}</div>`)};
 
 const ROLE={creator:['crown','Créateur','--crown'],admin:['shield','Admin','--admin'],mod:['shieldCheck','Modérateur','--mod']};
-const pers=(k,n,ini,role,act,rt)=>`<div class="p">${av(k,ini)}<span class="m">${n}${role?`<small style="color:var(${ROLE[role][2]})">${g(ROLE[role][0],12)}${rt??ROLE[role][1]}</small>`:''}</span>${act?`<span class="ib" role="button" aria-label="${act[1]}">${g(act[0],20)}</span>`:''}</div>`;
-const dots=['dotsThree','Gérer ce membre'];
-const suite=()=>phone({},nav(FR.title,1)+`<div class="body">${sec('Membres (6)')}${grp(`<div class="find">${g('magnifyingGlass',16)}Rechercher un membre…</div>`,pers('Awa','Awa Diop','AD','creator'),pers('Inès','Inès Moreau (vous)','IM','admin'),pers('Lina','Lina Haddad','LH','mod',dots),pers('Kofi','Kofi Mensah','KM',null,dots),pers('Karim','Karim Benali','KB',null,dots),pers('Samira','Samira Osei','SO',null,dots))}${sec('Bannis (1)')}${grp(pers('Jules','Jules Martin','JM',null,['unban','Lever le bannissement']))}${more('Plus',1)}<div style="display:grid;gap:10px"><span class="btnd">${g('eyeSlash',18)}Supprimer pour moi</span><span class="btnd">${g('signOut',18)}Quitter la conversation</span></div></div>`);
-const privee=()=>phone({duo:1},nav(FR.title,1)+`<div class="body"><div class="hero" style="padding:14px 0 6px">${av('Awa','AD')}<h5>Awa Diop</h5></div>${sec('Messages')}${grp(val(FR.life,'1 h'))}${notes(note("Les messages quittent la conversation 1 h après que tous les ont reçus."),note('Awa et vous pouvez changer cette durée.'))}${more('Plus')}</div>`);
-const membre=()=>phone({},nav(FR.title,1)+`<div class="body">${hero(FR,0)}<div class="notes" style="margin-top:12px;justify-content:center">${note('Vous ne pouvez pas changer ces réglages.','lock')}</div>${sec(FR.infos)}${grp(lit(FR.name,FR.group),`<div class="r">${main(FR.desc,{sub:FR.descv})}</div>`)}${sec(FR.msgs)}${grp(lit(FR.life,'1 h'),lit(FR.tr,'Activée'))}<div class="notes" style="margin-top:9px">${note("Les messages quittent la conversation 1 h après l'envoi, reçus ou non. "+FR.copy)}</div>${sec(FR.perm)}${grp(lit(FR.write,FR.all),lit(FR.ann,'Désactivé'),lit(FR.slow,'30 s'))}</div>`);
+const pers=(k,n,ini,role,act)=>`<div class="p">${av(k,ini)}<span class="m">${n}${role?`<small style="color:var(${ROLE[role][2]})">${g(ROLE[role][0],12)}${ROLE[role][1]}</small>`:''}</span>${act?`<span class="ib" role="button" aria-label="${act[1]}">${g(act[0],20)}</span>`:''}</div>`;
+const PLUS=['dotsThree','Gérer ce membre'];
+const membres=(gere)=>grp(`<div class="find">${g('magnifyingGlass',16)}Rechercher un membre…</div>`,pers('Awa','Awa Diop','AD','creator'),pers('Inès','Inès Moreau · Toi','IM',gere?'admin':null),pers('Lina','Lina Haddad','LH','mod',gere&&PLUS),pers('Kofi','Kofi Mensah','KM',null,gere&&PLUS),pers('Karim','Karim Benali','KB',null,gere&&PLUS),pers('Samira','Samira Osei','SO',null,gere&&PLUS));
+const vign='<span class="vign"><i></i><i>V</i></span>';
+const groupeFace=()=>page({},'Réglages',apv({fond:'bulles',vie:'1 h'}),seg('faces',1,'Pour moi','Le groupe'),
+sec('Infos'),grp(val('Photo et bannière',vign,'image'),val('Titre','Voyage à Dakar','pencilSimple'),`<div class="r">${lead('info')}${nom('Description','Billets, adresses, bons plans')}<span class="a">${go}</span></div>`),
+sec('Messages'),grp(duree(FR,{puce:2,min:'60',egal:'= 1 heure'}),val('Chiffrement','Serveur','lock')),
+sec('Permissions'),grp(val('Qui peut écrire','Tout le monde','chat'),sw('Mode annonce',0,'megaphone'),val('Mode lent','30 s','timer')),
+sec('Membres (6)'),membres(1),
+sec('Bannis (1)'),grp(pers('Jules','Jules Martin','JM',null,['unban','Lever le bannissement'])),`<div class="fin2">${grp(geste('Rendre obsolète','trash',1))}</div>`);
+const membreFace=()=>page({},'Réglages',apv({fond:'bulles',vie:'1 h'}),seg('faces',1,'Pour moi','Le groupe'),
+sec('Infos'),grp(lit('Titre','Voyage à Dakar','pencilSimple'),`<div class="r">${lead('info')}${nom('Description','Billets, adresses, bons plans')}</div>`),
+sec('Messages'),grp(lit('Durée de vie des messages','1 h','hourglass'),lit('Chiffrement','Serveur','lock')),
+sec('Permissions'),grp(lit('Qui peut écrire','Tout le monde','chat'),lit('Mode annonce','Désactivé','megaphone'),lit('Mode lent','30 s','timer')),
+sec('Membres (6)'),membres(0));
 
-const duree=(o,L,pv,ns,band='')=>phone(o,nav(L.life)+`<div class="body">${sec(L.ap)}<div class="grp pv"><p class="bub me">${L.bub}</p>${pv}</div>${band}${`<div style="height:${o.gap??14}px;flex:none"></div>`}${grp(...L.opts.map((t,i)=>opt(t,i===o.pick)))}${notes(...ns)}</div>`);
-const who=(k,ini,t)=>`<div class="who">${av(k,ini)}<span>${t}</span></div>`;
-const say=(t)=>`<p class="say">${t}</p>`;
-const pvPrive=tl(stop('14:05','Envoyé'),stop('14:20','Awa le reçoit','run','1 h'),stop('15:20',FR.out,'out'))+say("Les messages quittent la conversation 1 h après que tous les ont reçus.");
-const pvGroupe=tl(stop('14:05','Envoyé','run','1 h'),stop('15:05',FR.out,'out'))+who('Karim','KB',"Karim se connecte à 15:30 : il ne le verra pas.")+say("Les messages quittent la conversation 1 h après l'envoi, reçus ou non.");
-const pvJour=tl(stop('Lundi 14:05','Envoyé','run','24 h'),stop('Mardi 14:05',FR.out,'out'))+who('Karim','KB',"Karim revient mercredi : il ne le verra pas.")+say("Les messages quittent la conversation 24 h après l'envoi, reçus ou non.");
-const pvAr=tl(stop('14:05',AR.sent,'run','ساعة'),stop('15:05',AR.out,'out'))+who('Karim','ك','يتصل كريم الساعة 15:30، فلن يراها.')+say('تغادر الرسائل المحادثة بعد ساعة واحدة من إرسالها، سواء استُلمت أم لا.');
-const std=(L)=>[note(L.copy,'archive'),note(L.next,'clock')];
+/* cartes seules */
+const carte=(o,...h)=>dev({mini:1,...o},h.join(''));
+const montre=(mode,o={})=>carte(o,apv({mode,vie:'1 h',fond:o.duo?'prisme':'bulles',...o}));
+const curseur=(t,v,n)=>`<div class="sl">${t}<u style="--v:${v}%"></u><b>${n}</b></div>`;
+const fondsPage=()=>page({duo:1},'Fond et accent',apv({duo:1,fond:'photo',voile:35,flou:2,vie:'1 h'}),
+sec('Modèles','Plus dans la boutique',1),fonds('photo',{duo:1},['signature','aurore','maille','monogramme','constellation','plume']).replace('strip fin','strip large'),
+sec('Couleur unie'),`<div class="dots">${['#EEF0FF','#E5F2FC','#E2F6F5','#E3F5EE','#EFF1E4','#FBF3DC','#F6EFE2','#F9E9E1','#FAEDEF'].map((c)=>`<span style="--c:${c}"></span>`).join('')}</div>`,
+sec('Photo de la conversation'),`<div class="strip large fin" role="radiogroup">${[["Aujourd'hui",0,1],['Hier',150],['12 déc.',215]].map(([t,teinte,on])=>tuile(t,`<span class="fd" style="filter:hue-rotate(${teinte}deg)">${PHOTO}</span>`,on)).join('')}</div>`,`<div style="height:12px"></div>`,grp(curseur('Voile',35,'35 %'),curseur('Flou',18,'18 %')),
+sec('Mon accent','Automatique'),accents(-1,{tous:1}),
+`<div class="fin2">${grp(geste('Rétablir Signature','reset'))}</div>`);
 
+/* le fil */
 const sys=(h,t,k)=>`<div class="sys"><time>${h}</time><span>${k==='peek'?'<b aria-hidden="true">👀</b>':k?g(k,13):''}${t}</span></div>`;
-const him=(k,ini,n,t,h,group=1)=>`<div class="say2">${group?av(k,ini):''}<div>${group?`<p class="n" style="--nc:color-mix(in srgb,${COL[k]} 78%,var(--ink))">${n}</p>`:''}<div class="bub him" style="--c:${COL[k]}">${t}<p class="mt">${h}</p></div></div></div>`;
+const him=(k,t,h,n=1)=>`<div class="say2">${n?av(k,QUI[k][0]):''}<div>${n?`<p class="n" style="--nc:${teinte(k)}">${QUI[k][1]}</p>`:''}<div class="bub him" style="${n?`--accent:${COL[k]}`:''}">${t}<p class="mt">${h}</p></div></div></div>`;
 const me=(t,h)=>`<div class="bub me">${t}<p class="mt">${h}</p></div>`;
 const cmp=`<div class="cmp"><span class="add">${g('plus',20)}</span><span class="fld">${g('microphone',20)}${g('magicWand',20)}<p>Message…</p>${g('smiley',20)}${g('at',20)}${g('camera',20)}</span></div>`;
 const disc=(k)=>`<span class="disc"><span>${g(k,15)}</span></span>`;
-const filGroupe=()=>phone({},`<div class="th"><span class="ib">${g('caretLeft',22)}</span><span class="life">${g('hourglass',14)}1 h</span><span style="flex:1"></span>${disc('phone')}${disc('magnifyingGlass')}${av('V','V')}</div><div class="fil">${sys('14:02','Samira Osei a rejoint la conversation','userPlus')}${him('Awa','AD','Awa Diop','On se retrouve devant la gare à 18 h ?','14:05')}${sys('14:10','Awa a réglé la durée de vie sur 1 h','hourglass')}${me("Parfait, j'apporte les billets.",'14:12')}${sys('14:21','Awa a épié la conversation · 3 fois','peek')}${him('Kofi','KM','Kofi Mensah','Je serai là à 18 h 10. Gardez-moi une place côté fenêtre.','14:26')}${sys('14:32',"Kofi a fait une capture d'écran",'frameCorners')}${sys('14:38',"Kofi a enregistré l'écran",'record')}${me('On te la garde.','14:40')}</div>${cmp}`);
-const filPrive=()=>phone({duo:1,dark:1},`<div class="th"><span class="ib">${g('caretLeft',22)}</span><span class="id"><h4>Awa Diop</h4><p>Chiffré sur le serveur · ${g('hourglass',12)}24 h</p></span>${av('Awa','AD')}</div><div class="fil">${sys('09:12','Awa a réglé la durée de vie sur 24 h','hourglass')}${him('Awa','AD','','Tu as pu parler au notaire ?','09:14',0)}<div class="sys"><time>09:30</time><div class="call"><i>${g('phone',20)}</i><span><b>Appel vocal · 4 min</b><small>Awa et vous</small></span></div></div>${me("Oui, je t'envoie son compte rendu ce soir.",'09:36')}${sys('11:02','Awa a épié la conversation','peek')}${him('Awa','AD','','Merci, je le lis dès que je rentre.','11:05',0)}${sys('11:06',"Awa a fait une capture d'écran · 2 fois",'frameCorners')}</div>${cmp}`);
-const echec=`<div class="band" role="status">${g('cloudSlash',18)}<p><b>Pas de connexion</b>La durée reste sur 1 h.</p><span class="act" role="button">Réessayer</span></div>`;
+const filGroupe=()=>phone({},`<div class="th"><span class="ib">${g('caretLeft',22)}</span><span class="life">${g('hourglass',14)}1 h</span><span style="flex:1"></span>${disc('phone')}${disc('magnifyingGlass')}${av('V','V')}</div><div class="fil">${sys('14:02','Samira Osei a rejoint la conversation','userPlus')}${him('Awa','On se retrouve devant la gare à 18 h ?','14:05')}${sys('14:10','Awa a réglé la durée de vie sur 1 h','hourglass')}${me("Parfait, j'apporte les billets.",'14:12')}${sys('14:21','Awa a épié la conversation · 3 fois','peek')}${him('Kofi','Je serai là à 18 h 10. Gardez-moi une place côté fenêtre.','14:26')}${sys('14:32',"Kofi a fait une capture d'écran",'frameCorners')}${sys('14:38',"Kofi a enregistré l'écran",'record')}${me('On te la garde.','14:40')}</div>${cmp}`);
+const filPrive=()=>phone({duo:1,dark:1},`<div class="th"><span class="ib">${g('caretLeft',22)}</span><span class="id"><h4>Awa Diop</h4><p>Chiffré sur le serveur · ${g('hourglass',12)}12 h</p></span>${av('Awa','AD')}</div><div class="fil">${sys('09:12','Awa a réglé la durée de vie sur 12 h','hourglass')}${him('Awa','Tu as pu parler au notaire ?','09:14',0)}<div class="sys"><time>09:30</time><div class="call"><i>${g('phone',20)}</i><span><b>Appel vocal · 4 min</b><small>Awa et vous</small></span></div></div>${me("Oui, je t'envoie son compte rendu ce soir.",'09:36')}${sys('11:02','Awa a épié la conversation','peek')}${him('Awa','Merci, je le lis dès que je rentre.','11:05',0)}${sys('11:06',"Awa a fait une capture d'écran · 2 fois",'frameCorners')}</div>${cmp}`);
 
 const V=[
-{s:'La liste des réglages'},
-{id:'R1',t:'Un groupe, vu par un admin',d:"Tout ce que l'application propose déjà est là, plus la durée de vie. Titre, description, durée, « Qui peut écrire » et mode lent s'ouvrent au toucher. Un oui ou un non se règle sur place.",h:()=>groupe(FR)},
-{id:'R2',t:'Le même groupe, plus bas',d:"Membres, bannis et gestes rares gardent leur place. « Plus » est ouvert ici. Le créateur y trouve « Supprimer pour tous » au lieu de « Quitter ».",h:suite},
-{id:'R3',t:'Une conversation privée',d:"Cette page n'existe pas aujourd'hui. Elle n'a qu'un réglage partagé. La phrase dessous évite d'ouvrir l'écran pour savoir ce que « 1 h » veut dire.",h:privee},
-{id:'R4',t:'Un groupe, vu par un simple membre',d:"Les mêmes rangées au même endroit, sans flèche, interrupteur ni crayon. Un modérateur garde ce qu'il a déjà : titre, description et images. La phrase sur la copie gardée est écrite ici aussi, car elle concerne tout le monde.",h:membre},
+{s:'En privé'},
+{id:'R1',t:'« Pour moi »',d:"Ces choix ne changent que mon écran. L'aperçu les montre avant même que je quitte la page.",h:()=>moiFace({duo:1,fond:'prisme'})},
+{id:'R2',t:'« Awa et moi »',d:"Notre cercle d'abord, puis la durée des messages, ce que je partage et ce que je reçois. Un partage que notre cercle n'ouvre pas n'apparaît pas.",h:()=>nousFace()},
+{s:'En groupe'},
+{id:'R3',t:'« Le groupe », vu par un admin',d:"Tout ce qui existe déjà est là, plus la durée et le chiffrement. Le créateur a en plus « Supprimer pour tous ».",h:groupeFace},
+{id:'R4',t:'« Le groupe », vu par un simple membre',d:"Les mêmes lignes à la même place, à lire seulement. « Pour moi » lui reste entièrement ouvert.",h:membreFace},
+{id:'R5',t:'« Pour moi », en groupe et en sombre',d:"Rivière et « Mentions » n'existent qu'en groupe. Ici, un accent Corail et une photo : mes bulles et l'aperçu suivent.",h:()=>moiFace({dark:1,fond:'photo',voile:45,surFond:'photo',accent:'#F38B7B',encre:'#000',choixAccent:9,nomAccent:'Corail',ordre:[9,0,1,2,3,4,5,6,7,8]})},
+{s:'Chaque affichage, avec le même échange'},
+{id:'A1',t:'Bulles',d:'Mes messages à droite, les autres à gauche.',h:()=>montre('bulles',{duo:1})},
+{id:'A2',t:'Script',d:'Sans bulle : un nom, puis le texte.',h:()=>montre('script',{duo:1})},
+{id:'A3',t:'Focal',d:'Le message lu grandit, ses voisins reculent.',h:()=>montre('focal',{duo:1})},
+{id:'A4',t:'Résumé',d:"L'essentiel, puis « Reprendre le fil ».",h:()=>montre('resume',{duo:1})},
+{id:'A5',t:'Rivière, en groupe seulement',d:'Un couloir par personne.',h:()=>montre('riviere')},
+{id:'A6',t:'Bulles, photo et accent Lagon',d:"Le fond, l'accent et l'affichage se combinent.",h:()=>montre('bulles',{duo:1,fond:'photo',voile:20,accent:'#0E9594',encre:'#000'})},
+{s:'Le fond en grand'},
+{id:'B1',t:'« Tout voir » : fond et accent',d:"Cet écran existe déjà sur iPhone. Une photo se voile et se floute avec deux curseurs, et l'aperçu reste en haut.",h:fondsPage},
+{s:'Le lien entre nous'},
+{id:'L1',t:'Simple connaissance',d:"Le cercle n'ouvre presque rien. « Je partage » et « Je reçois » ne s'affichent pas encore.",h:()=>carte({duo:1},sec('Notre cercle','Tout voir',1),cercle(FR,{},{a:3,b:2,d:'2 décembre',ouvre:['ecrire'],plus:['ligne','bring','pos'],cta:'Soyons amis'}))},
+{id:'L2',t:'Sang, des deux côtés',d:"Tout est ouvert. La liste « Je partage » s'allonge d'elle-même.",h:()=>carte({duo:1,dark:1},sec('Notre cercle','Tout voir',1),cercle(FR,{},{a:5,b:5,d:'8 mai',ouvre:['direct','hist','prox','demande','talkie','ens']}),sec('Je partage avec Awa'),grp(sw('Position en direct',1,'mapPin'),sw('Batterie',1,'battery'),sw('Pas du jour',1,'steps'),sw('Mode de déplacement',0,'walk'),sw('Alerte en cas de chute',1,'aid')))},
 {s:'La durée de vie des messages'},
-{id:'D1',t:'En privé : le temps part à la réception',d:"L'exemple change dès qu'on touche une durée. En privé, un message que l'autre n'a pas reçu ne compte pas encore son temps.",h:()=>duree({duo:1,pick:1},FR,pvPrive,std(FR))},
-{id:'D2',t:"En groupe : le temps part à l'envoi",d:"Une personne absente peut manquer un message. L'exemple la nomme pour que l'admin le comprenne avant de choisir.",h:()=>duree({pick:1},FR,pvGroupe,std(FR))},
-{id:'D3',t:'Conversation chiffrée de bout en bout',d:"Meeshy garde une copie, mais ne peut pas la lire. La note le dit, et dit aussi comment un abus peut être signalé.",h:()=>duree({duo:1,pick:1},FR,pvPrive,[note("Meeshy en garde une copie chiffrée 13 mois et ne peut pas la lire. Pour signaler un abus, un membre choisit les messages qu'il remet.",'lock'),note(FR.next,'clock')])},
-{id:'D4',t:'Désactivée, comme au départ',d:"C'est l'état de toute conversation tant que personne n'a choisi. Rien ne quitte la conversation, donc rien d'autre à expliquer.",h:()=>duree({pick:0},FR,tl(stop('14:05','Envoyé','run'),stop('Plus tard','Toujours là','run'))+say('Les messages restent dans la conversation.'),[note(FR.next,'clock')])},
+{id:'D1',t:'On tape une durée',d:"La valeur en clair suit la frappe. Le bouton rond l'applique ; d'ici là, « 1 h » reste en vigueur.",h:()=>carte({duo:1},grp(duree(FR,{puce:2,min:'20 160',egal:'= 14 jours',etat:'vif'})))},
+{id:'D2',t:'Elle est appliquée',d:"Aucune puce ne correspond, aucune n'est choisie. Quand le compte ne tombe pas juste, « ≈ » le dit.",h:()=>carte({duo:1},grp(duree(FR,{min:'100 000',egal:'≈ 2 mois 9 jours'})))},
+{id:'D3',t:'Trop long',d:"La limite prend la place de la valeur, et rien ne s'applique.",h:()=>carte({duo:1},grp(duree(FR,{puce:2,min:'600 000',egal:'1 an maximum',etat:'faux'})))},
+{id:'D4',t:'Sans connexion',d:"Le choix n'est pas passé : l'ancienne durée reste cochée et l'écran le dit.",h:()=>carte({duo:1},grp(duree(FR,{puce:2,min:'60',egal:'= 1 heure',bande:bande('Pas de connexion','La durée reste sur 1 h.','Réessayer')})))},
 {s:'Dans la conversation'},
-{id:'F1',t:'Un groupe : le réglage et les traces',d:"Une seule ligne par personne et par geste, avec son nombre. Même gris et même place qu'une arrivée. En haut, le sablier et « 1 h » : les toucher ouvre l'écran de la durée.",h:filGroupe},
-{id:'F2',t:'En privé, en-tête ouvert, mode sombre',d:"Quand l'en-tête montre le nom, la durée passe dessous, à la suite de ce qui y est déjà. Les traces suivent la durée choisie, comme les messages. Sans durée, elles restent, comme un appel.",h:filPrive},
-{s:'Les états'},
-{id:'E1',t:'Réglages en mode sombre',d:"Mêmes rangées, mêmes valeurs.",h:()=>groupe(FR,{dark:1,pick:2})},
-{id:'E2',t:'Durée en mode sombre, sur 24 h',d:"L'exemple a suivi le choix : il compte maintenant en jours.",h:()=>duree({dark:1,pick:2},FR,pvJour,std(FR))},
-{id:'E3',t:'Réglages en texte agrandi',d:"La valeur passe sous le nom du réglage plutôt que d'être coupée. La page défile.",h:()=>groupe(FR,{big:1})},
-{id:'E4',t:'Durée en texte agrandi',d:"L'exemple se lit de haut en bas. Les six choix et la note suivent en défilant.",h:()=>duree({duo:1,big:1,pick:1},FR,pvPrive,std(FR))},
-{id:'E5',t:'Réglages en arabe',d:"Tout se lit de droite à gauche : valeurs, flèches et interrupteurs.",h:()=>groupe(AR,{rtl:1})},
-{id:'E6',t:'Durée en arabe',d:"Le temps de l'exemple avance lui aussi vers la gauche.",h:()=>duree({rtl:1,pick:1},AR,pvAr,std(AR))},
-{id:'E7',t:"Hors ligne, le choix n'est pas passé",d:"On avait touché « 24 h ». La coche revient sur la vraie valeur et l'écran le dit. Le choix n'attend pas en secret : il change la conversation de tout le monde, il doit donc partir quand on le demande.",h:()=>duree({pick:1,gap:12},FR,pvGroupe,std(FR).slice(0,1),echec)},
+{id:'F1',t:'Un groupe : le réglage et les traces',d:"Une seule ligne par personne et par geste, avec son nombre, à la même place qu'une arrivée. Toucher le sablier du haut ouvre la durée.",h:filGroupe},
+{id:'F2',t:'En privé, en-tête ouvert, en sombre',d:"Quand l'en-tête montre le nom, la durée passe dessous.",h:filPrive},
+{s:'Les cas difficiles'},
+{id:'E1',t:'Texte agrandi',d:"Rien n'est coupé : les puces passent à la ligne et les valeurs descendent sous leur nom.",h:()=>nousFace({big:1})},
+{id:'E2',t:'En arabe',d:"Tout se lit de droite à gauche, cercle et puces compris. À faire relire par une personne arabophone.",h:()=>nousFace({rtl:1},AR)},
 ];
-let out='',open=false;
+const blocs=[];
 for(const v of V){
-  if(v.s){out+=`${open?'</div>':''}<h2>${v.s}</h2><div class="row">`;open=true;continue}
-  out+=`<figure class="board" id="${v.id}"><figcaption><h3>${v.t}</h3><p>${v.d}</p></figcaption>${v.h()}</figure>`;
+  if(v.s)blocs.push(`<h2>${v.s}</h2><div class="row">`);
+  else blocs[blocs.length-1]+=`<figure class="board" id="${v.id}"><figcaption><h3>${v.t}</h3><p>${v.d}</p></figcaption>${v.h()}</figure>`;
 }
-const typo=(t)=>t.replace(/(\p{L})'(?=\p{L})/gu,'$1’').replace(/(\d) (?=(?:h|mois|jours|min|s|fois)(?![\p{L}]))/gu,'$1\u00a0').replace(/« /g,'«\u00a0').replace(/ ([?:!»])/g,'\u00a0$1');
-document.getElementById('root').innerHTML=(out+'</div>').split(/(<[^>]*>)/).map((t,i)=>i%2?t:typo(t)).join('');
+const typo=(t)=>t.replace(/(\p{L})'(?=\p{L})/gu,'$1’').replace(/(\d) (?=(?:h|j|mois|an|jours|min|s|fois|heure)(?![\p{L}]))/gu,'$1\u00a0').replace(/(\d) (?=\d{3})/g,'$1\u202f').replace(/« /g,'«\u00a0').replace(/ ([?:!»;%])/g,'\u00a0$1');
+const pose=(id,b)=>{document.getElementById(id).innerHTML=b.map((x)=>x+'</div>').join('').split(/(<[^>]*>)/).map((t,i)=>i%2?t:typo(t)).join('')};
+pose('root',blocs.slice(0,-1));pose('fin',blocs.slice(-1));
 const fit=()=>{const k=Math.min(1,document.documentElement.clientWidth/390);for(const d of document.querySelectorAll('.dev'))d.style.zoom=k<1?k:''};
 fit();addEventListener('resize',fit);
 </script>
