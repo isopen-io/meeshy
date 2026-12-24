@@ -40,6 +40,28 @@ final class ConversationPeekOverlayTests: XCTestCase {
         XCTAssertNil(EnvironmentValues().conversationPeekSource)
     }
 
+    // MARK: - Ce qui se touche (#26295)
+
+    func test_overlay_isAMereSign_unlessTheHostOpensIt() {
+        XCTAssertNil(ConversationPeekOverlay(conversationId: "c1", avatarSize: 44).onOpen,
+                     "une surface de sélection garde son geste")
+
+        var opened = 0
+        ConversationPeekOverlay(conversationId: "c1", avatarSize: 44, onOpen: { opened += 1 }).onOpen?()
+        XCTAssertEqual(opened, 1)
+    }
+
+    func test_target_isLargeEnoughForAFinger_andLeavesTheRestOfTheAvatar() {
+        XCTAssertGreaterThanOrEqual(ConversationPeekTarget.side, 44)
+        for footprint: CGFloat in [44, 52] {
+            let layout = AvatarBadgeLayout(footprint: footprint)
+            let reach = ConversationPeekTarget.side / 2
+
+            XCTAssertGreaterThan(layout.footprint, layout.peekCenter.y + reach, "le bas de l'avatar garde son toucher")
+            XCTAssertGreaterThan(layout.peekCenter.x - reach, 0, "le côté début de l'avatar garde son toucher")
+        }
+    }
+
     // MARK: - Le banc
 
     private enum Corner: Equatable { case topLeading, topTrailing, bottomLeading, bottomTrailing }
