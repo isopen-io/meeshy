@@ -406,19 +406,22 @@ export class ConversationViewingHandler {
     if (!validation.success) return;
     const requested = validation.data.conversationId;
     this.release(socket.id, requested);
-    // Regarder d'abord ce que la socket tient, sans lecture (#26267) : ce qui
-    // a été ouvert a forcément été résolu — `start` ne retient que l'ObjectId
-    // canonique, après `resolveParticipant` sur cette forme ; une résolution
-    // rendant l'entrée telle quelle échoue donc avant tout `track`/`blood.open`,
-    // et aucune forme brute n'est jamais retenue. L'alias retenu par socket au
-    // `start` rend la fermeture possible même quand le cache global a évincé
-    // l'entrée ; `knownConversationId` ne sert que de repli. Un arrêt sur un
-    // identifiant que la socket ne tient pas, dans aucune de ces formes, ne
-    // lit donc pas la base, quel que soit son nom.
+    // Regarder d'abord ce que la socket tient, sans lecture (#26267) : `start`
+    // retient la forme que `normalizedConversationId` a rendue, qui peut être
+    // l'entrée telle quelle quand la résolution ne trouve rien — le témoin
+    // d'entrelacement et celui de grappe ouvrent ainsi par un nom brut et
+    // l'appartenance passe quand même. La fermeture doit donc reconnaître la
+    // forme retenue elle-même, puis l'alias retenu par socket au `start` (qui
+    // survit à l'éviction du cache global), puis la forme connue sans lecture.
+    // Un arrêt sur un identifiant que la socket ne tient pas, dans aucune de
+    // ces formes, ne lit donc pas la base, quel que soit son nom.
     const held = this.heldBy(socket.id);
     const aliased = this.aliasFor(socket.id, requested);
     const known = knownConversationId(requested);
-    const conversationId = aliased !== undefined && held.includes(aliased) ? aliased : known !== undefined && held.includes(known) ? known : undefined;
+    const conversationId = held.includes(requested) ? requested
+      : aliased !== undefined && held.includes(aliased) ? aliased
+      : known !== undefined && held.includes(known) ? known
+      : undefined;
     if (!conversationId) return;
     await this.retract(socket.id, [conversationId]);
   }
