@@ -179,12 +179,12 @@ export const messageDetailResponseSchema = {
   }
 } as const;
 
-/** Les pièces du détail : `transcription` et `translations` seuls, la route ne charge pas la description. */
+/** Les pièces du détail : la loi du contenu latéral, sans la description que la route ne charge pas. */
 const piecesUnderSideContentLaw = (pieces: unknown, carrier: SideContentCarrier): SignableAttachment[] | undefined =>
   Array.isArray(pieces)
     ? pieces.map((piece: SignableAttachment & SideContentRow) => {
-        const { transcription, translations } = servedSideContent({ ...piece, message: carrier });
-        return { ...piece, transcription, translations };
+        const { alt: _alt, altLanguage: _altLanguage, altTranslations: _altTranslations, ...served } = servedSideContent({ ...piece, message: carrier });
+        return { ...piece, ...served };
       })
     : undefined;
 

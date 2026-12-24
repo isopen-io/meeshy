@@ -1,7 +1,8 @@
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
 
 import { attachmentSideContentSelect, MESSAGE_ATTACHMENT_ORDER } from '../services/attachments/attachmentIncludes';
-import { MESSAGE_SIDE_PROTECTION_SELECT, mediaSideContentMayTravel } from '../services/attachments/mediaSideContent';
+import { MESSAGE_SIDE_PROTECTION_SELECT, mediaSideContentMayTravel, sideContentAccess } from '../services/attachments/mediaSideContent';
+import { openedPieceReaders } from '../services/attachments/protectedPieceOpening';
 import { blockedReaderKeys, messageTextReadership, type MessageReadership } from './editedAudience';
 import type { EditAudiencePrisma } from './editedAudience';
 import type { QuoteCascadePrisma } from '../services/messaging/quoteCascade';
@@ -234,6 +235,36 @@ export async function flooredAudience(
     rooms: audience.rooms,
     exceptRooms: [...audience.blocked].map((key) => ROOMS.user(key)),
   };
+}
+
+/**
+ * L'audience du TEXTE d'une pièce (sa transcription, ses pistes traduites) — #21818.
+ *
+ * Ordinaire : `flooredAudience`. Protégée : les rooms personnelles des seuls
+ * lecteurs qui l'ont ouverte (`openedPieceReaders`), jamais la room du fil. Une
+ * pièce que la passerelle ne lit pas, une protection non lue, aucun lecteur ou
+ * une lecture en échec : rien ne part.
+ */
+export async function pieceTextAudience(
+  prisma: EditAudiencePrisma & QuoteCascadePrisma & Parameters<typeof openedPieceReaders>[0],
+  conversationId: string,
+  source: { readonly messageId: string; readonly attachmentId: string },
+  onError?: (error: unknown) => void,
+  options?: { readonly protection?: FlooredProtection | null },
+): Promise<FlooredAudience> {
+  const protection = options?.protection;
+  const access = protection ? sideContentAccess(protection.piece, protection.carrier) : 'closed';
+  if (access === 'closed') return { kind: 'unknown' };
+  const audience = await flooredAudience(prisma, conversationId, source.messageId, onError, options);
+  if (access === 'open' || audience.kind === 'unknown') return audience;
+  try {
+    const readers = await openedPieceReaders(prisma, source.attachmentId);
+    if (readers.length === 0) return { kind: 'unknown' };
+    return { kind: 'ok', rooms: readers.map((reader) => ROOMS.user(reader.userId ?? reader.id)), exceptRooms: audience.exceptRooms };
+  } catch (error) {
+    onError?.(error);
+    return { kind: 'unknown' };
+  }
 }
 
 /** Ce qu'une cible de diffusion doit savoir faire pour qu'on puisse en RETIRER quelqu'un. */

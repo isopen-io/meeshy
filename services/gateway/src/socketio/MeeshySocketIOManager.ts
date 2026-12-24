@@ -52,7 +52,8 @@ import { emitMessageNewBestEffort, messageNewLiveAudience } from './messageNewEm
 import { emitMessageNewByLanguage } from './messageNewByLanguage';
 import { readerSignedPlanBestEffort } from './readerSignedDelivery';
 import { offlineSignedPayload } from './offlineSignedPayload';
-import { flooredAudience, flooredMessageContext, flooredTarget } from './flooredAudience';
+import { flooredMessageContext, flooredTarget, pieceTextAudience } from './flooredAudience';
+import { mediaSideContentMayTravel } from '../services/attachments/mediaSideContent';
 import { emitAttachmentUpdated } from './emitAttachmentUpdated';
 import { buildTranslationEvent } from './buildTranslationEvent';
 import { deliverTextTranslation, type TextTranslationReady } from './deliverTextTranslation';
@@ -2374,8 +2375,8 @@ export class MeeshySocketIOManager {
       // qui a le droit de LIRE ce message. `_broadcastAttachmentUpdated`, sept
       // lignes plus bas, applique déjà cette loi (#17025) ; ce canal-ci partait
       // nu à toute la room, donc une milliseconde AVANT elle.
-      const audience = await flooredAudience(
-        this.prisma, normalizedId, data.messageId,
+      const audience = await pieceTextAudience(
+        this.prisma, normalizedId, data,
         (error) => logger.error('transcription:ready readership unresolvable — not broadcast', error, { messageId: data.messageId, conversationId: normalizedId }),
         { protection },
       );
@@ -2425,10 +2426,8 @@ export class MeeshySocketIOManager {
         // Whisper ou le TTS finissait de l'enrichir.
         select: attachmentSocketSelect,
       });
-      if (!fresh) {
-        logger.warn(`⚠️ [SocketIOManager] Cannot broadcast attachment-updated: attachment ${attachmentId} not found`);
-        return;
-      }
+      // #21818 — une pièce protégée n'annonce pas qu'un lecteur en a demandé le texte.
+      if (!fresh || !mediaSideContentMayTravel(fresh, fresh.message)) return;
       await emitAttachmentUpdated({
         io: this.io,
         prisma: this.prisma,
@@ -2536,8 +2535,8 @@ export class MeeshySocketIOManager {
       // #18623 — la jumelle de `transcription:ready` : la charge porte le TEXTE
       // traduit, ses `segments`, ET l'URL de la piste TTS. Même loi, même
       // arbitrage.
-      const audience = await flooredAudience(
-        this.prisma, normalizedId, data.messageId,
+      const audience = await pieceTextAudience(
+        this.prisma, normalizedId, data,
         (error) => logger.error('audio-translation readership unresolvable — not broadcast', error, { messageId: data.messageId, conversationId: normalizedId }),
         { protection },
       );

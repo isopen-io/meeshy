@@ -7,7 +7,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { AudioTranslateService, AudioTranslateError } from '../../services/AudioTranslateService';
 import { MessageTranslationService } from '../../services/message-translation/MessageTranslationService';
 import { resolveAttachmentReadVerdict } from '../../services/attachments/attachmentReadVerdict';
-import { attachmentSideContentIsProducible } from '../../services/attachments/attachmentSideContentAdmission';
+import { sideContentProducibleForReader } from '../../services/attachments/protectedPieceOpening';
 import { ConsentValidationService } from '../../services/ConsentValidationService';
 import { serverReadsAttachmentCarrier } from '../../services/attachments/attachmentCarrierServerReadable';
 import { gatedVoiceClone, reusableVoiceTracks } from '../../services/voice-cloning-gate';
@@ -79,6 +79,24 @@ async function ensureVoiceAttachmentAccessible(
   return true;
 }
 
+const UNOPENED = {
+  translate: { code: 'PROTECTED_NOT_TRANSLATABLE', message: 'Protected attachments cannot be translated before they are opened' },
+  transcribe: { code: 'PROTECTED_NOT_TRANSCRIBABLE', message: 'Protected attachments cannot be transcribed before they are opened' },
+} as const;
+
+/** #21818 — une pièce en vue unique, floutée ou éphémère ne se transcrit ni ne se traduit avant son ouverture par l'appelant. */
+async function ensureOpenedByCaller(
+  reply: FastifyReply,
+  prisma: PrismaClient,
+  userId: string,
+  attachmentId: string,
+  request: keyof typeof UNOPENED
+): Promise<boolean> {
+  if (await sideContentProducibleForReader(prisma, { attachmentId, reader: { userId } })) return true;
+  sendForbidden(reply, UNOPENED[request].code, UNOPENED[request]);
+  return false;
+}
+
 /**
  * #20017 — transcrire écrit un texte en clair : le consentement de l'appelant, puis la protection de la pièce, se
  * lisent avant. Mêmes gardes, même ordre et mêmes réponses que `POST /attachments/:id/transcribe`.
@@ -95,12 +113,7 @@ async function ensureVoiceAttachmentTranscribable(
     return false;
   }
 
-  if (!(await attachmentSideContentIsProducible(prisma, attachmentId))) {
-    sendForbidden(reply, 'PROTECTED_NOT_TRANSCRIBABLE', { code: 'PROTECTED_NOT_TRANSCRIBABLE', message: 'Protected attachments cannot be transcribed' });
-    return false;
-  }
-
-  return true;
+  return ensureOpenedByCaller(reply, prisma, userId, attachmentId, 'transcribe');
 }
 
 /**
@@ -111,7 +124,8 @@ async function ensureVoiceAttachmentTranscribable(
 async function ensureVoiceAttachmentTranslatable(
   reply: FastifyReply,
   prisma: PrismaClient,
-  userId: string
+  userId: string,
+  attachmentId: string
 ): Promise<boolean> {
   const consents = await new ConsentValidationService(prisma).getConsentStatus(userId);
   if (!consents.canTranscribeAudio) {
@@ -124,7 +138,7 @@ async function ensureVoiceAttachmentTranslatable(
     return false;
   }
 
-  return true;
+  return ensureOpenedByCaller(reply, prisma, userId, attachmentId, 'translate');
 }
 
 function errorResponse(reply: FastifyReply, error: unknown) {
@@ -239,7 +253,7 @@ export function registerTranslationRoutes(
           ...errorResponseSchema
         },
         403: {
-          description: 'End-to-end encrypted attachment (E2EE_NOT_TRANSLATABLE), or consent missing: audio transcription (AUDIO_TRANSCRIPTION_NOT_ENABLED), audio translation (AUDIO_TRANSLATION_NOT_ENABLED)',
+          description: 'End-to-end encrypted attachment (E2EE_NOT_TRANSLATABLE), protected attachment not opened yet by the caller (PROTECTED_NOT_TRANSLATABLE), or consent missing: audio transcription (AUDIO_TRANSCRIPTION_NOT_ENABLED), audio translation (AUDIO_TRANSLATION_NOT_ENABLED)',
           ...errorResponseSchema
         },
         404: {
@@ -308,7 +322,7 @@ export function registerTranslationRoutes(
         return;
       }
 
-      if (!(await ensureVoiceAttachmentTranslatable(reply, prisma, userId))) {
+      if (!(await ensureVoiceAttachmentTranslatable(reply, prisma, userId, attachmentId!))) {
         return;
       }
 
@@ -443,7 +457,7 @@ export function registerTranslationRoutes(
           ...errorResponseSchema
         },
         403: {
-          description: 'End-to-end encrypted attachment (E2EE_NOT_TRANSLATABLE), or consent missing: audio transcription (AUDIO_TRANSCRIPTION_NOT_ENABLED), audio translation (AUDIO_TRANSLATION_NOT_ENABLED)',
+          description: 'End-to-end encrypted attachment (E2EE_NOT_TRANSLATABLE), protected attachment not opened yet by the caller (PROTECTED_NOT_TRANSLATABLE), or consent missing: audio transcription (AUDIO_TRANSCRIPTION_NOT_ENABLED), audio translation (AUDIO_TRANSLATION_NOT_ENABLED)',
           ...errorResponseSchema
         },
         404: {
@@ -520,7 +534,7 @@ export function registerTranslationRoutes(
         return;
       }
 
-      if (!(await ensureVoiceAttachmentTranslatable(reply, prisma, userId))) {
+      if (!(await ensureVoiceAttachmentTranslatable(reply, prisma, userId, attachmentId!))) {
         return;
       }
 
