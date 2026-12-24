@@ -353,6 +353,9 @@ struct ConversationHeaderTagsRow: View {
     /// mienne. Même garde que la pastille d'engagement : l'aperçu tiré d'une bannière ne la porte pas.
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
+            if showsEngagement, let conversation {
+                ConversationPeekHeaderLine(conversation: conversation, accentColor: accentColor)
+            }
             chips
             if showsEngagement, let peer = LocalTimePeer.direct(in: conversation) {
                 UnwellHeaderLine(userId: peer.userId)
