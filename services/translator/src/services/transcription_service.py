@@ -552,9 +552,9 @@ class TranscriptionService:
         Méthode extraite pour permettre la parallélisation avec la diarization.
         """
         loop = asyncio.get_event_loop()
-        segments_raw, info = await loop.run_in_executor(
-            None,
-            lambda: model.transcribe(
+
+        def decode():
+            segments, info = model.transcribe(
                 audio_path,
                 beam_size=1,
                 best_of=1,
@@ -568,9 +568,10 @@ class TranscriptionService:
                     'speech_pad_ms': 200
                 }
             )
-        )
-        segments_list = list(segments_raw)
-        return segments_list, info
+            # #26342 — le générateur est paresseux : c'est sa lecture qui décode, elle reste dans ce fil.
+            return list(segments), info
+
+        return await loop.run_in_executor(None, decode)
 
     async def _run_diarization_if_several_voices(self, audio_path: str):
         """La diarization complète, seulement si la sonde entend plusieurs voix (#11268) ; sinon `DIARIZATION_SKIPPED`."""
