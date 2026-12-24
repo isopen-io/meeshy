@@ -39,7 +39,8 @@ const createMockPrisma = () => ({
     findUnique: jest.fn() as MockFn,
     updateMany: (jest.fn() as MockFn).mockResolvedValue({ count: 1 })
   },
-  participant: { findFirst: jest.fn() as MockFn },
+  conversation: { findUnique: async () => null },
+    participant: { findFirst: jest.fn() as MockFn },
   // #18242 — un appel décroché relit ses participants ; une panne de lecture remonte.
   callParticipant: { findMany: (jest.fn() as MockFn).mockResolvedValue([]) },
   message: {

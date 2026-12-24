@@ -36,7 +36,7 @@ import {
   sendLinkMessageResponseSchema
 } from './types';
 import type { SharedPlace } from '../../services/location/sharedPlace';
-import { LIVE_MESSAGE_MARK } from '../../services/messaging/liveMessage';
+import { LIVE_MESSAGE_MARK, lifetimeAtSend } from '../../services/messaging/liveMessage';
 import { getEncryptionService } from '../../services/EncryptionService';
 import { sealsAtRest, sealTextAtRest } from '../../services/messaging/atRestWrite';
 import { isServerAtRestUnavailable, servedClearAtRest } from '../../services/messaging/serverAtRest';
@@ -461,7 +461,7 @@ export async function registerMessageRoutes(fastify: FastifyInstance) {
           originalLanguage,
           messageType: body.messageType,
           clientMessageId: body.clientMessageId,
-          ...LIVE_MESSAGE_MARK,
+          ...LIVE_MESSAGE_MARK, ...(await lifetimeAtSend(fastify.prisma, { conversationId: participantShareLink.conversationId, senderId: anonymousParticipant.id })),
           ...linkMessageMetadata(sharedPlace)
         },
       });

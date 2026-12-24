@@ -43,6 +43,7 @@ function build(existing: { id: string; metadata: unknown } | null) {
       }),
       updateMany: jest.fn<(args?: unknown) => Promise<unknown>>().mockResolvedValue({ count: 1 })
     },
+    conversation: { findUnique: async () => null },
     participant: { findFirst: jest.fn<(args?: unknown) => Promise<unknown>>().mockResolvedValue({ id: 'p-init' }) },
     callParticipant: { findMany: jest.fn<(args?: unknown) => Promise<unknown>>().mockResolvedValue([]) },
     message: {

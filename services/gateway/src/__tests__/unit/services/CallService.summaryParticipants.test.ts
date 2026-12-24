@@ -33,6 +33,7 @@ const asyncMock = (value?: unknown): AsyncMock => jest.fn<(args?: unknown) => Pr
 const makeSUT = () => {
   const prisma = {
     callSession: { findUnique: asyncMock(), updateMany: asyncMock({ count: 1 }) },
+    conversation: { findUnique: async () => null },
     participant: { findFirst: asyncMock({ id: INITIATOR_PARTICIPANT_ID }) },
     callParticipant: { findMany: asyncMock([]) },
     message: {

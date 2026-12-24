@@ -29,3 +29,9 @@
  * valeur par défaut que Prisma poserait tout seul — il ne le fait pas.
  */
 export const LIVE_MESSAGE_MARK = { deletedAt: null } as const;
+
+/**
+ * Sa voisine obligée (#26334) : tout créateur étale AUSSI l'échéance de durée de
+ * vie, sur la même ligne que la marque — `message-creator-lifetime.test.ts` le tient.
+ */
+export { lifetimeAtSend } from './messageLifetime';

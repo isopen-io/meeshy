@@ -49,6 +49,7 @@ import { regimeEpochOf } from '../conversations/encryptionRegime';
 import { clientOutdated, E2eeRelayRefusedError } from '../e2ee/e2ee-relay-errors';
 import { E2EE_ATTACHMENT_ERROR_CODES, isEndToEndAttachment } from '@meeshy/shared/types/e2ee-attachment';
 import { isServerAtRestMode, ServerAtRestCiphertextRefusedError } from './serverAtRest';
+import { CONVERSATION_LIFETIME_SELECT, type ConversationLifetimeSetting } from './messageLifetime';
 import { parseSharedPlace } from '../location/sharedPlace';
 import {
   assertNoPlaintextNeighbors,
@@ -86,7 +87,8 @@ export type SendUnderRegime = {
 };
 
 export type SendAdmission = {
-  readonly regime: EncryptionRegime | null;
+  /** Le régime, et le réglage de durée de vie lu dans la MÊME requête (#26334). */
+  readonly regime: (EncryptionRegime & ConversationLifetimeSetting) | null;
   readonly carriesCiphertext: boolean;
   readonly endToEnd: boolean;
   /** Les enveloppes admises, à ranger une fois le message persisté. */
@@ -101,7 +103,7 @@ export async function admitSendUnderRegime(prisma: AdmissionPrisma, request: Sen
   const carriesCiphertext = Boolean(request.encryptedContent && request.encryptionMetadata);
   const regime = await prisma.conversation.findUnique({
     where: { id: request.conversationId },
-    select: { encryptionMode: true, encryptionEnabledAt: true, serverEncryptionKeyId: true, encryptionEpoch: true },
+    select: { encryptionMode: true, encryptionEnabledAt: true, serverEncryptionKeyId: true, encryptionEpoch: true, ...CONVERSATION_LIFETIME_SELECT },
   });
   const endToEnd = isEndToEndMode(regime?.encryptionMode);
   assertPlaintextAdmitted({

@@ -56,6 +56,7 @@ import {
   resolveStoredPrivacyPreferences,
   retireLegacyPrivacyRows,
 } from '../../../services/preferences/privacy-storage';
+import { startLifetimesNobodyAwaits } from '../../../services/messaging/messageLifetime';
 import { stopBringsAfterReceptionWrite } from '../../bring';
 import { invalidatePrivacyPreferences } from '../../../services/preferences/privacy-cache';
 import { revisitAutoAcquaintancesOnPrivacyWrite } from '../../../services/relations/autoAcquaintance';
@@ -398,7 +399,11 @@ export async function applyCategoryWriteEffects(
     if (afterWrite) await afterWrite(fastify.prisma, userId);
   }
 
-  if (categories.includes('privacy')) invalidatePrivacyPreferences(userId);
+  if (categories.includes('privacy')) {
+    invalidatePrivacyPreferences(userId);
+    // #26334 — devenu fantôme, il n'est plus attendu : ses messages reçus en directe partent de leur envoi.
+    void startLifetimesNobodyAwaits(fastify.prisma, userId);
+  }
   // #14474 — « Recevoir des Bring » coupé arrête aussi ce qui sonne déjà.
   if (categories.includes('notification')) stopBringsAfterReceptionWrite(fastify, userId);
 

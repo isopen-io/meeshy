@@ -3,7 +3,9 @@ import { normalizeLanguageCode } from '@meeshy/shared/utils/language-normalize';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { unsetOrNull } from '../../utils/prisma-unset';
 import { ACCOUNTABLE_REGIME_SELECT, languagesAdmittedIn, MAX_VIEWED_LANGUAGES, mergeViewedLanguages } from '../../utils/viewed-languages';
+import type { TraceSharingDb } from '../traces/traceSharing';
 import { startEphemeralCountdowns } from './ephemeralCountdown';
+import { AWAITING_LIFETIME_SELECT, startMessageLifetimes } from './messageLifetime';
 
 const logger = enhancedLogger.child({ module: 'freezeMessageStatus' });
 
@@ -33,7 +35,7 @@ const logger = enhancedLogger.child({ module: 'freezeMessageStatus' });
  */
 
 /** La surface Prisma du gel — `message` pour la fenêtre, `messageStatusEntry` pour les lignes. */
-export type FreezeStatusPrisma = Pick<PrismaClient, 'message' | 'messageStatusEntry' | 'participant'>;
+export type FreezeStatusPrisma = Pick<PrismaClient, 'message' | 'messageStatusEntry' | 'participant'> & TraceSharingDb;
 
 export interface FreezeMessageStatusParams {
   readonly participantId: string;
@@ -112,7 +114,7 @@ export async function freezeMessageStatus(
           ? { id: { in: [...messageIds] } }
           : { createdAt: { lte: until ?? at, ...(since ? { gt: since } : {}) } }),
       },
-      select: { id: true, ...(declaresLanguage ? ACCOUNTABLE_REGIME_SELECT : {}) },
+      select: { id: true, ...AWAITING_LIFETIME_SELECT, ...(declaresLanguage ? ACCOUNTABLE_REGIME_SELECT : {}) },
     });
 
     if (messages.length === 0) return 0;
@@ -256,6 +258,14 @@ export async function freezeMessageStatus(
           participantId,
           conversationId,
           messageIds: received,
+          at,
+        });
+        // #26334 — la durée de vie d'une conversation directe s'arme ici aussi.
+        const firstReceived = new Set(received);
+        await startMessageLifetimes(prisma, {
+          participantId,
+          conversationId,
+          messages: messages.filter((message) => firstReceived.has(message.id)),
           at,
         });
       }
