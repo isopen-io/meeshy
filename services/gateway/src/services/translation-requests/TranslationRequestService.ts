@@ -62,7 +62,6 @@ const REFUSAL_FAILURES: Readonly<Record<RequestRefusal, TranslationFailureCode>>
   'unsupported-target': 'not-allowed',
   'unsupported-pair': 'unsupported-pair',
   'requester-consent-required': 'consent-required',
-  'author-consent-required': 'consent-required',
 };
 
 const SILENT_REFUSALS: ReadonlySet<RequestRefusal> = new Set(['gone', 'protected', 'encrypted', 'nothing-to-translate']);
