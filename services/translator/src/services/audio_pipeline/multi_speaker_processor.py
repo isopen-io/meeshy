@@ -33,6 +33,7 @@ from dataclasses import dataclass
 
 from utils.served_audio_root import served_translated_audio_dir
 from utils.voice_cache_guard import VoiceCacheIdRejected
+from .spoken_segments import spoken_segments
 
 logger = logging.getLogger(__name__)
 
@@ -392,65 +393,13 @@ async def _process_authorized_speakers(
                 turn_translations=turn_translations,
                 target_lang=target_lang,
                 message_id=message_id,
-                attachment_id=attachment_id
+                attachment_id=attachment_id,
+                voice_similarity={
+                    speaker_id: data.get('voice_similarity_score') for speaker_id, data in speakers_data.items()
+                }
             )
 
             if final_audio:
-                # ÉTAPE 8: RE-TRANSCRIPTION LÉGÈRE
-                fine_segments = None
-                try:
-                    turns_metadata = []
-                    current_time_ms = 0
-                    for turn_data in turn_translations:
-                        translation = turn_data['translation']
-                        turn = turn_data.get('turn')
-                        if translation and turn:
-                            speaker_data = speakers_data.get(turn.speaker_id, {})
-                            turns_metadata.append({
-                                'start_ms': current_time_ms,
-                                'end_ms': current_time_ms + translation.duration_ms,
-                                'speaker_id': turn.speaker_id,
-                                'voice_similarity_score': speaker_data.get('voice_similarity_score')
-                            })
-                            current_time_ms += translation.duration_ms
-
-                    from .retranscription_service import retranscribe_translated_audio
-                    fine_segments = await retranscribe_translated_audio(
-                        audio_path=final_audio.audio_path,
-                        target_language=target_lang,
-                        turns_metadata=turns_metadata
-                    )
-
-                    is_empty = not fine_segments or len(fine_segments) == 0
-                    is_fallback = fine_segments and len(fine_segments) > 0 and fine_segments[0].get('fallback', False)
-
-                    if is_empty or is_fallback:
-                        raise Exception("Re-transcription invalide")
-
-                    final_audio.segments = fine_segments
-
-                except Exception:
-                    # Fallback: segments basés sur les tours
-                    fine_segments = []
-                    current_time_ms = 0
-                    for turn_data in turn_translations:
-                        translation = turn_data['translation']
-                        turn = turn_data.get('turn')
-                        if translation and turn:
-                            speaker_data = speakers_data.get(turn.speaker_id, {})
-                            fine_segments.append({
-                                'text': translation.translated_text,
-                                'startMs': current_time_ms,
-                                'endMs': current_time_ms + translation.duration_ms,
-                                'speakerId': turn.speaker_id,
-                                'confidence': 0.9,
-                                'voiceSimilarityScore': speaker_data.get('voice_similarity_score'),
-                                'language': target_lang
-                            })
-                            current_time_ms += translation.duration_ms
-
-                    final_audio.segments = fine_segments
-
                 translations[target_lang] = final_audio
 
                 # ÉTAPE 9: CALLBACK
@@ -464,7 +413,7 @@ async def _process_authorized_speakers(
                             'attachment_id': attachment_id,
                             'language': target_lang,
                             'translation': final_audio,
-                            'segments': fine_segments,
+                            'segments': final_audio.segments,
                             'is_single_language': total_languages == 1,
                             'is_last_language': current_index == total_languages,
                             'current_index': current_index,
@@ -931,7 +880,8 @@ async def _concatenate_turns_in_order(
     turn_translations: List[Dict[str, Any]],
     target_lang: str,
     message_id: str,
-    attachment_id: str
+    attachment_id: str,
+    voice_similarity: Optional[Dict[str, float]] = None
 ) -> Optional[Any]:
     """
     Concatène les tours de parole traduits dans l'ordre original de la conversation.
@@ -944,6 +894,7 @@ async def _concatenate_turns_in_order(
         target_lang: Langue cible
         message_id: ID message
         attachment_id: ID attachment
+        voice_similarity: Ressemblance de chaque locuteur avec l'auteur
 
     Returns:
         TranslatedAudioVersion avec l'audio final concaténé
@@ -963,15 +914,15 @@ async def _concatenate_turns_in_order(
                 audio_paths.append(translation.audio_path)
                 translated_texts.append(translation.translated_text)
 
-                # Créer un segment traduit pour ce tour
                 if turn:
-                    translated_segments.append({
-                        'text': translation.translated_text,
-                        'startMs': total_duration_ms,
-                        'endMs': total_duration_ms + translation.duration_ms,
-                        'speakerId': turn.speaker_id,
-                        'confidence': 1.0
-                    })
+                    translated_segments.extend(spoken_segments(
+                        translation.translated_text,
+                        translation.duration_ms,
+                        speaker_id=turn.speaker_id,
+                        language=target_lang,
+                        start_ms=total_duration_ms,
+                        voice_similarity=(voice_similarity or {}).get(turn.speaker_id),
+                    ))
 
                 total_duration_ms += translation.duration_ms
 

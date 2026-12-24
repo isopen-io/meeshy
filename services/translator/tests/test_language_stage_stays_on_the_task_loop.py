@@ -128,7 +128,7 @@ async def test_each_translated_track_is_published_from_the_loop_that_owns_the_so
 
     await _run(_stage(durable_service(LoopBoundRedis(loop)), _translate, published), published)
 
-    assert sorted(lang for lang, _ in published) == ["en", "es"]
+    assert sorted(lang for lang, _ in published) == ["en", "en", "es", "es"]  # le texte, puis la voix (#26330)
     assert all(publisher_loop is loop for _, publisher_loop in published)
 
 
@@ -166,4 +166,4 @@ async def test_a_language_that_fails_does_not_take_the_others_down():
     results = await _run(stage, published)
 
     assert list(results) == ["en"]
-    assert [lang for lang, _ in published] == ["en"]
+    assert {lang for lang, _ in published} == {"en"}
