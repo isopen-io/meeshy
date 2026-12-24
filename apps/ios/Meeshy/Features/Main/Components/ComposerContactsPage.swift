@@ -179,7 +179,7 @@ struct ComposerContactsPage: View {
         switch access {
         case .ask:
             block(kind: .empty,
-                  title: String(localized: "composer.contacts.ask", defaultValue: "Partager un contact de votre carnet", bundle: .main),
+                  title: String(localized: "composer.contacts.ask", defaultValue: "Partager un contact de ton carnet", bundle: .main),
                   verb: String(localized: "composer.contacts.allow", defaultValue: "Autoriser l’accès aux contacts", bundle: .main)) {
                 Task { await requestAccess() }
             }
@@ -220,7 +220,7 @@ struct ComposerContactsPage: View {
         switch recents {
         case .gone:
             pickerBlock(kind: .empty,
-                        title: String(localized: "composer.contacts.recentsGone", defaultValue: "Ces contacts ne sont plus dans votre carnet", bundle: .main))
+                        title: String(localized: "composer.contacts.recentsGone", defaultValue: "Ces contacts ne sont plus dans ton carnet", bundle: .main))
         case .unreadable:
             pickerBlock(kind: .error,
                         title: String(localized: "composer.contacts.unreadable", defaultValue: "Le carnet n’a pas pu être lu", bundle: .main))
@@ -252,8 +252,8 @@ struct ComposerContactsPage: View {
         case .unreachable:
             pickerBlock(kind: friendsOffline ? .offline : .error,
                         title: friendsOffline
-                            ? String(localized: "composer.contacts.friendsOffline", defaultValue: "Hors ligne : vos amis s’afficheront au retour du réseau", bundle: .main)
-                            : String(localized: "composer.contacts.friendsFailed", defaultValue: "Vos amis n’ont pas pu être chargés", bundle: .main))
+                            ? String(localized: "composer.contacts.friendsOffline", defaultValue: "Hors ligne : tes amis s’afficheront au retour du réseau", bundle: .main)
+                            : String(localized: "composer.contacts.friendsFailed", defaultValue: "Tes amis n’ont pas pu être chargés", bundle: .main))
         case .list:
             let found = narrowedFriends
             let index = found.map { ComposerContactIndex($0.map { (id: $0.id, name: $0.shownName) }) } ?? friendsIndex
@@ -302,6 +302,11 @@ struct ComposerContactsPage: View {
         }
     }
 
+    /// Le carnet ouvert à l'app, ou mes amis, se lisent encore : une recherche vide n'a pas fini de chercher.
+    private var isReadingATab: Bool {
+        (searchesPhonebook && rows == nil) || (offersFriends && friends == nil && !friendsSettled)
+    }
+
     /// Rien dans ce filtre : ce qui se trouve ailleurs dans l'onglet se dit, et s'ouvre d'un toucher.
     private var nothingFound: some View {
         let query = query
@@ -309,7 +314,8 @@ struct ComposerContactsPage: View {
         let contactsFound = (rows ?? []).count { query.matches(folded: rowTexts[$0.id] ?? "") }
         let isEverywhere = filter == .everywhere
         return ComposerPanelNothingFound(
-            outcome: .of(isSearching: true, inFilter: 0, inTab: isEverywhere ? 0 : friendsFound + contactsFound),
+            outcome: .of(isSearching: true, inFilter: 0, isReading: isReadingATab,
+                         inTab: isEverywhere ? 0 : friendsFound + contactsFound),
             filterName: filter.label, tint: tint,
             onEverywhere: { panel?.onEverywhere() }, onClear: { panel?.onClearSearch() })
     }
@@ -529,7 +535,7 @@ private struct ComposerFriendSkeletonRows: View {
         }
         .padding(.vertical, MeeshySpacing.xs)
         .accessibilityElement()
-        .accessibilityLabel(String(localized: "composer.contacts.friendsLoading", defaultValue: "Chargement de vos amis", bundle: .main))
+        .accessibilityLabel(String(localized: "composer.contacts.friendsLoading", defaultValue: "Chargement de tes amis", bundle: .main))
     }
 }
 

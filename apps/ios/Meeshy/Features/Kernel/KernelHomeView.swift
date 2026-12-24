@@ -17,6 +17,8 @@ struct KernelHomeView: View {
     @State private var settings = false
     @State private var viewing: KernelEntry?
     @State private var selection = KernelSelection()
+    @Environment(\.composerPanelQuery) private var panelQuery
+    @Environment(\.composerPanelTint) private var panelTint
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
@@ -28,7 +30,7 @@ struct KernelHomeView: View {
 
     var body: some View {
         VStack(spacing: MeeshySpacing.md) {
-            KernelHomeChipsBar(selected: current, onShow: show, onSettings: { settings = true }, servesMessages: showsMessages)
+            KernelHomeChipsBar(selected: searchesEverywhere ? nil : current, onShow: show, onSettings: { settings = true }, servesMessages: showsMessages)
                 .padding(.top, MeeshySpacing.sm)
             content.frame(maxHeight: .infinity)
             bottomBar
@@ -39,6 +41,28 @@ struct KernelHomeView: View {
             KernelViewerView(model: model, entry: entry, onSend: sendFromViewer(entry))
         }
         .task(id: decodeKey) { await model.decodeEverything() }
+        .onAppear { panelQuery?.onSearchable(isSearchable) }
+        .adaptiveOnChange(of: isSearchable) { _, now in panelQuery?.onSearchable(now) }
+        .onDisappear {
+            panelQuery?.write("")
+            panelQuery?.onSearchable(false)
+        }
+    }
+
+    /// Les messages gardés n'ont pas de nom à chercher ; un Kernel vide non plus.
+    private var isSearchable: Bool { current != .messages && !listed.isEmpty }
+    private var searchesEverywhere: Bool { panelQuery?.everywhere == true && current != .messages }
+
+    /// La recherche du panneau, tant qu'elle a un texte.
+    private var search: KernelSearch? {
+        guard let query = panelQuery, query.isSearching else { return nil }
+        let inKernel = KernelSearch.found(listed, words: query.words).count
+        let isReading = KernelCategory.allCases.contains { model.isReadable($0) && model.entries[$0] == nil }
+        let name = current.folder.map(KernelCategoryLabel.title) ?? KernelHomeCopy.recents
+        return KernelSearch(words: query.words) { [panelTint] inFilter in
+            ComposerPanelNothingFound(outcome: .of(isSearching: true, inFilter: inFilter, isReading: isReading, inTab: inKernel),
+                                      filterName: name, tint: panelTint ?? MeeshyColors.brandPrimary, query: query)
+        }
     }
 
     /// Un message gardé ne s'envoie pas comme une pièce : la puce manque quand on choisit.
@@ -55,12 +79,19 @@ struct KernelHomeView: View {
     @ViewBuilder private var content: some View {
         if current == .messages {
             KernelKeptList(model: model)
+        } else if searchesEverywhere, let search {
+            let found = KernelSearch.found(listed, words: search.words)
+            if found.isEmpty {
+                search.nothing(0)
+            } else {
+                KernelEntryList(model: model, entries: found, selection: selection, onTouch: touch, onHold: hold)
+            }
         } else if let folder = current.folder {
-            KernelCategoryView(model: model, category: folder, selection: selection,
+            KernelCategoryView(model: model, category: folder, selection: selection, search: search,
                                onTouch: touch, onHold: hold, onBack: { show(.home) })
                 .id(folder)
         } else {
-            KernelRecentsFeed(model: model, selection: selection, onTouch: touch, onHold: hold)
+            KernelRecentsFeed(model: model, selection: selection, search: search, onTouch: touch, onHold: hold)
         }
     }
 
@@ -79,6 +110,7 @@ struct KernelHomeView: View {
 
     private func show(_ chip: KernelHomeChip) {
         guard chip.filters else { return }
+        panelQuery?.onEverywhere(false)
         meeshyWithMotion(.morph, reduceMotion: reduceMotion) { shown = chip }
     }
 
@@ -131,6 +163,7 @@ struct KernelHomeView: View {
 struct KernelRecentsFeed: View {
     @ObservedObject var model: KernelVaultModel
     let selection: KernelSelection
+    var search: KernelSearch?
     let onTouch: (KernelEntry) -> Void
     let onHold: (KernelEntry) -> Void
     @State private var window = KernelFeed.pageSize
@@ -146,6 +179,13 @@ struct KernelRecentsFeed: View {
             KernelTilePlaceholders()
         } else if entries.isEmpty {
             KernelEmptyFolder()
+        } else if let search {
+            let found = KernelSearch.found(entries, words: search.words)
+            if found.isEmpty {
+                search.nothing(0)
+            } else {
+                ScrollView { KernelEntryGrid(entries: found, selection: selection, onTouch: onTouch, onHold: onHold) }
+            }
         } else {
             ScrollView {
                 KernelEntryGrid(entries: Array(entries.prefix(window)), selection: selection,
@@ -162,6 +202,7 @@ struct KernelCategoryView: View {
     @ObservedObject var model: KernelVaultModel
     let category: KernelCategory
     let selection: KernelSelection
+    var search: KernelSearch?
     let onTouch: (KernelEntry) -> Void
     let onHold: (KernelEntry) -> Void
     /// « Annuler » du code d'un dossier : retour aux Récents, jamais la fermeture de l'hôte.
@@ -183,8 +224,11 @@ struct KernelCategoryView: View {
     }
 
     @ViewBuilder private var folder: some View {
-        if let entries = model.entries[category], !entries.isEmpty {
-            if category == .image || category == .video {
+        if let all = model.entries[category], !all.isEmpty {
+            let entries = search.map { KernelSearch.found(all, words: $0.words) } ?? all
+            if let search, entries.isEmpty {
+                search.nothing(0)
+            } else if category == .image || category == .video {
                 ScrollView {
                     KernelEntryGrid(entries: entries, selection: selection, onTouch: onTouch, onHold: onHold)
                 }

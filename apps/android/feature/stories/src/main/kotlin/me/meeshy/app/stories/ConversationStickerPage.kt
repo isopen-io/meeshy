@@ -37,6 +37,7 @@ import me.meeshy.sdk.model.MessageSticker
 import me.meeshy.sdk.model.sticker.MeeInstantCatalog
 import me.meeshy.sdk.model.sticker.MeeSlot
 import me.meeshy.ui.component.composer.ComposerStickerPick
+import me.meeshy.ui.component.composer.LocalComposerPanelPageSearch
 import me.meeshy.ui.sticker.MeeInstantStill
 import me.meeshy.ui.sticker.StickerPlacementDestination
 import me.meeshy.ui.sticker.StickerSheet
@@ -100,6 +101,7 @@ fun ConversationStickerPage(current: Boolean, painter: ConversationStickerPainte
         onDismiss = {},
         accountId = kit.entryPoint.sessionRepository().currentUserId,
         embedded = true,
+        search = LocalComposerPanelPageSearch.current,
     )
 }
 

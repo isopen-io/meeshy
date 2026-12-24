@@ -2170,7 +2170,7 @@ export class CallEventsHandler {
         // C8 — evict our own stale sockets; the remaining room feeds the broadcast below (#9087).
         const roomAfterEviction = calleeStillRinging
           ? null
-          : await evictStaleSameUserSockets({ io, callId: data.callId, userId, socketId: socket.id, getUserId });
+          : await evictStaleSameUserSockets({ io, callId: data.callId, userId, socketId: socket.id, getUserId, takeOver: hasUserAlreadyAnswered(callSession, userId) ? this.callHolders.takeOver : undefined });
 
         // Get the participant that just joined
         const participant = callSession.participants.find(
@@ -2386,7 +2386,7 @@ export class CallEventsHandler {
 
         // #26202 — l'appareil perdant ne quitte pas au nom du compte.
         if (await this.callHolders.refusesHangup({ io, callId: data.callId, userId, socketId: socket.id })) {
-          dismissLosingDevice(socket, data.callId);
+          dismissLosingDevice(socket, data.callId, { takenOver: this.callHolders.wasTakenFrom({ callId: data.callId, userId, socketId: socket.id }) });
           await leaveBudget.rendre();
           return;
         }
@@ -2959,7 +2959,7 @@ export class CallEventsHandler {
         if (data.signal.type === 'answer'
           ? await this.callHolders.refusesAnswer({ ...deviceClaim, alreadyAnswered })
           : await this.callHolders.refusesSignal(deviceClaim)) {
-          dismissLosingDevice(socket, data.callId);
+          dismissLosingDevice(socket, data.callId, { takenOver: this.callHolders.wasTakenFrom(deviceClaim) });
           ack?.({ success: true });
           return;
         }
@@ -3097,7 +3097,7 @@ export class CallEventsHandler {
           // #18242 B1 — le décroché se porte par ligne : celui qui répond, et l'offrant dont l'offre est connue.
           await markCallParticipantsAnswered(this.prisma, answering);
           // #11468 — l'appareil qui répond devient la seule socket de son utilisateur dans la room.
-          await evictStaleSameUserSockets({ io, callId: data.callId, userId, socketId: socket.id, getUserId });
+          await evictStaleSameUserSockets({ io, callId: data.callId, userId, socketId: socket.id, getUserId, takeOver: alreadyAnswered ? this.callHolders.takeOver : undefined });
           await this.callService.updateCallStatus(data.callId, CallStatus.active).catch((err) => logger.warn('call:status update failed (active on answer)', { callId: data.callId, err }));
 
           // Audit Vague 27 / 104 — le « callee answered » réel est ICI, sur la
@@ -3179,7 +3179,7 @@ export class CallEventsHandler {
         // socket ouverte après le décroché, se juge comme une sonnerie (#24453).
         const declining = data.reason === CallEndReason.rejected;
         if (await this.callHolders.refusesHangup({ io, callId: data.callId, userId, socketId: socket.id, onRing: declining })) {
-          dismissLosingDevice(socket, data.callId);
+          dismissLosingDevice(socket, data.callId, { takenOver: this.callHolders.wasTakenFrom({ callId: data.callId, userId, socketId: socket.id }) });
           ack?.({ success: true });
           return;
         }

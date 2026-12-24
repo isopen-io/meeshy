@@ -70,11 +70,11 @@ struct ComposerStickerDrawerState {
 
     /// Ce que la vue à plat reçoit du panneau : sa puce, les suggérés, le sticker mis en valeur, le message de la
     /// zone de saisie (#23188), l'accent.
-    func host(accent: Color) -> StickerFlatHost {
+    func host(accent: Color, search: StickerFlatHostSearch? = nil) -> StickerFlatHost {
         StickerFlatHost(chip: chip, suggested: suggested?.items.map(\.shelfItem) ?? [],
                         suggestedWord: suggested?.word, suggestedFromText: suggested?.fromText == true,
                         highlighted: highlighted,
-                        fromRecent: pick?.origin == .recent, draft: reading.text, accent: accent)
+                        fromRecent: pick?.origin == .recent, draft: reading.text, search: search, accent: accent)
     }
 }
 
@@ -108,6 +108,8 @@ struct ComposerDrawerSelection: Equatable {
     /// Le texte cherché dans chaque onglet, le temps du panneau ouvert, et les onglets où l'on cherche partout.
     var searches: [ComposerDrawerTab: String] = [:]
     var searchesEverywhere: Set<ComposerDrawerTab> = []
+    /// Ce que les pages ont dit d'elles-mêmes : `false`, rien à y chercher.
+    var searchable: [ComposerDrawerTab: Bool] = [:]
     /// La puce de l'onglet Emoji (#22112) ; `nil` : Récents s'il y en a, sinon la première catégorie.
     var emojiFilter: ComposerEmojiShelf.Filter?
     /// Ce que Récents a lu à l'ouverture du panneau : l'ordre de ses sections

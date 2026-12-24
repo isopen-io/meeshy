@@ -29,7 +29,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,56 +46,134 @@ import java.text.Collator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.meeshy.feature.chat.R
+import me.meeshy.sdk.model.FriendRequestUser
+import me.meeshy.sdk.model.avatar.AvatarContext
+import me.meeshy.sdk.model.composer.ComposerPanelQuery
+import me.meeshy.sdk.model.composer.ComposerPanelSearchOutcome
+import me.meeshy.sdk.model.friend.avatarRing
+import me.meeshy.sdk.model.friend.servedPresence
 import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.permission.openAppSettings
+import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.R as UiR
 
 /** Une fiche du carnet telle que la liste la montre ; [uri] la relit en entier au moment de la joindre. */
-internal data class AddressBookRow(val uri: Uri, val name: String, val detail: String?, val photo: String? = null)
+internal data class AddressBookRow(val uri: Uri, val name: String, val detail: String?, val photo: String? = null) {
+    /** Ce que la fiche offre à la recherche, replié une fois, à la lecture du carnet. */
+    val folded: String = ComposerPanelQuery.haystack(name, detail)
+}
 
 /**
- * L'onglet Contact du panneau d'ajout (#24440, iOS `ComposerContactsPage`) : les fiches du carnet, et un toucher joint la
- * carte, panneau ouvert. L'accès ne se demande qu'au toucher du bouton qui le dit ; sans lui, le sélecteur du système, qui
- * n'en exige aucun, reste à un geste. Le carnet n'est lu qu'une fois l'onglet montré ([current]).
+ * L'onglet Contact du panneau d'ajout (#24440, #26246, iOS `ComposerContactsPage`) : mes amis, un de mes cercles, ou les fiches
+ * du carnet, selon la puce et la recherche ; un toucher joint la carte, panneau ouvert. L'accès au carnet ne se demande qu'au
+ * toucher du bouton qui le dit, jamais en cherchant ; sans lui, le sélecteur du système, qui n'en exige aucun, reste à un
+ * geste. Rien n'est lu avant que l'onglet soit montré ([current]).
  */
 @Composable
-internal fun ComposerContactsPage(current: Boolean, accent: Color, onPick: (Uri) -> Unit, onSystemPicker: () -> Unit) {
+internal fun ComposerContactsPage(
+    current: Boolean,
+    accent: Color,
+    state: ComposerContactsState,
+    onPick: (Uri) -> Unit,
+    onPickFriend: (FriendRequestUser) -> Unit,
+    onSystemPicker: () -> Unit,
+) {
     val context = LocalContext.current
-    var granted by remember { mutableStateOf(context.readsAddressBook()) }
     var refused by rememberSaveable { mutableStateOf(false) }
-    var rows by remember { mutableStateOf<List<AddressBookRow>?>(null) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
-        granted = allowed
+        state.phonebookGranted = allowed
         refused = !allowed
     }
-    LifecycleResumeEffect(Unit) {
-        granted = context.readsAddressBook()
+    LifecycleResumeEffect(state) {
+        state.phonebookGranted = context.readsAddressBook()
         onPauseOrDispose { }
     }
-    LaunchedEffect(current, granted) {
-        if (current && granted && rows == null) {
-            rows = withContext(Dispatchers.IO) { runCatching { AddressBookRows.read(context) }.getOrDefault(emptyList()) }
-        }
+    LaunchedEffect(current, state) { if (current) state.loadFriends() }
+    val readsPhonebook = current && state.phonebookGranted && state.wantsPhonebook && state.phonebook == null
+    LaunchedEffect(readsPhonebook) {
+        if (readsPhonebook) state.phonebook = withContext(Dispatchers.IO) { runCatching { AddressBookRows.read(context) }.getOrDefault(emptyList()) }
     }
-    val shown = rows
+    val filter = state.shown
     when {
-        !granted -> ContactsNotice(
-            text = stringResource(if (refused) R.string.composer_contacts_refused else R.string.composer_contacts_ask),
+        filter == ComposerContactsFilter.Contacts && !state.phonebookGranted -> PhonebookClosed(
+            refused = refused,
             accent = accent,
-            onAllow = { permission.launch(Manifest.permission.READ_CONTACTS) }.takeUnless { refused },
+            onAllow = { permission.launch(Manifest.permission.READ_CONTACTS) },
+            onSettings = { context.openAppSettings() },
             onSystemPicker = onSystemPicker,
         )
-        shown == null -> Unit
-        shown.isEmpty() -> ContactsNotice(stringResource(R.string.composer_contacts_empty), accent, onAllow = null, onSystemPicker)
-        else -> LazyColumn(Modifier.fillMaxSize()) {
-            items(shown, key = { it.uri.toString() }) { row -> ContactRow(row) { onPick(row.uri) } }
+        state.outcome == ComposerPanelSearchOutcome.ELSEWHERE -> ComposerPanelFoundElsewhere(filter.label(), accent, state::searchEverywhere)
+        state.outcome == ComposerPanelSearchOutcome.READING -> ComposerPanelReading()
+        state.outcome == ComposerPanelSearchOutcome.NOTHING -> ComposerPanelNothingFound(accent, state::clearSearch)
+        filter == ComposerContactsFilter.Contacts -> when (state.phonebook?.size) {
+            null -> ComposerPanelReading()
+            0 -> ContactsNotice(stringResource(R.string.composer_contacts_empty), accent, primary = null, onSystemPicker)
+            else -> ContactsList(emptyList(), state.contactsFound, onPick, onPickFriend)
         }
+        state.friendsFound.isEmpty() && filter != ComposerContactsFilter.Everywhere -> NoFriendYet(state.friendsRead, accent, onSystemPicker)
+        else -> ContactsList(
+            friends = state.friendsFound,
+            contacts = if (filter == ComposerContactsFilter.Everywhere) state.contactsFound else emptyList(),
+            onPick = onPick,
+            onPickFriend = onPickFriend,
+        )
     }
 }
 
 @Composable
-private fun ContactRow(row: AddressBookRow, onClick: () -> Unit) {
+private fun PhonebookClosed(refused: Boolean, accent: Color, onAllow: () -> Unit, onSettings: () -> Unit, onSystemPicker: () -> Unit) {
+    val exit = if (refused) {
+        stringResource(UiR.string.media_permission_open_settings) to onSettings
+    } else {
+        stringResource(R.string.composer_contacts_allow) to onAllow
+    }
+    ContactsNotice(stringResource(if (refused) R.string.composer_contacts_refused else R.string.composer_contacts_ask), accent, exit, onSystemPicker)
+}
+
+/** Sans ami à montrer : la lecture en cours, aucun ami, ou une liste qui n'a pas pu être lue ; jamais « aucun » sans preuve. */
+@Composable
+private fun NoFriendYet(read: ComposerFriendsRead, accent: Color, onSystemPicker: () -> Unit) {
+    val text = when (read) {
+        ComposerFriendsRead.PENDING -> return ComposerPanelReading()
+        ComposerFriendsRead.CONFIRMED -> R.string.composer_contacts_no_friends
+        ComposerFriendsRead.FAILED -> R.string.composer_contacts_friends_failed
+        ComposerFriendsRead.OFFLINE -> R.string.composer_contacts_friends_offline
+    }
+    ContactsNotice(stringResource(text), accent, primary = null, onSystemPicker)
+}
+
+@Composable
+private fun ContactsList(
+    friends: List<ComposerFriendEntry>,
+    contacts: List<AddressBookRow>,
+    onPick: (Uri) -> Unit,
+    onPickFriend: (FriendRequestUser) -> Unit,
+) {
+    LazyColumn(Modifier.fillMaxSize()) {
+        items(friends, key = { "ami:${it.user.id}" }) { friend ->
+            ContactRow(friend.name, friend.user.username.takeIf { it.isNotBlank() }?.let { "@$it" }, onClick = { onPickFriend(friend.user) }) {
+                MeeshyAvatar(
+                    name = friend.name,
+                    context = AvatarContext.Custom(AVATAR.value),
+                    presence = rememberPresence(friend.user.id, friend.user.servedPresence()),
+                    imageUrl = friend.user.avatar,
+                    decorRing = friend.user.avatarRing,
+                    circleUserId = friend.user.id,
+                )
+            }
+        }
+        items(contacts, key = { it.uri.toString() }) { row ->
+            ContactRow(row.name, row.detail, onClick = { onPick(row.uri) }) { MeeshyAvatar(name = row.name, localPhotoUri = row.photo, size = AVATAR) }
+        }
+    }
+}
+
+private val AVATAR = 40.dp
+
+@Composable
+private fun ContactRow(name: String, detail: String?, onClick: () -> Unit, avatar: @Composable () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -106,10 +183,10 @@ private fun ContactRow(row: AddressBookRow, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
     ) {
-        MeeshyAvatar(name = row.name, localPhotoUri = row.photo, size = 40.dp)
+        avatar()
         Column(Modifier.weight(1f)) {
-            Text(row.name, color = MeeshyTheme.tokens.textPrimary, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            row.detail?.let {
+            Text(name, color = MeeshyTheme.tokens.textPrimary, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            detail?.let {
                 Text(it, color = MeeshyTheme.tokens.textSecondary, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -117,7 +194,7 @@ private fun ContactRow(row: AddressBookRow, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ContactsNotice(text: String, accent: Color, onAllow: (() -> Unit)?, onSystemPicker: () -> Unit) {
+private fun ContactsNotice(text: String, accent: Color, primary: Pair<String, () -> Unit>?, onSystemPicker: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.md),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -125,16 +202,16 @@ private fun ContactsNotice(text: String, accent: Color, onAllow: (() -> Unit)?, 
     ) {
         Text(text, color = MeeshyTheme.tokens.textSecondary, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
         val colors = ButtonDefaults.buttonColors(containerColor = accent)
-        if (onAllow == null) {
+        if (primary == null) {
             Button(onClick = onSystemPicker, colors = colors) { Text(stringResource(UiR.string.composer_drawer_door_contact)) }
         } else {
-            Button(onClick = onAllow, colors = colors) { Text(stringResource(R.string.composer_contacts_allow)) }
+            Button(onClick = primary.second, colors = colors) { Text(primary.first) }
             TextButton(onClick = onSystemPicker) { Text(stringResource(UiR.string.composer_drawer_door_contact), color = accent) }
         }
     }
 }
 
-private fun Context.readsAddressBook(): Boolean =
+internal fun Context.readsAddressBook(): Boolean =
     ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
 
 /** Deux requêtes en masse, jamais une par fiche. Une fiche sans nom ne se reconnaît pas dans une liste : elle n'y est pas. */

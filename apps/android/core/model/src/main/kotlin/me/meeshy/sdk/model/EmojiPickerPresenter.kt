@@ -17,6 +17,9 @@ sealed interface EmojiPickerPage {
 
     /** A search that matched nothing — drawn as an empty state, never a blank grid. */
     data object NoResults : EmojiPickerPage
+
+    /** Nothing in the chosen tab, but another one has hits (add panel, #26246): the host offers to search everywhere. */
+    data object Elsewhere : EmojiPickerPage
 }
 
 /**
@@ -64,7 +67,31 @@ object EmojiPickerPresenter {
                 recents = recents.distinct().take(EmojiUsageRanker.HISTORY_CAPACITY),
             )
         }
-        val emojis = snapshot.categories.firstOrNull { it.id == selected }?.emojis.orEmpty()
-        return EmojiPickerPage.Category(id = selected, emojis = emojis)
+        return EmojiPickerPage.Category(id = selected, emojis = emojis(selected, snapshot))
     }
+
+    /** The add panel's search (#26246): the query adds to the chosen tab; [selected] `null` searches every tab. */
+    fun found(
+        query: String,
+        selected: EmojiCategoryId?,
+        snapshot: EmojiCatalogSnapshot,
+        quickReactions: List<String>,
+        recents: List<String>,
+    ): EmojiPickerPage {
+        val hits = snapshot.index.search(query, limit = Int.MAX_VALUE)
+        val pool = when (selected) {
+            null -> null
+            EmojiCategoryId.RECENT -> (quickReactions + recents).toSet()
+            else -> emojis(selected, snapshot).toSet()
+        }
+        val shown = if (pool == null) hits else hits.filter { it in pool }
+        return when {
+            shown.isNotEmpty() -> EmojiPickerPage.Search(shown.take(EmojiSearchIndex.MAX_RESULTS))
+            hits.isNotEmpty() -> EmojiPickerPage.Elsewhere
+            else -> EmojiPickerPage.NoResults
+        }
+    }
+
+    private fun emojis(id: EmojiCategoryId, snapshot: EmojiCatalogSnapshot): List<String> =
+        snapshot.categories.firstOrNull { it.id == id }?.emojis.orEmpty()
 }

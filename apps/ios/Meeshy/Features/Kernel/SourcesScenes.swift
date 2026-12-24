@@ -30,19 +30,21 @@ struct SceneSourceView: View {
     @State private var join: SourcesJoin = .idle
     /// « Chercher dans mes publications » (P4) : filtre sous le doigt, puis la passerelle cherche au-delà.
     @State private var query = ""
+    @Environment(\.composerPanelQuery) private var panelQuery
     @FocusState private var fieldFocused: Bool
     @Environment(\.composerSourcePieces) private var pieces
     @Environment(\.composerPanelTint) private var tint
 
     init(onPick: @escaping ([URL]) -> Void, exits: SourcesExits, kinds: [KernelService.SceneKind]? = nil,
-         layout: Layout = .grid, kernelVerdict: GatewayCapabilityVerdict = .unknown, hasKernelClient: Bool = false) {
+         layout: Layout = .grid, kernelVerdict: GatewayCapabilityVerdict = .unknown, hasKernelClient: Bool = false,
+         model: SceneSourceModel? = nil) {
         self.onPick = onPick
         self.exits = exits
         self.kinds = kinds
         self.layout = layout
         self.kernelVerdict = kernelVerdict
         self.hasKernelClient = hasKernelClient
-        _model = StateObject(wrappedValue: SceneSourceModel.primed(kinds ?? [.story]))
+        _model = StateObject(wrappedValue: model ?? SceneSourceModel.primed(kinds ?? [.story]))
     }
 
     private var shownKinds: [KernelService.SceneKind] { kinds ?? [pickedKind] }
@@ -63,6 +65,13 @@ struct SceneSourceView: View {
         guard !query.trimmingCharacters(in: .whitespaces).isEmpty, shown.concluded, case .loaded(let items) = model.phase else { return false }
         return items.isEmpty
     }
+    /// La passerelle a répondu au texte du panneau, sans une seule publication.
+    private var panelAnswered: Bool {
+        guard let panelQuery, case .loaded(let items) = model.phase else { return false }
+        return items.isEmpty && model.servedQuery == panelQuery.text.trimmingCharacters(in: .whitespaces)
+    }
+    private var filter: MeeshySpaceFilter { MeeshySpaceFilter.allCases.first { $0.sceneKinds == shownKinds } ?? .scenes }
+    private var offersSearch: Bool { layout == .sections && (!query.isEmpty || MeeshySpaceSearch.isOffered(model.months)) }
     private var searchKey: String { shownKinds.map(\.rawValue).joined(separator: ",") + "|" + query.trimmingCharacters(in: .whitespaces) }
 
     var body: some View {
@@ -72,8 +81,7 @@ struct SceneSourceView: View {
             if kinds == nil { kindPicker }
             VStack(spacing: 0) { results(shown) }
                 .safeAreaInset(edge: .top, spacing: 0) {
-                    MeeshySpaceSearchRow(showsField: layout == .sections
-                                         && (!query.isEmpty || MeeshySpaceSearch.isOffered(model.months))) { searchField }
+                    MeeshySpaceSearchRow(showsField: offersSearch && panelQuery == nil) { searchField }
                 }
         }
         .task(id: searchKey) {
@@ -82,6 +90,7 @@ struct SceneSourceView: View {
             await model.show(shownKinds, query: needle)
         }
         .modifier(ComposerPanelFieldFocusReport(focused: fieldFocused))
+        .modifier(ComposerPanelQueryFollowing(query: $query, isSearchable: offersSearch))
         .mediaSaveFlow(kernelKeep)
     }
 
@@ -89,6 +98,8 @@ struct SceneSourceView: View {
         switch SourcesBlockPlan.resolve(phase: model.phase) {
         case .skeleton:
             SourcesSkeletonGrid()
+        case .block where ComposerMeeshyNothingFound.concludes(panelQuery, answered: panelAnswered):
+            ComposerMeeshyNothingFound(filter: filter)
         case .block where searchFoundNothing(shown):
             noMatch.padding(.horizontal, MeeshySpacing.md).frame(maxHeight: .infinity, alignment: .top)
         case .block(let block):

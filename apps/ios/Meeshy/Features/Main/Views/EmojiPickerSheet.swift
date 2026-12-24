@@ -103,6 +103,25 @@ final class EmojiDataManager: @unchecked Sendable {
         return Array(results.filter { seen.insert($0).inserted }.prefix(60))
     }
 
+    /// Ceux de `pool` que le texte désigne : un mot-clé qui COMMENCE ainsi (français, anglais), sans casse ni accent, le
+    /// nom Unicode anglais, ou l'emoji lui-même.
+    func matching(_ text: String, among pool: [String]) -> [String] {
+        let wanted = Self.folded(text.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard !wanted.isEmpty else { return pool }
+        let named = Self.keywords.reduce(into: Set<String>()) { named, entry in
+            if Self.folded(entry.key).hasPrefix(wanted) { named.formUnion(entry.value) }
+        }
+        return pool.filter { emoji in
+            if named.contains(emoji) || wanted.contains(emoji) { return true }
+            guard let name = emoji.unicodeScalars.first?.properties.name?.lowercased() else { return false }
+            return name.split(separator: " ").contains { $0.hasPrefix(wanted) }
+        }
+    }
+
+    private static func folded(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).replacingOccurrences(of: "œ", with: "oe")
+    }
+
     private func emojiMatchesKeyword(_ emoji: String, keyword: String) -> Bool {
         Self.keywords[keyword]?.contains(emoji) ?? false
     }

@@ -654,6 +654,21 @@ class CallSignalManagerTest {
     }
 
     @Test
+    fun `a rejoin that still holds its connection declares it, additively`() = runTest {
+        val (managerAndSocket, _) = managerWithHandlers()
+        val (manager, socket) = managerAndSocket
+        val payload = slot<JSONObject>()
+        every { socket.emit("call:join", capture(payload), any()) } answers {
+            thirdArg<(Array<Any>) -> Unit>().invoke(arrayOf(JSONObject("""{"success":true,"data":{"iceServers":[]}}""")))
+        }
+
+        manager.emitJoinAwaitingAck("call-9", mediaConnectionKept = true)
+
+        assertThat(payload.captured.getBoolean("mediaConnectionKept")).isTrue()
+        assertThat(payload.captured.getString("callId")).isEqualTo("call-9")
+    }
+
+    @Test
     fun `an initiate whose socket never connects times out fast without emitting`() = runTest {
         val state = MutableStateFlow(SocketConnectionState.DISCONNECTED)
         val (managerAndSocket, _) = managerWithHandlers(state)
