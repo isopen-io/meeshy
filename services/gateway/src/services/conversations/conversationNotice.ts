@@ -357,8 +357,8 @@ function fallbackContent(notice: ConversationNotice): string {
       return `${notice.actor.displayName} a modifié la photo du groupe`;
     case 'message-lifetime':
       return notice.seconds === null
-        ? `${notice.actor.displayName} a désactivé l’effacement des messages`
-        : `${notice.actor.displayName} : les messages s’effacent désormais après ${formatMessageLifetime('fr', notice.seconds)}`;
+        ? `${notice.actor.displayName} a désactivé la durée de vie des messages`
+        : `${notice.actor.displayName} a réglé la durée de vie des messages sur ${formatMessageLifetime('fr', notice.seconds)}`;
   }
 }
 

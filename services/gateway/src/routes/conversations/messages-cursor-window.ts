@@ -54,7 +54,7 @@
  * à part.
  */
 
-import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
+import { messageLifetimeOpen, withinMessageLifetime } from '@meeshy/shared/utils/message-lifetime';
 import type { Prisma } from '@meeshy/shared/prisma/client';
 import { applyHistoryFloor } from '../../services/historyFloor';
 import { applyPersonalHistoryHiding, type PersonalHistoryHiding } from '../../services/personalHistoryFilter';
@@ -215,7 +215,7 @@ export async function resolveAroundWindowIds(params: {
 
   const half = (side: KeysetSide, direction: MessageOrderDirection) => prisma.message.findMany({
     where: applyPersonalHistoryHiding(
-      withKeysetWindow({ conversationId, deletedAt: null, AND: [messageLifetimeOpen()], ...floorOnly }, keysetClause({ field: 'createdAt', side, ...cursor })),
+      withKeysetWindow(withinMessageLifetime({ conversationId, deletedAt: null, ...floorOnly }), keysetClause({ field: 'createdAt', side, ...cursor })),
       params.personalHiding
     ),
     orderBy: totalMessageOrderBy({ createdAt: direction }),

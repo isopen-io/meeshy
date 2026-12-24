@@ -126,8 +126,9 @@ describe('ce que `message:new` dit de l’échéance', () => {
     expect(payload({ lifetimeSeconds: 3600, lifetimeStartedAt: new Date(0), lifetimeEndsAt: endsAt })).toMatchObject({ lifetimeSeconds: 3600, lifetimeEndsAt: endsAt });
   });
 
-  it('la durée seule tant que la réception est attendue : le plafond n’est pas une échéance', () => {
-    const sent = payload({ lifetimeSeconds: 3600, lifetimeStartedAt: null, lifetimeEndsAt: soon() });
+  it('la durée seule tant que le minuteur n’est pas parti : la date gravée est le plus tard possible', () => {
+    const latest = new Date(Date.now() + 2 * 3600 * 1000);
+    const sent = payload({ lifetimeSeconds: 3600, lifetimeStartedAt: null, lifetimeEndsAt: latest });
     expect(sent).toMatchObject({ lifetimeSeconds: 3600 });
     expect((sent as { lifetimeEndsAt?: unknown }).lifetimeEndsAt ?? null).toBeNull();
   });

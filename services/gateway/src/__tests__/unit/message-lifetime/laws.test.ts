@@ -92,10 +92,11 @@ describe('favoris', () => {
 });
 
 describe('ce que la page sert', () => {
-  it('la durée et l’échéance, `null` tant que la réception est attendue', () => {
+  it('la durée et l’échéance, `null` tant que le minuteur n’est pas parti', () => {
     expect(MESSAGE_PROTECTION_SELECT).toMatchObject({ lifetimeSeconds: true, lifetimeStartedAt: true, lifetimeEndsAt: true });
     expect(mapMessageProtectionFields({ lifetimeSeconds: 3600, lifetimeStartedAt: NOW, lifetimeEndsAt: LATER })).toMatchObject({ lifetimeSeconds: 3600, lifetimeEndsAt: LATER });
-    expect(mapMessageProtectionFields({ lifetimeSeconds: 3600, lifetimeStartedAt: null, lifetimeEndsAt: LATER })).toMatchObject({ lifetimeSeconds: 3600, lifetimeEndsAt: null });
+    const latest = new Date(Date.now() + 2 * 3600 * 1000);
+    expect(mapMessageProtectionFields({ lifetimeSeconds: 3600, lifetimeStartedAt: null, lifetimeEndsAt: latest })).toMatchObject({ lifetimeSeconds: 3600, lifetimeEndsAt: null });
     expect(mapMessageProtectionFields({})).not.toHaveProperty('lifetimeSeconds');
   });
 });

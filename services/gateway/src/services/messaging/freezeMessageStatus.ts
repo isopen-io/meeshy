@@ -34,8 +34,8 @@ const logger = enhancedLogger.child({ module: 'freezeMessageStatus' });
  * chaque ouverture de conversation.
  */
 
-/** La surface Prisma du gel — `message` pour la fenêtre, `messageStatusEntry` pour les lignes. */
-export type FreezeStatusPrisma = Pick<PrismaClient, 'message' | 'messageStatusEntry' | 'participant'> & TraceSharingDb;
+/** La surface Prisma du gel — `message` pour la fenêtre, `messageStatusEntry` pour les lignes, `notification` pour celles qui s'arrêtent avec leur message. */
+export type FreezeStatusPrisma = Pick<PrismaClient, 'message' | 'messageStatusEntry' | 'participant' | 'notification'> & TraceSharingDb;
 
 export interface FreezeMessageStatusParams {
   readonly participantId: string;

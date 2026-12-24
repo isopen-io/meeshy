@@ -33,6 +33,7 @@ function fakePrisma(setup: Setup) {
       findMany: jest.fn(async () => setup.waiting ?? []),
       updateMany: jest.fn(async () => ({ count: 1 })),
     },
+    notification: { updateMany: jest.fn(async () => ({ count: 0 })) },
     messageStatusEntry: { findMany: jest.fn(async () => setup.entries ?? []) },
     userPreferences: {
       findMany: jest.fn(async () =>
@@ -54,9 +55,9 @@ describe('lifetimeAtSend', () => {
     });
   });
 
-  it('directe : le minuteur attend la réception du pair', async () => {
+  it('directe : le minuteur attend la réception du pair, et part au plus tard 30 jours après l’envoi', async () => {
     expect(await send({ conversation: { type: 'direct', messageLifetimeSeconds: HOUR } })).toEqual({
-      lifetimeSeconds: HOUR, lifetimeStartedAt: null, lifetimeEndsAt: plus(30 * 24 * HOUR),
+      lifetimeSeconds: HOUR, lifetimeStartedAt: null, lifetimeEndsAt: plus(30 * 24 * HOUR + HOUR),
     });
   });
 
@@ -131,7 +132,7 @@ describe('startLifetimesNobodyAwaits', () => {
     const prisma = fakePrisma({ ghosts: [BOB.userId], waiting });
     await startLifetimesNobodyAwaits(prisma as never, BOB.userId);
     expect(prisma.message.updateMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: expect.objectContaining({ id: 'm1' }),
+      where: expect.objectContaining({ id: { in: ['m1'] } }),
       data: { lifetimeStartedAt: plus(-60), lifetimeEndsAt: plus(HOUR - 60) },
     }));
   });

@@ -100,6 +100,24 @@ const objectAround = (source: string, at: number): { readonly start: number; rea
   return { start, end };
 };
 
+/** Les étalements du PREMIER niveau d'un littéral d'objet. */
+const spreadsOf = (literal: string): readonly string[] => {
+  const spreads: string[] = [];
+  let depth = 0;
+  let from = -1;
+  for (let i = 0; i < literal.length; i += 1) {
+    const closes = /[)\]}]/.test(literal[i]);
+    if (depth === 1 && from >= 0 && (literal[i] === ',' || closes)) {
+      spreads.push(literal.slice(from, i).trim());
+      from = -1;
+    }
+    if (/[([{]/.test(literal[i])) depth += 1;
+    if (closes) depth -= 1;
+    if (depth === 1 && from < 0 && literal.startsWith('...', i)) from = i;
+  }
+  return spreads;
+};
+
 const FILTERED = /messageLifetimeOpen\(|withinMessageLifetime\(/;
 /** Le littéral porte la clause, ou `withinMessageLifetime(` l'enveloppe. */
 const isFiltered = (source: string, start: number, end: number): boolean =>
@@ -146,15 +164,19 @@ describe('les lectures de messages vivants', () => {
     expect(byFile).toEqual(Object.fromEntries(Object.entries(DECLARED_CLAUSES).map(([file, { clauses }]) => [file, clauses])));
   });
 
-  it('aucune clause ne perd son `AND` à une clause répandue qui porte le sien', () => {
-    const spreadsAnAnd = /\.\.\.(?:\w+\.)?historyFloor\b|\.\.\.historyFloorClause\(|\.\.\.CAPTURE_NOTICE_CANDIDATE_WHERE/;
-    const clobbered = corpus.flatMap(({ file, source }) =>
+  it('aucune clause ne perd son `AND` à un étalement voisin qui porterait le sien', () => {
+    // Ne passe à côté de la clause que ce dont les clés se LISENT sur place, sans
+    // `AND`. Tout le reste se compose par `withinMessageLifetime`, qui cumule : la
+    // liste des fragments fautifs, tenue à la main, avait oublié celui de `view=media`.
+    const legible = /^\.\.\.(?:unsetOrNull\('\w+'\)|\([^?]+\?\s*(?:\{(?:(?!\.\.\.|\bAND\b)[^])*\}|\{\})\s*:\s*\{\}\s*\))$/;
+    const beside = corpus.flatMap(({ file, source }) =>
       [...source.matchAll(/AND: \[\s*messageLifetimeOpen\(/g)].flatMap((match) => {
         const { start, end } = objectAround(source, match.index ?? 0);
-        return spreadsAnAnd.test(source.slice(start, end + 1)) ? [`${file}:${source.slice(0, start).split('\n').length}`] : [];
+        return spreadsOf(source.slice(start, end + 1)).map((spread) => ({ site: `${file}:${source.slice(0, start).split('\n').length}`, spread }));
       }),
     );
-    expect(clobbered).toEqual([]);
+    expect(beside.length).toBeGreaterThan(5);
+    expect(beside.filter(({ spread }) => !legible.test(spread))).toEqual([]);
   });
 
   it('le plancher d’historique et la durée de vie se cumulent', () => {

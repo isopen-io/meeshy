@@ -28,7 +28,7 @@ describe('la fin d’un push FCM', () => {
   it('sans fin, ou au-delà de ce que le transporteur garde, rien ne change', () => {
     expect(fcmMessageUntil({ android: {} }, 'android', null, NOW)).toEqual({ android: {} });
     expect(ttlAt(28 * DAY)).toEqual({ android: {} });
-    expect(ttlAt(395 * DAY)).toEqual({ android: {} });
+    expect(ttlAt((5 * 365 + 30) * DAY)).toEqual({ android: {} });
   });
 });
 

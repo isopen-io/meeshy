@@ -12,8 +12,8 @@
  *
  * Personne à attendre à l'envoi ⇒ départ à l'envoi. Personne à attendre PLUS
  * TARD (le pair est devenu fantôme) ⇒ {@link startLifetimesNobodyAwaits}, appelé
- * par l'écriture de ses préférences. Tout autre silence est borné par le plafond
- * de 30 jours que l'envoi a déjà posé.
+ * par l'écriture de ses préférences. Tout autre silence est déjà réglé par
+ * l'envoi : il grave l'échéance d'un minuteur parti au plus tard, 30 jours après.
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import {
@@ -35,22 +35,27 @@ export const CONVERSATION_LIFETIME_SELECT = { type: true, messageLifetimeSeconds
 export type ConversationLifetimeSetting = { readonly type?: string | null; readonly messageLifetimeSeconds?: number | null };
 
 type LifetimeAtSendDb = TraceSharingDb & Pick<PrismaClient, 'conversation' | 'participant'>;
-type LifetimeAtReceptionDb = TraceSharingDb & Pick<PrismaClient, 'participant' | 'message' | 'messageStatusEntry'>;
+type LifetimeAtReceptionDb = TraceSharingDb & Pick<PrismaClient, 'participant' | 'message' | 'messageStatusEntry' | 'notification'>;
+type LifetimeFromSendDb = TraceSharingDb & Pick<PrismaClient, 'participant' | 'message' | 'notification'>;
 
 type Member = { readonly id: string; readonly userId: string | null };
+type Members = {
+  readonly living: readonly Member[];
+  /** Ceux dont la réception est partagée — ceux qu'un minuteur attend. */
+  readonly awaited: readonly Member[];
+};
 
 /** Un tête-à-tête a deux membres ; la borne protège la lecture d'une donnée malformée, sans jamais en taire un. */
 const DIRECT_MEMBERS_CEILING = 50;
 
-/** Les membres vivants dont la réception est partagée — ceux qu'un minuteur attend. */
-async function awaitedMembers(prisma: TraceSharingDb & Pick<PrismaClient, 'participant'>, conversationId: string): Promise<readonly Member[]> {
-  const members = await prisma.participant.findMany({
+async function membersOf(prisma: TraceSharingDb & Pick<PrismaClient, 'participant'>, conversationId: string): Promise<Members> {
+  const living = await prisma.participant.findMany({
     where: { conversationId, ...PARTICIPATION_VIVANTE },
     select: { id: true, userId: true },
     take: DIRECT_MEMBERS_CEILING,
   });
-  const withheld = await usersWithholdingTrace(prisma, members, 'delivery');
-  return members.filter((member) => !member.userId || !withheld.has(member.userId));
+  const withheld = await usersWithholdingTrace(prisma, living, 'delivery');
+  return { living, awaited: living.filter((member) => !member.userId || !withheld.has(member.userId)) };
 }
 
 export type LifetimeAtSendInput = {
@@ -75,7 +80,7 @@ export async function lifetimeAtSend(prisma: LifetimeAtSendDb, input: LifetimeAt
     : input.conversation;
   if (!conversation?.messageLifetimeSeconds) return {};
   const awaitsReception = lifetimeStartsAtReception(conversation.type)
-    && (await awaitedMembers(prisma, conversationId)).some((member) => member.id !== senderId);
+    && (await membersOf(prisma, conversationId)).awaited.some((member) => member.id !== senderId);
   return messageLifetimeAtSend({
     conversationType: conversation.type,
     lifetimeSeconds: conversation.messageLifetimeSeconds,
@@ -99,11 +104,44 @@ type Awaiting = { readonly id: string; readonly senderId: string; readonly lifet
 const awaitsReception = (row: AwaitingLifetimeRow): row is AwaitingLifetimeRow & Awaiting =>
   typeof row.lifetimeSeconds === 'number' && row.lifetimeStartedAt == null && typeof row.senderId === 'string';
 
+type StartedTimer = {
+  readonly messageIds: readonly string[];
+  readonly startedAt: Date;
+  readonly endsAt: Date;
+  readonly members: readonly Member[];
+};
+
 /**
- * `participantId` vient de recevoir ces messages : arme ceux que plus personne
- * n'attend. Write-once (`lifetimeStartedAt` nul ou absent) : la réception
- * suivante ne repousse rien. Un plafond déjà passé ne se rouvre pas.
- * Best-effort — un échec laisse le plafond de 30 jours faire foi.
+ * Le minuteur part, une seule fois, et ne peut que RAPPROCHER l'échéance gravée
+ * à l'envoi : une réception venue après le départ au plus tard ne repousse rien,
+ * et un message échu ne se rouvre pas. Les notifications qui citent le message
+ * s'arrêtent avec lui ; si leur écriture échoue, le balayage les retire.
+ */
+async function startTimer(prisma: Pick<PrismaClient, 'message' | 'notification'>, timer: StartedTimer): Promise<void> {
+  const { startedAt, endsAt, members } = timer;
+  const messageIds = [...timer.messageIds];
+  await prisma.message.updateMany({
+    where: { id: { in: messageIds }, lifetimeEndsAt: { gt: endsAt }, ...unsetOrNull('lifetimeStartedAt') },
+    data: { lifetimeStartedAt: startedAt, lifetimeEndsAt: endsAt },
+  });
+  try {
+    await prisma.notification.updateMany({
+      where: {
+        userId: { in: members.flatMap((member) => (member.userId ? [member.userId] : [])) },
+        messageId: { in: messageIds },
+        expiresAt: { gt: endsAt },
+      },
+      data: { expiresAt: endsAt },
+    });
+  } catch (error) {
+    logger.warn('notifications not shortened with their message — the sweep retracts them', { count: messageIds.length, error });
+  }
+}
+
+/**
+ * `participantId` vient de recevoir ces messages : fait partir le minuteur de
+ * ceux que plus personne n'attend. Best-effort : en cas d'échec, l'échéance
+ * gravée à l'envoi fait foi.
  */
 export async function startMessageLifetimes(
   prisma: LifetimeAtReceptionDb,
@@ -113,7 +151,7 @@ export async function startMessageLifetimes(
   const waiting = input.messages.filter(awaitsReception);
   if (waiting.length === 0) return;
   try {
-    const awaited = await awaitedMembers(prisma, conversationId);
+    const { living, awaited } = await membersOf(prisma, conversationId);
     if (!awaited.some((member) => member.id === participantId)) return;
 
     const others = awaited.filter((member) => member.id !== participantId);
@@ -123,14 +161,11 @@ export async function startMessageLifetimes(
 
     const byDuration = new Map<number, string[]>();
     for (const message of due) byDuration.set(message.lifetimeSeconds, [...(byDuration.get(message.lifetimeSeconds) ?? []), message.id]);
-    for (const [lifetimeSeconds, ids] of byDuration) {
-      await prisma.message.updateMany({
-        where: withinMessageLifetime({ id: { in: ids }, ...unsetOrNull('lifetimeStartedAt') }, at),
-        data: { lifetimeStartedAt: at, lifetimeEndsAt: lifetimeEndsAfterReception({ lifetimeSeconds, receivedAt: at }) },
-      });
+    for (const [lifetimeSeconds, messageIds] of byDuration) {
+      await startTimer(prisma, { messageIds, startedAt: at, endsAt: lifetimeEndsAfterReception({ lifetimeSeconds, receivedAt: at }), members: living });
     }
   } catch (error) {
-    logger.error('message lifetimes not started — the 30-day cap stands', { conversationId, participantId, count: waiting.length, error });
+    logger.error('message lifetimes not started — the deadline set at send stands', { conversationId, participantId, count: waiting.length, error });
   }
 }
 
@@ -155,10 +190,7 @@ const REARM_BATCH = 500;
  * n'attendaient plus que lui partent de leur ENVOI, comme s'il avait toujours
  * été fantôme. Sans effet pour un compte qui partage. Best-effort.
  */
-export async function startLifetimesNobodyAwaits(
-  prisma: TraceSharingDb & Pick<PrismaClient, 'participant' | 'message'>,
-  userId: string,
-): Promise<void> {
+export async function startLifetimesNobodyAwaits(prisma: LifetimeFromSendDb, userId: string): Promise<void> {
   try {
     if (await partySharesTrace(prisma, { userId }, 'delivery')) return;
     const mine = await prisma.participant.findMany({
@@ -176,10 +208,10 @@ export async function startLifetimesNobodyAwaits(
 }
 
 async function startFromSend(
-  prisma: TraceSharingDb & Pick<PrismaClient, 'participant' | 'message'>,
+  prisma: LifetimeFromSendDb,
   target: { readonly conversationId: string; readonly participantId: string },
 ): Promise<void> {
-  const awaited = await awaitedMembers(prisma, target.conversationId);
+  const { living, awaited } = await membersOf(prisma, target.conversationId);
   const waiting = await prisma.message.findMany({
     where: withinMessageLifetime({
       conversationId: target.conversationId,
@@ -194,12 +226,8 @@ async function startFromSend(
   });
   const orphaned = waiting.filter((message) => awaited.every((member) => member.id === message.senderId));
   for (const message of orphaned) {
-    await prisma.message.updateMany({
-      where: { id: message.id, ...unsetOrNull('lifetimeStartedAt') },
-      data: {
-        lifetimeStartedAt: message.createdAt,
-        lifetimeEndsAt: lifetimeEndsAfterReception({ lifetimeSeconds: message.lifetimeSeconds ?? 0, receivedAt: message.createdAt }),
-      },
-    });
+    const startedAt = message.createdAt;
+    const endsAt = lifetimeEndsAfterReception({ lifetimeSeconds: message.lifetimeSeconds ?? 0, receivedAt: startedAt });
+    await startTimer(prisma, { messageIds: [message.id], startedAt, endsAt, members: living });
   }
 }

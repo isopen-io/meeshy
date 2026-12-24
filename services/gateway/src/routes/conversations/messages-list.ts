@@ -11,7 +11,7 @@
  * les exécutait avant le découpage. Voir `messages.ts` pour le composeur
  * (`registerMessagesRoutes`), qui appelle `registerMessagesListRoute`.
  */
-import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
+import { messageLifetimeOpen, withinMessageLifetime } from '@meeshy/shared/utils/message-lifetime';
 import { FastifyInstance } from 'fastify';
 import { servedPeopleForSurface } from '../identity-ref-surfaces';
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
@@ -362,16 +362,16 @@ export function registerMessagesListRoute(
         return sendBadRequest(reply, vue.message, { code: 'INVALID_VIEW' });
       }
 
-      // Construire la requête avec pagination
-      const whereClause: Prisma.MessageWhereInput = {
+      // La requête paginée. `withinMessageLifetime` CUMULE : `view=media` porte son propre `AND` (#26334).
+      const whereClause: Prisma.MessageWhereInput = withinMessageLifetime({
         conversationId: conversationId, // Utiliser l'ID résolu
-        deletedAt: null, AND: [messageLifetimeOpen()],
+        deletedAt: null,
         // Le prédicat de la vue s'AJOUTE, il ne remplace rien — et il est posé
         // à l'identique sur le COUNT plus bas : un prédicat appliqué à la page
         // et pas au total est le défaut que #4177 a corrigé pour `replyToId`,
         // où `hasMore` promettait des pages qu'aucune requête ne pouvait servir.
         ...vue.predicate
-      };
+      });
 
       // Apply history restriction if share link disallows viewing history
       if (historyStartDate) {
@@ -493,7 +493,7 @@ export function registerMessagesListRoute(
                   // `view=pinned`. La recherche, elle, ne compte pas : son
                   // ensemble est déjà borné, et `GET .../messages/search` ne
                   // sert pas non plus de `pagination`.
-                  { conversationId: conversationId, deletedAt: null, AND: [messageLifetimeOpen()], ...vue.predicate },
+                  withinMessageLifetime({ conversationId: conversationId, deletedAt: null, ...vue.predicate }),
                   historyStartDate
                 ),
                 personalHiding

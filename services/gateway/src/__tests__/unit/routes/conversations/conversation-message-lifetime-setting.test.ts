@@ -93,7 +93,8 @@ describe('PUT|PATCH /conversations/:id — la durée de vie des messages (#26334
     expect(updated[0]).toMatchObject({ conversationId: CONV_ID, messageLifetimeSeconds: HOUR, updatedBy: { id: ME } });
     expect(notices).toHaveLength(1);
     expect(systemEventFromMessage(notices[0])).toEqual({ key: 'system.message-lifetime', params: { actor: 'Awa', seconds: HOUR } });
-    expect(notices[0].content).toMatch(/^Awa : les messages s’effacent désormais après 1\s?h/);
+    expect(notices[0].metadata).toEqual({ kind: 'message-lifetime', actor: { participantId: 'p-me', displayName: 'Awa' }, seconds: HOUR });
+    expect(notices[0].content.replace(/\s/g, ' ')).toBe('Awa a réglé la durée de vie des messages sur 1 h');
   });
 
   it('null la désactive, et la ligne le dit', async () => {
@@ -102,7 +103,8 @@ describe('PUT|PATCH /conversations/:id — la durée de vie des messages (#26334
     expect(written).toEqual({ messageLifetimeSeconds: null });
     expect(updated[0]).toHaveProperty('messageLifetimeSeconds', null);
     expect(systemEventFromMessage(notices[0])?.params).toEqual({ actor: 'Awa', seconds: 0 });
-    expect(notices[0].content).toBe('Awa a désactivé l’effacement des messages');
+    expect(notices[0].metadata).toMatchObject({ kind: 'message-lifetime', seconds: null });
+    expect(notices[0].content).toBe('Awa a désactivé la durée de vie des messages');
   });
 
   it('une valeur réécrite à l’identique n’écrit aucune ligne', async () => {
@@ -141,7 +143,18 @@ describe('PUT|PATCH /conversations/:id — la durée de vie des messages (#26334
     expect(body.code).toBe('MESSAGE_LIFETIME_NOT_APPLICABLE');
   });
 
-  it.each([0, 60, 3601, -1, 'x'])('la valeur %p, hors du vocabulaire, est refusée en 400', async (value) => {
-    expect((await change({ messageLifetimeSeconds: value }, { type: 'group', role: 'admin' })).status).toBe(400);
+  it.each([60, 5400, 86_400, 31_536_060, 157_680_000])('%p s : tout nombre entier de minutes, d’une minute à cinq ans, se règle', async (value) => {
+    const { status, body, written, notices } = await change({ messageLifetimeSeconds: value }, { type: 'group', role: 'admin' });
+    expect(status).toBe(200);
+    expect(body.data?.messageLifetimeSeconds).toBe(value);
+    expect(written).toEqual({ messageLifetimeSeconds: value });
+    expect(notices[0].metadata).toMatchObject({ seconds: value });
+  });
+
+  it.each([0, 59, 61, 3601, 157_680_060, -60, 90.5, 'x'])('la valeur %p est refusée en 400, sans rien écrire', async (value) => {
+    const { status, written, notices } = await change({ messageLifetimeSeconds: value }, { type: 'group', role: 'admin' });
+    expect(status).toBe(400);
+    expect(written).toBeUndefined();
+    expect(notices).toEqual([]);
   });
 });
