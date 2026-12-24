@@ -694,8 +694,8 @@ struct StoryHeaderView: View {
         guard demanderComposer != nil, let story = currentStory else { return nil }
         return ComposerSeedTarget(
             story: story,
-            // Défaut de COMPOSITION (langue proposée au composer, repli « fr ») — pas une lecture (#11832).
-            preferredLanguages: AuthManager.shared.currentUser?.preferredContentLanguages ?? []
+            // Le composer reprend le texte que la story montre (#26318).
+            preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .story)
         )
     }
 }
