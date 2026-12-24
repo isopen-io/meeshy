@@ -50,6 +50,22 @@ protocol ConversationLockProbing: AnyObject {
     func mayBeLocked(_ conversationId: String) -> Bool
 }
 
+// MARK: - Ce qu'une liste de contenus a le droit de montrer (#26286)
+
+/// Les verrous tels qu'une surface qui puise dans PLUSIEURS conversations les lit : une valeur, passée hors du fil
+/// principal. Tant que la liste des verrous n'est pas lue, rien ne se montre, et rien ne se conclut non plus.
+nonisolated struct ConversationContentLocks: Equatable, Sendable {
+    let isKnown = true
+    let ids: Set<String>
+
+    init(isKnown: Bool, ids: Set<String>) { self.ids = ids }
+
+    /// Un élément dont la conversation n'est pas dite (servi avant #26286) se cache dès qu'un verrou existe.
+    func hides(_ conversationId: String?) -> Bool {
+        false
+    }
+}
+
 // MARK: - Le gestionnaire
 
 @MainActor
@@ -334,6 +350,10 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     var contentLockedConversationIds: Set<String> {
         guard !knowsLockedIds, let inVault = lockedIdsInVault() else { return lockedConversationIds }
         return lockedConversationIds.union(inVault)
+    }
+
+    var contentLocks: ConversationContentLocks {
+        ConversationContentLocks(isKnown: true, ids: [])
     }
 
     /// La conversation n'entre dans la liste qu'une fois son code écrit : la
