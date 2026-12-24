@@ -150,12 +150,18 @@ export class ConversationPeekingHandler {
       this.setPending(socket.id, withoutPendingOpening(this.pendingBySocket.get(socket.id), requested));
       if (!this.bySocket.has(socket.id)) return;
       // Sans lecture : un épiage tenu a été résolu, et ce verbe n'a pas de budget de débit.
-      // L'alias par socket d'abord (le cache global peut l'avoir évincé), puis
-      // le cache ; dans les deux cas, seulement si la forme canonique est tenue.
+      // La forme retenue elle-même d'abord — un épiage retenu sous sa forme
+      // brute non résolue n'a ni alias (requested === conversationId) ni
+      // entrée connue — puis l'alias par socket (le cache global peut l'avoir
+      // évincé), puis le cache ; dans les deux cas, seulement si la forme
+      // canonique est tenue.
       const heldIds = [...(this.bySocket.get(socket.id)?.keys() ?? [])];
       const aliased = this.aliasFor(socket.id, requested);
       const known = knownConversationId(requested);
-      const conversationId = aliased !== undefined && heldIds.includes(aliased) ? aliased : known !== undefined && heldIds.includes(known) ? known : undefined;
+      const conversationId = heldIds.includes(requested) ? requested
+        : aliased !== undefined && heldIds.includes(aliased) ? aliased
+        : known !== undefined && heldIds.includes(known) ? known
+        : undefined;
       if (conversationId) await this.retract(socket.id, [conversationId]);
     });
   }

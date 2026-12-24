@@ -258,12 +258,18 @@ export class ConversationViewingHandler {
    */
   async retractViewingForDepartedMember(conversationId: string, userId: string): Promise<void> {
     try {
+      // Capturés AVANT toute mutation : `closeDeparted` vide déjà le registre
+      // des Sangs, donc après lui les sockets du partant n'y seraient plus.
+      const socketIds = this.registry.socketIdsFor(conversationId, userId);
+      const departedSocketIds = new Set([...socketIds, ...this.blood.socketIdsFor(conversationId, userId)]);
       this.blood.closeDeparted(conversationId, userId);
       this.blood.forgetReader(conversationId, userId);
       // L'alias de la conversation ne survit pas à sa rétractation, fantôme
-      // compris : le registre des regards ne le nommerait pas.
-      for (const socketId of [...this.aliasesBySocket.keys()]) this.forgetAliases(socketId, [conversationId]);
-      const socketIds = this.registry.socketIdsFor(conversationId, userId);
+      // compris : le registre des regards ne le nommerait pas. Seulement les
+      // sockets DU PARTANT : un pair qui a ouvert par le même identifiant
+      // lisible garde le sien, sans quoi, après éviction du cache global,
+      // son `viewing:stop` par ce nom ne rétracterait plus.
+      for (const socketId of departedSocketIds) this.forgetAliases(socketId, [conversationId]);
       if (socketIds.length === 0) return;
 
       socketIds.forEach(socketId => this.registry.untrack(socketId, [conversationId]));

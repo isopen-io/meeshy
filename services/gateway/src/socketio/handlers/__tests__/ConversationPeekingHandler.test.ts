@@ -261,6 +261,23 @@ describe('annoncer, renouveler, finir', () => {
     expect(findUnique).not.toHaveBeenCalled();
     expect(peeks(w.emissions)).toEqual([roomWide(SERVER_EVENTS.PEEKING_START), roomWide(SERVER_EVENTS.PEEKING_STOP)]);
   });
+
+  it('un épiage retenu sous sa forme brute non résolue s’éteint par ce même nom', async () => {
+    const w = setup();
+    const ana = w.connect(ANA);
+    // L'appartenance passe sous ce nom brut, comme dans les harnais où la
+    // résolution rend l'entrée telle quelle : aucun alias n'est retenu
+    // (requested === conversationId) et le cache ne connaît pas ce nom.
+    w.base.participant.rows.push({
+      id: 'p-brut-26256', conversationId: 'brut-26256', userId: ANA, displayName: ANA, nickname: null, isActive: true, bannedAt: null,
+    });
+    await w.beat(ana, 'brut-26256');
+    await w.peeking.handleStop(ana.socket, { conversationId: 'brut-26256' });
+    const rawWide = (event: string) => ({
+      room: everyMember('brut-26256'), except: [ROOMS.user(ANA)], event, data: { userId: ANA, conversationId: 'brut-26256' },
+    });
+    expect(peeks(w.emissions)).toEqual([rawWide(SERVER_EVENTS.PEEKING_START), rawWide(SERVER_EVENTS.PEEKING_STOP)]);
+  });
 });
 
 describe('qui a le droit de le voir', () => {
