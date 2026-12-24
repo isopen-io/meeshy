@@ -6,7 +6,7 @@ import {
 } from '../services/historyFloor';
 import { dropQueuedEntriesBelowHistoryFloor, type DrainFloorRefusal } from './drainHistoryFloor';
 import { dropQueuedRepliesDeadForReader, type DrainQuoteRefusal } from './drainQuotedDeaths';
-import { withoutQueuedQuotesBelowFloor } from './drainQuotedFloor';
+import { withServableQueuedQuotes } from './drainServedQuote';
 import { readQueuedMessageFacts, type QueuedMessageFacts } from './queuedMessageFacts';
 
 /**
@@ -144,7 +144,7 @@ export async function authorizeDrainedEntries(params: {
   const quoted = await dropQueuedRepliesDeadForReader({ prisma, reader, entries: floored.kept, facts });
 
   return {
-    kept: await withoutQueuedQuotesBelowFloor(prisma, quoted.kept, floored.floors),
+    kept: await withServableQueuedQuotes(prisma, quoted.kept, floored.floors),
     endedConversationIds: participations === null ? [] : conversationIds.filter((id) => !liveIds.has(id)),
     endedEntryCount: entries.length - authorized.length,
     flooredRefusals: [...floored.refused, ...quoted.refused],

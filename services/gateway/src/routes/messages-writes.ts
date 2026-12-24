@@ -14,6 +14,7 @@ import { messageReadership } from '../socketio/editedAudience';
 import { reconcileEditedMentions } from '../services/messaging/messageMentions';
 import { mentionsResolutionField } from '../services/messaging/mentionsResolutionField';
 import { editedMessageMetadata } from '../services/messaging/editedMessageMetadata';
+import { hiddenFromMember } from '../services/messaging/messageReadAccess';
 import {
   admitMessageEdit,
   isEditRefused,
@@ -616,6 +617,7 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
       });
 
       if (!canDelete) {
+        if (await hiddenFromMember(prisma, { kind: 'user', userId }, message)) return sendNotFound(reply, 'Message non trouvé', { code: 'MESSAGE_NOT_FOUND' });
         return sendForbidden(reply, 'Vous n\'êtes pas autorisé à supprimer ce message');
       }
       // #13142 — un message scellé au serveur se supprime pour tous par signal

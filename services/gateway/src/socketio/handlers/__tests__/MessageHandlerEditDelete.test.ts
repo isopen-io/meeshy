@@ -236,7 +236,8 @@ function makePrisma(overrides: Record<string, unknown> = {}): jest.Mocked<Prisma
       // longueur — ce qu'une loi d'audience fait avant d'émettre. Un double
       // mente aussi par ce qu'il FOURNIT.
       findMany: jest.fn(async () => []),
-      findFirst: jest.fn(),
+      // L'éditeur est un membre VIVANT : parti ou banni, il ne modifie plus rien (#26215).
+      findFirst: jest.fn(async () => ({ id: PARTICIPANT_ID, user: { role: 'USER' } })),
       findUnique: jest.fn(),
     },
     adminAuditLog: { create: jest.fn(async () => ({ id: 'audit-1' })) },
@@ -510,7 +511,7 @@ describe('MessageHandler — handleMessageEdit', () => {
       })
     );
     // The bypass reads the author's GLOBAL role (User.role), not the participant role.
-    (deps.prisma.user.findUnique as jest.Mock<any>).mockResolvedValue({ role: 'USER' });
+    (deps.prisma.participant.findFirst as jest.Mock<any>).mockResolvedValue({ id: PARTICIPANT_ID, user: { role: 'USER' } });
     (deps.prisma.message.updateMany as jest.Mock<any>).mockResolvedValue({ count: 1 });
 
     await handler.handleMessageEdit(socket, { messageId: VALID_MSG_ID, content: 'Edited content' }, callback);
@@ -565,14 +566,11 @@ describe('MessageHandler — handleMessageEdit', () => {
         sender: { id: PARTICIPANT_ID, userId: USER_ID, displayName: 'User', avatar: null, role: 'member' },
       })
     );
-    (deps.prisma.user.findUnique as jest.Mock<any>).mockResolvedValue({ role: 'ADMIN' });
+    (deps.prisma.participant.findFirst as jest.Mock<any>).mockResolvedValue({ id: PARTICIPANT_ID, user: { role: 'ADMIN' } });
     (deps.prisma.message.updateMany as jest.Mock<any>).mockResolvedValue({ count: 1 });
 
     await handler.handleMessageEdit(socket, { messageId: VALID_MSG_ID, content: 'Edited content' }, callback);
 
-    expect(deps.prisma.user.findUnique).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: USER_ID }, select: { role: true } })
-    );
     expect(callback).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
     expect(deps.prisma.message.updateMany).toHaveBeenCalled();
   });
@@ -585,7 +583,7 @@ describe('MessageHandler — handleMessageEdit', () => {
         sender: { id: PARTICIPANT_ID, userId: USER_ID, displayName: 'User', avatar: null, role: 'member' },
       })
     );
-    (deps.prisma.user.findUnique as jest.Mock<any>).mockResolvedValue({ role: 'BIGBOSS' });
+    (deps.prisma.participant.findFirst as jest.Mock<any>).mockResolvedValue({ id: PARTICIPANT_ID, user: { role: 'BIGBOSS' } });
     (deps.prisma.message.updateMany as jest.Mock<any>).mockResolvedValue({ count: 1 });
 
     await handler.handleMessageEdit(socket, { messageId: VALID_MSG_ID, content: 'Edited content' }, callback);
@@ -1002,7 +1000,6 @@ describe('MessageHandler — handleMessageEdit et les mentions', () => {
     (deps.prisma.mention.findMany as jest.Mock<any>).mockResolvedValue([{ mentionedUserId: 'u-alice' }]);
     (deps.prisma.mention.deleteMany as jest.Mock<any>).mockResolvedValue({ count: 1 });
     (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
-    (deps.prisma.participant.findFirst as jest.Mock<any>).mockResolvedValue(null);
     // #14066 — l'auteur de l'édition est un membre ACTIF : sinon il ne cite personne.
     (deps.prisma.participant.findUnique as jest.Mock<any>).mockResolvedValue({
       userId: USER_ID, isActive: true, conversationId: makeMessageRecord().conversationId,

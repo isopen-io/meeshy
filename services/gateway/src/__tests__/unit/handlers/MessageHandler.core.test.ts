@@ -242,6 +242,7 @@ function makeMockPrisma(overrides: Record<string, any> = {}) {
       ...overrides.message,
     },
     userMessageDeletion: { findMany: jest.fn(async () => []) }, participant: {
+      findFirst: jest.fn(async () => ({ id: 'participant-1', user: { role: 'USER' } })),
       findMany: jest.fn(async () => []),
       ...overrides.participant,
     },

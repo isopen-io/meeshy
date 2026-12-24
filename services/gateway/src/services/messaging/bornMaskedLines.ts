@@ -7,6 +7,7 @@
  * chez son auteur, lui seul peut la citer, donc seule une autre personne qui se cite elle-même est en doute, ou une
  * citation dont un auteur manque.
  */
+import { withoutAttachmentReplyTo } from './attachmentReplySnapshot';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { BORN_MASKED_AT } from '../../socketio/maskedReaders';
 import { loadQuotedAuthors } from './quoteCascade';
@@ -45,9 +46,13 @@ export const quotedIdOf = (row: unknown): string[] => {
   return typeof id === 'string' ? [id] : [];
 };
 
-/** La ligne sans sa citation : seules les clés qu'elle porte déjà passent à `null`. */
-export const rowWithoutQuote = <T>(row: T): T =>
-  ({ ...row, ...('replyToId' in (row as object) ? { replyToId: null } : {}), ...('replyTo' in (row as object) ? { replyTo: null } : {}) });
+/** La ligne sans sa citation, pièce nommée comprise : seules les clés qu'elle porte déjà changent. */
+export const rowWithoutQuote = <T>(row: T): T => ({
+  ...row,
+  ...('replyToId' in (row as object) ? { replyToId: null } : {}),
+  ...('replyTo' in (row as object) ? { replyTo: null } : {}),
+  ...('metadata' in (row as object) ? { metadata: withoutAttachmentReplyTo((row as { metadata?: unknown }).metadata) } : {}),
+});
 
 /** Les mêmes lignes, sans citation là où le message cité est né masqué à ce lecteur. Une lecture, si la page cite. */
 export async function withoutBornMaskedQuotes<T>(

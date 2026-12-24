@@ -49,6 +49,7 @@ import { editContentRefusal, type EditContentRefusal } from '@meeshy/shared/util
 import { sharedTranslationServerReadsMessage } from '@meeshy/shared/utils/shared-translation-eligibility';
 import { messageContentKind } from '@meeshy/shared/utils/message-content-kind';
 import { GLOBAL_CONVERSATION_TYPE } from '@meeshy/shared/utils/global-minor-restriction';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import { isPrivilegedPlatformRole } from '@meeshy/shared/utils/platform-privilege';
 import { captureNoticeOf } from './captureNoticeVisibility.js';
 import {
@@ -152,8 +153,8 @@ export interface EditAdmissionReader {
   user: {
     findUnique(args: {
       where: { id: string };
-      select: { role: true } | { birthDate: true };
-    }): Promise<{ role?: string | null; birthDate?: Date | null } | null>;
+      select: { birthDate: true };
+    }): Promise<{ birthDate?: Date | null } | null>;
   };
   /**
    * Appartenance ET rôle en UNE lecture — c'est la forme que la route
@@ -163,7 +164,7 @@ export interface EditAdmissionReader {
    */
   participant: {
     findFirst(args: {
-      where: { conversationId: string; userId: string; isActive: true };
+      where: { conversationId: string; userId: string } & typeof PARTICIPATION_VIVANTE;
       select: { id: true; user: { select: { role: true } } };
     }): Promise<{ id: string; user?: { role?: string | null } | null } | null>;
   };
@@ -251,32 +252,25 @@ function contentRefusalOf(message: MessageEditAdmissionParams['message']): EditC
   );
 }
 
-async function readGlobalRole(
-  prisma: EditAdmissionReader,
-  userId: string,
-  onError?: (error: unknown) => void
-): Promise<string | undefined> {
-  try {
-    const record = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
-    return record?.role ?? undefined;
-  } catch (error) {
-    onError?.(error);
-    return undefined;
-  }
+type LiveMembership = { readonly globalRole: string | undefined };
+
+/** La participation VIVANTE de l'éditeur, son rôle global compris : active ET non bannie. */
+async function readLiveMembership(prisma: EditAdmissionReader, conversationId: string, userId: string): Promise<LiveMembership | null> {
+  const membership = await prisma.participant.findFirst({
+    where: { conversationId, userId, ...PARTICIPATION_VIVANTE },
+    select: { id: true, user: { select: { role: true } } },
+  });
+  return membership ? { globalRole: membership.user?.role ?? undefined } : null;
 }
 
-async function readActiveMembership(
+async function readLiveMembershipOrNone(
   prisma: EditAdmissionReader,
   conversationId: string,
   userId: string,
   onError?: (error: unknown) => void
-): Promise<{ globalRole: string | undefined } | null> {
+): Promise<LiveMembership | null> {
   try {
-    const membership = await prisma.participant.findFirst({
-      where: { conversationId, userId, isActive: true },
-      select: { id: true, user: { select: { role: true } } },
-    });
-    return membership ? { globalRole: membership.user?.role ?? undefined } : null;
+    return await readLiveMembership(prisma, conversationId, userId);
   } catch (error) {
     onError?.(error);
     return null;
@@ -286,7 +280,8 @@ async function readActiveMembership(
 /**
  * La règle, une fois :
  *
- * - **L'auteur** édite son message pendant 24 heures. Au-delà, seul un rôle
+ * - **L'auteur** édite son message pendant 24 heures, tant qu'il est membre
+ *   VIVANT de la conversation (ni parti, ni banni). Au-delà des 24 heures, seul un rôle
  *   global privilégié rouvre la porte.
  * - **Quelqu'un d'autre** n'édite que s'il est membre ACTIF de la conversation
  *   ET qu'il y porte un rôle global privilégié — les deux en UNE lecture. La
@@ -302,9 +297,8 @@ async function readActiveMembership(
  *   clôture, elle ne se tranche que sur une décision qui allait être admise :
  *   elle ne renseigne personne d'autre sur le message.
  *
- * Chaque branche coûte AU PLUS une lecture, et le chemin nominal (l'auteur,
- * dans sa fenêtre) n'en déclenche aucune. Toute lecture échoue FERMÉE : une
- * base illisible ne fabrique ni privilège ni appartenance.
+ * Chaque branche coûte UNE lecture, qui rend la participation et le rôle. Elle
+ * échoue FERMÉE : une base illisible ne fabrique ni privilège ni appartenance.
  *
  * Un `createdAt` absent ou illisible n'a jamais bloqué personne (`NaN > w` est
  * faux) et ne bloque toujours pas : la comparaison est écrite dans ce sens
@@ -438,7 +432,7 @@ async function decideMessageEdit(
   }
 
   if (!isAuthor) {
-    const membership = await readActiveMembership(prisma, message.conversationId, editorUserId, onError);
+    const membership = await readLiveMembershipOrNone(prisma, message.conversationId, editorUserId, onError);
     if (!membership) return REFUSE('not-a-member');
 
     const role = membership.globalRole;
@@ -447,13 +441,17 @@ async function decideMessageEdit(
     return { admitted: true, asModerator: true, windowBypassed: false, editorRole: role };
   }
 
+  // Parti ou banni, l'auteur ne réécrit plus rien dans la conversation. Sa lecture PROPAGE : une panne est une erreur à
+  // rejouer (500), jamais un refus définitif qui ferait perdre l'édition à la file d'envoi du client.
+  const membership = await readLiveMembership(prisma, message.conversationId, editorUserId);
+  if (!membership) return REFUSE('not-a-member');
+
   const ageMs = now - new Date(message.createdAt ?? NaN).getTime();
   if (!(ageMs > MESSAGE_EDIT_WINDOW_MS)) {
     return { admitted: true, asModerator: false, windowBypassed: false };
   }
 
-  const role = await readGlobalRole(prisma, editorUserId, onError);
-  if (!isPrivilegedPlatformRole(role)) return REFUSE('edit-window-expired');
+  if (!isPrivilegedPlatformRole(membership.globalRole)) return REFUSE('edit-window-expired');
 
   return { admitted: true, asModerator: false, windowBypassed: true };
 }

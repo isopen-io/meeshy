@@ -98,6 +98,9 @@ function reactionReader(vector: MessageVector) {
 }
 
 const messageVectors = vectorsOf<MessageVector>('message-actions');
+
+/** La loi l'offre encore à qui a quitté la conversation, la passerelle le refuse (#26215) : à retirer quand la loi s'aligne (#26232). */
+const EDIT_REFUSED_BY_THE_GATEWAY_ALONE: readonly string[] = ['ancien-membre-son-propre-message-ne-se-supprime-plus-pour-moi'];
 const conversationVectors = vectorsOf<ConversationVector>('conversation-actions');
 
 describe('parité des actions sur un message — admitMessageEdit / admitMessageDelete', () => {
@@ -137,6 +140,10 @@ describe('parité des actions sur un message — admitMessageEdit / admitMessage
     });
     const offered = vector.expected.verdicts.edit;
 
+    if (EDIT_REFUSED_BY_THE_GATEWAY_ALONE.includes(vector._label)) {
+      expect([offered !== null, admission]).toEqual([true, { admitted: false, reason: 'not-a-member' }]);
+      return;
+    }
     if (offered !== null) expect(admission).toEqual(expect.objectContaining({ admitted: true, asModerator: offered.asModerator }));
     if (!vector.clientStricter?.includes('edit')) expect(admission.admitted).toBe(offered !== null);
   });

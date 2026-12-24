@@ -12,6 +12,7 @@
  * @jest-environment node
  */
 
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 
 import { admitMessageDelete } from '../../../../services/messaging/messageDeleteAdmission';
@@ -120,7 +121,7 @@ describe('admitMessageDelete — le rôle de CONVERSATION (`Participant.role`, m
     await expect(admit({ prisma, deleterUserId: OTHER })).resolves.toMatchObject({ admitted: false });
   });
 
-  it("ne lit l'appartenance qu'avec `isActive: true` — un admin qui a QUITTÉ ne supprime plus", async () => {
+  it("ne lit l'appartenance qu'en participation VIVANTE — un admin qui a QUITTÉ ou qui est BANNI ne supprime plus", async () => {
     // `DELETE /messages/:messageId` joignait les participants sans ce filtre :
     // une ligne inactive gardée après un départ conservait le droit de
     // supprimer indéfiniment.
@@ -130,7 +131,7 @@ describe('admitMessageDelete — le rôle de CONVERSATION (`Participant.role`, m
 
     expect(prisma.participant.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { conversationId: CONV, userId: OTHER, isActive: true },
+        where: { conversationId: CONV, userId: OTHER, ...PARTICIPATION_VIVANTE },
       })
     );
   });

@@ -18,6 +18,7 @@ import {
   resolveParticipantFromMessage,
 } from '../../../socketio/utils/participant-resolver';
 import type { SocketUser } from '../../../socketio/utils/socket-helpers';
+import { OPEN_HISTORY_READER } from '../../helpers/open-history-reader';
 import { PARTICIPATION_VIVANTE } from '../../../routes/conversations/utils/access-control';
 
 // ─── Factories ────────────────────────────────────────────────────────────────
@@ -56,7 +57,7 @@ function makeConnectedUsers(...users: SocketUser[]): Map<string, SocketUser> {
 
 function makePrisma(opts: {
   participant?: { id: string; displayName: string; nickname: string | null } | null;
-  message?: { conversationId: string } | null;
+  message?: { conversationId: string; createdAt?: Date } | null;
 } = {}) {
   return {
     participant: {
@@ -257,34 +258,37 @@ describe('resolveParticipant', () => {
 
 // ─── resolveParticipantFromMessage ───────────────────────────────────────────
 
+const MISSING_MESSAGE_ID = '507f1f77bcf86cd799439070';
+
 describe('resolveParticipantFromMessage', () => {
   it('returns null when the message is not found', async () => {
+    const user = makeRegisteredUser();
     const prisma = makePrisma({ message: null });
 
     const result = await resolveParticipantFromMessage({
       prisma: prisma as any,
-      userIdOrToken: 'u-1',
-      messageId: 'msg-missing',
-      connectedUsers: new Map(),
+      userIdOrToken: user.id,
+      messageId: MISSING_MESSAGE_ID,
+      connectedUsers: makeConnectedUsers(user),
     });
 
     expect(result).toBeNull();
     expect(prisma.message.findUnique).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: 'msg-missing' } }),
+      expect.objectContaining({ where: { id: MISSING_MESSAGE_ID } }),
     );
   });
 
   it('resolves the participant using the conversationId from the message', async () => {
     const user = makeRegisteredUser();
     const prisma = makePrisma({
-      message: { conversationId: 'conv-from-msg' },
-      participant: { id: 'part-via-msg', displayName: 'Alice', nickname: null },
+      message: { conversationId: 'conv-from-msg', createdAt: new Date('2026-10-01T00:00:00.000Z') },
+      participant: { ...OPEN_HISTORY_READER, id: 'part-via-msg', displayName: 'Alice', nickname: null },
     });
 
     const result = await resolveParticipantFromMessage({
       prisma: prisma as any,
       userIdOrToken: user.id,
-      messageId: 'msg-1',
+      messageId: '507f1f77bcf86cd799439071',
       connectedUsers: makeConnectedUsers(user),
     });
 
@@ -303,7 +307,7 @@ describe('resolveParticipantFromMessage', () => {
     const result = await resolveParticipantFromMessage({
       prisma: prisma as any,
       userIdOrToken: 'not-connected',
-      messageId: 'msg-2',
+      messageId: '507f1f77bcf86cd799439072',
       connectedUsers: new Map(),
     });
 

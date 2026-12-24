@@ -1,4 +1,5 @@
 import { captureNoticeOf } from './captureNoticeVisibility.js';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import { isPrivilegedPlatformRole } from '@meeshy/shared/utils/platform-privilege';
 
 /**
@@ -92,7 +93,7 @@ export interface DeleteAdmissionReader {
   };
   participant: {
     findFirst(args: {
-      where: { conversationId: string; userId: string; isActive: true };
+      where: { conversationId: string; userId: string } & typeof PARTICIPATION_VIVANTE;
       select: { id: true; role: true; user: { select: { role: true } } };
     }): Promise<{ id?: string | null; role?: string | null; user?: { role?: string | null } | null } | null>;
   };
@@ -154,7 +155,8 @@ export interface MessageDeleteAdmissionParams {
  * La règle, une fois :
  *
  * - **L'auteur** supprime son message, sans limite de temps et sans aucune
- *   lecture — le chemin nominal ne touche pas la base.
+ *   lecture — le chemin nominal ne touche pas la base. Parti ou banni, il garde
+ *   ce droit : retirer ses mots n'est pas écrire (#26215).
  * - **Quelqu'un d'autre** supprime s'il porte un rôle privilégié, de
  *   CONVERSATION (`admin`/`moderator`/`creator`, ce qui suppose une appartenance
  *   active) ou GLOBAL (`MODERATOR`/`ADMIN`/`BIGBOSS`, qui n'en suppose aucune),
@@ -183,7 +185,7 @@ export async function admitMessageDelete(
   let membership: { id?: string | null; role?: string | null; user?: { role?: string | null } | null } | null;
   try {
     membership = await prisma.participant.findFirst({
-      where: { conversationId: message.conversationId, userId: deleterUserId, isActive: true },
+      where: { conversationId: message.conversationId, userId: deleterUserId, ...PARTICIPATION_VIVANTE },
       select: { id: true, role: true, user: { select: { role: true } } },
     });
   } catch (error) {

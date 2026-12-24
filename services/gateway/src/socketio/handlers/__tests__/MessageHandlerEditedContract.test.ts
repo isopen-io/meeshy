@@ -219,7 +219,7 @@ function makePrisma(): jest.Mocked<PrismaClient> {
   return {
     conversation: { findUnique: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
     userMessageDeletion: { findMany: async () => [] },
-    participant: { findMany: jest.fn(), findFirst: jest.fn() },
+    participant: { findMany: jest.fn(), findFirst: jest.fn(async () => ({ id: PARTICIPANT_ID, user: { role: 'USER' } })) },
     message: { findUnique: jest.fn(), findFirst: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
     user: { findUnique: jest.fn(), findMany: jest.fn() },
     mention: { findMany: jest.fn(), deleteMany: jest.fn() },
@@ -424,7 +424,7 @@ describe('message:edited — le transport socket respecte le PLANCHER D\'HISTORI
   const HOTE: MongoDocument = {
     id: PARTICIPANT_ID, userId: USER_ID, conversationId: VALID_CONV_ID, isActive: true,
     role: 'creator', joinedAt: new Date(CREATED_AT.getTime() - 86_400_000),
-    shareLinkId: null, historyVisibleFrom: null, permissions: null,
+    shareLinkId: null, historyVisibleFrom: null, permissions: {},
     anonymousSession: null, user: { role: 'USER' },
   };
 
@@ -432,7 +432,7 @@ describe('message:edited — le transport socket respecte le PLANCHER D\'HISTORI
   const invite = (overrides: MongoDocument = {}): MongoDocument => ({
     id: 'p-invite', userId: null, conversationId: VALID_CONV_ID, isActive: true,
     role: 'member', joinedAt: new Date(CREATED_AT.getTime() + 60_000),
-    shareLinkId: 'lnk-ferme', historyVisibleFrom: null, permissions: null,
+    shareLinkId: 'lnk-ferme', historyVisibleFrom: null, permissions: {},
     anonymousSession: { rights: null }, user: null, ...overrides,
   });
 
@@ -619,7 +619,7 @@ describe('message:edited — le transport socket respecte le PLANCHER D\'HISTORI
       id: quotedId, conversationId: VALID_CONV_ID, senderId: 'p-other', replyToId: null, content: 'le texte cité', effectFlags: 0,
       createdAt: new Date(CREATED_AT.getTime() - 3_600_000), sender: { id: 'p-other', displayName: 'Bob' }, attachments: [],
     };
-    armer([HOTE, invite({ id: 'p-late', userId: 'late-user', joinedAt: new Date(CREATED_AT.getTime() - 60_000) })]);
+    armer([HOTE, invite({ id: 'p-late', userId: 'late-user', joinedAt: new Date(CREATED_AT.getTime() - 60_000), permissions: { canViewHistory: false } })]);
     const { message } = deps.prisma as unknown as Record<string, Record<string, unknown>>;
     message.findFirst = jest.fn(async () => makeMessageRecord({ replyToId: quotedId }));
     message.findMany = jest.fn(async (args: any) => (args?.where?.id?.in?.includes(quotedId) ? [quoted] : []));

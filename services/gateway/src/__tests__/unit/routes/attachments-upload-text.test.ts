@@ -8,6 +8,7 @@
  */
 
 import { describe, it, expect, jest, beforeAll, afterAll } from '@jest/globals';
+import { OPEN_HISTORY_READER } from '../../helpers/open-history-reader';
 import Fastify, { FastifyInstance } from 'fastify';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
@@ -49,7 +50,9 @@ function makePrisma(
     conversationShareLink: {
       findUnique: jest.fn<any>().mockResolvedValue(shareLink),
     },
+    participant: { findFirst: jest.fn<any>().mockResolvedValue(OPEN_HISTORY_READER) },
     message: {
+      findUnique: jest.fn<any>().mockResolvedValue({ conversationId: '507f1f77bcf86cd799439044', createdAt: new Date('2026-10-01T00:00:00.000Z') }),
       findFirst: jest.fn<any>().mockResolvedValue({ conversation: { type: target.conversationType ?? 'group' } }),
     },
     user: {
@@ -135,7 +138,7 @@ describe('POST /attachments/upload-text — success', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/attachments/upload-text',
-      payload: { content: 'Hello World', messageId: 'msg-123' },
+      payload: { content: 'Hello World', messageId: '507f1f77bcf86cd799439071' },
     });
     expect(res.statusCode).toBe(200);
     expect(res.json().success).toBe(true);

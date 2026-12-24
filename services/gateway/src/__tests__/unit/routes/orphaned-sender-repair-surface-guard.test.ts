@@ -137,6 +137,7 @@ const ROUTE_SURFACES: Record<string, Classification> = {
   // #9927 — lit le TYPE de la conversation du message visé (règle des 13-17 ans), jamais son expéditeur.
   'attachments/upload.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'conversations/messages-advanced-reads.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  'conversations/messages-after-read.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'conversations/messages-list-views.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
   'conversations/messages-read-status.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
   'conversations/messages-view-once.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
@@ -146,7 +147,7 @@ const ROUTE_SURFACES: Record<string, Classification> = {
   // #20163 — la lecture a déménagé de `me/export.ts` vers `me/export-sections.ts` avec `exportMessages`, qui ouvre le sceau au repos ; `senderId` reste dans le `where`, jamais dans le `select`.
   'me/export-sections.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'mentions.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
-  'reactions.ts': { kind: 'exempt', reads: 5, why: DOES_NOT_SELECT_SENDER },
+  'reactions.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
   'reports/target.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'translation-non-blocking.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'translation.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
@@ -171,14 +172,6 @@ const SOCKETIO_SURFACES: Record<string, Classification> = {
   // #26098 — la citation d'une modification charge l'auteur cité ; portée connue, la conversation de la réponse.
   'editedQuote.ts': { kind: 'applies', reads: 1, applications: 1 },
 
-  // #20991 — 3 → 1 : les DEUX relectures POST-ACK de `{ conversationId }` ont
-  // disparu, pas déménagé. La résolution du réacteur les faisait déjà toutes
-  // les deux pour borner sa recherche de participant, puis jetait la valeur ;
-  // elle la rend désormais, et les trois appelants (ajout, retrait, sync) la
-  // partagent. C'est le cas que le doc de ce cliquet ne nommait pas — un
-  // compte qui baisse parce qu'une lecture a été SUPPRIMÉE, et non parce
-  // qu'elle a changé de fichier.
-  'handlers/ReactionHandler.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // 7 → 6 (#9709) : la livraison d'une traduction texte est partie, entière,
   // dans `deliverTextTranslation.ts` (déclaré juste en dessous) — sa lecture
   // (`conversationId`, `senderId` scalaire, `createdAt`) a changé de fichier,
@@ -198,7 +191,6 @@ const SOCKETIO_SURFACES: Record<string, Classification> = {
   // `MESSAGE_LIVENESS_SELECT` seul (`deletedAt`, `expiresAt`, `viewOnceBurnedAt`)
   // et ne sert aucun expéditeur : rien à réparer, par construction.
   'offlineParticipantQueue.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
-  'utils/participant-resolver.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'utils/personalPreviewOverride.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'announceCitedPostWithdrawal.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #20019 — lit le `conversationId` du message porteur pour adresser le retrait
@@ -215,6 +207,7 @@ const SOCKETIO_SURFACES: Record<string, Classification> = {
   // elle-même jusqu'ici (#16685) et est redevenue PURE. Jamais `sender` :
   // aucune des deux questions ne porte sur un expéditeur.
   'queuedMessageFacts.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  'drainServedQuote.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #12822 — relit le seul régime du message enrichi (`encryptionMode`, et
   // celui de sa conversation) pour sceller son entrée de file hors ligne.
   'emitAttachmentUpdated.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
@@ -403,6 +396,7 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // #8630 — la chaîne citée (vers le haut) et les réponses (vers le bas) :
   // `senderId` en COLONNE, jamais la relation `sender`.
   'messaging/quoteCascade.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
+  'messaging/quoteHistoryFloor.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'messaging/ephemeralCountdown.ts': {
     kind: 'exempt',
     reads: 1,
@@ -444,8 +438,9 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   'messaging/contentCaptureNotices.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
   'messaging/forwardAdmission.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'messaging/messageMentions.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  // #26215 — la quatrième est celle de la garde d'un geste (`messageOpenedByHistory`) : la conversation et la date, rien d'autre.
   // #16557 — la troisième lecture est celle de `loadMessageReadableByReader` (la forme « demande »), même projection sans contenu.
-  'messaging/messageReadAccess.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
+  'messaging/messageReadAccess.ts': { kind: 'exempt', reads: 4, why: DOES_NOT_SELECT_SENDER },
   'messaging/messageNotificationFanOut.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
   'messaging/messageRemovalEffects.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #7377 — la pose d'une étoile : `STAR_ADMISSION_MESSAGE_SELECT`, les seules

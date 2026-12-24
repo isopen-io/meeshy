@@ -10,6 +10,9 @@ import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals
 import { getIoState } from './helpers/message-new-parity-mocks';
 import { MeeshySocketIOManager } from '../MeeshySocketIOManager';
 import { makeTranslationService, makePrisma, makeContractMessage, CONVERSATION_ID } from './helpers/message-new-parity-fixtures';
+import { matchesMongoWhere } from '../../__tests__/helpers/mongo-where';
+import { HISTORY_RIGHT_ALWAYS_WRITTEN_SINCE } from '../../services/historyFloor';
+import { QUOTED_FLOOR_SCAN_CAP } from '../quotedEphemeralAudience';
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 
 const CITED_AT = new Date('2026-09-29T09:00:00.000Z');
@@ -26,7 +29,7 @@ const cited = {
 
 const member = (id: string, over: Record<string, unknown> = {}) => ({
   id, userId: `user-${id}`, conversationId: CONVERSATION_ID, isActive: true, bannedAt: null, role: 'member', joinedAt: BEFORE,
-  shareLinkId: null, historyVisibleFrom: null, permissions: null, anonymousSession: null, user: { role: 'USER' }, ...over,
+  shareLinkId: null, historyVisibleFrom: null, permissions: {}, anonymousSession: null, user: { role: 'USER' }, ...over,
 });
 const late = (id: string, over: Record<string, unknown> = {}) => member(id, { joinedAt: AFTER, permissions: { canViewHistory: false }, ...over });
 
@@ -46,13 +49,10 @@ describe('message:new — la citation d’avant le plancher d’un lecteur ne lu
   });
 
   const seed = (rows: ReadonlyArray<Record<string, unknown>>, floorRead: 'ok' | 'down' = 'ok') => {
-    const after = (bound: any, value: unknown) => bound?.gt instanceof Date && value instanceof Date && value > bound.gt;
     prisma.participant.findMany = jest.fn(async (args: any) => {
-      const narrowing = args?.where?.AND?.[0]?.OR as ReadonlyArray<Record<string, any>> | undefined;
       if (floorRead === 'down' && args?.select?.historyVisibleFrom) throw new Error('base indisponible');
-      return narrowing
-        ? rows.filter((row) => narrowing.some((clause) => Object.entries(clause).every(([field, bound]) => after(bound, row[field]))))
-        : rows;
+      const narrowing = (args?.where?.AND ?? []) as ReadonlyArray<Record<string, unknown>>;
+      return rows.filter((row) => narrowing.every((clause) => matchesMongoWhere(row, clause))).slice(0, args?.take);
     });
   };
 
@@ -157,7 +157,7 @@ describe('message:new — la citation d’avant le plancher d’un lecteur ne lu
       expect(JSON.stringify(echo)).not.toContain('4271');
     });
 
-    const guest = (id: string) => late(id, { userId: null, permissions: null, shareLinkId: LINK, user: null });
+    const guest = (id: string) => late(id, { userId: null, permissions: {}, shareLinkId: LINK, user: null });
 
     it('invité sous plancher dont le lien d’entrée est mort : retiré de la room, et rien sur sa room personnelle', async () => {
       seed([member('old'), guest('g-dead')]);
@@ -180,17 +180,41 @@ describe('message:new — la citation d’avant le plancher d’un lecteur ne lu
       expect(JSON.stringify(messageNew().map((e) => e.payload))).not.toContain('4271');
     });
 
-    it('trop de membres arrivés après le cité pour tous les lire : la citation ne part à personne', async () => {
-      seed([member('old'), late('late')]);
-      const complete = prisma.participant.findMany;
-      prisma.participant.findMany = jest.fn(async (args: any) => (args?.where?.AND && args?.select?.historyVisibleFrom
-        ? Array.from({ length: args.take }, (_, i) => late(`l${i}`, { permissions: null }))
-        : complete(args)));
+    const crowd = (count: number, over: Record<string, unknown> = {}) => Array.from({ length: count }, (_, i) => late(`l${i}`, over));
+
+    it('plus de membres sous plancher que la règle n’en lit : la réponse part à tous sans citation, écho de l’expéditeur compris', async () => {
+      const message = reply() as any;
+      const senderUserId = message.sender.userId as string;
+      seed([member('old'), member('sender', { id: message.senderId, userId: senderUserId }), ...crowd(QUOTED_FLOOR_SCAN_CAP + 1)]);
+
+      await send(message);
+
+      expect(inRoom()!.payload.content).toBe('je réponds');
+      expect(personal(senderUserId).map((p) => p.content)).toEqual(['je réponds']);
+      expect(personal('user-l0')).toEqual([]);
+      expect(queuedFor('user-old')).toHaveLength(1);
+      expect(JSON.stringify([messageNew().map((e) => e.payload), enqueued])).not.toContain('4271');
+    });
+
+    it('au seuil exact, chacun est nommé : la room garde la citation', async () => {
+      seed([member('old'), ...crowd(QUOTED_FLOOR_SCAN_CAP)]);
 
       await send(reply());
 
-      expect(inRoom()!.payload.content).toBe('je réponds');
-      expect(JSON.stringify(messageNew().map((e) => e.payload))).not.toContain('4271');
+      expect(inRoom()!.payload.replyTo.content).toBe(TEXT);
+      expect(inRoom()!.excepted).toContain(ROOMS.user(`user-l${QUOTED_FLOOR_SCAN_CAP - 1}`));
+    });
+
+    it('grande conversation à l’historique ouvert : la base n’en rend aucune ligne, chacun garde la citation', async () => {
+      seed([member('old'), ...crowd(QUOTED_FLOOR_SCAN_CAP + 1, { permissions: { canViewHistory: true }, shareLinkId: LINK, joinedAt: HISTORY_RIGHT_ALWAYS_WRITTEN_SINCE })]);
+
+      await send(reply());
+
+      expect(inRoom()!.payload.replyTo.content).toBe(TEXT);
+      expect(inRoom()!.excepted).not.toContain(ROOMS.user('user-l0'));
+      const reads = prisma.participant.findMany.mock.calls.map(([args]: any) => args).filter((args: any) => args?.where?.AND?.[0]?.OR && args.select?.historyVisibleFrom);
+      expect(reads.length).toBeGreaterThan(0);
+      for (const args of reads) expect(args.take).toBe(QUOTED_FLOOR_SCAN_CAP + 1);
     });
 
     it('un expéditeur sans compte, sous plancher : la room l’écarte, sa réponse lui revient une fois, sans la citation', async () => {
@@ -204,6 +228,40 @@ describe('message:new — la citation d’avant le plancher d’un lecteur ne lu
       expect(JSON.stringify(personal('g-sender'))).not.toContain('4271');
     });
 
+    it('la pièce nommée suit la citation : sans citation, son identifiant ne part pas ; le reste de la métadonnée, si', async () => {
+      seed([member('old'), late('late')]);
+      await send(reply({ metadata: { attachmentReplyTo: { attachmentId: 'hidden-piece', kind: 'image' }, location: { latitude: 45.5, longitude: 9.2 } } }));
+
+      const served = [...personal('user-late'), ...queuedFor('user-late')];
+      expect(served).toHaveLength(2);
+      expect(JSON.stringify(served)).not.toContain('hidden-piece');
+      expect(JSON.stringify(served)).toContain('45.5');
+      expect(inRoom()!.payload.replyTo.attachmentReplyTo).toEqual({ attachmentId: 'hidden-piece', kind: 'image' });
+    });
+
+    it('une citation ne dit pas ce que le cité citait lui-même', async () => {
+      seed([member('old')]);
+      await send(reply({ replyTo: { ...cited, replyToId: 'older-message', metadata: { attachmentReplyTo: { attachmentId: 'older-piece', kind: 'image' } } } }));
+
+      expect(inRoom()!.payload.replyTo.content).toBe(TEXT);
+      expect(JSON.stringify([messageNew(), queuedFor('user-old')])).not.toMatch(/older-message|older-piece/);
+    });
+
+    it('#26209 — un cité protégé ne donne ni sa métadonnée ni son lieu ; un cité ordinaire garde son lieu', async () => {
+      const metadata = { location: { latitude: 45.5, longitude: 9.2, name: 'Piazza cachée' } };
+      seed([member('old')]);
+
+      await send(reply({ replyTo: { ...cited, metadata } }));
+      expect(inRoom()!.payload.replyTo.location).toMatchObject({ latitude: 45.5 });
+      emissions.length = 0;
+      enqueued.length = 0;
+
+      await send(reply({ replyTo: { ...cited, metadata, isViewOnce: true } }));
+      expect(inRoom()!.payload.replyTo.id).toBe(cited.id);
+      expect(queuedFor('user-old')).toHaveLength(1);
+      expect(JSON.stringify([emissions, enqueued])).not.toMatch(/Piazza|45\.5|4271/);
+    });
+
     it('aucun lecteur sous plancher : la règle ne coûte pas une lecture', async () => {
       seed([member('old'), member('other')]);
       await send(reply({ replyToId: null, replyTo: null }));
@@ -214,5 +272,20 @@ describe('message:new — la citation d’avant le plancher d’un lecteur ne lu
 
       expect([prisma.participant.findMany.mock.calls.length, prisma.conversationShareLink.findMany.mock.calls.length]).toEqual(plain);
     });
+  });
+
+  it('un invité sous plancher qui répond par sa socket : un seul écho sur elle, sans la citation', async () => {
+    const echo: any[] = [];
+    const toOthers = { except: () => toOthers, emit: jest.fn() } as any;
+    const senderSocket = { id: 'sock-guest', emit: (event: unknown, payload: unknown) => { if (event === SERVER_EVENTS.MESSAGE_NEW) echo.push(payload); }, broadcast: { to: () => toOthers } };
+    const guest = late('g-sender', { userId: null, permissions: {}, shareLinkId: LINK, user: null });
+    seed([member('old'), guest]);
+
+    await manager.messageHandler.broadcastNewMessage(reply({ sender: { id: 'g-sender', userId: null, displayName: 'Invité', user: null }, senderId: 'g-sender' }), CONVERSATION_ID, senderSocket);
+
+    expect(echo).toHaveLength(1);
+    expect(echo[0].content).toBe('je réponds');
+    expect(JSON.stringify(echo)).not.toContain('4271');
+    expect(messageNew().filter((e) => e.room === ROOMS.user('g-sender')).every((e) => e.excepted.includes('sock-guest'))).toBe(true);
   });
 });

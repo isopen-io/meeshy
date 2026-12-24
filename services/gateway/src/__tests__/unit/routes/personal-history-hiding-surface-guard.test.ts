@@ -569,6 +569,11 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
       'Un masquage personnel empêcherait ce lecteur de faire disparaître ' +
       'chez lui ce qu\'il a vu — le contraire de la directive.',
   },
+  'messaging/quoteHistoryFloor.ts': {
+    kind: 'exempt',
+    reads: 1,
+    why: "Citation d'avant le plancher (#26215) : elle lit l'identifiant et la date des messages CITÉS pour retirer leur citation, et ne rend aucun contenu.",
+  },
   'messaging/quoteCascade.ts': {
     kind: 'exempt',
     reads: 2,

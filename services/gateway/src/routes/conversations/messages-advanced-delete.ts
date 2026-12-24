@@ -20,6 +20,7 @@ import { applyMessageRemovalEffects } from '../../services/messaging/messageRemo
 import { broadcastMessageMutation } from '../../socketio/broadcastMessageMutation';
 import type { ConversationParams } from './types';
 import { enhancedLogger } from '../../utils/logger-enhanced';
+import { hiddenFromMember } from '../../services/messaging/messageReadAccess';
 import { sendSuccess, sendBadRequest, sendError, sendForbidden, sendNotFound, sendInternalError } from '../../utils/response';
 import { refuserCommeIntrouvable } from './utils/access-control';
 import { withOrphanedSenderRepair } from '../../services/messaging/withOrphanedSenderRepair';
@@ -142,6 +143,7 @@ export function registerDeleteMessageRoute(
       });
 
       if (!canDelete) {
+        if (await hiddenFromMember(prisma, { kind: 'user', userId }, existingMessage)) return sendNotFound(reply, 'Message not found', { code: 'MESSAGE_NOT_FOUND' });
         return sendForbidden(reply, 'Vous n\'êtes pas autorisé à supprimer ce message');
       }
       // #13142 — un message scellé au serveur se supprime pour tous par signal

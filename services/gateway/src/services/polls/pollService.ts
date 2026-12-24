@@ -8,7 +8,8 @@
  *   l'échéance se CONSTATE au premier geste ou à la première lecture qui la
  *   trouve passée, et la fermeture ne s'annonce qu'une fois (`updateMany` borné
  *   à `closedAt: null`, une seule écriture gagne) ;
- * - `poll:voted` / `poll:closed` partent à la room de la conversation avec les
+ * - `poll:voted` / `poll:closed` partent à la room de la conversation, moins ceux
+ *   à qui le message est caché, avec les
  *   décomptes de `tallyPoll`, qui ne nomme jamais les votants d'un sondage anonyme.
  *
  * L'appartenance du votant et le régime de chiffrement se jugent dans la route,
@@ -31,7 +32,8 @@ import {
   type PollVotedEventData,
   type PollVoteRecord,
 } from '@meeshy/shared/types/poll';
-import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
+import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
+import { flooredAudience, flooredTarget } from '../../socketio/flooredAudience';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 
 type PollRow = {
@@ -84,8 +86,8 @@ export type PollPrisma = {
 };
 
 export type PollEmitter = {
-  voted(conversationId: string, data: PollVotedEventData): void;
-  closed(conversationId: string, data: PollClosedEventData): void;
+  voted(conversationId: string, data: PollVotedEventData): void | Promise<void>;
+  closed(conversationId: string, data: PollClosedEventData): void | Promise<void>;
 };
 
 export type PollDeps = {
@@ -104,18 +106,30 @@ export class PollClosesAtPastError extends Error {
   }
 }
 
-/** La room de la conversation, best-effort : une diffusion manquée ne défait jamais un vote écrit. */
-export function pollEmitterFromIO(io: ServerEmitIO | null | undefined, onError?: (error: unknown) => void): PollEmitter {
-  const emitSafely = (emit: () => void): void => {
+export type PollAudiencePrisma = Parameters<typeof flooredAudience>[0];
+
+/**
+ * La room de la conversation, MOINS ceux à qui ce message est caché : les décomptes portent la question et les options
+ * (#26215). Best-effort : une diffusion manquée ne défait jamais un vote écrit, et une audience illisible se tait.
+ */
+export function pollEmitterFromIO(prisma: PollAudiencePrisma, io: ServerEmitIO | null | undefined, onError?: (error: unknown) => void): PollEmitter {
+  const emitToReaders = async (
+    conversationId: string,
+    messageId: string,
+    send: (readers: ReturnType<ServerEmitIO['to']>) => unknown,
+  ): Promise<void> => {
+    if (!io) return;
     try {
-      emit();
+      const audience = await flooredAudience(prisma, conversationId, messageId, onError);
+      const readers = flooredTarget((rooms) => io.to(rooms), audience);
+      if (readers) send(readers);
     } catch (error) {
       onError?.(error);
     }
   };
   return {
-    voted: (conversationId, data) => emitSafely(() => io?.to(ROOMS.conversation(conversationId)).emit(SERVER_EVENTS.POLL_VOTED, data)),
-    closed: (conversationId, data) => emitSafely(() => io?.to(ROOMS.conversation(conversationId)).emit(SERVER_EVENTS.POLL_CLOSED, data)),
+    voted: (conversationId, data) => emitToReaders(conversationId, data.messageId, (readers) => readers.emit(SERVER_EVENTS.POLL_VOTED, data)),
+    closed: (conversationId, data) => emitToReaders(conversationId, data.messageId, (readers) => readers.emit(SERVER_EVENTS.POLL_CLOSED, data)),
   };
 }
 
@@ -178,7 +192,7 @@ const votesOf = (deps: PollDeps, poll: PollRecord): Promise<PollVoteRecord[]> =>
 async function closeOnce(deps: PollDeps, poll: PollRecord, closedAt: Date): Promise<PollRecord> {
   const { count } = await deps.prisma.poll.updateMany({ where: { id: poll.id, closedAt: null }, data: { closedAt } });
   const closed = { ...poll, closedAt: poll.closedAt ?? closedAt };
-  if (count === 1) deps.emit.closed(poll.conversationId, tallyPoll(closed, await votesOf(deps, closed)));
+  if (count === 1) await deps.emit.closed(poll.conversationId, tallyPoll(closed, await votesOf(deps, closed)));
   return closed;
 }
 
@@ -189,7 +203,7 @@ async function settled(deps: PollDeps, poll: PollRecord): Promise<PollRecord> {
 
 async function announceVote(deps: PollDeps, poll: PollRecord, participantId: string): Promise<PollOutcome> {
   const votes = await votesOf(deps, poll);
-  deps.emit.voted(poll.conversationId, tallyPoll(poll, votes));
+  await deps.emit.voted(poll.conversationId, tallyPoll(poll, votes));
   return { ok: true, results: pollResultsForViewer(poll, votes, participantId) };
 }
 

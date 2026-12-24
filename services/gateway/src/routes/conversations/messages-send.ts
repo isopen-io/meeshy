@@ -437,7 +437,7 @@ export function registerSendMessageRoute(
       // message. Les deux bornes vivent au site unique `admitAttachmentReply` —
       // tout transport qui porte ces champs passe par elle, jamais par une
       // transcription locale.
-      const citation = await admitAttachmentReply(prisma, { conversationId, replyToId, attachmentReplyTo });
+      const citation = await admitAttachmentReply(prisma, { conversationId, senderParticipantId: participantId, replyToId, attachmentReplyTo });
       if (!citation.ok) {
         return sendBadRequest(reply, citation.reason ?? 'Pièce jointe citée invalide');
       }

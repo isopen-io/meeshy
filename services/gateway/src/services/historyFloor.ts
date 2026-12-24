@@ -46,7 +46,7 @@
  * LECTURE.
  */
 
-import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { hasMinimumMemberRole } from '@meeshy/shared/types/role-types';
 import { isPrivilegedPlatformRole } from '@meeshy/shared/utils/platform-privilege';
 import { logger } from '../utils/logger';
@@ -207,6 +207,36 @@ export function linkGrantsHistory(
 ): boolean {
   if (!shareLinkId) return true;
   return link?.allowViewHistory === true;
+}
+
+/**
+ * Toute participation écrite depuis cette date porte `permissions.canViewHistory` : le champ existe depuis le 2026-08-21,
+ * et la marge couvre son déploiement. Une date trop TARDIVE lit quelques lignes de plus ; trop tôt, elle en manquerait.
+ */
+export const HISTORY_RIGHT_ALWAYS_WRITTEN_SINCE = new Date('2026-12-01T00:00:00.000Z');
+
+/**
+ * La même loi, posée à la BASE : qui PEUT avoir un plancher après `at` (`null` : après une date inconnue). Un
+ * SUR-ENSEMBLE strict de ce que rend {@link historyFloorFor}, jamais un verdict : les rôles et le lien se jugent ensuite,
+ * ligne par ligne. Ce qu'elle écarte est sûr : arrivé avant, sans octroi daté, ou à qui l'historique est ouvert.
+ *
+ * Chaque branche est POSITIVE : une négation écarterait les vieilles participations, où `canViewHistory` est absent, et
+ * Prisma ne sait pas filtrer l'absence d'un champ requis. Celles-là se reconnaissent à leur DATE : arrivées par un lien
+ * avant que l'entrée ne grave ce droit. Mesuré sur MongoDB 8 : `NOT`, `isNot` et `{ not: true }` les manquent toutes.
+ */
+export function mayHaveFloorAfter(at: Date | null): Prisma.ParticipantWhereInput {
+  const arrivedAfter = at === null ? {} : { joinedAt: { gt: at } };
+  return {
+    OR: [
+      { historyVisibleFrom: at === null ? { not: null } : { gt: at } },
+      { ...arrivedAfter, permissions: { is: { canViewHistory: false } } },
+      { ...arrivedAfter, anonymousSession: { is: { rights: { is: { canViewHistory: false } } } } },
+      {
+        joinedAt: { ...(at === null ? {} : { gt: at }), lt: HISTORY_RIGHT_ALWAYS_WRITTEN_SINCE },
+        OR: [{ shareLinkId: { not: null } }, { anonymousSession: { is: { shareLinkId: { not: '' } } } }],
+      },
+    ],
+  };
 }
 
 /**

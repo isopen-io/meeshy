@@ -13,6 +13,7 @@
 
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import {
   admitMessageEdit,
   MESSAGE_EDIT_WINDOW_MS,
@@ -29,11 +30,9 @@ const staleCreatedAt = new Date(NOW - MESSAGE_EDIT_WINDOW_MS - 1);
 function buildPrisma(overrides: {
   role?: string | null;
   member?: boolean;
-  userThrows?: boolean;
   participantThrows?: boolean;
 } = {}) {
   const findUnique = jest.fn<any>(async () => {
-    if (overrides.userThrows) throw new Error('db down');
     return overrides.role === undefined ? { role: 'USER' } : { role: overrides.role };
   });
   const findFirst = jest.fn<any>(async () => {
@@ -85,12 +84,29 @@ describe('admitMessageEdit — l\'auteur, dans sa fenêtre', () => {
     prisma = buildPrisma();
   });
 
-  it('admet l\'auteur d\'un message récent sans interroger la base', async () => {
+  it('refuse l\'auteur parti ou banni, dans sa fenêtre comme au-delà, rôle privilégié compris', async () => {
+    for (const role of ['USER', 'BIGBOSS']) {
+      for (const createdAt of [freshCreatedAt, staleCreatedAt]) {
+        const decision = await admit({ prisma: buildPrisma({ role, member: false }), editorUserId: AUTHOR, createdAt });
+        expect(decision).toEqual({ admitted: false, reason: 'not-a-member' });
+      }
+    }
+  });
+
+  it('lit une participation active ET non bannie', async () => {
+    await admit({ prisma, editorUserId: AUTHOR });
+    expect(prisma.participant.findFirst).toHaveBeenCalledWith({
+      where: { conversationId: CONV, userId: AUTHOR, ...PARTICIPATION_VIVANTE },
+      select: { id: true, user: { select: { role: true } } },
+    });
+  });
+
+  it('admet l\'auteur d\'un message récent en une seule lecture, celle de sa participation', async () => {
     const decision = await admit({ prisma, editorUserId: AUTHOR });
 
     expect(decision).toEqual({ admitted: true, asModerator: false, windowBypassed: false });
     expect(prisma.user.findUnique).not.toHaveBeenCalled();
-    expect(prisma.participant.findFirst).not.toHaveBeenCalled();
+    expect(prisma.participant.findFirst).toHaveBeenCalledTimes(1);
   });
 
   it('refuse l\'auteur au-delà de 24h', async () => {
@@ -105,10 +121,8 @@ describe('admitMessageEdit — l\'auteur, dans sa fenêtre', () => {
     const decision = await admit({ prisma, editorUserId: AUTHOR, createdAt: staleCreatedAt });
 
     expect(decision).toEqual({ admitted: true, asModerator: false, windowBypassed: true });
-    expect(prisma.user.findUnique).toHaveBeenCalledWith({
-      where: { id: AUTHOR },
-      select: { role: true },
-    });
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
+    expect(prisma.participant.findFirst).toHaveBeenCalledTimes(1);
   });
 
   it.each(['ADMIN', 'BIGBOSS'])('admet aussi un auteur %s hors fenêtre', async (role) => {
@@ -164,7 +178,7 @@ describe('admitMessageEdit — quelqu\'un d\'autre que l\'auteur', () => {
 
     expect(decision).toEqual({ admitted: true, asModerator: true, windowBypassed: false, editorRole: 'MODERATOR' });
     expect(prisma.participant.findFirst).toHaveBeenCalledWith({
-      where: { conversationId: CONV, userId: OTHER, isActive: true },
+      where: { conversationId: CONV, userId: OTHER, ...PARTICIPATION_VIVANTE },
       select: { id: true, user: { select: { role: true } } },
     });
     // Appartenance et rôle viennent de la MÊME lecture : l'unification
@@ -208,14 +222,10 @@ describe('admitMessageEdit — quelqu\'un d\'autre que l\'auteur', () => {
 describe('admitMessageEdit — la panne refuse', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it('un rôle illisible ne devient pas un privilège', async () => {
-    const onError = jest.fn();
-    const prisma = buildPrisma({ userThrows: true });
+  it('la participation illisible de l\'auteur est une panne à rejouer, jamais un refus définitif ni une admission', async () => {
+    const prisma = buildPrisma({ participantThrows: true });
 
-    const decision = await admit({ prisma, editorUserId: AUTHOR, createdAt: staleCreatedAt, onError });
-
-    expect(decision).toEqual({ admitted: false, reason: 'edit-window-expired' });
-    expect(onError).toHaveBeenCalled();
+    await expect(admit({ prisma, editorUserId: AUTHOR })).rejects.toThrow('db down');
   });
 
   it('une appartenance illisible ne devient pas une appartenance', async () => {
@@ -228,12 +238,9 @@ describe('admitMessageEdit — la panne refuse', () => {
     expect(onError).toHaveBeenCalled();
   });
 
-  it('un auteur introuvable, ou sans rôle, ne franchit pas sa fenêtre', async () => {
-    const absent = { user: { findUnique: jest.fn<any>(async () => null) }, participant: { findFirst: jest.fn<any>() } };
-    const roleless = { user: { findUnique: jest.fn<any>(async () => ({ role: null })) }, participant: { findFirst: jest.fn<any>() } };
+  it('un auteur sans rôle lisible ne franchit pas sa fenêtre', async () => {
+    const roleless = { user: { findUnique: jest.fn<any>() }, participant: { findFirst: jest.fn<any>(async () => ({ id: 'part-1', user: null })) } };
 
-    await expect(admit({ prisma: absent as never, editorUserId: AUTHOR, createdAt: staleCreatedAt }))
-      .resolves.toEqual({ admitted: false, reason: 'edit-window-expired' });
     await expect(admit({ prisma: roleless as never, editorUserId: AUTHOR, createdAt: staleCreatedAt }))
       .resolves.toEqual({ admitted: false, reason: 'edit-window-expired' });
   });

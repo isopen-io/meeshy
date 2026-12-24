@@ -41,7 +41,8 @@ import {
   sendInternalError,
 } from '../utils/response.js';
 import { logger, type MessageParams, type MessagesRouteDeps } from './messages-shared';
-import { callerParticipantWhere } from './conversations/utils/access-control';
+import { callerParticipantWhere, PARTICIPATION_VIVANTE } from './conversations/utils/access-control';
+import { readerMayReadMessage } from '../services/messaging/messageReadAccess';
 import { readDeviceServedTo } from '../utils/read-device-visibility';
 import { discoverConversationIdsByMessageIds, withOrphanedSenderRepair } from '../services/messaging/withOrphanedSenderRepair';
 import { servePostReplyCitations } from '../services/messaging/servedPostReply';
@@ -552,6 +553,8 @@ export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: Messa
           originalLanguage: true,
           translations: true,
           conversationId: true,
+          createdAt: true,
+          deletedAt: true,
           senderId: true,
           isViewOnce: true,
           messageType: true,
@@ -573,12 +576,17 @@ export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: Messa
         where: {
           conversationId: message.conversationId,
           userId: userId,
-          isActive: true
+          ...PARTICIPATION_VIVANTE
         }
       });
 
       if (!membership) {
         return sendForbidden(reply, 'Accès non autorisé à cette conversation');
+      }
+
+      const reader = historyReaderFromAuthContext(authRequest.authContext);
+      if (!reader || !(await readerMayReadMessage(prisma, { reader, message, now: new Date(), whenHidingUnreadable: 'serve' }))) {
+        return sendNotFound(reply, 'Message non trouvé');
       }
 
       // #7578 — ni texte ni traduction d'une vue unique déjà ouverte par ce lecteur.

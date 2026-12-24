@@ -26,6 +26,7 @@ import { registerMessagesRoutes } from '../../routes/conversations/messages';
 import { registerSendMessageRoute } from '../../routes/conversations/messages-send';
 import { registerThreadsRoutes } from '../../routes/conversations/threads';
 import { registerMessagesRetrievalRoutes } from '../../routes/links/messages-retrieval';
+import { registerMessagesReadRoutes } from '../../routes/messages-reads';
 import { registerMessagePinRoutes } from '../../routes/conversations/messages-pin';
 import { withoutQuotesBelowFloor } from '../../services/messaging/quoteHistoryFloor';
 
@@ -47,17 +48,22 @@ const reply = row(REPLY, { replyToId: CITED, replyTo: cited });
 
 const FLOORED = { permissions: { canViewHistory: false } };
 
+/** Comme la base : la ligne citée ne vient que si la lecture la demande. */
+const withRequestedQuote = (select?: Row): Row => {
+  const { replyTo, ...columns } = reply;
+  return select && !select.replyTo ? columns : { ...columns, replyTo };
+};
+
 const database = (join: Row): any => {
   const reader = { id: READER, userId: USER, conversationId: CONV, isActive: true, bannedAt: null, role: 'member', joinedAt: JOINED, shareLinkId: null, historyVisibleFrom: null, permissions: null, anonymousSession: null, user: { role: 'USER' }, ...join };
   const none = jest.fn(async () => []);
   return {
     participant: { findFirst: jest.fn(async () => reader), findUnique: jest.fn(async () => reader), findMany: none },
     message: {
-      findFirst: jest.fn(async () => reply), findUnique: jest.fn(async () => cited), count: jest.fn(async () => 1),
+      findFirst: jest.fn(async ({ select }: Row) => withRequestedQuote(select)), findUnique: jest.fn(async () => cited), count: jest.fn(async () => 1),
       findMany: jest.fn(async ({ where, select }: Row) => {
         if (where?.id?.in) return [cited].filter(({ id }) => where.id.in.includes(id));
-        const { replyTo, ...columns } = reply;
-        return where?.NOT || where?.replyToId ? [] : [select && !select.replyTo ? columns : { ...columns, replyTo }];
+        return where?.NOT || where?.replyToId ? [] : [withRequestedQuote(select)];
       }),
     },
     conversationShareLink: {
@@ -85,6 +91,14 @@ const DOORS: readonly Door[] = [
   { name: 'GET /links/:id/messages', url: `/links/${LINK}/messages`, text: true, register: (app) => registerMessagesRetrievalRoutes(app) },
   { name: 'GET …/pinned-messages', url: `/conversations/${CONV}/pinned-messages`, text: false, register: (app, prisma) => registerMessagePinRoutes(app, prisma, auth as never, auth as never) },
   {
+    name: 'GET /messages/:id', url: `/messages/${REPLY}`, text: false,
+    register: (app, prisma) => {
+      const { findFirst } = prisma.message;
+      prisma.message.findFirst = jest.fn(async (args: Row) => (args?.select?.conversation ? { ...(await findFirst(args)), conversation: { participants: [await prisma.participant.findFirst()] } } : findFirst(args)));
+      return registerMessagesReadRoutes(app, { prisma, requiredAuth: auth } as never);
+    },
+  },
+  {
     name: 'POST …/messages, la réponse d’envoi', url: `/conversations/${CONV}/messages`, text: true, post: true,
     register: (app, prisma) => registerSendMessageRoute(app, prisma, auth as never, () => ({ handleMessage: async () => ({ success: true, data: { ...reply, isDuplicate: true } }) }) as never, null as never),
   },
@@ -103,7 +117,7 @@ async function servedBody(door: Door, prisma: any): Promise<string> {
   await door.register(app, prisma);
   await app.ready();
   try {
-    const res = await app.inject(door.post ? { method: 'POST', url: door.url, payload: { content: 'je réponds', replyToId: CITED } } : { method: 'GET', url: door.url });
+    const res = await app.inject(door.post ? { method: 'POST', url: door.url, payload: { content: 'je réponds' } } : { method: 'GET', url: door.url });
     expect([200, 201, 404]).toContain(res.statusCode);
     return res.body;
   } finally {
@@ -124,7 +138,8 @@ describe('une réponse ne cite que ce que le plancher du lecteur lui ouvre (#262
     });
   });
 
-  it.each(DOORS.filter(({ post }) => !post).map((door) => [door.name, door] as const))('%s : le cité est avant le plancher ET échu pour le lecteur, sa réponse meurt encore avec lui', async (_name, door) => {
+  // GET /messages/:id n'applique pas encore l'héritage d'échéance (#16582).
+  it.each(DOORS.filter(({ post, url }) => !post && url !== `/messages/${REPLY}`).map((door) => [door.name, door] as const))('%s : le cité est avant le plancher ET échu pour le lecteur, sa réponse meurt encore avec lui', async (_name, door) => {
     const flame = { ephemeralDuration: 60, effectFlags: 1, expiresAt: new Date('2026-10-30T00:00:00.000Z') };
     Object.assign(cited, flame);
     try {
@@ -148,6 +163,31 @@ describe('une réponse ne cite que ce que le plancher du lecteur lui ouvre (#262
     expect(await dateReads({})).toBe(0);
   });
 
+  const protections: readonly (readonly [string, Row])[] = [['vue unique', { isViewOnce: true }], ['flouté', { isBlurred: true }], ['flouté par son seul bit', { effectFlags: 2 }], ['chiffré', { isEncrypted: true }]];
+  it.each(DOORS.filter(({ text }) => text).flatMap((door) => protections.map(([kind, protection]) => [door.name, kind, protection, door] as const)))('#26209 — %s : un cité %s ne donne ni sa métadonnée ni son lieu', async (_name, _kind, protection, door) => {
+    Object.assign(cited, { metadata: { location: { latitude: 45.5, longitude: 9.2, name: 'Piazza cachée' } } }, protection);
+    try {
+      const body = await served(door, database({}));
+      expect(body).toContain(CITED);
+      expect(body).not.toMatch(/Piazza|45\.5|4271/);
+    } finally {
+      Object.assign(cited, { metadata: null, isViewOnce: false, isBlurred: false, isEncrypted: false, effectFlags: 0 });
+    }
+  });
+
+  it.each(DOORS.map((door) => [door.name, door] as const))('%s : ni la pièce nommée d’une citation retirée, ni ce que le cité citait lui-même', async (_name, door) => {
+    const named = (attachmentId: string) => ({ attachmentReplyTo: { attachmentId, kind: 'image' } });
+    Object.assign(reply, { metadata: named('hidden-piece') });
+    Object.assign(cited, { metadata: named('older-piece'), replyToId: LINK });
+    try {
+      expect(await served(door, database(FLOORED))).not.toMatch(/hidden-piece|older-piece/);
+      expect(await served(door, database({}))).not.toMatch(/older-piece/);
+    } finally {
+      Object.assign(reply, { metadata: null });
+      Object.assign(cited, { metadata: null, replyToId: null });
+    }
+  });
+
   it('réponse d’envoi : plancher illisible, la réponse sort sans citation', async () => {
     const prisma = database({ shareLinkId: LINK });
     prisma.conversationShareLink.findUnique = jest.fn(async () => { throw new Error('base indisponible'); });
@@ -161,6 +201,55 @@ describe('une réponse ne cite que ce que le plancher du lecteur lui ouvre (#262
     const quoting = [{ id: REPLY, replyToId: CITED }, { id: REPLY, replyToId: CITED, replyTo: { id: CITED, content: TEXT } }, { id: 'plain', replyToId: null }];
     const served = await withoutQuotesBelowFloor({ message: { findMany: jest.fn(findMany) } } as never, quoting, () => JOINED);
     expect(served).toEqual([{ id: REPLY, replyToId: null }, { id: REPLY, replyToId: null, replyTo: null }, { id: 'plain', replyToId: null }]);
+  });
+
+  describe('citer un message par son seul identifiant', () => {
+    const sendQuoting = async (prisma: any, replyToId: string, attachmentReplyTo?: Row) => {
+      const handleMessage = jest.fn(async () => ({ success: true, data: { ...reply, isDuplicate: true } }));
+      const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
+      registerSendMessageRoute(app as never, prisma, auth as never, () => ({ handleMessage }) as never, null as never);
+      await app.ready();
+      try {
+        const res = await app.inject({ method: 'POST', url: `/conversations/${CONV}/messages`, payload: { content: 'je réponds', replyToId, ...(attachmentReplyTo ? { attachmentReplyTo } : {}) } });
+        return { status: res.statusCode, body: res.body, sent: handleMessage.mock.calls.length };
+      } finally {
+        await app.close();
+      }
+    };
+    const missing = async () => {
+      const prisma = database(FLOORED);
+      prisma.message.findUnique = jest.fn(async () => null);
+      return sendQuoting(prisma, CITED);
+    };
+
+    it('sous le plancher : la réponse d’un message inexistant, rien n’est envoyé', async () => {
+      const refused = await sendQuoting(database(FLOORED), CITED);
+      expect(refused).toEqual(await missing());
+      expect(refused).toMatchObject({ status: 400, sent: 0 });
+    });
+
+    it('sous le plancher, une pièce nommée ne change pas la réponse, et ne se lit pas', async () => {
+      const prisma = database(FLOORED);
+      prisma.messageAttachment.findUnique = jest.fn(async () => ({ id: LINK, messageId: CITED, mimeType: 'image/jpeg' }));
+      expect(await sendQuoting(prisma, CITED, { attachmentId: LINK })).toEqual(await missing());
+      expect(prisma.messageAttachment.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('plancher illisible : rien n’est envoyé, rien n’est rendu', async () => {
+      const prisma = database({ shareLinkId: LINK });
+      prisma.conversationShareLink.findUnique = jest.fn(async () => { throw new Error('base indisponible'); });
+      const refused = await sendQuoting(prisma, CITED);
+      expect(refused).toMatchObject({ status: 500, sent: 0 });
+      expect(refused.body).not.toMatch(new RegExp(`4271|${CITED}`));
+    });
+
+    it.each([
+      ['historique ouvert', {}],
+      ['octroi daté d’avant le cité', { historyVisibleFrom: new Date('2026-09-01T00:00:00.000Z') }],
+      ['administrateur de la conversation', { ...FLOORED, role: 'admin' }],
+    ])('%s : la réponse part', async (_case, join) => {
+      expect(await sendQuoting(database(join), CITED)).toMatchObject({ status: 200, sent: 1 });
+    });
   });
 
   it('coût : aucune lecture sans plancher, ni quand la ligne porte la date du cité ; une seule sinon', async () => {

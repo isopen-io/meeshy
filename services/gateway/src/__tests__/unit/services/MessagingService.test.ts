@@ -20,6 +20,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+import { OPEN_HISTORY_READER } from '../../helpers/open-history-reader';
 import type { MessageRequest } from '@meeshy/shared/types';
 
 // Create mock functions first
@@ -1621,6 +1622,7 @@ describe('MessagingService', () => {
         replyToId: parentMessageId
       };
 
+      mockPrisma.participant.findFirst.mockResolvedValue(OPEN_HISTORY_READER);
       mockPrisma.message.create.mockResolvedValue({
         ...createMockMessage({ replyToId: parentMessageId }),
         sender: { id: testUserId },

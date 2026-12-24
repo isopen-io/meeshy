@@ -38,6 +38,7 @@ import { bringSendDepsOf, bringSentGoesThrough } from '../../services/bring/brin
 import { MessagingService } from '../../services/MessagingService';
 import { serveNewMessagePostReply } from '../../services/messaging/servedPostReply';
 import { sharedPlaceFromMetadata, hoistLocationOnto } from '../../services/location/sharedPlace';
+import { hiddenFromMember } from '../../services/messaging/messageReadAccess';
 import { carriesNonTextBody } from '../../services/messaging/nonTextBody';
 import { mentionsResolutionField } from '../../services/messaging/mentionsResolutionField';
 import { StatusService } from '../../services/StatusService';
@@ -1091,7 +1092,7 @@ export class MessageHandler {
             where: { id: validated.messageId, deletedAt: null },
             select: {
               id: true,
-              conversationId: true,
+              conversationId: true, createdAt: true,
               senderId: true,
               sender: { select: { id: true, userId: true } },
               // L'appartenance n'est plus jointe : `admitMessageDelete` la lit
@@ -1131,7 +1132,8 @@ export class MessageHandler {
       });
 
       if (!admission.admitted) {
-        this._sendGenericError(callback, 'You are not authorized to delete this message', socket);
+        const hidden = await hiddenFromMember(this.prisma, { kind: 'user', userId }, message);
+        this._sendGenericError(callback, hidden ? 'Message not found' : 'You are not authorized to delete this message', socket);
         return;
       }
       // #13142 — un message scellé au serveur se supprime pour tous par signal

@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { withoutAttachmentReplyTo } from '../services/messaging/attachmentReplySnapshot';
 import { withSealedQuote } from '../services/messaging/servedQuotedMessage';
 import { readQuoteCascadeAudience, type QuoteCascadePrisma } from '../services/messaging/quoteCascade';
 import { enhancedLogger } from '../utils/logger-enhanced';
@@ -34,7 +35,7 @@ export type QuotingAuthor = {
  * avant son plancher d'historique (#26215).
  * `deathsComplete` à `false` : des morts peuvent manquer, et une sortie qui ne sait pas sceller se tait (#26183).
  * `authorOnly` : masques illisibles, la citation ne va qu'à ces clés, celles de l'auteur. `null` : tous la lisent. VIDE :
- * plancher illisible, elle ne va à personne.
+ * plancher illisible ou trop de membres dessous ({@link QUOTED_FLOOR_SCAN_CAP}), elle ne va à personne.
  * `barred` : sous plancher ET hors de la porte de lecture (lien d'entrée mort). La room perd ces clés, et leur room
  * personnelle ne reçoit rien : la variante sans citation porterait encore la réponse.
  */
@@ -108,6 +109,10 @@ export async function loadSealedQuoteAudience(
 
 type FlooredReaders = { readonly keys: ReadonlySet<string>; readonly barred: ReadonlySet<string> };
 const NOBODY_FLOORED: FlooredReaders = { keys: new Set(), barred: new Set() };
+
+/** Les lignes qu'une réponse accepte de lire. Au-delà, elle part sans citation pour tous, et la relecture du fil la rend. */
+export const QUOTED_FLOOR_SCAN_CAP = 1_000;
+
 const keyOf = ({ userId, id }: { readonly userId: string | null; readonly id: string }): string => userId ?? id;
 
 /** Qui a le cité sous son plancher. `null` : on ne sait pas le dire, la citation ne part à personne. */
@@ -121,7 +126,11 @@ async function flooredReaders(
     const citedAt = await quotedAt;
     const arrivedAfter = (at: Date | null | undefined): boolean => citedAt === null || (at instanceof Date && at > citedAt);
     if (participants && !participants.some(({ joinedAt, historyVisibleFrom }) => arrivedAfter(joinedAt) || arrivedAfter(historyVisibleFrom))) return NOBODY_FLOORED;
-    const { complete, floorsUnreadable, rows } = await readersBelowFloor(prisma, conversationId, citedAt, { scanLabel: 'quoted-message-floor' });
+    const { complete, floorsUnreadable, rows } = await readersBelowFloor(prisma, conversationId, citedAt, {
+      scanLabel: 'quoted-message-floor',
+      cap: QUOTED_FLOOR_SCAN_CAP,
+      narrowedToFloors: true,
+    });
     if (!complete || floorsUnreadable) return null;
     if (rows.length === 0) return NOBODY_FLOORED;
     const admitted = new Set((await withoutDeadShareLinks(prisma, rows, now)).map(keyOf));
@@ -174,7 +183,12 @@ export async function withDeadReplyReaders(
   return deaths.size === 0 ? excluded : new Set([...excluded, ...deaths.keys()]);
 }
 
-export const withoutQuote = <T extends object>(payload: T): T => ({ ...payload, replyToId: undefined, replyTo: undefined });
+export const withoutQuote = <T extends object>(payload: T): T => ({
+  ...payload,
+  replyToId: undefined,
+  replyTo: undefined,
+  ...('metadata' in payload ? { metadata: withoutAttachmentReplyTo(payload.metadata) } : {}),
+});
 
 /** Les clés que la room ne peut pas servir : chacune reçoit sa variante ({@link sealedQuoteVariant}). */
 export const sealedQuoteReaders = ({ deaths, masked, authorOnly }: SealedQuoteAudience): ReadonlySet<string> =>

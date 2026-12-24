@@ -4,6 +4,7 @@ import { boundedParticipantRead } from './participantScanBound';
 import {
   HISTORY_FLOOR_PARTICIPANT_SELECT,
   loadHistoryFloorsFor,
+  mayHaveFloorAfter,
   type HistoryFloorJoin,
 } from '../services/historyFloor';
 import {
@@ -102,18 +103,23 @@ export type ReadersBelowFloor = {
 /**
  * Qui a `messageCreatedAt` sous son plancher d'historique. Site UNIQUE du balayage par audience : le message diffusé
  * ({@link translationReaders}) et le message qu'il CITE (`loadSealedQuoteAudience`, #26215) posent la même question.
+ *
+ * `narrowedToFloors` : la base écarte aussi les arrivés tard à qui l'historique est ouvert ({@link mayHaveFloorAfter}).
+ * Le verdict est le même ; seul le nombre de lignes lues change. Tronquée, `complete: false` et des `rows` partielles.
  */
 export async function readersBelowFloor(
   prisma: Pick<PrismaClient, 'participant' | 'conversationShareLink'>,
   conversationId: string,
   messageCreatedAt: Date | null,
-  options: { readonly cap?: number; readonly scanLabel: string },
+  options: { readonly cap?: number; readonly scanLabel: string; readonly narrowedToFloors?: boolean },
 ): Promise<ReadersBelowFloor> {
   // Sans date de message, il n'y a RIEN à rétrécir : la loi lit alors le
   // plancher de TOUS les participants et exclut quiconque en a un (fail-closed).
   // `null` plutôt qu'un objet vide — un `AND: [{}]` ne dit rien et se lit comme
   // une clause.
-  const late: Record<string, unknown> | null = messageCreatedAt
+  const late: Record<string, unknown> | null = options.narrowedToFloors
+    ? mayHaveFloorAfter(messageCreatedAt)
+    : messageCreatedAt
     ? { OR: [{ joinedAt: { gt: messageCreatedAt } }, { historyVisibleFrom: { gt: messageCreatedAt } }] }
     : null;
   // La clause de cette lecture est celle de la porte de LECTURE des fichiers
