@@ -279,6 +279,8 @@
         <item quantity="many">%1$d رسالة غير مقروءة</item>
         <item quantity="other">%1$d رسالة غير مقروءة</item>
     </plurals>
+    <string name="row_call_live_audio">في مكالمة صوتية</string>
+    <string name="row_call_live_video">في مكالمة فيديو</string>
     <string name="row_in_call_a11y">أنت في المكالمة</string>
     <string name="row_in_call_back_hint">انقر مرتين للعودة إلى المكالمة</string>
     <string name="row_in_call_chip">بالداخل</string>

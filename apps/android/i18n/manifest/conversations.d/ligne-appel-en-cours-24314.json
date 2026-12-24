@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:conversations": {
+      "resDir": "feature/conversations/src/main/res",
+      "entries": [
+        {"catalog": "app", "iosKey": "call.live.audio", "androidName": "row_call_live_audio", "status": "adopted"},
+        {"catalog": "app", "iosKey": "call.live.video", "androidName": "row_call_live_video", "status": "adopted"}
+      ]
+    }
+  }
+}
