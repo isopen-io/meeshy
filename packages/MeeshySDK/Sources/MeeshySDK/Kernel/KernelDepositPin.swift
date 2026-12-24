@@ -4,8 +4,8 @@ import Foundation
 /// Ce qu'un appareil garde de l'ajout sans code, par compte : les clés PUBLIQUES qu'il a prouvées à une ouverture, et sa
 /// mémoire du réglage. Rien n'y est secret ; le Keychain en protège l'INTÉGRITÉ : qui remplace une clé lit les ajouts à venir.
 ///
-/// Les deux moitiés n'ont pas la même durée de vie : les clés s'effacent avec le coffre qu'elles nomment, la mémoire du
-/// réglage seulement à la déconnexion, ou quand son sceau ne s'ouvre plus.
+/// Tout n'a pas la même durée de vie : les clés s'effacent avec le coffre qu'elles nomment, la mémoire du réglage seulement à
+/// la déconnexion, ou quand son sceau ne s'ouvre plus, et un retrait dû quand il est fait.
 public struct KernelDepositPin: Codable, Equatable, Sendable {
     public struct Setting: Codable, Equatable, Sendable {
         /// Le dernier sceau vérifié. Absent : aucun ne l'a été.
@@ -25,8 +25,22 @@ public struct KernelDepositPin: Codable, Equatable, Sendable {
     /// Dossier → clé publique prouvée.
     public private(set) var keys: [String: String] = [:]
     public var setting: Setting?
+    /// Des messages gardés sans code puis supprimés, que seule une ouverture peut retirer. Des identifiants de la passerelle.
+    private var withdrawals: [String]?
 
     public init() {}
+
+    public var dueWithdrawals: [String] { withdrawals ?? [] }
+
+    public mutating func owesWithdrawal(of id: String) {
+        guard !dueWithdrawals.contains(id) else { return }
+        withdrawals = dueWithdrawals + [id]
+    }
+
+    public mutating func withdrew(_ ids: [String]) {
+        let left = dueWithdrawals.filter { !ids.contains($0) }
+        withdrawals = left.isEmpty ? nil : left
+    }
 
     /// Une clé d'un autre coffre efface d'abord toutes les anciennes : deux coffres ne se mélangent jamais.
     public mutating func pin(_ key: KernelDepositKey) { pin(key.publicKey, of: key.folder, in: key.vault) }

@@ -70,4 +70,30 @@ struct KernelDepositWireTests {
         #expect(refusal(409, conflict)
                 == .depositSettingConflict(KernelDepositSettingReply(requiresCode: true, settingSeal: "s", settingVersion: 3)))
     }
+
+    @Test func aDepositRefusal_isNamed_whateverItsStatus() {
+        let refusal = { (status: Int, code: String) in
+            KernelService().mapError(status: status, body: Data(#"{"success":false,"error":"x","code":"\#(code)"}"#.utf8), from: .kernelDeposits)
+        }
+        #expect(refusal(403, "KERNEL_DEPOSIT_TOKEN_INVALID") == .depositTokenInvalid)
+        #expect(refusal(409, "KERNEL_QUOTA_EXCEEDED") == .quotaExceeded)
+        #expect(refusal(409, "KERNEL_KEY_MISMATCH") == .server(status: 409))
+        #expect(refusal(429, "RATE_LIMITED") == .server(status: 429))
+    }
+
+    @Test func aDepositBody_matchesTheContract() throws {
+        let seal = KernelDepositSeal(vaultId: KernelDepositStage.vaultId, epoch: 3, folder: "IMAGE", keyId: "k", value: "s")
+        let data = try MeeshyCoders.encoder(.api).encode(KernelDepositRequest(clientItemId: "c", seal: seal, encryptedManifest: "m", plainSize: 5))
+        let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(Set(json.keys) == ["clientItemId", "folder", "epoch", "keyId", "depositSeal", "encryptedManifest", "cipherSize", "partCount"])
+        #expect(json["epoch"] as? Int == 3 && json["depositSeal"] as? String == "s" && json["partCount"] as? Int == 1)
+    }
+
+    @Test func aDepositAnswer_saysWhetherThereIsAnythingLeftToSend() throws {
+        let pending = try KernelDepositStage.decoded(KernelDepositTicket.self,
+                                                     #"{"id":"i","state":"PENDING","partCount":1,"depositToken":"t","depositExpiresAt":"2099-01-01T00:00:00.000Z"}"#)
+        #expect(!pending.isKept && pending.depositToken == "t")
+        let kept = try KernelDepositStage.decoded(KernelDepositTicket.self, #"{"id":"i","state":"DEPOSITED","partCount":1}"#)
+        #expect(kept.isKept && kept.depositToken == nil)
+    }
 }

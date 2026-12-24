@@ -165,6 +165,10 @@ public enum KernelServiceError: Error, Equatable, Sendable {
     case depositCodeRequired
     /// Un autre appareil a changé ce réglage entre-temps : voici où il en est.
     case depositSettingConflict(KernelDepositSettingReply)
+    /// Le jeton d'un ajout sans code a expiré, ou un autre l'a remplacé.
+    case depositTokenInvalid
+    /// Le coffre est plein : le code n'y changerait rien.
+    case quotaExceeded
     case server(status: Int)
     case accountSessionExpired
 }
@@ -262,7 +266,8 @@ public final class KernelService: KernelServiceProviding {
         json: (any Encodable)? = nil,
         raw: Data? = nil,
         query: [URLQueryItem] = [],
-        session: String? = nil
+        session: String? = nil,
+        depositToken: String? = nil
     ) async throws -> Data {
         guard let token = api.currentTokens().auth, !token.isEmpty else { throw KernelServiceError.accountSessionExpired }
         let apiBaseURL = MeeshyConfig.shared.apiBaseURL
@@ -285,6 +290,7 @@ public final class KernelService: KernelServiceProviding {
             request.httpBody = raw
         }
         if let session { request.setValue(session, forHTTPHeaderField: "X-Kernel-Session") }
+        if let depositToken { request.setValue(depositToken, forHTTPHeaderField: "X-Kernel-Deposit") }
         // Cette app sait lire un élément ajouté sans code : sans cet en-tête, la passerelle ne lui en sert aucun.
         request.setValue("1", forHTTPHeaderField: "X-Kernel-Deposits")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -319,6 +325,8 @@ public final class KernelService: KernelServiceProviding {
         case (_, "KERNEL_SESSION_REQUIRED"): return .sessionRequired
         case (_, "INVALID_PASSWORD"): return .invalidPassword
         case (403, "KERNEL_DEPOSIT_CODE_REQUIRED"): return .depositCodeRequired
+        case (403, "KERNEL_DEPOSIT_TOKEN_INVALID"): return .depositTokenInvalid
+        case (_, "KERNEL_QUOTA_EXCEEDED"): return .quotaExceeded
         case (409, "KERNEL_DEPOSIT_SETTING_CONFLICT"):
             guard let setting = try? decoder.decode(KernelDepositSettingReply.self, from: body) else { return .server(status: status) }
             return .depositSettingConflict(setting)

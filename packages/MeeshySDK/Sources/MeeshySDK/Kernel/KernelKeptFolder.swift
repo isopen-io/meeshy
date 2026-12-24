@@ -195,6 +195,7 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
             partCount: KernelCrypto.partCount(plainSize: plainSize)
         )
         try await goOn(draft)
+        draft.origin.startsWithCode()
         // Hors d'atteinte de l'annulation : un dépôt créé sans réponse lue ne pourrait plus être retiré.
         let created = try await Task { [service, session] in try await service.createKeptItem(deposit, session: session) }.value
         draft.deposited(created.id, isValidated: created.isCommitted)
@@ -367,6 +368,13 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
     /// Le seul geste qui efface un message gardé. Un élément déjà absent de la passerelle est supprimé.
     public func delete(_ entry: KernelKeptEntry) async throws {
         try await remove(entry.id)
+    }
+
+    /// Retire ce que des ajouts sans code ont gardé de messages supprimés depuis. Rend ceux que la passerelle n'a plus.
+    public func withdraw(due ids: [String]) async -> [String] {
+        var gone: [String] = []
+        for id in ids where (try? await remove(id)) != nil { gone.append(id) }
+        return gone
     }
 
     private func stayInside() async throws {

@@ -1,0 +1,193 @@
+import Foundation
+
+// MARK: - Le fil
+
+/// Le corps de `POST /me/kernel/deposits`.
+public struct KernelDepositRequest: Encodable, Equatable, Sendable {
+    public let clientItemId: String
+    public let folder: String
+    public let epoch: Int
+    public let keyId: String
+    public let depositSeal: String
+    public let encryptedManifest: String
+    public let cipherSize: Int
+    public let partCount: Int
+
+    public init(clientItemId: String, seal: KernelDepositSeal, encryptedManifest: String, plainSize: Int) {
+        self.clientItemId = clientItemId
+        folder = seal.folder
+        epoch = seal.epoch
+        keyId = seal.keyId
+        depositSeal = seal.value
+        self.encryptedManifest = encryptedManifest
+        cipherSize = KernelCrypto.cipherSize(plainSize: plainSize)
+        partCount = KernelCrypto.partCount(plainSize: plainSize)
+    }
+}
+
+/// Ce que la passerelle rend d'un ajout commencé. Sans jeton : l'élément est déjà gardé.
+public struct KernelDepositTicket: Decodable, Equatable, Sendable {
+    public let id: String
+    public let state: String
+    public let depositToken: String?
+
+    public init(id: String, state: String, depositToken: String?) {
+        self.id = id
+        self.state = state
+        self.depositToken = depositToken
+    }
+
+    public var isKept: Bool { KernelService.isKept(state) }
+}
+
+/// Les routes de l'ajout lui-même : le compte suffit, aucune session du Kernel.
+public protocol KernelDepositSending: Sendable {
+    func startDeposit(_ request: KernelDepositRequest) async throws -> KernelDepositTicket
+    func uploadDepositPart(id: String, index: Int, bytes: Data, token: String) async throws
+    func commitDeposit(id: String, token: String) async throws
+    /// Seulement un ajout en cours : un élément gardé ne se retire qu'avec le code.
+    func abandonDeposit(id: String, token: String) async throws
+}
+
+extension KernelService: KernelDepositSending {
+    public func startDeposit(_ request: KernelDepositRequest) async throws -> KernelDepositTicket {
+        try decode(KernelDepositTicket.self, try await send(MeEndpoint.kernelDeposits, method: "POST", json: request))
+    }
+
+    public func uploadDepositPart(id: String, index: Int, bytes: Data, token: String) async throws {
+        _ = try await send(MeEndpoint.kernelDepositsByIdPartsByN(id: id, n: String(index)), method: "PUT", raw: bytes, depositToken: token)
+    }
+
+    public func commitDeposit(id: String, token: String) async throws {
+        _ = try await send(MeEndpoint.kernelDepositsByIdCommit(id: id), method: "POST", depositToken: token)
+    }
+
+    public func abandonDeposit(id: String, token: String) async throws {
+        _ = try await send(MeEndpoint.kernelDepositsById(id: id), method: "DELETE", depositToken: token)
+    }
+}
+
+// MARK: - Ce qui arrête un ajout
+
+/// La suite à donner à un échec (conception § 7). Le reste, connu ou non, retombe sur le code : aucun refus n'est sans sortie.
+public enum KernelDepositObstacle: Equatable, Sendable {
+    /// Le code garde ce que l'ajout sans code ne sait pas finir.
+    case needsCode
+    /// Idem, et l'appareil s'en souvient.
+    case codeRequired
+    case vaultFull
+    case accountSessionExpired
+    /// Pas de réponse, ou l'envoi a été coupé : rien n'a été refusé, le même essai peut se refaire.
+    case unanswered
+
+    public init(_ error: any Error) {
+        switch error {
+        case KernelServiceError.depositCodeRequired: self = .codeRequired
+        case KernelServiceError.quotaExceeded: self = .vaultFull
+        case KernelServiceError.accountSessionExpired: self = .accountSessionExpired
+        case is URLError, is CancellationError: self = .unanswered
+        default: self = .needsCode
+        }
+    }
+
+    /// Une validation partie, puis cette erreur : la passerelle a-t-elle pu garder l'élément ? Un refus qu'elle a écrit dit non.
+    public static func leavesADoubt(_ error: any Error) -> Bool {
+        switch error {
+        case KernelServiceError.server(let status): status >= 500
+        case KernelServiceError.unavailable: true
+        case is KernelServiceError: false
+        default: true
+        }
+    }
+}
+
+// MARK: - Un ajout
+
+/// L'ajout d'UN élément, de la première ligne à la validation. Il ne tient ni session ni clé du coffre.
+public struct KernelDepositSender: Sendable {
+    public struct Job: Sendable {
+        let request: KernelDepositRequest
+        let sealPart: @Sendable (Int) throws -> Data
+
+        public init(_ request: KernelDepositRequest, sealPart: @escaping @Sendable (Int) throws -> Data) {
+            self.request = request
+            self.sealPart = sealPart
+        }
+    }
+
+    /// Ce que l'appelant dit et apprend en route.
+    public struct Steps: Sendable {
+        /// Lève quand l'envoi n'est plus à faire : le compte a changé.
+        let goOn: @Sendable () async throws -> Void
+        let started: @Sendable (KernelDepositTicket) -> Void
+        /// Relu juste avant de valider. `false` : rien n'est gardé.
+        let mayCommit: @Sendable () async -> Bool
+
+        public init(goOn: @escaping @Sendable () async throws -> Void = {}, started: @escaping @Sendable (KernelDepositTicket) -> Void = { _ in },
+                    mayCommit: @escaping @Sendable () async -> Bool = { true }) {
+            self.goOn = goOn
+            self.started = started
+            self.mayCommit = mayCommit
+        }
+    }
+
+    public enum Outcome: Equatable, Sendable {
+        case kept(id: String)
+        case withheld
+    }
+
+    private let service: any KernelDepositSending
+
+    public init(service: any KernelDepositSending = KernelService.shared) { self.service = service }
+
+    /// Rejouer le même élément ne le double pas : la passerelle le reconnaît à son sceau. Un jeton perdu se redemande UNE fois.
+    @concurrent public func send(_ job: Job, _ steps: Steps = Steps()) async throws -> Outcome {
+        var mayRenew = true
+        while true {
+            let ticket = try await start(job, steps)
+            if ticket.isKept { return .kept(id: ticket.id) }
+            guard let token = ticket.depositToken else { throw KernelServiceError.invalid(code: nil) }
+            do {
+                return try await finish(job, steps, id: ticket.id, token: token)
+            } catch KernelServiceError.depositTokenInvalid where mayRenew {
+                mayRenew = false
+            }
+        }
+    }
+
+    /// Hors d'atteinte de l'annulation : une ligne créée sans réponse lue ne pourrait plus être abandonnée.
+    private func start(_ job: Job, _ steps: Steps) async throws -> KernelDepositTicket {
+        try await steps.goOn()
+        try Task.checkCancellation()
+        let ticket = try await Task { [service] in try await service.startDeposit(job.request) }.value
+        steps.started(ticket)
+        return ticket
+    }
+
+    private func finish(_ job: Job, _ steps: Steps, id: String, token: String) async throws -> Outcome {
+        do {
+            for part in 0..<job.request.partCount {
+                try await steps.goOn()
+                try Task.checkCancellation()
+                try await service.uploadDepositPart(id: id, index: part, bytes: try job.sealPart(part), token: token)
+            }
+            try await steps.goOn()
+            try Task.checkCancellation()
+        } catch {
+            if Task.isCancelled { await abandon(id, token: token, steps) }
+            throw error
+        }
+        guard await steps.mayCommit() else {
+            await abandon(id, token: token, steps)
+            return .withheld
+        }
+        try await Task { [service] in try await service.commitDeposit(id: id, token: token) }.value
+        return .kept(id: id)
+    }
+
+    /// Un ajout abandonné s'efface de la passerelle ; sinon elle le balaie, son jeton expiré.
+    private func abandon(_ id: String, token: String, _ steps: Steps) async {
+        guard (try? await steps.goOn()) != nil else { return }
+        _ = try? await Task { [service] in try await service.abandonDeposit(id: id, token: token) }.value
+    }
+}
