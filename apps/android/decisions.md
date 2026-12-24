@@ -1605,3 +1605,17 @@ tant que la forme arrive. En audio, aucun relais : le bandeau paraît comme avan
 **Écarté.** Un historique servi par la passerelle (il deviendrait une trace de surveillance) ; un `combinedClickable` sur 👀, qui consomme le doigt posé et retire l'appui long à l'avatar.
 
 **Preuve.** `PeekingJournalTest`, `ConversationPeekSubjectTest`, `ConversationPeekingTest`, `AvatarBadgeLayoutTest` (`:core:model`) ; `ConversationPeekingBindingTest` (`:sdk-core`) ; `ConversationPeekersSheetTest` (`:sdk-ui`) ; `ChatHeaderPeekTest`, `ChatHeaderAvatarDoorTest` (`:feature:chat`) ; `ConversationRowAvatarTest`, `ConversationListDialogsTest` (`:feature:conversations`).
+
+## ADR-056 — La durée de vie, les traces et le fond de tous dans le fil : la passerelle dit l'état, l'appareil le tient seul (2026-12-24, #26341, parent #26333)
+
+**Décision.**
+- **Une échéance, un départ.** `MessageLifetimeKeeper` tient UN réveil pour toutes les conversations, borné et recalculé au premier plan ; `EndedMessages` fait partir la ligne, la citation, l'aperçu de liste, le favori, la lecture en cours et la bannière, hors ligne compris. Ni flamme, ni pierre tombale, ni mention : la flamme reste au message éphémère.
+- **Une ligne réécrite sur place remplace la ligne.** `message:edited` avec `isEdited: false` porte l'état complet, dans l'ordre de `updatedAt` ; une vraie modification garde la durée de vie et la flamme.
+- **Trace, durée et fond sont des arrivées.** `ThreadNoticeKind` les range parmi les lignes d'arrivée des quatre affichages ; `isTrace` est le seul prédicat de ce qu'une trace n'offre pas (menu, citation, sélection, non-lu, aperçu de liste, Résumé).
+- **Une capture se déclare une fois par geste**, si le fil est à l'écran (`ThreadCaptureReporter`) : la capture d'écran dès l'API 34, l'enregistrement dès l'API 35.
+- **Le fond vidéo se lit sur l'appareil.** `BackgroundFilmLoader` le télécharge une fois sous son identité, qui n'échoit pas, quand le réglage des vidéos l'admet. Un lecteur par fil, muet, sans focus audio. L'économie de données est celle du système (`CallNetworkPath.isConstrained`) : `NetworkCondition.BAD_CELLULAR`, que lit iOS, désigne ici tout lien compté.
+- **Le sablier de l'en-tête dit la conversation.** Repliée, la rangée le pose à côté du retour, ou dessous quand elle est pleine : aucune action ne sort de l'écran. Il ouvre la fiche Conversation sur « Options » tant que la page « Réglages » n'existe pas.
+
+**Écarté.** Un compte à rebours sur la bulle ; un réveil par message ; une seconde forme de ligne pour les traces ; conclure d'une vignette absente que la pièce a disparu (seule l'adresse de la pièce le dit).
+
+**Preuve.** `MessageLifetimeVectorsTest`, `ConversationTraceVectorsTest`, `ConversationBackgroundVectorsTest`, `ServedEditTest` (`:core:model`) ; `MessageLifetimeKeeperTest`, `EndedMessagesTest` (`:sdk-core`) ; `EndedMessageBannerClearerTest` (`:app`) ; `ThreadCaptureReporterTest`, `BackgroundFilmLoaderTest`, `ConversationFileBackgroundLayerTest`, `ChatHeaderLifetimeTest` (`:feature:chat`).
