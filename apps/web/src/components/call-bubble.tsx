@@ -233,8 +233,12 @@ function BubbleBody({ call, gestures, tier, title, ending, language, faceId }: {
 }) {
   const hintId = useId();
   const source = remoteSource(call);
-  /* Jamais de vignette vide (#24401) : l'avatar tient la place tant que la première image de CE flux n'est pas là. */
+  /* Jamais de vignette vide (#24401) : l'avatar tient la place tant que la première image de CE flux n'est pas là — et de nouveau quand l'image s'en va. */
   const [painted, setPainted] = useState<MediaStream | null>(null);
+  const shownStream = source?.stream ?? null;
+  useEffect(() => {
+    if (shownStream === null) setPainted(null);
+  }, [shownStream]);
   const waiting = source === null || painted !== source.stream;
   const { handlers, onEdge, vignetteShows } = gestures;
   return (

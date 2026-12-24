@@ -78,11 +78,12 @@ export const holdBanner = (call: ActiveCall): void => {
   bannerHandoffStore.setState({ held: { call, arrived: false } });
 };
 
-/** La forme réduite de `callId` part du cadre de la bannière : le verre peut se fondre. */
+/** La forme réduite de `callId` a paru : le verre peut se fondre. `HOLD_MS` borne encore le fondu (onglet caché, animation perdue). */
 export const bannerFormArrived = (callId: string | null): void => {
   const { held } = bannerHandoffStore.getState();
-  if (held === null || held.call.callId !== callId) return;
+  if (held === null || held.arrived || held.call.callId !== callId) return;
   stopHoldTimer();
+  holding = setTimeout(releaseBannerHold, HOLD_MS);
   bannerHandoffStore.setState({ held: { ...held, arrived: true } });
 };
 
