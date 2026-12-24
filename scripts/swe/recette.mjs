@@ -112,7 +112,7 @@ export const ouvreWeb = async ({ numero, serveur = 'staging' }) => {
       // Le web de développement sait aussi afficher des données factices : une recette n'y prouverait rien.
       ecran(PORTS.web, 'ouvrir', '/me');
       await attendsApp(() => montre(PORTS.web, `@${COMPTE}`), 40, 'le web n’affiche pas le compte de recette : il ne lit pas le staging');
-      ecran(PORTS.web, 'ouvrir', '/');
+      ecran(PORTS.web, 'ouvrir', '/chats');
     }
     return { port: PORTS.web, capture: (f) => {
       if (ecran(PORTS.web, 'shot', join(ARBRE, '.swe/ecran.png')).code !== 0) return;

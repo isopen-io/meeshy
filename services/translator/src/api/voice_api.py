@@ -448,7 +448,8 @@ def create_voice_api_router(
                 target_languages=target_langs,
                 generate_voice_clone=generate_voice_clone,
                 webhook_url=webhook_url,
-                priority=JobPriority(priority)
+                priority=JobPriority(priority),
+                owns_audio=True
             )
 
             return JobResponse(

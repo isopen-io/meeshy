@@ -197,7 +197,10 @@ class VoiceHandler:
             }
 
             if job.status.value == 'completed' and job.result:
-                response['result'] = job.result
+                pipeline_result = getattr(job, '_pipeline_result', None)
+                response['result'] = (
+                    await asyncio.to_thread(pipeline_result.to_published_dict) if pipeline_result else job.result
+                )
             elif job.error:
                 response['error'] = job.error
                 response['errorCode'] = job.error_code
