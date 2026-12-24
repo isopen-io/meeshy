@@ -7,6 +7,11 @@
  * Un lecteur ajouté demain avec la première et sans la seconde servirait un
  * message que sa conversation a cessé de montrer.
  *
+ * CE QU'IL NE VOIT PAS, et que chaque porte garde donc par son propre témoin :
+ * une lecture par `findUnique`, une lecture qui n'écarte même pas les supprimés,
+ * une requête brute (`findRaw`, `aggregateRaw`), et les tables qui portent une
+ * COPIE du contenu, comme `MessageEnvelope`.
+ *
  * Deux balayages, parce qu'aucun ne voit tout : les APPELS
  * `….message.<lecture>(…)`, et les CLAUSES construites ailleurs (`whereClause`,
  * `base`, `message: { … }` d'une relation) — le second a trouvé les réactions
@@ -35,7 +40,7 @@ const DECLARED: Readonly<Record<string, { readonly reads: number; readonly reaso
   'services/achievements/GlobalAchievements.ts': { reads: 1, reason: 'succès : décompte d’envois' },
   'services/battery/batteryContext.ts': { reads: 1, reason: 'qui a parlé, jamais quoi' },
   'services/engagement/engagementAxisHistory.ts': { reads: 1, reason: 'historique d’activité, sans contenu' },
-  'services/messaging/anonymizeDeletedAccountMessages.ts': { reads: 1, reason: 'maintenance : l’échu, conservé, s’anonymise aussi' },
+  'services/messaging/anonymizeDeletedAccountMessages.ts': { reads: 1, reason: 'purge du compte : sa seconde passe vide ce que le balayage a déjà fermé' },
   'services/messaging/messagePostSaveEffects.ts': { reads: 1, reason: 'répétition dans la conversation globale, qui n’a pas de durée de vie' },
   'services/onboarding/OnboardingService.ts': { reads: 1, reason: 'conversation globale, qui n’a pas de durée de vie' },
   'services/posts/directContactVisibility.ts': { reads: 1, reason: 'qui a parlé, jamais quoi' },
@@ -52,7 +57,7 @@ const DECLARED_CLAUSES: Readonly<Record<string, { readonly clauses: number; read
   'services/messaging/captureNoticeRetention.ts': { clauses: 1, reason: MAINTENANCE },
   'services/messaging/captureNoticeVisibility.ts': { clauses: 1, reason: 'dit ce qui se CACHE, jamais ce qui se sert' },
   'services/messaging/consumeAfterReadMessages.ts': { clauses: 1, reason: 'une flamme se consomme encore : sa destruction est promise' },
-  'services/messaging/messageDedupProjection.ts': { clauses: 1, reason: 'doublon des dernières secondes, bien avant la plus courte durée' },
+  'services/messaging/messageDedupProjection.ts': { clauses: 1, reason: 'repli par contenu : les deux dernières secondes. Le rejeu par clé d’envoi, lui, n’a pas d’âge (décision #26334, limites connues)' },
   'services/messaging/quoteCascade.ts': { clauses: 1, reason: 'cascade de purge, pas une lecture servie' },
 };
 
