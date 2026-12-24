@@ -71,6 +71,29 @@ const until = async <T>(attempt: () => Promise<T>, tries = 100): Promise<T> => {
   }
 };
 
+type RealPrisma = ReturnType<typeof realPrisma>;
+
+/** Ce que le serveur a RÉELLEMENT parcouru pour une opération : son plan, et le nombre de clés et de documents lus. */
+export type MeasuredPlan = { readonly planSummary?: string; readonly keysExamined?: number; readonly docsExamined?: number };
+
+/**
+ * Les plans des opérations que `run` a envoyées à `collection`, dans l'ordre,
+ * lus dans le profileur du serveur : c'est la requête que Prisma a vraiment
+ * écrite qui est jugée, jamais une requête refaite à la main pour l'occasion.
+ */
+export async function plansDuring(prisma: RealPrisma, namespace: `${string}.${string}`, run: () => Promise<unknown>): Promise<readonly MeasuredPlan[]> {
+  await prisma.$runCommandRaw({ profile: 2 });
+  await run();
+  await prisma.$runCommandRaw({ profile: 0 });
+  const { cursor } = await prisma.$runCommandRaw({
+    find: 'system.profile',
+    filter: { ns: namespace, planSummary: { $exists: true } },
+    sort: { ts: 1 },
+    projection: { _id: 0, planSummary: 1, keysExamined: 1, docsExamined: 1 },
+  }) as { readonly cursor?: { readonly firstBatch?: readonly MeasuredPlan[] } };
+  return cursor?.firstBatch ?? [];
+}
+
 export type ReplicaSet = { readonly url: (database: string) => string; readonly stop: () => Promise<void> };
 
 /** Un `mongod` jetable, élu primaire. `stop` arrête CE processus et efface ses données. */

@@ -7,7 +7,7 @@
  *
  * @jest-environment node
  */
-import { describeWithMongod, realPrisma, startReplicaSet, type ReplicaSet } from '../../helpers/mongod-suite';
+import { describeWithMongod, plansDuring, realPrisma, startReplicaSet, type ReplicaSet } from '../../helpers/mongod-suite';
 import { MESSAGE_LIFETIME_INDEX } from '../../../migrations/named/message-lifetime-indexes';
 import { MessageLifetimeSweepService } from '../../../services/MessageLifetimeSweepService';
 
@@ -56,16 +56,12 @@ describeWithMongod('le balayage des durées de vie, sur un MongoDB réel', () =>
     (await prisma.message.findMany({ where: { lifetimeAnnouncedAt: NOW, id: { gte: oid(3_000) } }, select: { id: true, content: true, deletedAt: true }, orderBy: { id: 'asc' } }));
 
   it('ne lit que ce qu’il doit annoncer : ni le fil, ni les échus conservés', async () => {
-    await prisma.$runCommandRaw({ profile: 2 });
     const service = new MessageLifetimeSweepService(prisma, { now: () => NOW });
-    expect(await service.sweep(undefined)).toEqual({ announced: 2 });
-    await prisma.$runCommandRaw({ profile: 0 });
-
-    const { cursor } = await prisma.$runCommandRaw({
-      find: 'system.profile', filter: { ns: `${DATABASE}.Message` }, sort: { ts: 1 }, limit: 1, projection: { _id: 0, planSummary: 1, docsExamined: 1, keysExamined: 1 },
-    }) as { readonly cursor: { readonly firstBatch: ReadonlyArray<Record<string, unknown>> } };
-    expect(cursor.firstBatch).toEqual([{ planSummary: 'IXSCAN { lifetimeEndsAt: 1 }', docsExamined: 2, keysExamined: expect.any(Number) }]);
-    expect(cursor.firstBatch[0]?.keysExamined).toBeLessThanOrEqual(3);
+    const [reading] = await plansDuring(prisma, `${DATABASE}.Message`, async () => {
+      expect(await service.sweep(undefined)).toEqual({ announced: 2 });
+    });
+    expect(reading).toMatchObject({ planSummary: 'IXSCAN { lifetimeEndsAt: 1 }', docsExamined: 2 });
+    expect(reading?.keysExamined).toBeLessThanOrEqual(3);
   });
 
   it('annonce l’échu dont la clé d’annonce est absente comme celui où elle est nulle, et garde le contenu', async () => {
