@@ -42,6 +42,13 @@
  * traduction automatique ne se rallume pas sur un fil chiffré de bout en bout
  * — le serveur n'en lit pas le texte, il n'a rien à traduire.
  *
+ * ## Ce qui ne se règle PAS d'ici
+ *
+ * Les deux réglages COMMUNS, durée de vie des messages (#26334) et fond commun
+ * (#26356) : ils changent la conversation de tous et se disent dans le fil, où
+ * cette route n'écrit rien. Elle les montre ; les membres seuls les changent,
+ * et les nommer ici fait refuser la demande entière.
+ *
  * ## Le créateur
  *
  * Ses droits restent au-dessus de tout rang de plateforme : on ne le rétrograde
@@ -77,9 +84,7 @@ import {
   broadcastConversationUpdated,
   type ConversationMetadataBody,
 } from '../../services/conversations/conversation-metadata-update';
-import { refuseSovereignCommonSettings } from '../../services/conversations/conversationUpdateRights';
-import { decideSharedBackground } from '../../services/conversations/sharedBackgroundSetting';
-import { servedSharedBackground } from '../../services/appearance/sharedBackground';
+import { isCommonSetting, type CommonSetting } from '../../services/conversations/conversationUpdateRights';
 import { announceParticipantRoleUpdated } from '../conversations/participant-role-core';
 import { participantListUserSelect } from '../conversations/utils/participant-projection';
 import { CONVERSATION_METADATA_SELECT, serveConversationMetadata } from './conversation-metadata';
@@ -103,6 +108,11 @@ const MOTIF_MINIMAL = 10;
 const motif = { type: 'string', maxLength: 500 } as const;
 const gardeDuMotif = requireReasonUnlessSovereign({ source: 'body', min: MOTIF_MINIMAL });
 
+/** Ce que la route de membre écrit, moins les deux réglages communs (en-tête). */
+const METADONNEES_REGLABLES = Object.fromEntries(
+  Object.entries(updateConversationRequestSchema.properties).filter(([champ]) => !isCommonSetting(champ))
+);
+
 /**
  * La liste des champs qu'un administrateur peut écrire. `propertyNames` et non
  * `additionalProperties: false` : sous la configuration AJV de Fastify
@@ -111,7 +121,7 @@ const gardeDuMotif = requireReasonUnlessSovereign({ source: 'body', min: MOTIF_M
  * fait. `propertyNames` REFUSE, et c'est ce qu'une frontière doit faire.
  */
 const CHAMPS_ADMIS = [
-  ...Object.keys(updateConversationRequestSchema.properties),
+  ...Object.keys(METADONNEES_REGLABLES),
   'isActive',
   'closed',
   'reason',
@@ -121,7 +131,7 @@ const corpsDeConfiguration = {
   type: 'object',
   propertyNames: { enum: CHAMPS_ADMIS },
   properties: {
-    ...updateConversationRequestSchema.properties,
+    ...METADONNEES_REGLABLES,
     isActive: { type: 'boolean', description: 'false = archiver, true = restaurer' },
     closed: { type: 'boolean', description: 'true = fermer à l\'écriture (closedAt/closedBy), false = rouvrir' },
     reason: motif,
@@ -130,7 +140,7 @@ const corpsDeConfiguration = {
 
 const REGLAGES_DE_HIERARCHIE = ['defaultWriteRole', 'isAnnouncementChannel', 'slowModeSeconds'] as const;
 
-type CorpsDeConfiguration = ConversationMetadataBody & {
+type CorpsDeConfiguration = Omit<ConversationMetadataBody, CommonSetting> & {
   readonly isActive?: boolean;
   readonly closed?: boolean;
   readonly reason?: string;
@@ -241,9 +251,6 @@ export function registerConversationSettingsSovereignRoutes(fastify: FastifyInst
       if (avant.type === 'direct' && REGLAGES_DE_HIERARCHIE.some((champ) => metadonnees[champ] !== undefined)) {
         return sendForbidden(reply, 'Un tête-à-tête n\'a pas de hiérarchie d\'écriture : ces réglages ne s\'y appliquent pas');
       }
-      // #26334, #26356 — un tête-à-tête se règle par ses deux membres, pas depuis l'administration.
-      const refusDuReglage = refuseSovereignCommonSettings({ body: metadonnees, conversationType: avant.type });
-      if (refusDuReglage) return sendForbidden(reply, refusDuReglage.message, { code: refusDuReglage.code });
       if (avant.encryptionMode === 'e2ee' && metadonnees.autoTranslateEnabled === true) {
         return sendBadRequest(reply, 'Auto-translation cannot be enabled on an end-to-end encrypted conversation', {
           code: 'E2EE_NO_TRANSLATION',
@@ -258,12 +265,7 @@ export function registerConversationSettingsSovereignRoutes(fastify: FastifyInst
       }
 
       const adminId = acteurId(request);
-      const fond = await decideSharedBackground(fastify.prisma, {
-        input: metadonnees.sharedBackground, conversationId, userId: adminId, chooser: { kind: 'sovereign' },
-      });
-      if (fond.kind === 'refused') return sendError(reply, fond.refusal.status, fond.refusal.message, { code: fond.refusal.code });
-
-      const { updateData, changedFields } = composeConversationUpdate({ ...metadonnees, sharedBackground: fond.value });
+      const { updateData, changedFields } = composeConversationUpdate(metadonnees);
       const maintenant = new Date();
       // Refermer un fil déjà fermé ne réécrit ni la date ni l'auteur de la
       // fermeture : l'histoire du conteneur garde son premier geste.
@@ -320,9 +322,7 @@ export function registerConversationSettingsSovereignRoutes(fastify: FastifyInst
         });
       }
 
-      const avantParChamp: Record<string, unknown> = {
-        ...avant, closed: avant.closedAt !== null, sharedBackground: servedSharedBackground(avant.sharedBackground),
-      };
+      const avantParChamp: Record<string, unknown> = { ...avant, closed: avant.closedAt !== null };
       const demandes: Record<string, unknown> = { ...data, ...(closed !== undefined && { closed }) };
       const changes = Object.fromEntries(
         Object.keys(demandes)

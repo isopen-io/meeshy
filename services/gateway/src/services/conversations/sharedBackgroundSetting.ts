@@ -38,24 +38,16 @@ import { postRepeatableNotice } from './repeatedNotice';
 
 const logger = enhancedLogger.child({ module: 'SharedBackgroundSetting' });
 
-/** Qui choisit : un membre, que la loi partagée juge, ou un administrateur de la plateforme absent de la conversation. */
-export type SharedBackgroundChooser =
-  | {
-      readonly kind: 'member';
-      readonly actor: ConversationUpdateActor;
-      readonly conversationType: string | null | undefined;
-      readonly encryptionMode: string | null | undefined;
-    }
-  | { readonly kind: 'sovereign' };
-
 export type SharedBackgroundRequest = {
   /** `Conversation.sharedBackground` tel que le corps le demande ; `undefined` : il n'en parle pas. */
   readonly input: unknown;
   /** Le fond commun RANGÉ à cet instant : en régler le voile ne demande pas d'en avoir déposé le fichier. */
   readonly current?: unknown;
   readonly conversationId: string;
+  readonly conversationType: string | null | undefined;
+  readonly encryptionMode: string | null | undefined;
   readonly userId: string;
-  readonly chooser: SharedBackgroundChooser;
+  readonly actor: ConversationUpdateActor;
 };
 
 export type SharedBackgroundDecision =
@@ -64,9 +56,8 @@ export type SharedBackgroundDecision =
 
 const admitted = (value: SharedBackground | null | undefined): SharedBackgroundDecision => ({ kind: 'admitted', value });
 
-async function refuseMedia(prisma: PrismaClient, { chooser, conversationId, userId, current }: SharedBackgroundRequest, background: MediaConversationBackground): Promise<BackgroundRefusal | null> {
-  if (chooser.kind === 'sovereign') return BACKGROUND_REFUSALS['members-only'];
-  const { actor, conversationType, encryptionMode } = chooser;
+async function refuseMedia(prisma: PrismaClient, request: SharedBackgroundRequest, background: MediaConversationBackground): Promise<BackgroundRefusal | null> {
+  const { actor, conversationId, conversationType, current, encryptionMode, userId } = request;
   if (isEndToEndMode(encryptionMode)) return BACKGROUND_REFUSALS['end-to-end'];
   const peerId = conversationType === 'direct' ? await directPeerId(prisma, { conversationId, userId }) : null;
   const peerLevel = peerId === null ? null : await niveauEffectif(prisma, userId, peerId);

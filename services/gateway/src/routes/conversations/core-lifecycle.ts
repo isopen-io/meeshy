@@ -740,8 +740,8 @@ export function registerUpdateConversationRoute(
       if (refusal) return refusal.code ? sendForbidden(reply, refusal.message, { code: refusal.code }) : sendForbidden(reply, refusal.message);
 
       const background = await decideSharedBackground(prisma, {
-        input: body.sharedBackground, current: membership?.conversation?.sharedBackground, conversationId, userId,
-        chooser: { kind: 'member', actor, conversationType, encryptionMode: membership?.conversation?.encryptionMode },
+        input: body.sharedBackground, current: membership?.conversation?.sharedBackground,
+        conversationId, conversationType, encryptionMode: membership?.conversation?.encryptionMode, userId, actor,
       });
       if (background.kind === 'refused') return sendError(reply, background.refusal.status, background.refusal.message, { code: background.refusal.code });
 

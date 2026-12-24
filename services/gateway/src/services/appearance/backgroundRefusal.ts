@@ -30,10 +30,4 @@ export const BACKGROUND_REFUSALS = {
     code: E2EE_PLAINTEXT_REFUSED,
     message: 'Cette conversation est chiffrée de bout en bout : son fond commun est un modèle ou une couleur',
   },
-  /** Un administrateur de la plateforme, absent de la conversation, n'y impose pas de fichier. */
-  'members-only': {
-    status: 403,
-    code: 'SHARED_BACKGROUND_FORBIDDEN',
-    message: 'Seul un membre de la conversation y choisit une photo ou une vidéo comme fond commun',
-  },
 } as const satisfies Readonly<Record<string, BackgroundRefusal>>;
