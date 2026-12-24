@@ -25,6 +25,7 @@ extension KernelVaultModel {
 
     /// La clé d'ajout d'un dossier vient d'être prouvée : ce qu'elle ouvre n'est plus illisible.
     func depositKeyProved(for folder: String) {
+        if folder == KernelKept.folder, shelfMissesItsKey { Task { await readShelf(fromStart: true) } }
         guard let category = KernelCategory(rawValue: folder), unreadableDeposits[category]?.isEmpty == false else { return }
         Task { await loadEntries(category) }
     }

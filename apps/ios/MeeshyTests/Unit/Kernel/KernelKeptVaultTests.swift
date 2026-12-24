@@ -20,6 +20,9 @@ actor FakeKeptGateway: KernelKeptServiceProviding {
     private var duringCommit: (@Sendable () async -> Void)?
     private var duringEnsure: (@Sendable () async -> Void)?
     private var served: @Sendable (KernelKeptRow) -> KernelKeptRow = { $0 }
+    private var duringListing: (@Sendable () async -> Void)?
+    private var duringDelete: (@Sendable () async -> Void)?
+    private var refusesLists = false
     private var refusesDeletes = false
     private var refusesStatus = false
     private var repeatsCursor = false
@@ -28,12 +31,21 @@ actor FakeKeptGateway: KernelKeptServiceProviding {
     init(pageSize: Int = 60) { self.pageSize = pageSize }
 
     func failUploads(_ count: Int) { failingUploads = count }
+    func failLists(_ fails: Bool = true) { refusesLists = fails }
     func failDeletes() { refusesDeletes = true }
     func failStatus() { refusesStatus = true }
     func repeatCursor() { repeatsCursor = true }
     func loseCommitAnswer() { losesCommitAnswer = true }
     func whileCommitting(_ act: @escaping @Sendable () async -> Void) { duringCommit = act }
     func whileEnsuring(_ act: @escaping @Sendable () async -> Void) { duringEnsure = act }
+    /// Une seule fois, liste demandée et pas encore rendue.
+    func whileListing(_ act: @escaping @Sendable () async -> Void) { duringListing = act }
+    func whileDeleting(_ act: @escaping @Sendable () async -> Void) { duringDelete = act }
+    /// Une ligne validée par un autre appareil.
+    func hold(_ row: KernelKeptRow) {
+        rows.append(row)
+        committed.insert(row.id)
+    }
     func serve(_ change: @escaping @Sendable (KernelKeptRow) -> KernelKeptRow) { served = change }
     func forgetDownloads() { downloads = [] }
 
@@ -60,7 +72,11 @@ actor FakeKeptGateway: KernelKeptServiceProviding {
         return KernelKeptCreated(id: row.id, isCommitted: committed.contains(row.id), wrappedDek: row.wrappedDek)
     }
 
-    func keptItems(cursor: String?, session: String) -> KernelKeptRows {
+    func keptItems(cursor: String?, session: String) async throws -> KernelKeptRows {
+        let act = duringListing
+        duringListing = nil
+        await act?()
+        if refusesLists { throw Cut() }
         let all = Array(rows.filter { committed.contains($0.id) }.reversed())
         if repeatsCursor { return KernelKeptRows(items: [], nextCursor: cursor) }
         let from = cursor.flatMap(Int.init) ?? 0
@@ -90,7 +106,8 @@ actor FakeKeptGateway: KernelKeptServiceProviding {
         return part
     }
 
-    func deleteItem(itemId: String, session: String) throws {
+    func deleteItem(itemId: String, session: String) async throws {
+        await duringDelete?()
         if refusesDeletes { throw Cut() }
         guard rows.contains(where: { $0.id == itemId }) else { throw KernelServiceError.itemNotFound }
         rows.removeAll { $0.id == itemId }

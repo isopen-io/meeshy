@@ -91,11 +91,14 @@ final class KernelDepositBench {
     let masterKey = KernelCrypto.randomKey()
     let categoryKeys = Dictionary(uniqueKeysWithValues: KernelCategory.allCases.map { ($0, KernelCrypto.randomKey()) })
     let gateway = FakeDepositGateway()
+    let messages: FakeKeptGateway
     let pins = InMemoryDepositPins()
     let box = KernelDepositBox()
     private(set) var service: MockKernelService!
     private(set) var ring: KernelDepositRing!
     private(set) var model: KernelVaultModel!
+
+    init(messagesByPage pageSize: Int = 60) { messages = FakeKeptGateway(pageSize: pageSize) }
 
     var pin: KernelDepositPin? { pins.pin(for: Self.account) }
 
@@ -121,7 +124,7 @@ final class KernelDepositBench {
         ring = KernelDepositRing(service: gateway, box: box, pins: pins)
         model = KernelVaultModel(service: service, opaque: MockKernelOpaque(exportKey: exportKey.base64URLEncodedKernel()),
                                  thumbnails: KernelThumbnailCache(), backgroundTasks: RecordingBackgroundTasks(),
-                                 keptAvailability: KernelKeptVaultTests.availability(), revocations: KernelRevocations(),
+                                 keptService: messages, keptAvailability: KernelKeptVaultTests.availability(), revocations: KernelRevocations(),
                                  deposits: ring, account: { Self.account })
         return model
     }
@@ -193,6 +196,27 @@ final class KernelDepositBench {
     func unconverted(_ id: String, for key: KernelDepositKey, dek: SymmetricKey = KernelCrypto.randomKey()) throws -> KernelUnconvertedDeposit {
         KernelUnconvertedDeposit(id: id, folder: key.folder, clientItemId: "c-\(id)", depositSeal: try seal(dek, for: key, clientItemId: "c-\(id)"),
                                  depositKeyId: key.keyId, unreadable: false)
+    }
+
+    /// Le dossier des messages gardés, posé par un autre appareil avec sa clé d'ajout. Ici, elle n'est prouvée qu'au retour des clés.
+    func foundMessagesElsewhere() async throws -> KernelDepositKey {
+        let folderKey = KernelCrypto.randomKey()
+        _ = await messages.ensureKeptFolder(wrappedKey: try KernelCrypto.wrapCategoryKey(folderKey, with: masterKey, category: KernelKept.folder),
+                                            session: "elsewhere")
+        let made = try KernelDepositKey.generated(for: KernelKept.folder, in: vault(), folderKey: folderKey, box: box)
+        await gateway.hold(made.pair)
+        await gateway.holdKeys()
+        return made.key
+    }
+
+    /// Un message gardé sans code, scellé pour `key`.
+    func keepMessage(_ id: String, for key: KernelDepositKey) async throws {
+        let draft = try KernelKeptVaultTests.parcel(KernelKeptVaultTests.message(id)).draft
+        let body = try XCTUnwrap(draft.body)
+        await messages.hold(KernelKeptRow(
+            id: id, clientItemId: draft.clientItemId, partCount: KernelCrypto.partCount(plainSize: body.content.size),
+            encryptedManifest: try KernelCrypto.sealManifestJSON(body.manifestJSON, dek: body.itemKey), wrappedDek: nil, createdAt: Date(),
+            origin: "deposit", depositSeal: try seal(body.itemKey, for: key, clientItemId: draft.clientItemId), depositKeyId: key.keyId))
     }
 
     private func seal(_ dek: SymmetricKey, for key: KernelDepositKey, clientItemId: String) throws -> String {

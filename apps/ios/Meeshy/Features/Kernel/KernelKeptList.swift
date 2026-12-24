@@ -84,9 +84,13 @@ struct KernelKeptList: View {
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
             .swipeActions(allowsFullSwipe: false) {
-                Button(role: .destructive) { pendingDelete = entry } label: { Label(KernelHomeCopy.delete, systemImage: "trash") }
+                if model.canDeleteKept(entry) {
+                    Button(role: .destructive) { pendingDelete = entry } label: { Label(KernelHomeCopy.delete, systemImage: "trash") }
+                }
             }
-            .accessibilityAction(named: KernelHomeCopy.delete) { pendingDelete = entry }
+            .accessibilityActions {
+                if model.canDeleteKept(entry) { Button(KernelHomeCopy.delete) { pendingDelete = entry } }
+            }
     }
 }
 
