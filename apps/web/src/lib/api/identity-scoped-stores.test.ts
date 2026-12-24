@@ -55,6 +55,7 @@ afterEach(() => {
   conversationStore.setState({ overrides: {} });
   inAppBannerStore.setState({ current: null });
   conversationPreviewStore.setState({ conversationId: null });
+  peekingStore.getState().clear();
 });
 
 describe('A → B : les magasins en mémoire se vident', () => {
@@ -108,7 +109,6 @@ describe('A → B : les magasins en mémoire se vident', () => {
     signIn(session, 'a');
 
     expect(peekingStore.getState().journal.size).toBe(1);
-    peekingStore.getState().clear();
     unwatch();
   });
 
