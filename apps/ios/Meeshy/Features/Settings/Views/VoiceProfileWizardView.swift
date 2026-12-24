@@ -29,8 +29,6 @@ struct VoiceProfileWizardView: View {
                     switch viewModel.currentStep {
                     case .consent:
                         consentStep
-                    case .ageVerification:
-                        ageVerificationStep
                     case .recording:
                         recordingStep
                     case .processing:
@@ -47,12 +45,12 @@ struct VoiceProfileWizardView: View {
             await viewModel.checkConsent()
         }
         .adaptiveOnChange(of: viewModel.currentStep) { _, newStep in
-            // Chaque étape remplace TOUT le contenu de l'écran (consent → âge →
+            // Chaque étape remplace TOUT le contenu de l'écran (consent →
             // enregistrement → traitement → terminé) sans que VoiceOver ne
             // déplace le focus ni n'annonce le changement — l'utilisateur non
             // voyant resterait bloqué sur l'ancien focus. On poste
             // `.screenChanged` (parité `IncomingCallView`) : VoiceOver refocalise
-            // sur le nouveau contenu et annonce le titre de l'étape. Les 5 libellés
+            // sur le nouveau contenu et annonce le titre de l'étape. Les 4 libellés
             // réutilisent l'i18n déjà présent dans les étapes (0 clé neuve).
             UIAccessibility.post(
                 notification: .screenChanged,
@@ -65,8 +63,6 @@ struct VoiceProfileWizardView: View {
         switch step {
         case .consent:
             return String(localized: "voice.profile.wizard.title", defaultValue: "Profil vocal", bundle: .main)
-        case .ageVerification:
-            return String(localized: "voice.profile.wizard.ageVerification", defaultValue: "Vérification de l'âge", bundle: .main)
         case .recording:
             return String(localized: "voice.profile.wizard.recording.title", defaultValue: "Enregistrez votre voix", bundle: .main)
         case .processing:
@@ -166,7 +162,7 @@ struct VoiceProfileWizardView: View {
 
                 MeeshyButton(String(localized: "voice.profile.wizard.acceptContinue", defaultValue: "J'accepte et je continue", bundle: .main),
                              kind: .accent, width: .fill, tint: accent, isPending: viewModel.isLoading,
-                             action: { viewModel.proceedToAgeVerification() })
+                             action: { Task { await viewModel.grantConsent() } })
                 .disabled(viewModel.isLoading)
                 .padding(.horizontal, MeeshySpacing.xl)
 
@@ -185,49 +181,6 @@ struct VoiceProfileWizardView: View {
             Text(text)
                 .font(MeeshyFont.relative(MeeshyFont.labelSize))
                 .foregroundStyle(theme.textSecondary)
-        }
-    }
-
-    // MARK: - Age Verification Step
-
-    private var ageVerificationStep: some View {
-        VStack(spacing: MeeshySpacing.xxl) {
-            Spacer()
-
-            Image(systemName: "person.badge.shield.checkmark.fill")
-                .font(MeeshyFont.fixedGlyph(64)) // icône héros décorative — figée (≥40pt)
-                .foregroundColor(accent)
-                .accessibilityHidden(true)
-
-            Text(String(localized: "voice.profile.wizard.ageVerification", defaultValue: "Vérification de l'âge", bundle: .main))
-                .font(MeeshyFont.relative(MeeshyFont.titleSize, weight: .bold, design: .rounded))
-                .foregroundStyle(theme.textPrimary)
-
-            Text(String(localized: "voice.profile.wizard.ageVerification.description", defaultValue: "Le clonage vocal nécessite une vérification d'âge pour les mineurs.", bundle: .main))
-                .font(MeeshyFont.relative(MeeshyFont.bodySize))
-                .multilineTextAlignment(.center)
-                .foregroundStyle(theme.textSecondary)
-                .padding(.horizontal, MeeshySpacing.xxxl)
-
-            DatePicker(String(localized: "voice.profile.wizard.birthDate", defaultValue: "Date de naissance", bundle: .main), selection: $viewModel.birthDate, in: ...viewModel.latestAdmittedBirthDate, displayedComponents: .date)
-                .datePickerStyle(.wheel)
-                .labelsHidden()
-                .padding(.horizontal, MeeshySpacing.xl)
-
-            MeeshyButton(String(localized: "voice.profile.wizard.confirm", defaultValue: "Confirmer", bundle: .main),
-                         kind: .accent, width: .fill, tint: accent, isPending: viewModel.isLoading,
-                         action: { Task { await viewModel.grantConsent() } })
-            .disabled(viewModel.isLoading || !viewModel.hasChosenBirthDate)
-            .padding(.horizontal, MeeshySpacing.xl)
-
-            if let error = viewModel.error {
-                Text(error)
-                    .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
-                    .foregroundStyle(MeeshyColors.error)
-                    .padding(.horizontal, MeeshySpacing.xl)
-            }
-
-            Spacer()
         }
     }
 
