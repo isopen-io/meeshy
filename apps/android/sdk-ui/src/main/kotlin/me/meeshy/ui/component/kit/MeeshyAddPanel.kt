@@ -117,7 +117,7 @@ public fun <T> MeeshyAddPanel(
                 key(current) {
                     Row(
                         Modifier.fillMaxWidth()
-                            .padding(top = if (header == null) MeeshySpacing.sm else 0.dp, bottom = MeeshySpacing.md),
+                            .padding(top = if (header == null) MeeshySpacing.sm else 0.dp, bottom = if (header == null) MeeshySpacing.md else 0.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (served.chips.isEmpty()) {
