@@ -869,10 +869,13 @@ class AudioHandler:
             total_languages = translation_data.get('total_languages', 1)
 
             # Logique de choix du type d'événement:
+            # - Texte en avance sur sa voix → 'audio_translations_progressive' : rien n'est fini
             # - 1 seule langue → 'audio_translation_ready'
             # - Dernière langue (multi) → 'audio_translations_completed'
             # - Autre langue (multi) → 'audio_translations_progressive'
-            if is_single_language:
+            if translation_data.get('sound_follows'):
+                event_type = 'audio_translations_progressive'
+            elif is_single_language:
                 event_type = 'audio_translation_ready'
                 logger.info(f"[ZMQ] 📤 Événement: AUDIO_TRANSLATION_READY (langue unique)")
             elif is_last_language:

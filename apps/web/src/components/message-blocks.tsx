@@ -427,7 +427,7 @@ export function Check({
 }
 
 /**
- * La bande de drapeaux du pied — au plus `limit`, 4 par défaut.
+ * Une bande de drapeaux — au plus `limit` (4 par défaut).
  *
  * `onPick` reste REQUIS, à l'inverse de `PrismPastille.onToggle` (#6862,
  * revue-correction). Ces drapeaux sont un CONTRÔLE et rien d'autre — sans
