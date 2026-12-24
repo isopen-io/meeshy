@@ -360,6 +360,20 @@ class KernelDepositFlowTest {
     }
 
     @Test
+    fun `la meme photo partagee deux fois pendant l'envoi ne part qu'une fois`() = runBlocking<Unit> {
+        val gateway = Gateway().apply { hold = CompletableDeferred() }
+        val parts = KeepParts(gateway, appScope, pins = pinned()).ready()
+        val shared = { KernelSharedFile("plage.jpg", "image/jpeg", 8, piece = "content://media/external/images/media/7") { ByteArray(8).inputStream() } }
+        assertThat(parts.coordinator.keepShared(listOf(shared()), null)).isTrue()
+        until { gateway.starts() == 1 && !parts.coordinator.isPreparing.value }
+
+        assertThat(parts.coordinator.keepShared(listOf(shared()), null)).isTrue()
+
+        until { parts.announcer.adds.get() == 2 && !parts.coordinator.isPreparing.value }
+        assertThat(gateway.starts()).isEqualTo(1)
+    }
+
+    @Test
     fun `deux medias sans identite partent tous les deux`() = runBlocking<Unit> {
         val gateway = Gateway().apply { folders = listOf("DOCUMENT"); hold = CompletableDeferred() }
         val parts = KeepParts(gateway, appScope, pins = pinned("DOCUMENT")).ready()

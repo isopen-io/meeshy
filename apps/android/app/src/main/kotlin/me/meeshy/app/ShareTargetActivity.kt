@@ -120,13 +120,13 @@ class ShareTargetActivity : ComponentActivity() {
             onOpenConversation = ::openConversation,
             onEditInStudio = { openInStudio(ShareIntakeReader(inboundIntake::admitsSource).read(intent).admitted, intent?.type) }.takeIf { canEditInStudio(ready.items) && ready.guestRefusals.isEmpty() },
             onSendAttempted = intake::onSendAttempted,
-            onKeepInKernel = { text: String?, items: List<MediaUploadItem> -> intake.keptInKernel = kernelKeep.keepShared(sharedFiles(items), text) }
+            onKeepInKernel = { text: String?, items: List<MediaUploadItem> -> intake.keptInKernel = kernelKeep.keepShared(sharedFiles(items, ready.pieces), text) }
                 .takeIf { kernelOffered && ready.guestRefusals.isEmpty() },
         )
     }
 
-    private fun sharedFiles(items: List<MediaUploadItem>): List<KernelSharedFile> = items.map { item ->
-        KernelSharedFile(item.fileName, item.mimeType, item.sizeBytes) { item.source.open(0L) }
+    private fun sharedFiles(items: List<MediaUploadItem>, pieces: Map<MediaUploadItem, String>): List<KernelSharedFile> = items.map { item ->
+        KernelSharedFile(item.fileName, item.mimeType, item.sizeBytes, pieces[item]) { item.source.open(0L) }
     }
 
     /** La feuille se ferme ; les copies partent avec le partage ([ShareIntakeViewModel.onCleared]) ou après l'envoi. */

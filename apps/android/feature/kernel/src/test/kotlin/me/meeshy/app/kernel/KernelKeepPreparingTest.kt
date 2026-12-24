@@ -83,7 +83,7 @@ class KernelKeepPreparingTest {
         assertThat(available(parts)).isTrue()
 
         val started = parts.coordinator.keepShared(
-            listOf(KernelSharedFile("plage.jpg", "image/jpeg", photo.length(), photo::inputStream)),
+            listOf(KernelSharedFile("plage.jpg", "image/jpeg", photo.length(), open = photo::inputStream)),
             text = "https://www.meeshy.me/blog\nà lire",
         )
         assertThat(started).isTrue()
