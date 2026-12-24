@@ -29,7 +29,7 @@
     <string name="kit_translation_sheet_failure_content_gone">Este contenido ya no existe.</string>
     <string name="kit_translation_sheet_refusal_deleted">Este contenido ya no existe.</string>
     <string name="kit_translation_sheet_refusal_protected">Este contenido está protegido y no se puede traducir.</string>
-    <string name="kit_translation_sheet_refusal_encrypted">Esta conversación está cifrada de extremo a extremo y este dispositivo no sabe traducir a otros idiomas.</string>
+    <string name="kit_translation_sheet_refusal_encrypted">Conversación cifrada: este dispositivo no traduce a otros idiomas.</string>
     <string name="kit_translation_sheet_refusal_offline">Sin conexión. Las versiones ya listas siguen disponibles.</string>
     <string name="kit_translation_sheet_privacy_on_device">Traducido en este dispositivo. No se envía nada.</string>
     <string name="kit_translation_sheet_privacy_meeshy_server">Traducido por Meeshy, sin servicios de terceros. El texto se procesa en nuestros servidores.</string>

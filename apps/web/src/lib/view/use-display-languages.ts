@@ -11,9 +11,9 @@ import type { TranslationSettings } from './message-translation';
 import { useReaderLanguages } from './use-reader';
 
 const subscribeCache = (listener: () => void): (() => void) => appQueryClient.getQueryCache().subscribe(listener);
-const accountDisplay = (): unknown =>
+export const accountDisplay = (): unknown =>
   appQueryClient.getQueryData<{ readonly translationDisplay?: unknown }>(APP_PREFERENCES_QUERY_KEY)?.translationDisplay;
-const defaultRules = (): readonly TranslationDefaultRule[] | undefined => appQueryClient.getQueryData(TRANSLATION_RULES_QUERY_KEY);
+export const defaultRules = (): readonly TranslationDefaultRule[] | undefined => appQueryClient.getQueryData(TRANSLATION_RULES_QUERY_KEY);
 
 /** Les réglages d'affichage de la personne, tels que la loi les attend ; l'objet garde son identité tant que rien ne change. */
 export function useTranslationSettings(conversationDisplay?: unknown): TranslationSettings {

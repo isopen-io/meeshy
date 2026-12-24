@@ -32,7 +32,7 @@ export const originalStoryLanguageChoice = (): StoryLanguageChoice => ORIGINAL_C
 const EMPTY_CHAIN: readonly string[] = [];
 
 /**
- * @param readerLanguages le prisme du LECTEUR, ordonné (`useReaderLanguages`)
+ * @param readerLanguages ce que l'écran a le droit de montrer (`useAccountDisplayLanguages`)
  *   — jamais reconstruit ici : `auto` rend CETTE référence, telle quelle.
  * @param choice le choix ÉPHÉMÈRE du lecteur pour CETTE story (`auto` au
  *   repos, `original` ou `explore` après un geste sur la barre rapide).
@@ -44,12 +44,7 @@ export function storyPrism(params: {
   const { readerLanguages, choice } = params;
   if (choice.kind === 'auto') return readerLanguages;
   if (choice.kind === 'original') return EMPTY_CHAIN;
-  // `explore` — la langue explorée prend la TÊTE, dédupliquée de la base
-  // (`viewerLanguageChain:1797` : « [override] + base.filter { $0 != override } »)
-  // — égalité STRICTE, comme iOS, jamais une base BCP-47 (le rang 0 reste un
-  // choix EXPLICITE de l'utilisateur, pas une famille de codes).
-  const base = readerLanguages.filter((language) => language !== choice.language);
-  return prismFor({ readerLanguages: base, displayLanguage: choice.language });
+  return prismFor({ readerLanguages, displayLanguage: choice.language });
 }
 
 /** La tête de la chaîne, en MAJUSCULES — le badge du rail dit la chaîne

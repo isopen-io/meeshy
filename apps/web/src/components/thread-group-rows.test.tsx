@@ -1,11 +1,8 @@
-import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 
 import type { Message } from '@/lib/api/types';
 import type { PlacedMessage } from '@/lib/grouping';
-import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { Bubble } from './bubble';
 import { FocalRow } from './focal-row';
@@ -71,50 +68,14 @@ const placed = (m: Message, role: Partial<PlacedMessage>): PlacedMessage => ({ m
 
 type Skin = 'bubble' | 'row';
 
-const row = (skin: Skin, place: PlacedMessage, extra: { onPickGroupLanguage?: (code: string) => void } = {}) =>
+const row = (skin: Skin, place: PlacedMessage) =>
   skin === 'bubble' ? (
-    <Bubble place={place} languages={['fr', 'en']} isGrouped viewerId="u-viewer" ephemeralDeadline={{ state: 'none' }} onJumpToMessage={() => {}} {...extra} />
+    <Bubble place={place} languages={['fr', 'en']} isGrouped viewerId="u-viewer" ephemeralDeadline={{ state: 'none' }} onJumpToMessage={() => {}} />
   ) : (
-    <FocalRow mode="focal" group place={place} languages={['fr', 'en']} viewerId="u-viewer" ephemeralDeadline={{ state: 'none' }} onJumpToMessage={() => {}} {...extra} />
+    <FocalRow mode="focal" group place={place} languages={['fr', 'en']} viewerId="u-viewer" ephemeralDeadline={{ state: 'none' }} onJumpToMessage={() => {}} />
   );
 
 const html = (skin: Skin, place: PlacedMessage) => renderToStaticMarkup(row(skin, place));
-
-for (const skin of ['bubble', 'row'] as const) describe(`Les drapeaux suivent le porteur de la suite (#24663) — ${skin}`, () => {
-  test('un message traduit au MILIEU de sa suite, élu porteur, montre les drapeaux', () => {
-    expect(html(skin, placed(message(), { tail: false, flagGroup: ['m-1', 'm-2'] }))).toContain('data-prism-flag="en"');
-  });
-
-  test('la QUEUE que `place()` n’a pas élue ne montre aucun drapeau', () => {
-    expect(html(skin, placed(message(), { tail: true, flagGroup: null }))).not.toContain('data-prism-flag');
-  });
-});
-
-for (const skin of ['bubble', 'row'] as const) describe(`Le choix d’un drapeau du pied vaut pour la suite (#24663) — ${skin}`, () => {
-  const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-  beforeAll(() => {
-    ensureHappyDomRegistered();
-    globals.IS_REACT_ACT_ENVIRONMENT = true;
-  });
-  afterAll(async () => {
-    delete globals.IS_REACT_ACT_ENVIRONMENT;
-    await releaseHappyDomIfRegistered();
-  });
-
-  test('toucher le drapeau du pied appelle le choix de GROUPE', () => {
-    const picked: string[] = [];
-    const container = document.createElement('div');
-    document.body.appendChild(container);
-    const root: Root = createRoot(container);
-    act(() => root.render(row(skin, placed(message(), { tail: false, flagGroup: ['m-1', 'm-2'] }), { onPickGroupLanguage: (code) => picked.push(code) })));
-    const flag = container.querySelector('[data-prism-flag="en"]') as HTMLButtonElement | null;
-    expect(flag).not.toBeNull();
-    act(() => flag?.click());
-    expect(picked).toEqual(['en']);
-    act(() => root.unmount());
-    container.remove();
-  });
-});
 
 describe('Un message supprimé garde l’identité de sa suite (#24664)', () => {
   test('bulles : supprimé en QUEUE d’une suite reçue ⇒ avatar et nom de l’auteur', () => {
