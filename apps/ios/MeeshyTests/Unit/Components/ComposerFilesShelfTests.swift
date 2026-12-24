@@ -11,9 +11,9 @@ final class ComposerFilesShelfTests: XCTestCase {
     private static let me = "6a9e11d7c2b84f0193ac55e1"
 
     private static func file(_ id: String, name: String, mime: String, kind: ConversationMediaKind = .document,
-                             sender: String = "6a9e11d7c2b84f0193ac55e2", senderName: String? = "Léa",
+                             sender: String = "6a9e11d7c2b84f0193ac55e2", senderName: String? = "Léa", conversation: String = "conv",
                              at date: Date = Date(timeIntervalSince1970: 1_796_000_000)) -> ShareableFileAttachment {
-        ShareableFileAttachment(attachmentId: id, conversationId: "conv", senderId: sender, senderName: senderName,
+        ShareableFileAttachment(attachmentId: id, conversationId: conversation, senderId: sender, senderName: senderName,
                                 name: name, mimeType: mime, fileUrl: "/api/v1/attachments/file/\(id)", fileSize: 1_000,
                                 kind: kind, passedAt: date)
     }
@@ -189,6 +189,94 @@ final class ComposerFilesShelfTests: XCTestCase {
         XCTAssertEqual(model.files.count, 4)
     }
 
+    // MARK: - Les conversations verrouillées (#26286)
+
+    /// Un fichier de chaque type dans une conversation verrouillée, à côté des quatre d'une conversation ouverte.
+    private static let locked = [
+        file("l1", name: "Contrat-secret.pdf", mime: "application/pdf", conversation: "verrou"),
+        file("l2", name: "Interview-secret.m4a", mime: "audio/mp4", kind: .audio, conversation: "verrou"),
+        file("l3", name: "Note-secret.docx", mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", conversation: "verrou"),
+        file("l4", name: "Photos-secret.zip", mime: "application/zip", conversation: "verrou"),
+    ]
+
+    @MainActor
+    private func makeModel(_ locks: LocksDouble, reads: ReadCounter = ReadCounter()) -> ComposerRecentFilesModel {
+        ComposerRecentFilesModel(read: { await reads.next(Self.locked + Self.all) }, locks: { locks.value }, notificationCenter: locks.center)
+    }
+
+    @MainActor
+    func test_lockedConversation_isInNoChip_norInTheSearch() async {
+        let model = makeModel(LocksDouble(ids: ["verrou"]))
+        await model.load()
+
+        let served: [(ComposerFilesFilter, [String])] = [(.recents, ["1", "2", "3", "4"]), (.pdf, ["1"]), (.sounds, ["2"]),
+                                                         (.documents, ["3"]), (.archives, ["4"])]
+        for (chip, ids) in served {
+            XCTAssertEqual(ComposerFilesShelf.shown(model.files, filter: chip).map(\.attachmentId), ids, chip.rawValue)
+        }
+        XCTAssertTrue(ComposerFilesShelf.matching(model.files, words: ComposerContactQuery("secret")).isEmpty, "la recherche")
+    }
+
+    /// Au démarrage : rien ne se montre, rien ne se conclut ; les verrous lus, la liste arrive d'elle-même.
+    @MainActor
+    func test_locksNotReadYet_showsNothing_concludesNothing_thenServes() async throws {
+        let locks = LocksDouble(ids: [], isKnown: false)
+        let model = makeModel(locks)
+        await model.load()
+
+        XCTAssertTrue(model.files.isEmpty)
+        XCTAssertFalse(model.isLoaded, "« Aucun fichier » ne se dit pas avant de savoir")
+
+        locks.set(["verrou"])
+        try await until { model.isLoaded }
+        XCTAssertEqual(model.files.map(\.attachmentId), ["1", "2", "3", "4"])
+    }
+
+    @MainActor
+    func test_lockingAConversation_removesItsFilesAtOnce_unlockingBringsThemBack() async throws {
+        let locks = LocksDouble(ids: [])
+        let model = makeModel(locks)
+        await model.load()
+        XCTAssertEqual(model.files.count, 8)
+
+        locks.set(["verrou"])
+        XCTAssertEqual(model.files.map(\.attachmentId), ["1", "2", "3", "4"], "sans attendre la relecture")
+
+        locks.set([])
+        try await until { model.files.count == 8 }
+    }
+
+    /// La lecture partie avant le verrou rend après lui : elle ne ramène rien.
+    @MainActor
+    func test_lockingDuringARead_theLateReadBringsNothingBack() async throws {
+        let locks = LocksDouble(ids: [])
+        let model = ComposerRecentFilesModel(read: {
+            await MainActor.run { if locks.value.ids.isEmpty { locks.set(["verrou"]) } }
+            return Self.locked + Self.all
+        }, locks: { locks.value }, notificationCenter: locks.center)
+        await model.load()
+        try await until { model.isLoaded }
+        XCTAssertEqual(model.files.map(\.attachmentId), ["1", "2", "3", "4"])
+    }
+
+    /// Le verrou se relit au toucher, sans compter sur l'annonce.
+    @MainActor
+    func test_pick_conversationLockedSince_copiesNothing() async {
+        let locks = LocksDouble(ids: [])
+        let model = makeModel(locks)
+        await model.load()
+        locks.value = ConversationContentLocks(isKnown: true, ids: ["verrou"])
+        var copies = 0
+
+        let attached = await model.pick(Self.locked[0], attach: { _ in XCTFail("rien ne se joint") },
+                                        copy: { _ in copies += 1; return URL(fileURLWithPath: "/tmp/x.pdf") })
+
+        XCTAssertFalse(attached)
+        XCTAssertEqual(copies, 0)
+        XCTAssertFalse(model.mayTake(Self.locked[0]), "« Ajouter au Kernel » lit la même porte")
+        XCTAssertTrue(model.mayTake(Self.contrat))
+    }
+
     // MARK: - L'adresse d'où télécharger
 
     private static let now = Date(timeIntervalSince1970: 1_796_000_000)
@@ -285,6 +373,30 @@ final class ComposerFilesShelfTests: XCTestCase {
         let sent = String(localized: "composer.files.sent", defaultValue: "Envoyé", bundle: .main)
         let hier = String(localized: "composer.files.yesterday", defaultValue: "hier", bundle: .main)
         XCTAssertEqual(meta, "\(sent) · \(hier)")
+    }
+}
+
+@MainActor
+private func until(_ met: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
+    let deadline = ContinuousClock.now + .seconds(2)
+    while !met() {
+        guard ContinuousClock.now < deadline else { return XCTFail("jamais arrivé", file: file, line: line) }
+        try await Task.sleep(for: .milliseconds(5))
+    }
+}
+
+/// Les verrous de l'appareil, posés à la main, et l'annonce que fait le gestionnaire quand ils changent.
+@MainActor
+final class LocksDouble {
+    nonisolated deinit {}
+    let center = NotificationCenter()
+    var value: ConversationContentLocks
+
+    init(ids: Set<String>, isKnown: Bool = true) { value = ConversationContentLocks(isKnown: isKnown, ids: ids) }
+
+    func set(_ ids: Set<String>) {
+        value = ConversationContentLocks(isKnown: true, ids: ids)
+        center.post(name: .conversationContentLocksDidChange, object: nil)
     }
 }
 
