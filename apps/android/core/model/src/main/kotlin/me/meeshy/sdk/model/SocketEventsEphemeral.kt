@@ -62,16 +62,22 @@ data class ContentCaptureReport(
     val messageIds: List<String>,
     val kind: ContentCaptureKind,
     val captureId: String,
+    /**
+     * Le FIL était à l'écran, des messages visibles, qu'ils disparaissent ou non (#26335). [messageIds] peut alors être
+     * vide ; une passerelle antérieure refuse cette liste vide, et ce refus est définitif.
+     */
+    val threadVisible: Boolean = false,
 ) {
     /** Les champs de l'événement socket (la passerelle lit `conversationId` dans la charge). */
-    fun socketFields(): Map<String, Any> = mapOf(
-        "conversationId" to conversationId,
-        "messageIds" to messageIds,
-        "kind" to kind.wire,
-        "captureId" to captureId,
-    )
+    fun socketFields(): Map<String, Any> = buildMap {
+        put("conversationId", conversationId)
+        put("messageIds", messageIds)
+        put("kind", kind.wire)
+        put("captureId", captureId)
+        if (threadVisible) put("threadVisible", true)
+    }
 
-    fun body(): ContentCaptureRequest = ContentCaptureRequest(messageIds, kind.wire, captureId)
+    fun body(): ContentCaptureRequest = ContentCaptureRequest(messageIds, kind.wire, captureId, threadVisible.takeIf { it })
 
     companion object {
         /** La passerelle accepte 50 identifiants mais n'annonce que 10 avis par déclaration. */
@@ -87,18 +93,26 @@ data class ContentCaptureReport(
         /** Un identifiant NEUF par capture d'écran. */
         fun newCaptureId(): String = "cap_" + UUID.randomUUID().toString().replace("-", "").lowercase()
 
-        /** Les déclarations d'UNE capture : déclarables seulement, dédoublonnées, un lot par conversation, [MAX_MESSAGES] au plus. */
+        /**
+         * Les déclarations d'UNE capture : déclarables seulement, dédoublonnées, un lot par conversation, [MAX_MESSAGES] au
+         * plus. Un fil de [threads] sans rien à déclarer part seul, sans message.
+         */
         fun reports(
             candidates: List<ContentCaptureCandidate>,
             kind: ContentCaptureKind,
             captureId: String,
-        ): List<ContentCaptureReport> =
-            candidates.filter { it.isDeclared }
+            threads: Set<String> = emptySet(),
+        ): List<ContentCaptureReport> {
+            val declared = candidates.filter { it.isDeclared }
                 .distinctBy { it.conversationId to it.messageId }
                 .groupBy { it.conversationId }
-                .flatMap { (conversationId, group) ->
-                    group.map { it.messageId }.chunked(MAX_MESSAGES)
-                        .map { ContentCaptureReport(conversationId, it, kind, captureId) }
-                }
+            val withMessages = declared.flatMap { (conversationId, group) ->
+                group.map { it.messageId }.chunked(MAX_MESSAGES)
+                    .map { ContentCaptureReport(conversationId, it, kind, captureId, threadVisible = conversationId in threads) }
+            }
+            val alone = threads.filter { it.isNotEmpty() && it !in declared }
+                .map { ContentCaptureReport(it, emptyList(), kind, captureId, threadVisible = true) }
+            return withMessages + alone
+        }
     }
 }

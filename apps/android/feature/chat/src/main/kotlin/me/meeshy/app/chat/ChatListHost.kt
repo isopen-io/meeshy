@@ -61,6 +61,9 @@ import kotlinx.coroutines.launch
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.reading.focal.FocalMetrics
 import me.meeshy.sdk.model.reading.mode.ConversationReadingMode
+import me.meeshy.app.chat.capture.ReportMessagesOnScreen
+import me.meeshy.app.chat.capture.ThreadSurface
+import me.meeshy.app.chat.capture.visibleMessageIds
 import me.meeshy.app.chat.piece.MessagePieceOverlay
 import me.meeshy.ui.component.bubble.LocalBubbleFileTransfers
 import me.meeshy.ui.component.permission.rememberPermissionFlow
@@ -403,12 +406,7 @@ internal fun ChatListHost(
     // #13995 — la preuve d'affichage de la flamme-œil : les bulles que le fil MONTRE.
     val shownItems by rememberUpdatedState(renderedItems)
     LaunchedEffect(listState) {
-        snapshotFlow {
-            val items = shownItems
-            listState.layoutInfo.visibleItemsInfo.mapNotNull { info ->
-                (items.getOrNull(info.index) as? ChatListItem.Message)?.bubble?.messageId
-            }
-        }
+        snapshotFlow { listState.visibleMessageIds(shownItems) }
             .distinctUntilChanged()
             .collect { ids -> actions.noteDisplayed(ids) }
     }
@@ -663,12 +661,18 @@ internal fun ChatListHost(
             host.chrome.listGate?.setAsleep(!threadVisible)
             onDispose { host.chrome.listGate?.setAsleep(false) }
         }
+        val covered = media.active != null || pieceOverlay != null || openedDocument != null
+        ReportMessagesOnScreen(
+            listState,
+            isShown = threadVisible && !covered,
+            note = { ids -> actions.noteOnScreen(ThreadSurface.LIST, ids) },
+        ) { it.visibleMessageIds(shownItems) }
         AnimatedVisibility(
             visible = riverMode,
             enter = fadeIn(tween(modeFadeMs)),
             exit = fadeOut(tween(modeFadeMs)),
         ) {
-            RiverScreen(host = host, pane = riverPane, topInset = topInset, bottomInset = bottomInset, rowActions = rowActions, audioPlayer = audioPlayer)
+            RiverScreen(host = host, pane = riverPane, topInset = topInset, bottomInset = bottomInset, rowActions = rowActions, audioPlayer = audioPlayer, isCovered = covered)
         }
     }
     }

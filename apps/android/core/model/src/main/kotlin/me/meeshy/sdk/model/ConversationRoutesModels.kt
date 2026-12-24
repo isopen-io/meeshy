@@ -95,12 +95,16 @@ data class InviteConversationMemberRequest(val userId: String)
 @Serializable
 data class BulkHideForMeRequest(val messageIds: List<String>)
 
-/** Corps de `POST /conversations/{id}/messages/capture` (#9617) : au plus [MAX_MESSAGES] messages, une nature de capture. */
+/**
+ * Corps de `POST /conversations/{id}/messages/capture` (#9617) : au plus [MAX_MESSAGES] messages, une nature de capture.
+ * [threadVisible] déclare le fil lui-même (#26335) : la liste peut alors être vide, et [captureId] devient obligatoire.
+ */
 @Serializable
 data class ContentCaptureRequest(
     val messageIds: List<String>,
     val kind: String,
     val captureId: String? = null,
+    val threadVisible: Boolean? = null,
 ) {
     companion object {
         const val MAX_MESSAGES: Int = 50

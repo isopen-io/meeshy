@@ -145,4 +145,72 @@ class ContentCaptureTrackerTest {
 
         assertThat(tracker.isRecording).isFalse()
     }
+
+    @Test
+    fun `a screenshot of an ordinary thread declares the thread under its id (#26335)`() {
+        val out = ContentCaptureTracker().screenshot(emptyList(), "cap_aaaaaaaa", threads = setOf("c1"))
+
+        assertThat(out.single().messageIds).isEmpty()
+        assertThat(out.single().threadVisible).isTrue()
+        assertThat(out.single().captureId).isEqualTo("cap_aaaaaaaa")
+    }
+
+    @Test
+    fun `a recording says each thread it crossed once, under the id of its start`() {
+        val tracker = ContentCaptureTracker()
+
+        val start = tracker.recordingStarted(emptyList(), "cap_rec00001", 0, threads = setOf("a"))
+        val same = tracker.note(emptyList(), 60_000, threads = setOf("a"))
+        val other = tracker.note(emptyList(), 61_000, threads = setOf("b"))
+        val back = tracker.note(emptyList(), 120_000, threads = setOf("a"))
+
+        assertThat(start.single().conversationId).isEqualTo("a")
+        assertThat(same).isEmpty()
+        assertThat(other.single().conversationId).isEqualTo("b")
+        assertThat(other.single().captureId).isEqualTo("cap_rec00001")
+        assertThat(back).isEmpty()
+    }
+
+    @Test
+    fun `a thread left before its turn is still said when the turn comes`() {
+        val tracker = ContentCaptureTracker()
+        tracker.recordingStarted(visible(1), "cap_rec00001", 0)
+
+        assertThat(tracker.note(emptyList(), 1_000, threads = setOf("c1"))).isEmpty()
+        val out = tracker.note(emptyList(), 10_000)
+
+        assertThat(out.single().threadVisible).isTrue()
+        assertThat(out.single().messageIds).isEmpty()
+    }
+
+    @Test
+    fun `a later lot on a thread still on screen says the thread again, at no cost`() {
+        val tracker = ContentCaptureTracker()
+        tracker.recordingStarted(emptyList(), "cap_rec00001", 0, threads = setOf("c1"))
+
+        val out = tracker.note(visible(1), 10_000, threads = setOf("c1"))
+
+        assertThat(out.single().messageIds).containsExactly(oid(1))
+        assertThat(out.single().threadVisible).isTrue()
+    }
+
+    @Test
+    fun `a recording that ends says the thread that was waiting and forgets it`() {
+        val tracker = ContentCaptureTracker()
+        tracker.recordingStarted(visible(1), "cap_rec00001", 0)
+        tracker.note(emptyList(), 1_000, threads = setOf("c1"))
+
+        assertThat(tracker.recordingEnded(emptyList(), 2_000).single().threadVisible).isTrue()
+        assertThat(tracker.recordingStarted(emptyList(), "cap_rec00002", 3_000, threads = setOf("c1")).single().captureId).isEqualTo("cap_rec00002")
+    }
+
+    @Test
+    fun `a thread whose declaration did not leave becomes due again`() {
+        val tracker = ContentCaptureTracker()
+        val lost = tracker.recordingStarted(emptyList(), "cap_rec00001", 0, threads = setOf("c1")).single()
+
+        tracker.reportFailed(lost)
+
+        assertThat(tracker.note(emptyList(), 10_000, threads = setOf("c1")).single().threadVisible).isTrue()
+    }
 }

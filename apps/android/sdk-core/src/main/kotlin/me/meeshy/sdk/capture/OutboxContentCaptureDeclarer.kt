@@ -44,15 +44,17 @@ public data class ReportContentCapturePayload(
     val messageIds: List<String>,
     val kind: String,
     val captureId: String,
+    /** Absent des lignes écrites avant #26335 : décodé faux. */
+    val threadVisible: Boolean = false,
 ) {
     public fun report(): ContentCaptureReport? {
         val sort = ContentCaptureKind.entries.firstOrNull { it.wire == kind } ?: return null
-        return ContentCaptureReport(conversationId, messageIds, sort, captureId)
+        return ContentCaptureReport(conversationId, messageIds, sort, captureId, threadVisible)
     }
 
     public companion object {
         public fun of(report: ContentCaptureReport): ReportContentCapturePayload =
-            ReportContentCapturePayload(report.conversationId, report.messageIds, report.kind.wire, report.captureId)
+            ReportContentCapturePayload(report.conversationId, report.messageIds, report.kind.wire, report.captureId, report.threadVisible)
     }
 }
 

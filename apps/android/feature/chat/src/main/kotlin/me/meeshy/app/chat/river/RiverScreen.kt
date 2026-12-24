@@ -40,6 +40,8 @@ import me.meeshy.app.chat.ChatVoicePlayback
 import me.meeshy.app.chat.ChatHostContext
 import me.meeshy.app.chat.ChatMessageRowActions
 import me.meeshy.app.chat.TypingIndicator
+import me.meeshy.app.chat.capture.ReportMessagesOnScreen
+import me.meeshy.app.chat.capture.ThreadSurface
 import me.meeshy.sdk.model.reading.mode.ConversationReadingMode
 import me.meeshy.sdk.model.reading.river.RiverColumnLayout
 import me.meeshy.sdk.model.reading.river.RiverConversationMapping
@@ -82,6 +84,8 @@ internal fun RiverScreen(
     /** Les actions de rangée du fil : les pièces, la citation et la story d'une bulle s'ouvrent par les MÊMES. */
     rowActions: ChatMessageRowActions = ChatMessageRowActions(),
     audioPlayer: ChatVoicePlayback? = null,
+    /** Un plein écran est posé dessus : la Rivière ne montre plus rien à une capture. */
+    isCovered: Boolean = false,
 ) {
     val state = host.state
     val bubbles = state.messages
@@ -107,6 +111,15 @@ internal fun RiverScreen(
         RiverRenderingBuilder.build(geometry, bubbles, storyRing = { StoryRingState.None })
     }
     val latestRendering = rememberUpdatedState(rendering)
+    ReportMessagesOnScreen(
+        pane.listState,
+        isShown = !isCovered,
+        note = { ids -> host.actions.noteOnScreen(ThreadSurface.RIVER, ids) },
+    ) { list ->
+        list.layoutInfo.visibleItemsInfo.mapNotNull { item ->
+            RiverFraming.rankOfKey(item.key)?.let { latestRendering.value.bubbleByRank[it]?.messageId }
+        }
+    }
 
     val edgeBefore = remember { pane.edgeBounceToken }
     LaunchedEffect(pane.edgeBounceToken) { if (pane.edgeBounceToken != edgeBefore) haptics.light() }

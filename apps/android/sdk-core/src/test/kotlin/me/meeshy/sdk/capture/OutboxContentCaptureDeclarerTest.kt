@@ -108,4 +108,25 @@ class OutboxContentCaptureDeclarerTest {
     fun `an unreadable payload is a permanent failure`() = runTest {
         assertThat(handler(Result.success(emptyList())).send(row(payload = "{nope"))).isInstanceOf(SendResult.PermanentFailure::class.java)
     }
+
+    @Test
+    fun `a thread declared without a message survives the queue, an older row reads without it`() {
+        val thread = ContentCaptureReport("c1", emptyList(), ContentCaptureKind.RECORDING, "cap_12345678", threadVisible = true)
+        val written = json.encodeToString(ReportContentCapturePayload.serializer(), ReportContentCapturePayload.of(thread))
+        val older = """{"conversationId":"c1","messageIds":["0123456789abcdef01234567"],"kind":"screenshot","captureId":"cap_12345678"}"""
+
+        assertThat(json.decodeFromString<ReportContentCapturePayload>(written).report()).isEqualTo(thread)
+        assertThat(json.decodeFromString<ReportContentCapturePayload>(older).report()).isEqualTo(report)
+    }
+
+    @Test
+    fun `an older gateway that refuses an empty list is not asked twice, a gateway that keeps the trace is done`() = runTest {
+        val thread = ContentCaptureReport("c1", emptyList(), ContentCaptureKind.SCREENSHOT, "cap_12345678", threadVisible = true)
+        val payload = json.encodeToString(ReportContentCapturePayload.serializer(), ReportContentCapturePayload.of(thread))
+
+        listOf("VALIDATION_ERROR", "HTTP_400").forEach {
+            assertThat(handler(Result.failure(ContentCaptureRefusal(it))).send(row(payload = payload))).isInstanceOf(SendResult.PermanentFailure::class.java)
+        }
+        assertThat(handler(Result.success(emptyList())).send(row(payload = payload))).isEqualTo(SendResult.Success)
+    }
 }
