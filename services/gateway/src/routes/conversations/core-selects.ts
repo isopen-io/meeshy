@@ -358,6 +358,7 @@ export const conversationListQuerySelect = (viewerId: string) => ({
   isAnnouncementChannel: true,
   slowModeSeconds: true,
   messageLifetimeSeconds: true,
+  sharedBackground: true,
   autoTranslateEnabled: true,
   // #10720 — le chiffrement est optionnel par conversation : la fiche le lit ici.
   encryptionMode: true,

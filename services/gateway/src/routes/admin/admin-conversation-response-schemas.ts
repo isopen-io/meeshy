@@ -60,6 +60,7 @@ const reglages = {
     isAnnouncementChannel: booleenNul,
     slowModeSeconds: { type: 'number', nullable: true },
     messageLifetimeSeconds: { type: 'integer', nullable: true },
+    sharedBackground: { type: 'object', nullable: true, additionalProperties: true },
     autoTranslateEnabled: booleenNul,
     encryptionMode: chaineNulle,
   },

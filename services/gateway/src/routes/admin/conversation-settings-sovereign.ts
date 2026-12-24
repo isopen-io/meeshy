@@ -77,7 +77,9 @@ import {
   broadcastConversationUpdated,
   type ConversationMetadataBody,
 } from '../../services/conversations/conversation-metadata-update';
-import { refuseMessageLifetime } from '../../services/conversations/conversationUpdateRights';
+import { refuseSovereignCommonSettings } from '../../services/conversations/conversationUpdateRights';
+import { decideSharedBackground } from '../../services/conversations/sharedBackgroundSetting';
+import { servedSharedBackground } from '../../services/appearance/sharedBackground';
 import { announceParticipantRoleUpdated } from '../conversations/participant-role-core';
 import { participantListUserSelect } from '../conversations/utils/participant-projection';
 import { CONVERSATION_METADATA_SELECT, serveConversationMetadata } from './conversation-metadata';
@@ -239,9 +241,9 @@ export function registerConversationSettingsSovereignRoutes(fastify: FastifyInst
       if (avant.type === 'direct' && REGLAGES_DE_HIERARCHIE.some((champ) => metadonnees[champ] !== undefined)) {
         return sendForbidden(reply, 'Un tête-à-tête n\'a pas de hiérarchie d\'écriture : ces réglages ne s\'y appliquent pas');
       }
-      // #26334 — un tête-à-tête se règle par ses deux membres, pas depuis l'administration.
-      const refusDeDuree = refuseMessageLifetime({ body: metadonnees, conversationType: avant.type, isLivingMember: false });
-      if (refusDeDuree) return sendForbidden(reply, refusDeDuree.message, { code: refusDeDuree.code });
+      // #26334, #26356 — un tête-à-tête se règle par ses deux membres, pas depuis l'administration.
+      const refusDuReglage = refuseSovereignCommonSettings({ body: metadonnees, conversationType: avant.type });
+      if (refusDuReglage) return sendForbidden(reply, refusDuReglage.message, { code: refusDuReglage.code });
       if (avant.encryptionMode === 'e2ee' && metadonnees.autoTranslateEnabled === true) {
         return sendBadRequest(reply, 'Auto-translation cannot be enabled on an end-to-end encrypted conversation', {
           code: 'E2EE_NO_TRANSLATION',
@@ -255,9 +257,14 @@ export function registerConversationSettingsSovereignRoutes(fastify: FastifyInst
         return sendError(reply, 409, 'Une conversation obsolète ne se rouvre pas : créez-en une nouvelle', { code: 'CONVERSATION_OBSOLETE' });
       }
 
-      const { updateData, changedFields } = composeConversationUpdate(metadonnees);
-      const maintenant = new Date();
       const adminId = acteurId(request);
+      const fond = await decideSharedBackground(fastify.prisma, {
+        input: metadonnees.sharedBackground, conversationId, userId: adminId, chooser: { kind: 'sovereign' },
+      });
+      if (fond.kind === 'refused') return sendError(reply, fond.refusal.status, fond.refusal.message, { code: fond.refusal.code });
+
+      const { updateData, changedFields } = composeConversationUpdate({ ...metadonnees, sharedBackground: fond.value });
+      const maintenant = new Date();
       // Refermer un fil déjà fermé ne réécrit ni la date ni l'auteur de la
       // fermeture : l'histoire du conteneur garde son premier geste.
       const ferme = closed === true && !avant.closedAt;
@@ -313,7 +320,9 @@ export function registerConversationSettingsSovereignRoutes(fastify: FastifyInst
         });
       }
 
-      const avantParChamp: Record<string, unknown> = { ...avant, closed: avant.closedAt !== null };
+      const avantParChamp: Record<string, unknown> = {
+        ...avant, closed: avant.closedAt !== null, sharedBackground: servedSharedBackground(avant.sharedBackground),
+      };
       const demandes: Record<string, unknown> = { ...data, ...(closed !== undefined && { closed }) };
       const changes = Object.fromEntries(
         Object.keys(demandes)

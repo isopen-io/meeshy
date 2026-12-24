@@ -49,7 +49,7 @@ export type AppearanceGuardParams = {
 
 const ok = (appearance: ConversationAppearance): AppearanceGuardOutcome => ({ kind: 'ok', appearance });
 
-async function designOwned({ prisma, index, userId }: AppearanceGuardParams, pack: string, design: string): Promise<boolean> {
+export async function designOwned({ prisma, index, userId }: Pick<AppearanceGuardParams, 'prisma' | 'index' | 'userId'>, pack: string, design: string): Promise<boolean> {
   const entry = index.entries('wallpaper').find((candidate) => candidate.slug === pack && !candidate.hidden);
   if (entry === undefined || !index.itemKeys(entry).includes(design)) return false;
   if (isFreePack(entry)) return true;

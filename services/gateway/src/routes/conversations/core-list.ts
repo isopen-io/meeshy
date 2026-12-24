@@ -14,10 +14,7 @@ import { logWarn } from '../../utils/logger';
 import { participantAccountClosure, resolveParticipantAvatar, resolveParticipantDisplayName } from '@meeshy/shared/utils/participant-helpers';
 import { canViewExactMemberCount, presentMemberCount } from '@meeshy/shared/utils/member-visibility';
 import { memberCountServedToViewer, membersServedToViewer } from '../../services/guests/guestMemberVisibility';
-import {
-  generateDefaultConversationTitle,
-  resolveUserLanguagesOrdered
-} from '@meeshy/shared/utils/conversation-helpers';
+import { generateDefaultConversationTitle, resolveUserLanguagesOrdered } from '@meeshy/shared/utils/conversation-helpers';
 import { buildLastMessagePreviewTranslations } from './utils/last-message-preview';
 import { loadConversationListActivity } from './utils/list-activity';
 import { loadRankedConversationPage } from './utils/list-rank';
@@ -61,6 +58,7 @@ import { servedMessageRequest, withoutRequestFields, type MessageRequestListMode
 import { conversationListScope, emptyDirectVisibility, withExternalVisibility, withViewerRequests } from './utils/list-viewer-scope';
 import { announcesCapability, appendVary, CLIENT_CAPABILITIES, CLIENT_CAPABILITIES_HEADER } from '../../utils/client-capabilities';
 import { participantProfileDecor } from '../../services/appearance/profileDecor';
+import { servedSharedBackground } from '../../services/appearance/sharedBackground';
 import { accountIdentityVersion, authorProfileDecor } from '../../services/appearance/authorProfileDecor';
 import { withIdentityRefs } from './list-identity-refs';
 import { identityLookupRemaining } from '../../utils/identity-lookup-budget';
@@ -846,6 +844,7 @@ export function registerConversationListRoute(
           }), authRequest.authContext),
           participants: membersServedToViewer(membersWithUser, authRequest.authContext),
           title: displayTitle,
+          sharedBackground: servedSharedBackground(conversation.sharedBackground),
           // Prisme Linguistique de la ligne de liste. Ces deux champs sont posés
           // au niveau CONVERSATION et non dans `lastMessage` parce que c'est là
           // que le client les attend depuis toujours
