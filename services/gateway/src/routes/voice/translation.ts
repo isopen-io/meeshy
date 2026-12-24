@@ -769,7 +769,7 @@ export function registerTranslationRoutes(
           ...errorResponseSchema
         },
         403: {
-          description: 'End-to-end encrypted attachment (E2EE_NOT_TRANSCRIBABLE), audio transcription consent missing (AUDIO_TRANSCRIPTION_NOT_ENABLED), or protected attachment: view-once, blurred or ephemeral (PROTECTED_NOT_TRANSCRIBABLE)',
+          description: 'End-to-end encrypted attachment (E2EE_NOT_TRANSCRIBABLE), audio transcription consent missing (AUDIO_TRANSCRIPTION_NOT_ENABLED), or protected attachment (view-once, blurred or ephemeral) not opened yet by the caller (PROTECTED_NOT_TRANSCRIBABLE)',
           ...errorResponseSchema
         },
         404: {

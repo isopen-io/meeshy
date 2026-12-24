@@ -9,6 +9,7 @@ import { ConsentValidationService } from '../../services/ConsentValidationServic
 import { attachmentTranslateSelect } from '../../services/attachments/attachmentIncludes';
 import { resolveAttachmentReadVerdict, denyAttachmentRead } from '../../services/attachments/attachmentReadVerdict';
 import { serverReadsAttachmentCarrier } from '../../services/attachments/attachmentCarrierServerReadable';
+import { attachmentSideContentIsProducible } from '../../services/attachments/attachmentSideContentAdmission';
 import { pieceReaderOf, sideContentProducibleForReader } from '../../services/attachments/protectedPieceOpening';
 import { messageAttachmentSchema, errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import type { AttachmentParams, TranslateBody, TranscribeBody } from './types';
@@ -226,11 +227,14 @@ export async function registerTranslationRoutes(
           return sendForbidden(reply, 'PROTECTED_NOT_TRANSLATABLE', { code: 'PROTECTED_NOT_TRANSLATABLE', message: 'Protected attachments cannot be translated before they are opened' });
         }
 
+        // Une tâche asynchrone garde chez le traducteur le vocal et son texte : une pièce protégée se traduit dans la réponse.
+        const mayOutliveTheRequest = await attachmentSideContentIsProducible(prisma, attachmentId);
+
         const result = await translateService.translate(userId, attachmentId, {
           targetLanguages: body.targetLanguages,
           sourceLanguage: body.sourceLanguage,
           generateVoiceClone: body.generateVoiceClone,
-          async: body.async,
+          async: mayOutliveTheRequest ? body.async : false,
           webhookUrl: body.webhookUrl,
           priority: body.priority
         }, attachment);

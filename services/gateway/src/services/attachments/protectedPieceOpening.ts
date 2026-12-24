@@ -79,6 +79,7 @@ async function openersOf(
   const members = await withoutDeadShareLinks(prisma, await prisma.participant.findMany({
     where: { id: { in: [...proven] }, conversationId: message.conversationId, ...ADMITTED_FILE_READER_WHERE },
     select: { id: true, userId: true, ...LINKED_READER_SELECT },
+    take: proven.size,
   }), now);
   const still = await Promise.all(members.map((member) => readerStillReadsBytes(prisma, {
     messageId: message.id, message, attachmentIsViewOnce: piece.isViewOnce, readerParticipantId: member.id, now,

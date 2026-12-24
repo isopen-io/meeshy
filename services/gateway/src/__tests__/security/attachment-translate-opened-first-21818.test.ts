@@ -21,10 +21,11 @@ import { registerTranslationRoutes } from '../../routes/attachments/translation'
 const PLAIN = { isViewOnce: false, isBlurred: false, effectFlags: 0, isEncrypted: false, encryptionMode: null };
 const READER = { id: 'p1', userId: 'u1' };
 
-async function ask(action: string, carrier: object, listened: boolean) {
+async function ask(action: string, carrier: object, listened: boolean, payload: object = {}) {
   const reached = jest.fn();
+  const options: unknown[] = [];
   const service = {
-    translate: async () => { reached(); return { success: true, data: { status: 'processing' } }; },
+    translate: async (_userId: string, _id: string, asked: unknown) => { reached(); options.push(asked); return { success: true, data: { status: 'processing' } }; },
     getAttachmentWithTranscription: async () => { reached(); return { attachment: { id: 'a' }, transcription: null, translatedAudios: [] }; },
     transcribeAttachment: async () => ({ taskId: 't', attachment: { id: 'a' } }),
   };
@@ -41,9 +42,9 @@ async function ask(action: string, carrier: object, listened: boolean) {
   await registerTranslationRoutes(app, async (request: any) => {
     request.authContext = { isAuthenticated: true, isAnonymous: false, userId: READER.userId };
   }, prisma as never, service as never);
-  const response = await app.inject({ method: 'POST', url: `/attachments/a/${action}`, payload: { targetLanguages: ['en'] } });
+  const response = await app.inject({ method: 'POST', url: `/attachments/a/${action}`, payload: { targetLanguages: ['en'], ...payload } });
   await app.close();
-  return { status: response.statusCode, code: response.json().code, reached: reached.mock.calls.length };
+  return { status: response.statusCode, code: response.json().code, reached: reached.mock.calls.length, options };
 }
 
 describe.each([
@@ -59,10 +60,22 @@ describe.each([
     ['floutée', { isBlurred: true }],
     ['éphémère', { expiresAt: new Date(Date.now() + 60_000) }],
   ])('une pièce %s pas encore ouverte est refusée, sans rien demander', async (_name, carrier) => {
-    await expect(ask(action, carrier, false)).resolves.toEqual({ status: 403, code, reached: 0 });
+    await expect(ask(action, carrier, false)).resolves.toEqual({ status: 403, code, reached: 0, options: [] });
   });
 
   it('une pièce floutée que ce lecteur a écoutée part au service', async () => {
     await expect(ask(action, { isBlurred: true }, true)).resolves.toMatchObject({ status: 200, reached: 1 });
+  });
+});
+
+describe('POST /attachments/:id/translate, en tâche asynchrone', () => {
+  it('reste asynchrone pour une pièce ordinaire', async () => {
+    const { options } = await ask('translate', {}, false, { async: true });
+    expect(options).toEqual([expect.objectContaining({ async: true })]);
+  });
+
+  it('se fait dans la réponse pour une pièce protégée : rien ne reste chez le traducteur', async () => {
+    const { options } = await ask('translate', { isBlurred: true }, true, { async: true });
+    expect(options).toEqual([expect.objectContaining({ async: false })]);
   });
 });

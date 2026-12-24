@@ -54,6 +54,7 @@ import { readerSignedPlanBestEffort } from './readerSignedDelivery';
 import { offlineSignedPayload } from './offlineSignedPayload';
 import { flooredMessageContext, flooredTarget, pieceTextAudience } from './flooredAudience';
 import { mediaSideContentMayTravel } from '../services/attachments/mediaSideContent';
+import { emitOpenedPieceUpdated, emitPieceProcessingFailed } from './protectedPieceEvents';
 import { emitAttachmentUpdated } from './emitAttachmentUpdated';
 import { buildTranslationEvent } from './buildTranslationEvent';
 import { deliverTextTranslation, type TextTranslationReady } from './deliverTextTranslation';
@@ -99,8 +100,6 @@ import type {
   SocketIOResponse,
   MessageType,
   TranslationFailedEventData,
-  AudioTranslationFailedEventData,
-  TranscriptionFailedEventData,
   AudioTranslationEventData,
   SocketIOMessage,
 } from '@meeshy/shared/types/socketio-events';
@@ -2214,30 +2213,11 @@ export class MeeshySocketIOManager {
     error: string;
     errorCode?: string;
   }): Promise<void> {
-    try {
-      const msg = await this.prisma.message.findUnique({
-        where: { id: data.messageId },
-        select: { conversationId: true },
-      });
-      if (!msg) return;
-      const payload: AudioTranslationFailedEventData = {
-        messageId: data.messageId,
-        attachmentId: data.attachmentId,
-        conversationId: msg.conversationId,
-        error: data.error,
-        errorCode: data.errorCode,
-        taskId: data.taskId,
-      };
-      this.io.to(ROOMS.conversation(msg.conversationId)).emit(SERVER_EVENTS.AUDIO_TRANSLATION_FAILED, payload);
-      logger.warn('audio:translation-failed broadcast', {
-        messageId: data.messageId,
-        attachmentId: data.attachmentId,
-        conversationId: msg.conversationId,
-        error: data.error,
-      });
-    } catch (error) {
-      logger.error('failed to broadcast audio:translation-failed', { data, error });
-    }
+    logger.warn('audio_translation_failed', { messageId: data.messageId, attachmentId: data.attachmentId, error: data.error });
+    await emitPieceProcessingFailed({
+      io: this.io, prisma: this.prisma, event: SERVER_EVENTS.AUDIO_TRANSLATION_FAILED, failure: data,
+      onError: (error) => logger.error('failed to announce audio_translation_failed', { messageId: data.messageId, error }),
+    });
   }
 
   private async _handleTranscriptionFailed(data: {
@@ -2247,30 +2227,11 @@ export class MeeshySocketIOManager {
     error: string;
     errorCode?: string;
   }): Promise<void> {
-    try {
-      const msg = await this.prisma.message.findUnique({
-        where: { id: data.messageId },
-        select: { conversationId: true },
-      });
-      if (!msg) return;
-      const payload: TranscriptionFailedEventData = {
-        messageId: data.messageId,
-        attachmentId: data.attachmentId,
-        conversationId: msg.conversationId,
-        error: data.error,
-        errorCode: data.errorCode,
-        taskId: data.taskId,
-      };
-      this.io.to(ROOMS.conversation(msg.conversationId)).emit(SERVER_EVENTS.TRANSCRIPTION_FAILED, payload);
-      logger.warn('audio:transcription-failed broadcast', {
-        messageId: data.messageId,
-        attachmentId: data.attachmentId,
-        conversationId: msg.conversationId,
-        error: data.error,
-      });
-    } catch (error) {
-      logger.error('failed to broadcast audio:transcription-failed', { data, error });
-    }
+    logger.warn('transcription_failed', { messageId: data.messageId, attachmentId: data.attachmentId, error: data.error });
+    await emitPieceProcessingFailed({
+      io: this.io, prisma: this.prisma, event: SERVER_EVENTS.TRANSCRIPTION_FAILED, failure: data,
+      onError: (error) => logger.error('failed to announce transcription_failed', { messageId: data.messageId, error }),
+    });
   }
 
   /**
@@ -2426,8 +2387,15 @@ export class MeeshySocketIOManager {
         // Whisper ou le TTS finissait de l'enrichir.
         select: attachmentSocketSelect,
       });
-      // #21818 — une pièce protégée n'annonce pas qu'un lecteur en a demandé le texte.
-      if (!fresh || !mediaSideContentMayTravel(fresh, fresh.message)) return;
+      if (!fresh) return;
+      // #21818 — le texte d'une pièce protégée n'arrive, et ne s'annonce, qu'à qui l'a ouverte.
+      if (!mediaSideContentMayTravel(fresh, fresh.message)) {
+        await emitOpenedPieceUpdated({
+          io: this.io, prisma: this.prisma, conversationId: normalizedConversationId, messageId, attachment: fresh,
+          onError: (error) => logger.error('protected attachment-updated withheld', error, { messageId, attachmentId }),
+        });
+        return;
+      }
       await emitAttachmentUpdated({
         io: this.io,
         prisma: this.prisma,

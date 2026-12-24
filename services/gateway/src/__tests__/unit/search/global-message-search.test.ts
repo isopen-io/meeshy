@@ -355,16 +355,13 @@ describe('GET /messages/search — la transcription répond aussi (#16958)', () 
     expect(body.data[0]).toMatchObject({ match: 'transcript', transcript: { text: 'on se voit à la plage', servedLanguage: 'fr' } });
   });
 
-  it("voile la transcription d'une pièce floutée", async () => {
-    const { body } = await search({ messages: [message(CONV_MINE, '', { messageType: 'audio', attachments: [voiceNote({ isBlurred: true })] })] }, 'plage', '', PROTECTION_CAPS);
-    expect(body.data[0]).toMatchObject({ match: 'transcript', isBlurred: true });
-  });
-
-  it("ne cherche jamais la transcription d'une pièce chiffrée, à vue unique ou éphémère", async () => {
+  it("ne cherche jamais la transcription d'une pièce chiffrée, à vue unique, floutée ou éphémère", async () => {
     const world: World = {
       messages: [
         message(CONV_MINE, '', { messageType: 'audio', attachments: [voiceNote({ isEncrypted: true })] }),
         message(CONV_MINE, '', { messageType: 'audio', attachments: [voiceNote({ isViewOnce: true })] }),
+        message(CONV_MINE, '', { messageType: 'audio', attachments: [voiceNote({ isBlurred: true })] }),
+        message(CONV_MINE, '', { messageType: 'audio', isBlurred: true, attachments: [voiceNote()] }),
         message(CONV_MINE, '', { messageType: 'audio', effectFlags: MESSAGE_EFFECT_FLAGS.EPHEMERAL, ephemeralDuration: 60, expiresAt: new Date(Date.now() + 60_000), attachments: [voiceNote()] }),
       ],
     };
