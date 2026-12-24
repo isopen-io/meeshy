@@ -56,3 +56,21 @@ describe('les courts-circuits de traduction ne journalisent pas le texte', () =>
     expect(journaled()).not.toContain('🔐');
   });
 });
+
+describe('un résultat que la passerelle ne sait pas traiter (#26284)', () => {
+  it('journalise ses identifiants, jamais le texte traduit', async () => {
+    journal.splice(0, journal.length);
+    const service = new MessageTranslationService({} as PrismaClient);
+    const receive = (service as unknown as { _handleTranslationCompleted: (data: unknown) => Promise<void> })
+      ._handleTranslationCompleted.bind(service);
+    Object.assign(service as object, { stats: { recordTranslationReceived: () => { throw new Error('panne'); }, incrementErrors: () => undefined } });
+
+    await receive({
+      taskId: 'task-9', targetLanguage: 'es',
+      result: { messageId: MSG_ID, translatedText: 'el código es 4471', sourceLanguage: 'fr', targetLanguage: 'es' },
+    });
+
+    expect(journaled()).toContain(MSG_ID);
+    expect(journaled()).not.toContain('4471');
+  });
+});
