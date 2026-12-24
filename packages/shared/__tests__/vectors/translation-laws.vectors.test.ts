@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest';
+
+import type { TranslationRequest, TranslationStage } from '../../types/translation-request.js';
+import { TranslationRequestSchema } from '../../types/translation-request.js';
+import { composeLanguageQuestion } from '../../utils/compose-language-question.js';
+import {
+  resolveTranslationDisplay,
+  trackLanguageForDisplay,
+  translationAction,
+  translationDisplayMode,
+  type TranslationDisplayInput,
+} from '../../utils/translation-display.js';
+import { resolveTranslationEngine, translationPrivacyNote, type TranslationEngineInput } from '../../utils/translation-engine.js';
+import {
+  TRANSLATION_REQUEST_MAX_SILENCE_MS,
+  expireSilentTranslationRequest,
+  reconcileTranslationRequest,
+  translationAnnouncement,
+  translationRequestKey,
+  translationRequestState,
+} from '../../utils/translation-request.js';
+import { runVectors } from './harness.js';
+
+type DisplayVector = TranslationDisplayInput & { readonly canRequest: boolean; readonly trackLanguages: readonly string[] };
+
+runVectors('translation-display', (input: DisplayVector) => {
+  const display = resolveTranslationDisplay(input);
+  return { display, action: translationAction(input), track: trackLanguageForDisplay(display, input.trackLanguages) };
+});
+runVectors('translation-engine', (input: TranslationEngineInput) => resolveTranslationEngine(input));
+runVectors('translation-request-state', (stages: readonly TranslationStage[]) => translationRequestState(stages));
+runVectors('translation-announcement', (input: Parameters<typeof translationAnnouncement>[0]) => translationAnnouncement(input));
+runVectors('compose-language-question', (input: Parameters<typeof composeLanguageQuestion>[0]) => composeLanguageQuestion(input));
+
+const request = (overrides: Partial<TranslationRequest> = {}): TranslationRequest => ({
+  target: { kind: 'message', id: 'm1' },
+  sourceLanguage: 'es',
+  targetLanguage: 'fr',
+  contentVersion: 'original',
+  engine: 'meeshy',
+  stages: [{ kind: 'text', state: 'running' }],
+  state: 'running',
+  failure: null,
+  requestedAt: '2026-12-24T10:00:00.000Z',
+  updatedAt: '2026-12-24T10:00:00.000Z',
+  ...overrides,
+});
+
+describe('la demande', () => {
+  it('a une clé par contenu, version et langue, quelle que soit la région', () => {
+    expect(translationRequestKey(request({ targetLanguage: 'fr-CA' }))).toBe(translationRequestKey(request()));
+    expect(translationRequestKey(request({ contentVersion: '2026-12-24T11:00:00.000Z' }))).not.toBe(translationRequestKey(request()));
+    expect(translationRequestKey(request({ target: { kind: 'message', id: 'm1', part: 'p' } }))).not.toBe(translationRequestKey(request()));
+  });
+
+  it('refuse tout champ qui porterait un texte', () => {
+    expect(TranslationRequestSchema.safeParse(request()).success).toBe(true);
+    expect(TranslationRequestSchema.safeParse({ ...request(), text: 'Hola' }).success).toBe(false);
+  });
+
+  it('ne reste jamais « en cours » sans nouvelle', () => {
+    const start = Date.parse(request().updatedAt);
+    expect(expireSilentTranslationRequest(request(), start + TRANSLATION_REQUEST_MAX_SILENCE_MS)).toEqual(request());
+    const expired = expireSilentTranslationRequest(request(), start + TRANSLATION_REQUEST_MAX_SILENCE_MS + 1);
+    expect(expired).toMatchObject({ state: 'failed', failure: 'timeout', stages: [{ kind: 'text', state: 'failed', failure: 'timeout' }] });
+  });
+
+  it('garde le texte arrivé quand seule la voix se tait', () => {
+    const silent = request({ stages: [{ kind: 'text', state: 'ready' }, { kind: 'voice', state: 'running' }] });
+    expect(expireSilentTranslationRequest(silent, Date.parse('2026-12-24T12:00:00.000Z')).state).toBe('partial');
+  });
+
+  it('un état conclu ne redevient en cours que par une demande plus récente', () => {
+    const done = request({ state: 'ready', stages: [{ kind: 'text', state: 'ready' }], updatedAt: '2026-12-24T10:01:00.000Z' });
+    const late = request({ updatedAt: '2026-12-24T10:02:00.000Z' });
+    expect(reconcileTranslationRequest(done, late)).toBe(done);
+    const retry = request({ requestedAt: '2026-12-24T10:03:00.000Z', updatedAt: '2026-12-24T10:03:00.000Z' });
+    expect(reconcileTranslationRequest(done, retry)).toBe(retry);
+  });
+
+  it('le résultat d’un ancien texte cède à la version servie', () => {
+    const old = request({ state: 'ready', updatedAt: '2026-12-24T12:00:00.000Z' });
+    const served = request({ contentVersion: '2026-12-24T11:00:00.000Z' });
+    expect(reconcileTranslationRequest(old, served)).toBe(served);
+    expect(reconcileTranslationRequest(old, null)).toBe(old);
+  });
+});
+
+describe('le mode avant le contenu', () => {
+  it('sans réglage, laisse la main aux règles du serveur', () => {
+    expect(translationDisplayMode({})).toEqual({ mode: 'rules', reason: 'server' });
+  });
+});
+
+it('la note de confidentialité nomme un seul moteur', () => {
+  expect([translationPrivacyNote('device'), translationPrivacyNote('meeshy'), translationPrivacyNote(null)]).toEqual([
+    'on-device',
+    'meeshy-server',
+    null,
+  ]);
+});
