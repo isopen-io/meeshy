@@ -37,6 +37,7 @@ import {
   type KernelCategory,
   type KernelFolder,
 } from '@meeshy/shared/types/kernel-kept';
+import type { KernelStateReason } from '@meeshy/shared/types/socketio-events/kernel';
 import {
   KERNEL_ITEM_SELECT,
   ensureKeptFolderKey,
@@ -161,7 +162,7 @@ export interface KernelSideEffects {
    * `origin` : le jeton opaque que l'appareil qui agit a joint à sa requête,
    * rendu tel quel pour qu'il reconnaisse SON écho ; absent ⇒ tout appareil verrouille.
    */
-  emitState(userId: string, reason: 'locked' | 'destroyed' | 'code-changed' | 'category-code-changed' | 'created', epoch: number, origin?: string): void;
+  emitState(userId: string, reason: KernelStateReason, epoch: number, origin?: string): void;
   /** Efface les parts d'un blob ; idempotent (une clé absente ne lève pas). */
   removeBlobs(keys: readonly string[]): Promise<void>;
 }

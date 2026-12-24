@@ -214,6 +214,33 @@ export const kernelCodeFinish = '/api/v1/me/kernel/code/finish';
 /** POST /api/v1/me/kernel/code/start */
 export const kernelCodeStart = '/api/v1/me/kernel/code/start';
 
+/** POST /api/v1/me/kernel/deposit-keys */
+export const kernelDepositKeys = '/api/v1/me/kernel/deposit-keys';
+
+/** POST /api/v1/me/kernel/deposits */
+export const kernelDeposits = '/api/v1/me/kernel/deposits';
+
+/** DELETE /api/v1/me/kernel/deposits/:id */
+export const kernelDepositsById = (id: string): string => `/api/v1/me/kernel/deposits/${encodeURIComponent(id)}`;
+
+/** POST /api/v1/me/kernel/deposits/:id/commit */
+export const kernelDepositsByIdCommit = (id: string): string => `/api/v1/me/kernel/deposits/${encodeURIComponent(id)}/commit`;
+
+/** PUT /api/v1/me/kernel/deposits/:id/parts/:n */
+export const kernelDepositsByIdPartsByN = (id: string, n: string): string => `/api/v1/me/kernel/deposits/${encodeURIComponent(id)}/parts/${encodeURIComponent(n)}`;
+
+/** POST /api/v1/me/kernel/deposits/convert */
+export const kernelDepositsConvert = '/api/v1/me/kernel/deposits/convert';
+
+/** POST /api/v1/me/kernel/deposits/discard */
+export const kernelDepositsDiscard = '/api/v1/me/kernel/deposits/discard';
+
+/** PUT /api/v1/me/kernel/deposit-setting */
+export const kernelDepositSetting = '/api/v1/me/kernel/deposit-setting';
+
+/** GET /api/v1/me/kernel/deposits/unconverted */
+export const kernelDepositsUnconverted = '/api/v1/me/kernel/deposits/unconverted';
+
 /** POST /api/v1/me/kernel/destroy */
 export const kernelDestroy = '/api/v1/me/kernel/destroy';
 
