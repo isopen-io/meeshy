@@ -68,6 +68,7 @@ class CallInAppBannerSemanticsTest {
         selectedFilter: VideoFilterPreset = VideoFilterPreset.Natural,
         callerPreview: (@androidx.compose.runtime.Composable () -> Unit)? = null,
         soundOffered: Boolean = false,
+        callerBackdrop: (@androidx.compose.runtime.Composable (Modifier) -> Unit)? = null,
     ) {
         rule.setContent {
             MeeshyTheme {
@@ -95,6 +96,7 @@ class CallInAppBannerSemanticsTest {
                     selectedFilter = selectedFilter,
                     callerPreview = callerPreview,
                     soundOffered = soundOffered,
+                    callerBackdrop = callerBackdrop,
                 )
             }
         }
@@ -325,5 +327,34 @@ class CallInAppBannerSemanticsTest {
 
         assertThat(spy.opened).isEqualTo(1)
         assertThat(checkNotNull(spy.origin).frame.height).isGreaterThan(resting.height)
+    }
+
+    // #24325 · iOS `CallPreviewBackdrop` — la vidéo de l'appelant tapisse la carte : tirée, la carte la découvre.
+
+    @Test fun `the caller video lines the whole card, and a pull uncovers more of the caller`() {
+        show(Spy(), isVideo = true, callerBackdrop = { modifier -> Box(modifier.testTag("backdrop")) })
+        val card = rule.onNode(hasContentDescription("Incoming call, Alice"))
+        val backdrop = rule.onNodeWithTag("backdrop")
+        val resting = backdrop.fetchSemanticsNode().boundsInRoot
+
+        val plate = card.fetchSemanticsNode().boundsInRoot
+        assertThat(resting.width).isWithin(1f).of(plate.width)
+        assertThat(resting.height).isWithin(1f).of(plate.height)
+        assertThat(resting.top).isWithin(1f).of(plate.top)
+
+        card.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, 60f))
+            moveBy(Offset(0f, 100f))
+        }
+        rule.waitForIdle()
+
+        assertThat(backdrop.fetchSemanticsNode().boundsInRoot.height).isGreaterThan(resting.height)
+        card.performTouchInput { up() }
+    }
+
+    @Test fun `without the caller's consent nothing lines the card`() {
+        show(Spy(), isVideo = true)
+        rule.onNodeWithTag("backdrop").assertDoesNotExist()
     }
 }
