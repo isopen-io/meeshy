@@ -548,6 +548,9 @@ export const callersIn = (contents, nsNames) => {
 // `applyKnownLiveExceptions` la fait rougir (PÉRIMÉE) le jour où son appelant
 // arrive — la déclaration doit alors partir dans le même commit.
 const PENDING_CLIENT_ENTRIES = {
+  // Les paires de langues traduites par défaut (#26319) : la passerelle les lit et les écrit, l'écran d'administration
+  // vient avec la mesure de la qualité.
+  'admin.translationDisplay': { issue: 26319, reason: 'GET et PUT /admin/translation-display — ouvrir ou fermer une paire en traduction automatique, sans nouvelle version des apps' },
   // La liste de ce que le Sang ouvre, servie dans la langue du lecteur (#25220) : le web la montrera avant une
   // demande de Sang, au rituel et dans la fiche du lien (#20362).
   'relations.bloodBundle': { issue: 20362, reason: 'GET /relations/blood-bundle — la liste du Sang prête à afficher, version comprise' },

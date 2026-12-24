@@ -43,3 +43,18 @@ export const readTranslated = (context, { apiBase = 'http://127.0.0.1:3000', int
     },
     { buster: `${SCHEMA}:${apiBase}:anonymous`, queryKey: QUERY_KEY, interfaceLanguage },
   );
+
+/** Le même choix, servi par `GET /me/preferences` : pour les gardes sur la construction `gateway`. */
+export const AUTOMATIC_TRANSLATION = {
+  application: { theme: 'auto', translationDisplay: 'translated' },
+  notification: { pushEnabled: true, soundEnabled: true, contactActivityEnabled: true },
+  privacy: {
+    showOnlineStatus: true,
+    showLastSeen: true,
+    showReadReceipts: true,
+    showTypingIndicator: true,
+    hideProfileFromSearch: false,
+    acceptCallsFromNonContacts: true,
+    notifyContactsOnReturn: true,
+  },
+};

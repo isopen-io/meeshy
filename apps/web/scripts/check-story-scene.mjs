@@ -1279,7 +1279,7 @@ async function runAuthorRail(colorScheme) {
   const page = await context.newPage();
   await page.goto(`${BASE}/story/st-inconnue-du-corpus`, { waitUntil: 'load' });
   await page.addStyleTag({ content: ':root{--safe-top:47px;--safe-bottom:34px}' });
-  await page.waitForSelector('[role="alert"]', { timeout: 8000 });
+  await page.waitForSelector('[role="alert"]:not(.sr-only)', { timeout: 8000 });
 
   const porte = await confinementDe(page, 'button[data-viewer-exit="close"], [data-refused-notice] button', { nom: "la porte de sortie de l'état « Story introuvable »" });
   check(porte.ok, `#7040 : sous une encoche de 47, ${porte.message}`);

@@ -94,6 +94,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { AUTOMATIC_TRANSLATION } from './lib/automatic-translation.mjs';
 import { launchChromium } from './lib/browser.mjs';
 import { checkCommentVideo, videoComment } from './lib/check-comment-video.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
@@ -115,20 +116,6 @@ const SESSION = {
   sessionToken: 'sess-check-post-comments',
   user: { id: VIEWER_ID, username: 'gate-viewer', displayName: 'Vous' },
   expiresAt: Date.now() + 24 * 60 * 60 * 1000,
-};
-
-const AUTOMATIC_TRANSLATION = {
-  application: { theme: 'auto', translationDisplay: 'translated' },
-  notification: { pushEnabled: true, soundEnabled: true, contactActivityEnabled: true },
-  privacy: {
-    showOnlineStatus: true,
-    showLastSeen: true,
-    showReadReceipts: true,
-    showTypingIndicator: true,
-    hideProfileFromSearch: false,
-    acceptCallsFromNonContacts: true,
-    notifyContactsOnReturn: true,
-  },
 };
 
 /**
