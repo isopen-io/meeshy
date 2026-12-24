@@ -30,6 +30,8 @@ const MIN_AIR = 6;
 /** La rangée ciblée : `RIVER_REACTION_WITNESS_ID` du Salon Rivière — traduite ET réagie (`fixtures-river.ts`). */
 const CONVERSATION = 'c-salon-riviere';
 const TARGET = 'riv-18';
+/** Écrite en anglais, traduite en français : la seule forme qui offre « Voir en français » au lecteur français (#26314). */
+const TRANSLATABLE = 'riv-20';
 
 /**
  * POSE LA CIBLE SUR LA LIGNE DE FOCUS avant d'armer la scène : près du bas
@@ -37,7 +39,7 @@ const TARGET = 'riv-18';
  * rangée seulement CENTRÉE laisserait l'élection à sa voisine. Défilement
  * PROGRAMMÉ (aucune intention ouverte) : la scène l'ignore.
  */
-const electTarget = async (page, target = TARGET) => {
+export const electTarget = async (page, target = TARGET) => {
   await scrollRowIntoView(page, target);
   await page.evaluate((id) => {
     const main = document.querySelector('main');
@@ -91,7 +93,7 @@ const geometryOf = (page) =>
 
 async function checkOne({ browser, BASE, setScheme, preferFocal, expect, touch }) {
   const how = touch ? 'au toucher' : 'au clic';
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: touch, isMobile: touch });
+  const context = await browser.newContext({ locale: 'fr-FR', viewport: { width: 390, height: 844 }, hasTouch: touch, isMobile: touch });
   await setScheme(context, 'dark');
   await preferFocal(context);
   const page = await pageÀInstantFigé(context);
@@ -181,23 +183,6 @@ async function checkOne({ browser, BASE, setScheme, preferFocal, expect, touch }
     return true;
   };
 
-  const LANG = '[data-loupe] p[lang]';
-  const langOf = () => row.evaluate((el, sel) => el.querySelector(sel)?.getAttribute('lang') ?? null, LANG);
-  const before = await langOf();
-  const flagged = await act(row.locator('.focus-strip button[data-prism-flag][aria-pressed="false"]').first(), 'un drapeau sur sa bande');
-  const langChanged =
-    flagged &&
-    (await awaitCondition(
-      page,
-      ({ sel, previous }) => {
-        const lang = document.querySelector(`main li [data-elected="true"] ${sel}`)?.getAttribute('lang') ?? null;
-        return lang !== null && lang !== previous;
-      },
-      { sel: LANG, previous: before },
-    ));
-  expect(langChanged, `[${how}] toucher un drapeau de l'élue change la langue lue au premier geste (${before} → ${await langOf()})`);
-  expect((await electedId(page)) === TARGET, `[${how}] le drapeau ne déplace pas l'élection`);
-
   const COUNT = '.focus-strip button[aria-label*="👍"] .tabular-nums';
   const countOf = () => row.evaluate((el, sel) => el.querySelector(sel)?.textContent ?? null, COUNT);
   const countBefore = await countOf();
@@ -219,6 +204,27 @@ async function checkOne({ browser, BASE, setScheme, preferFocal, expect, touch }
   const sheetOpen = stamped && (await awaitCondition(page, () => document.querySelector('dialog[open]') !== null));
   expect(sheetOpen, `[${how}] toucher la date de l'élue ouvre la fiche du message au premier geste`);
 
+  await page.goto(`${BASE}/c/${CONVERSATION}`, { waitUntil: 'load' });
+  await page.waitForSelector('main li');
+  await page.waitForTimeout(400);
+  await electTarget(page, TRANSLATABLE);
+  const LANG = '[data-loupe] p[lang]';
+  const langOf = () => row.evaluate((el, sel) => el.querySelector(sel)?.getAttribute('lang') ?? null, LANG);
+  const before = await langOf();
+  const flagged = await act(row.locator('.focus-strip .message-translation button').first(), 'une marque de traduction');
+  const langChanged =
+    flagged &&
+    (await awaitCondition(
+      page,
+      ({ sel, previous }) => {
+        const lang = document.querySelector(`main li [data-elected="true"] ${sel}`)?.getAttribute('lang') ?? null;
+        return lang !== null && lang !== previous;
+      },
+      { sel: LANG, previous: before },
+    ));
+  expect(langChanged, `[${how}] toucher la marque de l'élue change la langue lue au premier geste (${before} → ${await langOf()})`);
+  expect((await electedId(page)) === TRANSLATABLE, `[${how}] la marque ne déplace pas l'élection`);
+
   await context.close();
 }
 
@@ -236,7 +242,7 @@ async function checkOne({ browser, BASE, setScheme, preferFocal, expect, touch }
 async function checkBlurredElected({ browser, BASE, setScheme, expect }) {
   const conversation = 'c-medias';
   const target = 'media-8g';
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const context = await browser.newContext({ locale: 'fr-FR', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   await setScheme(context, 'dark');
   await context.addInitScript((id) => {
     try {

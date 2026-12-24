@@ -8,6 +8,16 @@
     animation: none;
   }
 
+  /* La zone tactile de 44 px déborde sous la ligne : chaque rangée est un contexte
+     d'empilement, la suivante la recouvrait. */
+  li[data-row-key]:has(.message-translation button) {
+    z-index: 1;
+  }
+
+  .message-translation button {
+    z-index: 1;
+  }
+
   .translation-on-brand {
     --color-ios-ink-2: currentColor;
     --color-ios-ink-3: currentColor;
