@@ -50,7 +50,7 @@ class KernelBackgroundKeepTest {
         val vault = openVault(gateway)
         val items = listOf(keptMedia("a.jpg"), keptMedia("b.mp4", mimeType = "video/mp4"))
 
-        parts.background.keep(items, from = 0, vault = vault) {}.join()
+        parts.background.keep(items, "me", from = 0, vault = vault) {}.join()
 
         assertThat(gateway.created).containsExactly(items[0].clientItemId, items[1].clientItemId).inOrder()
         assertThat(parts.announcer.kept.single()).containsExactlyElementsIn(items).inOrder()
@@ -70,7 +70,7 @@ class KernelBackgroundKeepTest {
         vault.refresh()
         assertThat(vault.create(KEEP_CODE)).isEqualTo(KernelCreateOutcome.CREATED)
 
-        val job = parts.background.keep(listOf(keptMedia("a.jpg")), from = 0, vault = vault) {}
+        val job = parts.background.keep(listOf(keptMedia("a.jpg")), "me", from = 0, vault = vault) {}
         until { gateway.inner.created.size == 1 }
         assertThat(gateway.inner.inner.revoked).isEmpty()
         gateway.keyStored.complete(Unit)
@@ -87,7 +87,7 @@ class KernelBackgroundKeepTest {
         val parts = KeepParts(gateway, appScope)
         val vault = openVault(gateway)
 
-        val job = parts.background.keep(listOf(keptMedia("a.jpg")), from = 0, vault = vault) {}
+        val job = parts.background.keep(listOf(keptMedia("a.jpg")), "me", from = 0, vault = vault) {}
 
         assertThat(vault.isReadable(KernelCategory.IMAGE)).isTrue()
         assertThat(vault.isReadable(KernelCategory.VIDEO)).isFalse()
@@ -105,7 +105,7 @@ class KernelBackgroundKeepTest {
         val items = listOf(keptMedia("a.jpg"), keptMedia("b.jpg"), keptMedia("c.jpg"))
         val retried = mutableListOf<List<KernelIncoming>>()
 
-        parts.background.keep(items, from = 0, vault = vault) { retried += it }.join()
+        parts.background.keep(items, "me", from = 0, vault = vault) { retried += it }.join()
 
         val stop = parts.announcer.stops.single()
         assertThat(stop.problem).isEqualTo(KernelProblem.UNAVAILABLE)
@@ -124,7 +124,7 @@ class KernelBackgroundKeepTest {
         val parts = KeepParts(gateway, appScope)
         val vault = openVault(gateway)
         val items = listOf(keptMedia("a.jpg"), keptMedia("b.jpg"))
-        val job = parts.background.keep(items, from = 0, vault = vault) {}
+        val job = parts.background.keep(items, "me", from = 0, vault = vault) {}
 
         parts.background.leaveAll()
         job.join()
@@ -150,7 +150,7 @@ class KernelBackgroundKeepTest {
         val keepScope = CoroutineScope(SupervisorJob() + paused)
         val background = KernelBackgroundKeep(parts.account, parts.announcer, SilentStateEvents, StillForeground, keepScope)
         val items = listOf(keptMedia("a.jpg"), keptMedia("b.jpg"))
-        background.keep(items, from = 0, vault = vault) {}
+        background.keep(items, "me", from = 0, vault = vault) {}
 
         background.leaveAll()
         paused.scheduler.runCurrent()
@@ -168,7 +168,7 @@ class KernelBackgroundKeepTest {
         val parts = KeepParts(gateway, appScope)
         val vault = openVault(gateway)
         val retried = mutableListOf<List<KernelIncoming>>()
-        val job = parts.background.keep(listOf(keptMedia("a.jpg")), from = 0, vault = vault) { retried += it }
+        val job = parts.background.keep(listOf(keptMedia("a.jpg")), "me", from = 0, vault = vault) { retried += it }
 
         parts.account.state.value = "someone-else"
         job.join()
@@ -185,8 +185,8 @@ class KernelBackgroundKeepTest {
         val parts = KeepParts(gateway, appScope)
         val vault = openVault(gateway)
 
-        val first = parts.background.keep(listOf(keptMedia("a.jpg")), from = 0, vault = vault) {}
-        val second = parts.background.keep(listOf(keptMedia("b.jpg")), from = 0, vault = vault) {}
+        val first = parts.background.keep(listOf(keptMedia("a.jpg")), "me", from = 0, vault = vault) {}
+        val second = parts.background.keep(listOf(keptMedia("b.jpg")), "me", from = 0, vault = vault) {}
 
         assertThat(second).isSameInstanceAs(first)
         gateway.hold?.complete(Unit)

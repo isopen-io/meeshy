@@ -156,7 +156,7 @@ class KernelKeepPreparingTest {
     fun `a sheet asked while nobody presents it waits for the app to come back, then is presented once`() = runBlocking<Unit> {
         val parts = KeepParts(HostGateway(), appScope)
 
-        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("late.jpg"))))
+        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("late.jpg")), "me"))
 
         assertThat(withTimeout(2_000) { parts.navigator.navigation.filterNotNull().first() }).isEqualTo(KernelKeepNavigation.SHEET)
         parts.navigator.presented(KernelKeepNavigation.SHEET)
@@ -174,7 +174,7 @@ class KernelKeepPreparingTest {
         val scope = CoroutineScope(SupervisorJob() + paused)
         val parts = KeepParts(HostGateway(), scope)
 
-        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("early.jpg"))))
+        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("early.jpg")), "me"))
         paused.scheduler.runCurrent()
 
         assertThat(parts.coordinator.take()?.items?.map { it.name }).containsExactly("early.jpg")
@@ -186,7 +186,7 @@ class KernelKeepPreparingTest {
         val paused = StandardTestDispatcher()
         val scope = CoroutineScope(SupervisorJob() + paused)
         val parts = KeepParts(HostGateway(), scope)
-        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("early.jpg"))))
+        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("early.jpg")), "me"))
         paused.scheduler.runCurrent()
 
         parts.account.state.value = "someone-else"

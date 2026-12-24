@@ -36,7 +36,14 @@ public class KernelKeepRequest(
     public val width: Int? = null,
     public val height: Int? = null,
     public val durationMs: Long? = null,
+    piece: String? = null,
 ) {
+    /**
+     * Ce qui dit qu'un second geste vise la MÊME pièce (#25158) : ce que l'hôte en sait — la pièce jointe, l'identifiant
+     * MediaStore —, sinon son adresse sans requête, qu'une signature change à chaque fois. `null` : rien ne l'identifie.
+     */
+    public val piece: String? = (piece ?: url.substringBefore('?').substringBefore('#')).trim().takeIf { it.isNotEmpty() }
+
     /** Ni l'adresse ni le nom ne partent dans un journal : ils disent ce que l'utilisateur met à l'abri. */
     override fun toString(): String = "KernelKeepRequest(${source.wire}, $mimeType)"
 }
@@ -216,6 +223,7 @@ public object KernelKeepIncoming {
             durationMs = request.durationMs,
             thumbnail = thumbnail,
             origin = request.source.wire,
+            piece = request.piece,
         )
     }
 

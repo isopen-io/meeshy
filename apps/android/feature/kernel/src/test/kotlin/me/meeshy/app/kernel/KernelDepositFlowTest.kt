@@ -34,6 +34,7 @@ import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.service.KernelStatus
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
 import me.meeshy.core.kernel.vault.KernelDepositor
+import me.meeshy.core.kernel.vault.KernelIncoming
 import me.meeshy.core.kernel.vault.KernelProblem
 import me.meeshy.core.kernel.vault.KernelStateEvent
 import me.meeshy.core.kernel.vault.KernelVault
@@ -195,7 +196,7 @@ class KernelDepositFlowTest {
 
         val vault = KernelVault(gateway, HostOpaque(), appScope, isPanel = false)
         assertThat(vault.create(KEEP_CODE)).isEqualTo(KernelCreateOutcome.CREATED)
-        parts.background.keep(rest, from = 0, vault = vault, retry = parts.coordinator.resumer).join()
+        parts.background.keep(rest, "me", from = 0, vault = vault, retry = parts.coordinator.resumer).join()
         assertThat(gateway.inner.created).hasSize(3)
         assertThat(gateway.calls.count { it == "C" }).isEqualTo(3)
     }
@@ -252,7 +253,7 @@ class KernelDepositFlowTest {
         val item = keptMedia("a.jpg")
         val vault = KernelVault(gateway, HostOpaque(), appScope, isPanel = false)
         vault.create(KEEP_CODE)
-        parts.background.keep(listOf(item), from = 0, vault = vault, retry = parts.coordinator.resumer).join()
+        parts.background.keep(listOf(item), "me", from = 0, vault = vault, retry = parts.coordinator.resumer).join()
 
         parts.announcer.stops.single().retry()
 
@@ -310,6 +311,117 @@ class KernelDepositFlowTest {
         until { gateway.calls.isNotEmpty() }
         assertThat(gateway.calls).containsExactly("F")
         assertThat(items.single().isReleased).isTrue()
+    }
+
+    // La même pièce, demandée deux fois
+
+    /** Un ajout de « a.jpg » en route, retenu par la passerelle. */
+    private suspend fun KeepParts.adding(gateway: Gateway): KernelIncoming = keptMedia("a.jpg").also { item ->
+        coordinator.resumer(listOf(item))
+        until { gateway.calls.isNotEmpty() }
+    }
+
+    private fun Gateway.starts() = calls.count { it == "C" }
+
+    @Test
+    fun `la meme piece touchee deux fois pendant l'envoi ne part qu'une fois, et le geste se redit`() = runBlocking<Unit> {
+        val gateway = Gateway().apply { hold = CompletableDeferred() }
+        val parts = KeepParts(gateway, appScope, pins = pinned()).ready()
+        val first = parts.adding(gateway)
+        assertThat(parts.announcer.adds.get()).isEqualTo(1)
+        val again = keptMedia("a.jpg")
+
+        parts.coordinator.resumer(listOf(again))
+
+        until { parts.announcer.adds.get() == 2 }
+        assertWithMessage("la copie oublie ses clés").that(again.isReleased).isTrue()
+        assertWithMessage("celle qui part garde les siennes").that(first.isReleased).isFalse()
+        gateway.hold?.complete(Unit)
+        until { parts.announcer.kept.isNotEmpty() }
+        delay(50)
+        assertThat(gateway.starts()).isEqualTo(1)
+        assertThat(parts.announcer.kept).hasSize(1)
+    }
+
+    @Test
+    fun `un lot dont une piece part deja n'ajoute que les autres`() = runBlocking<Unit> {
+        val gateway = Gateway().apply { hold = CompletableDeferred() }
+        val parts = KeepParts(gateway, appScope, pins = pinned()).ready()
+        parts.adding(gateway)
+        val batch = listOf(keptMedia("a.jpg"), keptMedia("b.jpg"))
+
+        parts.coordinator.resumer(batch)
+
+        until { gateway.starts() == 2 }
+        gateway.hold?.complete(Unit)
+        until { parts.announcer.kept.size == 2 }
+        assertThat(parts.announcer.kept.flatten().map { it.name }).containsExactly("a.jpg", "b.jpg")
+        assertThat(gateway.starts()).isEqualTo(2)
+    }
+
+    @Test
+    fun `deux medias sans identite partent tous les deux`() = runBlocking<Unit> {
+        val gateway = Gateway().apply { folders = listOf("DOCUMENT"); hold = CompletableDeferred() }
+        val parts = KeepParts(gateway, appScope, pins = pinned("DOCUMENT")).ready()
+
+        repeat(2) { rank ->
+            assertThat(parts.coordinator.keepShared(emptyList(), "une note")).isTrue()
+            until { gateway.starts() == rank + 1 && !parts.coordinator.isPreparing.value }
+        }
+    }
+
+    @Test
+    fun `une fois gardee, la meme piece s'ajoute de nouveau`() = runBlocking<Unit> {
+        val gateway = Gateway()
+        val parts = KeepParts(gateway, appScope, pins = pinned()).ready()
+
+        repeat(2) { rank ->
+            parts.coordinator.resumer(listOf(keptMedia("a.jpg")))
+            until { parts.announcer.kept.size == rank + 1 }
+        }
+
+        assertThat(gateway.calls.count { it == "E" }).isEqualTo(2)
+    }
+
+    @Test
+    fun `la piece qu'un autre compte ajoutait n'arrete pas celle du suivant`() = runBlocking<Unit> {
+        val gateway = Gateway().apply { hold = CompletableDeferred() }
+        val parts = KeepParts(gateway, appScope, pins = pinned()).ready()
+        parts.pins.of("elle").update { parts.pins.of("me").read() }
+        parts.adding(gateway)
+
+        parts.account.state.value = "elle"
+        parts.coordinator.resumer(listOf(keptMedia("a.jpg")))
+
+        until { gateway.starts() == 2 }
+    }
+
+    @Test
+    fun `la piece que le code garde encore ne repart pas sans code`() = runBlocking<Unit> {
+        val gateway = Gateway()
+        val parts = KeepParts(gateway, appScope, pins = pinned()).ready()
+        val vault = KernelVault(gateway, HostOpaque(), appScope, isPanel = false)
+        assertThat(vault.create(KEEP_CODE)).isEqualTo(KernelCreateOutcome.CREATED)
+        gateway.inner.hold = CompletableDeferred()
+        val keeping = parts.background.keep(listOf(keptMedia("a.jpg")), "me", from = 0, vault = vault, retry = parts.coordinator.resumer)
+
+        parts.coordinator.resumer(listOf(keptMedia("a.jpg")))
+
+        until { parts.announcer.adds.get() == 1 }
+        gateway.inner.hold?.complete(Unit)
+        keeping.join()
+        assertThat(gateway.calls).isEmpty()
+        assertThat(gateway.inner.created).hasSize(1)
+    }
+
+    @Test
+    fun `sous le pave du code, rien ne s'annonce`() = runBlocking<Unit> {
+        val parts = KeepParts(Gateway(), appScope).ready()
+
+        parts.coordinator.resumer(listOf(keptMedia("a.jpg")))
+
+        until { parts.navigator.navigation.value == KernelKeepNavigation.SHEET }
+        assertThat(parts.announcer.adds.get()).isEqualTo(0)
     }
 
     // La fraîcheur de l'état

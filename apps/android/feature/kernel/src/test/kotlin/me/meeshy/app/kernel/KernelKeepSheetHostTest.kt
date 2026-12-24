@@ -88,7 +88,7 @@ class KernelKeepSheetHostTest {
     @Test
     fun `the sheet says where the media goes, without asking`() {
         val parts = KeepParts(lockedKernel(), appScope)
-        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("beach.jpg"))))
+        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("beach.jpg")), "me"))
 
         sheet(parts, AtomicInteger(0))
 
@@ -99,7 +99,7 @@ class KernelKeepSheetHostTest {
     @Test
     fun `several media say how many and that each is filed by its type`() {
         val parts = KeepParts(lockedKernel(), appScope)
-        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("a.jpg"), keptMedia("b.mp4", mimeType = "video/mp4"))))
+        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("a.jpg"), keptMedia("b.mp4", mimeType = "video/mp4")), "me"))
 
         sheet(parts, AtomicInteger(0))
 
@@ -111,7 +111,7 @@ class KernelKeepSheetHostTest {
     @Test
     fun `the first add on this device says the code is asked once`() {
         val parts = KeepParts(DepositKeepGateway(lockedKernel()), appScope)
-        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("beach.jpg"))))
+        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("beach.jpg")), "me"))
 
         sheet(parts, AtomicInteger(0))
 
@@ -121,7 +121,7 @@ class KernelKeepSheetHostTest {
     @Test
     fun `nothing is promised when the code is asked at every add`() {
         val asking = KeepParts(DepositKeepGateway(lockedKernel()), appScope).also { it.pins.of("me").update { pin -> pin.requiringCode() } }
-        asking.coordinator.present(KernelKeepBatch(listOf(keptMedia("beach.jpg"))))
+        asking.coordinator.present(KernelKeepBatch(listOf(keptMedia("beach.jpg")), "me"))
         lockedVault(sheet(asking, AtomicInteger(0)))
         compose.waitForIdle()
         assertThat(shows(CODE_ONCE)).isFalse()
@@ -130,7 +130,7 @@ class KernelKeepSheetHostTest {
     @Test
     fun `an older gateway promises nothing`() {
         val parts = KeepParts(lockedKernel(), appScope)
-        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("beach.jpg"))))
+        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("beach.jpg")), "me"))
         lockedVault(sheet(parts, AtomicInteger(0)))
         compose.waitForIdle()
         assertThat(shows(CODE_ONCE)).isFalse()
@@ -141,7 +141,7 @@ class KernelKeepSheetHostTest {
         val gateway = lockedKernel()
         val parts = KeepParts(gateway, appScope)
         val item = keptMedia("beach.jpg")
-        parts.coordinator.present(KernelKeepBatch(listOf(item)))
+        parts.coordinator.present(KernelKeepBatch(listOf(item), "me"))
         val closes = AtomicInteger(0)
         val viewModel = sheet(parts, closes)
         val vault = lockedVault(viewModel)
@@ -191,7 +191,7 @@ class KernelKeepSheetHostTest {
     fun `closing before the code leaves the Kernel and keeps nothing`() {
         val gateway = lockedKernel()
         val parts = KeepParts(gateway, appScope)
-        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("beach.jpg"))))
+        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("beach.jpg")), "me"))
         val closes = AtomicInteger(0)
         val viewModel = sheet(parts, closes)
         lockedVault(viewModel)

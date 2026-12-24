@@ -129,6 +129,18 @@ class ChatKernelKeepTest {
         assertThat(document.mimeType).isEqualTo("application/pdf")
     }
 
+    /** #25158 — la même pièce, demandée de la bulle puis de son plein écran, ne part pas deux fois. */
+    @Test
+    fun `every surface names the piece by its attachment, whatever address it reads`() {
+        val pieces = listOf(bubble(images = listOf(photo)), bubble(files = listOf(contract)), bubble(audios = listOf(voice)))
+            .map { it.onlyKernelKeepRequest(conversationIsEndToEnd = false)?.piece }
+        assertThat(pieces).containsExactly("a1", "a2", "a3").inOrder()
+
+        val message = ApiMessage(id = "m1", conversationId = "c1", senderId = "u", content = "", attachments = listOf(piece("a1")))
+        assertThat(message.fullscreenKernelKeepRequest("a1", "https://cdn.meeshy.me/a1.jpg?sig=1", conversationIsEndToEnd = false)?.piece).isEqualTo("a1")
+        assertThat(overlay(piece("a1")).kernelKeepRequest("a1")?.piece).isEqualTo("a1")
+    }
+
     @Test
     fun `a sound is kept by its original voice, never by the translated track the bubble plays`() {
         val sound = checkNotNull(bubble(audios = listOf(voice)).onlyKernelKeepRequest(conversationIsEndToEnd = false))

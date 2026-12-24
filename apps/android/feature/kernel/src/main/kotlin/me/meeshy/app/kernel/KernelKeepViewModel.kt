@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.meeshy.core.kernel.deposit.KernelDepositPins
+import me.meeshy.core.kernel.keep.KernelKeepRun
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
@@ -23,7 +24,8 @@ import me.meeshy.core.kernel.vault.KernelVault
  * La feuille G6 « Ajouter au Kernel » (#24445, miroir de `KernelKeepSheet` d'iOS) : le coffre vit le temps de la feuille,
  * comme pour My Kernel, jusqu'à ce qu'il soit lisible. Alors la garde part en arrière-plan AVEC lui ([handOff]) et ses
  * clés sont à elle : ni la fermeture, ni l'arrière-plan, ni un `kernel:state` ne passent plus par la feuille. Fermer
- * AVANT, c'est sortir du Kernel — clés effacées, session révoquée — et les médias lus oublient leurs clés.
+ * AVANT, ou changer de compte (#25158), c'est sortir du Kernel — clés effacées, session révoquée — et les médias lus
+ * oublient leurs clés : le code du compte suivant n'ouvre pas ce lot.
  */
 @HiltViewModel
 class KernelKeepViewModel @Inject constructor(
@@ -40,7 +42,8 @@ class KernelKeepViewModel @Inject constructor(
     private val account: KernelKeepAccount,
 ) : ViewModel() {
 
-    private val mutableItems = MutableStateFlow(coordinator.take()?.items.orEmpty())
+    private val batch = coordinator.take()
+    private val mutableItems = MutableStateFlow(batch?.items.orEmpty())
 
     /** Ce que la feuille montre et gardera, pris UNE fois : une route restaurée sans lot se referme d'elle-même. */
     val items: StateFlow<List<KernelIncoming>> = mutableItems.asStateFlow()
@@ -58,12 +61,23 @@ class KernelKeepViewModel @Inject constructor(
         private set
 
     init {
-        if (items.value.isNotEmpty()) viewModelScope.launch { start() }
+        if (batch != null) {
+            viewModelScope.launch { start(batch.owner) }
+            viewModelScope.launch { account.owners.collect { if (it != batch.owner) accountChanged() } }
+        }
     }
 
-    private suspend fun start() {
+    /** Le lot n'est pas au compte suivant : la feuille se vide, donc se ferme. Une garde déjà remise s'arrête d'elle-même. */
+    private fun accountChanged() {
+        if (isHandedOff) return
+        leave()
+        KernelKeepRun.discard(items.value)
+        mutableItems.value = emptyList()
+    }
+
+    private suspend fun start(owner: String?) {
         val client = clients.client() ?: return run { mutableHost.value = KernelHost.Unavailable }
-        val vault = KernelVault(service, client, appScope, clock = clock::now, depositPins = pins.of(account.current()), isPanel = false)
+        val vault = KernelVault(service, client, appScope, clock = clock::now, depositPins = pins.of(owner), isPanel = false)
         mutableHost.value = KernelHost.Ready(vault)
         stopObserving = foreground.observe(
             onBackground = { if (!background.holds(vault)) vault.wentToBackground() },
@@ -95,10 +109,11 @@ class KernelKeepViewModel @Inject constructor(
      */
     fun handOff(): Boolean {
         val vault = vault ?: return false
-        if (isHandedOff || isLeaving) return false
+        val owner = batch?.owner
+        if (isHandedOff || isLeaving || account.current() != owner) return false
         isHandedOff = true
         coordinator.sheetHandedOff()
-        background.keep(items.value, from = 0, vault = vault, retry = coordinator.resumer)
+        background.keep(items.value, owner, from = 0, vault = vault, retry = coordinator.resumer)
         return true
     }
 

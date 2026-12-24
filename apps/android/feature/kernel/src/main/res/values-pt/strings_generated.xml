@@ -46,6 +46,7 @@
     <string name="kernel_item_addedWithoutCode">Adicionado sem código</string>
     <string name="kernel_item_unreadableDeposit">Adição ilegível</string>
     <string name="kernel_keep_action">Adicionar ao Kernel</string>
+    <string name="kernel_keep_adding">Adicionando ao Kernel…</string>
     <string name="kernel_keep_codeOnce">Uma vez neste aparelho; depois, não mais para adicionar.</string>
     <string name="kernel_keep_done">Guardado em %1$s</string>
     <string name="kernel_keep_done_many">%1$d mídias guardadas no Kernel</string>

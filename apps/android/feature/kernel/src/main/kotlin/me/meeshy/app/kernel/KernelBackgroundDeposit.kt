@@ -29,6 +29,7 @@ class KernelBackgroundDeposit @Inject constructor(
     private val pins: KernelDepositPins,
     private val account: KernelKeepAccount,
     private val announcer: KernelKeepAnnouncing,
+    private val underCode: KernelBackgroundKeep,
     @KernelAppScope private val appScope: CoroutineScope,
 ) {
     private class Run(val owner: String, val items: List<KernelIncoming>) {
@@ -44,8 +45,25 @@ class KernelBackgroundDeposit @Inject constructor(
     }
 
     /**
-     * Garde [items] pour [owner] sous [pin]. Ce que la passerelle refuse part vers [askCode], avec tout ce qui reste du lot et
-     * sans un mot ; une panne de réseau s'annonce et se reprend par [retry]. Un élément déjà en route n'y part pas deux fois.
+     * Ce qui de [items] n'est pas déjà en route pour [owner] : une pièce ne part jamais deux fois, et la copie qu'un second
+     * geste en a lue oublie ses clés. Quand plus rien ne reste, l'ajout en cours se redit.
+     */
+    fun startable(items: List<KernelIncoming>, owner: String): List<KernelIncoming> =
+        startable(items, owner, alsoMoving = emptyList()).also { rest ->
+            if (rest.isEmpty()) announcer.adding()
+        }
+
+    private fun startable(items: List<KernelIncoming>, owner: String, alsoMoving: List<KernelIncoming>): List<KernelIncoming> = synchronized(lock) {
+        val moving = runs.filter { it.owner == owner }.flatMap { it.items } + alsoMoving
+        val (again, rest) = items.partition { item -> moving.any(item::isSamePieceAs) }
+        KernelKeepRun.discard(again.filter { item -> moving.none { it === item } })
+        rest
+    }
+
+    /**
+     * Garde [items] pour [owner] sous [pin], et le dit aussitôt. Ce que la passerelle refuse part vers [askCode], avec tout ce
+     * qui reste du lot et sans un mot ; une panne de réseau s'annonce et se reprend par [retry]. Une pièce déjà en route, sans
+     * code ou sous le code qui vient d'être saisi, n'y part pas deux fois.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun deposit(
@@ -55,12 +73,12 @@ class KernelBackgroundDeposit @Inject constructor(
         retry: (List<KernelIncoming>) -> Unit,
         askCode: (List<KernelIncoming>) -> Unit,
     ) {
+        val underCode = underCode.items(owner)
         val run = synchronized(lock) {
-            val busy = runs.flatMap { it.items }
-            val added = items.filter { item -> !item.isReleased && busy.none { it === item } }
-            if (added.isEmpty()) return
-            Run(owner, added).also(runs::add)
+            startable(items, owner, alsoMoving = underCode).takeIf { it.isNotEmpty() }?.let { Run(owner, it).also(runs::add) }
         }
+        announcer.adding()
+        if (run == null) return
         val job = appScope.launch(start = CoroutineStart.ATOMIC) {
             var kept = 0
             var failure: KernelDepositOutcome.Failure? = null

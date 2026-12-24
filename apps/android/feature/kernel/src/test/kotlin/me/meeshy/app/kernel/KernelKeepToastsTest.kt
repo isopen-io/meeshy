@@ -6,6 +6,7 @@ import me.meeshy.core.kernel.keep.KernelKeepRefusal
 import me.meeshy.core.kernel.vault.KernelProblem
 import me.meeshy.feature.kernel.R
 import me.meeshy.sdk.feedback.FeedbackToastCenter
+import me.meeshy.sdk.model.feedback.FeedbackToastKind
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -23,6 +24,16 @@ class KernelKeepToastsTest {
     private val context: Context = RuntimeEnvironment.getApplication()
     private val center = FeedbackToastCenter()
     private val toasts = KernelKeepToasts(context, center, KernelKeepNavigator())
+
+    @Test
+    fun `un ajout sans code se dit en cours, sans rien proposer`() {
+        toasts.adding()
+
+        val said = checkNotNull(center.current.value)
+        assertThat(said.message).isEqualTo(context.getString(R.string.kernel_keep_adding))
+        assertThat(said.kind).isEqualTo(FeedbackToastKind.INFO)
+        assertThat(said.isTappable).isFalse()
+    }
 
     @Test
     fun `a file this phone cannot hold right now is said short of memory, never too large for the Kernel`() {

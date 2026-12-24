@@ -39,8 +39,11 @@ class SessionKernelKeepAccount @Inject constructor(private val session: SessionR
     override fun current(): String? = session.currentUser.value?.takeIf { it.isAnonymous != true }?.id
 }
 
-/** Ce que la garde dit à sa fin, par les toasts du kit : le vert d'un média gardé, l'échec et de quoi reprendre, un refus. */
+/** Ce que la garde dit par les toasts du kit : un ajout sans code en route, le vert d'un média gardé, l'échec et de quoi reprendre, un refus. */
 interface KernelKeepAnnouncing {
+    /** Un ajout sans code vient de partir, ou part déjà. */
+    fun adding()
+
     fun kept(items: List<KernelIncoming>)
 
     /** [problem] : ce que le coffre a refusé ; `null` — on est SORTI du Kernel (arrière-plan, verrouillage ailleurs). */
@@ -65,7 +68,7 @@ class KernelBackgroundKeep @Inject constructor(
     private val foreground: KernelForeground,
     @KernelAppScope private val appScope: CoroutineScope,
 ) {
-    private class Run(val owner: String?) {
+    private class Run(val owner: String?, val items: List<KernelIncoming>) {
         var job: Job? = null
         var silenced = false
     }
@@ -82,21 +85,24 @@ class KernelBackgroundKeep @Inject constructor(
     /** Des gardes en vol : leur coffre tient encore des clés. */
     val isKeeping: Boolean get() = synchronized(lock) { runs.isNotEmpty() }
 
+    /** Ce qui se garde encore pour [owner], sous le code qu'il a donné. */
+    internal fun items(owner: String): List<KernelIncoming> = synchronized(lock) { runs.values.filter { it.owner == owner }.flatMap { it.items } }
+
     /** La garde tient-elle CE coffre ? Seulement alors la feuille lui laisse ses clés en se fermant. */
     fun holds(vault: KernelVault): Boolean = synchronized(lock) { runs.containsKey(vault) }
 
     /**
-     * Garde [items] à partir de [from] sous [vault], déjà lisible. Un coffre déjà en garde n'en reçoit pas une seconde.
+     * Garde [items], le lot de [owner], à partir de [from] sous [vault], déjà lisible ; sous un autre compte, rien n'y entre. Un coffre déjà en garde n'en reçoit pas une seconde.
      * [retry] rouvre la feuille sur ce qui reste, sous les MÊMES instances. Appelée sur le fil principal. La garde démarre
      * atomiquement : coupée avant même sa première instruction (l'app passe en arrière-plan aussitôt), elle passe quand
      * même par sa fin — elle sort du Kernel, le dit, et rend le coffre.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun keep(items: List<KernelIncoming>, from: Int, vault: KernelVault, retry: (List<KernelIncoming>) -> Unit): Job {
+    fun keep(items: List<KernelIncoming>, owner: String?, from: Int, vault: KernelVault, retry: (List<KernelIncoming>) -> Unit): Job {
         watchForeground()
         val run = synchronized(lock) {
             runs[vault]?.job?.let { return it }
-            Run(account.current()).also { runs[vault] = it }
+            Run(owner, items).also { runs[vault] = it }
         }
         vault.narrowKeys(items.map { it.category }.toSet())
         vault.clearError()
@@ -104,7 +110,7 @@ class KernelBackgroundKeep @Inject constructor(
             var kept = from
             try {
                 KernelKeepRun.resume(items, from) { item ->
-                    isActive && vault.library.add(item).also { added -> if (added) kept++ }
+                    isActive && account.current() == owner && vault.library.add(item).also { added -> if (added) kept++ }
                 }
                 vault.deposits.settled()
             } finally {

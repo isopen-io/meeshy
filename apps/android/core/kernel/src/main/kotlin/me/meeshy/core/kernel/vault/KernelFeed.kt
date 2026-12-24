@@ -32,6 +32,7 @@ public class KernelIncoming(
     public val durationMs: Long? = null,
     public val thumbnail: ByteArray? = null,
     public val origin: String? = null,
+    public val piece: String? = null,
 ) {
     /**
      * L'identifiant et la DEK naissent ENSEMBLE et ne se fournissent pas : la passerelle rend l'élément existant
@@ -56,6 +57,9 @@ public class KernelIncoming(
     internal fun release(): Unit = itemKey.release()
 
     public val isReleased: Boolean get() = itemKey.isReleased
+
+    /** Le même média, demandé deux fois. Sans identité connue, une instance ne vaut qu'elle-même. */
+    public fun isSamePieceAs(other: KernelIncoming): Boolean = this === other || (piece != null && piece == other.piece)
 
     override fun toString(): String = "KernelIncoming($mimeType, ${source.size} o)"
 }

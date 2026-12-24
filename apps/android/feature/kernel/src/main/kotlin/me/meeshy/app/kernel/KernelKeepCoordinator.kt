@@ -28,8 +28,11 @@ import me.meeshy.core.kernel.screen.KernelServed
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelIncoming
 
-/** Un lot prêt pour la feuille G6 : les médias déjà lus en mémoire et dérivés, dans l'ordre où l'hôte les a donnés. */
-class KernelKeepBatch(val items: List<KernelIncoming>)
+/**
+ * Un lot prêt à garder : les médias déjà lus en mémoire et dérivés, dans l'ordre où l'hôte les a donnés, et le compte DU
+ * GESTE ([owner]) — sous un autre, il se jette, jamais il ne se garde.
+ */
+class KernelKeepBatch(val items: List<KernelIncoming>, val owner: String?)
 
 /** Où l'application mène l'utilisateur pour une garde : la feuille G6, ou le Kernel (« Ouvrir » du toast vert). */
 enum class KernelKeepNavigation { SHEET, KERNEL }
@@ -136,7 +139,7 @@ class KernelKeepCoordinator @Inject constructor(
      * jamais la feuille qui l'a remise — un ViewModel nettoyé ne survit pas dans un toast.
      */
     val resumer: (List<KernelIncoming>) -> Unit = { rest ->
-        appScope.launch(start = CoroutineStart.UNDISPATCHED) { route(KernelKeepBatch(rest), account.current()) }
+        appScope.launch(start = CoroutineStart.UNDISPATCHED) { route(KernelKeepBatch(rest, account.current())) }
     }
 
     // Un lot n'appartient qu'au compte qui l'a demandé : seul un compte qui CHANGE le jette, jamais la première lecture du même.
@@ -205,43 +208,53 @@ class KernelKeepCoordinator @Inject constructor(
         appScope.launch {
             val prepared = KernelKeepPreparation.prepare(requests, fetch, ::incoming)
             when {
-                prepared is KernelKeepPreparation.Outcome.Ready -> route(KernelKeepBatch(prepared.items), owner)
+                prepared is KernelKeepPreparation.Outcome.Ready -> route(KernelKeepBatch(prepared.items, owner))
                 account.current() != owner -> Unit
-                prepared is KernelKeepPreparation.Outcome.Refused -> announcer.refused(prepared.reason) { prepare(requests, fetch) }
+                prepared is KernelKeepPreparation.Outcome.Refused -> announcer.refused(prepared.reason) { if (account.current() == owner) prepare(requests, fetch) }
             }
         }.invokeOnCompletion { preparing.value = false }
         return true
     }
 
     /** Où passe un lot (#25158, § 9.1) : gardé sans code, sans feuille, ou présenté à la feuille du code. */
-    private suspend fun route(batch: KernelKeepBatch, owner: String?) {
-        val decision = owner?.takeIf { it == account.current() }?.let { router.decide(it, KernelDepositLot.of(batch.items)) }
+    private suspend fun route(batch: KernelKeepBatch) {
+        val owner = batch.owner
+        if (owner == null || owner != account.current()) return KernelKeepRun.discard(batch.items)
+        val live = batch.items.filterNot { it.isReleased }
+        if (live.isEmpty()) return
+        val items = deposits.startable(live, owner)
+        if (items.isEmpty()) return
+        val decision = router.decide(owner, KernelDepositLot.of(items))
         when {
-            decision == null || account.current() != owner -> KernelKeepRun.discard(batch.items)
-            decision is KernelDepositDecision.Deposit -> deposits.deposit(batch.items, owner, decision.pin, retry = resumer, askCode = { present(KernelKeepBatch(it)) })
-            else -> present(batch)
+            account.current() != owner -> KernelKeepRun.discard(items)
+            decision is KernelDepositDecision.Deposit ->
+                deposits.deposit(items, owner, decision.pin, retry = resumer, askCode = { present(KernelKeepBatch(it, owner)) })
+            else -> present(KernelKeepBatch(items, owner))
         }
     }
 
     /**
      * Un lot qui demande le code : la feuille revient sur CES éléments, mêmes identifiants client.
      * Une feuille déjà à l'écran ne s'en voit pas empiler une seconde : le lot attend qu'elle parte, puis se présente. Un
-     * lot en attente en accueille un autre ; aucun média ne se perd, et un média que la feuille tient ne se redemande pas.
+     * lot en attente en accueille un autre du même compte ; aucun média ne se perd, et un média que la feuille tient ne se
+     * redemande pas.
      */
     fun present(batch: KernelKeepBatch) {
         val presents = synchronized(lock) {
+            if (pending?.owner != batch.owner) drop()
             val waiting = pending?.items.orEmpty()
             val added = batch.items.filter { item -> (waiting + shown).none { it === item } }
             if (added.isEmpty()) return
-            pending = KernelKeepBatch(waiting + added)
+            pending = KernelKeepBatch(waiting + added, batch.owner)
             !showing
         }
         if (presents) navigator.sheet()
     }
 
-    /** La feuille prend le lot une fois : une seconde feuille (une route restaurée) ne le reprend pas. */
+    /** La feuille prend le lot une fois : une seconde feuille (une route restaurée) ne le reprend pas, un autre compte non plus. */
     fun take(): KernelKeepBatch? = synchronized(lock) {
         showing = true
+        if (pending?.owner != account.current()) drop()
         pending.also { batch ->
             pending = null
             if (batch != null) shown = batch.items

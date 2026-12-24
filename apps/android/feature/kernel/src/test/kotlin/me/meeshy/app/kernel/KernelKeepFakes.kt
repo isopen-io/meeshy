@@ -43,7 +43,7 @@ internal class FakeKeepAccount(initial: String? = "me") : KernelKeepAccount {
     override fun current(): String? = state.value
 }
 
-/** Ce que la garde dit à sa fin, retenu pour les témoins. */
+/** Ce que la garde dit, retenu pour les témoins ; [anything] ne compte que ses fins. */
 internal class RecordingAnnouncer : KernelKeepAnnouncing {
     class Stop(val problem: KernelProblem?, val kept: Int, val total: Int, val retry: () -> Unit)
 
@@ -51,6 +51,11 @@ internal class RecordingAnnouncer : KernelKeepAnnouncing {
     val stops = CopyOnWriteArrayList<Stop>()
     val refusals = CopyOnWriteArrayList<KernelKeepRefusal>()
     val retries = CopyOnWriteArrayList<() -> Unit>()
+    val adds = AtomicInteger(0)
+
+    override fun adding() {
+        adds.incrementAndGet()
+    }
 
     override fun kept(items: List<KernelIncoming>) {
         kept += items
@@ -201,11 +206,11 @@ internal class KeepParts(
     val announcer = RecordingAnnouncer()
     val navigator = KernelKeepNavigator()
     val router = KernelDepositRouter(gateway, pins, stateEvents, clock, appScope)
+    val background = KernelBackgroundKeep(account, announcer, SilentStateEvents, StillForeground, appScope)
     val deposits = KernelBackgroundDeposit(
-        KernelDepositor(gateway as? KernelDepositingServiceProviding ?: NoDeposits, clock::now), pins, account, announcer, appScope,
+        KernelDepositor(gateway as? KernelDepositingServiceProviding ?: NoDeposits, clock::now), pins, account, announcer, background, appScope,
     )
     val coordinator = KernelKeepCoordinator(router, deposits, clients, account, fetcher, PlainLabels, announcer, navigator, clock, appScope)
-    val background = KernelBackgroundKeep(account, announcer, SilentStateEvents, StillForeground, appScope)
 
     fun viewModel() = KernelKeepViewModel(
         gateway, clients, SilentStateEvents, StillForeground, coordinator, background, deposits, appScope, clock, pins, account,

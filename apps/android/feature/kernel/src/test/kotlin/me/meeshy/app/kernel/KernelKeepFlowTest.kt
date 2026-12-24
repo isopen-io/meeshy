@@ -251,7 +251,7 @@ class KernelKeepFlowTest {
         parts.coordinator.take()
         val sheet = async(start = CoroutineStart.UNDISPATCHED) { withTimeoutOrNull(200) { parts.navigator.navigation.filterNotNull().first() } }
 
-        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("late.jpg"))))
+        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("late.jpg")), "me"))
 
         assertThat(sheet.await()).isNull()
     }
@@ -262,8 +262,8 @@ class KernelKeepFlowTest {
         parts.coordinator.take()
         val late = keptMedia("late.jpg")
         val later = keptMedia("later.jpg")
-        parts.coordinator.present(KernelKeepBatch(listOf(late)))
-        parts.coordinator.present(KernelKeepBatch(listOf(later)))
+        parts.coordinator.present(KernelKeepBatch(listOf(late), "me"))
+        parts.coordinator.present(KernelKeepBatch(listOf(later), "me"))
 
         parts.coordinator.sheetClosed()
 
@@ -275,7 +275,7 @@ class KernelKeepFlowTest {
     fun `a keep stopped before its sheet has left is asked again once it has`() {
         val parts = KeepParts(HostGateway(), appScope)
         val item = keptMedia("beach.jpg")
-        parts.coordinator.present(KernelKeepBatch(listOf(item)))
+        parts.coordinator.present(KernelKeepBatch(listOf(item), "me"))
         parts.navigator.presented(KernelKeepNavigation.SHEET)
         parts.coordinator.take()
         parts.coordinator.sheetHandedOff()
@@ -290,7 +290,7 @@ class KernelKeepFlowTest {
     @Test
     fun `a sheet that leaves with nothing waiting asks for no other`() {
         val parts = KeepParts(HostGateway(), appScope)
-        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("one.jpg"))))
+        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("one.jpg")), "me"))
         parts.navigator.presented(KernelKeepNavigation.SHEET)
         parts.coordinator.take()
 
@@ -303,7 +303,7 @@ class KernelKeepFlowTest {
     fun `signing out forgets the batch waiting for its sheet`() = runBlocking {
         val parts = KeepParts(HostGateway(), appScope)
         assertThat(available(parts)).isTrue()
-        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("mine.jpg"))))
+        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("mine.jpg")), "me"))
 
         parts.account.state.value = null
 
