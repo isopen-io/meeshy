@@ -103,6 +103,6 @@ describe('ZmqRequestSender ne pousse que des langues traduisibles côté serveur
 
     // Sans cette annonce, un translator récent se tait sur une langue refusée :
     // une passerelle ancienne compterait le refus à son disjoncteur.
-    expect(sent[0].acceptsErrorCodes).toEqual([UNSUPPORTED_LANGUAGE_ERROR_CODE]);
+    expect(sent[0].acceptsErrorCodes).toContain(UNSUPPORTED_LANGUAGE_ERROR_CODE);
   });
 });

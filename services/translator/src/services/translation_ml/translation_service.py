@@ -17,7 +17,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 from services.task_privacy import shown
 from utils.text_segmentation import TextSegmenter, protect_entities
+from services.translation_failure import TRANSLATION_REJECTED
 from .translation_cache import segments_without_cache
+from .translator_engine import TranslationRejectedError
 
 logger = logging.getLogger(__name__)
 
@@ -246,6 +248,13 @@ class TranslationService:
                 f"({processing_time:.3f}s)"
             )
             return result
+
+        except TranslationRejectedError as e:
+            logger.error(f"❌ Erreur traduction ML [{source_channel}]: {shown(str(e))}")
+            fallback = await self._fallback_translate(
+                text, source_language, target_language, model_type, source_channel
+            )
+            return {**fallback, 'error_code': TRANSLATION_REJECTED}
 
         except Exception as e:
             logger.error(f"❌ Erreur traduction ML [{source_channel}]: {shown(str(e))}")
