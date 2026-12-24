@@ -56,6 +56,7 @@ const ERROR_STATUS: Record<string, number> = {
   WRONG_CODE: 400,
   CATEGORY_NOT_OWN_CODE: 400,
   SESSION_REQUIRED: 403,
+  QUOTA_EXCEEDED: 409,
   INVALID_INPUT: 400,
 };
 
@@ -218,6 +219,8 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
     if (!Number.isInteger(index) || index < 0 || index >= item.partCount) throw new KernelServiceError('INVALID_INPUT', { reason: 'part' });
     const body = request.body;
     if (!Buffer.isBuffer(body) || body.length === 0) throw new KernelServiceError('INVALID_INPUT', { reason: 'body' });
+    // Le quota a compté la taille annoncée : une part ne peut pas en porter davantage (#21490).
+    if (body.length > item.cipherSize) throw new KernelServiceError('INVALID_INPUT', { reason: 'part-size' });
     await store.write(`${item.storageKey}/${index}`, { body, size: body.length, contentType: 'application/octet-stream' });
     return sendSuccess(reply, { part: index });
   }));

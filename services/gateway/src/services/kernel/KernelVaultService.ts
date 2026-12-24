@@ -57,7 +57,6 @@ import {
   announceErased,
   destroyTokenEpoch,
   eraseKernelEpoch,
-  interruptedErasures,
   kernelPartKeys,
   newDestroyToken,
   resetKernelLedger,
@@ -66,11 +65,12 @@ import {
 import { conditionalWrite, settledWrite, unset, type KernelPrisma } from './kernel-writes';
 import { afterInterruption, interruptionRetryAt, interruptionsAreMany, interruptionsAreNotified, sameInterruptions, type KernelInterruptions } from './kernel-interruptions';
 import type { KernelEventType } from './kernel-journal';
+import { KERNEL_VAULT_QUOTA, kernelQuotaAllows } from './kernel-quota';
 import { hasOpaqueShape, kernelCredentialId, type KernelOpaqueServer } from './KernelOpaqueServer';
 import type { Prisma } from '@meeshy/shared/prisma/client';
 
 export { KERNEL_CATEGORIES, isKernelCategory, isKernelFolder, type KernelCategory, type KernelFolder };
-export { KERNEL_PENDING_ATTEMPT_MS, kernelPartKeys };
+export { KERNEL_PENDING_ATTEMPT_MS, KERNEL_VAULT_QUOTA, kernelPartKeys };
 export type { KernelPrisma };
 export type KernelTarget = 'VAULT' | KernelCategory;
 
@@ -88,8 +88,6 @@ export function isKernelTarget(value: unknown): value is KernelTarget {
 
 /** Session d'ouverture : 15 min glissantes. */
 export const KERNEL_SESSION_TTL_MS = 15 * 60 * 1000;
-/** Un dépôt non validé au-delà de 24 h est balayé. */
-export const KERNEL_PENDING_ITEM_TTL_MS = 24 * 60 * 60 * 1000;
 /** Taille maximale d'une part de blob. */
 export const KERNEL_MAX_PART_BYTES = 8 * 1024 * 1024;
 /** Nombre maximal de parts d'un élément (8 Mio × 512 = 4 Gio). */
@@ -213,6 +211,7 @@ export type KernelError =
   | 'WRONG_CODE'
   | 'CATEGORY_NOT_OWN_CODE'
   | 'SESSION_REQUIRED'
+  | 'QUOTA_EXCEEDED'
   | 'INVALID_INPUT';
 
 export class KernelServiceError extends Error {
@@ -879,11 +878,14 @@ export class KernelVaultService {
       if (keptFolderKeys(keys, session.epoch).length === 0) throw new KernelServiceError('INVALID_INPUT', { reason: 'folder-not-ready' });
     }
     const place = { vaultId: session.vaultId, clientItemId: input.clientItemId };
-    const item = (await this.prisma.kernelItem.findFirst({ where: place })) ?? (await this.insertItem({
+    const existing = await this.prisma.kernelItem.findFirst({ where: place });
+    const cipherSize = kernelSizeBucket(input.cipherSize);
+    if (!existing && !(await kernelQuotaAllows(this.prisma, session, cipherSize))) throw new KernelServiceError('QUOTA_EXCEEDED', KERNEL_VAULT_QUOTA);
+    const item = existing ?? (await this.insertItem({
       ...place,
       category,
       storageKey: '',
-      cipherSize: kernelSizeBucket(input.cipherSize),
+      cipherSize,
       partCount: input.partCount,
       encryptedManifest: input.encryptedManifest,
       manifestBytes,
@@ -950,20 +952,6 @@ export class KernelVaultService {
     const item = await this.itemOf(userId, sessionToken, itemId);
     await this.effects.removeBlobs(kernelPartKeys(item));
     await this.prisma.kernelItem.delete({ where: { id: item.id } });
-  }
-
-  /** Balayage des dépôts restés PENDING au-delà de 24 h et des coffres restés en DESTROYING. */
-  async sweep(): Promise<{ pendingItems: number; destroying: number }> {
-    const cutoff = new Date(this.now().getTime() - KERNEL_PENDING_ITEM_TTL_MS);
-    const stale = await this.prisma.kernelItem.findMany({ where: { state: 'PENDING', createdAt: { lt: cutoff } }, take: 500 });
-    for (const item of stale) {
-      await this.effects.removeBlobs(kernelPartKeys(item));
-      await this.prisma.kernelItem.delete({ where: { id: item.id } });
-    }
-    const destroying = await interruptedErasures(this.prisma, this.now());
-    for (const erasure of destroying) await this.erase(erasure);
-    await this.prisma.kernelSession.deleteMany({ where: { expiresAt: { lt: this.now() } } });
-    return { pendingItems: stale.length, destroying: destroying.length };
   }
 
   // ── Interne ────────────────────────────────────────────────────────────────
