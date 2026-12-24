@@ -575,4 +575,19 @@ class ConversationListDialogsTest {
             ConversationListDialogEffect.Toast(FeedbackToastRequest(R.string.dialogs_leave_error, FeedbackKind.Error)),
         )
     }
+
+    @Test
+    fun `toucher le regard ouvre qui epie avec les membres que la ligne connait`() = runTest {
+        val h = harness(direct())
+
+        h.controller.openPeekers("d1")
+
+        val open = h.state.value.dialog as ConversationListDialog.Peekers
+        assertThat(open.conversationId).isEqualTo("d1")
+        assertThat(open.subject.peerUserId).isEqualTo("peer")
+
+        h.controller.dismiss()
+        h.controller.openPeekers("inconnue")
+        assertThat(h.state.value.dialog).isNull()
+    }
 }
