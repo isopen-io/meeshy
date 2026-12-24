@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import MeeshySDK
 
@@ -28,6 +29,26 @@ protocol LanguageProviding {
 struct AuthManagerLanguageProvider: LanguageProviding {
     var preferredLanguages: [String] {
         ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post)
+    }
+}
+
+/// Ce qu'un fil affiche a pu changer de langue : le profil, le réglage de traduction automatique, ou une paire
+/// ouverte par le serveur (#26314). Émet sur le fil principal, jamais à l'abonnement.
+@MainActor
+enum DisplayedLanguagesChange {
+    static func publisher() -> AnyPublisher<Void, Never> {
+        let profile = AuthManager.shared.currentUserPublisher
+            .removeDuplicates { old, new in
+                old?.systemLanguage == new?.systemLanguage
+                && old?.regionalLanguage == new?.regionalLanguage
+                && old?.customDestinationLanguage == new?.customDestinationLanguage
+            }
+            .dropFirst()
+            .map { _ in () }
+        let display = NotificationCenter.default.publisher(for: TranslationDisplayStore.didChange)
+            .receive(on: DispatchQueue.main)
+            .map { _ in () }
+        return profile.merge(with: display).eraseToAnyPublisher()
     }
 }
 

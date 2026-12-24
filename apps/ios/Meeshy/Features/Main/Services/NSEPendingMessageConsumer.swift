@@ -77,8 +77,7 @@ final class NSEPendingMessageConsumer {
         let user = AuthManager.shared.currentUser
         let userId = user?.id ?? ""
         let username = user?.username
-        // Ce que GRDB GRAVE dans `replyToJson` et ce que le cache garde suivent la langue que CHAQUE conversation
-        // affiche (#26314) : la même descente que la bulle, REST et la socket — jamais la liste à repli « fr ».
+        // La citation gravée et le cache suivent la langue que CHAQUE conversation affiche (#26314).
         var displayed: [String: [String]] = [:]
         func prism(in conversationId: String) -> [String] {
             if let known = displayed[conversationId] { return known }

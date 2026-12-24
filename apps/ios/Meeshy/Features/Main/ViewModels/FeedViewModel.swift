@@ -119,16 +119,7 @@ class FeedViewModel: ObservableObject {
     /// no publisher). Distinct duplicate filter avoids spurious work on
     /// unrelated `currentUser` mutations (e.g. avatar change).
     private func observePreferredLanguageChanges() {
-        AuthManager.shared.currentUserPublisher
-            .removeDuplicates { old, new in
-                old?.systemLanguage == new?.systemLanguage
-                && old?.regionalLanguage == new?.regionalLanguage
-                && old?.customDestinationLanguage == new?.customDestinationLanguage
-            }
-            .dropFirst()
-            .map { _ in () }
-            .merge(with: NotificationCenter.default.publisher(for: TranslationDisplayStore.didChange)
-                .receive(on: DispatchQueue.main).map { _ in () })
+        DisplayedLanguagesChange.publisher()
             .sink { [weak self] _ in
                 guard let self else { return }
                 let langs = self.preferredLanguages
