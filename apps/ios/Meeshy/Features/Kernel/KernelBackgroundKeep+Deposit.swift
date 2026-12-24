@@ -12,18 +12,21 @@ extension KernelBackgroundKeep {
         var task: Task<Void, Never>?
     }
 
-    /// `true` : rien à montrer, le lot part sans code. `false` : le pavé doit s'ouvrir.
+    /// `true` : rien à montrer, le lot part sans code, ou n'est pas au compte de l'app. `false` : le pavé doit s'ouvrir.
     func takes(_ batch: KernelKeepBatch) async -> Bool {
-        let asking = owner()
+        guard isOurs(batch) else { return true }
         let decision = await depositor.decide(batch)
-        // Le compte a changé pendant la lecture : ce lot n'est à personne ici.
-        guard owner() == asking else {
-            batch.message?.draft.discard()
-            return true
-        }
-        guard case .deposit(let pin) = decision, let asking else { return false }
-        deposit(batch, under: pin, for: asking)
+        guard isOurs(batch) else { return true }
+        guard case .deposit(let pin) = decision, let account = batch.owner else { return false }
+        deposit(batch, under: pin, for: account)
         return true
+    }
+
+    /// Le compte a changé depuis le geste : ce lot n'est à personne ici, il s'oublie sans un mot.
+    private func isOurs(_ batch: KernelKeepBatch) -> Bool {
+        guard owner() != batch.owner else { return true }
+        batch.message?.draft.discard()
+        return false
     }
 
     @discardableResult
@@ -61,7 +64,7 @@ extension KernelBackgroundKeep {
     private func stopped(_ batch: KernelKeepBatch, rest: [KernelIncoming], by error: any Error) {
         switch KernelDepositObstacle(error) {
         case .needsCode, .codeRequired:
-            if askCode(KernelKeepBatch(items: rest, message: batch.message, isRetry: batch.isRetry)) { return }
+            if askCode(KernelKeepBatch(items: rest, owner: batch.owner, message: batch.message, isRetry: batch.isRetry)) { return }
         case .vaultFull, .accountSessionExpired, .unanswered:
             break
         }

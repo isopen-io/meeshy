@@ -169,6 +169,8 @@ enum KernelKeepRun {
 /// Ce que la feuille G6 reçoit : un ou plusieurs médias, en mémoire, ou un message entier (#26055).
 struct KernelKeepBatch: Identifiable {
     let id = UUID()
+    /// Le compte du geste, lu avant que rien ne se prépare : un autre ne reçoit pas ce lot, et ne le voit pas.
+    let owner: String?
     var items: [KernelIncoming]
     var message: KernelKeptParcel?
     /// Un second essai : ce lot a déjà été coupé une fois.
@@ -177,7 +179,8 @@ struct KernelKeepBatch: Identifiable {
     /// Les dossiers que ce lot remplit ; un message entier va au sien.
     var folders: Set<String> { message == nil ? Set(items.map(\.category.rawValue)) : [KernelKept.folder] }
 
-    init(items: [KernelIncoming], message: KernelKeptParcel? = nil, isRetry: Bool = false) {
+    init(items: [KernelIncoming], owner: String?, message: KernelKeptParcel? = nil, isRetry: Bool = false) {
+        self.owner = owner
         self.items = KernelIncomingName.distinct(items)
         self.message = message
         self.isRetry = isRetry

@@ -236,7 +236,7 @@ final class KernelIncomingNameTests: XCTestCase {
     func test_batch_tenPhotosOfTheSameInstant_haveTenNames_inTheChosenOrder() {
         let photos = (0..<10).map { KernelIncoming.fromGallery(Data([0xFF, 0xD8, 0xFF, UInt8($0)]), kind: .image, fileExtension: "jpg", at: instant) }
 
-        let batch = KernelKeepBatch(items: photos)
+        let batch = KernelKeepBatch(items: photos, owner: nil)
 
         let first = photos[0].name
         let stem = (first as NSString).deletingPathExtension
@@ -247,9 +247,9 @@ final class KernelIncomingNameTests: XCTestCase {
 
     func test_batch_presentedAgain_keepsTheNamesItAlreadyGave() {
         let photos = (0..<3).map { _ in KernelIncoming.fromGallery(Data([0xFF, 0xD8, 0xFF]), kind: .image, fileExtension: "jpg", at: instant) }
-        let rest = Array(KernelKeepBatch(items: photos).items.dropFirst())
+        let rest = Array(KernelKeepBatch(items: photos, owner: nil).items.dropFirst())
 
-        XCTAssertEqual(KernelKeepBatch(items: rest, isRetry: true).items.map(\.name), rest.map(\.name))
+        XCTAssertEqual(KernelKeepBatch(items: rest, owner: nil, isRetry: true).items.map(\.name), rest.map(\.name))
     }
 
     func test_free_numbersBeforeTheExtension_andNeverCutsATimeInTwo() {

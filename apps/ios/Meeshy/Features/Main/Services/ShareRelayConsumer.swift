@@ -123,13 +123,24 @@ final class ShareRelayConsumer: ObservableObject {
             presentedShareId = nil
             return
         }
-        await kernelKeep.keepInKernel(shared: relay.incoming)
-        guard pending?.shareId == relay.shareId else {
+        guard isStillServed(relay) else { return }
+        await kernelKeep.keepInKernel(shared: relay.incoming, for: relay.servedTo)
+        guard isStillServed(relay) else {
             kernelKeep.kernelBatch = nil
             return
         }
         guard kernelKeep.kernelBatch != nil else { return settle(relay.shareId) }
         kernelShareId = relay.shareId
+    }
+
+    /// Le compte a changé : le partage s'oublie ici, et sa fiche attend son compte sur le disque.
+    private func isStillServed(_ relay: PendingRelay) -> Bool {
+        guard presentable()?.shareId == relay.shareId else { return false }
+        guard kernelKeep.isUnder(relay.servedTo) else {
+            forget()
+            return false
+        }
+        return true
     }
 
     func kernelClosed() {

@@ -249,12 +249,18 @@ nonisolated struct RecentMediaKernelKeepPresence: Equatable {
     var portIsShown = false
 }
 
+/// Des médias résolus, et le compte qui les a choisis.
+nonisolated struct RecentMediaKernelPick {
+    let owner: String?
+    let assets: [RecentMediaAsset]
+}
+
 /// **La feuille « Ajouter au Kernel » de la Galerie** (G5, #22800) : le
 /// coordinateur vit ici, jamais dans le strip, qui ne tient aucun objet observé.
 /// Le strip ne la monte que si le Kernel est offert ; refermée avant d'avoir
 /// pris des médias résolus, elle efface leurs copies vidéo.
 struct RecentMediaKernelKeepPort: View {
-    @Binding var pending: [RecentMediaAsset]?
+    @Binding var pending: RecentMediaKernelPick?
     @Binding var presence: RecentMediaKernelKeepPresence
     @StateObject private var coordinator = MediaSaveCoordinator(exitGate: .open)
 
@@ -263,15 +269,15 @@ struct RecentMediaKernelKeepPort: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             .mediaSaveFlow(coordinator)
-            .adaptiveOnChange(of: pending?.map(\.assetId)) { _, ids in
-                guard ids != nil, let assets = pending else { return }
+            .adaptiveOnChange(of: pending?.assets.map(\.assetId)) { _, ids in
+                guard ids != nil, let pick = pending else { return }
                 pending = nil
-                Task { await coordinator.keepInKernel(galleryAssets: assets) }
+                Task { await coordinator.keepInKernel(galleryAssets: pick.assets, for: pick.owner) }
             }
             .onAppear { presence.portIsShown = true }
             .onDisappear {
                 presence.portIsShown = false
-                guard let assets = pending else { return }
+                guard let assets = pending?.assets else { return }
                 pending = nil
                 RecentMediaAsset.discardTemporaryCopies(assets)
             }

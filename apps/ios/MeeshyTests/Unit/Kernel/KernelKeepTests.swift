@@ -555,7 +555,7 @@ final class KernelKeepTests: XCTestCase {
     func test_galleryKeep_photoBytes_areFiledInImages_andTheOriginalStaysInThePhotoLibrary() async throws {
         let coordinator = MediaSaveCoordinator(exitGate: .open)
         let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10])
-        await coordinator.keepInKernel(galleryAssets: [RecentMediaAsset(assetId: "A1", payload: .imageData(jpeg))])
+        await coordinator.keepInKernel(galleryAssets: [RecentMediaAsset(assetId: "A1", payload: .imageData(jpeg))], for: nil)
         let incoming = try XCTUnwrap(coordinator.kernelIncoming)
         XCTAssertEqual(incoming.category, .image)
         XCTAssertEqual(incoming.mimeType, "image/jpeg")
@@ -569,7 +569,7 @@ final class KernelKeepTests: XCTestCase {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("recent_\(UUID().uuidString).mov")
         try Data([0x00, 0x00, 0x00, 0x14, 0x66, 0x74, 0x79, 0x70, 0x71, 0x74]).write(to: file)
         let coordinator = MediaSaveCoordinator(exitGate: .open)
-        await coordinator.keepInKernel(galleryAssets: [RecentMediaAsset(assetId: "V1", payload: .video(file))])
+        await coordinator.keepInKernel(galleryAssets: [RecentMediaAsset(assetId: "V1", payload: .video(file))], for: nil)
         XCTAssertEqual(coordinator.kernelIncoming?.category, .video)
         XCTAssertEqual(coordinator.kernelIncoming?.mimeType, "video/quicktime")
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
@@ -581,7 +581,7 @@ final class KernelKeepTests: XCTestCase {
         let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A])
         let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0])
         await coordinator.keepInKernel(galleryAssets: [RecentMediaAsset(assetId: "A", payload: .imageData(png)),
-                                                       RecentMediaAsset(assetId: "B", payload: .imageData(jpeg))])
+                                                       RecentMediaAsset(assetId: "B", payload: .imageData(jpeg))], for: nil)
         XCTAssertEqual(coordinator.kernelBatch?.items.map(\.mimeType), ["image/png", "image/jpeg"])
     }
 
@@ -712,11 +712,11 @@ final class KernelKeepTests: XCTestCase {
     /// sa vidéo ne reste pas en clair dans `tmp` pour autant.
     func test_galleryKeep_refusedWhileASheetIsOpen_stillRemovesTheVideoCopy() async throws {
         let coordinator = MediaSaveCoordinator(exitGate: .open)
-        await coordinator.keepInKernel(galleryAssets: [RecentMediaAsset(assetId: "A", payload: .imageData(Data([0xFF, 0xD8, 0xFF, 0xE0])))])
+        await coordinator.keepInKernel(galleryAssets: [RecentMediaAsset(assetId: "A", payload: .imageData(Data([0xFF, 0xD8, 0xFF, 0xE0])))], for: nil)
         XCTAssertNotNil(coordinator.kernelBatch)
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("recent_\(UUID().uuidString).mov")
         try Data([0x00, 0x00, 0x00, 0x14, 0x66, 0x74, 0x79, 0x70]).write(to: file)
-        await coordinator.keepInKernel(galleryAssets: [RecentMediaAsset(assetId: "V", payload: .video(file))])
+        await coordinator.keepInKernel(galleryAssets: [RecentMediaAsset(assetId: "V", payload: .video(file))], for: nil)
         XCTAssertEqual(coordinator.kernelBatch?.items.count, 1)
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
@@ -849,7 +849,7 @@ final class KernelKeepEverywhereTests: XCTestCase {
 
         await coordinator.keepInKernel(shared: ShareIncoming(
             media: [ShareIncomingMedia(id: "s/0.pdf", mimeType: "application/pdf", bytes: 8, fileURL: file, originalName: "contrat.pdf")],
-            text: link))
+            text: link), for: nil)
 
         let items = try XCTUnwrap(coordinator.kernelBatch).items
         XCTAssertEqual(items.map(\.name), ["contrat.pdf", "meeshy.me blog.txt"])

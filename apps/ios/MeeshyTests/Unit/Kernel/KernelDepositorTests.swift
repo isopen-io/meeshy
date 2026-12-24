@@ -8,7 +8,7 @@ import XCTest
 /// sert que s'il laisse ajouter ; sinon il se relit une fois.
 @MainActor
 final class KernelDepositorTests: XCTestCase {
-    private static let batch = KernelKeepBatch(items: [.photo("plage.jpg")])
+    private static let batch = KernelKeepBatch(items: [.photo("plage.jpg")], owner: KernelKeptVaultTests.account)
     private static let status = ["GET /me/kernel"]
 
     private func readyPhone() async throws -> KernelPhone {
@@ -104,7 +104,7 @@ final class KernelDepositorTests: XCTestCase {
         let ready = try await readyPhone()
         let startedWithTheCode = KernelIncoming.photo("plage.jpg")
         startedWithTheCode.origin.startsWithCode()
-        let session = await ready.depositor.decide(KernelKeepBatch(items: [.photo("autre.jpg"), startedWithTheCode]))
+        let session = await ready.depositor.decide(KernelKeepBatch(items: [.photo("autre.jpg"), startedWithTheCode], owner: KernelKeptVaultTests.account))
         XCTAssertFalse(isDeposit(session), "ce que le code a commencé finit avec le code")
 
         let never = KernelPhone(KernelGatewayDouble())

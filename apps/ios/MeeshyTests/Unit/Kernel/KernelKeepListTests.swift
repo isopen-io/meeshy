@@ -81,7 +81,7 @@ final class KernelKeepListTests: XCTestCase {
     func test_sheet_oneFiveTwenty_theListIsUnderTheKeys_andTheVaultStays() async throws {
         for look in Look.all {
             for count in [1, 5, 20] {
-                let screen = mount(sheet(KernelKeepBatch(items: try Self.items(count)), model: try await closed()), look: look)
+                let screen = mount(sheet(KernelKeepBatch(items: try Self.items(count), owner: nil), model: try await closed()), look: look)
                 try await settle()
                 try check(screen, "\(count)\(look.suffix)", look: look)
                 XCTAssertEqual(screen.says(KernelKeepCopy.mediaCount(count)), count > 1, "\(count)\(look.suffix)")
@@ -103,7 +103,7 @@ final class KernelKeepListTests: XCTestCase {
             for count in [1, 5] {
                 let model = KernelPhone(gateway).model()
                 await model.refresh()
-                let screen = mount(sheet(KernelKeepBatch(items: try Self.items(count)), model: model), look: look)
+                let screen = mount(sheet(KernelKeepBatch(items: try Self.items(count), owner: nil), model: model), look: look)
                 await model.refresh()
                 try await settle()
                 try check(screen, "une fois \(count)\(look.suffix)", look: look)
@@ -121,7 +121,7 @@ final class KernelKeepListTests: XCTestCase {
         for look in Look.all {
             for byVoiceOver in [false, true] {
                 let name = "\(look.suffix) \(byVoiceOver ? "VoiceOver" : "doigt")"
-                let screen = mount(sheet(KernelKeepBatch(items: items), model: try await closed()), look: look)
+                let screen = mount(sheet(KernelKeepBatch(items: items, owner: nil), model: try await closed()), look: look)
                 try await settle()
                 let list = try XCTUnwrap(screen.frame(of: "kernel.keep.list"), name)
                 let key = try XCTUnwrap(screen.frame(labeled: "0"), name)
@@ -156,8 +156,8 @@ final class KernelKeepListTests: XCTestCase {
         var message = try KernelKeptVaultTests.parcel(text, files: files)
         message.reading = KernelKeptReading(message: text, files: files.map { KernelDataSource($0) })
         for look in Look.all {
-            for (name, batch, spoken) in [("photo", KernelKeepBatch(items: items), KernelKeepLine(items[0]).spoken),
-                                          ("message", KernelKeepBatch(items: [], message: message), KernelKeepLine(message).spoken)] {
+            for (name, batch, spoken) in [("photo", KernelKeepBatch(items: items, owner: nil), KernelKeepLine(items[0]).spoken),
+                                          ("message", KernelKeepBatch(items: [], owner: nil, message: message), KernelKeepLine(message).spoken)] {
                 let screen = mount(sheet(batch, model: try await closed()), look: look)
                 try await settle()
                 XCTAssertTrue(screen.perform(action: KernelKeepCopy.preview, on: spoken), "\(name)\(look.suffix)")
@@ -177,7 +177,7 @@ final class KernelKeepListTests: XCTestCase {
         let photo = KernelKeptParcel(draft: base.draft, messageId: "m1", author: "Awa Mensah", excerpt: "Regarde la vue ce matin !",
                                      messageType: "image", shape: .photo, thumbnail: try Self.picture(0), categories: [.image], recheck: { nil })
         for look in Look.all {
-            let screen = mount(sheet(KernelKeepBatch(items: [], message: photo), model: try await closed()), look: look)
+            let screen = mount(sheet(KernelKeepBatch(items: [], owner: nil, message: photo), model: try await closed()), look: look)
             try await settle()
             try check(screen, "message\(look.suffix)", look: look)
             photograph(screen, "message", look)
@@ -191,7 +191,7 @@ final class KernelKeepListTests: XCTestCase {
         let clip = KernelKeptParcel(draft: base.draft, messageId: "m1", author: "Awa Mensah", excerpt: "La vidéo de samedi", messageType: "video",
                                     shape: .video, thumbnail: try Self.picture(1), categories: [.video], recheck: { nil })
         for look in Look.all {
-            let screen = mount(sheet(KernelKeepBatch(items: [], message: clip), model: try await closed()), look: look)
+            let screen = mount(sheet(KernelKeepBatch(items: [], owner: nil, message: clip), model: try await closed()), look: look)
             try await settle()
             try check(screen, "code propre\(look.suffix)", look: look)
             XCTAssertTrue(screen.says(KernelKeptCopy.opensWithKernelCode), look.suffix)

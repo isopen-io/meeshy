@@ -189,7 +189,7 @@ final class KernelVaultDoorPhotoTests: XCTestCase {
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button(String(localized: "kernel.close")) {} } }
             }
         case .feuille:
-            KernelKeepSheet(batch: KernelKeepBatch(items: [], message: try KernelKeptVaultTests.parcel()), model: model, onClose: {})
+            KernelKeepSheet(batch: KernelKeepBatch(items: [], owner: nil, message: try KernelKeptVaultTests.parcel()), model: model, onClose: {})
         case .dossier:
             VStack(spacing: 0) {
                 KernelHomeChipsBar(selected: .images, onShow: { _ in }, onSettings: {}, servesMessages: true)

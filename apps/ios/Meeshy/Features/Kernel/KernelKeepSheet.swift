@@ -188,7 +188,7 @@ struct KernelKeepSheet: View {
     @State private var isAskedOnce = false
     private let accounts: AnyPublisher<String?, Never>
     private let keeper: KernelBackgroundKeep
-    /// Le compte pour qui la feuille s'est ouverte.
+    /// Le compte du lot.
     @State private var owner: String?
     @StateObject private var model: KernelVaultModel
     /// Remis à la garde en arrière-plan : le modèle et ses clés sont à elle, la fermeture ne les touche plus.
@@ -209,11 +209,10 @@ struct KernelKeepSheet: View {
     private let onClose: (() -> Void)?
 
     init(batch: KernelKeepBatch, model: @escaping @autoclosure () -> KernelVaultModel = KernelVaultModel(),
-         owner: String? = AuthManager.shared.activeAccountId,
          accounts: AnyPublisher<String?, Never> = KernelBackgroundKeep.activeAccounts(),
          keeper: KernelBackgroundKeep = .shared, onClose: (() -> Void)? = nil) {
         self.keeper = keeper
-        _owner = State(initialValue: owner)
+        _owner = State(initialValue: batch.owner)
         isRetry = batch.isRetry
         folders = batch.folders
         self.accounts = accounts

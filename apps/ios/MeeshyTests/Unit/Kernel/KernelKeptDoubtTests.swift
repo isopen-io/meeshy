@@ -240,8 +240,8 @@ final class KernelKeptDoubtTests: XCTestCase {
         let model = KernelVaultModel(service: MockKernelService(status: try KernelKeptVaultTests.status()), opaque: MockKernelOpaque(exportKey: ""),
                                      thumbnails: KernelThumbnailCache(), backgroundTasks: RecordingBackgroundTasks(), keptService: scene.gateway,
                                      keptAvailability: KernelKeptVaultTests.availability(), account: { KernelKeptVaultTests.account })
-        let sheet = UIHostingController(rootView: KernelKeepSheet(batch: KernelKeepBatch(items: [], message: scene.parcel, isRetry: true), model: model,
-                                                                  owner: KernelKeptVaultTests.account, accounts: accounts.eraseToAnyPublisher(),
+        let sheet = UIHostingController(rootView: KernelKeepSheet(batch: KernelKeepBatch(items: [], owner: KernelKeptVaultTests.account, message: scene.parcel, isRetry: true), model: model,
+                                                                  accounts: accounts.eraseToAnyPublisher(),
                                                                   keeper: scene.keeper))
         let windowScene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: windowScene)

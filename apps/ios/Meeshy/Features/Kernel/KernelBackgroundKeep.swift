@@ -387,12 +387,12 @@ final class KernelKeepRetryPresenter {
 
     func present(_ items: [KernelIncoming]) {
         guard !items.isEmpty else { return }
-        route(KernelKeepBatch(items: items, isRetry: true)) { $0.giveBack(items) }
+        route(KernelKeepBatch(items: items, owner: AuthManager.shared.activeAccountId, isRetry: true)) { $0.giveBack(items) }
     }
 
     /// Un message repart avec le MÊME brouillon : la passerelle reconnaît son dépôt et ne le double pas.
     func present(_ parcel: KernelKeptParcel) {
-        route(KernelKeepBatch(items: [], message: parcel, isRetry: true)) { $0.giveBack(parcel) }
+        route(KernelKeepBatch(items: [], owner: AuthManager.shared.activeAccountId, message: parcel, isRetry: true)) { $0.giveBack(parcel) }
     }
 
     /// Un nouvel essai repasse par la porte : sans code s'il le peut, sinon le pavé.

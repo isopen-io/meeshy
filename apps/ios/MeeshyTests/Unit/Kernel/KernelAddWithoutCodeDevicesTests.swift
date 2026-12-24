@@ -199,7 +199,7 @@ final class KernelAddWithoutCodeDevicesTests: XCTestCase {
     func test_theSameMessage_addedTwiceAtOnce_saysItIsUnderWay() async throws {
         let phone = try await readyPhone()
         let parcel = try KernelKeptVaultTests.parcel()
-        let isTaken = await phone.keeper.takes(KernelKeepBatch(items: [], message: parcel))
+        let isTaken = await phone.keeper.takes(KernelKeepBatch(items: [], owner: KernelKeptVaultTests.account, message: parcel))
         XCTAssertTrue(isTaken)
 
         guard case .inProgress = phone.keeper.pending(messageId: parcel.messageId) else { return XCTFail("un second lot partirait") }

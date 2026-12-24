@@ -362,7 +362,7 @@ final class KernelKeepRemovalTests: XCTestCase {
         let accounts = Empty<String?, Never>(completeImmediately: false).eraseToAnyPublisher()
         let keeper = KernelBackgroundKeep(announcer: announcer, retry: { _ in }, center: NotificationCenter(), owner: { "compte-a" },
                                           accounts: accounts, sessionEnding: nil)
-        let sheet = KernelKeepSheet(batch: KernelKeepBatch(items: items, message: message), model: model, owner: "compte-a", accounts: accounts,
+        let sheet = KernelKeepSheet(batch: KernelKeepBatch(items: items, owner: "compte-a", message: message), model: model, accounts: accounts,
                                     keeper: keeper, onClose: { closings.count += 1 })
         let screen = RenderedScreen(Color.clear.sheet(isPresented: .constant(true)) { sheet }.environment(\.scenePhase, .active),
                                     size: CGSize(width: 402, height: 874))

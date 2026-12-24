@@ -52,13 +52,14 @@ final class KernelAddRoutingTests: XCTestCase {
             ("publication", { await $0.keepInKernel([request], source: .publication) }),
             ("fichiers", { await $0.keepInKernel(localFiles: [local]) }),
             ("fichier rapatrié", { await $0.keepInKernel(fetching: { local }, discard: { _ in }) }),
-            ("partage", { await $0.keepInKernel(shared: shared) }),
+            ("partage", { await $0.keepInKernel(shared: shared, for: KernelKeptVaultTests.account) }),
             ("message", { await $0.keepInKernel(messageId: parcel.messageId, keeper: KernelPhone(KernelGatewayDouble()).keeper) { _ in .ready(parcel) } }),
         ]
         for (way, goIn) in ways {
             for opens in [true, false] {
                 let door = Door(opens: opens)
-                let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: OneFileResolver(url: picture), keepsWithoutCode: { door.takes($0) })
+                let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: OneFileResolver(url: picture), keepsWithoutCode: { door.takes($0) },
+                                                       account: { KernelKeptVaultTests.account })
 
                 await goIn(coordinator)
 
@@ -67,6 +68,81 @@ final class KernelAddRoutingTests: XCTestCase {
                 XCTAssertFalse(coordinator.isProcessing, way)
             }
         }
+    }
+
+    // MARK: - Le compte du geste
+
+    private struct ActingResolver: MediaSaveSourceResolving {
+        let url: URL
+        let act: @MainActor @Sendable () -> Void
+        func resolveLocalFile(for request: MediaSaveRequest) async throws -> URL {
+            await act()
+            return url
+        }
+    }
+
+    /// Un téléphone où deux comptes ont chacun leur Kernel ; le second a déjà sa clé, ou pas.
+    private func phoneOfTwoAccounts(secondHasItsKey: Bool) async throws -> KernelPhone {
+        let phone = KernelPhone(KernelGatewayDouble())
+        if secondHasItsKey {
+            phone.around.account = "compte-b"
+            try await phone.openOnce()
+        }
+        phone.around.account = KernelKeptVaultTests.account
+        try await phone.openOnce()
+        return phone
+    }
+
+    /// Le compte change pendant que le média se lit : ce lot n'est à personne ici. Ni ajout, ni pavé, ni un mot.
+    func test_theAccountChangesWhileTheMediaIsPrepared_nothingReachesTheOther() async throws {
+        let picture = try file("plage.jpg", in: try directory())
+        let local = KernelLocalFile(url: picture, name: "plage.jpg", mimeType: "image/jpeg")
+        let request = MediaSaveRequest(kind: .image, origin: .transmitted, remoteURLString: "https://x/plage.jpg", mimeType: "image/jpeg")
+        let parcel = try KernelKeptVaultTests.parcel()
+        let ways: [(String, @MainActor (MediaSaveCoordinator, KernelPhone) async -> Void)] = [
+            ("conversation", { coordinator, _ in await coordinator.keepInKernel(request, source: .conversation) }),
+            ("fichier rapatrié", { coordinator, phone in
+                await coordinator.keepInKernel(fetching: { phone.around.account = "compte-b"; return local }, discard: { _ in })
+            }),
+            ("message", { coordinator, phone in
+                await coordinator.keepInKernel(messageId: parcel.messageId, keeper: phone.keeper) { _ in
+                    phone.around.account = "compte-b"
+                    return .ready(parcel)
+                }
+            }),
+        ]
+        for (way, goIn) in ways {
+            for secondHasItsKey in [true, false] {
+                let phone = try await phoneOfTwoAccounts(secondHasItsKey: secondHasItsKey)
+                let resolver = ActingResolver(url: picture) { phone.around.account = "compte-b" }
+                let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: resolver, keepsWithoutCode: { await phone.keeper.takes($0) },
+                                                       account: { phone.around.account })
+
+                await goIn(coordinator, phone)
+                await phone.depositsAreOver()
+
+                XCTAssertEqual(phone.gateway.depositCalls, [], way)
+                XCTAssertNil(coordinator.kernelBatch, way)
+                XCTAssertNil(coordinator.lastOutcome, way)
+                XCTAssertEqual(phone.said.stops + phone.said.refusals + phone.said.kept.map(\.message), [], way)
+            }
+        }
+    }
+
+    /// PhotoKit a lu les médias du premier compte ; le second est déjà là quand ils arrivent.
+    func test_mediaPickedByAnotherAccount_areNotAdded_andTheirCopiesAreErased() async throws {
+        let phone = try await phoneOfTwoAccounts(secondHasItsKey: true)
+        phone.around.account = "compte-b"
+        let film = try file("film.mov", in: try directory())
+        let coordinator = MediaSaveCoordinator(exitGate: .open, keepsWithoutCode: { await phone.keeper.takes($0) },
+                                               account: { phone.around.account })
+
+        await coordinator.keepInKernel(galleryAssets: [RecentMediaAsset(assetId: "A", payload: .video(film))], for: KernelKeptVaultTests.account)
+        await phone.depositsAreOver()
+
+        XCTAssertEqual(phone.gateway.depositCalls, [])
+        XCTAssertNil(coordinator.kernelBatch)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: film.path))
     }
 
     // MARK: - Le partage
@@ -80,8 +156,8 @@ final class KernelAddRoutingTests: XCTestCase {
     }
 
     /// Un fichier partagé depuis une autre app vers le Kernel, sur un téléphone qui l'a déjà ouvert ou non.
-    private func relay(opened: Bool) async throws -> Relay {
-        let phone = KernelPhone(KernelGatewayDouble())
+    private func relay(opened: Bool, on phone: KernelPhone = KernelPhone(KernelGatewayDouble()),
+                       beforeTheDoor: @escaping @MainActor () -> Void = {}) async throws -> Relay {
         if opened { try await phone.openOnce() }
         let sheets = try directory(), media = try directory()
         let copies = media.appendingPathComponent("cid_k", isDirectory: true)
@@ -92,8 +168,11 @@ final class KernelAddRoutingTests: XCTestCase {
                                       conversationIds: [], ownerUserId: KernelKeptVaultTests.account, destination: .kernel)
         try fiche.write(in: sheets)
         let consumer = ShareRelayConsumer(directory: { sheets }, mediaRoot: { media }, pendingSends: { nil },
-                                          now: { Date(timeIntervalSince1970: 2_000) }, currentUserId: { KernelKeptVaultTests.account },
-                                          kernelKeep: MediaSaveCoordinator(exitGate: .open, keepsWithoutCode: { await phone.keeper.takes($0) }))
+                                          now: { Date(timeIntervalSince1970: 2_000) }, currentUserId: { phone.around.account },
+                                          kernelKeep: MediaSaveCoordinator(exitGate: .open, keepsWithoutCode: {
+                                              beforeTheDoor()
+                                              return await phone.keeper.takes($0)
+                                          }, account: { phone.around.account }))
         consumer.consumeNext()
         return Relay(consumer: consumer, phone: phone, sheets: sheets, copies: copies, content: try Data(contentsOf: picture))
     }
@@ -133,6 +212,39 @@ final class KernelAddRoutingTests: XCTestCase {
 
         XCTAssertEqual(ShareRelayConsumer.liveShareIds(in: relay.sheets), [])
         XCTAssertFalse(FileManager.default.fileExists(atPath: relay.copies.path))
+    }
+
+    /// Le compte change entre la remise du partage et son ajout, ou pendant l'ajout : la fiche et ses copies attendent leur compte.
+    func test_theAccountChanges_theShareWaitsForItsOwner_andReachesNobodyElse() async throws {
+        for during in [false, true] {
+            for secondHasItsKey in [true, false] {
+                let phone = try await phoneOfTwoAccounts(secondHasItsKey: secondHasItsKey)
+                var switches = during
+                let relay = try await relay(opened: false, on: phone, beforeTheDoor: {
+                    if switches { phone.around.account = "compte-b" }
+                    switches = false
+                })
+                let pending = try XCTUnwrap(relay.consumer.presentable())
+                relay.consumer.markPresented(pending.shareId)
+                if !during { phone.around.account = "compte-b" }
+
+                await relay.consumer.openInKernel(pending)
+                await phone.depositsAreOver()
+
+                XCTAssertEqual(phone.gateway.depositCalls, [])
+                XCTAssertNil(relay.consumer.kernelKeep.kernelBatch)
+                XCTAssertNil(relay.consumer.pending)
+                XCTAssertNil(relay.consumer.presentedShareId)
+                XCTAssertEqual(ShareRelayConsumer.liveShareIds(in: relay.sheets), ["cid_k"])
+                XCTAssertTrue(FileManager.default.fileExists(atPath: relay.copies.path))
+
+                phone.around.account = KernelKeptVaultTests.account
+                relay.consumer.consumeNext()
+                try await open(relay)
+                await phone.depositsAreOver()
+                XCTAssertEqual(phone.gateway.items.map(\.state), ["DEPOSITED"], "son compte revenu, il s'ajoute")
+            }
+        }
     }
 
     func test_aShareRefusedLate_goesToTheCodePad_fromMemory() async throws {
