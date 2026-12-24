@@ -35,7 +35,6 @@ import {
   withoutPeerReconnecting,
   type ActiveCall,
   type CallEndReason,
-  type CallMedia,
 } from './call-store';
 import type { CaptionsPort } from './call-captions-controller';
 import { PASSTHROUGH_EFFECTS } from './camera-effects';
@@ -51,7 +50,7 @@ import { createTurnCredentials, iceServersOrFallback } from './engine-turn-crede
 import { createEngineRing } from './engine-ring';
 import { armOutgoingRing, outgoingAnswered } from './engine-outgoing-ring';
 import { createEngineVideo } from './engine-video';
-import type { CallEngine, CallEngineDeps } from './engine-contract';
+import type { CallEngine, CallEngineDeps, JoinCallRequest, StartCallRequest } from './engine-contract';
 import { loadDefaultEngineDeps } from './engine-defaults';
 import { baseCall, emptySession } from './engine-session';
 import { endedScreenMs, voicemailOfferOf } from './call-actions';
@@ -77,31 +76,16 @@ import { deliverDescription } from './signal-delivery';
  * sans battement), l'écran de fin tenu 2,5 s.
  */
 
-export type { CallEngine, CallEngineDeps } from './engine-contract';
+export type { AcceptOptions, CallEngine, CallEngineDeps, JoinCallRequest, StartCallRequest } from './engine-contract';
 export { OUTGOING_RING_TIMEOUT_MS, OUTGOING_WAIT_LONG_MS } from './engine-outgoing-ring';
 export { INCOMING_RING_SAFETY_MS } from './engine-ring';
 export const ACK_TIMEOUT_MS = 10_000;
 
-/** Décrocher (P17) : caméra coupée (« Sans vidéo »), micro coupé — choisis AVANT de décrocher, rien ne part avant. */
-export type AcceptOptions = { readonly audioOnly?: boolean; readonly micMuted?: boolean };
 export const HEARTBEAT_INTERVAL_MS = 10_000;
 export const ENDED_SCREEN_MS = 1_500;
 export const ENDED_RETRY_SCREEN_MS = 12_000;
 /** Un duo dont le lien est perdu attend le retour du pair le temps de la grâce du serveur, plus une marge (#9111). */
 export const REJOIN_GIVE_UP_MS = CALL_REJOIN_GRACE_MS + 15_000;
-
-export type StartCallRequest = {
-  readonly conversationId: string;
-  readonly media: CallMedia;
-  readonly title: string;
-  readonly avatar: string | null;
-  readonly isGroup: boolean;
-  /** Le compte du pair d'un appel direct (#10956) ; absent pour un groupe. */
-  readonly peerKey?: string | null;
-};
-
-/** `resuming` : la bannière « Reprendre l'appel » — un appel que la passerelle tient encore pour le lecteur (#24459). */
-export type JoinCallRequest = StartCallRequest & { readonly callId: string | null; readonly resuming?: boolean };
 
 /**
  * Un pair revenu (rechargé, relancé, reconnecté) offre depuis un lien NEUF,
