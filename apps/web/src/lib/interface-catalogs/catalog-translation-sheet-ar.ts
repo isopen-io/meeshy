@@ -33,7 +33,7 @@ const arTranslationSheet = {
   'translation_sheet.failure.content-gone': 'لم يعد هذا المحتوى موجودًا.',
   'translation_sheet.refusal.deleted': 'لم يعد هذا المحتوى موجودًا.',
   'translation_sheet.refusal.protected': 'هذا المحتوى محمي ولا يمكن ترجمته.',
-  'translation_sheet.refusal.encrypted': 'هذه المحادثة مشفّرة من طرف إلى طرف، ولا يستطيع هذا الجهاز الترجمة إلى لغات أخرى.',
+  'translation_sheet.refusal.encrypted': 'محادثة مشفّرة: لا يترجم هذا الجهاز إلى لغات أخرى.',
   'translation_sheet.refusal.offline': 'أنت غير متصل. تبقى النسخ الجاهزة متاحة.',
   'translation_sheet.privacy.on-device': 'تُرجم على هذا الجهاز. لا يُرسل أي شيء.',
   'translation_sheet.privacy.meeshy-server': 'ترجمة Meeshy من دون خدمة خارجية. يُعالَج النص على خوادمنا.',
