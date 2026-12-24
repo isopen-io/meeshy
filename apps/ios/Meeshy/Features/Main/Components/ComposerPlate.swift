@@ -20,11 +20,14 @@ nonisolated enum ComposerPlateLaw {
         context.recording || context.panelOpen || context.quoted || context.attached || context.bandOpen
     }
 
-    /// Le voile du panneau ouvert (#26168) : un seul fond du titre aux images, très translucide sous la ligne de
-    /// saisie, plus dense dès les filtres — le fil ne se lit plus à travers leurs mots —, jamais opaque.
+    /// Le panneau ouvert floute le fil : translucide ou opaque, jamais transparent. Ses
+    /// couleurs se devinent, aucun mot ni aucune forme ne se lit.
+    static func blurs(panelOpen: Bool) -> Bool { panelOpen }
+
+    /// Le voile posé sur ce flou (#26168) : un seul fond du titre aux images, plus dense vers le bas, jamais opaque.
     static func veil(panelOpen: Bool) -> [(opacity: Double, location: CGFloat)] {
         guard panelOpen else { return [(0, 0), (0, 1)] }
-        return [(MeeshyOpacity.subtle, 0), (MeeshyOpacity.strong, 0.2), (MeeshyOpacity.heavy, 1)]
+        return [(MeeshyOpacity.light, 0), (MeeshyOpacity.medium, 0.2), (MeeshyOpacity.strong, 1)]
     }
 }
 
@@ -46,7 +49,6 @@ struct ComposerPlate<S: Shape>: ViewModifier {
 
     @State private var bandOpen = false
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     private var served: ComposerPlateLaw.Context {
         var served = context
@@ -60,7 +62,7 @@ struct ComposerPlate<S: Shape>: ViewModifier {
             .background {
                 shape.fill(Color.clear)
                     .meeshyGlass(in: shape, tone: .theme, tint: tint)
-                    .meeshyGlassClear(served.panelOpen && !reduceTransparency)
+                    .overlay { if ComposerPlateLaw.blurs(panelOpen: served.panelOpen) { shape.fill(.ultraThinMaterial) } }
                     .overlay { veil }
                     .opacity(ComposerPlateLaw.isShown(served) ? 1 : 0)
                     .allowsHitTesting(false)
