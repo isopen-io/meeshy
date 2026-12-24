@@ -21,7 +21,6 @@ import {
   normalizeVoiceProsody
 } from './voice-analysis-normalize';
 import { logger } from '../utils/logger';
-import { diffTranslationTargets } from '../utils/translation-targets';
 import { getVoiceProfile as getVoiceProfileCore, saveVoiceProfile as saveVoiceProfileCore } from './audio-voice-profile-core';
 import type {
   VoiceTranslateRequest,
@@ -449,111 +448,6 @@ export class AudioTranslateService extends EventEmitter {
     return this._sendRequest<{ jobId: string; status: string }>(request, ASYNC_SUBMIT_TIMEOUT);
   }
 
-  /**
-   * Traduire un attachement existant avec persistance automatique
-   */
-  async translateAttachment(
-    attachmentId: string,
-    options: {
-      targetLanguages: string[];
-      generateVoiceClone?: boolean;
-    }
-  ): Promise<ServiceResult<VoiceTranslationResult>> {
-    try {
-      // Vérifier les traductions existantes
-      const existing = await this.prisma.messageAttachment.findUnique({
-        where: { id: attachmentId },
-        select: { transcription: true, translations: true }
-      });
-
-      const translationsData = existing?.translations as unknown as AttachmentTranslations | undefined;
-      const existingTranslations = translationsData ? Object.entries(translationsData).map(([lang, t]) => ({
-        targetLanguage: lang,
-        translatedText: t.transcription,
-        audioUrl: t.url || undefined,
-        durationMs: t.durationMs,
-        voiceCloned: t.cloned,
-        voiceQuality: t.quality || undefined
-      })) : [];
-
-      // SSOT des jumeaux (`AttachmentTranslateService`) : cibles et clés stockées
-      // comparées sous forme canonique — voir le doc de `diffTranslationTargets`.
-      const targetDiff = diffTranslationTargets(options.targetLanguages, existingTranslations.map(t => t.targetLanguage));
-      const languagesToTranslate = targetDiff.missing;
-
-      // Si toutes les langues sont déjà traduites, retourner le cache
-      if (languagesToTranslate.length === 0) {
-        const transcription = existing?.transcription as unknown as AttachmentTranscription | null;
-
-        return {
-          success: true,
-          data: {
-            translationId: `cached_${attachmentId}`,
-            originalAudio: transcription ? {
-              transcription: transcription.text,
-              language: transcription.language,
-              durationMs: transcription.durationMs,
-              confidence: transcription.confidence
-            } : undefined,
-            translations: existingTranslations,
-            processingTimeMs: 0
-          } as VoiceTranslationResult
-        };
-      }
-
-      // Récupérer l'attachement
-      const attachment = await this.prisma.messageAttachment.findUnique({
-        where: { id: attachmentId },
-        select: { id: true, fileUrl: true, filePath: true, mimeType: true, uploadedBy: true }
-      });
-
-      if (!attachment) {
-        return { success: false, error: 'Attachment not found', errorCode: 'NOT_FOUND' };
-      }
-
-      if (!attachment.mimeType?.startsWith('audio/')) {
-        return { success: false, error: 'Not an audio attachment', errorCode: 'INVALID_TYPE' };
-      }
-
-      // Chemin ABSOLU via filePath — le `/api/v1/…` DÉCOUPE une `fileUrl` stockée, jamais composée (#4324)
-      const uploadBasePath = process.env.UPLOAD_PATH || '/app/uploads';
-      const audioPath = attachment.filePath
-        ? path.join(uploadBasePath, attachment.filePath)
-        : path.join(uploadBasePath, decodeURIComponent(attachment.fileUrl.replace('/api/v1/attachments/file', '')).replace(/^\/+/, ''));
-
-      // Traduire avec sauvegarde
-      const result = await this.translateSync(attachment.uploadedBy || 'system', {
-        audioPath,
-        attachmentId,
-        targetLanguages: languagesToTranslate,
-        generateVoiceClone: options.generateVoiceClone,
-        saveToDatabase: true
-      });
-
-      // Merger avec les traductions existantes
-      if (existingTranslations.length > 0) {
-        const cachedTranslations = existingTranslations
-          .filter(t => targetDiff.wasRequested(t.targetLanguage))
-          .map(t => ({
-            targetLanguage: t.targetLanguage,
-            translatedText: t.translatedText,
-            audioUrl: t.audioUrl || undefined,
-            durationMs: t.durationMs,
-            voiceCloned: t.voiceCloned,
-            voiceQuality: t.voiceQuality || undefined
-          }));
-        result.translations = [...result.translations, ...cachedTranslations];
-      }
-
-      return { success: true, data: result };
-
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      logger.error(`[AudioTranslateService] translateAttachment error: ${message}`);
-      return { success: false, error: message, errorCode: 'TRANSLATION_FAILED' };
-    }
-  }
-
   // ═══════════════════════════════════════════════════════════════════════════
   // JOB MANAGEMENT
   // ═══════════════════════════════════════════════════════════════════════════
@@ -911,30 +805,6 @@ export class AudioTranslateService extends EventEmitter {
    */
   isHealthy(): boolean {
     return this.initialized && this.zmqClient !== null;
-  }
-
-  /**
-   * Clean up timed out requests
-   */
-  cleanupTimedOutRequests(): number {
-    const now = Date.now();
-    const timeout = DEFAULT_TIMEOUT * 2;
-    let cleaned = 0;
-
-    for (const [taskId, pending] of this.pendingRequests.entries()) {
-      if (now - pending.timestamp > timeout) {
-        clearTimeout(pending.timeout);
-        pending.reject(new AudioTranslateError('Request cleanup timeout', 'CLEANUP_TIMEOUT'));
-        this.pendingRequests.delete(taskId);
-        cleaned++;
-      }
-    }
-
-    if (cleaned > 0) {
-      logger.warn(`[AudioTranslateService] Cleaned up ${cleaned} timed out requests`);
-    }
-
-    return cleaned;
   }
 }
 

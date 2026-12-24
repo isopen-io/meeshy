@@ -449,7 +449,7 @@ struct MessageLanguageDetailView: View {
                 attachmentId: attachmentId,
                 targetLanguages: [targetLang],
                 sourceLanguage: message.originalLanguage,
-                generateVoiceClone: false
+                generateVoiceClone: true
             )
             mergedTranslatedAudios = Self.mergeAudioTranslations(
                 existing: mergedTranslatedAudios,

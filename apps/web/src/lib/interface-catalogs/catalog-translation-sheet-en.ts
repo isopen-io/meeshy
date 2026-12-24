@@ -28,7 +28,7 @@ const enTranslationSheet = {
   'translation_sheet.failure.unsupported-pair': 'This language isn’t supported for this content.',
   'translation_sheet.failure.timeout': 'The translation took too long.',
   'translation_sheet.failure.offline': 'There was no connection during the request.',
-  'translation_sheet.failure.consent-required': 'The author hasn’t allowed their voice to be processed.',
+  'translation_sheet.failure.consent-required': 'Voice processing isn’t turned on for this account.',
   'translation_sheet.failure.not-allowed': 'You no longer have access to this content.',
   'translation_sheet.failure.content-gone': 'This content no longer exists.',
   'translation_sheet.refusal.deleted': 'This content no longer exists.',

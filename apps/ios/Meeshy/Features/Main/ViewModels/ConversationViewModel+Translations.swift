@@ -190,7 +190,7 @@ extension ConversationViewModel {
         do {
             let response = try await attachmentTranslationService.translate(
                 attachmentId: attachmentId, targetLanguages: [targetLanguage],
-                sourceLanguage: sourceLanguage, generateVoiceClone: false
+                sourceLanguage: sourceLanguage, generateVoiceClone: true
             )
             messageTranslatedAudios[messageId] = MessageLanguageDetailView.mergeAudioTranslations(
                 existing: messageTranslatedAudios[messageId] ?? [],

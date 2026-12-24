@@ -107,7 +107,7 @@ public nonisolated struct MeeshyTranslationSheetWords: Sendable {
         case .unsupportedPair: String(localized: "kit.translation_sheet.failure_unsupported_pair", defaultValue: "Cette langue n’est pas prise en charge pour ce contenu.", bundle: bundle, locale: locale)
         case .timeout: String(localized: "kit.translation_sheet.failure_timeout", defaultValue: "La traduction a pris trop de temps.", bundle: bundle, locale: locale)
         case .offline: String(localized: "kit.translation_sheet.failure_offline", defaultValue: "Pas de connexion pendant la demande.", bundle: bundle, locale: locale)
-        case .consentRequired: String(localized: "kit.translation_sheet.failure_consent_required", defaultValue: "L’auteur n’a pas autorisé le traitement de sa voix.", bundle: bundle, locale: locale)
+        case .consentRequired: String(localized: "kit.translation_sheet.failure_consent_required", defaultValue: "Le traitement de la voix n’est pas activé sur ce compte.", bundle: bundle, locale: locale)
         case .notAllowed: String(localized: "kit.translation_sheet.failure_not_allowed", defaultValue: "Vous n’avez plus accès à ce contenu.", bundle: bundle, locale: locale)
         case .contentGone: String(localized: "kit.translation_sheet.failure_content_gone", defaultValue: "Ce contenu n’existe plus.", bundle: bundle, locale: locale)
         case .unavailable, .rejected, nil: String(localized: "kit.translation_sheet.failure_generic", defaultValue: "La traduction n’a pas abouti.", bundle: bundle, locale: locale)
