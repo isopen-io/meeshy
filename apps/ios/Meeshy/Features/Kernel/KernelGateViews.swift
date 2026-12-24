@@ -159,7 +159,7 @@ struct KernelUnlockView: View {
         Task {
             defer { submitting = false }
             let outcome = await model.unlock(code: code, category: category,
-                                             warmsRecents: Self.warmsRecents(category: category, forKeeping: forKeeping))
+                                             warmsRecents: Self.warmsRecents(category: category, forKeeping: forKeeping), forKeeping: forKeeping)
             if outcome == .opened { onOpened(); return }
             if let line = Self.warning(for: outcome) { warning = line }
             if let next = Self.failure(after: outcome) { lastFailure = next }

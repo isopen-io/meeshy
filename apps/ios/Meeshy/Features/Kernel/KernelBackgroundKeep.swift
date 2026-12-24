@@ -127,6 +127,7 @@ final class KernelBackgroundKeep {
             var rest = Array(items.dropFirst(done))
             if let cut = rest.first, model.uncertain.contains(cut.id) { rest[0].mayBeKept = true }
             let reason = KernelKeepCopy.reason(lastError: model.lastError)
+            await model.deposits.settle()
             model.leave()
             self?.finish(key) { $0.announce(items, rest: rest, reason: reason) }
         }
@@ -145,6 +146,7 @@ final class KernelBackgroundKeep {
         let task = Task { [weak self] in
             let outcome = await model.keep(parcel)
             let reason = KernelKeepCopy.reason(lastError: model.lastError)
+            await model.deposits.settle()
             model.leave()
             self?.finish(key) { $0.announce(parcel, outcome: outcome, reason: reason) }
         }

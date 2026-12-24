@@ -101,6 +101,7 @@ final class KernelCodeModeTapeTests: XCTestCase {
         private let gateway: KernelTapeGateway
         private let service: KernelService
         private let revocations = KernelRevocations()
+        private let pins = InMemoryDepositPins()
         private let keeper = KernelBackgroundKeep(announcer: SilentAnnouncer(), retry: { _ in }, center: NotificationCenter(),
                                                   owner: { KernelKeptVaultTests.account }, accounts: Empty<String?, Never>().eraseToAnyPublisher(),
                                                   sessionEnding: nil, retryMessage: { _ in })
@@ -126,7 +127,8 @@ final class KernelCodeModeTapeTests: XCTestCase {
             let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(exportKey: gateway.vault.exportKey.base64URLEncodedKernel()),
                                          thumbnails: KernelThumbnailCache(), backgroundTasks: RecordingBackgroundTasks(),
                                          keptService: service, keptAvailability: KernelKeptVaultTests.availability(),
-                                         revocations: revocations, account: { KernelKeptVaultTests.account })
+                                         revocations: revocations, deposits: KernelDepositRing(service: service, pins: pins),
+                                         account: { KernelKeptVaultTests.account })
             await model.refresh()
             let vault = await model.unlock(code: "code-du-kernel-1")
             XCTAssertEqual(vault, .opened)

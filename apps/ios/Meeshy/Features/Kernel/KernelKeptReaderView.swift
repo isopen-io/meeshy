@@ -17,6 +17,7 @@ struct KernelKeptReaderView: View {
         NavigationStack {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .modifier(KernelDepositMention(isDeposit: entry.isDeposit))
                 .navigationTitle(KernelKeptCopy.kind("text"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

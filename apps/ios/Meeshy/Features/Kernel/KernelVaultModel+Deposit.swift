@@ -1,0 +1,39 @@
+import Foundation
+import MeeshySDK
+
+/// Ce qui a été ajouté sans code (#25158), vu du coffre ouvert.
+extension KernelVaultModel {
+
+    /// Une passe par ouverture. Le code exigé à chaque ajout, une garde n'envoie rien de plus : la passe attend qu'on ouvre le Kernel.
+    func convertDeposits(forKeeping: Bool) {
+        guard (status?.deposit?.unconverted ?? 0) > 0, !(forKeeping && asksCodeOnAdd) else { return }
+        deposits.convert()
+    }
+
+    /// Les ajouts illisibles qu'on peut retirer : ceux dont cet appareil, ou un autre, a pu juger.
+    func removableDeposits(in category: KernelCategory) -> [KernelItemRow] {
+        (unreadableDeposits[category] ?? []).filter {
+            $0.wrappedDek != nil || $0.unreadable == true || deposits.canJudge(category.rawValue)
+        }
+    }
+
+    /// Retire d'un geste les ajouts illisibles d'un dossier. Il se relit d'abord : une conversion a pu les changer de forme.
+    func removeUnreadableDeposits(in category: KernelCategory) async {
+        isWorking = true
+        defer { isWorking = false }
+        let startedAt = epoch
+        await loadEntries(category)
+        do {
+            guard epoch == startedAt else { return }
+            let token = try session()
+            let rows = removableDeposits(in: category)
+            for row in rows where row.wrappedDek != nil { try await service.deleteItem(itemId: row.id, session: token) }
+            try await deposits.discard(rows.filter { $0.wrappedDek == nil }, session: token)
+        } catch {
+            if epoch == startedAt { handle(error) }
+        }
+        guard epoch == startedAt else { return }
+        await loadEntries(category)
+        await refresh()
+    }
+}
