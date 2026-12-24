@@ -9,12 +9,14 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 const mockAnalyzeAttachment = jest.fn<any>();
 const mockAnalyzeAttachmentsBatch = jest.fn<any>();
 const mockGetAttachmentAnalysis = jest.fn<any>();
+const mockAnalyzeVoiceProfile = jest.fn<any>();
 
 jest.mock('../../../services/VoiceAnalysisService', () => ({
   VoiceAnalysisService: jest.fn().mockImplementation(() => ({
     analyzeAttachment: mockAnalyzeAttachment,
     analyzeAttachmentsBatch: mockAnalyzeAttachmentsBatch,
     getAttachmentAnalysis: mockGetAttachmentAnalysis,
+    analyzeVoiceProfile: mockAnalyzeVoiceProfile,
   })),
 }));
 
@@ -27,6 +29,9 @@ jest.mock('../../../middleware/auth', () => ({
   }),
 }));
 
+const mockAttachmentAudio = jest.fn<any>();
+jest.mock('../../../services/attachments/attachmentAudio', () => ({ attachmentAudio: (...args: unknown[]) => mockAttachmentAudio(...args) }));
+
 import { voiceAnalysisRoutes } from '../../../routes/voice-analysis';
 
 const MEMBER = 'member';
@@ -35,8 +40,8 @@ const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.now();
 const ANALYSIS = { pitch: { mean: 150, std: 1, min: 100, max: 200 } };
 
-type Piece = { readonly messageId: string | null; readonly uploadedBy: string; readonly isViewOnce: boolean; readonly isBlurred?: boolean };
-const pieceOf = (messageId: string | null, uploadedBy = 'author', overrides: Partial<Piece> = {}): Piece => ({ messageId, uploadedBy, isViewOnce: false, ...overrides });
+type Piece = { readonly messageId: string | null; readonly uploadedBy: string; readonly isViewOnce: boolean; readonly isBlurred?: boolean; readonly filePath: string; readonly mimeType: string };
+const pieceOf = (messageId: string | null, uploadedBy = 'author', overrides: Partial<Piece> = {}): Piece => ({ messageId, uploadedBy, isViewOnce: false, filePath: 'piece.m4a', mimeType: 'audio/mp4', ...overrides });
 
 const PIECES: Readonly<Record<string, Piece>> = {
   readable: pieceOf('m-readable'),
@@ -94,12 +99,12 @@ async function withApp<T>(use: (app: FastifyInstance) => Promise<T>): Promise<T>
 
 const read = (id: string, reader = MEMBER) =>
   withApp((app) => app.inject({ method: 'GET', url: `/attachments/${id}/analysis`, headers: { 'x-reader': reader } }));
-const analyze = (id: string, reader = MEMBER) =>
-  withApp((app) => app.inject({ method: 'POST', url: `/attachments/${id}/analysis`, headers: { 'x-reader': reader }, payload: {} }));
-const analyzeMany = (ids: readonly string[], reader = MEMBER) =>
+const analyze = (id: string, reader = MEMBER, payload: object = {}) =>
+  withApp((app) => app.inject({ method: 'POST', url: `/attachments/${id}/analysis`, headers: { 'x-reader': reader }, payload }));
+const analyzeMany = (ids: readonly string[], reader = MEMBER, sent: object = {}) =>
   withApp((app) => app.inject({
     method: 'POST', url: '/attachments/batch/analysis', headers: { 'x-reader': reader },
-    payload: { attachments: ids.map((attachmentId) => ({ attachmentId, messageId: 'm-sent' })) },
+    payload: { attachments: ids.map((attachmentId) => ({ attachmentId, messageId: 'm-sent', ...sent })) },
   }));
 
 const CLOSED = ['deleted', 'older', 'view-once', 'blurred', 'ephemeral', 'encrypted'] as const;
@@ -107,6 +112,7 @@ const CLOSED = ['deleted', 'older', 'view-once', 'blurred', 'ephemeral', 'encryp
 describe('l’analyse d’une pièce suit les droits du message qui la porte', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockAttachmentAudio.mockResolvedValue('cGllY2U=');
     mockGetAttachmentAnalysis.mockResolvedValue(ANALYSIS);
     mockAnalyzeAttachment.mockImplementation(async ({ attachmentId, messageId }: any) => ({ attachmentId, messageId, analysis: ANALYSIS, persisted: true }));
     mockAnalyzeAttachmentsBatch.mockImplementation(async (options: any[]) => ({
@@ -171,5 +177,51 @@ describe('l’analyse d’une pièce suit les droits du message qui la porte', (
     expect(response.statusCode).toBe(200);
     expect(response.json().data).toMatchObject({ successCount: 0, failureCount: 1 });
     expect(mockAnalyzeAttachmentsBatch.mock.calls.flatMap(([options]: any) => options)).toEqual([]);
+  });
+});
+
+describe('l’audio analysé est celui de la pièce', () => {
+  const SENT = { audioPath: '/envoye.m4a', audioBase64: 'ZW52b3ll' };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockAttachmentAudio.mockResolvedValue('cGllY2U=');
+    mockAnalyzeAttachment.mockResolvedValue({ attachmentId: 'readable', messageId: 'm-readable', analysis: ANALYSIS, persisted: true });
+    mockAnalyzeAttachmentsBatch.mockResolvedValue({ success: [], failures: [] });
+    mockAnalyzeVoiceProfile.mockResolvedValue({ userId: MEMBER, analysis: ANALYSIS, persisted: true });
+  });
+
+  it('une demande part avec le fichier de la pièce, quoi que joigne le client', async () => {
+    expect((await analyze('readable', MEMBER, SENT)).statusCode).toBe(200);
+    expect(mockAttachmentAudio).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ filePath: 'piece.m4a', mimeType: 'audio/mp4', messageId: 'm-readable' }));
+    const [options] = mockAnalyzeAttachment.mock.calls[0] as any[];
+    expect([options.audioPath, options.audioBase64]).toEqual([undefined, 'cGllY2U=']);
+  });
+
+  it('un lot part avec le fichier de chaque pièce', async () => {
+    expect((await analyzeMany(['readable'], MEMBER, SENT)).statusCode).toBe(200);
+    const [[options]] = mockAnalyzeAttachmentsBatch.mock.calls[0] as any[];
+    expect([options.audioPath, options.audioBase64]).toEqual([undefined, 'cGllY2U=']);
+  });
+
+  it('un grand lot ne garde que cinq audios à la fois en mémoire, et répond pour chaque pièce', async () => {
+    mockAnalyzeAttachmentsBatch.mockImplementation(async (options: any[]) => ({ success: options.map(({ attachmentId, messageId }) => ({ attachmentId, messageId, analysis: ANALYSIS, persisted: true })), failures: [] }));
+    const { data } = (await analyzeMany([...Array.from({ length: 11 }, () => 'readable'), 'unknown'])).json();
+    expect(mockAnalyzeAttachmentsBatch.mock.calls.map(([options]: any) => options.length)).toEqual([5, 5, 1]);
+    expect(data).toMatchObject({ total: 12, successCount: 11, failureCount: 1 });
+  });
+
+  it('une pièce sans audio lisible n’est pas analysée', async () => {
+    mockAttachmentAudio.mockResolvedValue(null);
+    expect((await analyze('readable', MEMBER, SENT)).statusCode).toBe(404);
+    expect((await analyzeMany(['readable'], MEMBER, SENT)).json().data).toMatchObject({ successCount: 0, failures: [{ id: 'readable', error: 'Attachment audio not found' }] });
+    expect(mockAnalyzeAttachment).not.toHaveBeenCalled();
+  });
+
+  it('le profil vocal s’analyse sur l’audio envoyé, jamais sur un chemin', async () => {
+    const response = await withApp((app) => app.inject({ method: 'POST', url: '/voice/analysis', headers: { 'x-reader': MEMBER }, payload: { ...SENT, persist: true } }));
+    expect(response.statusCode).toBe(200);
+    const [options] = mockAnalyzeVoiceProfile.mock.calls[0] as any[];
+    expect([options.audioPath, options.audioBase64]).toEqual([undefined, 'ZW52b3ll']);
   });
 });

@@ -44,6 +44,8 @@ jest.mock('../../../services/attachments/attachmentReadVerdict', () => ({
   resolveAttachmentReadVerdict: async () => 'allow',
 }));
 
+jest.mock('../../../services/attachments/attachmentAudio', () => ({ attachmentAudio: async () => 'cGllY2U=' }));
+
 jest.mock('../../../services/ZmqSingleton', () => ({
   ZMQSingleton: { getInstance: jest.fn<any>().mockResolvedValue({}) },
 }));
@@ -268,7 +270,7 @@ describe('voiceAnalysisRoutes', () => {
           attachmentId: ATTACHMENT_ID,
           messageId: MESSAGE_ID,
           userId: USER_ID,
-          audioBase64: 'base64data',
+          audioBase64: 'cGllY2U=',
           analysisTypes: ['pitch'],
         })
       );
@@ -394,7 +396,7 @@ describe('voiceAnalysisRoutes', () => {
           attachmentId: ATTACHMENT_ID,
           messageId: MESSAGE_ID,
           userId: USER_ID,
-          audioPath: '/tmp/a.wav',
+          audioBase64: 'cGllY2U=',
           analysisTypes: ['timbre'],
           persist: false,
         }),
@@ -421,10 +423,7 @@ describe('voiceAnalysisRoutes', () => {
     });
 
     it('allows exactly 50 attachments (boundary)', async () => {
-      mockAnalyzeAttachmentsBatch.mockResolvedValueOnce({
-        success: [],
-        failures: [],
-      });
+      Array.from({ length: 10 }).forEach(() => mockAnalyzeAttachmentsBatch.mockResolvedValueOnce({ success: [], failures: [] }));
 
       const attachments = Array.from({ length: 50 }, (_, i) =>
         makeBatchAttachment({ attachmentId: `att-${i}`, messageId: `msg-${i}` })
@@ -565,7 +564,7 @@ describe('voiceAnalysisRoutes', () => {
         url: '/voice/analysis',
         headers: { Authorization: AUTH_HEADER },
         payload: {
-          audioPath: '/tmp/voice.wav',
+          audioBase64: 'base64audio',
           analysisTypes: ['pitch', 'mfcc'],
           persist: false,
         },
@@ -574,7 +573,7 @@ describe('voiceAnalysisRoutes', () => {
       expect(mockAnalyzeVoiceProfile).toHaveBeenCalledWith(
         expect.objectContaining({
           userId: USER_ID,
-          audioPath: '/tmp/voice.wav',
+          audioBase64: 'base64audio',
           analysisTypes: ['pitch', 'mfcc'],
           persist: false,
         })
