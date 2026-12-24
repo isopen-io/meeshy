@@ -42,8 +42,7 @@ import { isGroup, titleOf, unreadOf } from '@/lib/view/conversation';
 import { useOptionalRoute } from '@/lib/router';
 import { mergeTimeline } from '@/lib/grouping';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
-import { useConversationTranslationDisplay } from '@/lib/view/use-conversation-display-languages';
-import { useDisplayLanguages } from '@/lib/view/use-display-languages';
+import { useThreadDisplayLanguages } from '@/lib/view/use-conversation-display-languages';
 import { MessageTranslationContext } from '@/lib/view/message-translation';
 import { useThreadTranslation } from '@/lib/view/use-thread-translation';
 import { useReaderLanguages } from '@/lib/view/use-reader';
@@ -262,10 +261,8 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
    * CHAQUE rendu de l'écran — dont ceux que la scène du fil provoque à
    * chaque changement d'élu — donnait une nouvelle identité à `place` sur
    * les cinquante rangées montées, et le `memo` de `FocalRow` ne
-   * court-circuitait JAMAIS (correction de revue #5648 : la promesse « deux
-   * rangées re-rendent, jamais toutes » était écrite dans un commentaire et
-   * démentie par ce seul appel). `messages` est un état, donc son identité
-   * ne bouge qu'à l'arrivée d'un message.
+   * court-circuitait JAMAIS (#5648). `messages` est un état, donc son
+   * identité ne bouge qu'à l'arrivée d'un message.
    */
   /**
    * `conversationType`/`memberCount` — accesseurs SÛRS, `conversation`
@@ -277,8 +274,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
    * une seule résolution, jamais recopiée.
    */
   const { languages: readerLanguages, locale: readerLocale } = useReaderLanguages();
-  /* Ce que ce fil MONTRE sans geste (#26314) : le réglage de la conversation, puis celui du compte. */
-  const displayLanguages = useDisplayLanguages(useConversationTranslationDisplay(conversation));
+  const displayLanguages = useThreadDisplayLanguages(conversation);
   const scope = useMemo(() => readingModeScopeOf(viewer), [viewer.id]);
   /** L'EN-TÊTE DÉPLIÉ ET LA FLAMME MASQUÉE, retenus par conversation (#9031). */
   const header = useHeaderMemory({ scope, conversationId, preview: preview !== undefined });

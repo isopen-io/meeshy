@@ -238,6 +238,9 @@ void import('@/lib/api/translation-rules').then(({ syncTranslationRules }) => {
   if (apiDeps.source === 'gateway') syncTranslationRules({ sessionStore, queryClient: appQueryClient, deps: apiDeps, page: document });
 });
 
+/* Le réglage du compte, posé pour les lecteurs qui n'emportent pas la loi (`/story`). */
+void import('@/lib/view/account-display-languages').then(({ syncAccountDisplayLanguages }) => syncAccountDisplayLanguages());
+
 /* Le clavier virtuel posé sur `<html>` (#10005) : Safari iOS le fait
    RECOUVRIR la page, `h-app` le retire des écrans d'application. Aucun clavier
    ne s'ouvre avant la première peinture : `import()` le tient hors d'elle. */

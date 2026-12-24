@@ -4,7 +4,7 @@ import type { Message } from './api/types';
 import { carriesGroupFlags, place, type PlacedMessage } from './grouping';
 
 /**
- * #24663 — LES DRAPEAUX D'UNE SUITE SE POSENT SUR SON DERNIER MESSAGE
+ * #24663 — L'ACTION DE TRADUCTION D'UNE SUITE SE POSE SUR SON DERNIER MESSAGE
  * TRADUISIBLE, jamais sur son dernier message tout court. Une suite qui finit
  * par un sticker, un emoji seul ou un média sans texte perdait sa bande : le
  * choix de langue de tout le groupe n'avait plus de porte.
@@ -43,11 +43,11 @@ const translated = (id: string, overrides: Partial<Message> = {}): Message =>
 
 const sticker = (id: string): Message => msg(id, { content: '', translations: [] });
 
-const placed = (messages: readonly Message[]) => place(messages, { locale: 'fr', now: NOW });
+const placed = (messages: readonly Message[]) => place(messages, { locale: 'fr', now: NOW, offersTranslation: (message) => message.content !== '' });
 const carriers = (rows: readonly PlacedMessage[]) => rows.filter(carriesGroupFlags).map((row) => row.message.id);
 
-describe('Les drapeaux d’une suite (#24663)', () => {
-  test('une suite qui finit par un message NON traduisible pose ses drapeaux sur le dernier TRADUISIBLE', () => {
+describe('L’action de traduction d’une suite (#24663)', () => {
+  test('une suite qui finit par un message NON traduisible pose son action sur le dernier TRADUISIBLE', () => {
     const rows = placed([translated('a'), translated('b'), sticker('c')]);
     expect(carriers(rows)).toEqual(['b']);
   });
@@ -62,21 +62,21 @@ describe('Les drapeaux d’une suite (#24663)', () => {
     expect(carriers(rows)).toEqual(['b']);
   });
 
-  test('une suite sans aucun message traduisible ne porte aucun drapeau', () => {
+  test('une suite sans aucun message traduisible ne porte aucune action', () => {
     expect(carriers(placed([sticker('a'), sticker('b')]))).toEqual([]);
   });
 
-  test('un message VOILÉ ne porte pas les drapeaux : le dernier traduisible EN CLAIR les prend', () => {
+  test('un message VOILÉ ne porte pas l’action : le dernier traduisible EN CLAIR la prend', () => {
     const rows = placed([translated('a'), translated('b', { isBlurred: true })]);
     expect(carriers(rows)).toEqual(['a']);
   });
 
-  test('un message SUPPRIMÉ ne porte pas les drapeaux', () => {
+  test('un message SUPPRIMÉ ne porte pas l’action', () => {
     const rows = placed([translated('a'), translated('b', { deletedAt: new Date('2026-12-18T11:00:00Z') })]);
     expect(carriers(rows)).toEqual(['a']);
   });
 
-  test('chaque suite a SON porteur — deux auteurs, deux jeux', () => {
+  test('chaque suite a SON porteur — deux auteurs, deux actions', () => {
     const rows = placed([translated('a'), sticker('b'), translated('c', { senderId: 'u2' }), translated('d', { senderId: 'u2' }), msg('e', { senderId: 'u2', content: '' })]);
     expect(carriers(rows)).toEqual(['a', 'd']);
     expect(rows.find((row) => row.message.id === 'd')?.flagGroup).toEqual(['c', 'd', 'e']);

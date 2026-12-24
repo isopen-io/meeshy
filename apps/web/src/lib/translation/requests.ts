@@ -21,7 +21,6 @@ const FAILURES: Readonly<Record<string, TranslationFailureCode>> = {
   TRANSLATION_PROTECTED: 'not-allowed',
   TRANSLATION_ENCRYPTED: 'not-allowed',
   TRANSLATION_REQUESTER_CONSENT_REQUIRED: 'consent-required',
-  TRANSLATION_AUTHOR_CONSENT_REQUIRED: 'consent-required',
   TRANSLATION_NOTHING_TO_TRANSLATE: 'unsupported-pair',
   TRANSLATION_UNSUPPORTED_TARGET: 'unsupported-pair',
   TRANSLATION_UNSUPPORTED_PAIR: 'unsupported-pair',

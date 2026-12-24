@@ -143,18 +143,14 @@ describe('un vocal', () => {
     });
   });
 
-  it('ne se traite pas sans l’accord de son auteur', async () => {
+  it('se traite sans demander l’accord de son auteur (#26309)', async () => {
     mockConsents.mockImplementation(async (userId) => ({
-      canTranscribeAudio: true, canTranslateAudio: true, hasVoiceDataConsent: userId !== AUTHOR,
+      canTranscribeAudio: userId !== AUTHOR, canTranslateAudio: userId !== AUTHOR, hasVoiceDataConsent: userId !== AUTHOR,
     }));
-    expect(await load({ messageAttachment: voice() }, 'attachment')).toEqual({ found: false, refusal: 'author-consent-required' });
+    expect(await load({ messageAttachment: voice() }, 'attachment')).toMatchObject({ found: true });
   });
 
-  it('d’un auteur qu’on ne retrouve pas est refusé', async () => {
-    expect(await load({ messageAttachment: voice(), participant: null }, 'attachment')).toEqual({ found: false, refusal: 'author-consent-required' });
-  });
-
-  it('demande aussi l’accord de la personne qui lit', async () => {
+  it('demande l’accord de la personne qui lit', async () => {
     mockConsents.mockResolvedValue({ canTranscribeAudio: false, canTranslateAudio: false, hasVoiceDataConsent: true });
     expect(await load({ messageAttachment: voice() }, 'attachment')).toEqual({ found: false, refusal: 'requester-consent-required' });
   });

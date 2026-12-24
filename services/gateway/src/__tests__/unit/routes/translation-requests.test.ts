@@ -99,7 +99,6 @@ describe('demandes de traduction', () => {
     ['protected', 403, 'TRANSLATION_PROTECTED'],
     ['encrypted', 403, 'TRANSLATION_ENCRYPTED'],
     ['unsupported-pair', 422, 'TRANSLATION_UNSUPPORTED_PAIR'],
-    ['author-consent-required', 403, 'TRANSLATION_AUTHOR_CONSENT_REQUIRED'],
   ] as const)('un refus « %s » répond %i avec son code, et ne rapporte rien', async (refusal, status, code) => {
     mockLoad.mockResolvedValue({ found: false, refusal });
     const response = await ask(await buildApp());
