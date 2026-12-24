@@ -84,7 +84,6 @@ extension ConversationViewModel {
     private func paintFromLocalStore() async {
         async let recent = translationSource.recentPersisted(conversationId: conversationId, limit: ConversationOpeningTranslations.recentLimit)
         let snapshot = await messageStore.loadInitialSnapshot()
-        StickerRefWarmUp.warm(citedBy: snapshot)
         async let domain = MessageDomainPreparation.prepare(snapshot, currentUserId: currentUserId)
         let prism = MessageTranslationMerge.prism(of: preferredLanguages)
         absorbTranslations(await ConversationOpeningTranslations.resolve(messageIds: snapshot.map(\.localId), recent: await recent, source: translationSource, prism: prism).map { ($0.key, $0.value) }, prism: prism)

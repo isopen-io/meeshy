@@ -3191,6 +3191,7 @@
 		88A149F518737A6982E5BB75 /* GuestAttachmentSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5841CC1B7156B74A3C86E500 /* GuestAttachmentSheet.swift */; };
 		88B0789CD5B867A798692B4B /* UnifiedMapZoneSheetModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B3A84DE9CA799CDDFF3A677 /* UnifiedMapZoneSheetModelTests.swift */; };
 		88B4F93BD189B9C65DB0A78A /* BubbleStickerFloat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BC7F395EF63FC66C08F8C8C /* BubbleStickerFloat.swift */; };
+		C7A26370B1D04E5A9F3C21AB /* StickerCutout.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7A26370F1D04E5A9F3C21AC /* StickerCutout.swift */; };
 		88BA4C45D35839E92DD52DBA /* ProfileOtherPublicationsGrid.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61B5DFE832FFE9FF1F3D3AAE /* ProfileOtherPublicationsGrid.swift */; };
 		88C1D22C51CD4298C99DDF13 /* GlobalSearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B9985A8DB64798BA397DBF3 /* GlobalSearchView.swift */; };
 		88CF7E2A3E4ADE8C6A8EAA84 /* ComposerSoundActionsMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5BA3B2B076CB841536606DB /* ComposerSoundActionsMenu.swift */; };
@@ -8171,6 +8172,7 @@
 		5BBF0E48872F0328FC5020A7 /* MediaZoomSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaZoomSource.swift; sourceTree = "<group>"; };
 		5BC56651F33B517FEBB68937 /* CallDataProfileTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallDataProfileTests.swift; sourceTree = "<group>"; };
 		5BC7F395EF63FC66C08F8C8C /* BubbleStickerFloat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BubbleStickerFloat.swift; sourceTree = "<group>"; };
+		C7A26370F1D04E5A9F3C21AC /* StickerCutout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StickerCutout.swift; sourceTree = "<group>"; };
 		5BDDBA0153EECF53995A6BD4 /* DatabaseSuspensionWiringGuardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DatabaseSuspensionWiringGuardTests.swift; sourceTree = "<group>"; };
 		5BE26A4FA1CD5C8170A93A33 /* TopChromeBandGuardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TopChromeBandGuardTests.swift; sourceTree = "<group>"; };
 		5BE554841B75CB8CA640C99C /* LivingSummaryCatchUpWiringTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LivingSummaryCatchUpWiringTests.swift; sourceTree = "<group>"; };
@@ -19380,6 +19382,7 @@
 				7328D32CD9169153CEBAEBEC /* BubbleStandardLayout+TextBubble.swift */,
 				5B6ADF42360F752DF843F756 /* BubbleSticker.swift */,
 				5BC7F395EF63FC66C08F8C8C /* BubbleStickerFloat.swift */,
+				C7A26370F1D04E5A9F3C21AC /* StickerCutout.swift */,
 				75040D52EB0EABBA43794A49 /* BubbleStoryCitationCard.swift */,
 				715E2D89994C8DEABB7C42B2 /* BubbleStoryReplyPreview.swift */,
 				FED7DB1863271ED8DD5E7F80 /* BubbleSystemViews.swift */,
@@ -20335,6 +20338,7 @@
 				523219510BBAFB6B2E3927F4 /* BubbleStandardLayout.swift in Sources */,
 				2852E32CB57CB3C721A3A2DF /* BubbleSticker.swift in Sources */,
 				88B4F93BD189B9C65DB0A78A /* BubbleStickerFloat.swift in Sources */,
+				C7A26370B1D04E5A9F3C21AB /* StickerCutout.swift in Sources */,
 				A2094BA746C7BE8D0750C273 /* BubbleStoryCitationCard.swift in Sources */,
 				22BBE712E66B650EFCECE09D /* BubbleStoryReplyPreview.swift in Sources */,
 				CA8C310CEAF83D10CDB84B97 /* BubbleSwipeContainer.swift in Sources */,
