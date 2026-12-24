@@ -36,6 +36,7 @@ LEGACY_CAPTION_ID = "call-call-1-1200"
 ERROR_RESULT_KEYS = {
     'messageId', 'translatedText', 'sourceLanguage', 'targetLanguage',
     'confidenceScore', 'processingTime', 'modelType', 'error',
+    'conversationId', 'acceptedErrorCodes',
 }
 
 SILENT_TASKS = [
