@@ -1,5 +1,6 @@
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import { logger } from '../utils/logger';
+import { dismissLosingDevice, type CallDeviceHolders } from './call-device-holders';
 import type { MeeshyIOServer } from './typed-socket';
 
 export type CallRoomSocket = Awaited<ReturnType<ReturnType<MeeshyIOServer['in']>['fetchSockets']>>[number];
@@ -10,6 +11,12 @@ export type StaleSameUserEviction = {
   readonly userId: string;
   readonly socketId: string;
   readonly getUserId: (socketId: string) => string | undefined;
+  /**
+   * #26247 — posé quand le compte avait décroché : les sockets évincées ne sont
+   * pas des restes muets mais un appareil à qui l'appel est repris. Il passe au
+   * nouveau, et elles l'apprennent.
+   */
+  readonly takeOver?: CallDeviceHolders['takeOver'];
 };
 
 /**
@@ -29,8 +36,10 @@ export async function evictStaleSameUserSockets(
   try {
     const roomSockets = await input.io.in(room).fetchSockets();
     const stale = roomSockets.filter((s) => s.id !== input.socketId && input.getUserId(s.id) === input.userId);
+    await input.takeOver?.(input, stale.map((s) => s.id));
     stale.forEach((s) => {
-      s.leave(room);
+      if (input.takeOver) dismissLosingDevice(s, input.callId, { takenOver: true });
+      else s.leave(room);
       logger.info('📞 C8 — evicted stale same-user socket from call room', {
         callId: input.callId, userId: input.userId, staleSocketId: s.id, newSocketId: input.socketId
       });
