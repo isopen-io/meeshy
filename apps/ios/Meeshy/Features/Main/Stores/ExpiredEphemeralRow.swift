@@ -24,13 +24,14 @@ enum ExpiredEphemeralRow {
 
     /// **Le fil SANS ses lignes mortes, citations comprises** (#10433) — une
     /// réponse part au même instant que ce qu'elle cite (`QuoteCascade`), chaque
-    /// maillon lu dans CES lignes et dans la citation gravée.
+    /// maillon lu dans CES lignes et dans la citation gravée. Une ligne au bout de
+    /// sa durée de vie n'y est plus non plus, sans emporter ses réponses (#26334).
     static func living(_ records: [MessageRecord],
                        ledger: EphemeralReceiptRecording = EphemeralReceiptLedger.shared,
                        now: Date = Date()) -> [MessageRecord] {
         let thread = QuoteCascade.RecordThread(records, ledger: ledger, now: now)
         return records.filter { record in
-            guard !isGone(record, ledger: ledger, now: now) else { return false }
+            guard !isGone(record, ledger: ledger, now: now), !record.hasLeftWithItsLifetime(at: now) else { return false }
             guard let inherited = thread.inheritedDeath(of: record) else { return true }
             return inherited > now
         }
@@ -78,7 +79,8 @@ enum ExpiredEphemeralRow {
 /// `deleteExpiredEphemeral` l'a effacé de la base : il revenait comme « nouveau »,
 /// réinséré sans drapeau, sans durée ni échéance, c'est-à-dire en message
 /// ORDINAIRE que plus aucun balayage ne pouvait retirer. Un mort ne remonte
-/// pas ; un vivant remonte avec sa protection.
+/// pas ; un vivant remonte avec sa protection. Un message au bout de sa durée de
+/// vie ne remonte pas davantage : il recommencerait son décompte (#26334).
 enum CachedThreadSurfacing {
 
     static func rows(_ cached: [Message],
@@ -87,7 +89,7 @@ enum CachedThreadSurfacing {
                      now: Date = Date()) -> [MessagePersistenceActor.IncomingMessageData] {
         let thread = QuoteCascade.MessageThread(cached, ledger: ledger, now: now)
         return cached
-            .filter { !present.contains($0.id) }
+            .filter { !present.contains($0.id) && !$0.hasLeftWithItsLifetime(at: now) }
             .filter { message in
                 !ExpiredEphemeralRow.isGone(id: message.id, flags: message.protectionFlags,
                                             expiresAt: message.expiresAt,

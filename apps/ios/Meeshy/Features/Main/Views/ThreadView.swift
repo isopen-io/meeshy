@@ -39,6 +39,7 @@ struct ThreadView: View {
             }
         }
         .task { await loadReplies() }
+        .modifier(DepartedMessagesWatch { forget($0) })
         .withStatusBubble()
     }
 
@@ -278,28 +279,39 @@ struct ThreadView: View {
     /// reply-only subset would corrupt the full per-conversation list other
     /// consumers rely on).
     private func loadReplies() async {
-        let seeded = await CacheCoordinator.shared.messages.load(for: conversationId)
-            .snapshot()?
+        let seeded = Self.living(await CacheCoordinator.shared.messages.load(for: conversationId).snapshot() ?? [])
             .filter { $0.replyToId == parentMessage.id }
-            .sorted { $0.createdAt < $1.createdAt } ?? []
+            .sorted { $0.createdAt < $1.createdAt }
         if Self.shouldApplyCacheSeed(currentReplies: replies, seeded: seeded) {
             replies = seeded
         }
         isLoading = replies.isEmpty
         let user = AuthManager.shared.currentUser
         do {
-            replies = try await ThreadRepliesLoader().loadReplies(
+            replies = Self.living(try await ThreadRepliesLoader().loadReplies(
                 conversationId: conversationId,
                 parentMessageId: parentMessage.id,
                 currentUserId: user?.id ?? "",
                 currentUsername: user?.username
-            )
+            ))
         } catch {
             // Network failure — keep the cache seed instead of clearing it
             // (was unconditionally silent with no fallback; ThreadView has
             // no dedicated error surface — that limitation is unchanged).
         }
         isLoading = false
+    }
+
+    /// Une réponse au bout de sa durée de vie n'est plus de la discussion ; quand
+    /// c'est son premier message, la discussion se ferme (#26334).
+    private func forget(_ departed: Set<String>) {
+        guard !departed.contains(parentMessage.id) else { return dismiss() }
+        replies = DepartedMessageCaches.without(departed, in: replies)
+    }
+
+    private static func living(_ messages: [MeeshyMessage]) -> [MeeshyMessage] {
+        let now = Date()
+        return messages.filter { !$0.hasLeftWithItsLifetime(at: now) }
     }
 
     /// Was a direct REST POST with no optimistic row and no offline fallback

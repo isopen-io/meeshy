@@ -31,13 +31,13 @@ final class IncomingBatchReconcilerConflictTests: XCTestCase {
 
     func test_aRowAlreadyStoredUnderItsServerId_isUpdated_andTheRestOfTheBatchIsWritten() throws {
         let dbQueue = try database()
-        _ = try dbQueue.write { db in try IncomingBatchReconciler.reconcile([message("6ab37099918d1dc340024189", content: "avant")], in: db) }
+        _ = try dbQueue.write { db in try IncomingBatchReconciler.reconcile([message("6ab37099918d1dc340024189", content: "avant")], readBy: nil, in: db) }
 
         let changed = try dbQueue.write { db in
             try IncomingBatchReconciler.reconcile([
                 message("6ab37099918d1dc340024189", content: "après"),
                 message("6ab37099918d1dc340024190"),
-            ], in: db)
+            ], readBy: nil, in: db)
         }
 
         XCTAssertEqual(changed, [Self.conversationId])
@@ -53,7 +53,7 @@ final class IncomingBatchReconcilerConflictTests: XCTestCase {
             _ = try IncomingBatchReconciler.reconcile([
                 message("6ab37099918d1dc340024191"),
                 message("6ab37099918d1dc340024191"),
-            ], in: db)
+            ], readBy: nil, in: db)
         }
 
         let count = try dbQueue.read { db in try MessageRecord.fetchCount(db) }

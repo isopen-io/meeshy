@@ -70,6 +70,15 @@ final class MessagePersistenceStarredSourceTests: XCTestCase {
         XCTAssertEqual(source?.attachmentKind, "image")
     }
 
+    /// #26334 — le favori sait quand sa durée de vie l'emporte : il peut survivre à la ligne.
+    func test_starredSource_aMessageWithALifetime_saysWhenItLeaves() async throws {
+        let actor = try makeActor()
+        let end = Date(timeIntervalSince1970: 4_000_000_000)
+        try await insert(actor, id: "m-life") { $0.lifetime = ServedMessageLifetime(seconds: 3_600, endsAt: end) }
+
+        XCTAssertEqual(try actor.starredSource(messageId: "m-life", preferredLanguages: ["fr"])?.leavesAt, end)
+    }
+
     func test_starredSource_unknownMessage_isNil() throws {
         let actor = try makeActor()
         XCTAssertNil(try actor.starredSource(messageId: "ghost", preferredLanguages: ["fr"]))

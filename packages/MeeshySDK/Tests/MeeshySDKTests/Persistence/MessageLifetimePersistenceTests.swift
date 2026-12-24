@@ -134,15 +134,38 @@ final class MessageLifetimePersistenceTests: XCTestCase {
             )
         ])
 
+        let stored = try await bufferedMessage(in: queue)
+        XCTAssertEqual(stored.leavesAt, ends)
+        XCTAssertEqual(stored.threadNotice, notice)
+    }
+
+    /// Hors ligne, le cache peut être seul à connaître un message : sans décompte ici, il ne partirait jamais.
+    func test_reconcileBatch_awaitedDeadlineOfAReceivedMessage_countsFromHere() async throws {
+        let (actor, queue) = try makeSUT()
+        await actor.start()
+        let before = Date()
+        await actor.bufferIncoming([
+            MessagePersistenceActor.IncomingMessageData(
+                id: Self.messageId, conversationId: Self.conversationId, senderId: Self.peer, content: "Rendez-vous à midi",
+                createdAt: Date(timeIntervalSince1970: 1_797_000_000), computedState: .delivered,
+                lifetime: ServedMessageLifetime(seconds: 3_600, endsAt: nil)
+            )
+        ])
+
+        let stored = try await bufferedMessage(in: queue)
+        let leavesAt = try XCTUnwrap(stored.leavesAt)
+        XCTAssertEqual(leavesAt.timeIntervalSince(before), 3_600, accuracy: 30)
+    }
+
+    /// L'écriture du lot est différée : la ligne se relit jusqu'à paraître.
+    private func bufferedMessage(in queue: DatabaseQueue) async throws -> MeeshyMessage {
         let limit = Date().addingTimeInterval(3)
         var row: MessageRecord?
         while row == nil, Date() < limit {
             row = try await queue.read { db in try MessageRecord.fetchOne(db, key: Self.messageId) }
             if row == nil { try await Task.sleep(nanoseconds: 20_000_000) }
         }
-        let stored = try XCTUnwrap(row).toMessage(currentUserId: Self.reader)
-        XCTAssertEqual(stored.leavesAt, ends)
-        XCTAssertEqual(stored.threadNotice, notice)
+        return try XCTUnwrap(row).toMessage(currentUserId: Self.reader)
     }
 
     // MARK: - Les avis du fil

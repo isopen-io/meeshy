@@ -87,7 +87,9 @@ public actor MessagePersistenceActor {
     /// refreshed for it, so it must leave a trace rather than vanish.
     private func reconcileBatchSyncOrLog(_ messages: [IncomingMessageData]) -> Set<String> {
         do {
-            return try dbWriter.write { db in try IncomingBatchReconciler.reconcile(messages, in: db) }
+            return try dbWriter.write { [currentUserId] db in
+                try IncomingBatchReconciler.reconcile(messages, readBy: currentUserId, in: db)
+            }
         } catch {
             Logger.messages.error(
                 "reconcileBatchSync dropped \(messages.count, privacy: .public) message(s), no refresh posted: \(error.localizedDescription, privacy: .public)"

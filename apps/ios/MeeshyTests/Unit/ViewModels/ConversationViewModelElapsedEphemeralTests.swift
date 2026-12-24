@@ -256,6 +256,67 @@ final class ConversationViewModelElapsedEphemeralTests: XCTestCase {
                       "la fin d'une combustion retire aussi les réponses de ce qui vient de brûler (#10433)")
     }
 
+    // MARK: - #26334 : au bout de sa durée de vie, un message part sans rien en dire, et ses réponses restent
+
+    private func row(_ id: String, endsAt: Date? = nil, replyToId: String? = nil) -> MessageRecord {
+        var record = MessageStoreObservationHelper.makeRecord(localId: id, conversationId: conversationId)
+        record.serverId = id
+        record.replyToId = replyToId
+        record.lifetime = endsAt.flatMap { ServedMessageLifetime(seconds: 3_600, endsAt: $0) }
+        return record
+    }
+
+    func test_living_aRowPastItsLifetime_leaves_andItsReplyStays() {
+        let rows = ExpiredEphemeralRow.living(
+            [row("m1", endsAt: now.addingTimeInterval(-1)), row("m2", replyToId: "m1"), row("m3", endsAt: now.addingTimeInterval(60))],
+            ledger: FakeEphemeralLedger(), now: now)
+        XCTAssertEqual(rows.map(\.localId), ["m2", "m3"])
+    }
+
+    func test_cacheRowsToSurface_aMessagePastItsLifetime_neverStartsItsCountAgain() {
+        var gone = cached("m1", flags: [])
+        gone.lifetime = ServedMessageLifetime(seconds: 3_600, endsAt: now.addingTimeInterval(-1))
+        var later = cached("m2", flags: [])
+        later.lifetime = ServedMessageLifetime(seconds: 3_600, endsAt: now.addingTimeInterval(60))
+
+        let rows = CachedThreadSurfacing.rows([gone, later], present: [], ledger: FakeEphemeralLedger(), now: now)
+
+        XCTAssertEqual(rows.map(\.id), ["m2"])
+        XCTAssertEqual(rows.first?.lifetime, later.lifetime)
+    }
+
+    func test_announcedEnd_aMessageWithALifetime_neverBurns() async throws {
+        let sut = try await makeSUT()
+        let aging = uniqueId(), flame = uniqueId()
+        var message = plain(aging)
+        message.lifetime = ServedMessageLifetime(seconds: 3_600, endsAt: Date().addingTimeInterval(60))
+        var burning = elapsed(flame)
+        burning.expiresAt = Date().addingTimeInterval(60)
+        sut.messages = [message, burning]
+
+        sut.burnAnnouncedEphemerals([aging, flame])
+
+        XCTAssertNil(sut.burningEphemeralIds[aging])
+        XCTAssertEqual(sut.burningEphemeralIds[flame], true, "témoin : une flamme annoncée morte brûle")
+    }
+
+    /// L'hôte garde toute ligne que le magasin ne rend pas : le départ doit lui être nommé.
+    func test_sweep_theOpenThreadLosesTheMessage() async throws {
+        let sut = try await makeSUT()
+        let parti = uniqueId(), reste = uniqueId()
+        for record in [row(parti, endsAt: Date().addingTimeInterval(60)), row(reste)] {
+            try await MessageStoreObservationHelper.insertRecord(record, into: sut.messagePersistence)
+        }
+        await waitUntil(timeout: 3) { Set(sut.messages.map(\.id)).isSuperset(of: [parti, reste]) }
+        XCTAssertTrue(sut.messages.contains { $0.id == parti })
+
+        try await MessageLifetimeStore(persistence: sut.messagePersistence).sweep(now: Date().addingTimeInterval(120))
+        await waitUntil(timeout: 3) { !sut.messages.contains { $0.id == parti } }
+
+        XCTAssertFalse(sut.messages.contains { $0.id == parti })
+        XCTAssertTrue(sut.messages.contains { $0.id == reste })
+    }
+
     // MARK: - #10433 : hors ligne, une réponse meurt avec ce qu'elle cite
 
     private func reply(_ id: String, quoting quote: ReplyReference) -> Message {

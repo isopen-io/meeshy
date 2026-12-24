@@ -61,6 +61,18 @@ struct ConversationPreviewSnapshot {
     func servedText(for message: Message) -> String {
         served[message.id]?.translatedContent ?? message.content
     }
+
+    /// `nil` : aucun de ces messages n'y est, même cité.
+    func without(_ messageIds: Set<String>) -> ConversationPreviewSnapshot? {
+        let isConcerned = messages.contains { messageIds.contains($0.id) || messageIds.contains($0.replyTo?.messageId ?? "") }
+        guard isConcerned else { return nil }
+        return ConversationPreviewSnapshot(
+            messages: DepartedMessageCaches.without(messageIds, in: messages),
+            translations: translations.filter { !messageIds.contains($0.key) },
+            served: served.filter { !messageIds.contains($0.key) },
+            unencrypted: unencrypted.subtracting(messageIds)
+        )
+    }
 }
 
 /// L'empreinte d'un aperçu : assez pour qu'un message MODIFIÉ, supprimé ou
@@ -284,6 +296,20 @@ final class ConversationListPreviewLoader: ObservableObject {
         live.allObjects.forEach { $0.purge() }
     }
 
+    /// Au bout de sa durée de vie, un message quitte aussi l'aperçu déjà chargé
+    /// (#26334). Vidé, l'aperçu se relit : d'autres messages le précèdent peut-être.
+    func withdraw(_ messageIds: Set<String>) {
+        for (conversationId, state) in states {
+            guard let snapshot = state.snapshot, let left = snapshot.without(messageIds) else { continue }
+            states[conversationId] = left.messages.isEmpty ? nil : .loaded(left)
+            if left.messages.isEmpty { provenance[conversationId] = nil }
+        }
+    }
+
+    static func withdrawFromAllLive(_ messageIds: Set<String>) {
+        live.allObjects.forEach { $0.withdraw(messageIds) }
+    }
+
     /// Un verrou posé ne se contente pas de MASQUER (`state(for:)`) : le clair
     /// déjà servi quitte la mémoire.
     func dropLockedConversations() {
@@ -455,14 +481,16 @@ final class ConversationListPreviewLoader: ObservableObject {
     /// conversation non plus — le serveur ne le lit pas, donc il ne le traduit
     /// pas (#11380) —, et chaque message sert la
     /// traduction que `ReaderPrism` élit — `nil` ⇒ l'original, jamais
-    /// `translations.first`. Une trace et un avis de capture restent au fil (#26335).
+    /// `translations.first`. Une trace et un avis de capture restent au fil (#26335) ;
+    /// un message au bout de sa durée de vie n'y est plus (#26334).
     static func snapshot(
         messages: [Message],
         translations: [String: [MessageTranslation]],
         prism: [String],
-        regime: EndToEndRegime = .serverReadable
+        regime: EndToEndRegime = .serverReadable,
+        now: Date = Date()
     ) -> ConversationPreviewSnapshot {
-        let sealed = messages.filter { !$0.staysInTheThread }.map { Self.isReadableOnDevice($0) && !Self.holdsBurnOnRead($0) ? $0 : Self.sealedForPreview($0) }
+        let sealed = shown(messages, at: now).map { Self.isReadableOnDevice($0) && !Self.holdsBurnOnRead($0) ? $0 : Self.sealedForPreview($0) }
         let unencrypted = Set(sealed.filter { EndToEndPlaintextLaw.standing(of: $0, in: regime).isUnencrypted }.map(\.id))
         let wireWithheld = Set(sealed.filter { !regime.admitsWireTranslations(of: $0) }.map(\.id))
         let withheldIds = Set(sealed.filter { $0.isEncrypted || Self.holdsBurnOnRead($0) }.map(\.id))
@@ -514,10 +542,14 @@ final class ConversationListPreviewLoader: ObservableObject {
     private static func cachedMessages(in result: CacheResult<[Message]>) -> [Message]? {
         switch result {
         case .fresh(let data, _), .stale(let data, _):
-            return data.isEmpty ? nil : Array(data.filter { !$0.staysInTheThread }.suffix(previewLimit))
+            return data.isEmpty ? nil : Array(shown(data, at: Date()).suffix(previewLimit))
         case .expired, .empty:
             return nil
         }
+    }
+
+    private static func shown(_ messages: [Message], at now: Date) -> [Message] {
+        messages.filter { !$0.staysInTheThread && !$0.hasLeftWithItsLifetime(at: now) }
     }
 
     private static func needsNetwork(intent: LoadIntent, cached: CacheResult<[Message]>) -> Bool {

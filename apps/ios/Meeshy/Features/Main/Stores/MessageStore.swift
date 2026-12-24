@@ -97,6 +97,9 @@ public final class MessageStore: ObservableObject {
     private(set) var messages: [MessageRecord] = []
     /// « Supprimer pour moi » en vol (#11221) : filtré de TOUTE publication, la base intacte.
     private(set) var personalConcealment = PersonalConcealment()
+    /// Ce que sa durée de vie a retiré du fil (#26334), identifiants locaux et serveur. L'hôte garde toute ligne que le
+    /// magasin ne rend pas (`ConversationMessageMerge`) : il ne les verrait pas partir.
+    private(set) var departedIds: Set<String> = []
     var isUserScrolling = false
 
     // MARK: - Window Mode
@@ -181,8 +184,10 @@ public final class MessageStore: ObservableObject {
         ) { notif in
             guard let notifConvId = notif.userInfo?["conversationId"] as? String,
                   notifConvId == convId else { return }
+            let departed = notif.departedMessageIds
             Task { @MainActor in
                 guard let store = weakStore.value else { return }
+                store.withdraw(departed)
                 // Real-time refresh (socket insert / delivery / read / reaction
                 // write). Merge in-memory messages absent from the fresh GRDB
                 // window so a bubble that just rendered from a previous write
@@ -412,8 +417,8 @@ public final class MessageStore: ObservableObject {
         let beforeCount = messages.count
         let beforeIds = Set(messages.map(\.localId))
         let afterIds = Set(published.map(\.localId))
-        // Plafond (`unanchoredWindowCap`) et masquage « pour moi » : des retraits VOULUS, pas des pertes.
-        let droppedIds = beforeIds.subtracting(afterIds).subtracting(cappedIds).subtracting(personalConcealment.ids)
+        // Plafond (`unanchoredWindowCap`), masquage « pour moi », durée de vie passée : des retraits VOULUS, pas des pertes.
+        let droppedIds = beforeIds.subtracting(afterIds).subtracting(cappedIds).subtracting(personalConcealment.ids).subtracting(departedIds)
         if !droppedIds.isEmpty {
             let beforeById = Dictionary(messages.map { ($0.localId, $0) }, uniquingKeysWith: { a, _ in a })
             // Classify each dropped row: when its serverId survives in the
@@ -483,6 +488,23 @@ public final class MessageStore: ObservableObject {
         await refreshFromDB(mergeInMemory: true)
     }
 
+    /// La base vient de retirer ces messages (#26334). La relecture temps réel fusionne : elle garderait la plus ancienne
+    /// ligne de la fenêtre, et tout ce que sa borne ne relit pas.
+    func withdraw(_ messageIds: Set<String>) {
+        guard !messageIds.isEmpty else { return }
+        departedIds.formUnion(messageIds)
+        let staying = messages.filter { !messageIds.contains($0.localId) && !messageIds.contains($0.serverId ?? $0.localId) }
+        guard staying.count < messages.count else { return }
+        publishUnchecked(records: staying, mergeInMemory: false)
+    }
+
+    private func noteDepartures(among records: [MessageRecord]) {
+        let now = Date()
+        departedIds.formUnion(
+            records.filter { $0.hasLeftWithItsLifetime(at: now) }.flatMap { [$0.localId, $0.serverId].compactMap { $0 } }
+        )
+    }
+
     /// **Retire les éphémères morts DEPUIS la dernière publication** (#8382).
     ///
     /// `publishUnchecked` ne pose la question qu'à une écriture : un éphémère
@@ -510,6 +532,7 @@ public final class MessageStore: ObservableObject {
             let ignite = outcome.ignite
             Task { @MainActor [weak self] in self?.onFreshlyDead?(ignite) }
         }
+        if outcome.kept.count < records.count { noteDepartures(among: records) }
         return outcome.kept
     }
 

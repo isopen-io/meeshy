@@ -15,6 +15,8 @@ public struct StarredMessageSource: Sendable, Equatable {
     public let contentPreview: String
     public let attachmentKind: String?
     public let sentAt: Date
+    /// L'heure où sa durée de vie l'emporte (#26334).
+    public let leavesAt: Date?
 
     static func served(
         record: MessageRecord, translations: [TranslationRecord], preferredLanguages: [String]
@@ -37,7 +39,8 @@ public struct StarredMessageSource: Sendable, Equatable {
             senderName: record.senderName ?? record.senderUsername,
             contentPreview: preview,
             attachmentKind: attachmentKind,
-            sentAt: record.createdAt
+            sentAt: record.createdAt,
+            leavesAt: record.leavesAt
         )
     }
 }

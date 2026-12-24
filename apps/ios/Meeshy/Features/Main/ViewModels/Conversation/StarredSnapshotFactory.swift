@@ -27,7 +27,8 @@ enum StarredSnapshotFactory {
             contentPreview: String(preview.prefix(280)),
             attachmentKind: attachmentKind,
             starredAt: now,
-            sentAt: message.createdAt
+            sentAt: message.createdAt,
+            leavesAt: message.leavesAt
         )
     }
 

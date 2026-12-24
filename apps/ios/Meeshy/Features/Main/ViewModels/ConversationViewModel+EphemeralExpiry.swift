@@ -128,9 +128,9 @@ extension ConversationViewModel {
     /// morte sous les yeux du lecteur — MÊME si le registre porte déjà sa
     /// destruction : la règle du triage (#8352, « un mort déjà gravé part sans
     /// rejouer sa combustion ») vise un RECHARGEMENT, pas une destruction en
-    /// cours. Une ligne absente, ou qui brûle déjà, ne change rien.
+    /// cours. Une ligne absente, qui brûle déjà, ou que sa durée de vie emporte (#26334), ne brûle pas.
     func burnAnnouncedEphemerals(_ ids: [String]) {
-        let burning = Set(ids.filter { id in messageIndex(for: id).map { !messages[$0].isBurning } ?? false })
+        let burning = Set(ids.filter { id in messageIndex(for: id).map { !messages[$0].isBurning && !messages[$0].leavesInSilence } ?? false })
         guard !burning.isEmpty else { return }
         retire(alreadyDead: [], burning: burning)
     }

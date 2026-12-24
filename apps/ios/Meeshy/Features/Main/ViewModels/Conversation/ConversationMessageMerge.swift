@@ -16,16 +16,21 @@ nonisolated struct MergeDrops {
 /// atteint GRDB (livraison socket qui devance le REST) est PRÉSERVÉE, le résultat est trié par `createdAt`.
 /// Quand l'accusé serveur change l'id d'affichage d'une bulle optimiste (`cid_…` → id serveur), la table
 /// `pendingServerIds` désigne l'ancienne ligne comme SUPERSEDED : sans cela elle serait gardée à côté de la
-/// nouvelle, soit une bulle en double.
+/// nouvelle, soit une bulle en double. Une ligne partie au bout de sa durée de vie (`departed`, #26334) ne se
+/// préserve pas non plus.
 nonisolated enum ConversationMessageMerge {
 
-    static func merge(current: [Message], incoming: [Message], pendingServerIds: [String: String]) -> MergeOutcome {
+    static func merge(
+        current: [Message], incoming: [Message], pendingServerIds: [String: String], departed: Set<String> = []
+    ) -> MergeOutcome {
         let incomingIds = Set(incoming.map(\.id))
         let superseded = Set(current.compactMap { message -> String? in
             guard let serverId = pendingServerIds[message.id], incomingIds.contains(serverId) else { return nil }
             return message.id
         })
-        let preserved = current.filter { !incomingIds.contains($0.id) && !superseded.contains($0.id) }
+        let preserved = current.filter {
+            !incomingIds.contains($0.id) && !superseded.contains($0.id) && !departed.contains($0.id)
+        }
         let merged = preserved.isEmpty ? incoming : (incoming + preserved).sorted { $0.createdAt < $1.createdAt }
         return MergeOutcome(messages: merged, superseded: superseded)
     }

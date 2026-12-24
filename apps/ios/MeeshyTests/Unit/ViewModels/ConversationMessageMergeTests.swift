@@ -42,6 +42,17 @@ final class ConversationMessageMergeTests: XCTestCase {
         XCTAssertTrue(outcome.superseded.isEmpty)
     }
 
+    /// #26334 — ce que sa durée de vie a retiré n'est pas une ligne que la base n'a pas encore : elle part.
+    func test_departedRows_areNotPreserved() {
+        let current = [makeMessage("gone", at: 10), makeMessage("local_late", at: 30, status: .sending)]
+
+        let outcome = ConversationMessageMerge.merge(
+            current: current, incoming: [makeMessage("kept", at: 20)], pendingServerIds: [:], departed: ["gone"]
+        )
+
+        XCTAssertEqual(outcome.messages.map(\.id), ["kept", "local_late"])
+    }
+
     func test_nothingToPreserve_returnsTheIncomingSnapshotAsIs() {
         let incoming = [makeMessage("b", at: 20), makeMessage("a", at: 10)]
 

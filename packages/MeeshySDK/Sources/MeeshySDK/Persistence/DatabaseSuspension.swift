@@ -106,6 +106,10 @@ public enum DatabaseSuspension {
         NotificationCenter.default.post(name: Database.resumeNotification, object: nil)
     }
 
+    /// Les écritures repassent : retour au premier plan, ou réveil
+    /// d'arrière-plan. Peut être postée hors du fil principal.
+    public static var didResume: Notification.Name { Database.resumeNotification }
+
     // MARK: - Réveils d'arrière-plan
 
     /// **Un réveil d'arrière-plan LÈVE la suspension le temps de son travail**

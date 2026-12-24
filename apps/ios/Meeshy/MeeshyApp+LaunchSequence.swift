@@ -9,6 +9,7 @@ extension MeeshyApp {
         prepareProcess()
         await wireNotificationToasts()
         await bootCaches()
+        MessageLifetimeKeeper.shared.start()
         let bootSession = dependencies.storeRouter.current
         await bootOutbox(session: bootSession)
         await migrateSettingsQueue()

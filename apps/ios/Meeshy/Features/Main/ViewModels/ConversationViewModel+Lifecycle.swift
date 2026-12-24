@@ -363,7 +363,7 @@ extension ConversationViewModel {
                     // never a dead ephemeral, never without its protection (#7552).
                     let incoming = CachedThreadSurfacing.rows(
                         data,
-                        present: Set(self.messages.map(\.id))
+                        present: Set(self.messages.map(\.id)).union(self.messageStore.departedIds)
                     )
                     if !incoming.isEmpty {
                         await self.messagePersistence.bufferIncoming(incoming)

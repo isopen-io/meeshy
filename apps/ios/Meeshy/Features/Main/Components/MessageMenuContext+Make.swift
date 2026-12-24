@@ -168,7 +168,7 @@ extension MessageMenuContext {
         authority: ConversationMenuAuthority,
         now: Date
     ) -> MessageMenuContext {
-        guard !message.isConversationTrace else { return .closed }
+        guard !message.isConversationTrace, !message.hasLeftWithItsLifetime(at: now) else { return .closed }
         let law = MessageActionPolicy.actions(for: MessageActionPolicy.Input(
             message: MessageMenuPolicyInput.message(of: message, viewerId: authority.viewer.id),
             conversation: authority.conversation,

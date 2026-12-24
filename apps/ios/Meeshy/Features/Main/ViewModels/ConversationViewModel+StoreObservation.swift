@@ -124,9 +124,9 @@ extension ConversationViewModel {
     /// Fusionne le snapshot du store dans `messages` (`ConversationMessageMerge`), puis repose les révélations
     /// de vue unique et les combustions en cours, qui vivent chez l'hôte.
     private func mergeIntoMessages(_ incoming: [Message]) -> [Message] {
-        let outcome = ConversationMessageMerge.merge(current: messages, incoming: incoming, pendingServerIds: pendingServerIds)
+        let outcome = ConversationMessageMerge.merge(current: messages, incoming: incoming, pendingServerIds: pendingServerIds, departed: messageStore.departedIds)
         let result = applyingViewOnceReveals(outcome.messages).markingBurning(burningEphemeralIds)
-        let drops = ConversationMessageMerge.drops(before: messages, after: result, superseded: outcome.superseded)
+        let drops = ConversationMessageMerge.drops(before: messages, after: result, superseded: outcome.superseded.union(messageStore.departedIds))
         guard !drops.all.isEmpty else { return result }
         if !drops.unexpected.isEmpty {
             Logger.messages.error("[ConversationViewModel][BUG1] merge DROPPED \(drops.unexpected.count) display row(s) before=\(self.messages.count) incoming=\(incoming.count) result=\(result.count) inFlightOrSent=\(drops.inFlightOrSent) ids=\(drops.unexpected.sorted().prefix(8).joined(separator: ","))")

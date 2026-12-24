@@ -50,7 +50,8 @@ nonisolated enum MessageServerIdRekey {
                 deliveredToAllAt: message.deliveredToAllAt,
                 readByAllAt: message.readByAllAt,
                 deliveredCount: message.deliveredCount,
-                readCount: message.readCount
+                readCount: message.readCount,
+                lifetime: message.lifetime
             )
             rewritten.carryDecryptedContent(from: message)
             return rewritten
