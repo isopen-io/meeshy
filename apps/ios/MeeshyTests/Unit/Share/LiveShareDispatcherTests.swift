@@ -331,7 +331,7 @@ final class LiveShareDispatcherTests: XCTestCase {
     func test_anEncryptedConversation_whenSealingFails_receivesNothing() async {
         let sut = makeSUT()
         stubSend(sut.api, to: "dm-3")
-        sut.endToEnd.sealError = E2EESealError.recipientHasNoDevice
+        sut.endToEnd.sealError = E2EESealError.recipientHasNoDevice(userId: "peer")
 
         let outcome = await sut.dispatcher.deliver(text("Secret"), to: conversation("dm-3", encrypted: true))
 
