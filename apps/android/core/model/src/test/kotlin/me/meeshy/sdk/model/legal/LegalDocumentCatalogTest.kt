@@ -14,7 +14,7 @@ import org.junit.Test
 class LegalDocumentCatalogTest {
 
     @Test
-    fun termsOfService_hasItsFourteenSectionsInOrder_myKernelAfterTheBloodCircle() {
+    fun termsOfService_hasItsSectionsInOrder_theNewestBeforeTheThirdPartyServices() {
         assertThat(LegalDocumentCatalog.sections(LegalDocumentKind.TERMS_OF_SERVICE))
             .containsExactly(
                 LegalSectionKey.TOS_ACCEPTANCE,
@@ -26,6 +26,7 @@ class LegalDocumentCatalogTest {
                 LegalSectionKey.TOS_BLOOD_CIRCLE,
                 LegalSectionKey.TOS_KERNEL,
                 LegalSectionKey.TOS_VOICE,
+                LegalSectionKey.TOS_CALLS,
                 LegalSectionKey.TOS_THIRD_PARTY_SERVICES,
                 LegalSectionKey.TOS_ACCOUNT_TERMINATION,
                 LegalSectionKey.TOS_DISCLAIMER,

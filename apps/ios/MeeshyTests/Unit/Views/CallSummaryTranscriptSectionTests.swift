@@ -42,12 +42,15 @@ final class CallSummaryTranscriptSectionTests: XCTestCase {
         )
     }
 
-    func test_disclaimer_mentionsMeeshyServerNotDevice_andInterlocutorWords() throws {
+    /// #26346 — où la transcription est gardée se lit dans les conditions d'utilisation (« Appels »), jamais sous le journal.
+    func test_transcriptSection_doesNotSayWhereTheTranscriptIsKept() throws {
         let view = try sectionSource()
-        XCTAssertTrue(
-            view.contains("call.transcript.disclaimer"),
-            "The disclaimer string key must exist and be shown alongside the Transcript section."
-        )
+        XCTAssertFalse(view.contains("call.transcript.disclaimer"))
+        XCTAssertFalse(view.contains("MeeshyInfoNoted"))
+        for language in ["fr", "en"] {
+            let title = language == "fr" ? "Appels" : "Calls"
+            XCTAssertEqual(TermsOfServiceView.sections[language]?.filter { $0.title == title }.count, 1, language)
+        }
     }
 
     /// A1.6 — un replay lu jusqu'au bout se range au cache ; un replay que la borne de pages a coupé

@@ -68,7 +68,7 @@ enum KernelSetupCopy {
     static var readyTitle: String { String(localized: "kernel.setup.ready.title", defaultValue: "Ton Kernel est prêt") }
     static var readyBody: String { String(localized: "kernel.setup.ready.body", defaultValue: "Il se verrouille dès que tu en sors.") }
     static var readyKey: String { String(localized: "kernel.setup.ready.key", defaultValue: "Clé maîtresse créée sur ton téléphone") }
-    static var readyCode: String { String(localized: "kernel.setup.ready.code", defaultValue: "Code enregistré sans être envoyé") }
+    static var readyCode: String { String(localized: "kernel.setup.ready.code", defaultValue: "Code enregistré") }
     static var openKernel: String { String(localized: "kernel.setup.ready.open", defaultValue: "Ouvrir mon Kernel") }
     static var interruptedTitle: String { String(localized: "kernel.setup.interrupted.stopped", defaultValue: "Création interrompue") }
     static var interruptedBody: String { String(localized: "kernel.setup.interrupted.check", defaultValue: "Rien n'a été créé ni enregistré. Vérifie ta connexion, puis réessaie.") }
@@ -122,9 +122,9 @@ enum KernelSetupCopy {
 
     static func explanation(_ step: KernelSetupFlow.Step) -> String {
         switch step {
-        case .welcome: return String(localized: "kernel.setup.info.welcome", defaultValue: "Le Kernel est un coffre chiffré sur ton téléphone. Meeshy n'en reçoit que des fichiers illisibles. Rien n'est créé avant la dernière étape.")
+        case .welcome: return String(localized: "kernel.setup.info.welcome", defaultValue: "Le Kernel est un coffre chiffré sur ton téléphone. Rien n'est créé avant la dernière étape.")
         case .codeKind: return String(localized: "kernel.setup.info.kind", defaultValue: "Un code alphanumérique est bien plus difficile à deviner. Tu pourras changer de type plus tard dans les réglages du Kernel.")
-        case .createCode, .categoryCode: return String(localized: "kernel.setup.info.code", defaultValue: "Ton code ne quitte jamais ton téléphone : il sert à fabriquer la clé qui ouvre le coffre. Évite ce qu'un proche devinerait.")
+        case .createCode, .categoryCode: return String(localized: "kernel.setup.info.code", defaultValue: "Il sert à fabriquer la clé qui ouvre le coffre. Évite ce qu'un proche devinerait.")
         case .confirmCode, .categoryConfirm: return String(localized: "kernel.setup.info.confirm", defaultValue: "On vérifie que tu l'as bien en tête. Une erreur ici ne compte pas : le Kernel n'existe pas encore.")
         case .consent: return String(localized: "kernel.setup.info.consent", defaultValue: "Au 3e, 5e et 7e échec de suite, le Kernel se met en pause et un mail t'avertit. Au 10e, il est détruit pour protéger ton contenu.")
         case .categories: return String(localized: "kernel.setup.info.categories", defaultValue: "Une catégorie à code propre demande un second code, même identique à celui du Kernel. Tu peux le régler maintenant ou plus tard.")

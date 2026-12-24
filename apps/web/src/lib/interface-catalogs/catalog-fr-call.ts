@@ -50,7 +50,7 @@ const frCall = {
   'call.ended.relayRequired': 'Impossible d’appeler en masquant votre adresse IP : aucun relais disponible',
   'call.ended.timeout': 'Délai d’appel dépassé',
   'settings.privacy.hide_ip': 'Masquer mon adresse IP',
-  'settings.privacy.hide_ip.info': 'Vos appels passent par un relais Meeshy : votre correspondant ne voit pas votre adresse IP. La connexion peut être un peu plus lente. Ce réglage vaut pour cet appareil.',
+  'settings.privacy.hide_ip.info': 'Votre correspondant ne voit pas votre adresse IP. La connexion peut être un peu plus lente. Ce réglage vaut pour cet appareil.',
   'settings.privacy.hide_ip.question': 'Que fait « Masquer mon adresse IP » ?',
   'settings.privacy.transcription_consent': 'Transcrire ma voix en appel',
   'settings.privacy.transcription_consent.info': 'Vous avez autorisé la transcription de votre voix pour que votre correspondant lise les sous-titres. Retirer cet accord l’arrête aussitôt, même pendant un appel, et il vous sera redemandé. Ce réglage vaut pour cet appareil.',

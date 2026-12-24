@@ -64,7 +64,7 @@ class CallDetailJournalWiringTest {
         assertThat(sections).contains("toggleable(value = showOriginal, role = Role.Switch")
         assertThat(sections).contains("minHeight = 48.dp")
         assertThat(sections.indexOf("OriginalToggle(showOriginal, accent)")).isGreaterThan(sections.indexOf("TranscriptRow(line, showOriginal, reduceMotion)"))
-        assertThat(sections.indexOf("OriginalToggle(showOriginal, accent)")).isLessThan(sections.indexOf("TranscriptDisclaimer()\n"))
+        assertThat(sections.indexOf("OriginalToggle(showOriginal, accent)")).isLessThan(sections.indexOf("TranscriptDeletion(onDelete)\n"))
     }
 
     @Test

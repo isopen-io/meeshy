@@ -115,7 +115,7 @@
     <string name="kernel_setup_promise_attempts">Protegido contra tentativas</string>
     <string name="kernel_setup_promise_attempts_detail">Pausas após 3, 5 e 7 erros, destruição no 10º.</string>
     <string name="kernel_setup_promise_device">Criptografado no seu telefone</string>
-    <string name="kernel_setup_promise_device_detail">O Meeshy não pode ler a cópia guardada aqui. O original não muda.</string>
+    <string name="kernel_setup_promise_device_detail">O original não muda.</string>
     <string name="kernel_setup_promise_key">Seu código é a chave</string>
     <string name="kernel_setup_promise_key_detail">Ninguém pode recuperá-lo, nem o Meeshy.</string>
     <string name="kernel_setup_restart">Recomeçar do início</string>

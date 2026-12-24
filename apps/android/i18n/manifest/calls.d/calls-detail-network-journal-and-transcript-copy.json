@@ -117,10 +117,6 @@
           "status": "android-only"
         },
         {
-          "androidName": "call_transcript_disclaimer",
-          "status": "android-only"
-        },
-        {
           "androidName": "call_transcript_delete",
           "status": "android-only"
         },

@@ -466,43 +466,12 @@ final class EpureCerclesContactsTests: XCTestCase {
         }
     }
 
-    func test_callTranscriptRetention_saysWhereItIsKeptAtRest_andTheDetailBehindAQuestion() throws {
+    /// #26346 — ce que Meeshy garde d'un appel a quitté l'écran pour les conditions d'utilisation : ni phrase, ni (i).
+    func test_callTranscriptCatalog_noLongerSaysWhereTheTranscriptIsKept() throws {
         let app = try app()
-        func fr(_ key: String) throws -> String { try XCTUnwrap(app[key]?["fr"], key) }
-        XCTAssertEqual(CallTranscriptRetentionNotice.serverKeepsFinalSentences.text, served("call.transcript.disclaimer.server"))
-        XCTAssertEqual(CallTranscriptRetentionNotice.deviceOnly.text, served("call.transcript.disclaimer.endToEnd"))
-        let server = try fr("call.transcript.disclaimer.server")
-        let device = try fr("call.transcript.disclaimer.endToEnd")
-        XCTAssertEqual(server, "Transcription gardée sur cet appareil et, pour les phrases finales, sur le serveur Meeshy.")
-        XCTAssertEqual(device, "Transcription gardée sur cet appareil seulement : rien ne quitte une conversation chiffrée de bout en bout.")
-        XCTAssertFalse(server.contains("iCloud"), "la sauvegarde est le détail secondaire : derrière le (i)")
-        XCTAssertFalse(device.contains("interlocuteur"))
-        let question = try fr("call.transcript.disclaimer.question")
-        let detail = try fr("call.transcript.disclaimer.note")
-        XCTAssertEqual(question, "Où se retrouve cette transcription ?")
-        XCTAssertTrue(detail.contains("iCloud") && detail.contains("interlocuteur"), "aucun texte perdu : « \(detail) »")
-        for notice in [CallTranscriptRetentionNotice.serverKeepsFinalSentences, .deviceOnly] {
-            let note = try XCTUnwrap(notice.infoNote, "le (i) accompagne chaque phrase de conservation")
-            XCTAssertEqual(note.question, served("call.transcript.disclaimer.question"))
-            XCTAssertTrue(note.question.hasSuffix("?"))
-            XCTAssertEqual(note.text, served("call.transcript.disclaimer.note"))
-        }
-        XCTAssertNil(CallTranscriptRetentionNotice.hidden.text)
-        XCTAssertNil(CallTranscriptRetentionNotice.hidden.infoNote, "régime inconnu : la mention n'affirme rien, le (i) non plus")
-    }
-
-    func test_callTranscriptSection_rendersTheRetentionSentenceThroughTheInfoNote() throws {
+        XCTAssertEqual(app.keys.filter { $0.hasPrefix("call.transcript.disclaimer") }.sorted(), [])
         let section = try code("apps/ios/Meeshy/Features/Call/Views/CallTranscriptSection.swift")
-        XCTAssertTrue(section.contains("MeeshyInfoNoted(note: retentionNotice.infoNote"))
-        XCTAssertFalse(section.contains("Image(systemName: \"info.circle\")"), "le (i) du kit remplace l'icône décorative")
-    }
-
-    func test_callTranscriptCatalog_hasTheShortSentencesAndTheNewNote_inEveryLanguage() throws {
-        let app = try app()
-        try assertTranslated(app, "call.transcript.disclaimer.server", french: "Transcription gardée sur cet appareil et, pour les phrases finales, sur le serveur Meeshy.")
-        try assertTranslated(app, "call.transcript.disclaimer.endToEnd", french: "Transcription gardée sur cet appareil seulement : rien ne quitte une conversation chiffrée de bout en bout.")
-        try assertTranslated(app, "call.transcript.disclaimer.question", french: "Où se retrouve cette transcription ?")
-        try assertTranslated(app, "call.transcript.disclaimer.note", french: "Elle peut figurer dans une sauvegarde iCloud ou Finder de cet appareil. Elle inclut les paroles de votre interlocuteur, telles que reçues pendant l'appel.")
+        XCTAssertFalse(section.contains("MeeshyInfoNoted("))
     }
 
     func test_emptyStatesWithAnAction_areOneLinePlusTheAction() throws {

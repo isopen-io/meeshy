@@ -50,7 +50,7 @@ const ptCall = {
   'call.ended.relayRequired': 'Não é possível ligar ocultando seu endereço IP: nenhum relay disponível',
   'call.ended.timeout': 'Tempo de chamada esgotado',
   'settings.privacy.hide_ip': 'Ocultar meu endereço IP',
-  'settings.privacy.hide_ip.info': 'Suas chamadas passam por um relé da Meeshy: seu interlocutor não vê seu endereço IP. A conexão pode ser um pouco mais lenta. Esta configuração vale para este aparelho.',
+  'settings.privacy.hide_ip.info': 'Seu interlocutor não vê seu endereço IP. A conexão pode ser um pouco mais lenta. Esta configuração vale para este aparelho.',
   'settings.privacy.hide_ip.question': 'O que faz “Ocultar meu endereço IP”?',
   'settings.privacy.transcription_consent': 'Transcrever minha voz nas chamadas',
   'settings.privacy.transcription_consent.info': 'Você permitiu transcrever sua voz para que a outra pessoa leia as legendas. Ao retirar, a transcrição para na hora, mesmo durante uma chamada, e o pedido volta. Esta configuração vale para este dispositivo.',

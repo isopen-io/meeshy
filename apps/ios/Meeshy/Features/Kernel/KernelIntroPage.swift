@@ -100,7 +100,7 @@ enum KernelIntroCopy {
         case .adding:
             return String(localized: "kernel.intro.adding.body", defaultValue: "Appui long sur une photo, une vidéo, un son ou un fichier, puis « \(MessageActionVerb.keepInKernel.label) ».")
         case .privacy:
-            return String(localized: "kernel.intro.privacy.body", defaultValue: "Tout est chiffré sur ton téléphone. Meeshy ne reçoit ni ne retrouve ton code.")
+            return String(localized: "kernel.intro.privacy.body", defaultValue: "Tout est chiffré sur ton téléphone. Un code oublié ne se retrouve pas.")
         case .defense:
             return alertsByMail
                 ? String(localized: "kernel.intro.defense.body.mail", defaultValue: "Chaque palier d'erreurs : pause et mail d'alerte. À \(attempts) erreurs, tout s'efface.")

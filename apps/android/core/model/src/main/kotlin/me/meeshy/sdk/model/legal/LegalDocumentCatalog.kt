@@ -21,6 +21,7 @@ public object LegalDocumentCatalog {
         LegalSectionKey.TOS_BLOOD_CIRCLE,
         LegalSectionKey.TOS_KERNEL,
         LegalSectionKey.TOS_VOICE,
+        LegalSectionKey.TOS_CALLS,
         LegalSectionKey.TOS_THIRD_PARTY_SERVICES,
         LegalSectionKey.TOS_ACCOUNT_TERMINATION,
         LegalSectionKey.TOS_DISCLAIMER,

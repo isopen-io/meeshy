@@ -208,6 +208,7 @@ private fun LegalSectionKey.titleRes(): Int = when (this) {
     LegalSectionKey.TOS_BLOOD_CIRCLE -> R.string.legal_tos_blood_circle_title
     LegalSectionKey.TOS_KERNEL -> R.string.legal_tos_kernel_title
     LegalSectionKey.TOS_VOICE -> R.string.legal_tos_voice_title
+    LegalSectionKey.TOS_CALLS -> R.string.legal_tos_calls_title
     LegalSectionKey.TOS_THIRD_PARTY_SERVICES -> R.string.legal_tos_third_party_title
     LegalSectionKey.TOS_ACCOUNT_TERMINATION -> R.string.legal_tos_account_termination_title
     LegalSectionKey.TOS_DISCLAIMER -> R.string.legal_tos_disclaimer_title
@@ -233,6 +234,7 @@ private fun LegalSectionKey.bodyRes(): Int = when (this) {
     LegalSectionKey.TOS_BLOOD_CIRCLE -> R.string.legal_tos_blood_circle_body
     LegalSectionKey.TOS_KERNEL -> R.string.legal_tos_kernel_body
     LegalSectionKey.TOS_VOICE -> R.string.legal_tos_voice_body
+    LegalSectionKey.TOS_CALLS -> R.string.legal_tos_calls_body
     LegalSectionKey.TOS_THIRD_PARTY_SERVICES -> R.string.legal_tos_third_party_body
     LegalSectionKey.TOS_ACCOUNT_TERMINATION -> R.string.legal_tos_account_termination_body
     LegalSectionKey.TOS_DISCLAIMER -> R.string.legal_tos_disclaimer_body
