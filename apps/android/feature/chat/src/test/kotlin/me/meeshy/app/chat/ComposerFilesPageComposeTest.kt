@@ -39,6 +39,7 @@ import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.composer.ComposerAffordances
 import me.meeshy.sdk.composer.ComposerFileCopy
@@ -73,6 +74,8 @@ class ComposerFilesPageComposeTest {
         file("contrat", "Contrat.pdf", "lea", days = 1),
         file("note", "Note.docx", "moi", "application/msword", days = 40),
     )
+    private val locks = MutableStateFlow(emptySet<String>())
+    private var knowsLocks = true
     private var answer: suspend () -> ComposerFileCopy = { ComposerFileCopy.Ready(File.createTempFile("copie", null)) }
 
     private fun file(id: String, name: String, sender: String, mime: String = "application/pdf", days: Long) = ShareableFile(
@@ -82,7 +85,8 @@ class ComposerFilesPageComposeTest {
 
     private val source = object : ComposerFilesSource {
         override val me = "moi"
-        override suspend fun recent() = files
+        override val lockedConversations = locks
+        override suspend fun recent() = files.filterNot { it.conversationId in locks.value }.takeIf { knowsLocks }
         override suspend fun copy(file: ShareableFile) = answer()
     }
 
@@ -246,6 +250,24 @@ class ComposerFilesPageComposeTest {
         compose.onNode(hasText(string(R.string.composer_files_browse)) and hasClickAction()).performScrollTo().performClick()
         compose.waitForIdle()
         assertThat(launched).containsExactly("*/*")
+    }
+
+    @Test
+    fun `verrouiller la conversation retire ses fichiers sous les yeux`() {
+        openMeeshy()
+        waitFor { rows("Contrat.pdf") == 1 }
+        locks.value = setOf("c1")
+        waitFor { rows("Contrat.pdf") == 0 && rows("Note.docx") == 0 }
+    }
+
+    @Test
+    fun `verrous lus plus tard, les fichiers paraissent sans rouvrir le panneau`() {
+        knowsLocks = false
+        openMeeshy()
+        assertThat(shown(string(R.string.composer_files_empty))).isFalse()
+        assertThat(rows("Contrat.pdf")).isEqualTo(0)
+        knowsLocks = true
+        waitFor { rows("Contrat.pdf") == 1 }
     }
 
     @Test

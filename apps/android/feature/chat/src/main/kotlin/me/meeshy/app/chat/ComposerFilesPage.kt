@@ -86,7 +86,7 @@ internal fun ComposerFilesPage(
     onToggle: (ShareableFile) -> Unit,
     onBrowse: () -> Unit,
 ) {
-    LaunchedEffect(current, state) { if (current) state.refresh() }
+    LaunchedEffect(current, state) { if (current) state.load() }
     when (state.outcome) {
         ComposerPanelSearchOutcome.ELSEWHERE -> ComposerPanelFoundElsewhere(state.chosen.label(), accent, state::searchEverywhere)
         ComposerPanelSearchOutcome.NOTHING -> ComposerPanelNothingFound(accent, state::clearSearch)

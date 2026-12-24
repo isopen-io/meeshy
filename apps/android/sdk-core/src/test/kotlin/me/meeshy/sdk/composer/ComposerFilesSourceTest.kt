@@ -5,6 +5,7 @@ import java.io.File
 import kotlinx.coroutines.runBlocking
 import me.meeshy.core.database.entity.MessageEntity
 import me.meeshy.sdk.attachment.AttachmentAddress
+import me.meeshy.sdk.lock.ConversationSeal
 import me.meeshy.sdk.media.MediaFileDownloader
 import me.meeshy.sdk.model.composer.ShareableFile
 import me.meeshy.sdk.model.mediahub.ConversationMediaKind
@@ -23,6 +24,7 @@ class ComposerFilesSourceTest {
     private val server = MockWebServer().apply { start() }
     private val root by lazy { File(folder.root, "composer-files") }
     private var kept: File? = null
+    private var seals: () -> ConversationSeal = { ConversationSeal.OPEN }
     private var answer: AttachmentAddress = AttachmentAddress.Fresh("/neuve/contrat.pdf")
 
     @After
@@ -41,6 +43,7 @@ class ComposerFilesSourceTest {
             address = { answer },
             resolve = { server.url(it).toString() },
             downloader = MediaFileDownloader(OkHttpClient()),
+            seal = { seals() },
             now = { 1_796_000_000_000L },
         ).copy(file)
     }
@@ -110,13 +113,58 @@ class ComposerFilesSourceTest {
         assertThat(file.canonicalPath).startsWith(root.canonicalPath + File.separator)
     }
 
-    private fun row(id: Int, name: String = "f$id.pdf") = MessageEntity(
-        id = "m$id", conversationId = "c1", seq = null, createdAt = id.toLong(), cachedAt = 0L, serverId = "m$id",
-        payload = """{"id":"m$id","conversationId":"c1","createdAt":"2026-12-03T10:00:00.000Z","attachments":[{"id":"p$id","originalName":"$name","mimeType":"application/pdf","fileUrl":"/f/$id","fileSize":$id,"isViewOnce":false,"isBlurred":false,"effectFlags":0}]}""",
+    @Test
+    fun `un fichier d'une conversation verrouillée ne se copie pas, même gardé sur l'appareil`() {
+        seals = { ConversationSeal.LOCKED }
+        kept = folder.newFile().apply { writeText("gardé") }
+        assertThat(copy()).isEqualTo(ComposerFileCopy.Sealed)
+        assertThat(leftovers()).isEmpty()
+    }
+
+    @Test
+    fun `un verrou illisible ne laisse rien copier`() {
+        seals = { ConversationSeal.UNKNOWN }
+        server.enqueue(MockResponse().setBody("data"))
+        assertThat(copy()).isEqualTo(ComposerFileCopy.Sealed)
+        assertThat(server.requestCount).isEqualTo(0)
+    }
+
+    @Test
+    fun `verrouillée pendant le téléchargement, la conversation ne rend pas son fichier`() {
+        val answers = ArrayDeque(listOf(ConversationSeal.OPEN, ConversationSeal.LOCKED))
+        seals = { answers.removeFirst() }
+        server.enqueue(MockResponse().setBody("data"))
+        assertThat(copy()).isEqualTo(ComposerFileCopy.Sealed)
+        assertThat(leftovers()).isEmpty()
+    }
+
+    private fun row(id: Int, name: String = "f$id.pdf", conversation: String = "c1") = MessageEntity(
+        id = "m$id", conversationId = conversation, seq = null, createdAt = id.toLong(), cachedAt = 0L, serverId = "m$id",
+        payload = """{"id":"m$id","conversationId":"$conversation","createdAt":"2026-12-03T10:00:00.000Z","attachments":[{"id":"p$id","originalName":"$name","mimeType":"application/pdf","fileUrl":"/f/$id","fileSize":$id,"isViewOnce":false,"isBlurred":false,"effectFlags":0}]}""",
     )
 
-    private fun read(rows: List<MessageEntity>, lists: (ShareableFile) -> Boolean = { true }) = runBlocking {
-        ShareableFilesReader({ limit, offset -> rows.drop(offset).take(limit) }, lists).read()
+    private fun reader(rows: List<MessageEntity>, seal: (String) -> ConversationSeal = { ConversationSeal.OPEN }, lists: (ShareableFile) -> Boolean = { true }) =
+        runBlocking { ShareableFilesReader({ limit, offset -> rows.drop(offset).take(limit) }, seal, lists).read() }
+
+    private fun read(rows: List<MessageEntity>, lists: (ShareableFile) -> Boolean = { true }) = reader(rows, lists = lists).orEmpty()
+
+    @Test
+    fun `une conversation verrouillée ne montre aucun fichier et ne vide pas la page`() {
+        val rows = (1..200).map { row(it, conversation = "secrete") } + (201..300).map(::row)
+        val files = reader(rows, seal = { if (it == "secrete") ConversationSeal.LOCKED else ConversationSeal.OPEN }).orEmpty()
+        assertThat(files.map { it.attachmentId }).isEqualTo((201..260).map { "p$it" })
+    }
+
+    @Test
+    fun `le fichier d'une conversation verrouillée ne cache pas son double dans une autre`() {
+        val twin = row(1).copy(id = "m2", serverId = "m2", conversationId = "c2", payload = row(1).payload.replace("\"c1\"", "\"c2\"").replace("\"p1\"", "\"p2\""))
+        val files = reader(listOf(row(1), twin), seal = { if (it == "c1") ConversationSeal.LOCKED else ConversationSeal.OPEN }).orEmpty()
+        assertThat(files.map { it.attachmentId }).containsExactly("p2")
+    }
+
+    @Test
+    fun `tant que les verrous ne se lisent pas, la liste n'est pas connue`() {
+        assertThat(reader(listOf(row(1)), seal = { ConversationSeal.UNKNOWN })).isNull()
     }
 
     @Test

@@ -3,6 +3,7 @@ package me.meeshy.app.chat
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -12,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import me.meeshy.core.kernel.scenes.SceneFreshness
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.composer.ComposerFileCopy
@@ -63,7 +65,13 @@ internal class ComposerFilesState(
     var chosen by mutableStateOf(ComposerFilesFilter.RECENTS)
         private set
     private var files by mutableStateOf<List<ShareableFile>>(emptyList())
-    var isLoaded by mutableStateOf(false)
+    private var isRead by mutableStateOf(false)
+
+    /** Les conversations verrouillées ; `null` tant qu'elles ne sont pas connues : rien ne se montre avant de savoir (#26286). */
+    private var locks by mutableStateOf<Set<String>?>(null)
+
+    /** La liste s'est ouverte : les verrous se suivent alors tant que la barre vit. */
+    var opened by mutableStateOf(false)
         private set
 
     /** Le fichier dont la copie se prépare. */
@@ -72,16 +80,18 @@ internal class ComposerFilesState(
     private var gone = emptySet<String>()
     private var readAt: Long? = null
 
+    val isLoaded: Boolean get() = isRead && locks != null
     val offered: Boolean get() = source != null
     val me: String? get() = source?.me
 
     private val query by derivedStateOf { ComposerPanelQuery(searches.text(TAB)) }
-    private val matching by derivedStateOf { files.filter { query.matches(it.folded) } }
+    private val listed by derivedStateOf { locks?.let { ids -> files.filterNot { it.conversationId in ids } }.orEmpty() }
+    private val matching by derivedStateOf { listed.filter { query.matches(it.folded) } }
     val found: List<ShareableFile> by derivedStateOf { matching.filter(chosen::admits) }
     val outcome: ComposerPanelSearchOutcome by derivedStateOf {
         ComposerPanelSearchOutcome.of(!query.isEmpty, found.size, !isLoaded) { matching.size }
     }
-    val servesSearch: Boolean by derivedStateOf { files.isNotEmpty() || !query.isEmpty }
+    val servesSearch: Boolean by derivedStateOf { listed.isNotEmpty() || !query.isEmpty }
 
     fun choose(filter: ComposerFilesFilter) {
         chosen = filter
@@ -94,18 +104,41 @@ internal class ComposerFilesState(
 
     fun reset() = choose(ComposerFilesFilter.RECENTS)
 
+    /** Verrouiller une conversation retire ses fichiers de la liste montrée ; la déverrouiller les relit. */
+    suspend fun followLocks() {
+        source?.lockedConversations?.collect { ids ->
+            val changed = locks != null && locks != ids
+            locks = ids
+            if (changed) {
+                readAt = null
+                refresh()
+            }
+        }
+    }
+
+    /** Relit jusqu'à savoir : des verrous illisibles au démarrage, ou une base occupée, ne disent pas « aucun fichier ». */
+    suspend fun load() {
+        opened = true
+        refresh()
+        while (!isRead && offered) {
+            delay(RETRY_MILLIS)
+            refresh()
+        }
+    }
+
     suspend fun refresh() {
         val served = source ?: return
         if (SceneFreshness.isFresh(readAt, now())) return
         try {
-            files = served.recent().filterNot { it.attachmentId in gone }
-            readAt = now()
+            val read = served.recent()
+            files = read.orEmpty().filterNot { it.attachmentId in gone }
+            isRead = read != null
+            readAt = read?.let { now() }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            // La base occupée : la liste servie reste, et la prochaine ouverture la relit.
+            // La base occupée : la liste servie reste, et la prochaine lecture la remplace.
         }
-        isLoaded = true
     }
 
     /** La copie locale de [file] ; `null` quand une autre se prépare déjà. Une pièce que le serveur ne sert plus quitte la liste. */
@@ -122,10 +155,15 @@ internal class ComposerFilesState(
             gone = gone + file.attachmentId
             files = files.filterNot { it.attachmentId == file.attachmentId }
         }
+        if (copy == ComposerFileCopy.Sealed) {
+            files = files.filterNot { it.conversationId == file.conversationId }
+            readAt = null
+        }
         return copy
     }
 
     private companion object {
+        const val RETRY_MILLIS = 1_000L
         val TAB = ComposerDrawerTab.Meeshy
     }
 }
@@ -133,7 +171,9 @@ internal class ComposerFilesState(
 @Composable
 internal fun rememberComposerFiles(searches: ComposerPanelSearches): ComposerFilesState {
     val source = LocalComposerFiles.current
-    return remember(searches, source) { ComposerFilesState(searches, source) }
+    val state = remember(searches, source) { ComposerFilesState(searches, source) }
+    LaunchedEffect(state, state.opened) { if (state.opened) state.followLocks() }
+    return state
 }
 
 /** Un toucher : la pièce jointe se retire ; sinon sa copie se prépare et rejoint la zone. Un échec se dit. */
@@ -147,7 +187,7 @@ internal suspend fun ComposerFilesState.toggle(
     when (val copy = copy(file) ?: return) {
         is ComposerFileCopy.Ready ->
             if (joined == null) onPickFile(copy.file, file.name, file.mimeType) else joined.join(copy.file, file.name, file.mimeType, file.sourceKey)
-        ComposerFileCopy.Gone, ComposerFileCopy.Unreachable ->
+        ComposerFileCopy.Gone, ComposerFileCopy.Sealed, ComposerFileCopy.Unreachable ->
             Toast.makeText(context, context.getString(R.string.chat_tray_import_failed, file.name), Toast.LENGTH_LONG).show()
     }
 }
