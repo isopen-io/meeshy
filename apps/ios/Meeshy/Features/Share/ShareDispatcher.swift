@@ -7,11 +7,10 @@ import MeeshySDK
 ///
 /// **Le chiffrement se décide sur la conversation RENDUE**, jamais sur la ligne
 /// choisie : une personne n'a pas de mode, sa directe — retrouvée ou créée à
-/// l'envoi, la création étant idempotente côté passerelle — en a un. Et tant
-/// que le partage ne sait pas écrire un chiffré que la passerelle accepte
-/// (`encryptedContent`, refusé en 400 sous la forme `isEncrypted` + `content`
-/// que porte le SDK), rien ne part vers une conversation chiffrée : le refus
-/// est dit à la ligne, rien n'est posté ni mis en file (fail-closed, #9224).
+/// l'envoi, la création étant idempotente côté passerelle — en a un. Vers une
+/// conversation chiffrée de bout en bout, tout se scelle sur l'appareil
+/// (`ShareDeviceCopier`, #26305) ; ce qui ne se scelle pas est refusé et le
+/// motif se dit à la ligne : rien n'y part en clair, ni n'attend dans la file.
 @MainActor
 final class LiveShareDispatcher: ShareDispatching {
     nonisolated deinit {}
@@ -25,6 +24,7 @@ final class LiveShareDispatcher: ShareDispatching {
     private let currentUserId: () -> String
     private let writingAccount: @MainActor () -> String?
     private let destinationGuard: EndToEndDestinationGuard
+    private let deviceCopier: ShareDeviceCopier
 
     init(
         forwardService: MessageForwardServiceProviding = MessageForwardService.shared,
@@ -35,7 +35,8 @@ final class LiveShareDispatcher: ShareDispatching {
         postService: PostServiceProviding = PostService.shared,
         currentUserId: @escaping () -> String = { AuthManager.shared.currentUser?.id ?? "" },
         writingAccount: @escaping @MainActor () -> String? = PushTapAddressee.writingAccountId,
-        destinationGuard: EndToEndDestinationGuard = EndToEndDestinationGuard()
+        destinationGuard: EndToEndDestinationGuard = EndToEndDestinationGuard(),
+        deviceCopier: ShareDeviceCopier = ShareDeviceCopier()
     ) {
         self.forwardService = forwardService
         self.api = api
@@ -46,6 +47,7 @@ final class LiveShareDispatcher: ShareDispatching {
         self.currentUserId = currentUserId
         self.writingAccount = writingAccount
         self.destinationGuard = destinationGuard
+        self.deviceCopier = deviceCopier
     }
 
     func deliver(_ request: ShareSendRequest, to recipient: ShareRecipient) async -> ShareDeliveryOutcome {
@@ -53,12 +55,9 @@ final class LiveShareDispatcher: ShareDispatching {
         switch request.subject {
         case .messages(let messages, let source, _):
             let kept = request.keptMessageIds.compactMap { id in messages.first { $0.id == id } }
-            outcome = await forward(kept, source: source, request: request, to: recipient)
+            outcome = await forward(kept, piece: nil, source: source, request: request, to: recipient)
         case .piece(let message, let attachmentId, let source, _):
-            outcome = Self.outcome(await forwardService.forward(
-                message: message, sourceConversationId: source, to: recipient,
-                chosenDurationSeconds: request.chosenDurationSeconds, forwardedAttachmentIds: [attachmentId]
-            ))
+            outcome = await forward([message], piece: attachmentId, source: source, request: request, to: recipient)
         case .incoming(let incoming) where !incoming.media.isEmpty:
             return await sendIncomingMedia(incoming, request: request, to: recipient)
         case .text, .link, .card, .incoming:
@@ -108,43 +107,97 @@ final class LiveShareDispatcher: ShareDispatching {
     // MARK: - Transfert
 
     /// Les messages partent dans l'ordre ; le premier échec arrête la série pour
-    /// ce destinataire. Une source chiffrée se recopie sur l'appareil (D7).
-    private func forward(_ messages: [Message], source: String?, request: ShareSendRequest, to recipient: ShareRecipient) async -> ShareDeliveryOutcome {
+    /// ce destinataire. **Qui copie se décide message par message** : la
+    /// passerelle recopie ce qu'elle lit, vers une conversation qu'elle lit ;
+    /// une source chiffrée ou une destination chiffrée se copie sur l'appareil
+    /// (D7, #9224, #26305). Une directe à créer ne naît pas pour un transfert
+    /// que la loi refuse.
+    private func forward(_ messages: [Message], piece: String?, source: String?, request: ShareSendRequest, to recipient: ShareRecipient) async -> ShareDeliveryOutcome {
         var last: ShareDeliveryOutcome = .failed(reason: Self.genericFailure)
         for message in messages {
-            last = request.copyOnDevice
-                ? await copyOnDevice(message, chosenDurationSeconds: request.chosenDurationSeconds, to: recipient)
-                : Self.outcome(await forwardService.forward(
-                    message: message, sourceConversationId: source, to: recipient,
-                    chosenDurationSeconds: request.chosenDurationSeconds, forwardedAttachmentIds: nil
+            if let refusal = ForwardRefusalReason.local(for: message) { return .failed(reason: refusal.explanation) }
+            guard let destination = await resolveConversation(recipient) else { return .failed(reason: Self.unreachable) }
+            if message.isSealedFromServer || destination.isEncrypted {
+                last = await copyOnDevice(message, piece: piece, chosenDurationSeconds: request.chosenDurationSeconds,
+                                          to: destination, behindQueue: last.isQueued)
+            } else {
+                last = Self.outcome(await forwardService.forward(
+                    message: message, sourceConversationId: source, to: destination.id,
+                    chosenDurationSeconds: request.chosenDurationSeconds, forwardedAttachmentIds: piece.map { [$0] }
                 ))
+            }
             if case .failed = last { return last }
         }
         return last
     }
 
-    /// **La copie d'un contenu chiffré se fait sur l'appareil** (D7, #9224) : la
-    /// passerelle ne recopie rien d'une source chiffrée. Ne repart que du texte
-    /// que CET appareil a déchiffré, reconnu par sa provenance
-    /// (`isContentDecryptedOnDevice`, #11402) : un échec de déchiffrement laisse
-    /// le chiffré dans `content`, un texte forgé par la passerelle ou réécrit
-    /// après déchiffrement n'a pas de provenance — aucun ne sort comme texte —,
-    /// avec `forwardedFromId` (l'origine du transfert). Un message qui porte des
-    /// pièces est refusé en bloc : les pièces d'une source chiffrée ne se
-    /// recopient pas encore depuis l'appareil, et un envoi partiel ne s'annonce
-    /// jamais « Envoyé ».
+    /// **Une NOUVELLE copie, faite de ce que cet appareil a ouvert.** Ne repart
+    /// que du clair que le coffre a authentifié, reconnu par sa provenance
+    /// (`isContentDecryptedOnDevice`, #11402) : un texte forgé par la passerelle
+    /// ou réécrit après déchiffrement n'en a pas, une pièce qui ne s'ouvre pas
+    /// arrête la copie entière — un envoi partiel ne s'annonce jamais « Envoyé ».
     ///
     /// **La copie garde la protection de la source** (#10958), comme un
     /// transfert : la loi de sortie refuse une vue unique et une flamme après
     /// lecture, borne la durée d'une flamme à celle de la source, et le flou
     /// passe à la copie — en ligne comme dans la file hors ligne.
-    private func copyOnDevice(_ message: Message, chosenDurationSeconds: Int?, to recipient: ShareRecipient) async -> ShareDeliveryOutcome {
-        if let refusal = ForwardRefusalReason.local(for: message) { return .failed(reason: refusal.explanation) }
-        guard message.attachments.isEmpty else { return .failed(reason: Self.encryptedPiecesRefusal) }
-        guard !message.content.isEmpty, message.isContentDecryptedOnDevice else { return .failed(reason: Self.undecryptedRefusal) }
-        guard let destination = await resolveConversation(recipient) else { return .failed(reason: Self.unreachable) }
-        return await postText(message.content, forwardedFromId: message.id,
-                              protection: Self.copyProtection(of: [message], chosenDurationSeconds: chosenDurationSeconds), to: destination)
+    private func copyOnDevice(_ message: Message, piece: String?, chosenDurationSeconds: Int?,
+                              to destination: ResolvedConversation, behindQueue: Bool) async -> ShareDeliveryOutcome {
+        var content: ShareDeviceContent
+        switch await deviceCopier.content(of: message, piece: piece) {
+        case .success(let opened): content = opened
+        case .failure(.notOpened): return .failed(reason: Self.undecryptedRefusal)
+        case .failure(.sourceUnreadable): return .failed(reason: Self.genericFailure)
+        }
+        content.protection = Self.copyProtection(of: [message], chosenDurationSeconds: chosenDurationSeconds)
+        return destination.isEncrypted
+            ? await seal(content, to: destination)
+            : await postCopy(content, to: destination, behindQueue: behindQueue)
+    }
+
+    private func seal(_ content: ShareDeviceContent, to destination: ResolvedConversation) async -> ShareDeliveryOutcome {
+        await deviceCopier.seal(content, to: destination.id, peerUserId: destination.peerUserId, isDirect: destination.isDirect)
+    }
+
+    /// La copie vers une conversation que le serveur lit. Ses pièces passent par
+    /// la file durable, qui en prend une copie et les téléverse comme un envoi
+    /// neuf, même après fermeture de l'app ; le coffre garde les siennes.
+    private func postCopy(_ content: ShareDeviceContent, to destination: ResolvedConversation, behindQueue: Bool) async -> ShareDeliveryOutcome {
+        guard !content.pieces.isEmpty else {
+            return await post(Self.request(for: content), to: destination.id, offlineContent: content.text,
+                              protection: content.protection, behindQueue: behindQueue)
+        }
+        let files = content.pieces.compactMap { URL(string: $0.fileUrl) }
+        guard files.count == content.pieces.count else { return .failed(reason: Self.undecryptedRefusal) }
+        do {
+            try await queue.enqueueMedia(
+                sourceMediaURLs: files, kinds: content.pieces.map { Self.attachmentKind(for: $0.mimeType) },
+                conversationId: destination.id, content: content.text.isEmpty ? nil : content.text,
+                clientMessageId: ClientMessageId.generate(), originalLanguage: content.language, replyToId: nil,
+                forwardedFromId: content.forwardedFromId, forwardedFromConversationId: nil,
+                copyAttachmentsFromClientMessageId: nil, sticker: nil, deletesSourceFiles: false, createdAt: Date(),
+                protection: content.protection,
+                originalNames: content.pieces.map { $0.originalName.isEmpty ? nil : $0.originalName },
+                provenances: nil, bringLink: nil
+            )
+            return .queued(conversationId: destination.id)
+        } catch {
+            return .failed(reason: error.localizedDescription)
+        }
+    }
+
+    /// Un sticker par sa référence part comme un nouvel envoi de cette référence,
+    /// sans origine ni texte (`ForwardCopy`, #23147).
+    private static func request(for content: ShareDeviceContent) -> SendMessageRequest {
+        if let sticker = content.sticker {
+            return SendMessageRequest(content: nil, ephemeralDuration: content.protection.ephemeralDurationSeconds,
+                                      isBlurred: content.protection.isBlurred ? true : nil,
+                                      clientMessageId: ClientMessageId.generate(), sticker: .byReference(sticker))
+        }
+        return SendMessageRequest(content: content.text, forwardedFromId: content.forwardedFromId,
+                                  ephemeralDuration: content.protection.ephemeralDurationSeconds,
+                                  isBlurred: content.protection.isBlurred ? true : nil,
+                                  clientMessageId: ClientMessageId.generate(), location: content.place)
     }
 
     /// La protection qu'une copie emporte de ses sources : la durée la plus
@@ -155,20 +208,19 @@ final class LiveShareDispatcher: ShareDispatching {
         return MessageProtectionIntent(ephemeralDurationSeconds: duration, isBlurred: messages.contains(where: \.holdsBlur))
     }
 
-    private func postText(_ text: String, forwardedFromId: String? = nil, protection: MessageProtectionIntent = .none,
-                          to destination: ResolvedConversation) async -> ShareDeliveryOutcome {
-        guard !destination.isEncrypted else { return .failed(reason: Self.encryptedDestinationRefusal) }
-        let body = SendMessageRequest(content: text, forwardedFromId: forwardedFromId,
-                                      ephemeralDuration: protection.ephemeralDurationSeconds,
-                                      isBlurred: protection.isBlurred ? true : nil,
-                                      clientMessageId: ClientMessageId.generate())
-        return await post(body, to: destination.id, offlineContent: text, protection: protection)
+    private func postText(_ text: String, protection: MessageProtectionIntent = .none,
+                          to destination: ResolvedConversation, behindQueue: Bool = false) async -> ShareDeliveryOutcome {
+        let content = ShareDeviceContent(text: text, protection: protection)
+        return destination.isEncrypted
+            ? await seal(content, to: destination)
+            : await postCopy(content, to: destination, behindQueue: behindQueue)
     }
 
     /// D4 : la légende d'un transfert part en message à part, juste après la copie.
     /// Vers une personne, la directe que le transfert vient d'ouvrir se relit
-    /// (création idempotente) pour connaître son mode : une légende ne part
-    /// jamais en clair dans une directe chiffrée. Elle emporte la protection de
+    /// (création idempotente) pour connaître son mode : une légende se scelle
+    /// pour une directe chiffrée. Elle suit la copie dans la file quand celle-ci
+    /// y attend, pour ne pas arriver avant elle. Elle emporte la protection de
     /// ce qu'elle légende (#10958) : elle ne survit pas à une flamme, elle est
     /// floutée avec un flouté.
     private func appendingCaption(_ request: ShareSendRequest, after outcome: ShareDeliveryOutcome, to recipient: ShareRecipient) async -> ShareDeliveryOutcome {
@@ -176,7 +228,7 @@ final class LiveShareDispatcher: ShareDispatching {
         guard request.captionPlacement == .separateMessage, !caption.isEmpty, outcome.conversationId != nil,
               let destination = await resolveConversation(recipient) else { return outcome }
         _ = await postText(caption, protection: Self.copyProtection(of: Self.captioned(request), chosenDurationSeconds: request.chosenDurationSeconds),
-                           to: destination)
+                           to: destination, behindQueue: outcome.isQueued)
         return outcome
     }
 
@@ -197,16 +249,18 @@ final class LiveShareDispatcher: ShareDispatching {
 
     /// Ce qu'une autre app a remis, relayé par l'extension : la file durable
     /// (`OfflineQueue`) recopie les fichiers à l'enfilement et les envoie au
-    /// retour du réseau, même après fermeture. Une pièce ne se chiffre pas
-    /// encore sur l'appareil : vers une conversation chiffrée, rien ne part.
+    /// retour du réseau, même après fermeture. Vers une conversation chiffrée,
+    /// ils se chiffrent sur l'appareil, en ligne seulement.
     private func sendIncomingMedia(_ incoming: ShareIncoming, request: ShareSendRequest, to recipient: ShareRecipient) async -> ShareDeliveryOutcome {
         guard let destination = await resolveConversation(recipient) else { return .failed(reason: Self.unreachable) }
-        guard !destination.isEncrypted else { return .failed(reason: Self.encryptedDestinationRefusal) }
         guard request.author == nil || request.author == writingAccount() else { return .failed(reason: Self.genericFailure) }
         let conversationId = destination.id
         let files = incoming.media.compactMap(\.fileURL)
         guard files.count == incoming.media.count, !files.isEmpty else { return .failed(reason: Self.genericFailure) }
         let content = request.subject.composedText(caption: request.caption)
+        guard !destination.isEncrypted else {
+            return await seal(ShareDeviceContent(text: content ?? "", pieces: Self.pieces(of: incoming), bringLink: request.bringLink), to: destination)
+        }
         let clientMessageId = ClientMessageId.generate()
         do {
             if let origin = incomingOriginClientMessageId {
@@ -236,6 +290,13 @@ final class LiveShareDispatcher: ShareDispatching {
         }
     }
 
+    private static func pieces(of incoming: ShareIncoming) -> [MessageAttachment] {
+        incoming.media.map { media in
+            MessageAttachment(id: media.id, fileName: media.originalName ?? "", originalName: media.originalName ?? "",
+                              mimeType: media.mimeType, fileUrl: media.fileURL?.absoluteString ?? "")
+        }
+    }
+
     /// Le type que la file attend pour chaque fichier — même table que la
     /// reprise des fiches de l'extension (`SharePendingSendConsumer`).
     private static func attachmentKind(for mime: String) -> String {
@@ -255,14 +316,14 @@ final class LiveShareDispatcher: ShareDispatching {
     /// En ligne : le POST. Hors ligne : la file durable, rejouée au retour du
     /// réseau même après fermeture de l'app (FIFO, même `clientMessageId`).
     private func post(_ body: SendMessageRequest, to conversationId: String, offlineContent: String?,
-                      protection: MessageProtectionIntent = .none) async -> ShareDeliveryOutcome {
-        guard isOnline() else {
+                      protection: MessageProtectionIntent = .none, behindQueue: Bool = false) async -> ShareDeliveryOutcome {
+        guard isOnline(), !behindQueue else {
             guard let offlineContent else { return .failed(reason: Self.unreachable) }
             do {
                 try await queue.enqueue(OfflineQueueItem(
                     conversationId: conversationId, content: offlineContent,
                     clientMessageId: body.clientMessageId, forwardedFromId: body.forwardedFromId,
-                    protection: protection
+                    location: body.location, sticker: body.sticker, protection: protection
                 ))
                 return .queued(conversationId: conversationId)
             } catch {
@@ -281,6 +342,9 @@ final class LiveShareDispatcher: ShareDispatching {
     private struct ResolvedConversation {
         let id: String
         let isEncrypted: Bool
+        /// Le pair d'un tête-à-tête, pour qui l'appareil scelle ; un groupe n'en a pas.
+        let peerUserId: String?
+        let isDirect: Bool
     }
 
     /// Une personne sans conversation en reçoit une, À L'ENVOI et jamais à la
@@ -292,11 +356,13 @@ final class LiveShareDispatcher: ShareDispatching {
     private func resolveConversation(_ recipient: ShareRecipient) async -> ResolvedConversation? {
         if let conversationId = recipient.conversationId {
             let sealed = await destinationGuard.seals(conversationId, served: [recipient.isEncrypted ? E2EEWire.mode : nil])
-            return ResolvedConversation(id: conversationId, isEncrypted: sealed)
+            return ResolvedConversation(id: conversationId, isEncrypted: sealed,
+                                        peerUserId: recipient.isGroup ? nil : recipient.userId, isDirect: !recipient.isGroup)
         }
         guard let userId = recipient.userId, isOnline(),
               let created = try? await conversationCreator.createDirectConversation(with: userId, currentUserId: currentUserId()) else { return nil }
-        return ResolvedConversation(id: created.id, isEncrypted: await destinationGuard.seals(created.id, served: [created.encryptionMode]))
+        return ResolvedConversation(id: created.id, isEncrypted: await destinationGuard.seals(created.id, served: [created.encryptionMode]),
+                                    peerUserId: userId, isDirect: true)
     }
 
     private static func outcome(_ outcome: ForwardOutcome) -> ShareDeliveryOutcome {
@@ -317,19 +383,9 @@ final class LiveShareDispatcher: ShareDispatching {
         String(localized: "share.error", defaultValue: "Erreur lors du partage", bundle: .meeshyShare)
     }
 
-    private static var encryptedDestinationRefusal: String {
-        String(localized: "share.refused.encrypted-destination",
-               defaultValue: "Cette conversation est chiffrée : le partage n’y envoie rien pour l’instant.", bundle: .meeshyShare)
-    }
-
     private static var undecryptedRefusal: String {
         String(localized: "share.refused.undecrypted-source",
                defaultValue: "Ce message n’a pas été déchiffré sur cet appareil : il ne peut pas être copié.", bundle: .meeshyShare)
-    }
-
-    private static var encryptedPiecesRefusal: String {
-        String(localized: "share.refused.encrypted-pieces",
-               defaultValue: "Les pièces d’un message chiffré ne se copient pas encore depuis cet appareil.", bundle: .meeshyShare)
     }
 
     private static var unreachable: String {

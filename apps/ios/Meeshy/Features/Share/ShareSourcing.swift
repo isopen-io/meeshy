@@ -74,6 +74,11 @@ enum ShareDeliveryOutcome: Equatable {
         case .failed: return nil
         }
     }
+
+    var isQueued: Bool {
+        if case .queued = self { return true }
+        return false
+    }
 }
 
 /// Envoyer, et rien d'autre : tout ce qu'une zone d'écriture hors de la conversation demande.

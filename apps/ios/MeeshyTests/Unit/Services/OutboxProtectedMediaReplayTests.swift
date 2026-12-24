@@ -55,6 +55,19 @@ final class OutboxProtectedMediaReplayTests: XCTestCase {
         XCTAssertNil(OutboxDispatcher.protectedMediaReplayRequest(for: mediaItem(.none), uploadedIds: ["up1"]))
     }
 
+    /// Le socket ne transporte pas l'origine d'un transfert : une photo copiée
+    /// sur l'appareil perdrait sa mention « Transféré » (#26305).
+    func test_protectedMediaReplayRequest_ofACopiedMedia_carriesItsOrigin() throws {
+        let item = OfflineQueueItem(conversationId: "conv-1", content: "", clientMessageId: "cid_copy", forwardedFromId: "m-src",
+                                    localMediaPaths: ["pending-media/cid_copy/0.jpg"])
+
+        let body = try json(try XCTUnwrap(OutboxDispatcher.protectedMediaReplayRequest(for: item, uploadedIds: ["up1"])))
+
+        XCTAssertEqual(body["forwardedFromId"] as? String, "m-src")
+        XCTAssertEqual(body["attachmentIds"] as? [String], ["up1"])
+        XCTAssertNil(body["isBlurred"])
+    }
+
     // MARK: - Câblage
 
     private static var appRoot: URL {

@@ -36,6 +36,9 @@ actor FakeOfflineMessageQueue: OfflineMessageQueueing {
         var provenances: [UploadProvenance]? = nil
         /// Le Bring auquel ces fichiers répondent (#26050).
         var bringLink: BringLink? = nil
+        /// Le message d'origine d'une copie faite sur l'appareil, et sa protection (#26305).
+        var forwardedFromId: String? = nil
+        var protection: MessageProtectionIntent = .none
     }
 
     // MARK: - Stubbing
@@ -133,7 +136,8 @@ actor FakeOfflineMessageQueue: OfflineMessageQueueing {
             copyAttachmentsFromClientMessageId: copyAttachmentsFromClientMessageId,
             sticker: sticker,
             deletesSourceFiles: deletesSourceFiles, createdAt: createdAt,
-            originalNames: originalNames, provenances: provenances, bringLink: bringLink))
+            originalNames: originalNames, provenances: provenances, bringLink: bringLink,
+            forwardedFromId: forwardedFromId, protection: protection))
         return OfflineQueue.EnqueueMediaResult(
             outboxId: "ofq_fake_\(clientMessageId)",
             localMediaPaths: sourceMediaURLs.indices.map {

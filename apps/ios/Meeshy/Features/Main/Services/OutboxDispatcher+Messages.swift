@@ -412,21 +412,24 @@ extension OutboxDispatcher {
         return request
     }
 
-    /// Le corps REST d'un média PROTÉGÉ rejoué depuis la file — `nil` pour un
-    /// média non protégé, qui garde le canal socket.
+    /// Le corps REST d'un média PROTÉGÉ, ou COPIÉ d'un autre message, rejoué
+    /// depuis la file — `nil` pour tout autre média, qui garde le canal socket.
     ///
     /// Les branches média repartaient toutes par `sendWithAttachmentsAsync`,
     /// qui ne transporte aucune protection : une photo floutée, à vue unique,
     /// éphémère ou flamme-œil capturée hors ligne repartait EN CLAIR. La
-    /// flamme-œil ne part jamais par socket (#8303) ; le POST porte tout.
+    /// flamme-œil ne part jamais par socket (#8303) ; le POST porte tout. Le
+    /// socket ne porte pas non plus l'origine d'un transfert (#26305).
     static func protectedMediaReplayRequest(for item: OfflineQueueItem, uploadedIds: [String]) -> SendMessageRequest? {
         let protection = item.replayProtection
-        guard !protection.isEmpty else { return nil }
+        guard !protection.isEmpty || item.forwardedFromId != nil else { return nil }
         var request = SendMessageRequest(
             content: item.content,
             originalLanguage: item.originalLanguage,
             replyToId: item.replyToId,
             storyReplyToId: item.storyReplyToId,
+            forwardedFromId: item.forwardedFromId,
+            forwardedFromConversationId: item.forwardedFromConversationId,
             attachmentIds: uploadedIds,
             ephemeralDuration: protection.ephemeralDurationSeconds,
             isViewOnce: protection.wireIsViewOnce,

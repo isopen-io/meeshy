@@ -1,4 +1,5 @@
 import XCTest
+import MeeshyE2EE
 @testable import Meeshy
 @testable import MeeshySDK
 
@@ -6,10 +7,11 @@ import XCTest
 /// MIS SUR LE FIL, jamais un drapeau posé à côté :
 /// - le chiffrement se décide sur la conversation RENDUE, pas sur la ligne
 ///   choisie (une personne dont la directe existante est chiffrée) ;
-/// - rien ne part vers une conversation chiffrée tant que le partage ne sait
-///   pas y écrire un chiffré que la passerelle accepte (`encryptedContent`) ;
-/// - la copie sur l'appareil ne recopie qu'un texte dont le déchiffrement est
-///   PROUVÉ, et jamais un message dont les pièces se perdraient en silence.
+/// - vers une conversation chiffrée, tout se scelle sur l'appareil ; rien n'y
+///   part en clair, ni n'attend en clair dans la file, y compris en cas d'échec
+///   (#26305) ;
+/// - la copie sur l'appareil ne recopie qu'un contenu dont le déchiffrement est
+///   PROUVÉ, et jamais un message dont une pièce se perdrait en silence.
 @MainActor
 final class LiveShareDispatcherTests: XCTestCase {
 
@@ -33,19 +35,32 @@ final class LiveShareDispatcherTests: XCTestCase {
         let queue: FakeOfflineMessageQueue
         let creator: MockConversationCreator
         let forward: SpyForward
+        let endToEnd: MockEndToEndMessaging
+        let vault: RecordingMaterializer
+        let pieces: StubPieceSealing
     }
 
-    private func makeSUT(online: Bool = true) -> SUT {
+    private func makeSUT(online: Bool = true, readableFile: URL? = nil) -> SUT {
         let api = MockAPIClientForApp()
         let queue = FakeOfflineMessageQueue()
         let creator = MockConversationCreator()
         let forward = SpyForward()
+        let endToEnd = MockEndToEndMessaging()
+        let vault = RecordingMaterializer()
+        let pieces = StubPieceSealing()
+        let destinationGuard = EndToEndDestinationGuard.isolated()
+        let copier = ShareDeviceCopier(
+            api: api, endToEnd: endToEnd, vault: vault, pieces: { pieces }, files: StubMediaSource(file: readableFile),
+            ledger: destinationGuard.ledger, isOnline: { online }, currentUserId: { "me" }, preferredLanguages: { ["fr"] }
+        )
         let dispatcher = LiveShareDispatcher(
             forwardService: forward, api: api, queue: queue, isOnline: { online },
             conversationCreator: creator, postService: MockPostService(),
-            currentUserId: { "me" }, writingAccount: { "me" }, destinationGuard: .isolated()
+            currentUserId: { "me" }, writingAccount: { "me" }, destinationGuard: destinationGuard,
+            deviceCopier: copier
         )
-        return SUT(dispatcher: dispatcher, api: api, queue: queue, creator: creator, forward: forward)
+        return SUT(dispatcher: dispatcher, api: api, queue: queue, creator: creator, forward: forward,
+                   endToEnd: endToEnd, vault: vault, pieces: pieces)
     }
 
     private func stubSend(_ api: MockAPIClientForApp, to conversationId: String) {
@@ -178,8 +193,9 @@ final class LiveShareDispatcherTests: XCTestCase {
         XCTAssertEqual(try body(sut.api)["content"] as? String, "Salut")
     }
 
-    /// Le bout en bout, et un mode que l'appareil ne connaît pas, restent fermés.
-    func test_incomingMedia_toAnEndToEndConversation_isRefusedAndSaysWhy() async {
+    /// Vers le bout en bout, un groupe ne se scelle pas encore : rien ne part,
+    /// pas même un blob, et la photo n'entre pas dans la file.
+    func test_incomingMedia_toAnEndToEndGroup_isRefusedBeforeAnyUpload() async {
         for mode in ["e2ee", "inconnu"] {
             let sut = makeSUT()
 
@@ -187,9 +203,29 @@ final class LiveShareDispatcherTests: XCTestCase {
 
             guard case .failed(let reason) = outcome else { return XCTFail("mode \(mode) : reçu \(outcome)") }
             XCTAssertFalse(reason.isEmpty, "le refus se dit à la ligne")
-            let calls = await sut.queue.enqueuedMediaCalls
-            XCTAssertTrue(calls.isEmpty, "mode \(mode) : rien n'entre dans la file, qui enverrait le clair")
+            XCTAssertTrue(sut.pieces.sealed.isEmpty, "mode \(mode) : aucune pièce chiffrée pour rien")
+            await assertNothingLeft(sut)
         }
+    }
+
+    func test_incomingMedia_toAnEndToEndDirect_isSealedOnTheDevice() async throws {
+        let file = try temporaryFile("photo")
+        let sut = makeSUT()
+        stubSend(sut.api, to: "dm-in")
+        let incoming = ShareIncoming(media: [
+            ShareIncomingMedia(id: "s/0.jpg", mimeType: "image/jpeg", bytes: 5, fileURL: file, originalName: "IMG_0112.jpg"),
+        ])
+        let request = ShareSendRequest(subject: .incoming(incoming), keptMessageIds: [], caption: "", captionPlacement: nil,
+                                       grouping: .together, chosenDurationSeconds: nil, copyOnDevice: false)
+
+        let outcome = await sut.dispatcher.deliver(request, to: conversation("dm-in", encrypted: true))
+
+        XCTAssertEqual(outcome, .sent(conversationId: "dm-in"))
+        XCTAssertEqual(sut.pieces.sealed.first?.first?.fileURL, file)
+        XCTAssertEqual(sut.endToEnd.deliveredContents.first?.attachments?.first?.fileName, "IMG_0112.jpg")
+        try assertSealed(body(sut.api), hiding: ["IMG_0112.jpg"])
+        let queued = await sut.queue.enqueuedMediaCalls
+        XCTAssertTrue(queued.isEmpty, "la file enverrait le clair")
     }
 
     func test_aPersonWhoseDirectIsEncryptedOnTheServer_receivesThePlainText() async throws {
@@ -232,17 +268,16 @@ final class LiveShareDispatcherTests: XCTestCase {
 
     // MARK: - La conversation RENDUE décide du chiffrement
 
-    func test_aPersonWhoseDirectComesBackEncrypted_receivesNoPlaintext() async {
+    func test_aPersonWhoseDirectComesBackEncrypted_receivesASealedText() async throws {
         let sut = makeSUT()
         sut.creator.result = .success(MeeshyConversation(id: "dm-1", identifier: "dm-1", type: .direct, encryptionMode: "e2ee"))
         stubSend(sut.api, to: "dm-1")
 
         let outcome = await sut.dispatcher.deliver(text("Le code est 4521"), to: person("bob"))
 
-        guard case .failed = outcome else { return XCTFail("une directe chiffrée retrouvée à l'envoi ne reçoit rien en clair, reçu \(outcome)") }
-        XCTAssertTrue(sut.api.lastPostBodies.isEmpty, "aucun POST ne doit partir")
-        let queued = await sut.queue.enqueuedItems
-        XCTAssertTrue(queued.isEmpty, "la file hors ligne rejoue en clair : rien n'y entre non plus")
+        XCTAssertEqual(outcome, .sent(conversationId: "dm-1"))
+        XCTAssertEqual(sut.endToEnd.deliveredContents.map(\.text), ["Le code est 4521"])
+        try assertSealed(body(sut.api), hiding: ["Le code"])
     }
 
     func test_aPersonWhoseDirectIsClear_receivesThePlainText() async throws {
@@ -258,7 +293,9 @@ final class LiveShareDispatcherTests: XCTestCase {
         XCTAssertNil(sent["isEncrypted"], "une conversation sans chiffrement de bout en bout reçoit le clair (#9224)")
     }
 
-    func test_aForwardToAPersonWhoseDirectIsEncrypted_sendsNoPlainCaption() async {
+    /// La passerelle ne recopie pas vers une conversation chiffrée : la copie et
+    /// sa légende se scellent ici, sans dire au serveur d'où elles viennent.
+    func test_aForwardToAPersonWhoseDirectIsEncrypted_sealsTheCopyAndItsCaption() async throws {
         let sut = makeSUT()
         sut.creator.result = .success(MeeshyConversation(id: "dm-6", identifier: "dm-6", type: .direct, encryptionMode: "e2ee"))
         stubSend(sut.api, to: "dm-6")
@@ -269,24 +306,39 @@ final class LiveShareDispatcherTests: XCTestCase {
             grouping: .together, chosenDurationSeconds: nil, copyOnDevice: false
         )
 
-        _ = await sut.dispatcher.deliver(request, to: person("bob"))
+        let outcome = await sut.dispatcher.deliver(request, to: person("bob"))
 
-        XCTAssertEqual(sut.forward.calls, 1)
-        XCTAssertTrue(sut.api.lastPostBodies.isEmpty, "la légende ne part pas en clair dans la directe chiffrée")
+        XCTAssertEqual(outcome, .sent(conversationId: "dm-6"))
+        XCTAssertEqual(sut.forward.calls, 0)
+        XCTAssertEqual(sut.endToEnd.deliveredContents.map(\.text), ["Regarde", "Mon code : 4521"])
+        for index in 0..<2 { try assertSealed(body(sut.api, at: index), hiding: ["Regarde", "Mon code", "m6"]) }
     }
 
-    // MARK: - Rien vers une conversation chiffrée (D7, fail-closed)
+    // MARK: - Rien en clair vers une conversation chiffrée (D7, fail-closed)
 
-    func test_anEncryptedConversation_receivesNothing_noBodyDeclaredEncryptedWithoutItsCipher() async {
+    func test_anEncryptedConversation_receivesTheSealedText_neverAClearBody() async throws {
         let sut = makeSUT()
         stubSend(sut.api, to: "dm-3")
 
         let outcome = await sut.dispatcher.deliver(text("Secret", caption: "pour toi"), to: conversation("dm-3", encrypted: true))
 
+        XCTAssertEqual(outcome, .sent(conversationId: "dm-3"))
+        XCTAssertTrue(sut.endToEnd.deliveredContents.first?.text?.contains("Secret") ?? false)
+        try assertSealed(body(sut.api), hiding: ["Secret", "pour toi"])
+    }
+
+    /// L'échec du scellement ne se rattrape jamais en clair.
+    func test_anEncryptedConversation_whenSealingFails_receivesNothing() async {
+        let sut = makeSUT()
+        stubSend(sut.api, to: "dm-3")
+        sut.endToEnd.sealError = E2EESealError.recipientHasNoDevice
+
+        let outcome = await sut.dispatcher.deliver(text("Secret"), to: conversation("dm-3", encrypted: true))
+
         guard case .failed(let reason) = outcome else { return XCTFail("reçu \(outcome)") }
         XCTAssertFalse(reason.isEmpty, "le refus dit son motif à la ligne")
-        XCTAssertTrue(sut.api.lastPostBodies.isEmpty,
-                      "`isEncrypted: true` sans `encryptedContent` est refusé en 400 par la passerelle : rien ne doit partir")
+        XCTAssertTrue(sut.endToEnd.storedIds.isEmpty, "le clair d'un envoi refusé quitte le coffre")
+        await assertNothingLeft(sut)
     }
 
     func test_anEncryptedConversation_offline_queuesNothing() async {
@@ -354,7 +406,8 @@ final class LiveShareDispatcherTests: XCTestCase {
         XCTAssertEqual(try body(sut.api)["content"] as? String, base64Clear)
     }
 
-    func test_copyOnDevice_refusesAMessageWithPieces_ratherThanDroppingThemSilently() async {
+    /// Une pièce que cet appareil n'a pas authentifiée arrête toute la copie.
+    func test_copyOnDevice_refusesAPieceTheVaultDoesNotVouchFor() async {
         let sut = makeSUT()
         stubSend(sut.api, to: "c-clear")
         let photo = MeeshyMessageAttachment(id: "att-1", mimeType: "image/jpeg", fileUrl: "https://x/a.jpg", uploadedBy: "peer")
@@ -362,7 +415,101 @@ final class LiveShareDispatcherTests: XCTestCase {
         let outcome = await sut.dispatcher.deliver(copy([encryptedMessage("m2", content: "Regarde", attachments: [photo])]), to: conversation("c-clear"))
 
         guard case .failed = outcome else { return XCTFail("un envoi partiel n'est jamais annoncé « Envoyé », reçu \(outcome)") }
-        XCTAssertTrue(sut.api.lastPostBodies.isEmpty)
+        await assertNothingLeft(sut)
+    }
+
+    /// Une photo chiffrée ouverte ici part vers une conversation ordinaire comme
+    /// un envoi neuf, par la file durable ; la légende attend derrière elle.
+    func test_copyOnDevice_ofAnOpenedPhoto_queuesItsFileThenItsCaption() async throws {
+        let sut = makeSUT()
+        let (message, file) = try openedPhoto("m-photo", in: sut)
+
+        let outcome = await sut.dispatcher.deliver(copy([message], caption: "Hier soir"), to: conversation("c-clear"))
+
+        XCTAssertEqual(outcome, .queued(conversationId: "c-clear"))
+        let media = await sut.queue.enqueuedMediaCalls
+        XCTAssertEqual(media.map(\.sourceMediaURLs), [[file]])
+        XCTAssertEqual(media.first?.kinds, ["image"])
+        XCTAssertEqual(media.first?.originalNames, ["IMG_7.jpg"])
+        XCTAssertEqual(media.first?.forwardedFromId, "m-photo")
+        XCTAssertEqual(media.first?.deletesSourceFiles, false, "le coffre garde sa pièce")
+        let captions = await sut.queue.enqueuedContents
+        XCTAssertEqual(captions, ["Hier soir"])
+        XCTAssertTrue(sut.api.lastPostBodies.isEmpty, "la légende ne passe pas devant la photo")
+    }
+
+    func test_copyOnDevice_ofAPhotoMissingFromTheDisk_isRefused() async throws {
+        let sut = makeSUT()
+        let (message, file) = try openedPhoto("m-gone", in: sut)
+        try FileManager.default.removeItem(at: file)
+
+        let outcome = await sut.dispatcher.deliver(copy([message]), to: conversation("c-clear"))
+
+        guard case .failed = outcome else { return XCTFail("reçu \(outcome)") }
+        XCTAssertEqual(sut.vault.materialized.count, 1, "le coffre a d'abord tenté de la faire revenir")
+        await assertNothingLeft(sut)
+    }
+
+    /// Une seule pièce part sans le texte de son message.
+    func test_onePieceOfASealedMessage_leavesWithoutTheText() async throws {
+        let sut = makeSUT()
+        let (message, file) = try openedPhoto("m-piece", in: sut)
+        let request = ShareSendRequest(
+            subject: .piece(message, attachmentId: Self.photoId, sourceConversationId: Self.source, conversationIsEncrypted: true),
+            keptMessageIds: [], caption: "", captionPlacement: nil, grouping: .together, chosenDurationSeconds: nil, copyOnDevice: true
+        )
+
+        let outcome = await sut.dispatcher.deliver(request, to: conversation("c-clear"))
+
+        XCTAssertEqual(outcome, .queued(conversationId: "c-clear"))
+        let media = await sut.queue.enqueuedMediaCalls
+        XCTAssertEqual(media.first?.sourceMediaURLs, [file])
+        XCTAssertNil(media.first?.content)
+    }
+
+    func test_anOpenedPhoto_towardAnEncryptedConversation_isSealedAgain() async throws {
+        let sut = makeSUT()
+        stubSend(sut.api, to: "dm-p")
+        let (message, file) = try openedPhoto("m-again", in: sut)
+
+        let outcome = await sut.dispatcher.deliver(copy([message]), to: conversation("dm-p", encrypted: true))
+
+        XCTAssertEqual(outcome, .sent(conversationId: "dm-p"))
+        XCTAssertEqual(sut.pieces.sealed.map { $0.map(\.fileURL) }, [[file]])
+        let sealed = try XCTUnwrap(sut.endToEnd.deliveredContents.first)
+        XCTAssertNotEqual(sealed.attachments?.first?.id, Self.photoId, "une NOUVELLE pièce, sous une clé neuve")
+        try assertSealed(body(sut.api), hiding: ["Regarde", "IMG_7.jpg", "m-again"])
+        let queued = await sut.queue.enqueuedMediaCalls
+        XCTAssertTrue(queued.isEmpty)
+    }
+
+    func test_aPieceThatFailsToSeal_sendsNothingAtAll() async throws {
+        let sut = makeSUT()
+        stubSend(sut.api, to: "dm-p")
+        let (message, _) = try openedPhoto("m-fail", in: sut)
+        sut.pieces.fail(with: URLError(.networkConnectionLost))
+
+        let outcome = await sut.dispatcher.deliver(copy([message], caption: "Légende"), to: conversation("dm-p", encrypted: true))
+
+        guard case .failed = outcome else { return XCTFail("reçu \(outcome)") }
+        XCTAssertEqual(sut.endToEnd.deliverCallCount, 0, "ni le texte seul, ni la légende")
+        await assertNothingLeft(sut)
+    }
+
+    /// Une photo que le serveur garde en clair se relit et se scelle ici.
+    func test_aReadablePhoto_towardAnEncryptedConversation_isSealedFromTheDevice() async throws {
+        let file = try temporaryFile("photo")
+        let sut = makeSUT(readableFile: file)
+        stubSend(sut.api, to: "dm-r")
+        var message = Message(id: "m-clear", conversationId: Self.source, senderId: "peer", content: "Regarde", createdAt: Date(), updatedAt: Date())
+        message.attachments = [MeeshyMessageAttachment(id: "att-c", mimeType: "image/jpeg", fileUrl: "https://x/a.jpg", uploadedBy: "peer")]
+
+        let outcome = await sut.dispatcher.deliver(copy([message]), to: conversation("dm-r", encrypted: true))
+
+        XCTAssertEqual(outcome, .sent(conversationId: "dm-r"))
+        XCTAssertEqual(sut.pieces.sealed.first?.first?.fileURL, file)
+        XCTAssertEqual(sut.forward.calls, 0)
+        try assertSealed(body(sut.api), hiding: ["Regarde", "x/a.jpg", "m-clear"])
     }
 
     func test_copyOnDevice_postsTheProvenPlaintext_withItsProvenance() async throws {
@@ -460,28 +607,87 @@ final class LiveShareDispatcherTests: XCTestCase {
         XCTAssertEqual(caption["isBlurred"] as? Bool, true, "la légende d'un flouté est floutée")
     }
 
-    func test_theCaptionOfACopy_neverGoesInClearToAnEncryptedConversation() async {
+    func test_theCaptionOfACopy_isSealedForAnEncryptedConversation() async throws {
         let sut = makeSUT()
-        sut.creator.result = .success(MeeshyConversation(id: "dm-7", identifier: "dm-7", type: .direct, encryptionMode: "e2ee"))
-        stubSend(sut.api, to: "dm-7")
         stubSend(sut.api, to: "dm-8")
 
-        _ = await sut.dispatcher.deliver(copy([encryptedMessage("e1", content: "Bonjour")], caption: "Mon code : 4521"), to: person("bob"))
         _ = await sut.dispatcher.deliver(copy([encryptedMessage("e1", content: "Bonjour")], caption: "Mon code : 4521"),
                                          to: conversation("dm-8", encrypted: true))
 
-        XCTAssertTrue(sut.api.lastPostBodies.isEmpty, "ni la copie ni sa légende ne partent en clair vers une conversation chiffrée")
+        XCTAssertEqual(sut.endToEnd.deliveredContents.map(\.text), ["Bonjour", "Mon code : 4521"])
+        for index in 0..<2 { try assertSealed(body(sut.api, at: index), hiding: ["Bonjour", "Mon code"]) }
         let queued = await sut.queue.enqueuedItems
         XCTAssertTrue(queued.isEmpty)
     }
 
-    func test_copyOnDevice_towardAnEncryptedConversation_sendsNothing() async {
+    func test_aFlame_towardAnEncryptedConversation_keepsItsProtection() async throws {
         let sut = makeSUT()
         stubSend(sut.api, to: "dm-5")
 
-        let outcome = await sut.dispatcher.deliver(copy([encryptedMessage("m4", content: "Bonjour")]), to: conversation("dm-5", encrypted: true))
+        let outcome = await sut.dispatcher.deliver(copy([protected("s1", flags: [.ephemeral, .blurred], duration: 30)]),
+                                                   to: conversation("dm-5", encrypted: true))
+
+        XCTAssertEqual(outcome, .sent(conversationId: "dm-5"))
+        let sent = try body(sut.api)
+        XCTAssertEqual(sent["ephemeralDuration"] as? Int, 30)
+        XCTAssertEqual(sent["isBlurred"] as? Bool, true)
+        try assertSealed(sent, hiding: ["Bientôt parti", "s1"])
+    }
+
+    func test_aViewOnce_neverLeaves_andNoConversationIsCreatedForIt() async {
+        let sut = makeSUT()
+
+        let outcome = await sut.dispatcher.deliver(copy([protected("v2", flags: .viewOnce)]), to: person("bob"))
 
         guard case .failed = outcome else { return XCTFail("reçu \(outcome)") }
-        XCTAssertTrue(sut.api.lastPostBodies.isEmpty)
+        XCTAssertEqual(sut.endToEnd.deliverCallCount, 0)
+        await assertNothingLeft(sut)
+    }
+
+    // MARK: - Ce que le serveur reçoit
+
+    private static let photoId = "6add00000000000000000a01"
+
+    private func temporaryFile(_ content: String) throws -> URL {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("share-copy-\(UUID().uuidString).jpg")
+        try Data(content.utf8).write(to: file)
+        addTeardownBlock { try? FileManager.default.removeItem(at: file) }
+        return file
+    }
+
+    /// Un message chiffré ouvert dont la photo est au coffre, pointeur compris.
+    private func openedPhoto(_ id: String, in sut: SUT) throws -> (Message, URL) {
+        let pointer = E2EEAttachmentPointer(
+            id: Self.photoId, key: Data(UUID().uuidString.utf8), digest: Data(repeating: 2, count: 32), size: 5,
+            contentType: "image/jpeg", fileName: "IMG_7.jpg", kind: .image
+        )
+        let file = sut.vault.paths.file(for: pointer)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("photo".utf8).write(to: file)
+        addTeardownBlock { try? FileManager.default.removeItem(at: file) }
+        sut.endToEnd.store(.readable(E2EEContent(
+            text: "Regarde", language: "fr", replyTo: nil, conversationId: Self.source, clientMessageId: nil,
+            sentAt: Date(), attachments: [pointer]
+        ), senderUserId: "peer"), for: id)
+        let photo = MeeshyMessageAttachment(id: Self.photoId, messageId: id, fileName: "IMG_7.jpg", originalName: "IMG_7.jpg",
+                                            mimeType: "image/jpeg", fileUrl: file.absoluteString, uploadedBy: "peer",
+                                            isEncrypted: true, encryptionMode: "e2ee")
+        return (encryptedMessage(id, content: "Regarde", attachments: [photo]), file)
+    }
+
+    /// Le corps posté vers une conversation chiffrée : ni clair, ni nom de
+    /// fichier, ni origine.
+    private func assertSealed(_ sent: [String: Any], hiding secrets: [String], file: StaticString = #filePath, line: UInt = #line) throws {
+        let raw = String(decoding: try JSONSerialization.data(withJSONObject: sent, options: .withoutEscapingSlashes), as: UTF8.self)
+        for secret in secrets { XCTAssertFalse(raw.contains(secret), "« \(secret) » part en clair", file: file, line: line) }
+        XCTAssertEqual(sent["encryptionMode"] as? String, "e2ee", file: file, line: line)
+        XCTAssertNil(sent["forwardedFromId"], "le serveur n'apprend pas d'où vient la copie", file: file, line: line)
+    }
+
+    private func assertNothingLeft(_ sut: SUT, file: StaticString = #filePath, line: UInt = #line) async {
+        XCTAssertTrue(sut.api.lastPostBodies.isEmpty, "aucun POST ne part", file: file, line: line)
+        let items = await sut.queue.enqueuedItems
+        let media = await sut.queue.enqueuedMediaCalls
+        XCTAssertTrue(items.isEmpty && media.isEmpty, "rien n'attend dans la file", file: file, line: line)
     }
 }
