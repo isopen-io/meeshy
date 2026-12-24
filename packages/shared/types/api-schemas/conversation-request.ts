@@ -9,7 +9,7 @@
  * @module @meeshy/shared/types/api-schemas/conversation-request
  */
 
-import { MESSAGE_LIFETIME_SECONDS } from '../../utils/message-lifetime.js';
+import { MESSAGE_LIFETIME_BOUNDS_SECONDS } from '../../utils/message-lifetime.js';
 
 // =============================================================================
 // CONVERSATION REQUEST SCHEMAS
@@ -123,9 +123,11 @@ export const updateConversationRequestSchema = {
     messageLifetimeSeconds: {
       type: 'integer',
       nullable: true,
-      enum: [...MESSAGE_LIFETIME_SECONDS, null],
+      minimum: MESSAGE_LIFETIME_BOUNDS_SECONDS.min,
+      maximum: MESSAGE_LIFETIME_BOUNDS_SECONDS.max,
+      multipleOf: MESSAGE_LIFETIME_BOUNDS_SECONDS.step,
       description:
-        'Message lifetime in seconds (#26334): 1 h, 24 h, 7, 30 or 90 days; null disables. Applies to later messages only. ' +
+        'Message lifetime in seconds (#26334): whole minutes, from 1 minute to 5 years; null disables. Applies to later messages only. ' +
         'Creator/admin in a group, either member in a direct conversation; refused on the global conversation.'
     }
     // `type` a été RETIRÉ : il n'était accepté que par la route jumelle

@@ -191,7 +191,7 @@ export interface GatewayMessage {
   /**
    * #26334 — échéance COMMUNE à tous, distincte de {@link expiresAt} : passé ce
    * moment, le message n'est plus servi. Absente ou `null` avec une
-   * `lifetimeSeconds` : le minuteur attend la réception (conversation directe).
+   * `lifetimeSeconds` : pas encore connue (conversation directe).
    */
   readonly lifetimeEndsAt?: Date | null;
 

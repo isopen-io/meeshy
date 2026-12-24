@@ -32,12 +32,13 @@ describe('parseConversationNotice', () => {
     );
   });
 
-  it('#26334 — reconnaît un réglage de durée de vie, désactivation comprise, et refuse une valeur hors liste', () => {
-    for (const seconds of [3600, null] as const) {
+  it('#26334 — lit toute durée de vie qui se dit, désactivation comprise, même au-delà de ce qu’un réglage accepte', () => {
+    for (const seconds of [60, 6_000_000, 157_680_000, 2 * 157_680_000, null]) {
       expect(parseConversationNotice({ kind: 'message-lifetime', actor: demo, seconds })).toEqual({ kind: 'message-lifetime', actor: demo, seconds });
     }
-    expect(parseConversationNotice({ kind: 'message-lifetime', actor: demo, seconds: 42 })).toBeNull();
-    expect(parseConversationNotice({ kind: 'message-lifetime', actor: demo })).toBeNull();
+    for (const seconds of [0, 59, 61, -60, '3600', undefined]) {
+      expect(parseConversationNotice({ kind: 'message-lifetime', actor: demo, seconds })).toBeNull();
+    }
   });
 
   it('rend null pour une forme partielle, un autre kind ou un non-objet', () => {

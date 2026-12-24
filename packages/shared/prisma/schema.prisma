@@ -867,7 +867,7 @@ model Conversation {
   /// Slow mode - minimum seconds between messages per user (0 = disabled)
   slowModeSeconds       Int      @default(0)
   /// #26334 — durée de vie COMMUNE des messages, en secondes ; nul = désactivée.
-  /// Valeurs admises : `MESSAGE_LIFETIME_SECONDS` (1 h, 24 h, 7, 30, 90 jours).
+  /// Valeurs admises : `isMessageLifetimeSeconds` (minutes entières, de 1 minute à 5 ans).
   /// Changer la durée ne vaut que pour les messages suivants.
   /// @see packages/shared/utils/message-lifetime.ts
   messageLifetimeSeconds Int?
@@ -1301,7 +1301,7 @@ model Message {
   /// Départ du minuteur ; null = une réception est encore attendue (directe).
   lifetimeStartedAt           DateTime?
   /// Échéance COMMUNE, lue par toute lecture (`withinMessageLifetime`). Tant que
-  /// `lifetimeStartedAt` est nul, plafond de 30 jours après l'envoi.
+  /// `lifetimeStartedAt` est nul, le plus tard possible : envoi + 30 jours + durée.
   lifetimeEndsAt              DateTime?
   /// Quand le balayage a annoncé la fin (`message:expired`), une seule fois.
   lifetimeAnnouncedAt         DateTime?

@@ -7,8 +7,8 @@
  * et cesse de le servir à l'échéance SANS le détruire (conservation, #26336).
  *
  * - groupe : `envoi + durée`, reçu ou non ;
- * - directe : `réception par tous les autres + durée` ; jamais reçu, le message
- *   s'arrête 30 jours après l'envoi. Personne à attendre ⇒ départ à l'envoi.
+ * - directe : `réception par tous les autres + durée`, le minuteur partant au
+ *   plus tard 30 jours après l'envoi. Personne à attendre ⇒ départ à l'envoi.
  *
  * `Message` porte `lifetimeSeconds` (la durée gravée à l'envoi : changer le
  * réglage ne vaut que pour la suite), `lifetimeStartedAt` (nul tant qu'une
@@ -16,19 +16,69 @@
  * interroge.
  */
 
-const HOUR_S = 60 * 60;
+const MINUTE_S = 60;
+const HOUR_S = 60 * MINUTE_S;
 const DAY_S = 24 * HOUR_S;
+const MONTH_S = 30 * DAY_S;
+const YEAR_S = 365 * DAY_S;
 
-/** Les durées admises, en secondes : 1 h, 24 h, 7 j, 30 j, 90 j. `null` = désactivé. */
-export const MESSAGE_LIFETIME_SECONDS = [HOUR_S, DAY_S, 7 * DAY_S, 30 * DAY_S, 90 * DAY_S] as const;
+/**
+ * Les durées proposées, dans l'ordre : 30 min, 1 h, 12 h, 24 h, 7 jours, 1, 3 et
+ * 9 mois, 1 an. Le libellé d'une puce appartient au client : « 24 h », là où
+ * {@link messageLifetimeParts} dit un jour.
+ */
+export const MESSAGE_LIFETIME_PRESETS_SECONDS = [
+  30 * MINUTE_S,
+  HOUR_S,
+  12 * HOUR_S,
+  24 * HOUR_S,
+  7 * DAY_S,
+  MONTH_S,
+  3 * MONTH_S,
+  9 * MONTH_S,
+  YEAR_S,
+] as const;
 
-export type MessageLifetimeSeconds = (typeof MESSAGE_LIFETIME_SECONDS)[number];
+/** Ce qu'un réglage accepte : un nombre entier de minutes, d'une minute à cinq ans. `null` = désactivé. */
+export const MESSAGE_LIFETIME_BOUNDS_SECONDS = { min: MINUTE_S, max: 5 * YEAR_S, step: MINUTE_S } as const;
 
-/** En directe, un message que personne ne reçoit s'arrête ce temps après son envoi. */
-export const UNRECEIVED_DIRECT_LIFETIME_SECONDS = 30 * DAY_S;
+export const isMessageLifetimeSeconds = (value: unknown): value is number =>
+  typeof value === 'number'
+  && value % MESSAGE_LIFETIME_BOUNDS_SECONDS.step === 0
+  && value >= MESSAGE_LIFETIME_BOUNDS_SECONDS.min
+  && value <= MESSAGE_LIFETIME_BOUNDS_SECONDS.max;
 
-export const isMessageLifetimeSeconds = (value: unknown): value is MessageLifetimeSeconds =>
-  (MESSAGE_LIFETIME_SECONDS as readonly unknown[]).includes(value);
+export type MessageLifetimeUnit = 'year' | 'month' | 'day' | 'hour' | 'minute';
+export type MessageLifetimePart = { readonly value: number; readonly unit: MessageLifetimeUnit };
+export type MessageLifetimeParts = { readonly parts: readonly MessageLifetimePart[]; readonly approximate: boolean };
+
+const MINUTES_BY_UNIT: ReadonlyArray<readonly [MessageLifetimeUnit, number]> = [
+  ['year', YEAR_S / MINUTE_S],
+  ['month', MONTH_S / MINUTE_S],
+  ['day', DAY_S / MINUTE_S],
+  ['hour', HOUR_S / MINUTE_S],
+  ['minute', 1],
+];
+
+/**
+ * Comment une durée se DIT : ses deux plus grandes unités non nulles, et
+ * `approximate` quand il en reste. Des nombres et des unités, jamais une phrase.
+ * `null` hors d'un nombre entier de minutes. Aucun plafond : un client livré doit
+ * pouvoir dire une durée qu'un serveur à venir admettrait (#9223).
+ */
+export function messageLifetimeParts(minutes: number): MessageLifetimeParts | null {
+  if (!Number.isInteger(minutes) || minutes < 1) return null;
+  const { parts } = MINUTES_BY_UNIT.reduce<{ readonly left: number; readonly parts: readonly MessageLifetimePart[] }>(
+    (spelled, [unit, size]) => (spelled.left < size
+      ? spelled
+      : { left: spelled.left % size, parts: [...spelled.parts, { value: Math.floor(spelled.left / size), unit }] }),
+    { left: minutes, parts: [] },
+  );
+  return { parts: parts.slice(0, 2), approximate: parts.length > 2 };
+}
+
+/** En directe, le minuteur part au plus tard ce temps après l'envoi. */
+export const LATEST_DIRECT_LIFETIME_START_SECONDS = MONTH_S;
 
 /** La conversation globale n'a pas de durée de vie. */
 export const messageLifetimeAppliesTo = (conversationType: string | null | undefined): boolean =>
@@ -38,8 +88,8 @@ const plusSeconds = (from: Date, seconds: number): Date => new Date(from.getTime
 
 /** Ce qui se grave sur le message à l'envoi. */
 export type MessageLifetimeStamp = {
-  readonly lifetimeSeconds: MessageLifetimeSeconds;
-  /** Nul : le minuteur attend une réception, `lifetimeEndsAt` n'est qu'un plafond. */
+  readonly lifetimeSeconds: number;
+  /** Nul : le minuteur attend une réception, `lifetimeEndsAt` est le plus tard possible. */
   readonly lifetimeStartedAt: Date | null;
   readonly lifetimeEndsAt: Date;
 };
@@ -63,7 +113,7 @@ export function messageLifetimeAtSend(input: MessageLifetimeAtSendInput): Messag
     return {
       lifetimeSeconds,
       lifetimeStartedAt: null,
-      lifetimeEndsAt: plusSeconds(sentAt, UNRECEIVED_DIRECT_LIFETIME_SECONDS),
+      lifetimeEndsAt: plusSeconds(sentAt, LATEST_DIRECT_LIFETIME_START_SECONDS + lifetimeSeconds),
     };
   }
   return { lifetimeSeconds, lifetimeStartedAt: sentAt, lifetimeEndsAt: plusSeconds(sentAt, lifetimeSeconds) };
@@ -128,16 +178,24 @@ export type ServedMessageLifetime<D extends Date | string = Date> = {
   readonly lifetimeEndsAt?: D | null;
 };
 
-/**
- * Les champs qu'un client reçoit. Tant que le minuteur attend une réception,
- * l'échéance vaut `null` : le plafond de 30 jours est une règle du serveur, pas
- * un compte à rebours. Une ligne sans durée ne porte aucune clé.
- */
-export function servedMessageLifetime<D extends Date | string = Date>(row: {
+type LifetimeRow<D extends Date | string> = {
   readonly lifetimeSeconds?: number | null;
   readonly lifetimeStartedAt?: Date | string | null;
   readonly lifetimeEndsAt?: D | null;
-}): ServedMessageLifetime<D> {
-  if (row.lifetimeSeconds == null) return {};
-  return { lifetimeSeconds: row.lifetimeSeconds, lifetimeEndsAt: row.lifetimeStartedAt == null ? null : row.lifetimeEndsAt ?? null };
+};
+
+/** Le minuteur court-il ? Armé par la réception, ou parti sans elle au plus tard. */
+const isRunning = (row: LifetimeRow<Date | string>, lifetimeSeconds: number, now: Date): boolean =>
+  row.lifetimeStartedAt != null
+  || (row.lifetimeEndsAt != null && new Date(row.lifetimeEndsAt).getTime() - lifetimeSeconds * 1000 <= now.getTime());
+
+/**
+ * Les champs qu'un client reçoit. L'échéance vaut `null` tant que le minuteur
+ * attend une réception : la date gravée n'est alors que le plus tard possible,
+ * pas un compte à rebours. Une ligne sans durée ne porte aucune clé.
+ */
+export function servedMessageLifetime<D extends Date | string = Date>(row: LifetimeRow<D>, now: Date = new Date()): ServedMessageLifetime<D> {
+  const { lifetimeSeconds, lifetimeEndsAt = null } = row;
+  if (lifetimeSeconds == null) return {};
+  return { lifetimeSeconds, lifetimeEndsAt: isRunning(row, lifetimeSeconds, now) ? lifetimeEndsAt : null };
 }

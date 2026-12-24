@@ -82,7 +82,6 @@ import {
 } from '../../services/conversations/conversation-metadata-update';
 import { refuseConversationUpdate, refuseLifetimeAcrossBlock } from '../../services/conversations/conversationUpdateRights';
 import type { ConversationNotice } from '@meeshy/shared/utils/conversation-notice';
-import type { MessageLifetimeSeconds } from '@meeshy/shared/utils/message-lifetime';
 
 const logger = enhancedLogger.child({ module: 'conversations/core' });
 
@@ -819,7 +818,7 @@ export function registerUpdateConversationRoute(
           ...(title !== undefined && title !== before?.title ? [{ kind: 'conversation-renamed' as const, actor: by }] : []),
           ...(avatar !== undefined && avatar !== before?.avatar ? [{ kind: 'conversation-image' as const, actor: by }] : []),
           ...(messageLifetimeSeconds !== undefined && messageLifetimeSeconds !== (before?.messageLifetimeSeconds ?? null)
-            ? [{ kind: 'message-lifetime' as const, actor: by, seconds: messageLifetimeSeconds as MessageLifetimeSeconds | null }]
+            ? [{ kind: 'message-lifetime' as const, actor: by, seconds: messageLifetimeSeconds }]
             : []),
         ];
         for (const notice of notices) {

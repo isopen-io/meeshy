@@ -1,29 +1,75 @@
 import { describe, expect, it } from 'vitest';
 
+import vectors from '../../fixtures/message-lifetime.vectors.json';
 import { composeConversationPreview } from '../conversation-preview';
+import { formatMessageLifetime } from '../conversation-preview-strings';
 import {
   isMessageLifetimeSeconds,
   isWithinMessageLifetime,
   lifetimeEndsAfterReception,
   messageLifetimeAppliesTo,
   messageLifetimeAtSend,
-  MESSAGE_LIFETIME_SECONDS,
+  messageLifetimeParts,
+  MESSAGE_LIFETIME_BOUNDS_SECONDS,
+  MESSAGE_LIFETIME_PRESETS_SECONDS,
   servedMessageLifetime,
   withinMessageLifetime,
 } from '../message-lifetime';
 
+const MINUTE = 60;
 const HOUR = 3600;
 const DAY = 24 * HOUR;
+const YEAR = 365 * DAY;
+const LONGEST = 5 * YEAR;
 const sentAt = new Date('2026-12-24T10:00:00.000Z');
 const after = (seconds: number) => new Date(sentAt.getTime() + seconds * 1000);
+/** Le français colle le nombre à son unité par une espace insécable. */
+const plainSpaces = (text: string) => text.replace(/\s/g, ' ');
 
-describe('#26334 — les durées admises', () => {
-  it('sont 1 h, 24 h, 7 j, 30 j et 90 j, et rien d’autre', () => {
-    expect([...MESSAGE_LIFETIME_SECONDS]).toEqual([HOUR, DAY, 7 * DAY, 30 * DAY, 90 * DAY]);
-    expect(MESSAGE_LIFETIME_SECONDS.every(isMessageLifetimeSeconds)).toBe(true);
-    for (const refused of [0, -HOUR, 60, 3601, Number.NaN, '3600', null, undefined]) {
+describe('#26334 — les durées admises (vecteurs communs aux trois clients)', () => {
+  it.each(vectors.admission)('$_label ($input s) : $expected', ({ input, expected }) => {
+    expect(isMessageLifetimeSeconds(input)).toBe(expected);
+  });
+
+  it('refuse ce qui n’est pas un nombre fini', () => {
+    for (const refused of [Number.NaN, Number.POSITIVE_INFINITY, '3600', true, [60], null, undefined]) {
       expect(isMessageLifetimeSeconds(refused)).toBe(false);
     }
+  });
+
+  it('les durées proposées et les bornes sont celles des vecteurs', () => {
+    expect([...MESSAGE_LIFETIME_PRESETS_SECONDS]).toEqual(vectors.presetsSeconds);
+    expect(MESSAGE_LIFETIME_PRESETS_SECONDS.every(isMessageLifetimeSeconds)).toBe(true);
+    expect(MESSAGE_LIFETIME_BOUNDS_SECONDS).toEqual(vectors.bounds);
+  });
+});
+
+describe('#26334 — comment une durée se dit (vecteurs communs aux trois clients)', () => {
+  it.each(vectors.display)('$_label ($input min)', ({ input, expected }) => {
+    expect(messageLifetimeParts(input)).toEqual(expected);
+  });
+
+  it('chaque durée proposée se dit en une seule unité, sans rien arrondir', () => {
+    for (const seconds of MESSAGE_LIFETIME_PRESETS_SECONDS) {
+      expect(messageLifetimeParts(seconds / 60)).toMatchObject({ parts: [expect.anything()], approximate: false });
+    }
+  });
+
+  it.each([
+    ['fr', 90 * MINUTE, '1 h 30 min'],
+    ['fr', 7 * DAY, '7 jours'],
+    ['fr', 100_000 * MINUTE, '≈ 2 mois 9 jours'],
+    ['fr', DAY, '1 jour'],
+    ['fr', YEAR, '1 an'],
+    ['fr', LONGEST, '5 ans'],
+    ['en', 31 * DAY, '1 month 1 day'],
+    ['es', 2 * DAY, '2 días'],
+    ['pt', 30 * DAY, '1 mês'],
+    ['de', 7 * DAY, '7 Tage'],
+    ['it', 2 * 30 * DAY, '2 mesi'],
+    ['ar', 7 * DAY, '7 أيام'],
+  ])('dans la langue du lecteur (%s, %s s)', (language, seconds, text) => {
+    expect(plainSpaces(formatMessageLifetime(language, seconds))).toBe(text);
   });
 });
 
@@ -38,14 +84,21 @@ describe('#26334 — l’échéance posée à l’envoi', () => {
     }
   });
 
-  it('en directe, elle attend la réception, et s’arrête 30 jours après l’envoi si elle ne vient jamais', () => {
-    for (const lifetimeSeconds of [HOUR, 90 * DAY]) {
+  it('en directe, elle attend la réception : au plus tard 30 jours après l’envoi, puis la durée ENTIÈRE', () => {
+    for (const lifetimeSeconds of [MINUTE, 7 * DAY, YEAR, LONGEST]) {
       expect(messageLifetimeAtSend({ conversationType: 'direct', lifetimeSeconds, sentAt, awaitsReception: true })).toEqual({
         lifetimeSeconds,
         lifetimeStartedAt: null,
-        lifetimeEndsAt: after(30 * DAY),
+        lifetimeEndsAt: after(30 * DAY + lifetimeSeconds),
       });
     }
+  });
+
+  it('la plus longue : cinq fois 365 jours, à la seconde', () => {
+    const inGroup = messageLifetimeAtSend({ conversationType: 'group', lifetimeSeconds: LONGEST, sentAt, awaitsReception: false });
+    expect(inGroup?.lifetimeEndsAt).toEqual(new Date('2031-12-23T10:00:00.000Z'));
+    const waiting = messageLifetimeAtSend({ conversationType: 'direct', lifetimeSeconds: LONGEST, sentAt, awaitsReception: true });
+    expect(waiting?.lifetimeEndsAt).toEqual(new Date('2032-01-22T10:00:00.000Z'));
   });
 
   it('en directe, sans personne à attendre, elle part de l’envoi', () => {
@@ -56,7 +109,7 @@ describe('#26334 — l’échéance posée à l’envoi', () => {
     });
   });
 
-  it('ne pose rien sans réglage, avec une valeur hors liste, ni dans la conversation globale', () => {
+  it('ne pose rien sans réglage, avec une valeur refusée, ni dans la conversation globale', () => {
     expect(messageLifetimeAtSend({ conversationType: 'group', lifetimeSeconds: null, sentAt, awaitsReception: false })).toBeNull();
     expect(messageLifetimeAtSend({ conversationType: 'group', lifetimeSeconds: 42, sentAt, awaitsReception: false })).toBeNull();
     expect(messageLifetimeAtSend({ conversationType: 'global', lifetimeSeconds: HOUR, sentAt, awaitsReception: false })).toBeNull();
@@ -71,10 +124,12 @@ describe('#26334 — l’échéance posée à l’envoi', () => {
 
 describe('#26334 — « encore servi à l’instant t »', () => {
   it('à la seconde : servi avant l’échéance, plus à l’échéance', () => {
-    const row = { lifetimeEndsAt: after(HOUR) };
-    expect(isWithinMessageLifetime(row, new Date(after(HOUR).getTime() - 1))).toBe(true);
-    expect(isWithinMessageLifetime(row, after(HOUR))).toBe(false);
-    expect(isWithinMessageLifetime(row, after(2 * HOUR))).toBe(false);
+    for (const lifetime of [MINUTE, HOUR]) {
+      const row = { lifetimeEndsAt: after(lifetime) };
+      expect(isWithinMessageLifetime(row, new Date(after(lifetime).getTime() - 1))).toBe(true);
+      expect(isWithinMessageLifetime(row, after(lifetime))).toBe(false);
+      expect(isWithinMessageLifetime(row, after(2 * lifetime))).toBe(false);
+    }
   });
 
   it('un message sans échéance reste servi ; une échéance ISO se compare ; une échéance illisible se tait', () => {
@@ -108,24 +163,32 @@ describe('#26334 — le filtre Prisma', () => {
 });
 
 describe('#26334 — ce qu’un client reçoit', () => {
-  it('l’échéance se tait tant que la réception est attendue, le plafond de 30 jours ne sort pas', () => {
-    expect(servedMessageLifetime({ lifetimeSeconds: HOUR, lifetimeStartedAt: null, lifetimeEndsAt: after(30 * DAY) })).toEqual({
-      lifetimeSeconds: HOUR,
-      lifetimeEndsAt: null,
-    });
-    expect(servedMessageLifetime({ lifetimeSeconds: HOUR, lifetimeStartedAt: sentAt, lifetimeEndsAt: after(HOUR) })).toEqual({
+  const waiting = { lifetimeSeconds: HOUR, lifetimeStartedAt: null, lifetimeEndsAt: after(30 * DAY + HOUR) };
+
+  it('l’échéance dès que le minuteur court', () => {
+    expect(servedMessageLifetime({ lifetimeSeconds: HOUR, lifetimeStartedAt: sentAt, lifetimeEndsAt: after(HOUR) }, sentAt)).toEqual({
       lifetimeSeconds: HOUR,
       lifetimeEndsAt: after(HOUR),
     });
+  });
+
+  it('`null` tant que la réception est attendue, puis la date : 30 jours après l’envoi, il est parti sans elle', () => {
+    expect(servedMessageLifetime(waiting, after(30 * DAY - 1))).toEqual({ lifetimeSeconds: HOUR, lifetimeEndsAt: null });
+    expect(servedMessageLifetime(waiting, after(30 * DAY))).toEqual({ lifetimeSeconds: HOUR, lifetimeEndsAt: after(30 * DAY + HOUR) });
+    const iso = { ...waiting, lifetimeEndsAt: waiting.lifetimeEndsAt.toISOString() };
+    expect(servedMessageLifetime(iso, after(30 * DAY))).toEqual({ lifetimeSeconds: HOUR, lifetimeEndsAt: iso.lifetimeEndsAt });
+  });
+
+  it('aucune clé sur un message sans durée', () => {
     expect(servedMessageLifetime({})).toEqual({});
     expect(servedMessageLifetime({ lifetimeSeconds: null, lifetimeEndsAt: null })).toEqual({});
   });
 
   it.each([
-    [HOUR, 'fr', 'Awa : les messages s’effacent désormais après 1 h'],
-    [DAY, 'fr', 'Awa : les messages s’effacent désormais après 24 h'],
-    [7 * DAY, 'en', 'Awa: messages now disappear after 7 d'],
-    [0, 'en', 'Awa turned off disappearing messages'],
+    [HOUR, 'fr', 'Awa a réglé la durée de vie des messages sur 1 h'],
+    [100_000 * MINUTE, 'fr', 'Awa a réglé la durée de vie des messages sur ≈ 2 mois 9 jours'],
+    [7 * DAY, 'en', 'Awa set the message lifetime to 7 days'],
+    [0, 'en', 'Awa turned off the message lifetime'],
   ])('la ligne de liste dit le réglage (%s, %s)', (seconds, language, text) => {
     const line = composeConversationPreview({
       viewerId: 'u1',
@@ -141,6 +204,6 @@ describe('#26334 — ce qu’un client reçoit', () => {
         systemEvent: { key: 'system.message-lifetime', params: { actor: 'Awa', seconds } },
       },
     } as never);
-    expect(line.segments.map((segment) => segment.text).join('')).toBe(text);
+    expect(plainSpaces(line.segments.map((segment) => segment.text).join(''))).toBe(text);
   });
 });

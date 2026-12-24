@@ -12,7 +12,7 @@
  * carte d'arrivée continuent de la dessiner.
  */
 
-import { isMessageLifetimeSeconds, type MessageLifetimeSeconds } from './message-lifetime.js';
+import { messageLifetimeParts } from './message-lifetime.js';
 
 /** Qui a fait le geste, ou qui l'a subi — `Participant.id` et nom affiché. */
 export type NoticeActor = {
@@ -45,7 +45,7 @@ export type ActorOnlyNotice = {
 export type MessageLifetimeNotice = {
   readonly kind: 'message-lifetime';
   readonly actor: NoticeActor;
-  readonly seconds: MessageLifetimeSeconds | null;
+  readonly seconds: number | null;
 };
 
 export type ConversationNotice = MemberRemovedNotice | ActorOnlyNotice | MessageLifetimeNotice;
@@ -81,7 +81,8 @@ export function parseConversationNotice(metadata: unknown): ConversationNotice |
   if (!actor) return null;
   if (raw.kind === 'message-lifetime') {
     const { seconds } = raw;
-    return seconds === null || isMessageLifetimeSeconds(seconds) ? { kind: raw.kind, actor, seconds } : null;
+    if (seconds === null) return { kind: raw.kind, actor, seconds };
+    return typeof seconds === 'number' && messageLifetimeParts(seconds / 60) ? { kind: raw.kind, actor, seconds } : null;
   }
   if (raw.kind !== 'member-removed') return { kind: raw.kind, actor };
   const target = parseNoticeActor(raw.target);
