@@ -37,14 +37,12 @@ import { CLIENT_EVENTS, SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socket
 import type { ViewingEvent } from '@meeshy/shared/types/socketio-events';
 import type { MeeshySocket as Socket } from '../typed-socket';
 import type { ServerEmitTarget } from '../serverEmit';
-import type { PrivacyPreferencesService } from '../../services/PrivacyPreferencesService';
-import { getConnectedUser, normalizeConversationId, type SocketUser } from '../utils/socket-helpers';
+import { getConnectedUser, type SocketUser } from '../utils/socket-helpers';
 import { resolveParticipant } from '../utils/participant-resolver';
 import { validateSocketEvent } from '../../middleware/validation.js';
 import { SocketViewingActivitySchema, SocketViewingSchema } from '../../validation/socket-event-schemas.js';
 import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../utils/socket-rate-limiter.js';
 import { SerialQueue } from '../utils/serial-queue';
-import { getBlockRelatedUserIds } from '../../utils/blocking';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { setConversationViewingProbe } from '../conversationViewingProbe';
 import {
@@ -58,8 +56,13 @@ import {
 } from '../viewingDeviceRegistry';
 import { MAX_PENDING_OPENINGS, MAX_VIEWED_CONVERSATIONS, withPendingOpening, withoutPendingOpening } from './conversationViewingLimits';
 import { BloodViewings } from './conversationViewingBlood';
-import { conversationBloodReaders } from '../../services/traces/conversationBloodReaders';
-import { bloodBondedAmong } from '../../services/traces/bloodBond';
+import {
+  blockRelatedOf,
+  bloodAudience,
+  normalizedConversationId,
+  sharesConversationPresence,
+  type ConversationPresencePrivacy,
+} from './conversationViewingAudience';
 
 const logger = enhancedLogger.child({ module: 'ConversationViewingHandler' });
 
@@ -78,11 +81,13 @@ export interface ViewingIO extends ViewingDeviceIO {
 export interface ConversationViewingHandlerDependencies {
   io: ViewingIO;
   prisma: PrismaClient;
-  privacyPreferencesService: Pick<PrivacyPreferencesService, 'shouldShareTrace' | 'shouldShowOnlineStatus'>;
+  privacyPreferencesService: ConversationPresencePrivacy;
   connectedUsers: Map<string, SocketUser>;
   socketToUser: Map<string, string>;
   /** Injectable pour les tests ; l'horloge murale en production (#16752). */
   now?: () => number;
+  /** Ce compte vient d'ouvrir vraiment la conversation, depuis cette socket : son épiage s'éteint (#26256). */
+  onOpened?: (opening: { readonly socketId: string; readonly userId: string; readonly conversationId: string }) => void;
 }
 
 /**
@@ -140,6 +145,7 @@ export class ConversationViewingHandler {
   private readonly connectedUsers: Map<string, SocketUser>;
   private readonly socketToUser: Map<string, string>;
   private readonly now: () => number;
+  private readonly onOpened: NonNullable<ConversationViewingHandlerDependencies['onOpened']>;
   /**
    * **LE REGISTRE DES REGARDS EST PAR PROCESSUS — et le FILTRE ne l'est pas**
    * (#21127, constat C8 de l'audit de #21081).
@@ -213,14 +219,13 @@ export class ConversationViewingHandler {
     this.connectedUsers = deps.connectedUsers;
     this.socketToUser = deps.socketToUser;
     this.now = deps.now ?? (() => Date.now());
+    this.onOpened = deps.onOpened ?? (() => undefined);
     // #14147 — la batterie des Proches demande « a-t-il la conversation ouverte ? ».
     setConversationViewingProbe((userId, conversationIds) => this.isViewingAny(userId, conversationIds));
     this.blood = new BloodViewings({
       io: this.io, now: this.now, refreshMs: BLOCK_SET_REFRESH_MS,
-      readersOf: (userId, conversationId) => conversationBloodReaders(this.prisma, {
-        subjectUserId: userId, conversationId, onError: error => logger.warn('viewing blood read failed', { conversationId, cause: String(error) }),
-      }),
-      bondedTo: (readerUserId, ghostUserIds) => bloodBondedAmong(this.prisma, { anchorUserId: readerUserId, otherUserIds: ghostUserIds }),
+      events: { start: SERVER_EVENTS.VIEWING_START, stop: SERVER_EVENTS.VIEWING_STOP, activity: SERVER_EVENTS.VIEWING_ACTIVITY },
+      ...bloodAudience(this.prisma, (conversationId, error) => logger.warn('viewing blood read failed', { conversationId, cause: String(error) })),
       onEmitError: (error, event, conversationId) => logger.error('viewing broadcast failed', { error, event, conversationId }),
     });
   }
@@ -392,7 +397,7 @@ export class ConversationViewingHandler {
     if (!connected) return;
     const { user, realUserId: userId } = connected;
 
-    const conversationId = await this.normalize(validation.data.conversationId);
+    const conversationId = await normalizedConversationId(this.prisma, validation.data.conversationId);
     const participant = await resolveParticipant({
       prisma: this.prisma,
       userIdOrToken,
@@ -417,7 +422,12 @@ export class ConversationViewingHandler {
     const alreadyHere = [...new Set([...viewers, ...ghosts])].filter(id => id !== userId && !blockRelated.has(id));
     socket.emit(SERVER_EVENTS.VIEWING_SNAPSHOT, { conversationId, userIds: alreadyHere });
 
-    if (!(await this.sharesConversationPresence(userId, user.isAnonymous))) return this.blood.open(socket.id, userId, conversationId);
+    const opening = { socketId: socket.id, userId, conversationId };
+    if (!(await sharesConversationPresence(this.privacyPreferencesService, userId, user.isAnonymous))) {
+      await this.blood.open(socket.id, userId, conversationId);
+      this.onOpened(opening);
+      return;
+    }
 
     // `wasHere` RESTE LOCAL, et la lecture de grappe qu'on vient de faire ne
     // l'alimente PAS (#23599, constat d'audit).
@@ -440,6 +450,7 @@ export class ConversationViewingHandler {
     await this.evictViewedBeyondCap(socket.id, conversationId);
     const wasHere = this.isHereLocally(userId, conversationId);
     this.track(socket, userId, conversationId, blockRelated);
+    this.onOpened(opening);
     if (wasHere) return;
     this.broadcast(SERVER_EVENTS.VIEWING_START, { userId, conversationId }, blockRelated);
   }
@@ -448,7 +459,7 @@ export class ConversationViewingHandler {
     const validation = validateSocketEvent(SocketViewingSchema, data);
     if (!validation.success) return;
     this.release(socket.id, validation.data.conversationId);
-    const conversationId = await this.normalize(validation.data.conversationId);
+    const conversationId = await normalizedConversationId(this.prisma, validation.data.conversationId);
     await this.retract(socket.id, [conversationId]);
   }
 
@@ -459,7 +470,7 @@ export class ConversationViewingHandler {
     const userIdOrToken = this.socketToUser.get(socket.id);
     if ((!viewing && !this.blood.holds(socket.id)) || !userIdOrToken) return;
 
-    const conversationId = await this.normalize(validation.data.conversationId);
+    const conversationId = await normalizedConversationId(this.prisma, validation.data.conversationId);
     if (!viewing?.conversationIds.has(conversationId) && !this.blood.holds(socket.id, conversationId)) return;
     const allowed = await this.rateLimiter.checkLimit(userIdOrToken, SOCKET_RATE_LIMITS.CONVERSATION_ACTIVITY);
     if (!allowed) return;
@@ -730,51 +741,13 @@ export class ConversationViewingHandler {
     }
   }
 
-  /**
-   * LA PORTE DE L'ANNONCE (#25343) : la trace `conversationPresence` de la loi
-   * du mode fantôme (`shouldShareTrace`, FERMÉE : des préférences illisibles la
-   * retiennent), ET le statut en ligne, qui la gouvernait seul avant elle. La
-   * loi laisserait passer `showConversationPresence: true` sous
-   * `showOnlineStatus: false` ; l'union garde caché qui l'était.
-   */
-  private async sharesConversationPresence(userId: string, isAnonymous: boolean): Promise<boolean> {
-    const [trace, online] = await Promise.all([
-      this.privacyPreferencesService.shouldShareTrace(userId, isAnonymous, 'conversationPresence'),
-      this.privacyPreferencesService.shouldShowOnlineStatus(userId, isAnonymous),
-    ]);
-    return trace && online;
-  }
-
-  /**
-   * L'ensemble des comptes qu'un blocage sépare de `userId`, dans un sens ou
-   * dans l'autre — ou `null` quand la lecture N'A RIEN PROUVÉ (#16752).
-   *
-   * TROIS états, jamais deux (la distinction du cycle 127). Cette unité rendait
-   * un `Set` VIDE sur une levée, et un ensemble vide ne se lit pas « je ne
-   * sais pas » : il se lit **« personne à exclure »**. Une bascule de réplique
-   * de vingt secondes publiait donc `viewing:snapshot` — la liste NOMINATIVE
-   * des gens présents — aux pairs bloqués dans les deux sens.
-   *
-   * L'arbitrage du `unknown` se décide par ce qui est EN JEU, et ici c'est un
-   * secret : chaque appelant se tait plutôt que d'élargir son audience. C'est
-   * la posture que `start` tenait déjà, par accident de forme — il appelait la
-   * loi partagée sans `catch`, si bien qu'une levée remontait au `.catch` de
-   * `listen` et que rien ne partait. Une asymétrie entre deux appels de la
-   * MÊME loi dans le MÊME fichier est le signe d'un oubli, pas d'un arbitrage ;
-   * les deux passent désormais par ici.
-   *
-   * Un participant ANONYME n'a pas de ligne `User` : il ne peut ni bloquer ni
-   * être bloqué, et l'ensemble vide est alors une PREUVE, pas une ignorance.
-   */
-  private async blockRelatedOf(userId: string): Promise<ReadonlySet<string> | null> {
-    const user = this.connectedUsers.get(userId);
-    if (user?.isAnonymous) return new Set();
-    try {
-      return await getBlockRelatedUserIds(this.prisma, userId);
-    } catch (error) {
-      logger.error('viewing block lookup failed', { error, userId });
-      return null;
-    }
+  private blockRelatedOf(userId: string): Promise<ReadonlySet<string> | null> {
+    return blockRelatedOf({
+      prisma: this.prisma,
+      connectedUsers: this.connectedUsers,
+      userId,
+      onError: error => logger.error('viewing block lookup failed', { error, userId }),
+    });
   }
 
   /**
@@ -821,6 +794,16 @@ export class ConversationViewingHandler {
     // service qui la pose, hors de tout geste de ce compte.
     const peers = await this.peerDevices(userId, new Set());
     return conversationIds.some(id => this.isHereGiven(userId, id, peers));
+  }
+
+  /** Ce compte a-t-il la conversation OUVERTE sur ce nœud, fantôme compris ? L'épiage se tait alors (#26256). */
+  isOpenHere(userId: string, conversationId: string): boolean {
+    return this.isHereLocally(userId, conversationId) || this.blood.isHere(userId, conversationId);
+  }
+
+  /** La même question sur la grappe ; un fantôme d'un AUTRE nœud n'y est pas connu, son registre étant local (#25217). */
+  async isOpen(userId: string, conversationId: string): Promise<boolean> {
+    return this.isOpenHere(userId, conversationId) || this.isViewingAny(userId, [conversationId]);
   }
 
   /** Ce que CE PROCESSUS sait — la moitié qu'aucune panne de Redis ne retire. */
@@ -987,11 +970,5 @@ export class ConversationViewingHandler {
     if (sockets.length > 0) users.set(userId, new Set(sockets));
     else users.delete(userId);
     if (users.size === 0) this.byConversation.delete(conversationId);
-  }
-
-  private normalize(conversationId: string): Promise<string> {
-    return normalizeConversationId(conversationId, where =>
-      this.prisma.conversation.findUnique({ where, select: { id: true, identifier: true } })
-    );
   }
 }

@@ -515,6 +515,14 @@ export const SOCKET_RATE_LIMITS = {
     windowMs: 60000,
     keyPrefix: 'socket:viewing'
   },
+  // #26256 — `peeking:start` : réémis toutes les 10 s tant que l'aperçu reste à
+  // l'écran (6/min), plus une émission par aperçu ouvert. Un seau à part : un
+  // aperçu ne doit pas manger le budget des vraies ouvertures.
+  CONVERSATION_PEEKING: {
+    maxRequests: 60,
+    windowMs: 60000,
+    keyPrefix: 'socket:peeking'
+  },
   // #9061 — `viewing:activity` : le client émet au plus une fois toutes les
   // deux secondes pendant qu'on défile, écoute ou agit (30/min) ; le budget
   // laisse deux appareils actifs et n'arrête que le script.

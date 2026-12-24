@@ -28,6 +28,7 @@ import { AuthHandler } from './handlers/AuthHandler';
 import { MessageHandler } from './handlers/MessageHandler';
 import { StatusHandler } from './handlers/StatusHandler';
 import { ConversationViewingHandler } from './handlers/ConversationViewingHandler';
+import { ConversationPeekingHandler } from './handlers/ConversationPeekingHandler';
 import { captureNoticeDelivery, listenContentCapture } from './handlers/ContentCaptureHandler';
 import type { AfterReadDepartureTracker } from './AfterReadDepartureTracker';
 import { createAfterReadDepartureTracker } from './afterReadDepartureWiring';
@@ -287,6 +288,7 @@ export class MeeshySocketIOManager {
   private messageHandler!: MessageHandler;
   private statusHandler!: StatusHandler;
   private conversationViewingHandler!: ConversationViewingHandler;
+  private conversationPeekingHandler!: ConversationPeekingHandler;
   private afterReadDepartures!: AfterReadDepartureTracker;
   private reactionHandler!: ReactionHandler;
   private attachmentReactionHandler!: AttachmentReactionHandler;
@@ -504,6 +506,7 @@ export class MeeshySocketIOManager {
       emitViewingSnapshots: (socket) =>
         this.conversationViewingHandler
           .afterAuthentication(socket)
+          .finally(() => this.conversationPeekingHandler.afterAuthentication(socket))
           .finally(() => this.afterReadDepartures.afterAuthentication(socket.id)),
       // CALL-RESILIENCE (Vague 44) — lets AuthHandler's anonymous-guest
       // disconnect leave reuse CallEventsHandler's PARTICIPANT_LEFT/
@@ -573,7 +576,9 @@ export class MeeshySocketIOManager {
       privacyPreferencesService: this.privacyPreferencesService,
       connectedUsers: this.connectedUsers,
       socketToUser: this.socketToUser,
+      onOpened: (opening) => this.conversationPeekingHandler.opened(opening),
     });
+    this.conversationPeekingHandler = new ConversationPeekingHandler({ io: this.io, prisma: this.prisma, privacyPreferencesService: this.privacyPreferencesService, connectedUsers: this.connectedUsers, socketToUser: this.socketToUser, viewing: this.conversationViewingHandler });
 
     // #18556 — « vu puis quitté » constaté par le serveur quand le client ne l'a pas dit.
     this.afterReadDepartures = createAfterReadDepartureTracker({
@@ -1274,6 +1279,7 @@ export class MeeshySocketIOManager {
    * Ne rejette jamais : le handler absorbe ses propres échecs.
    */
   public async retractViewingForDepartedMember(conversationId: string, userId: string): Promise<void> {
+    this.conversationPeekingHandler?.retractPeekingForDepartedMember(conversationId, userId);
     await this.conversationViewingHandler?.retractViewingForDepartedMember(conversationId, userId);
   }
 
@@ -1834,6 +1840,7 @@ export class MeeshySocketIOManager {
 
       // « Est dans la conversation » (#8892) — l'écran ouvert au premier plan, et l'arrière-plan.
       this.conversationViewingHandler.listen(socket);
+      this.conversationPeekingHandler.listen(socket);
       this.afterReadDepartures.listen(socket);
       // #9617 — une capture d'écran d'un contenu qui disparaît, annoncée au fil.
       listenContentCapture(socket, { prisma: this.prisma, socketToUser: this.socketToUser, connectedUsers: this.connectedUsers, deliver: captureNoticeDelivery({ io: this.io, prisma: this.prisma, readStatusService: this.readStatusService, bridgeService: this.bridgeService }) });
