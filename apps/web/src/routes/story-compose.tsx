@@ -63,6 +63,7 @@ import {
   withoutSound,
   withoutText,
   withoutVisual,
+  spokenTextOfStudio,
   type StudioDraft,
 } from '@/lib/stories/studio';
 import { takeStudioSeed } from '@/lib/stories/studio-seed';
@@ -84,9 +85,9 @@ import type { StudioTiming } from '@/lib/stories/studio-text';
 import type { StoryFrame } from '@/lib/stories/story-document';
 import type { StudioTextLayer } from '@/lib/stories/studio-text';
 import { studioWritingStyle } from '@/lib/stories/studio-writing';
-import { useComposeLanguage } from '@/lib/view/use-compose-language';
+import { spokenLanguageName } from '@/lib/view/language-name';
+import { useStudioLanguage } from '@/lib/view/use-studio-language';
 import { useDisplayLanguages } from '@/lib/view/use-display-languages';
-import { useReaderLanguages } from '@/lib/view/use-reader';
 import { PublishSplitButton } from '@/components/publish-split-button';
 import { href, navigate } from '@/routes/route-table';
 import { StudioShell } from '@/routes/story-compose-shell';
@@ -297,14 +298,13 @@ function StoryStudio({
 }) {
   const retouching = retouch !== undefined;
   const lang = currentInterfaceLanguage();
-  const reader = useReaderLanguages();
   const displayLanguages = useDisplayLanguages();
   const online = useOnline();
 
   const [draft, setDraft] = useState<StudioDraft>(() => {
     if (reopened !== undefined) return reopened.draft;
     const snapshot = viewerId === null ? null : deps.drafts.get(viewerId);
-    const seeded = studioDraftFromSnapshot(snapshot, attachmentSrc, reader.languages[0] ?? 'fr');
+    const seeded = studioDraftFromSnapshot(snapshot, attachmentSrc, lang);
     // **RANG 1 le brouillon, RANG 2 la mémoire du dernier choix** (#7683,
     // `publication-audience.ts` § `seededAudience`) — relue UNE FOIS, à
     // l'ouverture, jamais à une bascule de format (`ComposerMoodSurface.swift:662-703`).
@@ -317,10 +317,6 @@ function StoryStudio({
    * contrôleurs de l'outil ouvert (§ « les contrôleurs de l'outil »). */
   const [audienceOpen, setAudienceOpen] = useState(false);
   const openAudience = useCallback(() => setAudienceOpen(true), []);
-  const { language, setText: reportComposeText } = useComposeLanguage({
-    preferred: reader.languages,
-    ...(draft.language !== undefined ? { initialLanguage: draft.language } : {}),
-  });
   /** Le GESTE que la partie principale publie — le format de l'entrée, puis
    * le dernier que le chevron a choisi AVEC sa disposition (`PublishChoice`,
    * #7684) : une intention armée hors ligne, ou un échec, repart comme
@@ -376,6 +372,8 @@ function StoryStudio({
    * dernière page retirée. */
   const purgedRef = useRef(false);
   const latestDraft = useRef(draft);
+  const writing = useStudioLanguage({ draft, latest: latestDraft, setDraft });
+  const { language } = writing;
   latestDraft.current = draft;
   const { pendingRef, startUpload, forgetUpload, retry, resendSwept } = useStudioUploads({ pages: draft.pages, page, upload: deps.upload, setDraft, paused: retouching });
   /** L'HISTORIQUE (#8413, `studio-history.ts`) — une ref : chaque geste
@@ -512,7 +510,6 @@ function StoryStudio({
     const target = inviteLayer?.id;
     if (target === undefined) return;
     edit((current) => withText(current, target, value), `text:${target}`);
-    reportComposeText(value);
     // `withText` coupe le texte à la borne, comptée en caractères AFFICHÉS : l'auteur doit savoir POURQUOI.
     if (storyTextLength(value) >= STORY_LIMITS.maxTextCharacters) {
       setPlaceRefusal({ reason: 'text-length' });
@@ -582,7 +579,7 @@ function StoryStudio({
    * entier (format et disposition) : un échec ou une intention armée hors
    * ligne repart avec les deux.
    */
-  async function publish(chosen: PublishChoice = choice, promoted: boolean = reelOffer.promoted, resent = false, gesture = !resent): Promise<void> {
+  async function publish(chosen: PublishChoice = choice, promoted: boolean = reelOffer.promoted, resent = false, gesture = !resent, spoken = language): Promise<void> {
     if (!canPublishStudioDraft(draft) || publishing) return;
     if (studioPublishRefusal(draft, chosen.kind) !== null) return;
     if (gesture) cueStudioPublish();
@@ -621,7 +618,7 @@ function StoryStudio({
       api: deps.api,
       kind: chosen.kind,
       visibility: current.visibility,
-      language,
+      language: spoken,
       postText: current.postText,
       promotedFromPost: promoted || reelAuto.autoArmed,
       alsoAsReel: armedPublishChoice(chosen, companionReelOffered({ draft: current, editing: false })).alsoAsReel === true,
@@ -639,7 +636,7 @@ function StoryStudio({
     pending.settle(cancelSignal);
     if (cancelSignal.aborted) return;
     // Un média balayé par la passerelle (#13422) remonte depuis l'appareil, et la publication repart UNE fois.
-    if (outcome.kind === 'failed' && !resent && resendSwept(latestDraft, outcome.sweptMediaIds ?? [])) return publish(chosen, promoted, true);
+    if (outcome.kind === 'failed' && !resent && resendSwept(latestDraft, outcome.sweptMediaIds ?? [])) return publish(chosen, promoted, true, false, spoken);
     if (outcome.kind !== 'published') {
       setPublishProgress(null);
       setPublishing(false);
@@ -687,7 +684,7 @@ function StoryStudio({
     if (!send.signal.aborted) navigate(href('feed'), true);
   }
 
-  const reelOffer = useStudioReelOffer({ lang, draft, choice, setChoice, publish: (chosen, promoted) => void publish(chosen, promoted) });
+  const reelOffer = useStudioReelOffer({ lang, draft, choice, setChoice, publish: (chosen, promoted) => writing.askThenPublish((spoken) => void publish(chosen, promoted, false, true, spoken)) });
   /** LA BASCULE POST → RÉEL (#8794) — le chevron la verrouille (`authorChose`). */
   const reelAuto = useStudioReelAutoSwitch({ lang, draft, entryKind, enabled: !retouching && reopened === undefined, setChoice });
   /** Enregistrer une modification ne demande jamais « en réel ? » (#9317). */
@@ -894,6 +891,7 @@ function StoryStudio({
     track.kind === 'overlay' ? translate(lang, 'story.studio.timeline.overlay') : (page.texts.find((layer) => layer.id === track.id)?.text.trim() ?? '');
   const menuItems: readonly StudioMenuItem[] = [
     ...(previewDocument !== null ? [{ id: 'preview', label: translate(lang, 'story.studio.preview'), onSelect: () => setPreviewOpen(true) }] : []),
+    ...(spokenTextOfStudio(draft) !== '' ? [{ id: 'language', label: translate(lang, 'composer.language.pill', { language: spokenLanguageName(language) }), onSelect: writing.openSheet }] : []),
   ];
 
   return (
@@ -1138,6 +1136,7 @@ function StoryStudio({
       </footer>
 
       {reelOffer.dialog}
+      {writing.layers}
       {reelAuto.announcement}
       {quick.cameraLayer}
       {columns.backgroundMenu}

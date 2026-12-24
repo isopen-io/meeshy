@@ -145,8 +145,9 @@ const sourcesOfTree = () =>
  * 486 et 10.
  *
  * Le choix de langue quitte le menu du message (#26314) : la feuille de traduction le remplace, 485.
+ * La barre et la feuille de langue des publications partent avec les stories (#26316) : 480.
  */
-const PLAFOND = { mute: 485, durations: 10 } as const;
+const PLAFOND = { mute: 480, durations: 10 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

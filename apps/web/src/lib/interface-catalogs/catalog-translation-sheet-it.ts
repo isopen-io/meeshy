@@ -44,6 +44,13 @@ const itTranslationSheet = {
   'translation_sheet.pill.manyFailed': '{count} traduzioni non sono riuscite',
   'translation_sheet.pill.see': 'Vedi',
   'translation_sheet.pill.retry': 'Riprova',
+  'compose_language.askMessage': 'Questo messaggio sembra essere in {language}.',
+  'compose_language.askText': 'Questo testo sembra essere in {language}.',
+  'compose_language.send': 'Invia in {language}',
+  'compose_language.publish': 'Pubblica in {language}',
+  'compose_language.keep': 'Mantieni in {language}',
+  'compose_language.keepElided': 'Mantieni in {language}',
+  'compose_language.dismiss': 'Chiudi senza inviare',
 } satisfies TranslationSheetCatalog;
 
 export default itTranslationSheet;

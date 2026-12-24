@@ -44,6 +44,13 @@ const enTranslationSheet = {
   'translation_sheet.pill.manyFailed': '{count} translations didn’t work',
   'translation_sheet.pill.see': 'View',
   'translation_sheet.pill.retry': 'Try again',
+  'compose_language.askMessage': 'This message seems to be in {language}.',
+  'compose_language.askText': 'This text seems to be in {language}.',
+  'compose_language.send': 'Send in {language}',
+  'compose_language.publish': 'Publish in {language}',
+  'compose_language.keep': 'Keep {language}',
+  'compose_language.keepElided': 'Keep {language}',
+  'compose_language.dismiss': 'Close without sending',
 } satisfies TranslationSheetCatalog;
 
 export default enTranslationSheet;
