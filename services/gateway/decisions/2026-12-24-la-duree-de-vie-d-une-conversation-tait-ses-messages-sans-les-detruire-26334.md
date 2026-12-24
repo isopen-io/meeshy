@@ -28,6 +28,6 @@
 - *Plafonner l'échéance d'une directe à 30 jours après l'envoi* : au-delà de 30 jours, un message partirait avant la durée choisie. C'est le DÉPART du minuteur qui est plafonné.
 
 **Conséquences** :
-- L'index partiel `Message_lifetimeEndsAt_partial_idx` se pose par la migration nommée `2026-12-24-message-lifetime-indexes`, AVANT de livrer la passerelle qui balaie.
+- L'index partiel `Message_lifetimeEndsAt_partial_idx` se pose par la migration nommée `2026-12-24-message-lifetime-indexes`, AVANT de livrer la passerelle qui balaie. Il ne garde que les échéances à ANNONCER, et le balayage les demande en filtre natif (`services/messaging/lapsedMessages.ts`) : Prisma envoie ses filtres sous `$expr`, qui ne prend aucun index partiel (mesuré sur MongoDB 8.0.40, `sweep-on-mongo.test.ts`).
 - En directe, la disparition d'un message dit à son auteur qu'il a été reçu : c'est la conséquence du départ à la réception, déjà vraie de la flamme.
 - Un message échu reste SIGNALABLE, et son contenu, ses pièces et ses traductions restent en base jusqu'au régime de conservation de #26336.
