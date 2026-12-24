@@ -115,7 +115,7 @@ extension KernelVaultModel {
         return true
     }
 
-    private func insideSince(_ startedAt: Int) -> @Sendable () async -> Bool {
+    private func insideSince(_ startedAt: Int) -> @concurrent @Sendable () async -> Bool {
         { [weak self] in await self?.isInside(since: startedAt) ?? false }
     }
 
