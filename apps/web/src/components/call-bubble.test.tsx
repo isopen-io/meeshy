@@ -253,29 +253,26 @@ describe('la bulle montre l’autre, et ma caméra en petit quand elle tourne (P
   });
 });
 
-describe('le liseré de la bulle (P18.4)', () => {
-  /* La couleur que l'écran d'appel donne à l'autre — son portrait et le liseré de sa vignette (`speakerColor`, tirée d'`authorAccentColor`
-     et rendue lisible sur le verre d'appel, miroir de `CallSpeakerColor`) : réduire l'appel ne change pas sa couleur. `u-peer` est un
-     identifiant dont la couleur partagée brute n'est PAS lisible telle quelle, donc où les deux tons se distinguent. */
+describe('la bulle porte la couleur de l’autre sans contour (P18.4, #24324)', () => {
+  /* La couleur que l'écran d'appel donne à l'autre (`speakerColor`, miroir de `CallSpeakerColor`) : réduire l'appel ne change pas sa couleur. */
   const shown = speakerColor('u-peer', 'Amina Diallo');
 
-  test('il porte la couleur de l’autre que l’écran d’appel lui donne — celle de son id, jamais celle du titre seul', () => {
-    expect(shown).not.toBe(authorAccentColor('u-peer', 'Amina Diallo').toLowerCase());
+  test('aucun liseré : seulement l’ombre de sa bordure', () => {
     const html = renderToStaticMarkup(<CallBubble call={call({ display: 'bubble', peerKey: 'u-peer', title: 'Amina Diallo' })} />);
-    const ring = tagOf(html, 'data-call-bubble-ring');
-    expect(ring).not.toBe('');
-    expect(ring.toLowerCase()).toContain(shown);
+    expect(html).not.toContain('data-call-bubble-ring');
+    expect(tagOf(html, 'data-call-bubble="')).toContain('var(--call-frame-edge)');
   });
 
-  test('la teinte de l’avatar est la même, et c’est celle du portrait de l’écran d’appel', () => {
+  test('la teinte de l’avatar est celle du portrait de l’écran d’appel', () => {
+    expect(shown).not.toBe(authorAccentColor('u-peer', 'Amina Diallo').toLowerCase());
     const bubble = renderToStaticMarkup(<CallBubble call={call({ display: 'bubble', peerKey: 'u-peer', title: 'Amina Diallo' })} />).toLowerCase();
-    expect(bubble.split(shown).length - 1).toBeGreaterThanOrEqual(2);
+    expect(bubble).toContain(shown);
     expect(renderToStaticMarkup(<CallScreen call={call({ peerKey: 'u-peer', title: 'Amina Diallo' })} />).toLowerCase()).toContain(shown);
   });
 
   test('sans pair connu (un groupe), la couleur du nom, comme le portrait de l’écran d’appel', () => {
-    const ring = tagOf(renderToStaticMarkup(<CallBubble call={call({ display: 'bubble', isGroup: true, peerKey: null, title: 'Famille' })} />), 'data-call-bubble-ring');
-    expect(ring.toLowerCase()).toContain(colorForName('Famille').toLowerCase());
+    const bubble = renderToStaticMarkup(<CallBubble call={call({ display: 'bubble', isGroup: true, peerKey: null, title: 'Famille' })} />).toLowerCase();
+    expect(bubble).toContain(colorForName('Famille').toLowerCase());
   });
 });
 

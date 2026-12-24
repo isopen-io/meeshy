@@ -85,15 +85,16 @@ describe('CallGrid', () => {
     expect(html).not.toContain('data-call-spotlight');
   });
 
-  test('chaque vignette porte le liseré de la couleur de sa personne — celle de son nom dans les sous-titres', () => {
-    const html = grid();
-    expect(html).toContain(`border-color:${speakerColor('u-a')}`);
-    expect(html).toContain(`border-color:${speakerColor('u-b')}`);
+  test('chaque vignette garde la couleur de sa personne — celle de son nom dans les sous-titres — sans aucun contour (#24324)', () => {
+    const html = grid().toLowerCase();
+    expect(html).toContain(speakerColor('u-a'));
+    expect(html).toContain(speakerColor('u-b'));
+    expect(html).not.toContain('border-color:');
   });
 
   test('ma vignette porte MA couleur, celle de mes sous-titres (#16635)', () => {
     const html = grid({ self: { id: 'u-me', stream: null, cameraOn: false, mirrored: true, micMuted: false } });
-    expect(html).toMatch(new RegExp(`border-color:${speakerColor('u-me')}[^>]*data-call-tile-self=""`));
+    expect(html.slice(html.indexOf('data-call-tile-self=""')).toLowerCase()).toContain(speakerColor('u-me'));
   });
 
   test('l’étiquette de nom d’une vignette est la plaque partagée, sur le verre du kit (#17982, comme ma vignette du duo et l’appel réduit)', () => {
