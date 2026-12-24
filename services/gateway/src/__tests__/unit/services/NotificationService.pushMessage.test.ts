@@ -1005,7 +1005,7 @@ describe('NotificationService — message push title/body', () => {
         });
       }
 
-      it('blocks the notification at 23:00 Tokyo local (14:00 UTC)', async () => {
+      it('keeps the notification in the list at 23:00 Tokyo local (14:00 UTC) — only the push is held (#26130)', async () => {
         jest.useFakeTimers();
         jest.setSystemTime(new Date('2026-07-20T14:00:00.000Z'));
         mockTokyoDnd();
@@ -1018,8 +1018,8 @@ describe('NotificationService — message push title/body', () => {
           messagePreview: 'Salut !',
         });
 
-        expect(result).toBeNull();
-        expect(prisma.notification.create).not.toHaveBeenCalled();
+        expect(result).not.toBeNull();
+        expect(prisma.notification.create).toHaveBeenCalledTimes(1);
       });
 
       it('allows the notification at 12:00 Tokyo local (03:00 UTC)', async () => {
