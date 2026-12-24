@@ -1,0 +1,173 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+
+import { callActions } from '@/lib/calls/call-actions';
+import { bannerHandoffStore, releaseBannerHold } from '@/lib/calls/call-bubble-handoff';
+import { takeForm } from '@/lib/calls/call-reduced-form';
+import { callStore, forgetIncomingForm, incomingFormOf, type ActiveCall } from '@/lib/calls/call-store';
+import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
+import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { patchPrototype } from '@/test-support/prototype-patch';
+
+import CallStageLayer, { incomingBannerView } from './call-stage-layer';
+
+/**
+ * **DÉCROCHÉE PAR LE BOUTON VERT, LA BANNIÈRE DEVIENT LA FORME RÉDUITE** (#24401, `CallBannerAnswerMorph` d'iOS) :
+ * elle laisse son cadre à la vignette (vidéo) ou au bandeau (audio), et sa carte reste, muette, tant que la forme
+ * n'est pas partie de lui ; son verre s'efface alors en fondu.
+ */
+
+const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+
+const ringing = (overrides: Partial<ActiveCall> = {}): ActiveCall => ({
+  callId: 'call-releve',
+  conversationId: 'c-1',
+  media: 'video',
+  direction: 'incoming',
+  isGroup: false,
+  title: 'Awa Ndiaye',
+  avatar: null,
+  peerKey: null,
+  callerName: null,
+  initiatorId: null,
+  invitedBy: null,
+  phase: { kind: 'incoming' },
+  connectedAt: null,
+  endedDurationSec: null,
+  micMuted: false,
+  cameraOn: false,
+  facing: 'user',
+  screenSharing: false,
+  members: {},
+  display: 'full',
+  localStream: null,
+  remoteStreams: {},
+  captions: [],
+  captionsMode: 'off',
+  captionPeers: [],
+  transcription: 'idle',
+  quality: null,
+  preview: null,
+  previewed: false,
+  ...overrides,
+});
+
+const saved = { ...callActions };
+let host: HTMLDivElement;
+let root: Root;
+let rendre: () => void = () => undefined;
+
+const RECT = { left: 12, top: 8, width: 366, height: 220, right: 378, bottom: 228, x: 12, y: 8, toJSON: () => ({}) } as DOMRect;
+
+/** Ce que le moteur fait au décroché : la phase part en connexion, puis l'appel prend sa forme réduite. */
+const engine = {
+  accept: (): void => callStore.setState((state) => ({ call: state.call === null ? null : { ...state.call, phase: { kind: 'connecting' } } })),
+  collapse: (): void => callStore.setState((state) => ({ call: state.call === null ? null : { ...state.call, display: 'bubble' } })),
+  minimize: (): void => callStore.setState((state) => ({ call: state.call === null ? null : { ...state.call, display: 'pill' } })),
+};
+
+beforeAll(async () => {
+  ensureHappyDomRegistered();
+  globals.IS_REACT_ACT_ENVIRONMENT = true;
+  await Promise.all([loadInterfaceCatalog('fr'), loadCallControlsCatalog('fr'), import('./call-incoming-banner')]);
+});
+
+afterAll(async () => {
+  await act(async () => {});
+  delete globals.IS_REACT_ACT_ENVIRONMENT;
+  await releaseHappyDomIfRegistered();
+});
+
+const fades: Keyframe[][] = [];
+
+beforeEach(() => {
+  fades.length = 0;
+  Object.assign(callActions, engine);
+  const rect = patchPrototype(HTMLElement.prototype, 'getBoundingClientRect', { configurable: true, value: () => RECT });
+  const animate = patchPrototype(HTMLElement.prototype, 'animate', {
+    configurable: true,
+    value: (frames: Keyframe[]) => (fades.push(frames), { finished: new Promise(() => undefined), cancel: () => undefined }),
+  });
+  rendre = () => {
+    animate();
+    rect();
+  };
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+  rendre();
+  Object.assign(callActions, saved);
+  releaseBannerHold();
+  takeForm('bubble');
+  takeForm('pill');
+  forgetIncomingForm();
+  callStore.setState({ call: null });
+});
+
+const banner = (): HTMLElement | null => document.querySelector<HTMLElement>('[data-call-banner]');
+
+const ringAndShow = async (call: ActiveCall): Promise<void> => {
+  incomingFormOf(call, true);
+  callStore.setState({ call });
+  const view = incomingBannerView({ loadBanner: () => import('./call-incoming-banner') });
+  await act(async () => root.render(<CallStageLayer incomingBanner={view} />));
+  await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 20))));
+};
+
+const answer = async (): Promise<void> => {
+  await act(async () => document.querySelector<HTMLButtonElement>('[data-call-incoming-accept]')?.click());
+};
+
+describe('décrocher depuis la bannière (#24401)', () => {
+  for (const [media, shape] of [['video', 'bubble'], ['audio', 'pill']] as const) {
+    test(`${media} : la forme ${shape} reçoit le cadre de la bannière, une seule fois`, async () => {
+      await ringAndShow(ringing({ media }));
+      Object.assign(callActions, { collapse: () => undefined, minimize: () => undefined });
+      await answer();
+      expect(takeForm(shape, Date.now(), 'call-releve')).toEqual({ left: 12, top: 8, width: 366, height: 220 });
+      expect(takeForm(shape, Date.now(), 'call-releve')).toBeNull();
+    });
+  }
+
+  test('le cadre d’un appel remplacé entre-temps est périmé : rien ne part de lui', async () => {
+    await ringAndShow(ringing());
+    Object.assign(callActions, { collapse: () => undefined });
+    await answer();
+    expect(takeForm('bubble', Date.now(), 'call-suivant')).toBeNull();
+    expect(takeForm('bubble', Date.now(), 'call-releve')).toBeNull();
+  });
+
+  test('la carte reste, muette, tant que la forme n’est pas partie de son cadre', async () => {
+    await ringAndShow(ringing());
+    Object.assign(callActions, { collapse: () => callStore.setState((state) => ({ call: state.call === null ? null : { ...state.call, display: 'bubble' } })) });
+    await act(async () => bannerHandoffStore.setState(bannerHandoffStore.getInitialState()));
+    await answer();
+    expect(banner()).not.toBeNull();
+    expect(banner()?.closest('[data-call-banner-frame]')?.hasAttribute('inert')).toBe(true);
+    await act(async () => releaseBannerHold());
+    expect(banner()).toBeNull();
+  });
+
+  test('la forme posée, le verre de la carte s’efface en fondu et ses contrôles ne se montrent plus', async () => {
+    await ringAndShow(ringing({ media: 'audio' }));
+    await answer();
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 40))));
+    expect(document.querySelector('[data-call-banner-handed]')).not.toBeNull();
+    expect(fades.some((frames) => JSON.stringify(frames) === JSON.stringify([{ opacity: 1 }, { opacity: 0 }]))).toBe(true);
+  });
+
+  test('l’appel fini avant que la forme paraisse : la carte se démonte', async () => {
+    await ringAndShow(ringing());
+    Object.assign(callActions, { collapse: () => undefined });
+    await answer();
+    await act(async () => callStore.setState((state) => ({ call: state.call === null ? null : { ...state.call, phase: { kind: 'ended' } as ActiveCall['phase'] } })));
+    expect(banner()).toBeNull();
+  });
+});
