@@ -19,7 +19,8 @@ import type { ConversationMetadataBody } from './conversation-metadata-update';
  *   disent qui a ouvert le fil, pas une autorité sur l'autre : le pair, refusé
  *   par la garde de rang, est admis pour CES champs et pour eux seuls. Et
  *   personne d'autre — pas même un administrateur de la plateforme ;
- * - jamais sur la conversation globale.
+ * - jamais sur la conversation globale, ni depuis l'administration
+ *   (`conversation-settings-sovereign.ts`), qui les voit sans les changer.
  *
  * Le fond se juge par la loi partagée (`mayChangeCommonSettings`), que les
  * clients lisent pour n'offrir le réglage qu'à qui peut le changer. La durée,
@@ -49,7 +50,6 @@ type CommonSettingRefusals = {
 };
 
 type CommonSettingRule = CommonSettingRefusals & {
-  readonly appliesTo: (conversationType: ConversationType) => boolean;
   readonly refuse: (conversationType: ConversationType, actor: ConversationUpdateActor) => ConversationUpdateRefusal | null;
 };
 
@@ -72,7 +72,6 @@ const sharedBackgroundAppliesTo = (conversationType: ConversationType): boolean 
 const COMMON_SETTINGS = {
   messageLifetimeSeconds: {
     ...LIFETIME_REFUSALS,
-    appliesTo: messageLifetimeAppliesTo,
     refuse: (conversationType, actor) => {
       if (conversationType === 'direct') return actor.isLivingMember ? null : LIFETIME_REFUSALS.directMembersOnly;
       if (!actor.isLivingMember || !actorHasMinimumRole(actor, MemberRole.ADMIN)) return LIFETIME_REFUSALS.adminOnly;
@@ -81,7 +80,6 @@ const COMMON_SETTINGS = {
   },
   sharedBackground: {
     ...BACKGROUND_REFUSALS,
-    appliesTo: sharedBackgroundAppliesTo,
     refuse: (conversationType, actor) => {
       if (mayChangeCommonSettings({ conversationType, ...actor, blocked: false })) return null;
       if (actor.isLivingMember && !sharedBackgroundAppliesTo(conversationType)) return BACKGROUND_REFUSALS.notApplicable;
@@ -90,12 +88,12 @@ const COMMON_SETTINGS = {
   },
 } as const satisfies Partial<Record<keyof ConversationMetadataBody, CommonSettingRule>>;
 
-type CommonSetting = keyof typeof COMMON_SETTINGS;
+export type CommonSetting = keyof typeof COMMON_SETTINGS;
 
 /** L'ordre décide de la réponse quand les deux sont refusés : la durée d'abord. */
 const COMMON_SETTING_FIELDS: readonly CommonSetting[] = ['messageLifetimeSeconds', 'sharedBackground'];
 
-const isCommonSetting = (field: string): boolean => (COMMON_SETTING_FIELDS as readonly string[]).includes(field);
+export const isCommonSetting = (field: string): boolean => (COMMON_SETTING_FIELDS as readonly string[]).includes(field);
 
 const WRITE_POLICE = ['defaultWriteRole', 'isAnnouncementChannel', 'slowModeSeconds'] as const;
 
@@ -112,21 +110,6 @@ const firstRefusal = (
   rules: readonly CommonSettingRule[],
   refuse: (rule: CommonSettingRule) => ConversationUpdateRefusal | null,
 ): ConversationUpdateRefusal | null => rules.map(refuse).find((refusal) => refusal !== null) ?? null;
-
-/**
- * Ce qu'un administrateur de la PLATEFORME, absent de la conversation, ne règle
- * pas depuis la route souveraine : un tête-à-tête appartient à ses deux membres,
- * et un réglage qui n'existe pas ici ne s'y écrit pas.
- */
-export function refuseSovereignCommonSettings(params: {
-  readonly body: ConversationMetadataBody;
-  readonly conversationType: ConversationType;
-}): ConversationUpdateRefusal | null {
-  return firstRefusal(rulesNamedBy(params.body), (rule) => {
-    if (!rule.appliesTo(params.conversationType)) return rule.notApplicable;
-    return params.conversationType === 'direct' ? rule.directMembersOnly : null;
-  });
-}
 
 export function refuseConversationUpdate(params: {
   readonly body: ConversationMetadataBody;

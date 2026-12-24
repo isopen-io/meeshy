@@ -138,24 +138,11 @@ extension ReelPageView {
                 }
             }
 
-            // Prisme Linguistique — meta row mirroring the message-bubble footer:
-            // timestamp, then the translate toggle, then the available-language
-            // flag pills (tap a flag to read that language; the active one is
-            // underlined). Inline next to the date, as in conversation bubbles.
-            // For an AUDIO reel the flags switch the AUDIO (transcript + TTS) —
-            // the original transcription language + every translated-audio target
-            // language — instead of the post-body text. For text/image reels they
-            // switch the post-body translation.
+            // La marque bascule le texte publié, ou la voix et sa transcription pour un réel audio.
             ReelMetaRow(
                 timestamp: RelativeTimeFormatter.shortString(for: reel.timestamp),
-                originalLanguage: metaOriginalLanguage,
-                translationLanguages: metaTranslationLanguages,
-                selectedLanguage: selectedLanguage,
-                onSelectLanguage: { code in
-                    meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-                        selectedLanguage = (selectedLanguage?.lowercased() == code.lowercased()) ? nil : code
-                    }
-                }
+                content: translatable,
+                translation: translation
             )
         }
         .shadow(color: .black.opacity(0.4), radius: 4, y: 1)

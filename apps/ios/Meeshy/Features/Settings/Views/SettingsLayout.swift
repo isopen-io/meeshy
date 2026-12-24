@@ -18,7 +18,7 @@ enum SettingsStratum: Int, CaseIterable, Comparable {
 enum SettingsDestination: String, CaseIterable, Hashable {
     case privacy, security, blockedUsers
     case notifications
-    case theme, interfaceLanguage, shop
+    case theme, interfaceLanguage, autoTranslation, shop
     case voiceProfile
     case transcriptionMine, transcriptionAuto
     case mediaDownload
@@ -48,7 +48,7 @@ enum SettingsDestination: String, CaseIterable, Hashable {
         case .voiceProfile: return .voiceSetup
         case .shop: return .shop
         case .logout: return .logoutConfirmation
-        case .theme, .interfaceLanguage, .transcriptionMine, .transcriptionAuto,
+        case .theme, .interfaceLanguage, .autoTranslation, .transcriptionMine, .transcriptionAuto,
              .lentilleList, .readingModes, .riviereMode:
             return .control
         }
@@ -159,7 +159,7 @@ enum SettingsLayout {
     static let blocks: [SettingsBlock] = [
         SettingsBlock(id: .account, stratum: .life, destinations: [.privacy, .security, .blockedUsers]),
         SettingsBlock(id: .notifications, stratum: .life, destinations: [.notifications]),
-        SettingsBlock(id: .appearance, stratum: .life, destinations: [.theme, .interfaceLanguage, .shop]),
+        SettingsBlock(id: .appearance, stratum: .life, destinations: [.theme, .interfaceLanguage, .autoTranslation, .shop]),
         SettingsBlock(id: .voice, stratum: .life, destinations: [.voiceProfile]),
         SettingsBlock(id: .transcription, stratum: .life, destinations: [.transcriptionMine, .transcriptionAuto]),
         SettingsBlock(id: .media, stratum: .life, destinations: [.mediaDownload]),

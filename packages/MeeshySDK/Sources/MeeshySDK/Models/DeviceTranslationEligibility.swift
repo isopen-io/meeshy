@@ -56,15 +56,21 @@ public enum DeviceTranslationEligibility {
     /// d'origine connue n'ont rien à traduire.
     public static func isOffered(_ message: MeeshyMessage) -> Bool {
         !message.isMe
-            && message.messageSource == .user
+            && isUnprotected(message)
+            && !isBlank(message.content)
+            && !isBlank(message.originalLanguage)
+    }
+
+    /// Un message ordinaire, ni supprimé ni protégé (vue unique, éphémère, flouté) : lui seul se traduit,
+    /// par quelque moteur que ce soit.
+    public static func isUnprotected(_ message: MeeshyMessage) -> Bool {
+        message.messageSource == .user
             && message.deletedAt == nil
             && message.contentExitLaw.nature == .ordinary
             && !message.holdsViewOnce
             && message.protectionFlags.isDisjoint(with: .lifecycleMask)
             && message.expiresAt == nil
             && (message.effects.ephemeralDuration ?? 0) == 0
-            && !isBlank(message.content)
-            && !isBlank(message.originalLanguage)
     }
 
     /// Le serveur lit-il déjà le texte de ce message ? Miroir exact de

@@ -11,6 +11,7 @@ Délègue aux modules spécialisés:
 
 import os
 import hashlib
+import json
 import logging
 import asyncio
 import threading
@@ -437,7 +438,7 @@ class UnifiedTTSService:
         """
         effective_model = (model or self.model_manager.active_model or self.requested_model).value
         effective_format = output_format or self.default_format
-        cache_key = "tts:audio:" + hashlib.sha256(
+        cache_key = "tts:audio:v2:" + hashlib.sha256(
             f"{text}:{language}:{effective_model}:{effective_format}".encode()
         ).hexdigest()
         # #13102 — une tâche au repos, éphémère ou au régime non déclaré ne lit ni ne range rien.
@@ -448,16 +449,18 @@ class UnifiedTTSService:
             from services.redis_service import RedisService
             redis = RedisService()
             cached = await redis.get(cache_key) if caching else None
-            if cached:
+            cached_path = json.loads(cached).get("audio_path") if cached else None
+            if cached_path and os.path.exists(cached_path):
                 logger.debug(f"[TTS] Cache hit for key {cache_key[:16]}…")
-                import json, dataclasses
+                import dataclasses
                 data = json.loads(cached)
+                model_used = self.model_manager.active_model or self.requested_model
+                names = {f.name for f in dataclasses.fields(UnifiedTTSResult)}
                 result = UnifiedTTSResult(**{
-                    k: v for k, v in data.items()
-                    if k in {f.name for f in dataclasses.fields(UnifiedTTSResult)}
+                    **{k: v for k, v in data.items() if k in names},
+                    "model_used": model_used,
+                    "model_info": TTS_MODEL_INFO[model_used],
                 })
-                result.model_used = self.model_manager.active_model or self.requested_model
-                result.model_info = TTS_MODEL_INFO[result.model_used]
                 return result
         except Exception:
             pass
@@ -476,7 +479,7 @@ class UnifiedTTSService:
             if not caching:
                 return result
             from services.redis_service import RedisService
-            import json, dataclasses
+            import dataclasses
             redis = RedisService()
             safe = {k: v for k, v in dataclasses.asdict(result).items() if isinstance(v, (str, int, float, bool, type(None)))}
             await redis.setex(cache_key, TTS_AUDIO_CACHE_TTL, json.dumps(safe))

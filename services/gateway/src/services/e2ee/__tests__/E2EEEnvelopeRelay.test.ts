@@ -192,6 +192,50 @@ describe("le relais d'enveloppes libsignal", () => {
       expect(store.collections.MessageEnvelope.rows.map((row) => row.recipientUserId)).toEqual([ALICE]);
     });
 
+    describe('ce que plus personne ne reçoit', () => {
+      const PAST = new Date(NOW.getTime() - 60_000);
+      const idAt = (n: number) => n.toString(16).padStart(24, '0');
+
+      /** Une enveloppe par message, dans l'ordre, pour l'appareil de Bob ; `null` : aucune ligne `Message` (un signal). */
+      const pendingFor = (states: readonly (Record<string, unknown> | null)[]) => {
+        const context = seeded();
+        states.forEach((state, index) => {
+          const messageId = idAt(0x100 + index);
+          if (state !== null) context.store.collections.Message.insert({ id: messageId, ...state });
+          context.store.collections.MessageEnvelope.insert({
+            id: idAt(0x200 + index), messageId, conversationId: CONVERSATION, recipientUserId: BOB, recipientDeviceId: 1,
+            recipientRegistrationId: 201, senderUserId: ALICE, senderDeviceId: 1, type: 3, body: `corps-${index}`,
+          });
+        });
+        const read = async (page: { after?: string; limit?: number } = {}) =>
+          (await context.relay.listFor({ userId: BOB, sessionId: BOB_SESSION, ...page })).map((row) => row.body);
+        return { ...context, read };
+      };
+
+      it.each<[string, Record<string, unknown>]>([
+        ['supprimé', { deletedAt: PAST }],
+        ['au bout de sa durée de vie', { lifetimeEndsAt: NOW }],
+        ['éphémère et échu', { expiresAt: PAST }],
+        ['à vue unique et consommé', { viewOnceBurnedAt: PAST }],
+      ])('un message %s : son chiffré n’est plus servi', async (_name, state) => {
+        await expect(pendingFor([state]).read()).resolves.toEqual([]);
+      });
+
+      it('un message vivant, et un signal, qui n’a pas de ligne de message : servis', async () => {
+        const { read } = pendingFor([{ lifetimeEndsAt: new Date(NOW.getTime() + 1) }, null]);
+        await expect(read()).resolves.toEqual(['corps-0', 'corps-1']);
+      });
+
+      it('une page entière écartée ne coupe pas le rattrapage : la suivante est servie, et rien n’est sauté', async () => {
+        const gone = { deletedAt: PAST };
+        const { read, relay } = pendingFor([gone, gone, gone, {}, gone, {}]);
+        const first = await relay.listFor({ userId: BOB, sessionId: BOB_SESSION, limit: 2 });
+        expect(first.map((row) => row.body)).toEqual(['corps-3']);
+        await expect(read({ after: first[0].id, limit: 2 })).resolves.toEqual(['corps-5']);
+        await expect(read({ after: idAt(0x205), limit: 2 })).resolves.toEqual([]);
+      });
+    });
+
     it('balaie les enveloppes de plus de 30 jours', async () => {
       const { relay, store } = await persisted();
       store.collections.MessageEnvelope.rows[0].createdAt = new Date('2026-09-01T00:00:00Z');

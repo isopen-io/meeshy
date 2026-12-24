@@ -118,3 +118,24 @@ async def test_a_failed_text_translation_still_drops_the_language():
 
     assert dict(results) == {}
     assert published == []
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("engine", [None, "broken"])
+async def test_an_untranslated_language_is_missing_never_the_original_under_its_name(engine):
+    """#26330 — le texte d'origine servi comme « traduction » mentait sur la langue, et se gardait en réserve."""
+    async def refuses(**_):
+        raise RuntimeError("Service unavailable")
+
+    redis, spoken = DictRedis(), []
+
+    async def speak(**call):
+        spoken.append(call)
+
+    stage = _stage(redis, speak)
+    del stage._translate_text
+    stage.translation_service = SimpleNamespace(translate_with_structure=refuses) if engine else None
+
+    assert await _run(stage, []) == {}
+    assert spoken == []
+    assert not any(TEXT in str(value) for value in vars(redis).values())

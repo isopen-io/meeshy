@@ -30,6 +30,7 @@ import {
   attachmentProtectionSelect,
   messageProtectionSelect,
   mediaAttachmentIsProtected,
+  mediaMessageIsGone,
   type MessageProtectionContext
 } from './media-protection';
 import { registerConversationMessagesSovereignRoute } from './conversation-messages-sovereign';
@@ -901,15 +902,18 @@ export async function userAdminRoutes(fastify: FastifyInstance): Promise<void> {
        * croire à un média sans fichier. Masquer la ligne entière priverait la
        * modération d'un fait qu'elle a le droit de connaître ; servir l'URL la
        * ferait sortir du produit par une porte que le reste du produit ferme.
+       * Le nom du fichier tombe avec elles quand plus personne ne reçoit le
+       * message qui le porte (`mediaMessageIsGone`).
        */
       const toMedia = (m: Record<string, unknown>, source: 'post' | 'message', contextId: unknown) => {
+        const porteur = m.message as MessageProtectionContext | null | undefined;
         const protege = source === 'message' && mediaAttachmentIsProtected(
           m as Parameters<typeof mediaAttachmentIsProtected>[0],
-          m.message as MessageProtectionContext | null | undefined
+          porteur
         );
         return {
           id: m.id,
-          originalName: m.originalName,
+          originalName: source === 'message' && mediaMessageIsGone(porteur) ? null : m.originalName,
           mimeType: m.mimeType,
           fileUrl: protege ? null : m.fileUrl,
           thumbnailUrl: protege ? null : m.thumbnailUrl,

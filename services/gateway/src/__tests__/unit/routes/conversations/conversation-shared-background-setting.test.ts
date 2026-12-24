@@ -8,12 +8,17 @@
  *
  * @jest-environment node
  */
-import { describe, it, expect, jest, beforeEach } from '@jest/globals';
+import { describe, it, expect, jest, beforeAll, beforeEach, afterAll } from '@jest/globals';
 import Fastify, { type FastifyRequest } from 'fastify';
+import fs from 'fs/promises';
+import os from 'os';
+import path from 'path';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import vectors from '@meeshy/shared/fixtures/conversation-background.vectors.json';
 import { buildPackIndex } from '../../../../services/packs/PackIndex';
+import { streamKindsOf, TINY_GIF, TINY_JPEG, writeLoopVideo, writeStoredFile } from '../../../helpers/background-media-files';
+import { matchesMongoWhere } from '../../../helpers/mongo-where';
 
 const ME = '507f1f77bcf86cd799439001';
 const PEER = '507f1f77bcf86cd799439002';
@@ -67,6 +72,8 @@ type Case = {
   readonly personal?: unknown;
   readonly owns?: readonly string[];
   readonly preferencesDown?: boolean;
+  /** Le fichier que le fond désigne ; son écriture se lit sur la ligne elle-même. */
+  readonly piece?: Record<string, unknown>;
   /** La dernière ligne du fil. */
   readonly lastLine?: Record<string, unknown>;
 };
@@ -91,7 +98,14 @@ async function change(payload: Record<string, unknown>, c: Case, method: 'PUT' |
     userRelation: { findUnique: jest.fn<any>(async () => link) },
     friendRequest: { findFirst: jest.fn<any>(async () => null) },
     userPackOwnership: { findMany: jest.fn<any>(async () => (c.owns ?? []).map((packKey) => ({ packKey }))) },
-    messageAttachment: { findUnique: jest.fn<any>(async () => null) },
+    messageAttachment: {
+      findUnique: jest.fn<any>(async () => (c.piece ? { ...c.piece } : null)),
+      updateMany: jest.fn<any>(async ({ where, data }: any) => {
+        if (!c.piece || !matchesMongoWhere(c.piece, where)) return { count: 0 };
+        Object.assign(c.piece, data);
+        return { count: 1 };
+      }),
+    },
     userConversationPreferences: {
       findUnique: jest.fn<any>(async () => (c.personal === undefined ? null : { appearance: c.personal })),
       upsert: jest.fn<any>(async ({ update }: any) => {
@@ -373,6 +387,92 @@ describe('PUT|PATCH /conversations/:id — le fond commun (#26356)', () => {
 
     it('une pièce qui n’existe pas : 404 ATTACHMENT_NOT_AVAILABLE', async () => {
       const { status, body, written } = await change({ sharedBackground: A_PHOTO }, GROUP_ADMIN);
+      expect(status).toBe(404);
+      expect(body.code).toBe('ATTACHMENT_NOT_AVAILABLE');
+      expect(written).toEqual([]);
+    });
+  });
+
+  describe('une photo ou une vidéo que l’auteur vient de déposer', () => {
+    const DIR = `2026/12/${ME}`;
+    const video = (attachmentId = PHOTO) => shared({ kind: 'video', attachmentId, veil: 0.2, blur: 0 });
+    const upload = (file: string, over: Record<string, unknown> = {}): Record<string, unknown> => ({
+      id: PHOTO, messageId: null, message: null, filePath: `${DIR}/${file}`, mimeType: file.endsWith('.mp4') ? 'video/mp4' : 'image/jpeg', fileSize: 1,
+      uploadedBy: ME, isAnonymous: false, isViewOnce: false, isBlurred: false, effectFlags: 0, isEncrypted: false, ...over,
+    });
+    let uploadRoot: string;
+    const previousUploadPath = process.env.UPLOAD_PATH;
+
+    beforeAll(async () => {
+      uploadRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'shared-background-'));
+      process.env.UPLOAD_PATH = uploadRoot;
+      await writeStoredFile(uploadRoot, `${DIR}/photo.jpg`, TINY_JPEG);
+      await writeStoredFile(uploadRoot, `${DIR}/gif.jpg`, TINY_GIF);
+      writeLoopVideo(path.join(uploadRoot, DIR, 'longue.mp4'), { seconds: 31, sound: false });
+    });
+    beforeEach(() => writeLoopVideo(path.join(uploadRoot, DIR, 'parlee.mp4'), { seconds: 1, sound: true }));
+    afterAll(async () => {
+      if (previousUploadPath === undefined) delete process.env.UPLOAD_PATH;
+      else process.env.UPLOAD_PATH = previousUploadPath;
+      await fs.rm(uploadRoot, { recursive: true, force: true });
+    });
+    const soundOf = (file: string) => streamKindsOf(path.join(uploadRoot, DIR, file)).includes('audio');
+
+    it.each([
+      ['une photo, dans un groupe', 'photo.jpg', A_PHOTO, GROUP_ADMIN],
+      ['une vidéo, dans un groupe', 'parlee.mp4', video(), GROUP_ADMIN],
+      ['une photo, entre Amis', 'photo.jpg', A_PHOTO, { type: 'direct', role: 'member', level: 'FRIEND' }],
+      ['une vidéo, entre Amis', 'parlee.mp4', video(), { type: 'direct', role: 'member', level: 'FRIEND' }],
+    ] as ReadonlyArray<[string, string, unknown, Case]>)('%s : tous la reçoivent, et son fichier est marqué pour cette conversation', async (_label, file, sharedBackground, c) => {
+      const piece = upload(file);
+      const { status, body, written, updated, notices } = await change({ sharedBackground }, { ...c, piece });
+      expect(status).toBe(200);
+      expect(body.data?.sharedBackground).toEqual(sharedBackground);
+      expect(written).toEqual([{ sharedBackground }]);
+      expect(updated[0]).toMatchObject({ sharedBackground });
+      expect(notices.map((notice: any) => notice.metadata.change)).toEqual(['set']);
+      expect(piece.wallpaperConversationId).toBe(CONV_ID);
+      if (file.endsWith('.mp4')) expect(soundOf(file)).toBe(false);
+    });
+
+    it.each([
+      ['une vidéo trop longue', 'longue.mp4', video(), 413, 'BACKGROUND_VIDEO_TOO_LONG'],
+      ['un format qui ne convient pas', 'gif.jpg', A_PHOTO, 415, 'BACKGROUND_MEDIA_UNSUPPORTED'],
+    ])('%s : la réponse porte son code, et rien ne bouge', async (_label, file, sharedBackground, expected, code) => {
+      const piece = upload(file);
+      const { status, body, written, updated, notices } = await change({ title: 'Voyage', sharedBackground }, { ...GROUP_ADMIN, piece });
+      expect(status).toBe(expected);
+      expect(body).toMatchObject({ success: false, code });
+      expect(body.message).toBeTruthy();
+      expect([written, updated, notices]).toEqual([[], [], []]);
+      expect(piece.wallpaperConversationId).toBeUndefined();
+    });
+
+    it.each([
+      ['qui n’est pas un Ami', { type: 'direct', role: 'creator', level: 'ACQUAINTANCE' }],
+      ['dans une conversation chiffrée de bout en bout', { ...GROUP_ADMIN, encryptionMode: 'e2ee' }],
+    ] as ReadonlyArray<[string, Case]>)('à quelqu’un %s : le fichier n’est ni lu, ni réécrit, ni marqué', async (_label, c) => {
+      const piece = upload('parlee.mp4');
+      const { status, prisma } = await change({ sharedBackground: video() }, { ...c, piece });
+      expect(status).toBeGreaterThanOrEqual(400);
+      expect(prisma.messageAttachment.findUnique).not.toHaveBeenCalled();
+      expect(soundOf('parlee.mp4')).toBe(true);
+      expect(piece.wallpaperConversationId).toBeUndefined();
+    });
+
+    it('un autre administrateur règle le voile du fond commun du moment, sans une ligne de plus', async () => {
+      const piece = upload('photo.jpg', { uploadedBy: PEER, wallpaperConversationId: CONV_ID });
+      const darker = shared({ kind: 'photo', attachmentId: PHOTO, veil: 0.6, blur: 4 });
+      const { status, written, updated, notices } = await change({ sharedBackground: darker }, { ...GROUP_ADMIN, before: A_PHOTO, piece });
+      expect(status).toBe(200);
+      expect(written).toEqual([{ sharedBackground: darker }]);
+      expect(updated[0]).toMatchObject({ sharedBackground: darker });
+      expect(notices).toEqual([]);
+    });
+
+    it('le fichier d’un autre, qui n’est plus le fond commun, ne se reprend pas', async () => {
+      const piece = upload('photo.jpg', { uploadedBy: PEER, wallpaperConversationId: CONV_ID });
+      const { status, body, written } = await change({ sharedBackground: A_PHOTO }, { ...GROUP_ADMIN, before: LAGON, piece });
       expect(status).toBe(404);
       expect(body.code).toBe('ATTACHMENT_NOT_AVAILABLE');
       expect(written).toEqual([]);

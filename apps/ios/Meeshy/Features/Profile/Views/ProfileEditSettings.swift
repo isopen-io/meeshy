@@ -2,39 +2,18 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-/// Ce que l'édition de ma vitrine règle en plus de mon identité (planche `Moi-Edition`, #19512) : ma voix publique et la
-/// traduction automatique. Des BROUILLONS : ils partent avec « Enregistrer », dans le même PATCH, appliqués d'abord.
+/// Ce que l'édition de ma vitrine règle en plus de mon identité (planche `Moi-Edition`, #19512) : ma voix
+/// publique. Un BROUILLON : il part avec « Enregistrer », dans le même PATCH, appliqué d'abord.
 nonisolated struct ProfileEditSettings: Equatable, Sendable {
     var voicePublic: Bool
-    /// `nil` quand la passerelle ne sert pas `autoTranslateEnabled` : l'interrupteur ne paraît pas.
-    var autoTranslate: Bool?
 
     static func make(user: MeeshyUser?) -> ProfileEditSettings {
-        ProfileEditSettings(voicePublic: user?.voicePublic == true, autoTranslate: user?.autoTranslateEnabled)
+        ProfileEditSettings(voicePublic: user?.voicePublic == true)
     }
 
     /// Ce qui part pour ma voix : `nil` quand rien n'a bougé (omis du PATCH). Une voix jamais servie compte comme privée.
     func voicePublicToSend(original: MeeshyUser) -> Bool? {
         voicePublic == (original.voicePublic == true) ? nil : voicePublic
-    }
-
-    /// Ce qui part pour la traduction automatique : `nil` sans interrupteur ou sans changement.
-    func autoTranslateToSend(original: MeeshyUser) -> Bool? {
-        guard let autoTranslate, autoTranslate != original.autoTranslateEnabled else { return nil }
-        return autoTranslate
-    }
-}
-
-/// Les mots des réglages de l'édition.
-nonisolated enum ProfileEditSettingsCopy {
-
-    static var autoTranslate: String {
-        String(localized: "profile.edit.autoTranslate", defaultValue: "Traduire automatiquement", bundle: .main)
-    }
-
-    static var autoTranslateHint: String {
-        String(localized: "profile.edit.autoTranslate.hint", defaultValue: "Tu lis tout dans ta langue principale.",
-               bundle: .main)
     }
 }
 

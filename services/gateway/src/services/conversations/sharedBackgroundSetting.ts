@@ -8,7 +8,8 @@
  *   2. un modèle : son pack est à l'auteur, ou gratuit ;
  *   3. une photo ou une vidéo s'impose à l'écran des autres : la loi partagée
  *      (`sharedBackgroundScope`) la réserve aux Amis en privé, et l'exclut d'une
- *      conversation chiffrée de bout en bout.
+ *      conversation chiffrée de bout en bout. Le fichier lui-même passe ensuite la
+ *      garde que le fond personnel appelle aussi (`backgroundMediaGuard.ts`).
  */
 import type { FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
@@ -16,12 +17,15 @@ import {
   DEFAULT_APPEARANCE,
   parseSharedBackground,
   readConversationAppearance,
+  readSharedBackground,
+  type MediaConversationBackground,
   type SharedBackground,
   type SharedConversationBackground,
 } from '@meeshy/shared/types/conversation-appearance';
 import { sharedBackgroundScope } from '@meeshy/shared/utils/conversation-common-settings';
 import type { NoticeActor } from '@meeshy/shared/utils/conversation-notice';
 import { enhancedLogger } from '../../utils/logger-enhanced';
+import { refuseBackgroundFile } from '../appearance/backgroundMediaGuard';
 import { BACKGROUND_REFUSALS, type BackgroundRefusal } from '../appearance/backgroundRefusal';
 import { designOwned } from '../appearance/conversationAppearanceGuard';
 import { servedSharedBackground, sharedBackgroundChange } from '../appearance/sharedBackground';
@@ -34,22 +38,16 @@ import { postRepeatableNotice } from './repeatedNotice';
 
 const logger = enhancedLogger.child({ module: 'SharedBackgroundSetting' });
 
-/** Qui choisit : un membre, que la loi partagée juge, ou un administrateur de la plateforme absent de la conversation. */
-export type SharedBackgroundChooser =
-  | {
-      readonly kind: 'member';
-      readonly actor: ConversationUpdateActor;
-      readonly conversationType: string | null | undefined;
-      readonly encryptionMode: string | null | undefined;
-    }
-  | { readonly kind: 'sovereign' };
-
 export type SharedBackgroundRequest = {
   /** `Conversation.sharedBackground` tel que le corps le demande ; `undefined` : il n'en parle pas. */
   readonly input: unknown;
+  /** Le fond commun RANGÉ à cet instant : en régler le voile ne demande pas d'en avoir déposé le fichier. */
+  readonly current?: unknown;
   readonly conversationId: string;
+  readonly conversationType: string | null | undefined;
+  readonly encryptionMode: string | null | undefined;
   readonly userId: string;
-  readonly chooser: SharedBackgroundChooser;
+  readonly actor: ConversationUpdateActor;
 };
 
 export type SharedBackgroundDecision =
@@ -58,16 +56,15 @@ export type SharedBackgroundDecision =
 
 const admitted = (value: SharedBackground | null | undefined): SharedBackgroundDecision => ({ kind: 'admitted', value });
 
-async function refuseMedia(prisma: PrismaClient, { chooser, conversationId, userId }: SharedBackgroundRequest): Promise<BackgroundRefusal> {
-  if (chooser.kind === 'sovereign') return BACKGROUND_REFUSALS['members-only'];
-  const { actor, conversationType, encryptionMode } = chooser;
+async function refuseMedia(prisma: PrismaClient, request: SharedBackgroundRequest, background: MediaConversationBackground): Promise<BackgroundRefusal | null> {
+  const { actor, conversationId, conversationType, current, encryptionMode, userId } = request;
   if (isEndToEndMode(encryptionMode)) return BACKGROUND_REFUSALS['end-to-end'];
   const peerId = conversationType === 'direct' ? await directPeerId(prisma, { conversationId, userId }) : null;
   const peerLevel = peerId === null ? null : await niveauEffectif(prisma, userId, peerId);
   if (sharedBackgroundScope({ conversationType, ...actor, blocked: false, encryptionMode, peerLevel }) !== 'all') {
     return BACKGROUND_REFUSALS['needs-friendship'];
   }
-  return BACKGROUND_REFUSALS['attachment-unavailable'];
+  return refuseBackgroundFile(prisma, { userId, conversationId, background, use: { kind: 'shared', current: readSharedBackground(current) } });
 }
 
 async function refuseBackground(
@@ -84,7 +81,7 @@ async function refuseBackground(
     }
     case 'photo':
     case 'video':
-      return refuseMedia(prisma, request);
+      return refuseMedia(prisma, request, background);
   }
 }
 

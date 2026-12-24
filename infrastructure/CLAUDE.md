@@ -96,7 +96,9 @@ REDIS_URL=redis://redis:6379
 JWT_SECRET=<change-in-production>
 ATTACHMENT_MASTER_KEY=<base64-32-bytes>
 ENCRYPTION_MASTER_KEY=<base64-32-bytes>   # enveloppe les clés des messages server/hybrid chiffrés au repos (#11381) ; absente : la passerelle démarre et refuse ces modes (503)
-SECRETS_AT_REST_KEY=<base64-32-bytes>   # chiffre la clé d'API LLM de l'agent au repos ; sans elle hors development/test, son écriture est refusée
+SECRETS_AT_REST_KEY=<base64-32-bytes>   # chiffre la clé d'API LLM de l'agent au repos ; sans elle hors development/test, son écriture est refusée. Scelle aussi les copies de messages (#26336) : la perdre ou la changer les rend illisibles pour toujours
+LAPSED_MESSAGES_KEPT=false       # true au mot près : un message au bout de sa durée de vie laisse une copie scellée treize mois ; sinon il est détruit (#26336, décision #26375)
+REPORT_EVIDENCE_ENABLED=false    # true au mot près : un signalement peut joindre des messages (#26336)
 
 # Services
 ZMQ_PUSH_URL=tcp://translator:5555

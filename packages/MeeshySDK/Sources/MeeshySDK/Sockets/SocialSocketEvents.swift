@@ -237,12 +237,25 @@ public struct SocketTranslationPayload: Decodable, Sendable {
     public let translationModel: String?
     public let confidenceScore: Double?
     public let createdAt: String?
+
+    public init(text: String, translationModel: String? = nil, confidenceScore: Double? = nil, createdAt: String? = nil) {
+        self.text = text
+        self.translationModel = translationModel
+        self.confidenceScore = confidenceScore
+        self.createdAt = createdAt
+    }
 }
 
 public struct SocketPostTranslationUpdatedData: Decodable, Sendable {
     public let postId: String
     public let language: String
     public let translation: SocketTranslationPayload
+
+    public init(postId: String, language: String, translation: SocketTranslationPayload) {
+        self.postId = postId
+        self.language = language
+        self.translation = translation
+    }
 }
 
 public struct SocketCommentTranslationUpdatedData: Decodable, Sendable {
@@ -250,6 +263,13 @@ public struct SocketCommentTranslationUpdatedData: Decodable, Sendable {
     public let postId: String
     public let language: String
     public let translation: SocketTranslationPayload
+
+    public init(commentId: String, postId: String, language: String, translation: SocketTranslationPayload) {
+        self.commentId = commentId
+        self.postId = postId
+        self.language = language
+        self.translation = translation
+    }
 }
 
 /// `comment:media-updated` — émis quand le pipeline audio d'un média de commentaire

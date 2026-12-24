@@ -10,6 +10,7 @@
  */
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { OBJECT_ID_PATTERN } from '@meeshy/shared/utils/object-id';
+import { sharedBackgroundJsonSchema } from '../../services/appearance/sharedBackground';
 
 const chaine = { type: 'string' } as const;
 const chaineNulle = { type: 'string', nullable: true } as const;
@@ -60,7 +61,7 @@ const reglages = {
     isAnnouncementChannel: booleenNul,
     slowModeSeconds: { type: 'number', nullable: true },
     messageLifetimeSeconds: { type: 'integer', nullable: true },
-    sharedBackground: { type: 'object', nullable: true, additionalProperties: true },
+    sharedBackground: sharedBackgroundJsonSchema,
     autoTranslateEnabled: booleenNul,
     encryptionMode: chaineNulle,
   },

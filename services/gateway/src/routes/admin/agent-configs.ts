@@ -11,12 +11,14 @@ import { RECIPIENT_LANG_SELECT, recipientLanguage, type RecipientLanguagePrefs }
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { isScanActive } from '@meeshy/shared/types/agent';
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import { OBJECT_ID_REGEX } from '@meeshy/shared/utils/object-id';
 import { logError, logWarn } from '../../utils/logger';
 import { getCacheStore } from '../../services/CacheStore';
 import { sendSuccess, sendBadRequest, sendNotFound, sendInternalError, sendPaginatedSuccess } from '../../utils/response';
 import { validatePagination, buildPaginationMeta } from '../../utils/pagination';
 import { AgentUnavailableError } from '../../services/AgentHttpClient';
+import { storedAnalysisIsReadable } from '../../services/conversations/conversationAnalysis';
 import { withOrphanedSenderRepair } from '../../services/messaging/withOrphanedSenderRepair';
 import type { UnifiedAuthRequest } from '../../middleware/auth';
 import {
@@ -539,7 +541,7 @@ export function registerAgentConfigsRoutes(fastify: FastifyInstance, deps: Agent
       /* istanbul ignore next -- Fastify schema validates the ObjectId pattern before the handler runs */
       if (!validateObjectId(conversationId, 'conversationId', reply)) return;
       const summary = await fastify.prisma.agentConversationSummary.findUnique({ where: { conversationId } });
-      if (!summary) {
+      if (!summary || !(await storedAnalysisIsReadable(fastify.prisma, conversationId))) {
         return sendNotFound(reply, 'Résumé non trouvé');
       }
       return sendSuccess(reply, summary);
@@ -567,7 +569,7 @@ export function registerAgentConfigsRoutes(fastify: FastifyInstance, deps: Agent
       if (!validateObjectId(conversationId, 'conversationId', reply)) return;
       const cache = getCacheStore();
 
-      const [profilesRaw, summaryRaw, messagesRaw, analytics, summaryRecord, roles, agentConfig] = await Promise.all([
+      const [cachedProfiles, cachedSummary, messagesRaw, analytics, storedSummary, roles, agentConfig, analysisIsReadable] = await Promise.all([
         cache.get(`agent:profiles:${conversationId}`),
         cache.get(`agent:summary:${conversationId}`),
         cache.get(`agent:messages:${conversationId}`),
@@ -581,7 +583,9 @@ export function registerAgentConfigsRoutes(fastify: FastifyInstance, deps: Agent
           where: { conversationId },
           select: { scanStartedAt: true, currentNode: true },
         }),
+        storedAnalysisIsReadable(fastify.prisma, conversationId),
       ]);
+      const [profilesRaw, summaryRaw, summaryRecord] = analysisIsReadable ? [cachedProfiles, cachedSummary, storedSummary] : [null, null, null];
 
       // Sans configuration, il n'y a pas d'agent à observer : 404, comme
       // `/schedule` — un état vide se confondait avec un agent au repos.
@@ -855,7 +859,7 @@ export function registerAgentConfigsRoutes(fastify: FastifyInstance, deps: Agent
       const config = await fastify.prisma.agentConfig.findUnique({ where: { conversationId } });
       if (!config) return sendNotFound(reply, 'Config non trouvée');
 
-      const where = { conversationId, messageSource: 'agent' as const };
+      const where = { conversationId, messageSource: 'agent' as const, deletedAt: null, AND: [messageLifetimeOpen()] };
 
       const [messages, total] = await withOrphanedSenderRepair({ prisma: fastify.prisma, conversationIds: [conversationId] }, () => Promise.all([
         fastify.prisma.message.findMany({

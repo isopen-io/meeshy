@@ -120,6 +120,7 @@ function makePrisma(): any {
     },
     conversation: {
       findMany: jest.fn<any>().mockResolvedValue([]),
+      findUnique: jest.fn<any>().mockResolvedValue({ messageLifetimeSeconds: null }),
       count: jest.fn<any>().mockResolvedValue(0),
     },
     message: {
@@ -135,35 +136,21 @@ function makePrisma(): any {
   };
 }
 
-function buildApp(prisma: any, user = adminUser): FastifyInstance {
+function buildApp(prisma: any, user: typeof adminUser | null = adminUser): FastifyInstance {
   const app = Fastify({ logger: false });
   app.decorate('prisma', prisma);
   app.decorate('authenticate', async (request: any) => {
-    request.authContext = { isAuthenticated: true, registeredUser: user };
+    request.authContext = { isAuthenticated: user !== null, registeredUser: user };
   });
   app.register(agentAdminRoutes);
   return app;
 }
 
-function buildAppNoAuth(prisma: any): FastifyInstance {
-  const app = Fastify({ logger: false });
-  app.decorate('prisma', prisma);
-  app.decorate('authenticate', async (request: any) => {
-    request.authContext = { isAuthenticated: false, registeredUser: null };
-  });
-  app.register(agentAdminRoutes);
-  return app;
-}
+const buildAppNoAuth = (prisma: any): FastifyInstance => buildApp(prisma, null);
 
 function buildAppWithAgent(prisma: any): FastifyInstance {
   process.env.AGENT_HOST = 'localhost';
-  const app = Fastify({ logger: false });
-  app.decorate('prisma', prisma);
-  app.decorate('authenticate', async (request: any) => {
-    request.authContext = { isAuthenticated: true, registeredUser: adminUser };
-  });
-  app.register(agentAdminRoutes);
-  return app;
+  return buildApp(prisma);
 }
 
 describe('Agent Admin Routes — coverage gap tests', () => {

@@ -1,5 +1,5 @@
-import type { Db } from 'mongodb';
 import { LIFETIME_TO_ANNOUNCE } from '../../services/messaging/lapsedMessages';
+import { layPartialIndex } from './declared-indexes';
 import type { NamedMigration } from './types';
 
 /**
@@ -15,35 +15,15 @@ import type { NamedMigration } from './types';
  * pourquoi. Additive et idempotente.
  */
 
-const COLLECTION = 'Message';
 export const MESSAGE_LIFETIME_INDEX = {
   name: 'Message_lifetimeEndsAt_partial_idx',
   key: { lifetimeEndsAt: 1 },
   partialFilterExpression: LIFETIME_TO_ANNOUNCE,
 } as const;
 
-async function alreadyThere(db: Db): Promise<boolean> {
-  const collections = await db.listCollections({ name: COLLECTION }).toArray();
-  if (collections.length === 0) return false;
-  const indexes = await db.collection(COLLECTION).listIndexes().toArray();
-  return indexes.some((index) => index.name === MESSAGE_LIFETIME_INDEX.name);
-}
-
 export const messageLifetimeIndexes: NamedMigration = {
   name: '2026-12-24-message-lifetime-indexes',
   issue: '#26334',
   summary: 'index partiel de Message sur l’échéance de durée de vie (balayage des messages échus)',
-  async run({ db, dryRun, log }) {
-    const { name, key, partialFilterExpression } = MESSAGE_LIFETIME_INDEX;
-    if (await alreadyThere(db)) {
-      log(`  ${name} : déjà posé`);
-      return;
-    }
-    if (dryRun) {
-      log(`  poserait l'index partiel ${name}`);
-      return;
-    }
-    await db.collection(COLLECTION).createIndex(key, { name, partialFilterExpression });
-    log(`  ${name} posé`);
-  },
+  run: ({ db, dryRun, log }) => layPartialIndex({ db, dryRun, log, collection: 'Message', index: MESSAGE_LIFETIME_INDEX }),
 };

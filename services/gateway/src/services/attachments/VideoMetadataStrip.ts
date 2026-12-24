@@ -44,14 +44,15 @@ export function isVideoMetadataStrippable(mimeType: string): boolean {
   return targetOf(mimeType) !== undefined;
 }
 
-export function videoRemuxArgs(params: { input: string; output: string; mimeType: string }): string[] {
+/** `silent` (#26356) ne garde que l'image : un fond de conversation n'a pas de son. */
+export function videoRemuxArgs(params: { input: string; output: string; mimeType: string; silent?: boolean }): string[] {
   const target = targetOf(params.mimeType);
   if (!target) throw new Error(`video metadata strip: unsupported ${params.mimeType}`);
   return [
     '-v', 'error',
     '-i', params.input,
     '-map', '0:v?',
-    '-map', '0:a?',
+    ...(params.silent ? ['-an'] : ['-map', '0:a?']),
     '-map_metadata', '-1',
     '-map_chapters', '-1',
     '-c', 'copy',
@@ -64,13 +65,14 @@ export function videoRemuxArgs(params: { input: string; output: string; mimeType
 export async function stripVideoMetadataFile(params: {
   filePath: string;
   mimeType: string;
+  silent?: boolean;
   run?: FfmpegRunner;
 }): Promise<boolean> {
   if (!isVideoMetadataStrippable(params.mimeType)) return false;
   const run = params.run ?? ((args: string[]) => runFfmpeg(args));
   const output = path.join(path.dirname(params.filePath), `${path.basename(params.filePath)}.strip-${randomUUID()}${path.extname(params.filePath)}`);
   try {
-    await run(videoRemuxArgs({ input: params.filePath, output, mimeType: params.mimeType }));
+    await run(videoRemuxArgs({ input: params.filePath, output, mimeType: params.mimeType, silent: params.silent }));
     await fs.rename(output, params.filePath);
     return true;
   } catch (error) {

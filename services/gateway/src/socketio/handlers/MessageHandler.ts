@@ -69,8 +69,7 @@ import {
   type SocketUser
 } from '../utils/socket-helpers';
 import { resolveParticipant } from '../utils/participant-resolver.js';
-import { agentSenderIdentity } from './agentSenderIdentity.js';
-import { agentMayReadMessage, agentReadableMessage, notifyAgentOfMessage } from './agentMessageNotification.js';
+import { notifyAgentOfMessage } from './agentMessageNotification.js';
 import { gatewayKeyring } from '../../services/messaging/atRestTranslationSource';
 import { isServerAtRestMode, isServerAtRestUnavailable, queuedEventSealsAtRest } from '../../services/messaging/serverAtRest';
 import { resolvePeerBroadcastSplit } from '../peerBroadcastSplit.js';
@@ -2010,25 +2009,14 @@ export class MessageHandler {
     }
   }
 
-  /** Décision 2026-11-01 — l'agent lit le repos DÉCHIFFRÉ, jamais le bout en bout (`agentMessageNotification`). */
-  private async _notifyAgent(served: Message): Promise<void> {
-    if (!this.agentClient || !agentMayReadMessage(served)) return;
-    const message = await agentReadableMessage(served, gatewayKeyring(this.prisma));
-    notifyAgentOfMessage({
+  /** Ce que l'agent peut lire se décide dans `agentMessageNotification`, sur la ligne servie. */
+  private _notifyAgent(row: Message): Promise<void> {
+    return notifyAgentOfMessage({
       agent: this.agentClient,
-      message: {
-        id: message.id,
-        conversationId: message.conversationId,
-        senderId: message.senderId,
-        ...agentSenderIdentity(message.sender),
-        content: message.content,
-        originalLanguage: message.originalLanguage,
-        encryptionMode: message.encryptionMode, isEncrypted: message.isEncrypted,
-        replyToId: message.replyToId,
-        mentionedUserIds: await this._resolveMentionUserIds((message.validatedMentions as string[] | undefined) ?? []),
-        createdAt: message.createdAt,
-      },
-      onError: (err) => handlerLogger.warn('agent event delivery failed (non-blocking)', { messageId: message.id, error: err }),
+      row,
+      keyring: gatewayKeyring(this.prisma),
+      mentionedUserIds: (usernames) => this._resolveMentionUserIds([...usernames]),
+      onError: (err) => handlerLogger.warn('agent event delivery failed (non-blocking)', { messageId: row.id, error: err }),
     });
   }
 

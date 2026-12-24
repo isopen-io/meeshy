@@ -226,6 +226,7 @@ describe('tus-handler — une pièce jointe de téléversement reprenable est BA
           sweepWhere = args.where;
           return matchesMongoWhere(row, args.where) ? [{ ...row, id: 'a1', fileSize: 10, fileUrl: '/f' }] : [];
         }),
+        findUnique: jest.fn(async () => row),
       },
       user: { findFirst: jest.fn(async () => null) },
       conversation: { findFirst: jest.fn(async () => null) },

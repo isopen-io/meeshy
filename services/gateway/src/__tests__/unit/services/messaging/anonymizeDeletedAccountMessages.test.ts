@@ -82,6 +82,15 @@ interface MessageRow {
   attachments: Array<{ id: string; mimeType: string | null }>;
 }
 
+/** Ce que la seconde passe lit d'une ligne DÉJÀ fermée : elle n'a rien à décompter. */
+type ClosedRow = Pick<MessageRow, 'id'> & { attachments: Array<{ id: string }> };
+
+type MessageWhere = { deletedAt?: null | { not?: null }; id?: { gt?: string; notIn?: string[] } };
+const readsClosedRows = (args: unknown): boolean => {
+  const { deletedAt } = (args as { where: MessageWhere }).where;
+  return deletedAt !== null && typeof deletedAt === 'object' && 'not' in deletedAt;
+};
+
 function messageRow(overrides: Partial<MessageRow> = {}): MessageRow {
   return {
     id: 'msg-1',
@@ -98,21 +107,29 @@ function messageRow(overrides: Partial<MessageRow> = {}): MessageRow {
 function buildPrisma(params: {
   participants?: Array<{ id: string }>;
   messagePages?: MessageRow[][];
+  closedPages?: ClosedRow[][];
 }) {
-  const { participants = [{ id: 'participant-1' }], messagePages = [[messageRow()], []] } = params;
+  const { participants = [{ id: 'participant-1' }], messagePages = [[messageRow()], []], closedPages = [] } = params;
   let pageIndex = 0;
+  let closedIndex = 0;
 
   const message = {
-    findMany: jest.fn<(args: unknown) => Promise<MessageRow[]>>().mockImplementation(async (args) => {
+    findMany: jest.fn<(args: unknown) => Promise<Array<MessageRow | ClosedRow>>>().mockImplementation(async (args) => {
       // #9629 — la cascade des avis de capture lit les avis de la conversation
       // (`messageSource: 'system'`) : ce n'est pas une fournée du balayage.
       if (JSON.stringify(args).includes('"messageSource":"system"')) return [];
+      if (readsClosedRows(args)) {
+        const closed = closedPages[closedIndex] ?? [];
+        closedIndex += 1;
+        return closed;
+      }
       const page = messagePages[pageIndex] ?? [];
       pageIndex += 1;
       return page;
     }),
     findFirst: jest.fn<(args: unknown) => Promise<unknown>>().mockResolvedValue(null),
     update: jest.fn<(args: unknown) => Promise<unknown>>().mockResolvedValue({}),
+    updateMany: jest.fn<(args: unknown) => Promise<unknown>>().mockResolvedValue({ count: 0 }),
   };
 
   return {
@@ -155,6 +172,23 @@ const messageFindManyArgs = (prisma: unknown, callIndex = 0) =>
     | { where: Record<string, unknown>; take?: number }
     | undefined;
 
+/** Les fournées de la PREMIÈRE passe : les messages encore vivants. */
+const livingReads = (prisma: unknown) =>
+  (prisma as { message: { findMany: jest.Mock } }).message.findMany.mock.calls.filter(
+    ([args]) => !readsClosedRows(args) && !JSON.stringify(args).includes('"messageSource":"system"'),
+  );
+
+/** Les fournées de la SECONDE : les lignes déjà fermées, supprimées ou échues. */
+const closedReads = (prisma: unknown) =>
+  (prisma as { message: { findMany: jest.Mock } }).message.findMany.mock.calls
+    .filter(([args]) => readsClosedRows(args))
+    .map(([args]) => args as { where: Record<string, unknown>; orderBy?: unknown; take?: number });
+
+const closedWrites = (prisma: unknown) =>
+  (prisma as { message: { updateMany: jest.Mock } }).message.updateMany.mock.calls.map(
+    ([args]) => args as { where: { id: { in: string[] } }; data: Record<string, unknown> },
+  );
+
 const messageUpdateCalls = (prisma: unknown) =>
   (prisma as { message: { update: jest.Mock } }).message.update.mock.calls as Array<[
     { where: { id: string }; data: Record<string, unknown> },
@@ -174,12 +208,20 @@ describe('anonymizeMessagesOfDeletedAccount', () => {
     });
   });
 
-  it("ne touche que les messages encore VIVANTS (`deletedAt: null`)", async () => {
+  it('ferme d’abord les messages encore VIVANTS, puis reprend les lignes déjà fermées', async () => {
+    // Dans cet ordre : un message qui échoit PENDANT la première passe (le
+    // balayage tourne chaque minute) est repris par la seconde. L'inverse
+    // laisserait entre les deux un message que ni l'une ni l'autre ne voit.
     const prisma = buildPrisma({});
 
     await anonymizeMessagesOfDeletedAccount(prisma, USER_ID, { attachmentRemover: buildAttachments() });
 
     expect(messageFindManyArgs(prisma)?.where).toMatchObject({ deletedAt: null });
+    expect(closedReads(prisma)).toHaveLength(1);
+    expect(closedReads(prisma)[0]!.where).toMatchObject({
+      senderId: { in: ['participant-1'] },
+      deletedAt: { not: null },
+    });
   });
 
   it('efface le clair, le chiffré, les traductions et le payload structuré — et pose `deletedAt`', async () => {
@@ -263,10 +305,7 @@ describe('anonymizeMessagesOfDeletedAccount', () => {
       batchSize: 1,
     });
 
-    const batches = (prisma as any).message.findMany.mock.calls.filter(
-      ([args]: [unknown]) => !JSON.stringify(args).includes('"messageSource":"system"')
-    );
-    expect(batches).toHaveLength(3);
+    expect(livingReads(prisma)).toHaveLength(3);
     expect(result.anonymized).toBe(2);
   });
 
@@ -287,7 +326,7 @@ describe('anonymizeMessagesOfDeletedAccount', () => {
     expect(result.anonymized).toBe(0);
     // Deuxième appel (findMany) exclut explicitement la ligne déjà tentée —
     // sans quoi le balayage rejouerait `msg-fail` indéfiniment.
-    expect((prisma as any).message.findMany).toHaveBeenCalledTimes(2);
+    expect(livingReads(prisma)).toHaveLength(2);
     expect(messageFindManyArgs(prisma, 1)?.where).toMatchObject({ id: { notIn: ['msg-fail'] } });
   });
 
@@ -375,6 +414,77 @@ describe('anonymizeMessagesOfDeletedAccount — traductions partagées', () => {
     });
 
     expect(result.anonymized).toBe(1);
+    expect((prisma as any).participant.updateMany).toHaveBeenCalled();
+  });
+});
+
+/**
+ * #26372 — `deletedAt` ne dit pas que le texte est parti. Il retire un message
+ * de la vue, et la durée de vie d'une conversation (#26334) le pose sur CHAQUE
+ * message échu sans rien détruire. La purge ne lisait que `deletedAt: null` :
+ * le compte disparaissait, le texte, les traductions et les fichiers de tout ce
+ * qu'il avait déjà supprimé ou laissé échoir restaient en base.
+ */
+describe('anonymizeMessagesOfDeletedAccount — les messages déjà fermés', () => {
+  const closed = (id: string, attachments: string[] = []): ClosedRow => ({ id, attachments: attachments.map((att) => ({ id: att })) });
+
+  it('détruit leur contenu sans rejouer leur fermeture : la date de retrait et les compteurs restent', async () => {
+    const prisma = buildPrisma({ messagePages: [[]], closedPages: [[closed('échu-1'), closed('supprimé-1')]] });
+
+    const result = await anonymizeMessagesOfDeletedAccount(prisma, USER_ID, { attachmentRemover: buildAttachments() });
+
+    expect(closedWrites(prisma)).toEqual([{
+      where: { id: { in: ['échu-1', 'supprimé-1'] } },
+      data: { content: '', encryptedContent: null, encryptionMetadata: null, translations: null, metadata: null },
+    }]);
+    // Aucun effet de retrait : ils ont eu lieu à la fermeture.
+    expect((prisma as any).conversation.updateMany).not.toHaveBeenCalled();
+    expect((prisma as any).conversationMessageStats.findUnique).not.toHaveBeenCalled();
+    expect(result.anonymized).toBe(0);
+  });
+
+  it('efface leurs fichiers', async () => {
+    const attachments = buildAttachments();
+    const prisma = buildPrisma({ messagePages: [[]], closedPages: [[closed('échu-1', ['att-1', 'att-2']), closed('échu-2', ['att-3'])]] });
+
+    await anonymizeMessagesOfDeletedAccount(prisma, USER_ID, { attachmentRemover: attachments });
+
+    expect(attachments.deleteAttachment.mock.calls.map(([id]) => id)).toEqual(['att-1', 'att-2', 'att-3']);
+  });
+
+  it('efface leurs traductions partagées — l’échéance d’une conversation les avait gardées', async () => {
+    const table = sharedTranslationTable([
+      sharedTranslationRow({ id: 'échu-fr', messageId: 'échu-1', targetLanguage: 'fr' }),
+      sharedTranslationRow({ id: 'autre', messageId: 'msg-autre-compte' }),
+    ]);
+    const prisma = { ...(buildPrisma({ messagePages: [[]], closedPages: [[closed('échu-1')]] }) as object), sharedTranslation: table.delegate } as unknown as Parameters<typeof anonymizeMessagesOfDeletedAccount>[0];
+
+    await anonymizeMessagesOfDeletedAccount(prisma, USER_ID, { attachmentRemover: buildAttachments() });
+
+    expect(table.remainingIds()).toEqual(['autre']);
+  });
+
+  it('avance par identifiant, et finit : une ligne vidée reste fermée, donc éligible', async () => {
+    const prisma = buildPrisma({ messagePages: [[]], closedPages: [[closed('échu-1')], [closed('échu-2')], []] });
+
+    await anonymizeMessagesOfDeletedAccount(prisma, USER_ID, { attachmentRemover: buildAttachments(), batchSize: 1 });
+
+    expect(closedReads(prisma).map(({ where, orderBy, take }) => ({ id: where.id, orderBy, take }))).toEqual([
+      { id: undefined, orderBy: { id: 'asc' }, take: 1 },
+      { id: { gt: 'échu-1' }, orderBy: { id: 'asc' }, take: 1 },
+      { id: { gt: 'échu-2' }, orderBy: { id: 'asc' }, take: 1 },
+    ]);
+  });
+
+  it('une fournée qui résiste n’arrête ni les suivantes, ni la réécriture du nom', async () => {
+    const attachments = buildAttachments();
+    attachments.deleteAttachment.mockRejectedValueOnce(new Error('fichier verrouillé'));
+    const prisma = buildPrisma({ messagePages: [[]], closedPages: [[closed('échu-1', ['att-1'])], [closed('échu-2')], []] });
+    (prisma as any).message.updateMany.mockRejectedValueOnce(new Error('Mongo indisponible'));
+
+    await anonymizeMessagesOfDeletedAccount(prisma, USER_ID, { attachmentRemover: attachments, batchSize: 1 });
+
+    expect(closedWrites(prisma).map(({ where }) => where.id.in)).toEqual([['échu-1'], ['échu-2']]);
     expect((prisma as any).participant.updateMany).toHaveBeenCalled();
   });
 });

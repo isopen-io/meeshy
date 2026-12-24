@@ -2,6 +2,9 @@
  * Types pour le systeme de signalement (Report)
  */
 
+// Les messages joints à un signalement (#26336)
+export * from './report-evidence.js';
+
 /**
  * Type de contenu signale
  */

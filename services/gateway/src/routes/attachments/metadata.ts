@@ -28,6 +28,8 @@ import { messageRefusesPlainErasure, SIGNAL_CHANNEL_REFUSAL } from '../../servic
 import { AUTH_ERROR_CODES } from '../../utils/auth-error-codes';
 import { createHash } from 'crypto';
 import { signAttachmentsForReader } from '../../services/attachments/signServedAttachments';
+import { backgroundFileDetail } from '../../services/attachments/backgroundFileDetail';
+import { isBackgroundFile } from '../../services/attachments/backgroundFileReading';
 import { readerFileUrlSignerFromEnv } from '../../services/attachments/readerFileSignature';
 import { HISTORY_FLOOR_PARTICIPANT_SELECT, loadHistoryFloor, applyHistoryFloor, historyReaderFromAuthContext } from '../../services/historyFloor';
 import { hiddenFromMember } from '../../services/messaging/messageReadAccess';
@@ -294,11 +296,27 @@ export async function registerMetadataRoutes(
 
         const { attachmentId } = request.params as AttachmentParams;
 
-        const stored = await attachmentService.getAttachmentWithMetadata(attachmentId);
-        const reader = stored ? await attachmentDetailReader(request, stored) : null;
-        if (!stored || !reader) {
+        const found = await attachmentService.getAttachmentWithMetadata(attachmentId);
+        const now = new Date();
+        const signer = readerFileUrlSignerFromEnv(now);
+
+        // #26356 — le fichier d'un FOND, qu'aucun message ne porte, a sa loi et sa fiche.
+        if (found && isBackgroundFile(found)) {
+          const background = await backgroundFileDetail(prisma, { attachmentId, request, signer, now });
+          if (!background) return sendNotFound(reply, 'ATTACHMENT_NOT_FOUND', { message: 'Attachment not found' });
+          reply.header('Cache-Control', 'private, no-cache');
+          reply.header('ETag', background.etag);
+          if (request.headers['if-none-match'] === background.etag) return reply.code(304).send();
+          return sendSuccess(reply, { attachment: background.attachment });
+        }
+
+        const reader = found ? await attachmentDetailReader(request, found) : null;
+        if (!found || !reader) {
           return sendNotFound(reply, 'ATTACHMENT_NOT_FOUND', { message: 'Attachment not found' });
         }
+        // La marque d'un ancien fond, parti depuis dans un message, nomme une
+        // conversation que ce lecteur ne connaît pas forcément : elle ne sort pas.
+        const { wallpaperConversationId: _backgroundOf, ...stored } = found;
 
         // #9646 — les adresses d'une pièce protégée sont celles de CE lecteur.
         // Signées, elles changent à chaque pas d'échéance : l'ETag les suit et
@@ -306,7 +324,7 @@ export async function registerMetadataRoutes(
         const [attachment] = await signAttachmentsForReader(prisma, {
           attachments: [stored],
           readerParticipantId: reader.readerParticipantId,
-          signer: readerFileUrlSignerFromEnv(new Date()),
+          signer,
         });
         const signed = attachment !== stored;
         const etag = signed

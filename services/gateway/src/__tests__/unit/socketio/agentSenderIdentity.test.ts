@@ -54,21 +54,24 @@ describe("agentSenderIdentity — le nom que l'agent apprend", () => {
  * recopierait la coalescence ferait rougir ceci avant de fuir en production.
  */
 describe('les deux tuyaux nomment l\'auteur par le site UNIQUE', () => {
-  const source = readFileSync(
-    join(__dirname, '..', '..', '..', 'socketio', 'handlers', 'MessageHandler.ts'),
-    'utf-8'
-  );
+  const handlerSource = (file: string): string =>
+    readFileSync(join(__dirname, '..', '..', '..', 'socketio', 'handlers', file), 'utf-8');
+  const tuyaux = handlerSource('MessageHandler.ts');
+  const annonce = handlerSource('agentMessageNotification.ts');
+  const compositions = (source: string) => source.match(/\.\.\.agentSenderIdentity\(message\.sender\)/g) ?? [];
 
-  // #12822 — les deux tuyaux remettent le message à `_notifyAgent`, qui compose
-  // l'identité UNE fois (et tait un message chiffré au repos avant de la composer).
+  // #12822, #26387 — les deux tuyaux remettent le message à `_notifyAgent`, et
+  // l'annonce compose l'identité UNE fois, après avoir tu ce que l'agent ne lit pas.
   it('compose l’identité à un seul site, que les deux tuyaux appellent', () => {
-    const compositions = source.match(/\.\.\.agentSenderIdentity\(message\.sender\)/g) ?? [];
-    const appels = source.match(/await this\._notifyAgent\(message\)/g) ?? [];
-    expect(compositions).toHaveLength(1);
-    expect(appels).toHaveLength(2);
+    expect(compositions(annonce)).toHaveLength(1);
+    expect(compositions(tuyaux)).toHaveLength(0);
+    expect(tuyaux.match(/await this\._notifyAgent\(message\)/g) ?? []).toHaveLength(2);
+    expect(tuyaux.match(/return notifyAgentOfMessage\(/g) ?? []).toHaveLength(1);
   });
 
   it('ne recompose plus le nom à la main', () => {
-    expect(source).not.toContain('senderDisplayName: message.sender?.displayName');
+    for (const source of [tuyaux, annonce]) {
+      expect(source).not.toMatch(/senderDisplayName:/);
+    }
   });
 });

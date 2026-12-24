@@ -90,6 +90,10 @@ export type FamilleDePorte =
 
 export const PORTES_DELIBEREMENT_LARGES: ReadonlyMap<string, string> = new Map([
   [
+    'services/attachments/backgroundFileReading.ts#clause:...seatWhere(reader), userId: file.uploadedBy, conversationId: file.w...',
+    "Décidé large (#26356) : qui a envoyé le fichier d'un fond de conversation lit TOUJOURS son propre fichier, parti ou banni compris. La clause n'autorise que lui, puisqu'elle exige `userId: file.uploadedBy`, et rend le siège que l'adresse signée doit nommer. Tout autre lecteur passe par `memberReading`, qui épelle la loi.",
+  ],
+  [
     'routes/conversations/sharing-invite.ts#clause:id: verdict.participantId',
     "Aucun APPELANT : `POST …/invite` relit, par sa clé primaire, la ligne que `admitConversationMember` VIENT d'écrire pour la personne ajoutée (#4557) — l'identifiant sort du verdict de l'admission, jamais de la requête. La lecture n'autorise rien : l'appartenance de l'inviteur, son rang et l'entrée de la cible sont jugés en amont, et elle ne sert qu'à composer la réponse par `serializeConversationParticipant`.",
   ],

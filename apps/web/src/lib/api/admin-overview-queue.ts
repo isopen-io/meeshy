@@ -3,6 +3,7 @@ import * as adminEndpoints from '@meeshy/shared/api/endpoints/admin';
 import { asRecord } from './admin';
 import { decodeNamePreview, type AdminNamePreview } from './admin-name-preview';
 import { listOf, readAdmin, rowsOf, servedCount, servedText, type AdminReadParams } from './admin-overview';
+import { reportedContentIsGone } from './admin-reports';
 import type { ApiResult } from './http';
 
 /**
@@ -103,7 +104,7 @@ function decodeRecentReport(raw: unknown): AdminRecentReport | null {
             kind: servedText(entity.type),
             label: servedText(entity.label),
             owner: decodePersonName(entity.owner),
-            deleted: entity.deleted === true,
+            deleted: reportedContentIsGone(entity),
           },
   };
 }

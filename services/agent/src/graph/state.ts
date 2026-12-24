@@ -9,6 +9,8 @@ export type MessageEntry = {
   timestamp: number;
   replyToId?: string;
   originalLanguage?: string;
+  /** Fin de la durée de vie du message (ms), quand il en a une (#26334). */
+  lifetimeEndsAt?: number;
 };
 
 export type TraitValue = {

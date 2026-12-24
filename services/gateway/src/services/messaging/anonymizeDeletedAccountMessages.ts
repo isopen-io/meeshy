@@ -1,12 +1,15 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { AttachmentService } from '../attachments/AttachmentService';
+import { destroyLapsedCopiesOf } from '../evidence/messageVault';
 import {
   applyMessageRemovalEffects,
   type RetractedNotificationAnnouncer,
 } from './messageRemovalEffects';
 import { getSharedNotificationService } from '../notifications/notification-service-registry';
 import { DELETED_ACCOUNT_DISPLAY_NAME } from './deletedAccountDisplayName';
+import { uploadRootFromEnv } from './sealMessageAttachments';
+import { eraseSharedTranslations } from './sharedTranslationErasure';
 
 const log = enhancedLogger.child({ module: 'anonymizeDeletedAccountMessages' });
 
@@ -46,6 +49,24 @@ const log = enhancedLogger.child({ module: 'anonymizeDeletedAccountMessages' });
  * des réactions d'AUTRES comptes sur ce message, pas le contenu du compte
  * purgé.
  *
+ * ─── LES MESSAGES DÉJÀ FERMÉS ONT GARDÉ LEUR TEXTE (#26372) ──────────────
+ *
+ * `deletedAt` retire un message de la vue, il ne vide pas la ligne : un
+ * « supprimer pour tous » garde son texte, et la durée de vie d'une
+ * conversation (#26334) pose `deletedAt` sur chaque message échu en le
+ * CONSERVANT. Une purge qui ne lit que `deletedAt: null` laisse donc derrière
+ * elle tout ce que le compte avait supprimé ou laissé échoir. La seconde passe
+ * les reprend : contenu, fichiers et traductions partagées partent ; la date
+ * de retrait et les effets, déjà rendus à la fermeture, ne se rejouent pas.
+ *
+ * Elle vient APRÈS la première : un message qui échoit pendant celle-ci — le
+ * balayage tourne chaque minute — est fermé par lui, et serait manqué par les
+ * deux dans l'ordre inverse.
+ *
+ * Ce que le coffre garde de ses messages échus (#26336) part ensuite, sauf ce
+ * qu'un signalement a pris. Une copie qui résiste a déjà son échéance : chaque
+ * passe du coffre y revient.
+ *
  * ─── `Participant.displayName` — la décision produit ouverte de l'issue ──
  *
  * `Participant.displayName` est une copie dénormalisée par conversation,
@@ -66,6 +87,8 @@ export interface AnonymizeDeletedAccountMessagesOptions {
   batchSize?: number;
   /** Injecté par les tests ; en production c'est `AttachmentService`. */
   attachmentRemover?: DeletedAccountMessageAttachmentRemover;
+  /** Le dossier des fichiers, où vit aussi le coffre ; celui du processus par défaut. */
+  uploadRoot?: string;
 }
 
 export { DELETED_ACCOUNT_DISPLAY_NAME };
@@ -80,6 +103,22 @@ interface DeletedAccountMessageRow {
   attachments: Array<{ id: string; mimeType: string | null }>;
 }
 
+/** Ce que la purge retire d'une ligne `Message` — jamais la ligne elle-même : le fil des autres survit. */
+export const DESTROYED_CONTENT = {
+  content: '',
+  encryptedContent: null,
+  encryptionMetadata: null,
+  translations: null,
+  metadata: null,
+} as const;
+
+/** Ne rejette jamais : un fichier qui résiste ne retient ni son message, ni les suivants. */
+const removeFiles = (
+  attachments: ReadonlyArray<{ readonly id: string }>,
+  attachmentRemover: DeletedAccountMessageAttachmentRemover,
+): Promise<unknown> =>
+  Promise.allSettled(attachments.map((attachment) => attachmentRemover.deleteAttachment(attachment.id)));
+
 async function anonymizeOne(
   prisma: PrismaClient,
   message: DeletedAccountMessageRow,
@@ -93,22 +132,12 @@ async function anonymizeOne(
   // personne. Dans l'autre sens, un effacement réussi suivi d'une
   // suppression de fichier en échec laisserait le fichier orphelin pour
   // toujours (la ligne ne redeviendrait plus jamais éligible).
-  if (message.attachments.length > 0) {
-    await Promise.allSettled(
-      message.attachments.map((attachment) => attachmentRemover.deleteAttachment(attachment.id)),
-    );
-  }
+  await removeFiles(message.attachments, attachmentRemover);
 
   try {
     await prisma.message.update({
       where: { id: message.id },
-      data: {
-        content: '',
-        encryptedContent: null,
-        translations: null,
-        metadata: null,
-        deletedAt: new Date(),
-      },
+      data: { ...DESTROYED_CONTENT, deletedAt: new Date() },
     });
   } catch (err) {
     log.warn('deleted-account message anonymize failed', { messageId: message.id, err });
@@ -138,6 +167,48 @@ async function anonymizeOne(
   }
 
   return true;
+}
+
+/**
+ * Vide les messages que le compte avait DÉJÀ fermés (#26372).
+ *
+ * Le curseur est l'identifiant, jamais « ce qui reste à vider » : une ligne
+ * vidée garde son `deletedAt`, donc répond encore au `where`, et la fournée
+ * tournerait sans fin sur elle.
+ */
+async function emptyClosedMessages(
+  prisma: PrismaClient,
+  participantIds: string[],
+  batchSize: number,
+  attachmentRemover: DeletedAccountMessageAttachmentRemover,
+): Promise<void> {
+  let after: string | undefined;
+
+  for (;;) {
+    const batch = await prisma.message.findMany({
+      where: {
+        senderId: { in: participantIds },
+        deletedAt: { not: null },
+        ...(after ? { id: { gt: after } } : {}),
+      },
+      select: { id: true, attachments: { select: { id: true } } },
+      orderBy: { id: 'asc' },
+      take: batchSize,
+    });
+    if (batch.length === 0) return;
+
+    const messageIds = batch.map((message) => message.id);
+    await removeFiles(batch.flatMap((message) => message.attachments), attachmentRemover);
+    try {
+      await prisma.message.updateMany({ where: { id: { in: messageIds } }, data: { ...DESTROYED_CONTENT } });
+    } catch (err) {
+      log.warn('deleted-account closed messages not emptied', { count: messageIds.length, err });
+    }
+    await eraseSharedTranslations(prisma, { messageIds });
+
+    if (batch.length < batchSize) return;
+    after = messageIds[messageIds.length - 1];
+  }
 }
 
 /**
@@ -208,7 +279,12 @@ export async function anonymizeMessagesOfDeletedAccount(
 
       if (batch.length < batchSize) break;
     }
+
+    await emptyClosedMessages(prisma, participantIds, batchSize, attachmentRemover);
   }
+
+  await destroyLapsedCopiesOf({ prisma, uploadRoot: options.uploadRoot ?? uploadRootFromEnv() }, userId)
+    .catch((err) => log.warn('deleted-account lapsed copies not destroyed', { userId, err }));
 
   // Réécrit le nom affiché sur TOUTES les lignes du compte, y compris celles
   // des conversations sans aucun message vivant à anonymiser.

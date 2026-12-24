@@ -311,7 +311,7 @@ export type PorteHorsRegle = PorteLitterale | PorteDeleguee;
  * l'arbitrage tenable ici : `'*'` et `Access-Control-Allow-Credentials: true`
  * s'excluent PAR SPÉCIFICATION, et cette porte ne pose pas le second — aucun
  * cookie ni en-tête d'autorisation ne voyage dessus, l'autorisation y est
- * portée par le handler (`resolveAttachmentReadVerdict`), jamais par
+ * portée par le handler (`resolveAttachmentBytesVerdict`), jamais par
  * l'origine. Ce n'est pas une fuite ; c'est une surface de décision qui
  * n'obéit pas à la règle unique, et c'est exactement ce qu'il fallait rendre
  * visible.
@@ -327,7 +327,7 @@ export const PORTES_HORS_REGLE: readonly PorteHorsRegle[] = Object.freeze([
       "le `Cross-Origin-Resource-Policy: cross-origin` posé au même endroit, sans quoi Helmet laisse " +
       "`same-origin` et Chrome bloque la ressource (ERR_BLOCKED_BY_RESPONSE.NotSameOrigin, avatars cassés " +
       "au rechargement). Inerte pour une requête créditée — pas d'`…-Credentials` — et l'accès aux octets " +
-      "est jugé par `resolveAttachmentReadVerdict` (participation à la conversation + cycle de vie du " +
+      "est jugé par `resolveAttachmentBytesVerdict` (participation à la conversation + cycle de vie du " +
       "message porteur), jamais par l'origine.",
   },
   {

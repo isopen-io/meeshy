@@ -7,6 +7,7 @@
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { TranslationTarget } from '@meeshy/shared/types/translation-request';
+import { attachmentSideContentIsProducible } from '../attachments/attachmentSideContentAdmission';
 import type { MessageTranslationService } from '../message-translation/MessageTranslationService';
 import { loadTranslatableMessage } from '../messaging/atRestTranslationSource';
 import { MediaCaptionTranslationService } from '../posts/MediaCaptionTranslationService';
@@ -42,8 +43,12 @@ export function translationLauncher(prisma: PrismaClient, pipeline: MessagePipel
   const launchers: Readonly<Record<TranslationTarget['kind'], LaunchTranslation>> = {
     message: launchMessage,
     // Demandé, pas accordé : `processAudioAttachment` ne clone qu'avec l'accord de l'auteur (#26323).
+    // Un vocal protégé se dit dans une voix neutre : il n'apprend à aucun modèle qui lui survivrait.
     attachment: async ({ target, targetLanguage }) =>
-      (await pipeline.translateAttachment(target.id, { targetLanguages: [targetLanguage], generateVoiceClone: true })) !== null,
+      (await pipeline.translateAttachment(target.id, {
+        targetLanguages: [targetLanguage],
+        generateVoiceClone: await attachmentSideContentIsProducible(prisma, target.id),
+      })) !== null,
     post: launchPost,
     'story-text': launchPost,
     comment: async ({ target, targetLanguage }) => {

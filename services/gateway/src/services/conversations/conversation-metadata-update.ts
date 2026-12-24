@@ -40,7 +40,10 @@ export type ConversationMetadataChanges = Partial<Pick<
   | 'messageLifetimeSeconds' | 'sharedBackground'
 >>;
 
-/** Le corps tel que les deux routes le reçoivent — tous les champs facultatifs. */
+/**
+ * Le corps tel que les deux routes le reçoivent — tous les champs facultatifs. Les deux
+ * réglages communs, en fin de liste, ne viennent que de la route de MEMBRE.
+ */
 export type ConversationMetadataBody = {
   readonly title?: string;
   readonly description?: string;

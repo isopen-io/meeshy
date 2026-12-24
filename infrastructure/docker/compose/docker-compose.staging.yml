@@ -531,6 +531,11 @@ services:
       # unsetOrNull('liftedAt'), témoin sur documents Mongo vert). Production :
       # toujours désarmée, feu vert du porteur et sauvegarde vérifiée d'abord.
       - RETENTION_PURGE_ENABLED=${RETENTION_PURGE_ENABLED:-true}
+      # #26336 — un message arrivé au bout de sa durée de vie laisse une copie scellée,
+      # gardée treize mois ; un signalement peut joindre des messages. Allumés en staging
+      # (comptes de test seulement), éteints en production (décision ouverte #26375).
+      - LAPSED_MESSAGES_KEPT=${LAPSED_MESSAGES_KEPT:-true}
+      - REPORT_EVIDENCE_ENABLED=${REPORT_EVIDENCE_ENABLED:-true}
       # #26132 — la purge quotidienne des jetons push retirés depuis 90 jours (armée en staging).
       - PUSH_TOKEN_PURGE_ENABLED=${PUSH_TOKEN_PURGE_ENABLED:-true}
       # #10175 (L19) — le push d'une étape du jeu franchie app fermée : détection, ligne de

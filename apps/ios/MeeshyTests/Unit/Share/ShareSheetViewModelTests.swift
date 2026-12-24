@@ -1,6 +1,7 @@
 import XCTest
 @testable import Meeshy
 @testable import MeeshySDK
+import MeeshyUI
 
 // MARK: - Doublures
 
@@ -582,5 +583,20 @@ final class ShareSheetViewModelTests: XCTestCase {
         await sut.load()
 
         XCTAssertEqual(sut.selection.map(\.id), ["conv:c2"])
+    }
+
+    // MARK: - La matière de la feuille (#26364)
+
+    func test_theSheetVeil_letsTheContextShowThrough_onlyWhenItMay() {
+        func veil(ownsItsSheet: Bool = true, seesThrough: Bool = true, reduceTransparency: Bool = false, increasedContrast: Bool = false) -> Double {
+            ShareSheetSurface.veilOpacity(ownsItsSheet: ownsItsSheet, canSeeThrough: seesThrough,
+                                          reduceTransparency: reduceTransparency, increasedContrast: increasedContrast)
+        }
+        XCTAssertLessThan(veil(), 1)
+        XCTAssertGreaterThanOrEqual(veil(), MeeshyOpacity.strong, "Un peu translucide : le texte reste lisible.")
+        XCTAssertEqual(veil(ownsItsSheet: false), 1, "L'extension n'a pas de feuille à elle.")
+        XCTAssertEqual(veil(seesThrough: false), 1, "Avant iOS 16.4, rien n'est à voir au travers.")
+        XCTAssertEqual(veil(reduceTransparency: true), 1)
+        XCTAssertEqual(veil(increasedContrast: true), 1)
     }
 }

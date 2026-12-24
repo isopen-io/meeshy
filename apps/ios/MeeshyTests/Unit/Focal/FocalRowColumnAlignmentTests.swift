@@ -76,8 +76,8 @@ final class FocalRowColumnAlignmentTests: XCTestCase {
                 senderPresence: .offline, senderStoryRing: .none, senderMoodEmoji: nil,
                 accentHex: "#31B6BA", isDark: false, isDirect: true, isRightToLeft: false,
                 isOptimistic: false, isAgentAuthored: false, showsAgentGrammar: false,
-                highlightSearchTerm: nil, mentionDisplayNames: [:], userLanguages: (nil, nil),
-                activeDisplayLangCode: "fr", secondaryLangCode: nil, voiceConsentMissing: false,
+                highlightSearchTerm: nil, mentionDisplayNames: [:],
+                activeDisplayLangCode: "fr", voiceConsentMissing: false,
                 transcription: nil, translatedAudios: [], allAudioItems: [],
                 conversationName: "Conv",
                 availableWidth: Self.rowWidth

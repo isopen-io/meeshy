@@ -1,6 +1,7 @@
 import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { enhancedLogger } from '../../utils/logger-enhanced';
+import { unsetOrNull } from '../../utils/prisma-unset';
 import {
   conversationMessageStatsService,
   statsAuthorKey,
@@ -104,13 +105,13 @@ export interface RemovedMessageRecord {
 const TOKEN_CHARSET = /^[A-Za-z0-9_-]{2,50}$/;
 
 /** `m+<token>` tel que la réécriture des syntaxes explicites le laisse dans le contenu. */
-const SHORT_LINK_PATTERN = /m\+([A-Za-z0-9_-]{2,50})/gi;
+export const SHORT_LINK_PATTERN = /m\+([A-Za-z0-9_-]{2,50})/gi;
 
 /**
  * Les tokens qu'un contenu porte EN CLAIR (`[[url]]` et `<url>` réécrits en
  * `m+<token>` par `processExplicitLinks`).
  */
-function tokensInContent(content: string | null | undefined): string[] {
+export function tokensInContent(content: string | null | undefined): string[] {
   if (!content) return [];
   SHORT_LINK_PATTERN.lastIndex = 0;
   return [...content.matchAll(SHORT_LINK_PATTERN)].map((match) => match[1]);
@@ -258,6 +259,41 @@ async function deactivateOrphanedTrackingLinks(
 }
 
 /**
+ * #26336 — L'ADRESSE qu'un message écrivait survit à son texte : le suivi en
+ * garde une copie par lien, avec qui l'a ouvert. Un message dont le contenu est
+ * détruit emporte les liens qu'aucune autre ligne ne porte. Celui que son auteur
+ * a nommé reste : c'est devenu un objet à lui, que cette personne gère.
+ *
+ * Une copie TRANSFÉRÉE garde le `m+<token>` dans une autre conversation, et rien
+ * n'y mène depuis le lien. Il quitte donc celle-ci : ni cette passe ni la fin
+ * d'un autre message d'ici ne le trouvera plus. Une adresse brute n'est pas
+ * concernée, elle prend un lien à elle dans chaque conversation.
+ */
+export async function eraseOrphanedTrackingLinks(prisma: PrismaClient, message: LinkBearer): Promise<void> {
+  const tokens = trackingTokensOfMessage(message);
+  if (tokens.length === 0) return;
+  const linksOfThisConversation = { targetType: 'EXTERNAL', conversationId: message.conversationId } as const;
+  const travelling = tokensInContent(message.content);
+  if (travelling.length > 0 && (await prisma.message.findFirst({ where: { forwardedFromId: message.id }, select: { id: true } }))) {
+    await prisma.trackingLink.updateMany({
+      where: { token: { in: travelling }, ...linksOfThisConversation },
+      data: { conversationId: null, messageId: null },
+    });
+  }
+
+  const referenced = await tokensStillReferenced(prisma, message, tokens, 'any');
+  const orphaned = await prisma.trackingLink.findMany({
+    where: { token: { in: tokens.filter((token) => !referenced.has(token)) }, ...linksOfThisConversation, ...unsetOrNull('name') },
+    select: { id: true },
+    take: tokens.length,
+  });
+  const ids = orphaned.map(({ id }) => id);
+  if (ids.length === 0) return;
+  await prisma.trackingLinkClick.deleteMany({ where: { trackingLinkId: { in: ids } } });
+  await prisma.trackingLink.deleteMany({ where: { id: { in: ids } } });
+}
+
+/**
  * `lastMessageAt` ramené au dernier message VIVANT de la conversation.
  *
  * Sans ce recalcul, la liste des conversations reste triée sur l'horodatage
@@ -364,6 +400,15 @@ export async function applyMessageRemovalEffects(
   // BEST-EFFORT à l'intérieur de l'unité même (`eraseSharedTranslations`) :
   // elle ne lève jamais, donc aucun `try` ici.
   if (!options.keepsContent) await eraseSharedTranslations(prisma, { messageIds: [message.id] });
+
+  // #26334 — ses enveloppes chiffrées en attente, quelle que soit la cause : un
+  // appareil éteint au moment du retrait les recevait à son retour, trente jours
+  // durant. Le relais les tait déjà à la lecture ; ici elles cessent d'exister.
+  try {
+    await prisma.messageEnvelope.deleteMany({ where: { messageId: message.id } });
+  } catch (err) {
+    log.warn('message removal: envelope erasure failed', { messageId: message.id, err });
+  }
 
   // La QUATRIÈME copie résiduelle du texte, et la seule qui vivait hors de
   // Mongo (#16706). Cette unité en balayait déjà trois — le cache du

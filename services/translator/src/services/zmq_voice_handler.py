@@ -197,7 +197,10 @@ class VoiceHandler:
             }
 
             if job.status.value == 'completed' and job.result:
-                response['result'] = job.result
+                pipeline_result = getattr(job, '_pipeline_result', None)
+                response['result'] = (
+                    await asyncio.to_thread(pipeline_result.to_published_dict) if pipeline_result else job.result
+                )
             elif job.error:
                 response['error'] = job.error
                 response['errorCode'] = job.error_code
@@ -205,6 +208,8 @@ class VoiceHandler:
             # Publier via ZMQ PUB
             if self.pub_socket:
                 await self.pub_socket.send(json.dumps(response).encode('utf-8'))
+                if getattr(job, 'forgets_tracks', False) is True and job._pipeline_result:
+                    await asyncio.to_thread(job._pipeline_result.forget_tracks)
                 logger.info(
                     f"📤 [TRANSLATOR] Translation job completed: {job.id} "
                     f"(status={job.status.value})"

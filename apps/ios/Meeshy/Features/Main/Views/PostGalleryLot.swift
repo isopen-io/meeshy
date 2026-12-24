@@ -181,33 +181,22 @@ nonisolated struct GallerySceneCaption: Equatable {
     let origin: SceneCaption.Origin
     let mediaId: String?
 
-    /// Le contenu que la rangée et la feuille traduisent : celui qui est AFFICHÉ,
+    /// Le contenu que la marque et la feuille traduisent : celui qui est AFFICHÉ,
     /// jamais son voisin, même à chaînes égales.
-    func source(in post: FeedPost) -> CaptionTranslationSource? {
-        CaptionTranslationSource.of(origin: origin, post: post, mediaId: mediaId)
+    func content(in post: FeedPost) -> TranslatableContent? {
+        switch origin {
+        case .carrierText:
+            return TranslatableContent(post: post)
+        case .mediaCaption:
+            return post.media.first { $0.id == mediaId }
+                .flatMap { TranslatableContent(captionOf: $0, in: .post(postId: post.id, commentId: nil)) }
+        }
     }
 
-    /// **La langue affichée, résolue UNE fois** — le choix du lecteur, sinon la
-    /// descente du Prisme. Le texte ET le drapeau actif la lisent : deux
-    /// résolutions parallèles marqueraient « Français » actif sur un texte
-    /// portugais.
-    func displayedLanguage(in post: FeedPost,
-                           preferredLanguages: [String],
-                           chosenLanguage: String?) -> String? {
-        chosenLanguage ?? source(in: post)?.displayedLanguage(preferredLanguages: preferredLanguages)
-    }
-
-    /// **Le texte servi, lu DEPUIS la langue affichée** — site unique du lot et du
-    /// bloc de légende. Une langue sans texte connu rend le contenu, jamais une
-    /// légende vide.
-    func servedText(in post: FeedPost, fallback: String, language: String?) -> String {
-        guard let source = source(in: post) else { return fallback }
-        return CaptionTranslationOffer.carrierText(
-            content: source.text,
-            originalLanguage: source.originalLanguage,
-            translations: source.translations,
-            language: language
-        )
+    /// Le texte que le lot sert avant tout choix : la descente des réglages.
+    func servedText(in post: FeedPost, fallback: String, preferredLanguages: [String]) -> String {
+        guard let content = content(in: post) else { return fallback }
+        return content.text(in: content.automaticLanguage(preferredLanguages))
     }
 }
 
@@ -453,11 +442,7 @@ nonisolated struct PostGalleryLot {
         let anchor = legende.map { GallerySceneCaption(origin: $0.origin, mediaId: mediaId) }
         let caption = legende.map { legende in
             let ancre = GallerySceneCaption(origin: legende.origin, mediaId: mediaId)
-            return ancre.servedText(in: post,
-                                    fallback: legende.text,
-                                    language: ancre.displayedLanguage(in: post,
-                                                                      preferredLanguages: preferredLanguages,
-                                                                      chosenLanguage: nil))
+            return ancre.servedText(in: post, fallback: legende.text, preferredLanguages: preferredLanguages)
         }
         return ScenePage(item: item, attachment: attachment, anchor: anchor, caption: caption)
     }
@@ -470,7 +455,7 @@ nonisolated struct PostGalleryLot {
             scenes: [:],
             sceneCaptions: [:],
             // `captionMap` est le chemin simple, `captionServings` le chemin
-            // riche qui porte les alternatives de langue.
+            // riche qui dit ce qui se traduit.
             captionServings: SocialMediaCaption.serving(for: post.media, carrier: .from(post: post),
                                                         preferredLanguages: preferredLanguages),
             captionMap: SocialMediaCaption.map(for: post.media, carrierText: post.displayContent,

@@ -126,6 +126,7 @@ function makePrisma(): any {
     // les trois `findMany` ci-dessus.
     conversation: {
       findMany: jest.fn<any>(),
+      findUnique: jest.fn<any>(async () => ({ messageLifetimeSeconds: null })),
       count: jest.fn<any>(),
     },
     message: {

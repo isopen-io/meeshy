@@ -98,6 +98,11 @@ describe('decodeAdminRecentReports', () => {
     ]);
   });
 
+  test('un contenu disparu se dit disparu, sauf quand son extrait est encore servi (#26371)', () => {
+    const gone = (excerpt: string | null) => ({ ...report, reportedEntity: { ...report.reportedEntity, deleted: true, excerpt } });
+    expect((decodeAdminRecentReports([gone(null), gone('menace')]) ?? []).map((row) => row.entity?.deleted)).toEqual([true, false]);
+  });
+
   test('un signalement sans entité résolue reste lisible : l’entité est `null`', () => {
     const [row] = decodeAdminRecentReports([{ ...report, reportedEntity: null }]) ?? [];
     expect(row?.entity).toBeNull();

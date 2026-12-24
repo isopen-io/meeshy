@@ -338,7 +338,8 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // #10789 — le renvoi d'une pièce chiffrée relit son message porteur : trois identifiants, jamais l'expéditeur.
   'messaging/e2eeSendAdmission.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'messaging/readStatusSummaries.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
-  'messaging/anonymizeDeletedAccountMessages.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  // 1 → 2 (#26372) : la passe des messages déjà supprimés ou échus ne lit que leurs identifiants et leurs fichiers.
+  'messaging/anonymizeDeletedAccountMessages.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
   // #12638 — `loadPoll` sonde l'existence du message du sondage (`select: { id: true }`).
   'polls/pollService.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #19960 — « quelqu'un d'autre tient-il cette clé ? », la SEULE lecture du
@@ -351,6 +352,7 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // #11381 — le texte à retraduire (colonnes au repos seules, jamais `sender`).
   'messaging/atRestTranslationSource.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'translation-requests/requestedContent.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  'messaging/translationReadGate.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #7451 — la fenêtre du gel : `select: { id: true }`, rien d'autre.
   'messaging/freezeMessageStatus.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #7740 — anti-répétition de Global : `select: { content: true }`, aucun expéditeur.
@@ -447,7 +449,7 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // #16557 — la troisième lecture est celle de `loadMessageReadableByReader` (la forme « demande »), même projection sans contenu.
   'messaging/messageReadAccess.ts': { kind: 'exempt', reads: 4, why: DOES_NOT_SELECT_SENDER },
   'messaging/messageNotificationFanOut.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
-  // #26334 — la seconde demande si une copie transférée du message échu existe : son identifiant, rien d'autre.
+  // #26334, #26336 — la seconde demande si une copie transférée du message échu existe : son identifiant, rien d'autre.
   'messaging/messageRemovalEffects.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
   // #7377 — la pose d'une étoile : `STAR_ADMISSION_MESSAGE_SELECT`, les seules
   // colonnes du verdict (identifiant, conversation, type, dates, protection),
@@ -486,7 +488,9 @@ const SERVICE_SURFACES: Record<string, Classification> = {
       "La lecture des réponses emportées (#8630) suit la passe qui les découvre, avec le même `select`.",
   },
   // #26334 — l'expéditeur est lu À PART (`accountsOf`), jamais par la relation.
+  'e2ee/E2EEEnvelopeRelay.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'MessageLifetimeSweepService.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  'evidence/LapsedMessageSettlementService.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'messaging/messageLifetime.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'CallService.ts': {
     kind: 'exempt',

@@ -425,6 +425,13 @@ struct ConversationRowPassContext {
         self.preferredContentLanguages = preferredContentLanguages
         self.autoPreviewIds = Set(orderedConversationIds.prefix(max(0, autoPreviewLimit)))
     }
+
+    /// Les langues que l'aperçu de CETTE conversation montre sans geste (#26314) : aucune par défaut.
+    func displayedLanguages(in conversationId: String, store: TranslationDisplayStore = .shared) -> [String] {
+        ReaderPrism.displayed(
+            readerLanguages: preferredContentLanguages, kind: .message, settings: store.settings(for: conversationId),
+            interfaceLanguage: AppGroupInterfaceLanguageStore().publishedCode)
+    }
 }
 
 // MARK: - Row interaction metrics

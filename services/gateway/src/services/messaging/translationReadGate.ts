@@ -24,7 +24,12 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import type { HistoryReader } from '../historyFloor';
-import { loadMessageReadableByReader } from './messageReadAccess';
+import {
+  READER_VISIBLE_MESSAGE_SELECT,
+  contentStillVisibleToReader,
+  loadMessageReadableByReader,
+  readerParticipationForMessage,
+} from './messageReadAccess';
 
 const log = enhancedLogger.child({ module: 'translationReadGate' });
 
@@ -38,6 +43,32 @@ export async function readerMayTranslateMessage(
     return (await loadMessageReadableByReader(prisma, { reader, messageId, now })) !== null;
   } catch (error) {
     log.warn('translation read law unreadable — refused', { messageId, error });
+    return false;
+  }
+}
+
+/**
+ * LE VOCAL D'UN MESSAGE — la même lecture, la vue unique en moins (#21818). Un texte
+ * à vue unique déjà ouvert ne se rend plus ; un VOCAL à vue unique, lui, ne se traduit
+ * qu'APRÈS son ouverture. Cette porte juge donc tout le reste (participation,
+ * plancher, masquage, décomptes), et l'appelant DOIT juger l'ouverture ensuite par
+ * `sideContentProducibleForReader`.
+ */
+export async function readerMayTranslateVoiceOfMessage(
+  prisma: PrismaClient,
+  params: { readonly reader: HistoryReader | null; readonly messageId: string; readonly now: Date },
+): Promise<boolean> {
+  const { reader, messageId, now } = params;
+  if (!reader) return false;
+  try {
+    const message = await prisma.message.findUnique({ where: { id: messageId }, select: READER_VISIBLE_MESSAGE_SELECT });
+    // `isViewOnce: false` ci-dessous tait aussi la garde d'une vue unique brûlée : elle se juge ici.
+    if (!message || message.viewOnceBurnedAt) return false;
+    const participation = await readerParticipationForMessage(prisma, { reader, message, now, whenHidingUnreadable: 'refuse' });
+    if (!participation) return false;
+    return await contentStillVisibleToReader(prisma, { readerParticipantId: participation.id, message: { ...message, isViewOnce: false }, now });
+  } catch (error) {
+    log.warn('voice translation read law unreadable — refused', { messageId, error });
     return false;
   }
 }

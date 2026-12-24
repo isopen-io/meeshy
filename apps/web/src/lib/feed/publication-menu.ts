@@ -69,13 +69,15 @@
  * publication d'un autre (avant « Retirer ») ; la passerelle garde la
  * hiérarchie entre rôles (403), un refus se défait et s'annonce.
  */
-export type PostMenuEntry = 'open' | 'copyText' | 'share' | 'saveMedia' | 'imager' | 'save' | 'views' | 'pin' | 'edit' | 'comments' | 'delete' | 'remove' | 'report';
+export type PostMenuEntry = 'open' | 'copyText' | 'translate' | 'share' | 'saveMedia' | 'imager' | 'save' | 'views' | 'pin' | 'edit' | 'comments' | 'delete' | 'remove' | 'report';
 
 export function postMenuEntries(params: {
   readonly viewerId: string | null;
   readonly authorId: string | undefined;
   readonly isDetail: boolean;
   readonly hasText: boolean;
+  /** « TRADUIRE » (#26315) ouvre la feuille de traduction. Absent ⇒ non. */
+  readonly canTranslate?: boolean;
   readonly canShare: boolean;
   readonly canSave: boolean;
   /** ADMIN/BIGBOSS — la seule personne à qui « Vues » s'offre sur un post ou un réel. */
@@ -110,6 +112,7 @@ export function postMenuEntries(params: {
   return [
     ...(isDetail ? [] : (['open'] as const)),
     ...(hasText ? (['copyText'] as const) : []),
+    ...(params.canTranslate === true ? (['translate'] as const) : []),
     ...(canShare && params.shareInRail !== true ? (['share'] as const) : []),
     ...(params.canSaveScene === true ? (['saveMedia'] as const) : []),
     ...(params.canImage === true && params.imagerInRail !== true ? (['imager'] as const) : []),

@@ -73,7 +73,7 @@ final class EndToEndPeerMessageReadingTests: XCTestCase {
         let loader = ConversationListPreviewLoader(
             messageService: service,
             cache: MockConversationPreviewCache(messages: .empty, translations: [:]),
-            readerPrism: { ["fr"] },
+            readerPrism: { _ in ["fr"] },
             isLocked: { _ in false },
             endToEnd: aliceDevice,
             locksDidChange: Empty<Void, Never>().eraseToAnyPublisher(),

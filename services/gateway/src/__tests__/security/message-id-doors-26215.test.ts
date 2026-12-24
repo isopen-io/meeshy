@@ -50,6 +50,8 @@ const RECEIPTS: Guarded = { law: 'loadReaderHistoryFloor', at: 'routes/conversat
 const POLL: Guarded = { law: 'messageOpenedByHistory', at: 'routes/conversations/polls.ts#admitPoll', via: 'admitPoll' };
 /** Une pièce désignée par son identifiant suit le message qui la porte. */
 const PIECE_BYTES: Guarded = { law: 'loadHistoryFloor', at: 'services/attachments/attachmentReadVerdict.ts#memberReadVerdict', via: 'resolveAttachmentReadVerdict' };
+/** Ses octets par identifiant : la même loi, que `resolveAttachmentBytesVerdict` complète pour le fond d'une conversation. */
+const PIECE_FILE: Guarded = { ...PIECE_BYTES, via: 'resolveAttachmentBytesVerdict' };
 const PIECE_DETAIL: Guarded = { law: 'loadHistoryFloor', at: 'routes/attachments/metadata.ts#attachmentDetailReader', via: 'attachmentDetailReader' };
 const VOICE_TRANSLATION: Guarded = { law: 'resolveAttachmentReadVerdict', at: 'routes/voice/translation.ts#ensureVoiceAttachmentAccessible' };
 const OWN_UPLOAD: Exempt = { exempt: 'une pièce que l’appelant a lui-même téléversée ; toute autre rend la réponse d’une pièce inconnue' };
@@ -84,8 +86,8 @@ const ROUTES: Readonly<Record<string, Declaration>> = {
   'routes/messages-writes.ts DELETE /messages/:messageId': DELETE,
   'routes/messages-writes.ts POST /attachments/:attachmentId/status': { law: 'openedByHistory' },
   'routes/messages-reads.ts GET /attachments/:attachmentId/status-details': { law: 'loadReaderHistoryFloor' },
-  'routes/attachments/download.ts GET /attachments/:attachmentId': PIECE_BYTES,
-  'routes/attachments/download.ts GET /attachments/:attachmentId/thumbnail': PIECE_BYTES,
+  'routes/attachments/download.ts GET /attachments/:attachmentId': PIECE_FILE,
+  'routes/attachments/download.ts GET /attachments/:attachmentId/thumbnail': PIECE_FILE,
   'routes/attachments/translation.ts POST /attachments/:attachmentId/translate': PIECE_BYTES,
   'routes/attachments/translation.ts POST /attachments/:attachmentId/transcribe': PIECE_BYTES,
   'routes/attachments/metadata.ts GET /attachments/:attachmentId/metadata': PIECE_DETAIL,
@@ -194,10 +196,14 @@ const SOCKET: Readonly<Record<string, Declaration>> = {
   'REQUEST_TRANSLATION.messageId': translation('socketio/MeeshySocketIOManager.ts#_handleTranslationRequest'),
 };
 
+/** #26356 — le fichier d'un fond, le mien ou celui de tous : une seule garde. */
+const BACKGROUND_FILE: Guarded = { law: 'readerMayReadMessage', at: 'services/appearance/backgroundMediaGuard.ts#sentPieceReadable' };
+
 /** Les portes dont le champ ne NOMME ni un message ni une pièce, ou que porte un schéma partagé : le relevé ne les voit pas, leur garde se vérifie ici. */
 const UNNAMED: Readonly<Record<string, Declaration>> = {
   'POST /reports reportedEntityId': { law: 'openedByHistory', at: 'routes/reports/target.ts' },
-  'PUT /user-preferences/conversations/:conversationId appearance.background.attachmentId': { law: 'readerMayReadMessage', at: 'services/appearance/conversationAppearanceGuard.ts#photoAvailable', via: 'validateConversationAppearance', from: 'routes/conversation-preferences.ts' },
+  'PUT /user-preferences/conversations/:conversationId appearance.background.attachmentId': { ...BACKGROUND_FILE, via: 'validateConversationAppearance', from: 'routes/conversation-preferences.ts' },
+  'PUT|PATCH /conversations/:id sharedBackground.background.attachmentId': { ...BACKGROUND_FILE, via: 'decideSharedBackground', from: 'routes/conversations/core-lifecycle.ts' },
   'GET /attachments/file/* adresse signée': { law: 'loadHistoryFloor', at: 'services/attachments/attachmentReadVerdict.ts#memberReadVerdict', via: 'resolveSignedReaderVerdict', from: 'services/attachments/readerFileGate.ts' },
   'GET /attachments/search cursor': PAGE_CURSOR,
   'médias et liens partagés cursor': PAGE_CURSOR,
