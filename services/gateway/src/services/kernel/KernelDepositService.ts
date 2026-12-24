@@ -235,8 +235,8 @@ export class KernelDepositService {
 
   /**
    * La boîte : ce qu'aucune ouverture n'a encore vu. Les dépôts en cours y
-   * comptent leur taille DÉCLARÉE, sinon vingt déclarations sans un octet
-   * empliraient le quota, qui ferme aussi le parcours du code.
+   * comptent leur taille DÉCLARÉE, sinon des déclarations sans un octet la
+   * dépasseraient une fois validées, et le quota avec elle.
    */
   private async requireRoom(tx: KernelTx, vault: VaultEpoch, cipherSize: number): Promise<void> {
     const { pendingPerVault, inboxItems, inboxBytes, tokenTtlMs } = KERNEL_DEPOSIT_LIMITS;
