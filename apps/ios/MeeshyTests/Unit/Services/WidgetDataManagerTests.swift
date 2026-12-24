@@ -142,7 +142,7 @@ final class WidgetDataManagerTests: XCTestCase {
         let sut = WidgetDataManager(
             suiteName: suite,
             stagingDirectories: [],
-            preferredContentLanguages: { preferredLanguages }
+            preferredContentLanguages: { _ in preferredLanguages }
         )
         return (sut, defaults)
     }
@@ -622,7 +622,7 @@ final class WidgetDataManagerTests: XCTestCase {
         let sut = WidgetDataManager(
             suiteName: suite,
             stagingDirectories: [],
-            preferredContentLanguages: { ["fr"] },
+            preferredContentLanguages: { _ in ["fr"] },
             shareDirectoryOwner: { "000000000000000000000u01" },
             shareDirectoryPeople: { _ in [] },
             contentLocks: { locked.ids }
@@ -688,7 +688,7 @@ final class WidgetDataManagerTests: XCTestCase {
         let sut = WidgetDataManager(
             suiteName: suite,
             stagingDirectories: [],
-            preferredContentLanguages: { ["fr"] },
+            preferredContentLanguages: { _ in ["fr"] },
             shareDirectoryOwner: { nil },
             contentLocks: { [] }
         )

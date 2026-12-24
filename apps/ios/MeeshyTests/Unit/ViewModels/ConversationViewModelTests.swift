@@ -1643,16 +1643,16 @@ final class ConversationViewModelTests: XCTestCase {
         XCTAssertNil(result)
     }
 
-    func test_preferredTranslation_returnsManualOverride() {
+    func test_preferredTranslation_servesTheLanguageChosenOnTheMessage() {
         let sut = makeSUT()
         sut.messages = [makeMessage(id: "msg-t", content: "Bonjour")]
-        let override = MessageTranslation(
+        sut.messageTranslations["msg-t"] = [MessageTranslation(
             id: "t-1", messageId: "msg-t",
             sourceLanguage: "fr", targetLanguage: "en",
             translatedContent: "Hello", translationModel: "nllb",
             confidenceScore: 0.95
-        )
-        sut.activeTranslationOverrides["msg-t"] = override
+        )]
+        sut.setBubbleActiveDisplayLanguage("en", for: "msg-t")
 
         let result = sut.preferredTranslation(for: "msg-t")
 
@@ -1660,7 +1660,8 @@ final class ConversationViewModelTests: XCTestCase {
         XCTAssertEqual(result?.targetLanguage, "en")
     }
 
-    func test_preferredTranslation_manualOverrideNilMeansShowOriginal() {
+    func test_preferredTranslation_originalChosen_winsOverAutomaticTranslation() {
+        translateAutomatically()
         let sut = makeSUT()
         sut.messages = [makeMessage(id: "msg-t", content: "Bonjour")]
         sut.messageTranslations["msg-t"] = [
@@ -1671,7 +1672,7 @@ final class ConversationViewModelTests: XCTestCase {
                 confidenceScore: nil
             ),
         ]
-        sut.activeTranslationOverrides["msg-t"] = Optional<MessageTranslation>.none
+        sut.setBubbleActiveDisplayLanguage("fr", for: "msg-t")
 
         let result = sut.preferredTranslation(for: "msg-t")
 
@@ -1679,6 +1680,7 @@ final class ConversationViewModelTests: XCTestCase {
     }
 
     func test_preferredTranslation_respectsSystemLanguagePreference() {
+        translateAutomatically()
         let currentUser = MeeshyUser(
             id: testUserId, username: "testuser",
             systemLanguage: "es"
@@ -1716,6 +1718,7 @@ final class ConversationViewModelTests: XCTestCase {
     }
 
     func test_preferredTranslation_respectsCustomDestinationLanguage() {
+        translateAutomatically()
         // When systemLanguage has no translation available but customDestinationLanguage does,
         // resolution falls through to customDestinationLanguage
         let currentUser = MeeshyUser(
@@ -1763,6 +1766,7 @@ final class ConversationViewModelTests: XCTestCase {
     /// `nil` pour toujours et la bulle ne basculait jamais — l'invalidation est
     /// désormais une propriété du CHAMP, qu'aucun écrivain ne peut oublier.
     func test_preferredTranslation_lateArrival_afterResolvedAsOriginal_returnsTranslation() {
+        translateAutomatically()
         let currentUser = MeeshyUser(
             id: testUserId, username: "testuser",
             systemLanguage: "es"
@@ -1873,32 +1877,23 @@ final class ConversationViewModelTests: XCTestCase {
                       "la ligne persistée sous l'id serveur doit être supprimée")
     }
 
-    /// La bascule MANUELLE court-circuite les quatre caches dans
-    /// `preferredTranslation(for:)` : sans son éviction, un lecteur qui a
-    /// exploré une langue garde le texte d'AVANT l'édition à l'écran
-    /// indéfiniment, alors même que tout le reste est vide.
-    func test_editMessage_dropsTheManualLanguageOverride() async {
+    /// La langue choisie reste, la traduction de l'ANCIEN texte part : l'original s'affiche jusqu'à la nouvelle.
+    func test_editMessage_dropsTheTranslationOfTheOldText_evenWhenChosen() async {
         let sut = makeSUT()
         sut.messages = [makeMessage(id: "msg-edit-local", content: "Bonjour")]
-        // Le geste RÉEL de la vue Langue de l'appui long (ConversationView),
-        // pas une écriture directe du dictionnaire.
-        sut.setActiveTranslation(
-            for: "msg-edit-local",
-            translation: MessageTranslation(
-                id: "t-es", messageId: "msg-edit-local",
-                sourceLanguage: "fr", targetLanguage: "es",
-                translatedContent: "Hola", translationModel: "nllb",
-                confidenceScore: nil
-            )
-        )
-        XCTAssertTrue(sut.activeTranslationOverrides.keys.contains("msg-edit-local"))
+        sut.messageTranslations["msg-edit-local"] = [MessageTranslation(
+            id: "t-es", messageId: "msg-edit-local",
+            sourceLanguage: "fr", targetLanguage: "es",
+            translatedContent: "Hola", translationModel: "nllb",
+            confidenceScore: nil
+        )]
+        sut.setBubbleActiveDisplayLanguage("es", for: "msg-edit-local")
+        XCTAssertEqual(sut.preferredTranslation(for: "msg-edit-local")?.translatedContent, "Hola")
 
         await sut.editMessage(messageId: "msg-edit-local", newContent: "Bonsoir")
 
-        XCTAssertFalse(sut.activeTranslationOverrides.keys.contains("msg-edit-local"),
-                       "la clé est RETIRÉE : présente et nulle, elle graverait un « montre l'original » que le lecteur n'a pas demandé")
         XCTAssertNil(sut.preferredTranslation(for: "msg-edit-local"),
-                     "le Prisme automatique reprend la main et sert l'ORIGINAL")
+                     "une traduction du texte d'avant l'édition ne s'affiche plus")
     }
 
     // MARK: - Ouvrir N'EST PLUS lire (localement) — #7350, I-2
@@ -2305,34 +2300,6 @@ final class ConversationViewModelTests: XCTestCase {
         XCTAssertNotNil(sut.error)
     }
 
-    // MARK: - setActiveTranslation Tests
-
-    func test_setActiveTranslation_storesOverride() {
-        let sut = makeSUT()
-        let translation = MessageTranslation(
-            id: "t-1", messageId: "msg-1",
-            sourceLanguage: "fr", targetLanguage: "en",
-            translatedContent: "Hello", translationModel: "nllb",
-            confidenceScore: nil
-        )
-
-        sut.setActiveTranslation(for: "msg-1", translation: translation)
-
-        let override = sut.activeTranslationOverrides["msg-1"]
-        XCTAssertTrue(sut.activeTranslationOverrides.keys.contains("msg-1"))
-        XCTAssertEqual(override??.translatedContent, "Hello")
-    }
-
-    func test_setActiveTranslation_nilClearsToOriginal() {
-        let sut = makeSUT()
-
-        sut.setActiveTranslation(for: "msg-1", translation: nil)
-
-        let override = sut.activeTranslationOverrides["msg-1"]
-        XCTAssertTrue(sut.activeTranslationOverrides.keys.contains("msg-1"))
-        XCTAssertNil(override as? MessageTranslation)
-    }
-
     // MARK: - Anonymous Session Tests
 
     func test_init_withAnonymousSession_setsSessionTokenOnAPIClient() async {
@@ -2571,6 +2538,7 @@ final class ConversationViewModelTests: XCTestCase {
     // MARK: - Translation Tests (Point 75)
 
     func test_preferredTranslation_fallsToRegionalLanguage() {
+        translateAutomatically()
         let currentUser = MeeshyUser(
             id: testUserId, username: "testuser",
             systemLanguage: "en", regionalLanguage: "de"
@@ -2603,6 +2571,7 @@ final class ConversationViewModelTests: XCTestCase {
     }
 
     func test_preferredTranslation_returnsNilWhenNoMatch() {
+        translateAutomatically()
         let currentUser = MeeshyUser(
             id: testUserId, username: "testuser",
             systemLanguage: "en"
@@ -2633,7 +2602,8 @@ final class ConversationViewModelTests: XCTestCase {
         XCTAssertNil(result, "Should return nil when no translation matches preferred languages")
     }
 
-    func test_activeTranslationOverrides_overridesPreferred() {
+    func test_preferredTranslation_languageChosen_winsOverAutomaticTranslation() {
+        translateAutomatically()
         let currentUser = MeeshyUser(
             id: testUserId, username: "testuser",
             systemLanguage: "en"
@@ -2663,9 +2633,7 @@ final class ConversationViewModelTests: XCTestCase {
                 confidenceScore: nil
             ),
         ]
-        // Override to Japanese even though system language is English
-        let jaTranslation = sut.messageTranslations["msg-o"]!.first(where: { $0.targetLanguage == "ja" })!
-        sut.activeTranslationOverrides["msg-o"] = jaTranslation
+        sut.setBubbleActiveDisplayLanguage("ja", for: "msg-o")
 
         let result = sut.preferredTranslation(for: "msg-o")
 

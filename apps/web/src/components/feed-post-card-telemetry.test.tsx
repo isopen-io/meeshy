@@ -64,7 +64,7 @@ const mount = async (): Promise<HTMLDivElement> => {
       author: { id: 'u-nour', displayName: 'Nour', username: 'nour' },
       content: LONG_ES,
       originalLanguage: 'es',
-      translations: { en: { text: LONG_EN } },
+      translations: { en: { text: LONG_EN }, fr: { text: LONG_EN } },
     } as FeedPost,
     { preferredLanguages: ['fr', 'en'], now: new Date('2026-09-18T12:00:00.000Z') },
   );
@@ -127,12 +127,12 @@ describe('FeedPostCard — les taps dans la carte', () => {
     expect(v2).toHaveLength(1);
   });
 
-  test('la pastille du Prisme : vers l’original ⇒ original_view, retour ⇒ translation_toggle', async () => {
+  test('« Voir en français » ⇒ translation_toggle, « Voir l’original » ⇒ original_view', async () => {
     const host = await mount();
-    await click(host.querySelector('[data-prism-toggle]'));
-    await click(host.querySelector('[data-prism-toggle]'));
-    expect(v2.map((event) => event.action)).toEqual(['original_view', 'translation_toggle']);
-    expect(v2[0]).toMatchObject({ ...located('original_view'), prism: { translated: true } });
+    await click(host.querySelector('[data-content-translation] button'));
+    await click(host.querySelector('[data-content-translation] button'));
+    expect(v2.map((event) => event.action)).toEqual(['translation_toggle', 'original_view']);
+    expect(v2[0]).toMatchObject({ ...located('translation_toggle'), prism: { translated: true } });
   });
 
   test('un clic hors de tout lien d’identité ne dit rien', async () => {

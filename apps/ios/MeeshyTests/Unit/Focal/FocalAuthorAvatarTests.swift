@@ -36,8 +36,8 @@ final class FocalAuthorAvatarTests: XCTestCase {
             senderIsAnonymous: isAnonymous,
             accentHex: "#31B6BA", isDark: false, isDirect: isDirect, isRightToLeft: false,
             isOptimistic: false, isAgentAuthored: false, showsAgentGrammar: false,
-            highlightSearchTerm: nil, mentionDisplayNames: [:], userLanguages: (nil, nil),
-            activeDisplayLangCode: "en", secondaryLangCode: nil, voiceConsentMissing: false,
+            highlightSearchTerm: nil, mentionDisplayNames: [:],
+            activeDisplayLangCode: "en", voiceConsentMissing: false,
             transcription: nil, translatedAudios: [], allAudioItems: [], conversationName: "Conv"
         )
         input.senderUserId = senderUserId

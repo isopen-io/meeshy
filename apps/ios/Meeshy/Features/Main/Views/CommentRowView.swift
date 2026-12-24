@@ -37,10 +37,8 @@ struct CommentRowView: View, Equatable {
     /// Les commentaires de la publication sont fermés : « Modifier » quitte le
     /// menu, le like et le signalement restent (#16930).
     var commentsClosed: Bool = false
-    /// Demande la traduction du commentaire vers une langue choisie dans la
-    /// feuille des traductions (Prisme « Exploration », #24936). Le résultat
-    /// arrive via `comment:translation-updated`.
-    var onRequestTranslation: ((String) -> Void)? = nil
+    /// La publication commentée : c'est par elle que ce commentaire se traduit (#26315).
+    var translationPostId: String? = nil
     /// Affiche le bouton « Voir » (charger/afficher les réponses) à côté de
     /// « Répondre ». Calculé par le parent (`ThreadedCommentSection`) : vrai
     /// seulement s'il reste des réponses non révélées. Ignoré pour une réponse.
@@ -64,8 +62,8 @@ struct CommentRowView: View, Equatable {
         CommentMoreMenu(
             comment: comment,
             servedText: effectiveCommentContent,
-            showOriginal: showOriginal,
             accentColor: accentColor,
+            onTranslate: translationOpener,
             onEdit: onEditComment,
             onDelete: onDeleteComment,
             onRemove: onRemoveComment,
@@ -77,7 +75,7 @@ struct CommentRowView: View, Equatable {
 
     private var imagerButton: CommentImagerButton {
         CommentImagerButton(
-            target: CommentImagerTarget(comment: comment, showOriginal: showOriginal, accentColor: accentColor,
+            target: CommentImagerTarget(comment: comment.showing(servedTranslation), showOriginal: servedTranslation == nil, accentColor: accentColor,
                                         root: threadRoot, loadedReplies: threadReplies, post: post),
             glyphSize: isReply ? 12 : 14,
             tint: theme.textMuted
@@ -105,7 +103,7 @@ struct CommentRowView: View, Equatable {
         lhs.comment.trackedLinkMap == rhs.comment.trackedLinkMap &&
         lhs.comment.translatedContent == rhs.comment.translatedContent &&
         lhs.comment.translations?.mapValues(\.text) == rhs.comment.translations?.mapValues(\.text) &&
-        (lhs.onRequestTranslation == nil) == (rhs.onRequestTranslation == nil) &&
+        lhs.translationPostId == rhs.translationPostId &&
         // Re-render quand le média (ou son enrichissement audio : transcription /
         // variantes TTS via comment:media-updated) change.
         lhs.comment.media.map(\.id) == rhs.comment.media.map(\.id) &&
@@ -129,14 +127,13 @@ struct CommentRowView: View, Equatable {
     @Environment(\.meeshyMoodEmojiResolver) private var moodEmojiResolver
     @Environment(\.meeshyMoodTapResolver) private var moodTapResolver
     @State private var selectedProfileUser: ProfileSheetUser?
-    @State private var showOriginal = false
     /// Lieu du commentaire ouvert plein écran (tap sur le sticker).
     @State private var rowFullscreenPlace: BubbleFullscreenPlace?
-    /// La langue choisie dans la feuille des traductions ; `nil` : le Prisme.
-    @State private var chosenLanguage: String?
-    @State private var translationSheetOpen = false
+    @StateObject private var translation = SocialTranslation()
 
-    private var readerLanguages: [String] { ReaderPrism.resolve(for: AuthManager.shared.currentUser) }
+    private var translatable: TranslatableContent? {
+        translationPostId.map { TranslatableContent(comment: comment, postId: $0) }
+    }
     private var contentFont: CGFloat { isReply ? 14 : 15 }
     private var scaledContentFont: CGFloat {
         CommentTextLaw.fontSize(base: contentFont, text: effectiveCommentContent, effectFlags: comment.effectFlags)
@@ -144,18 +141,22 @@ struct CommentRowView: View, Equatable {
     private var authorFont: CGFloat { isReply ? 13 : 14 }
 
     private var effectiveCommentContent: String {
-        CommentTranslationChoice.text(of: comment, chosen: chosenLanguage, showOriginal: showOriginal)
+        translatable.map { translation.text(of: $0) } ?? comment.displayContent
+    }
+
+    /// La version affichée quand ce n'est pas l'original — ce qu'« Imager » emporte.
+    private var servedTranslation: String? {
+        guard let translatable, translation.displayedLanguage(of: translatable) != nil else { return nil }
+        return effectiveCommentContent
     }
 
     private var reactionLook: CommentReactionBar.Look {
         CommentReactionBar.Look(accentColor: accentColor, countColor: theme.textMuted, glyphSize: isReply ? 13 : 14)
     }
 
-    /// L'icône traduire ouvre la feuille des traductions, quand le
-    /// commentaire a une langue à traduire et que l'hôte sait la demander.
     private var translationOpener: (() -> Void)? {
-        guard onRequestTranslation != nil, CommentTranslationChoice.offersSheet(comment) else { return nil }
-        return { translationSheetOpen = true }
+        guard let translatable, translation.offersSheet(for: translatable) else { return nil }
+        return { translation.isSheetOpen = true }
     }
 
     var body: some View {
@@ -194,18 +195,7 @@ struct CommentRowView: View, Equatable {
         }
         .modifier(PlaceZoomCover(item: $rowFullscreenPlace, accentColor: accentColor, senderName: comment.author))
         .modifier(MediaZoomScope())
-        .sheet(isPresented: $translationSheetOpen) {
-            CommentTranslationSheet(
-                comment: comment, readerLanguages: readerLanguages,
-                onSelect: { language in
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        chosenLanguage = language
-                        showOriginal = false
-                    }
-                },
-                onRequest: { onRequestTranslation?($0) }
-            )
-        }
+        .modifier(SocialTranslated(content: translatable, translation: translation))
         .withStatusBubble()
     }
 }
@@ -215,7 +205,7 @@ struct CommentRowView: View, Equatable {
 extension CommentRowView {
 
     /// L'avatar, le nom (18 caractères) et « … » tout à droite ; sous le nom,
-    /// l'heure · les drapeaux · traduire.
+    /// l'heure · « Voir en français ».
     private var identityTier: some View {
         CommentIdentityLine(spacing: isReply ? MeeshySpacing.sm : MeeshySpacing.smPlus) {
             CommentAuthorAvatar(
@@ -235,14 +225,12 @@ extension CommentRowView {
             }
         } meta: {
             CommentMetaLine(
-                comment: comment, readerLanguages: readerLanguages,
-                showOriginal: $showOriginal, chosenLanguage: $chosenLanguage, metrics: .overlay,
-                separatorFont: MeeshyFont.relative(MeeshyFont.smallSize), separatorColor: theme.textMuted,
+                content: translatable, translation: translation,
+                separatorFont: MeeshyFont.relative(MeeshyFont.smallSize), separatorColor: theme.textMuted, tint: theme.textMuted,
                 time: Text(RelativeTimeFormatter.shortString(for: comment.timestamp))
                     .font(MeeshyFont.relative(MeeshyFont.smallSize))
                     .foregroundColor(theme.textMuted)
-                    .accessibilityHidden(true),
-                onOpenTranslations: translationOpener
+                    .accessibilityHidden(true)
             )
         }
     }
@@ -321,8 +309,7 @@ extension CommentRowView {
         )
         .tint(Color(hex: accentColor))
         .fixedSize(horizontal: false, vertical: true)
-        .meeshyMotion(.morph, value: showOriginal)
-        .meeshyMotion(.morph, value: chosenLanguage)
+        .meeshyMotion(.morph, value: translation.chosen)
         .accessibilityLabel(String(format: String(localized: "a11y.comment.body", defaultValue: "%1$@ : %2$@", bundle: .main), RelativeTimeFormatter.shortString(for: comment.timestamp), effectiveCommentContent))
     }
 

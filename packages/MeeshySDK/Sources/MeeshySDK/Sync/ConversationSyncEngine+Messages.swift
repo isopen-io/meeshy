@@ -39,7 +39,7 @@ extension ConversationSyncEngine {
             return
         }
         let userId = await currentUserId(); let username = await currentUsername()
-        let preferredLanguages = await currentPreferredLanguages()
+        let preferredLanguages = await MessagePersistenceActor.readerPrism(in: conversationId)
         if let mentionedUsers = response.meta?.mentionedUsers {
             UserDisplayNameCache.shared.trackFromMentionedUsers(mentionedUsers)
         }
@@ -79,7 +79,7 @@ extension ConversationSyncEngine {
             return
         }
         let userId = await currentUserId(); let username = await currentUsername()
-        let preferredLanguages = await currentPreferredLanguages()
+        let preferredLanguages = await MessagePersistenceActor.readerPrism(in: conversationId)
         let olderMessages = response.data.map { $0.toMessage(currentUserId: userId, currentUsername: username, preferredLanguages: preferredLanguages) }
 
         // Atomic merge: prepend older messages without overwriting any

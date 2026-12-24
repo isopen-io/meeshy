@@ -121,8 +121,8 @@ describe('le fil exécute le menu « … » et en annonce l’issue', () => {
       await act(async () => host.querySelector<HTMLButtonElement>(`[data-comment-row="${rowId}"] [data-comment-gesture="more"]`)?.click());
       return found;
     };
-    expect(await entriesOf('cm-r2-0')).toEqual(['copy', 'edit', 'delete']);
-    expect(await entriesOf('cm-r2-3')).toEqual(['copy', 'image-replies', 'report']);
+    expect(await entriesOf('cm-r2-0')).toEqual(['copy', 'translate', 'edit', 'delete']);
+    expect(await entriesOf('cm-r2-3')).toEqual(['copy', 'translate', 'image-replies', 'report']);
   });
 });
 
@@ -155,7 +155,7 @@ describe('le commentaire d’un POST compose sa carte (#9687)', () => {
   test('« Imager » (l’icône du rail) ouvre l’atelier sur « Post + commentaire »', async () => {
     seedPost('POST');
     const host = await mountThread('post-text-rank2');
-    expect(await entriesOf(host, 'cm-r2-3')).toEqual(['copy', 'report']);
+    expect(await entriesOf(host, 'cm-r2-3')).toEqual(['copy', 'translate', 'report']);
     await railImage(host, 'cm-r2-3');
     await openComposition();
     expect(document.querySelector('[data-export-compose-mode="postAndComment"]')?.getAttribute('aria-checked')).toBe('true');
@@ -173,7 +173,7 @@ describe('le commentaire d’un POST compose sa carte (#9687)', () => {
   test('une STORY connue compose comme un post, comme iOS : un seul « Imager », sans « avec les réponses »', async () => {
     seedPost('STORY');
     const host = await mountThread('post-text-rank2');
-    expect(await entriesOf(host, 'cm-r2-3')).toEqual(['copy', 'report']);
+    expect(await entriesOf(host, 'cm-r2-3')).toEqual(['copy', 'translate', 'report']);
     expect(host.querySelector('[data-comment-row="cm-r2-3"] [data-comment-rail-image]')).not.toBeNull();
   });
 });
@@ -213,7 +213,7 @@ describe('le commentaire de la STORY que le lecteur joue compose sa carte, son v
     await act(async () => host.querySelector<HTMLButtonElement>('[data-comment-row="cm-r2-3"] [data-comment-gesture="more"]')?.click());
     const entries = [...document.querySelectorAll('[data-comment-menu] [role="menuitem"]')].map((element) => element.getAttribute('data-comment-gesture'));
     await act(async () => host.querySelector<HTMLButtonElement>('[data-comment-row="cm-r2-3"] [data-comment-gesture="more"]')?.click());
-    expect(entries).toEqual(['copy', 'report']);
+    expect(entries).toEqual(['copy', 'translate', 'report']);
     await openImager(host);
     expect(document.querySelector('[data-export-compose-mode="postAndComment"]')?.getAttribute('aria-checked')).toBe('true');
   });

@@ -35,10 +35,8 @@ struct ThreadedCommentSection: View {
     /// Édite un commentaire (contenu + effets visuels). Même règle
     /// d'éligibilité que la suppression : auteur uniquement.
     var onEditComment: ((FeedComment) -> Void)? = nil
-    /// Demande la traduction d'un commentaire vers la langue choisie dans sa
-    /// feuille des traductions — câblé par l'hôte (sheet / détail) vers le
-    /// endpoint on-demand.
-    var onRequestTranslation: ((FeedComment, String) -> Void)? = nil
+    /// La publication commentée : c'est par elle que ses commentaires se traduisent (#26315).
+    var translationPostId: String? = nil
     var moodEmoji: String? = nil
     var storyState: StoryRingState = .none
     var replyMoodResolver: ((String) -> String?)? = nil
@@ -91,7 +89,7 @@ struct ThreadedCommentSection: View {
             onDeleteComment: deleteHandler(for: reply),
             onRemoveComment: removeHandler(for: reply),
             onEditComment: editHandler(for: reply), commentsClosed: commentsClosed,
-            onRequestTranslation: onRequestTranslation.map { handler in { handler(reply, $0) } },
+            translationPostId: translationPostId,
             moodEmoji: replyMoodResolver?(reply.authorId),
             storyState: replyStoryResolver?(reply.authorId) ?? .none,
             threadRoot: comment,
@@ -130,7 +128,7 @@ struct ThreadedCommentSection: View {
                 onDeleteComment: deleteHandler(for: comment),
                 onRemoveComment: removeHandler(for: comment),
                 onEditComment: editHandler(for: comment), commentsClosed: commentsClosed,
-                onRequestTranslation: onRequestTranslation.map { handler in { handler(comment, $0) } },
+                translationPostId: translationPostId,
                 showSeeReplies: showSeeReplies,
                 onSeeReplies: { onToggleThread() },
                 moodEmoji: moodEmoji,

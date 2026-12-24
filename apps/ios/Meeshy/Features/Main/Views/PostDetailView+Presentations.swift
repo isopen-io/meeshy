@@ -9,11 +9,7 @@ extension PostDetailView {
 
     func detailPresentations(_ content: some View) -> some View {
         content
-            .sheet(isPresented: $showTranslationSheet) {
-                if let post = displayPost {
-                    PostTranslationSheet(post: post, onSelectLanguage: { selectDisplayLanguage($0, of: post) })
-                }
-            }
+            .modifier(SocialTranslated(content: translatable, translation: translation))
             .profileCover(item: $selectedProfileUser) { user in
                 UserProfileSheet(
                     user: user,
@@ -49,7 +45,7 @@ extension PostDetailView {
                 startMediaId: fullscreenMediaId,
                 startSceneIndex: detailSceneIndex,
                 accentColor: accentColor,
-                preferredContentLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser),
+                preferredContentLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post),
                 zoomSourceID: MediaZoomLaw.id(.detail, fullscreenMediaId ?? Self.zoomedScene),
                 zoomSurface: .detail
             )
@@ -58,17 +54,5 @@ extension PostDetailView {
             .mediaSaveFlow(mediaSaveCoordinator)
             .modifier(MeeshySendSheet(sent: $sentPost, onSave: canSaveMedia ? { requestSaveMedia() } : nil))
             .modifier(QuoteComposerCover(quoted: $quotedPost, host: quoteHost))
-    }
-
-    /// Une langue choisie dans la feuille de traductions s'affiche si le post
-    /// y est écrit ou traduit.
-    func selectDisplayLanguage(_ language: String, of post: FeedPost) {
-        let langLower = language.lowercased()
-        let isOriginal = langLower == post.originalLanguage?.lowercased()
-        let hasTranslation = isOriginal || post.translations?.keys.contains(where: { $0.lowercased() == langLower }) == true
-        guard hasTranslation else { return }
-        meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
-            activeDisplayLangCode = langLower
-        }
     }
 }

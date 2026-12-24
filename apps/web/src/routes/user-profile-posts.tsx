@@ -14,7 +14,7 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { filterPosts, showsEmptyState, toggledFilter, type ProfilePostsFilter, type ProfilePostsFilterTap } from '@/lib/profile/posts-filter';
 import { useMinute } from '@/lib/view/use-minute';
 import type { usePostGesture } from '@/lib/view/use-post-gesture';
-import { useDisplayLanguages } from '@/lib/view/use-display-languages';
+import { useContentChoices, useDisplayLanguages } from '@/lib/view/use-display-languages';
 import { ProfileStatsBand } from '@/routes/user-profile-sections';
 import { ProfilePostsEmpty, ProfilePostsError, ProfilePostsMore } from '@/routes/user-profile-states';
 
@@ -48,6 +48,7 @@ export function ProfilePostsPanel({
 }) {
   const minute = useMinute();
   const displayLanguages = useDisplayLanguages();
+  const chosen = useContentChoices();
   const [filter, setFilter] = useState<ProfilePostsFilter>('all');
   const listingSessionId = useListingSessionId();
 
@@ -59,11 +60,11 @@ export function ProfilePostsPanel({
   const models = useMemo(
     () =>
       filterPosts(flattenAuthorPosts(posts.data), filter).map((post) =>
-        resolveFeedCardModel(post, { preferredLanguages: displayLanguages, now: new Date() }),
+        resolveFeedCardModel(post, { preferredLanguages: displayLanguages, chosen, now: new Date() }),
       ),
     // `minute` réévalue `new Date()` — même motif que `feed.tsx` et `hashtag.tsx`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [posts.data, filter, displayLanguages, minute],
+    [posts.data, filter, displayLanguages, chosen, minute],
   );
 
   const onFilter = useCallback((tap: ProfilePostsFilterTap) => setFilter((current) => toggledFilter(current, tap)), []);

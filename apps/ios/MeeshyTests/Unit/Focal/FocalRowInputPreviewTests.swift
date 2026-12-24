@@ -64,24 +64,11 @@ final class FocalRowInputPreviewTests: XCTestCase {
         XCTAssertEqual(row.content.text?.raw, "이제 12일만 기다리면 돼 ❤️")
     }
 
-    /// La rangée et le texte de référence de l'aperçu (`previewServedText`) lisent
-    /// la même source : jamais deux textes pour un même message.
-    func test_preview_text_isThePreviewServedText() {
-        let french = translation("fr", "Plus que 12 jours ❤️")
-        let row = preview(translations: [french], served: french)
-        let served = MessageOverlayMenu.previewServedText(
-            message: koreanMessage(), textTranslations: [french], translatedAudios: [],
-            preferredTranslation: french, userLanguages: (regional: nil, custom: nil),
-            selection: nil, usesFlatRow: true, preferredAudioLangCode: nil, currentUserId: "")
-
-        XCTAssertEqual(row.content.text?.raw, served.text)
-    }
-
     /// Le drapeau basculé dans le fil gouverne la face affichée, par-dessus la
     /// traduction servie.
     func test_preview_followsTheFlagSelectedInTheThread() {
         let french = translation("fr", "Plus que 12 jours ❤️")
-        let selection = ConversationViewModel.BubbleLanguageSelection(activeDisplayLangCode: "en", secondaryLangCode: nil)
+        let selection = ConversationViewModel.BubbleLanguageSelection(activeDisplayLangCode: "en")
         let row = preview(translations: [french, translation("en", "Only 12 more days ❤️")], served: french,
                           context: FocalRowInput.PreviewContext(selection: selection))
 

@@ -99,7 +99,6 @@ extension ProfileView {
         // response replaces this with the canonical form on success; on
         // failure we roll back to the snapshot and re-open the editor.
         let voicePublicEdit = editSettings.voicePublicToSend(original: original)
-        let autoTranslateEdit = editSettings.autoTranslateToSend(original: original)
         let optimistic = original.applyingProfileEdits(
             firstName: identityEdits.firstName,
             lastName: identityEdits.lastName,
@@ -108,7 +107,6 @@ extension ProfileView {
             systemLanguage: systemLanguage.isEmpty ? nil : systemLanguage,
             regionalLanguage: Self.changedOrNil(regionalLanguage, original: original.regionalLanguage),
             customDestinationLanguage: Self.changedOrNil(customDestinationLanguage, original: original.customDestinationLanguage),
-            autoTranslateEnabled: autoTranslateEdit,
             voicePublic: voicePublicEdit
         )
         let cityEdit = Self.cityEditToSend(typed: city, circle: cityCircle, original: original)
@@ -132,8 +130,7 @@ extension ProfileView {
             voicePublic: voicePublicEdit,
             city: cityEdit.city,
             cityCircle: cityEdit.circle,
-            profileAccentColor: accentEdit,
-            autoTranslateEnabled: autoTranslateEdit
+            profileAccentColor: accentEdit
         )
         send(request, rollingBackTo: original)
     }

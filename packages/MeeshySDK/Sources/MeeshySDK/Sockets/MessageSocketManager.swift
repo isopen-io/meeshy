@@ -100,6 +100,7 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
 
     // Combine publishers — translation
     public let translationReceived = PassthroughSubject<TranslationEvent, Never>()
+    public let translationRequestUpdated = PassthroughSubject<TranslationRequest, Never>()
 
     // Combine publishers — transcription & audio
     public let transcriptionReady = PassthroughSubject<TranscriptionReadyEvent, Never>()

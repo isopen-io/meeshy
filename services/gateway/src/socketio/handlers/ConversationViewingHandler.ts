@@ -37,7 +37,7 @@ import { CLIENT_EVENTS, SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socket
 import type { ViewingEvent } from '@meeshy/shared/types/socketio-events';
 import type { MeeshySocket as Socket } from '../typed-socket';
 import type { ServerEmitTarget } from '../serverEmit';
-import { getConnectedUser, type SocketUser } from '../utils/socket-helpers';
+import { getConnectedUser, knownConversationId, type SocketUser } from '../utils/socket-helpers';
 import { resolveParticipant } from '../utils/participant-resolver';
 import { validateSocketEvent } from '../../middleware/validation.js';
 import { SocketViewingActivitySchema, SocketViewingSchema } from '../../validation/socket-event-schemas.js';
@@ -47,15 +47,13 @@ import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { setConversationViewingProbe } from '../conversationViewingProbe';
 import {
   clusterViewersOf,
-  noteViewing,
-  noteViewingStopped,
   viewingPeerDevices,
-  type ViewingCarrier,
   type ViewingDeviceIO,
   type ViewingPeerDevices,
 } from '../viewingDeviceRegistry';
 import { expireConversationRooms } from '../conversationRooms';
 import { MAX_PENDING_OPENINGS, MAX_VIEWED_CONVERSATIONS, withPendingOpening, withoutPendingOpening } from './conversationViewingLimits';
+import { LocalViewingRegistry } from './conversationViewingRegistry';
 import { BloodViewings } from './conversationViewingBlood';
 import {
   blockRelatedOf,
@@ -110,35 +108,6 @@ export interface ConversationViewingHandlerDependencies {
  */
 const BLOCK_SET_REFRESH_MS = 60_000;
 
-/**
- * `blockRelated` est le FILTRE D'ANNONCE de ce socket (#16752) : il gouverne
- * `viewing:start`, l'instantané et `viewing:activity` — les trois émissions qui
- * NOMMENT un lecteur — et rien d'autre. Les deux rétractations ne le lisent pas
- * (une rétractation ne se filtre pas, cf. `retract`).
- *
- * Il est lu à l'ouverture et retenu, parce que `viewing:activity` arrive toutes
- * les deux secondes (#9061) et ne doit pas relire la base à chaque pouls ; il se
- * rafraîchit par pas de `BLOCK_SET_REFRESH_MS`, sans quoi un blocage POSTÉRIEUR
- * à l'ouverture restait sans effet tant que l'écran demeurait ouvert.
- */
-type SocketViewing = {
-  readonly userId: string;
-  /**
-   * La socket elle-même, pour écrire son registre de grappe (#23599).
-   *
-   * `untrack` ne reçoit qu'un `socketId` — ses deux appelants n'ont rien
-   * d'autre — et il doit pourtant vider le sac de la socket, sans quoi un pair
-   * la lirait encore en train de regarder ce qu'elle vient de fermer. La
-   * référence vit donc avec l'entrée, et elle a exactement sa durée de vie :
-   * l'entrée est retirée au départ de la socket, par ce même `untrack`.
-   */
-  readonly carrier: ViewingCarrier;
-  readonly conversationIds: ReadonlySet<string>;
-  readonly blockRelated: ReadonlySet<string>;
-  /** L'instant de la dernière TENTATIVE de lecture — échouée comprise. */
-  readonly blockRelatedAt: number;
-};
-
 export { MAX_PENDING_OPENINGS, MAX_VIEWED_CONVERSATIONS };
 
 export class ConversationViewingHandler {
@@ -150,52 +119,8 @@ export class ConversationViewingHandler {
   private readonly now: () => number;
   private readonly onOpened: NonNullable<ConversationViewingHandlerDependencies['onOpened']>;
   private readonly onClosed: NonNullable<ConversationViewingHandlerDependencies['onClosed']>;
-  /**
-   * **LE REGISTRE DES REGARDS EST PAR PROCESSUS — et le FILTRE ne l'est pas**
-   * (#21127, constat C8 de l'audit de #21081).
-   *
-   * Depuis #21081, les exclusions de confidentialité de ce handler portent des
-   * ROOMS PERSONNELLES que chaque nœud résout chez lui : **le filtre couvre la
-   * grappe entière.** Cette phrase est juste du FILTRE, et elle se relit trop
-   * facilement comme « ce handler est correct en grappe ». Ces deux cartes,
-   * elles, restent des `Map` d'INSTANCE.
-   *
-   * **PARTAGÉ DEPUIS #23599, et ces deux cartes restent.** Le registre vit
-   * désormais AUSSI dans `socket.data` (`viewingDeviceRegistry`), que
-   * l'adaptateur publie : `viewersOf` et `isHere` interrogent la grappe, et
-   * ces cartes sont la moitié qu'une indisponibilité de Redis ne retire pas.
-   * Elles décident d'ABORD, et un `unproven` rend exactement le verdict
-   * d'avant ce lot — la dégradation est MONOTONE. Un SEUL site écrit les deux
-   * exemplaires (`track` / `untrack`), donc leur divergence est
-   * structurellement impossible.
-   *
-   * Ce que le défaut coûtait, et qui est fermé : l'instantané
-   * `viewing:snapshot` (`alreadyHere`) omettait les lecteurs hébergés
-   * ailleurs, et la sonde `setConversationViewingProbe` répondait « pas ici »
-   * pour eux. **Ses importateurs sont CINQ services, pas trois** — la batterie
-   * des Proches (#14147, `batteryDeps`), l'appel (`phoneCallDeps`), la
-   * joignabilité (`phoneReachabilityDeps`), l'heure locale (`localTimeDeps`)
-   * et le sommeil (`sleepDeps`) — et tous convergent vers un unique
-   * consommateur, `batteryContextReaderOf`. Le compte de #21127 disait trois,
-   * « mesuré » : il comptait des sites d'import, et il en comptait trop peu
-   * (leçon 261).
-   *
-   * **Ce n'était PAS une fuite** — on omettait des lecteurs, on n'en révélait
-   * aucun — et à UN nœud ces cartes ÉTAIENT la vérité, ce que le dépôt déploie
-   * aujourd'hui (`container_name` fixe, aucun `replicas` : N = 1). Le défaut
-   * était donc LATENT, et il s'ouvrait le jour où #9232 monte la seconde
-   * passerelle.
-   *
-   * Reste local par décision mesurée : l'énumération des conversations
-   * CANDIDATES d'`emitRoomSnapshots` (**#23692**, raison écrite sur place).
-   *
-   * > « Un invariant annoncé plus fort qu'il n'est vaut moins que pas
-   * > d'invariant » (#16800). Ce commentaire a existé pour que la phrase de
-   * > #21081 ne couvre pas, par contagion, ce qu'elle ne disait pas — et c'est
-   * > par lui que ce lot a trouvé son travail.
-   */
-  private readonly bySocket = new Map<string, SocketViewing>();
-  private readonly byConversation = new Map<string, Map<string, Set<string>>>();
+  /** Le registre local des regards — ses deux cartes d'instance et leurs seules écritures (`conversationViewingRegistry`). */
+  private readonly registry: LocalViewingRegistry;
   /**
    * Les ouvertures reçues AVANT la fin de l'authentification du socket (#9047).
    * iOS émet `viewing:start` dès la connexion — au démarrage, au retour au
@@ -215,6 +140,15 @@ export class ConversationViewingHandler {
   private readonly queueBySocket = new SerialQueue();
   private readonly rateLimiter = getSocketRateLimiter();
   private readonly blood: BloodViewings;
+  /**
+   * L'alias sous lequel CE socket a ouvert chaque conversation tenue : forme
+   * reçue → forme canonique résolue (#26267). Le cache global
+   * `conversationIdCache` est borné à 2000 entrées en FIFO : un `viewing:stop`
+   * qui ne le consultait que lui pouvait perdre l'entrée entre l'ouverture et
+   * la fermeture, et le point restait allumé. Cet alias, retenu par socket et
+   * purgé dès que la conversation cesse d'être tenue, survit à cette éviction.
+   */
+  private readonly aliasesBySocket = new Map<string, Map<string, string>>();
 
   constructor(deps: ConversationViewingHandlerDependencies) {
     this.io = deps.io;
@@ -223,6 +157,7 @@ export class ConversationViewingHandler {
     this.connectedUsers = deps.connectedUsers;
     this.socketToUser = deps.socketToUser;
     this.now = deps.now ?? (() => Date.now());
+    this.registry = new LocalViewingRegistry(this.now);
     this.onOpened = deps.onOpened ?? (() => undefined);
     this.onClosed = deps.onClosed ?? (() => undefined);
     // #14147 — la batterie des Proches demande « a-t-il la conversation ouverte ? ».
@@ -323,12 +258,21 @@ export class ConversationViewingHandler {
    */
   async retractViewingForDepartedMember(conversationId: string, userId: string): Promise<void> {
     try {
+      // Capturés AVANT toute mutation : `closeDeparted` vide déjà le registre
+      // des Sangs, donc après lui les sockets du partant n'y seraient plus.
+      const socketIds = this.registry.socketIdsFor(conversationId, userId);
+      const departedSocketIds = new Set([...socketIds, ...this.blood.socketIdsFor(conversationId, userId)]);
       this.blood.closeDeparted(conversationId, userId);
       this.blood.forgetReader(conversationId, userId);
-      const socketIds = [...(this.byConversation.get(conversationId)?.get(userId) ?? [])];
+      // L'alias de la conversation ne survit pas à sa rétractation, fantôme
+      // compris : le registre des regards ne le nommerait pas. Seulement les
+      // sockets DU PARTANT : un pair qui a ouvert par le même identifiant
+      // lisible garde le sien, sans quoi, après éviction du cache global,
+      // son `viewing:stop` par ce nom ne rétracterait plus.
+      for (const socketId of departedSocketIds) this.forgetAliases(socketId, [conversationId]);
       if (socketIds.length === 0) return;
 
-      socketIds.forEach(socketId => this.untrack(socketId, [conversationId]));
+      socketIds.forEach(socketId => this.registry.untrack(socketId, [conversationId]));
 
       // CETTE RÉTRACTATION NE CONSULTE PAS LES APPAREILS PAIRS, et c'est la
       // seule des deux qui ne le fasse pas (#23599, constat d'audit).
@@ -374,6 +318,7 @@ export class ConversationViewingHandler {
     return this.inOrder(socketId, async () => {
       this.pendingBySocket.delete(socketId);
       await this.retractAll(socketId);
+      this.aliasesBySocket.delete(socketId);
     });
   }
 
@@ -430,6 +375,7 @@ export class ConversationViewingHandler {
     const opening = { socketId: socket.id, userId, conversationId };
     if (!(await sharesConversationPresence(this.privacyPreferencesService, userId, user.isAnonymous))) {
       await this.blood.open(socket.id, userId, conversationId);
+      this.rememberAlias(socket.id, validation.data.conversationId, conversationId);
       this.onOpened(opening);
       return;
     }
@@ -453,8 +399,9 @@ export class ConversationViewingHandler {
     // LE PLAFOND S'APPLIQUE AVANT L'INSCRIPTION, et par le site qui EFFACE
     // les deux exemplaires (#23700) — voir `evictViewedBeyondCap`.
     await this.evictViewedBeyondCap(socket.id, conversationId);
-    const wasHere = this.isHereLocally(userId, conversationId);
-    this.track(socket, userId, conversationId, blockRelated);
+    const wasHere = this.registry.isHereLocally(userId, conversationId);
+    this.registry.track(socket, userId, conversationId, blockRelated);
+    this.rememberAlias(socket.id, validation.data.conversationId, conversationId);
     this.onOpened(opening);
     if (wasHere) return;
     this.broadcast(SERVER_EVENTS.VIEWING_START, { userId, conversationId }, blockRelated);
@@ -463,15 +410,32 @@ export class ConversationViewingHandler {
   private async stop(socket: Socket, data: unknown): Promise<void> {
     const validation = validateSocketEvent(SocketViewingSchema, data);
     if (!validation.success) return;
-    this.release(socket.id, validation.data.conversationId);
-    const conversationId = await normalizedConversationId(this.prisma, validation.data.conversationId);
+    const requested = validation.data.conversationId;
+    this.release(socket.id, requested);
+    // Regarder d'abord ce que la socket tient, sans lecture (#26267) : `start`
+    // retient la forme que `normalizedConversationId` a rendue, qui peut être
+    // l'entrée telle quelle quand la résolution ne trouve rien — le témoin
+    // d'entrelacement et celui de grappe ouvrent ainsi par un nom brut et
+    // l'appartenance passe quand même. La fermeture doit donc reconnaître la
+    // forme retenue elle-même, puis l'alias retenu par socket au `start` (qui
+    // survit à l'éviction du cache global), puis la forme connue sans lecture.
+    // Un arrêt sur un identifiant que la socket ne tient pas, dans aucune de
+    // ces formes, ne lit donc pas la base, quel que soit son nom.
+    const held = this.heldBy(socket.id);
+    const aliased = this.aliasFor(socket.id, requested);
+    const known = knownConversationId(requested);
+    const conversationId = held.includes(requested) ? requested
+      : aliased !== undefined && held.includes(aliased) ? aliased
+      : known !== undefined && held.includes(known) ? known
+      : undefined;
+    if (!conversationId) return;
     await this.retract(socket.id, [conversationId]);
   }
 
   private async activity(socket: Socket, data: unknown): Promise<void> {
     const validation = validateSocketEvent(SocketViewingActivitySchema, data);
     if (!validation.success) return;
-    const viewing = this.bySocket.get(socket.id);
+    const viewing = this.registry.get(socket.id);
     const userIdOrToken = this.socketToUser.get(socket.id);
     if ((!viewing && !this.blood.holds(socket.id)) || !userIdOrToken) return;
 
@@ -556,8 +520,7 @@ export class ConversationViewingHandler {
     if (dueForRefresh) {
       // L'horloge avance sur toute TENTATIVE, réussie ou non : une base en
       // difficulté est interrogée une fois par minute, pas à chaque pouls.
-      const current = this.bySocket.get(socket.id);
-      if (current) this.bySocket.set(socket.id, { ...current, blockRelated: hidden, blockRelatedAt: this.now() });
+      this.registry.refreshBlockRelated(socket.id, hidden);
     }
 
     this.broadcast(SERVER_EVENTS.VIEWING_ACTIVITY, { userId: viewing.userId, conversationId, ...focus }, hidden);
@@ -590,7 +553,7 @@ export class ConversationViewingHandler {
     // `conversationRoomOccupants`. Une conversation regardée uniquement depuis
     // un autre nœud n'est donc pas candidate ; dès qu'elle a UN lecteur local,
     // les lecteurs distants sont nommés par `viewersOf`.
-    const occupied = [...new Set([...this.byConversation.keys(), ...this.blood.conversations()])].filter(id => socket.rooms.has(ROOMS.conversation(id)));
+    const occupied = [...new Set([...this.registry.conversationIds(), ...this.blood.conversations()])].filter(id => socket.rooms.has(ROOMS.conversation(id)));
     if (occupied.length === 0) return;
 
     // FAIL-CLOSED (#16752) : sans exclusion PROUVÉE, aucun instantané ne part.
@@ -645,7 +608,7 @@ export class ConversationViewingHandler {
 
   /** Tout ce que cette socket tient ouvert, regard de fantôme compris. */
   private heldBy(socketId: string): string[] {
-    return [...new Set([...(this.bySocket.get(socketId)?.conversationIds ?? []), ...this.blood.heldBy(socketId)])];
+    return [...new Set([...this.registry.heldLocally(socketId), ...this.blood.heldBy(socketId)])];
   }
 
   /** Rétracte, puis dit ce qui s'est VRAIMENT refermé : un arrêt sur une conversation non tenue ne réveille rien. */
@@ -654,7 +617,30 @@ export class ConversationViewingHandler {
     const closing = conversationIds.filter(id => held.includes(id));
     if (closing.length === 0) return;
     await this.retractHeld(socketId, closing);
+    this.forgetAliases(socketId, closing);
     this.onClosed(closing);
+  }
+
+  /** Retient l'alias d'ouverture, borné aux conversations que la socket tient encore. */
+  private rememberAlias(socketId: string, requested: string, conversationId: string): void {
+    if (requested === conversationId) return;
+    const aliases = this.aliasesBySocket.get(socketId) ?? new Map<string, string>();
+    aliases.set(requested, conversationId);
+    const held = this.heldBy(socketId);
+    for (const [alias, target] of aliases) if (!held.includes(target)) aliases.delete(alias);
+    if (aliases.size > 0) this.aliasesBySocket.set(socketId, aliases);
+    else this.aliasesBySocket.delete(socketId);
+  }
+
+  private aliasFor(socketId: string, requested: string): string | undefined {
+    return this.aliasesBySocket.get(socketId)?.get(requested);
+  }
+
+  private forgetAliases(socketId: string, conversationIds: readonly string[]): void {
+    const aliases = this.aliasesBySocket.get(socketId);
+    if (!aliases) return;
+    for (const [alias, target] of aliases) if (conversationIds.includes(target)) aliases.delete(alias);
+    if (aliases.size === 0) this.aliasesBySocket.delete(socketId);
   }
 
   /**
@@ -701,12 +687,12 @@ export class ConversationViewingHandler {
    */
   private async retractHeld(socketId: string, conversationIds: readonly string[]): Promise<void> {
     this.blood.close(socketId, conversationIds);
-    const viewing = this.bySocket.get(socketId);
+    const viewing = this.registry.get(socketId);
     if (!viewing) return;
     const leaving = conversationIds.filter(id => viewing.conversationIds.has(id));
     if (leaving.length === 0) return;
 
-    this.untrack(socketId, leaving);
+    this.registry.untrack(socketId, leaving);
     // Le registre de grappe de CETTE socket vient d'être vidé par `untrack`,
     // avant toute lecture — l'ordre compte, et l'exclusion ci-dessous le rend
     // structurel plutôt que supposé (cf. `viewingPeerDevices`).
@@ -777,7 +763,7 @@ export class ConversationViewingHandler {
    * moins ; ce lot ne peut donc rien casser qui marchait.
    */
   private async viewersOf(conversationId: string): Promise<string[]> {
-    const local = [...(this.byConversation.get(conversationId)?.keys() ?? [])];
+    const local = this.registry.viewersLocally(conversationId);
     const cluster = await clusterViewersOf({
       io: this.io,
       conversationId,
@@ -805,7 +791,7 @@ export class ConversationViewingHandler {
    * lecteur d'un autre nœud était de toute façon invisible.
    */
   private async isViewingAny(userId: string, conversationIds: readonly string[]): Promise<boolean> {
-    if (conversationIds.some(id => this.isHereLocally(userId, id))) return true;
+    if (conversationIds.some(id => this.registry.isHereLocally(userId, id))) return true;
     // Aucune socket à exclure : la question ne vient d'aucune socket — c'est un
     // service qui la pose, hors de tout geste de ce compte.
     const peers = await this.peerDevices(userId, new Set());
@@ -814,17 +800,12 @@ export class ConversationViewingHandler {
 
   /** Ce compte a-t-il la conversation OUVERTE sur ce nœud, fantôme compris ? L'épiage se tait alors (#26256). */
   isOpenHere(userId: string, conversationId: string): boolean {
-    return this.isHereLocally(userId, conversationId) || this.blood.isHere(userId, conversationId);
+    return this.registry.isHereLocally(userId, conversationId) || this.blood.isHere(userId, conversationId);
   }
 
   /** La même question sur la grappe ; un fantôme d'un AUTRE nœud n'y est pas connu, son registre étant local (#25217). */
   async isOpen(userId: string, conversationId: string): Promise<boolean> {
     return this.isOpenHere(userId, conversationId) || this.isViewingAny(userId, [conversationId]);
-  }
-
-  /** Ce que CE PROCESSUS sait — la moitié qu'aucune panne de Redis ne retire. */
-  private isHereLocally(userId: string, conversationId: string): boolean {
-    return (this.byConversation.get(conversationId)?.get(userId)?.size ?? 0) > 0;
   }
 
   /**
@@ -884,7 +865,7 @@ export class ConversationViewingHandler {
    * si un point de présence s'éteint.
    */
   private isHereGiven(userId: string, conversationId: string, peers: ViewingPeerDevices): boolean {
-    if (this.isHereLocally(userId, conversationId)) return true;
+    if (this.registry.isHereLocally(userId, conversationId)) return true;
     if (peers.kind === 'unproven') return false;
     return peers.conversationIds.has(conversationId);
   }
@@ -936,55 +917,11 @@ export class ConversationViewingHandler {
    * plafond compte des conversations, pas des gestes.
    */
   private async evictViewedBeyondCap(socketId: string, incoming: string): Promise<void> {
-    const current = [...(this.bySocket.get(socketId)?.conversationIds ?? [])];
+    const current = this.registry.heldLocally(socketId);
     if (current.includes(incoming)) return;
     const overflow = current.slice(0, current.length - MAX_VIEWED_CONVERSATIONS + 1);
     if (overflow.length === 0) return;
     logger.warn('viewing registry capped', { socketId, cap: MAX_VIEWED_CONVERSATIONS, evicted: overflow.length });
     await this.retract(socketId, overflow);
-  }
-
-  private track(socket: ViewingCarrier, userId: string, conversationId: string, blockRelated: ReadonlySet<string>): void {
-    const socketId = socket.id;
-    const current = this.bySocket.get(socketId)?.conversationIds ?? new Set<string>();
-    this.bySocket.set(socketId, {
-      userId,
-      carrier: socket,
-      conversationIds: new Set([...current, conversationId]),
-      blockRelated,
-      blockRelatedAt: this.now(),
-    });
-    // LE SEUL SITE QUI ÉCRIVE LE REGISTRE DE GRAPPE (#23599) — comme `untrack`
-    // est le seul qui l'efface. Deux exemplaires du même savoir dans un dépôt
-    // dont la règle est « UNE source de vérité », et c'est délibéré : la carte
-    // d'instance est le seul des deux qu'une indisponibilité de Redis ne
-    // retire pas. Ce qui rend la dualité tenable est qu'un seul site écrit les
-    // deux, donc leur divergence est structurellement impossible.
-    noteViewing(socket, conversationId);
-    const users = this.byConversation.get(conversationId) ?? new Map<string, Set<string>>();
-    users.set(userId, new Set([...(users.get(userId) ?? []), socketId]));
-    this.byConversation.set(conversationId, users);
-  }
-
-  private untrack(socketId: string, conversationIds: readonly string[]): void {
-    const viewing = this.bySocket.get(socketId);
-    if (!viewing) return;
-    noteViewingStopped(viewing.carrier, conversationIds);
-    conversationIds.forEach(conversationId => this.untrackIndex(conversationId, viewing.userId, socketId));
-    const remaining = [...viewing.conversationIds].filter(id => !conversationIds.includes(id));
-    if (remaining.length === 0) {
-      this.bySocket.delete(socketId);
-      return;
-    }
-    this.bySocket.set(socketId, { ...viewing, conversationIds: new Set(remaining) });
-  }
-
-  private untrackIndex(conversationId: string, userId: string, socketId: string): void {
-    const users = this.byConversation.get(conversationId);
-    const sockets = [...(users?.get(userId) ?? [])].filter(id => id !== socketId);
-    if (!users) return;
-    if (sockets.length > 0) users.set(userId, new Set(sockets));
-    else users.delete(userId);
-    if (users.size === 0) this.byConversation.delete(conversationId);
   }
 }
