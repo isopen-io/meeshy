@@ -55,6 +55,10 @@ on:
       - 'packages/shared/utils/message-content-kind.ts'
       - 'packages/shared/types/role-types.ts'
       - 'packages/shared/fixtures/conversation-preview-cases.json'
+      # Durée de vie, fond commun et trace d'un regard (#26334, #26356, #26335) : lois rejouées par le SDK.
+      - 'packages/shared/fixtures/message-lifetime.vectors.json'
+      - 'packages/shared/fixtures/conversation-background.vectors.json'
+      - 'packages/shared/fixtures/conversation-trace.vectors.json'
       # La loi d'accès des cercles (#13927) : RelationAccessCasesTests rejoue ces cas
       # et relit les tables TS — une PR TypeScript seule qui les change doit
       # rejouer le miroir Swift.
@@ -183,6 +187,10 @@ on:
       - 'packages/shared/utils/message-content-kind.ts'
       - 'packages/shared/types/role-types.ts'
       - 'packages/shared/fixtures/conversation-preview-cases.json'
+      # Durée de vie, fond commun et trace d'un regard (#26334, #26356, #26335) : lois rejouées par le SDK.
+      - 'packages/shared/fixtures/message-lifetime.vectors.json'
+      - 'packages/shared/fixtures/conversation-background.vectors.json'
+      - 'packages/shared/fixtures/conversation-trace.vectors.json'
       # La loi d'accès des cercles (#13927) : RelationAccessCasesTests rejoue ces cas
       # et relit les tables TS — une PR TypeScript seule qui les change doit
       # rejouer le miroir Swift.

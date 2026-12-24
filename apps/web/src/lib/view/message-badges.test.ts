@@ -337,6 +337,26 @@ describe('les avis de vie du groupe se disent dans la langue du lecteur (#7673)'
     expect(image === null ? null : systemRowText(image, 'en')).toBe('Group photo changed');
   });
 
+  test('une durée de vie et un fond commun disent qui les a changés (#26334, #26356)', () => {
+    const said = (metadata: Record<string, unknown>, language: string) => {
+      const row = notice({ actor: demo, ...metadata }, 'repli français');
+      return row === null ? null : systemRowText(row, language).replace(/\s/g, ' ');
+    };
+    expect(said({ kind: 'message-lifetime', seconds: 86_400 }, 'fr')).toBe('Demo a réglé la durée de vie des messages sur 24 h');
+    expect(said({ kind: 'message-lifetime', seconds: null }, 'fr')).toBe('Demo a désactivé la durée de vie des messages');
+    expect(said({ kind: 'conversation-background', change: 'set' }, 'en')).toBe('Demo changed the background');
+    expect(said({ kind: 'conversation-background', change: 'reset' }, 'fr')).toBe('Demo a rétabli le fond d’origine');
+  });
+
+  test('épier, capturer et enregistrer se disent chez le lecteur, avec le nombre de fois (#26335)', () => {
+    const trace = (over: Record<string, unknown>) =>
+      notice({ kind: 'conversation-trace', actor: { ...demo, isAnonymous: false }, action: 'peek', ...over }, 'Demo a épié la conversation');
+    const said = (row: ReturnType<typeof trace>, language: string) => (row === null ? null : systemRowText(row, language));
+    expect(said(trace({ count: 3 }), 'en')).toBe('Demo peeked at the conversation · 3 times');
+    expect(said(trace({ action: 'screenshot', actor: { ...demo, isAnonymous: true } }), 'fr')).toBe('Demo (invité) a fait une capture d’écran');
+    expect(trace({ action: 'illisible' })).toEqual({ kind: 'notice', text: 'Demo a épié la conversation' });
+  });
+
   test('un ajout par un tiers se dit « Demo added Bob », jamais « Bob joined »', () => {
     const row = notice(
       { kind: 'member-joined', participantId: 'p-bob', displayName: 'Bob', isAnonymous: false, viaShareLink: false, addedBy: demo },

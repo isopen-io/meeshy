@@ -21,6 +21,13 @@
  * qu'un identifiant de corrélation tiré par le client — une capture d'écran en
  * a un, un enregistrement en garde un du début à la fin — journalisé, jamais
  * clé de déduplication.
+ *
+ * #26335 — `threadVisible` déclare le FIL lui-même : des messages étaient à
+ * l'écran, qu'ils disparaissent ou non. La passerelle y laisse la trace du geste
+ * (`utils/conversation-trace.ts`), sauf quand cette capture a déjà son avis, et
+ * la compte une fois par `captureId`, qui devient alors obligatoire : un client
+ * peut donc le redire à chaque lot. Une passerelle antérieure refuse une liste
+ * vide ; le client n'insiste pas.
  */
 
 import { z } from 'zod';
@@ -43,22 +50,28 @@ export const CONTENT_CAPTURE_MAX_RECORDING_SECONDS = 86_400;
 const captureFields = {
   messageIds: z
     .array(z.string().regex(OBJECT_ID))
-    .min(1)
     .max(CONTENT_CAPTURE_MAX_MESSAGES)
     .transform((ids) => [...new Set(ids)]),
   kind: z.enum(CONTENT_CAPTURE_KINDS),
   captureId: z.string().regex(CAPTURE_ID).optional(),
   recordingSeconds: z.number().int().min(0).max(CONTENT_CAPTURE_MAX_RECORDING_SECONDS).optional(),
+  threadVisible: z.boolean().optional(),
 };
 
+/** Une déclaration dit au moins une chose : des messages, ou le fil sous un `captureId`. */
+const declaresSomething = (report: {
+  readonly messageIds: readonly string[];
+  readonly captureId?: string | undefined;
+  readonly threadVisible?: boolean | undefined;
+}): boolean => report.messageIds.length > 0 || (report.threadVisible === true && report.captureId !== undefined);
+
 /** La charge du corps REST — la conversation est dans l'adresse. */
-export const contentCaptureBodySchema = z.object(captureFields);
+export const contentCaptureBodySchema = z.object(captureFields).refine(declaresSomething);
 
 /** La charge de l'événement socket. */
-export const contentCaptureReportSchema = z.object({
-  conversationId: z.string().min(1).max(128),
-  ...captureFields,
-});
+export const contentCaptureReportSchema = z
+  .object({ conversationId: z.string().min(1).max(128), ...captureFields })
+  .refine(declaresSomething);
 
 export type ContentCaptureBody = z.infer<typeof contentCaptureBodySchema>;
 export type ContentCaptureReport = z.infer<typeof contentCaptureReportSchema>;
@@ -79,7 +92,7 @@ export type ContentCaptureAck =
   | { readonly success: true; readonly data: ContentCaptureResult }
   | { readonly success: false; readonly error: string; readonly code?: string };
 
-/** Le schéma JSON du corps REST (Fastify) — même bornes que {@link contentCaptureBodySchema}. */
+/** Le schéma JSON du corps REST (Fastify) — mêmes bornes que {@link contentCaptureBodySchema}, qui juge seul une liste vide. */
 export const contentCaptureRequestJsonSchema = {
   type: 'object',
   required: ['messageIds', 'kind'],
@@ -87,7 +100,6 @@ export const contentCaptureRequestJsonSchema = {
   properties: {
     messageIds: {
       type: 'array',
-      minItems: 1,
       maxItems: CONTENT_CAPTURE_MAX_MESSAGES,
       items: { type: 'string', pattern: '^[0-9a-fA-F]{24}$' },
       description: 'Messages visibles à l’écran au moment de la capture',
@@ -95,6 +107,7 @@ export const contentCaptureRequestJsonSchema = {
     kind: { type: 'string', enum: [...CONTENT_CAPTURE_KINDS] },
     captureId: { type: 'string', pattern: '^[A-Za-z0-9_-]{8,64}$' },
     recordingSeconds: { type: 'integer', minimum: 0, maximum: CONTENT_CAPTURE_MAX_RECORDING_SECONDS },
+    threadVisible: { type: 'boolean', description: 'Le fil était à l’écran, des messages visibles (#26335) ; exige `captureId`' },
   },
 } as const;
 

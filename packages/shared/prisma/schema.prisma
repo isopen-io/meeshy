@@ -871,6 +871,11 @@ model Conversation {
   /// Changer la durée ne vaut que pour les messages suivants.
   /// @see packages/shared/utils/message-lifetime.ts
   messageLifetimeSeconds Int?
+  /// #26356 — le fond de TOUS, `{ v: 1, background }` ; nul = aucun. Le fond
+  /// personnel (`UserConversationPreferences.appearance`) gagne toujours.
+  /// Écrit seulement après `parseSharedBackground`.
+  /// @see packages/shared/types/conversation-appearance.ts
+  sharedBackground      Json?
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
 
@@ -1608,6 +1613,13 @@ model MessageAttachment {
   /// `lensSlug` : il ne dit rien du contenu. Jamais recopié par un transfert.
   /// @see packages/shared/utils/voicemail.ts
   voicemailCallId           String? @db.ObjectId
+
+  /// #26356 — la conversation dont ce fichier est un FOND, envoyé pour ça et
+  /// porté par aucun message (`messageId` nul). Sans cette marque, le ménage des
+  /// orphelins le détruirait et la lecture ne saurait pas de quel fil il est :
+  /// le fond COMMUN en cours se lit par ses membres, un fond personnel par celui
+  /// qui l'a envoyé seulement. `null` = pas un fond.
+  wallpaperConversationId   String? @db.ObjectId
 
   /// L'identifiant de la lens qui a produit ce média (#11327, S26), DÉCLARÉ par
   /// le client à l'envoi et retenu seulement s'il nomme une lens PUBLIÉE que

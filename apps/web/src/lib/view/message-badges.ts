@@ -1,5 +1,6 @@
 import { parseConversationNotice, type ConversationNotice } from '@meeshy/shared/utils/conversation-notice';
-import { conversationPreviewString } from '@meeshy/shared/utils/conversation-preview-strings';
+import { conversationPreviewString, formatMessageLifetime } from '@meeshy/shared/utils/conversation-preview-strings';
+import { conversationTraceText, parseConversationTrace, type ConversationTraceMetadata } from '@meeshy/shared/utils/conversation-trace';
 import { parseJoinNotice } from '@meeshy/shared/utils/join-notice';
 import { arrivalsNoticeText, parseArrivalsNotice, type ArrivalsNoticeMetadata } from '@meeshy/shared/utils/arrivals-notice';
 import { callActionNoticeText, parseCallActionNotice, type CallActionNoticeMetadata } from '@meeshy/shared/utils/call-action-notice';
@@ -89,6 +90,8 @@ export type SystemRow =
   | { readonly kind: 'capture'; readonly notice: CaptureNoticeMetadata }
   /** Ce qui s'est fait pendant un appel (#24124) — capture, enregistrement, partage d'écran. */
   | { readonly kind: 'callAction'; readonly notice: CallActionNoticeMetadata }
+  /** Qui a épié, capturé ou enregistré la conversation (#26335) — une ligne par personne et par geste. */
+  | { readonly kind: 'trace'; readonly notice: ConversationTraceMetadata }
   | { readonly kind: 'notice'; readonly text: string };
 
 /**
@@ -146,6 +149,9 @@ export function systemRowOf(message: Pick<Message, 'messageType' | 'messageSourc
   const callAction = parseCallActionNotice(metadata);
   if (callAction !== null) return { kind: 'callAction', notice: callAction };
 
+  const trace = parseConversationTrace(metadata);
+  if (trace !== null) return { kind: 'trace', notice: trace };
+
   if (message.content !== '') return { kind: 'notice', text: message.content };
   return null;
 }
@@ -171,6 +177,8 @@ export function systemRowText(row: SystemRow, language: string = currentInterfac
       return captureNoticeText(row.notice, { language, timeZone });
     case 'callAction':
       return callActionNoticeText(row.notice, language);
+    case 'trace':
+      return conversationTraceText(row.notice, language);
   }
 }
 
@@ -213,6 +221,17 @@ function groupNoticeText(notice: ConversationNotice, language: string): string {
       return conversationPreviewString(language, 'system.conversation.renamed');
     case 'conversation-image':
       return conversationPreviewString(language, 'system.conversation.image');
+    case 'message-lifetime':
+      return notice.seconds === null
+        ? conversationPreviewString(language, 'system.lifetime.off', { actor: notice.actor.displayName })
+        : conversationPreviewString(language, 'system.lifetime.set', {
+            actor: notice.actor.displayName,
+            duration: formatMessageLifetime(language, notice.seconds),
+          });
+    case 'conversation-background':
+      return conversationPreviewString(language, notice.change === 'reset' ? 'system.background.reset' : 'system.background.set', {
+        actor: notice.actor.displayName,
+      });
   }
 }
 

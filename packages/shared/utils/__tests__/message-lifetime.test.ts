@@ -59,7 +59,7 @@ describe('#26334 — comment une durée se dit (vecteurs communs aux trois clien
     ['fr', 90 * MINUTE, '1 h 30 min'],
     ['fr', 7 * DAY, '7 jours'],
     ['fr', 100_000 * MINUTE, '≈ 2 mois 9 jours'],
-    ['fr', DAY, '1 jour'],
+    ['fr', DAY, '24 h'],
     ['fr', YEAR, '1 an'],
     ['fr', LONGEST, '5 ans'],
     ['en', 31 * DAY, '1 month 1 day'],

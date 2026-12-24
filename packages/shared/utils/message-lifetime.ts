@@ -24,8 +24,7 @@ const YEAR_S = 365 * DAY_S;
 
 /**
  * Les durées proposées, dans l'ordre : 30 min, 1 h, 12 h, 24 h, 7 jours, 1, 3 et
- * 9 mois, 1 an. Le libellé d'une puce appartient au client : « 24 h », là où
- * {@link messageLifetimeParts} dit un jour.
+ * 9 mois, 1 an. Une puce se dit par {@link messageLifetimeParts}, comme partout.
  */
 export const MESSAGE_LIFETIME_PRESETS_SECONDS = [
   30 * MINUTE_S,
@@ -62,12 +61,14 @@ const MINUTES_BY_UNIT: ReadonlyArray<readonly [MessageLifetimeUnit, number]> = [
 
 /**
  * Comment une durée se DIT : ses deux plus grandes unités non nulles, et
- * `approximate` quand il en reste. Des nombres et des unités, jamais une phrase.
+ * `approximate` quand il en reste. Vingt-quatre heures tout juste restent des
+ * heures, comme on les choisit. Des nombres et des unités, jamais une phrase.
  * `null` hors d'un nombre entier de minutes. Aucun plafond : un client livré doit
  * pouvoir dire une durée qu'un serveur à venir admettrait (#9223).
  */
 export function messageLifetimeParts(minutes: number): MessageLifetimeParts | null {
   if (!Number.isInteger(minutes) || minutes < 1) return null;
+  if (minutes * MINUTE_S === DAY_S) return { parts: [{ value: DAY_S / HOUR_S, unit: 'hour' }], approximate: false };
   const { parts } = MINUTES_BY_UNIT.reduce<{ readonly left: number; readonly parts: readonly MessageLifetimePart[] }>(
     (spelled, [unit, size]) => (spelled.left < size
       ? spelled

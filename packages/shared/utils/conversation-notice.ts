@@ -26,6 +26,7 @@ export const CONVERSATION_NOTICE_KINDS = [
   'conversation-renamed',
   'conversation-image',
   'message-lifetime',
+  'conversation-background',
 ] as const;
 
 export type ConversationNoticeKind = (typeof CONVERSATION_NOTICE_KINDS)[number];
@@ -48,7 +49,14 @@ export type MessageLifetimeNotice = {
   readonly seconds: number | null;
 };
 
-export type ConversationNotice = MemberRemovedNotice | ActorOnlyNotice | MessageLifetimeNotice;
+/** #26356 — qui a changé le fond COMMUN, ou l'a retiré (`reset` : chacun retrouve le fond du type). Jamais quel fond. */
+export type ConversationBackgroundNotice = {
+  readonly kind: 'conversation-background';
+  readonly actor: NoticeActor;
+  readonly change: 'set' | 'reset';
+};
+
+export type ConversationNotice = MemberRemovedNotice | ActorOnlyNotice | MessageLifetimeNotice | ConversationBackgroundNotice;
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -83,6 +91,10 @@ export function parseConversationNotice(metadata: unknown): ConversationNotice |
     const { seconds } = raw;
     if (seconds === null) return { kind: raw.kind, actor, seconds };
     return typeof seconds === 'number' && messageLifetimeParts(seconds / 60) ? { kind: raw.kind, actor, seconds } : null;
+  }
+  if (raw.kind === 'conversation-background') {
+    const { change } = raw;
+    return change === 'set' || change === 'reset' ? { kind: raw.kind, actor, change } : null;
   }
   if (raw.kind !== 'member-removed') return { kind: raw.kind, actor };
   const target = parseNoticeActor(raw.target);

@@ -10,6 +10,7 @@ import type { Attachment } from './attachment.js';
 import type { TranslationModel, MessageTranslation, MessageStatusEntry, UITranslationState, UITranslationStatus } from './message-types.js';
 import type { CallSummaryMetadata } from '../utils/call-summary.js';
 import type { MessageSticker } from './message-sticker.js';
+import type { SharedBackground } from './conversation-appearance.js';
 import type { ConversationBridge } from './conversation-bridge.js';
 import type { ContentTrackingLink } from './post.js';
 
@@ -575,6 +576,8 @@ export interface Conversation {
   readonly slowModeSeconds?: number;
   /** #26334 — durée de vie COMMUNE des messages, en secondes ; `null` ou absente = désactivée. */
   readonly messageLifetimeSeconds?: number | null;
+  /** #26356 — le fond de TOUS ; `null` ou absent = aucun. Se relit par `readSharedBackground`. */
+  readonly sharedBackground?: SharedBackground | null;
 
   // ===== STATISTIQUES =====
   readonly stats?: ConversationStats;

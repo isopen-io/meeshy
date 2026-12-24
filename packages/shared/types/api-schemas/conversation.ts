@@ -358,6 +358,12 @@ export const conversationSchema = {
       nullable: true,
       description: 'Common message lifetime in seconds (null = disabled) — #26334'
     },
+    sharedBackground: {
+      type: 'object',
+      nullable: true,
+      additionalProperties: true,
+      description: 'Background shown to every member: { v: 1, background } (null = none) — #26356'
+    },
 
     // Configuration
     encryptionProtocol: {
@@ -681,6 +687,12 @@ export const conversationMinimalSchema = {
       type: 'integer',
       nullable: true,
       description: 'Common message lifetime in seconds (null = disabled) — #26334'
+    },
+    sharedBackground: {
+      type: 'object',
+      nullable: true,
+      additionalProperties: true,
+      description: 'Background shown to every member: { v: 1, background } (null = none) — #26356'
     },
     autoTranslateEnabled: {
       type: 'boolean',
