@@ -107,13 +107,13 @@ class VoiceConsentGateTest {
     }
 
     @Test
-    fun `transcription already on needs no direct write`() = runTest {
+    fun `transcription already on here is written too, another device may have cut it`() = runTest {
         val f = fixture(local = AudioPreferences(transcriptionEnabled = true))
         coEvery { f.consentsApi.setConsent("voice-data", any()) } returns entry(ConsentPurpose.VOICE_DATA)
 
         f.gate.grant()
 
-        coVerify(exactly = 0) { f.sync.pushNow(any()) }
+        coVerify(exactly = 1) { f.sync.pushNow(match { it.transcriptionEnabled }) }
     }
 
     @Test

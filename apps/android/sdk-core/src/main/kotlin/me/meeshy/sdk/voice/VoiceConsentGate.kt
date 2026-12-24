@@ -54,15 +54,14 @@ class VoiceConsentGate @Inject constructor(
     }
 
     /**
-     * La demande qui suit l'accord relit ce réglage côté serveur : coupé jusqu'ici, il s'écrit AVANT de rendre la main, sans
-     * attendre la file. La file garde l'écriture durable ; une écriture directe en échec ne retire pas l'accord.
+     * La demande qui suit l'accord relit ce réglage côté serveur : il s'écrit AVANT de rendre la main, sans attendre la file,
+     * et même déjà actif ici : un autre appareil a pu le couper. La file garde l'écriture durable ; une écriture directe en échec ne retire pas l'accord.
      */
     private suspend fun enableTranscription() {
-        val before = audioPreferences.preferences.value
-        val updated = before.copy(transcriptionEnabled = true, audioTranslationEnabled = true)
+        val updated = audioPreferences.preferences.value.copy(transcriptionEnabled = true, audioTranslationEnabled = true)
         audioPreferences.setPreferences(updated)
         audioSync.enqueueSync(updated)
-        if (!before.transcriptionEnabled) audioSync.pushNow(updated)
+        audioSync.pushNow(updated)
     }
 
     private class FetchFailed : Exception()
