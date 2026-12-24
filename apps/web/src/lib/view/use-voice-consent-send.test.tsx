@@ -5,7 +5,7 @@ import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import type { BeforeSend } from './use-held-send';
-import { useVoiceConsentBeforeSend } from './use-voice-consent-send';
+import { useVoiceConsentBeforeSend, type LiveVoiceInvite } from './use-voice-consent-send';
 
 /** L'invite au premier vocal (#16352) : ce qui l'attend, et ce qui n'attend rien. */
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -23,57 +23,56 @@ afterAll(async () => {
 
 const pieces = (type: string) => [pendingAttachmentOf(new File(['a'], 'piece', { type }))];
 
-type Load = NonNullable<Parameters<typeof useVoiceConsentBeforeSend>[0]['load']>;
-type Invite = Awaited<ReturnType<Load>>;
-
-async function rig(params: { readonly sealed?: boolean; readonly invite: Invite }) {
-  let before!: BeforeSend;
-  let loads = 0;
+async function rig(params: { readonly sealed?: boolean; readonly broken?: boolean } = {}) {
+  let sut!: BeforeSend;
+  const seen = { loads: 0, warmed: 0, asked: 0 };
   const isSealed = () => params.sealed === true;
   const announce = () => undefined;
-  const load: Load = async () => {
-    loads += 1;
-    return params.invite;
+  const invite: LiveVoiceInvite = {
+    warm: () => void (seen.warmed += 1),
+    announceWith: () => undefined,
+    before: () => {
+      seen.asked += 1;
+      return Promise.resolve();
+    },
+  };
+  const load = async () => {
+    seen.loads += 1;
+    if (params.broken === true) throw new Error('chunk');
+    return invite;
   };
   function Host() {
-    before = useVoiceConsentBeforeSend({ isSealed, announce, load });
+    sut = useVoiceConsentBeforeSend({ isSealed, announce, load });
     return null;
   }
   await mount(<Host />);
-  return { before: (type: string) => before(pieces(type)), loads: () => loads };
+  const warm = async () => {
+    sut.warm();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+  return { seen, warm, settle: () => sut.settle(pieces('audio/webm')) };
 }
 
 describe('useVoiceConsentBeforeSend', () => {
-  test('un vocal attend que l’invite se règle', async () => {
-    const asked: boolean[] = [];
-    const { before } = await rig({
-      invite: ({ endToEnd }) => {
-        asked.push(endToEnd);
-        return Promise.resolve();
-      },
-    });
-    const waiting = before('audio/webm');
-    expect(waiting).not.toBeNull();
-    await waiting;
-    expect(asked).toEqual([false]);
+  test('un vocal se prépare : l’invite se charge et lit d’avance, puis se pose à l’envoi', async () => {
+    const { seen, warm, settle } = await rig();
+    await warm();
+    expect(settle()).not.toBeNull();
+    expect(seen).toEqual({ loads: 1, warmed: 1, asked: 1 });
   });
 
-  test('une fois l’invite chargée, un accord déjà connu n’attend plus rien', async () => {
-    const { before, loads } = await rig({ invite: () => null });
-    await before('audio/webm');
-    expect(before('audio/webm')).toBeNull();
-    expect(loads()).toBe(1);
+  test('l’invite pas encore chargée, ou introuvable, ne retient jamais l’envoi', async () => {
+    const cold = await rig();
+    expect(cold.settle()).toBeNull();
+    const broken = await rig({ broken: true });
+    await broken.warm();
+    expect(broken.settle()).toBeNull();
   });
 
-  test('sans vocal, rien n’attend et rien ne se charge', async () => {
-    const { before, loads } = await rig({ invite: () => null });
-    expect(before('image/jpeg')).toBeNull();
-    expect(loads()).toBe(0);
-  });
-
-  test('conversation chiffrée de bout en bout : aucune invite, rien ne se charge', async () => {
-    const { before, loads } = await rig({ sealed: true, invite: () => Promise.resolve() });
-    expect(before('audio/webm')).toBeNull();
-    expect(loads()).toBe(0);
+  test('conversation chiffrée de bout en bout : rien ne se charge, rien ne se demande', async () => {
+    const { seen, warm, settle } = await rig({ sealed: true });
+    await warm();
+    expect(settle()).toBeNull();
+    expect(seen).toEqual({ loads: 0, warmed: 0, asked: 0 });
   });
 });

@@ -1,41 +1,51 @@
-import { useCallback, useRef } from 'react';
+import { useMemo, useRef } from 'react';
+
+import type { VoiceConsentInvite } from '@/lib/send/voice-consent-invite';
 
 import type { BeforeSend } from './use-held-send';
 
-type VoiceInvite = (input: {
-  readonly attachments: Parameters<BeforeSend>[0];
-  readonly endToEnd: boolean;
-  readonly announce: (text: string) => void;
-}) => Promise<void> | null;
+export type LiveVoiceInvite = VoiceConsentInvite & {
+  readonly warm: () => void;
+  readonly announceWith: (announce: (text: string) => void) => void;
+};
 
-/** L'invite et son dialogue ne se chargent qu'au premier vocal envoyé. */
-const loadInvite = (): Promise<VoiceInvite> => import('@/lib/send/voice-consent-invite-live').then((m) => m.voiceConsentBeforeSend);
+/** L'invite et son dialogue ne se chargent que lorsqu'un vocal se prépare. */
+const loadInvite = (): Promise<LiveVoiceInvite> => import('@/lib/send/voice-consent-invite-live').then((m) => m.liveVoiceInvite);
 
 /**
- * L'INVITE AU PREMIER VOCAL, AVANT L'ENVOI (#16352) — un message sans vocal,
- * ou une conversation fermée au clair (`isSealed`, lue au moment de l'envoi),
- * n'attend rien et ne charge rien. Une fois l'invite chargée, un accord déjà
- * connu n'attend rien non plus. C'est `useHeldSend` qui garantit que le vocal
- * part dans tous les cas.
+ * L'INVITE AU PREMIER VOCAL, AVANT L'ENVOI (#16352) — tout se lit pendant
+ * qu'on enregistre (`warm`) ; à l'envoi, la décision est IMMÉDIATE. Ce qui n'a
+ * pas eu le temps d'arriver n'est pas attendu : le vocal part, et le suivant
+ * proposera l'invite. Une conversation fermée au clair (`isSealed`, relue à
+ * chaque fois) ne charge ni ne demande rien.
  */
 export function useVoiceConsentBeforeSend(params: {
   readonly isSealed: () => boolean;
   readonly announce: (text: string) => void;
   /** INJECTABLE pour les témoins. */
-  readonly load?: () => Promise<VoiceInvite>;
+  readonly load?: () => Promise<LiveVoiceInvite>;
 }): BeforeSend {
   const { isSealed, announce, load = loadInvite } = params;
-  const loaded = useRef<VoiceInvite | null>(null);
-  return useCallback(
-    (attachments) => {
-      if (!attachments.some(({ file }) => file.type.startsWith('audio/')) || isSealed()) return null;
-      const ask = (invite: VoiceInvite) => invite({ attachments, endToEnd: isSealed(), announce });
-      if (loaded.current !== null) return ask(loaded.current);
-      return load().then((invite) => {
-        loaded.current = invite;
-        return ask(invite) ?? undefined;
-      });
-    },
+  const loaded = useRef<LiveVoiceInvite | null>(null);
+  return useMemo(
+    () => ({
+      warm: () => {
+        if (isSealed()) return;
+        if (loaded.current !== null) return loaded.current.warm();
+        void load().then(
+          (invite) => {
+            loaded.current = invite;
+            if (!isSealed()) invite.warm();
+          },
+          () => undefined,
+        );
+      },
+      settle: (attachments) => {
+        if (loaded.current === null || isSealed()) return null;
+        loaded.current.announceWith(announce);
+        return loaded.current.before({ attachments, endToEnd: false });
+      },
+    }),
     [isSealed, announce, load],
   );
 }

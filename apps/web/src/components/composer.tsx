@@ -225,7 +225,7 @@ export const Composer = memo(function Composer({
   voicemail?: ComposerVoicemail;
   /** Les pièces du brouillon (#24425) : reprises au montage, rangées à chaque sélection. Absent ⇒ rien de durable. */
   draftPieces?: DraftPiecesPort | undefined;
-  /** Ce qui doit se régler avant un envoi (#16352) : le composeur garde tout tant que la promesse court. */
+  /** Ce qui doit se régler avant un envoi (#16352) : le composeur garde tout tant que la question est ouverte. */
   beforeSend?: BeforeSend | undefined;
   /**
    * LA GRAINE DU BROUILLON RESTAURÉ (#6175) — lue UNE fois au montage
@@ -538,19 +538,18 @@ export const Composer = memo(function Composer({
   /* CE QUI PRÉCÈDE L'ENVOI (#16352) se règle sur un plateau intact : le vocal tenu y monte, donc entre au brouillon. */
   const held = useHeldSend({
     before: beforeSend,
+    binding: draftPieces?.binding,
+    pending: () => draftNow.current.pending,
     hold: (attachments) => {
       draftNow.current = { ...draftNow.current, pending: attachments };
       setPending(() => attachments);
     },
-    release: (textScaleStep, left) => {
-      const { text: now, pending: pieces } = draftNow.current;
-      sendLatest.current(now, pieces, textScaleStep, true);
-      if (left) {
-        onDraftChange?.({ text: '', language: compose.language, protection });
-        void draftPieces?.save([], effective).catch(() => undefined);
-      }
-    },
+    release: (textScaleStep) => sendLatest.current(draftNow.current.text, draftNow.current.pending, textScaleStep, true),
   });
+  const voiceComing = recorder.state.status === 'requesting' || isRecording || pending.some(({ file }) => file.type.startsWith('audio/'));
+  useEffect(() => {
+    if (voiceComing) beforeSend?.warm();
+  }, [voiceComing, beforeSend]);
 
   const sendSlot = useRef<HTMLDivElement>(null);
   /* L'APERÇU DE LA TAILLE (#23153) : le glissé sur Envoyer la prévisualise dans le champ, à la taille qui partira. */

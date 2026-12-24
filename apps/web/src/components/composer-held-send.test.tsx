@@ -18,7 +18,6 @@ const voice = (): PendingAttachment => pendingAttachmentOf(new File([new Uint8Ar
 function rig(kept: readonly PendingAttachment[]) {
   const saves: string[][] = [];
   const sent: { readonly text: string; readonly pieces: readonly string[] }[] = [];
-  const drafts: string[] = [];
   const settle: { now: () => void; fail: () => void } = { now: () => undefined, fail: () => undefined };
   const port: DraftPiecesPort = {
     binding: 'u_ada\u0000c-1',
@@ -28,21 +27,23 @@ function rig(kept: readonly PendingAttachment[]) {
       return 'kept';
     },
   };
-  const beforeSend = () =>
-    new Promise<void>((resolve, reject) => {
-      settle.now = resolve;
-      settle.fail = () => reject(new Error('panne'));
-    });
-  const element = (
+  const beforeSend = {
+    warm: () => undefined,
+    settle: () =>
+      new Promise<void>((resolve, reject) => {
+        settle.now = resolve;
+        settle.fail = () => reject(new Error('panne'));
+      }),
+  };
+  const elementOf = (binding = 'u_ada\u0000c-1') => (
     <Composer
       onSend={({ text, attachments }) => sent.push({ text, pieces: attachments.map((one) => one.name) })}
-      onDraftChange={({ text }) => drafts.push(text)}
       draft={{ text: 'Écoute ça', language: 'fr', protection: {} }}
-      draftPieces={port}
+      draftPieces={{ ...port, binding }}
       beforeSend={beforeSend}
     />
   );
-  return { saves, sent, drafts, settle, element };
+  return { saves, sent, settle, element: elementOf(), elementOf };
 }
 
 describe('Composer — l’envoi retenu garde le vocal', () => {
@@ -116,16 +117,31 @@ describe('Composer — l’envoi retenu garde le vocal', () => {
     expect(sent).toHaveLength(1);
   });
 
-  test('fil quitté pendant la question : le message part une fois, sans laisser de brouillon', async () => {
-    const { saves, sent, drafts, settle, element } = rig([voice()]);
+  test('fil quitté pendant la question : rien ne part d’ici, et le fil rouvert n’envoie qu’une fois', async () => {
+    const { saves, sent, settle, element } = rig([voice()]);
     await mountWith(element);
     await pressSend();
     act(() => root.render(null));
     settle.now();
     await flush();
+    expect(sent).toEqual([]);
+    expect(saves).not.toContainEqual([]);
 
-    expect(sent).toEqual([{ text: 'Écoute ça', pieces: ['vocal.webm'] }]);
-    expect(saves.at(-1)).toEqual([]);
-    expect(drafts.at(-1)).toBe('');
+    act(() => root.render(element));
+    await flush();
+    await pressSend();
+    settle.now();
+    await flush();
+    expect(sent).toHaveLength(1);
+  });
+
+  test('un autre compte prend le composeur pendant la question : rien ne part sous son nom', async () => {
+    const { sent, settle, element, elementOf } = rig([voice()]);
+    await mountWith(element);
+    await pressSend();
+    act(() => root.render(elementOf('u_bob\u0000c-1')));
+    settle.now();
+    await flush();
+    expect(sent).toEqual([]);
   });
 });

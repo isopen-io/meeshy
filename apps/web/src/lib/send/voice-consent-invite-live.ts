@@ -4,10 +4,11 @@ import { apiDeps } from '@/lib/api/deps';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
 import { missingVoiceRight, performVoiceRightEdit } from '@/lib/api/voice-rights';
-import { loadVoiceRightsCatalog, translateVoiceRights } from '@/lib/i18n-voice-rights-catalog';
+import { isVoiceRightsCatalogLoaded, loadVoiceRightsCatalog, translateVoiceRights } from '@/lib/i18n-voice-rights-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+import type { LiveVoiceInvite } from '@/lib/view/use-voice-consent-send';
 
-import { createVoiceConsentInvite, type VoiceConsentInvite, type VoiceConsentInviteDeps } from './voice-consent-invite';
+import { createVoiceConsentInvite, type VoiceConsentInviteDeps } from './voice-consent-invite';
 
 /** Le compte connecté contre la vraie passerelle ; visiteur ou démonstration : `null`, comme la note sous un vocal. */
 function consentingAccount(): string | null {
@@ -22,12 +23,11 @@ const said: { announce: Announce } = { announce: () => undefined };
 
 const deps: VoiceConsentInviteDeps = {
   account: consentingAccount,
-  missing: async () => missingVoiceRight(await appQueryClient.ensureQueryData(consentsQueryOptions(apiDeps))) !== null,
-  knownGranted: () => {
-    const granted = appQueryClient.getQueryData<GrantedConsents>(CONSENTS_QUERY_KEY);
-    return granted !== undefined && missingVoiceRight(granted) === null;
-  },
-  ask: () => askVoiceConsent(currentInterfaceLanguage()),
+  /* Les mots de la question comptent aussi : sans eux, elle attendrait le réseau devant un envoi retenu. */
+  knownMissing: () =>
+    isVoiceRightsCatalogLoaded(currentInterfaceLanguage()) &&
+    missingVoiceRight(appQueryClient.getQueryData<GrantedConsents>(CONSENTS_QUERY_KEY)) !== null,
+  ask: (accept) => askVoiceConsent(currentInterfaceLanguage(), accept),
   grant: () =>
     performVoiceRightEdit({
       right: 'voice-transcription',
@@ -43,9 +43,14 @@ const deps: VoiceConsentInviteDeps = {
   },
 };
 
-const invite = createVoiceConsentInvite(deps);
-
-export function voiceConsentBeforeSend(input: Parameters<VoiceConsentInvite['before']>[0] & { readonly announce: Announce }): Promise<void> | null {
-  said.announce = input.announce;
-  return invite.before(input);
-}
+export const liveVoiceInvite: LiveVoiceInvite = {
+  ...createVoiceConsentInvite(deps),
+  warm: () => {
+    if (consentingAccount() === null) return;
+    void loadVoiceRightsCatalog(currentInterfaceLanguage()).catch(() => undefined);
+    void appQueryClient.prefetchQuery(consentsQueryOptions(apiDeps));
+  },
+  announceWith: (announce) => {
+    said.announce = announce;
+  },
+};

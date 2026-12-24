@@ -2,27 +2,39 @@ import { useCallback, useEffect, useRef } from 'react';
 
 import type { PendingAttachment } from '@/lib/send/attachments';
 
-/** Ce qui doit se régler avant que ces pièces partent ; `null` : l'envoi part tout de suite. */
-export type BeforeSend = (attachments: readonly PendingAttachment[]) => Promise<void> | null;
+export type BeforeSend = {
+  /** Un vocal se prépare : lire d'avance ce qu'il faudra pour décider sans attendre. */
+  readonly warm: () => void;
+  /** La question à régler avant que ces pièces partent ; `null` : l'envoi part tout de suite. */
+  readonly settle: (attachments: readonly PendingAttachment[]) => Promise<void> | null;
+};
+
+/** Les pièces reçues pendant l'attente rejoignent celles du plateau, chacune une fois. */
+const gathered = (kept: readonly PendingAttachment[], sent: readonly PendingAttachment[]): readonly PendingAttachment[] => [
+  ...kept,
+  ...sent.filter((piece) => !kept.some((one) => one.localId === piece.localId)),
+];
 
 /**
- * L'ENVOI RETENU (#16352) — ce qui précède un envoi se règle AVANT que le
- * composeur se vide : tant que la question est ouverte, le texte et les pièces
- * restent au plateau et dans le brouillon de l'appareil. Une page qui meurt
- * pendant l'attente rend donc le vocal au rechargement, au lieu de le perdre.
+ * L'ENVOI RETENU (#16352) — une question se règle AVANT que le composeur se
+ * vide : tant qu'elle est ouverte, le texte et les pièces restent au plateau
+ * et dans le brouillon de l'appareil.
  *
- * - **UN envoi retenu à la fois** : un second appui pendant l'attente ne part
- *   pas en double ;
- * - **ce qui part est le brouillon à l'instant où l'attente se règle**, pièces
- *   ajoutées ou retirées entre-temps comprises ;
- * - **l'attente ne retient jamais l'envoi** : son échec le libère aussi ;
- * - **le fil quitté pendant l'attente** envoie quand même (`left`), à l'hôte
- *   d'effacer le brouillon que le composeur démonté ne peut plus vider.
+ * - **UN envoi retenu à la fois** : un second appui ne part pas en double, et
+ *   le vocal qu'il apporte rejoint le plateau au lieu de se perdre ;
+ * - **ce qui part est le plateau à l'instant où la question se règle** ;
+ * - **une question en panne libère l'envoi** ;
+ * - **composeur quitté, ou repris par un autre lecteur (`binding`)** : rien ne
+ *   part d'ici, le brouillon garde tout. Envoyer depuis un écran démonté
+ *   laisserait une seconde copie au composeur suivant.
  */
 export function useHeldSend(params: {
   readonly before: BeforeSend | undefined;
+  /** (lecteur, conversation) du brouillon. */
+  readonly binding: string | undefined;
+  readonly pending: () => readonly PendingAttachment[];
   readonly hold: (attachments: readonly PendingAttachment[]) => void;
-  readonly release: (textScaleStep: number, left: boolean) => void;
+  readonly release: (textScaleStep: number) => void;
 }): (attachments: readonly PendingAttachment[], textScaleStep: number) => boolean {
   const latest = useRef(params);
   latest.current = params;
@@ -35,17 +47,21 @@ export function useHeldSend(params: {
     };
   }, []);
 
-  return useCallback((attachments, textScaleStep) => {
-    if (holding.current) return true;
-    const waiting = latest.current.before?.(attachments) ?? null;
-    if (waiting === null) return false;
+  return useCallback((attachments: readonly PendingAttachment[], textScaleStep: number) => {
+    const { before, binding, pending, hold } = latest.current;
+    if (holding.current) {
+      hold(gathered(pending(), attachments));
+      return true;
+    }
+    const question = before?.settle(attachments) ?? null;
+    if (question === null) return false;
     holding.current = true;
-    latest.current.hold(attachments);
+    hold(attachments);
     const go = () => {
       holding.current = false;
-      latest.current.release(textScaleStep, !mounted.current);
+      if (mounted.current && latest.current.binding === binding) latest.current.release(textScaleStep);
     };
-    void waiting.then(go, go);
+    void question.then(go, go);
     return true;
   }, []);
 }
