@@ -70,6 +70,17 @@ describe('ce que porte un avatar se dimensionne par une seule loi (#22621)', () 
     expect(resolveAvatarAdornments({ nominal: 200 }).circle.diameter).toBe(30);
   });
 
+  it('👀 : coin haut côté FIN, 40 % entre 12 et 32, un glyphe à 68 % qui se lit, absent sous 28 (#26255)', () => {
+    expect(resolveAvatarAdornments({ nominal: 24 }).peek.drawn).toBe(false);
+    expect(resolveAvatarAdornments({ nominal: 28 }).peek).toMatchObject({ drawn: true, diameter: 12 });
+    const row = resolveAvatarAdornments({ nominal: 44 });
+    expect(row.peek.diameter).toBeCloseTo(17.6, 6);
+    expect(row.peek.glyph).toBeCloseTo(17.6 * 0.68, 6);
+    expect(row.peek.center.x).toBeCloseTo(row.presence.center.x, 6);
+    expect(row.peek.center.y).toBeCloseTo(row.circle.center.x, 6);
+    expect(resolveAvatarAdornments({ nominal: 200 }).peek.diameter).toBe(32);
+  });
+
   it('la batterie : dès 36, large de 46 % entre 18 et 34, le chiffre dès 22 de large', () => {
     expect(resolveAvatarAdornments({ nominal: 32 }).battery.drawn).toBe(false);
     expect(resolveAvatarAdornments({ nominal: 36 }).battery).toMatchObject({ drawn: true, iconWidth: 18, showsLevel: false });
@@ -118,9 +129,13 @@ describe('ce que porte un avatar se dimensionne par une seule loi (#22621)', () 
     const presenceStart = now.presence.center.x - now.presence.diameter / 2 - now.rim;
     expect(moodStart).toBeGreaterThan(circleEnd);
     expect(presenceStart).toBeGreaterThan(circleEnd);
+    const peekBottom = now.peek.center.y + now.peek.diameter / 2 + now.rim;
+    expect(nominal + now.mood.overhang - now.mood.side - now.rim).toBeGreaterThan(peekBottom);
+    expect(now.presence.center.y - now.presence.diameter / 2 - now.rim).toBeGreaterThan(peekBottom);
     if (!now.battery.drawn) return;
     const batteryBottom = now.battery.offset.y + now.battery.iconHeight + 4 + 1;
     expect(now.circle.center.y - now.circle.diameter / 2 - now.rim).toBeGreaterThan(batteryBottom);
+    expect(now.peek.center.x - now.peek.diameter / 2 - now.rim).toBeGreaterThan(now.battery.offset.x + now.battery.iconWidth + 4);
   });
 
   it.each(SIZES)('à %i, rien ne rapetisse quand l’avatar grandit, et un badge ne dépasse jamais le tiers du visage', (nominal) => {
@@ -138,13 +153,14 @@ describe('ce que porte un avatar se dimensionne par une seule loi (#22621)', () 
     const now = resolveAvatarAdornments({ nominal });
     expect(now.mood.side / nominal).toBeLessThanOrEqual(0.45);
     if (now.circle.drawn) expect(now.circle.diameter / nominal).toBeLessThanOrEqual(0.37);
+    if (now.peek.drawn) expect(now.peek.diameter / nominal).toBeLessThanOrEqual(0.45);
   });
 
   it('une taille nulle, négative ou non finie ne rend rien de dessiné', () => {
     [0, -4, Number.NaN, Number.POSITIVE_INFINITY].forEach((nominal) => {
       const none = resolveAvatarAdornments({ nominal });
-      expect([none.mood.drawn, none.circle.drawn, none.battery.drawn, none.phone.drawn, none.orbit.drawn]).toEqual([false, false, false, false, false]);
-      expect([none.mood.side, none.presence.diameter, none.rim]).toEqual([0, 0, 0]);
+      expect([none.mood.drawn, none.circle.drawn, none.peek.drawn, none.battery.drawn, none.phone.drawn, none.orbit.drawn]).toEqual([false, false, false, false, false, false]);
+      expect([none.mood.side, none.peek.diameter, none.presence.diameter, none.rim]).toEqual([0, 0, 0, 0]);
     });
   });
 

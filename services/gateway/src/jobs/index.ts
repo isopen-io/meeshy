@@ -24,6 +24,7 @@ import { BackupStatusCheckJob } from './backup-status-check';
 import { MediaMirrorFollowJob, processMediaMirrorFollowJob } from './media-mirror-follow';
 import { RelationWeeklyJob } from './relation-weekly';
 import { KernelEraseResumeJob } from './kernel-erase-resume';
+import { KernelSweepJob } from './kernel-sweep';
 import { kernelNotices } from '../services/kernel/kernel-effects';
 import type { RelationIo } from '../socketio/relationEvents';
 import { createE2EEEnvelopeRelay } from '../services/e2ee/E2EEEnvelopeRelay';
@@ -66,6 +67,7 @@ export class BackgroundJobsManager {
   private relationWeeklyJob: RelationWeeklyJob;
   /** Finit les effacements du Kernel qu'un arrêt a interrompus (#26093). */
   private kernelEraseResumeJob: KernelEraseResumeJob;
+  private kernelSweepJob: KernelSweepJob;
   /**
    * Le balayage des sessions expirées n'a pas de classe à lui : c'est UNE
    * requête, sans état ni dépendance. Une classe n'ajouterait qu'un emballage
@@ -126,6 +128,7 @@ export class BackgroundJobsManager {
     this.mediaMirrorFollowJob = processMediaMirrorFollowJob(prisma, logger);
     this.relationWeeklyJob = new RelationWeeklyJob(prisma, { resolveIO: options.resolveIO });
     this.kernelEraseResumeJob = new KernelEraseResumeJob(prisma, { notices: kernelNotices(prisma, emailService) });
+    this.kernelSweepJob = new KernelSweepJob(prisma);
   }
 
   /**
@@ -154,6 +157,7 @@ export class BackgroundJobsManager {
     this.mediaMirrorFollowJob.start();
     this.relationWeeklyJob.start();
     this.kernelEraseResumeJob.start();
+    this.kernelSweepJob.start();
 
     // Toutes les six heures : une session dont l'échéance est passée cesse de
     // se déclarer valide. Sans ce balayage, `isValid` ment à tout ce qui le lit
@@ -329,6 +333,7 @@ export class BackgroundJobsManager {
     this.mediaMirrorFollowJob.stop();
     this.relationWeeklyJob.stop();
     this.kernelEraseResumeJob.stop();
+    this.kernelSweepJob.stop();
 
     if (this.sessionSweepInterval) {
       clearInterval(this.sessionSweepInterval);

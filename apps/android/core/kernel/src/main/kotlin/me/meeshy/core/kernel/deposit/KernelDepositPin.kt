@@ -1,0 +1,76 @@
+package me.meeshy.core.kernel.deposit
+
+import kotlinx.serialization.Serializable
+import me.meeshy.core.kernel.KernelBase64Url
+import me.meeshy.core.kernel.service.KernelStatus
+
+/**
+ * L'épingle d'un compte sur cet appareil (#25158, § 3) : les clés publiques PROUVÉES à une ouverture, et ce qu'on se
+ * rappelle du réglage. Aucun secret, mais de l'intégrité : qui la remplace lit les ajouts futurs. Les clés et la mémoire du
+ * réglage n'ont pas la même durée de vie, ni les retraits dus.
+ */
+@Serializable
+public data class KernelDepositPin(
+    val vaultId: String? = null,
+    val epoch: Int? = null,
+    val keys: Map<String, String> = emptyMap(),
+    val setting: KernelDepositMemory = KernelDepositMemory(),
+    val withdrawals: List<KernelOwedWithdrawal> = emptyList(),
+) {
+    internal fun isOf(vault: KernelDepositVault): Boolean = vaultId == vault.vaultId && epoch == vault.epoch
+
+    internal fun withoutKeys(): KernelDepositPin = copy(vaultId = null, epoch = null, keys = emptyMap())
+
+    /** Les clés d'un autre coffre ou d'une autre époque s'effacent avant que celles-ci n'entrent : jamais mélangées. */
+    internal fun pinning(vault: KernelDepositVault, proven: Map<String, String>): KernelDepositPin =
+        copy(vaultId = vault.vaultId, epoch = vault.epoch, keys = (if (isOf(vault)) keys else emptyMap()) + proven)
+
+    /** La clé pour laquelle un ajout se scelle ; `null` : ce dossier demande le code. */
+    internal fun key(folder: String): KernelPinnedKey? = runCatching {
+        val publicKey = checkNotNull(KernelBase64Url.decode(keys.getValue(folder)))
+        KernelPinnedKey(KernelDepositKeyScope(KernelDepositVault(vaultId!!, epoch!!), folder, KernelDepositKeyScope.keyId(publicKey)), publicKey)
+    }.getOrNull()
+
+    /** Durcir n'attend aucune preuve : au pire, on tape le code. */
+    public fun requiringCode(): KernelDepositPin = copy(setting = setting.copy(requiresCode = true))
+
+    /** Un état RELU : les clés d'un autre coffre s'effacent, et « code exigé » se retient. */
+    public fun after(status: KernelStatus): KernelDepositPin {
+        val current = status.takeIf { it.state == KernelStatus.State.ACTIVE }?.vaultId?.let { id -> status.epoch?.let { KernelDepositVault.of(id, it) } }
+        val kept = if (current != null && isOf(current)) this else withoutKeys()
+        return if (status.deposit?.requiresCode == true) kept.requiringCode() else kept
+    }
+
+    internal fun owing(withdrawal: KernelOwedWithdrawal): KernelDepositPin = settled(withdrawal.clientItemId).let { it.copy(withdrawals = it.withdrawals + withdrawal) }
+
+    internal fun settled(clientItemId: String): KernelDepositPin = copy(withdrawals = withdrawals.filterNot { it.clientItemId == clientItemId })
+}
+
+/** Un message gardé sans code auquel on a renoncé trop tard : seul le code le retire. Rien ici n'est secret. */
+@Serializable
+public data class KernelOwedWithdrawal(val clientItemId: String, val id: String)
+
+internal class KernelPinnedKey(val scope: KernelDepositKeyScope, val publicKey: ByteArray)
+
+/** Le dernier réglage vérifié. [requiresCode] peut être plus strict que [seal] : durcir n'attend aucune preuve. */
+@Serializable
+public data class KernelDepositMemory(val seal: String? = null, val requiresCode: Boolean = false, val version: Int = 0)
+
+/** Où vit l'épingle du compte. [update] est atomique : deux coffres du même compte l'écrivent sans se perdre. */
+public interface KernelDepositPinStore {
+    public fun read(): KernelDepositPin
+    public fun update(change: (KernelDepositPin) -> KernelDepositPin)
+}
+
+/** Sans magasin de l'appareil : l'épingle ne survit pas à l'objet, donc l'appareil redemande le code. */
+public class KernelVolatileDepositPins : KernelDepositPinStore {
+    private var pin = KernelDepositPin()
+
+    @Synchronized
+    override fun read(): KernelDepositPin = pin
+
+    @Synchronized
+    override fun update(change: (KernelDepositPin) -> KernelDepositPin) {
+        pin = change(pin)
+    }
+}

@@ -19,6 +19,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.meeshy.core.kernel.KernelCrypto
 import me.meeshy.core.kernel.KernelCryptoException
+import me.meeshy.core.kernel.deposit.KernelProvenance
 import me.meeshy.core.kernel.kept.KernelKept
 import me.meeshy.core.kernel.kept.KernelKeptDraft
 import me.meeshy.core.kernel.kept.KernelKeptMessage
@@ -84,6 +85,12 @@ public class KernelKeptShelf internal constructor(
             if (!vault.ring.addKept(startedAt, key)) {
                 key.fill(0)
                 throw KernelLeftDuringOperation()
+            }
+            try {
+                vault.deposits.folderAdded(startedAt, KernelKept.FOLDER, key)
+            } catch (cancelled: CancellationException) {
+                key.fill(0)
+                throw cancelled
             }
             key
         }
@@ -234,6 +241,7 @@ public class KernelKeptShelf internal constructor(
         }
         stillInside(startedAt)
         currentCoroutineContext().ensureActive()
+        draft.provenance = KernelProvenance.Session
         val created = withContext(NonCancellable) {
             remote.createKeptItem(sealed, token).also {
                 draft.depositId = it.id
@@ -329,6 +337,7 @@ public class KernelKeptShelf internal constructor(
             }
             val remote = keptService ?: throw KernelServiceError.Unavailable
             val token = vault.session()
+            if (fromStart) vault.owed.beforeListing()
             val asked = if (fromStart) null else cursor
             val page = remote.keptItems(asked, token)
             if (asked != null && page.nextCursor == asked) throw KernelKeptCursorRepeated()
@@ -364,7 +373,7 @@ public class KernelKeptShelf internal constructor(
             KernelKeptReading.Newer -> KernelKeptSummary.Newer
             KernelKeptReading.Unreadable -> KernelKeptSummary.Unreadable
         }
-        return KernelKeptEntry(row.id, KernelPhases.epochMs(row.createdAt), summary, row.clientItemId)
+        return KernelKeptEntry(row.id, KernelPhases.epochMs(row.createdAt), summary, row.clientItemId, row.isDeposit)
     }
 
     private fun summary(message: KernelKeptMessage, preferredLanguages: List<String>) = KernelKeptSummary.Message(
@@ -383,7 +392,7 @@ public class KernelKeptShelf internal constructor(
 
     /** Une clé, un manifeste ou un corps refusés : illisible. La passerelle n'y peut rien changer sans que cela se voie. */
     private fun reading(row: KernelKeptRow, key: ByteArray): KernelKeptReading = try {
-        KernelCrypto.unwrapItemKey(row.wrappedDek, key, row.clientItemId)
+        vault.deposits.itemKey(row, KernelKept.FOLDER, key)
             .use { KernelKept.read(KernelCrypto.openManifestJson(row.encryptedManifest, it), row.partCount) }
     } catch (_: KernelCryptoException) {
         KernelKeptReading.Unreadable
@@ -423,7 +432,7 @@ public class KernelKeptShelf internal constructor(
         require(piece in contents.message.pieces)
         val startedAt = vault.epoch
         val token = vault.session()
-        val dek = folderKey(startedAt, token).use { KernelCrypto.unwrapItemKey(contents.row.wrappedDek, it, contents.row.clientItemId) }
+        val dek = folderKey(startedAt, token).use { vault.deposits.itemKey(contents.row, KernelKept.FOLDER, it) }
         val span = KernelKeptSpan.of(piece)
         dek.use {
             span.parts.forEachIndexed { rank, part ->

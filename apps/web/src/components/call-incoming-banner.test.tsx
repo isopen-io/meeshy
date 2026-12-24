@@ -267,6 +267,42 @@ describe('le glissé de la poignée', () => {
   });
 });
 
+describe('la vidéo de l’appelant tapisse la carte (#24324, `CallPreviewBackdrop` d’iOS)', () => {
+  const live = (): MediaStream => {
+    const camera = { kind: 'video', readyState: 'live', enabled: true };
+    return Object.assign(Object.create(MediaStream.prototype) as MediaStream, { getTracks: () => [camera], getVideoTracks: () => [camera], getAudioTracks: () => [] });
+  };
+  const backdrop = (): HTMLElement | null => host.querySelector('[data-call-banner] > [data-call-banner-backdrop]');
+
+  test('l’appelant envoie son image : elle remplit la carte, derrière son contenu, voilée, muette pour le lecteur d’écran', () => {
+    mount(ringing({ preview: live() }));
+    const layer = backdrop();
+    expect(layer).not.toBeNull();
+    expect(layer?.getAttribute('aria-hidden')).toBe('true');
+    const classes = layer?.className.split(' ') ?? [];
+    for (const shown of ['absolute', 'inset-0', '-z-10', 'overflow-hidden']) expect(classes).toContain(shown);
+    expect(layer?.querySelector('video')).not.toBeNull();
+    expect(layer?.querySelector('[data-call-banner-veil]')).not.toBeNull();
+    const surface = (host.querySelector('[data-call-banner]') as HTMLElement).className.split(' ');
+    expect(surface).toContain('relative');
+    expect(surface).toContain('isolate');
+  });
+
+  test('tirée vers le bas, la carte agrandie la découvre : la couche suit la surface, pas la carte au repos', () => {
+    mount(ringing({ preview: live() }));
+    const handle = host.querySelector('[data-call-banner-handle]') as HTMLElement;
+    act(() => void handle.dispatchEvent(pointer('pointerdown', 300, 0)));
+    act(() => void handle.dispatchEvent(pointer('pointermove', 460, 200)));
+    expect(backdrop()?.parentElement).toBe(host.querySelector<HTMLElement>('[data-call-banner]'));
+    expect((host.querySelector('[data-call-banner]') as HTMLElement).style.clipPath).not.toBe('');
+  });
+
+  test('sans image de l’appelant, rien ne tapisse la carte', () => {
+    mount(ringing());
+    expect(backdrop()).toBeNull();
+  });
+});
+
 describe('tirée vers le bas, la carte s’étire au lieu de se déplacer (#24324)', () => {
   const surface = (): HTMLElement => host.querySelector('[data-call-banner]') as HTMLElement;
   const frame = (): HTMLElement => host.querySelector('[data-call-banner-frame]') as HTMLElement;

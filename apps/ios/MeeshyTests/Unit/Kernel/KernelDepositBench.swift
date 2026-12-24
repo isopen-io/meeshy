@@ -1,0 +1,213 @@
+import CryptoKit
+import Foundation
+import XCTest
+@testable import Meeshy
+import MeeshyE2EE
+@testable import MeeshySDK
+
+/// L'épingle en mémoire : le trousseau du simulateur n'entre dans aucun témoin.
+final class InMemoryDepositPins: KernelDepositPinStoring, @unchecked Sendable {
+    private let lock = NSLock()
+    private var pins: [String: KernelDepositPin] = [:]
+    func pin(for account: String) -> KernelDepositPin? { lock.withLock { pins[account] } }
+    func save(_ pin: KernelDepositPin, for account: String) throws { lock.withLock { pins[account] = pin } }
+    func erase(for account: String) { lock.withLock { pins[account] = nil } }
+}
+
+/// Les routes de l'ajout sans code, tenues comme la passerelle les tient : la première paire d'un dossier reste.
+actor FakeDepositGateway: KernelDepositServiceProviding {
+    enum Call: Equatable {
+        case key(String), setting(requiresCode: Bool, version: Int), unconverted(after: String?)
+        case convert([String], unreadable: [String]), discard([String])
+    }
+
+    private(set) var calls: [Call] = []
+    private(set) var pairs: [String: KernelDepositPair] = [:]
+    private(set) var converted: [KernelConvertedDeposit] = []
+    private var keyFailure: Error?
+    private var settingConflict: KernelDepositSettingReply?
+    private var waitingRows: [KernelUnconvertedDeposit] = []
+    private var pageSize = 100
+    private var holdsKeys = false
+    private var gates: [CheckedContinuation<Void, Never>] = []
+
+    func hold(_ pair: KernelDepositPair) { pairs[pair.folder] = pair }
+    func failKeys(with error: Error?) { keyFailure = error }
+    func conflict(with reply: KernelDepositSettingReply) { settingConflict = reply }
+    func serve(_ rows: [KernelUnconvertedDeposit], by pageSize: Int = 100) {
+        waitingRows = rows
+        self.pageSize = pageSize
+    }
+    func holdKeys() { holdsKeys = true }
+    func releaseKeys() {
+        holdsKeys = false
+        gates.forEach { $0.resume() }
+        gates = []
+    }
+
+    func writeDepositKey(folder: String, publicKey: String, sealedPrivateKey: String, session: String) async throws -> KernelDepositPair {
+        calls.append(.key(folder))
+        if holdsKeys { await withCheckedContinuation { gates.append($0) } }
+        if let keyFailure { throw keyFailure }
+        let own = KernelDepositPair(folder: folder, keyId: KernelCrypto.depositKeyId(of: try KernelCrypto.decode(publicKey)),
+                                    publicKey: publicKey, sealedPrivateKey: sealedPrivateKey)
+        let kept = pairs[folder] ?? own
+        pairs[folder] = kept
+        return kept
+    }
+
+    func writeDepositSetting(requiresCode: Bool, settingSeal: String, version: Int, session: String,
+                             origin: String?) async throws -> KernelDepositSettingReply {
+        calls.append(.setting(requiresCode: requiresCode, version: version))
+        if let settingConflict { throw KernelServiceError.depositSettingConflict(settingConflict) }
+        return KernelDepositSettingReply(requiresCode: requiresCode, settingSeal: settingSeal, settingVersion: version)
+    }
+
+    func unconvertedDeposits(after id: String?, session: String) async throws -> [KernelUnconvertedDeposit] {
+        calls.append(.unconverted(after: id))
+        return Array(waitingRows.filter { row in id.map { row.id > $0 } ?? true }.prefix(pageSize))
+    }
+
+    func convertDeposits(_ items: [KernelConvertedDeposit], unreadable: [String], session: String) async throws {
+        calls.append(.convert(items.map(\.id), unreadable: unreadable))
+        converted += items
+    }
+
+    func discardDeposits(_ ids: [String], session: String) async throws { calls.append(.discard(ids)) }
+}
+
+/// Un coffre dont la passerelle sait ajouter sans code, et l'appareil qui l'ouvre.
+@MainActor
+final class KernelDepositBench {
+    nonisolated deinit {}
+    static let account = "compte-a"
+    static let vaultId = "0123456789abcdef01234567"
+
+    let exportKey = Data((0..<64).map { UInt8($0) })
+    let masterKey = KernelCrypto.randomKey()
+    let categoryKeys = Dictionary(uniqueKeysWithValues: KernelCategory.allCases.map { ($0, KernelCrypto.randomKey()) })
+    let gateway = FakeDepositGateway()
+    let pins = InMemoryDepositPins()
+    let box = KernelDepositBox()
+    private(set) var service: MockKernelService!
+    private(set) var ring: KernelDepositRing!
+    private(set) var model: KernelVaultModel!
+
+    var pin: KernelDepositPin? { pins.pin(for: Self.account) }
+
+    func vault(_ id: String = KernelDepositBench.vaultId) throws -> KernelDepositVault { try KernelDepositVault(vaultId: id, epoch: 1) }
+
+    func pair(_ category: KernelCategory, in vault: KernelDepositVault? = nil) throws -> (key: KernelDepositKey, pair: KernelDepositPair) {
+        try KernelDepositKey.generated(for: category.rawValue, in: vault ?? self.vault(), folderKey: folderKey(category), box: box)
+    }
+
+    func folderKey(_ category: KernelCategory) throws -> SymmetricKey { try XCTUnwrap(categoryKeys[category]) }
+
+    func seal(_ version: Int, requiresCode: Bool, naming id: String = KernelDepositBench.vaultId) throws -> String {
+        try KernelCrypto.sealDepositSetting(KernelDepositSetting(vault: vault(id), version: version, mode: requiresCode ? .codeRequired : .allowed),
+                                            masterKey: masterKey)
+    }
+
+    // MARK: - Ouvrir
+
+    func makeModel(requiresCode: Bool = false, version: Int = 0, unconverted: Int = 0, keys: [KernelDepositPair] = [],
+                   ownCodes: Set<KernelCategory> = []) throws -> KernelVaultModel {
+        service = MockKernelService(status: try status(requiresCode: requiresCode, version: version, unconverted: unconverted, ownCodes: ownCodes),
+                                    grant: try grant(requiresCode: requiresCode, version: version, keys: keys, ownCodes: ownCodes))
+        ring = KernelDepositRing(service: gateway, box: box, pins: pins)
+        model = KernelVaultModel(service: service, opaque: MockKernelOpaque(exportKey: exportKey.base64URLEncodedKernel()),
+                                 thumbnails: KernelThumbnailCache(), backgroundTasks: RecordingBackgroundTasks(),
+                                 keptAvailability: KernelKeptVaultTests.availability(), revocations: KernelRevocations(),
+                                 deposits: ring, account: { Self.account })
+        return model
+    }
+
+    @discardableResult
+    func open(requiresCode: Bool = false, version: Int = 0, unconverted: Int = 0, keys: [KernelDepositPair] = [],
+              ownCodes: Set<KernelCategory> = [], forKeeping: Bool = false) async throws -> KernelVaultModel {
+        let model = try makeModel(requiresCode: requiresCode, version: version, unconverted: unconverted, keys: keys, ownCodes: ownCodes)
+        await model.refresh()
+        let outcome = await model.unlock(code: "code-du-kernel-1", forKeeping: forKeeping)
+        XCTAssertEqual(outcome, .opened)
+        return model
+    }
+
+    func status(requiresCode: Bool = false, version: Int = 0, unconverted: Int = 0, ownCodes: Set<KernelCategory> = [],
+                vaultId: String = KernelDepositBench.vaultId) throws -> KernelStatus {
+        let categories = KernelCategory.allCases.map {
+            #"{"category":"\#($0.rawValue)","mode":"\#(ownCodes.contains($0) ? "OWN_CODE" : "INHERITED")","itemCount":0}"#
+        }
+        return try decoded("""
+        {"state":"ACTIVE","vaultId":"\(vaultId)","epoch":1,"ready":true,"consecutiveFailures":0,"attemptsBeforeNextConsequence":3,
+         "nextConsequence":"pause","nextPauseMs":3600000,"nextFailureDestroys":false,"categories":[\(categories.joined(separator: ","))],
+         "deposit":{"available":true,"requiresCode":\(requiresCode),"settingVersion":\(version),"unconverted":\(unconverted),"folders":[]}}
+        """)
+    }
+
+    private func grant(requiresCode: Bool, version: Int, keys: [KernelDepositPair], ownCodes: Set<KernelCategory>) throws -> KernelSessionGrant {
+        let categories = try categoryKeys.map { category, key in
+            guard !ownCodes.contains(category) else { return #"{"category":"\#(category.rawValue)","mode":"OWN_CODE","wrappedKey":null}"# }
+            let wrapped = try KernelCrypto.wrapCategoryKey(key, with: masterKey, category: category.rawValue)
+            return #"{"category":"\#(category.rawValue)","mode":"INHERITED","wrappedKey":"\#(wrapped)"}"#
+        }
+        let master = try KernelCrypto.wrapMasterKey(masterKey, kek: KernelCrypto.kek(exportKey: exportKey, target: "VAULT"))
+        var settingSeal = "null"
+        if version > 0 { settingSeal = "\"" + (try seal(version, requiresCode: requiresCode)) + "\"" }
+        let served = String(decoding: try JSONEncoder().encode(keys), as: UTF8.self)
+        return try decoded("""
+        {"sessionToken":"session-1","expiresAt":"2099-01-01T00:00:00.000Z","epoch":1,"target":"VAULT","wrappedMasterKey":"\(master)",
+         "categories":[\(categories.joined(separator: ","))],
+         "deposit":{"vaultId":"\(Self.vaultId)","epoch":1,"requiresCode":\(requiresCode),"settingSeal":\(settingSeal),"settingVersion":\(version),
+                    "keys":\(served)}}
+        """)
+    }
+
+    // MARK: - Des ajouts sans code
+
+    enum Shape { case waiting(KernelDepositKey), converted }
+
+    /// Une ligne ajoutée sans code. `manifestKey` : une autre clé que la sienne la rend illisible.
+    func row(_ id: String, _ category: KernelCategory = .image, _ shape: Shape, dek: SymmetricKey = KernelCrypto.randomKey(),
+             manifestKey: SymmetricKey? = nil) throws -> KernelItemRow {
+        let clientItemId = "c-\(id)"
+        let manifest = KernelManifest(name: "\(id).jpg", mimeType: "image/jpeg", plainSize: 10)
+        let sealed = try KernelCrypto.sealManifest(manifest, dek: manifestKey ?? dek)
+        let access: String
+        switch shape {
+        case .waiting(let key):
+            access = #""depositSeal":"\#(try seal(dek, for: key, clientItemId: clientItemId))","depositKeyId":"\#(key.keyId)","unreadable":false"#
+        case .converted:
+            access = #""wrappedDek":"\#(try KernelCrypto.wrapDepositedItemKey(dek, folderKey: folderKey(category), clientItemId: clientItemId))""#
+        }
+        return try decoded("""
+        {"id":"\(id)","clientItemId":"\(clientItemId)","category":"\(category.rawValue)","cipherSize":64,"partCount":1,"origin":"deposit",
+         "encryptedManifest":"\(sealed)",\(access),"createdAt":"2026-12-24T10:00:00.000Z"}
+        """)
+    }
+
+    func unconverted(_ id: String, for key: KernelDepositKey, dek: SymmetricKey = KernelCrypto.randomKey()) throws -> KernelUnconvertedDeposit {
+        KernelUnconvertedDeposit(id: id, folder: key.folder, clientItemId: "c-\(id)", depositSeal: try seal(dek, for: key, clientItemId: "c-\(id)"),
+                                 depositKeyId: key.keyId, unreadable: false)
+    }
+
+    private func seal(_ dek: SymmetricKey, for key: KernelDepositKey, clientItemId: String) throws -> String {
+        let aad = try KernelCrypto.depositSealAAD(key.vault, folder: key.folder, clientItemId: clientItemId, keyId: key.keyId)
+        return try box.seal(dek, to: KernelCrypto.decode(key.publicKey), aad: aad).base64URLEncodedKernel()
+    }
+
+    private func decoded<T: Decodable>(_ json: String) throws -> T { try MeeshyCoders.decoder(.api).decode(T.self, from: Data(json.utf8)) }
+
+    // MARK: - Attendre
+
+    /// Ce qui part à côté d'une ouverture n'a pas d'appelant : on attend l'effet, borné.
+    func until(_ condition: @MainActor () async -> Bool, _ what: String, file: StaticString = #filePath, line: UInt = #line) async {
+        for _ in 0..<400 {
+            if await condition() { return }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        XCTFail("n'est jamais arrivé : \(what)", file: file, line: line)
+    }
+
+    /// Le temps qu'il faudrait à ce qui ne doit PAS partir.
+    func settled() async { try? await Task.sleep(for: .milliseconds(60)) }
+}

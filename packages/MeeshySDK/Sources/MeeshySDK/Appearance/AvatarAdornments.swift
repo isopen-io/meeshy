@@ -12,7 +12,7 @@ public struct AvatarAdornmentPoint: Equatable, Sendable {
 }
 
 /// CE QUE PORTE UN AVATAR SE DIMENSIONNE ICI, ET NULLE PART AILLEURS (#22621) : point de présence, humeur, pastille de
-/// cercle, batterie (et le téléphone injoignable qui prend son coin), orbite d'écoute.
+/// cercle, batterie (et le téléphone injoignable qui prend son coin), 👀 d'épiage (#26255), orbite d'écoute.
 ///
 /// UNE grandeur décide de tout : `nominal`, la taille que l'hôte DEMANDE (44 dans une liste), l'EMPREINTE de l'avatar.
 /// Tailles ET ancres en découlent, jamais du visage tel qu'il est peint : un anneau de story, un contour, un cadre
@@ -35,6 +35,14 @@ public struct AvatarAdornments: Equatable, Sendable {
     }
 
     public struct CircleBadge: Equatable, Sendable {
+        public let drawn: Bool
+        public let diameter: Double
+        public let glyph: Double
+        public let center: AvatarAdornmentPoint
+    }
+
+    /// 👀 « quelqu'un épie cette conversation » : coin haut, côté FIN ; `center` en est le milieu.
+    public struct Peek: Equatable, Sendable {
         public let drawn: Bool
         public let diameter: Double
         public let glyph: Double
@@ -68,6 +76,7 @@ public struct AvatarAdornments: Equatable, Sendable {
     public let presence: Presence
     public let mood: Mood
     public let circle: CircleBadge
+    public let peek: Peek
     public let battery: Battery
     public let phone: Phone
     public let orbit: Orbit
@@ -91,6 +100,11 @@ public struct AvatarAdornments: Equatable, Sendable {
         public static let circleMaxDiameter: Double = 30.0
         public static let circleMinAvatar: Double = 28.0
         public static let circleGlyphRatio: Double = 0.6
+        public static let peekRatio: Double = 0.4
+        public static let peekMinDiameter: Double = 12.0
+        public static let peekMaxDiameter: Double = 32.0
+        public static let peekMinAvatar: Double = 28.0
+        public static let peekGlyphRatio: Double = 0.68
         public static let batteryWidthRatio: Double = 0.46
         public static let batteryMinWidth: Double = 18.0
         public static let batteryMaxWidth: Double = 34.0
@@ -125,6 +139,7 @@ public struct AvatarAdornments: Equatable, Sendable {
         let circleDrawn = size >= Law.circleMinAvatar
         let circleDiameter = sized(clamp(scale * Law.circleRatio, Law.circleMinDiameter, Law.circleMaxDiameter))
         let moodSide = sized(max(Law.moodMinSide, scale * Law.moodRatio, circleDrawn ? circleDiameter : 0))
+        let peekDiameter = sized(clamp(scale * Law.peekRatio, Law.peekMinDiameter, Law.peekMaxDiameter))
         let iconWidth = sized(clamp(scale * Law.batteryWidthRatio, Law.batteryMinWidth, Law.batteryMaxWidth))
         let corner = shown
             ? AvatarAdornmentPoint(x: scale * Law.batteryOffsetXRatio, y: scale * Law.batteryOffsetYRatio)
@@ -147,6 +162,12 @@ public struct AvatarAdornments: Equatable, Sendable {
                 diameter: circleDiameter,
                 glyph: circleDiameter * Law.circleGlyphRatio,
                 center: AvatarAdornmentPoint(x: size * nearAnchor, y: size * farAnchor)
+            ),
+            peek: Peek(
+                drawn: size >= Law.peekMinAvatar,
+                diameter: peekDiameter,
+                glyph: peekDiameter * Law.peekGlyphRatio,
+                center: AvatarAdornmentPoint(x: size * farAnchor, y: size * nearAnchor)
             ),
             battery: Battery(
                 drawn: cornerDrawn,

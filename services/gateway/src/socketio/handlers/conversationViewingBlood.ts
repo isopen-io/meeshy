@@ -33,8 +33,12 @@
  * - Un lecteur ne se voit nommer un fantôme que si le lien est TOUJOURS tenu au
  *   moment où on le nomme (`visibleTo`, une lecture groupée) : `readers` peut
  *   dater d'une minute, un instantané ne le croit pas sur parole.
+ *
+ * Il sert DEUX signaux de même audience, sous des noms qu'il reçoit (`events`) :
+ * « est dans la conversation » et « épie la conversation » (#26256). Chacun a son
+ * instance ; aucun état n'est partagé.
  */
-import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
+import { ROOMS, type SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import type { ViewingEvent } from '@meeshy/shared/types/socketio-events';
 import type { ServerEmitTarget } from '../serverEmit';
 import { MAX_VIEWED_CONVERSATIONS } from './conversationViewingLimits';
@@ -42,7 +46,9 @@ import { MAX_VIEWED_CONVERSATIONS } from './conversationViewingLimits';
 type ViewingEventName =
   | typeof SERVER_EVENTS.VIEWING_START
   | typeof SERVER_EVENTS.VIEWING_STOP
-  | typeof SERVER_EVENTS.VIEWING_ACTIVITY;
+  | typeof SERVER_EVENTS.VIEWING_ACTIVITY
+  | typeof SERVER_EVENTS.PEEKING_START
+  | typeof SERVER_EVENTS.PEEKING_STOP;
 
 export type BloodViewingDeps = {
   readonly io: { to(room: string): { except(rooms: string[]): ServerEmitTarget } };
@@ -51,6 +57,9 @@ export type BloodViewingDeps = {
   readonly bondedTo: (readerUserId: string, ghostUserIds: readonly string[]) => Promise<ReadonlySet<string>>;
   readonly now: () => number;
   readonly refreshMs: number;
+  /** Le pas minimal entre deux relais d'activité d'un compte, tous appareils confondus ; aucun par défaut. */
+  readonly relayMs?: number;
+  readonly events: { readonly start: ViewingEventName; readonly stop: ViewingEventName; readonly activity: ViewingEventName };
   readonly onEmitError: (error: unknown, event: ViewingEventName, conversationId: string) => void;
 };
 
@@ -58,6 +67,7 @@ type Announcement = {
   readonly readers: ReadonlySet<string>;
   readonly announced: ReadonlySet<string>;
   readonly at: number;
+  readonly relayedAt: number;
 };
 
 type Holder = { readonly userId: string; readonly conversationIds: ReadonlySet<string> };
@@ -96,8 +106,10 @@ export class BloodViewings {
       if (!this.holds(socketId, conversationId)) return;
       this.settle(userId, conversationId, readers);
     }
-    const readers = this.announcement(userId, conversationId)?.readers ?? new Set<string>();
-    this.emit(SERVER_EVENTS.VIEWING_ACTIVITY, { userId, conversationId, ...focus }, readers);
+    const current = this.announcement(userId, conversationId);
+    if (!current || this.deps.now() - current.relayedAt < (this.deps.relayMs ?? 0)) return;
+    this.byConversation.get(conversationId)?.set(userId, { ...current, relayedAt: this.deps.now() });
+    this.emit(this.deps.events.activity, { userId, conversationId, ...focus }, current.readers);
   }
 
   /** Ferme ces conversations (toutes sans liste) ; le départ part si plus aucun appareil local du sujet ne regarde. */
@@ -152,12 +164,13 @@ export class BloodViewings {
 
   /** Une relecture des Sangs : départ à qui ne l'est plus, arrivée à qui ne l'a pas reçue. */
   private settle(userId: string, conversationId: string, readers: ReadonlySet<string>): void {
-    const announced = this.announcement(userId, conversationId)?.announced ?? new Set<string>();
-    this.emit(SERVER_EVENTS.VIEWING_STOP, { userId, conversationId }, minus(announced, readers));
-    const delivered = this.emit(SERVER_EVENTS.VIEWING_START, { userId, conversationId }, minus(readers, announced));
+    const before = this.announcement(userId, conversationId);
+    const announced = before?.announced ?? new Set<string>();
+    this.emit(this.deps.events.stop, { userId, conversationId }, minus(announced, readers));
+    const delivered = this.emit(this.deps.events.start, { userId, conversationId }, minus(readers, announced));
     const kept = [...announced].filter(id => readers.has(id));
     const ghosts = this.byConversation.get(conversationId) ?? new Map<string, Announcement>();
-    ghosts.set(userId, { readers, announced: new Set([...kept, ...delivered]), at: this.deps.now() });
+    ghosts.set(userId, { readers, announced: new Set([...kept, ...delivered]), at: this.deps.now(), relayedAt: before?.relayedAt ?? this.deps.now() });
     this.byConversation.set(conversationId, ghosts);
   }
 
@@ -167,14 +180,15 @@ export class BloodViewings {
     if (!ghosts || !held) return;
     ghosts.delete(userId);
     if (ghosts.size === 0) this.byConversation.delete(conversationId);
-    this.emit(SERVER_EVENTS.VIEWING_STOP, { userId, conversationId }, held.announced);
+    this.emit(this.deps.events.stop, { userId, conversationId }, held.announced);
   }
 
   private announcement(userId: string, conversationId: string): Announcement | undefined {
     return this.byConversation.get(conversationId)?.get(userId);
   }
 
-  private isHere(userId: string, conversationId: string): boolean {
+  /** Un appareil local de ce compte tient-il cette conversation dans CE registre ? */
+  isHere(userId: string, conversationId: string): boolean {
     return [...this.bySocket.values()].some(holder => holder.userId === userId && holder.conversationIds.has(conversationId));
   }
 

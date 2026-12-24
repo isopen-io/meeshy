@@ -1,0 +1,370 @@
+/**
+ * Ajouter au Kernel SANS code (#25158, conception § 6.4, routes A à I).
+ *
+ * Le serveur ne voit qu'une clé d'élément scellée pour la paire du dossier :
+ * lire demande toujours le code. Un dépôt n'est autorisé que par le compte ET
+ * le jeton de SON élément ; l'état du coffre se relit à chaque appel. Toute
+ * écriture est conditionnée à ce qui a été LU, puis relue : on répond ce que la
+ * base porte.
+ */
+import { createHash } from 'node:crypto';
+import {
+  KERNEL_DEPOSIT_LIMITS,
+  type KernelDepositConvertBody,
+  type KernelDepositConvertReply,
+  type KernelDepositCreateBody,
+  type KernelDepositCreateReply,
+  type KernelDepositDiscardReply,
+  type KernelDepositKeyBody,
+  type KernelDepositKeyReply,
+  type KernelDepositPair,
+  type KernelDepositSettingBody,
+  type KernelDepositSettingReply,
+  type KernelItemState,
+  type KernelUnconvertedDeposit,
+} from '@meeshy/shared/types/kernel-deposit';
+import { KERNEL_FOLDERS, type KernelFolder } from '@meeshy/shared/types/kernel-kept';
+import type { KernelItem, KernelVault } from '@meeshy/shared/prisma/client';
+import type { KernelDepositBudget } from '../../utils/kernel-deposit-budget';
+import type { MediaObjectStore } from '../storage/objects/MediaObjectStore';
+import { kernelOrigin, type KernelSideEffects, type KernelVaultService } from './KernelVaultService';
+import {
+  UNCONVERTED,
+  UNSEEN,
+  depositKeyRow,
+  depositPairOf,
+  depositSetting,
+  isPendingDeposit,
+  kernelStorageKey,
+  placeItem,
+  untilSettled,
+  type VaultEpoch,
+} from './kernel-deposit-store';
+import { KernelServiceError, kernelRetryLater } from './kernel-errors';
+import { kernelPartKeys } from './kernel-erase';
+import { partsMatchCipherSize } from './kernel-kept-store';
+import { KERNEL_VAULT_QUOTA, kernelQuotaAllows, kernelSizeBucket } from './kernel-quota';
+import { erasePendingItem } from './kernel-sweep';
+import { hashKernelToken, isKernelToken, newKernelToken } from './kernel-tokens';
+import { settledWrite, unset, type KernelPrisma } from './kernel-writes';
+
+/** 0x05 : le type X25519 d'une clé publique sérialisée par libsignal. */
+const X25519 = 0x05;
+
+type Options = {
+  readonly prisma: KernelPrisma;
+  readonly vaults: KernelVaultService;
+  readonly effects: Pick<KernelSideEffects, 'emitState' | 'removeBlobs'>;
+  readonly store: MediaObjectStore;
+  readonly budget: KernelDepositBudget;
+  readonly enabled: () => boolean;
+  readonly now?: () => Date;
+};
+
+const invalid = (reason: string) => new KernelServiceError('INVALID_INPUT', { reason });
+const tokenInvalid = () => new KernelServiceError('DEPOSIT_TOKEN_INVALID');
+const overBudget = (retryAfter: number) => new KernelServiceError('DEPOSIT_BUDGET_EXCEEDED', { retryAfter });
+const scopeOf = (vault: KernelVault): VaultEpoch => ({ vaultId: vault.id, epoch: vault.epoch });
+const requireNoCode = (vault: KernelVault): void => {
+  if (vault.depositRequiresCodeAt) throw new KernelServiceError('DEPOSIT_CODE_REQUIRED');
+};
+
+export class KernelDepositService {
+  private readonly prisma: KernelPrisma;
+  private readonly now: () => Date;
+
+  constructor(private readonly options: Options) {
+    this.prisma = options.prisma;
+    this.now = options.now ?? (() => new Date());
+  }
+
+  private readonly removeFiles = (keys: readonly string[]) => this.options.effects.removeBlobs(keys);
+
+  /** L'interrupteur ferme A, C, D et E ; ce qui est déposé reste lisible, convertible et retirable. */
+  requireEnabled(): void {
+    if (!this.options.enabled()) throw new KernelServiceError('UNAVAILABLE');
+  }
+
+  // ── A. La paire d'un dossier ───────────────────────────────────────────────
+
+  /** La première écriture gagne, il n'y en a pas de seconde dans l'époque ; on rend toujours la paire en place. */
+  async provisionKey(userId: string, session: string | null, body: KernelDepositKeyBody): Promise<KernelDepositKeyReply> {
+    const publicKey = Buffer.from(body.publicKey, 'base64url');
+    if (publicKey[0] !== X25519) throw invalid('publicKey');
+    const { vaultId, epoch } = await this.options.vaults.requireCategoryAccess(userId, session, body.folder);
+    requireNoCode(await this.options.vaults.activeVault(userId));
+    const wait = await this.options.budget.spendKeyWrite(userId);
+    if (wait) throw overBudget(wait);
+    const vault = { vaultId, epoch };
+    const row = await depositKeyRow(this.prisma, vault, body.folder);
+    if (!row) throw new KernelServiceError('DEPOSIT_NOT_READY');
+    if (!depositPairOf(row)) {
+      await settledWrite(this.prisma, (tx) => tx.kernelCategoryKey.updateMany({
+        where: { id: row.id, vaultId, category: body.folder, epoch, AND: [unset('depositPublicKey')] },
+        data: { depositPublicKey: body.publicKey, depositSealedPrivateKey: body.sealedPrivateKey, depositKeyId: createHash('sha256').update(publicKey).digest('base64url') },
+      }));
+    }
+    const pair = depositPairOf(await depositKeyRow(this.prisma, vault, body.folder));
+    if (!pair) throw kernelRetryLater();
+    return { ...pair, created: pair.publicKey === body.publicKey && pair.sealedPrivateKey === body.sealedPrivateKey };
+  }
+
+  // ── B. « Demander le code à chaque ajout » ─────────────────────────────────
+
+  async changeSetting(userId: string, sessionToken: string | null, body: KernelDepositSettingBody): Promise<KernelDepositSettingReply> {
+    const session = await this.options.vaults.requireSession(userId, sessionToken);
+    const vault = await this.options.vaults.activeVault(userId);
+    const version = vault.depositSettingVersion ?? null;
+    const written = body.version > (version ?? 0) && 1 === await settledWrite(this.prisma, (tx) => tx.kernelVault.updateMany({
+      where: { id: vault.id, state: 'ACTIVE', epoch: session.epoch, AND: [version === null ? unset('depositSettingVersion') : { depositSettingVersion: version }] },
+      data: {
+        depositRequiresCodeAt: body.requiresCode ? (vault.depositRequiresCodeAt ?? this.now()) : null,
+        depositSettingSeal: body.settingSeal,
+        depositSettingVersion: body.version,
+      },
+    }));
+    const current = await this.options.vaults.activeVault(userId);
+    if (!written) throw new KernelServiceError('DEPOSIT_SETTING_CONFLICT', depositSetting(current));
+    if (Boolean(vault.depositRequiresCodeAt) !== body.requiresCode) {
+      this.options.effects.emitState(userId, 'deposit-setting-changed', session.epoch, kernelOrigin(body.origin));
+    }
+    return depositSetting(current);
+  }
+
+  // ── C. Commencer un dépôt ──────────────────────────────────────────────────
+
+  async create(userId: string, body: KernelDepositCreateBody): Promise<KernelDepositCreateReply> {
+    const vault = await this.options.vaults.activeVault(userId);
+    requireNoCode(vault);
+    await this.requireNotPaused(vault.id);
+    if (body.epoch !== vault.epoch) throw new KernelServiceError('DEPOSIT_KEY_MISMATCH');
+    const pair = await this.pairOf(scopeOf(vault), body.folder);
+    if (!pair) throw new KernelServiceError('DEPOSIT_NOT_READY');
+    if (pair.keyId !== body.keyId) throw new KernelServiceError('DEPOSIT_KEY_MISMATCH');
+    if (!partsMatchCipherSize(body.partCount, body.cipherSize)) throw invalid('cipherSize');
+    // Un jeton par appel, quel que soit le nombre de relectures.
+    let paid = false;
+    const spendToken = async () => {
+      if (paid) return;
+      paid = true;
+      const wait = await this.options.budget.spendToken(userId);
+      if (wait) throw overBudget(wait);
+    };
+    return untilSettled(() => this.placeDeposit(scopeOf(vault), body, spendToken));
+  }
+
+  /** Une ligne de la table de la route C, sur ce que la base porte maintenant ; `null` : la ligne a changé, on relit. */
+  private async placeDeposit(vault: VaultEpoch, body: KernelDepositCreateBody, spendToken: () => Promise<void>): Promise<KernelDepositCreateReply | null> {
+    const existing = await this.prisma.kernelItem.findFirst({ where: { vaultId: vault.vaultId, clientItemId: body.clientItemId } });
+    if (existing && existing.category !== body.folder) throw invalid('clientItemId');
+    if (existing && existing.state !== 'PENDING') return { id: existing.id, state: existing.state as KernelItemState, partCount: existing.partCount };
+    if (existing && !isPendingDeposit(existing)) throw new KernelServiceError('DEPOSIT_IN_PROGRESS');
+    const ours = existing?.epoch === vault.epoch;
+    if (ours && existing.depositSeal === body.depositSeal) return this.renewToken(existing, spendToken);
+    if (ours && this.isLive(existing)) throw new KernelServiceError('DEPOSIT_IN_PROGRESS');
+
+    const cipherSize = kernelSizeBucket(body.cipherSize);
+    await this.requireRoom(vault, cipherSize, ours ? existing : null);
+    await spendToken();
+    const token = newKernelToken();
+    const item = await placeItem(this.prisma, {
+      ...vault,
+      clientItemId: body.clientItemId,
+      category: body.folder,
+      cipherSize,
+      partCount: body.partCount,
+      encryptedManifest: body.encryptedManifest,
+      manifestBytes: body.encryptedManifest.length,
+      wrappedDek: '',
+      depositSeal: body.depositSeal,
+      depositKeyId: body.keyId,
+      depositPartSizes: Array.from({ length: body.partCount }, () => 0),
+      ...this.lease(token),
+    }, {
+      // Repris entre la lecture et l'effacement, il a de nouveau un écrivain vivant.
+      replacing: existing && { item: existing, sameLease: true },
+      removeFiles: this.removeFiles,
+    });
+    return item && this.started(item, token);
+  }
+
+  /** Même sceau, donc même clé d'élément : les parts déjà reçues restent, l'ancien jeton meurt. */
+  private async renewToken(item: KernelItem, spendToken: () => Promise<void>): Promise<KernelDepositCreateReply | null> {
+    await spendToken();
+    const token = newKernelToken();
+    await settledWrite(this.prisma, (tx) => tx.kernelItem.updateMany({
+      where: { id: item.id, vaultId: item.vaultId, state: 'PENDING', depositTokenHash: item.depositTokenHash },
+      data: { ...this.lease(token), storageKey: kernelStorageKey(item.vaultId, item.id) },
+    }));
+    const kept = await this.prisma.kernelItem.findFirst({ where: { id: item.id, vaultId: item.vaultId } });
+    return kept && isKernelToken(token, kept.depositTokenHash) ? this.started(kept, token) : null;
+  }
+
+  private lease(token: string) {
+    return { depositTokenHash: hashKernelToken(token), depositExpiresAt: this.leaseEnd() };
+  }
+
+  private leaseEnd(): Date {
+    return new Date(this.now().getTime() + KERNEL_DEPOSIT_LIMITS.tokenTtlMs);
+  }
+
+  private isLive(item: Pick<KernelItem, 'depositExpiresAt'>): boolean {
+    return Boolean(item.depositExpiresAt && item.depositExpiresAt > this.now());
+  }
+
+  private started(item: KernelItem, depositToken: string): KernelDepositCreateReply {
+    return { id: item.id, state: item.state as KernelItemState, partCount: item.partCount, depositToken, depositExpiresAt: item.depositExpiresAt!.toISOString() };
+  }
+
+  /** La paire que le serveur tient pour ce dossier ; plusieurs lignes ou aucune : pas de dépôt. */
+  private async pairOf(vault: VaultEpoch, folder: KernelFolder): Promise<KernelDepositPair | null> {
+    return depositPairOf(await depositKeyRow(this.prisma, vault, folder));
+  }
+
+  private async requireNotPaused(vaultId: string): Promise<void> {
+    const ledger = await this.prisma.kernelAttemptLedger.findUnique({ where: { vaultId } });
+    const lockedUntil = ledger?.lockedUntil;
+    if (lockedUntil && lockedUntil > this.now()) throw new KernelServiceError('LOCKED', { lockedUntil: lockedUntil.toISOString() });
+  }
+
+  /**
+   * La boîte : ce qu'aucune ouverture n'a encore vu. Les dépôts en cours y
+   * comptent leur taille DÉCLARÉE, sinon vingt déclarations sans un octet
+   * empliraient le quota, qui ferme aussi le parcours du code.
+   */
+  private async requireRoom(vault: VaultEpoch, cipherSize: number, replaced: KernelItem | null): Promise<void> {
+    const { pendingPerVault, inboxItems, inboxBytes, tokenTtlMs } = KERNEL_DEPOSIT_LIMITS;
+    const unseen = await this.prisma.kernelItem.findMany({ where: { ...vault, ...UNSEEN }, take: inboxItems + 1, select: { id: true, state: true, cipherSize: true } });
+    const others = unseen.filter(({ id }) => id !== replaced?.id);
+    if (others.filter(({ state }) => state === 'PENDING').length >= pendingPerVault) throw overBudget(tokenTtlMs / 1000);
+    const bytes = others.reduce((total, item) => total + item.cipherSize, cipherSize);
+    if (others.length >= inboxItems || bytes > inboxBytes) throw new KernelServiceError('DEPOSIT_INBOX_FULL');
+    if (!(await kernelQuotaAllows(this.prisma, vault, cipherSize, replaced?.cipherSize))) throw new KernelServiceError('QUOTA_EXCEEDED', KERNEL_VAULT_QUOTA);
+  }
+
+  // ── D, E, F. Écrire, valider, abandonner ───────────────────────────────────
+
+  /** L'élément de CE compte que CE jeton écrit ; tout le reste se tait de la même façon. */
+  private async itemOfToken(vaultId: string, itemId: string, token: string | null): Promise<KernelItem> {
+    if (!token || !/^[a-f0-9]{24}$/.test(itemId)) throw tokenInvalid();
+    const item = await this.prisma.kernelItem.findFirst({ where: { id: itemId, vaultId } });
+    if (!item || !isPendingDeposit(item) || !isKernelToken(token, item.depositTokenHash) || !this.isLive(item)) throw tokenInvalid();
+    return item;
+  }
+
+  /** L'état se relit à CHAQUE appel : un jeton d'avant le réglage, ou d'avant une destruction, n'écrit plus rien. */
+  private async writableItem(userId: string, itemId: string, token: string | null): Promise<KernelItem> {
+    const vault = await this.options.vaults.activeVault(userId);
+    requireNoCode(vault);
+    const item = await this.itemOfToken(vault.id, itemId, token);
+    if (item.epoch !== vault.epoch) throw new KernelServiceError('DEPOSIT_KEY_MISMATCH');
+    return item;
+  }
+
+  async writePart(userId: string, itemId: string, token: string | null, part: number, body: unknown): Promise<void> {
+    const bytes = Buffer.isBuffer(body) ? body : Buffer.alloc(0);
+    const item = await untilSettled(async () => {
+      const read = await this.writableItem(userId, itemId, token);
+      if (!Number.isInteger(part) || part < 0 || part >= read.partCount) throw invalid('part');
+      if (bytes.length === 0) throw invalid('body');
+      const depositPartSizes = read.depositPartSizes.map((size, n) => (n === part ? bytes.length : size));
+      if (depositPartSizes.reduce((total, size) => total + size, 0) > read.cipherSize) throw invalid('part-size');
+      const reserved = await settledWrite(this.prisma, (tx) => tx.kernelItem.updateMany({
+        where: { id: read.id, vaultId: read.vaultId, state: 'PENDING', depositTokenHash: read.depositTokenHash, depositPartSizes: { equals: read.depositPartSizes } },
+        data: { depositPartSizes, depositExpiresAt: this.leaseEnd() },
+      }));
+      return reserved === 1 ? read : null;
+    });
+    const key = `${item.storageKey}/${part}`;
+    await this.options.store.write(key, { body: bytes, size: bytes.length, contentType: 'application/octet-stream' });
+    // En retard sous un `_id` vivant, c'est la même part sous la même clé : elle reste, même validée. Un `_id` disparu ne revient jamais.
+    if (await this.prisma.kernelItem.findFirst({ where: { id: item.id, vaultId: item.vaultId }, select: { id: true } })) return;
+    await this.removeFiles([key]);
+    throw tokenInvalid();
+  }
+
+  async commit(userId: string, itemId: string, token: string | null, partsPresent: (item: KernelItem) => Promise<boolean>): Promise<{ id: string; state: string }> {
+    const item = await this.writableItem(userId, itemId, token);
+    if (!(await partsPresent(item))) throw invalid('missing-parts');
+    const pair = await this.pairOf(item, item.category as KernelFolder);
+    if (pair?.keyId !== item.depositKeyId) throw new KernelServiceError('DEPOSIT_KEY_MISMATCH');
+    await settledWrite(this.prisma, (tx) => tx.kernelItem.updateMany({
+      where: { id: item.id, vaultId: item.vaultId, epoch: item.epoch, state: 'PENDING', depositTokenHash: item.depositTokenHash },
+      data: { state: 'DEPOSITED', committedAt: this.now(), depositTokenHash: null, depositExpiresAt: null },
+    }));
+    const kept = await this.prisma.kernelItem.findFirst({ where: { id: item.id, vaultId: item.vaultId } });
+    if (kept?.state !== 'DEPOSITED') throw tokenInvalid();
+    return { id: kept.id, state: kept.state };
+  }
+
+  async abandon(userId: string, itemId: string, token: string | null): Promise<void> {
+    const vault = await this.prisma.kernelVault.findUnique({ where: { userId } });
+    if (!vault) throw tokenInvalid();
+    const item = await this.itemOfToken(vault.id, itemId, token);
+    if (!(await erasePendingItem(this.prisma, item, this.removeFiles))) throw tokenInvalid();
+  }
+
+  // ── G, H, I. Convertir, relever, retirer ───────────────────────────────────
+
+  /** Les dépôts gardés parmi ces identifiants, après avoir vérifié l'accès à CHAQUE dossier. */
+  private async depositsOf(userId: string, sessionToken: string | null, ids: readonly string[]): Promise<{ vault: VaultEpoch; rows: KernelItem[] }> {
+    const { vaultId, epoch } = await this.options.vaults.requireSession(userId, sessionToken);
+    const vault = { vaultId, epoch };
+    const rows = await this.prisma.kernelItem.findMany({ where: { ...vault, id: { in: [...ids] }, state: 'DEPOSITED' } });
+    for (const category of new Set(rows.map((row) => row.category as KernelFolder))) await this.options.vaults.requireCategoryAccess(userId, sessionToken, category);
+    return { vault, rows };
+  }
+
+  async convert(userId: string, sessionToken: string | null, { items, unreadable }: KernelDepositConvertBody): Promise<KernelDepositConvertReply> {
+    const { vault, rows } = await this.depositsOf(userId, sessionToken, [...items.map(({ id }) => id), ...unreadable]);
+    const converted: string[] = [];
+    for (const { id, wrappedDek } of items) {
+      const row = rows.find((candidate) => candidate.id === id);
+      if (!row?.depositKeyId) continue;
+      const count = await settledWrite(this.prisma, (tx) => tx.kernelItem.updateMany({
+        where: { ...vault, id, state: 'DEPOSITED', depositKeyId: row.depositKeyId },
+        data: { wrappedDek, depositSeal: null, depositKeyId: null, depositUnreadableAt: null },
+      }));
+      if (count === 1) converted.push(id);
+    }
+    const missed = rows.map(({ id }) => id).filter((id) => unreadable.includes(id));
+    if (missed.length > 0) {
+      await settledWrite(this.prisma, (tx) => tx.kernelItem.updateMany({ where: { ...vault, id: { in: missed }, state: 'DEPOSITED', ...UNSEEN }, data: { depositUnreadableAt: this.now() } }));
+    }
+    const asked = items.map(({ id }) => id).filter((id) => !converted.includes(id));
+    const already = await this.prisma.kernelItem.findMany({ where: { ...vault, id: { in: asked }, state: 'DEPOSITED', AND: [unset('depositKeyId')] }, select: { id: true } });
+    return { converted, already: already.map(({ id }) => id) };
+  }
+
+  /** Une page vide dit « plus rien pour cette session ». */
+  async unconverted(userId: string, sessionToken: string | null, { after, limit }: { readonly after: string | null; readonly limit: number }): Promise<KernelUnconvertedDeposit[]> {
+    const { vaultId, epoch, openedCategories } = await this.options.vaults.requireSession(userId, sessionToken);
+    const ownCode = await this.prisma.kernelCategoryKey.findMany({ where: { vaultId, epoch, mode: 'OWN_CODE' }, select: { category: true } });
+    const closed = ownCode.map(({ category }) => category).filter((category) => !openedCategories.includes(category));
+    const rows = await this.prisma.kernelItem.findMany({
+      where: { vaultId, epoch, state: 'DEPOSITED', ...UNCONVERTED, category: { in: KERNEL_FOLDERS.filter((folder) => !closed.includes(folder)) }, ...(after ? { id: { gt: after } } : {}) },
+      orderBy: { id: 'asc' },
+      take: limit,
+      select: { id: true, category: true, clientItemId: true, depositSeal: true, depositKeyId: true, depositUnreadableAt: true },
+    });
+    return rows.map(({ id, category, clientItemId, depositSeal, depositKeyId, depositUnreadableAt }) => ({
+      id, folder: category as KernelFolder, clientItemId, depositSeal: depositSeal!, depositKeyId: depositKeyId!, unreadable: Boolean(depositUnreadableAt),
+    }));
+  }
+
+  /** Ne retire que des dépôts non convertis ET marqués illisibles, la ligne avant ses parts. */
+  async discard(userId: string, sessionToken: string | null, ids: readonly string[]): Promise<KernelDepositDiscardReply> {
+    const { vault, rows } = await this.depositsOf(userId, sessionToken, ids);
+    const discarded: string[] = [];
+    for (const row of rows) {
+      if (!row.depositKeyId || !row.depositUnreadableAt) continue;
+      const count = await settledWrite(this.prisma, (tx) => tx.kernelItem.deleteMany({
+        where: { ...vault, id: row.id, state: 'DEPOSITED', depositKeyId: row.depositKeyId, depositUnreadableAt: row.depositUnreadableAt },
+      }));
+      if (count !== 1) continue;
+      await this.removeFiles(kernelPartKeys(row));
+      discarded.push(row.id);
+    }
+    return { discarded };
+  }
+}

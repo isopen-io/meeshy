@@ -17,7 +17,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import me.meeshy.core.kernel.KernelCrypto
-import me.meeshy.core.kernel.KernelManifest
+import me.meeshy.core.kernel.deposit.KernelProvenance
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelItemRow
 import me.meeshy.core.kernel.service.KernelServiceError
@@ -27,6 +27,8 @@ import me.meeshy.core.kernel.service.KernelServiceProviding
 public data class KernelLibraryState(
     val entries: Map<KernelCategory, List<KernelEntry>> = emptyMap(),
     val listing: Set<KernelCategory> = emptySet(),
+    /** Les ajouts sans code qui ne s'ouvrent pas (#25158) : montrés, sans contenu. */
+    val unreadable: Map<KernelCategory, List<KernelItemRow>> = emptyMap(),
 )
 
 /**
@@ -54,23 +56,25 @@ public class KernelLibrary internal constructor(
         try {
             val token = vault.session()
             val collected = mutableListOf<KernelEntry>()
+            val unreadable = mutableListOf<KernelItemRow>()
             var cursor: String? = null
             var pages = 0
             do {
                 val page = service.items(category, cursor, token)
                 if (vault.epoch != startedAt) return
                 val opened = withContext(crypto) {
-                    vault.categoryKey(category).use { ck -> page.items.mapNotNull { row -> open(row, ck) } }
+                    vault.categoryKey(category).use { ck -> page.items.map { row -> row to open(row, ck) } }
                 }
-                collected += opened
+                collected += opened.mapNotNull { it.second }
+                unreadable += opened.filter { (row, entry) -> entry == null && row.isDeposit }.map { it.first }
                 val published = vault.publishIfInside(startedAt, category) {
-                    if ((entries(category)?.size ?: 0) <= collected.size) setEntries(category, collected.toList())
+                    if ((entries(category)?.size ?: 0) <= collected.size) setEntries(category, collected.toList(), unreadable.toList())
                 }
                 if (!published) return
                 cursor = page.nextCursor
                 pages++
             } while (cursor != null && pages < pageLimit && collected.size < LISTING_CEILING)
-            vault.publishIfInside(startedAt, category) { setEntries(category, collected.toList()) }
+            vault.publishIfInside(startedAt, category) { setEntries(category, collected.toList(), unreadable.toList()) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -87,7 +91,7 @@ public class KernelLibrary internal constructor(
     public suspend fun decodeEverything(firstPagesOnly: Boolean = false) {
         val listing = state.value.listing
         val folders = KernelCategory.entries.filter {
-            vault.isReadable(it) && it !in listing && KernelFeed.needsListing(entries(it)?.size, vault.servedCount(it))
+            vault.isReadable(it) && it !in listing && KernelFeed.needsListing(listed(it), vault.servedCount(it))
         }
         val pageLimit = if (firstPagesOnly) 1 else Int.MAX_VALUE
         coroutineScope { folders.map { async { loadEntries(it, pageLimit) } }.awaitAll() }
@@ -113,17 +117,14 @@ public class KernelLibrary internal constructor(
         return try {
             if (incoming.source.size > KernelCrypto.MAX_PLAIN_SIZE) throw KernelServiceError.Unavailable
             val token = vault.session()
-            val manifest = KernelManifest(
-                name = incoming.name, mimeType = incoming.mimeType, plainSize = incoming.source.size,
-                width = incoming.width, height = incoming.height, durationMs = incoming.durationMs,
-                thumbnail = incoming.thumbnail, addedAtEpochMillis = vault.now(), source = incoming.origin,
-            )
+            val manifest = incoming.manifest(vault.now())
             val partCount = KernelCrypto.partCount(incoming.source.size)
             val (sealedManifest, wrappedDek) = withContext(crypto) {
                 vault.categoryKey(incoming.category).use { ck ->
                     KernelCrypto.sealManifest(manifest, dek) to KernelCrypto.wrapItemKey(dek, ck, incoming.clientItemId)
                 }
             }
+            incoming.provenance = KernelProvenance.Session
             val created = service.createItem(
                 incoming.clientItemId, incoming.category, sealedManifest, wrappedDek,
                 KernelCrypto.cipherSize(incoming.source.size), partCount, token,
@@ -162,7 +163,7 @@ public class KernelLibrary internal constructor(
     public suspend fun content(entry: KernelEntry, progress: (Double) -> Unit = {}): ByteArray {
         val startedAt = vault.epoch
         val token = vault.session()
-        val dek = vault.categoryKey(entry.row.category).use { KernelCrypto.unwrapItemKey(entry.row.wrappedDek, it, entry.row.clientItemId) }
+        val dek = vault.categoryKey(entry.row.category).use { vault.deposits.itemKey(entry.row, entry.row.category.name, it) }
         return dek.use {
             val total = entry.row.partCount
             val parts = try {
@@ -272,6 +273,39 @@ public class KernelLibrary internal constructor(
         }
     }
 
+    /** Les ajouts illisibles qu'un geste peut retirer : convertis, ou que cette session sait juger, ou qu'un appareil a déjà jugés. */
+    public fun discardable(category: KernelCategory): List<String> {
+        val judges = vault.deposits.mayJudge(category.name)
+        return state.value.unreadable[category].orEmpty().filter { it.depositSeal == null || judges || it.unreadable }.map { it.id }
+    }
+
+    /** « Retirer les ajouts illisibles » : un geste pour tout le dossier. Un ajout qu'un autre appareil a su lire reste. */
+    public suspend fun discardUnreadable(category: KernelCategory): Boolean = vault.toTheEnd {
+        vault.working {
+            val startedAt = vault.epoch
+            try {
+                val token = vault.session()
+                val ids = discardable(category).toSet()
+                val (converted, sealed) = state.value.unreadable[category].orEmpty().filter { it.id in ids }.partition { it.depositSeal == null }
+                val gone = vault.deposits.discard(sealed.map { it.id }, sealed.filterNot { it.unreadable }.map { it.id }, token).toMutableSet()
+                converted.forEach { row ->
+                    service.deleteItem(row.id, token)
+                    gone += row.id
+                }
+                vault.publishIfInside(startedAt, category) {
+                    mutable.update { s -> s.copy(unreadable = s.unreadable + (category to s.unreadable[category].orEmpty().filter { it.id !in gone })) }
+                }
+                vault.refresh()
+                true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                vault.handle(error)
+                false
+            }
+        }
+    }
+
     // Mémoire
 
     internal fun forget() {
@@ -279,18 +313,28 @@ public class KernelLibrary internal constructor(
     }
 
     internal fun drop(categories: Set<KernelCategory>) {
-        mutable.update { it.copy(entries = it.entries - categories, listing = it.listing - categories) }
+        mutable.update { it.copy(entries = it.entries - categories, listing = it.listing - categories, unreadable = it.unreadable - categories) }
     }
 
     private fun entries(category: KernelCategory): List<KernelEntry>? = state.value.entries[category]
 
-    private fun setEntries(category: KernelCategory, list: List<KernelEntry>) {
-        mutable.update { it.copy(entries = it.entries + (category to list)) }
+    /** Ce que le dossier a montré, lisible ou non : le compte servi compte les deux. */
+    private fun listed(category: KernelCategory): Int? = entries(category)?.let { it.size + state.value.unreadable[category].orEmpty().size }
+
+    private fun setEntries(category: KernelCategory, list: List<KernelEntry>, unreadable: List<KernelItemRow>) {
+        mutable.update { it.copy(entries = it.entries + (category to list), unreadable = it.unreadable + (category to unreadable)) }
     }
 
     private fun setListing(category: KernelCategory, on: Boolean) {
         mutable.update { it.copy(listing = if (on) it.listing + category else it.listing - category) }
     }
+
+    /** La DEK d'un élément est scellée sous son identifiant CLIENT : une DEK ne passe pas d'un élément à l'autre. */
+    private fun open(row: KernelItemRow, categoryKey: ByteArray): KernelEntry? = runCatching {
+        vault.deposits.itemKey(row, row.category.name, categoryKey).use { dek ->
+            KernelEntry(row.id, row, KernelCrypto.openManifest(row.encryptedManifest, dek))
+        }
+    }.getOrNull()
 
     private fun stillInside(startedAt: Int) {
         if (vault.epoch != startedAt) throw KernelLeftDuringOperation()
@@ -300,12 +344,5 @@ public class KernelLibrary internal constructor(
         /** Au-delà, un dossier n'est plus lu : la mémoire reste bornée. */
         const val LISTING_CEILING = 2_000
         const val SEND_WIDTH = 2
-
-        /** La DEK d'un élément est scellée sous son identifiant CLIENT : une DEK ne passe pas d'un élément à l'autre. */
-        fun open(row: KernelItemRow, categoryKey: ByteArray): KernelEntry? = runCatching {
-            KernelCrypto.unwrapItemKey(row.wrappedDek, categoryKey, row.clientItemId).use { dek ->
-                KernelEntry(row.id, row, KernelCrypto.openManifest(row.encryptedManifest, dek))
-            }
-        }.getOrNull()
     }
 }

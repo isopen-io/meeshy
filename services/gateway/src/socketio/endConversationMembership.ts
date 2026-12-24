@@ -117,6 +117,7 @@ export interface DepartedMemberEphemeralState {
    *
    * Même contrat que ci-dessus : NE REJETTE JAMAIS. L'implémentation absorbe
    * ses propres échecs (`ConversationViewingHandler.retractViewingForDepartedMember`).
+   * Elle éteint aussi l'épiage du partant (#26256), même registre d'écran.
    */
   retractViewingForDepartedMember?(conversationId: string, userId: string): Promise<void> | void;
   invalidateParticipantCache?(userId: string, conversationId: string): void;

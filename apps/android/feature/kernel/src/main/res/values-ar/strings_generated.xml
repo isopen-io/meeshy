@@ -17,6 +17,7 @@
     <string name="kernel_created_locked">تم إنشاء Kernel الخاص بك. افتحه باستخدام رمزك.</string>
     <string name="kernel_created_unconfirmed">إنشاء غير مؤكد. إذا كان هذا الـ Kernel من جهاز آخر، أدخل الرمز الذي اخترته هناك.</string>
     <string name="kernel_delete">حذف</string>
+    <string name="kernel_deposit_unreadable_remove">إزالة الإضافات غير المقروءة</string>
     <string name="kernel_destroy_body">سيُحذف كل محتوى الـ Kernel الخاص بك، دون إمكانية لاستعادته.</string>
     <string name="kernel_destroy_confirm">تدمير الـ Kernel الخاص بي</string>
     <string name="kernel_destroy_incomplete">اكتب الكلمة وكلمة مرورك</string>
@@ -42,6 +43,8 @@
     <string name="kernel_home_exit">خروج</string>
     <string name="kernel_home_recents">الأحدث</string>
     <string name="kernel_home_settings">الإعدادات</string>
+    <string name="kernel_item_addedWithoutCode">أُضيف بدون رمز</string>
+    <string name="kernel_item_unreadableDeposit">إضافة غير مقروءة</string>
     <string name="kernel_keep_action">إضافة إلى Kernel</string>
     <string name="kernel_keep_done">حُفظ في %1$s</string>
     <string name="kernel_keep_done_many">حُفظت %1$d وسائط في Kernel</string>
@@ -89,6 +92,7 @@
     <string name="kernel_settings">إعدادات الـ Kernel</string>
     <string name="kernel_settings_categoryCode">رمز %1$s</string>
     <string name="kernel_settings_changeCode">تغيير رمز الـ Kernel</string>
+    <string name="kernel_settings_codeOnAdd">طلب الرمز عند كل إضافة</string>
     <string name="kernel_settings_destroyAll">تدمير Kernel الخاص بي وكل محتواه</string>
     <string name="kernel_settings_journal">سجل المحاولات</string>
     <string name="kernel_settings_newCode">رمز جديد</string>

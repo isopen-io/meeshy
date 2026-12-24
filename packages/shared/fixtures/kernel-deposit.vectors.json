@@ -1,0 +1,286 @@
+{
+  "_doc": "My Kernel, ajout sans code (#25158). Généré par packages/shared/scripts/generate-kernel-deposit-vectors.mjs. Octets en hex ; clés, empreintes et sceaux en base64url sans bourrage. Chaque plateforme ouvre TOUTES les entrées de `depositSeal` et refuse TOUTES celles de `refused`.",
+  "info": "meeshy-kernel/deposit-dek/v1",
+  "settingAad": "deposit-setting:v1",
+  "keyId": [
+    {
+      "publicKeyHex": "05f3915d49949b410b24ae572ba6d7ff3f3b2dc268e3c32d9955cf31f77a22fb68",
+      "publicKey": "BfORXUmUm0ELJK5XK6bX_z87LcJo48MtmVXPMfd6Ivto",
+      "keyId": "17g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE"
+    },
+    {
+      "publicKeyHex": "05e03bc3a0d9d4106ec64d0b3d90b4007666fdcab90de86373be79bf516d78b860",
+      "publicKey": "BeA7w6DZ1BBuxk0LPZC0AHZm_cq5Dehjc755v1FteLhg",
+      "keyId": "bEbw96YdUSVpd0gp93CW16rrIA41lJW-WJBFiRVODPM"
+    }
+  ],
+  "aad": {
+    "sealedPrivateKey": [
+      {
+        "vaultId": "0123456789abcdef01234567",
+        "epoch": 3,
+        "folder": "IMAGE",
+        "keyId": "17g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE",
+        "text": "deposit-sk:v1|0123456789abcdef01234567|3|IMAGE|17g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE"
+      },
+      {
+        "vaultId": "0123456789abcdef01234567",
+        "epoch": 12,
+        "folder": "KEPT",
+        "keyId": "17g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE",
+        "text": "deposit-sk:v1|0123456789abcdef01234567|12|KEPT|17g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE"
+      }
+    ],
+    "depositSeal": [
+      {
+        "vaultId": "0123456789abcdef01234567",
+        "epoch": 3,
+        "folder": "IMAGE",
+        "keyId": "17g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE",
+        "clientItemId": "b1c2d3e4-0001-4a5b-8c6d-0123456789ab",
+        "text": "deposit-dek:v1|0123456789abcdef01234567|3|IMAGE|b1c2d3e4-0001-4a5b-8c6d-0123456789ab|17g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE"
+      },
+      {
+        "vaultId": "0123456789abcdef01234567",
+        "epoch": 12,
+        "folder": "KEPT",
+        "keyId": "17g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE",
+        "clientItemId": "b1c2d3e4-0001-4a5b-8c6d-0123456789ab",
+        "text": "deposit-dek:v1|0123456789abcdef01234567|12|KEPT|b1c2d3e4-0001-4a5b-8c6d-0123456789ab|17g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE"
+      }
+    ],
+    "convertedWrap": [
+      {
+        "clientItemId": "b1c2d3e4-0001-4a5b-8c6d-0123456789ab",
+        "text": "dek-deposited:b1c2d3e4-0001-4a5b-8c6d-0123456789ab:v1"
+      }
+    ],
+    "setting": [
+      {
+        "vaultId": "0123456789abcdef01234567",
+        "epoch": 3,
+        "version": 2,
+        "mode": "CODE_REQUIRED",
+        "text": "deposit-setting:v1|0123456789abcdef01234567|3|2|CODE_REQUIRED"
+      },
+      {
+        "vaultId": "0123456789abcdef01234567",
+        "epoch": 3,
+        "version": 3,
+        "mode": "ALLOWED",
+        "text": "deposit-setting:v1|0123456789abcdef01234567|3|3|ALLOWED"
+      }
+    ]
+  },
+  "malformed": {
+    "vaultId": [
+      "",
+      "0123456789ABCDEF01234567",
+      "0123456789abcdef0123456",
+      "0123456789abcdef0123456|",
+      "0123456789abcdef012345678",
+      "0123456789abcdef01234567\n"
+    ],
+    "epoch": [
+      0,
+      -1
+    ],
+    "clientItemId": [
+      "",
+      "a|b",
+      "a\n",
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    ],
+    "keyId": [
+      "",
+      "7g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE",
+      "7g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE|",
+      "17g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE\n"
+    ]
+  },
+  "sealedPrivateKey": {
+    "vaultId": "0123456789abcdef01234567",
+    "epoch": 3,
+    "folder": "IMAGE",
+    "keyId": "17g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE",
+    "categoryKeyHex": "6c5f8ba4e194ba9e38b4c174efc83a28e9f133d6028383d31f1614c04c577a78",
+    "sealed": "AQEBAQEBAQEBAQEBrgGGKQ65JPw5RLJ8_EtZWHbI2NzgGm8XvVL5MX8JSFTxDs5Rm2mkebew_mzoZ0YO",
+    "privateKeyHex": "a0f290ab8bdcf270bd3487b76758d8f9d03016da65d3a32817a80b33fce34d68",
+    "publicKey": "BfORXUmUm0ELJK5XK6bX_z87LcJo48MtmVXPMfd6Ivto"
+  },
+  "depositSeal": [
+    {
+      "sealedBy": "node",
+      "vaultId": "0123456789abcdef01234567",
+      "epoch": 3,
+      "folder": "IMAGE",
+      "keyId": "17g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE",
+      "clientItemId": "b1c2d3e4-0001-4a5b-8c6d-0123456789ab",
+      "privateKeyHex": "a0f290ab8bdcf270bd3487b76758d8f9d03016da65d3a32817a80b33fce34d68",
+      "publicKey": "BfORXUmUm0ELJK5XK6bX_z87LcJo48MtmVXPMfd6Ivto",
+      "info": "meeshy-kernel/deposit-dek/v1",
+      "aad": "deposit-dek:v1|0123456789abcdef01234567|3|IMAGE|b1c2d3e4-0001-4a5b-8c6d-0123456789ab|17g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE",
+      "sealed": "AW9Lvqzz74rOTr2mPvB1Xt1M5zm1qerYErAxTWXLEddD40_l_ckWKL4gfkPEgA-iEMfOl6RHA5cQofiU0iorg3h0ZEa3G07dWiNd3lJh5ge7",
+      "dekHex": "e1cc66f00fb2d46fb7d355ca2049388b436e2d0d01273cdf88f9f9823cdb64e6"
+    },
+    {
+      "sealedBy": "hpke-js",
+      "vaultId": "0123456789abcdef01234567",
+      "epoch": 3,
+      "folder": "IMAGE",
+      "keyId": "17g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE",
+      "clientItemId": "b1c2d3e4-0001-4a5b-8c6d-0123456789ab",
+      "privateKeyHex": "a0f290ab8bdcf270bd3487b76758d8f9d03016da65d3a32817a80b33fce34d68",
+      "publicKey": "BfORXUmUm0ELJK5XK6bX_z87LcJo48MtmVXPMfd6Ivto",
+      "info": "meeshy-kernel/deposit-dek/v1",
+      "aad": "deposit-dek:v1|0123456789abcdef01234567|3|IMAGE|b1c2d3e4-0001-4a5b-8c6d-0123456789ab|17g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE",
+      "sealed": "AY6439fKEl1iD0UIth9dK9qRb7jbH7DE93q84oBae_9qugZBQbkECvYTK2qtk2D5jJKOgrJLOgV74wAWZBwMzR9iReuoQUv8Is99gic0nC--",
+      "dekHex": "e1cc66f00fb2d46fb7d355ca2049388b436e2d0d01273cdf88f9f9823cdb64e6"
+    }
+  ],
+  "convertedWrap": {
+    "clientItemId": "b1c2d3e4-0001-4a5b-8c6d-0123456789ab",
+    "categoryKeyHex": "6c5f8ba4e194ba9e38b4c174efc83a28e9f133d6028383d31f1614c04c577a78",
+    "sealed": "AgICAgICAgICAgIC4bNxFSWOuaHOe5LGQvzckgS_Bb0jJU8scEcukGAZEm43Smg158wE0gRm3X6uKSy3",
+    "dekHex": "e1cc66f00fb2d46fb7d355ca2049388b436e2d0d01273cdf88f9f9823cdb64e6"
+  },
+  "settingSeal": {
+    "vaultId": "0123456789abcdef01234567",
+    "epoch": 3,
+    "version": 2,
+    "mode": "CODE_REQUIRED",
+    "masterKeyHex": "e26aa5bebadbc338e4779ff4e07b485d576125eb35f97fe09dce9932b8886fa2",
+    "sealed": "AwMDAwMDAwMDAwMDykhqYgZU7iqU-iDsLF_YdXRbcrTIe7hikvHdnMLJjXTFMbPkU48UQzfU3AU016t0i6a3uhKTylvTibHHUCJo3EsNpKvoUevCDrnUPcs",
+    "text": "deposit-setting:v1|0123456789abcdef01234567|3|2|CODE_REQUIRED"
+  },
+  "refused": {
+    "depositSeal": [
+      {
+        "why": "autre coffre",
+        "privateKeyHex": "a0f290ab8bdcf270bd3487b76758d8f9d03016da65d3a32817a80b33fce34d68",
+        "info": "meeshy-kernel/deposit-dek/v1",
+        "aad": "deposit-dek:v1|0123456789abcdef01234568|3|IMAGE|b1c2d3e4-0001-4a5b-8c6d-0123456789ab|17g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE",
+        "sealed": "AW9Lvqzz74rOTr2mPvB1Xt1M5zm1qerYErAxTWXLEddD40_l_ckWKL4gfkPEgA-iEMfOl6RHA5cQofiU0iorg3h0ZEa3G07dWiNd3lJh5ge7"
+      },
+      {
+        "why": "autre époque",
+        "privateKeyHex": "a0f290ab8bdcf270bd3487b76758d8f9d03016da65d3a32817a80b33fce34d68",
+        "info": "meeshy-kernel/deposit-dek/v1",
+        "aad": "deposit-dek:v1|0123456789abcdef01234567|4|IMAGE|b1c2d3e4-0001-4a5b-8c6d-0123456789ab|17g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE",
+        "sealed": "AW9Lvqzz74rOTr2mPvB1Xt1M5zm1qerYErAxTWXLEddD40_l_ckWKL4gfkPEgA-iEMfOl6RHA5cQofiU0iorg3h0ZEa3G07dWiNd3lJh5ge7"
+      },
+      {
+        "why": "autre dossier",
+        "privateKeyHex": "a0f290ab8bdcf270bd3487b76758d8f9d03016da65d3a32817a80b33fce34d68",
+        "info": "meeshy-kernel/deposit-dek/v1",
+        "aad": "deposit-dek:v1|0123456789abcdef01234567|3|VIDEO|b1c2d3e4-0001-4a5b-8c6d-0123456789ab|17g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE",
+        "sealed": "AW9Lvqzz74rOTr2mPvB1Xt1M5zm1qerYErAxTWXLEddD40_l_ckWKL4gfkPEgA-iEMfOl6RHA5cQofiU0iorg3h0ZEa3G07dWiNd3lJh5ge7"
+      },
+      {
+        "why": "autre élément",
+        "privateKeyHex": "a0f290ab8bdcf270bd3487b76758d8f9d03016da65d3a32817a80b33fce34d68",
+        "info": "meeshy-kernel/deposit-dek/v1",
+        "aad": "deposit-dek:v1|0123456789abcdef01234567|3|IMAGE|b1c2d3e4-0002-4a5b-8c6d-0123456789ab|17g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE",
+        "sealed": "AW9Lvqzz74rOTr2mPvB1Xt1M5zm1qerYErAxTWXLEddD40_l_ckWKL4gfkPEgA-iEMfOl6RHA5cQofiU0iorg3h0ZEa3G07dWiNd3lJh5ge7"
+      },
+      {
+        "why": "autre empreinte",
+        "privateKeyHex": "a0f290ab8bdcf270bd3487b76758d8f9d03016da65d3a32817a80b33fce34d68",
+        "info": "meeshy-kernel/deposit-dek/v1",
+        "aad": "deposit-dek:v1|0123456789abcdef01234567|3|IMAGE|b1c2d3e4-0001-4a5b-8c6d-0123456789ab|bEbw96YdUSVpd0gp93CW16rrIA41lJW-WJBFiRVODPM",
+        "sealed": "AW9Lvqzz74rOTr2mPvB1Xt1M5zm1qerYErAxTWXLEddD40_l_ckWKL4gfkPEgA-iEMfOl6RHA5cQofiU0iorg3h0ZEa3G07dWiNd3lJh5ge7"
+      },
+      {
+        "why": "autre info",
+        "privateKeyHex": "a0f290ab8bdcf270bd3487b76758d8f9d03016da65d3a32817a80b33fce34d68",
+        "info": "meeshy-kernel/deposit-dek/v2",
+        "aad": "deposit-dek:v1|0123456789abcdef01234567|3|IMAGE|b1c2d3e4-0001-4a5b-8c6d-0123456789ab|17g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE",
+        "sealed": "AW9Lvqzz74rOTr2mPvB1Xt1M5zm1qerYErAxTWXLEddD40_l_ckWKL4gfkPEgA-iEMfOl6RHA5cQofiU0iorg3h0ZEa3G07dWiNd3lJh5ge7"
+      },
+      {
+        "why": "autre clé privée",
+        "privateKeyHex": "88e27dd932d85d76c91c4b099f33866946e02f93d9966477ec0e266c968dbb71",
+        "info": "meeshy-kernel/deposit-dek/v1",
+        "aad": "deposit-dek:v1|0123456789abcdef01234567|3|IMAGE|b1c2d3e4-0001-4a5b-8c6d-0123456789ab|17g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE",
+        "sealed": "AW9Lvqzz74rOTr2mPvB1Xt1M5zm1qerYErAxTWXLEddD40_l_ckWKL4gfkPEgA-iEMfOl6RHA5cQofiU0iorg3h0ZEa3G07dWiNd3lJh5ge7"
+      },
+      {
+        "why": "octet de type changé",
+        "privateKeyHex": "a0f290ab8bdcf270bd3487b76758d8f9d03016da65d3a32817a80b33fce34d68",
+        "info": "meeshy-kernel/deposit-dek/v1",
+        "aad": "deposit-dek:v1|0123456789abcdef01234567|3|IMAGE|b1c2d3e4-0001-4a5b-8c6d-0123456789ab|17g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE",
+        "sealed": "AG9Lvqzz74rOTr2mPvB1Xt1M5zm1qerYErAxTWXLEddD40_l_ckWKL4gfkPEgA-iEMfOl6RHA5cQofiU0iorg3h0ZEa3G07dWiNd3lJh5ge7"
+      },
+      {
+        "why": "clé encapsulée changée",
+        "privateKeyHex": "a0f290ab8bdcf270bd3487b76758d8f9d03016da65d3a32817a80b33fce34d68",
+        "info": "meeshy-kernel/deposit-dek/v1",
+        "aad": "deposit-dek:v1|0123456789abcdef01234567|3|IMAGE|b1c2d3e4-0001-4a5b-8c6d-0123456789ab|17g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE",
+        "sealed": "AW9Lvqzz74rOTrymPvB1Xt1M5zm1qerYErAxTWXLEddD40_l_ckWKL4gfkPEgA-iEMfOl6RHA5cQofiU0iorg3h0ZEa3G07dWiNd3lJh5ge7"
+      },
+      {
+        "why": "chiffré changé",
+        "privateKeyHex": "a0f290ab8bdcf270bd3487b76758d8f9d03016da65d3a32817a80b33fce34d68",
+        "info": "meeshy-kernel/deposit-dek/v1",
+        "aad": "deposit-dek:v1|0123456789abcdef01234567|3|IMAGE|b1c2d3e4-0001-4a5b-8c6d-0123456789ab|17g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE",
+        "sealed": "AW9Lvqzz74rOTr2mPvB1Xt1M5zm1qerYErAxTWXLEddD40_l_ckWKL8gfkPEgA-iEMfOl6RHA5cQofiU0iorg3h0ZEa3G07dWiNd3lJh5ge7"
+      },
+      {
+        "why": "étiquette changée",
+        "privateKeyHex": "a0f290ab8bdcf270bd3487b76758d8f9d03016da65d3a32817a80b33fce34d68",
+        "info": "meeshy-kernel/deposit-dek/v1",
+        "aad": "deposit-dek:v1|0123456789abcdef01234567|3|IMAGE|b1c2d3e4-0001-4a5b-8c6d-0123456789ab|17g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE",
+        "sealed": "AW9Lvqzz74rOTr2mPvB1Xt1M5zm1qerYErAxTWXLEddD40_l_ckWKL4gfkPEgA-iEMfOl6RHA5cQofiU0iorg3h0ZEa3G07dWiNd3lJh5ge6"
+      }
+    ],
+    "aesGcm": [
+      {
+        "why": "clé privée : autre coffre",
+        "keyHex": "6c5f8ba4e194ba9e38b4c174efc83a28e9f133d6028383d31f1614c04c577a78",
+        "aad": "deposit-sk:v1|0123456789abcdef01234568|3|IMAGE|17g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE",
+        "sealed": "AQEBAQEBAQEBAQEBrgGGKQ65JPw5RLJ8_EtZWHbI2NzgGm8XvVL5MX8JSFTxDs5Rm2mkebew_mzoZ0YO"
+      },
+      {
+        "why": "clé privée : autre époque",
+        "keyHex": "6c5f8ba4e194ba9e38b4c174efc83a28e9f133d6028383d31f1614c04c577a78",
+        "aad": "deposit-sk:v1|0123456789abcdef01234567|4|IMAGE|17g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE",
+        "sealed": "AQEBAQEBAQEBAQEBrgGGKQ65JPw5RLJ8_EtZWHbI2NzgGm8XvVL5MX8JSFTxDs5Rm2mkebew_mzoZ0YO"
+      },
+      {
+        "why": "clé privée : autre dossier",
+        "keyHex": "6c5f8ba4e194ba9e38b4c174efc83a28e9f133d6028383d31f1614c04c577a78",
+        "aad": "deposit-sk:v1|0123456789abcdef01234567|3|VIDEO|17g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE",
+        "sealed": "AQEBAQEBAQEBAQEBrgGGKQ65JPw5RLJ8_EtZWHbI2NzgGm8XvVL5MX8JSFTxDs5Rm2mkebew_mzoZ0YO"
+      },
+      {
+        "why": "clé privée : autre empreinte",
+        "keyHex": "6c5f8ba4e194ba9e38b4c174efc83a28e9f133d6028383d31f1614c04c577a78",
+        "aad": "deposit-sk:v1|0123456789abcdef01234567|3|IMAGE|bEbw96YdUSVpd0gp93CW16rrIA41lJW-WJBFiRVODPM",
+        "sealed": "AQEBAQEBAQEBAQEBrgGGKQ65JPw5RLJ8_EtZWHbI2NzgGm8XvVL5MX8JSFTxDs5Rm2mkebew_mzoZ0YO"
+      },
+      {
+        "why": "un dépôt converti présenté comme un ajout avec code",
+        "keyHex": "6c5f8ba4e194ba9e38b4c174efc83a28e9f133d6028383d31f1614c04c577a78",
+        "aad": "dek:b1c2d3e4-0001-4a5b-8c6d-0123456789ab:v1",
+        "sealed": "AgICAgICAgICAgIC4bNxFSWOuaHOe5LGQvzckgS_Bb0jJU8scEcukGAZEm43Smg158wE0gRm3X6uKSy3"
+      }
+    ]
+  },
+  "cfrg": {
+    "source": "https://github.com/cfrg/draft-irtf-cfrg-hpke — test-vectors.json, mode 0, kem_id 32, kdf_id 1, aead_id 2",
+    "commit": "b1f7cb0cdeab6906c61b3d6574e8bdfdbe1cd3fb",
+    "fileSha256": "61fc662f01996cd06d713dacf5e133167bd309a1f329442d53f1e21a47b3ede6",
+    "privateKeyHex": "497b4502664cfea5d5af0b39934dac72242a74f8480451e1aee7d6a53320333d",
+    "infoHex": "4f6465206f6e2061204772656369616e2055726e",
+    "encHex": "6c93e09869df3402d7bf231bf540fadd35cd56be14f97178f0954db94b7fc256",
+    "first": {
+      "aadHex": "436f756e742d30",
+      "ctHex": "e5d84cd531cfb583096e7cfa9641bd3079cf3a91cda813c52deb5f512be9931980a41de125a925cdad859d5b7a",
+      "ptHex": "4265617574792069732074727574682c20747275746820626561757479"
+    },
+    "secondIsRefused": {
+      "aadHex": "436f756e742d31",
+      "ctHex": "2c43aff25343fdbff864506f0818b9d87df84ea01b1a2144d23b4d40c26bf655fdf197fe40297a8aebeed5cc2d"
+    }
+  }
+}

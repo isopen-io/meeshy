@@ -44,6 +44,7 @@ import { SHARED_LOCATION_CLIENT_EVENTS, SHARED_LOCATION_SERVER_EVENTS } from './
 import { LOCATION_ASK_CLIENT_EVENTS, LOCATION_ASK_SERVER_EVENTS } from './location-ask-event-names.js';
 import { CONTACT_EXCHANGE_SERVER_EVENTS } from './contact-exchange-event-names.js';
 import { TOGETHER_CLIENT_EVENTS, TOGETHER_SERVER_EVENTS } from './together-event-names.js';
+import { PEEKING_CLIENT_EVENTS, PEEKING_SERVER_EVENTS } from './peeking-event-names.js';
 import { VIEWING_CLIENT_EVENTS, VIEWING_SERVER_EVENTS } from './viewing-event-names.js';
 
 // ===== ROOM HELPERS =====
@@ -163,6 +164,7 @@ export const SERVER_EVENTS = {
   TYPING_START: 'typing:start',
   TYPING_STOP: 'typing:stop',
   ...VIEWING_SERVER_EVENTS,
+  ...PEEKING_SERVER_EVENTS,
   ...ADMIN_METRICS_SERVER_EVENTS,
   /**
    * Les points et la série qu'une conversation a rapportés à son LECTEUR ont
@@ -806,6 +808,7 @@ export const CLIENT_EVENTS = {
   TYPING_START: 'typing:start',
   TYPING_STOP: 'typing:stop',
   ...VIEWING_CLIENT_EVENTS,
+  ...PEEKING_CLIENT_EVENTS,
   ...ADMIN_METRICS_CLIENT_EVENTS,
   ...E2EE_CLIENT_EVENTS,
   ...TALKIE_CLIENT_EVENTS,

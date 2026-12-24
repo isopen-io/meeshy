@@ -14,6 +14,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import me.meeshy.core.kernel.opaque.KernelOpaqueClient
 import me.meeshy.core.kernel.opaque.KernelOpaqueNative
+import me.meeshy.core.kernel.service.KernelDepositingServiceProviding
+import me.meeshy.core.kernel.vault.KernelDepositor
 
 /** La portée qui SURVIT à l'écran : sortir du Kernel y révoque la session serveur après que l'écran est parti. */
 @Qualifier
@@ -51,4 +53,8 @@ internal object KernelModule {
     @Provides
     @Singleton
     fun provideKernelClient(provider: KernelNativeClientProvider): KernelClientProviding = provider
+
+    @Provides
+    @Singleton
+    fun provideKernelDepositor(service: KernelDepositingServiceProviding, clock: KernelClock): KernelDepositor = KernelDepositor(service, clock::now)
 }

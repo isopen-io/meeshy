@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test';
 
 /**
  * **LES PETITS CADRES D'UN APPEL N'ONT PLUS DE CONTOUR, SEULEMENT UNE OMBRE DE BORDURE** (#24324, jumelle de #24304 —
- * `CallFrameEdgeGuardTests.swift`) : « Vous », les tuiles de groupe, la fiche entrante, la vignette réduite et son
+ * `CallFrameEdgeGuardTests.swift`) : « Vous » (sur la scène comme devant l'écran reçu), les tuiles de groupe, la fiche entrante, la vignette réduite et son
  * incrustation, l'aperçu de la bannière. Chacun se détache du fond par la MÊME ombre.
  */
 
@@ -21,6 +21,7 @@ const FRAMES: readonly (readonly [string, string])[] = [
   ['./call-grid.tsx', '<Tag className='],
   ['./call-incoming-banner.tsx', 'data-call-banner-preview=""'],
   ['./call-bubble.tsx', 'data-call-bubble-self=""'],
+  ['./call-screen-zoom-surface.tsx', 'data-call-corner=""'],
 ];
 
 describe('les petits cadres d’un appel', () => {

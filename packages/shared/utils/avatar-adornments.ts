@@ -1,6 +1,6 @@
 /**
  * **CE QUE PORTE UN AVATAR SE DIMENSIONNE ICI, ET NULLE PART AILLEURS** (#22621) — point de présence, humeur, pastille
- * de cercle, batterie (et le téléphone injoignable qui prend son coin), orbite d'écoute.
+ * de cercle, batterie (et le téléphone injoignable qui prend son coin), 👀 d'épiage (#26255), orbite d'écoute.
  *
  * UNE grandeur décide de tout : `nominal`, la taille que l'hôte DEMANDE (44 dans une liste) — l'EMPREINTE de
  * l'avatar. Tailles ET ancres en découlent, jamais du visage tel qu'il est peint : un anneau de story, un contour
@@ -15,16 +15,19 @@
  *    l'avatar gagne (`avatarBadgeScale`). Un profil se regarde à la distance d'une ligne : son point de présence n'a
  *    pas à doubler, et le visage reste le sujet.
  * 3. **Un seuil d'apparition.** Un petit avatar ne porte que l'essentiel — la présence et l'humeur partout (la
- *    cellule de frappe porte l'humeur du meneur, #9065), le cercle dès 28, la batterie dès 36, l'écoute dès 40. Ce
+ *    cellule de frappe porte l'humeur du meneur, #9065), le cercle et 👀 dès 28, la batterie dès 36, l'écoute dès 40. Ce
  *    qui ne se dessine pas se DIT encore au lecteur d'écran.
  *
- * | emplacement (taille)                  | présence | humeur | cercle | batterie | écoute |
- * |---------------------------------------|----------|--------|--------|----------|--------|
- * | réaction, frappe, pile (20–27)        | oui      | oui    | —      | —        | —      |
- * | bulle, commentaire (28–35)            | oui      | oui    | oui    | —        | —      |
- * | composer, épingle (36–39)             | oui      | oui    | oui    | oui      | —      |
- * | ligne de liste, en-tête (40–63)       | oui      | oui    | oui    | oui      | oui    |
- * | rail, fiche, profil (64 et plus)      | oui, amortie | oui, amortie | oui, amorti | oui, amortie | oui, amortie |
+ * | emplacement (taille)                  | présence | humeur | cercle | 👀 | batterie | écoute |
+ * |---------------------------------------|----------|--------|--------|----|----------|--------|
+ * | réaction, frappe, pile (20–27)        | oui      | oui    | —      | —  | —        | —      |
+ * | bulle, commentaire (28–35)            | oui      | oui    | oui    | oui | —       | —      |
+ * | composer, épingle (36–39)             | oui      | oui    | oui    | oui | oui     | —      |
+ * | ligne de liste, en-tête (40–63)       | oui      | oui    | oui    | oui | oui     | oui    |
+ * | rail, fiche, profil (64 et plus)      | oui, amortie | oui, amortie | oui, amorti | oui, amorti | oui, amortie | oui, amortie |
+ *
+ * 👀 tient le quatrième coin, en HAUT côté FIN : la batterie est en haut côté début, le cercle en bas côté début, la
+ * présence et l'humeur en bas côté fin. Il ne déplace aucun d'eux.
  *
  * Les coordonnées partent du coin haut, côté DÉBUT de ligne, de l'empreinte. Les valeurs sont rendues sans
  * arrondi (sauf le liseré, au demi-point) : chaque client arrondit à sa grille. Miroirs : `AvatarAdornments.swift`
@@ -37,6 +40,7 @@ export const AVATAR_ADORNMENT_LAW = {
   presence: { ratio: 0.26, hereRatio: 0.3, minDiameter: 6 },
   mood: { ratio: 0.42, minSide: 9, glyphRatio: 0.65, overhangRatio: 0.06 },
   circle: { ratio: 0.36, minDiameter: 10, maxDiameter: 30, minAvatar: 28, glyphRatio: 0.6 },
+  peek: { ratio: 0.4, minDiameter: 12, maxDiameter: 32, minAvatar: 28, glyphRatio: 0.68 },
   battery: {
     widthRatio: 0.46,
     minWidth: 18,
@@ -72,6 +76,8 @@ export type AvatarAdornments = {
   readonly presence: { readonly diameter: number; readonly center: Point };
   readonly mood: { readonly drawn: boolean; readonly side: number; readonly glyph: number; readonly overhang: number };
   readonly circle: { readonly drawn: boolean; readonly diameter: number; readonly glyph: number; readonly center: Point };
+  /** 👀 « quelqu'un épie cette conversation » (#26255) : coin haut, côté FIN ; `center` en est le milieu. */
+  readonly peek: { readonly drawn: boolean; readonly diameter: number; readonly glyph: number; readonly center: Point };
   readonly battery: {
     readonly drawn: boolean;
     readonly iconWidth: number;
@@ -114,6 +120,7 @@ export function resolveAvatarAdornments({ nominal, outerRadius, here = false }: 
 
   const circleDiameter = sized(clamp(scale * law.circle.ratio, law.circle.minDiameter, law.circle.maxDiameter));
   const moodSide = sized(Math.max(law.mood.minSide, scale * law.mood.ratio, size >= law.circle.minAvatar ? circleDiameter : 0));
+  const peekDiameter = sized(clamp(scale * law.peek.ratio, law.peek.minDiameter, law.peek.maxDiameter));
   const iconWidth = sized(clamp(scale * law.battery.widthRatio, law.battery.minWidth, law.battery.maxWidth));
   const corner: Point = shown ? { x: scale * law.battery.offsetXRatio, y: scale * law.battery.offsetYRatio } : { x: 0, y: 0 };
   const cornerDrawn = size >= law.battery.minAvatar;
@@ -138,6 +145,12 @@ export function resolveAvatarAdornments({ nominal, outerRadius, here = false }: 
       diameter: circleDiameter,
       glyph: circleDiameter * law.circle.glyphRatio,
       center: { x: size * NEAR_ANCHOR, y: size * FAR_ANCHOR },
+    },
+    peek: {
+      drawn: size >= law.peek.minAvatar,
+      diameter: peekDiameter,
+      glyph: peekDiameter * law.peek.glyphRatio,
+      center: { x: size * FAR_ANCHOR, y: size * NEAR_ANCHOR },
     },
     battery: {
       drawn: cornerDrawn,

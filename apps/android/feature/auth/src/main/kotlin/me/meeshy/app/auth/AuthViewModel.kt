@@ -330,9 +330,10 @@ class AuthViewModel @Inject constructor(
         _state.update { it.copy(showNormalLogin = false) }
     }
 
-    /** Long-press/trailing "remove" affordance on a picker row. */
+    /** Long-press/trailing "remove" affordance on a picker row: like iOS, the session the device kept for it goes too. */
     fun removeAccount(userId: String) {
         savedAccountsStore.remove(userId)
+        authRepository.closeKeptSession(userId, reachesItsServer = false)
     }
 
     /**

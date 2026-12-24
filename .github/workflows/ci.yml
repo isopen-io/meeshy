@@ -2376,6 +2376,24 @@ jobs:
             exit 1
           fi
 
+      # #25158 — un MongoDB RÉEL en jeu de réplicas : les écritures conditionnelles
+      # du Kernel (une seule clé par dossier, un dépôt qui ne se perd pas sous
+      # celui qui l'envoie) ne se prouvent que contre de vrais conflits. La suite
+      # lance son propre mongod sur un port libre : seul le BINAIRE est requis, et
+      # il vient de l'image que les composes servent.
+      - name: Install mongod (gateway)
+        if: ${{ matrix.package.path == 'services/gateway' && (matrix.package.zone == 'toujours' || needs.changes.outputs[matrix.package.zone] == 'true') }}
+        run: |
+          for attempt in 1 2 3; do
+            docker pull --quiet mongo:8.0 && break
+            [ "$attempt" -lt 3 ] || exit 1
+            sleep $((attempt * 10))
+          done
+          container="$(docker create mongo:8.0)"
+          sudo docker cp "$container:/usr/bin/mongod" /usr/local/bin/mongod
+          docker rm "$container"
+          mongod --version | head -1
+
       - name: Run tests with coverage (bun)
         if: ${{ env.PACKAGE_MANAGER == 'bun' && (matrix.package.zone == 'toujours' || needs.changes.outputs[matrix.package.zone] == 'true') }}
         timeout-minutes: ${{ matrix.package.testTimeoutMinutes }}
