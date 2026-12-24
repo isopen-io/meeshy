@@ -64,6 +64,7 @@ class CallViewModelSocketRejoinTest {
         override fun playCue(cue: CallCue) = Unit
         override fun release() = Unit
     }
+    private val events = MutableSharedFlow<CallEvent>(extraBufferCapacity = 8)
     private val turn = listOf(SocketIceServer(urls = listOf("turn:relay"), username = "u", credential = "p"))
     private val outgoingVideo =
         CallConfig(peerId = "callee", peerName = "Alice", isVideo = true, isOutgoing = true, conversationId = "conv-1")
@@ -73,7 +74,7 @@ class CallViewModelSocketRejoinTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(dispatcher)
-        every { signalManager.events } returns MutableSharedFlow()
+        every { signalManager.events } returns events
         every { signalManager.incomingOffers } returns MutableSharedFlow()
         every { signalManager.endedCalls } returns endedCalls
         every { signalManager.iceServersRefreshed } returns MutableSharedFlow<IceServersRefreshedPayload>()
@@ -88,7 +89,7 @@ class CallViewModelSocketRejoinTest {
         every { sessionRepository.currentUser } returns MutableStateFlow(mockk { every { id } returns "me" })
         coEvery { signalManager.emitInitiate(any(), any()) } returns
             CallInitiateResult.Success(CallInitiateAck(callId = "call-1", iceServers = turn))
-        coEvery { signalManager.emitJoinAwaitingAck(any()) } returns CallJoinResult.Success(turn)
+        coEvery { signalManager.emitJoinAwaitingAck(any(), any()) } returns CallJoinResult.Success(turn)
     }
 
     @After
@@ -157,9 +158,38 @@ class CallViewModelSocketRejoinTest {
     }
 
     @Test
+    fun `a rejoin that still holds its connection says so in the join`() {
+        every { coordinator.holdsConnection } returns true
+        connectedOutgoingVideo()
+
+        socketDropsAndReturns()
+
+        coVerify(exactly = 1) { signalManager.emitJoinAwaitingAck("call-1", mediaConnectionKept = true) }
+    }
+
+    @Test
+    fun `a rejoin whose connection is gone declares nothing`() {
+        every { coordinator.holdsConnection } returns false
+        connectedOutgoingVideo()
+
+        socketDropsAndReturns()
+
+        coVerify(exactly = 1) { signalManager.emitJoinAwaitingAck("call-1", mediaConnectionKept = false) }
+    }
+
+    @Test
+    fun `the returning peer's declaration reaches the media with its id`() {
+        connectedOutgoingVideo()
+
+        events.tryEmit(CallEvent.ParticipantJoined("callee", mediaConnectionKept = true))
+
+        verify(exactly = 1) { coordinator.onParticipantJoined("callee", true) }
+    }
+
+    @Test
     fun `nothing is said before the gateway confirmed the room`() {
         val ack = CompletableDeferred<CallJoinResult>()
-        coEvery { signalManager.emitJoinAwaitingAck(any()) } coAnswers { ack.await() }
+        coEvery { signalManager.emitJoinAwaitingAck(any(), any()) } coAnswers { ack.await() }
         connectedOutgoingVideo()
 
         socketDropsAndReturns()
@@ -178,13 +208,13 @@ class CallViewModelSocketRejoinTest {
         vm.start(incomingAudio)
         socketDropsAndReturns()
 
-        coVerify(exactly = 0) { signalManager.emitJoinAwaitingAck(any()) }
+        coVerify(exactly = 0) { signalManager.emitJoinAwaitingAck(any(), any()) }
         verify(exactly = 0) { signalManager.emitToggleAudio(any(), any()) }
     }
 
     @Test
     fun `a call the gateway ended while the socket was down settles, keeping « Réessayer » for a lost connection`() {
-        coEvery { signalManager.emitJoinAwaitingAck(any()) } returns CallJoinResult.Failure(
+        coEvery { signalManager.emitJoinAwaitingAck(any(), any()) } returns CallJoinResult.Failure(
             "cet appel est terminé", code = CallSignalingRejoinLaw.CALL_ENDED, endReason = "connectionLost",
         )
         val vm = connectedOutgoingVideo()

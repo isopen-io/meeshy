@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -16,6 +17,8 @@ import me.meeshy.sdk.call.CallStatsCollector
 import me.meeshy.sdk.call.WebRtcEngine
 import me.meeshy.sdk.call.audioLevels
 import me.meeshy.sdk.call.inboundAudioLevel
+import me.meeshy.sdk.model.call.CallKeptConnectionLaw
+import me.meeshy.sdk.model.call.CallLinkState
 import me.meeshy.sdk.model.call.CallMediaTogglePayload
 import me.meeshy.sdk.model.call.CallParticipantArrival
 import me.meeshy.sdk.model.call.CallParticipantLeftPayload
@@ -423,14 +426,43 @@ class WebRtcCallCoordinator @Inject constructor(
         return engine.updateIceServers(iceServers)
     }
 
-    /** Caller only: the peer joined the room → create and send the SDP offer. */
-    fun onParticipantJoined(joinerId: String? = null) {
+    /**
+     * Ce que la rejointe du retour de socket déclare (`mediaConnectionKept`, #26279) : la connexion de l'appel (tant
+     * que le principal tient son siège) et chaque lien du maillage ne sont ni fermés ni en échec.
+     */
+    val holdsConnection: Boolean
+        get() {
+            if (callScope == null) return false
+            val primary = listOfNotNull(primaryLinkState.takeUnless { mesh.isPrimaryVacated })
+            return CallKeptConnectionLaw.declares(primary + mesh.linkStates)
+        }
+
+    private val primaryLinkState: CallLinkState get() = engine.peerConnectionState.value.asLinkState()
+
+    /** L'offre retenue au pair principal revenu qui tient sa connexion, jusqu'à l'échéance d'une relance ICE. */
+    private var keptPrimaryFallback: Job? = null
+
+    /**
+     * Caller only: the peer joined the room → create and send the SDP offer. Un pair qui déclare tenir sa connexion
+     * ([mediaConnectionKept]), sur un lien qui tient, n'est pas renégocié tant que le média revient à temps (#26279).
+     */
+    fun onParticipantJoined(joinerId: String? = null, mediaConnectionKept: Boolean = false) {
         val cs = callScope ?: return
         // Un membre d'un appel de groupe autre que le principal : le maillage lui offre, la connexion de l'appel
         // ne change ni de destinataire ni d'offre.
         val wasVacated = mesh.isPrimaryVacated
-        if (mesh.claimsArrival(joinerId)) {
+        val primaryKept = mediaConnectionKept &&
+            CallKeptConnectionLaw.spares(true, negotiator.hasExchanged, primaryLinkState)
+        if (mesh.claimsArrival(joinerId, mediaConnectionKept, primaryKept)) {
             if (!wasVacated && mesh.isPrimaryVacated) vacatePrimary()
+            return
+        }
+        keptPrimaryFallback?.cancel()
+        if (mediaConnectionKept && CallKeptConnectionLaw.spares(true, negotiator.holdsExchange, primaryLinkState)) {
+            keptPrimaryFallback = cs.launch {
+                delay(CallKeptConnectionLaw.FALLBACK_DELAY_MS)
+                if (CallKeptConnectionLaw.fallsBack(primaryLinkState)) negotiator.restartIce(cs)
+            }
             return
         }
         negotiator.onParticipantJoined(cs, joinerId)
@@ -451,6 +483,7 @@ class WebRtcCallCoordinator @Inject constructor(
         mesh.onMediaToggled(toggle.callId, toggle.userId, toggle.mediaType, toggle.enabled)
 
     private fun vacatePrimary() {
+        keptPrimaryFallback?.cancel()
         iceMonitor.end()
         onPrimaryVacated?.invoke()
     }

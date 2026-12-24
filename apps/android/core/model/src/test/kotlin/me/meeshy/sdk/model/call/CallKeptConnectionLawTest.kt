@@ -4,8 +4,8 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
 class CallKeptConnectionLawTest {
-    private val alive = listOf(CallLinkState.New, CallLinkState.Connecting, CallLinkState.Connected, CallLinkState.Disconnected)
-    private val dead = listOf(CallLinkState.Failed, CallLinkState.Closed)
+    private val alive = listOf(CallLinkState.NEW, CallLinkState.CONNECTING, CallLinkState.CONNECTED, CallLinkState.DISCONNECTED)
+    private val dead = listOf(CallLinkState.FAILED, CallLinkState.CLOSED)
 
     @Test
     fun `a connection neither closed nor failed is declared kept`() {
@@ -20,7 +20,7 @@ class CallKeptConnectionLawTest {
 
     @Test
     fun `one dead link among several declares nothing`() {
-        assertThat(CallKeptConnectionLaw.declares(listOf(CallLinkState.Connected, CallLinkState.Failed))).isFalse()
+        assertThat(CallKeptConnectionLaw.declares(listOf(CallLinkState.CONNECTED, CallLinkState.FAILED))).isFalse()
     }
 
     @Test
@@ -35,18 +35,18 @@ class CallKeptConnectionLawTest {
 
     @Test
     fun `a peer that declares nothing is offered as before`() {
-        assertThat(CallKeptConnectionLaw.spares(declared = false, negotiated = true, state = CallLinkState.Connected)).isFalse()
+        assertThat(CallKeptConnectionLaw.spares(declared = false, negotiated = true, state = CallLinkState.CONNECTED)).isFalse()
     }
 
     @Test
     fun `a link no offer and answer ever completed is offered`() {
-        assertThat(CallKeptConnectionLaw.spares(declared = true, negotiated = false, state = CallLinkState.New)).isFalse()
+        assertThat(CallKeptConnectionLaw.spares(declared = true, negotiated = false, state = CallLinkState.NEW)).isFalse()
     }
 
     @Test
     fun `the fallback renegotiates whenever the media is not back`() {
         CallLinkState.entries.forEach {
-            assertThat(CallKeptConnectionLaw.fallsBack(it)).isEqualTo(it != CallLinkState.Connected)
+            assertThat(CallKeptConnectionLaw.fallsBack(it)).isEqualTo(it != CallLinkState.CONNECTED)
         }
     }
 
