@@ -369,7 +369,9 @@ private fun MediaGrid(
             columns = GridCells.Fixed(columns),
             horizontalArrangement = Arrangement.spacedBy(GRID_SPACING),
             verticalArrangement = Arrangement.spacedBy(GRID_SPACING),
-            contentPadding = PaddingValues(horizontal = GRID_HORIZONTAL_PADDING, vertical = MeeshySpacing.smPlus),
+            contentPadding = PaddingValues(
+                start = GRID_HORIZONTAL_PADDING, end = GRID_HORIZONTAL_PADDING, top = MeeshySpacing.sm, bottom = MeeshySpacing.smPlus,
+            ),
             modifier = Modifier.fillMaxSize(),
         ) {
             item(key = "open-library", contentType = "open-library") {

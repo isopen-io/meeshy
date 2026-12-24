@@ -23,6 +23,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -33,7 +34,10 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.launch
@@ -58,7 +62,7 @@ internal fun composerPanelSpring(): AnimationSpec<Float>? =
  * il prend toute la fenêtre. La cible tactile fait au moins 48 dp.
  *
  * [filters] : les filtres de l'onglet, à la place de son nom (#26178). Toute la zone se tire, puces comprises ; un toucher y
- * reste un toucher.
+ * reste un toucher. Le blanc des cibles se superpose, leur taille ne baisse pas : la page commence sous le DESSIN de la zone.
  */
 @Composable
 internal fun ComposerPanelHandle(
@@ -93,7 +97,9 @@ internal fun ComposerPanelHandle(
     }
     SideEffect { size.library = onOpenLibrary }
     Column(
-        modifier.fillMaxWidth().followsFinger(composerPanelGrip(size, { close() }, { library }, spring, scope, haptics::light, density)),
+        modifier.fillMaxWidth().zIndex(if (filters != null) 1f else 0f)
+            .overlapped(bottom = { if (filters != null) FILTER_BLANK else PAGE_OVERLAP * (1f - size.cover()) })
+            .followsFinger(composerPanelGrip(size, { close() }, { library }, spring, scope, haptics::light, density)),
     ) {
         Column(
             modifier = Modifier
@@ -132,11 +138,31 @@ internal fun ComposerPanelHandle(
                 )
             }
         }
-        filters?.invoke()
+        filters?.let { Box(Modifier.overlapped(top = { FILTER_OVERLAP })) { it() } }
     }
 }
 
 internal const val COMPOSER_PANEL_BAR_TAG = "composer-panel-bar"
+
+/** Le blanc d'une puce compacte, entre son dessin de 24 dp et le bord de sa cible de 48 dp. */
+private val FILTER_BLANK = 12.dp
+
+/** Les filtres remontent sur le bas de la poignée : 8 dp entre le trait et le dessin des puces. */
+private val FILTER_OVERLAP = 26.dp
+
+/**
+ * Une page sans filtre commence au ras du trait tant que la poignée n'écrit pas le nom de l'onglet. Elle passe DEVANT : ses
+ * champs gardent toute leur cible, et tirée elle porte le panneau comme la poignée.
+ */
+private val PAGE_OVERLAP = 22.dp
+
+/** Garde la taille et les touchers de l'élément, mais rend [top] à ce qui le précède et [bottom] à ce qui le suit. */
+private fun Modifier.overlapped(top: () -> Dp = { 0.dp }, bottom: () -> Dp = { 0.dp }): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val above = top().roundToPx()
+    val height = constraints.constrainHeight(placeable.height - above - bottom().roundToPx())
+    layout(placeable.width, height) { placeable.place(0, -above) }
+}
 
 /**
  * L'écran passe derrière la photothèque : l'onglet entier s'y replie. Si elle ne l'a jamais caché tout à fait, il redescend

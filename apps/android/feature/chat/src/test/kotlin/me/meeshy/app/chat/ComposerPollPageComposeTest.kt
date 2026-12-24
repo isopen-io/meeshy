@@ -176,6 +176,23 @@ class ComposerPollPageComposeTest {
     }
 
     @Test
+    fun `panneau posé, la question commence sous le trait et les choix la suivent sans blanc, jusqu'à « Envoyer »`() {
+        openPollTab()
+
+        val handle = handle().getUnclippedBoundsInRoot()
+        val asked = question().getUnclippedBoundsInRoot()
+        val first = option(1).getUnclippedBoundsInRoot()
+        val second = option(2).getUnclippedBoundsInRoot()
+        assertThat((handle.bottom - handle.top).value).isAtLeast(48f)
+        assertThat((asked.top - handle.top).value).isWithin(1f).of(26f)
+        assertThat((first.top - asked.bottom).value).isWithin(1f).of(0f)
+        assertThat((second.top - first.bottom).value).isWithin(1f).of(0f)
+        assertThat((second.bottom - asked.top).value).isAtMost(3 * (asked.bottom - asked.top).value + 1f)
+        compose.onNodeWithText(string(R.string.poll_compose_options)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(string(R.string.poll_compose_options)).assertExists()
+    }
+
+    @Test
     fun `le brouillon survit au changement d'onglet, qui rend aussi le clavier`() {
         openPollTab()
         fill()
