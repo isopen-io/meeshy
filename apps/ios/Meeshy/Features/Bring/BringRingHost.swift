@@ -88,8 +88,7 @@ struct BringAnnouncement: View {
         }
         .padding(MeeshySpacing.md)
         .background {
-            RoundedRectangle(cornerRadius: MeeshyRadius.xxl, style: .continuous)
-                .fill(MeeshyColors.backgroundPrimary(isDark: isDark))
+            BringRaisedSurface(radius: MeeshyRadius.xxl, light: MeeshyColors.backgroundPrimary(isDark: false), isDark: isDark)
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .accessibilityElement(children: .contain)
