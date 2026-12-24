@@ -11,6 +11,7 @@ import me.meeshy.core.kernel.deposit.KernelDepositDecision
 import me.meeshy.core.kernel.deposit.KernelDepositGate
 import me.meeshy.core.kernel.deposit.KernelDepositLot
 import me.meeshy.core.kernel.deposit.KernelDepositPins
+import me.meeshy.core.kernel.deposit.following
 import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.service.KernelStatus
 
@@ -58,15 +59,10 @@ class KernelDepositRouter @Inject constructor(
         return judge(owner, read ?: last?.takeIf { it.owner == owner }?.status, lot)
     }
 
-    /** Relit l'état ; lever, c'est ne rien savoir de neuf. Une épingle posée pendant la lecture ne se juge pas sur elle. */
+    /** Relit l'état ; lever, c'est ne rien savoir de neuf. */
     suspend fun read(owner: String): KernelStatus {
         val asked = version
-        val store = pins.of(owner)
-        val before = store.read()
-        val status = service.status()
-        last = Reading(owner, status, clock.now(), asked)
-        store.update { if (it.vaultId == before.vaultId && it.epoch == before.epoch) it.after(status) else it }
-        return status
+        return pins.of(owner).following { service.status().also { last = Reading(owner, it, clock.now(), asked) } }
     }
 
     private fun judge(owner: String, status: KernelStatus?, lot: KernelDepositLot) =

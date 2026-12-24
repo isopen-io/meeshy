@@ -62,6 +62,17 @@ public interface KernelDepositPinStore {
     public fun update(change: (KernelDepositPin) -> KernelDepositPin)
 }
 
+/**
+ * Lit l'état du Kernel par [status], et l'épingle le suit : seul un état RELU en décide, aucun événement ne l'efface de
+ * lui-même. Une épingle posée PENDANT la lecture ne se juge pas sur elle : cet état peut parler du coffre d'avant.
+ */
+public suspend fun KernelDepositPinStore.following(status: suspend () -> KernelStatus): KernelStatus {
+    val before = read()
+    val read = status()
+    update { if (it.vaultId == before.vaultId && it.epoch == before.epoch) it.after(read) else it }
+    return read
+}
+
 /** Sans magasin de l'appareil : l'épingle ne survit pas à l'objet, donc l'appareil redemande le code. */
 public class KernelVolatileDepositPins : KernelDepositPinStore {
     private var pin = KernelDepositPin()
