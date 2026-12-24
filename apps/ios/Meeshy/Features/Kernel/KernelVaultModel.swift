@@ -162,6 +162,7 @@ final class KernelVaultModel: ObservableObject {
         self.account = account
         deposits.masterKey = { [weak self] in self?.masterKey }
         deposits.folderKeys = { [weak self] in self?.folderKeys ?? [:] }
+        deposits.proved = { [weak self] in self?.depositKeyProved(for: $0) }
     }
 
     /// Une deinit isolée au MainActor tue xctest au démontage (Swift #85663).

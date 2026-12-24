@@ -89,7 +89,9 @@ extension KernelVaultModel {
 
     /// Un dossier, page après page : chaque page se déchiffre HORS du fil principal et paraît dès qu'elle est
     /// lue — une relecture ne raccourcit jamais une liste déjà montrée. `pageLimit` borne les pages lues.
-    func loadEntries(_ category: KernelCategory, pageLimit: Int = .max) async {
+    /// `false` : la relecture n'a pas abouti, ce qui est montré peut dater d'avant elle.
+    @discardableResult
+    func loadEntries(_ category: KernelCategory, pageLimit: Int = .max) async -> Bool {
         let startedAt = epoch
         setListing(category, true)
         defer { if epoch == startedAt { setListing(category, false) } }
@@ -103,9 +105,9 @@ extension KernelVaultModel {
             var pages = 0
             repeat {
                 let page = try await service.items(category: category, cursor: cursor, session: token)
-                guard epoch == startedAt else { return }
+                guard epoch == startedAt else { return false }
                 let rows = await Self.openRows(page.items, categoryKey: ck, depositKey: depositKey)
-                guard epoch == startedAt else { return }
+                guard epoch == startedAt else { return false }
                 rows.opened.forEach { if let image = $0.image { thumbnails.store(image, for: $0.row.id) } }
                 collected += rows.opened.map { KernelEntry(id: $0.row.id, row: $0.row, manifest: $0.manifest) }
                 unreadable += rows.unreadable
@@ -115,9 +117,13 @@ extension KernelVaultModel {
             } while cursor != nil && pages < pageLimit && collected.count + unreadable.count < Self.listingCeiling
             setEntries(collected, for: category)
             setUnreadableDeposits(unreadable, for: category)
+            // La clé d'ajout prouvée pendant la lecture n'a pas servi : le dossier se relit avec elle.
+            guard !unreadable.isEmpty, let proven = deposits.keys[category.rawValue], proven.keyId != depositKey?.keyId else { return true }
+            return await loadEntries(category, pageLimit: pageLimit)
         } catch {
-            guard epoch == startedAt, !Self.isCancellation(error) else { return }
+            guard epoch == startedAt, !Self.isCancellation(error) else { return false }
             handle(error)
+            return false
         }
     }
 
@@ -155,7 +161,7 @@ extension KernelVaultModel {
         return false
     }
 
-    @concurrent nonisolated private static func openRows(_ rows: [KernelItemRow], categoryKey: SymmetricKey,
+    @concurrent nonisolated static func openRows(_ rows: [KernelItemRow], categoryKey: SymmetricKey,
                                                          depositKey: KernelDepositKey?) async -> KernelOpenedPage {
         rows.reduce(into: KernelOpenedPage()) { page, row in
             if let manifest = try? manifest(of: row, categoryKey: categoryKey, depositKey: depositKey) {

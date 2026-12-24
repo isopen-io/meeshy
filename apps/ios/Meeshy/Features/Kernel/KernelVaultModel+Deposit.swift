@@ -23,18 +23,32 @@ extension KernelVaultModel {
         }
     }
 
-    /// Retire d'un geste les ajouts illisibles d'un dossier. Il se relit d'abord : une conversion a pu les changer de forme.
+    /// La clé d'ajout d'un dossier vient d'être prouvée : ce qu'elle ouvre n'est plus illisible.
+    func depositKeyProved(for folder: String) {
+        guard let category = KernelCategory(rawValue: folder), unreadableDeposits[category]?.isEmpty == false else { return }
+        Task { await loadEntries(category) }
+    }
+
+    /// Ce que les clés tenues À CET INSTANT n'ouvrent toujours pas.
+    private func stillUnreadable(_ rows: [KernelItemRow], in category: KernelCategory) async throws -> [KernelItemRow] {
+        try await Self.openRows(rows, categoryKey: key(for: category), depositKey: deposits.keys[category.rawValue]).unreadable
+    }
+
+    /// Retire d'un geste les ajouts illisibles d'un dossier. Il se relit d'abord : une conversion a pu les changer de forme. Sans
+    /// cette relecture rien ne s'efface, et chaque ligne est rejugée juste avant de partir.
     func removeUnreadableDeposits(in category: KernelCategory) async {
         isWorking = true
         defer { isWorking = false }
         let startedAt = epoch
-        await loadEntries(category)
+        guard await loadEntries(category), epoch == startedAt else { return }
         do {
-            guard epoch == startedAt else { return }
             let token = try session()
             let rows = removableDeposits(in: category)
-            for row in rows where row.wrappedDek != nil { try await service.deleteItem(itemId: row.id, session: token) }
-            try await deposits.discard(rows.filter { $0.wrappedDek == nil }, session: token)
+            for row in rows where row.wrappedDek != nil {
+                guard try await !stillUnreadable([row], in: category).isEmpty else { continue }
+                try await service.deleteItem(itemId: row.id, session: token)
+            }
+            try await deposits.discard(rows.filter { $0.wrappedDek == nil }, session: token) { try await stillUnreadable($0, in: category) }
         } catch {
             if epoch == startedAt { handle(error) }
         }

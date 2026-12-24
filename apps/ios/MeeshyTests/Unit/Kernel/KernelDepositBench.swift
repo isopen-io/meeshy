@@ -29,6 +29,7 @@ actor FakeDepositGateway: KernelDepositServiceProviding {
     private var waitingRows: [KernelUnconvertedDeposit] = []
     private var pageSize = 100
     private var holdsKeys = false
+    private var holdsPages = false
     private var gates: [CheckedContinuation<Void, Never>] = []
 
     func hold(_ pair: KernelDepositPair) { pairs[pair.folder] = pair }
@@ -39,6 +40,8 @@ actor FakeDepositGateway: KernelDepositServiceProviding {
         self.pageSize = pageSize
     }
     func holdKeys() { holdsKeys = true }
+    /// Une page retenue répond à l'annulation, comme une requête `URLSession` en vol.
+    func holdPages(_ holds: Bool = true) { holdsPages = holds }
     func releaseKeys() {
         holdsKeys = false
         gates.forEach { $0.resume() }
@@ -65,6 +68,7 @@ actor FakeDepositGateway: KernelDepositServiceProviding {
 
     func unconvertedDeposits(after id: String?, session: String) async throws -> [KernelUnconvertedDeposit] {
         calls.append(.unconverted(after: id))
+        while holdsPages { try await Task.sleep(for: .milliseconds(5)) }
         return Array(waitingRows.filter { row in id.map { row.id > $0 } ?? true }.prefix(pageSize))
     }
 
@@ -166,16 +170,17 @@ final class KernelDepositBench {
 
     enum Shape { case waiting(KernelDepositKey), converted }
 
-    /// Une ligne ajoutée sans code. `manifestKey` : une autre clé que la sienne la rend illisible.
+    /// Une ligne ajoutée sans code. `manifestKey` : une autre clé que la sienne la rend illisible. `isMarked` : un autre appareil l'a
+    /// dite illisible.
     func row(_ id: String, _ category: KernelCategory = .image, _ shape: Shape, dek: SymmetricKey = KernelCrypto.randomKey(),
-             manifestKey: SymmetricKey? = nil) throws -> KernelItemRow {
+             manifestKey: SymmetricKey? = nil, isMarked: Bool = false) throws -> KernelItemRow {
         let clientItemId = "c-\(id)"
         let manifest = KernelManifest(name: "\(id).jpg", mimeType: "image/jpeg", plainSize: 10)
         let sealed = try KernelCrypto.sealManifest(manifest, dek: manifestKey ?? dek)
         let access: String
         switch shape {
         case .waiting(let key):
-            access = #""depositSeal":"\#(try seal(dek, for: key, clientItemId: clientItemId))","depositKeyId":"\#(key.keyId)","unreadable":false"#
+            access = #""depositSeal":"\#(try seal(dek, for: key, clientItemId: clientItemId))","depositKeyId":"\#(key.keyId)","unreadable":\#(isMarked)"#
         case .converted:
             access = #""wrappedDek":"\#(try KernelCrypto.wrapDepositedItemKey(dek, folderKey: folderKey(category), clientItemId: clientItemId))""#
         }
