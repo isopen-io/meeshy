@@ -84,7 +84,9 @@ public class TusUploadRepository @Inject constructor(
     ): NetworkResult<List<UploadedMedia>> {
         val progressId = extras.progressId
         progressId?.let(progress::queued)
-        val outgoing = when (val result = sanitizer.sanitize(item)) {
+        // Un blob chiffré part tel quel : rien n'y est à nettoyer, et le réécrire romprait son condensat.
+        val isSealedBlob = context == TusUploadContext.E2EE_ATTACHMENT
+        val outgoing = if (isSealedBlob) item else when (val result = sanitizer.sanitize(item)) {
             is NetworkResult.Failure -> return result.also { progressId?.let { id -> progress.failed(id, retryable = false) } }
             is NetworkResult.Success -> result.data
         }
@@ -95,7 +97,7 @@ public class TusUploadRepository @Inject constructor(
         val checkpointKey = if (leased) contentKey else "$contentKey|${UUID.randomUUID()}"
         return try {
             sendResuming(outgoing, context, extras, checkpointKey, chunkSizeBytes, onProgress).also { result ->
-                if (result is NetworkResult.Success) result.data.forEach { seeder.seed(outgoing, it) }
+                if (result is NetworkResult.Success && !isSealedBlob) result.data.forEach { seeder.seed(outgoing, it) }
                 progressId?.let { id -> settle(id, result) }
             }
         } catch (cancelled: CancellationException) {
@@ -176,10 +178,7 @@ public class TusUploadRepository @Inject constructor(
             TusResumeDecision.Fresh -> {
                 val locationResult = tusApi.createSession(
                     uploadLength = totalBytes,
-                    uploadMetadata = TusUploadMetadata.headerValue(
-                        fileName, mimeType, context, extras.thumbHash, extras.transcription, extras.capturedInApp,
-                        extras.provenance,
-                    ),
+                    uploadMetadata = metadataOf(fileName, mimeType, context, extras),
                     tusResumable = TusUploadMetadata.TUS_RESUMABLE_VERSION,
                     bearer = extras.authorization,
                 )
@@ -236,6 +235,15 @@ public class TusUploadRepository @Inject constructor(
         // TusResumePlanner never resumes at an offset that has already reached totalBytes.
         error("TusChunkPlan produced no ranges for $totalBytes bytes at resumeOffset=$resumeOffset")
     }
+
+    private fun metadataOf(fileName: String, mimeType: String, context: TusUploadContext, extras: TusUploadExtras): String =
+        if (context == TusUploadContext.E2EE_ATTACHMENT) {
+            TusUploadMetadata.sealedHeaderValue(requireNotNull(extras.blobDigest) { "a sealed blob declares its digest" })
+        } else {
+            TusUploadMetadata.headerValue(
+                fileName, mimeType, context, extras.thumbHash, extras.transcription, extras.capturedInApp, extras.provenance,
+            )
+        }
 
     /**
      * Un PATCH qui répond `404`/`410` dit que la session a été purgée côté serveur : le point de reprise ne mène plus

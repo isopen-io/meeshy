@@ -33,12 +33,16 @@ class ShareRecipientDirectoryTest {
     }
 
     @Test
-    fun `an end to end conversation is not a destination because Android cannot seal yet`() {
+    fun `an end to end direct is a destination, an end to end group is not because this device cannot seal for it`() {
         val recipients = ShareRecipientDirectory.fromConversations(
-            conversations = listOf(group("g1", "Clair"), group("g2", "Scellée", encryptionMode = "e2ee")),
+            conversations = listOf(
+                group("g1", "Clair"),
+                group("g2", "Scellée", encryptionMode = "e2ee"),
+                direct("d1", "u1", "Léa").copy(encryptionMode = "e2ee"),
+            ),
             sourceConversationId = null, currentUserId = me,
         )
-        assertThat(recipients.map { it.id }).containsExactly("conv:g1")
+        assertThat(recipients.map { it.id }).containsExactly("conv:g1", "conv:d1").inOrder()
     }
 
     @Test

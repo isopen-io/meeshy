@@ -55,6 +55,7 @@ import me.meeshy.core.e2ee.wire.E2eeSignalRequest
 import me.meeshy.core.e2ee.wire.LibsignalSendRequest
 import me.meeshy.sdk.e2ee.piece.EndToEndPieceStore
 import me.meeshy.sdk.model.ApiMessage
+import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.model.e2ee.SafetyNumber
 import me.meeshy.sdk.model.e2ee.SafetyNumberScan
 import timber.log.Timber
@@ -138,7 +139,8 @@ public class EndToEndMessagingRuntime @Inject internal constructor(
 
     /**
      * Scelle [content] pour les appareils de [peerUserId] et mes appareils approuvés, puis le remet par l'envoi
-     * libsignal ; un 409 Sesame rechiffre. Le message servi ne porte que le littéral `[Encrypted]`.
+     * libsignal ; un 409 Sesame rechiffre. Les blobs des pièces voyagent par identifiant et [effects] (éphémère, vue unique,
+     * flou) à côté du chiffré : le serveur les applique sans lire le contenu. Le message servi ne porte que le littéral `[Encrypted]`.
      */
     public suspend fun deliver(
         userId: String,
@@ -146,13 +148,20 @@ public class EndToEndMessagingRuntime @Inject internal constructor(
         peerUserId: String,
         content: E2eeContent,
         replyToId: String?,
+        effects: MessageEffects = MessageEffects(),
     ): ApiMessage {
         val device = ready(userId)
         return try {
             sealing.withLock {
                 withContext(Dispatchers.IO) {
                     device.sealer.sealAndDeliver(content, peerUserId) { sealed ->
-                        directory.send(conversationId, LibsignalSendRequest.of(content.clientMessageId.orEmpty(), sealed, replyToId))
+                        directory.send(
+                            conversationId,
+                            LibsignalSendRequest.of(
+                                content.clientMessageId.orEmpty(), sealed, replyToId,
+                                attachmentIds = content.attachments.orEmpty().flatMap { it.blobIds }, effects = effects,
+                            ),
+                        )
                     }
                 }
             }

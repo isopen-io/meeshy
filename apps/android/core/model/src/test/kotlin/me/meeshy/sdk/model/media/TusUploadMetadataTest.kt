@@ -112,4 +112,15 @@ class TusUploadMetadataDeclaredTest {
 
         assertThat(pairs(value).keys).containsExactly("filename", "filetype", "uploadcontext")
     }
+
+    @Test
+    fun `a sealed blob declares a neutral name, a neutral type and its digest, and nothing else`() {
+        val header = TusUploadMetadata.sealedHeaderValue("ZGlnZXN0")
+        val pairs = header.split(",").associate { pair ->
+            pair.substringBefore(' ') to String(java.util.Base64.getDecoder().decode(pair.substringAfter(' ')))
+        }
+        assertThat(pairs).containsExactly(
+            "filename", "blob", "filetype", "application/octet-stream", "uploadcontext", "e2ee-attachment", "digest", "ZGlnZXN0",
+        )
+    }
 }

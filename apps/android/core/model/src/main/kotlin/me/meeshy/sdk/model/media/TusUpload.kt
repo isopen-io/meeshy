@@ -26,6 +26,12 @@ public enum class TusUploadContext(public val wire: String) {
      * `MessageAttachment` (what `POST /calls/:id/recordings/:id/attachment` claims), never a `PostMedia`.
      */
     ATTACHMENT("attachment"),
+
+    /**
+     * An end-to-end encrypted blob (#10789, #26305), mirror of `E2EE_ATTACHMENT_UPLOAD_CONTEXT`
+     * (`packages/shared/types/e2ee-attachment.ts`): the gateway keeps it opaque and refuses any readable metadata.
+     */
+    E2EE_ATTACHMENT("e2ee-attachment"),
     ;
 
     public companion object {
@@ -49,6 +55,18 @@ public enum class TusUploadContext(public val wire: String) {
 public object TusUploadMetadata {
     /** The only TUS protocol version the gateway's `@tus/server` speaks. */
     public const val TUS_RESUMABLE_VERSION: String = "1.0.0"
+
+    /** The neutral name and type of an end-to-end encrypted blob: the real ones travel inside the sealed content. */
+    public const val E2EE_BLOB_FILE_NAME: String = "blob"
+    public const val E2EE_BLOB_MIME_TYPE: String = "application/octet-stream"
+
+    /** The closed list of an end-to-end encrypted blob: what the caller knows of the piece never reaches the header. */
+    public fun sealedHeaderValue(blobDigest: String): String = listOf(
+        "filename ${encode(E2EE_BLOB_FILE_NAME)}",
+        "filetype ${encode(E2EE_BLOB_MIME_TYPE)}",
+        "uploadcontext ${encode(TusUploadContext.E2EE_ATTACHMENT.wire)}",
+        "digest ${encode(blobDigest)}",
+    ).joinToString(",")
 
     public fun headerValue(
         fileName: String,

@@ -34,6 +34,7 @@ import me.meeshy.sdk.model.share.ShareFailure
 import me.meeshy.sdk.outbox.OutOfThreadAdmission
 import me.meeshy.sdk.outbox.OutOfThreadSendGate
 import me.meeshy.sdk.session.SessionRepository
+import me.meeshy.sdk.share.ShareDeviceSending
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -70,6 +71,7 @@ class ChatForwardControllerTest {
         blocked: Set<String> = emptySet(),
         messages: MutableStateFlow<List<LocalMessage>> = MutableStateFlow(loaded),
         outOfThread: OutOfThreadSendGate = OutOfThreadSendGate { OutOfThreadAdmission.SEND },
+        fromDevice: ShareDeviceSending = ShareDeviceSending.None,
     ): Rig {
         val flow = MutableStateFlow(ChatUiState(conversationId = "c1", actionMessageId = "m1"))
         val repo = mockk<MessageRepository>(relaxed = true)
@@ -87,6 +89,7 @@ class ChatForwardControllerTest {
             workManager = workManager,
             outOfThread = outOfThread,
             blockedUserIds = { blocked },
+            fromDevice = fromDevice,
         )
         controller.onConversationsLoaded(conversations)
         return Rig(controller, flow, repo, workManager)
@@ -583,6 +586,72 @@ class ChatForwardControllerTest {
         advanceUntilIdle()
         assertThat(e2ee.forward?.refusal).isEqualTo(ForwardRefusalReason.ENCRYPTED_SOURCE)
         coVerify(exactly = 0) { e2ee.repo.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    private fun opened(vararg pieces: ApiMessageAttachment) = LocalMessage(
+        ApiMessage(
+            id = "m1", conversationId = "c1", senderId = "other", content = "ouvert ici", originalLanguage = "fr", isEncrypted = false,
+            encryptionMode = "e2ee", attachments = pieces.toList(),
+        ),
+        sendState = LocalSendState.SYNCED,
+    )
+
+    private fun openedPhoto(id: String) = ApiMessageAttachment(id = id, mimeType = "image/jpeg", isEncrypted = false, openedOnDevice = true)
+
+    /** #26305 — an opened sealed message leaves like any other: the device sends the pieces the gateway cannot copy. */
+    @Test
+    fun `an opened end to end message leaves from the device, whole or one piece`() = runTest {
+        val device = mockk<ShareDeviceSending>()
+        coEvery { device.copy(any(), any(), any(), any()) } returns null
+        val r = rig(listOf(opened(openedPhoto("a"), openedPhoto("b"))), fromDevice = device)
+        r.flow.value = r.flow.value.copy(encryptionMode = "e2ee")
+
+        r.controller.open("m1")
+        assertThat(r.forward?.refusal).isNull()
+        r.shareTo("c2")
+        advanceUntilIdle()
+        r.controller.openPiece("m1", "b")
+        assertThat(r.forward?.refusal).isNull()
+        r.shareTo("c3")
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { device.copy(match { it.content == "ouvert ici" && it.deviceCopy?.pieces?.size == 2 }, "c2", me, any()) }
+        coVerify(exactly = 1) { device.copy(match { it.content.isEmpty() && it.deviceCopy?.pieces?.single()?.id == "b" }, "c3", me, any()) }
+        coVerify(exactly = 0) { r.repo.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any()) }
+        assertThat(r.forward?.deliveries?.get("c3")).isEqualTo(ShareDelivery.Sent)
+    }
+
+    @Test
+    fun `an opened text leaves as an ordinary message to a readable conversation`() = runTest {
+        val r = rig(listOf(opened()))
+        r.flow.value = r.flow.value.copy(encryptionMode = "e2ee")
+
+        r.controller.open("m1")
+        r.shareTo("c2")
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { r.repo.sendOptimistic("c2", "ouvert ici", "fr", me, null, null, "m1", "c1") }
+    }
+
+    @Test
+    fun `towards an end to end conversation everything is sealed here, and its refusal is what the row says`() = runTest {
+        val device = mockk<ShareDeviceSending>()
+        coEvery { device.seal(any(), "c2", any(), any()) } returns null
+        coEvery { device.seal(any(), "c3", any(), any()) } returns ShareFailure.UNREACHABLE
+        val r = rig(outOfThread = OutOfThreadSendGate { OutOfThreadAdmission.END_TO_END }, fromDevice = device)
+        r.controller.open("m1")
+        r.controller.onCaptionChange("regarde")
+        r.controller.toggleRecipient("c2")
+        r.controller.toggleRecipient("c3")
+
+        r.controller.sendSelection()
+        advanceUntilIdle()
+
+        coVerify(exactly = 2) { device.seal(any(), "c2", me, any()) }
+        coVerify(exactly = 1) { device.seal(any(), "c3", me, any()) }
+        coVerify(exactly = 0) { r.repo.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any()) }
+        assertThat(r.forward?.deliveries?.get("c2")).isEqualTo(ShareDelivery.Sent)
+        assertThat(r.forward?.deliveries?.get("c3")).isEqualTo(ShareDelivery.Failed(ShareFailure.UNREACHABLE))
     }
 
     @Test

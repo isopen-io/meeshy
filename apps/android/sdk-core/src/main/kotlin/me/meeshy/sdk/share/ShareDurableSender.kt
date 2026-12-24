@@ -93,6 +93,7 @@ public class ShareDurableSender @Inject constructor(
     private val uploads: MediaUploadQueue,
     private val network: NetworkMonitor,
     private val scheduler: SharePendingSendScheduler,
+    private val fromDevice: ShareDeviceSending = ShareDeviceSending.None,
 ) : ShareDurableSending {
 
     override val isAvailable: Boolean = true
@@ -109,17 +110,50 @@ public class ShareDurableSender @Inject constructor(
         }
         val destinations = dispatcher.destinationsOf(recipients, request.sender)
         val open = LinkedHashMap<String, MutableList<ShareRecipient>>()
+        val sealed = LinkedHashMap<String, MutableList<ShareRecipient>>()
         val admissions = HashMap<String, OutOfThreadAdmission>()
         recipients.forEach { recipient ->
             when (val destination = destinations.getValue(recipient.id)) {
                 is ShareDestination.Refused -> report(recipient, ShareDeliveryOutcome.Failed(destination.failure))
+                is ShareDestination.Sealed -> sealed.getOrPut(destination.conversationId) { mutableListOf() } += recipient
                 is ShareDestination.Open -> {
                     open.getOrPut(destination.conversationId) { mutableListOf() } += recipient
                     admissions[destination.conversationId] = destination.admission
                 }
             }
         }
-        if (open.isEmpty()) return outcomes
+        if (open.isNotEmpty()) sendReadable(request, open, admissions, ::report)
+        sealed.forEach { (conversationId, lines) ->
+            val outcome = seal(request, conversationId)
+            lines.forEach { report(it, outcome) }
+        }
+        return outcomes
+    }
+
+    /**
+     * Une directe chiffrée n'entre jamais dans la fiche, dont les copies sont en clair (#26305) : le message se scelle tout de
+     * suite, puis attend dans la file chiffrée, ou la ligne dit pourquoi rien n'est parti.
+     */
+    private suspend fun seal(request: ShareDurableRequest, conversationId: String): ShareDeliveryOutcome = try {
+        val clientId = ShareDispatcher.clientIdOf(request.shareId, conversationId, 0)
+        val refused = fromDevice.sealIncoming(request.content.orEmpty(), request.files, conversationId, request.sender, clientId)
+        when {
+            refused != null -> ShareDeliveryOutcome.Failed(refused)
+            network.isOnline.value -> ShareDeliveryOutcome.Sent(conversationId)
+            else -> ShareDeliveryOutcome.Queued(conversationId)
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (e: Exception) {
+        ShareDeliveryOutcome.Failed(ShareFailure.GENERIC)
+    }
+
+    private suspend fun sendReadable(
+        request: ShareDurableRequest,
+        open: Map<String, List<ShareRecipient>>,
+        admissions: Map<String, OutOfThreadAdmission>,
+        report: suspend (ShareRecipient, ShareDeliveryOutcome) -> Unit,
+    ) {
         val share = try {
             writeSheet(request, open.keys.toList())
         } catch (cancelled: CancellationException) {
@@ -127,7 +161,7 @@ public class ShareDurableSender @Inject constructor(
         } catch (e: IOException) {
             store.discard(request.shareId)
             open.values.flatten().forEach { report(it, ShareDeliveryOutcome.Failed(ShareFailure.GENERIC)) }
-            return outcomes
+            return
         }
         val remaining = serve(share, request.sender, request.previews, admissions) { target, outcome ->
             val conversationId = target.conversationId
@@ -140,7 +174,6 @@ public class ShareDurableSender @Inject constructor(
             open[conversationId].orEmpty().forEach { report(it, delivery) }
         }
         if (!remaining.isFullyServed) scheduler.schedule()
-        return outcomes
     }
 
     /**

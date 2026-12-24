@@ -14,7 +14,6 @@ import kotlinx.serialization.encodeToString
 import me.meeshy.core.database.MeeshyDatabase
 import me.meeshy.core.database.dao.MessageDao
 import me.meeshy.core.e2ee.E2eeWire
-import me.meeshy.core.e2ee.content.E2eeContent
 import me.meeshy.core.e2ee.render.EndToEndPlaintextOverlay
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.cache.CacheResult
@@ -23,9 +22,12 @@ import me.meeshy.sdk.conversation.LocalSendState
 import me.meeshy.sdk.conversation.MessageEntityFactory
 import me.meeshy.sdk.e2ee.PlaintextErasureLedger
 import me.meeshy.sdk.model.ApiMessage
+import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.ApiMessageSender
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.MessageEffects
+import me.meeshy.sdk.model.MessageEffectsEncoder
+import me.meeshy.sdk.model.media.TusUploadMetadata
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.e2ee.piece.EndToEndPieceStore
 import me.meeshy.sdk.outbox.OutboxIds
@@ -55,7 +57,7 @@ internal class LibsignalEndToEndThread @Inject constructor(
     private val erasures: PlaintextErasureLedger,
     private val gestures: EndToEndGestures,
     private val pieces: EndToEndPieceStore,
-) : EndToEndThreadAccess {
+) : EndToEndThreadAccess, EndToEndContentSending {
 
     override suspend fun sendText(
         conversationId: String,
@@ -65,21 +67,38 @@ internal class LibsignalEndToEndThread @Inject constructor(
         sender: MeeshyUser,
         replyToId: String?,
         effects: MessageEffects,
+    ): String = send(conversationId, peerUserId, EndToEndDraft(text, language, replyToId), sender, effects, clientMessageId = null)
+
+    override suspend fun send(
+        conversationId: String,
+        peerUserId: String,
+        draft: EndToEndDraft,
+        sender: MeeshyUser,
+        effects: MessageEffects,
+        clientMessageId: String?,
     ): String {
-        val cid = OutboxIds.cid()
+        require(clientMessageId == null || OutboxIds.isValidCid(clientMessageId)) { "clientMessageId must be a cid_ id" }
+        if (clientMessageId != null && messageDao.find(clientMessageId) != null) return clientMessageId
+        val cid = clientMessageId ?: OutboxIds.cid()
         val now = clock.nowMillis()
-        val content = E2eeContent.compose(text, language, replyToId, conversationId, cid, now)
+        val content = draft.sealedIn(conversationId, cid, now)
+        val applied = MessageEffectsEncoder.encode(effects, Instant.ofEpochMilli(now))
         check(runtime.remember(sender.id, content, listOf(cid))) { "end-to-end plaintext could not be kept on this device" }
         val optimistic = ApiMessage(
             id = cid,
             conversationId = conversationId,
             senderId = sender.id,
             content = E2eeWire.CONTENT_PLACEHOLDER,
-            originalLanguage = language,
-            replyToId = replyToId,
+            originalLanguage = draft.language,
+            replyToId = draft.replyToId,
             createdAt = Instant.ofEpochMilli(now).toString(),
             sender = ApiMessageSender(userId = sender.id, displayName = sender.displayName, username = sender.username, avatar = sender.avatar),
             clientMessageId = cid,
+            attachments = draft.attachments.flatMap { it.blobIds }.map(::opaqueRow),
+            effectFlags = applied.effectFlags,
+            isBlurred = applied.isBlurred,
+            isViewOnce = applied.isViewOnce,
+            expiresAt = applied.expiresAt,
             isEncrypted = true,
             encryptionMode = E2eeWire.MODE,
         )
@@ -99,6 +118,11 @@ internal class LibsignalEndToEndThread @Inject constructor(
         )
         return cid
     }
+
+    /** Ce que Room garde d'une pièce scellée : son blob opaque, comme la passerelle le servira. */
+    private fun opaqueRow(blobId: String) = ApiMessageAttachment(
+        id = blobId, mimeType = TusUploadMetadata.E2EE_BLOB_MIME_TYPE, isEncrypted = true, encryptionMode = E2eeWire.MODE,
+    )
 
     override fun perform(conversationId: String, peerUserId: String, gesture: EndToEndGesture): Deferred<Boolean> =
         gestures.perform(conversationId, peerUserId, gesture)

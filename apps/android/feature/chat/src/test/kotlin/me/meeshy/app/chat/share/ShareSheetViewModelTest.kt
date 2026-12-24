@@ -50,6 +50,7 @@ import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.model.share.ShareRecipient
 import me.meeshy.sdk.share.ShareDeliveryOutcome
 import me.meeshy.sdk.share.ShareDurableRequest
+import me.meeshy.sdk.share.ShareDeviceSending
 import me.meeshy.sdk.share.ShareDurableSending
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -105,6 +106,7 @@ class ShareSheetViewModelTest {
         trackedLink: String? = null,
         previews: PendingMediaPreviewing = PendingMediaPreviewing.None,
         durable: ShareDurableSending = ShareDurableSending.None,
+        fromDevice: ShareDeviceSending = ShareDeviceSending.None,
     ): Harness {
         val links = mockk<PostShareLinkService>()
         coEvery { links.resolve(any(), any()) } returns
@@ -126,7 +128,7 @@ class ShareSheetViewModelTest {
         val online = MutableStateFlow(true)
         val network = mockk<NetworkMonitor>(relaxed = true)
         every { network.isOnline } returns online
-        val vm = ShareSheetViewModel(conversationRepo, messages, session, mockk<WorkManager>(relaxed = true), mediaQueue, friendRepo, blockedRepo, blocks, network, outOfThread, links, previews, durable)
+        val vm = ShareSheetViewModel(conversationRepo, messages, session, mockk<WorkManager>(relaxed = true), mediaQueue, friendRepo, blockedRepo, blocks, network, outOfThread, links, previews, durable, fromDevice)
         return Harness(vm, messages, conversationRepo, mediaQueue, blocks, online, links)
     }
 
@@ -277,6 +279,25 @@ class ShareSheetViewModelTest {
 
         coVerify(exactly = 0) { h.messages.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
         assertThat(h.model().deliveries["user:u9"]).isEqualTo(ShareDelivery.Failed(ShareFailure.SEALED_DESTINATION))
+    }
+
+    /** #26305 — la directe chiffrée d'une personne reçoit le texte scellé, même si la relecture du mode se trompe. */
+    @Test
+    fun an_end_to_end_direct_receives_the_sealed_text_and_never_a_readable_one() = runTest(dispatcher) {
+        val device = mockk<ShareDeviceSending>()
+        coEvery { device.seal(any(), any(), any(), any()) } returns null
+        val sealed = direct("sealed", "u9", "Marc").copy(encryptionMode = "e2ee")
+        val h = harness(resolution = DirectConversationResolution.Found(sealed, fromCache = true), fromDevice = device)
+        h.vm.bind(ShareSubject.Text("secret"))
+        advanceUntilIdle()
+
+        h.vm.toggle(h.model().sections.people.single())
+        h.vm.send()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { device.seal(match { it.content == "secret" }, "sealed", me, any()) }
+        coVerify(exactly = 0) { h.messages.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        assertThat(h.model().deliveries["user:u9"]).isEqualTo(ShareDelivery.Sent)
     }
 
     @Test

@@ -72,6 +72,50 @@ class ShareOutgoingBuilderTest {
         assertThat(forward(message(), encrypted = true)).isEqualTo(ShareOutgoingResult.Refused(ShareFailure.SEALED_SOURCE))
     }
 
+    private fun opened(id: String = "m1", vararg pieces: ApiMessageAttachment, blurred: Boolean? = null) = message(id, "ouvert ici", blurred = blurred, encrypted = false)
+        .copy(encryptionMode = "e2ee", attachments = pieces.toList())
+
+    private fun openedPhoto(id: String) = ApiMessageAttachment(id = id, mimeType = "image/jpeg", isEncrypted = false, openedOnDevice = true)
+
+    @Test
+    fun `a sealed message this device opened leaves as its own copy, whatever the thread says`() {
+        val source = opened("m1", openedPhoto("a"), blurred = true)
+
+        val copy = ready(forward(source, encrypted = true)).single()
+
+        assertThat(copy.content).isEqualTo("ouvert ici")
+        assertThat(copy.deviceCopy).isEqualTo(ShareDeviceCopy(source))
+        assertThat(copy.leavesFromDevice).isTrue()
+        assertThat(copy.effectFlags and MessageEffectFlags.BLURRED).isNotEqualTo(0L)
+    }
+
+    @Test
+    fun `an opened text alone needs no piece from the device, and a message the server reads is copied by the gateway`() {
+        assertThat(ready(forward(opened())).single().leavesFromDevice).isFalse()
+        val readable = ready(forward(message().copy(attachments = listOf(ApiMessageAttachment(id = "a", mimeType = "image/jpeg"))))).single()
+        assertThat(readable.leavesFromDevice).isFalse()
+        assertThat(readable.deviceCopy?.pieces?.map { it.id }).containsExactly("a")
+    }
+
+    @Test
+    fun `an opened piece alone leaves without the text nor the other pieces, and one that did not open keeps everything here`() {
+        val source = opened("m1", openedPhoto("a"), openedPhoto("b"))
+        val copy = ready(ShareOutgoingBuilder.build(ShareSubject.Piece(source, "b", "src", true), emptySet(), "", null)).single()
+        assertThat(copy.content).isEmpty()
+        assertThat(copy.deviceCopy?.pieces?.map { it.id }).containsExactly("b")
+        assertThat(copy.leavesFromDevice).isTrue()
+
+        val partial = opened("m1", openedPhoto("a"), ApiMessageAttachment(id = "b", mimeType = "image/jpeg"))
+        assertThat(ShareOutgoingBuilder.build(ShareSubject.Piece(partial, "a", "src", true), emptySet(), "", null))
+            .isEqualTo(ShareOutgoingResult.Refused(ShareFailure.SEALED_SOURCE))
+    }
+
+    @Test
+    fun `in a selection the message this device could not open stays and the others leave`() {
+        val posts = ready(forward(opened("a"), message("b", encrypted = true), encrypted = true))
+        assertThat(posts.map { it.forwardedFromId }).containsExactly("a")
+    }
+
     @Test
     fun `a card a link and a text leave as one text message with the caption on top`() {
         val card = ShareCard(ShareCardKind.PROFILE, "u1", "Léa", "https://meeshy.me/u/lea", "https://meeshy.me/u/lea")

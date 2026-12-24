@@ -20,10 +20,10 @@ enum class ShareFailure {
     /** Aucun contenu à emporter pour ce destinataire (pièce introuvable, source non synchronisée). */
     NOTHING_TO_SEND,
 
-    /** Une source chiffrée de bout en bout ne se copie pas : Android ne la déchiffre pas encore. */
+    /** Une source chiffrée de bout en bout que cet appareil n'a pas ouverte ne se copie pas (#26305). */
     SEALED_SOURCE,
 
-    /** Le destinataire est chiffré de bout en bout : Android n'y envoie rien (fail-closed). */
+    /** Un destinataire chiffré de bout en bout que cet appareil ne sait pas sceller (un groupe, un pair inconnu) : rien n'y part. */
     SEALED_DESTINATION,
 
     /** La personne n'a pas de conversation et la création exige le réseau. */

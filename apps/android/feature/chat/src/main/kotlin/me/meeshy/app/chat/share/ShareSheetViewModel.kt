@@ -33,6 +33,7 @@ import me.meeshy.sdk.media.PendingMediaPreviewing
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.AttachmentMessageType
+import me.meeshy.sdk.model.EndToEndRegime
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.model.interlocutor
@@ -64,6 +65,7 @@ import me.meeshy.sdk.post.PostShareLinkService
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.session.asCoroutineContext
 import me.meeshy.sdk.share.ShareDeliveryOutcome
+import me.meeshy.sdk.share.ShareDeviceSending
 import me.meeshy.sdk.share.ShareDurableRequest
 import me.meeshy.sdk.share.ShareDurableSending
 import me.meeshy.sdk.share.ShareRecipientDirectory
@@ -82,9 +84,8 @@ import me.meeshy.sdk.share.ShareRecipientDirectory
  * - **Une personne sans conversation** : la directe est retrouvée ou créée à l'envoi
  *   ([ConversationRepository.directConversationWith]) ; hors ligne sans cache, la rangée dit qu'elle ne
  *   peut pas être jointe.
- * - **E2EE, échec fermé** : Android ne chiffre pas encore (#13015). Une conversation chiffrée n'est jamais
- *   proposée, et une directe qui naît (ou se trouve) chiffrée est refusée AVANT tout envoi : jamais de
- *   clair vers un fil chiffré. Le cache ne suffit pas (#13820) : le mode de chaque destination est RELU au serveur
+ * - **E2EE, échec fermé** : vers une directe chiffrée, tout se scelle sur l'appareil ([ShareDeviceSending], #26305) ou
+ *   rien ne part ; un groupe chiffré n'est pas proposé. Jamais de clair vers un fil chiffré. Le cache ne suffit pas (#13820) : le mode de chaque destination est RELU au serveur
  *   ([OutOfThreadSendGate]) avant qu'une bulle ou un fichier n'entre en file ; illisible maintenant (hors ligne), la copie
  *   entre en file « en attente » et la file relit le mode avant tout clair, pièce comprise.
  * - **« Envoyer » emporte le lien de l'utilisateur** (#14315, iOS `TrackedShareLink`) : pour un post, un réel ou une
@@ -106,6 +107,7 @@ internal class ShareSheetViewModel @Inject constructor(
     private val trackedLinks: PostShareLinkService,
     private val previews: PendingMediaPreviewing = PendingMediaPreviewing.None,
     private val durable: ShareDurableSending = ShareDurableSending.None,
+    private val fromDevice: ShareDeviceSending = ShareDeviceSending.None,
 ) : ViewModel() {
 
     private val effectChannel = Channel<ShareSheetEffect>(Channel.BUFFERED)
@@ -408,12 +410,13 @@ internal class ShareSheetViewModel @Inject constructor(
             is Destination.Refused -> Outcome.Refused(target.failure)
             is Destination.Ready -> when (val admission = admissions[target.conversationId]) {
                 null -> Outcome.Refused(ShareFailure.GENERIC)
-                OutOfThreadAdmission.END_TO_END -> Outcome.Refused(ShareFailure.SEALED_DESTINATION)
                 OutOfThreadAdmission.UNREACHABLE -> Outcome.Refused(ShareFailure.UNREACHABLE)
-                OutOfThreadAdmission.SEND, OutOfThreadAdmission.QUEUE_UNTIL_MODE_KNOWN -> {
-                    post(target.conversationId, subject, posts, caption, user)
+                OutOfThreadAdmission.END_TO_END, OutOfThreadAdmission.SEND, OutOfThreadAdmission.QUEUE_UNTIL_MODE_KNOWN -> {
+                    // Une conversation que la liste dit chiffrée le reste, quoi que la relecture ait dit (#12949).
+                    val sealed = target.isEndToEnd || admission == OutOfThreadAdmission.END_TO_END
+                    val refused = if (sealed) seal(target.conversationId, subject, posts, caption, user) else post(target.conversationId, subject, posts, caption, user)
                     val waits = admission == OutOfThreadAdmission.QUEUE_UNTIL_MODE_KNOWN
-                    Outcome.Served(target.conversationId, queued = _state.value.isOffline || waits)
+                    refused?.let { Outcome.Refused(it) } ?: Outcome.Served(target.conversationId, queued = _state.value.isOffline || waits)
                 }
             }
         }
@@ -424,7 +427,7 @@ internal class ShareSheetViewModel @Inject constructor(
     }
 
     private sealed interface Destination {
-        data class Ready(val conversationId: String) : Destination
+        data class Ready(val conversationId: String, val isEndToEnd: Boolean) : Destination
         data class Refused(val failure: ShareFailure) : Destination
     }
 
@@ -448,23 +451,36 @@ internal class ShareSheetViewModel @Inject constructor(
         }
     }
 
-    /** La conversation RENDUE est relue avant tout envoi : chiffrée ou fermée ⇒ refus, interlocuteur bloqué ⇒ refus. */
+    /** La conversation RENDUE est relue avant tout envoi : fermée ou impossible à sceller ⇒ refus, interlocuteur bloqué ⇒ refus. */
     private fun gate(conversation: ApiConversation, user: MeeshyUser): Destination = when {
         !conversation.mayCurrentUserWrite(user.id) -> Destination.Refused(ShareFailure.SEALED_DESTINATION)
         isBlocked(conversation.interlocutor(user.id)?.userId) -> Destination.Refused(ShareFailure.GENERIC)
-        else -> Destination.Ready(conversation.id)
+        else -> Destination.Ready(conversation.id, EndToEndRegime.isEndToEnd(conversation.encryptionMode))
     }
 
     private fun isBlocked(userId: String?): Boolean = userId != null && blockCache.isBlocked(userId)
 
-    private suspend fun post(conversationId: String, subject: ShareSubject, posts: List<OutgoingShare>, caption: String, user: MeeshyUser) {
+    /** Vers une directe chiffrée : les mêmes messages, scellés ici ; le premier refus arrête ce destinataire. */
+    private suspend fun seal(conversationId: String, subject: ShareSubject, posts: List<OutgoingShare>, caption: String, user: MeeshyUser): ShareFailure? {
+        val incoming = subject as? ShareSubject.Incoming
+        if (incoming != null && incomingItems.isNotEmpty()) {
+            return fromDevice.sealIncoming(incoming.composedText(caption).orEmpty(), orderedFiles(incoming), conversationId, user)
+        }
+        return posts.firstNotNullOfOrNull { fromDevice.seal(it, conversationId, user) }
+    }
+
+    private suspend fun post(conversationId: String, subject: ShareSubject, posts: List<OutgoingShare>, caption: String, user: MeeshyUser): ShareFailure? {
         val language = user.systemLanguage?.takeIf { it.isNotBlank() } ?: LanguageResolver.FALLBACK_LANGUAGE
         val incoming = subject as? ShareSubject.Incoming
         if (incoming != null && incomingItems.isNotEmpty()) {
             postFiles(conversationId, incoming.composedText(caption).orEmpty(), language, user, orderedFiles(incoming))
-            return
+            return null
         }
         posts.forEach { post ->
+            if (post.leavesFromDevice) {
+                fromDevice.copy(post, conversationId, user)?.let { return it }
+                return@forEach
+            }
             messageRepository.sendOptimistic(
                 conversationId = conversationId,
                 content = post.content,
@@ -476,6 +492,7 @@ internal class ShareSheetViewModel @Inject constructor(
                 effects = MessageEffects(flags = post.effectFlags, ephemeralDuration = post.ephemeralDuration),
             )
         }
+        return null
     }
 
     /** Un message par fichier reçu, dans l'ordre ; le texte joint part avec le premier. */

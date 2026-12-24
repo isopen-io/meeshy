@@ -129,6 +129,7 @@ class ChatViewModel @Inject constructor(
     audioTranslationTracker: me.meeshy.sdk.attachment.AudioTranslationRequestTracker? = null,
     /** #21923 — la conversation et la dernière fenêtre déjà décodées : la première image du fil, sans attendre. */
     private val openingMemory: me.meeshy.sdk.conversation.ConversationOpeningMemory = me.meeshy.sdk.conversation.ConversationOpeningMemory(),
+    shareFromDevice: me.meeshy.sdk.share.ShareDeviceSending = me.meeshy.sdk.share.ShareDeviceSending.None,
     /**
      * Où se projettent les bulles d'une fenêtre (#21928) : Hilt y pose `Dispatchers.Default`, hors du fil principal qui
      * ne fait que les poser. Le défaut ne sert qu'aux constructions directes (témoins), qui gardent leur répartiteur.
@@ -280,7 +281,7 @@ class ChatViewModel @Inject constructor(
         sessionRepository = sessionRepository,
         workManager = workManager,
         outOfThread = outOfThreadSendGate,
-        blockedUserIds = { blockCache.currentBlockedIds },
+        blockedUserIds = { blockCache.currentBlockedIds }, fromDevice = shareFromDevice,
     )
 
     private val fileDownload = ChatFileDownloadController(

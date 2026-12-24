@@ -30,9 +30,20 @@ class ConversationWriteAdmissionTest {
     )
 
     @Test
-    fun an_end_to_end_conversation_is_never_a_write_target_on_android_13110() {
-        val conv = conversation(type = "direct").copy(encryptionMode = "e2ee")
-        assertThat(conv.mayCurrentUserWrite("u1")).isFalse()
+    fun an_end_to_end_conversation_without_a_known_peer_is_never_a_write_target_13110() {
+        val nobody = conversation(type = "direct").copy(encryptionMode = "e2ee")
+        assertThat(nobody.mayCurrentUserWrite("u1")).isFalse()
+        val group = conversation(type = "group", participants = listOf(ApiParticipant(id = "p2", userId = "u2"))).copy(encryptionMode = "e2ee")
+        assertThat(group.mayCurrentUserWrite("u1")).isFalse()
+    }
+
+    @Test
+    fun an_end_to_end_direct_with_a_known_peer_is_a_write_target_because_this_device_seals_26305() {
+        val conv = conversation(type = "direct", participants = listOf(ApiParticipant(id = "p1", userId = "u1"), ApiParticipant(id = "p2", userId = "u2")))
+            .copy(encryptionMode = "e2ee")
+        assertThat(conv.mayCurrentUserWrite("u1")).isTrue()
+        assertThat(conv.mayCurrentUserWrite(null)).isFalse()
+        assertThat(conv.copy(isActive = false).mayCurrentUserWrite("u1")).isFalse()
     }
 
     @Test

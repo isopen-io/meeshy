@@ -49,6 +49,9 @@ fun interface ShareTargetResolver {
 /** Une ligne résolue : prête à recevoir (avec le verdict d'admission) ou refusée, la raison dite à la ligne. */
 sealed interface ShareDestination {
     data class Open(val conversationId: String, val admission: OutOfThreadAdmission) : ShareDestination
+
+    /** Chiffrée de bout en bout : ce qui y part se scelle sur l'appareil ([ShareDeviceSending]). */
+    data class Sealed(val conversationId: String) : ShareDestination
     data class Refused(val failure: ShareFailure) : ShareDestination
 }
 
@@ -72,8 +75,8 @@ interface ShareDispatching {
  * - **Hors ligne = Queued** : chaque message est une bulle locale plus une entrée d'outbox durable, rejouée au retour du
  *   réseau, feuille fermée ou non. Chaque cible a son `clientMessageId` DÉRIVÉ de (geste, conversation, rang) :
  *   stable au rejeu, la passerelle déduplique.
- * - **Chiffré = refus fail-closed** : le mode de CHAQUE conversation rendue est relu ([OutOfThreadSendGate]) avant qu'une
- *   bulle ne naisse ; chiffrée de bout en bout (Android ne chiffre pas encore), rien n'est posté ni mis en file.
+ * - **Chiffré = scellé ici ou refusé** : le mode de CHAQUE conversation rendue est relu ([OutOfThreadSendGate]) avant qu'une
+ *   bulle ne naisse ; chiffrée de bout en bout, le message se scelle sur l'appareil ou rien ne part (#26305).
  */
 @Singleton
 class ShareDispatcher @Inject constructor(
@@ -81,6 +84,7 @@ class ShareDispatcher @Inject constructor(
     private val gate: OutOfThreadSendGate,
     private val forwards: MessageForwardService,
     private val network: NetworkMonitor,
+    private val fromDevice: ShareDeviceSending = ShareDeviceSending.None,
 ) : ShareDispatching {
 
     /**
@@ -97,7 +101,7 @@ class ShareDispatcher @Inject constructor(
         is ShareTarget.Refused -> ShareDestination.Refused(target.failure)
         is ShareTarget.Ready -> when (val admission = admissions[target.conversationId]) {
             null -> ShareDestination.Refused(ShareFailure.GENERIC)
-            OutOfThreadAdmission.END_TO_END -> ShareDestination.Refused(ShareFailure.SEALED_DESTINATION)
+            OutOfThreadAdmission.END_TO_END -> ShareDestination.Sealed(target.conversationId)
             OutOfThreadAdmission.UNREACHABLE -> ShareDestination.Refused(ShareFailure.UNREACHABLE)
             OutOfThreadAdmission.SEND, OutOfThreadAdmission.QUEUE_UNTIL_MODE_KNOWN -> ShareDestination.Open(target.conversationId, admission)
         }
@@ -143,9 +147,8 @@ class ShareDispatcher @Inject constructor(
         is ShareTarget.Refused -> ShareDeliveryOutcome.Failed(target.failure)
         is ShareTarget.Ready -> when (val admission = admissions[target.conversationId]) {
             null -> ShareDeliveryOutcome.Failed(ShareFailure.GENERIC)
-            OutOfThreadAdmission.END_TO_END -> ShareDeliveryOutcome.Failed(ShareFailure.SEALED_DESTINATION)
             OutOfThreadAdmission.UNREACHABLE -> ShareDeliveryOutcome.Failed(ShareFailure.UNREACHABLE)
-            OutOfThreadAdmission.SEND, OutOfThreadAdmission.QUEUE_UNTIL_MODE_KNOWN -> post(request, target.conversationId, admission)
+            OutOfThreadAdmission.END_TO_END, OutOfThreadAdmission.SEND, OutOfThreadAdmission.QUEUE_UNTIL_MODE_KNOWN -> post(request, target.conversationId, admission)
         }
     }
 
@@ -153,7 +156,13 @@ class ShareDispatcher @Inject constructor(
     private suspend fun post(request: ShareDispatchRequest, conversationId: String, admission: OutOfThreadAdmission): ShareDeliveryOutcome {
         try {
             request.posts.forEachIndexed { index, post ->
-                forwards.post(post, conversationId, request.sender, clientIdOf(request.shareId, conversationId, index))
+                val clientId = clientIdOf(request.shareId, conversationId, index)
+                val refused = when {
+                    admission == OutOfThreadAdmission.END_TO_END -> fromDevice.seal(post, conversationId, request.sender, clientId)
+                    post.leavesFromDevice -> fromDevice.copy(post, conversationId, request.sender, clientId)
+                    else -> null.also { forwards.post(post, conversationId, request.sender, clientId) }
+                }
+                if (refused != null) return ShareDeliveryOutcome.Failed(refused)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled

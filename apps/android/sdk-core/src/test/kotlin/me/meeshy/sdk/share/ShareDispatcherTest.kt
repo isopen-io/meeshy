@@ -133,6 +133,22 @@ class ShareDispatcherTest {
     }
 
     @Test
+    fun `with a device that seals, an end-to-end conversation receives the sealed message and never a readable one`() = runTest {
+        val sealed = mutableListOf<Pair<String, String?>>()
+        val device = mockk<ShareDeviceSending>()
+        coEvery { device.seal(any(), any(), any(), any()) } coAnswers { sealed += firstArg<OutgoingShare>().content to arg<String?>(3); null }
+        val r = rig()
+        val gate = OutOfThreadSendGate { OutOfThreadAdmission.END_TO_END }
+        val dispatcher = ShareDispatcher({ line, _ -> ShareTarget.Ready(line.conversationId.orEmpty()) }, gate, r.forwards, r.network, device)
+
+        val outcomes = dispatcher.dispatch(request("secret"), listOf(group("e")))
+
+        assertThat(outcomes["conv:e"]).isEqualTo(ShareDeliveryOutcome.Sent("e"))
+        assertThat(sealed).containsExactly("secret" to ShareDispatcher.clientIdOf("s1", "e", 0))
+        assertThat(r.posted).isEmpty()
+    }
+
+    @Test
     fun `an unreadable mode is refused fail-closed`() = runTest {
         val gate = OutOfThreadSendGate { error("network") }
         val forwards = mockk<MessageForwardService>(relaxed = true)

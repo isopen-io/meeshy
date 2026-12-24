@@ -62,7 +62,7 @@ class EndToEndSendHandlerTest {
     private fun runtimeWithoutPeerDevice(): EndToEndMessagingRuntime = mockk(relaxed = true) {
         coEvery { plaintext(alice, "cid_1") } returns
             E2eePlaintextEntry.Readable(E2eeContent.compose("Bonjour", "fr", "m0", conversation, "cid_1", 0L), alice)
-        coEvery { deliver(any(), any(), any(), any(), any()) } throws E2eeSealException.RecipientHasNoDevice(peer)
+        coEvery { deliver(any(), any(), any(), any(), any(), any()) } throws E2eeSealException.RecipientHasNoDevice(peer)
     }
 
     /** #20076 — le pair n'a aucun appareil chiffré : le texte part dans le tête-à-tête lisible, la bulle chiffrée s'en va. */
@@ -155,7 +155,7 @@ class EndToEndSendHandlerTest {
     fun anUnreachablePeer_isRefused_withTheBanner_andNothingIsRedirected() = runTest {
         for (listed in listOf(true, false)) {
             val runtime = runtimeWithoutPeerDevice()
-            coEvery { runtime.deliver(any(), any(), any(), any(), any()) } throws E2eeSealException.RecipientDevicesUnreachable(peer, listed)
+            coEvery { runtime.deliver(any(), any(), any(), any(), any(), any()) } throws E2eeSealException.RecipientDevicesUnreachable(peer, listed)
             val session = mockk<SessionRepository> { every { currentUserId } returns alice }
             val messages = mockk<MessageRepository>(relaxed = true)
             val redirect = mockk<EndToEndReadableRedirect>(relaxed = true)
@@ -186,5 +186,23 @@ class EndToEndSendHandlerTest {
 
         assertThat(handler.send(row())).isEqualTo(SendResult.PermanentFailure(EndToEndSendHandler.REASON_NOT_SEALED))
         coVerify(exactly = 0) { redirect.deliver(any(), any(), any(), any(), any(), any()) }
+    }
+
+    /** #26305 — la copie d'une flamme ou d'un flou garde sa protection dans la conversation chiffrée. */
+    @Test
+    fun aProtectedCopy_carriesItsEffectToTheSealedSend() = runTest {
+        val flame = MessageEffects(flags = MessageEffectFlags.EPHEMERAL, ephemeralDuration = 60)
+        val runtime = mockk<EndToEndMessagingRuntime>(relaxed = true) {
+            coEvery { plaintext(alice, "cid_1") } returns
+                E2eePlaintextEntry.Readable(E2eeContent.compose("Bonjour", "fr", null, conversation, "cid_1", 0L), alice)
+        }
+        val session = mockk<SessionRepository> { every { currentUserId } returns alice }
+        val handler = EndToEndSendHandler(runtime, session, mockk(relaxed = true), Json, reach(), mockk(relaxed = true), mockk(relaxed = true))
+        val payload = """{"conversationId":"$conversation","peerUserId":"$peer","clientMessageId":"cid_1",""" +
+            """"effects":{"flags":${flame.flags},"ephemeralDuration":60}}"""
+
+        assertThat(handler.send(row(payload))).isEqualTo(SendResult.Success)
+
+        coVerify(exactly = 1) { runtime.deliver(alice, conversation, peer, any(), null, flame) }
     }
 }

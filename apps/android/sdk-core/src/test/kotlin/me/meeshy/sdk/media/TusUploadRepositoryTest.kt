@@ -114,6 +114,25 @@ class TusUploadRepositoryTest {
         )
     }
 
+    /** #26305 — a sealed blob is opaque: its bytes leave untouched and its header names nothing of the piece. */
+    @Test
+    fun `an end to end blob leaves byte for byte under its neutral header`() = runTest {
+        val metadata = slot<String>()
+        val body = slot<okhttp3.RequestBody>()
+        coEvery { api.createUpload(any(), capture(metadata), any()) } returns locationResponse()
+        coEvery { api.uploadData(any(), any(), any(), capture(body)) } returns finishResponse(null)
+        val looksLikeAPhoto = geotaggedJpeg()
+
+        repository().upload(
+            MediaUploadItem(looksLikeAPhoto, "vacances.jpg", "image/jpeg"),
+            TusUploadContext.E2EE_ATTACHMENT,
+            extras = TusUploadExtras(blobDigest = "ZGlnZXN0"),
+        )
+
+        assertThat(okio.Buffer().also { body.captured.writeTo(it) }.readByteArray()).isEqualTo(looksLikeAPhoto)
+        assertThat(metadata.captured).isEqualTo(TusUploadMetadata.sealedHeaderValue("ZGlnZXN0"))
+    }
+
     @Test
     fun `patches at the Location returned by create, offset zero, with the whole body`() = runTest {
         coEvery { api.createUpload(any(), any(), any()) } returns

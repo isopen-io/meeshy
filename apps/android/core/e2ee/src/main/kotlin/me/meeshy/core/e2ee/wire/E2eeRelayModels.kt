@@ -1,9 +1,12 @@
 package me.meeshy.core.e2ee.wire
 
+import java.time.Instant
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import me.meeshy.core.e2ee.E2eeWire
+import me.meeshy.sdk.model.MessageEffects
+import me.meeshy.sdk.model.MessageEffectsEncoder
 
 // Le contrat FIL du relais d'enveloppes libsignal (spec § 3.4 et § 4.3), miroir de `E2EERelayModels.swift`. Aucun type
 // ne porte de clé ni de clair : des identifiants d'appareil et des chiffrés opaques.
@@ -91,7 +94,8 @@ public object E2eeServedIds {
 /**
  * Le corps REST d'un envoi libsignal (`POST /conversations/:id/messages`, spec § 4.3), à la clé près celui de
  * `SendMessageRequest.libsignal` + `OutgoingMessage.libsignalWireRequest` (iOS) : AUCUN `content`, aucune langue, aucune
- * pièce, aucun lieu — le texte ne voyage QUE dans les enveloppes. Les métadonnées que le serveur applique sans lire le
+ * pièce, aucun lieu — le contenu ne voyage QUE dans les enveloppes. [attachmentIds] nomme les blobs opaques que le message
+ * rattache, jamais ce qu'ils sont. Les métadonnées que le serveur applique sans lire le
  * contenu (réponse à, éphémère, vue unique, flou, effets) restent sur le fil.
  */
 @Serializable
@@ -99,6 +103,7 @@ public data class LibsignalSendRequest(
     val clientMessageId: String,
     val replyToId: String? = null,
     val storyReplyToId: String? = null,
+    val attachmentIds: List<String>? = null,
     val ephemeralDuration: Int? = null,
     val isViewOnce: Boolean? = null,
     val maxViewOnceCount: Int? = null,
@@ -118,13 +123,24 @@ public data class LibsignalSendRequest(
             sealed: E2eeSealedMessage,
             replyToId: String? = null,
             regimeEpoch: Int? = null,
-        ): LibsignalSendRequest = LibsignalSendRequest(
-            clientMessageId = clientMessageId,
-            replyToId = replyToId,
-            encryptionMetadata = E2eeWireMetadata(senderDeviceId = sealed.senderDeviceId, regimeEpoch = regimeEpoch),
-            envelopes = sealed.envelopes,
-            unapprovedOwnDevices = sealed.unapprovedOwnDevices.takeIf { it.isNotEmpty() },
-        )
+            attachmentIds: List<String> = emptyList(),
+            effects: MessageEffects = MessageEffects(),
+        ): LibsignalSendRequest {
+            val applied = MessageEffectsEncoder.encode(effects, Instant.now())
+            return LibsignalSendRequest(
+                clientMessageId = clientMessageId,
+                replyToId = replyToId,
+                attachmentIds = attachmentIds.takeIf { it.isNotEmpty() },
+                ephemeralDuration = applied.ephemeralDuration,
+                isViewOnce = applied.isViewOnce,
+                maxViewOnceCount = applied.maxViewOnceCount,
+                isBlurred = applied.isBlurred,
+                effectFlags = applied.effectFlags?.toLong(),
+                encryptionMetadata = E2eeWireMetadata(senderDeviceId = sealed.senderDeviceId, regimeEpoch = regimeEpoch),
+                envelopes = sealed.envelopes,
+                unapprovedOwnDevices = sealed.unapprovedOwnDevices.takeIf { it.isNotEmpty() },
+            )
+        }
     }
 }
 

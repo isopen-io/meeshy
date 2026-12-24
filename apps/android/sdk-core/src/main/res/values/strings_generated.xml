@@ -1,5 +1,6 @@
 <!-- GÉNÉRÉ — ne pas modifier. Produit par apps/android/scripts/i18n/xcstrings_to_android.py depuis les catalogues de traduction iOS ; régénérer avec ./apps/android/meeshy.sh i18n -->
 <resources>
+    <string name="e2ee_attachment_fallback">Encrypted attachment: open it in the up-to-date Meeshy app.</string>
     <string name="e2ee_send_redirected_to_readable">%1$s can’t receive encrypted messages: sent in your unencrypted chat.</string>
     <string name="e2ee_send_redirected_to_readable_anonymous">Your contact can’t receive encrypted messages: sent in your unencrypted chat.</string>
 </resources>

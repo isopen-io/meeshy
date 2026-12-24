@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-core": {
+      "resDir": "sdk-core/src/main/res",
+      "entries": [
+        { "catalog": "app", "iosKey": "conversation.e2ee.attachmentFallback", "androidName": "e2ee_attachment_fallback", "status": "adopted" }
+      ]
+    }
+  }
+}

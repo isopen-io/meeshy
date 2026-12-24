@@ -4,6 +4,7 @@ import androidx.work.WorkManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -22,6 +23,7 @@ import me.meeshy.sdk.model.ForwardRefusalReason
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.model.exitOffer
+import me.meeshy.sdk.model.isCopyableFromDevice
 import me.meeshy.sdk.model.piece.PieceSealing
 import me.meeshy.sdk.model.share.OutgoingShare
 import me.meeshy.sdk.model.share.ShareDelivery
@@ -36,6 +38,7 @@ import me.meeshy.sdk.outbox.OutOfThreadAdmission
 import me.meeshy.sdk.outbox.OutOfThreadSendGate
 import me.meeshy.sdk.outbox.OutboxFlushWorker
 import me.meeshy.sdk.session.SessionRepository
+import me.meeshy.sdk.share.ShareDeviceSending
 
 /**
  * The single share sheet of the conversation screen (#13469): its lifecycle ([ChatUiState.forward]),
@@ -54,6 +57,8 @@ internal class ChatForwardController(
     private val outOfThread: OutOfThreadSendGate,
     /** The blocklist: a direct conversation with a blocked person is never a recipient. */
     private val blockedUserIds: () -> Set<String> = { emptySet() },
+    /** #26305 — what the gateway cannot copy, and every copy into an end-to-end conversation, leaves from this device. */
+    private val fromDevice: ShareDeviceSending = ShareDeviceSending.None,
 ) {
 
     private var allConversations: List<ApiConversation> = emptyList()
@@ -169,8 +174,8 @@ internal class ChatForwardController(
 
     /**
      * What the exit law refuses for the message [messageId], or `null` when it may be forwarded.
-     * Fail-closed on the conversation's regime: in an end-to-end conversation nothing is copied
-     * by the gateway, so nothing is offered — even a message served without its cipher flag.
+     * Fail-closed on the conversation's regime: in an end-to-end conversation only what this device opened
+     * itself leaves, as its own copy (#26305) — never a message served without its cipher flag.
      * A message deleted meanwhile is no longer available.
      */
     private fun refusalFor(messageId: String): ForwardRefusalReason? {
@@ -187,7 +192,7 @@ internal class ChatForwardController(
         val piece = message.attachments.firstOrNull { it.id == attachmentId }
             ?: return ForwardRefusalReason.ATTACHMENT_NOT_IN_SOURCE
         return ForwardRefusalReason.ENCRYPTED_SOURCE.takeIf {
-            PieceSealing.withholds(piece, message, conversationIsEncrypted = state.value.isEndToEnd)
+            !message.isCopyableFromDevice && PieceSealing.withholds(piece, message, conversationIsEncrypted = state.value.isEndToEnd)
         }
     }
 
@@ -277,7 +282,8 @@ internal class ChatForwardController(
             inFlight += shareKey(sourceId, target)
             markDelivery(sourceId, target, ShareDelivery.Sending)
         }
-        scope.launch {
+        // Leaving the screen right after Send never cuts a copy short: sealing and uploading a piece outlive it.
+        scope.launch(NonCancellable) {
             val admissions = admissionsOf(pending)
             pending.forEach { target ->
                 val delivery = deliver(outgoing, shareKey(sourceId, target), target, user, admissions[target])
@@ -306,11 +312,16 @@ internal class ChatForwardController(
     ): ShareDelivery = try {
         when (admission) {
             null -> ShareDelivery.Failed(ShareFailure.GENERIC)
-            OutOfThreadAdmission.END_TO_END -> ShareDelivery.Failed(ShareFailure.SEALED_DESTINATION)
+            OutOfThreadAdmission.END_TO_END ->
+                post(outgoing, key, target, user, sealed = true)?.let { ShareDelivery.Failed(it) } ?: ShareDelivery.Sent
             OutOfThreadAdmission.UNREACHABLE -> ShareDelivery.Failed(ShareFailure.UNREACHABLE)
             OutOfThreadAdmission.SEND, OutOfThreadAdmission.QUEUE_UNTIL_MODE_KNOWN -> {
-                post(outgoing, key, target, user)
-                if (admission == OutOfThreadAdmission.QUEUE_UNTIL_MODE_KNOWN) ShareDelivery.Queued else ShareDelivery.Sent
+                val failure = post(outgoing, key, target, user, sealed = false)
+                when {
+                    failure != null -> ShareDelivery.Failed(failure)
+                    admission == OutOfThreadAdmission.QUEUE_UNTIL_MODE_KNOWN -> ShareDelivery.Queued
+                    else -> ShareDelivery.Sent
+                }
             }
         }
     } catch (e: CancellationException) {
@@ -319,21 +330,38 @@ internal class ChatForwardController(
         ShareDelivery.Failed(ShareFailure.GENERIC)
     }
 
-    private suspend fun post(outgoing: List<OutgoingShare>, key: Pair<String, String>, target: String, user: MeeshyUser) {
+    /** The messages leave in order; the first refusal stops this recipient, and is what its row says. */
+    private suspend fun post(
+        outgoing: List<OutgoingShare>,
+        key: Pair<String, String>,
+        target: String,
+        user: MeeshyUser,
+        sealed: Boolean,
+    ): ShareFailure? {
         outgoing.drop(alreadyPosted[key] ?: 0).forEach { post ->
-            messageRepository.sendOptimistic(
-                conversationId = target,
-                content = post.content,
-                originalLanguage = post.originalLanguage ?: user.systemLanguage?.takeIf { it.isNotBlank() } ?: LanguageResolver.FALLBACK_LANGUAGE,
-                sender = user,
-                forwardedFromId = post.forwardedFromId,
-                forwardedFromConversationId = post.forwardedFromConversationId,
-                forwardedAttachmentIds = post.forwardedAttachmentIds,
-                effects = MessageEffects(flags = post.effectFlags, ephemeralDuration = post.ephemeralDuration),
-            )
+            when {
+                sealed -> fromDevice.seal(post, target, user)
+                post.leavesFromDevice -> fromDevice.copy(post, target, user)
+                else -> repost(post, target, user)
+            }?.let { return it }
             alreadyPosted[key] = (alreadyPosted[key] ?: 0) + 1
         }
         alreadyPosted -= key
+        return null
+    }
+
+    private suspend fun repost(post: OutgoingShare, target: String, user: MeeshyUser): ShareFailure? {
+        messageRepository.sendOptimistic(
+            conversationId = target,
+            content = post.content,
+            originalLanguage = post.originalLanguage ?: user.systemLanguage?.takeIf { it.isNotBlank() } ?: LanguageResolver.FALLBACK_LANGUAGE,
+            sender = user,
+            forwardedFromId = post.forwardedFromId,
+            forwardedFromConversationId = post.forwardedFromConversationId,
+            forwardedAttachmentIds = post.forwardedAttachmentIds,
+            effects = MessageEffects(flags = post.effectFlags, ephemeralDuration = post.ephemeralDuration),
+        )
+        return null
     }
 
     private fun markDelivery(sourceId: String, target: String, delivery: ShareDelivery) = updateForward { forward ->

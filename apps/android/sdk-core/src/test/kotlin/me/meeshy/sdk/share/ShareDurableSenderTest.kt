@@ -49,6 +49,7 @@ class ShareDurableSenderTest {
         admissions: Map<String, OutOfThreadAdmission> = emptyMap(),
         failSend: (String) -> Boolean = { false },
         store: SharePendingShareStore = SharePendingShareStore(File(tmp.root, "root")),
+        fromDevice: ShareDeviceSending = ShareDeviceSending.None,
     ): Rig {
         val sent = mutableListOf<Optimistic>()
         val posted = mutableListOf<Pair<String, String?>>()
@@ -76,7 +77,7 @@ class ShareDurableSenderTest {
         val dispatcher = ShareDispatcher(resolver, gate, forwards, network)
         val uploads = mockk<MediaUploadQueue>(relaxed = true)
         val scheduler = SharePendingSendScheduler { scheduled[0]++ }
-        return Rig(ShareDurableSender(store, dispatcher, gate, forwards, messages, uploads, network, scheduler), store, sent, posted, uploads, scheduled, sheetAtFirstByte)
+        return Rig(ShareDurableSender(store, dispatcher, gate, forwards, messages, uploads, network, scheduler, fromDevice), store, sent, posted, uploads, scheduled, sheetAtFirstByte)
     }
 
     private val sheetId = "share-1"
@@ -140,7 +141,21 @@ class ShareDurableSenderTest {
     }
 
     @Test
-    fun `a sealed destination is refused and never enters the sheet`() = runTest {
+    fun `a sealed destination gets its files sealed by the device, and no clear copy enters the sheet for it`() = runTest {
+        val device = mockk<ShareDeviceSending>()
+        coEvery { device.sealIncoming(any(), any(), any(), any(), any()) } returns null
+        val r = rig(admissions = mapOf("b" to OutOfThreadAdmission.END_TO_END), fromDevice = device)
+
+        val outcomes = r.sender.send(request(files = listOf(file())), listOf(group("b")))
+
+        assertThat(outcomes["conv:b"]).isEqualTo(ShareDeliveryOutcome.Sent("b"))
+        coVerify(exactly = 1) { device.sealIncoming("regarde", match { it.size == 1 }, "b", me, ShareDispatcher.clientIdOf(sheetId, "b", 0)) }
+        assertThat(r.store.load(sheetId, "me")).isNull()
+        assertThat(r.sent).isEmpty()
+    }
+
+    @Test
+    fun `a sealed destination without a device that seals is refused and never enters the sheet`() = runTest {
         val r = rig(admissions = mapOf("b" to OutOfThreadAdmission.END_TO_END))
 
         val outcomes = r.sender.send(request(), listOf(group("a"), group("b")))

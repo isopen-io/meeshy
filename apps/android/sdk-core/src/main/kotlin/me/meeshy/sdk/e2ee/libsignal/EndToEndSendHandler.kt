@@ -28,7 +28,7 @@ import timber.log.Timber
 
 /**
  * La ligne d'outbox d'un envoi chiffré : AUCUN clair — il attend au coffre, sous le `cid_`. L'effet du geste (vue unique,
- * éphémère, flou) y voyage pour qu'une redirection vers le tête-à-tête lisible le garde (#20182) ; absent des lignes
+ * éphémère, flou) y voyage : la passerelle l'applique, et une redirection vers le tête-à-tête lisible le garde (#20182) ; absent des lignes
  * écrites avant lui, il vaut « aucun effet ».
  */
 @Serializable
@@ -68,7 +68,10 @@ internal class EndToEndSendHandler @Inject constructor(
             val readable = runtime.plaintext(userId, payload.clientMessageId) as? E2eePlaintextEntry.Readable
                 ?: return SendResult.PermanentFailure(REASON_PLAINTEXT_MISSING)
             val served = try {
-                runtime.deliver(userId, payload.conversationId, payload.peerUserId, readable.content, readable.content.replyTo)
+                runtime.deliver(
+                    userId, payload.conversationId, payload.peerUserId, readable.content, readable.content.replyTo,
+                    payload.effects ?: MessageEffects(),
+                )
             } catch (_: E2eeSealException.RecipientHasNoDevice) {
                 return redirected(userId, payload, readable.content)
             } catch (_: E2eeSealException.RecipientDevicesUnreachable) {
@@ -166,4 +169,7 @@ internal interface EndToEndSendModule {
 
     @Binds
     fun thread(impl: LibsignalEndToEndThread): EndToEndThreadAccess
+
+    @Binds
+    fun contents(impl: LibsignalEndToEndThread): EndToEndContentSending
 }

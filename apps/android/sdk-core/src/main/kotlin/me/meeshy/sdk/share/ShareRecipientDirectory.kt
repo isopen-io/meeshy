@@ -16,9 +16,8 @@ import me.meeshy.sdk.theme.displayTitle
  * conversations, l'annuaire décide LESQUELLES sont des destinataires.
  *
  * - la conversation d'où le contenu vient n'est jamais proposée ;
- * - une conversation où l'on ne peut pas écrire ([mayCurrentUserWrite]) non plus — ce qui exclut
- *   déjà toute conversation chiffrée de bout en bout, qu'Android ne sait pas encore sceller :
- *   aucun clair ne part vers elle (fail-closed, #13015) ;
+ * - une conversation où l'on ne peut pas écrire ([mayCurrentUserWrite]) non plus — ce qui exclut un groupe
+ *   chiffré de bout en bout, que l'appareil ne sait pas sceller ; une directe chiffrée, elle, est proposée (#26305) ;
  * - une conversation directe avec une personne bloquée est exclue.
  *
  * L'ordre reçu est conservé (la liste arrive déjà triée par activité).

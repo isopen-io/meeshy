@@ -21,4 +21,6 @@ public data class TusUploadExtras(
     val authorization: String? = null,
     /** Ce que la pièce déclare de sa naissance (#21177, #21184) : `origin` et `audiokind` sur l'en-tête TUS. */
     val provenance: UploadProvenance = UploadProvenance.NONE,
+    /** Le SHA-256 (base64) d'un blob chiffré de bout en bout : requis par sa voie, la seule chose que son en-tête dit de lui. */
+    val blobDigest: String? = null,
 )

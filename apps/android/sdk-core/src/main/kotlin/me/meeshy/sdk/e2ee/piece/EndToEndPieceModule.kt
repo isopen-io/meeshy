@@ -11,6 +11,7 @@ import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import java.io.File
 import javax.inject.Singleton
+import me.meeshy.sdk.media.TusUploadRepository
 import me.meeshy.sdk.net.MediaDownloadClient
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.session.PerAccountCache
@@ -37,5 +38,15 @@ internal interface EndToEndPieceModule {
             apiBaseUrl = { config.apiBaseUrl },
             client = { client.get() },
         )
+
+        @Provides
+        @Singleton
+        fun providesEndToEndPieceSealing(@ApplicationContext context: Context, uploads: TusUploadRepository): EndToEndPieceSealing =
+            EndToEndPieceSealing(File(context.cacheDir, EndToEndPieceSealing.DIRECTORY), TusSealedBlobDeposit(uploads))
+
+        @Provides
+        @Singleton
+        fun providesServedOriginals(config: MeeshyConfig, @MediaDownloadClient client: Lazy<OkHttpClient>): ServedOriginals =
+            HttpServedOriginals(apiBaseUrl = { config.apiBaseUrl }, client = { client.get() })
     }
 }
