@@ -7,6 +7,7 @@ import { isContactCardAttachment } from '@meeshy/shared/utils/vcard';
 import { useStore } from 'zustand/react';
 
 import { prismFor, served, type Served } from '@/lib/api/prism';
+import { noteConversationEngaged } from '@/lib/api/peek-engagement';
 import { reactAction } from '@/lib/api/query';
 import { findCachedConversation } from '@/lib/api/conversations';
 import { appQueryClient } from '@/lib/api/query-client';
@@ -496,6 +497,7 @@ export function useMessageMenu(params: {
         onPieceReact(messageId, pieceId, emoji);
         return;
       }
+      noteConversationEngaged(conversationId);
       void reactAction(conversationId, messageId, emoji).then((result) => {
         if (!result.ok) announce(result.message);
         // `notice` (revue #5814, défaut majeur 3) — l'optimiste RESTE

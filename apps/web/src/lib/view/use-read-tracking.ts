@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 
-import { useModalLayersOpen } from './modal-layers';
+import { useModalLayersAbove } from './modal-layers';
 
 /**
  * `useReadTracking` (#7201, W1) — « ouvrir un fil, le faire défiler et
@@ -49,6 +49,14 @@ import { useModalLayersOpen } from './modal-layers';
  * refus tient, et la fermeture de la dernière couche REJOUE la tentative —
  * sans quoi le fil resterait non lu jusqu'au prochain geste.
  *
+ * ## LE QUATRIÈME REFUS — ÉPIER N'EST PAS LIRE (#26258)
+ *
+ * Le fil en aperçu ne marque RIEN tant qu'on l'épie (`peeking`) : ni le bas
+ * atteint, ni le Résumé quitté, ni la feuille qui se ferme. Répondre — message,
+ * pièce jointe, réaction — met fin à l'épiage : la frontière part à l'instant,
+ * où que soit le défilement (`ConversationReadGate`, iOS), puis la lecture suit
+ * sa règle.
+ *
  * Les deux déclencheurs passent par la MÊME tentative (`attemptMark`), qui
  * refuse tant que
  * `document.visibilityState === 'hidden'` (« jamais quand la fenêtre est
@@ -74,11 +82,15 @@ export function useReadTracking(params: {
   /** Le Résumé Vivant est à l'écran : aucune rangée, donc aucune sentinelle
    * (#10812). */
   readonly summaryShown?: boolean;
+  /** Le fil est épié, pas lu : aucune marque ne part (#26258). */
+  readonly peeking?: boolean;
+  /** Les couches modales qui PORTENT ce fil (la feuille de l'aperçu) et ne le recouvrent donc pas. */
+  readonly layersBeneath?: number;
   readonly onMark: (conversationId: string, caughtUpToMessageId: string) => void;
 }): ReadTracking {
-  const { scroller, conversationId, lastMessageId, enabled, summaryShown = false, onMark } = params;
+  const { scroller, conversationId, lastMessageId, enabled, summaryShown = false, peeking = false, layersBeneath = 0, onMark } = params;
 
-  const modalLayersOpen = useModalLayersOpen();
+  const modalLayersOpen = useModalLayersAbove(layersBeneath);
 
   const [target, setTarget] = useState<Element | null>(null);
   const intersectingRef = useRef(false);
@@ -96,6 +108,14 @@ export function useReadTracking(params: {
   // effet, ci-dessous.
   const modalLayersOpenRef = useRef(modalLayersOpen);
   modalLayersOpenRef.current = modalLayersOpen;
+  const peekingRef = useRef(peeking);
+  peekingRef.current = peeking;
+
+  const mark = useCallback((conversation: string, boundary: string) => {
+    if (peekingRef.current || sentBoundaryRef.current === boundary) return;
+    sentBoundaryRef.current = boundary;
+    onMarkRef.current(conversation, boundary);
+  }, []);
 
   const attemptMark = useCallback(() => {
     if (!intersectingRef.current) return;
@@ -104,10 +124,17 @@ export function useReadTracking(params: {
     const conversation = conversationIdRef.current;
     const boundary = lastMessageIdRef.current;
     if (conversation === undefined || boundary === undefined) return;
-    if (sentBoundaryRef.current === boundary) return;
-    sentBoundaryRef.current = boundary;
-    onMarkRef.current(conversation, boundary);
-  }, []);
+    mark(conversation, boundary);
+  }, [mark]);
+
+  useEffect(() => {
+    if (!peeking) return undefined;
+    return () => {
+      const conversation = conversationIdRef.current;
+      const boundary = lastMessageIdRef.current;
+      if (conversation !== undefined && boundary !== undefined) mark(conversation, boundary);
+    };
+  }, [peeking, mark]);
 
   useEffect(() => {
     if (!enabled || target === null) return undefined;
@@ -170,11 +197,9 @@ export function useReadTracking(params: {
     return () => {
       const boundary = summaryBoundaryRef.current;
       summaryBoundaryRef.current = undefined;
-      if (boundary === undefined || sentBoundaryRef.current === boundary) return;
-      sentBoundaryRef.current = boundary;
-      onMarkRef.current(conversationId, boundary);
+      if (boundary !== undefined) mark(conversationId, boundary);
     };
-  }, [summaryShown, conversationId]);
+  }, [summaryShown, conversationId, mark]);
   useEffect(() => {
     summaryBoundaryRef.current = summaryShown ? lastMessageId : undefined;
   }, [summaryShown, conversationId, lastMessageId]);
