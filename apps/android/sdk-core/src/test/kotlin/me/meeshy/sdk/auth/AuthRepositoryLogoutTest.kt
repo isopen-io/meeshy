@@ -4,7 +4,10 @@ import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -26,6 +29,7 @@ import java.io.IOException
  * Les jetons sont releves AVANT la purge. Lus apres, ils seraient vides — ou ceux du
  * compte qui vient de se connecter, dont on fermerait la session a la place de l'autre.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class AuthRepositoryLogoutTest {
 
     private class RecordingTeardown : SessionTeardown {
@@ -53,6 +57,15 @@ class AuthRepositoryLogoutTest {
         val session = SessionRepository(api, store)
         val teardown = RecordingTeardown()
         return Scenario(AuthRepository(api, store, session, teardown, SyncSeqTracker()), api, store, session, teardown)
+    }
+
+    @Test
+    fun `sans coffre d'epingles, la purge ne quitte pas le repartiteur appelant`() = runTest {
+        val s = scenario { coEvery { logout(any(), any()) } returns ApiResponse(success = true) }
+
+        val logout = launch(UnconfinedTestDispatcher(testScheduler)) { s.repository.logout() }
+
+        assertThat(logout.isCompleted).isTrue()
     }
 
     @Test

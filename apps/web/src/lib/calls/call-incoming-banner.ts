@@ -1,4 +1,5 @@
 import type { CallDisplay } from './call-store';
+import type { IncomingChoice } from './incoming-self-preview';
 
 /**
  * **AU PREMIER PLAN, UN APPEL ENTRANT PARAÎT DANS UNE GRANDE BANNIÈRE, PAS EN PLEIN ÉCRAN** (#23184 ; iOS
@@ -86,11 +87,22 @@ export function bannerDragOutcome(translation: number, predicted: number): Banne
 
 /**
  * Décroché depuis la bannière, l'appel se réduit, et la forme suit la vidéo que J'ÉMETS, pas le type annoncé (#26271 ;
- * iOS `IncomingCallAnswer`, Android `CallInAppBannerRule.landing`) : ma caméra part ⇒ vignette ; appel audio, caméra
- * coupée ou refusée ⇒ bandeau. Sauf sous une modale qui couvre l'écran (#25914) : réduit, il se peindrait sous elle, vivant et invisible — l'écran
- * d'appel est alors le seul point de retour qui passe au-dessus (iOS : `CallReturnPoint.showsBubble`).
+ * iOS `IncomingCallAnswer`, Android `CallInAppBannerRule.landing`) : ma caméra choisie et non refusée par le navigateur
+ * part ⇒ vignette ; appel audio, caméra coupée ou refusée ⇒ bandeau. Sauf sous une modale qui couvre l'écran
+ * (#25914) : réduit, il se peindrait sous elle, vivant et invisible — l'écran d'appel est alors le seul point de retour
+ * qui passe au-dessus (iOS : `CallReturnPoint.showsBubble`). La relève du cadre ne part que vers la vignette.
  */
-export const bannerAnswerLanding = ({ isVideo, cameraOn, screenCovered }: { readonly isVideo: boolean; readonly cameraOn: boolean; readonly screenCovered: boolean }): Extract<CallDisplay, 'pill' | 'bubble' | 'full'> => {
+export const bannerAnswerLanding = ({
+  isVideo,
+  choice,
+  cameraRefused,
+  screenCovered,
+}: {
+  readonly isVideo: boolean;
+  readonly choice: IncomingChoice;
+  readonly cameraRefused: boolean;
+  readonly screenCovered: boolean;
+}): Extract<CallDisplay, 'pill' | 'bubble' | 'full'> => {
   if (screenCovered) return 'full';
-  return isVideo && cameraOn ? 'bubble' : 'pill';
+  return isVideo && choice.cameraOn && !cameraRefused ? 'bubble' : 'pill';
 };

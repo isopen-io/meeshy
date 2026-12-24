@@ -47,11 +47,51 @@ describe('lazyNegotiation — codecs et descriptions envoyées, chargé à la de
     expect(sent.map(sdpOf)).toEqual(['v=0+reglee']);
   });
 
-  test('un candidat ICE n attend jamais le chunk', () => {
+  test('un candidat ICE sans description en attente n attend jamais le chunk', () => {
     const { load } = heldLoad();
     const { sent, send } = wire();
     void lazyNegotiation(load).shaped(send)(candidate);
     expect(sent).toEqual([candidate]);
+  });
+
+  test('un candidat ne double jamais la description qui attend le chunk : le pair reçoit l offre AVANT ses candidats', async () => {
+    const { load, pending } = heldLoad();
+    const { sent, send } = wire();
+    const shaped = lazyNegotiation(load).shaped(send);
+    const delivery = shaped(offer());
+    void shaped(candidate);
+    await settle();
+    expect(sent).toEqual([]);
+    pending[0]?.resolve();
+    await delivery;
+    await settle();
+    expect(sent.map((signal) => signal.type)).toEqual(['offer', 'ice-candidate']);
+  });
+
+  test('chunk absent, l ordre tient aussi : l offre telle quelle, puis ses candidats', async () => {
+    const { load, pending } = heldLoad();
+    const { sent, send } = wire();
+    const shaped = lazyNegotiation(load).shaped(send);
+    const delivery = shaped(offer());
+    void shaped(candidate);
+    pending[0]?.reject();
+    await delivery;
+    await settle();
+    expect(sent.map((signal) => signal.type)).toEqual(['offer', 'ice-candidate']);
+  });
+
+  test('une description partie telle quelle (chunk absent) est renvoyée telle quelle, même le chunk arrivé', async () => {
+    const { load, pending } = heldLoad();
+    const { sent, send } = wire();
+    const shaped = lazyNegotiation(load).shaped(send);
+    const signal = offer();
+    const first = shaped(signal);
+    pending[0]?.reject();
+    await first;
+    const resend = shaped(signal);
+    pending[1]?.resolve();
+    await resend;
+    expect(sent.map(sdpOf)).toEqual(['v=0', 'v=0']);
   });
 
   test('une fois chargé, la description part tout de suite, réglée', async () => {
