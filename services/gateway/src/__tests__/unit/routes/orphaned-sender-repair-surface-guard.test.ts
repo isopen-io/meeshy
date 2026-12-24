@@ -182,7 +182,9 @@ const SOCKETIO_SURFACES: Record<string, Classification> = {
   // en UNE fonction partagée. Le cliquet l'a vu dans les deux sens, et c'est ce
   // pour quoi il existe : une surface neuve non déclarée, et un compte devenu
   // faux chez celle qui a perdu ses lectures.
-  'MeeshySocketIOManager.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
+  // #21818 — 3 → 1 : les deux annonces d'échec passent par la même audience
+  // (`protectedPieceEvents.ts` → `flooredAudience.ts`), sans lecture à elles.
+  'MeeshySocketIOManager.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // La lecture extraite des deux canaux frères : `conversationId` plus les sept
   // colonnes de protection du porteur, et RIEN de l'expéditeur.
   'flooredAudience.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },

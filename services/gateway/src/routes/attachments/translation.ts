@@ -10,6 +10,7 @@ import { attachmentTranslateSelect } from '../../services/attachments/attachment
 import { resolveAttachmentReadVerdict, denyAttachmentRead } from '../../services/attachments/attachmentReadVerdict';
 import { serverReadsAttachmentCarrier } from '../../services/attachments/attachmentCarrierServerReadable';
 import { attachmentSideContentIsProducible } from '../../services/attachments/attachmentSideContentAdmission';
+import { pieceReaderOf, sideContentProducibleForReader } from '../../services/attachments/protectedPieceOpening';
 import { messageAttachmentSchema, errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import type { AttachmentParams, TranslateBody, TranscribeBody } from './types';
 import { voiceTranslatedAudioSchema } from '../voice/types';
@@ -140,7 +141,7 @@ export async function registerTranslationRoutes(
             ...errorResponseSchema
           },
           403: {
-            description: 'Access denied - user does not own attachment',
+            description: 'Access denied, consent missing, end-to-end encrypted attachment (E2EE_NOT_TRANSLATABLE), or protected attachment not opened yet by the caller (PROTECTED_NOT_TRANSLATABLE)',
             ...errorResponseSchema
           },
           404: {
@@ -221,11 +222,19 @@ export async function registerTranslationRoutes(
           // Le clonage suit l'accord de l'AUTEUR, lu par `AttachmentTranslateService`, pas celui de qui demande (#26323).
         }
 
+        // #21818 — traduire une pièce la transcrit et range son texte : la règle de `transcribe`, ci-dessous.
+        if (!(await sideContentProducibleForReader(prisma, { attachmentId, reader: pieceReaderOf(authContext) }))) {
+          return sendForbidden(reply, 'PROTECTED_NOT_TRANSLATABLE', { code: 'PROTECTED_NOT_TRANSLATABLE', message: 'Protected attachments cannot be translated before they are opened' });
+        }
+
+        // Une tâche asynchrone garde chez le traducteur le vocal et son texte : une pièce protégée se traduit dans la réponse.
+        const mayOutliveTheRequest = await attachmentSideContentIsProducible(prisma, attachmentId);
+
         const result = await translateService.translate(userId, attachmentId, {
           targetLanguages: body.targetLanguages,
           sourceLanguage: body.sourceLanguage,
           generateVoiceClone: body.generateVoiceClone,
-          async: body.async,
+          async: mayOutliveTheRequest ? body.async : false,
           webhookUrl: body.webhookUrl,
           priority: body.priority
         }, attachment);
@@ -337,7 +346,7 @@ export async function registerTranslationRoutes(
             ...errorResponseSchema
           },
           403: {
-            description: 'Feature not enabled, or access denied to this attachment (caller is not a member of its conversation)',
+            description: 'Feature not enabled, access denied to this attachment (caller is not a member of its conversation), or protected attachment not opened yet by the caller (PROTECTED_NOT_TRANSCRIBABLE)',
             ...errorResponseSchema
           },
           404: {
@@ -423,8 +432,10 @@ export async function registerTranslationRoutes(
         // ÉCRITE en clair dans une colonne que les sauvegardes emportent
         // (cycle 127 — « que reste-t-il de fait que ce nettoyage ne défait
         // pas ? »).
-        if (!(await attachmentSideContentIsProducible(prisma, attachmentId))) {
-          return sendForbidden(reply, 'PROTECTED_NOT_TRANSCRIBABLE', { code: 'PROTECTED_NOT_TRANSCRIBABLE', message: 'Protected attachments cannot be transcribed' });
+        //
+        // #21818 — protégée, elle s'ouvre d'abord : ce lecteur l'a-t-il fait ?
+        if (!(await sideContentProducibleForReader(prisma, { attachmentId, reader: pieceReaderOf(authContext) }))) {
+          return sendForbidden(reply, 'PROTECTED_NOT_TRANSCRIBABLE', { code: 'PROTECTED_NOT_TRANSCRIBABLE', message: 'Protected attachments cannot be transcribed before they are opened' });
         }
 
         const existingData = await translationService.getAttachmentWithTranscription(attachmentId);
