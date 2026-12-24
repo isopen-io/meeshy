@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import me.meeshy.feature.chat.R
 import me.meeshy.ui.component.kit.MeeshyChip
 import me.meeshy.ui.component.kit.MeeshyChipRow
@@ -107,8 +108,8 @@ class ComposerPanelFiltersGripComposeTest {
             { Offset(2f, 2f) },
             { Offset(right - 2f, 2f) },
             { Offset(right - 2f, bottom - 2f) },
-        ).forEach { from ->
-            assertThat(zone.pullUp(from)).isGreaterThan(70f)
+        ).forEachIndexed { index, from ->
+            assertWithMessage("point $index").that(zone.pullUp(from)).isGreaterThan(70f)
             zone.performTouchInput {
                 down(center)
                 repeat(12) { moveBy(Offset(0f, 10.dp.toPx()), delayMillis = 16) }
