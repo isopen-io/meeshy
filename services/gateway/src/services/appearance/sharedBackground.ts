@@ -10,6 +10,30 @@ export function servedSharedBackground(stored: unknown): SharedBackground | null
   return background === null ? null : { v: APPEARANCE_VERSION, background };
 }
 
+/**
+ * Ce qu'une réponse en DÉCLARE, clé par clé : ouverte, elle laisserait partir ce que
+ * personne n'a voulu servir ; incomplète, elle effacerait un champ du contrat.
+ */
+export const sharedBackgroundJsonSchema = {
+  type: 'object',
+  nullable: true,
+  properties: {
+    v: { type: 'integer' },
+    background: {
+      type: 'object',
+      properties: {
+        kind: { type: 'string' },
+        pack: { type: 'string' },
+        design: { type: 'string' },
+        color: { type: 'string' },
+        attachmentId: { type: 'string' },
+        veil: { type: 'number' },
+        blur: { type: 'integer' },
+      },
+    },
+  },
+} as const;
+
 /** Ce qui se voit, sans son voile ni son flou : les régler n'est pas changer de fond. */
 function identityOf({ background }: SharedBackground): string {
   switch (background.kind) {
