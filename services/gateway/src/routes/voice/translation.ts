@@ -102,6 +102,35 @@ async function ensureVoiceAttachmentTranscribable(
   return true;
 }
 
+/**
+ * Traduire un vocal le transcrit d'abord : les deux consentements, et celui du clonage quand l'appelant le demande.
+ * Mêmes gardes, même ordre et mêmes réponses que `POST /attachments/:id/translate`.
+ */
+async function ensureVoiceAttachmentTranslatable(
+  reply: FastifyReply,
+  prisma: PrismaClient,
+  userId: string,
+  generateVoiceClone: boolean | undefined
+): Promise<boolean> {
+  const consents = await new ConsentValidationService(prisma).getConsentStatus(userId);
+  if (!consents.canTranscribeAudio) {
+    sendForbidden(reply, 'AUDIO_TRANSCRIPTION_NOT_ENABLED', { message: 'You must enable audio transcription consent to translate audio' });
+    return false;
+  }
+
+  if (!consents.canTranslateAudio) {
+    sendForbidden(reply, 'AUDIO_TRANSLATION_NOT_ENABLED', { message: 'You must enable audio translation consent to translate audio' });
+    return false;
+  }
+
+  if (generateVoiceClone && !consents.canUseVoiceCloning) {
+    sendForbidden(reply, 'VOICE_CLONING_NOT_ENABLED', { message: 'You must enable voice cloning consent to use this feature' });
+    return false;
+  }
+
+  return true;
+}
+
 function errorResponse(reply: FastifyReply, error: unknown) {
   if (error instanceof AudioTranslateError) {
     return sendError(reply, isTranslatorNotFound(error) ? 404 : 500, error.code, { message: error.message });
@@ -182,8 +211,7 @@ export function registerTranslationRoutes(
           },
           generateVoiceClone: {
             type: 'boolean',
-            default: true,
-            description: 'Whether to clone the original voice in the translated audio'
+            description: 'Whether to clone the original voice in the translated audio. When omitted, the voice is cloned only if its owner allows it'
           }
         }
       },
@@ -215,7 +243,7 @@ export function registerTranslationRoutes(
           ...errorResponseSchema
         },
         403: {
-          description: 'End-to-end encrypted attachment: the server cannot translate it (E2EE_NOT_TRANSLATABLE)',
+          description: 'End-to-end encrypted attachment (E2EE_NOT_TRANSLATABLE), or consent missing: audio transcription (AUDIO_TRANSCRIPTION_NOT_ENABLED), audio translation (AUDIO_TRANSLATION_NOT_ENABLED), voice cloning when requested (VOICE_CLONING_NOT_ENABLED)',
           ...errorResponseSchema
         },
         404: {
@@ -284,6 +312,10 @@ export function registerTranslationRoutes(
         return;
       }
 
+      if (!(await ensureVoiceAttachmentTranslatable(reply, prisma, userId, generateVoiceClone))) {
+        return;
+      }
+
       const existingData = await translationService.getAttachmentWithTranscription(attachmentId!);
 
       if (!existingData) {
@@ -302,7 +334,7 @@ export function registerTranslationRoutes(
 
       const result = await translationService.translateAttachment(attachmentId!, {
         targetLanguages,
-        generateVoiceClone
+        generateVoiceClone: generateVoiceClone ?? true
       });
 
       if (!result) {
@@ -360,8 +392,7 @@ export function registerTranslationRoutes(
           },
           generateVoiceClone: {
             type: 'boolean',
-            default: true,
-            description: 'Whether to clone the original voice in the translated audio'
+            description: 'Whether to clone the original voice in the translated audio. When omitted, the voice is cloned only if its owner allows it'
           },
           webhookUrl: {
             type: 'string',
@@ -407,7 +438,7 @@ export function registerTranslationRoutes(
           ...errorResponseSchema
         },
         403: {
-          description: 'End-to-end encrypted attachment: the server cannot translate it (E2EE_NOT_TRANSLATABLE)',
+          description: 'End-to-end encrypted attachment (E2EE_NOT_TRANSLATABLE), or consent missing: audio transcription (AUDIO_TRANSCRIPTION_NOT_ENABLED), audio translation (AUDIO_TRANSLATION_NOT_ENABLED), voice cloning when requested (VOICE_CLONING_NOT_ENABLED)',
           ...errorResponseSchema
         },
         404: {
@@ -484,9 +515,13 @@ export function registerTranslationRoutes(
         return;
       }
 
+      if (!(await ensureVoiceAttachmentTranslatable(reply, prisma, userId, generateVoiceClone))) {
+        return;
+      }
+
       const result = await translationService.translateAttachment(attachmentId!, {
         targetLanguages,
-        generateVoiceClone
+        generateVoiceClone: generateVoiceClone ?? true
       });
 
       if (!result) {

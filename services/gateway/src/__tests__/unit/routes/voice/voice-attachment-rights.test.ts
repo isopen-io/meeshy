@@ -21,6 +21,8 @@ type World = {
   readonly member?: boolean;
   readonly status?: Row;
   readonly user?: Row;
+  readonly audio?: Row;
+  readonly payload?: Row;
   readonly failing?: 'messageAttachment' | 'message' | 'participant' | 'user';
 };
 
@@ -45,7 +47,7 @@ const ROUTES = [
 async function ask(url: string, world: World = {}) {
   const service = {
     getAttachmentWithTranscription: jest.fn(async () => ({ attachment: { id: PIECE }, transcription: null, translatedAudios: [] })),
-    translateAttachment: jest.fn(async () => ({ taskId: 't', attachment: { id: PIECE } })),
+    translateAttachment: jest.fn(async (_id: string, _options: Row) => ({ taskId: 't', attachment: { id: PIECE } })),
     transcribeAttachment: jest.fn(async () => ({ taskId: 't', attachment: { id: PIECE } })),
   };
   const message = {
@@ -65,17 +67,17 @@ async function ask(url: string, world: World = {}) {
     participant: { findFirst: read('participant', () => (world.member === false ? null : { id: 'p1', userId: READER, joinedAt: new Date(0) })) },
     messageStatusEntry: { findFirst: jest.fn(async () => world.status ?? null) },
     user: { findUnique: read('user', (query) => selected({ ...CONSENTED, ...world.user }, query)) },
-    userPreferences: { findUnique: jest.fn(async () => null) },
+    userPreferences: { findUnique: jest.fn(async () => (world.audio ? { audio: world.audio } : null)) },
   };
   const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
   app.decorate('authenticate', async (request) => {
     (request as { user?: unknown }).user = { userId: READER };
   });
   registerTranslationRoutes(app, {} as never, service as never, '/voice', prisma as never);
-  const response = await app.inject({ method: 'POST', url, payload: { attachmentId: PIECE, targetLanguages: ['fr'] } });
+  const response = await app.inject({ method: 'POST', url, payload: { attachmentId: PIECE, targetLanguages: ['fr'], ...world.payload } });
   await app.close();
   const asked = [service.getAttachmentWithTranscription, service.translateAttachment, service.transcribeAttachment].reduce((total, call) => total + call.mock.calls.length, 0);
-  return { status: response.statusCode, body: response.json() as Row, text: response.body, asked };
+  return { status: response.statusCode, body: response.json() as Row, text: response.body, asked, translated: service.translateAttachment.mock.calls };
 }
 
 describe.each(ROUTES)('%s', (url, code, accepted) => {
@@ -121,6 +123,37 @@ describe.each(ROUTES)('%s', (url, code, accepted) => {
     expect(status).toBe(500);
     expect(body).toMatchObject({ success: false, error: 'INTERNAL_ERROR' });
     expect(text).not.toContain('mongodb');
+    expect(asked).toBe(0);
+  });
+});
+
+describe.each(ROUTES.slice(0, 2))('%s, avant d’envoyer un vocal à traduire', (url, _code, accepted) => {
+  const ADULT = { birthDate: new Date('1980-01-01'), voiceProfileConsentAt: new Date(0), voiceCloningEnabledAt: new Date(0) };
+
+  it.each<[string, World, string]>([
+    ['la transcription', { user: { voiceDataConsentAt: null } }, 'AUDIO_TRANSCRIPTION_NOT_ENABLED'],
+    ['la traduction', { audio: { audioTranslationEnabled: false } }, 'AUDIO_TRANSLATION_NOT_ENABLED'],
+    ['le clonage qu’il demande', { payload: { generateVoiceClone: true } }, 'VOICE_CLONING_NOT_ENABLED'],
+  ])('sans consentement à %s, rien ne part', async (_name, world, error) => {
+    const { status, body, asked } = await ask(url, world);
+    expect(status).toBe(403);
+    expect(body).toMatchObject({ success: false, error });
+    expect(asked).toBe(0);
+  });
+
+  it.each<[string, World, boolean]>([
+    ['sans rien dire du clonage', {}, true],
+    ['sans clonage', { payload: { generateVoiceClone: false } }, false],
+    ['avec un clonage consenti', { user: ADULT, payload: { generateVoiceClone: true } }, true],
+  ])('un vocal demandé %s part au service', async (_name, world, generateVoiceClone) => {
+    const { status, translated } = await ask(url, world);
+    expect(status).toBe(accepted);
+    expect(translated).toEqual([[PIECE, { targetLanguages: ['fr'], generateVoiceClone }]]);
+  });
+
+  it('un consentement illisible ne vaut pas accord', async () => {
+    const { status, asked } = await ask(url, { failing: 'user' });
+    expect(status).toBe(500);
     expect(asked).toBe(0);
   });
 });

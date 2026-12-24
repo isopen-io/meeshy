@@ -75,7 +75,9 @@ Réponses du chemin `attachmentId` :
 | pièce inconnue, d'une autre conversation, ou qui n'est plus lisible par l'appelant | les trois | 404 `NOT_FOUND`, même corps |
 | message chiffré de bout en bout | `/translate`, `/translate/async` | 403 `E2EE_NOT_TRANSLATABLE` |
 | message chiffré de bout en bout | `/transcribe` | 403 `E2EE_NOT_TRANSCRIBABLE` |
-| transcription audio non consentie par l'appelant | `/transcribe` | 403 `AUDIO_TRANSCRIPTION_NOT_ENABLED` |
+| transcription audio non consentie par l'appelant | les trois | 403 `AUDIO_TRANSCRIPTION_NOT_ENABLED` |
+| traduction audio non consentie par l'appelant | `/translate`, `/translate/async` | 403 `AUDIO_TRANSLATION_NOT_ENABLED` |
+| clonage demandé sans consentement au clonage | `/translate`, `/translate/async` | 403 `VOICE_CLONING_NOT_ENABLED` |
 | vocal à vue unique, flouté ou éphémère | `/transcribe` | 403 `PROTECTED_NOT_TRANSCRIBABLE` |
 
 ### `analysis.ts`
