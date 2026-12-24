@@ -10,7 +10,8 @@ import {
   KERNEL_LIMITS,
   type KernelFolder,
 } from '@meeshy/shared/types/kernel-kept';
-import type { KernelPrisma } from './KernelVaultService';
+import type { Prisma } from '@meeshy/shared/prisma/client';
+import type { KernelPrisma } from './kernel-writes';
 
 export type KernelKeptFolder = typeof KERNEL_KEPT_FOLDER;
 export type KernelFolderKey = { readonly folder: KernelKeptFolder; readonly wrappedKey: string };
@@ -83,9 +84,37 @@ const MIB = 1024 * 1024;
  */
 const pageBudget = (folder: KernelFolder): number => (folder === KERNEL_KEPT_FOLDER ? 2 : 16) * MIB;
 
-export const KERNEL_ITEM_SELECT = {
+const KERNEL_ITEM_SELECT = {
   id: true, clientItemId: true, category: true, cipherSize: true, partCount: true, encryptedManifest: true, wrappedDek: true, createdAt: true,
+  state: true, depositSeal: true, depositKeyId: true, depositUnreadableAt: true,
 } as const;
+
+/** Les états qu'une lecture peut servir : un client qui ne sait pas lire un dépôt (#25158) n'en reçoit aucun, et ne les compte pas. */
+export const readableStates = (deposits: boolean): string[] => (deposits ? ['COMMITTED', 'DEPOSITED'] : ['COMMITTED']);
+
+type ReadRow = Prisma.KernelItemGetPayload<{ select: typeof KERNEL_ITEM_SELECT }>;
+type DepositFields = 'state' | 'depositSeal' | 'depositKeyId' | 'depositUnreadableAt';
+type ServedItem = Omit<ReadRow, DepositFields | 'wrappedDek'> & {
+  readonly wrappedDek?: string;
+  readonly origin?: 'deposit';
+  readonly depositSeal?: string;
+  readonly depositKeyId?: string;
+  readonly unreadable?: boolean;
+};
+
+/** Une ligne telle qu'elle sort. Second verrou : l'état se relit ici, pas seulement dans le filtre. */
+function servedItem({ state, depositSeal, depositKeyId, depositUnreadableAt, wrappedDek, ...common }: ReadRow, deposits: boolean): ServedItem | null {
+  if (!readableStates(deposits).includes(state)) return null;
+  if (state === 'COMMITTED') return { ...common, wrappedDek };
+  const key = depositKeyId ? { depositSeal, depositKeyId, unreadable: Boolean(depositUnreadableAt) } : { wrappedDek };
+  return { ...common, origin: 'deposit', ...key };
+}
+
+/** Un élément gardé, dans la forme de la liste ; `null` : absent, en cours, ou d'un état que ce client ne lit pas. */
+export async function kernelItemServed(prisma: KernelPrisma, id: string, deposits: boolean) {
+  const row = await prisma.kernelItem.findFirst({ where: { id, state: { in: readableStates(deposits) } }, select: KERNEL_ITEM_SELECT });
+  return row && servedItem(row, deposits);
+}
 
 /**
  * Combien de lignes tiennent dans le budget, une au moins. Une ligne sans poids
@@ -103,11 +132,10 @@ function rowsWithin(folder: KernelFolder, rows: ReadonlyArray<{ manifestBytes: n
 export async function kernelItemPage(
   prisma: KernelPrisma,
   scope: { vaultId: string; epoch: number; category: KernelFolder },
-  cursor: string | null,
-  limit: number,
+  { cursor, limit, deposits }: { readonly cursor: string | null; readonly limit: number; readonly deposits: boolean },
 ) {
   const weighed = await prisma.kernelItem.findMany({
-    where: { ...scope, state: 'COMMITTED', ...(cursor ? { id: { lt: cursor } } : {}) },
+    where: { ...scope, state: { in: readableStates(deposits) }, ...(cursor ? { id: { lt: cursor } } : {}) },
     orderBy: { id: 'desc' },
     take: limit + 1,
     select: { id: true, manifestBytes: true },
@@ -115,7 +143,8 @@ export async function kernelItemPage(
   const page = weighed.slice(0, limit);
   const ids = page.slice(0, rowsWithin(scope.category, page)).map(({ id }) => id);
   if (ids.length === 0) return { items: [], hasMore: false, nextCursor: null };
-  const items = await prisma.kernelItem.findMany({ where: { id: { in: ids }, vaultId: scope.vaultId }, orderBy: { id: 'desc' }, select: KERNEL_ITEM_SELECT });
+  const rows = await prisma.kernelItem.findMany({ where: { id: { in: ids }, vaultId: scope.vaultId }, orderBy: { id: 'desc' }, select: KERNEL_ITEM_SELECT });
+  const items = rows.map((row) => servedItem(row, deposits)).filter((item) => item !== null);
   const hasMore = weighed.length > ids.length;
   // Le curseur suit la dernière ligne PESÉE : supprimée entre les deux lectures, elle n'en cache aucune autre.
   return { items, hasMore, nextCursor: hasMore ? ids[ids.length - 1]! : null };

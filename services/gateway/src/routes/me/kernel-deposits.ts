@@ -1,16 +1,29 @@
 /**
  * `/me/kernel/deposit*` — ajouter au Kernel sans code (#25158, § 6.4).
  *
- * FERMÉ : chaque route répond 503, comme une passerelle sans Kernel, et les
- * appareils passent par le code. Les contrats, eux, sont posés : corps dans
- * `@meeshy/shared/types/kernel-deposit`, réponses ci-dessous. Un détail de refus
- * (`retryAfter`, le réglage courant) s'étale à la RACINE du corps, comme partout.
+ * Le compte suffit pour DÉPOSER (C à F, avec le jeton de l'élément) ; la session
+ * du Kernel est exigée pour tout le reste. Corps : `@meeshy/shared/types/kernel-deposit`.
+ * Un détail de refus (`retryAfter`, le réglage courant) s'étale à la RACINE du corps.
  */
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { KERNEL_FOLDERS } from '@meeshy/shared/types/kernel-kept';
-import { KERNEL_MAX_PART_BYTES } from '../../services/kernel/KernelVaultService';
-import { sendError } from '../../utils/response.js';
+import {
+  KERNEL_DEPOSIT_LIMITS,
+  KERNEL_DEPOSIT_TOKEN_HEADER,
+  kernelDepositConvertBody,
+  kernelDepositCreateBody,
+  kernelDepositDiscardBody,
+  kernelDepositKeyBody,
+  kernelDepositSettingBody,
+} from '@meeshy/shared/types/kernel-deposit';
+import { KernelDepositService } from '../../services/kernel/KernelDepositService';
+import { kernelDepositsEnabled } from '../../services/kernel/kernel-deposit-store';
+import { KernelServiceError } from '../../services/kernel/kernel-errors';
+import { kernelDepositBudget } from '../../utils/kernel-deposit-budget';
+import { validatePagination } from '../../utils/pagination';
+import { sendSuccess } from '../../utils/response.js';
+import { acceptKernelParts, headerOf, kernelHandler, kernelRuntime, partsArePresent, type KernelRoutesOptions } from './kernel-http';
 
 const text = { type: 'string' } as const;
 const flag = { type: 'boolean' } as const;
@@ -46,23 +59,70 @@ export const KERNEL_DEPOSIT_SCHEMAS = {
   discard: route('Remove the deposits no device could open', object({ discarded: ids })),
 };
 
-export default async function kernelDepositMeRoutes(fastify: FastifyInstance) {
-  fastify.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: KERNEL_MAX_PART_BYTES }, (_request, body, done) => done(null, body));
+/** Le corps d'une route, lu par son schéma partagé ; mal formé, il se refuse avant toute lecture du coffre. */
+function read<T>(schema: { safeParse(value: unknown): { success: boolean; data?: T } }, body: unknown): T {
+  const { success, data } = schema.safeParse(body);
+  if (!success) throw new KernelServiceError('INVALID_INPUT', { reason: 'body' });
+  return data!;
+}
 
-  const closed = async (_request: FastifyRequest, reply: FastifyReply) => {
-    reply.header('Cache-Control', 'no-store');
-    return sendError(reply, 503, 'My Kernel deposits are not available', { code: 'KERNEL_UNAVAILABLE' });
-  };
+const tokenOf = (request: FastifyRequest): string | null => headerOf(request, KERNEL_DEPOSIT_TOKEN_HEADER);
+
+export default async function kernelDepositMeRoutes(fastify: FastifyInstance, options: KernelRoutesOptions = {}) {
+  const { store, effects, service: vaults } = kernelRuntime(fastify, options);
+  const enabled = options.depositsEnabled ?? kernelDepositsEnabled;
+  const deposits = vaults && new KernelDepositService({ prisma: fastify.prisma as never, vaults, effects, store, enabled, now: options.now, budget: kernelDepositBudget(fastify) });
+  acceptKernelParts(fastify);
+
+  const handle = kernelHandler(deposits);
+  /** A, C, D et E, que l'interrupteur ferme avant même de lire la demande. */
+  const adding: typeof handle = (run) => handle((call) => {
+    call.service.requireEnabled();
+    return run(call);
+  });
+  const partsPresent = partsArePresent(store);
   const onRequest = [fastify.authenticate];
-  const { keys, setting: settingSchema, create, part, commit, abandon, convert, unconverted, discard } = KERNEL_DEPOSIT_SCHEMAS;
+  const schemas = KERNEL_DEPOSIT_SCHEMAS;
 
-  fastify.post('/kernel/deposit-keys', { onRequest, schema: keys }, closed);
-  fastify.put('/kernel/deposit-setting', { onRequest, schema: settingSchema }, closed);
-  fastify.post('/kernel/deposits', { onRequest, schema: create }, closed);
-  fastify.put('/kernel/deposits/:id/parts/:n', { onRequest, schema: part }, closed);
-  fastify.post('/kernel/deposits/:id/commit', { onRequest, schema: commit }, closed);
-  fastify.delete('/kernel/deposits/:id', { onRequest, schema: abandon }, closed);
-  fastify.post('/kernel/deposits/convert', { onRequest, schema: convert }, closed);
-  fastify.get('/kernel/deposits/unconverted', { onRequest, schema: unconverted }, closed);
-  fastify.post('/kernel/deposits/discard', { onRequest, schema: discard }, closed);
+  fastify.post('/kernel/deposit-keys', { onRequest, schema: schemas.keys }, adding(async ({ userId, session, service, request, reply }) =>
+    sendSuccess(reply, await service.provisionKey(userId, session, read(kernelDepositKeyBody, request.body)))));
+
+  fastify.put('/kernel/deposit-setting', { onRequest, schema: schemas.setting }, handle(async ({ userId, session, service, request, reply }) =>
+    sendSuccess(reply, await service.changeSetting(userId, session, read(kernelDepositSettingBody, request.body)))));
+
+  fastify.post('/kernel/deposits', { onRequest, schema: schemas.create }, adding(async ({ userId, service, request, reply }) =>
+    sendSuccess(reply, await service.create(userId, read(kernelDepositCreateBody, request.body)))));
+
+  fastify.put('/kernel/deposits/:id/parts/:n', { onRequest, schema: schemas.part }, adding(async ({ userId, service, request, reply }) => {
+    const { id, n } = request.params as { id: string; n: string };
+    const part = Number(n);
+    await service.writePart(userId, id, tokenOf(request), part, request.body);
+    return sendSuccess(reply, { part });
+  }));
+
+  fastify.post('/kernel/deposits/:id/commit', { onRequest, schema: schemas.commit }, adding(async ({ userId, service, request, reply }) => {
+    const { id } = request.params as { id: string };
+    return sendSuccess(reply, await service.commit(userId, id, tokenOf(request), partsPresent));
+  }));
+
+  fastify.delete('/kernel/deposits/:id', { onRequest, schema: schemas.abandon }, handle(async ({ userId, service, request, reply }) => {
+    const { id } = request.params as { id: string };
+    await service.abandon(userId, id, tokenOf(request));
+    return sendSuccess(reply, { deleted: true });
+  }));
+
+  fastify.post('/kernel/deposits/convert', { onRequest, schema: schemas.convert }, handle(async ({ userId, session, service, request, reply }) =>
+    sendSuccess(reply, await service.convert(userId, session, read(kernelDepositConvertBody, request.body)))));
+
+  fastify.get('/kernel/deposits/unconverted', { onRequest, schema: schemas.unconverted }, handle(async ({ userId, session, service, request, reply }) => {
+    const { limit: asked, after } = (request.query ?? {}) as Record<string, unknown>;
+    const { batch } = KERNEL_DEPOSIT_LIMITS;
+    const { limit } = validatePagination(undefined, typeof asked === 'string' ? asked : undefined, { defaultLimit: batch, maxLimit: batch });
+    const cursor = typeof after === 'string' && /^[a-f0-9]{24}$/.test(after) ? after : null;
+    if (after !== undefined && !cursor) throw new KernelServiceError('INVALID_INPUT', { reason: 'after' });
+    return sendSuccess(reply, await service.unconverted(userId, session, { after: cursor, limit }));
+  }));
+
+  fastify.post('/kernel/deposits/discard', { onRequest, schema: schemas.discard }, handle(async ({ userId, session, service, request, reply }) =>
+    sendSuccess(reply, await service.discard(userId, session, read(kernelDepositDiscardBody, request.body).ids))));
 }

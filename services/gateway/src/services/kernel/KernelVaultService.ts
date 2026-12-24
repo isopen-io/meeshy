@@ -20,7 +20,6 @@
  * Les conséquences (pause, courriel, destruction) ne tombent qu'à l'échec
  * CONSTATÉ : un 3e essai juste n'envoie aucun courriel.
  */
-import { createHash, randomBytes } from 'node:crypto';
 import {
   KERNEL_DESTROY_AT,
   kernelAttemptPolicy,
@@ -39,15 +38,13 @@ import {
 } from '@meeshy/shared/types/kernel-kept';
 import type { KernelStateReason } from '@meeshy/shared/types/socketio-events/kernel';
 import {
-  KERNEL_ITEM_SELECT,
   ensureKeptFolderKey,
-  isClientItemId,
   isSealedKey,
   keptFolderKeys,
   kernelItemPage,
+  kernelItemServed,
   readKeptFolderKey,
-  partsMatchCipherSize,
-  sealedManifestBytes,
+  readableStates,
   type KernelFolderKey,
   type KernelKeptFolder,
 } from './kernel-kept-store';
@@ -66,13 +63,27 @@ import {
 import { conditionalWrite, settledWrite, unset, type KernelPrisma } from './kernel-writes';
 import { afterInterruption, interruptionRetryAt, interruptionsAreMany, interruptionsAreNotified, sameInterruptions, type KernelInterruptions } from './kernel-interruptions';
 import type { KernelEventType } from './kernel-journal';
-import { KERNEL_VAULT_QUOTA, kernelQuotaAllows } from './kernel-quota';
+import { KERNEL_VAULT_QUOTA } from './kernel-quota';
+import {
+  NO_DEPOSIT_SETTING,
+  commitSessionItem,
+  createSessionItem,
+  depositGrant,
+  depositStatus,
+  kernelDepositsEnabled,
+  readSessionItem,
+  requireFolderReady,
+  type SessionItemInput,
+} from './kernel-deposit-store';
+import { KernelServiceError, type KernelError } from './kernel-errors';
+import { hashKernelToken, newKernelToken } from './kernel-tokens';
 import { hasOpaqueShape, kernelCredentialId, type KernelOpaqueServer } from './KernelOpaqueServer';
-import type { Prisma } from '@meeshy/shared/prisma/client';
+import type { KernelDepositGrant, KernelDepositStatus } from '@meeshy/shared/types/kernel-deposit';
+import type { KernelItem } from '@meeshy/shared/prisma/client';
 
 export { KERNEL_CATEGORIES, isKernelCategory, isKernelFolder, type KernelCategory, type KernelFolder };
-export { KERNEL_PENDING_ATTEMPT_MS, KERNEL_VAULT_QUOTA, kernelPartKeys };
-export type { KernelPrisma };
+export { KERNEL_PENDING_ATTEMPT_MS, KERNEL_VAULT_QUOTA, KernelServiceError, hashKernelToken, kernelPartKeys };
+export type { KernelError, KernelPrisma };
 export type KernelTarget = 'VAULT' | KernelCategory;
 
 const OBJECT_ID = /^[a-f0-9]{24}$/;
@@ -91,25 +102,6 @@ export function isKernelTarget(value: unknown): value is KernelTarget {
 export const KERNEL_SESSION_TTL_MS = 15 * 60 * 1000;
 /** Taille maximale d'une part de blob. */
 export const KERNEL_MAX_PART_BYTES = 8 * 1024 * 1024;
-/** Nombre maximal de parts d'un élément (8 Mio × 512 = 4 Gio). */
-export const KERNEL_MAX_PARTS = 512;
-
-/** Les paliers de taille servis (aucune taille exacte ne sort du coffre). */
-export function kernelSizeBucket(bytes: number): number {
-  const KIB = 1024;
-  if (bytes <= 0) return 0;
-  let bucket = 64 * KIB;
-  while (bucket < bytes) bucket *= 2;
-  return bucket;
-}
-
-export function hashKernelToken(token: string): string {
-  return createHash('sha256').update(token, 'utf8').digest('hex');
-}
-
-function newToken(): string {
-  return randomBytes(32).toString('base64url');
-}
 
 // ── Contrats d'entrée / sortie ───────────────────────────────────────────────
 
@@ -200,29 +192,9 @@ type KernelVaultStatus =
       readonly categories: ReadonlyArray<{ category: KernelCategory; mode: 'INHERITED' | 'OWN_CODE'; itemCount: number }>;
       /** Les dossiers hors des quatre catégories (#26055), dans un champ À PART : un client livré refuse toute valeur neuve de `categories`. */
       readonly folders: ReadonlyArray<{ folder: KernelKeptFolder; ready: boolean; itemCount: number }>;
+      /** L'ajout sans code (#25158) ; absent d'un coffre pas encore prêt, et d'une passerelle plus ancienne. */
+      readonly deposit?: KernelDepositStatus;
     };
-
-export type KernelError =
-  | 'NO_VAULT'
-  | 'VAULT_EXISTS'
-  | 'VAULT_DESTROYED'
-  | 'LOCKED'
-  | 'ATTEMPT_IN_PROGRESS'
-  | 'NO_ATTEMPT'
-  | 'WRONG_CODE'
-  | 'CATEGORY_NOT_OWN_CODE'
-  | 'SESSION_REQUIRED'
-  | 'QUOTA_EXCEEDED'
-  | 'INVALID_INPUT';
-
-export class KernelServiceError extends Error {
-  constructor(
-    readonly code: KernelError,
-    readonly details: Record<string, unknown> = {}
-  ) {
-    super(code);
-  }
-}
 
 // ── Accès aux données (sous-ensemble de PrismaClient, pour les tests) ───────
 
@@ -232,12 +204,18 @@ export interface KernelVaultServiceOptions {
   readonly effects: KernelSideEffects;
   readonly destroyAt?: number;
   readonly now?: () => Date;
+  readonly depositsEnabled?: () => boolean;
 }
 
-export interface KernelSessionGrant {
+export interface KernelSession {
   readonly sessionToken: string;
   readonly expiresAt: string;
   readonly epoch: number;
+}
+
+export interface KernelSessionGrant extends KernelSession {
+  /** Le coffre, l'époque et les paires que l'appareil éprouve avant d'ajouter sans code (#25158). */
+  readonly deposit: KernelDepositGrant;
 }
 
 export interface KernelUnlockSuccess extends KernelSessionGrant {
@@ -264,6 +242,7 @@ export class KernelVaultService {
   private readonly effects: KernelSideEffects;
   readonly destroyAt: number;
   private readonly now: () => Date;
+  private readonly depositsEnabled: () => boolean;
 
   constructor(options: KernelVaultServiceOptions) {
     this.prisma = options.prisma;
@@ -271,15 +250,17 @@ export class KernelVaultService {
     this.effects = options.effects;
     this.destroyAt = options.destroyAt ?? KERNEL_DESTROY_AT;
     this.now = options.now ?? (() => new Date());
+    this.depositsEnabled = options.depositsEnabled ?? kernelDepositsEnabled;
   }
 
   // ── Lecture ────────────────────────────────────────────────────────────────
 
-  async status(userId: string): Promise<KernelStatus> {
-    return { ...(await this.vaultStatus(userId)), supportedFolders: SUPPORTED_FOLDERS };
+  /** `deposits` : ce client sait lire un dépôt ; les comptes sont ceux des lignes qu'IL recevrait. */
+  async status(userId: string, deposits = false): Promise<KernelStatus> {
+    return { ...(await this.vaultStatus(userId, deposits)), supportedFolders: SUPPORTED_FOLDERS };
   }
 
-  private async vaultStatus(userId: string): Promise<KernelVaultStatus> {
+  private async vaultStatus(userId: string, deposits: boolean): Promise<KernelVaultStatus> {
     const vault = await this.prisma.kernelVault.findUnique({ where: { userId } });
     if (!vault) return { state: 'NONE' };
     if (vault.state !== 'ACTIVE') {
@@ -287,7 +268,7 @@ export class KernelVaultService {
     }
     await this.settleExpiredAttempt(vault.id, userId);
     const fresh = await this.prisma.kernelVault.findUnique({ where: { userId } });
-    if (!fresh || fresh.state !== 'ACTIVE') return this.vaultStatus(userId);
+    if (!fresh || fresh.state !== 'ACTIVE') return this.vaultStatus(userId, deposits);
     const ledger = await this.ledgerFor(fresh.id);
     const now = this.now();
     const lockedUntil = ledger.lockedUntil && ledger.lockedUntil > now ? ledger.lockedUntil : null;
@@ -295,15 +276,16 @@ export class KernelVaultService {
     const keys = await this.prisma.kernelCategoryKey.findMany({ where: { vaultId: fresh.id } });
     const counts = await this.prisma.kernelItem.groupBy({
       by: ['category'],
-      where: { vaultId: fresh.id, state: 'COMMITTED', epoch: fresh.epoch },
+      where: { vaultId: fresh.id, state: { in: readableStates(deposits) }, epoch: fresh.epoch },
       _count: { _all: true },
     });
+    const ready = Boolean(fresh.opaqueRecord && fresh.wrappedMasterKey);
     const itemCountOf = (folder: KernelFolder) => counts.find((c) => c.category === folder)?._count._all ?? 0;
     return {
       state: 'ACTIVE',
       vaultId: fresh.id,
       epoch: fresh.epoch,
-      ready: Boolean(fresh.opaqueRecord && fresh.wrappedMasterKey),
+      ready,
       consecutiveFailures: ledger.consecutiveFailures,
       lockedUntil: lockedUntil?.toISOString() ?? null,
       unlockRetryAt: interruptionRetryAt(ledger, now)?.toISOString() ?? null,
@@ -322,6 +304,7 @@ export class KernelVaultService {
         };
       }),
       folders: [{ folder: KERNEL_KEPT_FOLDER, ready: keptFolderKeys(keys, fresh.epoch).length > 0, itemCount: itemCountOf(KERNEL_KEPT_FOLDER) }],
+      ...(ready ? { deposit: await depositStatus(this.prisma, fresh, keys, this.depositsEnabled()) } : {}),
     };
   }
 
@@ -344,7 +327,7 @@ export class KernelVaultService {
       // Conditionnelle : un autre appareil a pu recréer le coffre depuis la lecture, et ses clés ne s'effacent pas ici.
       await conditionalWrite(this.prisma, (tx) => tx.kernelVault.updateMany({
         where: { id: destroyed.id, state: 'DESTROYED', epoch: destroyed.epoch },
-        data: { state: 'ACTIVE', epoch: destroyed.epoch + 1, destroyedAt: null, destroyedReason: null, opaqueRecord: null, wrappedMasterKey: null },
+        data: { state: 'ACTIVE', epoch: destroyed.epoch + 1, destroyedAt: null, destroyedReason: null, opaqueRecord: null, wrappedMasterKey: null, ...NO_DEPOSIT_SETTING },
       }));
       vault = await this.prisma.kernelVault.findUnique({ where: { userId } });
       if (!vault || vault.state !== 'ACTIVE') throw new KernelServiceError('VAULT_DESTROYED');
@@ -396,7 +379,8 @@ export class KernelVaultService {
     await this.effects.recordSecurityEvent({
       userId, eventType: 'KERNEL_CREATED', severity: 'LOW', status: 'SUCCESS', description: 'My Kernel created', context: null,
     });
-    return this.openSession(vault.id, userId, vault.epoch, []);
+    const keys = await this.prisma.kernelCategoryKey.findMany({ where: { vaultId: vault.id } });
+    return { ...(await this.openSession(vault.id, userId, vault.epoch, [])), deposit: depositGrant(vault, keys, 'VAULT') };
   }
 
   // ── Ouverture ──────────────────────────────────────────────────────────────
@@ -427,7 +411,7 @@ export class KernelVaultService {
     const now = this.now();
     const known = await this.ledgerFor(vault.id);
     if (interruptionRetryAt(known, now)) throw this.busy(known, now);
-    const loginId = newToken();
+    const loginId = newKernelToken();
     const expiresAt = new Date(now.getTime() + KERNEL_PENDING_ATTEMPT_MS);
     // LA réservation, en UNE écriture conditionnelle : ni pause, ni essai en place. Un essai échu ne se recouvre pas :
     // il se constate d'abord, sinon il échapperait au compte.
@@ -508,6 +492,7 @@ export class KernelVaultService {
             wrappedKey: k.mode === 'OWN_CODE' ? null : k.wrappedKey,
           }] : [])),
           folders: keptFolderKeys(keys, vault.epoch),
+          deposit: depositGrant(vault, keys, target),
         },
       };
     }
@@ -525,6 +510,7 @@ export class KernelVaultService {
         wrappedMasterKey: null,
         categories: key ? [{ category: target, mode: 'OWN_CODE', wrappedKey: key.wrappedKey }] : [],
         folders: [],
+        deposit: depositGrant(vault, keys, target),
       },
     };
   }
@@ -658,8 +644,8 @@ export class KernelVaultService {
 
   // ── Sessions ───────────────────────────────────────────────────────────────
 
-  private async openSession(vaultId: string, userId: string, epoch: number, openedCategories: string[]): Promise<KernelSessionGrant> {
-    const token = newToken();
+  private async openSession(vaultId: string, userId: string, epoch: number, openedCategories: string[]): Promise<KernelSession> {
+    const token = newKernelToken();
     const expiresAt = new Date(this.now().getTime() + KERNEL_SESSION_TTL_MS);
     await this.prisma.kernelSession.create({
       data: { tokenHash: hashKernelToken(token), vaultId, userId, epoch, openedCategories, expiresAt },
@@ -813,7 +799,7 @@ export class KernelVaultService {
     if (!vault || vault.state === 'DESTROYED' || vault.epoch !== (asked === undefined ? vault.epoch : asked)) return null;
     const count = await settledWrite(this.prisma, (tx) => tx.kernelVault.updateMany({
       where: { id: vault.id, epoch: vault.epoch, state: { in: ['ACTIVE', 'DESTROYING'] } },
-      data: { state: 'DESTROYING', opaqueRecord: null, wrappedMasterKey: null, destroyedAt: erasedAt, destroyedReason: reason },
+      data: { state: 'DESTROYING', opaqueRecord: null, wrappedMasterKey: null, destroyedAt: erasedAt, destroyedReason: reason, ...NO_DEPOSIT_SETTING },
     }));
     return count === 1 ? { vaultId: vault.id, userId, epoch: vault.epoch, erasedAt, reason } : null;
   }
@@ -858,81 +844,33 @@ export class KernelVaultService {
     return ensureKeptFolderKey(this.prisma, session, key);
   }
 
-  async createItem(
-    userId: string,
-    sessionToken: string | null,
-    input: { clientItemId: string; category: string; encryptedManifest: string; wrappedDek: string; cipherSize: number; partCount: number }
-  ) {
-    const { category } = input;
-    if (!isKernelFolder(category)) throw new KernelServiceError('INVALID_INPUT', { reason: 'category' });
-    if (!isClientItemId(input.clientItemId)) throw new KernelServiceError('INVALID_INPUT', { reason: 'clientItemId' });
-    if (!isSealedKey(input.wrappedDek)) throw new KernelServiceError('INVALID_INPUT', { reason: 'wrappedDek' });
-    if (!Number.isInteger(input.partCount) || input.partCount < 1 || input.partCount > KERNEL_MAX_PARTS) throw new KernelServiceError('INVALID_INPUT', { reason: 'partCount' });
-    if (!partsMatchCipherSize(input.partCount, input.cipherSize)) {
-      throw new KernelServiceError('INVALID_INPUT', { reason: 'cipherSize' });
-    }
-    const manifestBytes = sealedManifestBytes(input.encryptedManifest);
-    if (manifestBytes === null) throw new KernelServiceError('INVALID_INPUT', { reason: 'manifest' });
-    const session = await this.requireCategoryAccess(userId, sessionToken, category);
-    if (category === KERNEL_KEPT_FOLDER) {
-      const keys = await this.prisma.kernelCategoryKey.findMany({ where: { vaultId: session.vaultId, category } });
-      if (keptFolderKeys(keys, session.epoch).length === 0) throw new KernelServiceError('INVALID_INPUT', { reason: 'folder-not-ready' });
-    }
-    const place = { vaultId: session.vaultId, clientItemId: input.clientItemId };
-    const existing = await this.prisma.kernelItem.findFirst({ where: place });
-    const cipherSize = kernelSizeBucket(input.cipherSize);
-    if (!existing && !(await kernelQuotaAllows(this.prisma, session, cipherSize))) throw new KernelServiceError('QUOTA_EXCEEDED', KERNEL_VAULT_QUOTA);
-    const item = existing ?? (await this.insertItem({
-      ...place,
-      category,
-      storageKey: '',
-      cipherSize,
-      partCount: input.partCount,
-      encryptedManifest: input.encryptedManifest,
-      manifestBytes,
-      wrappedDek: input.wrappedDek,
-      state: 'PENDING',
-      epoch: session.epoch,
-    }));
-    // La réponse livre la clé de l'élément : elle ne sort que par le dossier où il est rangé.
-    if (item.category !== category) throw new KernelServiceError('INVALID_INPUT', { reason: 'clientItemId' });
-    if (item.storageKey) return item;
-    return this.prisma.kernelItem.update({ where: { id: item.id }, data: { storageKey: `kernel/${session.vaultId}/${item.id}` } });
-  }
-
-  /** Deux envois simultanés du même élément : l'unicité tranche, le perdant reçoit la ligne du gagnant. */
-  private async insertItem(data: Prisma.KernelItemUncheckedCreateInput) {
-    try {
-      return await this.prisma.kernelItem.create({ data });
-    } catch (error) {
-      const winner = await this.prisma.kernelItem.findFirst({ where: { vaultId: data.vaultId, clientItemId: data.clientItemId } });
-      if (winner) return winner;
-      throw error;
-    }
+  async createItem(userId: string, sessionToken: string | null, input: SessionItemInput): Promise<KernelItem> {
+    const item = readSessionItem(input);
+    const session = await this.requireCategoryAccess(userId, sessionToken, item.category);
+    await requireFolderReady(this.prisma, session, item.category);
+    return createSessionItem(this.prisma, session, item, (keys) => this.effects.removeBlobs(keys));
   }
 
   async itemForWrite(userId: string, sessionToken: string | null, itemId: string) {
     const item = await this.itemOf(userId, sessionToken, itemId);
     if (item.state !== 'PENDING') throw new KernelServiceError('INVALID_INPUT', { reason: 'committed' });
+    if (item.depositKeyId) throw new KernelServiceError('INVALID_INPUT', { reason: 'deposit' });
     return item;
   }
 
   async commitItem(userId: string, sessionToken: string | null, itemId: string, partsPresent: (item: { storageKey: string; partCount: number }) => Promise<boolean>) {
-    const item = await this.itemOf(userId, sessionToken, itemId);
-    if (item.state === 'COMMITTED') return item;
-    if (!(await partsPresent(item))) throw new KernelServiceError('INVALID_INPUT', { reason: 'missing-parts' });
-    return this.prisma.kernelItem.update({ where: { id: item.id }, data: { state: 'COMMITTED', committedAt: this.now() } });
+    return commitSessionItem(this.prisma, await this.itemOf(userId, sessionToken, itemId), this.now(), partsPresent);
   }
 
-  async listItems(userId: string, sessionToken: string | null, category: KernelFolder, cursor: string | null, limit: number) {
+  async listItems(userId: string, sessionToken: string | null, category: KernelFolder, cursor: string | null, limit: number, deposits = false) {
     const { vaultId, epoch } = await this.requireCategoryAccess(userId, sessionToken, category);
-    return kernelItemPage(this.prisma, { vaultId, epoch, category }, cursor, limit);
+    return kernelItemPage(this.prisma, { vaultId, epoch, category }, { cursor, limit, deposits });
   }
 
-  /** Une ligne validée, dans la forme de la liste ; un dépôt en cours répond comme un élément absent. */
-  async committedItem(userId: string, sessionToken: string | null, itemId: string) {
+  /** Une ligne gardée, dans la forme de la liste ; un ajout en cours répond comme un élément absent. */
+  async keptItem(userId: string, sessionToken: string | null, itemId: string, deposits: boolean) {
     const { id } = await this.itemOf(userId, sessionToken, itemId);
-    const item = await this.prisma.kernelItem.findFirst({ where: { id, state: 'COMMITTED' }, select: KERNEL_ITEM_SELECT });
+    const item = await kernelItemServed(this.prisma, id, deposits);
     if (!item) throw new KernelServiceError('INVALID_INPUT', { reason: 'not-found' });
     return item;
   }
@@ -957,7 +895,8 @@ export class KernelVaultService {
 
   // ── Interne ────────────────────────────────────────────────────────────────
 
-  private async activeVault(userId: string) {
+  /** Le coffre en place et prêt : seul il s'ouvre, et seul il reçoit un dépôt. */
+  async activeVault(userId: string) {
     const vault = await this.prisma.kernelVault.findUnique({ where: { userId } });
     if (!vault) throw new KernelServiceError('NO_VAULT');
     if (vault.state !== 'ACTIVE') throw new KernelServiceError('VAULT_DESTROYED');

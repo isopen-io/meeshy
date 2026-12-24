@@ -11,7 +11,22 @@ import type { KernelPrisma } from './kernel-writes';
 
 export const KERNEL_VAULT_QUOTA = { items: 10_000, bytes: 20 * 1024 ** 3 } as const;
 
-export async function kernelQuotaAllows(prisma: KernelPrisma, vault: { readonly vaultId: string; readonly epoch: number }, addedBytes: number): Promise<boolean> {
+/** Les paliers de taille servis (aucune taille exacte ne sort du coffre). */
+export function kernelSizeBucket(bytes: number): number {
+  const KIB = 1024;
+  if (bytes <= 0) return 0;
+  let bucket = 64 * KIB;
+  while (bucket < bytes) bucket *= 2;
+  return bucket;
+}
+
+/** `replacedBytes` : le palier de la ligne que celle-ci remplace ; un coffre plein la laisse passer à taille égale. */
+export async function kernelQuotaAllows(
+  prisma: KernelPrisma,
+  vault: { readonly vaultId: string; readonly epoch: number },
+  addedBytes: number,
+  replacedBytes?: number,
+): Promise<boolean> {
   const buckets = await prisma.kernelItem.groupBy({
     by: ['cipherSize'],
     where: { vaultId: vault.vaultId, epoch: vault.epoch },
@@ -19,5 +34,6 @@ export async function kernelQuotaAllows(prisma: KernelPrisma, vault: { readonly 
   });
   const items = buckets.reduce((total, bucket) => total + bucket._count._all, 0);
   const bytes = buckets.reduce((total, bucket) => total + bucket.cipherSize * bucket._count._all, 0);
-  return items < KERNEL_VAULT_QUOTA.items && bytes + addedBytes <= KERNEL_VAULT_QUOTA.bytes;
+  const added = replacedBytes === undefined ? { items: 1, bytes: addedBytes } : { items: 0, bytes: addedBytes - replacedBytes };
+  return items + added.items <= KERNEL_VAULT_QUOTA.items && bytes + added.bytes <= KERNEL_VAULT_QUOTA.bytes;
 }
