@@ -114,7 +114,7 @@ private struct KernelKeepFlowModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .sheet(item: $coordinator.kernelBatch) { batch in
-                KernelKeepSheet(batch: batch)
+                KernelKeepSheet(batch: batch, isStillAsked: { [weak coordinator] in coordinator?.kernelBatch?.id == batch.id })
                     .preferredColorScheme(colorScheme)
             }
             // G4 (#22451) : une publication à plusieurs médias demande d'abord

@@ -279,7 +279,52 @@ final class KernelKeepRemovalTests: XCTestCase {
         }
     }
 
+    // MARK: - Disparaître un instant
+
+    /// La feuille présentée pendant que « Plus… » se ferme, ou couverte par un appel, disparaît puis revient : ce qu'on
+    /// garde ne se perd pas, et le code tapé ensuite le garde.
+    func test_hiddenThenBack_whileStillAsked_keepsEverythingOnceOpened() async throws {
+        let scene = try await scene(photos(2), isStillAsked: { true })
+        try await cover(scene)
+
+        _ = await scene.model.unlock(code: "code-du-kernel-1")
+        for _ in 0..<100 where scene.announcer.toasts.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+
+        XCTAssertEqual(scene.announcer.toasts.map(\.message), [KernelKeepCopy.kept(count: 2)])
+        XCTAssertEqual(scene.closings.count, 1)
+        scene.screen.dismount()
+    }
+
+    /// Le Kernel ouvert quand la feuille disparaît se referme ; revenue, elle redemande le code et garde.
+    func test_hiddenWhileOpen_erasesTheKeys_thenKeepsAfterTheCodeIsTypedAgain() async throws {
+        let scene = try await scene(photos(1), isStillAsked: { true })
+        scene.model.setupInProgress = true
+        _ = await scene.model.unlock(code: "code-du-kernel-1")
+        XCTAssertTrue(scene.model.isOpen)
+
+        try await cover(scene) { XCTAssertFalse(scene.model.isOpen, "les clés ne survivent pas à la feuille cachée") }
+        scene.model.setupInProgress = false
+        _ = await scene.model.unlock(code: "code-du-kernel-1")
+        for _ in 0..<100 where scene.announcer.toasts.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+
+        XCTAssertEqual(scene.announcer.toasts.map(\.message), [KernelKeepCopy.keptToast(in: .image).message])
+        scene.screen.dismount()
+    }
+
     // MARK: - Fabriques
+
+    /// Couvre la feuille d'un plein écran, comme un appel, puis la découvre.
+    private func cover(_ scene: Scene, during: @MainActor () -> Void = {}) async throws {
+        var top = try XCTUnwrap(scene.screen.root.window?.rootViewController)
+        while let presented = top.presentedViewController { top = presented }
+        let call = UIViewController()
+        call.modalPresentationStyle = .fullScreen
+        top.present(call, animated: false)
+        try await settle()
+        during()
+        call.dismiss(animated: false)
+        try await settle()
+    }
 
     private struct Scene {
         let screen: RenderedScreen
@@ -351,19 +396,20 @@ final class KernelKeepRemovalTests: XCTestCase {
 
     private func settle() async throws { try await Task.sleep(for: .milliseconds(900)) }
 
-    private func scene(_ items: [KernelIncoming], message: KernelKeptParcel? = nil) async throws -> Scene {
+    private func scene(_ items: [KernelIncoming], message: KernelKeptParcel? = nil, isStillAsked: @escaping @MainActor () -> Bool = { false }) async throws -> Scene {
         let exportKey = Data((0..<64).map { UInt8($0) })
         let grant = try KernelVaultModelTests.grant(exportKey: exportKey, masterKey: KernelCrypto.randomKey(), categoryKey: KernelCrypto.randomKey())
         let service = MockKernelService(status: try KernelVaultModelTests.status(failures: 0, before: 3), grant: grant)
         let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(exportKey: exportKey.base64URLEncodedKernel()),
-                                     thumbnails: KernelThumbnailCache(), backgroundTasks: RecordingBackgroundTasks())
+                                     thumbnails: KernelThumbnailCache(), backgroundTasks: RecordingBackgroundTasks(),
+                                     keptAvailability: KernelKeptVaultTests.availability())
         await model.refresh()
         let announcer = Announcer(), closings = Closings()
         let accounts = Empty<String?, Never>(completeImmediately: false).eraseToAnyPublisher()
         let keeper = KernelBackgroundKeep(announcer: announcer, retry: { _ in }, center: NotificationCenter(), owner: { "compte-a" },
                                           accounts: accounts, sessionEnding: nil)
         let sheet = KernelKeepSheet(batch: KernelKeepBatch(items: items, message: message), model: model, owner: "compte-a", accounts: accounts,
-                                    keeper: keeper, onClose: { closings.count += 1 })
+                                    keeper: keeper, onClose: { closings.count += 1 }, isStillAsked: isStillAsked)
         let screen = RenderedScreen(Color.clear.sheet(isPresented: .constant(true)) { sheet }.environment(\.scenePhase, .active),
                                     size: CGSize(width: 402, height: 874))
         try await Task.sleep(for: .milliseconds(1_200))

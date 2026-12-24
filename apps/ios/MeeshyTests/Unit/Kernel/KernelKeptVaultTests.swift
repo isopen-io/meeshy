@@ -665,7 +665,7 @@ final class KernelKeptVaultTests: XCTestCase {
         let none = try Self.bareStatus("NONE", keeps: false)
         var asked = 0
         let ask: @MainActor (Bool) async -> Void = { registered in
-            await availability.learnIfUnknown(isRegistered: registered, kernelAvailable: true, origin: "a", readStatus: { asked += 1; return none })
+            await availability.learnIfUnknown(isRegistered: registered, kernel: .served, origin: "a", readStatus: { asked += 1; return none })
         }
 
         await ask(false)
@@ -673,6 +673,35 @@ final class KernelKeptVaultTests: XCTestCase {
         await ask(true)
         await ask(true)
         XCTAssertEqual(asked, 1, "chaque conversation ouverte ne redemande pas l'état")
+    }
+
+    /// Personne n'a ouvert Réglages › Sécurité ni la page My Kernel : la première conversation ouverte l'apprend quand même.
+    func test_availability_kernelNotYetKnown_isAskedToo_neverWhereItIsAbsent() async throws {
+        let status = try Self.bareStatus("NONE", keeps: true)
+        let cases: [(kernel: GatewayCapabilityVerdict, asks: Int, learned: GatewayCapabilityVerdict)] = [
+            (.unknown, 1, .served), (.served, 1, .served), (.absent, 0, .unknown)
+        ]
+        for wanted in cases {
+            let availability = Self.availability()
+            var asked = 0
+
+            await availability.learnIfUnknown(isRegistered: true, kernel: wanted.kernel, origin: "a", readStatus: { asked += 1; return status })
+
+            XCTAssertEqual(asked, wanted.asks, "\(wanted.kernel)")
+            XCTAssertEqual(availability.verdict(origin: "a"), wanted.learned, "\(wanted.kernel)")
+        }
+    }
+
+    /// L'absence du Kernel a expiré alors qu'on sait déjà qu'il garde les messages : sans relire, l'entrée resterait cachée.
+    func test_availability_kernelForgotten_isAskedAgain() async throws {
+        let availability = Self.availability()
+        let status = try Self.bareStatus("NONE", keeps: true)
+        availability.learn(status, origin: "a")
+        var asked = 0
+
+        await availability.learnIfUnknown(isRegistered: true, kernel: .unknown, origin: "a", readStatus: { asked += 1; return status })
+
+        XCTAssertEqual(asked, 1)
     }
 
     func test_shelf_isEmpty_onlyOnceEverythingWasRead() {

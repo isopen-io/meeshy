@@ -670,7 +670,7 @@ final class KernelKeepTests: XCTestCase {
         let flow = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/MediaSaveFlowHost.swift"))
         let sheet = try XCTUnwrap(flow.range(of: ".sheet(item: $coordinator.kernelBatch)"))
         let presented = String(flow[sheet.upperBound...].prefix(200))
-        XCTAssertTrue(presented.contains("KernelKeepSheet(batch: batch)"))
+        XCTAssertTrue(presented.contains("KernelKeepSheet(batch: batch, isStillAsked:"))
         XCTAssertTrue(presented.contains(".preferredColorScheme(colorScheme)"))
     }
 
