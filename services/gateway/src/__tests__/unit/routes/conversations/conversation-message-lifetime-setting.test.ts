@@ -58,7 +58,7 @@ async function change(payload: Record<string, unknown>, c: Case, method: 'PUT' |
   const prisma = {
     participant: {
       findFirst: jest.fn<any>(async (args: any) => (args.where.userId === ME ? (c.role === null ? null : member) : { id: 'p-peer', userId: PEER })),
-      findMany: jest.fn<any>(async () => []),
+      findMany: jest.fn<any>(async () => [{ ...member, conversationId: CONV_ID }]),
     },
     user: { findFirst: jest.fn<any>(async () => (c.blocked ? { id: PEER } : null)) },
     conversation: {
