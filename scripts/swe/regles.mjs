@@ -51,7 +51,7 @@ const SENSIBLES = [
   ['authentification ou accès', /(Auth|Login|Session|Password|Permission)[A-Z.]/],
   ['schéma ou migration de données', /schema\.prisma$|migrat|backfill/i],
   ['protocole partagé', /socketio-events|api-schemas\//],
-  ['présence ou visibilité', /presence|visibility/i],
+  ['présence ou visibilité', /presence|visibility|viewing|peeking|typing|lastActive/i],
 ];
 export const motifsSensibles = (chemins) =>
   [...new Set(SENSIBLES.filter(([, r]) => chemins.some((c) => r.test(c))).map(([motif]) => motif))];
