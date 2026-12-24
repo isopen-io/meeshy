@@ -77,6 +77,7 @@ struct ComposerLibraryMorphStage: ViewModifier {
         }
         .environment(\.composerLibraryMorph, stage.drag.library)
         .environment(\.meeshyPanelHandle, motion.handle)
+        .environment(\.meeshyPanelScrollPull, motion.scrollPull)
     }
 }
 

@@ -199,6 +199,7 @@ struct KernelHomeChipsBar: View {
     let onShow: (KernelHomeChip) -> Void
     let onSettings: () -> Void
     var servesMessages = false
+    @Environment(\.meeshyPanelExit) private var exit
 
     static let settingsIdentifier = "kernel.home.settings"
 
@@ -225,7 +226,8 @@ struct KernelHomeChipsBar: View {
                 onAction: { _ in onSettings() }
             )
             .fixedSize()
-            .padding(.trailing, MeeshySpacing.lg)
+            .padding(.trailing, exit == nil ? MeeshySpacing.lg : 0)
+            if let exit { MeeshyPanelExitButton(exit) }
         }
         .contentShape(Rectangle())
         .meeshyPanelTitleHandle()

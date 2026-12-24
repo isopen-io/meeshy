@@ -219,6 +219,7 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
                 selection: $selection,
                 title: title,
                 verb: verb,
+                exit: isWhole ? wholeExit : nil,
                 surface: surface,
                 tint: tint,
                 filters: filters,
@@ -237,6 +238,11 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
         }
     }
 
+    /// En plein écran, la même croix sur chaque onglet : au bout des filtres, ou du titre quand il n'y en a pas.
+    private var wholeExit: MeeshyPanelExit {
+        MeeshyPanelExit(label: String(localized: "common.close", defaultValue: "Fermer", bundle: .main), perform: onClosePanel)
+    }
+
     /// L'en-tête de l'hôte, puis sur la Galerie qui porte la grille la bande de
     /// recherche, de densité et de sélection, juste au-dessus des puces (#25154).
     @ViewBuilder
@@ -248,8 +254,8 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
             Text(title)
                 .lineLimit(1)
                 .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, MeeshySpacing.sm)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .overlay(alignment: .trailing) { MeeshyPanelExitButton(wholeExit) }
                 .contentShape(Rectangle())
                 .meeshyPanelTitleHandle()
                 .accessibilityAddTraits(.isHeader)
@@ -282,6 +288,7 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
                                  onClosePanel: onClosePanel, onDoor: { wiring.door(tab) })
             .environment(\.composerMeeshyFilter, tab == .meeshy ? shownSpace : nil)
             .environment(\.composerContacts, tab == .contact ? wiring.contacts?.page : nil)
+            .environment(\.meeshyPanelExit, isWhole ? wholeExit : nil)
             .environment(\.composerPanelDoor, Self.filesDoor(seed: seed, wiring: wiring))
             .environment(\.composerPanelPageIsCurrent, ComposerDrawerPageRoute.isCurrent(
                 tab, selection: selection, tabs: tabs))

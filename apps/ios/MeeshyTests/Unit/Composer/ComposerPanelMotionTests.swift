@@ -89,6 +89,29 @@ final class ComposerPanelMotionTests: XCTestCase {
         XCTAssertEqual(height(host), detents.ceiling)
     }
 
+    /// Faire défiler vers le haut : 10 % depuis la hauteur où le panneau repose, sans attendre les trois quarts.
+    func test_scroll_up_tenPercentFromAnyRestingHeight_goesWhole() {
+        for resting in [ComposerPanelDetent.compact, .medium, .large] {
+            let host = Host(resting)
+            let before = height(host)
+            motion(host).follow(-60, scrolling: true)
+            XCTAssertEqual(host.detent, resting, "\(resting) : sous 10 %, rien n'est lancé")
+            motion(host).cancel()
+            XCTAssertEqual(height(host), before, "\(resting) : relâché avant, il revient d'où il part")
+            motion(host).follow(-tenPercent - 1, scrolling: true)
+            XCTAssertEqual(host.detent, .whole, "\(resting)")
+        }
+    }
+
+    func test_scroll_down_fromWhole_tenPercent_goesBackToTheAttachment() {
+        let host = Host(.medium)
+        motion(host).take(.whole)
+        motion(host).follow(60, scrolling: true)
+        XCTAssertEqual(host.detent, .whole)
+        motion(host).follow(tenPercent + 1, scrolling: true)
+        XCTAssertEqual(host.detent, .medium)
+    }
+
     /// Un seul geste ne fait qu'un aller ; le toucher suivant retrouve la main et ramène à la hauteur d'avant.
     func test_nextTouch_down_returnsToTheHeightBeforeTheRise() async {
         let host = Host(.medium)
