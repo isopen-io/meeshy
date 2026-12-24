@@ -64,7 +64,7 @@ const stopped = (reason: string, wasRecording: boolean) => ({ callId: CALL, reco
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-function harness(options: { readonly ack?: unknown; readonly stopLost?: boolean; readonly outcome?: CallRecordingOutcome; readonly sealed?: () => boolean } = {}) {
+function harness(options: { readonly ack?: unknown; readonly requestAck?: () => Promise<unknown>; readonly now?: () => number; readonly stopLost?: boolean; readonly outcome?: CallRecordingOutcome; readonly sealed?: () => boolean } = {}) {
   const calls = createCallStore();
   calls.setState({ call: activeCall() });
   const store = createCallRecordingStore();
@@ -73,6 +73,7 @@ function harness(options: { readonly ack?: unknown; readonly stopLost?: boolean;
   const recording = createCallRecording({
     store,
     calls,
+    now: options.now ?? (() => 0),
     viewerId: () => ME,
     transport: () => ({
       connected: () => true,
@@ -80,6 +81,7 @@ function harness(options: { readonly ack?: unknown; readonly stopLost?: boolean;
       request: async (event, payload) => {
         sent.push({ event, payload });
         if (options.stopLost === true && event === CLIENT_EVENTS.CALL_RECORDING_STOP) throw new Error('timeout');
+        if (options.requestAck !== undefined && event === CLIENT_EVENTS.CALL_RECORDING_REQUEST) return options.requestAck();
         return options.ack ?? { success: true, recordingId: REC };
       },
     }),
@@ -213,6 +215,94 @@ describe('renoncer avant l’accusé quand l’accusé se perd (#24229, audit)',
     await asked;
     await flush();
     expect(h.sent.filter((sent) => sent.event === CLIENT_EVENTS.CALL_RECORDING_STOP)).toHaveLength(1);
+  });
+});
+
+describe('une demande annulée dont l’accusé a expiré reste retirée tant que la passerelle peut la tenir ouverte (#26236)', () => {
+  const stops = (h: ReturnType<typeof harness>) => h.sent.filter((sent) => sent.event === CLIENT_EVENTS.CALL_RECORDING_STOP).map((sent) => sent.payload);
+  const stop = { callId: CALL, recordingId: REC };
+  const lost = () => Promise.reject(new Error('timeout'));
+
+  const cancelledAndLost = async (requestAck: () => Promise<unknown> = lost) => {
+    const clock = { at: 0 };
+    const h = harness({ requestAck, now: () => clock.at });
+    const asked = h.recording.request('audio');
+    await h.recording.stop();
+    clock.at = 8_000;
+    await asked;
+    return { h, clock };
+  };
+
+  test('diffusion à 9 s : rien ne se rallume, et l’arrêt dû part', async () => {
+    const { h, clock } = await cancelledAndLost();
+    clock.at = 9_000;
+    h.recording.receive(SERVER_EVENTS.CALL_RECORDING_REQUESTED, requested(ME));
+    await flush();
+    expect(h.view()).toEqual({ kind: 'idle' });
+    expect(h.notice()).toBeNull();
+    expect(stops(h)).toEqual([stop]);
+  });
+
+  test('un `started` tardif ne capte rien, et l’arrêt dû part', async () => {
+    const { h, clock } = await cancelledAndLost();
+    clock.at = 30_000;
+    h.recording.receive(SERVER_EVENTS.CALL_RECORDING_STARTED, started(ME));
+    await flush();
+    expect(h.view()).toEqual({ kind: 'idle' });
+    expect(h.recorders).toEqual([]);
+    expect(stops(h)).toEqual([stop]);
+  });
+
+  test('la demande d’un AUTRE participant s’affiche', async () => {
+    const { h } = await cancelledAndLost();
+    h.recording.receive(SERVER_EVENTS.CALL_RECORDING_REQUESTED, requested(PEER));
+    expect(h.view()).toMatchObject({ kind: 'pending', mine: false, mustAnswer: true });
+    expect(stops(h)).toEqual([]);
+  });
+
+  test('après 35 s depuis l’abandon de l’accusé, la marque est oubliée', async () => {
+    const { h, clock } = await cancelledAndLost();
+    clock.at = 8_000 + 35_000;
+    h.recording.receive(SERVER_EVENTS.CALL_RECORDING_REQUESTED, requested(ME));
+    expect(h.view()).toMatchObject({ kind: 'pending', mine: true });
+    expect(stops(h)).toEqual([]);
+  });
+
+  test('la marque ne retire qu’UNE demande : la suivante, posée depuis, s’affiche', async () => {
+    const { h } = await cancelledAndLost();
+    h.recording.receive(SERVER_EVENTS.CALL_RECORDING_REQUESTED, requested(ME));
+    h.recording.receive(SERVER_EVENTS.CALL_RECORDING_REQUESTED, { ...requested(ME), recordingId: 'rec-next' });
+    await flush();
+    expect(h.view()).toMatchObject({ kind: 'pending', recordingId: 'rec-next' });
+    expect(stops(h)).toEqual([stop]);
+  });
+
+  test('un refus de la passerelle, lui, ne laisse aucune marque : rien n’est ouvert chez elle', async () => {
+    const { h } = await cancelledAndLost(() => Promise.resolve({ success: false, code: 'NO_PEER_TO_CONSENT' }));
+    h.recording.receive(SERVER_EVENTS.CALL_RECORDING_REQUESTED, requested(ME));
+    expect(h.view()).toMatchObject({ kind: 'pending', mine: true });
+    expect(stops(h)).toEqual([]);
+  });
+
+  test('une nouvelle demande posée dans la fenêtre ne fait pas oublier l’annulée ; acquittée, elle l’efface', async () => {
+    let sentRequests = 0;
+    const { h } = await cancelledAndLost(() => (++sentRequests === 1 ? lost() : Promise.resolve({ success: true, recordingId: 'rec-next' })));
+    await h.recording.request('audio');
+    h.recording.receive(SERVER_EVENTS.CALL_RECORDING_REQUESTED, { ...requested(ME), recordingId: 'rec-next' });
+    expect(h.view()).toMatchObject({ kind: 'pending', recordingId: 'rec-next' });
+    expect(stops(h)).toEqual([]);
+  });
+
+  test('diffusée AVANT son accusé dans la fenêtre, la nouvelle demande est retirée par précaution, et l’écran le dit', async () => {
+    let sentRequests = 0;
+    const { h } = await cancelledAndLost(() => (++sentRequests === 1 ? lost() : Promise.resolve({ success: true, recordingId: REC })));
+    const next = h.recording.request('audio');
+    h.recording.receive(SERVER_EVENTS.CALL_RECORDING_REQUESTED, requested(ME));
+    await next;
+    await flush();
+    expect(h.view()).toEqual({ kind: 'idle' });
+    expect(h.notice()).toEqual({ kind: 'stopped', reason: 'stopped', wasRecording: false });
+    expect(stops(h)).toEqual([stop]);
   });
 });
 
