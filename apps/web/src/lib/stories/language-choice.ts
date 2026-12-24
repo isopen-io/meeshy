@@ -44,12 +44,8 @@ export function storyPrism(params: {
   const { readerLanguages, choice } = params;
   if (choice.kind === 'auto') return readerLanguages;
   if (choice.kind === 'original') return EMPTY_CHAIN;
-  // `explore` — la langue explorée prend la TÊTE, dédupliquée de la base
-  // (`viewerLanguageChain:1797` : « [override] + base.filter { $0 != override } »)
-  // — égalité STRICTE, comme iOS, jamais une base BCP-47 (le rang 0 reste un
-  // choix EXPLICITE de l'utilisateur, pas une famille de codes).
-  const base = readerLanguages.filter((language) => language !== choice.language);
-  return prismFor({ readerLanguages: base, displayLanguage: choice.language });
+  // `explore` — la langue choisie, seule : absente, l'original reste (#26314).
+  return prismFor({ readerLanguages, displayLanguage: choice.language });
 }
 
 /** La tête de la chaîne, en MAJUSCULES — le badge du rail dit la chaîne

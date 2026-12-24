@@ -285,31 +285,28 @@ describe('servedTranscript — la descente du texte d’une pièce', () => {
  * `use-message-menu.ts`, `view/media.ts`) ; le témoin de RANG porte sur ce que
  * l'insertion CHANGE pour la descente, jamais sur la forme du tableau.
  */
-describe('prismFor — l’exploration prend la TÊTE du prisme, sans court-circuit (#5805)', () => {
+describe('prismFor — la langue choisie est servie seule, ou l’original (#5805, #26314)', () => {
   test('au repos, le prisme du lecteur passe INTACT — jamais une copie réordonnée', () => {
     const readerLanguages = ['fr', 'en'] as const;
     expect(prismFor({ readerLanguages })).toBe(readerLanguages);
   });
 
-  test('la langue explorée se place au rang 0 SANS retirer les rangs du lecteur', () => {
-    expect(prismFor({ readerLanguages: ['fr', 'en'], displayLanguage: 'de' })).toEqual(['de', 'fr', 'en']);
+  test('la langue choisie est SEULE : aucun autre rang ne prend sa place', () => {
+    expect(prismFor({ readerLanguages: ['fr', 'en'], displayLanguage: 'de' })).toEqual(['de']);
   });
 
   test('`displayLanguage` explicitement `undefined` équivaut au repos (exactOptionalPropertyTypes)', () => {
     expect(prismFor({ readerLanguages: ['fr', 'en'], displayLanguage: undefined })).toEqual(['fr', 'en']);
   });
 
-  test('RANG ≠ 1 : la langue explorée SANS traduction laisse la descente continuer, jamais l’original', () => {
-    // Le court-circuit interdit (« langue explorée absente ⇒ original ») et la
-    // règle juste diffèrent ICI et seulement ici : `de` n'a rien, `en` a une
-    // traduction — c'est `en` qui doit gagner, à son rang.
+  test('la langue choisie SANS traduction laisse l’original, jamais une autre traduction que personne n’a demandée', () => {
     const servedText = served({
       preferredLanguages: prismFor({ readerLanguages: ['en'], displayLanguage: 'de' }),
       originalLanguage: 'fr',
       translations: { en: 'Good morning' },
       original: 'Bonjour',
     });
-    expect(servedText).toEqual({ text: 'Good morning', language: 'en', translated: true });
+    expect(servedText).toEqual({ text: 'Bonjour', language: 'fr', translated: false });
   });
 
   test('la langue explorée ÉGALE à l’origine rend l’original à SON rang (règle 3)', () => {

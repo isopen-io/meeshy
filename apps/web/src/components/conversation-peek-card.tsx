@@ -22,7 +22,7 @@ import { readingModeStore, type ReadingModeStore } from '@/lib/reading-mode/stor
 import { isGroup, titleOf, unreadOf } from '@/lib/view/conversation';
 import { resolveEphemeralDeadline } from '@/lib/view/ephemeral-reception';
 import { endToEndRegimeOf, endToEndSealed, sealForgedPlaintext } from '@/lib/view/end-to-end-sealed';
-import { isMineOf } from '@/lib/view/message';
+import { isMineOf, isShownTranslated } from '@/lib/view/message';
 import { useConversationPeeking } from '@/lib/view/use-conversation-peeking';
 
 import { Bubble } from './bubble';
@@ -204,7 +204,10 @@ export function ConversationPeekCard({
       ...(readingModesEnabled === undefined ? {} : { readingModesEnabled }),
     });
   }, [conversation, viewerId, store, openedAt, isAnonymous, readingModesEnabled]);
-  const placed = useMemo(() => (messages === null ? null : place(messages, { locale: interfaceLanguage })), [messages, interfaceLanguage]);
+  const placed = useMemo(
+    () => (messages === null ? null : place(messages, { locale: interfaceLanguage, offersTranslation: (message) => isShownTranslated(message, languages) })),
+    [messages, interfaceLanguage, languages],
+  );
   useLayoutEffect(() => {
     const body = bodyRef.current;
     if (body === null) return;

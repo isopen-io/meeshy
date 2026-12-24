@@ -211,7 +211,7 @@ describe('decodeAppPreferences — une PROJECTION, jamais la charge reçue', () 
   });
 
   test('aucun champ voisin n’entre dans le cache persisté', () => {
-    const decoded = decodeAppPreferences(wire());
+    const decoded = decodeAppPreferences(wire({ application: { theme: 'dark', translationDisplay: 'translated', translationLanguage: 'fr' } }));
     expect(Object.keys(decoded ?? {}).sort()).toEqual(Object.keys(APP_PREFERENCE_FIELDS).sort());
   });
 

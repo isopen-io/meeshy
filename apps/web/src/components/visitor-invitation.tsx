@@ -3,7 +3,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 
 import { ApiError, unwrap } from '@/lib/api/client';
 import { apiDeps } from '@/lib/api/deps';
-import { resolveLinkSharer, type LinkSharer } from '@/lib/api/tracking-links';
+import type { LinkSharer } from '@/lib/api/tracking-links';
 import { loadVisitorCatalog, translateVisitor } from '@/lib/i18n-visitor-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { isTrackingToken } from '@/lib/links/tracking-redirect';
@@ -183,12 +183,12 @@ export function useVisitorInvitation({ kind, state }: { readonly kind: VisitorCo
   const [dismissed, setDismissed] = useState(false);
   const sharer = useQuery({
     queryKey: ['tracking-links', via ?? '', 'sharer'] as const,
-    queryFn: () => resolveLinkSharer(apiDeps, via ?? '').then(unwrap),
+    queryFn: () => import('@/lib/api/tracking-links').then(({ resolveLinkSharer }) => resolveLinkSharer(apiDeps, via ?? '')).then(unwrap),
     enabled: visitor && via !== null,
     staleTime: 5 * 60_000,
     retry: false,
   });
-  /* Le catalogue de la modale se charge pour un visiteur SEUL : un lecteur
+  /* Le catalogue de la modale (et la lecture du partageur) se charge pour un visiteur SEUL : un lecteur
      connecté n'en télécharge rien. La modale attend qu'il soit là. */
   const language = currentInterfaceLanguage();
   const catalog = useQuery({

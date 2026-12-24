@@ -113,6 +113,8 @@ const HOOK_NAMES = [
   'useThreadMediaValue',
   // #24483 — le lecteur et sa conversation, rôle servi et régime appris compris (`useServedGlobalRole` y vit).
   'useActionScope',
+  // #26314 — la traduction du fil : ce qu'il montre sans geste, ce que chaque rangée offre.
+  'useThreadTranslation',
 ] as const;
 
 const EARLY_RETURN_MARKERS = [

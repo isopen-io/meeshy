@@ -4,25 +4,18 @@ import { served } from '@/lib/api/prism';
 
 import { AUTO_CHOICE, isActiveLanguage, originalStoryLanguageChoice, storyBadgeCode, storyPrism } from './language-choice';
 
-describe('storyPrism — le prisme du lecteur, le choix en tête', () => {
+describe('storyPrism — le prisme du lecteur, ou le choix seul (#26314)', () => {
   test('auto rend la chaîne du lecteur TELLE QUELLE — même identité de tableau', () => {
     const readerLanguages = ['fr', 'en'];
     expect(storyPrism({ readerLanguages, choice: AUTO_CHOICE })).toBe(readerLanguages);
   });
 
-  test('explore "de" sur ["fr", "en"] => ["de", "fr", "en"], jamais une seconde insertion', () => {
-    expect(storyPrism({ readerLanguages: ['fr', 'en'], choice: { kind: 'explore', language: 'de' } })).toEqual([
-      'de',
-      'fr',
-      'en',
-    ]);
+  test('explore "de" sur ["fr", "en"] => ["de"], aucun autre rang', () => {
+    expect(storyPrism({ readerLanguages: ['fr', 'en'], choice: { kind: 'explore', language: 'de' } })).toEqual(['de']);
   });
 
-  test('explore "fr" sur ["fr", "en"] => ["fr", "en"] — DÉDUPLIQUÉ', () => {
-    expect(storyPrism({ readerLanguages: ['fr', 'en'], choice: { kind: 'explore', language: 'fr' } })).toEqual([
-      'fr',
-      'en',
-    ]);
+  test('explore "fr" sur ["fr", "en"] => ["fr"]', () => {
+    expect(storyPrism({ readerLanguages: ['fr', 'en'], choice: { kind: 'explore', language: 'fr' } })).toEqual(['fr']);
   });
 
   test('original => [] — la sentinelle iOS est une chaîne VIDE', () => {
@@ -30,7 +23,7 @@ describe('storyPrism — le prisme du lecteur, le choix en tête', () => {
   });
 });
 
-describe('la descente sur st-amie-1 — le rang 0 n’est PAS un court-circuit', () => {
+describe('la descente sur st-amie-1 — un choix absent rend l’original', () => {
   const stAmie1 = {
     content: 'Hello from the park!',
     originalLanguage: 'en',
@@ -47,10 +40,10 @@ describe('la descente sur st-amie-1 — le rang 0 n’est PAS un court-circuit',
     });
   };
 
-  test('témoin de RANG — explore "de" (aucune traduction allemande) sur lecteur ["fr"] => "Bonjour depuis le parc !", langue "fr"', () => {
+  test('explore "de" (aucune traduction allemande) sur lecteur ["fr"] => l’original, jamais le français', () => {
     const result = servedFor({ kind: 'explore', language: 'de' });
-    expect(result.text).toBe('Bonjour depuis le parc !');
-    expect(result.language).toBe('fr');
+    expect(result.text).toBe('Hello from the park!');
+    expect(result.translated).toBe(false);
   });
 
   test('explore "en" => l’ORIGINAL "Hello from the park!", langue "en", translated:false', () => {

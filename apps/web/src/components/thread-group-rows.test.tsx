@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import type { Message } from '@/lib/api/types';
 import type { PlacedMessage } from '@/lib/grouping';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { translationHostOf, WithTranslation, type TranslationGesture } from '@/test-support/message-translation';
 
 import { Bubble } from './bubble';
 import { FocalRow } from './focal-row';
@@ -71,26 +72,30 @@ const placed = (m: Message, role: Partial<PlacedMessage>): PlacedMessage => ({ m
 
 type Skin = 'bubble' | 'row';
 
-const row = (skin: Skin, place: PlacedMessage, extra: { onPickGroupLanguage?: (code: string) => void } = {}) =>
+const row = (skin: Skin, place: PlacedMessage, journal: TranslationGesture[] = []) => (
+  <WithTranslation host={translationHostOf(journal, { accountDisplay: 'translated' })}>{skinned(skin, place)}</WithTranslation>
+);
+
+const skinned = (skin: Skin, place: PlacedMessage) =>
   skin === 'bubble' ? (
-    <Bubble place={place} languages={['fr', 'en']} isGrouped viewerId="u-viewer" ephemeralDeadline={{ state: 'none' }} onJumpToMessage={() => {}} {...extra} />
+    <Bubble place={place} languages={['fr', 'en']} isGrouped viewerId="u-viewer" ephemeralDeadline={{ state: 'none' }} onJumpToMessage={() => {}} />
   ) : (
-    <FocalRow mode="focal" group place={place} languages={['fr', 'en']} viewerId="u-viewer" ephemeralDeadline={{ state: 'none' }} onJumpToMessage={() => {}} {...extra} />
+    <FocalRow mode="focal" group place={place} languages={['fr', 'en']} viewerId="u-viewer" ephemeralDeadline={{ state: 'none' }} onJumpToMessage={() => {}} />
   );
 
 const html = (skin: Skin, place: PlacedMessage) => renderToStaticMarkup(row(skin, place));
 
-for (const skin of ['bubble', 'row'] as const) describe(`Les drapeaux suivent le porteur de la suite (#24663) — ${skin}`, () => {
-  test('un message traduit au MILIEU de sa suite, élu porteur, montre les drapeaux', () => {
-    expect(html(skin, placed(message(), { tail: false, flagGroup: ['m-1', 'm-2'] }))).toContain('data-prism-flag="en"');
+for (const skin of ['bubble', 'row'] as const) describe(`L’action de traduction suit le porteur de la suite (#24663, #26314) — ${skin}`, () => {
+  test('un message traduit au MILIEU de sa suite, élu porteur, montre l’action', () => {
+    expect(html(skin, placed(message(), { tail: false, flagGroup: ['m-1', 'm-2'] }))).toContain('data-kit-translation-mark');
   });
 
-  test('la QUEUE que `place()` n’a pas élue ne montre aucun drapeau', () => {
-    expect(html(skin, placed(message(), { tail: true, flagGroup: null }))).not.toContain('data-prism-flag');
+  test('la QUEUE que `place()` n’a pas élue ne montre aucune action', () => {
+    expect(html(skin, placed(message(), { tail: true, flagGroup: null }))).not.toContain('data-kit-translation-mark');
   });
 });
 
-for (const skin of ['bubble', 'row'] as const) describe(`Le choix d’un drapeau du pied vaut pour la suite (#24663) — ${skin}`, () => {
+for (const skin of ['bubble', 'row'] as const) describe(`Le geste du pied vaut pour la suite (#24663) — ${skin}`, () => {
   const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
   beforeAll(() => {
     ensureHappyDomRegistered();
@@ -101,16 +106,16 @@ for (const skin of ['bubble', 'row'] as const) describe(`Le choix d’un drapeau
     await releaseHappyDomIfRegistered();
   });
 
-  test('toucher le drapeau du pied appelle le choix de GROUPE', () => {
-    const picked: string[] = [];
+  test('toucher l’action du pied traduit TOUTE la suite', () => {
+    const journal: TranslationGesture[] = [];
     const container = document.createElement('div');
     document.body.appendChild(container);
     const root: Root = createRoot(container);
-    act(() => root.render(row(skin, placed(message(), { tail: false, flagGroup: ['m-1', 'm-2'] }), { onPickGroupLanguage: (code) => picked.push(code) })));
-    const flag = container.querySelector('[data-prism-flag="en"]') as HTMLButtonElement | null;
-    expect(flag).not.toBeNull();
-    act(() => flag?.click());
-    expect(picked).toEqual(['en']);
+    act(() => root.render(row(skin, placed(message(), { tail: false, flagGroup: ['m-1', 'm-2'] }), journal)));
+    const action = container.querySelector<HTMLButtonElement>('[data-kit-translation-mark] button');
+    expect(action).not.toBeNull();
+    act(() => action?.click());
+    expect(journal).toEqual([['show', 'm-1', 'en', ['m-1', 'm-2']]]);
     act(() => root.unmount());
     container.remove();
   });

@@ -42,8 +42,6 @@ import { isGroup, titleOf, unreadOf } from '@/lib/view/conversation';
 import { useOptionalRoute } from '@/lib/router';
 import { mergeTimeline } from '@/lib/grouping';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
-import { useConversationTranslationDisplay } from '@/lib/view/use-conversation-display-languages';
-import { useDisplayLanguages } from '@/lib/view/use-display-languages';
 import { MessageTranslationContext } from '@/lib/view/message-translation';
 import { useThreadTranslation } from '@/lib/view/use-thread-translation';
 import { useReaderLanguages } from '@/lib/view/use-reader';
@@ -277,8 +275,6 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
    * une seule résolution, jamais recopiée.
    */
   const { languages: readerLanguages, locale: readerLocale } = useReaderLanguages();
-  /* Ce que ce fil MONTRE sans geste (#26314) : le réglage de la conversation, puis celui du compte. */
-  const displayLanguages = useDisplayLanguages(useConversationTranslationDisplay(conversation));
   const scope = useMemo(() => readingModeScopeOf(viewer), [viewer.id]);
   /** L'EN-TÊTE DÉPLIÉ ET LA FLAMME MASQUÉE, retenus par conversation (#9031). */
   const header = useHeaderMemory({ scope, conversationId, preview: preview !== undefined });
@@ -330,10 +326,10 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
   const isMine = useCallback((message: Message) => isMineOf(message, viewer.id ?? ''), [viewer.id]);
   const messages = useLivingMessages({ messages: timeline, isMine, destroyingIds, expiredIds });
   const conversationEncryptionMode = conversation?.encryptionMode ?? null;
+  const { displayLanguages, ...translation } = useThreadTranslation({ conversationId, conversation, messages, viewerId: viewer.id ?? '', hasAccount: signedIn });
   useDeviceTranslation({ messages: threadData.messages, readerLanguages: displayLanguages, viewerId: viewer.id ?? '', conversationEncryptionMode });
   useSharedTranslations({ conversationId, messages: threadData.messages, readerLanguages, viewerId: viewer.id ?? '', conversationEncryptionMode });
   const interfaceLanguage = currentInterfaceLanguage();
-  const translation = useThreadTranslation({ conversationId, conversation, messages, viewerId: viewer.id ?? '', hasAccount: signedIn });
   const { placed, stickerReplyTarget } = useThreadStickerDuos({ messages, offersTranslation: translation.offers, interfaceLanguage, readerLanguage: readerLanguages[0], viewerId: viewer.id ?? '' });
   const group = conversation !== undefined && isGroup(conversation);
   /** LES TROIS QUI PARLENT LE PLUS dans ce qui est chargé (#7830) — groupe seulement. */

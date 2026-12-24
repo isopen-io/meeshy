@@ -5,7 +5,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import type { ConversationsDeps } from '@/lib/api/conversations';
 import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
+import { APP_PREFERENCES_QUERY_KEY } from '@/lib/api/me-keys';
 import { pinnedMessagesPath } from '@/lib/api/pinned-messages';
+import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore, type AuthenticatedSession } from '@/lib/api/session';
 import { endToEndRegimeLedger } from '@/lib/end-to-end-regime-ledger';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
@@ -61,6 +63,7 @@ afterAll(async () => {
 afterEach(() => {
   act(() => root?.unmount());
   endToEndRegimeLedger.getState().reset();
+  appQueryClient.clear();
   container?.remove();
   container = null;
   root = null;
@@ -76,6 +79,8 @@ const READER = {
 
 const mount = async (deps: ConversationsDeps, onJumpToMessage: (id: string) => void = () => {}) => {
   sessionStore.setState({ session: READER });
+  /* « Traduire automatiquement » : sans ce réglage, l'extrait garde l'original (#26314). */
+  appQueryClient.setQueryData(APP_PREFERENCES_QUERY_KEY, { translationDisplay: 'translated' });
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);

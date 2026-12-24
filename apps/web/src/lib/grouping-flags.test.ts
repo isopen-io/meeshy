@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import type { Message } from './api/types';
 import { carriesGroupFlags, place, type PlacedMessage } from './grouping';
+import { translatedLanguagesOf } from './view/message';
 
 /**
  * #24663 — LES DRAPEAUX D'UNE SUITE SE POSENT SUR SON DERNIER MESSAGE
@@ -43,7 +44,7 @@ const translated = (id: string, overrides: Partial<Message> = {}): Message =>
 
 const sticker = (id: string): Message => msg(id, { content: '', translations: [] });
 
-const placed = (messages: readonly Message[]) => place(messages, { locale: 'fr', now: NOW });
+const placed = (messages: readonly Message[]) => place(messages, { locale: 'fr', now: NOW, offersTranslation: (message) => translatedLanguagesOf(message).length > 0 });
 const carriers = (rows: readonly PlacedMessage[]) => rows.filter(carriesGroupFlags).map((row) => row.message.id);
 
 describe('Les drapeaux d’une suite (#24663)', () => {

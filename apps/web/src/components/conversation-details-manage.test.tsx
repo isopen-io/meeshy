@@ -298,11 +298,11 @@ describe('la fiche du groupe, épurée (#18361)', () => {
     expect($('[data-conversation-write-role] legend')?.textContent).toBe('Qui peut écrire');
   });
 
-  test('le Prisme se dit en une phrase visible : « Chacun lit dans sa langue. »', async () => {
+  test('le Prisme se dit en une phrase visible : « Prépare les traductions. Chacun choisit ce qu’il lit. »', async () => {
     await mount(conversation());
     const row = $('[data-conversation-auto-translate]')?.closest('div');
     expect(row?.textContent).toContain('Traduction automatique');
-    expect(row?.textContent).toContain('Chacun lit dans sa langue.');
+    expect(row?.textContent).toContain('Prépare les traductions. Chacun choisit ce qu’il lit.');
     expect(row?.textContent).not.toContain('Les messages sont traduits automatiquement');
   });
 

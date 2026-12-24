@@ -1,3 +1,4 @@
+import { isSameLanguage } from '@meeshy/shared/utils/language-normalize';
 import { messageTypeFromMimeTypes } from '@meeshy/shared/utils/attachment-message-type';
 import { transcriptTranslationTexts } from '@meeshy/shared/types/attachment-audio';
 
@@ -244,3 +245,11 @@ export const servedMessageLanguage = (params: { readonly message: Message; reado
     fallbackLanguage: message.originalLanguage,
   });
 };
+
+/**
+ * CE MESSAGE EST MONTRÉ TRADUIT — ce que dit une surface en lecture seule
+ * (administration, aperçu d'une conversation), qui n'offre aucun geste mais ne
+ * laisse jamais une traduction passer pour l'original (#26314).
+ */
+export const isShownTranslated = (message: Message, languages: readonly string[]): boolean =>
+  !isSameLanguage(servedMessageLanguage({ message, chosen: undefined, languages }), message.originalLanguage);

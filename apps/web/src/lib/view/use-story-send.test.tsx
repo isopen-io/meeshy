@@ -28,7 +28,8 @@ afterAll(async () => {
 
 const story = (id: string): StoryPlaybackStory => ({ id, createdAt: '2026-09-30T10:00:00.000Z', content: 'Coucher de soleil' });
 
-const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+/* La feuille se compose par un `import()` : on attend le module, pas une durée. */
+const settle = () => import('@/lib/stories/send-request').then(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
 const press = async (run: (() => void) | undefined) =>
   act(async () => {
     run?.();

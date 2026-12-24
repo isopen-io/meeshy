@@ -1,6 +1,6 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useState, type ReactNode } from 'react';
 
-import { ContentRemovalSheet, type ContentModerationGesture } from '@/components/content-removal-sheet';
+import type { ContentModerationGesture } from '@/components/content-removal-sheet';
 import { apiDeps } from '@/lib/api/deps';
 import type { PostActionOutcome } from '@/lib/api/publication-actions';
 import { deletePostAction } from '@/lib/api/query-stories';
@@ -8,6 +8,9 @@ import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { moderatesPlatformContent } from '@/lib/view/content-removal';
 import { useServedGlobalRole } from '@/lib/view/use-admin-access';
+
+/** Peinte après un geste de la modération seule : hors du chemin critique du lecteur (#25632). */
+const ContentRemovalSheet = lazy(() => import('@/components/content-removal-sheet').then((m) => ({ default: m.ContentRemovalSheet })));
 
 /**
  * **« RETIRER » UNE STORY D'UN AUTRE** (#11150) — l'entrée du menu « … » du
@@ -84,7 +87,9 @@ export function useStoryRemoval(params: {
     open: target !== null,
     sheet:
       target === null ? null : (
-        <ContentRemovalSheet gesture={target.gesture} busy={busy} onConfirm={confirm} onCancel={() => (busy ? undefined : setTarget(null))} />
+        <Suspense fallback={null}>
+          <ContentRemovalSheet gesture={target.gesture} busy={busy} onConfirm={confirm} onCancel={() => (busy ? undefined : setTarget(null))} />
+        </Suspense>
       ),
   };
 }

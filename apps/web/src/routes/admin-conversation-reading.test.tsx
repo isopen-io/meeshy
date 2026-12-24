@@ -458,7 +458,8 @@ describe('la lecture souveraine ne peint AUCUN contrôle sans effet', () => {
 
   test('mais le FAIT de la traduction reste dit — l’indicateur du Prisme survit', async () => {
     const { host } = await lire(['de', 'es']);
-    expect(host.querySelectorAll('[data-prism-indicator]').length).toBeGreaterThan(0);
+    expect(host.querySelectorAll('[data-kit-translation-mark]').length).toBeGreaterThan(0);
+    expect(host.querySelector('[data-kit-translation-mark] button')).toBeNull();
   });
 
   /**

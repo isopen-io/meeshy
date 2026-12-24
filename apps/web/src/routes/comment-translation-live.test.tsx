@@ -7,6 +7,7 @@ import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names'
 
 import { resetFixtureCommentsForTests } from '@/lib/api/fixtures-comments';
 import { commentsQueryKey, type CommentInfiniteData, type PostComment } from '@/lib/api/publication-comments';
+import { APP_PREFERENCES_QUERY_KEY } from '@/lib/api/me-keys';
 import { appQueryClient } from '@/lib/api/query-client';
 import { createRealtimeConnection, type RealtimeConnection } from '@/lib/api/socket';
 import { createTypingStore } from '@/lib/api/typing-store';
@@ -131,6 +132,8 @@ async function mountAt(url: string, socket: ReturnType<typeof fakeSocket>): Prom
     },
   );
   mounted = { container, root, realtime };
+  /* « Traduire automatiquement » : sans ce réglage, l'écran garde l'original (#26314). */
+  appQueryClient.setQueryData(APP_PREFERENCES_QUERY_KEY, { translationDisplay: 'translated' });
   await act(async () => {
     root.render(
       <QueryClientProvider client={appQueryClient}>

@@ -24,6 +24,7 @@ import { translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
 import { paginationStateOf } from '@/lib/lens/pagination';
 import { useThreadScene } from '@/lib/reading-mode/scene';
 import { THREAD_ROW_ESTIMATE, useHeadAnchor, useOlderMessages } from '@/lib/view/use-older-messages';
+import { isShownTranslated } from '@/lib/view/message';
 import { useThreadOpenScroll } from '@/lib/view/use-thread-open-scroll';
 import { ThreadModes } from '@/routes/thread-modes';
 
@@ -157,7 +158,7 @@ export function AdminConversationReading({
    * (recette au navigateur, #6862) : une phrase FAUSSE sur la langue servie,
    * qui fait prendre sa propre traduction pour celle d'un tiers. Là où le
    * prisme est celui du lecteur, il n'y a rien à annoncer — la mention par
-   * rangée (`data-prism-indicator`) dit déjà qu'un texte est traduit, et c'est
+   * rangée (« Traduit », `MessageTranslationMark`) dit déjà qu'un texte est traduit, et c'est
    * exactement ce que le produit dit partout ailleurs.
    *
    * REQUIS, sans défaut : un hôte qui oublierait de le poser hériterait
@@ -249,7 +250,10 @@ export function AdminConversationReading({
      identité neuve à chaque fois — la mémoïsation du fil ne tiendrait plus
      rien (« Zero Unnecessary Re-render », CLAUDE.md), même discipline que
      `routes/thread.tsx`. */
-  const placed = useMemo(() => place(messages, { locale: language }), [messages, language]);
+  const placed = useMemo(
+    () => place(messages, { locale: language, offersTranslation: (message) => isShownTranslated(message, readerLanguages) }),
+    [messages, language, readerLanguages],
+  );
 
   const scroller = useRef<HTMLElement | null>(null);
   /**
