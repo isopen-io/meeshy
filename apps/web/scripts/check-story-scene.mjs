@@ -69,6 +69,7 @@
  */
 import { join } from 'node:path';
 
+import { readTranslated } from './lib/automatic-translation.mjs';
 import { launchChromium } from './lib/browser.mjs';
 import { readChunkManifest } from './lib/chunk-manifest.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
@@ -177,6 +178,7 @@ async function runScheme(colorScheme) {
     // `serviceWorkers: 'block'` : une requête servie par le service worker
     // échapperait à `page.route`, et le moteur ne serait jamais retenu.
     const context = await browser.newContext({ colorScheme, locale: 'en-US', viewport, serviceWorkers: 'block' });
+    await readTranslated(context);
     const page = await context.newPage();
     const pageErrors = [];
     page.on('pageerror', (e) => pageErrors.push(String(e)));
@@ -1022,6 +1024,7 @@ async function runAuthorRail(colorScheme) {
     serviceWorkers: 'block',
     acceptDownloads: true,
   });
+  await readTranslated(context);
   await context.addInitScript((session) => {
     localStorage.setItem('meeshy.session', session);
     window.__shareCalls = [];
@@ -1272,10 +1275,11 @@ async function runAuthorRail(colorScheme) {
  */
 {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR' });
+  await readTranslated(context);
   const page = await context.newPage();
   await page.goto(`${BASE}/story/st-inconnue-du-corpus`, { waitUntil: 'load' });
   await page.addStyleTag({ content: ':root{--safe-top:47px;--safe-bottom:34px}' });
-  await page.waitForSelector('[role="alert"]', { timeout: 8000 });
+  await page.waitForSelector('[role="alert"]:not(.sr-only)', { timeout: 8000 });
 
   const porte = await confinementDe(page, 'button[data-viewer-exit="close"], [data-refused-notice] button', { nom: "la porte de sortie de l'état « Story introuvable »" });
   check(porte.ok, `#7040 : sous une encoche de 47, ${porte.message}`);
