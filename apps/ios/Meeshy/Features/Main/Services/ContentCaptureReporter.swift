@@ -18,7 +18,8 @@ protocol ContentCaptureSource: AnyObject {
     /// Un plein écran présenté PAR-DESSUS la conversation : quand elle est
     /// couverte, seules ces surfaces comptent — le fil dessous n'est pas vu.
     var isCaptureCover: Bool { get }
-    func visibleCaptureCandidates() -> [ContentCaptureCandidate]
+    /// Les messages qu'elle montre à cet instant, et leur fil (#26335).
+    func captureSight() -> ContentCaptureSight
     /// La passerelle n'annonce qu'un message LU par l'acteur (`readAt`) ou
     /// une vue unique ouverte : à l'instant d'une capture, la surface pose
     /// l'accusé de lecture de ce qu'elle montre, avant la déclaration.
@@ -61,12 +62,24 @@ extension View {
 /// Ce qu'une rangée de message MONTRE et qui se déclare.
 nonisolated enum ContentCaptureVisibility {
 
+    /// Une rangée du fil à l'écran : ce qu'elle déclare, et le fil lui-même
+    /// (#26335), que ses messages disparaissent ou non. Un avis ou un message
+    /// supprimé ne montre rien de ce que quelqu'un a écrit.
+    static func sight(of message: Message, serverId: String?) -> ContentCaptureSight {
+        guard showsWriting(message) else { return ContentCaptureSight() }
+        return ContentCaptureSight(candidates: candidates(for: message, serverId: serverId), threads: [message.conversationId])
+    }
+
+    private static func showsWriting(_ message: Message) -> Bool {
+        message.messageSource != .system && !message.isDeleted
+    }
+
     /// Le message lui-même, s'il n'est pas un avis ni supprimé — et une vue
     /// unique seulement RÉVÉLÉE sur place : une bulle scellée ne montre rien,
     /// et la capture de l'écran qui la porte n'est pas une tentative. Plus la
     /// citation qu'il porte, qui montre le texte ou la vignette de son cité.
     static func candidates(for message: Message, serverId: String?) -> [ContentCaptureCandidate] {
-        guard message.messageSource != .system, !message.isDeleted else { return [] }
+        guard showsWriting(message) else { return [] }
         let own: [ContentCaptureCandidate] = {
             let law = message.contentExitLaw
             guard law.nature != .viewOnce || message.isViewOnceRevealed else { return [] }
@@ -108,7 +121,7 @@ nonisolated enum ContentCaptureVisibility {
     /// La pièce d'un plein écran : celle de son porteur, ouverte — une vue
     /// unique présentée en grand se déclare, c'est une tentative.
     static func candidates(forPresented carrier: Message) -> [ContentCaptureCandidate] {
-        guard carrier.messageSource != .system, !carrier.isDeleted else { return [] }
+        guard showsWriting(carrier) else { return [] }
         return [ContentCaptureCandidate(
             conversationId: carrier.conversationId,
             messageId: carrier.id,
@@ -152,6 +165,9 @@ final class ContentCaptureReporter: ContentCaptureReporterProviding {
 
     private let declarer: ContentCaptureDeclaring
     private let isConversationCovered: @MainActor () -> Bool
+    /// L'écran d'appel vit dans sa propre fenêtre : le fil dessous reste monté
+    /// sans être vu, et la capture d'un appel a son avis à elle.
+    private let isCallScreenShown: @MainActor () -> Bool
     private let isScreenCaptured: @MainActor () -> Bool
     private let now: @MainActor () -> Date
     private let newCaptureId: @MainActor () -> String
@@ -168,6 +184,7 @@ final class ContentCaptureReporter: ContentCaptureReporterProviding {
     init(
         declarer: ContentCaptureDeclaring = OutboxContentCaptureDeclarer(),
         isConversationCovered: @escaping @MainActor () -> Bool = { ConversationViewingReporter.shared.isCovered },
+        isCallScreenShown: @escaping @MainActor () -> Bool = { ConversationViewingReporter.shared.isCallScreenShown },
         isScreenCaptured: @escaping @MainActor () -> Bool = {
             DeviceLayout.anyScreenIsCaptured
         },
@@ -177,6 +194,7 @@ final class ContentCaptureReporter: ContentCaptureReporterProviding {
     ) {
         self.declarer = declarer
         self.isConversationCovered = isConversationCovered
+        self.isCallScreenShown = isCallScreenShown
         self.isScreenCaptured = isScreenCaptured
         self.now = now
         self.newCaptureId = newCaptureId
@@ -217,8 +235,9 @@ final class ContentCaptureReporter: ContentCaptureReporterProviding {
 
     /// Ce qui est RÉELLEMENT à l'écran : sous un plein écran, ce qu'il montre ;
     /// sinon chaque surface montée.
-    func visibleCandidates() -> [ContentCaptureCandidate] {
-        visibleSources().flatMap { $0.visibleCaptureCandidates() }
+    private func sight() -> ContentCaptureSight {
+        let seen = visibleSources().map { $0.captureSight() }.reduce(ContentCaptureSight(), +)
+        return isCallScreenShown() ? ContentCaptureSight(candidates: seen.candidates) : seen
     }
 
     /// Une conversation montre ses messages : la capture est l'affaire de
@@ -233,27 +252,31 @@ final class ContentCaptureReporter: ContentCaptureReporterProviding {
 
     func screenshotTaken() {
         social()?.screenshotTaken()
-        declare(tracker.screenshot(visible: visibleCandidates(), captureId: newCaptureId()))
+        let seen = sight()
+        declare(tracker.screenshot(visible: seen.candidates, threads: seen.threads, captureId: newCaptureId()))
     }
 
     func screenCaptureChanged(isCaptured: Bool) {
         social()?.screenCaptureChanged(isCaptured: isCaptured)
         if isCaptured {
             guard !tracker.isRecording else { return }
-            declare(tracker.recordingStarted(visible: visibleCandidates(), captureId: newCaptureId(), at: now()))
+            let seen = sight()
+            declare(tracker.recordingStarted(visible: seen.candidates, threads: seen.threads, captureId: newCaptureId(), at: now()))
             startRecordingBeat()
         } else {
             guard tracker.isRecording else { return }
             stopRecordingBeat()
-            declare(tracker.recordingEnded(visible: visibleCandidates(), at: now()))
+            let seen = sight()
+            declare(tracker.recordingEnded(visible: seen.candidates, threads: seen.threads, at: now()))
         }
     }
 
-    /// Le battement d'un enregistrement : chaque éphémère qui PARAÎT pendant
-    /// qu'il tourne se déclare, sous le même identifiant.
+    /// Le battement d'un enregistrement : chaque éphémère et chaque fil qui
+    /// PARAÎT pendant qu'il tourne se déclare, sous le même identifiant.
     func recordingBeat() {
         guard tracker.isRecording else { return }
-        declare(tracker.note(visible: visibleCandidates(), at: now()))
+        let seen = sight()
+        declare(tracker.note(visible: seen.candidates, threads: seen.threads, at: now()))
     }
 
     private func startRecordingBeat() {
@@ -272,10 +295,13 @@ final class ContentCaptureReporter: ContentCaptureReporterProviding {
     }
 
     /// Les surfaces posent d'abord l'accusé de lecture de ce qu'elles
-    /// montrent, puis la déclaration entre dans la file durable.
+    /// montrent, puis la déclaration entre dans la file durable. Un fil déclaré
+    /// seul n'en pose aucun : sa trace ne demande aucune lecture.
     private func declare(_ reports: [ContentCaptureReport]) {
         guard !reports.isEmpty else { return }
-        visibleSources().forEach { $0.acknowledgeVisibleReads() }
+        if reports.contains(where: { !$0.messageIds.isEmpty }) {
+            visibleSources().forEach { $0.acknowledgeVisibleReads() }
+        }
         declarer.declare(reports)
     }
 }
@@ -353,13 +379,14 @@ final class MeasuredCaptureSurface: ContentCaptureSource {
         self.viewport = viewport
     }
 
-    func visibleCaptureCandidates() -> [ContentCaptureCandidate] {
-        guard !viewport.isEmpty else { return [] }
+    func captureSight() -> ContentCaptureSight {
+        guard !viewport.isEmpty else { return ContentCaptureSight() }
         return frames
             .filter { $0.value.intersects(viewport) }
             .sorted { $0.value.minY < $1.value.minY }
             .compactMap { messagesById[$0.key] }
-            .flatMap { ContentCaptureVisibility.candidates(for: $0, serverId: nil) }
+            .map { ContentCaptureVisibility.sight(of: $0, serverId: nil) }
+            .reduce(ContentCaptureSight(), +)
     }
 }
 
@@ -393,8 +420,9 @@ final class FullscreenCaptureSurface: ContentCaptureSource {
 
     private var presented: Message? { carrier(currentAttachmentId() ?? startAttachmentId) }
 
-    func visibleCaptureCandidates() -> [ContentCaptureCandidate] {
-        presented.map(ContentCaptureVisibility.candidates(forPresented:)) ?? []
+    /// Le fil dessous n'est pas à l'écran : seule la pièce l'est.
+    func captureSight() -> ContentCaptureSight {
+        ContentCaptureSight(candidates: presented.map(ContentCaptureVisibility.candidates(forPresented:)) ?? [])
     }
 
     func acknowledgeVisibleReads() {

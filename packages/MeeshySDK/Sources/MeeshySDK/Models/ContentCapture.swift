@@ -43,6 +43,22 @@ public struct ContentCaptureCandidate: Equatable, Hashable, Sendable {
     }
 }
 
+/// Ce que l'écran montre à l'instant d'une capture : les messages qu'une
+/// surface voit, et les fils dont au moins un message est visible (#26335).
+public struct ContentCaptureSight: Equatable, Sendable {
+    public let candidates: [ContentCaptureCandidate]
+    public let threads: Set<String>
+
+    public init(candidates: [ContentCaptureCandidate] = [], threads: Set<String> = []) {
+        self.candidates = candidates
+        self.threads = threads
+    }
+
+    public static func + (lhs: ContentCaptureSight, rhs: ContentCaptureSight) -> ContentCaptureSight {
+        ContentCaptureSight(candidates: lhs.candidates + rhs.candidates, threads: lhs.threads.union(rhs.threads))
+    }
+}
+
 /// La charge de `message:capture-detected` et de
 /// `POST /conversations/:id/messages/capture` (sans `conversationId`, pris dans l'adresse).
 public struct ContentCaptureReport: Equatable, Sendable, Encodable {
@@ -53,6 +69,11 @@ public struct ContentCaptureReport: Equatable, Sendable, Encodable {
     /// #18830 — durée de l'enregistrement, en secondes, posée à sa FIN seulement
     /// (`recordingSeconds`, facultatif côté passerelle, borné à `maxRecordingSeconds`).
     public let recordingSeconds: Int?
+    /// #26335 — le FIL était à l'écran, des messages visibles, qu'ils
+    /// disparaissent ou non. `messageIds` peut alors être vide, `captureId` est
+    /// obligatoire, et le redire ne compte pas deux fois. Une passerelle
+    /// antérieure refuse une liste vide : un refus définitif.
+    public let threadVisible: Bool
 
     /// `CONTENT_CAPTURE_MAX_RECORDING_SECONDS` de `@meeshy/shared`.
     public static let maxRecordingSeconds = 86_400
@@ -64,19 +85,22 @@ public struct ContentCaptureReport: Equatable, Sendable, Encodable {
 
     public init(
         conversationId: String, messageIds: [String], kind: ContentCaptureKind, captureId: String,
-        recordingSeconds: Int? = nil
+        recordingSeconds: Int? = nil, threadVisible: Bool = false
     ) {
         self.conversationId = conversationId
         self.messageIds = messageIds
         self.kind = kind
         self.captureId = captureId
         self.recordingSeconds = recordingSeconds.map { min(max(0, $0), Self.maxRecordingSeconds) }
+        self.threadVisible = threadVisible
     }
 
     /// La charge de l'événement socket.
     public var socketPayload: [String: Any] {
-        let base: [String: Any] = ["conversationId": conversationId, "messageIds": messageIds, "kind": kind.rawValue, "captureId": captureId]
-        return recordingSeconds.map { base.merging(["recordingSeconds": $0]) { _, new in new } } ?? base
+        var payload: [String: Any] = ["conversationId": conversationId, "messageIds": messageIds, "kind": kind.rawValue, "captureId": captureId]
+        if let recordingSeconds { payload["recordingSeconds"] = recordingSeconds }
+        if threadVisible { payload["threadVisible"] = true }
+        return payload
     }
 
     /// Le corps REST.
@@ -85,13 +109,19 @@ public struct ContentCaptureReport: Equatable, Sendable, Encodable {
         public let kind: ContentCaptureKind
         public let captureId: String
         public let recordingSeconds: Int?
+        public let threadVisible: Bool?
     }
 
-    public var body: Body { Body(messageIds: messageIds, kind: kind, captureId: captureId, recordingSeconds: recordingSeconds) }
+    public var body: Body {
+        Body(
+            messageIds: messageIds, kind: kind, captureId: captureId, recordingSeconds: recordingSeconds,
+            threadVisible: threadVisible ? true : nil
+        )
+    }
 
-    /// 8 à 64 caractères `[A-Za-z0-9_-]`. FACULTATIF côté passerelle, qui ne
-    /// s'en sert plus que pour corréler : elle annonce au plus une fois par
-    /// (acteur, message, sorte de capture), quel que soit l'identifiant.
+    /// 8 à 64 caractères `[A-Za-z0-9_-]`. L'avis d'un message n'en dépend pas
+    /// (la passerelle l'écrit au plus une fois par acteur, message et sorte de
+    /// capture) ; la trace d'un fil, si : elle le compte une fois par identifiant.
     public static func isValidCaptureId(_ value: String) -> Bool {
         (8...64).contains(value.utf8.count)
             && value.unicodeScalars.allSatisfy { CharacterSet.alphanumerics.contains($0) && $0.isASCII || $0 == "_" || $0 == "-" }
@@ -111,12 +141,14 @@ public struct ContentCaptureReport: Equatable, Sendable, Encodable {
 
     /// Les déclarations d'UNE capture : messages déclarables seulement,
     /// dédoublonnés dans l'ordre de l'écran, un lot par conversation, au plus
-    /// `maxMessages` par lot.
+    /// `maxMessages` par lot. Un fil de `threads` sans rien à déclarer part
+    /// seul, sans message.
     public static func reports(
         for candidates: [ContentCaptureCandidate],
         kind: ContentCaptureKind,
         captureId: String,
-        recordingSeconds: Int? = nil
+        recordingSeconds: Int? = nil,
+        threads: Set<String> = []
     ) -> [ContentCaptureReport] {
         var seen = Set<String>()
         var order: [String] = []
@@ -126,11 +158,13 @@ public struct ContentCaptureReport: Equatable, Sendable, Encodable {
             if idsByConversation[candidate.conversationId] == nil { order.append(candidate.conversationId) }
             idsByConversation[candidate.conversationId, default: []].append(candidate.messageId)
         }
-        return order.flatMap { conversationId in
-            chunks(idsByConversation[conversationId] ?? [], of: maxMessages).map {
+        let alone = threads.filter { !$0.isEmpty && idsByConversation[$0] == nil }.sorted()
+        return (order + alone).flatMap { conversationId -> [ContentCaptureReport] in
+            let batches = idsByConversation[conversationId].map { chunks($0, of: maxMessages) } ?? [[]]
+            return batches.map {
                 ContentCaptureReport(
                     conversationId: conversationId, messageIds: $0, kind: kind, captureId: captureId,
-                    recordingSeconds: recordingSeconds
+                    recordingSeconds: recordingSeconds, threadVisible: threads.contains(conversationId)
                 )
             }
         }
@@ -153,6 +187,9 @@ public struct ContentCaptureReport: Equatable, Sendable, Encodable {
 ///   cet identifiant. Les déclarations se regroupent par conversation, au plus
 ///   une toutes les `recordingFlushInterval` secondes, pour tenir sous le budget
 ///   de la passerelle (6 déclarations par minute et par conversation).
+/// - Un fil à l'écran se déclare aussi, qu'il montre ou non un contenu qui
+///   disparaît (#26335) : une fois par capture d'écran, une fois par
+///   enregistrement, puis avec chaque lot de messages qui en part.
 public struct ContentCaptureTracker: Equatable, Sendable {
 
     public static let recordingFlushInterval: TimeInterval = 10
@@ -163,6 +200,8 @@ public struct ContentCaptureTracker: Equatable, Sendable {
     /// Ce que l'enregistrement a déclaré, dans l'ordre : sa fin le redit avec sa durée (#18830).
     private var seen: [ContentCaptureCandidate] = []
     private var pending: [ContentCaptureCandidate] = []
+    private var declaredThreads: Set<String> = []
+    private var pendingThreads: Set<String> = []
     private var lastFlush: [String: Date] = [:]
 
     public init() {}
@@ -170,68 +209,79 @@ public struct ContentCaptureTracker: Equatable, Sendable {
     public var isRecording: Bool { recordingCaptureId != nil }
 
     /// Une capture d'écran : tout ce qui est visible, sous un identifiant neuf.
-    public func screenshot(visible: [ContentCaptureCandidate], captureId: String) -> [ContentCaptureReport] {
-        ContentCaptureReport.reports(for: visible, kind: .screenshot, captureId: captureId)
+    public func screenshot(
+        visible: [ContentCaptureCandidate], threads: Set<String> = [], captureId: String
+    ) -> [ContentCaptureReport] {
+        ContentCaptureReport.reports(for: visible, kind: .screenshot, captureId: captureId, threads: threads)
     }
 
     /// L'enregistrement commence : l'identifiant se fixe, ce qui est visible
     /// part tout de suite.
-    public mutating func recordingStarted(visible: [ContentCaptureCandidate], captureId: String, at now: Date) -> [ContentCaptureReport] {
-        guard recordingCaptureId == nil else { return note(visible: visible, at: now) }
+    public mutating func recordingStarted(
+        visible: [ContentCaptureCandidate], threads: Set<String> = [], captureId: String, at now: Date
+    ) -> [ContentCaptureReport] {
+        guard recordingCaptureId == nil else { return note(visible: visible, threads: threads, at: now) }
+        self = ContentCaptureTracker()
         recordingCaptureId = captureId
         recordingStartedAt = now
-        declared = []
-        seen = []
-        pending = []
-        lastFlush = [:]
-        return note(visible: visible, at: now, force: true)
+        return note(visible: visible, threads: threads, at: now, force: true)
     }
 
-    /// Ce qui est visible pendant l'enregistrement : seuls les messages jamais
-    /// déclarés sous cet identifiant s'ajoutent ; une conversation ne part pas
-    /// plus d'une fois par `recordingFlushInterval`.
-    public mutating func note(visible: [ContentCaptureCandidate], at now: Date, force: Bool = false) -> [ContentCaptureReport] {
+    /// Ce qui est visible pendant l'enregistrement : seuls les messages et les
+    /// fils jamais déclarés sous cet identifiant s'ajoutent ; une conversation
+    /// ne part pas plus d'une fois par `recordingFlushInterval`.
+    public mutating func note(
+        visible: [ContentCaptureCandidate], threads: Set<String> = [], at now: Date, force: Bool = false
+    ) -> [ContentCaptureReport] {
         guard let captureId = recordingCaptureId else { return [] }
         for candidate in visible where candidate.isDeclared {
             let key = Self.key(candidate)
             guard !declared.contains(key), !pending.contains(where: { Self.key($0) == key }) else { continue }
             pending.append(candidate)
         }
-        let due = Set(pending.map(\.conversationId)).filter { conversationId in
+        pendingThreads.formUnion(threads.subtracting(declaredThreads))
+        let due = Set(pending.map(\.conversationId)).union(pendingThreads).filter { conversationId in
             force || lastFlush[conversationId].map { now.timeIntervalSince($0) >= Self.recordingFlushInterval } ?? true
         }
         guard !due.isEmpty else { return [] }
         let leaving = pending.filter { due.contains($0.conversationId) }
+        let leavingThreads = pendingThreads.union(threads).intersection(due)
         pending.removeAll { due.contains($0.conversationId) }
+        pendingThreads.subtract(due)
         leaving.forEach { declared.insert(Self.key($0)) }
+        declaredThreads.formUnion(leavingThreads)
         seen.append(contentsOf: leaving)
         due.forEach { lastFlush[$0] = now }
-        return ContentCaptureReport.reports(for: leaving, kind: .recording, captureId: captureId)
+        return ContentCaptureReport.reports(for: leaving, kind: .recording, captureId: captureId, threads: leavingThreads)
     }
 
     /// L'enregistrement s'arrête : tout ce qu'il a vu — l'attente comprise —
     /// repart UNE fois, sous son identifiant, avec sa DURÉE (#18830) ; la
     /// passerelle crée l'avis d'un message encore inconnu et met à jour les
-    /// autres. Puis la session s'oublie.
-    public mutating func recordingEnded(visible: [ContentCaptureCandidate], at now: Date) -> [ContentCaptureReport] {
+    /// autres. Un fil déjà déclaré seul ne repart pas : sa trace n'a pas de
+    /// durée. Puis la session s'oublie.
+    public mutating func recordingEnded(
+        visible: [ContentCaptureCandidate], threads: Set<String> = [], at now: Date
+    ) -> [ContentCaptureReport] {
         guard let captureId = recordingCaptureId else { return [] }
-        _ = note(visible: visible, at: now, force: true)
-        let seconds = recordingStartedAt.map { Int(max(0, now.timeIntervalSince($0))) }
-        let last = ContentCaptureReport.reports(for: seen, kind: .recording, captureId: captureId, recordingSeconds: seconds)
-        recordingCaptureId = nil
-        recordingStartedAt = nil
-        declared = []
-        seen = []
-        pending = []
-        lastFlush = [:]
+        let alreadySaid = declaredThreads
+        _ = note(visible: visible, threads: threads, at: now, force: true)
+        let withMessages = Set(seen.map(\.conversationId))
+        let last = ContentCaptureReport.reports(
+            for: seen, kind: .recording, captureId: captureId,
+            recordingSeconds: recordingStartedAt.map { Int(max(0, now.timeIntervalSince($0))) },
+            threads: declaredThreads.filter { withMessages.contains($0) || !alreadySaid.contains($0) }
+        )
+        self = ContentCaptureTracker()
         return last
     }
 
-    /// Une déclaration d'enregistrement n'est pas partie : ses messages
-    /// redeviennent à déclarer, sous le MÊME identifiant (la passerelle dédoublonne).
+    /// Une déclaration d'enregistrement n'est pas partie : ses messages et son
+    /// fil redeviennent à déclarer, sous le MÊME identifiant (la passerelle dédoublonne).
     public mutating func reportFailed(_ report: ContentCaptureReport) {
         guard report.kind == .recording, report.captureId == recordingCaptureId else { return }
         report.messageIds.forEach { declared.remove(report.conversationId + "|" + $0) }
+        if report.threadVisible { declaredThreads.remove(report.conversationId) }
     }
 
     private static func key(_ candidate: ContentCaptureCandidate) -> String {
@@ -252,6 +302,8 @@ public struct ReportContentCapturePayload: Codable, Sendable, Equatable {
     public let captureId: String
     /// #18830 — absent des lignes écrites avant lui : décodé `nil`.
     public let recordingSeconds: Int?
+    /// #26335 — idem, et absent quand le fil n'était pas à l'écran.
+    public let threadVisible: Bool?
 
     public init(clientMutationId: String = ClientMutationId.generate(), report: ContentCaptureReport) {
         self.clientMutationId = clientMutationId
@@ -260,12 +312,13 @@ public struct ReportContentCapturePayload: Codable, Sendable, Equatable {
         self.kind = report.kind
         self.captureId = report.captureId
         self.recordingSeconds = report.recordingSeconds
+        self.threadVisible = report.threadVisible ? true : nil
     }
 
     public var report: ContentCaptureReport {
         ContentCaptureReport(
             conversationId: conversationId, messageIds: messageIds, kind: kind, captureId: captureId,
-            recordingSeconds: recordingSeconds
+            recordingSeconds: recordingSeconds, threadVisible: threadVisible ?? false
         )
     }
 }

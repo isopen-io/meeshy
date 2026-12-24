@@ -65,7 +65,7 @@ final class ConversationViewingReporter: ConversationViewingReporting {
     private var reportedPeeks: Set<String> = []
     private var visibleScreens: [String: Int] = [:]
     private var covers = 0
-    private var isCallScreenShown = false
+    private(set) var isCallScreenShown = false
     private var sharesPresence: Bool
     private let isBloodThread: (String) -> Bool
     private let now: () -> Date
