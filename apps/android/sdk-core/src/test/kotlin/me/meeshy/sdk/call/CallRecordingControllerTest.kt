@@ -269,6 +269,55 @@ class CallRecordingControllerTest {
     }
 
     @Test
+    fun `a clear answer that comes back after a newer sealed one does not reopen the panel`() = runTest(UnconfinedTestDispatcher()) {
+        val slow = CompletableDeferred<Unit>()
+        val answers = ArrayDeque(listOf<Pair<CompletableDeferred<Unit>?, Boolean?>>(slow to false, null to true))
+        val controller = CallRecordingController(
+            FakeSignals(), FakeCapturer(), FakeUploader(), mockk(), { "me" },
+            object : CallRecordingEncryptionGate {
+                override suspend fun isEndToEnd(conversationId: String?): Boolean? {
+                    val (gate, answer) = answers.removeFirst()
+                    gate?.await()
+                    return answer
+                }
+            },
+            backgroundScope, {}, { File(System.getProperty("java.io.tmpdir")!!) },
+        ).also { it.host = FakeHost() }
+        controller.request(CallRecordingKind.AUDIO)
+        controller.verifyRegime()
+        assertThat(controller.regime.value).isEqualTo(CallRecordingRegime.Refused)
+
+        slow.complete(Unit)
+
+        assertThat(controller.regime.value).isEqualTo(CallRecordingRegime.Refused)
+    }
+
+    @Test
+    fun `a read started before the call ended says nothing about the next call`() = runTest(UnconfinedTestDispatcher()) {
+        val slow = CompletableDeferred<Unit>()
+        val answers = ArrayDeque(listOf<Pair<CompletableDeferred<Unit>?, Boolean?>>(slow to false, null to null))
+        val controller = CallRecordingController(
+            FakeSignals(), FakeCapturer(), FakeUploader(), mockk(), { "me" },
+            object : CallRecordingEncryptionGate {
+                override suspend fun isEndToEnd(conversationId: String?): Boolean? {
+                    val (gate, answer) = answers.removeFirst()
+                    gate?.await()
+                    return answer
+                }
+            },
+            backgroundScope, {}, { File(System.getProperty("java.io.tmpdir")!!) },
+        ).also { it.host = FakeHost() }
+        controller.request(CallRecordingKind.AUDIO)
+        controller.callEnded()
+        controller.verifyRegime()
+        assertThat(controller.regime.value).isEqualTo(CallRecordingRegime.Refused)
+
+        slow.complete(Unit)
+
+        assertThat(controller.regime.value).isEqualTo(CallRecordingRegime.Refused)
+    }
+
+    @Test
     fun `a participant is asked and answering sends the consent once`() = runTest(UnconfinedTestDispatcher()) {
         val rig = rig()
         rig.signals.flow.emit(requested())

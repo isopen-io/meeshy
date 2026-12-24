@@ -25,6 +25,7 @@ import me.meeshy.sdk.model.call.CallRecordingState
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.CallRecordingApi
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -79,6 +80,8 @@ class CallRecordingController internal constructor(
 
     private var regimeRead: Job? = null
 
+    private val regimeReads = AtomicLong()
+
     @Volatile
     var host: CallRecordingHost? = null
 
@@ -123,9 +126,11 @@ class CallRecordingController internal constructor(
         _regime.value = CallRecordingRegime.Unread
     }
 
+    /** Seule la lecture la plus récente parle : une réponse partie avant une autre, ou avant la fin de l'appel, se tait. */
     private suspend fun readRegime(conversationId: String?): CallRecordingRegime {
+        val ticket = regimeReads.incrementAndGet()
         val read = CallRecordingRules.regimeOf(encryption.isEndToEnd(conversationId))
-        if (conversationId == regimeConversationId) _regime.value = read
+        if (ticket == regimeReads.get() && conversationId == regimeConversationId) _regime.value = read
         return read
     }
 
@@ -184,6 +189,7 @@ class CallRecordingController internal constructor(
 
     fun callEnded() {
         regimeRead?.cancel()
+        regimeReads.incrementAndGet()
         regimeConversationId = null
         _regime.value = CallRecordingRegime.Unread
         reduce(CallRecordingRules::callEnded)
