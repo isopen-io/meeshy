@@ -94,6 +94,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { AUTOMATIC_TRANSLATION } from './lib/automatic-translation.mjs';
 import { launchChromium } from './lib/browser.mjs';
 import { checkCommentVideo, videoComment } from './lib/check-comment-video.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
@@ -310,6 +311,8 @@ async function runScheme({ browser, base, scheme, check }) {
      requête non prévue qui resterait EN VOL ferait expirer le gate sur un
      `waitForSelector` qui ne dirait pas pourquoi. */
   await page.route('**/api/v1/**', (route) => json(route, envelope([])));
+  /* « Traduire automatiquement » choisi (#26314) : ce gate mesure QUELLE traduction se lit. */
+  await page.route('**/api/v1/me/preferences**', (route) => json(route, envelope(AUTOMATIC_TRANSLATION)));
 
   /** Le scénario du `like`, réécrit d'un bloc à l'autre. */
   let likePlan = { kind: 'ok' };

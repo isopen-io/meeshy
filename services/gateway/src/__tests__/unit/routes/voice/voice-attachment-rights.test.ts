@@ -20,6 +20,9 @@ type World = {
   readonly message?: Row;
   readonly member?: boolean;
   readonly status?: Row;
+  /** Ce que la passerelle a enregistré du lecteur : `consumed` (vue unique), `listened` (l'écoute). */
+  readonly opened?: 'consumed' | 'listened';
+  readonly author?: boolean;
   readonly user?: Row;
   readonly audio?: Row;
   readonly payload?: Row;
@@ -56,6 +59,7 @@ async function ask(url: string, world: World = {}) {
   };
   const attached = { ...PLAIN, messageId: 'm', uploadedBy: 'autre', ...world.piece };
   const piece = world.piece === null ? null : { ...attached, message: attached.messageId === null ? null : message };
+  const reader = { id: world.author ? 'p2' : 'p1', userId: READER, joinedAt: new Date(0) };
   const read = <T,>(table: World['failing'], answer: (query: Selection) => T) =>
     jest.fn(async (query: Selection) => {
       if (world.failing === table) throw new Error('mongodb://base-interne injoignable');
@@ -64,8 +68,12 @@ async function ask(url: string, world: World = {}) {
   const prisma = {
     messageAttachment: { findUnique: read('messageAttachment', (query) => selected(piece, query)) },
     message: { findUnique: read('message', (query) => selected(message, query)) },
-    participant: { findFirst: read('participant', () => (world.member === false ? null : { id: 'p1', userId: READER, joinedAt: new Date(0) })) },
-    messageStatusEntry: { findFirst: jest.fn(async () => world.status ?? null) },
+    participant: {
+      findFirst: read('participant', () => (world.member === false ? null : reader)),
+      findMany: read('participant', () => [reader]),
+    },
+    messageStatusEntry: { findFirst: jest.fn(async () => world.status ?? null), findMany: jest.fn(async () => (world.opened === 'consumed' ? [{ participantId: reader.id }] : [])) },
+    attachmentStatusEntry: { findMany: jest.fn(async () => (world.opened === 'listened' ? [{ participantId: reader.id }] : [])) },
     user: { findUnique: read('user', (query) => selected({ ...CONSENTED, ...world.user }, query)) },
     userPreferences: { findUnique: jest.fn(async () => (world.audio ? { audio: world.audio } : null)) },
   };
@@ -158,22 +166,38 @@ describe.each(ROUTES.slice(0, 2))('%s, avant d’envoyer un vocal à traduire', 
   });
 });
 
-describe('/voice/transcribe, avant d’écrire un texte', () => {
-  const url = '/voice/transcribe';
+describe.each(ROUTES)('%s, un vocal protégé s’ouvre d’abord (#21818)', (url, e2eeCode, accepted) => {
+  const code = e2eeCode.replace('E2EE', 'PROTECTED');
   const inAnHour = new Date(Date.now() + HOUR);
 
   it.each<[string, World]>([
+    ['en vue unique dont seule l’écoute est déclarée', { piece: { isViewOnce: true }, opened: 'listened' }],
     ['en vue unique pas encore ouverte', { piece: { isViewOnce: true } }],
     ['d’un message en vue unique pas encore ouvert', { message: { isViewOnce: true } }],
     ['floutée', { piece: { isBlurred: true } }],
     ['d’un message flouté', { message: { isBlurred: true } }],
     ['d’un éphémère en cours', { message: { expiresAt: inAnHour } }],
-  ])('une pièce %s ne se transcrit pas', async (_name, world) => {
+  ])('une pièce %s ne part pas', async (_name, world) => {
     const { status, body, asked } = await ask(url, world);
     expect(status).toBe(403);
-    expect(body).toMatchObject({ success: false, code: 'PROTECTED_NOT_TRANSCRIBABLE' });
+    expect(body).toMatchObject({ success: false, code });
     expect(asked).toBe(0);
   });
+
+  it.each<[string, World]>([
+    ['en vue unique consommée à l’instant', { piece: { isViewOnce: true }, opened: 'consumed', status: { ephemeralExpiresAt: null, viewedOnceAt: new Date() } }],
+    ['floutée et écoutée', { message: { isBlurred: true }, opened: 'listened' }],
+    ['éphémère, en cours et écoutée', { message: { expiresAt: inAnHour }, opened: 'listened' }],
+    ['floutée, demandée par son auteur', { message: { isBlurred: true }, author: true }],
+  ])('une pièce %s part au service', async (_name, world) => {
+    const { status, asked } = await ask(url, world);
+    expect(status).toBe(accepted);
+    expect(asked).toBeGreaterThan(0);
+  });
+});
+
+describe('/voice/transcribe, avant d’écrire un texte', () => {
+  const url = '/voice/transcribe';
 
   it('sans consentement à la transcription, rien ne part', async () => {
     const { status, body, asked } = await ask(url, { user: { voiceDataConsentAt: null } });

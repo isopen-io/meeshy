@@ -2055,7 +2055,7 @@ describe('MeeshySocketIOManager', () => {
     });
 
     it('emits TRANSCRIPTION_READY to conversation room', async () => {
-      prisma.message.findUnique.mockResolvedValue({ conversationId: 'conv-123456789012' });
+      prisma.message.findUnique.mockResolvedValue({ conversationId: 'conv-123456789012', attachments: [{}] });
       prisma.messageAttachment.findUnique.mockResolvedValue(null);
 
       await (manager as any)._handleTranscriptionReady(baseTranscription);
@@ -2118,7 +2118,7 @@ describe('MeeshySocketIOManager', () => {
     });
 
     it('emits the event to the conversation room', async () => {
-      prisma.message.findUnique.mockResolvedValue({ conversationId: 'conv-123456789012' });
+      prisma.message.findUnique.mockResolvedValue({ conversationId: 'conv-123456789012', attachments: [{}] });
       prisma.messageAttachment.findUnique.mockResolvedValue(null);
 
       await (manager as any)._broadcastTranslationEvent(
@@ -2161,7 +2161,7 @@ describe('MeeshySocketIOManager', () => {
     });
 
     it('delegates to _broadcastTranslationEvent when translatedAudio present', async () => {
-      prisma.message.findUnique.mockResolvedValue({ conversationId: 'conv-123456789012' });
+      prisma.message.findUnique.mockResolvedValue({ conversationId: 'conv-123456789012', attachments: [{}] });
       prisma.messageAttachment.findUnique.mockResolvedValue(null);
 
       await (manager as any)._handleAudioTranslationReady({
@@ -5227,14 +5227,14 @@ describe('MeeshySocketIOManager', () => {
     };
 
     it('_handleAudioTranslationsProgressive emits AUDIO_TRANSLATIONS_PROGRESSIVE', async () => {
-      prisma.message.findUnique.mockResolvedValue({ conversationId: 'conv-123456789012' });
+      prisma.message.findUnique.mockResolvedValue({ conversationId: 'conv-123456789012', attachments: [{}] });
       prisma.messageAttachment.findUnique.mockResolvedValue(null);
       await (manager as any)._handleAudioTranslationsProgressive(audioData);
       expect(ioState.toEmit).toHaveBeenCalledWith(SERVER_EVENTS.AUDIO_TRANSLATIONS_PROGRESSIVE, expect.objectContaining({ messageId: 'msg-prog-1' }));
     });
 
     it('_handleAudioTranslationsCompleted emits AUDIO_TRANSLATIONS_COMPLETED', async () => {
-      prisma.message.findUnique.mockResolvedValue({ conversationId: 'conv-123456789012' });
+      prisma.message.findUnique.mockResolvedValue({ conversationId: 'conv-123456789012', attachments: [{}] });
       prisma.messageAttachment.findUnique.mockResolvedValue(null);
       await (manager as any)._handleAudioTranslationsCompleted(audioData);
       expect(ioState.toEmit).toHaveBeenCalledWith(SERVER_EVENTS.AUDIO_TRANSLATIONS_COMPLETED, expect.objectContaining({ messageId: 'msg-prog-1' }));
@@ -6125,7 +6125,7 @@ describe('MeeshySocketIOManager', () => {
 
   describe('_broadcastTranslationEvent - outer catch path', () => {
     it('increments stats.errors when io.to.emit throws', async () => {
-      prisma.message.findUnique.mockResolvedValue({ conversationId: 'conv-123456789012' });
+      prisma.message.findUnique.mockResolvedValue({ conversationId: 'conv-123456789012', attachments: [{}] });
       prisma.conversation.findUnique.mockResolvedValue(null);
 
       // Make io.to().emit throw

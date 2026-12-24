@@ -89,7 +89,7 @@ export type PlaceOptions = {
   readonly timeZone?: string;
   /** L'horloge de la protection (un éphémère échu ne porte rien) ; `Date.now()` sinon. */
   readonly now?: number;
-  /** Ce message porte-t-il « Voir en français » pour ce lecteur (#26314) ? Absent : aucune action. */
+  /** Ce message porte-t-il « Voir en français » pour ce lecteur (#26314) ? Absent (lecture seule) : ce qui est déjà traduit. */
   readonly offersTranslation?: (message: Message) => boolean;
 };
 
@@ -97,13 +97,15 @@ export type PlaceOptions = {
 export const carriesGroupFlags = (row: PlacedMessage): boolean =>
   row.flagGroup === undefined ? row.tail : row.flagGroup !== null;
 
+const isTranslated = (message: Message): boolean => message.content.trim() !== '' && (message.translations ?? []).length > 0;
+
 /**
  * UN MESSAGE QUI PORTE L'ACTION DE TRADUCTION — la réponse du lecteur
  * (`offersMessageTranslation`), et un contenu lu en clair : un message voilé,
  * supprimé ou scellé n'en montre aucune, et ne porte donc pas celle de sa suite.
  */
 const carriesAction = (message: Message, options: PlaceOptions, now: number): boolean =>
-  options.offersTranslation?.(message) === true && protectionOf(message, now) === 'standard' && !endToEndSealed(message);
+  (options.offersTranslation ?? isTranslated)(message) && protectionOf(message, now) === 'standard' && !endToEndSealed(message);
 
 /** Les drapeaux d'une suite, sur son dernier message traduisible (#24663 ; iOS : `isLastInGroup` seul les perdait). */
 function withFlagGroups(rows: readonly PlacedMessage[], options: PlaceOptions, now: number): readonly PlacedMessage[] {

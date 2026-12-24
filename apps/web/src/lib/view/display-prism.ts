@@ -2,9 +2,10 @@ import {
   automaticLanguages,
   matchesTranslationDefaultRule,
   translationDisplayMode,
-  type TranslatableContentKind,
   type TranslationDefaultRule,
 } from '@meeshy/shared/utils/translation-display';
+
+import { limitPrism } from '@/lib/api/prism';
 
 /**
  * LA PORTE D'AFFICHAGE (#26314) — les langues que l'écran a le DROIT de montrer
@@ -18,8 +19,6 @@ import {
  *   `served` ne retient alors qu'une traduction dont la paire est ouverte.
  */
 export const ORIGINAL_ONLY: readonly string[] = Object.freeze([]);
-
-const RULES_OF = new WeakMap<readonly string[], readonly TranslationDefaultRule[]>();
 
 export type DisplayPrismInput = {
   readonly accountDisplay?: unknown;
@@ -35,23 +34,7 @@ export function displayPrism(input: DisplayPrismInput): readonly string[] {
   if (mode === 'translated') return automaticLanguages(input.interfaceLanguage, input.readerLanguages);
   const rules = input.defaultRules ?? [];
   if (rules.length === 0) return ORIGINAL_ONLY;
-  const languages = automaticLanguages(input.interfaceLanguage, input.readerLanguages);
-  RULES_OF.set(languages, rules);
-  return languages;
-}
-
-/** Les traductions que cette liste laisse passer : toutes, ou les seules paires ouvertes par le serveur. */
-export function admittedTranslations(params: {
-  readonly languages: readonly string[];
-  readonly originalLanguage: string | null | undefined;
-  readonly kind: TranslatableContentKind;
-  readonly translations: Readonly<Record<string, string>>;
-}): Readonly<Record<string, string>> {
-  const rules = RULES_OF.get(params.languages);
-  if (rules === undefined) return params.translations;
-  return Object.fromEntries(
-    Object.entries(params.translations).filter(([target]) =>
-      matchesTranslationDefaultRule(rules, { source: params.originalLanguage, target, kind: params.kind }),
-    ),
+  return limitPrism(automaticLanguages(input.interfaceLanguage, input.readerLanguages), ({ originalLanguage, target, kind }) =>
+    matchesTranslationDefaultRule(rules, { source: originalLanguage, target, kind }),
   );
 }

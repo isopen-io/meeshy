@@ -876,10 +876,16 @@ class TranslationPipelineService:
             original_sender_id=original_sender_id
         )
 
-        # Attendre la fin
-        while job.status in [JobStatus.PENDING, JobStatus.PROCESSING]:
-            await asyncio.sleep(0.1)
-            job = await self.get_job(job.id)
+        # Attendre la fin. Le résultat part dans la réponse : la tâche, qui en porte
+        # le texte, ne reste pas en mémoire après elle (#21818).
+        job_id = job.id
+        try:
+            while job.status in [JobStatus.PENDING, JobStatus.PROCESSING]:
+                await asyncio.sleep(0.1)
+                job = await self.get_job(job_id)
+        finally:
+            async with self._jobs_lock:
+                self._jobs.pop(job_id, None)
 
         if job.status == JobStatus.COMPLETED:
             # Prefer the in-process PipelineResult ref over reconstructing from the
