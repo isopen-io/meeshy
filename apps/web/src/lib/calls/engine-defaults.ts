@@ -231,7 +231,8 @@ export function lazyPreview(ctx: EnginePreviewDeps, load: () => Promise<PreviewM
  * est un chunk à part (`budgets.json` › `call_negotiation`, #26280), chargé dès que le moteur
  * se construit. Une description prête avant lui l'ATTEND : elle ne part jamais non réglée tant
  * que le chunk arrive. S'il ne charge pas, elle part telle quelle (l'appel prime) et la suivante
- * retente. Les candidats ICE n'attendent pas. Un renvoi repart à l'identique : le pair reconnaît
+ * retente. Un candidat ICE n'attend que la description qui le précède : le pair reçoit toujours
+ * l'offre avant ses candidats. Un renvoi repart à l'identique, réglé ou non : le pair reconnaît
  * une offre à son SDP. La sonde des codecs, elle, ne s'attend jamais (ordre statique sinon).
  */
 type NegotiationModule = { readonly shapeSentSdp: typeof shapeSentSdp; readonly videoCodecProbe: typeof videoCodecProbe };
@@ -257,18 +258,30 @@ export function lazyNegotiation(load: () => Promise<NegotiationModule> = () => i
   return {
     videoCodecEfficiency: () => ready?.videoCodecProbe.current() ?? null,
     shaped: (send) => {
+      let waiting: Promise<unknown> | null = null;
       const deliver = (signal: Exclude<OutgoingSignal, { readonly type: 'ice-candidate' }>) => {
         let shaped = sent.get(signal);
-        if (shaped === undefined && ready !== null) {
-          shaped = { ...signal, sdp: ready.shapeSentSdp(signal.sdp, currentProfile(), callStore.getState().call?.quality?.profile) };
+        if (shaped === undefined) {
+          shaped = ready === null ? signal : { ...signal, sdp: ready.shapeSentSdp(signal.sdp, currentProfile(), callStore.getState().call?.quality?.profile) };
           sent.set(signal, shaped);
         }
-        return send(shaped ?? signal);
+        return send(shaped);
       };
       return (signal) => {
-        if (signal.type === 'ice-candidate') return send(signal);
+        if (signal.type === 'ice-candidate') {
+          if (waiting === null) return send(signal);
+          void waiting.then((): unknown => send(signal));
+          return;
+        }
         if (ready !== null) return deliver(signal);
-        return ensure().then(async () => (await deliver(signal)) ?? 'acked');
+        const handed = ensure().then(() => ({ outcome: deliver(signal) }));
+        const settled = handed.then(
+          () => undefined,
+          () => undefined,
+        );
+        waiting = settled;
+        void settled.then(() => void (waiting === settled && (waiting = null)));
+        return handed.then(async ({ outcome }) => (await outcome) ?? 'acked');
       };
     },
   };
