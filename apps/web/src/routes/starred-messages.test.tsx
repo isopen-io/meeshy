@@ -15,6 +15,7 @@ import {
   type StarredMembership,
 } from '@/lib/api/starred-messages-cache';
 import { loadInterfaceCatalog, translate } from '@/lib/i18n-catalog';
+import { withAutomaticTranslation } from '@/test-support/automatic-translation';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import StarredMessagesScreen, { StarredMessagesError, StarredSkeleton } from './starred-messages';
@@ -136,12 +137,21 @@ describe('le chargement à cache vide', () => {
 });
 
 describe('une ligne', () => {
-  test('le Prisme : l’extrait de `m1` (écrit en anglais) se lit en FRANÇAIS, langue dite', async () => {
+  describe('traduction automatique choisie (#26314)', () => {
+    withAutomaticTranslation();
+    test('l’extrait de `m1` (écrit en anglais) se lit en FRANÇAIS, langue dite', async () => {
     const el = mountNow();
     await settle();
     const extrait = row(el, 'm1')?.querySelector('[data-starred-excerpt]');
     expect(extrait?.textContent).toBe('Bonjour ! Est-ce que le déploiement a fini cette nuit ?');
     expect(extrait?.getAttribute('lang')).toBe('fr');
+    });
+  });
+
+  test('par défaut, l’extrait de `m1` reste dans sa langue d’origine, langue dite', async () => {
+    const el = mountNow();
+    await settle();
+    expect(row(el, 'm1')?.querySelector('[data-starred-excerpt]')?.getAttribute('lang')).toBe('en');
   });
 
   test('l’auteur, la date, et le nom de la conversation — celui du PAIR pour une directe', async () => {
