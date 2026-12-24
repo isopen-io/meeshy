@@ -22,6 +22,7 @@ struct AvatarAdornmentsVectorTests {
         struct Presence: Decodable { let diameter: Double; let center: Point }
         struct Mood: Decodable { let drawn: Bool; let side: Double; let glyph: Double; let overhang: Double }
         struct CircleBadge: Decodable { let drawn: Bool; let diameter: Double; let glyph: Double; let center: Point }
+        struct Peek: Decodable { let drawn: Bool; let diameter: Double; let glyph: Double; let center: Point }
         struct Battery: Decodable { let drawn: Bool; let iconWidth: Double; let iconHeight: Double; let showsLevel: Bool; let offset: Point }
         struct Phone: Decodable { let drawn: Bool; let glyph: Double; let offset: Point }
         struct Orbit: Decodable { let drawn: Bool; let fontSize: Double; let radius: Double; let side: Double; let reach: Double }
@@ -30,6 +31,7 @@ struct AvatarAdornmentsVectorTests {
         let presence: Presence
         let mood: Mood
         let circle: CircleBadge
+        let peek: Peek
         let battery: Battery
         let phone: Phone
         let orbit: Orbit
@@ -61,6 +63,7 @@ struct AvatarAdornmentsVectorTests {
             value.presence.diameter, value.presence.center.x, value.presence.center.y,
             value.mood.side, value.mood.glyph, value.mood.overhang,
             value.circle.diameter, value.circle.glyph, value.circle.center.x, value.circle.center.y,
+            value.peek.diameter, value.peek.glyph, value.peek.center.x, value.peek.center.y,
             value.battery.iconWidth, value.battery.iconHeight, value.battery.offset.x, value.battery.offset.y,
             value.phone.glyph, value.phone.offset.x, value.phone.offset.y,
             value.orbit.fontSize, value.orbit.radius, value.orbit.side, value.orbit.reach,
@@ -73,6 +76,7 @@ struct AvatarAdornmentsVectorTests {
             value.presence.diameter, value.presence.center.x, value.presence.center.y,
             value.mood.side, value.mood.glyph, value.mood.overhang,
             value.circle.diameter, value.circle.glyph, value.circle.center.x, value.circle.center.y,
+            value.peek.diameter, value.peek.glyph, value.peek.center.x, value.peek.center.y,
             value.battery.iconWidth, value.battery.iconHeight, value.battery.offset.x, value.battery.offset.y,
             value.phone.glyph, value.phone.offset.x, value.phone.offset.y,
             value.orbit.fontSize, value.orbit.radius, value.orbit.side, value.orbit.reach,
@@ -80,11 +84,11 @@ struct AvatarAdornmentsVectorTests {
     }
 
     private static func flags(_ value: AvatarAdornments) -> [Bool] {
-        [value.mood.drawn, value.circle.drawn, value.battery.drawn, value.battery.showsLevel, value.phone.drawn, value.orbit.drawn]
+        [value.mood.drawn, value.circle.drawn, value.peek.drawn, value.battery.drawn, value.battery.showsLevel, value.phone.drawn, value.orbit.drawn]
     }
 
     private static func flags(_ value: Expected) -> [Bool] {
-        [value.mood.drawn, value.circle.drawn, value.battery.drawn, value.battery.showsLevel, value.phone.drawn, value.orbit.drawn]
+        [value.mood.drawn, value.circle.drawn, value.peek.drawn, value.battery.drawn, value.battery.showsLevel, value.phone.drawn, value.orbit.drawn]
     }
 
     @Test("chaque cas rend les tailles, les ancres et les seuils de la loi TypeScript")
@@ -110,6 +114,7 @@ struct AvatarAdornmentsVectorTests {
         #expect(framed.presence == bare.presence)
         #expect(framed.mood == bare.mood)
         #expect(framed.circle == bare.circle)
+        #expect(framed.peek == bare.peek)
         #expect(framed.battery == bare.battery)
         #expect(framed.phone == bare.phone)
         #expect(framed.orbit.radius > bare.orbit.radius)

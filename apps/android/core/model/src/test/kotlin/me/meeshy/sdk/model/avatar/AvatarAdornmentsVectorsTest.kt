@@ -30,6 +30,9 @@ class AvatarAdornmentsVectorsTest {
     private data class CircleBadge(val drawn: Boolean, val diameter: Double, val glyph: Double, val center: Point)
 
     @Serializable
+    private data class Peek(val drawn: Boolean, val diameter: Double, val glyph: Double, val center: Point)
+
+    @Serializable
     private data class Battery(val drawn: Boolean, val iconWidth: Double, val iconHeight: Double, val showsLevel: Boolean, val offset: Point)
 
     @Serializable
@@ -44,6 +47,7 @@ class AvatarAdornmentsVectorsTest {
         val presence: Presence,
         val mood: Mood,
         val circle: CircleBadge,
+        val peek: Peek,
         val battery: Battery,
         val phone: Phone,
         val orbit: Orbit,
@@ -74,6 +78,7 @@ class AvatarAdornmentsVectorsTest {
         value.presence.diameter, value.presence.center.x, value.presence.center.y,
         value.mood.side, value.mood.glyph, value.mood.overhang,
         value.circle.diameter, value.circle.glyph, value.circle.center.x, value.circle.center.y,
+        value.peek.diameter, value.peek.glyph, value.peek.center.x, value.peek.center.y,
         value.battery.iconWidth, value.battery.iconHeight, value.battery.offset.x, value.battery.offset.y,
         value.phone.glyph, value.phone.offset.x, value.phone.offset.y,
         value.orbit.fontSize, value.orbit.radius, value.orbit.side, value.orbit.reach,
@@ -84,16 +89,17 @@ class AvatarAdornmentsVectorsTest {
         value.presence.diameter, value.presence.center.x, value.presence.center.y,
         value.mood.side, value.mood.glyph, value.mood.overhang,
         value.circle.diameter, value.circle.glyph, value.circle.center.x, value.circle.center.y,
+        value.peek.diameter, value.peek.glyph, value.peek.center.x, value.peek.center.y,
         value.battery.iconWidth, value.battery.iconHeight, value.battery.offset.x, value.battery.offset.y,
         value.phone.glyph, value.phone.offset.x, value.phone.offset.y,
         value.orbit.fontSize, value.orbit.radius, value.orbit.side, value.orbit.reach,
     )
 
     private fun flags(value: AvatarAdornments): List<Boolean> =
-        listOf(value.mood.drawn, value.circle.drawn, value.battery.drawn, value.battery.showsLevel, value.phone.drawn, value.orbit.drawn)
+        listOf(value.mood.drawn, value.circle.drawn, value.peek.drawn, value.battery.drawn, value.battery.showsLevel, value.phone.drawn, value.orbit.drawn)
 
     private fun flags(value: Expected): List<Boolean> =
-        listOf(value.mood.drawn, value.circle.drawn, value.battery.drawn, value.battery.showsLevel, value.phone.drawn, value.orbit.drawn)
+        listOf(value.mood.drawn, value.circle.drawn, value.peek.drawn, value.battery.drawn, value.battery.showsLevel, value.phone.drawn, value.orbit.drawn)
 
     @Test
     fun `the shared file is read`() {
@@ -117,6 +123,7 @@ class AvatarAdornmentsVectorsTest {
         assertThat(framed.presence).isEqualTo(bare.presence)
         assertThat(framed.mood).isEqualTo(bare.mood)
         assertThat(framed.circle).isEqualTo(bare.circle)
+        assertThat(framed.peek).isEqualTo(bare.peek)
         assertThat(framed.battery).isEqualTo(bare.battery)
         assertThat(framed.phone).isEqualTo(bare.phone)
         assertThat(framed.orbit.radius).isGreaterThan(bare.orbit.radius)
