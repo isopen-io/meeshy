@@ -28,7 +28,7 @@ const ptTranslationSheet = {
   'translation_sheet.failure.unsupported-pair': 'Este idioma não está disponível para este conteúdo.',
   'translation_sheet.failure.timeout': 'A tradução demorou demais.',
   'translation_sheet.failure.offline': 'Não havia conexão durante o pedido.',
-  'translation_sheet.failure.consent-required': 'O autor não autorizou o processamento da sua voz.',
+  'translation_sheet.failure.consent-required': 'O processamento da voz não está ativado nesta conta.',
   'translation_sheet.failure.not-allowed': 'Você não tem mais acesso a este conteúdo.',
   'translation_sheet.failure.content-gone': 'Este conteúdo não existe mais.',
   'translation_sheet.refusal.deleted': 'Este conteúdo não existe mais.',

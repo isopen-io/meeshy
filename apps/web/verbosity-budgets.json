@@ -666,7 +666,7 @@
         "total": 134,
         "firstScreen": 102
       },
-      "motif": "L'original s'affiche par défaut (#26310) : chaque message écrit dans une langue que la personne ne lit pas porte « Original · Voir en français », le geste qui remplace les drapeaux. C'est la commande elle-même, pas une explication",
+      "motif": "L'original s'affiche par défaut : « Voir en français » dit en toutes lettres, sous un message que le lecteur ne lit pas, le geste que portaient les drapeaux",
       "issue": 26314
     },
     "me-progression-ligue": {
@@ -762,7 +762,7 @@
         "total": 69,
         "firstScreen": 32
       },
-      "motif": "Une bascule de plus, « Traduire automatiquement », éteinte par défaut (#26310), et la phrase qui dit sa limite avant qu'on l'allume : c'est là que la personne choisit de ne plus lire l'original",
+      "motif": "« Traduire automatiquement en français » et sa phrase : le choix de lire traduit est volontaire et éteint par défaut, la personne doit savoir ce qu'il fait avant de l'activer ; une rangée, sous le premier écran",
       "issue": 26314
     },
     "home": {

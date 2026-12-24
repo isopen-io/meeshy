@@ -978,7 +978,7 @@ try {
    * qui ouvre lui aussi un second contexte pour cette seule mesure.
    */
   const rangContext = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'light', locale: 'en-US' });
-  await readTranslated(rangContext, { interfaceLanguage: 'fr' });
+  await readTranslated(rangContext);
   const rangPage = await rangContext.newPage();
   rangPage.setDefaultTimeout(10_000);
   await rangPage.goto(`${BASE}/u/kwame-mensah?tab=posts`, { waitUntil: 'load' });
