@@ -83,7 +83,7 @@ nonisolated enum AudioTrackLanguageResolver {
             if manual == original { return nil }
             return available.contains(manual) ? manual : nil
         }
-        for lang in preferredLanguages where !lang.isEmpty {
+        for lang in PrismRank.admissible(preferredLanguages, from: originalLanguage) where !lang.isEmpty {
             let lower = lang.lowercased()
             if lower == original { return nil }
             if available.contains(lower) { return lower }

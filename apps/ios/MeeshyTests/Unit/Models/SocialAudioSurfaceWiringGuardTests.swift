@@ -119,7 +119,7 @@ final class SocialAudioSurfaceWiringGuardTests: XCTestCase {
             XCTAssertTrue(
                 code.contains("SocialAudioTrack.")
                     || code.contains("SocialVoiceSelection(")
-                    || code.contains("ReelAudioLanguageResolver.preferredAudioLanguage("),
+                    || code.contains("TranslatableContent(voiceOf:"),
                 """
                 \(surface.rawValue) (\(chemin)) joue un audio sans élire sa piste. \
                 Le lecteur entendra la langue de l'auteur alors que sa traduction \

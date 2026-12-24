@@ -282,8 +282,6 @@ final class MessageListViewController: UIViewController {
     var onMediaTap: ((MessageAttachment) -> Void)?
     /// Consume a view-once message.
     var onConsumeViewOnce: ((String, @escaping (Bool) -> Void) -> Void)?
-    /// Request an on-demand translation for a message into a target language.
-    var onRequestTranslation: ((String, String) -> Void)?
     /// Tap on a call-summary notice → re-initiate (call back) the same media
     /// type with the conversation peer.
     var onCallBack: ((CallSummaryMetadata) -> Void)?

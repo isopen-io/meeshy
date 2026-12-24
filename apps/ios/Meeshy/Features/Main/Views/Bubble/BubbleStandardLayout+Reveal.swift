@@ -42,42 +42,10 @@ extension BubbleStandardLayout {
         .allowsHitTesting(false)
     }
 
-    // MARK: - Language flag handling
-
-    /// Returns the available language flags for the language strip.
-    /// Reads from `content.translation.availableFlags` when BubbleContent
-    /// has populated them (live binding to active lang), with a fallback
-    /// for the cold-cache cases where Translation is nil. Mirrors legacy
-    /// ThemedMessageBubble.buildAvailableFlags exactly.
-    func buildAvailableFlags() -> [String] {
-        if let flags = content.translation?.availableFlags {
-            return flags
-        }
-        return []
-    }
-
-    func handleFlagTap(_ code: String) {
-        let outcome = BubbleLanguageFlagController.handleTap(
-            code: code,
-            current: BubbleLanguageFlagController.Context(
-                activeDisplayLangCode: activeDisplayLangCode,
-                secondaryLangCode: secondaryLangCode
-            ),
-            messageOriginalLang: message.originalLanguage,
-            translations: textTranslations
-        )
-        switch outcome.action {
-        case .switchPrimary:
-            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-                activeDisplayLangCode = outcome.activeDisplayLangCode
-                secondaryLangCode = outcome.secondaryLangCode
-            }
-        case .openSecondary, .closeSecondary:
-            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-                secondaryLangCode = outcome.secondaryLangCode
-            }
-        case .requestTranslation(let target):
-            onRequestTranslation?(content.messageId, target)
+    /// La langue à montrer ; `nil` : l'original.
+    func showLanguage(_ language: String?) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
+            activeDisplayLangCode = language ?? content.translation?.originalLangCode
         }
     }
 

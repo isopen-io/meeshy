@@ -219,6 +219,7 @@ struct SettingsView: View {
         switch destination {
         case .theme: themeRow
         case .interfaceLanguage: interfaceLanguageRow
+        case .autoTranslation: SettingsAutoTranslationRow(preferences: prefs, tint: Color(hex: accentColor))
         case .shop: shopRow
         case .transcriptionMine: transcriptionMineRow
         case .transcriptionAuto: transcriptionAutoRow

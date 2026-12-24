@@ -274,7 +274,7 @@ async function runScheme(colorScheme) {
       //
       // VISÉ PAR SON MARQUEUR, PLUS PAR SA PROFONDEUR (#7141). La forme
       // précédente — `:scope > div > p[lang]` — épinglait un CHEMIN : poser la
-      // pastille du Prisme à côté du texte a ajouté un niveau, et ce gate est
+      // marque de traduction à côté du texte a ajouté un niveau, et ce gate est
       // tombé en rendant « null » alors que le texte était toujours au-dessus
       // de la scène. Ce qu'il mesure est une POSITION (au-dessus, jamais en
       // bandeau), pas une profondeur d'arbre ; `data-feed-text` la nomme sans
@@ -322,7 +322,7 @@ async function runScheme(colorScheme) {
       lang: texte?.getAttribute('lang') ?? null,
       thumbnailSrc: embed?.querySelector('img[data-feed-repost-embed-thumbnail]')?.getAttribute('src') ?? null,
       more: embed?.querySelector('[data-feed-repost-embed-more]') !== null,
-      pastille: embed?.querySelector('[data-prism-indicator]') !== null,
+      marque: (open?.parentElement?.querySelector('[data-content-translation] button')?.textContent ?? '').trim(),
       openHref: open?.getAttribute('href') ?? null,
       openLabel: open?.getAttribute('aria-label') ?? null,
       radius: embed === null ? null : getComputedStyle(embed).borderRadius,
@@ -341,7 +341,7 @@ async function runScheme(colorScheme) {
     `[${colorScheme}] post-repost : vignette citée absente ou d'une source inattendue`,
   );
   check(!repostEmbed.more, `[${colorScheme}] post-repost : « +N » posé alors que l'original ne porte qu'UN média`);
-  check(repostEmbed.pastille, `[${colorScheme}] post-repost : la pastille du Prisme (D-99) est absente du corps cité TRADUIT`);
+  check(repostEmbed.marque === 'See original', `[${colorScheme}] post-repost : le corps cité TRADUIT doit offrir « See original » (K51) — reçu « ${repostEmbed.marque} »`);
   check(
     repostEmbed.openHref?.includes('post-repost-original') === true,
     `[${colorScheme}] post-repost : la porte de la carte citée ne mène pas à l'original — reçu "${repostEmbed.openHref}"`,

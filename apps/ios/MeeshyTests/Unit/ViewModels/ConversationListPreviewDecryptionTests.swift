@@ -85,7 +85,7 @@ final class ConversationListPreviewDecryptionTests: XCTestCase {
         let sut = ConversationListPreviewLoader(
             messageService: service,
             cache: MockConversationPreviewCache(messages: cache, translations: cachedTranslations),
-            readerPrism: { ["fr"] },
+            readerPrism: { _ in ["fr"] },
             isLocked: isLocked,
             endToEnd: endToEnd,
             locksDidChange: locksDidChange,

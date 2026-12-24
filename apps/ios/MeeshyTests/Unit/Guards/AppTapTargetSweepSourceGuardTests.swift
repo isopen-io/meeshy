@@ -34,12 +34,10 @@ final class AppTapTargetSweepSourceGuardTests: XCTestCase {
         "Features/Main/Views/PostDetailView.swift",
         "Features/Main/Views/PostDetailView+Actions.swift",
         "Features/Main/Views/PostDetailView+TextZone.swift",
-        "Features/Main/Views/PostTranslationSheet.swift",
         "Features/Main/Views/Bubble/BubbleReactionsOverlay.swift",
         "Features/Main/Components/ConversationInfoSheet+Pinned.swift",
         "Features/Main/Components/MemberManagementSection.swift",
-        "Features/Main/Components/MessageMoreSheet.swift",
-        "Features/Main/Components/MessageDetail/MessageLanguageDetailView.swift"
+        "Features/Main/Components/MessageMoreSheet.swift"
     ]
 
     private static let coverageMarkers = [

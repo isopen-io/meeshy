@@ -22,6 +22,8 @@ public enum UserStateMutation: Codable, Hashable, Sendable {
     case setMentionsOnly(Bool)
     case setArchived(Bool)
     case setCustomName(String?)
+    /// `inherit`, `original` ou `translated` (#26314).
+    case setTranslationDisplay(String)
     case setReaction(String?)
     case setSection(categoryId: String?)
     case setOrderInCategory(Int?)
@@ -54,6 +56,7 @@ public enum UserStateMutation: Codable, Hashable, Sendable {
         case .setMentionsOnly: return "setMentionsOnly"
         case .setArchived: return "setArchived"
         case .setCustomName: return "setCustomName"
+        case .setTranslationDisplay: return "setTranslationDisplay"
         case .setReaction: return "setReaction"
         case .setSection: return "setSection"
         case .setOrderInCategory: return "setOrderInCategory"
@@ -100,6 +103,7 @@ public enum UserStateMutation: Codable, Hashable, Sendable {
         case "setMentionsOnly": self = .setMentionsOnly(try c.decode(Bool.self, forKey: .value))
         case "setArchived": self = .setArchived(try c.decode(Bool.self, forKey: .value))
         case "setCustomName": self = .setCustomName(try c.decodeIfPresent(String.self, forKey: .value))
+        case "setTranslationDisplay": self = .setTranslationDisplay(try c.decode(String.self, forKey: .value))
         case "setReaction": self = .setReaction(try c.decodeIfPresent(String.self, forKey: .value))
         case "setSection":
             self = .setSection(categoryId: try c.decodeIfPresent(String.self, forKey: .categoryId))
@@ -137,6 +141,8 @@ public enum UserStateMutation: Codable, Hashable, Sendable {
             try c.encode("setArchived", forKey: .type); try c.encode(v, forKey: .value)
         case .setCustomName(let v):
             try c.encode("setCustomName", forKey: .type); try c.encodeIfPresent(v, forKey: .value)
+        case .setTranslationDisplay(let v):
+            try c.encode("setTranslationDisplay", forKey: .type); try c.encode(v, forKey: .value)
         case .setReaction(let v):
             try c.encode("setReaction", forKey: .type); try c.encodeIfPresent(v, forKey: .value)
         case .setSection(let id):

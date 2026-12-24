@@ -270,7 +270,7 @@ struct CommentsSheetView: View {
                                     onEditComment: { target in
                                         beginEditComment(target)
                                     },
-                                    onRequestTranslation: { CommentSheetRules.requestTranslation(postId: post.id, commentId: $0.id, targetLanguage: $1) },
+                                    translationPostId: post.id,
                                     moodEmoji: moodEmojiResolver?(comment.authorId),
                                     storyState: storyRingResolver?(comment.authorId) ?? .none,
                                     replyMoodResolver: { moodEmojiResolver?($0) },

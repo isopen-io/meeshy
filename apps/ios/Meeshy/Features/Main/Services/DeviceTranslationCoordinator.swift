@@ -608,8 +608,8 @@ final class DeviceTranslationCoordinator: ObservableObject, DeviceTranslationOnD
     /// Le menu ne montre « Traduire » que si la demande aboutirait : coordinateur
     /// lancé, message éligible (pas le mien, déchiffré ICI, sans protection), et
     /// une paire de langues que le moteur sait faire.
-    func offersOnDemand(messageId: String) -> Bool {
-        onDemandRequest(messageId: messageId, to: nil) != nil
+    func offersOnDemand(messageId: String, to language: String) -> Bool {
+        onDemandRequest(messageId: messageId, to: language) != nil
     }
 
     private struct OnDemandRequest {

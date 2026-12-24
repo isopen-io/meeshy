@@ -13,7 +13,9 @@ import XCTest
 final class ReaderPrismReadingSurfacesGuardTests: XCTestCase {
 
     private static let featuresDirectory = "apps/ios/Meeshy/Features/"
-    private static let strictPrism = "ReaderPrism.resolve(for:"
+    /// `resolve` dit ce que la personne sait lire, `displayed` ce qu'un écran montre sans geste (#26314) ;
+    /// les deux descendent le même Prisme strict.
+    private static let strictPrism = ["ReaderPrism.resolve(for:", "ReaderPrism.displayed(for:"]
     private static let compositionDefaults = ["currentUser?.preferredContentLanguages", "user?.preferredContentLanguages"]
     private static let compositionMarker = "Défaut de COMPOSITION"
 
@@ -31,18 +33,17 @@ final class ReaderPrismReadingSurfacesGuardTests: XCTestCase {
 
     private static let feed = [
         "Main/Views/FeedSceneAutoplay.swift", "Main/Views/FeedPostCard.swift", "Main/Views/FeedPostEngagementState.swift",
-        "Main/Views/PostDetailView+Canvas.swift", "Main/Views/PostDetailView+Presentations.swift", "Main/Views/PostDetailView+Prism.swift",
-        "Main/Views/PostDetailView+RepostEmbed.swift", "Main/Views/PostTranslationSheet.swift", "Main/Services/NSEPendingPostConsumer.swift",
+        "Main/Views/PostDetailView+Canvas.swift", "Main/Views/PostDetailView+Presentations.swift",
+        "Main/Views/PostDetailView+RepostEmbed.swift", "Main/Services/NSEPendingPostConsumer.swift",
     ]
     private static let stories = [
         "Stories/Views/StoryViewerView.swift", "Stories/Views/StoryViewerView+PrefetchPipeline.swift",
-        "Stories/Views/StoryViewerView+Content+Comments.swift", "Stories/Views/StoryCommentsOverlayHost.swift", "Stories/Views/MyStoriesView.swift",
+        "Stories/Views/MyStoriesView.swift",
     ]
     private static let comments = [
-        // La feuille et le détail de post chargent par le fil partagé (`CommentThreadViewModel`, #13133)
-        // et demandent une traduction par `CommentSheetRules` : c'est là que le Prisme se lit.
-        "Main/Views/CommentRowView.swift", "Main/Views/CommentsSheetLiveSync.swift",
-        "Main/ViewModels/CommentThreadViewModel.swift", "Main/Views/CommentSheetRules.swift",
+        // La feuille et le détail de post chargent par le fil partagé (`CommentThreadViewModel`, #13133).
+        "Main/Views/CommentsSheetLiveSync.swift",
+        "Main/ViewModels/CommentThreadViewModel.swift",
         "Main/Views/FeedPostCard+CommentsPreview.swift", "Main/Services/ThreadRepliesLoader.swift",
     ]
 
@@ -60,7 +61,6 @@ final class ReaderPrismReadingSurfacesGuardTests: XCTestCase {
     /// du fil directement, les lignes de post et de story par la bascule
     /// partagée (#13133), dont `FeedCommentTranslationDisplayTests` prouve la règle.
     /// Les deux lignes montent la ligne méta commune `CommentMetaLine`, qui porte la bascule (#24936).
-    private static let commentChips = ["Main/Views/FeedPostCard+CommentsPreview.swift"]
     private static let sharedToggleRows = ["Stories/Views/StoryCommentRowView.swift", "Main/Views/CommentRowView.swift"]
     private static let sharedCommentHeader = "Main/Views/CommentRowParts.swift"
 
@@ -87,7 +87,7 @@ final class ReaderPrismReadingSurfacesGuardTests: XCTestCase {
     private func assertReadsTheStrictPrism(_ family: [String], name: String) throws {
         for path in family {
             let code = try source(path)
-            XCTAssertTrue(code.contains(Self.strictPrism),
+            XCTAssertTrue(Self.strictPrism.contains(where: code.contains),
                           "\(name) — \(path) doit lire le Prisme strict du lecteur (ReaderPrism.resolve(for:))")
             for defaults in Self.compositionDefaults {
                 XCTAssertFalse(code.contains(defaults),
@@ -112,26 +112,43 @@ final class ReaderPrismReadingSurfacesGuardTests: XCTestCase {
         try assertReadsTheStrictPrism(Self.conversations, name: "conversations")
         let sync = try String(contentsOf: Self.repoRoot.appendingPathComponent(
             "packages/MeeshySDK/Sources/MeeshySDK/Sync/ConversationSyncEngine.swift"), encoding: .utf8)
-        XCTAssertTrue(sync.contains(Self.strictPrism), "le moteur de synchro grave les aperçus par le Prisme strict")
+        XCTAssertTrue(Self.strictPrism.contains(where: sync.contains), "le moteur de synchro grave les aperçus par le Prisme strict")
         XCTAssertFalse(sync.contains("currentUser?.preferredContentLanguages"))
     }
 
-    func test_commentRows_nameTheServedLanguage_fromTheOrderedPrism() throws {
-        for path in Self.commentChips {
-            let code = try source(path)
-            XCTAssertTrue(code.contains("servedLanguage(preferredLanguages:"),
-                          "\(path) : la puce dit la langue SERVIE, pas le rang 1")
-            XCTAssertFalse(code.contains("let userLang: String"),
-                           "\(path) : une seule langue ne descend pas le Prisme")
-        }
+    /// **L'original par défaut (#26314) : ce qui AFFICHE passe par la porte d'affichage.** Un site qui lit encore ce que
+    /// la personne sait lire doit PROPOSER une langue, choisir un visuel ou demander une traduction — et figurer ici.
+    private static let proposingSites: Set<String> = [
+        "Call/Views/CallTranscriptSection.swift", "Call/Views/CallView+Transcript.swift",
+        "LiveActivity/CallLiveActivityCoordinator.swift", "Kernel/KernelVaultModel+Kept.swift",
+        "Main/Components/MeeshyStickerSheet.swift", "Main/Components/StickerCataloguePick.swift",
+        "Main/Services/StickerSendRoute.swift", "Main/ViewModels/Conversation/SealedStickerProofs.swift",
+        "Main/Views/Bubble/BubbleContentBuilder.swift", "Main/Views/Bubble/BubbleProfileLinkCard.swift",
+        "Main/Views/Bubble/CatalogueStickerArtwork.swift", "Main/Views/CommentAttachmentIntake.swift",
+        "Main/Views/CommentStickerFace.swift", "Main/Views/ConversationListView.swift",
+        "Main/Services/SocialTranslation.swift",
+    ]
+
+    func test_whatIsDisplayed_goesThroughTheDisplayGate() throws {
+        let readers = try featureSources()
+            .filter { url in
+                try String(contentsOf: url, encoding: .utf8).components(separatedBy: "\n").contains { line in
+                    line.contains("ReaderPrism.resolve(for:")
+                        && !line.trimmingCharacters(in: .whitespaces).hasPrefix("//")
+                }
+            }
+            .map { $0.path.components(separatedBy: Self.featuresDirectory).last ?? $0.path }
+        XCTAssertEqual(Set(readers).subtracting(Self.proposingSites), [],
+                       "ces sites affichent sans passer par ReaderPrism.displayed(for:as:) : l'original n'y est plus le défaut")
+    }
+
+    func test_commentRows_carryTheOneTranslationMark() throws {
         for path in Self.sharedToggleRows {
             XCTAssertTrue(try source(path).contains("CommentMetaLine("),
-                          "\(path) : la ligne monte la ligne méta commune qui porte la bascule")
+                          "\(path) : la ligne monte la ligne méta commune qui porte la marque")
         }
-        XCTAssertTrue(try source(Self.sharedCommentHeader).contains("CommentTranslationChoice.translatedLanguage("),
-                      "\(Self.sharedCommentHeader) : la puce passe par la loi partagée")
-        XCTAssertTrue(try source("Main/Views/CommentRowAnatomy.swift").contains("translatedChipLanguage(readerLanguages:"),
-                      "la loi partagée nomme la langue servie")
+        XCTAssertTrue(try source(Self.sharedCommentHeader).contains("SocialTranslationMark("),
+                      "\(Self.sharedCommentHeader) : la marque de traduction est la seule (#26315)")
     }
 
     /// Aucun site de l'app, hors composition déclarée, ne lit les défauts de

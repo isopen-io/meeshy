@@ -43,7 +43,7 @@ nonisolated struct PostSearchService: PostSearchProviding {
                     URLQueryItem(name: "limit", value: "30"),
                 ]
             )
-            let preferred = ReaderPrism.resolve(for: reader)
+            let preferred = ReaderPrism.displayed(for: reader, as: .post)
             return .served(page.data.compactMap { Self.result(from: $0, preferredLanguages: preferred) })
         } catch {
             return .failed(String(localized: "common.error.generic"))

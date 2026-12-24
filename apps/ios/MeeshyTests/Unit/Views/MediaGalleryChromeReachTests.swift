@@ -141,8 +141,7 @@ final class MediaGalleryChromeReachTests: XCTestCase {
         return (attachments, GallerySceneContext(post: post,
                                                  scenes: scenes,
                                                  captions: [:],
-                                                 playerLanguages: ["fr"],
-                                                 captionLanguages: ["fr"]))
+                                                 playerLanguages: ["fr"]))
     }
 
     /// Ce que le couloir haut occupe réellement. Le diagnostic voyage avec les

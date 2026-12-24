@@ -25,7 +25,9 @@ import { composingPostOf, postCommentImagingOf, storyCommentSupportOf } from '@/
 import { commentInteractionOf, commentNegativeOf, interactionOf } from '@/lib/telemetry/card-context';
 import { commentTapOf } from '@/lib/telemetry/content-taps';
 import { readingTelemetry } from '@/lib/view/reading-telemetry';
+import { chosenLanguages } from '@/lib/feed/content-translation';
 import { resolveFeedText } from '@/lib/feed/text';
+import { translationChoiceStore } from '@/lib/translation/choices';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
@@ -192,16 +194,18 @@ export function CommentThread({
    * texte que le lecteur y lit (le Prisme des commentaires, `resolveFeedText`).
    */
   const [imaging, setImaging] = useState<CommentImageRequest | null>(null);
+  const languagesOf = (comment: PostComment) =>
+    chosenLanguages(translationChoiceStore.getState().byContent.get(comment.id), comment.originalLanguage, displayLanguages);
   const servedOf = (comment: PostComment) => ({
     comment,
-    servedText: resolveFeedText({ preferredLanguages: displayLanguages, originalLanguage: comment.originalLanguage, translations: comment.translations, content: comment.content }).text,
+    servedText: resolveFeedText({ preferredLanguages: languagesOf(comment), originalLanguage: comment.originalLanguage, translations: comment.translations, content: comment.content }).text,
   });
   const rootOf = (comment: PostComment): PostComment | undefined =>
     typeof comment.parentId === 'string' ? comments.find((candidate) => candidate.id === comment.parentId) : undefined;
   /* Un vocal part dans la piste de son texte servi ; la rangée qui montre l'ORIGINAL garde son vocal original (`readerLanguages: null`). */
   const imageRequestOf = (comment: PostComment, servedText: string, showsOriginal = false, quick = false): CommentImageRequest => {
     const root = rootOf(comment);
-    return { comment, servedText, parent: root === undefined ? null : servedOf(root), readerLanguages: showsOriginal ? null : displayLanguages, ...(quick ? { quick } : {}) };
+    return { comment, servedText, parent: root === undefined ? null : servedOf(root), readerLanguages: showsOriginal ? null : languagesOf(comment), ...(quick ? { quick } : {}) };
   };
   /**
    * « IMAGER » UN COMMENTAIRE DE POST (#9687, jumelle de #9686) — l'atelier
@@ -553,6 +557,7 @@ export function CommentThread({
     >
       <div className="min-h-0 flex-1 overflow-y-auto px-3" hidden={listHidden} data-comment-thread-list="">
         <CommentList
+          postId={postId}
           comments={comments}
           state={{
             loading: query.isPending,

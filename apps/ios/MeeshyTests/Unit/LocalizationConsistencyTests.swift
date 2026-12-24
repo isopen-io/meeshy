@@ -257,10 +257,6 @@ final class LocalizationConsistencyTests: XCTestCase {
         // #8095 — même geste que le #6145 : la légende servie et ses libellés
         // VoiceOver ont quitté le fichier épinglé avec leurs deux clés.
         "apps/ios/Meeshy/Features/Main/Views/ConversationMediaGalleryView+Captions.swift",  // 2
-        // La rangée de langues de la légende a quitté le fichier épinglé avec sa clé
-        // (`gallery.caption.languages`) : sa destination s'inscrit dans le même commit.
-        // #21858 — la rangée de la galerie a rejoint celle des scènes : la clé l'a suivie.
-        "apps/ios/Meeshy/Features/Main/Views/MediaCaptionTranslationRow.swift",  // 3
         "apps/ios/Meeshy/Features/Stories/Views/StoryExportShareSheet.swift",  // 9
         "apps/ios/Meeshy/Features/Contacts/DiscoverViewModel.swift",  // 4
         "apps/ios/Meeshy/Features/Contacts/RequestsViewModel.swift",  // 8
@@ -657,7 +653,6 @@ final class LocalizationConsistencyTests: XCTestCase {
         // sinon les deux cliquets ci-dessous cesseraient de les voir — la
         // dérive silencieuse que #4425 décrit pour `StoryViewModel`.
         "apps/ios/Meeshy/Features/Stories/Views/StoryViewerView+CanvasComposerBar.swift",  // 2
-        "apps/ios/Meeshy/Features/Main/Components/MessageDetail/MessageLanguageDetailView.swift",  // 6
         "apps/ios/Meeshy/Features/Stories/Views/StoryViewerContainer.swift",  // 6
         "apps/ios/Meeshy/Features/Main/Views/iPadRootView+Panels.swift",  // 6
         "apps/ios/Meeshy/MeeshyApp.swift",  // 6

@@ -130,6 +130,13 @@ final class LanguageDataTests: XCTestCase {
         }
     }
 
+    func test_serverTranslationCodes_leaveOutWhatTheServerModelCannotWrite() {
+        XCTAssertTrue(LanguageData.serverTranslationCodes.contains("fr"))
+        for code in ["bas", "ksf", "nnh", "dua", "ewo", "byv", "fan"] {
+            XCTAssertFalse(LanguageData.serverTranslationCodes.contains(code), code)
+        }
+    }
+
     func test_anAtlasLanguageIsNotOfferedAsAnInterfaceLanguage() {
         for code in ["om", "ti", "ny", "ksf", "nnh"] {
             XCTAssertFalse(LanguageData.interfaceLanguageCodes.contains(code), code)

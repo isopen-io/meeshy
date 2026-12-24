@@ -30,14 +30,12 @@ struct ProfileLanguageChips: View {
 /// « Langues du Prisme » en édition (planche `Moi-Edition`) : la liste K52, rangs numérotés et poignées. Glisser une
 /// langue la change de rang, et les trois champs suivent tout de suite (l'enregistrement les envoie ensemble).
 /// Toucher une langue rouvre le sélecteur sur son rang, pour la changer ou la retirer ; « Ajouter une langue » l'ouvre
-/// sur le premier rang libre. Le K06 « Traduire automatiquement » reste sous la liste.
+/// sur le premier rang libre.
 struct ProfilePrismLanguagesSection: View {
     @Binding var system: String
     @Binding var regional: String
     @Binding var custom: String
-    let autoTranslate: Bool?
     let accentColor: String
-    let onAutoTranslate: (Bool) -> Void
 
     @State private var picking: ProfilePrismRank?
     private var theme: ThemeManager { ThemeManager.shared }
@@ -64,12 +62,6 @@ struct ProfilePrismLanguagesSection: View {
                 MeeshyButton(ProfilePrismCopy.add, systemImage: "plus", kind: .text, size: .s44, tint: accent,
                              action: { picking = ProfilePrismRank(rank: languages.codes.count) })
                     .accessibilityIdentifier("profile.languages.add")
-            }
-            if let autoTranslate {
-                MeeshyToggleRow(ProfileEditSettingsCopy.autoTranslate, subtitle: ProfileEditSettingsCopy.autoTranslateHint,
-                                accessory: .toggle(isOn: autoTranslate), tint: accent,
-                                action: { onAutoTranslate(!autoTranslate) })
-                    .accessibilityIdentifier("profile.edit.autoTranslate")
             }
         }
         .sheet(item: $picking) { slot in

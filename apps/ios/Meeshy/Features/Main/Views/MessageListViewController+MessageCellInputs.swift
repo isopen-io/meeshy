@@ -20,13 +20,13 @@ struct MessageCellInputs {
     let isLastReceived: Bool
     let isLastSent: Bool
     let languageSelection: ConversationViewModel.BubbleLanguageSelection?
-    let userLanguages: (regional: String?, custom: String?)
+    let translationOffer: TranslationOffer?
     let preferredAudioLang: String?
     let senderRingState: StoryRingState
     let senderIsHere: ConversationHere
     let senderPresence: PresenceState?
     let isLastInGroup: Bool
-    let carriesGroupLanguageFlags: Bool  // le DERNIER membre traduisible porte les drapeaux du groupe (#24663)
+    let carriesGroupLanguageFlags: Bool  // le DERNIER membre traduisible porte l'action de traduction du groupe (#24663)
     let hasTimebasedMedia: Bool
     let voiceConsentMissing: Bool
     /// Arrivé EN CLAIR dans une conversation chiffrée (#11380) : marqué, sans traduction.
@@ -50,7 +50,6 @@ extension MessageListViewController {
         let isMine = message.isMe
         let translatedAudios = UnencryptedMessageGate.translatedAudios(of: message, in: vm)
         let languageSelection = vm?.bubbleLanguageSelections[message.id]
-        let user = AuthManager.shared.currentUser
         let senderRingState: StoryRingState = isMine
             ? .none
             : storyViewModel.storyRingState(forUserId: message.senderId)
@@ -59,7 +58,7 @@ extension MessageListViewController {
         let preferredAudioLang = AudioTrackLanguageResolver.resolve(
             manualOverride: nil,
             originalLanguage: message.originalLanguage,
-            preferredLanguages: ConversationLanguagePreferences(user: user).resolved,
+            preferredLanguages: vm?.displayedLanguages ?? [],
             translatedAudios: translatedAudios
         )
         return MessageCellInputs(
@@ -80,7 +79,7 @@ extension MessageListViewController {
             isLastReceived: vm?.lastReceivedMessageId == message.id,
             isLastSent: vm?.lastSentMessageId == message.id,
             languageSelection: languageSelection,
-            userLanguages: (user?.regionalLanguage, user?.customDestinationLanguage),
+            translationOffer: vm?.translationOffer(for: message),
             preferredAudioLang: preferredAudioLang,
             senderRingState: senderRingState,
             senderIsHere: senderIsHere,

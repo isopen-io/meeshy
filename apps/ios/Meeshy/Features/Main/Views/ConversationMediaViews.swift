@@ -56,20 +56,9 @@ struct AudioMediaView: View, Equatable {
     var onScrollToMessage: ((String) -> Void)?
     var onShareFile: ((URL) -> Void)?
     var onShowTranslationDetail: ((String) -> Void)?
-    var onRequestTranslation: ((String, String) -> Void)?
     var activeAudioLanguageOverride: String? = nil
-    /// Remonte un tap de drapeau de la bande interne au CANAL DU MESSAGE
-    /// (`activeDisplayLangCode` → VM) au lieu du @State local : la piste
-    /// jouée, le texte et le drapeau de rangée suivent d'un même mouvement.
-    /// Le code tapé est transmis TEL QUEL (langue d'origine = V.O.
-    /// explicite — le résolveur la traduit en « piste originale »). `nil` =
-    /// surfaces sans VM (previews, onboarding) : le @State local reste le
-    /// repli, comportement historique.
-    var onSelectAudioLanguage: ((String) -> Void)? = nil
     /// Footer descriptor injected by `BubbleStandardLayout` for audio-only
-    /// messages — rendered inside the audio widget. `AudioMediaView` folds the
-    /// audio-language flags into it (see `audioFooter`), so the footer is a
-    /// single unified `BubbleFooter` and is never duplicated below the bubble.
+    /// messages — rendered inside the audio widget, never duplicated below the bubble.
     var footerModel: BubbleFooterModel? = nil
     var footerActions: BubbleFooterActions = .none
 
@@ -306,9 +295,14 @@ struct AudioMediaView: View, Equatable {
         AudioTrackLanguageResolver.resolve(
             manualOverride: activeAudioLanguageOverride,
             originalLanguage: trackOriginLanguage,
-            preferredLanguages: ConversationLanguagePreferences(user: AuthManager.shared.currentUser).resolved,
+            preferredLanguages: displayedVoiceLanguages,
             translatedAudios: translatedAudios
         )
+    }
+
+    /// Les langues dans lesquelles ce lecteur entend un vocal traduit de lui-même ; aucune par défaut (#26310).
+    private var displayedVoiceLanguages: [String] {
+        ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .voice, in: message.conversationId)
     }
 
     /// Cold-open (F1) : mappe un `AudioItem` vers l'`AudioFullscreenSource`
@@ -432,12 +426,12 @@ struct AudioMediaView: View, Equatable {
                 selectedAudioLangCode = AudioTrackLanguageResolver.resolve(
                     manualOverride: newLang,
                     originalLanguage: trackOriginLanguage,
-                    preferredLanguages: ConversationLanguagePreferences(user: AuthManager.shared.currentUser).resolved,
+                    preferredLanguages: displayedVoiceLanguages,
                     translatedAudios: translatedAudios
                 )
             }
         }
-        .task(id: attachment.id) {
+        .task(id: "\(attachment.id)|\(displayedVoiceLanguages.first ?? "")") {
             /*
              LE SEMIS DE LA LANGUE, PORTÉ PAR L'IDENTITÉ DE L'ATTACHMENT
              (retour porteur 2026-09-13 : « le switch ne se produit pas
@@ -517,57 +511,6 @@ struct AudioMediaView: View, Equatable {
         } else {
             downloader.start(attachment: attachment, origin: origin, onShare: nil)
         }
-    }
-
-    /// The final footer for the audio widget: the injected base model with
-    /// the audio-language flags folded in, and `onFlagTap` wired to the audio
-    /// language switch. One unified `BubbleFooter` — no separate flag row.
-    ///
-    /// **Règle** : le contrôleur translate (🌐) est câblé dès qu'un
-    /// `onShowTranslationDetail` callback existe — même si aucune traduction
-    /// audio n'est encore chargée. L'utilisateur doit pouvoir DEMANDER une
-    /// autre langue à tout moment. Les drapeaux affichés à droite reflètent
-    /// les variantes effectivement disponibles : la langue originale est
-    /// toujours montrée (info), les langues traduites sont ajoutées au fur et
-    /// à mesure qu'elles arrivent. La position du 🌐 ne dépend PAS du nombre
-    /// de drapeaux (cf. `BubbleFooter.metaLeading`).
-    var audioFooter: (BubbleFooterModel, BubbleFooterActions)? {
-        guard var model = footerModel else { return nil }
-        var actions = footerActions
-
-        let origCode = trackOriginLanguage.lowercased()
-        var codes = [origCode]
-        for audio in translatedAudios {
-            let code = audio.targetLanguage.lowercased()
-            if code != origCode, !codes.contains(code) { codes.append(code) }
-        }
-        let active = (selectedAudioLangCode ?? origCode).lowercased()
-        model.flags = codes.map { FooterFlag(code: $0, isActive: $0 == active) }
-        model.showsTranslate = !translatedAudios.isEmpty && onShowTranslationDetail != nil
-
-        if !translatedAudios.isEmpty {
-            actions.onFlagTap = { code in
-                // Canal du MESSAGE d'abord (VM → piste + texte + drapeau de
-                // rangée suivent, y compris la lecture en cours via
-                // syncActiveTrack) ; la sélection redescend par
-                // `activeAudioLanguageOverride` → onChange. L'écriture
-                // LOCALE n'est que le repli des surfaces sans VM — la
-                // garder en plus du canal VM créerait deux vérités.
-                if let onSelectAudioLanguage {
-                    onSelectAudioLanguage(code)
-                    return
-                }
-                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-                    selectedAudioLangCode = (code == origCode) ? nil : code
-                }
-            }
-        }
-        if let detail = onShowTranslationDetail {
-            let messageId = message.id
-            actions.onTranslate = { detail(messageId) }
-        }
-
-        return (model, actions)
     }
 
     /// Citation rendue dans le topSlot d'`AudioPlayerView` quand le message
@@ -726,8 +669,8 @@ struct AudioMediaView: View, Equatable {
     private var playerBottomContent: some View {
         VStack(alignment: .leading, spacing: 6) {
             inlineCaption
-            if let (model, actions) = audioFooter {
-                BubbleFooter(model: model, actions: actions, style: .row, isDark: isDark)
+            if let footerModel {
+                BubbleFooter(model: footerModel, actions: footerActions, style: .row, isDark: isDark)
                     .equatable()
             }
         }
