@@ -164,8 +164,12 @@ describe('la sortie d’un invité de lien est annoncée aux autres', () => {
     expect(h.ended).toEqual([{ conversationId: CONV_ID, userId: GUEST_PARTICIPANT }]);
     expect(h.invalidated).toEqual([{ userId: GUEST_PARTICIPANT, conversationId: CONV_ID }]);
     // Et la socket du partant quitte bien la room du FIL, lue depuis sa room
-    // PERSONNELLE — la seule où un invité se trouve par son `Participant.id`.
-    expect(h.left).toEqual([`user:${GUEST_PARTICIPANT}->conversation:${CONV_ID}`]);
+    // PERSONNELLE — la seule où un invité se trouve par son `Participant.id` —,
+    // ainsi que celle du fil REFERMÉ (#26256) : parti, il ne voit plus qui épie.
+    expect(h.left).toEqual([
+      `user:${GUEST_PARTICIPANT}->conversation:${CONV_ID}`,
+      `user:${GUEST_PARTICIPANT}->conversation-closed:${CONV_ID}`,
+    ]);
   });
 
   it('une sortie DÉJÀ faite n’annonce rien et ne sort personne — la porte reste idempotente', async () => {

@@ -231,12 +231,14 @@ describe('PATCH ban — success with socket events', () => {
     const app = await buildApp({ prisma: makePrisma(), socket });
     await app.inject({ method: 'PATCH', url: `/conversations/${CONV_ID}/participants/${TARGET_ID}/ban`, payload: {} });
 
-    expect(socket.leftRooms).toEqual(['conversation:conv-resolved-id']);
+    // La room du fil ouvert ET celle du fil refermé (#26256) : banni, on ne voit plus qui épie.
+    expect(socket.leftRooms).toEqual(['conversation:conv-resolved-id', 'conversation-closed:conv-resolved-id']);
     // Deux chaînes (#10205) : l'effectif aux comptes restants, la copie sans effectif au fil.
     expect(socket.order).toEqual([
       'emit:conversation:participant-banned',
       'emit:conversation:participant-banned',
       'leave:conversation:conv-resolved-id',
+      'leave:conversation-closed:conv-resolved-id',
     ]);
     await app.close();
   });
