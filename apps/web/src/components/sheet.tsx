@@ -42,6 +42,7 @@ import { useBackDismiss } from '@/lib/view/use-back-dismiss';
  */
 export function Sheet({
   title,
+  headline,
   searchLabel,
   searchPlaceholder,
   search,
@@ -58,6 +59,8 @@ export function Sheet({
   children,
 }: {
   title: string;
+  /** Le titre tel qu'il se DESSINE quand un texte seul ne suffit pas (un nombre en grand, un avatar) ; il dit la même chose que `title`. */
+  headline?: ReactNode;
   /**
    * Le NOM ACCESSIBLE du bouton de fermeture. Par défaut, « Fermer » dans la langue
    * d'interface ; un hôte qui lit une AUTRE langue que celle-là — l'administration, servie
@@ -121,9 +124,10 @@ export function Sheet({
   /**
    * L'élément à qui RENDRE le focus à la fermeture (#9563). `<dialog>` le rend de
    * lui-même à l'élément actif d'avant `showModal()` ; le nommer le garantit
-   * quand la feuille est montée par un hôte éloigné du bouton touché.
+   * quand la feuille est montée par un hôte éloigné du bouton touché. Une fonction
+   * le choisit À LA FERMETURE, quand le bouton touché a pu partir entre-temps.
    */
-  restoreFocusTo?: HTMLElement | null;
+  restoreFocusTo?: HTMLElement | null | (() => HTMLElement | null);
   /** Des attributs `data-*` posés sur le `<dialog>` : ce que la feuille montre, pour qui la cherche. */
   dialogData?: Readonly<Record<`data-${string}`, string>>;
   /** Les gestes propres à la feuille, au bout de l'en-tête (le composer d'export : « Au hasard », « Format par défaut »). */
@@ -172,7 +176,8 @@ export function Sheet({
     if (!dialog.open) dialog.showModal();
     return () => {
       if (dialog.open) dialog.close();
-      restoreRef.current?.focus();
+      const target = restoreRef.current;
+      (typeof target === 'function' ? target() : target)?.focus();
     };
   }, []);
 
@@ -238,7 +243,7 @@ export function Sheet({
             </button>
           )}
           <h2 id={titleId} data-sheet-title="" className="flex-1 text-title font-bold" style={{ color: 'var(--color-ios-ink)' }}>
-            {title}
+            {headline ?? title}
           </h2>
           {accessory}
         </div>
