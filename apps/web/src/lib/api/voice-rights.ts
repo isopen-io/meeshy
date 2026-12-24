@@ -55,16 +55,15 @@ export function effectiveVoiceRights(granted: GrantedConsents): VoiceRights {
 
 /**
  * Le droit qui manque pour qu'un vocal soit transcrit et traduit — celui que la
- * note sous MON vocal ouvre dans les réglages. Le clonage n'y entre pas : il
- * reste un choix, jamais un manque. Consentements inconnus ⇒ `null` (aucune
+ * note sous MON vocal ouvre dans les réglages, et que l'invite d'envoi accorde
+ * (#16352). `voice-data` suffit à la passerelle (`canTranscribeAudio`,
+ * `canTranslateAudio`) : la voix de synthèse et le clonage n'y entrent pas, ils
+ * restent des choix, jamais un manque. Consentements inconnus ⇒ `null` (aucune
  * note), comme `VoiceConsentGate.missing` sur un échec de lecture.
  */
 export function missingVoiceRight(granted: GrantedConsents | undefined): VoiceRight | null {
   if (granted === undefined) return null;
-  const rights = effectiveVoiceRights(granted);
-  if (!rights['voice-transcription']) return 'voice-transcription';
-  if (!rights['voice-translation']) return 'voice-translation';
-  return null;
+  return effectiveVoiceRights(granted)['voice-transcription'] ? null : 'voice-transcription';
 }
 
 export type VoiceRightDeps = {

@@ -24,7 +24,6 @@ import { apiConfig } from '@/lib/api/config';
 import { appearanceReadingModeOf } from '@/lib/reading-mode/appearance-reading-mode';
 import { apiDeps } from '@/lib/api/deps';
 import { useConversationsSnapshot, useSealedThread, useThreadData } from '@/lib/api/query';
-import { noteConversationEngaged } from '@/lib/api/peek-engagement';
 import { markCaughtUp } from '@/lib/api/receipts';
 import { clearConversationBanners } from '@/lib/notifications/conversation-banners';
 import { consumeViewOnceOptimistic, type ConsumeViewOnceHandler } from '@/lib/api/view-once';
@@ -77,6 +76,7 @@ import { readingModeStore } from '@/lib/reading-mode/store';
 import { readingModeScopeOf } from '@/lib/reading-mode/scope';
 import { draftStore } from '@/lib/send/draft-store';
 import { useThreadCompose } from '@/lib/view/use-thread-compose';
+import { useThreadSend } from '@/lib/view/use-thread-send';
 import { useThreadScene } from '@/lib/reading-mode/scene';
 import { chromeStyleVars, sceneStyleVars } from '@/lib/reading-mode/metrics';
 import { backdropStyleVars } from '@/lib/view/thread-backdrop';
@@ -495,18 +495,8 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
     replyable: (m) => webRepliesToMessage(m, actionScope, { now: Date.now(), failed: sendFailed(m.id) }),
     stickerReplyTarget,
   });
-  const composeSend = compose.onSend;
-  const returnToPresent = threadData.returnToPresent;
-  const sendAndReplayFlame = useCallback(
-    (input: Parameters<typeof composeSend>[0]) => {
-      /* Un envoi depuis une fenêtre ancrée revient au présent, où il paraît (#7420). */
-      returnToPresent();
-      composeSend(input);
-      noteConversationEngaged(conversationId);
-      setFlameReplay((count) => count + 1);
-    },
-    [composeSend, returnToPresent, conversationId],
-  );
+  const replayFlame = useCallback(() => setFlameReplay((count) => count + 1), []);
+  const sendFromThread = useThreadSend({ composeSend: compose.onSend, returnToPresent: threadData.returnToPresent, conversationId, servedMode: conversationEncryptionMode, announce: announcer.announce, onSent: replayFlame });
 
   /**
    * LE MENU DU MESSAGE (#5814) — appui long / clic droit / `ContextMenu` sur
@@ -942,7 +932,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
           <MessageEditDock edit={compose.edit}>
           <Composer
             preferred={readerLanguages}
-            onSend={sendAndReplayFlame}
+            onSend={sendFromThread}
             onTextChange={typing.onTextChange}
             draft={compose.initialDraft}
             stickyProtection={compose.stickyProtection}

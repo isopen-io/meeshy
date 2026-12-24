@@ -24,6 +24,11 @@ const ar = {
   'voiceRights.ageRequired': 'استنساخ الصوت مخصص لمن بلغوا 18 عامًا فأكثر.',
   'voiceRights.notice.message': 'فعّل الموافقة الصوتية لكي تُفرَّغ رسائلك الصوتية نصيًا وتُترجم.',
   'voiceRights.notice.action': 'إعداد صوتي',
+  'voiceRights.invite.title': 'هل تريد تفريغ رسائلك الصوتية وترجمتها؟',
+  'voiceRights.invite.body': 'اسمح بمعالجة صوتك لكي تُفرَّغ رسائلك الصوتية نصيًا وتُترجم. لا يؤدي ذلك إلى تفعيل استنساخ صوتك.',
+  'voiceRights.invite.accept': 'تفعيل',
+  'voiceRights.invite.later': 'لاحقًا',
+  'voiceRights.invite.failed': 'لم تُحفظ موافقتك. أُرسلت رسالتك الصوتية دون تفريغ.',
 } as const satisfies VoiceRightsCatalog;
 
 export default ar;

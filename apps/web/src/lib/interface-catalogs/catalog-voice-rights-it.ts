@@ -24,6 +24,11 @@ const it = {
   'voiceRights.ageRequired': 'La clonazione della voce è riservata alle persone di almeno 18 anni.',
   'voiceRights.notice.message': 'Attiva il consenso vocale perché i tuoi vocali siano trascritti e tradotti.',
   'voiceRights.notice.action': 'Configura la mia voce',
+  'voiceRights.invite.title': 'Trascrivere e tradurre i tuoi vocali?',
+  'voiceRights.invite.body': 'Consenti il trattamento della tua voce perché i tuoi vocali siano trascritti e tradotti. La clonazione della tua voce non viene attivata.',
+  'voiceRights.invite.accept': 'Attiva',
+  'voiceRights.invite.later': 'Più tardi',
+  'voiceRights.invite.failed': 'Il consenso non è stato salvato. Il tuo vocale è stato inviato senza trascrizione.',
 } as const satisfies VoiceRightsCatalog;
 
 export default it;

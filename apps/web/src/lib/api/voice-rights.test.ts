@@ -55,16 +55,12 @@ describe('les trois droits, dans l’ordre de la chaîne vocale', () => {
 });
 
 describe('missingVoiceRight — ce que la note d’un vocal ouvre', () => {
-  test('aucun consentement : la transcription d’abord', () => {
+  test('aucun consentement : la transcription manque', () => {
     expect(missingVoiceRight([])).toBe('voice-transcription');
   });
 
-  test('transcription accordée : la traduction audio', () => {
-    expect(missingVoiceRight(['data-processing', 'voice-data'])).toBe('voice-translation');
-  });
-
-  test('transcription et traduction accordées : rien ne manque (le clonage reste un choix)', () => {
-    expect(missingVoiceRight(['data-processing', 'voice-data', 'voice-profile'])).toBeNull();
+  test('le traitement de la voix accordé : rien ne manque (profil vocal et clonage restent des choix)', () => {
+    expect(missingVoiceRight(['data-processing', 'voice-data'])).toBeNull();
   });
 
   test('consentements inconnus (pas encore lus, ou illisibles) : aucune note, jamais un manque deviné', () => {
