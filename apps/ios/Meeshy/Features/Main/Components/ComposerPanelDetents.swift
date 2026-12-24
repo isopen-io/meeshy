@@ -114,6 +114,9 @@ nonisolated struct ComposerPanelDetents: Equatable, Sendable {
     /// La détente où le (+) ouvre le panneau : la moyenne quand elle est offerte, sinon la seule.
     var opening: ComposerPanelDetent { offered.contains(.medium) ? .medium : .compact }
 
+    /// La hauteur posée du panneau : au-dessus, il est agrandi et le champ de recherche s'ouvre (#26246).
+    var openingHeight: CGFloat { height(opening) }
+
     var offered: [ComposerPanelDetent] {
         guard largeHeight - compact >= Self.minimumSpan else { return [.compact] }
         let panel: [ComposerPanelDetent] = [.compact, .medium, .large]

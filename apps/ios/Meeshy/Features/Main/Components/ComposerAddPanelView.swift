@@ -32,6 +32,8 @@ struct ComposerAddPanelWiring {
     var meeshy: ComposerMeeshyWiring?
     /// Les puces de l'onglet Contact (écran P5, #22494) ; `nil`, la liste du carnet seule.
     var contacts: ComposerContactsWiring?
+    /// Où les recherches des onglets s'écrivent (#26246) ; `nil`, aucun champ.
+    var searching: Binding<ComposerDrawerSelection>?
 
     /// La grille des médias vit sur la Galerie dès que l'hôte l'alimente : l'onglet
     /// Récents n'est plus servi (#23181, avant : décision 9 de `panneau-d-ajout-vue-finale.md`).
@@ -114,6 +116,8 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
     var isWhole = false
     /// La Galerie en plein écran est la photothèque d'Apple.
     var isUnderLibrary = false
+    /// La hauteur posée : le champ de recherche ne s'ouvre qu'au-dessus.
+    var restingHeight: CGFloat = 0
     let onClosePanel: () -> Void
     @ViewBuilder let header: () -> Header
     /// La grille des médias, que seul l'hôte sait alimenter : sur Récents, ou
@@ -123,6 +127,7 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
     @State private var previousTab: ComposerDrawerTab?
     /// L'onglet retenu ouvert sur demande reste là tant que le panneau est ouvert.
     @State private var askedTab: ComposerDrawerTab?
+    @Environment(\.composerPanelFieldFocus) private var panelFieldFocus
 
     /// Les onglets servis : offerts par la graine ET câblés par l'hôte.
     static func tabs(seed: ComposerAddPanelSeed, wired: ComposerAttachmentOffer,
@@ -167,6 +172,19 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
             }
         }
         return filters
+    }
+
+    /// La recherche des onglets qui savent chercher (#26246) : ni Sondage, ni Galerie.
+    static func search(tabs: [ComposerDrawerTab], wiring: ComposerAddPanelWiring,
+                       onFocusChange: ((Bool) -> Void)?) -> [ComposerDrawerTab: MeeshyAddPanelSearch] {
+        guard let selection = wiring.searching else { return [:] }
+        var search: [ComposerDrawerTab: MeeshyAddPanelSearch] = [:]
+        if tabs.contains(.contact), wiring.contacts != nil {
+            search[.contact] = ComposerDrawerSelection.search(
+                .contact, prompt: String(localized: "contacts.list.search-placeholder", defaultValue: "Rechercher un contact", bundle: .main),
+                in: selection, onFocusChange: onFocusChange)
+        }
+        return search
     }
 
     /// La poignée de défilement rapide par mois, sur la Galerie qui porte la grille.
@@ -223,6 +241,8 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
                 surface: surface,
                 tint: tint,
                 filters: filters,
+                search: Self.search(tabs: tabs, wiring: wiring, onFocusChange: panelFieldFocus),
+                restingHeight: restingHeight,
                 marks: Self.marks(tabs: tabs, wiring: wiring)
                     .merging(tabs.contains(.emoji) ? wiring.emojiState?.marks.map { [.emoji: $0] } ?? [:] : [:]) { $1 },
                 header: { panelHeader(tabs: tabs, filters: filters) }

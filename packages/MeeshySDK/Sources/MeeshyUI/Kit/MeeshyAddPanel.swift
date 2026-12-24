@@ -74,6 +74,9 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
     private let surface: MeeshyChipRowSurface
     private let tint: Color
     private let filters: [ID: MeeshyAddPanelFilters]
+    /// La recherche des onglets qui savent chercher, et la hauteur posée sous laquelle son champ reste rangé.
+    private let search: [ID: MeeshyAddPanelSearch]
+    private let restingHeight: CGFloat
     private let marks: [ID: MeeshyAddPanelMarks]
     private let header: Header
     private let page: (ID) -> Page
@@ -86,6 +89,9 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
     @State private var bandHeight = MeeshyAddPanelRule.filtersBandHeight(chipHeight: MeeshyChipRowSize.compact.height)
     /// Ce que le panneau recouvre de la zone de l'indicateur d'accueil.
     @State private var homeOverlap: CGFloat = 0
+    @State private var searchHeight: CGFloat = 0
+    @State private var searchFocused = false
+    @State private var searchHold: CGFloat = 0
 
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
@@ -103,6 +109,8 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
                 surface: MeeshyChipRowSurface = .theme,
                 tint: Color = MeeshyColors.brandPrimary,
                 filters: [ID: MeeshyAddPanelFilters] = [:],
+                search: [ID: MeeshyAddPanelSearch] = [:],
+                restingHeight: CGFloat = 0,
                 marks: [ID: MeeshyAddPanelMarks] = [:],
                 @ViewBuilder header: () -> Header,
                 @ViewBuilder page: @escaping (ID) -> Page) {
@@ -118,6 +126,8 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
         self.surface = surface
         self.tint = tint
         self.filters = filters
+        self.search = search
+        self.restingHeight = restingHeight
         self.marks = marks
         self.header = header()
         self.page = page
@@ -126,9 +136,13 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
     }
 
     public var body: some View {
-        VStack(spacing: 0) {
-            header
-            sheetBar
+        MeeshyAddPanelColumn(restingHeight: restingHeight, filtersHeight: current.map(servesFilters) == true ? bandHeight : 0,
+                             searchHeight: searchHeight, hold: searchHold) {
+            VStack(spacing: 0) {
+                header
+                sheetBar
+            }
+            searchRow
             // Les filtres FLOTTENT sur le haut des pages (#23181) : déclarés d'abord, ils restent lus avant
             // la page par VoiceOver, et passent devant elle à l'écran.
             ZStack(alignment: .top) {
@@ -139,7 +153,8 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
                     .meeshyPanelScrollPulls()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            tabRow
+            .layoutValue(key: MeeshyAddPanelColumn.PartKey.self, value: .pages)
+            VStack(spacing: 0) { tabRow }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { maxY in
@@ -150,6 +165,11 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
         .task {
             await Task.yield()
             settled = true
+        }
+        .adaptiveOnChange(of: holdsSearch) { _, holds in
+            // Touché, le champ est déjà ouvert : il le reste d'un coup, avant que le panneau ne cède la place au clavier.
+            guard !holds else { return searchHold = 1 }
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) { searchHold = 0 }
         }
         .adaptiveOnChange(of: selection?.wrappedValue) { _, wanted in
             guard let wanted, order.contains(wanted) else { return }
@@ -219,7 +239,23 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
         }
     }
 
-    // MARK: - En haut : les filtres de l'onglet
+    // MARK: - En haut : la recherche, puis les filtres de l'onglet
+
+    /// Un texte écrit agit sur la liste, un champ tenu reçoit la frappe : l'un et l'autre gardent le champ entier.
+    private var holdsSearch: Bool {
+        guard let served = current.flatMap({ search[$0] }) else { return false }
+        return searchFocused || !served.text.wrappedValue.isEmpty
+    }
+
+    @ViewBuilder
+    private var searchRow: some View {
+        if let tab = current, let served = search[tab] {
+            MeeshyAddPanelSearchField(search: served, surface: surface, height: $searchHeight, isFocused: $searchFocused)
+                .id(tab)
+                .layoutValue(key: MeeshyAddPanelColumn.PartKey.self, value: .search)
+        }
+    }
+
 
     /// Une rangée PAR onglet (`.id(tab)`) : les cellules de puce sont égales sur leur seule apparence,
     /// donc une rangée partagée gardait le relais de l'onglet précédent pour une puce de même

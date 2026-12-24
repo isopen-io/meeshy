@@ -6,20 +6,43 @@ import MeeshyUI
 /// **Les puces de l'onglet Contact** (#22494, écran P5) : Récents · Amis ·
 /// Contacts. La puce Conversations de la planche reste absente tant que la
 /// barre ne sait pas envoyer une conversation (loi 3).
-nonisolated enum ComposerContactsFilter: String, CaseIterable, Equatable, Sendable {
+nonisolated enum ComposerContactsFilter: Hashable, Sendable {
     case recents
     case friends
     case contacts
+    /// Mes amis d'un cercle donné (#26246).
+    case circle(RelationLevel)
+    /// Tous les résultats d'une recherche, sans puce : ce qu'ouvre « Chercher partout ».
+    case everywhere
 
-    /// Récents n'existe qu'avec des cartes déjà partagées ; Amis, pour un compte.
-    static func available(hasRecents: Bool, friendsOffered: Bool) -> [ComposerContactsFilter] {
-        allCases.filter { filter in
-            switch filter {
-            case .recents: return hasRecents
-            case .friends: return friendsOffered
-            case .contacts: return true
-            }
+    private static let circlePrefix = "circle:"
+
+    var chipId: String {
+        switch self {
+        case .recents: return "recents"
+        case .friends: return "friends"
+        case .contacts: return "contacts"
+        case .circle(let level): return Self.circlePrefix + level.rawValue
+        case .everywhere: return "everywhere"
         }
+    }
+
+    /// La puce touchée, parmi celles qui sont servies.
+    static func chosen(chipId: String, among available: [ComposerContactsFilter]) -> ComposerContactsFilter? {
+        available.first { $0.chipId == chipId }
+    }
+
+    /// Récents n'existe qu'avec des cartes déjà partagées ; Amis et les cercles, pour un compte.
+    static func available(hasRecents: Bool, friendsOffered: Bool, circles: [RelationLevel] = []) -> [ComposerContactsFilter] {
+        (hasRecents ? [.recents] : [])
+            + (friendsOffered ? [.friends] : [])
+            + [.contacts]
+            + (friendsOffered ? circles.map(ComposerContactsFilter.circle) : [])
+    }
+
+    /// Les cercles où j'ai quelqu'un, du plus proche au plus large. « Ami » n'en est pas : Amis les montre déjà tous.
+    static func circles(of levels: [RelationLevel?]) -> [RelationLevel] {
+        Set(levels.compactMap { $0 }).subtracting([.friend, .public]).sorted(by: >)
     }
 
     static func shown(chosen: ComposerContactsFilter?, among available: [ComposerContactsFilter]) -> ComposerContactsFilter {
@@ -32,6 +55,8 @@ nonisolated enum ComposerContactsFilter: String, CaseIterable, Equatable, Sendab
         case .recents: return String(localized: "composer.contacts.filter.recents", defaultValue: "Récents", bundle: .main)
         case .friends: return String(localized: "composer.contacts.filter.friends", defaultValue: "Amis", bundle: .main)
         case .contacts: return String(localized: "composer.contacts.filter.contacts", defaultValue: "Contacts", bundle: .main)
+        case .circle(let level): return CircleLevelNames.title(of: level)
+        case .everywhere: return ""
         }
     }
 
@@ -46,20 +71,30 @@ struct ComposerContactsWiring {
     var onFilter: (ComposerContactsFilter) -> Void
     var available: [ComposerContactsFilter]
     var recentIds: [String]
+    var query = ""
+    /// « Chercher partout » : tient tant qu'un texte est écrit, puis rend la puce d'avant.
+    var searchesEverywhere = false
+    var onCircles: ([RelationLevel]) -> Void = { _ in }
+    var onEverywhere: () -> Void = {}
+    var onClearSearch: () -> Void = {}
 
-    var shown: ComposerContactsFilter { ComposerContactsFilter.shown(chosen: filter, among: available) }
+    var shown: ComposerContactsFilter {
+        if searchesEverywhere, !ComposerContactQuery(query).isEmpty { return .everywhere }
+        return ComposerContactsFilter.shown(chosen: filter, among: available)
+    }
 
     var filters: MeeshyAddPanelFilters {
         MeeshyAddPanelFilters(
-            chips: available.map { MeeshyChip(id: $0.rawValue, title: $0.label) },
-            selection: [shown.rawValue],
+            chips: available.map { MeeshyChip(id: $0.chipId, title: $0.label) },
+            selection: [shown.chipId],
             label: ComposerContactsFilter.rowLabel
         ) { _, tapped in
-            if let filter = ComposerContactsFilter(rawValue: tapped) { onFilter(filter) }
+            if let filter = ComposerContactsFilter.chosen(chipId: tapped, among: available) { onFilter(filter) }
         }
     }
 
-    var page: ComposerContactsPageState { ComposerContactsPageState(filter: shown, recentIds: recentIds) }
+    var page: ComposerContactsPageState { ComposerContactsPageState(filter: shown, recentIds: recentIds, query: query, offersFriends: available.contains(.friends),
+                                  onCircles: onCircles, onEverywhere: onEverywhere, onClearSearch: onClearSearch) }
 
     @MainActor
     static func bar(offer: ComposerAttachmentOffer, selection: Binding<ComposerDrawerSelection>,
@@ -68,17 +103,55 @@ struct ComposerContactsWiring {
         let recentIds = selection.wrappedValue.recents.contactIds
         return ComposerContactsWiring(
             filter: selection.wrappedValue.contactsFilter,
-            onFilter: { selection.wrappedValue.contactsFilter = $0 },
-            available: ComposerContactsFilter.available(hasRecents: !recentIds.isEmpty, friendsOffered: !isGuest),
-            recentIds: recentIds
+            onFilter: {
+                selection.wrappedValue.contactsFilter = $0
+                selection.wrappedValue.searchesEverywhere.remove(.contact)
+            },
+            available: ComposerContactsFilter.available(hasRecents: !recentIds.isEmpty, friendsOffered: !isGuest,
+                                                        circles: selection.wrappedValue.circles),
+            recentIds: recentIds,
+            query: selection.wrappedValue.searches[.contact] ?? "",
+            searchesEverywhere: selection.wrappedValue.searchesEverywhere.contains(.contact),
+            onCircles: { circles in if selection.wrappedValue.circles != circles { selection.wrappedValue.circles = circles } },
+            onEverywhere: { selection.wrappedValue.searchesEverywhere.insert(.contact) },
+            onClearSearch: { selection.wrappedValue.clearSearch(.contact) }
         )
     }
 }
 
 /// Ce que la page lit du panneau ; sans lui (un hôte sans puces), la liste du carnet seule.
-nonisolated struct ComposerContactsPageState: Equatable, Sendable {
+struct ComposerContactsPageState {
     var filter: ComposerContactsFilter
     var recentIds: [String]
+    var query = ""
+    var offersFriends = false
+    var onCircles: ([RelationLevel]) -> Void = { _ in }
+    var onEverywhere: () -> Void = {}
+    var onClearSearch: () -> Void = {}
+}
+
+/// **Chercher dans les contacts** (#26246) : sur le téléphone, sans accent ni casse, chaque mot tapé devant se
+/// retrouver dans l'un des textes de la rangée. Un texte vide garde tout.
+nonisolated struct ComposerContactQuery: Equatable, Sendable {
+    private let words: [String]
+
+    init(_ text: String) {
+        words = Self.folded(text).split(whereSeparator: \.isWhitespace).map(String.init)
+    }
+
+    var isEmpty: Bool { words.isEmpty }
+
+    func matches(_ texts: [String?]) -> Bool { matches(folded: Self.haystack(texts)) }
+
+    func matches(folded haystack: String) -> Bool { words.allSatisfy(haystack.contains) }
+
+    /// Ce qu'une rangée offre à la recherche, replié UNE fois au chargement : un carnet de milliers de fiches ne se
+    /// replie pas à chaque lettre.
+    static func haystack(_ texts: [String?]) -> String { folded(texts.compactMap { $0 }.joined(separator: "\n")) }
+
+    private static func folded(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+    }
 }
 
 private struct ComposerContactsPageStateKey: EnvironmentKey {

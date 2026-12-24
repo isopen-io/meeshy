@@ -75,6 +75,33 @@ struct MeeshyAddPanelTests {
         #expect(!MeeshyAddPanelRule.selectionGlides(row: .filters))
     }
 
+    @Test("le champ de recherche s'ouvre avec le panneau, et un texte écrit le garde ouvert (#26246)")
+    func search_followsTheVectors() throws {
+        for row in try KitAtomVectors.rows(Self.file, "recherche") {
+            let measure = { (key: String) throws -> CGFloat in CGFloat(try #require(row[key] as? NSNumber).doubleValue) }
+            let reveal = MeeshyAddPanelRule.searchReveal(panelHeight: try measure("panneau"), restingHeight: try measure("pose"),
+                                                         bandHeight: try measure("bande"), searchHeight: try measure("champ"),
+                                                         hasText: try #require(row["texte"] as? Bool))
+            #expect(abs(reveal - (try measure("part"))) < 0.001, "\(row)")
+        }
+    }
+
+    @Test("le texte cherché s'écrit dans l'encre du panneau : celle du thème, ou celle du média sur un panneau sombre")
+    func search_inkFollowsThePanel() {
+        #expect(MeeshyFieldRecipe.ink(for: MeeshyAddPanelSearchField.tone(on: .theme)) == .themeInk)
+        #expect(MeeshyFieldRecipe.ink(for: MeeshyAddPanelSearchField.tone(on: .onMedia)) == .onMedia)
+    }
+
+    @Test("un champ qui tient la frappe n'est jamais désactivé, même refermé d'une fraction par l'arrivée du clavier")
+    func search_focusedFieldStaysReachable() {
+        for share in [0, 0.4, 0.98, 1] as [CGFloat] {
+            #expect(MeeshyAddPanelRule.searchIsReachable(share: share, isFocused: true))
+        }
+        #expect(MeeshyAddPanelRule.searchIsReachable(share: 1, isFocused: false))
+        #expect(!MeeshyAddPanelRule.searchIsReachable(share: 0.4, isFocused: false))
+        #expect(!MeeshyAddPanelRule.searchIsReachable(share: 0, isFocused: false))
+    }
+
     // MARK: - La sélection numérotée
 
     @Test("le numéro d'un choix : la zone de l'hôte d'abord, puis l'ordre du choix")
