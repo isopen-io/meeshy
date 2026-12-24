@@ -285,6 +285,7 @@
     <string name="call_recording_kind_hint">Elige qué se grabará; después, cada participante debe aceptar</string>
     <string name="call_recording_kind_video">Vídeo</string>
     <string name="call_recording_refuse">Rechazar</string>
+    <string name="call_recording_refused_e2ee">Sin grabación: cifrado de extremo a extremo activo o sin verificar</string>
     <string name="call_recording_saveFailed">No se pudo añadir la grabación</string>
     <string name="call_recording_saved">La grabación se añadió a la conversación</string>
     <string name="call_recording_someone">Un participante</string>

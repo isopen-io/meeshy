@@ -34,7 +34,7 @@ class ConversationCallRecordingEncryptionGateTest {
 
     @Test
     fun `an end to end or unknown protocol mode is sealed`() = runTest {
-        listOf("e2ee", "mls").forEach { mode ->
+        listOf("mls", "e2ee").forEach { mode ->
             serves(mode)
             assertThat(gate.isEndToEnd("conv")).isTrue()
         }

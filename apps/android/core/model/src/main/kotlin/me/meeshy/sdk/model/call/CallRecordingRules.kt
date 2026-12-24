@@ -8,6 +8,9 @@ data class CallRecordingReduction(
     val emitStopFor: Pair<String, String>? = null,
 )
 
+/** Ce que le panneau « Enregistrer » sait du régime de la conversation : pas encore lu, ouvert, ou refusé. */
+enum class CallRecordingRegime { Unread, Open, Refused }
+
 /**
  * Les règles du consentement à l'enregistrement, miroir de `call-recording.ts` (web) et de
  * `CallRecordingController` (iOS). Rien ne démarre sur décision locale : seule la diffusion qui
@@ -30,6 +33,10 @@ object CallRecordingRules {
     private const val LOST_ASK_LIFETIME_MILLIS = 30_000L + 5_000L
 
     fun isEndToEnd(encryptionMode: String?): Boolean = encryptionMode?.trim()?.lowercase() == "e2ee"
+
+    /** #22294 — fail-closed : seul un régime LU et sans bout en bout ([endToEnd] faux) ouvre l'enregistrement. */
+    fun regimeOf(endToEnd: Boolean?): CallRecordingRegime =
+        if (endToEnd == false) CallRecordingRegime.Open else CallRecordingRegime.Refused
 
     fun admission(connected: Boolean, callId: String?, endToEnd: Boolean): CallRecordingAdmission = when {
         !connected || callId.isNullOrBlank() -> CallRecordingAdmission.NotEstablished
