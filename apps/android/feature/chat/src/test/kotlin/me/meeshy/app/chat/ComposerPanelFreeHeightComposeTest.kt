@@ -338,7 +338,7 @@ class ComposerPanelFreeHeightComposeTest {
         openPollTab()
         carryTo(0.6f)
         lift()
-        val page = compose.onNodeWithText(string(R.string.poll_compose_options))
+        val page = compose.onNodeWithContentDescription(string(R.string.poll_compose_options))
         val start = handleTop()
         page.performTouchInput { down(center); moveBy(Offset(0f, 30.dp.toPx()), delayMillis = 16) }
         repeat(8) {

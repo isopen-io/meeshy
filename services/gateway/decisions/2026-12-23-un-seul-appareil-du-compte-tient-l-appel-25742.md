@@ -5,3 +5,14 @@
 **Rétrocompatibilité.** Aucun événement ni champ ajouté ou retiré. Une socket neuve (reconnexion, #9111, #11468) reprend ; au-delà de 30 s, un autre appareil peut reprendre l'appel en le rejoignant.
 
 **Limites.** La désignation vivait en mémoire du processus ; #26106 la porte dans le magasin partagé. Une socket née APRÈS le décroché et qui ne marque pas `onRing` (iOS) ne se distingue pas d'une reconnexion : le protocole ne porte aucune identité d'appareil.
+
+### Complément (#26202) — la tenue vaut aussi pour le raccroché
+
+`call:end` et `call:leave` étaient autorisés par COMPTE : l'appareil perdant qui
+refusait ou raccrochait coupait l'appel du tenant. Ils consultent désormais la
+tenue (`refusesHangup`), avec les mêmes bornes que le signal : fenêtre de 30 s,
+détenteur connecté, socket présente au décroché. La socket perdante est
+acquittée `success: true` sur `call:end`, sort de la salle et reçoit seule
+`call:already-answered`. `call:leave` reste sans accusé : aucun client n'en
+demande et le contrat partagé n'en déclare pas (`event-maps.ts`), comme pour les
+bascules de média. `call:force-leave` n'est pas arbitré.

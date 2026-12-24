@@ -44,9 +44,6 @@ object IncomingCallChoices {
     /** P17.6 — la barre « X vous verra en décrochant » et ses bascules Micro et Caméra : un appel vidéo seulement. */
     fun showsPreAnswerBar(isVideoCall: Boolean): Boolean = isVideoCall
 
-    /** P17.4 — la graine de MA couleur sur ma vignette (loi 4) : mon identifiant, jamais mon nom. Sans identifiant, aucune couleur n'est inventée. */
-    fun selfColorKey(userId: String?): String? = userId?.takeIf { it.isNotBlank() }
-
     /** P17.11 — le glyphe de « Répondre » annonce ce qui partira : caméra coupée dans la barre ⇒ un téléphone. */
     fun acceptGlyph(isVideoCall: Boolean, route: IncomingPreAnswer.Route): IncomingAcceptGlyph =
         if (isVideoCall && route == IncomingPreAnswer.Route.AsOffered) IncomingAcceptGlyph.Video else IncomingAcceptGlyph.Phone

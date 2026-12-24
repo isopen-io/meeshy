@@ -87,10 +87,12 @@ const ringingSession = (overrides: Record<string, unknown> = {}) => ({
 });
 
 async function end(query: Record<string, string>) {
+  const r = reply();
   await deleteCallRoute()(
     { params: { callId: CALL_ID }, query, body: {}, authContext: { userId: USER_ID, participantId: PART_ID, type: 'registered', hasFullAccess: true } },
-    reply(),
+    r,
   );
+  return r;
 }
 
 describe('DELETE /calls/:callId?reason=rejected — refus avant d’avoir rejoint (#8043)', () => {
@@ -119,6 +121,31 @@ describe('DELETE /calls/:callId?reason=rejected — refus avant d’avoir rejoin
   it('un participant déjà dans l’appel raccroche par le chemin ordinaire', async () => {
     mockGetCallSession.mockResolvedValue(ringingSession({ participants: [{ id: 'cp-1', participantId: PART_ID, leftAt: null }] }));
     await end({ reason: 'rejected' });
+    expect(mockEndCall).toHaveBeenCalledWith(CALL_ID, USER_ID, PART_ID);
+  });
+
+  it('#26202 — un autre appareil du compte a décroché : le refus de la notification ne coupe pas l’appel qu’il tient', async () => {
+    const held = ringingSession({
+      status: 'active',
+      answeredAt: new Date(),
+      participants: [{ id: 'cp-1', participantId: PART_ID, leftAt: null, answeredAt: new Date() }],
+    });
+    mockGetCallSession.mockResolvedValue(held);
+
+    const r = await end({ reason: 'rejected' });
+
+    expect(mockEndCall).not.toHaveBeenCalled();
+    expect(r.status).toHaveBeenCalledWith(200);
+    expect(r.send).toHaveBeenCalledWith(expect.objectContaining({ success: true }) as never);
+  });
+
+  it('#26202 — sans raison de refus, la ligne décrochée raccroche toujours', async () => {
+    mockGetCallSession.mockResolvedValue(ringingSession({
+      status: 'active',
+      answeredAt: new Date(),
+      participants: [{ id: 'cp-1', participantId: PART_ID, leftAt: null, answeredAt: new Date() }],
+    }));
+    await end({});
     expect(mockEndCall).toHaveBeenCalledWith(CALL_ID, USER_ID, PART_ID);
   });
 });

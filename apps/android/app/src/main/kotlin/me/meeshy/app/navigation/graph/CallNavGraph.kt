@@ -5,6 +5,7 @@ import me.meeshy.app.navigation.pushFrom
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
+import me.meeshy.app.calls.CallBannerRevealHost
 import me.meeshy.app.calls.CallJournal
 import me.meeshy.app.calls.CallScreen
 import me.meeshy.app.calls.CallViewModel
@@ -41,41 +42,44 @@ internal fun NavGraphBuilder.callNavGraph(
         arguments = CallRoute.navArguments,
     ) { entry ->
         val args = entry.arguments
-        CallScreen(
-            config = CallRoute.config(args),
-            autoAnswer = args?.getBoolean(CallRoute.ANSWER_ARG) ?: false,
-            // Activity-scoped instance (see the hoist above) → the CALL
-            // destination re-attaches to the live call instead of spinning
-            // up a nav-scoped one that would die on the next pop.
-            viewModel = callViewModel,
-            // « Réduire » (#17329): back to where the user was, the call kept in the pill; with
-            // nothing behind the call, the conversation list. « Conversation » opens the call's chat
-            // instead. popUpTo the CALL entry (inclusive) so the back stack never accumulates stale
-            // call screens that a Back press could re-enter (and re-initiate).
-            onMinimize = {
-                val fallback = CallRoute.minimizeFallback(hasScreenBehind = navController.previousBackStackEntry != null)
-                if (fallback == null) {
-                    navController.popFrom(entry)
-                } else {
-                    navController.pushFrom(entry, fallback) {
+        // #24325 — parti de la bannière étirée, l'écran grandit depuis son cadre.
+        CallBannerRevealHost {
+            CallScreen(
+                config = CallRoute.config(args),
+                autoAnswer = args?.getBoolean(CallRoute.ANSWER_ARG) ?: false,
+                // Activity-scoped instance (see the hoist above) → the CALL
+                // destination re-attaches to the live call instead of spinning
+                // up a nav-scoped one that would die on the next pop.
+                viewModel = callViewModel,
+                // « Réduire » (#17329): back to where the user was, the call kept in the pill; with
+                // nothing behind the call, the conversation list. « Conversation » opens the call's chat
+                // instead. popUpTo the CALL entry (inclusive) so the back stack never accumulates stale
+                // call screens that a Back press could re-enter (and re-initiate).
+                onMinimize = {
+                    val fallback = CallRoute.minimizeFallback(hasScreenBehind = navController.previousBackStackEntry != null)
+                    if (fallback == null) {
+                        navController.popFrom(entry)
+                    } else {
+                        navController.pushFrom(entry, fallback) {
+                            popUpTo(CallRoute.PATTERN) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
+                },
+                onOpenConversation = {
+                    navController.pushFrom(entry, CallRoute.openConversation(callViewModel.activeConfig.conversationId)) {
                         popUpTo(CallRoute.PATTERN) { inclusive = true }
                         launchSingleTop = true
                     }
-                }
-            },
-            onOpenConversation = {
-                navController.pushFrom(entry, CallRoute.openConversation(callViewModel.activeConfig.conversationId)) {
-                    popUpTo(CallRoute.PATTERN) { inclusive = true }
-                    launchSingleTop = true
-                }
-            },
-            onLeaveVoicemail = { conversationId ->
-                navController.pushFrom(entry, CallRoute.openConversation(conversationId)) {
-                    popUpTo(CallRoute.PATTERN) { inclusive = true }
-                    launchSingleTop = true
-                }
-            },
-            onClose = { navController.popFrom(entry) },
-        )
+                },
+                onLeaveVoicemail = { conversationId ->
+                    navController.pushFrom(entry, CallRoute.openConversation(conversationId)) {
+                        popUpTo(CallRoute.PATTERN) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                },
+                onClose = { navController.popFrom(entry) },
+            )
+        }
     }
 }
