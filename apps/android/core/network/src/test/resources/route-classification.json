@@ -148,6 +148,7 @@
     "GET /api/v1/admin/share-links/:id",
     "GET /api/v1/admin/tracking-links",
     "GET /api/v1/admin/tracking-links/:linkId",
+    "GET /api/v1/admin/translation-display",
     "GET /api/v1/admin/translations",
     "GET /api/v1/admin/users",
     "GET /api/v1/admin/users/:userId",
@@ -239,6 +240,7 @@
     "PUT /api/v1/admin/engagement-scale",
     "PUT /api/v1/admin/game/seasons/:number",
     "PUT /api/v1/admin/packs/registry/:domain/:slug",
+    "PUT /api/v1/admin/translation-display",
     "PUT /api/v1/admin/users/:userId/profile-images/:kind"
    ]
   },
@@ -539,6 +541,15 @@
    "reason": "Transcrire la voix d'un commentaire (#24200) : la passerelle sert la transcription à la demande d'un vocal de commentaire, et iOS offre « Transcrire » sur les posts, les réels et les stories. Android la portera avec son propre geste « Transcrire » (#24205).",
    "routes": [
     "POST /api/v1/posts/:postId/comments/:commentId/transcribe"
+   ]
+  },
+  {
+   "status": "a-porter",
+   "reason": "Lire l'original ou la traduction, et demander une traduction qui survit à la fermeture de l'app (#26312) : la passerelle les sert et le web les appelle ; Android a ses adresses (ApiRoutesTranslationDisplay, ApiRoutesTranslationRequests) et sa feuille, et les portera avec le geste « Voir en français » de ses écrans (#26310).",
+   "routes": [
+    "GET /api/v1/translation-display",
+    "GET /api/v1/translation-requests",
+    "POST /api/v1/translation-requests"
    ]
   },
   {
