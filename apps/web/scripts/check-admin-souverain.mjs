@@ -33,6 +33,7 @@ import { mkdir, readFile, rm, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
+import { readsTranslated } from './lib/automatic-reader.mjs';
 import { constateLesMedias } from './lib/check-admin-medias.mjs';
 import { constateLePager } from './lib/check-admin-pager.mjs';
 import {
@@ -177,6 +178,7 @@ async function openContext(browser, { base, avecAgent, langue = 'fr', schema = '
     },
     { session: SESSION, langue, clef: LANGUE_KEY },
   );
+  await readsTranslated(context, { base, userId: SESSION.user.id });
 
   const appels = [];
   await context.route('**/*', async (route) => {

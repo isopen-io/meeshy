@@ -70,6 +70,7 @@
 import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
+import { readsTranslated } from './lib/automatic-reader.mjs';
 import { readChunkManifest } from './lib/chunk-manifest.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { auRepos } from './lib/reach-at-rest.mjs';
@@ -177,6 +178,7 @@ async function runScheme(colorScheme) {
     // `serviceWorkers: 'block'` : une requête servie par le service worker
     // échapperait à `page.route`, et le moteur ne serait jamais retenu.
     const context = await browser.newContext({ colorScheme, locale: 'en-US', viewport, serviceWorkers: 'block' });
+    await readsTranslated(context, { base: BASE });
     const page = await context.newPage();
     const pageErrors = [];
     page.on('pageerror', (e) => pageErrors.push(String(e)));

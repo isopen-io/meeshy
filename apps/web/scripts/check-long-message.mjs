@@ -30,6 +30,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { launchChromium } from './lib/browser.mjs';
+import { readsTranslated } from './lib/automatic-reader.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { pageÀInstantFigé } from './lib/instant.mjs';
 import { auRepos } from './lib/reach-at-rest.mjs';
@@ -111,6 +112,7 @@ const press = async (page, id) => {
 for (const scheme of ['dark', 'light']) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR' });
   await setScheme(context, scheme);
+  await readsTranslated(context, { base: BASE });
   const page = await openThread(context);
   const url = page.url();
 

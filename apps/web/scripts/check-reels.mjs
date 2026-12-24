@@ -55,6 +55,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
+import { readsTranslated } from './lib/automatic-reader.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 
 const DIST = new URL('../dist/', import.meta.url).pathname;
@@ -812,6 +813,7 @@ try {
 
       // ------------------------------------------------ 10. lien profond avec graine
       const deep = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, locale: 'fr-FR' });
+      await readsTranslated(deep, { base: BASE });
       const deepPage = await deep.newPage();
       deepPage.setDefaultTimeout(10_000);
       const deepErrors = [];

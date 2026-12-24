@@ -64,6 +64,7 @@ import { mkdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
+import { readsTranslated } from './lib/automatic-reader.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { chipContrastOf, contrastOf } from './lib/contrast.mjs';
 import { reachAtRest, resumeExclusions } from './lib/reach-at-rest.mjs';
@@ -977,6 +978,7 @@ try {
    * qui ouvre lui aussi un second contexte pour cette seule mesure.
    */
   const rangContext = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'light', locale: 'en-US' });
+  await readsTranslated(rangContext, { base: BASE });
   const rangPage = await rangContext.newPage();
   rangPage.setDefaultTimeout(10_000);
   await rangPage.goto(`${BASE}/u/kwame-mensah?tab=posts`, { waitUntil: 'load' });

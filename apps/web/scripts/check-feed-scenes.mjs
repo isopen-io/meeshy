@@ -12,6 +12,7 @@
 import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
+import { readsTranslated } from './lib/automatic-reader.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { confinementDe } from './lib/chrome-confinement.mjs';
 
@@ -75,6 +76,7 @@ const browser = await launchChromium();
 
 async function runScheme(colorScheme) {
   const context = await browser.newContext({ colorScheme, locale: 'en-US', viewport: { width: 420, height: 900 } });
+  await readsTranslated(context, { base: BASE });
   const pageErrors = [];
   const page = await context.newPage();
   page.on('pageerror', (e) => pageErrors.push(String(e)));

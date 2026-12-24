@@ -95,6 +95,7 @@ import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
+import { readsTranslated } from './lib/automatic-reader.mjs';
 import { checkCommentVideo, videoComment } from './lib/check-comment-video.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { auRepos } from './lib/reach-at-rest.mjs';
@@ -286,6 +287,7 @@ async function runScheme({ browser, base, scheme, check }) {
   await context.addInitScript((session) => {
     window.localStorage.setItem('meeshy.session', JSON.stringify(session));
   }, SESSION);
+  await readsTranslated(context, { base, userId: SESSION.user.id });
 
   const page = await context.newPage();
   page.setDefaultTimeout(15_000);
