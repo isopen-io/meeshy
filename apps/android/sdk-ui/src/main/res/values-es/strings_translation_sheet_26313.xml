@@ -24,7 +24,7 @@
     <string name="kit_translation_sheet_failure_unsupported_pair">Este idioma no está disponible para este contenido.</string>
     <string name="kit_translation_sheet_failure_timeout">La traducción ha tardado demasiado.</string>
     <string name="kit_translation_sheet_failure_offline">No había conexión durante la solicitud.</string>
-    <string name="kit_translation_sheet_failure_consent_required">El autor no ha autorizado el tratamiento de su voz.</string>
+    <string name="kit_translation_sheet_failure_consent_required">El tratamiento de la voz no está activado en esta cuenta.</string>
     <string name="kit_translation_sheet_failure_not_allowed">Ya no tienes acceso a este contenido.</string>
     <string name="kit_translation_sheet_failure_content_gone">Este contenido ya no existe.</string>
     <string name="kit_translation_sheet_refusal_deleted">Este contenido ya no existe.</string>
