@@ -18,11 +18,13 @@ import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.displayedAvatar
 import me.meeshy.sdk.model.interlocutor
 import me.meeshy.sdk.model.auth.ServerEnvironmentResolver
+import me.meeshy.sdk.model.presence.ConversationPeekSubject
 import me.meeshy.sdk.model.world.PublicConversationLink
 import me.meeshy.sdk.model.world.WorldEntry
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.session.AnonymousSessionStore
 import me.meeshy.sdk.session.SessionRepository
+import me.meeshy.sdk.theme.displayTitle
 import me.meeshy.sdk.world.WorldEntryMemory
 
 /**
@@ -41,6 +43,8 @@ data class ChatHeaderState(
     val otherConversationsUnread: Int = 0,
     /** L'adresse publique à partager (lien d'invité ou World Wide), `null` : pas de bouton « Partager ». */
     val publicShareUrl: String? = null,
+    /** Qui 👀 peut nommer ici (#26295) : les membres que la conversation porte déjà, sans lecture de plus. */
+    val peekSubject: ConversationPeekSubject? = null,
 )
 
 /**
@@ -108,6 +112,7 @@ class ChatHeaderController @Inject constructor(
                 peerUsername = peer?.username,
                 peerDisplayName = peer?.name,
                 otherConversationsUnread = (totalUnread - (conversation?.unreadCount ?: 0)).coerceAtLeast(0),
+                peekSubject = conversation?.let { ConversationPeekSubject.of(it, it.displayTitle(readerId), readerId) },
                 publicShareUrl = webOrigin.takeIf { it.isNotBlank() }?.let {
                     PublicConversationLink.url(conversation?.type, conversation?.identifier, guestLinkId, world, it)
                 },

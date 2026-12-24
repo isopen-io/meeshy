@@ -155,6 +155,7 @@ extension ConversationView {
                 isTyping = false
                 setHeaderExpanded(true)
             }
+            .overlay { ConversationHeaderPeekEyes(conversation: liveConversation) }
         }
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.top, MeeshySpacing.sm)
@@ -571,6 +572,31 @@ struct ConversationHeaderAvatarView: View {
         )
     }
 
+    /// Un groupe déplié : la pile des plus actifs, puis l'avatar de la conversation, toujours visible.
+    private var groupIdentity: some View {
+        HStack(spacing: MeeshySpacing.xs) {
+            // Stacked active member avatars
+            if !topActiveMembers.isEmpty {
+                HStack(spacing: -6) {
+                    ForEach(topActiveMembers) { member in memberAvatar(member) }
+                }
+            }
+
+            // Conversation avatar (always visible for groups)
+            MeeshyAvatar(
+                name: conversation?.name ?? "?",
+                context: .conversationHeaderExpanded,
+                kind: .entity,
+                accentColor: accentColor,
+                secondaryColor: secondaryColor,
+                avatarURL: conversation?.avatar,
+                onTap: openDoor
+            )
+            .modifier(doorAccessibility(menu: []))
+            .overlay { ConversationHeaderPeekEyes(conversation: conversation) }
+        }
+    }
+
     var body: some View {
         if showsIdentity {
             // Identity: participant avatar(s) — tap opens the profile (direct)
@@ -598,27 +624,9 @@ struct ConversationHeaderAvatarView: View {
                     contextMenuItems: directContextMenu
                 )
                 .modifier(peerDoor(direct: true, context: .conversationHeaderExpanded))
+                .overlay { ConversationHeaderPeekEyes(conversation: conversation) }
             } else {
-                HStack(spacing: MeeshySpacing.xs) {
-                    // Stacked active member avatars
-                    if !topActiveMembers.isEmpty {
-                        HStack(spacing: -6) {
-                            ForEach(topActiveMembers) { member in memberAvatar(member) }
-                        }
-                    }
-
-                    // Conversation avatar (always visible for groups)
-                    MeeshyAvatar(
-                        name: conversation?.name ?? "?",
-                        context: .conversationHeaderExpanded,
-                        kind: .entity,
-                        accentColor: accentColor,
-                        secondaryColor: secondaryColor,
-                        avatarURL: conversation?.avatar,
-                        onTap: openDoor
-                    )
-                    .modifier(doorAccessibility(menu: []))
-                }
+                groupIdentity
             }
         } else {
             // Collapsed: tap opens the profile or the details (#10300) — the band's
@@ -647,6 +655,8 @@ struct ConversationHeaderAvatarView: View {
                 contextMenuItems: directContextMenu
             )
             .modifier(peerDoor(direct: isDirect, context: .conversationHeaderCollapsed))
+            // 👀 quelqu'un épie, sur l'avatar replié comme déplié (#26295).
+            .overlay { ConversationHeaderPeekEyes(conversation: conversation) }
             // La flamme du jour, sous l'avatar replié (#9031).
             .modifier(HeaderFlameDecoration(
                 conversationId: conversation?.id ?? "",

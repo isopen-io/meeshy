@@ -222,7 +222,7 @@
     <string name="composer_files_sent">Inviato</string>
     <string name="composer_files_yesterday">ieri</string>
     <string name="composer_mention_door">Menziona</string>
-    <string name="composer_panel_attach_a11y">Lo allega al messaggio</string>
+    <string name="composer_panel_attach_a11y_hint">Lo allega al messaggio</string>
     <string name="composer_panel_joined_rank">Allegato, numero %1$d</string>
     <string name="composer_panel_search_empty_in_filter">Niente in «%1$s»</string>
     <string name="composer_panel_search_everywhere">Cerca ovunque</string>

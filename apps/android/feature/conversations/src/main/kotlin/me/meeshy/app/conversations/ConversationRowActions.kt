@@ -75,6 +75,8 @@ internal data class ConversationRowActions(
     val onViewStory: (() -> Unit)? = null,
     /** Le badge d'humeur du pair d'un direct ; `null` = le badge ne réagit pas. */
     val onMoodBadgeTap: (() -> Unit)? = null,
+    /** Le toucher de 👀 : « qui épie ? » (#26295) ; `null` = 👀 reste un simple signe. */
+    val onPeekTap: (() -> Unit)? = null,
     /** L'humeur du pair peinte sur l'avatar : une impression. */
     val onMoodShown: () -> Unit = {},
     /** L'état de blocage du pair, lu à l'ouverture du menu ; `null` = pas un direct à pair connu. */
@@ -112,6 +114,7 @@ internal data class ConversationRowActions(
         fun forConversation(viewModel: ConversationListViewModel, conversationId: String) = ConversationRowActions(
             onClick = { viewModel.onConversationTap(conversationId) },
             onAvatarTap = { viewModel.onAvatarTap(conversationId) },
+            onPeekTap = { viewModel.dialogs.openPeekers(conversationId) },
             onAvatarInfo = { viewModel.onAvatarInfo(conversationId) },
             onTogglePin = { viewModel.togglePin(conversationId) },
             onToggleMute = { viewModel.toggleMute(conversationId) },

@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.presence.ConversationPeekers
+import me.meeshy.sdk.model.presence.PeekLine
+import me.meeshy.sdk.model.presence.peekName
 import me.meeshy.sdk.socket.ConversationPeekReporting
 import me.meeshy.ui.R
 
@@ -55,9 +57,18 @@ fun conversationPeekSpoken(peekers: Set<String>, nameOf: (String) -> String? = {
     }
 }
 
+/** La ligne sous le nom de l'en-tête déplié (#26295) : qui, jusqu'à deux noms connus ; sinon combien. `null` : personne. */
+@Composable
+fun conversationPeekLine(peekers: Set<String>, nameOf: (String) -> String?): String? =
+    when (val line = PeekLine.of(peekers, nameOf)) {
+        null -> null
+        is PeekLine.One -> stringResource(R.string.conversation_peek_a11y_named, line.name)
+        is PeekLine.Two -> stringResource(R.string.conversation_peek_line_two, line.first, line.second)
+        is PeekLine.Count -> pluralStringResource(R.plurals.conversation_peek_line_count, line.count, line.count)
+    }
+
 /** Le nom servi du membre [userId], parmi les participants que porte la ligne. */
-fun ApiConversation.peekerName(userId: String): String? =
-    participants.firstOrNull { it.userId == userId }?.let { it.displayName?.takeIf(String::isNotBlank) ?: it.username }
+fun ApiConversation.peekerName(userId: String): String? = participants.firstOrNull { it.userId == userId }?.peekName
 
 /**
  * Tant que ce composable est monté, le lecteur ÉPIE [conversationId] (#26259) : à poser dans un APERÇU (appui long,

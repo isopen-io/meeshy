@@ -1,6 +1,6 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { isValidMongoId } from '@meeshy/shared/utils/conversation-helpers';
-import { attachmentMediaSelect, attachmentProtectionSelect, MESSAGE_ATTACHMENT_ORDER } from '../../../services/attachments/attachmentIncludes';
+import { attachmentMediaSelect, attachmentSideContentSelect, MESSAGE_ATTACHMENT_ORDER } from '../../../services/attachments/attachmentIncludes';
 import { MESSAGE_SIDE_PROTECTION_SELECT } from '../../../services/attachments/mediaSideContent';
 import { applyHistoryFloor } from '../../../services/historyFloor';
 import { withOrphanedSenderRepair } from '../../../services/messaging/withOrphanedSenderRepair';
@@ -357,7 +357,7 @@ export async function getConversationMessagesWithDetails(
       attachments: {
         select: {
           ...attachmentMediaSelect,
-          ...attachmentProtectionSelect,
+          ...attachmentSideContentSelect,
           message: { select: MESSAGE_SIDE_PROTECTION_SELECT },
         },
         orderBy: MESSAGE_ATTACHMENT_ORDER,

@@ -324,12 +324,14 @@ final class PresenceManager: ObservableObject {
         persistTask.cancel()
         persistToDisk()
         clearConversationViewers()
+        peekers.clear()
     }
 
+    /// Une coupure de NOTRE lien : ce qu'on voyait des autres s'éteint, sans dire qu'ils sont partis (#26295).
     func clearConversationViewers() {
         cancelRestTasks()
         conversationViewers = ConversationViewers()
-        peekers.clear()
+        peekers.noteLinkLost()
     }
 
     private nonisolated static func restKey(_ change: ConversationViewingChange) -> String {

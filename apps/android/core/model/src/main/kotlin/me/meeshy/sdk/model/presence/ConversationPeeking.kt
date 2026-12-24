@@ -54,8 +54,11 @@ public sealed interface PeekingEvent {
     /** La room est quittée : `viewing:*` n'en arrive plus, « qui l'a ouverte » n'est plus su. */
     public data class RoomLeft(val conversationId: String) : PeekingEvent
 
-    /** La socket est coupée : le serveur redira tout à la connexion. */
-    public data object SessionEnded : PeekingEvent
+    /** NOTRE socket est coupée : le serveur redira tout à la connexion. Personne n'a dit avoir arrêté. */
+    public data object LinkLost : PeekingEvent
+
+    /** Le compte s'en va (déconnexion, changement de compte) : rien de sa session ne lui survit. */
+    public data object AccountLeft : PeekingEvent
 }
 
 /** Qui épie quelle conversation. Une conversation que personne n'épie n'y figure pas. */
@@ -87,7 +90,7 @@ public data class PeekingLedger(
         is PeekingEvent.OpenedSnapshot -> opening(event.conversationId, event.userIds, currentUserId)
         is PeekingEvent.Closed -> copy(opened = opened.with(event.conversationId, openedIn(event.conversationId) - event.userId))
         is PeekingEvent.RoomLeft -> copy(opened = opened - event.conversationId)
-        PeekingEvent.SessionEnded -> PeekingLedger()
+        PeekingEvent.LinkLost, PeekingEvent.AccountLeft -> PeekingLedger()
     }
 
     private fun openedIn(conversationId: String): Set<String> = opened[conversationId].orEmpty()

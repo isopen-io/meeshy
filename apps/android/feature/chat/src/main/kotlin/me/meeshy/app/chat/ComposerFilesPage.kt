@@ -161,7 +161,7 @@ private fun FileRow(file: ShareableFile, meta: String, accent: Color, rank: Int?
         rank != null -> stringResource(R.string.composer_panel_joined_rank, rank)
         else -> null
     }
-    val hint = stringResource(R.string.composer_panel_attach_a11y).takeIf { rank == null }
+    val hint = stringResource(R.string.composer_panel_attach_a11y_hint).takeIf { rank == null }
     Row(
         modifier = Modifier
             .fillMaxWidth()

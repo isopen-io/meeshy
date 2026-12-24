@@ -20,7 +20,7 @@
         { "catalog": "app", "iosKey": "composer.files.preparing", "androidName": "composer_files_preparing", "status": "adopted" },
         { "catalog": "app", "iosKey": "composer.files.badge.sound", "androidName": "composer_files_badge_sound", "status": "adopted" },
         { "catalog": "app", "iosKey": "composer.files.badge.document", "androidName": "composer_files_badge_document", "status": "adopted" },
-        { "catalog": "app", "iosKey": "composer.panel.attachHint", "androidName": "composer_panel_attach_a11y", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.panel.attachHint", "androidName": "composer_panel_attach_a11y_hint", "status": "adopted" },
         { "catalog": "app", "iosKey": "meeshySpace.tile.rank", "androidName": "composer_panel_joined_rank", "status": "adopted" }
       ]
     }
