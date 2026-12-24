@@ -142,7 +142,7 @@ class GlobalSearchViewModel @Inject constructor(
                 _state.update {
                     it.copy(
                         currentUserId = user?.id,
-                        readerPrism = ReaderPrism.displayed(user, ContentKind.MESSAGE),
+                        readerPrism = ReaderPrism.displayed(user, ContentKind.POST),
                     )
                 }
             }

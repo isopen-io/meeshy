@@ -211,7 +211,7 @@ class ConversationListViewModel @Inject constructor(
     private val messageSearcher = ConversationListMessageSearcher(
         scope = viewModelScope,
         source = messageSearchSource,
-        readerPrism = { ReaderPrism.displayed(_state.value.currentUser, ContentKind.MESSAGE) },
+        readerPrism = { ReaderPrism.displayed(_state.value.currentUser, ContentKind.MESSAGE, it) },
         conversations = { rawConversations },
         isConcealed = { _state.value.isLocked(it) },
     )

@@ -16,6 +16,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import me.meeshy.app.startup.AppInitializer
+import me.meeshy.app.widget.kit.WidgetReaderPrism
 import me.meeshy.app.widget.kit.WidgetReaderPrismStore
 import me.meeshy.sdk.lang.displayed
 import me.meeshy.sdk.session.SessionRepository
@@ -35,8 +36,13 @@ class WidgetReaderPrismInitializer @Inject constructor(
     override fun initialize() {
         val store = WidgetReaderPrismStore(context)
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            combine(session.currentUser, TranslationDisplaySettings.state, TranslationDisplaySettings.interfaceLanguage) { user, _, _ ->
-                user?.let { ReaderPrism.displayed(it, ContentKind.MESSAGE) }.orEmpty()
+            combine(session.currentUser, TranslationDisplaySettings.state, TranslationDisplaySettings.interfaceLanguage) { user, settings, _ ->
+                user?.let { reader ->
+                    WidgetReaderPrism(
+                        account = ReaderPrism.displayed(reader, ContentKind.MESSAGE),
+                        conversations = settings.conversations.keys.associateWith { ReaderPrism.displayed(reader, ContentKind.MESSAGE, it) },
+                    )
+                } ?: WidgetReaderPrism()
             }
                 .distinctUntilChanged()
                 .collect { prism -> if (store.save(prism)) refresher.request() }

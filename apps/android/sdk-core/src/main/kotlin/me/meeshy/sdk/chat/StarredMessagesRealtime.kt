@@ -50,7 +50,8 @@ class RoomStarredSource @Inject constructor(
         }
     }
 
-    override suspend fun readerPrism(): List<String> = ReaderPrism.displayed(session.currentUser.value, ContentKind.MESSAGE)
+    override suspend fun readerPrism(conversationId: String?): List<String> =
+        ReaderPrism.displayed(session.currentUser.value, ContentKind.MESSAGE, conversationId)
 }
 
 /**

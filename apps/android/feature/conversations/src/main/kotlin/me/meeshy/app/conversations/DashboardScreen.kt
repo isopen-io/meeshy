@@ -145,15 +145,18 @@ fun DashboardScreen(
             SectionTitle(stringResource(R.string.dashboard_recent))
             val previewLabels = lastMessagePreviewLabels()
             val nowMillis = remember { System.currentTimeMillis() }
-            val preferredLanguages = remember(state.currentUser) {
-                ReaderPrism.displayed(state.currentUser, ContentKind.MESSAGE)
-            }
             dashboardRecents(state.conversations).forEachIndexed { index, conversation ->
                 RecentConversationRow(
                     conversation = conversation,
                     title = conversation.displayTitle(state.currentUserId),
                     avatarUrl = conversation.displayedAvatar(state.currentUserId),
-                    preview = dashboardRecentPreview(conversation, state.currentUserId, preferredLanguages, previewLabels, nowMillis),
+                    preview = dashboardRecentPreview(
+                        conversation = conversation,
+                        currentUserId = state.currentUserId,
+                        preferredLanguages = ReaderPrism.displayed(state.currentUser, ContentKind.MESSAGE, conversation.id),
+                        labels = previewLabels,
+                        nowMillis = nowMillis,
+                    ),
                     onClick = { onOpenConversation(conversation.id) },
                     modifier = Modifier.staggeredAppear(index),
                 )
