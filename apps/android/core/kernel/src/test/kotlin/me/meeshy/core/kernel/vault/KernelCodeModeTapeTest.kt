@@ -25,6 +25,18 @@ class KernelCodeModeTapeTest {
     private fun TestScope.vault(gateway: KernelWireGateway): KernelVault =
         KernelVault(KernelService(gateway), FakeOpaque(), scope = this as CoroutineScope, clock = { NOW }, crypto = UnconfinedTestDispatcher(testScheduler))
 
+    /** Le même parcours, réglage activé, sur une passerelle qui sert l'ajout sans code. */
+    private suspend fun TestScope.codeOnAdd(ownCode: KernelCategory? = null): KernelWireGateway = gateway(ownCode).also { gateway ->
+        gateway.deposits = KernelWireGateway.Deposits()
+        val owner = vault(gateway)
+        owner.unlock(CODE)
+        ownCode?.let { owner.unlock(OWN, it) }
+        owner.deposits.settled()
+        assertThat(owner.deposits.setRequiresCode(true)).isTrue()
+        owner.leave().join()
+        gateway.tape.clear()
+    }
+
     private suspend fun TestScope.gateway(ownCode: KernelCategory? = null): KernelWireGateway {
         val gateway = KernelWireGateway()
         val owner = vault(gateway)
@@ -47,8 +59,12 @@ class KernelCodeModeTapeTest {
     }
 
     @Test
-    fun `un ajout`() = runTest {
-        val gateway = gateway()
+    fun `un ajout`() = runTest { add(gateway()) }
+
+    @Test
+    fun `un ajout, reglage active`() = runTest { add(codeOnAdd()) }
+
+    private suspend fun TestScope.add(gateway: KernelWireGateway) {
         val vault = vault(gateway)
 
         vault.opensFor(KernelCategory.IMAGE)
@@ -59,8 +75,12 @@ class KernelCodeModeTapeTest {
     }
 
     @Test
-    fun `un ajout dans un dossier a code propre`() = runTest {
-        val gateway = gateway(ownCode = KernelCategory.IMAGE)
+    fun `un ajout dans un dossier a code propre`() = runTest { addsToOwnCode(gateway(ownCode = KernelCategory.IMAGE)) }
+
+    @Test
+    fun `un ajout dans un dossier a code propre, reglage active`() = runTest { addsToOwnCode(codeOnAdd(ownCode = KernelCategory.IMAGE)) }
+
+    private suspend fun TestScope.addsToOwnCode(gateway: KernelWireGateway) {
         val vault = vault(gateway)
 
         vault.opensFor(KernelCategory.IMAGE, ownCode = true)
@@ -71,8 +91,12 @@ class KernelCodeModeTapeTest {
     }
 
     @Test
-    fun `un ajout coupe, puis repris avec le meme element`() = runTest {
-        val gateway = gateway()
+    fun `un ajout coupe, puis repris avec le meme element`() = runTest { resumes(gateway()) }
+
+    @Test
+    fun `un ajout coupe, puis repris avec le meme element, reglage active`() = runTest { resumes(codeOnAdd()) }
+
+    private suspend fun TestScope.resumes(gateway: KernelWireGateway) {
         val item = incoming()
         gateway.uploadsToDrop = 1
         val first = vault(gateway)
@@ -91,8 +115,12 @@ class KernelCodeModeTapeTest {
     }
 
     @Test
-    fun `un message garde`() = runTest {
-        val gateway = gateway()
+    fun `un message garde`() = runTest { keeps(gateway()) }
+
+    @Test
+    fun `un message garde, reglage active`() = runTest { keeps(codeOnAdd()) }
+
+    private suspend fun TestScope.keeps(gateway: KernelWireGateway) {
         val vault = vault(gateway)
         val draft = (KernelKeptDraft.compose(keptMessage(), emptyList(), "me", NOW) as KernelKeptComposition.Ready).draft
 

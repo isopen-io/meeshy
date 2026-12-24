@@ -12,6 +12,9 @@ import me.meeshy.core.kernel.service.KernelItemRow
 public data class KernelEntry(val id: String, val row: KernelItemRow, val manifest: KernelManifest) {
     /** L'instant de dépôt, pour trier du plus récent au plus ancien. */
     val createdAtEpochMs: Long get() = KernelPhases.epochMs(row.createdAt) ?: 0L
+
+    /** Ajouté sans code (#25158) : le détail le dit, la grille non. */
+    val isDeposit: Boolean get() = row.isDeposit
 }
 
 /**

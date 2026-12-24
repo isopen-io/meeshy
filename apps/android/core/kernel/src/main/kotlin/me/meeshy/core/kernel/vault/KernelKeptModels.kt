@@ -10,7 +10,7 @@ import me.meeshy.core.kernel.service.KernelKeptRow
 import me.meeshy.core.kernel.service.KernelSessionGrant
 
 /** Une ligne du dossier : jamais le corps entier, qui se relit à l'ouverture. Aucune ligne n'est écartée en silence. */
-public data class KernelKeptEntry(val id: String, val createdAtEpochMs: Long?, val summary: KernelKeptSummary, internal val clientItemId: String)
+public data class KernelKeptEntry(val id: String, val createdAtEpochMs: Long?, val summary: KernelKeptSummary, internal val clientItemId: String, val isDeposit: Boolean = false)
 
 public sealed interface KernelKeptSummary {
     public data class Message(

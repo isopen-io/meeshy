@@ -75,6 +75,9 @@ internal class KernelWireGateway : KernelTransport {
     /** Les codes `HTTP code` que la prochaine requête de ce chemin reçoit. */
     val refusals = mutableMapOf<String, Pair<Int, String>>()
 
+    var lastOrigin: String? = null
+        private set
+
     private val sessions = mutableMapOf<String, String>()
     private val logins = mutableMapOf<String, String>()
     private val opened = mutableMapOf<String, MutableSet<String>>()
@@ -104,7 +107,7 @@ internal class KernelWireGateway : KernelTransport {
             "GET " -> ok(status())
             "POST setup" -> ok(if (path[1] == "start") buildJsonObject { put("registrationResponse", "r"); put("epoch", EPOCH) } else found(body))
             "POST unlock" -> ok(if (path[1] == "start") started(body) else granted(logins.getValue(body.text("loginId")), request.session))
-            "POST lock" -> ok(JsonObject(emptyMap())).also { sessions.remove(request.session) }
+            "POST lock" -> ok(JsonObject(emptyMap())).also { sessions.remove(request.session); opened.remove(request.session) }
             "POST code" -> ok(if (path[1] == "start") buildJsonObject { put("registrationResponse", "r") } else recoded(body))
             "POST folders" -> ok(buildJsonObject { put("wrappedKey", wrappedKeys.getOrPut(body.text("folder")) { body.text("wrappedKey") }) })
             "GET items" -> items(request, path)
@@ -210,6 +213,7 @@ internal class KernelWireGateway : KernelTransport {
         if (body.text("version").toInt() != served.settingVersion + 1) {
             throw Refused(409, JsonObject(setting(served) + mapOf("success" to JsonPrimitive(false), "code" to JsonPrimitive("KERNEL_DEPOSIT_SETTING_CONFLICT"))))
         }
+        lastOrigin = body.text("origin")
         served.requiresCode = body.text("requiresCode").toBoolean()
         served.settingSeal = body.text("settingSeal")
         served.settingVersion += 1
