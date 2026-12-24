@@ -62,7 +62,7 @@ private val CapsulePadding = MeeshySpacing.xs
 @Composable
 internal fun StickerSheetTabBar(
     entries: List<StickerSheetTabEntry>,
-    selection: StickerSheetPage,
+    selection: StickerSheetPage?,
     onSelect: (StickerSheetPage) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -95,7 +95,7 @@ internal fun StickerSheetTabBar(
             val index = entries.indexOfFirst { it.page == selection }.coerceAtLeast(0)
             val spec: AnimationSpec<Dp> = if (LocalReduceMotion.current) snap() else MeeshyMotion.springDefault()
             val pillOffset by animateDpAsState(targetValue = slot * index, animationSpec = spec, label = "stickerTabPill")
-            Box(
+            if (selection != null) Box(
                 Modifier
                     .offset(x = pillOffset)
                     .width(slot)

@@ -16,12 +16,12 @@ class EmojiSearchIndex private constructor(
 ) {
 
     /**
-     * The emojis answering [query], most relevant first, at most [MAX_RESULTS]:
+     * The emojis answering [query], most relevant first, at most [limit]:
      * whole-keyword matches, then keywords the query is a prefix of, then emojis
      * that contain the typed text (a pasted or typed emoji). A single character
      * only matches whole keywords — a prefix of one letter would match half the table.
      */
-    fun search(query: String): List<String> {
+    fun search(query: String, limit: Int = MAX_RESULTS): List<String> {
         val folded = fold(query)
         if (folded.isEmpty()) return emptyList()
         val exact = keywords.filter { (word, _) -> word == folded }
@@ -33,7 +33,7 @@ class EmojiSearchIndex private constructor(
         val literal = catalogEmojis.filter { it.contains(query.trim()) }
         return (exact.flatMap { it.second } + prefixed.flatMap { it.second } + literal)
             .distinct()
-            .take(MAX_RESULTS)
+            .take(limit)
     }
 
     companion object {

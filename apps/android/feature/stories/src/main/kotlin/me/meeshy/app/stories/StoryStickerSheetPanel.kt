@@ -9,6 +9,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -127,8 +129,12 @@ internal fun rememberStoryStickerCapabilities(
     val liftServed by produceState(false, kit) { value = kit.images.isLiftServed() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    var packsAsked by remember(packStore) { mutableStateOf(false) }
     LaunchedEffect(packStore) {
-        launch { packStore.refresh() }
+        launch {
+            packStore.refresh()
+            packsAsked = true
+        }
         launch { packStore.loadCatalogue() }
     }
     val lift = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
@@ -150,7 +156,9 @@ internal fun rememberStoryStickerCapabilities(
         emojiCategories = StickerCategory.values().map { StickerEmojiCategory(it.name, it.label(), StickerCatalog.inCategory(it)) },
         emojiSearch = { query -> StickerCatalog.search(query) },
         installedPacks = packs,
+        isReadingPacks = packs == null && !packsAsked,
         hasMee = true,
+        packImage = imageModel,
         packContent = { slug -> StickerPackContent(slug, packs, imageModel) },
         custom = { StickerCustomPage(library = shelf, openedAt = openedAt, instants = true) },
         shop = {

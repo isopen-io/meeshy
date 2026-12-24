@@ -28,6 +28,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
@@ -38,6 +40,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -260,6 +263,33 @@ class ComposerContactSearchComposeTest {
         compose.waitForIdle()
         compose.onNodeWithText("Léo Martin").assertIsDisplayed()
         field().assertTextContains("leo")
+    }
+
+    @Test
+    fun `cherché partout, aucune puce n'est allumée, et toucher celle d'avant la rallume avec le même texte, autant de fois qu'on veut`() {
+        openContacts()
+        val close = string(me.meeshy.ui.R.string.circles_level_close)
+        val elsewhere = string(R.string.composer_panel_search_empty_in_filter, close)
+        drag(-120)
+        field().performTextInput("leo")
+        chip(close).performClick()
+        repeat(2) {
+            waitFor { shown(elsewhere) }
+            compose.onNodeWithText(string(R.string.composer_panel_search_everywhere)).performScrollTo().performClick()
+            compose.waitForIdle()
+            compose.onNodeWithText("Léo Martin").assertIsDisplayed()
+            chip(close).assertIsNotSelected()
+            chip(FRIENDS).assertIsNotSelected()
+            chip(close).performClick()
+            compose.waitForIdle()
+            chip(close).assertIsSelected()
+            field().assertTextContains("leo")
+        }
+        compose.onNodeWithText(string(R.string.composer_panel_search_everywhere)).performScrollTo().performClick()
+        compose.waitForIdle()
+        field().performTextClearance()
+        compose.waitForIdle()
+        chip(close).assertIsSelected()
     }
 
     @Test

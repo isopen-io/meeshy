@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -48,6 +49,11 @@ class LocationPickerViewModel @Inject constructor(
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
 
+    private val _foundNothing = MutableStateFlow(false)
+
+    /** Le service de lieux a répondu « rien » au texte écrit ; une panne n'est pas une réponse, et une recherche en cours non plus. */
+    val foundNothing: StateFlow<Boolean> = _foundNothing.asStateFlow()
+
     private val _target = MutableStateFlow<MapTarget?>(null)
     val target: StateFlow<MapTarget?> = _target.asStateFlow()
 
@@ -74,6 +80,7 @@ class LocationPickerViewModel @Inject constructor(
         geocodeJob?.cancel(); searchJob?.cancel(); locateJob?.cancel()
         _state.value = LocationPickerState()
         _query.value = ""
+        _foundNothing.value = false
         _target.value = null
         _isLocating.value = false
         _locateFailed.value = false
@@ -138,6 +145,7 @@ class LocationPickerViewModel @Inject constructor(
 
     fun onQueryChange(query: String) {
         _query.value = query
+        _foundNothing.value = false
         searchJob?.cancel()
         if (query.isBlank()) {
             _state.update { it.withResults(emptyList()) }
@@ -146,8 +154,10 @@ class LocationPickerViewModel @Inject constructor(
         searchJob = viewModelScope.launch {
             delay(LocationSearchPlan.SEARCH_DEBOUNCE_MS)
             val near = _state.value.userLocation ?: _state.value.selected
-            val results = runCatching { geocoder.search(query.trim(), near, LocationSearchPlan.MAX_RESULTS) }.getOrDefault(emptyList())
-            _state.update { it.withResults(results) }
+            val answer = runCatching { geocoder.search(query.trim(), near, LocationSearchPlan.MAX_RESULTS) }
+            ensureActive()
+            _state.update { it.withResults(answer.getOrDefault(emptyList())) }
+            _foundNothing.value = answer.getOrNull()?.isEmpty() == true
         }
     }
 

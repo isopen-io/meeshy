@@ -10,13 +10,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.composer.ComposerPanelQuery
+import me.meeshy.sdk.model.composer.ComposerPanelSearchOutcome
+import me.meeshy.ui.R as UiR
 import me.meeshy.ui.component.composer.ComposerDrawerTab
+import me.meeshy.ui.component.composer.ComposerPanelPageSearch
 import me.meeshy.ui.component.kit.MeeshyAddPanelRoom
 import me.meeshy.ui.component.kit.MeeshyAddPanelSearch
 import me.meeshy.ui.component.kit.MeeshySkeleton
@@ -63,8 +67,39 @@ internal class ComposerPanelSearches {
         everywhere.clear()
     }
 
+    /** Ce que la page de [tab] reçoit du champ du panneau. */
+    fun pageSearch(tab: ComposerDrawerTab, tint: Color): ComposerPanelPageSearch = ComposerPanelPageSearch(
+        text = { text(tab) },
+        isEverywhere = { isEverywhere(tab) },
+        onWrite = { write(tab, it) },
+        onEverywhere = { if (it) searchEverywhere(tab) else leaveEverywhere(tab) },
+        nothing = { outcome, filterName ->
+            when (outcome) {
+                ComposerPanelSearchOutcome.ELSEWHERE -> ComposerPanelFoundElsewhere(filterName, tint) { searchEverywhere(tab) }
+                ComposerPanelSearchOutcome.NOTHING -> ComposerPanelNothingFound(tint) { clear(tab) }
+                ComposerPanelSearchOutcome.READING, ComposerPanelSearchOutcome.LIST -> ComposerPanelReading()
+            }
+        },
+    )
+
     fun field(tab: ComposerDrawerTab, label: String): MeeshyAddPanelSearch =
         MeeshyAddPanelSearch(label = label, text = { text(tab) }, onChange = { write(tab, it) })
+}
+
+@Composable
+internal fun ComposerPanelSearches.rememberPageSearch(tab: ComposerDrawerTab, tint: Color): ComposerPanelPageSearch =
+    remember(this, tab, tint) { pageSearch(tab, tint) }
+
+/** Les champs des onglets dont l'hôte sert la page ([pages]) : Contact donne le sien ([contact]) dès qu'il a quelqu'un à montrer. */
+@Composable
+internal fun ComposerPanelSearches.fields(contact: MeeshyAddPanelSearch?, pages: Set<ComposerDrawerTab>): Map<ComposerDrawerTab, MeeshyAddPanelSearch> {
+    val prompts = mapOf(
+        ComposerDrawerTab.Stickers to stringResource(UiR.string.sticker_sheet_search_prompt),
+        ComposerDrawerTab.Emoji to stringResource(UiR.string.emoji_search),
+        ComposerDrawerTab.Location to stringResource(R.string.location_search_placeholder),
+    )
+    val fields = prompts.filterKeys { it in pages }.mapValues { (tab, prompt) -> field(tab, prompt) }
+    return if (contact == null) fields else fields + (ComposerDrawerTab.Contact to contact)
 }
 
 /** La place du panneau : le champ s'ouvre au-dessus de la hauteur où le (+) l'ouvre. */

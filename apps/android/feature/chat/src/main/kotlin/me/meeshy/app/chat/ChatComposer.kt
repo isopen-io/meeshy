@@ -603,6 +603,7 @@ internal fun ChatComposer(
             )
             val trayOffered = attachmentTrayOpen && joinsPieces && drawerTabs.isNotEmpty() && !affordances.isReadOnly
             val attachmentPanel: @Composable () -> Unit = {
+                val emojiSearch = panelSearches.rememberPageSearch(ComposerDrawerTab.Emoji, accentColor)
                 val recentStrip: @Composable () -> Unit = {
                     ComposerRecentMedia(
                         canCapture = canCapture,
@@ -635,10 +636,12 @@ internal fun ChatComposer(
                             .onFocusChanged { panelFieldFocused = it.hasFocus },
                         tint = accentColor,
                         recentMedia = recentStrip,
-                        emoji = { ComposerEmojiPanel(accentColor = accentColor, onSelect = { interact(); insertEmoji(it) }) },
+                        emoji = { ComposerEmojiPage(emojiSearch, accentColor, onSelect = { interact(); insertEmoji(it) }) },
                         cover = panelSize::cover,
                         galleryAction = selectDoor.open?.let { open -> { RecentMediaSelectButton(accentColor) { interact(); open() } } },
                         pages = composerPanelPages(
+                            searches = panelSearches,
+                            tint = accentColor,
                             poll = pollPage,
                             stickers = stickerPage?.let { page -> { current -> page(current, pickSticker) } },
                             place = placePage,
@@ -655,7 +658,14 @@ internal fun ChatComposer(
                             onDone = dock::closePanels,
                         ),
                         tabFilters = panelContacts.filters()?.let { mapOf(ComposerDrawerTab.Contact to it) }.orEmpty(),
-                        search = panelContacts.search()?.let { mapOf(ComposerDrawerTab.Contact to it) }.orEmpty(),
+                        search = panelSearches.fields(
+                            contact = panelContacts.search(),
+                            pages = setOfNotNull(
+                                ComposerDrawerTab.Emoji,
+                                ComposerDrawerTab.Stickers.takeIf { stickerPage != null },
+                                ComposerDrawerTab.Location.takeIf { placePage != null },
+                            ),
+                        ),
                         searchRoom = panelRoom,
                         handle = { tab, tabTitle, search, filters ->
                             ComposerPanelHandle(

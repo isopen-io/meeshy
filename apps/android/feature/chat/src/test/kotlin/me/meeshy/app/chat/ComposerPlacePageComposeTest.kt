@@ -7,12 +7,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -22,6 +26,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import java.time.Duration
 import kotlinx.coroutines.flow.Flow
@@ -63,7 +69,7 @@ class ComposerPlacePageComposeTest {
     private class Geocoder : PlaceGeocoder {
         override suspend fun reverse(point: GeoPoint) = GeocodedAddress("Rue X, Paris", PlaceCoarseNames(locality = "Paris", country = "France"))
         override suspend fun search(query: String, near: GeoPoint?, limit: Int) =
-            listOf(LocationSearchResult(GeoPoint(45.76, 4.83), "Gare de Lyon", "Lyon"))
+            if (query == "gare") listOf(LocationSearchResult(GeoPoint(45.76, 4.83), "Gare de Lyon", "Lyon")) else emptyList()
     }
 
     private class Fixes : LiveLocationFixSource {
@@ -128,16 +134,39 @@ class ComposerPlacePageComposeTest {
     /** Une réponse venue d'un autre fil passe par la boucle principale, que `waitUntil` seul ne fait pas tourner ici. */
     private fun waitFor(condition: () -> Boolean) = compose.waitUntil(5_000) { compose.waitForIdle(); condition() }
 
+    private fun shown(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    private fun field() = compose.onNodeWithContentDescription(string(R.string.location_search_placeholder))
+
+    /** Le champ du panneau n'existe qu'une fois le panneau agrandi. */
+    private fun enlarge() {
+        compose.onNodeWithContentDescription(string(R.string.composer_panel_handle_label)).performTouchInput {
+            down(center)
+            repeat(10) { moveBy(Offset(0f, -(150.dp.toPx() / 10)), delayMillis = 16) }
+            up()
+        }
+        compose.waitForIdle()
+    }
+
+    private fun search(text: String) {
+        field().performTextInput(text)
+        compose.waitForIdle()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(LocationSearchPlan.SEARCH_DEBOUNCE_MS))
+        compose.waitForIdle()
+    }
+
     @Test
-    fun `l'onglet Position montre la recherche et la carte tout de suite, sans bouton intermédiaire`() {
+    fun `l'onglet Position montre la carte tout de suite, sans bouton intermédiaire, et le champ une fois agrandi`() {
         grantLocation()
         openPanel()
         openTab(TAB)
 
-        compose.onNodeWithText(string(R.string.location_search_placeholder)).assertIsDisplayed()
+        field().assertDoesNotExist()
+        assertThat(shown(string(R.string.location_search_placeholder))).isFalse()
         map().assertIsDisplayed()
         compose.onNodeWithText(string(DOOR)).assertDoesNotExist()
         compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, string(R.string.location_title))).assertExists()
+        enlarge()
+        field().assertIsDisplayed()
     }
 
     @Test
@@ -184,8 +213,8 @@ class ComposerPlacePageComposeTest {
         grantLocation()
         openPanel()
         openTab(TAB)
-        compose.onNodeWithText(string(R.string.location_search_placeholder)).performTextInput("gare")
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(LocationSearchPlan.SEARCH_DEBOUNCE_MS))
+        enlarge()
+        search("gare")
         waitFor { picker.state.value.results.isNotEmpty() }
         compose.waitForIdle()
 
@@ -195,6 +224,52 @@ class ComposerPlacePageComposeTest {
 
         map().assertIsDisplayed()
         assertThat(picker.state.value.name).isEqualTo("Gare de Lyon")
+        field().assertTextContains("Gare de Lyon").assertIsNotFocused()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(LocationSearchPlan.SEARCH_DEBOUNCE_MS))
+        compose.waitForIdle()
+        map().assertIsDisplayed()
+    }
+
+    private fun pushUp(node: SemanticsNodeInteraction) {
+        node.performTouchInput {
+            down(center)
+            repeat(10) { moveBy(Offset(0f, -(150.dp.toPx() / 10)), delayMillis = 16) }
+            up()
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `tirée vers le haut, la carte glisse sous son pin et le panneau ne bouge pas, le lieu dessous agrandit le panneau`() {
+        grantLocation()
+        openPanel()
+        openTab(TAB)
+        waitFor { picker.state.value.address != null }
+        val before = picker.state.value.selected
+
+        pushUp(map())
+        assertThat(picker.state.value.selected).isNotEqualTo(before)
+        field().assertDoesNotExist()
+
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(LocationSearchPlan.GEOCODE_DEBOUNCE_MS))
+        waitFor { shown("Rue X, Paris") }
+        pushUp(compose.onNodeWithText("Rue X, Paris"))
+        field().assertIsDisplayed()
+    }
+
+    @Test
+    fun `aucun lieu trouvé le dit et propose d'effacer, ce qui rend la carte`() {
+        openPanel()
+        openTab(TAB)
+        enlarge()
+        search("zzz")
+        waitFor { shown(string(R.string.composer_panel_search_no_results)) }
+        map().assertDoesNotExist()
+
+        compose.onNodeWithText(string(R.string.common_clear_search)).performScrollTo().performClick()
+        compose.waitForIdle()
+        map().assertIsDisplayed()
+        assertThat(picker.query.value).isEmpty()
     }
 
     private companion object {

@@ -43,12 +43,14 @@ class LocationPickerViewModelTest {
         val reversed = mutableListOf<GeoPoint>()
         val searched = mutableListOf<String>()
         var results = listOf<LocationSearchResult>()
+        var failure: Exception? = null
         override suspend fun reverse(point: GeoPoint): GeocodedAddress {
             reversed += point
             return GeocodedAddress("Rue X, Paris", PlaceCoarseNames(locality = "Paris", country = "France"))
         }
         override suspend fun search(query: String, near: GeoPoint?, limit: Int): List<LocationSearchResult> {
             searched += query
+            failure?.let { throw it }
             return results
         }
     }
@@ -111,6 +113,39 @@ class LocationPickerViewModelTest {
         advanceUntilIdle()
         assertThat(vm.locateFailed.value).isFalse()
         assertThat(vm.target.value?.point).isEqualTo(paris)
+    }
+
+    @Test
+    fun `rien trouve ne se dit qu'une fois la reponse arrivee, et s'efface a la frappe suivante`() = runTest(dispatcher) {
+        val vm = vm()
+        vm.onQueryChange("zzz")
+        advanceTimeBy(100)
+        assertThat(vm.foundNothing.value).isFalse()
+        advanceUntilIdle()
+        assertThat(vm.foundNothing.value).isTrue()
+        vm.onQueryChange("zzzz")
+        assertThat(vm.foundNothing.value).isFalse()
+        advanceUntilIdle()
+        vm.clearQuery()
+        assertThat(vm.foundNothing.value).isFalse()
+    }
+
+    @Test
+    fun `une panne n'est pas une reponse, et un resultat choisi n'est pas une recherche vaine`() = runTest(dispatcher) {
+        val geocoder = FakeGeocoder().apply { failure = java.io.IOException("hors connexion") }
+        val vm = vm(geocoder)
+        vm.onQueryChange("Louvre")
+        advanceUntilIdle()
+        assertThat(geocoder.searched).containsExactly("Louvre")
+        assertThat(vm.foundNothing.value).isFalse()
+
+        geocoder.failure = null
+        geocoder.results = listOf(LocationSearchResult(paris, "Louvre", "Paris"))
+        vm.onQueryChange("Louvr")
+        advanceUntilIdle()
+        vm.choose(vm.state.value.results.single())
+        advanceUntilIdle()
+        assertThat(vm.foundNothing.value).isFalse()
     }
 
     @Test
