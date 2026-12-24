@@ -31,11 +31,13 @@ type World = {
   readonly graphFails?: boolean;
   /** Le cache refuse d'effacer ce qu'un passage d'avant avait rangé. */
   readonly eraseFails?: boolean;
+  /** La fenêtre est vide : le scan relit ces lignes en base. */
+  readonly stored?: readonly Record<string, unknown>[];
 };
 
-async function scan({ lifetimes, history = [], rows = [], graphFails = false, eraseFails = false }: World) {
+async function scan({ lifetimes, history = [], rows = [], graphFails = false, eraseFails = false, stored }: World) {
   const redis = memoryRedis({
-    [key('messages')]: JSON.stringify([said]),
+    [key('messages')]: JSON.stringify(stored ? [] : [said]),
     [key('summary')]: `Alice ${SECRET}.`,
     [key('profiles')]: JSON.stringify({ alice: profile('alice') }),
     [key('history')]: JSON.stringify(history),
@@ -55,7 +57,7 @@ async function scan({ lifetimes, history = [], rows = [], graphFails = false, er
     getControlledUsers: async () => [bot],
     getAgentConfig: async () => ({ autoPickupEnabled: false }),
     getAgentMessageEngagement: async () => [],
-    getRecentMessages: async () => [],
+    getRecentMessages: async () => [...(stored ?? [])],
     updateScanStatus: async () => undefined,
     updateAnalytics: async () => undefined,
     getConversationWithType: async () => {
@@ -107,7 +109,7 @@ async function scan({ lifetimes, history = [], rows = [], graphFails = false, er
 
   const learned = [persistence.upsertSummary, persistence.upsertUserRole, persistence.upsertGlobalProfile].flatMap((write) => write.mock.calls);
   return {
-    given: given[0] as { readonly summary: string; readonly toneProfiles: object; readonly agentHistory: readonly AgentHistoryEntry[]; readonly recentTopicCategories: readonly string[] },
+    given: given[0] as { readonly messages: readonly MessageEntry[]; readonly summary: string; readonly toneProfiles: object; readonly agentHistory: readonly AgentHistoryEntry[]; readonly recentTopicCategories: readonly string[] },
     learned,
     forgotten: persistence.forgetAnalysis.mock.calls,
     log: persistence.createScanLog.mock.calls[0]?.[0] as { readonly outcome: string; readonly nodeResults: Record<string, { readonly extra: Record<string, unknown>; readonly inputTokens: number }> },
@@ -189,5 +191,14 @@ describe('une conversation à durée de vie ne laisse aucune analyse derrière e
     expect(world.given.agentHistory.map((entry) => entry.topic)).toEqual(['le café']);
     expect(world.given.recentTopicCategories).toEqual(['le café']);
     expect((JSON.parse(world.stored('history') ?? '[]') as AgentHistoryEntry[]).map((entry) => entry.topic)).toEqual(['le café', 'le départ']);
+  });
+});
+
+describe('un message protégé n’est jamais donné au modèle (#26387)', () => {
+  it('le scan qui relit la base le laisse de côté, et ne le range pas dans la fenêtre', async () => {
+    const row = (id: string, over: Record<string, unknown> = {}) => ({ id, senderId: 'alice', content: `${id} ${SECRET}`, createdAt: new Date(), sender: null, replyToId: null, originalLanguage: 'fr', lifetimeEndsAt: null, ...over });
+    const world = await scan({ lifetimes: [null], stored: [row('m3', { isViewOnce: true }), row('m2', { isBlurred: true }), row('m1')] });
+    expect(world.given.messages.map((message) => message.id)).toEqual(['m1']);
+    expect((JSON.parse(world.stored('messages') ?? '[]') as MessageEntry[]).map((message) => message.id)).toEqual(['m1']);
   });
 });

@@ -7,7 +7,7 @@ import type { ConfigCache } from '../config/config-cache';
 import type { DailyBudgetManager } from './daily-budget';
 import type { PendingMessage, ToneProfile } from '../graph/state';
 import { analysisTopicsWithinLifetime, conversationMayKeepAnalysis } from '@meeshy/shared/utils/conversation-analysis';
-import { windowEntryOf } from '../memory/message-window';
+import { windowEntriesOf } from '../memory/message-window';
 import { findEligibleConversations, type EligibleConversation } from './eligible-conversations';
 import { detectActivity } from './activity-detector';
 import { forgetStoredAnalysis, scanMayKeepAnalysis, storeScanAnalysis } from './scan-analysis';
@@ -562,8 +562,7 @@ export class ConversationScanner {
 
     let effectiveMessages = messages;
     if (effectiveMessages.length === 0) {
-      const dbMessages = await this.persistence.getRecentMessages(conversationId, 50);
-      effectiveMessages = dbMessages.reverse().filter((m: { senderId: string | null }) => m.senderId !== null).map(windowEntryOf);
+      effectiveMessages = windowEntriesOf(await this.persistence.getRecentMessages(conversationId, 50));
 
       if (effectiveMessages.length > 0) {
         await this.stateManager.setMessages(conversationId, effectiveMessages);
