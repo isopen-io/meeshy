@@ -161,6 +161,12 @@ final class ConversationSourceModel: ObservableObject {
         return model
     }
 
+    /// La liste montrée répond à CETTE recherche : la seule qui permette de dire qu'elle n'a rien trouvé.
+    func answers(query: String, family: MeeshySpaceFilter) -> Bool {
+        guard case .loaded = phase else { return false }
+        return servedKey == family.rawValue + "|" + query.trimmingCharacters(in: .whitespaces)
+    }
+
     func search(query: String, family: MeeshySpaceFilter, debounced: Bool) async {
         let needle = query.trimmingCharacters(in: .whitespaces)
         let key = family.rawValue + "|" + needle

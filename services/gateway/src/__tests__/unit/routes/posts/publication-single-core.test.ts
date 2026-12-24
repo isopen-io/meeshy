@@ -156,6 +156,7 @@ jest.mock('../../../../services/CacheStore', () => ({
 // ─── Import after mocks ───────────────────────────────────────────────────────
 
 import { registerCoreRoutes } from '../../../../routes/posts/core';
+import { openHistoryPrisma } from '../../../helpers/open-history-reader';
 import { registerInteractionRoutes } from '../../../../routes/posts/interactions';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -243,6 +244,7 @@ async function buildApp(): Promise<Harness> {
   const app = Fastify({ logger: false });
 
   const prisma = {
+    ...openHistoryPrisma(),
     messageAttachment: { findUnique: jest.fn<any>().mockResolvedValue(ATTACHMENT_ROW) },
     postMedia: { create: jest.fn<any>().mockResolvedValue({ id: 'pm-1' }) },
     postMention: { findMany: jest.fn<any>().mockResolvedValue([]) },

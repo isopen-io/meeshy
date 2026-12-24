@@ -180,6 +180,13 @@
     <string name="composer_attach_camera">Câmera</string>
     <string name="composer_attach_sticker">Figurinha</string>
     <string name="composer_chip_kind_location">LOCAL</string>
+    <string name="composer_contacts_filter_contacts">Contatos</string>
+    <string name="composer_contacts_filter_friends">Amigos</string>
+    <string name="composer_contacts_filter_row">Filtrar contatos</string>
+    <string name="composer_contacts_friends_failed">Não foi possível carregar seus amigos</string>
+    <string name="composer_contacts_friends_offline">Offline: seus amigos aparecerão quando a rede voltar</string>
+    <string name="composer_contacts_no_friends">Ainda sem amigos no Meeshy</string>
+    <string name="composer_contacts_search">Buscar um contato</string>
     <string name="composer_counter_exceeded_spoken">%1$d caracteres a mais, envio desativado</string>
     <string name="composer_counter_remaining_spoken">%1$d caracteres restantes</string>
     <string name="composer_drop_unnamedItem">item sem nome</string>
@@ -191,6 +198,9 @@
     </plurals>
     <string name="composer_emoji_large">Abrir os emojis em tamanho grande</string>
     <string name="composer_mention_door">Mencionar</string>
+    <string name="composer_panel_search_empty_in_filter">Nada em “%1$s”</string>
+    <string name="composer_panel_search_everywhere">Buscar em tudo</string>
+    <string name="composer_panel_search_no_results">Nenhum resultado</string>
     <string name="composer_panel_size_compact">Compacto</string>
     <string name="composer_panel_size_large">Grande</string>
     <string name="composer_panel_size_medium">Médio</string>

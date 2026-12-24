@@ -43,6 +43,9 @@ import me.meeshy.ui.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.kit.MeeshyAddPanel
 import me.meeshy.ui.component.kit.MeeshyAddPanelFilters
+import me.meeshy.ui.component.kit.MeeshyAddPanelRequest
+import me.meeshy.ui.component.kit.MeeshyAddPanelRoom
+import me.meeshy.ui.component.kit.MeeshyAddPanelSearch
 import me.meeshy.ui.component.kit.MeeshyAddPanelTab
 import me.meeshy.ui.component.kit.MeeshyButton
 import me.meeshy.ui.component.kit.MeeshyChip
@@ -71,6 +74,9 @@ import me.meeshy.ui.theme.hexColor
  * filtres, qu'elle pose à la place du nom (#26178). [galleryAction] : le bouton de la Galerie, au bout de cette même rangée.
  * [pages] : le contenu que l'hôte monte DANS un onglet (#24440) ; sans lui, l'onglet garde sa porte. `current` : la page est
  * celle qu'on montre, pas une voisine montée d'avance. Quitter un onglet rend le clavier que tenait un de ses champs.
+ * [tabFilters] et [search] : les puces et la recherche qu'un onglet pose en haut du panneau (#26246) ; [searchRoom] dit quand
+ * le panneau a dépassé sa hauteur d'ouverture. [request] : l'onglet demandé d'ailleurs que de la rangée (#26281) ; un onglet
+ * retenu doit alors figurer dans [tabs].
  *
  * Le tiroir du studio (#23034) garde la grille des tuiles ([ComposerAttachmentTileGrid]) jusqu'au lot qui le porte sur K56.
  */
@@ -87,33 +93,30 @@ public fun ComposerAttachmentTray(
     cover: () -> Float = { 0f },
     galleryAction: (@Composable () -> Unit)? = null,
     pages: Map<ComposerDrawerTab, @Composable (current: Boolean) -> Unit> = emptyMap(),
-    handle: (@Composable (tab: ComposerDrawerTab, tabTitle: String, filters: (@Composable () -> Unit)?) -> Unit)? = null,
+    tabFilters: Map<ComposerDrawerTab, MeeshyAddPanelFilters> = emptyMap(),
+    search: Map<ComposerDrawerTab, MeeshyAddPanelSearch> = emptyMap(),
+    searchRoom: MeeshyAddPanelRoom? = null,
+    request: MeeshyAddPanelRequest<ComposerDrawerTab>? = null,
+    handle: (@Composable (tab: ComposerDrawerTab, tabTitle: String, search: (@Composable () -> Unit)?, filters: (@Composable () -> Unit)?) -> Unit)? = null,
 ) {
     if (tabs.isEmpty()) return
-    var remembered by rememberSaveable { mutableStateOf<ComposerDrawerTab?>(null) }
+    var remembered by rememberSaveable { mutableStateOf(request?.tab) }
     val galleryDoor = ComposerDrawerTabs.galleryDoor(offer)
     val cameraChip = stringResource(R.string.composer_attach_camera_tile)
     val filtersLabel = stringResource(R.string.composer_recent_filter_label)
     val focus = LocalFocusManager.current
     var focusedTab by remember { mutableStateOf<ComposerDrawerTab?>(null) }
     val latestOnDoor by rememberUpdatedState(onDoor)
-    val filters = remember(offer, galleryDoor, cameraChip, filtersLabel, galleryAction) {
+    val gallery = remember(offer, galleryDoor, cameraChip, filtersLabel, galleryAction) {
         val camera = offer.camera && galleryDoor != AttachmentTileKind.Camera
-        if (!camera && galleryAction == null) {
-            emptyMap()
-        } else {
-            mapOf(
-                ComposerDrawerTab.Gallery to MeeshyAddPanelFilters(
-                    chips = listOf(MeeshyChip(id = CAMERA_CHIP, title = cameraChip, icon = MeeshyIcons.Camera, kind = MeeshyChipKind.Action))
-                        .filter { camera },
-                    selection = emptySet(),
-                    label = filtersLabel,
-                    mode = MeeshyChipRowMode.Actions,
-                    onAction = { latestOnDoor(AttachmentTileKind.Camera) },
-                    trailing = galleryAction,
-                ),
-            )
-        }
+        if (camera || galleryAction != null) galleryFilters(camera, cameraChip, filtersLabel, galleryAction) { latestOnDoor(AttachmentTileKind.Camera) } else null
+    }
+    val filters = gallery?.let { tabFilters + (ComposerDrawerTab.Gallery to it) } ?: tabFilters
+    val holdFocus: (ComposerDrawerTab, Boolean) -> Unit = { tab, held ->
+        if (held) focusedTab = tab else if (focusedTab == tab) focusedTab = null
+    }
+    val searches = search.mapValues { (tab, served) ->
+        MeeshyAddPanelSearch(served.label, served.text, served.onChange) { holdFocus(tab, it) }
     }
     val panelTabs = tabs.map { tab ->
         MeeshyAddPanelTab(id = tab, title = stringResource(tab.labelRes()), icon = tab.icon(), defersMount = tab.defersMount)
@@ -134,7 +137,10 @@ public fun ComposerAttachmentTray(
             focusedTab = null
             remembered = it
         },
-        header = handle?.let { grip -> { served -> shown?.let { grip(it, shownTitle, served) } } },
+        search = searches,
+        searchRoom = searchRoom,
+        request = request,
+        header = handle?.let { grip -> { field, served -> shown?.let { grip(it, shownTitle, field, served) } } },
     ) { tab ->
         when (tab) {
             ComposerDrawerTab.Recents -> recentMedia?.invoke()
@@ -150,9 +156,7 @@ public fun ComposerAttachmentTray(
             ComposerDrawerTab.Contact,
             -> pages[tab]?.let { page ->
                 Box(
-                    Modifier.fillMaxSize().onFocusChanged {
-                        if (it.hasFocus) focusedTab = tab else if (focusedTab == tab) focusedTab = null
-                    },
+                    Modifier.fillMaxSize().onFocusChanged { holdFocus(tab, it.hasFocus) },
                 ) { page(tab == shown) }
             }
                 ?: tab.door?.let { door -> ComposerDrawerDoorPage(tab, door, tint, titled = handle == null) { latestOnDoor(door) } }
@@ -161,6 +165,17 @@ public fun ComposerAttachmentTray(
 }
 
 private const val CAMERA_CHIP = "camera"
+
+/** La puce « Caméra » de la Galerie (G5) quand [camera] la sert, et le bouton de l'onglet au bout de la rangée. */
+private fun galleryFilters(camera: Boolean, title: String, label: String, action: (@Composable () -> Unit)?, onCamera: () -> Unit) =
+    MeeshyAddPanelFilters(
+        chips = listOf(MeeshyChip(id = CAMERA_CHIP, title = title, icon = MeeshyIcons.Camera, kind = MeeshyChipKind.Action)).filter { camera },
+        selection = emptySet(),
+        label = label,
+        mode = MeeshyChipRowMode.Actions,
+        onAction = { onCamera() },
+        trailing = action,
+    )
 
 /**
  * La page d'un onglet-PORTE (iOS `ComposerDrawerDoorPage`) : le nom de l'onglet et le verbe qui ouvre la feuille ou le

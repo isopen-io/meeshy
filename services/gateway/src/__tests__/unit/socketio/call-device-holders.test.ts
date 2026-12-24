@@ -99,7 +99,7 @@ describe('createCallDeviceHolders (#25742)', () => {
     await holders.refusesAnswer({ ...claim('socket-A'), alreadyAnswered: false });
     const getStrict = jest.spyOn(store, 'getStrict');
 
-    expect(await holders.refusesSignal(claim('socket-A'))).toBe(false);
+    expect(await holders.refusesSignal(candidate('socket-A'))).toBe(false);
     expect(getStrict).not.toHaveBeenCalled();
     expect(await holders.refusesSignal(claim('socket-B'))).toBe(true);
   });
@@ -338,6 +338,99 @@ describe("createCallDeviceHolders — une tenue déplacée en mémoire après un
     await nodeA.beat({ callId: CALL_ID, userId: USER_ID, socketId: 'socket-B' });
 
     expect(holderIn(shared.values)).toBe('socket-C');
+  });
+});
+
+describe("createCallDeviceHolders — l'appel repris à un appareil (#26247)", () => {
+  const room = ioListing(present('socket-A', 'socket-B'));
+  const seat = (socketId: string, userId: string = USER_ID) => ({ io: room, callId: CALL_ID, userId, socketId });
+
+  const takenByB = async () => {
+    const time = clock(0);
+    const store = new RedisCacheStore('');
+    const holding = createCallDeviceHolders({ store, now: time.now });
+    const other = createCallDeviceHolders({ store, now: time.now });
+    await holding.refusesAnswer({ ...claim('socket-A'), alreadyAnswered: false });
+    time.advance(LOSING_DEVICE_WINDOW_MS + 1);
+    await other.takeOver(seat('socket-B'), ['socket-A']);
+    return { holding, other };
+  };
+
+  it("un raccroché de l'ancien tenant est refusé, sur le nœud qui a repris comme sur celui qui se croit encore tenant", async () => {
+    const { holding, other } = await takenByB();
+
+    expect(await holding.refusesHangup(seat('socket-A'))).toBe(true);
+    expect(await other.refusesHangup(seat('socket-A'))).toBe(true);
+    expect(await holding.refusesHangup(seat('socket-B'))).toBe(false);
+    expect(holding.wasTakenFrom(seat('socket-A'))).toBe(true);
+    expect(holding.wasTakenFrom(seat('socket-B'))).toBe(false);
+  });
+
+  it("une offre de l'ancien tenant est refusée sur le nœud qui se croit encore tenant : elle relit le magasin", async () => {
+    const { holding } = await takenByB();
+
+    expect(await holding.refusesSignal(claim('socket-A', { io: room }))).toBe(true);
+    expect(holding.wasTakenFrom(seat('socket-A'))).toBe(true);
+    expect(await holding.refusesSignal(claim('socket-B', { io: room }))).toBe(false);
+  });
+
+  it("une offre de l'initiateur dépossédé sur un autre nœud est refusée", async () => {
+    const store = new RedisCacheStore('');
+    const stale = createCallDeviceHolders({ store, now: clock(0).now });
+    await createCallDeviceHolders({ store, now: clock(0).now }).takeOver(seat('socket-B', CALLER_ID), ['socket-A']);
+
+    expect(await stale.refusesSignal(claim('socket-A', { userId: CALLER_ID, io: room }))).toBe(true);
+    expect(await stale.refusesSignal(claim('socket-B', { userId: CALLER_ID, io: room }))).toBe(false);
+  });
+
+  it("une réponse SDP de l'ancien tenant ne lui rend pas l'appel, même sur le nœud qui se croit encore tenant", async () => {
+    const { holding, other } = await takenByB();
+
+    expect(await holding.refusesAnswer({ ...claim('socket-A', { io: room }), alreadyAnswered: true })).toBe(true);
+    expect(await other.refusesHangup(seat('socket-A'))).toBe(true);
+    expect(await other.refusesHangup(seat('socket-B'))).toBe(false);
+  });
+
+  it("une réponse SDP de l'initiateur dépossédé est refusée, celle du repreneur passe", async () => {
+    const store = new RedisCacheStore('');
+    const stale = createCallDeviceHolders({ store, now: clock(0).now });
+    await createCallDeviceHolders({ store, now: clock(0).now }).takeOver(seat('socket-B', CALLER_ID), ['socket-A']);
+
+    expect(await stale.refusesAnswer({ ...claim('socket-A', { userId: CALLER_ID, io: room }), alreadyAnswered: true })).toBe(true);
+    expect(await stale.refusesAnswer({ ...claim('socket-B', { userId: CALLER_ID, io: room }), alreadyAnswered: true })).toBe(false);
+  });
+
+  it("repreneur disparu : l'ancien tenant raccroche de nouveau", async () => {
+    const { other } = await takenByB();
+
+    expect(await other.refusesHangup({ ...seat('socket-A'), io: ioListing(present('socket-A')) })).toBe(false);
+  });
+
+  it("l'initiateur, sans tenue, n'est dépossédé que par une reprise", async () => {
+    const holders = inMemory(clock(0).now);
+    expect(await holders.refusesHangup(seat('socket-A', CALLER_ID))).toBe(false);
+
+    await holders.takeOver(seat('socket-B', CALLER_ID), ['socket-A']);
+
+    expect(await holders.refusesHangup(seat('socket-A', CALLER_ID))).toBe(true);
+    expect(await holders.refusesSignal(claim('socket-A', { userId: CALLER_ID, io: room }))).toBe(true);
+    expect(await holders.refusesSignal(claim('socket-B', { userId: CALLER_ID, io: room }))).toBe(false);
+  });
+
+  it('une éviction qui ne retire personne ne désigne rien', async () => {
+    const holders = inMemory(clock(0).now);
+    await holders.takeOver(seat('socket-B', CALLER_ID), []);
+
+    expect(await holders.refusesHangup(seat('socket-A', CALLER_ID))).toBe(false);
+  });
+
+  it('magasin muet : la reprise tient sur ce nœud', async () => {
+    const shared = flakyStore();
+    const holders = createCallDeviceHolders({ store: shared.store });
+    shared.state.down = true;
+    await holders.takeOver(seat('socket-B'), ['socket-A']);
+
+    expect(await holders.refusesHangup(seat('socket-A'))).toBe(true);
   });
 });
 
