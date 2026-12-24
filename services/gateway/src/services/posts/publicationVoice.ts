@@ -12,8 +12,12 @@ export type VoiceSource = {
 
 export type PublicationVoice = { readonly audioUrl: string; readonly audioDuration?: number };
 
-/** Le nom qu'écrit `MediaService` pour la copie d'un média de publication. */
-const PUBLICATION_COPY = /^snapshots\/snapshot_[0-9a-f-]{36}(?:\.[a-z0-9]+)?$/i;
+/**
+ * Le nom qu'écrit `MediaService` pour la copie d'une voix. La copie garde l'extension du fichier envoyé : les formats
+ * enregistrés ou importés par les applications, `.mp4` et `.webm` compris.
+ */
+const VOICE_COPY =
+  /^snapshots\/snapshot_[0-9a-f-]{36}\.(?:m4a|m4b|m4r|mp4|aac|mp3|mp2|mpga|wav|wave|ogg|oga|opus|webm|weba|caf|aif|aiff|aifc|au|flac|amr|3gp|3gpp|mka)$/i;
 
 async function isSealed(key: string): Promise<boolean> {
   if (isSealedStorageKey(key)) return true;
@@ -23,7 +27,7 @@ async function isSealed(key: string): Promise<boolean> {
 
 /** Une copie qu'aucune ligne ne réclame : celle d'un média ou d'un message appartient à sa ligne. */
 async function isUnclaimedCopy(prisma: VoicePrisma, key: string): Promise<boolean> {
-  if (!PUBLICATION_COPY.test(key)) return false;
+  if (!VOICE_COPY.test(key)) return false;
   const where = { filePath: key };
   const [media, attachment] = await Promise.all([
     prisma.postMedia.findFirst({ where, select: { id: true } }),

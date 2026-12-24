@@ -109,6 +109,26 @@ describe('repartager une humeur', () => {
     expect(await fs.readFile(path.join(uploads, created[0]?.audioUrl as string), 'utf8')).toBe(COPY);
   });
 
+  const copyNamed = (extension: string) => COPY.replace('.m4a', extension);
+
+  it.each([
+    '.m4a', '.M4A', '.m4b', '.m4r', '.mp4', '.aac', '.mp3', '.mp2', '.mpga', '.wav', '.wave', '.ogg', '.oga', '.opus', '.webm', '.weba',
+    '.caf', '.aif', '.aiff', '.aifc', '.au', '.flac', '.amr', '.3gp', '.3gpp', '.mka',
+  ])('une voix enregistrée en « %s » se recopie', async (extension) => {
+    await put(copyNamed(extension));
+    const { service, created } = world({ audioUrl: copyNamed(extension) });
+    await service.repostPost('source', 'u2', { targetType: PostType.STATUS });
+    expect(created[0]?.audioUrl).toMatch(/^snapshots\/snapshot_/);
+  });
+
+  it.each(['.jpg', '.jpeg', '.png', '.webp', '.avif', '.gif', '.heic', '.mov', '.pdf', '.m4a.jpg', ''])('une copie en « %s » n’est pas une voix', async (extension) => {
+    await put(copyNamed(extension));
+    const { service, created } = world({ audioUrl: copyNamed(extension) });
+    await service.repostPost('source', 'u2', { targetType: PostType.STATUS });
+    expect(created).toHaveLength(1);
+    expect(created[0]?.audioUrl).toBeUndefined();
+  });
+
   it('la voix portée par un média de la publication se recopie', async () => {
     const { service, created } = world({ audioUrl: `${ROUTE}${encodeURIComponent(PIECE)}`, media: [{ id: 'm1', fileUrl: PIECE, mimeType: 'audio/mp4' }] });
     await service.repostPost('source', 'u2', { targetType: PostType.STATUS });
