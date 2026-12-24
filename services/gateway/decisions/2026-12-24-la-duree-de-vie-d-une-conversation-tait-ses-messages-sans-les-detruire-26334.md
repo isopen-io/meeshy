@@ -19,6 +19,7 @@
 7. **Les lignes système suivent la conversation**, avis du réglage compris. L'avis porte la durée en secondes, jamais une explication : ce que Meeshy garde et combien de temps se dit dans les conditions d'utilisation (#26346).
 8. **Ce qui annonce le message s'arrête avec lui.** Sa notification prend son échéance, se raccourcit quand le minuteur part, et borne le push chez le transporteur (`push-deadline.ts`).
 9. **Aucun minuteur n'est armé sur l'échéance.** À cinq ans, un `setTimeout` dépasse 2 147 483 647 ms et part tout de suite : le serveur balaie, un client borne son attente.
+10. **Un réglage qu'on ajuste tient sur UNE ligne du fil** (`services/conversations/repeatedNotice.ts`). Même personne, même avis, rien de plus récent : la ligne déjà écrite change et part en `message:edited` avec `isEdited: false`, à sa place et à son heure. Elle reprend la durée de vie du moment, `null` compris, et reste quand la valeur revient à celle d'avant. Un avis de capture et une ligne née masquée ne coupent pas le regroupement : une seconde ligne dirait à qui ne les voit pas qu'ils existent. `rewriteSystemNotice` sert seule les avis qui se regroupent selon une autre règle (#26335).
 
 **Alternatives rejetées** :
 - *Réutiliser `expiresAt`* : le balayage des flammes détruit ce qu'il trouve, et un ancien client y lit un décompte par lecteur.
