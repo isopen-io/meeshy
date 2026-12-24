@@ -22,12 +22,15 @@ enum VoiceSetupGap: Equatable {
 struct VoiceSetupState: Equatable {
     var voiceConsentGranted: Bool
     var transcriptionEnabled: Bool
+    /// L'accord sur les données de voix, que la transcription exige à lui seul (#26306).
+    var voiceDataConsentGranted: Bool = false
 
     @MainActor
     static func current(_ prefs: UserPreferencesManager = .shared) -> VoiceSetupState {
         VoiceSetupState(
             voiceConsentGranted: prefs.voiceConsentGranted,
-            transcriptionEnabled: prefs.audio.transcriptionEnabled
+            transcriptionEnabled: prefs.audio.transcriptionEnabled,
+            voiceDataConsentGranted: prefs.voiceDataConsentGranted
         )
     }
 }
@@ -37,7 +40,7 @@ struct VoiceSetupState: Equatable {
 /// - Sans consentement vocal, aucun profil ne peut exister : l'assistant, qui
 ///   recueille le consentement, ouvre directement, que le manque soit la voix
 ///   ou la transcription (le consentement vient d'abord).
-/// - Consentement donné et transcription manquante : la section Transcription.
+/// - Données de voix accordées et transcription manquante : la section Transcription.
 /// - Sinon : la gestion du profil, qui ouvre l'assistant si elle n'en trouve aucun.
 enum VoiceSetupDestination: Hashable, Identifiable {
     case manageProfile
@@ -47,6 +50,7 @@ enum VoiceSetupDestination: Hashable, Identifiable {
     var id: Self { self }
 
     static func resolve(_ gap: VoiceSetupGap, state: VoiceSetupState) -> VoiceSetupDestination {
+        if gap == .transcription, state.voiceDataConsentGranted { return .transcription }
         guard state.voiceConsentGranted else { return .createProfile }
         return gap == .transcription ? .transcription : .manageProfile
     }

@@ -7,15 +7,21 @@ protocol VoiceConsentGateProviding {
     func grant() async throws
 }
 
-/// Le consentement au clonage vocal, lu et octroyé : les consentements que la
-/// passerelle a CONFIRMÉS d'abord (`PUT /me/consents` à l'octroi, `GET
-/// /me/consents` à chaque relecture des préférences — #6624), le statut REST
-/// voice-profile en repli, pour un compte dont la relecture n'a pas encore eu
-/// lieu sur cet appareil.
+/// Le consentement au traitement des données de voix, lu et octroyé : ce que la
+/// passerelle exige pour transcrire et traduire un vocal, et rien de plus
+/// (#26306). Le profil vocal et le clonage ont leurs conditions d'âge : ils se
+/// demandent dans les Réglages.
+///
+/// Les consentements que la passerelle a CONFIRMÉS d'abord (`PUT /me/consents`
+/// à l'octroi, `GET /me/consents` à chaque relecture des préférences — #6624),
+/// la même route relue en repli, pour un compte dont la relecture n'a pas
+/// encore eu lieu sur cet appareil.
 struct VoiceConsentGate: VoiceConsentGateProviding {
-    var knownGranted: () -> Bool = { UserPreferencesManager.shared.voiceConsentGranted }
-    var fetchHasConsent: @MainActor () async throws -> Bool = { try await VoiceProfileService.shared.getConsentStatus().hasConsent }
-    var route: @MainActor () async throws -> Void = { try await UserPreferencesManager.shared.grantVoiceAutoTranslationConsent() }
+    var knownGranted: () -> Bool = { UserPreferencesManager.shared.voiceDataConsentGranted }
+    var fetchHasConsent: @MainActor () async throws -> Bool = {
+        VoiceConsentGate.holdsVoiceData(try await ConsentService.shared.consents())
+    }
+    var route: @MainActor () async throws -> Void = { try await UserPreferencesManager.shared.grantVoiceDataConsent() }
 
     var isKnownGranted: Bool { knownGranted() }
 
@@ -25,6 +31,10 @@ struct VoiceConsentGate: VoiceConsentGateProviding {
 
     func grant() async throws {
         try await route()
+    }
+
+    nonisolated static func holdsVoiceData(_ consents: [ConsentEntry]) -> Bool {
+        consents.contains { $0.consentPurpose == .voiceData && $0.granted }
     }
 
     /// Pure, testable: maps a `hasConsent` fetch to "missing", fail-safe to false.

@@ -220,6 +220,72 @@ final class UserPreferencesManagerTests: XCTestCase {
         XCTAssertFalse(manager.voiceCloningConsentGranted)
     }
 
+    // MARK: - Ce que la transcription exige, et rien de plus (#26306)
+
+    func test_grantVoiceDataConsent_grantsVoiceDataOnly() async throws {
+        let consents = MockConsentService()
+        manager.consentService = consents
+
+        try await manager.grantVoiceDataConsent()
+
+        XCTAssertEqual(consents.setConsentCalls, [.init(purpose: .voiceData, granted: true)])
+        XCTAssertEqual(manager.grantedConsents, [.voiceData, .dataProcessing])
+        XCTAssertTrue(manager.voiceDataConsentGranted)
+        XCTAssertFalse(manager.voiceConsentGranted, "le profil vocal se demande à part")
+        XCTAssertFalse(manager.voiceCloningConsentGranted, "le clonage se demande à part")
+    }
+
+    func test_grantVoiceDataConsent_leavesTheAudioPreferencesAlone() async throws {
+        let prefs = MockPreferenceService()
+        manager.service = prefs
+
+        try await manager.grantVoiceDataConsent()
+
+        XCTAssertEqual(manager.audio, .defaults)
+        XCTAssertTrue(prefs.patchedCategories.isEmpty)
+        XCTAssertTrue(manager.pendingCategories.isEmpty)
+    }
+
+    func test_grantVoiceDataConsent_whenTranscriptionWasOff_turnsItOnBeforeReturning() async throws {
+        let prefs = MockPreferenceService()
+        manager.service = prefs
+        manager.updateAudio { $0.transcriptionEnabled = false; $0.audioTranslationEnabled = false; $0.ttsEnabled = false }
+
+        try await manager.grantVoiceDataConsent()
+
+        XCTAssertTrue(manager.audio.transcriptionEnabled)
+        XCTAssertFalse(manager.audio.audioTranslationEnabled)
+        XCTAssertFalse(manager.audio.ttsEnabled)
+        XCTAssertFalse(manager.audio.voiceProfileEnabled)
+        XCTAssertEqual(prefs.patchedCategories, [.audio], "une transcription redemandée aussitôt doit trouver la préférence posée")
+    }
+
+    func test_grantVoiceDataConsent_whenConsentRouteFails_throwsAndClaimsNothing() async {
+        let consents = MockConsentService()
+        consents.setConsentError = MeeshyError.server(statusCode: 409, message: "CONSENT_POLICY_VERSION_MISMATCH")
+        manager.consentService = consents
+
+        do {
+            try await manager.grantVoiceDataConsent()
+            XCTFail("un consentement refusé par la passerelle ne doit jamais passer pour enregistré")
+        } catch {}
+
+        XCTAssertFalse(manager.voiceDataConsentGranted)
+        XCTAssertEqual(manager.audio, .defaults)
+    }
+
+    func test_grantVoiceDataConsent_whenGatewayAnswersNotGranted_throws() async {
+        manager.consentService = RefusingConsentService()
+
+        do {
+            try await manager.grantVoiceDataConsent()
+            XCTFail("une réponse `granted: false` n'accorde rien")
+        } catch {
+            XCTAssertEqual(error as? ConsentServiceError, .notGranted(.voiceData))
+        }
+        XCTAssertFalse(manager.voiceDataConsentGranted)
+    }
+
     func test_grantVoiceAutoTranslationConsent_grantsVoiceCloningThroughTheConsentRoute() async throws {
         let consents = MockConsentService()
         manager.consentService = consents
@@ -825,6 +891,7 @@ private final class MockPreferenceService: PreferenceServiceProviding, @unchecke
     var allPreferencesResult: UserPreferences?
     var queuedResults: [UserPreferences] = []
     private(set) var getAllPreferencesCallCount = 0
+    private(set) var patchedCategories: [PreferenceCategory] = []
 
     func getCategories() async throws -> [ConversationCategory] { [] }
 
@@ -843,7 +910,9 @@ private final class MockPreferenceService: PreferenceServiceProviding, @unchecke
         return allPreferencesResult
     }
 
-    func patchPreferences<T: Encodable>(category: PreferenceCategory, body: T) async throws {}
+    func patchPreferences<T: Encodable>(category: PreferenceCategory, body: T) async throws {
+        patchedCategories.append(category)
+    }
 
     func resetPreferences(category: PreferenceCategory) async throws {}
 

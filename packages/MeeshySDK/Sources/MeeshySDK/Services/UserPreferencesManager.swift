@@ -187,13 +187,33 @@ public final class UserPreferencesManager: ObservableObject {
 
     // MARK: - Convenience: Voice Consent (#6624 — PUT /me/consents)
 
+    /// Traitement des données de voix CONFIRMÉ par la passerelle : ce que la transcription exige (#26306).
+    public var voiceDataConsentGranted: Bool { grantedConsents.contains(.voiceData) }
+
     /// Consentement de définition du profil vocal CONFIRMÉ par la passerelle.
     public var voiceConsentGranted: Bool { grantedConsents.contains(.voiceProfile) }
 
     /// Traduction vocale utilisant le profil (clonage) CONFIRMÉE par la passerelle.
     public var voiceCloningConsentGranted: Bool { grantedConsents.contains(.voiceCloning) }
 
-    /// Accorde en un geste la traduction vocale :
+    /// Accorde ce que la transcription exige, et rien de plus (#26306) : le
+    /// consentement `voice-data` par `PUT /me/consents/voice-data` (la
+    /// passerelle pose le traitement des données s'il manque), puis la
+    /// transcription si elle était coupée. Ni profil vocal ni clonage : ils
+    /// ont leurs conditions d'âge et se demandent à part.
+    ///
+    /// La préférence part tout de suite, sans attendre le délai de
+    /// `updateAudio` : une transcription redemandée au retour la trouve posée.
+    public func grantVoiceDataConsent() async throws {
+        let entry = try await consentService.setConsent(.voiceData, granted: true)
+        guard entry.granted else { throw ConsentServiceError.notGranted(.voiceData) }
+        recordGrantedConsents(grantedConsents.union(ConsentPurpose.voiceData.lineage))
+        guard !audio.transcriptionEnabled else { return }
+        updateAudio { $0.transcriptionEnabled = true }
+        try await service.patchPreferences(category: .audio, body: audio)
+    }
+
+    /// Accorde en un geste la traduction vocale avec la voix clonée :
     /// 1. le consentement `voice-cloning` par `PUT /me/consents/voice-cloning`
     ///    — la passerelle horodate et pose chaque ancêtre manquant (profil
     ///    vocal, données vocales, traitement des données) ;

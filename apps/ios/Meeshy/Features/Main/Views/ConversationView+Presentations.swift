@@ -25,7 +25,7 @@ struct ConversationVoiceConsentAlert: ViewModifier {
     func body(content: Content) -> some View {
         content.alert(
             String(localized: "conversation.voiceConsent.title",
-                   defaultValue: "Traduction automatique des vocaux", bundle: .main),
+                   defaultValue: "Transcription et traduction des vocaux", bundle: .main),
             isPresented: $isPresented
         ) {
             Button(String(localized: "conversation.voiceConsent.accept",
@@ -42,7 +42,7 @@ struct ConversationVoiceConsentAlert: ViewModifier {
             }
         } message: {
             Text(String(localized: "conversation.voiceConsent.message",
-                        defaultValue: "Autorisez la définition de votre profil vocal pour que vos messages vocaux soient transcrits et traduits automatiquement dans la langue de chaque destinataire — y compris avec votre voix.",
+                        defaultValue: "Autorisez le traitement des données de voix pour que les messages vocaux soient transcrits et traduits automatiquement dans la langue de chaque destinataire.",
                         bundle: .main))
         }
     }
