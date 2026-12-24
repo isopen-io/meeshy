@@ -843,4 +843,99 @@ class WebRtcCallCoordinatorTest {
             verify { engine.setAudioEnabled(false) }
             coordinator.end()
         }
+
+    // --- #26279 : un pair revenu qui tient sa connexion n'est pas renégocié ---
+
+    private suspend fun CoroutineScope.startNegotiatedCaller() {
+        startAsCaller()
+        coordinator.onParticipantJoined("peer")
+        incomingSignals.emit(remoteSignal("answer", negotiationId = 0, sdp = "v=0-answer"))
+    }
+
+    @Test
+    fun `a returning peer that kept its connection over a live link gets no offer`() =
+        runTest(UnconfinedTestDispatcher()) {
+            startNegotiatedCaller()
+            peerState.value = PeerConnectionState.CONNECTED
+
+            coordinator.onParticipantJoined("peer", mediaConnectionKept = true)
+            advanceTimeBy(30_000)
+
+            coVerify(exactly = 1) { engine.createOffer() }
+            verify(exactly = 0) { engine.restartIce() }
+            coordinator.end()
+        }
+
+    @Test
+    fun `a returning peer is offered when the link is dead or when it declares nothing`() =
+        runTest(UnconfinedTestDispatcher()) {
+            startNegotiatedCaller()
+            peerState.value = PeerConnectionState.CONNECTED
+            coordinator.onParticipantJoined("peer")
+            coVerify(exactly = 2) { engine.createOffer() }
+
+            incomingSignals.emit(remoteSignal("answer", negotiationId = 0, sdp = "v=0-answer-2"))
+            peerState.value = PeerConnectionState.FAILED
+            coordinator.onParticipantJoined("peer", mediaConnectionKept = true)
+
+            coVerify(atLeast = 3) { engine.createOffer() }
+            coordinator.end()
+        }
+
+    @Test
+    fun `a returning peer that keeps its connection is offered while one of my offers awaits its answer`() =
+        runTest(UnconfinedTestDispatcher()) {
+            startNegotiatedCaller()
+            peerState.value = PeerConnectionState.CONNECTED
+            renegotiations.emit(Unit)
+            coVerify(exactly = 2) { engine.createOffer() }
+
+            coordinator.onParticipantJoined("peer", mediaConnectionKept = true)
+
+            coVerify(exactly = 3) { engine.createOffer() }
+            coordinator.end()
+        }
+
+    @Test
+    fun `a kept declaration over a link never negotiated is offered`() = runTest(UnconfinedTestDispatcher()) {
+        startAsCaller()
+
+        coordinator.onParticipantJoined("peer", mediaConnectionKept = true)
+
+        coVerify(exactly = 1) { engine.createOffer() }
+        coordinator.end()
+    }
+
+    @Test
+    fun `media that does not come back within the ICE restart budget is renegotiated`() =
+        runTest(UnconfinedTestDispatcher()) {
+            startNegotiatedCaller()
+            peerState.value = PeerConnectionState.CONNECTING
+
+            coordinator.onParticipantJoined("peer", mediaConnectionKept = true)
+            advanceTimeBy(9_000)
+            runCurrent()
+            coVerify(exactly = 1) { engine.createOffer() }
+
+            advanceTimeBy(1_100)
+            runCurrent()
+
+            coVerify(exactly = 2) { engine.createOffer() }
+            verify(exactly = 1) { engine.restartIce() }
+            coordinator.end()
+        }
+
+    @Test
+    fun `the connection is declared held only while a call has it neither closed nor failed`() =
+        runTest(UnconfinedTestDispatcher()) {
+            assertThat(coordinator.holdsConnection).isFalse()
+            startAsCaller()
+            peerState.value = PeerConnectionState.DISCONNECTED
+            assertThat(coordinator.holdsConnection).isTrue()
+            peerState.value = PeerConnectionState.FAILED
+            assertThat(coordinator.holdsConnection).isFalse()
+            peerState.value = PeerConnectionState.CLOSED
+            assertThat(coordinator.holdsConnection).isFalse()
+            coordinator.end()
+        }
 }

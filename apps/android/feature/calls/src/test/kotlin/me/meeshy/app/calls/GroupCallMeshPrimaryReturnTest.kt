@@ -65,6 +65,34 @@ class GroupCallMeshPrimaryReturnTest {
     }
 
     @Test
+    fun `a primary that returns holding a connection mine still holds keeps its seat while mine searches`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val h = Harness()
+            groupOfThree(h, this)
+            h.primaryReconnecting = true
+
+            assertThat(h.mesh.claimsArrival("alice", keptConnection = true, primaryKept = true)).isFalse()
+
+            assertThat(h.mesh.isPrimaryVacated).isFalse()
+            assertThat(h.sent).isEmpty()
+            h.mesh.teardown()
+        }
+
+    @Test
+    fun `a primary that declares a kept connection mine no longer holds is offered afresh by the mesh`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val h = Harness()
+            groupOfThree(h, this)
+            h.primaryReconnecting = true
+
+            assertThat(h.mesh.claimsArrival("alice", keptConnection = true, primaryKept = false)).isTrue()
+
+            assertThat(h.mesh.isPrimaryVacated).isTrue()
+            assertThat(h.sent.single().to).isEqualTo("alice")
+            h.mesh.teardown()
+        }
+
+    @Test
     fun `outside a reconnection the primary's arrival stays with the call connection`() = runTest(UnconfinedTestDispatcher()) {
         val h = Harness()
         groupOfThree(h, this)

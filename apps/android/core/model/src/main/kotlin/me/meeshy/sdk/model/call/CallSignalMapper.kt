@@ -31,7 +31,10 @@ object CallSignalMapper {
             }
             "call:participant-joined" -> {
                 val payload = json.decodeFromString<CallParticipantPayload>(rawJson)
-                CallEvent.ParticipantJoined(payload.participant?.userId)
+                CallEvent.ParticipantJoined(
+                    peerId = payload.participant?.userId,
+                    mediaConnectionKept = payload.mediaConnectionKept == true,
+                )
             }
             "call:signal" -> mapSignal(json.decodeFromString<CallSignalEnvelope>(rawJson))
             // `call:ended` / `call:missed` are **identity-gated** teardown — decoded
