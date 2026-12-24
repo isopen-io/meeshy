@@ -285,6 +285,7 @@
     <string name="call_recording_kind_hint">Wählen Sie, was aufgenommen wird; danach muss jede Person zustimmen</string>
     <string name="call_recording_kind_video">Video</string>
     <string name="call_recording_refuse">Ablehnen</string>
+    <string name="call_recording_refused_e2ee">Keine Aufnahme: Ende-zu-Ende-Verschlüsselung aktiv oder nicht geprüft</string>
     <string name="call_recording_saveFailed">Die Aufnahme konnte nicht hinzugefügt werden</string>
     <string name="call_recording_saved">Die Aufnahme wurde zur Unterhaltung hinzugefügt</string>
     <string name="call_recording_someone">Ein Teilnehmer</string>

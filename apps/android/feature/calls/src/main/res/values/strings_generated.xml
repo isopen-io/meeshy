@@ -285,6 +285,7 @@
     <string name="call_recording_kind_hint">Choose what will be recorded; each participant must then agree</string>
     <string name="call_recording_kind_video">Video</string>
     <string name="call_recording_refuse">Decline</string>
+    <string name="call_recording_refused_e2ee">No recording: end-to-end encryption is on or could not be verified</string>
     <string name="call_recording_saveFailed">The recording could not be added</string>
     <string name="call_recording_saved">The recording was added to the conversation</string>
     <string name="call_recording_someone">A participant</string>
