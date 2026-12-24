@@ -193,7 +193,6 @@ const DETTE_HERITEE: Readonly<Record<string, number>> = {
   '__tests__/unit/socketio/CallEventsHandler-end.test.ts': 1187,
   '__tests__/unit/routes/links-admin.test.ts': 1181,
   '__tests__/unit/routes/me-preferences.test.ts': 1160,
-  '__tests__/unit/services/AudioTranslateService.test.ts': 1137,
   '__tests__/unit/services/ZmqMessageHandler.test.ts': 1150,
   '__tests__/unit/routes/friends-routes.test.ts': 1141,
   '__tests__/unit/services/ConversationMessageStatsService.test.ts': 1139,
