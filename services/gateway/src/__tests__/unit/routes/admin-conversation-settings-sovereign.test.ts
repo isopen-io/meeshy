@@ -383,6 +383,84 @@ describe('PATCH /admin/conversations/:conversationId', () => {
   });
 });
 
+describe('PATCH /admin/conversations/:conversationId — le fond commun (#26356)', () => {
+  const commun = (background: AnyRecord) => ({ v: 1, background });
+  const LAGON = commun({ kind: 'solid', color: 'lagon' });
+  const ZELLIGE = commun({ kind: 'design', pack: 'heritages', design: 'zellige' });
+  const PHOTO = commun({ kind: 'photo', attachmentId: '65f0a1b2c3d4e5f607182930', veil: 0.2, blur: 0 });
+
+  /** La base ne rend que ce que le `select` demande : la colonne oubliée manque ici comme en vrai. */
+  async function regler(sharedBackground: unknown, etat: Etat = {}, range: unknown = null) {
+    const prisma = fauxPrisma(etat);
+    const base = ligneConversation(etat, { sharedBackground: range });
+    const projeter = (ligne: AnyRecord, select: AnyRecord): AnyRecord =>
+      Object.fromEntries(Object.keys(select).filter((cle) => select[cle]).map((cle) => [cle, ligne[cle]]));
+    const conversation = {
+      findUnique: jest.fn(async (args: { select: AnyRecord }) => projeter(base, args.select)),
+      findFirst: jest.fn(async () => null),
+      update: jest.fn(async (args: { select: AnyRecord; data: AnyRecord }) => projeter({ ...base, ...args.data }, args.select)),
+    };
+    const ecritures = { message: { create: jest.fn() }, userConversationPreferences: { findUnique: jest.fn(), upsert: jest.fn() }, userPackOwnership: { findMany: jest.fn(async () => []) } };
+    const { app, socket } = await monter('ADMIN', { ...prisma, conversation, ...ecritures } as unknown as FauxPrisma);
+    const res = await patchConv(app, { sharedBackground, reason: MOTIF });
+    await app.close();
+    const appel = conversation.update.mock.calls[0]?.[0];
+    const trace = prisma.adminAuditLog.create.mock.calls[0]?.[0] as { data: AnyRecord } | undefined;
+    return {
+      res,
+      ecrit: appel?.data,
+      annonce: socket.emissions.find((e) => e.event === SERVER_EVENTS.CONVERSATION_UPDATED)?.payload,
+      changes: trace ? (JSON.parse(String(trace.data.changes)) as AnyRecord) : undefined,
+      ecritures,
+    };
+  }
+
+  it.each([
+    ['une couleur', LAGON],
+    ['un modèle', ZELLIGE],
+    ['le fond d\'origine', null],
+  ])('%s s\'écrit, s\'annonce, se trace et se sert', async (_quoi, demande) => {
+    const range = commun({ kind: 'solid', color: 'azur' });
+    const { res, ecrit, annonce, changes } = await regler(demande, {}, range);
+    expect(res.statusCode).toBe(200);
+    expect(ecrit).toEqual({ sharedBackground: demande });
+    expect(annonce).toHaveProperty('sharedBackground', demande);
+    expect(changes).toEqual({ sharedBackground: { before: range, after: demande } });
+    expect(res.json().data.settings).toHaveProperty('sharedBackground', demande);
+  });
+
+  it('n\'écrit ni ligne dans le fil ni préférence : l\'administrateur n\'y a pas de place', async () => {
+    const { ecritures } = await regler(LAGON);
+    expect(ecritures.message.create).not.toHaveBeenCalled();
+    expect(ecritures.userConversationPreferences.findUnique).not.toHaveBeenCalled();
+    expect(ecritures.userConversationPreferences.upsert).not.toHaveBeenCalled();
+  });
+
+  it('ce que cette passerelle ne connaît pas ne sort ni dans la réponse ni dans la trace', async () => {
+    const { changes } = await regler(null, {}, { v: 1, background: { kind: 'hologram' }, by: MEMBER_ID });
+    expect(changes).toEqual({ sharedBackground: { before: null, after: null } });
+    const { app } = await monter('ADMIN', { ...fauxPrisma(), conversation: { ...fauxPrisma().conversation, findUnique: jest.fn(async () => ligneConversation({}, { sharedBackground: { v: 1, background: { kind: 'hologram' } } })) } } as unknown as FauxPrisma);
+    const inchange = await patchConv(app, { reason: MOTIF });
+    expect(inchange.json().data.settings).toHaveProperty('sharedBackground', null);
+    await app.close();
+  });
+
+  it.each([
+    ['un tête-à-tête appartient à ses deux membres', LAGON, { type: 'direct' }, 403, 'SHARED_BACKGROUND_FORBIDDEN'],
+    ['une conversation avec une autre messagerie n\'en a pas', LAGON, { type: 'external' }, 403, 'SHARED_BACKGROUND_NOT_APPLICABLE'],
+    ['un type inconnu n\'en a pas', LAGON, { type: 'hologram' }, 403, 'SHARED_BACKGROUND_NOT_APPLICABLE'],
+    ['aucun fichier depuis l\'administration', PHOTO, {}, 403, 'SHARED_BACKGROUND_FORBIDDEN'],
+    ['un modèle inconnu', commun({ kind: 'design', pack: 'inexistant', design: 'zellige' }), {}, 403, 'PACK_NOT_OWNED'],
+    ['une forme inconnue', commun({ kind: 'hologram' }), {}, 400, 'INVALID_APPEARANCE'],
+    ['un fond sans enveloppe', { kind: 'solid', color: 'lagon' }, {}, 400, 'INVALID_APPEARANCE'],
+  ] as ReadonlyArray<[string, unknown, Etat, number, string]>)('refuse : %s', async (_quoi, demande, etat, statut, code) => {
+    const { res, ecrit, annonce, changes } = await regler(demande, etat);
+    expect(res.statusCode).toBe(statut);
+    expect(res.json().code).toBe(code);
+    expect([ecrit, annonce, changes]).toEqual([undefined, undefined, undefined]);
+  });
+});
+
 describe('PATCH /admin/conversations/:conversationId/participants/:userId', () => {
   const patchRole = (app: FastifyInstance, userId: string, payload: AnyRecord) =>
     app.inject({ method: 'PATCH', url: `/api/v1/admin/conversations/${CONV_ID}/participants/${userId}`, payload });

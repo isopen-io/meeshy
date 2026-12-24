@@ -10,6 +10,7 @@
  */
 import type { Prisma } from '@meeshy/shared/prisma/client';
 import { conversationActiveMemberCountSelect } from '../conversations/utils/active-member-count';
+import { servedSharedBackground } from '../../services/appearance/sharedBackground';
 
 export const CONVERSATION_METADATA_SELECT = {
   id: true,
@@ -29,6 +30,7 @@ export const CONVERSATION_METADATA_SELECT = {
   isAnnouncementChannel: true,
   slowModeSeconds: true,
   messageLifetimeSeconds: true,
+  sharedBackground: true,
   autoTranslateEnabled: true,
   encryptionMode: true,
   // Même règle que `GET /conversations` : la colonne `memberCount` n'est écrite
@@ -52,6 +54,7 @@ export function serveConversationMetadata(conv: ConversationMetadataRow) {
     isAnnouncementChannel,
     slowModeSeconds,
     messageLifetimeSeconds,
+    sharedBackground,
     autoTranslateEnabled,
     encryptionMode,
     ...metadonnees
@@ -60,6 +63,14 @@ export function serveConversationMetadata(conv: ConversationMetadataRow) {
     ...metadonnees,
     memberCount: _count?.participants ?? 0,
     messageCount: conversationMessageStats?.totalMessages ?? null,
-    settings: { defaultWriteRole, isAnnouncementChannel, slowModeSeconds, messageLifetimeSeconds, autoTranslateEnabled, encryptionMode },
+    settings: {
+      defaultWriteRole,
+      isAnnouncementChannel,
+      slowModeSeconds,
+      messageLifetimeSeconds,
+      sharedBackground: servedSharedBackground(sharedBackground),
+      autoTranslateEnabled,
+      encryptionMode,
+    },
   };
 }

@@ -8,6 +8,7 @@ import { trimToByteBudget, SYNC_MAX_PAGE_BYTES, MAX_ITEMS_PER_COLLECTION } from 
 import { makeSyncCollectionSchema, type SyncCollectionResult } from './schema-shared';
 import { selectForFields, restrictFields, type ColumnPlan, type FieldSet } from '../../utils/sparse-fieldset';
 import { participantProfileDecor } from '../../services/appearance/profileDecor';
+import { servedSharedBackground } from '../../services/appearance/sharedBackground';
 import { startupPackIndex } from '../../services/packs/PackIndex';
 import { participantProfileDecorSchema } from '@meeshy/shared/types/api-schemas';
 import { EXTERNAL_CONVERSATION_TYPE } from '@meeshy/shared/types/external-conversation';
@@ -86,6 +87,7 @@ export const syncConversationSelect = Prisma.validator<Prisma.ConversationSelect
   isAnnouncementChannel: true,
   slowModeSeconds: true,
   messageLifetimeSeconds: true,
+  sharedBackground: true,
   encryptionMode: true,
   encryptionProtocol: true,
   autoTranslateEnabled: true,
@@ -138,6 +140,7 @@ const syncConversationSchema = {
     isAnnouncementChannel: { type: 'boolean' },
     slowModeSeconds: { type: 'integer' },
     messageLifetimeSeconds: { type: 'integer', nullable: true },
+    sharedBackground: { type: 'object', nullable: true, additionalProperties: true },
     encryptionMode: { type: 'string', nullable: true },
     encryptionProtocol: { type: 'string', nullable: true },
     autoTranslateEnabled: { type: 'boolean' },
@@ -362,8 +365,10 @@ export async function syncConversations(opts: {
   const changedPage = budgeted.page;
   const changedTruncated = capTruncated || budgeted.truncated;
 
-  const servir = (c: SyncConversation): Record<string, unknown> =>
-    restrictFields(c as unknown as Record<string, unknown>, fields, SYNC_CONVERSATION_SERVED_PINNED);
+  const servir = (c: SyncConversation): Record<string, unknown> => {
+    const served = restrictFields(c as unknown as Record<string, unknown>, fields, SYNC_CONVERSATION_SERVED_PINNED);
+    return 'sharedBackground' in served ? { ...served, sharedBackground: servedSharedBackground(served.sharedBackground) } : served;
+  };
   const added = changedPage.filter((c) => c.createdAt > sinceDate).map(servir);
   const modified = changedPage.filter((c) => c.createdAt <= sinceDate).map(servir);
 

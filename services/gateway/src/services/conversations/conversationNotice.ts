@@ -359,6 +359,8 @@ function fallbackContent(notice: ConversationNotice): string {
       return notice.seconds === null
         ? `${notice.actor.displayName} a désactivé la durée de vie des messages`
         : `${notice.actor.displayName} a réglé la durée de vie sur ${formatMessageLifetime('fr', notice.seconds)}`;
+    case 'conversation-background':
+      return `${notice.actor.displayName} a ${notice.change === 'set' ? 'changé le fond' : 'rétabli le fond d’origine'}`;
   }
 }
 
