@@ -68,7 +68,8 @@ public struct ConversationPeekBadge: View, Equatable {
 /// 👀 posé sur l'avatar d'UNE conversation, d'après la source de l'environnement. À monter dans un `.overlay { }` de
 /// l'avatar. L'état vit dans cette feuille : un épiage ne redessine que l'avatar concerné, même derrière une ligne
 /// `.equatable()`. Sans `onOpen`, il ne prend jamais le toucher : l'avatar garde le sien. Avec lui (#26295), 👀 est un
-/// bouton de 44 pt centré sur le glyphe, nommé par la phrase de l'épiage ; le reste de l'avatar garde son geste.
+/// bouton de 44 pt centré sur le glyphe, nommé par la phrase de l'épiage. Il ne prend que ce qui est plus près de lui que
+/// du centre de l'avatar : le visage garde son geste.
 public struct ConversationPeekOverlay: View {
     let conversationId: String?
     let avatarSize: CGFloat
@@ -108,9 +109,9 @@ private struct ConversationPeekLive: View {
         ConversationPeekFace(isPeeked: peek != nil, layout: layout)
             .overlay {
                 if let peek, let onOpen {
-                    ConversationPeekTarget(spoken: peek.spoken, open: onOpen)
+                    ConversationPeekTarget(spoken: peek.spoken, footprint: layout.footprint, open: onOpen)
                         .anchorPreference(key: ConversationPeekDoorKey.self, value: .bounds) {
-                            ConversationPeekDoor(spoken: peek.spoken, bounds: $0)
+                            ConversationPeekDoor(spoken: peek.spoken, footprint: layout.footprint, bounds: $0)
                         }
                         .avatarBadge(centeredAt: layout.peekCenter, footprint: layout.footprint)
                 }
@@ -151,17 +152,21 @@ public struct ConversationPeekTarget: View {
     public nonisolated static let side = MeeshyControlSize.tapTarget
 
     let spoken: String
+    /// L'empreinte de l'avatar que 👀 chevauche.
+    let footprint: CGFloat
     let open: () -> Void
+    @Environment(\.layoutDirection) private var layoutDirection
 
-    public init(spoken: String, open: @escaping () -> Void) {
+    public init(spoken: String, footprint: CGFloat, open: @escaping () -> Void) {
         self.spoken = spoken
+        self.footprint = footprint
         self.open = open
     }
 
     public var body: some View {
         Color.clear
             .frame(width: Self.side, height: Self.side)
-            .contentShape(Rectangle())
+            .contentShape(ConversationPeekTouchShape(footprint: footprint, isMirrored: layoutDirection == .rightToLeft))
             .onTapGesture { open() }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(spoken)
@@ -171,10 +176,38 @@ public struct ConversationPeekTarget: View {
     }
 }
 
+/// La part de la zone de 👀 qui est à lui : le carré, moins le coin plus proche du centre de l'avatar que du glyphe. Le
+/// visage n'est donc jamais recouvert (même loi qu'Android, `AvatarPeekBadge`).
+nonisolated struct ConversationPeekTouchShape: Shape {
+    let footprint: CGFloat
+    let isMirrored: Bool
+
+    /// Le miroir est dit par `isMirrored` : SwiftUI n'en ajoute pas un second.
+    @available(iOS 17.0, macOS 14.0, *)
+    var layoutDirectionBehavior: LayoutDirectionBehavior { .fixed }
+
+    func path(in rect: CGRect) -> Path {
+        // Le glyphe est centré sur le cercle, à 45° : l'écart au centre de l'avatar est le même sur les deux axes.
+        let reach = min(footprint * (0.5).squareRoot() / 2, rect.width, rect.height)
+        let corners = [
+            CGPoint(x: rect.minX, y: rect.minY),
+            CGPoint(x: rect.maxX, y: rect.minY),
+            CGPoint(x: rect.maxX, y: rect.maxY),
+            CGPoint(x: rect.maxX - reach, y: rect.maxY),
+            CGPoint(x: rect.minX, y: rect.minY + reach),
+        ]
+        return Path { path in
+            path.addLines(isMirrored ? corners.map { CGPoint(x: rect.minX + rect.maxX - $0.x, y: $0.y) } : corners)
+            path.closeSubpath()
+        }
+    }
+}
+
 /// Où se touche 👀 sur l'écran, et ce qu'il dit : un hôte qui couvre l'avatar de sa propre couche de gestes, ou qui le
 /// tait pour VoiceOver, y repose la cible par-dessus (`ConversationPeekDoorTarget`).
 public struct ConversationPeekDoor {
     public let spoken: String
+    public let footprint: CGFloat
     public let bounds: Anchor<CGRect>
 }
 
@@ -200,7 +233,7 @@ public struct ConversationPeekDoorTarget: View {
         GeometryReader { proxy in
             if let door {
                 let rect = proxy[door.bounds]
-                ConversationPeekTarget(spoken: door.spoken, open: open)
+                ConversationPeekTarget(spoken: door.spoken, footprint: door.footprint, open: open)
                     .position(x: rect.midX, y: rect.midY)
             }
         }
