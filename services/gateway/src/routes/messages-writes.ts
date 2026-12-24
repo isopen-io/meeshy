@@ -41,6 +41,7 @@ import { loadPrivacyPreferencesCached } from '../services/preferences/privacy-ca
 import { conversationBloodReaders } from '../services/traces/conversationBloodReaders';
 import { loadSealedQuoteAudience, sealedQuoteVariant } from '../socketio/quotedEphemeralAudience';
 import { broadcastMessageMutation } from '../socketio/broadcastMessageMutation';
+import { loadEditedQuote, withEditedQuoteForEditor } from '../socketio/editedQuote';
 import { assertEditStoodOutsideEndToEnd } from '../services/messaging/writtenRegimeSettlement';
 import { isE2eePlaintextRefusal } from '../services/messaging/e2eePlaintextAdmission';
 import { isServerAtRestUnavailable, queuedEventSealsAtRest } from '../services/messaging/serverAtRest';
@@ -477,10 +478,14 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
         )
       };
 
+      // #26098 — la citation, sous la forme de `message:new` : un Android déjà livré remplace sa ligne par cette charge.
+      const editedQuote = await loadEditedQuote({ prisma, message, audience: sealedQuoteAudience, keyring: editCrypto });
+
       // Diffuser la mise à jour via Socket.IO (room + aperçu de liste + file
       // de livraison hors ligne — voir broadcastMessageMutation)
       await broadcastMessageMutation({
         sealedQuoteAudience,
+        editedQuote,
         prisma,
         manager: socketIOHandler?.getManager(),
         conversationId: message.conversationId,
@@ -518,7 +523,7 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
       // ci-dessus ne le porte pas, un lecteur tiers n'ayant rien à faire d'une
       // mention non résolue.
       return sendSuccess(reply, {
-        ...sealedQuoteVariant(sealedQuoteAudience, userId, transformedMessage),
+        ...sealedQuoteVariant(sealedQuoteAudience, userId, await withEditedQuoteForEditor(transformedMessage, { prisma, quote: editedQuote, conversationId: message.conversationId, userId })),
         ...mentionsResolutionField(editedMentions),
         message: 'Message modifié avec succès'
       });

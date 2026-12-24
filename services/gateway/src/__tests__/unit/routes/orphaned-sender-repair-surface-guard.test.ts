@@ -168,6 +168,8 @@ const SOCKETIO_SURFACES: Record<string, Classification> = {
   //  - le dernier `findUnique` ne sélectionne pas `sender`.
   'handlers/MessageHandler.ts': { kind: 'applies', reads: 4, applications: 2 },
   'emitConversationPreviewUpdate.ts': { kind: 'applies', reads: 1, applications: 1 },
+  // #26098 — la citation d'une modification charge l'auteur cité ; portée connue, la conversation de la réponse.
+  'editedQuote.ts': { kind: 'applies', reads: 1, applications: 1 },
 
   // #20991 — 3 → 1 : les DEUX relectures POST-ACK de `{ conversationId }` ont
   // disparu, pas déménagé. La résolution du réacteur les faisait déjà toutes
